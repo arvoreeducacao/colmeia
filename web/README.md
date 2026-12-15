@@ -23,6 +23,7 @@ export const feature: Feature = {
 - `visible(session)` hides an entry from some viewers, for example `Meu time` only for people who lead someone.
 - `useBadge()` is a hook that returns the count next to the entry.
 - A route path is relative and in English: `org-chart`, `people/:personId`, `me/time-off`.
+- `publicRoutes` are pages anyone can open, signed in or not, such as the careers page. They render outside the layout, with no menu, so their path is absolute: `/careers`, `/careers/:slug`. They must not call `/api`, which needs a signed-in viewer.
 
 ## Pages
 
@@ -37,7 +38,7 @@ Text people read is Brazilian Portuguese and lives in a `messages.ts` next to th
 
 ## Tests
 
-`*.test.ts(x)` under `web/src` run with `pnpm test`. Render a page with `renderSignedIn(path, session, features)` from `web/src/app/test-render.tsx` and assert on the markup.
+`*.test.ts(x)` under `web/src` run with `pnpm test`. Render a page with `renderSignedIn(path, session, features)` from `web/src/app/test-render.tsx` and assert on the markup. Render a public page with `renderSignedOut(path, features)`.
 
 ## Session
 

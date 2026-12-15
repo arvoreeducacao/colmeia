@@ -19,8 +19,8 @@ function SignedIn({ session, features }: { session: Session; features: readonly 
   )
 }
 
-function SignedOut() {
-  const router = useMemo(() => createBrowserRouter(signedOutRoutes()), [])
+function SignedOut({ features }: { features: readonly Feature[] }) {
+  const router = useMemo(() => createBrowserRouter(signedOutRoutes(features)), [features])
   return <RouterProvider router={router} />
 }
 
@@ -45,6 +45,6 @@ export function App({ features, loadSession }: { features: readonly Feature[]; l
       </main>
     )
   }
-  if (!session.data) return <SignedOut />
+  if (!session.data) return <SignedOut features={features} />
   return <SignedIn session={session.data} features={features} />
 }
