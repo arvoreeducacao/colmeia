@@ -74,6 +74,11 @@ describe('assessments list', () => {
     expect(html).toContain('<span class="e-dot warn" aria-hidden="true"></span>a resposta fraca passou')
   })
 
+  it('shows a stage without an AI check as not checked', () => {
+    const html = render([{ ...first, check: null }])
+    expect(html).toContain('<span class="e-dot idle" aria-hidden="true"></span>não checada pela IA')
+  })
+
   it('shows a dash with a hidden label when nobody took the assessment', () => {
     const html = render([{ ...first, takenLast30Days: 0, averageScore: null, aiCostCents: null }])
     expect(html).toContain('<td class="e-num" data-label="Feitas em 30 dias">0</td>')

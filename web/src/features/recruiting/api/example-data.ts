@@ -534,7 +534,7 @@ export function buildExampleData(now: Date): ExampleData {
       takenLast30Days: 12,
       averageScore: 7.6,
       aiCostCents: 9600,
-      check: 'passed',
+      check: null,
     },
     {
       id: uuid(0x803),
