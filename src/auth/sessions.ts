@@ -49,9 +49,9 @@ export class SessionStore {
   }
 
   async grantRole(personId: string, role: Exclude<Role, 'employee'>): Promise<void> {
-    await this.pool.query('INSERT INTO person_roles (person_id, role) VALUES ($1, $2) ON CONFLICT DO NOTHING', [
-      personId,
-      role,
-    ])
+    await this.pool.query(
+      'INSERT INTO person_roles (person_id, role) VALUES ($1, $2) ON CONFLICT DO NOTHING',
+      [personId, role],
+    )
   }
 }

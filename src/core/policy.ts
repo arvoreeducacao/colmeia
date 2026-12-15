@@ -2,7 +2,11 @@ import { isLeaderOf, type ReportingLines } from './org.js'
 import type { Role, Tier, Viewer } from './types.js'
 
 const readersByTier: Record<Tier, { self: boolean; leaders: boolean; roles: readonly Role[] }> = {
-  general: { self: true, leaders: true, roles: ['employee', 'people_team', 'payroll', 'listening_recipient', 'admin'] },
+  general: {
+    self: true,
+    leaders: true,
+    roles: ['employee', 'people_team', 'payroll', 'listening_recipient', 'admin'],
+  },
   personal: { self: true, leaders: false, roles: ['people_team', 'payroll'] },
   pay: { self: true, leaders: false, roles: ['payroll'] },
   health: { self: true, leaders: false, roles: ['payroll'] },

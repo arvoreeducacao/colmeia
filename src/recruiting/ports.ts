@@ -1,4 +1,31 @@
-export type OutboundMessage = { channel: 'whatsapp' | 'email'; to: string; body: string; subject?: string }
+export type MessageTemplate = { name: string; language: string; params: string[] }
+
+export type OutboundMessage = {
+  channel: 'whatsapp' | 'email'
+  to: string
+  body: string
+  subject?: string
+  template?: MessageTemplate
+}
+
+export class ChannelUnavailableError extends Error {
+  constructor(readonly channel: OutboundMessage['channel']) {
+    super(`the ${channel} channel is not configured`)
+  }
+}
+
+export function createChannelMessenger(channels: {
+  whatsapp?: CandidateMessenger
+  email?: CandidateMessenger
+}): CandidateMessenger {
+  return {
+    send(message) {
+      const channel = channels[message.channel]
+      if (!channel) throw new ChannelUnavailableError(message.channel)
+      return channel.send(message)
+    },
+  }
+}
 
 export type CandidateMessenger = {
   send(message: OutboundMessage): Promise<{ externalId: string }>
@@ -50,6 +77,23 @@ export function createFakeCalendar(
         busy.set(id, [...(busy.get(id) ?? []), { start: event.startsAt, end: event.endsAt }])
       }
       return { eventId }
+    },
+  }
+}
+
+export class CalendarUnavailableError extends Error {
+  constructor() {
+    super('the calendar is not configured')
+  }
+}
+
+export function createUnavailableCalendar(): Calendar {
+  return {
+    async busy() {
+      throw new CalendarUnavailableError()
+    },
+    async createEvent() {
+      throw new CalendarUnavailableError()
     },
   }
 }

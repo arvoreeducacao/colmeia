@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { runAgentStep } from '../agents/actions.js'
 import type { Viewer } from '../core/types.js'
 import type { Stage } from '../flows/types.js'
+import { phoneDigits, samePhone } from './channels/whatsapp.js'
 import {
   AGENT,
   firstName,
@@ -13,7 +14,7 @@ import {
 import type { FunnelService } from './funnel.js'
 import { messagePrompt, messageSystem } from './prompts.js'
 import { formatLocal, freeSlots } from './slots.js'
-import type { Application, Interview, Opening, OpeningDraft } from './types.js'
+import type { Application, CandidateMessage, Interview, Opening, OpeningDraft } from './types.js'
 
 const conversationOutputSchema = z.object({
   reply: z.string().min(1),
@@ -23,6 +24,15 @@ const conversationOutputSchema = z.object({
 
 const interviewMinutes: Record<string, number> = { people_interview: 60, leader_interview: 45 }
 const DAY = 24 * 60 * 60 * 1000
+const WHATSAPP_WINDOW = DAY
+
+export function firstContact(name: string, openingTitle: string) {
+  const first = firstName(name)
+  return {
+    text: `Oi, ${first}! Aqui é do recrutamento da Árvore, sobre a sua candidatura para a vaga ${openingTitle}. Tenho algumas perguntas rápidas para seguir com o processo. Pode responder por aqui?`,
+    template: { name: 'recruiting_first_contact', language: 'pt_BR', params: [first, openingTitle] },
+  }
+}
 
 export class ConversationService {
   constructor(
@@ -50,9 +60,29 @@ export class ConversationService {
     await this.converse(loaded, 'The candidate passed the screening. Start the conversation for this stage.')
   }
 
+  async receiveFromCandidate(input: {
+    channel: 'whatsapp' | 'email'
+    from: string
+    body: string
+    externalId: string
+  }): Promise<string | null> {
+    const { store } = this.ctx.deps
+    if (await store.hasMessage(input.externalId)) return null
+    const found =
+      input.channel === 'email'
+        ? await store.activeApplicationIdsByContact({ email: input.from })
+        : (
+            await store.activeApplicationIdsByContact({ phoneTail: phoneDigits(input.from).slice(-8) })
+          ).filter((row) => row.phone !== null && samePhone(row.phone, input.from))
+    const target = found[0]
+    if (!target) return null
+    await this.receiveMessage(target.id, input)
+    return target.id
+  }
+
   async receiveMessage(
     id: string,
-    input: { channel: 'whatsapp' | 'email'; body: string },
+    input: { channel: 'whatsapp' | 'email'; body: string; externalId?: string | null },
   ): Promise<Application> {
     const loaded = await this.ctx.loadApplication(id)
     if (!loaded) throw new RecruitingError('not_found', 'application not found')
@@ -62,7 +92,7 @@ export class ConversationService {
       channel: input.channel,
       direction: 'inbound',
       body: input.body,
-      externalId: null,
+      externalId: input.externalId ?? null,
     })
     if (application.status !== 'active' || this.ctx.stageOf(opening, application.stage).owner !== 'agent') {
       return application
@@ -71,8 +101,40 @@ export class ConversationService {
     return (await this.ctx.deps.store.getApplication(id)) as Application
   }
 
+  private async deliver(
+    { application, opening, candidate }: LoadedApplication,
+    history: CandidateMessage[],
+    text: string,
+  ): Promise<void> {
+    const { store, messenger } = this.ctx.deps
+    const channel = candidate.phone ? 'whatsapp' : 'email'
+    const windowOpen = history.some(
+      (m) =>
+        m.channel === 'whatsapp' &&
+        m.direction === 'inbound' &&
+        Date.now() - Date.parse(m.sentAt) < WHATSAPP_WINDOW,
+    )
+    const template =
+      channel === 'whatsapp' && !windowOpen ? firstContact(candidate.name, opening.title) : null
+    const body = template?.text ?? text
+    const { externalId } = await messenger.send({
+      channel,
+      to: channel === 'whatsapp' ? (candidate.phone as string) : candidate.email,
+      subject: opening.title,
+      body,
+      template: template?.template,
+    })
+    await store.addMessage({
+      applicationId: application.id,
+      channel,
+      direction: 'outbound',
+      body,
+      externalId,
+    })
+  }
+
   private async converse(loaded: LoadedApplication, purpose: string): Promise<void> {
-    const { store, gateway, actions, messenger } = this.ctx.deps
+    const { store, gateway, actions } = this.ctx.deps
     const { application, opening, candidate } = loaded
     const stage = this.ctx.stageOf(opening, application.stage)
     const channel = candidate.phone ? 'whatsapp' : 'email'
@@ -109,19 +171,7 @@ export class ConversationService {
         effort: 'low',
       },
     })
-    const { externalId } = await messenger.send({
-      channel,
-      to: channel === 'whatsapp' ? (candidate.phone as string) : candidate.email,
-      subject: opening.title,
-      body: output.reply,
-    })
-    await store.addMessage({
-      applicationId: application.id,
-      channel,
-      direction: 'outbound',
-      body: output.reply,
-      externalId,
-    })
+    await this.deliver(loaded, history, output.reply)
     if (stage.owner !== 'agent' || output.decision === 'continue') return
     if (output.decision === 'reject') {
       await this.ctx.event(
@@ -217,7 +267,7 @@ export class ConversationService {
     actorId: string | null,
     input: { startsAt?: string; extraInterviewers?: string[] },
   ): Promise<Interview> {
-    const { store, calendar, messenger } = this.ctx.deps
+    const { store, calendar } = this.ctx.deps
     const stage = this.ctx.stageOf(opening, application.stage)
     const { interviewers, slots } = await this.freeTimes(opening, stage, input.extraInterviewers)
     const wanted = input.startsAt ? Date.parse(input.startsAt) : null
@@ -240,21 +290,8 @@ export class ConversationService {
       calendarEventId: eventId,
     })
     const when = formatLocal(slot.startsAt, this.ctx.hours)
-    const channel = candidate.phone ? 'whatsapp' : 'email'
     const body = `Oi, ${firstName(candidate.name)}! Marcamos a etapa ${stage.name} da vaga ${opening.title} para ${when}. O convite com o link chegou no seu e-mail. Se o horário não der, responda esta mensagem.`
-    const { externalId } = await messenger.send({
-      channel,
-      to: channel === 'whatsapp' ? (candidate.phone as string) : candidate.email,
-      subject: opening.title,
-      body,
-    })
-    await store.addMessage({
-      applicationId: application.id,
-      channel,
-      direction: 'outbound',
-      body,
-      externalId,
-    })
+    await this.deliver({ application, opening, candidate }, await store.listMessages(application.id), body)
     await this.ctx.event(
       application.id,
       actorId,

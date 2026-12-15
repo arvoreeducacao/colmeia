@@ -314,6 +314,29 @@ export class RecruitingStore {
     return rows[0] as Candidate
   }
 
+  async activeApplicationIdsByContact(contact: {
+    email?: string
+    phoneTail?: string
+  }): Promise<{ id: string; phone: string | null }[]> {
+    const { rows } = await this.pool.query<{ id: string; phone: string | null }>(
+      `SELECT a.id, c.phone FROM recruiting_applications a JOIN recruiting_candidates c ON c.id = a.candidate_id
+       WHERE a.status = 'active'
+         AND (($1::text IS NOT NULL AND c.email = lower($1))
+           OR ($2::text IS NOT NULL AND right(regexp_replace(coalesce(c.phone, ''), '\\D', '', 'g'), 8) = $2))
+       ORDER BY a.updated_at DESC, a.id`,
+      [contact.email ?? null, contact.phoneTail ?? null],
+    )
+    return rows
+  }
+
+  async hasMessage(externalId: string): Promise<boolean> {
+    const { rows } = await this.pool.query(
+      'SELECT 1 FROM recruiting_messages WHERE external_id = $1 LIMIT 1',
+      [externalId],
+    )
+    return rows.length > 0
+  }
+
   async getCandidate(id: string): Promise<Candidate | undefined> {
     const { rows } = await this.pool.query<Candidate>(
       'SELECT id, name, email, phone, city FROM recruiting_candidates WHERE id = $1',
