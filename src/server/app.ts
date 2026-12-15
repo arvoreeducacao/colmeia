@@ -2,10 +2,38 @@ import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { serveStatic } from '@hono/node-server/serve-static'
 import { Hono } from 'hono'
+import { type AuthEnv, requireViewer } from '../auth/middleware.js'
+import { authRoutes } from '../auth/routes.js'
+import type { SessionStore } from '../auth/sessions.js'
+import type { Config } from '../config.js'
+import type { CoreStore } from '../core/store.js'
 
-export function createApp(): Hono {
+export type AppDeps = {
+  config: Config
+  core: CoreStore
+  sessions: SessionStore
+  fetch?: typeof fetch
+  now?: () => number
+}
+
+function apiRoutes({ core, sessions }: AppDeps): Hono<AuthEnv> {
+  const api = new Hono<AuthEnv>()
+  api.use('*', requireViewer(sessions))
+  api.get('/me', async (c) => {
+    const viewer = c.get('viewer')
+    const person = await core.getPerson(viewer.personId)
+    return c.json({ person, roles: viewer.roles })
+  })
+  return api
+}
+
+export function createApp(deps?: AppDeps): Hono {
   const app = new Hono()
   app.get('/healthz', (c) => c.text('ok'))
+  if (deps) {
+    app.route('/', authRoutes(deps))
+    app.route('/api', apiRoutes(deps))
+  }
   const webRoot = join(process.cwd(), 'dist/web')
   if (existsSync(webRoot)) {
     app.use('/assets/*', serveStatic({ root: 'dist/web' }))

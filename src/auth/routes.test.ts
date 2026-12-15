@@ -1,0 +1,135 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import type { Config } from '../config.js'
+import { people } from '../core/fixtures.js'
+import { CoreStore } from '../core/store.js'
+import type { Person } from '../core/types.js'
+import { openTestDatabase, testDatabaseUrl } from '../db/test-database.js'
+import { createApp } from '../server/app.js'
+import { jwkOf, pair, signToken, validClaims } from './google-fixtures.js'
+import { SessionStore } from './sessions.js'
+
+const NOW_MS = 1_800_000_000_000
+
+const config: Config = {
+  port: 3000,
+  baseUrl: 'https://people.example.com',
+  sessionSecret: 'a'.repeat(32),
+  google: {
+    clientId: 'client-id',
+    clientSecret: 'client-secret',
+    allowedDomains: ['example.com'],
+    callbackPath: '/auth/google/callback',
+  },
+}
+
+const person = (id: string, email: string, status: Person['status'] = 'active'): Person => ({
+  id,
+  name: email,
+  preferredName: null,
+  workEmail: email,
+  positionId: null,
+  teamId: null,
+  leaderId: null,
+  status,
+  startDate: null,
+  endDate: null,
+})
+
+function googleFetch(email: string, nonce: () => string): typeof fetch {
+  return (async (input: string | URL | Request) => {
+    const url = String(input)
+    if (url.startsWith('https://oauth2.googleapis.com/token')) {
+      const token = signToken({ ...validClaims(NOW_MS / 1000), email, nonce: nonce() })
+      return new Response(JSON.stringify({ id_token: token }), { status: 200 })
+    }
+    return new Response(JSON.stringify({ keys: [jwkOf(pair.publicKey, 'k1')] }), { status: 200 })
+  }) as typeof fetch
+}
+
+function cookieFrom(response: Response, name: string): string | undefined {
+  const header = response.headers.getSetCookie().find((value) => value.startsWith(`${name}=`))
+  return header?.split(';')[0]?.slice(name.length + 1)
+}
+
+describe.skipIf(!testDatabaseUrl)('google sign-in', () => {
+  let core: CoreStore
+  let sessions: SessionStore
+  let close: () => Promise<void>
+
+  beforeAll(async () => {
+    const db = await openTestDatabase()
+    close = db.close
+    core = new CoreStore(db.pool)
+    sessions = new SessionStore(db.pool, () => NOW_MS)
+    await core.upsertPerson(person(people.analyst, 'ana@example.com'))
+    await core.upsertPerson(person(people.peer, 'eva@example.com', 'offboarded'))
+    await sessions.grantRole(people.analyst, 'people_team')
+  })
+
+  afterAll(async () => {
+    await close()
+  })
+
+  async function signIn(email: string) {
+    let nonce = ''
+    const app = createApp({ config, core, sessions, fetch: googleFetch(email, () => nonce), now: () => NOW_MS })
+    const start = await app.request('/auth/google/start')
+    const location = new URL(start.headers.get('location') as string)
+    nonce = location.searchParams.get('nonce') as string
+    const state = location.searchParams.get('state') as string
+    const stateCookie = cookieFrom(start, 'enxame_google_state')
+    const callback = await app.request(`/auth/google/callback?code=c1&state=${encodeURIComponent(state)}`, {
+      headers: { cookie: `enxame_google_state=${stateCookie}` },
+    })
+    return { app, callback, session: cookieFrom(callback, 'enxame_session') }
+  }
+
+  it('sends people to Google restricted to the company domain', async () => {
+    const app = createApp({ config, core, sessions, now: () => NOW_MS })
+    const start = await app.request('/auth/google/start')
+    const location = new URL(start.headers.get('location') as string)
+    expect(location.host).toBe('accounts.google.com')
+    expect(location.searchParams.get('hd')).toBe('example.com')
+    expect(location.searchParams.get('redirect_uri')).toBe('https://people.example.com/auth/google/callback')
+  })
+
+  it('signs in a registered person and returns them with roles', async () => {
+    const { app, callback, session } = await signIn('ana@example.com')
+    expect(callback.headers.get('location')).toBe('/')
+    expect(session).toBeTruthy()
+    const me = await app.request('/api/me', { headers: { cookie: `enxame_session=${session}` } })
+    expect(me.status).toBe(200)
+    expect(await me.json()).toMatchObject({
+      person: { workEmail: 'ana@example.com' },
+      roles: ['employee', 'people_team'],
+    })
+  })
+
+  it('refuses people who are not registered or were offboarded', async () => {
+    expect((await signIn('zoe@example.com')).callback.headers.get('location')).toBe('/?auth_error=not_registered')
+    expect((await signIn('eva@example.com')).callback.headers.get('location')).toBe('/?auth_error=not_registered')
+  })
+
+  it('rejects a callback without the state cookie', async () => {
+    const app = createApp({ config, core, sessions, now: () => NOW_MS })
+    const callback = await app.request('/auth/google/callback?code=c1&state=x')
+    expect(callback.headers.get('location')).toBe('/?auth_error=invalid_state')
+  })
+
+  it('protects the API and ends the session on sign-out', async () => {
+    const { app, session } = await signIn('ana@example.com')
+    expect((await app.request('/api/me')).status).toBe(401)
+    const signOut = await app.request('/auth/sign-out', {
+      method: 'POST',
+      headers: { cookie: `enxame_session=${session}` },
+    })
+    expect(signOut.status).toBe(204)
+    expect((await app.request('/api/me', { headers: { cookie: `enxame_session=${session}` } })).status).toBe(401)
+  })
+
+  it('drops sessions of a person who gets offboarded', async () => {
+    const { app, session } = await signIn('ana@example.com')
+    await core.upsertPerson(person(people.analyst, 'ana@example.com', 'offboarded'))
+    expect((await app.request('/api/me', { headers: { cookie: `enxame_session=${session}` } })).status).toBe(401)
+  })
+})

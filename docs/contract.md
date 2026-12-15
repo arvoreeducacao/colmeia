@@ -32,6 +32,10 @@ All functions live on `CoreStore` (`src/core/store.ts`); the pure helpers in `sr
 | `appendEvent(event)` | modules that create history | the stored `TimelineEvent`; the same `id` twice is stored once |
 | `listEvents(viewer, personId)` | `profile` and agents | the events the viewer can read |
 
+## Signed-in viewer
+
+Every route under `/api` runs behind `requireViewer` (`src/auth/middleware.ts`) and reads the `Viewer` with `c.get('viewer')`. Only people already registered in Enxame, and not offboarded, can sign in; roles come from `person_roles`. `GET /api/me` returns the person and the roles.
+
 ## Timeline event types
 
 Modules write history only through `appendEvent`. The profile shows it. A new type is a contract change.
