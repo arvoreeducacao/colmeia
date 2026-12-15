@@ -172,6 +172,8 @@ export const messages = {
       duplicated: 'Ilha duplicada.',
       seated: '{name} agora senta na mesa {label}.',
       swapped: 'Mesas trocadas.',
+      absorbed:
+        'Alguém trocou de mesa enquanto você editava. A planta já mostra a troca, e as suas alterações continuam aqui.',
       undo: 'Desfazer',
     },
     canvasTools: {
@@ -225,7 +227,7 @@ export const messages = {
     },
     failures: {
       stale:
-        'Alguém salvou a planta enquanto você editava. Recarregue para ver a versão nova; as suas alterações vão se perder.',
+        'Outra pessoa mudou a planta enquanto você editava, e as duas mudanças não se juntam sozinhas. Recarregue para ver a versão nova; as suas alterações vão se perder.',
       reload: 'Recarregar a planta',
       unknownPeople: 'Uma pessoa da planta não está mais no Enxame. Libere a mesa dela e salve de novo.',
       invalid: 'A planta tem um erro e não foi salva. Confira as ilhas e as mesas.',

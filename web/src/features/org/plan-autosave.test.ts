@@ -1,8 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { exampleOfficePlan } from '../../../../src/org/office-fixtures.js'
+import { exampleDeskId, exampleOfficePlan } from '../../../../src/org/office-fixtures.js'
 import type { OfficePlan } from '../../../../src/org/plan.js'
 import type { SaveOutcome } from './plan-api.js'
 import { createAutosaver, type SaveState } from './plan-autosave.js'
+import { findDesk, seatPerson, updateDesk } from './plan-edit.js'
+import type { SeatDrift } from './plan-merge.js'
 
 const edited = (name: string): OfficePlan => ({
   ...exampleOfficePlan,
@@ -112,5 +114,86 @@ describe('plan autosave', () => {
     saver.schedule(edited('A'))
     await saver.flush()
     expect(sent).toHaveLength(1)
+  })
+})
+
+describe('plan autosave after someone changes their own desk', () => {
+  beforeEach(() => {
+    vi.useFakeTimers()
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  const desk27 = exampleDeskId(4, 27)
+  const mover = findDesk(exampleOfficePlan, exampleDeskId(4, 25))?.desk.personId as string
+  const moved: OfficePlan = { ...seatPerson(exampleOfficePlan, desk27, mover), revision: 4 }
+
+  function absorbing(remote: () => Promise<OfficePlan>, outcomes: ((plan: OfficePlan) => SaveOutcome)[]) {
+    const states: SaveState['status'][] = []
+    const sent: OfficePlan[] = []
+    const absorbed: SeatDrift[][] = []
+    const save = vi.fn(async (plan: OfficePlan) => {
+      sent.push(plan)
+      const next =
+        outcomes.shift() ??
+        ((saved: OfficePlan) => ({ status: 'saved', plan: { ...saved, revision: saved.revision + 1 } }))
+      return next(plan)
+    })
+    const saver = createAutosaver({
+      revision: exampleOfficePlan.revision,
+      save,
+      delay: 1000,
+      onState: (state) => states.push(state.status),
+      absorb: { base: exampleOfficePlan, load: remote, onAbsorb: (seats) => absorbed.push(seats) },
+    })
+    return { saver, sent, states, absorbed }
+  }
+
+  it('merges the seat change into the draft and saves on the new revision', async () => {
+    const { saver, sent, states, absorbed } = absorbing(async () => moved, [() => ({ status: 'stale' })])
+    saver.schedule(edited('Térreo'))
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(absorbed).toEqual([
+      [
+        { deskId: exampleDeskId(4, 25), personId: null },
+        { deskId: desk27, personId: mover },
+      ],
+    ])
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(sent).toHaveLength(2)
+    expect(sent[1]?.revision).toBe(4)
+    expect(sent[1]?.floors[0]?.name).toBe('Térreo')
+    expect(findDesk(sent[1] as OfficePlan, desk27)?.desk.personId).toBe(mover)
+    expect(states).toEqual(['pending', 'saving', 'pending', 'saving', 'saved'])
+  })
+
+  it('shows the reload warning when the draft touched the same desk', async () => {
+    const local = updateDesk(exampleOfficePlan, desk27, { note: 'EUA' })
+    const { saver, sent, states, absorbed } = absorbing(async () => moved, [() => ({ status: 'stale' })])
+    saver.schedule(local)
+    await vi.advanceTimersByTimeAsync(5000)
+    expect(absorbed).toEqual([])
+    expect(sent).toHaveLength(1)
+    expect(states.at(-1)).toBe('failed')
+  })
+
+  it('shows the reload warning when the latest plan does not load', async () => {
+    const { saver, sent, states } = absorbing(async () => {
+      throw new Error('offline')
+    }, [() => ({ status: 'stale' })])
+    saver.schedule(edited('Térreo'))
+    await vi.advanceTimersByTimeAsync(5000)
+    expect(sent).toHaveLength(1)
+    expect(states.at(-1)).toBe('failed')
+  })
+
+  it('gives up after a few merges in a row that still come back stale', async () => {
+    const stale = () => ({ status: 'stale' }) as const
+    const { saver, sent, states } = absorbing(async () => moved, [stale, stale, stale, stale, stale])
+    saver.schedule(edited('Térreo'))
+    await vi.advanceTimersByTimeAsync(10000)
+    expect(sent).toHaveLength(4)
+    expect(states.at(-1)).toBe('failed')
   })
 })
