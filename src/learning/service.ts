@@ -1,5 +1,5 @@
 import type { Person, Viewer } from '../core/types.js'
-import type { Lesson, Track } from './content.js'
+import type { Answer, Lesson, Track, Unit } from './content.js'
 import {
   allAnswered,
   type CheckResult,
@@ -9,7 +9,7 @@ import {
   type LessonCompletion,
   leaderIds,
   localDate,
-  type PublicExercise,
+  type PublicQuestion,
   publicLesson,
   streakDays,
   type TrackOverview,
@@ -20,7 +20,7 @@ import {
 import type { LearningPeopleSource, TimelineWriter } from './ports.js'
 import type { LearningRepository } from './repository.js'
 
-export type LearningErrorCode = 'forbidden' | 'not_found' | 'locked' | 'unknown_option' | 'wrong_answers'
+export type LearningErrorCode = 'forbidden' | 'not_found' | 'locked' | 'unknown_question' | 'wrong_answers'
 
 export class LearningError extends Error {
   constructor(readonly code: LearningErrorCode) {
@@ -37,10 +37,13 @@ export type MyLearning = {
   tracks: TrackPath[]
 }
 
+export type Contacts = { report: string | null; privacy: string | null }
+
 export type LessonView = {
   track: { id: string; title: string }
-  unit: { id: string; title: string; number: number }
-  lesson: Omit<Lesson, 'exercises'> & { exercises: PublicExercise[] }
+  unit: { id: string; title: string; number: number; framing: Unit['framing'] }
+  lesson: Omit<Lesson, 'questions'> & { questions: PublicQuestion[] }
+  contacts: Contacts
 }
 
 export type LessonDone = {
@@ -77,6 +80,7 @@ export class LearningService {
       people: LearningPeopleSource
       timeline: TimelineWriter
       timeZone: string
+      contacts?: Contacts
       now?: () => Date
       newId?: () => string
     },
@@ -154,8 +158,9 @@ export class LearningService {
     const { track, unit, unitIndex, lesson } = await this.openLesson(viewer, trackId, lessonId)
     return {
       track: { id: track.id, title: track.title },
-      unit: { id: unit.id, title: unit.title, number: unitIndex + 1 },
+      unit: { id: unit.id, title: unit.title, number: unitIndex + 1, framing: unit.framing },
       lesson: publicLesson(lesson),
+      contacts: this.deps.contacts ?? { report: null, privacy: null },
     }
   }
 
@@ -163,20 +168,19 @@ export class LearningService {
     viewer: Viewer,
     trackId: string,
     lessonId: string,
-    answer: { exerciseId: string; optionId: string },
+    input: { questionId: string; answer: Answer },
   ): Promise<CheckResult> {
     const { lesson } = await this.openLesson(viewer, trackId, lessonId)
-    const exercise = lesson.exercises.find((item) => item.id === answer.exerciseId)
-    const result = exercise ? checkAnswer(exercise, answer.optionId) : undefined
-    if (!result) throw new LearningError('unknown_option')
-    return result
+    const question = lesson.questions.find((item) => item.id === input.questionId)
+    if (!question) throw new LearningError('unknown_question')
+    return checkAnswer(question, input.answer)
   }
 
   complete(
     viewer: Viewer,
     trackId: string,
     lessonId: string,
-    answers: Record<string, string>,
+    answers: Record<string, Answer>,
   ): Promise<LessonDone> {
     return this.serial(viewer.personId, async () => {
       const { track, lesson, completions } = await this.openLesson(viewer, trackId, lessonId)
