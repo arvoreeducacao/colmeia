@@ -36,6 +36,7 @@ export type DocumentState = z.infer<typeof documentStateSchema>
 
 export const documentsOutputSchema = z.object({
   linkVersion: z.number().int().min(1),
+  linkIssuedAt: z.string().nullable().optional(),
   sentAt: z.string().nullable(),
   remindedAt: z.string().nullable(),
   answered: z.string().nullable(),

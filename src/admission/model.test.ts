@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Position } from '../core/types.js'
 import {
+  linkExpired,
   linkMatches,
   linkPath,
   readLink,
@@ -162,5 +163,31 @@ describe('admission starters and time', () => {
       '2027-02-01T12:00:00.000Z',
     )
     expect(dayLabel('2027-02-01', 'America/Sao_Paulo')).toBe('segunda-feira, 1 de fevereiro')
+  })
+})
+
+describe('admission link expiry', () => {
+  const sent = '2027-01-10T12:00:00.000Z'
+  const base = { sentAt: sent, remindedAt: null, linkIssuedAt: null }
+
+  it('keeps a link open for 14 days after the last contact', () => {
+    expect(linkExpired(base, new Date('2027-01-24T11:00:00.000Z'))).toBe(false)
+    expect(linkExpired(base, new Date('2027-01-24T13:00:00.000Z'))).toBe(true)
+  })
+
+  it('counts from the latest reminder or new link', () => {
+    expect(
+      linkExpired({ ...base, remindedAt: '2027-01-20T12:00:00.000Z' }, new Date('2027-01-30T12:00:00.000Z')),
+    ).toBe(false)
+    expect(
+      linkExpired(
+        { ...base, linkIssuedAt: '2027-01-29T12:00:00.000Z' },
+        new Date('2027-02-10T12:00:00.000Z'),
+      ),
+    ).toBe(false)
+  })
+
+  it('does not expire a link that was never sent', () => {
+    expect(linkExpired({ sentAt: null, remindedAt: null }, new Date('2030-01-01T00:00:00.000Z'))).toBe(false)
   })
 })

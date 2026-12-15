@@ -24,6 +24,7 @@ import {
   encodeFile,
   issueOf,
   issueText,
+  linkExpired,
   linkMatches,
   linkPath,
   MAX_FILE_BYTES,
@@ -483,6 +484,7 @@ export class AdmissionService {
     }
     if (request.status !== 'running' || !request.personId)
       throw new AdmissionError('closed', 'admission closed')
+    if (linkExpired(output, this.now())) throw new AdmissionError('closed', 'link expired')
     const person = await this.deps.core.getPerson(request.personId)
     if (!person) throw new AdmissionError('closed', 'admission closed')
     return { request, step, output, person }
@@ -657,7 +659,7 @@ export class AdmissionService {
     await this.deps.engine.patchStep(request.id, step.key, (current) => {
       const output = this.documentsOf(current)
       version = output.linkVersion + 1
-      return { output: { ...output, linkVersion: version } }
+      return { output: { ...output, linkVersion: version, linkIssuedAt: this.now().toISOString() } }
     })
     return { link: this.linkUrl(request.id, version) }
   }
