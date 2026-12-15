@@ -80,6 +80,18 @@ Core emits these in process. Listeners must be idempotent.
 - `team.updated`
 - `timeline.appended`
 
+## What flows offers
+
+Every request to the people team (an opening, an admission, a promotion, time off, an offboarding) runs as a flow request on a flow template the people team configures.
+
+- A template has a `kind` (`hiring`, `admission`, `position_change`, `time_off`, `offboarding`) and a name, and keeps every version of its definition. The people team edits a draft and publishes it; a request keeps the version it started on. The definition says what starts it, the date the steps count from (`request` or `start_date`), who approves the plan, the board of the card, the texts the agent reads, and the steps.
+- A step has a `day` from the anchor date (`until` true means "by that day", otherwise "on that day"), an `owner` (`agent`, `people_team`, `leader`, `payroll`, `person`), the `action` the agent runs, what the agent prepares, an optional `approval` (`people_team`, `leader`, `payroll`), the documents it collects and the meetings it books. An action is valid only if the agent of the kind registered it.
+- The agent writes the plan: it picks the template, explains what it skips and asks what is missing. A step with an approval point or owned by a person is never skipped by the agent. A step starts on its day once every earlier step has started and every earlier approval point is approved. The agent stops at each approval point; a rejection or a correction is stored with its reason as a lesson and is read by the agent the next time it plans or runs that step.
+- Each request mirrors to a card on the company request board when the board is configured. The card carries the title, the plan and the progress, never a value above `general`.
+- `FlowEngine` (`src/flows/engine.ts`) is how a module runs a kind: `registerAgent(kind, actions)` declares what the agent of the kind can run, `start(input)` opens a request (the same open `kind` and `subjectRef` returns the existing one), `wake(requestId, stepKey)` resumes a step that waits for something outside, and `findOpen(kind, subjectRef)` reads the open request of a subject.
+- `/api/flows/*` runs behind `requireViewer`. `GET /templates`, `POST /templates`, `GET /templates/:id`, `PUT /templates/:id/draft`, `POST /templates/:id/publish`, `POST /templates/:id/test` (plans the draft on the latest requests of its kind without saving), `POST /templates/:id/suggestions` and `POST /templates/:id/suggestions/dismiss` (changes the agent proposes from the corrections since the last publish), and `DELETE /templates/:id` are for `people_team` and `admin`. `GET /requests`, `POST /requests`, `GET /requests/:id`, `POST /requests/:id/plan/approve`, `POST /requests/:id/plan/reject`, `POST /requests/:id/steps/:key/approve`, `/reject`, `/complete`, `/skip`, `/retry` and `POST /requests/:id/cancel` check who may act on each step: the people team on every step, the leader and the leaders above on `leader` steps, `payroll` on `payroll` steps, the person on `person` steps.
+- The tables `flow_templates`, `flow_template_versions`, `flow_requests`, `flow_steps`, `flow_approvals` and `flow_lessons` belong to flows. A step output keeps only `general` values; sealed values stay in person fields and are pointed to by field name.
+
 ## What recruiting offers
 
 - `createRecruitingOpeningsSource(store, core)` (`src/recruiting/openings-source.ts`) implements the `PublishedOpeningsSource` port of `src/careers`. It lists only openings the people team approved and that are still open.
