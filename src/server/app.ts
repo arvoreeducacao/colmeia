@@ -5,11 +5,18 @@ import { Hono } from 'hono'
 import { type AuthEnv, requireViewer } from '../auth/middleware.js'
 import { authRoutes } from '../auth/routes.js'
 import type { SessionStore } from '../auth/sessions.js'
+import type { PagesModule } from '../careers/pages/index.js'
 import type { Config } from '../config.js'
 import type { CoreStore } from '../core/store.js'
 import type { OrgModule } from '../org/module.js'
 import { createProfileApi } from '../profile/api.js'
 import type { RecruitingModule } from '../recruiting/index.js'
+
+export type CareersDeps = {
+  page?: Hono | null
+  reviewAlerts?: Hono | null
+  pages?: PagesModule
+}
 
 export type AppDeps = {
   config: Config
@@ -17,11 +24,12 @@ export type AppDeps = {
   sessions: SessionStore
   recruiting?: RecruitingModule
   org?: OrgModule
+  careers?: CareersDeps
   fetch?: typeof fetch
   now?: () => number
 }
 
-function apiRoutes({ core, sessions, recruiting, org }: AppDeps): Hono<AuthEnv> {
+function apiRoutes({ core, sessions, recruiting, org, careers }: AppDeps): Hono<AuthEnv> {
   const api = new Hono<AuthEnv>()
   api.use('*', requireViewer(sessions))
   api.get('/me', async (c) => {
@@ -32,6 +40,7 @@ function apiRoutes({ core, sessions, recruiting, org }: AppDeps): Hono<AuthEnv> 
   api.route('/profile', createProfileApi({ source: core }))
   if (recruiting) api.route('/recruiting', recruiting.routes)
   if (org) api.route('/org', org.routes)
+  if (careers?.pages) api.route('/careers/pages', careers.pages.routes)
   return api
 }
 
@@ -44,6 +53,9 @@ export function createApp(deps?: AppDeps): Hono {
       app.route('/public/recruiting', deps.recruiting.publicRoutes)
       app.route('/hooks', deps.recruiting.hookRoutes)
     }
+    if (deps.careers?.pages) app.route('/public/careers/pages', deps.careers.pages.publicRoutes)
+    if (deps.careers?.page) app.route('/public/careers', deps.careers.page)
+    if (deps.careers?.reviewAlerts) app.route('/hooks/careers/reviews', deps.careers.reviewAlerts)
     app.route('/api', apiRoutes(deps))
   }
   const webRoot = join(process.cwd(), 'dist/web')

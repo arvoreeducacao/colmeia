@@ -87,7 +87,7 @@ Core emits these in process. Listeners must be idempotent.
 - `/public/recruiting/openings/:slug/assessment` and `POST /public/recruiting/openings/:slug/applications` take applications without sign-in.
 - The tables `recruiting_*`, `flow_*` and `agent_actions` belong to recruiting, flows and agents. Other modules use the routes above, never the tables.
 - `recruiting_mailboxes` keeps, per person of the people team who connected Gmail, the refresh token encrypted with `RECRUITING_TOKEN_KEY` (AES-256-GCM). Only the recruiting module decrypts it, the API never returns it, and the person can disconnect, which deletes the row.
-- `/hooks/whatsapp` is the only public path besides `/public`; it accepts only Meta webhooks signed with the app secret.
+- `/hooks/whatsapp` and `/hooks/careers/reviews/inbound` are the only public paths besides `/public`. The first accepts only Meta webhooks signed with the app secret; the second only a bearer token (see careers).
 - Candidate e-mail, phone, resume, assessment answer and the messages with the candidate are tier `personal` and sealed at rest. The candidate name and city stay `general`, like the name of an employee. Candidates are found by the blind index of the e-mail and of the last eight digits of the phone.
 - `RecruitingStore` decrypts these values only in `readCandidateContact`, `readApplicationContent`, `listMessages` and `activeApplicationIdsByContact`, each with a reader; `Application` and `Candidate` carry no sealed value. They leave the module only through the routes above, to the people team and the leaders of the opening.
 
@@ -96,3 +96,12 @@ Core emits these in process. Listeners must be idempotent.
 - `/api/org/*` runs behind `requireViewer`: `GET /chart` (the org chart), `GET /office` (the office map with who sits at each desk) and `GET /office/plan` (the editable office plan). The org module is mounted with `createOrgModule({ pool, core })` (`src/org/module.ts`).
 - `PUT /api/org/office/plan` replaces the whole plan in one transaction. Only `people_team` and `admin` save it. The body carries the `revision` it was read at; an older revision answers 409 `stale_plan`, a person who is not in `people` answers 422 `unknown_people`, and a plan that seats one person at two desks or puts two desks in one place answers 400 `invalid_plan`.
 - The tables `office_plan`, `office_floors`, `office_rooms`, `office_zones`, `office_islands`, `office_desks` and `office_seats` belong to org. They hold the shape of the office (floors, rooms, zones, islands of desks with the team name and their grid) and the seat of each person. Every value is tier `general`. Other modules read the plan through the routes above, never the tables.
+
+## What careers offers
+
+- `/public/careers` and `/public/careers/openings/:slug` serve the careers page and each published opening without sign-in. The page text comes from `CAREERS_CONTENT`; without it the routes are not mounted.
+- `/public/careers/pages/:page` serves the published version of a public page template (`careers`, `opening`) without sign-in. The browser fills it and shows it in a sandboxed frame without scripts.
+- `/api/careers/pages/*` runs behind `requireViewer` and only `people_team` and `admin` use it: list, versions, save, publish and a cleanup preview of the page templates.
+- `PagesService.messageTemplate(page)` hands the published template of `feedback`, `offer` and `invite` to whoever sends those messages. Every stored template already passed the HTML and CSS cleanup.
+- The tables `careers_pages` and `careers_page_versions` belong to careers. Templates are company text, tier `general`; they hold no people data.
+- `POST /hooks/careers/reviews/inbound` takes a Glassdoor alert e-mail with the bearer token `CAREERS_REVIEW_INBOUND_TOKEN` and posts one message per new review to `CAREERS_REVIEW_ALERT_WEBHOOK_URL`. The e-mail is not stored.
