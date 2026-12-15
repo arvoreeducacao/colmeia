@@ -15,18 +15,48 @@ const funnel = z.object({
 })
 export type Funnel = z.infer<typeof funnel>
 
+const audience = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('everyone') }),
+  z.object({ kind: z.literal('teams'), teamIds: z.array(z.string()) }),
+  z.object({ kind: z.literal('positions'), positionIds: z.array(z.string()) }),
+  z.object({ kind: z.literal('people'), personIds: z.array(z.string()) }),
+])
+export type CampaignAudience = z.infer<typeof audience>
+
+const plan = z.object({
+  emailsPerPerson: z.number(),
+  gapDays: z.number(),
+  windowDays: z.number(),
+  sendDays: z.array(z.number()),
+  startHour: z.number(),
+  endHour: z.number(),
+  repeatAfterDays: z.number(),
+  everyMonths: z.number(),
+})
+export type CampaignPlan = z.infer<typeof plan>
+
+export const defaultPlan: CampaignPlan = {
+  emailsPerPerson: 1,
+  gapDays: 14,
+  windowDays: 10,
+  sendDays: [1, 2, 3, 4, 5],
+  startHour: 9,
+  endHour: 18,
+  repeatAfterDays: 30,
+  everyMonths: 0,
+}
+
 const campaign = z.object({
   id: z.string(),
   name: z.string(),
   scenarioKeys: z.array(z.string()),
-  audience: z.discriminatedUnion('kind', [
-    z.object({ kind: z.literal('everyone') }),
-    z.object({ kind: z.literal('people'), personIds: z.array(z.string()) }),
-  ]),
-  windowDays: z.number(),
+  audience,
+  plan,
   status,
   createdAt: z.string(),
   startedAt: z.string().nullable(),
+  round: z.number(),
+  nextRoundAt: z.string().nullable(),
   funnel,
   nextSendAt: z.string().nullable(),
 })
@@ -44,6 +74,8 @@ export const phishingBoardSchema = z.object({
     }),
   ),
   campaigns: z.array(campaign),
+  teams: z.array(z.object({ id: z.string(), name: z.string() })),
+  positions: z.array(z.object({ id: z.string(), title: z.string() })),
 })
 export type PhishingBoard = z.infer<typeof phishingBoardSchema>
 export type ScenarioView = PhishingBoard['scenarios'][number]
@@ -61,7 +93,7 @@ export const loadPhishing = (signal: AbortSignal) =>
     fallback: import.meta.env.DEV ? example : undefined,
   })
 
-export type PhishingErrorCode = 'no_audience' | 'no_scenario' | 'invalid_state' | 'failed'
+export type PhishingErrorCode = 'no_audience' | 'no_scenario' | 'invalid_state' | 'invalid_plan' | 'failed'
 
 export class PhishingRequestError extends Error {
   constructor(readonly code: PhishingErrorCode) {
@@ -69,15 +101,16 @@ export class PhishingRequestError extends Error {
   }
 }
 
-const knownCodes = new Set<PhishingErrorCode>(['no_audience', 'no_scenario', 'invalid_state'])
+const knownCodes = new Set<PhishingErrorCode>(['no_audience', 'no_scenario', 'invalid_state', 'invalid_plan'])
 
 async function post<Schema extends z.ZodType>(
   path: string,
   schema: Schema,
   payload: unknown = {},
+  method: 'POST' | 'PUT' = 'POST',
 ): Promise<z.infer<Schema>> {
   const response = await fetch(`${phishingApi}${path}`, {
-    method: 'POST',
+    method,
     credentials: 'same-origin',
     headers: { accept: 'application/json', 'content-type': 'application/json' },
     body: JSON.stringify(payload),
@@ -90,10 +123,17 @@ async function post<Schema extends z.ZodType>(
   return schema.parse(body)
 }
 
-export type CampaignInput = { name: string; scenarioKeys: string[]; windowDays: number }
+export type CampaignInput = {
+  name: string
+  scenarioKeys: string[]
+  audience: CampaignAudience
+  plan: CampaignPlan
+}
 
-export const createCampaign = (input: CampaignInput) =>
-  post('/campaigns', z.object({ id: z.string() }), { ...input, audience: { kind: 'everyone' } })
+export const saveCampaign = (id: string | null, input: CampaignInput) =>
+  id
+    ? post(`/campaigns/${encodeURIComponent(id)}`, z.object({ id: z.string() }), input, 'PUT')
+    : post('/campaigns', z.object({ id: z.string() }), input)
 
 export type CampaignAction = 'start' | 'pause' | 'resume' | 'finish'
 

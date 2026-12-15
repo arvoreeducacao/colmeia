@@ -2,6 +2,7 @@ import { useResource } from '../../api/use-resource.js'
 import type { Feature } from '../../app/feature.js'
 import type { Session } from '../../session/session.js'
 import { loadMine } from './api.js'
+import { CampaignEditorPage } from './campaign-editor-page.js'
 import { CertificatePage } from './certificate-page.js'
 import { LessonPage } from './lesson-page.js'
 import { MyTracksPage } from './my-tracks-page.js'
@@ -23,6 +24,8 @@ export const feature: Feature = {
   routes: [
     { path: 'tracks', element: <TracksPage /> },
     { path: 'tracks/phishing', element: <PhishingPage /> },
+    { path: 'tracks/phishing/campaigns/new', element: <CampaignEditorPage /> },
+    { path: 'tracks/phishing/campaigns/:campaignId', element: <CampaignEditorPage /> },
     { path: 'tracks/:trackId/people', element: <TrainingPage /> },
     { path: 'tracks/:trackId/people/:personId/certificate', element: <CertificatePage /> },
     { path: 'me/tracks', element: <MyTracksPage /> },

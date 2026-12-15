@@ -1,4 +1,4 @@
-import type { PhishingBoard } from './phishing-api.js'
+import { defaultPlan, type PhishingBoard } from './phishing-api.js'
 
 export const phishingExample: PhishingBoard = {
   sending: { enabled: false, provider: 'log', testOnly: false },
@@ -44,11 +44,13 @@ export const phishingExample: PhishingBoard = {
       id: 'campaign-2',
       name: 'Piloto de janeiro',
       scenarioKeys: ['billing-overdue', 'document-to-sign'],
-      audience: { kind: 'everyone' },
-      windowDays: 10,
+      audience: { kind: 'teams', teamIds: ['team-sales', 'team-support'] },
+      plan: { ...defaultPlan, emailsPerPerson: 2, gapDays: 14 },
       status: 'draft',
       createdAt: '2026-12-15T13:00:00.000Z',
       startedAt: null,
+      round: 0,
+      nextRoundAt: null,
       funnel: { planned: 0, sent: 0, clicked: 0, submitted: 0, reported: 0 },
       nextSendAt: null,
     },
@@ -57,12 +59,23 @@ export const phishingExample: PhishingBoard = {
       name: 'Dezembro',
       scenarioKeys: ['billing-overdue', 'account-password-expiring'],
       audience: { kind: 'everyone' },
-      windowDays: 20,
+      plan: { ...defaultPlan, windowDays: 20, everyMonths: 3 },
       status: 'running',
       createdAt: '2026-12-01T13:00:00.000Z',
       startedAt: '2026-12-01T13:05:00.000Z',
+      round: 1,
+      nextRoundAt: '2027-03-01T13:05:00.000Z',
       funnel: { planned: 42, sent: 30, clicked: 9, submitted: 3, reported: 14 },
       nextSendAt: '2026-12-16T14:20:00.000Z',
     },
+  ],
+  teams: [
+    { id: 'team-support', name: 'Atendimento' },
+    { id: 'team-people', name: 'Gente e DP' },
+    { id: 'team-sales', name: 'Vendas' },
+  ],
+  positions: [
+    { id: 'position-analyst', title: 'Analista' },
+    { id: 'position-sdr', title: 'SDR' },
   ],
 }

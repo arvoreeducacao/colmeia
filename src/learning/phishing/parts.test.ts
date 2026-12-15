@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { loadPhishingConfig } from './config.js'
 import { funnelOf } from './model.js'
+import { addMonths, planProblem, resolvePlan, roundDays } from './plan.js'
 import {
   contentViolation,
   escapeHtml,
@@ -9,7 +10,7 @@ import {
   scenarioByKey,
   scenarios,
 } from './scenarios.js'
-import { businessMoment, isBusinessHour } from './schedule.js'
+import { businessMoment, isBusinessHour, isSendHour, momentWithin } from './schedule.js'
 import { cloudflareProvider, logProvider, maskEmail } from './send-provider.js'
 
 const email = {
@@ -74,6 +75,31 @@ describe('phishing schedule', () => {
     const moment = businessMoment(friday, 1, () => 0)
     expect(isBusinessHour(moment)).toBe(true)
     expect(moment.getTime()).toBeGreaterThan(friday.getTime())
+  })
+})
+
+describe('phishing plan', () => {
+  it('keeps every moment inside the chosen days and hours', () => {
+    const window = { sendDays: [0, 6], startHour: 20, endHour: 22 }
+    const from = new Date('2026-12-15T15:00:00.000Z')
+    let seed = 7
+    for (let run = 0; run < 50; run += 1) {
+      const moment = momentWithin(from, 14, window, () => {
+        seed = (seed * 9301 + 49297) % 233280
+        return seed / 233280
+      })
+      expect(isSendHour(moment, window)).toBe(true)
+      expect(moment.getTime()).toBeGreaterThan(from.getTime())
+    }
+  })
+
+  it('sorts the send days, measures a round and spots a plan that cannot run', () => {
+    expect(resolvePlan({ sendDays: [5, 1, 1] }).sendDays).toEqual([1, 5])
+    expect(roundDays(resolvePlan({ emailsPerPerson: 3, gapDays: 10, windowDays: 5 }))).toBe(25)
+    expect(planProblem(resolvePlan({ startHour: 10, endHour: 9 }))).toBe('hours')
+    expect(planProblem(resolvePlan({ emailsPerPerson: 2, gapDays: 30, everyMonths: 1 }))).toBe('overlap')
+    expect(planProblem(resolvePlan({ emailsPerPerson: 2, gapDays: 30, everyMonths: 3 }))).toBeNull()
+    expect(addMonths(new Date('2026-12-15T15:00:00.000Z'), 3).toISOString()).toBe('2027-03-15T15:00:00.000Z')
   })
 })
 
