@@ -63,9 +63,9 @@ export const loadBoard = (signal: AbortSignal) =>
     fallback: import.meta.env.DEV ? example : undefined,
   })
 
-async function post(path: string, payload: unknown = {}) {
+async function send(method: 'POST' | 'PUT', path: string, payload: unknown = {}) {
   const response = await fetch(`${accessApi}${path}`, {
-    method: 'POST',
+    method,
     credentials: 'same-origin',
     headers: { accept: 'application/json', 'content-type': 'application/json' },
     body: JSON.stringify(payload),
@@ -73,6 +73,18 @@ async function post(path: string, payload: unknown = {}) {
   if (!response.ok) throw new Error(`access request failed with ${response.status}`)
 }
 
+const post = (path: string, payload: unknown = {}) => send('POST', path, payload)
+
 export const completeTask = (taskId: string) => post(`/tasks/${encodeURIComponent(taskId)}/done`)
 
 export const completeLeftovers = (taskIds: readonly string[]) => post('/tasks/leftovers/done', { taskIds })
+
+export type SystemInput = { id: string; name: string; icon: string | null }
+
+export type PackageItemInput = { systemId: string; scope: string | null }
+
+export const saveSystem = ({ id, name, icon }: SystemInput) =>
+  send('PUT', `/systems/${encodeURIComponent(id)}`, { name, icon })
+
+export const savePackage = (positionId: string, items: readonly PackageItemInput[]) =>
+  send('PUT', `/packages/${encodeURIComponent(positionId)}`, { items })

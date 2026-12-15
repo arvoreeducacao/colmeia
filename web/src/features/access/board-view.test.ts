@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest'
-import { leftoversReasons, packagePositions, subtitle, systemSummaries } from './board-view.js'
+import {
+  iconFor,
+  leftoversReasons,
+  packageDraft,
+  packageItems,
+  packagePositions,
+  subtitle,
+  systemIdFor,
+  systemSummaries,
+} from './board-view.js'
 import { boardExample } from './example-data.js'
 
 const row = (id: string) => {
@@ -29,11 +38,38 @@ describe('access board view', () => {
     expect(github).toMatchObject({ holders: 3, adding: ['Otto Brandão'], removing: ['Tomás Ribas'] })
   })
 
-  it('lists only positions with a package, by title', () => {
+  it('lists positions with a package first, then the others, each by title', () => {
     expect(packagePositions(boardExample).map((position) => position.title)).toEqual([
       'Atendimento',
       'Dados',
       'SDR',
+      'Design',
+      'Engenharia',
     ])
+  })
+
+  it('turns a system name into a stable id and guesses a known icon', () => {
+    expect(systemIdFor('  Google Workspace ')).toBe('google-workspace')
+    expect(systemIdFor('Área de Dados!')).toBe('area-de-dados')
+    expect(systemIdFor('!!')).toBe('')
+    expect(iconFor('GitHub')).toBe('github-logo')
+    expect(iconFor('HubSpot CRM')).toBe('handshake')
+    expect(iconFor('Notion')).toBeNull()
+  })
+
+  it('drafts a package from the saved one and keeps only the checked systems with a trimmed scope', () => {
+    const sdr = boardExample.positions.find((item) => item.title === 'SDR')?.id ?? ''
+    const draft = packageDraft(boardExample, sdr)
+    expect(draft.google).toEqual({ checked: true, scope: 'e-mail e agenda' })
+    expect(draft.github).toEqual({ checked: false, scope: '' })
+    const items = packageItems(boardExample, {
+      ...draft,
+      google: { checked: false, scope: 'e-mail e agenda' },
+      github: { checked: true, scope: '  ' },
+      slack: { checked: true, scope: ' canais ' },
+    })
+    expect(items).toContainEqual({ systemId: 'github', scope: null })
+    expect(items).toContainEqual({ systemId: 'slack', scope: 'canais' })
+    expect(items.some((item) => item.systemId === 'google')).toBe(false)
   })
 })
