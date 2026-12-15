@@ -3,21 +3,28 @@ import { examplePeopleIds } from '../../../../src/org/fixtures.js'
 import { exampleDeskId, exampleFloorId, exampleOfficePlan } from '../../../../src/org/office-fixtures.js'
 import { findPlanProblems, type OfficePlan } from '../../../../src/org/plan.js'
 import {
+  addDeskAt,
   addFloor,
   addIsland,
   addZone,
+  duplicateIsland,
+  emptyCells,
   findDesk,
   findIsland,
+  growIsland,
   moveBox,
   moveFloor,
   moveIsland,
+  neighborDesk,
   nextDeskNumber,
+  removeDesk,
   removeFloor,
   removeIsland,
   reshapeIsland,
   seatOf,
   seatPerson,
   seatsLostByReshape,
+  swapDesks,
   updateDesk,
 } from './plan-edit.js'
 
@@ -139,5 +146,105 @@ describe('editorFloor', () => {
     expect(desks.find((desk) => desk.id === exampleDeskId(4, 25))?.person?.name).toBe('Marta Quintela')
     expect(desks.find((desk) => desk.id === exampleDeskId(4, 26))?.person?.name).toBe('Pessoa fora do Enxame')
     expect(desks.find((desk) => desk.id === exampleDeskId(4, 27))?.person).toBeNull()
+  })
+})
+
+describe('editing desks and islands in place', () => {
+  const sales = () => {
+    const island = exampleOfficePlan.floors[1]?.islands[0]
+    if (!island) throw new Error('example plan needs an island on the fourth floor')
+    return island
+  }
+
+  it('removes a desk and adds a new one back in the empty cell', () => {
+    const removed = removeDesk(exampleOfficePlan, exampleDeskId(4, 3))
+    const island = findIsland(removed, sales().id)?.island
+    expect(island && emptyCells(island)).toEqual([{ row: 0, column: 2 }])
+    const added = addDeskAt(removed, sales().id, { row: 0, column: 2 }, counter())
+    expect(added.deskId).not.toBeNull()
+    const desk = added.deskId ? findDesk(added.plan, added.deskId)?.desk : undefined
+    expect(desk).toMatchObject({ row: 0, column: 2, label: '49', personId: null })
+    expect(findPlanProblems(added.plan)).toEqual([])
+  })
+
+  it('refuses to add a desk on a cell that already has one', () => {
+    const result = addDeskAt(exampleOfficePlan, sales().id, { row: 0, column: 0 }, counter())
+    expect(result).toEqual({ plan: exampleOfficePlan, deskId: null })
+  })
+
+  it('swaps who sits at two desks, notes included', () => {
+    const noted = updateDesk(exampleOfficePlan, exampleDeskId(4, 5), { note: 'Liderança' })
+    const from = findDesk(noted, exampleDeskId(4, 1))?.desk
+    const next = swapDesks(noted, exampleDeskId(4, 1), exampleDeskId(4, 5))
+    expect(findDesk(next, exampleDeskId(4, 5))?.desk).toMatchObject({ personId: from?.personId, note: null })
+    expect(findDesk(next, exampleDeskId(4, 1))?.desk).toMatchObject({ personId: null, note: 'Liderança' })
+  })
+
+  it('finds the neighbor desk in each direction and stops at the edge', () => {
+    const island = sales()
+    expect(neighborDesk(island, exampleDeskId(4, 1), 'right')?.id).toBe(exampleDeskId(4, 2))
+    expect(neighborDesk(island, exampleDeskId(4, 1), 'down')?.id).toBe(exampleDeskId(4, 6))
+    expect(neighborDesk(island, exampleDeskId(4, 1), 'left')).toBeUndefined()
+    expect(neighborDesk(island, exampleDeskId(4, 1), 'up')).toBeUndefined()
+  })
+
+  it('duplicates an island beside it with new desks and nobody seated', () => {
+    const result = duplicateIsland(exampleOfficePlan, sales().id, counter())
+    const copy = result.islandId ? findIsland(result.plan, result.islandId)?.island : undefined
+    expect(copy).toMatchObject({ label: 'Novos Negócios', rows: 2, columns: 5 })
+    const others = result.plan.floors[1]?.islands.filter((island) => island.id !== copy?.id) ?? []
+    const box = (island: { x: number; y: number; rows: number; columns: number; headDesk: boolean }) => ({
+      left: island.x,
+      top: island.y,
+      right: island.x + island.columns * 50,
+      bottom: island.y + (island.rows + (island.headDesk ? 1 : 0)) * 36,
+    })
+    const mine = copy ? box(copy) : undefined
+    for (const other of others.map(box)) {
+      const apart =
+        !mine ||
+        mine.right <= other.left ||
+        other.right <= mine.left ||
+        mine.bottom <= other.top ||
+        other.bottom <= mine.top
+      expect(apart).toBe(true)
+    }
+    expect(copy?.desks.every((desk) => desk.personId === null)).toBe(true)
+    expect(copy?.desks.map((desk) => desk.label).slice(0, 2)).toEqual(['49', '50'])
+    expect(findPlanProblems(result.plan)).toEqual([])
+  })
+
+  it('grows an island by one row or column and keeps empty cells empty', () => {
+    const holed = removeDesk(exampleOfficePlan, exampleDeskId(4, 3))
+    const wider = growIsland(holed, sales().id, 'column', counter())
+    const island = findIsland(wider, sales().id)?.island
+    expect(island?.columns).toBe(6)
+    expect(island && emptyCells(island)).toEqual([{ row: 0, column: 2 }])
+    expect(island?.desks).toHaveLength(11)
+    const taller = growIsland(wider, sales().id, 'row', counter())
+    expect(findIsland(taller, sales().id)?.island.rows).toBe(3)
+  })
+})
+
+describe('duplicating on a crowded floor', () => {
+  it('finds the nearest free spot when no side of the island is free', () => {
+    const third = exampleOfficePlan.floors[0]
+    const sales = third?.islands[0]
+    if (!third || !sales) throw new Error('example plan needs an island on the third floor')
+    const result = duplicateIsland(exampleOfficePlan, sales.id, counter())
+    const copy = result.islandId ? findIsland(result.plan, result.islandId)?.island : undefined
+    const width = (copy?.columns ?? 0) * 50
+    const height = ((copy?.rows ?? 0) + (copy?.headDesk ? 1 : 0)) * 36
+    for (const other of third.islands) {
+      const otherWidth = other.columns * 50
+      const otherHeight = (other.rows + (other.headDesk ? 1 : 0)) * 36
+      const apart =
+        !copy ||
+        copy.x + width <= other.x ||
+        other.x + otherWidth <= copy.x ||
+        copy.y + height <= other.y ||
+        other.y + otherHeight <= copy.y
+      expect(apart).toBe(true)
+    }
   })
 })

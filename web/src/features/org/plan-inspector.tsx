@@ -86,11 +86,11 @@ function TextField({
 }) {
   const id = useId()
   return (
-    <div className="pe-field">
+    <div className="pln-field">
       <label htmlFor={id}>{label}</label>
       <input
         id={id}
-        className="pe-input"
+        className="pln-input"
         type="text"
         value={value}
         placeholder={placeholder}
@@ -99,7 +99,7 @@ function TextField({
         onChange={(event) => onChange(event.target.value)}
       />
       {hint ? (
-        <small id={`${id}-hint`} className="pe-hint">
+        <small id={`${id}-hint`} className="pln-hint">
           {hint}
         </small>
       ) : null}
@@ -124,11 +124,11 @@ function NumberField({
   const [draft, setDraft] = useState(String(value))
   useEffect(() => setDraft(String(value)), [value])
   return (
-    <div className="pe-field pe-field-number">
+    <div className="pln-field pln-field-number">
       <label htmlFor={id}>{label}</label>
       <input
         id={id}
-        className="pe-input"
+        className="pln-input"
         type="number"
         inputMode="numeric"
         min={min}
@@ -147,8 +147,8 @@ function NumberField({
 
 function Section({ title, children, actions }: { title: string; children: ReactNode; actions?: ReactNode }) {
   return (
-    <section className="pe-section">
-      <header className="pe-section-head">
+    <section className="pln-section">
+      <header className="pln-section-head">
         <h2>{title}</h2>
         {actions}
       </header>
@@ -169,9 +169,9 @@ function Confirm({
   onCancel: () => void
 }) {
   return (
-    <div className="pe-confirm" role="alert">
+    <div className="pln-confirm" role="alert">
       <p>{message}</p>
-      <div className="pe-row">
+      <div className="pln-row">
         <Button size="sm" variant="primary" onClick={onConfirm}>
           {confirmLabel}
         </Button>
@@ -207,7 +207,7 @@ function RemoveButton({
     <Button
       size="sm"
       variant="quiet"
-      className="pe-remove"
+      className="pln-remove"
       onClick={() => (confirmMessage ? setAsking(true) : onRemove())}
     >
       <Trash aria-hidden="true" />
@@ -218,7 +218,7 @@ function RemoveButton({
 
 function BackButton({ label, onClick }: { label: string; onClick: () => void }) {
   return (
-    <Button size="sm" variant="quiet" className="pe-back" onClick={onClick}>
+    <Button size="sm" variant="quiet" className="pln-back" onClick={onClick}>
       <ArrowLeft aria-hidden="true" />
       {label}
     </Button>
@@ -235,7 +235,7 @@ function PositionFields({
   actions: InspectorActions
 }) {
   return (
-    <div className="pe-row pe-row-fields">
+    <div className="pln-row pln-row-fields">
       <NumberField
         label={text.island.x}
         value={item.x}
@@ -275,7 +275,7 @@ function FloorPanel({
   return (
     <>
       <Section title={text.add.heading}>
-        <div className="pe-add">
+        <div className="pln-add">
           <Button size="sm" onClick={() => actions.addIsland({ rows: 2, columns: 5, headDesk: false })}>
             <SquaresFour aria-hidden="true" />
             {text.add.bench}
@@ -289,13 +289,13 @@ function FloorPanel({
             {text.add.room}
           </Button>
         </div>
-        <div className="pe-row">
+        <div className="pln-row">
           <label className="e-visually-hidden" htmlFor={zoneSelect}>
             {text.add.zoneKind}
           </label>
           <select
             id={zoneSelect}
-            className="pe-input pe-select"
+            className="pln-input pln-select"
             value={zoneKind}
             onChange={(event) => setZoneKind(event.target.value as ZoneKind)}
           >
@@ -312,15 +312,15 @@ function FloorPanel({
         </div>
       </Section>
       <Section title={text.contents}>
-        <p className="pe-hint">
+        <p className="pln-hint">
           {interpolate(text.islandsTaken, { taken: String(seated), total: String(desks) })}
         </p>
-        <ul className="pe-list">
+        <ul className="pln-list">
           {floor.islands.map((island) => (
             <li key={island.id}>
               <button type="button" onClick={() => actions.select({ kind: 'island', id: island.id })}>
-                <b className="pe-item-name">{island.label || text.unnamedIsland}</b>
-                <small className="pe-item-meta">
+                <b className="pln-item-name">{island.label || text.unnamedIsland}</b>
+                <small className="pln-item-meta">
                   {interpolate(text.islandsTaken, {
                     taken: String(seatedCount(island)),
                     total: String(island.desks.length),
@@ -332,16 +332,16 @@ function FloorPanel({
           {floor.rooms.map((room) => (
             <li key={room.id}>
               <button type="button" onClick={() => actions.select({ kind: 'room', id: room.id })}>
-                <b className="pe-item-name">{room.name}</b>
-                <small className="pe-item-meta">{plural(room.capacity, messages.office.seats)}</small>
+                <b className="pln-item-name">{room.name}</b>
+                <small className="pln-item-meta">{plural(room.capacity, messages.office.seats)}</small>
               </button>
             </li>
           ))}
           {floor.zones.map((zone) => (
             <li key={zone.id}>
               <button type="button" onClick={() => actions.select({ kind: 'zone', id: zone.id })}>
-                <b className="pe-item-name">{zone.label || zoneNames[zone.kind]}</b>
-                {zone.label ? <small className="pe-item-meta">{zoneNames[zone.kind]}</small> : null}
+                <b className="pln-item-name">{zone.label || zoneNames[zone.kind]}</b>
+                {zone.label ? <small className="pln-item-meta">{zoneNames[zone.kind]}</small> : null}
               </button>
             </li>
           ))}
@@ -350,7 +350,7 @@ function FloorPanel({
       <Section
         title={text.floor.heading}
         actions={
-          <span className="pe-row">
+          <span className="pln-row">
             <Button
               size="sm"
               variant="quiet"
@@ -375,7 +375,7 @@ function FloorPanel({
         }
       >
         <TextField label={text.floor.name} value={floor.name} onChange={actions.renameFloor} />
-        <div className="pe-row pe-row-fields">
+        <div className="pln-row pln-row-fields">
           <NumberField
             label={text.floor.width}
             value={floor.width}
@@ -444,7 +444,7 @@ function IslandPanel({
         />
       </Section>
       <Section title={text.island.shape}>
-        <div className="pe-row pe-row-fields">
+        <div className="pln-row pln-row-fields">
           <NumberField
             label={text.island.rows}
             value={shape.rows}
@@ -460,7 +460,7 @@ function IslandPanel({
             onChange={(columns) => reshape({ ...shape, columns })}
           />
         </div>
-        <label className="pe-check">
+        <label className="pln-check">
           <input
             type="checkbox"
             checked={shape.headDesk}
@@ -489,12 +489,12 @@ function IslandPanel({
         <PositionFields kind="island" item={island} actions={actions} />
       </Section>
       <Section title={text.island.desks}>
-        <ul className="pe-list">
+        <ul className="pln-list">
           {island.desks.map((desk) => (
             <li key={desk.id}>
               <button type="button" onClick={() => actions.select({ kind: 'desk', id: desk.id })}>
-                <b className="pe-item-name">{interpolate(text.desk.heading, { label: desk.label })}</b>
-                <small className="pe-item-meta">
+                <b className="pln-item-name">{interpolate(text.desk.heading, { label: desk.label })}</b>
+                <small className="pln-item-meta">
                   {deskPerson(desk, people) ??
                     (desk.note
                       ? interpolate(messages.office.reservedFor, { note: desk.note })
@@ -543,8 +543,8 @@ function PersonPicker({
         .slice(0, 8)
     : []
   return (
-    <div className="pe-picker">
-      <label className="pe-search" htmlFor={id}>
+    <div className="pln-picker">
+      <label className="pln-search" htmlFor={id}>
         <MagnifyingGlass aria-hidden="true" />
         <span className="e-visually-hidden">{text.desk.search}</span>
         <input
@@ -556,10 +556,10 @@ function PersonPicker({
         />
       </label>
       {wanted && matches.length === 0 ? (
-        <p className="pe-hint">{interpolate(text.desk.noMatch, { query: query.trim() })}</p>
+        <p className="pln-hint">{interpolate(text.desk.noMatch, { query: query.trim() })}</p>
       ) : null}
       {matches.length > 0 ? (
-        <ul className="pe-list">
+        <ul className="pln-list">
           {matches.map((person) => {
             const seat = seatOf(plan, person.id)
             return (
@@ -573,7 +573,7 @@ function PersonPicker({
                   }}
                 >
                   <Avatar name={person.name} size="sm" />
-                  <span className="pe-person">
+                  <span className="pln-person">
                     <b>{person.name}</b>
                     <small>
                       {[
@@ -638,9 +638,9 @@ function DeskPanel({
       </Section>
       <Section title={text.desk.who}>
         {desk.personId ? (
-          <div className="pe-seated">
+          <div className="pln-seated">
             <Avatar name={person?.name ?? text.desk.unknownPerson} />
-            <span className="pe-person">
+            <span className="pln-person">
               <b>{person?.name ?? text.desk.unknownPerson}</b>
               <small>
                 {[person?.teamName, left ? text.desk.leftCompany : null].filter(Boolean).join(' · ')}
@@ -652,7 +652,7 @@ function DeskPanel({
             </Button>
           </div>
         ) : (
-          <p className="pe-hint">{text.desk.free}</p>
+          <p className="pln-hint">{text.desk.free}</p>
         )}
         <PersonPicker
           plan={plan}
@@ -705,7 +705,7 @@ function RoomPanel({ room, actions }: { room: PlanRoom; actions: InspectorAction
       </Section>
       <Section title={text.island.position}>
         <PositionFields kind="room" item={room} actions={actions} />
-        <div className="pe-row pe-row-fields">
+        <div className="pln-row pln-row-fields">
           <NumberField
             label={text.size.width}
             value={room.width}
@@ -737,11 +737,11 @@ function ZonePanel({ zone, actions }: { zone: PlanZone; actions: InspectorAction
     <>
       <BackButton label={text.closePanel} onClick={() => actions.select({ kind: 'floor' })} />
       <Section title={text.zone.heading}>
-        <div className="pe-field">
+        <div className="pln-field">
           <label htmlFor={kindId}>{text.zone.kind}</label>
           <select
             id={kindId}
-            className="pe-input pe-select"
+            className="pln-input pln-select"
             value={zone.kind}
             onChange={(event) => actions.updateZone(zone.id, { kind: event.target.value as ZoneKind })}
           >
@@ -762,7 +762,7 @@ function ZonePanel({ zone, actions }: { zone: PlanZone; actions: InspectorAction
       </Section>
       <Section title={text.island.position}>
         <PositionFields kind="zone" item={zone} actions={actions} />
-        <div className="pe-row pe-row-fields">
+        <div className="pln-row pln-row-fields">
           <NumberField
             label={text.size.width}
             value={zone.width}

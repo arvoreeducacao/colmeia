@@ -81,13 +81,24 @@ describe('plan editor', () => {
     )
   })
 
-  it('starts with nothing to save or undo', () => {
+  it('starts saved, with nothing to undo or redo', () => {
     const html = editor()
-    expect(html).not.toContain('Alterações não salvas')
-    expect(html).toMatch(/<button type="button" class="e-btn e-btn-default" disabled="">.*Desfazer<\/button>/)
+    expect(html).toContain('pln-save is-saved')
+    expect(html).toContain('Salvo')
     expect(html).toMatch(
-      /<button type="button" class="e-btn e-btn-primary" disabled="">.*Salvar planta<\/button>/,
+      /<button type="button" class="e-btn e-btn-default" disabled=""[^>]*>.*?Desfazer<\/span><\/button>/,
     )
+    expect(html).toMatch(
+      /<button type="button" class="e-btn e-btn-default" disabled=""[^>]*>.*?Refazer<\/span><\/button>/,
+    )
+    expect(html).toContain('Ver como mapa')
+    expect(html).not.toContain('Salvar planta')
+  })
+
+  it('offers details and people side by side', () => {
+    const html = editor()
+    expect(html).toContain('>Detalhes</button>')
+    expect(html).toContain('>Pessoas</button>')
   })
 
   it('asks for the first floor when the plan is empty', () => {
@@ -102,7 +113,7 @@ describe('plan editor', () => {
     expect(html).toContain('Ilha')
     expect(html).toContain('Adicionar área')
     expect(html).toContain('19 de 48 ocupadas')
-    expect(html).toContain('<b class="pe-item-name">Elevadores</b>')
+    expect(html).toContain('<b class="pln-item-name">Elevadores</b>')
     expect(html).toContain('value="4º andar"')
   })
 
@@ -112,9 +123,9 @@ describe('plan editor', () => {
     expect(html).toContain('value="Gente e DP"')
     expect(html).toContain('Mesa de cabeceira')
     expect(html).toContain(
-      '<b class="pe-item-name">Mesa 25</b><small class="pe-item-meta">Marta Quintela</small>',
+      '<b class="pln-item-name">Mesa 25</b><small class="pln-item-meta">Marta Quintela</small>',
     )
-    expect(html).toContain('<b class="pe-item-name">Mesa 27</b><small class="pe-item-meta">livre</small>')
+    expect(html).toContain('<b class="pln-item-name">Mesa 27</b><small class="pln-item-meta">livre</small>')
   })
 
   it('shows who sits at a desk with the button to free it', () => {
