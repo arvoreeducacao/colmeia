@@ -8,6 +8,7 @@ CREATE TABLE recruiting_trials (
   score numeric(3, 1) CHECK (score >= 0 AND score <= 10),
   result jsonb,
   invited_at timestamptz NOT NULL DEFAULT now(),
+  link_sent_at timestamptz,
   expires_at timestamptz NOT NULL,
   completed_at timestamptz,
   updated_at timestamptz NOT NULL DEFAULT now(),
