@@ -6,7 +6,15 @@ import { fixtureSession } from '../../session/fixture-session.js'
 import { buildExampleData, exampleIds } from './api/example-data.js'
 import type { OpeningSetup } from './api/schemas.js'
 import { feature } from './feature.js'
-import { changeValue, type SetupOutcome, SetupView, stagesSubtitle, workplaceLine } from './setup-page.js'
+import {
+  changeValue,
+  defaultTrialAfter,
+  type SetupOutcome,
+  SetupView,
+  stagesSubtitle,
+  trialChoices,
+  workplaceLine,
+} from './setup-page.js'
 
 const setup = buildExampleData(new Date(2026, 11, 15, 15, 0)).setups[0] as OpeningSetup
 const published: OpeningSetup = { ...setup, draftChanges: null, changes: [], test: null }
@@ -18,6 +26,8 @@ const render = (
     failed?: boolean
     outcome?: SetupOutcome | null
     confirming?: boolean
+    adding?: boolean
+    failure?: string | null
   } = {},
 ) =>
   renderToStaticMarkup(
@@ -28,6 +38,8 @@ const render = (
         failed={props.failed}
         outcome={props.outcome}
         initialConfirming={props.confirming}
+        initialAdding={props.adding}
+        failure={props.failure}
         onPassRule={() => {}}
         onTest={() => {}}
         onPublish={() => {}}
@@ -46,6 +58,22 @@ describe('setup helpers', () => {
       'Híbrido · Rio de Janeiro, ter a qui',
     )
     expect(workplaceLine({ mode: 'remote', city: null, days: null })).toBe('Remoto')
+  })
+
+  it('offers only the trials the opening lacks, after any stage but the last', () => {
+    const stages = [{ id: 'screening' }, { id: 'sales_call' }, { id: 'conversation' }, { id: 'leader' }]
+    expect(trialChoices(stages)).toEqual({
+      kinds: ['coding'],
+      after: ['screening', 'sales_call', 'conversation'],
+    })
+    expect(trialChoices([{ id: 'screening' }])).toEqual({ kinds: [], after: [] })
+    expect(trialChoices([...stages, { id: 'coding' }]).kinds).toEqual([])
+  })
+
+  it('places a new trial after the conversation, or before the last stage', () => {
+    expect(defaultTrialAfter(['screening', 'conversation', 'group'])).toBe('conversation')
+    expect(defaultTrialAfter(['screening', 'group'])).toBe('group')
+    expect(defaultTrialAfter([])).toBe('')
   })
 
   it('names the template and the number of changes', () => {
@@ -133,6 +161,57 @@ describe('setup page', () => {
       '<p class="rc-outcome-bar" role="status">Publicado. As próximas candidaturas seguem estas etapas.</p>',
     )
     expect(render({ failed: true })).toContain('role="alert">Não deu certo. Tente de novo.</p>')
+  })
+
+  it('offers to add a trial below the stages', () => {
+    const html = render()
+    expect(html).toMatch(
+      /<div class="rc-trial-foot"><button type="button" class="e-btn e-btn-default e-btn-sm">.*Incluir prova<\/button>/,
+    )
+    expect(html).not.toContain('class="rc-trial-form"')
+  })
+
+  it('asks which trial, after which stage and the score to pass', () => {
+    const html = render({ adding: true })
+    expect(html).toMatch(/<form class="rc-trial-form" aria-labelledby="[^"]+">/)
+    expect(html).toContain('A prova entra na hora, sem rascunho.')
+    expect(html).toMatch(/role="radiogroup"[^>]*>/)
+    expect(html).toContain('>Qual prova</span>')
+    expect(html).toMatch(/role="radio" aria-checked="true"[^>]*>.*<b>Ligação simulada<\/b>/)
+    expect(html).toContain('<b>Entrevista de código</b>')
+    expect(html).toContain('>Entra depois de</label>')
+    expect(html).toMatch(/role="combobox"[^>]*><span class="e-select-value">Dinâmica</)
+    expect(html).toMatch(/role="combobox"[^>]*><span class="e-select-value">nota 7 ou mais</)
+    expect(html).not.toMatch(/role="option"[^>]*data-value="leader"/)
+    expect(html).toContain('<button type="submit" class="e-btn e-btn-primary">Incluir</button>')
+    expect(html).not.toContain('class="rc-trial-foot"')
+  })
+
+  it('lets a trial stage leave the opening and hides the offer when both trials are in', () => {
+    const stage = setup.stages[0] as OpeningSetup['stages'][number]
+    const withTrials: OpeningSetup = {
+      ...published,
+      stages: [
+        ...setup.stages.slice(0, -1),
+        { ...stage, id: 'sales_call', name: 'Ligação simulada' },
+        { ...stage, id: 'coding', name: 'Entrevista de código' },
+        setup.stages.at(-1) as OpeningSetup['stages'][number],
+      ],
+    }
+    const html = render({ setup: withTrials })
+    expect(html).toContain('aria-label="Tirar a etapa Ligação simulada da vaga"')
+    expect(html).toContain('aria-label="Tirar a etapa Entrevista de código da vaga"')
+    expect(html.match(/class="e-btn e-btn-quiet e-btn-sm rc-trial-remove"/g)).toHaveLength(2)
+    expect(html).not.toContain('Incluir prova')
+  })
+
+  it('explains a refused trial change', () => {
+    expect(render({ failed: true, failure: 'Esta vaga já tem essa prova.' })).toContain(
+      'role="alert">Esta vaga já tem essa prova.</p>',
+    )
+    expect(render({ outcome: 'trialAdded' })).toContain(
+      'Prova incluída. As próximas candidaturas passam por ela.',
+    )
   })
 
   it('opens from the opening page link', () => {

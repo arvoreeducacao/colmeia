@@ -5,9 +5,11 @@ import {
   type Application,
   type GuidanceEntry,
   guidanceMaxLength,
+  type NewTrial,
   type OpeningDetail,
   type OpeningRow,
   type OpeningSetup,
+  type TrialKind,
 } from './schemas.js'
 
 const clone = <T>(value: T): T => structuredClone(value)
@@ -49,6 +51,31 @@ function detailFromRow(row: OpeningRow, openedAt: string): OpeningDetail {
 }
 
 const passRuleLabel = 'para passar'
+
+const trialStages: Record<TrialKind, Pick<OpeningSetup['stages'][number], 'name' | 'uses'>> = {
+  sales_call: {
+    name: 'Ligação simulada',
+    uses: [{ kind: 'call', label: 'Ligação com cliente simulado por IA' }],
+  },
+  coding: {
+    name: 'Entrevista de código',
+    uses: [{ kind: 'assessment', label: 'Problema de código com agentes de IA' }],
+  },
+}
+
+const scoreRule = (score: number) => `nota ${score} ou mais`
+
+function trialStage(trial: NewTrial): OpeningSetup['stages'][number] {
+  const rule = scoreRule(trial.minScore)
+  const options = [...new Set([5, 6, 7, 8, 9, trial.minScore])].sort((a, b) => a - b).map(scoreRule)
+  return {
+    id: trial.kind,
+    ...trialStages[trial.kind],
+    detail: null,
+    actor: { type: 'agent', action: 'screen' },
+    passRule: { current: rule, options },
+  }
+}
 
 function setupFromDetail(detail: OpeningDetail): OpeningSetup {
   return {
@@ -241,6 +268,23 @@ export function createMockRecruitingClient(
     async getRejections(openingId) {
       const found = opening(openingId)
       return clone(data.rejections[found.id] ?? { rejections: [], byStage: [] })
+    },
+    async addTrial(openingId, trial) {
+      const found = setup(openingId)
+      const path = `/openings/${openingId}/trials`
+      if (found.stages.some((stage) => stage.id === trial.kind)) throw new ApiError(409, path)
+      const index = found.stages.findIndex((stage) => stage.id === trial.after)
+      if (index < 0 || index >= found.stages.length - 1) throw new ApiError(400, path)
+      found.stages.splice(index + 1, 0, trialStage(trial))
+      return clone(found)
+    },
+    async removeTrial(openingId, kind) {
+      const found = setup(openingId)
+      if (!found.stages.some((stage) => stage.id === kind)) {
+        throw new ApiError(404, `/openings/${openingId}/trials/${kind}`)
+      }
+      found.stages = found.stages.filter((stage) => stage.id !== kind)
+      return clone(found)
     },
   }
 }

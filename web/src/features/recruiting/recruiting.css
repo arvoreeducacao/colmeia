@@ -1200,6 +1200,72 @@
   color: var(--muted);
 }
 
+.rc-trial-remove {
+  margin: 6px 0 0 -8px;
+  color: var(--muted);
+}
+
+.rc-trial-foot {
+  display: flex;
+}
+
+.rc-trial-form {
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--card);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.rc-trial-head {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.rc-trial-head h3 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.rc-trial-kinds {
+  gap: 8px 20px;
+}
+
+.rc-trial-kind {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.rc-trial-kind b {
+  font-weight: 550;
+}
+
+.rc-trial-kind small {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.rc-trial-fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 16px;
+}
+
+.rc-trial-field {
+  flex: 0 1 220px;
+  min-width: 180px;
+}
+
+.rc-trial-actions {
+  display: flex;
+  gap: 8px;
+}
+
 .rc-uses {
   margin: 0;
   padding: 0;
@@ -1655,4 +1721,12 @@
   font-size: 12px;
   line-height: 1.45;
   color: var(--muted);
+}
+
+.rc-trial-kinds .e-radio {
+  align-items: flex-start;
+}
+
+.rc-trial-kinds .e-radio-mark {
+  margin-top: 2px;
 }

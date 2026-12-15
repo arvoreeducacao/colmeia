@@ -10,24 +10,27 @@ import {
   MagnifyingGlass,
   PhoneCall,
   Play,
+  Plus,
+  Trash,
   Users,
   XCircle,
 } from '@phosphor-icons/react'
-import { type ReactNode, useCallback, useEffect, useId, useState } from 'react'
+import { type ReactNode, useCallback, useEffect, useId, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { ApiError } from '../../api/fetch-json.js'
 import { interpolate, plural } from '../../i18n/format.js'
 import { pageTitle } from '../../shell/page-header.js'
 import { Button, ButtonLink } from '../../ui/button.js'
 import { EmptyState } from '../../ui/empty-state.js'
+import { RadioGroup } from '../../ui/radio-group.js'
 import { Select } from '../../ui/select.js'
 import { setupTestSample } from './api/client.js'
-import type { OpeningSetup } from './api/schemas.js'
+import { type NewTrial, type OpeningSetup, type TrialKind, trialKinds, trialOfStage } from './api/schemas.js'
 import { formatPay } from './format.js'
 import { OpeningGuidance } from './guidance.js'
 import { messages } from './messages.js'
 import { Actor } from './opening-page.js'
-import { AgentMark, ExampleDataTag, Loading, LoadError, useRecruiting } from './recruiting-context.js'
+import { AgentMark, ExampleDataTag, LoadError, Loading, useRecruiting } from './recruiting-context.js'
 import { useLoader } from './use-loader.js'
 
 const text = messages.setup
@@ -67,6 +70,115 @@ export function stagesSubtitle(setup: Pick<OpeningSetup, 'template' | 'draftChan
     return changes ? `${base}, ${changes}` : base
   }
   return changes
+}
+
+export const trialScores = [5, 6, 7, 8, 9] as const
+export const defaultTrialScore = 7
+
+export function trialChoices(stages: readonly Pick<Stage, 'id'>[]): {
+  kinds: TrialKind[]
+  after: string[]
+} {
+  if (stages.length < 2) return { kinds: [], after: [] }
+  return {
+    kinds: trialKinds.filter((kind) => !stages.some((stage) => stage.id === kind)),
+    after: stages.slice(0, -1).map((stage) => stage.id),
+  }
+}
+
+export function defaultTrialAfter(after: readonly string[]): string {
+  return after.includes('conversation') ? 'conversation' : (after.at(-1) ?? '')
+}
+
+function TrialForm({
+  stages,
+  busy,
+  onAdd,
+  onCancel,
+}: {
+  stages: readonly Stage[]
+  busy: boolean
+  onAdd: (trial: NewTrial) => void
+  onCancel: () => void
+}) {
+  const titleId = useId()
+  const form = useRef<HTMLFormElement>(null)
+  const choices = trialChoices(stages)
+  const [kind, setKind] = useState<TrialKind>(choices.kinds[0] ?? 'sales_call')
+  const [after, setAfter] = useState(() => defaultTrialAfter(choices.after))
+  const [minScore, setMinScore] = useState<number>(defaultTrialScore)
+  const names = new Map(stages.map((stage) => [stage.id, stage.name]))
+
+  useEffect(() => {
+    form.current?.querySelector<HTMLElement>('[role="radio"][tabindex="0"]')?.focus()
+  }, [])
+
+  return (
+    <form
+      ref={form}
+      className="rc-trial-form"
+      aria-labelledby={titleId}
+      onSubmit={(event) => {
+        event.preventDefault()
+        onAdd({ kind, after, minScore })
+      }}
+      onKeyDown={(event) => {
+        if (event.key === 'Escape' && !event.defaultPrevented) onCancel()
+      }}
+    >
+      <header className="rc-trial-head">
+        <h3 id={titleId}>{text.trials.title}</h3>
+        <p className="rc-setup-sub">{text.trials.note}</p>
+      </header>
+      <RadioGroup
+        label={text.trials.kind}
+        className="rc-trial-kinds"
+        value={kind}
+        disabled={busy}
+        options={choices.kinds.map((value) => ({
+          value,
+          label: (
+            <span className="rc-trial-kind">
+              <b>{text.trials.kinds[value]}</b>
+              <small>{text.trials.kindHints[value]}</small>
+            </span>
+          ),
+        }))}
+        onChange={setKind}
+      />
+      <div className="rc-trial-fields">
+        <Select
+          label={text.trials.after}
+          size="sm"
+          className="rc-trial-field"
+          value={after}
+          disabled={busy}
+          options={choices.after.map((id) => ({ value: id, label: names.get(id) ?? id }))}
+          onChange={setAfter}
+        />
+        <Select
+          label={text.trials.minScore}
+          size="sm"
+          className="rc-trial-field"
+          value={minScore}
+          disabled={busy}
+          options={trialScores.map((score) => ({
+            value: score,
+            label: interpolate(text.trials.score, { score }),
+          }))}
+          onChange={setMinScore}
+        />
+      </div>
+      <div className="rc-trial-actions">
+        <Button type="submit" variant="primary" disabled={busy}>
+          {text.trials.confirm}
+        </Button>
+        <Button disabled={busy} onClick={onCancel}>
+          {text.trials.cancel}
+        </Button>
+      </div>
+    </form>
+  )
 }
 
 function Uses({ uses }: { uses: readonly Use[] }) {
@@ -126,14 +238,31 @@ function PassRule({
 function Stages({
   setup,
   busy,
+  adding,
+  onAdding,
   onPassRule,
+  onAddTrial,
+  onRemoveTrial,
 }: {
   setup: OpeningSetup
   busy: boolean
+  adding: boolean
+  onAdding: (adding: boolean) => void
   onPassRule: (stageId: string, rule: string) => void
+  onAddTrial: (trial: NewTrial) => void
+  onRemoveTrial: (kind: TrialKind) => void
 }) {
   const titleId = useId()
+  const addFoot = useRef<HTMLDivElement>(null)
+  const wasAdding = useRef(adding)
   const subtitle = stagesSubtitle(setup)
+  const canAdd = trialChoices(setup.stages).kinds.length > 0
+
+  useEffect(() => {
+    if (wasAdding.current && !adding) addFoot.current?.querySelector('button')?.focus()
+    wasAdding.current = adding
+  }, [adding])
+
   return (
     <section className="rc-setup-section" aria-labelledby={titleId}>
       <header className="rc-setup-head">
@@ -161,6 +290,7 @@ function Stages({
               <td className="rc-setup-stage-cell" data-label={text.columns.stage}>
                 <b className="rc-setup-stage-title">{stage.name}</b>
                 {stage.detail ? <small className="rc-setup-stage-detail">{stage.detail}</small> : null}
+                <RemoveTrial stage={stage} busy={busy} onRemove={onRemoveTrial} />
               </td>
               <td data-label={text.columns.actor}>
                 <Actor actor={stage.actor} />
@@ -175,7 +305,43 @@ function Stages({
           ))}
         </tbody>
       </table>
+      {adding && canAdd ? (
+        <TrialForm stages={setup.stages} busy={busy} onAdd={onAddTrial} onCancel={() => onAdding(false)} />
+      ) : canAdd ? (
+        <div ref={addFoot} className="rc-trial-foot">
+          <Button size="sm" disabled={busy} onClick={() => onAdding(true)}>
+            <Plus aria-hidden="true" />
+            {text.trials.add}
+          </Button>
+        </div>
+      ) : null}
     </section>
+  )
+}
+
+function RemoveTrial({
+  stage,
+  busy,
+  onRemove,
+}: {
+  stage: Stage
+  busy: boolean
+  onRemove: (kind: TrialKind) => void
+}) {
+  const kind = trialOfStage(stage.id)
+  if (!kind) return null
+  return (
+    <Button
+      size="sm"
+      variant="quiet"
+      className="rc-trial-remove"
+      aria-label={interpolate(text.trials.removeLabel, { stage: stage.name })}
+      disabled={busy}
+      onClick={() => onRemove(kind)}
+    >
+      <Trash aria-hidden="true" />
+      {text.trials.remove}
+    </Button>
   )
 }
 
@@ -305,30 +471,43 @@ function Changes({ changes }: { changes: OpeningSetup['changes'] }) {
   )
 }
 
-export type SetupOutcome = 'published' | 'tested'
+export type SetupOutcome = 'published' | 'tested' | 'trialAdded' | 'trialRemoved'
 
 export function SetupView({
   setup,
   busy = false,
   failed = false,
+  failure = null,
   outcome = null,
   initialConfirming = false,
   guidance = null,
+  initialAdding = false,
   onPassRule,
   onTest,
   onPublish,
+  onAddTrial = () => {},
+  onRemoveTrial = () => {},
 }: {
   setup: OpeningSetup
   busy?: boolean
   failed?: boolean
+  failure?: string | null
   outcome?: SetupOutcome | null
   initialConfirming?: boolean
   guidance?: ReactNode
+  initialAdding?: boolean
   onPassRule: (stageId: string, rule: string) => void
   onTest: () => void
   onPublish: () => void
+  onAddTrial?: (trial: NewTrial) => void
+  onRemoveTrial?: (kind: TrialKind) => void
 }) {
   const [confirming, setConfirming] = useState(initialConfirming)
+  const [adding, setAdding] = useState(initialAdding)
+
+  useEffect(() => {
+    if (outcome === 'trialAdded') setAdding(false)
+  }, [outcome])
   const changes = setup.draftChanges ?? 0
   const hasDraft = changes > 0
 
@@ -383,7 +562,7 @@ export function SetupView({
       ) : null}
       {failed ? (
         <p className="rc-error rc-error-bar" role="alert">
-          {messages.actionFailed}
+          {failure ?? messages.actionFailed}
         </p>
       ) : null}
       <p className="rc-outcome-bar" role="status">
@@ -391,7 +570,15 @@ export function SetupView({
       </p>
       <div className="rc-setup">
         <div className="rc-setup-main">
-          <Stages setup={setup} busy={busy} onPassRule={onPassRule} />
+          <Stages
+            setup={setup}
+            busy={busy}
+            adding={adding}
+            onAdding={setAdding}
+            onPassRule={onPassRule}
+            onAddTrial={onAddTrial}
+            onRemoveTrial={onRemoveTrial}
+          />
           <Approvals approvals={setup.approvals} />
           {guidance}
         </div>
@@ -425,6 +612,7 @@ export function SetupPage() {
   const { state, reload, replace } = useLoader(load)
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState(false)
+  const [failure, setFailure] = useState<string | null>(null)
   const [outcome, setOutcome] = useState<SetupOutcome | null>(null)
   const title = state.status === 'ready' ? `${messages.opening.howItRuns} · ${state.data.title}` : null
 
@@ -438,9 +626,14 @@ export function SetupPage() {
     return <LoadError onRetry={reload} />
   }
 
-  const run = (send: () => Promise<OpeningSetup>, done: SetupOutcome | null) => {
+  const run = (
+    send: () => Promise<OpeningSetup>,
+    done: SetupOutcome | null,
+    onConflict: string | null = null,
+  ) => {
     setBusy(true)
     setFailed(false)
+    setFailure(null)
     setOutcome(null)
     send().then(
       (next) => {
@@ -448,7 +641,8 @@ export function SetupPage() {
         setOutcome(done)
         setBusy(false)
       },
-      () => {
+      (error: unknown) => {
+        setFailure(error instanceof ApiError && error.status === 409 ? onConflict : null)
         setFailed(true)
         setBusy(false)
       },
@@ -460,11 +654,18 @@ export function SetupPage() {
       setup={state.data}
       busy={busy}
       failed={failed}
+      failure={failure}
       outcome={outcome}
       guidance={<OpeningGuidance />}
       onPassRule={(stageId, rule) => run(() => client.setPassRule(openingId, stageId, rule), null)}
       onTest={() => run(() => client.testOpeningSetup(openingId, setupTestSample), 'tested')}
       onPublish={() => run(() => client.publishOpeningSetup(openingId), 'published')}
+      onAddTrial={(trial) =>
+        run(() => client.addTrial(openingId, trial), 'trialAdded', text.trials.duplicate)
+      }
+      onRemoveTrial={(kind) =>
+        run(() => client.removeTrial(openingId, kind), 'trialRemoved', text.trials.stillRunning)
+      }
     />
   )
 }

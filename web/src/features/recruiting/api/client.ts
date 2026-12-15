@@ -7,6 +7,7 @@ import {
   assessmentsListSchema,
   type CompanyGuidance,
   companyGuidanceSchema,
+  type NewTrial,
   type OpeningDetail,
   type OpeningGuidance,
   type OpeningSetup,
@@ -18,6 +19,7 @@ import {
   openingsListSchema,
   type RejectionsReview,
   rejectionsReviewSchema,
+  type TrialKind,
 } from './schemas.js'
 
 export type RecruitingClient = {
@@ -40,6 +42,8 @@ export type RecruitingClient = {
   getOpeningGuidance(openingId: string): Promise<OpeningGuidance>
   setOpeningGuidance(openingId: string, body: string): Promise<OpeningGuidance>
   getRejections(openingId: string): Promise<RejectionsReview>
+  addTrial(openingId: string, trial: NewTrial): Promise<OpeningSetup>
+  removeTrial(openingId: string, kind: TrialKind): Promise<OpeningSetup>
 }
 
 export const setupTestSample = 40
@@ -51,12 +55,19 @@ export function createHttpRecruitingClient(
   const id = encodeURIComponent
   const read = <Schema extends z.ZodType>(path: string, schema: Schema) =>
     fetchJson(`${basePath}${path}`, schema, {}, fetcher)
-  const send = async (path: string, body: unknown = {}): Promise<void> => {
+  const send = async (
+    path: string,
+    body: unknown = {},
+    method: 'POST' | 'DELETE' = 'POST',
+  ): Promise<void> => {
     const response = await fetcher(`${basePath}${path}`, {
-      method: 'POST',
+      method,
       credentials: 'same-origin',
-      headers: { accept: 'application/json', 'content-type': 'application/json' },
-      body: JSON.stringify(body),
+      headers:
+        method === 'POST'
+          ? { accept: 'application/json', 'content-type': 'application/json' }
+          : { accept: 'application/json' },
+      body: method === 'POST' ? JSON.stringify(body) : undefined,
     })
     if (!response.ok) throw new ApiError(response.status, `${basePath}${path}`)
   }
@@ -99,5 +110,13 @@ export function createHttpRecruitingClient(
     setOpeningGuidance: (openingId, body) =>
       write(`/openings/${id(openingId)}/guidance`, openingGuidanceSchema, { body }, 'PUT'),
     getRejections: (openingId) => read(`/openings/${id(openingId)}/rejections`, rejectionsReviewSchema),
+    addTrial: async (openingId, trial) => {
+      await send(`/openings/${id(openingId)}/trials`, trial)
+      return read(setupPath(openingId), openingSetupSchema)
+    },
+    removeTrial: async (openingId, kind) => {
+      await send(`/openings/${id(openingId)}/trials/${id(kind)}`, undefined, 'DELETE')
+      return read(setupPath(openingId), openingSetupSchema)
+    },
   }
 }

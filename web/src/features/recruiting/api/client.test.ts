@@ -103,6 +103,37 @@ describe('http recruiting client setup writes', () => {
     expect(calls[0]?.[1].headers).toMatchObject({ 'content-type': 'application/json' })
   })
 
+  it('adds and removes a trial and reads the setup again', async () => {
+    const setup = buildExampleData(now).setups[0]
+    const fetchFn = vi.fn(async (_path: string, init?: RequestInit) =>
+      init?.method ? new Response(JSON.stringify({ opening: {} }), { status: 201 }) : jsonResponse(setup),
+    )
+    const client = createHttpRecruitingClient(fetchFn, '/base')
+    const added = await client.addTrial('o/1', { kind: 'sales_call', after: 'group', minScore: 8 })
+    expect(added.title).toBe('SDR Júnior')
+    await client.removeTrial('o/1', 'coding')
+    const calls = fetchFn.mock.calls as unknown as [string, RequestInit | undefined][]
+    expect(calls.map(([path, init]) => `${init?.method ?? 'GET'} ${path}`)).toEqual([
+      'POST /base/openings/o%2F1/trials',
+      'GET /base/openings/o%2F1/setup',
+      'DELETE /base/openings/o%2F1/trials/coding',
+      'GET /base/openings/o%2F1/setup',
+    ])
+    expect(JSON.parse(String(calls[0]?.[1]?.body))).toEqual({
+      kind: 'sales_call',
+      after: 'group',
+      minScore: 8,
+    })
+    expect(calls[2]?.[1]?.body).toBeUndefined()
+  })
+
+  it('reports a refused trial with its status', async () => {
+    const fetchFn = vi.fn(async () => new Response('{}', { status: 409 }))
+    await expect(createHttpRecruitingClient(fetchFn).removeTrial('o', 'sales_call')).rejects.toMatchObject({
+      status: 409,
+    })
+  })
+
   it('rejects a setup response that breaks the schema', async () => {
     const fetchFn = vi.fn(async () => jsonResponse({ openingId: 'nope' }))
     await expect(createHttpRecruitingClient(fetchFn).publishOpeningSetup('o')).rejects.toThrow()
@@ -261,6 +292,32 @@ describe('mock recruiting client', () => {
     expect(again.draftChanges).toBe(3)
     const back = await mock.setPassRule(exampleIds.sdrOpening, 'ai-test', 'nota 7 ou mais')
     expect(back.draftChanges).toBe(2)
+  })
+
+  it('adds a trial after the chosen stage and removes it', async () => {
+    const mock = client()
+    const added = await mock.addTrial(exampleIds.sdrOpening, { kind: 'coding', after: 'group', minScore: 8 })
+    const ids = added.stages.map((stage) => stage.id)
+    expect(ids.slice(-3)).toEqual(['group', 'coding', 'leader'])
+    const trial = added.stages.find((stage) => stage.id === 'coding')
+    expect(trial?.name).toBe('Entrevista de código')
+    expect(trial?.passRule.current).toBe('nota 8 ou mais')
+    expect(trial?.passRule.options).toContain('nota 5 ou mais')
+    openingSetupSchema.parse(added)
+    const removed = await mock.removeTrial(exampleIds.sdrOpening, 'coding')
+    expect(removed.stages.map((stage) => stage.id)).not.toContain('coding')
+  })
+
+  it('refuses a repeated trial, a trial after the last stage and an unknown trial', async () => {
+    const mock = client()
+    await mock.addTrial(exampleIds.sdrOpening, { kind: 'sales_call', after: 'screening', minScore: 7 })
+    await expect(
+      mock.addTrial(exampleIds.sdrOpening, { kind: 'sales_call', after: 'group', minScore: 7 }),
+    ).rejects.toMatchObject({ status: 409 })
+    await expect(
+      mock.addTrial(exampleIds.sdrOpening, { kind: 'coding', after: 'leader', minScore: 7 }),
+    ).rejects.toMatchObject({ status: 400 })
+    await expect(mock.removeTrial(exampleIds.sdrOpening, 'coding')).rejects.toMatchObject({ status: 404 })
   })
 
   it('refuses an unknown stage or a rule outside the options', async () => {
