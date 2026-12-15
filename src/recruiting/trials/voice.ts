@@ -47,7 +47,10 @@ export function loadVoiceConfig(
   const llmKey = env.RECRUITING_VOICE_LLM_KEY
   if (!apiKey && !llmKey) return undefined
   if (!apiKey || !llmKey || llmKey.length < 32) {
-    throw new Error('ELEVENLABS_API_KEY and RECRUITING_VOICE_LLM_KEY (32+ characters) go together')
+    console.warn(
+      'the sales call is off: ELEVENLABS_API_KEY and RECRUITING_VOICE_LLM_KEY (32+ characters) go together',
+    )
+    return undefined
   }
   return { apiKey, llmKey, baseUrl: baseUrl.replace(/\/$/, '') }
 }
