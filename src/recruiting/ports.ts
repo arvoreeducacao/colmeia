@@ -1,3 +1,6 @@
+import type { TrialKind } from '../flows/types.js'
+import type { TrialResult } from './types.js'
+
 export type MessageTemplate = { name: string; language: string; params: string[] }
 
 export type OutboundMessage = {
@@ -97,6 +100,56 @@ export function createUnavailableCalendar(): Calendar {
     },
     async createEvent() {
       throw new CalendarUnavailableError()
+    },
+  }
+}
+
+export type TrialInviteInput = {
+  kind: TrialKind
+  reference: string
+  name: string
+  email: string | null
+  phone: string | null
+  openingTitle: string
+}
+
+export type TrialInvite = { externalId: string; link: string; expiresAt: string }
+
+export type TrialOutcome =
+  | { status: 'pending' }
+  | { status: 'done'; score: number; result: TrialResult }
+  | { status: 'failed'; reason: string }
+
+export type TrialProvider = {
+  invite(input: TrialInviteInput): Promise<TrialInvite>
+  outcome(kind: TrialKind, externalId: string): Promise<TrialOutcome>
+}
+
+export class TrialUnavailableError extends Error {
+  constructor(readonly kind: TrialKind) {
+    super(`the ${kind} trial is not configured`)
+  }
+}
+
+export function createFakeTrials(): TrialProvider & {
+  invites: TrialInviteInput[]
+  outcomes: Map<string, TrialOutcome>
+} {
+  const invites: TrialInviteInput[] = []
+  const outcomes = new Map<string, TrialOutcome>()
+  return {
+    invites,
+    outcomes,
+    async invite(input) {
+      invites.push(input)
+      return {
+        externalId: `${input.kind}-${input.reference}`,
+        link: `https://trials.example.com/${input.kind}/${invites.length}`,
+        expiresAt: new Date(Date.parse('2026-12-16T13:00:00Z') + 7 * 24 * 60 * 60 * 1000).toISOString(),
+      }
+    },
+    async outcome(_kind, externalId) {
+      return outcomes.get(externalId) ?? { status: 'pending' }
     },
   }
 }

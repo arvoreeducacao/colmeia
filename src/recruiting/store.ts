@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type { Pool } from '../db/pool.js'
-import type { Stage } from '../flows/types.js'
+import type { Stage, TrialKind } from '../flows/types.js'
 import type { Reader } from '../security/audit.js'
 import type { FieldVault, SealedRef } from '../security/vault.js'
 import type {
@@ -19,6 +19,9 @@ import type {
   OpeningStatus,
   PastDescription,
   ScreeningResult,
+  Trial,
+  TrialResult,
+  TrialStatus,
 } from './types.js'
 
 type CandidateField = CandidateContactField | 'resume' | 'assessment_answer' | 'message'
@@ -195,6 +198,36 @@ const applicationFromRow = (row: ApplicationRow): Application => ({
   updatedAt: row.updated_at.toISOString(),
 })
 
+type TrialRow = {
+  id: string
+  application_id: string
+  stage: string
+  kind: TrialKind
+  external_id: string
+  status: TrialStatus
+  score: string | null
+  result: TrialResult | null
+  invited_at: Date
+  link_sent_at: Date | null
+  expires_at: Date
+  completed_at: Date | null
+}
+
+const trialFromRow = (row: TrialRow): Trial => ({
+  id: row.id,
+  applicationId: row.application_id,
+  stage: row.stage,
+  kind: row.kind,
+  externalId: row.external_id,
+  status: row.status,
+  score: row.score === null ? null : Number(row.score),
+  result: row.result,
+  invitedAt: row.invited_at.toISOString(),
+  linkSentAt: iso(row.link_sent_at),
+  expiresAt: row.expires_at.toISOString(),
+  completedAt: iso(row.completed_at),
+})
+
 export type NewOpening = {
   title: string
   teamId: string | null
@@ -219,6 +252,7 @@ export type OpeningChanges = Partial<{
   headcount: number
   publishedAt: string
   closedAt: string
+  stages: Stage[]
 }>
 
 const openingColumns: Record<keyof OpeningChanges, string> = {
@@ -232,6 +266,7 @@ const openingColumns: Record<keyof OpeningChanges, string> = {
   headcount: 'headcount',
   publishedAt: 'published_at',
   closedAt: 'closed_at',
+  stages: 'stages',
 }
 
 export type ApplicationChanges = Partial<{
@@ -262,7 +297,7 @@ const applicationColumns: Record<keyof ApplicationChanges, string> = {
   feedbackStatus: 'feedback_status',
 }
 
-const jsonColumns = new Set(['intake', 'draft', 'screening'])
+const jsonColumns = new Set(['intake', 'draft', 'screening', 'stages'])
 
 function setClause(changes: Record<string, unknown>, columns: Record<string, string>, offset: number) {
   const entries = Object.entries(changes).filter(([, value]) => value !== undefined)
@@ -845,5 +880,67 @@ export class RecruitingStore {
       calendarEventId: row.calendar_event_id,
       status: row.status,
     }))
+  }
+
+  async addTrial(input: {
+    applicationId: string
+    stage: string
+    kind: TrialKind
+    externalId: string
+    expiresAt: string
+  }): Promise<Trial> {
+    const { rows } = await this.pool.query<TrialRow>(
+      `INSERT INTO recruiting_trials (id, application_id, stage, kind, external_id, status, expires_at)
+       VALUES ($1, $2, $3, $4, $5, 'invited', $6)
+       ON CONFLICT (application_id, stage) DO UPDATE SET external_id = EXCLUDED.external_id,
+         expires_at = EXCLUDED.expires_at, status = 'invited', score = NULL, result = NULL,
+         completed_at = NULL, link_sent_at = NULL, invited_at = now(), updated_at = now()
+       RETURNING *`,
+      [randomUUID(), input.applicationId, input.stage, input.kind, input.externalId, input.expiresAt],
+    )
+    return trialFromRow(rows[0] as TrialRow)
+  }
+
+  async getTrial(applicationId: string, stage: string): Promise<Trial | undefined> {
+    const { rows } = await this.pool.query<TrialRow>(
+      'SELECT * FROM recruiting_trials WHERE application_id = $1 AND stage = $2',
+      [applicationId, stage],
+    )
+    return rows[0] ? trialFromRow(rows[0]) : undefined
+  }
+
+  async listTrials(applicationId: string): Promise<Trial[]> {
+    const { rows } = await this.pool.query<TrialRow>(
+      'SELECT * FROM recruiting_trials WHERE application_id = $1 ORDER BY invited_at, id',
+      [applicationId],
+    )
+    return rows.map(trialFromRow)
+  }
+
+  async listWaitingTrials(limit = 50): Promise<Trial[]> {
+    const { rows } = await this.pool.query<TrialRow>(
+      `SELECT * FROM recruiting_trials WHERE status = 'invited' ORDER BY invited_at LIMIT $1`,
+      [limit],
+    )
+    return rows.map(trialFromRow)
+  }
+
+  async markTrialLinkSent(id: string): Promise<void> {
+    await this.pool.query(
+      'UPDATE recruiting_trials SET link_sent_at = now(), updated_at = now() WHERE id = $1',
+      [id],
+    )
+  }
+
+  async finishTrial(
+    id: string,
+    input: { status: Exclude<TrialStatus, 'invited'>; score?: number | null; result?: TrialResult | null },
+  ): Promise<Trial | undefined> {
+    const { rows } = await this.pool.query<TrialRow>(
+      `UPDATE recruiting_trials SET status = $2, score = $3, result = $4, completed_at = now(), updated_at = now()
+       WHERE id = $1 AND status = 'invited' RETURNING *`,
+      [id, input.status, input.score ?? null, input.result ? JSON.stringify(input.result) : null],
+    )
+    return rows[0] ? trialFromRow(rows[0]) : undefined
   }
 }

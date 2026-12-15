@@ -12,7 +12,7 @@ import { FunnelService } from './funnel.js'
 import { type MailboxConfig, Mailboxes, unavailableMailboxRoutes } from './mailboxes.js'
 import { OpeningsService } from './openings.js'
 import { createRecruitingOpeningsSource } from './openings-source.js'
-import type { Calendar, CandidateMessenger } from './ports.js'
+import { type Calendar, type CandidateMessenger, type TrialProvider, TrialUnavailableError } from './ports.js'
 import { ScreeningService } from './screening.js'
 import type { RecruitingServices } from './services.js'
 import { RecruitingStore } from './store.js'
@@ -25,11 +25,21 @@ export type RecruitingModuleDeps = {
   gateway: ModelGateway
   messenger: CandidateMessenger
   calendar: Calendar
+  trials?: TrialProvider
   now?: () => Date
   screenOnApply?: boolean
   whatsapp?: WhatsAppConfig
   mailbox?: MailboxConfig
   fetch?: typeof fetch
+}
+
+const unavailableTrials: TrialProvider = {
+  async invite(input) {
+    throw new TrialUnavailableError(input.kind)
+  },
+  async outcome(kind) {
+    throw new TrialUnavailableError(kind)
+  },
 }
 
 export function createRecruitingModule(deps: RecruitingModuleDeps) {
@@ -49,8 +59,11 @@ export function createRecruitingModule(deps: RecruitingModuleDeps) {
     calendar: deps.calendar,
     now: deps.now,
   })
-  const funnel = new FunnelService(context, { onRestored: (loaded) => conversation.start(loaded) })
-  const conversation = new ConversationService(context, funnel)
+  const funnel = new FunnelService(context, {
+    onRestored: (loaded) => conversation.start(loaded),
+    onMoved: (loaded) => conversation.entered(loaded),
+  })
+  const conversation = new ConversationService(context, funnel, deps.trials ?? unavailableTrials)
   const services: RecruitingServices = {
     context,
     openings: new OpeningsService(context),
@@ -101,6 +114,22 @@ export function createRecruitingModule(deps: RecruitingModuleDeps) {
           })
       }
       tick()
+      const timer = setInterval(tick, intervalMs)
+      timer.unref()
+      return () => clearInterval(timer)
+    },
+    startTrials(intervalMs = 5 * 60_000) {
+      let checking = false
+      const tick = () => {
+        if (checking) return
+        checking = true
+        services.conversation.trials
+          .poll()
+          .catch(logFailure('trials', 'poll'))
+          .finally(() => {
+            checking = false
+          })
+      }
       const timer = setInterval(tick, intervalMs)
       timer.unref()
       return () => clearInterval(timer)

@@ -6,6 +6,10 @@ export type StepOwner = z.infer<typeof stepOwnerSchema>
 
 const keySchema = z.string().regex(/^[a-z][a-z0-9_]*$/)
 
+export const trialKinds = ['sales_call', 'coding'] as const
+export const trialKindSchema = z.enum(trialKinds)
+export type TrialKind = z.infer<typeof trialKindSchema>
+
 export const stageSchema = z.object({
   key: keySchema,
   name: z.string().min(1),
@@ -13,6 +17,7 @@ export const stageSchema = z.object({
   passRule: z.string().min(1).nullable(),
   minScore: z.number().min(0).max(10).nullable(),
   schedulesInterview: z.boolean(),
+  trial: trialKindSchema.nullable().optional(),
 })
 export type Stage = z.infer<typeof stageSchema>
 

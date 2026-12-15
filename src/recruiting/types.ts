@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { contractTypeSchema, paySchema, workplaceModeSchema } from '../careers/types.js'
-import { stageSchema } from '../flows/types.js'
+import { stageSchema, type TrialKind } from '../flows/types.js'
 
 export const openingStatuses = ['intake', 'awaiting_approval', 'changes_requested', 'open', 'closed'] as const
 export const openingStatusSchema = z.enum(openingStatuses)
@@ -194,3 +194,35 @@ export const applicationInputSchema = z.object({
   assessmentAnswer: z.string().trim().min(1),
 })
 export type ApplicationInput = z.infer<typeof applicationInputSchema>
+
+export const trialStatuses = ['invited', 'done', 'failed', 'expired'] as const
+export type TrialStatus = (typeof trialStatuses)[number]
+
+export const trialResultSchema = z.object({
+  summary: z.string().min(1).max(4000),
+  durationSeconds: z.number().int().min(0).nullable().default(null),
+  criteria: z
+    .array(z.object({ label: z.string().min(1).max(200), score: z.number().min(0).max(10) }))
+    .max(30)
+    .default([]),
+  checks: z
+    .array(z.object({ text: z.string().min(1).max(400), passed: z.boolean() }))
+    .max(30)
+    .default([]),
+})
+export type TrialResult = z.infer<typeof trialResultSchema>
+
+export type Trial = {
+  id: string
+  applicationId: string
+  stage: string
+  kind: TrialKind
+  externalId: string
+  status: TrialStatus
+  score: number | null
+  result: TrialResult | null
+  invitedAt: string
+  linkSentAt: string | null
+  expiresAt: string
+  completedAt: string | null
+}

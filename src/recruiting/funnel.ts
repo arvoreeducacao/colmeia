@@ -26,7 +26,10 @@ export function isUndoable(event: ApplicationEvent, application: Application): b
   )
 }
 
-export type FunnelHooks = { onRestored?: (loaded: LoadedApplication) => Promise<void> }
+export type FunnelHooks = {
+  onRestored?: (loaded: LoadedApplication) => Promise<void>
+  onMoved?: (loaded: LoadedApplication) => Promise<void>
+}
 
 export class FunnelService {
   constructor(
@@ -35,7 +38,8 @@ export class FunnelService {
   ) {}
 
   async move(viewer: Viewer, id: string, toStage: string, note?: string | null): Promise<Application> {
-    const { application, opening } = await this.ctx.requireApplication(viewer, id)
+    const loaded = await this.ctx.requireApplication(viewer, id)
+    const { application, opening } = loaded
     if (application.status !== 'active') {
       throw new RecruitingError('invalid_state', 'the application is not active')
     }
@@ -51,7 +55,9 @@ export class FunnelService {
       `${who} moveu de ${from.name} para ${to.name}${note ? `: ${note}` : ''}`,
       { from: from.key, to: to.key },
     )
-    return this.ctx.deps.store.updateApplication(id, { stage: to.key })
+    const moved = await this.ctx.deps.store.updateApplication(id, { stage: to.key })
+    await this.hooks.onMoved?.({ ...loaded, application: moved }).catch(logFailure('stage entry', id))
+    return moved
   }
 
   async reject(
