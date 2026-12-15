@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { loadPhishingConfig, type PhishingConfig } from './phishing/config.js'
 
 const learningConfigSchema = z.object({
   timeZone: z.string().min(1).default('America/Sao_Paulo'),
@@ -13,14 +14,15 @@ const learningConfigSchema = z.object({
   privacyEmail: z.email().optional(),
 })
 
-export type LearningConfig = z.infer<typeof learningConfigSchema>
+export type LearningConfig = z.infer<typeof learningConfigSchema> & { phishing: PhishingConfig }
 
 export function loadLearningConfig(env: NodeJS.ProcessEnv = process.env): LearningConfig {
-  return learningConfigSchema.parse({
+  const base = learningConfigSchema.parse({
     timeZone: env.TIME_ZONE || undefined,
     orgName: env.ORG_NAME || undefined,
     orgDomain: env.ORG_PRIMARY_DOMAIN || undefined,
     reportEmail: env.SECURITY_REPORT_EMAIL || undefined,
     privacyEmail: env.PRIVACY_CONTACT_EMAIL || undefined,
   })
+  return { ...base, phishing: loadPhishingConfig(env) }
 }
