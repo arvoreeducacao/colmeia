@@ -1,0 +1,193 @@
+import { z } from 'zod'
+import { contractTypeSchema, paySchema, workplaceModeSchema } from '../careers/types.js'
+import { stageSchema } from '../flows/types.js'
+
+export const openingStatuses = ['intake', 'awaiting_approval', 'changes_requested', 'open', 'closed'] as const
+export const openingStatusSchema = z.enum(openingStatuses)
+export type OpeningStatus = z.infer<typeof openingStatusSchema>
+
+export const intakeQuestionSchema = z.object({
+  id: z.string().min(1),
+  question: z.string().min(1),
+  options: z.array(z.string().min(1)),
+})
+export type IntakeQuestion = z.infer<typeof intakeQuestionSchema>
+
+export const intakeAnswerSchema = z.object({
+  questionId: z.string().min(1),
+  answer: z.string().min(1).max(1000),
+})
+export type IntakeAnswer = z.infer<typeof intakeAnswerSchema>
+
+export const intakeSchema = z.object({
+  questions: z.array(intakeQuestionSchema),
+  answers: z.array(intakeAnswerSchema),
+})
+export type Intake = z.infer<typeof intakeSchema>
+
+export const sourcingChannelSchema = z.object({ channel: z.string().min(1), why: z.string().min(1) })
+
+export const assessmentSchema = z.object({
+  case: z.string().min(1),
+  maxChars: z.number().int().min(100).max(5000),
+  timeLimitMinutes: z.number().int().min(5).max(120),
+  rubric: z.array(z.string().min(1)).min(1),
+})
+export type Assessment = z.infer<typeof assessmentSchema>
+
+export const openingDraftSchema = z.object({
+  title: z.string().min(1),
+  teamName: z.string().min(1).nullable(),
+  headcount: z.number().int().positive(),
+  workplace: z.object({
+    mode: workplaceModeSchema,
+    city: z.string().min(1).nullable(),
+    onsiteDays: z.number().int().min(0).max(5).nullable(),
+  }),
+  contract: contractTypeSchema.nullable(),
+  pay: paySchema.nullable(),
+  payRationale: z.string().min(1),
+  summary: z.string().min(1),
+  responsibilities: z.array(z.string().min(1)).min(1),
+  requirements: z.array(z.string().min(1)).min(1),
+  profile: z.object({
+    mustHave: z.array(z.string().min(1)),
+    niceToHave: z.array(z.string().min(1)),
+    dealBreakers: z.array(z.string().min(1)),
+  }),
+  sourcing: z.object({
+    channels: z.array(sourcingChannelSchema).min(1),
+    searchQueries: z.array(z.string().min(1)),
+    inclusionNotes: z.array(z.string().min(1)).min(1),
+  }),
+  assessment: assessmentSchema,
+})
+export type OpeningDraft = z.infer<typeof openingDraftSchema>
+
+export const openingSchema = z.object({
+  id: z.uuid(),
+  slug: z.string().nullable(),
+  status: openingStatusSchema,
+  title: z.string(),
+  teamId: z.uuid().nullable(),
+  teamName: z.string().nullable(),
+  hiringManagerId: z.uuid(),
+  requestedBy: z.uuid(),
+  peoplePartnerId: z.uuid().nullable(),
+  previousOpeningId: z.uuid().nullable(),
+  requestText: z.string(),
+  intake: intakeSchema,
+  draft: openingDraftSchema.nullable(),
+  stages: z.array(stageSchema),
+  flowTemplate: z.string(),
+  flowVersion: z.number().int(),
+  headcount: z.number().int(),
+  publishedAt: z.string().nullable(),
+  closedAt: z.string().nullable(),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+})
+export type Opening = z.infer<typeof openingSchema>
+
+export const applicationStatuses = ['active', 'rejected', 'hired', 'withdrawn'] as const
+export const applicationStatusSchema = z.enum(applicationStatuses)
+export type ApplicationStatus = z.infer<typeof applicationStatusSchema>
+
+export const criterionResultSchema = z.object({
+  criterion: z.string().min(1),
+  met: z.boolean(),
+  note: z.string().min(1),
+})
+
+export const screeningResultSchema = z.object({
+  profile: z.object({ passed: z.boolean(), reasons: z.array(z.string().min(1)).min(1) }),
+  assessment: z.object({
+    score: z.number().min(0).max(10),
+    criteria: z.array(criterionResultSchema).min(1),
+  }),
+  summary: z.string().min(1),
+  suggestedQuestions: z.array(z.string().min(1)),
+  candidateFeedback: z.string().min(1),
+})
+export type ScreeningResult = z.infer<typeof screeningResultSchema>
+
+export const candidateSchema = z.object({
+  id: z.uuid(),
+  name: z.string(),
+  email: z.string(),
+  phone: z.string().nullable(),
+  city: z.string().nullable(),
+})
+export type Candidate = z.infer<typeof candidateSchema>
+
+export type Application = {
+  id: string
+  openingId: string
+  candidateId: string
+  source: string
+  resumeText: string
+  assessmentAnswer: string
+  stage: string
+  status: ApplicationStatus
+  screenedAt: string | null
+  score: number | null
+  screening: ScreeningResult | null
+  rejectedAt: string | null
+  rejectedStage: string | null
+  rejectionReason: string | null
+  rejectedBy: string | null
+  feedback: string | null
+  feedbackStatus: 'pending' | 'sent' | null
+  createdAt: string
+  updatedAt: string
+}
+
+export type ApplicationEvent = {
+  id: string
+  applicationId: string
+  type: string
+  actorId: string | null
+  summary: string
+  data: Record<string, unknown>
+  occurredAt: string
+}
+
+export type CandidateMessage = {
+  id: string
+  applicationId: string
+  channel: 'whatsapp' | 'email'
+  direction: 'outbound' | 'inbound'
+  body: string
+  externalId: string | null
+  sentAt: string
+}
+
+export type Interview = {
+  id: string
+  applicationId: string
+  stage: string
+  startsAt: string
+  endsAt: string
+  interviewerIds: string[]
+  calendarEventId: string
+  status: 'scheduled' | 'cancelled'
+}
+
+export type PastDescription = {
+  id: string
+  title: string
+  teamName: string | null
+  description: string
+  source: string
+}
+
+export const applicationInputSchema = z.object({
+  name: z.string().trim().min(1).max(200),
+  email: z.email().max(320),
+  phone: z.string().trim().min(8).max(30).nullable().default(null),
+  city: z.string().trim().min(1).max(120).nullable().default(null),
+  source: z.string().trim().min(1).max(60).default('careers_page'),
+  resumeText: z.string().trim().min(1).max(20000),
+  assessmentAnswer: z.string().trim().min(1),
+})
+export type ApplicationInput = z.infer<typeof applicationInputSchema>

@@ -1,0 +1,615 @@
+import { randomUUID } from 'node:crypto'
+import type { Pool } from '../db/pool.js'
+import type { Stage } from '../flows/types.js'
+import type {
+  Application,
+  ApplicationEvent,
+  ApplicationStatus,
+  Candidate,
+  CandidateMessage,
+  Intake,
+  Interview,
+  Opening,
+  OpeningDraft,
+  OpeningStatus,
+  PastDescription,
+  ScreeningResult,
+} from './types.js'
+
+type EventRow = {
+  id: string
+  application_id: string
+  type: string
+  actor_id: string | null
+  summary: string
+  data: Record<string, unknown>
+  occurred_at: Date
+}
+
+const eventFromRow = (row: EventRow): ApplicationEvent => ({
+  id: row.id,
+  applicationId: row.application_id,
+  type: row.type,
+  actorId: row.actor_id,
+  summary: row.summary,
+  data: row.data,
+  occurredAt: row.occurred_at.toISOString(),
+})
+
+type OpeningRow = {
+  id: string
+  slug: string | null
+  status: OpeningStatus
+  title: string
+  team_id: string | null
+  team_name: string | null
+  hiring_manager_id: string
+  requested_by: string
+  people_partner_id: string | null
+  previous_opening_id: string | null
+  request_text: string
+  intake: Intake
+  draft: OpeningDraft | null
+  stages: Stage[]
+  flow_template: string
+  flow_version: number
+  headcount: number
+  published_at: Date | null
+  closed_at: Date | null
+  created_at: Date
+  updated_at: Date
+}
+
+type ApplicationRow = {
+  id: string
+  opening_id: string
+  candidate_id: string
+  source: string
+  resume_text: string
+  assessment_answer: string
+  stage: string
+  status: ApplicationStatus
+  screened_at: Date | null
+  score: string | null
+  screening: ScreeningResult | null
+  rejected_at: Date | null
+  rejected_stage: string | null
+  rejection_reason: string | null
+  rejected_by: string | null
+  feedback: string | null
+  feedback_status: 'pending' | 'sent' | null
+  created_at: Date
+  updated_at: Date
+}
+
+const iso = (value: Date | null) => (value ? value.toISOString() : null)
+
+const openingFromRow = (row: OpeningRow): Opening => ({
+  id: row.id,
+  slug: row.slug,
+  status: row.status,
+  title: row.title,
+  teamId: row.team_id,
+  teamName: row.team_name,
+  hiringManagerId: row.hiring_manager_id,
+  requestedBy: row.requested_by,
+  peoplePartnerId: row.people_partner_id,
+  previousOpeningId: row.previous_opening_id,
+  requestText: row.request_text,
+  intake: row.intake,
+  draft: row.draft,
+  stages: row.stages,
+  flowTemplate: row.flow_template,
+  flowVersion: row.flow_version,
+  headcount: row.headcount,
+  publishedAt: iso(row.published_at),
+  closedAt: iso(row.closed_at),
+  createdAt: row.created_at.toISOString(),
+  updatedAt: row.updated_at.toISOString(),
+})
+
+const applicationFromRow = (row: ApplicationRow): Application => ({
+  id: row.id,
+  openingId: row.opening_id,
+  candidateId: row.candidate_id,
+  source: row.source,
+  resumeText: row.resume_text,
+  assessmentAnswer: row.assessment_answer,
+  stage: row.stage,
+  status: row.status,
+  screenedAt: iso(row.screened_at),
+  score: row.score === null ? null : Number(row.score),
+  screening: row.screening,
+  rejectedAt: iso(row.rejected_at),
+  rejectedStage: row.rejected_stage,
+  rejectionReason: row.rejection_reason,
+  rejectedBy: row.rejected_by,
+  feedback: row.feedback,
+  feedbackStatus: row.feedback_status,
+  createdAt: row.created_at.toISOString(),
+  updatedAt: row.updated_at.toISOString(),
+})
+
+export type NewOpening = {
+  title: string
+  teamId: string | null
+  teamName: string | null
+  hiringManagerId: string
+  requestedBy: string
+  previousOpeningId: string | null
+  requestText: string
+  stages: Stage[]
+  flowTemplate: string
+  flowVersion: number
+}
+
+export type OpeningChanges = Partial<{
+  status: OpeningStatus
+  slug: string
+  title: string
+  teamName: string | null
+  peoplePartnerId: string
+  intake: Intake
+  draft: OpeningDraft
+  headcount: number
+  publishedAt: string
+  closedAt: string
+}>
+
+const openingColumns: Record<keyof OpeningChanges, string> = {
+  status: 'status',
+  slug: 'slug',
+  title: 'title',
+  teamName: 'team_name',
+  peoplePartnerId: 'people_partner_id',
+  intake: 'intake',
+  draft: 'draft',
+  headcount: 'headcount',
+  publishedAt: 'published_at',
+  closedAt: 'closed_at',
+}
+
+export type ApplicationChanges = Partial<{
+  stage: string
+  status: ApplicationStatus
+  screenedAt: string
+  score: number
+  screening: ScreeningResult
+  rejectedAt: string | null
+  rejectedStage: string | null
+  rejectionReason: string | null
+  rejectedBy: string | null
+  feedback: string | null
+  feedbackStatus: 'pending' | 'sent' | null
+}>
+
+const applicationColumns: Record<keyof ApplicationChanges, string> = {
+  stage: 'stage',
+  status: 'status',
+  screenedAt: 'screened_at',
+  score: 'score',
+  screening: 'screening',
+  rejectedAt: 'rejected_at',
+  rejectedStage: 'rejected_stage',
+  rejectionReason: 'rejection_reason',
+  rejectedBy: 'rejected_by',
+  feedback: 'feedback',
+  feedbackStatus: 'feedback_status',
+}
+
+const jsonColumns = new Set(['intake', 'draft', 'screening'])
+
+function setClause(changes: Record<string, unknown>, columns: Record<string, string>, offset: number) {
+  const entries = Object.entries(changes).filter(([, value]) => value !== undefined)
+  const sql = entries.map(([key], index) => `${columns[key]} = $${index + offset}`).join(', ')
+  const values = entries.map(([key, value]) =>
+    jsonColumns.has(columns[key] as string) && value !== null ? JSON.stringify(value) : value,
+  )
+  return { sql, values }
+}
+
+export type StageCount = { stage: string; status: ApplicationStatus; count: number }
+
+export class RecruitingStore {
+  constructor(private readonly pool: Pool) {}
+
+  async createOpening(input: NewOpening): Promise<Opening> {
+    const { rows } = await this.pool.query<OpeningRow>(
+      `INSERT INTO recruiting_openings
+        (id, status, title, team_id, team_name, hiring_manager_id, requested_by, previous_opening_id,
+         request_text, stages, flow_template, flow_version, intake)
+       VALUES ($1, 'intake', $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) RETURNING *`,
+      [
+        randomUUID(),
+        input.title,
+        input.teamId,
+        input.teamName,
+        input.hiringManagerId,
+        input.requestedBy,
+        input.previousOpeningId,
+        input.requestText,
+        JSON.stringify(input.stages),
+        input.flowTemplate,
+        input.flowVersion,
+        JSON.stringify({ questions: [], answers: [] }),
+      ],
+    )
+    return openingFromRow(rows[0] as OpeningRow)
+  }
+
+  async updateOpening(id: string, changes: OpeningChanges): Promise<Opening> {
+    const { sql, values } = setClause(changes, openingColumns, 2)
+    const { rows } = await this.pool.query<OpeningRow>(
+      `UPDATE recruiting_openings SET ${sql ? `${sql}, ` : ''}updated_at = now() WHERE id = $1 RETURNING *`,
+      [id, ...values],
+    )
+    if (!rows[0]) throw new Error(`opening ${id} not found`)
+    return openingFromRow(rows[0])
+  }
+
+  async getOpening(id: string): Promise<Opening | undefined> {
+    const { rows } = await this.pool.query<OpeningRow>('SELECT * FROM recruiting_openings WHERE id = $1', [
+      id,
+    ])
+    return rows[0] ? openingFromRow(rows[0]) : undefined
+  }
+
+  async getOpeningBySlug(slug: string): Promise<Opening | undefined> {
+    const { rows } = await this.pool.query<OpeningRow>('SELECT * FROM recruiting_openings WHERE slug = $1', [
+      slug,
+    ])
+    return rows[0] ? openingFromRow(rows[0]) : undefined
+  }
+
+  async listOpenings(filter: { status?: OpeningStatus } = {}): Promise<Opening[]> {
+    const { rows } = await this.pool.query<OpeningRow>(
+      `SELECT * FROM recruiting_openings WHERE ($1::text IS NULL OR status = $1)
+       ORDER BY coalesce(published_at, created_at) DESC, id`,
+      [filter.status ?? null],
+    )
+    return rows.map(openingFromRow)
+  }
+
+  async slugTaken(slug: string): Promise<boolean> {
+    const { rowCount } = await this.pool.query('SELECT 1 FROM recruiting_openings WHERE slug = $1', [slug])
+    return (rowCount ?? 0) > 0
+  }
+
+  async addPastDescriptions(items: Omit<PastDescription, 'id'>[]): Promise<number> {
+    for (const item of items) {
+      await this.pool.query(
+        `INSERT INTO recruiting_past_descriptions (id, title, team_name, description, source)
+         VALUES ($1, $2, $3, $4, $5)`,
+        [randomUUID(), item.title, item.teamName, item.description, item.source],
+      )
+    }
+    return items.length
+  }
+
+  async listPastDescriptions(): Promise<PastDescription[]> {
+    const { rows } = await this.pool.query<{
+      id: string
+      title: string
+      team_name: string | null
+      description: string
+      source: string
+    }>('SELECT * FROM recruiting_past_descriptions ORDER BY created_at DESC, id')
+    return rows.map((row) => ({
+      id: row.id,
+      title: row.title,
+      teamName: row.team_name,
+      description: row.description,
+      source: row.source,
+    }))
+  }
+
+  async upsertCandidate(input: Omit<Candidate, 'id'>): Promise<Candidate> {
+    const { rows } = await this.pool.query<Candidate>(
+      `INSERT INTO recruiting_candidates (id, name, email, phone, city) VALUES ($1, $2, lower($3), $4, $5)
+       ON CONFLICT (email) DO UPDATE SET name = $2, phone = coalesce($4, recruiting_candidates.phone),
+         city = coalesce($5, recruiting_candidates.city), updated_at = now()
+       RETURNING id, name, email, phone, city`,
+      [randomUUID(), input.name, input.email, input.phone, input.city],
+    )
+    return rows[0] as Candidate
+  }
+
+  async getCandidate(id: string): Promise<Candidate | undefined> {
+    const { rows } = await this.pool.query<Candidate>(
+      'SELECT id, name, email, phone, city FROM recruiting_candidates WHERE id = $1',
+      [id],
+    )
+    return rows[0]
+  }
+
+  async createApplication(input: {
+    openingId: string
+    candidateId: string
+    source: string
+    resumeText: string
+    assessmentAnswer: string
+    stage: string
+  }): Promise<Application | undefined> {
+    const { rows } = await this.pool.query<ApplicationRow>(
+      `INSERT INTO recruiting_applications
+        (id, opening_id, candidate_id, source, resume_text, assessment_answer, stage, status)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, 'active')
+       ON CONFLICT (opening_id, candidate_id) DO NOTHING RETURNING *`,
+      [
+        randomUUID(),
+        input.openingId,
+        input.candidateId,
+        input.source,
+        input.resumeText,
+        input.assessmentAnswer,
+        input.stage,
+      ],
+    )
+    return rows[0] ? applicationFromRow(rows[0]) : undefined
+  }
+
+  async updateApplication(id: string, changes: ApplicationChanges): Promise<Application> {
+    const { sql, values } = setClause(changes, applicationColumns, 2)
+    const { rows } = await this.pool.query<ApplicationRow>(
+      `UPDATE recruiting_applications SET ${sql ? `${sql}, ` : ''}updated_at = now() WHERE id = $1 RETURNING *`,
+      [id, ...values],
+    )
+    if (!rows[0]) throw new Error(`application ${id} not found`)
+    return applicationFromRow(rows[0])
+  }
+
+  async getApplication(id: string): Promise<Application | undefined> {
+    const { rows } = await this.pool.query<ApplicationRow>(
+      'SELECT * FROM recruiting_applications WHERE id = $1',
+      [id],
+    )
+    return rows[0] ? applicationFromRow(rows[0]) : undefined
+  }
+
+  async listApplications(filter: {
+    openingId: string
+    stage?: string
+    status?: ApplicationStatus
+    feedbackStatus?: 'pending' | 'sent'
+  }): Promise<(Application & { candidate: Candidate })[]> {
+    const { rows } = await this.pool.query<
+      ApplicationRow & {
+        candidate_name: string
+        candidate_email: string
+        candidate_phone: string | null
+        candidate_city: string | null
+      }
+    >(
+      `SELECT a.*, c.name AS candidate_name, c.email AS candidate_email, c.phone AS candidate_phone,
+         c.city AS candidate_city
+       FROM recruiting_applications a JOIN recruiting_candidates c ON c.id = a.candidate_id
+       WHERE a.opening_id = $1 AND ($2::text IS NULL OR a.stage = $2) AND ($3::text IS NULL OR a.status = $3)
+         AND ($4::text IS NULL OR a.feedback_status = $4)
+       ORDER BY a.score DESC NULLS LAST, a.created_at, a.id`,
+      [filter.openingId, filter.stage ?? null, filter.status ?? null, filter.feedbackStatus ?? null],
+    )
+    return rows.map((row) => ({
+      ...applicationFromRow(row),
+      candidate: {
+        id: row.candidate_id,
+        name: row.candidate_name,
+        email: row.candidate_email,
+        phone: row.candidate_phone,
+        city: row.candidate_city,
+      },
+    }))
+  }
+
+  async listUnscreened(limit = 20): Promise<Application[]> {
+    const { rows } = await this.pool.query<ApplicationRow>(
+      `SELECT * FROM recruiting_applications WHERE screened_at IS NULL AND status = 'active'
+       ORDER BY created_at, id LIMIT $1`,
+      [limit],
+    )
+    return rows.map(applicationFromRow)
+  }
+
+  async stageCounts(openingIds: string[]): Promise<Map<string, StageCount[]>> {
+    const { rows } = await this.pool.query<{
+      opening_id: string
+      stage: string
+      status: ApplicationStatus
+      count: string
+    }>(
+      `SELECT opening_id, stage, status, count(*) FROM recruiting_applications
+       WHERE opening_id = ANY($1::uuid[]) GROUP BY opening_id, stage, status`,
+      [openingIds],
+    )
+    const counts = new Map<string, StageCount[]>()
+    for (const row of rows) {
+      const list = counts.get(row.opening_id) ?? []
+      list.push({ stage: row.stage, status: row.status, count: Number(row.count) })
+      counts.set(row.opening_id, list)
+    }
+    return counts
+  }
+
+  async pendingFeedbackCounts(openingIds: string[]): Promise<Map<string, number>> {
+    const { rows } = await this.pool.query<{ opening_id: string; count: string }>(
+      `SELECT opening_id, count(*) FROM recruiting_applications
+       WHERE opening_id = ANY($1::uuid[]) AND feedback_status = 'pending' GROUP BY opening_id`,
+      [openingIds],
+    )
+    return new Map(rows.map((row) => [row.opening_id, Number(row.count)]))
+  }
+
+  async rejectionReasons(
+    openingIds: string[],
+    limit = 30,
+  ): Promise<{ stage: string; reason: string; byPerson: boolean }[]> {
+    const { rows } = await this.pool.query<{
+      rejected_stage: string
+      rejection_reason: string
+      rejected_by: string | null
+    }>(
+      `SELECT rejected_stage, rejection_reason, rejected_by FROM recruiting_applications
+       WHERE opening_id = ANY($1::uuid[]) AND status = 'rejected' AND rejection_reason IS NOT NULL
+       ORDER BY (rejected_by IS NOT NULL) DESC, rejected_at DESC, id LIMIT $2`,
+      [openingIds, limit],
+    )
+    return rows.map((row) => ({
+      stage: row.rejected_stage,
+      reason: row.rejection_reason,
+      byPerson: row.rejected_by !== null,
+    }))
+  }
+
+  async addEvent(input: Omit<ApplicationEvent, 'id' | 'occurredAt'>): Promise<ApplicationEvent> {
+    const { rows } = await this.pool.query<EventRow>(
+      `INSERT INTO recruiting_application_events (id, application_id, type, actor_id, summary, data)
+       VALUES ($1, $2, $3, $4, $5, $6) RETURNING *`,
+      [
+        randomUUID(),
+        input.applicationId,
+        input.type,
+        input.actorId,
+        input.summary,
+        JSON.stringify(input.data),
+      ],
+    )
+    return eventFromRow(rows[0] as EventRow)
+  }
+
+  async listEvents(applicationId: string): Promise<ApplicationEvent[]> {
+    const { rows } = await this.pool.query<EventRow>(
+      'SELECT * FROM recruiting_application_events WHERE application_id = $1 ORDER BY occurred_at, id',
+      [applicationId],
+    )
+    return rows.map(eventFromRow)
+  }
+
+  async getEvent(id: string): Promise<ApplicationEvent | undefined> {
+    const { rows } = await this.pool.query<EventRow>(
+      'SELECT * FROM recruiting_application_events WHERE id = $1',
+      [id],
+    )
+    return rows[0] ? eventFromRow(rows[0]) : undefined
+  }
+
+  async listOpeningEvents(
+    openingId: string,
+    filter: { byAgent?: boolean; limit?: number } = {},
+  ): Promise<ApplicationEvent[]> {
+    const { rows } = await this.pool.query<EventRow>(
+      `SELECT e.* FROM recruiting_application_events e
+       JOIN recruiting_applications a ON a.id = e.application_id
+       WHERE a.opening_id = $1 AND ($2::boolean IS NULL OR (e.actor_id IS NULL) = $2)
+       ORDER BY e.occurred_at DESC, e.id DESC LIMIT $3`,
+      [openingId, filter.byAgent ?? null, filter.limit ?? 30],
+    )
+    return rows.map(eventFromRow)
+  }
+
+  async countApplicationsSince(openingIds: string[], since: Date): Promise<number> {
+    const { rows } = await this.pool.query<{ count: string }>(
+      `SELECT count(*) FROM recruiting_applications
+       WHERE opening_id = ANY($1::uuid[]) AND created_at >= $2`,
+      [openingIds, since],
+    )
+    return Number(rows[0]?.count ?? 0)
+  }
+
+  async sentFeedbackCounts(openingIds: string[]): Promise<Map<string, number>> {
+    const { rows } = await this.pool.query<{ opening_id: string; count: string }>(
+      `SELECT opening_id, count(*) FROM recruiting_applications
+       WHERE opening_id = ANY($1::uuid[]) AND feedback_status = 'sent' GROUP BY opening_id`,
+      [openingIds],
+    )
+    return new Map(rows.map((row) => [row.opening_id, Number(row.count)]))
+  }
+
+  async addMessage(input: Omit<CandidateMessage, 'id' | 'sentAt'>): Promise<CandidateMessage> {
+    const { rows } = await this.pool.query<{
+      id: string
+      application_id: string
+      channel: CandidateMessage['channel']
+      direction: CandidateMessage['direction']
+      body: string
+      external_id: string | null
+      sent_at: Date
+    }>(
+      `INSERT INTO recruiting_messages (id, application_id, channel, direction, body, external_id)
+       VALUES ($1, $2, $3, $4, $5, $6) RETURNING *`,
+      [randomUUID(), input.applicationId, input.channel, input.direction, input.body, input.externalId],
+    )
+    const row = rows[0] as (typeof rows)[number]
+    return {
+      id: row.id,
+      applicationId: row.application_id,
+      channel: row.channel,
+      direction: row.direction,
+      body: row.body,
+      externalId: row.external_id,
+      sentAt: row.sent_at.toISOString(),
+    }
+  }
+
+  async listMessages(applicationId: string): Promise<CandidateMessage[]> {
+    const { rows } = await this.pool.query<{
+      id: string
+      application_id: string
+      channel: CandidateMessage['channel']
+      direction: CandidateMessage['direction']
+      body: string
+      external_id: string | null
+      sent_at: Date
+    }>('SELECT * FROM recruiting_messages WHERE application_id = $1 ORDER BY sent_at, id', [applicationId])
+    return rows.map((row) => ({
+      id: row.id,
+      applicationId: row.application_id,
+      channel: row.channel,
+      direction: row.direction,
+      body: row.body,
+      externalId: row.external_id,
+      sentAt: row.sent_at.toISOString(),
+    }))
+  }
+
+  async addInterview(input: Omit<Interview, 'id' | 'status'>): Promise<Interview> {
+    const id = randomUUID()
+    await this.pool.query(
+      `INSERT INTO recruiting_interviews (id, application_id, stage, starts_at, ends_at, interviewer_ids, calendar_event_id, status)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, 'scheduled')`,
+      [
+        id,
+        input.applicationId,
+        input.stage,
+        input.startsAt,
+        input.endsAt,
+        input.interviewerIds,
+        input.calendarEventId,
+      ],
+    )
+    return { ...input, id, status: 'scheduled' }
+  }
+
+  async listInterviews(applicationId: string): Promise<Interview[]> {
+    const { rows } = await this.pool.query<{
+      id: string
+      application_id: string
+      stage: string
+      starts_at: Date
+      ends_at: Date
+      interviewer_ids: string[]
+      calendar_event_id: string
+      status: Interview['status']
+    }>('SELECT * FROM recruiting_interviews WHERE application_id = $1 ORDER BY starts_at, id', [
+      applicationId,
+    ])
+    return rows.map((row) => ({
+      id: row.id,
+      applicationId: row.application_id,
+      stage: row.stage,
+      startsAt: row.starts_at.toISOString(),
+      endsAt: row.ends_at.toISOString(),
+      interviewerIds: row.interviewer_ids,
+      calendarEventId: row.calendar_event_id,
+      status: row.status,
+    }))
+  }
+}

@@ -1,0 +1,277 @@
+import { z } from 'zod'
+import { runAgentStep } from '../agents/actions.js'
+import type { Viewer } from '../core/types.js'
+import { isPeopleTeam } from '../flows/policy.js'
+import { recruitingTemplate } from '../flows/recruiting.js'
+import { AGENT, FLOW, type RecruitingContext, RecruitingError } from './context.js'
+import { draftPrompt, draftSystem, intakePrompt, intakeSystem } from './prompts.js'
+import {
+  type IntakeAnswer,
+  intakeQuestionSchema,
+  type Opening,
+  type OpeningDraft,
+  openingDraftSchema,
+} from './types.js'
+
+const intakeOutputSchema = z.object({
+  title: z.string().min(1),
+  teamName: z.string().min(1).nullable(),
+  previousOpeningId: z.string().nullable(),
+  questions: z.array(intakeQuestionSchema).max(3),
+})
+
+export function slugify(text: string): string {
+  return text
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+}
+
+const words = (text: string) =>
+  new Set(
+    slugify(text)
+      .split('-')
+      .filter((word) => word.length > 2),
+  )
+
+export function titleSimilarity(a: string, b: string): number {
+  const left = words(a)
+  const right = words(b)
+  let shared = 0
+  for (const word of left) if (right.has(word)) shared++
+  return shared / Math.max(1, Math.min(left.size, right.size))
+}
+
+export class OpeningsService {
+  constructor(private readonly ctx: RecruitingContext) {}
+
+  async requestOpening(
+    viewer: Viewer,
+    input: { text: string; hiringManagerId?: string; teamId?: string | null },
+  ): Promise<Opening> {
+    const { core, store, gateway, actions } = this.ctx.deps
+    const managerId = input.hiringManagerId ?? viewer.personId
+    const manager = await core.getPerson(managerId)
+    if (!manager || manager.status === 'offboarded') {
+      throw new RecruitingError('invalid_input', 'unknown hiring manager')
+    }
+    if (!isPeopleTeam(viewer)) {
+      const allowed =
+        managerId === viewer.personId
+          ? (await core.directReports(viewer.personId)).length > 0
+          : await core.isLeaderOf(viewer.personId, managerId)
+      if (!allowed)
+        throw new RecruitingError('forbidden', 'only leaders and the people team ask for openings')
+    }
+    const requester = await core.getPerson(viewer.personId)
+    const earlier = (await store.listOpenings()).filter((o) => o.draft !== null).slice(0, 30)
+    const intake = await runAgentStep(gateway, actions, {
+      agent: AGENT,
+      action: 'opening_intake',
+      subjectRef: `person:${viewer.personId}`,
+      recordedInput: { requestText: input.text, earlierOpeningIds: earlier.map((o) => o.id) },
+      call: {
+        feature: 'recruiting.opening_intake',
+        system: intakeSystem(),
+        prompt: intakePrompt({
+          requestText: input.text,
+          requesterName: requester?.preferredName ?? requester?.name ?? 'a leader',
+          teamName: null,
+          earlierOpenings: earlier.map((o) => ({
+            id: o.id,
+            title: o.title,
+            teamName: o.teamName,
+            status: o.status,
+          })),
+        }),
+        schema: intakeOutputSchema,
+        effort: 'low',
+      },
+    })
+    const previous = earlier.find((o) => o.id === intake.previousOpeningId) ?? null
+    const created = await store.createOpening({
+      title: intake.title,
+      teamId: input.teamId ?? manager.teamId,
+      teamName: intake.teamName ?? previous?.teamName ?? null,
+      hiringManagerId: managerId,
+      requestedBy: viewer.personId,
+      previousOpeningId: previous?.id ?? null,
+      requestText: input.text,
+      stages: recruitingTemplate.stages,
+      flowTemplate: recruitingTemplate.key,
+      flowVersion: recruitingTemplate.version,
+    })
+    const opening = await store.updateOpening(created.id, {
+      intake: { questions: intake.questions, answers: [] },
+    })
+    return intake.questions.length > 0 ? opening : this.draft(opening, null)
+  }
+
+  async answerIntake(viewer: Viewer, id: string, answers: IntakeAnswer[]): Promise<Opening> {
+    const opening = await this.ctx.requireOpening(viewer, id)
+    if (opening.status !== 'intake') {
+      throw new RecruitingError('invalid_state', 'the opening is not waiting for answers')
+    }
+    const asked = viewer.personId === opening.requestedBy || viewer.personId === opening.hiringManagerId
+    if (!asked && !isPeopleTeam(viewer)) {
+      throw new RecruitingError('forbidden', 'only who asked for the opening answers')
+    }
+    const known = new Set(opening.intake.questions.map((q) => q.id))
+    if (answers.some((a) => !known.has(a.questionId))) {
+      throw new RecruitingError('invalid_input', 'unknown question')
+    }
+    const answered = new Map(opening.intake.answers.map((a) => [a.questionId, a]))
+    for (const answer of answers) answered.set(answer.questionId, answer)
+    const merged = [...answered.values()]
+    const updated = await this.ctx.deps.store.updateOpening(id, {
+      intake: { ...opening.intake, answers: merged },
+    })
+    return merged.length < known.size ? updated : this.draft(updated, null)
+  }
+
+  private async draft(opening: Opening, changeRequest: string | null): Promise<Opening> {
+    const { core, store, gateway, actions } = this.ctx.deps
+    const previous = opening.previousOpeningId ? await store.getOpening(opening.previousOpeningId) : undefined
+    const pastDescriptions = (await store.listPastDescriptions())
+      .map((description) => ({ description, score: titleSimilarity(description.title, opening.title) }))
+      .filter((entry) => entry.score > 0)
+      .sort((a, b) => b.score - a.score)
+      .slice(0, 3)
+      .map((entry) => entry.description)
+    const teamSize = opening.teamId
+      ? (await core.listPeople({ teamId: opening.teamId, status: 'active' })).length
+      : null
+    const questions = new Map(opening.intake.questions.map((q) => [q.id, q.question]))
+    const draft = await runAgentStep(gateway, actions, {
+      agent: AGENT,
+      action: 'opening_draft',
+      subjectRef: `opening:${opening.id}`,
+      recordedInput: {
+        openingId: opening.id,
+        pastDescriptionIds: pastDescriptions.map((d) => d.id),
+        previousOpeningId: previous?.id ?? null,
+        changeRequest,
+      },
+      call: {
+        feature: 'recruiting.opening_draft',
+        system: draftSystem(opening.stages),
+        prompt: draftPrompt({
+          opening,
+          answers: opening.intake.answers.map((a) => ({
+            question: questions.get(a.questionId) ?? a.questionId,
+            answer: a.answer,
+          })),
+          previousDraft: previous?.draft ?? null,
+          pastDescriptions,
+          teamSize,
+          lessons: await this.ctx.lessons(opening, 'opening_draft'),
+          changeRequest,
+        }),
+        schema: openingDraftSchema,
+        effort: 'medium',
+      },
+    })
+    return store.updateOpening(opening.id, {
+      draft,
+      title: draft.title,
+      teamName: draft.teamName ?? opening.teamName,
+      headcount: draft.headcount,
+      status: 'awaiting_approval',
+    })
+  }
+
+  async editDraft(viewer: Viewer, id: string, changes: Partial<OpeningDraft>): Promise<Opening> {
+    this.ctx.requirePeopleTeam(viewer)
+    const opening = await this.ctx.requireOpening(viewer, id)
+    if (!opening.draft || !['awaiting_approval', 'changes_requested'].includes(opening.status)) {
+      throw new RecruitingError('invalid_state', 'only a draft waiting for approval can change')
+    }
+    const parsed = openingDraftSchema.safeParse({ ...opening.draft, ...changes })
+    if (!parsed.success) throw new RecruitingError('invalid_input', 'the draft does not match the schema')
+    return this.ctx.deps.store.updateOpening(id, {
+      draft: parsed.data,
+      title: parsed.data.title,
+      teamName: parsed.data.teamName,
+      headcount: parsed.data.headcount,
+    })
+  }
+
+  async decideOpening(
+    viewer: Viewer,
+    id: string,
+    input: { decision: 'approve' | 'request_changes'; reason?: string | null },
+  ): Promise<Opening> {
+    const { store, flows } = this.ctx.deps
+    this.ctx.requirePeopleTeam(viewer)
+    const opening = await this.ctx.requireOpening(viewer, id)
+    if (!['awaiting_approval', 'changes_requested'].includes(opening.status) || !opening.draft) {
+      throw new RecruitingError('invalid_state', 'the opening is not waiting for approval')
+    }
+    const subjectRef = `opening:${id}`
+    if (input.decision === 'approve') {
+      await flows.recordApproval({
+        flow: FLOW,
+        point: 'open_opening',
+        subjectRef,
+        decision: 'approved',
+        reason: input.reason ?? null,
+        decidedBy: viewer.personId,
+      })
+      return store.updateOpening(id, {
+        status: 'open',
+        slug: await this.uniqueSlug(opening.draft.title),
+        peoplePartnerId: viewer.personId,
+        publishedAt: this.ctx.now().toISOString(),
+      })
+    }
+    const reason = input.reason?.trim()
+    if (!reason) throw new RecruitingError('invalid_input', 'say what to change')
+    await flows.recordApproval({
+      flow: FLOW,
+      point: 'open_opening',
+      subjectRef,
+      decision: 'rejected',
+      reason,
+      decidedBy: viewer.personId,
+    })
+    await flows.addLesson({
+      flow: FLOW,
+      step: 'opening_draft',
+      scopeRef: subjectRef,
+      kind: 'correction',
+      lesson: reason,
+      authorId: viewer.personId,
+    })
+    const waiting = await store.updateOpening(id, { status: 'changes_requested' })
+    return this.draft(waiting, reason)
+  }
+
+  private async uniqueSlug(title: string): Promise<string> {
+    const base = slugify(title) || 'vaga'
+    let slug = base
+    for (let n = 2; await this.ctx.deps.store.slugTaken(slug); n++) slug = `${base}-${n}`
+    return slug
+  }
+
+  async closeOpening(viewer: Viewer, id: string): Promise<Opening> {
+    this.ctx.requirePeopleTeam(viewer)
+    const opening = await this.ctx.requireOpening(viewer, id)
+    if (opening.status === 'closed') return opening
+    return this.ctx.deps.store.updateOpening(id, { status: 'closed', closedAt: this.ctx.now().toISOString() })
+  }
+
+  async teach(viewer: Viewer, id: string, step: 'screening' | 'conversation', lesson: string): Promise<void> {
+    const opening = await this.ctx.requireOpening(viewer, id)
+    await this.ctx.requireAct(viewer, opening, 'leader')
+    await this.ctx.deps.flows.addLesson({
+      flow: FLOW,
+      step,
+      scopeRef: `opening:${id}`,
+      kind: 'instruction',
+      lesson,
+      authorId: viewer.personId,
+    })
+  }
+}

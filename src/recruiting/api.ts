@@ -1,0 +1,325 @@
+import { Hono } from 'hono'
+import { bodyLimit } from 'hono/body-limit'
+import type { ContentfulStatusCode } from 'hono/utils/http-status'
+import { z } from 'zod'
+import { ModelGatewayError } from '../agents/gateway.js'
+import type { AuthEnv } from '../auth/middleware.js'
+import type { CoreStore } from '../core/store.js'
+import type { Viewer } from '../core/types.js'
+import { canAct, isPeopleTeam } from '../flows/policy.js'
+import { recruitingTemplate } from '../flows/recruiting.js'
+import { RecruitingError } from './context.js'
+import type { RecruitingServices } from './services.js'
+import type { RecruitingStore, StageCount } from './store.js'
+import {
+  type Application,
+  applicationInputSchema,
+  intakeAnswerSchema,
+  type Opening,
+  openingDraftSchema,
+} from './types.js'
+
+export type RecruitingApiDeps = {
+  services: RecruitingServices
+  store: RecruitingStore
+  core: CoreStore
+}
+
+const errorStatus: Record<RecruitingError['code'], ContentfulStatusCode> = {
+  not_found: 404,
+  forbidden: 403,
+  invalid_state: 409,
+  invalid_input: 400,
+  duplicate: 409,
+  no_slot: 409,
+}
+
+function handleError(error: unknown) {
+  if (error instanceof RecruitingError)
+    return { status: errorStatus[error.code], body: { error: error.code } }
+  if (error instanceof ModelGatewayError)
+    return { status: 503 as const, body: { error: 'agent_unavailable' } }
+  if (error instanceof z.ZodError) return { status: 400 as const, body: { error: 'invalid_input' } }
+  throw error
+}
+
+const requestSchema = z.object({
+  text: z.string().trim().min(3).max(4000),
+  hiringManagerId: z.uuid().optional(),
+  teamId: z.uuid().nullable().optional(),
+})
+const decisionSchema = z.object({
+  decision: z.enum(['approve', 'request_changes']),
+  reason: z.string().trim().max(2000).nullable().optional(),
+})
+const teachSchema = z.object({
+  step: z.enum(['screening', 'conversation']),
+  lesson: z.string().trim().min(3).max(2000),
+})
+const pastDescriptionsSchema = z.object({
+  items: z
+    .array(
+      z.object({
+        title: z.string().trim().min(1).max(200),
+        teamName: z.string().trim().min(1).max(200).nullable().default(null),
+        description: z.string().trim().min(20).max(20000),
+        source: z.string().trim().min(1).max(60).default('import'),
+      }),
+    )
+    .min(1)
+    .max(500),
+})
+
+type NextAction =
+  | { kind: 'awaiting_answers' }
+  | { kind: 'awaiting_approval' }
+  | { kind: 'changes_requested' }
+  | { kind: 'feedback_pending'; count: number }
+  | { kind: 'people_waiting'; count: number }
+  | { kind: 'agent_working'; count: number }
+  | { kind: 'none' }
+
+function funnelOf(opening: Opening, counts: StageCount[], pendingFeedback: number) {
+  const active = (stage: string) =>
+    counts.filter((c) => c.stage === stage && c.status === 'active').reduce((sum, c) => sum + c.count, 0)
+  const total = (status: string) =>
+    counts.filter((c) => c.status === status).reduce((sum, c) => sum + c.count, 0)
+  const stages = opening.stages.map((stage) => ({
+    key: stage.key,
+    name: stage.name,
+    owner: stage.owner,
+    passRule: stage.passRule,
+    active: active(stage.key),
+  }))
+  const waitingPeople = stages.filter((s) => s.owner !== 'agent').reduce((sum, s) => sum + s.active, 0)
+  const withAgent = stages.filter((s) => s.owner === 'agent').reduce((sum, s) => sum + s.active, 0)
+  const next: NextAction =
+    opening.status === 'intake'
+      ? { kind: 'awaiting_answers' }
+      : opening.status === 'awaiting_approval'
+        ? { kind: 'awaiting_approval' }
+        : opening.status === 'changes_requested'
+          ? { kind: 'changes_requested' }
+          : pendingFeedback > 0
+            ? { kind: 'feedback_pending', count: pendingFeedback }
+            : waitingPeople > 0
+              ? { kind: 'people_waiting', count: waitingPeople }
+              : withAgent > 0
+                ? { kind: 'agent_working', count: withAgent }
+                : { kind: 'none' }
+  return {
+    stages,
+    rejected: total('rejected'),
+    hired: total('hired'),
+    pendingFeedback,
+    next,
+  }
+}
+
+const applicationCard = (
+  application: Application & { candidate: { name: string; city: string | null } },
+) => ({
+  id: application.id,
+  candidate: { name: application.candidate.name, city: application.candidate.city },
+  source: application.source,
+  stage: application.stage,
+  status: application.status,
+  score: application.score,
+  screenedAt: application.screenedAt,
+  rejectedStage: application.rejectedStage,
+  rejectionReason: application.rejectionReason,
+  rejectedByAgent: application.status === 'rejected' && application.rejectedBy === null,
+  feedbackStatus: application.feedbackStatus,
+  createdAt: application.createdAt,
+})
+
+export function createRecruitingApi({ services, store, core }: RecruitingApiDeps): Hono<AuthEnv> {
+  const api = new Hono<AuthEnv>()
+  api.use('*', bodyLimit({ maxSize: 256 * 1024 }))
+
+  api.onError((error, c) => {
+    const handled = handleError(error)
+    return c.json(handled.body, handled.status)
+  })
+
+  const viewerOf = (c: { get(key: 'viewer'): Viewer }) => c.get('viewer')
+
+  async function people(ids: (string | null)[]) {
+    const unique = [...new Set(ids.filter((id): id is string => id !== null))]
+    const found = await Promise.all(unique.map((id) => core.getPerson(id)))
+    return new Map(
+      found.flatMap((person) =>
+        person ? [[person.id, { id: person.id, name: person.preferredName ?? person.name }] as const] : [],
+      ),
+    )
+  }
+
+  async function openingView(viewer: Viewer, opening: Opening) {
+    const [counts, pending, names, subject] = await Promise.all([
+      store.stageCounts([opening.id]),
+      store.pendingFeedbackCounts([opening.id]),
+      people([opening.hiringManagerId, opening.requestedBy, opening.peoplePartnerId]),
+      services.context.subjectOf(opening, viewer),
+    ])
+    return {
+      id: opening.id,
+      slug: opening.slug,
+      status: opening.status,
+      title: opening.title,
+      teamName: opening.teamName,
+      headcount: opening.headcount,
+      hiringManager: names.get(opening.hiringManagerId) ?? null,
+      requestedBy: names.get(opening.requestedBy) ?? null,
+      peoplePartner: opening.peoplePartnerId ? (names.get(opening.peoplePartnerId) ?? null) : null,
+      requestText: opening.requestText,
+      questions: opening.intake.questions,
+      answers: opening.intake.answers,
+      draft: opening.draft,
+      publishedAt: opening.publishedAt,
+      closedAt: opening.closedAt,
+      createdAt: opening.createdAt,
+      funnel: funnelOf(opening, counts.get(opening.id) ?? [], pending.get(opening.id) ?? 0),
+      can: {
+        approve: isPeopleTeam(viewer),
+        actAsLeader: canAct(viewer, 'leader', subject),
+      },
+    }
+  }
+
+  api.get('/flow', (c) => c.json(recruitingTemplate))
+
+  api.post('/requests', async (c) => {
+    const input = requestSchema.parse(await c.req.json())
+    const opening = await services.openings.requestOpening(viewerOf(c), input)
+    return c.json({ opening: await openingView(viewerOf(c), opening) }, 201)
+  })
+
+  api.get('/openings/:id/draft', async (c) => {
+    const opening = await services.context.requireOpening(viewerOf(c), c.req.param('id'))
+    return c.json({ opening: await openingView(viewerOf(c), opening) })
+  })
+
+  api.post('/openings/:id/answers', async (c) => {
+    const { answers } = z
+      .object({ answers: z.array(intakeAnswerSchema).min(1).max(10) })
+      .parse(await c.req.json())
+    const opening = await services.openings.answerIntake(viewerOf(c), c.req.param('id'), answers)
+    return c.json({ opening: await openingView(viewerOf(c), opening) })
+  })
+
+  api.patch('/openings/:id/draft', async (c) => {
+    const changes = openingDraftSchema.partial().parse(await c.req.json())
+    const opening = await services.openings.editDraft(viewerOf(c), c.req.param('id'), changes)
+    return c.json({ opening: await openingView(viewerOf(c), opening) })
+  })
+
+  api.post('/openings/:id/decision', async (c) => {
+    const input = decisionSchema.parse(await c.req.json())
+    const opening = await services.openings.decideOpening(viewerOf(c), c.req.param('id'), input)
+    return c.json({ opening: await openingView(viewerOf(c), opening) })
+  })
+
+  api.post('/openings/:id/close', async (c) => {
+    const opening = await services.openings.closeOpening(viewerOf(c), c.req.param('id'))
+    return c.json({ opening: await openingView(viewerOf(c), opening) })
+  })
+
+  api.post('/openings/:id/lessons', async (c) => {
+    const input = teachSchema.parse(await c.req.json())
+    await services.openings.teach(viewerOf(c), c.req.param('id'), input.step, input.lesson)
+    return c.json({ ok: true }, 201)
+  })
+
+  api.get('/openings/:id/applications', async (c) => {
+    const opening = await services.context.requireOpening(viewerOf(c), c.req.param('id'))
+    const status = c.req.query('status')
+    const applications = await store.listApplications({
+      openingId: opening.id,
+      stage: c.req.query('stage') || undefined,
+      status: status ? z.enum(['active', 'rejected', 'hired', 'withdrawn']).parse(status) : undefined,
+      feedbackStatus: c.req.query('feedback') === 'pending' ? 'pending' : undefined,
+    })
+    return c.json({ applications: applications.map(applicationCard) })
+  })
+
+  api.get('/applications/:id/record', async (c) => {
+    const { application, opening, candidate } = await services.context.requireApplication(
+      viewerOf(c),
+      c.req.param('id'),
+    )
+    const [events, messages, interviews] = await Promise.all([
+      store.listEvents(application.id),
+      store.listMessages(application.id),
+      store.listInterviews(application.id),
+    ])
+    const names = await people(events.map((e) => e.actorId))
+    return c.json({
+      application: {
+        ...applicationCard({ ...application, candidate }),
+        resumeText: application.resumeText,
+        assessmentAnswer: application.assessmentAnswer,
+        screening: application.screening,
+        feedback: application.feedback,
+      },
+      candidate,
+      opening: { id: opening.id, title: opening.title, slug: opening.slug, stages: opening.stages },
+      events: events.map((event) => ({
+        ...event,
+        actor: event.actorId ? (names.get(event.actorId) ?? null) : null,
+        byAgent: event.actorId === null,
+      })),
+      messages,
+      interviews,
+    })
+  })
+
+  api.post('/description-base', async (c) => {
+    if (!isPeopleTeam(viewerOf(c))) return c.json({ error: 'forbidden' }, 403)
+    const { items } = pastDescriptionsSchema.parse(await c.req.json())
+    return c.json({ added: await store.addPastDescriptions(items) }, 201)
+  })
+
+  return api
+}
+
+export function createPublicRecruitingApi({
+  services,
+  store,
+  onApplied,
+}: {
+  services: RecruitingServices
+  store: RecruitingStore
+  onApplied?: (applicationId: string) => void
+}): Hono {
+  const api = new Hono()
+  api.use('*', bodyLimit({ maxSize: 64 * 1024 }))
+  api.onError((error, c) => {
+    const handled = handleError(error)
+    return c.json(handled.body, handled.status)
+  })
+
+  api.get('/openings/:slug/assessment', async (c) => {
+    const opening = await store.getOpeningBySlug(c.req.param('slug'))
+    if (opening?.status !== 'open' || !opening.draft) return c.json({ error: 'not_found' }, 404)
+    const { assessment } = opening.draft
+    return c.json({
+      title: opening.draft.title,
+      case: assessment.case,
+      maxChars: assessment.maxChars,
+      timeLimitMinutes: assessment.timeLimitMinutes,
+    })
+  })
+
+  api.post('/openings/:slug/applications', async (c) => {
+    const input = applicationInputSchema.parse(await c.req.json())
+    try {
+      const application = await services.screening.apply(c.req.param('slug'), input)
+      onApplied?.(application.id)
+    } catch (error) {
+      if (!(error instanceof RecruitingError && error.code === 'duplicate')) throw error
+    }
+    return c.json({ received: true }, 202)
+  })
+
+  return api
+}

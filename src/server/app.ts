@@ -7,16 +7,18 @@ import { authRoutes } from '../auth/routes.js'
 import type { SessionStore } from '../auth/sessions.js'
 import type { Config } from '../config.js'
 import type { CoreStore } from '../core/store.js'
+import type { RecruitingModule } from '../recruiting/index.js'
 
 export type AppDeps = {
   config: Config
   core: CoreStore
   sessions: SessionStore
+  recruiting?: RecruitingModule
   fetch?: typeof fetch
   now?: () => number
 }
 
-function apiRoutes({ core, sessions }: AppDeps): Hono<AuthEnv> {
+function apiRoutes({ core, sessions, recruiting }: AppDeps): Hono<AuthEnv> {
   const api = new Hono<AuthEnv>()
   api.use('*', requireViewer(sessions))
   api.get('/me', async (c) => {
@@ -24,6 +26,7 @@ function apiRoutes({ core, sessions }: AppDeps): Hono<AuthEnv> {
     const person = await core.getPerson(viewer.personId)
     return c.json({ person, roles: viewer.roles })
   })
+  if (recruiting) api.route('/recruiting', recruiting.routes)
   return api
 }
 
@@ -32,6 +35,7 @@ export function createApp(deps?: AppDeps): Hono {
   app.get('/healthz', (c) => c.text('ok'))
   if (deps) {
     app.route('/', authRoutes(deps))
+    if (deps.recruiting) app.route('/public/recruiting', deps.recruiting.publicRoutes)
     app.route('/api', apiRoutes(deps))
   }
   const webRoot = join(process.cwd(), 'dist/web')
@@ -40,7 +44,11 @@ export function createApp(deps?: AppDeps): Hono {
     const index = readFileSync(join(webRoot, 'index.html'), 'utf8')
     app.get('*', (c) => {
       const path = c.req.path
-      if (['/api', '/auth', '/mcp'].some((prefix) => path === prefix || path.startsWith(`${prefix}/`))) {
+      if (
+        ['/api', '/auth', '/mcp', '/public'].some(
+          (prefix) => path === prefix || path.startsWith(`${prefix}/`),
+        )
+      ) {
         return c.json({ error: 'not_found' }, 404)
       }
       return c.html(index)
