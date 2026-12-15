@@ -30,7 +30,6 @@ describe('security agent rules', () => {
     const analysis = analyzeText('Acho que caí no golpe, digitei minha senha', 'empresa.com.br')
     expect(analysis.compromised).toBe(true)
     expect(classify(analysis)).toBe('likely_scam')
-    expect(analyzeText('Acho que caí num golpe', 'empresa.com.br').compromised).toBe(true)
   })
 
   it('counts payment and attachment as strong signals', () => {

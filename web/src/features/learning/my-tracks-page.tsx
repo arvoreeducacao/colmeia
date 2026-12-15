@@ -1,15 +1,12 @@
-import { ChatCircleText, Check, LockSimple, Path, Play, SealCheck, Trophy } from '@phosphor-icons/react'
+import { Check, LockSimple, Path, Play, SealCheck, Trophy } from '@phosphor-icons/react'
 import { type CSSProperties, useEffect } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { useResource } from '../../api/use-resource.js'
 import { interpolate, plural } from '../../i18n/format.js'
 import { pageTitle } from '../../shell/page-header.js'
-import { ButtonLink } from '../../ui/button.js'
 import { EmptyState } from '../../ui/empty-state.js'
 import { HelpTip } from '../../ui/help-tip.js'
 import { ResourceView } from '../../ui/resource-view.js'
-import { agentMessages } from './agent-messages.js'
-import { securityAgentRoute } from './agent-page.js'
 import { loadMine, type MyLearning, type PathLesson, type TrackPath } from './api.js'
 import { UnitIcon } from './icons.js'
 import { messages } from './messages.js'
@@ -148,14 +145,6 @@ export function MyTracksView({ mine, requestedId }: { mine: MyLearning; requeste
             <HelpTip label={messages.mine.streakHelpLabel} text={messages.mine.streakHelp} />
           </h2>
           <p className="lr-big">{plural(mine.streakDays, messages.mine.days)}</p>
-        </div>
-        <div className="lr-box lr-agent-entry">
-          <h2 className="lr-box-title">{agentMessages.entry.title}</h2>
-          <p className="e-muted">{agentMessages.entry.text}</p>
-          <ButtonLink to={securityAgentRoute} size="sm">
-            <ChatCircleText aria-hidden="true" />
-            {agentMessages.entry.action}
-          </ButtonLink>
         </div>
         <div className="lr-box">
           <h2 className="lr-box-title">{messages.mine.yours}</h2>

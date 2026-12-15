@@ -1,7 +1,6 @@
 import { useResource } from '../../api/use-resource.js'
 import type { Feature } from '../../app/feature.js'
 import type { Session } from '../../session/session.js'
-import { SecurityAgentPage } from './agent-page.js'
 import { loadMine } from './api.js'
 import { CertificatePage } from './certificate-page.js'
 import { LessonPage } from './lesson-page.js'
@@ -27,7 +26,6 @@ export const feature: Feature = {
     { path: 'me/tracks', element: <MyTracksPage /> },
     { path: 'me/tracks/:trackId/lessons/:lessonId', element: <LessonPage /> },
     { path: 'me/tracks/:trackId/certificate', element: <CertificatePage /> },
-    { path: 'me/security-agent', element: <SecurityAgentPage /> },
   ],
   nav: [
     { slot: 'tracks', to: '/tracks', visible: canManageTracks },
