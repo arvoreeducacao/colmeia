@@ -69,7 +69,10 @@ export const seatedPersonSchema = z.object({
 })
 export type SeatedPerson = z.infer<typeof seatedPersonSchema>
 
-export const mapDeskSchema = deskSchema.extend({ person: seatedPersonSchema.nullable() })
+export const mapDeskSchema = deskSchema.extend({
+  person: seatedPersonSchema.nullable(),
+  arriving: z.boolean(),
+})
 export type MapDesk = z.infer<typeof mapDeskSchema>
 
 export const officeMapSchema = z.object({
@@ -83,6 +86,20 @@ export const officeMapSchema = z.object({
 })
 export type OfficeMap = z.infer<typeof officeMapSchema>
 export type MapFloor = OfficeMap['floors'][number]
+
+export function isReservedDesk(desk: { note: string | null }): boolean {
+  return Boolean(desk.note?.trim())
+}
+
+export function isFreeDesk(desk: MapDesk): boolean {
+  return !desk.person && !desk.arriving && !isReservedDesk(desk)
+}
+
+export function deskOf(map: OfficeMap, personId: string): MapDesk | undefined {
+  return map.floors
+    .flatMap((floor) => floor.islands.flatMap((island) => island.desks))
+    .find((desk) => desk.person?.id === personId)
+}
 
 export type OfficeMapInput = {
   floors: Floor[]
@@ -100,9 +117,14 @@ export function buildOfficeMap({ floors, assignments, people, teams, today }: Of
   const deskIds = new Set(
     floors.flatMap((floor) => floor.islands.flatMap((island) => island.desks.map((desk) => desk.id))),
   )
+  const arriving = new Set(
+    people.filter((person) => !present.has(person.id) && person.status !== 'offboarded').map(({ id }) => id),
+  )
   const byDesk = new Map<string, SeatedPerson>()
+  const heldDesks = new Set<string>()
   const seatedIds = new Set<string>()
   for (const { deskId, personId } of assignments) {
+    if (arriving.has(personId)) heldDesks.add(deskId)
     const person = present.get(personId)
     if (!person || !deskIds.has(deskId) || byDesk.has(deskId) || seatedIds.has(personId)) continue
     byDesk.set(deskId, {
@@ -117,7 +139,10 @@ export function buildOfficeMap({ floors, assignments, people, teams, today }: Of
       ...floor,
       islands: floor.islands.map((island) => ({
         ...island,
-        desks: island.desks.map((desk) => ({ ...desk, person: byDesk.get(desk.id) ?? null })),
+        desks: island.desks.map((desk) => {
+          const person = byDesk.get(desk.id) ?? null
+          return { ...desk, person, arriving: !person && heldDesks.has(desk.id) }
+        }),
       })),
     })),
     seated: seatedIds.size,

@@ -1,7 +1,10 @@
 import { Hono } from 'hono'
+import type { z } from 'zod'
 import type { AuthEnv } from '../auth/middleware.js'
-import { buildOrgChart } from './chart.js'
-import { buildOfficeMap } from './office.js'
+import type { Person } from '../core/types.js'
+import { buildOrgChart, isPresent } from './chart.js'
+import { myDeskRequestSchema, occupantsFrom } from './my-desk.js'
+import { buildOfficeMap, deskOf, type OfficeMap } from './office.js'
 import { canEditOfficePlan, layoutPlan, officePlanSchema, seatedPersonIds } from './plan.js'
 import type { OfficePlanRepository } from './plan-store.js'
 import type { OrgSource } from './source.js'
@@ -14,8 +17,17 @@ export type OrgApiDeps = {
 
 const utcToday = () => new Date().toISOString().slice(0, 10)
 
+const issuesOf = (error: z.ZodError) =>
+  error.issues.map((issue) => ({ path: issue.path.join('.'), message: issue.message }))
+
 export function createOrgApi({ source, plans, today = utcToday }: OrgApiDeps): Hono<AuthEnv> {
   const app = new Hono<AuthEnv>()
+
+  const officeMap = async (people: Person[], day: string): Promise<OfficeMap> => {
+    const [teams, plan] = await Promise.all([source.listTeams(), plans.read()])
+    return buildOfficeMap({ ...layoutPlan(plan), people, teams, today: day })
+  }
+
   app.get('/chart', async (c) => {
     const [people, teams, positions] = await Promise.all([
       source.listPeople(),
@@ -24,34 +36,36 @@ export function createOrgApi({ source, plans, today = utcToday }: OrgApiDeps): H
     ])
     return c.json(buildOrgChart({ people, teams, positions, today: today() }))
   })
-  app.get('/office', async (c) => {
-    const [people, teams, plan] = await Promise.all([source.listPeople(), source.listTeams(), plans.read()])
-    const { floors, assignments } = layoutPlan(plan)
-    return c.json(buildOfficeMap({ floors, assignments, people, teams, today: today() }))
-  })
+  app.get('/office', async (c) => c.json(await officeMap(await source.listPeople(), today())))
   app.get('/office/plan', async (c) => c.json(await plans.read()))
   app.put('/office/plan', async (c) => {
     const viewer = c.get('viewer')
     if (!canEditOfficePlan(viewer.roles)) return c.json({ error: 'forbidden' }, 403)
     const parsed = officePlanSchema.safeParse(await c.req.json().catch(() => null))
-    if (!parsed.success) {
-      return c.json(
-        {
-          error: 'invalid_plan',
-          issues: parsed.error.issues.map((issue) => ({
-            path: issue.path.join('.'),
-            message: issue.message,
-          })),
-        },
-        400,
-      )
-    }
+    if (!parsed.success) return c.json({ error: 'invalid_plan', issues: issuesOf(parsed.error) }, 400)
     const known = new Set((await source.listPeople()).map((person) => person.id))
     const unknown = seatedPersonIds(parsed.data).filter((personId) => !known.has(personId))
     if (unknown.length > 0) return c.json({ error: 'unknown_people', personIds: unknown }, 422)
     const result = await plans.save(parsed.data, viewer.personId)
     if (result.status === 'stale') return c.json({ error: 'stale_plan', revision: result.revision }, 409)
     return c.json(result.plan)
+  })
+  app.put('/office/my-desk', async (c) => {
+    const { personId } = c.get('viewer')
+    const parsed = myDeskRequestSchema.safeParse(await c.req.json().catch(() => null))
+    if (!parsed.success) return c.json({ error: 'invalid_request', issues: issuesOf(parsed.error) }, 400)
+    const day = today()
+    const people = await source.listPeople()
+    const viewer = people.find((person) => person.id === personId)
+    if (!viewer || !isPresent(viewer, day)) return c.json({ error: 'not_present' }, 403)
+    const result = await plans.seat({
+      personId,
+      deskId: parsed.data.deskId,
+      occupantOf: occupantsFrom(people, day),
+    })
+    const office = await officeMap(people, day)
+    if (result.status === 'seated') return c.json({ deskId: deskOf(office, personId)?.id ?? null, office })
+    return c.json({ error: result.status, office }, result.status === 'unknown_desk' ? 404 : 409)
   })
   return app
 }

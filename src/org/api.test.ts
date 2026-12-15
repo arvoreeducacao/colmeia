@@ -1,7 +1,7 @@
 import { Hono } from 'hono'
 import { describe, expect, it } from 'vitest'
 import type { AuthEnv } from '../auth/middleware.js'
-import type { Viewer } from '../core/types.js'
+import type { Role, Viewer } from '../core/types.js'
 import { createOrgApi } from './api.js'
 import { orgChartSchema } from './chart.js'
 import { exampleOrg, examplePeopleIds } from './fixtures.js'
@@ -93,8 +93,16 @@ describe('org api', () => {
     expect(desk.find((item) => item.person?.id === id('marta'))?.id).toBe(exampleDeskId(4, 27))
   })
 
-  it('refuses to save for someone outside the people team', async () => {
-    expect((await put(employee(), exampleOfficePlan)).status).toBe(403)
+  it.each([[['employee']], [['employee', 'payroll']], [['employee', 'listening_recipient']]] as Role[][][])(
+    'refuses to save the whole plan for %j',
+    async (roles) => {
+      expect((await put(apiAs({ personId: id('diego'), roles }), exampleOfficePlan)).status).toBe(403)
+    },
+  )
+
+  it('saves the whole plan for an admin', async () => {
+    const admin = apiAs({ personId: id('teresa'), roles: ['employee', 'admin'] })
+    expect((await put(admin, exampleOfficePlan)).status).toBe(200)
   })
 
   it('refuses a plan saved over an older revision', async () => {

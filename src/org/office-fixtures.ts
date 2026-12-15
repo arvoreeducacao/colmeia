@@ -42,6 +42,11 @@ const seats: Record<string, [number, number]> = {
   henrique: [4, 48],
 }
 
+const notes: Record<string, string> = {
+  [exampleDeskId(3, 14)]: 'Liderança',
+  [exampleDeskId(4, 30)]: 'Visitantes',
+}
+
 const seatedAt = new Map(
   Object.entries(seats).map(([key, [floor, desk]]) => [
     exampleDeskId(floor, desk),
@@ -62,7 +67,14 @@ function island(
     for (let column = 0; column < columns; column += 1) {
       const number = first + row * columns + column
       const id = exampleDeskId(floor, number)
-      desks.push({ id, row, column, label: String(number), note: null, personId: seatedAt.get(id) ?? null })
+      desks.push({
+        id,
+        row,
+        column,
+        label: String(number),
+        note: notes[id] ?? null,
+        personId: seatedAt.get(id) ?? null,
+      })
     }
   }
   return { id: islandId(floor, first), label, x, y, rows: 2, columns, headDesk: false, desks }

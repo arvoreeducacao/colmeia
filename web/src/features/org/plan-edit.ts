@@ -352,9 +352,10 @@ export function editorFloor(
       ...island,
       desks: island.desks.map((desk) => {
         const personId = seated.get(desk.id)
-        if (!personId) return { ...desk, person: null }
+        if (!personId) return { ...desk, person: null, arriving: false }
         return {
           ...desk,
+          arriving: false,
           person: people.get(personId) ?? { id: personId, name: unknownName, teamName: null },
         }
       }),
