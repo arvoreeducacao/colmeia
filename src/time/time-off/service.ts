@@ -20,6 +20,7 @@ import {
   suggestShift,
   type TimeOff,
   type TimeOffKind,
+  type VacationPeriod,
   vacationPeriods,
 } from './rules.js'
 
@@ -456,6 +457,21 @@ export class TimeOffService {
         balancesDueSoon: balancesDue.length,
         teamSize: shown.length,
       },
+    }
+  }
+
+  async mine(viewer: Viewer): Promise<{ requests: TimeOff[]; periods: VacationPeriod[] }> {
+    const requests = await this.deps.repository.listForPeople([viewer.personId])
+    const person = (await this.deps.people.listPeople()).find((p) => p.id === viewer.personId)
+    const taken = requests.filter((item) => item.kind === 'vacation' && item.status === 'approved')
+    const today = this.today()
+    return {
+      requests: requests
+        .filter((item) => item.status === 'pending' || item.endDate >= addDays(today, -365))
+        .sort((a, b) => b.startDate.localeCompare(a.startDate)),
+      periods: person?.startDate
+        ? vacationPeriods(person.startDate, today, taken).filter((period) => period.deadline >= today)
+        : [],
     }
   }
 
