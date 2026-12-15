@@ -1,0 +1,44 @@
+import { z } from 'zod'
+import { personSchema, type Role, roleSchema } from '../../../src/core/types.js'
+import { ApiError, fetchJson } from '../api/fetch-json.js'
+
+export const sessionSchema = z.object({
+  person: personSchema,
+  roles: z.array(roleSchema),
+})
+export type Session = z.infer<typeof sessionSchema>
+
+export const sessionPath = '/api/me'
+export const signInPath = '/auth/google/start'
+export const signOutPath = '/auth/sign-out'
+
+const peopleOpsRoles: readonly Role[] = ['people_team', 'payroll', 'admin']
+
+export function hasPeopleOpsAccess(session: Session): boolean {
+  return session.roles.some((role) => peopleOpsRoles.includes(role))
+}
+
+export function displayName(session: Session): string {
+  return session.person.preferredName ?? session.person.name
+}
+
+export type SessionLoader = (signal: AbortSignal) => Promise<Session | null>
+
+export function createSessionLoader(options: {
+  fetcher?: typeof fetch
+  fallback?: () => Session
+}): SessionLoader {
+  return async (signal) => {
+    try {
+      return await fetchJson(sessionPath, sessionSchema, { signal }, options.fetcher)
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 401) return null
+      if (options.fallback) return options.fallback()
+      throw error
+    }
+  }
+}
+
+export async function signOut(fetcher: typeof fetch = fetch): Promise<void> {
+  await fetcher(signOutPath, { method: 'POST', credentials: 'same-origin' })
+}

@@ -1,0 +1,96 @@
+import { List, X } from '@phosphor-icons/react'
+import { useEffect, useMemo, useState } from 'react'
+import { Outlet, useLocation, useNavigate } from 'react-router'
+import type { Feature } from '../app/feature.js'
+import { signOut } from '../session/session.js'
+import { useSession } from '../session/session-context.js'
+import { BrandMark } from './brand-mark.js'
+import { messages } from './messages.js'
+import { activeNavItem, buildNav, defaultMode, modeHome, type NavMode } from './nav.js'
+import { NavProvider } from './nav-context.js'
+import { Sidebar } from './sidebar.js'
+
+const sidebarId = 'enxame-sidebar'
+
+export function Shell({ features }: { features: readonly Feature[] }) {
+  const session = useSession()
+  const nav = useMemo(() => buildNav(features, session), [features, session])
+  const { pathname } = useLocation()
+  const navigate = useNavigate()
+  const active = activeNavItem(nav, pathname)
+  const [chosenMode, setChosenMode] = useState<NavMode>(active?.mode ?? defaultMode(session))
+  const [menuOpen, setMenuOpen] = useState(false)
+  const mode = active?.mode ?? chosenMode
+
+  useEffect(() => {
+    if (active) setChosenMode(active.mode)
+  }, [active])
+
+  useEffect(() => {
+    if (pathname) setMenuOpen(false)
+  }, [pathname])
+
+  useEffect(() => {
+    if (!menuOpen) return
+    const close = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setMenuOpen(false)
+    }
+    window.addEventListener('keydown', close)
+    return () => window.removeEventListener('keydown', close)
+  }, [menuOpen])
+
+  const changeMode = (next: NavMode) => {
+    setChosenMode(next)
+    const home = modeHome(nav, next)
+    if (home) navigate(home)
+  }
+
+  const leave = () => {
+    signOut().finally(() => window.location.assign('/sign-in'))
+  }
+
+  return (
+    <NavProvider nav={nav}>
+      <div className="app" data-menu={menuOpen ? 'open' : 'closed'}>
+        <a className="skip-link" href="#content">
+          {messages.skipToContent}
+        </a>
+        <header className="app-top">
+          <span className="sb-ws">
+            <BrandMark />
+            {messages.brand}
+          </span>
+          <button
+            type="button"
+            className="e-btn e-btn-quiet app-menu-button"
+            aria-expanded={menuOpen}
+            aria-controls={sidebarId}
+            aria-label={menuOpen ? messages.closeMenu : messages.openMenu}
+            onClick={() => setMenuOpen((open) => !open)}
+          >
+            {menuOpen ? <X aria-hidden="true" /> : <List aria-hidden="true" />}
+          </button>
+        </header>
+        <Sidebar
+          id={sidebarId}
+          nav={nav}
+          mode={mode}
+          active={active}
+          session={session}
+          onModeChange={changeMode}
+          onSignOut={leave}
+        />
+        <button
+          type="button"
+          className="app-scrim"
+          tabIndex={-1}
+          aria-hidden="true"
+          onClick={() => setMenuOpen(false)}
+        />
+        <main id="content" className="main" tabIndex={-1}>
+          <Outlet />
+        </main>
+      </div>
+    </NavProvider>
+  )
+}

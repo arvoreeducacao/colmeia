@@ -1,0 +1,19 @@
+export const messages = {
+  title: 'Entrar no Enxame',
+  text: 'Use a sua conta Google da empresa.',
+  button: 'Entrar com Google',
+  errors: {
+    not_registered: 'Seu e-mail ainda não está cadastrado no Enxame. Fale com o time de Gente.',
+    domain_not_allowed: 'Use a conta Google de trabalho para entrar.',
+    access_denied: 'A entrada foi cancelada no Google. Tente de novo.',
+    other: 'Não deu para entrar. Tente de novo.',
+  },
+} as const
+
+export type SignInError = keyof typeof messages.errors
+
+export function signInErrorMessage(code: string | null): string | null {
+  if (!code) return null
+  const known = Object.hasOwn(messages.errors, code) ? (code as SignInError) : 'other'
+  return messages.errors[known]
+}
