@@ -90,3 +90,9 @@ Core emits these in process. Listeners must be idempotent.
 - `/hooks/whatsapp` is the only public path besides `/public`; it accepts only Meta webhooks signed with the app secret.
 - Candidate e-mail, phone, resume, assessment answer and the messages with the candidate are tier `personal` and sealed at rest. The candidate name and city stay `general`, like the name of an employee. Candidates are found by the blind index of the e-mail and of the last eight digits of the phone.
 - `RecruitingStore` decrypts these values only in `readCandidateContact`, `readApplicationContent`, `listMessages` and `activeApplicationIdsByContact`, each with a reader; `Application` and `Candidate` carry no sealed value. They leave the module only through the routes above, to the people team and the leaders of the opening.
+
+## What org offers
+
+- `/api/org/*` runs behind `requireViewer`: `GET /chart` (the org chart), `GET /office` (the office map with who sits at each desk) and `GET /office/plan` (the editable office plan). The org module is mounted with `createOrgModule({ pool, core })` (`src/org/module.ts`).
+- `PUT /api/org/office/plan` replaces the whole plan in one transaction. Only `people_team` and `admin` save it. The body carries the `revision` it was read at; an older revision answers 409 `stale_plan`, a person who is not in `people` answers 422 `unknown_people`, and a plan that seats one person at two desks or puts two desks in one place answers 400 `invalid_plan`.
+- The tables `office_plan`, `office_floors`, `office_rooms`, `office_zones`, `office_islands`, `office_desks` and `office_seats` belong to org. They hold the shape of the office (floors, rooms, zones, islands of desks with the team name and their grid) and the seat of each person. Every value is tier `general`. Other modules read the plan through the routes above, never the tables.

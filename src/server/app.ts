@@ -7,6 +7,7 @@ import { authRoutes } from '../auth/routes.js'
 import type { SessionStore } from '../auth/sessions.js'
 import type { Config } from '../config.js'
 import type { CoreStore } from '../core/store.js'
+import type { OrgModule } from '../org/module.js'
 import { createProfileApi } from '../profile/api.js'
 import type { RecruitingModule } from '../recruiting/index.js'
 
@@ -15,11 +16,12 @@ export type AppDeps = {
   core: CoreStore
   sessions: SessionStore
   recruiting?: RecruitingModule
+  org?: OrgModule
   fetch?: typeof fetch
   now?: () => number
 }
 
-function apiRoutes({ core, sessions, recruiting }: AppDeps): Hono<AuthEnv> {
+function apiRoutes({ core, sessions, recruiting, org }: AppDeps): Hono<AuthEnv> {
   const api = new Hono<AuthEnv>()
   api.use('*', requireViewer(sessions))
   api.get('/me', async (c) => {
@@ -29,6 +31,7 @@ function apiRoutes({ core, sessions, recruiting }: AppDeps): Hono<AuthEnv> {
   })
   api.route('/profile', createProfileApi({ source: core }))
   if (recruiting) api.route('/recruiting', recruiting.routes)
+  if (org) api.route('/org', org.routes)
   return api
 }
 
