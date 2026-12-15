@@ -1,0 +1,26 @@
+import { z } from 'zod'
+
+const learningConfigSchema = z.object({
+  timeZone: z.string().min(1).default('America/Sao_Paulo'),
+  orgName: z.string().trim().min(1).max(80).default('Sua Empresa'),
+  orgDomain: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .regex(/^[a-z0-9-]+(\.[a-z0-9-]+)+$/)
+    .default('example.com'),
+  reportEmail: z.email().optional(),
+  privacyEmail: z.email().optional(),
+})
+
+export type LearningConfig = z.infer<typeof learningConfigSchema>
+
+export function loadLearningConfig(env: NodeJS.ProcessEnv = process.env): LearningConfig {
+  return learningConfigSchema.parse({
+    timeZone: env.TIME_ZONE || undefined,
+    orgName: env.ORG_NAME || undefined,
+    orgDomain: env.ORG_PRIMARY_DOMAIN || undefined,
+    reportEmail: env.SECURITY_REPORT_EMAIL || undefined,
+    privacyEmail: env.PRIVACY_CONTACT_EMAIL || undefined,
+  })
+}

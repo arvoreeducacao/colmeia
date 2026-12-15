@@ -1,19 +1,19 @@
 import { type Context, Hono } from 'hono'
 import { z } from 'zod'
 import type { AuthEnv } from '../auth/middleware.js'
-import { trackSchema } from './content.js'
+import { answerSchema, trackSchema } from './content.js'
 import { LearningError, type LearningErrorCode, type LearningService } from './service.js'
 
 const key = z.string().min(1).max(80)
-const checkBody = z.object({ exerciseId: key, optionId: key })
-const completeBody = z.object({ answers: z.record(key, key) })
+const checkBody = z.object({ questionId: key, answer: answerSchema })
+const completeBody = z.object({ answers: z.record(key, answerSchema) })
 const trackBody = z.looseObject({})
 
 const statusByCode: Record<LearningErrorCode, 403 | 404 | 409 | 422> = {
   forbidden: 403,
   not_found: 404,
   locked: 409,
-  unknown_option: 422,
+  unknown_question: 422,
   wrong_answers: 422,
 }
 

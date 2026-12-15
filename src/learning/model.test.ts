@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { trackSchema } from './content.js'
+import { questionSchema, type Track, trackSchema } from './content.js'
 import {
   allAnswered,
   canOpen,
   checkAnswer,
+  isCorrect,
   inAudience,
   leaderIds,
   localDate,
@@ -13,7 +14,8 @@ import {
   trackPath,
 } from './model.js'
 import { starterTracks } from './starter-tracks.js'
-import { ids, person, sampleTrack } from './testing.js'
+import { orgFrom } from './curriculum/index.js'
+import { answer, ids, notRisky, person, risky, sampleTrack } from './testing.js'
 
 describe('learning model', () => {
   it('reaches people by status, position, team and leadership', () => {
@@ -57,32 +59,63 @@ describe('learning model', () => {
     expect(trackPath(track, new Set(['one', 'two', 'three']))).toMatchObject({ done: 3, completed: true })
   })
 
-  it('hides the right answers and checks each one', () => {
+  it('hides the answers and the clue marks until the person answers', () => {
     const lesson = sampleTrack().units[0].lessons[0]
-    const shown = publicLesson(lesson)
-    expect(shown.exercises[0].options).toEqual([
-      { id: 'right', text: 'Golpe' },
-      { id: 'wrong', text: 'Seguro' },
-    ])
-    const exercise = lesson.exercises[0]
-    expect(checkAnswer(exercise, 'wrong')).toEqual({
-      correct: false,
-      feedback: null,
-      rightOptionIds: ['right'],
+    const shown = JSON.stringify(publicLesson(lesson))
+    expect(shown).toContain('financeiro@empresa-pagamentos.com')
+    expect(shown).toContain('Olhe o endereço.')
+    for (const hidden of ['"answer"', '"clues"', '"clue"', 'Prazo curto']) expect(shown).not.toContain(hidden)
+    const checked = checkAnswer(lesson.questions[0], notRisky)
+    expect(checked.correct).toBe(false)
+    expect(checked.question).toMatchObject({ answer: 'risky', clues: [{ n: 1, text: 'Prazo curto.' }] })
+  })
+
+  it('checks each kind of question', () => {
+    const base = { prompt: 'Pergunta', clues: [], hint: { ask: 'Dica?', reply: ['Olhe.'] } }
+    const chatCard = {
+      channel: 'whatsapp' as const,
+      contactName: 'Chefe',
+      messages: [
+        {
+          from: 'them' as const,
+          text: [{ text: 'Número novo', zone: 'number' }, ' e ', { text: 'pressa', zone: 'rush' }],
+        },
+      ],
+    }
+    const choice = { ...base, id: 'c', kind: 'choice' as const, options: ['a', 'b'], answer: 1 }
+    const chat = { ...base, id: 'h', kind: 'chat' as const, card: chatCard, options: ['a', 'b'], answer: 0 }
+    const spot = { ...base, id: 's', kind: 'spot' as const, card: chatCard, answer: ['number', 'rush'] }
+    const item = (id: string, scam: boolean) => ({
+      id,
+      channel: 'sms' as const,
+      from: 'X',
+      preview: 'Oi',
+      scam,
+      clue: 1,
     })
-    expect(checkAnswer(exercise, 'right')).toEqual({
-      correct: true,
-      feedback: 'Prazo curto.',
-      rightOptionIds: ['right'],
-    })
-    expect(checkAnswer(exercise, 'nope')).toBeUndefined()
-    expect(allAnswered(lesson, new Map([['a', 'right']]))).toBe(false)
+    const challenge = {
+      ...base,
+      id: 'x',
+      kind: 'challenge' as const,
+      items: [item('one', true), item('two', false), item('three', true)],
+    }
+    expect(isCorrect(choice, answer({ option: 1 }))).toBe(true)
+    expect(isCorrect(choice, answer({ option: 0 }))).toBe(false)
+    expect(isCorrect(chat, answer({ option: 0 }))).toBe(true)
+    expect(isCorrect(spot, answer({ zones: ['rush', 'number'] }))).toBe(true)
+    expect(isCorrect(spot, answer({ zones: ['rush'] }))).toBe(false)
+    expect(isCorrect(spot, answer({ zones: ['rush', 'number', 'number'] }))).toBe(true)
+    expect(isCorrect(challenge, answer({ items: ['three', 'one'] }))).toBe(true)
+    expect(isCorrect(challenge, answer({ items: ['one', 'two', 'three'] }))).toBe(false)
+    expect(isCorrect(challenge, answer())).toBe(false)
+    const lesson = sampleTrack().units[0].lessons[0]
+    expect(allAnswered(lesson, new Map([['a', risky]]))).toBe(false)
     expect(
       allAnswered(
         lesson,
         new Map([
-          ['a', 'right'],
-          ['b', 'wrong'],
+          ['a', risky],
+          ['b', notRisky],
         ]),
       ),
     ).toBe(false)
@@ -90,8 +123,8 @@ describe('learning model', () => {
       allAnswered(
         lesson,
         new Map([
-          ['a', 'right'],
-          ['b', 'right'],
+          ['a', risky],
+          ['b', risky],
         ]),
       ),
     ).toBe(true)
@@ -114,17 +147,61 @@ describe('learning model', () => {
     )
     expect(overview).toMatchObject({ people: 2, progress: 50, audience: 'everyone' })
     expect(overview.units.map((unit) => unit.progress)).toEqual([50, 50])
-    expect(overview.units[0].lessons[1]).toEqual({ id: 'two', title: 'Dois', kind: 'choose', cases: 1 })
+    expect(overview.units[0].lessons[1]).toEqual({ id: 'two', title: 'Dois', kind: 'choice', cases: 1 })
     expect(trackOverview(sampleTrack(), [], new Map()).progress).toBe(0)
   })
 
   it('accepts the starter tracks and rejects broken content', () => {
-    for (const track of starterTracks) expect(trackSchema.safeParse(track).success).toBe(true)
-    const noRightAnswer = sampleTrack()
-    noRightAnswer.units[0].lessons[0].exercises[0].options[0].correct = false
-    expect(trackSchema.safeParse(noRightAnswer).success).toBe(false)
-    const repeated = sampleTrack()
-    repeated.units[1].lessons[0].id = 'one'
-    expect(trackSchema.safeParse(repeated).success).toBe(false)
+    for (const track of starterTracks(orgFrom({ name: 'Acme', domain: 'acme.com.br' }))) {
+      expect(trackSchema.safeParse(track).success).toBe(true)
+    }
+    const broken = (change: (track: Track) => void) => {
+      const track = sampleTrack()
+      change(track)
+      return trackSchema.safeParse(track).success
+    }
+    expect(broken(() => {})).toBe(true)
+    expect(
+      broken((track) => {
+        track.units[1].lessons[0].id = 'one'
+      }),
+    ).toBe(false)
+    expect(
+      broken((track) => {
+        track.units[0].lessons[0].questions[1].id = 'a'
+      }),
+    ).toBe(false)
+    const choiceOutOfRange = {
+      id: 'c',
+      kind: 'choice',
+      prompt: 'Qual?',
+      options: ['a', 'b'],
+      answer: 2,
+      clues: [],
+      hint: { ask: 'Dica?', reply: ['Olhe.'] },
+    }
+    expect(questionSchema.safeParse(choiceOutOfRange).success).toBe(false)
+    expect(questionSchema.safeParse({ ...choiceOutOfRange, answer: 1 }).success).toBe(true)
+    const spotWithoutZone = {
+      ...choiceOutOfRange,
+      kind: 'spot',
+      card: {
+        channel: 'sms',
+        contactName: 'X',
+        messages: [{ from: 'them', text: { text: 'Oi', zone: 'hello' } }],
+      },
+      answer: ['bye'],
+    }
+    expect(questionSchema.safeParse(spotWithoutZone).success).toBe(false)
+    expect(questionSchema.safeParse({ ...spotWithoutZone, answer: ['hello'] }).success).toBe(true)
+    const calmChallenge = {
+      ...choiceOutOfRange,
+      kind: 'challenge',
+      items: [
+        { id: 'a', channel: 'sms', from: 'X', preview: 'Oi', scam: false, clue: 1 },
+        { id: 'b', channel: 'sms', from: 'Y', preview: 'Oi', scam: false, clue: 2 },
+      ],
+    }
+    expect(questionSchema.safeParse(calmChallenge).success).toBe(false)
   })
 })

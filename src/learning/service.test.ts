@@ -2,7 +2,17 @@ import { describe, expect, it } from 'vitest'
 import type { Track } from './content.js'
 import { InMemoryLearningRepository } from './repository.js'
 import { LearningError, LearningService } from './service.js'
-import { employee, ids, memoryPeople, memoryTimeline, peopleTeam, person, sampleTrack } from './testing.js'
+import {
+  employee,
+  ids,
+  memoryPeople,
+  memoryTimeline,
+  notRisky,
+  peopleTeam,
+  person,
+  risky,
+  sampleTrack,
+} from './testing.js'
 
 function setup(tracks: Track[] = [sampleTrack()]) {
   let now = new Date('2026-12-15T15:00:00.000Z')
@@ -34,7 +44,7 @@ const reason = (promise: Promise<unknown>) =>
     (error: unknown) => (error instanceof LearningError ? error.code : 'other'),
   )
 
-const right = { a: 'right', b: 'right' }
+const right = { a: risky, b: risky }
 
 describe('learning service', () => {
   it('shows each person only the tracks meant for them, required ones first', async () => {
@@ -62,32 +72,34 @@ describe('learning service', () => {
     const { service } = setup()
     const view = await service.lesson(employee, 'basics', 'one')
     expect(view.track).toEqual({ id: 'basics', title: 'Básico' })
-    expect(view.unit).toEqual({ id: 'first', title: 'Primeira', number: 1 })
-    expect(JSON.stringify(view)).not.toContain('correct')
+    expect(view.unit).toEqual({ id: 'first', title: 'Primeira', number: 1, framing: 'scam' })
+    expect(view.contacts).toEqual({ report: null, privacy: null })
+    expect(JSON.stringify(view)).not.toContain('"answer"')
     expect(JSON.stringify(view)).not.toContain('Prazo curto')
     expect(await reason(service.lesson(employee, 'basics', 'two'))).toBe('locked')
     expect(await reason(service.lesson(employee, 'basics', 'missing'))).toBe('not_found')
     expect(await reason(service.lesson(employee, 'other', 'one'))).toBe('not_found')
   })
 
-  it('checks one answer at a time', async () => {
+  it('checks one answer at a time and reveals the clues', async () => {
     const { service } = setup()
-    expect(await service.check(employee, 'basics', 'one', { exerciseId: 'a', optionId: 'wrong' })).toEqual({
-      correct: false,
-      feedback: null,
-      rightOptionIds: ['right'],
-    })
-    expect(await reason(service.check(employee, 'basics', 'one', { exerciseId: 'a', optionId: 'x' }))).toBe(
-      'unknown_option',
+    const wrong = await service.check(employee, 'basics', 'one', { questionId: 'a', answer: notRisky })
+    expect(wrong.correct).toBe(false)
+    expect(wrong.question).toMatchObject({ id: 'a', answer: 'risky', clues: [{ n: 1 }] })
+    expect((await service.check(employee, 'basics', 'one', { questionId: 'a', answer: risky })).correct).toBe(
+      true,
     )
-    expect(
-      await reason(service.check(employee, 'basics', 'one', { exerciseId: 'z', optionId: 'right' })),
-    ).toBe('unknown_option')
+    expect(await reason(service.check(employee, 'basics', 'one', { questionId: 'z', answer: risky }))).toBe(
+      'unknown_question',
+    )
+    expect(await reason(service.check(employee, 'basics', 'two', { questionId: 'a', answer: risky }))).toBe(
+      'locked',
+    )
   })
 
   it('completes lessons in order and writes the finished track to the timeline once', async () => {
     const { service, timeline, at } = setup()
-    expect(await reason(service.complete(employee, 'basics', 'one', { a: 'right', b: 'wrong' }))).toBe(
+    expect(await reason(service.complete(employee, 'basics', 'one', { a: risky, b: notRisky }))).toBe(
       'wrong_answers',
     )
     const first = await service.complete(employee, 'basics', 'one', right)
@@ -97,10 +109,10 @@ describe('learning service', () => {
       next: { trackId: 'basics', unitId: 'first', lessonId: 'two' },
     })
     at('2026-12-16T15:00:00.000Z')
-    await service.complete(employee, 'basics', 'two', { a: 'right' })
+    await service.complete(employee, 'basics', 'two', { a: risky })
     expect(timeline.events).toEqual([])
     at('2026-12-17T15:00:00.000Z')
-    const last = await service.complete(employee, 'basics', 'three', { a: 'right' })
+    const last = await service.complete(employee, 'basics', 'three', { a: risky })
     expect(last).toMatchObject({ trackCompleted: true, streakDays: 3, next: null })
     expect(timeline.events).toEqual([
       {
@@ -123,8 +135,8 @@ describe('learning service', () => {
   it('keeps one completion per person when two requests finish the track together', async () => {
     const { service, timeline } = setup([sampleTrack({ units: [sampleTrack().units[1]] })])
     const results = await Promise.all([
-      service.complete(employee, 'basics', 'three', { a: 'right' }),
-      service.complete(employee, 'basics', 'three', { a: 'right' }),
+      service.complete(employee, 'basics', 'three', { a: risky }),
+      service.complete(employee, 'basics', 'three', { a: risky }),
     ])
     expect(results.map((result) => result.trackCompleted)).toEqual([true, false])
     expect(timeline.events).toHaveLength(1)
@@ -136,7 +148,7 @@ describe('learning service', () => {
     await service.complete(employee, 'basics', 'one', right)
     at('2026-12-15T14:00:00.000Z')
     expect((await service.mine(employee)).streakDays).toBe(1)
-    await service.complete(employee, 'basics', 'two', { a: 'right' })
+    await service.complete(employee, 'basics', 'two', { a: risky })
     expect((await service.mine(employee)).streakDays).toBe(2)
     at('2026-12-17T14:00:00.000Z')
     expect((await service.mine(employee)).streakDays).toBe(0)

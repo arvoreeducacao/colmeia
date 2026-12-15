@@ -1,5 +1,5 @@
 import type { Person } from '../core/types.js'
-import type { Audience, Exercise, Lesson, LessonKind, Track } from './content.js'
+import type { Answer, Audience, Lesson, LessonKind, Question, Track } from './content.js'
 
 export type LessonCompletion = { personId: string; trackId: string; lessonId: string; completedAt: string }
 
@@ -53,7 +53,7 @@ export function trackPath(track: Track, doneLessonIds: ReadonlySet<string>): Tra
         state = 'now'
         nowGiven = true
       }
-      return { id: lesson.id, title: lesson.title, kind: lesson.kind, cases: lesson.exercises.length, state }
+      return { id: lesson.id, title: lesson.title, kind: lesson.kind, cases: lesson.questions.length, state }
     }),
   }))
   const all = lessonsOf(track)
@@ -75,34 +75,60 @@ export function canOpen(path: TrackPath, lessonId: string): boolean {
   )
 }
 
-export type PublicExercise = Omit<Exercise, 'options'> & { options: { id: string; text: string }[] }
+const hiddenKeys = new Set(['answer', 'clues', 'clue', 'scam', 'rightTitle', 'wrongTitle'])
 
-export function publicLesson(lesson: Lesson): Omit<Lesson, 'exercises'> & { exercises: PublicExercise[] } {
-  return {
-    ...lesson,
-    exercises: lesson.exercises.map((exercise) => ({
-      ...exercise,
-      options: exercise.options.map((option) => ({ id: option.id, text: option.text })),
-    })),
+function hide(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(hide)
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(
+      Object.entries(value)
+        .filter(([key, item]) => !hiddenKeys.has(key) && item !== undefined)
+        .map(([key, item]) => [key, hide(item)]),
+    )
+  }
+  return value
+}
+
+export type PublicQuestion = { id: string; kind: Question['kind']; prompt: string } & Record<string, unknown>
+
+export function publicQuestion(question: Question): PublicQuestion {
+  return hide(question) as PublicQuestion
+}
+
+export function publicLesson(lesson: Lesson): Omit<Lesson, 'questions'> & { questions: PublicQuestion[] } {
+  return { ...lesson, questions: lesson.questions.map(publicQuestion) }
+}
+
+const sameSet = (left: readonly string[], right: readonly string[]) =>
+  new Set(left).size === new Set(right).size && left.every((value) => right.includes(value))
+
+export function isCorrect(question: Question, answer: Answer): boolean {
+  switch (question.kind) {
+    case 'judge':
+      return answer.verdict === question.answer
+    case 'choice':
+    case 'chat':
+      return answer.option === question.answer
+    case 'spot':
+      return sameSet(answer.zones, question.answer)
+    case 'challenge':
+      return sameSet(
+        answer.items,
+        question.items.filter((item) => item.scam).map((item) => item.id),
+      )
   }
 }
 
-export type CheckResult = { correct: boolean; feedback: string | null; rightOptionIds: string[] }
+export type CheckResult = { correct: boolean; question: Question }
 
-export function checkAnswer(exercise: Exercise, optionId: string): CheckResult | undefined {
-  const option = exercise.options.find((item) => item.id === optionId)
-  if (!option) return undefined
-  return {
-    correct: option.correct,
-    feedback: option.feedback,
-    rightOptionIds: exercise.options.filter((item) => item.correct).map((item) => item.id),
-  }
+export function checkAnswer(question: Question, answer: Answer): CheckResult {
+  return { correct: isCorrect(question, answer), question }
 }
 
-export function allAnswered(lesson: Lesson, answers: ReadonlyMap<string, string>): boolean {
-  return lesson.exercises.every((exercise) => {
-    const optionId = answers.get(exercise.id)
-    return optionId !== undefined && checkAnswer(exercise, optionId)?.correct === true
+export function allAnswered(lesson: Lesson, answers: ReadonlyMap<string, Answer>): boolean {
+  return lesson.questions.every((question) => {
+    const answer = answers.get(question.id)
+    return answer !== undefined && isCorrect(question, answer)
   })
 }
 
@@ -177,7 +203,7 @@ export function trackOverview(
           id: lesson.id,
           title: lesson.title,
           kind: lesson.kind,
-          cases: lesson.exercises.length,
+          cases: lesson.questions.length,
         })),
       }
     }),

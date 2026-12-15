@@ -37,33 +37,42 @@ describe('learning routes', () => {
     expect(mine.current).toEqual({ trackId: 'basics', unitId: 'first', lessonId: 'one' })
     const lesson = await as().request('/tracks/basics/lessons/one')
     expect(lesson.status).toBe(200)
-    expect((await lesson.json()).lesson.exercises).toHaveLength(2)
+    expect((await lesson.json()).lesson.questions).toHaveLength(2)
     expect((await as().request('/tracks/basics/lessons/two')).status).toBe(409)
     expect((await as().request('/tracks/basics/lessons/nope')).status).toBe(404)
     const check = await as().request(
       '/tracks/basics/lessons/one/check',
-      json('POST', { exerciseId: 'a', optionId: 'wrong' }),
+      json('POST', { questionId: 'a', answer: { verdict: 'safe' } }),
     )
-    expect(await check.json()).toEqual({ correct: false, feedback: null, rightOptionIds: ['right'] })
+    expect(await check.json()).toMatchObject({ correct: false, question: { answer: 'risky' } })
     expect(
-      (await as().request('/tracks/basics/lessons/one/check', json('POST', { exerciseId: 'a' }))).status,
+      (
+        await as().request(
+          '/tracks/basics/lessons/one/check',
+          json('POST', { questionId: 'a', answer: { verdict: 'maybe' } }),
+        )
+      ).status,
     ).toBe(400)
     expect(
       (
         await as().request(
           '/tracks/basics/lessons/one/check',
-          json('POST', { exerciseId: 'a', optionId: 'x' }),
+          json('POST', { questionId: 'x', answer: { verdict: 'risky' } }),
         )
       ).status,
     ).toBe(422)
     expect(
-      (await as().request('/tracks/basics/lessons/one/complete', json('POST', { answers: { a: 'right' } })))
-        .status,
+      (
+        await as().request(
+          '/tracks/basics/lessons/one/complete',
+          json('POST', { answers: { a: { verdict: 'risky' } } }),
+        )
+      ).status,
     ).toBe(422)
     expect((await as().request('/tracks/basics/lessons/one/complete', json('POST', {}))).status).toBe(400)
     const done = await as().request(
       '/tracks/basics/lessons/one/complete',
-      json('POST', { answers: { a: 'right', b: 'right' } }),
+      json('POST', { answers: { a: { verdict: 'risky' }, b: { verdict: 'risky' } } }),
     )
     expect(done.status).toBe(200)
     expect((await done.json()).next).toEqual({ trackId: 'basics', unitId: 'first', lessonId: 'two' })
@@ -91,6 +100,6 @@ describe('learning routes', () => {
     const mine = await (await as().request('/me')).json()
     expect(mine.tracks.map((track: { id: string }) => track.id)).toEqual(['security'])
     expect(mine.waiting).toBe(1)
-    expect(mine.current).toEqual({ trackId: 'security', unitId: 'phishing', lessonId: 'scam-or-not' })
+    expect(mine.current).toEqual({ trackId: 'security', unitId: 'email', lessonId: 'email-sender' })
   })
 })
