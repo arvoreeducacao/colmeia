@@ -1,8 +1,5 @@
 import type { Hono } from 'hono'
-import type { ModelGateway } from '../agents/gateway.js'
 import type { AuthEnv } from '../auth/middleware.js'
-import { SecurityAgent } from './agent/agent.js'
-import { createSecurityAgentRoutes } from './agent/routes.js'
 import type { LearningConfig } from './config.js'
 import { orgFrom, securityTrackId } from './curriculum/index.js'
 import { defaultPhishingConfig, type PhishingConfig } from './phishing/config.js'
@@ -21,8 +18,6 @@ export type LearningModuleDeps = {
   timeline: TimelineWriter
   config?: Partial<LearningConfig>
   repository?: LearningRepository
-  gateway?: ModelGateway
-  securityTechEmails?: readonly string[]
   phishing?: Partial<PhishingConfig>
   phishingRepository?: PhishingRepository
   sendProvider?: SendProvider
@@ -33,7 +28,6 @@ export type LearningModule = {
   routes: Hono<AuthEnv>
   publicRoutes: Hono
   service: LearningService
-  agent: SecurityAgent
   phishing: PhishingService
   startDispatch(): () => void
 }
@@ -62,14 +56,6 @@ export function createLearningModule(deps: LearningModuleDeps): LearningModule {
     organization: org.name,
     now: deps.now,
   })
-  const agent = new SecurityAgent({
-    people: deps.people,
-    gateway: deps.gateway,
-    orgDomain: org.domain,
-    reportEmail: org.reportEmail || null,
-    techEmails: deps.securityTechEmails ?? [],
-    now: deps.now,
-  })
   const phishingConfig: PhishingConfig = { ...defaultPhishingConfig, ...config.phishing, ...deps.phishing }
   const phishing = new PhishingService({
     repository: deps.phishingRepository ?? new InMemoryPhishingRepository(),
@@ -81,7 +67,6 @@ export function createLearningModule(deps: LearningModuleDeps): LearningModule {
     now: deps.now,
   })
   const routes = createLearningRoutes(service)
-  routes.route('/agent', createSecurityAgentRoutes(agent))
   routes.route('/phishing', createPhishingRoutes(phishing))
   let dispatching = false
   const startDispatch = () => {
@@ -102,7 +87,6 @@ export function createLearningModule(deps: LearningModuleDeps): LearningModule {
     routes,
     publicRoutes: createPhishingPublicRoutes(phishing),
     service,
-    agent,
     phishing,
     startDispatch,
   }
