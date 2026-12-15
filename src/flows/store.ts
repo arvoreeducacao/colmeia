@@ -101,7 +101,19 @@ export class FlowStore {
     )
     return rows.map(lessonFromRow)
   }
+
+  async listLessonsOfScopes(query: LessonScopeQuery): Promise<Lesson[]> {
+    if (query.scopeRefs.length === 0) return []
+    const { rows } = await this.pool.query<LessonRow>(
+      `SELECT * FROM flow_lessons WHERE flow = $1 AND scope_ref = ANY($2::text[])
+       ORDER BY created_at DESC, id LIMIT $3`,
+      [query.flow, query.scopeRefs, query.limit ?? 50],
+    )
+    return rows.map(lessonFromRow)
+  }
 }
+
+export type LessonScopeQuery = { flow: string; scopeRefs: string[]; limit?: number }
 
 const approvalFromRow = (row: ApprovalRow): Approval => ({
   id: row.id,
