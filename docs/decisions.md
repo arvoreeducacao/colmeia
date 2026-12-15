@@ -25,3 +25,15 @@ Settled decisions. Do not reopen them in code; open an issue instead.
 | Who receives the listening channel | people team and legal |
 | Minimum group size for aggregates (3 or 5) | people team |
 | How much of a one-on-one the people team sees beyond aggregates | people team |
+| Rubrics for one-on-one, feedback and results meetings, and the alert period without a development conversation (15 or 30 days) | people team |
+| Whether recording leadership conversations becomes mandatory, in the AI use policy | people team |
+| Whether the people team is alerted about severe conduct seen in conversations | people team and legal |
+| Climate survey cadence: twice a year, short pulses, or both | people team |
+| Whether climate reads chat and meetings beyond survey answers | people team |
+| Whether the listening channel runs in house or with a third party | people team and legal |
+| Whether leaders see the pay history of their team (today only the person and payroll) | people team |
+| Criteria for a talent alert | people team |
+| How development plans and career paths work | people team |
+| How long candidate history is kept after an opening closes | people team and legal |
+| Which filters openings use (AI use, English by audio) | people team |
+| Whether the second company of the group is in Enxame from the start | people team |
