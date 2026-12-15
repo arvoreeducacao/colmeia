@@ -1,4 +1,3 @@
-ALTER TABLE recruiting_trials ADD COLUMN token_hash text UNIQUE;
 ALTER TABLE recruiting_trials ADD COLUMN consent_at timestamptz;
 ALTER TABLE recruiting_trials ADD COLUMN plan jsonb NOT NULL DEFAULT '{}'::jsonb;
 
@@ -35,6 +34,8 @@ CREATE TABLE recruiting_trial_calls (
   duration_seconds integer CHECK (duration_seconds >= 0),
   error text,
   started_at timestamptz NOT NULL DEFAULT now(),
+  first_turn_at timestamptz,
+  last_turn_at timestamptz,
   finished_at timestamptz
 );
 
