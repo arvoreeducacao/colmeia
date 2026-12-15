@@ -1,0 +1,100 @@
+import { generateKeyPairSync } from 'node:crypto'
+import { describe, expect, it } from 'vitest'
+import { createGoogleCalendar, loadGoogleCalendarConfig } from './google.js'
+
+const { privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 })
+const key = {
+  client_email: 'calendar@example.iam.gserviceaccount.com',
+  private_key: privateKey.export({ type: 'pkcs8', format: 'pem' }).toString(),
+}
+
+function googleFake(responses: Record<string, unknown>) {
+  const calls: { url: string; body: string; auth?: string }[] = []
+  const fetcher = (async (url: string, init: RequestInit) => {
+    calls.push({
+      url,
+      body: String(init.body),
+      auth: (init.headers as Record<string, string>).authorization,
+    })
+    const match = Object.keys(responses).find((prefix) => url.startsWith(prefix))
+    return new Response(JSON.stringify(match ? responses[match] : {}), { status: match ? 200 : 404 })
+  }) as unknown as typeof fetch
+  return { calls, fetcher }
+}
+
+const emails: Record<string, string> = { p1: 'otavio@example.com', p2: 'thaliny@example.com' }
+
+describe('google calendar channel', () => {
+  it('turns on with the service account key and the organizer', () => {
+    expect(loadGoogleCalendarConfig({})).toBeUndefined()
+    expect(
+      loadGoogleCalendarConfig({
+        GOOGLE_SERVICE_ACCOUNT_KEY: JSON.stringify(key),
+        RECRUITING_CALENDAR_ORGANIZER: 'gente@example.com',
+      })?.organizer,
+    ).toBe('gente@example.com')
+  })
+
+  it('reads the busy times of the interviewers and books the event with a meeting link', async () => {
+    const { calls, fetcher } = googleFake({
+      'https://oauth2.googleapis.com/token': { access_token: 'access', expires_in: 3600 },
+      'https://www.googleapis.com/calendar/v3/freeBusy': {
+        calendars: {
+          'otavio@example.com': { busy: [{ start: '2026-12-16T15:00:00Z', end: '2026-12-16T16:00:00Z' }] },
+          'thaliny@example.com': { busy: [] },
+        },
+      },
+      'https://www.googleapis.com/calendar/v3/calendars/primary/events': { id: 'event-1' },
+    })
+    const calendar = createGoogleCalendar(
+      { key, organizer: 'gente@example.com' },
+      async (id) => emails[id],
+      fetcher,
+    )
+    expect(
+      await calendar.busy(['p1', 'p2', 'unknown'], '2026-12-16T00:00:00Z', '2026-12-17T00:00:00Z'),
+    ).toEqual([{ start: '2026-12-16T15:00:00Z', end: '2026-12-16T16:00:00Z' }])
+    const created = await calendar.createEvent({
+      title: 'Conversa com líder',
+      description: 'Resumo',
+      startsAt: '2026-12-16T17:00:00Z',
+      endsAt: '2026-12-16T17:45:00Z',
+      attendeePersonIds: ['p1'],
+      guestEmails: ['camila@example.com'],
+    })
+    expect(created).toEqual({ eventId: 'event-1' })
+    expect(calls.filter((c) => c.url.startsWith('https://oauth2'))).toHaveLength(1)
+    const assertion = new URLSearchParams(calls[0]?.body).get('assertion') ?? ''
+    const claims = JSON.parse(Buffer.from(assertion.split('.')[1] ?? '', 'base64url').toString())
+    expect(claims).toMatchObject({ iss: key.client_email, sub: 'gente@example.com' })
+    expect(JSON.parse(calls[1]?.body ?? '{}').items).toEqual([
+      { id: 'otavio@example.com' },
+      { id: 'thaliny@example.com' },
+    ])
+    const event = calls.at(-1)
+    expect(event?.url).toContain('conferenceDataVersion=1&sendUpdates=all')
+    expect(event?.auth).toBe('Bearer access')
+    expect(JSON.parse(event?.body ?? '{}')).toMatchObject({
+      summary: 'Conversa com líder',
+      attendees: [{ email: 'otavio@example.com' }, { email: 'camila@example.com' }],
+      conferenceData: { createRequest: { conferenceSolutionKey: { type: 'hangoutsMeet' } } },
+    })
+  })
+
+  it('refuses to schedule when an agenda cannot be read', async () => {
+    const { fetcher } = googleFake({
+      'https://oauth2.googleapis.com/token': { access_token: 'access', expires_in: 3600 },
+      'https://www.googleapis.com/calendar/v3/freeBusy': {
+        calendars: { 'otavio@example.com': { errors: [{ reason: 'notFound' }] } },
+      },
+    })
+    const calendar = createGoogleCalendar(
+      { key, organizer: 'gente@example.com' },
+      async (id) => emails[id],
+      fetcher,
+    )
+    await expect(calendar.busy(['p1'], '2026-12-16T00:00:00Z', '2026-12-17T00:00:00Z')).rejects.toThrow(
+      'could not read',
+    )
+  })
+})

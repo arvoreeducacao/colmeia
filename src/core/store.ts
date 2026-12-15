@@ -168,7 +168,16 @@ export class CoreStore {
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
        ON CONFLICT (id) DO NOTHING
        RETURNING *`,
-      [event.id, event.personId, event.type, event.occurredAt, event.source, event.tier, event.summary, event.ref],
+      [
+        event.id,
+        event.personId,
+        event.type,
+        event.occurredAt,
+        event.source,
+        event.tier,
+        event.summary,
+        event.ref,
+      ],
     )
     const stored = rows[0] ? eventFromRow(rows[0]) : event
     if (rows[0]) this.events.emit('timeline.appended', stored)

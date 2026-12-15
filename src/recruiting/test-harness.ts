@@ -8,7 +8,7 @@ import type { Pool } from '../db/pool.js'
 import { openTestDatabase } from '../db/test-database.js'
 import { createApp } from '../server/app.js'
 import { recruitingAnswers } from './fixtures.js'
-import { createRecruitingModule, type RecruitingModule } from './index.js'
+import { createRecruitingModule, type RecruitingModule, type RecruitingModuleDeps } from './index.js'
 import { type BusyInterval, createFakeCalendar, createFakeMessenger } from './ports.js'
 
 export const NOW = new Date('2026-12-16T13:00:00Z')
@@ -58,7 +58,10 @@ export type Harness = {
   close(): Promise<void>
 }
 
-export async function createHarness(busy: Record<string, BusyInterval[]> = {}): Promise<Harness> {
+export async function createHarness(
+  busy: Record<string, BusyInterval[]> = {},
+  extra: Partial<RecruitingModuleDeps> = {},
+): Promise<Harness> {
   const db = await openTestDatabase()
   const core = new CoreStore(db.pool)
   const sessions = new SessionStore(db.pool, () => NOW.getTime())
@@ -84,6 +87,7 @@ export async function createHarness(busy: Record<string, BusyInterval[]> = {}): 
     calendar,
     now: () => NOW,
     screenOnApply: false,
+    ...extra,
   })
   const app = createApp({ config, core, sessions, recruiting })
 

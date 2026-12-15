@@ -17,3 +17,14 @@ Every setting comes from an environment variable. Secrets never go in the reposi
 | `AI_GATEWAY_BASE_URL` | no | `https://ai-gateway.vercel.sh` | Address of the AI gateway (Anthropic Messages API compatible) |
 | `AI_MODEL` | no | `anthropic/claude-opus-5.5` | Model the agents call through the gateway |
 | `ROLE_GRANTS` | no | none | Comma separated `email:role` pairs granted at sign-in, for example the first people team members |
+| `WHATSAPP_CLOUD_TOKEN` | yes for WhatsApp | none | WhatsApp Cloud API token of the business account that owns the recruiting number |
+| `WHATSAPP_CLOUD_PHONE_NUMBER_ID` | yes for WhatsApp | none | Id of the recruiting number; webhooks for other numbers are ignored |
+| `WHATSAPP_CLOUD_APP_SECRET` | yes for WhatsApp | none | App secret that signs the webhooks (`X-Hub-Signature-256`) |
+| `WHATSAPP_CLOUD_VERIFY_TOKEN` | yes for WhatsApp | none | Token Meta sends when the webhook at `/public/recruiting/whatsapp/webhook` is registered |
+| `WHATSAPP_CLOUD_GRAPH_URL` | no | `https://graph.facebook.com/v25.0` | Graph API address |
+| `GOOGLE_SERVICE_ACCOUNT_KEY` | yes for scheduling | none | Service account key (JSON) with domain-wide delegation for Calendar |
+| `RECRUITING_CALENDAR_ORGANIZER` | yes for scheduling | none | Workspace user who owns the interview invites; free/busy is read as this user |
+| `RECRUITING_MAILBOX` | yes for e-mail | none | Mailbox the recruiting agent writes from and reads replies in |
+| `RECRUITING_MAIL_CLIENT_ID` | yes for e-mail | none | OAuth client that holds the mailbox consent |
+| `RECRUITING_MAIL_CLIENT_SECRET` | yes for e-mail | none | Secret of that client |
+| `RECRUITING_MAIL_REFRESH_TOKEN` | yes for e-mail | none | Refresh token of the mailbox, scopes `gmail.send` and `gmail.modify` |

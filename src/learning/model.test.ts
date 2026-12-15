@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import { questionSchema, type Track, trackSchema } from './content.js'
+import { orgFrom } from './curriculum/index.js'
 import {
   allAnswered,
   canOpen,
   checkAnswer,
-  isCorrect,
   inAudience,
+  isCorrect,
   leaderIds,
   localDate,
   publicLesson,
@@ -14,7 +15,6 @@ import {
   trackPath,
 } from './model.js'
 import { starterTracks } from './starter-tracks.js'
-import { orgFrom } from './curriculum/index.js'
 import { answer, ids, notRisky, person, risky, sampleTrack } from './testing.js'
 
 describe('learning model', () => {

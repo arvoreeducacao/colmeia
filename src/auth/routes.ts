@@ -18,7 +18,13 @@ export type AuthDeps = {
   now?: () => number
 }
 
-export function authRoutes({ config, core, sessions, fetch: request = fetch, now = Date.now }: AuthDeps): Hono {
+export function authRoutes({
+  config,
+  core,
+  sessions,
+  fetch: request = fetch,
+  now = Date.now,
+}: AuthDeps): Hono {
   const app = new Hono()
   const google = config.google
   const baseUrl = config.baseUrl.replace(/\/$/, '')

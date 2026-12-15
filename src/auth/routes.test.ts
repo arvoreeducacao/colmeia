@@ -73,7 +73,13 @@ describe.skipIf(!testDatabaseUrl)('google sign-in', () => {
 
   async function signIn(email: string) {
     let nonce = ''
-    const app = createApp({ config, core, sessions, fetch: googleFetch(email, () => nonce), now: () => NOW_MS })
+    const app = createApp({
+      config,
+      core,
+      sessions,
+      fetch: googleFetch(email, () => nonce),
+      now: () => NOW_MS,
+    })
     const start = await app.request('/auth/google/start')
     const location = new URL(start.headers.get('location') as string)
     nonce = location.searchParams.get('nonce') as string
@@ -126,7 +132,9 @@ describe.skipIf(!testDatabaseUrl)('google sign-in', () => {
   })
 
   it('refuses people who were offboarded', async () => {
-    expect((await signIn('eva@example.com')).callback.headers.get('location')).toBe('/?auth_error=not_registered')
+    expect((await signIn('eva@example.com')).callback.headers.get('location')).toBe(
+      '/?auth_error=not_registered',
+    )
   })
 
   it('rejects a callback without the state cookie', async () => {
@@ -143,12 +151,16 @@ describe.skipIf(!testDatabaseUrl)('google sign-in', () => {
       headers: { cookie: `enxame_session=${session}` },
     })
     expect(signOut.status).toBe(204)
-    expect((await app.request('/api/me', { headers: { cookie: `enxame_session=${session}` } })).status).toBe(401)
+    expect((await app.request('/api/me', { headers: { cookie: `enxame_session=${session}` } })).status).toBe(
+      401,
+    )
   })
 
   it('drops sessions of a person who gets offboarded', async () => {
     const { app, session } = await signIn('ana@example.com')
     await core.upsertPerson(person(people.analyst, 'ana@example.com', 'offboarded'))
-    expect((await app.request('/api/me', { headers: { cookie: `enxame_session=${session}` } })).status).toBe(401)
+    expect((await app.request('/api/me', { headers: { cookie: `enxame_session=${session}` } })).status).toBe(
+      401,
+    )
   })
 })

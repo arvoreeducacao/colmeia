@@ -4,7 +4,12 @@ import { people } from './fixtures.js'
 import { CoreStore } from './store.js'
 import type { Person } from './types.js'
 
-const person = (id: string, name: string, leaderId: string | null, overrides: Partial<Person> = {}): Person => ({
+const person = (
+  id: string,
+  name: string,
+  leaderId: string | null,
+  overrides: Partial<Person> = {},
+): Person => ({
   id,
   name,
   preferredName: null,
@@ -77,7 +82,10 @@ describe.skipIf(!testDatabaseUrl)('core store on PostgreSQL', () => {
       summary: 'Reajuste',
     })
     const asLeader = await store.listEvents({ personId: people.manager, roles: ['employee'] }, people.analyst)
-    const asPayroll = await store.listEvents({ personId: people.ceo, roles: ['employee', 'payroll'] }, people.analyst)
+    const asPayroll = await store.listEvents(
+      { personId: people.ceo, roles: ['employee', 'payroll'] },
+      people.analyst,
+    )
     expect(asLeader.map((e) => e.type)).toEqual(['hired'])
     expect(asPayroll.map((e) => e.type)).toEqual(['salary_changed', 'hired'])
   })

@@ -16,7 +16,13 @@ export const roles = ['employee', 'people_team', 'payroll', 'listening_recipient
 export const roleSchema = z.enum(roles)
 export type Role = z.infer<typeof roleSchema>
 
-export const personStatusSchema = z.enum(['candidate_hired', 'onboarding', 'active', 'on_leave', 'offboarded'])
+export const personStatusSchema = z.enum([
+  'candidate_hired',
+  'onboarding',
+  'active',
+  'on_leave',
+  'offboarded',
+])
 export type PersonStatus = z.infer<typeof personStatusSchema>
 
 const calendarDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/)

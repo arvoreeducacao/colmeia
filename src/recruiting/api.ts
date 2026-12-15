@@ -8,7 +8,9 @@ import type { CoreStore } from '../core/store.js'
 import type { Viewer } from '../core/types.js'
 import { canAct, isPeopleTeam } from '../flows/policy.js'
 import { recruitingTemplate } from '../flows/recruiting.js'
+import { inboundMessages, signatureIsValid, type WhatsAppConfig, WhatsAppError } from './channels/whatsapp.js'
 import { RecruitingError } from './context.js'
+import { CalendarUnavailableError, ChannelUnavailableError } from './ports.js'
 import type { RecruitingServices } from './services.js'
 import type { RecruitingStore, StageCount } from './store.js'
 import {
@@ -39,6 +41,12 @@ const errorStatus: Record<RecruitingError['code'], ContentfulStatusCode> = {
 function handleError(error: unknown) {
   if (error instanceof RecruitingError)
     return { status: errorStatus[error.code], body: { error: error.code } }
+  if (
+    error instanceof ChannelUnavailableError ||
+    error instanceof CalendarUnavailableError ||
+    error instanceof WhatsAppError
+  )
+    return { status: 503 as const, body: { error: 'channel_unavailable' } }
   if (error instanceof ModelGatewayError)
     return { status: 503 as const, body: { error: 'agent_unavailable' } }
   if (error instanceof z.ZodError) return { status: 400 as const, body: { error: 'invalid_input' } }
@@ -430,10 +438,12 @@ export function createPublicRecruitingApi({
   services,
   store,
   onApplied,
+  whatsapp,
 }: {
   services: RecruitingServices
   store: RecruitingStore
   onApplied?: (applicationId: string) => void
+  whatsapp?: WhatsAppConfig
 }): Hono {
   const api = new Hono()
   api.use('*', bodyLimit({ maxSize: 64 * 1024 }))
@@ -441,6 +451,42 @@ export function createPublicRecruitingApi({
     const handled = handleError(error)
     return c.json(handled.body, handled.status)
   })
+
+  if (whatsapp) {
+    api.get('/whatsapp/webhook', (c) => {
+      const token = c.req.query('hub.verify_token')
+      const challenge = c.req.query('hub.challenge')
+      if (c.req.query('hub.mode') !== 'subscribe' || token !== whatsapp.verifyToken || !challenge) {
+        return c.json({ error: 'forbidden' }, 403)
+      }
+      return c.text(challenge)
+    })
+
+    api.post('/whatsapp/webhook', async (c) => {
+      const raw = await c.req.text()
+      if (!signatureIsValid(raw, c.req.header('x-hub-signature-256'), whatsapp.appSecret)) {
+        return c.json({ error: 'forbidden' }, 403)
+      }
+      const messages = inboundMessages(JSON.parse(raw), whatsapp.phoneNumberId)
+      for (const message of messages) {
+        await services.conversation
+          .receiveFromCandidate({
+            channel: 'whatsapp',
+            from: message.from,
+            body: message.text,
+            externalId: message.id,
+          })
+          .catch((error: unknown) => {
+            console.error(
+              'recruiting whatsapp inbound failed',
+              message.id,
+              error instanceof Error ? error.message : error,
+            )
+          })
+      }
+      return c.json({ received: messages.length })
+    })
+  }
 
   api.get('/openings/:slug/assessment', async (c) => {
     const opening = await store.getOpeningBySlug(c.req.param('slug'))
