@@ -1,5 +1,7 @@
 import { type FormEvent, useId, useState } from 'react'
 import { Button } from '../../ui/button.js'
+import { DateRangePicker } from '../../ui/date-picker.js'
+import { RadioGroup } from '../../ui/radio-group.js'
 import { askTimeOff, type TimeOffKind, TimeOffRequestError } from './api.js'
 import { messages } from './messages.js'
 import { failureMessage } from './pending.js'
@@ -45,51 +47,34 @@ export function TimeOffForm({
       <h2 className="e-h2" id={`${id}-title`}>
         {t.title}
       </h2>
-      <fieldset className="tf-kind">
-        <legend>{t.kind}</legend>
-        <label>
-          <input
-            type="radio"
-            name={`${id}-kind`}
-            checked={kind === 'vacation'}
-            onChange={() => setKind('vacation')}
-          />
-          {t.vacation}
-        </label>
-        <label>
-          <input
-            type="radio"
-            name={`${id}-kind`}
-            checked={kind === 'day_off'}
-            onChange={() => setKind('day_off')}
-          />
-          {t.dayOff}
-        </label>
-      </fieldset>
-      <div className="tf-dates">
-        <label htmlFor={`${id}-start`}>
-          {t.start}
-          <input
-            id={`${id}-start`}
-            type="date"
-            required
-            min={today}
-            value={startDate}
-            onChange={(event) => setStartDate(event.target.value)}
-          />
-        </label>
-        <label htmlFor={`${id}-end`}>
-          {t.end}
-          <input
-            id={`${id}-end`}
-            type="date"
-            required={kind === 'vacation'}
-            min={startDate || today}
-            value={endDate}
-            onChange={(event) => setEndDate(event.target.value)}
-          />
-        </label>
-      </div>
+      <RadioGroup
+        label={t.kind}
+        className="tf-kind"
+        name="kind"
+        options={[
+          { value: 'vacation', label: t.vacation },
+          { value: 'day_off', label: t.dayOff },
+        ]}
+        value={kind}
+        onChange={setKind}
+      />
+      <DateRangePicker
+        label={t.period}
+        hideLabel
+        startLabel={t.start}
+        endLabel={t.end}
+        startName="startDate"
+        endName="endDate"
+        required
+        requireEnd={kind === 'vacation'}
+        min={today}
+        today={today}
+        value={{ start: startDate || null, end: endDate || null }}
+        onChange={(range) => {
+          setStartDate(range.start ?? '')
+          setEndDate(range.end ?? '')
+        }}
+      />
       {error ? (
         <p className="tf-error" role="alert">
           {error}

@@ -1,6 +1,7 @@
 import { useId, useState } from 'react'
 import { interpolate } from '../../i18n/format.js'
 import { Button } from '../../ui/button.js'
+import { Checkbox } from '../../ui/checkbox.js'
 import { type AccessBoard, savePackage } from './api.js'
 import { type PackageDraft, packageDraft, packageItems } from './board-view.js'
 import { SystemIcon } from './icons.js'
@@ -62,16 +63,15 @@ export function PackageEditor({
           const checkId = `${id}-${system.id}`
           return (
             <div key={system.id} className={entry.checked ? 'ac-editor-row is-on' : 'ac-editor-row'}>
-              <label className="ac-editor-check" htmlFor={checkId}>
-                <input
-                  id={checkId}
-                  type="checkbox"
-                  checked={entry.checked}
-                  onChange={(event) => change(system.id, { checked: event.target.checked })}
-                />
+              <Checkbox
+                id={checkId}
+                className="ac-editor-check"
+                checked={entry.checked}
+                onChange={(checked) => change(system.id, { checked })}
+              >
                 <SystemIcon icon={system.icon} />
                 {system.name}
-              </label>
+              </Checkbox>
               {entry.checked ? (
                 <input
                   className="ac-input"

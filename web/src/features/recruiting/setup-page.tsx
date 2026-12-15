@@ -20,6 +20,7 @@ import { interpolate, plural } from '../../i18n/format.js'
 import { pageTitle } from '../../shell/page-header.js'
 import { Button, ButtonLink } from '../../ui/button.js'
 import { EmptyState } from '../../ui/empty-state.js'
+import { Select } from '../../ui/select.js'
 import { setupTestSample } from './api/client.js'
 import type { OpeningSetup } from './api/schemas.js'
 import { formatPay } from './format.js'
@@ -107,22 +108,17 @@ function PassRule({
   const { current, options } = stage.passRule
   if (options.length < 2) return <span className="rc-rule">{current}</span>
   return (
-    <label className="rc-select" htmlFor={selectId}>
-      <span className="e-visually-hidden">{interpolate(text.passRuleFor, { stage: stage.name })}</span>
-      <select
-        className="rc-select-input"
-        id={selectId}
-        value={current}
-        disabled={disabled}
-        onChange={(event) => onChange(event.target.value)}
-      >
-        {options.map((option) => (
-          <option key={option} value={option}>
-            {option}
-          </option>
-        ))}
-      </select>
-    </label>
+    <Select
+      id={selectId}
+      label={interpolate(text.passRuleFor, { stage: stage.name })}
+      hideLabel
+      size="sm"
+      className="rc-select"
+      value={current}
+      disabled={disabled}
+      options={options.map((option) => ({ value: option, label: option }))}
+      onChange={onChange}
+    />
   )
 }
 

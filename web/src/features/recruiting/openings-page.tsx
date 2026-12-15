@@ -7,6 +7,7 @@ import { Avatar } from '../../ui/avatar.js'
 import { Chip } from '../../ui/chip.js'
 import { EmptyState } from '../../ui/empty-state.js'
 import { FilterTabs } from '../../ui/filter-tabs.js'
+import { Select } from '../../ui/select.js'
 import type { OpeningRow, OpeningStatus, OpeningsList } from './api/schemas.js'
 import { openingStatuses } from './api/schemas.js'
 import { daysLate, formatDueDate, formatNumber, funnelHeights } from './format.js'
@@ -167,22 +168,19 @@ export function OpeningsView({
         title={text.title}
         meta={<ExampleDataTag />}
         actions={
-          <label className="rc-select" htmlFor={teamSelectId}>
-            <span className="e-visually-hidden">{text.teamFilter}</span>
-            <select
-              className="rc-select-input"
-              id={teamSelectId}
-              value={team ?? ''}
-              onChange={(event) => onTeamChange(event.target.value || null)}
-            >
-              <option value="">{text.allTeams}</option>
-              {teams.map((name) => (
-                <option key={name} value={name}>
-                  {name}
-                </option>
-              ))}
-            </select>
-          </label>
+          <Select
+            id={teamSelectId}
+            label={text.teamFilter}
+            hideLabel
+            size="sm"
+            className="rc-select"
+            value={team ?? ''}
+            options={[
+              { value: '', label: text.allTeams },
+              ...teams.map((name) => ({ value: name, label: name })),
+            ]}
+            onChange={(next) => onTeamChange(next || null)}
+          />
         }
       />
       <div className="rc-tabs">

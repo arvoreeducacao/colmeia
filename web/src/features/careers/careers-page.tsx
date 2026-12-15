@@ -23,6 +23,7 @@ import type {
 import { plural } from '../../i18n/format.js'
 import { ButtonLink } from '../../ui/button.js'
 import { EmptyState } from '../../ui/empty-state.js'
+import { Select } from '../../ui/select.js'
 import { formatPay } from '../recruiting/format.js'
 import { useLoader } from '../recruiting/use-loader.js'
 import { PublicFrame, PublicLoadError, PublicLoading, useCareers } from './careers-context.js'
@@ -110,38 +111,32 @@ function Filters({
           onChange={(event) => onChange({ ...filters, query: event.target.value })}
         />
       </span>
-      <label htmlFor={teamId} className="e-visually-hidden">
-        {messages.filters.team}
-      </label>
-      <select
+      <Select
         id={teamId}
+        label={messages.filters.team}
+        hideLabel
+        size="lg"
         className="cp-select"
         value={filters.team ?? ''}
-        onChange={(event) => onChange({ ...filters, team: event.target.value || null })}
-      >
-        <option value="">{messages.filters.allTeams}</option>
-        {teamOptions(openings).map((team) => (
-          <option key={team} value={team}>
-            {team}
-          </option>
-        ))}
-      </select>
-      <label htmlFor={placeId} className="e-visually-hidden">
-        {messages.filters.where}
-      </label>
-      <select
+        options={[
+          { value: '', label: messages.filters.allTeams },
+          ...teamOptions(openings).map((team) => ({ value: team, label: team })),
+        ]}
+        onChange={(team) => onChange({ ...filters, team: team || null })}
+      />
+      <Select
         id={placeId}
+        label={messages.filters.where}
+        hideLabel
+        size="lg"
         className="cp-select"
         value={filters.place ?? ''}
-        onChange={(event) => onChange({ ...filters, place: event.target.value || null })}
-      >
-        <option value="">{messages.filters.everywhere}</option>
-        {placeOptions(openings).map((place) => (
-          <option key={place} value={place}>
-            {placeLabel(place)}
-          </option>
-        ))}
-      </select>
+        options={[
+          { value: '', label: messages.filters.everywhere },
+          ...placeOptions(openings).map((place) => ({ value: place, label: placeLabel(place) })),
+        ]}
+        onChange={(place) => onChange({ ...filters, place: place || null })}
+      />
     </search>
   )
 }

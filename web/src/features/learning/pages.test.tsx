@@ -140,7 +140,7 @@ describe('learning pages', () => {
     const marking = run(select(startAt('inbox-morning'), { ...emptyAnswer, items: ['bank'] }))
     expect(marking).toContain('Desafio')
     expect(marking).toContain('1 marcado como golpe')
-    expect(marking).toContain('type="checkbox" class="lr-inbox-check" checked=""')
+    expect(marking).toMatch(/role="checkbox" aria-checked="true" class="e-toggle is-on lr-inbox-row lr-inbox-on/)
     expect(marking).toContain('<span class="e-visually-hidden">SMS: </span>Banco')
     const none = run(startAt('inbox-morning'))
     expect(none).toContain('Nenhum marcado ainda')

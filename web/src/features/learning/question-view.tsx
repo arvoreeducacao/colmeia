@@ -12,6 +12,8 @@ import {
   XCircle,
 } from '@phosphor-icons/react'
 import { interpolate, plural } from '../../i18n/format.js'
+import { Checkbox } from '../../ui/checkbox.js'
+import { RadioGroup } from '../../ui/radio-group.js'
 import type { Answer, Framing, InboxItem, Question } from './api.js'
 import { CardView } from './cards.js'
 import { toneOf, wordsFor } from './feedback.js'
@@ -72,33 +74,35 @@ function Options({ question, selection, onSelect, checked }: Omit<Props, 'framin
   if (question.kind !== 'choice' && question.kind !== 'chat') return null
   const reply = question.kind === 'chat'
   return (
-    <fieldset className="lr-options">
-      <legend className="e-visually-hidden">{messages.lesson.optionsLabel}</legend>
-      {question.options.map((option, index) => (
-        <label key={option} className={optionLook(question, index, selection, checked)}>
-          <input
-            type="radio"
-            className="lr-radio"
-            name={question.id}
-            value={index}
-            checked={selection.option === index}
-            disabled={checked}
-            onChange={() => onSelect({ ...selection, option: index })}
-          />
-          {reply ? (
-            <ArrowBendUpLeft aria-hidden="true" className="lr-option-mark" />
-          ) : (
-            <span className="lr-option-key" aria-hidden="true">
-              {index + 1}
-            </span>
-          )}
-          <span className="lr-option-text">{option}</span>
-          {checked && index === question.answer ? (
-            <CheckCircle weight="fill" aria-hidden="true" className="lr-option-right-icon" />
-          ) : null}
-        </label>
-      ))}
-    </fieldset>
+    <RadioGroup
+      label={messages.lesson.optionsLabel}
+      hideLabel
+      look="plain"
+      className="lr-options"
+      name={question.id}
+      disabled={checked}
+      value={selection.option === null ? null : String(selection.option)}
+      onChange={(value) => onSelect({ ...selection, option: Number(value) })}
+      options={question.options.map((option, index) => ({
+        value: String(index),
+        className: optionLook(question, index, selection, checked),
+        label: (
+          <>
+            {reply ? (
+              <ArrowBendUpLeft aria-hidden="true" className="lr-option-mark" />
+            ) : (
+              <span className="lr-option-key" aria-hidden="true">
+                {index + 1}
+              </span>
+            )}
+            <span className="lr-option-text">{option}</span>
+            {checked && index === question.answer ? (
+              <CheckCircle weight="fill" aria-hidden="true" className="lr-option-right-icon" />
+            ) : null}
+          </>
+        ),
+      }))}
+    />
   )
 }
 
@@ -125,14 +129,14 @@ function Inbox({ question, selection, onSelect, checked, framing }: Props) {
         const tone = item.scam ? 'danger' : 'safe'
         const VerdictIcon = item.scam ? XCircle : CheckCircle
         return (
-          <label key={item.id} className={itemLook(item, on, checked)}>
-            <input
-              type="checkbox"
-              className="lr-inbox-check"
-              checked={on}
-              disabled={checked}
-              onChange={() => onSelect(toggleItem(selection, item.id))}
-            />
+          <Checkbox
+            key={item.id}
+            look="plain"
+            className={itemLook(item, on, checked)}
+            checked={on}
+            disabled={checked}
+            onChange={() => onSelect(toggleItem(selection, item.id))}
+          >
             <span className="lr-inbox-channel" aria-hidden="true">
               <ChannelIcon />
             </span>
@@ -158,7 +162,7 @@ function Inbox({ question, selection, onSelect, checked, framing }: Props) {
               ) : null}
             </span>
             <span className="lr-inbox-box" aria-hidden="true" />
-          </label>
+          </Checkbox>
         )
       })}
     </fieldset>

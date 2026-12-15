@@ -79,7 +79,7 @@ describe('setup page', () => {
     expect(html).toContain('<span class="e-visually-hidden">Prova: </span>Mensagem para escola que sumiu')
     expect(html).toContain('<li class="rc-use-note">tira quem mora fora do Rio</li>')
     expect(html).toContain('Para passar em Prova de IA')
-    expect(html).toMatch(/<option value="nota 7 ou mais" selected="">nota 7 ou mais<\/option>/)
+    expect(html).toMatch(/role="combobox"[^>]*><span class="e-select-value">nota 7 ou mais</)
     expect(html).toContain('<span class="rc-rule">Joana aprova</span>')
   })
 
@@ -128,7 +128,7 @@ describe('setup page', () => {
   })
 
   it('locks the rules while saving and reports the result', () => {
-    expect(render({ busy: true })).toMatch(/<select class="rc-select-input"[^>]*disabled=""/)
+    expect(render({ busy: true })).toMatch(/role="combobox"[^>]*disabled=""/)
     expect(render({ outcome: 'published' })).toContain(
       '<p class="rc-outcome-bar" role="status">Publicado. As próximas candidaturas seguem estas etapas.</p>',
     )

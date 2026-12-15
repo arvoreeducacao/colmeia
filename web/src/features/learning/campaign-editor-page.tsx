@@ -5,9 +5,12 @@ import { useResource } from '../../api/use-resource.js'
 import { interpolate, plural } from '../../i18n/format.js'
 import { PageHeader } from '../../shell/page-header.js'
 import { Button, ButtonLink } from '../../ui/button.js'
+import { Checkbox } from '../../ui/checkbox.js'
 import { Chip } from '../../ui/chip.js'
 import { HelpTip } from '../../ui/help-tip.js'
+import { RadioGroup } from '../../ui/radio-group.js'
 import { ResourceView } from '../../ui/resource-view.js'
+import { Select } from '../../ui/select.js'
 import {
   type EditorState,
   editorProblem,
@@ -97,19 +100,14 @@ function NumberSelect({
   onChange: (value: number) => void
 }) {
   return (
-    <select
+    <Select
       id={id}
-      className="ph-input pe-select"
+      className="pe-select"
       value={value}
       disabled={disabled}
-      onChange={(event) => onChange(Number(event.target.value))}
-    >
-      {withOption(options, value).map((option) => (
-        <option key={option} value={option}>
-          {label(option)}
-        </option>
-      ))}
-    </select>
+      options={withOption(options, value).map((option) => ({ value: option, label: label(option) }))}
+      onChange={onChange}
+    />
   )
 }
 
@@ -128,7 +126,6 @@ function AudienceField({
   initial: CampaignAudience
   onChange: (audience: CampaignAudience) => void
 }) {
-  const name = useId()
   const kinds: CampaignAudience['kind'][] = ['everyone', 'security_trained', 'teams', 'positions']
   if (initial.kind === 'people') kinds.push('people')
   const choose = (kind: CampaignAudience['kind']) => {
@@ -154,22 +151,21 @@ function AudienceField({
   return (
     <fieldset className="pe-fieldset">
       <legend className="pe-sr">{text.rows.audience.label}</legend>
-      <div className="pe-seg">
-        {kinds.map((kind) => (
-          <label key={kind} className="pe-pill">
-            <input
-              className="pe-pill-input"
-              type="radio"
-              name={name}
-              checked={audience.kind === kind}
-              onChange={() => choose(kind)}
-            />
-            {kind === 'people'
+      <RadioGroup
+        label={text.rows.audience.label}
+        hideLabel
+        look="pill"
+        className="pe-seg"
+        options={kinds.map((kind) => ({
+          value: kind,
+          label:
+            kind === 'people'
               ? `${text.audience.people} (${initial.kind === 'people' ? initial.personIds.length : 0})`
-              : text.audience[kind]}
-          </label>
-        ))}
-      </div>
+              : text.audience[kind],
+        }))}
+        value={audience.kind}
+        onChange={choose}
+      />
       {audience.kind === 'security_trained' ? (
         <p className="e-muted ph-note">{plural(board.securityTrained, text.audience.trained)}</p>
       ) : null}
@@ -181,14 +177,14 @@ function AudienceField({
         ) : (
           <div className="pe-checks">
             {options.map((option) => (
-              <label key={option.id} className="ph-check">
-                <input
-                  type="checkbox"
-                  checked={picked.includes(option.id)}
-                  onChange={(event) => pick(option.id, event.target.checked)}
-                />
+              <Checkbox
+                key={option.id}
+                className="ph-check"
+                checked={picked.includes(option.id)}
+                onChange={(on) => pick(option.id, on)}
+              >
                 {option.label}
-              </label>
+              </Checkbox>
             ))}
           </div>
         )
@@ -308,19 +304,19 @@ export function CampaignEditor({
             <legend className="pe-sr">{text.rows.scenarios.label}</legend>
             <div className="pe-checks">
               {scenarios.map((scenario) => (
-                <label key={scenario.key} className="ph-check">
-                  <input
-                    type="checkbox"
-                    checked={state.scenarioKeys.includes(scenario.key)}
-                    onChange={(event) =>
-                      setState((current) => ({
-                        ...current,
-                        scenarioKeys: toggled(current.scenarioKeys, scenario.key, event.target.checked),
-                      }))
-                    }
-                  />
+                <Checkbox
+                  key={scenario.key}
+                  className="ph-check"
+                  checked={state.scenarioKeys.includes(scenario.key)}
+                  onChange={(on) =>
+                    setState((current) => ({
+                      ...current,
+                      scenarioKeys: toggled(current.scenarioKeys, scenario.key, on),
+                    }))
+                  }
+                >
                   {scenario.label}
-                </label>
+                </Checkbox>
               ))}
             </div>
           </fieldset>
@@ -358,22 +354,21 @@ export function CampaignEditor({
             <legend className="pe-sr">{text.rows.days.label}</legend>
             <div className="pe-seg pe-week">
               {weekOrder.map((day) => (
-                <label key={day} className="pe-pill">
-                  <input
-                    className="pe-pill-input"
-                    type="checkbox"
-                    aria-label={text.weekdays[day]}
-                    checked={plan.sendDays.includes(day)}
-                    onChange={(event) =>
-                      setPlan({
-                        sendDays: event.target.checked
-                          ? [...plan.sendDays, day].sort((a, b) => a - b)
-                          : plan.sendDays.filter((item) => item !== day),
-                      })
-                    }
-                  />
+                <Checkbox
+                  key={day}
+                  look="pill"
+                  aria-label={text.weekdays[day]}
+                  checked={plan.sendDays.includes(day)}
+                  onChange={(on) =>
+                    setPlan({
+                      sendDays: on
+                        ? [...plan.sendDays, day].sort((a, b) => a - b)
+                        : plan.sendDays.filter((item) => item !== day),
+                    })
+                  }
+                >
                   {text.weekdaysShort[day]}
-                </label>
+                </Checkbox>
               ))}
             </div>
           </fieldset>

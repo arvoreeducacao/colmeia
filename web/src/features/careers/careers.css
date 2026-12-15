@@ -127,14 +127,7 @@
 }
 
 .cp-select {
-  height: 40px;
-  padding: 0 28px 0 12px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--card);
-  font: inherit;
-  font-size: 13.5px;
-  color: var(--ink);
+  flex: 0 1 200px;
 }
 
 .cp-jobs {

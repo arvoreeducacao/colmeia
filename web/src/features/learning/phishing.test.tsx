@@ -126,12 +126,12 @@ describe('campaign editor', () => {
     expect(html).toContain('Nova campanha')
     expect(html).toContain('>Criar rascunho</button>')
     expect(html).not.toContain('Entrega retida')
-    expect(html).toContain('<option value="1" selected="">1 e-mail</option>')
-    expect(html).toContain('<option value="30" selected="">30 dias</option>')
-    expect(html).toContain('<option value="0" selected="">Não repete</option>')
-    expect(html).toContain('aria-label="Segunda" checked=""')
-    expect(html).not.toContain('aria-label="Sábado" checked=""')
-    expect(html).toMatch(/<select id="[^"]+-gap"[^>]*disabled=""/)
+    expect(html).toMatch(/id="[^"]+-emails" role="combobox"[^>]*><span class="e-select-value">1 e-mail</)
+    expect(html).toMatch(/id="[^"]+-repeat" role="combobox"[^>]*><span class="e-select-value">30 dias</)
+    expect(html).toMatch(/id="[^"]+-recurrence" role="combobox"[^>]*><span class="e-select-value">Não repete</)
+    expect(html).toMatch(/aria-label="Segunda" type="button" role="checkbox" aria-checked="true"/)
+    expect(html).toMatch(/aria-label="Sábado" type="button" role="checkbox" aria-checked="false"/)
+    expect(html).toMatch(/id="[^"]+-gap" role="combobox"[^>]*disabled=""/)
   })
 
   it('shows the safety rules as fixed chips, never as fields', () => {
@@ -151,8 +151,8 @@ describe('campaign editor', () => {
     if (!exampleDraft) throw new Error('missing draft')
     const html = editor(exampleDraft)
     expect(html).toContain('>Salvar rascunho</button>')
-    expect(html).toContain('<option value="2" selected="">2 e-mails</option>')
-    expect(html).toMatch(/type="radio"[^>]*checked=""[^>]*\/>Times/)
+    expect(html).toMatch(/id="[^"]+-emails" role="combobox"[^>]*><span class="e-select-value">2 e-mails</)
+    expect(html).toMatch(/role="radio" aria-checked="true"[^>]*>Times</)
     expect(html).toContain(
       'Cada pessoa recebe 2 e-mails, com 14 dias entre eles, de segunda a sexta, das 9h às 18h.',
     )
@@ -200,7 +200,7 @@ describe('campaign editor', () => {
         onCancel={() => {}}
       />,
     )
-    expect(html).toMatch(/type="radio"[^>]*checked=""[^>]*\/>Concluíram Segurança/)
+    expect(html).toMatch(/role="radio" aria-checked="true"[^>]*>Concluíram Segurança</)
     expect(html).toContain('Hoje, 18 pessoas ativas concluíram a trilha de Segurança.')
     expect(editor()).toContain('Concluíram Segurança')
     expect(audienceSummary({ kind: 'security_trained' }, phishingExample)).toBe(

@@ -68,7 +68,8 @@ describe('openings list', () => {
     const html = render({ team: 'Engenharia' })
     expect(html).toContain('Engenheira de Software Pleno')
     expect(html).not.toContain('SDR Júnior')
-    expect(html).toContain('<option value="Engenharia" selected="">Engenharia</option>')
+    expect(html).toMatch(/role="combobox"[^>]*><span class="e-select-value">Engenharia</)
+    expect(html.match(/role="option"[^>]*data-value="Engenharia"/g)).toHaveLength(1)
   })
 
   it('explains an empty status and an empty team', () => {

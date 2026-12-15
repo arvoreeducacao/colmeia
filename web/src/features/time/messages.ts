@@ -150,6 +150,7 @@ export const messages = {
     kind: 'Tipo',
     vacation: 'Férias',
     dayOff: 'Folga',
+    period: 'Período',
     start: 'Início',
     end: 'Fim',
     submit: 'Enviar pedido',

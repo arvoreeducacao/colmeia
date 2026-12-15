@@ -374,13 +374,6 @@
   cursor: pointer;
 }
 
-.ac-editor-check input {
-  width: 16px;
-  height: 16px;
-  margin: 0;
-  accent-color: var(--ink);
-}
-
 .ac-editor-check .ac-sys-icon {
   margin: 0;
 }
