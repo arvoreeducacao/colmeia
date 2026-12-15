@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { z } from 'zod'
-import { ApiError, fetchJson } from './fetch-json.js'
+import { ApiError, fetchJson, fetchJsonOr } from './fetch-json.js'
 
 const schema = z.object({ name: z.string() })
 
@@ -25,5 +25,35 @@ describe('fetchJson', () => {
 
   it('rejects a body that does not match the schema', async () => {
     await expect(fetchJson('/api/x', schema, {}, fakeFetch(200, { name: 3 }))).rejects.toThrow()
+  })
+})
+
+describe('fetchJsonOr', () => {
+  const fallback = () => ({ name: 'Exemplo' })
+
+  it('prefers the server answer', async () => {
+    await expect(
+      fetchJsonOr('/api/x', schema, { fallback, fetcher: fakeFetch(200, { name: 'Ana' }) }),
+    ).resolves.toEqual({
+      name: 'Ana',
+    })
+  })
+
+  it('falls back when the server is not there', async () => {
+    await expect(fetchJsonOr('/api/x', schema, { fallback, fetcher: fakeFetch(502, {}) })).resolves.toEqual({
+      name: 'Exemplo',
+    })
+  })
+
+  it('never hides a signed-out viewer behind the fallback', async () => {
+    await expect(
+      fetchJsonOr('/api/x', schema, { fallback, fetcher: fakeFetch(401, {}) }),
+    ).rejects.toBeInstanceOf(ApiError)
+  })
+
+  it('fails without a fallback', async () => {
+    await expect(fetchJsonOr('/api/x', schema, { fetcher: fakeFetch(502, {}) })).rejects.toBeInstanceOf(
+      ApiError,
+    )
   })
 })
