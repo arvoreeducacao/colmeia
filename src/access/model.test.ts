@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { type AccessPackage, type AccessTask, cellState, type Grant, planReconcile } from './model.js'
+import {
+  type AccessPackage,
+  type AccessTask,
+  cellState,
+  type Grant,
+  personAccessOf,
+  planReconcile,
+} from './model.js'
 import { ids, person } from './testing.js'
 
 const packages = new Map<string, AccessPackage>([
@@ -157,5 +164,41 @@ describe('access plan', () => {
     expect(
       ['google', 'slack', 'crm', 'backoffice', 'aws'].map((id) => cellState(ids.ana, id, grants, tasks)),
     ).toEqual(['has', 'none', 'add', 'remove', 'none'])
+  })
+})
+
+describe('personAccessOf', () => {
+  const systems = [
+    { id: 'google', name: 'Google', icon: null },
+    { id: 'crm', name: 'CRM', icon: null },
+    { id: 'backoffice', name: 'Backoffice', icon: null },
+  ]
+
+  it('lists open grant tasks as pending and active grants as granted', () => {
+    expect(
+      personAccessOf(
+        ids.ana,
+        systems,
+        [
+          grant('google'),
+          grant('backoffice', { id: 'grant-old', status: 'revoked', revokedAt: '2026-11-01T12:00:00.000Z' }),
+          grant('crm', { personId: ids.bruno }),
+        ],
+        [
+          task('crm'),
+          task('google', { id: 'task-revoke', action: 'revoke' }),
+          task('backoffice', { id: 'task-done', status: 'done' }),
+          task('backoffice', { id: 'task-dismissed', status: 'dismissed' }),
+          task('erp', { id: 'task-erp' }),
+          task('crm', { id: 'task-bruno', personId: ids.bruno }),
+        ],
+      ),
+    ).toEqual({
+      pending: [
+        { systemId: 'crm', name: 'CRM' },
+        { systemId: 'erp', name: 'erp' },
+      ],
+      granted: [{ systemId: 'google', name: 'Google' }],
+    })
   })
 })

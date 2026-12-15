@@ -6,6 +6,7 @@ import { createTestVault } from '../security/testing.js'
 import type { AccessTask, Grant } from './model.js'
 import { createPostgresAccessRepository } from './postgres.js'
 import type { AccessRepository } from './repository.js'
+import { AccessService } from './service.js'
 
 const positions = {
   analyst: '00000000-0000-4000-8200-000000000001',
@@ -152,5 +153,25 @@ describe.skipIf(!testDatabaseUrl)('postgres access repository', () => {
     )
     expect(await repository.listTasks({ personId: people.analyst, status: 'dismissed' })).toEqual([])
     expect(await repository.listTasks()).toHaveLength(3)
+  })
+
+  it('reads the pending and granted access of a person from the tables', async () => {
+    await repository.saveGrant(grant('4', { systemId: 'chat' }))
+    await repository.saveTask(task('5', { systemId: 'mail' }))
+    await repository.saveTask(task('6', { systemId: 'mail', status: 'dismissed' }))
+    const service = new AccessService({
+      repository,
+      people: { listPeople: async () => [], listPositions: async () => [] },
+      timeline: { appendEvent: async (event) => ({ ...event, id: event.id ?? 'event' }) },
+    })
+    expect(await service.personAccess(people.analyst)).toEqual({
+      pending: [{ systemId: 'mail', name: 'E-mail' }],
+      granted: [{ systemId: 'chat', name: 'Chat' }],
+    })
+    expect(await service.personAccess(people.peopleTeam)).toEqual({
+      pending: [{ systemId: 'chat', name: 'Chat' }],
+      granted: [{ systemId: 'mail', name: 'E-mail' }],
+    })
+    expect(await service.personAccess('not-a-person')).toEqual({ pending: [], granted: [] })
   })
 })

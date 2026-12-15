@@ -6,6 +6,8 @@ import {
   type CellState,
   cellState,
   type PackageItem,
+  type PersonAccess,
+  personAccessOf,
   planReconcile,
   type ReconcilePlan,
   type TaskReason,
@@ -138,6 +140,16 @@ export class AccessService {
       opened += (await this.reconcile(person)).open.length
     }
     return opened
+  }
+
+  async personAccess(personId: string): Promise<PersonAccess> {
+    const { repository } = this.deps
+    const [systems, grants, openTasks] = await Promise.all([
+      repository.listSystems(),
+      repository.listGrants(personId),
+      repository.listTasks({ personId, status: 'open' }),
+    ])
+    return personAccessOf(personId, systems, grants, openTasks)
   }
 
   async board(viewer: Viewer): Promise<AccessBoard> {

@@ -105,6 +105,13 @@ Core emits these in process. Listeners must be idempotent.
 - `PUT /api/org/office/my-desk` lets any signed-in person take a free desk, move to another or leave theirs with `{ deskId }` (`null` leaves). It only touches the viewer's own seat; a body that names anyone else answers 400 `invalid_request`. A person keeps one desk, so taking one frees the old one. A desk someone sits at answers 409 `desk_taken`; a desk with a people team note, or kept for someone who has not started, answers 409 `desk_reserved`; a desk not in the plan answers 404 `unknown_desk`. These answers carry the fresh office map. A person who has not started answers 403 `not_present`. The change locks the plan like a whole-plan save and moves the `revision` on, so an editor on an older revision gets 409 `stale_plan`.
 - The tables `office_plan`, `office_floors`, `office_rooms`, `office_zones`, `office_islands`, `office_desks` and `office_seats` belong to org. They hold the shape of the office (floors, rooms, zones, islands of desks with the team name and their grid) and the seat of each person. Every value is tier `general`. Other modules read the plan through the routes above, never the tables.
 
+## What access offers
+
+- `AccessModule.personAccess(personId)` (`src/access/index.ts`, served by `AccessService.personAccess`) answers `Promise<{ pending: { systemId, name }[], granted: { systemId, name }[] }>` for one person. It is an in-process call for other modules, without a viewer and without an HTTP route.
+- `pending` lists the systems with an open grant task, from the package or asked by the people team. `granted` lists the systems with an active grant. A grant with an open revoke task stays in `granted` until the revoke is done. Revoked grants and done or dismissed tasks are in neither list.
+- Both lists are sorted by system name, with one entry per system. `name` is the name in the access directory, or the `systemId` when the system is missing there. An unknown person answers two empty lists.
+- The tables `access_systems`, `access_packages`, `access_package_items`, `access_grants` and `access_tasks` belong to access. Every value is tier `general`. Other modules read them through the call above, never the tables.
+
 ## What careers offers
 
 - `/public/careers` and `/public/careers/openings/:slug` serve the careers page and each published opening without sign-in. The page text comes from `CAREERS_CONTENT`; without it the routes are not mounted.

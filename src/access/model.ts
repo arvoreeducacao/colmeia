@@ -129,3 +129,32 @@ export function cellState(
   )
   return has ? 'has' : 'none'
 }
+
+export type PersonAccessItem = { systemId: string; name: string }
+
+export type PersonAccess = { pending: PersonAccessItem[]; granted: PersonAccessItem[] }
+
+export function personAccessOf(
+  personId: string,
+  systems: readonly AccessSystem[],
+  grants: readonly Grant[],
+  tasks: readonly AccessTask[],
+): PersonAccess {
+  const names = new Map(systems.map((system) => [system.id, system.name]))
+  const items = (systemIds: Iterable<string>) =>
+    [...new Set(systemIds)]
+      .map((systemId) => ({ systemId, name: names.get(systemId) ?? systemId }))
+      .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR') || a.systemId.localeCompare(b.systemId))
+  return {
+    pending: items(
+      tasks
+        .filter((task) => task.personId === personId && task.status === 'open' && task.action === 'grant')
+        .map((task) => task.systemId),
+    ),
+    granted: items(
+      grants
+        .filter((grant) => grant.personId === personId && grant.status === 'active')
+        .map((grant) => grant.systemId),
+    ),
+  }
+}
