@@ -4,6 +4,7 @@ import type { CoreStore } from '../core/store.js'
 import type { Pool } from '../db/pool.js'
 import { FlowStore } from '../flows/store.js'
 import type { FieldVault } from '../security/vault.js'
+import { AssessmentsService } from './assessments.js'
 import { createPublicRecruitingApi, createRecruitingApi, createRecruitingHooks } from './api.js'
 import type { WhatsAppConfig } from './channels/whatsapp.js'
 import { logFailure, RecruitingContext } from './context.js'
@@ -15,6 +16,7 @@ import { createRecruitingOpeningsSource } from './openings-source.js'
 import { type Calendar, type CandidateMessenger, type TrialProvider, TrialUnavailableError } from './ports.js'
 import { ScreeningService } from './screening.js'
 import type { RecruitingServices } from './services.js'
+import { OpeningSetupService } from './setup.js'
 import { RecruitingStore } from './store.js'
 import { RecruitingViews } from './views.js'
 
@@ -71,6 +73,8 @@ export function createRecruitingModule(deps: RecruitingModuleDeps) {
     funnel,
     conversation,
   }
+  const views = new RecruitingViews(services, store, deps.core)
+  const assessments = new AssessmentsService(context)
   let screening: Promise<number> | null = null
   const screenSoon = () => {
     if (screening) return
@@ -82,11 +86,14 @@ export function createRecruitingModule(deps: RecruitingModuleDeps) {
     ...services,
     store,
     openingsSource: createRecruitingOpeningsSource(store, deps.core),
+    assessments,
     routes: createRecruitingApi({
       services,
       store,
       core: deps.core,
-      views: new RecruitingViews(services, store, deps.core),
+      views,
+      setup: new OpeningSetupService(context, store, views),
+      assessments,
     }).route('/mailbox', mailboxes?.routes() ?? unavailableMailboxRoutes()),
     publicRoutes: createPublicRecruitingApi({
       services,
@@ -135,8 +142,12 @@ export function createRecruitingModule(deps: RecruitingModuleDeps) {
       return () => clearInterval(timer)
     },
     startScreening(intervalMs = 60_000) {
-      screenSoon()
-      const timer = setInterval(screenSoon, intervalMs)
+      const tick = () => {
+        screenSoon()
+        assessments.checkSoon()
+      }
+      tick()
+      const timer = setInterval(tick, intervalMs)
       timer.unref()
       return () => clearInterval(timer)
     },

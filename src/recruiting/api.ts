@@ -13,7 +13,9 @@ import { TrialProviderError } from './channels/trials.js'
 import { inboundMessages, signatureIsValid, type WhatsAppConfig, WhatsAppError } from './channels/whatsapp.js'
 import { RecruitingError, viewerReader } from './context.js'
 import { CalendarUnavailableError, ChannelUnavailableError, TrialUnavailableError } from './ports.js'
+import type { AssessmentsService } from './assessments.js'
 import type { RecruitingServices } from './services.js'
+import type { OpeningSetupService } from './setup.js'
 import type { RecruitingStore, StageCount } from './store.js'
 import {
   type Application,
@@ -29,6 +31,8 @@ export type RecruitingApiDeps = {
   store: RecruitingStore
   core: CoreStore
   views: RecruitingViews
+  setup: OpeningSetupService
+  assessments: AssessmentsService
 }
 
 const errorStatus: Record<RecruitingError['code'], ContentfulStatusCode> = {
@@ -38,6 +42,7 @@ const errorStatus: Record<RecruitingError['code'], ContentfulStatusCode> = {
   invalid_input: 400,
   duplicate: 409,
   no_slot: 409,
+  unprocessable: 422,
 }
 
 function handleError(error: unknown) {
@@ -83,6 +88,8 @@ const trialSchema = z.object({
   minScore: z.number().min(0).max(10).nullable().default(7),
 })
 const askSchema = z.object({ text: z.string().trim().min(3).max(2000) })
+const passRuleSchema = z.object({ rule: z.string().trim().min(1).max(200) })
+const setupTestSchema = z.object({ sample: z.number().int().min(1).max(200).default(40) })
 const choiceSchema = z.object({ optionId: z.string().min(1).max(60) })
 const restoreSchema = z.object({ stage: z.string().min(1), reason: z.string().trim().min(3).max(2000) })
 const teachSchema = z.object({
@@ -176,7 +183,14 @@ const applicationCard = (
   createdAt: application.createdAt,
 })
 
-export function createRecruitingApi({ services, store, core, views }: RecruitingApiDeps): Hono<AuthEnv> {
+export function createRecruitingApi({
+  services,
+  store,
+  core,
+  views,
+  setup,
+  assessments,
+}: RecruitingApiDeps): Hono<AuthEnv> {
   const api = new Hono<AuthEnv>()
   api.use('*', bodyLimit({ maxSize: 256 * 1024 }))
 
@@ -244,7 +258,23 @@ export function createRecruitingApi({ services, store, core, views }: Recruiting
 
   api.get('/openings/:id', async (c) => c.json(await views.detail(viewerOf(c), c.req.param('id'))))
 
-  api.get('/openings/:id/setup', async (c) => c.json(await views.setup(viewerOf(c), c.req.param('id'))))
+  api.get('/openings/:id/setup', async (c) => c.json(await setup.view(viewerOf(c), c.req.param('id'))))
+
+  api.post('/openings/:id/setup/stages/:stageId/pass-rule', async (c) => {
+    const { rule } = passRuleSchema.parse(await c.req.json())
+    return c.json(await setup.setPassRule(viewerOf(c), c.req.param('id'), c.req.param('stageId'), rule))
+  })
+
+  api.post('/openings/:id/setup/test', async (c) => {
+    const { sample } = setupTestSchema.parse(await c.req.json().catch(() => ({})))
+    return c.json(await setup.test(viewerOf(c), c.req.param('id'), sample))
+  })
+
+  api.post('/openings/:id/setup/publish', async (c) =>
+    c.json(await setup.publish(viewerOf(c), c.req.param('id'))),
+  )
+
+  api.get('/assessments', async (c) => c.json(await assessments.list(viewerOf(c))))
 
   api.get('/openings/:id/draft', async (c) => {
     const opening = await services.context.requireOpening(viewerOf(c), c.req.param('id'))

@@ -14,7 +14,14 @@ import type { Application, Candidate, Opening } from './types.js'
 
 export class RecruitingError extends Error {
   constructor(
-    readonly code: 'not_found' | 'forbidden' | 'invalid_state' | 'invalid_input' | 'duplicate' | 'no_slot',
+    readonly code:
+      | 'not_found'
+      | 'forbidden'
+      | 'invalid_state'
+      | 'invalid_input'
+      | 'unprocessable'
+      | 'duplicate'
+      | 'no_slot',
     message: string,
   ) {
     super(message)

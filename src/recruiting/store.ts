@@ -943,4 +943,61 @@ export class RecruitingStore {
     )
     return rows[0] ? trialFromRow(rows[0]) : undefined
   }
+
+  async getSetupDraft(openingId: string): Promise<unknown> {
+    const { rows } = await this.pool.query<{ setup_draft: unknown }>(
+      'SELECT setup_draft FROM recruiting_openings WHERE id = $1',
+      [openingId],
+    )
+    return rows[0]?.setup_draft ?? null
+  }
+
+  async setSetupDraft(openingId: string, draft: unknown): Promise<void> {
+    await this.pool.query('UPDATE recruiting_openings SET setup_draft = $2, updated_at = now() WHERE id = $1', [
+      openingId,
+      draft === null ? null : JSON.stringify(draft),
+    ])
+  }
+
+  async publishSetup(openingId: string, stages: Stage[]): Promise<void> {
+    await this.pool.query(
+      'UPDATE recruiting_openings SET stages = $2, setup_draft = NULL, updated_at = now() WHERE id = $1',
+      [openingId, JSON.stringify(stages)],
+    )
+  }
+
+  async assessmentChecks(openingIds: string[]): Promise<Map<string, unknown>> {
+    const { rows } = await this.pool.query<{ id: string; assessment_check: unknown }>(
+      'SELECT id, assessment_check FROM recruiting_openings WHERE id = ANY($1) AND assessment_check IS NOT NULL',
+      [openingIds],
+    )
+    return new Map(rows.map((row) => [row.id, row.assessment_check]))
+  }
+
+  async setAssessmentCheck(openingId: string, check: unknown): Promise<void> {
+    await this.pool.query('UPDATE recruiting_openings SET assessment_check = $2 WHERE id = $1', [
+      openingId,
+      JSON.stringify(check),
+    ])
+  }
+
+  async assessmentStats(
+    openingIds: string[],
+    since: Date,
+  ): Promise<Map<string, { taken: number; averageScore: number | null }>> {
+    const { rows } = await this.pool.query<{ opening_id: string; taken: string; average: string | null }>(
+      `SELECT opening_id, count(*) FILTER (WHERE created_at >= $2) AS taken, avg(score) AS average
+       FROM recruiting_applications WHERE opening_id = ANY($1) GROUP BY opening_id`,
+      [openingIds, since],
+    )
+    return new Map(
+      rows.map((row) => [
+        row.opening_id,
+        {
+          taken: Number(row.taken),
+          averageScore: row.average === null ? null : Math.round(Number(row.average) * 10) / 10,
+        },
+      ]),
+    )
+  }
 }
