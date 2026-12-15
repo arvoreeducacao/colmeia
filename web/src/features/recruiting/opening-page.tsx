@@ -62,7 +62,7 @@ export function exitsLine(exits: OpeningDetail['exits']): string[] {
   return right ? [left, right] : [left]
 }
 
-function Actor({ actor }: { actor: StageActor }) {
+export function Actor({ actor }: { actor: StageActor }) {
   if (actor.type === 'agent') {
     return (
       <span className="rc-actor">

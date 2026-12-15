@@ -75,6 +75,32 @@ describe('http recruiting client', () => {
   })
 })
 
+describe('http recruiting client setup writes', () => {
+  it('posts setup changes and validates the setup it gets back', async () => {
+    const setup = buildExampleData(now).setups[0]
+    const fetchFn = vi.fn(async () => jsonResponse(setup))
+    const client = createHttpRecruitingClient(fetchFn, '/base')
+    expect((await client.setPassRule('o/1', 's/1', 'nota 8 ou mais')).title).toBe('SDR Júnior')
+    await client.testOpeningSetup('o/1', 40)
+    await client.publishOpeningSetup('o/1')
+    const calls = fetchFn.mock.calls as unknown as [string, RequestInit][]
+    expect(calls.map(([path]) => path)).toEqual([
+      '/base/openings/o%2F1/setup/stages/s%2F1/pass-rule',
+      '/base/openings/o%2F1/setup/test',
+      '/base/openings/o%2F1/setup/publish',
+    ])
+    expect(calls.every(([, init]) => init.method === 'POST')).toBe(true)
+    expect(JSON.parse(String(calls[0]?.[1].body))).toEqual({ rule: 'nota 8 ou mais' })
+    expect(JSON.parse(String(calls[1]?.[1].body))).toEqual({ sample: 40 })
+    expect(calls[0]?.[1].headers).toMatchObject({ 'content-type': 'application/json' })
+  })
+
+  it('rejects a setup response that breaks the schema', async () => {
+    const fetchFn = vi.fn(async () => jsonResponse({ openingId: 'nope' }))
+    await expect(createHttpRecruitingClient(fetchFn).publishOpeningSetup('o')).rejects.toThrow()
+  })
+})
+
 describe('mock recruiting client', () => {
   const client = () => createMockRecruitingClient({ now: () => now })
 
@@ -158,5 +184,46 @@ describe('mock recruiting client', () => {
     const first = await mock.getOpening(exampleIds.sdrOpening)
     first.title = 'changed'
     expect((await mock.getOpening(exampleIds.sdrOpening)).title).toBe('SDR Júnior')
+  })
+
+  it('changes a pass rule in the draft and records the change once', async () => {
+    const mock = client()
+    const before = await mock.getOpeningSetup(exampleIds.sdrOpening)
+    expect(before.draftChanges).toBe(2)
+    const changed = await mock.setPassRule(exampleIds.sdrOpening, 'ai-test', 'nota 8 ou mais')
+    expect(changed.stages.find((s) => s.id === 'ai-test')?.passRule.current).toBe('nota 8 ou mais')
+    expect(changed.changes.at(-1)).toEqual({
+      label: 'Prova de IA · para passar',
+      before: 'nota 7 ou mais',
+      after: 'nota 8 ou mais',
+    })
+    expect(changed.draftChanges).toBe(3)
+    expect(changed.test).toBeNull()
+    const again = await mock.setPassRule(exampleIds.sdrOpening, 'ai-test', 'nota 6 ou mais')
+    expect(again.changes.at(-1)?.before).toBe('nota 7 ou mais')
+    expect(again.draftChanges).toBe(3)
+    const back = await mock.setPassRule(exampleIds.sdrOpening, 'ai-test', 'nota 7 ou mais')
+    expect(back.draftChanges).toBe(2)
+  })
+
+  it('refuses an unknown stage or a rule outside the options', async () => {
+    const mock = client()
+    await expect(mock.setPassRule(exampleIds.sdrOpening, 'nope', 'nota 7 ou mais')).rejects.toMatchObject({
+      status: 404,
+    })
+    await expect(mock.setPassRule(exampleIds.sdrOpening, 'ai-test', 'nota 10')).rejects.toMatchObject({
+      status: 422,
+    })
+  })
+
+  it('tests and publishes a draft, and refuses both without one', async () => {
+    const mock = client()
+    const tested = await mock.testOpeningSetup(exampleIds.sdrOpening, 40)
+    expect(tested.test).toMatchObject({ done: 40, total: 40, flipped: 3 })
+    const published = await mock.publishOpeningSetup(exampleIds.sdrOpening)
+    expect(published).toMatchObject({ draftChanges: null, changes: [], test: null })
+    await expect(mock.publishOpeningSetup(exampleIds.sdrOpening)).rejects.toMatchObject({ status: 409 })
+    await expect(mock.testOpeningSetup(exampleIds.sdrOpening, 40)).rejects.toMatchObject({ status: 409 })
+    expect((await mock.getOpeningSetup(exampleIds.sdrOpening)).draftChanges).toBeNull()
   })
 })
