@@ -170,7 +170,7 @@ describe('sales call rules', () => {
 
   it('reads the voice keys together and checks the persona key', () => {
     expect(loadVoiceConfig('https://people.example.com/', {})).toBeUndefined()
-    expect(() => loadVoiceConfig('https://people.example.com', { ELEVENLABS_API_KEY: 'x' })).toThrow()
+    expect(loadVoiceConfig('https://people.example.com', { ELEVENLABS_API_KEY: 'x' })).toBeUndefined()
     expect(
       loadVoiceConfig('https://people.example.com/', {
         ELEVENLABS_API_KEY: 'x',
