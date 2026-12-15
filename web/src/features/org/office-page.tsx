@@ -1,5 +1,5 @@
 import { CaretRight, Door, MagnifyingGlass, MapTrifold, PencilSimple } from '@phosphor-icons/react'
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Link } from 'react-router'
 import type { OfficeMap } from '../../../../src/org/office.js'
 import { useResource } from '../../api/use-resource.js'
@@ -10,11 +10,14 @@ import { Avatar } from '../../ui/avatar.js'
 import { ButtonLink } from '../../ui/button.js'
 import { EmptyState } from '../../ui/empty-state.js'
 import { ResourceView } from '../../ui/resource-view.js'
-import { FloorPlan, roomDetails } from './floor-plan.js'
+import { DeskCard, FreeDesks, MyDeskSummary, MyDeskToast } from './desk-card.js'
+import { type DeskPicking, FloorPlan, roomDetails } from './floor-plan.js'
 import { loadOfficeMap } from './load-office-map.js'
 import { canEditPlan, planEditorPath } from './plan-access.js'
 import { messages } from './messages.js'
+import type { OfficeViewer } from './my-desk.js'
 import { PlanViewport } from './plan-viewport.js'
+import { type MyDeskDeps, useMyDesk, useOfficeViewer } from './use-my-desk.js'
 import {
   findSeat,
   floorStats,
@@ -99,19 +102,35 @@ function EditPlanLink() {
 }
 
 export function OfficeContent({
-  map,
-  viewerId,
+  map: loaded,
+  viewer,
   canEdit = false,
+  deps,
 }: {
   map: OfficeMap
-  viewerId?: string
+  viewer?: OfficeViewer
   canEdit?: boolean
+  deps?: MyDeskDeps
 }) {
+  const desk = useMyDesk(loaded, viewer, deps)
+  const { map } = desk
+  const viewerId = viewer?.person.id
   const [floorId, setFloorId] = useState(
-    () => (viewerId ? findSeat(map, viewerId)?.floor.id : undefined) ?? map.floors[0]?.id,
+    () => (viewerId ? findSeat(loaded, viewerId)?.floor.id : undefined) ?? loaded.floors[0]?.id,
   )
   const [query, setQuery] = useState('')
   const [selection, setSelection] = useState<OfficeSelection | null>(null)
+  const [fromList, setFromList] = useState(false)
+  const picking = useMemo<DeskPicking>(
+    () => ({
+      viewerId,
+      onPick: (deskId) => {
+        setFromList(false)
+        setSelection(deskId ? { kind: 'desk', id: deskId } : null)
+      },
+    }),
+    [viewerId],
+  )
   const floor = map.floors.find((candidate) => candidate.id === floorId) ?? map.floors[0]
   const searching = query.trim().length > 0
   const results = searchOffice(map, query)
@@ -142,7 +161,15 @@ export function OfficeContent({
   }
   const roomResults: OfficeResult[] = floor.rooms.map((room) => ({ kind: 'room', floor, room }))
   const { desks, taken } = floorStats(floor)
-  const hasReserved = floor.islands.some((island) => island.desks.some((desk) => desk.note && !desk.person))
+  const floorDesks = floor.islands.flatMap((island) => island.desks)
+  const hasReserved = floorDesks.some((item) => !item.person && (item.arriving || item.note?.trim()))
+  const hasMine = Boolean(viewerId && floorDesks.some((item) => item.person?.id === viewerId))
+  const selectedDeskId =
+    selection?.kind === 'desk' && floorDesks.some((item) => item.id === selection.id) ? selection.id : null
+  const showDesk = (deskId: string, nextFloorId: string) => {
+    setFloorId(nextFloorId)
+    setSelection({ kind: 'desk', id: deskId })
+  }
 
   return (
     <>
@@ -188,6 +215,9 @@ export function OfficeContent({
           <p className="e-visually-hidden" role="status">
             {searching ? plural(results.length, text.results) : ''}
           </p>
+          {viewer && !searching ? (
+            <MyDeskSummary map={map} viewer={viewer} desk={desk} onShow={showDesk} />
+          ) : null}
           {searching ? (
             results.length > 0 ? (
               <ul className="office-list">
@@ -230,12 +260,35 @@ export function OfficeContent({
                   {interpolate(plural(taken, text.desksTaken), { total: String(desks) })}
                 </span>
               </h2>
+              <FreeDesks
+                floor={floor}
+                selectedId={selectedDeskId}
+                onPick={(deskId) => {
+                  setFromList(true)
+                  setSelection({ kind: 'desk', id: deskId })
+                }}
+              />
             </>
           )}
         </aside>
         <div className="office-main">
-          <PlanViewport key={floor.id} label={text.planScroll}>
-            <FloorPlan floor={floor} selection={selection} />
+          <PlanViewport
+            key={floor.id}
+            label={text.planPick}
+            overlay={
+              selectedDeskId ? (
+                <DeskCard
+                  key={selectedDeskId}
+                  deskId={selectedDeskId}
+                  viewer={viewer}
+                  desk={desk}
+                  focusOnOpen={fromList}
+                  onClose={() => setSelection(null)}
+                />
+              ) : null
+            }
+          >
+            <FloorPlan floor={floor} selection={selection} picking={picking} />
           </PlanViewport>
           <ul className="office-legend" aria-label={text.legend.label}>
             <li>
@@ -252,6 +305,12 @@ export function OfficeContent({
                 {text.legend.reserved}
               </li>
             ) : null}
+            {hasMine ? (
+              <li>
+                <span className="office-key is-mine" aria-hidden="true" />
+                {text.legend.mine}
+              </li>
+            ) : null}
             <li>
               <span className="office-key is-selected" aria-hidden="true" />
               {text.legend.selected}
@@ -259,15 +318,17 @@ export function OfficeContent({
           </ul>
         </div>
       </div>
+      <MyDeskToast desk={desk} />
     </>
   )
 }
 
 export function OfficePage() {
   const session = useSession()
+  const viewer = useOfficeViewer()
   const map = useResource(loadOfficeMap)
   if (map.status === 'ready')
-    return <OfficeContent map={map.data} viewerId={session.person.id} canEdit={canEditPlan(session)} />
+    return <OfficeContent map={map.data} viewer={viewer} canEdit={canEditPlan(session)} />
   return (
     <>
       <PageHeader title={text.title} />

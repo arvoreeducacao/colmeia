@@ -1,12 +1,15 @@
-import { type ReactNode, useId } from 'react'
+import { type KeyboardEvent, type ReactNode, useEffect, useId, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import type { ChairSide, MapDesk, MapFloor, Room, Zone } from '../../../../src/org/office.js'
 import { initials, interpolate, plural } from '../../i18n/format.js'
 import { messages } from './messages.js'
+import { arrowDirections, deskStatus, nearestDesk } from './my-desk.js'
 import type { OfficeSelection } from './office-search.js'
 import { floorStats } from './office-search.js'
 import { shortName } from './search.js'
 
 const text = messages.office
+const pickText = messages.office.myDesk.desk
 
 const deskHeight = 32
 const chairGap = 12
@@ -192,22 +195,46 @@ function chairAt(desk: MapDesk, side: ChairSide): { cx: number; cy: number } {
   return { cx: desk.x + desk.width + chairGap, cy: centerY }
 }
 
-export function deskTitle(desk: MapDesk): string {
+export function deskTitle(desk: MapDesk, viewerId?: string): string {
   const label = interpolate(text.deskTitle, { label: desk.label })
-  if (desk.person) return `${label} · ${desk.person.name}`
-  if (desk.note) return `${label} · ${interpolate(text.reservedFor, { note: desk.note })}`
+  const status = deskStatus(desk, viewerId)
+  if (status.kind === 'mine') return `${label} · ${text.mineDesk}`
+  if (status.kind === 'taken') return `${label} · ${status.person.name}`
+  if (status.kind === 'arriving') return `${label} · ${text.arrivingDesk}`
+  if (status.kind === 'reserved') return `${label} · ${interpolate(text.reservedFor, { note: status.note })}`
   return `${label} · ${text.freeDesk}`
 }
 
-function DeskShape({ desk, selected }: { desk: MapDesk; selected: boolean }) {
+export function deskName(desk: MapDesk, viewerId?: string): string {
+  const status = deskStatus(desk, viewerId)
+  const label = desk.label
+  if (status.kind === 'mine') return interpolate(pickText.mine, { label })
+  if (status.kind === 'taken') return interpolate(pickText.taken, { label, name: status.person.name })
+  if (status.kind === 'arriving') return interpolate(pickText.arriving, { label })
+  if (status.kind === 'reserved') return interpolate(pickText.reserved, { label, note: status.note })
+  return interpolate(pickText.free, { label })
+}
+
+function DeskShape({
+  desk,
+  selected,
+  viewerId,
+  titled,
+}: {
+  desk: MapDesk
+  selected: boolean
+  viewerId?: string
+  titled: boolean
+}) {
   const centerX = desk.x + desk.width / 2
   const centerY = desk.y + deskHeight / 2
-  const reserved = !desk.person && desk.note
+  const status = deskStatus(desk, viewerId)
+  const reserved = status.kind === 'reserved' || status.kind === 'arriving'
   return (
     <g
-      className={`plan-desk${desk.person ? ' is-taken' : ''}${reserved ? ' is-reserved' : ''}${selected ? ' is-selected' : ''}`}
+      className={`plan-desk${desk.person ? ' is-taken' : ''}${reserved ? ' is-reserved' : ''}${status.kind === 'mine' ? ' is-mine' : ''}${selected ? ' is-selected' : ''}`}
     >
-      <title>{deskTitle(desk)}</title>
+      {titled ? <title>{deskTitle(desk, viewerId)}</title> : null}
       <circle className="plan-chair" {...chairAt(desk, desk.chair)} r={8} />
       <rect className="plan-desk-box" x={desk.x} y={desk.y} width={desk.width} height={deskHeight} rx={3} />
       {desk.person ? (
@@ -241,6 +268,106 @@ function SeatPill({ desk, lastRowY }: { desk: MapDesk; lastRowY: number }) {
       <text x={centerX} y={pillY + 14} textAnchor="middle">
         {label}
       </text>
+    </g>
+  )
+}
+
+export type DeskPicking = {
+  viewerId?: string
+  onPick: (deskId: string | null) => void
+}
+
+type DeskTip = { deskId: string; x: number; y: number }
+
+function firstDesk(desks: readonly MapDesk[]): MapDesk | undefined {
+  return [...desks].sort((a, b) => a.y - b.y || a.x - b.x)[0]
+}
+
+function PickLayer({
+  floor,
+  selectedId,
+  picking,
+}: {
+  floor: MapFloor
+  selectedId: string | null
+  picking: DeskPicking
+}) {
+  const desks = floor.islands.flatMap((island) => island.desks)
+  const [focusId, setFocusId] = useState<string | null>(null)
+  const [tip, setTip] = useState<DeskTip | null>(null)
+  const buttons = useRef(new Map<string, HTMLButtonElement>())
+  const onFloor = (id: string | null | undefined) => (id && desks.some((desk) => desk.id === id) ? id : null)
+  const mine = desks.find((desk) => picking.viewerId && desk.person?.id === picking.viewerId)
+  const tabbable = onFloor(focusId) ?? onFloor(selectedId) ?? mine?.id ?? firstDesk(desks)?.id ?? null
+  const tipped = tip ? desks.find((desk) => desk.id === tip.deskId) : undefined
+
+  useEffect(() => {
+    if (!tip) return
+    const hide = () => setTip(null)
+    window.addEventListener('scroll', hide, true)
+    window.addEventListener('resize', hide)
+    return () => {
+      window.removeEventListener('scroll', hide, true)
+      window.removeEventListener('resize', hide)
+    }
+  }, [tip])
+
+  const showTip = (desk: MapDesk, element: HTMLElement) => {
+    const box = element.getBoundingClientRect()
+    setTip({ deskId: desk.id, x: box.left + box.width / 2, y: box.top })
+  }
+  const hideTip = (desk: MapDesk) => setTip((current) => (current?.deskId === desk.id ? null : current))
+
+  const keys = (event: KeyboardEvent<HTMLButtonElement>, desk: MapDesk) => {
+    if (event.key === 'Escape' && selectedId) {
+      event.preventDefault()
+      picking.onPick(null)
+      return
+    }
+    const direction = arrowDirections[event.key]
+    if (!direction) return
+    event.preventDefault()
+    const next = nearestDesk(desks, desk, direction)
+    if (!next) return
+    setFocusId(next.id)
+    buttons.current.get(next.id)?.focus()
+  }
+
+  return (
+    <g className="plan-pick">
+      {desks.map((desk) => (
+        <foreignObject key={desk.id} x={desk.x} y={desk.y} width={desk.width} height={deskHeight}>
+          <button
+            type="button"
+            className="plan-pick-desk"
+            ref={(node) => {
+              if (node) buttons.current.set(desk.id, node)
+              else buttons.current.delete(desk.id)
+            }}
+            data-desk-id={desk.id}
+            aria-label={deskName(desk, picking.viewerId)}
+            aria-pressed={desk.id === selectedId}
+            tabIndex={desk.id === tabbable ? 0 : -1}
+            onClick={() => picking.onPick(desk.id)}
+            onKeyDown={(event) => keys(event, desk)}
+            onFocus={(event) => {
+              setFocusId(desk.id)
+              showTip(desk, event.currentTarget)
+            }}
+            onBlur={() => hideTip(desk)}
+            onPointerEnter={(event) => showTip(desk, event.currentTarget)}
+            onPointerLeave={() => hideTip(desk)}
+          />
+        </foreignObject>
+      ))}
+      {tip && tipped
+        ? createPortal(
+            <div className="plan-tip" style={{ left: tip.x, top: tip.y }}>
+              {deskTitle(tipped, picking.viewerId)}
+            </div>,
+            document.body,
+          )
+        : null}
     </g>
   )
 }
@@ -281,10 +408,12 @@ export function planBounds(floor: MapFloor): PlanBounds {
 export function FloorPlan({
   floor,
   selection,
+  picking,
   children,
 }: {
   floor: MapFloor
   selection: OfficeSelection | null
+  picking?: DeskPicking
   children?: ReactNode
 }) {
   const id = useId().replace(/[^\w-]/g, '')
@@ -297,11 +426,12 @@ export function FloorPlan({
       : undefined
   const selectedDesk = selectedIsland?.desks.find((desk) => desk.id === selection?.id)
   const bounds = planBounds(floor)
+  const interactive = Boolean(picking || children)
   return (
     <svg
       className="plan"
       viewBox={`${bounds.x} ${bounds.y} ${bounds.width} ${bounds.height}`}
-      role="img"
+      role={interactive ? 'group' : 'img'}
       aria-labelledby={titleId}
       aria-describedby={descriptionId}
     >
@@ -312,45 +442,54 @@ export function FloorPlan({
           <line className="plan-hatch" x1={0} y1={0} x2={0} y2={8} />
         </pattern>
       </defs>
-      <rect
-        className="plan-wall"
-        x={wall}
-        y={wall}
-        width={floor.width - wall * 2}
-        height={floor.height - wall * 2}
-        rx={4}
-      />
-      <Windows floor={floor} />
-      {floor.zones.map((zone) => (
-        <ZoneShape key={zone.id} zone={zone} hatch={hatch} />
-      ))}
-      {floor.rooms.map((room) => (
-        <RoomShape
-          key={room.id}
-          room={room}
-          selected={selection?.kind === 'room' && selection.id === room.id}
+      <g className="plan-drawing" aria-hidden={interactive || undefined}>
+        <rect
+          className="plan-wall"
+          x={wall}
+          y={wall}
+          width={floor.width - wall * 2}
+          height={floor.height - wall * 2}
+          rx={4}
         />
-      ))}
-      {floor.islands.map((island) => {
-        const top = Math.min(...island.desks.map((desk) => desk.y))
-        const left = Math.min(...island.desks.map((desk) => desk.x))
-        const chairsAbove = island.desks.some((desk) => desk.y === top && desk.chair === 'up')
-        return (
-          <g key={island.id}>
-            {island.label && island.desks.length > 0 ? (
-              <text className="plan-island" x={left} y={top - (chairsAbove ? 30 : 10)}>
-                {island.label}
-              </text>
-            ) : null}
-            {island.desks.map((desk) => (
-              <DeskShape key={desk.id} desk={desk} selected={selectedDesk?.id === desk.id} />
-            ))}
-          </g>
-        )
-      })}
-      {selectedIsland && selectedDesk ? (
-        <SeatPill desk={selectedDesk} lastRowY={Math.max(...selectedIsland.desks.map((desk) => desk.y))} />
-      ) : null}
+        <Windows floor={floor} />
+        {floor.zones.map((zone) => (
+          <ZoneShape key={zone.id} zone={zone} hatch={hatch} />
+        ))}
+        {floor.rooms.map((room) => (
+          <RoomShape
+            key={room.id}
+            room={room}
+            selected={selection?.kind === 'room' && selection.id === room.id}
+          />
+        ))}
+        {floor.islands.map((island) => {
+          const top = Math.min(...island.desks.map((desk) => desk.y))
+          const left = Math.min(...island.desks.map((desk) => desk.x))
+          const chairsAbove = island.desks.some((desk) => desk.y === top && desk.chair === 'up')
+          return (
+            <g key={island.id}>
+              {island.label && island.desks.length > 0 ? (
+                <text className="plan-island" x={left} y={top - (chairsAbove ? 30 : 10)}>
+                  {island.label}
+                </text>
+              ) : null}
+              {island.desks.map((desk) => (
+                <DeskShape
+                  key={desk.id}
+                  desk={desk}
+                  selected={selectedDesk?.id === desk.id}
+                  viewerId={picking?.viewerId}
+                  titled={!picking}
+                />
+              ))}
+            </g>
+          )
+        })}
+        {selectedIsland && selectedDesk ? (
+          <SeatPill desk={selectedDesk} lastRowY={Math.max(...selectedIsland.desks.map((desk) => desk.y))} />
+        ) : null}
+      </g>
+      {picking ? <PickLayer floor={floor} selectedId={selectedDesk?.id ?? null} picking={picking} /> : null}
       {children}
     </svg>
   )

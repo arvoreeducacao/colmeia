@@ -596,16 +596,16 @@
   font-weight: 600;
 }
 
-.tc-desk-plan {
-  overflow: auto;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: var(--card);
-  padding: 8px;
+.tc-desk-floors {
+  margin: 0 0 0 auto;
+  border: none;
 }
 
-.tc-desk-plan .plan {
-  height: auto;
+.tc-desk-foot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
 }
 
 @media (max-width: 1000px) {

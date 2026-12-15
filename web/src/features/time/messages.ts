@@ -33,8 +33,12 @@ export const messages = {
     floorToday: '{floor} hoje',
     yourDesk: 'sua mesa é a {label}',
     noDesk: 'Você ainda não tem mesa fixa',
-    noDeskText: 'Gente define as mesas. Veja quem senta onde no mapa do escritório.',
+    noDeskText: 'Escolha uma mesa livre na planta e toque em Sentar aqui.',
     openOffice: 'Ver o escritório',
+    noPlan: {
+      title: 'O escritório ainda não tem planta',
+      text: 'As mesas aparecem aqui assim que o time de Gente desenhar a planta.',
+    },
     loadError: 'Não conseguimos carregar a planta do escritório.',
   },
   mirror: {
