@@ -1,0 +1,374 @@
+import type { Person, Viewer } from '../core/types.js'
+import {
+  type AccessPackage,
+  type AccessSystem,
+  type AccessTask,
+  type CellState,
+  cellState,
+  type PackageItem,
+  planReconcile,
+  type ReconcilePlan,
+  type TaskReason,
+} from './model.js'
+import type { AccessPeopleSource, TimelineWriter } from './ports.js'
+import type { AccessRepository } from './repository.js'
+
+export type AccessErrorCode = 'forbidden' | 'not_found' | 'not_open' | 'unknown_system' | 'unknown_person'
+
+export class AccessError extends Error {
+  constructor(readonly code: AccessErrorCode) {
+    super(code)
+  }
+}
+
+export type PersonNote =
+  | { kind: 'left'; date: string | null }
+  | { kind: 'joining'; date: string }
+  | { kind: 'moved'; fromPositionId: string | null; toPositionId: string | null }
+
+export type AccessBoardRow = {
+  id: string
+  name: string
+  positionId: string | null
+  teamId: string | null
+  status: Person['status']
+  note: PersonNote | null
+  cells: Record<string, CellState>
+  tasks: Record<string, string>
+}
+
+export type AccessBoard = {
+  systems: AccessSystem[]
+  positions: { id: string; title: string }[]
+  packages: AccessPackage[]
+  people: AccessBoardRow[]
+  leftovers: {
+    taskIds: string[]
+    people: {
+      id: string
+      name: string
+      reason: Extract<TaskReason, 'offboarded' | 'position_changed' | 'package_changed'>
+    }[]
+  }
+  pendingGrants: number
+}
+
+const managerRoles = new Set(['people_team', 'admin'])
+
+export function canManageAccess(viewer: Viewer): boolean {
+  return viewer.roles.some((role) => managerRoles.has(role))
+}
+
+const systemSummary = (action: 'grant' | 'revoke', system: string) =>
+  action === 'grant' ? `Acesso ao ${system} liberado` : `Acesso ao ${system} retirado`
+
+export class AccessService {
+  private readonly queues = new Map<string, Promise<unknown>>()
+
+  constructor(
+    private readonly deps: {
+      repository: AccessRepository
+      people: AccessPeopleSource
+      timeline: TimelineWriter
+      now?: () => Date
+      newId?: () => string
+    },
+  ) {}
+
+  private now() {
+    return (this.deps.now ?? (() => new Date()))()
+  }
+
+  private newId() {
+    return (this.deps.newId ?? (() => crypto.randomUUID()))()
+  }
+
+  private guard(viewer: Viewer) {
+    if (!canManageAccess(viewer)) throw new AccessError('forbidden')
+  }
+
+  private serial<T>(key: string, work: () => Promise<T>): Promise<T> {
+    const previous = this.queues.get(key) ?? Promise.resolve()
+    const next = previous.then(work, work)
+    const settled = next.catch(() => undefined)
+    this.queues.set(key, settled)
+    void settled.then(() => {
+      if (this.queues.get(key) === settled) this.queues.delete(key)
+    })
+    return next
+  }
+
+  private async packageMap() {
+    return new Map((await this.deps.repository.listPackages()).map((item) => [item.positionId, item]))
+  }
+
+  reconcile(person: Person): Promise<ReconcilePlan> {
+    return this.serial(person.id, async () => {
+      const { repository } = this.deps
+      const plan = planReconcile({
+        person,
+        packages: await this.packageMap(),
+        grants: await repository.listGrants(person.id),
+        openTasks: await repository.listTasks({ personId: person.id, status: 'open' }),
+      })
+      const at = this.now().toISOString()
+      for (const id of plan.dismiss) {
+        const task = await repository.getTask(id)
+        if (task?.status === 'open') {
+          await repository.saveTask({ ...task, status: 'dismissed', closedAt: at, closedBy: null })
+        }
+      }
+      for (const draft of plan.open) {
+        await repository.saveTask({
+          ...draft,
+          id: this.newId(),
+          status: 'open',
+          createdAt: at,
+          closedAt: null,
+          closedBy: null,
+        })
+      }
+      return plan
+    })
+  }
+
+  async reconcileAll(): Promise<number> {
+    let opened = 0
+    for (const person of await this.deps.people.listPeople()) {
+      opened += (await this.reconcile(person)).open.length
+    }
+    return opened
+  }
+
+  async board(viewer: Viewer): Promise<AccessBoard> {
+    this.guard(viewer)
+    const { repository, people } = this.deps
+    const [everyone, positions, systems, packages, grants, openTasks] = await Promise.all([
+      people.listPeople(),
+      people.listPositions(),
+      repository.listSystems(),
+      repository.listPackages(),
+      repository.listGrants(),
+      repository.listTasks({ status: 'open' }),
+    ])
+    const sortedSystems = [...systems].sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'))
+    const today = this.now().toISOString().slice(0, 10)
+    const rows = everyone
+      .filter(
+        (person) =>
+          person.status !== 'offboarded' ||
+          grants.some((grant) => grant.personId === person.id && grant.status === 'active') ||
+          openTasks.some((task) => task.personId === person.id),
+      )
+      .map((person): AccessBoardRow => {
+        const tasks = openTasks.filter((task) => task.personId === person.id)
+        const cells: Record<string, CellState> = {}
+        const taskIds: Record<string, string> = {}
+        for (const system of sortedSystems) {
+          cells[system.id] = cellState(person.id, system.id, grants, tasks)
+          const task = tasks.find((item) => item.systemId === system.id)
+          if (task) taskIds[system.id] = task.id
+        }
+        return {
+          id: person.id,
+          name: person.preferredName ?? person.name,
+          positionId: person.positionId,
+          teamId: person.teamId,
+          status: person.status,
+          note: noteFor(person, tasks, today),
+          cells,
+          tasks: taskIds,
+        }
+      })
+      .sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name, 'pt-BR'))
+    const revokes = openTasks.filter((task) => task.action === 'revoke' && task.reason !== 'requested')
+    const leftoverPeople = new Map<string, AccessBoard['leftovers']['people'][number]>()
+    for (const task of revokes) {
+      const person = everyone.find((item) => item.id === task.personId)
+      if (!person || leftoverPeople.has(person.id)) continue
+      leftoverPeople.set(person.id, {
+        id: person.id,
+        name: person.preferredName ?? person.name,
+        reason:
+          task.reason === 'offboarded'
+            ? 'offboarded'
+            : task.reason === 'package_changed'
+              ? 'package_changed'
+              : 'position_changed',
+      })
+    }
+    return {
+      systems: sortedSystems,
+      positions: positions.map((position) => ({ id: position.id, title: position.title })),
+      packages,
+      people: rows,
+      leftovers: {
+        taskIds: revokes.map((task) => task.id),
+        people: [...leftoverPeople.values()].sort((a, b) => a.name.localeCompare(b.name, 'pt-BR')),
+      },
+      pendingGrants: openTasks.filter((task) => task.action === 'grant').length,
+    }
+  }
+
+  async completeTask(viewer: Viewer, taskId: string): Promise<AccessTask> {
+    this.guard(viewer)
+    const task = await this.deps.repository.getTask(taskId)
+    if (!task) throw new AccessError('not_found')
+    return this.serial(task.personId, () => this.close(viewer, taskId))
+  }
+
+  private async close(viewer: Viewer, taskId: string): Promise<AccessTask> {
+    const { repository, timeline } = this.deps
+    const task = await repository.getTask(taskId)
+    if (!task) throw new AccessError('not_found')
+    if (task.status !== 'open') throw new AccessError('not_open')
+    const system = (await repository.listSystems()).find((item) => item.id === task.systemId)
+    if (!system) throw new AccessError('unknown_system')
+    const person = (await this.deps.people.listPeople()).find((item) => item.id === task.personId)
+    const at = this.now().toISOString()
+    const grants = await repository.listGrants(task.personId)
+    const current = grants.find((grant) => grant.systemId === task.systemId && grant.status === 'active')
+    let grantId: string
+    if (task.action === 'grant') {
+      grantId = current?.id ?? this.newId()
+      if (!current) {
+        await repository.saveGrant({
+          id: grantId,
+          personId: task.personId,
+          systemId: task.systemId,
+          scope: task.scope,
+          source: task.reason === 'requested' ? 'manual' : 'package',
+          positionId: person?.positionId ?? null,
+          status: 'active',
+          grantedAt: at,
+          revokedAt: null,
+        })
+      }
+    } else {
+      grantId = current?.id ?? task.id
+      if (current) await repository.saveGrant({ ...current, status: 'revoked', revokedAt: at })
+    }
+    const closed: AccessTask = { ...task, status: 'done', closedAt: at, closedBy: viewer.personId }
+    await repository.saveTask(closed)
+    await timeline.appendEvent({
+      id: task.id,
+      personId: task.personId,
+      type: task.action === 'grant' ? 'access_granted' : 'access_revoked',
+      occurredAt: at,
+      source: 'access',
+      tier: 'general',
+      summary: systemSummary(task.action, system.name),
+      ref: `access:grant:${grantId}`,
+    })
+    return closed
+  }
+
+  async completeLeftovers(viewer: Viewer, taskIds?: readonly string[]): Promise<number> {
+    this.guard(viewer)
+    const open = await this.deps.repository.listTasks({ status: 'open' })
+    const chosen = open.filter(
+      (task) =>
+        task.action === 'revoke' && task.reason !== 'requested' && (!taskIds || taskIds.includes(task.id)),
+    )
+    for (const task of chosen) await this.serial(task.personId, () => this.close(viewer, task.id))
+    return chosen.length
+  }
+
+  async dismissTask(viewer: Viewer, taskId: string): Promise<AccessTask> {
+    this.guard(viewer)
+    const task = await this.deps.repository.getTask(taskId)
+    if (!task) throw new AccessError('not_found')
+    if (task.status !== 'open') throw new AccessError('not_open')
+    const dismissed: AccessTask = {
+      ...task,
+      status: 'dismissed',
+      closedAt: this.now().toISOString(),
+      closedBy: viewer.personId,
+    }
+    await this.deps.repository.saveTask(dismissed)
+    return dismissed
+  }
+
+  async request(
+    viewer: Viewer,
+    input: { personId: string; systemId: string; action: AccessTask['action']; scope?: string | null },
+  ): Promise<AccessTask> {
+    this.guard(viewer)
+    const { repository } = this.deps
+    if (!(await repository.listSystems()).some((system) => system.id === input.systemId)) {
+      throw new AccessError('unknown_system')
+    }
+    if (!(await this.deps.people.listPeople()).some((person) => person.id === input.personId)) {
+      throw new AccessError('unknown_person')
+    }
+    return this.serial(input.personId, async () => {
+      const open = await repository.listTasks({ personId: input.personId, status: 'open' })
+      const existing = open.find((task) => task.systemId === input.systemId)
+      if (existing?.action === input.action) return existing
+      const at = this.now().toISOString()
+      if (existing)
+        await repository.saveTask({
+          ...existing,
+          status: 'dismissed',
+          closedAt: at,
+          closedBy: viewer.personId,
+        })
+      const task: AccessTask = {
+        id: this.newId(),
+        personId: input.personId,
+        systemId: input.systemId,
+        action: input.action,
+        reason: 'requested',
+        scope: input.scope ?? null,
+        fromPositionId: null,
+        status: 'open',
+        createdAt: at,
+        closedAt: null,
+        closedBy: null,
+      }
+      await repository.saveTask(task)
+      return task
+    })
+  }
+
+  async saveSystem(viewer: Viewer, system: AccessSystem): Promise<AccessSystem> {
+    this.guard(viewer)
+    await this.deps.repository.saveSystem(system)
+    return system
+  }
+
+  async savePackage(
+    viewer: Viewer,
+    positionId: string,
+    items: readonly PackageItem[],
+  ): Promise<AccessPackage> {
+    this.guard(viewer)
+    const systems = new Set((await this.deps.repository.listSystems()).map((system) => system.id))
+    if (items.some((item) => !systems.has(item.systemId))) throw new AccessError('unknown_system')
+    const unique = [...new Map(items.map((item) => [item.systemId, item])).values()]
+    const saved: AccessPackage = { positionId, items: unique }
+    await this.deps.repository.savePackage(saved)
+    for (const person of await this.deps.people.listPeople()) {
+      const holdsPackage = (await this.deps.repository.listGrants(person.id)).some(
+        (grant) => grant.source === 'package' && grant.positionId === positionId,
+      )
+      if (person.positionId === positionId || holdsPackage) await this.reconcile(person)
+    }
+    return saved
+  }
+}
+
+function rank(row: AccessBoardRow): number {
+  const states = Object.values(row.cells)
+  if (states.includes('remove')) return 0
+  if (states.includes('add')) return 1
+  return 2
+}
+
+function noteFor(person: Person, tasks: readonly AccessTask[], today: string): PersonNote | null {
+  if (person.status === 'offboarded') return { kind: 'left', date: person.endDate }
+  if (person.startDate && person.startDate > today) return { kind: 'joining', date: person.startDate }
+  const moved = tasks.find((task) => task.reason === 'position_changed' && task.action === 'revoke')
+  if (moved) return { kind: 'moved', fromPositionId: moved.fromPositionId, toPositionId: person.positionId }
+  return null
+}

@@ -1,0 +1,86 @@
+import { type Context, Hono } from 'hono'
+import { z } from 'zod'
+import type { AuthEnv } from '../auth/middleware.js'
+import { AccessError, type AccessErrorCode, type AccessService } from './service.js'
+
+const id = z.string().min(1).max(80)
+const scope = z.string().trim().min(1).max(80).nullable()
+const systemBody = z.object({
+  name: z.string().trim().min(1).max(60),
+  icon: z
+    .string()
+    .regex(/^[a-z0-9-]{1,40}$/)
+    .nullable()
+    .default(null),
+})
+const packageBody = z.object({
+  items: z.array(z.object({ systemId: id, scope: scope.default(null) })).max(60),
+})
+const requestBody = z.object({
+  personId: z.uuid(),
+  systemId: id,
+  action: z.enum(['grant', 'revoke']),
+  scope: scope.optional(),
+})
+const leftoversBody = z.object({ taskIds: z.array(z.string().min(1)).max(500).optional() })
+
+const statusByCode: Record<AccessErrorCode, 403 | 404 | 409 | 422> = {
+  forbidden: 403,
+  not_found: 404,
+  not_open: 409,
+  unknown_system: 422,
+  unknown_person: 422,
+}
+
+async function body<T extends z.ZodType>(c: Context<AuthEnv>, schema: T): Promise<z.infer<T> | undefined> {
+  const raw = await c.req.json().catch(() => undefined)
+  const parsed = schema.safeParse(raw ?? {})
+  return parsed.success ? parsed.data : undefined
+}
+
+export function createAccessRoutes(service: AccessService): Hono<AuthEnv> {
+  const app = new Hono<AuthEnv>()
+
+  app.onError((error, c) => {
+    if (error instanceof AccessError) return c.json({ error: error.code }, statusByCode[error.code])
+    throw error
+  })
+
+  app.get('/board', async (c) => c.json(await service.board(c.get('viewer'))))
+
+  app.post('/tasks', async (c) => {
+    const input = await body(c, requestBody)
+    if (!input) return c.json({ error: 'invalid_body' }, 400)
+    return c.json(await service.request(c.get('viewer'), input), 201)
+  })
+
+  app.post('/tasks/leftovers/done', async (c) => {
+    const input = await body(c, leftoversBody)
+    if (!input) return c.json({ error: 'invalid_body' }, 400)
+    return c.json({ done: await service.completeLeftovers(c.get('viewer'), input.taskIds) })
+  })
+
+  app.post('/tasks/:taskId/done', async (c) =>
+    c.json(await service.completeTask(c.get('viewer'), c.req.param('taskId'))),
+  )
+
+  app.post('/tasks/:taskId/dismiss', async (c) =>
+    c.json(await service.dismissTask(c.get('viewer'), c.req.param('taskId'))),
+  )
+
+  app.put('/systems/:systemId', async (c) => {
+    const systemId = id.safeParse(c.req.param('systemId'))
+    const input = await body(c, systemBody)
+    if (!systemId.success || !input) return c.json({ error: 'invalid_body' }, 400)
+    return c.json(await service.saveSystem(c.get('viewer'), { id: systemId.data, ...input }))
+  })
+
+  app.put('/packages/:positionId', async (c) => {
+    const positionId = z.uuid().safeParse(c.req.param('positionId'))
+    const input = await body(c, packageBody)
+    if (!positionId.success || !input) return c.json({ error: 'invalid_body' }, 400)
+    return c.json(await service.savePackage(c.get('viewer'), positionId.data, input.items))
+  })
+
+  return app
+}
