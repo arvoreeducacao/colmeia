@@ -7,6 +7,7 @@ import type {
   OpeningRow,
   OpeningSetup,
   PersonRef,
+  RejectionsReview,
 } from './schemas.js'
 
 const uuid = (n: number) => `00000000-0000-4000-8000-${n.toString(16).padStart(12, '0')}`
@@ -28,6 +29,9 @@ export const exampleIds = {
   marinaApplication: uuid(0x301),
   igorApplication: uuid(0x302),
   liviaApplication: uuid(0x303),
+  caioApplication: uuid(0x304),
+  helenaApplication: uuid(0x305),
+  brunoApplication: uuid(0x306),
 }
 
 const minutesAgo = (now: Date, minutes: number) => new Date(now.getTime() - minutes * 60_000).toISOString()
@@ -46,6 +50,7 @@ export type ExampleData = {
   applications: Application[]
   assessments: AssessmentRow[]
   guidance: { company: GuidanceEntry; openings: Record<string, GuidanceEntry> }
+  rejections: Record<string, RejectionsReview>
 }
 
 export function buildExampleData(now: Date): ExampleData {
@@ -594,6 +599,65 @@ export function buildExampleData(now: Date): ExampleData {
           updatedBy: recruiter,
           updatedAt: minutesAgo(now, 60 * 26),
         },
+      },
+    },
+    rejections: {
+      [exampleIds.sdrOpening]: {
+        rejections: [
+          {
+            applicationId: exampleIds.caioApplication,
+            candidate: { name: 'Caio Mendes' },
+            stage: 'ai-test',
+            reason: 'Nota 5,8 na prova, abaixo de 7. A mensagem não propõe um próximo passo.',
+            score: 5.8,
+            byAgent: true,
+            by: null,
+            rejectedAt: minutesAgo(now, 95),
+            criteria: [
+              {
+                criterion: 'Retoma o contexto da escola',
+                met: true,
+                note: 'Cita a reunião de março e o nome da coordenação.',
+              },
+              { criterion: 'Propõe um próximo passo', met: false, note: 'Termina sem data nem pergunta.' },
+              { criterion: 'Tom cordial e direto', met: true, note: 'Mensagem curta e educada.' },
+            ],
+            citesProtected: false,
+          },
+          {
+            applicationId: exampleIds.helenaApplication,
+            candidate: { name: 'Helena Prado' },
+            stage: 'whatsapp',
+            reason: 'Não pode trabalhar no horário da vaga.',
+            score: 7.6,
+            byAgent: false,
+            by: recruiter,
+            rejectedAt: minutesAgo(now, 60 * 26),
+            criteria: [
+              { criterion: 'Retoma o contexto da escola', met: true, note: 'Usa o histórico do CRM.' },
+              { criterion: 'Propõe um próximo passo', met: true, note: 'Sugere uma conversa na quinta.' },
+              { criterion: 'Tom cordial e direto', met: true, note: 'Claro e sem rodeios.' },
+            ],
+            citesProtected: false,
+          },
+          {
+            applicationId: exampleIds.brunoApplication,
+            candidate: { name: 'Bruno Teixeira' },
+            stage: 'screening',
+            reason: 'Mora longe do escritório e parece jovem demais para a vaga.',
+            score: 6.2,
+            byAgent: false,
+            by: salesLead,
+            rejectedAt: minutesAgo(now, 60 * 24 * 3),
+            criteria: [],
+            citesProtected: true,
+          },
+        ],
+        byStage: [
+          { stage: 'ai-test', byAgent: 1, byPerson: 0 },
+          { stage: 'whatsapp', byAgent: 0, byPerson: 1 },
+          { stage: 'screening', byAgent: 0, byPerson: 1 },
+        ],
       },
     },
   }

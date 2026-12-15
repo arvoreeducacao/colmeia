@@ -11,6 +11,7 @@ import {
   openingGuidanceSchema,
   openingRowSchema,
   openingSetupSchema,
+  rejectionsReviewSchema,
 } from './schemas.js'
 
 const now = new Date('2026-12-15T15:00:00Z')
@@ -26,6 +27,7 @@ describe('example data', () => {
     for (const setup of data.setups) openingSetupSchema.parse(setup)
     for (const application of data.applications) applicationSchema.parse(application)
     for (const assessment of data.assessments) assessmentRowSchema.parse(assessment)
+    for (const review of Object.values(data.rejections)) rejectionsReviewSchema.parse(review)
     companyGuidanceSchema.parse({ company: data.guidance.company })
     for (const opening of Object.values(data.guidance.openings)) {
       openingGuidanceSchema.parse({ company: data.guidance.company, opening })
@@ -138,6 +140,21 @@ describe('http recruiting client guidance', () => {
     })
     const broken = vi.fn(async () => jsonResponse({ company: { body: '' } }))
     await expect(createHttpRecruitingClient(broken).getCompanyGuidance()).rejects.toThrow()
+  })
+})
+
+describe('http recruiting client rejections', () => {
+  it('reads and validates the rejections review of an opening', async () => {
+    const review = buildExampleData(now).rejections[exampleIds.sdrOpening]
+    const fetchFn = vi.fn(async () => jsonResponse(review))
+    const found = await createHttpRecruitingClient(fetchFn, '/base').getRejections('o/1')
+    expect(found.rejections).toHaveLength(3)
+    expect(fetchFn).toHaveBeenCalledWith('/base/openings/o%2F1/rejections', expect.anything())
+  })
+
+  it('rejects a review that breaks the schema', async () => {
+    const fetchFn = vi.fn(async () => jsonResponse({ rejections: [{ applicationId: 'x' }], byStage: [] }))
+    await expect(createHttpRecruitingClient(fetchFn).getRejections('o')).rejects.toThrow()
   })
 })
 
@@ -279,5 +296,12 @@ describe('mock recruiting client', () => {
     expect((await mock.getOpeningGuidance(exampleIds.sdrOpening)).company).toBeNull()
     expect((await mock.getOpeningGuidance(exampleIds.engineeringOpening)).opening).toBeNull()
     await expect(mock.getOpeningGuidance('missing')).rejects.toBeInstanceOf(ApiError)
+  })
+
+  it('lists the rejections of an opening and an empty review for the others', async () => {
+    const mock = client()
+    expect((await mock.getRejections(exampleIds.sdrOpening)).rejections).toHaveLength(3)
+    expect(await mock.getRejections(exampleIds.engineeringOpening)).toEqual({ rejections: [], byStage: [] })
+    await expect(mock.getRejections('missing')).rejects.toBeInstanceOf(ApiError)
   })
 })

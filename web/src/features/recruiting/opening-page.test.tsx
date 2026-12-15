@@ -8,13 +8,14 @@ import { exitsLine, firstName, OpeningView, withoutActivity, withoutDecision } f
 const now = new Date(2026, 11, 15, 15, 0)
 const opening = buildExampleData(now).openings[0] as OpeningDetail
 
-const render = (detail: OpeningDetail = opening, failed = false) =>
+const render = (detail: OpeningDetail = opening, failed = false, showRejections = false) =>
   renderToStaticMarkup(
     <MemoryRouter>
       <OpeningView
         opening={detail}
         now={now}
         failed={failed}
+        showRejections={showRejections}
         onDecide={() => {}}
         onUndo={() => {}}
         onAsk={async () => {}}
@@ -99,5 +100,14 @@ describe('opening page helpers', () => {
   it('takes the first name for short labels', () => {
     expect(firstName('Pedro Almeida')).toBe('Pedro')
     expect(firstName('  Ana ')).toBe('Ana')
+  })
+})
+
+describe('opening rejections entry', () => {
+  it('shows the rejections review only to the people team', () => {
+    expect(render()).not.toContain('/rejections')
+    expect(render(opening, false, true)).toMatch(
+      new RegExp(`href="/openings/${exampleIds.sdrOpening}/rejections"[^>]*>.*Reprovações</a>`),
+    )
   })
 })

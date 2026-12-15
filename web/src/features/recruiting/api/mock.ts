@@ -238,5 +238,9 @@ export function createMockRecruitingClient(
       data.guidance.openings[opening(openingId).id] = guidanceEntry(body)
       return clone(openingGuidance(openingId))
     },
+    async getRejections(openingId) {
+      const found = opening(openingId)
+      return clone(data.rejections[found.id] ?? { rejections: [], byStage: [] })
+    },
   }
 }

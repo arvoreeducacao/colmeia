@@ -8,6 +8,7 @@ import {
   FunnelX,
   MagnifyingGlass,
   PhoneCall,
+  ProhibitInset,
   SlidersHorizontal,
   Sparkle,
 } from '@phosphor-icons/react'
@@ -16,6 +17,7 @@ import { Link, useParams } from 'react-router'
 import { ApiError } from '../../api/fetch-json.js'
 import { interpolate, plural } from '../../i18n/format.js'
 import { pageTitle } from '../../shell/page-header.js'
+import { useSession } from '../../session/session-context.js'
 import { Avatar } from '../../ui/avatar.js'
 import { Button, ButtonLink } from '../../ui/button.js'
 import { EmptyState } from '../../ui/empty-state.js'
@@ -24,6 +26,7 @@ import type { Activity, Decision, OpeningDetail, OpeningStage, StageActor } from
 import { daysSince, formatDueDate, formatNumber, formatPay, formatRelativeTime } from './format.js'
 import { messages } from './messages.js'
 import { AgentMark, ExampleDataTag, Loading, LoadError, useRecruiting } from './recruiting-context.js'
+import { canReviewRejections, rejectionsPath } from './rejections-page.js'
 import { useLoader } from './use-loader.js'
 
 const text = messages.opening
@@ -181,6 +184,7 @@ export function OpeningView({
   now,
   busy = false,
   failed = false,
+  showRejections = false,
   onDecide,
   onUndo,
   onAsk,
@@ -189,6 +193,7 @@ export function OpeningView({
   now: Date
   busy?: boolean
   failed?: boolean
+  showRejections?: boolean
   onDecide: (decision: Decision, optionId: string) => void
   onUndo: (activity: Activity) => void
   onAsk: (text: string) => Promise<void>
@@ -224,6 +229,12 @@ export function OpeningView({
               <ArrowSquareOut aria-hidden="true" />
               {text.publicPage}
             </a>
+          ) : null}
+          {showRejections ? (
+            <ButtonLink to={rejectionsPath(opening.id)}>
+              <ProhibitInset aria-hidden="true" />
+              {messages.rejections.action}
+            </ButtonLink>
           ) : null}
           <ButtonLink to={`/openings/${opening.id}/setup`}>
             <SlidersHorizontal aria-hidden="true" />
@@ -345,6 +356,7 @@ function NotFoundOpening() {
 export function OpeningPage() {
   const { openingId = '' } = useParams()
   const { client } = useRecruiting()
+  const session = useSession()
   const load = useCallback(() => client.getOpening(openingId), [client, openingId])
   const { state, reload, replace } = useLoader(load)
   const [busy, setBusy] = useState(false)
@@ -383,6 +395,7 @@ export function OpeningPage() {
       now={new Date()}
       busy={busy}
       failed={failed}
+      showRejections={canReviewRejections(session.roles)}
       onDecide={(decision, optionId) =>
         act(() => client.decide(decision.id, optionId), withoutDecision(opening, decision.id))
       }
