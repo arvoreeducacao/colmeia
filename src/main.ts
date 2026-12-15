@@ -1,4 +1,5 @@
 import { serve } from '@hono/node-server'
+import { createAccessModule } from './access/index.js'
 import { createModelGateway, createUnconfiguredGateway, loadGatewayConfig } from './agents/gateway.js'
 import { SessionStore } from './auth/sessions.js'
 import { createPublicCareers } from './careers/index.js'
@@ -9,6 +10,8 @@ import { loadConfig } from './config.js'
 import { CoreStore } from './core/store.js'
 import { migrate } from './db/migrate.js'
 import { createPool } from './db/pool.js'
+import { loadLearningConfig } from './learning/config.js'
+import { createLearningModule } from './learning/index.js'
 import { createOrgModule } from './org/module.js'
 import { createGoogleCalendar, loadGoogleCalendarConfig } from './recruiting/channels/google.js'
 import { createTokenCipher } from './recruiting/channels/token-cipher.js'
@@ -18,6 +21,7 @@ import { createChannelMessenger, createUnavailableCalendar } from './recruiting/
 import { createKeyProvider, loadKeyConfig } from './security/keys.js'
 import { FieldVault } from './security/vault.js'
 import { createApp } from './server/app.js'
+import { createTimeModule, loadTimeConfig } from './time/index.js'
 
 const config = loadConfig()
 if (!config.databaseUrl) throw new Error('DATABASE_URL is required')
@@ -72,6 +76,12 @@ const careers = {
 }
 if (!careers.page) console.warn('CAREERS_CONTENT is not set: the careers page is off')
 if (!careers.reviewAlerts) console.warn('the employer review alert is not configured')
+const time = createTimeModule({ config: loadTimeConfig(), people: core, timeline: core })
+const access = createAccessModule({ people: core, timeline: core })
+const learning = createLearningModule({ people: core, timeline: core, config: loadLearningConfig() })
+time.startSync()
+access.listen(core.events)
+learning.startDispatch()
 const app = createApp({
   config,
   core,
@@ -79,6 +89,9 @@ const app = createApp({
   recruiting,
   org: createOrgModule({ pool, core }),
   careers,
+  time,
+  access,
+  learning,
 })
 serve({ fetch: app.fetch, port: config.port }, (info) => {
   console.log(`enxame listening on ${info.port}`)
