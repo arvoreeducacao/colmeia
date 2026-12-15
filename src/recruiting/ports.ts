@@ -40,6 +40,7 @@ export type CalendarEventInput = {
   description: string
   startsAt: string
   endsAt: string
+  organizerPersonId: string
   attendeePersonIds: string[]
   guestEmails: string[]
 }
