@@ -3,6 +3,7 @@ import { z } from 'zod'
 import type { AuthEnv } from '../auth/middleware.js'
 import { buildPeopleList, loadProfile } from './profile.js'
 import type { ProfileSource } from './source.js'
+import { buildMyTeam } from './team.js'
 
 export type ProfileApiDeps = {
   source: ProfileSource
@@ -21,6 +22,16 @@ export function createProfileApi({ source, today = utcToday }: ProfileApiDeps): 
       source.listPositions(),
     ])
     return c.json(buildPeopleList({ people, teams, positions, today: today() }))
+  })
+  app.get('/team', async (c) => {
+    const [people, teams, positions] = await Promise.all([
+      source.listPeople(),
+      source.listTeams(),
+      source.listPositions(),
+    ])
+    return c.json(
+      buildMyTeam({ people, teams, positions, viewerId: c.get('viewer').personId, today: today() }),
+    )
   })
   app.get('/people/:personId', async (c) => {
     const personId = personIdSchema.safeParse(c.req.param('personId'))

@@ -113,8 +113,14 @@
   border-top: 1px solid var(--line-2);
 }
 
+.office-row {
+  display: flex;
+  align-items: stretch;
+}
+
 .office-item {
-  width: 100%;
+  flex: 1;
+  min-width: 0;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -136,6 +142,26 @@
 }
 
 .office-item:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+.office-go {
+  flex: none;
+  width: 40px;
+  display: grid;
+  place-items: center;
+  border-left: 1px solid var(--line-2);
+  color: var(--muted);
+  font-size: 15px;
+}
+
+.office-go:hover {
+  background: var(--canvas);
+  color: var(--ink);
+}
+
+.office-go:focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: -2px;
 }

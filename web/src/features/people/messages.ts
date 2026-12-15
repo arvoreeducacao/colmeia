@@ -36,6 +36,29 @@ export const messages = {
       retry: 'Tentar de novo',
     },
   },
+  myTeam: {
+    title: 'Meu time',
+    size: { zero: 'ninguém', one: '{count} pessoa', other: '{count} pessoas' },
+    sizeHelp: {
+      label: 'O que entra nesta conta',
+      text: 'Conta quem responde a você, direto ou por outra liderança, e quem já foi contratado e ainda vai chegar. Quem saiu não entra.',
+    },
+    direct: 'Com você',
+    under: 'Com {name}',
+    tenure: '{tenure} de casa',
+    leads: { zero: '', one: 'lidera {count} pessoa', other: 'lidera {count} pessoas' },
+    empty: {
+      title: 'Ninguém responde a você',
+      text: 'Quando alguém tiver você como liderança no organograma, o time aparece aqui.',
+      action: 'Ver minha página',
+    },
+    loading: 'Carregando o seu time',
+    error: {
+      title: 'Não conseguimos carregar o seu time',
+      text: 'Tente de novo em alguns segundos.',
+      retry: 'Tentar de novo',
+    },
+  },
   person: {
     breadcrumb: 'Caminho',
     about: 'Sobre',

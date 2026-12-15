@@ -1,7 +1,8 @@
 import { renderToStaticMarkup } from 'react-dom/server'
+import { MemoryRouter } from 'react-router'
 import { describe, expect, it } from 'vitest'
 import { buildOrgChart, type ChartPerson, type OrgChart } from '../../../../src/org/chart.js'
-import { exampleOrg } from '../../../../src/org/fixtures.js'
+import { exampleOrg, examplePeopleIds } from '../../../../src/org/fixtures.js'
 import { renderSignedIn } from '../../app/test-render.js'
 import { fixtureSession } from '../../session/fixture-session.js'
 import { feature } from './feature.js'
@@ -9,8 +10,13 @@ import { filterBranches } from './list-view.js'
 import { OrgChartContent, orgChartMeta } from './org-chart-page.js'
 
 const chart = buildOrgChart({ ...exampleOrg, today: '2026-12-15' })
+const id = (key: string) => examplePeopleIds[key] as string
 const render = (view: 'areas' | 'list', data: OrgChart = chart) =>
-  renderToStaticMarkup(<OrgChartContent chart={data} initialView={view} />)
+  renderToStaticMarkup(
+    <MemoryRouter>
+      <OrgChartContent chart={data} initialView={view} />
+    </MemoryRouter>,
+  )
 
 describe('org chart page', () => {
   it('sums people and arrivals in the header', () => {
@@ -43,12 +49,34 @@ describe('org chart page', () => {
       '<h3 class="org-list-area">Engenharia<span class="e-muted e-num">4 pessoas</span></h3>',
     )
     expect(html).toContain(
-      'Igor Pacheco</span><span class="e-muted">Tech Lead</span><span class="e-chip">lidera o time</span>',
+      'Igor Pacheco</a><span class="e-muted">Tech Lead</span><span class="e-chip">lidera o time</span>',
     )
     expect(html).toContain(
-      'Elisa Cardim</span><span class="e-muted">Analista de Dados</span><span class="e-chip">chega 21 de dez</span>',
+      'Elisa Cardim</a><span class="e-muted">Analista de Dados</span><span class="e-chip">chega 21 de dez</span>',
     )
     expect(html).toContain('aria-pressed="true">Lista</button>')
+  })
+
+  it('opens the page of a person from the chart and from the list', () => {
+    const areas = render('areas')
+    expect(areas).toContain(`class="org-node org-link" href="/people/${id('teresa')}"`)
+    expect(areas).toContain(`href="/people/${id('henrique')}"`)
+    expect(areas).toContain(`href="/people/${id('elisa')}"`)
+    const list = render('list')
+    expect(list).toContain(
+      `<a class="org-row-name" href="/people/${id('lara')}" data-discover="true">Lara Seixas</a>`,
+    )
+  })
+
+  it('keeps an area without a lead as plain text', () => {
+    const [area] = chart.areas
+    if (!area) throw new Error('missing area')
+    const html = render('areas', {
+      ...chart,
+      top: null,
+      areas: [{ ...area, lead: null, areas: [], arriving: [] }],
+    })
+    expect(html).toContain(`<div class="org-node org-area"><span class="e-ini" aria-hidden="true"></span>`)
   })
 
   it('says so when there are no teams yet', () => {

@@ -7,6 +7,7 @@ import { createProfileApi } from './api.js'
 import { exampleProfileData } from './fixtures.js'
 import { peopleListSchema, profileSchema } from './profile.js'
 import { inMemoryProfileSource } from './source.js'
+import { myTeamSchema } from './team.js'
 
 const id = (key: string) => examplePeopleIds[key] as string
 
@@ -39,6 +40,15 @@ describe('profile api', () => {
     const profile = profileSchema.parse(await response.json())
     expect(profile.person.name).toBe('Lara Seixas')
     expect(profile.fields.map((entry) => entry.field)).not.toContain('salary')
+  })
+
+  it('answers the team of the signed-in viewer', async () => {
+    const response = await marta.request('/team')
+    expect(response.status).toBe(200)
+    const team = myTeamSchema.parse(await response.json())
+    expect(team.sections[0]?.people.map((person) => person.name)).toEqual(['Caetano Ribas', 'Joana Prates'])
+    const lara = apiAs({ personId: id('lara'), roles: ['employee'] })
+    expect(myTeamSchema.parse(await (await lara.request('/team')).json()).size).toBe(0)
   })
 
   it('answers 404 for an unknown person or an id that is not a uuid', async () => {

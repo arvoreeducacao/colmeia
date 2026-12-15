@@ -1,3 +1,4 @@
+import { Link } from 'react-router'
 import type { ChartArea, ChartPerson } from '../../../../src/org/chart.js'
 import { formatCalendarDate, interpolate, plural } from '../../i18n/format.js'
 import { Avatar } from '../../ui/avatar.js'
@@ -26,26 +27,28 @@ export function PersonNode({
   arriving?: boolean
 }) {
   return (
-    <div
-      className={`org-node${arriving ? ' org-arriving' : ''}${matchClass(query, personMatches(person, query))}`}
+    <Link
+      to={`/people/${person.id}`}
+      className={`org-node org-link${arriving ? ' org-arriving' : ''}${matchClass(query, personMatches(person, query))}`}
     >
       {arriving ? <span className="org-badge">{arrivalLabel(person)}</span> : null}
       <Avatar name={person.name} />
-      <div className="org-node-text">
+      <span className="org-node-text">
         <b>{person.name}</b>
         {person.positionTitle ? <small title={person.positionTitle}>{person.positionTitle}</small> : null}
-      </div>
-    </div>
+      </span>
+    </Link>
   )
 }
 
 export function AreaNode({ area, query, top }: { area: ChartArea; query: string; top: boolean }) {
   const count = plural(area.headcount, text.headcount)
   const lead = area.lead ? (top ? shortName(area.lead) : area.lead.name) : text.noLead
-  return (
-    <div className={`org-node${top ? ' org-area' : ''}${matchClass(query, areaMatches(area, query))}`}>
+  const className = `org-node${top ? ' org-area' : ''}${matchClass(query, areaMatches(area, query))}`
+  const content = (
+    <>
       {area.lead ? <Avatar name={area.lead.name} /> : <span className="e-ini" aria-hidden="true" />}
-      <div className="org-node-text">
+      <span className="org-node-text">
         <b>{area.name}</b>
         <small>
           {lead}
@@ -57,13 +60,19 @@ export function AreaNode({ area, query, top }: { area: ChartArea; query: string;
             </>
           )}
         </small>
-      </div>
+      </span>
       {top ? (
         <span className="org-count e-num">
           <span aria-hidden="true">{area.headcount}</span>
           <span className="e-visually-hidden">{count}</span>
         </span>
       ) : null}
-    </div>
+    </>
+  )
+  if (!area.lead) return <div className={className}>{content}</div>
+  return (
+    <Link to={`/people/${area.lead.id}`} className={`${className} org-link`}>
+      {content}
+    </Link>
   )
 }

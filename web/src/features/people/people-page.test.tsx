@@ -72,7 +72,7 @@ describe('people page', () => {
   })
 
   it('is in the menu at Pessoas', () => {
-    expect(feature.nav).toEqual([{ slot: 'people', to: '/people' }])
+    expect(feature.nav).toContainEqual({ slot: 'people', to: '/people' })
     expect(renderSignedIn('/people', fixtureSession, [feature])).toContain(
       'aria-current="page" href="/people"',
     )
