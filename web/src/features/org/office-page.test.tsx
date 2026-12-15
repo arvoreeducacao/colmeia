@@ -80,7 +80,9 @@ describe('floor plan', () => {
   })
 
   it('marks the picked desk with the first name and the picked room', () => {
-    expect(plan({ kind: 'desk', id: 'floor-4-desk-25' })).toContain('>Marta · mesa 25</text>')
+    const picked = plan({ kind: 'desk', id: 'floor-4-desk-25' })
+    expect(picked).toContain('class="plan-desk is-taken is-selected"')
+    expect(picked).toContain('<text x="283" y="566" text-anchor="middle">Marta · mesa 25</text>')
     expect(plan({ kind: 'room', id: 'room-favo' })).toContain('class="plan-room is-selected"')
   })
 

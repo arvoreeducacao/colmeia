@@ -180,7 +180,7 @@ function DeskShape({ desk, top, selected }: { desk: MapDesk; top: boolean; selec
   )
 }
 
-function SeatPill({ desk, top }: { desk: MapDesk; top: boolean }) {
+function SeatPill({ desk, lastRowY }: { desk: MapDesk; lastRowY: number }) {
   if (!desk.person) return null
   const label = interpolate(text.seatPill, {
     name: shortName({ name: desk.person.name, preferredName: null }),
@@ -188,7 +188,7 @@ function SeatPill({ desk, top }: { desk: MapDesk; top: boolean }) {
   })
   const width = label.length * 6.6 + 20
   const centerX = desk.x + deskWidth / 2
-  const pillY = top ? desk.y - 46 : desk.y + deskHeight + 24
+  const pillY = lastRowY + deskHeight + 24
   return (
     <g className="plan-pill">
       <rect x={centerX - width / 2} y={pillY} width={width} height={20} rx={10} />
@@ -273,10 +273,7 @@ export function FloorPlan({ floor, selection }: { floor: MapFloor; selection: Of
         )
       })}
       {selectedIsland && selectedDesk ? (
-        <SeatPill
-          desk={selectedDesk}
-          top={selectedDesk.y === Math.min(...selectedIsland.desks.map((desk) => desk.y))}
-        />
+        <SeatPill desk={selectedDesk} lastRowY={Math.max(...selectedIsland.desks.map((desk) => desk.y))} />
       ) : null}
     </svg>
   )
