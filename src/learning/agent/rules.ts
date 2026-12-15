@@ -68,6 +68,8 @@ const compromisedWords = [
   'entrei com a senha',
   'cai no golpe',
   'caí no golpe',
+  'cai num golpe',
+  'caí num golpe',
   'coloquei meus dados',
   'informei meus dados',
 ]
