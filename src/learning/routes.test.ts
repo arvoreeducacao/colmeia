@@ -9,6 +9,7 @@ import {
   memoryTimeline,
   peopleTeam,
   person,
+  risky,
   sampleTrack,
 } from './testing.js'
 
@@ -101,5 +102,23 @@ describe('learning routes', () => {
     expect(mine.tracks.map((track: { id: string }) => track.id)).toEqual(['security'])
     expect(mine.waiting).toBe(1)
     expect(mine.current).toEqual({ trackId: 'security', unitId: 'email', lessonId: 'email-sender' })
+  })
+
+  it('shows the proof of training and the certificate', async () => {
+    const { as, json } = setup()
+    expect((await as().request('/tracks/basics/people')).status).toBe(403)
+    const list = await (await as(peopleTeam).request('/tracks/basics/people')).json()
+    expect(list.people.map((item: { stage: string }) => item.stage)).toEqual(['not_started', 'not_started'])
+    expect((await as().request('/me/tracks/basics/certificate')).status).toBe(409)
+    for (const lessonId of ['one', 'two', 'three']) {
+      const answers = lessonId === 'one' ? { a: risky, b: risky } : { a: risky }
+      await as().request(`/tracks/basics/lessons/${lessonId}/complete`, json('POST', { answers }))
+    }
+    const mine = await as().request('/me/tracks/basics/certificate')
+    expect(mine.status).toBe(200)
+    expect(await mine.json()).toMatchObject({ completedOn: '2026-12-15', organization: 'Sua Empresa' })
+    expect((await as(peopleTeam).request(`/tracks/basics/people/${ids.bruno}/certificate`)).status).toBe(200)
+    expect((await as().request(`/tracks/basics/people/${ids.peopleLead}/certificate`)).status).toBe(403)
+    expect((await as(peopleTeam).request('/tracks/missing/people')).status).toBe(404)
   })
 })

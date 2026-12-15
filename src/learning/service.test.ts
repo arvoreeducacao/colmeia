@@ -163,6 +163,7 @@ describe('learning service', () => {
       ['leading', 1, 0],
     ])
     expect(overview[0].units.map((unit) => unit.progress)).toEqual([17, 0])
+    expect(overview[0].stages).toEqual({ done: 0, in_progress: 1, not_started: 2 })
     expect(await reason(service.overview(employee))).toBe('forbidden')
     expect((await service.track(peopleTeam, 'basics')).units).toHaveLength(2)
     expect(await reason(service.track(peopleTeam, 'missing'))).toBe('not_found')
@@ -171,5 +172,58 @@ describe('learning service', () => {
     expect(await service.saveTrack(peopleTeam, renamed)).toEqual(renamed)
     expect((await service.track(peopleTeam, 'basics')).title).toBe('Básico novo')
     expect(await reason(service.saveTrack(employee, renamed))).toBe('forbidden')
+  })
+
+  it('lists who finished a track, with the dates, for the people team only', async () => {
+    const { service, at } = setup()
+    const ana = { personId: ids.ana, roles: ['employee' as const] }
+    at('2026-12-15T02:30:00.000Z')
+    await service.complete(ana, 'basics', 'one', right)
+    await service.complete(ana, 'basics', 'two', { a: risky })
+    at('2026-12-16T15:00:00.000Z')
+    await service.complete(ana, 'basics', 'three', { a: risky })
+    at('2026-12-18T15:00:00.000Z')
+    await service.complete(ana, 'basics', 'three', { a: risky })
+    await service.complete(employee, 'basics', 'one', right)
+    const list = await service.people(peopleTeam, 'basics')
+    expect(list.track).toEqual({ id: 'basics', title: 'Básico', required: false, hasPrivacy: true })
+    expect(list.people).toEqual([
+      {
+        personId: ids.ana,
+        name: 'Ana Lima',
+        email: 'ana.lima@example.com',
+        done: 3,
+        total: 3,
+        stage: 'done',
+        privacyDoneOn: '2026-12-16',
+        completedOn: '2026-12-16',
+      },
+      expect.objectContaining({ personId: ids.bruno, done: 1, stage: 'in_progress', completedOn: null }),
+      expect.objectContaining({ personId: ids.peopleLead, done: 0, stage: 'not_started' }),
+    ])
+    expect(await reason(service.people(employee, 'basics'))).toBe('forbidden')
+    expect(await reason(service.people(peopleTeam, 'missing'))).toBe('not_found')
+  })
+
+  it('gives the certificate to the person who finished, and to the people team', async () => {
+    const { service, people } = setup([sampleTrack({ units: [sampleTrack().units[1]] })])
+    expect(await reason(service.certificate(employee, 'basics'))).toBe('not_completed')
+    await service.complete(employee, 'basics', 'three', { a: risky })
+    const mine = await service.certificate(employee, 'basics')
+    expect(mine).toEqual({
+      person: { id: ids.bruno, name: 'Bruno Tavares', email: 'bruno.tavares@example.com' },
+      track: { id: 'basics', title: 'Básico' },
+      units: [{ title: 'Segunda', framing: 'privacy' }],
+      completedOn: '2026-12-15',
+      organization: null,
+    })
+    expect(await service.certificate(peopleTeam, 'basics', ids.bruno)).toEqual(mine)
+    expect(
+      await reason(service.certificate({ personId: ids.ana, roles: ['employee'] }, 'basics', ids.bruno)),
+    ).toBe('forbidden')
+    expect(await reason(service.certificate(peopleTeam, 'basics', ids.caio))).toBe('not_found')
+    expect(await reason(service.certificate(employee, 'missing'))).toBe('not_found')
+    people.people.splice(2, 1, person(ids.bruno, 'Bruno Tavares', { status: 'offboarded' }))
+    expect((await service.certificate(peopleTeam, 'basics', ids.bruno)).completedOn).toBe('2026-12-15')
   })
 })
