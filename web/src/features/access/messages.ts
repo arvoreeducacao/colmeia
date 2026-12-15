@@ -1,0 +1,56 @@
+export const messages = {
+  title: 'Acessos',
+  loading: 'Carregando',
+  failure: {
+    title: 'Não conseguimos carregar os acessos.',
+    text: 'Confira a conexão e tente de novo.',
+    retry: 'Tentar de novo',
+  },
+  views: { label: 'Ver acessos', people: 'Por pessoa', systems: 'Por sistema' },
+  leftovers: {
+    count: { zero: 'Nenhum acesso sobrando', one: '1 acesso sobrando', other: '{count} acessos sobrando' },
+    reasons: {
+      offboarded: '{name} saiu',
+      position_changed: '{name} mudou de cargo',
+      package_changed: 'o pacote de {name} mudou',
+    },
+    remove: { zero: 'Tirar', one: 'Tirar o acesso', other: 'Tirar os {count}' },
+    removing: 'Tirando',
+    failed: 'Não deu para tirar os acessos. Tente de novo.',
+  },
+  legend: {
+    label: 'Legenda dos acessos',
+    has: 'tem',
+    add: 'vai ganhar',
+    remove: 'sobrando, tirar',
+    none: 'não tem',
+  },
+  matrix: {
+    caption: 'Acessos de cada pessoa por sistema',
+    person: 'Pessoa',
+    markGranted: 'Marcar {system} de {name} como liberado',
+    markRevoked: 'Marcar {system} de {name} como retirado',
+    failed: 'Não deu para salvar. Tente de novo.',
+    empty: 'Ninguém com acesso ainda.',
+  },
+  note: {
+    joining: 'chega {date}',
+    left: 'saiu em {date}',
+    leftUndated: 'saiu',
+    moved: 'foi de {from} para {to}',
+    noPosition: 'sem cargo',
+  },
+  systems: {
+    people: { zero: 'ninguém tem', one: '1 pessoa tem', other: '{count} pessoas têm' },
+    adding: 'Vão ganhar',
+    removing: 'Sobrando',
+  },
+  packages: {
+    title: 'Pacote por cargo',
+    pick: 'Escolher cargo',
+    more: '+ {count}',
+    fewer: 'Mostrar menos',
+    empty: 'Nenhum cargo tem pacote ainda.',
+    emptyPackage: 'Este cargo ainda não tem pacote.',
+  },
+} as const
