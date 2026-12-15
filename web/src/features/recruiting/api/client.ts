@@ -26,7 +26,12 @@ export type RecruitingClient = {
   approveForOffer(applicationId: string): Promise<void>
   rejectWithFeedback(applicationId: string): Promise<void>
   listAssessments(): Promise<AssessmentRow[]>
+  setPassRule(openingId: string, stageId: string, rule: string): Promise<OpeningSetup>
+  testOpeningSetup(openingId: string, sample: number): Promise<OpeningSetup>
+  publishOpeningSetup(openingId: string): Promise<OpeningSetup>
 }
+
+export const setupTestSample = 40
 
 export function createHttpRecruitingClient(
   fetcher: typeof fetch = (input, init) => fetch(input, init),
@@ -44,11 +49,19 @@ export function createHttpRecruitingClient(
     })
     if (!response.ok) throw new ApiError(response.status, `${basePath}${path}`)
   }
+  const write = <Schema extends z.ZodType>(path: string, schema: Schema, body: unknown = {}) =>
+    fetchJson(
+      `${basePath}${path}`,
+      schema,
+      { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) },
+      fetcher,
+    )
+  const setupPath = (openingId: string) => `/openings/${id(openingId)}/setup`
 
   return {
     listOpenings: (status) => read(`/openings?status=${status}`, openingsListSchema),
     getOpening: (openingId) => read(`/openings/${id(openingId)}`, openingDetailSchema),
-    getOpeningSetup: (openingId) => read(`/openings/${id(openingId)}/setup`, openingSetupSchema),
+    getOpeningSetup: (openingId) => read(setupPath(openingId), openingSetupSchema),
     decide: (decisionId, optionId) => send(`/decisions/${id(decisionId)}`, { optionId }),
     undoActivity: (activityId) => send(`/activities/${id(activityId)}/undo`),
     askAgent: (openingId, text) => send(`/openings/${id(openingId)}/requests`, { text }),
@@ -59,5 +72,10 @@ export function createHttpRecruitingClient(
     rejectWithFeedback: (applicationId) =>
       send(`/applications/${id(applicationId)}/reject`, { feedback: true }),
     listAssessments: async () => (await read('/assessments', assessmentsListSchema)).assessments,
+    setPassRule: (openingId, stageId, rule) =>
+      write(`${setupPath(openingId)}/stages/${id(stageId)}/pass-rule`, openingSetupSchema, { rule }),
+    testOpeningSetup: (openingId, sample) =>
+      write(`${setupPath(openingId)}/test`, openingSetupSchema, { sample }),
+    publishOpeningSetup: (openingId) => write(`${setupPath(openingId)}/publish`, openingSetupSchema),
   }
 }

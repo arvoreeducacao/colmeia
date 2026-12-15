@@ -6,6 +6,7 @@ import { AssessmentsPage } from './assessments-page.js'
 import { OpeningPage } from './opening-page.js'
 import { OpeningsPage } from './openings-page.js'
 import { useRecruiting } from './recruiting-context.js'
+import { SetupPage } from './setup-page.js'
 import { useLoader } from './use-loader.js'
 
 function useOpenOpeningsBadge(): number | undefined {
@@ -20,6 +21,7 @@ export const feature: Feature = {
   routes: [
     { path: 'openings', element: <OpeningsPage /> },
     { path: 'openings/:openingId', element: <OpeningPage /> },
+    { path: 'openings/:openingId/setup', element: <SetupPage /> },
     { path: 'openings/:openingId/applications/:applicationId', element: <ApplicationPage /> },
     { path: 'assessments', element: <AssessmentsPage /> },
   ],

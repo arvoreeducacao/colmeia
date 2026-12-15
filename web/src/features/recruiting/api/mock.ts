@@ -41,6 +41,8 @@ function detailFromRow(row: OpeningRow, openedAt: string): OpeningDetail {
   }
 }
 
+const passRuleLabel = 'para passar'
+
 function setupFromDetail(detail: OpeningDetail): OpeningSetup {
   return {
     openingId: detail.id,
@@ -88,6 +90,20 @@ export function createMockRecruitingClient(
     return detail
   }
 
+  const setup = (openingId: string): OpeningSetup => {
+    const existing = data.setups.find((s) => s.openingId === openingId)
+    if (existing) return existing
+    const created = setupFromDetail(opening(openingId))
+    data.setups.push(created)
+    return created
+  }
+
+  const draft = (openingId: string): OpeningSetup => {
+    const found = setup(openingId)
+    if (!found.draftChanges) throw new ApiError(409, `/openings/${openingId}/setup`)
+    return found
+  }
+
   const application = (applicationId: string): Application => {
     const found = data.applications.find((a) => a.id === applicationId)
     if (!found) throw new ApiError(404, `/applications/${applicationId}`)
@@ -116,8 +132,7 @@ export function createMockRecruitingClient(
       return clone(opening(openingId))
     },
     async getOpeningSetup(openingId) {
-      const setup = data.setups.find((s) => s.openingId === openingId)
-      return clone(setup ?? setupFromDetail(opening(openingId)))
+      return clone(setup(openingId))
     },
     async decide(decisionId, optionId) {
       const owner = data.openings.find((o) => o.decisions.some((d) => d.id === decisionId))
@@ -153,6 +168,41 @@ export function createMockRecruitingClient(
     },
     async listAssessments() {
       return clone(data.assessments)
+    },
+    async setPassRule(openingId, stageId, rule) {
+      const found = setup(openingId)
+      const stage = found.stages.find((s) => s.id === stageId)
+      if (!stage) throw new ApiError(404, `/openings/${openingId}/setup/stages/${stageId}`)
+      if (!stage.passRule.options.includes(rule)) {
+        throw new ApiError(422, `/openings/${openingId}/setup/stages/${stageId}`)
+      }
+      if (stage.passRule.current === rule) return clone(found)
+      const label = `${stage.name} · ${passRuleLabel}`
+      const previous = found.changes.find((change) => change.label === label)
+      const before = previous ? previous.before : stage.passRule.current
+      stage.passRule.current = rule
+      found.changes = found.changes.filter((change) => change.label !== label)
+      if (before !== rule) found.changes.push({ label, before, after: rule })
+      found.draftChanges = found.changes.length > 0 ? found.changes.length : null
+      found.test = null
+      return clone(found)
+    },
+    async testOpeningSetup(openingId, sample) {
+      const found = draft(openingId)
+      found.test = {
+        done: sample,
+        total: sample,
+        results: found.test?.results ?? [],
+        flipped: found.test?.flipped ?? 0,
+      }
+      return clone(found)
+    },
+    async publishOpeningSetup(openingId) {
+      const found = draft(openingId)
+      found.draftChanges = null
+      found.changes = []
+      found.test = null
+      return clone(found)
     },
   }
 }
