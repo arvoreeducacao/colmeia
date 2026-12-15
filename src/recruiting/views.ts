@@ -1,0 +1,586 @@
+import { createHash } from 'node:crypto'
+import type { CoreStore } from '../core/store.js'
+import type { Viewer } from '../core/types.js'
+import { canAct, isPeopleTeam } from '../flows/policy.js'
+import { recruitingTemplate } from '../flows/recruiting.js'
+import type { Stage, StepOwner } from '../flows/types.js'
+import { firstName, RecruitingError } from './context.js'
+import { isUndoable } from './funnel.js'
+import type { RecruitingServices } from './services.js'
+import { formatLocal } from './slots.js'
+import type { RecruitingStore, StageCount } from './store.js'
+import type { ApplicationEvent, Opening, OpeningStatus } from './types.js'
+
+export const viewStatuses = ['open', 'draft', 'closed'] as const
+export type ViewStatus = (typeof viewStatuses)[number]
+
+type PersonRef = { id: string; name: string }
+type AgentAction = 'source' | 'screen' | 'grade' | 'message' | 'call' | 'schedule'
+type StageActor = { type: 'agent'; action: AgentAction } | { type: 'person'; person: PersonRef }
+type Subject = { leaderId: string; isLeaderAbove: boolean }
+type ActivityKind = 'call' | 'schedule' | 'filter' | 'search' | 'message' | 'grade' | 'other'
+type ApprovalKind = 'reject_with_feedback' | 'internal_candidate' | 'pay_outside_range' | 'offer' | 'other'
+
+const FINALISTS_PER_SEAT = 3
+
+const agentActions: Record<string, AgentAction> = {
+  screening: 'screen',
+  assessment: 'grade',
+  conversation: 'message',
+}
+
+const approvalKinds: Record<string, ApprovalKind> = {
+  send_feedback: 'reject_with_feedback',
+  offer: 'offer',
+}
+
+const sourceLabels: Record<string, string> = { careers_page: 'página de vagas' }
+
+export const viewStatusOf = (status: OpeningStatus): ViewStatus =>
+  status === 'open' ? 'open' : status === 'closed' ? 'closed' : 'draft'
+
+export function decisionId(key: string): string {
+  const hex = createHash('sha256').update(key).digest('hex')
+  const variant = (8 + (Number.parseInt(hex.charAt(16), 16) % 4)).toString(16)
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-5${hex.slice(13, 16)}-${variant}${hex.slice(17, 20)}-${hex.slice(20, 32)}`
+}
+
+const decimal = (value: number) => String(value).replace('.', ',')
+const plural = (count: number, one: string, other: string) => (count === 1 ? one : other)
+const clip = (text: string, max: number) =>
+  text.length <= max ? text : `${text.slice(0, max - 1).trimEnd()}…`
+
+function positionOf(opening: Opening, stage: string, status: string): number {
+  if (status === 'hired') return opening.stages.length - 1
+  return Math.max(
+    0,
+    opening.stages.findIndex((s) => s.key === stage),
+  )
+}
+
+function reachedPerStage(opening: Opening, counts: StageCount[]): number[] {
+  return opening.stages.map((_, index) =>
+    counts
+      .filter((c) => c.status !== 'withdrawn' && positionOf(opening, c.stage, c.status) >= index)
+      .reduce((sum, c) => sum + c.count, 0),
+  )
+}
+
+const activeAt = (counts: StageCount[], stage: string) =>
+  counts.filter((c) => c.stage === stage && c.status === 'active').reduce((sum, c) => sum + c.count, 0)
+
+const totalWith = (counts: StageCount[], status: string) =>
+  counts.filter((c) => c.status === status).reduce((sum, c) => sum + c.count, 0)
+
+function goalStageIndex(opening: Opening): number {
+  const leader = opening.stages.findIndex((stage) => stage.owner === 'leader')
+  return leader >= 0 ? leader : opening.stages.length - 1
+}
+
+function activityKind(event: ApplicationEvent): ActivityKind {
+  if (event.type === 'screened')
+    return event.data.passed === false && !('score' in event.data) ? 'filter' : 'grade'
+  if (event.type === 'interview_scheduled') return 'schedule'
+  if (event.type === 'message_sent' || event.type === 'contacted') return 'message'
+  if (event.type === 'rejected') return 'filter'
+  return 'other'
+}
+
+export class RecruitingViews {
+  constructor(
+    private readonly services: RecruitingServices,
+    private readonly store: RecruitingStore,
+    private readonly core: CoreStore,
+  ) {}
+
+  private get ctx() {
+    return this.services.context
+  }
+
+  private async people(ids: (string | null)[]): Promise<Map<string, PersonRef>> {
+    const unique = [...new Set(ids.filter((id): id is string => id !== null))]
+    const found = await Promise.all(unique.map((id) => this.core.getPerson(id)))
+    return new Map(
+      found.flatMap((person) =>
+        person ? [[person.id, { id: person.id, name: person.preferredName ?? person.name }] as const] : [],
+      ),
+    )
+  }
+
+  private async cast(opening: Opening) {
+    const names = await this.people([opening.hiringManagerId, opening.peoplePartnerId])
+    const manager = names.get(opening.hiringManagerId) ?? { id: opening.hiringManagerId, name: 'Gestor' }
+    const partner = (opening.peoplePartnerId && names.get(opening.peoplePartnerId)) || manager
+    return { manager, partner }
+  }
+
+  private actorOf(stage: Stage, manager: PersonRef, partner: PersonRef): StageActor {
+    if (stage.owner === 'agent') return { type: 'agent', action: agentActions[stage.key] ?? 'screen' }
+    return { type: 'person', person: stage.owner === 'leader' ? manager : partner }
+  }
+
+  private passRuleOf(stage: Stage, manager: PersonRef, partner: PersonRef): string {
+    if (stage.passRule) return stage.passRule
+    if (stage.owner === 'leader') return `${firstName(manager.name)} decide`
+    return `${firstName(partner.name)} aprova`
+  }
+
+  private canAnswerIntake(viewer: Viewer, opening: Opening): boolean {
+    return (
+      isPeopleTeam(viewer) ||
+      viewer.personId === opening.requestedBy ||
+      viewer.personId === opening.hiringManagerId
+    )
+  }
+
+  private nowOf(
+    viewer: Viewer,
+    opening: Opening,
+    subject: Subject,
+    counts: StageCount[],
+    pendingFeedback: number,
+  ): { kind: 'waiting_on_you' | 'agent'; summary: string } | null {
+    if (opening.status === 'intake') {
+      const open = opening.intake.questions.length - opening.intake.answers.length
+      if (!this.canAnswerIntake(viewer, opening) || open <= 0) return null
+      return {
+        kind: 'waiting_on_you',
+        summary: plural(open, '1 pergunta da IA espera resposta', `${open} perguntas da IA esperam resposta`),
+      }
+    }
+    if (opening.status === 'awaiting_approval') {
+      return isPeopleTeam(viewer)
+        ? { kind: 'waiting_on_you', summary: 'rascunho espera sua aprovação' }
+        : null
+    }
+    if (opening.status === 'changes_requested') {
+      return { kind: 'agent', summary: 'a IA está refazendo o rascunho' }
+    }
+    if (opening.status !== 'open') return null
+    if (isPeopleTeam(viewer) && pendingFeedback > 0) {
+      return {
+        kind: 'waiting_on_you',
+        summary: plural(
+          pendingFeedback,
+          '1 devolutiva espera seu ok',
+          `${pendingFeedback} devolutivas esperam seu ok`,
+        ),
+      }
+    }
+    const mine = opening.stages
+      .filter((stage) => stage.owner !== 'agent' && canAct(viewer, stage.owner, subject))
+      .reduce((sum, stage) => sum + activeAt(counts, stage.key), 0)
+    if (mine > 0) {
+      return {
+        kind: 'waiting_on_you',
+        summary: plural(mine, '1 pessoa espera você', `${mine} pessoas esperam você`),
+      }
+    }
+    const withAgent = opening.stages
+      .filter((stage) => stage.owner === 'agent')
+      .reduce((sum, stage) => sum + activeAt(counts, stage.key), 0)
+    if (withAgent > 0) {
+      return {
+        kind: 'agent',
+        summary: plural(withAgent, 'a IA está com 1 pessoa', `a IA está com ${withAgent} pessoas`),
+      }
+    }
+    return null
+  }
+
+  async list(viewer: Viewer, status: ViewStatus) {
+    const all = await this.ctx.visibleOpenings(viewer)
+    const ids = all.map((opening) => opening.id)
+    const selected = all.filter((opening) => viewStatusOf(opening.status) === status)
+    const now = this.ctx.now()
+    const offset = this.ctx.hours.utcOffsetMinutes * 60_000
+    const local = new Date(now.getTime() + offset)
+    const monthStart = new Date(Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), 1) - offset)
+    const [counts, pending, names, applicationsThisMonth] = await Promise.all([
+      this.store.stageCounts(selected.map((opening) => opening.id)),
+      this.store.pendingFeedbackCounts(selected.map((opening) => opening.id)),
+      this.people(selected.map((opening) => opening.hiringManagerId)),
+      this.store.countApplicationsSince(ids, monthStart),
+    ])
+    const tally = { open: 0, draft: 0, closed: 0 }
+    for (const opening of all) tally[viewStatusOf(opening.status)]++
+    const openings = await Promise.all(
+      selected.map(async (opening) => {
+        const stageCounts = counts.get(opening.id) ?? []
+        const reached = reachedPerStage(opening, stageCounts)
+        const goalIndex = goalStageIndex(opening)
+        const subject = await this.ctx.subjectOf(opening, viewer)
+        return {
+          id: opening.id,
+          title: opening.title,
+          team: opening.teamName ?? 'Sem área',
+          headcount: opening.headcount,
+          badge: null,
+          manager: names.get(opening.hiringManagerId) ?? { id: opening.hiringManagerId, name: 'Gestor' },
+          sourcing: 'inbound' as const,
+          funnel: opening.stages.map((stage, index) => ({
+            stageId: stage.key,
+            name: stage.name,
+            count: reached[index] ?? 0,
+          })),
+          goal: {
+            target: opening.headcount * FINALISTS_PER_SEAT,
+            reached: reached[goalIndex] ?? 0,
+            stageName: opening.stages[goalIndex]?.name ?? '',
+          },
+          dueDate: null,
+          now: this.nowOf(viewer, opening, subject, stageCounts, pending.get(opening.id) ?? 0),
+        }
+      }),
+    )
+    return {
+      counts: tally,
+      metrics: { averageDaysToOffer: null, applicationsThisMonth, onTime: tally.open },
+      openings,
+    }
+  }
+
+  private decisionsOf(viewer: Viewer, opening: Opening, pendingFeedback: number) {
+    const decisions: {
+      id: string
+      title: string
+      detail: string | null
+      people: { name: string }[]
+      options: { id: string; label: string; primary: boolean }[]
+    }[] = []
+    if (opening.status === 'intake' && this.canAnswerIntake(viewer, opening)) {
+      const answered = new Set(opening.intake.answers.map((answer) => answer.questionId))
+      for (const question of opening.intake.questions) {
+        if (answered.has(question.id) || question.options.length === 0) continue
+        decisions.push({
+          id: decisionId(`intake:${opening.id}:${question.id}`),
+          title: question.question,
+          detail: null,
+          people: [],
+          options: question.options.map((label, index) => ({
+            id: String(index),
+            label,
+            primary: index === 0,
+          })),
+        })
+      }
+    }
+    if (opening.status === 'awaiting_approval' && opening.draft && isPeopleTeam(viewer)) {
+      decisions.push({
+        id: decisionId(`approve:${opening.id}`),
+        title: `Abrir a vaga ${opening.draft.title}`,
+        detail: 'Para pedir ajuste no rascunho, escreva o pedido nesta vaga.',
+        people: [],
+        options: [{ id: 'approve', label: 'Abrir a vaga', primary: true }],
+      })
+    }
+    if (opening.status === 'open' && pendingFeedback > 0 && isPeopleTeam(viewer)) {
+      decisions.push({
+        id: decisionId(`feedback:${opening.id}`),
+        title: plural(
+          pendingFeedback,
+          'Mandar 1 devolutiva de reprovação',
+          `Mandar ${pendingFeedback} devolutivas de reprovação`,
+        ),
+        detail: 'A IA escreveu cada devolutiva com o motivo da saída.',
+        people: [],
+        options: [
+          {
+            id: 'send',
+            label: plural(pendingFeedback, 'Mandar a devolutiva', `Mandar as ${pendingFeedback}`),
+            primary: true,
+          },
+        ],
+      })
+    }
+    return decisions
+  }
+
+  async detail(viewer: Viewer, id: string) {
+    const opening = await this.ctx.requireOpening(viewer, id)
+    const [{ manager, partner }, counts, pending, sent, applications, events] = await Promise.all([
+      this.cast(opening),
+      this.store.stageCounts([id]),
+      this.store.pendingFeedbackCounts([id]),
+      this.store.sentFeedbackCounts([id]),
+      this.store.listApplications({ openingId: id }),
+      this.store.listOpeningEvents(id, { byAgent: true, limit: 40 }),
+    ])
+    const stageCounts = counts.get(id) ?? []
+    const reached = reachedPerStage(opening, stageCounts)
+    const goalIndex = goalStageIndex(opening)
+    const pendingFeedback = pending.get(id) ?? 0
+    const byId = new Map(applications.map((application) => [application.id, application]))
+    const finalists = applications.filter(
+      (application) =>
+        (application.status === 'active' || application.status === 'hired') &&
+        positionOf(opening, application.stage, application.status) >= goalIndex,
+    )
+    return {
+      id: opening.id,
+      title: opening.title,
+      team: opening.teamName ?? 'Sem área',
+      status: viewStatusOf(opening.status),
+      manager,
+      pay: opening.draft?.pay ?? null,
+      openedAt: new Date(opening.publishedAt ?? opening.createdAt).toISOString(),
+      publicSlug: opening.status === 'open' ? opening.slug : null,
+      goal: {
+        target: opening.headcount * FINALISTS_PER_SEAT,
+        reached: reached[goalIndex] ?? 0,
+        stageName: opening.stages[goalIndex]?.name ?? '',
+        dueDate: null,
+        owner: manager,
+        candidates: finalists.map((application) => ({
+          applicationId: application.id,
+          name: application.candidate.name,
+        })),
+      },
+      stages: opening.stages.map((stage, index) => {
+        const active = activeAt(stageCounts, stage.key)
+        return {
+          id: stage.key,
+          name: stage.name,
+          count: reached[index] ?? 0,
+          actor: this.actorOf(stage, manager, partner),
+          now: { highlight: active > 0 ? `${active} agora` : null, detail: null },
+          passRule: this.passRuleOf(stage, manager, partner),
+        }
+      }),
+      exits: {
+        total: totalWith(stageCounts, 'rejected'),
+        withFeedback: sent.get(id) ?? 0,
+        feedbackWaiting: pendingFeedback,
+      },
+      decisions: this.decisionsOf(viewer, opening, pendingFeedback),
+      activity: events
+        .filter((event) => event.type !== 'applied')
+        .map((event) => {
+          const application = byId.get(event.applicationId)
+          return {
+            id: event.id,
+            kind: activityKind(event),
+            summary: application
+              ? `${firstName(application.candidate.name)}: ${event.summary}`
+              : event.summary,
+            at: event.occurredAt,
+            undoable: application !== undefined && isPeopleTeam(viewer) && isUndoable(event, application),
+          }
+        }),
+    }
+  }
+
+  async setup(viewer: Viewer, id: string) {
+    const opening = await this.ctx.requireOpening(viewer, id)
+    const [{ manager, partner }, screeningLessons, conversationLessons] = await Promise.all([
+      this.cast(opening),
+      this.ctx.lessons(opening, 'screening'),
+      this.ctx.lessons(opening, 'conversation'),
+    ])
+    const { draft } = opening
+    const notes = (lessons: string[]) =>
+      lessons.map((lesson) => ({ kind: 'note' as const, label: clip(lesson, 120) }))
+    const usesOf = (stage: Stage) => {
+      if (stage.key === 'screening')
+        return [{ kind: 'profile' as const, label: 'Perfil da vaga' }, ...notes(screeningLessons)]
+      if (stage.key === 'assessment' && draft) {
+        return [
+          { kind: 'assessment' as const, label: clip(draft.assessment.case, 80) },
+          { kind: 'note' as const, label: `${draft.assessment.timeLimitMinutes} min` },
+        ]
+      }
+      if (stage.key === 'conversation') return notes(conversationLessons)
+      if (stage.schedulesInterview) return [{ kind: 'note' as const, label: 'IA marca na agenda' }]
+      return []
+    }
+    return {
+      openingId: opening.id,
+      title: opening.title,
+      template: recruitingTemplate.name,
+      draftChanges: null,
+      stages: opening.stages.map((stage) => {
+        const rule = this.passRuleOf(stage, manager, partner)
+        return {
+          id: stage.key,
+          name: stage.name,
+          detail: null,
+          actor: this.actorOf(stage, manager, partner),
+          uses: usesOf(stage),
+          passRule: { current: rule, options: [rule] },
+        }
+      }),
+      approvals: recruitingTemplate.approvalPoints.map((point) => ({
+        id: point.key,
+        kind: approvalKinds[point.key] ?? ('other' as const),
+        label: point.name,
+      })),
+      profile: {
+        skills: draft?.profile.mustHave ?? [],
+        pay: draft?.pay ?? null,
+        workplace: {
+          mode: draft?.workplace.mode ?? 'onsite',
+          city: draft?.workplace.city ?? null,
+          days: draft?.workplace.onsiteDays
+            ? plural(
+                draft.workplace.onsiteDays,
+                '1 dia no escritório',
+                `${draft.workplace.onsiteDays} dias no escritório`,
+              )
+            : null,
+        },
+      },
+      test: null,
+      changes: [],
+    }
+  }
+
+  async application(viewer: Viewer, id: string) {
+    const { application, opening, candidate } = await this.ctx.requireApplication(viewer, id)
+    const [{ partner }, subject, messages, interviews] = await Promise.all([
+      this.cast(opening),
+      this.ctx.subjectOf(opening, viewer),
+      this.store.listMessages(id),
+      this.store.listInterviews(id),
+    ])
+    const scheduled = interviews.filter((interview) => interview.status === 'scheduled')
+    const interviewers = await this.people(scheduled.flatMap((interview) => interview.interviewerIds))
+    const index = positionOf(opening, application.stage, application.status)
+    const current = opening.stages[index] as Stage
+    const interviewAt = (stage: string) => scheduled.find((interview) => interview.stage === stage)
+    const stepStatus = (position: number) => {
+      if (application.status === 'hired' || position < index) return 'done' as const
+      if (position > index) return 'pending' as const
+      return application.status === 'active' ? ('current' as const) : ('failed' as const)
+    }
+    const steps = opening.stages.map((stage, position) => {
+      const status = stepStatus(position)
+      const interview = stage.schedulesInterview ? interviewAt(stage.key) : undefined
+      const interviewer = interview?.interviewerIds[0]
+        ? interviewers.get(interview.interviewerIds[0])
+        : undefined
+      let result: string | null = null
+      if (stage.key === 'screening' && status === 'done')
+        result = sourceLabels[application.source] ?? application.source
+      if (stage.key === 'screening' && status === 'failed') result = 'fora do perfil'
+      if (stage.minScore !== null && application.score !== null && position <= index) {
+        result = decimal(application.score)
+      }
+      if (interviewer) result = firstName(interviewer.name)
+      return {
+        stageId: stage.key,
+        name: stage.name,
+        status,
+        result,
+        detail: interview ? formatLocal(interview.startsAt, this.ctx.hours) : null,
+      }
+    })
+    const upcoming = interviewAt(current.key)
+    const upcomingWith = upcoming?.interviewerIds[0]
+      ? interviewers.get(upcoming.interviewerIds[0])
+      : undefined
+    const { screening } = application
+    const allowed: ('approve_for_offer' | 'reject_with_feedback')[] = []
+    if (application.status === 'active') {
+      if (current.owner === 'leader' && canAct(viewer, 'leader', subject)) allowed.push('approve_for_offer')
+      const owner: StepOwner = current.owner === 'agent' ? 'people_team' : current.owner
+      if (canAct(viewer, owner, subject)) allowed.push('reject_with_feedback')
+    }
+    const assessmentStage = opening.stages.find((stage) => stage.minScore !== null)
+    return {
+      id: application.id,
+      opening: { id: opening.id, title: opening.title },
+      candidate: { name: candidate.name, headline: null, city: candidate.city },
+      steps,
+      brief: screening
+        ? {
+            context:
+              upcoming && upcomingWith
+                ? `Para a conversa de ${formatLocal(upcoming.startsAt, this.ctx.hours)} com ${firstName(upcomingWith.name)}`
+                : 'Da triagem da IA',
+            headline: screening.summary,
+            facts: [
+              ...(application.score !== null
+                ? [{ label: 'Nota na prova', value: decimal(application.score) }]
+                : []),
+              ...(candidate.city ? [{ label: 'Cidade', value: candidate.city }] : []),
+            ],
+            questions: screening.suggestedQuestions.map((text) => ({ text, why: null })),
+          }
+        : null,
+      evidence: {
+        calls: [],
+        assessment: application.assessmentAnswer
+          ? {
+              name: assessmentStage?.name ?? 'Prova',
+              score: application.score,
+              durationMinutes: null,
+              answer: application.assessmentAnswer,
+              conversation: [],
+            }
+          : null,
+        messages: messages.map((message) => ({
+          id: message.id,
+          channel: message.channel,
+          from: message.direction === 'inbound' ? ('candidate' as const) : ('agent' as const),
+          onBehalfOf: message.direction === 'outbound' ? partner.name : null,
+          text: message.body,
+          at: message.sentAt,
+        })),
+        groupSession: null,
+      },
+      allowedActions: allowed,
+    }
+  }
+
+  async decide(viewer: Viewer, id: string, optionId: string): Promise<void> {
+    for (const opening of await this.ctx.visibleOpenings(viewer)) {
+      if (opening.status === 'intake') {
+        const question = opening.intake.questions.find(
+          (q) => decisionId(`intake:${opening.id}:${q.id}`) === id,
+        )
+        if (question) {
+          const answer = question.options[Number(optionId)]
+          if (!/^\d+$/.test(optionId) || answer === undefined) {
+            throw new RecruitingError('invalid_input', 'unknown option')
+          }
+          await this.services.openings.answerIntake(viewer, opening.id, [{ questionId: question.id, answer }])
+          return
+        }
+      }
+      if (decisionId(`approve:${opening.id}`) === id) {
+        if (optionId !== 'approve') throw new RecruitingError('invalid_input', 'unknown option')
+        await this.services.openings.decideOpening(viewer, opening.id, { decision: 'approve' })
+        return
+      }
+      if (decisionId(`feedback:${opening.id}`) === id) {
+        if (optionId !== 'send') throw new RecruitingError('invalid_input', 'unknown option')
+        const pending = await this.store.listApplications({
+          openingId: opening.id,
+          feedbackStatus: 'pending',
+        })
+        if (pending.length === 0) throw new RecruitingError('invalid_state', 'no feedback is waiting')
+        await this.services.funnel.sendFeedback(
+          viewer,
+          opening.id,
+          pending.map((application) => application.id),
+        )
+        return
+      }
+    }
+    throw new RecruitingError('not_found', 'decision not found')
+  }
+
+  async ask(viewer: Viewer, openingId: string, text: string): Promise<void> {
+    const opening = await this.ctx.requireOpening(viewer, openingId)
+    if (opening.status === 'awaiting_approval' || opening.status === 'changes_requested') {
+      await this.services.openings.decideOpening(viewer, openingId, {
+        decision: 'request_changes',
+        reason: text,
+      })
+      return
+    }
+    if (opening.status !== 'open') throw new RecruitingError('invalid_state', 'the opening is not running')
+    await this.services.openings.teach(viewer, openingId, 'screening', text)
+    await this.services.openings.teach(viewer, openingId, 'conversation', text)
+  }
+}
