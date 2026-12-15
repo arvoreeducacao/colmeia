@@ -28,8 +28,13 @@ export type ApplicationInput = {
   assessmentAnswer: string
 }
 
+export const publishedPageSchema = z.object({ html: z.string(), css: z.string(), version: z.number().int() })
+export type PublishedPage = z.infer<typeof publishedPageSchema>
+export type PublicPageKey = 'careers' | 'opening'
+
 export type CareersClient = {
   getPage(): Promise<CareersPage>
+  getPublishedPage(page: PublicPageKey): Promise<PublishedPage | null>
   getOpening(slug: string): Promise<PublicOpening>
   getAssessment(slug: string): Promise<OpeningAssessment>
   apply(slug: string, input: ApplicationInput): Promise<void>
@@ -47,6 +52,8 @@ export function createHttpCareersClient(
   const opening = (slug: string) => `/openings/${encodeURIComponent(slug)}`
   return {
     getPage: () => fetchJson(basePath, careersPageSchema, {}, fetcher),
+    getPublishedPage: (page) =>
+      fetchJson(`${basePath}/pages/${page}`, publishedPageSchema, {}, fetcher).catch(() => null),
     getOpening: (slug) => fetchJson(`${basePath}${opening(slug)}`, publicOpeningSchema, {}, fetcher),
     getAssessment: (slug) =>
       fetchJson(`${applyPath}${opening(slug)}/assessment`, openingAssessmentSchema, {}, fetcher),
@@ -98,12 +105,18 @@ export function exampleAssessment(slug: string): OpeningAssessment | null {
 
 export type ExampleCareersClient = CareersClient & {
   applications: { slug: string; input: ApplicationInput }[]
+  published: Map<PublicPageKey, PublishedPage>
 }
 
 export function createExampleCareersClient(origin = 'https://careers.example.com'): ExampleCareersClient {
   const applications: ExampleCareersClient['applications'] = []
+  const published: ExampleCareersClient['published'] = new Map()
   return {
     applications,
+    published,
+    async getPublishedPage(page) {
+      return structuredClone(published.get(page) ?? null)
+    },
     async getAssessment(slug) {
       const found = exampleAssessment(slug)
       if (!found) throw new ApiError(404, `${applicationsApiPath}/openings/${slug}/assessment`)
