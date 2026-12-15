@@ -88,6 +88,14 @@ const trialSchema = z.object({
   minScore: z.number().min(0).max(10).nullable().default(7),
 })
 const askSchema = z.object({ text: z.string().trim().min(3).max(2000) })
+const personMessageSchema = z.object({ text: z.string().trim().min(1).max(4000) })
+const holdView = (application: Application) => ({
+  id: application.id,
+  stage: application.stage,
+  status: application.status,
+  takenOverBy: application.takenOverBy,
+  takenOverAt: application.takenOverAt,
+})
 const passRuleSchema = z.object({ rule: z.string().trim().min(1).max(200) })
 const setupTestSchema = z.object({ sample: z.number().int().min(1).max(200).default(40) })
 const choiceSchema = z.object({ optionId: z.string().min(1).max(60) })
@@ -180,6 +188,8 @@ const applicationCard = (
   rejectionReason: application.rejectionReason,
   rejectedByAgent: application.status === 'rejected' && application.rejectedBy === null,
   feedbackStatus: application.feedbackStatus,
+  takenOverBy: application.takenOverBy,
+  takenOverAt: application.takenOverAt,
   createdAt: application.createdAt,
 })
 
@@ -438,6 +448,22 @@ export function createRecruitingApi({
       `A person on the hiring team asked you to do this with the candidate: ${text}`,
     )
     return c.json({ received: true }, 202)
+  })
+
+  api.post('/applications/:id/takeover', async (c) => {
+    const application = await services.conversation.takeOver(viewerOf(c), c.req.param('id'))
+    return c.json({ application: holdView(application) })
+  })
+
+  api.post('/applications/:id/handback', async (c) => {
+    const application = await services.conversation.handBack(viewerOf(c), c.req.param('id'))
+    return c.json({ application: holdView(application) })
+  })
+
+  api.post('/applications/:id/messages', async (c) => {
+    const { text } = personMessageSchema.parse(await c.req.json())
+    const message = await services.conversation.writeAsPerson(viewerOf(c), c.req.param('id'), text)
+    return c.json({ message: { id: message.id, channel: message.channel, at: message.sentAt } }, 201)
   })
 
   api.post('/applications/:id/approve-for-offer', async (c) => {

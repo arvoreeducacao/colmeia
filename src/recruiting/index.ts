@@ -103,10 +103,16 @@ export function createRecruitingModule(deps: RecruitingModuleDeps) {
     hookRoutes: createRecruitingHooks({ services, whatsapp: deps.whatsapp }),
     async readReplies(): Promise<number> {
       if (!mailboxes) return 0
-      return mailboxes.readReplies((applicationId, reply) =>
-        services.conversation
-          .receiveMessage(applicationId, { channel: 'email', ...reply })
-          .catch(logFailure('e-mail reply', reply.externalId)),
+      return mailboxes.readReplies(
+        (applicationId, reply) =>
+          services.conversation
+            .receiveMessage(applicationId, { channel: 'email', ...reply })
+            .catch(logFailure('e-mail reply', reply.externalId)),
+        new Date(),
+        (applicationId, message) =>
+          services.conversation
+            .recordPersonMessage(applicationId, { channel: 'email', ...message })
+            .catch(logFailure('e-mail by a person', message.externalId)),
       )
     },
     startReplies(intervalMs = 60_000) {

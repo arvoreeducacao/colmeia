@@ -139,6 +139,8 @@ export type Application = {
   rejectedBy: string | null
   feedback: string | null
   feedbackStatus: 'pending' | 'sent' | null
+  takenOverBy: string | null
+  takenOverAt: string | null
   createdAt: string
   updatedAt: string
 }
@@ -162,6 +164,7 @@ export type CandidateMessage = {
   direction: 'outbound' | 'inbound'
   body: string
   externalId: string | null
+  sentBy: string | null
   sentAt: string
 }
 
