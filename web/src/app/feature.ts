@@ -12,5 +12,6 @@ export type NavEntry = {
 export type Feature = {
   id: string
   routes: RouteObject[]
+  publicRoutes?: RouteObject[]
   nav?: NavEntry[]
 }

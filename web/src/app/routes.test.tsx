@@ -37,6 +37,11 @@ const features: Feature[] = [
     routes: [{ path: 'me/data', element: <PageHeader title="Meus dados" /> }],
     nav: [{ slot: 'my_data', to: '/me/data' }],
   },
+  {
+    id: 'open',
+    routes: [],
+    publicRoutes: [{ path: '/open/:slug', element: <h1 className="open-page">Página aberta</h1> }],
+  },
 ]
 
 describe('signed in shell', () => {
@@ -99,6 +104,23 @@ describe('signed out', () => {
     expect(renderSignedOut('/sign-in?auth_error=invalid_state')).toContain(
       'role="alert">Não deu para entrar. Tente de novo.</p>',
     )
+  })
+})
+
+describe('public pages', () => {
+  it('serves a public page to a signed-out visitor without asking to sign in', () => {
+    const html = renderSignedOut('/open/sdr', features)
+    expect(html).toBe('<h1 class="open-page">Página aberta</h1>')
+  })
+
+  it('serves the same public page outside the shell to a signed-in viewer', () => {
+    const html = renderSignedIn('/open/sdr', peopleTeam, features)
+    expect(html).toBe('<h1 class="open-page">Página aberta</h1>')
+  })
+
+  it('still sends a signed-out visitor of a private page to sign-in', async () => {
+    expect(await landing(signedOutRoutes(features), '/people')).toBe('/sign-in')
+    expect(await landing(signedOutRoutes(features), '/open/sdr')).toBe('/open/sdr')
   })
 })
 

@@ -14,7 +14,7 @@ export function renderSignedIn(path: string, session: Session, features: readonl
   )
 }
 
-export function renderSignedOut(path: string): string {
-  const router = createMemoryRouter(signedOutRoutes(), { initialEntries: [path] })
+export function renderSignedOut(path: string, features: readonly Feature[] = []): string {
+  const router = createMemoryRouter(signedOutRoutes(features), { initialEntries: [path] })
   return renderToStaticMarkup(<RouterProvider router={router} />)
 }
