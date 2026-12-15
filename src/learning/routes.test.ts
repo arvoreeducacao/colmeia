@@ -1,0 +1,96 @@
+import { describe, expect, it } from 'vitest'
+import { createLearningModule } from './index.js'
+import { InMemoryLearningRepository } from './repository.js'
+import {
+  asViewer,
+  employee,
+  ids,
+  memoryPeople,
+  memoryTimeline,
+  peopleTeam,
+  person,
+  sampleTrack,
+} from './testing.js'
+
+function setup(withStarter = false) {
+  const people = memoryPeople([person(ids.peopleLead, 'Lia Fontes'), person(ids.bruno, 'Bruno Tavares')])
+  const timeline = memoryTimeline()
+  const learning = createLearningModule({
+    people,
+    timeline,
+    repository: withStarter ? undefined : new InMemoryLearningRepository([sampleTrack()]),
+    now: () => new Date('2026-12-15T15:00:00.000Z'),
+  })
+  const as = (viewer = employee) => asViewer(learning.routes, viewer)
+  const json = (method: string, body?: unknown) => ({
+    method,
+    headers: { 'content-type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  })
+  return { as, json, timeline }
+}
+
+describe('learning routes', () => {
+  it('takes a person through a lesson', async () => {
+    const { as, json } = setup()
+    const mine = await (await as().request('/me')).json()
+    expect(mine.current).toEqual({ trackId: 'basics', unitId: 'first', lessonId: 'one' })
+    const lesson = await as().request('/tracks/basics/lessons/one')
+    expect(lesson.status).toBe(200)
+    expect((await lesson.json()).lesson.exercises).toHaveLength(2)
+    expect((await as().request('/tracks/basics/lessons/two')).status).toBe(409)
+    expect((await as().request('/tracks/basics/lessons/nope')).status).toBe(404)
+    const check = await as().request(
+      '/tracks/basics/lessons/one/check',
+      json('POST', { exerciseId: 'a', optionId: 'wrong' }),
+    )
+    expect(await check.json()).toEqual({ correct: false, feedback: null, rightOptionIds: ['right'] })
+    expect(
+      (await as().request('/tracks/basics/lessons/one/check', json('POST', { exerciseId: 'a' }))).status,
+    ).toBe(400)
+    expect(
+      (
+        await as().request(
+          '/tracks/basics/lessons/one/check',
+          json('POST', { exerciseId: 'a', optionId: 'x' }),
+        )
+      ).status,
+    ).toBe(422)
+    expect(
+      (await as().request('/tracks/basics/lessons/one/complete', json('POST', { answers: { a: 'right' } })))
+        .status,
+    ).toBe(422)
+    expect((await as().request('/tracks/basics/lessons/one/complete', json('POST', {}))).status).toBe(400)
+    const done = await as().request(
+      '/tracks/basics/lessons/one/complete',
+      json('POST', { answers: { a: 'right', b: 'right' } }),
+    )
+    expect(done.status).toBe(200)
+    expect((await done.json()).next).toEqual({ trackId: 'basics', unitId: 'first', lessonId: 'two' })
+  })
+
+  it('lets only the people team read and save the content', async () => {
+    const { as, json } = setup()
+    expect((await as().request('/tracks')).status).toBe(403)
+    expect((await as().request('/tracks/basics')).status).toBe(403)
+    const overview = await as(peopleTeam).request('/tracks')
+    expect((await overview.json())[0]).toMatchObject({ id: 'basics', people: 2, progress: 0 })
+    const { id: _id, ...content } = sampleTrack()
+    const saved = await as(peopleTeam).request('/tracks/fresh', json('PUT', { ...content, title: 'Nova' }))
+    expect(saved.status).toBe(200)
+    expect(await saved.json()).toMatchObject({ id: 'fresh', title: 'Nova' })
+    expect((await as(peopleTeam).request('/tracks/fresh')).status).toBe(200)
+    const broken = await as(peopleTeam).request('/tracks/fresh', json('PUT', { ...content, units: [] }))
+    expect(broken.status).toBe(400)
+    expect((await as(peopleTeam).request('/tracks/Bad%20Id', json('PUT', content))).status).toBe(400)
+    expect((await as().request('/tracks/fresh', json('PUT', content))).status).toBe(403)
+  })
+
+  it('starts with the security track for everyone', async () => {
+    const { as } = setup(true)
+    const mine = await (await as().request('/me')).json()
+    expect(mine.tracks.map((track: { id: string }) => track.id)).toEqual(['security'])
+    expect(mine.waiting).toBe(1)
+    expect(mine.current).toEqual({ trackId: 'security', unitId: 'phishing', lessonId: 'scam-or-not' })
+  })
+})
