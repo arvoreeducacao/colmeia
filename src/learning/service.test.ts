@@ -1,0 +1,163 @@
+import { describe, expect, it } from 'vitest'
+import type { Track } from './content.js'
+import { InMemoryLearningRepository } from './repository.js'
+import { LearningError, LearningService } from './service.js'
+import { employee, ids, memoryPeople, memoryTimeline, peopleTeam, person, sampleTrack } from './testing.js'
+
+function setup(tracks: Track[] = [sampleTrack()]) {
+  let now = new Date('2026-12-15T15:00:00.000Z')
+  const people = memoryPeople([
+    person(ids.peopleLead, 'Lia Fontes'),
+    person(ids.ana, 'Ana Lima', { positionId: ids.sdr }),
+    person(ids.bruno, 'Bruno Tavares', { leaderId: ids.ana }),
+  ])
+  const timeline = memoryTimeline()
+  const repository = new InMemoryLearningRepository(tracks)
+  let next = 0
+  const service = new LearningService({
+    repository,
+    people,
+    timeline,
+    timeZone: 'America/Sao_Paulo',
+    now: () => now,
+    newId: () => `00000000-0000-4000-8000-00000000f00${next++}`,
+  })
+  const at = (iso: string) => {
+    now = new Date(iso)
+  }
+  return { service, timeline, repository, people, at }
+}
+
+const reason = (promise: Promise<unknown>) =>
+  promise.then(
+    () => 'ok',
+    (error: unknown) => (error instanceof LearningError ? error.code : 'other'),
+  )
+
+const right = { a: 'right', b: 'right' }
+
+describe('learning service', () => {
+  it('shows each person only the tracks meant for them, required ones first', async () => {
+    const { service } = setup([
+      sampleTrack({ id: 'leading', title: 'Liderar', audience: { kind: 'leaders' } }),
+      sampleTrack({ id: 'sales', title: 'Vendas', audience: { kind: 'positions', positionIds: [ids.sdr] } }),
+      sampleTrack({ id: 'security', title: 'Segurança', required: true }),
+    ])
+    const ana = await service.mine({ personId: ids.ana, roles: ['employee'] })
+    expect(ana.tracks.map((track) => track.id)).toEqual(['leading', 'sales', 'security'])
+    expect(ana.current).toEqual({ trackId: 'security', unitId: 'first', lessonId: 'one' })
+    expect(ana.waiting).toBe(1)
+    expect(ana.streakDays).toBe(0)
+    const bruno = await service.mine(employee)
+    expect(bruno.tracks.map((track) => track.id)).toEqual(['security'])
+    expect(await service.mine({ personId: ids.caio, roles: ['employee'] })).toEqual({
+      streakDays: 0,
+      waiting: 0,
+      current: null,
+      tracks: [],
+    })
+  })
+
+  it('opens only unlocked lessons of assigned tracks, without the answers', async () => {
+    const { service } = setup()
+    const view = await service.lesson(employee, 'basics', 'one')
+    expect(view.track).toEqual({ id: 'basics', title: 'Básico' })
+    expect(view.unit).toEqual({ id: 'first', title: 'Primeira', number: 1 })
+    expect(JSON.stringify(view)).not.toContain('correct')
+    expect(JSON.stringify(view)).not.toContain('Prazo curto')
+    expect(await reason(service.lesson(employee, 'basics', 'two'))).toBe('locked')
+    expect(await reason(service.lesson(employee, 'basics', 'missing'))).toBe('not_found')
+    expect(await reason(service.lesson(employee, 'other', 'one'))).toBe('not_found')
+  })
+
+  it('checks one answer at a time', async () => {
+    const { service } = setup()
+    expect(await service.check(employee, 'basics', 'one', { exerciseId: 'a', optionId: 'wrong' })).toEqual({
+      correct: false,
+      feedback: null,
+      rightOptionIds: ['right'],
+    })
+    expect(await reason(service.check(employee, 'basics', 'one', { exerciseId: 'a', optionId: 'x' }))).toBe(
+      'unknown_option',
+    )
+    expect(
+      await reason(service.check(employee, 'basics', 'one', { exerciseId: 'z', optionId: 'right' })),
+    ).toBe('unknown_option')
+  })
+
+  it('completes lessons in order and writes the finished track to the timeline once', async () => {
+    const { service, timeline, at } = setup()
+    expect(await reason(service.complete(employee, 'basics', 'one', { a: 'right', b: 'wrong' }))).toBe(
+      'wrong_answers',
+    )
+    const first = await service.complete(employee, 'basics', 'one', right)
+    expect(first).toMatchObject({
+      trackCompleted: false,
+      streakDays: 1,
+      next: { trackId: 'basics', unitId: 'first', lessonId: 'two' },
+    })
+    at('2026-12-16T15:00:00.000Z')
+    await service.complete(employee, 'basics', 'two', { a: 'right' })
+    expect(timeline.events).toEqual([])
+    at('2026-12-17T15:00:00.000Z')
+    const last = await service.complete(employee, 'basics', 'three', { a: 'right' })
+    expect(last).toMatchObject({ trackCompleted: true, streakDays: 3, next: null })
+    expect(timeline.events).toEqual([
+      {
+        id: '00000000-0000-4000-8000-00000000f000',
+        personId: ids.bruno,
+        type: 'track_completed',
+        occurredAt: '2026-12-17T15:00:00.000Z',
+        source: 'learning',
+        tier: 'general',
+        summary: 'Concluiu a trilha Básico',
+        ref: 'learning:track:basics',
+      },
+    ])
+    const again = await service.complete(employee, 'basics', 'one', right)
+    expect(again.trackCompleted).toBe(false)
+    expect(timeline.events).toHaveLength(1)
+    expect((await service.mine(employee)).current).toBeNull()
+  })
+
+  it('keeps one completion per person when two requests finish the track together', async () => {
+    const { service, timeline } = setup([sampleTrack({ units: [sampleTrack().units[1]] })])
+    const results = await Promise.all([
+      service.complete(employee, 'basics', 'three', { a: 'right' }),
+      service.complete(employee, 'basics', 'three', { a: 'right' }),
+    ])
+    expect(results.map((result) => result.trackCompleted)).toEqual([true, false])
+    expect(timeline.events).toHaveLength(1)
+  })
+
+  it('counts the streak in the company time zone', async () => {
+    const { service, at } = setup()
+    at('2026-12-15T02:30:00.000Z')
+    await service.complete(employee, 'basics', 'one', right)
+    at('2026-12-15T14:00:00.000Z')
+    expect((await service.mine(employee)).streakDays).toBe(1)
+    await service.complete(employee, 'basics', 'two', { a: 'right' })
+    expect((await service.mine(employee)).streakDays).toBe(2)
+    at('2026-12-17T14:00:00.000Z')
+    expect((await service.mine(employee)).streakDays).toBe(0)
+  })
+
+  it('gives the people team the overview and the content to edit', async () => {
+    const { service } = setup([sampleTrack(), sampleTrack({ id: 'leading', audience: { kind: 'leaders' } })])
+    await service.complete(employee, 'basics', 'one', right)
+    const overview = await service.overview(peopleTeam)
+    expect(overview.map((track) => [track.id, track.people, track.progress])).toEqual([
+      ['basics', 3, 11],
+      ['leading', 1, 0],
+    ])
+    expect(overview[0].units.map((unit) => unit.progress)).toEqual([17, 0])
+    expect(await reason(service.overview(employee))).toBe('forbidden')
+    expect((await service.track(peopleTeam, 'basics')).units).toHaveLength(2)
+    expect(await reason(service.track(peopleTeam, 'missing'))).toBe('not_found')
+    expect(await reason(service.track(employee, 'basics'))).toBe('forbidden')
+    const renamed = { ...sampleTrack(), title: 'Básico novo' }
+    expect(await service.saveTrack(peopleTeam, renamed)).toEqual(renamed)
+    expect((await service.track(peopleTeam, 'basics')).title).toBe('Básico novo')
+    expect(await reason(service.saveTrack(employee, renamed))).toBe('forbidden')
+  })
+})
