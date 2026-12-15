@@ -225,3 +225,37 @@
     transition: opacity 0.12s;
   }
 }
+
+.e-loading {
+  padding: 48px 0;
+  text-align: center;
+  color: var(--muted);
+}
+
+.e-seg {
+  display: inline-flex;
+  background: var(--canvas);
+  border-radius: 8px;
+  padding: 2px;
+}
+
+.e-seg button {
+  height: 28px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 10px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.e-seg button.on {
+  background: var(--card);
+  color: var(--ink);
+  box-shadow: 0 0 0 1px var(--line);
+}

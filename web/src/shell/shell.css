@@ -296,6 +296,12 @@
     padding: 12px 16px;
   }
 
+  .e-top-actions {
+    margin-left: 0;
+    width: 100%;
+    flex-wrap: wrap;
+  }
+
   .e-body {
     padding: 16px;
     overflow: visible;

@@ -26,7 +26,7 @@ export type SessionLoader = (signal: AbortSignal) => Promise<Session | null>
 
 export function createSessionLoader(options: {
   fetcher?: typeof fetch
-  fallback?: () => Session
+  fallback?: () => Session | Promise<Session>
 }): SessionLoader {
   return async (signal) => {
     try {
