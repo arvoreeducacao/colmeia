@@ -45,6 +45,9 @@ export const mineSchema = z.object({
 })
 export type MyLearning = z.infer<typeof mineSchema>
 
+const trainingStage = z.enum(['done', 'in_progress', 'not_started'])
+export type TrainingStage = z.infer<typeof trainingStage>
+
 export const overviewSchema = z.array(
   z.object({
     id: z.string(),
@@ -53,6 +56,7 @@ export const overviewSchema = z.array(
     audience: z.enum(['everyone', 'positions', 'teams', 'leaders']),
     people: z.number(),
     progress: z.number(),
+    stages: z.object({ done: z.number(), in_progress: z.number(), not_started: z.number() }),
     units: z.array(
       z.object({
         id: z.string(),
@@ -199,6 +203,33 @@ export const lessonDoneSchema = z.object({
 })
 export type LessonDone = z.infer<typeof lessonDoneSchema>
 
+export const trackPeopleSchema = z.object({
+  track: z.object({ id: z.string(), title: z.string(), required: z.boolean(), hasPrivacy: z.boolean() }),
+  people: z.array(
+    z.object({
+      personId: z.string(),
+      name: z.string(),
+      email: z.string(),
+      done: z.number(),
+      total: z.number(),
+      stage: trainingStage,
+      privacyDoneOn: z.string().nullable(),
+      completedOn: z.string().nullable(),
+    }),
+  ),
+})
+export type TrackPeople = z.infer<typeof trackPeopleSchema>
+export type TrainingRecord = TrackPeople['people'][number]
+
+export const certificateSchema = z.object({
+  person: z.object({ id: z.string(), name: z.string(), email: z.string() }),
+  track: z.object({ id: z.string(), title: z.string() }),
+  units: z.array(z.object({ title: z.string(), framing: z.enum(['scam', 'privacy']) })),
+  completedOn: z.string(),
+  organization: z.string().nullable(),
+})
+export type Certificate = z.infer<typeof certificateSchema>
+
 const examples = () => import('./example-data.js')
 const devOnly = <T>(fallback: () => Promise<T>) => (import.meta.env.DEV ? fallback : undefined)
 
@@ -260,3 +291,20 @@ export const completeLesson = (trackId: string, lessonId: string, answers: Recor
     { answers },
     devOnly(async () => (await examples()).doneExample),
   )
+
+export const loadTrackPeople = (trackId: string) => (signal: AbortSignal) =>
+  fetchJsonOr(`${learningApi}/tracks/${encodeURIComponent(trackId)}/people`, trackPeopleSchema, {
+    signal,
+    fallback: devOnly(async () => (await examples()).trackPeopleExample),
+  })
+
+export const certificatePath = (trackId: string, personId: string | null) =>
+  personId
+    ? `/tracks/${encodeURIComponent(trackId)}/people/${encodeURIComponent(personId)}/certificate`
+    : `/me/tracks/${encodeURIComponent(trackId)}/certificate`
+
+export const loadCertificate = (trackId: string, personId: string | null) => (signal: AbortSignal) =>
+  fetchJsonOr(`${learningApi}${certificatePath(trackId, personId)}`, certificateSchema, {
+    signal,
+    fallback: devOnly(async () => (await examples()).certificateExample),
+  })

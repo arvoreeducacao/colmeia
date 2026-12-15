@@ -28,6 +28,7 @@ import {
   loadLesson,
   type Question,
 } from './api.js'
+import { myCertificateRoute } from './certificate-page.js'
 import { endText, feedbackTitle, rightAnswerText, toneOf, wordsFor } from './feedback.js'
 import { HintPanel } from './hint-panel.js'
 import {
@@ -159,6 +160,11 @@ function Finished({ view, done, flow }: { view: LessonView; done: LessonDone; fl
         </div>
       </dl>
       <div className="lr-finished-actions">
+        {done.trackCompleted ? (
+          <ButtonLink variant="primary" size="lg" to={myCertificateRoute(view.track.id)}>
+            {messages.certificate.open}
+          </ButtonLink>
+        ) : null}
         {done.next ? (
           <ButtonLink variant="primary" size="lg" to={lessonRoute(done.next.trackId, done.next.lessonId)}>
             {messages.lesson.done.next}
