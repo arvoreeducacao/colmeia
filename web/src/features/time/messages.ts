@@ -29,6 +29,14 @@ export const messages = {
     weekdays: ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'],
     loadError: 'Não conseguimos carregar o seu ponto.',
   },
+  desk: {
+    floorToday: '{floor} hoje',
+    yourDesk: 'sua mesa é a {label}',
+    noDesk: 'Você ainda não tem mesa fixa',
+    noDeskText: 'Gente define as mesas. Veja quem senta onde no mapa do escritório.',
+    openOffice: 'Ver o escritório',
+    loadError: 'Não conseguimos carregar a planta do escritório.',
+  },
   mirror: {
     title: 'Espelho do mês',
     back: 'Voltar ao ponto',
