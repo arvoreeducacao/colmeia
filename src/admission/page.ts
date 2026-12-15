@@ -36,11 +36,11 @@ export function renderLinkPage(
   const rows = page.documents
     .map((row) => {
       const { label, tone } = status(row)
-      const id = `file-${escapeHtml(row.key)}`
+      const received = row.status === 'received' || row.status === 'unchecked'
       const form = page.open
         ? `<form method="post" action="/public/admission/${escapeHtml(options.link)}/documents/${escapeHtml(row.key)}" enctype="multipart/form-data">
-            <label class="pick" for="${id}">Escolher arquivo</label>
-            <input id="${id}" name="file" type="file" accept="image/jpeg,image/png,image/webp,application/pdf" required>
+            <label class="pick ${received ? 'quiet' : ''}">${received ? 'Trocar arquivo' : 'Escolher arquivo'}<input name="file" type="file" accept="image/jpeg,image/png,image/webp,application/pdf" required aria-label="${escapeHtml(`${received ? 'Trocar' : 'Escolher'} o arquivo: ${row.name}`)}"></label>
+            <span class="chosen">Arquivo escolhido</span>
             <button type="submit">Enviar</button>
           </form>`
         : ''
@@ -73,17 +73,21 @@ export function renderLinkPage(
   .flash.ok { border-color: #b7dcc3; }
   .flash.warn { border-color: #ecd3a5; }
   ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
-  .doc { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 16px; }
+  .doc { min-width: 0; background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 16px; }
   .head { display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; justify-content: space-between; }
   h2 { font-size: 1rem; margin: 0; }
   .tag { font-size: .875rem; color: var(--muted); }
   .tag.ok { color: var(--ok); }
   .tag.warn { color: var(--warn); }
   form { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 12px; }
-  .pick { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
-  input[type=file] { font: inherit; max-width: 100%; }
+  .pick { position: relative; display: inline-flex; align-items: center; font-weight: 600; padding: 7px 15px; border-radius: 8px; border: 1px solid var(--line); background: #fff; color: var(--ink); cursor: pointer; }
+  .pick.quiet { color: var(--muted); font-weight: 500; }
+  .pick input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+  .pick:focus-within { outline: 3px solid #9aa5e6; outline-offset: 2px; }
+  .chosen { display: none; font-size: .875rem; color: var(--ok); }
+  form:has(input:valid) .chosen { display: inline; }
   button { font: inherit; font-weight: 600; padding: 8px 16px; border-radius: 8px; border: 0; background: var(--accent); color: #fff; cursor: pointer; }
-  button:focus-visible, input:focus-visible { outline: 3px solid #9aa5e6; outline-offset: 2px; }
+  button:focus-visible { outline: 3px solid #9aa5e6; outline-offset: 2px; }
 </style>
 </head>
 <body>
