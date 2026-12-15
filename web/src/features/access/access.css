@@ -291,3 +291,102 @@
     background: var(--card);
   }
 }
+
+.ac-input {
+  height: 32px;
+  min-width: 0;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--card);
+  color: var(--ink);
+  font: 400 13px var(--font);
+}
+
+.ac-input:focus-visible {
+  outline: 2px solid var(--anil);
+  outline-offset: 1px;
+}
+
+.ac-new-system {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.ac-new-system .ac-input {
+  flex: 1 1 200px;
+  max-width: 320px;
+}
+
+.ac-new-system .ac-error {
+  flex-basis: 100%;
+}
+
+.ac-edit {
+  align-self: flex-start;
+}
+
+.ac-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ac-editor-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  border: none;
+}
+
+.ac-editor-h {
+  margin-bottom: 4px;
+  padding: 0;
+  font-size: 12.5px;
+  font-weight: 560;
+  color: var(--ink-2);
+}
+
+.ac-editor-row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--card);
+}
+
+.ac-editor-row.is-on {
+  border-color: var(--ink-2);
+}
+
+.ac-editor-check {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.ac-editor-check input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--ink);
+}
+
+.ac-editor-check .ac-sys-icon {
+  margin: 0;
+}
+
+.ac-editor-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}

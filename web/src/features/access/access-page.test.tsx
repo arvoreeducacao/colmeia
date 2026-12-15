@@ -6,6 +6,7 @@ import type { Session } from '../../session/session.js'
 import { AccessBoardView } from './access-page.js'
 import { boardExample } from './example-data.js'
 import { feature } from './feature.js'
+import { PackageEditor } from './package-editor.js'
 
 const render = (view: 'people' | 'systems', board = boardExample) =>
   renderToStaticMarkup(<AccessBoardView board={board} view={view} onChanged={() => {}} />)
@@ -58,7 +59,47 @@ describe('access page', () => {
       people: [],
     })
     expect(html).not.toContain('sobrando ·')
-    expect(html).toContain('Nenhum cargo tem pacote ainda.')
+    expect(html).toContain('Este cargo ainda não tem pacote.')
+    expect(html).toContain('Montar pacote')
     expect(html).toContain('Ninguém com acesso ainda.')
+    const noPositions = render('people', { ...boardExample, positions: [], packages: [] })
+    expect(noPositions).toContain('Nenhum cargo cadastrado ainda.')
+  })
+
+  it('offers to edit the package and lists positions without one after the others', () => {
+    const html = render('people')
+    expect(html).toContain('Editar pacote')
+    expect(html.indexOf('>SDR</button>')).toBeLessThan(html.indexOf('>Design</button>'))
+  })
+
+  it('adds a system from the view by system', () => {
+    const html = render('systems')
+    expect(html).toContain('placeholder="ex.: Figma"')
+    expect(html).toContain('Adicionar sistema')
+    const empty = render('systems', { ...boardExample, systems: [] })
+    expect(empty).toContain('Nenhum sistema cadastrado ainda.')
+  })
+
+  it('edits a package with a checkbox per system and the scope of the checked ones', () => {
+    const position = boardExample.positions.find((item) => item.title === 'SDR')
+    if (!position) throw new Error('missing SDR')
+    const html = renderToStaticMarkup(
+      <PackageEditor board={boardExample} position={position} onSaved={() => {}} onCancel={() => {}} />,
+    )
+    expect(html).toContain('Pacote de SDR')
+    expect(html.match(/type="checkbox"/g)).toHaveLength(boardExample.systems.length)
+    expect(html.match(/checked=""/g)).toHaveLength(3)
+    expect(html).toContain('aria-label="O que Google libera"')
+    expect(html).toContain('value="e-mail e agenda"')
+    expect(html).toContain('Salvar pacote')
+    const none = renderToStaticMarkup(
+      <PackageEditor
+        board={{ ...boardExample, systems: [] }}
+        position={position}
+        onSaved={() => {}}
+        onCancel={() => {}}
+      />,
+    )
+    expect(none).toContain('Adicione os sistemas em Por sistema antes de montar um pacote.')
   })
 })

@@ -17,6 +17,8 @@ import {
 import { leftoversReasons, packagePositions, subtitle, systemSummaries } from './board-view.js'
 import { SystemIcon } from './icons.js'
 import { messages } from './messages.js'
+import { NewSystemForm } from './new-system-form.js'
+import { PackageEditor } from './package-editor.js'
 
 export type View = 'people' | 'systems'
 
@@ -194,44 +196,49 @@ export function PeopleMatrix({ board, onDone }: { board: AccessBoard; onDone: ()
   )
 }
 
-export function SystemsList({ board }: { board: AccessBoard }) {
+export function SystemsList({ board, onChanged }: { board: AccessBoard; onChanged: () => void }) {
   return (
-    <ul className="ac-systems">
-      {systemSummaries(board).map((system) => (
-        <li key={system.id} className="e-card ac-system">
-          <h2 className="ac-system-h">
-            <SystemIcon icon={system.icon} />
-            {system.name}
-          </h2>
-          <p className="e-muted">{plural(system.holders, messages.systems.people)}</p>
-          {system.adding.length ? (
-            <p className="ac-system-line">
-              <CellMark state="add" />
-              <span>
-                <b>{messages.systems.adding}</b> {system.adding.join(', ')}
-              </span>
-            </p>
-          ) : null}
-          {system.removing.length ? (
-            <p className="ac-system-line">
-              <CellMark state="remove" />
-              <span>
-                <b>{messages.systems.removing}</b> {system.removing.join(', ')}
-              </span>
-            </p>
-          ) : null}
-        </li>
-      ))}
-    </ul>
+    <>
+      <NewSystemForm board={board} onSaved={onChanged} />
+      {board.systems.length === 0 ? <p className="e-muted">{messages.systems.empty}</p> : null}
+      <ul className="ac-systems">
+        {systemSummaries(board).map((system) => (
+          <li key={system.id} className="e-card ac-system">
+            <h2 className="ac-system-h">
+              <SystemIcon icon={system.icon} />
+              {system.name}
+            </h2>
+            <p className="e-muted">{plural(system.holders, messages.systems.people)}</p>
+            {system.adding.length ? (
+              <p className="ac-system-line">
+                <CellMark state="add" />
+                <span>
+                  <b>{messages.systems.adding}</b> {system.adding.join(', ')}
+                </span>
+              </p>
+            ) : null}
+            {system.removing.length ? (
+              <p className="ac-system-line">
+                <CellMark state="remove" />
+                <span>
+                  <b>{messages.systems.removing}</b> {system.removing.join(', ')}
+                </span>
+              </p>
+            ) : null}
+          </li>
+        ))}
+      </ul>
+    </>
   )
 }
 
 const shownPositions = 4
 
-export function Packages({ board }: { board: AccessBoard }) {
+export function Packages({ board, onChanged }: { board: AccessBoard; onChanged: () => void }) {
   const positions = packagePositions(board)
   const [selected, setSelected] = useState(positions[0]?.id ?? '')
   const [expanded, setExpanded] = useState(false)
+  const [editing, setEditing] = useState(false)
   if (positions.length === 0) {
     return (
       <aside className="ac-side" aria-labelledby="ac-packages">
@@ -245,6 +252,11 @@ export function Packages({ board }: { board: AccessBoard }) {
   const visible = expanded ? positions : positions.slice(0, shownPositions)
   const hidden = positions.length - visible.length
   const items = board.packages.find((item) => item.positionId === selected)?.items ?? []
+  const position = positions.find((item) => item.id === selected)
+  const pick = (positionId: string) => {
+    setSelected(positionId)
+    setEditing(false)
+  }
   return (
     <aside className="ac-side" aria-labelledby="ac-packages">
       <h2 className="ac-side-h" id="ac-packages">
@@ -258,7 +270,7 @@ export function Packages({ board }: { board: AccessBoard }) {
             type="button"
             className={position.id === selected ? 'on' : undefined}
             aria-pressed={position.id === selected}
-            onClick={() => setSelected(position.id)}
+            onClick={() => pick(position.id)}
           >
             {position.title}
           </button>
@@ -269,8 +281,24 @@ export function Packages({ board }: { board: AccessBoard }) {
           </button>
         ) : null}
       </fieldset>
-      {items.length === 0 ? (
-        <p className="e-muted">{messages.packages.emptyPackage}</p>
+      {editing && position ? (
+        <PackageEditor
+          key={position.id}
+          board={board}
+          position={position}
+          onCancel={() => setEditing(false)}
+          onSaved={() => {
+            setEditing(false)
+            onChanged()
+          }}
+        />
+      ) : items.length === 0 ? (
+        <>
+          <p className="e-muted">{messages.packages.emptyPackage}</p>
+          <Button className="ac-edit" onClick={() => setEditing(true)}>
+            {messages.packages.build}
+          </Button>
+        </>
       ) : (
         <ul className="ac-package">
           {items.map((item) => {
@@ -285,6 +313,11 @@ export function Packages({ board }: { board: AccessBoard }) {
           })}
         </ul>
       )}
+      {!editing && items.length > 0 ? (
+        <Button size="sm" variant="quiet" className="ac-edit" onClick={() => setEditing(true)}>
+          {messages.packages.edit}
+        </Button>
+      ) : null}
     </aside>
   )
 }
@@ -328,10 +361,10 @@ export function AccessBoardView({
               <PeopleMatrix board={board} onDone={onChanged} />
             </>
           ) : (
-            <SystemsList board={board} />
+            <SystemsList board={board} onChanged={onChanged} />
           )}
         </section>
-        <Packages board={board} />
+        <Packages board={board} onChanged={onChanged} />
       </div>
     </>
   )

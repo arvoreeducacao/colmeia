@@ -69,7 +69,57 @@ export function packagePositions(board: AccessBoard): { id: string; title: strin
   const withPackage = new Set(
     board.packages.filter((item) => item.items.length > 0).map((item) => item.positionId),
   )
-  return board.positions
-    .filter((position) => withPackage.has(position.id))
-    .sort((a, b) => a.title.localeCompare(b.title, 'pt-BR'))
+  const byTitle = (a: { title: string }, b: { title: string }) => a.title.localeCompare(b.title, 'pt-BR')
+  return [
+    ...board.positions.filter((position) => withPackage.has(position.id)).sort(byTitle),
+    ...board.positions.filter((position) => !withPackage.has(position.id)).sort(byTitle),
+  ]
+}
+
+export function systemIdFor(name: string): string {
+  return name
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 80)
+}
+
+const knownIcons: [RegExp, string][] = [
+  [/google|gmail|workspace/, 'google-logo'],
+  [/slack/, 'slack-logo'],
+  [/github|git/, 'github-logo'],
+  [/figma/, 'figma-logo'],
+  [/aws|amazon|cloud/, 'cloud'],
+  [/metabase|dados|analytics|bi$/, 'chart-bar'],
+  [/crm|hubspot/, 'handshake'],
+  [/chip|telefone|phone|whatsapp/, 'phone'],
+  [/backoffice|admin/, 'sliders'],
+]
+
+export function iconFor(name: string): string | null {
+  const id = systemIdFor(name)
+  return knownIcons.find(([pattern]) => pattern.test(id))?.[1] ?? null
+}
+
+export type PackageDraft = Record<string, { checked: boolean; scope: string }>
+
+export function packageDraft(board: AccessBoard, positionId: string): PackageDraft {
+  const items = board.packages.find((item) => item.positionId === positionId)?.items ?? []
+  return Object.fromEntries(
+    board.systems.map((system) => {
+      const item = items.find((entry) => entry.systemId === system.id)
+      return [system.id, { checked: Boolean(item), scope: item?.scope ?? '' }]
+    }),
+  )
+}
+
+export function packageItems(
+  board: AccessBoard,
+  draft: PackageDraft,
+): { systemId: string; scope: string | null }[] {
+  return board.systems
+    .filter((system) => draft[system.id]?.checked)
+    .map((system) => ({ systemId: system.id, scope: draft[system.id]?.scope.trim() || null }))
 }
