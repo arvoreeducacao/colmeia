@@ -9,7 +9,7 @@ import { isUndoable } from './funnel.js'
 import type { RecruitingServices } from './services.js'
 import { formatLocal } from './slots.js'
 import type { RecruitingStore, StageCount } from './store.js'
-import type { ApplicationEvent, Opening, OpeningStatus, TrialStatus } from './types.js'
+import type { Application, ApplicationEvent, Opening, OpeningStatus, TrialStatus } from './types.js'
 
 export const viewStatuses = ['open', 'draft', 'closed'] as const
 export type ViewStatus = (typeof viewStatuses)[number]
@@ -83,7 +83,13 @@ function goalStageIndex(opening: Opening): number {
   return leader >= 0 ? leader : opening.stages.length - 1
 }
 
+const awaitsScreening = (opening: Opening, application: Application) =>
+  application.status === 'active' &&
+  application.screenedAt !== null &&
+  application.stage === opening.stages[0]?.key
+
 function activityKind(event: ApplicationEvent): ActivityKind {
+  if (event.type === 'screened' && event.data.passed === null) return 'other'
   if (event.type === 'screened')
     return event.data.passed === false && !('score' in event.data) ? 'filter' : 'grade'
   if (event.type === 'interview_scheduled') return 'schedule'
@@ -246,7 +252,12 @@ export class RecruitingViews {
     }
   }
 
-  private decisionsOf(viewer: Viewer, opening: Opening, pendingFeedback: number) {
+  private decisionsOf(
+    viewer: Viewer,
+    opening: Opening,
+    pendingFeedback: number,
+    awaiting: (Application & { candidate: { name: string } })[],
+  ) {
     const decisions: {
       id: string
       title: string
@@ -298,6 +309,22 @@ export class RecruitingViews {
           },
         ],
       })
+    }
+    if (opening.status === 'open' && isPeopleTeam(viewer)) {
+      const next = this.ctx.stageAfterScreening(opening)
+      for (const application of awaiting) {
+        decisions.push({
+          id: decisionId(`screening:${application.id}`),
+          title: `Decidir a triagem de ${firstName(application.candidate.name)}`,
+          detail:
+            'A IA não decidiu porque o texto dela citava um atributo protegido. Leia a candidatura e decida pelo que a pessoa sabe fazer.',
+          people: [{ name: application.candidate.name }],
+          options: [
+            { id: 'advance', label: `Passar para ${next.name}`, primary: true },
+            { id: 'reject', label: 'Reprovar', primary: false },
+          ],
+        })
+      }
     }
     return decisions
   }
@@ -358,7 +385,12 @@ export class RecruitingViews {
         withFeedback: sent.get(id) ?? 0,
         feedbackWaiting: pendingFeedback,
       },
-      decisions: this.decisionsOf(viewer, opening, pendingFeedback),
+      decisions: this.decisionsOf(
+        viewer,
+        opening,
+        pendingFeedback,
+        applications.filter((application) => awaitsScreening(opening, application)),
+      ),
       activity: events
         .filter((event) => event.type !== 'applied')
         .map((event) => {
@@ -378,17 +410,24 @@ export class RecruitingViews {
 
   async setup(viewer: Viewer, id: string) {
     const opening = await this.ctx.requireOpening(viewer, id)
-    const [{ manager, partner }, screeningLessons, conversationLessons] = await Promise.all([
+    const [{ manager, partner }, screeningLessons, conversationLessons, guidance] = await Promise.all([
       this.cast(opening),
       this.ctx.lessons(opening, 'screening'),
       this.ctx.lessons(opening, 'conversation'),
+      this.store.guidance(['company', `opening:${opening.id}`]),
     ])
     const { draft } = opening
     const notes = (lessons: string[]) =>
       lessons.map((lesson) => ({ kind: 'note' as const, label: clip(lesson, 120) }))
     const usesOf = (stage: Stage) => {
       if (stage.key === 'screening')
-        return [{ kind: 'profile' as const, label: 'Perfil da vaga' }, ...notes(screeningLessons)]
+        return [
+          { kind: 'profile' as const, label: 'Perfil da vaga' },
+          ...(guidance.size > 0
+            ? [{ kind: 'note' as const, label: 'Orientação de diversidade do time de Gente' }]
+            : []),
+          ...notes(screeningLessons),
+        ]
       if (stage.key === 'assessment' && draft) {
         return [
           { kind: 'assessment' as const, label: clip(draft.assessment.case, 80) },
@@ -516,7 +555,9 @@ export class RecruitingViews {
             context:
               upcoming && upcomingWith
                 ? `Para a conversa de ${formatLocal(upcoming.startsAt, this.ctx.hours)} com ${firstName(upcomingWith.name)}`
-                : 'Da triagem da IA',
+                : awaitsScreening(opening, application)
+                  ? 'A IA não decidiu esta triagem. O time de Gente decide.'
+                  : 'Da triagem da IA',
             headline: screening.summary,
             facts: [
               ...(application.score !== null
@@ -609,6 +650,27 @@ export class RecruitingViews {
           pending.map((application) => application.id),
         )
         return
+      }
+      if (opening.status === 'open' && isPeopleTeam(viewer)) {
+        const awaiting = await this.store.listApplications({
+          openingId: opening.id,
+          stage: opening.stages[0]?.key,
+          status: 'active',
+        })
+        const application = awaiting.find(
+          (candidate) =>
+            awaitsScreening(opening, candidate) && decisionId(`screening:${candidate.id}`) === id,
+        )
+        if (application) {
+          if (optionId === 'advance') {
+            await this.services.funnel.move(viewer, application.id, this.ctx.stageAfterScreening(opening).key)
+          } else if (optionId === 'reject') {
+            await this.services.funnel.reject(viewer, application.id, {})
+          } else {
+            throw new RecruitingError('invalid_input', 'unknown option')
+          }
+          return
+        }
       }
     }
     throw new RecruitingError('not_found', 'decision not found')

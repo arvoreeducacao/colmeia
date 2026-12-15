@@ -5,6 +5,7 @@ import type { Pool } from '../db/pool.js'
 import { FlowStore } from '../flows/store.js'
 import type { FieldVault } from '../security/vault.js'
 import { AssessmentsService } from './assessments.js'
+import { InclusionService } from './inclusion.js'
 import { createPublicRecruitingApi, createRecruitingApi, createRecruitingHooks } from './api.js'
 import type { WhatsAppConfig } from './channels/whatsapp.js'
 import { logFailure, RecruitingContext } from './context.js'
@@ -96,6 +97,7 @@ export function createRecruitingModule(deps: RecruitingModuleDeps) {
       views,
       setup: new OpeningSetupService(context, store, views),
       assessments,
+      inclusion: new InclusionService(context),
     }).route('/mailbox', mailboxes?.routes() ?? unavailableMailboxRoutes()),
     publicRoutes: createPublicRecruitingApi({
       services,

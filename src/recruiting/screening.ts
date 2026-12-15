@@ -8,7 +8,8 @@ import {
   type RecruitingContext,
   RecruitingError,
 } from './context.js'
-import { screeningPrompt, screeningSystem } from './prompts.js'
+import { InclusionService, protectedTermsIn, screeningTexts } from './inclusion.js'
+import { screeningCorrection, screeningPrompt, screeningSystem } from './prompts.js'
 import {
   type Application,
   type ApplicationInput,
@@ -22,10 +23,14 @@ export type ScreeningHooks = { onPassed?: (loaded: LoadedApplication) => Promise
 const decimal = (value: number) => String(value).replace('.', ',')
 
 export class ScreeningService {
+  private readonly inclusion: InclusionService
+
   constructor(
     private readonly ctx: RecruitingContext,
     private readonly hooks: ScreeningHooks = {},
-  ) {}
+  ) {
+    this.inclusion = new InclusionService(ctx)
+  }
 
   async apply(slug: string, input: ApplicationInput): Promise<Application> {
     const { store } = this.ctx.deps
@@ -91,27 +96,37 @@ export class ScreeningService {
       'assessmentAnswer',
     ])
     if (!content) throw new RecruitingError('not_found', 'application not found')
-    const result = await runAgentStep(gateway, actions, {
-      agent: AGENT,
-      action: 'screening',
-      subjectRef: `application:${application.id}`,
-      recordedInput: { applicationId: application.id, openingId: opening.id, minScore },
-      call: {
-        feature: 'recruiting.screening',
-        system: screeningSystem(),
-        prompt: screeningPrompt({
-          draft: opening.draft,
-          minScore,
-          city: candidate.city,
-          resumeText: content.resumeText,
-          answer: content.assessmentAnswer,
-          earlierDecisions,
-          lessons: await this.ctx.lessons(opening, 'screening'),
-        }),
-        schema: screeningResultSchema,
-        effort: 'medium',
-      },
+    const prompt = screeningPrompt({
+      draft: opening.draft,
+      minScore,
+      city: candidate.city,
+      resumeText: content.resumeText,
+      answer: content.assessmentAnswer,
+      earlierDecisions,
+      lessons: await this.ctx.lessons(opening, 'screening'),
+      guidance: await this.inclusion.forScreening(opening.id),
     })
+    const step = (correction: string | null) =>
+      runAgentStep(gateway, actions, {
+        agent: AGENT,
+        action: 'screening',
+        subjectRef: `application:${application.id}`,
+        recordedInput: { applicationId: application.id, openingId: opening.id, minScore, retried: !!correction },
+        call: {
+          feature: 'recruiting.screening',
+          system: screeningSystem(),
+          prompt: correction ? `${prompt}\n\n${correction}` : prompt,
+          schema: screeningResultSchema,
+          effort: 'medium',
+        },
+      })
+    let result = await step(null)
+    let cited = protectedTermsIn(screeningTexts(result))
+    if (cited.length) {
+      result = await step(screeningCorrection(cited))
+      cited = protectedTermsIn(screeningTexts(result))
+    }
+    if (cited.length) return this.leaveToPeople(application, result, cited)
     const screened = await this.decide(opening, application, result, minScore)
     if (screened.status === 'active' && this.hooks.onPassed) {
       await this.hooks
@@ -119,6 +134,26 @@ export class ScreeningService {
         .catch(logFailure('first contact', screened.id))
     }
     return (await store.getApplication(screened.id)) as Application
+  }
+
+  private async leaveToPeople(
+    application: Application,
+    result: ScreeningResult,
+    cited: string[],
+  ): Promise<Application> {
+    const score = Math.round(result.assessment.score * 10) / 10
+    await this.ctx.event(
+      application.id,
+      null,
+      'screened',
+      'A IA não decidiu esta triagem porque o texto dela citava um atributo protegido. O time de Gente decide.',
+      { passed: null, cited },
+    )
+    return this.ctx.deps.store.updateApplication(application.id, {
+      screenedAt: this.ctx.now().toISOString(),
+      score,
+      screening: result,
+    })
   }
 
   private async decide(
