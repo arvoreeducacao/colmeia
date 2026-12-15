@@ -1,0 +1,119 @@
+import { describe, expect, it } from 'vitest'
+import { z } from 'zod'
+import { createFakeGateway } from './fake-gateway.js'
+import {
+  createModelGateway,
+  createUnconfiguredGateway,
+  loadGatewayConfig,
+  ModelGatewayError,
+} from './gateway.js'
+
+const schema = z.object({ verdict: z.enum(['yes', 'no']), reasons: z.array(z.string()) })
+
+function messagesFetch(text: string, stopReason = 'end_turn') {
+  const requests: { url: string; headers: Headers; body: Record<string, unknown> }[] = []
+  const fetcher = (async (input: string | URL | Request, init?: RequestInit) => {
+    requests.push({
+      url: String(input),
+      headers: new Headers(init?.headers),
+      body: JSON.parse(String(init?.body)),
+    })
+    return new Response(
+      JSON.stringify({
+        id: 'msg_test',
+        type: 'message',
+        role: 'assistant',
+        model: 'anthropic/claude-opus-5.5',
+        content: text ? [{ type: 'text', text }] : [],
+        stop_reason: stopReason,
+        stop_sequence: null,
+        usage: { input_tokens: 10, output_tokens: 5 },
+      }),
+      { status: 200, headers: { 'content-type': 'application/json' } },
+    )
+  }) as typeof fetch
+  return { fetcher, requests }
+}
+
+const config = { apiKey: 'test-key', baseUrl: 'https://gateway.example.com', model: 'anthropic/test-model' }
+
+describe('model gateway', () => {
+  it('sends the prompt with a JSON schema and returns the validated answer', async () => {
+    const { fetcher, requests } = messagesFetch(JSON.stringify({ verdict: 'yes', reasons: ['fits'] }))
+    const gateway = createModelGateway(config, { fetch: fetcher })
+    const answer = await gateway.generate({
+      feature: 'test.feature',
+      system: 'You judge things.',
+      prompt: 'Judge this.',
+      schema,
+      effort: 'low',
+    })
+    expect(answer).toEqual({ verdict: 'yes', reasons: ['fits'] })
+    const request = requests[0]
+    expect(request?.url).toBe('https://gateway.example.com/v1/messages')
+    expect(request?.headers.get('authorization')).toBe('Bearer test-key')
+    expect(request?.body).toMatchObject({
+      model: 'anthropic/test-model',
+      system: 'You judge things.',
+      messages: [{ role: 'user', content: 'Judge this.' }],
+      output_config: { effort: 'low', format: { type: 'json_schema' } },
+    })
+  })
+
+  it('fails with a typed error when the answer breaks the schema', async () => {
+    const { fetcher } = messagesFetch(JSON.stringify({ verdict: 'maybe', reasons: [] }))
+    const gateway = createModelGateway(config, { fetch: fetcher })
+    await expect(gateway.generate({ feature: 'f', system: 's', prompt: 'p', schema })).rejects.toMatchObject({
+      code: 'invalid_output',
+    })
+  })
+
+  it('fails with a typed error when the model declines or runs out of tokens', async () => {
+    const refused = createModelGateway(config, { fetch: messagesFetch('', 'refusal').fetcher })
+    await expect(refused.generate({ feature: 'f', system: 's', prompt: 'p', schema })).rejects.toMatchObject({
+      code: 'refused',
+    })
+    const truncated = createModelGateway(config, {
+      fetch: messagesFetch('{"verdict":', 'max_tokens').fetcher,
+    })
+    await expect(
+      truncated.generate({ feature: 'f', system: 's', prompt: 'p', schema }),
+    ).rejects.toMatchObject({
+      code: 'truncated',
+    })
+  })
+
+  it('reads its configuration from the environment and stays off without a key', async () => {
+    expect(loadGatewayConfig({})).toBeUndefined()
+    expect(loadGatewayConfig({ AI_GATEWAY_API_KEY: 'k' })).toEqual({
+      apiKey: 'k',
+      baseUrl: 'https://ai-gateway.vercel.sh',
+      model: 'anthropic/claude-opus-5.5',
+    })
+    expect(loadGatewayConfig({ AI_GATEWAY_API_KEY: 'k', AI_MODEL: 'anthropic/other' })?.model).toBe(
+      'anthropic/other',
+    )
+    const off = createUnconfiguredGateway()
+    await expect(off.generate({ feature: 'f', system: 's', prompt: 'p', schema })).rejects.toBeInstanceOf(
+      ModelGatewayError,
+    )
+  })
+})
+
+describe('fake gateway', () => {
+  it('answers by feature, validates with the schema and keeps the calls', async () => {
+    const fake = createFakeGateway({ a: { verdict: 'no', reasons: [] } })
+    fake.answer('b', (call: { prompt: string }) => ({ verdict: 'yes', reasons: [call.prompt] }))
+    expect(await fake.generate({ feature: 'a', system: 's', prompt: 'p', schema })).toEqual({
+      verdict: 'no',
+      reasons: [],
+    })
+    expect((await fake.generate({ feature: 'b', system: 's', prompt: 'hello', schema })).reasons).toEqual([
+      'hello',
+    ])
+    await expect(fake.generate({ feature: 'c', system: 's', prompt: 'p', schema })).rejects.toThrow(
+      'no fake answer',
+    )
+    expect(fake.calls.map((call) => call.feature)).toEqual(['a', 'b', 'c'])
+  })
+})
