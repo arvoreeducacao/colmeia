@@ -14,6 +14,7 @@ const campaignBody = z.object({
     z.object({ kind: z.literal('teams'), teamIds: z.array(z.uuid()).min(1).max(200) }),
     z.object({ kind: z.literal('positions'), positionIds: z.array(z.uuid()).min(1).max(200) }),
     z.object({ kind: z.literal('people'), personIds: z.array(z.uuid()).min(1).max(500) }),
+    z.object({ kind: z.literal('security_trained') }),
   ]),
   plan: planSchema.optional(),
 })

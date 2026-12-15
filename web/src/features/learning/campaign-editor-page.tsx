@@ -129,13 +129,14 @@ function AudienceField({
   onChange: (audience: CampaignAudience) => void
 }) {
   const name = useId()
-  const kinds: CampaignAudience['kind'][] = ['everyone', 'teams', 'positions']
+  const kinds: CampaignAudience['kind'][] = ['everyone', 'security_trained', 'teams', 'positions']
   if (initial.kind === 'people') kinds.push('people')
   const choose = (kind: CampaignAudience['kind']) => {
     if (kind === 'teams') onChange({ kind, teamIds: audience.kind === 'teams' ? audience.teamIds : [] })
     else if (kind === 'positions') {
       onChange({ kind, positionIds: audience.kind === 'positions' ? audience.positionIds : [] })
     } else if (kind === 'people') onChange(initial)
+    else if (kind === 'security_trained') onChange({ kind })
     else onChange({ kind: 'everyone' })
   }
   const options =
@@ -169,6 +170,9 @@ function AudienceField({
           </label>
         ))}
       </div>
+      {audience.kind === 'security_trained' ? (
+        <p className="e-muted ph-note">{plural(board.securityTrained, text.audience.trained)}</p>
+      ) : null}
       {audience.kind === 'teams' || audience.kind === 'positions' ? (
         options.length === 0 ? (
           <p className="e-muted ph-note">

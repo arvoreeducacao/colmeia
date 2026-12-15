@@ -57,6 +57,7 @@ function setup(config: Partial<PhishingConfig> = {}) {
     newId: () => `id-${++counter}`,
     newToken: () => `token-${String(++counter).padStart(16, '0')}`,
     random: () => 0.5,
+    completedTrack: async (trackId: string) => (trackId === 'security' ? [ids.bruno, ids.caio] : [ids.ana]),
   })
   return {
     service,
@@ -397,5 +398,35 @@ describe('phishing service', () => {
     expect(scheduled.every((send) => send.scheduledFor > '2027-03-15')).toBe(true)
     const finished = await service.finishCampaign(peopleTeam, campaign.id)
     expect(finished.nextRoundAt).toBeNull()
+  })
+
+  it('reaches only active people who completed the Security track', async () => {
+    const { service, repository } = setup()
+    expect((await service.board(peopleTeam)).securityTrained).toBe(1)
+    const campaign = await service.createCampaign(peopleTeam, {
+      ...draft,
+      audience: { kind: 'security_trained' },
+    })
+    expect(campaign.audience).toEqual({ kind: 'security_trained' })
+    await service.startCampaign(peopleTeam, campaign.id)
+    expect((await repository.listSends({ campaignId: campaign.id })).map((send) => send.personId)).toEqual([
+      ids.bruno,
+    ])
+  })
+
+  it('has no one to reach in the trained audience before anyone completes the track', async () => {
+    const { service } = setup()
+    const empty = new PhishingService({
+      ...(service as unknown as { deps: ConstructorParameters<typeof PhishingService>[0] }).deps,
+      completedTrack: async () => [],
+    })
+    const campaign = await empty.createCampaign(peopleTeam, {
+      ...draft,
+      audience: { kind: 'security_trained' },
+    })
+    await expect(empty.startCampaign(peopleTeam, campaign.id)).rejects.toEqual(
+      new PhishingError('no_audience'),
+    )
+    expect((await empty.board(peopleTeam)).securityTrained).toBe(0)
   })
 })

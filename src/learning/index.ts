@@ -47,8 +47,9 @@ export function createLearningModule(deps: LearningModuleDeps): LearningModule {
     reportEmail: config.reportEmail,
     privacyEmail: config.privacyEmail,
   })
+  const repository = deps.repository ?? new InMemoryLearningRepository(starterTracks(org))
   const service = new LearningService({
-    repository: deps.repository ?? new InMemoryLearningRepository(starterTracks(org)),
+    repository,
     people: deps.people,
     timeline: deps.timeline,
     timeZone: config.timeZone ?? 'America/Sao_Paulo',
@@ -65,6 +66,8 @@ export function createLearningModule(deps: LearningModuleDeps): LearningModule {
     orgDomain: org.domain,
     securityTrackId,
     now: deps.now,
+    completedTrack: async (trackId) =>
+      (await repository.listTrackCompletions(trackId)).map((completion) => completion.personId),
   })
   const routes = createLearningRoutes(service)
   routes.route('/phishing', createPhishingRoutes(phishing))

@@ -78,4 +78,5 @@ export const phishingExample: PhishingBoard = {
     { id: 'position-analyst', title: 'Analista' },
     { id: 'position-sdr', title: 'SDR' },
   ],
+  securityTrained: 18,
 }

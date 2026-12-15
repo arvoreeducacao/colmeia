@@ -91,6 +91,7 @@ export function audienceSummary(
   board: Pick<PhishingBoard, 'teams' | 'positions'>,
 ): string {
   if (audience.kind === 'everyone') return text.audience.everyone
+  if (audience.kind === 'security_trained') return text.audience.trainedLong
   if (audience.kind === 'people') return `${text.audience.people} (${audience.personIds.length})`
   const names =
     audience.kind === 'teams'

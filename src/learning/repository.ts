@@ -9,6 +9,7 @@ export type LearningRepository = {
   listLessonCompletions(personId?: string): Promise<LessonCompletion[]>
   addLessonCompletion(completion: LessonCompletion): Promise<void>
   addTrackCompletion(completion: TrackCompletion): Promise<TrackCompletion>
+  listTrackCompletions(trackId?: string): Promise<TrackCompletion[]>
 }
 
 export class InMemoryLearningRepository implements LearningRepository {
@@ -46,5 +47,11 @@ export class InMemoryLearningRepository implements LearningRepository {
     if (existing) return { ...existing }
     this.finished.set(key, { ...completion })
     return { ...completion }
+  }
+
+  async listTrackCompletions(trackId?: string) {
+    return [...this.finished.values()]
+      .filter((item) => trackId === undefined || item.trackId === trackId)
+      .map((item) => ({ ...item }))
   }
 }
