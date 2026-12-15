@@ -1,0 +1,124 @@
+import type { Reader } from '../security/audit.js'
+import type { CandidateMessenger } from './ports.js'
+import type { RecruitingStore } from './store.js'
+
+export type Hire = {
+  applicationId: string
+  candidateName: string
+  email: string | null
+  phone: string | null
+  openingId: string
+  openingTitle: string
+  contract: 'clt' | 'pj' | 'internship' | 'temporary' | null
+  teamId: string | null
+  hiringManagerId: string
+  requestedBy: string
+  peoplePartnerId: string | null
+}
+
+export type HireMessage = { subject: string; body: string }
+
+export type RecruitingHires = {
+  hire(applicationId: string): Promise<Hire | undefined>
+  message(applicationId: string, message: HireMessage): Promise<{ channel: 'email' | 'whatsapp' }>
+}
+
+export class HireUnreachableError extends Error {
+  constructor(readonly applicationId: string) {
+    super(`no channel reaches the hire of application ${applicationId}`)
+    this.name = 'HireUnreachableError'
+  }
+}
+
+const WHATSAPP_WINDOW = 24 * 60 * 60 * 1000
+const reader = (purpose: string): Reader => ({ agent: 'admission', purpose })
+
+export function createRecruitingHires(deps: {
+  store: RecruitingStore
+  messenger: CandidateMessenger
+  now?: () => Date
+}): RecruitingHires {
+  const { store, messenger } = deps
+  const now = deps.now ?? (() => new Date())
+  const load = async (applicationId: string) => {
+    const application = await store.getApplication(applicationId)
+    if (application?.status !== 'hired') return undefined
+    const [opening, candidate] = await Promise.all([
+      store.getOpening(application.openingId),
+      store.getCandidate(application.candidateId),
+    ])
+    if (!opening || !candidate) return undefined
+    return { application, opening, candidate }
+  }
+  return {
+    async hire(applicationId) {
+      const loaded = await load(applicationId)
+      if (!loaded) return undefined
+      const { application, opening, candidate } = loaded
+      const [email, phone] = await Promise.all([
+        store.readCandidateContact(reader('admission_record'), candidate.id, 'email'),
+        candidate.hasPhone
+          ? store.readCandidateContact(reader('admission_record'), candidate.id, 'phone')
+          : Promise.resolve(null),
+      ])
+      return {
+        applicationId: application.id,
+        candidateName: candidate.name,
+        email,
+        phone,
+        openingId: opening.id,
+        openingTitle: opening.title,
+        contract: opening.draft?.contract ?? null,
+        teamId: opening.teamId,
+        hiringManagerId: opening.hiringManagerId,
+        requestedBy: opening.requestedBy,
+        peoplePartnerId: opening.peoplePartnerId,
+      }
+    },
+    async message(applicationId, message) {
+      const loaded = await load(applicationId)
+      if (!loaded) throw new HireUnreachableError(applicationId)
+      const { application, opening, candidate } = loaded
+      const history = await store.listMessages(reader('admission_message'), application.id)
+      const send = async (channel: 'email' | 'whatsapp') => {
+        const to = await store.readCandidateContact(
+          reader('admission_message'),
+          candidate.id,
+          channel === 'email' ? 'email' : 'phone',
+        )
+        if (!to) throw new HireUnreachableError(applicationId)
+        const lastEmail = history.findLast((m) => m.channel === 'email' && m.direction === 'outbound')
+        const { externalId } = await messenger.send({
+          channel,
+          to,
+          subject: message.subject,
+          body: message.body,
+          senderId: opening.requestedBy,
+          thread: channel === 'email' ? (lastEmail?.externalId ?? null) : null,
+        })
+        await store.addMessage({
+          applicationId: application.id,
+          channel,
+          direction: 'outbound',
+          body: message.body,
+          externalId,
+        })
+        return { channel }
+      }
+      try {
+        return await send('email')
+      } catch (error) {
+        const windowOpen =
+          candidate.hasPhone &&
+          history.some(
+            (m) =>
+              m.channel === 'whatsapp' &&
+              m.direction === 'inbound' &&
+              now().getTime() - Date.parse(m.sentAt) < WHATSAPP_WINDOW,
+          )
+        if (!windowOpen) throw error
+        return send('whatsapp')
+      }
+    },
+  }
+}

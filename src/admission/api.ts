@@ -1,0 +1,122 @@
+import { Hono } from 'hono'
+import type { ContentfulStatusCode } from 'hono/utils/http-status'
+import type { AuthEnv } from '../auth/middleware.js'
+import { FlowError } from '../flows/engine.js'
+import { MAX_FILE_BYTES } from './documents.js'
+import { renderLinkPage } from './page.js'
+import { AdmissionError, type AdmissionService } from './service.js'
+
+const statusOf: Record<AdmissionError['code'], ContentfulStatusCode> = {
+  not_found: 404,
+  forbidden: 403,
+  invalid_state: 409,
+  invalid_input: 422,
+  closed: 410,
+}
+
+export function createAdmissionApi(service: AdmissionService): Hono<AuthEnv> {
+  const api = new Hono<AuthEnv>()
+  api.onError((error, c) => {
+    if (error instanceof AdmissionError)
+      return c.json({ error: error.code, message: error.message }, statusOf[error.code])
+    if (error instanceof FlowError && error.code === 'invalid_input') {
+      return c.json({ error: error.code, message: error.message }, 422)
+    }
+    throw error
+  })
+  api.get('/:requestId/record', async (c) =>
+    c.json(await service.record(c.get('viewer'), c.req.param('requestId'))),
+  )
+  api.put('/:requestId/record', async (c) => {
+    const body = await c.req.json().catch(() => null)
+    return c.json(await service.editRecord(c.get('viewer'), c.req.param('requestId'), body))
+  })
+  api.get('/:requestId/documents', async (c) =>
+    c.json({ documents: await service.documents(c.get('viewer'), c.req.param('requestId')) }),
+  )
+  api.get('/:requestId/documents/:key', async (c) => {
+    const file = await service.readDocument(c.get('viewer'), c.req.param('requestId'), c.req.param('key'))
+    return new Response(new Uint8Array(file.data), {
+      headers: {
+        'content-type': file.mediaType,
+        'content-disposition': 'inline',
+        'cache-control': 'no-store',
+        'x-content-type-options': 'nosniff',
+        'content-security-policy': "default-src 'none'; img-src 'self'; object-src 'self'; sandbox",
+      },
+    })
+  })
+  api.post('/:requestId/link', async (c) =>
+    c.json(await service.newLink(c.get('viewer'), c.req.param('requestId'))),
+  )
+  return api
+}
+
+const pageHeaders = {
+  'content-type': 'text/html; charset=utf-8',
+  'cache-control': 'no-store',
+  'referrer-policy': 'no-referrer',
+  'x-robots-tag': 'noindex',
+  'content-security-policy':
+    "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'",
+}
+
+const closedPage = (message: string) =>
+  `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Admissão</title></head><body style="font-family:system-ui,sans-serif;max-width:560px;margin:48px auto;padding:0 20px;color:#1d1d1f"><p>${message}</p></body></html>`
+
+export function createPublicAdmissionApi(service: AdmissionService): Hono {
+  const api = new Hono()
+  const fail = (error: unknown) => {
+    if (error instanceof AdmissionError && (error.code === 'not_found' || error.code === 'closed')) {
+      const message =
+        error.code === 'closed'
+          ? 'Esta admissão já terminou. Se precisar mandar algo, fale com o time de Gente.'
+          : 'Este link não vale mais. Peça um novo ao time de Gente.'
+      return new Response(closedPage(message), {
+        status: error.code === 'closed' ? 410 : 404,
+        headers: pageHeaders,
+      })
+    }
+    throw error
+  }
+  api.get('/:link', async (c) => {
+    try {
+      const page = await service.linkPage(c.req.param('link'))
+      return new Response(
+        renderLinkPage(page, {
+          link: c.req.param('link'),
+          sent: c.req.query('sent') ?? null,
+          error: c.req.query('error') ?? null,
+          timeZone: service.timeZone,
+        }),
+        { headers: pageHeaders },
+      )
+    } catch (error) {
+      return fail(error)
+    }
+  })
+  api.post('/:link/documents/:key', async (c) => {
+    const link = c.req.param('link')
+    const back = (query: string) => c.redirect(`/public/admission/${link}?${query}`, 303)
+    const length = Number(c.req.header('content-length') ?? 0)
+    if (length > MAX_FILE_BYTES + 64 * 1024) return back('error=too_large')
+    const form = await c.req.parseBody().catch(() => null)
+    const file = form?.file
+    if (!(file instanceof File)) return back('error=missing')
+    try {
+      const state = await service.receiveDocument(
+        link,
+        c.req.param('key'),
+        Buffer.from(await file.arrayBuffer()),
+      )
+      return back(
+        `sent=${encodeURIComponent(c.req.param('key'))}${state.status === 'refused' ? '&refused=1' : ''}`,
+      )
+    } catch (error) {
+      if (error instanceof AdmissionError && error.code === 'invalid_input') return back('error=file')
+      if (error instanceof AdmissionError && error.code === 'invalid_state') return back('error=locked')
+      return fail(error)
+    }
+  })
+  return api
+}

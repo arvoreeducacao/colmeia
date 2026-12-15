@@ -60,6 +60,31 @@ describe('model gateway', () => {
     })
   })
 
+  it('sends files before the prompt, a PDF as a document and a photo as an image', async () => {
+    const { fetcher, requests } = messagesFetch(JSON.stringify({ verdict: 'yes', reasons: ['readable'] }))
+    const gateway = createModelGateway(config, { fetch: fetcher })
+    await gateway.generate({
+      feature: 'test.files',
+      system: 's',
+      prompt: 'Read these.',
+      schema,
+      files: [
+        { mediaType: 'application/pdf', data: 'JVBERg==' },
+        { mediaType: 'image/png', data: 'iVBORw==' },
+      ],
+    })
+    expect(requests[0]?.body.messages).toEqual([
+      {
+        role: 'user',
+        content: [
+          { type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: 'JVBERg==' } },
+          { type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'iVBORw==' } },
+          { type: 'text', text: 'Read these.' },
+        ],
+      },
+    ])
+  })
+
   it('fails with a typed error when the answer breaks the schema', async () => {
     const { fetcher } = messagesFetch(JSON.stringify({ verdict: 'maybe', reasons: [] }))
     const gateway = createModelGateway(config, { fetch: fetcher })

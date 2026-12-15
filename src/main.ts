@@ -1,5 +1,7 @@
 import { serve } from '@hono/node-server'
 import { createAccessModule } from './access/index.js'
+import { createAdmissionModule } from './admission/index.js'
+import { AgentActionLog } from './agents/actions.js'
 import { createModelGateway, createUnconfiguredGateway, loadGatewayConfig } from './agents/gateway.js'
 import { SessionStore } from './auth/sessions.js'
 import { createPublicCareers } from './careers/index.js'
@@ -23,8 +25,8 @@ import { createChannelMessenger, createUnavailableCalendar } from './recruiting/
 import { createVoiceClient, loadVoiceConfig } from './recruiting/trials/voice.js'
 import { createKeyProvider, loadKeyConfig } from './security/keys.js'
 import { FieldVault } from './security/vault.js'
-import { createSlackModule, loadSlackConfig } from './slack/index.js'
 import { createApp } from './server/app.js'
+import { createSlackModule, loadSlackConfig } from './slack/index.js'
 import { createTimeModule, loadTimeConfig } from './time/index.js'
 
 const config = loadConfig()
@@ -64,16 +66,18 @@ const flows = createFlowsModule({
   board: boardConfig ? createMcpRequestBoard(boardConfig) : undefined,
   timeZone: process.env.TIME_ZONE || undefined,
 })
-if (!boardConfig) console.warn('REQUEST_BOARD_MCP_URL is not set: flow requests are not mirrored to the request board')
+if (!boardConfig)
+  console.warn('REQUEST_BOARD_MCP_URL is not set: flow requests are not mirrored to the request board')
+const calendar = calendarConfig
+  ? createGoogleCalendar(calendarConfig, async (id) => (await core.getPerson(id))?.workEmail)
+  : createUnavailableCalendar()
 const recruiting = createRecruitingModule({
   pool,
   core,
   vault,
   gateway,
   messenger: createChannelMessenger({ whatsapp: whatsapp ? createWhatsAppMessenger(whatsapp) : undefined }),
-  calendar: calendarConfig
-    ? createGoogleCalendar(calendarConfig, async (id) => (await core.getPerson(id))?.workEmail)
-    : createUnavailableCalendar(),
+  calendar,
   voice: voice ? { client: createVoiceClient(voice.apiKey), config: voice } : null,
   whatsapp,
   mailbox,
@@ -91,6 +95,24 @@ for (const [name, configured] of Object.entries({
 })) {
   if (!configured) console.warn(`recruiting ${name} channel is not configured`)
 }
+const admission = config.sessionSecret
+  ? createAdmissionModule({
+      engine: flows.engine,
+      core,
+      hires: recruiting.hires,
+      calendar,
+      gateway,
+      actions: new AgentActionLog(pool),
+      linkSecret: config.sessionSecret,
+      baseUrl: config.baseUrl,
+      emailDomain: allowedDomains[0] ?? null,
+      timeZone: process.env.TIME_ZONE || undefined,
+    })
+  : undefined
+if (admission) {
+  recruiting.onHired(admission.onHired)
+  admission.listen(core.events)
+} else console.warn('SESSION_SECRET is not set: admissions are off')
 const careers = {
   page: createPublicCareers({ openings: recruiting.openingsSource }),
   reviewAlerts: createReviewAlerts(),
@@ -134,6 +156,7 @@ const app = createApp({
   sessions,
   recruiting,
   flows,
+  admission,
   org: createOrgModule({ pool, core }),
   careers,
   time,

@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { serveStatic } from '@hono/node-server/serve-static'
 import { Hono } from 'hono'
 import type { AccessModule } from '../access/index.js'
+import type { AdmissionModule } from '../admission/index.js'
 import { type AuthEnv, requireViewer } from '../auth/middleware.js'
 import { authRoutes } from '../auth/routes.js'
 import type { SessionStore } from '../auth/sessions.js'
@@ -28,6 +29,7 @@ export type AppDeps = {
   sessions: SessionStore
   recruiting?: RecruitingModule
   flows?: FlowsModule
+  admission?: AdmissionModule
   org?: OrgModule
   careers?: CareersDeps
   time?: TimeModule
@@ -42,6 +44,7 @@ function apiRoutes({
   sessions,
   recruiting,
   flows,
+  admission,
   org,
   careers,
   time,
@@ -58,6 +61,7 @@ function apiRoutes({
   api.route('/profile', createProfileApi({ source: core }))
   if (recruiting) api.route('/recruiting', recruiting.routes)
   if (flows) api.route('/flows', flows.routes)
+  if (admission) api.route('/admission', admission.routes)
   if (org) api.route('/org', org.routes)
   if (careers?.pages) api.route('/careers/pages', careers.pages.routes)
   if (time) api.route('/time', time.routes)
@@ -79,6 +83,7 @@ export function createApp(deps?: AppDeps): Hono {
     if (deps.careers?.page) app.route('/public/careers', deps.careers.page)
     if (deps.careers?.reviewAlerts) app.route('/hooks/careers/reviews', deps.careers.reviewAlerts)
     if (deps.learning) app.route('/public/phishing', deps.learning.publicRoutes)
+    if (deps.admission) app.route('/public/admission', deps.admission.publicRoutes)
     app.route('/api', apiRoutes(deps))
   }
   const webRoot = join(process.cwd(), 'dist/web')

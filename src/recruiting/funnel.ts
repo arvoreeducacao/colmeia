@@ -29,6 +29,7 @@ export function isUndoable(event: ApplicationEvent, application: Application): b
 export type FunnelHooks = {
   onRestored?: (loaded: LoadedApplication) => Promise<void>
   onMoved?: (loaded: LoadedApplication) => Promise<void>
+  onHired?: (applicationId: string, hiredBy: string) => Promise<void>
 }
 
 export class FunnelService {
@@ -212,7 +213,9 @@ export class FunnelService {
     }
     const who = await this.ctx.nameOf(viewer.personId)
     await this.ctx.event(id, viewer.personId, 'hired', `${who} marcou a contratação`)
-    return this.ctx.deps.store.updateApplication(id, { status: 'hired' })
+    const hired = await this.ctx.deps.store.updateApplication(id, { status: 'hired' })
+    await this.hooks.onHired?.(id, viewer.personId).catch(logFailure('hired', id))
+    return hired
   }
 
   async sendFeedback(viewer: Viewer, openingId: string, applicationIds: string[]): Promise<number> {
