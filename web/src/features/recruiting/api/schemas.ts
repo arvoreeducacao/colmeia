@@ -241,7 +241,7 @@ export const assessmentRowSchema = z.object({
   takenLast30Days: count,
   averageScore: score.nullable(),
   aiCostCents: count.nullable(),
-  check: z.enum(['passed', 'reference_failed', 'weak_passed']),
+  check: z.enum(['passed', 'reference_failed', 'weak_passed']).nullable(),
 })
 export type AssessmentRow = z.infer<typeof assessmentRowSchema>
 export const assessmentsListSchema = z.object({ assessments: z.array(assessmentRowSchema) })

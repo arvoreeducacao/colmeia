@@ -22,7 +22,7 @@ const kindIcons: Record<AssessmentRow['kind'], Icon> = {
   data: ChartBar,
 }
 
-const checkStatus: Record<AssessmentRow['check'], Status> = {
+const checkStatus: Record<NonNullable<AssessmentRow['check']>, Status> = {
   passed: 'ok',
   reference_failed: 'warn',
   weak_passed: 'warn',
@@ -77,8 +77,8 @@ function Row({ row }: { row: AssessmentRow }) {
       </td>
       <td data-label={text.columns.check}>
         <span className="rc-check">
-          <StatusDot status={checkStatus[row.check]} />
-          {text.checks[row.check]}
+          <StatusDot status={row.check === null ? 'idle' : checkStatus[row.check]} />
+          {row.check === null ? text.notChecked : text.checks[row.check]}
         </span>
       </td>
     </tr>

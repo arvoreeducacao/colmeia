@@ -185,6 +185,7 @@ export const messages = {
       reference_failed: 'a referência falhou',
       weak_passed: 'a resposta fraca passou',
     },
+    notChecked: 'não checada pela IA',
     checkHelpLabel: 'Como funciona a checagem',
     checkHelp:
       'Antes de publicar, a resposta de referência precisa passar e a resposta fraca precisa falhar.',
