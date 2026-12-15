@@ -2,8 +2,8 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { buildOrgChart, type ChartPerson, type OrgChart } from '../../../../src/org/chart.js'
 import { exampleOrg } from '../../../../src/org/fixtures.js'
-import { fixtureSession } from '../../session/fixture-session.js'
 import { renderSignedIn } from '../../app/test-render.js'
+import { fixtureSession } from '../../session/fixture-session.js'
 import { feature } from './feature.js'
 import { filterBranches } from './list-view.js'
 import { OrgChartContent, orgChartMeta } from './org-chart-page.js'
@@ -57,7 +57,7 @@ describe('org chart page', () => {
   })
 
   it('is in the menu at Organograma', () => {
-    expect(feature.nav).toEqual([{ slot: 'org_chart', to: '/org-chart' }])
+    expect(feature.nav).toContainEqual({ slot: 'org_chart', to: '/org-chart' })
     expect(renderSignedIn('/org-chart', fixtureSession, [feature])).toContain(
       'aria-current="page" href="/org-chart"',
     )

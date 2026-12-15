@@ -1,0 +1,138 @@
+import { renderToStaticMarkup } from 'react-dom/server'
+import { describe, expect, it } from 'vitest'
+import { exampleOrg, examplePeopleIds } from '../../../../src/org/fixtures.js'
+import { buildOfficeMap, type OfficeMap } from '../../../../src/org/office.js'
+import { exampleAssignments, exampleFloors } from '../../../../src/org/office-fixtures.js'
+import { renderSignedIn } from '../../app/test-render.js'
+import { fixtureSession } from '../../session/fixture-session.js'
+import { feature } from './feature.js'
+import { FloorPlan, planSummary, roomDetails } from './floor-plan.js'
+import { OfficeContent } from './office-page.js'
+import { findSeat, floorStats, searchOffice } from './office-search.js'
+
+const map = buildOfficeMap({
+  floors: exampleFloors,
+  assignments: exampleAssignments,
+  people: exampleOrg.people,
+  teams: exampleOrg.teams,
+  today: '2026-12-15',
+})
+const third = map.floors[0]
+const fourth = map.floors[1]
+if (!third || !fourth) throw new Error('example office needs two floors')
+
+const id = (key: string) => examplePeopleIds[key] as string
+
+describe('office search', () => {
+  it('finds people by name or team and rooms by name, people first', () => {
+    const results = searchOffice(map, 'gente')
+    expect(
+      results.map((result) => (result.kind === 'person' ? result.person.name : result.room.name)),
+    ).toEqual(['Caetano Ribas', 'Joana Prates', 'Marta Quintela'])
+    const rooms = searchOffice(map, 'NECTAR')
+    expect(rooms).toHaveLength(1)
+    expect(rooms[0]?.kind).toBe('room')
+    expect(rooms[0]?.floor.name).toBe('4º andar')
+  })
+
+  it('describes a found room with its floor', () => {
+    const result = searchOffice(map, 'cera')[0]
+    expect(result?.kind === 'room' ? result.room.capacity : null).toBe(4)
+    expect(result?.floor.name).toBe('3º andar')
+  })
+
+  it('finds nothing without a query', () => {
+    expect(searchOffice(map, '  ')).toEqual([])
+  })
+
+  it('finds the desk of a person and counts the desks of a floor', () => {
+    expect(findSeat(map, id('hugo'))?.desk.label).toBe('11')
+    expect(findSeat(map, id('fabio'))).toBeUndefined()
+    expect(floorStats(fourth)).toEqual({ desks: 48, taken: 17 })
+  })
+})
+
+describe('floor plan', () => {
+  const plan = (selection: Parameters<typeof FloorPlan>[0]['selection'] = null) =>
+    renderToStaticMarkup(<FloorPlan floor={fourth} selection={selection} />)
+
+  it('fills the restrooms with a hatch the browser can resolve', () => {
+    const match = /fill:url\(#([^)]+)\)/.exec(plan())
+    expect(match?.[1]).toMatch(/^[\w-]+$/)
+    expect(plan()).toContain(`<pattern id="${match?.[1]}"`)
+  })
+
+  it('names the floor and sums it up for screen readers', () => {
+    expect(plan()).toContain('role="img"')
+    expect(plan()).toContain('>Planta do 4º andar</title>')
+    expect(planSummary(fourth)).toBe('4 salas e 17 de 48 mesas ocupadas')
+  })
+
+  it('draws rooms with seats and equipment, zones and desks with initials or numbers', () => {
+    const html = plan()
+    expect(html).toContain('>Jardim</text>')
+    expect(html).toContain('>7 lugares · TV</text>')
+    expect(html).toContain('>recepção</text>')
+    expect(html).toContain('>Copa</text>')
+    expect(html).toContain('<title>Mesa 25 · Marta Quintela</title>')
+    expect(html).toContain('>MQ</text>')
+    expect(html).toContain('<title>Mesa 5 · livre</title>')
+  })
+
+  it('marks the picked desk with the first name and the picked room', () => {
+    expect(plan({ kind: 'desk', id: 'floor-4-desk-25' })).toContain('>Marta · mesa 25</text>')
+    expect(plan({ kind: 'room', id: 'room-favo' })).toContain('class="plan-room is-selected"')
+  })
+
+  it('writes room details with the plural of seats', () => {
+    expect(
+      roomDetails({
+        id: 'room-x',
+        name: 'Sala',
+        x: 0,
+        y: 0,
+        width: 10,
+        height: 10,
+        capacity: 1,
+        equipment: [],
+      }),
+    ).toBe('1 lugar')
+  })
+})
+
+describe('office page', () => {
+  const page = (data: OfficeMap = map, viewerId?: string) =>
+    renderToStaticMarkup(<OfficeContent map={data} viewerId={viewerId} />)
+
+  it('opens on the floor where the viewer sits', () => {
+    expect(page(map, id('marta'))).toContain('aria-pressed="true">4º andar</button>')
+    expect(page(map, id('jorge'))).toContain('aria-pressed="true">3º andar</button>')
+    expect(page(map)).toContain('aria-pressed="true">3º andar</button>')
+  })
+
+  it('lists the rooms of the floor and the desks taken', () => {
+    const html = page(map, id('marta'))
+    expect(html).toContain('Salas deste andar<span class="e-num">4</span>')
+    expect(html).toContain('<b>Favo</b><small>7 lugares</small>')
+    expect(html).toContain('Mesas ocupadas<span class="e-num">17 de 48 mesas</span>')
+    expect(html).toContain('placeholder="Achar alguém ou uma sala"')
+  })
+
+  it('shows the legend of the plan', () => {
+    const html = page()
+    expect(html).toContain('mesa livre')
+    expect(html).toContain('mesa ocupada')
+    expect(html).toContain('achado na busca')
+  })
+
+  it('says so when there is no floor yet', () => {
+    expect(page({ floors: [], seated: 0, headcount: 0 })).toContain('Nenhum andar cadastrado ainda')
+  })
+
+  it('is in the menu at Escritório e salas', () => {
+    expect(feature.nav).toContainEqual({ slot: 'office', to: '/office' })
+    expect(renderSignedIn('/office', fixtureSession, [feature])).toContain(
+      'aria-current="page" href="/office"',
+    )
+  })
+})

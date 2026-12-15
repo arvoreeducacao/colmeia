@@ -1,0 +1,327 @@
+.office {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  grid-template-areas: "main side";
+}
+
+.office-main {
+  grid-area: main;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px 20px;
+}
+
+.office-plan {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--card);
+  padding: 10px;
+}
+
+.plan {
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-width: 640px;
+  font-family: var(--font);
+}
+
+.office-legend {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.office-legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.office-key {
+  width: 16px;
+  height: 11px;
+  border-radius: 2px;
+  border: 1px solid #b9bab4;
+  background: var(--card);
+}
+
+.office-key.is-taken {
+  background: #e8eaf3;
+}
+
+.office-key.is-selected {
+  border: 2px solid var(--anil);
+}
+
+.office-side {
+  grid-area: side;
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  border-left: 1px solid var(--line);
+  background: var(--canvas);
+}
+
+.office-search {
+  flex: none;
+  order: 0;
+  width: 100%;
+  height: 36px;
+}
+
+.office-h {
+  display: flex;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 550;
+  color: var(--muted);
+}
+
+.office-h span {
+  margin-left: auto;
+  font-weight: 450;
+}
+
+.office-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.office-list li + li {
+  border-top: 1px solid var(--line-2);
+}
+
+.office-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 12px;
+  border: none;
+  background: transparent;
+  font: inherit;
+  text-align: left;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.office-item:hover {
+  background: var(--canvas);
+}
+
+.office-item[aria-pressed="true"] {
+  background: var(--sel);
+}
+
+.office-item:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+.office-item-text {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.office-item-text b {
+  font-size: 13px;
+  font-weight: 550;
+}
+
+.office-item-text small {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.office-room-icon {
+  width: 22px;
+  height: 22px;
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  border-radius: 6px;
+  background: var(--canvas);
+  border: 1px solid var(--line);
+  color: var(--ink-2);
+  font-size: 13px;
+}
+
+.office-note {
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.plan-wall {
+  fill: #fbfbf9;
+  stroke: #3a3b40;
+  stroke-width: 6;
+}
+
+.plan-window line {
+  stroke: #8fa6c2;
+  stroke-width: 6;
+}
+
+.plan-room-box {
+  fill: var(--card);
+  stroke: #3a3b40;
+  stroke-width: 3;
+}
+
+.plan-room.is-selected .plan-room-box {
+  fill: #eef0f8;
+  stroke: var(--anil);
+  stroke-width: 5;
+}
+
+.plan-furniture,
+.plan-chair {
+  fill: var(--card);
+  stroke: #c4c4bf;
+  stroke-width: 1.2;
+}
+
+.plan-chair {
+  stroke: #d6d6d1;
+}
+
+.plan-room-name {
+  font-size: 15px;
+  font-weight: 600;
+  fill: var(--ink);
+}
+
+.plan-small {
+  font-size: 12px;
+  fill: var(--muted);
+}
+
+.plan-fixture {
+  fill: var(--card);
+  stroke: #9a9ba1;
+}
+
+.plan-mark {
+  stroke: #c4c4bf;
+}
+
+.plan-hatch {
+  stroke: #d6d6d1;
+  stroke-width: 2;
+}
+
+.plan-desk-curve {
+  fill: none;
+  stroke: #9a9ba1;
+  stroke-width: 10;
+  stroke-linecap: round;
+}
+
+.plan-booth {
+  fill: var(--card);
+  stroke: #3a3b40;
+  stroke-width: 2;
+}
+
+.plan-kitchen {
+  fill: #f6f6f3;
+  stroke: #3a3b40;
+  stroke-width: 3;
+}
+
+.plan-kitchen-name {
+  font-size: 13px;
+}
+
+.plan-island {
+  font-size: 12px;
+  font-weight: 550;
+  fill: var(--muted);
+}
+
+.plan-desk-box {
+  fill: var(--card);
+  stroke: #b9bab4;
+  stroke-width: 1.2;
+}
+
+.plan-desk.is-selected .plan-desk-box {
+  stroke: var(--anil);
+  stroke-width: 2.5;
+}
+
+.plan-desk-label {
+  font-family: var(--mono);
+  font-size: 10.5px;
+  fill: var(--muted);
+}
+
+.plan-face {
+  fill: #e8eaf3;
+}
+
+.plan-initials {
+  font-size: 10px;
+  font-weight: 600;
+  fill: var(--anil);
+}
+
+.plan-pill rect {
+  fill: var(--anil);
+}
+
+.plan-pill text {
+  font-size: 11.5px;
+  font-weight: 600;
+  fill: var(--anil-ink);
+}
+
+@media (max-width: 900px) {
+  .office {
+    display: flex;
+    flex-direction: column;
+    overflow: auto;
+  }
+
+  .office-side {
+    border-left: none;
+    border-bottom: 1px solid var(--line);
+    overflow: visible;
+  }
+
+  .office-main {
+    padding: 16px;
+  }
+
+  .office-plan {
+    flex: none;
+  }
+
+  .plan {
+    height: auto;
+  }
+}
