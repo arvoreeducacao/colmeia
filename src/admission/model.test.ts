@@ -1,0 +1,166 @@
+import { describe, expect, it } from 'vitest'
+import type { Position } from '../core/types.js'
+import {
+  linkMatches,
+  linkPath,
+  readLink,
+  sniffMediaType,
+  validCpf,
+  validNationalId,
+  validPis,
+} from './documents.js'
+import { renderLinkPage } from './page.js'
+import { applyFix, missingOf, positionFor, workEmailFor } from './record.js'
+import { admissionStarters } from './starters.js'
+import { dayLabel, zonedTime } from './time.js'
+
+const position = (id: string, title: string, level: string | null = null): Position => ({
+  id,
+  title,
+  level,
+  track: 'individual',
+})
+
+describe('admission record proposal', () => {
+  it('writes the work e-mail without accents and avoids the taken ones', () => {
+    expect(workEmailFor('João da Silva Araújo', 'example.com', new Set())).toBe('joao.araujo@example.com')
+    expect(workEmailFor('João da Silva Araújo', 'example.com', new Set(['joao.araujo@example.com']))).toBe(
+      'joao.s.araujo@example.com',
+    )
+    expect(workEmailFor('Bia', 'example.com', new Set(['bia@example.com']))).toBe('bia2@example.com')
+  })
+
+  it('matches the position only when one title fits', () => {
+    const positions = [
+      position('00000000-0000-4000-8000-0000000000a1', 'Analista de Dados'),
+      position('00000000-0000-4000-8000-0000000000a2', 'SDR', 'Júnior'),
+      position('00000000-0000-4000-8000-0000000000a3', 'Designer'),
+      position('00000000-0000-4000-8000-0000000000a4', 'Designer'),
+    ]
+    expect(positionFor('analista de dados', positions)).toBe('00000000-0000-4000-8000-0000000000a1')
+    expect(positionFor('SDR júnior', positions)).toBe('00000000-0000-4000-8000-0000000000a2')
+    expect(positionFor('Designer', positions)).toBeNull()
+    expect(positionFor('Advogada', positions)).toBeNull()
+  })
+
+  it('applies an AI correction only with known ids and keeps the domain', () => {
+    const record = {
+      name: 'Rafael Couto',
+      preferredName: null,
+      teamId: null,
+      leaderId: null,
+      positionId: null,
+      workEmail: 'rafael.couto@example.com',
+      startDate: null,
+    }
+    const fixed = applyFix(
+      record,
+      {
+        preferredName: 'Rafa',
+        teamId: 'team-1',
+        leaderId: 'invented',
+        positionId: null,
+        workEmailLocalPart: 'rafael',
+        startDate: null,
+      },
+      { teams: new Set(['team-1']), positions: new Set(), people: new Set() },
+      'example.com',
+    )
+    expect(fixed).toMatchObject({
+      preferredName: 'Rafa',
+      teamId: 'team-1',
+      leaderId: null,
+      workEmail: 'rafael@example.com',
+      startDate: null,
+    })
+    expect(missingOf(fixed)).toEqual(['a liderança', 'o cargo', 'a data de início'])
+  })
+})
+
+describe('admission documents', () => {
+  it('signs the link per request and version', () => {
+    const requestId = '11111111-1111-4111-8111-111111111111'
+    const link = linkPath('s'.repeat(32), requestId, 1)
+    const parsed = readLink(link)
+    expect(parsed?.requestId).toBe(requestId)
+    expect(linkMatches('s'.repeat(32), requestId, 1, parsed?.token as string)).toBe(true)
+    expect(linkMatches('s'.repeat(32), requestId, 2, parsed?.token as string)).toBe(false)
+    expect(linkMatches('t'.repeat(32), requestId, 1, parsed?.token as string)).toBe(false)
+    expect(readLink(`${requestId}.short`)).toBeNull()
+    expect(readLink('../etc')).toBeNull()
+  })
+
+  it('takes only photos and PDFs by their first bytes', () => {
+    expect(sniffMediaType(Buffer.from('%PDF-1.7'))).toBe('application/pdf')
+    expect(sniffMediaType(Buffer.from([0xff, 0xd8, 0xff, 0xe0]))).toBe('image/jpeg')
+    expect(sniffMediaType(Buffer.from('RIFF0000WEBPVP8 '))).toBe('image/webp')
+    expect(sniffMediaType(Buffer.from('<html>'))).toBeNull()
+  })
+
+  it('keeps only numbers that pass their check digits', () => {
+    expect(validCpf('529.982.247-25')).toBe('52998224725')
+    expect(validCpf('529.982.247-26')).toBeNull()
+    expect(validCpf('111.111.111-11')).toBeNull()
+    expect(validPis('120.5444.111-1')).toBeNull()
+    expect(validPis('170.33259.50-4')).toBe('17033259504')
+    expect(validNationalId('12.345.678-x')).toBe('12345678X')
+    expect(validNationalId('1')).toBeNull()
+  })
+
+  it('escapes what the page shows', () => {
+    const html = renderLinkPage(
+      {
+        firstName: '<b>Rafa</b>',
+        open: true,
+        dueDate: '2027-01-22',
+        documents: [
+          {
+            key: 'id_document',
+            name: 'RG ou CNH',
+            tier: 'personal',
+            required: true,
+            status: 'refused',
+            issue: '<i>x</i>',
+            at: null,
+          },
+        ],
+      },
+      {
+        link: '11111111-1111-4111-8111-111111111111.abc',
+        sent: null,
+        error: 'too_large',
+        timeZone: 'America/Sao_Paulo',
+      },
+    )
+    expect(html).not.toContain('<b>Rafa</b>')
+    expect(html).not.toContain('<i>x</i>')
+    expect(html).toContain('passou de 10 MB')
+    expect(html).toContain('até sexta-feira, 22 de janeiro')
+  })
+})
+
+describe('admission starters and time', () => {
+  it('are valid flow definitions with known actions', () => {
+    expect(admissionStarters.map((starter) => starter.name)).toEqual(['CLT', 'PJ e estágio'])
+    const clt = admissionStarters[0]?.definition
+    expect(clt?.steps.map((step) => step.action)).toEqual([
+      'draft_record',
+      null,
+      'schedule_meetings',
+      'request_documents',
+      'send_welcome',
+      'prepare_access',
+      'complete_admission',
+    ])
+    expect(
+      clt?.steps.find((step) => step.key === 'documents')?.collects.find((d) => d.tier === 'health')?.key,
+    ).toBe('medical_exam')
+  })
+
+  it('turns a local time into the instant of the time zone', () => {
+    expect(zonedTime('2027-02-01', '09:00', 'America/Sao_Paulo').toISOString()).toBe(
+      '2027-02-01T12:00:00.000Z',
+    )
+    expect(dayLabel('2027-02-01', 'America/Sao_Paulo')).toBe('segunda-feira, 1 de fevereiro')
+  })
+})

@@ -27,8 +27,8 @@ import {
   canManageTemplates,
   type RequestSubject,
 } from './permissions.js'
-import { isPeopleTeam } from './policy.js'
 import { type PlanCandidate, type PlanChoice, suggestChanges, wholePlan, writePlan } from './planner.js'
+import { isPeopleTeam } from './policy.js'
 import type { FlowRequestStore, PlannedStep } from './request-store.js'
 import type { FlowStore } from './store.js'
 import { draftOf, type FlowTemplateStore, publishedOf } from './template-store.js'
@@ -108,6 +108,8 @@ export type FlowEngineDeps = {
   now?: () => Date
   timeZone?: string
 }
+
+export type StepNotePatch = { note?: string; output?: unknown }
 
 export type StepView = FlowStep & { canAct: boolean; canDecide: boolean }
 
@@ -573,6 +575,43 @@ export class FlowEngine {
       if (finishedStep(step.status)) continue
       await this.deps.requests.updateStep(step.id, stepDates(step.definition, anchorDate))
     }
+  }
+
+  requestOf(requestId: string): Promise<FlowRequest | undefined> {
+    return this.deps.requests.get(requestId)
+  }
+
+  stepsOf(requestId: string): Promise<FlowStep[]> {
+    return this.deps.requests.steps(requestId)
+  }
+
+  async openOfPerson(kind: FlowKind, personId: string): Promise<FlowRequest[]> {
+    return (await this.deps.requests.list({ kind, open: true })).filter(
+      (request) => request.personId === personId,
+    )
+  }
+
+  patchStep(
+    requestId: string,
+    stepKey: string,
+    change: (
+      step: FlowStep,
+      request: FlowRequest,
+    ) => Promise<StepNotePatch | undefined> | StepNotePatch | undefined,
+  ): Promise<FlowStep | undefined> {
+    return this.serial(requestId, async () => {
+      const request = await this.deps.requests.get(requestId)
+      const step = request
+        ? (await this.deps.requests.steps(requestId)).find((candidate) => candidate.key === stepKey)
+        : undefined
+      if (!request || !step) return undefined
+      const patch = await change(step, request)
+      if (!patch) return step
+      return this.deps.requests.updateStep(step.id, {
+        ...(patch.note !== undefined ? { note: patch.note } : {}),
+        ...(patch.output !== undefined ? { output: patch.output } : {}),
+      })
+    })
   }
 
   async wake(requestId: string, stepKey: string): Promise<void> {

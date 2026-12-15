@@ -101,10 +101,39 @@ describe.skipIf(!testDatabaseUrl)('the funnel through the API', () => {
         .status,
     ).toBe(200)
     await h.call(people.peopleTeam, 'POST', `/applications/${id}/move`, { stage: 'offer' })
+    const hired: [string, string][] = []
+    h.recruiting.onHired(async (applicationId, by) => {
+      hired.push([applicationId, by])
+    })
+    expect(await h.recruiting.hires.hire(id)).toBeUndefined()
     expect((await h.call(people.manager, 'POST', `/applications/${id}/hire`)).status).toBe(403)
     expect(
       (await h.call(people.peopleTeam, 'POST', `/applications/${id}/hire`)).body.application.status,
     ).toBe('hired')
+    expect(hired).toEqual([[id, people.peopleTeam]])
+    expect(await h.recruiting.hires.hire(id)).toMatchObject({
+      applicationId: id,
+      candidateName: 'Camila Souza',
+      email: 'camila@example.com',
+      phone: '+55 21 99999-0000',
+      openingId: opening.id,
+      hiringManagerId: people.manager,
+    })
+    const before = h.messenger.sent.length
+    expect(
+      await h.recruiting.hires.message(id, { subject: 'Seu primeiro dia', body: 'Oi, Camila!' }),
+    ).toEqual({
+      channel: 'email',
+    })
+    expect(h.messenger.sent.slice(before)).toMatchObject([
+      { channel: 'email', to: 'camila@example.com', subject: 'Seu primeiro dia', body: 'Oi, Camila!' },
+    ])
+    const { rows: audit } = await h.pool.query<{ agent: string; purpose: string }>(
+      `SELECT agent, purpose FROM read_audit WHERE agent = 'admission' ORDER BY read_at`,
+    )
+    expect(new Set(audit.map((row) => row.purpose))).toEqual(
+      new Set(['admission_record', 'admission_message']),
+    )
     const page = await h.call(people.peopleTeam, 'GET', `/applications/${id}/record`)
     expect(page.body.events.at(-1)).toMatchObject({
       type: 'hired',

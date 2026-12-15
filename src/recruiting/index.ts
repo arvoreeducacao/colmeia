@@ -11,6 +11,7 @@ import type { WhatsAppConfig } from './channels/whatsapp.js'
 import { logFailure, RecruitingContext } from './context.js'
 import { ConversationService } from './conversation.js'
 import { FunnelService } from './funnel.js'
+import { createRecruitingHires } from './hires.js'
 import { InclusionService } from './inclusion.js'
 import { type MailboxConfig, Mailboxes, unavailableMailboxRoutes } from './mailboxes.js'
 import { OpeningsService } from './openings.js'
@@ -69,9 +70,15 @@ export function createRecruitingModule(deps: RecruitingModuleDeps) {
     calendar: deps.calendar,
     now: deps.now,
   })
+  const hiredListeners: ((applicationId: string, hiredBy: string) => Promise<void>)[] = []
   const funnel = new FunnelService(context, {
     onRestored: (loaded) => conversation.start(loaded),
     onMoved: (loaded) => conversation.entered(loaded),
+    onHired: async (applicationId, hiredBy) => {
+      for (const listener of hiredListeners) {
+        await listener(applicationId, hiredBy).catch(logFailure('hired listener', applicationId))
+      }
+    },
   })
   const trialStore = new TrialStore(deps.pool, deps.vault)
   const calls = new CallsService({
@@ -104,6 +111,10 @@ export function createRecruitingModule(deps: RecruitingModuleDeps) {
   return {
     ...services,
     store,
+    hires: createRecruitingHires({ store, messenger, now: deps.now }),
+    onHired(listener: (applicationId: string, hiredBy: string) => Promise<void>) {
+      hiredListeners.push(listener)
+    },
     openingsSource: createRecruitingOpeningsSource(store, deps.core),
     slackHandler: (baseUrl: string) => createOpeningSlackHandler({ services, views, baseUrl }),
     assessments,

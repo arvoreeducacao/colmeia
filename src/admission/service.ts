@@ -1,0 +1,862 @@
+import { createHash, randomUUID } from 'node:crypto'
+import { z } from 'zod'
+import { type AgentActionLog, runAgentStep } from '../agents/actions.js'
+import type { ModelGateway } from '../agents/gateway.js'
+import { FieldReadDenied, familyField } from '../core/fields.js'
+import type { CoreStore } from '../core/store.js'
+import type { Viewer } from '../core/types.js'
+import {
+  type ActionContext,
+  type ActionResult,
+  type FlowEngine,
+  FlowError,
+  type KindAgent,
+  requestRef,
+} from '../flows/engine.js'
+import { addDays, type CollectedDocument, type FlowRequest, type FlowStep } from '../flows/model.js'
+import type { Hire, RecruitingHires } from '../recruiting/hires.js'
+import type { Calendar } from '../recruiting/ports.js'
+import {
+  decodeFile,
+  documentCheckPrompt,
+  documentCheckSchema,
+  documentCheckSystem,
+  encodeFile,
+  issueOf,
+  issueText,
+  linkMatches,
+  linkPath,
+  MAX_FILE_BYTES,
+  readLink,
+  sniffMediaType,
+  validCpf,
+  validNationalId,
+  validPis,
+} from './documents.js'
+import {
+  type AdmissionRecord,
+  accessOutputSchema,
+  applicationOf,
+  type BookedMeeting,
+  type DocumentState,
+  type DocumentsOutput,
+  documentsOutputSchema,
+  meetingsOutputSchema,
+  parseOutput,
+  type RecordOutput,
+  recordOutputSchema,
+  recordPatchSchema,
+  satisfied,
+} from './model.js'
+import {
+  applyFix,
+  listPt,
+  missingOf,
+  proposeRecord,
+  recordFixSchema,
+  recordNote,
+  recordPrompt,
+  recordSystem,
+} from './record.js'
+import { admissionStarters } from './starters.js'
+import { dayLabel, localClock, zonedTime } from './time.js'
+
+export type AccessState = {
+  personAccess(personId: string): Promise<{ pending: { name: string }[]; granted: { name: string }[] }>
+}
+
+export type AdmissionDeps = {
+  engine: FlowEngine
+  core: CoreStore
+  hires: RecruitingHires
+  calendar: Calendar
+  gateway: ModelGateway
+  actions: AgentActionLog
+  linkSecret: string
+  baseUrl: string
+  emailDomain: string | null
+  access?: AccessState
+  now?: () => Date
+  timeZone?: string
+}
+
+export type AdmissionErrorCode = 'not_found' | 'forbidden' | 'invalid_state' | 'invalid_input' | 'closed'
+
+export class AdmissionError extends Error {
+  constructor(
+    readonly code: AdmissionErrorCode,
+    message: string,
+  ) {
+    super(message)
+    this.name = 'AdmissionError'
+  }
+}
+
+export type DocumentRow = CollectedDocument & DocumentState
+
+export type LinkPage = {
+  firstName: string
+  open: boolean
+  dueDate: string | null
+  documents: DocumentRow[]
+}
+
+const AGENT = 'admission'
+const HOUR = 60 * 60 * 1000
+const DAY = 24 * HOUR
+const contractLabels: Record<NonNullable<Hire['contract']>, string> = {
+  clt: 'CLT',
+  pj: 'PJ',
+  internship: 'estágio',
+  temporary: 'temporário',
+}
+
+const firstName = (name: string) => name.trim().split(/\s+/)[0] ?? name
+const managerRoles = new Set(['people_team', 'admin'])
+const byAction = (steps: readonly FlowStep[], action: string) =>
+  steps.find((step) => step.definition.action === action)
+
+const feedbackKeysSchema = z.object({ keys: z.array(z.string()) })
+
+export function documentsProgress(output: DocumentsOutput, documents: readonly CollectedDocument[]): string {
+  const done = documents.filter((document) => satisfied(output.documents[document.key])).length
+  const missing = documents
+    .filter((document) => document.required && !satisfied(output.documents[document.key]))
+    .map((document) => document.name)
+  const unchecked = documents.filter(
+    (document) => output.documents[document.key]?.status === 'unchecked',
+  ).length
+  return [
+    `Documentos, ${done} de ${documents.length}`,
+    missing.length ? `falta ${listPt(missing)}` : null,
+    unchecked ? `${unchecked} sem a conferência da IA` : null,
+  ]
+    .filter(Boolean)
+    .join('; ')
+}
+
+export const requiredDone = (output: DocumentsOutput, documents: readonly CollectedDocument[]) =>
+  documents.every((document) => !document.required || satisfied(output.documents[document.key]))
+
+function completionEventId(requestId: string): string {
+  const hex = createHash('sha256').update(`admission_completed:${requestId}`).digest('hex')
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-5${hex.slice(13, 16)}-8${hex.slice(17, 20)}-${hex.slice(20, 32)}`
+}
+
+export class AdmissionService {
+  readonly timeZone: string
+  private readonly now: () => Date
+
+  constructor(private readonly deps: AdmissionDeps) {
+    this.now = deps.now ?? (() => new Date())
+    this.timeZone = deps.timeZone ?? 'America/Sao_Paulo'
+  }
+
+  agent(): KindAgent {
+    return {
+      kind: 'admission',
+      starters: admissionStarters,
+      subject: (request) => this.describe(request),
+      actions: [
+        {
+          key: 'draft_record',
+          name: 'Propor o cadastro',
+          run: (ctx) => this.draftRecord(ctx),
+          approved: (ctx) => this.createPerson(ctx),
+        },
+        {
+          key: 'request_documents',
+          name: 'Pedir e conferir os documentos',
+          run: (ctx) => this.requestDocuments(ctx),
+        },
+        {
+          key: 'schedule_meetings',
+          name: 'Marcar a primeira semana',
+          run: (ctx) => this.scheduleMeetings(ctx),
+        },
+        { key: 'send_welcome', name: 'Mandar as boas-vindas', run: (ctx) => this.sendWelcome(ctx) },
+        { key: 'prepare_access', name: 'Acompanhar os acessos', run: (ctx) => this.followAccess(ctx) },
+        { key: 'complete_admission', name: 'Concluir a admissão', run: (ctx) => this.complete(ctx) },
+      ],
+    }
+  }
+
+  async startFromHire(applicationId: string, hiredBy: string): Promise<FlowRequest | undefined> {
+    const hire = await this.deps.hires.hire(applicationId)
+    if (!hire) return undefined
+    const contract = hire.contract ? `, ${contractLabels[hire.contract]}` : ''
+    return this.deps.engine.start({
+      kind: 'admission',
+      subjectRef: `application:${applicationId}`,
+      personId: null,
+      title: `Admissão · ${hire.candidateName}`,
+      text: `Contratação de ${hire.candidateName} para a vaga ${hire.openingTitle}${contract}.`,
+      requestedBy: hiredBy,
+      source: 'event',
+    })
+  }
+
+  listen(events: CoreStore['events']): void {
+    events.on('timeline.appended', (event) => {
+      if (event.type !== 'access_granted') return
+      this.accessChanged(event.personId).catch((error: unknown) =>
+        console.error('admission access wake failed', error instanceof Error ? error.message : error),
+      )
+    })
+  }
+
+  private async accessChanged(personId: string): Promise<void> {
+    for (const request of await this.deps.engine.openOfPerson('admission', personId)) {
+      const step = byAction(await this.deps.engine.stepsOf(request.id), 'prepare_access')
+      if (step?.status === 'waiting') await this.deps.engine.wake(request.id, step.key)
+    }
+  }
+
+  private async describe(request: FlowRequest): Promise<string> {
+    const applicationId = applicationOf(request.subjectRef)
+    const hire = applicationId ? await this.deps.hires.hire(applicationId) : undefined
+    if (!hire) return request.requestText
+    const contract = hire.contract ? `, contract ${hire.contract}` : ''
+    return `${hire.candidateName} was hired for the opening "${hire.openingTitle}"${contract}.`
+  }
+
+  private async requireHire(request: FlowRequest): Promise<Hire & { applicationId: string }> {
+    const applicationId = applicationOf(request.subjectRef)
+    if (!applicationId) throw new Error('the admission has no application')
+    const hire = await this.deps.hires.hire(applicationId)
+    if (!hire) throw new Error('the hired application is gone')
+    return hire
+  }
+
+  private async requirePerson(request: FlowRequest) {
+    if (!request.personId) throw new Error('the record is not approved yet')
+    const person = await this.deps.core.getPerson(request.personId)
+    if (!person) throw new Error('the person of the admission is gone')
+    return person
+  }
+
+  private async draftRecord(ctx: ActionContext): Promise<ActionResult> {
+    const { core, gateway, actions, emailDomain } = this.deps
+    const hire = await this.requireHire(ctx.request)
+    const previous = parseOutput(recordOutputSchema, ctx.step.output)
+    const [people, positions, teams] = await Promise.all([
+      core.listPeople(),
+      core.listPositions(),
+      core.listTeams(),
+    ])
+    let record = proposeRecord({
+      hire,
+      people,
+      positions,
+      teams,
+      domain: emailDomain,
+      previous: previous?.record ?? null,
+    })
+    let fixFailed = false
+    if (ctx.step.feedback || ctx.lessons.length) {
+      try {
+        const fix = await runAgentStep(gateway, actions, {
+          agent: AGENT,
+          action: 'draft_record',
+          subjectRef: requestRef(ctx.request.id),
+          recordedInput: { feedback: ctx.step.feedback, lessons: ctx.lessons.length },
+          call: {
+            feature: 'admission_record',
+            system: recordSystem,
+            prompt: recordPrompt({
+              record,
+              openingTitle: hire.openingTitle,
+              teams,
+              positions,
+              leaders: people.filter((person) => person.status !== 'offboarded'),
+              feedback: ctx.step.feedback,
+              lessons: ctx.lessons,
+            }),
+            schema: recordFixSchema,
+            effort: 'low',
+          },
+        })
+        record = applyFix(
+          record,
+          fix,
+          {
+            teams: new Set(teams.map((team) => team.id)),
+            positions: new Set(positions.map((position) => position.id)),
+            people: new Set(people.map((person) => person.id)),
+          },
+          emailDomain,
+        )
+      } catch {
+        fixFailed = true
+      }
+    }
+    const missing = missingOf(record)
+    const output: RecordOutput = {
+      applicationId: hire.applicationId,
+      record,
+      missing,
+      personId: previous?.personId ?? null,
+      approvedBy: null,
+    }
+    return {
+      status: 'done',
+      note: `${recordNote(missing)}${fixFailed ? ' A IA não conseguiu aplicar a correção: confira antes de aprovar.' : ''}`,
+      output,
+      title: `Admissão · ${record.name}`,
+    }
+  }
+
+  private async createPerson(ctx: ActionContext & { approverId: string }): Promise<Partial<ActionResult>> {
+    const { core } = this.deps
+    const output = parseOutput(recordOutputSchema, ctx.step.output)
+    if (!output) throw new FlowError('invalid_state', 'the record proposal is missing')
+    const { record } = output
+    const blocking = missingOf(record).filter(
+      (label) => label === 'o e-mail de trabalho' || label === 'a data de início',
+    )
+    if (blocking.length) {
+      throw new FlowError('invalid_input', `the record needs ${blocking.join(' and ')} before the approval`)
+    }
+    const personId = output.personId ?? randomUUID()
+    const workEmail = (record.workEmail as string).toLowerCase()
+    const clash = (await core.listPeople()).find(
+      (person) => person.id !== personId && person.workEmail.toLowerCase() === workEmail,
+    )
+    if (clash) throw new FlowError('invalid_input', 'the work e-mail belongs to someone else')
+    await core.upsertPerson({
+      id: personId,
+      name: record.name,
+      preferredName: record.preferredName,
+      workEmail,
+      positionId: record.positionId,
+      teamId: record.teamId,
+      leaderId: record.leaderId,
+      status: 'candidate_hired',
+      startDate: record.startDate,
+      endDate: null,
+    })
+    const hire = await this.deps.hires.hire(output.applicationId)
+    if (hire?.email) await core.writeField(personId, 'personal_email', hire.email)
+    if (hire?.phone) await core.writeField(personId, 'phone', hire.phone)
+    return {
+      personId,
+      anchorDate: record.startDate,
+      title: `Admissão · ${record.name}`,
+      note: 'Cadastro criado.',
+      output: { ...output, record: { ...record, workEmail }, personId, approvedBy: ctx.approverId },
+    }
+  }
+
+  private linkUrl(requestId: string, version: number): string {
+    return `${this.deps.baseUrl.replace(/\/$/, '')}/public/admission/${linkPath(this.deps.linkSecret, requestId, version)}`
+  }
+
+  private documentsOf(step: FlowStep): DocumentsOutput {
+    const parsed = parseOutput(documentsOutputSchema, step.output) ?? {
+      linkVersion: 1,
+      sentAt: null,
+      remindedAt: null,
+      answered: null,
+      documents: {},
+    }
+    const documents = { ...parsed.documents }
+    for (const document of step.definition.collects) {
+      documents[document.key] ??= { status: 'requested', issue: null, at: null }
+    }
+    return { ...parsed, documents }
+  }
+
+  private async requestDocuments(ctx: ActionContext): Promise<ActionResult> {
+    const { hires } = this.deps
+    const documents = ctx.step.definition.collects
+    if (!documents.length) return { status: 'done', note: 'O modelo não pede documentos.' }
+    const person = await this.requirePerson(ctx.request)
+    const hire = await this.requireHire(ctx.request)
+    const output = this.documentsOf(ctx.step)
+    const at = ctx.now.toISOString()
+    const name = firstName(person.preferredName ?? person.name)
+    const link = this.linkUrl(ctx.request.id, output.linkVersion)
+    const subject = 'Documentos da sua admissão'
+    const feedback = ctx.step.feedback
+    if (feedback && output.answered !== feedback) {
+      const keys = await this.keysToResend(ctx, documents, feedback)
+      for (const key of keys) {
+        output.documents[key] = { status: 'refused', issue: feedback.slice(0, 280), at }
+      }
+      const names = documents
+        .filter((document) => keys.includes(document.key))
+        .map((document) => document.name)
+      await hires.message(hire.applicationId, {
+        subject,
+        body: [
+          `Oi, ${name}! O time de Gente conferiu os seus documentos e pediu: ${feedback}`,
+          names.length ? `Mande de novo: ${listPt(names)}.` : null,
+          `É só usar o mesmo link: ${link}`,
+        ]
+          .filter(Boolean)
+          .join('\n\n'),
+      })
+      output.answered = feedback
+      output.remindedAt = at
+      return this.waitingForDocuments(ctx, output)
+    }
+    if (requiredDone(output, documents)) {
+      return { status: 'done', note: documentsProgress(output, documents), output }
+    }
+    if (!output.sentAt) {
+      const due = ctx.step.dueDate ? ` até ${dayLabel(ctx.step.dueDate, this.timeZone)}` : ''
+      await hires.message(hire.applicationId, {
+        subject,
+        body: [
+          `Oi, ${name}! Que bom ter você com a gente. Para a sua admissão, mande estes documentos pelo link abaixo${due}:`,
+          documents
+            .map((document) => `- ${document.name}${document.required ? '' : ' (se tiver)'}`)
+            .join('\n'),
+          link,
+          'O link é só seu: não compartilhe. Cada documento pode ser uma foto nítida ou um PDF.',
+        ].join('\n\n'),
+      })
+      output.sentAt = at
+    } else if (ctx.now.getTime() - Date.parse(output.remindedAt ?? output.sentAt) >= 2 * DAY - HOUR) {
+      const missing = documents
+        .filter((document) => document.required && !satisfied(output.documents[document.key]))
+        .map((document) => document.name)
+      await hires.message(hire.applicationId, {
+        subject,
+        body: `Oi, ${name}! Ainda falta ${listPt(missing)}. É só mandar pelo link: ${link}`,
+      })
+      output.remindedAt = at
+    }
+    return this.waitingForDocuments(ctx, output)
+  }
+
+  private waitingForDocuments(ctx: ActionContext, output: DocumentsOutput): ActionResult {
+    return {
+      status: 'waiting',
+      note: documentsProgress(output, ctx.step.definition.collects),
+      output,
+      wakeAt: new Date(ctx.now.getTime() + 2 * DAY),
+    }
+  }
+
+  private async keysToResend(
+    ctx: ActionContext,
+    documents: readonly CollectedDocument[],
+    feedback: string,
+  ): Promise<string[]> {
+    try {
+      const { keys } = await runAgentStep(this.deps.gateway, this.deps.actions, {
+        agent: AGENT,
+        action: 'documents_feedback',
+        subjectRef: requestRef(ctx.request.id),
+        recordedInput: { feedback },
+        call: {
+          feature: 'admission_documents_feedback',
+          system:
+            'The people team reviewed the documents of a new hire and asked for changes. Return the keys of the documents the person must send again, only from the list.',
+          prompt: JSON.stringify({
+            documents: documents.map((document) => ({ key: document.key, name: document.name })),
+            feedback,
+          }),
+          schema: feedbackKeysSchema,
+          effort: 'low',
+        },
+      })
+      const known = new Set(documents.map((document) => document.key))
+      return [...new Set(keys)].filter((key) => known.has(key))
+    } catch {
+      return []
+    }
+  }
+
+  private async openLink(link: string) {
+    const parsed = readLink(link)
+    if (!parsed) throw new AdmissionError('not_found', 'link not found')
+    const { engine } = this.deps
+    const request = await engine.requestOf(parsed.requestId)
+    if (request?.kind !== 'admission') throw new AdmissionError('not_found', 'link not found')
+    const step = byAction(await engine.stepsOf(request.id), 'request_documents')
+    if (!step) throw new AdmissionError('not_found', 'link not found')
+    const output = this.documentsOf(step)
+    if (!linkMatches(this.deps.linkSecret, request.id, output.linkVersion, parsed.token)) {
+      throw new AdmissionError('not_found', 'link not found')
+    }
+    if (request.status !== 'running' || !request.personId)
+      throw new AdmissionError('closed', 'admission closed')
+    const person = await this.deps.core.getPerson(request.personId)
+    if (!person) throw new AdmissionError('closed', 'admission closed')
+    return { request, step, output, person }
+  }
+
+  async linkPage(link: string): Promise<LinkPage> {
+    const { step, output, person } = await this.openLink(link)
+    return {
+      firstName: firstName(person.preferredName ?? person.name),
+      open: step.status === 'waiting',
+      dueDate: step.dueDate,
+      documents: step.definition.collects.map((document) => ({
+        ...document,
+        ...(output.documents[document.key] as DocumentState),
+      })),
+    }
+  }
+
+  async receiveDocument(link: string, key: string, bytes: Buffer): Promise<DocumentState> {
+    const { core, engine, gateway, actions } = this.deps
+    const { request, step, person } = await this.openLink(link)
+    const document = step.definition.collects.find((candidate) => candidate.key === key)
+    if (!document) throw new AdmissionError('not_found', 'document not found')
+    if (step.status !== 'waiting')
+      throw new AdmissionError('invalid_state', 'the documents are with the people team')
+    if (bytes.length === 0 || bytes.length > MAX_FILE_BYTES) {
+      throw new AdmissionError('invalid_input', 'the file is empty or too large')
+    }
+    const mediaType = sniffMediaType(bytes)
+    if (!mediaType) throw new AdmissionError('invalid_input', 'the file is not a photo or a PDF')
+    const check = await runAgentStep(gateway, actions, {
+      agent: AGENT,
+      action: 'check_document',
+      subjectRef: requestRef(request.id),
+      recordedInput: { document: key, mediaType, bytes: bytes.length },
+      recordedOutput: (result) => ({
+        readable: result.readable,
+        isRequestedDocument: result.isRequestedDocument,
+        nameOnDocument: result.nameOnDocument,
+        expired: result.expired,
+      }),
+      call: {
+        feature: 'admission_document_check',
+        system: documentCheckSystem,
+        prompt: documentCheckPrompt(document, person.name),
+        schema: documentCheckSchema,
+        files: [{ mediaType, data: bytes.toString('base64') }],
+        effort: 'low',
+        maxTokens: 2000,
+      },
+    }).catch(() => null)
+    const issue = check ? issueOf(check) : null
+    const at = this.now().toISOString()
+    let state: DocumentState
+    if (issue) {
+      state = { status: 'refused', issue: issueText[issue], at }
+    } else {
+      const family = document.tier === 'health' ? 'health_document' : 'document'
+      await core.writeField(person.id, familyField(family, key), encodeFile(mediaType, bytes))
+      if (check && document.tier === 'personal') {
+        const numbers: [string, string | null][] = [
+          ['cpf', check.numbers.cpf ? validCpf(check.numbers.cpf) : null],
+          ['national_id', check.numbers.nationalId ? validNationalId(check.numbers.nationalId) : null],
+          ['pis', check.numbers.pis ? validPis(check.numbers.pis) : null],
+        ]
+        for (const [field, value] of numbers) if (value) await core.writeField(person.id, field, value)
+      }
+      state = { status: check ? 'received' : 'unchecked', issue: null, at }
+    }
+    let complete = false
+    await engine.patchStep(request.id, step.key, (current) => {
+      const output = this.documentsOf(current)
+      output.documents[key] = state
+      complete = requiredDone(output, current.definition.collects)
+      return { output, note: documentsProgress(output, current.definition.collects) }
+    })
+    if (complete) await engine.wake(request.id, step.key)
+    return state
+  }
+
+  private requireManager(viewer: Viewer): void {
+    if (!viewer.roles.some((role) => managerRoles.has(role))) {
+      throw new AdmissionError('forbidden', 'only the people team runs admissions')
+    }
+  }
+
+  private async managedRequest(viewer: Viewer, requestId: string) {
+    this.requireManager(viewer)
+    const request = await this.deps.engine.requestOf(requestId)
+    if (request?.kind !== 'admission') throw new AdmissionError('not_found', 'admission not found')
+    return { request, steps: await this.deps.engine.stepsOf(request.id) }
+  }
+
+  async record(viewer: Viewer, requestId: string) {
+    const { steps } = await this.managedRequest(viewer, requestId)
+    const step = byAction(steps, 'draft_record')
+    const output = step ? parseOutput(recordOutputSchema, step.output) : undefined
+    if (!step || !output) throw new AdmissionError('not_found', 'the record is not proposed yet')
+    return { status: step.status, editable: step.status === 'awaiting_approval', ...output }
+  }
+
+  async editRecord(viewer: Viewer, requestId: string, body: unknown) {
+    const { request, steps } = await this.managedRequest(viewer, requestId)
+    const step = byAction(steps, 'draft_record')
+    if (step?.status !== 'awaiting_approval') {
+      throw new AdmissionError('invalid_state', 'the record is not waiting for the approval')
+    }
+    const parsed = recordPatchSchema.safeParse(body)
+    if (!parsed.success) throw new AdmissionError('invalid_input', 'invalid record')
+    const { core } = this.deps
+    const [people, positions, teams] = await Promise.all([
+      core.listPeople(),
+      core.listPositions(),
+      core.listTeams(),
+    ])
+    const patch = parsed.data
+    const unknown =
+      (patch.teamId && !teams.some((team) => team.id === patch.teamId)) ||
+      (patch.positionId && !positions.some((position) => position.id === patch.positionId)) ||
+      (patch.leaderId && !people.some((person) => person.id === patch.leaderId))
+    if (unknown) throw new AdmissionError('invalid_input', 'unknown team, position or leader')
+    await this.deps.engine.patchStep(request.id, step.key, (current) => {
+      const output = parseOutput(recordOutputSchema, current.output)
+      if (!output) return undefined
+      const record: AdmissionRecord = {
+        ...output.record,
+        ...patch,
+        workEmail:
+          patch.workEmail === undefined ? output.record.workEmail : (patch.workEmail?.toLowerCase() ?? null),
+      }
+      const missing = missingOf(record)
+      return { output: { ...output, record, missing }, note: recordNote(missing) }
+    })
+    return this.record(viewer, requestId)
+  }
+
+  async documents(viewer: Viewer, requestId: string): Promise<DocumentRow[]> {
+    const { steps } = await this.managedRequest(viewer, requestId)
+    const step = byAction(steps, 'request_documents')
+    if (!step) throw new AdmissionError('not_found', 'the admission does not collect documents')
+    const output = this.documentsOf(step)
+    return step.definition.collects.map((document) => ({
+      ...document,
+      ...(output.documents[document.key] as DocumentState),
+    }))
+  }
+
+  async readDocument(viewer: Viewer, requestId: string, key: string) {
+    const { request, steps } = await this.managedRequest(viewer, requestId)
+    const document = byAction(steps, 'request_documents')?.definition.collects.find(
+      (item) => item.key === key,
+    )
+    if (!document || !request.personId) throw new AdmissionError('not_found', 'document not found')
+    const field = familyField(document.tier === 'health' ? 'health_document' : 'document', key)
+    try {
+      const value = await this.deps.core.readField(viewer, request.personId, field, 'admission_documents')
+      const file = value ? decodeFile(value) : null
+      if (!file) throw new AdmissionError('not_found', 'document not received')
+      return { name: document.name, ...file }
+    } catch (error) {
+      if (error instanceof FieldReadDenied) throw new AdmissionError('forbidden', 'not allowed to read it')
+      throw error
+    }
+  }
+
+  async newLink(viewer: Viewer, requestId: string): Promise<{ link: string }> {
+    const { request, steps } = await this.managedRequest(viewer, requestId)
+    const step = byAction(steps, 'request_documents')
+    if (!step) throw new AdmissionError('not_found', 'the admission does not collect documents')
+    if (request.status !== 'running') throw new AdmissionError('invalid_state', 'the admission is closed')
+    let version = 1
+    await this.deps.engine.patchStep(request.id, step.key, (current) => {
+      const output = this.documentsOf(current)
+      version = output.linkVersion + 1
+      return { output: { ...output, linkVersion: version } }
+    })
+    return { link: this.linkUrl(request.id, version) }
+  }
+
+  private async freeSlot(hostId: string, date: string, time: string, minutes: number) {
+    const wanted = zonedTime(date, time, this.timeZone)
+    const dayEnd = zonedTime(date, '18:00', this.timeZone)
+    const busy = await this.deps.calendar.busy(
+      [hostId],
+      zonedTime(date, '00:00', this.timeZone).toISOString(),
+      zonedTime(date, '23:59', this.timeZone).toISOString(),
+    )
+    const length = minutes * 60 * 1000
+    for (
+      let start = wanted.getTime();
+      start + length <= Math.max(dayEnd.getTime(), wanted.getTime() + length);
+      start += 30 * 60 * 1000
+    ) {
+      const end = start + length
+      const clash = busy.some(
+        (interval) => Date.parse(interval.start) < end && Date.parse(interval.end) > start,
+      )
+      if (!clash) {
+        return {
+          start: new Date(start),
+          end: new Date(end),
+          movedFrom: start === wanted.getTime() ? null : wanted,
+        }
+      }
+    }
+    return { start: wanted, end: new Date(wanted.getTime() + length), movedFrom: null, conflict: true }
+  }
+
+  private async scheduleMeetings(ctx: ActionContext): Promise<ActionResult> {
+    const { core, engine, calendar } = this.deps
+    const anchor = ctx.request.anchorDate
+    if (!anchor) throw new Error('the admission has no start date')
+    const person = await this.requirePerson(ctx.request)
+    const hire = await this.requireHire(ctx.request)
+    const recordStep = byAction(await engine.stepsOf(ctx.request.id), 'draft_record')
+    const record = recordStep ? parseOutput(recordOutputSchema, recordStep.output) : undefined
+    const output = parseOutput(meetingsOutputSchema, ctx.step.output) ?? { meetings: [] }
+    const booked = new Set(output.meetings.map((meeting) => meeting.key))
+    const notes: string[] = []
+    const who = person.preferredName ?? person.name
+    for (const meeting of ctx.step.definition.meetings) {
+      if (booked.has(meeting.key)) continue
+      const hostId =
+        meeting.with === 'leader' ? person.leaderId : (record?.approvedBy ?? ctx.request.requestedBy)
+      if (!hostId) {
+        notes.push(`${meeting.title} ficou sem marcar: a pessoa não tem liderança no cadastro`)
+        continue
+      }
+      try {
+        const slot = await this.freeSlot(hostId, addDays(anchor, meeting.day), meeting.time, meeting.minutes)
+        const { eventId } = await calendar.createEvent({
+          title: `${meeting.title} · ${who}`,
+          description: `Primeira semana de ${person.name}.`,
+          startsAt: slot.start.toISOString(),
+          endsAt: slot.end.toISOString(),
+          organizerPersonId: hostId,
+          attendeePersonIds: [hostId],
+          guestEmails: hire.email ? [hire.email] : [],
+        })
+        const entry: BookedMeeting = {
+          key: meeting.key,
+          title: meeting.title,
+          startsAt: slot.start.toISOString(),
+          endsAt: slot.end.toISOString(),
+          hostId,
+          eventId,
+          movedFrom: slot.movedFrom ? slot.movedFrom.toISOString() : null,
+        }
+        output.meetings.push(entry)
+        const host = await core.getPerson(hostId)
+        if (slot.movedFrom) {
+          notes.push(
+            `${meeting.title} passou para ${localClock(slot.start, this.timeZone)} porque ${host?.preferredName ?? host?.name ?? 'quem recebe'} tinha outra reunião`,
+          )
+        } else if ('conflict' in slot) {
+          notes.push(
+            `${meeting.title} ficou em conflito com outra reunião de ${host?.preferredName ?? host?.name ?? 'quem recebe'}`,
+          )
+        }
+      } catch (error) {
+        if (ctx.step.attempts >= 6) throw error
+        return {
+          status: 'waiting',
+          note: `${output.meetings.length} de ${ctx.step.definition.meetings.length} reuniões marcadas. A agenda não respondeu; tento de novo em uma hora.`,
+          output,
+          wakeAt: new Date(ctx.now.getTime() + HOUR),
+        }
+      }
+    }
+    const count = output.meetings.length
+    return {
+      status: 'done',
+      note: [`${count} ${count === 1 ? 'reunião marcada' : 'reuniões marcadas'}`, ...notes]
+        .join('. ')
+        .concat('.'),
+      output,
+    }
+  }
+
+  private async sendWelcome(ctx: ActionContext): Promise<ActionResult> {
+    const anchor = ctx.request.anchorDate
+    if (!anchor) throw new Error('the admission has no start date')
+    const person = await this.requirePerson(ctx.request)
+    const hire = await this.requireHire(ctx.request)
+    const steps = await this.deps.engine.stepsOf(ctx.request.id)
+    const meetingsStep = byAction(steps, 'schedule_meetings')
+    const meetings = [
+      ...((meetingsStep && parseOutput(meetingsOutputSchema, meetingsStep.output)?.meetings) ?? []),
+    ].sort((a, b) => a.startsAt.localeCompare(b.startsAt))
+    const firstDay = ctx.definition.documents.find((document) => /primeiro dia/i.test(document.title))
+    const lines = meetings.map((meeting) => {
+      const at = new Date(meeting.startsAt)
+      const day = new Intl.DateTimeFormat('en-CA', { timeZone: this.timeZone }).format(at)
+      return `- ${dayLabel(day, this.timeZone)}, ${localClock(at, this.timeZone)}: ${meeting.title}`
+    })
+    const name = firstName(person.preferredName ?? person.name)
+    const { channel } = await this.deps.hires.message(hire.applicationId, {
+      subject: 'Seu primeiro dia',
+      body: [
+        `Oi, ${name}! Está tudo pronto para o seu primeiro dia, ${dayLabel(anchor, this.timeZone)}.`,
+        firstDay?.body ?? null,
+        lines.length ? `A sua primeira semana:\n${lines.join('\n')}` : null,
+        'Se tiver qualquer dúvida, é só responder esta mensagem.',
+      ]
+        .filter(Boolean)
+        .join('\n\n'),
+    })
+    return { status: 'done', note: `Boas-vindas mandada por ${channel === 'email' ? 'e-mail' : 'WhatsApp'}.` }
+  }
+
+  private async followAccess(ctx: ActionContext): Promise<ActionResult> {
+    const person = await this.requirePerson(ctx.request)
+    if (!person.positionId) {
+      return {
+        status: 'waiting',
+        note: 'O cadastro está sem cargo, então nenhum acesso abriu sozinho. Abra os acessos em Acessos e conclua esta etapa.',
+      }
+    }
+    if (this.deps.access) {
+      const state = await this.deps.access.personAccess(person.id)
+      const granted = state.granted.map((item) => item.name)
+      if (state.pending.length === 0 && granted.length) {
+        return { status: 'done', note: `Prontos: ${listPt(granted)}.`, output: { granted } }
+      }
+      return {
+        status: 'waiting',
+        note: [
+          granted.length ? `Prontos: ${listPt(granted)}` : null,
+          `Faltam: ${listPt(state.pending.map((item) => item.name))}`,
+        ]
+          .filter(Boolean)
+          .join('. ')
+          .concat('.'),
+        output: { granted },
+        wakeAt: new Date(ctx.now.getTime() + HOUR),
+      }
+    }
+    const events = await this.deps.core.listEvents({ personId: person.id, roles: [] }, person.id)
+    const granted = events.filter((event) => event.type === 'access_granted').map((event) => event.summary)
+    const output = accessOutputSchema.parse({ granted })
+    const due = ctx.step.dueDate
+    if (due && ctx.today >= due) {
+      return {
+        status: 'done',
+        note: granted.length
+          ? `${granted.length} ${granted.length === 1 ? 'acesso liberado' : 'acessos liberados'}.`
+          : 'Nenhum acesso liberado até a véspera: confira em Acessos.',
+        output,
+      }
+    }
+    return {
+      status: 'waiting',
+      note: granted.length
+        ? `${granted.length} ${granted.length === 1 ? 'acesso liberado' : 'acessos liberados'} até agora.`
+        : 'Pedidos abertos em Acessos para o pacote do cargo.',
+      output,
+      wakeAt: due ? zonedTime(due, '07:00', this.timeZone) : new Date(ctx.now.getTime() + DAY),
+    }
+  }
+
+  private async complete(ctx: ActionContext): Promise<ActionResult> {
+    const { core } = this.deps
+    const person = await this.requirePerson(ctx.request)
+    if (person.status === 'candidate_hired') await core.upsertPerson({ ...person, status: 'onboarding' })
+    await core.appendEvent({
+      id: completionEventId(ctx.request.id),
+      personId: person.id,
+      type: 'admission_completed',
+      occurredAt: ctx.now.toISOString(),
+      source: 'admission',
+      tier: 'general',
+      summary: 'Admissão concluída',
+      ref: requestRef(ctx.request.id),
+    })
+    return { status: 'done', note: 'Pessoa em integração.' }
+  }
+}

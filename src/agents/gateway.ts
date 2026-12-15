@@ -5,10 +5,16 @@ import { z } from 'zod'
 export const efforts = ['low', 'medium', 'high'] as const
 export type Effort = (typeof efforts)[number]
 
+export const fileMediaTypes = ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'] as const
+export type FileMediaType = (typeof fileMediaTypes)[number]
+
+export type ModelFile = { mediaType: FileMediaType; data: string }
+
 export type ModelCall<T> = {
   feature: string
   system: string
   prompt: string
+  files?: readonly ModelFile[]
   schema: z.ZodType<T>
   effort?: Effort
   maxTokens?: number
@@ -74,7 +80,7 @@ export function createModelGateway(
         model: config.model,
         max_tokens: call.maxTokens ?? 16000,
         system: call.system,
-        messages: [{ role: 'user', content: call.prompt }],
+        messages: [{ role: 'user', content: userContent(call) }],
         output_config: { effort: call.effort ?? 'medium', format: zodOutputFormat(call.schema) },
       })
       if (response.stop_reason === 'refusal') {
@@ -102,6 +108,19 @@ export function createModelGateway(
       }
     },
   }
+}
+
+function userContent(call: ModelCall<unknown>): string | Anthropic.ContentBlockParam[] {
+  if (!call.files?.length) return call.prompt
+  return [
+    ...call.files.map(
+      (file): Anthropic.ContentBlockParam =>
+        file.mediaType === 'application/pdf'
+          ? { type: 'document', source: { type: 'base64', media_type: file.mediaType, data: file.data } }
+          : { type: 'image', source: { type: 'base64', media_type: file.mediaType, data: file.data } },
+    ),
+    { type: 'text', text: call.prompt },
+  ]
 }
 
 function parseJson(text: string): unknown {
