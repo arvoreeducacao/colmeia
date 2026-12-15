@@ -3,7 +3,6 @@ import { deleteCookie, getCookie, setCookie } from 'hono/cookie'
 import type { AuthEnv } from '../auth/middleware.js'
 import { newNonce, sameNonce, signState, verifyState } from '../auth/state.js'
 import type { CoreStore } from '../core/store.js'
-import { isPeopleTeam } from '../flows/policy.js'
 import { createGmail, type Gmail, GmailAuthError } from './channels/gmail.js'
 import type { TokenCipher } from './channels/token-cipher.js'
 import { type CandidateMessenger, ChannelUnavailableError } from './ports.js'
@@ -78,8 +77,7 @@ export class Mailboxes {
 
   private async senderFor(senderId: string | null | undefined): Promise<Mailbox | undefined> {
     const own = senderId ? await this.store.getMailbox(senderId) : undefined
-    if (own && !own.lastError) return own
-    return (await this.store.listMailboxes()).find((mailbox) => !mailbox.lastError)
+    return own && !own.lastError ? own : undefined
   }
 
   private async guard<T>(mailbox: Mailbox, work: () => Promise<T>): Promise<T> {
@@ -149,7 +147,6 @@ export class Mailboxes {
 
     api.get('/connect', async (c) => {
       const viewer = c.get('viewer')
-      if (!isPeopleTeam(viewer)) return c.json({ error: 'forbidden' }, 403)
       const person = await this.core.getPerson(viewer.personId)
       const nonce = newNonce()
       setCookie(c, STATE_COOKIE, nonce, { httpOnly: true, secure, sameSite: 'Lax', path: '/', maxAge: 600 })
@@ -173,7 +170,6 @@ export class Mailboxes {
       const state = c.req.query('state')
       const cookieNonce = getCookie(c, STATE_COOKIE)
       deleteCookie(c, STATE_COOKIE, { path: '/' })
-      if (!isPeopleTeam(viewer)) return c.redirect(done('forbidden'))
       if (c.req.query('error')) return c.redirect(done('access_denied'))
       const nonce = state ? verifyState(config.stateSecret, state, Date.now()) : undefined
       if (!code || !nonce || !sameNonce(nonce, cookieNonce)) return c.redirect(done('invalid_state'))

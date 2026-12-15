@@ -35,6 +35,7 @@ describe('fake ports', () => {
     })
     await calendar.createEvent({
       title: 't',
+      organizerPersonId: 'a',
       description: 'd',
       startsAt: '2026-12-21T15:00:00Z',
       endsAt: '2026-12-21T16:00:00Z',

@@ -96,8 +96,8 @@ export function createGoogleCalendar(
     },
     async createEvent(event: CalendarEventInput) {
       const team = await emails(event.attendeePersonIds)
-      const [organizer] = team
-      if (!organizer) throw new Error('google calendar needs an interviewer with a work e-mail')
+      const organizer = (await emailOf(event.organizerPersonId)) ?? team[0]
+      if (!organizer) throw new Error('google calendar needs an organizer with a work e-mail')
       const attendees = [...team, ...event.guestEmails]
       const created = await call<{ id: string }>(
         organizer,

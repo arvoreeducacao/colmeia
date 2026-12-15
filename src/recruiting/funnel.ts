@@ -229,7 +229,7 @@ export class FunnelService {
         to: application.candidate.email,
         subject: opening.title,
         body,
-        senderId: viewer.personId,
+        senderId: opening.requestedBy,
       })
       await store.addMessage({
         applicationId: application.id,

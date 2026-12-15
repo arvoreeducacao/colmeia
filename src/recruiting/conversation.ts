@@ -12,6 +12,7 @@ import {
   RecruitingError,
 } from './context.js'
 import type { FunnelService } from './funnel.js'
+import { ChannelUnavailableError } from './ports.js'
 import { messagePrompt, messageSystem } from './prompts.js'
 import { formatLocal, freeSlots } from './slots.js'
 import type { Application, CandidateMessage, Interview, Opening, OpeningDraft } from './types.js'
@@ -57,7 +58,19 @@ export class ConversationService {
 
   async start(loaded: LoadedApplication): Promise<void> {
     if (this.ctx.stageOf(loaded.opening, loaded.application.stage).owner !== 'agent') return
-    await this.converse(loaded, 'The candidate passed the screening. Start the conversation for this stage.')
+    await this.converse(
+      loaded,
+      'The candidate passed the screening. Start the conversation for this stage.',
+    ).catch(async (error) => {
+      if (error instanceof ChannelUnavailableError && error.channel === 'email')
+        await this.ctx.event(
+          loaded.application.id,
+          null,
+          'contact_failed',
+          'O e-mail para a pessoa candidata não saiu: quem abriu a vaga precisa conectar o Gmail no Enxame.',
+        )
+      throw error
+    })
   }
 
   async receiveFromCandidate(input: {
@@ -124,7 +137,7 @@ export class ConversationService {
       subject: opening.title,
       body,
       template: template?.template,
-      senderId: opening.peoplePartnerId,
+      senderId: opening.requestedBy,
       thread: lastEmail?.externalId ?? null,
     })
     await store.addMessage({
@@ -281,6 +294,7 @@ export class ConversationService {
       description: application.screening?.summary ?? opening.title,
       startsAt: slot.startsAt,
       endsAt: slot.endsAt,
+      organizerPersonId: opening.requestedBy,
       attendeePersonIds: interviewers,
       guestEmails: [candidate.email],
     })

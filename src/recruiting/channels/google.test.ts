@@ -32,7 +32,7 @@ describe('google calendar channel', () => {
     ).toBe(key.client_email)
   })
 
-  it('reads the busy times of the interviewers and books the event with a meeting link', async () => {
+  it('reads the busy times of the interviewers and books the event as the opening owner with a meeting link', async () => {
     const { calls, fetcher } = googleFake({
       'https://oauth2.googleapis.com/token': { access_token: 'access', expires_in: 3600 },
       'https://www.googleapis.com/calendar/v3/freeBusy': {
@@ -49,6 +49,7 @@ describe('google calendar channel', () => {
     ).toEqual([{ start: '2026-12-16T15:00:00Z', end: '2026-12-16T16:00:00Z' }])
     const created = await calendar.createEvent({
       title: 'Conversa com líder',
+      organizerPersonId: 'p2',
       description: 'Resumo',
       startsAt: '2026-12-16T17:00:00Z',
       endsAt: '2026-12-16T17:45:00Z',
@@ -56,11 +57,17 @@ describe('google calendar channel', () => {
       guestEmails: ['camila@example.com'],
     })
     expect(created).toEqual({ eventId: 'event-1' })
-    expect(calls.filter((c) => c.url.startsWith('https://oauth2'))).toHaveLength(1)
-    const assertion = new URLSearchParams(calls[0]?.body).get('assertion') ?? ''
-    const claims = JSON.parse(Buffer.from(assertion.split('.')[1] ?? '', 'base64url').toString())
-    expect(claims).toMatchObject({ iss: key.client_email, sub: 'otavio@example.com' })
-    expect(JSON.parse(calls[1]?.body ?? '{}').items).toEqual([
+    const subjects = calls
+      .filter((c) => c.url.startsWith('https://oauth2'))
+      .map((c) => {
+        const assertion = new URLSearchParams(c.body).get('assertion') ?? ''
+        return JSON.parse(Buffer.from(assertion.split('.')[1] ?? '', 'base64url').toString())
+      })
+    expect(subjects).toMatchObject([
+      { iss: key.client_email, sub: 'otavio@example.com' },
+      { iss: key.client_email, sub: 'thaliny@example.com' },
+    ])
+    expect(JSON.parse(calls.find((c) => c.url.endsWith('/freeBusy'))?.body ?? '{}').items).toEqual([
       { id: 'otavio@example.com' },
       { id: 'thaliny@example.com' },
     ])
