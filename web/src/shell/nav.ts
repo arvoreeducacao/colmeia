@@ -1,0 +1,143 @@
+import type { Icon } from '@phosphor-icons/react'
+import {
+  Briefcase,
+  Browsers,
+  ChatsCircle,
+  Clock,
+  DoorOpen,
+  Exam,
+  GearSix,
+  Graph,
+  HourglassMedium,
+  IdentificationCard,
+  Key,
+  MapTrifold,
+  Path,
+  Receipt,
+  SignOut,
+  SunHorizon,
+  Target,
+  TrendUp,
+  Users,
+  UsersThree,
+} from '@phosphor-icons/react'
+import type { Feature, NavEntry } from '../app/feature.js'
+import { hasPeopleOpsAccess, type Session } from '../session/session.js'
+import { messages } from './messages.js'
+
+export type NavMode = 'people_ops' | 'me'
+export type NavGroupId = 'hire' | 'enter_and_leave' | 'journey' | 'base' | 'me' | 'footer'
+
+const slotDefinitions = {
+  openings: { group: 'hire', icon: Briefcase },
+  assessments: { group: 'hire', icon: Exam },
+  pages: { group: 'hire', icon: Browsers },
+  admissions: { group: 'enter_and_leave', icon: DoorOpen },
+  offboardings: { group: 'enter_and_leave', icon: SignOut },
+  probation: { group: 'journey', icon: HourglassMedium },
+  positions: { group: 'journey', icon: TrendUp },
+  time_off: { group: 'journey', icon: SunHorizon },
+  leadership: { group: 'journey', icon: ChatsCircle },
+  performance: { group: 'journey', icon: Target },
+  tracks: { group: 'journey', icon: Path },
+  people: { group: 'base', icon: UsersThree },
+  org_chart: { group: 'base', icon: Graph },
+  office: { group: 'base', icon: MapTrifold },
+  access: { group: 'base', icon: Key },
+  settings: { group: 'footer', icon: GearSix },
+  time_clock: { group: 'me', icon: Clock },
+  my_team: { group: 'me', icon: Users },
+  my_conversations: { group: 'me', icon: ChatsCircle },
+  my_time_off: { group: 'me', icon: SunHorizon },
+  my_tracks: { group: 'me', icon: Path },
+  my_data: { group: 'me', icon: IdentificationCard },
+  payslips: { group: 'me', icon: Receipt },
+} as const satisfies Record<string, { group: NavGroupId; icon: Icon }>
+
+export type NavSlot = keyof typeof slotDefinitions
+
+const slotOrder = Object.keys(slotDefinitions) as NavSlot[]
+
+const groupOrder: Record<NavMode, NavGroupId[]> = {
+  people_ops: ['hire', 'enter_and_leave', 'journey', 'base', 'footer'],
+  me: ['me'],
+}
+
+export function modeOfGroup(group: NavGroupId): NavMode {
+  return group === 'me' ? 'me' : 'people_ops'
+}
+
+export type NavItem = NavEntry & { label: string; icon: Icon; group: NavGroupId; mode: NavMode }
+export type NavGroup = { id: NavGroupId; label: string | null; items: NavItem[] }
+export type Nav = Record<NavMode, NavGroup[]>
+
+export function availableModes(session: Session): NavMode[] {
+  return hasPeopleOpsAccess(session) ? ['people_ops', 'me'] : ['me']
+}
+
+export function buildNav(features: readonly Feature[], session: Session): Nav {
+  const modes = availableModes(session)
+  const bySlot = new Map<NavSlot, NavEntry>()
+  for (const feature of features) {
+    for (const entry of feature.nav ?? []) {
+      if (bySlot.has(entry.slot)) throw new Error(`nav slot ${entry.slot} is registered twice`)
+      bySlot.set(entry.slot, entry)
+    }
+  }
+  const items: NavItem[] = slotOrder.flatMap((slot) => {
+    const entry = bySlot.get(slot)
+    if (!entry) return []
+    const { group, icon } = slotDefinitions[slot]
+    const mode = modeOfGroup(group)
+    if (!modes.includes(mode)) return []
+    if (entry.visible && !entry.visible(session)) return []
+    return [{ ...entry, label: messages.nav.slots[slot], icon, group, mode }]
+  })
+  const nav: Nav = { people_ops: [], me: [] }
+  for (const mode of modes) {
+    nav[mode] = groupOrder[mode]
+      .map((group) => ({
+        id: group,
+        label: messages.nav.groups[group],
+        items: items.filter((item) => item.group === group),
+      }))
+      .filter((group) => group.items.length > 0)
+  }
+  return nav
+}
+
+export function navItems(nav: Nav, mode?: NavMode): NavItem[] {
+  const modes: NavMode[] = mode ? [mode] : ['people_ops', 'me']
+  return modes.flatMap((current) => nav[current].flatMap((group) => group.items))
+}
+
+export function matchesPath(to: string, pathname: string): boolean {
+  if (to === '/') return pathname === '/'
+  return pathname === to || pathname.startsWith(`${to}/`)
+}
+
+export function activeNavItem(nav: Nav, pathname: string): NavItem | undefined {
+  let best: NavItem | undefined
+  for (const item of navItems(nav)) {
+    if (matchesPath(item.to, pathname) && (!best || item.to.length > best.to.length)) best = item
+  }
+  return best
+}
+
+export function modeHome(nav: Nav, mode: NavMode): string | undefined {
+  return navItems(nav, mode).find((item) => item.group !== 'footer')?.to
+}
+
+export function defaultMode(session: Session): NavMode {
+  return availableModes(session)[0] ?? 'me'
+}
+
+export function homePath(nav: Nav, session: Session): string | undefined {
+  const first = defaultMode(session)
+  return (
+    modeHome(nav, first) ??
+    availableModes(session)
+      .map((mode) => modeHome(nav, mode))
+      .find(Boolean)
+  )
+}

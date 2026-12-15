@@ -1,0 +1,50 @@
+import { WarningCircle } from '@phosphor-icons/react'
+import { useMemo } from 'react'
+import { createBrowserRouter, RouterProvider } from 'react-router'
+import { useResource } from '../api/use-resource.js'
+import type { Session, SessionLoader } from '../session/session.js'
+import { SessionProvider } from '../session/session-context.js'
+import { messages } from '../shell/messages.js'
+import { Button } from '../ui/button.js'
+import { EmptyState } from '../ui/empty-state.js'
+import type { Feature } from './feature.js'
+import { signedInRoutes, signedOutRoutes } from './routes.js'
+
+function SignedIn({ session, features }: { session: Session; features: readonly Feature[] }) {
+  const router = useMemo(() => createBrowserRouter(signedInRoutes(features)), [features])
+  return (
+    <SessionProvider session={session}>
+      <RouterProvider router={router} />
+    </SessionProvider>
+  )
+}
+
+function SignedOut() {
+  const router = useMemo(() => createBrowserRouter(signedOutRoutes()), [])
+  return <RouterProvider router={router} />
+}
+
+export function App({ features, loadSession }: { features: readonly Feature[]; loadSession: SessionLoader }) {
+  const session = useResource(loadSession)
+  if (session.status === 'loading') {
+    return (
+      <p className="app-loading" role="status">
+        {messages.loading}
+      </p>
+    )
+  }
+  if (session.status === 'error') {
+    return (
+      <main className="app-error">
+        <EmptyState
+          icon={WarningCircle}
+          title={messages.loadError.title}
+          text={messages.loadError.text}
+          action={<Button onClick={() => window.location.reload()}>{messages.loadError.retry}</Button>}
+        />
+      </main>
+    )
+  }
+  if (!session.data) return <SignedOut />
+  return <SignedIn session={session.data} features={features} />
+}

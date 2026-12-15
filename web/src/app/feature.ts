@@ -1,0 +1,16 @@
+import type { RouteObject } from 'react-router'
+import type { Session } from '../session/session.js'
+import type { NavSlot } from '../shell/nav.js'
+
+export type NavEntry = {
+  slot: NavSlot
+  to: string
+  visible?: (session: Session) => boolean
+  useBadge?: () => number | undefined
+}
+
+export type Feature = {
+  id: string
+  routes: RouteObject[]
+  nav?: NavEntry[]
+}
