@@ -35,6 +35,7 @@ export function createLearningModule(deps: LearningModuleDeps): LearningModule {
     timeline: deps.timeline,
     timeZone: config.timeZone ?? 'America/Sao_Paulo',
     contacts: { report: org.reportEmail || null, privacy: org.privacyEmail || null },
+    organization: org.name,
     now: deps.now,
   })
   return { routes: createLearningRoutes(service), service }

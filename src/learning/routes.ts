@@ -13,6 +13,7 @@ const statusByCode: Record<LearningErrorCode, 403 | 404 | 409 | 422> = {
   forbidden: 403,
   not_found: 404,
   locked: 409,
+  not_completed: 409,
   unknown_question: 422,
   wrong_answers: 422,
 }
@@ -33,7 +34,19 @@ export function createLearningRoutes(service: LearningService): Hono<AuthEnv> {
 
   app.get('/me', async (c) => c.json(await service.mine(c.get('viewer'))))
 
+  app.get('/me/tracks/:trackId/certificate', async (c) =>
+    c.json(await service.certificate(c.get('viewer'), c.req.param('trackId'))),
+  )
+
   app.get('/tracks', async (c) => c.json(await service.overview(c.get('viewer'))))
+
+  app.get('/tracks/:trackId/people', async (c) =>
+    c.json(await service.people(c.get('viewer'), c.req.param('trackId'))),
+  )
+
+  app.get('/tracks/:trackId/people/:personId/certificate', async (c) =>
+    c.json(await service.certificate(c.get('viewer'), c.req.param('trackId'), c.req.param('personId'))),
+  )
 
   app.get('/tracks/:trackId', async (c) =>
     c.json(await service.track(c.get('viewer'), c.req.param('trackId'))),

@@ -3,6 +3,7 @@ import { questionSchema, type Track, trackSchema } from './content.js'
 import { orgFrom } from './curriculum/index.js'
 import {
   allAnswered,
+  byTrainingProgress,
   canOpen,
   checkAnswer,
   inAudience,
@@ -14,6 +15,7 @@ import {
   streakDays,
   trackOverview,
   trackPath,
+  trainingRecord,
 } from './model.js'
 import { starterTracks } from './starter-tracks.js'
 import { answer, ids, notRisky, person, risky, sampleTrack } from './testing.js'
@@ -207,5 +209,74 @@ describe('learning model', () => {
       ],
     }
     expect(questionSchema.safeParse(calmChallenge).success).toBe(false)
+  })
+
+  it('records when a person first finished every lesson, in the company time zone', () => {
+    const track = sampleTrack()
+    const ana = person(ids.ana, 'Ana Lima')
+    const done = (lessonId: string, completedAt: string, personId = ids.ana) => ({
+      personId,
+      trackId: 'basics',
+      lessonId,
+      completedAt,
+    })
+    const fresh = trainingRecord(track, ana, [], 'America/Sao_Paulo')
+    expect(fresh).toMatchObject({
+      done: 0,
+      total: 3,
+      stage: 'not_started',
+      completedOn: null,
+      privacyDoneOn: null,
+    })
+    const halfway = trainingRecord(
+      track,
+      ana,
+      [done('three', '2026-12-15T02:00:00.000Z'), done('one', '2026-12-16T12:00:00.000Z', ids.bruno)],
+      'America/Sao_Paulo',
+    )
+    expect(halfway).toMatchObject({
+      done: 1,
+      stage: 'in_progress',
+      privacyDoneOn: '2026-12-14',
+      completedOn: null,
+    })
+    const finished = trainingRecord(
+      track,
+      ana,
+      [
+        done('one', '2026-12-15T12:00:00.000Z'),
+        done('two', '2026-12-16T12:00:00.000Z'),
+        done('three', '2026-12-17T12:00:00.000Z'),
+        done('two', '2026-12-20T12:00:00.000Z'),
+        { ...done('one', '2026-12-01T12:00:00.000Z'), trackId: 'other' },
+      ],
+      'America/Sao_Paulo',
+    )
+    expect(finished).toEqual({
+      personId: ids.ana,
+      name: 'Ana Lima',
+      email: 'ana.lima@example.com',
+      done: 3,
+      total: 3,
+      stage: 'done',
+      privacyDoneOn: '2026-12-17',
+      completedOn: '2026-12-17',
+    })
+    const noPrivacy = sampleTrack({ units: [sampleTrack().units[0]] })
+    expect(trainingRecord(noPrivacy, ana, [], 'America/Sao_Paulo').privacyDoneOn).toBeNull()
+    const sorted = [
+      { ...fresh, name: 'Zé' },
+      { ...halfway, name: 'Bia' },
+      { ...finished, name: 'Caio', completedOn: '2026-12-10' },
+      { ...finished, name: 'Ana' },
+      { ...fresh, name: 'Ana' },
+    ].sort(byTrainingProgress)
+    expect(sorted.map((item) => `${item.stage}:${item.name}`)).toEqual([
+      'done:Ana',
+      'done:Caio',
+      'in_progress:Bia',
+      'not_started:Ana',
+      'not_started:Zé',
+    ])
   })
 })

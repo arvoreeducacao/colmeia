@@ -2,6 +2,7 @@ import type { Person, Viewer } from '../core/types.js'
 import type { Answer, Lesson, Track, Unit } from './content.js'
 import {
   allAnswered,
+  byTrainingProgress,
   type CheckResult,
   canOpen,
   checkAnswer,
@@ -10,17 +11,21 @@ import {
   leaderIds,
   localDate,
   type PublicQuestion,
+  privacyLessonIds,
   publicLesson,
   streakDays,
   type TrackOverview,
   type TrackPath,
+  type TrainingRecord,
   trackOverview,
   trackPath,
+  trainingRecord,
 } from './model.js'
 import type { LearningPeopleSource, TimelineWriter } from './ports.js'
 import type { LearningRepository } from './repository.js'
 
-export type LearningErrorCode = 'forbidden' | 'not_found' | 'locked' | 'unknown_question' | 'wrong_answers'
+export type LearningErrorCode =
+  'forbidden' | 'not_found' | 'locked' | 'not_completed' | 'unknown_question' | 'wrong_answers'
 
 export class LearningError extends Error {
   constructor(readonly code: LearningErrorCode) {
@@ -53,6 +58,19 @@ export type LessonDone = {
   next: LessonPointer | null
 }
 
+export type TrackPeople = {
+  track: { id: string; title: string; required: boolean; hasPrivacy: boolean }
+  people: TrainingRecord[]
+}
+
+export type Certificate = {
+  person: { id: string; name: string; email: string }
+  track: { id: string; title: string }
+  units: { title: string; framing: Unit['framing'] }[]
+  completedOn: string
+  organization: string | null
+}
+
 const managerRoles = new Set(['people_team', 'admin'])
 
 export function canManageLearning(viewer: Viewer): boolean {
@@ -81,6 +99,7 @@ export class LearningService {
       timeline: TimelineWriter
       timeZone: string
       contacts?: Contacts
+      organization?: string
       now?: () => Date
       newId?: () => string
     },
@@ -247,14 +266,64 @@ export class LearningService {
 
   async track(viewer: Viewer, trackId: string): Promise<Track> {
     this.guard(viewer)
-    const track = (await this.deps.repository.listTracks()).find((item) => item.id === trackId)
-    if (!track) throw new LearningError('not_found')
-    return track
+    return this.findTrack(trackId)
   }
 
   async saveTrack(viewer: Viewer, track: Track): Promise<Track> {
     this.guard(viewer)
     await this.deps.repository.saveTrack(track)
     return track
+  }
+
+  private async findTrack(trackId: string): Promise<Track> {
+    const track = (await this.deps.repository.listTracks()).find((item) => item.id === trackId)
+    if (!track) throw new LearningError('not_found')
+    return track
+  }
+
+  async people(viewer: Viewer, trackId: string): Promise<TrackPeople> {
+    this.guard(viewer)
+    const track = await this.findTrack(trackId)
+    const people = await this.deps.people.listPeople()
+    const leaders = leaderIds(people)
+    const byPerson = new Map<string, LessonCompletion[]>()
+    for (const item of await this.deps.repository.listLessonCompletions()) {
+      if (item.trackId !== track.id) continue
+      byPerson.set(item.personId, [...(byPerson.get(item.personId) ?? []), item])
+    }
+    const records = people
+      .filter((person) => inAudience(person, track.audience, leaders))
+      .map((person) => trainingRecord(track, person, byPerson.get(person.id) ?? [], this.deps.timeZone))
+      .sort(byTrainingProgress)
+    return {
+      track: {
+        id: track.id,
+        title: track.title,
+        required: track.required,
+        hasPrivacy: privacyLessonIds(track).length > 0,
+      },
+      people: records,
+    }
+  }
+
+  async certificate(
+    viewer: Viewer,
+    trackId: string,
+    personId: string = viewer.personId,
+  ): Promise<Certificate> {
+    if (personId !== viewer.personId) this.guard(viewer)
+    const track = await this.findTrack(trackId)
+    const person = (await this.deps.people.listPeople()).find((item) => item.id === personId)
+    if (!person) throw new LearningError('not_found')
+    const completions = await this.deps.repository.listLessonCompletions(person.id)
+    const record = trainingRecord(track, person, completions, this.deps.timeZone)
+    if (!record.completedOn) throw new LearningError('not_completed')
+    return {
+      person: { id: person.id, name: person.name, email: person.workEmail },
+      track: { id: track.id, title: track.title },
+      units: track.units.map((unit) => ({ title: unit.title, framing: unit.framing })),
+      completedOn: record.completedOn,
+      organization: this.deps.organization ?? null,
+    }
   }
 }

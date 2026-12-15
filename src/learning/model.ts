@@ -164,6 +164,7 @@ export type TrackOverview = {
   audience: Audience['kind']
   people: number
   progress: number
+  stages: Record<TrainingStage, number>
   units: {
     id: string
     title: string
@@ -186,6 +187,12 @@ export function trackOverview(
       return sum + (done ? lessonIds.filter((lessonId) => done.has(lessonId)).length : 0)
     }, 0)
   const allIds = lessonsOf(track).map((lesson) => lesson.id)
+  const stages: Record<TrainingStage, number> = { done: 0, in_progress: 0, not_started: 0 }
+  for (const personId of audienceIds) {
+    const done = doneByPerson.get(personId)
+    const count = done ? allIds.filter((lessonId) => done.has(lessonId)).length : 0
+    stages[stageOf(count, allIds.length)] += 1
+  }
   return {
     id: track.id,
     title: track.title,
@@ -193,6 +200,7 @@ export function trackOverview(
     audience: track.audience.kind,
     people: audienceIds.length,
     progress: percent(doneIn(allIds), audienceIds.length * allIds.length),
+    stages,
     units: track.units.map((unit) => {
       const unitIds = unit.lessons.map((lesson) => lesson.id)
       return {
@@ -209,4 +217,83 @@ export function trackOverview(
       }
     }),
   }
+}
+
+export type TrainingStage = 'done' | 'in_progress' | 'not_started'
+
+function stageOf(done: number, total: number): TrainingStage {
+  if (total > 0 && done === total) return 'done'
+  return done > 0 ? 'in_progress' : 'not_started'
+}
+
+export type TrainingRecord = {
+  personId: string
+  name: string
+  email: string
+  done: number
+  total: number
+  stage: TrainingStage
+  privacyDoneOn: string | null
+  completedOn: string | null
+}
+
+function firstDoneAt(completions: readonly LessonCompletion[]): Map<string, string> {
+  const first = new Map<string, string>()
+  for (const item of completions) {
+    const seen = first.get(item.lessonId)
+    if (!seen || item.completedAt < seen) first.set(item.lessonId, item.completedAt)
+  }
+  return first
+}
+
+function allDoneAt(lessonIds: readonly string[], first: ReadonlyMap<string, string>): string | null {
+  if (lessonIds.length === 0) return null
+  let latest: string | null = null
+  for (const lessonId of lessonIds) {
+    const at = first.get(lessonId)
+    if (!at) return null
+    if (!latest || at > latest) latest = at
+  }
+  return latest
+}
+
+export function privacyLessonIds(track: Track): string[] {
+  return track.units
+    .filter((unit) => unit.framing === 'privacy')
+    .flatMap((unit) => unit.lessons.map((lesson) => lesson.id))
+}
+
+export function trainingRecord(
+  track: Track,
+  person: Person,
+  completions: readonly LessonCompletion[],
+  timeZone: string,
+): TrainingRecord {
+  const lessonIds = lessonsOf(track).map((lesson) => lesson.id)
+  const first = firstDoneAt(
+    completions.filter((item) => item.trackId === track.id && item.personId === person.id),
+  )
+  const done = lessonIds.filter((lessonId) => first.has(lessonId)).length
+  const day = (at: string | null) => (at ? localDate(new Date(at), timeZone) : null)
+  return {
+    personId: person.id,
+    name: person.name,
+    email: person.workEmail,
+    done,
+    total: lessonIds.length,
+    stage: stageOf(done, lessonIds.length),
+    privacyDoneOn: day(allDoneAt(privacyLessonIds(track), first)),
+    completedOn: day(allDoneAt(lessonIds, first)),
+  }
+}
+
+const stageOrder: Record<TrainingStage, number> = { done: 0, in_progress: 1, not_started: 2 }
+
+export function byTrainingProgress(left: TrainingRecord, right: TrainingRecord): number {
+  return (
+    stageOrder[left.stage] - stageOrder[right.stage] ||
+    (right.completedOn ?? '').localeCompare(left.completedOn ?? '') ||
+    right.done - left.done ||
+    left.name.localeCompare(right.name, 'pt-BR')
+  )
 }
