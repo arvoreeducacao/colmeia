@@ -23,6 +23,7 @@ import { createRecruitingModule } from './recruiting/index.js'
 import { createChannelMessenger, createUnavailableCalendar } from './recruiting/ports.js'
 import { createKeyProvider, loadKeyConfig } from './security/keys.js'
 import { FieldVault } from './security/vault.js'
+import { createSlackModule, loadSlackConfig } from './slack/index.js'
 import { createApp } from './server/app.js'
 import { createTimeModule, loadTimeConfig } from './time/index.js'
 
@@ -105,10 +106,27 @@ flows.engine.startTicker()
 time.startSync()
 access.listen(core.events)
 learning.startDispatch()
+const sessions = new SessionStore(pool)
+const slackConfig = loadSlackConfig()
+if (slackConfig) {
+  const gateway = gatewayConfig ? createModelGateway(gatewayConfig) : createUnconfiguredGateway()
+  createSlackModule({
+    config: slackConfig,
+    pool,
+    gateway,
+    async viewerByEmail(email) {
+      const people = await core.listPeople()
+      const person = people.find((p) => p.workEmail.toLowerCase() === email && p.status !== 'offboarded')
+      return person ? sessions.viewerOf(person.id) : undefined
+    },
+    handlers: [recruiting.slackHandler(config.baseUrl)],
+    signInUrl: config.baseUrl,
+  }).start()
+} else console.warn('SLACK_APP_TOKEN is not set: requests from Slack are off')
 const app = createApp({
   config,
   core,
-  sessions: new SessionStore(pool),
+  sessions,
   recruiting,
   flows,
   org: createOrgModule({ pool, core }),

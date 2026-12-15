@@ -15,6 +15,7 @@ import { OpeningsService } from './openings.js'
 import { createRecruitingOpeningsSource } from './openings-source.js'
 import { type Calendar, type CandidateMessenger, type TrialProvider, TrialUnavailableError } from './ports.js'
 import { ScreeningService } from './screening.js'
+import { createOpeningSlackHandler } from './slack.js'
 import type { RecruitingServices } from './services.js'
 import { OpeningSetupService } from './setup.js'
 import { RecruitingStore } from './store.js'
@@ -86,6 +87,7 @@ export function createRecruitingModule(deps: RecruitingModuleDeps) {
     ...services,
     store,
     openingsSource: createRecruitingOpeningsSource(store, deps.core),
+    slackHandler: (baseUrl: string) => createOpeningSlackHandler({ services, views, baseUrl }),
     assessments,
     routes: createRecruitingApi({
       services,
