@@ -11,6 +11,7 @@ import { Select } from '../../ui/select.js'
 import type { OpeningRow, OpeningStatus, OpeningsList } from './api/schemas.js'
 import { openingStatuses } from './api/schemas.js'
 import { daysLate, formatDueDate, formatNumber, funnelHeights } from './format.js'
+import { SettingsLink } from './guidance.js'
 import { messages } from './messages.js'
 import { ExampleDataTag, Loading, LoadError, useRecruiting } from './recruiting-context.js'
 import { useLoader } from './use-loader.js'
@@ -168,19 +169,22 @@ export function OpeningsView({
         title={text.title}
         meta={<ExampleDataTag />}
         actions={
-          <Select
-            id={teamSelectId}
-            label={text.teamFilter}
-            hideLabel
-            size="sm"
-            className="rc-select"
-            value={team ?? ''}
-            options={[
-              { value: '', label: text.allTeams },
-              ...teams.map((name) => ({ value: name, label: name })),
-            ]}
-            onChange={(next) => onTeamChange(next || null)}
-          />
+          <>
+            <Select
+              id={teamSelectId}
+              label={text.teamFilter}
+              hideLabel
+              size="sm"
+              className="rc-select"
+              value={team ?? ''}
+              options={[
+                { value: '', label: text.allTeams },
+                ...teams.map((name) => ({ value: name, label: name })),
+              ]}
+              onChange={(next) => onTeamChange(next || null)}
+            />
+            <SettingsLink />
+          </>
         }
       />
       <div className="rc-tabs">

@@ -5,11 +5,15 @@ import {
   type AssessmentRow,
   applicationSchema,
   assessmentsListSchema,
+  type CompanyGuidance,
+  companyGuidanceSchema,
   type OpeningDetail,
+  type OpeningGuidance,
   type OpeningSetup,
   type OpeningStatus,
   type OpeningsList,
   openingDetailSchema,
+  openingGuidanceSchema,
   openingSetupSchema,
   openingsListSchema,
 } from './schemas.js'
@@ -29,6 +33,10 @@ export type RecruitingClient = {
   setPassRule(openingId: string, stageId: string, rule: string): Promise<OpeningSetup>
   testOpeningSetup(openingId: string, sample: number): Promise<OpeningSetup>
   publishOpeningSetup(openingId: string): Promise<OpeningSetup>
+  getCompanyGuidance(): Promise<CompanyGuidance>
+  setCompanyGuidance(body: string): Promise<CompanyGuidance>
+  getOpeningGuidance(openingId: string): Promise<OpeningGuidance>
+  setOpeningGuidance(openingId: string, body: string): Promise<OpeningGuidance>
 }
 
 export const setupTestSample = 40
@@ -49,11 +57,16 @@ export function createHttpRecruitingClient(
     })
     if (!response.ok) throw new ApiError(response.status, `${basePath}${path}`)
   }
-  const write = <Schema extends z.ZodType>(path: string, schema: Schema, body: unknown = {}) =>
+  const write = <Schema extends z.ZodType>(
+    path: string,
+    schema: Schema,
+    body: unknown = {},
+    method: 'POST' | 'PUT' = 'POST',
+  ) =>
     fetchJson(
       `${basePath}${path}`,
       schema,
-      { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) },
+      { method, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) },
       fetcher,
     )
   const setupPath = (openingId: string) => `/openings/${id(openingId)}/setup`
@@ -77,5 +90,10 @@ export function createHttpRecruitingClient(
     testOpeningSetup: (openingId, sample) =>
       write(`${setupPath(openingId)}/test`, openingSetupSchema, { sample }),
     publishOpeningSetup: (openingId) => write(`${setupPath(openingId)}/publish`, openingSetupSchema),
+    getCompanyGuidance: () => read('/guidance', companyGuidanceSchema),
+    setCompanyGuidance: (body) => write('/guidance', companyGuidanceSchema, { body }, 'PUT'),
+    getOpeningGuidance: (openingId) => read(`/openings/${id(openingId)}/guidance`, openingGuidanceSchema),
+    setOpeningGuidance: (openingId, body) =>
+      write(`/openings/${id(openingId)}/guidance`, openingGuidanceSchema, { body }, 'PUT'),
   }
 }
