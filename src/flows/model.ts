@@ -37,7 +37,7 @@ export const meetingSchema = z.object({
   day: z.number().int().min(0).max(365),
   time: timeSchema,
   minutes: z.number().int().min(10).max(240),
-  with: z.enum(['people_team', 'leader', 'payroll']),
+  with: z.enum(['people_team', 'leader']),
 })
 export type Meeting = z.infer<typeof meetingSchema>
 
