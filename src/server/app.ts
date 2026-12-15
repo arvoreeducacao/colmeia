@@ -2,15 +2,18 @@ import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { serveStatic } from '@hono/node-server/serve-static'
 import { Hono } from 'hono'
+import type { AccessModule } from '../access/index.js'
 import { type AuthEnv, requireViewer } from '../auth/middleware.js'
 import { authRoutes } from '../auth/routes.js'
 import type { SessionStore } from '../auth/sessions.js'
 import type { PagesModule } from '../careers/pages/index.js'
 import type { Config } from '../config.js'
 import type { CoreStore } from '../core/store.js'
+import type { LearningModule } from '../learning/index.js'
 import type { OrgModule } from '../org/module.js'
 import { createProfileApi } from '../profile/api.js'
 import type { RecruitingModule } from '../recruiting/index.js'
+import type { TimeModule } from '../time/index.js'
 
 export type CareersDeps = {
   page?: Hono | null
@@ -25,11 +28,23 @@ export type AppDeps = {
   recruiting?: RecruitingModule
   org?: OrgModule
   careers?: CareersDeps
+  time?: TimeModule
+  access?: AccessModule
+  learning?: LearningModule
   fetch?: typeof fetch
   now?: () => number
 }
 
-function apiRoutes({ core, sessions, recruiting, org, careers }: AppDeps): Hono<AuthEnv> {
+function apiRoutes({
+  core,
+  sessions,
+  recruiting,
+  org,
+  careers,
+  time,
+  access,
+  learning,
+}: AppDeps): Hono<AuthEnv> {
   const api = new Hono<AuthEnv>()
   api.use('*', requireViewer(sessions))
   api.get('/me', async (c) => {
@@ -41,6 +56,9 @@ function apiRoutes({ core, sessions, recruiting, org, careers }: AppDeps): Hono<
   if (recruiting) api.route('/recruiting', recruiting.routes)
   if (org) api.route('/org', org.routes)
   if (careers?.pages) api.route('/careers/pages', careers.pages.routes)
+  if (time) api.route('/time', time.routes)
+  if (access) api.route('/access', access.routes)
+  if (learning) api.route('/learning', learning.routes)
   return api
 }
 
@@ -56,6 +74,7 @@ export function createApp(deps?: AppDeps): Hono {
     if (deps.careers?.pages) app.route('/public/careers/pages', deps.careers.pages.publicRoutes)
     if (deps.careers?.page) app.route('/public/careers', deps.careers.page)
     if (deps.careers?.reviewAlerts) app.route('/hooks/careers/reviews', deps.careers.reviewAlerts)
+    if (deps.learning) app.route('/public/phishing', deps.learning.publicRoutes)
     app.route('/api', apiRoutes(deps))
   }
   const webRoot = join(process.cwd(), 'dist/web')
