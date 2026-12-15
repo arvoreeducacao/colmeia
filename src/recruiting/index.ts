@@ -3,7 +3,7 @@ import type { ModelGateway } from '../agents/gateway.js'
 import type { CoreStore } from '../core/store.js'
 import type { Pool } from '../db/pool.js'
 import { FlowStore } from '../flows/store.js'
-import { createPublicRecruitingApi, createRecruitingApi } from './api.js'
+import { createPublicRecruitingApi, createRecruitingApi, createRecruitingHooks } from './api.js'
 import type { InboundEmail } from './channels/gmail.js'
 import type { WhatsAppConfig } from './channels/whatsapp.js'
 import { logFailure, RecruitingContext } from './context.js'
@@ -76,8 +76,8 @@ export function createRecruitingModule(deps: RecruitingModuleDeps) {
       services,
       store,
       onApplied: deps.screenOnApply === false ? undefined : screenSoon,
-      whatsapp: deps.whatsapp,
     }),
+    hookRoutes: createRecruitingHooks({ services, whatsapp: deps.whatsapp }),
     async readInbox(): Promise<number> {
       if (!deps.inbox) return 0
       let handled = 0

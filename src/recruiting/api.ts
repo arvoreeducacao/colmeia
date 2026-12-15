@@ -438,12 +438,10 @@ export function createPublicRecruitingApi({
   services,
   store,
   onApplied,
-  whatsapp,
 }: {
   services: RecruitingServices
   store: RecruitingStore
   onApplied?: (applicationId: string) => void
-  whatsapp?: WhatsAppConfig
 }): Hono {
   const api = new Hono()
   api.use('*', bodyLimit({ maxSize: 64 * 1024 }))
@@ -451,42 +449,6 @@ export function createPublicRecruitingApi({
     const handled = handleError(error)
     return c.json(handled.body, handled.status)
   })
-
-  if (whatsapp) {
-    api.get('/whatsapp/webhook', (c) => {
-      const token = c.req.query('hub.verify_token')
-      const challenge = c.req.query('hub.challenge')
-      if (c.req.query('hub.mode') !== 'subscribe' || token !== whatsapp.verifyToken || !challenge) {
-        return c.json({ error: 'forbidden' }, 403)
-      }
-      return c.text(challenge)
-    })
-
-    api.post('/whatsapp/webhook', async (c) => {
-      const raw = await c.req.text()
-      if (!signatureIsValid(raw, c.req.header('x-hub-signature-256'), whatsapp.appSecret)) {
-        return c.json({ error: 'forbidden' }, 403)
-      }
-      const messages = inboundMessages(JSON.parse(raw), whatsapp.phoneNumberId)
-      for (const message of messages) {
-        await services.conversation
-          .receiveFromCandidate({
-            channel: 'whatsapp',
-            from: message.from,
-            body: message.text,
-            externalId: message.id,
-          })
-          .catch((error: unknown) => {
-            console.error(
-              'recruiting whatsapp inbound failed',
-              message.id,
-              error instanceof Error ? error.message : error,
-            )
-          })
-      }
-      return c.json({ received: messages.length })
-    })
-  }
 
   api.get('/openings/:slug/assessment', async (c) => {
     const opening = await store.getOpeningBySlug(c.req.param('slug'))
@@ -511,5 +473,51 @@ export function createPublicRecruitingApi({
     return c.json({ received: true }, 202)
   })
 
+  return api
+}
+
+export function createRecruitingHooks({
+  services,
+  whatsapp,
+}: {
+  services: RecruitingServices
+  whatsapp?: WhatsAppConfig
+}): Hono {
+  const api = new Hono()
+  api.use('*', bodyLimit({ maxSize: 256 * 1024 }))
+  if (!whatsapp) return api
+  api.get('/whatsapp', (c) => {
+    const token = c.req.query('hub.verify_token')
+    const challenge = c.req.query('hub.challenge')
+    if (c.req.query('hub.mode') !== 'subscribe' || token !== whatsapp.verifyToken || !challenge) {
+      return c.json({ error: 'forbidden' }, 403)
+    }
+    return c.text(challenge)
+  })
+
+  api.post('/whatsapp', async (c) => {
+    const raw = await c.req.text()
+    if (!signatureIsValid(raw, c.req.header('x-hub-signature-256'), whatsapp.appSecret)) {
+      return c.json({ error: 'forbidden' }, 403)
+    }
+    const messages = inboundMessages(JSON.parse(raw), whatsapp.phoneNumberId)
+    for (const message of messages) {
+      await services.conversation
+        .receiveFromCandidate({
+          channel: 'whatsapp',
+          from: message.from,
+          body: message.text,
+          externalId: message.id,
+        })
+        .catch((error: unknown) => {
+          console.error(
+            'recruiting whatsapp inbound failed',
+            message.id,
+            error instanceof Error ? error.message : error,
+          )
+        })
+    }
+    return c.json({ received: messages.length })
+  })
   return api
 }

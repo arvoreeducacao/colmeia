@@ -35,7 +35,10 @@ export function createApp(deps?: AppDeps): Hono {
   app.get('/healthz', (c) => c.text('ok'))
   if (deps) {
     app.route('/', authRoutes(deps))
-    if (deps.recruiting) app.route('/public/recruiting', deps.recruiting.publicRoutes)
+    if (deps.recruiting) {
+      app.route('/public/recruiting', deps.recruiting.publicRoutes)
+      app.route('/hooks', deps.recruiting.hookRoutes)
+    }
     app.route('/api', apiRoutes(deps))
   }
   const webRoot = join(process.cwd(), 'dist/web')
@@ -45,7 +48,7 @@ export function createApp(deps?: AppDeps): Hono {
     app.get('*', (c) => {
       const path = c.req.path
       if (
-        ['/api', '/auth', '/mcp', '/public'].some(
+        ['/api', '/auth', '/mcp', '/public', '/hooks'].some(
           (prefix) => path === prefix || path.startsWith(`${prefix}/`),
         )
       ) {

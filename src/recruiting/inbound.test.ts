@@ -37,7 +37,7 @@ describe.skipIf(!testDatabaseUrl)('candidate replies arriving from the real chan
   const ids: Record<string, string> = {}
 
   const post = (body: string, secret = 'test-secret') =>
-    h.app.request('/public/recruiting/whatsapp/webhook', {
+    h.app.request('/hooks/whatsapp', {
       method: 'POST',
       headers: {
         'content-type': 'application/json',
@@ -89,15 +89,12 @@ describe.skipIf(!testDatabaseUrl)('candidate replies arriving from the real chan
 
   it('answers the verification of the webhook only with the right token', async () => {
     const ok = await h.app.request(
-      '/public/recruiting/whatsapp/webhook?hub.mode=subscribe&hub.verify_token=test-verify&hub.challenge=42',
+      '/hooks/whatsapp?hub.mode=subscribe&hub.verify_token=test-verify&hub.challenge=42',
     )
     expect(await ok.text()).toBe('42')
     expect(
-      (
-        await h.app.request(
-          '/public/recruiting/whatsapp/webhook?hub.mode=subscribe&hub.verify_token=wrong&hub.challenge=42',
-        )
-      ).status,
+      (await h.app.request('/hooks/whatsapp?hub.mode=subscribe&hub.verify_token=wrong&hub.challenge=42'))
+        .status,
     ).toBe(403)
   })
 
