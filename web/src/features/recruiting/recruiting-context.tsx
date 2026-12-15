@@ -1,0 +1,70 @@
+import { WarningCircle } from '@phosphor-icons/react'
+import { createContext, type ReactNode, useContext } from 'react'
+import { Button } from '../../ui/button.js'
+import { EmptyState } from '../../ui/empty-state.js'
+import { HelpTip } from '../../ui/help-tip.js'
+import { createHttpRecruitingClient, type RecruitingClient } from './api/client.js'
+import { createMockRecruitingClient } from './api/mock.js'
+import { messages } from './messages.js'
+
+export type RecruitingSource = { client: RecruitingClient; example: boolean }
+
+export function defaultRecruitingSource(mode: string | undefined): RecruitingSource {
+  return mode === 'live'
+    ? { client: createHttpRecruitingClient(), example: false }
+    : { client: createMockRecruitingClient(), example: true }
+}
+
+const RecruitingContext = createContext<RecruitingSource>(
+  defaultRecruitingSource(import.meta.env.VITE_RECRUITING_API),
+)
+
+export function RecruitingProvider({ source, children }: { source: RecruitingSource; children: ReactNode }) {
+  return <RecruitingContext.Provider value={source}>{children}</RecruitingContext.Provider>
+}
+
+export function useRecruiting(): RecruitingSource {
+  return useContext(RecruitingContext)
+}
+
+export function ExampleDataTag() {
+  const { example } = useRecruiting()
+  if (!example) return null
+  return (
+    <span className="rc-example">
+      <span className="e-chip">{messages.exampleData}</span>
+      <HelpTip label={messages.exampleData} text={messages.exampleDataHelp} />
+    </span>
+  )
+}
+
+export function AgentMark() {
+  return (
+    <span className="rc-swarm" aria-hidden="true">
+      <i className="rc-dot" />
+      <i className="rc-dot" />
+      <i className="rc-dot" />
+    </span>
+  )
+}
+
+export function Loading() {
+  return (
+    <p className="rc-loading" role="status">
+      {messages.loading}
+    </p>
+  )
+}
+
+export function LoadError({ onRetry }: { onRetry: () => void }) {
+  return (
+    <div className="e-body">
+      <EmptyState
+        icon={WarningCircle}
+        title={messages.loadError.title}
+        text={messages.loadError.text}
+        action={<Button onClick={onRetry}>{messages.loadError.retry}</Button>}
+      />
+    </div>
+  )
+}
