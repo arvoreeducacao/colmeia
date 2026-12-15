@@ -1,0 +1,78 @@
+import { z } from 'zod'
+import { fetchJsonOr } from '../../api/fetch-json.js'
+
+export const accessApi = '/api/access'
+
+const cell = z.enum(['has', 'add', 'remove', 'none'])
+export type Cell = z.infer<typeof cell>
+
+const note = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('left'), date: z.string().nullable() }),
+  z.object({ kind: z.literal('joining'), date: z.string() }),
+  z.object({
+    kind: z.literal('moved'),
+    fromPositionId: z.string().nullable(),
+    toPositionId: z.string().nullable(),
+  }),
+])
+export type PersonNote = z.infer<typeof note>
+
+export const boardSchema = z.object({
+  systems: z.array(z.object({ id: z.string(), name: z.string(), icon: z.string().nullable() })),
+  positions: z.array(z.object({ id: z.string(), title: z.string() })),
+  packages: z.array(
+    z.object({
+      positionId: z.string(),
+      items: z.array(z.object({ systemId: z.string(), scope: z.string().nullable() })),
+    }),
+  ),
+  people: z.array(
+    z.object({
+      id: z.string(),
+      name: z.string(),
+      positionId: z.string().nullable(),
+      teamId: z.string().nullable(),
+      status: z.string(),
+      note: note.nullable(),
+      cells: z.record(z.string(), cell),
+      tasks: z.record(z.string(), z.string()),
+    }),
+  ),
+  leftovers: z.object({
+    taskIds: z.array(z.string()),
+    people: z.array(
+      z.object({
+        id: z.string(),
+        name: z.string(),
+        reason: z.enum(['offboarded', 'position_changed', 'package_changed']),
+      }),
+    ),
+  }),
+  pendingGrants: z.number(),
+})
+export type AccessBoard = z.infer<typeof boardSchema>
+export type AccessRow = AccessBoard['people'][number]
+
+async function example(): Promise<AccessBoard> {
+  return (await import('./example-data.js')).boardExample
+}
+
+export const loadBoard = (signal: AbortSignal) =>
+  fetchJsonOr(`${accessApi}/board`, boardSchema, {
+    signal,
+    fallback: import.meta.env.DEV ? example : undefined,
+  })
+
+async function post(path: string, payload: unknown = {}) {
+  const response = await fetch(`${accessApi}${path}`, {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: { accept: 'application/json', 'content-type': 'application/json' },
+    body: JSON.stringify(payload),
+  })
+  if (!response.ok) throw new Error(`access request failed with ${response.status}`)
+}
+
+export const completeTask = (taskId: string) => post(`/tasks/${encodeURIComponent(taskId)}/done`)
+
+export const completeLeftovers = (taskIds: readonly string[]) => post('/tasks/leftovers/done', { taskIds })
