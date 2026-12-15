@@ -22,7 +22,7 @@ describe.skipIf(!testDatabaseUrl)('openings from a request', () => {
 
   beforeAll(async () => {
     h = await createHarness()
-  })
+  }, 30_000)
 
   afterAll(async () => {
     await h.close()

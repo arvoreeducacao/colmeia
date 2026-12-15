@@ -10,7 +10,7 @@ describe.skipIf(!testDatabaseUrl)('applications with the AI assessment and scree
   beforeAll(async () => {
     h = await createHarness()
     opening = await h.openOpening()
-  })
+  }, 30_000)
 
   afterAll(async () => {
     await h.close()
