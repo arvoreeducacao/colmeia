@@ -1,0 +1,315 @@
+import type { Icon } from '@phosphor-icons/react'
+import {
+  Baby,
+  Barbell,
+  Books,
+  CaretRight,
+  ChatCircleDots,
+  ForkKnife,
+  Gift,
+  Heartbeat,
+  HouseLine,
+  MagnifyingGlass,
+  Tooth,
+} from '@phosphor-icons/react'
+import { useCallback, useEffect, useId } from 'react'
+import { Link, useSearchParams } from 'react-router'
+import type {
+  Benefit,
+  CareersContent,
+  CareersPage as CareersPageData,
+  OpeningCard,
+} from '../../../../src/careers/types.js'
+import { plural } from '../../i18n/format.js'
+import { ButtonLink } from '../../ui/button.js'
+import { EmptyState } from '../../ui/empty-state.js'
+import { formatPay } from '../recruiting/format.js'
+import { useLoader } from '../recruiting/use-loader.js'
+import { PublicFrame, PublicLoadError, PublicLoading, useCareers } from './careers-context.js'
+import {
+  filterOpenings,
+  formatQuoteMonth,
+  formatRating,
+  type OpeningFilters,
+  placeLabel,
+  placeOptions,
+  ratingTitle,
+  safeExternalUrl,
+  teamOptions,
+  workplaceLabel,
+} from './format.js'
+import { messages } from './messages.js'
+
+const benefitIcons: Record<Benefit['kind'], Icon> = {
+  meal: ForkKnife,
+  health: Heartbeat,
+  dental: Tooth,
+  childcare: Baby,
+  fitness: Barbell,
+  education: Books,
+  remote: HouseLine,
+  other: Gift,
+}
+
+export function TalentPoolLink({ content }: { content: CareersContent }) {
+  const url = safeExternalUrl(content.talentPoolUrl)
+  if (!url) return null
+  return (
+    <a className="e-btn e-btn-default" href={url} rel="noreferrer">
+      {messages.talentPool}
+    </a>
+  )
+}
+
+function OpeningRow({ opening }: { opening: OpeningCard }) {
+  const teamLine = [opening.team, opening.teamSize ? plural(opening.teamSize, messages.teamSize) : null]
+    .filter(Boolean)
+    .join(' · ')
+  return (
+    <li>
+      <Link className="cp-job" to={`/careers/${opening.slug}`}>
+        <span className="cp-job-main">
+          <span className="cp-job-title">{opening.title}</span>
+          <span className="cp-job-team">{teamLine}</span>
+        </span>
+        <span className="cp-job-meta">{workplaceLabel(opening.workplace)}</span>
+        <span className="cp-job-meta">{opening.pay ? formatPay(opening.pay) : messages.payUnknown}</span>
+        <CaretRight className="cp-job-caret" aria-hidden="true" />
+      </Link>
+    </li>
+  )
+}
+
+function Filters({
+  openings,
+  filters,
+  onChange,
+}: {
+  openings: readonly OpeningCard[]
+  filters: OpeningFilters
+  onChange: (next: OpeningFilters) => void
+}) {
+  const searchId = useId()
+  const teamId = useId()
+  const placeId = useId()
+  return (
+    <search className="cp-filters" aria-label={messages.filters.label}>
+      <label htmlFor={searchId} className="e-visually-hidden">
+        {messages.filters.search}
+      </label>
+      <span className="cp-search">
+        <MagnifyingGlass aria-hidden="true" />
+        <input
+          id={searchId}
+          type="search"
+          className="cp-search-input"
+          placeholder={messages.filters.search}
+          value={filters.query}
+          onChange={(event) => onChange({ ...filters, query: event.target.value })}
+        />
+      </span>
+      <label htmlFor={teamId} className="e-visually-hidden">
+        {messages.filters.team}
+      </label>
+      <select
+        id={teamId}
+        className="cp-select"
+        value={filters.team ?? ''}
+        onChange={(event) => onChange({ ...filters, team: event.target.value || null })}
+      >
+        <option value="">{messages.filters.allTeams}</option>
+        {teamOptions(openings).map((team) => (
+          <option key={team} value={team}>
+            {team}
+          </option>
+        ))}
+      </select>
+      <label htmlFor={placeId} className="e-visually-hidden">
+        {messages.filters.where}
+      </label>
+      <select
+        id={placeId}
+        className="cp-select"
+        value={filters.place ?? ''}
+        onChange={(event) => onChange({ ...filters, place: event.target.value || null })}
+      >
+        <option value="">{messages.filters.everywhere}</option>
+        {placeOptions(openings).map((place) => (
+          <option key={place} value={place}>
+            {placeLabel(place)}
+          </option>
+        ))}
+      </select>
+    </search>
+  )
+}
+
+function Rating({ rating }: { rating: NonNullable<CareersContent['employerRating']> }) {
+  return (
+    <section className="cp-card" aria-labelledby="cp-rating">
+      <h2 id="cp-rating" className="cp-card-title">
+        {ratingTitle(rating.source)}
+      </h2>
+      <p className="cp-rating">
+        <b className="cp-rating-value">{formatRating(rating.rating)}</b>
+        <span className="cp-muted">
+          {messages.rating.outOf} · {plural(rating.reviewCount, messages.rating.reviews)}
+        </span>
+      </p>
+      {rating.quote ? (
+        <figure className="cp-quote">
+          <blockquote>“{rating.quote.text}”</blockquote>
+          <figcaption className="cp-muted">
+            {rating.quote.role}, {formatQuoteMonth(rating.quote.month)}
+          </figcaption>
+        </figure>
+      ) : null}
+    </section>
+  )
+}
+
+function Benefits({ benefits }: { benefits: readonly Benefit[] }) {
+  return (
+    <section className="cp-card" aria-labelledby="cp-benefits">
+      <h2 id="cp-benefits" className="cp-card-title">
+        {messages.benefits}
+      </h2>
+      <ul className="cp-benefits">
+        {benefits.map((benefit) => {
+          const BenefitIcon = benefitIcons[benefit.kind]
+          return (
+            <li key={benefit.label} className="cp-benefit">
+              <BenefitIcon aria-hidden="true" />
+              {benefit.label}
+            </li>
+          )
+        })}
+      </ul>
+    </section>
+  )
+}
+
+export function Contact({ content }: { content: CareersContent }) {
+  const url = safeExternalUrl(content.contactUrl)
+  if (!url) return null
+  return (
+    <a className="cp-contact" href={url} rel="noreferrer">
+      <ChatCircleDots className="cp-contact-icon" aria-hidden="true" />
+      <span>
+        <b>{messages.contact.title}</b>
+        <span className="cp-muted">{messages.contact.link}</span>
+      </span>
+    </a>
+  )
+}
+
+export function CareersView({
+  page,
+  filters,
+  example = false,
+  onFilters,
+}: {
+  page: CareersPageData
+  filters: OpeningFilters
+  example?: boolean
+  onFilters: (next: OpeningFilters) => void
+}) {
+  const { content } = page
+  const shown = filterOpenings(page.openings, filters)
+  const filtered = filters.query.trim() !== '' || filters.team !== null || filters.place !== null
+  const promise = content.responseDays ? plural(content.responseDays, messages.responseDays) : null
+
+  return (
+    <PublicFrame
+      companyName={content.companyName}
+      example={example}
+      aside={<TalentPoolLink content={content} />}
+    >
+      <div className="cp-wrap">
+        <section className="cp-list" aria-labelledby="cp-headline">
+          <h1 id="cp-headline" className="cp-headline">
+            {content.headline}
+          </h1>
+          {content.subheadline || promise ? (
+            <p className="cp-sub">{[content.subheadline, promise].filter(Boolean).join(' ')}</p>
+          ) : null}
+          {page.openings.length === 0 ? (
+            <EmptyState icon={MagnifyingGlass} title={messages.empty.title} text={messages.empty.text} />
+          ) : (
+            <>
+              <Filters openings={page.openings} filters={filters} onChange={onFilters} />
+              <h2 className="e-visually-hidden">{messages.openingsLabel}</h2>
+              <p className="e-visually-hidden" role="status">
+                {plural(shown.length, messages.openingsCount)}
+              </p>
+              {shown.length === 0 && filtered ? (
+                <EmptyState
+                  icon={MagnifyingGlass}
+                  title={messages.emptyFiltered.title}
+                  text={messages.emptyFiltered.text}
+                  action={<ButtonLink to="/careers">{messages.emptyFiltered.clear}</ButtonLink>}
+                />
+              ) : (
+                <ul className="cp-jobs">
+                  {shown.map((opening) => (
+                    <OpeningRow key={opening.slug} opening={opening} />
+                  ))}
+                </ul>
+              )}
+            </>
+          )}
+        </section>
+        <aside className="cp-side">
+          {content.employerRating ? <Rating rating={content.employerRating} /> : null}
+          {content.benefits.length > 0 ? <Benefits benefits={content.benefits} /> : null}
+          <Contact content={content} />
+        </aside>
+      </div>
+    </PublicFrame>
+  )
+}
+
+export function readFilters(params: URLSearchParams): OpeningFilters {
+  return {
+    query: params.get('q') ?? '',
+    team: params.get('team') || null,
+    place: params.get('where') || null,
+  }
+}
+
+export function writeFilters(filters: OpeningFilters): URLSearchParams {
+  const params = new URLSearchParams()
+  if (filters.query) params.set('q', filters.query)
+  if (filters.team) params.set('team', filters.team)
+  if (filters.place) params.set('where', filters.place)
+  return params
+}
+
+export function CareersPage() {
+  const { client, example } = useCareers()
+  const [params, setParams] = useSearchParams()
+  const load = useCallback(() => client.getPage(), [client])
+  const { state, reload } = useLoader(load)
+  const companyName = state.status === 'ready' ? state.data.content.companyName : null
+
+  useEffect(() => {
+    if (companyName) document.title = `${messages.openingsLabel} · ${companyName}`
+  }, [companyName])
+
+  if (state.status !== 'ready') {
+    return (
+      <PublicFrame companyName={null} example={example}>
+        {state.status === 'loading' ? <PublicLoading /> : <PublicLoadError onRetry={reload} />}
+      </PublicFrame>
+    )
+  }
+
+  return (
+    <CareersView
+      page={state.data}
+      filters={readFilters(params)}
+      example={example}
+      onFilters={(next) => setParams(writeFilters(next), { replace: true })}
+    />
+  )
+}

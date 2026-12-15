@@ -1,0 +1,117 @@
+import { renderToStaticMarkup } from 'react-dom/server'
+import { MemoryRouter } from 'react-router'
+import { describe, expect, it } from 'vitest'
+import type { CareersPage } from '../../../../src/careers/types.js'
+import { renderSignedIn, renderSignedOut } from '../../app/test-render.js'
+import { fixtureSession } from '../../session/fixture-session.js'
+import { examplePage } from './careers-client.js'
+import { CareersView, readFilters, writeFilters } from './careers-page.js'
+import type { OpeningFilters } from './format.js'
+import { feature } from './feature.js'
+
+const page = examplePage()
+const none: OpeningFilters = { query: '', team: null, place: null }
+
+const render = (data: CareersPage = page, filters: OpeningFilters = none, example = false) =>
+  renderToStaticMarkup(
+    <MemoryRouter>
+      <CareersView page={data} filters={filters} example={example} onFilters={() => {}} />
+    </MemoryRouter>,
+  )
+
+describe('careers page', () => {
+  it('opens for anyone, signed in or not, outside the app menu', () => {
+    const signedOut = renderSignedOut('/careers', [feature])
+    expect(signedOut).toContain('class="cp"')
+    expect(signedOut).not.toContain('Entrar no Enxame')
+    const signedIn = renderSignedIn('/careers', fixtureSession, [feature])
+    expect(signedIn).toContain('class="cp"')
+    expect(signedIn).not.toContain('id="content"')
+  })
+
+  it('shows the company, the headline and the response promise', () => {
+    const html = render()
+    expect(html).toContain('<b>Colmeia Exemplo</b><span class="cp-tagline">trabalhe com a gente</span>')
+    expect(html).toContain(
+      '<h1 id="cp-headline" class="cp-headline">Construa com a gente, com IA do seu lado.</h1>',
+    )
+    expect(html).toContain('Toda candidatura recebe resposta em até 2 dias.')
+    expect(html).toContain('href="https://example.com/talent-pool"')
+    expect(html).not.toContain('dados de exemplo')
+    expect(render(page, none, true)).toContain('dados de exemplo')
+  })
+
+  it('lists every opening with team, place and pay, linking to its page', () => {
+    const html = render()
+    expect(html.match(/class="cp-job"/g)).toHaveLength(5)
+    expect(html).toMatch(/<a class="cp-job" href="\/careers\/sdr-junior"[^>]*>/)
+    expect(html).toContain('<span class="cp-job-title">SDR Júnior</span>')
+    expect(html).toContain('<span class="cp-job-team">Novos Negócios · 6 pessoas no time</span>')
+    expect(html).toContain('<span class="cp-job-meta">Híbrido · Rio de Janeiro</span>')
+    expect(html).toContain('<span class="cp-job-meta">R$ 2.000 + comissão</span>')
+    expect(html).toContain('<span class="cp-job-meta">R$ 9.000 a 12.000</span>')
+    expect(html).toContain('<span class="cp-job-meta">Remoto</span>')
+    expect(html).toContain('role="status">5 vagas abertas</p>')
+  })
+
+  it('offers search, team and place filters built from the openings', () => {
+    const html = render()
+    expect(html).toContain('<search class="cp-filters" aria-label="Filtrar vagas">')
+    expect(html).toContain('placeholder="Buscar vaga"')
+    expect(html).toContain('<option value="Novos Negócios">Novos Negócios</option>')
+    expect(html).toContain('<option value="remote">Remoto</option>')
+    expect(html).toContain('<option value="São Paulo">São Paulo</option>')
+  })
+
+  it('shows only the openings that match and a way out when none do', () => {
+    const design = render(page, { ...none, team: 'Design' })
+    expect(design.match(/class="cp-job"/g)).toHaveLength(1)
+    expect(design).toContain('role="status">1 vaga aberta</p>')
+    const nothing = render(page, { ...none, query: 'astronauta' })
+    expect(nothing).toContain('Nenhuma vaga com esses filtros')
+    expect(nothing).toMatch(/href="\/careers"[^>]*>Ver todas as vagas<\/a>/)
+  })
+
+  it('invites to the talent pool when there is no opening', () => {
+    const html = render({ ...page, openings: [] })
+    expect(html).toContain('Nenhuma vaga aberta agora')
+    expect(html).not.toContain('<search')
+  })
+
+  it('shows the employer rating, the benefits and the contact', () => {
+    const html = render()
+    expect(html).toContain('O que dizem no Glassdoor')
+    expect(html).toContain('<b class="cp-rating-value">4,3</b>')
+    expect(html).toContain('de 5 · 86 avaliações')
+    expect(html).toContain('“Liderança perto, muito espaço para propor. O ritmo é forte.”')
+    expect(html).toContain('SDR, nov/2026')
+    expect(html.match(/class="cp-benefit"/g)).toHaveLength(6)
+    expect(html).toContain('href="https://example.com/contact"')
+  })
+
+  it('leaves out what the content does not have or cannot link safely', () => {
+    const html = render({
+      ...page,
+      content: {
+        ...page.content,
+        employerRating: null,
+        benefits: [],
+        responseDays: null,
+        contactUrl: 'javascript:alert(1)',
+        talentPoolUrl: null,
+      },
+    })
+    expect(html).not.toContain('Glassdoor')
+    expect(html).not.toContain('Benefícios')
+    expect(html).not.toContain('Toda candidatura')
+    expect(html).not.toContain('javascript:')
+    expect(html).not.toContain('banco de talentos</a>')
+  })
+
+  it('keeps the filters in the address', () => {
+    const filters = { query: 'sdr', team: 'Novos Negócios', place: 'remote' }
+    expect(readFilters(writeFilters(filters))).toEqual(filters)
+    expect(writeFilters(none).toString()).toBe('')
+    expect(readFilters(new URLSearchParams('team=&where='))).toEqual(none)
+  })
+})

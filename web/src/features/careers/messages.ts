@@ -1,0 +1,66 @@
+export const messages = {
+  tagline: 'trabalhe com a gente',
+  exampleData: 'dados de exemplo',
+  talentPool: 'Entrar no banco de talentos',
+  loading: 'Carregando',
+  loadError: {
+    title: 'Não conseguimos abrir as vagas',
+    text: 'Confira a conexão e tente de novo.',
+    retry: 'Tentar de novo',
+  },
+  responseDays: {
+    zero: '',
+    one: 'Toda candidatura recebe resposta em até {count} dia.',
+    other: 'Toda candidatura recebe resposta em até {count} dias.',
+  },
+  filters: {
+    label: 'Filtrar vagas',
+    search: 'Buscar vaga',
+    team: 'Time',
+    allTeams: 'Todos os times',
+    where: 'Onde',
+    everywhere: 'Todos os lugares',
+    remote: 'Remoto',
+  },
+  openingsLabel: 'Vagas abertas',
+  openingsCount: { zero: 'Nenhuma vaga aberta', one: '{count} vaga aberta', other: '{count} vagas abertas' },
+  teamSize: { zero: '', one: '{count} pessoa no time', other: '{count} pessoas no time' },
+  workplace: {
+    remote: 'Remoto',
+    hybrid: 'Híbrido',
+    onsite: 'Presencial',
+  },
+  contract: { clt: 'CLT', pj: 'PJ', internship: 'Estágio', temporary: 'Temporário' },
+  payUnknown: 'Faixa a combinar',
+  empty: {
+    title: 'Nenhuma vaga aberta agora',
+    text: 'Deixe seu contato no banco de talentos e avisamos quando abrir uma vaga para você.',
+  },
+  emptyFiltered: {
+    title: 'Nenhuma vaga com esses filtros',
+    text: 'Tente outra busca ou veja todas as vagas.',
+    clear: 'Ver todas as vagas',
+  },
+  rating: {
+    title: 'O que dizem no {source}',
+    outOf: 'de 5',
+    reviews: { zero: 'nenhuma avaliação', one: '{count} avaliação', other: '{count} avaliações' },
+  },
+  benefits: 'Benefícios',
+  contact: { title: 'Tem dúvida sobre uma vaga?', link: 'Fale com a gente' },
+  opening: {
+    otherOpenings: { zero: 'Todas as vagas', one: 'Outra vaga · {count}', other: 'Outras vagas · {count}' },
+    details: 'Sobre a vaga',
+    responsibilities: 'O que você vai fazer',
+    requirements: 'O que procuramos',
+    apply: {
+      title: 'Candidate-se',
+      text: 'A inscrição por esta página abre em breve. Enquanto isso, deixe seu contato no banco de talentos.',
+    },
+    notFound: {
+      title: 'Esta vaga não está mais aberta',
+      text: 'Ela pode ter sido preenchida ou o endereço mudou.',
+      back: 'Ver as vagas abertas',
+    },
+  },
+}
