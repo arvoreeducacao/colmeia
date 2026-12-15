@@ -14,8 +14,18 @@ export type ModelCall<T> = {
   maxTokens?: number
 }
 
+export type ChatTurn = { role: 'user' | 'assistant'; content: string }
+
+export type StreamCall = {
+  feature: string
+  system: string
+  messages: ChatTurn[]
+  maxTokens?: number
+}
+
 export type ModelGateway = {
   generate<T>(call: ModelCall<T>): Promise<T>
+  stream(call: StreamCall): AsyncIterable<string>
 }
 
 export class ModelGatewayError extends Error {
@@ -32,6 +42,7 @@ const gatewayConfigSchema = z.object({
   apiKey: z.string().min(1),
   baseUrl: z.url().default('https://ai-gateway.vercel.sh'),
   model: z.string().min(1).default('anthropic/claude-opus-5.5'),
+  voiceModel: z.string().min(1).default('anthropic/claude-haiku-5.5'),
 })
 
 export type GatewayConfig = z.infer<typeof gatewayConfigSchema>
@@ -42,6 +53,7 @@ export function loadGatewayConfig(env: NodeJS.ProcessEnv = process.env): Gateway
     apiKey: env.AI_GATEWAY_API_KEY,
     baseUrl: env.AI_GATEWAY_BASE_URL || undefined,
     model: env.AI_MODEL || undefined,
+    voiceModel: env.AI_VOICE_MODEL || undefined,
   })
 }
 
@@ -78,6 +90,17 @@ export function createModelGateway(
       }
       return parsed.data
     },
+    async *stream(call: StreamCall): AsyncIterable<string> {
+      const stream = client.messages.stream({
+        model: config.voiceModel,
+        max_tokens: call.maxTokens ?? 400,
+        system: call.system,
+        messages: call.messages,
+      })
+      for await (const event of stream) {
+        if (event.type === 'content_block_delta' && event.delta.type === 'text_delta') yield event.delta.text
+      }
+    },
   }
 }
 
@@ -90,9 +113,16 @@ function parseJson(text: string): unknown {
 }
 
 export function createUnconfiguredGateway(): ModelGateway {
+  const fail = (feature: string) =>
+    new ModelGatewayError('not_configured', `${feature}: AI_GATEWAY_API_KEY is not set`)
   return {
     async generate(call) {
-      throw new ModelGatewayError('not_configured', `${call.feature}: AI_GATEWAY_API_KEY is not set`)
+      throw fail(call.feature)
+    },
+    stream(call) {
+      return {
+        [Symbol.asyncIterator]: () => ({ next: () => Promise.reject(fail(call.feature)) }),
+      }
     },
   }
 }

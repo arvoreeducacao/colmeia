@@ -9,12 +9,11 @@ import type { Viewer } from '../core/types.js'
 import { canAct, isPeopleTeam } from '../flows/policy.js'
 import { recruitingTemplate } from '../flows/recruiting.js'
 import { trialKindSchema } from '../flows/types.js'
-import { TrialProviderError } from './channels/trials.js'
+import type { AssessmentsService } from './assessments.js'
 import { inboundMessages, signatureIsValid, type WhatsAppConfig, WhatsAppError } from './channels/whatsapp.js'
 import { RecruitingError, viewerReader } from './context.js'
-import { CalendarUnavailableError, ChannelUnavailableError, TrialUnavailableError } from './ports.js'
-import type { AssessmentsService } from './assessments.js'
 import { guidanceInputSchema, type InclusionService } from './inclusion.js'
+import { CalendarUnavailableError, ChannelUnavailableError, TrialUnavailableError } from './ports.js'
 import type { RecruitingServices } from './services.js'
 import type { OpeningSetupService } from './setup.js'
 import type { RecruitingStore, StageCount } from './store.js'
@@ -54,7 +53,6 @@ function handleError(error: unknown) {
     error instanceof ChannelUnavailableError ||
     error instanceof CalendarUnavailableError ||
     error instanceof TrialUnavailableError ||
-    error instanceof TrialProviderError ||
     error instanceof WhatsAppError
   )
     return { status: 503 as const, body: { error: 'channel_unavailable' } }
@@ -296,7 +294,9 @@ export function createRecruitingApi({
     return c.json(await inclusion.setCompany(viewerOf(c), body))
   })
 
-  api.get('/openings/:id/guidance', async (c) => c.json(await inclusion.ofOpening(viewerOf(c), c.req.param('id'))))
+  api.get('/openings/:id/guidance', async (c) =>
+    c.json(await inclusion.ofOpening(viewerOf(c), c.req.param('id'))),
+  )
 
   api.put('/openings/:id/guidance', async (c) => {
     const { body } = guidanceInputSchema.parse(await c.req.json())

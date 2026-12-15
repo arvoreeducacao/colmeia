@@ -1,0 +1,409 @@
+import { createHash, randomBytes } from 'node:crypto'
+import type { ChatTurn, ModelGateway } from '../../agents/gateway.js'
+import type { TrialKind } from '../../flows/types.js'
+import { agentReader, logFailure, RecruitingError } from '../context.js'
+import { type TrialOutcome, type TrialProvider, TrialUnavailableError } from '../ports.js'
+import type { TrialResult } from '../types.js'
+import {
+  callScore,
+  chatTurns,
+  coachingPrompt,
+  coachingSchema,
+  coachingSystem,
+  greetingOf,
+  MIN_TRANSCRIPT_CHARS,
+  PERSONA_FALLBACK_TURN,
+  personaSystem,
+  type Scenario,
+  transcriptText,
+  turnsOf,
+} from './call-prompts.js'
+import type { TrialCall, TrialSession, TrialStore } from './store.js'
+import {
+  agentConfig,
+  callIdOf,
+  configHash,
+  conversationVerdict,
+  durationOf,
+  MAX_CALL_SECONDS,
+  sameKey,
+  sessionExtraBody,
+  type VoiceClient,
+  type VoiceConfig,
+  VoiceUnavailableError,
+  voiceOf,
+} from './voice.js'
+
+export const MAX_TRIES = 2
+export const MAX_STEPS = 3
+export const INVITE_DAYS = 7
+const AGENT_SETTING = 'voice_agent'
+const GIVE_UP_MS = 2 * 60 * 60 * 1000
+const ABANDON_MS = 30 * 60 * 1000
+
+export type StepStatus = 'pending' | 'in_call' | 'processing' | 'retry_available' | 'done' | 'failed'
+
+export type CallStep = {
+  step: number
+  scenario: Scenario
+  calls: TrialCall[]
+  status: StepStatus
+  best: TrialCall | null
+}
+
+export const tokenHash = (token: string) => `call:${createHash('sha256').update(token).digest('hex')}`
+
+export function stepsOf(scenarios: Scenario[], calls: TrialCall[]): CallStep[] {
+  return scenarios.map((scenario, index) => {
+    const step = index + 1
+    const mine = calls.filter((call) => call.step === step)
+    const done = mine.filter((call) => call.status === 'done')
+    const best = done.reduce<TrialCall | null>(
+      (top, call) => (top === null || (call.score ?? -1) > (top.score ?? -1) ? call : top),
+      null,
+    )
+    const failures = mine.filter((call) => call.status === 'failed').length
+    const status: StepStatus = best
+      ? 'done'
+      : mine.some((call) => call.status === 'running')
+        ? 'in_call'
+        : mine.some((call) => call.status === 'grading')
+          ? 'processing'
+          : failures >= MAX_TRIES
+            ? 'failed'
+            : failures > 0
+              ? 'retry_available'
+              : 'pending'
+    return { step, scenario, calls: mine, status, best }
+  })
+}
+
+export function outcomeOf(steps: CallStep[]): TrialOutcome {
+  if (steps.length === 0) return { status: 'pending' }
+  if (steps.some((step) => step.status !== 'done' && step.status !== 'failed')) return { status: 'pending' }
+  const done = steps.filter((step) => step.best)
+  if (done.length === 0) return { status: 'failed', reason: 'nenhuma ligação chegou a uma conversa' }
+  const scores = steps.map((step) => step.best?.score ?? 0)
+  const score = Math.round((scores.reduce((a, b) => a + b, 0) / scores.length) * 10) / 10
+  const duration = done.reduce((total, step) => total + (step.best?.durationSeconds ?? 0), 0)
+  const result: TrialResult = {
+    summary: steps
+      .map((step) => {
+        const objective = step.best?.coaching?.objective
+        return `${step.scenario.title}: ${objective ? `${objective.headline}. ${objective.explanation}` : 'sem conversa'}`
+      })
+      .join('\n')
+      .slice(0, 4000),
+    durationSeconds: duration,
+    criteria: steps
+      .flatMap((step) =>
+        (step.best?.coaching?.scorecard ?? []).flatMap((item) =>
+          item.score === null ? [] : [{ label: item.question.slice(0, 200), score: item.score }],
+        ),
+      )
+      .slice(0, 30),
+    checks: steps.map((step) => ({
+      text: `${step.scenario.title}: ${step.scenario.objective}`.slice(0, 400),
+      passed: step.best?.coaching?.objective.outcome === 'met',
+    })),
+  }
+  return { status: 'done', score, result }
+}
+
+function personaMessages(raw: unknown): ChatTurn[] {
+  const merged: ChatTurn[] = []
+  for (const turn of chatTurns(raw)) {
+    const last = merged.at(-1)
+    if (last?.role === turn.role) last.content = `${last.content}\n${turn.content}`
+    else merged.push({ ...turn })
+  }
+  while (merged.at(-1)?.role === 'assistant') merged.pop()
+  if (merged[0]?.role !== 'user') merged.unshift({ role: 'user', content: PERSONA_FALLBACK_TURN })
+  return merged
+}
+
+export type CallsDeps = {
+  store: TrialStore
+  gateway: ModelGateway
+  voice: { client: VoiceClient; config: VoiceConfig } | null
+  now: () => Date
+}
+
+export class CallsService {
+  private agent: Promise<string> | null = null
+
+  constructor(private readonly deps: CallsDeps) {}
+
+  provider(fallback: TrialProvider): TrialProvider {
+    return {
+      invite: async (input) => {
+        if (input.kind !== 'sales_call') return fallback.invite(input)
+        if (!this.deps.voice) throw new TrialUnavailableError(input.kind)
+        const token = randomBytes(24).toString('base64url')
+        return {
+          externalId: tokenHash(token),
+          link: `${this.deps.voice.config.baseUrl}/public/recruiting/trials/${token}`,
+          expiresAt: new Date(this.deps.now().getTime() + INVITE_DAYS * 24 * 60 * 60 * 1000).toISOString(),
+        }
+      },
+      outcome: async (kind: TrialKind, externalId: string) => {
+        if (kind !== 'sales_call') return fallback.outcome(kind, externalId)
+        const session = await this.deps.store.sessionByExternalId(externalId)
+        if (!session) return { status: 'failed', reason: 'a prova não foi encontrada' }
+        if (!session.plan.scenarioIds) return { status: 'pending' }
+        return outcomeOf(await this.steps(session))
+      },
+    }
+  }
+
+  private async open(token: string): Promise<TrialSession> {
+    const session = await this.deps.store.sessionByExternalId(tokenHash(token))
+    if (
+      session?.kind !== 'sales_call' ||
+      session.status !== 'invited' ||
+      Date.parse(session.expiresAt) <= this.deps.now().getTime()
+    ) {
+      throw new RecruitingError('not_found', 'trial not found')
+    }
+    return session
+  }
+
+  private async scenariosOf(session: TrialSession): Promise<Scenario[]> {
+    const planned = session.plan.scenarioIds
+    if (planned) return this.deps.store.scenarios(planned)
+    const chosen = (await this.deps.store.listScenarios()).slice(0, MAX_STEPS)
+    if (chosen.length === 0) throw new RecruitingError('invalid_state', 'no call scenarios')
+    await this.deps.store.setPlan(session.id, { ...session.plan, scenarioIds: chosen.map((s) => s.id) })
+    return chosen
+  }
+
+  private async steps(session: TrialSession): Promise<CallStep[]> {
+    const [scenarios, calls] = await Promise.all([
+      this.scenariosOf(session),
+      this.deps.store.calls(session.id),
+    ])
+    return stepsOf(scenarios, calls)
+  }
+
+  async overview(token: string) {
+    const session = await this.open(token)
+    const steps = await this.steps(session)
+    return {
+      firstName: session.candidateName.trim().split(/\s+/)[0] ?? '',
+      openingTitle: session.openingTitle,
+      expiresAt: session.expiresAt,
+      consented: session.consentAt !== null,
+      maxCallSeconds: MAX_CALL_SECONDS,
+      finished: outcomeOf(steps).status !== 'pending',
+      steps: steps.map((step) => ({
+        step: step.step,
+        title: step.scenario.title,
+        personaName: step.scenario.personaName,
+        personaRole: step.scenario.personaRole,
+        schoolName: step.scenario.schoolName,
+        briefing: step.scenario.briefing,
+        objective: step.scenario.objective,
+        estimatedMinutes: step.scenario.estimatedMinutes,
+        status: step.status,
+        triesLeft: step.best ? 0 : MAX_TRIES - step.calls.filter((call) => call.status === 'failed').length,
+      })),
+    }
+  }
+
+  async consent(token: string): Promise<void> {
+    const session = await this.open(token)
+    await this.deps.store.setConsent(session.id, this.deps.now())
+  }
+
+  private ensureAgent(voice: NonNullable<CallsDeps['voice']>): Promise<string> {
+    this.agent ??= this.syncAgent(voice).catch((error) => {
+      this.agent = null
+      throw error
+    })
+    return this.agent
+  }
+
+  private async syncAgent({ client, config }: NonNullable<CallsDeps['voice']>): Promise<string> {
+    const secretId = await client.ensureSecret(config.llmKey)
+    const body = agentConfig({ llmUrl: `${config.baseUrl}/hooks/recruiting/voice/llm`, secretId })
+    const hash = configHash(body)
+    const saved = await this.deps.store.setting<{ agentId: string; hash: string }>(AGENT_SETTING)
+    if (saved && (await client.agentExists(saved.agentId))) {
+      if (saved.hash !== hash) {
+        await client.updateAgent(saved.agentId, body)
+        await this.deps.store.saveSetting(AGENT_SETTING, { agentId: saved.agentId, hash })
+      }
+      return saved.agentId
+    }
+    const agentId = await client.createAgent(body)
+    await this.deps.store.saveSetting(AGENT_SETTING, { agentId, hash })
+    return agentId
+  }
+
+  async startCall(token: string, step: number) {
+    const voice = this.deps.voice
+    if (!voice) throw new VoiceUnavailableError()
+    const session = await this.open(token)
+    if (!session.consentAt) throw new RecruitingError('invalid_state', 'consent first')
+    const steps = await this.steps(session)
+    const current = steps.find((s) => s.step === step)
+    if (!current) throw new RecruitingError('not_found', 'step not found')
+    if (steps.some((s) => s.status === 'in_call'))
+      throw new RecruitingError('invalid_state', 'a call is running')
+    const agentId = await this.ensureAgent(voice)
+    const call = await this.deps.store.startCall({
+      trialId: session.id,
+      step,
+      scenarioId: current.scenario.id,
+      at: this.deps.now(),
+      canStart: (calls) => {
+        const state = stepsOf(
+          [current.scenario],
+          calls.map((c) => ({ ...c, step: 1 })),
+        )[0]
+        return state?.status === 'pending' || state?.status === 'retry_available'
+      },
+    })
+    if (!call) throw new RecruitingError('invalid_state', 'step not available')
+    try {
+      const signedUrl = await voice.client.signedUrl(agentId)
+      return {
+        callId: call.id,
+        signedUrl,
+        maxCallSeconds: MAX_CALL_SECONDS,
+        overrides: {
+          agent: { firstMessage: greetingOf(current.scenario) },
+          tts: { voiceId: voiceOf(current.scenario.voiceId) },
+        },
+        customLlmExtraBody: sessionExtraBody(call.id),
+      }
+    } catch (error) {
+      await this.deps.store.dropCall(call.id)
+      throw error
+    }
+  }
+
+  async finishCall(token: string, step: number, input: { callId: string; conversationId: string | null }) {
+    const session = await this.open(token)
+    const call = await this.deps.store.call(input.callId)
+    if (!call || call.trialId !== session.id || call.step !== step) {
+      throw new RecruitingError('not_found', 'call not found')
+    }
+    if (call.status !== 'running') return { status: call.status }
+    if (!input.conversationId) {
+      await this.deps.store.failCall({ id: call.id, error: 'not_connected', at: this.deps.now() })
+      return { status: 'failed' as const }
+    }
+    if (await this.deps.store.conversationTaken(input.conversationId, call.id)) {
+      throw new RecruitingError('invalid_input', 'conversation already used')
+    }
+    await this.deps.store.finishCall(call.id, input.conversationId, this.deps.now())
+    return { status: 'grading' as const }
+  }
+
+  async *personaTurn(
+    authorization: string | undefined,
+    body: Record<string, unknown>,
+  ): AsyncGenerator<string> {
+    const voice = this.deps.voice
+    if (!voice || !sameKey(voice.config.llmKey, authorization)) {
+      throw new RecruitingError('forbidden', 'invalid persona key')
+    }
+    const callId = callIdOf(body)
+    const call = callId ? await this.deps.store.call(callId) : undefined
+    if (call?.status !== 'running') throw new RecruitingError('not_found', 'call not running')
+    const [scenario] = await this.deps.store.scenarios([call.scenarioId])
+    if (!scenario) throw new RecruitingError('not_found', 'scenario not found')
+    await this.deps.store.noteTurn(call.id, this.deps.now())
+    yield* this.deps.gateway.stream({
+      feature: 'recruiting.persona',
+      system: personaSystem(scenario),
+      messages: personaMessages(body.messages),
+      maxTokens: 300,
+    })
+  }
+
+  async poll(): Promise<number> {
+    const now = this.deps.now().getTime()
+    await this.deps.store.closeAbandoned(new Date(now - ABANDON_MS), new Date(now))
+    if (!this.deps.voice) return 0
+    let graded = 0
+    for (const call of await this.deps.store.callsToGrade(new Date(now))) {
+      const done = await this.grade(call).catch((error) => {
+        logFailure('call grading', call.id)(error)
+        return false
+      })
+      if (done) graded += 1
+    }
+    return graded
+  }
+
+  private async grade(call: TrialCall): Promise<boolean> {
+    const fail = (error: string, durationSeconds: number | null = null) =>
+      this.deps.store.failCall({ id: call.id, error, at: this.deps.now(), durationSeconds })
+    const voice = this.deps.voice
+    if (!voice || !call.conversationId) return false
+    const session = await this.deps.store.sessionById(call.trialId)
+    const [scenario] = await this.deps.store.scenarios([call.scenarioId])
+    if (!session || !scenario) {
+      await fail('missing_scenario')
+      return true
+    }
+    const tooOld = this.deps.now().getTime() - Date.parse(call.finishedAt ?? call.startedAt) > GIVE_UP_MS
+    const conversation = await voice.client.conversation(call.conversationId)
+    if (!conversation) {
+      if (tooOld) await fail('conversation_missing')
+      return tooOld
+    }
+    const verdict = conversationVerdict(conversation, {
+      agentId: await this.ensureAgent(voice),
+      callId: call.id,
+    })
+    if (verdict === 'pending') {
+      if (tooOld) await fail('conversation_pending')
+      return tooOld
+    }
+    const durationSeconds = durationOf(conversation)
+    if (verdict !== 'ready') {
+      await fail(verdict === 'mismatch' ? 'conversation_mismatch' : 'provider_failed')
+      return true
+    }
+    const transcript = transcriptText(turnsOf(conversation.transcript))
+    if (transcript.length < MIN_TRANSCRIPT_CHARS) {
+      await fail('too_short', durationSeconds)
+      return true
+    }
+    const coaching = await this.deps.gateway.generate({
+      feature: 'recruiting.call_coaching',
+      system: coachingSystem(scenario),
+      prompt: coachingPrompt({ durationSeconds, transcript }),
+      schema: coachingSchema,
+      effort: 'medium',
+    })
+    await this.deps.store.gradeCall(
+      { id: call.id, candidateId: session.candidateId },
+      { transcript, coaching, score: callScore(coaching), durationSeconds },
+    )
+    return true
+  }
+
+  async review(trialId: string, reader = agentReader('trial_review')) {
+    const session = await this.deps.store.sessionById(trialId)
+    if (!session) return undefined
+    const steps = await this.steps(session)
+    const callIds = steps.flatMap((step) => step.calls.map((call) => call.id))
+    const transcripts = await this.deps.store.readTranscripts(reader, session.candidateId, callIds)
+    return steps.map((step) => ({
+      step: step.step,
+      title: step.scenario.title,
+      status: step.status,
+      calls: step.calls.map((call) => ({ ...call, transcript: transcripts.get(call.id) ?? null })),
+    }))
+  }
+
+  async audio(trialId: string, callId: string): Promise<Response | null> {
+    const call = await this.deps.store.call(callId)
+    if (!this.deps.voice || !call || call.trialId !== trialId || !call.conversationId) return null
+    return this.deps.voice.client.audio(call.conversationId)
+  }
+}

@@ -89,6 +89,7 @@ describe('model gateway', () => {
       apiKey: 'k',
       baseUrl: 'https://ai-gateway.vercel.sh',
       model: 'anthropic/claude-opus-5.5',
+      voiceModel: 'anthropic/claude-haiku-5.5',
     })
     expect(loadGatewayConfig({ AI_GATEWAY_API_KEY: 'k', AI_MODEL: 'anthropic/other' })?.model).toBe(
       'anthropic/other',
@@ -97,6 +98,8 @@ describe('model gateway', () => {
     await expect(off.generate({ feature: 'f', system: 's', prompt: 'p', schema })).rejects.toBeInstanceOf(
       ModelGatewayError,
     )
+    const turns = off.stream({ feature: 'f', system: 's', messages: [{ role: 'user', content: 'oi' }] })
+    await expect(turns[Symbol.asyncIterator]().next()).rejects.toBeInstanceOf(ModelGatewayError)
   })
 })
 
