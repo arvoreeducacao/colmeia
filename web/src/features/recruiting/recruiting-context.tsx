@@ -9,14 +9,19 @@ import { messages } from './messages.js'
 
 export type RecruitingSource = { client: RecruitingClient; example: boolean }
 
-export function defaultRecruitingSource(mode: string | undefined): RecruitingSource {
-  return mode === 'live'
-    ? { client: createHttpRecruitingClient(), example: false }
-    : { client: createMockRecruitingClient(), example: true }
+export function usesExampleData(mode: string | undefined, dev: boolean): boolean {
+  if (mode === 'live') return false
+  return mode === 'example' || dev
+}
+
+export function defaultRecruitingSource(mode: string | undefined, dev: boolean): RecruitingSource {
+  return usesExampleData(mode, dev)
+    ? { client: createMockRecruitingClient(), example: true }
+    : { client: createHttpRecruitingClient(), example: false }
 }
 
 const RecruitingContext = createContext<RecruitingSource>(
-  defaultRecruitingSource(import.meta.env.VITE_RECRUITING_API),
+  defaultRecruitingSource(import.meta.env.VITE_RECRUITING_API, import.meta.env.DEV),
 )
 
 export function RecruitingProvider({ source, children }: { source: RecruitingSource; children: ReactNode }) {

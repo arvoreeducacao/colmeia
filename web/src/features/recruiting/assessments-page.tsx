@@ -1,5 +1,6 @@
 import { ChartBar, Exam, type Icon, Phone, Sparkle, TerminalWindow, Wrench } from '@phosphor-icons/react'
 import { useCallback } from 'react'
+import { ApiError } from '../../api/fetch-json.js'
 import { plural } from '../../i18n/format.js'
 import { PageHeader } from '../../shell/page-header.js'
 import { EmptyState } from '../../ui/empty-state.js'
@@ -29,6 +30,10 @@ const checkStatus: Record<AssessmentRow['check'], Status> = {
 
 export function assessmentSummary(row: Pick<AssessmentRow, 'kind' | 'size'>): string {
   return `${text.kinds[row.kind]} · ${plural(row.size.value, text.size[row.size.unit])}`
+}
+
+export function catalogueMissing(error: unknown): boolean {
+  return error instanceof ApiError && error.status === 404
 }
 
 export function aiCost(cents: number | null): string | null {
@@ -122,6 +127,7 @@ export function AssessmentsPage() {
   const { state, reload } = useLoader(load)
 
   if (state.status === 'ready') return <AssessmentsView rows={state.data} />
+  if (state.status === 'error' && catalogueMissing(state.error)) return <AssessmentsView rows={[]} />
   return (
     <>
       <PageHeader title={text.title} />

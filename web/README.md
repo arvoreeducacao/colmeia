@@ -43,3 +43,14 @@ Text people read is Brazilian Portuguese and lives in a `messages.ts` next to th
 ## Session
 
 The web reads the viewer from `GET /api/me` (`{ person, roles }`), signs in through `GET /auth/google/start` and signs out with `POST /auth/sign-out`. A refused sign-in comes back as `?auth_error=<code>` and the sign-in page explains it. When the dev server cannot reach the API, it falls back to an invented person (`web/src/session/fixture-session.ts`); a production build never does.
+
+## Example data
+
+Recruiting (`/openings`, `/assessments`) and the careers pages can run on invented data, marked on screen as example data. A production build reads the real API; the dev server shows example data. Two variables change that:
+
+| Variable | `live` | `example` | not set |
+|---|---|---|---|
+| `VITE_RECRUITING_API` | `/api/recruiting` | example data | API in a build, example data in dev |
+| `VITE_CAREERS_API` | `/public/careers` | example data | API in a build, example data in dev |
+
+Run `VITE_RECRUITING_API=live pnpm dev` to check the screens against a local server.
