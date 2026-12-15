@@ -38,6 +38,17 @@ function googleFake() {
                       },
                     },
                     {
+                      id: 'by-hand-1',
+                      internalDate: '1797300000000',
+                      payload: {
+                        headers: [{ name: 'From', value: 'Otavio <otavio@example.com>' }],
+                        mimeType: 'text/plain',
+                        body: {
+                          data: Buffer.from('Leo, aqui é o Otavio. Te ligo amanhã.').toString('base64url'),
+                        },
+                      },
+                    },
+                    {
                       id: 'reply-1',
                       payload: {
                         headers: [{ name: 'From', value: 'Leo Reis <leo@example.com>' }],
@@ -179,6 +190,16 @@ describe.skipIf(!testDatabaseUrl)(
         body: 'Só posso remoto.',
         externalId: `gmail:${people.manager}:thread-1:reply-1`,
       })
+      expect(
+        record.body.messages.find((m: { externalId: string }) => m.externalId.endsWith(':by-hand-1')),
+      ).toMatchObject({
+        direction: 'outbound',
+        sentBy: people.manager,
+        body: 'Leo, aqui é o Otavio. Te ligo amanhã.',
+      })
+      expect(record.body.application.status).toBe('active')
+      const agentReplies = h.gateway.calls.filter((c) => c.prompt.includes('Só posso remoto'))
+      expect(agentReplies).toEqual([])
     }, 30_000)
 
     it('lets the person disconnect, which revokes the consent at Google', async () => {

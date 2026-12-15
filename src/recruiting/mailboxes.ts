@@ -21,6 +21,7 @@ export const GMAIL_SEND = 'https://www.googleapis.com/auth/gmail.send'
 export const GMAIL_READ = 'https://www.googleapis.com/auth/gmail.readonly'
 export const CALLBACK_PATH = '/api/recruiting/mailbox/callback'
 const STATE_COOKIE = 'enxame_mailbox_state'
+const OWNER_SETTLE_MS = 2 * 60 * 1000
 const THREAD_DAYS = 30
 
 export function parseGmailId(externalId: string | null | undefined) {
@@ -108,6 +109,10 @@ export class Mailboxes {
   async readReplies(
     receive: (applicationId: string, reply: { body: string; externalId: string }) => Promise<unknown>,
     now: Date = new Date(),
+    byOwner?: (
+      applicationId: string,
+      message: { body: string; externalId: string; personId: string },
+    ) => Promise<unknown>,
   ): Promise<number> {
     let received = 0
     const threads = await this.store.openEmailThreads(new Date(now.getTime() - THREAD_DAYS * 86_400_000))
@@ -118,7 +123,13 @@ export class Mailboxes {
       const messages = await this.guard(mailbox, () => this.gmailOf(mailbox).thread(parsed.threadId))
       for (const message of messages) {
         const id = gmailId(parsed.personId, parsed.threadId, message.id)
-        if (message.from === mailbox.email || (await this.store.hasMessage(id))) continue
+        if (await this.store.hasMessage(id)) continue
+        if (message.from === mailbox.email) {
+          const settled = message.sentAt && now.getTime() - Date.parse(message.sentAt) > OWNER_SETTLE_MS
+          if (byOwner && settled)
+            await byOwner(applicationId, { body: message.text, externalId: id, personId: parsed.personId })
+          continue
+        }
         await receive(applicationId, { body: message.text, externalId: id })
         received++
       }

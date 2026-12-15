@@ -63,7 +63,7 @@ describe('gmail channel', () => {
     ).toEqual({ id: 'sent-1', threadId: 'thread-1' })
     expect(JSON.parse(calls[1]?.body ?? '{}').threadId).toBe('thread-1')
     expect(await gmail.thread('thread-1')).toEqual([
-      { id: 'in-1', from: 'camila@example.com', text: 'Topo a faixa.' },
+      { id: 'in-1', from: 'camila@example.com', text: 'Topo a faixa.', sentAt: null },
     ])
     expect(calls.filter((c) => c.url.includes('oauth2'))).toHaveLength(1)
   })

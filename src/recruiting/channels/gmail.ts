@@ -7,7 +7,7 @@ export type GmailCredentials = {
   mailbox: string
 }
 
-export type ThreadMessage = { id: string; from: string; text: string }
+export type ThreadMessage = { id: string; from: string; text: string; sentAt: string | null }
 
 export class GmailAuthError extends Error {
   constructor(readonly status: number) {
@@ -110,13 +110,15 @@ export function createGmail(
       })
     },
     async thread(threadId: string): Promise<ThreadMessage[]> {
-      const thread = await call<{ messages?: { id: string; payload?: GmailPart }[] }>(
+      const thread = await call<{ messages?: { id: string; internalDate?: string; payload?: GmailPart }[] }>(
         `/threads/${encodeURIComponent(threadId)}?format=full`,
       )
       return (thread.messages ?? []).flatMap((message) => {
         const from = message.payload?.headers?.find((h) => h.name.toLowerCase() === 'from')?.value
         const text = replyText(plainText(message.payload) ?? '')
-        return from && text ? [{ id: message.id, from: addressOf(from), text }] : []
+        const at = Number(message.internalDate)
+        const sentAt = Number.isFinite(at) && at > 0 ? new Date(at).toISOString() : null
+        return from && text ? [{ id: message.id, from: addressOf(from), text, sentAt }] : []
       })
     },
   }

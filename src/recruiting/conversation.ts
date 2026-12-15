@@ -47,18 +47,121 @@ export class ConversationService {
   ) {
     this.trials = new TrialsService(ctx, trials, {
       send: async (loaded, text) =>
+        !(await this.held(loaded)) &&
         this.deliver(
           loaded,
           await ctx.deps.store.listMessages(agentReader('message_candidate'), loaded.application.id),
           text,
         ),
-      advance: (loaded, stage, reason) => this.advanceFrom(loaded, stage, reason),
-      reject: (loaded, stage, reason) => this.rejectAt(loaded, stage, reason),
+      advance: async (loaded, stage, reason) => {
+        if (await this.held(loaded)) return this.leaveToPerson(loaded, stage, reason)
+        await this.advanceFrom(loaded, stage, reason)
+      },
+      reject: async (loaded, stage, reason) => {
+        if (await this.held(loaded)) return this.leaveToPerson(loaded, stage, reason)
+        await this.rejectAt(loaded, stage, reason)
+      },
     })
   }
 
+  private async held(loaded: LoadedApplication): Promise<boolean> {
+    if (loaded.application.takenOverBy) return true
+    const fresh = await this.ctx.deps.store.getApplication(loaded.application.id)
+    return Boolean(fresh?.takenOverBy)
+  }
+
+  private async leaveToPerson(loaded: LoadedApplication, stage: Stage, reason: string): Promise<void> {
+    await this.ctx.event(
+      loaded.application.id,
+      null,
+      'left_to_person',
+      `${stage.name}: ${reason} A IA não moveu porque Gente está com a conversa.`,
+      { stage: stage.key },
+    )
+  }
+
   async entered(loaded: LoadedApplication): Promise<void> {
+    if (await this.held(loaded)) return
     if (this.ctx.stageOf(loaded.opening, loaded.application.stage).trial) await this.trials.invite(loaded)
+  }
+
+  async takeOver(viewer: Viewer, id: string): Promise<Application> {
+    this.ctx.requirePeopleTeam(viewer)
+    const { application } = await this.ctx.requireApplication(viewer, id)
+    if (application.takenOverBy === viewer.personId) return application
+    return this.hold(application.id, viewer.personId)
+  }
+
+  private async hold(applicationId: string, personId: string): Promise<Application> {
+    const held = await this.ctx.deps.store.updateApplication(applicationId, {
+      takenOverBy: personId,
+      takenOverAt: this.ctx.now().toISOString(),
+    })
+    await this.ctx.event(
+      applicationId,
+      personId,
+      'taken_over',
+      `${await this.ctx.nameOf(personId)} assumiu a conversa. A IA não escreve para esta pessoa até devolverem.`,
+    )
+    return held
+  }
+
+  async handBack(viewer: Viewer, id: string): Promise<Application> {
+    this.ctx.requirePeopleTeam(viewer)
+    const loaded = await this.ctx.requireApplication(viewer, id)
+    if (!loaded.application.takenOverBy) {
+      throw new RecruitingError('invalid_state', 'the agent already holds this conversation')
+    }
+    const application = await this.ctx.deps.store.updateApplication(id, {
+      takenOverBy: null,
+      takenOverAt: null,
+    })
+    await this.ctx.event(
+      id,
+      viewer.personId,
+      'handed_back',
+      `${await this.ctx.nameOf(viewer.personId)} devolveu a conversa para a IA.`,
+    )
+    const back = { ...loaded, application }
+    const stage = this.ctx.stageOf(back.opening, application.stage)
+    if (application.status !== 'active' || stage.owner !== 'agent') return application
+    const history = await this.ctx.deps.store.listMessages(agentReader('conversation'), id)
+    if (history.at(-1)?.direction === 'inbound') {
+      await this.converse(
+        back,
+        'A person from the people team talked to the candidate and handed the conversation back to you. Keep what the person agreed with the candidate and answer the last message of the candidate.',
+      )
+    } else if (stage.trial) {
+      await this.trials.invite(back)
+    }
+    return (await this.ctx.deps.store.getApplication(id)) as Application
+  }
+
+  async writeAsPerson(viewer: Viewer, id: string, text: string): Promise<CandidateMessage> {
+    this.ctx.requirePeopleTeam(viewer)
+    const loaded = await this.ctx.requireApplication(viewer, id)
+    const history = await this.ctx.deps.store.listMessages(agentReader('message_candidate'), id)
+    const message = await this.deliver(loaded, history, text, viewer.personId)
+    if (loaded.application.takenOverBy !== viewer.personId) await this.hold(id, viewer.personId)
+    return message
+  }
+
+  async recordPersonMessage(
+    applicationId: string,
+    input: { channel: 'whatsapp' | 'email'; body: string; externalId: string; personId: string },
+  ): Promise<void> {
+    const { store } = this.ctx.deps
+    if (await store.hasMessage(input.externalId)) return
+    await store.addMessage({
+      applicationId,
+      channel: input.channel,
+      direction: 'outbound',
+      body: input.body,
+      externalId: input.externalId,
+      sentBy: input.personId,
+    })
+    const application = await store.getApplication(applicationId)
+    if (application && !application.takenOverBy) await this.hold(applicationId, input.personId)
   }
 
   async contact(viewer: Viewer, id: string, purpose?: string): Promise<Application> {
@@ -72,13 +175,16 @@ export class ConversationService {
       opening,
       this.ctx.ownerToAct(this.ctx.stageOf(opening, application.stage)),
     )
+    if (application.takenOverBy) {
+      throw new RecruitingError('invalid_state', 'a person of the people team holds this conversation')
+    }
     await this.converse(loaded, purpose ?? 'Start the conversation for this stage.')
     return (await this.ctx.deps.store.getApplication(id)) as Application
   }
 
   async start(loaded: LoadedApplication): Promise<void> {
     const stage = this.ctx.stageOf(loaded.opening, loaded.application.stage)
-    if (stage.owner !== 'agent') return
+    if (stage.owner !== 'agent' || (await this.held(loaded))) return
     const step = stage.trial
       ? this.trials.invite(loaded).then(() => undefined)
       : this.converse(loaded, 'The candidate passed the screening. Start the conversation for this stage.')
@@ -131,6 +237,7 @@ export class ConversationService {
     })
     const stage = this.ctx.stageOf(opening, application.stage)
     if (application.status !== 'active' || stage.owner !== 'agent') return application
+    if (application.takenOverBy) return application
     if (stage.trial && (await this.trials.resendLink(loaded))) {
       return (await this.ctx.deps.store.getApplication(id)) as Application
     }
@@ -144,10 +251,22 @@ export class ConversationService {
   }
 
   private async deliver(
+    loaded: LoadedApplication,
+    history: CandidateMessage[],
+    text: string,
+  ): Promise<boolean>
+  private async deliver(
+    loaded: LoadedApplication,
+    history: CandidateMessage[],
+    text: string,
+    sentBy: string,
+  ): Promise<CandidateMessage>
+  private async deliver(
     { application, opening, candidate }: LoadedApplication,
     history: CandidateMessage[],
     text: string,
-  ): Promise<boolean> {
+    sentBy: string | null = null,
+  ): Promise<boolean | CandidateMessage> {
     const { store, messenger } = this.ctx.deps
     const channel = candidate.hasPhone ? 'whatsapp' : 'email'
     const to = await store.readCandidateContact(
@@ -164,6 +283,12 @@ export class ConversationService {
     )
     const template =
       channel === 'whatsapp' && !windowOpen ? firstContact(candidate.name, opening.title) : null
+    if (template && sentBy) {
+      throw new RecruitingError(
+        'invalid_state',
+        'WhatsApp only takes the first contact template until the candidate writes back',
+      )
+    }
     const body = template?.text ?? text
     const lastEmail = history.findLast((m) => m.channel === 'email' && m.direction === 'outbound')
     const { externalId } = await messenger.send({
@@ -175,17 +300,19 @@ export class ConversationService {
       senderId: opening.requestedBy,
       thread: lastEmail?.externalId ?? null,
     })
-    await store.addMessage({
+    const stored = await store.addMessage({
       applicationId: application.id,
       channel,
       direction: 'outbound',
       body,
       externalId,
+      sentBy,
     })
-    return template === null
+    return sentBy ? stored : template === null
   }
 
   private async converse(loaded: LoadedApplication, purpose: string): Promise<void> {
+    if (await this.held(loaded)) return
     const { store, gateway, actions } = this.ctx.deps
     const { application, opening, candidate } = loaded
     const stage = this.ctx.stageOf(opening, application.stage)
@@ -211,7 +338,11 @@ export class ConversationService {
             stage,
             firstName: firstName(candidate.name),
             channel,
-            conversation: history.map((m) => ({ direction: m.direction, body: m.body })),
+            conversation: history.map((m) => ({
+              direction: m.direction,
+              body: m.body,
+              byPerson: m.sentBy !== null,
+            })),
             purpose,
           }),
           lessons.length

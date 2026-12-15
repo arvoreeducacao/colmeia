@@ -148,7 +148,7 @@ export function messagePrompt(input: {
   stage: Stage
   firstName: string
   channel: 'whatsapp' | 'email'
-  conversation: { direction: 'inbound' | 'outbound'; body: string }[]
+  conversation: { direction: 'inbound' | 'outbound'; body: string; byPerson?: boolean }[]
   purpose: string
 }): string {
   const pay = input.draft.pay
@@ -160,7 +160,7 @@ export function messagePrompt(input: {
       : 'Pay is not published; do not discuss numbers.',
     `Stage: ${input.stage.name}${input.stage.passRule ? ` (passes when: ${input.stage.passRule})` : ''}.`,
     `Candidate first name: ${input.firstName}. Channel: ${input.channel}.`,
-    `Conversation so far:\n${list(input.conversation.map((m) => `${m.direction === 'inbound' ? 'candidate' : 'us'}: ${m.body}`))}`,
+    `Conversation so far ("people team" is a person who wrote in your place; keep what they agreed):\n${list(input.conversation.map((m) => `${m.direction === 'inbound' ? 'candidate' : m.byPerson ? 'people team' : 'us'}: ${m.body}`))}`,
     `Purpose of this message: ${input.purpose}`,
   ].join('\n\n')
 }

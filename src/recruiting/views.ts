@@ -455,6 +455,7 @@ export class RecruitingViews {
       this.store.readApplicationContent(reader, id, ['assessmentAnswer']),
       this.store.listTrials(id),
     ])
+    const writers = await this.people(messages.map((message) => message.sentBy))
     const trialOf = (stage: string) => trials.find((trial) => trial.stage === stage)
     const scheduled = interviews.filter((interview) => interview.status === 'scheduled')
     const interviewers = await this.people(scheduled.flatMap((interview) => interview.interviewerIds))
@@ -554,8 +555,18 @@ export class RecruitingViews {
         messages: messages.map((message) => ({
           id: message.id,
           channel: message.channel,
-          from: message.direction === 'inbound' ? ('candidate' as const) : ('agent' as const),
-          onBehalfOf: message.direction === 'outbound' ? partner.name : null,
+          from:
+            message.direction === 'inbound'
+              ? ('candidate' as const)
+              : message.sentBy
+                ? ('person' as const)
+                : ('agent' as const),
+          onBehalfOf:
+            message.direction === 'inbound'
+              ? null
+              : message.sentBy
+                ? (writers.get(message.sentBy)?.name ?? null)
+                : partner.name,
           text: message.body,
           at: message.sentAt,
         })),

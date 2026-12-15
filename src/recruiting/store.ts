@@ -58,6 +58,7 @@ type MessageRow = {
   direction: CandidateMessage['direction']
   body: string
   external_id: string | null
+  sent_by: string | null
   sent_at: Date
 }
 
@@ -148,6 +149,8 @@ type ApplicationRow = {
   rejected_by: string | null
   feedback: string | null
   feedback_status: 'pending' | 'sent' | null
+  taken_over_by: string | null
+  taken_over_at: Date | null
   created_at: Date
   updated_at: Date
 }
@@ -194,6 +197,8 @@ const applicationFromRow = (row: ApplicationRow): Application => ({
   rejectedBy: row.rejected_by,
   feedback: row.feedback,
   feedbackStatus: row.feedback_status,
+  takenOverBy: row.taken_over_by,
+  takenOverAt: iso(row.taken_over_at),
   createdAt: row.created_at.toISOString(),
   updatedAt: row.updated_at.toISOString(),
 })
@@ -281,6 +286,8 @@ export type ApplicationChanges = Partial<{
   rejectedBy: string | null
   feedback: string | null
   feedbackStatus: 'pending' | 'sent' | null
+  takenOverBy: string | null
+  takenOverAt: string | null
 }>
 
 const applicationColumns: Record<keyof ApplicationChanges, string> = {
@@ -295,6 +302,8 @@ const applicationColumns: Record<keyof ApplicationChanges, string> = {
   rejectedBy: 'rejected_by',
   feedback: 'feedback',
   feedbackStatus: 'feedback_status',
+  takenOverBy: 'taken_over_by',
+  takenOverAt: 'taken_over_at',
 }
 
 const jsonColumns = new Set(['intake', 'draft', 'screening', 'stages'])
@@ -311,8 +320,8 @@ function setClause(changes: Record<string, unknown>, columns: Record<string, str
 export type StageCount = { stage: string; status: ApplicationStatus; count: number }
 
 const applicationColumnsWithoutContent = `id, opening_id, candidate_id, source, stage, status, screened_at, score,
-  screening, rejected_at, rejected_stage, rejection_reason, rejected_by, feedback, feedback_status, created_at,
-  updated_at`
+  screening, rejected_at, rejected_stage, rejection_reason, rejected_by, feedback, feedback_status,
+  taken_over_by, taken_over_at, created_at, updated_at`
 
 const prefixed = (alias: string) =>
   applicationColumnsWithoutContent
@@ -799,7 +808,9 @@ export class RecruitingStore {
     return new Map(rows.map((row) => [row.opening_id, Number(row.count)]))
   }
 
-  async addMessage(input: Omit<CandidateMessage, 'id' | 'sentAt'>): Promise<CandidateMessage> {
+  async addMessage(
+    input: Omit<CandidateMessage, 'id' | 'sentAt' | 'sentBy'> & { sentBy?: string | null },
+  ): Promise<CandidateMessage> {
     const id = randomUUID()
     const owner = (
       await this.pool.query<{ candidate_id: string }>(
@@ -810,11 +821,16 @@ export class RecruitingStore {
     if (!owner) throw new Error(`application ${input.applicationId} not found`)
     const body = await this.vault.seal(candidateField(owner.candidate_id, 'message', id), input.body)
     const { rows } = await this.pool.query<{ sent_at: Date }>(
-      `INSERT INTO recruiting_messages (id, application_id, channel, direction, body, external_id)
-       VALUES ($1, $2, $3, $4, $5, $6) RETURNING sent_at`,
-      [id, input.applicationId, input.channel, input.direction, body, input.externalId],
+      `INSERT INTO recruiting_messages (id, application_id, channel, direction, body, external_id, sent_by)
+       VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING sent_at`,
+      [id, input.applicationId, input.channel, input.direction, body, input.externalId, input.sentBy ?? null],
     )
-    return { ...input, id, sentAt: (rows[0] as { sent_at: Date }).sent_at.toISOString() }
+    return {
+      ...input,
+      sentBy: input.sentBy ?? null,
+      id,
+      sentAt: (rows[0] as { sent_at: Date }).sent_at.toISOString(),
+    }
   }
 
   async listMessages(reader: Reader, applicationId: string): Promise<CandidateMessage[]> {
@@ -835,6 +851,7 @@ export class RecruitingStore {
       direction: row.direction,
       body: bodies[index] as string,
       externalId: row.external_id,
+      sentBy: row.sent_by,
       sentAt: row.sent_at.toISOString(),
     }))
   }
@@ -953,10 +970,10 @@ export class RecruitingStore {
   }
 
   async setSetupDraft(openingId: string, draft: unknown): Promise<void> {
-    await this.pool.query('UPDATE recruiting_openings SET setup_draft = $2, updated_at = now() WHERE id = $1', [
-      openingId,
-      draft === null ? null : JSON.stringify(draft),
-    ])
+    await this.pool.query(
+      'UPDATE recruiting_openings SET setup_draft = $2, updated_at = now() WHERE id = $1',
+      [openingId, draft === null ? null : JSON.stringify(draft)],
+    )
   }
 
   async publishSetup(openingId: string, stages: Stage[]): Promise<void> {
