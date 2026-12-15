@@ -1,0 +1,155 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { ModelGatewayError } from '../agents/gateway.js'
+import { people } from '../core/fixtures.js'
+import { testDatabaseUrl } from '../db/test-database.js'
+import { FlowStore } from '../flows/store.js'
+import { slugify, titleSimilarity } from './openings.js'
+import { diversityContext } from './prompts.js'
+import { createHarness, type Harness, NOW } from './test-harness.js'
+
+describe('opening helpers', () => {
+  it('builds slugs without accents and compares titles by shared words', () => {
+    expect(slugify('Analista de Eventos Pleno!')).toBe('analista-de-eventos-pleno')
+    expect(slugify('SDR Júnior')).toBe('sdr-junior')
+    expect(titleSimilarity('SDR Pleno', 'SDR Júnior')).toBeGreaterThan(0)
+    expect(titleSimilarity('Analista Financeiro', 'SDR Júnior')).toBe(0)
+  })
+})
+
+describe.skipIf(!testDatabaseUrl)('openings from a request', () => {
+  let h: Harness
+  let openingId = ''
+
+  beforeAll(async () => {
+    h = await createHarness()
+  })
+
+  afterAll(async () => {
+    await h.close()
+  })
+
+  it('keeps the API behind sign-in', async () => {
+    expect((await h.app.request('/api/recruiting/openings')).status).toBe(401)
+  })
+
+  it('turns a leader request into questions, then into a draft that waits for the people team', async () => {
+    expect((await h.call(people.analyst, 'POST', '/requests', { text: 'Quero um estagiário' })).status).toBe(
+      403,
+    )
+    const requested = await h.call(people.manager, 'POST', '/requests', {
+      text: 'Preciso de mais um SDR júnior no time, começando em janeiro.',
+    })
+    expect(requested.status).toBe(201)
+    expect(requested.body.opening).toMatchObject({
+      status: 'intake',
+      title: 'SDR Júnior',
+      questions: [{ id: 'onsite' }],
+      hiringManager: { id: people.manager, name: 'Otavio' },
+      funnel: { next: { kind: 'awaiting_answers' } },
+    })
+    openingId = requested.body.opening.id
+    expect((await h.call(people.manager, 'POST', '/description-base', { items: [] })).status).toBe(403)
+    await h.call(people.peopleTeam, 'POST', '/description-base', {
+      items: [
+        {
+          title: 'SDR Pleno',
+          teamName: 'Novos Negócios',
+          description: 'Descrição antiga de SDR com metas semanais.',
+        },
+        { title: 'Analista Financeiro', description: 'Descrição antiga do financeiro, sem relação.' },
+      ],
+    })
+    const answered = await h.call(people.manager, 'POST', `/openings/${openingId}/answers`, {
+      answers: [{ questionId: 'onsite', answer: '3, ter a qui' }],
+    })
+    expect(answered.body.opening).toMatchObject({
+      status: 'awaiting_approval',
+      draft: { pay: { min: 2000, max: 2600 }, assessment: { maxChars: 600 } },
+      funnel: { next: { kind: 'awaiting_approval' } },
+    })
+    const draftCall = h.gateway.calls.find((c) => c.feature === 'recruiting.opening_draft')
+    expect(draftCall?.system).toContain(diversityContext)
+    expect(draftCall?.prompt).toContain('Descrição antiga de SDR')
+    expect(draftCall?.prompt).not.toContain('Descrição antiga do financeiro')
+    expect(draftCall?.prompt).toContain('Quantos dias no escritório? -> 3, ter a qui')
+  })
+
+  it('opens only after the people team approves, and a correction becomes context for the redraft', async () => {
+    expect(
+      (await h.call(people.manager, 'POST', `/openings/${openingId}/decision`, { decision: 'approve' }))
+        .status,
+    ).toBe(403)
+    expect(
+      (
+        await h.call(people.peopleTeam, 'POST', `/openings/${openingId}/decision`, {
+          decision: 'request_changes',
+        })
+      ).status,
+    ).toBe(400)
+    const sentBack = await h.call(people.peopleTeam, 'POST', `/openings/${openingId}/decision`, {
+      decision: 'request_changes',
+      reason: 'Faixa acima do que o time paga hoje',
+    })
+    expect(sentBack.body.opening).toMatchObject({
+      status: 'awaiting_approval',
+      draft: { pay: { min: 1800 } },
+    })
+    const lessons = await new FlowStore(h.pool).listLessons({
+      flow: 'recruiting',
+      step: 'opening_draft',
+      scopeRefs: [`opening:${openingId}`],
+    })
+    expect(lessons.map((l) => l.lesson)).toEqual(['Faixa acima do que o time paga hoje'])
+    expect(await h.recruiting.openingsSource.listPublished()).toEqual([])
+    const edited = await h.call(people.peopleTeam, 'PATCH', `/openings/${openingId}/draft`, { headcount: 2 })
+    expect(edited.body.opening.headcount).toBe(2)
+    const approved = await h.call(people.peopleTeam, 'POST', `/openings/${openingId}/decision`, {
+      decision: 'approve',
+    })
+    expect(approved.body.opening).toMatchObject({
+      status: 'open',
+      slug: 'sdr-junior',
+      peoplePartner: { id: people.peopleTeam },
+    })
+  })
+
+  it('publishes the opening to the careers page through the port', async () => {
+    expect(await h.recruiting.openingsSource.listPublished()).toEqual([
+      expect.objectContaining({
+        slug: 'sdr-junior',
+        title: 'SDR Júnior',
+        team: 'Novos Negócios',
+        workplace: { mode: 'hybrid', city: 'Rio de Janeiro' },
+        pay: { currency: 'BRL', min: 1800, max: 2400, commission: true },
+        publishedAt: NOW.toISOString(),
+      }),
+    ])
+    expect((await h.recruiting.openingsSource.getPublished('sdr-junior'))?.summary).toContain('escolas')
+    expect(await h.recruiting.openingsSource.getPublished('missing')).toBeUndefined()
+  })
+
+  it('shows openings to the people team, the requester and the leaders above, and hides them from others', async () => {
+    expect((await h.call(people.peopleTeam, 'GET', `/openings/${openingId}/draft`)).status).toBe(200)
+    expect((await h.call(people.director, 'GET', `/openings/${openingId}/draft`)).status).toBe(200)
+    expect((await h.call(people.peer, 'GET', `/openings/${openingId}/draft`)).status).toBe(404)
+    expect((await h.call(people.peer, 'GET', '/flow')).body.stages[0].name).toBe('Triagem')
+  })
+
+  it('closes the opening and takes it off the careers page', async () => {
+    expect((await h.call(people.manager, 'POST', `/openings/${openingId}/close`)).status).toBe(403)
+    await h.call(people.peopleTeam, 'POST', `/openings/${openingId}/close`)
+    expect(await h.recruiting.openingsSource.listPublished()).toEqual([])
+  })
+
+  it('answers 503 when the agent is unavailable, and records the failed step', async () => {
+    h.gateway.answer('recruiting.opening_intake', () => {
+      throw new ModelGatewayError('refused', 'gateway down')
+    })
+    const response = await h.call(people.manager, 'POST', '/requests', { text: 'Outra vaga de SDR' })
+    expect(response).toEqual({ status: 503, body: { error: 'agent_unavailable' } })
+    const { rows } = await h.pool.query<{ error: string }>(
+      "SELECT error FROM agent_actions WHERE action = 'opening_intake' AND error IS NOT NULL",
+    )
+    expect(rows.map((r) => r.error)).toEqual(['gateway down'])
+  })
+})
