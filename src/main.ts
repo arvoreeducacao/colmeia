@@ -1,6 +1,10 @@
 import { serve } from '@hono/node-server'
 import { createModelGateway, createUnconfiguredGateway, loadGatewayConfig } from './agents/gateway.js'
 import { SessionStore } from './auth/sessions.js'
+import { createPublicCareers } from './careers/index.js'
+import { createPagesModule } from './careers/pages/index.js'
+import { createPostgresPagesRepository } from './careers/pages/postgres.js'
+import { createReviewAlerts } from './careers/reviews/index.js'
 import { loadConfig } from './config.js'
 import { CoreStore } from './core/store.js'
 import { migrate } from './db/migrate.js'
@@ -61,12 +65,20 @@ if (gatewayConfig) {
 for (const [name, configured] of Object.entries({ whatsapp, email: mailbox, calendar: calendarConfig })) {
   if (!configured) console.warn(`recruiting ${name} channel is not configured`)
 }
+const careers = {
+  page: createPublicCareers({ openings: recruiting.openingsSource }),
+  reviewAlerts: createReviewAlerts(),
+  pages: createPagesModule({ people: core, repository: createPostgresPagesRepository(pool) }),
+}
+if (!careers.page) console.warn('CAREERS_CONTENT is not set: the careers page is off')
+if (!careers.reviewAlerts) console.warn('the employer review alert is not configured')
 const app = createApp({
   config,
   core,
   sessions: new SessionStore(pool),
   recruiting,
   org: createOrgModule({ pool, core }),
+  careers,
 })
 serve({ fetch: app.fetch, port: config.port }, (info) => {
   console.log(`enxame listening on ${info.port}`)

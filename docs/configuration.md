@@ -27,3 +27,6 @@ Every setting comes from an environment variable. Secrets never go in the reposi
 | `KMS_KEY_ARN_PERSONAL`, `KMS_KEY_ARN_PAY`, `KMS_KEY_ARN_HEALTH`, `KMS_KEY_ARN_SELF_DECLARED`, `KMS_KEY_ARN_DEVELOPMENT`, `KMS_KEY_ARN_LISTENING` | yes in production | none | Key of each tier in the AWS key management service. Set all six or none; the service does not start with some of them. Credentials come from the default AWS SDK chain |
 | `AWS_REGION` | with the keys | none | Region of the keys |
 | `FIELD_KEY_LOCAL` | for local development without the keys | none | 32 random bytes in base64 that stand in for the six keys on a developer machine. Refused when `NODE_ENV` is `production` |
+| `CAREERS_CONTENT` | yes for the careers page | none | JSON object with the careers page text (company name, headline, response days, benefits, rating, contact and talent pool links), validated by `careersContentSchema`. `ORG_NAME` fills the company name when the JSON has none. Without it, the careers page routes are off |
+| `CAREERS_REVIEW_INBOUND_TOKEN` | yes for the review alert | none | At least 32 characters. The Gmail forwarder sends it as a bearer token to `/hooks/careers/reviews/inbound` |
+| `CAREERS_REVIEW_ALERT_WEBHOOK_URL` | yes for the review alert | none | Slack incoming webhook (https) of the people team channel. Set it with the token, or neither |
