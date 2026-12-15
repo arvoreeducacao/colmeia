@@ -13,3 +13,6 @@ Every setting comes from an environment variable. Secrets never go in the reposi
 | `GOOGLE_CLIENT_SECRET` | yes for sign-in | none | Secret of that client |
 | `GOOGLE_ALLOWED_DOMAINS` | yes for sign-in | none | Comma separated company domains |
 | `GOOGLE_CALLBACK_PATH` | no | `/auth/google/callback` | Callback path registered in the OAuth client |
+| `AI_GATEWAY_API_KEY` | yes for agents | none | Key of the company AI gateway for this feature; without it the agents are off and their routes answer 503 |
+| `AI_GATEWAY_BASE_URL` | no | `https://ai-gateway.vercel.sh` | Address of the AI gateway (Anthropic Messages API compatible) |
+| `AI_MODEL` | no | `anthropic/claude-opus-5.5` | Model the agents call through the gateway |
