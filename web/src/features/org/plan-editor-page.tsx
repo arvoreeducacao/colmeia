@@ -26,6 +26,7 @@ import { canEditPlan } from './plan-access.js'
 import { loadOfficePlan, type SaveOutcome, saveOfficePlan } from './plan-api.js'
 import { type Autosaver, createAutosaver, type SaveFailure, type SaveState } from './plan-autosave.js'
 import { type CanvasActions, canvasLabel, type EditorSelection, PlanCanvas } from './plan-canvas.js'
+import { PlanViewport } from './plan-viewport.js'
 import {
   addDeskAt,
   addFloor,
@@ -457,7 +458,7 @@ export function PlanEditor({
               </Button>
             )}
           </div>
-          <section className="office-plan" aria-label={canvasLabel(floor.name)}>
+          <PlanViewport key={floor.id} label={canvasLabel(floor.name)}>
             {mapFloor ? (
               <PlanCanvas
                 plan={floor}
@@ -467,7 +468,7 @@ export function PlanEditor({
                 actions={canvasActions}
               />
             ) : null}
-          </section>
+          </PlanViewport>
         </div>
         {preview ? null : (
           <aside className="office-side pln-side">

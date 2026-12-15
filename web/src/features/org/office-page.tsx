@@ -14,6 +14,7 @@ import { FloorPlan, roomDetails } from './floor-plan.js'
 import { loadOfficeMap } from './load-office-map.js'
 import { canEditPlan, planEditorPath } from './plan-access.js'
 import { messages } from './messages.js'
+import { PlanViewport } from './plan-viewport.js'
 import {
   findSeat,
   floorStats,
@@ -233,9 +234,9 @@ export function OfficeContent({
           )}
         </aside>
         <div className="office-main">
-          <section className="office-plan" aria-label={text.planScroll}>
+          <PlanViewport key={floor.id} label={text.planScroll}>
             <FloorPlan floor={floor} selection={selection} />
-          </section>
+          </PlanViewport>
           <ul className="office-legend" aria-label={text.legend.label}>
             <li>
               <span className="office-key" aria-hidden="true" />

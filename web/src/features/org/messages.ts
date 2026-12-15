@@ -65,7 +65,14 @@ export const messages = {
       reserved: 'mesa reservada',
       selected: 'achado na busca',
     },
-    planScroll: 'Planta do andar. Role para os lados para ver tudo.',
+    planScroll: 'Planta do andar. Use + e - para aproximar ou afastar e 0 para ajustar à largura.',
+    zoom: {
+      label: 'Zoom da planta',
+      out: 'Afastar',
+      in: 'Aproximar',
+      fit: 'Ajustar à largura',
+      level: '{percent}%',
+    },
     editPlan: 'Editar planta',
     empty: {
       title: 'Nenhum andar cadastrado ainda',

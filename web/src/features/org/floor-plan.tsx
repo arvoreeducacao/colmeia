@@ -253,6 +253,31 @@ export function planSummary(floor: MapFloor): string {
   })
 }
 
+const contentMargin = 40
+
+export type PlanBounds = { x: number; y: number; width: number; height: number }
+
+export function planBounds(floor: MapFloor): PlanBounds {
+  const boxes = [
+    ...floor.rooms,
+    ...floor.zones,
+    ...floor.islands.flatMap((island) =>
+      island.desks.map((desk) => ({ x: desk.x, y: desk.y, width: desk.width, height: deskHeight })),
+    ),
+  ]
+  let left = 0
+  let top = 0
+  let right = floor.width
+  let bottom = floor.height
+  for (const box of boxes) {
+    if (box.x < 0) left = Math.min(left, box.x - contentMargin)
+    if (box.y < 0) top = Math.min(top, box.y - contentMargin)
+    if (box.x + box.width > floor.width) right = Math.max(right, box.x + box.width + contentMargin)
+    if (box.y + box.height > floor.height) bottom = Math.max(bottom, box.y + box.height + contentMargin)
+  }
+  return { x: left, y: top, width: right - left, height: bottom - top }
+}
+
 export function FloorPlan({
   floor,
   selection,
@@ -271,10 +296,11 @@ export function FloorPlan({
       ? floor.islands.find((island) => island.desks.some((desk) => desk.id === selection.id))
       : undefined
   const selectedDesk = selectedIsland?.desks.find((desk) => desk.id === selection?.id)
+  const bounds = planBounds(floor)
   return (
     <svg
       className="plan"
-      viewBox={`0 0 ${floor.width} ${floor.height}`}
+      viewBox={`${bounds.x} ${bounds.y} ${bounds.width} ${bounds.height}`}
       role="img"
       aria-labelledby={titleId}
       aria-describedby={descriptionId}
