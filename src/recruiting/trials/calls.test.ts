@@ -219,7 +219,7 @@ describe.skipIf(!testDatabaseUrl)('the simulated sales call inside Enxame', () =
     await h.recruiting.screening.screenPending()
     await h.call(people.peopleTeam, 'POST', `/applications/${applicationId}/move`, { stage: 'sales_call' })
     const body = h.messenger.sent.at(-1)?.body ?? ''
-    token = body.match(/\/public\/recruiting\/trials\/([\w-]+)/)?.[1] ?? ''
+    token = body.match(/\/public\/trial\/([\w-]+)/)?.[1] ?? ''
     expect(token.length).toBeGreaterThan(20)
     const { rows } = await h.pool.query<{ id: string; external_id: string }>(
       'SELECT id, external_id FROM recruiting_trials WHERE application_id = $1',

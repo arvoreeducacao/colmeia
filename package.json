@@ -13,9 +13,10 @@
     "dev": "tsx watch src/main.ts",
     "start": "tsx src/main.ts",
     "web:dev": "vite",
-    "build": "vite build",
-    "lint": "biome lint src web",
-    "test": "vitest run"
+    "build": "vite build && vite build --config vite.candidate.config.ts",
+    "lint": "biome lint src web candidate",
+    "test": "vitest run",
+    "candidate:dev": "vite --config vite.candidate.config.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.21.0",
@@ -30,6 +31,7 @@
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.10",
+    "@elevenlabs/client": "1.35.0",
     "@fontsource-variable/instrument-sans": "^5.3.1",
     "@phosphor-icons/react": "^2.1.10",
     "@types/mustache": "4.2.6",

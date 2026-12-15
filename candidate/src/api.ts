@@ -1,0 +1,70 @@
+export type StepStatus = 'pending' | 'in_call' | 'processing' | 'retry_available' | 'done' | 'failed'
+
+export type CallStep = {
+  step: number
+  title: string
+  personaName: string
+  personaRole: string
+  schoolName: string
+  briefing: string[]
+  objective: string
+  estimatedMinutes: number
+  status: StepStatus
+  triesLeft: number
+}
+
+export type Overview = {
+  firstName: string
+  openingTitle: string
+  expiresAt: string
+  consented: boolean
+  maxCallSeconds: number
+  finished: boolean
+  steps: CallStep[]
+}
+
+export type CallStart = {
+  callId: string
+  signedUrl: string
+  maxCallSeconds: number
+  overrides: { agent: { firstMessage: string }; tts: { voiceId: string } }
+  customLlmExtraBody: Record<string, string>
+}
+
+export class TrialRequestError extends Error {
+  constructor(
+    readonly status: number,
+    readonly code: string,
+  ) {
+    super(`trial request failed: ${status} ${code}`)
+  }
+}
+
+export function tokenFromPath(pathname: string): string | null {
+  const match = pathname.match(/^\/public\/trial\/([A-Za-z0-9_-]{20,})\/?$/)
+  return match?.[1] ?? null
+}
+
+async function request<T>(token: string, path: string, body?: unknown, keepalive = false): Promise<T> {
+  const response = await fetch(`/public/recruiting/trials/${encodeURIComponent(token)}${path}`, {
+    method: body === undefined ? 'GET' : 'POST',
+    headers: body === undefined ? undefined : { 'content-type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
+    keepalive,
+  })
+  const data = (await response.json().catch(() => ({}))) as { error?: string }
+  if (!response.ok) throw new TrialRequestError(response.status, data.error ?? 'unknown')
+  return data as T
+}
+
+export const trialApi = {
+  overview: (token: string) => request<Overview>(token, ''),
+  consent: (token: string) => request<{ consented: true }>(token, '/consent', {}),
+  start: (token: string, step: number) => request<CallStart>(token, `/calls/${step}/start`, {}),
+  finish: (
+    token: string,
+    step: number,
+    input: { callId: string; conversationId: string | null },
+    keepalive = false,
+  ) => request<{ status: string }>(token, `/calls/${step}/finish`, input, keepalive),
+}
