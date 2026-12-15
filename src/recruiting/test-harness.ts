@@ -6,6 +6,8 @@ import { CoreStore } from '../core/store.js'
 import type { Person } from '../core/types.js'
 import type { Pool } from '../db/pool.js'
 import { openTestDatabase } from '../db/test-database.js'
+import { createTestVault } from '../security/testing.js'
+import type { FieldVault } from '../security/vault.js'
 import { createApp } from '../server/app.js'
 import { recruitingAnswers } from './fixtures.js'
 import { createRecruitingModule, type RecruitingModule, type RecruitingModuleDeps } from './index.js'
@@ -41,6 +43,7 @@ const person = (id: string, name: string, leaderId: string | null): Person => ({
 
 export type Harness = {
   pool: Pool
+  vault: FieldVault
   gateway: FakeGateway
   messenger: ReturnType<typeof createFakeMessenger>
   calendar: ReturnType<typeof createFakeCalendar>
@@ -64,7 +67,8 @@ export async function createHarness(
   extra: Partial<RecruitingModuleDeps> = {},
 ): Promise<Harness> {
   const db = await openTestDatabase()
-  const core = new CoreStore(db.pool)
+  const vault = await createTestVault(db.pool)
+  const core = new CoreStore(db.pool, vault)
   const sessions = new SessionStore(db.pool, () => NOW.getTime())
   await core.upsertPerson(person(people.ceo, 'Ana', null))
   await core.upsertPerson(person(people.director, 'Bruno', people.ceo))
@@ -83,6 +87,7 @@ export async function createHarness(
   const recruiting = createRecruitingModule({
     pool: db.pool,
     core,
+    vault,
     gateway,
     messenger,
     calendar,
@@ -103,6 +108,7 @@ export async function createHarness(
 
   return {
     pool: db.pool,
+    vault,
     gateway,
     messenger,
     calendar,
@@ -119,8 +125,8 @@ export async function createHarness(
     async applicationIdOf(email) {
       const { rows } = await db.pool.query<{ id: string }>(
         `SELECT a.id FROM recruiting_applications a JOIN recruiting_candidates c ON c.id = a.candidate_id
-         WHERE c.email = $1`,
-        [email],
+         WHERE c.email_index = $1`,
+        [vault.index('email', email.toLowerCase())],
       )
       return rows[0]?.id as string
     },

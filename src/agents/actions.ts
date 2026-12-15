@@ -69,6 +69,7 @@ export type AgentStep<T> = {
   action: string
   subjectRef: string
   recordedInput: unknown
+  recordedOutput?: (output: T) => unknown
   call: ModelCall<T>
 }
 
@@ -85,7 +86,11 @@ export async function runAgentStep<T>(
   }
   try {
     const output = await gateway.generate(step.call)
-    await log.record({ ...base, output, error: null })
+    await log.record({
+      ...base,
+      output: step.recordedOutput ? step.recordedOutput(output) : output,
+      error: null,
+    })
     return output
   } catch (error) {
     await log.record({

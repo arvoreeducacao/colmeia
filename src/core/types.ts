@@ -12,6 +12,9 @@ export const tiers = [
 export const tierSchema = z.enum(tiers)
 export type Tier = z.infer<typeof tierSchema>
 
+export type SealedTier = Exclude<Tier, 'general'>
+export const sealedTiers = tiers.filter((tier): tier is SealedTier => tier !== 'general')
+
 export const roles = ['employee', 'people_team', 'payroll', 'listening_recipient', 'admin'] as const
 export const roleSchema = z.enum(roles)
 export type Role = z.infer<typeof roleSchema>

@@ -3,6 +3,7 @@ import type { ModelGateway } from '../agents/gateway.js'
 import type { CoreStore } from '../core/store.js'
 import type { Pool } from '../db/pool.js'
 import { FlowStore } from '../flows/store.js'
+import type { FieldVault } from '../security/vault.js'
 import { createPublicRecruitingApi, createRecruitingApi, createRecruitingHooks } from './api.js'
 import type { WhatsAppConfig } from './channels/whatsapp.js'
 import { logFailure, RecruitingContext } from './context.js'
@@ -20,6 +21,7 @@ import { RecruitingViews } from './views.js'
 export type RecruitingModuleDeps = {
   pool: Pool
   core: CoreStore
+  vault: FieldVault
   gateway: ModelGateway
   messenger: CandidateMessenger
   calendar: Calendar
@@ -31,7 +33,7 @@ export type RecruitingModuleDeps = {
 }
 
 export function createRecruitingModule(deps: RecruitingModuleDeps) {
-  const store = new RecruitingStore(deps.pool)
+  const store = new RecruitingStore(deps.pool, deps.vault)
   const mailboxes = deps.mailbox ? new Mailboxes(store, deps.core, deps.mailbox, deps.fetch) : undefined
   const email = mailboxes?.messenger()
   const messenger: CandidateMessenger = {

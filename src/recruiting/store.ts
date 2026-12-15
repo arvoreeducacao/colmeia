@@ -1,20 +1,62 @@
 import { randomUUID } from 'node:crypto'
 import type { Pool } from '../db/pool.js'
 import type { Stage } from '../flows/types.js'
+import type { Reader } from '../security/audit.js'
+import type { FieldVault, SealedRef } from '../security/vault.js'
 import type {
   Application,
+  ApplicationContent,
   ApplicationEvent,
   ApplicationStatus,
   Candidate,
+  CandidateContactField,
   CandidateMessage,
   Intake,
   Interview,
+  NewCandidate,
   Opening,
   OpeningDraft,
   OpeningStatus,
   PastDescription,
   ScreeningResult,
 } from './types.js'
+
+type CandidateField = CandidateContactField | 'resume' | 'assessment_answer' | 'message'
+
+const candidateField = (candidateId: string, field: CandidateField, scope?: string): SealedRef => ({
+  subject: { kind: 'candidate', id: candidateId },
+  field,
+  tier: 'personal',
+  scope,
+})
+
+const contentFields = { resumeText: 'resume', assessmentAnswer: 'assessment_answer' } as const
+
+const normalEmail = (email: string) => email.trim().toLowerCase()
+
+const phoneTail = (phone: string) => phone.replace(/\D/g, '').slice(-8)
+
+type CandidateRow = { id: string; name: string; city: string | null; has_phone: boolean }
+
+const candidateFromRow = (row: CandidateRow): Candidate => ({
+  id: row.id,
+  name: row.name,
+  city: row.city,
+  hasPhone: row.has_phone,
+})
+
+const candidateColumns = 'id, name, city, phone IS NOT NULL AS has_phone'
+
+type MessageRow = {
+  id: string
+  application_id: string
+  candidate_id: string
+  channel: CandidateMessage['channel']
+  direction: CandidateMessage['direction']
+  body: string
+  external_id: string | null
+  sent_at: Date
+}
 
 export type Mailbox = {
   personId: string
@@ -92,8 +134,6 @@ type ApplicationRow = {
   opening_id: string
   candidate_id: string
   source: string
-  resume_text: string
-  assessment_answer: string
   stage: string
   status: ApplicationStatus
   screened_at: Date | null
@@ -140,8 +180,6 @@ const applicationFromRow = (row: ApplicationRow): Application => ({
   openingId: row.opening_id,
   candidateId: row.candidate_id,
   source: row.source,
-  resumeText: row.resume_text,
-  assessmentAnswer: row.assessment_answer,
   stage: row.stage,
   status: row.status,
   screenedAt: iso(row.screened_at),
@@ -237,8 +275,21 @@ function setClause(changes: Record<string, unknown>, columns: Record<string, str
 
 export type StageCount = { stage: string; status: ApplicationStatus; count: number }
 
+const applicationColumnsWithoutContent = `id, opening_id, candidate_id, source, stage, status, screened_at, score,
+  screening, rejected_at, rejected_stage, rejection_reason, rejected_by, feedback, feedback_status, created_at,
+  updated_at`
+
+const prefixed = (alias: string) =>
+  applicationColumnsWithoutContent
+    .split(',')
+    .map((column) => `${alias}.${column.trim()}`)
+    .join(', ')
+
 export class RecruitingStore {
-  constructor(private readonly pool: Pool) {}
+  constructor(
+    private readonly pool: Pool,
+    private readonly vault: FieldVault,
+  ) {}
 
   async createOpening(input: NewOpening): Promise<Opening> {
     const { rows } = await this.pool.query<OpeningRow>(
@@ -330,30 +381,70 @@ export class RecruitingStore {
     }))
   }
 
-  async upsertCandidate(input: Omit<Candidate, 'id'>): Promise<Candidate> {
-    const { rows } = await this.pool.query<Candidate>(
-      `INSERT INTO recruiting_candidates (id, name, email, phone, city) VALUES ($1, $2, lower($3), $4, $5)
-       ON CONFLICT (email) DO UPDATE SET name = $2, phone = coalesce($4, recruiting_candidates.phone),
-         city = coalesce($5, recruiting_candidates.city), updated_at = now()
-       RETURNING id, name, email, phone, city`,
-      [randomUUID(), input.name, input.email, input.phone, input.city],
-    )
-    return rows[0] as Candidate
+  async upsertCandidate(input: NewCandidate): Promise<Candidate> {
+    const email = normalEmail(input.email)
+    const emailIndex = this.vault.index('email', email)
+    const phoneIndex = input.phone ? this.vault.index('phone_tail', phoneTail(input.phone)) : null
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const existing = (
+        await this.pool.query<{ id: string }>('SELECT id FROM recruiting_candidates WHERE email_index = $1', [
+          emailIndex,
+        ])
+      ).rows[0]
+      const id = existing?.id ?? randomUUID()
+      const phone = input.phone ? await this.vault.seal(candidateField(id, 'phone'), input.phone) : null
+      if (existing) {
+        const { rows } = await this.pool.query<CandidateRow>(
+          `UPDATE recruiting_candidates SET name = $2, phone = coalesce($3, phone),
+             phone_index = CASE WHEN $3::text IS NULL THEN phone_index ELSE $4 END,
+             city = coalesce($5, city), updated_at = now()
+           WHERE id = $1 RETURNING ${candidateColumns}`,
+          [id, input.name, phone, phoneIndex, input.city],
+        )
+        if (rows[0]) return candidateFromRow(rows[0])
+        continue
+      }
+      const { rows } = await this.pool.query<CandidateRow>(
+        `INSERT INTO recruiting_candidates (id, name, email, email_index, phone, phone_index, city)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)
+         ON CONFLICT (email_index) DO NOTHING RETURNING ${candidateColumns}`,
+        [
+          id,
+          input.name,
+          await this.vault.seal(candidateField(id, 'email'), email),
+          emailIndex,
+          phone,
+          phoneIndex,
+          input.city,
+        ],
+      )
+      if (rows[0]) return candidateFromRow(rows[0])
+    }
+    throw new Error('the candidate could not be stored')
   }
 
-  async activeApplicationIdsByContact(contact: {
-    email?: string
-    phoneTail?: string
-  }): Promise<{ id: string; phone: string | null }[]> {
-    const { rows } = await this.pool.query<{ id: string; phone: string | null }>(
-      `SELECT a.id, c.phone FROM recruiting_applications a JOIN recruiting_candidates c ON c.id = a.candidate_id
+  async activeApplicationIdsByContact(
+    reader: Reader,
+    contact: { email?: string; phone?: string },
+  ): Promise<{ id: string; phone: string | null }[]> {
+    const { rows } = await this.pool.query<{ id: string; candidate_id: string; phone: string | null }>(
+      `SELECT a.id, a.candidate_id, c.phone FROM recruiting_applications a
+       JOIN recruiting_candidates c ON c.id = a.candidate_id
        WHERE a.status = 'active'
-         AND (($1::text IS NOT NULL AND c.email = lower($1))
-           OR ($2::text IS NOT NULL AND right(regexp_replace(coalesce(c.phone, ''), '\\D', '', 'g'), 8) = $2))
+         AND (($1::text IS NOT NULL AND c.email_index = $1) OR ($2::text IS NOT NULL AND c.phone_index = $2))
        ORDER BY a.updated_at DESC, a.id`,
-      [contact.email ?? null, contact.phoneTail ?? null],
+      [
+        contact.email ? this.vault.index('email', normalEmail(contact.email)) : null,
+        contact.phone ? this.vault.index('phone_tail', phoneTail(contact.phone)) : null,
+      ],
     )
-    return rows
+    const phones = contact.phone
+      ? await this.vault.read(
+          reader,
+          rows.map((row) => ({ ...candidateField(row.candidate_id, 'phone'), sealed: row.phone })),
+        )
+      : rows.map(() => null)
+    return rows.map((row, index) => ({ id: row.id, phone: phones[index] ?? null }))
   }
 
   async upsertMailbox(input: {
@@ -421,11 +512,52 @@ export class RecruitingStore {
   }
 
   async getCandidate(id: string): Promise<Candidate | undefined> {
-    const { rows } = await this.pool.query<Candidate>(
-      'SELECT id, name, email, phone, city FROM recruiting_candidates WHERE id = $1',
+    const { rows } = await this.pool.query<CandidateRow>(
+      `SELECT ${candidateColumns} FROM recruiting_candidates WHERE id = $1`,
       [id],
     )
-    return rows[0]
+    return rows[0] ? candidateFromRow(rows[0]) : undefined
+  }
+
+  async readCandidateContact(
+    reader: Reader,
+    candidateId: string,
+    field: CandidateContactField,
+  ): Promise<string | null> {
+    const { rows } = await this.pool.query<{ value: string | null }>(
+      `SELECT ${field === 'email' ? 'email' : 'phone'} AS value FROM recruiting_candidates WHERE id = $1`,
+      [candidateId],
+    )
+    if (!rows[0]) return null
+    return this.vault.readOne(reader, { ...candidateField(candidateId, field), sealed: rows[0].value })
+  }
+
+  async readApplicationContent<Field extends keyof ApplicationContent>(
+    reader: Reader,
+    applicationId: string,
+    fields: readonly Field[],
+  ): Promise<Pick<ApplicationContent, Field> | undefined> {
+    const { rows } = await this.pool.query<{
+      candidate_id: string
+      resume_text: string
+      assessment_answer: string
+    }>('SELECT candidate_id, resume_text, assessment_answer FROM recruiting_applications WHERE id = $1', [
+      applicationId,
+    ])
+    const row = rows[0]
+    if (!row) return undefined
+    const sealed = { resumeText: row.resume_text, assessmentAnswer: row.assessment_answer }
+    const values = await this.vault.read(
+      reader,
+      fields.map((field) => ({
+        ...candidateField(row.candidate_id, contentFields[field], applicationId),
+        sealed: sealed[field],
+      })),
+    )
+    return Object.fromEntries(fields.map((field, index) => [field, values[index]])) as Pick<
+      ApplicationContent,
+      Field
+    >
   }
 
   async createApplication(input: {
@@ -436,18 +568,21 @@ export class RecruitingStore {
     assessmentAnswer: string
     stage: string
   }): Promise<Application | undefined> {
+    const id = randomUUID()
+    const seal = (field: keyof ApplicationContent) =>
+      this.vault.seal(candidateField(input.candidateId, contentFields[field], id), input[field])
     const { rows } = await this.pool.query<ApplicationRow>(
       `INSERT INTO recruiting_applications
         (id, opening_id, candidate_id, source, resume_text, assessment_answer, stage, status)
        VALUES ($1, $2, $3, $4, $5, $6, $7, 'active')
-       ON CONFLICT (opening_id, candidate_id) DO NOTHING RETURNING *`,
+       ON CONFLICT (opening_id, candidate_id) DO NOTHING RETURNING ${applicationColumnsWithoutContent}`,
       [
-        randomUUID(),
+        id,
         input.openingId,
         input.candidateId,
         input.source,
-        input.resumeText,
-        input.assessmentAnswer,
+        await seal('resumeText'),
+        await seal('assessmentAnswer'),
         input.stage,
       ],
     )
@@ -457,7 +592,8 @@ export class RecruitingStore {
   async updateApplication(id: string, changes: ApplicationChanges): Promise<Application> {
     const { sql, values } = setClause(changes, applicationColumns, 2)
     const { rows } = await this.pool.query<ApplicationRow>(
-      `UPDATE recruiting_applications SET ${sql ? `${sql}, ` : ''}updated_at = now() WHERE id = $1 RETURNING *`,
+      `UPDATE recruiting_applications SET ${sql ? `${sql}, ` : ''}updated_at = now() WHERE id = $1
+       RETURNING ${applicationColumnsWithoutContent}`,
       [id, ...values],
     )
     if (!rows[0]) throw new Error(`application ${id} not found`)
@@ -466,7 +602,7 @@ export class RecruitingStore {
 
   async getApplication(id: string): Promise<Application | undefined> {
     const { rows } = await this.pool.query<ApplicationRow>(
-      'SELECT * FROM recruiting_applications WHERE id = $1',
+      `SELECT ${applicationColumnsWithoutContent} FROM recruiting_applications WHERE id = $1`,
       [id],
     )
     return rows[0] ? applicationFromRow(rows[0]) : undefined
@@ -481,12 +617,11 @@ export class RecruitingStore {
     const { rows } = await this.pool.query<
       ApplicationRow & {
         candidate_name: string
-        candidate_email: string
-        candidate_phone: string | null
+        candidate_has_phone: boolean
         candidate_city: string | null
       }
     >(
-      `SELECT a.*, c.name AS candidate_name, c.email AS candidate_email, c.phone AS candidate_phone,
+      `SELECT ${prefixed('a')}, c.name AS candidate_name, c.phone IS NOT NULL AS candidate_has_phone,
          c.city AS candidate_city
        FROM recruiting_applications a JOIN recruiting_candidates c ON c.id = a.candidate_id
        WHERE a.opening_id = $1 AND ($2::text IS NULL OR a.stage = $2) AND ($3::text IS NULL OR a.status = $3)
@@ -499,16 +634,16 @@ export class RecruitingStore {
       candidate: {
         id: row.candidate_id,
         name: row.candidate_name,
-        email: row.candidate_email,
-        phone: row.candidate_phone,
         city: row.candidate_city,
+        hasPhone: row.candidate_has_phone,
       },
     }))
   }
 
   async listUnscreened(limit = 20): Promise<Application[]> {
     const { rows } = await this.pool.query<ApplicationRow>(
-      `SELECT * FROM recruiting_applications WHERE screened_at IS NULL AND status = 'active'
+      `SELECT ${applicationColumnsWithoutContent} FROM recruiting_applications
+       WHERE screened_at IS NULL AND status = 'active'
        ORDER BY created_at, id LIMIT $1`,
       [limit],
     )
@@ -630,47 +765,40 @@ export class RecruitingStore {
   }
 
   async addMessage(input: Omit<CandidateMessage, 'id' | 'sentAt'>): Promise<CandidateMessage> {
-    const { rows } = await this.pool.query<{
-      id: string
-      application_id: string
-      channel: CandidateMessage['channel']
-      direction: CandidateMessage['direction']
-      body: string
-      external_id: string | null
-      sent_at: Date
-    }>(
+    const id = randomUUID()
+    const owner = (
+      await this.pool.query<{ candidate_id: string }>(
+        'SELECT candidate_id FROM recruiting_applications WHERE id = $1',
+        [input.applicationId],
+      )
+    ).rows[0]
+    if (!owner) throw new Error(`application ${input.applicationId} not found`)
+    const body = await this.vault.seal(candidateField(owner.candidate_id, 'message', id), input.body)
+    const { rows } = await this.pool.query<{ sent_at: Date }>(
       `INSERT INTO recruiting_messages (id, application_id, channel, direction, body, external_id)
-       VALUES ($1, $2, $3, $4, $5, $6) RETURNING *`,
-      [randomUUID(), input.applicationId, input.channel, input.direction, input.body, input.externalId],
+       VALUES ($1, $2, $3, $4, $5, $6) RETURNING sent_at`,
+      [id, input.applicationId, input.channel, input.direction, body, input.externalId],
     )
-    const row = rows[0] as (typeof rows)[number]
-    return {
-      id: row.id,
-      applicationId: row.application_id,
-      channel: row.channel,
-      direction: row.direction,
-      body: row.body,
-      externalId: row.external_id,
-      sentAt: row.sent_at.toISOString(),
-    }
+    return { ...input, id, sentAt: (rows[0] as { sent_at: Date }).sent_at.toISOString() }
   }
 
-  async listMessages(applicationId: string): Promise<CandidateMessage[]> {
-    const { rows } = await this.pool.query<{
-      id: string
-      application_id: string
-      channel: CandidateMessage['channel']
-      direction: CandidateMessage['direction']
-      body: string
-      external_id: string | null
-      sent_at: Date
-    }>('SELECT * FROM recruiting_messages WHERE application_id = $1 ORDER BY sent_at, id', [applicationId])
-    return rows.map((row) => ({
+  async listMessages(reader: Reader, applicationId: string): Promise<CandidateMessage[]> {
+    const { rows } = await this.pool.query<MessageRow>(
+      `SELECT m.*, a.candidate_id FROM recruiting_messages m
+       JOIN recruiting_applications a ON a.id = m.application_id
+       WHERE m.application_id = $1 ORDER BY m.sent_at, m.id`,
+      [applicationId],
+    )
+    const bodies = await this.vault.read(
+      reader,
+      rows.map((row) => ({ ...candidateField(row.candidate_id, 'message', row.id), sealed: row.body })),
+    )
+    return rows.map((row, index) => ({
       id: row.id,
       applicationId: row.application_id,
       channel: row.channel,
       direction: row.direction,
-      body: row.body,
+      body: bodies[index] as string,
       externalId: row.external_id,
       sentAt: row.sent_at.toISOString(),
     }))

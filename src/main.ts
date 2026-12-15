@@ -10,13 +10,21 @@ import { createTokenCipher } from './recruiting/channels/token-cipher.js'
 import { createWhatsAppMessenger, loadWhatsAppConfig } from './recruiting/channels/whatsapp.js'
 import { createRecruitingModule } from './recruiting/index.js'
 import { createChannelMessenger, createUnavailableCalendar } from './recruiting/ports.js'
+import { createKeyProvider, loadKeyConfig } from './security/keys.js'
+import { FieldVault } from './security/vault.js'
 import { createApp } from './server/app.js'
 
 const config = loadConfig()
 if (!config.databaseUrl) throw new Error('DATABASE_URL is required')
 const pool = createPool(config.databaseUrl)
 await migrate(pool)
-const core = new CoreStore(pool)
+const keyConfig = loadKeyConfig()
+if (!keyConfig)
+  throw new Error(
+    'field encryption is not configured: set KMS_KEY_ARN_* and AWS_REGION, or FIELD_KEY_LOCAL outside production',
+  )
+const vault = await FieldVault.create(pool, createKeyProvider(keyConfig))
+const core = new CoreStore(pool, vault)
 const gatewayConfig = loadGatewayConfig()
 const whatsapp = loadWhatsAppConfig()
 const calendarConfig = loadGoogleCalendarConfig()
@@ -36,6 +44,7 @@ const mailbox =
 const recruiting = createRecruitingModule({
   pool,
   core,
+  vault,
   gateway: gatewayConfig ? createModelGateway(gatewayConfig) : createUnconfiguredGateway(),
   messenger: createChannelMessenger({ whatsapp: whatsapp ? createWhatsAppMessenger(whatsapp) : undefined }),
   calendar: calendarConfig
