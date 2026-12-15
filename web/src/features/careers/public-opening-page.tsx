@@ -107,6 +107,9 @@ export function PublicOpeningView({
               {text.apply.title}
             </h2>
             <p className="cp-muted">{text.apply.text}</p>
+            <ButtonLink variant="primary" to={`/careers/${opening.slug}/apply`}>
+              {text.apply.start}
+            </ButtonLink>
             <TalentPoolLink content={page.content} />
           </section>
           <Contact content={page.content} />
@@ -116,7 +119,7 @@ export function PublicOpeningView({
   )
 }
 
-function NotFoundOpening({ companyName, example }: { companyName: string | null; example: boolean }) {
+export function NotFoundOpening({ companyName, example }: { companyName: string | null; example: boolean }) {
   return (
     <PublicFrame companyName={companyName} example={example}>
       <EmptyState

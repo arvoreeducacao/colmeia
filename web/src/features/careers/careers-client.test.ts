@@ -48,4 +48,63 @@ describe('careers client', () => {
     expect(careersSource('live', true).example).toBe(false)
     expect(careersSource('example', false).example).toBe(true)
   })
+
+  it('reads the assessment and posts an application to the public recruiting api', async () => {
+    const assessment = { title: 'SDR Júnior', case: 'Um caso', maxChars: 600, timeLimitMinutes: 20 }
+    const fetchFn = vi.fn(async (input: RequestInfo | URL) =>
+      String(input).endsWith('/assessment')
+        ? Response.json(assessment)
+        : Response.json({ received: true }, { status: 202 }),
+    )
+    const client = createHttpCareersClient(fetchFn)
+    expect(await client.getAssessment('a/b')).toEqual(assessment)
+    const input = {
+      name: 'Pessoa Exemplo',
+      email: 'pessoa@example.com',
+      phone: null,
+      city: 'Rio de Janeiro',
+      resumeText: 'Dois anos em vendas',
+      assessmentAnswer: 'Minha resposta',
+    }
+    await client.apply('a/b', input)
+    const calls = fetchFn.mock.calls as unknown as [string, RequestInit | undefined][]
+    expect(calls.map(([path]) => path)).toEqual([
+      '/public/recruiting/openings/a%2Fb/assessment',
+      '/public/recruiting/openings/a%2Fb/applications',
+    ])
+    expect(calls[1]?.[1]?.method).toBe('POST')
+    expect(JSON.parse(String(calls[1]?.[1]?.body))).toEqual({ ...input, source: 'careers_page' })
+  })
+
+  it('turns a refused application into a typed error', async () => {
+    const fetchFn = vi.fn(async () => Response.json({ error: 'invalid_input' }, { status: 400 }))
+    await expect(
+      createHttpCareersClient(fetchFn).apply('sdr-junior', {
+        name: 'x',
+        email: 'x',
+        phone: null,
+        city: null,
+        resumeText: 'x',
+        assessmentAnswer: 'x',
+      }),
+    ).rejects.toMatchObject({ status: 400 })
+  })
+
+  it('gives every example opening a case and records example applications', async () => {
+    const client = createExampleCareersClient()
+    expect((await client.getAssessment('sdr-junior')).case).toContain('WhatsApp')
+    expect((await client.getAssessment('product-designer')).case).toContain('orgulha')
+    await expect(client.getAssessment('nope')).rejects.toMatchObject({ status: 404 })
+    const input = {
+      name: 'Pessoa Exemplo',
+      email: 'pessoa@example.com',
+      phone: null,
+      city: null,
+      resumeText: 'Experiência',
+      assessmentAnswer: 'Resposta',
+    }
+    await client.apply('sdr-junior', input)
+    expect(client.applications).toEqual([{ slug: 'sdr-junior', input }])
+    await expect(client.apply('nope', input)).rejects.toMatchObject({ status: 404 })
+  })
 })

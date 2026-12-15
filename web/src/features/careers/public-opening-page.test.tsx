@@ -37,6 +37,7 @@ describe('public opening page', () => {
     const html = render()
     expect(html).toMatch(/<a class="cp-top-link" href="\/careers"[^>]*>Outras vagas · 4<\/a>/)
     expect(html).toContain('Candidate-se')
+    expect(html).toMatch(/href="\/careers\/sdr-junior\/apply"[^>]*>Candidatar-se<\/a>/)
     expect(html).toContain('href="https://example.com/talent-pool"')
   })
 
