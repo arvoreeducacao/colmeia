@@ -253,3 +253,65 @@ body {
     flex: 1;
   }
 }
+
+.c-cases,
+.c-tests,
+.c-case-results {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.c-case,
+.c-test {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+
+.c-test-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.c-test-head .c-chip {
+  margin-left: auto;
+}
+
+.c-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-weight: 600;
+  font-size: 13px;
+  color: var(--ink-2);
+}
+
+.c-editor textarea {
+  width: 100%;
+  font: 400 14px / 1.55 var(--mono);
+  color: var(--ink);
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 12px;
+  resize: vertical;
+}
+
+.c-editor textarea:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
+.c-editor textarea:disabled {
+  background: var(--canvas);
+  color: var(--muted);
+}

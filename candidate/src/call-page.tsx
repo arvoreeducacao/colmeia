@@ -2,6 +2,7 @@ import { Microphone, MicrophoneSlash, Phone, PhoneDisconnect } from '@phosphor-i
 import { type ReactNode, useCallback, useEffect, useState } from 'react'
 import { type CallStep, type Overview, TrialRequestError, trialApi } from './api.js'
 import { callCount, clock, deadline, nextStep, startFailures, stepLabels } from './copy.js'
+import { ExercisePanel } from './exercise-panel.js'
 import { useCall } from './use-call.js'
 
 type Load =
@@ -151,6 +152,11 @@ function Intro({ overview, onConsent }: { overview: Overview; onConsent: () => P
         </li>
         <li>Use fone de ouvido e fique num lugar silencioso. O navegador vai pedir acesso ao microfone.</li>
         <li>Se a ligação cair no começo, você pode ligar de novo uma vez.</li>
+        {overview.exercise ? (
+          <li>
+            Depois das ligações, há um exercício: corrigir uma parte do roteiro que uma IA de vendas segue.
+          </li>
+        ) : null}
         <li>
           A ligação é gravada e transcrita. Só o time de Gente e a liderança da vaga ouvem e leem, para
           avaliar esta etapa.
@@ -196,7 +202,10 @@ export function CallPage({ token }: { token: string }) {
   }, [refresh])
 
   const overview = load.state === 'ready' ? load.overview : null
-  const waiting = overview?.steps.some((step) => step.status === 'processing') ?? false
+  const waiting =
+    (overview?.steps.some((step) => step.status === 'processing') ||
+      overview?.exercise?.tests.some((test) => test.status === 'queued' || test.status === 'running')) ??
+    false
   useEffect(() => {
     if (!waiting) return
     const timer = setInterval(() => void refresh(), 8000)
@@ -259,6 +268,8 @@ export function CallPage({ token }: { token: string }) {
           limit={overview.maxCallSeconds}
           onDone={refresh}
         />
+      ) : overview.exercise && overview.exercise.delivered === null ? (
+        <ExercisePanel token={token} exercise={overview.exercise} onChange={refresh} />
       ) : (
         <section className="c-card">
           <h2>Recebemos a sua ligação</h2>

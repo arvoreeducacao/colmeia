@@ -3,6 +3,7 @@ import type { Pool } from '../../db/pool.js'
 import type { Reader } from '../../security/audit.js'
 import type { FieldVault, SealedRef } from '../../security/vault.js'
 import type { Coaching, Scenario, ScenarioInput } from './call-prompts.js'
+import type { Exercise, ExerciseCase, ExerciseInput } from './exercise-rules.js'
 
 export type TrialPlan = { scenarioIds?: string[]; exerciseId?: string | null }
 
@@ -109,6 +110,104 @@ const callFromRow = (row: CallRow): TrialCall => ({
   firstTurnAt: iso(row.first_turn_at),
   lastTurnAt: iso(row.last_turn_at),
   finishedAt: iso(row.finished_at),
+})
+
+export type TestStatus = 'queued' | 'running' | 'done' | 'failed'
+
+export type CaseResult = {
+  caseId: string
+  kind: ExerciseCase['kind']
+  label: string
+  outcome: string
+  replies: string[]
+  reasons: string[]
+}
+
+export type TestResult = {
+  parts: { goal: number; controls: number; size: number }
+  targetsDone: number
+  targets: number
+  controlsKept: number
+  controls: number
+  cases: CaseResult[]
+  error?: string
+}
+
+export type ExerciseTest = {
+  id: string
+  trialId: string
+  exerciseId: string
+  testNo: number
+  linesAdded: number
+  linesRemoved: number
+  status: TestStatus
+  result: TestResult | null
+  score: number | null
+  deliveredAt: string | null
+  createdAt: string
+  updatedAt: string
+}
+
+type ExerciseRow = {
+  id: string
+  title: string
+  objective: string
+  instructions: string
+  section_title: string | null
+  base_content: string
+  cases: ExerciseCase[]
+  status: Exercise['status']
+}
+
+const exerciseFromRow = (row: ExerciseRow): Exercise => ({
+  id: row.id,
+  title: row.title,
+  objective: row.objective,
+  instructions: row.instructions,
+  sectionTitle: row.section_title,
+  baseContent: row.base_content,
+  cases: row.cases,
+  status: row.status,
+})
+
+type TestRow = {
+  id: string
+  trial_id: string
+  exercise_id: string
+  test_no: number
+  lines_added: number
+  lines_removed: number
+  status: TestStatus
+  result: TestResult | null
+  score: string | null
+  delivered_at: Date | null
+  created_at: Date
+  updated_at: Date
+}
+
+const testColumns =
+  'id, trial_id, exercise_id, test_no, lines_added, lines_removed, status, result, score, delivered_at, created_at, updated_at'
+
+const testFromRow = (row: TestRow): ExerciseTest => ({
+  id: row.id,
+  trialId: row.trial_id,
+  exerciseId: row.exercise_id,
+  testNo: row.test_no,
+  linesAdded: row.lines_added,
+  linesRemoved: row.lines_removed,
+  status: row.status,
+  result: row.result,
+  score: row.score === null ? null : Number(row.score),
+  deliveredAt: row.delivered_at ? row.delivered_at.toISOString() : null,
+  createdAt: row.created_at.toISOString(),
+  updatedAt: row.updated_at.toISOString(),
+})
+
+const testRef = (candidateId: string, testId: string): SealedRef => ({
+  subject: { kind: 'candidate', id: candidateId },
+  field: 'exercise_content',
+  tier: 'personal',
+  scope: testId,
 })
 
 const transcriptRef = (candidateId: string, callId: string): SealedRef => ({
@@ -405,5 +504,148 @@ export class TrialStore {
       if (value) out.set(row.id, value)
     })
     return out
+  }
+
+  async addExercise(input: ExerciseInput): Promise<Exercise> {
+    const { rows } = await this.pool.query<ExerciseRow>(
+      `INSERT INTO recruiting_call_exercises (id, title, objective, instructions, section_title, base_content, cases)
+       VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING *`,
+      [
+        randomUUID(),
+        input.title,
+        input.objective,
+        input.instructions,
+        input.sectionTitle,
+        input.baseContent,
+        JSON.stringify(input.cases),
+      ],
+    )
+    return exerciseFromRow(rows[0] as ExerciseRow)
+  }
+
+  async listExercises(status: Exercise['status'] = 'active'): Promise<Exercise[]> {
+    const { rows } = await this.pool.query<ExerciseRow>(
+      'SELECT * FROM recruiting_call_exercises WHERE status = $1 ORDER BY created_at, id',
+      [status],
+    )
+    return rows.map(exerciseFromRow)
+  }
+
+  async exercise(id: string): Promise<Exercise | undefined> {
+    const { rows } = await this.pool.query<ExerciseRow>(
+      'SELECT * FROM recruiting_call_exercises WHERE id = $1',
+      [id],
+    )
+    return rows[0] ? exerciseFromRow(rows[0]) : undefined
+  }
+
+  async setExerciseStatus(id: string, status: Exercise['status']): Promise<boolean> {
+    const { rowCount } = await this.pool.query(
+      'UPDATE recruiting_call_exercises SET status = $2, updated_at = now() WHERE id = $1',
+      [id, status],
+    )
+    return (rowCount ?? 0) > 0
+  }
+
+  async tests(trialId: string): Promise<ExerciseTest[]> {
+    const { rows } = await this.pool.query<TestRow>(
+      `SELECT ${testColumns} FROM recruiting_trial_exercise_tests WHERE trial_id = $1 ORDER BY test_no`,
+      [trialId],
+    )
+    return rows.map(testFromRow)
+  }
+
+  async addTest(input: {
+    trialId: string
+    exerciseId: string
+    candidateId: string
+    content: string
+    linesAdded: number
+    linesRemoved: number
+    at: Date
+    canAdd: (tests: ExerciseTest[]) => boolean
+  }): Promise<ExerciseTest | undefined> {
+    const client = await this.pool.connect()
+    try {
+      await client.query('BEGIN')
+      await client.query('SELECT id FROM recruiting_trials WHERE id = $1 FOR UPDATE', [input.trialId])
+      const { rows } = await client.query<TestRow>(
+        `SELECT ${testColumns} FROM recruiting_trial_exercise_tests WHERE trial_id = $1 ORDER BY test_no`,
+        [input.trialId],
+      )
+      const existing = rows.map(testFromRow)
+      if (!input.canAdd(existing)) {
+        await client.query('ROLLBACK')
+        return undefined
+      }
+      const id = randomUUID()
+      const inserted = await client.query<TestRow>(
+        `INSERT INTO recruiting_trial_exercise_tests
+          (id, trial_id, exercise_id, test_no, content, lines_added, lines_removed, status, created_at, updated_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, 'queued', $8, $8) RETURNING ${testColumns}`,
+        [
+          id,
+          input.trialId,
+          input.exerciseId,
+          Math.max(0, ...existing.map((test) => test.testNo)) + 1,
+          await this.vault.seal(testRef(input.candidateId, id), input.content),
+          input.linesAdded,
+          input.linesRemoved,
+          input.at,
+        ],
+      )
+      await client.query('COMMIT')
+      return testFromRow(inserted.rows[0] as TestRow)
+    } catch (error) {
+      await client.query('ROLLBACK')
+      throw error
+    } finally {
+      client.release()
+    }
+  }
+
+  async claimTest(at: Date, staleBefore: Date): Promise<ExerciseTest | undefined> {
+    const { rows } = await this.pool.query<TestRow>(
+      `UPDATE recruiting_trial_exercise_tests SET status = 'running', updated_at = $1
+       WHERE id = (
+         SELECT id FROM recruiting_trial_exercise_tests
+         WHERE status = 'queued' OR (status = 'running' AND updated_at < $2)
+         ORDER BY created_at LIMIT 1 FOR UPDATE SKIP LOCKED
+       ) RETURNING ${testColumns}`,
+      [at, staleBefore],
+    )
+    return rows[0] ? testFromRow(rows[0]) : undefined
+  }
+
+  async readTestContent(reader: Reader, candidateId: string, testId: string): Promise<string | null> {
+    const { rows } = await this.pool.query<{ content: string }>(
+      'SELECT content FROM recruiting_trial_exercise_tests WHERE id = $1',
+      [testId],
+    )
+    if (!rows[0]) return null
+    return this.vault.readOne(reader, { ...testRef(candidateId, testId), sealed: rows[0].content })
+  }
+
+  async finishTest(
+    id: string,
+    input: { status: 'done' | 'failed'; result: TestResult; score: number | null; at: Date },
+  ): Promise<void> {
+    await this.pool.query(
+      `UPDATE recruiting_trial_exercise_tests SET status = $2, result = $3, score = $4, updated_at = $5
+       WHERE id = $1 AND status = 'running'`,
+      [id, input.status, JSON.stringify(input.result), input.score, input.at],
+    )
+  }
+
+  async deliverTest(trialId: string, testNo: number, at: Date): Promise<boolean> {
+    const { rowCount } = await this.pool.query(
+      `UPDATE recruiting_trial_exercise_tests SET delivered_at = $3, updated_at = $3
+       WHERE trial_id = $1 AND test_no = $2 AND status = 'done' AND delivered_at IS NULL
+         AND NOT EXISTS (
+           SELECT 1 FROM recruiting_trial_exercise_tests WHERE trial_id = $1 AND delivered_at IS NOT NULL
+         )`,
+      [trialId, testNo, at],
+    )
+    return (rowCount ?? 0) > 0
   }
 }
