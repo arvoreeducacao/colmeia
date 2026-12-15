@@ -1,20 +1,21 @@
 import { describe, expect, it } from 'vitest'
 import { questionSchema, type Track, trackSchema } from './content.js'
+import { orgFrom } from './curriculum/index.js'
 import {
   allAnswered,
   canOpen,
   checkAnswer,
-  isCorrect,
   inAudience,
+  isCorrect,
   leaderIds,
   localDate,
   publicLesson,
+  publicQuestion,
   streakDays,
   trackOverview,
   trackPath,
 } from './model.js'
 import { starterTracks } from './starter-tracks.js'
-import { orgFrom } from './curriculum/index.js'
 import { answer, ids, notRisky, person, risky, sampleTrack } from './testing.js'
 
 describe('learning model', () => {
@@ -105,6 +106,9 @@ describe('learning model', () => {
     expect(isCorrect(spot, answer({ zones: ['rush', 'number'] }))).toBe(true)
     expect(isCorrect(spot, answer({ zones: ['rush'] }))).toBe(false)
     expect(isCorrect(spot, answer({ zones: ['rush', 'number', 'number'] }))).toBe(true)
+    expect(publicQuestion(questionSchema.parse(spot))).toMatchObject({ kind: 'spot', picks: 2 })
+    expect(publicQuestion(questionSchema.parse(spot))).not.toHaveProperty('answer')
+    expect(publicQuestion(questionSchema.parse(choice))).not.toHaveProperty('picks')
     expect(isCorrect(challenge, answer({ items: ['three', 'one'] }))).toBe(true)
     expect(isCorrect(challenge, answer({ items: ['one', 'two', 'three'] }))).toBe(false)
     expect(isCorrect(challenge, answer())).toBe(false)

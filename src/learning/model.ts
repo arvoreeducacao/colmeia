@@ -92,7 +92,8 @@ function hide(value: unknown): unknown {
 export type PublicQuestion = { id: string; kind: Question['kind']; prompt: string } & Record<string, unknown>
 
 export function publicQuestion(question: Question): PublicQuestion {
-  return hide(question) as PublicQuestion
+  const visible = hide(question) as PublicQuestion
+  return question.kind === 'spot' ? { ...visible, picks: question.answer.length } : visible
 }
 
 export function publicLesson(lesson: Lesson): Omit<Lesson, 'questions'> & { questions: PublicQuestion[] } {

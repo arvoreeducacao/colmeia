@@ -1,5 +1,5 @@
-import type { Feature } from '../../app/feature.js'
 import { useResource } from '../../api/use-resource.js'
+import type { Feature } from '../../app/feature.js'
 import type { Session } from '../../session/session.js'
 import { loadMine } from './api.js'
 import { LessonPage } from './lesson-page.js'

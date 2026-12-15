@@ -3,7 +3,7 @@ import { ApiError, fetchJsonOr } from '../../api/fetch-json.js'
 
 export const learningApi = '/api/learning'
 
-const lessonKind = z.enum(['judge', 'point', 'conversation', 'choose', 'challenge'])
+const lessonKind = z.enum(['judge', 'spot', 'choice', 'chat', 'challenge', 'trophy'])
 export type LessonKind = z.infer<typeof lessonKind>
 
 const trackPath = z.object({
@@ -68,32 +68,127 @@ export const overviewSchema = z.array(
 )
 export type TrackOverview = z.infer<typeof overviewSchema>[number]
 
+const span = z.object({ text: z.string(), clue: z.number().optional(), zone: z.string().optional() })
+export type Span = z.infer<typeof span>
+
+const rich = z.union([z.string(), span, z.array(z.union([z.string(), span]))])
+export type Rich = z.infer<typeof rich>
+
+const emailCard = z.object({
+  channel: z.literal('email'),
+  fromName: z.string(),
+  fromAddress: rich,
+  avatarColor: z.string().optional(),
+  time: z.string(),
+  subject: rich,
+  body: z.array(rich),
+  attachment: span.optional(),
+  button: z.object({ label: z.string(), url: rich }).optional(),
+})
+export type EmailCard = z.infer<typeof emailCard>
+
+const chatCard = z.object({
+  channel: z.enum(['whatsapp', 'sms']),
+  contactName: rich,
+  contactDetail: rich.optional(),
+  notice: rich.optional(),
+  messages: z.array(z.object({ from: z.enum(['them', 'me']), text: rich, time: z.string().optional() })),
+})
+export type ChatCard = z.infer<typeof chatCard>
+
+const callCard = z.object({
+  channel: z.literal('call'),
+  callerName: rich,
+  callerNumber: rich,
+  lines: z.array(rich),
+})
+export type CallCard = z.infer<typeof callCard>
+
+const card = z.union([emailCard, chatCard, callCard])
+export type Card = z.infer<typeof card>
+
+const clue = z.object({ n: z.number(), text: z.string(), tone: z.enum(['danger', 'safe']).optional() })
+export type Clue = z.infer<typeof clue>
+
+const questionBase = {
+  id: z.string(),
+  prompt: z.string(),
+  hint: z.object({ ask: z.string(), reply: z.array(rich) }),
+  clues: z.array(clue).optional(),
+  rightTitle: z.string().optional(),
+  wrongTitle: z.string().optional(),
+}
+
+const inboxItem = z.object({
+  id: z.string(),
+  channel: z.enum(['email', 'sms', 'whatsapp']),
+  from: z.string(),
+  detail: z.string().optional(),
+  subject: z.string().optional(),
+  preview: z.string(),
+  scam: z.boolean().optional(),
+  clue: z.number().optional(),
+})
+export type InboxItem = z.infer<typeof inboxItem>
+
+const question = z.discriminatedUnion('kind', [
+  z.object({ ...questionBase, kind: z.literal('judge'), card, answer: z.enum(['risky', 'safe']).optional() }),
+  z.object({
+    ...questionBase,
+    kind: z.literal('choice'),
+    card: card.optional(),
+    options: z.array(z.string()),
+    answer: z.number().optional(),
+  }),
+  z.object({
+    ...questionBase,
+    kind: z.literal('spot'),
+    card: z.union([emailCard, chatCard]),
+    picks: z.number().optional(),
+    answer: z.array(z.string()).optional(),
+  }),
+  z.object({
+    ...questionBase,
+    kind: z.literal('chat'),
+    card: chatCard,
+    options: z.array(z.string()),
+    answer: z.number().optional(),
+  }),
+  z.object({ ...questionBase, kind: z.literal('challenge'), items: z.array(inboxItem) }),
+])
+export type Question = z.infer<typeof question>
+
+export type Framing = 'scam' | 'privacy'
+
 export const lessonSchema = z.object({
   track: z.object({ id: z.string(), title: z.string() }),
-  unit: z.object({ id: z.string(), title: z.string(), number: z.number() }),
+  unit: z.object({
+    id: z.string(),
+    title: z.string(),
+    number: z.number(),
+    framing: z.enum(['scam', 'privacy']),
+  }),
   lesson: z.object({
     id: z.string(),
     title: z.string(),
     kind: lessonKind,
-    exercises: z.array(
-      z.object({
-        id: z.string(),
-        prompt: z.string(),
-        from: z.object({ name: z.string() }).nullable(),
-        body: z.string().nullable(),
-        options: z.array(z.object({ id: z.string(), text: z.string() })),
-      }),
-    ),
+    tip: z.string().nullable(),
+    questions: z.array(question),
   }),
+  contacts: z.object({ report: z.string().nullable(), privacy: z.string().nullable() }),
 })
 export type LessonView = z.infer<typeof lessonSchema>
-export type Exercise = LessonView['lesson']['exercises'][number]
 
-export const verdictSchema = z.object({
-  correct: z.boolean(),
-  feedback: z.string().nullable(),
-  rightOptionIds: z.array(z.string()),
-})
+export type Answer = {
+  verdict: 'risky' | 'safe' | null
+  option: number | null
+  zones: string[]
+  items: string[]
+}
+
+export const emptyAnswer: Answer = { verdict: null, option: null, zones: [], items: [] }
+
+export const verdictSchema = z.object({ correct: z.boolean(), question })
 export type Verdict = z.infer<typeof verdictSchema>
 
 export const lessonDoneSchema = z.object({
@@ -150,15 +245,15 @@ async function post<Schema extends z.ZodType>(
   }
 }
 
-export const checkAnswer = (trackId: string, lessonId: string, exerciseId: string, optionId: string) =>
+export const checkAnswer = (trackId: string, lessonId: string, questionId: string, answer: Answer) =>
   post(
     `${lessonPath(trackId, lessonId)}/check`,
     verdictSchema,
-    { exerciseId, optionId },
-    devOnly(async () => (await examples()).checkExample(exerciseId, optionId)),
+    { questionId, answer },
+    devOnly(async () => (await examples()).checkExample(questionId, answer)),
   )
 
-export const completeLesson = (trackId: string, lessonId: string, answers: Record<string, string>) =>
+export const completeLesson = (trackId: string, lessonId: string, answers: Record<string, Answer>) =>
   post(
     `${lessonPath(trackId, lessonId)}/complete`,
     lessonDoneSchema,

@@ -1,17 +1,18 @@
 import type {
+  Answer,
   LessonDone,
   LessonView,
   MyLearning,
   PathLesson,
+  Question,
   TrackOverview,
   TrackPath,
   Verdict,
 } from './api.js'
 
-const lessons = (
-  items: [id: string, title: string, kind: PathLesson['kind'], cases: number][],
-  states: PathLesson['state'][],
-): PathLesson[] =>
+type Row = [id: string, title: string, kind: PathLesson['kind'], cases: number]
+
+const lessons = (items: Row[], states: PathLesson['state'][]): PathLesson[] =>
   items.map(([id, title, kind, cases], index) => ({
     id,
     title,
@@ -20,36 +21,111 @@ const lessons = (
     state: states[index] ?? 'locked',
   }))
 
+const security: TrackPath = {
+  id: 'security',
+  title: 'Segurança',
+  required: true,
+  done: 2,
+  total: 28,
+  completed: false,
+  units: [
+    {
+      id: 'email',
+      title: 'E-mail que morde',
+      icon: 'envelope-simple',
+      lessons: lessons(
+        [
+          ['email-sender', 'Quem mandou de verdade', 'judge', 4],
+          ['email-urgency', 'Pressa é pista', 'choice', 3],
+          ['email-link', 'Link e login falso', 'spot', 4],
+          ['email-attachment', 'Anexo perigoso', 'spot', 3],
+          ['email-challenge', 'Desafio do dia', 'challenge', 1],
+          ['email-trophy', 'Troféu do e-mail', 'trophy', 3],
+        ],
+        ['done', 'done', 'now'],
+      ),
+    },
+    {
+      id: 'whatsapp',
+      title: 'WhatsApp e ligação',
+      icon: 'chat-circle-dots',
+      lessons: lessons(
+        [
+          ['whatsapp-boss', 'A liderança no número novo', 'chat', 3],
+          ['whatsapp-support', 'O falso suporte', 'judge', 3],
+          ['whatsapp-code', 'Código por SMS', 'chat', 3],
+          ['whatsapp-challenge', 'Desafio do dia', 'challenge', 1],
+          ['whatsapp-trophy', 'Troféu do WhatsApp', 'trophy', 3],
+        ],
+        [],
+      ),
+    },
+    {
+      id: 'account',
+      title: 'Sua conta, sua chave',
+      icon: 'password',
+      lessons: lessons(
+        [
+          ['account-password', 'Senha que aguenta', 'choice', 3],
+          ['account-2fa', 'O código de 2 fatores', 'choice', 3],
+          ['account-it', 'O falso time de tecnologia', 'chat', 3],
+          ['account-challenge', 'Desafio do dia', 'challenge', 1],
+          ['account-trophy', 'Troféu da conta', 'trophy', 3],
+        ],
+        [],
+      ),
+    },
+    {
+      id: 'data',
+      title: 'Dado é de gente',
+      icon: 'student',
+      lessons: lessons(
+        [
+          ['data-personal', 'O que é dado pessoal', 'choice', 3],
+          ['data-children', 'Dado de criança', 'judge', 3],
+          ['data-minimum', 'Só o necessário', 'spot', 2],
+          ['data-storage', 'Onde o dado mora', 'choice', 3],
+          ['data-challenge', 'Desafio do dia', 'challenge', 1],
+          ['data-trophy', 'Troféu dos dados', 'trophy', 3],
+        ],
+        [],
+      ),
+    },
+    {
+      id: 'incident',
+      title: 'Quando pedem, quando vaza',
+      icon: 'siren',
+      lessons: lessons(
+        [
+          ['incident-request', 'O titular pediu', 'chat', 2],
+          ['incident-fake-guardian', 'O falso responsável', 'chat', 2],
+          ['incident-wrong-recipient', 'Mandei para a pessoa errada', 'choice', 2],
+          ['incident-lost-device', 'Perdi o notebook', 'choice', 2],
+          ['incident-challenge', 'Desafio do dia', 'challenge', 1],
+          ['incident-trophy', 'Troféu da LGPD', 'trophy', 3],
+        ],
+        [],
+      ),
+    },
+  ],
+}
+
 const leading: TrackPath = {
   id: 'leading-conversations',
   title: 'Liderar conversas',
   required: false,
-  done: 3,
-  total: 6,
+  done: 1,
+  total: 2,
   completed: false,
   units: [
-    {
-      id: 'listening',
-      title: 'Escuta',
-      icon: 'ear',
-      lessons: lessons(
-        [
-          ['ask-first', 'Perguntar antes de responder', 'conversation', 4],
-          ['silence', 'O silêncio ajuda', 'choose', 3],
-        ],
-        ['done', 'done'],
-      ),
-    },
     {
       id: 'feedback',
       title: 'Feedback',
       icon: 'chats-circle',
       lessons: lessons(
         [
-          ['useful-feedback', 'Feedback que ajuda', 'choose', 3],
-          ['hard-feedback', 'Dar um feedback difícil', 'conversation', 5],
-          ['praise', 'Elogio específico', 'judge', 4],
-          ['follow-up', 'Combinar o próximo passo', 'challenge', 1],
+          ['hard-feedback', 'Dar um feedback difícil', 'chat', 2],
+          ['useful-feedback', 'Feedback que ajuda', 'choice', 2],
         ],
         ['done', 'now'],
       ),
@@ -57,85 +133,11 @@ const leading: TrackPath = {
   ],
 }
 
-const security: TrackPath = {
-  id: 'security',
-  title: 'Segurança',
-  required: true,
-  done: 7,
-  total: 7,
-  completed: true,
-  units: [
-    {
-      id: 'phishing',
-      title: 'E-mail falso',
-      icon: 'envelope-simple',
-      lessons: lessons(
-        [
-          ['scam-or-not', 'Golpe ou não?', 'judge', 8],
-          ['spot-the-sign', 'Ache o sinal', 'point', 4],
-          ['scammer-insists', 'O golpista insiste', 'conversation', 5],
-        ],
-        ['done', 'done', 'done'],
-      ),
-    },
-    {
-      id: 'account',
-      title: 'Sua conta',
-      icon: 'password',
-      lessons: lessons(
-        [
-          ['passwords-and-keys', 'Senha, 2FA e passkey', 'choose', 9],
-          ['turn-on-passkey', 'Ligue a passkey agora', 'challenge', 1],
-        ],
-        ['done', 'done'],
-      ),
-    },
-    {
-      id: 'student-data',
-      title: 'Dado de aluno',
-      icon: 'student',
-      lessons: lessons(
-        [
-          ['can-i-send', 'Pode mandar?', 'judge', 6],
-          ['school-asks-sheet', 'A escola pede uma planilha', 'conversation', 3],
-        ],
-        ['done', 'done'],
-      ),
-    },
-  ],
-}
-
-const everyday: TrackPath = {
-  id: 'ai-every-day',
-  title: 'IA no dia a dia',
-  required: false,
-  done: 3,
-  total: 5,
-  completed: false,
-  units: [
-    {
-      id: 'basics',
-      title: 'Primeiros passos',
-      icon: null,
-      lessons: lessons(
-        [
-          ['good-prompt', 'Um bom pedido', 'choose', 4],
-          ['check-answer', 'Confira a resposta', 'judge', 5],
-          ['what-to-paste', 'O que pode colar', 'judge', 4],
-          ['daily-task', 'Uma tarefa da semana', 'challenge', 1],
-          ['share', 'Mostre ao time', 'conversation', 3],
-        ],
-        ['done', 'done', 'done', 'now'],
-      ),
-    },
-  ],
-}
-
 export const mineExample: MyLearning = {
   streakDays: 6,
-  waiting: 0,
-  current: { trackId: leading.id, unitId: 'feedback', lessonId: 'hard-feedback' },
-  tracks: [leading, security, everyday],
+  waiting: 1,
+  current: { trackId: security.id, unitId: 'email', lessonId: 'email-link' },
+  tracks: [security, leading],
 }
 
 const overviewUnits = (path: TrackPath, progress: number[]): TrackOverview['units'] =>
@@ -149,40 +151,13 @@ const overviewUnits = (path: TrackPath, progress: number[]): TrackOverview['unit
 
 export const overviewExample: TrackOverview[] = [
   {
-    id: 'welcome',
-    title: 'Boas-vindas',
-    required: false,
-    audience: 'everyone',
-    people: 142,
-    progress: 96,
-    units: [],
-  },
-  {
     id: security.id,
     title: security.title,
     required: true,
     audience: 'everyone',
     people: 142,
-    progress: 71,
-    units: overviewUnits(security, [92, 74, 48]),
-  },
-  {
-    id: everyday.id,
-    title: everyday.title,
-    required: false,
-    audience: 'everyone',
-    people: 142,
-    progress: 58,
-    units: overviewUnits(everyday, [58]),
-  },
-  {
-    id: 'calling-schools',
-    title: 'Ligação para escola',
-    required: false,
-    audience: 'positions',
-    people: 18,
-    progress: 80,
-    units: [],
+    progress: 64,
+    units: overviewUnits(security, [92, 74, 61, 48, 35]),
   },
   {
     id: leading.id,
@@ -191,89 +166,203 @@ export const overviewExample: TrackOverview[] = [
     audience: 'leaders',
     people: 12,
     progress: 44,
-    units: overviewUnits(leading, [61, 30]),
+    units: overviewUnits(leading, [44]),
+  },
+  {
+    id: 'welcome',
+    title: 'Boas-vindas',
+    required: false,
+    audience: 'everyone',
+    people: 142,
+    progress: 0,
+    units: [],
   },
 ]
 
-const answers: Record<string, { right: string; feedback: string }> = {
-  'in-public': {
-    right: 'own-it',
-    feedback: 'Reconhecer o erro e levar a conversa para um lugar reservado abre espaço para ouvir.',
+const domain = 'example.com'
+const fake = 'example-pagamentos.com'
+
+const revealed: Question[] = [
+  {
+    id: 'fake-invoice',
+    kind: 'judge',
+    prompt: 'Chegou esse e-mail no seu trabalho. Dá para confiar?',
+    card: {
+      channel: 'email',
+      fromName: 'Financeiro Empresa',
+      fromAddress: { text: `financeiro@${fake}`, clue: 1 },
+      time: '09:12',
+      subject: 'Boleto vencido: regularize hoje',
+      body: [
+        [
+          'Olá, identificamos um boleto em aberto no seu nome. Para evitar o bloqueio do seu acesso, regularize ',
+          { text: 'até as 18h de hoje', clue: 2 },
+          '.',
+        ],
+      ],
+      attachment: { text: 'boleto_0923.html', clue: 3 },
+      button: { label: 'Ver boleto', url: `https://${fake}/boleto` },
+    },
+    answer: 'risky',
+    clues: [
+      { n: 1, text: `O endereço é ${fake}. O nosso termina em @${domain}.` },
+      { n: 2, text: 'Prazo de poucas horas, para você agir sem pensar.' },
+      { n: 3, text: 'Boleto de verdade não vem em arquivo .html.' },
+    ],
+    hint: {
+      ask: 'Como eu sei se esse boleto é de verdade?',
+      reply: [
+        'Olhe o endereço depois do @, não o nome em cima.',
+        ['O financeiro sempre escreve de ', { text: `@${domain}` }, '. Compare com o desse e-mail.'],
+      ],
+    },
   },
-  recognition: { right: 'listen', feedback: 'Perguntar antes de responder mostra que o esforço foi visto.' },
-  deadline: { right: 'ask', feedback: 'Combinar junto o prazo faz a pessoa assumir o próximo passo.' },
+  {
+    id: 'fake-login',
+    kind: 'spot',
+    prompt: 'Onde está a pista de que esse link é falso?',
+    card: {
+      channel: 'email',
+      fromName: 'Tecnologia',
+      fromAddress: `ti@${domain}`,
+      time: '11:05',
+      subject: 'Sua senha expira hoje',
+      body: ['Sua senha expira hoje. Entre no link abaixo para manter o acesso.'],
+      button: {
+        label: 'Manter minha senha',
+        url: { text: `https://${domain}.login-seguro.net`, zone: 'url', clue: 1 },
+      },
+    },
+    picks: 1,
+    answer: ['url'],
+    clues: [{ n: 1, text: `O link termina em login-seguro.net, não em ${domain}.` }],
+    hint: {
+      ask: 'O remetente parece certo. E agora?',
+      reply: ['Leia o link até o fim. O que vale é o que vem logo antes da primeira barra.'],
+    },
+  },
+  {
+    id: 'team-agenda',
+    kind: 'choice',
+    prompt: 'Qual parte do e-mail mostra quem mandou de verdade?',
+    options: ['O nome em cima', 'O endereço depois do @', 'O assunto do e-mail', 'O botão azul'],
+    answer: 1,
+    clues: [{ n: 1, text: 'O nome em cima qualquer pessoa escreve. O endereço depois do @ é o que conta.' }],
+    hint: { ask: 'Onde eu olho?', reply: ['Logo abaixo do nome tem o endereço completo.'] },
+  },
+  {
+    id: 'inbox-morning',
+    kind: 'challenge',
+    prompt: 'Marque todas as mensagens que são golpe.',
+    items: [
+      {
+        id: 'bank',
+        channel: 'sms',
+        from: 'Banco',
+        preview: 'Compra de R$ 2.390 aprovada. Não reconhece? Ligue agora.',
+        scam: true,
+        clue: 1,
+      },
+      {
+        id: 'agenda',
+        channel: 'email',
+        from: 'Helena Prado',
+        detail: `helena.prado@${domain}`,
+        subject: 'Pauta de quinta',
+        preview: 'Deixei a pauta na pasta do time.',
+        scam: false,
+        clue: 2,
+      },
+      {
+        id: 'boss',
+        channel: 'whatsapp',
+        from: 'Número novo',
+        preview: 'Oi, é a sua liderança. Preciso de um favor rápido, me responde aqui.',
+        scam: true,
+        clue: 3,
+      },
+    ],
+    clues: [
+      { n: 1, text: 'Banco não pede para ligar para um número que veio na mensagem.' },
+      { n: 2, text: 'Endereço da empresa e assunto do trabalho.', tone: 'safe' },
+      { n: 3, text: 'Número novo com pressa: confirme pelo número antigo.' },
+    ],
+    hint: { ask: 'Por onde eu começo?', reply: ['Procure pressa, número novo e endereço estranho.'] },
+  },
+]
+
+const hiddenKeys = new Set(['answer', 'clues', 'clue', 'scam', 'rightTitle', 'wrongTitle'])
+
+function hide(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(hide)
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(
+      Object.entries(value)
+        .filter(([key]) => !hiddenKeys.has(key))
+        .map(([key, item]) => [key, hide(item)]),
+    )
+  }
+  return value
 }
 
 export const lessonExample: LessonView = {
-  track: { id: leading.id, title: leading.title },
-  unit: { id: 'feedback', title: 'Feedback', number: 2 },
+  track: { id: security.id, title: security.title },
+  unit: { id: 'email', title: 'E-mail que morde', number: 1, framing: 'scam' },
   lesson: {
-    id: 'hard-feedback',
-    title: 'Dar um feedback difícil',
-    kind: 'conversation',
-    exercises: [
-      {
-        id: 'in-public',
-        prompt: 'O que você responde?',
-        from: { name: 'Pessoa do time' },
-        body: 'Achei injusto você falar da minha meta na frente do time.',
-        options: [
-          { id: 'dismiss', text: 'Era só um exemplo, não leve para o lado pessoal.' },
-          { id: 'own-it', text: 'Você tem razão. Vamos falar disso a sós agora?' },
-          { id: 'same-goal', text: 'A meta é a mesma para todo mundo.' },
-        ],
-      },
-      {
-        id: 'recognition',
-        prompt: 'O que você responde?',
-        from: { name: 'Pessoa do time' },
-        body: 'Eu me esforcei muito nessa entrega e ninguém reconheceu.',
-        options: [
-          { id: 'job', text: 'Faz parte do trabalho.' },
-          { id: 'listen', text: 'Me conta o que deu mais trabalho. Quero entender e reconhecer isso.' },
-          { id: 'later', text: 'Na próxima, eu reconheço.' },
-        ],
-      },
-      {
-        id: 'deadline',
-        prompt: 'O que você responde?',
-        from: { name: 'Pessoa do time' },
-        body: 'Então o que você espera que eu faça diferente?',
-        options: [
-          { id: 'everything', text: 'Tudo. Você precisa melhorar bastante.' },
-          { id: 'ask', text: 'Vamos escolher juntos uma coisa para mudar até a próxima conversa?' },
-          { id: 'think', text: 'Pense e me diga depois.' },
-        ],
-      },
-    ],
+    id: 'email-link',
+    title: 'Link e login falso',
+    kind: 'spot',
+    tip: 'Antes de clicar, veja para onde o link leva.',
+    questions: revealed.map((question) => hide(question) as Question),
   },
+  contacts: { report: `seguranca@${domain}`, privacy: `privacidade@${domain}` },
 }
 
-export function checkExample(exerciseId: string, optionId: string): Verdict {
-  const answer = answers[exerciseId]
-  return {
-    correct: answer?.right === optionId,
-    feedback: answer?.feedback ?? null,
-    rightOptionIds: answer ? [answer.right] : [],
+const sameSet = (left: readonly string[], right: readonly string[]) =>
+  new Set(left).size === new Set(right).size && left.every((value) => right.includes(value))
+
+function isRight(question: Question, answer: Answer): boolean {
+  switch (question.kind) {
+    case 'judge':
+      return answer.verdict === question.answer
+    case 'choice':
+    case 'chat':
+      return answer.option === question.answer
+    case 'spot':
+      return sameSet(answer.zones, question.answer ?? [])
+    case 'challenge':
+      return sameSet(
+        answer.items,
+        question.items.filter((item) => item.scam).map((item) => item.id),
+      )
   }
 }
 
+export function checkExample(questionId: string, answer: Answer): Verdict {
+  const question = revealed.find((item) => item.id === questionId) ?? revealed[0]
+  return { correct: isRight(question, answer), question }
+}
+
+export const exampleQuestion = (questionId: string): Question | undefined =>
+  revealed.find((item) => item.id === questionId)
+
 export const doneExample: LessonDone = {
   track: {
-    ...leading,
-    done: 4,
-    units: [
-      leading.units[0],
-      {
-        ...leading.units[1],
-        lessons: leading.units[1].lessons.map((lesson, index) => ({
-          ...lesson,
-          state: index < 2 ? 'done' : index === 2 ? 'now' : 'locked',
-        })),
-      },
-    ],
+    ...security,
+    done: 3,
+    units: security.units.map((unit, index) =>
+      index === 0
+        ? {
+            ...unit,
+            lessons: unit.lessons.map((lesson, position) => ({
+              ...lesson,
+              state: position < 3 ? 'done' : position === 3 ? 'now' : 'locked',
+            })),
+          }
+        : unit,
+    ),
   },
   trackCompleted: false,
   streakDays: 7,
-  next: { trackId: leading.id, unitId: 'feedback', lessonId: 'praise' },
+  next: { trackId: security.id, unitId: 'email', lessonId: 'email-attachment' },
 }
