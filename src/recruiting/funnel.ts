@@ -9,6 +9,7 @@ import {
   logFailure,
   type RecruitingContext,
   RecruitingError,
+  viewerReader,
 } from './context.js'
 import { messagePrompt, messageSystem } from './prompts.js'
 import type { Application, ApplicationEvent, OpeningDraft } from './types.js'
@@ -224,9 +225,15 @@ export class FunnelService {
     })
     for (const application of chosen) {
       const body = application.feedback as string
+      const to = await store.readCandidateContact(
+        viewerReader(viewer, 'candidate_feedback'),
+        application.candidateId,
+        'email',
+      )
+      if (!to) throw new RecruitingError('invalid_state', 'the candidate has no e-mail')
       const { externalId } = await messenger.send({
         channel: 'email',
-        to: application.candidate.email,
+        to,
         subject: opening.title,
         body,
         senderId: opening.requestedBy,

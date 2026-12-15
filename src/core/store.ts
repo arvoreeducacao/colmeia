@@ -1,7 +1,10 @@
 import { randomUUID } from 'node:crypto'
 import type { Pool } from '../db/pool.js'
+import { envelopeKeyId, type FieldVault, type SealedRef } from '../security/vault.js'
 import { CoreEventBus } from './events.js'
+import { FieldReadDenied, personFieldTier, UnknownField } from './fields.js'
 import { chainAbove, directReports, isLeaderOf, type ReportingLines } from './org.js'
+import { canRead } from './policy.js'
 import { visibleEvents } from './timeline.js'
 import {
   type Person,
@@ -69,7 +72,10 @@ export type PeopleFilter = { teamId?: string; status?: PersonStatus }
 export class CoreStore {
   readonly events = new CoreEventBus()
 
-  constructor(private readonly pool: Pool) {}
+  constructor(
+    private readonly pool: Pool,
+    private readonly vault?: FieldVault,
+  ) {}
 
   async upsertPosition(input: Position): Promise<Position> {
     const position = positionSchema.parse(input)
@@ -136,6 +142,26 @@ export class CoreStore {
     return rows.map(personFromRow)
   }
 
+  async listTeams(): Promise<Team[]> {
+    const { rows } = await this.pool.query<{
+      id: string
+      name: string
+      parent_id: string | null
+      lead_id: string | null
+    }>('SELECT id, name, parent_id, lead_id FROM teams ORDER BY name, id')
+    return rows.map((row) => ({ id: row.id, name: row.name, parentId: row.parent_id, leadId: row.lead_id }))
+  }
+
+  async listPositions(): Promise<Position[]> {
+    const { rows } = await this.pool.query<{
+      id: string
+      title: string
+      level: string | null
+      track: Position['track']
+    }>('SELECT id, title, level, track FROM positions ORDER BY title, id')
+    return rows.map((row) => ({ id: row.id, title: row.title, level: row.level, track: row.track }))
+  }
+
   async reportingLines(): Promise<ReportingLines> {
     const { rows } = await this.pool.query<{ id: string; leader_id: string | null }>(
       'SELECT id, leader_id FROM people',
@@ -190,5 +216,48 @@ export class CoreStore {
       [personId],
     )
     return visibleEvents(viewer, personId, rows.map(eventFromRow), await this.reportingLines())
+  }
+
+  async writeField(personId: string, field: string, value: string | null): Promise<void> {
+    const ref = this.fieldRef(personId, field)
+    if (value === null) {
+      await this.pool.query('DELETE FROM person_fields WHERE person_id = $1 AND field = $2', [
+        personId,
+        field,
+      ])
+      return
+    }
+    const sealed = await this.requireVault().sealBytes(ref, value)
+    await this.pool.query(
+      `INSERT INTO person_fields (person_id, field, tier, key_id, ciphertext) VALUES ($1, $2, $3, $4, $5)
+       ON CONFLICT (person_id, field) DO UPDATE SET tier = $3, key_id = $4, ciphertext = $5, updated_at = now()`,
+      [personId, field, ref.tier, envelopeKeyId(sealed), sealed],
+    )
+  }
+
+  async readField(viewer: Viewer, personId: string, field: string, purpose: string): Promise<string | null> {
+    const ref = this.fieldRef(personId, field)
+    const vault = this.requireVault()
+    const reader = { personId: viewer.personId, purpose }
+    if (!canRead(viewer, personId, ref.tier, await this.reportingLines())) {
+      await vault.denied(reader, ref)
+      throw new FieldReadDenied(field)
+    }
+    const { rows } = await this.pool.query<{ ciphertext: Buffer }>(
+      'SELECT ciphertext FROM person_fields WHERE person_id = $1 AND field = $2',
+      [personId, field],
+    )
+    return rows[0] ? vault.readOne(reader, { ...ref, sealed: rows[0].ciphertext }) : null
+  }
+
+  private fieldRef(personId: string, field: string): SealedRef {
+    const tier = personFieldTier(field)
+    if (!tier) throw new UnknownField(field)
+    return { subject: { kind: 'person', id: personId }, field, tier }
+  }
+
+  private requireVault(): FieldVault {
+    if (!this.vault) throw new Error('field encryption is not configured')
+    return this.vault
   }
 }

@@ -2,6 +2,7 @@ import { runAgentStep } from '../agents/actions.js'
 import type { Stage } from '../flows/types.js'
 import {
   AGENT,
+  agentReader,
   type LoadedApplication,
   logFailure,
   type RecruitingContext,
@@ -85,6 +86,11 @@ export class ScreeningService {
     const earlierDecisions = (await store.rejectionReasons(await this.ctx.chainOf(opening))).map(
       (r) => `${r.byPerson ? 'a person' : 'the agent'} rejected at ${r.stage}: ${r.reason}`,
     )
+    const content = await store.readApplicationContent(agentReader('screening'), application.id, [
+      'resumeText',
+      'assessmentAnswer',
+    ])
+    if (!content) throw new RecruitingError('not_found', 'application not found')
     const result = await runAgentStep(gateway, actions, {
       agent: AGENT,
       action: 'screening',
@@ -97,8 +103,8 @@ export class ScreeningService {
           draft: opening.draft,
           minScore,
           city: candidate.city,
-          resumeText: application.resumeText,
-          answer: application.assessmentAnswer,
+          resumeText: content.resumeText,
+          answer: content.assessmentAnswer,
           earlierDecisions,
           lessons: await this.ctx.lessons(opening, 'screening'),
         }),

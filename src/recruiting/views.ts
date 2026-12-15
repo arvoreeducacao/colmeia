@@ -4,7 +4,7 @@ import type { Viewer } from '../core/types.js'
 import { canAct, isPeopleTeam } from '../flows/policy.js'
 import { recruitingTemplate } from '../flows/recruiting.js'
 import type { Stage, StepOwner } from '../flows/types.js'
-import { firstName, RecruitingError } from './context.js'
+import { firstName, RecruitingError, viewerReader } from './context.js'
 import { isUndoable } from './funnel.js'
 import type { RecruitingServices } from './services.js'
 import { formatLocal } from './slots.js'
@@ -436,11 +436,13 @@ export class RecruitingViews {
 
   async application(viewer: Viewer, id: string) {
     const { application, opening, candidate } = await this.ctx.requireApplication(viewer, id)
-    const [{ partner }, subject, messages, interviews] = await Promise.all([
+    const reader = viewerReader(viewer, 'application_page')
+    const [{ partner }, subject, messages, interviews, content] = await Promise.all([
       this.cast(opening),
       this.ctx.subjectOf(opening, viewer),
-      this.store.listMessages(id),
+      this.store.listMessages(reader, id),
       this.store.listInterviews(id),
+      this.store.readApplicationContent(reader, id, ['assessmentAnswer']),
     ])
     const scheduled = interviews.filter((interview) => interview.status === 'scheduled')
     const interviewers = await this.people(scheduled.flatMap((interview) => interview.interviewerIds))
@@ -509,12 +511,12 @@ export class RecruitingViews {
         : null,
       evidence: {
         calls: [],
-        assessment: application.assessmentAnswer
+        assessment: content?.assessmentAnswer
           ? {
               name: assessmentStage?.name ?? 'Prova',
               score: application.score,
               durationMinutes: null,
-              answer: application.assessmentAnswer,
+              answer: content.assessmentAnswer,
               conversation: [],
             }
           : null,

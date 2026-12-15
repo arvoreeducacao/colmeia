@@ -11,7 +11,7 @@ All ids are UUID strings. Dates are ISO 8601 strings in UTC; calendar dates (`YY
 | `Person` | `id`, `name`, `preferredName`, `workEmail`, `positionId`, `teamId`, `leaderId`, `status`, `startDate`, `endDate` | `status`: `candidate_hired`, `onboarding`, `active`, `on_leave`, `offboarded`. All fields are tier `general`. |
 | `Team` | `id`, `name`, `parentId`, `leadId` | A tree. `leadId` is a `Person`. |
 | `Position` | `id`, `title`, `level`, `track` | `track`: `individual` or `leadership`. |
-| `PersonField` | `personId`, `field`, `tier`, `value` | Every field above `general`. Encrypted at rest. Read only through `readField`. |
+| `PersonField` | `personId`, `field`, `tier`, `value` | Every field above `general`. Encrypted at rest. Read only through `readField`. The fields and their tiers are listed in `src/core/fields.ts`; a new field is a contract change. |
 | `TimelineEvent` | `id`, `personId`, `type`, `occurredAt`, `source`, `tier`, `summary`, `ref` | Append only. `summary` is short text in Portuguese for the screen; `ref` points to the module record. |
 | `Viewer` | `personId`, `roles` | `roles`: `employee`, `people_team`, `payroll`, `listening_recipient`, `admin`. Leadership is not a role: it comes from the reporting line. |
 
@@ -27,14 +27,28 @@ All functions live on `CoreStore` (`src/core/store.ts`); the pure helpers in `sr
 | `chainAbove(personId)` | everyone | leaders from the closest up |
 | `isLeaderOf(leaderId, personId)` | everyone | true when `leaderId` is anywhere above `personId` |
 | `canRead(viewer, subjectId, tier, org)` | everyone | the access decision, pure |
-| `readField(viewer, personId, field, purpose)` | everyone | the value, after `canRead` and the read audit |
+| `listTeams()`, `listPositions()` | everyone | `Team[]`, `Position[]` |
+| `readField(viewer, personId, field, purpose)` | everyone | the value or `null`, after `canRead` and the read audit; throws `FieldReadDenied` (and records the denied attempt) or `UnknownField` |
+| `writeField(personId, field, value)` | importers and flows that change people | seals the value with the key of the field tier; `null` removes the field |
 | `upsertPerson(person)`, `upsertTeam(team)`, `upsertPosition(position)` | importers and flows that change people | the stored entity; emits `person.*` and `team.updated` |
 | `appendEvent(event)` | modules that create history | the stored `TimelineEvent`; the same `id` twice is stored once |
 | `listEvents(viewer, personId)` | `profile` and agents | the events the viewer can read |
 
+## Field encryption and the read audit
+
+`src/security` seals every value above `general` before it reaches the database and records every read.
+
+- Envelope encryption: each value is sealed with AES-256-GCM under a data key, and the data key is wrapped by the key of the tier in the key management service. The sealed value carries the wrapped data key and is bound to its subject, field and tier, so it cannot be moved to another row.
+- `FieldVault.seal(ref, value)` seals; `FieldVault.read(reader, items)` decrypts and writes one `read_audit` row per subject and field it decrypted; `FieldVault.denied(reader, ref)` records a refused read. Empty values are not decrypted and not recorded.
+- A reader is a person (`{ personId, purpose }`) or an agent (`{ agent, purpose }`). The purpose names the screen or the agent call, for example `person_page`, `application_record` or `screening`.
+- `read_audit` keeps `viewer_id` or `agent`, `subject_kind` (`person` or `candidate`), `subject_id`, `field`, `tier`, `purpose`, `allowed` and `read_at`.
+- Lookups by a sealed value use a blind index (`FieldVault.index(field, value)`), an HMAC whose key is itself sealed in `security_keys`.
+- Modules never decrypt on their own: person fields go through `readField`, and a module that stores a sealed value of its own reads it only through `FieldVault.read`.
+- The time module keeps leaves (tier `health`) and punches only in memory today. When it stores them, it seals them through `FieldVault` and reads them with a reader.
+
 ## Signed-in viewer
 
-Every route under `/api` runs behind `requireViewer` (`src/auth/middleware.ts`) and reads the `Viewer` with `c.get('viewer')`. Anyone with a verified email in the company domains can sign in. The first sign-in registers the person as `active`, without team or leader, until the people base is imported; an offboarded person cannot sign in. Roles come from `person_roles`, and `ROLE_GRANTS` adds roles to listed emails at sign-in. `GET /api/me` returns the person and the roles.
+Every route under `/api` runs behind `requireViewer` (`src/auth/middleware.ts`) and reads the `Viewer` with `c.get('viewer')`. Anyone with a verified email in the company domains can sign in. The first sign-in registers the person as `active`, without team or leader, until the people base is imported; an offboarded person cannot sign in. Roles come from `person_roles`, and `ROLE_GRANTS` adds roles to listed emails at sign-in. `GET /api/me` returns the person and the roles. `/api/profile/*` serves the profile module with `CoreStore` as its source, so the person page reads fields through `readField`.
 
 ## Timeline event types
 
@@ -74,4 +88,5 @@ Core emits these in process. Listeners must be idempotent.
 - The tables `recruiting_*`, `flow_*` and `agent_actions` belong to recruiting, flows and agents. Other modules use the routes above, never the tables.
 - `recruiting_mailboxes` keeps, per person of the people team who connected Gmail, the refresh token encrypted with `RECRUITING_TOKEN_KEY` (AES-256-GCM). Only the recruiting module decrypts it, the API never returns it, and the person can disconnect, which deletes the row.
 - `/hooks/whatsapp` is the only public path besides `/public`; it accepts only Meta webhooks signed with the app secret.
-- Candidate contact data, resumes and assessment answers are personal data. Until field encryption (#2) lands they stay in recruiting tables and leave the module only through the routes above, to the people team and the leaders of the opening.
+- Candidate e-mail, phone, resume, assessment answer and the messages with the candidate are tier `personal` and sealed at rest. The candidate name and city stay `general`, like the name of an employee. Candidates are found by the blind index of the e-mail and of the last eight digits of the phone.
+- `RecruitingStore` decrypts these values only in `readCandidateContact`, `readApplicationContent`, `listMessages` and `activeApplicationIdsByContact`, each with a reader; `Application` and `Candidate` carry no sealed value. They leave the module only through the routes above, to the people team and the leaders of the opening.

@@ -7,6 +7,7 @@ import { authRoutes } from '../auth/routes.js'
 import type { SessionStore } from '../auth/sessions.js'
 import type { Config } from '../config.js'
 import type { CoreStore } from '../core/store.js'
+import { createProfileApi } from '../profile/api.js'
 import type { RecruitingModule } from '../recruiting/index.js'
 
 export type AppDeps = {
@@ -26,6 +27,7 @@ function apiRoutes({ core, sessions, recruiting }: AppDeps): Hono<AuthEnv> {
     const person = await core.getPerson(viewer.personId)
     return c.json({ person, roles: viewer.roles })
   })
+  api.route('/profile', createProfileApi({ source: core }))
   if (recruiting) api.route('/recruiting', recruiting.routes)
   return api
 }

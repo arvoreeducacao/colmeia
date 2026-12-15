@@ -114,19 +114,20 @@ export type ScreeningResult = z.infer<typeof screeningResultSchema>
 export const candidateSchema = z.object({
   id: z.uuid(),
   name: z.string(),
-  email: z.string(),
-  phone: z.string().nullable(),
   city: z.string().nullable(),
+  hasPhone: z.boolean(),
 })
 export type Candidate = z.infer<typeof candidateSchema>
+
+export type CandidateContactField = 'email' | 'phone'
+
+export type NewCandidate = { name: string; email: string; phone: string | null; city: string | null }
 
 export type Application = {
   id: string
   openingId: string
   candidateId: string
   source: string
-  resumeText: string
-  assessmentAnswer: string
   stage: string
   status: ApplicationStatus
   screenedAt: string | null
@@ -141,6 +142,8 @@ export type Application = {
   createdAt: string
   updatedAt: string
 }
+
+export type ApplicationContent = { resumeText: string; assessmentAnswer: string }
 
 export type ApplicationEvent = {
   id: string

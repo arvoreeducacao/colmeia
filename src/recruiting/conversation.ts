@@ -2,9 +2,10 @@ import { z } from 'zod'
 import { runAgentStep } from '../agents/actions.js'
 import type { Viewer } from '../core/types.js'
 import type { Stage } from '../flows/types.js'
-import { phoneDigits, samePhone } from './channels/whatsapp.js'
+import { samePhone } from './channels/whatsapp.js'
 import {
   AGENT,
+  agentReader,
   firstName,
   type LoadedApplication,
   logFailure,
@@ -81,12 +82,13 @@ export class ConversationService {
   }): Promise<string | null> {
     const { store } = this.ctx.deps
     if (await store.hasMessage(input.externalId)) return null
+    const reader = agentReader('inbound_match')
     const found =
       input.channel === 'email'
-        ? await store.activeApplicationIdsByContact({ email: input.from })
-        : (
-            await store.activeApplicationIdsByContact({ phoneTail: phoneDigits(input.from).slice(-8) })
-          ).filter((row) => row.phone !== null && samePhone(row.phone, input.from))
+        ? await store.activeApplicationIdsByContact(reader, { email: input.from })
+        : (await store.activeApplicationIdsByContact(reader, { phone: input.from })).filter(
+            (row) => row.phone !== null && samePhone(row.phone, input.from),
+          )
     const target = found[0]
     if (!target) return null
     await this.receiveMessage(target.id, input)
@@ -120,7 +122,13 @@ export class ConversationService {
     text: string,
   ): Promise<void> {
     const { store, messenger } = this.ctx.deps
-    const channel = candidate.phone ? 'whatsapp' : 'email'
+    const channel = candidate.hasPhone ? 'whatsapp' : 'email'
+    const to = await store.readCandidateContact(
+      agentReader('message_candidate'),
+      candidate.id,
+      channel === 'whatsapp' ? 'phone' : 'email',
+    )
+    if (!to) throw new RecruitingError('invalid_state', 'the candidate has no contact for this channel')
     const windowOpen = history.some(
       (m) =>
         m.channel === 'whatsapp' &&
@@ -133,7 +141,7 @@ export class ConversationService {
     const lastEmail = history.findLast((m) => m.channel === 'email' && m.direction === 'outbound')
     const { externalId } = await messenger.send({
       channel,
-      to: channel === 'whatsapp' ? (candidate.phone as string) : candidate.email,
+      to,
       subject: opening.title,
       body,
       template: template?.template,
@@ -153,8 +161,8 @@ export class ConversationService {
     const { store, gateway, actions } = this.ctx.deps
     const { application, opening, candidate } = loaded
     const stage = this.ctx.stageOf(opening, application.stage)
-    const channel = candidate.phone ? 'whatsapp' : 'email'
-    const history = await store.listMessages(application.id)
+    const channel = candidate.hasPhone ? 'whatsapp' : 'email'
+    const history = await store.listMessages(agentReader('conversation'), application.id)
     const lessons = await this.ctx.lessons(opening, 'conversation')
     const output = await runAgentStep(gateway, actions, {
       agent: AGENT,
@@ -289,6 +297,11 @@ export class ConversationService {
     const wanted = input.startsAt ? Date.parse(input.startsAt) : null
     const slot = wanted === null ? slots[0] : slots.find((s) => Date.parse(s.startsAt) === wanted)
     if (!slot) throw new RecruitingError('no_slot', 'no free time for everyone at that time')
+    const guestEmail = await store.readCandidateContact(
+      agentReader('schedule_interview'),
+      candidate.id,
+      'email',
+    )
     const { eventId } = await calendar.createEvent({
       title: `${stage.name} · ${opening.title} · ${candidate.name}`,
       description: application.screening?.summary ?? opening.title,
@@ -296,7 +309,7 @@ export class ConversationService {
       endsAt: slot.endsAt,
       organizerPersonId: opening.requestedBy,
       attendeePersonIds: interviewers,
-      guestEmails: [candidate.email],
+      guestEmails: guestEmail ? [guestEmail] : [],
     })
     const interview = await store.addInterview({
       applicationId: application.id,
@@ -308,7 +321,11 @@ export class ConversationService {
     })
     const when = formatLocal(slot.startsAt, this.ctx.hours)
     const body = `Oi, ${firstName(candidate.name)}! Marcamos a etapa ${stage.name} da vaga ${opening.title} para ${when}. O convite com o link chegou no seu e-mail. Se o horário não der, responda esta mensagem.`
-    await this.deliver({ application, opening, candidate }, await store.listMessages(application.id), body)
+    await this.deliver(
+      { application, opening, candidate },
+      await store.listMessages(agentReader('message_candidate'), application.id),
+      body,
+    )
     await this.ctx.event(
       application.id,
       actorId,

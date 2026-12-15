@@ -6,6 +6,7 @@ import { canAct, canFollow, type FlowSubject, isPeopleTeam } from '../flows/poli
 import { recruitingTemplate } from '../flows/recruiting.js'
 import type { FlowStore } from '../flows/store.js'
 import type { Stage, StepOwner } from '../flows/types.js'
+import type { Reader } from '../security/audit.js'
 import type { Calendar, CandidateMessenger } from './ports.js'
 import { defaultWorkingHours, type WorkingHours } from './slots.js'
 import type { RecruitingStore } from './store.js'
@@ -35,6 +36,13 @@ export type RecruitingDeps = {
 
 export const AGENT = 'recruiting'
 export const FLOW = recruitingTemplate.key
+
+export const agentReader = (purpose: string): Reader => ({ agent: AGENT, purpose })
+
+export const viewerReader = (viewer: Viewer, purpose: string): Reader => ({
+  personId: viewer.personId,
+  purpose,
+})
 
 export const firstName = (name: string) => name.trim().split(/\s+/)[0] ?? name
 

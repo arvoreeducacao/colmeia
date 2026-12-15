@@ -9,7 +9,7 @@ import type { Viewer } from '../core/types.js'
 import { canAct, isPeopleTeam } from '../flows/policy.js'
 import { recruitingTemplate } from '../flows/recruiting.js'
 import { inboundMessages, signatureIsValid, type WhatsAppConfig, WhatsAppError } from './channels/whatsapp.js'
-import { RecruitingError } from './context.js'
+import { RecruitingError, viewerReader } from './context.js'
 import { CalendarUnavailableError, ChannelUnavailableError } from './ports.js'
 import type { RecruitingServices } from './services.js'
 import type { RecruitingStore, StageCount } from './store.js'
@@ -317,21 +317,25 @@ export function createRecruitingApi({ services, store, core, views }: Recruiting
       viewerOf(c),
       c.req.param('id'),
     )
-    const [events, messages, interviews] = await Promise.all([
+    const reader = viewerReader(viewerOf(c), 'application_record')
+    const [events, messages, interviews, content, email, phone] = await Promise.all([
       store.listEvents(application.id),
-      store.listMessages(application.id),
+      store.listMessages(reader, application.id),
       store.listInterviews(application.id),
+      store.readApplicationContent(reader, application.id, ['resumeText', 'assessmentAnswer']),
+      store.readCandidateContact(reader, candidate.id, 'email'),
+      store.readCandidateContact(reader, candidate.id, 'phone'),
     ])
     const names = await people(events.map((e) => e.actorId))
     return c.json({
       application: {
         ...applicationCard({ ...application, candidate }),
-        resumeText: application.resumeText,
-        assessmentAnswer: application.assessmentAnswer,
+        resumeText: content?.resumeText ?? null,
+        assessmentAnswer: content?.assessmentAnswer ?? null,
         screening: application.screening,
         feedback: application.feedback,
       },
-      candidate,
+      candidate: { id: candidate.id, name: candidate.name, email, phone, city: candidate.city },
       opening: { id: opening.id, title: opening.title, slug: opening.slug, stages: opening.stages },
       events: events.map((event) => ({
         ...event,
