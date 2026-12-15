@@ -1,5 +1,8 @@
 import type { Hono } from 'hono'
+import type { ModelGateway } from '../agents/gateway.js'
 import type { AuthEnv } from '../auth/middleware.js'
+import { SecurityAgent } from './agent/agent.js'
+import { createSecurityAgentRoutes } from './agent/routes.js'
 import type { LearningConfig } from './config.js'
 import { orgFrom } from './curriculum/index.js'
 import type { LearningPeopleSource, TimelineWriter } from './ports.js'
@@ -13,12 +16,15 @@ export type LearningModuleDeps = {
   timeline: TimelineWriter
   config?: Partial<LearningConfig>
   repository?: LearningRepository
+  gateway?: ModelGateway
+  securityTechEmails?: readonly string[]
   now?: () => Date
 }
 
 export type LearningModule = {
   routes: Hono<AuthEnv>
   service: LearningService
+  agent: SecurityAgent
 }
 
 export function createLearningModule(deps: LearningModuleDeps): LearningModule {
@@ -38,5 +44,15 @@ export function createLearningModule(deps: LearningModuleDeps): LearningModule {
     organization: org.name,
     now: deps.now,
   })
-  return { routes: createLearningRoutes(service), service }
+  const agent = new SecurityAgent({
+    people: deps.people,
+    gateway: deps.gateway,
+    orgDomain: org.domain,
+    reportEmail: org.reportEmail || null,
+    techEmails: deps.securityTechEmails ?? [],
+    now: deps.now,
+  })
+  const routes = createLearningRoutes(service)
+  routes.route('/agent', createSecurityAgentRoutes(agent))
+  return { routes, service, agent }
 }
