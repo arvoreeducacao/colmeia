@@ -6,6 +6,7 @@ import { addDays, eachDate, localDate } from '../clock.js'
 import { holidaysBetween } from '../holidays.js'
 import type { PeopleDirectory, TimelineWriter } from '../ports.js'
 import type { TimeClockRepository } from '../repository.js'
+import { canSeePersonTimeOff, timeOffBackOffice } from './access.js'
 import type { TimeOffRepository } from './repository.js'
 import {
   type CltIssue,
@@ -93,8 +94,21 @@ export type Board = {
   stats: { approvedInWindow: number; pendingToDecide: number; balancesDueSoon: number; teamSize: number }
 }
 
+export type PersonTimeOff = {
+  personId: string
+  requests: {
+    id: string
+    kind: TimeOffKind
+    status: 'pending' | 'approved'
+    startDate: string
+    endDate: string
+    days: number
+  }[]
+  periods: VacationPeriod[]
+}
+
 const activeStatuses = new Set<Person['status']>(['active', 'on_leave', 'onboarding'])
-const backOfficeRoles = ['people_team', 'payroll'] as const
+const backOfficeRoles = timeOffBackOffice
 const maxVacationDays = 30
 const balanceHorizonDays = 90
 const leaveHorizonDays = 365
@@ -461,8 +475,37 @@ export class TimeOffService {
   }
 
   async mine(viewer: Viewer): Promise<{ requests: TimeOff[]; periods: VacationPeriod[] }> {
-    const requests = await this.deps.repository.listForPeople([viewer.personId])
-    const person = (await this.deps.people.listPeople()).find((p) => p.id === viewer.personId)
+    return this.summary(viewer.personId)
+  }
+
+  async ofPerson(viewer: Viewer, personId: string): Promise<PersonTimeOff> {
+    const lines = await this.deps.people.reportingLines()
+    if (!lines.has(personId)) throw new TimeOffError('not_found')
+    if (!canSeePersonTimeOff(viewer, personId, lines)) throw new TimeOffError('forbidden')
+    const { requests, periods } = await this.summary(personId)
+    return {
+      personId,
+      requests: requests.flatMap((item) =>
+        item.status === 'pending' || item.status === 'approved'
+          ? [
+              {
+                id: item.id,
+                kind: item.kind,
+                status: item.status,
+                startDate: item.startDate,
+                endDate: item.endDate,
+                days: calendarDays(item),
+              },
+            ]
+          : [],
+      ),
+      periods,
+    }
+  }
+
+  private async summary(personId: string): Promise<{ requests: TimeOff[]; periods: VacationPeriod[] }> {
+    const requests = await this.deps.repository.listForPeople([personId])
+    const person = (await this.deps.people.listPeople()).find((p) => p.id === personId)
     const taken = requests.filter((item) => item.kind === 'vacation' && item.status === 'approved')
     const today = this.today()
     return {

@@ -54,6 +54,10 @@ export function createTimeOffRoutes(service: TimeOffService): Hono<AuthEnv> {
 
   app.get('/me', async (c) => c.json(await service.mine(c.get('viewer'))))
 
+  app.get('/people/:personId', async (c) =>
+    c.json(await service.ofPerson(c.get('viewer'), c.req.param('personId'))),
+  )
+
   app.post('/requests', async (c) => {
     const input = await body(c, requestBody)
     if (!input) return c.json({ error: 'invalid_body' }, 400)

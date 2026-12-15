@@ -294,6 +294,64 @@ describe('my time off', () => {
   })
 })
 
+describe('time off of one person', () => {
+  it('shows a leader above the pending and approved time off of the person and the open periods', async () => {
+    const { service } = setup()
+    const pending = await service.request(analyst, {
+      kind: 'vacation',
+      startDate: '2027-01-04',
+      endDate: '2027-01-08',
+    })
+    const approved = await service.request(analyst, {
+      kind: 'day_off',
+      startDate: '2026-12-24',
+      endDate: '2026-12-24',
+    })
+    await service.decide(manager, approved.id, { approve: true })
+    const declined = await service.request(analyst, {
+      kind: 'day_off',
+      startDate: '2027-02-01',
+      endDate: '2027-02-01',
+    })
+    await service.decide(manager, declined.id, { approve: false })
+    const ceo = as(people.ceo)
+    const seen = await service.ofPerson(ceo, people.analyst)
+    expect(seen.personId).toBe(people.analyst)
+    expect(seen.requests).toEqual([
+      {
+        id: pending.id,
+        kind: 'vacation',
+        status: 'pending',
+        startDate: '2027-01-04',
+        endDate: '2027-01-08',
+        days: 5,
+      },
+      {
+        id: approved.id,
+        kind: 'day_off',
+        status: 'approved',
+        startDate: '2026-12-24',
+        endDate: '2026-12-24',
+        days: 1,
+      },
+    ])
+    expect(seen.periods).toEqual([
+      expect.objectContaining({ acquiredFrom: '2025-02-10', deadline: '2027-02-09', remainingDays: 30 }),
+    ])
+    expect(Object.keys(seen.requests[0] ?? {})).not.toContain('requestedBy')
+  })
+
+  it('lets the person and the back office see it, and refuses a peer or an unknown person', async () => {
+    const { service } = setup()
+    expect(await code(service.ofPerson(analyst, people.analyst))).toBe('ok')
+    expect(await code(service.ofPerson(peopleTeam, people.analyst))).toBe('ok')
+    expect(await code(service.ofPerson(payroll, people.analyst))).toBe('ok')
+    expect(await code(service.ofPerson(peer, people.analyst))).toBe('forbidden')
+    expect(await code(service.ofPerson(analyst, people.manager))).toBe('forbidden')
+    expect(await code(service.ofPerson(manager, people.director))).toBe('not_found')
+  })
+})
+
 describe('payroll export', () => {
   it('writes approved time off as csv for the back office only', async () => {
     const { service } = setup()

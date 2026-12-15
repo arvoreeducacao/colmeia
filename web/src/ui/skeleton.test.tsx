@@ -35,6 +35,11 @@ describe('Skeleton', () => {
     expect(html.match(/class="sk-card"/g)).toHaveLength(4)
   })
 
+  it('draws one bone line per expected list row', () => {
+    const html = renderToStaticMarkup(<Skeleton shape="list" label="Carregando" rows={2} />)
+    expect(html.match(/class="sk-list-row"/g)).toHaveLength(2)
+  })
+
   it('keeps the visible text out of the skeleton so only the label is read', () => {
     const html = renderToStaticMarkup(<Skeleton shape="person" label="Carregando a pessoa" />)
     const visible = html.replace(/<span class="e-visually-hidden">[^<]*<\/span>/, '').replace(/<[^>]+>/g, '')

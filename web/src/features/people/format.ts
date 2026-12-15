@@ -1,4 +1,4 @@
-import { plural } from '../../i18n/format.js'
+import { formatCalendarDate, plural } from '../../i18n/format.js'
 import { messages } from './messages.js'
 
 const text = messages.person
@@ -24,4 +24,11 @@ export function localToday(): string {
   const month = String(now.getMonth() + 1).padStart(2, '0')
   const day = String(now.getDate()).padStart(2, '0')
   return `${now.getFullYear()}-${month}-${day}`
+}
+
+export function dateRange(from: string, to: string): string {
+  if (from === to) return formatCalendarDate(from, 'long')
+  const end = formatCalendarDate(to, 'long')
+  if (from.slice(0, 7) === to.slice(0, 7)) return `${Number(from.slice(8, 10))} a ${end}`
+  return `${formatCalendarDate(from)} a ${end}`
 }

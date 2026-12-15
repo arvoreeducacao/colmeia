@@ -220,6 +220,28 @@
   border-radius: 8px;
 }
 
+.sk-bones .sk-list {
+  display: flex;
+  flex-direction: column;
+  border-top: 1px solid var(--line-2);
+}
+
+.sk-bones .sk-list-row {
+  display: grid;
+  grid-template-columns: 150px minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  height: 37px;
+  border-bottom: 1px solid var(--line-2);
+}
+
+.sk-bones .sk-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 4px 0;
+}
+
 .sk-shell-wrap {
   position: fixed;
   inset: 0;
@@ -321,6 +343,10 @@
   .sk-bones .sk-table-row > :last-child,
   .sk-bones .sk-table-head > :last-child {
     display: none;
+  }
+
+  .sk-bones .sk-list-row {
+    grid-template-columns: 90px minmax(0, 1fr);
   }
 
   .sk-bones .sk-person-body,
