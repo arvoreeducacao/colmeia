@@ -26,6 +26,8 @@ import { EmptyState } from '../../ui/empty-state.js'
 import { formatPay } from '../recruiting/format.js'
 import { useLoader } from '../recruiting/use-loader.js'
 import { PublicFrame, PublicLoadError, PublicLoading, useCareers } from './careers-context.js'
+import { CustomPublicPage } from './page-frame.js'
+import { careersTemplateData, renderPageDocument } from './page-templates.js'
 import {
   filterOpenings,
   formatQuoteMonth,
@@ -288,9 +290,12 @@ export function writeFilters(filters: OpeningFilters): URLSearchParams {
 export function CareersPage() {
   const { client, example } = useCareers()
   const [params, setParams] = useSearchParams()
-  const load = useCallback(() => client.getPage(), [client])
+  const load = useCallback(
+    () => Promise.all([client.getPage(), client.getPublishedPage('careers')] as const),
+    [client],
+  )
   const { state, reload } = useLoader(load)
-  const companyName = state.status === 'ready' ? state.data.content.companyName : null
+  const companyName = state.status === 'ready' ? state.data[0].content.companyName : null
 
   useEffect(() => {
     if (companyName) document.title = `${messages.openingsLabel} · ${companyName}`
@@ -304,9 +309,23 @@ export function CareersPage() {
     )
   }
 
+  const [page, published] = state.data
+  const custom = published
+    ? renderPageDocument(
+        published,
+        careersTemplateData(page),
+        `${messages.openingsLabel} · ${page.content.companyName}`,
+      )
+    : null
+  if (custom) {
+    return (
+      <CustomPublicPage document={custom} title={`${messages.openingsLabel} · ${page.content.companyName}`} />
+    )
+  }
+
   return (
     <CareersView
-      page={state.data}
+      page={page}
       filters={readFilters(params)}
       example={example}
       onFilters={(next) => setParams(writeFilters(next), { replace: true })}

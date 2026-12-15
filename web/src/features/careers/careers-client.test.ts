@@ -108,3 +108,23 @@ describe('careers client', () => {
     await expect(client.apply('nope', input)).rejects.toMatchObject({ status: 404 })
   })
 })
+
+describe('published pages', () => {
+  it('reads a published page and falls back to null when there is none', async () => {
+    const page = { html: '<p>oi</p>', css: '', version: 2 }
+    const fetcher = (async (input: RequestInfo | URL) =>
+      String(input) === '/public/careers/pages/careers'
+        ? new Response(JSON.stringify(page))
+        : new Response('{}', { status: 404 })) as typeof fetch
+    const client = createHttpCareersClient(fetcher)
+    expect(await client.getPublishedPage('careers')).toEqual(page)
+    expect(await client.getPublishedPage('opening')).toBeNull()
+  })
+
+  it('keeps published pages in the example client', async () => {
+    const client = createExampleCareersClient()
+    expect(await client.getPublishedPage('careers')).toBeNull()
+    client.published.set('careers', { html: '<p>oi</p>', css: '', version: 1 })
+    expect(await client.getPublishedPage('careers')).toEqual({ html: '<p>oi</p>', css: '', version: 1 })
+  })
+})

@@ -13,6 +13,8 @@ import { PublicFrame, PublicLoadError, PublicLoading, useCareers } from './caree
 import { Contact, TalentPoolLink } from './careers-page.js'
 import { workplaceLabel } from './format.js'
 import { messages } from './messages.js'
+import { CustomPublicPage } from './page-frame.js'
+import { openingTemplateData, renderPageDocument } from './page-templates.js'
 
 const text = messages.opening
 
@@ -136,7 +138,8 @@ export function PublicOpeningPage() {
   const { slug = '' } = useParams()
   const { client, example } = useCareers()
   const load = useCallback(
-    () => Promise.all([client.getOpening(slug), client.getPage()] as const),
+    () =>
+      Promise.all([client.getOpening(slug), client.getPage(), client.getPublishedPage('opening')] as const),
     [client, slug],
   )
   const { state, reload } = useLoader(load)
@@ -167,6 +170,11 @@ export function PublicOpeningPage() {
       </PublicFrame>
     )
   }
-  const [data, page] = state.data
+  const [data, page, published] = state.data
+  const custom =
+    published && title
+      ? renderPageDocument(published, openingTemplateData(data.opening, data.companyName), title)
+      : null
+  if (custom && title) return <CustomPublicPage document={custom} title={title} />
   return <PublicOpeningView data={data} page={page} example={example} />
 }
