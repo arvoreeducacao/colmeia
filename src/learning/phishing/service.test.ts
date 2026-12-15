@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { employee, ids, memoryPeople, peopleTeam, person } from '../testing.js'
 import { defaultPhishingConfig, type PhishingConfig } from './config.js'
+import { defaultPlan } from './plan.js'
 import { InMemoryPhishingRepository } from './repository.js'
 import type { OutboundEmail, SendProvider } from './send-provider.js'
 import { PhishingError, PhishingService } from './service.js'
@@ -24,12 +25,19 @@ function setup(config: Partial<PhishingConfig> = {}) {
   let counter = 0
   const repository = new InMemoryPhishingRepository()
   const provider = recorder()
-  const people = memoryPeople([
-    person(ids.peopleLead, 'Lia Fontes'),
-    person(ids.ana, 'Ana Prado'),
-    person(ids.bruno, 'Bruno Tavares'),
-    person(ids.caio, 'Caio Mendes', { status: 'offboarded' }),
-  ])
+  const people = {
+    ...memoryPeople([
+      person(ids.peopleLead, 'Lia Fontes'),
+      person(ids.ana, 'Ana Prado', { teamId: ids.sales }),
+      person(ids.bruno, 'Bruno Tavares', { positionId: ids.sdr }),
+      person(ids.caio, 'Caio Mendes', { status: 'offboarded', teamId: ids.sales }),
+    ]),
+    listTeams: async () => [
+      { id: ids.sales, name: 'Vendas', parentId: null, leadId: null },
+      { id: ids.support, name: 'Atendimento', parentId: null, leadId: null },
+    ],
+    listPositions: async () => [{ id: ids.sdr, title: 'SDR', level: null, track: 'individual' as const }],
+  }
   const service = new PhishingService({
     repository,
     people,
@@ -64,8 +72,11 @@ const draft = {
   name: 'Dezembro',
   scenarioKeys: ['billing-overdue', 'document-to-sign'],
   audience: { kind: 'everyone' as const },
-  windowDays: 10,
+  plan: { windowDays: 10 },
 }
+
+const localOf = (iso: string) => new Date(new Date(iso).getTime() - 3 * 60 * 60 * 1000)
+const days = (ms: number) => ms / (24 * 60 * 60 * 1000)
 
 describe('phishing service', () => {
   it('lets only the people team see and run campaigns', async () => {
@@ -247,5 +258,144 @@ describe('phishing service', () => {
     await service.report(tokens[1] ?? '')
     const view = (await service.board(peopleTeam)).campaigns[0]
     expect(view?.funnel).toEqual({ planned: 3, sent: 3, clicked: 1, submitted: 1, reported: 1 })
+  })
+
+  it('fills the plan with the default rules when the team leaves them out', async () => {
+    const { service } = setup()
+    const campaign = await service.createCampaign(peopleTeam, { ...draft, plan: undefined })
+    expect(campaign.plan).toEqual(defaultPlan)
+    expect(defaultPlan).toMatchObject({ emailsPerPerson: 1, sendDays: [1, 2, 3, 4, 5], repeatAfterDays: 30 })
+  })
+
+  it('refuses a plan whose hours are empty or whose rounds would overlap', async () => {
+    const { service } = setup()
+    await expect(
+      service.createCampaign(peopleTeam, { ...draft, plan: { startHour: 14, endHour: 14 } }),
+    ).rejects.toEqual(new PhishingError('invalid_plan'))
+    await expect(
+      service.createCampaign(peopleTeam, {
+        ...draft,
+        plan: { emailsPerPerson: 3, gapDays: 14, windowDays: 10, everyMonths: 1 },
+      }),
+    ).rejects.toEqual(new PhishingError('invalid_plan'))
+  })
+
+  it('plans a cadence of e-mails per person on the chosen days and hours, apart by the gap', async () => {
+    const { service, repository } = setup()
+    const campaign = await service.createCampaign(peopleTeam, {
+      ...draft,
+      audience: { kind: 'people', personIds: [ids.ana] },
+      plan: { emailsPerPerson: 3, gapDays: 7, windowDays: 5, sendDays: [2, 4], startHour: 10, endHour: 12 },
+    })
+    await service.startCampaign(peopleTeam, campaign.id)
+    const sends = (await repository.listSends({ campaignId: campaign.id })).sort((a, b) =>
+      a.scheduledFor.localeCompare(b.scheduledFor),
+    )
+    expect(sends).toHaveLength(3)
+    for (const send of sends) {
+      expect([2, 4]).toContain(localOf(send.scheduledFor).getUTCDay())
+      expect(localOf(send.scheduledFor).getUTCHours()).toBeGreaterThanOrEqual(10)
+      expect(localOf(send.scheduledFor).getUTCHours()).toBeLessThan(12)
+    }
+    for (let index = 1; index < sends.length; index += 1) {
+      const gap = days(
+        new Date(sends[index]?.scheduledFor ?? '').getTime() -
+          new Date(sends[index - 1]?.scheduledFor ?? '').getTime(),
+      )
+      expect(gap).toBeGreaterThanOrEqual(6)
+      expect(gap).toBeLessThan(11)
+    }
+    expect(sends[0]?.scenarioKey).not.toBe(sends[1]?.scenarioKey)
+  })
+
+  it('does not repeat a scenario for the same person inside the repeat window', async () => {
+    const { service, repository } = setup()
+    const first = await service.createCampaign(peopleTeam, {
+      ...draft,
+      audience: { kind: 'people', personIds: [ids.ana] },
+      scenarioKeys: ['billing-overdue', 'document-to-sign'],
+      plan: { repeatAfterDays: 60 },
+    })
+    await service.startCampaign(peopleTeam, first.id)
+    const second = await service.createCampaign(peopleTeam, {
+      ...draft,
+      audience: first.audience,
+      scenarioKeys: first.scenarioKeys,
+      plan: first.plan,
+    })
+    await service.startCampaign(peopleTeam, second.id)
+    const keys = (await repository.listSends({ personId: ids.ana })).map((send) => send.scenarioKey)
+    expect(new Set(keys).size).toBe(2)
+  })
+
+  it('reaches everyone in the chosen teams or positions', async () => {
+    const { service, repository } = setup()
+    const byTeam = await service.createCampaign(peopleTeam, {
+      ...draft,
+      audience: { kind: 'teams', teamIds: [ids.sales, ids.sales] },
+    })
+    expect(byTeam.audience).toEqual({ kind: 'teams', teamIds: [ids.sales] })
+    await service.startCampaign(peopleTeam, byTeam.id)
+    expect((await repository.listSends({ campaignId: byTeam.id })).map((send) => send.personId)).toEqual([
+      ids.ana,
+    ])
+    const byPosition = await service.createCampaign(peopleTeam, {
+      ...draft,
+      audience: { kind: 'positions', positionIds: [ids.sdr] },
+    })
+    await service.startCampaign(peopleTeam, byPosition.id)
+    expect((await repository.listSends({ campaignId: byPosition.id })).map((send) => send.personId)).toEqual([
+      ids.bruno,
+    ])
+    await expect(
+      service.createCampaign(peopleTeam, { ...draft, audience: { kind: 'teams', teamIds: [] } }),
+    ).rejects.toEqual(new PhishingError('no_audience'))
+  })
+
+  it('lists teams and positions on the board for the audience picker', async () => {
+    const board = await setup().service.board(peopleTeam)
+    expect(board.teams.map((team) => team.name)).toEqual(['Atendimento', 'Vendas'])
+    expect(board.positions).toEqual([{ id: ids.sdr, title: 'SDR' }])
+  })
+
+  it('edits only a draft', async () => {
+    const { service } = setup()
+    const campaign = await service.createCampaign(peopleTeam, draft)
+    const edited = await service.updateCampaign(peopleTeam, campaign.id, {
+      ...draft,
+      name: 'Janeiro',
+      plan: { emailsPerPerson: 2 },
+    })
+    expect(edited).toMatchObject({ id: campaign.id, name: 'Janeiro', status: 'draft' })
+    expect(edited.plan.emailsPerPerson).toBe(2)
+    await expect(service.updateCampaign(employee, campaign.id, draft)).rejects.toEqual(
+      new PhishingError('forbidden'),
+    )
+    await service.startCampaign(peopleTeam, campaign.id)
+    await expect(service.updateCampaign(peopleTeam, campaign.id, draft)).rejects.toEqual(
+      new PhishingError('invalid_state'),
+    )
+  })
+
+  it('opens a new round on the recurrence date and stops it when finished', async () => {
+    const { service, repository, later } = setup()
+    const campaign = await service.createCampaign(peopleTeam, { ...draft, plan: { everyMonths: 3 } })
+    const started = await service.startCampaign(peopleTeam, campaign.id)
+    expect(started.round).toBe(1)
+    expect(started.nextRoundAt).toBe('2027-03-15T15:00:00.000Z')
+    later(20)
+    await service.dispatchDue()
+    expect((await repository.findCampaign(campaign.id))?.status).toBe('running')
+    later(91)
+    await service.dispatchDue()
+    const second = await repository.findCampaign(campaign.id)
+    expect(second).toMatchObject({ status: 'running', round: 2, nextRoundAt: '2027-06-15T15:00:00.000Z' })
+    const scheduled = (await repository.listSends({ campaignId: campaign.id })).filter(
+      (send) => send.state === 'scheduled',
+    )
+    expect(scheduled).toHaveLength(3)
+    expect(scheduled.every((send) => send.scheduledFor > '2027-03-15')).toBe(true)
+    const finished = await service.finishCampaign(peopleTeam, campaign.id)
+    expect(finished.nextRoundAt).toBeNull()
   })
 })

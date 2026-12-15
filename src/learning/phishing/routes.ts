@@ -2,6 +2,7 @@ import { type Context, Hono } from 'hono'
 import { z } from 'zod'
 import type { AuthEnv } from '../../auth/middleware.js'
 import { invalidLandingPage, landingPage } from './landing-page.js'
+import { planSchema } from './plan.js'
 import { PhishingError, type PhishingErrorCode, type PhishingService } from './service.js'
 
 const key = z.string().min(1).max(80)
@@ -10,9 +11,11 @@ const campaignBody = z.object({
   scenarioKeys: z.array(key).min(1).max(20),
   audience: z.discriminatedUnion('kind', [
     z.object({ kind: z.literal('everyone') }),
+    z.object({ kind: z.literal('teams'), teamIds: z.array(z.uuid()).min(1).max(200) }),
+    z.object({ kind: z.literal('positions'), positionIds: z.array(z.uuid()).min(1).max(200) }),
     z.object({ kind: z.literal('people'), personIds: z.array(z.uuid()).min(1).max(500) }),
   ]),
-  windowDays: z.number().int().min(1).max(90),
+  plan: planSchema.optional(),
 })
 const testBody = z.object({ scenarioKey: key })
 const tokenSchema = z.string().regex(/^[A-Za-z0-9_-]{16,64}$/)
@@ -23,6 +26,7 @@ const statusByCode: Record<PhishingErrorCode, 403 | 404 | 409 | 422> = {
   invalid_state: 409,
   no_audience: 422,
   no_scenario: 422,
+  invalid_plan: 422,
 }
 
 async function body<T extends z.ZodType>(c: Context<AuthEnv>, schema: T): Promise<z.infer<T> | undefined> {
@@ -45,6 +49,12 @@ export function createPhishingRoutes(service: PhishingService): Hono<AuthEnv> {
     const input = await body(c, campaignBody)
     if (!input) return c.json({ error: 'invalid_body' }, 400)
     return c.json(await service.createCampaign(c.get('viewer'), input), 201)
+  })
+
+  app.put('/campaigns/:campaignId', async (c) => {
+    const input = await body(c, campaignBody)
+    if (!input) return c.json({ error: 'invalid_body' }, 400)
+    return c.json(await service.updateCampaign(c.get('viewer'), c.req.param('campaignId'), input))
   })
 
   const action = (path: string, run: (id: string, c: Context<AuthEnv>) => Promise<unknown>) =>

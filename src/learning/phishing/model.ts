@@ -1,18 +1,26 @@
+import type { CampaignPlan } from './plan.js'
+
 export type CampaignStatus = 'draft' | 'running' | 'paused' | 'finished'
 
-export type CampaignAudience = { kind: 'everyone' } | { kind: 'people'; personIds: string[] }
+export type CampaignAudience =
+  | { kind: 'everyone' }
+  | { kind: 'teams'; teamIds: string[] }
+  | { kind: 'positions'; positionIds: string[] }
+  | { kind: 'people'; personIds: string[] }
 
 export type Campaign = {
   id: string
   name: string
   scenarioKeys: string[]
   audience: CampaignAudience
-  windowDays: number
+  plan: CampaignPlan
   status: CampaignStatus
   createdBy: string
   createdAt: string
   startedBy: string | null
   startedAt: string | null
+  round: number
+  nextRoundAt: string | null
 }
 
 export type SendState = 'scheduled' | 'sent' | 'failed' | 'canceled'

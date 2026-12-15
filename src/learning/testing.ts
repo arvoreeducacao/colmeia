@@ -11,6 +11,7 @@ export const ids = {
   caio: '00000000-0000-4000-8000-000000000004',
   sdr: '00000000-0000-4000-8000-0000000000a1',
   sales: '00000000-0000-4000-8000-0000000000b1',
+  support: '00000000-0000-4000-8000-0000000000b2',
 }
 
 export const person = (id: string, name: string, overrides: Partial<Person> = {}): Person => ({

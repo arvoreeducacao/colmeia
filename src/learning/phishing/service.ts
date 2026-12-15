@@ -11,6 +11,7 @@ import {
   type OutcomeKind,
   type PhishingSend,
 } from './model.js'
+import { addDays, addMonths, type CampaignPlan, type PlanInput, planProblem, resolvePlan } from './plan.js'
 import type { PhishingRepository } from './repository.js'
 import {
   contentViolation,
@@ -22,10 +23,11 @@ import {
   scenarioByKey,
   scenarios,
 } from './scenarios.js'
-import { businessMoment } from './schedule.js'
+import { momentWithin } from './schedule.js'
 import { maskEmail, type SendProvider } from './send-provider.js'
 
-export type PhishingErrorCode = 'forbidden' | 'not_found' | 'invalid_state' | 'no_audience' | 'no_scenario'
+export type PhishingErrorCode =
+  'forbidden' | 'not_found' | 'invalid_state' | 'no_audience' | 'no_scenario' | 'invalid_plan'
 
 export class PhishingError extends Error {
   constructor(readonly code: PhishingErrorCode) {
@@ -47,13 +49,15 @@ export type PhishingBoard = {
   sending: { enabled: boolean; provider: SendProvider['id']; testOnly: boolean }
   scenarios: ScenarioView[]
   campaigns: CampaignView[]
+  teams: { id: string; name: string }[]
+  positions: { id: string; title: string }[]
 }
 
 export type CampaignInput = {
   name: string
   scenarioKeys: string[]
   audience: CampaignAudience
-  windowDays: number
+  plan?: PlanInput
 }
 
 export type Landing = {
@@ -64,8 +68,25 @@ export type Landing = {
 
 export type TestResult = { to: string; delivered: boolean; dryRun: boolean }
 
-const repeatDays = 30
 const dayMs = 24 * 60 * 60 * 1000
+
+function uniqueIds(ids: readonly string[]): string[] {
+  return [...new Set(ids)]
+}
+
+function audienceOf(input: CampaignAudience): CampaignAudience {
+  if (input.kind === 'teams') return { kind: 'teams', teamIds: uniqueIds(input.teamIds) }
+  if (input.kind === 'positions') return { kind: 'positions', positionIds: uniqueIds(input.positionIds) }
+  if (input.kind === 'people') return { kind: 'people', personIds: uniqueIds(input.personIds) }
+  return { kind: 'everyone' }
+}
+
+function audienceSize(audience: CampaignAudience): number | null {
+  if (audience.kind === 'teams') return audience.teamIds.length
+  if (audience.kind === 'positions') return audience.positionIds.length
+  if (audience.kind === 'people') return audience.personIds.length
+  return null
+}
 
 export class PhishingService {
   constructor(
@@ -147,33 +168,49 @@ export class PhishingService {
         ready: this.isReady(scenario),
       })),
       campaigns: views,
+      teams: (await (this.deps.people.listTeams?.() ?? Promise.resolve([])))
+        .map((team) => ({ id: team.id, name: team.name }))
+        .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR')),
+      positions: (await (this.deps.people.listPositions?.() ?? Promise.resolve([])))
+        .map((position) => ({ id: position.id, title: position.title }))
+        .sort((a, b) => a.title.localeCompare(b.title, 'pt-BR')),
     }
+  }
+
+  private validated(input: CampaignInput): Pick<Campaign, 'name' | 'scenarioKeys' | 'audience' | 'plan'> {
+    const keys = [...new Set(input.scenarioKeys)]
+    if (keys.length === 0 || keys.some((key) => !scenarioByKey(key))) throw new PhishingError('no_scenario')
+    const audience = audienceOf(input.audience)
+    if (audienceSize(audience) === 0) throw new PhishingError('no_audience')
+    const plan = resolvePlan(input.plan)
+    if (planProblem(plan)) throw new PhishingError('invalid_plan')
+    return { name: input.name.trim(), scenarioKeys: keys, audience, plan }
   }
 
   async createCampaign(viewer: Viewer, input: CampaignInput): Promise<Campaign> {
     this.guard(viewer)
-    const keys = [...new Set(input.scenarioKeys)]
-    if (keys.length === 0 || keys.some((key) => !scenarioByKey(key))) throw new PhishingError('no_scenario')
-    if (input.audience.kind === 'people' && input.audience.personIds.length === 0) {
-      throw new PhishingError('no_audience')
-    }
     const campaign: Campaign = {
       id: this.newId(),
-      name: input.name.trim(),
-      scenarioKeys: keys,
-      audience:
-        input.audience.kind === 'people'
-          ? { kind: 'people', personIds: [...new Set(input.audience.personIds)] }
-          : { kind: 'everyone' },
-      windowDays: input.windowDays,
+      ...this.validated(input),
       status: 'draft',
       createdBy: viewer.personId,
       createdAt: this.now().toISOString(),
       startedBy: null,
       startedAt: null,
+      round: 0,
+      nextRoundAt: null,
     }
     await this.deps.repository.saveCampaign(campaign)
     return campaign
+  }
+
+  async updateCampaign(viewer: Viewer, id: string, input: CampaignInput): Promise<Campaign> {
+    this.guard(viewer)
+    const campaign = await this.campaign(id)
+    if (campaign.status !== 'draft') throw new PhishingError('invalid_state')
+    const updated: Campaign = { ...campaign, ...this.validated(input) }
+    await this.deps.repository.saveCampaign(updated)
+    return updated
   }
 
   private async campaign(id: string): Promise<Campaign> {
@@ -186,55 +223,95 @@ export class PhishingService {
     const people = (await this.deps.people.listPeople()).filter(
       (person) => person.status === 'active' && Boolean(person.workEmail) && this.allowed(person.workEmail),
     )
-    if (campaign.audience.kind === 'everyone') return people
-    const wanted = new Set(campaign.audience.personIds)
+    const audience = campaign.audience
+    if (audience.kind === 'everyone') return people
+    if (audience.kind === 'teams') {
+      const wanted = new Set(audience.teamIds)
+      return people.filter((person) => person.teamId !== null && wanted.has(person.teamId))
+    }
+    if (audience.kind === 'positions') {
+      const wanted = new Set(audience.positionIds)
+      return people.filter((person) => person.positionId !== null && wanted.has(person.positionId))
+    }
+    const wanted = new Set(audience.personIds)
     return people.filter((person) => wanted.has(person.id))
   }
 
-  private async recentScenarioKeys(personId: string, now: Date): Promise<Set<string>> {
-    const since = now.getTime() - repeatDays * dayMs
+  private async history(personId: string): Promise<{ key: string; at: number }[]> {
     const sends = await this.deps.repository.listSends({ personId })
-    return new Set(
-      sends
-        .filter((send) => !send.test && new Date(send.scheduledFor).getTime() >= since)
-        .map((send) => send.scenarioKey),
-    )
+    return sends
+      .filter((send) => !send.test && send.state !== 'canceled')
+      .map((send) => ({ key: send.scenarioKey, at: new Date(send.scheduledFor).getTime() }))
   }
 
-  async startCampaign(viewer: Viewer, id: string): Promise<Campaign> {
-    this.guard(viewer)
-    const campaign = await this.campaign(id)
-    if (campaign.status !== 'draft') throw new PhishingError('invalid_state')
+  private pick(
+    pool: Scenario[],
+    used: { key: string; at: number }[],
+    at: Date,
+    plan: CampaignPlan,
+  ): Scenario | undefined {
+    const distance = (scenario: Scenario) =>
+      Math.min(
+        Number.POSITIVE_INFINITY,
+        ...used.filter((item) => item.key === scenario.key).map((item) => Math.abs(item.at - at.getTime())),
+      )
+    const fresh = pool.filter((scenario) => distance(scenario) >= plan.repeatAfterDays * dayMs)
+    if (fresh.length > 0) return fresh[Math.floor(this.random() * fresh.length) % fresh.length]
+    return [...pool].sort((a, b) => distance(b) - distance(a))[0]
+  }
+
+  private async scheduleRound(campaign: Campaign, now: Date): Promise<number> {
     const pool = campaign.scenarioKeys
       .map((key) => scenarioByKey(key))
       .filter((scenario): scenario is Scenario => Boolean(scenario && this.isReady(scenario)))
     if (pool.length === 0) throw new PhishingError('no_scenario')
     const people = await this.audience(campaign)
     if (people.length === 0) throw new PhishingError('no_audience')
-    const now = this.now()
+    const { plan } = campaign
+    const random = () => this.random()
+    let planned = 0
     for (const person of people) {
-      const recent = await this.recentScenarioKeys(person.id, now)
-      const fresh = pool.filter((scenario) => !recent.has(scenario.key))
-      const choices = fresh.length > 0 ? fresh : pool
-      const scenario = choices[Math.floor(this.random() * choices.length) % choices.length] ?? pool[0]
-      if (!scenario) continue
-      await this.deps.repository.saveSend({
-        id: this.newId(),
-        campaignId: campaign.id,
-        personId: person.id,
-        scenarioKey: scenario.key,
-        token: this.newToken(),
-        scheduledFor: businessMoment(now, campaign.windowDays, () => this.random()).toISOString(),
-        state: 'scheduled',
-        sentAt: null,
-        test: false,
-      })
+      const used = await this.history(person.id)
+      let previous: Date | null = null
+      for (let index = 0; index < plan.emailsPerPerson; index += 1) {
+        const at: Date = previous
+          ? momentWithin(addDays(previous, plan.gapDays), 3, plan, random, previous)
+          : momentWithin(now, plan.windowDays, plan, random)
+        const scenario = this.pick(pool, used, at, plan)
+        if (!scenario) break
+        used.push({ key: scenario.key, at: at.getTime() })
+        previous = at
+        await this.deps.repository.saveSend({
+          id: this.newId(),
+          campaignId: campaign.id,
+          personId: person.id,
+          scenarioKey: scenario.key,
+          token: this.newToken(),
+          scheduledFor: at.toISOString(),
+          state: 'scheduled',
+          sentAt: null,
+          test: false,
+        })
+        planned += 1
+      }
     }
+    return planned
+  }
+
+  async startCampaign(viewer: Viewer, id: string): Promise<Campaign> {
+    this.guard(viewer)
+    const campaign = await this.campaign(id)
+    if (campaign.status !== 'draft') throw new PhishingError('invalid_state')
+    const now = this.now()
+    await this.scheduleRound(campaign, now)
     const started: Campaign = {
       ...campaign,
       status: 'running',
       startedBy: viewer.personId,
       startedAt: now.toISOString(),
+      round: 1,
+      nextRoundAt:
+        campaign.plan.everyMonths > 0 ? addMonths(now, campaign.plan.everyMonths).toISOString() : null,
     }
     await this.deps.repository.saveCampaign(started)
     return started
@@ -264,7 +341,7 @@ export class PhishingService {
     for (const send of await this.deps.repository.listSends({ campaignId: id })) {
       if (send.state === 'scheduled') await this.deps.repository.saveSend({ ...send, state: 'canceled' })
     }
-    const finished = { ...campaign, status: 'finished' as const }
+    const finished = { ...campaign, status: 'finished' as const, nextRoundAt: null }
     await this.deps.repository.saveCampaign(finished)
     return finished
   }
@@ -325,7 +402,8 @@ export class PhishingService {
     const people = new Map((await this.deps.people.listPeople()).map((person) => [person.id, person]))
     let sent = 0
     let failed = 0
-    for (const campaign of campaigns.values()) {
+    for (const found of campaigns.values()) {
+      const campaign = await this.nextRound(found, now)
       const sends = await this.deps.repository.listSends({ campaignId: campaign.id })
       for (const send of sends) {
         if (send.state !== 'scheduled' || new Date(send.scheduledFor).getTime() > now.getTime()) continue
@@ -346,9 +424,28 @@ export class PhishingService {
       const left = (await this.deps.repository.listSends({ campaignId: campaign.id })).some(
         (send) => send.state === 'scheduled',
       )
-      if (!left) await this.deps.repository.saveCampaign({ ...campaign, status: 'finished' })
+      if (!left && !campaign.nextRoundAt)
+        await this.deps.repository.saveCampaign({ ...campaign, status: 'finished' })
     }
     return { sent, failed }
+  }
+
+  private async nextRound(campaign: Campaign, now: Date): Promise<Campaign> {
+    if (!campaign.nextRoundAt || new Date(campaign.nextRoundAt).getTime() > now.getTime()) return campaign
+    let nextRoundAt = new Date(campaign.nextRoundAt)
+    while (nextRoundAt.getTime() <= now.getTime())
+      nextRoundAt = addMonths(nextRoundAt, campaign.plan.everyMonths)
+    const scheduled = await this.scheduleRound(campaign, now).catch((error: unknown) => {
+      if (error instanceof PhishingError) return 0
+      throw error
+    })
+    const next: Campaign = {
+      ...campaign,
+      round: scheduled > 0 ? campaign.round + 1 : campaign.round,
+      nextRoundAt: nextRoundAt.toISOString(),
+    }
+    await this.deps.repository.saveCampaign(next)
+    return next
   }
 
   private retrainUrl(scenario: Scenario | undefined): string | null {

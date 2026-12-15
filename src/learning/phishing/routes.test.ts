@@ -50,7 +50,7 @@ describe('phishing routes', () => {
         name: 'Piloto',
         scenarioKeys: ['billing-overdue'],
         audience: { kind: 'everyone' },
-        windowDays: 5,
+        plan: { windowDays: 5 },
       }),
     )
     expect(created.status).toBe(201)
@@ -65,6 +65,11 @@ describe('phishing routes', () => {
       expect((await response.json()).status).toBe(status)
     }
     expect((await as().request(`/phishing/campaigns/${id}/start`, { method: 'POST' })).status).toBe(409)
+    const edit = await as().request(`/phishing/campaigns/${id}`, {
+      ...json({ name: 'Piloto', scenarioKeys: ['billing-overdue'], audience: { kind: 'everyone' } }),
+      method: 'PUT',
+    })
+    expect(edit.status).toBe(409)
     expect((await as().request('/phishing/campaigns/missing/start', { method: 'POST' })).status).toBe(404)
   })
 
@@ -73,9 +78,20 @@ describe('phishing routes', () => {
     expect((await as().request('/phishing/campaigns', json({ name: '' }))).status).toBe(400)
     const unknown = await as().request(
       '/phishing/campaigns',
-      json({ name: 'X', scenarioKeys: ['nope'], audience: { kind: 'everyone' }, windowDays: 5 }),
+      json({ name: 'X', scenarioKeys: ['nope'], audience: { kind: 'everyone' } }),
     )
     expect(unknown.status).toBe(422)
+    const base = { name: 'X', scenarioKeys: ['billing-overdue'], audience: { kind: 'everyone' } }
+    for (const plan of [{ emailsPerPerson: 0 }, { sendDays: [] }, { endHour: 30 }, { everyMonths: 2 }]) {
+      expect((await as().request('/phishing/campaigns', json({ ...base, plan }))).status).toBe(400)
+    }
+    const empty = await as().request(
+      '/phishing/campaigns',
+      json({ ...base, plan: { startHour: 18, endHour: 9 } }),
+    )
+    expect(await empty.json()).toEqual({ error: 'invalid_plan' })
+    const edited = await as().request('/phishing/campaigns/missing', { ...json(base), method: 'PUT' })
+    expect(edited.status).toBe(404)
     expect((await as().request('/phishing/test', json({}))).status).toBe(400)
   })
 
