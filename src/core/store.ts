@@ -1,0 +1,185 @@
+import { randomUUID } from 'node:crypto'
+import type { Pool } from '../db/pool.js'
+import { CoreEventBus } from './events.js'
+import { chainAbove, directReports, isLeaderOf, type ReportingLines } from './org.js'
+import { visibleEvents } from './timeline.js'
+import {
+  type Person,
+  type PersonStatus,
+  type Position,
+  personSchema,
+  positionSchema,
+  type Team,
+  type TimelineEvent,
+  teamSchema,
+  timelineEventSchema,
+  type Viewer,
+} from './types.js'
+
+type PersonRow = {
+  id: string
+  name: string
+  preferred_name: string | null
+  work_email: string
+  position_id: string | null
+  team_id: string | null
+  leader_id: string | null
+  status: PersonStatus
+  start_date: string | null
+  end_date: string | null
+}
+
+type EventRow = {
+  id: string
+  person_id: string
+  type: TimelineEvent['type']
+  occurred_at: Date
+  source: string
+  tier: TimelineEvent['tier']
+  summary: string
+  ref: string | null
+}
+
+const personFromRow = (row: PersonRow): Person => ({
+  id: row.id,
+  name: row.name,
+  preferredName: row.preferred_name,
+  workEmail: row.work_email,
+  positionId: row.position_id,
+  teamId: row.team_id,
+  leaderId: row.leader_id,
+  status: row.status,
+  startDate: row.start_date,
+  endDate: row.end_date,
+})
+
+const eventFromRow = (row: EventRow): TimelineEvent => ({
+  id: row.id,
+  personId: row.person_id,
+  type: row.type,
+  occurredAt: row.occurred_at.toISOString(),
+  source: row.source,
+  tier: row.tier,
+  summary: row.summary,
+  ref: row.ref,
+})
+
+export type PeopleFilter = { teamId?: string; status?: PersonStatus }
+
+export class CoreStore {
+  readonly events = new CoreEventBus()
+
+  constructor(private readonly pool: Pool) {}
+
+  async upsertPosition(input: Position): Promise<Position> {
+    const position = positionSchema.parse(input)
+    await this.pool.query(
+      `INSERT INTO positions (id, title, level, track) VALUES ($1, $2, $3, $4)
+       ON CONFLICT (id) DO UPDATE SET title = $2, level = $3, track = $4`,
+      [position.id, position.title, position.level, position.track],
+    )
+    return position
+  }
+
+  async upsertTeam(input: Team): Promise<Team> {
+    const team = teamSchema.parse(input)
+    await this.pool.query(
+      `INSERT INTO teams (id, name, parent_id, lead_id) VALUES ($1, $2, $3, $4)
+       ON CONFLICT (id) DO UPDATE SET name = $2, parent_id = $3, lead_id = $4`,
+      [team.id, team.name, team.parentId, team.leadId],
+    )
+    this.events.emit('team.updated', team)
+    return team
+  }
+
+  async upsertPerson(input: Person): Promise<Person> {
+    const person = personSchema.parse(input)
+    const previous = await this.getPerson(person.id)
+    await this.pool.query(
+      `INSERT INTO people (id, name, preferred_name, work_email, position_id, team_id, leader_id, status, start_date, end_date)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+       ON CONFLICT (id) DO UPDATE SET name = $2, preferred_name = $3, work_email = $4, position_id = $5,
+         team_id = $6, leader_id = $7, status = $8, start_date = $9, end_date = $10, updated_at = now()`,
+      [
+        person.id,
+        person.name,
+        person.preferredName,
+        person.workEmail,
+        person.positionId,
+        person.teamId,
+        person.leaderId,
+        person.status,
+        person.startDate,
+        person.endDate,
+      ],
+    )
+    if (!previous) this.events.emit('person.created', person)
+    else this.events.emit('person.updated', person)
+    if (person.status === 'offboarded' && previous?.status !== 'offboarded') {
+      this.events.emit('person.offboarded', person)
+    }
+    return person
+  }
+
+  async getPerson(id: string): Promise<Person | undefined> {
+    const { rows } = await this.pool.query<PersonRow>('SELECT * FROM people WHERE id = $1', [id])
+    return rows[0] ? personFromRow(rows[0]) : undefined
+  }
+
+  async listPeople(filter: PeopleFilter = {}): Promise<Person[]> {
+    const { rows } = await this.pool.query<PersonRow>(
+      `SELECT * FROM people
+       WHERE ($1::uuid IS NULL OR team_id = $1) AND ($2::text IS NULL OR status = $2)
+       ORDER BY name`,
+      [filter.teamId ?? null, filter.status ?? null],
+    )
+    return rows.map(personFromRow)
+  }
+
+  async reportingLines(): Promise<ReportingLines> {
+    const { rows } = await this.pool.query<{ id: string; leader_id: string | null }>(
+      'SELECT id, leader_id FROM people',
+    )
+    return new Map(rows.map((row) => [row.id, row.leader_id]))
+  }
+
+  async directReports(personId: string): Promise<Person[]> {
+    const ids = new Set(directReports(personId, await this.reportingLines()))
+    return (await this.listPeople()).filter((person) => ids.has(person.id))
+  }
+
+  async chainAbove(personId: string): Promise<Person[]> {
+    const chain = chainAbove(personId, await this.reportingLines())
+    const people = new Map((await this.listPeople()).map((person) => [person.id, person]))
+    return chain.flatMap((id) => {
+      const person = people.get(id)
+      return person ? [person] : []
+    })
+  }
+
+  async isLeaderOf(leaderId: string, personId: string): Promise<boolean> {
+    return isLeaderOf(leaderId, personId, await this.reportingLines())
+  }
+
+  async appendEvent(input: Omit<TimelineEvent, 'id'> & { id?: string }): Promise<TimelineEvent> {
+    const event = timelineEventSchema.parse({ ...input, id: input.id ?? randomUUID() })
+    const { rows } = await this.pool.query<EventRow>(
+      `INSERT INTO timeline_events (id, person_id, type, occurred_at, source, tier, summary, ref)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+       ON CONFLICT (id) DO NOTHING
+       RETURNING *`,
+      [event.id, event.personId, event.type, event.occurredAt, event.source, event.tier, event.summary, event.ref],
+    )
+    const stored = rows[0] ? eventFromRow(rows[0]) : event
+    if (rows[0]) this.events.emit('timeline.appended', stored)
+    return stored
+  }
+
+  async listEvents(viewer: Viewer, personId: string): Promise<TimelineEvent[]> {
+    const { rows } = await this.pool.query<EventRow>(
+      'SELECT * FROM timeline_events WHERE person_id = $1 ORDER BY occurred_at DESC',
+      [personId],
+    )
+    return visibleEvents(viewer, personId, rows.map(eventFromRow), await this.reportingLines())
+  }
+}

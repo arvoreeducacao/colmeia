@@ -17,6 +17,8 @@ All ids are UUID strings. Dates are ISO 8601 strings in UTC; calendar dates (`YY
 
 ## What core offers
 
+All functions live on `CoreStore` (`src/core/store.ts`); the pure helpers in `src/core/org.ts`, `src/core/policy.ts` and `src/core/timeline.ts` work without a database.
+
 | Function | Who uses it | Returns |
 |---|---|---|
 | `getPerson(id)` | everyone | `Person` or `undefined` |
@@ -26,7 +28,8 @@ All ids are UUID strings. Dates are ISO 8601 strings in UTC; calendar dates (`YY
 | `isLeaderOf(leaderId, personId)` | everyone | true when `leaderId` is anywhere above `personId` |
 | `canRead(viewer, subjectId, tier, org)` | everyone | the access decision, pure |
 | `readField(viewer, personId, field, purpose)` | everyone | the value, after `canRead` and the read audit |
-| `appendEvent(event)` | modules that create history | the stored `TimelineEvent` |
+| `upsertPerson(person)`, `upsertTeam(team)`, `upsertPosition(position)` | importers and flows that change people | the stored entity; emits `person.*` and `team.updated` |
+| `appendEvent(event)` | modules that create history | the stored `TimelineEvent`; the same `id` twice is stored once |
 | `listEvents(viewer, personId)` | `profile` and agents | the events the viewer can read |
 
 ## Timeline event types
