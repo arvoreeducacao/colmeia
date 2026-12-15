@@ -76,9 +76,14 @@ const careers = {
 }
 if (!careers.page) console.warn('CAREERS_CONTENT is not set: the careers page is off')
 if (!careers.reviewAlerts) console.warn('the employer review alert is not configured')
-const time = createTimeModule({ config: loadTimeConfig(), people: core, timeline: core })
-const access = createAccessModule({ people: core, timeline: core })
-const learning = createLearningModule({ people: core, timeline: core, config: loadLearningConfig() })
+const time = createTimeModule({
+  config: loadTimeConfig(),
+  people: core,
+  timeline: core,
+  storage: { pool, vault },
+})
+const access = createAccessModule({ people: core, timeline: core, pool })
+const learning = createLearningModule({ people: core, timeline: core, pool, config: loadLearningConfig() })
 time.startSync()
 access.listen(core.events)
 learning.startDispatch()

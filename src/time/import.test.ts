@@ -6,6 +6,8 @@ import { fakePontoTel } from './pontotel/fake-pontotel.js'
 import { InMemoryTimeClockRepository } from './repository.js'
 import { memoryPeople, memoryTimeline, testPerson } from './testing.js'
 
+const reader = { personId: people.analyst, purpose: 'test' }
+
 const directory = memoryPeople([
   testPerson(people.manager, 'Carla Teste', null),
   testPerson(people.analyst, 'Davi Teste', people.manager),
@@ -49,7 +51,12 @@ describe('time clock import', () => {
     ])
     const report = await run('2026-12-08T15:00:00-03:00')
     expect(report).toMatchObject({ punchesSaved: 2, unmatchedEmployees: 2 })
-    const davi = await repository.listPunches(people.analyst, '2026-12-08T00:00:00Z', '2026-12-09T00:00:00Z')
+    const davi = await repository.listPunches(
+      reader,
+      people.analyst,
+      '2026-12-08T00:00:00Z',
+      '2026-12-09T00:00:00Z',
+    )
     expect(davi).toEqual([
       expect.objectContaining({ at: '2026-12-08T12:02:00.000Z', externalId: '1', source: 'pontotel' }),
     ])
@@ -62,6 +69,7 @@ describe('time clock import', () => {
     await run('2026-12-08T15:00:00-03:00')
     await run('2026-12-08T15:10:00-03:00')
     const stored = await repository.listPunches(
+      reader,
       people.analyst,
       '2026-12-01T00:00:00Z',
       '2026-12-31T00:00:00Z',
@@ -80,7 +88,7 @@ describe('time clock import', () => {
     const report = await run('2026-12-08T16:00:00-03:00')
     expect(report.punchesRemoved).toBe(1)
     expect(
-      await repository.listPunches(people.analyst, '2026-12-01T00:00:00Z', '2026-12-31T00:00:00Z'),
+      await repository.listPunches(reader, people.analyst, '2026-12-01T00:00:00Z', '2026-12-31T00:00:00Z'),
     ).toEqual([])
   })
 

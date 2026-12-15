@@ -1,0 +1,88 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { people } from '../../core/fixtures.js'
+import { CoreStore } from '../../core/store.js'
+import { openTestDatabase, testDatabaseUrl } from '../../db/test-database.js'
+import { createTestVault } from '../../security/testing.js'
+import { testPerson } from '../testing.js'
+import { createPostgresTimeOffRepository } from './postgres.js'
+import type { TimeOffRepository } from './repository.js'
+import type { TimeOff } from './rules.js'
+
+const team = '00000000-0000-4000-8100-000000000001'
+
+const request = (id: string, overrides: Partial<TimeOff> = {}): TimeOff => ({
+  id: `00000000-0000-4000-9200-${id.padStart(12, '0')}`,
+  personId: people.analyst,
+  kind: 'vacation',
+  status: 'pending',
+  startDate: '2027-01-11',
+  endDate: '2027-01-20',
+  requestedStartDate: '2027-01-11',
+  requestedEndDate: '2027-01-20',
+  requestedBy: people.analyst,
+  requestedAt: '2026-12-15T12:00:00.000Z',
+  decidedBy: null,
+  decidedAt: null,
+  ...overrides,
+})
+
+describe.skipIf(!testDatabaseUrl)('postgres time off repository', () => {
+  let close: () => Promise<void>
+  let repository: TimeOffRepository
+
+  beforeAll(async () => {
+    const db = await openTestDatabase()
+    close = db.close
+    const core = new CoreStore(db.pool, await createTestVault(db.pool))
+    await core.upsertTeam({ id: team, name: 'Time Exemplo', parentId: null, leadId: null })
+    await core.upsertPerson(testPerson(people.manager, 'Carla Teste', null))
+    await core.upsertPerson(testPerson(people.analyst, 'Davi Teste', people.manager))
+    await core.upsertPerson(testPerson(people.peer, 'Eva Teste', people.manager))
+    repository = createPostgresTimeOffRepository(db.pool)
+  })
+
+  afterAll(async () => {
+    await close()
+  })
+
+  it('saves a request and reads it back, then keeps the decision', async () => {
+    const pending = request('1')
+    await repository.save(pending)
+    expect(await repository.get(pending.id)).toEqual(pending)
+    const approved = {
+      ...pending,
+      status: 'approved' as const,
+      decidedBy: people.manager,
+      decidedAt: '2026-12-16T10:00:00.000Z',
+    }
+    await repository.save(approved)
+    expect(await repository.get(pending.id)).toEqual(approved)
+    expect(await repository.get('00000000-0000-4000-9200-999999999999')).toBeUndefined()
+    expect(await repository.get('not-an-id')).toBeUndefined()
+  })
+
+  it('lists requests of the chosen people by start date', async () => {
+    await repository.save(request('2', { startDate: '2026-12-21', endDate: '2026-12-21', kind: 'day_off' }))
+    await repository.save(request('3', { personId: people.peer, requestedBy: people.peer }))
+    const mine = await repository.listForPeople([people.analyst])
+    expect(mine.map((item) => item.startDate)).toEqual(['2026-12-21', '2027-01-11'])
+    expect(await repository.listForPeople([])).toEqual([])
+    expect((await repository.listForPeople([people.analyst, people.peer])).length).toBe(3)
+  })
+
+  it('lists only approved requests that overlap a range', async () => {
+    const approved = await repository.listApprovedBetween('2027-01-20', '2027-01-31')
+    expect(approved.map((item) => item.id)).toEqual([request('1').id])
+    expect(await repository.listApprovedBetween('2027-01-21', '2027-01-31')).toEqual([])
+  })
+
+  it('sets, changes and clears the team minimum', async () => {
+    expect(await repository.getTeamMinimum(team)).toBeNull()
+    await repository.setTeamMinimum(team, 2)
+    await repository.setTeamMinimum(team, 3)
+    expect(await repository.getTeamMinimum(team)).toBe(3)
+    await repository.setTeamMinimum(team, null)
+    expect(await repository.getTeamMinimum(team)).toBeNull()
+    expect(await repository.getTeamMinimum('not-a-team')).toBeNull()
+  })
+})
