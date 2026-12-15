@@ -7,6 +7,9 @@ import type { PeopleDirectory, TimelineWriter } from './ports.js'
 import { InMemoryTimeClockRepository, type TimeClockRepository } from './repository.js'
 import { createTimeClockRoutes } from './routes.js'
 import { type SyncLoop, startSyncLoop } from './sync-loop.js'
+import { InMemoryTimeOffRepository, type TimeOffRepository } from './time-off/repository.js'
+import { createTimeOffRoutes } from './time-off/routes.js'
+import { TimeOffService } from './time-off/service.js'
 
 export { loadTimeConfig } from './config.js'
 
@@ -15,6 +18,7 @@ export type TimeModuleDeps = {
   people: PeopleDirectory
   timeline: TimelineWriter
   repository?: TimeClockRepository
+  timeOffRepository?: TimeOffRepository
   fetch?: typeof fetch
   log?: (message: string) => void
 }
@@ -43,12 +47,18 @@ export function createTimeModule(deps: TimeModuleDeps): TimeModule {
     log(`time clock import: ${JSON.stringify(report)}`)
     return report
   }
+  const routes = createTimeClockRoutes({ repository, people: deps.people, config: deps.config })
+  const timeOff = new TimeOffService({
+    repository: deps.timeOffRepository ?? new InMemoryTimeOffRepository(),
+    leaves: repository,
+    people: deps.people,
+    timeline: deps.timeline,
+    timeZone: deps.config.timeZone,
+    extraDaysOff: deps.config.extraDaysOff,
+  })
+  routes.route('/time-off', createTimeOffRoutes(timeOff))
   return {
-    routes: createTimeClockRoutes({
-      repository,
-      people: deps.people,
-      config: deps.config,
-    }),
+    routes,
     syncOnce,
     startSync: () => {
       if (!source) {

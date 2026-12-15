@@ -1,0 +1,299 @@
+import { describe, expect, it } from 'vitest'
+import { people } from '../../core/fixtures.js'
+import type { Viewer } from '../../core/types.js'
+import { InMemoryTimeClockRepository } from '../repository.js'
+import { memoryPeople, memoryTimeline, testPerson } from '../testing.js'
+import { InMemoryTimeOffRepository } from './repository.js'
+import { type TimeOffError, TimeOffService } from './service.js'
+
+const sales = '00000000-0000-4000-8000-0000000000b1'
+const design = '00000000-0000-4000-8000-0000000000b2'
+const extra1 = '00000000-0000-4000-8000-0000000000c1'
+const extra2 = '00000000-0000-4000-8000-0000000000c2'
+
+const directory = memoryPeople([
+  testPerson(people.ceo, 'Ana Teste', null, { teamId: design, startDate: '2020-06-01' }),
+  testPerson(people.manager, 'Carla Teste', people.ceo, { teamId: sales, startDate: '2025-01-06' }),
+  testPerson(people.analyst, 'Davi Teste', people.manager, { teamId: sales, startDate: '2025-02-10' }),
+  testPerson(people.peer, 'Eva Teste', people.manager, {
+    teamId: sales,
+    preferredName: 'Evinha',
+    startDate: '2026-06-01',
+  }),
+  testPerson(extra1, 'Fabio Teste', people.manager, { teamId: sales }),
+  testPerson(extra2, 'Gabi Teste', people.manager, { teamId: sales }),
+  testPerson(people.peopleTeam, 'Gente Teste', people.ceo, { teamId: design }),
+  testPerson(people.payroll, 'Folha Teste', people.ceo, { teamId: design }),
+])
+
+const as = (personId: string, ...roles: Viewer['roles'][number][]): Viewer => ({
+  personId,
+  roles: ['employee', ...roles],
+})
+const analyst = as(people.analyst)
+const peer = as(people.peer)
+const manager = as(people.manager)
+const peopleTeam = as(people.peopleTeam, 'people_team')
+const payroll = as(people.payroll, 'payroll')
+
+function setup() {
+  const repository = new InMemoryTimeOffRepository()
+  const leaves = new InMemoryTimeClockRepository()
+  const timeline = memoryTimeline()
+  let n = 0
+  const service = new TimeOffService({
+    repository,
+    leaves,
+    people: directory,
+    timeline,
+    timeZone: 'America/Sao_Paulo',
+    extraDaysOff: [],
+    now: () => new Date('2026-12-15T12:00:00-03:00'),
+    newId: () => `00000000-0000-4000-8000-${String(++n).padStart(12, '0')}`,
+  })
+  return { service, repository, leaves, timeline }
+}
+
+const code = (promise: Promise<unknown>) =>
+  promise.then(
+    () => 'ok',
+    (error: TimeOffError) => error.code,
+  )
+
+describe('time off requests', () => {
+  it('lets a person ask for vacation and checks the dates first', async () => {
+    const { service } = setup()
+    const request = await service.request(analyst, {
+      kind: 'vacation',
+      startDate: '2027-01-04',
+      endDate: '2027-01-13',
+    })
+    expect(request).toMatchObject({
+      personId: people.analyst,
+      status: 'pending',
+      requestedStartDate: '2027-01-04',
+    })
+    expect(
+      await code(
+        service.request(analyst, { kind: 'vacation', startDate: '2027-01-11', endDate: '2027-01-20' }),
+      ),
+    ).toBe('overlap')
+    expect(
+      await code(
+        service.request(analyst, { kind: 'day_off', startDate: '2026-12-14', endDate: '2026-12-14' }),
+      ),
+    ).toBe('in_the_past')
+    expect(
+      await code(
+        service.request(analyst, { kind: 'vacation', startDate: '2027-02-10', endDate: '2027-02-01' }),
+      ),
+    ).toBe('invalid_dates')
+    const error = await service
+      .request(analyst, { kind: 'vacation', startDate: '2027-02-04', endDate: '2027-02-06' })
+      .catch((e) => e)
+    expect(error).toMatchObject({ code: 'clt_rules', issues: ['too_short', 'starts_before_rest'] })
+  })
+
+  it('lets a leader above or the people team decide, never the person or a peer', async () => {
+    const { service, timeline } = setup()
+    const request = await service.request(analyst, {
+      kind: 'vacation',
+      startDate: '2027-01-04',
+      endDate: '2027-01-08',
+    })
+    expect(await code(service.decide(analyst, request.id, { approve: true }))).toBe('forbidden')
+    expect(await code(service.decide(peer, request.id, { approve: true }))).toBe('forbidden')
+    const approved = await service.decide(manager, request.id, { approve: true })
+    expect(approved).toMatchObject({ status: 'approved', decidedBy: people.manager })
+    expect(await code(service.decide(peopleTeam, request.id, { approve: false }))).toBe('not_pending')
+    expect(timeline.events).toEqual([
+      expect.objectContaining({
+        id: request.id,
+        personId: people.analyst,
+        type: 'time_off_approved',
+        tier: 'general',
+        summary: 'Férias aprovadas de 04/01/2027 a 08/01/2027 (5 dias)',
+        ref: `time:time-off:${request.id}`,
+      }),
+    ])
+  })
+
+  it('approves on other dates and keeps what was asked', async () => {
+    const { service, timeline } = setup()
+    const request = await service.request(analyst, {
+      kind: 'vacation',
+      startDate: '2027-01-04',
+      endDate: '2027-01-13',
+    })
+    const approved = await service.decide(peopleTeam, request.id, {
+      approve: true,
+      startDate: '2027-01-11',
+      endDate: '2027-01-20',
+    })
+    expect(approved).toMatchObject({
+      startDate: '2027-01-11',
+      endDate: '2027-01-20',
+      requestedStartDate: '2027-01-04',
+    })
+    expect(timeline.events[0]?.summary).toBe('Férias aprovadas de 11/01/2027 a 20/01/2027 (10 dias)')
+  })
+
+  it('declines without history and lets only the person cancel a pending request', async () => {
+    const { service, timeline } = setup()
+    const first = await service.request(analyst, {
+      kind: 'day_off',
+      startDate: '2026-12-24',
+      endDate: '2026-12-24',
+    })
+    expect((await service.decide(manager, first.id, { approve: false })).status).toBe('declined')
+    const second = await service.request(analyst, {
+      kind: 'day_off',
+      startDate: '2026-12-31',
+      endDate: '2026-12-31',
+    })
+    expect(await code(service.cancel(manager, second.id))).toBe('forbidden')
+    expect((await service.cancel(analyst, second.id)).status).toBe('cancelled')
+    expect(timeline.events).toEqual([])
+  })
+
+  it('lets the people team and payroll record time off already taken', async () => {
+    const { service, timeline } = setup()
+    expect(
+      await code(
+        service.record(manager, {
+          personId: people.analyst,
+          kind: 'vacation',
+          startDate: '2026-07-06',
+          endDate: '2026-07-20',
+        }),
+      ),
+    ).toBe('forbidden')
+    await service.record(payroll, {
+      personId: people.analyst,
+      kind: 'day_off',
+      startDate: '2026-11-20',
+      endDate: '2026-11-21',
+    })
+    expect(timeline.events[0]?.summary).toBe('Folga aprovada de 20/11/2026 a 21/11/2026')
+  })
+})
+
+describe('time off board', () => {
+  it('shows the leader the team, who stays each day and what waits for them', async () => {
+    const { service } = setup()
+    await service.setTeamMinimum(peopleTeam, sales, 4)
+    const eva = await service.request(peer, {
+      kind: 'vacation',
+      startDate: '2027-01-04',
+      endDate: '2027-01-08',
+    })
+    await service.decide(manager, eva.id, { approve: true })
+    const davi = await service.request(analyst, {
+      kind: 'vacation',
+      startDate: '2027-01-04',
+      endDate: '2027-01-13',
+    })
+    const board = await service.board(manager, { scope: 'mine', from: '2027-01-04', days: 7 })
+    expect(board.people.map((p) => p.name)).toEqual(['Davi Teste', 'Evinha', 'Fabio Teste', 'Gabi Teste'])
+    expect(board.minimum).toBe(4)
+    expect(board.coverage.map((c) => c.present)).toEqual([3, 3, 3, 3, 3, null, null])
+    expect(board.pending).toEqual([
+      expect.objectContaining({
+        id: davi.id,
+        canDecide: true,
+        days: 10,
+        cltIssues: [],
+        suggestion: { startDate: '2027-01-11', endDate: '2027-01-20' },
+      }),
+    ])
+    expect(board.pending[0]?.check.shortDays.map((d) => d.date)).toEqual([
+      '2027-01-04',
+      '2027-01-05',
+      '2027-01-06',
+      '2027-01-07',
+      '2027-01-08',
+    ])
+    const daviRow = board.people.find((p) => p.id === people.analyst)
+    expect(daviRow?.items).toEqual([expect.objectContaining({ status: 'pending', belowMinimum: true })])
+    expect(board.stats).toMatchObject({ approvedInWindow: 1, pendingToDecide: 1, teamSize: 4 })
+  })
+
+  it('shows a person without reports their own team and keeps the company view to the back office', async () => {
+    const { service } = setup()
+    const board = await service.board(analyst, { scope: 'mine', from: '2027-01-04', days: 7 })
+    expect(board.people.map((p) => p.name)).toEqual([
+      'Carla Teste',
+      'Davi Teste',
+      'Evinha',
+      'Fabio Teste',
+      'Gabi Teste',
+    ])
+    expect(await code(service.board(analyst, { scope: 'company' }))).toBe('forbidden')
+    expect(await code(service.board(analyst, { scope: 'team', teamId: design }))).toBe('forbidden')
+    expect((await service.board(peopleTeam, { scope: 'company' })).people).toHaveLength(8)
+  })
+
+  it('counts a leave in coverage but draws it only for who reads health data', async () => {
+    const { service, leaves } = setup()
+    await leaves.saveLeave({
+      id: 'leave-1',
+      personId: people.analyst,
+      startDate: '2027-01-04',
+      endDate: '2027-01-05',
+      reason: 'não aparece',
+      source: 'pontotel',
+      externalId: '1',
+    })
+    const asManager = await service.board(manager, {
+      scope: 'team',
+      teamId: sales,
+      from: '2027-01-04',
+      days: 2,
+    })
+    expect(asManager.coverage.map((c) => c.present)).toEqual([4, 4])
+    expect(asManager.people.find((p) => p.id === people.analyst)?.items).toEqual([])
+    const asPayroll = await service.board(payroll, {
+      scope: 'team',
+      teamId: sales,
+      from: '2027-01-04',
+      days: 2,
+    })
+    const drawn = asPayroll.people.find((p) => p.id === people.analyst)?.items
+    expect(drawn).toEqual([
+      expect.objectContaining({ kind: 'leave', startDate: '2027-01-04', endDate: '2027-01-05' }),
+    ])
+    expect(JSON.stringify(asPayroll)).not.toContain('não aparece')
+  })
+
+  it('lists vacation balances that expire within the next 90 days', async () => {
+    const { service } = setup()
+    const board = await service.board(peopleTeam, { scope: 'company' })
+    expect(board.balancesDue).toEqual([
+      expect.objectContaining({
+        name: 'Carla Teste',
+        remainingDays: 30,
+        deadline: '2027-01-05',
+        scheduled: null,
+      }),
+      expect.objectContaining({ name: 'Davi Teste', remainingDays: 30, deadline: '2027-02-09' }),
+    ])
+  })
+})
+
+describe('payroll export', () => {
+  it('writes approved time off as csv for the back office only', async () => {
+    const { service } = setup()
+    await service.record(peopleTeam, {
+      personId: people.analyst,
+      kind: 'vacation',
+      startDate: '2026-12-21',
+      endDate: '2026-12-30',
+    })
+    expect(await code(service.exportApproved(manager, '2026-12-01', '2026-12-31'))).toBe('forbidden')
+    const csv = await service.exportApproved(payroll, '2026-12-01', '2026-12-31')
+    expect(csv.split('\n')[0]).toBe('pessoa,email,tipo,inicio,fim,dias,aprovado_em')
+    expect(csv.split('\n')[1]).toBe(
+      'Davi Teste,davi.teste@example.com,férias,2026-12-21,2026-12-30,10,2026-12-15T15:00:00.000Z',
+    )
+  })
+})
