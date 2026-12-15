@@ -10,6 +10,8 @@ import { loadConfig } from './config.js'
 import { CoreStore } from './core/store.js'
 import { migrate } from './db/migrate.js'
 import { createPool } from './db/pool.js'
+import { createMcpRequestBoard, loadRequestBoardConfig } from './flows/board.js'
+import { createFlowsModule } from './flows/index.js'
 import { loadLearningConfig } from './learning/config.js'
 import { createLearningModule } from './learning/index.js'
 import { createOrgModule } from './org/module.js'
@@ -52,11 +54,21 @@ const mailbox =
         domain: allowedDomains[0],
       }
     : undefined
+const gateway = gatewayConfig ? createModelGateway(gatewayConfig) : createUnconfiguredGateway()
+const boardConfig = loadRequestBoardConfig()
+const flows = createFlowsModule({
+  pool,
+  core,
+  gateway,
+  board: boardConfig ? createMcpRequestBoard(boardConfig) : undefined,
+  timeZone: process.env.TIME_ZONE || undefined,
+})
+if (!boardConfig) console.warn('REQUEST_BOARD_MCP_URL is not set: flow requests are not mirrored to the request board')
 const recruiting = createRecruitingModule({
   pool,
   core,
   vault,
-  gateway: gatewayConfig ? createModelGateway(gatewayConfig) : createUnconfiguredGateway(),
+  gateway,
   messenger: createChannelMessenger({ whatsapp: whatsapp ? createWhatsAppMessenger(whatsapp) : undefined }),
   calendar: calendarConfig
     ? createGoogleCalendar(calendarConfig, async (id) => (await core.getPerson(id))?.workEmail)
@@ -88,6 +100,8 @@ const time = createTimeModule({
 })
 const access = createAccessModule({ people: core, timeline: core, pool })
 const learning = createLearningModule({ people: core, timeline: core, pool, config: loadLearningConfig() })
+await flows.engine.seedStarters()
+flows.engine.startTicker()
 time.startSync()
 access.listen(core.events)
 learning.startDispatch()
@@ -96,6 +110,7 @@ const app = createApp({
   core,
   sessions: new SessionStore(pool),
   recruiting,
+  flows,
   org: createOrgModule({ pool, core }),
   careers,
   time,

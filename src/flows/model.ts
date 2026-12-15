@@ -1,0 +1,246 @@
+import { z } from 'zod'
+
+export const flowKinds = ['hiring', 'admission', 'position_change', 'time_off', 'offboarding'] as const
+export const flowKindSchema = z.enum(flowKinds)
+export type FlowKind = z.infer<typeof flowKindSchema>
+
+export const flowOwners = ['agent', 'people_team', 'leader', 'payroll', 'person'] as const
+export const flowOwnerSchema = z.enum(flowOwners)
+export type FlowOwner = z.infer<typeof flowOwnerSchema>
+
+export const flowApprovers = ['people_team', 'leader', 'payroll'] as const
+export const flowApproverSchema = z.enum(flowApprovers)
+export type FlowApprover = z.infer<typeof flowApproverSchema>
+
+export const flowTriggers = ['request', 'application_hired'] as const
+export const flowTriggerSchema = z.enum(flowTriggers)
+export type FlowTrigger = z.infer<typeof flowTriggerSchema>
+
+export const flowAnchors = ['request', 'start_date'] as const
+export const flowAnchorSchema = z.enum(flowAnchors)
+export type FlowAnchor = z.infer<typeof flowAnchorSchema>
+
+const keySchema = z.string().regex(/^[a-z][a-z0-9_]{0,39}$/)
+const timeSchema = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/)
+
+export const collectedDocumentSchema = z.object({
+  key: keySchema,
+  name: z.string().trim().min(1).max(80),
+  tier: z.enum(['personal', 'health']),
+  required: z.boolean(),
+})
+export type CollectedDocument = z.infer<typeof collectedDocumentSchema>
+
+export const meetingSchema = z.object({
+  key: keySchema,
+  title: z.string().trim().min(1).max(80),
+  day: z.number().int().min(0).max(365),
+  time: timeSchema,
+  minutes: z.number().int().min(10).max(240),
+  with: z.enum(['people_team', 'leader', 'payroll']),
+})
+export type Meeting = z.infer<typeof meetingSchema>
+
+export const flowStepSchema = z.object({
+  key: keySchema,
+  name: z.string().trim().min(1).max(80),
+  detail: z.string().trim().max(160).nullable(),
+  day: z.number().int().min(-120).max(365),
+  until: z.boolean(),
+  owner: flowOwnerSchema,
+  action: keySchema.nullable(),
+  prepares: z.string().trim().max(160).nullable(),
+  approval: flowApproverSchema.nullable(),
+  collects: z.array(collectedDocumentSchema).max(30),
+  meetings: z.array(meetingSchema).max(20),
+})
+export type FlowStepDefinition = z.infer<typeof flowStepSchema>
+
+export const flowDocumentSchema = z.object({
+  title: z.string().trim().min(1).max(120),
+  body: z.string().trim().min(1).max(20000),
+})
+
+export const flowDefinitionSchema = z
+  .object({
+    startsWith: flowTriggerSchema,
+    anchor: flowAnchorSchema,
+    planApprover: flowApproverSchema.nullable(),
+    board: z.string().trim().min(1).max(60).nullable(),
+    documents: z.array(flowDocumentSchema).max(20),
+    steps: z.array(flowStepSchema).min(1).max(40),
+  })
+  .superRefine((definition, ctx) => {
+    const keys = new Set<string>()
+    definition.steps.forEach((step, index) => {
+      if (keys.has(step.key)) {
+        ctx.addIssue({ code: 'custom', path: ['steps', index, 'key'], message: 'step keys must be unique' })
+      }
+      keys.add(step.key)
+      if (step.owner === 'agent' && !step.action) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['steps', index, 'action'],
+          message: 'a step the agent owns needs an action',
+        })
+      }
+      const documentKeys = new Set(step.collects.map((document) => document.key))
+      if (documentKeys.size !== step.collects.length) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['steps', index, 'collects'],
+          message: 'document keys must be unique',
+        })
+      }
+      const meetingKeys = new Set(step.meetings.map((meeting) => meeting.key))
+      if (meetingKeys.size !== step.meetings.length) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['steps', index, 'meetings'],
+          message: 'meeting keys must be unique',
+        })
+      }
+    })
+  })
+export type FlowDefinition = z.infer<typeof flowDefinitionSchema>
+
+export const stepStatuses = [
+  'pending',
+  'running',
+  'waiting',
+  'awaiting_approval',
+  'done',
+  'skipped',
+  'failed',
+] as const
+export type StepStatus = (typeof stepStatuses)[number]
+
+export const requestStatuses = [
+  'planning',
+  'awaiting_plan_approval',
+  'running',
+  'done',
+  'cancelled',
+  'failed',
+] as const
+export type RequestStatus = (typeof requestStatuses)[number]
+
+export const requestSources = ['web', 'slack', 'mcp', 'event'] as const
+export type RequestSource = (typeof requestSources)[number]
+
+export type FlowTemplateSummary = {
+  id: string
+  kind: FlowKind
+  name: string
+  publishedVersion: number | null
+  draftVersion: number | null
+  activeRequests: number
+}
+
+export type FlowTemplateVersion = {
+  version: number
+  definition: FlowDefinition
+  savedBy: string | null
+  savedAt: string
+  publishedBy: string | null
+  publishedAt: string | null
+}
+
+export type FlowTemplate = {
+  id: string
+  kind: FlowKind
+  name: string
+  createdAt: string
+  archivedAt: string | null
+  versions: FlowTemplateVersion[]
+}
+
+export type PlanSkip = { key: string; reason: string }
+
+export type FlowPlan = {
+  summary: string
+  missing: string[]
+  skipped: PlanSkip[]
+  templateReason: string | null
+}
+
+export type FlowRequest = {
+  id: string
+  kind: FlowKind
+  templateId: string | null
+  templateVersion: number | null
+  subjectRef: string
+  personId: string | null
+  title: string
+  requestText: string
+  requestedBy: string | null
+  source: RequestSource
+  status: RequestStatus
+  plan: FlowPlan | null
+  anchorDate: string | null
+  cardId: string | null
+  error: string | null
+  createdAt: string
+  updatedAt: string
+  closedAt: string | null
+}
+
+export type FlowStep = {
+  id: string
+  requestId: string
+  position: number
+  key: string
+  definition: FlowStepDefinition
+  owner: FlowOwner
+  approval: FlowApprover | null
+  assigneeId: string | null
+  status: StepStatus
+  dueDate: string | null
+  runsOn: string | null
+  wakeAt: string | null
+  note: string | null
+  feedback: string | null
+  output: unknown
+  attempts: number
+  startedAt: string | null
+  finishedAt: string | null
+}
+
+export const finishedStep = (status: StepStatus) => status === 'done' || status === 'skipped'
+
+export const openRequest = (status: RequestStatus) =>
+  status !== 'done' && status !== 'cancelled' && status !== 'failed'
+
+export function addDays(date: string, days: number): string {
+  const value = new Date(`${date}T00:00:00Z`)
+  value.setUTCDate(value.getUTCDate() + days)
+  return value.toISOString().slice(0, 10)
+}
+
+export function stepDates(
+  step: Pick<FlowStepDefinition, 'day' | 'until'>,
+  anchorDate: string | null,
+): { dueDate: string | null; runsOn: string | null } {
+  if (!anchorDate) return { dueDate: null, runsOn: null }
+  const dueDate = addDays(anchorDate, step.day)
+  return { dueDate, runsOn: step.until ? null : dueDate }
+}
+
+export function canStart(
+  steps: readonly Pick<FlowStep, 'position' | 'status' | 'approval' | 'runsOn' | 'definition'>[],
+  step: Pick<FlowStep, 'position' | 'status' | 'runsOn' | 'definition'>,
+  today: string,
+  anchorKnown: boolean,
+): boolean {
+  if (step.status !== 'pending') return false
+  if (!step.definition.until && !anchorKnown) return false
+  if (step.runsOn && step.runsOn > today) return false
+  return steps
+    .filter((earlier) => earlier.position < step.position)
+    .every((earlier) => {
+      if (finishedStep(earlier.status)) return true
+      if (earlier.status === 'pending' || earlier.status === 'running' || earlier.status === 'failed')
+        return false
+      return earlier.approval === null
+    })
+}

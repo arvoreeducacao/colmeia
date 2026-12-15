@@ -9,6 +9,7 @@ import type { SessionStore } from '../auth/sessions.js'
 import type { PagesModule } from '../careers/pages/index.js'
 import type { Config } from '../config.js'
 import type { CoreStore } from '../core/store.js'
+import type { FlowsModule } from '../flows/index.js'
 import type { LearningModule } from '../learning/index.js'
 import type { OrgModule } from '../org/module.js'
 import { createProfileApi } from '../profile/api.js'
@@ -26,6 +27,7 @@ export type AppDeps = {
   core: CoreStore
   sessions: SessionStore
   recruiting?: RecruitingModule
+  flows?: FlowsModule
   org?: OrgModule
   careers?: CareersDeps
   time?: TimeModule
@@ -39,6 +41,7 @@ function apiRoutes({
   core,
   sessions,
   recruiting,
+  flows,
   org,
   careers,
   time,
@@ -54,6 +57,7 @@ function apiRoutes({
   })
   api.route('/profile', createProfileApi({ source: core }))
   if (recruiting) api.route('/recruiting', recruiting.routes)
+  if (flows) api.route('/flows', flows.routes)
   if (org) api.route('/org', org.routes)
   if (careers?.pages) api.route('/careers/pages', careers.pages.routes)
   if (time) api.route('/time', time.routes)
