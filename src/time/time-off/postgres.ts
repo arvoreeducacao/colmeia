@@ -111,5 +111,10 @@ export function createPostgresTimeOffRepository(pool: Pool): TimeOffRepository {
         [teamId, minimum],
       )
     },
+
+    async listHolidays() {
+      const { rows } = await pool.query<{ date: string }>('SELECT date FROM time_off_holidays ORDER BY date')
+      return rows.map((row) => row.date)
+    },
   }
 }

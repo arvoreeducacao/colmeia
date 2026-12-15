@@ -140,14 +140,15 @@ export class TimeOffService {
     return localDate(this.now(), this.deps.timeZone)
   }
 
-  private holidays(from: string, to: string) {
-    return holidaysBetween(from, to, this.deps.extraDaysOff)
+  private async holidays(from: string, to: string) {
+    const imported = await this.deps.repository.listHolidays()
+    return holidaysBetween(from, to, [...this.deps.extraDaysOff, ...imported])
   }
 
-  private validate(kind: TimeOffKind, range: DateRange) {
+  private async validate(kind: TimeOffKind, range: DateRange) {
     if (range.startDate > range.endDate) throw new TimeOffError('invalid_dates')
     if (kind === 'vacation' && calendarDays(range) > maxVacationDays) throw new TimeOffError('invalid_dates')
-    const issues = cltIssues(kind, range, this.holidays(range.startDate, addDays(range.endDate, 2)))
+    const issues = cltIssues(kind, range, await this.holidays(range.startDate, addDays(range.endDate, 2)))
     if (issues.length) throw new TimeOffError('clt_rules', issues)
   }
 
@@ -165,7 +166,7 @@ export class TimeOffService {
   async request(viewer: Viewer, input: { kind: TimeOffKind } & DateRange): Promise<TimeOff> {
     const range = { startDate: input.startDate, endDate: input.endDate }
     if (range.startDate < this.today()) throw new TimeOffError('in_the_past')
-    this.validate(input.kind, range)
+    await this.validate(input.kind, range)
     await this.ensureNoOverlap(viewer.personId, range)
     const timeOff: TimeOff = {
       id: this.newId(),
@@ -212,7 +213,7 @@ export class TimeOffService {
         endDate: decision.endDate ?? timeOff.endDate,
       }
       if (range.startDate < this.today()) throw new TimeOffError('in_the_past')
-      this.validate(timeOff.kind, range)
+      await this.validate(timeOff.kind, range)
       await this.ensureNoOverlap(timeOff.personId, range, timeOff.id)
       decided.startDate = range.startDate
       decided.endDate = range.endDate
@@ -346,7 +347,7 @@ export class TimeOffService {
     const relevant = [...new Set([...shown, ...teammates].map((person) => person.id))]
     const items = await this.deps.repository.listForPeople(relevant)
     const away = await this.awayMap(relevant, items, today)
-    const holidays = this.holidays(addDays(from, -leaveHorizonDays), addDays(to, leaveHorizonDays))
+    const holidays = await this.holidays(addDays(from, -leaveHorizonDays), addDays(to, leaveHorizonDays))
     const minimums = new Map<string, number | null>()
     for (const id of teamIds) minimums.set(id, await this.deps.repository.getTeamMinimum(id))
     const singleTeam = teamIds.size === 1 ? [...teamIds][0] : undefined

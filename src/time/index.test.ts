@@ -16,7 +16,23 @@ describe('time module', () => {
       log: (message) => logs.push(message),
     })
     expect(module.startSync()).toBeUndefined()
-    expect(logs).toEqual(['time clock import disabled: PONTOTEL_USERNAME and PONTOTEL_PASSWORD are not set'])
+    expect(logs).toEqual([
+      'time clock import disabled: PONTOTEL_USERNAME and PONTOTEL_PASSWORD are not set',
+      'vacation import disabled: VACATION_SHEET_ID and VACATION_IMPORT_FILE are not set',
+    ])
+  })
+
+  it('keeps the vacation import off without the database, even when a source is set', async () => {
+    const logs: string[] = []
+    const module = createTimeModule({
+      config: loadTimeConfig({ VACATION_IMPORT_FILE: '/nowhere/export.xlsx' }),
+      people: directory,
+      timeline: memoryTimeline(),
+      log: (message) => logs.push(message),
+    })
+    expect(await module.importVacationsOnce()).toBeUndefined()
+    expect(module.startSync()).toBeUndefined()
+    expect(logs).toContain('vacation import disabled: it needs the database')
   })
 
   it('imports and serves the clock of the signed-in person', async () => {

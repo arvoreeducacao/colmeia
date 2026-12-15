@@ -7,11 +7,13 @@ export type TimeOffRepository = {
   listApprovedBetween(from: string, to: string): Promise<TimeOff[]>
   getTeamMinimum(teamId: string): Promise<number | null>
   setTeamMinimum(teamId: string, minimum: number | null): Promise<void>
+  listHolidays(): Promise<string[]>
 }
 
 export class InMemoryTimeOffRepository implements TimeOffRepository {
   private readonly items = new Map<string, TimeOff>()
   private readonly minimums = new Map<string, number>()
+  readonly holidays = new Set<string>()
 
   async save(timeOff: TimeOff): Promise<void> {
     this.items.set(timeOff.id, { ...timeOff })
@@ -44,5 +46,9 @@ export class InMemoryTimeOffRepository implements TimeOffRepository {
   async setTeamMinimum(teamId: string, minimum: number | null): Promise<void> {
     if (minimum === null) this.minimums.delete(teamId)
     else this.minimums.set(teamId, minimum)
+  }
+
+  async listHolidays(): Promise<string[]> {
+    return [...this.holidays].sort()
   }
 }

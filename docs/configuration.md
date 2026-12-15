@@ -37,3 +37,8 @@ Every setting comes from an environment variable. Secrets never go in the reposi
 | `TIME_ZONE` | no | `America/Sao_Paulo` | Time zone of the company calendar: the day a flow step runs, streaks of learning and the time clock |
 | `SLACK_APP_TOKEN` | yes for requests from Slack | none | App-level token (`xapp-`) with `connections:write`. Enxame talks to Slack over Socket Mode, so Slack never calls an address of Enxame. Set it with `SLACK_BOT_TOKEN`, or neither; without both, requests from Slack are off. The app manifest is in `docs/slack-app.md` |
 | `SLACK_BOT_TOKEN` | yes for requests from Slack | none | Bot token (`xoxb-`) of the same app, with `chat:write`, `im:history`, `app_mentions:read`, `users:read` and `users:read.email` |
+| `VACATION_SHEET_ID` | yes for the vacation import from Google Sheets | none | Id of the spreadsheet of the vacation tool that Enxame replaces. Set it with `VACATION_SHEET_SERVICE_ACCOUNT_KEY`. The import reads every tab, read only |
+| `VACATION_SHEET_SERVICE_ACCOUNT_KEY` | with `VACATION_SHEET_ID` | none | Service account key (JSON) that the spreadsheet is shared with as a viewer. It needs no domain-wide delegation |
+| `VACATION_IMPORT_FILE` | instead of the spreadsheet | none | Path to an exported `.xlsx`, one `.csv`, or a folder with one `.csv` per tab named after the tab. Set this or `VACATION_SHEET_ID`, not both |
+| `VACATION_IMPORT_WRITE` | no | `false` | `true` writes what the vacation import reads. Otherwise each run only logs the counts it would write. Times in the sheet without a zone are read in `TIME_ZONE` |
+| `VACATION_IMPORT_MINUTES` | no | `60` | Minutes between vacation imports. The first one runs when the service starts |

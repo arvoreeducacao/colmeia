@@ -94,6 +94,18 @@ describe('time off requests', () => {
     expect(error).toMatchObject({ code: 'clt_rules', issues: ['too_short', 'starts_before_rest'] })
   })
 
+  it('treats the holidays imported from the vacation tool like national ones', async () => {
+    const { service, repository } = setup()
+    const range = { kind: 'vacation' as const, startDate: '2027-03-08', endDate: '2027-03-17' }
+    repository.holidays.add('2027-03-10')
+    expect(await service.request(analyst, range).catch((e) => e)).toMatchObject({
+      code: 'clt_rules',
+      issues: ['starts_before_rest'],
+    })
+    repository.holidays.clear()
+    expect(await service.request(analyst, range)).toMatchObject({ status: 'pending' })
+  })
+
   it('lets a leader above or the people team decide, never the person or a peer', async () => {
     const { service, timeline } = setup()
     const request = await service.request(analyst, {

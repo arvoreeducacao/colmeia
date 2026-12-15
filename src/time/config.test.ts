@@ -28,6 +28,44 @@ describe('time configuration', () => {
   it('rejects a malformed day off', () => {
     expect(() => loadTimeConfig({ TIME_EXTRA_DAYS_OFF: '24/12' })).toThrow()
   })
+
+  it('turns the vacation import off without a source and keeps it a dry run unless told to write', () => {
+    expect(loadTimeConfig({}).vacationImport).toBeUndefined()
+    const key = JSON.stringify({ client_email: 'reader@example.com', private_key: 'pem' })
+    expect(
+      loadTimeConfig({ VACATION_SHEET_ID: 'sheet-1', VACATION_SHEET_SERVICE_ACCOUNT_KEY: key })
+        .vacationImport,
+    ).toEqual({
+      source: {
+        kind: 'sheets',
+        spreadsheetId: 'sheet-1',
+        key: { client_email: 'reader@example.com', private_key: 'pem' },
+      },
+      intervalMinutes: 60,
+      write: false,
+    })
+    expect(
+      loadTimeConfig({
+        VACATION_IMPORT_FILE: '/data/export.xlsx',
+        VACATION_IMPORT_WRITE: 'true',
+        VACATION_IMPORT_MINUTES: '30',
+      }).vacationImport,
+    ).toEqual({ source: { kind: 'file', path: '/data/export.xlsx' }, intervalMinutes: 30, write: true })
+  })
+
+  it('refuses a vacation source set halfway or twice', () => {
+    expect(() => loadTimeConfig({ VACATION_SHEET_ID: 'sheet-1' })).toThrow('go together')
+    expect(() => loadTimeConfig({ VACATION_SHEET_SERVICE_ACCOUNT_KEY: '{}' })).toThrow('go together')
+    expect(() =>
+      loadTimeConfig({ VACATION_SHEET_ID: 'sheet-1', VACATION_IMPORT_FILE: '/data/x.xlsx' }),
+    ).toThrow('not both')
+    expect(() =>
+      loadTimeConfig({
+        VACATION_SHEET_ID: 'sheet/1',
+        VACATION_SHEET_SERVICE_ACCOUNT_KEY: '{"client_email":"a","private_key":"b"}',
+      }),
+    ).toThrow()
+  })
 })
 
 describe('sync loop', () => {
