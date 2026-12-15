@@ -17,8 +17,9 @@ permissions:
 jobs:
   image:
     if: >-
-      github.event_name == 'workflow_dispatch' ||
-      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+      vars.CLUSTER_DEPLOY != 'off' &&
+      (github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'))
     runs-on: ubuntu-24.04-arm
     permissions:
       contents: read
@@ -75,3 +76,96 @@ jobs:
           tags: ${{ steps.tags.outputs.tags }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+  account:
+    if: >-
+      vars.ENXAME_ACCOUNT_DEPLOY == 'on' &&
+      (github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'))
+    runs-on: ubuntu-24.04-arm
+    concurrency:
+      group: deploy-account
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      AWS_REGION: us-east-1
+      ACCOUNT_ID: ${{ vars.ENXAME_AWS_ACCOUNT_ID }}
+      TASK_COUNT: ${{ vars.ENXAME_TASK_COUNT || '1' }}
+      COMMIT: ${{ github.event.workflow_run.head_sha || github.sha }}
+    steps:
+      - name: Check the deploy settings
+        run: |
+          if ! [[ "$ACCOUNT_ID" =~ ^[0-9]{12}$ ]]; then
+            echo "::error::ENXAME_AWS_ACCOUNT_ID must be the 12-digit id of the Enxame account"
+            exit 1
+          fi
+          if ! [[ "$TASK_COUNT" =~ ^[01]$ ]]; then
+            echo "::error::ENXAME_TASK_COUNT must be 0 or 1"
+            exit 1
+          fi
+
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.COMMIT }}
+
+      - name: Skip commits that are no longer the head of main
+        id: head
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          head=$(gh api "repos/${{ github.repository }}/commits/main" --jq .sha)
+          if [ "$head" = "$COMMIT" ]; then
+            echo "current=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::main moved to $head; $COMMIT is not deployed"
+            echo "current=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - if: steps.head.outputs.current == 'true'
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: arn:aws:iam::${{ env.ACCOUNT_ID }}:role/enxame-deploy
+          aws-region: ${{ env.AWS_REGION }}
+
+      - if: steps.head.outputs.current == 'true'
+        id: ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - if: steps.head.outputs.current == 'true'
+        id: exists
+        run: |
+          if aws ecr describe-images --repository-name enxame --image-ids imageTag="$COMMIT" >/dev/null 2>&1; then
+            echo "pushed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "pushed=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - if: steps.head.outputs.current == 'true' && steps.exists.outputs.pushed == 'false'
+        uses: docker/setup-buildx-action@v3
+
+      - if: steps.head.outputs.current == 'true' && steps.exists.outputs.pushed == 'false'
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: ${{ steps.ecr.outputs.registry }}/enxame:${{ env.COMMIT }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - if: steps.head.outputs.current == 'true'
+        name: Roll the app service
+        env:
+          IMAGE: ${{ steps.ecr.outputs.registry }}/enxame:${{ env.COMMIT }}
+        run: |
+          aws ecs describe-task-definition --task-definition enxame-app-template --query taskDefinition > template.json
+          jq --arg image "$IMAGE" '{
+              family: "enxame-app",
+              taskRoleArn, executionRoleArn, networkMode, requiresCompatibilities, cpu, memory, runtimePlatform,
+              containerDefinitions: (.containerDefinitions | map(if .name == "app" then .image = $image else . end))
+            }' template.json > task.json
+          revision=$(aws ecs register-task-definition --cli-input-json file://task.json --query taskDefinition.taskDefinitionArn --output text)
+          aws ecs update-service --cluster enxame --service enxame-app --task-definition "$revision" --desired-count "$TASK_COUNT" >/dev/null
+          aws ecs wait services-stable --cluster enxame --service enxame-app
+          echo "::notice::enxame-app runs $revision with $TASK_COUNT task(s)"
