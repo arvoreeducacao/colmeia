@@ -77,6 +77,28 @@ const eventRows: EventRow[] = [
   ],
   ['elisa', 'hired', '2026-11-30', 'recruiting', 'general', 'Contratação aceita para Analista de Dados'],
   ['fabio', 'offboarded', '2026-11-30', 'core', 'general', 'Desligamento concluído'],
+  ['joana', 'hired', '2023-05-02', 'recruiting', 'general', 'Contratação aceita para Assistente de DP'],
+  ['joana', 'admission_completed', '2023-05-15', 'admission', 'general', 'Admissão concluída'],
+  [
+    'joana',
+    'position_changed',
+    '2025-03-01',
+    'core',
+    'general',
+    'Cargo: Assistente de DP para Analista de DP',
+  ],
+  ['joana', 'salary_changed', '2025-03-01', 'core', 'pay', 'Salário ajustado com a promoção'],
+  ['joana', 'review_signed', '2025-12-12', 'reviews', 'development', 'Avaliação do ciclo 2025 assinada'],
+  ['joana', 'time_off_approved', '2026-07-06', 'time', 'general', 'Férias de 15 dias aprovadas'],
+  [
+    'joana',
+    'one_on_one_held',
+    '2026-12-09',
+    'conversations',
+    'development',
+    '1:1 com a Marta, com resultado e combinado',
+  ],
+  ['lara', 'review_signed', '2026-06-30', 'reviews', 'development', 'Avaliação de meio de ano assinada'],
 ]
 
 const eventId = (n: number) => `00000000-0000-4000-8000-dddd${String(n).padStart(8, '0')}`

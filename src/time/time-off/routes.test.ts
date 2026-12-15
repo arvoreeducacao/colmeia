@@ -65,6 +65,17 @@ describe('time off routes', () => {
     expect((await app.request('/requests/missing/cancel', json('POST'))).status).toBe(404)
   })
 
+  it('serves the time off of one person to the leader and refuses everyone else', async () => {
+    const routes = createTimeOffRoutes(service())
+    const carla = asViewer(routes, { personId: people.manager, roles: ['employee'] })
+    const davi = asViewer(routes, { personId: people.analyst, roles: ['employee'] })
+    const response = await carla.request(`/people/${people.analyst}`)
+    expect(response.status).toBe(200)
+    expect(await response.json()).toMatchObject({ personId: people.analyst, requests: [] })
+    expect((await davi.request(`/people/${people.manager}`)).status).toBe(403)
+    expect((await carla.request('/people/missing')).status).toBe(404)
+  })
+
   it('lets the people team set the team minimum and download the payroll file', async () => {
     const shared = service()
     const routes = createTimeOffRoutes(shared)

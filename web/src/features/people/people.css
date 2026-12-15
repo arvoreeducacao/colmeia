@@ -212,9 +212,62 @@
   font-size: 13px;
 }
 
-.pp-timeline time {
+.pp-timeline time,
+.pp-timeline .pp-when {
   font-size: 12px;
   color: var(--muted);
+}
+
+.pp-timeline + .pp-facts {
+  border-top: none;
+}
+
+.pp-locked {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.pp-locked svg {
+  flex: none;
+}
+
+.pp-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-top: 9px;
+  border-top: 1px solid var(--line-2);
+}
+
+.pp-stat-value {
+  font-size: 26px;
+  font-weight: 560;
+  letter-spacing: -0.02em;
+}
+
+.pp-warn {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.pp-dt-help {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.pp-balance-line {
+  display: block;
+}
+
+.pp-part-link {
+  align-self: flex-start;
+  font-size: 13px;
+  font-weight: 550;
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
 
 .pp-timeline p {

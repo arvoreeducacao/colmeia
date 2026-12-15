@@ -1,6 +1,7 @@
 import { CaretRight, UserCircleDashed } from '@phosphor-icons/react'
-import { useCallback, useEffect } from 'react'
+import { type ReactNode, useCallback, useEffect } from 'react'
 import { Link, useParams } from 'react-router'
+import { historyRules } from '../../../../src/profile/history.js'
 import type { PersonRef, Profile } from '../../../../src/profile/profile.js'
 import { ApiError } from '../../api/fetch-json.js'
 import { useResource } from '../../api/use-resource.js'
@@ -14,11 +15,13 @@ import { EmptyState } from '../../ui/empty-state.js'
 import { HelpTip } from '../../ui/help-tip.js'
 import { ResourceView } from '../../ui/resource-view.js'
 import { localToday, tenure } from './format.js'
+import { LeaderParts } from './leader-view.js'
 import { loadPerson } from './load.js'
 import { messages as peopleMessages } from './messages.js'
 
 const text = peopleMessages.person
 const tierOrder = ['personal', 'pay'] as const
+const partTypes = new Set<string>([...historyRules.positions.types, ...historyRules.reviews.types])
 
 type Field = Profile['fields'][number]
 
@@ -88,7 +91,15 @@ function Missing() {
   return <span className="e-muted">{text.notInformed}</span>
 }
 
-export function PersonContent({ profile, today }: { profile: Profile; today: string }) {
+export function PersonContent({
+  profile,
+  today,
+  leaderParts,
+}: {
+  profile: Profile
+  today: string
+  leaderParts?: ReactNode
+}) {
   const { person } = profile
   useEffect(() => {
     document.title = pageTitle(person.name)
@@ -98,6 +109,7 @@ export function PersonContent({ profile, today }: { profile: Profile; today: str
   const tiers = tierOrder
     .map((tier) => ({ tier, fields: profile.fields.filter((field) => field.tier === tier) }))
     .filter((group) => group.fields.length > 0)
+  const events = leaderParts ? profile.events.filter((event) => !partTypes.has(event.type)) : profile.events
   return (
     <>
       <Crumb name={person.name} />
@@ -152,6 +164,8 @@ export function PersonContent({ profile, today }: { profile: Profile; today: str
             </dl>
           </section>
 
+          {leaderParts}
+
           {tiers.map(({ tier, fields }) => (
             <section key={tier} className="pp-section" aria-labelledby={`pp-${tier}`}>
               <h2 className="pp-h" id={`pp-${tier}`}>
@@ -172,11 +186,11 @@ export function PersonContent({ profile, today }: { profile: Profile; today: str
             <h2 className="pp-h" id="pp-history">
               {text.history}
             </h2>
-            {profile.events.length === 0 ? (
+            {events.length === 0 ? (
               <p className="pp-note">{text.historyEmpty}</p>
             ) : (
               <ol className="pp-timeline">
-                {profile.events.map((event) => (
+                {events.map((event) => (
                   <li key={event.id}>
                     <time className="e-num" dateTime={event.occurredAt}>
                       {formatCalendarDate(event.occurredAt.slice(0, 10), 'long')}
@@ -238,7 +252,16 @@ export function PersonPage() {
     [personId, session],
   )
   const profile = useResource(load)
-  if (profile.status === 'ready') return <PersonContent profile={profile.data} today={localToday()} />
+  if (profile.status === 'ready') {
+    const leads = profile.data.relation === 'leader'
+    return (
+      <PersonContent
+        profile={profile.data}
+        today={localToday()}
+        leaderParts={leads ? <LeaderParts personId={profile.data.person.id} session={session} /> : undefined}
+      />
+    )
+  }
   const notFound =
     profile.status === 'error' && profile.error instanceof ApiError && profile.error.status === 404
   return (

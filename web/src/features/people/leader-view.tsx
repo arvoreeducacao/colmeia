@@ -1,0 +1,211 @@
+import { LockSimple } from '@phosphor-icons/react'
+import { type ReactNode, useCallback } from 'react'
+import { Link } from 'react-router'
+import type { TimelineEvent } from '../../../../src/core/types.js'
+import type { HistoryPart } from '../../../../src/profile/history.js'
+import type { Resource } from '../../api/use-resource.js'
+import { useResource } from '../../api/use-resource.js'
+import { formatCalendarDate, interpolate, plural } from '../../i18n/format.js'
+import type { Session } from '../../session/session.js'
+import { Chip } from '../../ui/chip.js'
+import { HelpTip } from '../../ui/help-tip.js'
+import { ResourceView } from '../../ui/resource-view.js'
+import type { SkeletonShape } from '../../ui/skeleton.js'
+import { StatusDot } from '../../ui/status-dot.js'
+import type { MonthMirror } from '../time/api.js'
+import { formatBalance, monthLabel } from '../time/format.js'
+import { dateRange } from './format.js'
+import {
+  isForbidden,
+  loadHistory,
+  loadPersonMonth,
+  loadPersonTimeOff,
+  type PersonTimeOff,
+} from './leader-load.js'
+import { messages } from './messages.js'
+
+const text = messages.leader
+
+type PartText = {
+  title: string
+  loading: string
+  forbidden: string
+  error: { title: string; text: string; retry: string }
+}
+
+export function Part<T>({
+  id,
+  copy,
+  help,
+  resource,
+  shape,
+  rows,
+  children,
+}: {
+  id: string
+  copy: PartText
+  help?: ReactNode
+  resource: Resource<T>
+  shape: SkeletonShape
+  rows?: number
+  children: (data: T) => ReactNode
+}) {
+  const forbidden = resource.status === 'error' && isForbidden(resource.error)
+  return (
+    <section className="pp-section" aria-labelledby={`pp-${id}`}>
+      <h2 className="pp-h" id={`pp-${id}`}>
+        {copy.title}
+        {forbidden ? null : help}
+      </h2>
+      {forbidden ? (
+        <p className="pp-note pp-locked">
+          <LockSimple aria-hidden="true" />
+          {copy.forbidden}
+        </p>
+      ) : (
+        <ResourceView resource={resource} loading={copy.loading} shape={shape} rows={rows} error={copy.error}>
+          {children}
+        </ResourceView>
+      )}
+    </section>
+  )
+}
+
+export function TimeOffContent({ data }: { data: PersonTimeOff }) {
+  const t = text.timeOff
+  const pending = data.requests.some((request) => request.status === 'pending')
+  return (
+    <>
+      {data.requests.length === 0 ? (
+        <p className="pp-note">{t.empty}</p>
+      ) : (
+        <ol className="pp-timeline">
+          {data.requests.map((request) => (
+            <li key={request.id}>
+              <span className="pp-when e-num">{dateRange(request.startDate, request.endDate)}</span>
+              <p>
+                {t.kinds[request.kind]}, {plural(request.days, t.days)}
+                <Chip outlined={request.status === 'pending'}>{t.status[request.status]}</Chip>
+              </p>
+            </li>
+          ))}
+        </ol>
+      )}
+      <dl className="pp-facts">
+        <div className="pp-fact">
+          <dt className="pp-dt-help">
+            {t.balance}
+            <HelpTip label={t.balanceHelpLabel} text={t.balanceHelp} />
+          </dt>
+          <dd>
+            {data.periods.length === 0 ? (
+              <span className="e-muted">{t.noBalance}</span>
+            ) : (
+              data.periods.map((period) => (
+                <span key={period.acquiredFrom} className="pp-balance-line e-num">
+                  {interpolate(t.balanceLine, {
+                    days: plural(period.remainingDays, t.days),
+                    date: formatCalendarDate(period.deadline, 'long'),
+                  })}
+                </span>
+              ))
+            )}
+          </dd>
+        </div>
+      </dl>
+      {pending ? (
+        <Link className="pp-link pp-part-link" to="/me/time-off">
+          {t.decide}
+        </Link>
+      ) : null}
+    </>
+  )
+}
+
+export function HoursContent({ data }: { data: MonthMirror }) {
+  const t = text.hours
+  if (data.days.every((day) => day.punches.length === 0)) return <p className="pp-note">{t.empty}</p>
+  const missing = plural(data.days.filter((day) => day.incomplete).length, t.missing)
+  return (
+    <div className="pp-stat">
+      <b className="pp-stat-value e-num">{formatBalance(data.balanceMinutes)}</b>
+      <span className="pp-note">
+        {interpolate(t.balanceOf, { month: monthLabel(data.month).toLowerCase() })}
+      </span>
+      {missing ? (
+        <span className="pp-note pp-warn">
+          <StatusDot status="warn" />
+          {missing}
+        </span>
+      ) : null}
+    </div>
+  )
+}
+
+export function HistoryContent({ events, empty }: { events: TimelineEvent[]; empty: string }) {
+  if (events.length === 0) return <p className="pp-note">{empty}</p>
+  return (
+    <ol className="pp-timeline">
+      {events.map((event) => (
+        <li key={event.id}>
+          <time className="e-num" dateTime={event.occurredAt}>
+            {formatCalendarDate(event.occurredAt.slice(0, 10), 'long')}
+          </time>
+          <p>{event.summary}</p>
+        </li>
+      ))}
+    </ol>
+  )
+}
+
+function HistorySection({
+  personId,
+  part,
+  session,
+}: {
+  personId: string
+  part: HistoryPart
+  session: Session
+}) {
+  const load = useCallback(
+    (signal: AbortSignal) => loadHistory(personId, part, session)(signal),
+    [personId, part, session],
+  )
+  const resource = useResource(load)
+  return (
+    <Part id={part} copy={text[part]} resource={resource} shape="list" rows={2}>
+      {(data) => <HistoryContent events={data.events} empty={text[part].empty} />}
+    </Part>
+  )
+}
+
+export function LeaderParts({ personId, session }: { personId: string; session: Session }) {
+  const loadTimeOff = useCallback(
+    (signal: AbortSignal) => loadPersonTimeOff(personId, session)(signal),
+    [personId, session],
+  )
+  const loadMonth = useCallback(
+    (signal: AbortSignal) => loadPersonMonth(personId, session)(signal),
+    [personId, session],
+  )
+  const timeOff = useResource(loadTimeOff)
+  const month = useResource(loadMonth)
+  return (
+    <>
+      <Part id="time-off" copy={text.timeOff} resource={timeOff} shape="list" rows={3}>
+        {(data) => <TimeOffContent data={data} />}
+      </Part>
+      <Part
+        id="hours"
+        copy={text.hours}
+        help={<HelpTip label={text.hours.helpLabel} text={text.hours.help} />}
+        resource={month}
+        shape="stat"
+      >
+        {(data) => <HoursContent data={data} />}
+      </Part>
+      <HistorySection personId={personId} part="positions" session={session} />
+      <HistorySection personId={personId} part="reviews" session={session} />
+    </>
+  )
+}

@@ -9,6 +9,8 @@ export const skeletonShapes = [
   'detail',
   'form',
   'shell',
+  'list',
+  'stat',
 ] as const
 
 export type SkeletonShape = (typeof skeletonShapes)[number]
@@ -174,6 +176,29 @@ function FormBones() {
   )
 }
 
+function ListBones({ rows }: { rows: number }) {
+  return (
+    <span className="sk-list">
+      {slots(rows, 'index').map((indexKey, index) => (
+        <span key={indexKey} className="sk-list-row">
+          <Bone width="64%" height={8} />
+          <Bone width={lineWidths[index % lineWidths.length]} />
+        </span>
+      ))}
+    </span>
+  )
+}
+
+function StatBones() {
+  return (
+    <span className="sk-stat">
+      <Bone width="96px" height={26} />
+      <Bone width="52%" height={8} />
+      <Bone width="38%" height={8} />
+    </span>
+  )
+}
+
 function ShellBones() {
   return (
     <span className="sk-shell">
@@ -204,6 +229,8 @@ function bones(shape: SkeletonShape, rows: number): ReactNode {
   if (shape === 'plan') return <PlanBones />
   if (shape === 'form') return <FormBones />
   if (shape === 'shell') return <ShellBones />
+  if (shape === 'list') return <ListBones rows={rows} />
+  if (shape === 'stat') return <StatBones />
   return <DetailBones />
 }
 
