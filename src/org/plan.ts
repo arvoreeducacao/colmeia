@@ -1,6 +1,13 @@
 import { z } from 'zod'
-import type { Desk, Floor, Island, SeatAssignment } from './office.js'
+import type { Role } from '../core/types.js'
+import type { ChairSide, Desk, Floor, Island, SeatAssignment } from './office.js'
 import { zoneKinds } from './office.js'
+
+export const planEditorRoles: readonly Role[] = ['people_team', 'admin']
+
+export function canEditOfficePlan(roles: readonly Role[]): boolean {
+  return roles.some((role) => planEditorRoles.includes(role))
+}
 
 export const maxIslandRows = 6
 export const maxIslandColumns = 12
@@ -137,14 +144,31 @@ export function seatedPersonIds(plan: OfficePlan): string[] {
   )
 }
 
-function deskPosition(island: PlanIsland, desk: PlanDesk): { x: number; y: number } {
+export function islandWidth(island: Pick<PlanIsland, 'columns'>): number {
+  return island.columns * deskPitch.x - (deskPitch.x - deskSize.width)
+}
+
+export function islandHeight(island: Pick<PlanIsland, 'rows' | 'headDesk'>): number {
+  return (island.rows + (island.headDesk ? 1 : 0)) * deskPitch.y - (deskPitch.y - deskSize.height)
+}
+
+function chairSide(island: PlanIsland, desk: PlanDesk): ChairSide {
+  if (desk.row === headRow) return 'up'
+  if (island.rows === 1) return 'down'
+  if (island.columns <= 2 && island.rows > 2) return desk.column === 0 ? 'left' : 'right'
+  return desk.row === 0 ? 'up' : 'down'
+}
+
+function placeDesk(island: PlanIsland, desk: PlanDesk): Omit<Desk, 'id' | 'label' | 'note'> {
   if (desk.row === headRow) {
-    const islandWidth = island.columns * deskPitch.x - (deskPitch.x - deskSize.width)
-    return { x: island.x + (islandWidth - deskSize.width) / 2, y: island.y }
+    const width = island.columns > 1 ? deskPitch.x + deskSize.width : deskSize.width
+    return { x: island.x + (islandWidth(island) - width) / 2, y: island.y, width, chair: 'up' }
   }
   return {
     x: island.x + desk.column * deskPitch.x,
     y: island.y + (island.headDesk ? deskPitch.y : 0) + desk.row * deskPitch.y,
+    width: deskSize.width,
+    chair: chairSide(island, desk),
   }
 }
 
@@ -171,14 +195,22 @@ export function layoutPlan(plan: Pick<OfficePlan, 'floors'>): {
         width,
         height,
       })),
-      zones: floor.zones.map(({ id, kind, x, y, width, height }) => ({ id, kind, x, y, width, height })),
+      zones: floor.zones.map(({ id, kind, label, x, y, width, height }) => ({
+        id,
+        kind,
+        label,
+        x,
+        y,
+        width,
+        height,
+      })),
       islands: floor.islands.map(
         (island): Island => ({
           id: island.id,
           label: island.label,
           desks: [...island.desks].sort(byPlace).map((desk): Desk => {
             if (desk.personId) assignments.push({ deskId: desk.id, personId: desk.personId })
-            return { id: desk.id, label: desk.label, ...deskPosition(island, desk) }
+            return { id: desk.id, label: desk.label, note: desk.note, ...placeDesk(island, desk) }
           }),
         }),
       ),

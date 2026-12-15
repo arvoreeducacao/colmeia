@@ -13,16 +13,36 @@ export const roomSchema = z.object({
 })
 export type Room = z.infer<typeof roomSchema>
 
-export const zoneKinds = ['kitchen', 'reception', 'elevators', 'restrooms', 'stairs', 'booths'] as const
+export const zoneKinds = [
+  'kitchen',
+  'reception',
+  'elevators',
+  'restrooms',
+  'stairs',
+  'booths',
+  'entrance',
+  'area',
+] as const
 export type ZoneKind = (typeof zoneKinds)[number]
-export const zoneSchema = z.object({ id: z.string().min(1), kind: z.enum(zoneKinds), ...box })
+export const zoneSchema = z.object({
+  id: z.string().min(1),
+  kind: z.enum(zoneKinds),
+  label: z.string().nullable(),
+  ...box,
+})
 export type Zone = z.infer<typeof zoneSchema>
+
+export const chairSides = ['up', 'down', 'left', 'right'] as const
+export type ChairSide = (typeof chairSides)[number]
 
 export const deskSchema = z.object({
   id: z.string().min(1),
   label: z.string().min(1),
+  note: z.string().nullable(),
   x: z.number(),
   y: z.number(),
+  width: z.number().positive(),
+  chair: z.enum(chairSides),
 })
 export type Desk = z.infer<typeof deskSchema>
 

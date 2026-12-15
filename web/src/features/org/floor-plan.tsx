@@ -1,5 +1,5 @@
-import { useId } from 'react'
-import type { MapDesk, MapFloor, Room, Zone } from '../../../../src/org/office.js'
+import { type ReactNode, useId } from 'react'
+import type { ChairSide, MapDesk, MapFloor, Room, Zone } from '../../../../src/org/office.js'
 import { initials, interpolate, plural } from '../../i18n/format.js'
 import { messages } from './messages.js'
 import type { OfficeSelection } from './office-search.js'
@@ -8,8 +8,8 @@ import { shortName } from './search.js'
 
 const text = messages.office
 
-const deskWidth = 46
 const deskHeight = 32
+const chairGap = 12
 const wall = 20
 
 export function roomDetails(room: Room): string {
@@ -58,8 +58,36 @@ function RoomShape({ room, selected }: { room: Room; selected: boolean }) {
 
 function ZoneShape({ zone, hatch }: { zone: Zone; hatch: string }) {
   const { x, y, width, height } = zone
-  const label = text.zones[zone.kind]
+  const label = zone.label || text.zones[zone.kind]
   const centerX = x + width / 2
+  if (zone.kind === 'entrance') {
+    const upright = height > width
+    const centerY = y + height / 2
+    return (
+      <g className="plan-zone">
+        <rect className="plan-entrance" x={x} y={y} width={width} height={height} rx={3} />
+        <text
+          className="plan-small plan-entrance-name"
+          x={centerX}
+          y={centerY + 4}
+          textAnchor="middle"
+          transform={upright ? `rotate(-90 ${centerX} ${centerY})` : undefined}
+        >
+          {label}
+        </text>
+      </g>
+    )
+  }
+  if (zone.kind === 'area') {
+    return (
+      <g className="plan-zone">
+        <rect className="plan-area" x={x} y={y} width={width} height={height} rx={6} />
+        <text className="plan-island" x={x + 12} y={y + 20}>
+          {label}
+        </text>
+      </g>
+    )
+  }
   if (zone.kind === 'elevators') {
     const size = Math.min(height - 16, (width - 12) / 2)
     return (
@@ -155,15 +183,33 @@ function ZoneShape({ zone, hatch }: { zone: Zone; hatch: string }) {
   )
 }
 
-function DeskShape({ desk, top, selected }: { desk: MapDesk; top: boolean; selected: boolean }) {
-  const centerX = desk.x + deskWidth / 2
+function chairAt(desk: MapDesk, side: ChairSide): { cx: number; cy: number } {
+  const centerX = desk.x + desk.width / 2
   const centerY = desk.y + deskHeight / 2
+  if (side === 'up') return { cx: centerX, cy: desk.y - chairGap }
+  if (side === 'down') return { cx: centerX, cy: desk.y + deskHeight + chairGap }
+  if (side === 'left') return { cx: desk.x - chairGap, cy: centerY }
+  return { cx: desk.x + desk.width + chairGap, cy: centerY }
+}
+
+export function deskTitle(desk: MapDesk): string {
   const label = interpolate(text.deskTitle, { label: desk.label })
+  if (desk.person) return `${label} · ${desk.person.name}`
+  if (desk.note) return `${label} · ${interpolate(text.reservedFor, { note: desk.note })}`
+  return `${label} · ${text.freeDesk}`
+}
+
+function DeskShape({ desk, selected }: { desk: MapDesk; selected: boolean }) {
+  const centerX = desk.x + desk.width / 2
+  const centerY = desk.y + deskHeight / 2
+  const reserved = !desk.person && desk.note
   return (
-    <g className={`plan-desk${desk.person ? ' is-taken' : ''}${selected ? ' is-selected' : ''}`}>
-      <title>{desk.person ? `${label} · ${desk.person.name}` : `${label} · ${text.freeDesk}`}</title>
-      <circle className="plan-chair" cx={centerX} cy={top ? desk.y - 12 : desk.y + deskHeight + 12} r={8} />
-      <rect className="plan-desk-box" x={desk.x} y={desk.y} width={deskWidth} height={deskHeight} rx={3} />
+    <g
+      className={`plan-desk${desk.person ? ' is-taken' : ''}${reserved ? ' is-reserved' : ''}${selected ? ' is-selected' : ''}`}
+    >
+      <title>{deskTitle(desk)}</title>
+      <circle className="plan-chair" {...chairAt(desk, desk.chair)} r={8} />
+      <rect className="plan-desk-box" x={desk.x} y={desk.y} width={desk.width} height={deskHeight} rx={3} />
       {desk.person ? (
         <>
           <circle className="plan-face" cx={centerX} cy={centerY} r={12} />
@@ -187,7 +233,7 @@ function SeatPill({ desk, lastRowY }: { desk: MapDesk; lastRowY: number }) {
     label: desk.label,
   })
   const width = label.length * 6.6 + 20
-  const centerX = desk.x + deskWidth / 2
+  const centerX = desk.x + desk.width / 2
   const pillY = lastRowY + deskHeight + 24
   return (
     <g className="plan-pill">
@@ -207,7 +253,15 @@ export function planSummary(floor: MapFloor): string {
   })
 }
 
-export function FloorPlan({ floor, selection }: { floor: MapFloor; selection: OfficeSelection | null }) {
+export function FloorPlan({
+  floor,
+  selection,
+  children,
+}: {
+  floor: MapFloor
+  selection: OfficeSelection | null
+  children?: ReactNode
+}) {
   const id = useId().replace(/[^\w-]/g, '')
   const hatch = `${id}-hatch`
   const titleId = `${id}-title`
@@ -254,20 +308,16 @@ export function FloorPlan({ floor, selection }: { floor: MapFloor; selection: Of
       {floor.islands.map((island) => {
         const top = Math.min(...island.desks.map((desk) => desk.y))
         const left = Math.min(...island.desks.map((desk) => desk.x))
+        const chairsAbove = island.desks.some((desk) => desk.y === top && desk.chair === 'up')
         return (
           <g key={island.id}>
-            {island.label ? (
-              <text className="plan-island" x={left} y={top - 30}>
+            {island.label && island.desks.length > 0 ? (
+              <text className="plan-island" x={left} y={top - (chairsAbove ? 30 : 10)}>
                 {island.label}
               </text>
             ) : null}
             {island.desks.map((desk) => (
-              <DeskShape
-                key={desk.id}
-                desk={desk}
-                top={desk.y === top}
-                selected={selectedDesk?.id === desk.id}
-              />
+              <DeskShape key={desk.id} desk={desk} selected={selectedDesk?.id === desk.id} />
             ))}
           </g>
         )
@@ -275,6 +325,7 @@ export function FloorPlan({ floor, selection }: { floor: MapFloor; selection: Of
       {selectedIsland && selectedDesk ? (
         <SeatPill desk={selectedDesk} lastRowY={Math.max(...selectedIsland.desks.map((desk) => desk.y))} />
       ) : null}
+      {children}
     </svg>
   )
 }

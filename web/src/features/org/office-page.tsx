@@ -1,4 +1,4 @@
-import { CaretRight, Door, MagnifyingGlass, MapTrifold } from '@phosphor-icons/react'
+import { CaretRight, Door, MagnifyingGlass, MapTrifold, PencilSimple } from '@phosphor-icons/react'
 import { useState } from 'react'
 import { Link } from 'react-router'
 import type { OfficeMap } from '../../../../src/org/office.js'
@@ -7,10 +7,12 @@ import { interpolate, plural } from '../../i18n/format.js'
 import { useSession } from '../../session/session-context.js'
 import { PageHeader } from '../../shell/page-header.js'
 import { Avatar } from '../../ui/avatar.js'
+import { ButtonLink } from '../../ui/button.js'
 import { EmptyState } from '../../ui/empty-state.js'
 import { ResourceView } from '../../ui/resource-view.js'
 import { FloorPlan, roomDetails } from './floor-plan.js'
 import { loadOfficeMap } from './load-office-map.js'
+import { canEditPlan, planEditorPath } from './plan-access.js'
 import { messages } from './messages.js'
 import {
   findSeat,
@@ -86,7 +88,24 @@ export function ResultItem({
   )
 }
 
-export function OfficeContent({ map, viewerId }: { map: OfficeMap; viewerId?: string }) {
+function EditPlanLink() {
+  return (
+    <ButtonLink to={planEditorPath}>
+      <PencilSimple aria-hidden="true" />
+      {text.editPlan}
+    </ButtonLink>
+  )
+}
+
+export function OfficeContent({
+  map,
+  viewerId,
+  canEdit = false,
+}: {
+  map: OfficeMap
+  viewerId?: string
+  canEdit?: boolean
+}) {
   const [floorId, setFloorId] = useState(
     () => (viewerId ? findSeat(map, viewerId)?.floor.id : undefined) ?? map.floors[0]?.id,
   )
@@ -99,9 +118,14 @@ export function OfficeContent({ map, viewerId }: { map: OfficeMap; viewerId?: st
   if (!floor) {
     return (
       <>
-        <PageHeader title={text.title} />
+        <PageHeader title={text.title} actions={canEdit ? <EditPlanLink /> : null} />
         <div className="e-body">
-          <EmptyState icon={MapTrifold} title={text.empty.title} text={text.empty.text} />
+          <EmptyState
+            icon={MapTrifold}
+            title={text.empty.title}
+            text={canEdit ? text.empty.editorText : text.empty.text}
+            action={canEdit ? <EditPlanLink /> : undefined}
+          />
         </div>
       </>
     )
@@ -117,31 +141,35 @@ export function OfficeContent({ map, viewerId }: { map: OfficeMap; viewerId?: st
   }
   const roomResults: OfficeResult[] = floor.rooms.map((room) => ({ kind: 'room', floor, room }))
   const { desks, taken } = floorStats(floor)
+  const hasReserved = floor.islands.some((island) => island.desks.some((desk) => desk.note && !desk.person))
 
   return (
     <>
       <PageHeader
         title={text.title}
         actions={
-          map.floors.length > 1 ? (
-            <fieldset className="e-seg">
-              <legend className="e-visually-hidden">{text.floors}</legend>
-              {map.floors.map((option) => (
-                <button
-                  key={option.id}
-                  type="button"
-                  className={option.id === floor.id ? 'on' : undefined}
-                  aria-pressed={option.id === floor.id}
-                  onClick={() => {
-                    setFloorId(option.id)
-                    setSelection(null)
-                  }}
-                >
-                  {option.name}
-                </button>
-              ))}
-            </fieldset>
-          ) : null
+          <>
+            {map.floors.length > 1 ? (
+              <fieldset className="e-seg">
+                <legend className="e-visually-hidden">{text.floors}</legend>
+                {map.floors.map((option) => (
+                  <button
+                    key={option.id}
+                    type="button"
+                    className={option.id === floor.id ? 'on' : undefined}
+                    aria-pressed={option.id === floor.id}
+                    onClick={() => {
+                      setFloorId(option.id)
+                      setSelection(null)
+                    }}
+                  >
+                    {option.name}
+                  </button>
+                ))}
+              </fieldset>
+            ) : null}
+            {canEdit ? <EditPlanLink /> : null}
+          </>
         }
       />
       <div className="office">
@@ -217,6 +245,12 @@ export function OfficeContent({ map, viewerId }: { map: OfficeMap; viewerId?: st
               <span className="office-key is-taken" aria-hidden="true" />
               {text.legend.taken}
             </li>
+            {hasReserved ? (
+              <li>
+                <span className="office-key is-reserved" aria-hidden="true" />
+                {text.legend.reserved}
+              </li>
+            ) : null}
             <li>
               <span className="office-key is-selected" aria-hidden="true" />
               {text.legend.selected}
@@ -231,7 +265,8 @@ export function OfficeContent({ map, viewerId }: { map: OfficeMap; viewerId?: st
 export function OfficePage() {
   const session = useSession()
   const map = useResource(loadOfficeMap)
-  if (map.status === 'ready') return <OfficeContent map={map.data} viewerId={session.person.id} />
+  if (map.status === 'ready')
+    return <OfficeContent map={map.data} viewerId={session.person.id} canEdit={canEditPlan(session)} />
   return (
     <>
       <PageHeader title={text.title} />

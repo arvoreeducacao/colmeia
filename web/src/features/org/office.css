@@ -63,6 +63,11 @@
   background: #e8eaf3;
 }
 
+.office-key.is-reserved {
+  border-style: dashed;
+  background: #f6f6f3;
+}
+
 .office-key.is-selected {
   border: 2px solid var(--anil);
 }
@@ -293,6 +298,28 @@
   fill: var(--card);
   stroke: #b9bab4;
   stroke-width: 1.2;
+}
+
+.plan-desk.is-reserved .plan-desk-box {
+  stroke-dasharray: 4 3;
+  fill: #f6f6f3;
+}
+
+.plan-entrance {
+  fill: #eef0f8;
+  stroke: #8fa6c2;
+  stroke-width: 1.2;
+}
+
+.plan-entrance-name {
+  font-weight: 550;
+  fill: var(--ink-2);
+}
+
+.plan-area {
+  fill: #f6f6f3;
+  stroke: #c4c4bf;
+  stroke-dasharray: 6 4;
 }
 
 .plan-desk.is-selected .plan-desk-box {

@@ -1,9 +1,8 @@
 import { Hono } from 'hono'
 import type { AuthEnv } from '../auth/middleware.js'
-import type { Role } from '../core/types.js'
 import { buildOrgChart } from './chart.js'
 import { buildOfficeMap } from './office.js'
-import { layoutPlan, officePlanSchema, seatedPersonIds } from './plan.js'
+import { canEditOfficePlan, layoutPlan, officePlanSchema, seatedPersonIds } from './plan.js'
 import type { OfficePlanRepository } from './plan-store.js'
 import type { OrgSource } from './source.js'
 
@@ -13,13 +12,7 @@ export type OrgApiDeps = {
   today?: () => string
 }
 
-export const planEditorRoles: readonly Role[] = ['people_team', 'admin']
-
 const utcToday = () => new Date().toISOString().slice(0, 10)
-
-export function canEditOfficePlan(roles: readonly Role[]): boolean {
-  return roles.some((role) => planEditorRoles.includes(role))
-}
 
 export function createOrgApi({ source, plans, today = utcToday }: OrgApiDeps): Hono<AuthEnv> {
   const app = new Hono<AuthEnv>()
