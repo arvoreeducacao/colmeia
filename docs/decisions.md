@@ -15,6 +15,7 @@ Settled decisions. Do not reopen them in code; open an issue instead.
 | 9 | Groups appear in aggregates only, below a minimum size they are hidden. | Climate and development data must not identify a person. |
 | 10 | The time clock stays with a certified provider; Enxame imports its data through the provider API. | Labor law requires a certified time clock. |
 | 11 | Anyone in the company domains signs in, and the first sign-in registers the person as an employee. | Everyone in the company uses Enxame; an employee only reads general data of others, so open sign-in exposes nothing sensitive. |
+| 12 | AI works inside each job and reaches people through Slack and MCP. Enxame has no agent chat page, copilot panel, assistant side sheet or Agents menu. | An agent screen makes people go to the AI instead of the AI doing the work where it happens, and it duplicates the doors in `docs/architecture.md`. |
 
 ## Open
 
