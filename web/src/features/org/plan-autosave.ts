@@ -1,5 +1,6 @@
 import type { OfficePlan } from '../../../../src/org/plan.js'
 import type { SaveOutcome } from './plan-api.js'
+import { mergeSeatDrift, type SeatDrift } from './plan-merge.js'
 
 export type SaveFailure = Exclude<SaveOutcome['status'], 'saved'>
 
@@ -18,18 +19,30 @@ export type Autosaver = {
 
 export const autosaveDelay = 1200
 
+export type SeatAbsorber = {
+  base: OfficePlan
+  load: () => Promise<OfficePlan>
+  onAbsorb: (seats: SeatDrift[]) => void
+}
+
+const absorbLimit = 3
+
 export function createAutosaver({
   revision,
   save,
   onState,
   delay = autosaveDelay,
+  absorb,
 }: {
   revision: number
   save: (plan: OfficePlan) => Promise<SaveOutcome>
   onState: (state: SaveState) => void
   delay?: number
+  absorb?: SeatAbsorber
 }): Autosaver {
   let current = revision
+  let base = absorb?.base ?? null
+  let absorbed = 0
   let queued: OfficePlan | null = null
   let timer: ReturnType<typeof setTimeout> | null = null
   let running: Promise<void> | null = null
@@ -56,9 +69,13 @@ export function createAutosaver({
     onState({ status: 'saving' })
     running = (async () => {
       const outcome = await save({ ...plan, revision: current })
+      const absorbedSeats = outcome.status === 'stale' && (await absorbSeats(plan))
       running = null
+      if (absorbedSeats) return
       if (outcome.status === 'saved') {
         current = outcome.plan.revision
+        base = outcome.plan
+        absorbed = 0
         if (queued) {
           onState({ status: 'pending' })
           arm()
@@ -70,6 +87,22 @@ export function createAutosaver({
       onState({ status: 'failed', failure: outcome.status })
     })()
     return running
+  }
+
+  const absorbSeats = async (local: OfficePlan): Promise<boolean> => {
+    if (!absorb || !base || absorbed >= absorbLimit) return false
+    absorbed += 1
+    const remote = await absorb.load().catch(() => null)
+    if (!remote) return false
+    const merge = mergeSeatDrift({ base, local: queued ?? local, remote })
+    if (merge.status === 'conflict') return false
+    base = remote
+    current = remote.revision
+    queued = merge.plan
+    absorb.onAbsorb(merge.seats)
+    onState({ status: 'pending' })
+    arm()
+    return true
   }
 
   return {

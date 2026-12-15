@@ -58,7 +58,16 @@ import {
   updateRoom,
   updateZone,
 } from './plan-edit.js'
-import { checkpoint, drift, type PlanHistory, record, redo, startHistory, undo } from './plan-history.js'
+import {
+  absorbSeats,
+  checkpoint,
+  drift,
+  type PlanHistory,
+  record,
+  redo,
+  startHistory,
+  undo,
+} from './plan-history.js'
 import { type InspectorActions, PlanInspector } from './plan-inspector.js'
 import { PeoplePanel } from './plan-people.js'
 
@@ -66,6 +75,10 @@ const text = messages.planEditor
 
 type Notice = { message: string; undoable: boolean }
 type SideTab = 'details' | 'people'
+
+function loadLatestPlan(): Promise<OfficePlan> {
+  return loadOfficePlan(new AbortController().signal)
+}
 
 function failureText(failure: SaveFailure): string {
   if (failure === 'stale') return text.failures.stale
@@ -102,12 +115,14 @@ export function PlanEditor({
   initial,
   people,
   save = saveOfficePlan,
+  load = loadLatestPlan,
   reload,
   newId = randomId,
 }: {
   initial: OfficePlan
   people: PeopleList
   save?: (plan: OfficePlan) => Promise<SaveOutcome>
+  load?: () => Promise<OfficePlan>
   reload: () => void
   newId?: NewId
 }) {
@@ -127,7 +142,19 @@ export function PlanEditor({
   stateRef.current = saveState
   const saver = useRef<Autosaver | null>(null)
   if (!saver.current) {
-    saver.current = createAutosaver({ revision: initial.revision, save, onState: setSaveState })
+    saver.current = createAutosaver({
+      revision: initial.revision,
+      save,
+      onState: setSaveState,
+      absorb: {
+        base: initial,
+        load,
+        onAbsorb: (seats) => {
+          setHistory((current) => absorbSeats(current, seats))
+          if (seats.length > 0) setNotice({ message: text.notices.absorbed, undoable: false })
+        },
+      },
+    })
   }
   const scheduled = useRef(initial)
 

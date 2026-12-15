@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { exampleOfficePlan } from '../../../../src/org/office-fixtures.js'
+import { exampleDeskId, exampleOfficePlan } from '../../../../src/org/office-fixtures.js'
 import type { OfficePlan } from '../../../../src/org/plan.js'
-import { checkpoint, drift, record, redo, startHistory, undo } from './plan-history.js'
+import { findDesk, updateDesk } from './plan-edit.js'
+import { absorbSeats, checkpoint, drift, record, redo, startHistory, undo } from './plan-history.js'
 
 const named = (revision: number): OfficePlan => ({ ...exampleOfficePlan, revision })
 
@@ -40,5 +41,20 @@ describe('plan history', () => {
     history = drift(drift(history, named(2)), named(3))
     expect(history.plan.revision).toBe(3)
     expect(undo(history).plan.revision).toBe(1)
+  })
+})
+
+describe('absorbing seat changes', () => {
+  it('applies the seats to the plan and to every undo and redo step', () => {
+    const first = updateDesk(exampleOfficePlan, exampleDeskId(4, 20), { note: 'A' })
+    const second = updateDesk(first, exampleDeskId(4, 20), { note: 'B' })
+    const history = undo(record(record(startHistory(exampleOfficePlan), first), second))
+    const seats = [{ deskId: exampleDeskId(4, 27), personId: '00000000-0000-4000-8000-000000000099' }]
+    const absorbed = absorbSeats(history, seats)
+    for (const plan of [absorbed.plan, ...absorbed.past, ...absorbed.future]) {
+      expect(findDesk(plan, exampleDeskId(4, 27))?.desk.personId).toBe(seats[0]?.personId)
+    }
+    expect(findDesk(absorbed.plan, exampleDeskId(4, 20))?.desk.note).toBe('A')
+    expect(absorbSeats(history, [])).toBe(history)
   })
 })

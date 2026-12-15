@@ -1,4 +1,5 @@
 import type { OfficePlan } from '../../../../src/org/plan.js'
+import { applySeats, type SeatDrift } from './plan-merge.js'
 
 export const historyLimit = 100
 
@@ -52,4 +53,14 @@ export function redo(history: PlanHistory): PlanHistory {
   const [next, ...rest] = history.future
   if (!next) return history
   return { plan: next, past: [...history.past, history.plan], future: rest, lastKey: null }
+}
+
+export function absorbSeats(history: PlanHistory, seats: SeatDrift[]): PlanHistory {
+  if (seats.length === 0) return history
+  return {
+    ...history,
+    plan: applySeats(history.plan, seats),
+    past: history.past.map((plan) => applySeats(plan, seats)),
+    future: history.future.map((plan) => applySeats(plan, seats)),
+  }
 }
