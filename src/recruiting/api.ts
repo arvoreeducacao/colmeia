@@ -18,11 +18,13 @@ import {
   type Opening,
   openingDraftSchema,
 } from './types.js'
+import { type RecruitingViews, viewStatuses } from './views.js'
 
 export type RecruitingApiDeps = {
   services: RecruitingServices
   store: RecruitingStore
   core: CoreStore
+  views: RecruitingViews
 }
 
 const errorStatus: Record<RecruitingError['code'], ContentfulStatusCode> = {
@@ -52,9 +54,33 @@ const decisionSchema = z.object({
   decision: z.enum(['approve', 'request_changes']),
   reason: z.string().trim().max(2000).nullable().optional(),
 })
+const moveSchema = z.object({
+  stage: z.string().min(1),
+  note: z.string().trim().max(1000).nullable().optional(),
+})
+const rejectSchema = z.object({
+  reason: z.string().trim().min(3).max(2000).optional(),
+  feedback: z
+    .union([z.boolean(), z.string().trim().max(4000)])
+    .nullable()
+    .optional(),
+})
+const askSchema = z.object({ text: z.string().trim().min(3).max(2000) })
+const choiceSchema = z.object({ optionId: z.string().min(1).max(60) })
+const restoreSchema = z.object({ stage: z.string().min(1), reason: z.string().trim().min(3).max(2000) })
 const teachSchema = z.object({
   step: z.enum(['screening', 'conversation']),
   lesson: z.string().trim().min(3).max(2000),
+})
+const feedbackSchema = z.object({ applicationIds: z.array(z.uuid()).min(1).max(200) })
+const contactSchema = z.object({ purpose: z.string().trim().min(3).max(1000).optional() })
+const inboundSchema = z.object({
+  channel: z.enum(['whatsapp', 'email']),
+  body: z.string().trim().min(1).max(4000),
+})
+const scheduleSchema = z.object({
+  startsAt: z.iso.datetime().optional(),
+  extraInterviewers: z.array(z.uuid()).max(5).optional(),
 })
 const pastDescriptionsSchema = z.object({
   items: z
@@ -133,7 +159,7 @@ const applicationCard = (
   createdAt: application.createdAt,
 })
 
-export function createRecruitingApi({ services, store, core }: RecruitingApiDeps): Hono<AuthEnv> {
+export function createRecruitingApi({ services, store, core, views }: RecruitingApiDeps): Hono<AuthEnv> {
   const api = new Hono<AuthEnv>()
   api.use('*', bodyLimit({ maxSize: 256 * 1024 }))
 
@@ -188,15 +214,43 @@ export function createRecruitingApi({ services, store, core }: RecruitingApiDeps
 
   api.get('/flow', (c) => c.json(recruitingTemplate))
 
+  api.get('/openings', async (c) => {
+    const status = z.enum(viewStatuses).default('open').parse(c.req.query('status'))
+    return c.json(await views.list(viewerOf(c), status))
+  })
+
   api.post('/requests', async (c) => {
     const input = requestSchema.parse(await c.req.json())
     const opening = await services.openings.requestOpening(viewerOf(c), input)
     return c.json({ opening: await openingView(viewerOf(c), opening) }, 201)
   })
 
+  api.get('/openings/:id', async (c) => c.json(await views.detail(viewerOf(c), c.req.param('id'))))
+
+  api.get('/openings/:id/setup', async (c) => c.json(await views.setup(viewerOf(c), c.req.param('id'))))
+
   api.get('/openings/:id/draft', async (c) => {
     const opening = await services.context.requireOpening(viewerOf(c), c.req.param('id'))
     return c.json({ opening: await openingView(viewerOf(c), opening) })
+  })
+
+  api.post('/openings/:id/requests', async (c) => {
+    const { text } = askSchema.parse(await c.req.json())
+    await views.ask(viewerOf(c), c.req.param('id'), text)
+    return c.json({ received: true }, 202)
+  })
+
+  api.post('/decisions/:id', async (c) => {
+    const { optionId } = choiceSchema.parse(await c.req.json())
+    await views.decide(viewerOf(c), c.req.param('id'), optionId)
+    return c.json({ ok: true })
+  })
+
+  api.post('/activities/:id/undo', async (c) => {
+    const application = await services.funnel.undoAgentRejection(viewerOf(c), c.req.param('id'))
+    return c.json({
+      application: { id: application.id, stage: application.stage, status: application.status },
+    })
   })
 
   api.post('/openings/:id/answers', async (c) => {
@@ -242,6 +296,14 @@ export function createRecruitingApi({ services, store, core }: RecruitingApiDeps
     return c.json({ applications: applications.map(applicationCard) })
   })
 
+  api.post('/openings/:id/feedback/send', async (c) => {
+    const { applicationIds } = feedbackSchema.parse(await c.req.json())
+    const sent = await services.funnel.sendFeedback(viewerOf(c), c.req.param('id'), applicationIds)
+    return c.json({ sent })
+  })
+
+  api.get('/applications/:id', async (c) => c.json(await views.application(viewerOf(c), c.req.param('id'))))
+
   api.get('/applications/:id/record', async (c) => {
     const { application, opening, candidate } = await services.context.requireApplication(
       viewerOf(c),
@@ -271,6 +333,88 @@ export function createRecruitingApi({ services, store, core }: RecruitingApiDeps
       messages,
       interviews,
     })
+  })
+
+  api.post('/applications/:id/move', async (c) => {
+    const input = moveSchema.parse(await c.req.json())
+    const application = await services.funnel.move(viewerOf(c), c.req.param('id'), input.stage, input.note)
+    return c.json({
+      application: { id: application.id, stage: application.stage, status: application.status },
+    })
+  })
+
+  api.post('/applications/:id/reject', async (c) => {
+    const input = rejectSchema.parse(await c.req.json())
+    const application = await services.funnel.reject(viewerOf(c), c.req.param('id'), {
+      reason: input.reason,
+      feedback: typeof input.feedback === 'string' ? input.feedback : null,
+    })
+    return c.json({
+      application: { id: application.id, stage: application.stage, status: application.status },
+    })
+  })
+
+  api.post('/applications/:id/restore', async (c) => {
+    const input = restoreSchema.parse(await c.req.json())
+    const application = await services.funnel.restore(viewerOf(c), c.req.param('id'), {
+      toStage: input.stage,
+      reason: input.reason,
+    })
+    return c.json({
+      application: { id: application.id, stage: application.stage, status: application.status },
+    })
+  })
+
+  api.post('/applications/:id/requests', async (c) => {
+    const { text } = askSchema.parse(await c.req.json())
+    await services.conversation.contact(
+      viewerOf(c),
+      c.req.param('id'),
+      `A person on the hiring team asked you to do this with the candidate: ${text}`,
+    )
+    return c.json({ received: true }, 202)
+  })
+
+  api.post('/applications/:id/approve-for-offer', async (c) => {
+    const application = await services.funnel.approveForOffer(viewerOf(c), c.req.param('id'))
+    return c.json({
+      application: { id: application.id, stage: application.stage, status: application.status },
+    })
+  })
+
+  api.post('/applications/:id/hire', async (c) => {
+    const application = await services.funnel.hire(viewerOf(c), c.req.param('id'))
+    return c.json({
+      application: { id: application.id, stage: application.stage, status: application.status },
+    })
+  })
+
+  api.post('/applications/:id/contact', async (c) => {
+    const input = contactSchema.parse(await c.req.json().catch(() => ({})))
+    const application = await services.conversation.contact(viewerOf(c), c.req.param('id'), input.purpose)
+    return c.json({
+      application: { id: application.id, stage: application.stage, status: application.status },
+    })
+  })
+
+  api.post('/applications/:id/messages/inbound', async (c) => {
+    if (!isPeopleTeam(viewerOf(c))) return c.json({ error: 'forbidden' }, 403)
+    await services.context.requireApplication(viewerOf(c), c.req.param('id'))
+    const input = inboundSchema.parse(await c.req.json())
+    const application = await services.conversation.receiveMessage(c.req.param('id'), input)
+    return c.json({
+      application: { id: application.id, stage: application.stage, status: application.status },
+    })
+  })
+
+  api.get('/applications/:id/slots', async (c) => {
+    return c.json(await services.conversation.slots(viewerOf(c), c.req.param('id')))
+  })
+
+  api.post('/applications/:id/interviews', async (c) => {
+    const input = scheduleSchema.parse(await c.req.json().catch(() => ({})))
+    const interview = await services.conversation.schedule(viewerOf(c), c.req.param('id'), input)
+    return c.json({ interview }, 201)
   })
 
   api.post('/description-base', async (c) => {

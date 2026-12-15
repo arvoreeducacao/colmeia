@@ -1,0 +1,269 @@
+import { z } from 'zod'
+import { runAgentStep } from '../agents/actions.js'
+import type { Viewer } from '../core/types.js'
+import type { Stage } from '../flows/types.js'
+import {
+  AGENT,
+  firstName,
+  type LoadedApplication,
+  logFailure,
+  type RecruitingContext,
+  RecruitingError,
+} from './context.js'
+import type { FunnelService } from './funnel.js'
+import { messagePrompt, messageSystem } from './prompts.js'
+import { formatLocal, freeSlots } from './slots.js'
+import type { Application, Interview, Opening, OpeningDraft } from './types.js'
+
+const conversationOutputSchema = z.object({
+  reply: z.string().min(1),
+  decision: z.enum(['continue', 'advance', 'reject']),
+  reason: z.string().min(1),
+})
+
+const interviewMinutes: Record<string, number> = { people_interview: 60, leader_interview: 45 }
+const DAY = 24 * 60 * 60 * 1000
+
+export class ConversationService {
+  constructor(
+    private readonly ctx: RecruitingContext,
+    private readonly funnel: FunnelService,
+  ) {}
+
+  async contact(viewer: Viewer, id: string, purpose?: string): Promise<Application> {
+    const loaded = await this.ctx.requireApplication(viewer, id)
+    const { application, opening } = loaded
+    if (application.status !== 'active') {
+      throw new RecruitingError('invalid_state', 'the application is not active')
+    }
+    await this.ctx.requireAct(
+      viewer,
+      opening,
+      this.ctx.ownerToAct(this.ctx.stageOf(opening, application.stage)),
+    )
+    await this.converse(loaded, purpose ?? 'Start the conversation for this stage.')
+    return (await this.ctx.deps.store.getApplication(id)) as Application
+  }
+
+  async start(loaded: LoadedApplication): Promise<void> {
+    if (this.ctx.stageOf(loaded.opening, loaded.application.stage).owner !== 'agent') return
+    await this.converse(loaded, 'The candidate passed the screening. Start the conversation for this stage.')
+  }
+
+  async receiveMessage(
+    id: string,
+    input: { channel: 'whatsapp' | 'email'; body: string },
+  ): Promise<Application> {
+    const loaded = await this.ctx.loadApplication(id)
+    if (!loaded) throw new RecruitingError('not_found', 'application not found')
+    const { application, opening } = loaded
+    await this.ctx.deps.store.addMessage({
+      applicationId: id,
+      channel: input.channel,
+      direction: 'inbound',
+      body: input.body,
+      externalId: null,
+    })
+    if (application.status !== 'active' || this.ctx.stageOf(opening, application.stage).owner !== 'agent') {
+      return application
+    }
+    await this.converse(loaded, 'Answer the last message of the candidate.')
+    return (await this.ctx.deps.store.getApplication(id)) as Application
+  }
+
+  private async converse(loaded: LoadedApplication, purpose: string): Promise<void> {
+    const { store, gateway, actions, messenger } = this.ctx.deps
+    const { application, opening, candidate } = loaded
+    const stage = this.ctx.stageOf(opening, application.stage)
+    const channel = candidate.phone ? 'whatsapp' : 'email'
+    const history = await store.listMessages(application.id)
+    const lessons = await this.ctx.lessons(opening, 'conversation')
+    const output = await runAgentStep(gateway, actions, {
+      agent: AGENT,
+      action: 'conversation',
+      subjectRef: `application:${application.id}`,
+      recordedInput: {
+        applicationId: application.id,
+        stage: stage.key,
+        messageIds: history.map((m) => m.id),
+      },
+      call: {
+        feature: 'recruiting.conversation',
+        system: messageSystem(),
+        prompt: [
+          messagePrompt({
+            draft: opening.draft as OpeningDraft,
+            stage,
+            firstName: firstName(candidate.name),
+            channel,
+            conversation: history.map((m) => ({ direction: m.direction, body: m.body })),
+            purpose,
+          }),
+          lessons.length
+            ? `Instructions from the people team for this opening:\n${lessons.map((l) => `- ${l}`).join('\n')}`
+            : '',
+        ]
+          .filter(Boolean)
+          .join('\n\n'),
+        schema: conversationOutputSchema,
+        effort: 'low',
+      },
+    })
+    const { externalId } = await messenger.send({
+      channel,
+      to: channel === 'whatsapp' ? (candidate.phone as string) : candidate.email,
+      subject: opening.title,
+      body: output.reply,
+    })
+    await store.addMessage({
+      applicationId: application.id,
+      channel,
+      direction: 'outbound',
+      body: output.reply,
+      externalId,
+    })
+    if (stage.owner !== 'agent' || output.decision === 'continue') return
+    if (output.decision === 'reject') {
+      await this.ctx.event(
+        application.id,
+        null,
+        'rejected',
+        `IA encerrou em ${stage.name}: ${output.reason}`,
+        {
+          stage: stage.key,
+        },
+      )
+      const feedback = await this.funnel.writeFeedback(loaded, output.reason)
+      await store.updateApplication(application.id, {
+        status: 'rejected',
+        rejectedAt: this.ctx.now().toISOString(),
+        rejectedStage: stage.key,
+        rejectionReason: output.reason,
+        feedback,
+        feedbackStatus: 'pending',
+      })
+      return
+    }
+    const next = opening.stages[opening.stages.findIndex((s) => s.key === stage.key) + 1]
+    if (!next) return
+    await this.ctx.event(
+      application.id,
+      null,
+      'moved',
+      `IA moveu de ${stage.name} para ${next.name}: ${output.reason}`,
+      {
+        from: stage.key,
+        to: next.key,
+      },
+    )
+    const moved = await store.updateApplication(application.id, { stage: next.key })
+    if (next.schedulesInterview) {
+      await this.book({ ...loaded, application: moved }, null, {}).catch(logFailure('booking', moved.id))
+    }
+  }
+
+  private interviewersFor(opening: Opening, stage: Stage, extra: string[] = []): string[] {
+    const owner = stage.owner === 'leader' ? opening.hiringManagerId : opening.peoplePartnerId
+    return [...new Set([...(owner ? [owner] : []), ...extra])]
+  }
+
+  private async freeTimes(opening: Opening, stage: Stage, extraInterviewers: string[] = []) {
+    if (!stage.schedulesInterview) throw new RecruitingError('invalid_state', 'this stage has no interview')
+    const interviewers = this.interviewersFor(opening, stage, extraInterviewers)
+    if (interviewers.length === 0) throw new RecruitingError('invalid_state', 'nobody to run this interview')
+    const from = this.ctx.now()
+    const busy = await this.ctx.deps.calendar.busy(
+      interviewers,
+      from.toISOString(),
+      new Date(from.getTime() + 14 * DAY).toISOString(),
+    )
+    return {
+      interviewers,
+      slots: freeSlots({
+        busy,
+        from: new Date(from.getTime() + 2 * 60 * 60 * 1000),
+        days: 14,
+        durationMinutes: interviewMinutes[stage.key] ?? 60,
+        hours: this.ctx.hours,
+      }),
+    }
+  }
+
+  async slots(viewer: Viewer, id: string, extraInterviewers: string[] = []) {
+    const { application, opening } = await this.ctx.requireApplication(viewer, id)
+    return this.freeTimes(opening, this.ctx.stageOf(opening, application.stage), extraInterviewers)
+  }
+
+  async schedule(
+    viewer: Viewer,
+    id: string,
+    input: { startsAt?: string; extraInterviewers?: string[] } = {},
+  ): Promise<Interview> {
+    const loaded = await this.ctx.requireApplication(viewer, id)
+    const { application, opening } = loaded
+    if (application.status !== 'active') {
+      throw new RecruitingError('invalid_state', 'the application is not active')
+    }
+    await this.ctx.requireAct(
+      viewer,
+      opening,
+      this.ctx.ownerToAct(this.ctx.stageOf(opening, application.stage)),
+    )
+    return this.book(loaded, viewer.personId, input)
+  }
+
+  private async book(
+    { application, opening, candidate }: LoadedApplication,
+    actorId: string | null,
+    input: { startsAt?: string; extraInterviewers?: string[] },
+  ): Promise<Interview> {
+    const { store, calendar, messenger } = this.ctx.deps
+    const stage = this.ctx.stageOf(opening, application.stage)
+    const { interviewers, slots } = await this.freeTimes(opening, stage, input.extraInterviewers)
+    const wanted = input.startsAt ? Date.parse(input.startsAt) : null
+    const slot = wanted === null ? slots[0] : slots.find((s) => Date.parse(s.startsAt) === wanted)
+    if (!slot) throw new RecruitingError('no_slot', 'no free time for everyone at that time')
+    const { eventId } = await calendar.createEvent({
+      title: `${stage.name} · ${opening.title} · ${candidate.name}`,
+      description: application.screening?.summary ?? opening.title,
+      startsAt: slot.startsAt,
+      endsAt: slot.endsAt,
+      attendeePersonIds: interviewers,
+      guestEmails: [candidate.email],
+    })
+    const interview = await store.addInterview({
+      applicationId: application.id,
+      stage: stage.key,
+      startsAt: slot.startsAt,
+      endsAt: slot.endsAt,
+      interviewerIds: interviewers,
+      calendarEventId: eventId,
+    })
+    const when = formatLocal(slot.startsAt, this.ctx.hours)
+    const channel = candidate.phone ? 'whatsapp' : 'email'
+    const body = `Oi, ${firstName(candidate.name)}! Marcamos a etapa ${stage.name} da vaga ${opening.title} para ${when}. O convite com o link chegou no seu e-mail. Se o horário não der, responda esta mensagem.`
+    const { externalId } = await messenger.send({
+      channel,
+      to: channel === 'whatsapp' ? (candidate.phone as string) : candidate.email,
+      subject: opening.title,
+      body,
+    })
+    await store.addMessage({
+      applicationId: application.id,
+      channel,
+      direction: 'outbound',
+      body,
+      externalId,
+    })
+    await this.ctx.event(
+      application.id,
+      actorId,
+      'interview_scheduled',
+      `${stage.name} marcada para ${when}`,
+      {
+        interviewId: interview.id,
+      },
+    )
+    return interview
+  }
+}
