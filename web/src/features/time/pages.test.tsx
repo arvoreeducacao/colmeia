@@ -7,7 +7,7 @@ import { clockExample } from './example-data.js'
 import { feature } from './feature.js'
 import { MonthTable } from './month-mirror.js'
 import { MyRequests } from './my-time-off-page.js'
-import { canExport } from './people-time-off-page.js'
+import { canExport, canSeeCompanyBoard } from './people-time-off-page.js'
 
 const employee: Session = { ...fixtureSession, roles: ['employee'] }
 const peopleTeam: Session = { ...fixtureSession, roles: ['employee', 'people_team'] }
@@ -26,6 +26,17 @@ describe('time pages', () => {
     const html = renderSignedIn('/time-off', peopleTeam, [feature])
     expect(html).toContain('<h1>Férias e ausências</h1>')
     expect(html).toContain('href="/time-off"')
+  })
+
+  it('keeps the company calendar to the people team and payroll, and says so to an admin', () => {
+    const admin: Session = { ...fixtureSession, roles: ['employee', 'admin'] }
+    expect(canSeeCompanyBoard(admin)).toBe(false)
+    expect(canSeeCompanyBoard({ ...fixtureSession, roles: ['payroll'] })).toBe(true)
+    const html = renderSignedIn('/time-off', admin, [feature])
+    expect(html).toContain('Só Gente e DP e a folha veem as férias da empresa')
+    expect(html).toContain('Ver minhas férias')
+    expect(html).not.toContain('href="/time-off"')
+    expect(html).not.toContain('Carregando')
   })
 
   it('opens my time off with the request button and the month mirror with month navigation', () => {
