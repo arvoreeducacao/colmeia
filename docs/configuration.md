@@ -22,9 +22,5 @@ Every setting comes from an environment variable. Secrets never go in the reposi
 | `WHATSAPP_CLOUD_APP_SECRET` | yes for WhatsApp | none | App secret that signs the webhooks (`X-Hub-Signature-256`) |
 | `WHATSAPP_CLOUD_VERIFY_TOKEN` | yes for WhatsApp | none | Token Meta sends when the webhook at `/hooks/whatsapp` is registered |
 | `WHATSAPP_CLOUD_GRAPH_URL` | no | `https://graph.facebook.com/v25.0` | Graph API address |
-| `GOOGLE_SERVICE_ACCOUNT_KEY` | yes for scheduling | none | Service account key (JSON) with domain-wide delegation for Calendar |
-| `RECRUITING_CALENDAR_ORGANIZER` | yes for scheduling | none | Workspace user who owns the interview invites; free/busy is read as this user |
-| `RECRUITING_MAILBOX` | yes for e-mail | none | Mailbox the recruiting agent writes from and reads replies in |
-| `RECRUITING_MAIL_CLIENT_ID` | yes for e-mail | none | OAuth client that holds the mailbox consent |
-| `RECRUITING_MAIL_CLIENT_SECRET` | yes for e-mail | none | Secret of that client |
-| `RECRUITING_MAIL_REFRESH_TOKEN` | yes for e-mail | none | Refresh token of the mailbox, scopes `gmail.send` and `gmail.modify` |
+| `GOOGLE_SERVICE_ACCOUNT_KEY` | yes for scheduling | none | Service account key (JSON) with domain-wide delegation for Calendar. Invites are created as the first interviewer |
+| `RECRUITING_TOKEN_KEY` | yes for e-mail | none | 32 random bytes in base64. Seals the Gmail tokens of the people who connect their mailbox. The sign-in OAuth client must also allow the redirect `/api/recruiting/mailbox/callback` and the Gmail API |

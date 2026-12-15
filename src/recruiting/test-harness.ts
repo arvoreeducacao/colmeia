@@ -52,6 +52,7 @@ export type Harness = {
     path: string,
     body?: unknown,
   ): Promise<{ status: number; body: Awaited<ReturnType<Response['json']>> }>
+  cookie(as: string): string
   apply(slug: string, body: Record<string, unknown>): Promise<Response>
   applicationIdOf(email: string): Promise<string>
   openOpening(): Promise<{ id: string; slug: string }>
@@ -108,6 +109,7 @@ export async function createHarness(
     recruiting,
     app,
     call,
+    cookie: (as) => cookies.get(as) ?? '',
     apply: (slug, body) =>
       app.request(`/public/recruiting/openings/${slug}/applications`, {
         method: 'POST',

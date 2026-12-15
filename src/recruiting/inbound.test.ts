@@ -2,7 +2,6 @@ import { createHmac } from 'node:crypto'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { people } from '../core/fixtures.js'
 import { testDatabaseUrl } from '../db/test-database.js'
-import type { InboundEmail } from './channels/gmail.js'
 import { candidate, createHarness, type Harness } from './test-harness.js'
 
 const whatsapp = {
@@ -32,8 +31,6 @@ const webhookBody = (id: string, from: string, text: string, phoneNumberId = '11
 
 describe.skipIf(!testDatabaseUrl)('candidate replies arriving from the real channels', () => {
   let h: Harness
-  const inbox: InboundEmail[] = []
-  const read: string[] = []
   const ids: Record<string, string> = {}
 
   const post = (body: string, secret = 'test-secret') =>
@@ -47,20 +44,7 @@ describe.skipIf(!testDatabaseUrl)('candidate replies arriving from the real chan
     })
 
   beforeAll(async () => {
-    h = await createHarness(
-      {},
-      {
-        whatsapp,
-        inbox: {
-          async unread() {
-            return inbox.splice(0)
-          },
-          async markRead(id) {
-            read.push(id)
-          },
-        },
-      },
-    )
+    h = await createHarness({}, { whatsapp })
     const opening = await h.openOpening()
     for (const [key, body] of Object.entries({
       camila: candidate('Camila Souza', 'camila@example.com'),
@@ -119,16 +103,5 @@ describe.skipIf(!testDatabaseUrl)('candidate replies arriving from the real chan
     await post(webhookBody('wamid.9', '5511988887777', 'Quem é?'))
     await post(webhookBody('wamid.10', '552199990000', 'Outro número da empresa', '222'))
     expect(h.messenger.sent.length).toBe(again)
-  })
-
-  it('reads e-mail replies from the inbox and routes them to the candidate by address', async () => {
-    inbox.push(
-      { id: 'mail-1', from: 'leo@example.com', text: 'Só posso remoto.' },
-      { id: 'mail-2', from: 'stranger@example.com', text: 'Oi' },
-    )
-    expect(await h.recruiting.readInbox()).toBe(1)
-    expect(read).toEqual(['mail-1', 'mail-2'])
-    const record = await h.call(people.peopleTeam, 'GET', `/applications/${ids.leo}/record`)
-    expect(record.body.application).toMatchObject({ status: 'rejected', rejectedStage: 'conversation' })
   })
 })

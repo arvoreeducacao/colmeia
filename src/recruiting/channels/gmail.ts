@@ -1,16 +1,18 @@
-import type { CandidateMessenger, OutboundMessage } from '../ports.js'
+import type { OutboundMessage } from '../ports.js'
 
-export type GmailConfig = { clientId: string; clientSecret: string; refreshToken: string; mailbox: string }
+export type GmailCredentials = {
+  clientId: string
+  clientSecret: string
+  refreshToken: string
+  mailbox: string
+}
 
-export type InboundEmail = { id: string; from: string; text: string }
+export type ThreadMessage = { id: string; from: string; text: string }
 
-export function loadGmailConfig(env: NodeJS.ProcessEnv = process.env): GmailConfig | undefined {
-  const clientId = env.RECRUITING_MAIL_CLIENT_ID
-  const clientSecret = env.RECRUITING_MAIL_CLIENT_SECRET
-  const refreshToken = env.RECRUITING_MAIL_REFRESH_TOKEN
-  const mailbox = env.RECRUITING_MAILBOX
-  if (!clientId || !clientSecret || !refreshToken || !mailbox) return undefined
-  return { clientId, clientSecret, refreshToken, mailbox }
+export class GmailAuthError extends Error {
+  constructor(readonly status: number) {
+    super(`gmail token failed with status ${status}`)
+  }
 }
 
 const API = 'https://gmail.googleapis.com/gmail/v1/users/me'
@@ -64,7 +66,7 @@ export function addressOf(header: string): string {
 }
 
 export function createGmail(
-  config: GmailConfig,
+  credentials: GmailCredentials,
   fetcher: typeof fetch = fetch,
   now: () => number = Date.now,
 ) {
@@ -76,14 +78,13 @@ export function createGmail(
       headers: { 'content-type': 'application/x-www-form-urlencoded' },
       body: new URLSearchParams({
         grant_type: 'refresh_token',
-        client_id: config.clientId,
-        client_secret: config.clientSecret,
-        refresh_token: config.refreshToken,
+        client_id: credentials.clientId,
+        client_secret: credentials.clientSecret,
+        refresh_token: credentials.refreshToken,
       }),
     })
     const body = (await response.json().catch(() => ({}))) as { access_token?: string; expires_in?: number }
-    if (!response.ok || !body.access_token)
-      throw new Error(`gmail token failed with status ${response.status}`)
+    if (!response.ok || !body.access_token) throw new GmailAuthError(response.status)
     cached = { token: body.access_token, expiresAt: now() + (body.expires_in ?? 3600) * 1000 }
     return cached.token
   }
@@ -100,32 +101,25 @@ export function createGmail(
     return (await response.json()) as T
   }
 
-  const messenger: CandidateMessenger = {
-    async send(message) {
-      if (message.channel !== 'email') throw new Error('not an e-mail message')
-      const raw = Buffer.from(mimeMessage(config.mailbox, message)).toString('base64url')
-      const sent = await call<{ id: string }>('/messages/send', { method: 'POST', body: { raw } })
-      return { externalId: sent.id }
+  return {
+    async send(message: OutboundMessage, threadId?: string): Promise<{ id: string; threadId: string }> {
+      const raw = Buffer.from(mimeMessage(credentials.mailbox, message)).toString('base64url')
+      return call<{ id: string; threadId: string }>('/messages/send', {
+        method: 'POST',
+        body: threadId ? { raw, threadId } : { raw },
+      })
+    },
+    async thread(threadId: string): Promise<ThreadMessage[]> {
+      const thread = await call<{ messages?: { id: string; payload?: GmailPart }[] }>(
+        `/threads/${encodeURIComponent(threadId)}?format=full`,
+      )
+      return (thread.messages ?? []).flatMap((message) => {
+        const from = message.payload?.headers?.find((h) => h.name.toLowerCase() === 'from')?.value
+        const text = replyText(plainText(message.payload) ?? '')
+        return from && text ? [{ id: message.id, from: addressOf(from), text }] : []
+      })
     },
   }
-
-  async function unread(): Promise<InboundEmail[]> {
-    const list = await call<{ messages?: { id: string }[] }>(
-      `/messages?q=${encodeURIComponent('is:unread in:inbox -from:me newer_than:7d')}&maxResults=50`,
-    )
-    const found: InboundEmail[] = []
-    for (const { id } of list.messages ?? []) {
-      const message = await call<{ payload?: GmailPart }>(`/messages/${id}?format=full`)
-      const from = message.payload?.headers?.find((h) => h.name.toLowerCase() === 'from')?.value
-      const text = replyText(plainText(message.payload) ?? '')
-      if (from && text) found.push({ id, from: addressOf(from), text })
-    }
-    return found
-  }
-
-  async function markRead(id: string): Promise<void> {
-    await call(`/messages/${id}/modify`, { method: 'POST', body: { removeLabelIds: ['UNREAD'] } })
-  }
-
-  return { messenger, unread, markRead }
 }
+
+export type Gmail = ReturnType<typeof createGmail>

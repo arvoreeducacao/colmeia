@@ -16,6 +16,33 @@ import type {
   ScreeningResult,
 } from './types.js'
 
+export type Mailbox = {
+  personId: string
+  email: string
+  refreshTokenCipher: string
+  scopes: string
+  connectedAt: string
+  lastError: string | null
+}
+
+type MailboxRow = {
+  person_id: string
+  email: string
+  refresh_token_cipher: string
+  scopes: string
+  connected_at: Date
+  last_error: string | null
+}
+
+const mailboxFromRow = (row: MailboxRow): Mailbox => ({
+  personId: row.person_id,
+  email: row.email,
+  refreshTokenCipher: row.refresh_token_cipher,
+  scopes: row.scopes,
+  connectedAt: row.connected_at.toISOString(),
+  lastError: row.last_error,
+})
+
 type EventRow = {
   id: string
   application_id: string
@@ -327,6 +354,62 @@ export class RecruitingStore {
       [contact.email ?? null, contact.phoneTail ?? null],
     )
     return rows
+  }
+
+  async upsertMailbox(input: {
+    personId: string
+    email: string
+    refreshTokenCipher: string
+    scopes: string
+  }): Promise<void> {
+    await this.pool.query(
+      `INSERT INTO recruiting_mailboxes (person_id, email, refresh_token_cipher, scopes)
+       VALUES ($1, lower($2), $3, $4)
+       ON CONFLICT (person_id) DO UPDATE SET email = lower($2), refresh_token_cipher = $3, scopes = $4,
+         connected_at = now(), last_error = NULL, updated_at = now()`,
+      [input.personId, input.email, input.refreshTokenCipher, input.scopes],
+    )
+  }
+
+  async getMailbox(personId: string): Promise<Mailbox | undefined> {
+    const { rows } = await this.pool.query<MailboxRow>(
+      'SELECT * FROM recruiting_mailboxes WHERE person_id = $1',
+      [personId],
+    )
+    return rows[0] ? mailboxFromRow(rows[0]) : undefined
+  }
+
+  async listMailboxes(): Promise<Mailbox[]> {
+    const { rows } = await this.pool.query<MailboxRow>(
+      'SELECT * FROM recruiting_mailboxes ORDER BY connected_at, person_id',
+    )
+    return rows.map(mailboxFromRow)
+  }
+
+  async deleteMailbox(personId: string): Promise<boolean> {
+    const { rowCount } = await this.pool.query('DELETE FROM recruiting_mailboxes WHERE person_id = $1', [
+      personId,
+    ])
+    return (rowCount ?? 0) > 0
+  }
+
+  async setMailboxError(personId: string, error: string | null): Promise<void> {
+    await this.pool.query(
+      'UPDATE recruiting_mailboxes SET last_error = $2, updated_at = now() WHERE person_id = $1',
+      [personId, error],
+    )
+  }
+
+  async openEmailThreads(since: Date): Promise<{ applicationId: string; externalId: string }[]> {
+    const { rows } = await this.pool.query<{ application_id: string; external_id: string }>(
+      `SELECT DISTINCT ON (m.application_id) m.application_id, m.external_id
+       FROM recruiting_messages m JOIN recruiting_applications a ON a.id = m.application_id
+       WHERE m.channel = 'email' AND m.direction = 'outbound' AND m.external_id LIKE 'gmail:%'
+         AND m.sent_at >= $1 AND a.status = 'active'
+       ORDER BY m.application_id, m.sent_at DESC`,
+      [since],
+    )
+    return rows.map((row) => ({ applicationId: row.application_id, externalId: row.external_id }))
   }
 
   async hasMessage(externalId: string): Promise<boolean> {

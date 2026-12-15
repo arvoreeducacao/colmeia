@@ -25,14 +25,11 @@ function googleFake(responses: Record<string, unknown>) {
 const emails: Record<string, string> = { p1: 'otavio@example.com', p2: 'thaliny@example.com' }
 
 describe('google calendar channel', () => {
-  it('turns on with the service account key and the organizer', () => {
+  it('turns on with the service account key', () => {
     expect(loadGoogleCalendarConfig({})).toBeUndefined()
     expect(
-      loadGoogleCalendarConfig({
-        GOOGLE_SERVICE_ACCOUNT_KEY: JSON.stringify(key),
-        RECRUITING_CALENDAR_ORGANIZER: 'gente@example.com',
-      })?.organizer,
-    ).toBe('gente@example.com')
+      loadGoogleCalendarConfig({ GOOGLE_SERVICE_ACCOUNT_KEY: JSON.stringify(key) })?.key.client_email,
+    ).toBe(key.client_email)
   })
 
   it('reads the busy times of the interviewers and books the event with a meeting link', async () => {
@@ -46,11 +43,7 @@ describe('google calendar channel', () => {
       },
       'https://www.googleapis.com/calendar/v3/calendars/primary/events': { id: 'event-1' },
     })
-    const calendar = createGoogleCalendar(
-      { key, organizer: 'gente@example.com' },
-      async (id) => emails[id],
-      fetcher,
-    )
+    const calendar = createGoogleCalendar({ key }, async (id) => emails[id], fetcher)
     expect(
       await calendar.busy(['p1', 'p2', 'unknown'], '2026-12-16T00:00:00Z', '2026-12-17T00:00:00Z'),
     ).toEqual([{ start: '2026-12-16T15:00:00Z', end: '2026-12-16T16:00:00Z' }])
@@ -66,7 +59,7 @@ describe('google calendar channel', () => {
     expect(calls.filter((c) => c.url.startsWith('https://oauth2'))).toHaveLength(1)
     const assertion = new URLSearchParams(calls[0]?.body).get('assertion') ?? ''
     const claims = JSON.parse(Buffer.from(assertion.split('.')[1] ?? '', 'base64url').toString())
-    expect(claims).toMatchObject({ iss: key.client_email, sub: 'gente@example.com' })
+    expect(claims).toMatchObject({ iss: key.client_email, sub: 'otavio@example.com' })
     expect(JSON.parse(calls[1]?.body ?? '{}').items).toEqual([
       { id: 'otavio@example.com' },
       { id: 'thaliny@example.com' },
@@ -88,11 +81,7 @@ describe('google calendar channel', () => {
         calendars: { 'otavio@example.com': { errors: [{ reason: 'notFound' }] } },
       },
     })
-    const calendar = createGoogleCalendar(
-      { key, organizer: 'gente@example.com' },
-      async (id) => emails[id],
-      fetcher,
-    )
+    const calendar = createGoogleCalendar({ key }, async (id) => emails[id], fetcher)
     await expect(calendar.busy(['p1'], '2026-12-16T00:00:00Z', '2026-12-17T00:00:00Z')).rejects.toThrow(
       'could not read',
     )
