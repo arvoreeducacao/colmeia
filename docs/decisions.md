@@ -16,24 +16,24 @@ Settled decisions. Do not reopen them in code; open an issue instead.
 | 10 | The time clock stays with a certified provider; Enxame imports its data through the provider API. | Labor law requires a certified time clock. |
 | 11 | Anyone in the company domains signs in, and the first sign-in registers the person as an employee. | Everyone in the company uses Enxame; an employee only reads general data of others, so open sign-in exposes nothing sensitive. |
 | 12 | AI works inside each job and reaches people through Slack and MCP. Enxame has no agent chat page, copilot panel, assistant side sheet or Agents menu. | An agent screen makes people go to the AI instead of the AI doing the work where it happens, and it duplicates the doors in `docs/architecture.md`. |
+| 13 | Every meeting recorded by the company recorder is processed by Enxame, including compliance signals; recording leadership conversations is part of the AI use policy and everyone is told. | Signals and compliance issues must not depend on someone choosing to share a meeting. |
+| 14 | Severe conduct seen in a conversation raises an alert to the people team with a pointer, never the text, as the people team does today. | The people team already handles these cases; the alert only makes sure nothing is missed. |
+| 15 | Leaders do not see the pay history of their team; only the person and payroll do. | Pay is the most sensitive tier; leaders do not need history to lead. |
+| 16 | Climate reads chat and meetings beyond survey answers, only as aggregates per group, never per person. People connect their own Slack with OAuth, and signing in can offer Google and Slack together. | Surveys miss what conversations show; aggregates keep people unidentifiable. |
+| 17 | Rubrics for one-on-one, feedback and results meetings are drafted by AI from the people team's material and approved by the people team; the alert period without a development conversation is 30 days. | AI drafts, people approve. |
+| 18 | The people team sees aggregates and alerts from one-on-ones, never their content. | A one-on-one is a safe space between leader and person. |
+| 19 | The performance review is drafted by AI from the whole year of conversations, the leader validates it, and the quadrants stay. | Removes recency bias and leader time, keeps the comparison the people team needs. |
+| 20 | Climate runs a survey twice a year plus short pulses. | Long surveys for trends, pulses for quick reads. |
+| 21 | The minimum group size for aggregates is 5. | Groups of 3 are easy to re-identify. |
+| 22 | The listening channel runs with a third party. | Legal protection and trust for whoever reports. |
+| 23 | Candidate history is kept for 2 years after an opening closes, pending legal review. | Enough to reuse good candidates, short enough for data minimization. |
+| 24 | Opening filters (AI use, English by audio) exist and are configured per opening. | Each opening has different requirements. |
+| 25 | Both companies of the group are in Enxame from the start, with both email domains. | They share the people team and the processes. |
 
 ## Open
 
 | Topic | Waiting for |
 |---|---|
-| Format of the performance review cycle | people team |
 | Who receives the listening channel | people team and legal |
-| Minimum group size for aggregates (3 or 5) | people team |
-| How much of a one-on-one the people team sees beyond aggregates | people team |
-| Rubrics for one-on-one, feedback and results meetings, and the alert period without a development conversation (15 or 30 days) | people team |
-| Whether recording leadership conversations becomes mandatory, in the AI use policy | people team |
-| Whether the people team is alerted about severe conduct seen in conversations | people team and legal |
-| Climate survey cadence: twice a year, short pulses, or both | people team |
-| Whether climate reads chat and meetings beyond survey answers | people team |
-| Whether the listening channel runs in house or with a third party | people team and legal |
-| Whether leaders see the pay history of their team (today only the person and payroll) | people team |
 | Criteria for a talent alert | people team |
 | How development plans and career paths work | people team |
-| How long candidate history is kept after an opening closes | people team and legal |
-| Which filters openings use (AI use, English by audio) | people team |
-| Whether the second company of the group is in Enxame from the start | people team |
