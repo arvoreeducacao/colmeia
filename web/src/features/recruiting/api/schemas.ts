@@ -160,6 +160,14 @@ export const openingSetupSchema = z.object({
 })
 export type OpeningSetup = z.infer<typeof openingSetupSchema>
 
+export const trialKinds = ['sales_call', 'coding'] as const
+export type TrialKind = (typeof trialKinds)[number]
+export type NewTrial = { kind: TrialKind; after: string; minScore: number }
+
+export function trialOfStage(stageId: string): TrialKind | null {
+  return trialKinds.find((kind) => kind === stageId) ?? null
+}
+
 export const stepStatuses = ['done', 'current', 'pending', 'failed'] as const
 export const applicationSchema = z.object({
   id: z.uuid(),

@@ -243,6 +243,28 @@ export const messages = {
     outcome: {
       published: 'Publicado. As próximas candidaturas seguem estas etapas.',
       tested: 'Teste pronto. Confira o resultado ao lado.',
+      trialAdded: 'Prova incluída. As próximas candidaturas passam por ela.',
+      trialRemoved: 'Prova retirada. As próximas candidaturas pulam esta etapa.',
+    },
+    trials: {
+      add: 'Incluir prova',
+      title: 'Incluir prova',
+      note: 'A prova entra na hora, sem rascunho. Quem já está numa etapa depois dela não faz a prova.',
+      kind: 'Qual prova',
+      kinds: { sales_call: 'Ligação simulada', coding: 'Entrevista de código' },
+      kindHints: {
+        sales_call: 'a IA faz o papel de um cliente e dá a nota da ligação',
+        coding: 'a pessoa resolve um problema de código com agentes de IA',
+      },
+      after: 'Entra depois de',
+      minScore: 'Para passar',
+      score: 'nota {score} ou mais',
+      confirm: 'Incluir',
+      cancel: 'Cancelar',
+      remove: 'Tirar',
+      removeLabel: 'Tirar a etapa {stage} da vaga',
+      stillRunning: 'Ainda há candidaturas nesta prova. Ela só sai quando a etapa ficar vazia.',
+      duplicate: 'Esta vaga já tem essa prova.',
     },
   },
   guidance: {
