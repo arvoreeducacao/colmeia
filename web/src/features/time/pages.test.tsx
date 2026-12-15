@@ -1,0 +1,106 @@
+import { renderToStaticMarkup } from 'react-dom/server'
+import { describe, expect, it } from 'vitest'
+import { renderSignedIn } from '../../app/test-render.js'
+import { fixtureSession } from '../../session/fixture-session.js'
+import type { Session } from '../../session/session.js'
+import { clockExample } from './example-data.js'
+import { feature } from './feature.js'
+import { MonthTable } from './month-mirror.js'
+import { MyRequests } from './my-time-off-page.js'
+import { canExport } from './people-time-off-page.js'
+
+const employee: Session = { ...fixtureSession, roles: ['employee'] }
+const peopleTeam: Session = { ...fixtureSession, roles: ['employee', 'people_team'] }
+
+describe('time pages', () => {
+  it('registers the time clock and time off pages in the Eu menu', () => {
+    const html = renderSignedIn('/me/time-clock', employee, [feature])
+    expect(html).toContain('<h1>Ponto e escritório</h1>')
+    expect(html).toContain('href="/me/time-clock/month"')
+    expect(html).toContain('href="/me/time-off"')
+    expect(html).not.toContain('href="/time-off"')
+    expect(html).toContain('Carregando')
+  })
+
+  it('shows the company calendar in the Gente e DP menu', () => {
+    const html = renderSignedIn('/time-off', peopleTeam, [feature])
+    expect(html).toContain('<h1>Férias e ausências</h1>')
+    expect(html).toContain('href="/time-off"')
+  })
+
+  it('opens my time off with the request button and the month mirror with month navigation', () => {
+    expect(renderSignedIn('/me/time-off', employee, [feature])).toContain('Pedir férias ou folga')
+    const mirror = renderSignedIn('/me/time-clock/month?month=2026-11', employee, [feature])
+    expect(mirror).toContain('Novembro de 2026')
+    expect(mirror).toContain('href="/me/time-clock/month?month=2026-10"')
+    expect(mirror).toContain('href="/me/time-clock/month?month=2026-12"')
+  })
+
+  it('lets only the people team and payroll send approved time off to payroll', () => {
+    expect(canExport(peopleTeam)).toBe(true)
+    expect(canExport({ ...fixtureSession, roles: ['payroll'] })).toBe(true)
+    expect(canExport({ ...fixtureSession, roles: ['admin'] })).toBe(false)
+    expect(canExport(employee)).toBe(false)
+  })
+
+  it('lists my requests with cancel on the pending ones and my balance', () => {
+    const html = renderToStaticMarkup(
+      <MyRequests
+        mine={{
+          requests: [
+            {
+              id: 'r1',
+              personId: 'p1',
+              kind: 'vacation',
+              status: 'pending',
+              startDate: '2027-01-04',
+              endDate: '2027-01-15',
+              requestedStartDate: '2027-01-04',
+              requestedEndDate: '2027-01-15',
+            },
+            {
+              id: 'r2',
+              personId: 'p1',
+              kind: 'day_off',
+              status: 'approved',
+              startDate: '2026-11-20',
+              endDate: '2026-11-20',
+              requestedStartDate: '2026-11-20',
+              requestedEndDate: '2026-11-20',
+            },
+          ],
+          periods: [
+            {
+              acquiredFrom: '2025-03-06',
+              acquiredTo: '2026-03-05',
+              deadline: '2027-03-05',
+              entitledDays: 30,
+              takenDays: 10,
+              remainingDays: 20,
+            },
+          ],
+        }}
+        onChanged={() => {}}
+      />,
+    )
+    expect(html).toContain('<b>Férias</b><span class="e-muted">4 a 15/jan</span>')
+    expect(html).toContain('esperando aprovação')
+    expect(html.match(/Cancelar pedido/g)).toHaveLength(1)
+    expect(html).toContain('<b>Folga</b><span class="e-muted">20/nov</span>')
+    expect(html).toContain('20 dias')
+    expect(html).toContain('até 5/mar')
+  })
+
+  it('writes the month mirror with balances, days off and missing punches', () => {
+    const html = renderToStaticMarkup(
+      <MonthTable
+        mirror={{ personId: 'p1', month: '2026-12', days: clockExample.week, balanceMinutes: -45 }}
+      />,
+    )
+    expect(html).toContain('−45min')
+    expect(html).toContain('seg, 14 de dez')
+    expect(html).toContain('+2min')
+    expect(html).toContain('falta batida')
+    expect(html).toContain('folga ou feriado')
+  })
+})

@@ -280,6 +280,20 @@ describe('time off board', () => {
   })
 })
 
+describe('my time off', () => {
+  it('lists my requests, newest first, and the vacation periods still open', async () => {
+    const { service } = setup()
+    await service.request(analyst, { kind: 'day_off', startDate: '2026-12-24', endDate: '2026-12-24' })
+    await service.request(analyst, { kind: 'vacation', startDate: '2027-01-04', endDate: '2027-01-08' })
+    await service.request(peer, { kind: 'day_off', startDate: '2026-12-24', endDate: '2026-12-24' })
+    const mine = await service.mine(analyst)
+    expect(mine.requests.map((r) => r.startDate)).toEqual(['2027-01-04', '2026-12-24'])
+    expect(mine.periods).toEqual([
+      expect.objectContaining({ acquiredFrom: '2025-02-10', deadline: '2027-02-09', remainingDays: 30 }),
+    ])
+  })
+})
+
 describe('payroll export', () => {
   it('writes approved time off as csv for the back office only', async () => {
     const { service } = setup()
