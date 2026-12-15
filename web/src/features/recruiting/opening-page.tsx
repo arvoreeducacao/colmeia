@@ -11,7 +11,7 @@ import {
   SlidersHorizontal,
   Sparkle,
 } from '@phosphor-icons/react'
-import { type FormEvent, useCallback, useEffect, useId, useState } from 'react'
+import { useCallback, useEffect, useId, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { ApiError } from '../../api/fetch-json.js'
 import { interpolate, plural } from '../../i18n/format.js'
@@ -19,6 +19,7 @@ import { pageTitle } from '../../shell/page-header.js'
 import { Avatar } from '../../ui/avatar.js'
 import { Button, ButtonLink } from '../../ui/button.js'
 import { EmptyState } from '../../ui/empty-state.js'
+import { AskAgent } from './ask-agent.js'
 import type { Activity, Decision, OpeningDetail, OpeningStage, StageActor } from './api/schemas.js'
 import { daysSince, formatDueDate, formatNumber, formatPay, formatRelativeTime } from './format.js'
 import { messages } from './messages.js'
@@ -175,50 +176,6 @@ function ActivityItem({
   )
 }
 
-function AskAgent({ onAsk }: { onAsk: (text: string) => Promise<void> }) {
-  const inputId = useId()
-  const [value, setValue] = useState('')
-  const [state, setState] = useState<'idle' | 'sending' | 'sent' | 'failed'>('idle')
-  const submit = (event: FormEvent) => {
-    event.preventDefault()
-    const request = value.trim()
-    if (!request) return
-    setState('sending')
-    onAsk(request).then(
-      () => {
-        setValue('')
-        setState('sent')
-      },
-      () => setState('failed'),
-    )
-  }
-  return (
-    <form className="rc-ask" onSubmit={submit}>
-      <label htmlFor={inputId} className="e-visually-hidden">
-        {text.ask}
-      </label>
-      <Sparkle className="rc-ask-icon" aria-hidden="true" />
-      <input
-        className="rc-ask-input"
-        id={inputId}
-        value={value}
-        placeholder={text.askPlaceholder}
-        maxLength={2000}
-        onChange={(event) => {
-          setValue(event.target.value)
-          if (state !== 'sending') setState('idle')
-        }}
-      />
-      <Button type="submit" size="sm" variant="quiet" disabled={state === 'sending' || !value.trim()}>
-        {text.askSend}
-      </Button>
-      <p className="rc-ask-status" role="status">
-        {state === 'sent' ? text.askSent : state === 'failed' ? text.actionFailed : ''}
-      </p>
-    </form>
-  )
-}
-
 export function OpeningView({
   opening,
   now,
@@ -334,7 +291,7 @@ export function OpeningView({
         </p>
         {failed ? (
           <p className="rc-error" role="alert">
-            {text.actionFailed}
+            {messages.actionFailed}
           </p>
         ) : null}
         <div className="rc-cols">
@@ -364,7 +321,7 @@ export function OpeningView({
                 ))}
               </ul>
             )}
-            <AskAgent onAsk={onAsk} />
+            <AskAgent label={text.ask} placeholder={text.askPlaceholder} sent={text.askSent} onAsk={onAsk} />
           </section>
         </div>
       </div>

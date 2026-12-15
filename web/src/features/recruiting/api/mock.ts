@@ -64,6 +64,7 @@ function setupFromDetail(detail: OpeningDetail): OpeningSetup {
 
 export type MockRecruitingClient = RecruitingClient & {
   requests: { openingId: string; text: string }[]
+  applicationRequests: { applicationId: string; text: string }[]
   decisions: { decisionId: string; optionId: string }[]
 }
 
@@ -73,6 +74,7 @@ export function createMockRecruitingClient(
   const now = options.now ?? (() => new Date())
   const data = clone(options.data ?? buildExampleData(now()))
   const requests: MockRecruitingClient['requests'] = []
+  const applicationRequests: MockRecruitingClient['applicationRequests'] = []
   const decisions: MockRecruitingClient['decisions'] = []
   const allRows = [...data.rows, ...data.draftRows]
 
@@ -100,6 +102,7 @@ export function createMockRecruitingClient(
 
   return {
     requests,
+    applicationRequests,
     decisions,
     async listOpenings(status) {
       const openings = status === 'open' ? data.rows : status === 'draft' ? data.draftRows : []
@@ -137,6 +140,10 @@ export function createMockRecruitingClient(
     },
     async getApplication(applicationId) {
       return clone(application(applicationId))
+    },
+    async askAboutApplication(applicationId, text) {
+      application(applicationId)
+      applicationRequests.push({ applicationId, text })
     },
     async approveForOffer(applicationId) {
       closeApplication(applicationId, 'done')
