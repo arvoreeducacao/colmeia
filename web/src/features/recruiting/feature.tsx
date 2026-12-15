@@ -1,0 +1,23 @@
+import './recruiting.css'
+import { useCallback } from 'react'
+import type { Feature } from '../../app/feature.js'
+import { OpeningPage } from './opening-page.js'
+import { OpeningsPage } from './openings-page.js'
+import { useRecruiting } from './recruiting-context.js'
+import { useLoader } from './use-loader.js'
+
+function useOpenOpeningsBadge(): number | undefined {
+  const { client } = useRecruiting()
+  const load = useCallback(() => client.listOpenings('open'), [client])
+  const { state } = useLoader(load)
+  return state.status === 'ready' ? state.data.counts.open : undefined
+}
+
+export const feature: Feature = {
+  id: 'recruiting',
+  routes: [
+    { path: 'openings', element: <OpeningsPage /> },
+    { path: 'openings/:openingId', element: <OpeningPage /> },
+  ],
+  nav: [{ slot: 'openings', to: '/openings', useBadge: useOpenOpeningsBadge }],
+}

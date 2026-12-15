@@ -1,0 +1,99 @@
+import { renderToStaticMarkup } from 'react-dom/server'
+import { MemoryRouter } from 'react-router'
+import { describe, expect, it } from 'vitest'
+import { renderSignedIn } from '../../app/test-render.js'
+import { fixtureSession } from '../../session/fixture-session.js'
+import { buildExampleData } from './api/example-data.js'
+import type { OpeningsList, OpeningStatus } from './api/schemas.js'
+import { feature } from './feature.js'
+import { goalSegments, OpeningsView, parseStatus, teamsOf } from './openings-page.js'
+
+const now = new Date(2026, 11, 15, 15, 0)
+const data = buildExampleData(now)
+const list: OpeningsList = {
+  counts: { open: 4, draft: 1, closed: 23 },
+  metrics: data.metrics,
+  openings: data.rows,
+}
+
+const render = (props: { list?: OpeningsList; status?: OpeningStatus; team?: string | null } = {}) =>
+  renderToStaticMarkup(
+    <MemoryRouter>
+      <OpeningsView
+        list={props.list ?? list}
+        status={props.status ?? 'open'}
+        team={props.team ?? null}
+        now={now}
+        onStatusChange={() => {}}
+        onTeamChange={() => {}}
+      />
+    </MemoryRouter>,
+  )
+
+describe('openings list', () => {
+  it('shows the status tabs with counts and the four numbers', () => {
+    const html = render()
+    expect(html).toContain('<h1>Vagas</h1>')
+    expect(html).toMatch(/aria-pressed="true">Abertas<b class="e-num">4<\/b>/)
+    expect(html).toContain('Fechadas<b class="e-num">23</b>')
+    expect(html).toContain('vagas abertas</dt><dd class="rc-kpi-value e-num">4</dd>')
+    expect(html).toContain('18 <small class="rc-kpi-unit">dias</small>')
+    expect(html).toContain('<dd class="rc-kpi-value e-num">1.240</dd>')
+    expect(html).toContain('3 <small class="rc-kpi-unit">de 4</small>')
+  })
+
+  it('links each opening to its page and shows manager, funnel, goal and now', () => {
+    const html = render()
+    expect(html).toMatch(
+      new RegExp(`href="/openings/${data.rows[0]?.id}"[^>]*><b class="rc-job-title">SDR Júnior</b>`),
+    )
+    expect(html).toContain('Pedro Almeida')
+    expect(html).toContain('412 inscritas')
+    expect(html).toContain('31 abordadas')
+    expect(html).toContain('Triagem: 412')
+    expect(html).toContain('<b class="rc-goal-count e-num">3 de 3</b> em Conversa com líder')
+    expect(html).toContain('Atendimento · 3 vagas')
+    expect(html).toContain('Espera você: </span>3 decisões esperam seu ok')
+    expect(html).toContain('A IA está fazendo: </span>mandando devolutiva a 174 pessoas')
+  })
+
+  it('marks a late opening and formats the due date of the others', () => {
+    const html = render()
+    expect(html).toContain('4 dias atrasada')
+    expect(html).toContain('sex, 18/dez')
+  })
+
+  it('filters by team and offers every team once', () => {
+    expect(teamsOf(data.rows)).toEqual(['Atendimento', 'Design de Produto', 'Engenharia', 'Novos Negócios'])
+    const html = render({ team: 'Engenharia' })
+    expect(html).toContain('Engenheira de Software Pleno')
+    expect(html).not.toContain('SDR Júnior')
+    expect(html).toContain('<option value="Engenharia" selected="">Engenharia</option>')
+  })
+
+  it('explains an empty status and an empty team', () => {
+    expect(render({ status: 'closed', list: { ...list, openings: [] } })).toContain('Nenhuma vaga fechada')
+    expect(render({ team: 'Jurídico' })).toContain('Nenhuma vaga nesta área')
+  })
+
+  it('fills the goal segments up to what was reached', () => {
+    expect(goalSegments('row', 1, 3)).toEqual([
+      { key: 'row-1', done: true },
+      { key: 'row-2', done: false },
+      { key: 'row-3', done: false },
+    ])
+  })
+
+  it('reads the status from the address and falls back to open', () => {
+    expect(parseStatus('draft')).toBe('draft')
+    expect(parseStatus('weird')).toBe('open')
+    expect(parseStatus(null)).toBe('open')
+  })
+
+  it('registers the openings page in the menu and shows the example data tag', () => {
+    const html = renderSignedIn('/openings', fixtureSession, [feature])
+    expect(html).toContain('href="/openings"')
+    expect(html).toContain('Carregando')
+    expect(render()).toContain('dados de exemplo')
+  })
+})

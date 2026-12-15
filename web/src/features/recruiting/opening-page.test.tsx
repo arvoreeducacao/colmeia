@@ -1,0 +1,103 @@
+import { renderToStaticMarkup } from 'react-dom/server'
+import { MemoryRouter } from 'react-router'
+import { describe, expect, it } from 'vitest'
+import { buildExampleData, exampleIds } from './api/example-data.js'
+import type { OpeningDetail } from './api/schemas.js'
+import { exitsLine, firstName, OpeningView, withoutActivity, withoutDecision } from './opening-page.js'
+
+const now = new Date(2026, 11, 15, 15, 0)
+const opening = buildExampleData(now).openings[0] as OpeningDetail
+
+const render = (detail: OpeningDetail = opening, failed = false) =>
+  renderToStaticMarkup(
+    <MemoryRouter>
+      <OpeningView
+        opening={detail}
+        now={now}
+        failed={failed}
+        onDecide={() => {}}
+        onUndo={() => {}}
+        onAsk={async () => {}}
+      />
+    </MemoryRouter>,
+  )
+
+describe('opening page', () => {
+  it('shows the breadcrumb, the public page and the setup link', () => {
+    const html = render()
+    expect(html).toMatch(/<a class="rc-crumb-link" href="\/openings"[^>]*>Vagas<\/a>/)
+    expect(html).toContain('<span aria-current="page">SDR Júnior</span>')
+    expect(html).toContain('href="/careers/sdr-junior" target="_blank" rel="noreferrer"')
+    expect(html).toContain(`href="/openings/${exampleIds.sdrOpening}/setup"`)
+  })
+
+  it('summarises manager, team, pay and age, and the goal with its candidates', () => {
+    const html = render()
+    expect(html).toContain('Pedro Almeida · Novos Negócios · R$ 2.000 + comissão · aberta há 6 dias')
+    expect(html).toContain('Entrega até sex, 18/dez')
+    expect(html).toContain('2 de 3 na agenda de Pedro')
+    expect(html).toContain(
+      `href="/openings/${exampleIds.sdrOpening}/applications/${exampleIds.marinaApplication}"`,
+    )
+    expect(html).toContain('Vaga 3 da entrega, ainda livre')
+  })
+
+  it('shows every stage with who runs it and what it needs to pass', () => {
+    const html = render()
+    expect(html).toContain('<h3 class="rc-stage-name">Prova de IA</h3><p class="rc-stage-count e-num">58</p>')
+    expect(html).toContain('IA corrige')
+    expect(html).toContain('<b class="rc-stage-highlight">4 conversas agora</b> · 3 sem resposta')
+    expect(html).toContain('class="rc-stage person"')
+    expect(html).toContain('Para passar: </span>Pedro decide')
+  })
+
+  it('lists the decisions with their options and the agent activity with undo', () => {
+    const html = render()
+    expect(html).toContain('Com você <span class="rc-h-count e-muted e-num">3</span>')
+    expect(html).toContain('Mandar as 14')
+    expect(html).toContain('e-btn e-btn-primary e-btn-sm')
+    expect(html).toContain('Tirou 4 que moram fora do Rio')
+    expect(html).toContain('aria-label="Desfazer: Tirou 4 que moram fora do Rio"')
+    expect(html).toMatch(/>12 min<\/time>/)
+    expect(html).toContain('>ontem</time>')
+    expect(html).toContain('placeholder="Peça algo nesta vaga…"')
+  })
+
+  it('shows calm empty states and an alert when an action fails', () => {
+    const html = render({ ...opening, decisions: [], activity: [] }, true)
+    expect(html).toContain('Nada esperando você nesta vaga.')
+    expect(html).toContain('A IA ainda não fez nada nesta vaga.')
+    expect(html).toContain('role="alert">Não deu certo. Tente de novo.')
+  })
+
+  it('hides the public page link when the opening is not published', () => {
+    expect(render({ ...opening, publicSlug: null })).not.toContain('/careers/')
+  })
+})
+
+describe('opening page helpers', () => {
+  it('summarises who left and the feedback still waiting', () => {
+    expect(exitsLine({ total: 312, withFeedback: 312, feedbackWaiting: 14 })).toEqual([
+      '312 saíram, todas com devolutiva',
+      '14 devolutivas esperando você',
+    ])
+    expect(exitsLine({ total: 10, withFeedback: 7, feedbackWaiting: 0 })).toEqual([
+      '10 saíram, 7 com devolutiva',
+    ])
+    expect(exitsLine({ total: 0, withFeedback: 0, feedbackWaiting: 0 })).toEqual(['Ninguém saiu ainda'])
+  })
+
+  it('removes a decided decision and an undone activity without touching the rest', () => {
+    const decision = opening.decisions[0]
+    const activity = opening.activity[2]
+    if (!decision || !activity) throw new Error('expected example decisions and activity')
+    expect(withoutDecision(opening, decision.id).decisions).toHaveLength(opening.decisions.length - 1)
+    expect(withoutActivity(opening, activity.id).activity.map((a) => a.id)).not.toContain(activity.id)
+    expect(opening.decisions).toHaveLength(3)
+  })
+
+  it('takes the first name for short labels', () => {
+    expect(firstName('Pedro Almeida')).toBe('Pedro')
+    expect(firstName('  Ana ')).toBe('Ana')
+  })
+})
