@@ -73,3 +73,9 @@ CREATE TABLE recruiting_trial_exercise_tests (
 
 CREATE INDEX recruiting_trial_exercise_tests_queue_idx ON recruiting_trial_exercise_tests (created_at)
   WHERE status IN ('queued', 'running');
+
+CREATE TABLE recruiting_settings (
+  key text PRIMARY KEY,
+  value jsonb NOT NULL,
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
