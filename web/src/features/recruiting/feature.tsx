@@ -2,6 +2,7 @@ import './recruiting.css'
 import { useCallback } from 'react'
 import type { Feature } from '../../app/feature.js'
 import { ApplicationPage } from './application-page.js'
+import { AssessmentsPage } from './assessments-page.js'
 import { OpeningPage } from './opening-page.js'
 import { OpeningsPage } from './openings-page.js'
 import { useRecruiting } from './recruiting-context.js'
@@ -20,6 +21,10 @@ export const feature: Feature = {
     { path: 'openings', element: <OpeningsPage /> },
     { path: 'openings/:openingId', element: <OpeningPage /> },
     { path: 'openings/:openingId/applications/:applicationId', element: <ApplicationPage /> },
+    { path: 'assessments', element: <AssessmentsPage /> },
   ],
-  nav: [{ slot: 'openings', to: '/openings', useBadge: useOpenOpeningsBadge }],
+  nav: [
+    { slot: 'openings', to: '/openings', useBadge: useOpenOpeningsBadge },
+    { slot: 'assessments', to: '/assessments' },
+  ],
 }
