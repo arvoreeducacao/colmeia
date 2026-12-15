@@ -13,5 +13,5 @@
     "types": ["node"],
     "noEmit": true
   },
-  "include": ["src", "web/src", "vite.config.ts"]
+  "include": ["src", "web/src", "candidate/src", "vite.config.ts", "vite.candidate.config.ts"]
 }

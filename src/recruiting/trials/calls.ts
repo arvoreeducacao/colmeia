@@ -142,7 +142,7 @@ export class CallsService {
         const token = randomBytes(24).toString('base64url')
         return {
           externalId: tokenHash(token),
-          link: `${this.deps.voice.config.baseUrl}/public/recruiting/trials/${token}`,
+          link: `${this.deps.voice.config.baseUrl}/public/trial/${token}`,
           expiresAt: new Date(this.deps.now().getTime() + INVITE_DAYS * 24 * 60 * 60 * 1000).toISOString(),
         }
       },

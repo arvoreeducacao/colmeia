@@ -81,6 +81,23 @@ export function createApp(deps?: AppDeps): Hono {
     if (deps.learning) app.route('/public/phishing', deps.learning.publicRoutes)
     app.route('/api', apiRoutes(deps))
   }
+  const candidateRoot = join(process.cwd(), 'dist/candidate')
+  if (existsSync(candidateRoot)) {
+    const candidatePage = readFileSync(join(candidateRoot, 'index.html'), 'utf8')
+    app.use(
+      '/public/trial/assets/*',
+      serveStatic({
+        root: 'dist/candidate',
+        rewriteRequestPath: (path) => path.replace(/^\/public\/trial/, ''),
+      }),
+    )
+    app.get('/public/trial/:token', (c) => {
+      c.header('referrer-policy', 'no-referrer')
+      c.header('cache-control', 'no-store')
+      c.header('permissions-policy', 'microphone=(self)')
+      return c.html(candidatePage)
+    })
+  }
   const webRoot = join(process.cwd(), 'dist/web')
   if (existsSync(webRoot)) {
     app.use('/assets/*', serveStatic({ root: 'dist/web' }))
