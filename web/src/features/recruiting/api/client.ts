@@ -16,6 +16,8 @@ import {
   openingGuidanceSchema,
   openingSetupSchema,
   openingsListSchema,
+  type RejectionsReview,
+  rejectionsReviewSchema,
 } from './schemas.js'
 
 export type RecruitingClient = {
@@ -37,6 +39,7 @@ export type RecruitingClient = {
   setCompanyGuidance(body: string): Promise<CompanyGuidance>
   getOpeningGuidance(openingId: string): Promise<OpeningGuidance>
   setOpeningGuidance(openingId: string, body: string): Promise<OpeningGuidance>
+  getRejections(openingId: string): Promise<RejectionsReview>
 }
 
 export const setupTestSample = 40
@@ -95,5 +98,6 @@ export function createHttpRecruitingClient(
     getOpeningGuidance: (openingId) => read(`/openings/${id(openingId)}/guidance`, openingGuidanceSchema),
     setOpeningGuidance: (openingId, body) =>
       write(`/openings/${id(openingId)}/guidance`, openingGuidanceSchema, { body }, 'PUT'),
+    getRejections: (openingId) => read(`/openings/${id(openingId)}/rejections`, rejectionsReviewSchema),
   }
 }

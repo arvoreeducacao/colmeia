@@ -7,6 +7,7 @@ import { SettingsPage } from './guidance.js'
 import { OpeningPage } from './opening-page.js'
 import { OpeningsPage } from './openings-page.js'
 import { useRecruiting } from './recruiting-context.js'
+import { RejectionsPage } from './rejections-page.js'
 import { SetupPage } from './setup-page.js'
 import { useLoader } from './use-loader.js'
 
@@ -24,6 +25,7 @@ export const feature: Feature = {
     { path: 'openings/settings', element: <SettingsPage /> },
     { path: 'openings/:openingId', element: <OpeningPage /> },
     { path: 'openings/:openingId/setup', element: <SetupPage /> },
+    { path: 'openings/:openingId/rejections', element: <RejectionsPage /> },
     { path: 'openings/:openingId/applications/:applicationId', element: <ApplicationPage /> },
     { path: 'assessments', element: <AssessmentsPage /> },
   ],

@@ -259,3 +259,22 @@ export const companyGuidanceSchema = z.object({ company: guidanceEntrySchema })
 export type CompanyGuidance = z.infer<typeof companyGuidanceSchema>
 export const openingGuidanceSchema = z.object({ company: guidanceEntrySchema, opening: guidanceEntrySchema })
 export type OpeningGuidance = z.infer<typeof openingGuidanceSchema>
+
+export const rejectionRowSchema = z.object({
+  applicationId: z.uuid(),
+  candidate: z.object({ name: z.string().min(1) }),
+  stage: z.string().min(1).nullable(),
+  reason: z.string().nullable(),
+  score: score.nullable(),
+  byAgent: z.boolean(),
+  by: personRefSchema.nullable(),
+  rejectedAt: z.iso.datetime().nullable(),
+  criteria: z.array(z.object({ criterion: z.string().min(1), met: z.boolean(), note: z.string().min(1) })),
+  citesProtected: z.boolean(),
+})
+export type RejectionRow = z.infer<typeof rejectionRowSchema>
+export const rejectionsReviewSchema = z.object({
+  rejections: z.array(rejectionRowSchema),
+  byStage: z.array(z.object({ stage: z.string().min(1), byAgent: count, byPerson: count })),
+})
+export type RejectionsReview = z.infer<typeof rejectionsReviewSchema>
