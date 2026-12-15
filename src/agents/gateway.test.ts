@@ -35,9 +35,83 @@ function messagesFetch(text: string, stopReason = 'end_turn') {
   return { fetcher, requests }
 }
 
+function streamFetch(texts: string[], stopReason = 'end_turn') {
+  const bodies: Record<string, unknown>[] = []
+  const event = (type: string, data: Record<string, unknown>) =>
+    `event: ${type}\ndata: ${JSON.stringify({ type, ...data })}\n\n`
+  const fetcher = (async (_input: string | URL | Request, init?: RequestInit) => {
+    bodies.push(JSON.parse(String(init?.body)))
+    const sse = [
+      event('message_start', {
+        message: {
+          id: 'msg_stream',
+          type: 'message',
+          role: 'assistant',
+          model: 'anthropic/test-voice',
+          content: [],
+          stop_reason: null,
+          stop_sequence: null,
+          usage: { input_tokens: 10, output_tokens: 0 },
+        },
+      }),
+      ...(texts.length > 0
+        ? [
+            event('content_block_start', { index: 0, content_block: { type: 'text', text: '' } }),
+            ...texts.map((text) =>
+              event('content_block_delta', { index: 0, delta: { type: 'text_delta', text } }),
+            ),
+            event('content_block_stop', { index: 0 }),
+          ]
+        : []),
+      event('message_delta', {
+        delta: { stop_reason: stopReason, stop_sequence: null },
+        usage: { output_tokens: 300 },
+      }),
+      event('message_stop', {}),
+    ].join('')
+    return new Response(sse, { status: 200, headers: { 'content-type': 'text/event-stream' } })
+  }) as typeof fetch
+  return { fetcher, bodies }
+}
+
 const config = { apiKey: 'test-key', baseUrl: 'https://gateway.example.com', model: 'anthropic/test-model' }
 
 describe('model gateway', () => {
+  it('streams the voice reply without thinking so short replies are never empty', async () => {
+    const { fetcher, bodies } = streamFetch(['Agora ', 'não.'])
+    const gateway = createModelGateway(config, { fetch: fetcher })
+    let text = ''
+    for await (const part of gateway.stream({
+      feature: 'test.voice',
+      system: 'You are on the phone.',
+      messages: [{ role: 'user', content: 'Oi' }],
+      maxTokens: 300,
+    })) {
+      text += part
+    }
+    expect(text).toBe('Agora não.')
+    expect(bodies[0]).toMatchObject({
+      max_tokens: 300,
+      stream: true,
+      thinking: { type: 'disabled' },
+      output_config: { effort: 'low' },
+    })
+  })
+
+  it('fails with the stop reason when the voice reply has no text', async () => {
+    const { fetcher } = streamFetch([], 'max_tokens')
+    const gateway = createModelGateway(config, { fetch: fetcher })
+    const run = async () => {
+      for await (const _ of gateway.stream({
+        feature: 'test.voice',
+        system: 'You are on the phone.',
+        messages: [{ role: 'user', content: 'Oi' }],
+      })) {
+      }
+    }
+    await expect(run()).rejects.toThrow('test.voice: the model said nothing (max_tokens)')
+  })
+
   it('sends the prompt with a JSON schema and returns the validated answer', async () => {
     const { fetcher, requests } = messagesFetch(JSON.stringify({ verdict: 'yes', reasons: ['fits'] }))
     const gateway = createModelGateway(config, { fetch: fetcher })
