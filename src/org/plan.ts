@@ -152,14 +152,17 @@ export function islandHeight(island: Pick<PlanIsland, 'rows' | 'headDesk'>): num
   return (island.rows + (island.headDesk ? 1 : 0)) * deskPitch.y - (deskPitch.y - deskSize.height)
 }
 
-function chairSide(island: PlanIsland, desk: PlanDesk): ChairSide {
+type IslandGrid = Pick<PlanIsland, 'x' | 'y' | 'rows' | 'columns' | 'headDesk'>
+type GridCell = Pick<PlanDesk, 'row' | 'column'>
+
+function chairSide(island: IslandGrid, desk: GridCell): ChairSide {
   if (desk.row === headRow) return 'up'
   if (island.rows === 1) return 'down'
   if (island.columns <= 2 && island.rows > 2) return desk.column === 0 ? 'left' : 'right'
   return desk.row === 0 ? 'up' : 'down'
 }
 
-function placeDesk(island: PlanIsland, desk: PlanDesk): Omit<Desk, 'id' | 'label' | 'note'> {
+export function placeDesk(island: IslandGrid, desk: GridCell): Omit<Desk, 'id' | 'label' | 'note'> {
   if (desk.row === headRow) {
     const width = island.columns > 1 ? deskPitch.x + deskSize.width : deskSize.width
     return { x: island.x + (islandWidth(island) - width) / 2, y: island.y, width, chair: 'up' }

@@ -4,6 +4,8 @@ import {
   islandHeight,
   islandWidth,
   layoutPlan,
+  maxIslandColumns,
+  maxIslandRows,
   type OfficePlan,
   type PlanDesk,
   type PlanFloor,
@@ -358,4 +360,176 @@ export function editorFloor(
       }),
     })),
   }
+}
+
+export function emptyCells(island: PlanIsland): { row: number; column: number }[] {
+  const taken = new Set(island.desks.map((desk) => `${desk.row}:${desk.column}`))
+  return islandCells(island).filter(({ row, column }) => !taken.has(`${row}:${column}`))
+}
+
+export function addDeskAt(
+  plan: OfficePlan,
+  islandId: string,
+  cell: { row: number; column: number },
+  newId: NewId = randomId,
+): { plan: OfficePlan; deskId: string | null } {
+  const found = findIsland(plan, islandId)
+  if (!found) return { plan, deskId: null }
+  const free = emptyCells(found.island).some(({ row, column }) => row === cell.row && column === cell.column)
+  if (!free) return { plan, deskId: null }
+  const deskId = newId()
+  const desk: PlanDesk = {
+    id: deskId,
+    row: cell.row,
+    column: cell.column,
+    label: String(nextDeskNumber(found.floor)),
+    note: null,
+    personId: null,
+  }
+  const next = mapIslands(plan, (island) =>
+    island.id === islandId ? { ...island, desks: [...island.desks, desk] } : island,
+  )
+  return { plan: next, deskId }
+}
+
+export function removeDesk(plan: OfficePlan, deskId: string): OfficePlan {
+  return mapIslands(plan, (island) =>
+    island.desks.some((desk) => desk.id === deskId)
+      ? { ...island, desks: island.desks.filter((desk) => desk.id !== deskId) }
+      : island,
+  )
+}
+
+export function swapDesks(plan: OfficePlan, fromId: string, toId: string): OfficePlan {
+  const from = findDesk(plan, fromId)?.desk
+  const to = findDesk(plan, toId)?.desk
+  if (!from || !to || fromId === toId) return plan
+  return mapDesks(plan, (desk) => {
+    if (desk.id === fromId) return { ...desk, personId: to.personId, note: to.note }
+    if (desk.id === toId) return { ...desk, personId: from.personId, note: from.note }
+    return desk
+  })
+}
+
+export type Direction = 'up' | 'down' | 'left' | 'right'
+
+export function neighborDesk(island: PlanIsland, deskId: string, direction: Direction): PlanDesk | undefined {
+  const desk = island.desks.find((item) => item.id === deskId)
+  if (!desk) return undefined
+  const at = (row: number, column: number) =>
+    island.desks.find((item) => item.row === row && item.column === column)
+  if (desk.row === headRow) return direction === 'down' ? at(0, 0) : undefined
+  if (direction === 'up')
+    return desk.row === 0 ? (island.headDesk ? at(headRow, 0) : undefined) : at(desk.row - 1, desk.column)
+  if (direction === 'down') return at(desk.row + 1, desk.column)
+  if (direction === 'left') return at(desk.row, desk.column - 1)
+  return at(desk.row, desk.column + 1)
+}
+
+const islandMargin = 40
+const scanStep = 20
+
+function overlaps(a: Box, b: Box): boolean {
+  return a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height
+}
+
+type Box = { x: number; y: number; width: number; height: number }
+
+function freeSpot(
+  floor: PlanFloor,
+  island: PlanIsland,
+  width: number,
+  height: number,
+): { x: number; y: number } {
+  const taken = [
+    ...floor.islands.map((other) => ({
+      x: other.x - islandMargin,
+      y: other.y - islandMargin,
+      width: islandWidth(other) + islandMargin * 2,
+      height: islandHeight(other) + islandMargin * 2,
+    })),
+    ...floor.rooms,
+    ...floor.zones,
+  ]
+  const free = (spot: { x: number; y: number }) =>
+    spot.x >= 0 &&
+    spot.y >= 0 &&
+    spot.x + width <= floor.width &&
+    spot.y + height <= floor.height &&
+    !taken.some((box) => overlaps({ ...spot, width, height }, box))
+  const step = islandMargin + 10
+  const beside = [
+    { x: island.x + width + step, y: island.y },
+    { x: island.x, y: island.y + height + step },
+    { x: island.x - width - step, y: island.y },
+    { x: island.x, y: island.y - height - step },
+  ].find(free)
+  if (beside) return { x: snapTo(beside.x), y: snapTo(beside.y) }
+  let best: { x: number; y: number } | null = null
+  let bestDistance = Number.POSITIVE_INFINITY
+  for (let y = 0; y + height <= floor.height; y += scanStep) {
+    for (let x = 0; x + width <= floor.width; x += scanStep) {
+      const distance = Math.hypot(x - island.x, y - island.y)
+      if (distance < bestDistance && free({ x, y })) {
+        best = { x, y }
+        bestDistance = distance
+      }
+    }
+  }
+  const chosen = best ?? { x: island.x + snap * 2, y: island.y + snap * 2 }
+  return {
+    x: clamp(chosen.x, 0, floor.width - width),
+    y: clamp(chosen.y, 0, floor.height - height),
+  }
+}
+
+export function duplicateIsland(
+  plan: OfficePlan,
+  islandId: string,
+  newId: NewId = randomId,
+): { plan: OfficePlan; islandId: string | null } {
+  const found = findIsland(plan, islandId)
+  if (!found) return { plan, islandId: null }
+  const { floor, island } = found
+  const copyId = newId()
+  let number = nextDeskNumber(floor)
+  const desks = [...island.desks]
+    .sort((a, b) => a.row - b.row || a.column - b.column)
+    .map((desk): PlanDesk => ({ ...desk, id: newId(), label: String(number++), personId: null }))
+  const width = islandWidth(island)
+  const height = islandHeight(island)
+  const place = freeSpot(floor, island, width, height)
+  const copy: PlanIsland = { ...island, id: copyId, desks, x: place.x, y: place.y }
+  const next = mapFloor(plan, floor.id, (current) => ({ ...current, islands: [...current.islands, copy] }))
+  return { plan: next, islandId: copyId }
+}
+
+export function growIsland(
+  plan: OfficePlan,
+  islandId: string,
+  axis: 'row' | 'column',
+  newId: NewId = randomId,
+): OfficePlan {
+  const island = findIsland(plan, islandId)?.island
+  if (!island) return plan
+  const shape = {
+    rows: axis === 'row' ? island.rows + 1 : island.rows,
+    columns: axis === 'column' ? island.columns + 1 : island.columns,
+    headDesk: island.headDesk,
+  }
+  if (shape.rows > maxIslandRows || shape.columns > maxIslandColumns) return plan
+  const kept = new Set(island.desks.map((desk) => `${desk.row}:${desk.column}`))
+  const grown = reshapeIsland(plan, islandId, shape, newId)
+  return mapIslands(grown, (current) =>
+    current.id === islandId
+      ? {
+          ...current,
+          desks: current.desks.filter(
+            (desk) =>
+              kept.has(`${desk.row}:${desk.column}`) ||
+              (axis === 'row' ? desk.row === island.rows : desk.column === island.columns),
+          ),
+        }
+      : current,
+  )
 }
