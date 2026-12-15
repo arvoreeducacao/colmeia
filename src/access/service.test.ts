@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
+import { createAccessModule } from './index.js'
 import { InMemoryAccessRepository } from './repository.js'
 import { AccessError, type AccessService, AccessService as Service } from './service.js'
 import { employee, ids, memoryPeople, memoryTimeline, peopleTeam, person } from './testing.js'
@@ -190,6 +191,56 @@ describe('access service', () => {
     ]) {
       await expect(call()).rejects.toBeInstanceOf(AccessError)
     }
+  })
+
+  it('tells which accesses of a person are still open and which are granted', async () => {
+    const board = await ctx.service.board(peopleTeam)
+    const tasks = board.people.find((row) => row.id === ids.bruno)?.tasks ?? {}
+    expect(await ctx.service.personAccess(ids.bruno)).toEqual({
+      pending: [
+        { systemId: 'crm', name: 'CRM' },
+        { systemId: 'google', name: 'Google' },
+      ],
+      granted: [],
+    })
+
+    await ctx.service.completeTask(peopleTeam, tasks.crm ?? '')
+    await ctx.service.dismissTask(peopleTeam, tasks.google ?? '')
+    await ctx.service.request(peopleTeam, { personId: ids.bruno, systemId: 'slack', action: 'grant' })
+    await ctx.service.request(peopleTeam, { personId: ids.bruno, systemId: 'crm', action: 'revoke' })
+    expect(await ctx.service.personAccess(ids.bruno)).toEqual({
+      pending: [{ systemId: 'slack', name: 'Slack' }],
+      granted: [{ systemId: 'crm', name: 'CRM' }],
+    })
+
+    const revoke = (await ctx.repository.listTasks({ personId: ids.bruno, status: 'open' })).find(
+      (task) => task.action === 'revoke',
+    )
+    await ctx.service.completeTask(peopleTeam, revoke?.id ?? '')
+    expect(await ctx.service.personAccess(ids.bruno)).toEqual({
+      pending: [{ systemId: 'slack', name: 'Slack' }],
+      granted: [],
+    })
+    expect(await ctx.service.personAccess('00000000-0000-4000-8000-0000000000ff')).toEqual({
+      pending: [],
+      granted: [],
+    })
+  })
+
+  it('exposes the access of a person on the module', async () => {
+    const access = createAccessModule({
+      people: ctx.people,
+      timeline: ctx.timeline,
+      repository: ctx.repository,
+      now,
+    })
+    expect(await access.personAccess(ids.ana)).toEqual({
+      pending: [
+        { systemId: 'backoffice', name: 'Backoffice' },
+        { systemId: 'google', name: 'Google' },
+      ],
+      granted: [],
+    })
   })
 
   it('refuses a package with a system that is not in the directory', async () => {
