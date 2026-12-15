@@ -304,7 +304,7 @@ export function CareersPage() {
   if (state.status !== 'ready') {
     return (
       <PublicFrame companyName={null} example={example}>
-        {state.status === 'loading' ? <PublicLoading /> : <PublicLoadError onRetry={reload} />}
+        {state.status === 'loading' ? <PublicLoading shape="table" /> : <PublicLoadError onRetry={reload} />}
       </PublicFrame>
     )
   }

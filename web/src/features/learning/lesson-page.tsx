@@ -366,6 +366,7 @@ export function LessonPage() {
         <ResourceView
           resource={resource}
           loading={messages.loading}
+          shape="detail"
           error={{ title: messages.lesson.loadError, ...messages.failure }}
         >
           {(view) => <LessonRunner key={`${view.track.id}/${view.lesson.id}`} view={view} />}

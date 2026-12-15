@@ -40,6 +40,7 @@ function CompanyBoard({ session }: { session: Session }) {
         <ResourceView
           resource={resource}
           loading={messages.loading}
+          shape="table"
           error={{ ...messages.failure, title: t.loadError }}
         >
           {(data) => <TimeOffBoard board={data} onDecided={reload} />}

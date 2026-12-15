@@ -109,6 +109,7 @@ export function CertificatePage() {
         <ResourceView
           resource={resource}
           loading={messages.loading}
+          shape="detail"
           error={{ title: messages.certificate.loadError, ...messages.failure }}
         >
           {(certificate) => <CertificateView certificate={certificate} backTo={backTo} />}

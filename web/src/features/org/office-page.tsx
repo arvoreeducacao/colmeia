@@ -272,7 +272,7 @@ export function OfficePage() {
     <>
       <PageHeader title={text.title} />
       <div className="e-body">
-        <ResourceView resource={map} loading={text.loading} error={text.error}>
+        <ResourceView resource={map} loading={text.loading} shape="plan" error={text.error}>
           {() => null}
         </ResourceView>
       </div>

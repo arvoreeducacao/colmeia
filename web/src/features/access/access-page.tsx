@@ -379,7 +379,7 @@ export function AccessPage() {
     <>
       <PageHeader title={messages.title} actions={<ViewSwitch view={view} onChange={setView} />} />
       <div className="e-body ac">
-        <ResourceView resource={resource} loading={messages.loading} error={messages.failure}>
+        <ResourceView resource={resource} loading={messages.loading} shape="table" error={messages.failure}>
           {(board) => <AccessBoardView board={board} view={view} onChanged={reload} />}
         </ResourceView>
       </div>

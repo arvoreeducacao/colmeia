@@ -3,24 +3,25 @@ import type { ReactNode } from 'react'
 import type { Resource } from '../api/use-resource.js'
 import { Button } from './button.js'
 import { EmptyState } from './empty-state.js'
+import { Skeleton, type SkeletonShape } from './skeleton.js'
 
 export function ResourceView<T>({
   resource,
   loading,
+  shape,
+  rows,
   error,
   children,
 }: {
   resource: Resource<T>
   loading: string
+  shape: SkeletonShape
+  rows?: number
   error: { title: string; text: string; retry: string }
   children: (data: T) => ReactNode
 }) {
   if (resource.status === 'loading') {
-    return (
-      <p className="e-loading" role="status">
-        {loading}
-      </p>
-    )
+    return <Skeleton shape={shape} label={loading} rows={rows} />
   }
   if (resource.status === 'error') {
     return (

@@ -531,7 +531,7 @@ function PlanEditorLoader({ reload }: { reload: () => void }) {
     <>
       <PageHeader title={text.title} />
       <div className="e-body">
-        <ResourceView resource={data} loading={text.loading} error={text.error}>
+        <ResourceView resource={data} loading={text.loading} shape="plan" error={text.error}>
           {() => null}
         </ResourceView>
       </div>

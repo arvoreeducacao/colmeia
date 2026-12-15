@@ -50,6 +50,7 @@ export function DeskPanel({ personId }: { personId: string }) {
     <ResourceView
       resource={map}
       loading={messages.loading}
+      shape="plan"
       error={{ ...messages.failure, title: t.loadError }}
     >
       {(data) => <DeskView map={data} personId={personId} />}

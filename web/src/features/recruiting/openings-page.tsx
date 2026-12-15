@@ -269,7 +269,7 @@ export function OpeningsPage() {
     return (
       <>
         <PageHeader title={text.title} />
-        <Loading />
+        <Loading shape="table" />
       </>
     )
   }

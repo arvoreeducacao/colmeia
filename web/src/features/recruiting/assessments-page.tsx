@@ -131,7 +131,7 @@ export function AssessmentsPage() {
   return (
     <>
       <PageHeader title={text.title} />
-      {state.status === 'loading' ? <Loading /> : <LoadError onRetry={reload} />}
+      {state.status === 'loading' ? <Loading shape="table" /> : <LoadError onRetry={reload} />}
     </>
   )
 }

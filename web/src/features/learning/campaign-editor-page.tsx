@@ -444,6 +444,7 @@ export function CampaignEditorPage() {
         <ResourceView
           resource={resource}
           loading={phishingMessages.loading}
+          shape="form"
           error={{ title: phishingMessages.loadError, ...phishingMessages.failure }}
         >
           {(board) => {

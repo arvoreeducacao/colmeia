@@ -253,7 +253,7 @@ export function PersonPage() {
             action={<ButtonLink to="/people">{text.notFound.back}</ButtonLink>}
           />
         ) : (
-          <ResourceView resource={profile} loading={text.loading} error={text.error}>
+          <ResourceView resource={profile} loading={text.loading} shape="person" error={text.error}>
             {() => null}
           </ResourceView>
         )}

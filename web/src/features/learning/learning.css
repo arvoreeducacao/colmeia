@@ -4,6 +4,10 @@
   flex-direction: column;
 }
 
+.e-body.lr-body > .sk {
+  padding: 20px 24px;
+}
+
 .lr-bar {
   display: block;
   height: 4px;

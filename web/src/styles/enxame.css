@@ -244,14 +244,6 @@ kbd,
   color: var(--ink-2);
 }
 
-.app-loading {
-  position: fixed;
-  inset: 0;
-  display: grid;
-  place-items: center;
-  color: var(--muted);
-}
-
 .app-error {
   padding: 24px 16px;
 }

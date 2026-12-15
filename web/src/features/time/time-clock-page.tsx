@@ -33,6 +33,7 @@ export function TimeClockPage() {
           <ResourceView
             resource={resource}
             loading={messages.loading}
+            shape="detail"
             error={{ ...messages.failure, title: t.loadError }}
           >
             {(clock) => <TimeClockPanel clock={clock} />}

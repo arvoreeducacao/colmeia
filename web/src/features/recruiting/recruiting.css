@@ -43,7 +43,6 @@
 
 .rc-loading {
   padding: 24px;
-  color: var(--muted);
 }
 
 .rc-error {

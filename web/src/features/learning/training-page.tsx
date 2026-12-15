@@ -249,6 +249,7 @@ export function TrainingPage() {
         <ResourceView
           resource={resource}
           loading={messages.loading}
+          shape="detail"
           error={{ title: messages.proof.loadError, ...messages.failure }}
         >
           {() => null}
