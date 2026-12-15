@@ -1,0 +1,43 @@
+import { describe, expect, it } from 'vitest'
+import { lines, people } from './fixtures.js'
+import { canRead } from './policy.js'
+import type { Role, Tier } from './types.js'
+
+const viewer = (personId: string, ...roles: Role[]) => ({ personId, roles: ['employee', ...roles] as Role[] })
+
+const self = viewer(people.analyst)
+const manager = viewer(people.manager)
+const director = viewer(people.director)
+const peer = viewer(people.peer)
+const peopleTeam = viewer(people.peopleTeam, 'people_team')
+const payroll = viewer(people.payroll, 'payroll')
+const recipient = viewer(people.recipient, 'listening_recipient')
+const admin = viewer(people.admin, 'admin')
+
+const expected: Record<Tier, Record<string, boolean>> = {
+  general: { self: true, manager: true, director: true, peer: true, peopleTeam: true, payroll: true, recipient: true, admin: true },
+  personal: { self: true, manager: false, director: false, peer: false, peopleTeam: true, payroll: true, recipient: false, admin: false },
+  pay: { self: true, manager: false, director: false, peer: false, peopleTeam: false, payroll: true, recipient: false, admin: false },
+  health: { self: true, manager: false, director: false, peer: false, peopleTeam: false, payroll: true, recipient: false, admin: false },
+  self_declared: { self: true, manager: false, director: false, peer: false, peopleTeam: false, payroll: false, recipient: false, admin: false },
+  development: { self: true, manager: true, director: true, peer: false, peopleTeam: true, payroll: false, recipient: false, admin: false },
+  listening: { self: false, manager: false, director: false, peer: false, peopleTeam: false, payroll: false, recipient: true, admin: false },
+}
+
+const viewers = { self, manager, director, peer, peopleTeam, payroll, recipient, admin }
+
+describe('access policy', () => {
+  for (const [tier, byViewer] of Object.entries(expected)) {
+    for (const [name, allowed] of Object.entries(byViewer)) {
+      it(`${name} ${allowed ? 'reads' : 'does not read'} ${tier} data of an analyst`, () => {
+        const current = viewers[name as keyof typeof viewers]
+        expect(canRead(current, people.analyst, tier as Tier, lines)).toBe(allowed)
+      })
+    }
+  }
+
+  it('gives the admin role nothing beyond general data', () => {
+    const sensitive: Tier[] = ['personal', 'pay', 'health', 'self_declared', 'development', 'listening']
+    for (const tier of sensitive) expect(canRead(admin, people.analyst, tier, lines)).toBe(false)
+  })
+})

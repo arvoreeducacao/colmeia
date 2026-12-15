@@ -1,0 +1,20 @@
+import { isLeaderOf, type ReportingLines } from './org.js'
+import type { Role, Tier, Viewer } from './types.js'
+
+const readersByTier: Record<Tier, { self: boolean; leaders: boolean; roles: readonly Role[] }> = {
+  general: { self: true, leaders: true, roles: ['employee', 'people_team', 'payroll', 'listening_recipient', 'admin'] },
+  personal: { self: true, leaders: false, roles: ['people_team', 'payroll'] },
+  pay: { self: true, leaders: false, roles: ['payroll'] },
+  health: { self: true, leaders: false, roles: ['payroll'] },
+  self_declared: { self: true, leaders: false, roles: [] },
+  development: { self: true, leaders: true, roles: ['people_team'] },
+  listening: { self: false, leaders: false, roles: ['listening_recipient'] },
+}
+
+export function canRead(viewer: Viewer, subjectId: string, tier: Tier, lines: ReportingLines): boolean {
+  const rule = readersByTier[tier]
+  if (rule.roles.some((role) => viewer.roles.includes(role))) return true
+  if (rule.self && viewer.personId === subjectId) return true
+  if (rule.leaders && isLeaderOf(viewer.personId, subjectId, lines)) return true
+  return false
+}
