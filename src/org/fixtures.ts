@@ -225,6 +225,22 @@ const personIds = new Map(personRows.map((row, index) => [row.key, id('a', index
 personIds.set('marta', '7d1f6a52-3c8e-4b6a-9f2d-1a2b3c4d5e60')
 const teamIds = new Map(teamRows.map((row, index) => [row.key, id('b', index + 1)]))
 const titles = [...new Set(personRows.map((row) => row.title))]
+const levels: Record<string, string> = {
+  SDR: 'Júnior',
+  Closer: 'Pleno',
+  'Executivo de Contas': 'Pleno',
+  'Executiva de Contas': 'Sênior',
+  'Engenheira de Software': 'Pleno',
+  'Engenheiro de Software': 'Sênior',
+  'Product Designer': 'Pleno',
+  'Analista de Dados': 'Júnior',
+  'Analista de Suporte': 'Júnior',
+  'Assistente de Logística': 'Assistente',
+  'Especialista Pedagógica': 'Sênior',
+  'Especialista Pedagógico': 'Pleno',
+  'Analista de DP': 'Pleno',
+  'Analista de Gente': 'Júnior',
+}
 const positionIds = new Map(titles.map((title, index) => [title, id('c', index + 1)]))
 
 const personId = (key: string) => personIds.get(key) as string
@@ -246,7 +262,7 @@ export const exampleOrg: OrgData = {
     (title): Position => ({
       id: positionIds.get(title) as string,
       title,
-      level: null,
+      level: levels[title] ?? null,
       track: personRows.find((row) => row.title === title)?.track ?? 'individual',
     }),
   ),

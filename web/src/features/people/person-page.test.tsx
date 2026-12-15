@@ -1,0 +1,125 @@
+import { renderToStaticMarkup } from 'react-dom/server'
+import { MemoryRouter } from 'react-router'
+import { describe, expect, it } from 'vitest'
+import type { Role } from '../../../../src/core/types.js'
+import { examplePeopleIds } from '../../../../src/org/fixtures.js'
+import { exampleProfileData } from '../../../../src/profile/fixtures.js'
+import { loadProfile, type Profile } from '../../../../src/profile/profile.js'
+import { inMemoryProfileSource } from '../../../../src/profile/source.js'
+import { renderSignedIn } from '../../app/test-render.js'
+import { fixtureSession } from '../../session/fixture-session.js'
+import { feature } from './feature.js'
+import { tenure } from './format.js'
+import { fieldValue, PersonContent, statusChips } from './person-page.js'
+
+const today = '2026-12-15'
+const id = (key: string) => examplePeopleIds[key] as string
+
+async function profileOf(subject: string, viewer: string, roles: Role[] = ['employee']): Promise<Profile> {
+  const profile = await loadProfile({
+    source: inMemoryProfileSource(exampleProfileData),
+    viewer: { personId: id(viewer), roles },
+    personId: id(subject),
+    today,
+  })
+  if (!profile) throw new Error('missing example profile')
+  return profile
+}
+
+const render = (profile: Profile) =>
+  renderToStaticMarkup(
+    <MemoryRouter>
+      <PersonContent profile={profile} today={today} />
+    </MemoryRouter>,
+  )
+
+describe('person page', () => {
+  it('shows the name, position and team, with a path back to Pessoas', async () => {
+    const html = render(await profileOf('lara', 'diego'))
+    expect(html).toContain('<h1 class="e-h1">Lara Seixas</h1>')
+    expect(html).toContain('<p class="pp-hero-meta">Engenheira de Software · Engenharia</p>')
+    expect(html).toContain('href="/people" data-discover="true">Pessoas</a>')
+    expect(html).toContain('<span aria-current="page">Lara Seixas</span>')
+  })
+
+  it('shows general facts with the leader link, the work email and the time at the company', async () => {
+    const html = render(await profileOf('lara', 'diego'))
+    expect(html).toContain(`href="/people/${id('igor')}" data-discover="true">Igor Pacheco</a>`)
+    expect(html).toContain('href="mailto:lara@example.com"')
+    expect(html).toContain('<dt>Início</dt><dd>1 de fevereiro de 2024</dd>')
+    expect(html).toContain('<dt>Tempo de casa</dt><dd>2 anos e 10 meses</dd>')
+  })
+
+  it('hides sensitive sections from a colleague and shows only general history', async () => {
+    const html = render(await profileOf('lara', 'diego'))
+    expect(html).not.toContain('Dados pessoais')
+    expect(html).not.toContain('Remuneração')
+    expect(html).not.toContain('desenvolvimento')
+    expect(html).toContain('Folga de 1 dia aprovada')
+  })
+
+  it('gives the leader the development history and marks the relation', async () => {
+    const html = render(await profileOf('lara', 'igor'))
+    expect(html).toContain('<span class="e-chip">Você lidera</span>')
+    expect(html).toContain(
+      '1:1 com o Igor, com resultado e combinado<span class="e-chip e-chip-line">desenvolvimento</span>',
+    )
+    expect(html).not.toContain('Dados pessoais')
+  })
+
+  it('shows the people team personal data with who sees it, and marks missing values', async () => {
+    const html = render(await profileOf('hugo', 'marta', ['employee', 'people_team']))
+    expect(html).toContain('Dados pessoais')
+    expect(html).toContain('Só a pessoa, Gente e DP e a folha veem estes dados.')
+    expect(html).toContain('<dt>Nascimento</dt><dd>27 de janeiro de 1991</dd>')
+    expect(html).toContain('<dt>Endereço</dt><dd><span class="e-muted">Não informado</span></dd>')
+    expect(html).not.toContain('Salário')
+    expect(html).toContain('<span class="e-chip">Em afastamento</span>')
+  })
+
+  it('shows a person their own pay', async () => {
+    const html = render(await profileOf('lara', 'lara'))
+    expect(html).toContain('<dt>Salário</dt><dd>R$ 11.500,00</dd>')
+    expect(html).toContain('<span class="e-chip">Você</span>')
+  })
+
+  it('lists the leaders above and the team below with links', async () => {
+    const html = render(await profileOf('igor', 'diego'))
+    expect(html).toContain(`href="/people/${id('henrique')}"`)
+    expect(html).toContain(`href="/people/${id('teresa')}"`)
+    expect(html).toContain('<span class="pp-h-meta e-num">3 pessoas abaixo</span>')
+    expect(html).toContain(`href="/people/${id('yasmin')}"`)
+  })
+
+  it('says when there is no history yet', async () => {
+    expect(render(await profileOf('igor', 'diego'))).toContain('Nada registrado ainda.')
+  })
+
+  it('marks arrivals and people who left', async () => {
+    expect(statusChips(await profileOf('elisa', 'marta'))).toEqual(['Chega 21 de dez'])
+    expect(statusChips(await profileOf('fabio', 'marta'))).toEqual(['Saiu em 30 de novembro de 2026'])
+  })
+
+  it('formats birth dates and leaves other values as they are', () => {
+    expect(fieldValue({ field: 'birth_date', tier: 'personal', value: '1997-09-03' })).toBe(
+      '3 de setembro de 1997',
+    )
+    expect(fieldValue({ field: 'phone', tier: 'personal', value: '(11) 90000-0201' })).toBe('(11) 90000-0201')
+    expect(fieldValue({ field: 'phone', tier: 'personal', value: null })).toBeNull()
+  })
+
+  it('opens at /people/:personId', () => {
+    expect(renderSignedIn(`/people/${id('lara')}`, fixtureSession, [feature])).toContain(
+      'Carregando a pessoa',
+    )
+  })
+})
+
+describe('tenure', () => {
+  it('counts whole years and months', () => {
+    expect(tenure('2024-02-01', '2026-12-15')).toBe('2 anos e 10 meses')
+    expect(tenure('2026-01-20', '2026-12-15')).toBe('10 meses')
+    expect(tenure('2025-12-15', '2026-12-15')).toBe('1 ano')
+    expect(tenure('2026-12-01', '2026-12-15')).toBe('menos de 1 mês')
+  })
+})
