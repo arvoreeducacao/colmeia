@@ -16,6 +16,20 @@ export function linkPath(secret: string, requestId: string, version: number): st
   return `${requestId}.${linkToken(secret, requestId, version)}`
 }
 
+export const LINK_IDLE_DAYS = 14
+
+export function linkExpired(
+  output: { linkIssuedAt?: string | null; sentAt: string | null; remindedAt: string | null },
+  now: Date,
+): boolean {
+  const times = [output.linkIssuedAt, output.sentAt, output.remindedAt]
+    .filter((value): value is string => typeof value === 'string')
+    .map((value) => Date.parse(value))
+    .filter((value) => !Number.isNaN(value))
+  if (times.length === 0) return false
+  return now.getTime() - Math.max(...times) > LINK_IDLE_DAYS * 24 * 60 * 60 * 1000
+}
+
 export function readLink(link: string): { requestId: string; token: string } | null {
   const match = /^([0-9a-f-]{36})\.([A-Za-z0-9_-]{32})$/.exec(link)
   return match ? { requestId: match[1] as string, token: match[2] as string } : null
