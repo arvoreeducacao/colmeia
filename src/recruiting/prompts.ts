@@ -164,3 +164,22 @@ export function messagePrompt(input: {
     `Purpose of this message: ${input.purpose}`,
   ].join('\n\n')
 }
+
+export function assessmentCheckSystem(): string {
+  return [
+    'You check an AI assessment of an opening before candidates are graded on it. Candidates answer it when they apply, in a short written message, and may use AI.',
+    'Write three things. name: a short name for the assessment, up to five words, that says what the candidate does. referenceAnswer: the answer a strong candidate would write, meeting every rubric criterion, within the character limit. weakAnswer: a plausible answer that a careless candidate would send, generic and ignoring the case, within the character limit.',
+    'The weak answer must still be on topic and polite: it should fail on judgment, not on manners.',
+    fairnessRules,
+    portugueseOutput,
+  ].join('\n\n')
+}
+
+export function assessmentCheckPrompt(draft: OpeningDraft): string {
+  return [
+    `Opening: ${draft.title}. ${draft.summary}`,
+    `Assessment case: """${draft.assessment.case}"""`,
+    `Character limit: ${draft.assessment.maxChars}.`,
+    `Rubric:\n${list(draft.assessment.rubric)}`,
+  ].join('\n\n')
+}

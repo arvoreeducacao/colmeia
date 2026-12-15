@@ -103,6 +103,11 @@ export const recruitingAnswers: Record<string, FakeAnswer> = {
       : exampleDraft,
   'recruiting.screening': screeningAnswer,
   'recruiting.conversation': conversationAnswer,
+  'recruiting.assessment_check': {
+    name: 'Retomar escola que disse agora não',
+    referenceAnswer: 'Entendo, fim de bimestre é corrido. Posso te mandar na terça um resumo de dois minutos?',
+    weakAnswer: 'Olá! Segue nossa apresentação, uma resposta genérica sobre a empresa.',
+  },
   'recruiting.rejection_feedback': {
     feedback: 'Obrigado pela conversa. Seguimos com outras pessoas nesta vaga.',
   },
