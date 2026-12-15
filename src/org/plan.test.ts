@@ -46,9 +46,9 @@ describe('office plan', () => {
       id: uuid(2),
       label: 'Atendimento',
       desks: [
-        { id: uuid(101), label: '1', x: 125, y: 200 },
-        { id: uuid(102), label: '2', x: 150, y: 236 },
-        { id: uuid(103), label: '3', x: 100, y: 308 },
+        { id: uuid(101), label: '1', note: null, x: 100, y: 200, width: 96, chair: 'up' },
+        { id: uuid(102), label: '2', note: null, x: 150, y: 236, width: 46, chair: 'right' },
+        { id: uuid(103), label: '3', note: null, x: 100, y: 308, width: 46, chair: 'left' },
       ],
     })
     expect(assignments).toEqual([{ deskId: uuid(101), personId: id('marta') }])
@@ -95,6 +95,21 @@ describe('office plan', () => {
     expect(result.error?.issues.map((issue) => [issue.message, issue.path.join('.')])).toEqual([
       ['duplicate_id', 'floors.0.islands.0.id'],
     ])
+  })
+
+  it('puts the chairs of a bench above the first row and below the last', () => {
+    const island: PlanIsland = {
+      id: uuid(4),
+      label: 'Vendas',
+      x: 0,
+      y: 0,
+      rows: 2,
+      columns: 3,
+      headDesk: false,
+      desks: [desk(1, 0, 2), desk(2, 1, 0)],
+    }
+    const desks = layoutPlan(planWith(island)).floors[0]?.islands[0]?.desks
+    expect(desks?.map((item) => item.chair)).toEqual(['up', 'down'])
   })
 
   it('keeps the seats of the example plan on their desks', () => {
