@@ -1,0 +1,263 @@
+import { CaretRight, UserCircleDashed } from '@phosphor-icons/react'
+import { useCallback, useEffect } from 'react'
+import { Link, useParams } from 'react-router'
+import type { PersonRef, Profile } from '../../../../src/profile/profile.js'
+import { ApiError } from '../../api/fetch-json.js'
+import { useResource } from '../../api/use-resource.js'
+import { formatCalendarDate, interpolate, plural } from '../../i18n/format.js'
+import { useSession } from '../../session/session-context.js'
+import { pageTitle } from '../../shell/page-header.js'
+import { Avatar } from '../../ui/avatar.js'
+import { ButtonLink } from '../../ui/button.js'
+import { Chip } from '../../ui/chip.js'
+import { EmptyState } from '../../ui/empty-state.js'
+import { HelpTip } from '../../ui/help-tip.js'
+import { ResourceView } from '../../ui/resource-view.js'
+import { localToday, tenure } from './format.js'
+import { loadPerson } from './load.js'
+import { messages as peopleMessages } from './messages.js'
+
+const text = peopleMessages.person
+const tierOrder = ['personal', 'pay'] as const
+
+type Field = Profile['fields'][number]
+
+function Crumb({ name }: { name?: string }) {
+  return (
+    <header className="e-top">
+      <nav aria-label={text.breadcrumb} className="pp-crumb">
+        <Link className="pp-crumb-link" to="/people">
+          {peopleMessages.people.title}
+        </Link>
+        {name ? (
+          <>
+            <CaretRight aria-hidden="true" />
+            <span aria-current="page">{name}</span>
+          </>
+        ) : null}
+      </nav>
+    </header>
+  )
+}
+
+function PersonLink({ person }: { person: PersonRef }) {
+  return (
+    <Link className="pp-person" to={`/people/${person.id}`}>
+      <Avatar name={person.name} size="sm" />
+      <span className="pp-person-text">
+        <b>{person.name}</b>
+        {person.positionTitle ? <small>{person.positionTitle}</small> : null}
+      </span>
+    </Link>
+  )
+}
+
+export function statusChips(profile: Profile): string[] {
+  const { person } = profile
+  const chips: string[] = []
+  if (person.arriving) {
+    chips.push(
+      person.startDate
+        ? interpolate(text.status.arriving, { date: formatCalendarDate(person.startDate) })
+        : text.status.arrivingSoon,
+    )
+  } else if (person.status === 'on_leave') chips.push(text.status.on_leave)
+  else if (person.status === 'onboarding') chips.push(text.status.onboarding)
+  else if (person.status === 'offboarded' && person.endDate) {
+    chips.push(interpolate(text.status.left, { date: formatCalendarDate(person.endDate, 'long') }))
+  }
+  if (profile.relation !== 'other') chips.push(text.relation[profile.relation])
+  return chips
+}
+
+export function fieldValue(field: Field): string | null {
+  if (field.value && field.field === 'birth_date') return formatCalendarDate(field.value, 'long')
+  return field.value
+}
+
+function Fact({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="pp-fact">
+      <dt>{label}</dt>
+      <dd>{children}</dd>
+    </div>
+  )
+}
+
+function Missing() {
+  return <span className="e-muted">{text.notInformed}</span>
+}
+
+export function PersonContent({ profile, today }: { profile: Profile; today: string }) {
+  const { person } = profile
+  useEffect(() => {
+    document.title = pageTitle(person.name)
+  }, [person.name])
+  const meta = [person.positionTitle, person.teamName].filter(Boolean).join(' · ')
+  const chips = statusChips(profile)
+  const tiers = tierOrder
+    .map((tier) => ({ tier, fields: profile.fields.filter((field) => field.tier === tier) }))
+    .filter((group) => group.fields.length > 0)
+  return (
+    <>
+      <Crumb name={person.name} />
+      <div className="pp-page">
+        <div className="pp-main">
+          <div className="pp-hero">
+            <Avatar name={person.name} size="lg" />
+            <div className="pp-hero-text">
+              <h1 className="e-h1">{person.name}</h1>
+              {meta ? <p className="pp-hero-meta">{meta}</p> : null}
+            </div>
+            {chips.length > 0 ? (
+              <div className="pp-chips">
+                {chips.map((chip) => (
+                  <Chip key={chip}>{chip}</Chip>
+                ))}
+              </div>
+            ) : null}
+          </div>
+
+          <section className="pp-section" aria-labelledby="pp-about">
+            <h2 className="pp-h" id="pp-about">
+              {text.about}
+            </h2>
+            <dl className="pp-facts">
+              <Fact label={text.facts.position}>{person.positionTitle ?? <Missing />}</Fact>
+              <Fact label={text.facts.level}>{person.level ?? <Missing />}</Fact>
+              <Fact label={text.facts.team}>{person.teamName ?? <Missing />}</Fact>
+              <Fact label={text.facts.leader}>
+                {profile.leader ? (
+                  <Link className="pp-link" to={`/people/${profile.leader.id}`}>
+                    {profile.leader.name}
+                  </Link>
+                ) : (
+                  <span className="e-muted">{text.noLeader}</span>
+                )}
+              </Fact>
+              <Fact label={text.facts.email}>
+                <a className="pp-link" href={`mailto:${person.workEmail}`}>
+                  {person.workEmail}
+                </a>
+              </Fact>
+              <Fact label={text.facts.startDate}>
+                {person.startDate ? formatCalendarDate(person.startDate, 'long') : <Missing />}
+              </Fact>
+              {person.startDate && !person.arriving && person.status !== 'offboarded' ? (
+                <Fact label={text.facts.tenure}>{tenure(person.startDate, today)}</Fact>
+              ) : null}
+              {person.endDate ? (
+                <Fact label={text.facts.endDate}>{formatCalendarDate(person.endDate, 'long')}</Fact>
+              ) : null}
+            </dl>
+          </section>
+
+          {tiers.map(({ tier, fields }) => (
+            <section key={tier} className="pp-section" aria-labelledby={`pp-${tier}`}>
+              <h2 className="pp-h" id={`pp-${tier}`}>
+                {text.tiers[tier].title}
+                <HelpTip label={text.whoSees} text={text.tiers[tier].whoSees} />
+              </h2>
+              <dl className="pp-facts">
+                {fields.map((field) => (
+                  <Fact key={field.field} label={text.fields[field.field]}>
+                    {fieldValue(field) ?? <Missing />}
+                  </Fact>
+                ))}
+              </dl>
+            </section>
+          ))}
+
+          <section className="pp-section" aria-labelledby="pp-history">
+            <h2 className="pp-h" id="pp-history">
+              {text.history}
+            </h2>
+            {profile.events.length === 0 ? (
+              <p className="pp-note">{text.historyEmpty}</p>
+            ) : (
+              <ol className="pp-timeline">
+                {profile.events.map((event) => (
+                  <li key={event.id}>
+                    <time className="e-num" dateTime={event.occurredAt}>
+                      {formatCalendarDate(event.occurredAt.slice(0, 10), 'long')}
+                    </time>
+                    <p>
+                      {event.summary}
+                      {event.tier === 'general' ? null : <Chip outlined>{text.eventTiers[event.tier]}</Chip>}
+                    </p>
+                  </li>
+                ))}
+              </ol>
+            )}
+          </section>
+        </div>
+
+        <aside className="pp-side">
+          <section aria-labelledby="pp-chain">
+            <h2 className="pp-h" id="pp-chain">
+              {text.chain}
+            </h2>
+            {profile.chain.length === 0 ? (
+              <p className="pp-note">{text.noLeader}</p>
+            ) : (
+              <ol className="pp-people">
+                {profile.chain.map((leader) => (
+                  <li key={leader.id}>
+                    <PersonLink person={leader} />
+                  </li>
+                ))}
+              </ol>
+            )}
+          </section>
+          {profile.reports.length > 0 ? (
+            <section aria-labelledby="pp-reports">
+              <h2 className="pp-h" id="pp-reports">
+                {text.reports}
+                <span className="pp-h-meta e-num">{plural(profile.teamSize, text.teamSize)}</span>
+              </h2>
+              <ul className="pp-people">
+                {profile.reports.map((report) => (
+                  <li key={report.id}>
+                    <PersonLink person={report} />
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
+        </aside>
+      </div>
+    </>
+  )
+}
+
+export function PersonPage() {
+  const { personId = '' } = useParams()
+  const session = useSession()
+  const load = useCallback(
+    (signal: AbortSignal) => loadPerson(personId, session, signal),
+    [personId, session],
+  )
+  const profile = useResource(load)
+  if (profile.status === 'ready') return <PersonContent profile={profile.data} today={localToday()} />
+  const notFound =
+    profile.status === 'error' && profile.error instanceof ApiError && profile.error.status === 404
+  return (
+    <>
+      <Crumb />
+      <div className="e-body">
+        {notFound ? (
+          <EmptyState
+            icon={UserCircleDashed}
+            title={text.notFound.title}
+            text={text.notFound.text}
+            action={<ButtonLink to="/people">{text.notFound.back}</ButtonLink>}
+          />
+        ) : (
+          <ResourceView resource={profile} loading={text.loading} error={text.error}>
+            {() => null}
+          </ResourceView>
+        )}
+      </div>
+    </>
+  )
+}

@@ -1,12 +1,7 @@
 import type { ChartArea, ChartPerson } from '../../../../src/org/chart.js'
+import { normalize } from '../../i18n/format.js'
 
-export function normalize(text: string): string {
-  return text
-    .normalize('NFD')
-    .replace(/\p{Diacritic}/gu, '')
-    .toLowerCase()
-    .trim()
-}
+export { normalize }
 
 export function personMatches(person: ChartPerson, query: string): boolean {
   const wanted = normalize(query)
