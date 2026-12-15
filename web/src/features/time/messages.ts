@@ -54,6 +54,11 @@ export const messages = {
     ask: 'Pedir férias ou folga',
     toPayroll: 'Mandar para a folha',
     loadError: 'Não conseguimos carregar as férias.',
+    companyOnly: {
+      title: 'Só Gente e DP e a folha veem as férias da empresa',
+      text: 'Férias e ausências são dados sensíveis. As suas estão na visão Eu, em Férias e folgas.',
+      mine: 'Ver minhas férias',
+    },
     calendarLabel: 'Calendário do time',
     sideLabel: 'Pedidos e saldos',
     kpis: {

@@ -1,7 +1,7 @@
 import type { Feature } from '../../app/feature.js'
 import { MonthMirrorPage } from './month-mirror.js'
 import { MyTimeOffPage } from './my-time-off-page.js'
-import { PeopleTimeOffPage } from './people-time-off-page.js'
+import { canSeeCompanyBoard, PeopleTimeOffPage } from './people-time-off-page.js'
 import { TimeClockPage } from './time-clock-page.js'
 import './time.css'
 
@@ -14,7 +14,7 @@ export const feature: Feature = {
     { path: 'time-off', element: <PeopleTimeOffPage /> },
   ],
   nav: [
-    { slot: 'time_off', to: '/time-off' },
+    { slot: 'time_off', to: '/time-off', visible: canSeeCompanyBoard },
     { slot: 'time_clock', to: '/me/time-clock' },
     { slot: 'my_time_off', to: '/me/time-off' },
   ],
