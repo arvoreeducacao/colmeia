@@ -37,6 +37,7 @@ describe('time module', () => {
     const app = asViewer(module.routes, { personId: people.analyst, roles: ['employee'] })
     const body = await (await app.request('/me/clock')).json()
     expect(body.status).toBe('working')
+    expect((await app.request('/time-off/board')).status).toBe(200)
     expect(logs[0]).toContain('"punchesSaved":1')
   })
 })
