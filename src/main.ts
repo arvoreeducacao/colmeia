@@ -5,6 +5,7 @@ import { loadConfig } from './config.js'
 import { CoreStore } from './core/store.js'
 import { migrate } from './db/migrate.js'
 import { createPool } from './db/pool.js'
+import { createOrgModule } from './org/module.js'
 import { createGoogleCalendar, loadGoogleCalendarConfig } from './recruiting/channels/google.js'
 import { createTokenCipher } from './recruiting/channels/token-cipher.js'
 import { createWhatsAppMessenger, loadWhatsAppConfig } from './recruiting/channels/whatsapp.js'
@@ -60,7 +61,13 @@ if (gatewayConfig) {
 for (const [name, configured] of Object.entries({ whatsapp, email: mailbox, calendar: calendarConfig })) {
   if (!configured) console.warn(`recruiting ${name} channel is not configured`)
 }
-const app = createApp({ config, core, sessions: new SessionStore(pool), recruiting })
+const app = createApp({
+  config,
+  core,
+  sessions: new SessionStore(pool),
+  recruiting,
+  org: createOrgModule({ pool, core }),
+})
 serve({ fetch: app.fetch, port: config.port }, (info) => {
   console.log(`enxame listening on ${info.port}`)
 })

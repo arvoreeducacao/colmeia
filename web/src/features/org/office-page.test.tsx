@@ -3,7 +3,12 @@ import { MemoryRouter } from 'react-router'
 import { describe, expect, it } from 'vitest'
 import { exampleOrg, examplePeopleIds } from '../../../../src/org/fixtures.js'
 import { buildOfficeMap, type OfficeMap } from '../../../../src/org/office.js'
-import { exampleAssignments, exampleFloors } from '../../../../src/org/office-fixtures.js'
+import {
+  exampleAssignments,
+  exampleDeskId,
+  exampleFloors,
+  exampleRoomId,
+} from '../../../../src/org/office-fixtures.js'
 import { renderSignedIn } from '../../app/test-render.js'
 import { fixtureSession } from '../../session/fixture-session.js'
 import { feature } from './feature.js'
@@ -81,10 +86,10 @@ describe('floor plan', () => {
   })
 
   it('marks the picked desk with the first name and the picked room', () => {
-    const picked = plan({ kind: 'desk', id: 'floor-4-desk-25' })
+    const picked = plan({ kind: 'desk', id: exampleDeskId(4, 25) })
     expect(picked).toContain('class="plan-desk is-taken is-selected"')
     expect(picked).toContain('<text x="283" y="566" text-anchor="middle">Marta · mesa 25</text>')
-    expect(plan({ kind: 'room', id: 'room-favo' })).toContain('class="plan-room is-selected"')
+    expect(plan({ kind: 'room', id: exampleRoomId(4, 1) })).toContain('class="plan-room is-selected"')
   })
 
   it('writes room details with the plural of seats', () => {

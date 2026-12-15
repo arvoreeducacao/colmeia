@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { exampleOrg, examplePeopleIds } from './fixtures.js'
 import { buildOfficeMap, type Floor, officeMapSchema } from './office.js'
-import { exampleAssignments, exampleFloors } from './office-fixtures.js'
+import { exampleAssignments, exampleDeskId, exampleFloors } from './office-fixtures.js'
 
 const today = '2026-12-15'
 
@@ -22,7 +22,7 @@ describe('buildOfficeMap', () => {
     const map = build()
     expect(officeMapSchema.parse(map)).toEqual(map)
     const desk = deskOf(map, id('marta'))
-    expect(desk?.id).toBe('floor-4-desk-25')
+    expect(desk?.id).toBe(exampleDeskId(4, 25))
     expect(desk?.person).toEqual({ id: id('marta'), name: 'Marta Quintela', teamName: 'Gente e DP' })
   })
 
@@ -39,18 +39,18 @@ describe('buildOfficeMap', () => {
   })
 
   it('keeps people on leave at their desk', () => {
-    expect(deskOf(build(), id('hugo'))?.id).toBe('floor-3-desk-11')
+    expect(deskOf(build(), id('hugo'))?.id).toBe(exampleDeskId(3, 11))
   })
 
   it('ignores unknown desks, a second person at a taken desk and a second desk for the same person', () => {
     const map = build([
-      { deskId: 'floor-4-desk-1', personId: id('diego') },
-      { deskId: 'floor-4-desk-1', personId: id('nina') },
-      { deskId: 'floor-4-desk-2', personId: id('diego') },
-      { deskId: 'floor-9-desk-1', personId: id('pedro') },
+      { deskId: exampleDeskId(4, 1), personId: id('diego') },
+      { deskId: exampleDeskId(4, 1), personId: id('nina') },
+      { deskId: exampleDeskId(4, 2), personId: id('diego') },
+      { deskId: exampleDeskId(9, 1), personId: id('pedro') },
     ])
     expect(map.seated).toBe(1)
-    expect(deskOf(map, id('diego'))?.id).toBe('floor-4-desk-1')
+    expect(deskOf(map, id('diego'))?.id).toBe(exampleDeskId(4, 1))
     expect(deskOf(map, id('nina'))).toBeUndefined()
     expect(deskOf(map, id('pedro'))).toBeUndefined()
   })

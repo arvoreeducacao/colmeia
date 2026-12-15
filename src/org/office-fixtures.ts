@@ -1,153 +1,145 @@
 import { examplePeopleIds } from './fixtures.js'
-import type { Desk, Floor, Island, SeatAssignment } from './office.js'
+import { layoutPlan, type OfficePlan, type PlanDesk, type PlanFloor, type PlanIsland } from './plan.js'
+
+const uuid = (group: string, n: number) => `00000000-0000-4000-8000-${group}${String(n).padStart(8, '0')}`
+
+export const exampleFloorId = (floor: number) => uuid('f000', floor)
+export const exampleDeskId = (floor: number, desk: number) => uuid(`d${floor}00`, desk)
+export const exampleRoomId = (floor: number, room: number) => uuid(`c${floor}00`, room)
+const zoneId = (floor: number, zone: number) => uuid(`e${floor}00`, zone)
+const islandId = (floor: number, first: number) => uuid(`b${floor}00`, first)
+
+const seats: Record<string, [number, number]> = {
+  teresa: [3, 20],
+  jorge: [3, 1],
+  sofia: [3, 2],
+  tiago: [3, 3],
+  clara: [3, 4],
+  cecilia: [3, 9],
+  natalia: [3, 10],
+  hugo: [3, 11],
+  gloria: [3, 15],
+  wagner: [3, 16],
+  anajulia: [3, 17],
+  livia: [4, 4],
+  diego: [4, 1],
+  nina: [4, 2],
+  pedro: [4, 3],
+  icaro: [4, 11],
+  elisa: [4, 18],
+  debora: [4, 19],
+  vitor: [4, 21],
+  marta: [4, 25],
+  joana: [4, 26],
+  caetano: [4, 28],
+  otilia: [4, 31],
+  breno: [4, 32],
+  fabio: [4, 34],
+  igor: [4, 41],
+  lara: [4, 42],
+  mateus: [4, 44],
+  yasmin: [4, 45],
+  henrique: [4, 48],
+}
+
+const seatedAt = new Map(
+  Object.entries(seats).map(([key, [floor, desk]]) => [
+    exampleDeskId(floor, desk),
+    examplePeopleIds[key] as string,
+  ]),
+)
 
 function island(
-  floorId: string,
+  floor: number,
   label: string,
   x: number,
   y: number,
   columns: number,
   first: number,
-): Island {
-  const desks: Desk[] = []
+): PlanIsland {
+  const desks: PlanDesk[] = []
   for (let row = 0; row < 2; row += 1) {
     for (let column = 0; column < columns; column += 1) {
       const number = first + row * columns + column
-      desks.push({
-        id: `${floorId}-desk-${number}`,
-        label: String(number),
-        x: x + column * 50,
-        y: y + row * 36,
-      })
+      const id = exampleDeskId(floor, number)
+      desks.push({ id, row, column, label: String(number), note: null, personId: seatedAt.get(id) ?? null })
     }
   }
-  return { id: `${floorId}-island-${first}`, label, desks }
+  return { id: islandId(floor, first), label, x, y, rows: 2, columns, headDesk: false, desks }
 }
 
-const fourth = 'floor-4'
-const third = 'floor-3'
+const room = (
+  floor: number,
+  n: number,
+  name: string,
+  capacity: number,
+  equipment: string[],
+  box: number[],
+) => {
+  const [x = 0, y = 0, width = 1, height = 1] = box
+  return { id: exampleRoomId(floor, n), name, capacity, equipment, x, y, width, height }
+}
 
-export const exampleFloors: Floor[] = [
-  {
-    id: third,
-    name: '3º andar',
-    width: 1040,
-    height: 780,
-    rooms: [
-      {
-        id: 'room-apiario',
-        name: 'Apiário',
-        capacity: 12,
-        equipment: ['TV'],
-        x: 20,
-        y: 20,
-        width: 260,
-        height: 170,
-      },
-      { id: 'room-cera', name: 'Cera', capacity: 4, equipment: [], x: 280, y: 20, width: 150, height: 170 },
-    ],
-    zones: [
-      { id: 'zone-3-elevators', kind: 'elevators', x: 575, y: 34, width: 108, height: 64 },
-      { id: 'zone-3-restrooms', kind: 'restrooms', x: 575, y: 108, width: 108, height: 86 },
-      { id: 'zone-3-kitchen', kind: 'kitchen', x: 760, y: 540, width: 260, height: 220 },
-    ],
-    islands: [
-      island(third, 'Vendas', 60, 300, 4, 1),
-      island(third, 'Pedagógico', 360, 300, 3, 9),
-      island(third, 'Operações', 60, 460, 3, 15),
-    ],
-  },
-  {
-    id: fourth,
-    name: '4º andar',
-    width: 1040,
-    height: 780,
-    rooms: [
-      { id: 'room-favo', name: 'Favo', capacity: 7, equipment: [], x: 20, y: 20, width: 220, height: 150 },
-      {
-        id: 'room-alveolo',
-        name: 'Alvéolo',
-        capacity: 4,
-        equipment: [],
-        x: 240,
-        y: 20,
-        width: 140,
-        height: 150,
-      },
-      {
-        id: 'room-nectar',
-        name: 'Néctar',
-        capacity: 5,
-        equipment: [],
-        x: 380,
-        y: 20,
-        width: 150,
-        height: 150,
-      },
-      {
-        id: 'room-jardim',
-        name: 'Jardim',
-        capacity: 7,
-        equipment: ['TV'],
-        x: 790,
-        y: 20,
-        width: 230,
-        height: 170,
-      },
-    ],
-    zones: [
-      { id: 'zone-4-elevators', kind: 'elevators', x: 575, y: 34, width: 108, height: 64 },
-      { id: 'zone-4-restrooms', kind: 'restrooms', x: 575, y: 108, width: 108, height: 86 },
-      { id: 'zone-4-stairs', kind: 'stairs', x: 696, y: 34, width: 52, height: 88 },
-      { id: 'zone-4-reception', kind: 'reception', x: 590, y: 228, width: 140, height: 48 },
-      { id: 'zone-4-booths', kind: 'booths', x: 600, y: 330, width: 126, height: 64 },
-      { id: 'zone-4-kitchen', kind: 'kitchen', x: 760, y: 540, width: 260, height: 220 },
-    ],
-    islands: [
-      island(fourth, 'Novos Negócios', 60, 300, 5, 1),
-      island(fourth, 'Dados', 360, 300, 4, 11),
-      island(fourth, 'Design', 60, 460, 3, 19),
-      island(fourth, 'Gente e DP', 260, 460, 3, 25),
-      island(fourth, 'Atendimento', 60, 640, 5, 31),
-      island(fourth, 'Engenharia', 360, 640, 4, 41),
-    ],
-  },
-]
+const zone = (floor: number, n: number, kind: PlanFloor['zones'][number]['kind'], box: number[]) => {
+  const [x = 0, y = 0, width = 1, height = 1] = box
+  return { id: zoneId(floor, n), kind, label: null, x, y, width, height }
+}
 
-const seats: [string, string, number][] = [
-  ['teresa', third, 20],
-  ['jorge', third, 1],
-  ['sofia', third, 2],
-  ['tiago', third, 3],
-  ['clara', third, 4],
-  ['cecilia', third, 9],
-  ['natalia', third, 10],
-  ['hugo', third, 11],
-  ['gloria', third, 15],
-  ['wagner', third, 16],
-  ['anajulia', third, 17],
-  ['livia', fourth, 4],
-  ['diego', fourth, 1],
-  ['nina', fourth, 2],
-  ['pedro', fourth, 3],
-  ['icaro', fourth, 11],
-  ['elisa', fourth, 18],
-  ['debora', fourth, 19],
-  ['vitor', fourth, 21],
-  ['marta', fourth, 25],
-  ['joana', fourth, 26],
-  ['caetano', fourth, 28],
-  ['otilia', fourth, 31],
-  ['breno', fourth, 32],
-  ['fabio', fourth, 34],
-  ['igor', fourth, 41],
-  ['lara', fourth, 42],
-  ['mateus', fourth, 44],
-  ['yasmin', fourth, 45],
-  ['henrique', fourth, 48],
-]
+export const exampleOfficePlan: OfficePlan = {
+  revision: 3,
+  floors: [
+    {
+      id: exampleFloorId(3),
+      name: '3º andar',
+      width: 1040,
+      height: 780,
+      rooms: [
+        room(3, 1, 'Apiário', 12, ['TV'], [20, 20, 260, 170]),
+        room(3, 2, 'Cera', 4, [], [280, 20, 150, 170]),
+      ],
+      zones: [
+        zone(3, 1, 'elevators', [575, 34, 108, 64]),
+        zone(3, 2, 'restrooms', [575, 108, 108, 86]),
+        zone(3, 3, 'kitchen', [760, 540, 260, 220]),
+      ],
+      islands: [
+        island(3, 'Vendas', 60, 300, 4, 1),
+        island(3, 'Pedagógico', 360, 300, 3, 9),
+        island(3, 'Operações', 60, 460, 3, 15),
+      ],
+    },
+    {
+      id: exampleFloorId(4),
+      name: '4º andar',
+      width: 1040,
+      height: 780,
+      rooms: [
+        room(4, 1, 'Favo', 7, [], [20, 20, 220, 150]),
+        room(4, 2, 'Alvéolo', 4, [], [240, 20, 140, 150]),
+        room(4, 3, 'Néctar', 5, [], [380, 20, 150, 150]),
+        room(4, 4, 'Jardim', 7, ['TV'], [790, 20, 230, 170]),
+      ],
+      zones: [
+        zone(4, 1, 'elevators', [575, 34, 108, 64]),
+        zone(4, 2, 'restrooms', [575, 108, 108, 86]),
+        zone(4, 3, 'stairs', [696, 34, 52, 88]),
+        zone(4, 4, 'reception', [590, 228, 140, 48]),
+        zone(4, 5, 'booths', [600, 330, 126, 64]),
+        zone(4, 6, 'kitchen', [760, 540, 260, 220]),
+      ],
+      islands: [
+        island(4, 'Novos Negócios', 60, 300, 5, 1),
+        island(4, 'Dados', 360, 300, 4, 11),
+        island(4, 'Design', 60, 460, 3, 19),
+        island(4, 'Gente e DP', 260, 460, 3, 25),
+        island(4, 'Atendimento', 60, 640, 5, 31),
+        island(4, 'Engenharia', 360, 640, 4, 41),
+      ],
+    },
+  ],
+}
 
-export const exampleAssignments: SeatAssignment[] = seats.map(([key, floor, desk]) => ({
-  personId: examplePeopleIds[key] as string,
-  deskId: `${floor}-desk-${desk}`,
-}))
+const laidOut = layoutPlan(exampleOfficePlan)
+
+export const exampleFloors = laidOut.floors
+export const exampleAssignments = laidOut.assignments

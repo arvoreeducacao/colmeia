@@ -14,6 +14,7 @@ export const roomSchema = z.object({
 export type Room = z.infer<typeof roomSchema>
 
 export const zoneKinds = ['kitchen', 'reception', 'elevators', 'restrooms', 'stairs', 'booths'] as const
+export type ZoneKind = (typeof zoneKinds)[number]
 export const zoneSchema = z.object({ id: z.string().min(1), kind: z.enum(zoneKinds), ...box })
 export type Zone = z.infer<typeof zoneSchema>
 
@@ -40,15 +41,6 @@ export const floorSchema = z.object({
 export type Floor = z.infer<typeof floorSchema>
 
 export type SeatAssignment = { deskId: string; personId: string }
-
-export type OfficeSource = {
-  listFloors(): Promise<Floor[]>
-  listAssignments(): Promise<SeatAssignment[]>
-}
-
-export function inMemoryOfficeSource(data: { floors: Floor[]; assignments: SeatAssignment[] }): OfficeSource {
-  return { listFloors: async () => data.floors, listAssignments: async () => data.assignments }
-}
 
 export const seatedPersonSchema = z.object({
   id: z.uuid(),
