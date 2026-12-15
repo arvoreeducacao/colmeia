@@ -43,4 +43,19 @@ describe.skipIf(!testDatabaseUrl)('agent action log', () => {
     ])
     expect(JSON.stringify(actions)).not.toContain('secret')
   })
+
+  it('records only what the step allows of an output that carries a sealed value', async () => {
+    const gateway = createFakeGateway({ reply: { reply: 'Oi, Bia!', decision: 'continue' } })
+    const schema = z.object({ reply: z.string(), decision: z.string() })
+    const output = await runAgentStep(gateway, log, {
+      agent: 'recruiting',
+      action: 'conversation',
+      subjectRef: 'application:2',
+      recordedInput: { messageIds: [] },
+      recordedOutput: ({ decision }) => ({ decision }),
+      call: { feature: 'reply', system: 's', prompt: 'p', schema },
+    })
+    expect(output.reply).toBe('Oi, Bia!')
+    expect((await log.list('application:2')).map((a) => a.output)).toEqual([{ decision: 'continue' }])
+  })
 })

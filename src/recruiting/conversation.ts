@@ -173,6 +173,7 @@ export class ConversationService {
         stage: stage.key,
         messageIds: history.map((m) => m.id),
       },
+      recordedOutput: ({ decision, reason }) => ({ decision, reason }),
       call: {
         feature: 'recruiting.conversation',
         system: messageSystem(),

@@ -47,6 +47,12 @@ describe.skipIf(!testDatabaseUrl)('candidate data sealed at rest', () => {
     )
     expect(messages.rows.length).toBeGreaterThan(0)
     expect(messages.rows.every((message) => message.body.startsWith('enx1.'))).toBe(true)
+    const actions = await h.pool.query<{ output: unknown }>(
+      `SELECT output FROM agent_actions WHERE action = 'conversation' AND subject_ref = $1`,
+      [`application:${applicationId}`],
+    )
+    expect(actions.rows.length).toBeGreaterThan(0)
+    expect(actions.rows.every((row) => !('reply' in (row.output as object)))).toBe(true)
   })
 
   it('records what the agents decrypted to screen and to message the candidate', async () => {
