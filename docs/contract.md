@@ -34,7 +34,7 @@ All functions live on `CoreStore` (`src/core/store.ts`); the pure helpers in `sr
 
 ## Signed-in viewer
 
-Every route under `/api` runs behind `requireViewer` (`src/auth/middleware.ts`) and reads the `Viewer` with `c.get('viewer')`. Only people already registered in Enxame, and not offboarded, can sign in; roles come from `person_roles`. `GET /api/me` returns the person and the roles.
+Every route under `/api` runs behind `requireViewer` (`src/auth/middleware.ts`) and reads the `Viewer` with `c.get('viewer')`. Anyone with a verified email in the company domains can sign in. The first sign-in registers the person as `active`, without team or leader, until the people base is imported; an offboarded person cannot sign in. Roles come from `person_roles`, and `ROLE_GRANTS` adds roles to listed emails at sign-in. `GET /api/me` returns the person and the roles.
 
 ## Timeline event types
 

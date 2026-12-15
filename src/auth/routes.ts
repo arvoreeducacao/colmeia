@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { Hono } from 'hono'
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie'
 import type { Config } from '../config.js'
@@ -77,10 +78,23 @@ export function authRoutes({ config, core, sessions, fetch: request = fetch, now
         nonce,
       })
       const email = (claims.email as string).toLowerCase()
-      const person = (await core.listPeople()).find(
-        (candidate) => candidate.workEmail.toLowerCase() === email && candidate.status !== 'offboarded',
-      )
-      if (!person) return c.redirect(fail('not_registered'))
+      const known = (await core.listPeople()).find((candidate) => candidate.workEmail.toLowerCase() === email)
+      if (known?.status === 'offboarded') return c.redirect(fail('not_registered'))
+      const person =
+        known ??
+        (await core.upsertPerson({
+          id: randomUUID(),
+          name: claims.name?.trim() || email,
+          preferredName: null,
+          workEmail: email,
+          positionId: null,
+          teamId: null,
+          leaderId: null,
+          status: 'active',
+          startDate: null,
+          endDate: null,
+        }))
+      for (const role of config.roleGrants[email] ?? []) await sessions.grantRole(person.id, role)
       const session = await sessions.create(person.id)
       setCookie(c, SESSION_COOKIE, session.token, {
         httpOnly: true,

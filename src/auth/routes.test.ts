@@ -20,6 +20,7 @@ const config: Config = {
     allowedDomains: ['example.com'],
     callbackPath: '/auth/google/callback',
   },
+  roleGrants: { 'lia@example.com': ['people_team', 'admin'] },
 }
 
 const person = (id: string, email: string, status: Person['status'] = 'active'): Person => ({
@@ -105,8 +106,26 @@ describe.skipIf(!testDatabaseUrl)('google sign-in', () => {
     })
   })
 
-  it('refuses people who are not registered or were offboarded', async () => {
-    expect((await signIn('zoe@example.com')).callback.headers.get('location')).toBe('/?auth_error=not_registered')
+  it('registers anyone from the company domain on the first sign-in, as an employee', async () => {
+    const { app, callback, session } = await signIn('zoe@example.com')
+    expect(callback.headers.get('location')).toBe('/')
+    const me = await app.request('/api/me', { headers: { cookie: `enxame_session=${session}` } })
+    expect(await me.json()).toMatchObject({
+      person: { workEmail: 'zoe@example.com', status: 'active', leaderId: null },
+      roles: ['employee'],
+    })
+    await signIn('zoe@example.com')
+    expect((await core.listPeople()).filter((p) => p.workEmail === 'zoe@example.com')).toHaveLength(1)
+  })
+
+  it('applies the configured role grants at sign-in', async () => {
+    const { app, session } = await signIn('lia@example.com')
+    const me = await app.request('/api/me', { headers: { cookie: `enxame_session=${session}` } })
+    const body = (await me.json()) as { roles: string[] }
+    expect([...body.roles].sort()).toEqual(['admin', 'employee', 'people_team'])
+  })
+
+  it('refuses people who were offboarded', async () => {
     expect((await signIn('eva@example.com')).callback.headers.get('location')).toBe('/?auth_error=not_registered')
   })
 
