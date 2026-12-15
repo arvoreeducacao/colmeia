@@ -10,6 +10,7 @@ import { isPeopleTeam } from '../../flows/policy.js'
 import { RecruitingError, viewerReader } from '../context.js'
 import { scenarioInputSchema } from './call-prompts.js'
 import type { CallsService } from './calls.js'
+import { exerciseInputSchema } from './exercise-rules.js'
 import type { TrialStore } from './store.js'
 import { PERSONA_MODEL_ID, VoiceRequestError, VoiceUnavailableError } from './voice.js'
 
@@ -38,6 +39,7 @@ function onError(error: Error, c: Context) {
 }
 
 const stepParam = (value: string) => z.coerce.number().int().min(1).max(10).parse(value)
+const testSchema = z.object({ content: z.string().max(20_000) })
 const finishSchema = z.object({
   callId: z.uuid(),
   conversationId: z.string().trim().min(1).max(200).nullable(),
@@ -59,6 +61,13 @@ export function createTrialPublicRoutes(calls: CallsService): Hono {
     const input = finishSchema.parse(await c.req.json())
     return c.json(await calls.finishCall(c.req.param('token'), stepParam(c.req.param('step')), input))
   })
+  api.post('/:token/exercise/tests', async (c) => {
+    const { content } = testSchema.parse(await c.req.json())
+    return c.json(await calls.submitTest(c.req.param('token'), content), 202)
+  })
+  api.post('/:token/exercise/tests/:testNo/deliver', async (c) =>
+    c.json(await calls.deliverTest(c.req.param('token'), stepParam(c.req.param('testNo')))),
+  )
   return api
 }
 
@@ -127,6 +136,20 @@ export function createTrialPeopleRoutes(calls: CallsService, store: TrialStore):
     const id = z.uuid().parse(c.req.param('id'))
     if (!(await store.setScenarioStatus(id, 'archived'))) return c.json({ error: 'not_found' }, 404)
     return c.json({ archived: true })
+  })
+  api.get('/exercises', async (c) => c.json({ exercises: await store.listExercises() }))
+  api.post('/exercises', async (c) => {
+    const input = exerciseInputSchema.parse(await c.req.json())
+    return c.json({ exercise: await store.addExercise(input) }, 201)
+  })
+  api.delete('/exercises/:id', async (c) => {
+    const id = z.uuid().parse(c.req.param('id'))
+    if (!(await store.setExerciseStatus(id, 'archived'))) return c.json({ error: 'not_found' }, 404)
+    return c.json({ archived: true })
+  })
+  api.get('/trials/:id/exercise', async (c) => {
+    const id = z.uuid().parse(c.req.param('id'))
+    return c.json({ exercise: await calls.reviewExercise(id, viewerReader(c.get('viewer'), 'trial_review')) })
   })
   api.get('/trials/:id/calls', async (c) => {
     const id = z.uuid().parse(c.req.param('id'))

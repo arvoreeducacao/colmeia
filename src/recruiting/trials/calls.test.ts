@@ -34,6 +34,35 @@ const scenarioInput = {
   scorecard: ['Fez uma abertura clara?', 'Marcou o próximo passo?'],
 }
 
+const exerciseInput = {
+  title: 'Contato errado',
+  objective: 'When the school hands over another contact, the agent asks for the person who decides.',
+  instructions: 'Mude só a parte de contatos do roteiro.',
+  sectionTitle: 'Contatos',
+  baseContent:
+    '# Roteiro\n\n## Abertura\nApresente a plataforma.\n\n## Contatos\nSiga com quem respondeu.\n\n## Fechamento\nMarque a reunião.',
+  cases: [
+    {
+      id: 'a',
+      kind: 'target',
+      label: 'indicou a coordenadora',
+      summary: 'A secretária passou o contato da coordenadora.',
+      wrong: 'Seguiu com a secretária.',
+      history: [{ speaker: 'lead', text: 'Quem cuida disso é a coordenadora Ana.' }],
+      reference: 'Ótimo, posso te contar mais sobre a plataforma?',
+    },
+    {
+      id: 'b',
+      kind: 'control',
+      label: 'pediu horário',
+      summary: 'A diretora pediu um horário.',
+      wrong: null,
+      history: [{ speaker: 'lead', text: 'Pode ser terça às 10h?' }],
+      reference: 'Combinado, terça às 10h.',
+    },
+  ],
+}
+
 const coaching: Coaching = {
   strengths: ['Abriu dizendo quem era [00:05]'],
   improvements: ['Poderia ter perguntado mais [01:10]'],
@@ -209,6 +238,15 @@ describe.skipIf(!testDatabaseUrl)('the simulated sales call inside Enxame', () =
     const added = await h.call(people.peopleTeam, 'POST', '/sales-call/scenarios', scenarioInput)
     expect(added.status).toBe(201)
     expect((await h.call(people.peopleTeam, 'GET', '/sales-call/scenarios')).body.scenarios).toHaveLength(1)
+    expect(
+      (
+        await h.call(people.peopleTeam, 'POST', '/sales-call/exercises', {
+          ...exerciseInput,
+          sectionTitle: 'Outra',
+        })
+      ).status,
+    ).toBe(400)
+    expect((await h.call(people.peopleTeam, 'POST', '/sales-call/exercises', exerciseInput)).status).toBe(201)
   })
 
   it('sends the candidate a link to the call page in Enxame', async () => {
@@ -294,13 +332,45 @@ describe.skipIf(!testDatabaseUrl)('the simulated sales call inside Enxame', () =
     await open('/calls/1/finish', 'POST', { callId: started.callId, conversationId: 'conv-2' })
     h.gateway.answer('recruiting.call_coaching', coaching)
     expect(await h.recruiting.calls.poll()).toBe(1)
+    expect(await h.recruiting.conversation.trials.poll()).toBe(0)
+
+    const overview = await (await open('')).json()
+    expect(overview.exercise).toMatchObject({
+      title: 'Contato errado',
+      content: 'Siga com quem respondeu.',
+      testsLeft: 3,
+    })
+    const submit = (content: string) => open('/exercise/tests', 'POST', { content })
+    expect((await submit('Siga com quem respondeu.')).status).toBe(400)
+    expect((await submit('Peça o contato de quem decide e siga com essa pessoa.')).status).toBe(202)
+    expect((await submit('Outra tentativa.')).status).toBe(409)
+    expect((await open('/exercise/tests/1/deliver', 'POST')).status).toBe(409)
+    h.gateway.answer('recruiting.exercise_reply', (call: { system: string }) => ({
+      reply: call.system.includes('Peça o contato de quem decide')
+        ? 'Pode me passar o contato da Ana?'
+        : 'Oi',
+    }))
+    h.gateway.answer('recruiting.exercise_judge', { passed: true, reason: 'Pediu quem decide.' })
+    expect(await h.recruiting.calls.runTests()).toBe(1)
+    const tested = (await (await open('')).json()).exercise
+    expect(tested.tests[0]).toMatchObject({
+      testNo: 1,
+      status: 'done',
+      score: 10,
+      linesAdded: 1,
+      linesRemoved: 1,
+    })
+    expect(tested.tests[0].result.cases.map((c: { outcome: string }) => c.outcome)).toEqual(['done', 'kept'])
+    expect(tested.testsLeft).toBe(2)
+    expect((await open('/exercise/tests/1/deliver', 'POST')).status).toBe(200)
+    expect((await submit('Mais uma.')).status).toBe(409)
     expect(await h.recruiting.conversation.trials.poll()).toBe(1)
     const { rows } = await h.pool.query<{ status: string; score: string; transcript: string }>(
       `SELECT t.status, t.score, c.transcript FROM recruiting_trials t
        JOIN recruiting_trial_calls c ON c.trial_id = t.id AND c.status = 'done' WHERE t.id = $1`,
       [trialId],
     )
-    expect(rows[0]).toMatchObject({ status: 'done', score: '8.0' })
+    expect(rows[0]).toMatchObject({ status: 'done', score: '9.0' })
     expect(rows[0]?.transcript.startsWith('enx1.')).toBe(true)
     const record = await h.call(people.peopleTeam, 'GET', `/applications/${applicationId}/record`)
     expect(record.body.application.stage).not.toBe('sales_call')
@@ -322,5 +392,9 @@ describe.skipIf(!testDatabaseUrl)('the simulated sales call inside Enxame', () =
     )
     expect(audio.status).toBe(200)
     expect(await audio.text()).toBe('audio-bytes')
+    const exercise = await h.call(people.peopleTeam, 'GET', `/sales-call/trials/${trialId}/exercise`)
+    expect(exercise.body.exercise.tests[0].content).toBe(
+      'Peça o contato de quem decide e siga com essa pessoa.',
+    )
   })
 })

@@ -18,6 +18,7 @@ import {
   transcriptText,
   turnsOf,
 } from './call-prompts.js'
+import { deliveredOf, ExerciseRunner, type ExerciseState } from './exercise.js'
 import type { TrialCall, TrialSession, TrialStore } from './store.js'
 import {
   agentConfig,
@@ -78,12 +79,14 @@ export function stepsOf(scenarios: Scenario[], calls: TrialCall[]): CallStep[] {
   })
 }
 
-export function outcomeOf(steps: CallStep[]): TrialOutcome {
+export function outcomeOf(steps: CallStep[], exercise: ExerciseState = null): TrialOutcome {
   if (steps.length === 0) return { status: 'pending' }
   if (steps.some((step) => step.status !== 'done' && step.status !== 'failed')) return { status: 'pending' }
+  const delivered = deliveredOf(exercise)
+  if (exercise && !delivered) return { status: 'pending' }
   const done = steps.filter((step) => step.best)
   if (done.length === 0) return { status: 'failed', reason: 'nenhuma ligação chegou a uma conversa' }
-  const scores = steps.map((step) => step.best?.score ?? 0)
+  const scores = [...steps.map((step) => step.best?.score ?? 0), ...(delivered ? [delivered.score ?? 0] : [])]
   const score = Math.round((scores.reduce((a, b) => a + b, 0) / scores.length) * 10) / 10
   const duration = done.reduce((total, step) => total + (step.best?.durationSeconds ?? 0), 0)
   const result: TrialResult = {
@@ -92,6 +95,13 @@ export function outcomeOf(steps: CallStep[]): TrialOutcome {
         const objective = step.best?.coaching?.objective
         return `${step.scenario.title}: ${objective ? `${objective.headline}. ${objective.explanation}` : 'sem conversa'}`
       })
+      .concat(
+        exercise && delivered
+          ? [
+              `${exercise.exercise.title}: resolveu ${delivered.result?.targetsDone ?? 0} de ${delivered.result?.targets ?? 0} casos e manteve ${delivered.result?.controlsKept ?? 0} de ${delivered.result?.controls ?? 0}`,
+            ]
+          : [],
+      )
       .join('\n')
       .slice(0, 4000),
     durationSeconds: duration,
@@ -101,11 +111,23 @@ export function outcomeOf(steps: CallStep[]): TrialOutcome {
           item.score === null ? [] : [{ label: item.question.slice(0, 200), score: item.score }],
         ),
       )
+      .concat(delivered ? [{ label: 'Exercício de corrigir a IA', score: delivered.score ?? 0 }] : [])
       .slice(0, 30),
-    checks: steps.map((step) => ({
-      text: `${step.scenario.title}: ${step.scenario.objective}`.slice(0, 400),
-      passed: step.best?.coaching?.objective.outcome === 'met',
-    })),
+    checks: steps
+      .map((step) => ({
+        text: `${step.scenario.title}: ${step.scenario.objective}`.slice(0, 400),
+        passed: step.best?.coaching?.objective.outcome === 'met',
+      }))
+      .concat(
+        exercise && delivered
+          ? [
+              {
+                text: `${exercise.exercise.title}: ${exercise.exercise.objective}`.slice(0, 400),
+                passed: delivered.result?.targetsDone === delivered.result?.targets,
+              },
+            ]
+          : [],
+      ),
   }
   return { status: 'done', score, result }
 }
@@ -131,8 +153,11 @@ export type CallsDeps = {
 
 export class CallsService {
   private agent: Promise<string> | null = null
+  private readonly exercises: ExerciseRunner
 
-  constructor(private readonly deps: CallsDeps) {}
+  constructor(private readonly deps: CallsDeps) {
+    this.exercises = new ExerciseRunner(deps.store, deps.gateway, deps.now)
+  }
 
   provider(fallback: TrialProvider): TrialProvider {
     return {
@@ -151,7 +176,7 @@ export class CallsService {
         const session = await this.deps.store.sessionByExternalId(externalId)
         if (!session) return { status: 'failed', reason: 'a prova não foi encontrada' }
         if (!session.plan.scenarioIds) return { status: 'pending' }
-        return outcomeOf(await this.steps(session))
+        return outcomeOf(await this.steps(session), await this.exercises.state(session))
       },
     }
   }
@@ -173,7 +198,9 @@ export class CallsService {
     if (planned) return this.deps.store.scenarios(planned)
     const chosen = (await this.deps.store.listScenarios()).slice(0, MAX_STEPS)
     if (chosen.length === 0) throw new RecruitingError('invalid_state', 'no call scenarios')
-    await this.deps.store.setPlan(session.id, { ...session.plan, scenarioIds: chosen.map((s) => s.id) })
+    const [exercise] = await this.deps.store.listExercises()
+    session.plan = { scenarioIds: chosen.map((s) => s.id), exerciseId: exercise?.id ?? null }
+    await this.deps.store.setPlan(session.id, session.plan)
     return chosen
   }
 
@@ -188,13 +215,15 @@ export class CallsService {
   async overview(token: string) {
     const session = await this.open(token)
     const steps = await this.steps(session)
+    const exercise = await this.exercises.state(session)
     return {
       firstName: session.candidateName.trim().split(/\s+/)[0] ?? '',
       openingTitle: session.openingTitle,
       expiresAt: session.expiresAt,
       consented: session.consentAt !== null,
       maxCallSeconds: MAX_CALL_SECONDS,
-      finished: outcomeOf(steps).status !== 'pending',
+      finished: outcomeOf(steps, exercise).status !== 'pending',
+      exercise: this.exercises.view(exercise),
       steps: steps.map((step) => ({
         step: step.step,
         title: step.scenario.title,
@@ -323,6 +352,26 @@ export class CallsService {
     })
   }
 
+  async submitTest(token: string, content: string) {
+    const session = await this.open(token)
+    if (!session.consentAt) throw new RecruitingError('invalid_state', 'consent first')
+    await this.steps(session)
+    const test = await this.exercises.submit(session, content)
+    return { testNo: test.testNo, status: test.status }
+  }
+
+  async deliverTest(token: string, testNo: number) {
+    const session = await this.open(token)
+    await this.exercises.deliver(session, testNo)
+    return { delivered: testNo }
+  }
+
+  async runTests(limit = 2): Promise<number> {
+    let ran = 0
+    while (ran < limit && (await this.exercises.runNext())) ran += 1
+    return ran
+  }
+
   async poll(): Promise<number> {
     const now = this.deps.now().getTime()
     await this.deps.store.closeAbandoned(new Date(now - ABANDON_MS), new Date(now))
@@ -399,6 +448,11 @@ export class CallsService {
       status: step.status,
       calls: step.calls.map((call) => ({ ...call, transcript: transcripts.get(call.id) ?? null })),
     }))
+  }
+
+  async reviewExercise(trialId: string, reader = agentReader('trial_review')) {
+    const session = await this.deps.store.sessionById(trialId)
+    return session ? this.exercises.review(session, reader) : null
   }
 
   async audio(trialId: string, callId: string): Promise<Response | null> {

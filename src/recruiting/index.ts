@@ -175,6 +175,7 @@ export function createRecruitingModule(deps: RecruitingModuleDeps) {
         checking = true
         calls
           .poll()
+          .then(() => calls.runTests())
           .then(() => services.conversation.trials.poll())
           .catch(logFailure('trials', 'poll'))
           .finally(() => {

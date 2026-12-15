@@ -13,6 +13,53 @@ export type CallStep = {
   triesLeft: number
 }
 
+export type ExerciseCase = {
+  id: string
+  kind: 'target' | 'control'
+  label: string
+  summary: string
+  wrong: string | null
+  history: { speaker: 'lead' | 'ai'; text: string }[]
+  reference: string
+}
+
+export type ExerciseTest = {
+  testNo: number
+  status: 'queued' | 'running' | 'done' | 'failed'
+  score: number | null
+  linesAdded: number
+  linesRemoved: number
+  delivered: boolean
+  result: {
+    parts: { goal: number; controls: number; size: number }
+    targetsDone: number
+    targets: number
+    controlsKept: number
+    controls: number
+    error: string | null
+    cases: {
+      caseId: string
+      kind: 'target' | 'control'
+      label: string
+      outcome: string
+      outcomeLabel: string
+      reasons: string[]
+    }[]
+  } | null
+}
+
+export type Exercise = {
+  title: string
+  objective: string
+  instructions: string
+  sectionTitle: string | null
+  content: string
+  cases: ExerciseCase[]
+  testsLeft: number
+  delivered: number | null
+  tests: ExerciseTest[]
+}
+
 export type Overview = {
   firstName: string
   openingTitle: string
@@ -20,6 +67,7 @@ export type Overview = {
   consented: boolean
   maxCallSeconds: number
   finished: boolean
+  exercise: Exercise | null
   steps: CallStep[]
 }
 
