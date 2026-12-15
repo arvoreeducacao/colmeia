@@ -1,4 +1,4 @@
-import { Check, LockSimple, Path, Play, Trophy } from '@phosphor-icons/react'
+import { Check, LockSimple, Path, Play, SealCheck, Trophy } from '@phosphor-icons/react'
 import { type CSSProperties, useEffect } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { useResource } from '../../api/use-resource.js'
@@ -100,6 +100,12 @@ function Band({ track }: { track: TrackPath }) {
             : interpolate(messages.mine.unit, { number: focus.number, title: focus.unit.title })}
         </p>
       </div>
+      {track.completed ? (
+        <Link className="lr-band-link" to={`/me/tracks/${encodeURIComponent(track.id)}/certificate`}>
+          <SealCheck weight="fill" aria-hidden="true" />
+          {messages.certificate.open}
+        </Link>
+      ) : null}
     </div>
   )
 }

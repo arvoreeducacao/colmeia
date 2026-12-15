@@ -1,5 +1,6 @@
 import type {
   Answer,
+  Certificate,
   LessonDone,
   LessonView,
   MyLearning,
@@ -7,6 +8,7 @@ import type {
   Question,
   TrackOverview,
   TrackPath,
+  TrackPeople,
   Verdict,
 } from './api.js'
 
@@ -157,6 +159,7 @@ export const overviewExample: TrackOverview[] = [
     audience: 'everyone',
     people: 142,
     progress: 64,
+    stages: { done: 38, in_progress: 81, not_started: 23 },
     units: overviewUnits(security, [92, 74, 61, 48, 35]),
   },
   {
@@ -166,6 +169,7 @@ export const overviewExample: TrackOverview[] = [
     audience: 'leaders',
     people: 12,
     progress: 44,
+    stages: { done: 3, in_progress: 6, not_started: 3 },
     units: overviewUnits(leading, [44]),
   },
   {
@@ -175,6 +179,7 @@ export const overviewExample: TrackOverview[] = [
     audience: 'everyone',
     people: 142,
     progress: 0,
+    stages: { done: 0, in_progress: 0, not_started: 142 },
     units: [],
   },
 ]
@@ -365,4 +370,50 @@ export const doneExample: LessonDone = {
   trackCompleted: false,
   streakDays: 7,
   next: { trackId: security.id, unitId: 'email', lessonId: 'email-attachment' },
+}
+
+const record = (
+  name: string,
+  done: number,
+  completedOn: string | null,
+  privacyDoneOn: string | null = completedOn,
+): TrackPeople['people'][number] => ({
+  personId: `person-${name.toLowerCase().replaceAll(' ', '-')}`,
+  name,
+  email: `${name
+    .normalize('NFD')
+    .replace(/\p{Diacritic}/gu, '')
+    .toLowerCase()
+    .replaceAll(' ', '.')}@${domain}`,
+  done,
+  total: 28,
+  stage: completedOn ? 'done' : done > 0 ? 'in_progress' : 'not_started',
+  privacyDoneOn,
+  completedOn,
+})
+
+export const trackPeopleExample: TrackPeople = {
+  track: { id: security.id, title: security.title, required: true, hasPrivacy: true },
+  people: [
+    record('Rita Moraes', 28, '2026-12-14'),
+    record('Otávio Lins', 28, '2026-12-11'),
+    record('Clara Bastos', 28, '2026-12-09'),
+    record('Hugo Prates', 22, null, '2026-12-12'),
+    record('Lívia Couto', 15, null, null),
+    record('Diego Saraiva', 6, null, null),
+    record('Nina Valente', 2, null, null),
+    record('Paulo Ribas', 0, null, null),
+    record('Sofia Teles', 0, null, null),
+  ],
+}
+
+export const certificateExample: Certificate = {
+  person: { id: 'person-rita-moraes', name: 'Rita Moraes', email: `rita.moraes@${domain}` },
+  track: { id: security.id, title: security.title },
+  units: security.units.map((unit) => ({
+    title: unit.title,
+    framing: unit.id === 'data' || unit.id === 'incident' ? 'privacy' : 'scam',
+  })),
+  completedOn: '2026-12-14',
+  organization: 'Empresa',
 }

@@ -1,5 +1,6 @@
-import { Path } from '@phosphor-icons/react'
+import { Path, UsersThree } from '@phosphor-icons/react'
 import { useState } from 'react'
+import { Link } from 'react-router'
 import { useResource } from '../../api/use-resource.js'
 import { interpolate, plural } from '../../i18n/format.js'
 import { PageHeader } from '../../shell/page-header.js'
@@ -10,12 +11,32 @@ import { loadOverview, type TrackOverview } from './api.js'
 import { KindIcon, UnitIcon } from './icons.js'
 import { messages } from './messages.js'
 import { audienceLabel } from './track-view.js'
+import { peopleRoute } from './training-page.js'
 
 function ProgressBar({ value, className }: { value: number; className: string }) {
   return (
     <span className={className} role="img" aria-label={interpolate(messages.overview.progress, { value })}>
       <i style={{ width: `${value}%` }} />
     </span>
+  )
+}
+
+function Completion({ track }: { track: TrackOverview }) {
+  const { done } = track.stages
+  return (
+    <div className="lr-proof-strip">
+      <p className="lr-proof-strip-text">
+        <UsersThree aria-hidden="true" />
+        {interpolate(messages.proof.summary, {
+          done,
+          total: track.people,
+          verb: plural(done, messages.proof.concluded),
+        })}
+      </p>
+      <Link className="lr-proof-link" to={peopleRoute(track.id)}>
+        {messages.proof.open}
+      </Link>
+    </div>
   )
 }
 
@@ -80,6 +101,7 @@ export function TracksOverview({ tracks }: { tracks: TrackOverview[] }) {
         })}
       </nav>
       <section className="lr-units" aria-label={selected.title}>
+        <Completion track={selected} />
         <Units track={selected} />
       </section>
     </div>

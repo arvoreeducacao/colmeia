@@ -2,9 +2,11 @@ import { useResource } from '../../api/use-resource.js'
 import type { Feature } from '../../app/feature.js'
 import type { Session } from '../../session/session.js'
 import { loadMine } from './api.js'
+import { CertificatePage } from './certificate-page.js'
 import { LessonPage } from './lesson-page.js'
 import { MyTracksPage } from './my-tracks-page.js'
 import { TracksPage } from './tracks-page.js'
+import { TrainingPage } from './training-page.js'
 import './learning.css'
 
 export const canManageTracks = (session: Session) =>
@@ -19,8 +21,11 @@ export const feature: Feature = {
   id: 'learning',
   routes: [
     { path: 'tracks', element: <TracksPage /> },
+    { path: 'tracks/:trackId/people', element: <TrainingPage /> },
+    { path: 'tracks/:trackId/people/:personId/certificate', element: <CertificatePage /> },
     { path: 'me/tracks', element: <MyTracksPage /> },
     { path: 'me/tracks/:trackId/lessons/:lessonId', element: <LessonPage /> },
+    { path: 'me/tracks/:trackId/certificate', element: <CertificatePage /> },
   ],
   nav: [
     { slot: 'tracks', to: '/tracks', visible: canManageTracks },
