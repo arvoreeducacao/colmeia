@@ -72,4 +72,6 @@ Core emits these in process. Listeners must be idempotent.
 - `/api/recruiting/*` runs behind `requireViewer` and serves the funnel screens: openings, the opening request and its approval, applications, stage moves, rejections with feedback, messages and interviews. The reads answer in the shapes of the typed client in `web/src/features/recruiting/api/schemas.ts`, and a test in `src/recruiting` parses every answer with those schemas.
 - `/public/recruiting/openings/:slug/assessment` and `POST /public/recruiting/openings/:slug/applications` take applications without sign-in.
 - The tables `recruiting_*`, `flow_*` and `agent_actions` belong to recruiting, flows and agents. Other modules use the routes above, never the tables.
+- `recruiting_mailboxes` keeps, per person of the people team who connected Gmail, the refresh token encrypted with `RECRUITING_TOKEN_KEY` (AES-256-GCM). Only the recruiting module decrypts it, the API never returns it, and the person can disconnect, which deletes the row.
+- `/hooks/whatsapp` is the only public path besides `/public`; it accepts only Meta webhooks signed with the app secret.
 - Candidate contact data, resumes and assessment answers are personal data. Until field encryption (#2) lands they stay in recruiting tables and leave the module only through the routes above, to the people team and the leaders of the opening.
