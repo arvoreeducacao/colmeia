@@ -158,4 +158,40 @@ export const messages = {
       text: 'Ela pode ter sido encerrada ou o endereço mudou.',
     },
   },
+  assessments: {
+    title: 'Provas',
+    columns: {
+      assessment: 'Prova',
+      openings: 'Vagas',
+      taken: 'Feitas em 30 dias',
+      averageScore: 'Nota média',
+      aiCost: 'Custo de IA',
+      check: 'Checagem',
+    },
+    kinds: {
+      ai_writing: 'escrita com IA',
+      simulated_call: 'ligação simulada',
+      ai_instructions: 'instruções de IA',
+      code: 'desafio de código',
+      data: 'desafio de dados',
+    },
+    size: {
+      minutes: { zero: '', one: '{count} min', other: '{count} min' },
+      calls: { zero: '', one: '{count} ligação', other: '{count} ligações' },
+      tests: { zero: '', one: '{count} teste', other: '{count} testes' },
+    },
+    checks: {
+      passed: 'passou',
+      reference_failed: 'a referência falhou',
+      weak_passed: 'a resposta fraca passou',
+    },
+    checkHelpLabel: 'Como funciona a checagem',
+    checkHelp:
+      'Antes de publicar, a resposta de referência precisa passar e a resposta fraca precisa falhar.',
+    noData: 'sem dado',
+    empty: {
+      title: 'Nenhuma prova ainda',
+      text: 'As provas aparecem aqui quando uma vaga passa a usar uma.',
+    },
+  },
 }

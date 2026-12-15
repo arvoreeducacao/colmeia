@@ -1,0 +1,88 @@
+import { renderToStaticMarkup } from 'react-dom/server'
+import { describe, expect, it } from 'vitest'
+import { renderSignedIn } from '../../app/test-render.js'
+import { fixtureSession } from '../../session/fixture-session.js'
+import { buildExampleData } from './api/example-data.js'
+import type { AssessmentRow } from './api/schemas.js'
+import { AssessmentsView, aiCost, assessmentSummary } from './assessments-page.js'
+import { feature } from './feature.js'
+
+const rows = buildExampleData(new Date(2026, 11, 15, 15, 0)).assessments
+const first = rows[0] as AssessmentRow
+
+const render = (list: readonly AssessmentRow[] = rows) =>
+  renderToStaticMarkup(<AssessmentsView rows={list} />)
+
+describe('assessment summary', () => {
+  it('names the kind and the size in the right unit', () => {
+    expect(assessmentSummary({ kind: 'ai_writing', size: { unit: 'minutes', value: 20 } })).toBe(
+      'escrita com IA · 20 min',
+    )
+    expect(assessmentSummary({ kind: 'simulated_call', size: { unit: 'calls', value: 1 } })).toBe(
+      'ligação simulada · 1 ligação',
+    )
+    expect(assessmentSummary({ kind: 'simulated_call', size: { unit: 'calls', value: 2 } })).toBe(
+      'ligação simulada · 2 ligações',
+    )
+    expect(assessmentSummary({ kind: 'ai_instructions', size: { unit: 'tests', value: 3 } })).toBe(
+      'instruções de IA · 3 testes',
+    )
+  })
+})
+
+describe('ai cost', () => {
+  it('rounds cents to whole reais', () => {
+    expect(aiCost(4100)).toBe('R$ 41')
+    expect(aiCost(9649)).toBe('R$ 96')
+    expect(aiCost(120000)).toBe('R$ 1.200')
+    expect(aiCost(null)).toBeNull()
+  })
+})
+
+describe('assessments list', () => {
+  it('shows one row per assessment with openings, count, score and cost', () => {
+    const html = render()
+    expect(html).toContain('<h1>Provas</h1>')
+    expect(html.match(/<tr>/g)).toHaveLength(rows.length + 1)
+    expect(html).toContain('<b class="rc-assessment-name">Mensagem para escola que sumiu</b>')
+    expect(html).toContain('<small class="rc-assessment-meta">escrita com IA · 20 min</small>')
+    expect(html).toContain('<td data-label="Vagas">SDR, Closer</td>')
+    expect(html).toContain('<td class="e-num" data-label="Feitas em 30 dias">58</td>')
+    expect(html).toContain('<td class="e-num" data-label="Nota média">7,1</td>')
+    expect(html).toContain('<td class="e-num" data-label="Custo de IA">R$ 41</td>')
+  })
+
+  it('explains the check and shows its result', () => {
+    const html = render()
+    expect(html).toContain('aria-label="Como funciona a checagem"')
+    expect(html).toContain('a resposta de referência precisa passar e a resposta fraca precisa falhar')
+    expect(html).toContain('<span class="e-dot ok" aria-hidden="true"></span>passou')
+    expect(html).toContain('<span class="e-dot warn" aria-hidden="true"></span>a referência falhou')
+  })
+
+  it('flags a weak answer that passed', () => {
+    const html = render([{ ...first, check: 'weak_passed' }])
+    expect(html).toContain('<span class="e-dot warn" aria-hidden="true"></span>a resposta fraca passou')
+  })
+
+  it('shows a dash with a hidden label when nobody took the assessment', () => {
+    const html = render([{ ...first, takenLast30Days: 0, averageScore: null, aiCostCents: null }])
+    expect(html).toContain('<td class="e-num" data-label="Feitas em 30 dias">0</td>')
+    expect(
+      html.match(/<span aria-hidden="true">—<\/span><span class="e-visually-hidden">sem dado<\/span>/g),
+    ).toHaveLength(2)
+  })
+
+  it('shows the empty state when there is no assessment', () => {
+    const html = render([])
+    expect(html).toContain('Nenhuma prova ainda')
+    expect(html).not.toContain('<table')
+  })
+
+  it('opens from the menu while loading the list', () => {
+    const html = renderSignedIn('/assessments', fixtureSession, [feature])
+    expect(html).toContain('href="/assessments"')
+    expect(html).toContain('<h1>Provas</h1>')
+    expect(html).toContain('Carregando')
+  })
+})
