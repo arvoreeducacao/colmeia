@@ -117,12 +117,15 @@ export class ConversationService {
     const template =
       channel === 'whatsapp' && !windowOpen ? firstContact(candidate.name, opening.title) : null
     const body = template?.text ?? text
+    const lastEmail = history.findLast((m) => m.channel === 'email' && m.direction === 'outbound')
     const { externalId } = await messenger.send({
       channel,
       to: channel === 'whatsapp' ? (candidate.phone as string) : candidate.email,
       subject: opening.title,
       body,
       template: template?.template,
+      senderId: opening.peoplePartnerId,
+      thread: lastEmail?.externalId ?? null,
     })
     await store.addMessage({
       applicationId: application.id,

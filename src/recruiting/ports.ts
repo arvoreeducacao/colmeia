@@ -6,6 +6,8 @@ export type OutboundMessage = {
   body: string
   subject?: string
   template?: MessageTemplate
+  senderId?: string | null
+  thread?: string | null
 }
 
 export class ChannelUnavailableError extends Error {

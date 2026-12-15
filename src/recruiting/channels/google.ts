@@ -3,17 +3,17 @@ import type { BusyInterval, Calendar, CalendarEventInput } from '../ports.js'
 
 export type ServiceAccountKey = { client_email: string; private_key: string }
 
-export type GoogleCalendarConfig = { key: ServiceAccountKey; organizer: string }
+export type GoogleCalendarConfig = { key: ServiceAccountKey }
 
 export function loadGoogleCalendarConfig(
   env: NodeJS.ProcessEnv = process.env,
 ): GoogleCalendarConfig | undefined {
-  const { GOOGLE_SERVICE_ACCOUNT_KEY, RECRUITING_CALENDAR_ORGANIZER } = env
-  if (!GOOGLE_SERVICE_ACCOUNT_KEY || !RECRUITING_CALENDAR_ORGANIZER) return undefined
+  const { GOOGLE_SERVICE_ACCOUNT_KEY } = env
+  if (!GOOGLE_SERVICE_ACCOUNT_KEY) return undefined
   const key = JSON.parse(GOOGLE_SERVICE_ACCOUNT_KEY) as ServiceAccountKey
   if (!key.client_email || !key.private_key)
     throw new Error('GOOGLE_SERVICE_ACCOUNT_KEY is not a service account key')
-  return { key, organizer: RECRUITING_CALENDAR_ORGANIZER }
+  return { key }
 }
 
 const CALENDAR_SCOPE = 'https://www.googleapis.com/auth/calendar'
@@ -64,11 +64,11 @@ export function createGoogleCalendar(
   fetcher: typeof fetch = fetch,
 ): Calendar {
   const token = serviceAccountTokens(config.key, fetcher)
-  const call = async <T>(path: string, body: unknown): Promise<T> => {
+  const call = async <T>(subject: string, path: string, body: unknown): Promise<T> => {
     const response = await fetcher(`${API}${path}`, {
       method: 'POST',
       headers: {
-        authorization: `Bearer ${await token(config.organizer, CALENDAR_SCOPE)}`,
+        authorization: `Bearer ${await token(subject, CALENDAR_SCOPE)}`,
         'content-type': 'application/json',
       },
       body: JSON.stringify(body),
@@ -84,18 +84,23 @@ export function createGoogleCalendar(
   return {
     async busy(personIds: string[], from: string, to: string): Promise<BusyInterval[]> {
       const items = await emails(personIds)
-      if (items.length === 0) return []
+      const [subject] = items
+      if (!subject) return []
       const result = await call<{
         calendars?: Record<string, { busy?: BusyInterval[]; errors?: unknown[] }>
-      }>('/freeBusy', { timeMin: from, timeMax: to, items: items.map((id) => ({ id })) })
+      }>(subject, '/freeBusy', { timeMin: from, timeMax: to, items: items.map((id) => ({ id })) })
       return Object.values(result.calendars ?? {}).flatMap((calendar) => {
         if (calendar.errors?.length) throw new Error('google calendar could not read an interviewer agenda')
         return calendar.busy ?? []
       })
     },
     async createEvent(event: CalendarEventInput) {
-      const attendees = [...(await emails(event.attendeePersonIds)), ...event.guestEmails]
+      const team = await emails(event.attendeePersonIds)
+      const [organizer] = team
+      if (!organizer) throw new Error('google calendar needs an interviewer with a work e-mail')
+      const attendees = [...team, ...event.guestEmails]
       const created = await call<{ id: string }>(
+        organizer,
         '/calendars/primary/events?conferenceDataVersion=1&sendUpdates=all',
         {
           summary: event.title,

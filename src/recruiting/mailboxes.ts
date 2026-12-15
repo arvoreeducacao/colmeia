@@ -1,0 +1,229 @@
+import { Hono } from 'hono'
+import { deleteCookie, getCookie, setCookie } from 'hono/cookie'
+import type { AuthEnv } from '../auth/middleware.js'
+import { newNonce, sameNonce, signState, verifyState } from '../auth/state.js'
+import type { CoreStore } from '../core/store.js'
+import { isPeopleTeam } from '../flows/policy.js'
+import { createGmail, type Gmail, GmailAuthError } from './channels/gmail.js'
+import type { TokenCipher } from './channels/token-cipher.js'
+import { type CandidateMessenger, ChannelUnavailableError } from './ports.js'
+import type { Mailbox, RecruitingStore } from './store.js'
+
+export type MailboxConfig = {
+  clientId: string
+  clientSecret: string
+  baseUrl: string
+  stateSecret: string
+  cipher: TokenCipher
+  domain?: string
+}
+
+export const GMAIL_SEND = 'https://www.googleapis.com/auth/gmail.send'
+export const GMAIL_READ = 'https://www.googleapis.com/auth/gmail.readonly'
+export const CALLBACK_PATH = '/api/recruiting/mailbox/callback'
+const STATE_COOKIE = 'enxame_mailbox_state'
+const THREAD_DAYS = 30
+
+export function parseGmailId(externalId: string | null | undefined) {
+  const [kind, personId, threadId, messageId] = (externalId ?? '').split(':')
+  if (kind !== 'gmail' || !personId || !threadId || !messageId) return undefined
+  return { personId, threadId, messageId }
+}
+
+const gmailId = (personId: string, threadId: string, messageId: string) =>
+  `gmail:${personId}:${threadId}:${messageId}`
+
+function idTokenEmail(idToken: string | undefined): string | undefined {
+  const payload = idToken?.split('.')[1]
+  if (!payload) return undefined
+  const claims = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8')) as {
+    email?: string
+    email_verified?: boolean
+  }
+  return claims.email_verified === false ? undefined : claims.email?.toLowerCase()
+}
+
+export function unavailableMailboxRoutes(): Hono<AuthEnv> {
+  const api = new Hono<AuthEnv>()
+  api.get('/', (c) => c.json({ available: false, connected: false }))
+  api.all('*', (c) => c.json({ error: 'channel_unavailable' }, 503))
+  return api
+}
+
+export class Mailboxes {
+  private readonly clients = new Map<string, { cipherText: string; gmail: Gmail }>()
+
+  constructor(
+    private readonly store: RecruitingStore,
+    private readonly core: CoreStore,
+    readonly config: MailboxConfig,
+    private readonly fetcher: typeof fetch = fetch,
+  ) {}
+
+  private gmailOf(mailbox: Mailbox): Gmail {
+    const known = this.clients.get(mailbox.personId)
+    if (known?.cipherText === mailbox.refreshTokenCipher) return known.gmail
+    const gmail = createGmail(
+      {
+        clientId: this.config.clientId,
+        clientSecret: this.config.clientSecret,
+        refreshToken: this.config.cipher.decrypt(mailbox.refreshTokenCipher),
+        mailbox: mailbox.email,
+      },
+      this.fetcher,
+    )
+    this.clients.set(mailbox.personId, { cipherText: mailbox.refreshTokenCipher, gmail })
+    return gmail
+  }
+
+  private async senderFor(senderId: string | null | undefined): Promise<Mailbox | undefined> {
+    const own = senderId ? await this.store.getMailbox(senderId) : undefined
+    if (own && !own.lastError) return own
+    return (await this.store.listMailboxes()).find((mailbox) => !mailbox.lastError)
+  }
+
+  private async guard<T>(mailbox: Mailbox, work: () => Promise<T>): Promise<T> {
+    try {
+      return await work()
+    } catch (error) {
+      if (error instanceof GmailAuthError) {
+        await this.store.setMailboxError(mailbox.personId, 'reconnect')
+        this.clients.delete(mailbox.personId)
+      }
+      throw error
+    }
+  }
+
+  messenger(): CandidateMessenger {
+    return {
+      send: async (message) => {
+        const mailbox = await this.senderFor(message.senderId)
+        if (!mailbox) throw new ChannelUnavailableError('email')
+        const previous = parseGmailId(message.thread)
+        const threadId = previous?.personId === mailbox.personId ? previous.threadId : undefined
+        const sent = await this.guard(mailbox, () => this.gmailOf(mailbox).send(message, threadId))
+        return { externalId: gmailId(mailbox.personId, sent.threadId, sent.id) }
+      },
+    }
+  }
+
+  async readReplies(
+    receive: (applicationId: string, reply: { body: string; externalId: string }) => Promise<unknown>,
+    now: Date = new Date(),
+  ): Promise<number> {
+    let received = 0
+    const threads = await this.store.openEmailThreads(new Date(now.getTime() - THREAD_DAYS * 86_400_000))
+    for (const { applicationId, externalId } of threads) {
+      const parsed = parseGmailId(externalId)
+      const mailbox = parsed ? await this.store.getMailbox(parsed.personId) : undefined
+      if (!parsed || !mailbox || mailbox.lastError) continue
+      const messages = await this.guard(mailbox, () => this.gmailOf(mailbox).thread(parsed.threadId))
+      for (const message of messages) {
+        const id = gmailId(parsed.personId, parsed.threadId, message.id)
+        if (message.from === mailbox.email || (await this.store.hasMessage(id))) continue
+        await receive(applicationId, { body: message.text, externalId: id })
+        received++
+      }
+    }
+    return received
+  }
+
+  routes(): Hono<AuthEnv> {
+    const api = new Hono<AuthEnv>()
+    const { config } = this
+    const baseUrl = config.baseUrl.replace(/\/$/, '')
+    const redirectUri = `${baseUrl}${CALLBACK_PATH}`
+    const secure = baseUrl.startsWith('https://')
+    const done = (result: string) => `/?mailbox=${encodeURIComponent(result)}`
+
+    api.get('/', async (c) => {
+      const mailbox = await this.store.getMailbox(c.get('viewer').personId)
+      return c.json({
+        available: true,
+        connected: Boolean(mailbox),
+        email: mailbox?.email ?? null,
+        connectedAt: mailbox?.connectedAt ?? null,
+        needsReconnect: mailbox?.lastError === 'reconnect',
+      })
+    })
+
+    api.get('/connect', async (c) => {
+      const viewer = c.get('viewer')
+      if (!isPeopleTeam(viewer)) return c.json({ error: 'forbidden' }, 403)
+      const person = await this.core.getPerson(viewer.personId)
+      const nonce = newNonce()
+      setCookie(c, STATE_COOKIE, nonce, { httpOnly: true, secure, sameSite: 'Lax', path: '/', maxAge: 600 })
+      const url = new URL('https://accounts.google.com/o/oauth2/v2/auth')
+      url.searchParams.set('client_id', config.clientId)
+      url.searchParams.set('redirect_uri', redirectUri)
+      url.searchParams.set('response_type', 'code')
+      url.searchParams.set('scope', ['openid', 'email', GMAIL_SEND, GMAIL_READ].join(' '))
+      url.searchParams.set('access_type', 'offline')
+      url.searchParams.set('prompt', 'consent')
+      url.searchParams.set('include_granted_scopes', 'false')
+      url.searchParams.set('state', signState(config.stateSecret, nonce, Date.now()))
+      if (person?.workEmail) url.searchParams.set('login_hint', person.workEmail)
+      if (config.domain) url.searchParams.set('hd', config.domain)
+      return c.redirect(url.toString())
+    })
+
+    api.get('/callback', async (c) => {
+      const viewer = c.get('viewer')
+      const code = c.req.query('code')
+      const state = c.req.query('state')
+      const cookieNonce = getCookie(c, STATE_COOKIE)
+      deleteCookie(c, STATE_COOKIE, { path: '/' })
+      if (!isPeopleTeam(viewer)) return c.redirect(done('forbidden'))
+      if (c.req.query('error')) return c.redirect(done('access_denied'))
+      const nonce = state ? verifyState(config.stateSecret, state, Date.now()) : undefined
+      if (!code || !nonce || !sameNonce(nonce, cookieNonce)) return c.redirect(done('invalid_state'))
+      const response = await this.fetcher('https://oauth2.googleapis.com/token', {
+        method: 'POST',
+        headers: { 'content-type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({
+          grant_type: 'authorization_code',
+          code,
+          client_id: config.clientId,
+          client_secret: config.clientSecret,
+          redirect_uri: redirectUri,
+        }),
+      })
+      const tokens = (await response.json().catch(() => ({}))) as {
+        refresh_token?: string
+        id_token?: string
+        scope?: string
+      }
+      if (!response.ok || !tokens.refresh_token) return c.redirect(done('oauth_failed'))
+      const granted = (tokens.scope ?? '').split(' ')
+      if (!granted.includes(GMAIL_SEND) || !granted.includes(GMAIL_READ))
+        return c.redirect(done('missing_scope'))
+      const person = await this.core.getPerson(viewer.personId)
+      const email = idTokenEmail(tokens.id_token)
+      if (!email || email !== person?.workEmail.toLowerCase()) return c.redirect(done('other_account'))
+      await this.store.upsertMailbox({
+        personId: viewer.personId,
+        email,
+        refreshTokenCipher: config.cipher.encrypt(tokens.refresh_token),
+        scopes: [GMAIL_SEND, GMAIL_READ].join(' '),
+      })
+      this.clients.delete(viewer.personId)
+      return c.redirect(done('connected'))
+    })
+
+    api.post('/disconnect', async (c) => {
+      const personId = c.get('viewer').personId
+      const mailbox = await this.store.getMailbox(personId)
+      if (!mailbox) return c.json({ disconnected: false })
+      const token = config.cipher.decrypt(mailbox.refreshTokenCipher)
+      await this.fetcher('https://oauth2.googleapis.com/revoke', {
+        method: 'POST',
+        headers: { 'content-type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({ token }),
+      }).catch(() => undefined)
+      this.clients.delete(personId)
+      return c.json({ disconnected: await this.store.deleteMailbox(personId) })
+    })
+
+    return api
+  }
+}

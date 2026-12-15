@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { addressOf, createGmail, loadGmailConfig, mimeMessage, replyText } from './gmail.js'
+import { addressOf, createGmail, GmailAuthError, mimeMessage, replyText } from './gmail.js'
 
 const config = {
   clientId: 'id',
@@ -9,10 +9,6 @@ const config = {
 }
 
 describe('gmail channel', () => {
-  it('turns on only with the mailbox and its token', () => {
-    expect(loadGmailConfig({ RECRUITING_MAILBOX: 'vagas@example.com' })).toBeUndefined()
-  })
-
   it('writes a UTF-8 message with an encoded subject', () => {
     const mime = mimeMessage('vagas@example.com', {
       channel: 'email',
@@ -33,7 +29,7 @@ describe('gmail channel', () => {
     expect(addressOf('Camila Souza <Camila@Example.com>')).toBe('camila@example.com')
   })
 
-  it('sends from the mailbox and reads unread replies', async () => {
+  it('sends in a thread and reads the messages of that thread', async () => {
     const calls: { url: string; body?: string }[] = []
     const encoded = Buffer.from('Topo a faixa.\n> antigo').toString('base64url')
     const fetcher = (async (url: string, init: RequestInit) => {
@@ -41,27 +37,40 @@ describe('gmail channel', () => {
       const json = url.includes('oauth2')
         ? { access_token: 'access', expires_in: 3600 }
         : url.includes('/messages/send')
-          ? { id: 'sent-1' }
-          : url.includes('/messages?q=')
-            ? { messages: [{ id: 'in-1' }] }
-            : url.includes('/messages/in-1?format=full')
-              ? {
-                  payload: {
-                    headers: [{ name: 'From', value: 'Camila <camila@example.com>' }],
-                    mimeType: 'multipart/alternative',
-                    parts: [{ mimeType: 'text/plain', body: { data: encoded } }],
+          ? { id: 'sent-1', threadId: 'thread-1' }
+          : url.includes('/threads/thread-1?format=full')
+            ? {
+                messages: [
+                  {
+                    id: 'in-1',
+                    payload: {
+                      headers: [{ name: 'From', value: 'Camila <camila@example.com>' }],
+                      mimeType: 'multipart/alternative',
+                      parts: [{ mimeType: 'text/plain', body: { data: encoded } }],
+                    },
                   },
-                }
-              : {}
+                ],
+              }
+            : {}
       return new Response(JSON.stringify(json), { status: 200 })
     }) as unknown as typeof fetch
     const gmail = createGmail(config, fetcher)
     expect(
-      await gmail.messenger.send({ channel: 'email', to: 'camila@example.com', subject: 'Vaga', body: 'Oi' }),
-    ).toEqual({ externalId: 'sent-1' })
-    expect(await gmail.unread()).toEqual([{ id: 'in-1', from: 'camila@example.com', text: 'Topo a faixa.' }])
-    await gmail.markRead('in-1')
+      await gmail.send(
+        { channel: 'email', to: 'camila@example.com', subject: 'Vaga', body: 'Oi' },
+        'thread-1',
+      ),
+    ).toEqual({ id: 'sent-1', threadId: 'thread-1' })
+    expect(JSON.parse(calls[1]?.body ?? '{}').threadId).toBe('thread-1')
+    expect(await gmail.thread('thread-1')).toEqual([
+      { id: 'in-1', from: 'camila@example.com', text: 'Topo a faixa.' },
+    ])
     expect(calls.filter((c) => c.url.includes('oauth2'))).toHaveLength(1)
-    expect(calls.at(-1)).toMatchObject({ body: JSON.stringify({ removeLabelIds: ['UNREAD'] }) })
+  })
+
+  it('tells when the person took the consent back', async () => {
+    const fetcher = (async () =>
+      new Response(JSON.stringify({ error: 'invalid_grant' }), { status: 400 })) as unknown as typeof fetch
+    await expect(createGmail(config, fetcher).thread('thread-1')).rejects.toBeInstanceOf(GmailAuthError)
   })
 })
