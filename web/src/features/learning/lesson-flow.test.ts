@@ -1,48 +1,77 @@
 import { describe, expect, it } from 'vitest'
+import { type Answer, emptyAnswer, type Question } from './api.js'
+import { exampleQuestion } from './example-data.js'
 import {
   advance,
   answeredCount,
-  currentExercise,
+  currentQuestion,
+  firstTryPercent,
+  hasSelection,
   isFinished,
   judge,
-  optionLook,
-  pick,
+  select,
   startFlow,
+  toggleItem,
+  toggleZone,
 } from './lesson-flow.js'
 
-const right = { correct: true, feedback: 'Boa.', rightOptionIds: ['b'] }
-const wrong = { correct: false, feedback: null, rightOptionIds: ['b'] }
+const question = (id: string): Question => {
+  const found = exampleQuestion(id)
+  if (!found) throw new Error(id)
+  return found
+}
+const right = (id: string) => ({ correct: true, question: question(id) })
+const wrong = (id: string) => ({ correct: false, question: question(id) })
+const risky: Answer = { ...emptyAnswer, verdict: 'risky' }
 
 describe('lesson flow', () => {
   it('moves on after a right answer and keeps it for the completion', () => {
-    let flow = startFlow(['one', 'two'])
-    expect(currentExercise(flow)).toBe('one')
-    expect(judge(flow, right)).toBe(flow)
-    flow = pick(flow, 'b')
-    expect(optionLook(flow, 'b')).toBe('picked')
-    flow = judge(flow, right)
-    expect(pick(flow, 'a')).toBe(flow)
-    expect(optionLook(flow, 'b')).toBe('right')
-    expect(optionLook(flow, 'a')).toBe('idle')
+    let flow = startFlow(['fake-invoice', 'team-agenda'])
+    expect(currentQuestion(flow)).toBe('fake-invoice')
+    flow = select(flow, risky)
+    flow = judge(flow, right('fake-invoice'))
+    expect(judge(flow, right('fake-invoice'))).toBe(flow)
+    expect(select(flow, emptyAnswer)).toBe(flow)
     expect(answeredCount(flow)).toBe(1)
+    expect(flow.revealed['fake-invoice']).toMatchObject({ answer: 'risky' })
     flow = advance(flow)
-    expect(currentExercise(flow)).toBe('two')
-    expect(flow.picked).toBeNull()
-    expect(flow.answers).toEqual({ one: 'b' })
+    expect(currentQuestion(flow)).toBe('team-agenda')
+    expect(flow.selection).toEqual(emptyAnswer)
+    expect(flow.answers).toEqual({ 'fake-invoice': risky })
   })
 
-  it('sends a wrong answer to the end of the lesson', () => {
-    let flow = judge(pick(startFlow(['one', 'two']), 'a'), wrong)
-    expect(optionLook(flow, 'a')).toBe('wrong')
-    expect(optionLook(flow, 'b')).toBe('right')
+  it('sends a wrong answer to the end and counts only first tries', () => {
+    let flow = judge(select(startFlow(['fake-invoice', 'team-agenda']), risky), wrong('fake-invoice'))
     expect(answeredCount(flow)).toBe(0)
+    expect(advance(startFlow(['x']))).toEqual(startFlow(['x']))
     flow = advance(flow)
-    expect(flow.queue).toEqual(['two', 'one'])
-    flow = advance(judge(pick(flow, 'b'), right))
-    flow = advance(judge(pick(flow, 'b'), right))
+    expect(flow.queue).toEqual(['team-agenda', 'fake-invoice'])
+    flow = advance(judge(select(flow, { ...emptyAnswer, option: 1 }), right('team-agenda')))
+    flow = advance(judge(select(flow, risky), right('fake-invoice')))
     expect(isFinished(flow)).toBe(true)
-    expect(flow.answers).toEqual({ two: 'b', one: 'b' })
-    expect(advance(flow)).toBe(flow)
-    expect(pick(flow, 'b')).toBe(flow)
+    expect(Object.keys(flow.answers)).toEqual(['team-agenda', 'fake-invoice'])
+    expect(firstTryPercent(flow)).toBe(50)
+    expect(firstTryPercent(startFlow([]))).toBe(0)
+    expect(select(flow, risky)).toBe(flow)
+  })
+
+  it('knows when each kind of question has an answer to check', () => {
+    expect(hasSelection(question('fake-invoice'), emptyAnswer)).toBe(false)
+    expect(hasSelection(question('fake-invoice'), risky)).toBe(true)
+    expect(hasSelection(question('team-agenda'), { ...emptyAnswer, option: 0 })).toBe(true)
+    expect(hasSelection(question('fake-login'), emptyAnswer)).toBe(false)
+    expect(hasSelection(question('fake-login'), { ...emptyAnswer, zones: ['url'] })).toBe(true)
+    expect(hasSelection(question('inbox-morning'), emptyAnswer)).toBe(true)
+  })
+
+  it('toggles zones, one or many, and inbox items', () => {
+    const one = toggleZone(toggleZone(emptyAnswer, 'a', false), 'b', false)
+    expect(one.zones).toEqual(['b'])
+    const many = toggleZone(toggleZone(emptyAnswer, 'a', true), 'b', true)
+    expect(many.zones).toEqual(['a', 'b'])
+    expect(toggleZone(many, 'a', true).zones).toEqual(['b'])
+    const items = toggleItem(toggleItem(emptyAnswer, 'bank'), 'boss')
+    expect(items.items).toEqual(['bank', 'boss'])
+    expect(toggleItem(items, 'bank').items).toEqual(['boss'])
   })
 })

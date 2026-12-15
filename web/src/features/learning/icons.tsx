@@ -1,13 +1,16 @@
 import {
   Cards,
+  ChatCircleDots,
   ChatsCircle,
   Ear,
   EnvelopeSimple,
   type Icon,
+  Lightning,
   ListChecks,
   MagnifyingGlass,
   Password,
   Path,
+  Siren,
   Student,
   Trophy,
 } from '@phosphor-icons/react'
@@ -15,17 +18,20 @@ import type { LessonKind } from './api.js'
 
 const kindIcons: Record<LessonKind, Icon> = {
   judge: Cards,
-  point: MagnifyingGlass,
-  conversation: ChatsCircle,
-  choose: ListChecks,
-  challenge: Trophy,
+  spot: MagnifyingGlass,
+  choice: ListChecks,
+  chat: ChatsCircle,
+  challenge: Lightning,
+  trophy: Trophy,
 }
 
 const unitIcons: Record<string, Icon> = {
+  'chat-circle-dots': ChatCircleDots,
   'chats-circle': ChatsCircle,
   ear: Ear,
   'envelope-simple': EnvelopeSimple,
   password: Password,
+  siren: Siren,
   student: Student,
   trophy: Trophy,
 }

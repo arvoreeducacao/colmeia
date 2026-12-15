@@ -1,100 +1,163 @@
-import { CheckCircle, Fire, LockSimple, Trophy, X, XCircle } from '@phosphor-icons/react'
-import { useEffect, useMemo, useState } from 'react'
+import {
+  CheckCircle,
+  Fire,
+  LockSimple,
+  ShieldCheck,
+  ShieldWarning,
+  Target,
+  Trophy,
+  X,
+  XCircle,
+} from '@phosphor-icons/react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { ApiError } from '../../api/fetch-json.js'
 import { useResource } from '../../api/use-resource.js'
 import { interpolate, plural } from '../../i18n/format.js'
 import { pageTitle } from '../../shell/page-header.js'
-import { Avatar } from '../../ui/avatar.js'
 import { Button, ButtonLink } from '../../ui/button.js'
 import { EmptyState } from '../../ui/empty-state.js'
 import { ResourceView } from '../../ui/resource-view.js'
 import {
+  type Answer,
   checkAnswer,
   completeLesson,
-  type Exercise,
+  type Framing,
   type LessonDone,
   type LessonView,
   loadLesson,
+  type Question,
 } from './api.js'
+import { endText, feedbackTitle, rightAnswerText, toneOf, wordsFor } from './feedback.js'
+import { HintPanel } from './hint-panel.js'
 import {
   advance,
   answeredCount,
-  currentExercise,
+  currentQuestion,
+  firstTryPercent,
+  hasSelection,
   isFinished,
   judge,
   type LessonFlow,
-  optionLook,
-  pick,
+  select,
   startFlow,
 } from './lesson-flow.js'
 import { messages } from './messages.js'
 import { lessonRoute, trackRoute } from './my-tracks-page.js'
+import { markedText, QuestionView } from './question-view.js'
+import { Pin } from './rich-text.js'
 
-function Message({ exercise, conversation }: { exercise: Exercise; conversation: boolean }) {
-  if (!exercise.from && !exercise.body) return null
-  if (conversation && exercise.from) {
-    return (
-      <div className="lr-msg">
-        <Avatar name={exercise.from.name} />
-        <p className="lr-bubble">
-          <span className="e-visually-hidden">{exercise.from.name}: </span>
-          {exercise.body}
-        </p>
-      </div>
-    )
-  }
+function ClueList({ question }: { question: Question }) {
+  if (!question.clues || question.clues.length === 0) return null
   return (
-    <div className="lr-card">
-      {exercise.from ? <p className="lr-card-from">{exercise.from.name}</p> : null}
-      {exercise.body ? <p className="lr-card-body">{exercise.body}</p> : null}
-    </div>
+    <ol className="lr-clues">
+      {question.clues.map((clue) => (
+        <li key={clue.n} className="lr-clue">
+          <Pin n={clue.n} tone={toneOf(question, clue.n)} />
+          <span>{clue.text}</span>
+        </li>
+      ))}
+    </ol>
   )
 }
 
-function Verdict({ flow, exercise }: { flow: LessonFlow; exercise: Exercise }) {
-  const { verdict } = flow
-  if (!verdict) return null
-  const rightText = exercise.options
-    .filter((option) => verdict.rightOptionIds.includes(option.id))
-    .map((option) => option.text)
-    .join(' / ')
-  const Icon = verdict.correct ? CheckCircle : XCircle
+function Feedback({
+  question,
+  correct,
+  framing,
+}: {
+  question: Question
+  correct: boolean
+  framing: Framing
+}) {
+  const Icon = correct ? CheckCircle : XCircle
+  const answer = correct ? null : rightAnswerText(question)
   return (
-    <div className={verdict.correct ? 'lr-verdict lr-verdict-right' : 'lr-verdict lr-verdict-wrong'}>
+    <div className={correct ? 'lr-verdict lr-verdict-right' : 'lr-verdict lr-verdict-wrong'}>
       <Icon weight="fill" className="lr-verdict-icon" aria-hidden="true" />
-      <div>
-        <p className="lr-verdict-title">{verdict.correct ? messages.lesson.right : messages.lesson.wrong}</p>
-        {verdict.correct ? null : (
-          <p className="lr-verdict-text">{interpolate(messages.lesson.rightAnswer, { text: rightText })}</p>
-        )}
-        {verdict.feedback ? <p className="lr-verdict-text">{verdict.feedback}</p> : null}
-        {verdict.correct ? null : <p className="lr-verdict-text">{messages.lesson.comesBack}</p>}
+      <div className="lr-verdict-body">
+        <p className="lr-verdict-title">{feedbackTitle(question, correct, framing)}</p>
+        {answer ? <p className="lr-verdict-answer">{answer}</p> : null}
+        <ClueList question={question} />
+        {correct ? null : <p className="lr-verdict-text">{messages.lesson.comesBack}</p>}
       </div>
     </div>
   )
 }
 
-function Finished({ view, done }: { view: LessonView; done: LessonDone }) {
+function JudgeButtons({
+  selection,
+  framing,
+  onSelect,
+}: {
+  selection: Answer
+  framing: Framing
+  onSelect: (selection: Answer) => void
+}) {
+  const words = wordsFor(framing)
+  const choices = [
+    { verdict: 'safe' as const, label: words.safe, Icon: ShieldCheck },
+    { verdict: 'risky' as const, label: words.risky, Icon: ShieldWarning },
+  ]
+  return (
+    <fieldset className="lr-judge">
+      <legend className="e-visually-hidden">{words.question}</legend>
+      {choices.map(({ verdict, label, Icon }) => {
+        const on = selection.verdict === verdict
+        return (
+          <button
+            key={verdict}
+            type="button"
+            aria-pressed={on}
+            className={`lr-judge-button lr-judge-${verdict}${on ? ' lr-judge-on' : ''}`}
+            onClick={() => onSelect({ ...selection, verdict })}
+          >
+            <Icon weight="fill" aria-hidden="true" />
+            {label}
+          </button>
+        )
+      })}
+    </fieldset>
+  )
+}
+
+function Finished({ view, done, flow }: { view: LessonView; done: LessonDone; flow: LessonFlow }) {
+  const trophy = view.lesson.kind === 'trophy' || done.trackCompleted
+  const text = done.trackCompleted
+    ? interpolate(messages.lesson.done.trackDone, { title: view.track.title })
+    : endText(done.track, view.lesson.id)
+  const reviewed = view.lesson.questions
+    .map((question) => flow.revealed[question.id])
+    .filter((question): question is Question => question !== undefined && (question.clues?.length ?? 0) > 0)
   return (
     <div className="lr-finished">
-      <span className="lr-finished-mark">
-        {done.trackCompleted ? (
+      <span className={trophy ? 'lr-finished-mark lr-finished-trophy' : 'lr-finished-mark'}>
+        {trophy ? (
           <Trophy weight="fill" aria-hidden="true" />
         ) : (
           <CheckCircle weight="fill" aria-hidden="true" />
         )}
       </span>
-      <h1 className="lr-finished-title">{messages.lesson.done.title}</h1>
-      {done.trackCompleted ? (
-        <p className="lr-finished-text">
-          {interpolate(messages.lesson.done.trackDone, { title: view.track.title })}
-        </p>
-      ) : null}
-      <p className="lr-finished-streak">
-        <Fire weight="fill" aria-hidden="true" />
-        {interpolate(messages.lesson.done.streak, { days: plural(done.streakDays, messages.mine.days) })}
-      </p>
+      <h1 className="lr-finished-title">
+        {view.lesson.kind === 'trophy' ? messages.lesson.done.trophyTitle : messages.lesson.done.title}
+      </h1>
+      {text ? <p className="lr-finished-text">{text}</p> : null}
+      <dl className="lr-tiles">
+        <div className="lr-tile">
+          <dt>
+            <Target aria-hidden="true" />
+            {messages.lesson.done.firstTryLabel}
+          </dt>
+          <dd>{firstTryPercent(flow)}%</dd>
+        </div>
+        <div className="lr-tile lr-tile-streak">
+          <dt>
+            <Fire weight="fill" aria-hidden="true" />
+            {messages.lesson.done.streakLabel}
+          </dt>
+          <dd>{plural(done.streakDays, messages.mine.days)}</dd>
+        </div>
+      </dl>
       <div className="lr-finished-actions">
         {done.next ? (
           <ButtonLink variant="primary" size="lg" to={lessonRoute(done.next.trackId, done.next.lessonId)}>
@@ -105,6 +168,17 @@ function Finished({ view, done }: { view: LessonView; done: LessonDone }) {
           {messages.lesson.done.back}
         </ButtonLink>
       </div>
+      {reviewed.length > 0 ? (
+        <details className="lr-review">
+          <summary>{messages.lesson.done.review}</summary>
+          {reviewed.map((question) => (
+            <section key={question.id} className="lr-review-item">
+              <h2 className="lr-review-prompt">{question.prompt}</h2>
+              <ClueList question={question} />
+            </section>
+          ))}
+        </details>
+      ) : null}
     </div>
   )
 }
@@ -121,14 +195,23 @@ export function LessonRunner({
   initial?: LessonFlow
   initialSaving?: Saving
 }) {
-  const [flow, setFlow] = useState(() => initial ?? startFlow(view.lesson.exercises.map((item) => item.id)))
+  const [flow, setFlow] = useState(() => initial ?? startFlow(view.lesson.questions.map((item) => item.id)))
   const [busy, setBusy] = useState(false)
   const [checkFailed, setCheckFailed] = useState(false)
   const [saving, setSaving] = useState<Saving>(initialSaving)
-  const exerciseId = currentExercise(flow)
-  const exercise = view.lesson.exercises.find((item) => item.id === exerciseId)
+  const [turn, setTurn] = useState(0)
+  const stage = useRef<HTMLDivElement>(null)
+  const questionId = currentQuestion(flow)
+  const asked = view.lesson.questions.find((item) => item.id === questionId)
+  const question = flow.verdict?.question ?? asked
+  const checked = flow.verdict !== null
+  const framing = view.unit.framing
 
-  const save = (answers: Record<string, string>) => {
+  useEffect(() => {
+    if (turn > 0) stage.current?.querySelector<HTMLElement>('.lr-prompt')?.focus()
+  }, [turn])
+
+  const save = (answers: Record<string, Answer>) => {
     setSaving({ status: 'saving' })
     completeLesson(view.track.id, view.lesson.id, answers).then(
       (done) => setSaving({ status: 'done', done }),
@@ -136,11 +219,13 @@ export function LessonRunner({
     )
   }
 
+  const onSelect = (selection: Answer) => setFlow((current) => select(current, selection))
+
   const onCheck = () => {
-    if (!exercise || flow.picked === null) return
+    if (!asked || !hasSelection(asked, flow.selection)) return
     setBusy(true)
     setCheckFailed(false)
-    checkAnswer(view.track.id, view.lesson.id, exercise.id, flow.picked)
+    checkAnswer(view.track.id, view.lesson.id, asked.id, flow.selection)
       .then(
         (verdict) => setFlow((current) => judge(current, verdict)),
         () => setCheckFailed(true),
@@ -151,11 +236,12 @@ export function LessonRunner({
   const onNext = () => {
     const next = advance(flow)
     setFlow(next)
+    setTurn((current) => current + 1)
     if (isFinished(next)) save(next.answers)
   }
 
-  if (saving.status === 'done') return <Finished view={view} done={saving.done} />
-  if (saving.status !== 'idle' || !exercise) {
+  if (saving.status === 'done') return <Finished view={view} done={saving.done} flow={flow} />
+  if (saving.status !== 'idle' || !question) {
     return (
       <div className="lr-finished">
         {saving.status === 'failed' ? (
@@ -177,11 +263,8 @@ export function LessonRunner({
   }
 
   const answered = answeredCount(flow)
-  const footLook = flow.verdict
-    ? flow.verdict.correct
-      ? 'lr-foot lr-foot-right'
-      : 'lr-foot lr-foot-wrong'
-    : 'lr-foot'
+  const correct = flow.verdict?.correct ?? false
+  const footLook = checked ? (correct ? 'lr-foot lr-foot-right' : 'lr-foot lr-foot-wrong') : 'lr-foot'
   return (
     <div className="lr-run">
       <div className="lr-top">
@@ -202,46 +285,43 @@ export function LessonRunner({
           {interpolate(messages.lesson.progress, { done: answered, total: flow.total })}
         </span>
       </div>
-      <div className="lr-stage">
-        <h1 className="lr-prompt">{exercise.prompt}</h1>
-        <Message exercise={exercise} conversation={view.lesson.kind === 'conversation'} />
-        <fieldset className="lr-options">
-          <legend className="e-visually-hidden">{messages.lesson.optionsLabel}</legend>
-          {exercise.options.map((option) => (
-            <label key={option.id} className={`lr-option lr-option-${optionLook(flow, option.id)}`}>
-              <input
-                type="radio"
-                className="lr-radio"
-                name={`${view.lesson.id}-${exercise.id}`}
-                value={option.id}
-                checked={flow.picked === option.id}
-                disabled={flow.verdict !== null}
-                onChange={() => setFlow((current) => pick(current, option.id))}
-              />
-              {option.text}
-            </label>
-          ))}
-        </fieldset>
+      <div className="lr-stage" ref={stage} key={turn}>
+        <QuestionView
+          question={question}
+          selection={flow.selection}
+          onSelect={onSelect}
+          checked={checked}
+          framing={framing}
+        />
+        {checked ? null : <HintPanel question={question} framing={framing} contacts={view.contacts} />}
       </div>
       <div className={footLook}>
-        <div className="lr-foot-inner" aria-live="polite">
-          <Verdict flow={flow} exercise={exercise} />
+        <div className="lr-foot-inner">
+          <div aria-live="polite">
+            {checked ? <Feedback question={question} correct={correct} framing={framing} /> : null}
+          </div>
+          {!checked && question.kind === 'judge' ? (
+            <JudgeButtons selection={flow.selection} framing={framing} onSelect={onSelect} />
+          ) : null}
+          {!checked && question.kind === 'challenge' ? (
+            <p className="lr-foot-note">{markedText(flow.selection.items.length, framing)}</p>
+          ) : null}
           {checkFailed ? (
             <p className="lr-verdict-text" role="alert">
               {messages.lesson.checkError}
             </p>
           ) : null}
         </div>
-        {flow.verdict ? (
+        {checked ? (
           <Button variant="primary" size="lg" className="lr-foot-button" onClick={onNext}>
-            {messages.lesson.next}
+            {correct ? messages.lesson.next : messages.lesson.understood}
           </Button>
         ) : (
           <Button
             variant="primary"
             size="lg"
             className="lr-foot-button"
-            disabled={flow.picked === null || busy}
+            disabled={!hasSelection(question, flow.selection) || busy}
             onClick={onCheck}
           >
             {messages.lesson.check}

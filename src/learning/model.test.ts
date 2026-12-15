@@ -10,6 +10,7 @@ import {
   leaderIds,
   localDate,
   publicLesson,
+  publicQuestion,
   streakDays,
   trackOverview,
   trackPath,
@@ -105,6 +106,9 @@ describe('learning model', () => {
     expect(isCorrect(spot, answer({ zones: ['rush', 'number'] }))).toBe(true)
     expect(isCorrect(spot, answer({ zones: ['rush'] }))).toBe(false)
     expect(isCorrect(spot, answer({ zones: ['rush', 'number', 'number'] }))).toBe(true)
+    expect(publicQuestion(questionSchema.parse(spot))).toMatchObject({ kind: 'spot', picks: 2 })
+    expect(publicQuestion(questionSchema.parse(spot))).not.toHaveProperty('answer')
+    expect(publicQuestion(questionSchema.parse(choice))).not.toHaveProperty('picks')
     expect(isCorrect(challenge, answer({ items: ['three', 'one'] }))).toBe(true)
     expect(isCorrect(challenge, answer({ items: ['one', 'two', 'three'] }))).toBe(false)
     expect(isCorrect(challenge, answer())).toBe(false)
