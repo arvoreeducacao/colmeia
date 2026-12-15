@@ -4,7 +4,8 @@ import { renderSignedIn } from '../../app/test-render.js'
 import { fixtureSession } from '../../session/fixture-session.js'
 import { buildExampleData } from './api/example-data.js'
 import type { AssessmentRow } from './api/schemas.js'
-import { AssessmentsView, aiCost, assessmentSummary } from './assessments-page.js'
+import { ApiError } from '../../api/fetch-json.js'
+import { AssessmentsView, aiCost, assessmentSummary, catalogueMissing } from './assessments-page.js'
 import { feature } from './feature.js'
 
 const rows = buildExampleData(new Date(2026, 11, 15, 15, 0)).assessments
@@ -36,6 +37,14 @@ describe('ai cost', () => {
     expect(aiCost(9649)).toBe('R$ 96')
     expect(aiCost(120000)).toBe('R$ 1.200')
     expect(aiCost(null)).toBeNull()
+  })
+})
+
+describe('missing catalogue', () => {
+  it('treats a not found catalogue as no assessment yet and any other failure as an error', () => {
+    expect(catalogueMissing(new ApiError(404, '/api/recruiting/assessments'))).toBe(true)
+    expect(catalogueMissing(new ApiError(500, '/api/recruiting/assessments'))).toBe(false)
+    expect(catalogueMissing(new Error('offline'))).toBe(false)
   })
 })
 
