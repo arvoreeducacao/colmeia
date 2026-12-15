@@ -166,7 +166,7 @@ export function PeoplePage() {
     <>
       <PageHeader title={text.title} />
       <div className="e-body">
-        <ResourceView resource={list} loading={text.loading} error={text.error}>
+        <ResourceView resource={list} loading={text.loading} shape="table" error={text.error}>
           {() => null}
         </ResourceView>
       </div>

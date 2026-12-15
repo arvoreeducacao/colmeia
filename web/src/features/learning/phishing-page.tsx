@@ -259,6 +259,7 @@ export function PhishingPage() {
         <ResourceView
           resource={resource}
           loading={text.loading}
+          shape="table"
           error={{ title: text.loadError, ...text.failure }}
         >
           {(board) => <PhishingBoardView board={board} onChanged={reload} />}

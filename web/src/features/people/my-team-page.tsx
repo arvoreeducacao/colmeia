@@ -105,7 +105,7 @@ export function MyTeamPage() {
     <>
       <PageHeader title={text.title} meta={meta} />
       <div className="e-body">
-        <ResourceView resource={team} loading={text.loading} error={text.error}>
+        <ResourceView resource={team} loading={text.loading} shape="cards" error={text.error}>
           {(data) => <MyTeamContent team={data} viewerId={session.person.id} today={localToday()} />}
         </ResourceView>
       </div>

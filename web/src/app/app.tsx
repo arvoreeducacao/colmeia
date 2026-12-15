@@ -7,6 +7,7 @@ import { SessionProvider } from '../session/session-context.js'
 import { messages } from '../shell/messages.js'
 import { Button } from '../ui/button.js'
 import { EmptyState } from '../ui/empty-state.js'
+import { Skeleton } from '../ui/skeleton.js'
 import type { Feature } from './feature.js'
 import { signedInRoutes, signedOutRoutes } from './routes.js'
 
@@ -27,11 +28,7 @@ function SignedOut({ features }: { features: readonly Feature[] }) {
 export function App({ features, loadSession }: { features: readonly Feature[]; loadSession: SessionLoader }) {
   const session = useResource(loadSession)
   if (session.status === 'loading') {
-    return (
-      <p className="app-loading" role="status">
-        {messages.loading}
-      </p>
-    )
+    return <Skeleton shape="shell" label={messages.loading} />
   }
   if (session.status === 'error') {
     return (

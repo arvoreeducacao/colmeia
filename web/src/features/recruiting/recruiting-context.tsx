@@ -3,6 +3,7 @@ import { createContext, type ReactNode, useContext } from 'react'
 import { Button } from '../../ui/button.js'
 import { EmptyState } from '../../ui/empty-state.js'
 import { HelpTip } from '../../ui/help-tip.js'
+import { Skeleton, type SkeletonShape } from '../../ui/skeleton.js'
 import { createHttpRecruitingClient, type RecruitingClient } from './api/client.js'
 import { createMockRecruitingClient } from './api/mock.js'
 import { messages } from './messages.js'
@@ -53,11 +54,11 @@ export function AgentMark() {
   )
 }
 
-export function Loading() {
+export function Loading({ shape, rows }: { shape: SkeletonShape; rows?: number }) {
   return (
-    <p className="rc-loading" role="status">
-      {messages.loading}
-    </p>
+    <div className="rc-loading">
+      <Skeleton shape={shape} label={messages.loading} rows={rows} />
+    </div>
   )
 }
 

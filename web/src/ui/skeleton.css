@@ -1,0 +1,342 @@
+.sk {
+  width: 100%;
+}
+
+.sk-bones,
+.sk-bones span {
+  display: block;
+}
+
+.sk-bone {
+  display: block;
+  height: 10px;
+  width: 100%;
+  border-radius: 5px;
+  background: var(--line-2);
+}
+
+.sk-round {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+}
+
+.sk-avatar-lg {
+  flex: none;
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+}
+
+.sk-node,
+.sk-desk,
+.sk-tile,
+.sk-input,
+.sk-button {
+  background: var(--line-2);
+}
+
+.sk-bones .sk-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  flex: 1;
+}
+
+.sk-bones .sk-table {
+  display: flex;
+  flex-direction: column;
+}
+
+.sk-bones .sk-table-head,
+.sk-bones .sk-table-row {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr) 120px 90px;
+  align-items: center;
+  gap: 14px;
+  padding: 0 10px;
+}
+
+.sk-bones .sk-table-head {
+  grid-template-columns: minmax(0, 1fr) 120px 90px;
+  height: 33px;
+  border-bottom: 1px solid var(--line);
+}
+
+.sk-bones .sk-table-row {
+  height: 53px;
+  border-bottom: 1px solid var(--line-2);
+}
+
+.sk-bones .sk-table-who {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  min-width: 0;
+}
+
+.sk-bones .sk-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 10px;
+}
+
+.sk-bones .sk-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 66px;
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--card);
+}
+
+.sk-bones .sk-card-text {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+}
+
+.sk-bones .sk-chart {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 36px;
+  padding: 24px 0;
+  overflow: hidden;
+}
+
+.sk-bones .sk-chart-level {
+  display: flex;
+  justify-content: center;
+  gap: 16px;
+  max-width: 100%;
+}
+
+.sk-bones .sk-node {
+  flex: none;
+  width: 156px;
+  height: 52px;
+  border-radius: 10px;
+}
+
+.sk-bones .sk-person {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.sk-bones .sk-person-head {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.sk-bones .sk-person-body {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.sk-bones .sk-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--card);
+}
+
+.sk-bones .sk-plan {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.sk-bones .sk-room {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+
+.sk-bones .sk-desks {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.sk-bones .sk-desk {
+  height: 44px;
+  border-radius: 6px;
+}
+
+.sk-bones .sk-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.sk-bones .sk-strip {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.sk-bones .sk-tile {
+  height: 72px;
+  border-radius: 10px;
+}
+
+.sk-bones .sk-form {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  max-width: 560px;
+}
+
+.sk-bones .sk-field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.sk-bones .sk-input {
+  height: 36px;
+  border-radius: 8px;
+}
+
+.sk-bones .sk-button {
+  width: 140px;
+  height: 36px;
+  border-radius: 8px;
+}
+
+.sk-shell-wrap {
+  position: fixed;
+  inset: 0;
+}
+
+.sk-bones .sk-shell {
+  display: grid;
+  grid-template-columns: 236px minmax(0, 1fr);
+  height: 100dvh;
+  background: var(--canvas);
+}
+
+.sk-bones .sk-shell-side {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 16px 18px;
+}
+
+.sk-bones .sk-shell-main {
+  margin: 8px 8px 8px 0;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--card);
+  overflow: hidden;
+}
+
+.sk-bones .sk-shell-top {
+  display: flex;
+  align-items: center;
+  height: 56px;
+  padding: 0 24px;
+  border-bottom: 1px solid var(--line);
+}
+
+.sk-bones .sk-shell-body {
+  padding: 20px 24px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .sk-bones {
+    animation: sk-pulse 1.4s ease-in-out infinite;
+  }
+
+  @keyframes sk-pulse {
+    0%,
+    100% {
+      opacity: 1;
+    }
+
+    50% {
+      opacity: 0.55;
+    }
+  }
+}
+
+@media (max-width: 900px) {
+  .sk-bones .sk-shell {
+    display: block;
+  }
+
+  .sk-bones .sk-shell-side {
+    flex-direction: row;
+    align-items: center;
+    height: 52px;
+    padding: 0 16px;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .sk-bones .sk-shell-side > :not(:first-child) {
+    display: none;
+  }
+
+  .sk-bones .sk-shell-main {
+    margin: 0;
+    border: none;
+    border-radius: 0;
+    min-height: calc(100dvh - 52px);
+  }
+
+  .sk-bones .sk-shell-top {
+    padding: 0 16px;
+  }
+
+  .sk-bones .sk-shell-body {
+    padding: 16px;
+  }
+}
+
+@media (max-width: 720px) {
+  .sk-bones .sk-table-row {
+    grid-template-columns: 28px minmax(0, 1fr) 72px;
+  }
+
+  .sk-bones .sk-table-head {
+    grid-template-columns: minmax(0, 1fr) 72px;
+  }
+
+  .sk-bones .sk-table-row > :last-child,
+  .sk-bones .sk-table-head > :last-child {
+    display: none;
+  }
+
+  .sk-bones .sk-person-body,
+  .sk-bones .sk-plan {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .sk-bones .sk-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .sk-bones .sk-node {
+    width: 96px;
+  }
+
+  .sk-bones .sk-chart-level {
+    gap: 10px;
+  }
+}

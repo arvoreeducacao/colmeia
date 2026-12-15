@@ -110,6 +110,7 @@ export function MonthMirrorPage() {
         <ResourceView
           resource={resource}
           loading={messages.loading}
+          shape="table"
           error={{ ...messages.failure, title: t.loadError }}
         >
           {(mirror) => <MonthTable mirror={mirror} />}

@@ -126,7 +126,7 @@ export function OrgChartPage() {
     <>
       <PageHeader title={text.title} />
       <div className="e-body">
-        <ResourceView resource={chart} loading={text.loading} error={text.error}>
+        <ResourceView resource={chart} loading={text.loading} shape="chart" error={text.error}>
           {() => null}
         </ResourceView>
       </div>

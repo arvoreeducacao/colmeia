@@ -1,6 +1,7 @@
 import '@fontsource-variable/instrument-sans'
 import './styles/enxame.css'
 import './ui/ui.css'
+import './ui/skeleton.css'
 import './shell/shell.css'
 import './sign-in/sign-in.css'
 import { StrictMode } from 'react'

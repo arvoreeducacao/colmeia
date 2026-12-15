@@ -55,7 +55,7 @@ export const messages = {
     text: 'O endereço pode ter mudado ou a página ainda não existe.',
     back: 'Voltar ao início',
   },
-  loading: 'Carregando',
+  loading: 'Carregando o Enxame',
   loadError: {
     title: 'Não conseguimos abrir o Enxame',
     text: 'Confira a conexão e tente de novo.',

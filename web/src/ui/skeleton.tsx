@@ -1,0 +1,219 @@
+import type { CSSProperties, ReactNode } from 'react'
+
+export const skeletonShapes = [
+  'table',
+  'cards',
+  'chart',
+  'person',
+  'plan',
+  'detail',
+  'form',
+  'shell',
+] as const
+
+export type SkeletonShape = (typeof skeletonShapes)[number]
+
+function Bone({ width, height, round }: { width?: string; height?: number; round?: boolean }) {
+  const style: CSSProperties = {}
+  if (width) style.width = width
+  if (height) style.height = `${height}px`
+  return <i className={round ? 'sk-bone sk-round' : 'sk-bone'} style={style} />
+}
+
+const lineWidths = ['92%', '78%', '86%', '64%', '88%', '72%']
+
+function slots(count: number, name: string): string[] {
+  return Array.from({ length: count }, (_, index) => `${name}-${index}`)
+}
+
+function Lines({ count, start = 0 }: { count: number; start?: number }) {
+  return (
+    <span className="sk-lines">
+      {slots(count, 'index').map((indexKey, index) => (
+        <Bone key={indexKey} width={lineWidths[(index + start) % lineWidths.length]} />
+      ))}
+    </span>
+  )
+}
+
+function TableBones({ rows }: { rows: number }) {
+  return (
+    <span className="sk-table">
+      <span className="sk-table-head">
+        <Bone width="18%" height={8} />
+        <Bone width="60%" height={8} />
+        <Bone width="50%" height={8} />
+      </span>
+      {slots(rows, 'index').map((indexKey, index) => (
+        <span key={indexKey} className="sk-table-row">
+          <Bone round />
+          <span className="sk-table-who">
+            <Bone width={lineWidths[index % lineWidths.length]} />
+            <Bone width="46%" height={8} />
+          </span>
+          <Bone width="80%" />
+          <Bone width="60%" />
+        </span>
+      ))}
+    </span>
+  )
+}
+
+function CardBones({ count }: { count: number }) {
+  return (
+    <span className="sk-cards">
+      {slots(count, 'index').map((indexKey, index) => (
+        <span key={indexKey} className="sk-card">
+          <Bone round />
+          <span className="sk-card-text">
+            <Bone width={lineWidths[index % lineWidths.length]} />
+            <Bone width="58%" height={8} />
+          </span>
+        </span>
+      ))}
+    </span>
+  )
+}
+
+function ChartBones() {
+  return (
+    <span className="sk-chart">
+      <span className="sk-chart-level">
+        <span className="sk-node" />
+      </span>
+      <span className="sk-chart-level">
+        <span className="sk-node" />
+        <span className="sk-node" />
+        <span className="sk-node" />
+      </span>
+      <span className="sk-chart-level">
+        <span className="sk-node" />
+        <span className="sk-node" />
+        <span className="sk-node" />
+        <span className="sk-node" />
+        <span className="sk-node" />
+      </span>
+    </span>
+  )
+}
+
+function PersonBones() {
+  return (
+    <span className="sk-person">
+      <span className="sk-person-head">
+        <i className="sk-bone sk-avatar-lg" />
+        <span className="sk-lines">
+          <Bone width="38%" height={14} />
+          <Bone width="24%" />
+        </span>
+      </span>
+      <span className="sk-person-body">
+        <span className="sk-panel">
+          <Bone width="30%" height={10} />
+          <Lines count={4} />
+        </span>
+        <span className="sk-panel">
+          <Bone width="40%" height={10} />
+          <Lines count={3} start={2} />
+        </span>
+      </span>
+    </span>
+  )
+}
+
+function PlanBones() {
+  return (
+    <span className="sk-plan">
+      {slots(4, 'room').map((roomKey) => (
+        <span key={roomKey} className="sk-room">
+          <Bone width="40%" height={8} />
+          <span className="sk-desks">
+            {slots(6, 'desk').map((deskKey) => (
+              <span key={deskKey} className="sk-desk" />
+            ))}
+          </span>
+        </span>
+      ))}
+    </span>
+  )
+}
+
+function DetailBones() {
+  return (
+    <span className="sk-detail">
+      <span className="sk-strip">
+        <span className="sk-tile" />
+        <span className="sk-tile" />
+        <span className="sk-tile" />
+        <span className="sk-tile" />
+      </span>
+      <span className="sk-panel">
+        <Bone width="28%" height={10} />
+        <Lines count={4} />
+      </span>
+      <span className="sk-panel">
+        <Bone width="22%" height={10} />
+        <Lines count={3} start={3} />
+      </span>
+    </span>
+  )
+}
+
+function FormBones() {
+  return (
+    <span className="sk-form">
+      <Bone width="46%" height={14} />
+      {slots(4, 'field').map((fieldKey) => (
+        <span key={fieldKey} className="sk-field">
+          <Bone width="22%" height={8} />
+          <span className="sk-input" />
+        </span>
+      ))}
+      <span className="sk-button" />
+    </span>
+  )
+}
+
+function ShellBones() {
+  return (
+    <span className="sk-shell">
+      <span className="sk-shell-side">
+        <Bone width="58%" height={14} />
+        <span className="sk-input" />
+        {slots(8, 'index').map((indexKey, index) => (
+          <Bone key={indexKey} width={lineWidths[index % lineWidths.length]} />
+        ))}
+      </span>
+      <span className="sk-shell-main">
+        <span className="sk-shell-top">
+          <Bone width="22%" height={14} />
+        </span>
+        <span className="sk-shell-body">
+          <TableBones rows={6} />
+        </span>
+      </span>
+    </span>
+  )
+}
+
+function bones(shape: SkeletonShape, rows: number): ReactNode {
+  if (shape === 'table') return <TableBones rows={rows} />
+  if (shape === 'cards') return <CardBones count={rows} />
+  if (shape === 'chart') return <ChartBones />
+  if (shape === 'person') return <PersonBones />
+  if (shape === 'plan') return <PlanBones />
+  if (shape === 'form') return <FormBones />
+  if (shape === 'shell') return <ShellBones />
+  return <DetailBones />
+}
+
+export function Skeleton({ shape, label, rows = 6 }: { shape: SkeletonShape; label: string; rows?: number }) {
+  return (
+    <div className={`sk sk-${shape}-wrap`} role="status" aria-live="polite" aria-busy="true">
+      <span className="e-visually-hidden">{label}</span>
+      <span className="sk-bones" aria-hidden="true">
+        {bones(shape, rows)}
+      </span>
+    </div>
+  )
+}

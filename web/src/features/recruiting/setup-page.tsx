@@ -432,7 +432,7 @@ export function SetupPage() {
     if (title) document.title = pageTitle(title)
   }, [title])
 
-  if (state.status === 'loading') return <Loading />
+  if (state.status === 'loading') return <Loading shape="detail" />
   if (state.status === 'error') {
     if (state.error instanceof ApiError && state.error.status === 404) return <NotFoundSetup />
     return <LoadError onRetry={reload} />

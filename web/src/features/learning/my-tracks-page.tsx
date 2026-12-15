@@ -191,6 +191,7 @@ export function MyTracksPage() {
       <ResourceView
         resource={resource}
         loading={messages.loading}
+        shape="cards"
         error={{ title: messages.mine.loadError, ...messages.failure }}
       >
         {(mine) => <MyTracksView mine={mine} requestedId={params.get('track')} />}

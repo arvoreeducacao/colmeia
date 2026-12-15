@@ -471,7 +471,7 @@ export function PagesEditorPage() {
     )
   }
   if (state.status === 'loading' || (state.status === 'ready' && state.data.detail.page !== page)) {
-    return <Loading />
+    return <Loading shape="detail" />
   }
   if (state.status === 'error') return <LoadError onRetry={reload} />
   return (
