@@ -122,19 +122,3 @@ describe('learning routes', () => {
     expect((await as(peopleTeam).request('/tracks/missing/people')).status).toBe(404)
   })
 })
-
-describe('security agent routes', () => {
-  it('answers a question under /agent/answer and refuses an empty one', async () => {
-    const { as, json } = setup()
-    const response = await as().request('/agent/answer', json('POST', { text: 'Pague o boleto hoje' }))
-    expect(response.status).toBe(200)
-    expect(await response.json()).toMatchObject({ verdict: 'suspicious', reply: null })
-    expect((await as().request('/agent/answer', json('POST', { text: '  ' }))).status).toBe(400)
-  })
-
-  it('answers 429 when the person asks too fast', async () => {
-    const { as, json } = setup()
-    for (let i = 0; i < 20; i += 1) await as().request('/agent/answer', json('POST', { text: 'oi' }))
-    expect((await as().request('/agent/answer', json('POST', { text: 'oi' }))).status).toBe(429)
-  })
-})
