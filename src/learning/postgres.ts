@@ -1,0 +1,95 @@
+import type { Pool } from '../db/pool.js'
+import { type Track, trackSchema } from './content.js'
+import type { LessonCompletion } from './model.js'
+import type { LearningRepository, TrackCompletion } from './repository.js'
+
+type LessonRow = { person_id: string; track_id: string; lesson_id: string; completed_at: Date }
+
+type TrackCompletionRow = { id: string; person_id: string; track_id: string; completed_at: Date }
+
+const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+const toLesson = (row: LessonRow): LessonCompletion => ({
+  personId: row.person_id,
+  trackId: row.track_id,
+  lessonId: row.lesson_id,
+  completedAt: row.completed_at.toISOString(),
+})
+
+const toTrackCompletion = (row: TrackCompletionRow): TrackCompletion => ({
+  id: row.id,
+  personId: row.person_id,
+  trackId: row.track_id,
+  completedAt: row.completed_at.toISOString(),
+})
+
+export function createPostgresLearningRepository(
+  pool: Pool,
+  defaults: readonly Track[] = [],
+): LearningRepository {
+  return {
+    async listTracks() {
+      const { rows } = await pool.query<{ id: string; content: unknown }>(
+        'SELECT id, content FROM learning_tracks ORDER BY created_at, id',
+      )
+      const stored = new Map(rows.map((row) => [row.id, trackSchema.parse(row.content)]))
+      const tracks = defaults.map((track) => stored.get(track.id) ?? structuredClone(track))
+      const known = new Set(defaults.map((track) => track.id))
+      for (const [id, track] of stored) if (!known.has(id)) tracks.push(track)
+      return tracks
+    },
+
+    async saveTrack(track) {
+      await pool.query(
+        `INSERT INTO learning_tracks (id, content) VALUES ($1, $2)
+         ON CONFLICT (id) DO UPDATE SET content = EXCLUDED.content, updated_at = now()`,
+        [track.id, track],
+      )
+    },
+
+    async listLessonCompletions(personId) {
+      if (personId !== undefined && !uuidPattern.test(personId)) return []
+      const { rows } = await pool.query<LessonRow>(
+        `SELECT * FROM learning_lesson_completions WHERE ($1::uuid IS NULL OR person_id = $1)
+         ORDER BY completed_at, track_id, lesson_id`,
+        [personId ?? null],
+      )
+      return rows.map(toLesson)
+    },
+
+    async addLessonCompletion(completion) {
+      await pool.query(
+        `INSERT INTO learning_lesson_completions (person_id, track_id, lesson_id, completed_at)
+         VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING`,
+        [completion.personId, completion.trackId, completion.lessonId, completion.completedAt],
+      )
+    },
+
+    async addTrackCompletion(completion) {
+      const inserted = await pool.query<TrackCompletionRow>(
+        `INSERT INTO learning_track_completions (id, person_id, track_id, completed_at)
+         VALUES ($1, $2, $3, $4) ON CONFLICT (person_id, track_id) DO NOTHING RETURNING *`,
+        [completion.id, completion.personId, completion.trackId, completion.completedAt],
+      )
+      const row =
+        inserted.rows[0] ??
+        (
+          await pool.query<TrackCompletionRow>(
+            'SELECT * FROM learning_track_completions WHERE person_id = $1 AND track_id = $2',
+            [completion.personId, completion.trackId],
+          )
+        ).rows[0]
+      if (!row) throw new Error('track completion was not stored')
+      return toTrackCompletion(row)
+    },
+
+    async listTrackCompletions(trackId) {
+      const { rows } = await pool.query<TrackCompletionRow>(
+        `SELECT * FROM learning_track_completions WHERE ($1::text IS NULL OR track_id = $1)
+         ORDER BY completed_at, id`,
+        [trackId ?? null],
+      )
+      return rows.map(toTrackCompletion)
+    },
+  }
+}

@@ -62,9 +62,10 @@ export function createTimeClockRoutes(deps: TimeClockRoutesDeps): Hono<AuthEnv> 
     return daysOff
   }
 
-  const period = async (personId: string, from: string, to: string, at: Date) => {
+  const period = async (viewerId: string, personId: string, from: string, to: string, at: Date) => {
     const today = localDate(at, timeZone)
     const punches = await deps.repository.listPunches(
+      { personId: viewerId, purpose: 'time_clock' },
       personId,
       `${addDays(from, -1)}T00:00:00.000Z`,
       `${addDays(to, 1)}T23:59:59.999Z`,
@@ -80,7 +81,7 @@ export function createTimeClockRoutes(deps: TimeClockRoutesDeps): Hono<AuthEnv> 
     const week = weekOf(today)
     const month = monthOf(today)
     const [from] = [month.from, week.from].sort()
-    const monthPeriod = await period(viewer.personId, from ?? week.from, week.to, at)
+    const monthPeriod = await period(viewer.personId, viewer.personId, from ?? week.from, week.to, at)
     const day = monthPeriod.days.find((d) => d.date === today)
     const inRange = (from: string, to: string) =>
       monthPeriod.days.filter((d) => d.date >= from && d.date <= to)
@@ -108,7 +109,7 @@ export function createTimeClockRoutes(deps: TimeClockRoutesDeps): Hono<AuthEnv> 
     if (!canRead(viewer, personId, timeClockTier, lines)) return c.json({ error: 'forbidden' }, 403)
     const at = now()
     const month = monthOf(query.data.month ? `${query.data.month}-01` : localDate(at, timeZone))
-    const result = await period(personId, month.from, month.to, at)
+    const result = await period(viewer.personId, personId, month.from, month.to, at)
     return c.json({
       personId,
       month: month.from.slice(0, 7),

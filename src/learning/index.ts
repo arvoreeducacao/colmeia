@@ -1,13 +1,16 @@
 import type { Hono } from 'hono'
 import type { AuthEnv } from '../auth/middleware.js'
+import type { Pool } from '../db/pool.js'
 import type { LearningConfig } from './config.js'
 import { orgFrom, securityTrackId } from './curriculum/index.js'
 import { defaultPhishingConfig, type PhishingConfig } from './phishing/config.js'
+import { createPostgresPhishingRepository } from './phishing/postgres.js'
 import { InMemoryPhishingRepository, type PhishingRepository } from './phishing/repository.js'
 import { createPhishingPublicRoutes, createPhishingRoutes } from './phishing/routes.js'
 import { cloudflareProvider, logProvider, type SendProvider } from './phishing/send-provider.js'
 import { PhishingService } from './phishing/service.js'
 import type { LearningPeopleSource, TimelineWriter } from './ports.js'
+import { createPostgresLearningRepository } from './postgres.js'
 import { InMemoryLearningRepository, type LearningRepository } from './repository.js'
 import { createLearningRoutes } from './routes.js'
 import { LearningService } from './service.js'
@@ -16,6 +19,7 @@ import { starterTracks } from './starter-tracks.js'
 export type LearningModuleDeps = {
   people: LearningPeopleSource
   timeline: TimelineWriter
+  pool?: Pool
   config?: Partial<LearningConfig>
   repository?: LearningRepository
   phishing?: Partial<PhishingConfig>
@@ -47,7 +51,11 @@ export function createLearningModule(deps: LearningModuleDeps): LearningModule {
     reportEmail: config.reportEmail,
     privacyEmail: config.privacyEmail,
   })
-  const repository = deps.repository ?? new InMemoryLearningRepository(starterTracks(org))
+  const repository =
+    deps.repository ??
+    (deps.pool
+      ? createPostgresLearningRepository(deps.pool, starterTracks(org))
+      : new InMemoryLearningRepository(starterTracks(org)))
   const service = new LearningService({
     repository,
     people: deps.people,
@@ -59,7 +67,9 @@ export function createLearningModule(deps: LearningModuleDeps): LearningModule {
   })
   const phishingConfig: PhishingConfig = { ...defaultPhishingConfig, ...config.phishing, ...deps.phishing }
   const phishing = new PhishingService({
-    repository: deps.phishingRepository ?? new InMemoryPhishingRepository(),
+    repository:
+      deps.phishingRepository ??
+      (deps.pool ? createPostgresPhishingRepository(deps.pool) : new InMemoryPhishingRepository()),
     people: deps.people,
     provider: deps.sendProvider ?? providerFor(phishingConfig),
     config: phishingConfig,

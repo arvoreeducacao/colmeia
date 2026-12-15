@@ -1,6 +1,8 @@
 import type { Hono } from 'hono'
 import type { AuthEnv } from '../auth/middleware.js'
+import type { Pool } from '../db/pool.js'
 import type { AccessPeopleSource, PersonChanges, TimelineWriter } from './ports.js'
+import { createPostgresAccessRepository } from './postgres.js'
 import { type AccessRepository, InMemoryAccessRepository } from './repository.js'
 import { createAccessRoutes } from './routes.js'
 import { AccessService } from './service.js'
@@ -8,6 +10,7 @@ import { AccessService } from './service.js'
 export type AccessModuleDeps = {
   people: AccessPeopleSource
   timeline: TimelineWriter
+  pool?: Pool
   repository?: AccessRepository
   now?: () => Date
   log?: (message: string, error?: unknown) => void
@@ -22,7 +25,9 @@ export type AccessModule = {
 
 export function createAccessModule(deps: AccessModuleDeps): AccessModule {
   const service = new AccessService({
-    repository: deps.repository ?? new InMemoryAccessRepository(),
+    repository:
+      deps.repository ??
+      (deps.pool ? createPostgresAccessRepository(deps.pool) : new InMemoryAccessRepository()),
     people: deps.people,
     timeline: deps.timeline,
     now: deps.now,

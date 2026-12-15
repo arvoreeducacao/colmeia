@@ -1,12 +1,16 @@
 import type { Hono } from 'hono'
 import type { AuthEnv } from '../auth/middleware.js'
+import type { Pool } from '../db/pool.js'
+import type { FieldVault } from '../security/vault.js'
 import type { TimeConfig } from './config.js'
 import { type ImportReport, importTimeClock } from './import.js'
 import { PontoTelClient } from './pontotel/client.js'
 import type { PeopleDirectory, TimelineWriter } from './ports.js'
+import { createPostgresTimeClockRepository } from './postgres.js'
 import { InMemoryTimeClockRepository, type TimeClockRepository } from './repository.js'
 import { createTimeClockRoutes } from './routes.js'
 import { type SyncLoop, startSyncLoop } from './sync-loop.js'
+import { createPostgresTimeOffRepository } from './time-off/postgres.js'
 import { InMemoryTimeOffRepository, type TimeOffRepository } from './time-off/repository.js'
 import { createTimeOffRoutes } from './time-off/routes.js'
 import { TimeOffService } from './time-off/service.js'
@@ -17,6 +21,7 @@ export type TimeModuleDeps = {
   config: TimeConfig
   people: PeopleDirectory
   timeline: TimelineWriter
+  storage?: { pool: Pool; vault: FieldVault }
   repository?: TimeClockRepository
   timeOffRepository?: TimeOffRepository
   fetch?: typeof fetch
@@ -30,7 +35,12 @@ export type TimeModule = {
 }
 
 export function createTimeModule(deps: TimeModuleDeps): TimeModule {
-  const repository = deps.repository ?? new InMemoryTimeClockRepository()
+  const { storage } = deps
+  const repository =
+    deps.repository ??
+    (storage
+      ? createPostgresTimeClockRepository(storage.pool, storage.vault)
+      : new InMemoryTimeClockRepository())
   const log = deps.log ?? ((message: string) => console.log(message))
   const credentials = deps.config.pontotel
   const source = credentials ? new PontoTelClient({ ...credentials, fetch: deps.fetch }) : undefined
@@ -49,7 +59,9 @@ export function createTimeModule(deps: TimeModuleDeps): TimeModule {
   }
   const routes = createTimeClockRoutes({ repository, people: deps.people, config: deps.config })
   const timeOff = new TimeOffService({
-    repository: deps.timeOffRepository ?? new InMemoryTimeOffRepository(),
+    repository:
+      deps.timeOffRepository ??
+      (storage ? createPostgresTimeOffRepository(storage.pool) : new InMemoryTimeOffRepository()),
     leaves: repository,
     people: deps.people,
     timeline: deps.timeline,
