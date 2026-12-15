@@ -88,7 +88,6 @@
 
 .pln-select {
   flex: 1;
-  width: auto;
 }
 
 .pln-hint {
@@ -102,12 +101,6 @@
   display: inline-flex;
   align-items: center;
   gap: 8px;
-}
-
-.pln-check input {
-  width: 16px;
-  height: 16px;
-  accent-color: var(--anil);
 }
 
 .pln-add {

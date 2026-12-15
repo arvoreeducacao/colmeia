@@ -87,8 +87,8 @@ describe('access page', () => {
       <PackageEditor board={boardExample} position={position} onSaved={() => {}} onCancel={() => {}} />,
     )
     expect(html).toContain('Pacote de SDR')
-    expect(html.match(/type="checkbox"/g)).toHaveLength(boardExample.systems.length)
-    expect(html.match(/checked=""/g)).toHaveLength(3)
+    expect(html.match(/role="checkbox"/g)).toHaveLength(boardExample.systems.length)
+    expect(html.match(/aria-checked="true"/g)).toHaveLength(3)
     expect(html).toContain('aria-label="O que Google libera"')
     expect(html).toContain('value="e-mail e agenda"')
     expect(html).toContain('Salvar pacote')

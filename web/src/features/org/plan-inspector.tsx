@@ -26,6 +26,8 @@ import type { PeopleRow } from '../../../../src/profile/profile.js'
 import { interpolate, normalize, plural } from '../../i18n/format.js'
 import { Avatar } from '../../ui/avatar.js'
 import { Button } from '../../ui/button.js'
+import { Checkbox } from '../../ui/checkbox.js'
+import { Select } from '../../ui/select.js'
 import { messages } from './messages.js'
 import type { EditorSelection } from './plan-canvas.js'
 import {
@@ -44,6 +46,7 @@ const zoneNames = Object.fromEntries(
     name.charAt(0).toLocaleUpperCase('pt-BR') + name.slice(1),
   ]),
 ) as typeof messages.office.zones
+const zoneOptions = zoneKinds.map((kind) => ({ value: kind, label: zoneNames[kind] }))
 
 export type InspectorActions = {
   select: (selection: EditorSelection) => void
@@ -290,21 +293,16 @@ function FloorPanel({
           </Button>
         </div>
         <div className="pln-row">
-          <label className="e-visually-hidden" htmlFor={zoneSelect}>
-            {text.add.zoneKind}
-          </label>
-          <select
+          <Select
             id={zoneSelect}
-            className="pln-input pln-select"
+            label={text.add.zoneKind}
+            hideLabel
+            size="sm"
+            className="pln-select"
             value={zoneKind}
-            onChange={(event) => setZoneKind(event.target.value as ZoneKind)}
-          >
-            {zoneKinds.map((kind) => (
-              <option key={kind} value={kind}>
-                {zoneNames[kind]}
-              </option>
-            ))}
-          </select>
+            options={zoneOptions}
+            onChange={setZoneKind}
+          />
           <Button size="sm" onClick={() => actions.addZone(zoneKind)}>
             <Plus aria-hidden="true" />
             {text.add.addZone}
@@ -460,14 +458,13 @@ function IslandPanel({
             onChange={(columns) => reshape({ ...shape, columns })}
           />
         </div>
-        <label className="pln-check">
-          <input
-            type="checkbox"
-            checked={shape.headDesk}
-            onChange={(event) => reshape({ ...shape, headDesk: event.target.checked })}
-          />
+        <Checkbox
+          className="pln-check"
+          checked={shape.headDesk}
+          onChange={(headDesk) => reshape({ ...shape, headDesk })}
+        >
           {text.island.headDesk}
-        </label>
+        </Checkbox>
         {pending ? (
           <Confirm
             message={interpolate(
@@ -739,18 +736,13 @@ function ZonePanel({ zone, actions }: { zone: PlanZone; actions: InspectorAction
       <Section title={text.zone.heading}>
         <div className="pln-field">
           <label htmlFor={kindId}>{text.zone.kind}</label>
-          <select
+          <Select
             id={kindId}
-            className="pln-input pln-select"
+            size="sm"
             value={zone.kind}
-            onChange={(event) => actions.updateZone(zone.id, { kind: event.target.value as ZoneKind })}
-          >
-            {zoneKinds.map((kind) => (
-              <option key={kind} value={kind}>
-                {zoneNames[kind]}
-              </option>
-            ))}
-          </select>
+            options={zoneOptions}
+            onChange={(kind) => actions.updateZone(zone.id, { kind })}
+          />
         </div>
         <TextField
           label={text.zone.label}

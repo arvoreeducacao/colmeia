@@ -29,7 +29,7 @@ export const feature: Feature = {
 
 - Start a page with `PageHeader` (`web/src/shell/page-header.tsx`): it renders the top bar and sets the document title.
 - Put the content in `<div className="e-body">`.
-- Base components live in `web/src/ui`. The classes from the screens (`e-card`, `e-kpis`, `e-tbl`, `e-who`, `e-chip`, `e-dot`) are global, in `web/src/styles/enxame.css`.
+- Base components live in `web/src/ui`. Choices in forms use `Select`, `DatePicker`, `DateRangePicker`, `Checkbox` and `RadioGroup` from there, never the native controls (see `web/AGENTS.md`). The classes from the screens (`e-card`, `e-kpis`, `e-tbl`, `e-who`, `e-chip`, `e-dot`) are global, in `web/src/styles/enxame.css`.
 - Read the viewer with `useSession()`. Load data with `fetchJson(path, schema)` inside `useResource`.
 
 ## Text

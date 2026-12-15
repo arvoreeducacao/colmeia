@@ -58,9 +58,9 @@ describe('careers page', () => {
     const html = render()
     expect(html).toContain('<search class="cp-filters" aria-label="Filtrar vagas">')
     expect(html).toContain('placeholder="Buscar vaga"')
-    expect(html).toContain('<option value="Novos Negócios">Novos Negócios</option>')
-    expect(html).toContain('<option value="remote">Remoto</option>')
-    expect(html).toContain('<option value="São Paulo">São Paulo</option>')
+    expect(html).toMatch(/role="option"[^>]*data-value="Novos Negócios"[^>]*><span class="e-option-label">Novos Negócios</)
+    expect(html).toMatch(/role="option"[^>]*data-value="remote"[^>]*><span class="e-option-label">Remoto</)
+    expect(html).toMatch(/role="option"[^>]*data-value="São Paulo"[^>]*><span class="e-option-label">São Paulo</)
   })
 
   it('shows only the openings that match and a way out when none do', () => {

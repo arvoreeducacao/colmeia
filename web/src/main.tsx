@@ -1,6 +1,7 @@
 import '@fontsource-variable/instrument-sans'
 import './styles/enxame.css'
 import './ui/ui.css'
+import './ui/form-controls.css'
 import './ui/skeleton.css'
 import './shell/shell.css'
 import './sign-in/sign-in.css'

@@ -171,15 +171,7 @@
   cursor: pointer;
 }
 
-.ph-check input {
-  width: 16px;
-  height: 16px;
-  margin: 0;
-  accent-color: var(--ink);
-}
-
-.ph-input:focus-visible,
-.ph-check input:focus-visible {
+.ph-input:focus-visible {
   outline: 2px solid var(--anil);
   outline-offset: 1px;
 }
@@ -336,10 +328,6 @@
   min-width: 160px;
 }
 
-.pe-select:disabled {
-  opacity: 0.55;
-}
-
 .pe-fieldset {
   display: flex;
   flex-direction: column;
@@ -363,39 +351,6 @@
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
-}
-
-.pe-pill {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  min-height: 32px;
-  padding: 0 12px;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  background: var(--card);
-  font-size: 12.5px;
-  cursor: pointer;
-}
-
-.pe-pill-input {
-  position: absolute;
-  inset: 0;
-  margin: 0;
-  opacity: 0;
-  cursor: pointer;
-}
-
-.pe-pill:has(.pe-pill-input:checked) {
-  border-color: var(--ink);
-  background: var(--ink);
-  color: var(--card);
-  font-weight: 550;
-}
-
-.pe-pill:has(.pe-pill-input:focus-visible) {
-  outline: 2px solid var(--anil);
-  outline-offset: 2px;
 }
 
 .pe-checks {
@@ -465,7 +420,7 @@
     gap: 4px;
   }
 
-  .pe-week .pe-pill {
+  .pe-week .e-pill {
     justify-content: center;
     padding: 0;
   }
