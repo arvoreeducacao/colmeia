@@ -24,6 +24,8 @@ Every setting comes from an environment variable. Secrets never go in the reposi
 | `WHATSAPP_CLOUD_GRAPH_URL` | no | `https://graph.facebook.com/v25.0` | Graph API address |
 | `GOOGLE_SERVICE_ACCOUNT_KEY` | yes for scheduling | none | Service account key (JSON) with domain-wide delegation for Calendar. Invites are created as the first interviewer |
 | `RECRUITING_TOKEN_KEY` | yes for e-mail | none | 32 random bytes in base64. Seals the Gmail tokens of the people who connect their mailbox. The sign-in OAuth client must also allow the redirect `/api/recruiting/mailbox/callback` and the Gmail API |
+| `RECRUITING_SALES_CALL_URL`, `RECRUITING_SALES_CALL_KEY` | yes for the simulated sales call stage | none | Address of the CRM trial API and its service key (32+ characters, sent as a bearer token). Set both or neither; without them a sales call stage records that it is off and waits for a person |
+| `RECRUITING_CODING_URL`, `RECRUITING_CODING_KEY` | yes for the coding interview stage | none | The same for the coding interview service |
 | `KMS_KEY_ARN_PERSONAL`, `KMS_KEY_ARN_PAY`, `KMS_KEY_ARN_HEALTH`, `KMS_KEY_ARN_SELF_DECLARED`, `KMS_KEY_ARN_DEVELOPMENT`, `KMS_KEY_ARN_LISTENING` | yes in production | none | Key of each tier in the AWS key management service. Set all six or none; the service does not start with some of them. Credentials come from the default AWS SDK chain |
 | `AWS_REGION` | with the keys | none | Region of the keys |
 | `FIELD_KEY_LOCAL` | for local development without the keys | none | 32 random bytes in base64 that stand in for the six keys on a developer machine. Refused when `NODE_ENV` is `production` |

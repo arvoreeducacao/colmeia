@@ -8,9 +8,11 @@ import type { CoreStore } from '../core/store.js'
 import type { Viewer } from '../core/types.js'
 import { canAct, isPeopleTeam } from '../flows/policy.js'
 import { recruitingTemplate } from '../flows/recruiting.js'
+import { trialKindSchema } from '../flows/types.js'
+import { TrialProviderError } from './channels/trials.js'
 import { inboundMessages, signatureIsValid, type WhatsAppConfig, WhatsAppError } from './channels/whatsapp.js'
 import { RecruitingError, viewerReader } from './context.js'
-import { CalendarUnavailableError, ChannelUnavailableError } from './ports.js'
+import { CalendarUnavailableError, ChannelUnavailableError, TrialUnavailableError } from './ports.js'
 import type { RecruitingServices } from './services.js'
 import type { RecruitingStore, StageCount } from './store.js'
 import {
@@ -44,6 +46,8 @@ function handleError(error: unknown) {
   if (
     error instanceof ChannelUnavailableError ||
     error instanceof CalendarUnavailableError ||
+    error instanceof TrialUnavailableError ||
+    error instanceof TrialProviderError ||
     error instanceof WhatsAppError
   )
     return { status: 503 as const, body: { error: 'channel_unavailable' } }
@@ -72,6 +76,11 @@ const rejectSchema = z.object({
     .union([z.boolean(), z.string().trim().max(4000)])
     .nullable()
     .optional(),
+})
+const trialSchema = z.object({
+  kind: trialKindSchema,
+  after: z.string().min(1).default('conversation'),
+  minScore: z.number().min(0).max(10).nullable().default(7),
 })
 const askSchema = z.object({ text: z.string().trim().min(3).max(2000) })
 const choiceSchema = z.object({ optionId: z.string().min(1).max(60) })
@@ -286,6 +295,18 @@ export function createRecruitingApi({ services, store, core, views }: Recruiting
     return c.json({ opening: await openingView(viewerOf(c), opening) })
   })
 
+  api.post('/openings/:id/trials', async (c) => {
+    const input = trialSchema.parse(await c.req.json())
+    const opening = await services.openings.addTrial(viewerOf(c), c.req.param('id'), input)
+    return c.json({ opening: await openingView(viewerOf(c), opening) }, 201)
+  })
+
+  api.delete('/openings/:id/trials/:kind', async (c) => {
+    const kind = trialKindSchema.parse(c.req.param('kind'))
+    const opening = await services.openings.removeTrial(viewerOf(c), c.req.param('id'), kind)
+    return c.json({ opening: await openingView(viewerOf(c), opening) })
+  })
+
   api.post('/openings/:id/lessons', async (c) => {
     const input = teachSchema.parse(await c.req.json())
     await services.openings.teach(viewerOf(c), c.req.param('id'), input.step, input.lesson)
@@ -318,13 +339,14 @@ export function createRecruitingApi({ services, store, core, views }: Recruiting
       c.req.param('id'),
     )
     const reader = viewerReader(viewerOf(c), 'application_record')
-    const [events, messages, interviews, content, email, phone] = await Promise.all([
+    const [events, messages, interviews, content, email, phone, trials] = await Promise.all([
       store.listEvents(application.id),
       store.listMessages(reader, application.id),
       store.listInterviews(application.id),
       store.readApplicationContent(reader, application.id, ['resumeText', 'assessmentAnswer']),
       store.readCandidateContact(reader, candidate.id, 'email'),
       store.readCandidateContact(reader, candidate.id, 'phone'),
+      store.listTrials(application.id),
     ])
     const names = await people(events.map((e) => e.actorId))
     return c.json({
@@ -344,6 +366,7 @@ export function createRecruitingApi({ services, store, core, views }: Recruiting
       })),
       messages,
       interviews,
+      trials,
     })
   })
 

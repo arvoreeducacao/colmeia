@@ -3,8 +3,10 @@ import { runAgentStep } from '../agents/actions.js'
 import type { Viewer } from '../core/types.js'
 import { isPeopleTeam } from '../flows/policy.js'
 import { recruitingTemplate } from '../flows/recruiting.js'
+import type { TrialKind } from '../flows/types.js'
 import { AGENT, FLOW, type RecruitingContext, RecruitingError } from './context.js'
 import { draftPrompt, draftSystem, intakePrompt, intakeSystem } from './prompts.js'
+import { trialNames } from './trials.js'
 import {
   type IntakeAnswer,
   intakeQuestionSchema,
@@ -273,5 +275,47 @@ export class OpeningsService {
       lesson,
       authorId: viewer.personId,
     })
+  }
+
+  async addTrial(
+    viewer: Viewer,
+    id: string,
+    input: { kind: TrialKind; after: string; minScore: number | null },
+  ): Promise<Opening> {
+    const opening = await this.ctx.requireOpening(viewer, id)
+    await this.ctx.requireAct(viewer, opening, 'leader')
+    if (opening.status === 'closed') throw new RecruitingError('invalid_state', 'the opening is closed')
+    if (opening.stages.some((stage) => stage.trial === input.kind || stage.key === input.kind)) {
+      throw new RecruitingError('duplicate', 'the opening already has this trial')
+    }
+    const index = opening.stages.findIndex((stage) => stage.key === input.after)
+    if (index < 0 || index >= opening.stages.length - 1) {
+      throw new RecruitingError('invalid_input', 'the trial goes after a stage and before the last one')
+    }
+    const stages = [...opening.stages]
+    stages.splice(index + 1, 0, {
+      key: input.kind,
+      name: trialNames[input.kind],
+      owner: 'agent',
+      passRule: input.minScore === null ? null : `nota ${String(input.minScore).replace('.', ',')} ou mais`,
+      minScore: input.minScore,
+      schedulesInterview: false,
+      trial: input.kind,
+    })
+    return this.ctx.deps.store.updateOpening(id, { stages })
+  }
+
+  async removeTrial(viewer: Viewer, id: string, kind: TrialKind): Promise<Opening> {
+    const opening = await this.ctx.requireOpening(viewer, id)
+    await this.ctx.requireAct(viewer, opening, 'leader')
+    const stage = opening.stages.find((s) => s.trial === kind)
+    if (!stage) throw new RecruitingError('not_found', 'the opening has no such trial')
+    const waiting = await this.ctx.deps.store.listApplications({
+      openingId: id,
+      stage: stage.key,
+      status: 'active',
+    })
+    if (waiting.length > 0) throw new RecruitingError('invalid_state', 'candidates are in this trial')
+    return this.ctx.deps.store.updateOpening(id, { stages: opening.stages.filter((s) => s !== stage) })
   }
 }

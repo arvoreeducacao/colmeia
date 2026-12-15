@@ -13,9 +13,10 @@ import {
   RecruitingError,
 } from './context.js'
 import type { FunnelService } from './funnel.js'
-import { ChannelUnavailableError } from './ports.js'
+import { ChannelUnavailableError, type TrialProvider } from './ports.js'
 import { messagePrompt, messageSystem } from './prompts.js'
 import { formatLocal, freeSlots } from './slots.js'
+import { TrialsService } from './trials.js'
 import type { Application, CandidateMessage, Interview, Opening, OpeningDraft } from './types.js'
 
 const conversationOutputSchema = z.object({
@@ -37,10 +38,28 @@ export function firstContact(name: string, openingTitle: string) {
 }
 
 export class ConversationService {
+  readonly trials: TrialsService
+
   constructor(
     private readonly ctx: RecruitingContext,
     private readonly funnel: FunnelService,
-  ) {}
+    trials: TrialProvider,
+  ) {
+    this.trials = new TrialsService(ctx, trials, {
+      send: async (loaded, text) =>
+        this.deliver(
+          loaded,
+          await ctx.deps.store.listMessages(agentReader('message_candidate'), loaded.application.id),
+          text,
+        ),
+      advance: (loaded, stage, reason) => this.advanceFrom(loaded, stage, reason),
+      reject: (loaded, stage, reason) => this.rejectAt(loaded, stage, reason),
+    })
+  }
+
+  async entered(loaded: LoadedApplication): Promise<void> {
+    if (this.ctx.stageOf(loaded.opening, loaded.application.stage).trial) await this.trials.invite(loaded)
+  }
 
   async contact(viewer: Viewer, id: string, purpose?: string): Promise<Application> {
     const loaded = await this.ctx.requireApplication(viewer, id)
@@ -58,11 +77,12 @@ export class ConversationService {
   }
 
   async start(loaded: LoadedApplication): Promise<void> {
-    if (this.ctx.stageOf(loaded.opening, loaded.application.stage).owner !== 'agent') return
-    await this.converse(
-      loaded,
-      'The candidate passed the screening. Start the conversation for this stage.',
-    ).catch(async (error) => {
+    const stage = this.ctx.stageOf(loaded.opening, loaded.application.stage)
+    if (stage.owner !== 'agent') return
+    const step = stage.trial
+      ? this.trials.invite(loaded).then(() => undefined)
+      : this.converse(loaded, 'The candidate passed the screening. Start the conversation for this stage.')
+    await step.catch(async (error) => {
       if (error instanceof ChannelUnavailableError && error.channel === 'email')
         await this.ctx.event(
           loaded.application.id,
@@ -109,10 +129,17 @@ export class ConversationService {
       body: input.body,
       externalId: input.externalId ?? null,
     })
-    if (application.status !== 'active' || this.ctx.stageOf(opening, application.stage).owner !== 'agent') {
-      return application
+    const stage = this.ctx.stageOf(opening, application.stage)
+    if (application.status !== 'active' || stage.owner !== 'agent') return application
+    if (stage.trial && (await this.trials.resendLink(loaded))) {
+      return (await this.ctx.deps.store.getApplication(id)) as Application
     }
-    await this.converse(loaded, 'Answer the last message of the candidate.')
+    await this.converse(
+      loaded,
+      stage.trial
+        ? 'The candidate already got the link to take this stage on another page, and the result comes from there. Answer the last message of the candidate about the process, and never grade or decide here.'
+        : 'Answer the last message of the candidate.',
+    )
     return (await this.ctx.deps.store.getApplication(id)) as Application
   }
 
@@ -120,7 +147,7 @@ export class ConversationService {
     { application, opening, candidate }: LoadedApplication,
     history: CandidateMessage[],
     text: string,
-  ): Promise<void> {
+  ): Promise<boolean> {
     const { store, messenger } = this.ctx.deps
     const channel = candidate.hasPhone ? 'whatsapp' : 'email'
     const to = await store.readCandidateContact(
@@ -155,6 +182,7 @@ export class ConversationService {
       body,
       externalId,
     })
+    return template === null
   }
 
   private async converse(loaded: LoadedApplication, purpose: string): Promise<void> {
@@ -197,44 +225,49 @@ export class ConversationService {
       },
     })
     await this.deliver(loaded, history, output.reply)
-    if (stage.owner !== 'agent' || output.decision === 'continue') return
-    if (output.decision === 'reject') {
-      await this.ctx.event(
-        application.id,
-        null,
-        'rejected',
-        `IA encerrou em ${stage.name}: ${output.reason}`,
-        {
-          stage: stage.key,
-        },
-      )
-      const feedback = await this.funnel.writeFeedback(loaded, output.reason)
-      await store.updateApplication(application.id, {
-        status: 'rejected',
-        rejectedAt: this.ctx.now().toISOString(),
-        rejectedStage: stage.key,
-        rejectionReason: output.reason,
-        feedback,
-        feedbackStatus: 'pending',
-      })
-      return
-    }
+    if (stage.owner !== 'agent' || stage.trial || output.decision === 'continue') return
+    if (output.decision === 'reject') return this.rejectAt(loaded, stage, output.reason)
+    await this.advanceFrom(loaded, stage, output.reason)
+  }
+
+  private async rejectAt(loaded: LoadedApplication, stage: Stage, reason: string): Promise<void> {
+    const { application } = loaded
+    await this.ctx.event(application.id, null, 'rejected', `IA encerrou em ${stage.name}: ${reason}`, {
+      stage: stage.key,
+    })
+    const feedback = await this.funnel.writeFeedback(loaded, reason)
+    await this.ctx.deps.store.updateApplication(application.id, {
+      status: 'rejected',
+      rejectedAt: this.ctx.now().toISOString(),
+      rejectedStage: stage.key,
+      rejectionReason: reason,
+      feedback,
+      feedbackStatus: 'pending',
+    })
+  }
+
+  private async advanceFrom(loaded: LoadedApplication, stage: Stage, reason: string): Promise<void> {
+    const { application, opening } = loaded
     const next = opening.stages[opening.stages.findIndex((s) => s.key === stage.key) + 1]
     if (!next) return
     await this.ctx.event(
       application.id,
       null,
       'moved',
-      `IA moveu de ${stage.name} para ${next.name}: ${output.reason}`,
+      `IA moveu de ${stage.name} para ${next.name}: ${reason}`,
       {
         from: stage.key,
         to: next.key,
       },
     )
-    const moved = await store.updateApplication(application.id, { stage: next.key })
-    if (next.schedulesInterview) {
-      await this.book({ ...loaded, application: moved }, null, {}).catch(logFailure('booking', moved.id))
+    const moved = {
+      ...loaded,
+      application: await this.ctx.deps.store.updateApplication(application.id, { stage: next.key }),
     }
+    if (next.schedulesInterview) {
+      await this.book(moved, null, {}).catch(logFailure('booking', application.id))
+    }
+    if (next.trial) await this.trials.invite(moved).catch(logFailure('trial invite', application.id))
   }
 
   private interviewersFor(opening: Opening, stage: Stage, extra: string[] = []): string[] {

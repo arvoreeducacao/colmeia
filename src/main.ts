@@ -15,6 +15,7 @@ import { createLearningModule } from './learning/index.js'
 import { createOrgModule } from './org/module.js'
 import { createGoogleCalendar, loadGoogleCalendarConfig } from './recruiting/channels/google.js'
 import { createTokenCipher } from './recruiting/channels/token-cipher.js'
+import { createHttpTrials, loadTrialsConfig } from './recruiting/channels/trials.js'
 import { createWhatsAppMessenger, loadWhatsAppConfig } from './recruiting/channels/whatsapp.js'
 import { createRecruitingModule } from './recruiting/index.js'
 import { createChannelMessenger, createUnavailableCalendar } from './recruiting/ports.js'
@@ -39,6 +40,7 @@ const whatsapp = loadWhatsAppConfig()
 const calendarConfig = loadGoogleCalendarConfig()
 const { clientId, clientSecret, allowedDomains } = config.google
 const tokenKey = process.env.RECRUITING_TOKEN_KEY
+const trials = loadTrialsConfig()
 const mailbox =
   clientId && clientSecret && config.sessionSecret && tokenKey
     ? {
@@ -59,12 +61,14 @@ const recruiting = createRecruitingModule({
   calendar: calendarConfig
     ? createGoogleCalendar(calendarConfig, async (id) => (await core.getPerson(id))?.workEmail)
     : createUnavailableCalendar(),
+  trials: createHttpTrials(trials),
   whatsapp,
   mailbox,
 })
 if (gatewayConfig) {
   recruiting.startScreening()
   if (mailbox) recruiting.startReplies()
+  if (Object.keys(trials).length > 0) recruiting.startTrials()
 } else console.warn('AI_GATEWAY_API_KEY is not set: recruiting agents are off')
 for (const [name, configured] of Object.entries({ whatsapp, email: mailbox, calendar: calendarConfig })) {
   if (!configured) console.warn(`recruiting ${name} channel is not configured`)

@@ -9,7 +9,7 @@ import { isUndoable } from './funnel.js'
 import type { RecruitingServices } from './services.js'
 import { formatLocal } from './slots.js'
 import type { RecruitingStore, StageCount } from './store.js'
-import type { ApplicationEvent, Opening, OpeningStatus } from './types.js'
+import type { ApplicationEvent, Opening, OpeningStatus, TrialStatus } from './types.js'
 
 export const viewStatuses = ['open', 'draft', 'closed'] as const
 export type ViewStatus = (typeof viewStatuses)[number]
@@ -46,6 +46,12 @@ export function decisionId(key: string): string {
 }
 
 const decimal = (value: number) => String(value).replace('.', ',')
+const trialStatusLabels: Record<TrialStatus, string> = {
+  invited: 'link enviado',
+  done: 'feita',
+  failed: 'não concluída',
+  expired: 'prazo vencido',
+}
 const plural = (count: number, one: string, other: string) => (count === 1 ? one : other)
 const clip = (text: string, max: number) =>
   text.length <= max ? text : `${text.slice(0, max - 1).trimEnd()}…`
@@ -389,6 +395,10 @@ export class RecruitingViews {
           { kind: 'note' as const, label: `${draft.assessment.timeLimitMinutes} min` },
         ]
       }
+      if (stage.trial === 'sales_call')
+        return [{ kind: 'call' as const, label: 'Ligação com cliente simulado por IA' }]
+      if (stage.trial === 'coding')
+        return [{ kind: 'assessment' as const, label: 'Problema de código com agentes de IA' }]
       if (stage.key === 'conversation') return notes(conversationLessons)
       if (stage.schedulesInterview) return [{ kind: 'note' as const, label: 'IA marca na agenda' }]
       return []
@@ -437,13 +447,15 @@ export class RecruitingViews {
   async application(viewer: Viewer, id: string) {
     const { application, opening, candidate } = await this.ctx.requireApplication(viewer, id)
     const reader = viewerReader(viewer, 'application_page')
-    const [{ partner }, subject, messages, interviews, content] = await Promise.all([
+    const [{ partner }, subject, messages, interviews, content, trials] = await Promise.all([
       this.cast(opening),
       this.ctx.subjectOf(opening, viewer),
       this.store.listMessages(reader, id),
       this.store.listInterviews(id),
       this.store.readApplicationContent(reader, id, ['assessmentAnswer']),
+      this.store.listTrials(id),
     ])
+    const trialOf = (stage: string) => trials.find((trial) => trial.stage === stage)
     const scheduled = interviews.filter((interview) => interview.status === 'scheduled')
     const interviewers = await this.people(scheduled.flatMap((interview) => interview.interviewerIds))
     const index = positionOf(opening, application.stage, application.status)
@@ -464,7 +476,10 @@ export class RecruitingViews {
       if (stage.key === 'screening' && status === 'done')
         result = sourceLabels[application.source] ?? application.source
       if (stage.key === 'screening' && status === 'failed') result = 'fora do perfil'
-      if (stage.minScore !== null && application.score !== null && position <= index) {
+      const trial = stage.trial ? trialOf(stage.key) : undefined
+      if (stage.trial) {
+        if (trial) result = trial.score !== null ? decimal(trial.score) : trialStatusLabels[trial.status]
+      } else if (stage.minScore !== null && application.score !== null && position <= index) {
         result = decimal(application.score)
       }
       if (interviewer) result = firstName(interviewer.name)
@@ -487,7 +502,9 @@ export class RecruitingViews {
       const owner: StepOwner = current.owner === 'agent' ? 'people_team' : current.owner
       if (canAct(viewer, owner, subject)) allowed.push('reject_with_feedback')
     }
-    const assessmentStage = opening.stages.find((stage) => stage.minScore !== null)
+    const assessmentStage = opening.stages.find((stage) => stage.minScore !== null && !stage.trial)
+    const stageName = (key: string) => opening.stages.find((stage) => stage.key === key)?.name ?? key
+    const graded = trials.filter((trial) => trial.status === 'done' && trial.score !== null)
     return {
       id: application.id,
       opening: { id: opening.id, title: opening.title },
@@ -504,13 +521,27 @@ export class RecruitingViews {
               ...(application.score !== null
                 ? [{ label: 'Nota na prova', value: decimal(application.score) }]
                 : []),
+              ...graded.map((trial) => ({
+                label: `Nota na ${stageName(trial.stage)}`,
+                value: decimal(trial.score as number),
+              })),
               ...(candidate.city ? [{ label: 'Cidade', value: candidate.city }] : []),
             ],
             questions: screening.suggestedQuestions.map((text) => ({ text, why: null })),
           }
         : null,
       evidence: {
-        calls: [],
+        calls: graded
+          .filter((trial) => trial.kind === 'sales_call')
+          .map((trial) => ({
+            id: trial.id,
+            scenario: stageName(trial.stage),
+            score: trial.score,
+            durationSeconds: trial.result?.durationSeconds ?? 0,
+            recordingUrl: null,
+            checks: trial.result?.checks ?? [],
+            criteria: trial.result?.criteria ?? [],
+          })),
         assessment: content?.assessmentAnswer
           ? {
               name: assessmentStage?.name ?? 'Prova',
