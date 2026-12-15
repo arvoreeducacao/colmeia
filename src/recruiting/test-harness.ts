@@ -23,6 +23,7 @@ const config: Config = {
     allowedDomains: ['example.com'],
     callbackPath: '/auth/google/callback',
   },
+  roleGrants: {},
 }
 
 const person = (id: string, name: string, leaderId: string | null): Person => ({

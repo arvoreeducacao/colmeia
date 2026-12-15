@@ -14,6 +14,7 @@ Settled decisions. Do not reopen them in code; open an issue instead.
 | 8 | Transcripts are read at processing time and not stored. Only findings with a pointer are kept. | Less sensitive data at rest; the original stays with the recorder. |
 | 9 | Groups appear in aggregates only, below a minimum size they are hidden. | Climate and development data must not identify a person. |
 | 10 | The time clock stays with a certified provider; Enxame imports its data through the provider API. | Labor law requires a certified time clock. |
+| 11 | Anyone in the company domains signs in, and the first sign-in registers the person as an employee. | Everyone in the company uses Enxame; an employee only reads general data of others, so open sign-in exposes nothing sensitive. |
 
 ## Open
 

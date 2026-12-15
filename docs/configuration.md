@@ -16,3 +16,4 @@ Every setting comes from an environment variable. Secrets never go in the reposi
 | `AI_GATEWAY_API_KEY` | yes for agents | none | Key of the company AI gateway for this feature; without it the agents are off and their routes answer 503 |
 | `AI_GATEWAY_BASE_URL` | no | `https://ai-gateway.vercel.sh` | Address of the AI gateway (Anthropic Messages API compatible) |
 | `AI_MODEL` | no | `anthropic/claude-opus-5.5` | Model the agents call through the gateway |
+| `ROLE_GRANTS` | no | none | Comma separated `email:role` pairs granted at sign-in, for example the first people team members |
