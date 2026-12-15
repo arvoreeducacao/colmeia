@@ -102,13 +102,26 @@ export function createModelGateway(
         {
           model: config.voiceModel,
           max_tokens: call.maxTokens ?? 400,
+          thinking: { type: 'disabled' },
+          output_config: { effort: 'low' },
           system: call.system,
           messages: call.messages,
         },
         { signal: call.signal },
       )
+      let spoke = false
       for await (const event of stream) {
-        if (event.type === 'content_block_delta' && event.delta.type === 'text_delta') yield event.delta.text
+        if (event.type === 'content_block_delta' && event.delta.type === 'text_delta' && event.delta.text) {
+          spoke = true
+          yield event.delta.text
+        }
+      }
+      if (!spoke) {
+        const { stop_reason: stopReason } = await stream.finalMessage()
+        throw new ModelGatewayError(
+          stopReason === 'refusal' ? 'refused' : 'truncated',
+          `${call.feature}: the model said nothing (${stopReason ?? 'unknown'})`,
+        )
       }
     },
   }
