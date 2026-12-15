@@ -1,14 +1,29 @@
 import type pg from 'pg'
 import type { Pool } from '../db/pool.js'
+import {
+  decideLeave,
+  decideSeat,
+  type OccupantOf,
+  type SeatDecision,
+  type SeatRefusal,
+  seatInPlan,
+} from './my-desk.js'
 import type { ZoneKind } from './office.js'
 import { emptyOfficePlan, type OfficePlan, type PlanDesk, type PlanFloor, type PlanIsland } from './plan.js'
 
 export type SavePlanResult = { status: 'saved'; plan: OfficePlan } | { status: 'stale'; revision: number }
 
+export type SeatChange = { personId: string; deskId: string | null; occupantOf: OccupantOf }
+export type SeatResult = { status: 'seated' | SeatRefusal; revision: number }
+
 export type OfficePlanRepository = {
   read(): Promise<OfficePlan>
   save(plan: OfficePlan, editorId: string): Promise<SavePlanResult>
+  seat(change: SeatChange): Promise<SeatResult>
 }
+
+const seatStatus = (decision: SeatDecision): SeatResult['status'] =>
+  decision === 'move' || decision === 'unchanged' ? 'seated' : decision
 
 export function inMemoryOfficePlans(initial: OfficePlan = emptyOfficePlan): OfficePlanRepository {
   let current = structuredClone(initial)
@@ -18,6 +33,20 @@ export function inMemoryOfficePlans(initial: OfficePlan = emptyOfficePlan): Offi
       if (plan.revision !== current.revision) return { status: 'stale', revision: current.revision }
       current = { ...structuredClone(plan), revision: current.revision + 1 }
       return { status: 'saved', plan: structuredClone(current) }
+    },
+    seat: async ({ personId, deskId, occupantOf }) => {
+      const desks = current.floors.flatMap((floor) => floor.islands.flatMap((island) => island.desks))
+      const decision =
+        deskId === null
+          ? decideLeave(desks.some((desk) => desk.personId === personId))
+          : decideSeat(
+              personId,
+              desks.find((desk) => desk.id === deskId),
+              occupantOf,
+            )
+      if (decision === 'move')
+        current = { ...seatInPlan(current, personId, deskId), revision: current.revision + 1 }
+      return { status: seatStatus(decision), revision: current.revision }
     },
   }
 }
@@ -65,6 +94,43 @@ async function insertRows(
     `INSERT INTO ${table} (${names}) SELECT * FROM unnest(${arrays})`,
     columns.map((_, index) => rows.map((row) => row[index])),
   )
+}
+
+async function lockPlan(client: pg.PoolClient): Promise<number> {
+  await client.query(
+    'INSERT INTO office_plan (singleton, revision) VALUES (true, 0) ON CONFLICT (singleton) DO NOTHING',
+  )
+  const { rows } = await client.query<{ revision: number }>('SELECT revision FROM office_plan FOR UPDATE')
+  return rows[0]?.revision ?? 0
+}
+
+async function bumpRevision(client: pg.PoolClient, editorId: string): Promise<number> {
+  const { rows } = await client.query<{ revision: number }>(
+    'UPDATE office_plan SET revision = revision + 1, updated_by = $1, updated_at = now() RETURNING revision',
+    [editorId],
+  )
+  return rows[0]?.revision ?? 0
+}
+
+async function leaveDecision(client: pg.PoolClient, personId: string): Promise<SeatDecision> {
+  const { rowCount } = await client.query('SELECT 1 FROM office_seats WHERE person_id = $1', [personId])
+  return decideLeave((rowCount ?? 0) > 0)
+}
+
+async function seatDecision(
+  client: pg.PoolClient,
+  personId: string,
+  deskId: string,
+  occupantOf: OccupantOf,
+): Promise<SeatDecision> {
+  const { rows } = await client.query<{ note: string | null; person_id: string | null }>(
+    `SELECT d.note, s.person_id
+     FROM office_desks d LEFT JOIN office_seats s ON s.desk_id = d.id
+     WHERE d.id = $1`,
+    [deskId],
+  )
+  const row = rows[0]
+  return decideSeat(personId, row ? { note: row.note, personId: row.person_id } : undefined, occupantOf)
 }
 
 export class PostgresOfficePlans implements OfficePlanRepository {
@@ -130,21 +196,14 @@ export class PostgresOfficePlans implements OfficePlanRepository {
     const client = await this.pool.connect()
     try {
       await client.query('BEGIN')
-      await client.query(
-        'INSERT INTO office_plan (singleton, revision) VALUES (true, 0) ON CONFLICT (singleton) DO NOTHING',
-      )
-      const { rows } = await client.query<{ revision: number }>('SELECT revision FROM office_plan FOR UPDATE')
-      const revision = rows[0]?.revision ?? 0
+      const revision = await lockPlan(client)
       if (revision !== plan.revision) {
         await client.query('ROLLBACK')
         return { status: 'stale', revision }
       }
       await client.query('DELETE FROM office_floors')
       await this.insertPlan(client, plan)
-      await client.query(
-        'UPDATE office_plan SET revision = revision + 1, updated_by = $1, updated_at = now()',
-        [editorId],
-      )
+      await bumpRevision(client, editorId)
       await client.query('COMMIT')
     } catch (error) {
       await client.query('ROLLBACK')
@@ -153,6 +212,37 @@ export class PostgresOfficePlans implements OfficePlanRepository {
       client.release()
     }
     return { status: 'saved', plan: await this.read() }
+  }
+
+  async seat({ personId, deskId, occupantOf }: SeatChange): Promise<SeatResult> {
+    const client = await this.pool.connect()
+    try {
+      await client.query('BEGIN')
+      const revision = await lockPlan(client)
+      const decision =
+        deskId === null
+          ? await leaveDecision(client, personId)
+          : await seatDecision(client, personId, deskId, occupantOf)
+      if (decision !== 'move') {
+        await client.query('ROLLBACK')
+        return { status: seatStatus(decision), revision }
+      }
+      await client.query('DELETE FROM office_seats WHERE person_id = $1 OR desk_id = $2', [personId, deskId])
+      if (deskId) {
+        await client.query('INSERT INTO office_seats (desk_id, person_id) VALUES ($1, $2)', [
+          deskId,
+          personId,
+        ])
+      }
+      const next = await bumpRevision(client, personId)
+      await client.query('COMMIT')
+      return { status: 'seated', revision: next }
+    } catch (error) {
+      await client.query('ROLLBACK')
+      throw error
+    } finally {
+      client.release()
+    }
   }
 
   private async insertPlan(client: pg.PoolClient, plan: OfficePlan): Promise<void> {
