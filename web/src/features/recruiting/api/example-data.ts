@@ -1,0 +1,583 @@
+import type {
+  Application,
+  AssessmentRow,
+  OpeningDetail,
+  OpeningRow,
+  OpeningSetup,
+  PersonRef,
+} from './schemas.js'
+
+const uuid = (n: number) => `00000000-0000-4000-8000-${n.toString(16).padStart(12, '0')}`
+
+export const examplePeople = {
+  recruiter: { id: uuid(0x101), name: 'Joana Ribeiro' },
+  salesLead: { id: uuid(0x102), name: 'Pedro Almeida' },
+  engineeringLead: { id: uuid(0x103), name: 'Renato Costa' },
+  designLead: { id: uuid(0x104), name: 'Beatriz Lopes' },
+  supportLead: { id: uuid(0x105), name: 'Clara Souza' },
+} satisfies Record<string, PersonRef>
+
+export const exampleIds = {
+  sdrOpening: uuid(0x201),
+  engineeringOpening: uuid(0x202),
+  designOpening: uuid(0x203),
+  supportOpening: uuid(0x204),
+  draftOpening: uuid(0x205),
+  marinaApplication: uuid(0x301),
+  igorApplication: uuid(0x302),
+  liviaApplication: uuid(0x303),
+}
+
+const minutesAgo = (now: Date, minutes: number) => new Date(now.getTime() - minutes * 60_000).toISOString()
+const dayOffset = (now: Date, days: number) => {
+  const date = new Date(now.getTime() + days * 86_400_000)
+  return date.toISOString().slice(0, 10)
+}
+
+export type ExampleData = {
+  rows: OpeningRow[]
+  draftRows: OpeningRow[]
+  closedCount: number
+  metrics: { averageDaysToOffer: number; applicationsThisMonth: number; onTime: number }
+  openings: OpeningDetail[]
+  setups: OpeningSetup[]
+  applications: Application[]
+  assessments: AssessmentRow[]
+}
+
+export function buildExampleData(now: Date): ExampleData {
+  const { recruiter, salesLead, engineeringLead, designLead, supportLead } = examplePeople
+  const sdrStages = [
+    { stageId: 'screening', name: 'Triagem', count: 412 },
+    { stageId: 'ai-test', name: 'Prova de IA', count: 58 },
+    { stageId: 'whatsapp', name: 'WhatsApp', count: 21 },
+    { stageId: 'ai-call', name: 'Ligação da IA', count: 12 },
+    { stageId: 'group', name: 'Dinâmica', count: 6 },
+    { stageId: 'leader', name: 'Conversa com líder', count: 3 },
+  ]
+
+  const rows: OpeningRow[] = [
+    {
+      id: exampleIds.sdrOpening,
+      title: 'SDR Júnior',
+      team: 'Novos Negócios',
+      headcount: 1,
+      badge: 'ligação com IA',
+      manager: salesLead,
+      sourcing: 'inbound',
+      funnel: sdrStages,
+      goal: { target: 3, reached: 3, stageName: 'Conversa com líder' },
+      dueDate: dayOffset(now, 3),
+      now: { kind: 'waiting_on_you', summary: '3 decisões esperam seu ok' },
+    },
+    {
+      id: exampleIds.engineeringOpening,
+      title: 'Engenheira de Software Pleno',
+      team: 'Engenharia',
+      headcount: 1,
+      badge: 'desafio de código',
+      manager: engineeringLead,
+      sourcing: 'inbound',
+      funnel: [
+        { stageId: 'screening', name: 'Triagem', count: 96 },
+        { stageId: 'code', name: 'Desafio de código', count: 24 },
+        { stageId: 'tech', name: 'Entrevista técnica', count: 11 },
+        { stageId: 'leader', name: 'Conversa com líder', count: 1 },
+      ],
+      goal: { target: 2, reached: 1, stageName: 'Conversa com líder' },
+      dueDate: dayOffset(now, 10),
+      now: { kind: 'agent', summary: 'Lívia está no desafio de código, 38 de 90 min' },
+    },
+    {
+      id: exampleIds.designOpening,
+      title: 'Product Designer',
+      team: 'Design de Produto',
+      headcount: 1,
+      badge: 'busca ativa',
+      manager: designLead,
+      sourcing: 'outbound',
+      funnel: [
+        { stageId: 'outreach', name: 'Abordagem', count: 31 },
+        { stageId: 'portfolio', name: 'Portfólio', count: 9 },
+        { stageId: 'case', name: 'Case', count: 4 },
+        { stageId: 'leader', name: 'Conversa com líder', count: 0 },
+      ],
+      goal: { target: 2, reached: 0, stageName: 'Conversa com líder' },
+      dueDate: dayOffset(now, -4),
+      now: { kind: 'waiting_on_you', summary: 'decidir faixa ou senioridade' },
+    },
+    {
+      id: exampleIds.supportOpening,
+      title: 'Atendimento N1',
+      team: 'Atendimento',
+      headcount: 3,
+      badge: 'volume',
+      manager: supportLead,
+      sourcing: 'inbound',
+      funnel: [
+        { stageId: 'screening', name: 'Triagem', count: 642 },
+        { stageId: 'ai-test', name: 'Prova de IA', count: 88 },
+        { stageId: 'whatsapp', name: 'WhatsApp', count: 40 },
+        { stageId: 'group', name: 'Dinâmica', count: 8 },
+      ],
+      goal: { target: 8, reached: 8, stageName: 'Dinâmica' },
+      dueDate: dayOffset(now, 1),
+      now: { kind: 'agent', summary: 'mandando devolutiva a 174 pessoas' },
+    },
+  ]
+
+  const draftRows: OpeningRow[] = [
+    {
+      id: exampleIds.draftOpening,
+      title: 'Analista de Dados',
+      team: 'Tecnologia',
+      headcount: 1,
+      badge: null,
+      manager: engineeringLead,
+      sourcing: 'inbound',
+      funnel: [{ stageId: 'screening', name: 'Triagem', count: 0 }],
+      goal: { target: 2, reached: 0, stageName: 'Conversa com líder' },
+      dueDate: null,
+      now: null,
+    },
+  ]
+
+  const sdrOpening: OpeningDetail = {
+    id: exampleIds.sdrOpening,
+    title: 'SDR Júnior',
+    team: 'Novos Negócios',
+    status: 'open',
+    manager: salesLead,
+    pay: { currency: 'BRL', min: 2000, max: null, commission: true },
+    openedAt: minutesAgo(now, 6 * 24 * 60),
+    publicSlug: 'sdr-junior',
+    goal: {
+      target: 3,
+      reached: 2,
+      stageName: 'Conversa com líder',
+      dueDate: dayOffset(now, 3),
+      owner: salesLead,
+      candidates: [
+        { applicationId: exampleIds.marinaApplication, name: 'Marina Duarte' },
+        { applicationId: exampleIds.igorApplication, name: 'Igor Ramos' },
+      ],
+    },
+    stages: [
+      {
+        id: 'screening',
+        name: 'Inscrição',
+        count: 412,
+        actor: { type: 'agent', action: 'screen' },
+        now: { highlight: '18 hoje', detail: 'LinkedIn, Indeed, banco' },
+        passRule: 'dentro do perfil',
+      },
+      {
+        id: 'ai-test',
+        name: 'Prova de IA',
+        count: 58,
+        actor: { type: 'agent', action: 'grade' },
+        now: { highlight: 'corrigindo 9', detail: null },
+        passRule: 'nota 7 ou mais',
+      },
+      {
+        id: 'whatsapp',
+        name: 'WhatsApp',
+        count: 21,
+        actor: { type: 'agent', action: 'message' },
+        now: { highlight: '4 conversas agora', detail: '3 sem resposta' },
+        passRule: 'faixa e horário batem',
+      },
+      {
+        id: 'ai-call',
+        name: 'Ligação da IA',
+        count: 12,
+        actor: { type: 'agent', action: 'call' },
+        now: { highlight: '2 marcadas', detail: 'para hoje' },
+        passRule: 'nota 7 ou mais',
+      },
+      {
+        id: 'group',
+        name: 'Gente',
+        count: 6,
+        actor: { type: 'person', person: recruiter },
+        now: { highlight: null, detail: 'dinâmica qui, 16h30' },
+        passRule: 'Joana aprova',
+      },
+      {
+        id: 'leader',
+        name: 'Líder',
+        count: 3,
+        actor: { type: 'person', person: salesLead },
+        now: { highlight: null, detail: '2 na agenda' },
+        passRule: 'Pedro decide',
+      },
+    ],
+    exits: { total: 312, withFeedback: 312, feedbackWaiting: 14 },
+    decisions: [
+      {
+        id: uuid(0x401),
+        title: 'Reprovar 14 na prova com devolutiva',
+        detail: 'Todas abaixo de 7. A maioria colou a resposta da IA sem revisar.',
+        people: [],
+        options: [
+          { id: 'send', label: 'Mandar as 14', primary: true },
+          { id: 'read-one', label: 'Ler uma', primary: false },
+        ],
+      },
+      {
+        id: uuid(0x402),
+        title: 'Ana Moreira, do Atendimento N1, tem o perfil. Chamo?',
+        detail: 'Aviso a líder dela antes.',
+        people: [{ name: 'Ana Moreira' }],
+        options: [
+          { id: 'invite', label: 'Chamar e avisar', primary: true },
+          { id: 'skip', label: 'Não nesta vaga', primary: false },
+        ],
+      },
+      {
+        id: uuid(0x403),
+        title: '4 dos 12 melhores pedem acima da faixa',
+        detail: 'Pedem entre R$ 2.600 e R$ 2.900 de fixo.',
+        people: [],
+        options: [
+          { id: 'ask-lead', label: 'Perguntar ao Pedro', primary: false },
+          { id: 'keep', label: 'Manter a faixa', primary: false },
+        ],
+      },
+    ],
+    activity: [
+      {
+        id: uuid(0x501),
+        kind: 'call',
+        summary: 'Ligou para Igor Ramos · 8,0',
+        at: minutesAgo(now, 12),
+        undoable: false,
+      },
+      {
+        id: uuid(0x502),
+        kind: 'schedule',
+        summary: 'Marcou Marina com o Pedro, qua 10h',
+        at: minutesAgo(now, 40),
+        undoable: false,
+      },
+      {
+        id: uuid(0x503),
+        kind: 'filter',
+        summary: 'Tirou 4 que moram fora do Rio',
+        at: minutesAgo(now, 65),
+        undoable: true,
+      },
+      {
+        id: uuid(0x504),
+        kind: 'search',
+        summary: 'Achou 9 SDRs no LinkedIn e convidou 6',
+        at: minutesAgo(now, 26 * 60),
+        undoable: false,
+      },
+    ],
+  }
+
+  const sdrSetup: OpeningSetup = {
+    openingId: exampleIds.sdrOpening,
+    title: 'SDR Júnior',
+    template: 'SDR',
+    draftChanges: 2,
+    stages: [
+      {
+        id: 'screening',
+        name: 'Triagem',
+        detail: 'LinkedIn, Indeed, banco',
+        actor: { type: 'agent', action: 'screen' },
+        uses: [
+          { kind: 'profile', label: 'Perfil da vaga' },
+          { kind: 'note', label: 'tira quem mora fora do Rio' },
+        ],
+        passRule: { current: 'dentro do perfil', options: ['dentro do perfil', 'todas'] },
+      },
+      {
+        id: 'ai-test',
+        name: 'Prova de IA',
+        detail: 'na inscrição',
+        actor: { type: 'agent', action: 'grade' },
+        uses: [
+          { kind: 'assessment', label: 'Mensagem para escola que sumiu' },
+          { kind: 'note', label: '20 min · 3 pedidos à IA' },
+        ],
+        passRule: {
+          current: 'nota 7 ou mais',
+          options: ['nota 6 ou mais', 'nota 7 ou mais', 'nota 8 ou mais'],
+        },
+      },
+      {
+        id: 'whatsapp',
+        name: 'WhatsApp',
+        detail: 'faixa, horário, interesse',
+        actor: { type: 'agent', action: 'message' },
+        uses: [
+          { kind: 'chat', label: 'em nome da Joana' },
+          { kind: 'note', label: 'seg a sex, 9h às 19h' },
+        ],
+        passRule: { current: 'faixa e horário batem', options: ['faixa e horário batem', 'só horário'] },
+      },
+      {
+        id: 'ai-call',
+        name: 'Ligação da IA',
+        detail: '2 ligações curtas',
+        actor: { type: 'agent', action: 'call' },
+        uses: [
+          { kind: 'call', label: 'Diretora que pede desconto' },
+          { kind: 'call', label: 'Coordenadora sem tempo' },
+        ],
+        passRule: {
+          current: 'nota 7 ou mais',
+          options: ['nota 6 ou mais', 'nota 7 ou mais', 'nota 8 ou mais'],
+        },
+      },
+      {
+        id: 'group',
+        name: 'Dinâmica',
+        detail: 'em grupo, por vídeo',
+        actor: { type: 'person', person: recruiter },
+        uses: [{ kind: 'note', label: 'IA marca e manda o resumo antes' }],
+        passRule: { current: 'Joana aprova', options: ['Joana aprova'] },
+      },
+      {
+        id: 'leader',
+        name: 'Conversa com líder',
+        detail: '30 min',
+        actor: { type: 'person', person: salesLead },
+        uses: [{ kind: 'note', label: 'IA marca na agenda e escreve o resumo' }],
+        passRule: { current: 'Pedro decide', options: ['Pedro decide'] },
+      },
+    ],
+    approvals: [
+      { id: 'reject', kind: 'reject_with_feedback', label: 'Reprovar com devolutiva' },
+      { id: 'internal', kind: 'internal_candidate', label: 'Chamar gente da casa' },
+      { id: 'pay', kind: 'pay_outside_range', label: 'Falar de valor fora da faixa' },
+      { id: 'offer', kind: 'offer', label: 'Proposta' },
+    ],
+    profile: {
+      skills: ['Ligação fria', 'CRM no dia a dia', 'Escreve bem no WhatsApp', 'Meta semanal'],
+      pay: { currency: 'BRL', min: 2000, max: null, commission: true },
+      workplace: { mode: 'hybrid', city: 'Rio de Janeiro', days: 'ter a qui' },
+    },
+    test: {
+      done: 25,
+      total: 40,
+      results: [{ label: 'Passariam da ligação', before: '12', after: '10' }],
+      flipped: 3,
+    },
+    changes: [
+      { label: 'Ligação 2 · coordenadora sem tempo', before: null, after: 'nova' },
+      { label: 'Ligação · nota mínima', before: '6', after: '7' },
+    ],
+  }
+
+  const marina: Application = {
+    id: exampleIds.marinaApplication,
+    opening: { id: exampleIds.sdrOpening, title: 'SDR Júnior' },
+    candidate: { name: 'Marina Duarte', headline: 'SDR numa escola de idiomas, 2 anos', city: 'Niterói' },
+    steps: [
+      {
+        stageId: 'screening',
+        name: 'Triagem',
+        status: 'done',
+        result: 'Indeed',
+        detail: dayOffset(now, -13),
+      },
+      { stageId: 'ai-test', name: 'Prova de IA', status: 'done', result: '9,1', detail: '14 min' },
+      { stageId: 'whatsapp', name: 'WhatsApp', status: 'done', result: 'faixa ok', detail: null },
+      { stageId: 'ai-call', name: 'Ligação da IA', status: 'done', result: '8,6', detail: '2 ligações' },
+      { stageId: 'group', name: 'Dinâmica', status: 'done', result: 'Joana aprovou', detail: null },
+      {
+        stageId: 'leader',
+        name: 'Conversa com líder',
+        status: 'current',
+        result: 'Pedro',
+        detail: 'qua 10h',
+      },
+    ],
+    brief: {
+      context: 'Para a conversa de quarta com o Pedro',
+      headline: 'Boa de telefone e contorna preço sem desconto. Falta ver se pergunta quem decide.',
+      facts: [
+        { label: 'Meta no emprego atual', value: '9 de 12 meses' },
+        { label: 'Pede', value: 'R$ 2.000 + comissão no 1º mês' },
+        { label: 'Pode começar', value: '5/jan' },
+      ],
+      questions: [
+        { text: 'Numa venda grande, como você descobre quem assina?', why: 'na ligação ela não perguntou' },
+        { text: 'Conta um "vou pensar" que você virou.', why: 'contornou bem com a diretora fictícia' },
+        { text: 'Como foi bater 60 ligações por dia?', why: 'rotina do time' },
+      ],
+    },
+    evidence: {
+      calls: [
+        {
+          id: uuid(0x601),
+          scenario: 'Diretora que pede desconto',
+          score: 8.6,
+          durationSeconds: 400,
+          recordingUrl: null,
+          checks: [
+            { text: 'Abriu com o motivo em 20 segundos', passed: true },
+            { text: 'Contornou preço sem dar desconto', passed: true },
+            { text: 'Marcou o próximo passo', passed: true },
+            { text: 'Não perguntou quem decide', passed: false },
+          ],
+          criteria: [],
+        },
+        {
+          id: uuid(0x602),
+          scenario: 'Coordenadora sem tempo',
+          score: 8.4,
+          durationSeconds: 215,
+          recordingUrl: null,
+          checks: [],
+          criteria: [
+            { label: 'Foi direto ao ponto', score: 9 },
+            { label: 'Marcou retorno', score: 8 },
+          ],
+        },
+      ],
+      assessment: {
+        name: 'Mensagem para escola que sumiu',
+        score: 9.1,
+        durationMinutes: 14,
+        answer:
+          'Oi, Sônia! Sei que o orçamento de 2027 ainda está fechando. Separei duas coisas para te ajudar a decidir: o resultado de uma escola parecida com a de vocês e uma opção para começar só com o 5º ano. Posso te mandar em 3 minutos de áudio?',
+        conversation: [
+          {
+            role: 'candidate',
+            text: 'Escreve uma mensagem de WhatsApp para uma diretora que sumiu depois da proposta. Tom leve.',
+          },
+          { role: 'ai', text: 'Oi, Sônia! Tudo bem? Passando para saber se conseguiu avaliar a proposta.' },
+          {
+            role: 'candidate',
+            text: 'Está genérica. Me dá 3 jeitos de oferecer algo que caiba no orçamento.',
+          },
+          {
+            role: 'ai',
+            text: '1. Começar com uma série só. 2. Mostrar resultado de escola parecida. 3. Áudio curto.',
+          },
+        ],
+      },
+      messages: [
+        {
+          id: uuid(0x701),
+          channel: 'whatsapp',
+          from: 'agent',
+          onBehalfOf: 'Joana',
+          text: 'Marina, você passou! Agora é uma conversa com o Pedro, que lidera o time. Quarta às 10h funciona?',
+          at: minutesAgo(now, 17 * 60),
+        },
+        {
+          id: uuid(0x702),
+          channel: 'whatsapp',
+          from: 'candidate',
+          onBehalfOf: null,
+          text: 'Funciona! Posso perguntar sobre a comissão?',
+          at: minutesAgo(now, 16 * 60 + 40),
+        },
+        {
+          id: uuid(0x703),
+          channel: 'whatsapp',
+          from: 'agent',
+          onBehalfOf: 'Joana',
+          text: 'Pode sim. Hoje ela vem a partir do segundo mês. Se viesse no primeiro, o fixo de R$ 2.000 funciona?',
+          at: minutesAgo(now, 50),
+        },
+        {
+          id: uuid(0x704),
+          channel: 'whatsapp',
+          from: 'candidate',
+          onBehalfOf: null,
+          text: 'Funciona sim, aí fecha a conta.',
+          at: minutesAgo(now, 49),
+        },
+      ],
+      groupSession: { by: recruiter, outcome: 'approved', notes: 'Puxou a conversa do grupo sem atropelar.' },
+    },
+    allowedActions: ['approve_for_offer', 'reject_with_feedback'],
+  }
+
+  const igor: Application = {
+    ...marina,
+    id: exampleIds.igorApplication,
+    candidate: { name: 'Igor Ramos', headline: 'Vendas por telefone, 1 ano', city: 'Rio de Janeiro' },
+    steps: marina.steps.map((step) =>
+      step.stageId === 'leader' ? { ...step, result: 'Pedro', detail: 'qui 14h' } : step,
+    ),
+    brief: null,
+    evidence: { calls: [], assessment: null, messages: [], groupSession: null },
+  }
+
+  const assessments: AssessmentRow[] = [
+    {
+      id: uuid(0x801),
+      name: 'Mensagem para escola que sumiu',
+      kind: 'ai_writing',
+      size: { unit: 'minutes', value: 20 },
+      openings: ['SDR', 'Closer'],
+      takenLast30Days: 58,
+      averageScore: 7.1,
+      aiCostCents: 4100,
+      check: 'passed',
+    },
+    {
+      id: uuid(0x802),
+      name: 'Ligação para a diretora',
+      kind: 'simulated_call',
+      size: { unit: 'calls', value: 2 },
+      openings: ['SDR'],
+      takenLast30Days: 12,
+      averageScore: 7.6,
+      aiCostCents: 9600,
+      check: 'passed',
+    },
+    {
+      id: uuid(0x803),
+      name: 'Corrigir a IA do WhatsApp',
+      kind: 'ai_instructions',
+      size: { unit: 'tests', value: 3 },
+      openings: ['SDR', 'Closer'],
+      takenLast30Days: 9,
+      averageScore: 6.4,
+      aiCostCents: 2800,
+      check: 'passed',
+    },
+    {
+      id: uuid(0x804),
+      name: 'Estoque de livros',
+      kind: 'code',
+      size: { unit: 'minutes', value: 60 },
+      openings: ['Dev Pleno'],
+      takenLast30Days: 4,
+      averageScore: 6.8,
+      aiCostCents: 5200,
+      check: 'passed',
+    },
+    {
+      id: uuid(0x805),
+      name: 'Painel de leitura',
+      kind: 'data',
+      size: { unit: 'minutes', value: 45 },
+      openings: ['Analista de Dados'],
+      takenLast30Days: 0,
+      averageScore: null,
+      aiCostCents: null,
+      check: 'reference_failed',
+    },
+  ]
+
+  return {
+    rows,
+    draftRows,
+    closedCount: 23,
+    metrics: { averageDaysToOffer: 18, applicationsThisMonth: 1240, onTime: 3 },
+    openings: [sdrOpening],
+    setups: [sdrSetup],
+    applications: [marina, igor],
+    assessments,
+  }
+}

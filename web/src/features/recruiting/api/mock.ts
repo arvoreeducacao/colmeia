@@ -1,0 +1,151 @@
+import { ApiError } from '../../../api/fetch-json.js'
+import type { RecruitingClient } from './client.js'
+import { buildExampleData, type ExampleData } from './example-data.js'
+import type { Application, OpeningDetail, OpeningRow, OpeningSetup } from './schemas.js'
+
+const clone = <T>(value: T): T => structuredClone(value)
+
+function detailFromRow(row: OpeningRow, openedAt: string): OpeningDetail {
+  return {
+    id: row.id,
+    title: row.title,
+    team: row.team,
+    status: 'open',
+    manager: row.manager,
+    pay: null,
+    openedAt,
+    publicSlug: null,
+    goal: {
+      target: row.goal.target,
+      reached: row.goal.reached,
+      stageName: row.goal.stageName,
+      dueDate: row.dueDate,
+      owner: row.manager,
+      candidates: [],
+    },
+    stages: row.funnel.map((step, index) => ({
+      id: step.stageId,
+      name: step.name,
+      count: step.count,
+      actor:
+        index === row.funnel.length - 1
+          ? { type: 'person' as const, person: row.manager }
+          : { type: 'agent' as const, action: index === 0 ? ('screen' as const) : ('grade' as const) },
+      now: { highlight: null, detail: null },
+      passRule:
+        index === row.funnel.length - 1 ? `${row.manager.name.split(' ')[0]} decide` : 'nota 7 ou mais',
+    })),
+    exits: { total: 0, withFeedback: 0, feedbackWaiting: 0 },
+    decisions: [],
+    activity: [],
+  }
+}
+
+function setupFromDetail(detail: OpeningDetail): OpeningSetup {
+  return {
+    openingId: detail.id,
+    title: detail.title,
+    template: null,
+    draftChanges: null,
+    stages: detail.stages.map((stage) => ({
+      id: stage.id,
+      name: stage.name,
+      detail: null,
+      actor: stage.actor,
+      uses: [],
+      passRule: { current: stage.passRule, options: [stage.passRule] },
+    })),
+    approvals: [],
+    profile: { skills: [], pay: detail.pay, workplace: { mode: 'hybrid', city: null, days: null } },
+    test: null,
+    changes: [],
+  }
+}
+
+export type MockRecruitingClient = RecruitingClient & {
+  requests: { openingId: string; text: string }[]
+  decisions: { decisionId: string; optionId: string }[]
+}
+
+export function createMockRecruitingClient(
+  options: { now?: () => Date; data?: ExampleData } = {},
+): MockRecruitingClient {
+  const now = options.now ?? (() => new Date())
+  const data = clone(options.data ?? buildExampleData(now()))
+  const requests: MockRecruitingClient['requests'] = []
+  const decisions: MockRecruitingClient['decisions'] = []
+  const allRows = [...data.rows, ...data.draftRows]
+
+  const opening = (openingId: string): OpeningDetail => {
+    const existing = data.openings.find((o) => o.id === openingId)
+    if (existing) return existing
+    const row = allRows.find((r) => r.id === openingId)
+    if (!row) throw new ApiError(404, `/openings/${openingId}`)
+    const detail = detailFromRow(row, new Date(now().getTime() - 7 * 86_400_000).toISOString())
+    data.openings.push(detail)
+    return detail
+  }
+
+  const application = (applicationId: string): Application => {
+    const found = data.applications.find((a) => a.id === applicationId)
+    if (!found) throw new ApiError(404, `/applications/${applicationId}`)
+    return found
+  }
+
+  const closeApplication = (applicationId: string, outcome: 'done' | 'failed') => {
+    const found = application(applicationId)
+    found.steps = found.steps.map((step) => (step.status === 'current' ? { ...step, status: outcome } : step))
+    found.allowedActions = []
+  }
+
+  return {
+    requests,
+    decisions,
+    async listOpenings(status) {
+      const openings = status === 'open' ? data.rows : status === 'draft' ? data.draftRows : []
+      return clone({
+        counts: { open: data.rows.length, draft: data.draftRows.length, closed: data.closedCount },
+        metrics: data.metrics,
+        openings,
+      })
+    },
+    async getOpening(openingId) {
+      return clone(opening(openingId))
+    },
+    async getOpeningSetup(openingId) {
+      const setup = data.setups.find((s) => s.openingId === openingId)
+      return clone(setup ?? setupFromDetail(opening(openingId)))
+    },
+    async decide(decisionId, optionId) {
+      const owner = data.openings.find((o) => o.decisions.some((d) => d.id === decisionId))
+      if (!owner) throw new ApiError(404, `/decisions/${decisionId}`)
+      const decision = owner.decisions.find((d) => d.id === decisionId)
+      if (!decision?.options.some((o) => o.id === optionId)) {
+        throw new ApiError(422, `/decisions/${decisionId}`)
+      }
+      owner.decisions = owner.decisions.filter((d) => d.id !== decisionId)
+      decisions.push({ decisionId, optionId })
+    },
+    async undoActivity(activityId) {
+      const owner = data.openings.find((o) => o.activity.some((a) => a.id === activityId && a.undoable))
+      if (!owner) throw new ApiError(404, `/activities/${activityId}`)
+      owner.activity = owner.activity.filter((a) => a.id !== activityId)
+    },
+    async askAgent(openingId, text) {
+      opening(openingId)
+      requests.push({ openingId, text })
+    },
+    async getApplication(applicationId) {
+      return clone(application(applicationId))
+    },
+    async approveForOffer(applicationId) {
+      closeApplication(applicationId, 'done')
+    },
+    async rejectWithFeedback(applicationId) {
+      closeApplication(applicationId, 'failed')
+    },
+    async listAssessments() {
+      return clone(data.assessments)
+    },
+  }
+}
