@@ -1,5 +1,6 @@
-import { Door, MagnifyingGlass, MapTrifold } from '@phosphor-icons/react'
+import { CaretRight, Door, MagnifyingGlass, MapTrifold } from '@phosphor-icons/react'
 import { useState } from 'react'
+import { Link } from 'react-router'
 import type { OfficeMap } from '../../../../src/org/office.js'
 import { useResource } from '../../api/use-resource.js'
 import { interpolate, plural } from '../../i18n/format.js'
@@ -31,7 +32,7 @@ function resultSelection(result: OfficeResult): OfficeSelection {
     : { kind: 'room', id: result.room.id }
 }
 
-function ResultItem({
+export function ResultItem({
   result,
   pressed,
   onPick,
@@ -57,7 +58,7 @@ function ResultItem({
             : [text.room, roomDetails(result.room), result.floor.name].join(' · '),
         ]
   return (
-    <li>
+    <li className="office-row">
       <button type="button" className="office-item" aria-pressed={pressed} onClick={() => onPick(result)}>
         {result.kind === 'person' ? (
           <Avatar name={result.person.name} size="sm" />
@@ -71,6 +72,16 @@ function ResultItem({
           <small>{details}</small>
         </span>
       </button>
+      {result.kind === 'person' ? (
+        <Link
+          className="office-go"
+          to={`/people/${result.person.id}`}
+          aria-label={interpolate(text.openPerson, { name })}
+          title={interpolate(text.openPerson, { name })}
+        >
+          <CaretRight aria-hidden="true" />
+        </Link>
+      ) : null}
     </li>
   )
 }

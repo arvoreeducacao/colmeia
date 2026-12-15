@@ -1,3 +1,4 @@
+import { Link } from 'react-router'
 import type { ChartArea, ChartPerson, OrgChart } from '../../../../src/org/chart.js'
 import { plural } from '../../i18n/format.js'
 import { Avatar } from '../../ui/avatar.js'
@@ -11,7 +12,9 @@ function PersonRow({ person, lead }: { person: ChartPerson; lead: boolean }) {
   return (
     <div className="org-row">
       <Avatar name={person.name} size="sm" />
-      <span className="org-row-name">{person.name}</span>
+      <Link className="org-row-name" to={`/people/${person.id}`}>
+        {person.name}
+      </Link>
       {person.positionTitle ? <span className="e-muted">{person.positionTitle}</span> : null}
       {lead ? <span className="e-chip">{text.leads}</span> : null}
       {person.arriving ? <span className="e-chip">{arrivalLabel(person)}</span> : null}

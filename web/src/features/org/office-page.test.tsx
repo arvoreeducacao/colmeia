@@ -1,4 +1,5 @@
 import { renderToStaticMarkup } from 'react-dom/server'
+import { MemoryRouter } from 'react-router'
 import { describe, expect, it } from 'vitest'
 import { exampleOrg, examplePeopleIds } from '../../../../src/org/fixtures.js'
 import { buildOfficeMap, type OfficeMap } from '../../../../src/org/office.js'
@@ -7,7 +8,7 @@ import { renderSignedIn } from '../../app/test-render.js'
 import { fixtureSession } from '../../session/fixture-session.js'
 import { feature } from './feature.js'
 import { FloorPlan, planSummary, roomDetails } from './floor-plan.js'
-import { OfficeContent } from './office-page.js'
+import { OfficeContent, ResultItem } from './office-page.js'
 import { findSeat, floorStats, searchOffice } from './office-search.js'
 
 const map = buildOfficeMap({
@@ -129,6 +130,23 @@ describe('office page', () => {
 
   it('says so when there is no floor yet', () => {
     expect(page({ floors: [], seated: 0, headcount: 0 })).toContain('Nenhum andar cadastrado ainda')
+  })
+
+  it('links a person found in the search to their page, and a room to nothing', () => {
+    const item = (query: string) => {
+      const [result] = searchOffice(map, query)
+      if (!result) throw new Error(`nothing found for ${query}`)
+      return renderToStaticMarkup(
+        <MemoryRouter>
+          <ResultItem result={result} pressed={false} onPick={() => undefined} />
+        </MemoryRouter>,
+      )
+    }
+    const person = item('seixas')
+    expect(person).toContain(
+      `<a class="office-go" aria-label="Abrir a página de Lara Seixas" title="Abrir a página de Lara Seixas" href="/people/${id('lara')}"`,
+    )
+    expect(item('favo')).not.toContain('office-go')
   })
 
   it('is in the menu at Escritório e salas', () => {

@@ -75,6 +75,20 @@
   min-width: 0;
 }
 
+.org-link {
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.org-link:hover {
+  border-color: var(--muted);
+}
+
+.org-link:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
 .org-node b {
   display: block;
   font-weight: 540;
@@ -325,6 +339,18 @@
 
 .org-row-name {
   font-weight: 520;
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.org-row-name:hover {
+  text-decoration: underline;
+}
+
+.org-row-name:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+  border-radius: 4px;
 }
 
 @media (max-width: 900px) {

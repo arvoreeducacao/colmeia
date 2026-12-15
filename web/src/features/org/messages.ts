@@ -43,6 +43,7 @@ export const messages = {
     seats: { zero: 'sem lugares', one: '{count} lugar', other: '{count} lugares' },
     room: 'sala',
     desk: 'mesa {label}',
+    openPerson: 'Abrir a página de {name}',
     deskTitle: 'Mesa {label}',
     freeDesk: 'livre',
     seatPill: '{name} · mesa {label}',
