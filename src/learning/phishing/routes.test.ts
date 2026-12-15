@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
+import { securityTrackId } from '../curriculum/index.js'
 import { createLearningModule } from '../index.js'
+import { InMemoryLearningRepository } from '../repository.js'
 import { asViewer, employee, ids, memoryPeople, memoryTimeline, peopleTeam, person } from '../testing.js'
 import type { OutboundEmail } from './send-provider.js'
 
@@ -133,5 +135,30 @@ describe('phishing routes', () => {
     expect(
       (await learning.publicRoutes.request('/aaaaaaaaaaaaaaaaaaaa/submit', { method: 'POST' })).status,
     ).toBe(404)
+  })
+
+  it('reads the Security track completions the learning module records', async () => {
+    const repository = new InMemoryLearningRepository()
+    await repository.addTrackCompletion({
+      id: 'done-1',
+      personId: ids.bruno,
+      trackId: securityTrackId,
+      completedAt: '2026-12-01T12:00:00.000Z',
+    })
+    await repository.addTrackCompletion({
+      id: 'done-2',
+      personId: ids.peopleLead,
+      trackId: 'welcome',
+      completedAt: '2026-12-01T12:00:00.000Z',
+    })
+    const learning = createLearningModule({
+      people: memoryPeople([person(ids.peopleLead, 'Lia Fontes'), person(ids.bruno, 'Bruno Tavares')]),
+      timeline: memoryTimeline(),
+      repository,
+    })
+    const board = await (await asViewer(learning.routes, peopleTeam).request('/phishing')).json()
+    expect(board.securityTrained).toBe(1)
+    expect(await repository.listTrackCompletions(securityTrackId)).toHaveLength(1)
+    expect(await repository.listTrackCompletions()).toHaveLength(2)
   })
 })

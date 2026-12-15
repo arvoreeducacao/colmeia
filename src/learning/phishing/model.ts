@@ -7,6 +7,7 @@ export type CampaignAudience =
   | { kind: 'teams'; teamIds: string[] }
   | { kind: 'positions'; positionIds: string[] }
   | { kind: 'people'; personIds: string[] }
+  | { kind: 'security_trained' }
 
 export type Campaign = {
   id: string

@@ -17,6 +17,7 @@ import {
   defaultPlan,
   errorCode,
   PhishingRequestError,
+  phishingBoardSchema,
   runCampaignAction,
   saveCampaign,
   sendTest,
@@ -188,6 +189,24 @@ describe('campaign editor', () => {
     expect(daysPhrase([6, 2, 4])).toBe('em terça, quinta e sábado')
     expect(planShort({ ...defaultPlan, emailsPerPerson: 2, gapDays: 1 })).toBe('2 e-mails, 1 dia entre eles')
     expect(withOption([1, 3], 2)).toEqual([1, 2, 3])
+  })
+
+  it('offers the people who completed the Security track as an audience, with today count', () => {
+    const html = renderToStaticMarkup(
+      <CampaignEditor
+        board={phishingExample}
+        campaign={exampleDraft ? { ...exampleDraft, audience: { kind: 'security_trained' } } : null}
+        onSaved={() => {}}
+        onCancel={() => {}}
+      />,
+    )
+    expect(html).toMatch(/type="radio"[^>]*checked=""[^>]*\/>Concluíram Segurança/)
+    expect(html).toContain('Hoje, 18 pessoas ativas concluíram a trilha de Segurança.')
+    expect(editor()).toContain('Concluíram Segurança')
+    expect(audienceSummary({ kind: 'security_trained' }, phishingExample)).toBe(
+      'Quem concluiu a trilha de Segurança',
+    )
+    expect(phishingBoardSchema.parse(phishingExample).securityTrained).toBe(18)
   })
 
   it('names the audience with the teams and positions on the board', () => {

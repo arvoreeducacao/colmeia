@@ -94,6 +94,13 @@ export const phishingMessages = {
       teams: 'Times',
       positions: 'Cargos',
       people: 'Pessoas escolhidas',
+      security_trained: 'Concluíram Segurança',
+      trainedLong: 'Quem concluiu a trilha de Segurança',
+      trained: {
+        zero: 'Ninguém ativo concluiu a trilha de Segurança ainda.',
+        one: 'Hoje, {count} pessoa ativa concluiu a trilha de Segurança.',
+        other: 'Hoje, {count} pessoas ativas concluíram a trilha de Segurança.',
+      },
       noTeams: 'Nenhum time cadastrado.',
       noPositions: 'Nenhum cargo cadastrado.',
     },

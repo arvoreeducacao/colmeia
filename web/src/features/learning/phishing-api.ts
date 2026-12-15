@@ -20,6 +20,7 @@ const audience = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('teams'), teamIds: z.array(z.string()) }),
   z.object({ kind: z.literal('positions'), positionIds: z.array(z.string()) }),
   z.object({ kind: z.literal('people'), personIds: z.array(z.string()) }),
+  z.object({ kind: z.literal('security_trained') }),
 ])
 export type CampaignAudience = z.infer<typeof audience>
 
@@ -76,6 +77,7 @@ export const phishingBoardSchema = z.object({
   campaigns: z.array(campaign),
   teams: z.array(z.object({ id: z.string(), name: z.string() })),
   positions: z.array(z.object({ id: z.string(), title: z.string() })),
+  securityTrained: z.number(),
 })
 export type PhishingBoard = z.infer<typeof phishingBoardSchema>
 export type ScenarioView = PhishingBoard['scenarios'][number]

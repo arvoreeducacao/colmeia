@@ -51,6 +51,7 @@ export type PhishingBoard = {
   campaigns: CampaignView[]
   teams: { id: string; name: string }[]
   positions: { id: string; title: string }[]
+  securityTrained: number
 }
 
 export type CampaignInput = {
@@ -78,6 +79,7 @@ function audienceOf(input: CampaignAudience): CampaignAudience {
   if (input.kind === 'teams') return { kind: 'teams', teamIds: uniqueIds(input.teamIds) }
   if (input.kind === 'positions') return { kind: 'positions', positionIds: uniqueIds(input.positionIds) }
   if (input.kind === 'people') return { kind: 'people', personIds: uniqueIds(input.personIds) }
+  if (input.kind === 'security_trained') return { kind: 'security_trained' }
   return { kind: 'everyone' }
 }
 
@@ -101,6 +103,7 @@ export class PhishingService {
       newId?: () => string
       newToken?: () => string
       random?: () => number
+      completedTrack?: (trackId: string) => Promise<string[]>
     },
   ) {}
 
@@ -136,6 +139,17 @@ export class PhishingService {
 
   private link(token: string) {
     return `${this.deps.config.publicUrl.replace(/\/$/, '')}/public/phishing/${encodeURIComponent(token)}`
+  }
+
+  private async reachable(): Promise<Person[]> {
+    return (await this.deps.people.listPeople()).filter(
+      (person) => person.status === 'active' && Boolean(person.workEmail) && this.allowed(person.workEmail),
+    )
+  }
+
+  private async securityTrained(people: Person[]): Promise<Person[]> {
+    const done = new Set((await this.deps.completedTrack?.(this.deps.securityTrackId)) ?? [])
+    return people.filter((person) => done.has(person.id))
   }
 
   async board(viewer: Viewer): Promise<PhishingBoard> {
@@ -174,6 +188,7 @@ export class PhishingService {
       positions: (await (this.deps.people.listPositions?.() ?? Promise.resolve([])))
         .map((position) => ({ id: position.id, title: position.title }))
         .sort((a, b) => a.title.localeCompare(b.title, 'pt-BR')),
+      securityTrained: (await this.securityTrained(await this.reachable())).length,
     }
   }
 
@@ -220,11 +235,10 @@ export class PhishingService {
   }
 
   private async audience(campaign: Campaign): Promise<Person[]> {
-    const people = (await this.deps.people.listPeople()).filter(
-      (person) => person.status === 'active' && Boolean(person.workEmail) && this.allowed(person.workEmail),
-    )
+    const people = await this.reachable()
     const audience = campaign.audience
     if (audience.kind === 'everyone') return people
+    if (audience.kind === 'security_trained') return this.securityTrained(people)
     if (audience.kind === 'teams') {
       const wanted = new Set(audience.teamIds)
       return people.filter((person) => person.teamId !== null && wanted.has(person.teamId))
