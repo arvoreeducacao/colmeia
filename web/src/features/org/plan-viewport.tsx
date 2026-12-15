@@ -55,7 +55,15 @@ function midpoint(points: Point[]): Point {
   return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }
 }
 
-export function PlanViewport({ label, children }: { label: string; children: ReactNode }) {
+export function PlanViewport({
+  label,
+  overlay,
+  children,
+}: {
+  label: string
+  overlay?: ReactNode
+  children: ReactNode
+}) {
   const [zoom, setZoom] = useState(fitZoom)
   const scroller = useRef<HTMLElement>(null)
   const current = useRef(zoom)
@@ -67,7 +75,8 @@ export function PlanViewport({ label, children }: { label: string; children: Rea
     const previous = current.current
     if (next === previous) return
     const element = scroller.current
-    const point = at ?? (element ? { x: element.clientWidth / 2, y: element.clientHeight / 2 } : { x: 0, y: 0 })
+    const point =
+      at ?? (element ? { x: element.clientWidth / 2, y: element.clientHeight / 2 } : { x: 0, y: 0 })
     anchor.current = { ...point, ratio: next / previous }
     current.current = next
     setZoom(next)
@@ -134,7 +143,7 @@ export function PlanViewport({ label, children }: { label: string; children: Rea
   }
 
   return (
-    <div className="plan-viewport">
+    <div className={overlay ? 'plan-viewport has-overlay' : 'plan-viewport'}>
       <section
         ref={scroller}
         className="office-plan"
@@ -151,6 +160,7 @@ export function PlanViewport({ label, children }: { label: string; children: Rea
           {children}
         </div>
       </section>
+      {overlay}
       <fieldset className="plan-zoom-tools">
         <legend className="e-visually-hidden">{text.label}</legend>
         <button

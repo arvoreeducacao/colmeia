@@ -109,8 +109,17 @@ describe('floor plan', () => {
 })
 
 describe('office page', () => {
-  const page = (data: OfficeMap = map, viewerId?: string) =>
-    renderToStaticMarkup(<OfficeContent map={data} viewerId={viewerId} />)
+  const page = (data: OfficeMap = map, viewerId?: string, present = true) =>
+    renderToStaticMarkup(
+      <MemoryRouter>
+        <OfficeContent
+          map={data}
+          viewer={
+            viewerId ? { person: { id: viewerId, name: 'Pessoa', teamName: null }, present } : undefined
+          }
+        />
+      </MemoryRouter>,
+    )
 
   it('opens on the floor where the viewer sits', () => {
     expect(page(map, id('marta'))).toContain('aria-pressed="true">4º andar</button>')
@@ -130,7 +139,41 @@ describe('office page', () => {
     const html = page()
     expect(html).toContain('mesa livre')
     expect(html).toContain('mesa ocupada')
-    expect(html).toContain('achado na busca')
+    expect(html).toContain('mesa reservada')
+    expect(html).toContain('selecionada')
+    expect(html).not.toContain('sua mesa</li>')
+    expect(page(map, id('jorge'))).toContain('sua mesa</li>')
+  })
+
+  it('shows my desk in the side panel with a way to leave it', () => {
+    const html = page(map, id('marta'))
+    expect(html).toContain('Sua mesa</h2>')
+    expect(html).toContain('Mesa 25 · 4º andar')
+    expect(html).toContain('Mostrar na planta')
+    expect(html).toContain('Sair da minha mesa')
+  })
+
+  it('tells a person without a desk how to pick one, and waits for the first day of a new hire', () => {
+    const none = page(map, id('murilo'))
+    expect(none).toContain('Você ainda não tem mesa')
+    expect(none).toContain('Escolha uma mesa livre na planta e toque em Sentar aqui.')
+    const early = page(map, id('murilo'), false)
+    expect(early).toContain('Você escolhe a sua mesa a partir do seu primeiro dia.')
+    expect(early).not.toContain('Sair da minha mesa')
+  })
+
+  it('turns every desk into a button named with its state, one tab stop per floor', () => {
+    const html = page(map, id('marta'))
+    expect(html).toContain('role="group"')
+    expect(html).toContain('aria-label="Mesa 25, sua mesa"')
+    expect(html).toContain('aria-label="Mesa 5, livre"')
+    expect(html).toContain('aria-label="Mesa 26, ocupada por Joana Prates"')
+    expect(html).toContain('aria-label="Mesa 30, reservada: Visitantes. Não fica livre para escolher"')
+    expect(html).toContain('aria-label="Mesa 18, guardada para quem está chegando"')
+    expect(html.match(/class="plan-pick-desk"[^>]*tabindex="0"/g)).toHaveLength(1)
+    expect(html).toMatch(/aria-label="Mesa 25, sua mesa" aria-pressed="false" tabindex="0"/)
+    expect(html).toContain('class="plan-desk is-taken is-mine"')
+    expect(html).toContain('passe de uma mesa para outra com as setas')
   })
 
   it('says so when there is no floor yet', () => {

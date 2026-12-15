@@ -1,6 +1,5 @@
 import { CalendarBlank } from '@phosphor-icons/react'
 import { formatCalendarDate } from '../../i18n/format.js'
-import { useSession } from '../../session/session-context.js'
 import { PageHeader } from '../../shell/page-header.js'
 import { ButtonLink } from '../../ui/button.js'
 import { ResourceView } from '../../ui/resource-view.js'
@@ -14,7 +13,6 @@ const t = messages.clock
 const refreshMs = 60_000
 
 export function TimeClockPage() {
-  const session = useSession()
   const { resource } = useReloadable(() => loadClock, refreshMs)
   return (
     <>
@@ -39,7 +37,7 @@ export function TimeClockPage() {
             {(clock) => <TimeClockPanel clock={clock} />}
           </ResourceView>
         </div>
-        <DeskPanel personId={session.person.id} />
+        <DeskPanel />
       </div>
     </>
   )
