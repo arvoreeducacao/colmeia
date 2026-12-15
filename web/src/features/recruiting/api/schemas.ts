@@ -245,3 +245,17 @@ export const assessmentRowSchema = z.object({
 })
 export type AssessmentRow = z.infer<typeof assessmentRowSchema>
 export const assessmentsListSchema = z.object({ assessments: z.array(assessmentRowSchema) })
+
+export const guidanceMaxLength = 4000
+export const guidanceEntrySchema = z
+  .object({
+    body: z.string().min(1).max(guidanceMaxLength),
+    updatedBy: personRefSchema.nullable(),
+    updatedAt: z.iso.datetime(),
+  })
+  .nullable()
+export type GuidanceEntry = z.infer<typeof guidanceEntrySchema>
+export const companyGuidanceSchema = z.object({ company: guidanceEntrySchema })
+export type CompanyGuidance = z.infer<typeof companyGuidanceSchema>
+export const openingGuidanceSchema = z.object({ company: guidanceEntrySchema, opening: guidanceEntrySchema })
+export type OpeningGuidance = z.infer<typeof openingGuidanceSchema>

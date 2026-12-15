@@ -2,6 +2,7 @@ import { formatRelativeTime } from '../format.js'
 import type {
   Application,
   AssessmentRow,
+  GuidanceEntry,
   OpeningDetail,
   OpeningRow,
   OpeningSetup,
@@ -44,6 +45,7 @@ export type ExampleData = {
   setups: OpeningSetup[]
   applications: Application[]
   assessments: AssessmentRow[]
+  guidance: { company: GuidanceEntry; openings: Record<string, GuidanceEntry> }
 }
 
 export function buildExampleData(now: Date): ExampleData {
@@ -580,5 +582,19 @@ export function buildExampleData(now: Date): ExampleData {
     setups: [sdrSetup],
     applications: [marina, igor],
     assessments,
+    guidance: {
+      company: {
+        body: 'Leia a trajetória pelo que a pessoa fez, não pelo nome da faculdade ou da empresa. Experiência fora do mercado formal conta como experiência.',
+        updatedBy: recruiter,
+        updatedAt: minutesAgo(now, 60 * 24 * 12),
+      },
+      openings: {
+        [exampleIds.sdrOpening]: {
+          body: 'Atendimento em escola, loja ou telemarketing conta tanto quanto vendas para empresas.',
+          updatedBy: recruiter,
+          updatedAt: minutesAgo(now, 60 * 26),
+        },
+      },
+    },
   }
 }

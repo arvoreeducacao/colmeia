@@ -3,6 +3,7 @@ import { useCallback } from 'react'
 import type { Feature } from '../../app/feature.js'
 import { ApplicationPage } from './application-page.js'
 import { AssessmentsPage } from './assessments-page.js'
+import { SettingsPage } from './guidance.js'
 import { OpeningPage } from './opening-page.js'
 import { OpeningsPage } from './openings-page.js'
 import { useRecruiting } from './recruiting-context.js'
@@ -20,6 +21,7 @@ export const feature: Feature = {
   id: 'recruiting',
   routes: [
     { path: 'openings', element: <OpeningsPage /> },
+    { path: 'openings/settings', element: <SettingsPage /> },
     { path: 'openings/:openingId', element: <OpeningPage /> },
     { path: 'openings/:openingId/setup', element: <SetupPage /> },
     { path: 'openings/:openingId/applications/:applicationId', element: <ApplicationPage /> },

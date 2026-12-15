@@ -98,3 +98,11 @@ describe('openings list', () => {
     expect(render()).toContain('dados de exemplo')
   })
 })
+
+describe('openings page settings', () => {
+  it('links the recruiting settings from the header', () => {
+    expect(render()).toMatch(
+      /<a class="e-btn e-btn-default e-btn-sm" href="\/openings\/settings"[^>]*>.*Configurações<\/a>/,
+    )
+  })
+})

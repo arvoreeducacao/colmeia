@@ -1,7 +1,14 @@
 import { ApiError } from '../../../api/fetch-json.js'
 import type { RecruitingClient } from './client.js'
-import { buildExampleData, type ExampleData } from './example-data.js'
-import type { Application, OpeningDetail, OpeningRow, OpeningSetup } from './schemas.js'
+import { buildExampleData, type ExampleData, examplePeople } from './example-data.js'
+import {
+  type Application,
+  type GuidanceEntry,
+  guidanceMaxLength,
+  type OpeningDetail,
+  type OpeningRow,
+  type OpeningSetup,
+} from './schemas.js'
 
 const clone = <T>(value: T): T => structuredClone(value)
 
@@ -110,6 +117,19 @@ export function createMockRecruitingClient(
     return found
   }
 
+  const guidanceEntry = (body: string): GuidanceEntry => {
+    const trimmed = body.trim()
+    if (trimmed.length > guidanceMaxLength) throw new ApiError(400, '/guidance')
+    return trimmed
+      ? { body: trimmed, updatedBy: examplePeople.recruiter, updatedAt: now().toISOString() }
+      : null
+  }
+
+  const openingGuidance = (openingId: string) => ({
+    company: data.guidance.company,
+    opening: data.guidance.openings[opening(openingId).id] ?? null,
+  })
+
   const closeApplication = (applicationId: string, outcome: 'done' | 'failed') => {
     const found = application(applicationId)
     found.steps = found.steps.map((step) => (step.status === 'current' ? { ...step, status: outcome } : step))
@@ -203,6 +223,20 @@ export function createMockRecruitingClient(
       found.changes = []
       found.test = null
       return clone(found)
+    },
+    async getCompanyGuidance() {
+      return clone({ company: data.guidance.company })
+    },
+    async setCompanyGuidance(body) {
+      data.guidance.company = guidanceEntry(body)
+      return clone({ company: data.guidance.company })
+    },
+    async getOpeningGuidance(openingId) {
+      return clone(openingGuidance(openingId))
+    },
+    async setOpeningGuidance(openingId, body) {
+      data.guidance.openings[opening(openingId).id] = guidanceEntry(body)
+      return clone(openingGuidance(openingId))
     },
   }
 }

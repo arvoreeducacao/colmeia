@@ -6,7 +6,9 @@ import { createMockRecruitingClient } from './mock.js'
 import {
   applicationSchema,
   assessmentRowSchema,
+  companyGuidanceSchema,
   openingDetailSchema,
+  openingGuidanceSchema,
   openingRowSchema,
   openingSetupSchema,
 } from './schemas.js'
@@ -24,6 +26,10 @@ describe('example data', () => {
     for (const setup of data.setups) openingSetupSchema.parse(setup)
     for (const application of data.applications) applicationSchema.parse(application)
     for (const assessment of data.assessments) assessmentRowSchema.parse(assessment)
+    companyGuidanceSchema.parse({ company: data.guidance.company })
+    for (const opening of Object.values(data.guidance.openings)) {
+      openingGuidanceSchema.parse({ company: data.guidance.company, opening })
+    }
   })
 })
 
@@ -98,6 +104,40 @@ describe('http recruiting client setup writes', () => {
   it('rejects a setup response that breaks the schema', async () => {
     const fetchFn = vi.fn(async () => jsonResponse({ openingId: 'nope' }))
     await expect(createHttpRecruitingClient(fetchFn).publishOpeningSetup('o')).rejects.toThrow()
+  })
+})
+
+describe('http recruiting client guidance', () => {
+  it('reads and writes the company and opening guidance with PUT', async () => {
+    const { company, openings } = buildExampleData(now).guidance
+    const opening = openings[exampleIds.sdrOpening] ?? null
+    const fetchFn = vi.fn(async (path: string) =>
+      jsonResponse(path.includes('/openings/') ? { company, opening } : { company }),
+    )
+    const client = createHttpRecruitingClient(fetchFn as unknown as typeof fetch, '/base')
+    expect((await client.getCompanyGuidance()).company?.body).toBe(company?.body)
+    expect((await client.setCompanyGuidance('Texto novo')).company?.updatedBy?.name).toBe('Joana Ribeiro')
+    expect((await client.getOpeningGuidance('o/1')).opening?.body).toBe(opening?.body)
+    await client.setOpeningGuidance('o/1', '')
+    const calls = fetchFn.mock.calls as unknown as [string, RequestInit][]
+    expect(calls.map(([path, init]) => `${init.method ?? 'GET'} ${path}`)).toEqual([
+      'GET /base/guidance',
+      'PUT /base/guidance',
+      'GET /base/openings/o%2F1/guidance',
+      'PUT /base/openings/o%2F1/guidance',
+    ])
+    expect(JSON.parse(String(calls[1]?.[1].body))).toEqual({ body: 'Texto novo' })
+    expect(JSON.parse(String(calls[3]?.[1].body))).toEqual({ body: '' })
+  })
+
+  it('reads a missing guidance as null and rejects a broken one', async () => {
+    const empty = vi.fn(async () => jsonResponse({ company: null, opening: null }))
+    expect(await createHttpRecruitingClient(empty).getOpeningGuidance('o')).toEqual({
+      company: null,
+      opening: null,
+    })
+    const broken = vi.fn(async () => jsonResponse({ company: { body: '' } }))
+    await expect(createHttpRecruitingClient(broken).getCompanyGuidance()).rejects.toThrow()
   })
 })
 
@@ -225,5 +265,19 @@ describe('mock recruiting client', () => {
     await expect(mock.publishOpeningSetup(exampleIds.sdrOpening)).rejects.toMatchObject({ status: 409 })
     await expect(mock.testOpeningSetup(exampleIds.sdrOpening, 40)).rejects.toMatchObject({ status: 409 })
     expect((await mock.getOpeningSetup(exampleIds.sdrOpening)).draftChanges).toBeNull()
+  })
+
+  it('saves, trims and clears the guidance', async () => {
+    const mock = client()
+    const saved = await mock.setOpeningGuidance(exampleIds.sdrOpening, '  Conta atendimento em escola.  ')
+    expect(saved.opening).toMatchObject({
+      body: 'Conta atendimento em escola.',
+      updatedBy: { name: 'Joana Ribeiro' },
+    })
+    expect(saved.company?.body).toContain('trajetória')
+    expect((await mock.setCompanyGuidance('   ')).company).toBeNull()
+    expect((await mock.getOpeningGuidance(exampleIds.sdrOpening)).company).toBeNull()
+    expect((await mock.getOpeningGuidance(exampleIds.engineeringOpening)).opening).toBeNull()
+    await expect(mock.getOpeningGuidance('missing')).rejects.toBeInstanceOf(ApiError)
   })
 })

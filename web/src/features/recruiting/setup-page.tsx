@@ -13,7 +13,7 @@ import {
   Users,
   XCircle,
 } from '@phosphor-icons/react'
-import { useCallback, useEffect, useId, useState } from 'react'
+import { type ReactNode, useCallback, useEffect, useId, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { ApiError } from '../../api/fetch-json.js'
 import { interpolate, plural } from '../../i18n/format.js'
@@ -24,6 +24,7 @@ import { Select } from '../../ui/select.js'
 import { setupTestSample } from './api/client.js'
 import type { OpeningSetup } from './api/schemas.js'
 import { formatPay } from './format.js'
+import { OpeningGuidance } from './guidance.js'
 import { messages } from './messages.js'
 import { Actor } from './opening-page.js'
 import { AgentMark, ExampleDataTag, Loading, LoadError, useRecruiting } from './recruiting-context.js'
@@ -312,6 +313,7 @@ export function SetupView({
   failed = false,
   outcome = null,
   initialConfirming = false,
+  guidance = null,
   onPassRule,
   onTest,
   onPublish,
@@ -321,6 +323,7 @@ export function SetupView({
   failed?: boolean
   outcome?: SetupOutcome | null
   initialConfirming?: boolean
+  guidance?: ReactNode
   onPassRule: (stageId: string, rule: string) => void
   onTest: () => void
   onPublish: () => void
@@ -390,6 +393,7 @@ export function SetupView({
         <div className="rc-setup-main">
           <Stages setup={setup} busy={busy} onPassRule={onPassRule} />
           <Approvals approvals={setup.approvals} />
+          {guidance}
         </div>
         <aside className="rc-setup-side" aria-label={text.sideLabel}>
           <Profile profile={setup.profile} />
@@ -457,6 +461,7 @@ export function SetupPage() {
       busy={busy}
       failed={failed}
       outcome={outcome}
+      guidance={<OpeningGuidance />}
       onPassRule={(stageId, rule) => run(() => client.setPassRule(openingId, stageId, rule), null)}
       onTest={() => run(() => client.testOpeningSetup(openingId, setupTestSample), 'tested')}
       onPublish={() => run(() => client.publishOpeningSetup(openingId), 'published')}
