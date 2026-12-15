@@ -20,7 +20,7 @@ Every setting comes from an environment variable. Secrets never go in the reposi
 | `WHATSAPP_CLOUD_TOKEN` | yes for WhatsApp | none | WhatsApp Cloud API token of the business account that owns the recruiting number |
 | `WHATSAPP_CLOUD_PHONE_NUMBER_ID` | yes for WhatsApp | none | Id of the recruiting number; webhooks for other numbers are ignored |
 | `WHATSAPP_CLOUD_APP_SECRET` | yes for WhatsApp | none | App secret that signs the webhooks (`X-Hub-Signature-256`) |
-| `WHATSAPP_CLOUD_VERIFY_TOKEN` | yes for WhatsApp | none | Token Meta sends when the webhook at `/public/recruiting/whatsapp/webhook` is registered |
+| `WHATSAPP_CLOUD_VERIFY_TOKEN` | yes for WhatsApp | none | Token Meta sends when the webhook at `/hooks/whatsapp` is registered |
 | `WHATSAPP_CLOUD_GRAPH_URL` | no | `https://graph.facebook.com/v25.0` | Graph API address |
 | `GOOGLE_SERVICE_ACCOUNT_KEY` | yes for scheduling | none | Service account key (JSON) with domain-wide delegation for Calendar |
 | `RECRUITING_CALENDAR_ORGANIZER` | yes for scheduling | none | Workspace user who owns the interview invites; free/busy is read as this user |
