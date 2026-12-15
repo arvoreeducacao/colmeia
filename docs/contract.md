@@ -65,3 +65,11 @@ Core emits these in process. Listeners must be idempotent.
 - `person.created`, `person.updated`, `person.offboarded`
 - `team.updated`
 - `timeline.appended`
+
+## What recruiting offers
+
+- `createRecruitingOpeningsSource(store, core)` (`src/recruiting/openings-source.ts`) implements the `PublishedOpeningsSource` port of `src/careers`. It lists only openings the people team approved and that are still open.
+- `/api/recruiting/*` runs behind `requireViewer` and serves the funnel screens: openings, the opening request and its approval, applications, stage moves, rejections with feedback, messages and interviews.
+- `/public/recruiting/openings/:slug/assessment` and `POST /public/recruiting/openings/:slug/applications` take applications without sign-in.
+- The tables `recruiting_*`, `flow_*` and `agent_actions` belong to recruiting, flows and agents. Other modules use the routes above, never the tables.
+- Candidate contact data, resumes and assessment answers are personal data. Until field encryption (#2) lands they stay in recruiting tables and leave the module only through the routes above, to the people team and the leaders of the opening.

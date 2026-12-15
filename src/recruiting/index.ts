@@ -4,9 +4,14 @@ import type { CoreStore } from '../core/store.js'
 import type { Pool } from '../db/pool.js'
 import { FlowStore } from '../flows/store.js'
 import { createPublicRecruitingApi, createRecruitingApi } from './api.js'
+import { RecruitingContext } from './context.js'
+import { ConversationService } from './conversation.js'
+import { FunnelService } from './funnel.js'
 import { createRecruitingOpeningsSource } from './openings-source.js'
+import { OpeningsService } from './openings.js'
 import type { Calendar, CandidateMessenger } from './ports.js'
-import { RecruitingService } from './service.js'
+import { ScreeningService } from './screening.js'
+import type { RecruitingServices } from './services.js'
 import { RecruitingStore } from './store.js'
 
 export type RecruitingModuleDeps = {
@@ -21,7 +26,7 @@ export type RecruitingModuleDeps = {
 
 export function createRecruitingModule(deps: RecruitingModuleDeps) {
   const store = new RecruitingStore(deps.pool)
-  const service = new RecruitingService({
+  const context = new RecruitingContext({
     core: deps.core,
     store,
     flows: new FlowStore(deps.pool),
@@ -31,20 +36,29 @@ export function createRecruitingModule(deps: RecruitingModuleDeps) {
     calendar: deps.calendar,
     now: deps.now,
   })
+  const funnel = new FunnelService(context)
+  const conversation = new ConversationService(context, funnel)
+  const services: RecruitingServices = {
+    context,
+    openings: new OpeningsService(context),
+    screening: new ScreeningService(context, { onPassed: (loaded) => conversation.start(loaded) }),
+    funnel,
+    conversation,
+  }
   let screening: Promise<number> | null = null
   const screenSoon = () => {
     if (screening) return
-    screening = service.screenPending().finally(() => {
+    screening = services.screening.screenPending().finally(() => {
       screening = null
     })
   }
   return {
-    service,
+    ...services,
     store,
-    openings: createRecruitingOpeningsSource(store, deps.core),
-    routes: createRecruitingApi({ service, store, core: deps.core }),
+    openingsSource: createRecruitingOpeningsSource(store, deps.core),
+    routes: createRecruitingApi({ services, store, core: deps.core }),
     publicRoutes: createPublicRecruitingApi({
-      service,
+      services,
       store,
       onApplied: deps.screenOnApply === false ? undefined : screenSoon,
     }),

@@ -7,7 +7,9 @@ import type { AuthEnv } from '../auth/middleware.js'
 import type { CoreStore } from '../core/store.js'
 import type { Viewer } from '../core/types.js'
 import { canAct, isPeopleTeam } from '../flows/policy.js'
-import { RecruitingError, type RecruitingService } from './service.js'
+import { recruitingTemplate } from '../flows/recruiting.js'
+import { RecruitingError } from './context.js'
+import type { RecruitingServices } from './services.js'
 import type { RecruitingStore, StageCount } from './store.js'
 import {
   type Application,
@@ -18,7 +20,7 @@ import {
   openingStatusSchema,
 } from './types.js'
 
-export type RecruitingApiDeps = { service: RecruitingService; store: RecruitingStore; core: CoreStore }
+export type RecruitingApiDeps = { services: RecruitingServices; store: RecruitingStore; core: CoreStore }
 
 const errorStatus: Record<RecruitingError['code'], ContentfulStatusCode> = {
   not_found: 404,
@@ -147,7 +149,7 @@ const applicationCard = (
   createdAt: application.createdAt,
 })
 
-export function createRecruitingApi({ service, store, core }: RecruitingApiDeps): Hono<AuthEnv> {
+export function createRecruitingApi({ services, store, core }: RecruitingApiDeps): Hono<AuthEnv> {
   const api = new Hono<AuthEnv>()
   api.use('*', bodyLimit({ maxSize: 256 * 1024 }))
 
@@ -173,7 +175,7 @@ export function createRecruitingApi({ service, store, core }: RecruitingApiDeps)
       store.stageCounts([opening.id]),
       store.pendingFeedbackCounts([opening.id]),
       people([opening.hiringManagerId, opening.requestedBy, opening.peoplePartnerId]),
-      service.subjectOf(opening, viewer),
+      services.context.subjectOf(opening, viewer),
     ])
     return {
       id: opening.id,
@@ -200,11 +202,11 @@ export function createRecruitingApi({ service, store, core }: RecruitingApiDeps)
     }
   }
 
-  api.get('/flow', (c) => c.json(service.template()))
+  api.get('/flow', (c) => c.json(recruitingTemplate))
 
   api.get('/openings', async (c) => {
     const status = c.req.query('status')
-    const openings = await service.visibleOpenings(
+    const openings = await services.context.visibleOpenings(
       viewerOf(c),
       status ? openingStatusSchema.parse(status) : undefined,
     )
@@ -232,12 +234,12 @@ export function createRecruitingApi({ service, store, core }: RecruitingApiDeps)
 
   api.post('/requests', async (c) => {
     const input = requestSchema.parse(await c.req.json())
-    const opening = await service.requestOpening(viewerOf(c), input)
+    const opening = await services.openings.requestOpening(viewerOf(c), input)
     return c.json({ opening: await openingView(viewerOf(c), opening) }, 201)
   })
 
   api.get('/openings/:id', async (c) => {
-    const opening = await service.requireOpening(viewerOf(c), c.req.param('id'))
+    const opening = await services.context.requireOpening(viewerOf(c), c.req.param('id'))
     return c.json({ opening: await openingView(viewerOf(c), opening) })
   })
 
@@ -245,35 +247,35 @@ export function createRecruitingApi({ service, store, core }: RecruitingApiDeps)
     const { answers } = z
       .object({ answers: z.array(intakeAnswerSchema).min(1).max(10) })
       .parse(await c.req.json())
-    const opening = await service.answerIntake(viewerOf(c), c.req.param('id'), answers)
+    const opening = await services.openings.answerIntake(viewerOf(c), c.req.param('id'), answers)
     return c.json({ opening: await openingView(viewerOf(c), opening) })
   })
 
   api.patch('/openings/:id/draft', async (c) => {
     const changes = openingDraftSchema.partial().parse(await c.req.json())
-    const opening = await service.editDraft(viewerOf(c), c.req.param('id'), changes)
+    const opening = await services.openings.editDraft(viewerOf(c), c.req.param('id'), changes)
     return c.json({ opening: await openingView(viewerOf(c), opening) })
   })
 
   api.post('/openings/:id/decision', async (c) => {
     const input = decisionSchema.parse(await c.req.json())
-    const opening = await service.decideOpening(viewerOf(c), c.req.param('id'), input)
+    const opening = await services.openings.decideOpening(viewerOf(c), c.req.param('id'), input)
     return c.json({ opening: await openingView(viewerOf(c), opening) })
   })
 
   api.post('/openings/:id/close', async (c) => {
-    const opening = await service.closeOpening(viewerOf(c), c.req.param('id'))
+    const opening = await services.openings.closeOpening(viewerOf(c), c.req.param('id'))
     return c.json({ opening: await openingView(viewerOf(c), opening) })
   })
 
   api.post('/openings/:id/lessons', async (c) => {
     const input = teachSchema.parse(await c.req.json())
-    await service.teach(viewerOf(c), c.req.param('id'), input.step, input.lesson)
+    await services.openings.teach(viewerOf(c), c.req.param('id'), input.step, input.lesson)
     return c.json({ ok: true }, 201)
   })
 
   api.get('/openings/:id/applications', async (c) => {
-    const opening = await service.requireOpening(viewerOf(c), c.req.param('id'))
+    const opening = await services.context.requireOpening(viewerOf(c), c.req.param('id'))
     const status = c.req.query('status')
     const applications = await store.listApplications({
       openingId: opening.id,
@@ -286,12 +288,12 @@ export function createRecruitingApi({ service, store, core }: RecruitingApiDeps)
 
   api.post('/openings/:id/feedback/send', async (c) => {
     const { applicationIds } = feedbackSchema.parse(await c.req.json())
-    const sent = await service.sendFeedback(viewerOf(c), c.req.param('id'), applicationIds)
+    const sent = await services.funnel.sendFeedback(viewerOf(c), c.req.param('id'), applicationIds)
     return c.json({ sent })
   })
 
   api.get('/applications/:id', async (c) => {
-    const { application, opening, candidate } = await service.requireApplication(
+    const { application, opening, candidate } = await services.context.requireApplication(
       viewerOf(c),
       c.req.param('id'),
     )
@@ -323,7 +325,7 @@ export function createRecruitingApi({ service, store, core }: RecruitingApiDeps)
 
   api.post('/applications/:id/move', async (c) => {
     const input = moveSchema.parse(await c.req.json())
-    const application = await service.move(viewerOf(c), c.req.param('id'), input.stage, input.note)
+    const application = await services.funnel.move(viewerOf(c), c.req.param('id'), input.stage, input.note)
     return c.json({
       application: { id: application.id, stage: application.stage, status: application.status },
     })
@@ -331,7 +333,7 @@ export function createRecruitingApi({ service, store, core }: RecruitingApiDeps)
 
   api.post('/applications/:id/reject', async (c) => {
     const input = rejectSchema.parse(await c.req.json())
-    const application = await service.reject(viewerOf(c), c.req.param('id'), input)
+    const application = await services.funnel.reject(viewerOf(c), c.req.param('id'), input)
     return c.json({
       application: { id: application.id, stage: application.stage, status: application.status },
     })
@@ -339,7 +341,7 @@ export function createRecruitingApi({ service, store, core }: RecruitingApiDeps)
 
   api.post('/applications/:id/restore', async (c) => {
     const input = restoreSchema.parse(await c.req.json())
-    const application = await service.restore(viewerOf(c), c.req.param('id'), {
+    const application = await services.funnel.restore(viewerOf(c), c.req.param('id'), {
       toStage: input.stage,
       reason: input.reason,
     })
@@ -349,7 +351,7 @@ export function createRecruitingApi({ service, store, core }: RecruitingApiDeps)
   })
 
   api.post('/applications/:id/hire', async (c) => {
-    const application = await service.hire(viewerOf(c), c.req.param('id'))
+    const application = await services.funnel.hire(viewerOf(c), c.req.param('id'))
     return c.json({
       application: { id: application.id, stage: application.stage, status: application.status },
     })
@@ -357,7 +359,7 @@ export function createRecruitingApi({ service, store, core }: RecruitingApiDeps)
 
   api.post('/applications/:id/contact', async (c) => {
     const input = contactSchema.parse(await c.req.json().catch(() => ({})))
-    const application = await service.contact(viewerOf(c), c.req.param('id'), input.purpose)
+    const application = await services.conversation.contact(viewerOf(c), c.req.param('id'), input.purpose)
     return c.json({
       application: { id: application.id, stage: application.stage, status: application.status },
     })
@@ -365,21 +367,21 @@ export function createRecruitingApi({ service, store, core }: RecruitingApiDeps)
 
   api.post('/applications/:id/messages/inbound', async (c) => {
     if (!isPeopleTeam(viewerOf(c))) return c.json({ error: 'forbidden' }, 403)
-    await service.requireApplication(viewerOf(c), c.req.param('id'))
+    await services.context.requireApplication(viewerOf(c), c.req.param('id'))
     const input = inboundSchema.parse(await c.req.json())
-    const application = await service.receiveMessage(c.req.param('id'), input)
+    const application = await services.conversation.receiveMessage(c.req.param('id'), input)
     return c.json({
       application: { id: application.id, stage: application.stage, status: application.status },
     })
   })
 
   api.get('/applications/:id/slots', async (c) => {
-    return c.json(await service.slots(viewerOf(c), c.req.param('id')))
+    return c.json(await services.conversation.slots(viewerOf(c), c.req.param('id')))
   })
 
   api.post('/applications/:id/interviews', async (c) => {
     const input = scheduleSchema.parse(await c.req.json().catch(() => ({})))
-    const interview = await service.schedule(viewerOf(c), c.req.param('id'), input)
+    const interview = await services.conversation.schedule(viewerOf(c), c.req.param('id'), input)
     return c.json({ interview }, 201)
   })
 
@@ -393,11 +395,11 @@ export function createRecruitingApi({ service, store, core }: RecruitingApiDeps)
 }
 
 export function createPublicRecruitingApi({
-  service,
+  services,
   store,
   onApplied,
 }: {
-  service: RecruitingService
+  services: RecruitingServices
   store: RecruitingStore
   onApplied?: (applicationId: string) => void
 }): Hono {
@@ -423,7 +425,7 @@ export function createPublicRecruitingApi({
   api.post('/openings/:slug/applications', async (c) => {
     const input = applicationInputSchema.parse(await c.req.json())
     try {
-      const application = await service.apply(c.req.param('slug'), input)
+      const application = await services.screening.apply(c.req.param('slug'), input)
       onApplied?.(application.id)
     } catch (error) {
       if (!(error instanceof RecruitingError && error.code === 'duplicate')) throw error
