@@ -6,7 +6,7 @@ import { recruitingTemplate } from '../flows/recruiting.js'
 import type { TrialKind } from '../flows/types.js'
 import { AGENT, FLOW, type RecruitingContext, RecruitingError } from './context.js'
 import { draftPrompt, draftSystem, intakePrompt, intakeSystem } from './prompts.js'
-import { trialNames } from './trials.js'
+import { trialNames } from './trials/invites.js'
 import {
   type IntakeAnswer,
   intakeQuestionSchema,

@@ -16,7 +16,7 @@ import type { FunnelService } from './funnel.js'
 import { ChannelUnavailableError, type TrialProvider } from './ports.js'
 import { messagePrompt, messageSystem } from './prompts.js'
 import { formatLocal, freeSlots } from './slots.js'
-import { TrialsService } from './trials.js'
+import { TrialsService } from './trials/invites.js'
 import type { Application, CandidateMessage, Interview, Opening, OpeningDraft } from './types.js'
 
 const conversationOutputSchema = z.object({

@@ -1,25 +1,30 @@
+import { Hono } from 'hono'
 import { AgentActionLog } from '../agents/actions.js'
 import type { ModelGateway } from '../agents/gateway.js'
 import type { CoreStore } from '../core/store.js'
 import type { Pool } from '../db/pool.js'
 import { FlowStore } from '../flows/store.js'
 import type { FieldVault } from '../security/vault.js'
-import { AssessmentsService } from './assessments.js'
-import { InclusionService } from './inclusion.js'
 import { createPublicRecruitingApi, createRecruitingApi, createRecruitingHooks } from './api.js'
+import { AssessmentsService } from './assessments.js'
 import type { WhatsAppConfig } from './channels/whatsapp.js'
 import { logFailure, RecruitingContext } from './context.js'
 import { ConversationService } from './conversation.js'
 import { FunnelService } from './funnel.js'
+import { InclusionService } from './inclusion.js'
 import { type MailboxConfig, Mailboxes, unavailableMailboxRoutes } from './mailboxes.js'
 import { OpeningsService } from './openings.js'
 import { createRecruitingOpeningsSource } from './openings-source.js'
 import { type Calendar, type CandidateMessenger, type TrialProvider, TrialUnavailableError } from './ports.js'
 import { ScreeningService } from './screening.js'
-import { createOpeningSlackHandler } from './slack.js'
 import type { RecruitingServices } from './services.js'
 import { OpeningSetupService } from './setup.js'
+import { createOpeningSlackHandler } from './slack.js'
 import { RecruitingStore } from './store.js'
+import { createTrialHookRoutes, createTrialPeopleRoutes, createTrialPublicRoutes } from './trials/api.js'
+import { CallsService } from './trials/calls.js'
+import { TrialStore } from './trials/store.js'
+import type { VoiceClient, VoiceConfig } from './trials/voice.js'
 import { RecruitingViews } from './views.js'
 
 export type RecruitingModuleDeps = {
@@ -30,6 +35,7 @@ export type RecruitingModuleDeps = {
   messenger: CandidateMessenger
   calendar: Calendar
   trials?: TrialProvider
+  voice?: { client: VoiceClient; config: VoiceConfig } | null
   now?: () => Date
   screenOnApply?: boolean
   whatsapp?: WhatsAppConfig
@@ -67,7 +73,18 @@ export function createRecruitingModule(deps: RecruitingModuleDeps) {
     onRestored: (loaded) => conversation.start(loaded),
     onMoved: (loaded) => conversation.entered(loaded),
   })
-  const conversation = new ConversationService(context, funnel, deps.trials ?? unavailableTrials)
+  const trialStore = new TrialStore(deps.pool, deps.vault)
+  const calls = new CallsService({
+    store: trialStore,
+    gateway: deps.gateway,
+    voice: deps.voice ?? null,
+    now: context.now,
+  })
+  const conversation = new ConversationService(
+    context,
+    funnel,
+    deps.trials ?? calls.provider(unavailableTrials),
+  )
   const services: RecruitingServices = {
     context,
     openings: new OpeningsService(context),
@@ -98,13 +115,18 @@ export function createRecruitingModule(deps: RecruitingModuleDeps) {
       setup: new OpeningSetupService(context, store, views),
       assessments,
       inclusion: new InclusionService(context),
-    }).route('/mailbox', mailboxes?.routes() ?? unavailableMailboxRoutes()),
+    })
+      .route('/mailbox', mailboxes?.routes() ?? unavailableMailboxRoutes())
+      .route('/sales-call', createTrialPeopleRoutes(calls, trialStore)),
     publicRoutes: createPublicRecruitingApi({
       services,
       store,
       onApplied: deps.screenOnApply === false ? undefined : screenSoon,
-    }),
-    hookRoutes: createRecruitingHooks({ services, whatsapp: deps.whatsapp }),
+    }).route('/trials', createTrialPublicRoutes(calls)),
+    hookRoutes: new Hono()
+      .route('/recruiting/voice', createTrialHookRoutes(calls))
+      .route('/', createRecruitingHooks({ services, whatsapp: deps.whatsapp })),
+    calls,
     async readReplies(): Promise<number> {
       if (!mailboxes) return 0
       return mailboxes.readReplies(
@@ -140,8 +162,9 @@ export function createRecruitingModule(deps: RecruitingModuleDeps) {
       const tick = () => {
         if (checking) return
         checking = true
-        services.conversation.trials
+        calls
           .poll()
+          .then(() => services.conversation.trials.poll())
           .catch(logFailure('trials', 'poll'))
           .finally(() => {
             checking = false

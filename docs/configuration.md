@@ -16,6 +16,7 @@ Every setting comes from an environment variable. Secrets never go in the reposi
 | `AI_GATEWAY_API_KEY` | yes for agents | none | Key of the company AI gateway for this feature; without it the agents are off and their routes answer 503 |
 | `AI_GATEWAY_BASE_URL` | no | `https://ai-gateway.vercel.sh` | Address of the AI gateway (Anthropic Messages API compatible) |
 | `AI_MODEL` | no | `anthropic/claude-opus-5.5` | Model the agents call through the gateway |
+| `AI_VOICE_MODEL` | no | `anthropic/claude-haiku-5.5` | Fast model that speaks as the customer in the simulated sales call |
 | `ROLE_GRANTS` | no | none | Comma separated `email:role` pairs granted at sign-in, for example the first people team members |
 | `WHATSAPP_CLOUD_TOKEN` | yes for WhatsApp | none | WhatsApp Cloud API token of the business account that owns the recruiting number |
 | `WHATSAPP_CLOUD_PHONE_NUMBER_ID` | yes for WhatsApp | none | Id of the recruiting number; webhooks for other numbers are ignored |
@@ -24,8 +25,7 @@ Every setting comes from an environment variable. Secrets never go in the reposi
 | `WHATSAPP_CLOUD_GRAPH_URL` | no | `https://graph.facebook.com/v25.0` | Graph API address |
 | `GOOGLE_SERVICE_ACCOUNT_KEY` | yes for scheduling | none | Service account key (JSON) with domain-wide delegation for Calendar. Invites are created as the first interviewer |
 | `RECRUITING_TOKEN_KEY` | yes for e-mail | none | 32 random bytes in base64. Seals the Gmail tokens of the people who connect their mailbox. The sign-in OAuth client must also allow the redirect `/api/recruiting/mailbox/callback` and the Gmail API |
-| `RECRUITING_SALES_CALL_URL`, `RECRUITING_SALES_CALL_KEY` | yes for the simulated sales call stage | none | Address of the CRM trial API and its service key (32+ characters, sent as a bearer token). Set both or neither; without them a sales call stage records that it is off and waits for a person |
-| `RECRUITING_CODING_URL`, `RECRUITING_CODING_KEY` | yes for the coding interview stage | none | The same for the coding interview service |
+| `ELEVENLABS_API_KEY`, `RECRUITING_VOICE_LLM_KEY` | yes for the simulated sales call stage | none | The voice provider key and the key it sends back when it asks for the customer's next line (32+ characters). Set both or neither; without them a sales call stage records that it is off and waits for a person |
 | `KMS_KEY_ARN_PERSONAL`, `KMS_KEY_ARN_PAY`, `KMS_KEY_ARN_HEALTH`, `KMS_KEY_ARN_SELF_DECLARED`, `KMS_KEY_ARN_DEVELOPMENT`, `KMS_KEY_ARN_LISTENING` | yes in production | none | Key of each tier in the AWS key management service. Set all six or none; the service does not start with some of them. Credentials come from the default AWS SDK chain |
 | `AWS_REGION` | with the keys | none | Region of the keys |
 | `FIELD_KEY_LOCAL` | for local development without the keys | none | 32 random bytes in base64 that stand in for the six keys on a developer machine. Refused when `NODE_ENV` is `production` |

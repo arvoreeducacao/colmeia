@@ -1,14 +1,14 @@
-import type { Stage, TrialKind } from '../flows/types.js'
+import type { Stage, TrialKind } from '../../flows/types.js'
 import {
   agentReader,
   firstName,
   type LoadedApplication,
   logFailure,
   type RecruitingContext,
-} from './context.js'
-import { type TrialProvider, TrialUnavailableError } from './ports.js'
-import { formatLocal } from './slots.js'
-import type { Trial } from './types.js'
+} from '../context.js'
+import { type TrialProvider, TrialUnavailableError } from '../ports.js'
+import { formatLocal } from '../slots.js'
+import type { Trial } from '../types.js'
 
 export const trialNames: Record<TrialKind, string> = {
   sales_call: 'Ligação simulada',
