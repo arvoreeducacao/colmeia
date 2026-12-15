@@ -329,6 +329,8 @@ const prefixed = (alias: string) =>
     .map((column) => `${alias}.${column.trim()}`)
     .join(', ')
 
+export type GuidanceEntry = { body: string; updatedBy: string; updatedAt: string }
+
 export class RecruitingStore {
   constructor(
     private readonly pool: Pool,
@@ -1015,6 +1017,33 @@ export class RecruitingStore {
           averageScore: row.average === null ? null : Math.round(Number(row.average) * 10) / 10,
         },
       ]),
+    )
+  }
+
+  async guidance(scopes: string[]): Promise<Map<string, GuidanceEntry>> {
+    const { rows } = await this.pool.query<{
+      scope: string
+      body: string
+      updated_by: string
+      updated_at: Date
+    }>('SELECT scope, body, updated_by, updated_at FROM recruiting_guidance WHERE scope = ANY($1)', [scopes])
+    return new Map(
+      rows.map((row) => [
+        row.scope,
+        { body: row.body, updatedBy: row.updated_by, updatedAt: row.updated_at.toISOString() },
+      ]),
+    )
+  }
+
+  async putGuidance(scope: string, body: string, by: string): Promise<void> {
+    if (!body) {
+      await this.pool.query('DELETE FROM recruiting_guidance WHERE scope = $1', [scope])
+      return
+    }
+    await this.pool.query(
+      `INSERT INTO recruiting_guidance (scope, body, updated_by) VALUES ($1, $2, $3)
+       ON CONFLICT (scope) DO UPDATE SET body = EXCLUDED.body, updated_by = EXCLUDED.updated_by, updated_at = now()`,
+      [scope, body, by],
     )
   }
 }

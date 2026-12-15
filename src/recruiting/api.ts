@@ -14,6 +14,7 @@ import { inboundMessages, signatureIsValid, type WhatsAppConfig, WhatsAppError }
 import { RecruitingError, viewerReader } from './context.js'
 import { CalendarUnavailableError, ChannelUnavailableError, TrialUnavailableError } from './ports.js'
 import type { AssessmentsService } from './assessments.js'
+import { guidanceInputSchema, type InclusionService } from './inclusion.js'
 import type { RecruitingServices } from './services.js'
 import type { OpeningSetupService } from './setup.js'
 import type { RecruitingStore, StageCount } from './store.js'
@@ -33,6 +34,7 @@ export type RecruitingApiDeps = {
   views: RecruitingViews
   setup: OpeningSetupService
   assessments: AssessmentsService
+  inclusion: InclusionService
 }
 
 const errorStatus: Record<RecruitingError['code'], ContentfulStatusCode> = {
@@ -200,6 +202,7 @@ export function createRecruitingApi({
   views,
   setup,
   assessments,
+  inclusion,
 }: RecruitingApiDeps): Hono<AuthEnv> {
   const api = new Hono<AuthEnv>()
   api.use('*', bodyLimit({ maxSize: 256 * 1024 }))
@@ -285,6 +288,24 @@ export function createRecruitingApi({
   )
 
   api.get('/assessments', async (c) => c.json(await assessments.list(viewerOf(c))))
+
+  api.get('/guidance', async (c) => c.json(await inclusion.company()))
+
+  api.put('/guidance', async (c) => {
+    const { body } = guidanceInputSchema.parse(await c.req.json())
+    return c.json(await inclusion.setCompany(viewerOf(c), body))
+  })
+
+  api.get('/openings/:id/guidance', async (c) => c.json(await inclusion.ofOpening(viewerOf(c), c.req.param('id'))))
+
+  api.put('/openings/:id/guidance', async (c) => {
+    const { body } = guidanceInputSchema.parse(await c.req.json())
+    return c.json(await inclusion.setOpening(viewerOf(c), c.req.param('id'), body))
+  })
+
+  api.get('/openings/:id/rejections', async (c) =>
+    c.json(await inclusion.rejections(viewerOf(c), c.req.param('id'))),
+  )
 
   api.get('/openings/:id/draft', async (c) => {
     const opening = await services.context.requireOpening(viewerOf(c), c.req.param('id'))
