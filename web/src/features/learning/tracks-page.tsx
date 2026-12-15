@@ -1,15 +1,18 @@
-import { Path, UsersThree } from '@phosphor-icons/react'
+import { Fish, Path, UsersThree } from '@phosphor-icons/react'
 import { useState } from 'react'
 import { Link } from 'react-router'
 import { useResource } from '../../api/use-resource.js'
 import { interpolate, plural } from '../../i18n/format.js'
 import { PageHeader } from '../../shell/page-header.js'
+import { ButtonLink } from '../../ui/button.js'
 import { EmptyState } from '../../ui/empty-state.js'
 import { HelpTip } from '../../ui/help-tip.js'
 import { ResourceView } from '../../ui/resource-view.js'
 import { loadOverview, type TrackOverview } from './api.js'
 import { KindIcon, UnitIcon } from './icons.js'
 import { messages } from './messages.js'
+import { phishingMessages } from './phishing-messages.js'
+import { phishingRoute } from './phishing-page.js'
 import { audienceLabel } from './track-view.js'
 import { peopleRoute } from './training-page.js'
 
@@ -119,7 +122,16 @@ export function TracksPage() {
     ) : undefined
   return (
     <>
-      <PageHeader title={messages.overview.title} meta={meta} />
+      <PageHeader
+        title={messages.overview.title}
+        meta={meta}
+        actions={
+          <ButtonLink to={phishingRoute}>
+            <Fish aria-hidden="true" />
+            {phishingMessages.open}
+          </ButtonLink>
+        }
+      />
       <div className="e-body lr-body">
         <ResourceView
           resource={resource}

@@ -1,0 +1,224 @@
+.ph {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  max-width: 1080px;
+}
+
+.ph-sending {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: var(--canvas);
+  font-size: 13px;
+  color: var(--ink-2);
+}
+
+.ph-sending svg {
+  flex: none;
+  margin-top: 2px;
+  font-size: 16px;
+}
+
+.ph-h {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.ph-list,
+.ph-grid {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ph-grid {
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+}
+
+.ph-campaign,
+.ph-scenario,
+.ph-form {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 14px 16px;
+}
+
+.ph-form {
+  margin-bottom: 12px;
+  max-width: 520px;
+}
+
+.ph-campaign-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+}
+
+.ph-campaign-name,
+.ph-scenario-name {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.ph-scenario-name {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.ph-campaign-meta,
+.ph-from {
+  margin: 0;
+  font-size: 12.5px;
+  overflow-wrap: anywhere;
+}
+
+.ph-funnel {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 0;
+  width: 100%;
+  margin: 4px 0;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+
+.ph-step {
+  padding: 8px 12px;
+}
+
+.ph-step + .ph-step {
+  border-left: 1px solid var(--line);
+}
+
+.ph-step dt {
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.ph-step dd {
+  margin: 2px 0 0;
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.ph-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.ph-confirm {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--canvas);
+  font-size: 13px;
+}
+
+.ph-confirm p {
+  margin: 0;
+}
+
+.ph-label {
+  margin: 4px 0 2px;
+  padding: 0;
+  font-size: 12.5px;
+  font-weight: 560;
+}
+
+.ph-input {
+  width: 100%;
+  height: 34px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--card);
+  color: var(--ink);
+  font: 400 13px var(--font);
+}
+
+.ph-fieldset {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  border: none;
+}
+
+.ph-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.ph-check input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--ink);
+}
+
+.ph-input:focus-visible,
+.ph-check input:focus-visible {
+  outline: 2px solid var(--anil);
+  outline-offset: 1px;
+}
+
+.ph-note {
+  margin: 0;
+  font-size: 12.5px;
+}
+
+.ph-error {
+  margin: 0;
+  font-size: 12.5px;
+  color: #a5301f;
+}
+
+.ph-ok {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--ink-2);
+}
+
+@media (max-width: 640px) {
+  .ph-funnel {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .ph-step + .ph-step {
+    border-left: none;
+  }
+
+  .ph-step:nth-child(n + 2) {
+    border-top: 1px solid var(--line);
+  }
+
+  .ph-step:nth-child(even) {
+    border-left: 1px solid var(--line);
+  }
+
+  .ph-step:last-child {
+    grid-column: 1 / -1;
+  }
+}
