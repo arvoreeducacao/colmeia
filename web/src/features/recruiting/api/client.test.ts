@@ -60,6 +60,7 @@ describe('http recruiting client', () => {
     const client = createHttpRecruitingClient(fetchFn, '/base')
     await client.decide('a/b', 'send')
     await client.askAgent(exampleIds.sdrOpening, 'Chama mais gente de São Paulo')
+    await client.askAboutApplication(exampleIds.marinaApplication, 'Resume a dinâmica')
     const [firstPath, firstInit] = fetchFn.mock.calls[0] as unknown as [string, RequestInit]
     expect(firstPath).toBe('/base/decisions/a%2Fb')
     expect(firstInit.method).toBe('POST')
@@ -68,6 +69,9 @@ describe('http recruiting client', () => {
     const [secondPath, secondInit] = fetchFn.mock.calls[1] as unknown as [string, RequestInit]
     expect(secondPath).toBe(`/base/openings/${exampleIds.sdrOpening}/requests`)
     expect(JSON.parse(String(secondInit.body))).toEqual({ text: 'Chama mais gente de São Paulo' })
+    const [thirdPath, thirdInit] = fetchFn.mock.calls[2] as unknown as [string, RequestInit]
+    expect(thirdPath).toBe(`/base/applications/${exampleIds.marinaApplication}/requests`)
+    expect(JSON.parse(String(thirdInit.body))).toEqual({ text: 'Resume a dinâmica' })
   })
 })
 
@@ -142,6 +146,15 @@ describe('mock recruiting client', () => {
     const mock = client()
     await mock.askAgent(exampleIds.sdrOpening, 'Prioriza quem mora perto')
     expect(mock.requests).toEqual([{ openingId: exampleIds.sdrOpening, text: 'Prioriza quem mora perto' }])
+    await mock.askAboutApplication(exampleIds.marinaApplication, 'Resume a dinâmica')
+    expect(mock.applicationRequests).toEqual([
+      { applicationId: exampleIds.marinaApplication, text: 'Resume a dinâmica' },
+    ])
+    await expect(
+      mock.askAboutApplication('00000000-0000-4000-8000-000000000999', 'oi'),
+    ).rejects.toMatchObject({
+      status: 404,
+    })
     const first = await mock.getOpening(exampleIds.sdrOpening)
     first.title = 'changed'
     expect((await mock.getOpening(exampleIds.sdrOpening)).title).toBe('SDR Júnior')

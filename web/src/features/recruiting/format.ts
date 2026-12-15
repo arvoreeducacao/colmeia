@@ -21,6 +21,10 @@ export function formatScore(value: number): string {
   return oneDecimal.format(value)
 }
 
+export function formatCriterionScore(value: number): string {
+  return Number.isInteger(value) ? integer.format(value) : oneDecimal.format(value)
+}
+
 export function formatMoney(value: number): string {
   return `R$ ${integer.format(value)}`
 }

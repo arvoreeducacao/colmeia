@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   daysLate,
   daysSince,
+  formatCriterionScore,
   formatDueDate,
   formatDuration,
   formatNumber,
@@ -18,6 +19,8 @@ describe('recruiting format', () => {
     expect(formatNumber(1240)).toBe('1.240')
     expect(formatScore(9.1)).toBe('9,1')
     expect(formatScore(8)).toBe('8,0')
+    expect(formatCriterionScore(9)).toBe('9')
+    expect(formatCriterionScore(8.5)).toBe('8,5')
   })
 
   it('formats a single pay, a range and commission', () => {

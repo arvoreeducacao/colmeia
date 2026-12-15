@@ -1,0 +1,547 @@
+import type { Icon } from '@phosphor-icons/react'
+import {
+  CaretRight,
+  Check,
+  CheckCircle,
+  Circle,
+  Exam,
+  MagnifyingGlass,
+  PhoneCall,
+  UsersThree,
+  X,
+  XCircle,
+} from '@phosphor-icons/react'
+import { useCallback, useEffect, useId, useState } from 'react'
+import { Link, useParams } from 'react-router'
+import { ApiError } from '../../api/fetch-json.js'
+import { interpolate, plural } from '../../i18n/format.js'
+import { pageTitle } from '../../shell/page-header.js'
+import { Avatar } from '../../ui/avatar.js'
+import { Button, ButtonLink } from '../../ui/button.js'
+import { EmptyState } from '../../ui/empty-state.js'
+import { FilterTabs } from '../../ui/filter-tabs.js'
+import type { Application } from './api/schemas.js'
+import { AskAgent } from './ask-agent.js'
+import { formatCriterionScore, formatDuration, formatRelativeTime, formatScore } from './format.js'
+import { messages } from './messages.js'
+import { firstName } from './opening-page.js'
+import { AgentMark, ExampleDataTag, Loading, LoadError, useRecruiting } from './recruiting-context.js'
+import { useLoader } from './use-loader.js'
+
+const text = messages.application
+
+type Step = Application['steps'][number]
+type Evidence = Application['evidence']
+type Call = Evidence['calls'][number]
+type Message = Evidence['messages'][number]
+
+export type EvidenceTab = 'calls' | 'assessment' | 'messages' | 'group'
+export type Outcome = 'approved' | 'rejected'
+export type Confirming = 'approve' | 'reject' | null
+
+const stepIcons: Record<Step['status'], Icon> = {
+  done: CheckCircle,
+  current: Circle,
+  pending: Circle,
+  failed: XCircle,
+}
+
+export function evidenceTabs(evidence: Evidence): EvidenceTab[] {
+  const tabs: EvidenceTab[] = []
+  if (evidence.calls.length > 0) tabs.push('calls')
+  if (evidence.assessment) tabs.push('assessment')
+  if (evidence.messages.length > 0) tabs.push('messages')
+  if (evidence.groupSession) tabs.push('group')
+  return tabs
+}
+
+export function evidenceTabLabel(tab: EvidenceTab, evidence: Evidence): string {
+  if (tab !== 'messages') return text.evidenceTabs[tab]
+  return evidence.messages.every((message) => message.channel === 'whatsapp')
+    ? text.evidenceTabs.whatsapp
+    : text.evidenceTabs.messages
+}
+
+export function messageAuthor(message: Message, candidateName: string): string {
+  if (message.from === 'candidate') return firstName(candidateName)
+  if (message.from === 'agent') {
+    return message.onBehalfOf ? interpolate(text.agentFor, { person: message.onBehalfOf }) : text.ai
+  }
+  return message.onBehalfOf ?? text.peopleTeam
+}
+
+function StepItem({ step }: { step: Step }) {
+  const StepIcon = stepIcons[step.status]
+  return (
+    <li
+      className={`rc-progress-item ${step.status}`}
+      aria-current={step.status === 'current' ? 'step' : undefined}
+    >
+      <span className="rc-progress-name">
+        <StepIcon
+          className="rc-progress-icon"
+          weight={step.status === 'done' ? 'fill' : 'regular'}
+          aria-hidden="true"
+        />
+        {step.name}
+        <span className="e-visually-hidden">, {text.stepStatus[step.status]}</span>
+      </span>
+      <span className="rc-progress-result">
+        {step.result ? <b>{step.result}</b> : null}
+        {step.detail ? <small>{step.result ? ` · ${step.detail}` : step.detail}</small> : null}
+      </span>
+    </li>
+  )
+}
+
+export function ApplicationActions({
+  name,
+  allowed,
+  busy,
+  confirming,
+  outcome,
+  onConfirming,
+  onApprove,
+  onReject,
+}: {
+  name: string
+  allowed: Application['allowedActions']
+  busy: boolean
+  confirming: Confirming
+  outcome: Outcome | null
+  onConfirming: (next: Confirming) => void
+  onApprove: () => void
+  onReject: () => void
+}) {
+  if (outcome) {
+    return (
+      <p className="rc-outcome" role="status">
+        {text.outcome[outcome]}
+      </p>
+    )
+  }
+  if (confirming) {
+    return (
+      <fieldset className="rc-confirm">
+        <legend className="rc-confirm-text">
+          {interpolate(confirming === 'approve' ? text.confirmApprove : text.confirmReject, {
+            name: firstName(name),
+          })}
+        </legend>
+        <Button variant="primary" disabled={busy} onClick={confirming === 'approve' ? onApprove : onReject}>
+          {text.confirm}
+        </Button>
+        <Button disabled={busy} onClick={() => onConfirming(null)}>
+          {text.cancel}
+        </Button>
+      </fieldset>
+    )
+  }
+  if (allowed.length === 0) return null
+  return (
+    <div className="rc-actions">
+      {allowed.includes('reject_with_feedback') ? (
+        <Button onClick={() => onConfirming('reject')}>{text.reject}</Button>
+      ) : null}
+      {allowed.includes('approve_for_offer') ? (
+        <Button variant="primary" onClick={() => onConfirming('approve')}>
+          {text.approve}
+        </Button>
+      ) : null}
+    </div>
+  )
+}
+
+function Brief({ brief }: { brief: NonNullable<Application['brief']> }) {
+  const titleId = useId()
+  const questionsId = useId()
+  return (
+    <section className="rc-brief" aria-labelledby={titleId}>
+      <h2 id={titleId} className="rc-brief-context">
+        <AgentMark />
+        {brief.context}
+      </h2>
+      <p className="rc-brief-headline">{brief.headline}</p>
+      {brief.facts.length > 0 ? (
+        <dl className="rc-facts">
+          {brief.facts.map((fact) => (
+            <div key={fact.label} className="rc-fact">
+              <dt>{fact.label}</dt>
+              <dd>{fact.value}</dd>
+            </div>
+          ))}
+        </dl>
+      ) : null}
+      {brief.questions.length > 0 ? (
+        <>
+          <h3 id={questionsId} className="rc-brief-label">
+            {text.questions}
+          </h3>
+          <ol className="rc-questions" aria-labelledby={questionsId}>
+            {brief.questions.map((question) => (
+              <li key={question.text} className="rc-question">
+                <span>{question.text}</span>
+                {question.why ? <small>{question.why}</small> : null}
+              </li>
+            ))}
+          </ol>
+        </>
+      ) : null}
+    </section>
+  )
+}
+
+function Score({ value }: { value: number | null }) {
+  if (value === null) return null
+  return (
+    <span className="rc-card-score">
+      <span className="e-visually-hidden">{text.score} </span>
+      {formatScore(value)}
+    </span>
+  )
+}
+
+export function httpsOnly(url: string | null): string | null {
+  if (!url) return null
+  try {
+    return new URL(url).protocol === 'https:' ? url : null
+  } catch {
+    return null
+  }
+}
+
+function CallCard({ call }: { call: Call }) {
+  const recording = httpsOnly(call.recordingUrl)
+  return (
+    <article className="rc-card">
+      <h3 className="rc-card-head">
+        <PhoneCall aria-hidden="true" />
+        <span className="rc-card-title">{call.scenario}</span>
+        <Score value={call.score} />
+      </h3>
+      <p className="rc-card-meta">
+        {recording ? (
+          <a
+            className="rc-recording"
+            href={recording}
+            target="_blank"
+            rel="noreferrer"
+            aria-label={interpolate(text.recording, { scenario: call.scenario })}
+          >
+            {text.listen}
+          </a>
+        ) : (
+          <span>{text.noRecording}</span>
+        )}
+        <span className="e-num">{formatDuration(call.durationSeconds)}</span>
+      </p>
+      {call.checks.length > 0 ? (
+        <ul className="rc-checks">
+          {call.checks.map((check) => (
+            <li key={check.text} className={check.passed ? 'rc-check' : 'rc-check missed'}>
+              {check.passed ? (
+                <Check className="rc-check-icon" aria-hidden="true" />
+              ) : (
+                <X className="rc-check-icon" aria-hidden="true" />
+              )}
+              <span className="e-visually-hidden">
+                {check.passed ? text.check.passed : text.check.missed}:{' '}
+              </span>
+              {check.text}
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {call.criteria.length > 0 ? (
+        <dl className="rc-criteria">
+          {call.criteria.map((criterion) => (
+            <div key={criterion.label} className="rc-criterion">
+              <dt>{criterion.label}</dt>
+              <dd className="e-num">{formatCriterionScore(criterion.score)}</dd>
+            </div>
+          ))}
+        </dl>
+      ) : null}
+    </article>
+  )
+}
+
+function AssessmentCard({
+  assessment,
+  candidateName,
+}: {
+  assessment: NonNullable<Evidence['assessment']>
+  candidateName: string
+}) {
+  return (
+    <article className="rc-card">
+      <h3 className="rc-card-head">
+        <Exam aria-hidden="true" />
+        <span className="rc-card-title">{assessment.name}</span>
+        <Score value={assessment.score} />
+      </h3>
+      {assessment.durationMinutes ? (
+        <p className="rc-card-meta">{plural(assessment.durationMinutes, text.durationMinutes)}</p>
+      ) : null}
+      <h4 className="rc-brief-label">{text.answer}</h4>
+      <p className="rc-answer">{assessment.answer}</p>
+      {assessment.conversation.length > 0 ? (
+        <>
+          <h4 className="rc-brief-label">{text.conversation}</h4>
+          <ol className="rc-chat">
+            {assessment.conversation.map((turn) => (
+              <li
+                key={`${turn.role}:${turn.text}`}
+                className={turn.role === 'ai' ? 'rc-bubble ours' : 'rc-bubble'}
+              >
+                <span className="rc-bubble-meta">
+                  {turn.role === 'ai' ? text.ai : firstName(candidateName)}
+                </span>
+                {turn.text}
+              </li>
+            ))}
+          </ol>
+        </>
+      ) : null}
+    </article>
+  )
+}
+
+function Conversation({ items, candidateName, now }: { items: Message[]; candidateName: string; now: Date }) {
+  return (
+    <ol className="rc-chat">
+      {items.map((message) => (
+        <li key={message.id} className={message.from === 'candidate' ? 'rc-bubble' : 'rc-bubble ours'}>
+          <span className="rc-bubble-meta">
+            {messageAuthor(message, candidateName)}
+            {' · '}
+            <time dateTime={message.at}>{formatRelativeTime(message.at, now)}</time>
+          </span>
+          {message.text}
+        </li>
+      ))}
+    </ol>
+  )
+}
+
+function GroupCard({ session }: { session: NonNullable<Evidence['groupSession']> }) {
+  return (
+    <article className="rc-card">
+      <h3 className="rc-card-head">
+        <UsersThree aria-hidden="true" />
+        <span className="rc-card-title">{text.evidenceTabs.group}</span>
+      </h3>
+      <p className="rc-actor">
+        <Avatar name={session.by.name} size="sm" />
+        {interpolate(text.group[session.outcome], { name: firstName(session.by.name) })}
+      </p>
+      {session.notes ? <p className="rc-answer">{session.notes}</p> : null}
+    </article>
+  )
+}
+
+function EvidencePanel({
+  application,
+  now,
+  initialTab,
+}: {
+  application: Application
+  now: Date
+  initialTab?: EvidenceTab
+}) {
+  const titleId = useId()
+  const { evidence } = application
+  const tabs = evidenceTabs(evidence)
+  const [chosen, setChosen] = useState<EvidenceTab | undefined>(initialTab)
+  const tab = chosen && tabs.includes(chosen) ? chosen : tabs[0]
+  return (
+    <section className="rc-evidence" aria-labelledby={titleId}>
+      <h2 id={titleId} className="e-visually-hidden">
+        {text.evidenceLabel}
+      </h2>
+      {tab ? (
+        <>
+          {tabs.length > 1 ? (
+            <FilterTabs
+              label={text.evidenceLabel}
+              tabs={tabs.map((id) => ({ id, label: evidenceTabLabel(id, evidence) }))}
+              value={tab}
+              onChange={setChosen}
+            />
+          ) : null}
+          {tab === 'calls' ? evidence.calls.map((call) => <CallCard key={call.id} call={call} />) : null}
+          {tab === 'assessment' && evidence.assessment ? (
+            <AssessmentCard assessment={evidence.assessment} candidateName={application.candidate.name} />
+          ) : null}
+          {tab === 'messages' ? (
+            <Conversation items={evidence.messages} candidateName={application.candidate.name} now={now} />
+          ) : null}
+          {tab === 'group' && evidence.groupSession ? <GroupCard session={evidence.groupSession} /> : null}
+        </>
+      ) : (
+        <p className="e-muted">{text.evidenceEmpty}</p>
+      )}
+    </section>
+  )
+}
+
+export function ApplicationView({
+  application,
+  now,
+  busy = false,
+  failed = false,
+  outcome = null,
+  initialEvidence,
+  onApprove,
+  onReject,
+  onAsk,
+}: {
+  application: Application
+  now: Date
+  busy?: boolean
+  failed?: boolean
+  outcome?: Outcome | null
+  initialEvidence?: EvidenceTab
+  onApprove: () => void
+  onReject: () => void
+  onAsk: (text: string) => Promise<void>
+}) {
+  const [confirming, setConfirming] = useState<Confirming>(null)
+  const { candidate, opening } = application
+  const meta = [opening.title, candidate.headline, candidate.city].filter(Boolean).join(' · ')
+  const name = firstName(candidate.name)
+
+  return (
+    <>
+      <header className="e-top">
+        <nav aria-label={messages.opening.breadcrumb} className="rc-crumb">
+          <Link className="rc-crumb-link" to="/openings">
+            {messages.openings.title}
+          </Link>
+          <CaretRight aria-hidden="true" />
+          <Link className="rc-crumb-link" to={`/openings/${opening.id}`}>
+            {opening.title}
+          </Link>
+          <CaretRight aria-hidden="true" />
+          <span aria-current="page">{candidate.name}</span>
+        </nav>
+        <ExampleDataTag />
+      </header>
+      <div className="rc-hero rc-hero-person">
+        <Avatar name={candidate.name} size="lg" />
+        <div className="rc-hero-main">
+          <h1 className="e-h1">{candidate.name}</h1>
+          <p className="rc-hero-meta">{meta}</p>
+        </div>
+        <ApplicationActions
+          name={candidate.name}
+          allowed={application.allowedActions}
+          busy={busy}
+          confirming={confirming}
+          outcome={outcome}
+          onConfirming={setConfirming}
+          onApprove={onApprove}
+          onReject={onReject}
+        />
+      </div>
+      {failed ? (
+        <p className="rc-error rc-error-bar" role="alert">
+          {messages.actionFailed}
+        </p>
+      ) : null}
+      <ol className="rc-progress" aria-label={text.stepsLabel}>
+        {application.steps.map((step) => (
+          <StepItem key={step.stageId} step={step} />
+        ))}
+      </ol>
+      <div className="e-body rc-application">
+        <div className="rc-application-main">
+          {application.brief ? (
+            <Brief brief={application.brief} />
+          ) : (
+            <p className="e-muted">{text.briefEmpty}</p>
+          )}
+          <AskAgent
+            label={text.ask}
+            placeholder={interpolate(text.askPlaceholder, { name })}
+            sent={text.askSent}
+            onAsk={onAsk}
+          />
+        </div>
+        <EvidencePanel application={application} now={now} initialTab={initialEvidence} />
+      </div>
+    </>
+  )
+}
+
+function NotFoundApplication({ openingId }: { openingId: string }) {
+  return (
+    <div className="e-body">
+      <EmptyState
+        icon={MagnifyingGlass}
+        title={text.notFound.title}
+        text={text.notFound.text}
+        action={
+          <ButtonLink to={openingId ? `/openings/${openingId}` : '/openings'}>
+            {messages.opening.backToOpenings}
+          </ButtonLink>
+        }
+      />
+    </div>
+  )
+}
+
+export function ApplicationPage() {
+  const { openingId = '', applicationId = '' } = useParams()
+  const { client } = useRecruiting()
+  const load = useCallback(() => client.getApplication(applicationId), [client, applicationId])
+  const { state, reload, replace } = useLoader(load)
+  const [busy, setBusy] = useState(false)
+  const [failed, setFailed] = useState(false)
+  const [outcome, setOutcome] = useState<Outcome | null>(null)
+  const title = state.status === 'ready' ? state.data.candidate.name : messages.openings.title
+
+  useEffect(() => {
+    document.title = pageTitle(title)
+  }, [title])
+
+  if (state.status === 'loading') return <Loading />
+  if (state.status === 'error') {
+    if (state.error instanceof ApiError && state.error.status === 404) {
+      return <NotFoundApplication openingId={openingId} />
+    }
+    return <LoadError onRetry={reload} />
+  }
+
+  const application = state.data
+  const act = (send: () => Promise<void>, result: Outcome) => {
+    setBusy(true)
+    setFailed(false)
+    send()
+      .then(() => client.getApplication(application.id))
+      .then(
+        (next) => {
+          replace(next)
+          setOutcome(result)
+          setBusy(false)
+        },
+        () => {
+          setFailed(true)
+          setBusy(false)
+        },
+      )
+  }
+
+  return (
+    <ApplicationView
+      application={application}
+      now={new Date()}
+      busy={busy}
+      failed={failed}
+      outcome={outcome}
+      onApprove={() => act(() => client.approveForOffer(application.id), 'approved')}
+      onReject={() => act(() => client.rejectWithFeedback(application.id), 'rejected')}
+      onAsk={(request) => client.askAboutApplication(application.id, request)}
+    />
+  )
+}

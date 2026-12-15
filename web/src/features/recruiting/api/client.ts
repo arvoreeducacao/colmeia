@@ -22,6 +22,7 @@ export type RecruitingClient = {
   undoActivity(activityId: string): Promise<void>
   askAgent(openingId: string, text: string): Promise<void>
   getApplication(applicationId: string): Promise<Application>
+  askAboutApplication(applicationId: string, text: string): Promise<void>
   approveForOffer(applicationId: string): Promise<void>
   rejectWithFeedback(applicationId: string): Promise<void>
   listAssessments(): Promise<AssessmentRow[]>
@@ -52,6 +53,8 @@ export function createHttpRecruitingClient(
     undoActivity: (activityId) => send(`/activities/${id(activityId)}/undo`),
     askAgent: (openingId, text) => send(`/openings/${id(openingId)}/requests`, { text }),
     getApplication: (applicationId) => read(`/applications/${id(applicationId)}`, applicationSchema),
+    askAboutApplication: (applicationId, text) =>
+      send(`/applications/${id(applicationId)}/requests`, { text }),
     approveForOffer: (applicationId) => send(`/applications/${id(applicationId)}/approve-for-offer`),
     rejectWithFeedback: (applicationId) =>
       send(`/applications/${id(applicationId)}/reject`, { feedback: true }),

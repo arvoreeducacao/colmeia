@@ -548,6 +548,364 @@
   display: none;
 }
 
+.rc-hero-person {
+  align-items: center;
+  gap: 14px;
+}
+
+.rc-hero-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.rc-actions,
+.rc-confirm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: none;
+}
+
+.rc-confirm-text {
+  float: left;
+  margin: 0 4px 0 0;
+  padding: 0;
+  font-size: 13px;
+  font-weight: 550;
+}
+
+.rc-outcome {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 550;
+  color: var(--ink-2);
+}
+
+.rc-error-bar {
+  margin: 0;
+  padding: 10px 24px;
+  border-bottom: 1px solid var(--line);
+}
+
+.rc-progress {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 0 12px;
+  margin: 0;
+  padding: 0 24px;
+  list-style: none;
+  border-bottom: 1px solid var(--line);
+}
+
+.rc-progress-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: 10px 0;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+}
+
+.rc-progress-item.current {
+  border-bottom-color: var(--ink);
+}
+
+.rc-progress-name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 550;
+  color: var(--muted);
+}
+
+.rc-progress-icon {
+  flex: none;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.rc-progress-item.done .rc-progress-icon {
+  color: var(--st-ok);
+}
+
+.rc-progress-item.failed .rc-progress-icon {
+  color: var(--st-risk);
+}
+
+.rc-progress-result {
+  font-size: 13.5px;
+  font-weight: 550;
+  overflow-wrap: anywhere;
+}
+
+.rc-progress-result small {
+  font-size: 12px;
+  font-weight: 450;
+  color: var(--muted);
+}
+
+.rc-application {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 400px);
+  align-items: start;
+  gap: 24px;
+}
+
+.rc-application-main {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+.rc-brief {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.rc-brief-context {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: 12px;
+  font-weight: 550;
+  color: var(--muted);
+}
+
+.rc-brief-headline {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: -0.014em;
+  line-height: 1.35;
+  text-wrap: pretty;
+}
+
+.rc-brief-label {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 550;
+  color: var(--muted);
+}
+
+.rc-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 10px;
+  margin: 0;
+}
+
+.rc-fact {
+  padding: 9px 12px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.rc-fact dd {
+  margin: 2px 0 0;
+  font-size: 13.5px;
+  font-weight: 550;
+  color: var(--ink);
+}
+
+.rc-questions {
+  counter-reset: question;
+  margin: -6px 0 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+
+.rc-question {
+  counter-increment: question;
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  gap: 2px 8px;
+  padding: 10px 12px;
+  border-top: 1px solid var(--line-2);
+  font-size: 13.5px;
+  line-height: 1.45;
+}
+
+.rc-question:first-child {
+  border-top: none;
+}
+
+.rc-question::before {
+  content: counter(question);
+  grid-row: span 2;
+  padding-top: 1px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+
+.rc-question small {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.rc-evidence {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  padding: 14px;
+  border-radius: 12px;
+  background: var(--canvas);
+}
+
+.rc-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--card);
+}
+
+.rc-card-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.rc-card-title {
+  flex: 1;
+  min-width: 0;
+}
+
+.rc-card-score {
+  font-size: 17px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.rc-card-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.rc-recording {
+  color: var(--ink-2);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.rc-recording:hover {
+  color: var(--ink);
+}
+
+.rc-checks {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+}
+
+.rc-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.rc-check-icon {
+  flex: none;
+  margin-top: 2px;
+  font-size: 14px;
+  color: var(--st-ok);
+}
+
+.rc-check.missed .rc-check-icon {
+  color: var(--st-risk);
+}
+
+.rc-criteria {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  font-size: 12.5px;
+}
+
+.rc-criterion {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.rc-criteria dt {
+  color: var(--muted);
+}
+
+.rc-criteria dd {
+  margin: 0;
+  font-weight: 550;
+}
+
+.rc-answer {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.rc-chat {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+.rc-bubble {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  align-self: flex-start;
+  max-width: 90%;
+  padding: 6px 10px;
+  border-radius: 9px;
+  background: var(--card);
+  border: 1px solid var(--line);
+}
+
+.rc-bubble.ours {
+  align-self: flex-end;
+  background: #eceef6;
+  border-color: #eceef6;
+}
+
+.rc-bubble-meta {
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
 @media (max-width: 900px) {
   .rc-tabs {
     padding: 0 16px;
@@ -643,6 +1001,28 @@
   }
 
   .rc-cols {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .rc-progress {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    padding: 0 16px;
+  }
+
+  .rc-progress-item.current {
+    border-bottom-color: transparent;
+  }
+
+  .rc-progress-item.current .rc-progress-result {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+
+  .rc-error-bar {
+    padding: 10px 16px;
+  }
+
+  .rc-application {
     grid-template-columns: minmax(0, 1fr);
   }
 }

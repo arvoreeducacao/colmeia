@@ -1,3 +1,4 @@
+import { formatRelativeTime } from '../format.js'
 import type {
   Application,
   AssessmentRow,
@@ -383,7 +384,7 @@ export function buildExampleData(now: Date): ExampleData {
         name: 'Triagem',
         status: 'done',
         result: 'Indeed',
-        detail: dayOffset(now, -13),
+        detail: formatRelativeTime(minutesAgo(now, 13 * 24 * 60), now),
       },
       { stageId: 'ai-test', name: 'Prova de IA', status: 'done', result: '9,1', detail: '14 min' },
       { stageId: 'whatsapp', name: 'WhatsApp', status: 'done', result: 'faixa ok', detail: null },
