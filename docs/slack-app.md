@@ -1,0 +1,40 @@
+# Slack app
+
+People ask the people team for things in Slack. Enxame answers through its own Slack app in Socket Mode: Enxame opens the connection, so Slack never calls an address of Enxame and the service can stay behind the VPN.
+
+## What it does today
+
+- A leader writes to the app in a direct message, or mentions it in a channel, asking for an opening.
+- The agent sorts the message. An opening request starts the same flow as the web: the agent asks only what is missing, with buttons for the options, and drafts the opening.
+- The draft goes to the people team for approval in Enxame. The thread gets a message when the draft is ready, when the people team asks for changes, when the opening opens and when it closes.
+- After the opening opens, a reply in the thread becomes an instruction for its screening and conversation, like the request box on the opening page.
+- Other kinds of request (time off, promotion, offboarding, payroll, benefits) get a short answer that sends the person to the people team for now.
+- The person is found by the e-mail of their Slack profile. Someone who never signed in to Enxame gets a link to sign in first.
+
+## Create the app
+
+Create an app from this manifest, install it in the workspace, then set `SLACK_APP_TOKEN` (an app-level token with `connections:write`) and `SLACK_BOT_TOKEN` (see `docs/configuration.md`).
+
+```json
+{
+  "display_information": { "name": "Enxame" },
+  "features": {
+    "app_home": { "messages_tab_enabled": true, "messages_tab_read_only_enabled": false },
+    "bot_user": { "display_name": "Enxame", "always_online": true }
+  },
+  "oauth_config": {
+    "scopes": {
+      "bot": ["app_mentions:read", "chat:write", "im:history", "users:read", "users:read.email"]
+    }
+  },
+  "settings": {
+    "event_subscriptions": { "bot_events": ["app_mention", "message.im"] },
+    "interactivity": { "is_enabled": true },
+    "socket_mode_enabled": true,
+    "org_deploy_enabled": false,
+    "token_rotation_enabled": false
+  }
+}
+```
+
+A Slack app delivers each event to one listener only, so the tokens of this app go to one Enxame deployment.

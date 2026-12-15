@@ -39,6 +39,19 @@ export class SessionStore {
     return { personId: row.person_id, roles: ['employee', ...(row.roles ?? [])] }
   }
 
+  async viewerOf(personId: string): Promise<Viewer | undefined> {
+    const { rows } = await this.pool.query<{ person_id: string; roles: Role[] | null }>(
+      `SELECT p.id AS person_id, array_remove(array_agg(r.role), NULL) AS roles
+       FROM people p LEFT JOIN person_roles r ON r.person_id = p.id
+       WHERE p.id = $1 AND p.status <> 'offboarded'
+       GROUP BY p.id`,
+      [personId],
+    )
+    const row = rows[0]
+    if (!row) return undefined
+    return { personId: row.person_id, roles: ['employee', ...(row.roles ?? [])] }
+  }
+
   async revoke(token: string | undefined): Promise<void> {
     if (!token) return
     await this.pool.query('DELETE FROM sessions WHERE token_hash = $1', [hashOf(token)])
