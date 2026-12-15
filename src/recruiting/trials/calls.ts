@@ -41,6 +41,62 @@ export const INVITE_DAYS = 7
 const AGENT_SETTING = 'voice_agent'
 const GIVE_UP_MS = 2 * 60 * 60 * 1000
 const ABANDON_MS = 30 * 60 * 1000
+export const PERSONA_FIRST_TOKEN_MS = 6_000
+export const PERSONA_TURN_MS = 20_000
+export const PERSONA_FALLBACK = 'Oi? Desculpa, cortou aqui. Pode repetir?'
+
+export type BoundedTurn = {
+  firstMs: number | null
+  chars: number
+  outcome: 'ok' | 'empty' | 'timeout' | 'error'
+  error?: string
+}
+
+export async function* boundedTurn(
+  open: (signal: AbortSignal) => AsyncIterable<string>,
+  limits: { firstTokenMs: number; turnMs: number; fallback: string },
+  report: (turn: BoundedTurn) => void,
+): AsyncGenerator<string> {
+  const controller = new AbortController()
+  const started = performance.now()
+  const turn: BoundedTurn = { firstMs: null, chars: 0, outcome: 'ok' }
+  let timer: NodeJS.Timeout | undefined
+  try {
+    const iterator = open(controller.signal)[Symbol.asyncIterator]()
+    while (true) {
+      const budget = (turn.chars === 0 ? limits.firstTokenMs : limits.turnMs) - (performance.now() - started)
+      const pending = iterator.next()
+      pending.catch(() => undefined)
+      const next = await Promise.race([
+        pending,
+        new Promise<'timeout'>((resolve) => {
+          timer = setTimeout(() => resolve('timeout'), Math.max(0, budget))
+        }),
+      ])
+      clearTimeout(timer)
+      if (next === 'timeout') {
+        turn.outcome = 'timeout'
+        break
+      }
+      if (next.done) break
+      if (!next.value) continue
+      turn.firstMs ??= Math.round(performance.now() - started)
+      turn.chars += next.value.length
+      yield next.value
+    }
+  } catch (error) {
+    turn.outcome = 'error'
+    turn.error = (error instanceof Error ? error.message : String(error)).slice(0, 200)
+  } finally {
+    clearTimeout(timer)
+    controller.abort()
+  }
+  if (turn.chars === 0) {
+    if (turn.outcome === 'ok') turn.outcome = 'empty'
+    yield limits.fallback
+  }
+  report(turn)
+}
 
 export type StepStatus = 'pending' | 'in_call' | 'processing' | 'retry_available' | 'done' | 'failed'
 
@@ -344,12 +400,23 @@ export class CallsService {
     const [scenario] = await this.deps.store.scenarios([call.scenarioId])
     if (!scenario) throw new RecruitingError('not_found', 'scenario not found')
     await this.deps.store.noteTurn(call.id, this.deps.now())
-    yield* this.deps.gateway.stream({
-      feature: 'recruiting.persona',
-      system: personaSystem(scenario),
-      messages: personaMessages(body.messages),
-      maxTokens: 300,
-    })
+    const messages = personaMessages(body.messages)
+    yield* boundedTurn(
+      (signal) =>
+        this.deps.gateway.stream({
+          feature: 'recruiting.persona',
+          system: personaSystem(scenario),
+          messages,
+          maxTokens: 300,
+          signal,
+        }),
+      { firstTokenMs: PERSONA_FIRST_TOKEN_MS, turnMs: PERSONA_TURN_MS, fallback: PERSONA_FALLBACK },
+      (turn) => {
+        const line = JSON.stringify({ event: 'recruiting persona turn', call: call.id, turns: messages.length, ...turn })
+        if (turn.outcome === 'ok') console.info(line)
+        else console.warn(line)
+      },
+    )
   }
 
   async submitTest(token: string, content: string) {

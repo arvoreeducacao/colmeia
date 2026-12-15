@@ -27,6 +27,7 @@ export type StreamCall = {
   system: string
   messages: ChatTurn[]
   maxTokens?: number
+  signal?: AbortSignal
 }
 
 export type ModelGateway = {
@@ -97,12 +98,15 @@ export function createModelGateway(
       return parsed.data
     },
     async *stream(call: StreamCall): AsyncIterable<string> {
-      const stream = client.messages.stream({
-        model: config.voiceModel,
-        max_tokens: call.maxTokens ?? 400,
-        system: call.system,
-        messages: call.messages,
-      })
+      const stream = client.messages.stream(
+        {
+          model: config.voiceModel,
+          max_tokens: call.maxTokens ?? 400,
+          system: call.system,
+          messages: call.messages,
+        },
+        { signal: call.signal },
+      )
       for await (const event of stream) {
         if (event.type === 'content_block_delta' && event.delta.type === 'text_delta') yield event.delta.text
       }

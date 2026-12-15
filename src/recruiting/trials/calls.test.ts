@@ -3,7 +3,7 @@ import { people } from '../../core/fixtures.js'
 import { testDatabaseUrl } from '../../db/test-database.js'
 import { candidate, createHarness, type Harness } from '../test-harness.js'
 import type { Coaching, Scenario } from './call-prompts.js'
-import { outcomeOf, stepsOf } from './calls.js'
+import { type BoundedTurn, boundedTurn, outcomeOf, PERSONA_FALLBACK, stepsOf } from './calls.js'
 import type { TrialCall } from './store.js'
 import {
   callIdOf,
@@ -196,6 +196,70 @@ describe('sales call rules', () => {
   })
 })
 
+describe('a persona turn with a deadline', () => {
+  const limits = { firstTokenMs: 40, turnMs: 120, fallback: 'Pode repetir?' }
+  const sleep = (ms: number, signal?: AbortSignal) =>
+    new Promise<void>((resolve, reject) => {
+      const timer = setTimeout(resolve, ms)
+      signal?.addEventListener('abort', () => {
+        clearTimeout(timer)
+        reject(new Error('aborted'))
+      })
+    })
+  const run = async (source: (signal: AbortSignal) => AsyncIterable<string>) => {
+    const reports: BoundedTurn[] = []
+    let text = ''
+    for await (const part of boundedTurn(source, limits, (turn) => reports.push(turn))) text += part
+    return { text, report: reports[0] }
+  }
+
+  it('passes the model text through', async () => {
+    const result = await run(async function* () {
+      yield 'Agora '
+      yield 'não.'
+    })
+    expect(result.text).toBe('Agora não.')
+    expect(result.report).toMatchObject({ outcome: 'ok', chars: 10 })
+  })
+
+  it('answers with the fallback when the model says nothing', async () => {
+    const result = await run(async function* () {
+      yield ''
+    })
+    expect(result).toMatchObject({ text: 'Pode repetir?', report: { outcome: 'empty', chars: 0 } })
+  })
+
+  it('answers with the fallback when the model fails', async () => {
+    const result = await run(async function* () {
+      yield* []
+      throw new Error('gateway down')
+    })
+    expect(result).toMatchObject({ text: 'Pode repetir?', report: { outcome: 'error', error: 'gateway down' } })
+  })
+
+  it('stops waiting for a slow first word and cancels the model call', async () => {
+    let aborted = false
+    const result = await run(async function* (signal) {
+      signal.addEventListener('abort', () => {
+        aborted = true
+      })
+      await sleep(1_000, signal)
+      yield 'tarde demais'
+    })
+    expect(result).toMatchObject({ text: 'Pode repetir?', report: { outcome: 'timeout', chars: 0 } })
+    expect(aborted).toBe(true)
+  })
+
+  it('keeps what was said when the model stalls mid-answer', async () => {
+    const result = await run(async function* (signal) {
+      yield 'Olha, '
+      await sleep(1_000, signal)
+      yield 'nunca chega'
+    })
+    expect(result).toMatchObject({ text: 'Olha, ', report: { outcome: 'timeout', chars: 6 } })
+  })
+})
+
 describe.skipIf(!testDatabaseUrl)('the simulated sales call inside Enxame', () => {
   let h: Harness
   const voice = createFakeVoice()
@@ -308,6 +372,11 @@ describe.skipIf(!testDatabaseUrl)('the simulated sales call inside Enxame', () =
     const streamed = h.gateway.streams.at(-1)
     expect(streamed?.system).toContain('Marta')
     expect(streamed?.messages.map((m) => m.role)).toEqual(['user', 'assistant', 'user'])
+
+    h.gateway.speak('recruiting.persona', '')
+    const silent = await (await persona(body)).text()
+    expect(silent).toContain(JSON.stringify(PERSONA_FALLBACK).slice(1, -1))
+    expect(silent.trim().endsWith('data: [DONE]')).toBe(true)
   })
 
   it('gives a second try when the call ends too short', async () => {
