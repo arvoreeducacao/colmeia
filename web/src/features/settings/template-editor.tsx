@@ -23,6 +23,7 @@ import {
 } from './api.js'
 import { addStep, changeStep, definitionProblems, removeStep, sameDefinition } from './definition.js'
 import { messages } from './messages.js'
+import { TemplateEditorLoading } from './settings-loading.js'
 import { type Action, StepsTable } from './step-editor.js'
 
 const text = messages.editor
@@ -337,6 +338,7 @@ export function TemplateEditor({
   onSaved: () => void
 }) {
   const { resource, reload } = useReloadable(() => (signal) => loadTemplate(templateId, signal))
+  if (resource.status === 'loading') return <TemplateEditorLoading />
   return (
     <ResourceView resource={resource} loading={text.loading} shape="table" error={messages.failure}>
       {(template) => (

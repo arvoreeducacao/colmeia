@@ -16,6 +16,7 @@ import {
   type TemplateList,
 } from './api.js'
 import { messages } from './messages.js'
+import { FlowTemplatesLoading } from './settings-loading.js'
 import { TemplateEditor } from './template-editor.js'
 
 function NewTemplateForm({
@@ -150,6 +151,7 @@ function FlowTemplates() {
   const { resource, reload } = useReloadable(() => loadTemplates)
   const [params, setParams] = useSearchParams()
   const [creating, setCreating] = useState(false)
+  if (resource.status === 'loading') return <FlowTemplatesLoading />
   return (
     <ResourceView resource={resource} loading={messages.loading} shape="table" error={messages.failure}>
       {(list) => {
