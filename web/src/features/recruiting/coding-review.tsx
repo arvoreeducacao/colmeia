@@ -384,6 +384,9 @@ export function CodingReviewForm({
           <Button disabled={busy} onClick={() => ask('reject')}>
             {text.reject}
           </Button>
+          <Button variant="quiet" className="rc-review-hold" disabled={busy} onClick={() => ask(null)}>
+            {text.saveUndecided}
+          </Button>
         </div>
       )}
     </form>

@@ -675,6 +675,7 @@ export const messages = {
       talk: 'Conversar antes',
       reject: 'Reprovar',
       save: 'Salvar avaliação',
+      saveUndecided: 'Salvar sem decidir',
       confirmReject: 'Reprovar {name}? A pessoa recebe a devolutiva de sempre.',
       confirm: 'Reprovar',
       cancel: 'Cancelar',

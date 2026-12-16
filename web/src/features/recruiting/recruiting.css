@@ -4070,6 +4070,16 @@
   gap: 8px;
 }
 
+.rc-review-hold {
+  margin-left: auto;
+}
+
+@media (max-width: 480px) {
+  .rc-review-hold {
+    margin-left: 0;
+  }
+}
+
 .rc-review-decided,
 .rc-review-notice {
   display: flex;

@@ -129,6 +129,17 @@ describe('coding review form', () => {
     expect(html).toContain('>Reprovar</button>')
   })
 
+  it('saves the scores, traps and note without a decision, as a quiet button', () => {
+    const html = render()
+    expect(html).toMatch(
+      /<button type="button" class="e-btn e-btn-quiet[^"]*rc-review-hold"[^>]*>Salvar sem decidir<\/button>/,
+    )
+    const decided = render(
+      withAttempt({ decision: 'advance', decidedBy: viewerId, decidedAt: '2026-12-15T14:00:00Z' }),
+    )
+    expect(decided).not.toContain('Salvar sem decidir')
+  })
+
   it('leaves the form out of an attempt that did not finish and of the view without review access', () => {
     expect(render({}, exampleCodingIds.firstAttempt)).not.toContain('Sua avaliação')
     expect(render(withAttempt({ status: 'grading', evaluation: null }))).not.toContain('Sua avaliação')
