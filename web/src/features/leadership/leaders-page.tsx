@@ -1,13 +1,17 @@
-import { ChatsCircle, NotePencil, Ruler } from '@phosphor-icons/react'
-import { useCallback, useState } from 'react'
+import { ChatsCircle, NotePencil, Ruler, X } from '@phosphor-icons/react'
+import { useCallback, useMemo, useState } from 'react'
 import { Link } from 'react-router'
 import { useResource } from '../../api/use-resource.js'
 import { formatCalendarDate, interpolate, plural } from '../../i18n/format.js'
 import { useSession } from '../../session/session-context.js'
 import { Button, ButtonLink } from '../../ui/button.js'
+import { byNumber, byText, compareText, DataTable, dataColumns } from '../../ui/data-table.js'
 import { EmptyState } from '../../ui/empty-state.js'
 import { HelpTip } from '../../ui/help-tip.js'
+import { matches } from '../../ui/listbox.js'
 import { ResourceView } from '../../ui/resource-view.js'
+import { SearchField } from '../../ui/search-field.js'
+import { Select } from '../../ui/select.js'
 import { StatusDot } from '../../ui/status-dot.js'
 import { useReloadable } from '../time/use-reloadable.js'
 import {
@@ -57,58 +61,171 @@ export function LeadersKpis({ data }: { data: Leaders }) {
   )
 }
 
-function LeaderRow({ row, period }: { row: LeaderSummary; period: PeriodKey }) {
+function LeaderCell({ row, period }: { row: LeaderSummary; period: PeriodKey }) {
   const query = period === '15d' ? '' : `?period=${period}`
   const team = row.leader.teamName ?? row.leader.positionTitle
   return (
-    <tr>
-      <td data-label={t.columns.leader}>
-        <Link className="ld-row-link" to={`/leadership/${row.leader.id}${query}`}>
-          <b>{row.leader.name}</b>
-          <span>
-            {team
-              ? interpolate(t.team, { team, people: plural(row.people, t.people) })
-              : plural(row.people, t.people)}
-          </span>
-        </Link>
-      </td>
-      <td data-label={interpolate(t.columns.talked, { period: messages.periodPhrase[period] })}>
+    <Link className="ld-row-link" to={`/leadership/${row.leader.id}${query}`}>
+      <b>{row.leader.name}</b>
+      <span>
+        {team
+          ? interpolate(t.team, { team, people: plural(row.people, t.people) })
+          : plural(row.people, t.people)}
+      </span>
+    </Link>
+  )
+}
+
+function ratio(part: number, whole: number): number | undefined {
+  return whole === 0 ? undefined : part / whole
+}
+
+const column = dataColumns<LeaderSummary>()
+
+export function leaderColumns(period: PeriodKey) {
+  const talked = interpolate(t.columns.talked, { period: messages.periodPhrase[period] })
+  return column.columns([
+    column.accessor((row) => row.leader.name, {
+      id: 'leader',
+      header: t.columns.leader,
+      sortFn: byText,
+      meta: { label: t.columns.leader },
+      cell: ({ row }) => <LeaderCell row={row.original} period={period} />,
+    }),
+    column.accessor((row) => ratio(row.talkedWith, row.people), {
+      id: 'talked',
+      header: talked,
+      sortFn: byNumber,
+      sortUndefined: 'last',
+      meta: { label: talked, help: { label: talked, text: t.columns.talkedHelp } },
+      cell: ({ row }) => (
         <span className="ld-talked">
-          <ContactSquares contacts={row.contacts} />
+          <ContactSquares contacts={row.original.contacts} />
           <span className="e-num e-muted">
-            {interpolate(t.talked, { count: row.talkedWith, total: row.people })}
+            {interpolate(t.talked, { count: row.original.talkedWith, total: row.original.people })}
           </span>
         </span>
-      </td>
-      <td data-label={t.columns.score}>
-        {row.score === null ? (
+      ),
+    }),
+    column.accessor((row) => row.score ?? undefined, {
+      id: 'score',
+      header: t.columns.score,
+      sortFn: byNumber,
+      sortUndefined: 'last',
+      meta: { label: t.columns.score },
+      cell: ({ row }) =>
+        row.original.score === null ? (
           <span className="e-muted">{t.noScore}</span>
         ) : (
           <span className="ld-score">
-            <b className="e-num">{scoreText(row.score)}</b>
-            <ScoreBar score={row.score} />
+            <b className="e-num">{scoreText(row.original.score)}</b>
+            <ScoreBar score={row.original.score} />
           </span>
-        )}
-      </td>
-      <td className="e-num" data-label={t.columns.feedbacks}>
-        {interpolate(t.feedbacks, { count: row.feedbacks.given, example: row.feedbacks.withExample })}
-      </td>
-      <td className="e-num" data-label={t.columns.agenda}>
-        {percent(row.agenda.withAgenda, row.agenda.oneOnOnes) ?? (
+        ),
+    }),
+    column.accessor((row) => row.feedbacks.given, {
+      id: 'feedbacks',
+      header: t.columns.feedbacks,
+      sortFn: byNumber,
+      meta: { label: t.columns.feedbacks, numeric: true },
+      cell: ({ row }) =>
+        interpolate(t.feedbacks, {
+          count: row.original.feedbacks.given,
+          example: row.original.feedbacks.withExample,
+        }),
+    }),
+    column.accessor((row) => ratio(row.agenda.withAgenda, row.agenda.oneOnOnes), {
+      id: 'agenda',
+      header: t.columns.agenda,
+      sortFn: byNumber,
+      sortUndefined: 'last',
+      meta: { label: t.columns.agenda, numeric: true },
+      cell: ({ row }) =>
+        percent(row.original.agenda.withAgenda, row.original.agenda.oneOnOnes) ?? (
           <span className="e-muted">{t.noAgenda}</span>
-        )}
-      </td>
-      <td data-label={t.columns.alerts}>
+        ),
+    }),
+    column.accessor((row) => row.alerts.length, {
+      id: 'alerts',
+      header: t.columns.alerts,
+      sortFn: byNumber,
+      meta: { label: t.columns.alerts },
+      cell: ({ row }) => (
         <ul className="ld-alerts">
-          {row.alerts.map((alert) => (
+          {row.original.alerts.map((alert) => (
             <li key={alert.kind === 'weak_criterion' ? `${alert.part}-${alert.key}` : alert.kind}>
               <StatusDot status={alertTone(alert)} />
               {alertText(alert)}
             </li>
           ))}
         </ul>
-      </td>
-    </tr>
+      ),
+    }),
+  ])
+}
+
+export type LeaderFilter = { query: string; team: string | null }
+
+export const noLeaderFilter: LeaderFilter = { query: '', team: null }
+
+export function teamsOfLeaders(rows: readonly LeaderSummary[]): string[] {
+  const teams = rows.flatMap((row) => (row.leader.teamName ? [row.leader.teamName] : []))
+  return [...new Set(teams)].sort(compareText)
+}
+
+export function filterLeaders(rows: readonly LeaderSummary[], filter: LeaderFilter): LeaderSummary[] {
+  return rows.filter(
+    (row) =>
+      (filter.team === null || row.leader.teamName === filter.team) &&
+      matches(
+        [row.leader.name, row.leader.teamName ?? '', row.leader.positionTitle ?? ''].join(' '),
+        filter.query,
+      ),
+  )
+}
+
+function LeadersToolbar({
+  teams,
+  filter,
+  onFilter,
+  count,
+}: {
+  teams: readonly string[]
+  filter: LeaderFilter
+  onFilter: (filter: LeaderFilter) => void
+  count: number
+}) {
+  const f = t.filters
+  const filtering = filter.query.trim() !== '' || filter.team !== null
+  return (
+    <fieldset className="e-toolbar ld-toolbar">
+      <legend className="e-visually-hidden">{f.label}</legend>
+      <SearchField
+        label={f.search}
+        value={filter.query}
+        onChange={(query) => onFilter({ ...filter, query })}
+      />
+      {teams.length > 1 ? (
+        <Select
+          label={f.team}
+          hideLabel
+          size="sm"
+          className="ld-team-filter"
+          value={filter.team ?? ''}
+          options={[{ value: '', label: f.allTeams }, ...teams.map((team) => ({ value: team, label: team }))]}
+          onChange={(team) => onFilter({ ...filter, team: team === '' ? null : team })}
+        />
+      ) : null}
+      {filtering ? (
+        <button type="button" className="e-toolbar-clear" onClick={() => onFilter(noLeaderFilter)}>
+          <X aria-hidden="true" />
+          {f.clear}
+        </button>
+      ) : null}
+      <span className="e-toolbar-count e-num" role="status">
+        {plural(count, f.count)}
+      </span>
+    </fieldset>
   )
 }
 
@@ -121,36 +238,39 @@ function RubricLink() {
   )
 }
 
-export function LeadersTable({ data, period }: { data: Leaders; period: PeriodKey }) {
+export function LeadersTable({
+  data,
+  period,
+  initialFilter = noLeaderFilter,
+}: {
+  data: Leaders
+  period: PeriodKey
+  initialFilter?: LeaderFilter
+}) {
+  const [filter, setFilter] = useState(initialFilter)
+  const columns = useMemo(() => leaderColumns(period), [period])
+  const teams = useMemo(() => teamsOfLeaders(data.leaders), [data.leaders])
+  const shown = useMemo(() => filterLeaders(data.leaders, filter), [data.leaders, filter])
   if (data.leaders.length === 0) {
     return <EmptyState icon={ChatsCircle} title={t.empty.title} text={t.empty.text} action={<RubricLink />} />
   }
   return (
-    <div className="ld-tbl-wrap">
-      <table className="e-tbl ld-tbl">
-        <caption className="e-visually-hidden">{t.caption}</caption>
-        <thead>
-          <tr>
-            <th scope="col">{t.columns.leader}</th>
-            <th scope="col">
-              <span className="ld-th-help">
-                {interpolate(t.columns.talked, { period: messages.periodPhrase[period] })}
-                <HelpTip label={t.columns.talked} text={t.columns.talkedHelp} side="below" />
-              </span>
-            </th>
-            <th scope="col">{t.columns.score}</th>
-            <th scope="col">{t.columns.feedbacks}</th>
-            <th scope="col">{t.columns.agenda}</th>
-            <th scope="col">{t.columns.alerts}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {data.leaders.map((row) => (
-            <LeaderRow key={row.leader.id} row={row} period={period} />
-          ))}
-        </tbody>
-      </table>
-    </div>
+    <section className="ld-list" aria-label={t.caption}>
+      <LeadersToolbar teams={teams} filter={filter} onFilter={setFilter} count={shown.length} />
+      {shown.length === 0 ? (
+        <p className="e-muted ld-none">{t.filters.none}</p>
+      ) : (
+        <div className="ld-tbl-wrap">
+          <DataTable
+            className="ld-tbl"
+            columns={columns}
+            rows={shown}
+            rowId={(row) => row.leader.id}
+            pageSize={50}
+          />
+        </div>
+      )}
+    </section>
   )
 }
 

@@ -17,7 +17,7 @@ import {
 } from './example-data.js'
 import { feature } from './feature.js'
 import { LeaderBody } from './leader-page.js'
-import { ConductAlerts, LeadersKpis, LeadersTable } from './leaders-page.js'
+import { ConductAlerts, filterLeaders, LeadersKpis, LeadersTable, teamsOfLeaders } from './leaders-page.js'
 import { addCriterion, changeCriterion, keyFor, removeCriterion, rubricProblems } from './rubric-edit.js'
 import { RubricEditor, rubricStatus } from './rubric-page.js'
 import { alertText, clock, contactLine, percent, relativeDay, scoreText } from './view.js'
@@ -67,6 +67,26 @@ describe('leadership', () => {
     const month = inRouter(<LeadersTable data={leadersExample('month')} period="month" />)
     expect(month).toContain(`href="/leadership/${otherLeader}?period=month"`)
     expect(month).toContain('Com quem falou no mês')
+  })
+
+  it('finds a leader by name or team, filters by team and says when nothing matches', () => {
+    const data = leadersExample('15d')
+    const first = data.leaders[0]
+    expect(
+      filterLeaders(data.leaders, { query: first.leader.name.slice(0, 4).toUpperCase(), team: null }),
+    ).toContain(first)
+    const team = teamsOfLeaders(data.leaders)[0]
+    const byTeam = filterLeaders(data.leaders, { query: '', team })
+    expect(byTeam.length).toBeGreaterThan(0)
+    expect(byTeam.every((row) => row.leader.teamName === team)).toBe(true)
+    const html = inRouter(
+      <LeadersTable data={data} period="15d" initialFilter={{ query: 'zzzz', team: null }} />,
+    )
+    expect(html).toContain('Nenhuma liderança com esses filtros.')
+    expect(html).toContain('Limpar filtros')
+    const all = inRouter(<LeadersTable data={data} period="15d" />)
+    expect(all).toContain('Buscar liderança ou time')
+    expect(all).toContain(`${data.leaders.length} lideranças`)
   })
 
   it('shows an empty state when nobody leads a team', () => {

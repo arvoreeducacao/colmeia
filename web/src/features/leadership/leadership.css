@@ -64,7 +64,21 @@
 
 .ld-tbl-wrap {
   position: relative;
-  overflow-x: auto;
+}
+
+.ld-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.ld-team-filter {
+  width: min(200px, 100%);
+}
+
+.ld-none {
+  padding: 24px 0;
+  text-align: center;
 }
 
 .ld-tbl td:first-child {
@@ -73,6 +87,10 @@
 
 .ld-tbl td:nth-child(4) {
   white-space: nowrap;
+}
+
+.ld-tbl td:last-child {
+  min-width: 190px;
 }
 
 .ld-row-link {
@@ -781,11 +799,7 @@
   text-underline-offset: 3px;
 }
 
-@media (max-width: 600px) {
-  .ld-tbl-wrap {
-    overflow-x: visible;
-  }
-
+@media (max-width: 1240px) {
   .ld-tbl thead {
     position: absolute;
     width: 1px;
@@ -808,7 +822,8 @@
 
   .ld-tbl td,
   .ld-tbl td:first-child,
-  .ld-tbl td:nth-child(4) {
+  .ld-tbl td:nth-child(4),
+  .ld-tbl td:last-child {
     display: flex;
     align-items: flex-start;
     justify-content: space-between;
@@ -835,7 +850,9 @@
   .ld-tbl td:has(> .ld-alerts:empty) {
     display: none;
   }
+}
 
+@media (max-width: 600px) {
   .ld-criteria-edit li {
     grid-template-columns: minmax(0, 1fr) 32px;
   }
