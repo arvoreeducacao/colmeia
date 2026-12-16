@@ -22,10 +22,12 @@ import { Avatar } from '../../ui/avatar.js'
 import { Button, ButtonLink } from '../../ui/button.js'
 import { EmptyState } from '../../ui/empty-state.js'
 import { FilterTabs } from '../../ui/filter-tabs.js'
-import type { Application, ConversationHold } from './api/schemas.js'
+import { StatusDot } from '../../ui/status-dot.js'
+import type { Application, ConversationHold, LiveAttempt } from './api/schemas.js'
 import { codingAttemptsPath } from './coding.js'
 import { ConversationPanel, conversationChannel, type Talk, whoTalks } from './conversation-panel.js'
 import { formatCriterionScore, formatDuration, formatRelativeTime, formatScore } from './format.js'
+import { liveByTrial, liveRoomPath } from './live.js'
 import { messages } from './messages.js'
 import { firstName } from './opening-page.js'
 import {
@@ -257,13 +259,24 @@ function ChecksAndCriteria({ checks, criteria }: { checks: Call['checks']; crite
   )
 }
 
-function CodingCard({ trial, href }: { trial: CodingTrial; href: string }) {
+function CodingCard({ trial, href, live }: { trial: CodingTrial; href: string; live?: LiveAttempt }) {
   return (
     <article className="rc-card">
       <h3 className="rc-card-head">
         <Code aria-hidden="true" />
         <span className="rc-card-title">{trial.name}</span>
-        <Score value={trial.score} />
+        {live ? (
+          <Link
+            className="rc-live-badge"
+            to={liveRoomPath(live.id)}
+            aria-label={interpolate(messages.live.watchFor, { name: live.candidateName })}
+          >
+            <StatusDot status="ok" />
+            {messages.live.badge}
+          </Link>
+        ) : (
+          <Score value={trial.score} />
+        )}
       </h3>
       <p className="rc-card-meta">
         <Link
@@ -273,7 +286,7 @@ function CodingCard({ trial, href }: { trial: CodingTrial; href: string }) {
         >
           {messages.coding.open}
         </Link>
-        <span className="e-num">{formatDuration(trial.durationSeconds)}</span>
+        {live ? null : <span className="e-num">{formatDuration(trial.durationSeconds)}</span>}
       </p>
       <ChecksAndCriteria checks={trial.checks} criteria={trial.criteria} />
     </article>
@@ -396,14 +409,35 @@ function GroupCard({ session }: { session: NonNullable<Evidence['groupSession']>
   )
 }
 
+const noLive: ReadonlyMap<string, LiveAttempt> = new Map()
+
+export function useLiveTrials(watch: boolean): ReadonlyMap<string, LiveAttempt> {
+  const { client } = useRecruiting()
+  const [live, setLive] = useState<ReadonlyMap<string, LiveAttempt>>(noLive)
+  useEffect(() => {
+    if (!watch) return
+    let alive = true
+    client.listLiveAttempts().then(
+      (attempts) => alive && setLive(liveByTrial(attempts)),
+      () => undefined,
+    )
+    return () => {
+      alive = false
+    }
+  }, [client, watch])
+  return live
+}
+
 function EvidencePanel({
   application,
   now,
   initialTab,
+  live,
 }: {
   application: Application
   now: Date
   initialTab?: EvidenceTab
+  live: ReadonlyMap<string, LiveAttempt>
 }) {
   const titleId = useId()
   const { evidence } = application
@@ -439,6 +473,7 @@ function EvidencePanel({
                 <CodingCard
                   key={trial.id}
                   trial={trial}
+                  live={live.get(trial.id)}
                   href={codingAttemptsPath(application.opening.id, application.id, trial.id)}
                 />
               ))
@@ -476,10 +511,12 @@ export function ApplicationView({
   outcome = null,
   initialEvidence,
   conversation,
+  live = noLive,
   onApprove,
   onReject,
   onAsk,
 }: {
+  live?: ReadonlyMap<string, LiveAttempt>
   application: Application
   now: Date
   busy?: boolean
@@ -564,6 +601,7 @@ export function ApplicationView({
           application={application}
           now={now}
           initialTab={initialEvidence}
+          live={live}
         />
       </div>
     </>
@@ -694,6 +732,8 @@ export function ApplicationPage() {
   const [holding, setHolding] = useState(false)
   const [holdFailed, setHoldFailed] = useState(false)
   const title = state.status === 'ready' ? state.data.application.candidate.name : messages.openings.title
+  const hasCoding = state.status === 'ready' && (state.data.application.evidence.coding ?? []).length > 0
+  const live = useLiveTrials(hasCoding && session.roles.includes('people_team'))
 
   useEffect(() => {
     document.title = pageTitle(title)
@@ -763,6 +803,7 @@ export function ApplicationPage() {
   return (
     <ApplicationView
       application={application}
+      live={live}
       now={new Date()}
       busy={busy}
       failed={failed}

@@ -90,7 +90,7 @@ export function buildExampleChallenges(now: Date): Challenge[] {
   ]
 }
 
-const stockDiff = `src/stock.ts                    |  9 ++++++++-
+export const stockDiff = `src/stock.ts                    |  9 ++++++++-
  test/stock-order.test.ts        | 15 +++++++++++++++
  2 files changed, 23 insertions(+), 1 deletion(-)
 

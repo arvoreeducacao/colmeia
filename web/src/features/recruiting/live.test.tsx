@@ -1,0 +1,315 @@
+import { renderToStaticMarkup } from 'react-dom/server'
+import { MemoryRouter } from 'react-router'
+import { describe, expect, it, vi } from 'vitest'
+import { ApiError } from '../../api/fetch-json.js'
+import { fixtureSession } from '../../session/fixture-session.js'
+import { createHttpRecruitingClient } from './api/client.js'
+import { buildExampleData, exampleIds, examplePeople } from './api/example-data.js'
+import { exampleLiveIds } from './api/example-live.js'
+import { createMockRecruitingClient } from './api/mock.js'
+import {
+  type Application,
+  type LiveAttempt,
+  type LiveSession,
+  liveAttemptsSchema,
+  liveSessionSchema,
+} from './api/schemas.js'
+import { ApplicationView } from './application-page.js'
+import { LiveNowList } from './challenges-page.js'
+import { CodingAttemptsView } from './coding-page.js'
+import { feature } from './feature.js'
+import {
+  actionFailure,
+  eventLine,
+  extendChoices,
+  extraRoom,
+  liveByTrial,
+  liveRoomPath,
+  minutesLeft,
+  screenSource,
+} from './live.js'
+import { BrowserView, ChangesView, LiveControls, LiveRoomView, RequestsView } from './live-room-page.js'
+
+const now = new Date(2026, 11, 15, 15, 0)
+const data = buildExampleData(now)
+const [tomas, rafael] = data.liveSessions as [
+  (typeof data.liveSessions)[number],
+  (typeof data.liveSessions)[number],
+]
+const viewerId = fixtureSession.person.id
+const names = { [examplePeople.recruiter.id]: examplePeople.recruiter.name }
+const yes = async () => true
+const sessionOf = (live: typeof tomas): LiveSession => ({
+  attempt: live.attempt,
+  events: live.events,
+  aiCalls: live.aiCalls,
+})
+
+const room = (session: LiveSession, extra: Partial<Parameters<typeof LiveRoomView>[0]> = {}) =>
+  renderToStaticMarkup(
+    <MemoryRouter>
+      <LiveRoomView
+        session={session}
+        now={now}
+        names={names}
+        viewerId={viewerId}
+        client={createMockRecruitingClient({ now: () => now })}
+        onExtend={yes}
+        onCut={yes}
+        onEnd={yes}
+        {...extra}
+      />
+    </MemoryRouter>,
+  )
+
+describe('live room helpers', () => {
+  it('counts the minutes left and the extra time that still fits', () => {
+    expect(minutesLeft(tomas.attempt, now)).toBe(32)
+    expect(minutesLeft({ deadlineAt: '2020-01-01T00:00:00.000Z' }, now)).toBe(0)
+    expect(extraRoom({ extraMinutes: 15 })).toBe(225)
+    expect(extendChoices({ extraMinutes: 0 })).toEqual([5, 10, 15, 30, 60])
+    expect(extendChoices({ extraMinutes: 220 })).toEqual([5, 10, 15])
+    expect(extendChoices({ extraMinutes: 240 })).toEqual([])
+  })
+
+  it('keeps only open attempts by trial, and points the room at the session', () => {
+    const grading: LiveAttempt = { ...rafael.attempt, status: 'grading' }
+    const map = liveByTrial([tomas.attempt, grading])
+    expect([...map.keys()]).toEqual([exampleLiveIds.tomasTrial])
+    expect(liveRoomPath(tomas.attempt.id)).toBe(`/assessments/coding/live/${tomas.attempt.id}`)
+    expect(feature.routes.map((route) => route.path)).toContain('assessments/coding/live/:sessionId')
+  })
+
+  it('writes who did what, with the viewer as "Você"', () => {
+    const [extend, cut] = rafael.events as [LiveSession['events'][number], LiveSession['events'][number]]
+    expect(eventLine(extend, names, viewerId)).toBe('Joana Ribeiro deu mais 15 min')
+    expect(eventLine(cut, {}, viewerId)).toBe('Alguém do time de Gente cortou a IA')
+    expect(eventLine({ ...cut, kind: 'end', actorId: viewerId }, names, viewerId)).toBe(
+      'Você encerrou a prova',
+    )
+    expect(
+      eventLine(
+        { ...cut, kind: 'paste', actorId: null, data: { source: 'terminal', chars: 4200 } },
+        names,
+        viewerId,
+      ),
+    ).toBe('A pessoa colou 4.200 caracteres no terminal')
+  })
+
+  it('reads failures and screen images', () => {
+    expect(actionFailure(new ApiError(409, '/x'))).toBe('A prova já não está aberta.')
+    expect(actionFailure(new ApiError(422, '/x'))).toBe('Passa do limite de 240 min a mais.')
+    expect(actionFailure(new Error('x'))).toBe('Não deu certo. Tente de novo.')
+    expect(screenSource('abc')).toBe('data:image/jpeg;base64,abc')
+    expect(screenSource('data:image/png;base64,abc')).toBe('data:image/png;base64,abc')
+  })
+})
+
+describe('live room client', () => {
+  it('calls the people-team routes and treats a missing browser as none', async () => {
+    const calls: [string, string][] = []
+    const fetcher = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input)
+      calls.push([url, init?.method ?? 'GET'])
+      if (url.endsWith('/browser')) return new Response('{}', { status: 404 })
+      if (url.endsWith('/live')) return Response.json({ attempts: [tomas.attempt] })
+      if (url.endsWith('/changes')) return Response.json({ diff: tomas.diff })
+      if (url === '/api/org/chart') return Response.json({ people: [{ id: 'p1', name: 'Ana' }], areas: [] })
+      if (init?.method === 'POST') return Response.json({ attempt: tomas.attempt })
+      return Response.json(sessionOf(tomas))
+    })
+    const client = createHttpRecruitingClient(fetcher)
+    const id = tomas.attempt.id
+    expect(await client.listLiveAttempts()).toHaveLength(1)
+    expect((await client.getLiveSession(id)).aiCalls).toHaveLength(2)
+    await client.extendAttempt(id, 15)
+    await client.cutAttemptAi(id)
+    await client.endAttempt(id)
+    expect(await client.getAttemptChanges(id)).toBe(tomas.diff)
+    expect(await client.getAttemptBrowser(id)).toBeNull()
+    expect(await client.personNames()).toEqual({ p1: 'Ana' })
+    expect(client.attemptTerminal(id, 'https://colmeia.test')).toEqual({
+      kind: 'socket',
+      url: `wss://colmeia.test/api/recruiting/coding/sessions/${id}/terminal`,
+    })
+    expect(calls).toEqual([
+      ['/api/recruiting/coding/live', 'GET'],
+      [`/api/recruiting/coding/sessions/${id}`, 'GET'],
+      [`/api/recruiting/coding/sessions/${id}/extend`, 'POST'],
+      [`/api/recruiting/coding/sessions/${id}/cut-ai`, 'POST'],
+      [`/api/recruiting/coding/sessions/${id}/end`, 'POST'],
+      [`/api/recruiting/coding/sessions/${id}/changes`, 'GET'],
+      [`/api/recruiting/coding/sessions/${id}/browser`, 'GET'],
+      ['/api/org/chart', 'GET'],
+    ])
+    expect(JSON.parse(String(fetcher.mock.calls[2]?.[1]?.body))).toEqual({ minutes: 15 })
+  })
+
+  it('keeps the example data in the shape the server sends', () => {
+    expect(
+      liveAttemptsSchema.parse({ attempts: data.liveSessions.map((s) => s.attempt) }).attempts,
+    ).toHaveLength(2)
+    for (const live of data.liveSessions) liveSessionSchema.parse(sessionOf(live))
+  })
+
+  it('follows the server rules in the example client', async () => {
+    const client = createMockRecruitingClient({ now: () => now })
+    const id = exampleLiveIds.rafaelAttempt
+    await expect(client.extendAttempt(id, 60)).resolves.toMatchObject({ extraMinutes: 75 })
+    await client.extendAttempt(id, 60)
+    await client.extendAttempt(id, 60)
+    await expect(client.extendAttempt(id, 60)).rejects.toMatchObject({ status: 422 })
+    await expect(client.cutAttemptAi(id)).resolves.toMatchObject({ aiCut: true })
+    await expect(client.endAttempt(id)).resolves.toMatchObject({ status: 'grading' })
+    await expect(client.endAttempt(id)).rejects.toMatchObject({ status: 409 })
+    await expect(client.extendAttempt(id, 5)).rejects.toMatchObject({ status: 409 })
+    const session = await client.getLiveSession(id)
+    expect(session.events.map((event) => event.kind)).toEqual([
+      'extend',
+      'cut_ai',
+      'extend',
+      'extend',
+      'extend',
+      'end',
+    ])
+    expect(await client.getAttemptBrowser(exampleLiveIds.tomasAttempt)).toMatchObject({
+      title: 'Estoque de livros',
+    })
+    expect(client.attemptTerminal(exampleLiveIds.tomasAttempt, '')).toMatchObject({ kind: 'replay' })
+    await expect(client.getLiveSession(crypto.randomUUID())).rejects.toMatchObject({ status: 404 })
+  })
+})
+
+describe('live room screen', () => {
+  it('shows the person, the time and money left, the controls and the tabs', () => {
+    const html = room(sessionOf(tomas))
+    expect(html).toContain('Tomás Vieira')
+    expect(html).toContain('Engenheira de Software Pleno · Estoque de livros')
+    expect(html).toContain('faltam 32 min')
+    expect(html).toContain('de 60 min')
+    expect(html).toContain('US$')
+    expect(html).toContain('Dar mais tempo')
+    expect(html).toContain('Cortar a IA')
+    expect(html).toContain('Encerrar a prova')
+    for (const tab of ['Terminal', 'Navegador', 'Mudanças', 'Pedidos à IA']) expect(html).toContain(tab)
+    expect(html).toContain('Ninguém mexeu na prova ainda.')
+    expect(html).toContain('href="/assessments/coding"')
+  })
+
+  it('marks the cut AI and the extra time, and lists what the team did', () => {
+    const html = room(sessionOf(rafael), { initialTab: 'requests' })
+    expect(html).toContain('IA cortada')
+    expect(html).toContain('+15 min dados')
+    expect(html).toContain('Joana Ribeiro deu mais 15 min')
+    expect(html).toContain('A IA recusou este pedido')
+    expect(html).toMatch(/<button[^>]*data-action="cut"[^>]*disabled/)
+  })
+
+  it('asks before it ends the attempt or cuts the AI', () => {
+    const controls = (asking: 'end' | 'cut' | 'extend', attempt = tomas.attempt) =>
+      renderToStaticMarkup(
+        <LiveControls
+          attempt={attempt}
+          busy={false}
+          initialAsking={asking}
+          onExtend={yes}
+          onCut={yes}
+          onEnd={yes}
+        />,
+      )
+    expect(controls('end')).toContain('Encerrar a prova de Tomás Vieira agora?')
+    expect(controls('end')).toContain('Encerrar agora')
+    expect(controls('cut')).toContain('Cortar a IA de Tomás Vieira?')
+    const extend = controls('extend', { ...tomas.attempt, extraMinutes: 220 })
+    expect(extend).toContain('Ainda dá para somar 20 min.')
+    expect(extend).toContain('15 min')
+    expect(extend).not.toContain('30 min')
+  })
+
+  it('drops the controls and the live panes once the attempt closes', () => {
+    const html = room({ ...sessionOf(tomas), attempt: { ...tomas.attempt, status: 'grading' } })
+    expect(html).toContain('A IA está corrigindo')
+    expect(html).toContain('Esta prova não está mais aberta')
+    expect(html).not.toContain('Dar mais tempo')
+    expect(html).not.toContain('>Mudanças<')
+  })
+
+  it('renders the browser, the changes and the requests panes', () => {
+    const shot = renderToStaticMarkup(
+      <BrowserView shot={{ url: 'http://localhost:5173/', title: 'Estoque', image: 'abc' }} />,
+    )
+    expect(shot).toContain('alt="Tela do navegador da IA: Estoque"')
+    expect(shot).toContain('src="data:image/jpeg;base64,abc"')
+    expect(renderToStaticMarkup(<BrowserView shot={null} />)).toContain('A IA ainda não abriu o navegador.')
+    const changes = renderToStaticMarkup(<ChangesView diff={tomas.diff} />)
+    expect(changes).toContain('src/stock.ts')
+    expect(changes).toContain('+2 −1')
+    expect(renderToStaticMarkup(<ChangesView diff="" />)).toContain('A pessoa ainda não mudou os arquivos.')
+    expect(renderToStaticMarkup(<RequestsView calls={[]} startedAt={tomas.attempt.startedAt} />)).toContain(
+      'A pessoa ainda não pediu nada à IA.',
+    )
+  })
+})
+
+describe('ways into the room', () => {
+  it('lists who is live on the challenges page', () => {
+    const html = renderToStaticMarkup(
+      <MemoryRouter>
+        <LiveNowList attempts={data.liveSessions.map((s) => s.attempt)} now={now} />
+      </MemoryRouter>,
+    )
+    expect(html).toContain('Ao vivo agora')
+    expect(html).toContain('Abrir a sala de Tomás Vieira')
+    expect(html).toContain(`href="/assessments/coding/live/${exampleLiveIds.rafaelAttempt}"`)
+    expect(html).toContain('faltam 32 min')
+    const empty = renderToStaticMarkup(
+      <MemoryRouter>
+        <LiveNowList attempts={[]} now={now} />
+      </MemoryRouter>,
+    )
+    expect(empty).toContain('Ninguém está fazendo um desafio agora.')
+  })
+
+  it('puts an "Ao vivo" badge on the coding card of a live trial', () => {
+    const application = data.applications.find(
+      (item) => item.id === exampleIds.tomasApplication,
+    ) as Application
+    const html = renderToStaticMarkup(
+      <MemoryRouter>
+        <ApplicationView
+          application={application}
+          now={now}
+          initialEvidence="coding"
+          live={liveByTrial([tomas.attempt])}
+          conversation={{
+            talk: { by: 'agent' },
+            canHold: true,
+            onTakeOver: () => {},
+            onHandBack: () => {},
+            onWrite: async () => null,
+          }}
+          onApprove={() => {}}
+          onReject={() => {}}
+          onAsk={async () => {}}
+        />
+      </MemoryRouter>,
+    )
+    expect(html).toContain('Acompanhar ao vivo a prova de Tomás Vieira')
+    expect(html).toContain(`href="/assessments/coding/live/${tomas.attempt.id}"`)
+  })
+
+  it('opens the room from the running attempt', () => {
+    const application = data.applications.find(
+      (item) => item.id === exampleIds.tomasApplication,
+    ) as Application
+    const attempts = data.codingAttempts[exampleLiveIds.tomasTrial] ?? []
+    const html = renderToStaticMarkup(
+      <MemoryRouter>
+        <CodingAttemptsView data={{ application, attempts }} now={now} />
+      </MemoryRouter>,
+    )
+    expect(html).toContain('A pessoa está fazendo o desafio agora.')
+    expect(html).toContain('Abra a sala para ver as mudanças ao vivo.')
+    expect(html).toContain(`href="/assessments/coding/live/${tomas.attempt.id}"`)
+  })
+})

@@ -1,6 +1,7 @@
 import { fixtureSession } from '../../../session/fixture-session.js'
 import { formatRelativeTime } from '../format.js'
 import { buildExampleChallenges, buildExampleCodingAttempts, exampleCodingIds } from './example-coding.js'
+import { buildExampleLiveSessions, type ExampleLiveSession, exampleLiveIds } from './example-live.js'
 import { buildExampleScenarios, buildExampleTrialCalls } from './example-sales-call.js'
 import type {
   Application,
@@ -39,6 +40,7 @@ export const exampleIds = {
   caioApplication: uuid(0x304),
   helenaApplication: uuid(0x305),
   brunoApplication: uuid(0x306),
+  tomasApplication: uuid(0x307),
 }
 
 const minutesAgo = (now: Date, minutes: number) => new Date(now.getTime() - minutes * 60_000).toISOString()
@@ -62,6 +64,7 @@ export type ExampleData = {
   trialCalls: Record<string, TrialCalls>
   challenges: Challenge[]
   codingAttempts: Record<string, CodingAttempt[]>
+  liveSessions: ExampleLiveSession[]
 }
 
 export function buildExampleData(now: Date): ExampleData {
@@ -574,6 +577,46 @@ export function buildExampleData(now: Date): ExampleData {
     allowedActions: ['reject_with_feedback'],
   }
 
+  const tomas: Application = {
+    ...livia,
+    id: exampleIds.tomasApplication,
+    candidate: {
+      name: 'Tomás Vieira',
+      headline: 'Desenvolvedor numa loja on-line, 2 anos',
+      city: 'Curitiba',
+    },
+    steps: [
+      { stageId: 'screening', name: 'Triagem', status: 'done', result: 'Indicação', detail: null },
+      {
+        stageId: 'code',
+        name: 'Desafio de código',
+        status: 'current',
+        result: null,
+        detail: 'fazendo agora',
+      },
+      { stageId: 'tech', name: 'Entrevista técnica', status: 'pending', result: null, detail: null },
+      { stageId: 'leader', name: 'Conversa com líder', status: 'pending', result: null, detail: null },
+    ],
+    evidence: {
+      calls: [],
+      coding: [
+        {
+          id: exampleLiveIds.tomasTrial,
+          name: 'Desafio de código',
+          score: null,
+          durationSeconds: 0,
+          checks: [],
+          criteria: [],
+        },
+      ],
+      assessment: null,
+      messages: [],
+      groupSession: null,
+    },
+  }
+
+  const liveSessions = buildExampleLiveSessions(now, recruiter.id)
+
   const assessments: AssessmentRow[] = [
     {
       id: uuid(0x801),
@@ -639,7 +682,7 @@ export function buildExampleData(now: Date): ExampleData {
     metrics: { averageDaysToOffer: 18, applicationsThisMonth: 1240, onTime: 3 },
     openings: [sdrOpening],
     setups: [sdrSetup],
-    applications: [marina, igor, livia],
+    applications: [marina, igor, livia, tomas],
     assessments,
     guidance: {
       company: {
@@ -717,6 +760,26 @@ export function buildExampleData(now: Date): ExampleData {
     scenarios: buildExampleScenarios(),
     trialCalls: buildExampleTrialCalls(now),
     challenges: buildExampleChallenges(now),
-    codingAttempts: buildExampleCodingAttempts(now),
+    codingAttempts: {
+      ...buildExampleCodingAttempts(now),
+      ...Object.fromEntries(
+        liveSessions.map((session) => [
+          session.attempt.trialId,
+          [
+            {
+              ...session.attempt,
+              finishedAt: null,
+              score: null,
+              error: null,
+              checks: null,
+              evaluation: null,
+              diff: null,
+              aiCalls: session.aiCalls,
+            },
+          ],
+        ]),
+      ),
+    },
+    liveSessions,
   }
 }

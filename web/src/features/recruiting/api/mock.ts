@@ -2,6 +2,7 @@ import { ApiError } from '../../../api/fetch-json.js'
 import { fixtureSession } from '../../../session/fixture-session.js'
 import type { RecruitingClient } from './client.js'
 import { buildExampleData, type ExampleData, examplePeople } from './example-data.js'
+import type { ExampleLiveSession } from './example-live.js'
 import {
   type Application,
   type Challenge,
@@ -10,6 +11,7 @@ import {
   type GuidanceEntry,
   guidanceMaxLength,
   type Mailbox,
+  maxExtraMinutes,
   type NewTrial,
   type OpeningDetail,
   type OpeningRow,
@@ -236,6 +238,29 @@ export function createMockRecruitingClient(
     return clone(next)
   }
 
+  const liveSession = (sessionId: string) => {
+    const found = data.liveSessions.find((session) => session.attempt.id === sessionId)
+    if (!found) throw new ApiError(404, `/coding/sessions/${sessionId}`)
+    return found
+  }
+
+  const openLive = (sessionId: string) => {
+    const found = liveSession(sessionId)
+    if (found.attempt.status !== 'starting' && found.attempt.status !== 'running')
+      throw new ApiError(409, `/coding/sessions/${sessionId}`)
+    return found
+  }
+
+  const logLive = (session: ExampleLiveSession, kind: 'extend' | 'cut_ai' | 'end', extra = {}) => {
+    session.events.push({
+      id: crypto.randomUUID(),
+      kind,
+      actorId: holder.id,
+      data: extra,
+      createdAt: now().toISOString(),
+    })
+  }
+
   const closeApplication = (applicationId: string, outcome: 'done' | 'failed') => {
     const found = application(applicationId)
     found.steps = found.steps.map((step) => (step.status === 'current' ? { ...step, status: outcome } : step))
@@ -273,7 +298,11 @@ export function createMockRecruitingClient(
           title: question.question,
           detail: null,
           people: [],
-          options: question.options.map((label, index) => ({ id: String(index), label, primary: index === 0 })),
+          options: question.options.map((label, index) => ({
+            id: String(index),
+            label,
+            primary: index === 0,
+          })),
         },
       ],
     })
@@ -513,6 +542,68 @@ export function createMockRecruitingClient(
       const found = data.codingAttempts[trialId]
       if (!found) throw new ApiError(404, `/coding/trials/${trialId}`)
       return clone(found)
+    },
+    async listLiveAttempts() {
+      return clone(
+        data.liveSessions
+          .map((session) => session.attempt)
+          .filter((attempt) => attempt.status !== 'done' && attempt.status !== 'failed'),
+      )
+    },
+    async getLiveSession(sessionId) {
+      const { attempt, events, aiCalls } = liveSession(sessionId)
+      return clone({ attempt, events, aiCalls })
+    },
+    async extendAttempt(sessionId, minutes) {
+      const session = openLive(sessionId)
+      if (!Number.isInteger(minutes) || minutes < 5 || minutes > 60)
+        throw new ApiError(400, `/coding/sessions/${sessionId}/extend`)
+      if (session.attempt.extraMinutes + minutes > maxExtraMinutes)
+        throw new ApiError(422, `/coding/sessions/${sessionId}/extend`)
+      session.attempt.extraMinutes += minutes
+      session.attempt.deadlineAt = new Date(
+        Date.parse(session.attempt.deadlineAt) + minutes * 60_000,
+      ).toISOString()
+      logLive(session, 'extend', { minutes })
+      return clone(session.attempt)
+    },
+    async cutAttemptAi(sessionId) {
+      const session = openLive(sessionId)
+      if (session.attempt.aiCut) return clone(session.attempt)
+      session.attempt.aiCut = true
+      session.attempt.aiCutAt = now().toISOString()
+      logLive(session, 'cut_ai')
+      return clone(session.attempt)
+    },
+    async endAttempt(sessionId) {
+      const session = liveSession(sessionId)
+      if (session.attempt.status !== 'running') throw new ApiError(409, `/coding/sessions/${sessionId}/end`)
+      session.attempt.status = 'grading'
+      session.attempt.submittedAt = now().toISOString()
+      logLive(session, 'end')
+      return clone(session.attempt)
+    },
+    async getAttemptChanges(sessionId) {
+      const session = liveSession(sessionId)
+      if (session.attempt.status !== 'running')
+        throw new ApiError(409, `/coding/sessions/${sessionId}/changes`)
+      return session.diff
+    },
+    async getAttemptBrowser(sessionId) {
+      const session = liveSession(sessionId)
+      if (session.attempt.status !== 'running')
+        throw new ApiError(409, `/coding/sessions/${sessionId}/browser`)
+      if (!session.browser) return null
+      const { exampleBrowserImage } = await import('./example-browser.js')
+      return { url: 'http://localhost:5173/', title: 'Estoque de livros', image: exampleBrowserImage }
+    },
+    attemptTerminal(sessionId) {
+      return { kind: 'replay', text: liveSession(sessionId).terminal }
+    },
+    async personNames() {
+      return Object.fromEntries(
+        [...Object.values(examplePeople), holder].map((person) => [person.id, person.name]),
+      )
     },
   }
 }
