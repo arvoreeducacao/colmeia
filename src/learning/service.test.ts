@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { Track } from './content.js'
+import type { EmailStep, Track } from './content.js'
 import { InMemoryLearningRepository } from './repository.js'
 import { LearningError, LearningService } from './service.js'
 import {
@@ -24,18 +24,47 @@ function setup(tracks: Track[] = [sampleTrack()]) {
   const timeline = memoryTimeline()
   const repository = new InMemoryLearningRepository(tracks)
   let next = 0
+  let locked = false
   const service = new LearningService({
     repository,
     people,
     timeline,
     timeZone: 'America/Sao_Paulo',
+    securityTrackId: 'security',
+    emails: {
+      summary: async () => ({
+        status: locked ? ('running' as const) : ('idle' as const),
+        round: locked ? 1 : 0,
+        startedAt: null,
+        nextSendAt: null,
+        nextRoundAt: null,
+        funnel: { planned: 0, sent: 0, clicked: 0, submitted: 0, reported: 0 },
+      }),
+      locked: async () => locked,
+    },
     now: () => now,
     newId: () => `00000000-0000-4000-8000-00000000f00${next++}`,
   })
   const at = (iso: string) => {
     now = new Date(iso)
   }
-  return { service, timeline, repository, people, at }
+  return {
+    service,
+    timeline,
+    repository,
+    people,
+    at,
+    lock: (value: boolean) => {
+      locked = value
+    },
+  }
+}
+
+const bait: EmailStep = {
+  id: 'bait',
+  kind: 'email',
+  title: 'Isca',
+  email: { type: 'bait', scenarioKeys: ['billing-overdue'] },
 }
 
 const reason = (promise: Promise<unknown>) =>
@@ -225,5 +254,102 @@ describe('learning service', () => {
     expect(await reason(service.certificate(employee, 'missing'))).toBe('not_found')
     people.people.splice(2, 1, person(ids.bruno, 'Bruno Tavares', { status: 'offboarded' }))
     expect((await service.certificate(peopleTeam, 'basics', ids.bruno)).completedOn).toBe('2026-12-15')
+  })
+
+  it('keeps e-mail steps out of the path of the person and out of the lesson count', async () => {
+    const track = sampleTrack()
+    track.units[0].steps.splice(1, 0, bait)
+    const { service } = setup([
+      track,
+      {
+        ...sampleTrack({ id: 'pilot', title: 'Piloto' }),
+        units: [{ id: 'emails', title: 'E-mails', icon: null, framing: 'scam', steps: [bait] }],
+      },
+    ])
+    const mine = await service.mine(employee)
+    expect(mine.tracks.map((item) => item.id)).toEqual(['basics'])
+    expect(mine.tracks[0]?.total).toBe(3)
+    expect(JSON.stringify(mine)).not.toContain('bait')
+    await service.complete(employee, 'basics', 'one', right)
+    expect((await service.complete(employee, 'basics', 'two', { a: risky })).next?.lessonId).toBe('three')
+    const overview = await service.overview(peopleTeam)
+    expect(overview.map((item) => [item.id, item.hasLessons, item.emails?.steps ?? 0])).toEqual([
+      ['basics', true, 1],
+      ['pilot', false, 1],
+    ])
+    expect(overview[0]?.units[0]?.steps.map((step) => step.kind)).toEqual(['judge', 'email', 'choice'])
+    expect(overview[0]?.units[0]?.lessons.map((lesson) => lesson.id)).toEqual(['one', 'two'])
+  })
+
+  it('changes the settings and the e-mail steps of a track, keeping its lessons as they are', async () => {
+    const { service, repository, lock } = setup()
+    const settings = await service.settings(peopleTeam, 'basics')
+    expect(settings.units[0]?.steps[0]).toEqual({
+      kind: 'lesson',
+      id: 'one',
+      title: 'Um',
+      lessonKind: 'judge',
+      cases: 2,
+    })
+    const lessonsOnly = settings.units.map((unit) => ({
+      id: unit.id,
+      steps: unit.steps.map((step) => ({ kind: 'lesson' as const, id: step.id })),
+    }))
+    const input = {
+      title: 'Básico com isca',
+      required: true,
+      audience: { kind: 'teams' as const, teamIds: [ids.sales] },
+      emailPlan: settings.emailPlan,
+      units: [lessonsOnly[0], { ...lessonsOnly[1], steps: [...lessonsOnly[1].steps, bait] }],
+    }
+    const saved = await service.saveSettings(peopleTeam, 'basics', input)
+    expect(saved.units[1]?.steps.map((step) => step.id)).toEqual(['three', 'bait'])
+    expect((await repository.listTracks())[0]).toMatchObject({ title: 'Básico com isca', required: true })
+    const reorder = {
+      ...input,
+      units: [{ ...lessonsOnly[0], steps: [...lessonsOnly[0].steps].reverse() }, input.units[1]],
+    }
+    expect(await reason(service.saveSettings(peopleTeam, 'basics', reorder))).toBe('invalid_steps')
+    expect(
+      await reason(service.saveSettings(peopleTeam, 'basics', { ...input, units: [input.units[0]] })),
+    ).toBe('invalid_steps')
+    const unknown = { ...bait, email: { type: 'bait' as const, scenarioKeys: ['nope'] } }
+    expect(
+      await reason(
+        service.saveSettings(peopleTeam, 'basics', {
+          ...input,
+          units: [input.units[0], { ...input.units[1], steps: [lessonsOnly[1].steps[0], unknown] }],
+        }),
+      ),
+    ).toBe('unknown_scenario')
+    lock(true)
+    expect((await service.settings(peopleTeam, 'basics')).locked).toBe(true)
+    expect(
+      await reason(service.saveSettings(peopleTeam, 'basics', { ...input, audience: { kind: 'everyone' } })),
+    ).toBe('emails_running')
+    expect(await reason(service.saveSettings(peopleTeam, 'basics', { ...input, title: 'Outro nome' }))).toBe(
+      'ok',
+    )
+    expect(await reason(service.saveSettings(employee, 'basics', input))).toBe('forbidden')
+  })
+
+  it('creates a track of e-mails with a free id from its title', async () => {
+    const { service } = setup()
+    const input = {
+      title: 'Ação de Março',
+      audience: { kind: 'everyone' as const },
+      emailPlan: sampleTrack().emailPlan,
+      steps: [bait],
+    }
+    const first = await service.createTrack(peopleTeam, input)
+    expect(first).toMatchObject({
+      id: 'acao-de-marco',
+      required: false,
+      units: [{ id: 'emails', title: 'E-mails' }],
+    })
+    const second = await service.createTrack(peopleTeam, input)
+    expect(second.id).toMatch(/^acao-de-marco-[a-z0-9]+$/)
+    expect(await reason(service.createTrack(employee, input))).toBe('forbidden')
+    expect((await service.mine(employee)).tracks.map((track) => track.id)).toEqual(['basics'])
   })
 })

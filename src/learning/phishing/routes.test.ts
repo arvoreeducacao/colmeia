@@ -35,71 +35,144 @@ function setup() {
   return { learning, sent, json, as: (viewer = peopleTeam) => asViewer(learning.routes, viewer) }
 }
 
-describe('phishing routes', () => {
+const bait = (id: string, scenarioKeys = ['billing-overdue']) => ({
+  id,
+  kind: 'email',
+  title: `Isca ${id}`,
+  email: { type: 'bait', scenarioKeys },
+})
+
+describe('track e-mail routes', () => {
   it('serves the board to the people team and 403 to everyone else', async () => {
     const { as } = setup()
-    expect((await as(employee).request('/phishing')).status).toBe(403)
-    const board = await (await as().request('/phishing')).json()
-    expect(board.sending).toEqual({ enabled: true, provider: 'cloudflare', testOnly: false })
+    expect((await as(employee).request('/emails')).status).toBe(403)
+    expect((await as().request('/phishing')).status).toBe(404)
+    const board = await (await as().request('/emails')).json()
+    expect(board.sending).toEqual({
+      enabled: true,
+      provider: 'cloudflare',
+      testOnly: false,
+      plainReady: false,
+    })
     expect(board.scenarios).toHaveLength(5)
+    expect(board.people.map((item: { name: string }) => item.name)).toEqual(['Bruno Tavares', 'Lia Fontes'])
   })
 
-  it('creates, starts, pauses, resumes and finishes a campaign', async () => {
+  it('creates a track of e-mails, then starts, pauses, resumes and finishes its e-mails', async () => {
     const { as, json } = setup()
     const created = await as().request(
-      '/phishing/campaigns',
+      '/tracks',
       json({
-        name: 'Piloto',
-        scenarioKeys: ['billing-overdue'],
+        title: 'Piloto de janeiro',
         audience: { kind: 'everyone' },
-        plan: { windowDays: 5 },
+        emailPlan: { windowDays: 5 },
+        steps: [bait('first'), bait('second')],
       }),
     )
     expect(created.status).toBe(201)
-    const { id } = await created.json()
+    const track = await created.json()
+    expect(track).toMatchObject({ id: 'piloto-de-janeiro', required: false })
+    expect(track.units[0].steps.map((step: { id: string }) => step.id)).toEqual(['first', 'second'])
     for (const [step, status] of [
       ['start', 'running'],
       ['pause', 'paused'],
       ['resume', 'running'],
       ['finish', 'finished'],
     ] as const) {
-      const response = await as().request(`/phishing/campaigns/${id}/${step}`, { method: 'POST' })
+      const response = await as().request(`/tracks/${track.id}/emails/${step}`, { method: 'POST' })
       expect((await response.json()).status).toBe(status)
     }
-    expect((await as().request(`/phishing/campaigns/${id}/start`, { method: 'POST' })).status).toBe(409)
-    const edit = await as().request(`/phishing/campaigns/${id}`, {
-      ...json({ name: 'Piloto', scenarioKeys: ['billing-overdue'], audience: { kind: 'everyone' } }),
-      method: 'PUT',
+    expect((await as().request(`/tracks/${track.id}/emails/finish`, { method: 'POST' })).status).toBe(409)
+    expect((await as().request(`/tracks/${track.id}/emails/jump`, { method: 'POST' })).status).toBe(404)
+    expect((await as().request('/tracks/missing/emails/start', { method: 'POST' })).status).toBe(404)
+    expect((await as(employee).request(`/tracks/${track.id}/emails/start`, { method: 'POST' })).status).toBe(
+      403,
+    )
+    const overview = await (await as().request('/tracks')).json()
+    const pilot = overview.find((item: { id: string }) => item.id === track.id)
+    expect(pilot).toMatchObject({ hasLessons: false, emails: { steps: 2, status: 'finished', round: 1 } })
+    expect(pilot.units[0].steps[0]).toEqual({
+      id: 'first',
+      title: 'Isca first',
+      kind: 'email',
+      email: { type: 'bait', scenarioKeys: ['billing-overdue'] },
     })
-    expect(edit.status).toBe(409)
-    expect((await as().request('/phishing/campaigns/missing/start', { method: 'POST' })).status).toBe(404)
   })
 
-  it('rejects a bad body and a campaign without a known scenario', async () => {
+  it('locks the e-mails, the plan and the audience of a track while its e-mails run', async () => {
     const { as, json } = setup()
-    expect((await as().request('/phishing/campaigns', json({ name: '' }))).status).toBe(400)
-    const unknown = await as().request(
-      '/phishing/campaigns',
-      json({ name: 'X', scenarioKeys: ['nope'], audience: { kind: 'everyone' } }),
-    )
-    expect(unknown.status).toBe(422)
-    const base = { name: 'X', scenarioKeys: ['billing-overdue'], audience: { kind: 'everyone' } }
-    for (const plan of [{ emailsPerPerson: 0 }, { sendDays: [] }, { endHour: 30 }, { everyMonths: 2 }]) {
-      expect((await as().request('/phishing/campaigns', json({ ...base, plan }))).status).toBe(400)
+    const settings = await (await as().request('/tracks/security/settings')).json()
+    expect(settings).toMatchObject({ hasLessons: true, locked: false, audience: { kind: 'everyone' } })
+    const units = settings.units.map((unit: { id: string; steps: { kind: string; id: string }[] }) => ({
+      id: unit.id,
+      steps: unit.steps.map((step) => ({ kind: 'lesson', id: step.id })),
+    }))
+    units.at(-1).steps.push(bait('after-training'))
+    const put = (body: unknown) => as().request('/tracks/security/settings', { ...json(body), method: 'PUT' })
+    const body = { ...settings, units }
+    expect((await put(body)).status).toBe(200)
+    expect((await as().request('/tracks/security/emails/start', { method: 'POST' })).status).toBe(200)
+    expect((await as().request('/tracks/security/settings')).ok).toBe(true)
+    expect((await (await as().request('/tracks/security/settings')).json()).locked).toBe(true)
+    const wider = await put({ ...body, audience: { kind: 'leaders' } })
+    expect(await wider.json()).toEqual({ error: 'emails_running' })
+    expect((await put({ ...body, title: 'Segurança 2027' })).status).toBe(200)
+    const mine = await (await asViewer(setup().learning.routes, employee).request('/me')).json()
+    expect(JSON.stringify(mine)).not.toContain('after-training')
+  })
+
+  it('rejects a bad body, an unknown bait and a plan that does not close', async () => {
+    const { as, json } = setup()
+    const base = { title: 'X', audience: { kind: 'everyone' }, emailPlan: {}, steps: [bait('a')] }
+    expect((await as().request('/tracks', json({ title: '' }))).status).toBe(400)
+    expect((await as().request('/tracks', json({ ...base, steps: [] }))).status).toBe(400)
+    const unknown = await as().request('/tracks', json({ ...base, steps: [bait('a', ['nope'])] }))
+    expect(await unknown.json()).toEqual({ error: 'unknown_scenario' })
+    for (const emailPlan of [
+      { sendDays: [] },
+      { endHour: 30 },
+      { everyMonths: 2 },
+      { startHour: 18, endHour: 9 },
+    ]) {
+      expect((await as().request('/tracks', json({ ...base, emailPlan }))).status).toBe(400)
     }
-    const empty = await as().request(
-      '/phishing/campaigns',
-      json({ ...base, plan: { startHour: 18, endHour: 9 } }),
+    const overlap = await as().request(
+      '/tracks',
+      json({ ...base, emailPlan: { gapDays: 30, everyMonths: 1 }, steps: [bait('a'), bait('b')] }),
     )
-    expect(await empty.json()).toEqual({ error: 'invalid_plan' })
-    const edited = await as().request('/phishing/campaigns/missing', { ...json(base), method: 'PUT' })
-    expect(edited.status).toBe(404)
-    expect((await as().request('/phishing/test', json({}))).status).toBe(400)
+    expect(await overlap.json()).toEqual({ error: 'invalid_plan' })
+    const plain = await as().request(
+      '/tracks',
+      json({
+        ...base,
+        steps: [
+          {
+            id: 'note',
+            kind: 'email',
+            title: 'Aviso',
+            email: { type: 'plain', subject: 'Oi', body: ['Olá'] },
+          },
+        ],
+      }),
+    )
+    const { id } = await plain.json()
+    expect(await (await as().request(`/tracks/${id}/emails/start`, { method: 'POST' })).json()).toEqual({
+      error: 'no_sender',
+    })
+    const trained = await as().request('/tracks/security/settings', {
+      ...json({
+        ...(await (await as().request('/tracks/security/settings')).json()),
+        audience: { kind: 'security_trained' },
+      }),
+      method: 'PUT',
+    })
+    expect(await trained.json()).toEqual({ error: 'invalid_audience' })
+    expect((await as().request('/emails/test', json({}))).status).toBe(400)
   })
 
   it('sends a test to me and serves the public page without a session', async () => {
     const { as, json, learning, sent } = setup()
-    const test = await as().request('/phishing/test', json({ scenarioKey: 'billing-overdue' }))
+    const test = await as().request('/emails/test', json({ scenarioKey: 'billing-overdue' }))
     expect(await test.json()).toMatchObject({ delivered: true })
     const token = sent[0]?.html.match(/phishing\/([\w-]+)/)?.[1] ?? ''
     const page = await learning.publicRoutes.request(`/${token}`)
@@ -156,7 +229,7 @@ describe('phishing routes', () => {
       timeline: memoryTimeline(),
       repository,
     })
-    const board = await (await asViewer(learning.routes, peopleTeam).request('/phishing')).json()
+    const board = await (await asViewer(learning.routes, peopleTeam).request('/emails')).json()
     expect(board.securityTrained).toBe(1)
     expect(await repository.listTrackCompletions(securityTrackId)).toHaveLength(1)
     expect(await repository.listTrackCompletions()).toHaveLength(2)

@@ -1,7 +1,7 @@
 import { Hono } from 'hono'
 import type { AuthEnv } from '../auth/middleware.js'
 import type { Person, TimelineEvent, Viewer } from '../core/types.js'
-import type { Answer, Question, Track } from './content.js'
+import { type Answer, defaultEmailPlan, type Question, type Track } from './content.js'
 import type { LearningPeopleSource, NewTimelineEvent, TimelineWriter } from './ports.js'
 
 export const ids = {
@@ -80,13 +80,14 @@ export function sampleTrack(overrides: Partial<Track> = {}): Track {
     title: 'Básico',
     required: false,
     audience: { kind: 'everyone' },
+    emailPlan: defaultEmailPlan,
     units: [
       {
         id: 'first',
         title: 'Primeira',
         icon: null,
         framing: 'scam',
-        lessons: [
+        steps: [
           { id: 'one', title: 'Um', kind: 'judge', tip: null, questions: [judged('a'), judged('b')] },
           { id: 'two', title: 'Dois', kind: 'choice', tip: null, questions: [judged('a')] },
         ],
@@ -96,7 +97,7 @@ export function sampleTrack(overrides: Partial<Track> = {}): Track {
         title: 'Segunda',
         icon: 'student',
         framing: 'privacy',
-        lessons: [{ id: 'three', title: 'Três', kind: 'challenge', tip: null, questions: [judged('a')] }],
+        steps: [{ id: 'three', title: 'Três', kind: 'challenge', tip: null, questions: [judged('a')] }],
       },
     ],
     ...overrides,

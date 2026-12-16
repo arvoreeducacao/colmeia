@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { trackSchema } from '../content.js'
-import { publicLesson } from '../model.js'
+import { lessonsOf, publicLesson } from '../model.js'
 import { orgFrom, securityTrack } from './index.js'
 
 describe('security curriculum', () => {
@@ -9,14 +9,14 @@ describe('security curriculum', () => {
 
   it('builds the five units of the security trail from the organization settings', () => {
     expect(trackSchema.safeParse(track).success).toBe(true)
-    expect(track.units.map((unit) => [unit.id, unit.framing, unit.lessons.length])).toEqual([
+    expect(track.units.map((unit) => [unit.id, unit.framing, unit.steps.length])).toEqual([
       ['email', 'scam', 6],
       ['whatsapp', 'scam', 5],
       ['account', 'scam', 5],
       ['data', 'privacy', 6],
       ['incident', 'privacy', 6],
     ])
-    const lessons = track.units.flatMap((unit) => unit.lessons)
+    const lessons = lessonsOf(track)
     expect(lessons.filter((lesson) => lesson.kind === 'trophy')).toHaveLength(5)
     for (const lesson of lessons)
       expect(lesson.id).toMatch(/^(email|whatsapp|account|data|incident)-[a-z0-9-]+$/)
@@ -35,7 +35,7 @@ describe('security curriculum', () => {
   })
 
   it('never shows the answers before the person answers', () => {
-    for (const lesson of track.units.flatMap((unit) => unit.lessons)) {
+    for (const lesson of lessonsOf(track)) {
       const shown = JSON.stringify(publicLesson(lesson))
       expect(shown).not.toContain('"answer"')
       expect(shown).not.toContain('"scam"')

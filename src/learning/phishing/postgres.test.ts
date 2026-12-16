@@ -12,6 +12,7 @@ const campaignId = '00000000-0000-4000-9600-000000000001'
 
 const campaign = (overrides: Partial<Campaign> = {}): Campaign => ({
   id: campaignId,
+  trackId: 'pilot',
   name: 'Campanha de dezembro',
   scenarioKeys: ['invoice', 'password'],
   audience: { kind: 'teams', teamIds: [ids.sales] },
@@ -30,6 +31,9 @@ const send = (id: string, overrides: Partial<PhishingSend> = {}): PhishingSend =
   id: `00000000-0000-4000-9700-${id.padStart(12, '0')}`,
   campaignId,
   personId: ids.ana,
+  kind: 'bait',
+  stepId: 'email-1',
+  round: 1,
   scenarioKey: 'invoice',
   token: `token-${id}`,
   scheduledFor: `2026-12-1${id}T13:00:00.000Z`,
@@ -91,6 +95,14 @@ describe.skipIf(!testDatabaseUrl)('postgres phishing repository', () => {
     ])
     expect(await repository.listSends()).toHaveLength(3)
     expect(await repository.listSends({ campaignId: 'not-a-campaign' })).toEqual([])
+  })
+
+  it('adds a step send once per person and round, and keeps plain e-mails without a scenario', async () => {
+    const plain = send('4', { kind: 'plain', scenarioKey: null, stepId: 'email-2', token: 'token-4' })
+    expect(await repository.addSend(plain)).toBe(true)
+    expect(await repository.addSend({ ...plain, id: send('5').id, token: 'token-5' })).toBe(false)
+    expect(await repository.addSend({ ...plain, id: send('6').id, token: 'token-6', round: 2 })).toBe(true)
+    expect(await repository.findSendByToken('token-4')).toEqual(plain)
   })
 
   it('records each outcome kind once per send', async () => {

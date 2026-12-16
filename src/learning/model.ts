@@ -1,5 +1,15 @@
 import type { Person } from '../core/types.js'
-import type { Answer, Audience, Lesson, LessonKind, Question, Track } from './content.js'
+import {
+  type Answer,
+  type Audience,
+  type EmailStep,
+  isLesson,
+  type Lesson,
+  type LessonKind,
+  type Question,
+  type Track,
+  type Unit,
+} from './content.js'
 
 export type LessonCompletion = { personId: string; trackId: string; lessonId: string; completedAt: string }
 
@@ -27,35 +37,58 @@ export function leaderIds(people: readonly Person[]): Set<string> {
   return leaders
 }
 
-export function inAudience(person: Person, audience: Audience, leaders: ReadonlySet<string>): boolean {
-  if (!learning.has(person.status)) return false
+export type AudienceContext = { leaders: ReadonlySet<string>; trained: ReadonlySet<string> }
+
+export function matchesAudience(person: Person, audience: Audience, context: AudienceContext): boolean {
   if (audience.kind === 'everyone') return true
   if (audience.kind === 'positions')
     return person.positionId !== null && audience.positionIds.includes(person.positionId)
   if (audience.kind === 'teams') return person.teamId !== null && audience.teamIds.includes(person.teamId)
-  return leaders.has(person.id)
+  if (audience.kind === 'people') return audience.personIds.includes(person.id)
+  if (audience.kind === 'security_trained') return context.trained.has(person.id)
+  return context.leaders.has(person.id)
 }
 
-export function lessonsOf(track: Track): Lesson[] {
-  return track.units.flatMap((unit) => unit.lessons)
+export function inAudience(person: Person, audience: Audience, context: AudienceContext): boolean {
+  return learning.has(person.status) && matchesAudience(person, audience, context)
+}
+
+export function unitLessons(unit: Unit): Lesson[] {
+  return unit.steps.filter(isLesson)
+}
+
+export function lessonsOf(track: Pick<Track, 'units'>): Lesson[] {
+  return track.units.flatMap(unitLessons)
+}
+
+export function hasLessons(track: Pick<Track, 'units'>): boolean {
+  return lessonsOf(track).length > 0
 }
 
 export function trackPath(track: Track, doneLessonIds: ReadonlySet<string>): TrackPath {
   let nowGiven = false
-  const units = track.units.map((unit) => ({
-    id: unit.id,
-    title: unit.title,
-    icon: unit.icon,
-    lessons: unit.lessons.map((lesson): PathLesson => {
-      let state: LessonState = 'locked'
-      if (doneLessonIds.has(lesson.id)) state = 'done'
-      else if (!nowGiven) {
-        state = 'now'
-        nowGiven = true
-      }
-      return { id: lesson.id, title: lesson.title, kind: lesson.kind, cases: lesson.questions.length, state }
-    }),
-  }))
+  const units = track.units
+    .filter((unit) => unitLessons(unit).length > 0)
+    .map((unit) => ({
+      id: unit.id,
+      title: unit.title,
+      icon: unit.icon,
+      lessons: unitLessons(unit).map((lesson): PathLesson => {
+        let state: LessonState = 'locked'
+        if (doneLessonIds.has(lesson.id)) state = 'done'
+        else if (!nowGiven) {
+          state = 'now'
+          nowGiven = true
+        }
+        return {
+          id: lesson.id,
+          title: lesson.title,
+          kind: lesson.kind,
+          cases: lesson.questions.length,
+          state,
+        }
+      }),
+    }))
   const all = lessonsOf(track)
   const done = all.filter((lesson) => doneLessonIds.has(lesson.id)).length
   return {
@@ -64,7 +97,7 @@ export function trackPath(track: Track, doneLessonIds: ReadonlySet<string>): Tra
     required: track.required,
     done,
     total: all.length,
-    completed: done === all.length,
+    completed: all.length > 0 && done === all.length,
     units,
   }
 }
@@ -157,6 +190,28 @@ export function localDate(at: Date, timeZone: string): string {
   }).format(at)
 }
 
+export type StepSummary =
+  | { id: string; title: string; kind: LessonKind; cases: number }
+  | {
+      id: string
+      title: string
+      kind: 'email'
+      email: { type: 'bait'; scenarioKeys: string[] } | { type: 'plain'; subject: string }
+    }
+
+export function emailSummary(step: EmailStep): Extract<StepSummary, { kind: 'email' }> {
+  const email =
+    step.email.type === 'bait'
+      ? { type: 'bait' as const, scenarioKeys: step.email.scenarioKeys }
+      : { type: 'plain' as const, subject: step.email.subject }
+  return { id: step.id, title: step.title, kind: 'email', email }
+}
+
+export function stepSummary(step: Unit['steps'][number]): StepSummary {
+  if (!isLesson(step)) return emailSummary(step)
+  return { id: step.id, title: step.title, kind: step.kind, cases: step.questions.length }
+}
+
 export type TrackOverview = {
   id: string
   title: string
@@ -171,6 +226,7 @@ export type TrackOverview = {
     icon: string | null
     progress: number
     lessons: { id: string; title: string; kind: LessonKind; cases: number }[]
+    steps: StepSummary[]
   }[]
 }
 
@@ -202,18 +258,20 @@ export function trackOverview(
     progress: percent(doneIn(allIds), audienceIds.length * allIds.length),
     stages,
     units: track.units.map((unit) => {
-      const unitIds = unit.lessons.map((lesson) => lesson.id)
+      const lessons = unitLessons(unit)
+      const unitIds = lessons.map((lesson) => lesson.id)
       return {
         id: unit.id,
         title: unit.title,
         icon: unit.icon,
         progress: percent(doneIn(unitIds), audienceIds.length * unitIds.length),
-        lessons: unit.lessons.map((lesson) => ({
+        lessons: lessons.map((lesson) => ({
           id: lesson.id,
           title: lesson.title,
           kind: lesson.kind,
           cases: lesson.questions.length,
         })),
+        steps: unit.steps.map(stepSummary),
       }
     }),
   }
@@ -260,7 +318,7 @@ function allDoneAt(lessonIds: readonly string[], first: ReadonlyMap<string, stri
 export function privacyLessonIds(track: Track): string[] {
   return track.units
     .filter((unit) => unit.framing === 'privacy')
-    .flatMap((unit) => unit.lessons.map((lesson) => lesson.id))
+    .flatMap((unit) => unitLessons(unit).map((lesson) => lesson.id))
 }
 
 export function trainingRecord(

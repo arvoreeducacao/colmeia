@@ -5,6 +5,7 @@ import type { PhishingRepository } from './repository.js'
 
 type CampaignRow = {
   id: string
+  track_id: string | null
   name: string
   scenario_keys: string[]
   audience: CampaignAudience
@@ -22,7 +23,10 @@ type SendRow = {
   id: string
   campaign_id: string | null
   person_id: string
-  scenario_key: string
+  kind: PhishingSend['kind']
+  step_id: string | null
+  round: number | null
+  scenario_key: string | null
   token: string
   scheduled_for: Date
   state: PhishingSend['state']
@@ -36,6 +40,7 @@ const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{1
 
 const toCampaign = (row: CampaignRow): Campaign => ({
   id: row.id,
+  trackId: row.track_id,
   name: row.name,
   scenarioKeys: row.scenario_keys,
   audience: row.audience,
@@ -53,6 +58,9 @@ const toSend = (row: SendRow): PhishingSend => ({
   id: row.id,
   campaignId: row.campaign_id,
   personId: row.person_id,
+  kind: row.kind,
+  stepId: row.step_id,
+  round: row.round,
   scenarioKey: row.scenario_key,
   token: row.token,
   scheduledFor: row.scheduled_for.toISOString(),
@@ -66,6 +74,25 @@ const toOutcome = (row: OutcomeRow): Outcome => ({
   kind: row.kind,
   at: row.at.toISOString(),
 })
+
+const insertSend = `INSERT INTO phishing_sends (id, campaign_id, person_id, kind, step_id, round, scenario_key, token,
+    scheduled_for, state, sent_at, test)
+  VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`
+
+const sendValues = (send: PhishingSend) => [
+  send.id,
+  send.campaignId,
+  send.personId,
+  send.kind,
+  send.stepId,
+  send.round,
+  send.scenarioKey,
+  send.token,
+  send.scheduledFor,
+  send.state,
+  send.sentAt,
+  send.test,
+]
 
 export function createPostgresPhishingRepository(pool: Pool): PhishingRepository {
   return {
@@ -85,10 +112,10 @@ export function createPostgresPhishingRepository(pool: Pool): PhishingRepository
     async saveCampaign(campaign) {
       await pool.query(
         `INSERT INTO phishing_campaigns (id, name, scenario_keys, audience, plan, status, created_by, created_at,
-           started_by, started_at, round, next_round_at)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+           started_by, started_at, round, next_round_at, track_id)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
          ON CONFLICT (id) DO UPDATE
-         SET name = EXCLUDED.name, scenario_keys = EXCLUDED.scenario_keys, audience = EXCLUDED.audience,
+         SET track_id = EXCLUDED.track_id, name = EXCLUDED.name, scenario_keys = EXCLUDED.scenario_keys, audience = EXCLUDED.audience,
              plan = EXCLUDED.plan, status = EXCLUDED.status, created_by = EXCLUDED.created_by,
              created_at = EXCLUDED.created_at, started_by = EXCLUDED.started_by,
              started_at = EXCLUDED.started_at, round = EXCLUDED.round, next_round_at = EXCLUDED.next_round_at`,
@@ -105,6 +132,7 @@ export function createPostgresPhishingRepository(pool: Pool): PhishingRepository
           campaign.startedAt,
           campaign.round,
           campaign.nextRoundAt,
+          campaign.trackId,
         ],
       )
     },
@@ -128,25 +156,19 @@ export function createPostgresPhishingRepository(pool: Pool): PhishingRepository
 
     async saveSend(send) {
       await pool.query(
-        `INSERT INTO phishing_sends (id, campaign_id, person_id, scenario_key, token, scheduled_for, state, sent_at, test)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+        `${insertSend}
          ON CONFLICT (id) DO UPDATE
-         SET campaign_id = EXCLUDED.campaign_id, person_id = EXCLUDED.person_id,
-             scenario_key = EXCLUDED.scenario_key, token = EXCLUDED.token,
-             scheduled_for = EXCLUDED.scheduled_for, state = EXCLUDED.state, sent_at = EXCLUDED.sent_at,
-             test = EXCLUDED.test`,
-        [
-          send.id,
-          send.campaignId,
-          send.personId,
-          send.scenarioKey,
-          send.token,
-          send.scheduledFor,
-          send.state,
-          send.sentAt,
-          send.test,
-        ],
+         SET campaign_id = EXCLUDED.campaign_id, person_id = EXCLUDED.person_id, kind = EXCLUDED.kind,
+             step_id = EXCLUDED.step_id, round = EXCLUDED.round, scenario_key = EXCLUDED.scenario_key,
+             token = EXCLUDED.token, scheduled_for = EXCLUDED.scheduled_for, state = EXCLUDED.state,
+             sent_at = EXCLUDED.sent_at, test = EXCLUDED.test`,
+        sendValues(send),
       )
+    },
+
+    async addSend(send) {
+      const result = await pool.query(`${insertSend} ON CONFLICT DO NOTHING`, sendValues(send))
+      return (result.rowCount ?? 0) > 0
     },
 
     async listOutcomes(sendIds) {

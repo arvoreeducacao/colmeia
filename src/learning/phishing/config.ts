@@ -16,6 +16,7 @@ const phishingConfigSchema = z.object({
   publicUrl: z.url(),
   appUrl: z.url(),
   dispatchMinutes: z.number().int().min(1).max(120),
+  plainFrom: z.email().optional(),
 })
 
 export type PhishingConfig = z.infer<typeof phishingConfigSchema>
@@ -32,6 +33,7 @@ export function loadPhishingConfig(env: NodeJS.ProcessEnv = process.env): Phishi
     publicUrl: env.PHISHING_PUBLIC_URL || appUrl,
     appUrl,
     dispatchMinutes: Number(env.PHISHING_DISPATCH_MINUTES || 5),
+    plainFrom: env.LEARNING_EMAIL_FROM?.trim().toLowerCase() || undefined,
   })
 }
 

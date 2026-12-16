@@ -1,13 +1,35 @@
 import { type Context, Hono } from 'hono'
 import { z } from 'zod'
 import type { AuthEnv } from '../auth/middleware.js'
-import { answerSchema, trackSchema } from './content.js'
+import { answerSchema, audienceSchema, emailPlanSchema, emailStepSchema, trackSchema } from './content.js'
 import { LearningError, type LearningErrorCode, type LearningService } from './service.js'
 
 const key = z.string().min(1).max(80)
 const checkBody = z.object({ questionId: key, answer: answerSchema })
 const completeBody = z.object({ answers: z.record(key, answerSchema) })
 const trackBody = z.looseObject({})
+const name = z.string().trim().min(1).max(120)
+const settingsBody = z.object({
+  title: name,
+  required: z.boolean().default(false),
+  audience: audienceSchema,
+  emailPlan: emailPlanSchema,
+  units: z
+    .array(
+      z.object({
+        id: key,
+        steps: z.array(z.union([z.object({ kind: z.literal('lesson'), id: key }), emailStepSchema])).max(40),
+      }),
+    )
+    .min(1)
+    .max(30),
+})
+const newTrackBody = z.object({
+  title: name,
+  audience: audienceSchema,
+  emailPlan: emailPlanSchema,
+  steps: z.array(emailStepSchema).min(1).max(6),
+})
 
 const statusByCode: Record<LearningErrorCode, 403 | 404 | 409 | 422> = {
   forbidden: 403,
@@ -16,6 +38,11 @@ const statusByCode: Record<LearningErrorCode, 403 | 404 | 409 | 422> = {
   not_completed: 409,
   unknown_question: 422,
   wrong_answers: 422,
+  invalid_steps: 422,
+  invalid_audience: 422,
+  invalid_plan: 422,
+  unknown_scenario: 422,
+  emails_running: 409,
 }
 
 async function body<T extends z.ZodType>(c: Context<AuthEnv>, schema: T): Promise<z.infer<T> | undefined> {
@@ -39,6 +66,22 @@ export function createLearningRoutes(service: LearningService): Hono<AuthEnv> {
   )
 
   app.get('/tracks', async (c) => c.json(await service.overview(c.get('viewer'))))
+
+  app.post('/tracks', async (c) => {
+    const input = await body(c, newTrackBody)
+    if (!input) return c.json({ error: 'invalid_body' }, 400)
+    return c.json(await service.createTrack(c.get('viewer'), input), 201)
+  })
+
+  app.get('/tracks/:trackId/settings', async (c) =>
+    c.json(await service.settings(c.get('viewer'), c.req.param('trackId'))),
+  )
+
+  app.put('/tracks/:trackId/settings', async (c) => {
+    const input = await body(c, settingsBody)
+    if (!input) return c.json({ error: 'invalid_body' }, 400)
+    return c.json(await service.saveSettings(c.get('viewer'), c.req.param('trackId'), input))
+  })
 
   app.get('/tracks/:trackId/people', async (c) =>
     c.json(await service.people(c.get('viewer'), c.req.param('trackId'))),
