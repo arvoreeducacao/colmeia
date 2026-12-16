@@ -15,6 +15,15 @@ export const messages = {
     columns: { who: 'Quem entra', start: 'Início', status: 'Situação' },
     noStart: 'sem data',
     open: { zero: 'Nenhuma aberta', one: '1 aberta', other: '{count} abertas' },
+    filters: {
+      label: 'Filtrar admissões',
+      search: 'Buscar pessoa',
+      state: 'Mostrar admissões',
+      states: { all: 'Todas', open: 'Abertas', closed: 'Fechadas' },
+      clear: 'Limpar filtros',
+      count: { zero: 'Nenhuma admissão', one: '1 admissão', other: '{count} admissões' },
+      none: 'Nenhuma admissão com esses filtros.',
+    },
   },
   requestStatus: {
     planning: 'a IA está montando o plano',
