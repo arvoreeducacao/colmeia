@@ -26,6 +26,7 @@ import {
   usedMinutes,
 } from './coding.js'
 import { formatCriterionScore, formatScore } from './format.js'
+import { isOpenAttempt, liveRoomPath } from './live.js'
 import { messages } from './messages.js'
 import { ExampleDataTag, LoadError, ReviewLoading, useRecruiting } from './recruiting-context.js'
 import { useLoader } from './use-loader.js'
@@ -79,7 +80,7 @@ function Stats({ attempt, now }: { attempt: CodingAttempt; now: Date }) {
   )
 }
 
-function DiffFileView({ file }: { file: DiffFile }) {
+export function DiffFileView({ file }: { file: DiffFile }) {
   const [open, setOpen] = useState(true)
   const bodyId = useId()
   return (
@@ -130,7 +131,7 @@ function Changes({ attempt }: { attempt: CodingAttempt }) {
         {text.changes}
       </h3>
       {attempt.diff === null ? (
-        <p className="e-muted">{text.noDiff}</p>
+        <p className="e-muted">{isOpenAttempt(attempt) ? messages.live.changesInRoom : text.noDiff}</p>
       ) : files.length === 0 ? (
         <p className="e-muted">{text.noChanges}</p>
       ) : (
@@ -144,7 +145,7 @@ function Changes({ attempt }: { attempt: CodingAttempt }) {
   )
 }
 
-function Request({ call, startedAt }: { call: CodingAiCall; startedAt: string }) {
+export function Request({ call, startedAt }: { call: CodingAiCall; startedAt: string }) {
   const [open, setOpen] = useState(false)
   const answerId = useId()
   const at = elapsedClock(startedAt, call.createdAt)
@@ -378,6 +379,11 @@ export function CodingAttemptsView({
               <p className="rc-call-status" role="status">
                 {tab.attempt.status === 'failed' ? <WarningCircle aria-hidden="true" /> : null}
                 {text.status[tab.attempt.status]}
+                {isOpenAttempt(tab.attempt) ? (
+                  <ButtonLink size="sm" to={liveRoomPath(tab.attempt.id)}>
+                    {messages.live.openRoom}
+                  </ButtonLink>
+                ) : null}
               </p>
             ) : null}
             <Stats attempt={tab.attempt} now={now} />

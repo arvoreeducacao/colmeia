@@ -574,3 +574,47 @@ export const codingAttemptSchema = z.object({
 })
 export type CodingAttempt = z.infer<typeof codingAttemptSchema>
 export const codingAttemptsSchema = z.object({ attempts: z.array(codingAttemptSchema) })
+
+export const maxExtraMinutes = 240
+export const extendSteps = [5, 10, 15, 30, 60] as const
+export const liveAttemptSchema = z.object({
+  id: z.uuid(),
+  trialId: z.uuid(),
+  candidateName: z.string(),
+  openingTitle: z.string(),
+  challengeTitle: z.string().min(1).nullable(),
+  status: z.enum(codingAttemptStatuses),
+  startedAt: z.iso.datetime({ offset: true }),
+  deadlineAt: z.iso.datetime({ offset: true }),
+  submittedAt: z.iso.datetime({ offset: true }).nullable(),
+  budgetUsd: z.number().nonnegative(),
+  spentUsd: z.number().nonnegative(),
+  failed: z.boolean(),
+  aiCut: z.boolean(),
+  aiCutAt: z.iso.datetime({ offset: true }).nullable(),
+  extraMinutes: z.number().int().nonnegative(),
+})
+export type LiveAttempt = z.infer<typeof liveAttemptSchema>
+export const liveAttemptsSchema = z.object({ attempts: z.array(liveAttemptSchema) })
+export const liveAttemptResultSchema = z.object({ attempt: liveAttemptSchema })
+export const codingEventSchema = z.object({
+  id: z.uuid(),
+  kind: z.enum(['extend', 'cut_ai', 'end', 'paste']),
+  actorId: z.string().nullable(),
+  data: z.record(z.string(), z.unknown()),
+  createdAt: z.iso.datetime({ offset: true }),
+})
+export type CodingEvent = z.infer<typeof codingEventSchema>
+export const liveSessionSchema = z.object({
+  attempt: liveAttemptSchema,
+  events: z.array(codingEventSchema),
+  aiCalls: z.array(codingAiCallSchema),
+})
+export type LiveSession = z.infer<typeof liveSessionSchema>
+export const liveChangesSchema = z.object({ diff: z.string() })
+export const liveBrowserSchema = z.object({
+  url: z.string(),
+  title: z.string(),
+  image: z.string().min(1),
+})
+export type LiveBrowser = z.infer<typeof liveBrowserSchema>

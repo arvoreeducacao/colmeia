@@ -8,7 +8,9 @@ import { Button, ButtonLink } from '../../ui/button.js'
 import { Chip } from '../../ui/chip.js'
 import { EmptyState } from '../../ui/empty-state.js'
 import { FieldLabel, FieldNotes, useFieldIds } from '../../ui/field.js'
-import { type Challenge, type ChallengeInput, codingLimits } from './api/schemas.js'
+import { HelpTip } from '../../ui/help-tip.js'
+import { StatusDot } from '../../ui/status-dot.js'
+import { type Challenge, type ChallengeInput, codingLimits, type LiveAttempt } from './api/schemas.js'
 import {
   type ChallengeErrors,
   type ChallengeForm,
@@ -24,12 +26,14 @@ import {
   formatDollars,
   validateChallenge,
 } from './coding.js'
+import { isOpenAttempt, liveRoomPath, liveStatus, minutesLeft } from './live.js'
 import { messages } from './messages.js'
 import { CardListBones, ExampleDataTag, LoadError, useRecruiting } from './recruiting-context.js'
 import { useLoader } from './use-loader.js'
 
 const text = messages.challenges
 const form = text.form
+const live = messages.live
 
 export const challengesPath = '/assessments/coding'
 
@@ -487,7 +491,9 @@ export function ChallengesView({
   onAdd,
   onArchive,
   initialAdding = false,
+  live = null,
 }: {
+  live?: ReactNode
   challenges: readonly Challenge[]
   onAdd: (input: ChallengeInput) => Promise<void>
   onArchive: (id: string) => Promise<void>
@@ -506,6 +512,7 @@ export function ChallengesView({
           </Button>
         )}
       </div>
+      {live}
       <p className="e-visually-hidden" role="status">
         {notice}
       </p>
@@ -539,6 +546,69 @@ export function ChallengesView({
       )}
     </div>
   )
+}
+
+export function LiveNowList({ attempts, now }: { attempts: readonly LiveAttempt[]; now: Date }) {
+  const titleId = useId()
+  return (
+    <section className="rc-live-now" aria-labelledby={titleId}>
+      <h2 id={titleId} className="rc-h">
+        {live.listTitle} <span className="rc-h-count e-muted e-num">{attempts.length}</span>
+        <HelpTip label={live.listTitle} text={live.listHelp} />
+      </h2>
+      {attempts.length === 0 ? (
+        <p className="e-muted">{live.listEmpty}</p>
+      ) : (
+        <ul className="rc-live-list">
+          {attempts.map((attempt) => (
+            <li key={attempt.id} className="rc-live-row">
+              <StatusDot status={liveStatus(attempt)} />
+              <div className="rc-live-row-who">
+                <Link
+                  className="rc-live-row-name"
+                  to={liveRoomPath(attempt.id)}
+                  aria-label={interpolate(live.openRoomFor, { name: attempt.candidateName })}
+                >
+                  {attempt.candidateName}
+                </Link>
+                <span className="rc-live-row-meta">
+                  {[attempt.openingTitle, attempt.challengeTitle].filter(Boolean).join(' · ')}
+                </span>
+              </div>
+              <span className="rc-live-row-facts e-num">
+                <span>
+                  {isOpenAttempt(attempt)
+                    ? plural(minutesLeft(attempt, now), live.left)
+                    : live.status[attempt.status]}
+                </span>
+                <span>
+                  {interpolate(live.spent, {
+                    spent: formatDollars(attempt.spentUsd),
+                    budget: formatDollars(attempt.budgetUsd),
+                  })}
+                </span>
+                {attempt.aiCut ? <Chip outlined>{live.aiCut}</Chip> : null}
+                {attempt.extraMinutes > 0 ? (
+                  <Chip outlined>{interpolate(live.extra, { minutes: attempt.extraMinutes })}</Chip>
+                ) : null}
+              </span>
+              <ButtonLink size="sm" to={liveRoomPath(attempt.id)} tabIndex={-1} aria-hidden="true">
+                {live.openRoom}
+              </ButtonLink>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  )
+}
+
+function LiveNowSection() {
+  const { client } = useRecruiting()
+  const load = useCallback(() => client.listLiveAttempts(), [client])
+  const { state } = useLoader(load)
+  if (state.status !== 'ready') return null
+  return <LiveNowList attempts={state.data} now={new Date()} />
 }
 
 function ChallengesHeader() {
@@ -589,6 +659,7 @@ export function ChallengesPage() {
     const challenges = state.data
     return (
       <ChallengesView
+        live={<LiveNowSection />}
         challenges={challenges}
         onAdd={async (input) => {
           const created = await client.addChallenge(input)

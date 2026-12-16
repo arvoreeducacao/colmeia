@@ -1,21 +1,29 @@
-import type { z } from 'zod'
+import { z } from 'zod'
 import { ApiError, fetchJson } from '../../../api/fetch-json.js'
 import {
   type Application,
   type AssessmentRow,
   applicationCardsSchema,
+  applicationSchema,
+  assessmentsListSchema,
   type Challenge,
   type ChallengeInput,
   type CodingAttempt,
+  type CompanyGuidance,
+  type ConversationHold,
   challengeCreatedSchema,
   challengesListSchema,
   codingAttemptsSchema,
-  applicationSchema,
-  assessmentsListSchema,
-  type CompanyGuidance,
-  type ConversationHold,
   companyGuidanceSchema,
   conversationHoldSchema,
+  type LiveAttempt,
+  type LiveBrowser,
+  type LiveSession,
+  liveAttemptResultSchema,
+  liveAttemptsSchema,
+  liveBrowserSchema,
+  liveChangesSchema,
+  liveSessionSchema,
   type Mailbox,
   mailboxDisconnectSchema,
   mailboxSchema,
@@ -81,7 +89,20 @@ export type RecruitingClient = {
   addChallenge(input: ChallengeInput): Promise<Challenge>
   archiveChallenge(challengeId: string): Promise<void>
   getCodingAttempts(trialId: string): Promise<CodingAttempt[]>
+  listLiveAttempts(): Promise<LiveAttempt[]>
+  getLiveSession(sessionId: string): Promise<LiveSession>
+  extendAttempt(sessionId: string, minutes: number): Promise<LiveAttempt>
+  cutAttemptAi(sessionId: string): Promise<LiveAttempt>
+  endAttempt(sessionId: string): Promise<LiveAttempt>
+  getAttemptChanges(sessionId: string): Promise<string>
+  getAttemptBrowser(sessionId: string): Promise<LiveBrowser | null>
+  attemptTerminal(sessionId: string, origin: string): AttemptTerminal
+  personNames(): Promise<Record<string, string>>
 }
+
+const orgPeopleSchema = z.object({ people: z.array(z.object({ id: z.string(), name: z.string() })) })
+
+export type AttemptTerminal = { kind: 'socket'; url: string } | { kind: 'replay'; text: string }
 
 export const setupTestSample = 40
 
@@ -184,5 +205,31 @@ export function createHttpRecruitingClient(
     archiveChallenge: (challengeId) => send(`/coding/challenges/${id(challengeId)}`, undefined, 'DELETE'),
     getCodingAttempts: async (trialId) =>
       (await read(`/coding/trials/${id(trialId)}`, codingAttemptsSchema)).attempts,
+    listLiveAttempts: async () => (await read('/coding/live', liveAttemptsSchema)).attempts,
+    getLiveSession: (sessionId) => read(`/coding/sessions/${id(sessionId)}`, liveSessionSchema),
+    extendAttempt: async (sessionId, minutes) =>
+      (await write(`/coding/sessions/${id(sessionId)}/extend`, liveAttemptResultSchema, { minutes })).attempt,
+    cutAttemptAi: async (sessionId) =>
+      (await write(`/coding/sessions/${id(sessionId)}/cut-ai`, liveAttemptResultSchema)).attempt,
+    endAttempt: async (sessionId) =>
+      (await write(`/coding/sessions/${id(sessionId)}/end`, liveAttemptResultSchema)).attempt,
+    getAttemptChanges: async (sessionId) =>
+      (await read(`/coding/sessions/${id(sessionId)}/changes`, liveChangesSchema)).diff,
+    getAttemptBrowser: async (sessionId) => {
+      try {
+        return await read(`/coding/sessions/${id(sessionId)}/browser`, liveBrowserSchema)
+      } catch (error) {
+        if (error instanceof ApiError && error.status === 404) return null
+        throw error
+      }
+    },
+    attemptTerminal: (sessionId, origin) => ({
+      kind: 'socket',
+      url: `${origin.replace(/^http/, 'ws')}${basePath}/coding/sessions/${id(sessionId)}/terminal`,
+    }),
+    personNames: async () => {
+      const chart = await fetchJson('/api/org/chart', orgPeopleSchema, {}, fetcher)
+      return Object.fromEntries(chart.people.map((person) => [person.id, person.name]))
+    },
   }
 }
