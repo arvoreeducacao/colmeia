@@ -257,7 +257,7 @@ export function BalancesDue({ board }: { board: Board }) {
     <section aria-labelledby="tf-balances" className="tf-group">
       <h2 className="tf-side-h" id="tf-balances">
         {t.balances}
-        <HelpTip label={t.balancesHelpLabel} text={t.balancesHelp} />
+        <HelpTip label={t.balancesHelpLabel} text={t.balancesHelp} align="end" />
       </h2>
       {board.balancesDue.length === 0 ? (
         <p className="e-muted">{t.noBalances}</p>
