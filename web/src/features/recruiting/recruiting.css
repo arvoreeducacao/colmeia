@@ -621,13 +621,12 @@
   padding: 0 4px 0 12px;
   min-height: 40px;
   border: 1px solid var(--line);
-  border-radius: 9px;
+  border-radius: var(--r-control);
 }
 
 .rc-ask:focus-within {
   border-color: var(--focus);
-  outline: 2px solid var(--focus);
-  outline-offset: 1px;
+  box-shadow: 0 0 0 3px var(--focus-ring);
 }
 
 .rc-ask-icon {
@@ -821,7 +820,7 @@
   min-width: 0;
   padding: 9px 12px;
   border: 1px solid var(--line);
-  border-radius: 9px;
+  border-radius: var(--r-control);
   font-size: 12px;
   color: var(--muted);
 }
@@ -839,7 +838,7 @@
   padding: 0;
   list-style: none;
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: var(--r-card);
 }
 
 .rc-question {
@@ -877,7 +876,7 @@
   gap: 12px;
   min-width: 0;
   padding: 14px;
-  border-radius: 12px;
+  border-radius: var(--r-card);
   background: var(--canvas);
 }
 
@@ -1005,15 +1004,15 @@
   align-self: flex-start;
   max-width: 90%;
   padding: 6px 10px;
-  border-radius: 9px;
+  border-radius: var(--r-control);
   background: var(--card);
   border: 1px solid var(--line);
 }
 
 .rc-bubble.ours {
   align-self: flex-end;
-  background: #eceef6;
-  border-color: #eceef6;
+  background: color-mix(in srgb, var(--ai) 9%, var(--card));
+  border-color: transparent;
 }
 
 .rc-bubble-meta {
@@ -1798,7 +1797,7 @@
 .rc-bone-button {
   width: 60px;
   height: 28px;
-  border-radius: 6px;
+  border-radius: var(--r-control);
 }
 
 .rc-bone-text {
@@ -2688,7 +2687,7 @@
   gap: 10px;
   padding: 12px;
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: var(--r-card);
   background: var(--card);
 }
 
@@ -2751,22 +2750,6 @@
 .rc-compose-input {
   width: 100%;
   min-height: 72px;
-  padding: 8px 10px;
-  border: 1px solid var(--line);
-  border-radius: 9px;
-  background: var(--card);
-  font: inherit;
-  color: var(--ink);
-  resize: vertical;
-}
-
-.rc-compose-input:focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: 1px;
-}
-
-.rc-compose-input::placeholder {
-  color: var(--muted);
 }
 
 .rc-compose-foot {
@@ -2787,8 +2770,8 @@
 }
 
 .rc-bubble.ours.person {
-  background: #f1ece1;
-  border-color: #f1ece1;
+  background: var(--sel);
+  border-color: transparent;
 }
 
 @media (max-width: 600px) {
@@ -3396,7 +3379,7 @@
 .rc-bone-button {
   width: 150px;
   height: 32px;
-  border-radius: 8px;
+  border-radius: var(--r-control);
 }
 
 .rc-bone-step-name {
@@ -3426,7 +3409,7 @@
 
 .rc-talk .rc-bone-ask {
   height: 40px;
-  border-radius: 9px;
+  border-radius: var(--r-control);
 }
 
 .rc-bone-context {
@@ -3478,7 +3461,7 @@
 .rc-evidence .rc-bone-tabs {
   width: 75%;
   height: 28px;
-  border-radius: 6px;
+  border-radius: var(--r-tag);
 }
 
 .rc-bone-card {

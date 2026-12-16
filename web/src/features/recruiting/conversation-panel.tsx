@@ -3,6 +3,7 @@ import { type FormEvent, type KeyboardEvent, useId, useState } from 'react'
 import { interpolate } from '../../i18n/format.js'
 import { Avatar } from '../../ui/avatar.js'
 import { Button } from '../../ui/button.js'
+import { Textarea } from '../../ui/input.js'
 import type { Application, ConversationHold } from './api/schemas.js'
 import { AskAgent } from './ask-agent.js'
 import { formatClockOrDay } from './format.js'
@@ -112,7 +113,7 @@ export function WriteToCandidate({
       <label htmlFor={inputId} className="e-visually-hidden">
         {interpolate(text.write, { name })}
       </label>
-      <textarea
+      <Textarea
         id={inputId}
         className="rc-compose-input"
         value={value}
