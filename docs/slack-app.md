@@ -8,7 +8,9 @@ People ask the people team for things in Slack. Colmeia answers through its own 
 - The agent sorts the message. An opening request starts the same flow as the web: the agent asks only what is missing, with buttons for the options, and drafts the opening.
 - The draft goes to the people team for approval in Colmeia. The thread gets a message when the draft is ready, when the people team asks for changes, when the opening opens and when it closes.
 - After the opening opens, a reply in the thread becomes an instruction for its screening and conversation, like the request box on the opening page.
-- Other kinds of request (time off, promotion, offboarding, payroll, benefits) get a short answer that sends the person to the people team for now.
+- An offboarding request (from the person or a leader above them) opens the offboarding flow: the agent finds the person among those the writer may ask for, opens the request and reports each stage in the thread. The person a leader asks about hears nothing from Colmeia before the leader's conversation.
+- Whoever a flow request waits for gets a direct message with the step and buttons to approve, send back with a reason, or mark as done.
+- Other kinds of request (time off, promotion, payroll, benefits) get a short answer that sends the person to the people team for now.
 - The leader and the leader above get a direct message when someone on the team passes the minimum without a development conversation (30 days until the people team publishes a rubric), and the people team gets one for each severe conduct alert, with the date and a link, never the content.
 - A leader gets a direct message when someone on their team asks for time off, with the dates and a link to the requests of the team (`src/slack/time-off.ts`). It starts once the time module tells who asked.
 - The person is found by the e-mail of their Slack profile. Someone who never signed in to Colmeia gets a link to sign in first.
