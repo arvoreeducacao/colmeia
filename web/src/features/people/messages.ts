@@ -29,11 +29,6 @@ export const messages = {
       text: 'Quando alguém entrar neste grupo, aparece aqui.',
     },
     noMatch: 'Ninguém com “{query}” neste grupo.',
-    sort: {
-      none: 'Ordenar por {column}',
-      ascending: 'Ordenado por {column}, em ordem crescente',
-      descending: 'Ordenado por {column}, em ordem decrescente',
-    },
     filters: {
       label: 'Filtros',
       team: 'Time',

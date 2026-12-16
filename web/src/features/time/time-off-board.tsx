@@ -1,12 +1,13 @@
-import { useState } from 'react'
-import { interpolate, plural } from '../../i18n/format.js'
+import { type CSSProperties, useState } from 'react'
+import { interpolate, normalize, plural } from '../../i18n/format.js'
 import { Avatar } from '../../ui/avatar.js'
 import { Button } from '../../ui/button.js'
-import { HelpTip } from '../../ui/help-tip.js'
+import { byNumber, byText, DataTable, dataColumns } from '../../ui/data-table.js'
+import { FilterTabs } from '../../ui/filter-tabs.js'
 import { StatusDot } from '../../ui/status-dot.js'
 import { approveTimeOff, type Board, declineTimeOff, type PendingCard } from './api.js'
 import { type BoardItem, barLook, dayClass, rowCells, showsDayNumber } from './calendar.js'
-import { dayMonth, dayNumber, monthsBetween, rangeEnds, rangeLabel, shortDate } from './format.js'
+import { dayMonth, dayNumber, monthsBetween, rangeLabel, shortDate } from './format.js'
 import { messages } from './messages.js'
 import { cardLines, type Decision, decisions } from './pending.js'
 
@@ -62,12 +63,21 @@ export function BoardKpis({ board }: { board: Board }) {
   )
 }
 
-export function TeamCalendar({ board }: { board: Board }) {
+const nameWidth = 208
+const dayWidth = 28
+
+export function matchesName(name: string, query: string): boolean {
+  const wanted = normalize(query)
+  return wanted === '' || normalize(name).includes(wanted)
+}
+
+export function TeamCalendar({ board, people = board.people }: { board: Board; people?: Board['people'] }) {
   if (board.people.length === 0) return <p className="e-muted">{t.calendar.empty}</p>
   const caption = interpolate(t.calendar.caption, { from: shortDate(board.from), to: shortDate(board.to) })
+  const width: CSSProperties = { minWidth: nameWidth + board.dates.length * dayWidth }
   return (
     <div className="tf-cal">
-      <table>
+      <table style={width}>
         <caption className="e-visually-hidden">{caption}</caption>
         <colgroup>
           <col className="tf-name-col" />
@@ -89,12 +99,12 @@ export function TeamCalendar({ board }: { board: Board }) {
           </tr>
         </thead>
         <tbody>
-          {board.people.map((person) => (
+          {people.map((person) => (
             <tr key={person.id}>
               <th scope="row" className="tf-nm">
-                <span className="tf-name">
+                <span className="tf-name" title={person.name}>
                   <Avatar name={person.name} size="sm" />
-                  {person.name}
+                  <span className="tf-name-text">{person.name}</span>
                 </span>
               </th>
               {rowCells(board.dates, person.items).map((cell) =>
@@ -252,54 +262,122 @@ export function PendingList({ board, onDecided }: { board: Board; onDecided: () 
   )
 }
 
-export function BalancesDue({ board }: { board: Board }) {
-  return (
-    <section aria-labelledby="tf-balances" className="tf-group">
-      <h2 className="tf-side-h" id="tf-balances">
-        {t.balances}
-        <HelpTip label={t.balancesHelpLabel} text={t.balancesHelp} align="end" />
-      </h2>
-      {board.balancesDue.length === 0 ? (
-        <p className="e-muted">{t.noBalances}</p>
+type Balance = Board['balancesDue'][number]
+
+const balanceColumn = dataColumns<Balance>()
+
+export const balanceColumns = balanceColumn.columns([
+  balanceColumn.accessor('name', {
+    id: 'name',
+    header: t.columns.person,
+    sortFn: byText,
+    meta: { label: t.columns.person },
+    cell: ({ row }) => (
+      <span className="tf-who" title={row.original.name}>
+        <Avatar name={row.original.name} size="sm" />
+        <b>{row.original.name}</b>
+      </span>
+    ),
+  }),
+  balanceColumn.accessor('remainingDays', {
+    id: 'remaining',
+    header: t.columns.remaining,
+    sortFn: byNumber,
+    meta: { label: t.columns.remaining, numeric: true },
+    cell: ({ row }) => plural(row.original.remainingDays, t.remaining),
+  }),
+  balanceColumn.accessor('deadline', {
+    id: 'deadline',
+    header: t.columns.deadline,
+    sortFn: byText,
+    meta: {
+      label: t.columns.deadline,
+      numeric: true,
+      help: { label: t.balancesHelpLabel, text: t.balancesHelp },
+    },
+    cell: ({ row }) => dayMonth(row.original.deadline),
+  }),
+  balanceColumn.accessor((row) => row.scheduled?.startDate, {
+    id: 'scheduled',
+    header: t.columns.scheduled,
+    sortFn: byText,
+    sortUndefined: 'last',
+    meta: { label: t.columns.scheduled },
+    cell: ({ row }) =>
+      row.original.scheduled ? (
+        rangeLabel(row.original.scheduled.startDate, row.original.scheduled.endDate)
       ) : (
-        <ul className="tf-due">
-          {board.balancesDue.map((balance) => (
-            <li key={balance.personId} className="tf-due-row">
-              <Avatar name={balance.name} size="sm" />
-              <div>
-                {balance.name}
-                <small className="tf-due-sub">
-                  {balance.scheduled
-                    ? interpolate(
-                        t.scheduled,
-                        rangeEnds(balance.scheduled.startDate, balance.scheduled.endDate),
-                      )
-                    : t.noDate}
-                </small>
-              </div>
-              <p className="tf-due-n">
-                {plural(balance.remainingDays, t.remaining)}
-                <span className="e-muted">{interpolate(t.until, { date: dayMonth(balance.deadline) })}</span>
-              </p>
-            </li>
-          ))}
-        </ul>
-      )}
-    </section>
+        <span className="e-muted">{t.noDate}</span>
+      ),
+  }),
+])
+
+export function BalancesTable({ balances }: { balances: Balance[] }) {
+  return (
+    <DataTable
+      className="tf-balances"
+      columns={balanceColumns}
+      rows={balances}
+      rowId={(row) => `${row.personId}:${row.deadline}`}
+      initialSorting={[{ id: 'deadline', desc: false }]}
+    />
   )
 }
 
-export function TimeOffBoard({ board, onDecided }: { board: Board; onDecided: () => void }) {
+export type BoardView = 'calendar' | 'balances'
+
+export function TimeOffBoard({
+  board,
+  query = '',
+  initialView = 'calendar',
+  onDecided,
+}: {
+  board: Board
+  query?: string
+  initialView?: BoardView
+  onDecided: () => void
+}) {
+  const [view, setView] = useState<BoardView>(initialView)
+  const searching = query.trim().length > 0
+  const people = board.people.filter((person) => matchesName(person.name, query))
+  const balances = board.balancesDue.filter((balance) => matchesName(balance.name, query))
+  const found = view === 'calendar' ? people.length : balances.length
+  const noMatch = <p className="tf-note">{interpolate(t.noMatch, { query: query.trim() })}</p>
   return (
     <div className="tf">
       <section className="tf-main" aria-label={t.calendarLabel}>
         <BoardKpis board={board} />
-        <TeamCalendar board={board} />
-        <Legend />
+        <FilterTabs
+          label={t.views.label}
+          value={view}
+          onChange={setView}
+          tabs={[
+            { id: 'calendar', label: t.views.calendar },
+            { id: 'balances', label: t.views.balances, count: balances.length },
+          ]}
+        />
+        <p className="e-visually-hidden" role="status">
+          {searching ? plural(found, t.results) : ''}
+        </p>
+        {view === 'calendar' ? (
+          searching && people.length === 0 ? (
+            noMatch
+          ) : (
+            <>
+              <TeamCalendar board={board} people={people} />
+              <Legend />
+            </>
+          )
+        ) : board.balancesDue.length === 0 ? (
+          <p className="e-muted">{t.noBalances}</p>
+        ) : balances.length === 0 ? (
+          noMatch
+        ) : (
+          <BalancesTable balances={balances} />
+        )}
       </section>
       <aside className="tf-side" aria-label={t.sideLabel}>
         <PendingList board={board} onDecided={onDecided} />
-        <BalancesDue board={board} />
       </aside>
     </div>
   )

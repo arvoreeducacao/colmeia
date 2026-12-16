@@ -612,3 +612,51 @@
   color: var(--muted);
   white-space: nowrap;
 }
+
+.e-data thead th {
+  position: sticky;
+  top: -20px;
+  z-index: 1;
+  background: var(--card);
+  box-shadow: inset 0 -1px 0 var(--line);
+}
+
+.e-sort {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  padding: 0;
+  border: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.e-sort:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+.e-sort-icon {
+  flex: none;
+  width: 11px;
+  height: 11px;
+}
+
+.e-sort-idle {
+  opacity: 0;
+}
+
+.e-sort:hover,
+.e-data th[aria-sort] .e-sort {
+  color: var(--ink);
+}
+
+.e-sort:hover .e-sort-idle,
+.e-sort:focus-visible .e-sort-idle {
+  opacity: 1;
+}

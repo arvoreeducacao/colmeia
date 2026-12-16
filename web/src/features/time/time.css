@@ -184,20 +184,23 @@
 }
 
 .tf-cal {
+  max-height: max(320px, calc(100dvh - 330px));
+  overflow: auto;
+  overscroll-behavior: contain;
   border: 1px solid var(--line);
   border-radius: 10px;
-  overflow-x: auto;
+  background: var(--card);
 }
 
 .tf-cal table {
   width: 100%;
-  min-width: 700px;
-  border-collapse: collapse;
+  border-collapse: separate;
+  border-spacing: 0;
   table-layout: fixed;
 }
 
 .tf-cal .tf-name-col {
-  width: 160px;
+  width: 208px;
 }
 
 .tf-dh {
@@ -227,12 +230,18 @@
   font-size: 12.5px;
   font-weight: 450;
   border-top: 1px solid var(--line-2);
+  background: var(--card);
 }
 
 .tf-name {
   display: flex;
   align-items: center;
   gap: 8px;
+  min-width: 0;
+}
+
+.tf-name-text {
+  min-width: 0;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -322,6 +331,42 @@
   font-weight: 500;
 }
 
+.tf-cal thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--card);
+  box-shadow: inset 0 -1px 0 var(--line);
+}
+
+.tf-cal thead th.tf-we {
+  background: var(--canvas);
+}
+
+.tf-cal tfoot th,
+.tf-cal tfoot td {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+}
+
+.tf-cal .tf-nm,
+.tf-cal .tf-cov-h,
+.tf-cal thead .tf-months {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  box-shadow: inset -1px 0 0 var(--line);
+}
+
+.tf-cal thead .tf-months,
+.tf-cal tfoot .tf-cov-h {
+  z-index: 3;
+  box-shadow:
+    inset -1px 0 0 var(--line),
+    inset 0 -1px 0 var(--line);
+}
+
 .tf-legend {
   display: flex;
   flex-wrap: wrap;
@@ -347,6 +392,11 @@
 }
 
 .tf-side {
+  position: sticky;
+  top: 0;
+  max-height: calc(100dvh - 120px);
+  overflow: auto;
+  overscroll-behavior: contain;
   display: flex;
   flex-direction: column;
   gap: 16px;
@@ -354,6 +404,68 @@
   border: 1px solid var(--line);
   border-radius: 10px;
   background: var(--canvas);
+}
+
+.tf-note {
+  margin: 0;
+  padding: 24px 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.tf-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  width: 240px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--card);
+  color: var(--muted);
+}
+
+.tf-search:focus-within {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
+.tf-search input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  outline: none;
+  background: transparent;
+  font: inherit;
+  font-size: 12.5px;
+  color: var(--ink);
+}
+
+.tf-search input::placeholder {
+  color: var(--muted);
+}
+
+.tf-team {
+  width: 220px;
+}
+
+.tf-balances {
+  font-size: 13px;
+}
+
+.tf-who {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  max-width: 100%;
+}
+
+.tf-who b {
+  font-weight: 550;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .tf-group {
@@ -375,10 +487,6 @@
   font-size: 12px;
   font-weight: 450;
   color: var(--muted);
-}
-
-.tf-side-h .e-help {
-  margin-left: auto;
 }
 
 .tf-req {
@@ -413,36 +521,6 @@
 .tf-error {
   font-size: 12.5px;
   color: #a5301f;
-}
-
-.tf-due {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.tf-due-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 7px 0;
-  border-top: 1px solid var(--line);
-  font-size: 12.5px;
-}
-
-.tf-due-sub {
-  display: block;
-  font-size: 11.5px;
-  color: var(--muted);
-}
-
-.tf-due-n {
-  margin-left: auto;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  font: 400 11.5px var(--mono);
-  white-space: nowrap;
 }
 
 .tf-form {
@@ -525,9 +603,24 @@
   .tf {
     grid-template-columns: minmax(0, 1fr);
   }
+
+  .tf-side {
+    position: static;
+    max-height: none;
+  }
 }
 
 @media (max-width: 640px) {
+  .tf-search,
+  .tf-team {
+    flex: 1 1 100%;
+    width: auto;
+  }
+
+  .tf-cal .tf-name-col {
+    width: 148px;
+  }
+
   .tf-kpis {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
