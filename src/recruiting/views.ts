@@ -86,6 +86,7 @@ function previewOf(opening: Opening, waiting: (Application & { candidate: { name
     body: first.feedback,
     more: waiting.length - 1,
     channel: opening.feedbackChannel,
+    kind: 'feedback' as const,
   }
 }
 
@@ -388,7 +389,13 @@ export class RecruitingViews {
       detail: string | null
       people: { name: string }[]
       options: { id: string; label: string; primary: boolean }[]
-      preview?: { to: string; body: string; more: number; channel: Opening['feedbackChannel'] }
+      preview?: {
+        to: string
+        body: string
+        more: number
+        channel: Opening['feedbackChannel']
+        kind: 'feedback' | 'outreach'
+      }
     }[] = []
     if (opening.status === 'intake' && this.canAnswerIntake(viewer, opening)) {
       const answered = new Set(opening.intake.answers.map((answer) => answer.questionId))
@@ -445,7 +452,13 @@ export class RecruitingViews {
           'Elas não se inscreveram. A IA escreveu um e-mail para cada uma, com onde achou o contato e o link para não receber mais. Sai do seu Gmail.',
         people: batch.prospects.map((prospect) => ({ name: prospect.name })),
         preview: batch.preview
-          ? { to: batch.preview.to, body: batch.preview.body, more: count - 1, channel: 'email' }
+          ? {
+              to: batch.preview.to,
+              body: batch.preview.body,
+              more: count - 1,
+              channel: 'email',
+              kind: 'outreach',
+            }
           : undefined,
         options: [
           {
@@ -606,6 +619,7 @@ export class RecruitingViews {
       template: recruitingTemplate.name,
       draftChanges: null,
       feedbackChannel: opening.feedbackChannel,
+      listed: opening.listed,
       stages: opening.stages.map((stage) => {
         const rule = this.passRuleOf(stage, manager, partner)
         return {

@@ -131,6 +131,13 @@ export class OpeningSetupService {
     return this.view(viewer, openingId)
   }
 
+  async setListed(viewer: Viewer, openingId: string, listed: boolean): Promise<SetupView> {
+    this.ctx.requirePeopleTeam(viewer)
+    const opening = await this.editable(viewer, openingId)
+    if (opening.listed !== listed) await this.store.setListed(openingId, listed)
+    return this.view(viewer, openingId)
+  }
+
   private async scoreAt(stage: Stage, application: Application): Promise<number | null> {
     if (!stage.trial) {
       if (application.screening?.profile.passed !== true) return null

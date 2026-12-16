@@ -123,6 +123,30 @@ describe.skipIf(!testDatabaseUrl)('an opening that goes out and finds people', (
     expect(h.messenger.sent[0]?.to).toBe(`rita.lopes${round}@example.org`)
   })
 
+  it('sends the e-mail the people team edited, keeping the link and the opt-out', async () => {
+    await search()
+    const listed = (await h.call(people.peopleTeam, 'GET', `/openings/${opening.id}/prospects`)).body
+      .prospects
+    const rita = listed.find((p: { name: string }) => p.name === 'Rita Lopes')
+    const edited = await h.call(people.peopleTeam, 'PUT', `/prospects/${rita.id}/outreach`, {
+      subject: 'Uma vaga que lembra seu trabalho',
+      opening: 'Oi, Rita! Li seu texto sobre ligações para escolas.',
+    })
+    expect(edited.status).toBe(200)
+    const leader = await h.call(people.manager, 'PUT', `/prospects/${rita.id}/outreach`, {
+      subject: 'x',
+      opening: 'y',
+    })
+    expect(leader.status).toBe(403)
+    await h.call(people.peopleTeam, 'POST', `/openings/${opening.id}/prospects/approve`, {
+      prospectIds: [rita.id],
+    })
+    const [message] = h.messenger.sent
+    expect(message?.subject).toBe('Uma vaga que lembra seu trabalho')
+    expect(message?.body.startsWith('Oi, Rita! Li seu texto sobre ligações para escolas.')).toBe(true)
+    expect(message?.body).toContain('responda "sair"')
+  })
+
   it('forgets a person who opts out and never finds them again', async () => {
     await search()
     await h.call(people.peopleTeam, 'POST', `/openings/${opening.id}/prospects/approve`, {})
@@ -217,7 +241,7 @@ describe.skipIf(!testDatabaseUrl)('an opening that goes out and finds people', (
     const listing = await h.call(people.peopleTeam, 'PUT', `/openings/${opening.id}/setup/listing`, {
       listed: false,
     })
-    expect(listing.body).toEqual({ listed: false })
+    expect((listing.body as { listed: boolean }).listed).toBe(false)
     const { CoreStore } = await import('../../core/store.js')
     const source = createRecruitingOpeningsSource(h.recruiting.store, new CoreStore(h.pool, h.vault))
     expect((await source.listPublished()).map((item) => item.slug)).not.toContain(opening.slug)

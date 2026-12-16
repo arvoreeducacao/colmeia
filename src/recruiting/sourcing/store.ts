@@ -189,6 +189,13 @@ export class ProspectStore {
     return this.vault.readOne(reader, { ...field(prospectId, name), sealed })
   }
 
+  async setOutreach(prospectId: string, outreach: string): Promise<void> {
+    await this.pool.query('UPDATE recruiting_prospects SET outreach = $2, updated_at = now() WHERE id = $1', [
+      prospectId,
+      await this.vault.seal(field(prospectId, 'outreach'), outreach),
+    ])
+  }
+
   async setReply(prospectId: string, reply: string): Promise<void> {
     await this.pool.query('UPDATE recruiting_prospects SET reply = $2, updated_at = now() WHERE id = $1', [
       prospectId,

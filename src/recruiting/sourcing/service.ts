@@ -288,6 +288,18 @@ export class SourcingService {
     await this.prospects.forget(prospectId)
   }
 
+  async editOutreach(viewer: Viewer, prospectId: string, outreach: Outreach): Promise<Prospect> {
+    this.ctx.requirePeopleTeam(viewer)
+    const prospect = await this.prospects.get(prospectId)
+    if (!prospect) throw new RecruitingError('not_found', 'person not found')
+    await this.ctx.requireOpening(viewer, prospect.openingId)
+    if (prospect.status !== 'found' && prospect.status !== 'approved') {
+      throw new RecruitingError('invalid_state', 'this person was already contacted')
+    }
+    await this.prospects.setOutreach(prospectId, JSON.stringify(outreach))
+    return prospect
+  }
+
   async markContacted(viewer: Viewer, prospectId: string): Promise<Prospect> {
     this.ctx.requirePeopleTeam(viewer)
     const prospect = await this.prospects.get(prospectId)

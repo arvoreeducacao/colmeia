@@ -174,7 +174,7 @@ export function createRecruitingModule(deps: RecruitingModuleDeps) {
       assessments,
       inclusion: new InclusionService(context),
     })
-      .route('/', sourcing ? createSourcingRoutes({ ctx: context, sourcing, prospects, store }) : new Hono())
+      .route('/', sourcing ? createSourcingRoutes({ ctx: context, sourcing, prospects }) : new Hono())
       .route('/mailbox', mailboxes?.routes() ?? unavailableMailboxRoutes())
       .route('/sales-call', createTrialPeopleRoutes(calls, trialStore))
       .route('/coding', createCodingPeopleRoutes(coding, codingStore)),

@@ -6,15 +6,17 @@ import type { Viewer } from '../../core/types.js'
 import { isPeopleTeam } from '../../flows/policy.js'
 import { handleError } from '../api.js'
 import { type RecruitingContext, RecruitingError, viewerReader } from '../context.js'
-import type { RecruitingStore } from '../store.js'
 import type { SourcingService } from './service.js'
 import type { ProspectStore } from './store.js'
 import { manualProspectSchema, type Prospect } from './types.js'
 
 const approveSchema = z.object({ prospectIds: z.array(z.uuid()).min(1).max(100).optional() })
-const listingSchema = z.object({ listed: z.boolean() })
+const outreachSchema = z.object({
+  subject: z.string().trim().min(1).max(160),
+  opening: z.string().trim().min(1).max(2000),
+})
 
-export function prospectCard(prospect: Prospect, email?: { subject: string; body: string }) {
+export function prospectCard(prospect: Prospect, email?: { subject: string; opening: string; body: string }) {
   return {
     id: prospect.id,
     name: prospect.name,
@@ -37,9 +39,8 @@ export function createSourcingRoutes(deps: {
   ctx: RecruitingContext
   sourcing: SourcingService
   prospects: ProspectStore
-  store: RecruitingStore
 }): Hono<AuthEnv> {
-  const { ctx, sourcing, prospects, store } = deps
+  const { ctx, sourcing, prospects } = deps
   const api = new Hono<AuthEnv>()
   const viewerOf = (c: { get(key: 'viewer'): Viewer }) => c.get('viewer')
   api.onError((error, c) => {
@@ -61,7 +62,13 @@ export function createSourcingRoutes(deps: {
       prospects: await Promise.all(
         list.map(async (prospect) => {
           const text = outreach.get(prospect.id)
-          return prospectCard(prospect, text ? await sourcing.compose(opening, prospect, text) : undefined)
+          if (!text) return prospectCard(prospect)
+          const message = await sourcing.compose(opening, prospect, text)
+          return prospectCard(prospect, {
+            subject: message.subject,
+            opening: text.opening,
+            body: message.body,
+          })
         }),
       ),
     })
@@ -89,18 +96,15 @@ export function createSourcingRoutes(deps: {
     return c.json({ ok: true })
   })
 
-  api.post('/prospects/:id/contacted', async (c) => {
-    const prospect = await sourcing.markContacted(viewerOf(c), c.req.param('id'))
+  api.put('/prospects/:id/outreach', async (c) => {
+    const input = outreachSchema.parse(await c.req.json())
+    const prospect = await sourcing.editOutreach(viewerOf(c), c.req.param('id'), input)
     return c.json({ prospect: prospectCard(prospect) })
   })
 
-  api.put('/openings/:id/setup/listing', async (c) => {
-    const viewer = viewerOf(c)
-    ctx.requirePeopleTeam(viewer)
-    const opening = await ctx.requireOpening(viewer, c.req.param('id'))
-    const { listed } = listingSchema.parse(await c.req.json())
-    if (opening.listed !== listed) await store.setListed(opening.id, listed)
-    return c.json({ listed })
+  api.post('/prospects/:id/contacted', async (c) => {
+    const prospect = await sourcing.markContacted(viewerOf(c), c.req.param('id'))
+    return c.json({ prospect: prospectCard(prospect) })
   })
 
   return api
