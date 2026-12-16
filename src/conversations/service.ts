@@ -241,6 +241,14 @@ export function effectiveRubric(versions: readonly RubricVersion[], date: string
   return versions.find((version) => version.publishedAt && (version.effectiveFrom ?? '') <= date) ?? null
 }
 
+export type LateContact = { leaderId: string; personId: string; since: string; days: number; limit: number }
+
+function contactBaseline(lastAt: string | null, person: Person, first: string | null): string | null {
+  if (lastAt) return lastAt
+  const started = person.startDate ? new Date(`${person.startDate}T12:00:00Z`).toISOString() : null
+  return first && started && started > first ? started : first
+}
+
 export class ConversationsService {
   private readonly now: () => Date
   readonly timeZone: string
@@ -660,8 +668,7 @@ export class ConversationsService {
       const reports = this.reportsOf(leader.id, ctx)
       const contactViews = reports.map((person): ContactView => {
         const contact = contacts.find((item) => item.leaderId === leader.id && item.personId === person.id)
-        const started = person.startDate ? new Date(`${person.startDate}T12:00:00Z`).toISOString() : null
-        const baseline = contact?.heldAt ?? (first && started && started > first ? started : first)
+        const baseline = contactBaseline(contact?.heldAt ?? null, person, first)
         const daysWithout = baseline
           ? Math.max(0, Math.floor((now - new Date(baseline).getTime()) / DAY))
           : null
@@ -743,6 +750,31 @@ export class ConversationsService {
       }
     })
     return { rows, scores }
+  }
+
+  async lateContacts(): Promise<LateContact[]> {
+    const ctx = await this.context()
+    const limit = ctx.current?.definition.minimum.noConversationDays ?? DEFAULT_NO_CONVERSATION_DAYS
+    const leaders = ctx.people.filter(
+      (person) => presentStatuses.has(person.status) && this.reportsOf(person.id, ctx).length > 0,
+    )
+    const now = this.now()
+    const [contacts, first] = await Promise.all([
+      this.deps.store.lastContacts(
+        leaders.map((leader) => leader.id),
+        now.toISOString(),
+      ),
+      this.deps.store.firstReceivedAt(),
+    ])
+    return leaders.flatMap((leader) =>
+      this.reportsOf(leader.id, ctx).flatMap((person): LateContact[] => {
+        const contact = contacts.find((item) => item.leaderId === leader.id && item.personId === person.id)
+        const since = contactBaseline(contact?.heldAt ?? null, person, first)
+        if (!since) return []
+        const days = Math.max(0, Math.floor((now.getTime() - new Date(since).getTime()) / DAY))
+        return days > limit ? [{ leaderId: leader.id, personId: person.id, since, days, limit }] : []
+      }),
+    )
   }
 
   async leaders(viewer: Viewer, period: PeriodKey) {

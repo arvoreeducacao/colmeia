@@ -3,7 +3,9 @@ import type { ModelGateway } from '../agents/gateway.js'
 import type { CoreStore } from '../core/store.js'
 import type { Pool } from '../db/pool.js'
 import type { FieldVault } from '../security/vault.js'
+import type { SlackDirect } from '../slack/web-api.js'
 import { createConversationHooks, createConversationsApi } from './api.js'
+import { ConversationNotices, type NoticeRoles } from './notices.js'
 import { ConversationsService } from './service.js'
 import { ConversationStore } from './store.js'
 
@@ -22,6 +24,9 @@ export type ConversationsModuleDeps = {
   vault: FieldVault
   gateway: ModelGateway
   inboundToken?: string | null
+  slack?: { direct: SlackDirect } | null
+  roles?: NoticeRoles
+  baseUrl?: string
   now?: () => Date
   timeZone?: string
 }
@@ -37,9 +42,23 @@ export function createConversationsModule(deps: ConversationsModuleDeps) {
     now: deps.now,
     timeZone: deps.timeZone,
   })
+  const notices =
+    deps.slack && deps.roles && deps.baseUrl
+      ? new ConversationNotices({
+          store,
+          service,
+          core: deps.core,
+          roles: deps.roles,
+          direct: deps.slack.direct,
+          baseUrl: deps.baseUrl,
+          timeZone: service.timeZone,
+        })
+      : null
   return {
     store,
     service,
+    notices,
+    start: () => notices?.start(),
     routes: createConversationsApi(service),
     hookRoutes: deps.inboundToken ? createConversationHooks(service, deps.inboundToken) : null,
     seedStarter: () => service.seedStarter(),
