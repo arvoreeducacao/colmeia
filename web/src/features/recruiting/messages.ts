@@ -406,7 +406,7 @@ export const messages = {
     },
     feedback: {
       title: 'Como a devolutiva chega',
-      sub: 'o time de Gente aprova antes de sair, em qualquer canal',
+      sub: 'Salva na hora, fora do rascunho. O time de Gente aprova antes de sair.',
       label: 'Canal da devolutiva',
       channels: {
         email: 'Só por e-mail',
@@ -419,7 +419,7 @@ export const messages = {
         whatsapp_or_email: 'Sai só no WhatsApp. Sem WhatsApp, sai por e-mail.',
       },
       window:
-        'O WhatsApp só aceita a devolutiva até 24 horas depois da última mensagem da pessoa. Fora desse prazo, ou se o WhatsApp falhar, ela sai por e-mail, e o histórico da candidatura mostra o canal usado.',
+        'O WhatsApp só entrega até 24 horas depois da última mensagem da pessoa. Fora desse prazo, a devolutiva sai por e-mail.',
     },
     trials: {
       add: 'Incluir prova',

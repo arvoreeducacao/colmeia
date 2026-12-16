@@ -221,7 +221,7 @@ describe('setup page', () => {
   it('offers the three ways the devolutiva reaches the person, with e-mail by default', () => {
     const html = render()
     expect(html).toContain('Como a devolutiva chega')
-    expect(html).toContain('o time de Gente aprova antes de sair, em qualquer canal')
+    expect(html).toContain('Salva na hora, fora do rascunho. O time de Gente aprova antes de sair.')
     expect(html).toMatch(/role="radiogroup"[^>]*class="e-radios rc-feedback-channels"/)
     expect(html).toContain('>Canal da devolutiva</span>')
     expect(html).toMatch(
@@ -235,7 +235,7 @@ describe('setup page', () => {
     )
     expect(html).toContain('A pessoa recebe nos dois. Sem WhatsApp, só o e-mail.')
     expect(html).toContain(
-      'O WhatsApp só aceita a devolutiva até 24 horas depois da última mensagem da pessoa.',
+      'O WhatsApp só entrega até 24 horas depois da última mensagem da pessoa. Fora desse prazo, a devolutiva sai por e-mail.',
     )
   })
 
