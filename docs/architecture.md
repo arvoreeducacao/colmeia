@@ -61,7 +61,7 @@ The policy lives in one function, `canRead` in `src/core/policy.ts`, with tests 
 
 ### Aggregates first
 
-Reports about groups show aggregates only, and a group with fewer people than the minimum size is hidden. People data from conversations reaches screens as signals per rubric, never as transcripts.
+Reports about groups show aggregates only, and a group with fewer people than the minimum size (5) is hidden. A group is also hidden when subtracting the groups shown below it from it would leave between one and four people, so no small group is read by difference (`shownGroups` in `src/core/groups.ts`). People data from conversations reaches screens as signals per rubric, never as transcripts.
 
 ## Flows and agents
 

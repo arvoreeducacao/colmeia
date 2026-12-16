@@ -17,7 +17,7 @@ All ids are UUID strings. Dates are ISO 8601 strings in UTC; calendar dates (`YY
 
 ## What core offers
 
-All functions live on `CoreStore` (`src/core/store.ts`); the pure helpers in `src/core/org.ts`, `src/core/policy.ts` and `src/core/timeline.ts` work without a database.
+All functions live on `CoreStore` (`src/core/store.ts`); the pure helpers in `src/core/org.ts`, `src/core/policy.ts`, `src/core/timeline.ts` and `src/core/groups.ts` work without a database.
 
 | Function | Who uses it | Returns |
 |---|---|---|
@@ -33,6 +33,7 @@ All functions live on `CoreStore` (`src/core/store.ts`); the pure helpers in `sr
 | `upsertPerson(person)`, `upsertTeam(team)`, `upsertPosition(position)` | importers and flows that change people | the stored entity; emits `person.*` and `team.updated` |
 | `appendEvent(event)` | modules that create history | the stored `TimelineEvent`; the same `id` twice is stored once |
 | `listEvents(viewer, personId)` | `profile` and agents | the events the viewer can read |
+| `shownGroups(teams, members)`, `groupCounts(teams, members)` | every module that shows aggregates | the groups (`company` and team ids, each counting its whole subtree) that may be shown: at least `MIN_GROUP_SIZE` (5, decision 21) people, and no shown group minus the shown groups below it leaves between 1 and 4 people, so no small group can be read by subtraction |
 
 ## Field encryption and the read audit
 
@@ -41,7 +42,7 @@ All functions live on `CoreStore` (`src/core/store.ts`); the pure helpers in `sr
 - Envelope encryption: each value is sealed with AES-256-GCM under a data key, and the data key is wrapped by the key of the tier in the key management service. The sealed value carries the wrapped data key and is bound to its subject, field and tier, so it cannot be moved to another row.
 - `FieldVault.seal(ref, value)` seals; `FieldVault.read(reader, items)` decrypts and writes one `read_audit` row per subject and field it decrypted; `FieldVault.denied(reader, ref)` records a refused read. Empty values are not decrypted and not recorded.
 - A reader is a person (`{ personId, purpose }`) or an agent (`{ agent, purpose }`). The purpose names the screen or the agent call, for example `person_page`, `application_record` or `screening`.
-- `read_audit` keeps `viewer_id` or `agent`, `subject_kind` (`person` or `candidate`), `subject_id`, `field`, `tier`, `purpose`, `allowed` and `read_at`.
+- `read_audit` keeps `viewer_id` or `agent`, `subject_kind` (`person`, `candidate` or `survey`), `subject_id`, `field`, `tier`, `purpose`, `allowed` and `read_at`.
 - Lookups by a sealed value use a blind index (`FieldVault.index(field, value)`), an HMAC whose key is itself sealed in `security_keys`.
 - Modules never decrypt on their own: person fields go through `readField`, and a module that stores a sealed value of its own reads it only through `FieldVault.read`.
 - The time module keeps leaves (tier `health`) and punches only in memory today. When it stores them, it seals them through `FieldVault` and reads them with a reader.
@@ -149,6 +150,17 @@ Every request to the people team (an opening, an admission, a promotion, time of
 - The reviewer or a leader above edits with `PUT /:id` (`criteria` with every `key` of the model once, `level` or null and `text`, `strongest`, `toDevelop`) and signs with `POST /:id/sign` once every criterion has a level. Signing proposes the nine-box cell (the rounded mean of the levels of each axis) and writes `review_signed` on the timeline. The people team moves the cell with `PUT /:id/placement` and closes the review with `POST /:id/close`; `POST /cycles/:id/close` closes the cycle.
 - `GET /api/reviews/performance/mine` gives the person their closed reviews: each criterion with name, level, text and evidence (quotes only of conversations they were in), `strongest` and `toDevelop`. The placement never reaches the person.
 - The draft, the content and the placement are sealed (tier `development`, subject the person). The cycle, its model, statuses and dates stay `general`. The tables `review_cycles` and `performance_reviews` belong to reviews.
+
+## What pulse offers
+
+- Climate (#97, decision 20): the people team runs a long survey twice a year and short pulses. A survey has a `kind` (`survey` or `pulse`), a `name`, the `questions` (`key`, `text`, `kind` `scale` 1 to 5, `nps` 0 to 10 or `open`, and a `topic`), an optional audience `teamIds` (each with its subtree; empty is everyone), `opensOn` and `closesOn`. A pulse has at most five questions. Without questions the survey takes the starter set at `GET /api/pulse/surveys/model?kind=` (an example until the people team brings its own).
+- `/api/pulse/*` runs behind `requireViewer`. `POST /surveys`, `PUT /surveys/:id` and `DELETE /surveys/:id` (draft only, 409 otherwise), `POST /surveys/:id/open` and `POST /surveys/:id/close` are for `people_team` and `admin`. An audience below five people answers 422 `audience_too_small`. Opening invites everyone present (active or onboarding, started) in the audience, with their team at that moment.
+- From `opensOn`, the agent asks each person in a Slack direct message, up to four questions per message and one open question at the end of a message. The person answers in their own words in the thread, or in the next direct message while the survey waits. The agent reads the reply, asks again at most twice when a number is missing or an open answer is vague, shows what it understood and asks how to send: `Enviar anônima` or `Enviar com meu nome`. Three days after the question (or the day before it closes) it reminds once. After `closesOn`, or when the people team closes it, what a person half answered is sent without the name, and the creator gets a Slack message with the count and the link `/climate/surveys/:id`.
+- Anonymity: the answer is stored apart from the person, in `pulse_answers`, with the team and no date; only the invite keeps who was asked and whether they answered. While the person answers, the draft is sealed in `pulse_invites.draft` and dropped when it is sent. `identified_person_id` is set only when the person chose `Enviar com meu nome`.
+- `GET /surveys` lists every survey for `people_team` and `admin` and the surveys that opened for leaders; `GET /surveys/:id` adds the questions, `counts` (`invited`, `unreachable`, `waiting`, `answering`, `answered`) and `canEdit`, `canOpen`, `canClose`.
+- `GET /surveys/:id/results` is for the people team (every group) and the leaders (the company and the teams they lead, with everything below). Admin reads nothing. It returns `minGroupSize`, `hiddenGroups` (groups of the viewer left out by the minimum) and `groups`, only those `shownGroups` allows: `key` (`company` or the team id), `team`, `invited`, `answered`, `participation` and per question `answered` and `stats` (`mean`, `favorable` and `unfavorable` in percent, `score` the eNPS for `nps`, `distribution`), null when fewer than five people answered that question in the group; and `themes` (`readAt`, `answers`, `items` with `title`, `summary`, `tone` and `answers`). `identified` lists, for the people team only, the answers sent with a name. Every read decrypts through `FieldVault.read` and leaves a `read_audit` row (`subject_kind` `survey`); a refusal leaves one too.
+- Themes: when the survey closes, and on `POST /surveys/:id/themes` from the people team (202, read in the background), the agent reads the open answers of each shown group with at least five written answers and writes up to eight themes mentioned by at least two answers, paraphrased, without quotes or details that point to someone.
+- The answers, the drafts and the themes are sealed (tier `development`). The agent action log keeps counts, never what a person wrote. The tables `pulse_surveys`, `pulse_invites`, `pulse_answers` and `pulse_themes` belong to pulse.
 
 ## What org offers
 

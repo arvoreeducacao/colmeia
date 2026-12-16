@@ -23,6 +23,7 @@ import { createLearningModule } from './learning/index.js'
 import { createPostgresOAuthStore } from './mcp/index.js'
 import { createOrgModule } from './org/module.js'
 import { createPeopleImportRoutes, localDay } from './people-import/routes.js'
+import { createPulseModule } from './pulse/index.js'
 import { createGoogleCalendar, loadGoogleCalendarConfig } from './recruiting/channels/google.js'
 import { createTokenCipher } from './recruiting/channels/token-cipher.js'
 import { createWhatsAppMessenger, loadWhatsAppConfig } from './recruiting/channels/whatsapp.js'
@@ -184,6 +185,17 @@ const reviews = createReviewsModule({
   timeZone: process.env.TIME_ZONE || undefined,
 })
 reviews.listen(core.events)
+const pulse = createPulseModule({
+  pool,
+  core,
+  vault,
+  gateway,
+  slack: slackConfig
+    ? { direct: createSlackDirect(slackConfig.botToken), threads: new SlackThreads(pool) }
+    : null,
+  baseUrl: config.baseUrl,
+  timeZone: process.env.TIME_ZONE || undefined,
+})
 await conversations.seedStarter()
 await flows.engine.seedStarters()
 backgroundLoops.push(
@@ -191,6 +203,7 @@ backgroundLoops.push(
   () => time.startSync(),
   () => learning.startDispatch(),
   () => reviews.start(),
+  () => pulse.start(),
 )
 access.listen(core.events)
 const sessions = new SessionStore(pool)
@@ -205,7 +218,7 @@ if (slackConfig) {
       const person = people.find((p) => p.workEmail.toLowerCase() === email && p.status !== 'offboarded')
       return person ? sessions.viewerOf(person.id) : undefined
     },
-    handlers: [recruiting.slackHandler(config.baseUrl), reviews.slackHandler()],
+    handlers: [recruiting.slackHandler(config.baseUrl), reviews.slackHandler(), pulse.slackHandler()],
     signInUrl: config.baseUrl,
   })
   backgroundLoops.push(() => slack.start())
@@ -230,6 +243,7 @@ const app = createApp({
   conversations,
   mcp: { store: createPostgresOAuthStore(pool) },
   reviews,
+  pulse,
 })
 if (!config.sessionSecret || !googleEnabled(config.google))
   console.warn('Google sign-in is not configured: MCP is off')
