@@ -115,7 +115,12 @@ describe('setup page', () => {
     const html = render()
     expect(html).toContain('Pede sua aprovação')
     expect(html).toContain('Reprovar com devolutiva')
-    expect(html).toContain('<li class="e-chip">Ligação fria</li>')
+    expect(html).toContain('<ul class="rc-skill-list">')
+    expect(html).toMatch(/<li><svg[^>]*aria-hidden="true"[^>]*>.*?<\/svg><span>Ligação fria<\/span><\/li>/)
+    expect(html).toContain(
+      '<span>Escreve bem no WhatsApp, com mensagem curta e clara para diretores de escola</span>',
+    )
+    expect(html).not.toContain('<li class="e-chip">')
     expect(html).toContain('<dd>R$ 2.000 + comissão</dd>')
     expect(html).toContain('<dd>Híbrido · Rio de Janeiro, ter a qui</dd>')
     expect(html).toContain('Testando o rascunho')

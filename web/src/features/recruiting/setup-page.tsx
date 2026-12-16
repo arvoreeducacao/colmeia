@@ -1,6 +1,7 @@
 import {
   CaretRight,
   ChatCircle,
+  Check,
   CheckCircle,
   CurrencyCircleDollar,
   Exam,
@@ -380,10 +381,11 @@ function Profile({ profile }: { profile: OpeningSetup['profile'] }) {
         {text.profile}
       </h2>
       {profile.skills.length > 0 ? (
-        <ul className="rc-skills">
+        <ul className="rc-skill-list">
           {profile.skills.map((skill) => (
-            <li key={skill} className="e-chip">
-              {skill}
+            <li key={skill}>
+              <Check aria-hidden="true" />
+              <span>{skill}</span>
             </li>
           ))}
         </ul>
