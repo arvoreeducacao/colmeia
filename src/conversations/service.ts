@@ -3,13 +3,13 @@ import { z } from 'zod'
 import type { AgentActionLog } from '../agents/actions.js'
 import type { ModelGateway } from '../agents/gateway.js'
 import { directReports, type ReportingLines } from '../core/org.js'
-import { canRead, canReadConversation } from '../core/policy.js'
+import { canReadConversation, canReadDevelopmentSummary } from '../core/policy.js'
 import type { CoreStore } from '../core/store.js'
 import type { Person, Viewer } from '../core/types.js'
 import { localDate } from '../flows/engine.js'
 import type { Reader } from '../security/audit.js'
 import type { FieldVault, SealedRef } from '../security/vault.js'
-import { draftRubric, type MeetingReading, readMeeting } from './reader.js'
+import { AGENT, draftRubric, type MeetingReading, readMeeting } from './reader.js'
 import {
   AGENDA_CRITERION,
   type CriterionResult,
@@ -636,7 +636,6 @@ export class ConversationsService {
   }
 
   private async summaries(
-    viewer: Viewer,
     leaders: readonly Person[],
     ctx: Context,
     window: Window,
@@ -650,7 +649,7 @@ export class ConversationsService {
       this.deps.store.lastContacts(ids, window.to),
       this.deps.store.firstReceivedAt(),
     ])
-    const reader: Reader = { personId: viewer.personId, purpose }
+    const reader: Reader = { agent: AGENT, purpose }
     const signals = await this.openSignals(reader, [...meetings, ...previous])
     const contents = await this.openFeedbacks(reader, feedbacks)
     const definition = ctx.current?.definition ?? null
@@ -751,9 +750,9 @@ export class ConversationsService {
     const window = this.window(period)
     const leaders = ctx.people
       .filter((person) => presentStatuses.has(person.status) && this.reportsOf(person.id, ctx).length > 0)
-      .filter((person) => canRead(viewer, person.id, 'development', ctx.lines))
+      .filter((person) => canReadDevelopmentSummary(viewer, person.id, ctx.lines))
       .sort((a, b) => a.name.localeCompare(b.name))
-    const { rows, scores } = await this.summaries(viewer, leaders, ctx, window, 'leaders_overview')
+    const { rows, scores } = await this.summaries(leaders, ctx, window, 'leaders_overview')
     return {
       period: this.periodView(window),
       rubric: ctx.current ? { version: ctx.current.version } : null,
@@ -778,11 +777,11 @@ export class ConversationsService {
     const ctx = await this.context()
     const leader = ctx.byId.get(leaderId)
     if (!leader) throw new ConversationsError('not_found', 'person not found')
-    if (!canRead(viewer, leaderId, 'development', ctx.lines)) {
+    if (!canReadDevelopmentSummary(viewer, leaderId, ctx.lines)) {
       throw new ConversationsError('forbidden', 'the viewer does not follow this leader')
     }
     const window = this.window(period)
-    const { rows } = await this.summaries(viewer, [leader], ctx, window, 'leader_page')
+    const { rows } = await this.summaries([leader], ctx, window, 'leader_page')
     const content =
       viewer.personId === leaderId ? await this.leaderContent(viewer, leader, ctx, window) : null
     return {
@@ -1120,7 +1119,7 @@ export class ConversationsService {
     const person = await this.deps.core.getPerson(personId)
     if (!person) throw new ConversationsError('not_found', 'person not found')
     const reader: Reader = { personId: viewer.personId, purpose: 'person_notes' }
-    if (!canRead(viewer, personId, 'development', await this.deps.core.reportingLines())) {
+    if (!canReadDevelopmentSummary(viewer, personId, await this.deps.core.reportingLines())) {
       await this.deps.vault.denied(reader, {
         subject: { kind: 'person', id: personId },
         field: NOTE_FIELD,
