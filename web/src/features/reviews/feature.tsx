@@ -3,11 +3,15 @@ import { useResource } from '../../api/use-resource.js'
 import type { Feature } from '../../app/feature.js'
 import type { Session } from '../../session/session.js'
 import { useSession } from '../../session/session-context.js'
+import { CyclePage } from './performance-cycle-page.js'
+import { CycleFormPage, CyclesPage } from './performance-cycles-page.js'
+import { MyReviewsPage } from './performance-mine-page.js'
 import { loadProbationList } from './probation-api.js'
 import { ProbationPage } from './probation-page.js'
+import './performance.css'
 import './reviews.css'
 
-export const canFollowProbation = (session: Session) => session.roles.includes('people_team')
+export const canFollowReviews = (session: Session) => session.roles.includes('people_team')
 
 function useWaitingDecisionBadge(): number | undefined {
   const session = useSession()
@@ -19,8 +23,17 @@ function useWaitingDecisionBadge(): number | undefined {
 
 export const feature: Feature = {
   id: 'reviews',
-  routes: [{ path: 'probation', element: <ProbationPage /> }],
+  routes: [
+    { path: 'probation', element: <ProbationPage /> },
+    { path: 'reviews/cycles', element: <CyclesPage /> },
+    { path: 'reviews/cycles/new', element: <CycleFormPage /> },
+    { path: 'reviews/cycles/:cycleId', element: <CyclePage /> },
+    { path: 'reviews/cycles/:cycleId/edit', element: <CycleFormPage /> },
+    { path: 'me/reviews', element: <MyReviewsPage /> },
+  ],
   nav: [
-    { slot: 'probation', to: '/probation', visible: canFollowProbation, useBadge: useWaitingDecisionBadge },
+    { slot: 'probation', to: '/probation', visible: canFollowReviews, useBadge: useWaitingDecisionBadge },
+    { slot: 'performance', to: '/reviews/cycles', visible: canFollowReviews },
+    { slot: 'my_reviews', to: '/me/reviews' },
   ],
 }

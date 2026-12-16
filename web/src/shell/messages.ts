@@ -42,6 +42,7 @@ export const messages = {
       my_conversations: 'Minhas conversas',
       my_time_off: 'Férias e folgas',
       my_tracks: 'Trilhas',
+      my_reviews: 'Minhas avaliações',
       my_data: 'Meus dados',
       payslips: 'Holerites',
     },

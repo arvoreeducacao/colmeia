@@ -1,0 +1,339 @@
+import { Plus, Target } from '@phosphor-icons/react'
+import { useCallback, useId, useState } from 'react'
+import { Link, useNavigate, useParams } from 'react-router'
+import type { CycleInput, ReviewModel } from '../../../../src/reviews/performance/model.js'
+import { useResource } from '../../api/use-resource.js'
+import { formatCalendarDate, interpolate } from '../../i18n/format.js'
+import { useSession } from '../../session/session-context.js'
+import { PageHeader } from '../../shell/page-header.js'
+import { Button, ButtonLink } from '../../ui/button.js'
+import { DatePicker } from '../../ui/date-picker.js'
+import { EmptyState } from '../../ui/empty-state.js'
+import { HelpTip } from '../../ui/help-tip.js'
+import { ResourceView } from '../../ui/resource-view.js'
+import { type Status, StatusDot } from '../../ui/status-dot.js'
+import {
+  type Cycle,
+  createCycle,
+  loadCycle,
+  loadCycles,
+  loadStarterModel,
+  PerformanceRequestError,
+  updateCycle,
+} from './performance-api.js'
+import { performanceMessages } from './performance-messages.js'
+
+const text = performanceMessages.cycles
+const formText = performanceMessages.form
+
+const groups = ['open', 'draft', 'closed'] as const
+const groupDot: Record<Cycle['status'], Status> = { open: 'agent', draft: 'idle', closed: 'ok' }
+
+export function groupCycles(cycles: readonly Cycle[]) {
+  return groups
+    .map((status) => ({
+      status,
+      cycles: cycles
+        .filter((cycle) => cycle.status === status)
+        .sort((a, b) => b.periodStart.localeCompare(a.periodStart)),
+    }))
+    .filter((group) => group.cycles.length > 0)
+}
+
+export function CycleList({ cycles }: { cycles: readonly Cycle[] }) {
+  if (cycles.length === 0) return <EmptyState icon={Target} title={text.empty.title} text={text.empty.text} />
+  return (
+    <div className="pf-cycles">
+      {groupCycles(cycles).map((group) => (
+        <section key={group.status} aria-labelledby={`pf-group-${group.status}`}>
+          <h2 className="pf-side-h" id={`pf-group-${group.status}`}>
+            {text.groups[group.status]}
+          </h2>
+          <ul className="pf-cycle-list">
+            {group.cycles.map((cycle) => (
+              <li key={cycle.id}>
+                <Link className="pf-cycle" to={`/reviews/cycles/${cycle.id}`}>
+                  <span className="pf-cycle-name">
+                    <StatusDot status={groupDot[cycle.status]} />
+                    <b>{cycle.name}</b>
+                  </span>
+                  <span className="e-num e-muted">
+                    {interpolate(text.period, {
+                      start: formatCalendarDate(cycle.periodStart, 'long'),
+                      end: formatCalendarDate(cycle.periodEnd, 'long'),
+                    })}
+                  </span>
+                  <span className="e-num e-muted pf-cycle-dates">
+                    {interpolate(text.dates, {
+                      sign: formatCalendarDate(cycle.signBy),
+                      calibration: formatCalendarDate(cycle.calibrationOn),
+                      conversations: formatCalendarDate(cycle.conversationsBy),
+                    })}
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
+    </div>
+  )
+}
+
+export function CyclesPage() {
+  const session = useSession()
+  const resource = useResource(loadCycles)
+  const peopleTeam = session.roles.includes('people_team')
+  return (
+    <>
+      <PageHeader
+        title={text.title}
+        meta={<HelpTip label={text.title} text={text.help} side="below" />}
+        actions={
+          peopleTeam ? (
+            <ButtonLink to="/reviews/cycles/new">
+              <Plus aria-hidden="true" />
+              {text.newCycle}
+            </ButtonLink>
+          ) : undefined
+        }
+      />
+      <div className="e-body">
+        <ResourceView
+          resource={resource}
+          loading={text.loading}
+          shape="list"
+          error={performanceMessages.failure}
+        >
+          {(cycles) => <CycleList cycles={cycles} />}
+        </ResourceView>
+      </div>
+    </>
+  )
+}
+
+type FormState = {
+  name: string
+  periodStart: string | null
+  periodEnd: string | null
+  signBy: string | null
+  calibrationOn: string | null
+  conversationsBy: string | null
+  minTenureDays: string
+}
+
+const dateFields = ['periodStart', 'periodEnd', 'signBy', 'calibrationOn', 'conversationsBy'] as const
+
+export const emptyForm: FormState = {
+  name: '',
+  periodStart: null,
+  periodEnd: null,
+  signBy: null,
+  calibrationOn: null,
+  conversationsBy: null,
+  minTenureDays: '90',
+}
+
+export const formOf = (cycle: Cycle): FormState => ({
+  name: cycle.name,
+  periodStart: cycle.periodStart,
+  periodEnd: cycle.periodEnd,
+  signBy: cycle.signBy,
+  calibrationOn: cycle.calibrationOn,
+  conversationsBy: cycle.conversationsBy,
+  minTenureDays: String(cycle.minTenureDays),
+})
+
+export function formProblem(form: FormState): string | null {
+  if (form.name.trim() === '') return formText.problems.name
+  if (dateFields.some((field) => !form[field])) return formText.problems.dates
+  if ((form.periodStart ?? '') >= (form.periodEnd ?? '')) return formText.problems.period
+  if (
+    !(
+      (form.signBy ?? '') <= (form.calibrationOn ?? '') &&
+      (form.calibrationOn ?? '') <= (form.conversationsBy ?? '')
+    )
+  )
+    return formText.problems.order
+  const tenure = Number(form.minTenureDays)
+  if (!Number.isInteger(tenure) || tenure < 0 || tenure > 365) return formText.problems.tenure
+  return null
+}
+
+export function inputOf(form: FormState, model: ReviewModel): CycleInput {
+  return {
+    name: form.name.trim(),
+    periodStart: form.periodStart ?? '',
+    periodEnd: form.periodEnd ?? '',
+    signBy: form.signBy ?? '',
+    calibrationOn: form.calibrationOn ?? '',
+    conversationsBy: form.conversationsBy ?? '',
+    minTenureDays: Number(form.minTenureDays),
+    model,
+  }
+}
+
+function saveError(error: unknown): string {
+  if (error instanceof PerformanceRequestError && error.code && error.code in formText.failure) {
+    return formText.failure[error.code as keyof typeof formText.failure]
+  }
+  return formText.failure.generic
+}
+
+export function CycleForm({ cycle, model }: { cycle: Cycle | null; model: ReviewModel }) {
+  const navigate = useNavigate()
+  const [form, setForm] = useState<FormState>(() => (cycle ? formOf(cycle) : emptyForm))
+  const [tried, setTried] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const nameId = useId()
+  const tenureId = useId()
+  const problem = formProblem(form)
+  const set = <K extends keyof FormState>(key: K, value: FormState[K]) =>
+    setForm((current) => ({ ...current, [key]: value }))
+  const submit = async () => {
+    setTried(true)
+    if (problem) return
+    setBusy(true)
+    setError(null)
+    try {
+      const saved = cycle
+        ? await updateCycle(cycle.id, inputOf(form, model))
+        : await createCycle(inputOf(form, model))
+      navigate(`/reviews/cycles/${saved.id}`)
+    } catch (caught) {
+      setError(saveError(caught))
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <form
+      className="pf-form"
+      noValidate
+      onSubmit={(event) => {
+        event.preventDefault()
+        void submit()
+      }}
+    >
+      <div className="e-field">
+        <label className="e-label" htmlFor={nameId}>
+          {formText.name.label}
+        </label>
+        <input
+          id={nameId}
+          className="pf-input"
+          type="text"
+          maxLength={80}
+          value={form.name}
+          placeholder={formText.name.placeholder}
+          aria-describedby={`${nameId}-hint`}
+          onChange={(event) => set('name', event.target.value)}
+        />
+        <span className="e-field-hint" id={`${nameId}-hint`}>
+          {formText.name.hint}
+        </span>
+      </div>
+      <div className="pf-form-row">
+        <DatePicker
+          label={formText.periodStart}
+          value={form.periodStart}
+          onChange={(value) => set('periodStart', value)}
+        />
+        <DatePicker
+          label={formText.periodEnd}
+          value={form.periodEnd}
+          onChange={(value) => set('periodEnd', value)}
+        />
+      </div>
+      <div className="pf-form-row">
+        <DatePicker label={formText.signBy} value={form.signBy} onChange={(value) => set('signBy', value)} />
+        <DatePicker
+          label={formText.calibrationOn}
+          value={form.calibrationOn}
+          onChange={(value) => set('calibrationOn', value)}
+        />
+        <DatePicker
+          label={formText.conversationsBy}
+          value={form.conversationsBy}
+          onChange={(value) => set('conversationsBy', value)}
+        />
+      </div>
+      <p className="e-field-hint">{formText.datesHint}</p>
+      <div className="e-field pf-tenure">
+        <label className="e-label" htmlFor={tenureId}>
+          {formText.minTenure.label}
+        </label>
+        <input
+          id={tenureId}
+          className="pf-input"
+          type="text"
+          inputMode="numeric"
+          value={form.minTenureDays}
+          aria-describedby={`${tenureId}-hint`}
+          onChange={(event) => set('minTenureDays', event.target.value.replace(/\D/g, '').slice(0, 3))}
+        />
+        <span className="e-field-hint" id={`${tenureId}-hint`}>
+          {formText.minTenure.hint}
+        </span>
+      </div>
+      <section className="pf-model" aria-labelledby="pf-model-title">
+        <h2 className="pf-side-h" id="pf-model-title">
+          {formText.model}
+          <HelpTip label={formText.model} text={formText.modelHelp} />
+        </h2>
+        <ul>
+          {model.criteria.map((criterion) => (
+            <li key={criterion.key}>
+              <b>{criterion.name}</b>
+              <span className="e-muted">{performanceMessages.axis[criterion.axis]}</span>
+              <span>{criterion.detail}</span>
+            </li>
+          ))}
+        </ul>
+      </section>
+      {(tried && problem) || error ? (
+        <p className="e-field-error" role="alert">
+          {error ?? problem}
+        </p>
+      ) : null}
+      <div className="pf-actions">
+        <Button type="submit" variant="primary" disabled={busy}>
+          {busy ? formText.saving : cycle ? formText.save : formText.create}
+        </Button>
+        <ButtonLink to={cycle ? `/reviews/cycles/${cycle.id}` : '/reviews/cycles'}>
+          {formText.back}
+        </ButtonLink>
+      </div>
+    </form>
+  )
+}
+
+export function CycleFormPage() {
+  const { cycleId } = useParams()
+  const session = useSession()
+  const load = useCallback(
+    async (signal: AbortSignal) => {
+      if (!cycleId) return { cycle: null, model: await loadStarterModel(signal) }
+      const cycle = await loadCycle(cycleId, session)(signal)
+      return { cycle: cycle as Cycle, model: cycle.model }
+    },
+    [cycleId, session],
+  )
+  const resource = useResource(load)
+  return (
+    <>
+      <PageHeader title={cycleId ? formText.editTitle : formText.newTitle} />
+      <div className="e-body">
+        <ResourceView
+          resource={resource}
+          loading={formText.loading}
+          shape="form"
+          error={performanceMessages.failure}
+        >
+          {(data) => <CycleForm cycle={data.cycle} model={data.model} />}
+        </ResourceView>
+      </div>
+    </>
+  )
+}

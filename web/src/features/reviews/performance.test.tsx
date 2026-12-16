@@ -1,0 +1,204 @@
+import { renderToStaticMarkup } from 'react-dom/server'
+import { MemoryRouter } from 'react-router'
+import { describe, expect, it } from 'vitest'
+import { examplePeopleIds } from '../../../../src/org/fixtures.js'
+import { contentSchema, cycleInputSchema, starterModel } from '../../../../src/reviews/performance/model.js'
+import { renderSignedIn } from '../../app/test-render.js'
+import { fixtureSession } from '../../session/fixture-session.js'
+import type { Session } from '../../session/session.js'
+import { SessionProvider } from '../../session/session-context.js'
+import { feature } from './feature.js'
+import {
+  calibrateReview,
+  cycleDetailSchema,
+  mineSchema,
+  PerformanceRequestError,
+  reviewSchema,
+  saveReview,
+  signReview,
+} from './performance-api.js'
+import { CycleView, defaultReview, sortRows, stepState } from './performance-cycle-page.js'
+import {
+  CycleForm,
+  CycleList,
+  emptyForm,
+  formOf,
+  formProblem,
+  groupCycles,
+  inputOf,
+} from './performance-cycles-page.js'
+import {
+  exampleCycle,
+  exampleCycles,
+  exampleMine,
+  exampleReview,
+  performanceExamples,
+} from './performance-example.js'
+import { MyReviewCard } from './performance-mine-page.js'
+import { NineBox } from './performance-parts.js'
+import { missingLevels, ReviewPanel, requestError, startingContent } from './performance-review.js'
+
+const { openCycle, draftCycle, diegoReview, ninaReview, pedroReview } = performanceExamples
+const today = '2026-12-16'
+
+const inRouter = (node: React.ReactNode) =>
+  renderToStaticMarkup(
+    <SessionProvider session={fixtureSession}>
+      <MemoryRouter>{node}</MemoryRouter>
+    </SessionProvider>,
+  )
+const panel = (review = diegoReview) =>
+  inRouter(<ReviewPanel review={review} today={today} onChanged={() => {}} />)
+
+let calls: { path: string; init?: RequestInit }[] = []
+const reply = (status: number, body: unknown) =>
+  (async (path: string, init?: RequestInit) => {
+    calls.push({ path, init })
+    return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
+  }) as unknown as typeof fetch
+
+const asPerson = (key: string, roles: Session['roles'] = ['employee']): Session => ({
+  ...fixtureSession,
+  person: { ...fixtureSession.person, id: examplePeopleIds[key] ?? key },
+  roles,
+})
+
+describe('performance review screens', () => {
+  it('shows the cycles to the people team and my reviews to everyone', () => {
+    expect(renderSignedIn('/reviews/cycles', fixtureSession, [feature])).toContain('href="/reviews/cycles"')
+    expect(renderSignedIn('/me/reviews', fixtureSession, [feature])).toContain('href="/me/reviews"')
+    const employee = renderSignedIn('/me/reviews', asPerson('nina'), [feature])
+    expect(employee).not.toContain('href="/reviews/cycles"')
+    expect(employee).toContain('href="/me/reviews"')
+  })
+
+  it('parses every example with the contract schemas', () => {
+    for (const review of [diegoReview, ninaReview, pedroReview])
+      expect(reviewSchema.parse(review)).toEqual(review)
+    expect(cycleDetailSchema.parse(exampleCycle(openCycle.id, fixtureSession)).reviews).toHaveLength(4)
+    expect(mineSchema.parse(exampleMine())).toHaveLength(1)
+  })
+
+  it('groups cycles as open, draft and closed, newest first', () => {
+    expect(groupCycles(exampleCycles()).map((group) => group.status)).toEqual(['open', 'draft', 'closed'])
+    const html = inRouter(<CycleList cycles={exampleCycles()} />)
+    expect(html).toContain(`href="/reviews/cycles/${openCycle.id}"`)
+    expect(html).toContain('assinar até 20 de dez · calibração em 22 de dez · conversas até 15 de jan')
+  })
+
+  it('checks the cycle form like the server schema', () => {
+    expect(formProblem(emptyForm)).toBe('Dê um nome ao ciclo.')
+    expect(formProblem({ ...formOf(openCycle), signBy: '2026-12-23' })).toContain('Assinar vem antes')
+    expect(formProblem({ ...formOf(openCycle), minTenureDays: '400' })).toContain('0 a 365')
+    expect(formProblem(formOf(openCycle))).toBeNull()
+    expect(cycleInputSchema.parse(inputOf(formOf(openCycle), starterModel)).model).toEqual(starterModel)
+  })
+
+  it('shows the starter criteria in the new cycle form, with shared controls', () => {
+    const html = inRouter(<CycleForm cycle={null} model={starterModel} />)
+    expect(html).toContain('Resultado')
+    expect(html).toContain('Comunicação')
+    expect(html).toContain('Criar ciclo')
+    expect(html).not.toMatch(/type="date"/)
+  })
+
+  it('lists reviews to sign first and leaves the excluded out of the cycle with the reason', () => {
+    const cycle = exampleCycle(openCycle.id, fixtureSession)
+    expect(sortRows(cycle.reviews).map((row) => row.status)).toEqual([
+      'to_sign',
+      'drafting',
+      'signed',
+      'excluded',
+    ])
+    expect(defaultReview(cycle.reviews)).toBe(diegoReview.id)
+    const html = inRouter(<CycleView cycle={cycle} today={today} onChanged={() => {}} />)
+    expect(html).toContain('Fora do ciclo')
+    expect(html).toContain('Entrou há pouco')
+    expect(html).toContain('1 de 3 assinadas')
+    expect(html).toContain('Fechar o ciclo')
+  })
+
+  it('marks the steps of the cycle', () => {
+    const steps = stepState(exampleCycle(openCycle.id, fixtureSession), today)
+    expect(steps.map((step) => step.state)).toEqual(['now', 'todo', 'todo', 'todo'])
+    const draft = exampleCycle(draftCycle.id, fixtureSession)
+    const html = inRouter(<CycleView cycle={draft} today={today} onChanged={() => {}} />)
+    expect(html).toContain('Abrir o ciclo')
+    expect(html).toContain('O ciclo ainda é um rascunho')
+  })
+
+  it('starts from what the leader kept, else from the AI draft', () => {
+    expect(startingContent(starterModel, diegoReview).criteria[3]?.level).toBe('meets')
+    const fromDraft = startingContent(starterModel, { ...diegoReview, content: null })
+    expect(fromDraft.criteria[3]?.level).toBe('above')
+    expect(contentSchema.parse(fromDraft)).toEqual(fromDraft)
+    expect(missingLevels({ ...fromDraft, criteria: [{ key: 'result', level: null, text: '' }] })).toBe(1)
+  })
+
+  it('lets the leader pick a level per criterion, shows what the AI suggested and the evidence', () => {
+    const html = panel()
+    expect(html).toContain('role="radiogroup"')
+    expect(html).toContain('a IA sugeriu Supera')
+    expect(html).toContain('Quero assumir a carteira de redes.')
+    expect(html).toContain('Mais forte')
+    expect(html).toContain('>Assinar<')
+    expect(html).not.toContain('<input type="radio"')
+  })
+
+  it('shows a signed review read-only with the nine-box and the calibration for the people team', () => {
+    const html = panel(ninaReview)
+    expect(html).not.toContain('role="radiogroup"')
+    expect(html).toContain('Assinada por Lívia Moraes')
+    expect(html).toContain('Fechar a avaliação')
+    expect(html).toContain('aria-label="Desempenho atende, cultura atende, proposto pela liderança"')
+    expect(html).toContain('aria-pressed="true"')
+  })
+
+  it('shows a review the AI is still drafting', () => {
+    expect(panel(pedroReview)).toContain('A IA ainda está escrevendo o rascunho')
+  })
+
+  it('draws the nine-box read-only when nobody may calibrate, and tells the move', () => {
+    const html = renderToStaticMarkup(
+      <NineBox
+        proposed={{ performance: 'meets', culture: 'meets' }}
+        calibrated={{ performance: 'above', culture: 'meets' }}
+      />,
+    )
+    expect(html).not.toContain('<button type="button" class="pf-cell')
+    expect(html).toContain('role="img" aria-label="Desempenho supera, cultura atende, calibrado"')
+    expect(html).toContain('Desempenho supera · cultura atende')
+    expect(html).toContain('A liderança propôs Desempenho atende · cultura atende.')
+  })
+
+  it('shows the person their closed review without the nine-box', () => {
+    const html = renderToStaticMarkup(<MyReviewCard review={exampleMine()[0] as never} />)
+    expect(html).toContain('Avaliação do 1º semestre')
+    expect(html).toContain('Supera')
+    expect(html).not.toContain('Na calibração')
+  })
+
+  it('keeps the review away from the person and from people outside the line', () => {
+    expect(() => exampleReview(diegoReview.id, asPerson('diego'))).toThrow()
+    expect(() => exampleReview(diegoReview.id, asPerson('nina'))).toThrow()
+    expect(exampleReview(diegoReview.id, asPerson('livia')).id).toBe(diegoReview.id)
+    expect(exampleCycle(openCycle.id, asPerson('nina')).reviews).toHaveLength(0)
+  })
+
+  it('sends the content, the signature and the cell, and keeps the error code', async () => {
+    calls = []
+    const content = startingContent(starterModel, diegoReview)
+    await saveReview(diegoReview.id, content, reply(200, diegoReview))
+    expect(calls[0]?.init?.method).toBe('PUT')
+    expect(JSON.parse(String(calls[0]?.init?.body))).toEqual(content)
+    await signReview(diegoReview.id, reply(200, ninaReview))
+    expect(calls[1]?.path).toBe(`/api/reviews/performance/${diegoReview.id}/sign`)
+    await calibrateReview(ninaReview.id, { performance: 'above', culture: 'meets' }, reply(200, ninaReview))
+    expect(JSON.parse(String(calls[2]?.init?.body))).toEqual({ performance: 'above', culture: 'meets' })
+    const failed = await signReview(diegoReview.id, reply(400, { error: 'invalid_input' })).catch(
+      (error) => error,
+    )
+    expect(failed).toEqual(new PerformanceRequestError(400, 'invalid_input'))
+    expect(requestError(failed)).toBe('Dê um nível a cada critério antes de assinar.')
+  })
+})

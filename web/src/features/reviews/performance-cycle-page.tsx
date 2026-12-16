@@ -1,0 +1,385 @@
+import { CaretRight, Check } from '@phosphor-icons/react'
+import { useCallback, useEffect, useState } from 'react'
+import { Link, useParams, useSearchParams } from 'react-router'
+import { useResource } from '../../api/use-resource.js'
+import { formatCalendarDate, interpolate, plural } from '../../i18n/format.js'
+import { useSession } from '../../session/session-context.js'
+import { pageTitle } from '../../shell/page-header.js'
+import { Avatar } from '../../ui/avatar.js'
+import { Button, ButtonLink } from '../../ui/button.js'
+import { ResourceView } from '../../ui/resource-view.js'
+import { type Status, StatusDot } from '../../ui/status-dot.js'
+import { localToday } from '../people/format.js'
+import {
+  type CycleDetail,
+  closeCycle,
+  loadCycle,
+  loadReview,
+  openCycle,
+  PerformanceRequestError,
+  type Review,
+  type ReviewRow,
+} from './performance-api.js'
+import { performanceMessages } from './performance-messages.js'
+import { ReviewPanel } from './performance-review.js'
+
+const text = performanceMessages.cycle
+
+const rowDot: Record<ReviewRow['status'], Status> = {
+  excluded: 'idle',
+  drafting: 'agent',
+  to_sign: 'warn',
+  signed: 'ok',
+  closed: 'ok',
+}
+
+const order: Record<ReviewRow['status'], number> = {
+  to_sign: 0,
+  drafting: 1,
+  signed: 2,
+  closed: 3,
+  excluded: 4,
+}
+
+export function sortRows(rows: readonly ReviewRow[]): ReviewRow[] {
+  return [...rows].sort(
+    (a, b) =>
+      order[a.status] - order[b.status] ||
+      (a.person?.name ?? '').localeCompare(b.person?.name ?? '', 'pt-BR'),
+  )
+}
+
+export function defaultReview(rows: readonly ReviewRow[]): string | null {
+  const inCycle = sortRows(rows).filter((row) => row.status !== 'excluded')
+  return inCycle[0]?.id ?? null
+}
+
+export function stepState(cycle: CycleDetail, today: string) {
+  const done = cycle.counts.inCycle > 0 && cycle.counts.drafting === 0
+  const signed = cycle.counts.signed + cycle.counts.closed
+  return [
+    {
+      key: 'drafts',
+      label: text.steps.drafts,
+      meta: plural(cycle.counts.drafting, text.steps.draftsMeta),
+      state: cycle.status === 'draft' ? 'todo' : done ? 'done' : 'now',
+    },
+    {
+      key: 'sign',
+      label: text.steps.sign,
+      meta: interpolate(text.steps.until, { date: formatCalendarDate(cycle.signBy) }),
+      state:
+        cycle.status !== 'open' || !done
+          ? cycle.status === 'closed'
+            ? 'done'
+            : 'todo'
+          : signed >= cycle.counts.inCycle
+            ? 'done'
+            : 'now',
+    },
+    {
+      key: 'calibration',
+      label: text.steps.calibration,
+      meta: formatCalendarDate(cycle.calibrationOn),
+      state:
+        cycle.status === 'closed' || (cycle.counts.closed >= cycle.counts.inCycle && cycle.counts.inCycle > 0)
+          ? 'done'
+          : today >= cycle.calibrationOn && cycle.status === 'open'
+            ? 'now'
+            : 'todo',
+    },
+    {
+      key: 'conversations',
+      label: text.steps.conversations,
+      meta: interpolate(text.steps.until, { date: formatCalendarDate(cycle.conversationsBy) }),
+      state: cycle.status === 'closed' ? 'done' : 'todo',
+    },
+  ] as const
+}
+
+function Steps({ cycle, today }: { cycle: CycleDetail; today: string }) {
+  const signed = cycle.counts.signed + cycle.counts.closed
+  return (
+    <div className="pf-steps">
+      <ol>
+        {stepState(cycle, today).map((step) => (
+          <li key={step.key} className={`pf-step ${step.state}`}>
+            <span className="pf-step-mark" aria-hidden="true">
+              {step.state === 'done' ? <Check weight="bold" /> : null}
+            </span>
+            <span>
+              <b>{step.label}</b>
+              <small className="e-num">{step.meta}</small>
+            </span>
+          </li>
+        ))}
+      </ol>
+      {cycle.status === 'draft' ? null : (
+        <p className="pf-steps-count e-num">
+          {interpolate(text.signed, { signed, total: cycle.counts.inCycle })}
+        </p>
+      )}
+    </div>
+  )
+}
+
+function ReviewList({
+  rows,
+  selected,
+  onSelect,
+}: {
+  rows: readonly ReviewRow[]
+  selected: string | null
+  onSelect: (id: string) => void
+}) {
+  const sorted = sortRows(rows)
+  const inCycle = sorted.filter((row) => row.status !== 'excluded')
+  const out = sorted.filter((row) => row.status === 'excluded')
+  const item = (row: ReviewRow) => {
+    const on = row.id === selected
+    const label =
+      row.status === 'excluded' && row.excludedReason
+        ? performanceMessages.excludedReason[row.excludedReason]
+        : performanceMessages.reviewStatus[row.status]
+    return (
+      <li key={row.id}>
+        <button
+          type="button"
+          className={on ? 'pf-row on' : 'pf-row'}
+          aria-current={on ? 'true' : undefined}
+          disabled={row.status === 'excluded'}
+          onClick={() => onSelect(row.id)}
+        >
+          <Avatar name={row.person?.name ?? '?'} size="sm" />
+          <span className="pf-row-text">
+            <b>{row.person?.name ?? '?'}</b>
+            <small>{label}</small>
+          </span>
+          {row.status === 'excluded' ? null : <StatusDot status={rowDot[row.status]} label={label} />}
+        </button>
+      </li>
+    )
+  }
+  return (
+    <nav className="pf-list" aria-label={text.inCycle}>
+      <h2 className="pf-side-h">{text.inCycle}</h2>
+      <ul>{inCycle.map(item)}</ul>
+      {out.length > 0 ? (
+        <>
+          <h2 className="pf-side-h">{text.outOfCycle}</h2>
+          <ul>{out.map(item)}</ul>
+        </>
+      ) : null}
+    </nav>
+  )
+}
+
+function SelectedReview({
+  id,
+  today,
+  onChanged,
+}: {
+  id: string
+  today: string
+  onChanged: (review: Review) => void
+}) {
+  const session = useSession()
+  const load = useCallback((signal: AbortSignal) => loadReview(id, session)(signal), [id, session])
+  const resource = useResource(load)
+  const [local, setLocal] = useState<Review | null>(null)
+  const shown =
+    local && local.id === id && resource.status === 'ready'
+      ? { status: 'ready' as const, data: local }
+      : resource
+  return (
+    <ResourceView
+      resource={shown}
+      loading={performanceMessages.review.loading}
+      shape="detail"
+      error={performanceMessages.failure}
+    >
+      {(review) => (
+        <ReviewPanel
+          key={`${review.id}-${review.status}`}
+          review={review}
+          today={today}
+          onChanged={(next) => {
+            setLocal(next)
+            onChanged(next)
+          }}
+        />
+      )}
+    </ResourceView>
+  )
+}
+
+function CycleActions({ cycle, onChanged }: { cycle: CycleDetail; onChanged: (cycle: CycleDetail) => void }) {
+  const session = useSession()
+  const [asking, setAsking] = useState<'open' | 'close' | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  if (!session.roles.includes('people_team') || cycle.status === 'closed') return null
+  const run = async () => {
+    setBusy(true)
+    setError(null)
+    try {
+      onChanged(await (asking === 'open' ? openCycle(cycle.id) : closeCycle(cycle.id)))
+      setAsking(null)
+    } catch (caught) {
+      setError(
+        caught instanceof PerformanceRequestError && caught.code === 'invalid_state'
+          ? text.failure.invalid_state
+          : text.failure.generic,
+      )
+    } finally {
+      setBusy(false)
+    }
+  }
+  if (asking) {
+    return (
+      <div
+        className="pf-confirm"
+        role="alertdialog"
+        aria-labelledby="pf-confirm-title"
+        aria-describedby="pf-confirm-text"
+      >
+        <b id="pf-confirm-title">{asking === 'open' ? text.openConfirm : text.closeConfirm}</b>
+        <p id="pf-confirm-text" className="pp-note">
+          {asking === 'open' ? text.openText : text.closeText}
+        </p>
+        {error ? (
+          <p className="e-field-error" role="alert">
+            {error}
+          </p>
+        ) : null}
+        <div className="pf-actions">
+          <Button variant="primary" disabled={busy} onClick={run}>
+            {busy ? text.working : text.confirm}
+          </Button>
+          <Button disabled={busy} onClick={() => setAsking(null)}>
+            {text.back}
+          </Button>
+        </div>
+      </div>
+    )
+  }
+  return (
+    <div className="pf-head-actions">
+      {cycle.status === 'draft' ? (
+        <>
+          <ButtonLink to={`/reviews/cycles/${cycle.id}/edit`}>{text.edit}</ButtonLink>
+          <Button variant="primary" onClick={() => setAsking('open')}>
+            {text.openCycle}
+          </Button>
+        </>
+      ) : (
+        <Button onClick={() => setAsking('close')}>{text.closeCycle}</Button>
+      )}
+    </div>
+  )
+}
+
+export function CycleView({
+  cycle,
+  today,
+  onChanged,
+}: {
+  cycle: CycleDetail
+  today: string
+  onChanged: (cycle: CycleDetail) => void
+}) {
+  const [params, setParams] = useSearchParams()
+  const chosen = params.get('review')
+  const selected = cycle.reviews.some((row) => row.id === chosen && row.status !== 'excluded')
+    ? chosen
+    : defaultReview(cycle.reviews)
+  useEffect(() => {
+    document.title = pageTitle(cycle.name)
+  }, [cycle.name])
+  const updateRow = (review: Review) =>
+    onChanged({
+      ...cycle,
+      reviews: cycle.reviews.map((row) =>
+        row.id === review.id
+          ? {
+              ...row,
+              status: review.status,
+              placement: review.placement.calibrated ?? review.placement.proposed,
+              proposed: review.placement.proposed,
+              calibrated: review.placement.calibrated,
+              signedAt: review.signedAt,
+              closedAt: review.closedAt,
+            }
+          : row,
+      ),
+    })
+  return (
+    <>
+      <header className="e-top pf-top">
+        <nav aria-label={text.crumb} className="pp-crumb">
+          <Link className="pp-crumb-link" to="/reviews/cycles">
+            {text.crumb}
+          </Link>
+          <CaretRight aria-hidden="true" />
+          <span aria-current="page">{cycle.name}</span>
+        </nav>
+        <CycleActions cycle={cycle} onChanged={onChanged} />
+      </header>
+      <div className="pf-page">
+        <Steps cycle={cycle} today={today} />
+        {cycle.status === 'draft' ? (
+          <p className="pp-note pf-pad">{text.draftNote}</p>
+        ) : cycle.reviews.length === 0 ? (
+          <p className="pp-note pf-pad">{text.noReviews}</p>
+        ) : (
+          <div className="pf-layout">
+            <ReviewList
+              rows={cycle.reviews}
+              selected={selected}
+              onSelect={(id) => setParams({ review: id }, { replace: true })}
+            />
+            <div className="pf-main">
+              {selected ? (
+                <SelectedReview key={selected} id={selected} today={today} onChanged={updateRow} />
+              ) : (
+                <p className="pp-note">{text.pick}</p>
+              )}
+            </div>
+          </div>
+        )}
+      </div>
+    </>
+  )
+}
+
+export function CyclePage() {
+  const { cycleId = '' } = useParams()
+  const session = useSession()
+  const load = useCallback((signal: AbortSignal) => loadCycle(cycleId, session)(signal), [cycleId, session])
+  const resource = useResource(load)
+  const [local, setLocal] = useState<CycleDetail | null>(null)
+  if (resource.status === 'ready') {
+    return <CycleView cycle={local ?? resource.data} today={localToday()} onChanged={setLocal} />
+  }
+  return (
+    <>
+      <header className="e-top">
+        <nav aria-label={text.crumb} className="pp-crumb">
+          <Link className="pp-crumb-link" to="/reviews/cycles">
+            {text.crumb}
+          </Link>
+        </nav>
+      </header>
+      <div className="e-body">
+        <ResourceView
+          resource={resource}
+          loading={text.loading}
+          shape="detail"
+          error={performanceMessages.failure}
+        >
+          {() => null}
+        </ResourceView>
+      </div>
+    </>
+  )
+}
