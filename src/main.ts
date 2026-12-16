@@ -154,17 +154,22 @@ const time = createTimeModule({
 })
 const access = createAccessModule({ people: core, timeline: core, pool })
 const learning = createLearningModule({ people: core, timeline: core, pool, config: loadLearningConfig() })
+const slackConfig = loadSlackConfig()
+const sessions = new SessionStore(pool)
 const conversations = createConversationsModule({
   pool,
   core,
   vault,
   gateway,
   inboundToken: loadConversationsToken(),
+  slack: slackConfig ? { direct: createSlackDirect(slackConfig.botToken) } : null,
+  roles: sessions,
+  baseUrl: config.baseUrl,
   timeZone: process.env.TIME_ZONE || undefined,
 })
 if (!conversations.hookRoutes)
   console.warn('CONVERSATIONS_INBOUND_TOKEN is not set: meeting recorders cannot send conversations')
-const slackConfig = loadSlackConfig()
+if (!conversations.notices) console.warn('SLACK_BOT_TOKEN is not set: conversation alerts stay on the screen')
 const reviews = createReviewsModule({
   pool,
   core,
@@ -206,9 +211,9 @@ backgroundLoops.push(
   () => learning.startDispatch(),
   () => reviews.start(),
   () => pulse.start(),
+  () => conversations.start(),
 )
 access.listen(core.events)
-const sessions = new SessionStore(pool)
 const listening = createListeningModule({
   pool,
   core,

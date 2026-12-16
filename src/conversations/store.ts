@@ -55,6 +55,10 @@ export type AlertRow = {
   seenAt: string | null
 }
 
+export type NoticePair = { leaderId: string; personId: string; since: string }
+
+export type Notice = NoticePair & { recipientId: string }
+
 export type Contact = {
   leaderId: string
   personId: string
@@ -487,6 +491,60 @@ export class ConversationStore {
       seenAt: row.seen_at?.toISOString() ?? null,
       conversation: conversationFromRow(row),
     }))
+  }
+
+  async alertsToNotify(): Promise<{ id: string; heldAt: string }[]> {
+    const { rows } = await this.pool.query<{ id: string; held_at: Date }>(
+      `SELECT a.id, c.held_at FROM conversation_alerts a JOIN conversations c ON c.id = a.conversation_id
+       WHERE a.notified_at IS NULL AND a.seen_at IS NULL ORDER BY a.raised_at LIMIT 50`,
+    )
+    return rows.map((row) => ({ id: row.id, heldAt: row.held_at.toISOString() }))
+  }
+
+  async markAlertsNotified(ids: readonly string[]): Promise<void> {
+    if (ids.length === 0) return
+    await this.pool.query('UPDATE conversation_alerts SET notified_at = now() WHERE id = ANY($1)', [ids])
+  }
+
+  async noticesOf(pairs: readonly NoticePair[]): Promise<Notice[]> {
+    if (pairs.length === 0) return []
+    const { rows } = await this.pool.query<{
+      recipient_id: string
+      leader_id: string
+      person_id: string
+      since: Date
+    }>(
+      `SELECT n.recipient_id, n.leader_id, n.person_id, n.since FROM conversation_notices n
+       JOIN unnest($1::uuid[], $2::uuid[], $3::timestamptz[]) AS p(leader_id, person_id, since)
+         ON p.leader_id = n.leader_id AND p.person_id = n.person_id AND p.since = n.since`,
+      [
+        pairs.map((pair) => pair.leaderId),
+        pairs.map((pair) => pair.personId),
+        pairs.map((pair) => pair.since),
+      ],
+    )
+    return rows.map((row) => ({
+      recipientId: row.recipient_id,
+      leaderId: row.leader_id,
+      personId: row.person_id,
+      since: row.since.toISOString(),
+    }))
+  }
+
+  async recordNotices(notices: readonly (Notice & { reached: boolean })[]): Promise<void> {
+    if (notices.length === 0) return
+    await this.pool.query(
+      `INSERT INTO conversation_notices (recipient_id, leader_id, person_id, since, reached)
+       SELECT * FROM unnest($1::uuid[], $2::uuid[], $3::uuid[], $4::timestamptz[], $5::boolean[])
+       ON CONFLICT DO NOTHING`,
+      [
+        notices.map((notice) => notice.recipientId),
+        notices.map((notice) => notice.leaderId),
+        notices.map((notice) => notice.personId),
+        notices.map((notice) => notice.since),
+        notices.map((notice) => notice.reached),
+      ],
+    )
   }
 
   async markAlertSeen(id: string, seenBy: string): Promise<boolean> {

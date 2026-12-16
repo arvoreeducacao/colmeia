@@ -9,6 +9,8 @@ People ask the people team for things in Slack. Colmeia answers through its own 
 - The draft goes to the people team for approval in Colmeia. The thread gets a message when the draft is ready, when the people team asks for changes, when the opening opens and when it closes.
 - After the opening opens, a reply in the thread becomes an instruction for its screening and conversation, like the request box on the opening page.
 - Other kinds of request (time off, promotion, offboarding, payroll, benefits) get a short answer that sends the person to the people team for now.
+- The leader and the leader above get a direct message when someone on the team passes the minimum without a development conversation (30 days until the people team publishes a rubric), and the people team gets one for each severe conduct alert, with the date and a link, never the content.
+- A leader gets a direct message when someone on their team asks for time off, with the dates and a link to the requests of the team (`src/slack/time-off.ts`). It starts once the time module tells who asked.
 - The person is found by the e-mail of their Slack profile. Someone who never signed in to Colmeia gets a link to sign in first.
 
 ## Create the app
