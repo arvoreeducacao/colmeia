@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { renderSignedIn } from '../../app/test-render.js'
 import { fixtureSession } from '../../session/fixture-session.js'
 import { buildExampleData } from './api/example-data.js'
-import type { OpeningsList, OpeningStatus } from './api/schemas.js'
+import type { OpeningStatus, OpeningsList } from './api/schemas.js'
 import { feature } from './feature.js'
 import { goalSegments, OpeningsLoading, OpeningsView, parseStatus, teamsOf } from './openings-page.js'
 
@@ -58,6 +58,12 @@ describe('openings list', () => {
     expect(html).toContain('Atendimento · 3 vagas')
     expect(html).toContain('Espera você: </span>3 decisões esperam seu ok')
     expect(html).toContain('A IA está fazendo: </span>mandando devolutiva a 174 pessoas')
+  })
+
+  it('offers a new opening request from the header', () => {
+    expect(render()).toMatch(
+      /<button type="button" class="e-btn e-btn-primary e-btn-sm" aria-expanded="false">.*Nova vaga<\/button>/,
+    )
   })
 
   it('marks a late opening and formats the due date of the others', () => {

@@ -12,7 +12,10 @@ import {
   type OpeningDetail,
   type OpeningRow,
   type OpeningSetup,
+  openingRequestMaxLength,
+  openingRequestMinLength,
   type PersonRef,
+  type RequestedOpening,
   type Scenario,
   scenarioInputSchema,
   type TrialKind,
@@ -146,7 +149,14 @@ function sessionMailboxStore(): MailboxStore {
   }
 }
 
+export const exampleRequestedOpening = {
+  title: 'Assistente Comercial',
+  team: 'Novos Negócios',
+  question: { id: 'onsite', question: 'Quantos dias no escritório?', options: ['2', '3', '5'] },
+}
+
 export type MockRecruitingClient = RecruitingClient & {
+  openingRequests: string[]
   requests: { openingId: string; text: string }[]
   applicationRequests: { applicationId: string; text: string }[]
   decisions: { decisionId: string; optionId: string }[]
@@ -158,6 +168,7 @@ export function createMockRecruitingClient(
   const mailboxStore = options.mailbox ?? sessionMailboxStore()
   const now = options.now ?? (() => new Date())
   const data = clone(options.data ?? buildExampleData(now()))
+  const openingRequests: MockRecruitingClient['openingRequests'] = []
   const requests: MockRecruitingClient['requests'] = []
   const applicationRequests: MockRecruitingClient['applicationRequests'] = []
   const decisions: MockRecruitingClient['decisions'] = []
@@ -229,7 +240,46 @@ export function createMockRecruitingClient(
     found.allowedActions = []
   }
 
+  const requestOpening = (text: string): RequestedOpening => {
+    const request = text.trim()
+    if (request.length < openingRequestMinLength || request.length > openingRequestMaxLength) {
+      throw new ApiError(400, '/requests')
+    }
+    openingRequests.push(request)
+    const { title, team, question } = exampleRequestedOpening
+    const id = crypto.randomUUID()
+    const row: OpeningRow = {
+      id,
+      title,
+      team,
+      headcount: 1,
+      badge: null,
+      manager: holder,
+      sourcing: 'inbound',
+      funnel: [{ stageId: 'screening', name: 'Triagem', count: 0 }],
+      goal: { target: 1, reached: 0, stageName: 'Conversa com líder' },
+      dueDate: null,
+      now: { kind: 'waiting_on_you', summary: '1 pergunta da IA espera resposta' },
+    }
+    data.draftRows.unshift(row)
+    data.openings.push({
+      ...detailFromRow(row, now().toISOString()),
+      status: 'draft',
+      decisions: [
+        {
+          id: crypto.randomUUID(),
+          title: question.question,
+          detail: null,
+          people: [],
+          options: question.options.map((label, index) => ({ id: String(index), label, primary: index === 0 })),
+        },
+      ],
+    })
+    return { id, title, status: 'intake', questions: [clone(question)] }
+  }
+
   return {
+    openingRequests,
     requests,
     applicationRequests,
     decisions,
@@ -240,6 +290,9 @@ export function createMockRecruitingClient(
         metrics: data.metrics,
         openings,
       })
+    },
+    async requestOpening(text) {
+      return requestOpening(text)
     },
     async getOpening(openingId) {
       return clone(opening(openingId))

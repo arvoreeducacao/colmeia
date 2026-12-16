@@ -55,6 +55,27 @@ export const openingsListSchema = z.object({
 })
 export type OpeningsList = z.infer<typeof openingsListSchema>
 
+export const openingRequestMinLength = 3
+export const openingRequestMaxLength = 4000
+export const requestedOpeningStatuses = [
+  'intake',
+  'awaiting_approval',
+  'changes_requested',
+  'open',
+  'closed',
+] as const
+export const requestedOpeningSchema = z.object({
+  opening: z.object({
+    id: z.uuid(),
+    title: z.string().min(1),
+    status: z.enum(requestedOpeningStatuses),
+    questions: z.array(
+      z.object({ id: z.string().min(1), question: z.string().min(1), options: z.array(z.string().min(1)) }),
+    ),
+  }),
+})
+export type RequestedOpening = z.infer<typeof requestedOpeningSchema>['opening']
+
 export const decisionSchema = z.object({
   id: z.uuid(),
   title: z.string().min(1),

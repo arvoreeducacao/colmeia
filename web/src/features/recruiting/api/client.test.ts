@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from 'vitest'
 import { ApiError } from '../../../api/fetch-json.js'
+import { fixtureSession } from '../../../session/fixture-session.js'
 import { createHttpRecruitingClient } from './client.js'
 import { buildExampleData, exampleIds } from './example-data.js'
 import { createMockRecruitingClient } from './mock.js'
-import { fixtureSession } from '../../../session/fixture-session.js'
 import {
   applicationCardsSchema,
   applicationSchema,
@@ -470,5 +470,75 @@ describe('mock recruiting client', () => {
     expect((await mock.getRejections(exampleIds.sdrOpening)).rejections).toHaveLength(3)
     expect(await mock.getRejections(exampleIds.engineeringOpening)).toEqual({ rejections: [], byStage: [] })
     await expect(mock.getRejections('missing')).rejects.toBeInstanceOf(ApiError)
+  })
+})
+
+describe('opening requests', () => {
+  const requested = {
+    id: '6f9c1e2a-4b3d-4c5e-9f00-1a2b3c4d5e6f',
+    slug: 'sdr-junior-ab12',
+    status: 'intake',
+    title: 'SDR Júnior',
+    teamName: null,
+    headcount: 1,
+    hiringManager: { id: '0b5e2f7c-1d2a-4e3f-8a9b-0c1d2e3f4a5b', name: 'Otavio' },
+    requestedBy: { id: '0b5e2f7c-1d2a-4e3f-8a9b-0c1d2e3f4a5b', name: 'Otavio' },
+    peoplePartner: null,
+    requestText: 'Preciso de mais um SDR júnior no time.',
+    questions: [{ id: 'onsite', question: 'Quantos dias no escritório?', options: ['2', '3', '5'] }],
+    answers: [],
+    draft: null,
+    publishedAt: null,
+    closedAt: null,
+    createdAt: '2026-12-15T15:00:00.000Z',
+    funnel: { stages: [], rejected: 0, hired: 0, pendingFeedback: 0, next: { kind: 'awaiting_answers' } },
+    can: { approve: false, actAsLeader: true },
+  }
+
+  it('posts the request text and reads the opening the server answers with', async () => {
+    const fetchFn = vi.fn(async () => jsonResponse({ opening: requested }, 201))
+    const opening = await createHttpRecruitingClient(fetchFn).requestOpening(
+      'Preciso de mais um SDR júnior no time.',
+    )
+    expect(opening).toEqual({
+      id: requested.id,
+      title: 'SDR Júnior',
+      status: 'intake',
+      questions: requested.questions,
+    })
+    expect(fetchFn).toHaveBeenCalledWith(
+      '/api/recruiting/requests',
+      expect.objectContaining({
+        method: 'POST',
+        body: JSON.stringify({ text: 'Preciso de mais um SDR júnior no time.' }),
+      }),
+    )
+  })
+
+  it('passes the refusal of who cannot ask for an opening as a typed error', async () => {
+    const fetchFn = vi.fn(async () => jsonResponse({ error: 'forbidden' }, 403))
+    await expect(
+      createHttpRecruitingClient(fetchFn).requestOpening('Quero um estagiário'),
+    ).rejects.toMatchObject({
+      status: 403,
+    })
+  })
+
+  it('puts the example request in the drafts with the question of the agent in the decision box', async () => {
+    const mock = createMockRecruitingClient({ now: () => now })
+    const before = await mock.listOpenings('draft')
+    const opening = await mock.requestOpening('  Preciso de mais um SDR júnior no time.  ')
+    expect(opening).toMatchObject({ status: 'intake', questions: [{ id: 'onsite' }] })
+    expect(mock.openingRequests).toEqual(['Preciso de mais um SDR júnior no time.'])
+    const after = await mock.listOpenings('draft')
+    expect(after.counts.draft).toBe(before.counts.draft + 1)
+    expect(after.openings[0]?.id).toBe(opening.id)
+    const detail = await mock.getOpening(opening.id)
+    expect(detail.status).toBe('draft')
+    const [question] = detail.decisions
+    expect(question?.title).toBe('Quantos dias no escritório?')
+    await mock.decide(question?.id as string, '1')
+    expect((await mock.getOpening(opening.id)).decisions).toEqual([])
+    await expect(mock.requestOpening('oi')).rejects.toMatchObject({ status: 400 })
   })
 })

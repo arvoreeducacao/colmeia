@@ -1,9 +1,10 @@
-import { Briefcase, Hand, Sparkle, WarningCircle } from '@phosphor-icons/react'
+import { Briefcase, Hand, Plus, Sparkle, WarningCircle } from '@phosphor-icons/react'
 import { useCallback, useId, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { interpolate, plural } from '../../i18n/format.js'
 import { PageHeader } from '../../shell/page-header.js'
 import { Avatar } from '../../ui/avatar.js'
+import { Button } from '../../ui/button.js'
 import { Chip } from '../../ui/chip.js'
 import { EmptyState } from '../../ui/empty-state.js'
 import { FilterTabs } from '../../ui/filter-tabs.js'
@@ -15,6 +16,7 @@ import { openingStatuses } from './api/schemas.js'
 import { daysLate, formatDueDate, formatNumber, funnelHeights } from './format.js'
 import { SettingsLink } from './guidance.js'
 import { messages } from './messages.js'
+import { OpeningRequestBox } from './opening-request.js'
 import { ExampleDataTag, LoadError, useRecruiting } from './recruiting-context.js'
 import { useLoader } from './use-loader.js'
 
@@ -201,6 +203,7 @@ export function OpeningsView({
   busy = false,
   onStatusChange,
   onTeamChange,
+  onRequested = () => {},
 }: {
   list: OpeningsList
   status: OpeningStatus
@@ -209,8 +212,11 @@ export function OpeningsView({
   busy?: boolean
   onStatusChange: (status: OpeningStatus) => void
   onTeamChange: (team: string | null) => void
+  onRequested?: () => void
 }) {
   const teamSelectId = useId()
+  const requestBoxId = useId()
+  const [requesting, setRequesting] = useState(false)
   const teams = teamsOf(list.openings)
   const rows = team ? list.openings.filter((row) => row.team === team) : list.openings
   const { metrics, counts } = list
@@ -237,9 +243,22 @@ export function OpeningsView({
               onChange={(next) => onTeamChange(next || null)}
             />
             <SettingsLink />
+            <Button
+              variant="primary"
+              size="sm"
+              aria-expanded={requesting}
+              aria-controls={requesting ? requestBoxId : undefined}
+              onClick={() => setRequesting((open) => !open)}
+            >
+              <Plus aria-hidden="true" />
+              {messages.openingRequest.open}
+            </Button>
           </>
         }
       />
+      {requesting ? (
+        <OpeningRequestBox id={requestBoxId} onClose={() => setRequesting(false)} onSent={onRequested} />
+      ) : null}
       <StatusTabs status={status} counts={counts} onChange={onStatusChange} />
       <dl className="rc-kpis">
         <div>
@@ -334,6 +353,7 @@ export function OpeningsPage() {
       busy={state.refreshing}
       onStatusChange={changeStatus}
       onTeamChange={setTeam}
+      onRequested={reload}
     />
   )
 }

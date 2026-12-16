@@ -26,6 +26,34 @@ export const messages = {
     call: 'IA liga',
     schedule: 'IA marca',
   },
+  openingRequest: {
+    open: 'Nova vaga',
+    title: 'Pedir uma vaga',
+    label: 'Do que você precisa?',
+    placeholder: 'Ex.: preciso de mais um SDR júnior no time, começando em janeiro.',
+    hint: 'Conte o cargo, a área e quando a pessoa deve começar. A IA monta o rascunho e pergunta o que faltar.',
+    send: 'Enviar pedido',
+    cancel: 'Cancelar',
+    close: 'Fechar',
+    sending: 'A IA está lendo o pedido. Isso leva alguns segundos.',
+    failed: {
+      forbidden: 'Só quem lidera uma equipe ou faz parte do time de Gente pode pedir uma vaga.',
+      agent: 'A IA não respondeu agora e o pedido não foi salvo. Tente de novo em alguns minutos.',
+      other: 'Não deu certo. Tente de novo.',
+    },
+    sent: {
+      title: 'Pedido enviado',
+      questions: {
+        zero: 'O rascunho de {title} está pronto e espera a aprovação do time de Gente.',
+        one: 'A IA tem 1 pergunta para você antes de montar o rascunho de {title}. Ela está na caixa de decisões da vaga.',
+        other:
+          'A IA tem {count} perguntas para você antes de montar o rascunho de {title}. Elas estão na caixa de decisões da vaga.',
+      },
+      draft: 'O rascunho de {title} está pronto e espera a aprovação do time de Gente.',
+      answer: 'Responder às perguntas',
+      seeDraft: 'Ver o rascunho',
+    },
+  },
   openings: {
     title: 'Vagas',
     statusFilter: 'Situação das vagas',
