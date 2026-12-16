@@ -60,7 +60,7 @@ function TalkMark({ talk }: { talk: Talk }) {
       </span>
     )
   }
-  if (talk.name) return <Avatar name={talk.name} size="sm" />
+  if (talk.name) return <Avatar name={talk.name} />
   return (
     <span className="rc-talk-mark">
       <UsersThree aria-hidden="true" />

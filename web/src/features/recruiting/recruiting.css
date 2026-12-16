@@ -240,10 +240,26 @@
 
 .rc-crumb {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: 2px 6px;
+  min-width: 0;
+  max-width: 100%;
   font-size: 13px;
   color: var(--muted);
+}
+
+.rc-crumb > a,
+.rc-crumb > span {
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rc-crumb > svg {
+  flex: none;
 }
 
 .rc-crumb-link:hover {
@@ -518,6 +534,8 @@
 
 .rc-ask:focus-within {
   border-color: var(--focus);
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
 }
 
 .rc-ask-icon {
@@ -557,7 +575,7 @@
 }
 
 .rc-hero-main {
-  flex: 1;
+  flex: 1 1 240px;
   min-width: 0;
 }
 
@@ -700,13 +718,15 @@
 }
 
 .rc-facts {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  display: flex;
+  flex-wrap: wrap;
   gap: 10px;
   margin: 0;
 }
 
 .rc-fact {
+  flex: 1 1 150px;
+  min-width: 0;
   padding: 9px 12px;
   border: 1px solid var(--line);
   border-radius: 9px;
@@ -1024,15 +1044,6 @@
   .rc-progress {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     padding: 0 16px;
-  }
-
-  .rc-progress-item.current {
-    border-bottom-color: transparent;
-  }
-
-  .rc-progress-item.current .rc-progress-result {
-    text-decoration: underline;
-    text-underline-offset: 3px;
   }
 
   .rc-error-bar {
@@ -2114,6 +2125,11 @@
   color: var(--ink-2);
 }
 
+.rc-talk.viewer .e-ini,
+.rc-talk.other .e-ini {
+  background: var(--card);
+}
+
 .rc-talk-text {
   flex: 1;
   min-width: 0;
@@ -2154,9 +2170,9 @@
   resize: vertical;
 }
 
-.rc-compose-input:focus {
-  outline: none;
-  border-color: var(--focus);
+.rc-compose-input:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
 }
 
 .rc-compose-input::placeholder {
@@ -2769,4 +2785,135 @@
   .rc-coding-stat:nth-child(n + 3) {
     border-top: 1px solid var(--line);
   }
+}
+
+.rc-bone-crumb {
+  height: 10px;
+}
+
+.rc-hero .rc-bone-avatar {
+  width: 44px;
+  height: 44px;
+}
+
+.rc-bone-name-lg {
+  width: 220px;
+  max-width: 100%;
+  height: 24px;
+  margin: 4px 0;
+}
+
+.rc-bone-hero-meta {
+  width: 340px;
+  max-width: 100%;
+  height: 10px;
+  margin-top: 11px;
+}
+
+.rc-bone-button {
+  width: 150px;
+  height: 32px;
+  border-radius: 8px;
+}
+
+.rc-bone-step-name {
+  width: 70%;
+  height: 9px;
+  margin: 4px 0;
+}
+
+.rc-bone-step-result {
+  width: 45%;
+  height: 11px;
+  margin: 4px 0;
+}
+
+.rc-bone-talk-title {
+  width: 160px;
+  height: 11px;
+  margin: 4px 0;
+}
+
+.rc-bone-talk-hint {
+  width: 240px;
+  max-width: 100%;
+  height: 9px;
+  margin: 6px 0 4px;
+}
+
+.rc-talk .rc-bone-ask {
+  height: 40px;
+  border-radius: 9px;
+}
+
+.rc-bone-context {
+  width: 200px;
+  height: 9px;
+  margin: 4px 0;
+}
+
+.rc-bone-headline {
+  width: 80%;
+  height: 18px;
+  margin: 3px 0;
+}
+
+.rc-bone-fact-label {
+  width: 60%;
+  height: 8px;
+  margin: 4px 0;
+}
+
+.rc-bone-fact-value {
+  width: 75%;
+  height: 11px;
+  margin: 6px 0 4px;
+}
+
+.rc-bone-question {
+  display: block;
+  padding: 12px 12px 12px 44px;
+  border-top: 1px solid var(--line-2);
+}
+
+.rc-bone-question:first-child {
+  border-top: none;
+}
+
+.rc-bone-question-text {
+  width: 70%;
+  height: 11px;
+  margin: 4px 0;
+}
+
+.rc-bone-question-note {
+  width: 40%;
+  height: 8px;
+  margin: 8px 0 2px;
+}
+
+.rc-evidence .rc-bone-tabs {
+  width: 75%;
+  height: 28px;
+  border-radius: 6px;
+}
+
+.rc-bone-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--card);
+}
+
+.rc-bone-card-title {
+  width: 60%;
+  height: 11px;
+}
+
+.rc-bone-card-line {
+  width: 85%;
+  height: 9px;
 }

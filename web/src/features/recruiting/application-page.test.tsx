@@ -6,6 +6,7 @@ import { buildExampleData, exampleIds } from './api/example-data.js'
 import type { Application } from './api/schemas.js'
 import {
   ApplicationActions,
+  ApplicationLoading,
   ApplicationView,
   type ConversationControls,
   type Confirming,
@@ -18,6 +19,7 @@ import {
   writeFailure,
 } from './application-page.js'
 import { type Talk, whoTalks } from './conversation-panel.js'
+import { messages } from './messages.js'
 
 const now = new Date(2026, 11, 15, 15, 0)
 const data = buildExampleData(now)
@@ -342,5 +344,25 @@ describe('who talks to the candidate', () => {
     )
     expect(writeFailure(refused, 'email', 'Marina')).toBe('Não deu certo. Tente de novo.')
     expect(writeFailure(new ApiError(503, '/x'), 'whatsapp', 'Marina')).toBe('Não deu certo. Tente de novo.')
+  })
+})
+
+describe('application loading', () => {
+  const html = renderToStaticMarkup(<ApplicationLoading />)
+
+  it('draws the header, the candidate, the steps and both columns before the data arrives', () => {
+    expect(html.match(/class="sk-bone rc-bone-crumb"/g)).toHaveLength(3)
+    expect(html).toContain('<div class="rc-hero rc-hero-person" aria-hidden="true">')
+    expect(html.match(/class="rc-progress-item"/g)).toHaveLength(5)
+    expect(html).toContain('<div class="e-body rc-application" role="status" aria-busy="true">')
+    expect(html).toContain('<div class="rc-application-main" aria-hidden="true">')
+    expect(html).toContain('<div class="rc-evidence" aria-hidden="true">')
+  })
+
+  it('reads only the loading label to screen readers in the page body', () => {
+    const body = html.slice(html.indexOf('<div class="e-body rc-application"'))
+    const visible = body.replace(/<span class="e-visually-hidden">[^<]*<\/span>/, '').replace(/<[^>]+>/g, '')
+    expect(visible).toBe('')
+    expect(body).toContain(`<span class="e-visually-hidden">${messages.loading}</span>`)
   })
 })
