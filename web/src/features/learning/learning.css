@@ -303,8 +303,8 @@
   background: var(--person);
   color: #ffffff;
   box-shadow:
-    0 5px 0 #18214a,
-    0 0 0 8px #e6e8f3;
+    0 5px 0 #000000,
+    0 0 0 8px var(--sel);
 }
 
 .lr-node-trophy {

@@ -455,7 +455,7 @@
 }
 
 .plan-pick-desk:hover {
-  background: rgb(38 50 107 / 8%);
+  background: rgb(28 29 34 / 8%);
 }
 
 .plan-pick-desk:focus-visible {
@@ -464,7 +464,7 @@
 }
 
 .plan-pick-desk[aria-pressed="true"] {
-  background: rgb(38 50 107 / 6%);
+  background: rgb(28 29 34 / 6%);
 }
 
 .plan-tip {
