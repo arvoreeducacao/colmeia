@@ -3,6 +3,8 @@ import { useCallback } from 'react'
 import type { Feature } from '../../app/feature.js'
 import { ApplicationPage } from './application-page.js'
 import { AssessmentsPage } from './assessments-page.js'
+import { ChallengesPage } from './challenges-page.js'
+import { CodingPage } from './coding-page.js'
 import { SettingsPage } from './guidance.js'
 import { mailboxHomeRedirect } from './mailbox.js'
 import { OpeningPage } from './opening-page.js'
@@ -34,8 +36,13 @@ export const feature: Feature = {
       path: 'openings/:openingId/applications/:applicationId/calls/:trialId',
       element: <SalesCallPage />,
     },
+    {
+      path: 'openings/:openingId/applications/:applicationId/coding/:trialId',
+      element: <CodingPage />,
+    },
     { path: 'assessments', element: <AssessmentsPage /> },
     { path: 'assessments/sales-call', element: <ScenariosPage /> },
+    { path: 'assessments/coding', element: <ChallengesPage /> },
   ],
   nav: [
     { slot: 'openings', to: '/openings', useBadge: useOpenOpeningsBadge },

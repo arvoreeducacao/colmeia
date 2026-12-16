@@ -1,0 +1,433 @@
+import { CaretRight, Check, Code, LockKey, MagnifyingGlass, WarningCircle, X } from '@phosphor-icons/react'
+import { useCallback, useEffect, useId, useState } from 'react'
+import { Link, useParams } from 'react-router'
+import { ApiError } from '../../api/fetch-json.js'
+import { interpolate, plural } from '../../i18n/format.js'
+import { pageTitle } from '../../shell/page-header.js'
+import { Button, ButtonLink } from '../../ui/button.js'
+import { Chip } from '../../ui/chip.js'
+import { EmptyState } from '../../ui/empty-state.js'
+import { FilterTabs } from '../../ui/filter-tabs.js'
+import type {
+  Application,
+  CodingAiCall,
+  CodingAttempt,
+  CodingCheckResult,
+  CodingEvaluation,
+} from './api/schemas.js'
+import {
+  attemptTabs,
+  type DiffFile,
+  defaultAttemptTab,
+  elapsedClock,
+  formatDollars,
+  minutesBetween,
+  parseDiff,
+  usedMinutes,
+} from './coding.js'
+import { formatCriterionScore, formatScore } from './format.js'
+import { messages } from './messages.js'
+import { ExampleDataTag, LoadError, Loading, useRecruiting } from './recruiting-context.js'
+import { useLoader } from './use-loader.js'
+
+const text = messages.coding
+
+export type CodingData = { application: Application; attempts: CodingAttempt[] }
+
+function Stat({ label, value, of }: { label: string; value: string; of?: string }) {
+  return (
+    <div className="rc-coding-stat">
+      <dt>{label}</dt>
+      <dd className="e-num">
+        <b>{value}</b>
+        {of ? <span className="rc-coding-stat-of"> {of}</span> : null}
+      </dd>
+    </div>
+  )
+}
+
+function Stats({ attempt, now }: { attempt: CodingAttempt; now: Date }) {
+  const checks = attempt.checks ?? []
+  const passed = checks.filter((check) => check.passed).length
+  return (
+    <dl className="rc-coding-stats">
+      <Stat
+        label={text.stats.time}
+        value={String(usedMinutes(attempt, now))}
+        of={interpolate(text.stats.timeOf, { total: minutesBetween(attempt.startedAt, attempt.deadlineAt) })}
+      />
+      <Stat
+        label={text.stats.ai}
+        value={formatDollars(attempt.spentUsd)}
+        of={interpolate(text.stats.aiOf, { budget: formatDollars(attempt.budgetUsd) })}
+      />
+      <Stat
+        label={text.stats.checks}
+        value={checks.length > 0 ? String(passed) : '—'}
+        of={checks.length > 0 ? interpolate(text.stats.checksOf, { total: checks.length }) : undefined}
+      />
+      <Stat
+        label={plural(attempt.aiCalls.length, text.stats.requests)}
+        value={String(attempt.aiCalls.length)}
+      />
+    </dl>
+  )
+}
+
+function DiffFileView({ file }: { file: DiffFile }) {
+  const [open, setOpen] = useState(true)
+  const bodyId = useId()
+  return (
+    <li className="rc-diff-file">
+      <div className="rc-diff-head">
+        <code className="rc-diff-path">{file.path}</code>
+        {file.change === 'added' ? <Chip outlined>{text.newFile}</Chip> : null}
+        {file.change === 'removed' ? <Chip outlined>{text.removedFile}</Chip> : null}
+        <span className="rc-diff-count e-num">
+          {interpolate(text.lines, { added: file.added, removed: file.removed })}
+        </span>
+        <Button
+          size="sm"
+          variant="quiet"
+          aria-expanded={open}
+          aria-controls={bodyId}
+          aria-label={interpolate(open ? text.hideFile : text.showFile, { path: file.path })}
+          onClick={() => setOpen(!open)}
+        >
+          <CaretRight className={open ? 'rc-diff-caret on' : 'rc-diff-caret'} aria-hidden="true" />
+        </Button>
+      </div>
+      {open ? (
+        <pre id={bodyId} className="rc-diff-body">
+          {file.lines.map((line) => (
+            <span key={line.id} className={`rc-diff-line ${line.kind}`}>
+              <span className="rc-diff-mark" aria-hidden="true">
+                {line.kind === 'add' ? '+' : line.kind === 'del' ? '−' : ' '}
+              </span>
+              {line.kind === 'add' ? <span className="e-visually-hidden">+ </span> : null}
+              {line.kind === 'del' ? <span className="e-visually-hidden">− </span> : null}
+              {line.text || ' '}
+              {'\n'}
+            </span>
+          ))}
+        </pre>
+      ) : null}
+    </li>
+  )
+}
+
+function Changes({ attempt }: { attempt: CodingAttempt }) {
+  const titleId = useId()
+  const files = parseDiff(attempt.diff)
+  return (
+    <section className="rc-coding-section" aria-labelledby={titleId}>
+      <h3 id={titleId} className="rc-brief-label">
+        {text.changes}
+      </h3>
+      {attempt.diff === null ? (
+        <p className="e-muted">{text.noDiff}</p>
+      ) : files.length === 0 ? (
+        <p className="e-muted">{text.noChanges}</p>
+      ) : (
+        <ul className="rc-diff">
+          {files.map((file) => (
+            <DiffFileView key={file.path} file={file} />
+          ))}
+        </ul>
+      )}
+    </section>
+  )
+}
+
+function Request({ call, startedAt }: { call: CodingAiCall; startedAt: string }) {
+  const [open, setOpen] = useState(false)
+  const answerId = useId()
+  const at = elapsedClock(startedAt, call.createdAt)
+  return (
+    <li className="rc-ai-request">
+      <span className="rc-ai-request-time e-num">
+        <span className="e-visually-hidden">{text.requestAt} </span>
+        {at}
+      </span>
+      <div className="rc-ai-request-body">
+        <p className="rc-ai-request-prompt">
+          {call.prompt ?? <span className="e-muted">{text.noPrompt}</span>}
+        </p>
+        <p className="rc-ai-request-meta">
+          {call.status >= 400 ? (
+            <span className="rc-ai-request-failed">
+              <WarningCircle aria-hidden="true" />
+              {text.requestFailed}
+            </span>
+          ) : null}
+          {call.tools.map((tool) => (
+            <code key={tool} className="rc-ai-request-tool">
+              {tool}
+            </code>
+          ))}
+          <span className="e-num">{formatDollars(call.costUsd)}</span>
+          {call.response ? (
+            <Button
+              size="sm"
+              variant="quiet"
+              aria-expanded={open}
+              aria-controls={answerId}
+              onClick={() => setOpen(!open)}
+            >
+              {open ? text.hideAnswer : text.showAnswer}
+            </Button>
+          ) : null}
+        </p>
+        {open && call.response ? (
+          <p id={answerId} className="rc-ai-request-answer">
+            <span className="e-visually-hidden">{text.answer}: </span>
+            {call.response}
+          </p>
+        ) : null}
+      </div>
+    </li>
+  )
+}
+
+function Requests({ attempt }: { attempt: CodingAttempt }) {
+  const titleId = useId()
+  return (
+    <section className="rc-coding-section" aria-labelledby={titleId}>
+      <h3 id={titleId} className="rc-brief-label">
+        {text.requests}
+      </h3>
+      {attempt.aiCalls.length === 0 ? (
+        <p className="e-muted">{text.noRequests}</p>
+      ) : (
+        <ol className="rc-ai-requests">
+          {attempt.aiCalls.map((call) => (
+            <Request key={call.id} call={call} startedAt={attempt.startedAt} />
+          ))}
+        </ol>
+      )}
+    </section>
+  )
+}
+
+function CheckItem({ check }: { check: CodingCheckResult }) {
+  const [open, setOpen] = useState(false)
+  const outputId = useId()
+  return (
+    <li className={check.passed ? 'rc-coding-check-item' : 'rc-coding-check-item missed'}>
+      <div className="rc-coding-check">
+        {check.passed ? (
+          <Check className="rc-coding-check-icon" aria-hidden="true" />
+        ) : (
+          <X className="rc-coding-check-icon" aria-hidden="true" />
+        )}
+        <span>
+          <span className="e-visually-hidden">{check.passed ? text.checkPassed : text.checkFailed}: </span>
+          {check.name}
+        </span>
+        <Button
+          size="sm"
+          variant="quiet"
+          aria-expanded={open}
+          aria-controls={outputId}
+          onClick={() => setOpen(!open)}
+        >
+          {open ? text.hideOutput : text.showOutput}
+        </Button>
+      </div>
+      {open ? (
+        <pre id={outputId} className="rc-coding-output">
+          {check.output.trim() || text.noOutput}
+        </pre>
+      ) : null}
+    </li>
+  )
+}
+
+function SideList({ title, items }: { title: string; items: readonly string[] }) {
+  const titleId = useId()
+  if (items.length === 0) return null
+  return (
+    <section className="rc-call-notes" aria-labelledby={titleId}>
+      <h3 id={titleId} className="rc-brief-label">
+        {title}
+      </h3>
+      <ul>
+        {items.map((item) => (
+          <li key={item}>{item}</li>
+        ))}
+      </ul>
+    </section>
+  )
+}
+
+function Grade({ attempt, evaluation }: { attempt: CodingAttempt; evaluation: CodingEvaluation | null }) {
+  const criteriaId = useId()
+  const checksId = useId()
+  const checks = attempt.checks ?? []
+  return (
+    <aside className="rc-call-side" aria-label={text.evaluation}>
+      <p className="rc-call-score">
+        {attempt.score === null ? (
+          <span className="rc-call-noscore">{text.noScore}</span>
+        ) : (
+          <>
+            <b className="e-num">{formatScore(attempt.score)}</b> <span>{text.scoreOf}</span>
+          </>
+        )}
+      </p>
+      {evaluation ? (
+        <>
+          <p className="rc-coding-split e-num">
+            {text.aiScore} {formatScore(evaluation.aiScore)} · {text.checksScore}{' '}
+            {formatScore(evaluation.checksScore)}
+          </p>
+          <p className="rc-coding-summary">{evaluation.summary}</p>
+        </>
+      ) : null}
+      {checks.length > 0 ? (
+        <section aria-labelledby={checksId}>
+          <h3 id={checksId} className="rc-brief-label">
+            {text.checks}
+          </h3>
+          <ul className="rc-coding-checks">
+            {checks.map((check) => (
+              <CheckItem key={check.name} check={check} />
+            ))}
+          </ul>
+        </section>
+      ) : null}
+      {evaluation && evaluation.criteria.length > 0 ? (
+        <section aria-labelledby={criteriaId}>
+          <h3 id={criteriaId} className="rc-brief-label">
+            {text.criteria}
+          </h3>
+          <dl className="rc-call-scorecard">
+            {evaluation.criteria.map((item) => (
+              <div key={item.label} className="rc-call-criterion">
+                <dt>{item.label}</dt>
+                <dd className="e-num">{formatCriterionScore(item.score)}</dd>
+                {item.comment ? <dd className="rc-call-why">{item.comment}</dd> : null}
+              </div>
+            ))}
+          </dl>
+        </section>
+      ) : null}
+      {evaluation ? (
+        <>
+          <SideList title={text.strengths} items={evaluation.strengths} />
+          <SideList title={text.concerns} items={evaluation.concerns} />
+        </>
+      ) : null}
+    </aside>
+  )
+}
+
+export function CodingAttemptsView({
+  data,
+  now,
+  initialAttempt,
+}: {
+  data: CodingData
+  now: Date
+  initialAttempt?: string
+}) {
+  const { application, attempts } = data
+  const tabs = attemptTabs(attempts)
+  const [chosen, setChosen] = useState<string | undefined>(initialAttempt)
+  const tab =
+    tabs.find((item) => item.id === chosen) ?? tabs.find((item) => item.id === defaultAttemptTab(tabs))
+  const { opening } = application
+
+  return (
+    <>
+      <header className="e-top">
+        <nav aria-label={messages.opening.breadcrumb} className="rc-crumb">
+          <Link className="rc-crumb-link" to={`/openings/${opening.id}`}>
+            {opening.title}
+          </Link>
+          <CaretRight aria-hidden="true" />
+          <Link className="rc-crumb-link" to={`/openings/${opening.id}/applications/${application.id}`}>
+            {application.candidate.name}
+          </Link>
+          <CaretRight aria-hidden="true" />
+          <span aria-current="page">{text.title}</span>
+        </nav>
+        <ExampleDataTag />
+      </header>
+      <h1 className="e-visually-hidden">
+        {text.title} · {application.candidate.name}
+      </h1>
+      {tab ? (
+        <div className="e-body rc-call">
+          <div className="rc-call-main">
+            {tabs.length > 1 ? (
+              <FilterTabs
+                label={text.tabsLabel}
+                tabs={tabs.map((item) => ({ id: item.id, label: item.label }))}
+                value={tab.id}
+                onChange={setChosen}
+              />
+            ) : null}
+            <h2 className="rc-call-title">{tab.attempt.challengeTitle ?? text.untitled}</h2>
+            {text.status[tab.attempt.status] ? (
+              <p className="rc-call-status" role="status">
+                {tab.attempt.status === 'failed' ? <WarningCircle aria-hidden="true" /> : null}
+                {text.status[tab.attempt.status]}
+              </p>
+            ) : null}
+            <Stats attempt={tab.attempt} now={now} />
+            <Changes attempt={tab.attempt} />
+            <Requests attempt={tab.attempt} />
+          </div>
+          <Grade attempt={tab.attempt} evaluation={tab.attempt.evaluation} />
+        </div>
+      ) : (
+        <div className="e-body">
+          <EmptyState icon={Code} title={text.empty.title} text={text.empty.text} />
+        </div>
+      )}
+    </>
+  )
+}
+
+function Blocked({ kind, back }: { kind: 'notFound' | 'forbidden'; back: string }) {
+  return (
+    <div className="e-body">
+      <EmptyState
+        icon={kind === 'forbidden' ? LockKey : MagnifyingGlass}
+        title={text[kind].title}
+        text={text[kind].text}
+        action={<ButtonLink to={back}>{text.backToApplication}</ButtonLink>}
+      />
+    </div>
+  )
+}
+
+export function CodingPage() {
+  const { openingId = '', applicationId = '', trialId = '' } = useParams()
+  const { client } = useRecruiting()
+  const load = useCallback(async (): Promise<CodingData> => {
+    const [application, attempts] = await Promise.all([
+      client.getApplication(applicationId),
+      client.getCodingAttempts(trialId),
+    ])
+    return { application, attempts }
+  }, [client, applicationId, trialId])
+  const { state, reload } = useLoader(load)
+  const name = state.status === 'ready' ? state.data.application.candidate.name : null
+
+  useEffect(() => {
+    document.title = pageTitle(name ? `${text.title} · ${name}` : text.title)
+  }, [name])
+
+  if (state.status === 'loading') return <Loading shape="detail" />
+  if (state.status === 'error') {
+    const back = `/openings/${openingId}/applications/${applicationId}`
+    if (state.error instanceof ApiError && state.error.status === 404)
+      return <Blocked kind="notFound" back={back} />
+    if (state.error instanceof ApiError && state.error.status === 403)
+      return <Blocked kind="forbidden" back={back} />
+    return <LoadError onRetry={reload} />
+  }
+  return <CodingAttemptsView data={state.data} now={new Date()} />
+}

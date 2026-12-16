@@ -1,9 +1,12 @@
 import { fixtureSession } from '../../../session/fixture-session.js'
 import { formatRelativeTime } from '../format.js'
+import { buildExampleChallenges, buildExampleCodingAttempts, exampleCodingIds } from './example-coding.js'
 import { buildExampleScenarios, buildExampleTrialCalls } from './example-sales-call.js'
 import type {
   Application,
   AssessmentRow,
+  Challenge,
+  CodingAttempt,
   GuidanceEntry,
   OpeningDetail,
   OpeningRow,
@@ -57,6 +60,8 @@ export type ExampleData = {
   rejections: Record<string, RejectionsReview>
   scenarios: Scenario[]
   trialCalls: Record<string, TrialCalls>
+  challenges: Challenge[]
+  codingAttempts: Record<string, CodingAttempt[]>
 }
 
 export function buildExampleData(now: Date): ExampleData {
@@ -527,6 +532,43 @@ export function buildExampleData(now: Date): ExampleData {
     evidence: { calls: [], assessment: null, messages: [], groupSession: null },
   }
 
+  const livia: Application = {
+    id: exampleIds.liviaApplication,
+    opening: { id: exampleIds.engineeringOpening, title: 'Engenheira de Software Pleno' },
+    candidate: { name: 'Lívia Azevedo', headline: 'Desenvolvedora numa edtech, 3 anos', city: 'Recife' },
+    steps: [
+      { stageId: 'screening', name: 'Triagem', status: 'done', result: 'LinkedIn', detail: null },
+      { stageId: 'code', name: 'Desafio de código', status: 'done', result: '8,2', detail: '2 tentativas' },
+      { stageId: 'tech', name: 'Entrevista técnica', status: 'current', result: null, detail: null },
+      { stageId: 'leader', name: 'Conversa com líder', status: 'pending', result: null, detail: null },
+    ],
+    brief: null,
+    evidence: {
+      calls: [],
+      coding: [
+        {
+          id: exampleCodingIds.stockTrial,
+          name: 'Desafio de código',
+          score: 8.2,
+          durationSeconds: 42 * 60,
+          checks: [
+            { text: 'Devolução antes da compra', passed: true },
+            { text: 'Reserva sem data', passed: false },
+            { text: 'Arquivo de dados intacto', passed: true },
+          ],
+          criteria: [
+            { label: 'Investigou a causa antes de corrigir', score: 9 },
+            { label: 'Testes escondidos', score: 6.7 },
+          ],
+        },
+      ],
+      assessment: null,
+      messages: [],
+      groupSession: null,
+    },
+    allowedActions: ['reject_with_feedback'],
+  }
+
   const assessments: AssessmentRow[] = [
     {
       id: uuid(0x801),
@@ -592,7 +634,7 @@ export function buildExampleData(now: Date): ExampleData {
     metrics: { averageDaysToOffer: 18, applicationsThisMonth: 1240, onTime: 3 },
     openings: [sdrOpening],
     setups: [sdrSetup],
-    applications: [marina, igor],
+    applications: [marina, igor, livia],
     assessments,
     guidance: {
       company: {
@@ -669,5 +711,7 @@ export function buildExampleData(now: Date): ExampleData {
     },
     scenarios: buildExampleScenarios(),
     trialCalls: buildExampleTrialCalls(now),
+    challenges: buildExampleChallenges(now),
+    codingAttempts: buildExampleCodingAttempts(now),
   }
 }
