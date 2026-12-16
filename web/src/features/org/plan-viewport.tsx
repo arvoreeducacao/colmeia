@@ -1,5 +1,6 @@
 import { ArrowsOutLineHorizontal, Minus, Plus } from '@phosphor-icons/react'
 import {
+  type CSSProperties,
   type KeyboardEvent,
   type PointerEvent,
   type ReactNode,
@@ -18,10 +19,13 @@ export const fitZoom = 1
 export const minZoom = 0.5
 export const maxZoom = 4
 export const zoomStep = 1.25
+export const openZoomCap = 3
 const wheelSensitivity = 0.002
+const panThreshold = 4
 
 type Point = { x: number; y: number }
 type Pinch = { distance: number; zoom: number }
+type Pan = { id: number; x: number; y: number; left: number; top: number; moved: boolean }
 
 export function clampZoom(zoom: number): number {
   return Math.round(Math.min(maxZoom, Math.max(minZoom, zoom)) * 100) / 100
@@ -35,12 +39,24 @@ export function wheelZoom(zoom: number, deltaY: number): number {
   return clampZoom(zoom * Math.exp(-deltaY * wheelSensitivity))
 }
 
+export function fillZoom(available: number, content: number): number {
+  if (content <= 0 || available <= content) return fitZoom
+  return clampZoom(Math.min(openZoomCap, available / content))
+}
+
 export function anchoredScroll(scroll: number, anchor: number, ratio: number): number {
   return Math.max(0, (scroll + anchor) * ratio - anchor)
 }
 
 export function zoomPercent(zoom: number): string {
   return interpolate(text.level, { percent: String(Math.round(zoom * 100)) })
+}
+
+const fillStyle = { '--plan-flex': '1 1 auto' } as CSSProperties
+
+function panStyle(pannable: boolean, panning: boolean): CSSProperties | undefined {
+  if (!pannable) return undefined
+  return { cursor: panning ? 'grabbing' : 'grab', userSelect: 'none' }
 }
 
 function distance(points: Point[]): number {
@@ -58,18 +74,26 @@ function midpoint(points: Point[]): Point {
 export function PlanViewport({
   label,
   overlay,
+  fill = false,
+  pannable = false,
   children,
 }: {
   label: string
   overlay?: ReactNode
+  fill?: boolean
+  pannable?: boolean
   children: ReactNode
 }) {
   const [zoom, setZoom] = useState(fitZoom)
+  const [panning, setPanning] = useState(false)
   const scroller = useRef<HTMLElement>(null)
+  const content = useRef<HTMLDivElement>(null)
   const current = useRef(zoom)
   const anchor = useRef<(Point & { ratio: number }) | null>(null)
   const touches = useRef(new Map<number, Point>())
   const pinch = useRef<Pinch | null>(null)
+  const pan = useRef<Pan | null>(null)
+  const swallowClick = useRef(false)
 
   const zoomTo = useCallback((next: number, at?: Point) => {
     const previous = current.current
@@ -90,6 +114,19 @@ export function PlanViewport({
     element.scrollLeft = anchoredScroll(element.scrollLeft, pending.x, pending.ratio)
     element.scrollTop = anchoredScroll(element.scrollTop, pending.y, pending.ratio)
   })
+
+  useLayoutEffect(() => {
+    const element = scroller.current
+    const inner = content.current
+    if (!fill || !element || !inner) return
+    const style = getComputedStyle(element)
+    const available =
+      element.clientHeight - Number.parseFloat(style.paddingTop) - Number.parseFloat(style.paddingBottom)
+    const next = fillZoom(available, inner.offsetHeight)
+    if (next === current.current) return
+    current.current = next
+    setZoom(next)
+  }, [fill])
 
   useEffect(() => {
     const element = scroller.current
@@ -113,13 +150,46 @@ export function PlanViewport({
   }
 
   const onPointerDown = (event: PointerEvent<HTMLElement>) => {
-    if (event.pointerType !== 'touch') return
+    swallowClick.current = false
+    if (event.pointerType !== 'touch') {
+      const element = scroller.current
+      if (!pannable || event.button !== 0 || !element) return
+      pan.current = {
+        id: event.pointerId,
+        x: event.clientX,
+        y: event.clientY,
+        left: element.scrollLeft,
+        top: element.scrollTop,
+        moved: false,
+      }
+      return
+    }
     touches.current.set(event.pointerId, local(event))
     if (touches.current.size === 2)
       pinch.current = { distance: distance([...touches.current.values()]), zoom: current.current }
   }
 
+  const dragTo = (event: PointerEvent<HTMLElement>, drag: Pan) => {
+    const element = scroller.current
+    if (!element) return
+    const dx = event.clientX - drag.x
+    const dy = event.clientY - drag.y
+    if (!drag.moved) {
+      if (Math.hypot(dx, dy) < panThreshold) return
+      drag.moved = true
+      element.setPointerCapture(event.pointerId)
+      setPanning(true)
+    }
+    element.scrollLeft = drag.left - dx
+    element.scrollTop = drag.top - dy
+  }
+
   const onPointerMove = (event: PointerEvent<HTMLElement>) => {
+    const drag = pan.current
+    if (drag && drag.id === event.pointerId) {
+      dragTo(event, drag)
+      return
+    }
     if (!touches.current.has(event.pointerId)) return
     touches.current.set(event.pointerId, local(event))
     const start = pinch.current
@@ -129,6 +199,14 @@ export function PlanViewport({
   }
 
   const onPointerEnd = (event: PointerEvent<HTMLElement>) => {
+    const drag = pan.current
+    if (drag && drag.id === event.pointerId) {
+      pan.current = null
+      if (drag.moved) {
+        swallowClick.current = true
+        setPanning(false)
+      }
+    }
     touches.current.delete(event.pointerId)
     if (touches.current.size < 2) pinch.current = null
   }
@@ -143,10 +221,14 @@ export function PlanViewport({
   }
 
   return (
-    <div className={overlay ? 'plan-viewport has-overlay' : 'plan-viewport'}>
+    <div
+      className={overlay ? 'plan-viewport has-overlay' : 'plan-viewport'}
+      style={fill ? fillStyle : undefined}
+    >
       <section
         ref={scroller}
         className="office-plan"
+        style={panStyle(pannable, panning)}
         aria-label={label}
         // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrollable plan must take keyboard focus to scroll and zoom
         tabIndex={0}
@@ -155,8 +237,14 @@ export function PlanViewport({
         onPointerMove={onPointerMove}
         onPointerUp={onPointerEnd}
         onPointerCancel={onPointerEnd}
+        onClickCapture={(event) => {
+          if (!swallowClick.current) return
+          swallowClick.current = false
+          event.preventDefault()
+          event.stopPropagation()
+        }}
       >
-        <div className="plan-zoom" style={{ width: `${zoom * 100}%` }}>
+        <div ref={content} className="plan-zoom" style={{ width: `${zoom * 100}%` }}>
           {children}
         </div>
       </section>

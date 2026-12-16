@@ -13,11 +13,8 @@ import { ResourceView } from '../../ui/resource-view.js'
 import { DeskCard, FreeDesks, MyDeskSummary, MyDeskToast } from './desk-card.js'
 import { type DeskPicking, FloorPlan, roomDetails } from './floor-plan.js'
 import { loadOfficeMap } from './load-office-map.js'
-import { canEditPlan, planEditorPath } from './plan-access.js'
 import { messages } from './messages.js'
 import type { OfficeViewer } from './my-desk.js'
-import { PlanViewport } from './plan-viewport.js'
-import { type MyDeskDeps, useMyDesk, useOfficeViewer } from './use-my-desk.js'
 import {
   findSeat,
   floorStats,
@@ -25,6 +22,9 @@ import {
   type OfficeSelection,
   searchOffice,
 } from './office-search.js'
+import { canEditPlan, planEditorPath } from './plan-access.js'
+import { PlanViewport } from './plan-viewport.js'
+import { type MyDeskDeps, useMyDesk, useOfficeViewer } from './use-my-desk.js'
 
 const text = messages.office
 
@@ -275,6 +275,8 @@ export function OfficeContent({
           <PlanViewport
             key={floor.id}
             label={text.planPick}
+            fill
+            pannable
             overlay={
               selectedDeskId ? (
                 <DeskCard
