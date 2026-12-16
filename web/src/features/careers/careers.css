@@ -110,14 +110,13 @@
   height: 40px;
   padding: 0 12px;
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: var(--r-control);
   color: var(--muted);
 }
 
 .cp-search:focus-within {
   border-color: var(--focus);
-  outline: 2px solid var(--focus);
-  outline-offset: 1px;
+  box-shadow: 0 0 0 3px var(--focus-ring);
 }
 
 .cp-search-input {
@@ -204,7 +203,7 @@
   gap: 10px;
   padding: 16px;
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: var(--r-card);
 }
 
 .cp-card-title {
@@ -270,7 +269,7 @@
   align-items: center;
   gap: 10px;
   padding: 12px;
-  border-radius: 10px;
+  border-radius: var(--r-control);
   background: var(--canvas);
   font-size: 13px;
 }
@@ -359,7 +358,7 @@
 .cp-requirement {
   padding: 12px 14px;
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: var(--r-card);
   font-size: 14px;
   line-height: 1.4;
 }
@@ -517,7 +516,7 @@
 .cp-case {
   margin: 0;
   padding: 14px 16px;
-  border-radius: 10px;
+  border-radius: var(--r-card);
   background: var(--canvas);
   font-size: 15px;
   line-height: 1.55;
@@ -568,7 +567,7 @@
 .cp-line-bone {
   height: 0.7em;
   margin: calc((1lh - 0.7em) / 2) 0;
-  border-radius: 4px;
+  border-radius: var(--r-tag);
 }
 
 .cp-skeleton .cp-search {
@@ -577,12 +576,12 @@
 
 .cp-field-bone {
   height: 40px;
-  border-radius: 8px;
+  border-radius: var(--r-control);
 }
 
 .cp-card-bone {
   display: block;
-  border-radius: 12px;
+  border-radius: var(--r-card);
 }
 
 .cp-card-bone.rating {
