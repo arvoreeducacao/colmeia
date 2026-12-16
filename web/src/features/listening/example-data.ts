@@ -2,6 +2,7 @@ import { exampleOrg, examplePeopleIds } from '../../../../src/org/fixtures.js'
 import { ApiError } from '../../api/fetch-json.js'
 import type {
   PersonBrief,
+  Recipients,
   ReportChannel,
   ReportDetail,
   ReportOpening,
@@ -223,3 +224,14 @@ export function exampleReport(id: string): ReportDetail {
     openings: openingsOf(report),
   }
 }
+
+export const exampleRecipientList = (): Recipients => ({
+  recipients: exampleRecipients,
+  changes: [
+    { person: cecilia, change: 'added', changedBy: marta, changedAt: '2026-12-03T14:10:00.000Z' },
+    { person: brief('gloria'), change: 'removed', changedBy: marta, changedAt: '2026-12-02T18:30:00.000Z' },
+    { person: brief('gloria'), change: 'added', changedBy: marta, changedAt: '2026-11-20T12:00:00.000Z' },
+    { person: marta, change: 'added', changedBy: brief('teresa'), changedAt: '2026-11-20T11:55:00.000Z' },
+  ],
+  canManage: true,
+})

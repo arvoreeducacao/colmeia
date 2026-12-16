@@ -107,3 +107,46 @@ export const replyToReport = (id: string, text: string, fetcher: typeof fetch = 
 
 export const setReportStatus = (id: string, status: 'in_review' | 'closed', fetcher: typeof fetch = fetch) =>
   post(`${reportPath(id)}/status`, { status }, fetcher)
+
+const recipientChangeSchema = z.object({
+  person: personBriefSchema.nullable(),
+  change: z.enum(['added', 'removed']),
+  changedBy: personBriefSchema.nullable(),
+  changedAt: z.string(),
+})
+export type RecipientChange = z.infer<typeof recipientChangeSchema>
+
+export const recipientsSchema = z.object({
+  recipients: z.array(personBriefSchema.nullable()),
+  changes: z.array(recipientChangeSchema),
+  canManage: z.boolean(),
+})
+export type Recipients = z.infer<typeof recipientsSchema>
+
+export const recipientsPath = `${listeningApi}/recipients`
+
+export function loadRecipients(signal: AbortSignal): Promise<Recipients> {
+  return fetchJsonOr(recipientsPath, recipientsSchema, {
+    signal,
+    fallback: dev ? async () => (await examples()).exampleRecipientList() : undefined,
+  })
+}
+
+async function changeRecipient(method: 'PUT' | 'DELETE', personId: string, fetcher: typeof fetch) {
+  const response = await fetcher(`${recipientsPath}/${encodeURIComponent(personId)}`, {
+    method,
+    credentials: 'same-origin',
+    headers: { accept: 'application/json' },
+  })
+  if (!response.ok) {
+    const body = (await response.json().catch(() => null)) as { error?: unknown } | null
+    throw new ListeningRequestError(response.status, typeof body?.error === 'string' ? body.error : null)
+  }
+  return recipientsSchema.parse(await response.json())
+}
+
+export const addRecipient = (personId: string, fetcher: typeof fetch = fetch) =>
+  changeRecipient('PUT', personId, fetcher)
+
+export const removeRecipient = (personId: string, fetcher: typeof fetch = fetch) =>
+  changeRecipient('DELETE', personId, fetcher)
