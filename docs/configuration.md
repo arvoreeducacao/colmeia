@@ -37,6 +37,13 @@ Every setting comes from an environment variable. Secrets never go in the reposi
 | `REQUEST_BOARD_MCP_URL` | no | none | MCP address (https) of the company request board. Each flow request opens a card there with `create_request`, writes progress with `comment_request` and closes it with `update_request_status`. Set it with the token, or neither; without them requests are not mirrored |
 | `REQUEST_BOARD_TOKEN` | with the board | none | Bearer token of the request board, at least 16 characters, allowed on the boards the flow templates name |
 | `TIME_ZONE` | no | `America/Sao_Paulo` | Time zone of the company calendar: the day a flow step runs, streaks of learning and the time clock |
+| `PHISHING_SENDING_ENABLED` | no | `false` | Only `true` lets the e-mail steps of a track leave Colmeia. Otherwise a running track records each e-mail and sends nothing |
+| `PHISHING_SEND_ALLOWLIST` | no | none | Comma separated addresses. When set, only these people receive the e-mail steps of any track, bait or plain |
+| `PHISHING_EMAIL_PROVIDER` | no | `log` | `cloudflare` sends through Cloudflare Email with `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_EMAIL_TOKEN`; anything else only writes a masked line to the log |
+| `PHISHING_SENDER_DOMAINS` | yes for bait e-mails | none | Comma separated lookalike domains ready to send. With sending on, a bait whose domain is not listed is not ready and does not leave |
+| `PHISHING_PUBLIC_URL` | no | `BASE_URL` | Address of the bait page at `/public/phishing/:token` |
+| `PHISHING_DISPATCH_MINUTES` | no | `5` | How often the e-mail steps of running tracks are scheduled and sent |
+| `LEARNING_EMAIL_FROM` | yes for plain e-mail steps | none | Sender address of the plain e-mail steps of a track. Without it a plain step is not ready and the track does not start its e-mails |
 | `SLACK_APP_TOKEN` | yes for requests from Slack | none | App-level token (`xapp-`) with `connections:write`. Colmeia talks to Slack over Socket Mode, so Slack never calls an address of Colmeia. Set it with `SLACK_BOT_TOKEN`, or neither; without both, requests from Slack are off. The app manifest is in `docs/slack-app.md` |
 | `SLACK_BOT_TOKEN` | yes for requests from Slack | none | Bot token (`xoxb-`) of the same app, with `chat:write`, `im:history`, `app_mentions:read`, `users:read` and `users:read.email` |
 | `VACATION_SHEET_ID` | yes for the vacation import from Google Sheets | none | Id of the spreadsheet of the vacation tool that Colmeia replaces. Set it with `VACATION_SHEET_SERVICE_ACCOUNT_KEY`. The import reads every tab, read only |
