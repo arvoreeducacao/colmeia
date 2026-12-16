@@ -126,7 +126,7 @@
 }
 
 .e-select-value.is-placeholder,
-.e-select-search::placeholder,
+.e-command-input::placeholder,
 .e-date-input::placeholder {
   color: var(--muted);
 }
@@ -137,21 +137,7 @@
   color: var(--muted);
 }
 
-.e-select-search {
-  padding-right: 30px;
-  cursor: text;
-}
-
-.e-select-search + .e-select-caret {
-  position: absolute;
-  top: 50%;
-  right: 10px;
-  translate: 0 -50%;
-  pointer-events: none;
-}
-
-.e-select-trigger[aria-expanded="true"] .e-select-caret,
-.e-select-search[aria-expanded="true"] + .e-select-caret {
+.e-select-trigger[data-state="open"] .e-select-caret {
   rotate: 180deg;
 }
 
@@ -172,8 +158,47 @@
 .e-listbox-pop {
   display: flex;
   flex-direction: column;
+  min-width: max(180px, var(--radix-select-trigger-width, var(--radix-popover-trigger-width, 0px)));
+  max-width: calc(100vw - 16px);
+  max-height: min(
+    320px,
+    var(--radix-select-content-available-height, var(--radix-popover-content-available-height, 320px))
+  );
   overflow: hidden;
   padding: 4px;
+}
+
+.e-listbox-pop:focus {
+  outline: none;
+}
+
+.e-command-pop {
+  width: max(300px, var(--radix-popover-trigger-width, 0px));
+}
+
+.e-command-pop > [cmdk-root] {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.e-command-input {
+  flex: none;
+  width: 100%;
+  height: 34px;
+  margin-bottom: 4px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--card);
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+}
+
+.e-command-input:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -1px;
 }
 
 .e-listbox {
@@ -197,20 +222,27 @@
   cursor: pointer;
 }
 
-.e-option.is-active {
+.e-option:focus {
+  outline: none;
+}
+
+.e-option[data-highlighted],
+.e-option[data-selected="true"] {
   background: var(--sel);
 }
 
-.e-option.is-current {
+.e-option.is-current,
+.e-option[data-state="checked"] {
   font-weight: 550;
 }
 
-.e-option[aria-disabled="true"] {
+.e-option[data-disabled]:not([data-disabled="false"]) {
   color: var(--faint);
   cursor: not-allowed;
 }
 
-.e-option-label {
+.e-option-label,
+:where(.e-option) > span:first-child {
   flex: 1;
   min-width: 0;
   overflow-wrap: anywhere;
@@ -566,7 +598,8 @@
 }
 
 @media (forced-colors: active) {
-  .e-option.is-active {
+  .e-option[data-highlighted],
+  .e-option[data-selected="true"] {
     outline: 2px solid Highlight;
   }
 

@@ -4,7 +4,7 @@ import { CalendarMonth } from './calendar.js'
 import { Checkbox, lookClass } from './checkbox.js'
 import { DatePicker, DateRangePicker } from './date-picker.js'
 import { RadioGroup, tabStop } from './radio-group.js'
-import { Select, searchThreshold } from './select.js'
+import { itemKey, optionOf, Select, searchFilter, searchThreshold } from './select.js'
 
 const teams = [
   { value: 'design', label: 'Design' },
@@ -29,7 +29,7 @@ describe('Select', () => {
 
   it('is a select-only combobox tied to its label, hint and error', () => {
     const labelId = attribute(html, 'id', '<label')
-    const controlId = /<button type="button" id="([^"]+)" role="combobox"/.exec(html)?.[1]
+    const controlId = attribute(html, 'id', 'role="combobox"')
     expect(html).toContain(`for="${controlId}"`)
     expect(attribute(html, 'aria-labelledby', 'role="combobox"')).toBe(labelId)
     const describedBy = attribute(html, 'aria-describedby', 'role="combobox"')?.split(' ') ?? []
@@ -39,14 +39,18 @@ describe('Select', () => {
     expect(html).toContain('Escolha um time')
   })
 
-  it('shows the chosen label and lists every option in a listbox it controls', () => {
-    const listId = attribute(html, 'aria-controls', 'role="combobox"')
-    expect(html).toContain(`id="${listId}" role="listbox"`)
+  it('shows the chosen label on a closed trigger and keeps the list out of the page until it opens', () => {
+    expect(html).toMatch(/role="combobox"[^>]*data-state="closed"/)
     expect(html).toContain('<span class="e-select-value">Dados</span>')
-    expect(html.match(/role="option"/g)).toHaveLength(3)
-    expect(html).toMatch(/data-value="data" aria-selected="false" class="e-option is-current"/)
-    expect(html).toMatch(/data-value="legal" aria-selected="false" aria-disabled="true"/)
-    expect(html).toContain('<div class="e-pop e-listbox-pop" hidden="">')
+    expect(html).not.toContain('role="option"')
+  })
+
+  it('keys each option apart from its label, so an empty value can stand for every option', () => {
+    expect(itemKey('')).toBe('v:')
+    expect(itemKey(3)).toBe('v:3')
+    expect(optionOf(teams, 'v:data')?.label).toBe('Dados')
+    expect(optionOf([{ value: '', label: 'Todos' }], itemKey(''))?.label).toBe('Todos')
+    expect(optionOf(teams, 'v:missing')).toBeUndefined()
   })
 
   it('sends the value with the form under its name', () => {
@@ -78,21 +82,26 @@ describe('Select', () => {
     )
   })
 
-  it('turns into a searchable combobox when the list is long', () => {
+  it('opens a searchable list when the list is long', () => {
     const many = Array.from({ length: searchThreshold + 1 }, (_, index) => ({
       value: `team-${index}`,
       label: `Time ${index}`,
     }))
     const searchable = renderToStaticMarkup(<Select label="Time" value="team-3" options={many} />)
-    expect(searchable).toMatch(/<input type="text" id="[^"]+" role="combobox" aria-autocomplete="list"/)
-    expect(searchable).toContain('value="Time 3"')
-    expect(searchable).toContain('role="status"')
+    expect(searchable).toMatch(/aria-haspopup="listbox"[^>]*role="combobox"/)
+    expect(searchable).toContain('data-searchable=""')
+    expect(searchable).toContain('<span class="e-select-value">Time 3</span>')
     expect(renderToStaticMarkup(<Select label="Time" options={teams} searchable />)).toContain(
-      'aria-autocomplete="list"',
+      'data-searchable',
     )
     expect(renderToStaticMarkup(<Select label="Time" options={many} searchable={false} />)).not.toContain(
-      'aria-autocomplete',
+      'data-searchable',
     )
+  })
+
+  it('finds options by label without accents or case', () => {
+    expect(searchFilter('v:legal', 'juri', ['Jurídico'])).toBe(1)
+    expect(searchFilter('v:data', 'design', ['Dados'])).toBe(0)
   })
 })
 

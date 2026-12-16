@@ -165,13 +165,13 @@ describe('track editor', () => {
     expect(html).toContain('>Criar trilha</button>')
     expect(html).not.toContain('Entrega retida')
     expect(html).toContain('Mandar um teste para mim')
-    expect(html).toMatch(/id="[^"]+-repeat" role="combobox"[^>]*><span class="e-select-value">30 dias</)
+    expect(html).toMatch(/role="combobox"[^>]*id="[^"]+-repeat"[^>]*><span class="e-select-value">30 dias</)
     expect(html).toMatch(
-      /id="[^"]+-recurrence" role="combobox"[^>]*><span class="e-select-value">Não repete</,
+      /role="combobox"[^>]*id="[^"]+-recurrence"[^>]*><span class="e-select-value">Não repete</,
     )
     expect(html).toMatch(/aria-label="Segunda" type="button" role="checkbox" aria-checked="true"/)
     expect(html).toMatch(/aria-label="Sábado" type="button" role="checkbox" aria-checked="false"/)
-    expect(html).toMatch(/id="[^"]+-gap" role="combobox"[^>]*disabled=""/)
+    expect(html).toMatch(/role="combobox"[^>]*disabled=""[^>]*id="[^"]+-gap"/)
     expect(html).not.toContain('Obrigatória')
   })
 

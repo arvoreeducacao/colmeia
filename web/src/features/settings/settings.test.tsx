@@ -96,7 +96,7 @@ describe('settings', () => {
     expect(html).toContain('Propor o cadastro')
     expect(html).toContain('Quem aprova')
     expect(html).toContain('Pode ser feita até esse dia')
-    expect(html).not.toMatch(/<select|type="checkbox"/)
+    expect(html).not.toMatch(/<select(?![^>]*aria-hidden="true")|type="checkbox"/)
   })
 
   it('edits, adds and removes steps and keeps the definition valid for the server', () => {
