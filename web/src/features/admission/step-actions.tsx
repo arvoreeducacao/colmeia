@@ -1,0 +1,68 @@
+import { useState } from 'react'
+import { Button } from '../../ui/button.js'
+import { runStep, type StepCommand, type StepView } from './api.js'
+import { messages } from './messages.js'
+
+const text = messages.step
+
+export function commandsOf(step: StepView): StepCommand[] {
+  if (step.status === 'awaiting_approval' && step.canDecide) return ['approve']
+  if (step.status === 'failed' && step.canAct) return ['retry']
+  if (step.status === 'waiting' && step.owner !== 'agent' && step.canAct) return ['complete']
+  return []
+}
+
+function label(step: StepView, command: StepCommand): string {
+  if (command === 'retry') return text.retry
+  if (command === 'complete') return text.complete
+  if (step.definition.action === 'draft_record') return text.approveRecord
+  if (step.definition.action === 'request_documents') return text.approveDocuments
+  return text.approve
+}
+
+export function StepActions({
+  requestId,
+  step,
+  onChanged,
+}: {
+  requestId: string
+  step: StepView
+  onChanged: () => void
+}) {
+  const [busy, setBusy] = useState(false)
+  const [failed, setFailed] = useState(false)
+  const commands = commandsOf(step)
+  if (commands.length === 0) return null
+  const run = async (command: StepCommand) => {
+    setBusy(true)
+    setFailed(false)
+    try {
+      await runStep(requestId, step.key, command)
+      onChanged()
+    } catch {
+      setFailed(true)
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <div className="ad-step-actions">
+      {commands.map((command) => (
+        <Button
+          key={command}
+          size="sm"
+          variant={command === 'approve' ? 'primary' : 'default'}
+          disabled={busy}
+          onClick={() => void run(command)}
+        >
+          {busy ? text.working : label(step, command)}
+        </Button>
+      ))}
+      {failed ? (
+        <p className="ad-error" role="alert">
+          {text.failed}
+        </p>
+      ) : null}
+    </div>
+  )
+}

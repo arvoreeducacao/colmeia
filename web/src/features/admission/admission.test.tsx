@@ -1,0 +1,199 @@
+import { renderToStaticMarkup } from 'react-dom/server'
+import { MemoryRouter } from 'react-router'
+import { describe, expect, it } from 'vitest'
+import { exampleOrg } from '../../../../src/org/fixtures.js'
+import { renderSignedIn } from '../../app/test-render.js'
+import { fixtureSession } from '../../session/fixture-session.js'
+import type { Session } from '../../session/session.js'
+import { type AdmissionData, AdmissionView } from './admission-page.js'
+import { AdmissionsTable, sortAdmissions } from './admissions-page.js'
+import { bookedMeetings, newLink, openDocument, runStep, saveRecord } from './api.js'
+import type { Directory } from './directory.js'
+import {
+  admissionListExample,
+  admissionViewExample,
+  documentsExample,
+  exampleRequestIds,
+  recordExample,
+} from './example-data.js'
+import { feature } from './feature.js'
+import { changedFields } from './record-form.js'
+import { commandsOf } from './step-actions.js'
+import { arrivalTitle, groupByDay, phases, progress, toneOf, weekItems } from './view.js'
+
+const directory: Directory = {
+  people: exampleOrg.people.map((person) => ({ id: person.id, name: person.name })),
+  teams: exampleOrg.teams.map((team) => ({ id: team.id, name: team.name })),
+  positions: exampleOrg.positions.map((position) => ({ id: position.id, title: position.title })),
+}
+
+const dataOf = (requestId: string): AdmissionData => ({
+  view: admissionViewExample(requestId),
+  record: recordExample(requestId),
+  documents: documentsExample(requestId),
+  directory,
+})
+
+const render = (data: AdmissionData, today: string) =>
+  renderToStaticMarkup(
+    <MemoryRouter>
+      <AdmissionView data={data} today={today} onChanged={() => {}} />
+    </MemoryRouter>,
+  )
+
+const reply = (status: number, body: unknown = {}, type = 'application/json') =>
+  (async () =>
+    new Response(typeof body === 'string' ? body : JSON.stringify(body), {
+      status,
+      headers: { 'content-type': type },
+    })) as unknown as typeof fetch
+
+describe('admission screen', () => {
+  it('shows the menu entry only to the people team and admins', () => {
+    const peopleTeam: Session = { ...fixtureSession, roles: ['employee', 'people_team'] }
+    expect(renderSignedIn('/admissions', peopleTeam, [feature])).toContain('href="/admissions"')
+    const payroll: Session = { ...fixtureSession, roles: ['employee', 'payroll'] }
+    expect(renderSignedIn('/admissions', payroll, [feature])).not.toContain('href="/admissions"')
+  })
+
+  it('lists open admissions first, with the start date and the state', () => {
+    const { requests } = admissionListExample()
+    const closed = { ...requests[0], id: 'closed', status: 'done', closedAt: '2026-01-01T00:00:00Z' } as const
+    expect(sortAdmissions([closed, ...requests])[2]?.id).toBe('closed')
+    const html = renderToStaticMarkup(
+      <MemoryRouter>
+        <AdmissionsTable requests={requests} />
+      </MemoryRouter>,
+    )
+    expect(html).toContain(`href="/admissions/${exampleRequestIds.arriving}"`)
+    expect(html).toContain('Aurora Lins')
+    expect(html).toContain('sem data')
+    expect(renderToStaticMarkup(<AdmissionsTable requests={[]} />)).toContain('Nenhuma admissão aberta')
+  })
+
+  it('tells when the person arrives and how many steps are ready', () => {
+    const data = dataOf(exampleRequestIds.arriving)
+    const start = data.view.request.anchorDate as string
+    const html = render(data, '2026-01-05')
+    expect(html).toContain('Aurora chega em')
+    expect(html).toContain('<b>3 de 7</b>')
+    expect(html).toContain('Analista de Dados · time Dados · com Ícaro Nogueira')
+    expect(arrivalTitle('Aurora', start, start)).toBe('Aurora chega hoje')
+    expect(arrivalTitle('Aurora', null, start)).toBe('Aurora ainda sem data de início')
+  })
+
+  it('groups the steps by phase and shows the note of each step', () => {
+    const data = dataOf(exampleRequestIds.arriving)
+    expect(phases(data.view.steps).map((group) => group.phase)).toEqual(['before', 'first_day'])
+    expect(progress(data.view.steps)).toEqual({ done: 3, total: 7 })
+    const html = render(data, '2026-01-05')
+    expect(html).toContain('Antes do primeiro dia')
+    expect(html).toContain('Documentos, 6 de 7; falta Comprovante de endereço dos últimos 3 meses')
+    expect(html).toContain('Gente aprova')
+  })
+
+  it('puts the booked first week on the side, with the host and the moved meeting', () => {
+    const data = dataOf(exampleRequestIds.arriving)
+    const step = data.view.steps.find((candidate) => candidate.key === 'first_week')
+    const items = weekItems(step, bookedMeetings(step?.output), data.view.request.anchorDate)
+    expect(items.map((item) => item.time)).toEqual(['09:00', '10:00', '11:30', '16:00'])
+    expect(groupByDay(items)).toHaveLength(2)
+    const html = render(data, '2026-01-05')
+    expect(html).toContain('marcada pela IA')
+    expect(html).toContain('com Joana Prates')
+    expect(html).toContain('a IA mudou de 11:00, havia outra reunião')
+  })
+
+  it('shows the planned meetings before the agent books them', () => {
+    const data = dataOf(exampleRequestIds.proposed)
+    const html = render(data, '2026-01-05')
+    expect(html).toContain('a IA marca com a data de início')
+    expect(html).toContain('Café com a liderança')
+    expect(html).toContain('com a liderança')
+  })
+
+  it('opens the record form while the record waits for the approval', () => {
+    const html = render(dataOf(exampleRequestIds.proposed), '2026-01-05')
+    expect(html).toContain('Cadastro proposto pela IA')
+    expect(html).toContain('Falta o cargo e a data de início.')
+    expect(html).toContain('Aprovar o cadastro')
+    expect(html).toContain('ainda sem data de início')
+    expect(render(dataOf(exampleRequestIds.arriving), '2026-01-05')).not.toContain(
+      'Cadastro proposto pela IA',
+    )
+  })
+
+  it('sends only the fields that changed', () => {
+    const { record } = recordExample(exampleRequestIds.proposed)
+    expect(changedFields(record, { ...record, startDate: '2026-02-02' })).toEqual({ startDate: '2026-02-02' })
+    expect(changedFields(record, record)).toEqual({})
+  })
+
+  it('offers the right action for each step state', () => {
+    const steps = admissionViewExample(exampleRequestIds.arriving).steps
+    const step = steps.find((candidate) => candidate.key === 'contract')
+    if (!step) throw new Error('contract step missing')
+    expect(commandsOf({ ...step, status: 'waiting' })).toEqual(['complete'])
+    expect(commandsOf({ ...step, status: 'failed' })).toEqual(['retry'])
+    expect(commandsOf({ ...step, status: 'waiting', canAct: false })).toEqual([])
+    const record = steps.find((candidate) => candidate.key === 'record')
+    if (!record) throw new Error('record step missing')
+    expect(commandsOf({ ...record, status: 'awaiting_approval' })).toEqual(['approve'])
+    expect(commandsOf({ ...record, status: 'awaiting_approval', canDecide: false })).toEqual([])
+    expect(toneOf({ status: 'waiting', owner: 'agent' })).toBe('agent')
+    expect(toneOf({ status: 'waiting', owner: 'people_team' })).toBe('attention')
+  })
+
+  it('lists each document with its state and marks the health one', () => {
+    const html = render(dataOf(exampleRequestIds.arriving), '2026-01-05')
+    expect(html).toContain('Documentos da pessoa')
+    expect(html).toContain('recusado')
+    expect(html).toContain('O documento está vencido.')
+    expect(html).toContain('Exame admissional (ASO)</b><span class="e-chip ad-chip">saúde</span>')
+    expect(html).toContain('Gerar novo link')
+  })
+})
+
+describe('admission client', () => {
+  const requestId = exampleRequestIds.arriving
+
+  it('says only payroll reads a health document when the API answers 403', async () => {
+    expect(await openDocument(requestId, 'medical_exam', reply(403), undefined)).toEqual({
+      status: 'payroll_only',
+    })
+    expect(await openDocument(requestId, 'cpf', reply(404), undefined)).toEqual({ status: 'missing' })
+    const ok = await openDocument(requestId, 'cpf', reply(200, 'pdf', 'application/pdf'), undefined)
+    expect(ok.status).toBe('ok')
+  })
+
+  it('uses the example file only when the dev server has no API', async () => {
+    const example = async () => ({ status: 'payroll_only' }) as const
+    expect(await openDocument(requestId, 'x', reply(200, '<html>', 'text/html'), example)).toEqual({
+      status: 'payroll_only',
+    })
+    expect(await openDocument(requestId, 'x', reply(404), example)).toEqual({ status: 'missing' })
+  })
+
+  it('calls the flows step route and the admission routes', async () => {
+    const calls: { url: string; method: string; body: string }[] = []
+    const view = admissionViewExample(requestId)
+    const record = recordExample(exampleRequestIds.proposed)
+    const fetcher = (async (url: string, init: RequestInit) => {
+      calls.push({ url, method: init.method ?? 'GET', body: String(init.body) })
+      const body = url.endsWith('/link')
+        ? { link: 'https://example.com/x' }
+        : url.endsWith('/record')
+          ? record
+          : view
+      return new Response(JSON.stringify(body), { status: 200 })
+    }) as unknown as typeof fetch
+    await runStep(requestId, 'record', 'approve', fetcher)
+    await saveRecord(requestId, { startDate: '2026-02-02' }, fetcher)
+    await newLink(requestId, fetcher)
+    expect(calls).toEqual([
+      { url: `/api/flows/requests/${requestId}/steps/record/approve`, method: 'POST', body: '{}' },
+      { url: `/api/admission/${requestId}/record`, method: 'PUT', body: '{"startDate":"2026-02-02"}' },
+      { url: `/api/admission/${requestId}/link`, method: 'POST', body: '{}' },
+    ])
+  })
+})

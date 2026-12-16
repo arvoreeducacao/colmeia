@@ -1,0 +1,200 @@
+import { z } from 'zod'
+import { documentStatuses, recordSchema } from '../../../../src/admission/model.js'
+import { flowStepSchema, requestStatuses, stepStatuses } from '../../../../src/flows/model.js'
+import { ApiError, fetchJsonOr } from '../../api/fetch-json.js'
+
+export const flowsApi = '/api/flows'
+export const admissionApi = '/api/admission'
+
+const flowOwner = z.enum(['agent', 'people_team', 'leader', 'payroll', 'person'])
+const flowApprover = z.enum(['people_team', 'leader', 'payroll'])
+
+export const admissionRequestSchema = z.object({
+  id: z.string(),
+  kind: z.string(),
+  title: z.string(),
+  personId: z.string().nullable(),
+  status: z.enum(requestStatuses),
+  anchorDate: z.string().nullable(),
+  error: z.string().nullable(),
+  createdAt: z.string(),
+  closedAt: z.string().nullable(),
+})
+export type AdmissionRequest = z.infer<typeof admissionRequestSchema>
+
+export const stepViewSchema = z.object({
+  key: z.string(),
+  position: z.number(),
+  definition: flowStepSchema,
+  owner: flowOwner,
+  approval: flowApprover.nullable(),
+  status: z.enum(stepStatuses),
+  dueDate: z.string().nullable(),
+  note: z.string().nullable(),
+  output: z.unknown(),
+  canAct: z.boolean(),
+  canDecide: z.boolean(),
+})
+export type StepView = z.infer<typeof stepViewSchema>
+
+export const requestViewSchema = z.object({
+  request: admissionRequestSchema,
+  template: z.object({ id: z.string(), name: z.string(), version: z.number() }).nullable(),
+  steps: z.array(stepViewSchema),
+})
+export type RequestView = z.infer<typeof requestViewSchema>
+
+export const requestListSchema = z.object({ requests: z.array(admissionRequestSchema) })
+
+export const recordViewSchema = z.object({
+  status: z.enum(stepStatuses),
+  editable: z.boolean(),
+  record: recordSchema,
+  missing: z.array(z.string()),
+  personId: z.string().nullable(),
+})
+export type RecordView = z.infer<typeof recordViewSchema>
+export type AdmissionRecord = RecordView['record']
+
+export const documentRowSchema = z.object({
+  key: z.string(),
+  name: z.string(),
+  tier: z.enum(['personal', 'health']),
+  required: z.boolean(),
+  status: z.enum(documentStatuses),
+  issue: z.string().nullable(),
+  at: z.string().nullable(),
+})
+export type DocumentRow = z.infer<typeof documentRowSchema>
+
+export const documentListSchema = z.object({ documents: z.array(documentRowSchema) })
+
+export const meetingSchema = z.object({
+  key: z.string(),
+  title: z.string(),
+  startsAt: z.string(),
+  endsAt: z.string(),
+  hostId: z.string(),
+  movedFrom: z.string().nullable(),
+})
+export type BookedMeeting = z.infer<typeof meetingSchema>
+
+const meetingsOutput = z.object({ meetings: z.array(meetingSchema) })
+
+export function bookedMeetings(output: unknown): BookedMeeting[] {
+  const parsed = meetingsOutput.safeParse(output)
+  return parsed.success ? parsed.data.meetings : []
+}
+
+const examples = () => import('./example-data.js')
+const dev = import.meta.env.DEV
+
+const requestPath = (requestId: string) => `${flowsApi}/requests/${encodeURIComponent(requestId)}`
+const admissionPath = (requestId: string) => `${admissionApi}/${encodeURIComponent(requestId)}`
+
+export const loadAdmissions = (signal: AbortSignal) =>
+  fetchJsonOr(`${flowsApi}/requests?kind=admission`, requestListSchema, {
+    signal,
+    fallback: dev ? async () => (await examples()).admissionListExample() : undefined,
+  })
+
+export const loadAdmission = (requestId: string, signal: AbortSignal) =>
+  fetchJsonOr(requestPath(requestId), requestViewSchema, {
+    signal,
+    fallback: dev ? async () => (await examples()).admissionViewExample(requestId) : undefined,
+  })
+
+export async function loadRecord(requestId: string, signal: AbortSignal): Promise<RecordView | null> {
+  try {
+    return await fetchJsonOr(`${admissionPath(requestId)}/record`, recordViewSchema, {
+      signal,
+      fallback: dev ? async () => (await examples()).recordExample(requestId) : undefined,
+    })
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 404) return null
+    throw error
+  }
+}
+
+export async function loadDocuments(requestId: string, signal: AbortSignal): Promise<DocumentRow[] | null> {
+  try {
+    const list = await fetchJsonOr(`${admissionPath(requestId)}/documents`, documentListSchema, {
+      signal,
+      fallback: dev ? async () => ({ documents: (await examples()).documentsExample(requestId) }) : undefined,
+    })
+    return list.documents
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 404) return null
+    throw error
+  }
+}
+
+async function send<Schema extends z.ZodType>(
+  method: 'POST' | 'PUT',
+  path: string,
+  schema: Schema,
+  payload: unknown,
+  fetcher: typeof fetch,
+): Promise<z.infer<Schema>> {
+  const response = await fetcher(path, {
+    method,
+    credentials: 'same-origin',
+    headers: { accept: 'application/json', 'content-type': 'application/json' },
+    body: JSON.stringify(payload),
+  })
+  if (!response.ok) throw new ApiError(response.status, path)
+  return schema.parse(await response.json())
+}
+
+export const saveRecord = (
+  requestId: string,
+  patch: Partial<AdmissionRecord>,
+  fetcher: typeof fetch = fetch,
+) => send('PUT', `${admissionPath(requestId)}/record`, recordViewSchema, patch, fetcher)
+
+export type StepCommand = 'approve' | 'complete' | 'retry'
+
+export const runStep = (
+  requestId: string,
+  stepKey: string,
+  command: StepCommand,
+  fetcher: typeof fetch = fetch,
+) =>
+  send(
+    'POST',
+    `${requestPath(requestId)}/steps/${encodeURIComponent(stepKey)}/${command}`,
+    requestViewSchema,
+    {},
+    fetcher,
+  )
+
+export const newLink = (requestId: string, fetcher: typeof fetch = fetch) =>
+  send('POST', `${admissionPath(requestId)}/link`, z.object({ link: z.string() }), {}, fetcher)
+
+export type DocumentFile =
+  { status: 'ok'; file: Blob } | { status: 'payroll_only' } | { status: 'missing' } | { status: 'failed' }
+
+const fromApi = (response: Response) =>
+  response.status < 500 && !(response.headers.get('content-type') ?? '').startsWith('text/html')
+
+export async function openDocument(
+  requestId: string,
+  key: string,
+  fetcher: typeof fetch = fetch,
+  example: (() => Promise<DocumentFile>) | undefined = dev
+    ? async () => (await examples()).documentFileExample(requestId, key)
+    : undefined,
+): Promise<DocumentFile> {
+  try {
+    const response = await fetcher(`${admissionPath(requestId)}/documents/${encodeURIComponent(key)}`, {
+      credentials: 'same-origin',
+    })
+    if (example && !fromApi(response)) return example()
+    if (response.status === 403) return { status: 'payroll_only' }
+    if (response.status === 404) return { status: 'missing' }
+    if (!response.ok) return { status: 'failed' }
+    return { status: 'ok', file: await response.blob() }
+  } catch {
+    return example ? example() : { status: 'failed' }
+  }
+}
