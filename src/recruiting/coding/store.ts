@@ -3,6 +3,7 @@ import type { Pool } from '../../db/pool.js'
 import type { Reader } from '../../security/audit.js'
 import type { FieldVault, SealedRef } from '../../security/vault.js'
 import type { Challenge, ChallengeCheckReport, ChallengeInput, ChallengeStatus } from './challenge.js'
+import type { Defense } from './defense.js'
 
 export type SessionStatus = 'starting' | 'running' | 'grading' | 'done' | 'failed'
 
@@ -196,6 +197,13 @@ const diffRef = (candidateId: string, sessionId: string): SealedRef => ({
 const recordingRef = (candidateId: string, sessionId: string): SealedRef => ({
   subject: { kind: 'candidate', id: candidateId },
   field: 'coding_recording',
+  tier: 'personal',
+  scope: sessionId,
+})
+
+const defenseRef = (candidateId: string, sessionId: string): SealedRef => ({
+  subject: { kind: 'candidate', id: candidateId },
+  field: 'coding_defense',
   tier: 'personal',
   scope: sessionId,
 })
@@ -578,6 +586,29 @@ export class CodingStore {
       [sessionId, kind],
     )
     return rows[0]?.total ?? 0
+  }
+
+  async saveDefense(session: CodingSession, defense: Defense): Promise<void> {
+    await this.pool.query(
+      'UPDATE recruiting_coding_sessions SET defense = $2, updated_at = now() WHERE id = $1',
+      [
+        session.id,
+        await this.vault.seal(defenseRef(session.candidateId, session.id), JSON.stringify(defense)),
+      ],
+    )
+  }
+
+  async readDefense(reader: Reader, session: CodingSession): Promise<Defense | null> {
+    const { rows } = await this.pool.query<{ defense: string | null }>(
+      'SELECT defense FROM recruiting_coding_sessions WHERE id = $1',
+      [session.id],
+    )
+    if (!rows[0]?.defense) return null
+    const text = await this.vault.readOne(reader, {
+      ...defenseRef(session.candidateId, session.id),
+      sealed: rows[0].defense,
+    })
+    return text ? (JSON.parse(text) as Defense) : null
   }
 
   async readDiff(reader: Reader, session: CodingSession): Promise<string | null> {

@@ -219,6 +219,12 @@ export function createCodingPeopleRoutes(coding: CodingService, store: CodingSto
     return c.json(await coding.decide(id, c.get('viewer'), decision, note))
   })
 
+  api.post('/sessions/:id/defense', async (c) => {
+    const id = z.uuid().parse(c.req.param('id'))
+    return c.json({
+      defense: await coding.generateDefense(id, viewerReader(c.get('viewer'), 'trial_review')),
+    })
+  })
   api.get('/sessions/:id/recording', async (c) => {
     const id = z.uuid().parse(c.req.param('id'))
     const recording = await coding.recording(id, viewerReader(c.get('viewer'), 'trial_review'))
