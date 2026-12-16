@@ -21,6 +21,7 @@ import {
   MAX_DIFF_CHARS,
   toEvaluation,
 } from './grading.js'
+import type { PrepKit } from './prep.js'
 import { agentToken, type SandboxDriver, SandboxUnavailableError, type TaskRole } from './sandbox.js'
 import type { CheckResult, CodingDecision, CodingSession, CodingStore, ReviewInput } from './store.js'
 
@@ -118,6 +119,7 @@ export type LiveAttempt = AttemptView & {
   aiCutAt: string | null
   extraMinutes: number
   position: number
+  practice: boolean
 }
 
 export class CodingService {
@@ -240,6 +242,8 @@ export class CodingService {
     const challenge = plan.challenges[position] ?? (plan.challenges[0] as Challenge)
     const open = attempts.some((attempt) => OPEN_STATUSES.includes(attempt.status))
     const exhausted = current?.status === 'failed' && failuresAt(attempts, position) >= MAX_ATTEMPTS
+    const prep = await this.practiceChallenge()
+    const practice = (await this.deps.store.practiceOf(trial.id)) ?? null
     return {
       kind: 'coding' as const,
       firstName: trial.candidateName.trim().split(/\s+/)[0] ?? '',
@@ -257,8 +261,19 @@ export class CodingService {
         minutes: plan.minutes,
         titles: plan.challenges.map((item) => item.title),
       },
+      prep: {
+        howWeWork: prep.kit.howWeWork,
+        sections: prep.kit.sections,
+        practiceMinutes: prep.challenge ? prep.kit.practice.minutes : null,
+      },
+      practice: practice ? attemptView(practice) : null,
+      canPractice:
+        this.enabled && prep.challenge !== null && !current && !practice && trial.consentAt !== null,
       attempt: current ? attemptView(current) : null,
-      canStart: this.enabled && (!current || (current.status === 'failed' && !exhausted)),
+      canStart:
+        this.enabled &&
+        !(practice && LIVE_STATUSES.includes(practice.status)) &&
+        (!current || (current.status === 'failed' && !exhausted)),
       finished: !open && (current?.status === 'done' || exhausted),
     }
   }
@@ -300,6 +315,7 @@ export class CodingService {
     trialId: string,
     challenge: Challenge,
     slot: { position: number; deadlineAt: Date; extraMinutes: number },
+    options: { practice?: boolean; budgetUsd?: number } = {},
   ): Promise<CodingSession> {
     const { sandbox, network } = this.deps
     if (!sandbox || !network) throw new SandboxUnavailableError()
@@ -308,8 +324,9 @@ export class CodingService {
       trialId,
       challengeId: challenge.id,
       keyHash: keyHash(key),
-      budgetUsd: challenge.budgetUsd,
+      budgetUsd: options.budgetUsd ?? challenge.budgetUsd,
       startedAt: this.deps.now(),
+      practice: options.practice ?? false,
       ...slot,
     })
     if (!session) throw new RecruitingError('invalid_state', 'an attempt is already open')
@@ -338,6 +355,60 @@ export class CodingService {
     return { ...session, status: 'starting' }
   }
 
+  private async practiceChallenge(): Promise<{ kit: PrepKit; challenge: Challenge | null }> {
+    const kit = await this.deps.store.prepKit()
+    const challenge =
+      kit.practice.enabled && kit.practice.challengeId
+        ? await this.deps.store.challenge(kit.practice.challengeId)
+        : undefined
+    return { kit, challenge: challenge?.status === 'active' ? challenge : null }
+  }
+
+  async startPractice(token: string): Promise<AttemptView> {
+    if (!this.enabled) throw new SandboxUnavailableError()
+    const trial = await this.open(token)
+    if (!trial.consentAt) throw new RecruitingError('invalid_state', 'consent first')
+    const { kit, challenge } = await this.practiceChallenge()
+    if (!challenge) throw new RecruitingError('invalid_state', 'no practice offered')
+    if (
+      (await this.deps.store.sessionsOfTrial(trial.id)).length ||
+      (await this.deps.store.practiceOf(trial.id))
+    )
+      throw new RecruitingError('invalid_state', 'no practice left')
+    const session = await this.launch(
+      trial.id,
+      challenge,
+      {
+        position: 0,
+        deadlineAt: new Date(this.deps.now().getTime() + kit.practice.minutes * 60_000),
+        extraMinutes: 0,
+      },
+      { practice: true, budgetUsd: kit.practice.budgetUsd },
+    )
+    return attemptView(session)
+  }
+
+  async endPractice(token: string): Promise<AttemptView> {
+    const trial = await this.open(token)
+    const practice = await this.deps.store.practiceOf(trial.id)
+    if (!practice || !LIVE_STATUSES.includes(practice.status))
+      throw new RecruitingError('invalid_state', 'no practice running')
+    await this.finishPractice(practice)
+    return attemptView({ ...practice, status: 'done' })
+  }
+
+  private async finishPractice(session: CodingSession): Promise<boolean> {
+    await this.stopTasks(session, ['main'])
+    return this.deps.store.finish(session, {
+      status: 'done',
+      diff: null,
+      checksResult: null,
+      evaluation: null,
+      score: null,
+      error: null,
+    })
+  }
+
   async submit(token: string): Promise<AttemptView> {
     const trial = await this.open(token)
     const current = (await this.deps.store.sessionsOfTrial(trial.id)).at(-1)
@@ -361,7 +432,8 @@ export class CodingService {
 
   async running(token: string): Promise<{ session: CodingSession; agent: AgentClient }> {
     const trial = await this.open(token)
-    const current = (await this.deps.store.sessionsOfTrial(trial.id)).at(-1)
+    const latest = (await this.deps.store.sessionsOfTrial(trial.id)).at(-1)
+    const current = latest?.status === 'running' ? latest : await this.deps.store.practiceOf(trial.id)
     if (current?.status !== 'running' || !current.agentHost) {
       throw new RecruitingError('invalid_state', 'the attempt is not running')
     }
@@ -400,6 +472,10 @@ export class CodingService {
   private async advance(session: CodingSession): Promise<boolean> {
     const now = this.deps.now().getTime()
     if (session.status === 'starting') return this.boot(session, now)
+    if (session.practice) {
+      if (session.status !== 'running' || Date.parse(session.deadlineAt) > now) return false
+      return this.finishPractice(session)
+    }
     if (session.status === 'running') {
       if (Date.parse(session.deadlineAt) > now) {
         const state = await this.sandboxOf().state(session.taskArn ?? '')
@@ -580,6 +656,7 @@ export class CodingService {
       aiCutAt: session.aiCutAt,
       extraMinutes: session.extraMinutes,
       position: session.position,
+      practice: session.practice,
     }
   }
 
