@@ -1,4 +1,4 @@
-import { Info } from '@phosphor-icons/react'
+import { Info, WarningCircle } from '@phosphor-icons/react'
 import { Fragment, useState } from 'react'
 import { interpolate } from '../../i18n/format.js'
 import { Button } from '../../ui/button.js'
@@ -51,8 +51,9 @@ export function emailStepTitle(
   scenarios: EmailBoard['scenarios'] | undefined,
 ): string {
   if (step.email.type === 'plain') return interpolate(text.steps.plainTitle, { subject: step.email.subject })
+  if (!scenarios) return text.steps.baitPending
   const names = step.email.scenarioKeys.map(
-    (key) => scenarios?.find((scenario) => scenario.key === key)?.label ?? key,
+    (key) => scenarios.find((scenario) => scenario.key === key)?.label ?? key,
   )
   return interpolate(text.steps.baitTitle, { names: names.join(', ') })
 }
@@ -70,12 +71,12 @@ export function emailTiming(track: Pick<TrackOverview, 'units'>, stepId: string,
   return interpolate(text.steps.next, { days: plan.gapDays })
 }
 
-function FunnelList({ funnel }: { funnel: Funnel }) {
+function FunnelList({ funnel, logged }: { funnel: Funnel; logged: boolean }) {
   return (
     <dl className="ph-funnel">
       {funnelSteps.map((step) => (
         <div key={step} className={`ph-step ph-${step}`}>
-          <dt>{text.panel.funnel[step]}</dt>
+          <dt>{logged && step === 'sent' ? text.panel.logged : text.panel.funnel[step]}</dt>
           <dd className="e-num">{funnel[step]}</dd>
         </div>
       ))}
@@ -96,7 +97,7 @@ export function EmailsPanel({
   afterLessons: boolean
   onChanged: () => void
 }) {
-  const [confirming, setConfirming] = useState(false)
+  const [confirming, setConfirming] = useState<'start' | 'finish' | null>(null)
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<EmailErrorCode | null>(null)
   const run = async (action: EmailAction) => {
@@ -104,7 +105,7 @@ export function EmailsPanel({
     setProblem(null)
     try {
       await runEmails(trackId, action)
-      setConfirming(false)
+      setConfirming(null)
       onChanged()
     } catch (error) {
       setProblem(errorCode(error))
@@ -137,24 +138,33 @@ export function EmailsPanel({
         ))}
       </p>
       {sending ? (
-        <p className="ph-sending">
-          <Info aria-hidden="true" />
+        <p className={sending.enabled ? 'ph-sending' : 'ph-sending ph-sending-off'}>
+          {sending.enabled ? <Info aria-hidden="true" /> : <WarningCircle aria-hidden="true" />}
           {sendingNote(sending)}
         </p>
       ) : null}
-      {emails.status === 'idle' ? null : <FunnelList funnel={emails.funnel} />}
+      {emails.status === 'idle' ? null : (
+        <FunnelList funnel={emails.funnel} logged={sending !== null && !sending.enabled} />
+      )}
       {confirming ? (
-        <div className="ph-confirm">
-          <p>
-            {interpolate(text.panel.confirmStart, {
-              summary: planSummary(emails.plan, emails.steps, afterLessons),
-            })}
+        <div
+          className="ph-confirm"
+          role="alertdialog"
+          aria-modal="false"
+          aria-labelledby={`emails-ask-${trackId}`}
+        >
+          <p id={`emails-ask-${trackId}`}>
+            {confirming === 'start'
+              ? interpolate(text.panel.confirmStart, {
+                  summary: planSummary(emails.plan, emails.steps, afterLessons),
+                })
+              : text.panel.confirmFinish}
           </p>
           <div className="ph-actions">
-            <Button variant="primary" disabled={busy} onClick={() => void run('start')}>
-              {text.panel.confirmYes}
+            <Button variant="primary" disabled={busy} onClick={() => void run(confirming)}>
+              {confirming === 'start' ? text.panel.confirmYes : text.panel.confirmFinishYes}
             </Button>
-            <Button disabled={busy} onClick={() => setConfirming(false)}>
+            <Button disabled={busy} onClick={() => setConfirming(null)}>
               {text.panel.confirmNo}
             </Button>
           </div>
@@ -166,7 +176,9 @@ export function EmailsPanel({
               key={action}
               variant={action === 'start' ? 'primary' : 'default'}
               disabled={busy}
-              onClick={() => (action === 'start' ? setConfirming(true) : void run(action))}
+              onClick={() =>
+                action === 'start' || action === 'finish' ? setConfirming(action) : void run(action)
+              }
             >
               {text.panel.actions[action]}
             </Button>

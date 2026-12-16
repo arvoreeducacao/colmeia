@@ -30,7 +30,14 @@ import { emailBoardExample, lessonSettingsExample, settingsExample } from './ema
 import { overviewExample } from './example-data.js'
 import { feature } from './feature.js'
 import { initialState, TrackEditor } from './track-editor-page.js'
-import { actionsFor, EmailsPanel, emailTiming, formatMoment, sendingNote } from './track-emails.js'
+import {
+  actionsFor,
+  EmailsPanel,
+  emailStepTitle,
+  emailTiming,
+  formatMoment,
+  sendingNote,
+} from './track-emails.js'
 import { TracksOverview } from './tracks-page.js'
 
 afterEach(() => vi.unstubAllGlobals())
@@ -76,7 +83,13 @@ describe('tracks with e-mail steps', () => {
     expect(html).toContain('>14</dd>')
     expect(html).toContain('próximo envio 16 de dez')
     expect(html).toContain('próxima rodada 15 de mar')
-    expect(html).toContain('O envio está desligado no servidor.')
+    expect(html).toContain('O envio está desligado no servidor: os e-mails desta trilha ficam só registrados')
+    expect(html).toContain('<dt>Registrados</dt>')
+    expect(html).not.toContain('<dt>Enviados</dt>')
+    expect(html).toContain('<span class="lr-cases lr-step-blocked">não sai: falta o remetente</span>')
+    expect(html).toContain(
+      '<small class="lr-step-detail">Isca: Boleto em aberto, Documento para assinar</small>',
+    )
     expect(html).not.toContain('Ver quem concluiu')
     expect(html).toContain('>Pausar</button>')
     expect(overviewSchema.parse(overviewExample)).toHaveLength(4)
@@ -93,6 +106,12 @@ describe('tracks with e-mail steps', () => {
     expect(sendingNote(sending)).toContain('desligado')
     expect(sendingNote({ ...sending, enabled: true, testOnly: true })).toContain('lista de teste')
     expect(sendingNote({ ...sending, enabled: true })).toContain('de verdade')
+    expect(
+      emailStepTitle(
+        { id: 'x', title: '', kind: 'email', email: { type: 'bait', scenarioKeys: ['invoice_due'] } },
+        undefined,
+      ),
+    ).toBe('Isca')
   })
 
   it('offers the next actions for each status of the e-mails', () => {
@@ -196,7 +215,7 @@ describe('track editor', () => {
     expect(html).toContain(
       'Antes de clicar, confira o endereço de quem mandou.\n\nNa dúvida, pergunte ao time de segurança.',
     )
-    expect(html).toContain('O servidor ainda não tem remetente para e-mails simples.')
+    expect(html).toContain('Este passo só sai quando o servidor tiver um remetente para e-mails simples.')
     expect(html).toContain(
       'Cada pessoa recebe 2 e-mails, com 14 dias entre eles, de segunda a sexta, das 9h às 18h.',
     )
