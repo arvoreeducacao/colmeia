@@ -1,28 +1,23 @@
 import {
   ArrowSquareOut,
-  CalendarCheck,
   CaretRight,
-  ChatCircle,
-  Exam,
-  FunnelX,
   MagnifyingGlass,
-  PhoneCall,
   ProhibitInset,
   SlidersHorizontal,
 } from '@phosphor-icons/react'
-import { type ComponentType, type ReactNode, useCallback, useEffect, useId, useState } from 'react'
+import { type ReactNode, useCallback, useEffect, useId, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { ApiError } from '../../api/fetch-json.js'
 import { interpolate, plural } from '../../i18n/format.js'
 import { useSession } from '../../session/session-context.js'
 import { pageTitle } from '../../shell/page-header.js'
-import { AiMarkIcon } from '../../ui/ai.js'
+import { AiMark } from '../../ui/ai.js'
 import { Avatar } from '../../ui/avatar.js'
 import { Button, ButtonLink } from '../../ui/button.js'
 import { EmptyState } from '../../ui/empty-state.js'
 import type { Activity, Decision, OpeningDetail, OpeningStage, StageActor } from './api/schemas.js'
 import { AskAgent } from './ask-agent.js'
-import { daysSince, formatDueDate, formatNumber, formatPay, formatRelativeTime } from './format.js'
+import { daysSince, formatClockOrDay, formatDueDate, formatNumber, formatPay, localDate } from './format.js'
 import { MailboxNotice, MailboxPrompt } from './mailbox.js'
 import { messages } from './messages.js'
 import { AgentMark, ExampleDataTag, LoadError, Loading, useRecruiting } from './recruiting-context.js'
@@ -31,18 +26,7 @@ import { useLoader } from './use-loader.js'
 
 const text = messages.opening
 
-const activityIcons: Record<
-  Activity['kind'],
-  ComponentType<{ className?: string; 'aria-hidden'?: 'true' }>
-> = {
-  call: PhoneCall,
-  schedule: CalendarCheck,
-  filter: FunnelX,
-  search: MagnifyingGlass,
-  message: ChatCircle,
-  grade: Exam,
-  other: AiMarkIcon,
-}
+const refreshMs = 20_000
 
 export function firstName(name: string): string {
   return name.trim().split(/\s+/)[0] ?? name
@@ -85,11 +69,13 @@ export function Actor({ actor }: { actor: StageActor }) {
   )
 }
 
-function Stage({ stage }: { stage: OpeningStage }) {
+function Stage({ stage, changed = false }: { stage: OpeningStage; changed?: boolean }) {
   return (
     <li className={stage.actor.type === 'person' ? 'rc-stage person' : 'rc-stage'}>
       <h3 className="rc-stage-name">{stage.name}</h3>
-      <p className="rc-stage-count e-num">{formatNumber(stage.count)}</p>
+      <p className={changed ? 'rc-stage-count e-num e-flash' : 'rc-stage-count e-num'}>
+        {formatNumber(stage.count)}
+      </p>
       <Actor actor={stage.actor} />
       <p className="rc-stage-now">
         {stage.now.highlight ? <b className="rc-stage-highlight">{stage.now.highlight}</b> : null}
@@ -146,23 +132,51 @@ function DecisionCard({
   )
 }
 
-function ActivityItem({
+export function liveStages(opening: OpeningDetail): OpeningStage[] {
+  return opening.stages.filter((stage) => stage.actor.type === 'agent' && stage.now.highlight !== null)
+}
+
+export function splitByDay(
+  activity: readonly Activity[],
+  now: Date,
+): { today: Activity[]; earlier: Activity[] } {
+  const day = localDate(now)
+  const today = activity.filter((item) => localDate(new Date(item.at)) === day)
+  return { today, earlier: activity.filter((item) => !today.includes(item)) }
+}
+
+export function freshActivity(before: OpeningDetail, after: OpeningDetail): string[] {
+  const seen = new Set(before.activity.map((item) => item.id))
+  return after.activity.filter((item) => !seen.has(item.id)).map((item) => item.id)
+}
+
+export function changedStages(before: OpeningDetail, after: OpeningDetail): string[] {
+  const counts = new Map(before.stages.map((stage) => [stage.id, stage.count]))
+  return after.stages
+    .filter((stage) => counts.has(stage.id) && counts.get(stage.id) !== stage.count)
+    .map((s) => s.id)
+}
+
+function RailEvent({
   activity,
   now,
+  fresh,
   busy,
   onUndo,
 }: {
   activity: Activity
   now: Date
+  fresh: boolean
   busy: boolean
   onUndo: (activity: Activity) => void
 }) {
-  const IconComponent = activityIcons[activity.kind]
   return (
-    <li className="rc-event">
-      <IconComponent className="rc-event-icon" aria-hidden="true" />
-      <p>
-        {activity.summary}
+    <li className={fresh ? 'rc-ev e-enter e-fresh' : 'rc-ev'}>
+      <time className="rc-ev-time" dateTime={activity.at}>
+        {formatClockOrDay(activity.at, now)}
+      </time>
+      <div className="rc-ev-text">
+        <p>{activity.summary}</p>
         {activity.undoable ? (
           <button
             type="button"
@@ -174,11 +188,86 @@ function ActivityItem({
             {text.undo}
           </button>
         ) : null}
-      </p>
-      <time className="rc-event-time" dateTime={activity.at}>
-        {formatRelativeTime(activity.at, now)}
-      </time>
+      </div>
     </li>
+  )
+}
+
+export function AgentRail({
+  opening,
+  now,
+  fresh = [],
+  busy = false,
+  onUndo,
+  onAsk,
+}: {
+  opening: OpeningDetail
+  now: Date
+  fresh?: readonly string[]
+  busy?: boolean
+  onUndo: (activity: Activity) => void
+  onAsk: (text: string) => Promise<void>
+}) {
+  const headingId = useId()
+  const live = liveStages(opening)
+  const { today, earlier } = splitByDay(opening.activity, now)
+  const groups = [
+    { key: 'today', label: text.rail.today, items: today },
+    { key: 'earlier', label: text.rail.earlier, items: earlier },
+  ].filter((group) => group.items.length > 0)
+  return (
+    <aside className="rc-rail" aria-labelledby={headingId}>
+      <header className="rc-rail-head">
+        <AiMark size="lg" state={live.length > 0 ? 'working' : 'idle'} />
+        <h2 id={headingId}>{text.agentFeed}</h2>
+        <span className="rc-rail-count e-num">{plural(today.length, text.rail.actionsToday)}</span>
+      </header>
+      <div className="rc-rail-body">
+        {live.length > 0 ? (
+          <section aria-label={text.rail.now}>
+            <h3 className="rc-rail-label">{text.rail.now}</h3>
+            <ul className="rc-rail-now">
+              {live.map((stage) => (
+                <li key={stage.id} className="rc-rail-task">
+                  <AiMark state="working" />
+                  <div>
+                    <p className="rc-rail-task-title">
+                      <span className="e-ai-shimmer">{stage.now.highlight}</span>
+                    </p>
+                    <p className="rc-rail-task-sub">
+                      {stage.actor.type === 'agent'
+                        ? `${messages.agentActions[stage.actor.action]} · ${stage.name}`
+                        : stage.name}
+                    </p>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ) : null}
+        {groups.length === 0 ? <p className="e-muted">{text.agentFeedEmpty}</p> : null}
+        {groups.map((group) => (
+          <section key={group.key} aria-label={group.label}>
+            <h3 className="rc-rail-label">{group.label}</h3>
+            <ul className="rc-rail-feed">
+              {group.items.map((activity) => (
+                <RailEvent
+                  key={activity.id}
+                  activity={activity}
+                  now={now}
+                  fresh={fresh.includes(activity.id)}
+                  busy={busy}
+                  onUndo={onUndo}
+                />
+              ))}
+            </ul>
+          </section>
+        ))}
+      </div>
+      <div className="rc-rail-ask">
+        <AskAgent label={text.ask} placeholder={text.askPlaceholder} sent={text.askSent} onAsk={onAsk} />
+      </div>
+    </aside>
   )
 }
 
@@ -189,6 +278,8 @@ export function OpeningView({
   failed = false,
   showRejections = false,
   notice,
+  fresh = [],
+  changed = [],
   onDecide,
   onUndo,
   onAsk,
@@ -199,6 +290,8 @@ export function OpeningView({
   failed?: boolean
   showRejections?: boolean
   notice?: ReactNode
+  fresh?: readonly string[]
+  changed?: readonly string[]
   onDecide: (decision: Decision, optionId: string) => void
   onUndo: (activity: Activity) => void
   onAsk: (text: string) => Promise<void>
@@ -247,100 +340,89 @@ export function OpeningView({
           </ButtonLink>
         </div>
       </header>
-      <div className="rc-hero">
-        <div>
-          <h1 className="e-h1">{opening.title}</h1>
-          <p className="rc-hero-meta">
-            <Avatar name={opening.manager.name} size="sm" />
-            <span className="rc-hero-meta-text">{meta.join(' · ')}</span>
-          </p>
-        </div>
-        <section className="rc-target" aria-label={text.goalLabel}>
-          <p>
-            {goal.dueDate ? interpolate(text.goalDue, { date: formatDueDate(goal.dueDate) }) : text.goalNoDue}
-            <b className="rc-target-progress">
-              {interpolate(text.goalProgress, {
-                reached: goal.reached,
-                target: goal.target,
-                owner: firstName(goal.owner.name),
-              })}
-            </b>
-          </p>
-          <ul className="rc-slots">
-            {goal.candidates.map((candidate) => (
-              <li key={candidate.applicationId}>
-                <Link
-                  to={`/openings/${opening.id}/applications/${candidate.applicationId}`}
-                  title={candidate.name}
-                  className="rc-slot-link"
-                >
-                  <Avatar name={candidate.name} />
-                  <span className="e-visually-hidden">{candidate.name}</span>
-                </Link>
-              </li>
-            ))}
-            {Array.from({ length: emptySlots }, (_, index) => {
-              const position = goal.candidates.length + index + 1
-              return (
-                <li key={`slot-${position}`} className="rc-slot-empty">
-                  <span aria-hidden="true">{position}</span>
-                  <span className="e-visually-hidden">{interpolate(text.emptySlot, { position })}</span>
-                </li>
-              )
-            })}
-          </ul>
-        </section>
-      </div>
-      <div className="e-body rc-opening">
-        {notice}
-        <ol className="rc-stages" aria-label={text.stagesLabel}>
-          {opening.stages.map((stage) => (
-            <Stage key={stage.id} stage={stage} />
-          ))}
-        </ol>
-        <p className="rc-exits">
-          {exitsLine(opening.exits).map((part, index) => (
-            <span key={part}>
-              {index > 0 ? <span aria-hidden="true"> · </span> : null}
-              {part}
-            </span>
-          ))}
-        </p>
-        {failed ? (
-          <p className="rc-error" role="alert">
-            {messages.actionFailed}
-          </p>
-        ) : null}
-        <div className="rc-cols">
-          <section aria-labelledby="rc-with-you">
-            <h2 id="rc-with-you" className="rc-h">
-              {text.withYou} <span className="rc-h-count e-muted e-num">{opening.decisions.length}</span>
-            </h2>
-            {opening.decisions.length === 0 ? (
-              <p className="e-muted">{text.withYouEmpty}</p>
-            ) : (
-              opening.decisions.map((decision) => (
-                <DecisionCard key={decision.id} decision={decision} busy={busy} onDecide={onDecide} />
-              ))
-            )}
-          </section>
-          <section aria-labelledby="rc-agent-feed">
-            <h2 id="rc-agent-feed" className="rc-h">
-              <AgentMark />
-              {text.agentFeed}
-            </h2>
-            {opening.activity.length === 0 ? (
-              <p className="e-muted">{text.agentFeedEmpty}</p>
-            ) : (
-              <ul className="rc-feed">
-                {opening.activity.map((activity) => (
-                  <ActivityItem key={activity.id} activity={activity} now={now} busy={busy} onUndo={onUndo} />
+      <div className="rc-opening-grid">
+        <div className="rc-opening-main">
+          <div className="rc-hero">
+            <div>
+              <h1 className="e-h1">{opening.title}</h1>
+              <p className="rc-hero-meta">
+                <Avatar name={opening.manager.name} size="sm" />
+                <span className="rc-hero-meta-text">{meta.join(' · ')}</span>
+              </p>
+            </div>
+            <section className="rc-target" aria-label={text.goalLabel}>
+              <p>
+                {goal.dueDate
+                  ? interpolate(text.goalDue, { date: formatDueDate(goal.dueDate) })
+                  : text.goalNoDue}
+                <b className="rc-target-progress">
+                  {interpolate(text.goalProgress, {
+                    reached: goal.reached,
+                    target: goal.target,
+                    owner: firstName(goal.owner.name),
+                  })}
+                </b>
+              </p>
+              <ul className="rc-slots">
+                {goal.candidates.map((candidate) => (
+                  <li key={candidate.applicationId}>
+                    <Link
+                      to={`/openings/${opening.id}/applications/${candidate.applicationId}`}
+                      title={candidate.name}
+                      className="rc-slot-link"
+                    >
+                      <Avatar name={candidate.name} />
+                      <span className="e-visually-hidden">{candidate.name}</span>
+                    </Link>
+                  </li>
                 ))}
+                {Array.from({ length: emptySlots }, (_, index) => {
+                  const position = goal.candidates.length + index + 1
+                  return (
+                    <li key={`slot-${position}`} className="rc-slot-empty">
+                      <span aria-hidden="true">{position}</span>
+                      <span className="e-visually-hidden">{interpolate(text.emptySlot, { position })}</span>
+                    </li>
+                  )
+                })}
               </ul>
-            )}
-            <AskAgent label={text.ask} placeholder={text.askPlaceholder} sent={text.askSent} onAsk={onAsk} />
-          </section>
+            </section>
+          </div>
+          <div className="e-body rc-opening">
+            {notice}
+            <ol className="rc-stages" aria-label={text.stagesLabel}>
+              {opening.stages.map((stage) => (
+                <Stage key={stage.id} stage={stage} changed={changed.includes(stage.id)} />
+              ))}
+            </ol>
+            <p className="rc-exits">
+              {exitsLine(opening.exits).map((part, index) => (
+                <span key={part}>
+                  {index > 0 ? <span aria-hidden="true"> · </span> : null}
+                  {part}
+                </span>
+              ))}
+            </p>
+            {failed ? (
+              <p className="rc-error" role="alert">
+                {messages.actionFailed}
+              </p>
+            ) : null}
+            <section className="rc-with-you" aria-labelledby="rc-with-you">
+              <h2 id="rc-with-you" className="rc-h">
+                {text.withYou} <span className="rc-h-count e-muted e-num">{opening.decisions.length}</span>
+              </h2>
+              {opening.decisions.length === 0 ? (
+                <p className="e-muted">{text.withYouEmpty}</p>
+              ) : (
+                opening.decisions.map((decision) => (
+                  <DecisionCard key={decision.id} decision={decision} busy={busy} onDecide={onDecide} />
+                ))
+              )}
+            </section>
+          </div>
         </div>
+        <AgentRail opening={opening} now={now} fresh={fresh} busy={busy} onUndo={onUndo} onAsk={onAsk} />
       </div>
     </>
   )
@@ -367,7 +449,30 @@ export function OpeningPage() {
   const { state, reload, replace } = useLoader(load)
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState(false)
+  const [fresh, setFresh] = useState<string[]>([])
+  const [changed, setChanged] = useState<string[]>([])
   const title = state.status === 'ready' ? state.data.title : messages.openings.title
+  const current = useRef<OpeningDetail | null>(null)
+  current.current = state.status === 'ready' ? state.data : null
+  const quiet = useRef(true)
+  quiet.current = !busy
+
+  useEffect(() => {
+    const id = setInterval(() => {
+      const before = current.current
+      if (!before || !quiet.current || document.visibilityState !== 'visible') return
+      client.getOpening(openingId).then(
+        (after) => {
+          if (current.current !== before) return
+          setFresh(freshActivity(before, after))
+          setChanged(changedStages(before, after))
+          replace(after)
+        },
+        () => {},
+      )
+    }, refreshMs)
+    return () => clearInterval(id)
+  }, [client, openingId, replace])
 
   useEffect(() => {
     document.title = pageTitle(title)
@@ -402,6 +507,8 @@ export function OpeningPage() {
       busy={busy}
       failed={failed}
       showRejections={canReviewRejections(session.roles)}
+      fresh={fresh}
+      changed={changed}
       notice={
         <>
           <MailboxNotice />
