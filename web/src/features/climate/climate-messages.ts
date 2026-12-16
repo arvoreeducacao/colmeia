@@ -51,10 +51,11 @@ export const climateMessages = {
     working: 'Um instante…',
     openConfirm: 'Abrir a pesquisa agora?',
     openText:
-      'O agente convida todo mundo do público e começa a perguntar no Slack em {date}. Depois de aberta, a pesquisa não muda mais.',
+      'A IA convida todo mundo do público e começa a perguntar no Slack em {date}. Depois de aberta, a pesquisa não muda mais.',
     closeConfirm: 'Fechar a pesquisa agora?',
     closeText:
-      'Quem ainda não respondeu não consegue mais responder, e as respostas pela metade entram no resultado sem o nome. O agente lê os temas e manda o link do resultado para quem criou a pesquisa. Depois de fechada, a pesquisa não abre de novo.',
+      'Quem não respondeu não consegue mais responder. As respostas pela metade entram sem o nome. A pesquisa não abre de novo.',
+    closeAside: 'A IA lê os temas e manda o link do resultado para quem criou a pesquisa.',
     removeConfirm: 'Excluir este rascunho?',
     removeText: 'O rascunho some. Ninguém foi convidado ainda.',
     failure: {
