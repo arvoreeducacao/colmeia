@@ -223,7 +223,7 @@
 }
 
 .tp-board::placeholder {
-  color: var(--faint);
+  color: var(--muted);
 }
 
 .tp-docs {
@@ -371,7 +371,7 @@
 }
 
 .st-edit svg {
-  color: var(--faint);
+  color: var(--muted);
   font-size: 13px;
 }
 
