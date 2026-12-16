@@ -136,6 +136,13 @@ export type CodingOverview = {
   consented: boolean
   challenge: { title: string; brief: string; durationMinutes: number }
   set: { position: number; total: number; minutes: number; titles: string[] }
+  prep: {
+    howWeWork: string
+    sections: { title: string; body: string; links: { title: string; url: string; why: string }[] }[]
+    practice: { minutes: number; title: string; brief: string } | null
+  }
+  practice: CodingAttempt | null
+  canPractice: boolean
   attempt: CodingAttempt | null
   canStart: boolean
   finished: boolean
@@ -163,6 +170,10 @@ export const codingApi = {
     codingRequest<{ consented: true }>(token, '/consent', { method: 'POST', body: '{}' }),
   start: (token: string) =>
     codingRequest<{ attempt: CodingAttempt }>(token, '/start', { method: 'POST', body: '{}' }),
+  practice: (token: string) =>
+    codingRequest<{ attempt: CodingAttempt }>(token, '/practice', { method: 'POST', body: '{}' }),
+  endPractice: (token: string) =>
+    codingRequest<{ attempt: CodingAttempt }>(token, '/practice/end', { method: 'POST', body: '{}' }),
   submit: (token: string) =>
     codingRequest<{ attempt: CodingAttempt }>(token, '/submit', { method: 'POST', body: '{}' }),
   files: (token: string) => codingRequest<{ files: WorkspaceFile[] }>(token, '/files'),

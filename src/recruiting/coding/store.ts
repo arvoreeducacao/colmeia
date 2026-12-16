@@ -4,6 +4,7 @@ import type { Reader } from '../../security/audit.js'
 import type { FieldVault, SealedRef } from '../../security/vault.js'
 import type { Challenge, ChallengeCheckReport, ChallengeInput, ChallengeStatus } from './challenge.js'
 import type { Defense } from './defense.js'
+import { DEFAULT_PREP_KIT, type PrepKit, prepKitSchema } from './prep.js'
 
 export type SessionStatus = 'starting' | 'running' | 'grading' | 'done' | 'failed'
 
@@ -40,6 +41,7 @@ export type CodingSession = {
   aiCutAt: string | null
   extraMinutes: number
   position: number
+  practice: boolean
   decision: CodingDecision | null
   decidedBy: string | null
   decidedAt: string | null
@@ -129,6 +131,7 @@ type SessionRow = {
   ai_cut_at: Date | null
   extra_minutes: number
   position: number
+  practice: boolean
   decision: CodingDecision | null
   decided_by: string | null
   decided_at: Date | null
@@ -181,6 +184,7 @@ function sessionFromRow(row: SessionRow): CodingSession {
     aiCutAt: iso(row.ai_cut_at),
     extraMinutes: row.extra_minutes,
     position: row.position,
+    practice: row.practice,
     decision: row.decision,
     decidedBy: row.decided_by,
     decidedAt: iso(row.decided_at),
@@ -355,12 +359,14 @@ export class CodingStore {
     deadlineAt: Date
     position?: number
     extraMinutes?: number
+    practice?: boolean
   }): Promise<CodingSession | undefined> {
     const id = randomUUID()
     const { rowCount } = await this.pool.query(
       `INSERT INTO recruiting_coding_sessions
-        (id, trial_id, challenge_id, status, gateway_key_hash, budget_usd, started_at, deadline_at, position, extra_minutes)
-       VALUES ($1, $2, $3, 'starting', $4, $5, $6, $7, $8, $9)
+        (id, trial_id, challenge_id, status, gateway_key_hash, budget_usd, started_at, deadline_at, position, extra_minutes,
+         practice)
+       VALUES ($1, $2, $3, 'starting', $4, $5, $6, $7, $8, $9, $10)
        ON CONFLICT DO NOTHING`,
       [
         id,
@@ -372,6 +378,7 @@ export class CodingStore {
         input.deadlineAt,
         input.position ?? 0,
         input.extraMinutes ?? 0,
+        input.practice ?? false,
       ],
     )
     if (!rowCount) return undefined
@@ -392,10 +399,34 @@ export class CodingStore {
 
   async sessionsOfTrial(trialId: string): Promise<CodingSession[]> {
     const { rows } = await this.pool.query<SessionRow>(
-      `${SESSION_SELECT} WHERE s.trial_id = $1 ORDER BY s.started_at, s.position, s.id`,
+      `${SESSION_SELECT} WHERE s.trial_id = $1 AND NOT s.practice ORDER BY s.started_at, s.position, s.id`,
       [trialId],
     )
     return rows.map(sessionFromRow)
+  }
+
+  async practiceOf(trialId: string): Promise<CodingSession | undefined> {
+    const { rows } = await this.pool.query<SessionRow>(
+      `${SESSION_SELECT} WHERE s.trial_id = $1 AND s.practice ORDER BY s.started_at DESC, s.id LIMIT 1`,
+      [trialId],
+    )
+    return rows[0] ? sessionFromRow(rows[0]) : undefined
+  }
+
+  async prepKit(): Promise<PrepKit> {
+    const { rows } = await this.pool.query<{ kit: PrepKit }>(
+      "SELECT kit FROM recruiting_prep_kits WHERE id = 'default'",
+    )
+    return rows[0] ? prepKitSchema.parse(rows[0].kit) : DEFAULT_PREP_KIT
+  }
+
+  async savePrepKit(kit: PrepKit, personId: string): Promise<PrepKit> {
+    await this.pool.query(
+      `INSERT INTO recruiting_prep_kits (id, kit, updated_by) VALUES ('default', $1, $2)
+       ON CONFLICT (id) DO UPDATE SET kit = EXCLUDED.kit, updated_by = EXCLUDED.updated_by, updated_at = now()`,
+      [JSON.stringify(kit), personId],
+    )
+    return kit
   }
 
   async activeSessions(): Promise<CodingSession[]> {

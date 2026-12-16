@@ -46,6 +46,84 @@ function Brief({ text }: { text: string }) {
   )
 }
 
+function Prep({
+  overview,
+  token,
+  onPractice,
+}: {
+  overview: CodingOverview
+  token: string
+  onPractice: () => Promise<void>
+}) {
+  const [sending, setSending] = useState(false)
+  const [failure, setFailure] = useState<string | null>(null)
+  const { prep } = overview
+  if (!prep.howWeWork && !prep.sections.length && !prep.practice) return null
+  const done = overview.practice?.status === 'done'
+  return (
+    <section className="c-card">
+      <h2>Prepare-se</h2>
+      {prep.howWeWork ? <Brief text={prep.howWeWork} /> : null}
+      {prep.sections.map((section) => (
+        <div key={section.title}>
+          <h3>{section.title}</h3>
+          {section.body ? <Brief text={section.body} /> : null}
+          {section.links.length ? (
+            <ul className="c-rules">
+              {section.links.map((link) => (
+                <li key={link.url}>
+                  <a href={link.url} target="_blank" rel="noreferrer noopener">
+                    {link.title}
+                  </a>
+                  {link.why ? ` · ${link.why}` : ''}
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </div>
+      ))}
+      {prep.practice ? (
+        <>
+          <h3>Treino</h3>
+          <p className="c-muted">
+            {done
+              ? 'Você já fez o treino. Quando quiser, comece a entrevista abaixo.'
+              : `Antes da entrevista, você pode treinar por ${prep.practice.minutes} minutos no mesmo ambiente, com ${prep.practice.title}. O treino não conta para a avaliação e vale uma vez.`}
+          </p>
+          {failure ? (
+            <p className="c-alert" role="alert">
+              {failure}
+            </p>
+          ) : null}
+          {overview.canPractice || (!overview.consented && !done && !overview.attempt) ? (
+            <div className="c-actions">
+              <button
+                type="button"
+                className="e-btn"
+                disabled={sending}
+                onClick={async () => {
+                  setSending(true)
+                  setFailure(null)
+                  try {
+                    if (!overview.consented) await codingApi.consent(token)
+                    await onPractice()
+                  } catch (error) {
+                    setFailure(failureOf(error))
+                  }
+                  setSending(false)
+                }}
+              >
+                <Play size={16} />
+                {sending ? 'Abrindo…' : overview.consented ? 'Treinar agora' : 'Concordo e quero treinar'}
+              </button>
+            </div>
+          ) : null}
+        </>
+      ) : null}
+    </section>
+  )
+}
+
 function Intro({
   overview,
   onStart,
@@ -287,12 +365,16 @@ function Workspace({
   token,
   overview,
   onSubmit,
+  practice = false,
 }: {
   token: string
   overview: CodingOverview
   onSubmit: () => Promise<void>
+  practice?: boolean
 }) {
-  const attempt = overview.attempt
+  const attempt = practice ? overview.practice : overview.attempt
+  const title = practice ? (overview.prep.practice?.title ?? 'Treino') : overview.challenge.title
+  const brief = practice ? (overview.prep.practice?.brief ?? '') : overview.challenge.brief
   const [confirming, setConfirming] = useState(false)
   const [sending, setSending] = useState(false)
   const [failure, setFailure] = useState<string | null>(null)
@@ -304,11 +386,13 @@ function Workspace({
       <header className="c-work-head">
         <div>
           <p className="c-eyebrow">
-            {overview.set.total > 1
-              ? `${overview.openingTitle} · ${setPlace(overview.set.position, overview.set.total)}`
-              : overview.openingTitle}
+            {practice
+              ? 'Treino · não conta para a avaliação'
+              : overview.set.total > 1
+                ? `${overview.openingTitle} · ${setPlace(overview.set.position, overview.set.total)}`
+                : overview.openingTitle}
           </p>
-          <h1>{overview.challenge.title}</h1>
+          <h1>{title}</h1>
         </div>
         <div className="c-work-meta">
           <Countdown deadlineAt={attempt.deadlineAt} />
@@ -348,21 +432,29 @@ function Workspace({
                 }}
               >
                 <PaperPlaneTilt size={16} />
-                {sending ? 'Entregando…' : 'Confirmar a entrega'}
+                {sending
+                  ? practice
+                    ? 'Encerrando…'
+                    : 'Entregando…'
+                  : practice
+                    ? 'Encerrar o treino'
+                    : 'Confirmar a entrega'}
               </button>
             </>
           ) : (
             <button type="button" className="e-btn e-btn-primary" onClick={() => setConfirming(true)}>
-              <PaperPlaneTilt size={16} /> Entregar
+              <PaperPlaneTilt size={16} /> {practice ? 'Encerrar treino' : 'Entregar'}
             </button>
           )}
         </div>
       </header>
       {confirming ? (
         <p className="c-note" role="status">
-          {overview.set.position + 1 < overview.set.total
-            ? `Depois de entregar, este desafio fecha e não dá para voltar a ele. O próximo, ${overview.set.titles[overview.set.position + 1]}, abre em seguida. Salve os arquivos abertos antes.`
-            : 'Depois de entregar, o ambiente fecha e não dá para mudar mais nada. Salve os arquivos abertos antes.'}
+          {practice
+            ? 'O treino fecha e o ambiente é apagado. Depois você começa a entrevista de verdade quando quiser.'
+            : overview.set.position + 1 < overview.set.total
+              ? `Depois de entregar, este desafio fecha e não dá para voltar a ele. O próximo, ${overview.set.titles[overview.set.position + 1]}, abre em seguida. Salve os arquivos abertos antes.`
+              : 'Depois de entregar, o ambiente fecha e não dá para mudar mais nada. Salve os arquivos abertos antes.'}
         </p>
       ) : null}
       {failure ? (
@@ -376,7 +468,7 @@ function Workspace({
           tempo.
         </p>
       ) : null}
-      {briefOpen ? <Brief text={overview.challenge.brief} /> : null}
+      {briefOpen ? <Brief text={brief} /> : null}
       <div className="c-work-grid">
         <Editor token={token} />
         <CodingTerminal token={token} active />
@@ -402,12 +494,14 @@ export function CodingPage({ token }: { token: string }) {
 
   const overview = load.state === 'ready' ? load.overview : null
   const status = overview?.attempt?.status
-  const waiting = status === 'starting' || status === 'grading'
+  const practiceStatus = overview?.practice?.status
+  const waiting = status === 'starting' || status === 'grading' || practiceStatus === 'starting'
+  const live = status === 'running' || practiceStatus === 'running'
   useEffect(() => {
-    if (!waiting && status !== 'running') return
+    if (!waiting && !live) return
     const timer = setInterval(() => void refresh(), waiting ? 3000 : 15_000)
     return () => clearInterval(timer)
-  }, [refresh, waiting, status])
+  }, [refresh, waiting, live])
 
   if (load.state === 'loading') {
     return (
@@ -429,6 +523,22 @@ export function CodingPage({ token }: { token: string }) {
               : 'Confira a internet e recarregue a página.'}
           </p>
         </section>
+      </Shell>
+    )
+  }
+
+  if (practiceStatus === 'running' && !status) {
+    return (
+      <Shell wide>
+        <Workspace
+          token={token}
+          overview={overview}
+          practice
+          onSubmit={async () => {
+            await codingApi.endPractice(token)
+            await refresh()
+          }}
+        />
       </Shell>
     )
   }
@@ -469,6 +579,13 @@ export function CodingPage({ token }: { token: string }) {
             Estamos rodando os testes e avaliando. Pode fechar esta página: o time te avisa do próximo passo.
           </p>
         </section>
+      ) : practiceStatus === 'starting' && !status ? (
+        <section className="c-card">
+          <h2>Preparando o treino</h2>
+          <p className="c-muted" aria-live="polite" aria-busy="true">
+            Isso leva até dois minutos. O tempo do treino só começa a contar quando o ambiente abrir.
+          </p>
+        </section>
       ) : status === 'starting' ? (
         <section className="c-card">
           <h2>
@@ -483,14 +600,24 @@ export function CodingPage({ token }: { token: string }) {
           </p>
         </section>
       ) : overview.canStart ? (
-        <Intro
-          overview={overview}
-          token={token}
-          onStart={async () => {
-            await codingApi.start(token)
-            await refresh()
-          }}
-        />
+        <>
+          <Prep
+            overview={overview}
+            token={token}
+            onPractice={async () => {
+              await codingApi.practice(token)
+              await refresh()
+            }}
+          />
+          <Intro
+            overview={overview}
+            token={token}
+            onStart={async () => {
+              await codingApi.start(token)
+              await refresh()
+            }}
+          />
+        </>
       ) : (
         <section className="c-card">
           <h2>Esta etapa não pode começar agora</h2>
