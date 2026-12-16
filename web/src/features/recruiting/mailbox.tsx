@@ -4,7 +4,6 @@ import { useSearchParams } from 'react-router'
 import { interpolate } from '../../i18n/format.js'
 import { useSession } from '../../session/session-context.js'
 import { Button } from '../../ui/button.js'
-import { Skeleton } from '../../ui/skeleton.js'
 import type { RecruitingClient } from './api/client.js'
 import { type Mailbox, type MailboxResult, mailboxResults, type OpeningDetail } from './api/schemas.js'
 import { formatRelativeTime } from './format.js'
@@ -190,22 +189,32 @@ export function MailboxCardView({
   )
 }
 
+export function MailboxCardLoading() {
+  return (
+    <section className="rc-setup-section">
+      <header className="rc-setup-head">
+        <h2>{text.title}</h2>
+        <p className="rc-setup-sub">{text.sub}</p>
+      </header>
+      <div className="rc-box rc-mailbox" role="status" aria-busy="true">
+        <span className="e-visually-hidden">{messages.loading}</span>
+        <span className="rc-mailbox-line" aria-hidden="true">
+          <EnvelopeSimple className="rc-mailbox-icon" />
+          <i className="sk-bone rc-bone-mailbox" />
+        </span>
+        <i className="sk-bone rc-bone-button" aria-hidden="true" />
+      </div>
+    </section>
+  )
+}
+
 export function MailboxSettings() {
   const { client } = useRecruiting()
   const load = useCallback(() => client.getMailbox(), [client])
   const { state, reload, replace } = useLoader(load)
   const [notice, setNotice] = useState('')
 
-  if (state.status === 'loading') {
-    return (
-      <section className="rc-setup-section">
-        <header className="rc-setup-head">
-          <h2>{text.title}</h2>
-        </header>
-        <Skeleton shape="form" rows={1} label={messages.loading} />
-      </section>
-    )
-  }
+  if (state.status === 'loading') return <MailboxCardLoading />
   if (state.status === 'error') {
     return (
       <section className="rc-setup-section">

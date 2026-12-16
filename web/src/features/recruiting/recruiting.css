@@ -1118,6 +1118,7 @@
   grid-template-columns: minmax(0, 1fr) 330px;
   flex: 1;
   min-height: 0;
+  overflow: auto;
 }
 
 .rc-setup-main {
@@ -1436,10 +1437,15 @@
 
   .rc-setup {
     grid-template-columns: minmax(0, 1fr);
+    overflow: visible;
   }
 
   .rc-setup-main {
     padding: 16px;
+  }
+
+  .rc-trial-field {
+    flex-basis: 100%;
   }
 
   .rc-setup-side {
@@ -1613,6 +1619,86 @@
   align-self: flex-start;
   font-size: 12.5px;
   color: var(--anil);
+}
+
+.rc-guidance-bones {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.rc-bone-textarea {
+  height: 121px;
+  border-radius: 8px;
+}
+
+.rc-bone-hint {
+  width: 55%;
+  height: 8px;
+  margin: 4px 0 5px;
+}
+
+.rc-bone-button {
+  width: 60px;
+  height: 28px;
+  border-radius: 6px;
+}
+
+.rc-bone-text {
+  height: 9px;
+}
+
+.rc-bone-text.short {
+  width: 60%;
+}
+
+.rc-guidance-bones .rc-bone-text {
+  margin: 6px 0;
+}
+
+.rc-bone-mailbox {
+  width: 70%;
+  margin-top: 5px;
+}
+
+.rc-bone-crumb {
+  width: 80px;
+}
+
+.rc-bone-draft {
+  align-self: center;
+  width: 110px;
+}
+
+.rc-bone-box-title {
+  width: 40%;
+  margin: 2px 0;
+}
+
+.rc-setup-loading .rc-bone-order {
+  width: 22px;
+  height: 22px;
+}
+
+.rc-setup-loading .rc-bone-title {
+  width: 70%;
+  height: 11px;
+  margin: 3px 0 8px;
+}
+
+.rc-setup-loading .rc-bone-meta {
+  width: 50%;
+  height: 8px;
+}
+
+.rc-setup-loading .rc-bone-actor {
+  width: 64px;
+}
+
+.rc-setup-loading .rc-bone-select {
+  max-width: 192px;
+  height: 32px;
+  border-radius: 7px;
 }
 
 @media (max-width: 900px) {
