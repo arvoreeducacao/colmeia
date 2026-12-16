@@ -500,11 +500,13 @@ describe('opening requests', () => {
     const opening = await createHttpRecruitingClient(fetchFn).requestOpening(
       'Preciso de mais um SDR júnior no time.',
     )
-    expect(opening).toEqual({
+    expect(opening).toMatchObject({
       id: requested.id,
       title: 'SDR Júnior',
       status: 'intake',
       questions: requested.questions,
+      answers: [],
+      draft: null,
     })
     expect(fetchFn).toHaveBeenCalledWith(
       '/api/recruiting/requests',
@@ -528,7 +530,10 @@ describe('opening requests', () => {
     const mock = createMockRecruitingClient({ now: () => now })
     const before = await mock.listOpenings('draft')
     const opening = await mock.requestOpening('  Preciso de mais um SDR júnior no time.  ')
-    expect(opening).toMatchObject({ status: 'intake', questions: [{ id: 'onsite' }] })
+    expect(opening).toMatchObject({
+      status: 'intake',
+      questions: [{ id: 'workplace', suggestion: { option: 0 } }, { id: 'english' }],
+    })
     expect(mock.openingRequests).toEqual(['Preciso de mais um SDR júnior no time.'])
     const after = await mock.listOpenings('draft')
     expect(after.counts.draft).toBe(before.counts.draft + 1)
@@ -536,9 +541,40 @@ describe('opening requests', () => {
     const detail = await mock.getOpening(opening.id)
     expect(detail.status).toBe('draft')
     const [question] = detail.decisions
-    expect(question?.title).toBe('Quantos dias no escritório?')
+    expect(question?.title).toBe('A pessoa trabalha de onde?')
     await mock.decide(question?.id as string, '1')
-    expect((await mock.getOpening(opening.id)).decisions).toEqual([])
+    expect((await mock.getOpening(opening.id)).decisions).toHaveLength(1)
     await expect(mock.requestOpening('oi')).rejects.toMatchObject({ status: 400 })
+  })
+
+  it('posts the answers and reads the opening back', async () => {
+    const fetchFn = vi.fn(async () => jsonResponse({ opening: requested }))
+    await createHttpRecruitingClient(fetchFn).answerIntake(requested.id, [
+      { questionId: 'onsite', answer: '3' },
+    ])
+    expect(fetchFn).toHaveBeenCalledWith(
+      `/api/recruiting/openings/${requested.id}/answers`,
+      expect.objectContaining({
+        method: 'POST',
+        body: JSON.stringify({ answers: [{ questionId: 'onsite', answer: '3' }] }),
+      }),
+    )
+  })
+
+  it('drafts the example opening once every question has an answer', async () => {
+    const mock = createMockRecruitingClient({ now: () => now })
+    const opening = await mock.requestOpening('Mais um SDR júnior no Nordeste')
+    const half = await mock.answerIntake(opening.id, [{ questionId: 'workplace', answer: 'Remoto' }])
+    expect(half).toMatchObject({ status: 'intake', draft: null, answers: [{ questionId: 'workplace' }] })
+    expect((await mock.getOpening(opening.id)).decisions).toHaveLength(1)
+    const done = await mock.answerIntake(opening.id, [{ questionId: 'english', answer: 'Não pede' }])
+    expect(done.status).toBe('awaiting_approval')
+    expect(done.draft?.pay).toMatchObject({ min: 3900, max: 4700 })
+    await expect(
+      mock.answerIntake(opening.id, [{ questionId: 'english', answer: 'Fluente' }]),
+    ).rejects.toMatchObject({ status: 409 })
+    await expect(mock.answerIntake(opening.id, [{ questionId: 'x', answer: 'y' }])).rejects.toMatchObject({
+      status: 409,
+    })
   })
 })

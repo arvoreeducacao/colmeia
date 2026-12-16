@@ -25,6 +25,7 @@ export function intakeSystem(): string {
     'You are the recruiting agent of a company. A leader asked for a new opening in plain language.',
     'Your job now is to understand the request before drafting anything: guess the job title, pick the most similar earlier opening when one fits, and ask the few questions you still need.',
     'Ask at most three questions. Ask only what changes the description, the pay, the profile or where to search (for example: keep the profile of the earlier opening or change it, days at the office, start date, seniority). Give two to four short options for each question; the leader may also answer in free text.',
+    'For each question, set field to the short label (one to three words) of the opening detail it fills, for example the label for where the person works or for the English level. Set suggestion to the index of the option you recommend and a short reason grounded in the request or the earlier openings, or null when you have no basis.',
     'If the request already answers everything, return no questions.',
     portugueseOutput,
   ].join('\n\n')
@@ -136,7 +137,9 @@ export function screeningPrompt(input: {
     `Candidate city: ${input.city ?? 'not given'}`,
     `<resume>\n${input.resumeText}\n</resume>`,
     `<assessment_answer>\n${input.answer}\n</assessment_answer>`,
-  ].filter(Boolean).join('\n\n')
+  ]
+    .filter(Boolean)
+    .join('\n\n')
 }
 
 export function screeningCorrection(cited: string[]): string {
