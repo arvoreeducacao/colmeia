@@ -3,12 +3,13 @@ import { useCallback, useEffect, useId, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { ApiError } from '../../api/fetch-json.js'
 import { interpolate, plural } from '../../i18n/format.js'
+import { useSession } from '../../session/session-context.js'
 import { pageTitle } from '../../shell/page-header.js'
 import { Button, ButtonLink } from '../../ui/button.js'
 import { Chip } from '../../ui/chip.js'
 import { EmptyState } from '../../ui/empty-state.js'
 import { FilterTabs } from '../../ui/filter-tabs.js'
-import { useSession } from '../../session/session-context.js'
+import { HelpTip } from '../../ui/help-tip.js'
 import type { RecruitingClient } from './api/client.js'
 import type {
   Application,
@@ -29,6 +30,7 @@ import {
   parseDiff,
   usedMinutes,
 } from './coding.js'
+import { challengeGroups, plannedTotal, trialScore } from './coding-plan.js'
 import { RecordingSection } from './coding-recording.js'
 import { CodingReviewForm, canReview, OtherReviews } from './coding-review.js'
 import { formatCriterionScore, formatScore } from './format.js'
@@ -385,10 +387,21 @@ export function CodingAttemptsView({
     setAttempts((current) =>
       current.map((attempt) => (attempt.id === attemptId ? { ...attempt, ...change } : attempt)),
     )
-  const tabs = attemptTabs(attempts)
+  const allTabs = attemptTabs(attempts)
   const [chosen, setChosen] = useState<string | undefined>(initialAttempt)
-  const tab =
-    tabs.find((item) => item.id === chosen) ?? tabs.find((item) => item.id === defaultAttemptTab(tabs))
+  const tabAll =
+    allTabs.find((item) => item.id === chosen) ??
+    allTabs.find((item) => item.id === defaultAttemptTab(allTabs))
+  const groups = challengeGroups(attempts)
+  const total = plannedTotal(attempts, application.codingTrial?.plan ?? null)
+  const summary = total > 1 ? trialScore(attempts, total) : null
+  const group = groups.find((item) => item.position === tabAll?.attempt.position)
+  const tabs = total > 1 && group ? attemptTabs(group.attempts) : allTabs
+  const tab = tabs.find((item) => item.id === tabAll?.id)
+  const pickGroup = (key: string) => {
+    const next = groups.find((item) => groupKey(item.position) === key)
+    if (next) setChosen(defaultAttemptTab(attemptTabs(next.attempts)))
+  }
   const { opening } = application
 
   return (
@@ -413,6 +426,31 @@ export function CodingAttemptsView({
       {tab ? (
         <div className="e-body rc-call">
           <div className="rc-call-main">
+            {summary ? (
+              <TrialScore
+                score={summary.score}
+                done={summary.done}
+                total={total}
+                partial={
+                  application.codingTrial?.status === 'invited' ||
+                  attempts.some((item) => isOpenAttempt(item))
+                }
+              />
+            ) : null}
+            {total > 1 && groups.length > 1 ? (
+              <FilterTabs
+                label={text.challengesLabel}
+                tabs={groups.map((item) => ({
+                  id: groupKey(item.position),
+                  label: interpolate(text.challengeTab, {
+                    number: item.position + 1,
+                    title: item.title ?? text.untitled,
+                  }),
+                }))}
+                value={groupKey(group?.position ?? 0)}
+                onChange={pickGroup}
+              />
+            ) : null}
             {tabs.length > 1 ? (
               <FilterTabs
                 label={text.tabsLabel}
@@ -435,7 +473,11 @@ export function CodingAttemptsView({
             ) : null}
             <Stats attempt={tab.attempt} now={now} />
             {review && tab.attempt.hasRecording ? (
-              <RecordingSection key={`recording-${tab.attempt.id}`} attempt={tab.attempt} client={review.client} />
+              <RecordingSection
+                key={`recording-${tab.attempt.id}`}
+                attempt={tab.attempt}
+                client={review.client}
+              />
             ) : null}
             <Changes attempt={tab.attempt} />
             <Requests attempt={tab.attempt} />
@@ -459,6 +501,29 @@ export function CodingAttemptsView({
         </div>
       )}
     </>
+  )
+}
+
+const groupKey = (position: number) => `challenge-${position}`
+
+function TrialScore({
+  score,
+  done,
+  total,
+  partial,
+}: {
+  score: number
+  done: number
+  total: number
+  partial: boolean
+}) {
+  return (
+    <p className="rc-trial-score">
+      <span className="rc-trial-score-label">{partial ? text.trialScorePartial : text.trialScore}</span>
+      <strong className="e-num">{formatScore(score)}</strong>
+      <HelpTip label={text.trialScoreHelp} text={text.trialScoreRule} side="below" />
+      <span className="rc-trial-score-of">{interpolate(text.trialScoreOf, { done, total })}</span>
+    </p>
   )
 }
 
