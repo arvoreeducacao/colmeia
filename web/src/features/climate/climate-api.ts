@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { type ChartArea, orgChartSchema } from '../../../../src/org/chart.js'
 import {
+  type Question,
   questionKinds,
   questionSchema,
   type SurveyInput,
@@ -116,7 +117,13 @@ export const modelSchema = z.object({
 })
 export type SurveyModel = z.infer<typeof modelSchema>
 
-export type TeamOption = { id: string; name: string; depth: number; parentId: string | null }
+export type TeamOption = {
+  id: string
+  name: string
+  depth: number
+  parentId: string | null
+  headcount: number
+}
 
 export const managesClimate = (session: Session) =>
   session.roles.some((role) => role === 'people_team' || role === 'admin')
@@ -127,12 +134,6 @@ export const loadSurveys = (session: Session) => (signal: AbortSignal) =>
   fetchJsonOr(pulsePath, z.array(surveySummarySchema), {
     signal,
     fallback: dev ? async () => (await examples()).exampleSurveys(session) : undefined,
-  })
-
-export const loadModel = (kind: SurveyKind) => (signal: AbortSignal) =>
-  fetchJsonOr(`${pulsePath}/model?kind=${kind}`, modelSchema, {
-    signal,
-    fallback: dev ? async () => (await examples()).exampleModel(kind) : undefined,
   })
 
 export const loadSurvey = (id: string, session: Session) => (signal: AbortSignal) =>
@@ -153,7 +154,7 @@ export function teamOptions(
   parentId: string | null = null,
 ): TeamOption[] {
   return areas.flatMap((area) => [
-    { id: area.id, name: area.name, depth, parentId },
+    { id: area.id, name: area.name, depth, parentId, headcount: area.headcount },
     ...teamOptions(area.areas, depth + 1, area.id),
   ])
 }
@@ -189,11 +190,15 @@ export function toggleTeam(
   return next.filter((teamId) => !covered.has(teamId))
 }
 
-export const loadTeams = (signal: AbortSignal) =>
+export type Organization = { teams: TeamOption[]; headcount: number }
+
+export const loadOrganization = (signal: AbortSignal): Promise<Organization> =>
   fetchJsonOr('/api/org/chart', orgChartSchema, {
     signal,
     fallback: dev ? async () => (await examples()).exampleChart() : undefined,
-  }).then((chart) => teamOptions(chart.areas))
+  }).then((chart) => ({ teams: teamOptions(chart.areas), headcount: chart.headcount }))
+
+export const loadTeams = (signal: AbortSignal) => loadOrganization(signal).then((org) => org.teams)
 
 export class ClimateRequestError extends Error {
   constructor(
@@ -244,3 +249,65 @@ export const closeSurvey = (id: string, fetcher: typeof fetch = fetch) =>
 
 export const refreshThemes = (id: string, fetcher: typeof fetch = fetch) =>
   send('POST', `${surveyPath(id)}/themes`, z.object({ status: z.literal('reading') }), {}, fetcher)
+
+export const proposalPath = '/api/pulse/proposals'
+
+const proposedThemeSchema = z.object({
+  topic: z.string(),
+  reason: z.string().nullable(),
+  questions: z.array(questionSchema),
+})
+export type ProposedTheme = z.infer<typeof proposedThemeSchema>
+
+export const proposalSchema = z.object({
+  source: z.enum(['agent', 'model']),
+  kind: z.enum(surveyKinds),
+  kindReason: z.string().nullable(),
+  name: z.string(),
+  objective: z.string().nullable(),
+  themes: z.array(proposedThemeSchema),
+  closing: z.array(questionSchema),
+  opensOn: calendarDate,
+  closesOn: calendarDate,
+  minGroupSize: z.number().int(),
+})
+export type SurveyProposal = z.infer<typeof proposalSchema>
+
+export type ProposalInput = { kind: SurveyKind | null; objective: string | null }
+
+export type QuestionInput = {
+  kind: SurveyKind
+  objective: string | null
+  topic: string | null
+  current: string | null
+  instruction: string | null
+  existing: Question[]
+}
+
+async function proposeLive(path: string, payload: unknown, fetcher: typeof fetch) {
+  return send('POST', path, z.unknown(), payload, fetcher)
+}
+
+export async function proposeSurvey(
+  input: ProposalInput,
+  fetcher: typeof fetch = fetch,
+): Promise<SurveyProposal> {
+  try {
+    return proposalSchema.parse(await proposeLive(proposalPath, input, fetcher))
+  } catch (error) {
+    if (!dev || (error instanceof ClimateRequestError && error.status < 500)) throw error
+    return (await examples()).exampleProposal(input)
+  }
+}
+
+export async function proposeQuestion(
+  input: QuestionInput,
+  fetcher: typeof fetch = fetch,
+): Promise<Question> {
+  try {
+    return questionSchema.parse(await proposeLive(`${proposalPath}/question`, input, fetcher))
+  } catch (error) {
+    if (!dev || (error instanceof ClimateRequestError && error.status < 500)) throw error
+    return (await examples()).exampleQuestion(input)
+  }
+}

@@ -7,7 +7,7 @@ export const PULSE_PREFIX = 'pulse:'
 
 const shortDate = (date: string) => `${Number(date.slice(8, 10))}/${Number(date.slice(5, 7))}`
 
-const scaleHint: Record<Question['kind'], string> = {
+export const scaleHint: Record<Question['kind'], string> = {
   scale: '1 a 5, de discordo totalmente a concordo totalmente',
   nps: '0 a 10',
   open: 'resposta livre',

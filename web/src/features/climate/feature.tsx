@@ -4,9 +4,9 @@ import type { Feature } from '../../app/feature.js'
 import type { Session } from '../../session/session.js'
 import { useSession } from '../../session/session-context.js'
 import { loadSurveys, managesClimate } from './climate-api.js'
-import { ClimateEditorPage } from './climate-editor-page.js'
 import { ClimatePage } from './climate-list-page.js'
 import { ClimateSurveyPage } from './climate-survey-page.js'
+import { ClimateWizardPage } from './climate-wizard-page.js'
 import './climate.css'
 
 function useFollowsASurvey(): boolean {
@@ -28,9 +28,9 @@ export const feature: Feature = {
   id: 'climate',
   routes: [
     { path: 'climate', element: <ClimatePage /> },
-    { path: 'climate/surveys/new', element: <ClimateEditorPage /> },
+    { path: 'climate/surveys/new', element: <ClimateWizardPage /> },
     { path: 'climate/surveys/:surveyId', element: <ClimateSurveyPage /> },
-    { path: 'climate/surveys/:surveyId/edit', element: <ClimateEditorPage /> },
+    { path: 'climate/surveys/:surveyId/edit', element: <ClimateWizardPage /> },
   ],
   nav: [
     { slot: 'climate', to: '/climate', visible: managesClimate, useBadge: useOpenSurveysBadge },
