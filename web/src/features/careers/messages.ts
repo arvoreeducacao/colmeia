@@ -148,32 +148,27 @@ export const messages = {
     upload: {
       title: 'Nova versão',
       helpLabel: 'Formato do pacote .zip',
-      help: 'Envie um .zip com o index.html na raiz. Ele pode ter arquivos .css, imagens (.png, .jpg, .gif, .webp, .svg) e fontes (.woff2, .woff), com até 2 MB no total. Scripts e outros tipos de arquivo são recusados. Os campos que a página recebe estão no ajuste rápido, na aba dados.',
+      help: 'Envie um .zip de até 400 KB com o index.html e o styles.css na raiz. O index.html traz só o corpo da página, e o styles.css traz todo o estilo. Outros arquivos ficam de fora, então use imagens e fontes por um endereço https. Os campos que a página recebe estão no ajuste rápido, na aba dados.',
       choose: 'Escolher .zip',
       prompt: 'Arraste o .zip da página para cá',
       reading: 'Lendo o pacote…',
-      hint: 'Um .zip de até 2 MB, com index.html',
+      hint: 'Um .zip de até 400 KB, com index.html e styles.css',
       done: 'Versão {version} criada a partir do .zip. Confira a prévia e publique.',
-      ignored: 'Ficaram de fora porque a página não usa: {files}',
+      ignored: 'Ficaram de fora, porque a página usa só o index.html e o styles.css: {files}',
       removedTitle: 'O Enxame tirou da página:',
       failed: 'Não deu certo enviar o pacote. Tente de novo.',
       refused: {
-        too_large: 'O .zip passa de 2 MB.',
+        too_large: 'O .zip passa de 400 KB.',
         not_zip: 'O arquivo não é um .zip válido, ou um arquivo dentro dele está corrompido.',
         encrypted: 'O .zip tem senha. Envie um pacote sem senha.',
         unsupported:
           'O .zip usa uma compressão que o Enxame não lê. Gere o pacote de novo com a compressão padrão.',
         unsafe_path: 'Um caminho sai da pasta do pacote ou é um atalho:',
         duplicate: 'Dois arquivos têm o mesmo caminho:',
-        too_many_files: 'O pacote passa de 40 arquivos.',
         missing_index: 'Falta o index.html na raiz do pacote.',
-        file_type:
-          'Estes arquivos não entram no pacote, porque scripts e outros tipos de arquivo são recusados:',
-        file_too_large: 'Estes arquivos passam do limite de tamanho:',
-        assets_too_large: 'As imagens e as fontes, somadas, passam de 1,5 MB.',
-        wrong_content: 'O conteúdo destes arquivos não corresponde à extensão:',
+        file_too_large:
+          'Estes arquivos passam do limite de 200 mil caracteres no index.html ou de 100 mil no styles.css:',
         encoding: 'Salve estes arquivos em UTF-8:',
-        missing_file: 'A página aponta para arquivos que não estão no pacote:',
         template_syntax:
           'O index.html tem um erro de marcação: confira se cada {{#lista}} fecha com {{/lista}}.',
       },

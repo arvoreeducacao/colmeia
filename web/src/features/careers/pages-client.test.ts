@@ -115,11 +115,8 @@ describe('example pages client', () => {
 
 describe('zip upload', () => {
   const zip = buildZip([
-    {
-      name: 'site/index.html',
-      data: '<link rel="stylesheet" href="a.css"><h1>{{headline}}</h1><img src="logo.png" alt="">',
-    },
-    { name: 'site/a.css', data: 'h1 { color: #222; }' },
+    { name: 'site/index.html', data: '<h1>{{headline}}</h1><img src="https://example.com/logo.png" alt="">' },
+    { name: 'site/styles.css', data: 'h1 { color: #222; }' },
     { name: 'site/logo.png', data: pngBytes },
   ])
 
@@ -144,12 +141,12 @@ describe('zip upload', () => {
     const answer = (status: number, body: unknown) =>
       (async () => new Response(JSON.stringify(body), { status })) as unknown as typeof fetch
     const refused = await createHttpPagesClient(
-      answer(422, { error: 'invalid_bundle', reason: 'file_type', files: ['a.js'] }),
+      answer(422, { error: 'invalid_bundle', reason: 'encoding', files: ['styles.css'] }),
     )
       .upload('careers', new Blob([zip]))
       .catch((error: unknown) => error)
     expect(refused).toBeInstanceOf(UploadRefused)
-    expect(refused).toMatchObject({ reason: 'file_type', files: ['a.js'] })
+    expect(refused).toMatchObject({ reason: 'encoding', files: ['styles.css'] })
     await expect(
       createHttpPagesClient(answer(413, { error: 'too_large' })).upload('careers', new Blob([zip])),
     ).rejects.toMatchObject({ reason: 'too_large' })
@@ -166,20 +163,22 @@ describe('zip upload', () => {
     const saved = await client.upload('careers', new Blob([zip]))
     expect(saved.version.number).toBe(1)
     expect(saved.version.css).toBe('h1 { color: #222; }')
-    expect(saved.version.html).toMatch(/^<h1>\{\{headline\}\}<\/h1><img src="data:image\/png;base64,/)
-    expect(saved.files).toEqual({ used: ['index.html', 'a.css', 'logo.png'], ignored: [] })
+    expect(saved.version.html).toMatch(
+      /^<h1>\{\{headline\}\}<\/h1><img src="https:\/\/example\.com\/logo\.png"/,
+    )
+    expect(saved.files).toEqual({ used: ['index.html', 'styles.css'], ignored: ['logo.png'] })
     const refused = await client
       .upload(
         'careers',
         new Blob([
           buildZip([
-            { name: 'index.html', data: 'x' },
-            { name: 'app.js', data: 'x' },
+            { name: 'page.html', data: 'x' },
+            { name: 'styles.css', data: 'x' },
           ]),
         ]),
       )
       .catch((error: unknown) => error)
-    expect(refused).toMatchObject({ reason: 'file_type', files: ['app.js'] })
+    expect(refused).toMatchObject({ reason: 'missing_index', files: [] })
     expect(client.versions.get('careers')).toHaveLength(1)
   })
 })

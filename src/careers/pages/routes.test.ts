@@ -40,11 +40,10 @@ function setup() {
 const zipPage = buildZip([
   {
     name: 'index.html',
-    data: '<!doctype html><html><head><link rel="stylesheet" href="site.css"></head><body><h1 onclick="x()">{{headline}}</h1><script>alert(1)</script><img src="logo.png" alt="Logo"></body></html>',
+    data: '<h1 onclick="x()">{{headline}}</h1><script>alert(1)</script><img src="https://example.com/logo.png" alt="Logo">',
   },
-  { name: 'site.css', data: 'h1 { color: #222; }' },
+  { name: 'styles.css', data: 'h1 { color: #222; }' },
   { name: 'logo.png', data: pngBytes },
-  { name: 'notes.png', data: pngBytes },
 ])
 
 describe('pages api', () => {
@@ -116,11 +115,11 @@ describe('zip upload', () => {
     expect(response.status).toBe(201)
     const body = await response.json()
     expect(body.version).toMatchObject({ page: 'careers', number: 2, css: 'h1 { color: #222; }' })
-    expect(body.version.html).toMatch(
-      /^<h1>\{\{headline\}\}<\/h1><img src="data:image\/png;base64,[^"]+" alt="Logo" \/>$/,
+    expect(body.version.html).toBe(
+      '<h1>{{headline}}</h1><img src="https://example.com/logo.png" alt="Logo" />',
     )
     expect(body.removed).toEqual(expect.arrayContaining(['script', 'event_handler']))
-    expect(body.files).toEqual({ used: ['index.html', 'site.css', 'logo.png'], ignored: ['notes.png'] })
+    expect(body.files).toEqual({ used: ['index.html', 'styles.css'], ignored: ['logo.png'] })
     expect((await send(gente, '/careers/publish', { version: 2 })).status).toBe(200)
     expect((await (await pages.publicRoutes.request('/careers')).json()).version).toBe(2)
   })
@@ -138,12 +137,12 @@ describe('zip upload', () => {
       gente,
       '/careers/versions',
       buildZip([
-        { name: 'index.html', data: '<p>x</p>' },
-        { name: 'app.js', data: 'alert(1)' },
+        { name: 'page.html', data: '<p>x</p>' },
+        { name: 'styles.css', data: 'p {}' },
       ]),
     )
     expect(refused.status).toBe(422)
-    expect(await refused.json()).toEqual({ error: 'invalid_bundle', reason: 'file_type', files: ['app.js'] })
+    expect(await refused.json()).toEqual({ error: 'invalid_bundle', reason: 'missing_index', files: [] })
     const broken = await upload(
       gente,
       '/careers/versions',

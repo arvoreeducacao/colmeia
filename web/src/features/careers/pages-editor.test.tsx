@@ -110,8 +110,8 @@ describe('pages editor helpers', () => {
     expect(previewLabel(true, 3)).toBe('Alterações sem salvar')
     expect(previewLabel(false, null)).toBe('Modelo inicial')
     expect(refusalText({ reason: 'missing_index', files: [] })).toBe('Falta o index.html na raiz do pacote.')
-    expect(refusalText({ reason: 'file_type', files: ['app.js', 'about.html'] })).toBe(
-      'Estes arquivos não entram no pacote, porque scripts e outros tipos de arquivo são recusados: app.js, about.html',
+    expect(refusalText({ reason: 'encoding', files: ['index.html', 'styles.css'] })).toBe(
+      'Salve estes arquivos em UTF-8: index.html, styles.css',
     )
   })
 })
@@ -129,11 +129,11 @@ describe('pages editor', () => {
     expect(html).toContain('Publicada · versão 2')
     expect(html).toContain('>Nova versão<')
     expect(html).toContain('aria-label="Formato do pacote .zip"')
-    expect(html).toContain('Envie um .zip com o index.html na raiz.')
+    expect(html).toContain('Envie um .zip de até 400 KB com o index.html e o styles.css na raiz.')
     expect(html).toContain('<span class="e-help e-help-end e-help-below">')
     expect(html).toMatch(/<button[^>]*>Escolher \.zip<\/button>/)
     expect(html).toContain('accept=".zip,application/zip,application/x-zip-compressed"')
-    expect(html).toContain('Um .zip de até 2 MB, com index.html')
+    expect(html).toContain('Um .zip de até 400 KB, com index.html e styles.css')
     expect(html).toMatch(/aria-expanded="false"[^>]*>.*Ajuste rápido no código/)
     expect(html).not.toContain('aria-label="HTML do modelo"')
     expect(html).not.toContain('Salvar versão')
@@ -184,20 +184,20 @@ describe('pages editor', () => {
       upload: {
         kind: 'done',
         version: 4,
-        files: { used: ['index.html', 'logo.png'], ignored: ['old.png'] },
+        files: { used: ['index.html', 'styles.css'], ignored: ['logo.png'] },
         removed: ['script'],
       },
     })
     expect(html).toContain('Versão 4 criada a partir do .zip. Confira a prévia e publique.')
-    expect(html).toContain('Ficaram de fora porque a página não usa: old.png')
+    expect(html).toContain('Ficaram de fora, porque a página usa só o index.html e o styles.css: logo.png')
     expect(html).toContain('O Enxame tirou da página:')
     expect(html).toContain('<li>scripts</li>')
   })
 
   it('says why a zip was refused, naming the files', () => {
-    const refused = render({ upload: { kind: 'refused', reason: 'missing_file', files: ['logo.png'] } })
+    const refused = render({ upload: { kind: 'refused', reason: 'file_too_large', files: ['styles.css'] } })
     expect(refused).toContain(
-      'role="alert">A página aponta para arquivos que não estão no pacote: logo.png</p>',
+      'role="alert">Estes arquivos passam do limite de 200 mil caracteres no index.html ou de 100 mil no styles.css: styles.css</p>',
     )
     expect(render({ upload: { kind: 'failed' } })).toContain(
       'role="alert">Não deu certo enviar o pacote. Tente de novo.</p>',
