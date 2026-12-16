@@ -15,7 +15,7 @@ import {
   testExample,
 } from './example-data.js'
 import { feature } from './feature.js'
-import { BoardList, firstTemplate, TemplateNav } from './settings-page.js'
+import { firstTemplate, TemplateNav } from './settings-page.js'
 import { StepsTable } from './step-editor.js'
 import { TemplateEditorView, TestResults } from './template-editor.js'
 
@@ -25,11 +25,12 @@ const actions = templateListExample().kinds.find((group) => group.kind === 'admi
 const inRouter = (node: React.ReactNode) => renderToStaticMarkup(<MemoryRouter>{node}</MemoryRouter>)
 
 describe('settings', () => {
-  it('shows the settings entry only to the people team and admins, with both tabs', () => {
+  it('shows the settings entry only to the people team and admins, with the flow templates tab', () => {
     const html = renderSignedIn('/settings/flows', peopleTeam, [feature])
     expect(html).toContain('href="/settings"')
     expect(html).toContain('<h1>Configurações</h1>')
-    expect(html).toContain('href="/settings/connections"')
+    expect(html).toContain('href="/settings/flows"')
+    expect(html).not.toContain('Conexões')
     const employee: Session = { ...fixtureSession, roles: ['employee'] }
     expect(renderSignedIn('/settings/flows', employee, [feature])).not.toContain('href="/settings"')
   })
@@ -149,23 +150,6 @@ describe('settings', () => {
   it('keeps the example suggestions valid for the server', () => {
     const [suggestion] = suggestionsExample(exampleTemplateIds.clt)
     expect(flowDefinitionSchema.safeParse(suggestion?.definition).success).toBe(true)
-  })
-
-  it('shows the request board of each template in the connections', () => {
-    const html = inRouter(
-      <BoardList
-        boards={[
-          { id: 'a', name: 'CLT', kind: 'admission', board: null },
-          { id: 'b', name: 'Sem justa causa', kind: 'offboarding', board: 'Gente' },
-        ]}
-      />,
-    )
-    expect(html).toContain('Card no quadro Gente')
-    expect(html).toContain('sem quadro')
-    expect(html).toContain('href="/settings/flows?template=b"')
-    expect(
-      inRouter(<BoardList boards={[{ id: 'a', name: 'CLT', kind: 'admission', board: null }]} />),
-    ).toContain('Nenhum modelo publica card em quadro.')
   })
 })
 

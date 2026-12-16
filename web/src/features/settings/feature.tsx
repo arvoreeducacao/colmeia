@@ -11,8 +11,7 @@ export const feature: Feature = {
   id: 'settings',
   routes: [
     { path: 'settings', element: <Navigate to="/settings/flows" replace /> },
-    { path: 'settings/flows', element: <SettingsPage tab="flows" /> },
-    { path: 'settings/connections', element: <SettingsPage tab="connections" /> },
+    { path: 'settings/flows', element: <SettingsPage /> },
   ],
   nav: [{ slot: 'settings', to: '/settings', visible: canManageFlows }],
 }

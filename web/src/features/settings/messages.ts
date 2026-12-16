@@ -1,6 +1,6 @@
 export const messages = {
   title: 'Configurações',
-  tabs: { label: 'Partes das configurações', flows: 'Modelos de fluxo', connections: 'Conexões' },
+  tabs: { label: 'Partes das configurações', flows: 'Modelos de fluxo' },
   loading: 'Carregando os modelos',
   failure: {
     title: 'Não conseguimos carregar os modelos de fluxo.',
@@ -147,17 +147,5 @@ export const messages = {
     skipped: 'Pula {names}',
     missing: 'Falta {items}',
     close: 'Fechar o teste',
-  },
-  connections: {
-    title: 'Conexões',
-    boards: 'Quadro de pedidos',
-    boardsLead:
-      'Cada pedido vira um card no quadro escolhido no modelo. O card leva o título, o plano e o andamento.',
-    boardOf: 'Card no quadro {board}',
-    noBoard: 'sem quadro',
-    noneWithBoard: 'Nenhum modelo publica card em quadro.',
-    others: 'Outras conexões',
-    othersLead:
-      'Google Workspace, Slack, WhatsApp, assinatura de contrato e gravador de reuniões aparecem aqui quando o servidor informar o estado de cada uma.',
   },
 }
