@@ -5,6 +5,7 @@ import type { Config } from '../config.js'
 import type { CoreStore } from '../core/store.js'
 import type { TimelineEvent } from '../core/types.js'
 import { createLearningModule } from '../learning/index.js'
+import { createInMemoryOAuthStore } from '../mcp/index.js'
 import { createTimeModule, loadTimeConfig } from '../time/index.js'
 import { createApp } from './app.js'
 
@@ -21,7 +22,7 @@ const config: Config = {
   roleGrants: {},
 }
 
-function mountedApp() {
+function mountedApp(overrides: Partial<Config> = {}) {
   const people = {
     listPeople: async () => [],
     listPositions: async () => [],
@@ -32,8 +33,9 @@ function mountedApp() {
   }
   const sessions = { viewer: async () => undefined } as unknown as SessionStore
   return createApp({
-    config,
+    config: { ...config, ...overrides },
     core: {} as CoreStore,
+    mcp: { store: createInMemoryOAuthStore() },
     sessions,
     time: createTimeModule({ config: loadTimeConfig({}), people, timeline }),
     access: createAccessModule({ people, timeline }),
@@ -51,6 +53,19 @@ describe('app', () => {
   it.each(['/api/time', '/api/access', '/api/learning'])('mounts %s behind the session', async (path) => {
     const response = await mountedApp().request(`${path}/anything`)
     expect(response.status).toBe(401)
+  })
+
+  it('serves MCP behind a token when sign-in is configured', async () => {
+    const app = mountedApp()
+    const mcp = await app.request('/mcp', { method: 'POST', body: '{}' })
+    expect(mcp.status).toBe(401)
+    const metadata = await app.request('/.well-known/oauth-authorization-server')
+    expect(await metadata.json()).toMatchObject({ issuer: 'https://people.example.com' })
+  })
+
+  it('leaves MCP off without the sign-in', async () => {
+    const app = mountedApp({ sessionSecret: undefined })
+    expect((await app.request('/mcp', { method: 'POST', body: '{}' })).status).toBe(404)
   })
 
   it('serves the phishing landing without a session', async () => {
