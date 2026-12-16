@@ -330,7 +330,7 @@
   line-height: 1.3;
 }
 
-.ld-contact span {
+.ld-contact > div > span {
   display: inline-flex;
   align-items: center;
   gap: 5px;
@@ -792,4 +792,80 @@
   color: var(--anil);
   text-decoration: underline;
   text-underline-offset: 3px;
+}
+
+@media (max-width: 600px) {
+  .ld-tbl-wrap {
+    overflow-x: visible;
+  }
+
+  .ld-tbl thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .ld-tbl,
+  .ld-tbl tbody,
+  .ld-tbl tr {
+    display: block;
+    width: 100%;
+  }
+
+  .ld-tbl tr {
+    padding: 10px 0;
+    border-bottom: 1px solid var(--line-2);
+  }
+
+  .ld-tbl td,
+  .ld-tbl td:first-child,
+  .ld-tbl td:nth-child(4) {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    min-width: 0;
+    padding: 4px 0;
+    border-bottom: none;
+    white-space: normal;
+  }
+
+  .ld-tbl td::before {
+    content: attr(data-label);
+    flex: none;
+    max-width: 45%;
+    color: var(--muted);
+    font-size: 11.5px;
+    font-weight: 550;
+  }
+
+  .ld-tbl td:first-child::before {
+    content: none;
+  }
+
+  .ld-tbl td:has(> .ld-alerts:empty) {
+    display: none;
+  }
+
+  .ld-criteria-edit li {
+    grid-template-columns: minmax(0, 1fr) 32px;
+  }
+
+  .ld-criteria-edit li > .ld-weight {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+
+  .ld-criteria-edit li > button {
+    grid-column: 2;
+    grid-row: 1;
+  }
+}
+
+@media (max-width: 480px) {
+  .ld-contacts {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
