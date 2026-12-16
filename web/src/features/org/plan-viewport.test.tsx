@@ -7,11 +7,10 @@ import { FloorPlan, planBounds } from './floor-plan.js'
 import {
   anchoredScroll,
   clampZoom,
-  fillZoom,
+  fitInside,
   fitZoom,
   maxZoom,
   minZoom,
-  openZoomCap,
   PlanViewport,
   stepZoom,
   wheelZoom,
@@ -52,12 +51,13 @@ describe('plan zoom steps', () => {
     expect(anchoredScroll(0, 100, 0.5)).toBe(0)
   })
 
-  it('opens zoomed until the plan fills the free height, never past the cap', () => {
-    expect(fillZoom(600, 200)).toBe(3)
-    expect(fillZoom(500, 400)).toBe(1.25)
-    expect(fillZoom(300, 400)).toBe(fitZoom)
-    expect(fillZoom(400, 0)).toBe(fitZoom)
-    expect(fillZoom(5000, 100)).toBe(openZoomCap)
+  it('opens with the whole plan in sight, never zoomed past the panel width', () => {
+    expect(fitInside(600, 200)).toBe(fitZoom)
+    expect(fitInside(500, 400)).toBe(fitZoom)
+    expect(fitInside(300, 400)).toBe(0.75)
+    expect(fitInside(100, 1000)).toBe(minZoom)
+    expect(fitInside(400, 0)).toBe(fitZoom)
+    expect(fitInside(0, 400)).toBe(fitZoom)
   })
 
   it('shows the zoom as a percentage', () => {
@@ -106,7 +106,7 @@ describe('plan viewport', () => {
   it('offers zoom out, zoom in and fit, with fit off while already fitted', () => {
     expect(html).toContain('aria-label="Afastar"')
     expect(html).toContain('aria-label="Aproximar"')
-    expect(html).toMatch(/aria-label="Ajustar à largura"[^>]*disabled/)
+    expect(html).toMatch(/aria-label="Caber na tela"[^>]*disabled/)
   })
 
   it('marks a plan that fills the panel and can be dragged', () => {

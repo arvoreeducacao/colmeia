@@ -148,7 +148,7 @@ export const messages = {
       label: 'Zoom da planta',
       out: 'Afastar',
       in: 'Aproximar',
-      fit: 'Ajustar à largura',
+      fit: 'Caber na tela',
       level: '{percent}%',
     },
     editPlan: 'Editar planta',

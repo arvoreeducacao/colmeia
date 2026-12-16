@@ -19,7 +19,6 @@ export const fitZoom = 1
 export const minZoom = 0.5
 export const maxZoom = 4
 export const zoomStep = 1.25
-export const openZoomCap = 3
 const wheelSensitivity = 0.002
 const panThreshold = 4
 
@@ -39,9 +38,9 @@ export function wheelZoom(zoom: number, deltaY: number): number {
   return clampZoom(zoom * Math.exp(-deltaY * wheelSensitivity))
 }
 
-export function fillZoom(available: number, content: number): number {
-  if (content <= 0 || available <= content) return fitZoom
-  return clampZoom(Math.min(openZoomCap, available / content))
+export function fitInside(available: number, content: number): number {
+  if (content <= 0 || available <= 0 || available >= content) return fitZoom
+  return clampZoom(available / content)
 }
 
 export function anchoredScroll(scroll: number, anchor: number, ratio: number): number {
@@ -85,6 +84,7 @@ export function PlanViewport({
   children: ReactNode
 }) {
   const [zoom, setZoom] = useState(fitZoom)
+  const [fit, setFit] = useState(fitZoom)
   const [panning, setPanning] = useState(false)
   const scroller = useRef<HTMLElement>(null)
   const content = useRef<HTMLDivElement>(null)
@@ -122,7 +122,8 @@ export function PlanViewport({
     const style = getComputedStyle(element)
     const available =
       element.clientHeight - Number.parseFloat(style.paddingTop) - Number.parseFloat(style.paddingBottom)
-    const next = fillZoom(available, inner.offsetHeight)
+    const next = fitInside(available, inner.offsetHeight / current.current)
+    setFit(next)
     if (next === current.current) return
     current.current = next
     setZoom(next)
@@ -215,7 +216,7 @@ export function PlanViewport({
     if (event.target !== event.currentTarget || event.ctrlKey || event.metaKey || event.altKey) return
     if (event.key === '+' || event.key === '=') zoomTo(stepZoom(current.current, 1))
     else if (event.key === '-') zoomTo(stepZoom(current.current, -1))
-    else if (event.key === '0') zoomTo(fitZoom)
+    else if (event.key === '0') zoomTo(fit)
     else return
     event.preventDefault()
   }
@@ -276,8 +277,8 @@ export function PlanViewport({
           type="button"
           aria-label={text.fit}
           title={text.fit}
-          disabled={zoom === fitZoom}
-          onClick={() => zoomTo(fitZoom)}
+          disabled={zoom === fit}
+          onClick={() => zoomTo(fit)}
         >
           <ArrowsOutLineHorizontal aria-hidden="true" />
         </button>
