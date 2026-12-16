@@ -9,6 +9,7 @@ import {
 import { useId } from 'react'
 import { Link, useParams } from 'react-router'
 import { formatCalendarDate, interpolate } from '../../i18n/format.js'
+import { AiMark } from '../../ui/ai.js'
 import { ResourceView } from '../../ui/resource-view.js'
 import { useReloadable } from '../time/use-reloadable.js'
 import {
@@ -104,7 +105,11 @@ function StepCard({
   return (
     <li className={`ad-step ad-${tone === 'agent' ? 'working' : tone}`}>
       <span className="ad-step-icon">
-        <Icon aria-hidden="true" weight="bold" />
+        {tone === 'agent' ? (
+          <AiMark state={step.status === 'running' ? 'working' : 'idle'} />
+        ) : (
+          <Icon aria-hidden="true" weight="bold" />
+        )}
       </span>
       <div className="ad-step-body">
         <b>{step.definition.name}</b>
@@ -215,11 +220,7 @@ export function AdmissionView({
               <h1 className="e-h1">{arrivalTitle(name, startDate, today)}</h1>
               <p className="ad-who-meta">
                 <span className="ad-agent">
-                  <span className="ad-swarm" aria-hidden="true">
-                    <i />
-                    <i />
-                    <i />
-                  </span>
+                  <AiMark />
                   {text.agent}
                 </span>
                 {subtitle.length ? <span>{subtitle.join(' · ')}</span> : null}

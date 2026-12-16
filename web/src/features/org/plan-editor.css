@@ -303,7 +303,7 @@
 }
 
 .plan-edit-target.is-selected {
-  outline: 2px dashed var(--anil);
+  outline: 2px dashed var(--person);
   outline-offset: -2px;
 }
 
@@ -344,7 +344,7 @@
 
 .pln-save.is-saving svg,
 .pln-save.is-pending svg {
-  color: var(--st-agent);
+  color: var(--muted);
 }
 
 .pln-save.is-failed {
@@ -371,7 +371,7 @@
 
 .plan-edit-desk.is-drop {
   background: rgb(59 79 216 / 18%);
-  outline: 2px solid var(--st-agent);
+  outline: 2px solid var(--person);
   outline-offset: -2px;
 }
 
@@ -396,8 +396,8 @@
 
 .plan-edit-ghost:hover,
 .plan-edit-ghost:focus-visible {
-  border-color: var(--anil);
-  color: var(--anil);
+  border-color: var(--person);
+  color: var(--person);
   outline: none;
 }
 
@@ -445,7 +445,7 @@
   width: 100%;
   height: 100%;
   padding: 0 8px;
-  border: 1.5px solid var(--anil);
+  border: 1.5px solid var(--person);
   border-radius: 6px;
   background: var(--card);
   color: var(--ink);

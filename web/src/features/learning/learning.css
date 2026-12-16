@@ -174,7 +174,7 @@
 }
 
 .lr-step-email .lr-lesson-icon {
-  color: var(--anil);
+  color: var(--person);
 }
 
 .lr-step-email .lr-cases {
@@ -224,8 +224,8 @@
   gap: 12px;
   padding: 12px 16px;
   border-radius: 10px;
-  background: var(--anil);
-  color: var(--anil-ink);
+  background: var(--person);
+  color: var(--person-ink);
   box-shadow: 0 -14px 0 var(--card);
 }
 
@@ -300,7 +300,7 @@
 }
 
 .lr-node-now {
-  background: var(--anil);
+  background: var(--person);
   color: #ffffff;
   box-shadow:
     0 5px 0 #18214a,
@@ -466,7 +466,7 @@
   display: block;
   height: 100%;
   border-radius: 5px;
-  background: var(--anil);
+  background: var(--person);
   transition: width 0.3s ease;
 }
 
@@ -561,9 +561,9 @@
 }
 
 .lr-option-picked {
-  border-color: var(--anil);
+  border-color: var(--person);
   background: #f3f4fb;
-  box-shadow: 0 3px 0 var(--anil);
+  box-shadow: 0 3px 0 var(--person);
 }
 
 .lr-option-right {
@@ -700,7 +700,7 @@
   font-weight: 600;
   letter-spacing: 0.06em;
   text-transform: uppercase;
-  color: var(--st-agent);
+  color: var(--muted);
 }
 
 .lr-eyebrow-challenge {
@@ -838,7 +838,7 @@
 
 .lr-attach-on,
 .lr-zone-on {
-  border-color: var(--st-agent);
+  border-color: var(--person);
   border-style: solid;
   background: #eceefa;
 }
@@ -970,7 +970,7 @@
 }
 
 .lr-zone:hover {
-  border-color: var(--st-agent);
+  border-color: var(--focus-edge);
 }
 
 .lr-mark {
@@ -1046,9 +1046,9 @@
 }
 
 .lr-inbox-on {
-  border-color: var(--anil);
+  border-color: var(--person);
   background: #f3f4fb;
-  box-shadow: 0 3px 0 var(--anil);
+  box-shadow: 0 3px 0 var(--person);
 }
 
 .lr-inbox-scam {
@@ -1128,8 +1128,8 @@
 }
 
 .lr-inbox-marked .lr-inbox-box {
-  border-color: var(--anil);
-  background: var(--anil);
+  border-color: var(--person);
+  background: var(--person);
 }
 
 .lr-inbox-marked .lr-inbox-box::after {
@@ -1161,7 +1161,7 @@
   font: inherit;
   font-size: 14px;
   font-weight: 600;
-  color: var(--anil);
+  color: var(--ai);
   cursor: pointer;
 }
 
@@ -1191,7 +1191,7 @@
   margin: 0;
   font-size: 14px;
   font-weight: 600;
-  color: var(--anil);
+  color: var(--ai);
 }
 
 .lr-hint-thread {
@@ -1216,8 +1216,8 @@
 .lr-hint-you {
   align-self: flex-end;
   border-radius: 14px 4px 14px 14px;
-  background: var(--anil);
-  color: var(--anil-ink);
+  background: var(--person);
+  color: var(--person-ink);
 }
 
 .lr-hint-more {
@@ -1309,9 +1309,9 @@
 }
 
 .lr-judge-on {
-  border-color: var(--anil);
+  border-color: var(--person);
   background: #f3f4fb;
-  box-shadow: 0 3px 0 var(--anil);
+  box-shadow: 0 3px 0 var(--person);
 }
 
 .lr-foot-note {
@@ -1374,7 +1374,7 @@
 .lr-review > summary {
   font-weight: 600;
   text-align: center;
-  color: var(--anil);
+  color: var(--person);
   cursor: pointer;
 }
 
@@ -1398,7 +1398,7 @@
   background: rgb(255 255 255 / 14%);
   font-size: 13px;
   font-weight: 600;
-  color: var(--anil-ink);
+  color: var(--person-ink);
   text-decoration: none;
 }
 
@@ -1431,7 +1431,7 @@
 .lr-proof-link {
   font-size: 13px;
   font-weight: 600;
-  color: var(--anil);
+  color: var(--person);
 }
 
 .lr-search {
@@ -1647,7 +1647,7 @@
   margin: 0;
   font-size: 13px;
   font-weight: 600;
-  color: var(--anil);
+  color: var(--person);
 }
 
 .lr-cert-mark {
@@ -1707,10 +1707,10 @@
   width: 22px;
   height: 22px;
   border-radius: 50%;
-  background: var(--anil);
+  background: var(--person);
   font-size: 12px;
   font-weight: 600;
-  color: var(--anil-ink);
+  color: var(--person-ink);
 }
 
 .lr-cert-tag {
