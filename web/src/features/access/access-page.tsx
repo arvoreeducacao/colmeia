@@ -1,16 +1,9 @@
-import {
-  CheckCircle,
-  MagnifyingGlass,
-  Minus,
-  MinusCircle,
-  PlusCircle,
-  Sparkle,
-  X,
-} from '@phosphor-icons/react'
+import { CheckCircle, MagnifyingGlass, Minus, MinusCircle, PlusCircle, X } from '@phosphor-icons/react'
 import { useCallback, useState } from 'react'
 import { useResource } from '../../api/use-resource.js'
 import { interpolate, plural } from '../../i18n/format.js'
 import { PageHeader } from '../../shell/page-header.js'
+import { AiMark } from '../../ui/ai.js'
 import { Avatar } from '../../ui/avatar.js'
 import { Button } from '../../ui/button.js'
 import { ChoiceGroup } from '../../ui/choice-group.js'
@@ -75,7 +68,7 @@ export function Leftovers({ board, onDone }: { board: AccessBoard; onDone: () =>
   }
   return (
     <section className="ac-nudge" aria-labelledby="ac-nudge-title">
-      <Sparkle aria-hidden="true" weight="fill" className="ac-nudge-icon" />
+      <AiMark className="ac-nudge-icon" />
       <p id="ac-nudge-title">
         <b>{plural(count, messages.leftovers.count)}</b> · {leftoversReasons(board)}
       </p>

@@ -1,8 +1,9 @@
-import { Briefcase, Hand, Plus, Sparkle, WarningCircle } from '@phosphor-icons/react'
+import { Briefcase, Hand, Plus, WarningCircle } from '@phosphor-icons/react'
 import { useCallback, useId, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { interpolate, plural } from '../../i18n/format.js'
 import { PageHeader } from '../../shell/page-header.js'
+import { AiMark } from '../../ui/ai.js'
 import { Avatar } from '../../ui/avatar.js'
 import { Button } from '../../ui/button.js'
 import { Chip } from '../../ui/chip.js'
@@ -100,10 +101,13 @@ function Due({ row, now }: { row: OpeningRow; now: Date }) {
 function Now({ row }: { row: OpeningRow }) {
   if (!row.now) return <span className="e-muted">—</span>
   const waiting = row.now.kind === 'waiting_on_you'
-  const Icon = waiting ? Hand : Sparkle
   return (
     <p className={waiting ? 'rc-now you' : 'rc-now'}>
-      <Icon className="rc-now-icon" weight="fill" aria-hidden="true" />
+      {waiting ? (
+        <Hand className="rc-now-icon" weight="fill" aria-hidden="true" />
+      ) : (
+        <AiMark state="working" className="rc-now-icon" />
+      )}
       <span>
         <span className="e-visually-hidden">{waiting ? text.waitingOnYou : text.agentWorking}: </span>
         {row.now.summary}

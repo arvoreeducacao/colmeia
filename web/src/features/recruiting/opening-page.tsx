@@ -1,4 +1,3 @@
-import type { Icon } from '@phosphor-icons/react'
 import {
   ArrowSquareOut,
   CalendarCheck,
@@ -10,36 +9,39 @@ import {
   PhoneCall,
   ProhibitInset,
   SlidersHorizontal,
-  Sparkle,
 } from '@phosphor-icons/react'
-import { type ReactNode, useCallback, useEffect, useId, useState } from 'react'
+import { type ComponentType, type ReactNode, useCallback, useEffect, useId, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { ApiError } from '../../api/fetch-json.js'
 import { interpolate, plural } from '../../i18n/format.js'
-import { pageTitle } from '../../shell/page-header.js'
 import { useSession } from '../../session/session-context.js'
+import { pageTitle } from '../../shell/page-header.js'
+import { AiMarkIcon } from '../../ui/ai.js'
 import { Avatar } from '../../ui/avatar.js'
 import { Button, ButtonLink } from '../../ui/button.js'
 import { EmptyState } from '../../ui/empty-state.js'
-import { AskAgent } from './ask-agent.js'
 import type { Activity, Decision, OpeningDetail, OpeningStage, StageActor } from './api/schemas.js'
+import { AskAgent } from './ask-agent.js'
 import { daysSince, formatDueDate, formatNumber, formatPay, formatRelativeTime } from './format.js'
 import { MailboxNotice, MailboxPrompt } from './mailbox.js'
 import { messages } from './messages.js'
-import { AgentMark, ExampleDataTag, Loading, LoadError, useRecruiting } from './recruiting-context.js'
+import { AgentMark, ExampleDataTag, LoadError, Loading, useRecruiting } from './recruiting-context.js'
 import { canReviewRejections, rejectionsPath } from './rejections-page.js'
 import { useLoader } from './use-loader.js'
 
 const text = messages.opening
 
-const activityIcons: Record<Activity['kind'], Icon> = {
+const activityIcons: Record<
+  Activity['kind'],
+  ComponentType<{ className?: string; 'aria-hidden'?: 'true' }>
+> = {
   call: PhoneCall,
   schedule: CalendarCheck,
   filter: FunnelX,
   search: MagnifyingGlass,
   message: ChatCircle,
   grade: Exam,
-  other: Sparkle,
+  other: AiMarkIcon,
 }
 
 export function firstName(name: string): string {

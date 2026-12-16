@@ -1,19 +1,10 @@
-import {
-  ChartBar,
-  Exam,
-  type Icon,
-  Phone,
-  Question,
-  Sparkle,
-  TerminalWindow,
-  Wrench,
-  X,
-} from '@phosphor-icons/react'
-import { useCallback, useMemo, useState } from 'react'
+import { ChartBar, Exam, Phone, Question, TerminalWindow, Wrench, X } from '@phosphor-icons/react'
+import { type ComponentType, useCallback, useMemo, useState } from 'react'
 import { ApiError } from '../../api/fetch-json.js'
 import { plural } from '../../i18n/format.js'
 import { useSession } from '../../session/session-context.js'
 import { PageHeader } from '../../shell/page-header.js'
+import { AiMarkIcon } from '../../ui/ai.js'
 import { byNumber, byText, DataTable, dataColumns } from '../../ui/data-table.js'
 import { EmptyState } from '../../ui/empty-state.js'
 import { matches } from '../../ui/listbox.js'
@@ -33,8 +24,8 @@ const text = messages.assessments
 
 export const assessmentsPageSize = 25
 
-const kindIcons: Record<AssessmentRow['kind'], Icon> = {
-  ai_writing: Sparkle,
+const kindIcons: Record<AssessmentRow['kind'], ComponentType<{ className?: string }>> = {
+  ai_writing: AiMarkIcon,
   simulated_call: Phone,
   ai_instructions: Wrench,
   code: TerminalWindow,

@@ -1,7 +1,8 @@
-import { ArrowRight, Sparkle } from '@phosphor-icons/react'
+import { ArrowRight } from '@phosphor-icons/react'
 import { type FormEvent, useEffect, useId, useRef, useState } from 'react'
 import { ApiError } from '../../api/fetch-json.js'
 import { interpolate, plural } from '../../i18n/format.js'
+import { AiMark } from '../../ui/ai.js'
 import { Button, ButtonLink } from '../../ui/button.js'
 import { Dialog } from '../../ui/dialog.js'
 import { openingRequestMaxLength, openingRequestMinLength, type RequestedOpening } from './api/schemas.js'
@@ -40,7 +41,7 @@ export function DraftPanel({ request, opening }: { request: string; opening?: Re
   return (
     <section className="rc-draft" aria-label={text.draft.label} aria-busy={opening ? undefined : true}>
       <p className="rc-draft-head">
-        <Sparkle aria-hidden="true" weight="fill" />
+        <AiMark />
         {opening ? text.draft.ready : text.draft.reading}
       </p>
       {opening ? <blockquote className="rc-draft-quote">{request}</blockquote> : null}

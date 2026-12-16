@@ -1,5 +1,5 @@
-import { Sparkle } from '@phosphor-icons/react'
 import { type FormEvent, useId, useState } from 'react'
+import { AiMark } from '../../ui/ai.js'
 import { Button } from '../../ui/button.js'
 import { messages } from './messages.js'
 
@@ -35,7 +35,7 @@ export function AskAgent({
       <label htmlFor={inputId} className="e-visually-hidden">
         {label}
       </label>
-      <Sparkle className="rc-ask-icon" aria-hidden="true" />
+      <AiMark className="rc-ask-icon" />
       <input
         className="rc-ask-input"
         id={inputId}

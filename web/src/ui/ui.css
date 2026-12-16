@@ -12,6 +12,21 @@
   color: var(--ink);
   white-space: nowrap;
   cursor: pointer;
+  box-shadow: var(--sh-xs);
+  transition:
+    background 0.12s var(--ease),
+    border-color 0.12s var(--ease),
+    transform 0.12s var(--ease),
+    opacity 0.2s;
+}
+
+.e-btn:hover:not(:disabled) {
+  background: #fafaf8;
+  border-color: #d9d9d4;
+}
+
+.e-btn:active:not(:disabled) {
+  transform: scale(0.98);
 }
 
 .e-btn svg {
@@ -20,8 +35,9 @@
 
 .e-btn:focus-visible {
   outline: none;
-  border-color: var(--person);
-  box-shadow: 0 0 0 3px var(--focus-ring);
+  box-shadow:
+    0 0 0 3px var(--focus-ring),
+    0 0 0 1px rgb(28 29 34 / 0.45);
 }
 
 .e-btn:disabled {
@@ -35,10 +51,21 @@
   color: var(--person-ink);
 }
 
+.e-btn-primary:hover:not(:disabled) {
+  background: var(--press);
+  border-color: var(--press);
+}
+
 .e-btn-quiet {
   border-color: transparent;
   background: transparent;
+  box-shadow: none;
   color: var(--ink-2);
+}
+
+.e-btn-quiet:hover:not(:disabled) {
+  border-color: transparent;
+  background: var(--line-2);
 }
 
 .e-btn-sm {

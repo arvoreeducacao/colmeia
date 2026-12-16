@@ -86,4 +86,10 @@ export const messages = {
     failed: 'Não conseguimos abrir a gravação.',
     missing: 'Sem gravação',
   },
+  ai: {
+    seconds: '{seconds} s',
+    hideSteps: 'Esconder passos',
+    showSteps: { zero: 'Ver os passos', one: 'Ver o passo', other: 'Ver os {count} passos' },
+    undo: 'Desfazer',
+  },
 } as const
