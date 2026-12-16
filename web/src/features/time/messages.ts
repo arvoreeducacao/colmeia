@@ -64,7 +64,19 @@ export const messages = {
       mine: 'Ver minhas férias',
     },
     calendarLabel: 'Calendário do time',
-    sideLabel: 'Pedidos e saldos',
+    sideLabel: 'Pedidos para decidir',
+    search: 'Buscar pessoa',
+    team: 'Time',
+    allTeams: 'Todos os times',
+    results: { zero: 'Ninguém encontrado', one: '1 pessoa encontrada', other: '{count} pessoas encontradas' },
+    noMatch: 'Ninguém com “{query}” aqui.',
+    views: { label: 'O que ver', calendar: 'Calendário', balances: 'Saldos que vencem' },
+    columns: {
+      person: 'Pessoa',
+      remaining: 'Saldo',
+      deadline: 'Vence em',
+      scheduled: 'Férias marcadas',
+    },
     kpis: {
       approved: {
         zero: 'férias aprovadas até {date}',
@@ -125,7 +137,6 @@ export const messages = {
     balancesHelp: 'Férias não tiradas até o fim do período de concessão são pagas em dobro.',
     balancesHelpLabel: 'Como os saldos vencem',
     noDate: 'ainda sem data',
-    scheduled: 'marcadas de {from} a {to}',
     until: 'até {date}',
     remaining: { zero: '0 dias', one: '{count} dia', other: '{count} dias' },
     decisionFailed: 'Não deu para salvar a decisão. Tente de novo.',

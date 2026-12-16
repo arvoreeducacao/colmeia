@@ -1,39 +1,13 @@
-import { ArrowDown, ArrowsDownUp, ArrowUp } from '@phosphor-icons/react'
-import {
-  createColumnHelper,
-  createSortedRowModel,
-  type Row,
-  rowSortingFeature,
-  type SortingState,
-  tableFeatures,
-  useTable,
-} from '@tanstack/react-table'
-import { type ReactNode, useMemo, useState } from 'react'
 import { Link } from 'react-router'
 import type { PeopleRow } from '../../../../src/profile/profile.js'
-import { formatCalendarDate, interpolate } from '../../i18n/format.js'
+import { formatCalendarDate } from '../../i18n/format.js'
 import { Avatar } from '../../ui/avatar.js'
+import { byText, DataTable, dataColumns } from '../../ui/data-table.js'
 import { messages } from './messages.js'
 
 const text = messages.people
 
-const features = tableFeatures({
-  rowSortingFeature,
-  sortedRowModel: createSortedRowModel(),
-  columnMeta: {} as { label: string; numeric?: boolean; title?: (row: PeopleRow) => string | undefined },
-})
-
-type PeopleFeatures = typeof features
-
-const column = createColumnHelper<PeopleFeatures, PeopleRow>()
-const collator = new Intl.Collator('pt-BR', { sensitivity: 'base', numeric: true })
-
-export function compareText(a: unknown, b: unknown): number {
-  return collator.compare(String(a ?? ''), String(b ?? ''))
-}
-
-const byText = (a: Row<PeopleFeatures, PeopleRow>, b: Row<PeopleFeatures, PeopleRow>, id: string) =>
-  compareText(a.getValue(id), b.getValue(id))
+const column = dataColumns<PeopleRow>()
 
 export type ExtraColumn = 'startDate' | 'endDate' | null
 
@@ -41,8 +15,12 @@ function Muted() {
   return <span className="e-muted">—</span>
 }
 
+function Text({ value }: { value: string | null | undefined }) {
+  return value ? <span title={value}>{value}</span> : <Muted />
+}
+
 export function peopleColumns(extra: ExtraColumn) {
-  const columns = [
+  const columns = column.columns([
     column.accessor('name', {
       id: 'name',
       header: text.columns.person,
@@ -60,8 +38,8 @@ export function peopleColumns(extra: ExtraColumn) {
       header: text.columns.position,
       sortFn: byText,
       sortUndefined: 'last',
-      meta: { label: text.columns.position, title: (row) => row.positionTitle ?? undefined },
-      cell: ({ row }) => row.original.positionTitle ?? <Muted />,
+      meta: { label: text.columns.position },
+      cell: ({ row }) => <Text value={row.original.positionTitle} />,
     }),
     column.accessor((row) => row.level ?? undefined, {
       id: 'level',
@@ -83,8 +61,8 @@ export function peopleColumns(extra: ExtraColumn) {
       header: text.columns.team,
       sortFn: byText,
       sortUndefined: 'last',
-      meta: { label: text.columns.team, title: (row) => row.teamName ?? undefined },
-      cell: ({ row }) => row.original.teamName ?? <Muted />,
+      meta: { label: text.columns.team },
+      cell: ({ row }) => <Text value={row.original.teamName} />,
     }),
     column.accessor((row) => row.leader?.name, {
       id: 'leader',
@@ -101,7 +79,7 @@ export function peopleColumns(extra: ExtraColumn) {
           <Muted />
         ),
     }),
-  ]
+  ])
   if (!extra) return columns
   return [
     ...columns,
@@ -119,77 +97,6 @@ export function peopleColumns(extra: ExtraColumn) {
   ]
 }
 
-export function sortLabel(label: string, sorted: false | 'asc' | 'desc'): string {
-  if (sorted === 'asc') return interpolate(text.sort.ascending, { column: label })
-  if (sorted === 'desc') return interpolate(text.sort.descending, { column: label })
-  return interpolate(text.sort.none, { column: label })
-}
-
-function SortIcon({ sorted }: { sorted: false | 'asc' | 'desc' }): ReactNode {
-  if (sorted === 'asc') return <ArrowUp aria-hidden="true" />
-  if (sorted === 'desc') return <ArrowDown aria-hidden="true" />
-  return <ArrowsDownUp aria-hidden="true" className="pp-sort-idle" />
-}
-
 export function PeopleTable({ rows, extra }: { rows: PeopleRow[]; extra: ExtraColumn }) {
-  const [sorting, setSorting] = useState<SortingState>([])
-  const columns = useMemo(() => peopleColumns(extra), [extra])
-  const table = useTable({
-    features,
-    columns,
-    data: rows,
-    state: { sorting },
-    onSortingChange: setSorting,
-    getRowId: (row) => row.id,
-  })
-  return (
-    <table className="e-tbl pp-table">
-      <thead>
-        {table.getHeaderGroups().map((group) => (
-          <tr key={group.id}>
-            {group.headers.map((header) => {
-              const sorted = header.column.getIsSorted()
-              const label = header.column.columnDef.meta?.label ?? header.id
-              return (
-                <th
-                  key={header.id}
-                  scope="col"
-                  aria-sort={sorted === 'asc' ? 'ascending' : sorted === 'desc' ? 'descending' : undefined}
-                >
-                  <button
-                    type="button"
-                    className="pp-sort"
-                    title={sortLabel(label, sorted)}
-                    onClick={header.column.getToggleSortingHandler()}
-                  >
-                    {label}
-                    <SortIcon sorted={sorted} />
-                  </button>
-                </th>
-              )
-            })}
-          </tr>
-        ))}
-      </thead>
-      <tbody>
-        {table.getRowModel().rows.map((row) => (
-          <tr key={row.id}>
-            {row.getAllCells().map((cell) => {
-              const meta = cell.column.columnDef.meta
-              return (
-                <td
-                  key={cell.id}
-                  data-label={meta?.label}
-                  className={meta?.numeric ? 'e-num' : undefined}
-                  title={meta?.title?.(row.original)}
-                >
-                  <table.FlexRender cell={cell} />
-                </td>
-              )
-            })}
-          </tr>
-        ))}
-      </tbody>
-    </table>
-  )
+  return <DataTable className="pp-table" columns={peopleColumns(extra)} rows={rows} rowId={(row) => row.id} />
 }

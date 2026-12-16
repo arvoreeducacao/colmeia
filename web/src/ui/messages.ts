@@ -66,6 +66,13 @@ export const messages = {
   sheet: {
     close: 'Fechar',
   },
+  table: {
+    sort: {
+      none: 'Ordenar por {column}',
+      ascending: 'Ordenado por {column}, em ordem crescente',
+      descending: 'Ordenado por {column}, em ordem decrescente',
+    },
+  },
   audio: {
     play: 'Tocar',
     pause: 'Pausar',

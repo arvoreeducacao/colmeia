@@ -1,5 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
+import { buildOrgChart } from '../../../../src/org/chart.js'
+import { exampleOrg } from '../../../../src/org/fixtures.js'
 import { renderSignedIn } from '../../app/test-render.js'
 import { fixtureSession } from '../../session/fixture-session.js'
 import type { Session } from '../../session/session.js'
@@ -7,7 +9,7 @@ import { clockExample } from './example-data.js'
 import { feature } from './feature.js'
 import { MonthTable } from './month-mirror.js'
 import { MyRequests } from './my-time-off-page.js'
-import { canExport, canSeeCompanyBoard } from './people-time-off-page.js'
+import { boardQuery, canExport, canSeeCompanyBoard, teamOptions } from './people-time-off-page.js'
 
 const employee: Session = { ...fixtureSession, roles: ['employee'] }
 const peopleTeam: Session = { ...fixtureSession, roles: ['employee', 'people_team'] }
@@ -113,5 +115,18 @@ describe('time pages', () => {
     expect(html).toContain('+2min')
     expect(html).toContain('falta batida')
     expect(html).toContain('folga ou feriado')
+  })
+
+  it('filters the company board by a team that has people, asking the server for that team', () => {
+    const chart = buildOrgChart({ ...exampleOrg, today: '2026-12-15' })
+    const options = teamOptions(chart)
+    const staffed = new Set(chart.people.map((person) => person.teamId))
+    expect(options.length).toBeGreaterThan(0)
+    expect(options.every((option) => staffed.has(option.value))).toBe(true)
+    expect(options.map((option) => option.label)).toEqual(
+      [...options.map((option) => option.label)].sort((a, b) => a.localeCompare(b, 'pt-BR')),
+    )
+    expect(boardQuery(null)).toEqual({ scope: 'company' })
+    expect(boardQuery('team-1')).toEqual({ scope: 'team', teamId: 'team-1' })
   })
 })

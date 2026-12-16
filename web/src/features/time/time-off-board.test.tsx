@@ -1,10 +1,12 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { boardExample } from './example-data.js'
-import { TimeOffBoard } from './time-off-board.js'
+import { type BoardView, matchesName, TimeOffBoard } from './time-off-board.js'
 
-const render = (board = boardExample) =>
-  renderToStaticMarkup(<TimeOffBoard board={board} onDecided={() => {}} />)
+const render = (board = boardExample, options: { query?: string; view?: BoardView } = {}) =>
+  renderToStaticMarkup(
+    <TimeOffBoard board={board} query={options.query} initialView={options.view} onDecided={() => {}} />,
+  )
 
 describe('time off board', () => {
   it('shows the numbers of the window', () => {
@@ -18,7 +20,8 @@ describe('time off board', () => {
     const html = render()
     expect(html).toContain('Calendário de férias e folgas de 14 de dez a 10 de jan')
     expect(html).toContain('dezembro e janeiro')
-    expect(html).toContain('<th scope="row" class="tf-nm"><span class="tf-name">')
+    expect(html).toContain('<th scope="row" class="tf-nm"><span class="tf-name" title="Lia Fontes">')
+    expect(html).toContain('<div class="tf-cal"><table style="min-width:992px">')
     expect(html).toContain('colSpan="10"')
     expect(html).toContain('<span class="tf-bar tf-pend" title="Pedido · 10 dias">Pedido · 10 dias</span>')
     expect(html).toContain('tf-bar tf-conf')
@@ -34,23 +37,44 @@ describe('time off board', () => {
     expect(html).toContain('2 no dia, abaixo do mínimo')
   })
 
-  it('lists the pending requests with their choices and the balances due', () => {
+  it('keeps the pending requests at the side, with their choices', () => {
     const html = render()
+    expect(html).toContain('<aside class="tf-side" aria-label="Pedidos para decidir">')
     expect(html).toContain('Esperando você')
     expect(html).toContain('21 a 30/dez · 10 dias')
     expect(html).toContain('Aprovar 4 a 10/jan')
     expect(html).toContain('Como pediu')
-    expect(html).toContain('Saldos que vencem')
-    expect(html).toContain('marcadas de 12/jan a 10/fev')
-    expect(html).toContain('ainda sem data')
-    expect(html).toContain('18 dias')
-    expect(html).toContain('até 3/mar')
+    expect(html).not.toContain('Férias marcadas')
   })
 
-  it('opens the balances help toward the inside of the side panel', () => {
-    expect(render()).toContain(
-      '<span class="e-help e-help-end"><button type="button" class="e-help-button" aria-label=',
+  it('switches between the calendar and a sortable table of the balances due', () => {
+    expect(render()).toContain('Saldos que vencem<b class="e-num">2</b>')
+    const html = render(boardExample, { view: 'balances' })
+    expect(html).not.toContain('class="tf-cal"')
+    expect(html).toContain('<table class="e-tbl e-data tf-balances">')
+    expect(html).toContain('aria-sort="ascending"><button type="button" class="e-sort"')
+    expect(html).toContain('12/jan a 10/fev')
+    expect(html).toContain('ainda sem data')
+    expect(html).toContain('18 dias')
+    expect(html).toContain('3/mar')
+    expect(html).toContain(
+      '<span class="e-help e-help-below"><button type="button" class="e-help-button" aria-label="Como os saldos vencem"',
     )
+  })
+
+  it('finds people by name in the calendar and in the balances, ignoring accents', () => {
+    expect(matchesName('Davi Serrano', 'sérr')).toBe(true)
+    expect(matchesName('Lia Fontes', '  ')).toBe(true)
+    expect(matchesName('Lia Fontes', 'davi')).toBe(false)
+    const html = render(boardExample, { query: 'davi' })
+    expect(html).toContain('title="Davi Serrano"')
+    expect(html).not.toContain('title="Lia Fontes"')
+    expect(html).toContain('1 pessoa encontrada')
+    expect(html).toContain('Saldos que vencem<b class="e-num">1</b>')
+    expect(html).toContain('Esperando você')
+    const none = render(boardExample, { query: 'zuleica' })
+    expect(none).toContain('Ninguém com “zuleica” aqui.')
+    expect(none).not.toContain('class="tf-cal"')
   })
 
   it('reads well with nobody waiting and no team minimum', () => {
@@ -63,9 +87,11 @@ describe('time off board', () => {
     })
     expect(html).toContain('Pedidos do time')
     expect(html).toContain('Nenhum pedido esperando.')
-    expect(html).toContain('Nenhum saldo vence nos próximos 90 dias.')
     expect(html).toContain('<b>4</b><span>pessoas no calendário</span>')
     expect(html).not.toContain('tf-lo')
     expect(render({ ...boardExample, people: [] })).toContain('Ninguém no time ainda.')
+    expect(render({ ...boardExample, balancesDue: [] }, { view: 'balances' })).toContain(
+      'Nenhum saldo vence nos próximos 90 dias.',
+    )
   })
 })
