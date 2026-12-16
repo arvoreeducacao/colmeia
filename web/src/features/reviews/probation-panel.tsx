@@ -520,6 +520,7 @@ export function ProbationSection({ personId, session }: { personId: string; sess
   )
   const resource = useResource(load)
   const [saved, setSaved] = useState<ProbationDetail | null>(null)
+  if (resource.status === 'loading') return null
   if (resource.status === 'error' && isForbidden(resource.error)) return null
   if (resource.status === 'ready' && resource.data === null) return null
   const current = saved && resource.status === 'ready' ? { status: 'ready' as const, data: saved } : resource

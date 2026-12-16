@@ -230,6 +230,31 @@
   min-width: 0;
 }
 
+.pp-bone-avatar {
+  flex: none;
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+}
+
+.sk-bones .pp-bone-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.sk-bones .pp-bone-person {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 6px 0;
+}
+
+.sk-bones .pp-bone-ini {
+  width: 22px;
+  height: 22px;
+}
+
 .pp-hero-meta {
   margin-top: 3px;
   font-size: 13px;
