@@ -4,6 +4,7 @@ import { createAccessModule } from './access/index.js'
 import { createAdmissionModule } from './admission/index.js'
 import { AgentActionLog } from './agents/actions.js'
 import { createModelGateway, createUnconfiguredGateway, loadGatewayConfig } from './agents/gateway.js'
+import { googleEnabled } from './auth/google.js'
 import { SessionStore } from './auth/sessions.js'
 import { createPublicCareers } from './careers/index.js'
 import { createPagesModule } from './careers/pages/index.js'
@@ -18,6 +19,7 @@ import { createMcpRequestBoard, loadRequestBoardConfig } from './flows/board.js'
 import { createFlowsModule } from './flows/index.js'
 import { loadLearningConfig } from './learning/config.js'
 import { createLearningModule } from './learning/index.js'
+import { createPostgresOAuthStore } from './mcp/index.js'
 import { createOrgModule } from './org/module.js'
 import { createPeopleImportRoutes, localDay } from './people-import/routes.js'
 import { createGoogleCalendar, loadGoogleCalendarConfig } from './recruiting/channels/google.js'
@@ -195,7 +197,10 @@ const app = createApp({
     today: () => localDay(new Date(), process.env.TIME_ZONE || 'America/Sao_Paulo'),
   }),
   conversations,
+  mcp: { store: createPostgresOAuthStore(pool) },
 })
+if (!config.sessionSecret || !googleEnabled(config.google))
+  console.warn('Google sign-in is not configured: MCP is off')
 const server = serve({ fetch: app.fetch, port: config.port }, (info) => {
   console.log(`enxame listening on ${info.port}`)
 })

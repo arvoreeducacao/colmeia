@@ -9,6 +9,13 @@ import type { SessionStore } from './sessions.js'
 import { newNonce, sameNonce, signState, verifyState } from './state.js'
 
 const STATE_COOKIE = 'enxame_google_state'
+const RETURN_COOKIE = 'enxame_return_to'
+
+export function safeReturnPath(value: string | undefined): string | undefined {
+  if (!value || value.length > 4000 || !value.startsWith('/') || value.startsWith('//')) return undefined
+  if (value.includes('\\') || [...value].some((char) => char.charCodeAt(0) < 32)) return undefined
+  return value
+}
 
 export type AuthDeps = {
   config: Config
@@ -38,6 +45,16 @@ export function authRoutes({
     if (!enabled()) return c.json({ error: 'google_sign_in_not_configured' }, 503)
     const nonce = newNonce()
     setCookie(c, STATE_COOKIE, nonce, { httpOnly: true, secure, sameSite: 'Lax', path: '/', maxAge: 600 })
+    const returnTo = safeReturnPath(c.req.query('return_to'))
+    if (returnTo)
+      setCookie(c, RETURN_COOKIE, returnTo, {
+        httpOnly: true,
+        secure,
+        sameSite: 'Lax',
+        path: '/',
+        maxAge: 600,
+      })
+    else deleteCookie(c, RETURN_COOKIE, { path: '/' })
     const url = new URL('https://accounts.google.com/o/oauth2/v2/auth')
     url.searchParams.set('client_id', google.clientId as string)
     url.searchParams.set('redirect_uri', redirectUri)
@@ -55,7 +72,9 @@ export function authRoutes({
     const code = c.req.query('code')
     const state = c.req.query('state')
     const cookieNonce = getCookie(c, STATE_COOKIE)
+    const returnTo = safeReturnPath(getCookie(c, RETURN_COOKIE))
     deleteCookie(c, STATE_COOKIE, { path: '/' })
+    deleteCookie(c, RETURN_COOKIE, { path: '/' })
     if (c.req.query('error')) return c.redirect(fail('access_denied'))
     const nonce = state ? verifyState(secret as string, state, now()) : undefined
     if (!code || !nonce || !sameNonce(nonce, cookieNonce)) return c.redirect(fail('invalid_state'))
@@ -109,7 +128,7 @@ export function authRoutes({
         path: '/',
         expires: session.expiresAt,
       })
-      return c.redirect('/')
+      return c.redirect(returnTo ?? '/')
     } catch (error) {
       if (error instanceof IdTokenError) {
         console.error('google sign-in rejected', error.code)

@@ -6,6 +6,7 @@ import type { Person } from '../core/types.js'
 import { openTestDatabase, testDatabaseUrl } from '../db/test-database.js'
 import { createApp } from '../server/app.js'
 import { jwkOf, pair, signToken, validClaims } from './google-fixtures.js'
+import { safeReturnPath } from './routes.js'
 import { SessionStore } from './sessions.js'
 
 const NOW_MS = 1_800_000_000_000
@@ -71,7 +72,7 @@ describe.skipIf(!testDatabaseUrl)('google sign-in', () => {
     await close()
   })
 
-  async function signIn(email: string) {
+  async function signIn(email: string, start = '/auth/google/start') {
     let nonce = ''
     const app = createApp({
       config,
@@ -80,13 +81,20 @@ describe.skipIf(!testDatabaseUrl)('google sign-in', () => {
       fetch: googleFetch(email, () => nonce),
       now: () => NOW_MS,
     })
-    const start = await app.request('/auth/google/start')
-    const location = new URL(start.headers.get('location') as string)
+    const started = await app.request(start)
+    const location = new URL(started.headers.get('location') as string)
     nonce = location.searchParams.get('nonce') as string
     const state = location.searchParams.get('state') as string
-    const stateCookie = cookieFrom(start, 'enxame_google_state')
+    const stateCookie = cookieFrom(started, 'enxame_google_state')
+    const returnCookie = cookieFrom(started, 'enxame_return_to')
+    const cookie = [
+      `enxame_google_state=${stateCookie}`,
+      returnCookie ? `enxame_return_to=${returnCookie}` : '',
+    ]
+      .filter(Boolean)
+      .join('; ')
     const callback = await app.request(`/auth/google/callback?code=c1&state=${encodeURIComponent(state)}`, {
-      headers: { cookie: `enxame_google_state=${stateCookie}` },
+      headers: { cookie },
     })
     return { app, callback, session: cookieFrom(callback, 'enxame_session') }
   }
@@ -131,6 +139,24 @@ describe.skipIf(!testDatabaseUrl)('google sign-in', () => {
     expect([...body.roles].sort()).toEqual(['admin', 'employee', 'people_team'])
   })
 
+  it('returns to the page that asked for the sign-in', async () => {
+    const back = '/oauth/authorize?client_id=c&state=a%26b'
+    const { callback, session } = await signIn(
+      'ana@example.com',
+      `/auth/google/start?return_to=${encodeURIComponent(back)}`,
+    )
+    expect(session).toBeTruthy()
+    expect(callback.headers.get('location')).toBe(back)
+  })
+
+  it('ignores a return address outside Enxame', async () => {
+    const { callback } = await signIn(
+      'ana@example.com',
+      '/auth/google/start?return_to=https://evil.example.com',
+    )
+    expect(callback.headers.get('location')).toBe('/')
+  })
+
   it('refuses people who were offboarded', async () => {
     expect((await signIn('eva@example.com')).callback.headers.get('location')).toBe(
       '/?auth_error=not_registered',
@@ -162,5 +188,20 @@ describe.skipIf(!testDatabaseUrl)('google sign-in', () => {
     expect((await app.request('/api/me', { headers: { cookie: `enxame_session=${session}` } })).status).toBe(
       401,
     )
+  })
+})
+
+describe('sign-in return path', () => {
+  it.each([
+    ['/oauth/authorize?a=1', '/oauth/authorize?a=1'],
+    ['/people/123', '/people/123'],
+    ['//evil.example.com', undefined],
+    ['/\\evil.example.com', undefined],
+    ['https://evil.example.com', undefined],
+    ['/line\nbreak', undefined],
+    ['', undefined],
+    [undefined, undefined],
+  ])('keeps %s as %s', (value, expected) => {
+    expect(safeReturnPath(value)).toBe(expected)
   })
 })
