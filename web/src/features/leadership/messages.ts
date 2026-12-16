@@ -66,6 +66,15 @@ export const messages = {
       text: 'Aparece aqui quem tem pessoas no time, pelo organograma.',
     },
     rubric: 'Régua da liderança',
+    filters: {
+      label: 'Filtrar lideranças',
+      search: 'Buscar liderança ou time',
+      team: 'Time',
+      allTeams: 'Todos os times',
+      clear: 'Limpar filtros',
+      count: { zero: 'Nenhuma liderança', one: '1 liderança', other: '{count} lideranças' },
+      none: 'Nenhuma liderança com esses filtros.',
+    },
   },
   alerts: {
     noConversation: {
