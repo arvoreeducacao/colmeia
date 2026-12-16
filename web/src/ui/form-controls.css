@@ -923,9 +923,11 @@
 }
 
 .e-step-edit:focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: 2px;
-  border-radius: 2px;
+  outline: none;
+  border-radius: var(--r-tag);
+  box-shadow:
+    0 0 0 3px var(--focus-ring),
+    0 0 0 1px var(--focus-edge);
 }
 
 .e-step-decision {
