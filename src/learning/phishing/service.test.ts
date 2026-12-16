@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { employee, ids, memoryPeople, peopleTeam, person } from '../testing.js'
+import { defaultEmailPlan, type EmailPlan, type EmailStep, type Track } from '../content.js'
+import { InMemoryLearningRepository } from '../repository.js'
+import { employee, ids, memoryPeople, peopleTeam, person, sampleTrack } from '../testing.js'
 import { defaultPhishingConfig, type PhishingConfig } from './config.js'
-import { defaultPlan } from './plan.js'
 import { InMemoryPhishingRepository } from './repository.js'
 import type { OutboundEmail, SendProvider } from './send-provider.js'
-import { PhishingError, PhishingService } from './service.js'
+import { campaignTrack, PhishingError, PhishingService } from './service.js'
 
 const start = new Date('2026-12-15T15:00:00.000Z')
 
@@ -20,10 +21,19 @@ function recorder(): SendProvider & { sent: OutboundEmail[] } {
   }
 }
 
-function setup(config: Partial<PhishingConfig> = {}) {
+function setup(config: Partial<PhishingConfig> = {}, trained: string[] = [ids.bruno, ids.caio]) {
   let clock = start
   let counter = 0
   const repository = new InMemoryPhishingRepository()
+  const tracks = new InMemoryLearningRepository()
+  for (const [index, personId] of trained.entries()) {
+    void tracks.addTrackCompletion({
+      id: `done-${index}`,
+      personId,
+      trackId: 'security',
+      completedAt: '2026-12-01T12:00:00.000Z',
+    })
+  }
   const provider = recorder()
   const people = {
     ...memoryPeople([
@@ -40,6 +50,7 @@ function setup(config: Partial<PhishingConfig> = {}) {
   }
   const service = new PhishingService({
     repository,
+    tracks,
     people,
     provider,
     config: {
@@ -52,16 +63,25 @@ function setup(config: Partial<PhishingConfig> = {}) {
       ...config,
     },
     orgDomain: 'example.com',
+    orgName: 'Exemplo',
     securityTrackId: 'security',
     now: () => clock,
     newId: () => `id-${++counter}`,
     newToken: () => `token-${String(++counter).padStart(16, '0')}`,
     random: () => 0.5,
-    completedTrack: async (trackId: string) => (trackId === 'security' ? [ids.bruno, ids.caio] : [ids.ana]),
   })
+  const begin = async (track: Track) => {
+    await tracks.saveTrack(track)
+    return service.run(peopleTeam, track.id, 'start')
+  }
+  const runOf = async (trackId: string) =>
+    (await repository.listCampaigns()).find((campaign) => campaign.trackId === trackId)
   return {
     service,
     repository,
+    tracks,
+    begin,
+    runOf,
     provider,
     later: (days: number) => {
       clock = new Date(start.getTime() + days * 24 * 60 * 60 * 1000)
@@ -69,21 +89,45 @@ function setup(config: Partial<PhishingConfig> = {}) {
   }
 }
 
-const draft = {
-  name: 'Dezembro',
-  scenarioKeys: ['billing-overdue', 'document-to-sign'],
-  audience: { kind: 'everyone' as const },
-  plan: { windowDays: 10 },
+const bait = (id: string, scenarioKeys = ['billing-overdue', 'document-to-sign']): EmailStep => ({
+  id,
+  kind: 'email',
+  title: `Isca ${id}`,
+  email: { type: 'bait', scenarioKeys },
+})
+
+const plain = (id: string): EmailStep => ({
+  id,
+  kind: 'email',
+  title: 'Lembrete',
+  email: { type: 'plain', subject: 'Falta pouco', body: ['Sua trilha está quase no fim.'] },
+})
+
+function emailTrack(
+  steps: EmailStep[] = [bait('first')],
+  overrides: Partial<Omit<Track, 'emailPlan'>> & { emailPlan?: Partial<EmailPlan> } = {},
+): Track {
+  const { emailPlan, ...rest } = overrides
+  return {
+    id: 'pilot',
+    title: 'Piloto',
+    required: false,
+    audience: { kind: 'everyone' },
+    units: [{ id: 'emails', title: 'E-mails', icon: null, framing: 'scam', steps }],
+    ...rest,
+    emailPlan: { ...defaultEmailPlan, ...emailPlan },
+  }
 }
 
 const localOf = (iso: string) => new Date(new Date(iso).getTime() - 3 * 60 * 60 * 1000)
 const days = (ms: number) => ms / (24 * 60 * 60 * 1000)
 
-describe('phishing service', () => {
-  it('lets only the people team see and run campaigns', async () => {
-    const { service } = setup()
+describe('track e-mails', () => {
+  it('lets only the people team see and run the e-mails of a track', async () => {
+    const { service, tracks } = setup()
+    await tracks.saveTrack(emailTrack())
     await expect(service.board(employee)).rejects.toEqual(new PhishingError('forbidden'))
-    await expect(service.createCampaign(employee, draft)).rejects.toEqual(new PhishingError('forbidden'))
+    await expect(service.run(employee, 'pilot', 'start')).rejects.toEqual(new PhishingError('forbidden'))
     await expect(service.sendTest(employee, 'billing-overdue')).rejects.toEqual(
       new PhishingError('forbidden'),
     )
@@ -100,104 +144,103 @@ describe('phishing service', () => {
     )
     const dry = await setup({ sendingEnabled: false }).service.board(peopleTeam)
     expect(dry.scenarios.every((item) => item.ready)).toBe(true)
-    expect(dry.sending.enabled).toBe(false)
+    expect(dry.sending).toMatchObject({ enabled: false, plainReady: false })
   })
 
-  it('creates a draft that sends nothing until a person starts it', async () => {
-    const { service, repository, provider, later } = setup()
-    const campaign = await service.createCampaign(peopleTeam, draft)
-    expect(campaign.status).toBe('draft')
+  it('sends nothing until a person starts the e-mails of the track', async () => {
+    const { service, repository, provider, later, tracks } = setup()
+    await tracks.saveTrack(emailTrack())
     later(30)
     await service.dispatchDue()
     expect(provider.sent).toHaveLength(0)
     expect(await repository.listSends()).toHaveLength(0)
+    expect((await service.summary('pilot')).status).toBe('idle')
   })
 
   it('plans one send per active person on a weekday in business hours when started', async () => {
-    const { service, repository } = setup()
-    const campaign = await service.createCampaign(peopleTeam, draft)
-    const started = await service.startCampaign(peopleTeam, campaign.id)
-    expect(started).toMatchObject({ status: 'running', startedBy: ids.peopleLead })
-    const sends = await repository.listSends({ campaignId: campaign.id })
+    const { service, repository, begin, runOf } = setup()
+    const summary = await begin(emailTrack())
+    expect(summary).toMatchObject({ status: 'running', round: 1, funnel: { planned: 3 } })
+    const run = await runOf('pilot')
+    expect(run).toMatchObject({ startedBy: ids.peopleLead, plan: { emailsPerPerson: 1 } })
+    const sends = await repository.listSends({ campaignId: run?.id })
     expect(sends.map((send) => send.personId).sort()).toEqual([ids.peopleLead, ids.ana, ids.bruno].sort())
     for (const send of sends) {
-      const local = new Date(new Date(send.scheduledFor).getTime() - 3 * 60 * 60 * 1000)
+      const local = localOf(send.scheduledFor)
+      expect(send).toMatchObject({ kind: 'bait', stepId: 'first', round: 1 })
       expect(local.getUTCDay()).toBeGreaterThanOrEqual(1)
       expect(local.getUTCDay()).toBeLessThanOrEqual(5)
       expect(local.getUTCHours()).toBeGreaterThanOrEqual(9)
       expect(local.getUTCHours()).toBeLessThan(18)
       expect(new Date(send.scheduledFor).getTime()).toBeGreaterThan(start.getTime())
     }
-    await expect(service.startCampaign(peopleTeam, campaign.id)).rejects.toEqual(
+    expect(await service.locked('pilot')).toBe(true)
+    await expect(service.run(peopleTeam, 'pilot', 'start')).rejects.toEqual(
       new PhishingError('invalid_state'),
     )
   })
 
-  it('refuses to start without a ready scenario or anyone to receive it', async () => {
-    const { service } = setup()
-    const notReady = await service.createCampaign(peopleTeam, { ...draft, scenarioKeys: ['meeting-invite'] })
-    await expect(service.startCampaign(peopleTeam, notReady.id)).rejects.toEqual(
+  it('refuses to start without a ready step, a sender for plain e-mails or anyone to receive', async () => {
+    const { begin } = setup()
+    await expect(begin(emailTrack([bait('a', ['meeting-invite'])]))).rejects.toEqual(
       new PhishingError('no_scenario'),
     )
-    const gone = await service.createCampaign(peopleTeam, {
-      ...draft,
-      audience: { kind: 'people', personIds: [ids.caio] },
-    })
-    await expect(service.startCampaign(peopleTeam, gone.id)).rejects.toEqual(new PhishingError('no_audience'))
-    await expect(service.createCampaign(peopleTeam, { ...draft, scenarioKeys: ['nope'] })).rejects.toEqual(
-      new PhishingError('no_scenario'),
-    )
+    await expect(begin(emailTrack([plain('a')]))).rejects.toEqual(new PhishingError('no_sender'))
+    await expect(
+      begin(emailTrack([bait('a')], { audience: { kind: 'people', personIds: [ids.caio] } })),
+    ).rejects.toEqual(new PhishingError('no_audience'))
+    await expect(
+      begin(emailTrack([bait('a')], { emailPlan: { gapDays: 30, everyMonths: 1 } })),
+    ).resolves.toBeTruthy()
   })
 
   it('keeps the test list as the only audience while it is set', async () => {
-    const { service, repository } = setup({ allowlist: ['ana.prado@example.com'] })
-    const campaign = await service.createCampaign(peopleTeam, draft)
-    await service.startCampaign(peopleTeam, campaign.id)
-    const sends = await repository.listSends({ campaignId: campaign.id })
-    expect(sends.map((send) => send.personId)).toEqual([ids.ana])
+    const { repository, begin } = setup({ allowlist: ['ana.prado@example.com'] })
+    await begin(emailTrack())
+    expect((await repository.listSends()).map((send) => send.personId)).toEqual([ids.ana])
   })
 
   it('sends what is due, links to the public page and finishes when nothing is left', async () => {
-    const { service, provider, later, repository } = setup()
-    const campaign = await service.createCampaign(peopleTeam, draft)
-    await service.startCampaign(peopleTeam, campaign.id)
+    const { service, provider, later, begin, runOf } = setup()
+    await begin(emailTrack())
     later(20)
     expect(await service.dispatchDue()).toEqual({ sent: 3, failed: 0 })
     expect(provider.sent).toHaveLength(3)
     const email = provider.sent[0]
     expect(email?.fromAddress).toMatch(/@example-(pagamentos|assinaturas)\.net$/)
     expect(email?.html).toContain('https://public.example.com/public/phishing/token-')
-    expect((await repository.findCampaign(campaign.id))?.status).toBe('finished')
+    expect((await runOf('pilot'))?.status).toBe('finished')
+    expect(await service.locked('pilot')).toBe(false)
     expect(await service.dispatchDue()).toEqual({ sent: 0, failed: 0 })
   })
 
   it('holds sends while paused and cancels the rest when finished by hand', async () => {
-    const { service, provider, later, repository } = setup()
-    const campaign = await service.createCampaign(peopleTeam, draft)
-    await service.startCampaign(peopleTeam, campaign.id)
-    await service.pauseCampaign(peopleTeam, campaign.id)
+    const { service, provider, later, repository, begin } = setup()
+    await begin(emailTrack())
+    await service.run(peopleTeam, 'pilot', 'pause')
     later(20)
     await service.dispatchDue()
     expect(provider.sent).toHaveLength(0)
-    await service.resumeCampaign(peopleTeam, campaign.id)
-    await service.finishCampaign(peopleTeam, campaign.id)
+    await service.run(peopleTeam, 'pilot', 'resume')
+    expect((await service.run(peopleTeam, 'pilot', 'finish')).status).toBe('finished')
     await service.dispatchDue()
     expect(provider.sent).toHaveLength(0)
-    const states = (await repository.listSends({ campaignId: campaign.id })).map((send) => send.state)
-    expect(new Set(states)).toEqual(new Set(['canceled']))
+    expect(new Set((await repository.listSends()).map((send) => send.state))).toEqual(new Set(['canceled']))
+    await expect(service.run(peopleTeam, 'pilot', 'pause')).rejects.toEqual(
+      new PhishingError('invalid_state'),
+    )
   })
 
   it('only logs while sending is off', async () => {
-    const { service, provider, later } = setup({ sendingEnabled: false })
-    const campaign = await service.createCampaign(peopleTeam, { ...draft, scenarioKeys: ['meeting-invite'] })
-    await service.startCampaign(peopleTeam, campaign.id)
+    const { service, provider, later, begin } = setup({ sendingEnabled: false })
+    await begin(emailTrack([bait('a', ['meeting-invite'])]))
     later(20)
     expect((await service.dispatchDue()).sent).toBe(3)
     expect(provider.sent).toHaveLength(0)
   })
 
   it('marks a send failed when the provider refuses it', async () => {
-    const { service, repository, later } = setup()
+    const { service, repository, later, tracks } = setup()
     const failing = new PhishingService({
       ...(service as unknown as { deps: ConstructorParameters<typeof PhishingService>[0] }).deps,
       provider: {
@@ -207,14 +250,11 @@ describe('phishing service', () => {
         },
       },
     })
-    const campaign = await failing.createCampaign(peopleTeam, {
-      ...draft,
-      audience: { kind: 'people', personIds: [ids.ana] },
-    })
-    await failing.startCampaign(peopleTeam, campaign.id)
+    await tracks.saveTrack(emailTrack([bait('a')], { audience: { kind: 'people', personIds: [ids.ana] } }))
+    await failing.run(peopleTeam, 'pilot', 'start')
     later(20)
     expect(await failing.dispatchDue()).toEqual({ sent: 0, failed: 1 })
-    expect((await repository.listSends({ campaignId: campaign.id }))[0]?.state).toBe('failed')
+    expect((await repository.listSends())[0]?.state).toBe('failed')
   })
 
   it('sends a test only to the person who asked for it', async () => {
@@ -246,10 +286,9 @@ describe('phishing service', () => {
     expect(await service.report('missing-token-000000')).toBe(false)
   })
 
-  it('counts each step once per send in the campaign funnel', async () => {
-    const { service, provider, later } = setup()
-    const campaign = await service.createCampaign(peopleTeam, draft)
-    await service.startCampaign(peopleTeam, campaign.id)
+  it('counts each outcome once per bait in the funnel of the track', async () => {
+    const { service, provider, later, begin } = setup()
+    await begin(emailTrack())
     later(20)
     await service.dispatchDue()
     const tokens = provider.sent.map((email) => email.html.match(/phishing\/([\w-]+)/)?.[1] ?? '')
@@ -257,42 +296,25 @@ describe('phishing service', () => {
     await service.landing(tokens[0] ?? '')
     await service.submit(tokens[0] ?? '')
     await service.report(tokens[1] ?? '')
-    const view = (await service.board(peopleTeam)).campaigns[0]
-    expect(view?.funnel).toEqual({ planned: 3, sent: 3, clicked: 1, submitted: 1, reported: 1 })
-  })
-
-  it('fills the plan with the default rules when the team leaves them out', async () => {
-    const { service } = setup()
-    const campaign = await service.createCampaign(peopleTeam, { ...draft, plan: undefined })
-    expect(campaign.plan).toEqual(defaultPlan)
-    expect(defaultPlan).toMatchObject({ emailsPerPerson: 1, sendDays: [1, 2, 3, 4, 5], repeatAfterDays: 30 })
-  })
-
-  it('refuses a plan whose hours are empty or whose rounds would overlap', async () => {
-    const { service } = setup()
-    await expect(
-      service.createCampaign(peopleTeam, { ...draft, plan: { startHour: 14, endHour: 14 } }),
-    ).rejects.toEqual(new PhishingError('invalid_plan'))
-    await expect(
-      service.createCampaign(peopleTeam, {
-        ...draft,
-        plan: { emailsPerPerson: 3, gapDays: 14, windowDays: 10, everyMonths: 1 },
-      }),
-    ).rejects.toEqual(new PhishingError('invalid_plan'))
-  })
-
-  it('plans a cadence of e-mails per person on the chosen days and hours, apart by the gap', async () => {
-    const { service, repository } = setup()
-    const campaign = await service.createCampaign(peopleTeam, {
-      ...draft,
-      audience: { kind: 'people', personIds: [ids.ana] },
-      plan: { emailsPerPerson: 3, gapDays: 7, windowDays: 5, sendDays: [2, 4], startHour: 10, endHour: 12 },
+    expect((await service.summary('pilot')).funnel).toEqual({
+      planned: 3,
+      sent: 3,
+      clicked: 1,
+      submitted: 1,
+      reported: 1,
     })
-    await service.startCampaign(peopleTeam, campaign.id)
-    const sends = (await repository.listSends({ campaignId: campaign.id })).sort((a, b) =>
-      a.scheduledFor.localeCompare(b.scheduledFor),
+  })
+
+  it('sends each e-mail step in order on the chosen days and hours, apart by the gap', async () => {
+    const { repository, begin } = setup()
+    await begin(
+      emailTrack([bait('one'), bait('two'), bait('three')], {
+        audience: { kind: 'people', personIds: [ids.ana] },
+        emailPlan: { gapDays: 7, windowDays: 5, sendDays: [2, 4], startHour: 10, endHour: 12 },
+      }),
     )
-    expect(sends).toHaveLength(3)
+    const sends = (await repository.listSends()).sort((a, b) => a.scheduledFor.localeCompare(b.scheduledFor))
+    expect(sends.map((send) => send.stepId)).toEqual(['one', 'two', 'three'])
     for (const send of sends) {
       expect([2, 4]).toContain(localOf(send.scheduledFor).getUTCDay())
       expect(localOf(send.scheduledFor).getUTCHours()).toBeGreaterThanOrEqual(10)
@@ -310,123 +332,148 @@ describe('phishing service', () => {
   })
 
   it('does not repeat a scenario for the same person inside the repeat window', async () => {
-    const { service, repository } = setup()
-    const first = await service.createCampaign(peopleTeam, {
-      ...draft,
-      audience: { kind: 'people', personIds: [ids.ana] },
-      scenarioKeys: ['billing-overdue', 'document-to-sign'],
-      plan: { repeatAfterDays: 60 },
-    })
-    await service.startCampaign(peopleTeam, first.id)
-    const second = await service.createCampaign(peopleTeam, {
-      ...draft,
-      audience: first.audience,
-      scenarioKeys: first.scenarioKeys,
-      plan: first.plan,
-    })
-    await service.startCampaign(peopleTeam, second.id)
+    const { repository, begin } = setup()
+    const audience = { kind: 'people' as const, personIds: [ids.ana] }
+    await begin(emailTrack([bait('a')], { audience, emailPlan: { repeatAfterDays: 60 } }))
+    await begin(emailTrack([bait('a')], { id: 'second', audience, emailPlan: { repeatAfterDays: 60 } }))
     const keys = (await repository.listSends({ personId: ids.ana })).map((send) => send.scenarioKey)
     expect(new Set(keys).size).toBe(2)
   })
 
-  it('reaches everyone in the chosen teams or positions', async () => {
-    const { service, repository } = setup()
-    const byTeam = await service.createCampaign(peopleTeam, {
-      ...draft,
-      audience: { kind: 'teams', teamIds: [ids.sales, ids.sales] },
-    })
-    expect(byTeam.audience).toEqual({ kind: 'teams', teamIds: [ids.sales] })
-    await service.startCampaign(peopleTeam, byTeam.id)
-    expect((await repository.listSends({ campaignId: byTeam.id })).map((send) => send.personId)).toEqual([
-      ids.ana,
-    ])
-    const byPosition = await service.createCampaign(peopleTeam, {
-      ...draft,
-      audience: { kind: 'positions', positionIds: [ids.sdr] },
-    })
-    await service.startCampaign(peopleTeam, byPosition.id)
-    expect((await repository.listSends({ campaignId: byPosition.id })).map((send) => send.personId)).toEqual([
-      ids.bruno,
-    ])
-    await expect(
-      service.createCampaign(peopleTeam, { ...draft, audience: { kind: 'teams', teamIds: [] } }),
-    ).rejects.toEqual(new PhishingError('no_audience'))
+  it('reaches everyone in the chosen teams, positions or leadership', async () => {
+    const { repository, begin, runOf } = setup()
+    const who = async (id: string) =>
+      (await repository.listSends({ campaignId: (await runOf(id))?.id })).map((send) => send.personId)
+    await begin(emailTrack([bait('a')], { id: 'team', audience: { kind: 'teams', teamIds: [ids.sales] } }))
+    expect(await who('team')).toEqual([ids.ana])
+    await begin(
+      emailTrack([bait('a')], { id: 'sdr', audience: { kind: 'positions', positionIds: [ids.sdr] } }),
+    )
+    expect(await who('sdr')).toEqual([ids.bruno])
   })
 
-  it('lists teams and positions on the board for the audience picker', async () => {
+  it('lists teams, positions and people on the board for the audience picker', async () => {
     const board = await setup().service.board(peopleTeam)
     expect(board.teams.map((team) => team.name)).toEqual(['Atendimento', 'Vendas'])
     expect(board.positions).toEqual([{ id: ids.sdr, title: 'SDR' }])
-  })
-
-  it('edits only a draft', async () => {
-    const { service } = setup()
-    const campaign = await service.createCampaign(peopleTeam, draft)
-    const edited = await service.updateCampaign(peopleTeam, campaign.id, {
-      ...draft,
-      name: 'Janeiro',
-      plan: { emailsPerPerson: 2 },
-    })
-    expect(edited).toMatchObject({ id: campaign.id, name: 'Janeiro', status: 'draft' })
-    expect(edited.plan.emailsPerPerson).toBe(2)
-    await expect(service.updateCampaign(employee, campaign.id, draft)).rejects.toEqual(
-      new PhishingError('forbidden'),
-    )
-    await service.startCampaign(peopleTeam, campaign.id)
-    await expect(service.updateCampaign(peopleTeam, campaign.id, draft)).rejects.toEqual(
-      new PhishingError('invalid_state'),
-    )
+    expect(board.people.map((item) => item.name)).toEqual(['Ana Prado', 'Bruno Tavares', 'Lia Fontes'])
   })
 
   it('opens a new round on the recurrence date and stops it when finished', async () => {
-    const { service, repository, later } = setup()
-    const campaign = await service.createCampaign(peopleTeam, { ...draft, plan: { everyMonths: 3 } })
-    const started = await service.startCampaign(peopleTeam, campaign.id)
-    expect(started.round).toBe(1)
-    expect(started.nextRoundAt).toBe('2027-03-15T15:00:00.000Z')
+    const { service, repository, later, begin, runOf } = setup()
+    await begin(emailTrack([bait('a')], { emailPlan: { everyMonths: 3 } }))
+    expect(await runOf('pilot')).toMatchObject({ round: 1, nextRoundAt: '2027-03-15T15:00:00.000Z' })
     later(20)
     await service.dispatchDue()
-    expect((await repository.findCampaign(campaign.id))?.status).toBe('running')
+    expect((await runOf('pilot'))?.status).toBe('running')
     later(91)
     await service.dispatchDue()
-    const second = await repository.findCampaign(campaign.id)
-    expect(second).toMatchObject({ status: 'running', round: 2, nextRoundAt: '2027-06-15T15:00:00.000Z' })
-    const scheduled = (await repository.listSends({ campaignId: campaign.id })).filter(
-      (send) => send.state === 'scheduled',
-    )
+    expect(await runOf('pilot')).toMatchObject({
+      status: 'running',
+      round: 2,
+      nextRoundAt: '2027-06-15T15:00:00.000Z',
+    })
+    const scheduled = (await repository.listSends()).filter((send) => send.state === 'scheduled')
     expect(scheduled).toHaveLength(3)
-    expect(scheduled.every((send) => send.scheduledFor > '2027-03-15')).toBe(true)
-    const finished = await service.finishCampaign(peopleTeam, campaign.id)
-    expect(finished.nextRoundAt).toBeNull()
+    expect(scheduled.every((send) => send.round === 2 && send.scheduledFor > '2027-03-15')).toBe(true)
+    expect((await service.run(peopleTeam, 'pilot', 'finish')).nextRoundAt).toBeNull()
   })
 
   it('reaches only active people who completed the Security track', async () => {
-    const { service, repository } = setup()
+    const { service, repository, begin } = setup()
     expect((await service.board(peopleTeam)).securityTrained).toBe(1)
-    const campaign = await service.createCampaign(peopleTeam, {
-      ...draft,
-      audience: { kind: 'security_trained' },
-    })
-    expect(campaign.audience).toEqual({ kind: 'security_trained' })
-    await service.startCampaign(peopleTeam, campaign.id)
-    expect((await repository.listSends({ campaignId: campaign.id })).map((send) => send.personId)).toEqual([
-      ids.bruno,
-    ])
+    await begin(emailTrack([bait('a')], { audience: { kind: 'security_trained' } }))
+    expect((await repository.listSends()).map((send) => send.personId)).toEqual([ids.bruno])
+    const empty = setup({}, [])
+    expect((await empty.service.board(peopleTeam)).securityTrained).toBe(0)
+    await expect(
+      empty.begin(emailTrack([bait('a')], { audience: { kind: 'security_trained' } })),
+    ).rejects.toEqual(new PhishingError('no_audience'))
   })
 
-  it('has no one to reach in the trained audience before anyone completes the track', async () => {
-    const { service } = setup()
-    const empty = new PhishingService({
-      ...(service as unknown as { deps: ConstructorParameters<typeof PhishingService>[0] }).deps,
-      completedTrack: async () => [],
+  it('sends an e-mail step only after the person finishes the lessons before it', async () => {
+    const { begin } = setup()
+    const track = sampleTrack({ id: 'basics' })
+    track.units[0].steps.push(bait('after-first'))
+    track.units[1].steps.push(plain('after-all'))
+    const withSender = setup({ plainFrom: 'trilhas@example.com' })
+    await expect(begin(track)).rejects.toEqual(new PhishingError('no_sender'))
+    await withSender.begin(track)
+    expect(await withSender.repository.listSends()).toHaveLength(0)
+    for (const lessonId of ['one', 'two'])
+      await withSender.tracks.addLessonCompletion({
+        personId: ids.ana,
+        trackId: 'basics',
+        lessonId,
+        completedAt: start.toISOString(),
+      })
+    await withSender.service.dispatchDue()
+    expect((await withSender.repository.listSends()).map((send) => [send.personId, send.stepId])).toEqual([
+      [ids.ana, 'after-first'],
+    ])
+    await withSender.tracks.addLessonCompletion({
+      personId: ids.ana,
+      trackId: 'basics',
+      lessonId: 'three',
+      completedAt: start.toISOString(),
     })
-    const campaign = await empty.createCampaign(peopleTeam, {
-      ...draft,
-      audience: { kind: 'security_trained' },
+    withSender.later(20)
+    await withSender.service.dispatchDue()
+    withSender.later(40)
+    await withSender.service.dispatchDue()
+    const plainEmail = withSender.provider.sent.find((email) => email.subject === 'Falta pouco')
+    expect(plainEmail).toMatchObject({ fromAddress: 'trilhas@example.com', fromName: 'Exemplo' })
+    expect(plainEmail?.text).toContain('Olá, Ana,')
+    expect(plainEmail?.html).toContain('https://app.example.com/me/tracks?track=basics')
+    expect(plainEmail?.html).not.toContain('/public/phishing/')
+    expect((await withSender.service.summary('basics')).funnel).toMatchObject({ planned: 2, sent: 2 })
+    expect(await withSender.service.locked('basics')).toBe(true)
+  })
+
+  it('turns an old campaign into a track of e-mails and keeps its sends on the steps', async () => {
+    const { service, repository, tracks, later, provider } = setup()
+    await repository.saveCampaign({
+      id: '00000000-0000-4000-9600-0000000000aa',
+      trackId: null,
+      name: 'Dezembro',
+      scenarioKeys: ['billing-overdue'],
+      audience: { kind: 'people', personIds: [ids.ana] },
+      plan: { ...defaultEmailPlan, emailsPerPerson: 2 },
+      status: 'running',
+      createdBy: ids.peopleLead,
+      createdAt: start.toISOString(),
+      startedBy: ids.peopleLead,
+      startedAt: start.toISOString(),
+      round: 1,
+      nextRoundAt: null,
     })
-    await expect(empty.startCampaign(peopleTeam, campaign.id)).rejects.toEqual(
-      new PhishingError('no_audience'),
-    )
-    expect((await empty.board(peopleTeam)).securityTrained).toBe(0)
+    for (const day of [1, 15])
+      await repository.saveSend({
+        id: `legacy-${day}`,
+        campaignId: '00000000-0000-4000-9600-0000000000aa',
+        personId: ids.ana,
+        kind: 'bait',
+        stepId: null,
+        round: null,
+        scenarioKey: 'billing-overdue',
+        token: `legacy-token-${String(day).padStart(8, '0')}`,
+        scheduledFor: new Date(start.getTime() + day * 24 * 60 * 60 * 1000).toISOString(),
+        state: 'scheduled',
+        sentAt: null,
+        test: false,
+      })
+    expect(await service.convertCampaigns()).toBe(1)
+    const track = (await tracks.listTracks()).find((item) => item.id === 'isca-00000000')
+    expect(track).toEqual(campaignTrack((await repository.listCampaigns())[0] as never, 'isca-00000000'))
+    expect(track?.units[0].steps.map((step) => step.id)).toEqual(['email-1', 'email-2'])
+    expect((await repository.listSends()).map((send) => [send.stepId, send.round])).toEqual([
+      ['email-1', 1],
+      ['email-2', 1],
+    ])
+    expect(await service.convertCampaigns()).toBe(0)
+    later(30)
+    expect(await service.dispatchDue()).toEqual({ sent: 2, failed: 0 })
+    expect(provider.sent).toHaveLength(2)
+    expect((await service.summary('isca-00000000')).status).toBe('finished')
   })
 })

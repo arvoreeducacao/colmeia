@@ -1,16 +1,13 @@
+import type { Audience } from '../content.js'
 import type { CampaignPlan } from './plan.js'
 
 export type CampaignStatus = 'draft' | 'running' | 'paused' | 'finished'
 
-export type CampaignAudience =
-  | { kind: 'everyone' }
-  | { kind: 'teams'; teamIds: string[] }
-  | { kind: 'positions'; positionIds: string[] }
-  | { kind: 'people'; personIds: string[] }
-  | { kind: 'security_trained' }
+export type CampaignAudience = Audience
 
 export type Campaign = {
   id: string
+  trackId: string | null
   name: string
   scenarioKeys: string[]
   audience: CampaignAudience
@@ -26,11 +23,16 @@ export type Campaign = {
 
 export type SendState = 'scheduled' | 'sent' | 'failed' | 'canceled'
 
+export type SendKind = 'bait' | 'plain'
+
 export type PhishingSend = {
   id: string
   campaignId: string | null
   personId: string
-  scenarioKey: string
+  kind: SendKind
+  stepId: string | null
+  round: number | null
+  scenarioKey: string | null
   token: string
   scheduledFor: string
   state: SendState
@@ -51,7 +53,7 @@ export type Funnel = {
 }
 
 export function funnelOf(sends: readonly PhishingSend[], outcomes: readonly Outcome[]): Funnel {
-  const ids = new Set(sends.map((send) => send.id))
+  const ids = new Set(sends.filter((send) => send.kind === 'bait').map((send) => send.id))
   const count = (kind: OutcomeKind) =>
     new Set(outcomes.filter((item) => item.kind === kind && ids.has(item.sendId)).map((item) => item.sendId))
       .size

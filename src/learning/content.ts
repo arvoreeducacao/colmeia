@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { maxEmailsPerPerson, recurrenceMonths } from './phishing/plan.js'
 
 const id = z.string().regex(/^[a-z0-9][a-z0-9-]{0,79}$/)
 const title = (max: number) => z.string().trim().min(1).max(max)
@@ -165,25 +166,98 @@ export const lessonSchema = z
     },
   )
 
-export const unitSchema = z.object({
-  id,
-  title: title(120),
-  icon: z
-    .string()
-    .regex(/^[a-z0-9-]{1,40}$/)
-    .nullable()
-    .default(null),
-  framing: z.enum(['scam', 'privacy']).default('scam'),
-  lessons: z.array(lessonSchema).min(1).max(30),
+export const baitEmailSchema = z.object({
+  type: z.literal('bait'),
+  scenarioKeys: z
+    .array(z.string().min(1).max(80))
+    .min(1)
+    .max(20)
+    .transform((keys) => [...new Set(keys)]),
 })
+
+export const plainEmailSchema = z.object({
+  type: z.literal('plain'),
+  subject: title(200),
+  body: z.array(z.string().trim().min(1).max(2000)).min(1).max(20),
+})
+
+export const emailStepSchema = z.object({
+  id,
+  kind: z.literal('email'),
+  title: title(120),
+  email: z.discriminatedUnion('type', [baitEmailSchema, plainEmailSchema]),
+})
+export type EmailStep = z.infer<typeof emailStepSchema>
+
+export const stepSchema = z.union([emailStepSchema, lessonSchema])
+
+const legacyUnit = (value: unknown) => {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return value
+  const record = value as Record<string, unknown>
+  if (record.steps !== undefined || record.lessons === undefined) return value
+  const { lessons, ...rest } = record
+  return { ...rest, steps: lessons }
+}
+
+export const unitSchema = z.preprocess(
+  legacyUnit,
+  z.object({
+    id,
+    title: title(120),
+    icon: z
+      .string()
+      .regex(/^[a-z0-9-]{1,40}$/)
+      .nullable()
+      .default(null),
+    framing: z.enum(['scam', 'privacy']).default('scam'),
+    steps: z.array(stepSchema).min(1).max(40),
+  }),
+)
 
 export const audienceSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('everyone') }),
-  z.object({ kind: z.literal('positions'), positionIds: z.array(z.uuid()).min(1) }),
-  z.object({ kind: z.literal('teams'), teamIds: z.array(z.uuid()).min(1) }),
+  z.object({ kind: z.literal('positions'), positionIds: z.array(z.uuid()).min(1).max(200) }),
+  z.object({ kind: z.literal('teams'), teamIds: z.array(z.uuid()).min(1).max(200) }),
   z.object({ kind: z.literal('leaders') }),
+  z.object({ kind: z.literal('people'), personIds: z.array(z.uuid()).min(1).max(500) }),
+  z.object({ kind: z.literal('security_trained') }),
 ])
 export type Audience = z.infer<typeof audienceSchema>
+
+const weekday = z.number().int().min(0).max(6)
+
+export const defaultEmailPlan = {
+  windowDays: 10,
+  gapDays: 14,
+  sendDays: [1, 2, 3, 4, 5],
+  startHour: 9,
+  endHour: 18,
+  repeatAfterDays: 30,
+  everyMonths: 0 as (typeof recurrenceMonths)[number],
+}
+
+export const emailPlanSchema = z
+  .object({
+    windowDays: z.number().int().min(1).max(90).default(defaultEmailPlan.windowDays),
+    gapDays: z.number().int().min(1).max(90).default(defaultEmailPlan.gapDays),
+    sendDays: z
+      .array(weekday)
+      .min(1)
+      .max(7)
+      .default(defaultEmailPlan.sendDays)
+      .transform((days) => [...new Set(days)].sort((a, b) => a - b)),
+    startHour: z.number().int().min(0).max(23).default(defaultEmailPlan.startHour),
+    endHour: z.number().int().min(1).max(24).default(defaultEmailPlan.endHour),
+    repeatAfterDays: z.number().int().min(0).max(365).default(defaultEmailPlan.repeatAfterDays),
+    everyMonths: z
+      .union(recurrenceMonths.map((months) => z.literal(months)))
+      .default(defaultEmailPlan.everyMonths),
+  })
+  .refine((plan) => plan.endHour > plan.startHour, {
+    message: 'end hour before start hour',
+    path: ['endHour'],
+  })
+export type EmailPlan = z.infer<typeof emailPlanSchema>
 
 export const trackSchema = z
   .object({
@@ -191,19 +265,38 @@ export const trackSchema = z
     title: title(120),
     required: z.boolean().default(false),
     audience: audienceSchema,
+    emailPlan: emailPlanSchema.default(defaultEmailPlan),
     units: z.array(unitSchema).min(1).max(30),
   })
   .refine(
     (track) => {
-      const ids = track.units.flatMap((unit) => unit.lessons.map((lesson) => lesson.id))
+      const ids = track.units.flatMap((unit) => unit.steps.map((step) => step.id))
       return new Set(ids).size === ids.length
     },
-    { message: 'repeated lesson id' },
+    { message: 'repeated step id' },
+  )
+  .refine(
+    (track) =>
+      track.units.flatMap((unit) => unit.steps).filter((step) => step.kind === 'email').length <=
+      maxEmailsPerPerson,
+    { message: 'too many e-mail steps' },
   )
 
 export type Track = z.infer<typeof trackSchema>
 export type Unit = Track['units'][number]
-export type Lesson = Unit['lessons'][number]
+export type Step = Unit['steps'][number]
+export type Lesson = Exclude<Step, EmailStep>
+
+export const isLesson = (step: Step): step is Lesson => step.kind !== 'email'
+export const isEmailStep = (step: Step): step is EmailStep => step.kind === 'email'
+
+export function stepsOf(track: Pick<Track, 'units'>): Step[] {
+  return track.units.flatMap((unit) => unit.steps)
+}
+
+export function emailStepsOf(track: Pick<Track, 'units'>): EmailStep[] {
+  return stepsOf(track).filter(isEmailStep)
+}
 
 export const answerSchema = z.object({
   verdict: z.enum(['risky', 'safe']).nullable().default(null),

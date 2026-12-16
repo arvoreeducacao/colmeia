@@ -6,7 +6,7 @@ import { orgFrom, securityTrackId } from './curriculum/index.js'
 import { defaultPhishingConfig, type PhishingConfig } from './phishing/config.js'
 import { createPostgresPhishingRepository } from './phishing/postgres.js'
 import { InMemoryPhishingRepository, type PhishingRepository } from './phishing/repository.js'
-import { createPhishingPublicRoutes, createPhishingRoutes } from './phishing/routes.js'
+import { createPhishingPublicRoutes, createTrackEmailRoutes } from './phishing/routes.js'
 import { cloudflareProvider, logProvider, type SendProvider } from './phishing/send-provider.js'
 import { PhishingService } from './phishing/service.js'
 import type { LearningPeopleSource, TimelineWriter } from './ports.js'
@@ -56,6 +56,20 @@ export function createLearningModule(deps: LearningModuleDeps): LearningModule {
     (deps.pool
       ? createPostgresLearningRepository(deps.pool, starterTracks(org))
       : new InMemoryLearningRepository(starterTracks(org)))
+  const phishingConfig: PhishingConfig = { ...defaultPhishingConfig, ...config.phishing, ...deps.phishing }
+  const phishing = new PhishingService({
+    repository:
+      deps.phishingRepository ??
+      (deps.pool ? createPostgresPhishingRepository(deps.pool) : new InMemoryPhishingRepository()),
+    tracks: repository,
+    people: deps.people,
+    provider: deps.sendProvider ?? providerFor(phishingConfig),
+    config: phishingConfig,
+    orgDomain: org.domain,
+    orgName: org.name,
+    securityTrackId,
+    now: deps.now,
+  })
   const service = new LearningService({
     repository,
     people: deps.people,
@@ -63,26 +77,20 @@ export function createLearningModule(deps: LearningModuleDeps): LearningModule {
     timeZone: config.timeZone ?? 'America/Sao_Paulo',
     contacts: { report: org.reportEmail || null, privacy: org.privacyEmail || null },
     organization: org.name,
-    now: deps.now,
-  })
-  const phishingConfig: PhishingConfig = { ...defaultPhishingConfig, ...config.phishing, ...deps.phishing }
-  const phishing = new PhishingService({
-    repository:
-      deps.phishingRepository ??
-      (deps.pool ? createPostgresPhishingRepository(deps.pool) : new InMemoryPhishingRepository()),
-    people: deps.people,
-    provider: deps.sendProvider ?? providerFor(phishingConfig),
-    config: phishingConfig,
-    orgDomain: org.domain,
     securityTrackId,
+    emails: {
+      summary: (trackId) => phishing.summary(trackId),
+      locked: (trackId) => phishing.locked(trackId),
+    },
     now: deps.now,
-    completedTrack: async (trackId) =>
-      (await repository.listTrackCompletions(trackId)).map((completion) => completion.personId),
   })
   const routes = createLearningRoutes(service)
-  routes.route('/phishing', createPhishingRoutes(phishing))
+  routes.route('/', createTrackEmailRoutes(phishing))
   let dispatching = false
   const startDispatch = () => {
+    void phishing
+      .convertCampaigns()
+      .catch((error: unknown) => console.error('phishing campaign conversion failed', error))
     const timer = setInterval(() => {
       if (dispatching) return
       dispatching = true

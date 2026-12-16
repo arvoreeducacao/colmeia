@@ -1,4 +1,4 @@
-import type { LessonKind, Track, Unit } from '../content.js'
+import { defaultEmailPlan, type LessonKind, type Track, type Unit } from '../content.js'
 import { buildOrg, type Org } from './org.js'
 import type { LessonContent } from './types.js'
 import { accountLessons } from './units/account.js'
@@ -242,6 +242,7 @@ export function securityTrack(org: Org): Track {
     title: 'Segurança',
     required: true,
     audience: { kind: 'everyone' },
+    emailPlan: defaultEmailPlan,
     units: catalog.map((unit) => {
       const content = new Map(unit.content(org).map((lesson) => [lesson.key, lesson.questions]))
       return {
@@ -249,7 +250,7 @@ export function securityTrack(org: Org): Track {
         title: unit.title,
         icon: unit.icon,
         framing: unit.framing,
-        lessons: unit.lessons.map((lesson) => {
+        steps: unit.lessons.map((lesson) => {
           const questions = content.get(lesson.key)
           if (!questions) throw new Error(`missing content for lesson ${lesson.key}`)
           return { id: lesson.key, title: lesson.title, kind: lesson.kind, tip: lesson.tip, questions }

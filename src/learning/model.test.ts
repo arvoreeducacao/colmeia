@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { questionSchema, type Track, trackSchema } from './content.js'
+import { type Lesson, questionSchema, type Track, trackSchema } from './content.js'
 import { orgFrom } from './curriculum/index.js'
 import {
   allAnswered,
@@ -9,6 +9,7 @@ import {
   inAudience,
   isCorrect,
   leaderIds,
+  lessonsOf,
   localDate,
   publicLesson,
   publicQuestion,
@@ -25,8 +26,8 @@ describe('learning model', () => {
     const ana = person(ids.ana, 'Ana Lima', { positionId: ids.sdr, teamId: ids.sales })
     const bruno = person(ids.bruno, 'Bruno Tavares', { leaderId: ids.ana })
     const gone = person(ids.caio, 'Caio Reis', { status: 'offboarded', leaderId: ids.bruno })
-    const leaders = leaderIds([ana, bruno, gone])
-    expect([...leaders]).toEqual([ids.ana])
+    const leaders = { leaders: leaderIds([ana, bruno, gone]), trained: new Set([ids.bruno]) }
+    expect([...leaders.leaders]).toEqual([ids.ana])
     expect(inAudience(ana, { kind: 'everyone' }, leaders)).toBe(true)
     expect(inAudience(gone, { kind: 'everyone' }, leaders)).toBe(false)
     expect(
@@ -38,6 +39,10 @@ describe('learning model', () => {
     expect(inAudience(bruno, { kind: 'teams', teamIds: [ids.sales] }, leaders)).toBe(false)
     expect(inAudience(ana, { kind: 'leaders' }, leaders)).toBe(true)
     expect(inAudience(bruno, { kind: 'leaders' }, leaders)).toBe(false)
+    expect(inAudience(bruno, { kind: 'people', personIds: [ids.bruno] }, leaders)).toBe(true)
+    expect(inAudience(ana, { kind: 'people', personIds: [ids.bruno] }, leaders)).toBe(false)
+    expect(inAudience(bruno, { kind: 'security_trained' }, leaders)).toBe(true)
+    expect(inAudience(ana, { kind: 'security_trained' }, leaders)).toBe(false)
   })
 
   it('walks the path in order: done lessons, then the one to do now, then locked ones', () => {
@@ -63,7 +68,7 @@ describe('learning model', () => {
   })
 
   it('hides the answers and the clue marks until the person answers', () => {
-    const lesson = sampleTrack().units[0].lessons[0]
+    const lesson = lessonsOf(sampleTrack())[0]
     const shown = JSON.stringify(publicLesson(lesson))
     expect(shown).toContain('financeiro@empresa-pagamentos.com')
     expect(shown).toContain('Olhe o endereço.')
@@ -114,7 +119,7 @@ describe('learning model', () => {
     expect(isCorrect(challenge, answer({ items: ['three', 'one'] }))).toBe(true)
     expect(isCorrect(challenge, answer({ items: ['one', 'two', 'three'] }))).toBe(false)
     expect(isCorrect(challenge, answer())).toBe(false)
-    const lesson = sampleTrack().units[0].lessons[0]
+    const lesson = lessonsOf(sampleTrack())[0]
     expect(allAnswered(lesson, new Map([['a', risky]]))).toBe(false)
     expect(
       allAnswered(
@@ -169,12 +174,12 @@ describe('learning model', () => {
     expect(broken(() => {})).toBe(true)
     expect(
       broken((track) => {
-        track.units[1].lessons[0].id = 'one'
+        track.units[1].steps[0].id = 'one'
       }),
     ).toBe(false)
     expect(
       broken((track) => {
-        track.units[0].lessons[0].questions[1].id = 'a'
+        ;(track.units[0].steps[0] as Lesson).questions[1].id = 'a'
       }),
     ).toBe(false)
     const choiceOutOfRange = {

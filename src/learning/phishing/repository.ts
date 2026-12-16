@@ -7,6 +7,7 @@ export type PhishingRepository = {
   listSends(filter?: { campaignId?: string; personId?: string }): Promise<PhishingSend[]>
   findSendByToken(token: string): Promise<PhishingSend | undefined>
   saveSend(send: PhishingSend): Promise<void>
+  addSend(send: PhishingSend): Promise<boolean>
   listOutcomes(sendIds?: readonly string[]): Promise<Outcome[]>
   addOutcome(outcome: Outcome): Promise<boolean>
 }
@@ -43,6 +44,21 @@ export class InMemoryPhishingRepository implements PhishingRepository {
 
   async saveSend(send: PhishingSend) {
     this.sends.set(send.id, { ...send })
+  }
+
+  async addSend(send: PhishingSend) {
+    const taken = [...this.sends.values()].some(
+      (item) =>
+        item.id === send.id ||
+        (send.stepId !== null &&
+          item.campaignId === send.campaignId &&
+          item.round === send.round &&
+          item.stepId === send.stepId &&
+          item.personId === send.personId),
+    )
+    if (taken) return false
+    this.sends.set(send.id, { ...send })
+    return true
   }
 
   async listOutcomes(sendIds?: readonly string[]) {
