@@ -7,13 +7,15 @@ import { Avatar } from '../../ui/avatar.js'
 import { Chip } from '../../ui/chip.js'
 import { EmptyState } from '../../ui/empty-state.js'
 import { FilterTabs } from '../../ui/filter-tabs.js'
+import { BusyBar } from '../../ui/resource-view.js'
 import { Select } from '../../ui/select.js'
+import { Skeleton } from '../../ui/skeleton.js'
 import type { OpeningRow, OpeningStatus, OpeningsList } from './api/schemas.js'
 import { openingStatuses } from './api/schemas.js'
 import { daysLate, formatDueDate, formatNumber, funnelHeights } from './format.js'
 import { SettingsLink } from './guidance.js'
 import { messages } from './messages.js'
-import { ExampleDataTag, Loading, LoadError, useRecruiting } from './recruiting-context.js'
+import { ExampleDataTag, LoadError, useRecruiting } from './recruiting-context.js'
 import { useLoader } from './use-loader.js'
 
 const text = messages.openings
@@ -142,11 +144,61 @@ function Row({ row, now }: { row: OpeningRow; now: Date }) {
   )
 }
 
+function StatusTabs({
+  status,
+  counts,
+  onChange,
+}: {
+  status: OpeningStatus
+  counts?: OpeningsList['counts']
+  onChange: (status: OpeningStatus) => void
+}) {
+  return (
+    <div className="rc-tabs">
+      <FilterTabs
+        label={text.statusFilter}
+        value={status}
+        onChange={onChange}
+        tabs={openingStatuses.map((id) => ({ id, label: text.statuses[id], count: counts?.[id] }))}
+      />
+    </div>
+  )
+}
+
+const kpiSlots = ['open', 'days', 'applications', 'on-time'] as const
+
+export function OpeningsLoading({
+  status,
+  onStatusChange,
+}: {
+  status: OpeningStatus
+  onStatusChange: (status: OpeningStatus) => void
+}) {
+  return (
+    <>
+      <PageHeader title={text.title} meta={<ExampleDataTag />} actions={<SettingsLink />} />
+      <StatusTabs status={status} onChange={onStatusChange} />
+      <div className="rc-kpis rc-kpis-loading" aria-hidden="true">
+        {kpiSlots.map((slot) => (
+          <div key={slot}>
+            <i className="sk-bone rc-kpi-label-bone" />
+            <i className="sk-bone rc-kpi-value-bone" />
+          </div>
+        ))}
+      </div>
+      <div className="e-body">
+        <Skeleton shape="table" label={messages.loading} rows={4} />
+      </div>
+    </>
+  )
+}
+
 export function OpeningsView({
   list,
   status,
   team,
   now,
+  busy = false,
   onStatusChange,
   onTeamChange,
 }: {
@@ -154,6 +206,7 @@ export function OpeningsView({
   status: OpeningStatus
   team: string | null
   now: Date
+  busy?: boolean
   onStatusChange: (status: OpeningStatus) => void
   onTeamChange: (team: string | null) => void
 }) {
@@ -187,14 +240,7 @@ export function OpeningsView({
           </>
         }
       />
-      <div className="rc-tabs">
-        <FilterTabs
-          label={text.statusFilter}
-          value={status}
-          onChange={onStatusChange}
-          tabs={openingStatuses.map((id) => ({ id, label: text.statuses[id], count: counts[id] }))}
-        />
-      </div>
+      <StatusTabs status={status} counts={counts} onChange={onStatusChange} />
       <dl className="rc-kpis">
         <div>
           <dt className="rc-kpi-label">{plural(counts.open, text.metrics.open)}</dt>
@@ -227,7 +273,7 @@ export function OpeningsView({
           </dd>
         </div>
       </dl>
-      <div className="e-body">
+      <div className="e-body e-busy" aria-busy={busy || undefined}>
         {rows.length === 0 ? (
           <EmptyState icon={Briefcase} title={empty.title} text={empty.text} />
         ) : (
@@ -250,6 +296,7 @@ export function OpeningsView({
           </table>
         )}
       </div>
+      {busy ? <BusyBar /> : null}
     </>
   )
 }
@@ -268,12 +315,7 @@ export function OpeningsPage() {
   }
 
   if (state.status === 'loading') {
-    return (
-      <>
-        <PageHeader title={text.title} />
-        <Loading shape="table" />
-      </>
-    )
+    return <OpeningsLoading status={status} onStatusChange={changeStatus} />
   }
   if (state.status === 'error') {
     return (
@@ -289,6 +331,7 @@ export function OpeningsPage() {
       status={status}
       team={team}
       now={new Date()}
+      busy={state.refreshing}
       onStatusChange={changeStatus}
       onTeamChange={setTeam}
     />

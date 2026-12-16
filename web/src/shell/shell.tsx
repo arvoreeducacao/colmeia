@@ -88,7 +88,7 @@ export function Shell({ features }: { features: readonly Feature[] }) {
           onClick={() => setMenuOpen(false)}
         />
         <main id="content" className="main" tabIndex={-1}>
-          <Outlet />
+          <Outlet key={pathname} />
         </main>
       </div>
     </NavProvider>

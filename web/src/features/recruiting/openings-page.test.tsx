@@ -6,7 +6,7 @@ import { fixtureSession } from '../../session/fixture-session.js'
 import { buildExampleData } from './api/example-data.js'
 import type { OpeningsList, OpeningStatus } from './api/schemas.js'
 import { feature } from './feature.js'
-import { goalSegments, OpeningsView, parseStatus, teamsOf } from './openings-page.js'
+import { goalSegments, OpeningsLoading, OpeningsView, parseStatus, teamsOf } from './openings-page.js'
 
 const now = new Date(2026, 11, 15, 15, 0)
 const data = buildExampleData(now)
@@ -16,7 +16,9 @@ const list: OpeningsList = {
   openings: data.rows,
 }
 
-const render = (props: { list?: OpeningsList; status?: OpeningStatus; team?: string | null } = {}) =>
+const render = (
+  props: { list?: OpeningsList; status?: OpeningStatus; team?: string | null; busy?: boolean } = {},
+) =>
   renderToStaticMarkup(
     <MemoryRouter>
       <OpeningsView
@@ -24,6 +26,7 @@ const render = (props: { list?: OpeningsList; status?: OpeningStatus; team?: str
         status={props.status ?? 'open'}
         team={props.team ?? null}
         now={now}
+        busy={props.busy}
         onStatusChange={() => {}}
         onTeamChange={() => {}}
       />
@@ -96,6 +99,38 @@ describe('openings list', () => {
     expect(html).toContain('href="/openings"')
     expect(html).toContain('Carregando')
     expect(render()).toContain('dados de exemplo')
+  })
+})
+
+describe('openings loading', () => {
+  it('draws the tabs, the four numbers and the table on the first load', () => {
+    const html = renderToStaticMarkup(
+      <MemoryRouter>
+        <OpeningsLoading status="draft" onStatusChange={() => {}} />
+      </MemoryRouter>,
+    )
+    expect(html).toContain('<h1>Vagas</h1>')
+    expect(html).toMatch(/aria-pressed="true">Rascunho<\/button>/)
+    expect(html).toContain('>Abertas</button>')
+    expect(html).toContain('>Fechadas</button>')
+    expect(html.match(/rc-kpi-value-bone/g)).toHaveLength(4)
+    expect(html).toContain('sk-table-wrap')
+    expect(html.match(/class="sk-table-row"/g)).toHaveLength(4)
+  })
+
+  it('keeps the previous openings on screen while the next tab loads', () => {
+    const html = render({ status: 'draft', busy: true })
+    expect(html).toMatch(/aria-pressed="true">Rascunho<b class="e-num">1<\/b>/)
+    expect(html).toContain('<div class="e-body e-busy" aria-busy="true"><table class="e-tbl rc-openings">')
+    expect(html).toContain('SDR Júnior')
+    expect(html).toContain('<span class="e-busy-bar" aria-hidden="true"></span>')
+    expect(html).not.toContain('sk-table')
+  })
+
+  it('drops the busy state once the tab has loaded', () => {
+    const html = render()
+    expect(html).toContain('<div class="e-body e-busy"><table')
+    expect(html).not.toContain('e-busy-bar')
   })
 })
 

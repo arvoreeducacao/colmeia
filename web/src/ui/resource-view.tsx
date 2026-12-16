@@ -5,6 +5,10 @@ import { Button } from './button.js'
 import { EmptyState } from './empty-state.js'
 import { Skeleton, type SkeletonShape } from './skeleton.js'
 
+export function BusyBar() {
+  return <span className="e-busy-bar" aria-hidden="true" />
+}
+
 export function ResourceView<T>({
   resource,
   loading,
@@ -33,5 +37,10 @@ export function ResourceView<T>({
       />
     )
   }
-  return children(resource.data)
+  return (
+    <>
+      {children(resource.data)}
+      {resource.refreshing ? <BusyBar /> : null}
+    </>
+  )
 }

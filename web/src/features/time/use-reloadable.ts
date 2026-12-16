@@ -23,11 +23,5 @@ export function useReloadable<T>(
     const timer = setInterval(reload, refreshMs)
     return () => clearInterval(timer)
   }, [refreshMs, reload])
-  const resource = useResource(load)
-  const last = useRef<T | undefined>(undefined)
-  if (resource.status === 'ready') last.current = resource.data
-  if (resource.status === 'loading' && last.current !== undefined) {
-    return { resource: { status: 'ready', data: last.current }, reload }
-  }
-  return { resource, reload }
+  return { resource: useResource(load), reload }
 }

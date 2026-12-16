@@ -2266,3 +2266,19 @@
 .rc-opening > * {
   flex-shrink: 0;
 }
+
+.rc-kpis.rc-kpis-loading > div {
+  gap: 4px;
+}
+
+.rc-kpis-loading .rc-kpi-value-bone {
+  width: 56px;
+  height: 24px;
+  margin: 3px 0;
+}
+
+.rc-kpis-loading .rc-kpi-label-bone {
+  width: 60%;
+  height: 9px;
+  margin: 5px 0;
+}
