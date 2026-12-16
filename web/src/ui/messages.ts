@@ -92,4 +92,11 @@ export const messages = {
     showSteps: { zero: 'Ver os passos', one: 'Ver o passo', other: 'Ver os {count} passos' },
     undo: 'Desfazer',
   },
+  composer: {
+    hint: 'para enviar',
+  },
+  steps: {
+    state: { done: 'feito', current: 'agora', next: 'depois' },
+    edit: 'Mudar',
+  },
 } as const

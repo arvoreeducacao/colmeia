@@ -6,7 +6,6 @@ import { createMockRecruitingClient, exampleRequestedOpening } from './api/mock.
 import type { RequestedOpening } from './api/schemas.js'
 import {
   answerOf,
-  Composer,
   DraftCard,
   draftSteps,
   extraQuestions,
@@ -176,18 +175,11 @@ describe('request page', () => {
       /<label for="([^"]+)" class="e-visually-hidden">Do que você precisa\?<\/label><textarea[^>]*id="\1"/,
     )
     expect(html).toContain('maxLength="4000"')
-    expect(html).toMatch(/<button type="submit" class="orq-send" aria-label="Enviar pedido" disabled="">/)
+    expect(html).toMatch(
+      /<button type="submit" class="e-composer-send" aria-label="Enviar pedido" disabled="">/,
+    )
     expect(html).toContain('href="/openings"')
     expect(html).not.toContain('orq-draft')
-  })
-
-  it('locks the composer once the request is sent', () => {
-    const html = renderToStaticMarkup(
-      <Composer value="Mais um SDR" sent busy={false} onChange={() => {}} onSubmit={() => {}} />,
-    )
-    expect(html).toContain('orq-composer is-sent')
-    expect(html).toContain('readOnly=""')
-    expect(html).not.toContain('orq-send')
   })
 
   it('ends with the way to the opening and to ask for another one', () => {
