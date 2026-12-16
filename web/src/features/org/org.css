@@ -189,7 +189,11 @@
 .org-node.is-dim {
   opacity: 0.35;
 }
-.org-branch-tools,
+.org-branch-tools {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
 .org-stage .org-zoom {
   display: flex;
   align-items: center;
@@ -201,13 +205,9 @@
   border-radius: 10px;
   box-shadow: 0 6px 18px rgb(28 29 34 / 0.08);
 }
-.org-tools.react-flow__panel {
-  margin: 16px;
-}
 .org-stage .org-zoom.react-flow__panel {
   margin: 16px;
 }
-.org-branch-tools button,
 .org-stage .org-zoom .react-flow__controls-button {
   height: 32px;
   display: inline-flex;
@@ -222,9 +222,6 @@
   font-size: 12.5px;
   cursor: pointer;
 }
-.org-branch-tools button {
-  padding: 0 10px;
-}
 .org-stage .org-zoom .react-flow__controls-button {
   width: 32px;
   padding: 0;
@@ -238,12 +235,10 @@
   color: var(--faint);
   cursor: default;
 }
-.org-branch-tools button:focus-visible,
 .org-stage .org-zoom .react-flow__controls-button:focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: 1px;
 }
-.org-branch-tools button:hover,
 .org-stage .org-zoom .react-flow__controls-button:hover:not(:disabled) {
   background: var(--line-2);
 }

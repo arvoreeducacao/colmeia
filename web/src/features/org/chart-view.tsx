@@ -7,16 +7,16 @@ import {
   Handle,
   type NodeProps,
   type NodeTypes,
-  Panel,
   Position,
   ReactFlow,
   type ReactFlowInstance,
   useReactFlow,
   useViewport,
 } from '@xyflow/react'
-import { createContext, type ReactNode, useContext, useEffect, useMemo } from 'react'
+import { createContext, useContext, useEffect, useMemo } from 'react'
 import type { OrgChart } from '../../../../src/org/chart.js'
 import { interpolate } from '../../i18n/format.js'
+import { Button } from '../../ui/button.js'
 import { type ChartNode, cardHeight, layoutChart } from './chart-layout.js'
 import { messages } from './messages.js'
 import { AreaNode, PersonNode } from './org-node.js'
@@ -166,13 +166,11 @@ export function ChartView({
   query,
   expanded,
   onToggle,
-  tools,
 }: {
   chart: OrgChart
   query: string
   expanded: ReadonlySet<string>
   onToggle: (areaId: string) => void
-  tools?: ReactNode
 }) {
   const layout = useMemo(() => layoutChart(chart, expanded), [chart, expanded])
   const state = useMemo(() => ({ query, onToggle }), [query, onToggle])
@@ -199,11 +197,6 @@ export function ChartView({
           attributionPosition="bottom-left"
         >
           <Background variant={BackgroundVariant.Dots} gap={18} size={1} color="#e6e2dc" bgColor="#fbfaf8" />
-          {tools ? (
-            <Panel position="top-right" className="org-tools">
-              {tools}
-            </Panel>
-          ) : null}
           <ZoomControls />
           <FocusMatch target={focus} />
         </ReactFlow>
@@ -215,14 +208,14 @@ export function ChartView({
 export function BranchTools({ onExpand, onCollapse }: { onExpand: () => void; onCollapse: () => void }) {
   return (
     <div className="org-branch-tools">
-      <button type="button" onClick={onExpand}>
+      <Button variant="quiet" onClick={onExpand}>
         <ArrowsOutLineVertical aria-hidden="true" />
         {text.tree.expandAll}
-      </button>
-      <button type="button" onClick={onCollapse}>
+      </Button>
+      <Button variant="quiet" onClick={onCollapse}>
         <ArrowsInLineVertical aria-hidden="true" />
         {text.tree.collapseAll}
-      </button>
+      </Button>
     </div>
   )
 }
