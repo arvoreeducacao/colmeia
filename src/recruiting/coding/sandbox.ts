@@ -84,7 +84,6 @@ export function createEcsSandbox(config: SandboxConfig, client: Pick<ECSClient, 
           launchType: 'FARGATE',
           count: 1,
           startedBy: 'enxame-coding',
-          propagateTags: 'NONE',
           tags: [
             { key: 'enxame:session', value: sessionId },
             { key: 'enxame:role', value: role },

@@ -402,7 +402,7 @@ export class CodingService {
   }
 
   private async fail(session: CodingSession, reason: string, error: unknown): Promise<boolean> {
-    logFailure('coding attempt failed', session.id)(error)
+    logFailure('coding attempt', session.id)(error)
     await this.stopTasks(session, ['main', 'sealed'])
     return this.deps.store.finish(session, {
       status: 'failed',
