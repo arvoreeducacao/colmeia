@@ -43,7 +43,7 @@ describe('learning pages', () => {
     expect(html).toContain('<span class="lr-kind">apontar</span><span class="lr-cases">4 casos</span>')
     expect(html).toContain('<span class="lr-kind">troféu</span>')
     expect(html).toContain('<span class="lr-cases">1 caso</span>')
-    expect(inRouter(<TracksOverview tracks={overviewExample.slice(2)} />)).toContain(
+    expect(inRouter(<TracksOverview tracks={overviewExample.slice(2, 3)} />)).toContain(
       'Esta trilha ainda não tem lições.',
     )
     expect(inRouter(<TracksOverview tracks={[]} />)).toContain('Nenhuma trilha ainda')
@@ -140,7 +140,9 @@ describe('learning pages', () => {
     const marking = run(select(startAt('inbox-morning'), { ...emptyAnswer, items: ['bank'] }))
     expect(marking).toContain('Desafio')
     expect(marking).toContain('1 marcado como golpe')
-    expect(marking).toMatch(/role="checkbox" aria-checked="true" class="e-toggle is-on lr-inbox-row lr-inbox-on/)
+    expect(marking).toMatch(
+      /role="checkbox" aria-checked="true" class="e-toggle is-on lr-inbox-row lr-inbox-on/,
+    )
     expect(marking).toContain('<span class="e-visually-hidden">SMS: </span>Banco')
     const none = run(startAt('inbox-morning'))
     expect(none).toContain('Nenhum marcado ainda')

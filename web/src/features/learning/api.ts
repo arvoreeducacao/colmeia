@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { ApiError, fetchJsonOr } from '../../api/fetch-json.js'
+import { trackEmailsSchema } from './emails-api.js'
 
 export const learningApi = '/api/learning'
 
@@ -48,12 +49,17 @@ export type MyLearning = z.infer<typeof mineSchema>
 const trainingStage = z.enum(['done', 'in_progress', 'not_started'])
 export type TrainingStage = z.infer<typeof trainingStage>
 
+const emailSummary = z.union([
+  z.object({ type: z.literal('bait'), scenarioKeys: z.array(z.string()) }),
+  z.object({ type: z.literal('plain'), subject: z.string() }),
+])
+
 export const overviewSchema = z.array(
   z.object({
     id: z.string(),
     title: z.string(),
     required: z.boolean(),
-    audience: z.enum(['everyone', 'positions', 'teams', 'leaders']),
+    audience: z.enum(['everyone', 'positions', 'teams', 'leaders', 'people', 'security_trained']),
     people: z.number(),
     progress: z.number(),
     stages: z.object({ done: z.number(), in_progress: z.number(), not_started: z.number() }),
@@ -66,10 +72,19 @@ export const overviewSchema = z.array(
         lessons: z.array(
           z.object({ id: z.string(), title: z.string(), kind: lessonKind, cases: z.number() }),
         ),
+        steps: z.array(
+          z.union([
+            z.object({ id: z.string(), title: z.string(), kind: lessonKind, cases: z.number() }),
+            z.object({ id: z.string(), title: z.string(), kind: z.literal('email'), email: emailSummary }),
+          ]),
+        ),
       }),
     ),
+    hasLessons: z.boolean(),
+    emails: trackEmailsSchema.nullable(),
   }),
 )
+export type OverviewStep = TrackOverview['units'][number]['steps'][number]
 export type TrackOverview = z.infer<typeof overviewSchema>[number]
 
 const span = z.object({ text: z.string(), clue: z.number().optional(), zone: z.string().optional() })

@@ -85,6 +85,19 @@
   max-width: 920px;
 }
 
+.lr-units-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.lr-units-title {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
 .lr-unit {
   flex: none;
   border: 1px solid var(--line);
@@ -154,6 +167,18 @@
   color: var(--muted);
   text-align: right;
   font-variant-numeric: tabular-nums;
+}
+
+.lr-step-email {
+  grid-template-columns: 24px minmax(0, 1fr) auto minmax(64px, auto);
+}
+
+.lr-step-email .lr-lesson-icon {
+  color: var(--anil);
+}
+
+.lr-step-email .lr-cases {
+  white-space: nowrap;
 }
 
 .e-body.lr-mine-body {
@@ -1777,6 +1802,17 @@
   .lr-cases {
     grid-column: 3;
     grid-row: 1;
+  }
+
+  .lr-step-email {
+    grid-template-columns: 24px minmax(0, 1fr);
+  }
+
+  .lr-step-email .lr-cases {
+    grid-column: 2;
+    grid-row: auto;
+    text-align: left;
+    white-space: normal;
   }
 
   .lr-path-area {

@@ -149,7 +149,18 @@ const overviewUnits = (path: TrackPath, progress: number[]): TrackOverview['unit
     icon: unit.icon,
     progress: progress[index] ?? 0,
     lessons: unit.lessons.map(({ id, title, kind, cases }) => ({ id, title, kind, cases })),
+    steps: unit.lessons.map(({ id, title, kind, cases }) => ({ id, title, kind, cases })),
   }))
+
+const examplePlan = {
+  windowDays: 10,
+  gapDays: 14,
+  sendDays: [1, 2, 3, 4, 5],
+  startHour: 9,
+  endHour: 18,
+  repeatAfterDays: 30,
+  everyMonths: 3,
+}
 
 export const overviewExample: TrackOverview[] = [
   {
@@ -161,6 +172,8 @@ export const overviewExample: TrackOverview[] = [
     progress: 64,
     stages: { done: 38, in_progress: 81, not_started: 23 },
     units: overviewUnits(security, [92, 74, 61, 48, 35]),
+    hasLessons: true,
+    emails: null,
   },
   {
     id: leading.id,
@@ -171,6 +184,8 @@ export const overviewExample: TrackOverview[] = [
     progress: 44,
     stages: { done: 3, in_progress: 6, not_started: 3 },
     units: overviewUnits(leading, [44]),
+    hasLessons: true,
+    emails: null,
   },
   {
     id: 'welcome',
@@ -181,6 +196,57 @@ export const overviewExample: TrackOverview[] = [
     progress: 0,
     stages: { done: 0, in_progress: 0, not_started: 142 },
     units: [],
+    hasLessons: false,
+    emails: null,
+  },
+  {
+    id: 'piloto-de-janeiro',
+    title: 'Piloto de janeiro',
+    required: false,
+    audience: 'security_trained',
+    people: 38,
+    progress: 0,
+    stages: { done: 0, in_progress: 0, not_started: 38 },
+    hasLessons: false,
+    units: [
+      {
+        id: 'emails',
+        title: 'E-mails',
+        icon: 'envelope-simple',
+        progress: 0,
+        lessons: [],
+        steps: [
+          {
+            id: 'bait-1',
+            title: 'Isca 1',
+            kind: 'email',
+            email: { type: 'bait', scenarioKeys: ['billing-overdue', 'document-to-sign'] },
+          },
+          {
+            id: 'email-2',
+            title: 'Lembrete',
+            kind: 'email',
+            email: { type: 'plain', subject: 'Como reconhecer uma isca' },
+          },
+          {
+            id: 'bait-3',
+            title: 'Isca 3',
+            kind: 'email',
+            email: { type: 'bait', scenarioKeys: ['account-password-expiring'] },
+          },
+        ],
+      },
+    ],
+    emails: {
+      status: 'running',
+      round: 1,
+      startedAt: '2026-12-15T12:00:00.000Z',
+      nextSendAt: '2026-12-16T13:20:00.000Z',
+      nextRoundAt: '2027-03-15T12:00:00.000Z',
+      funnel: { planned: 114, sent: 40, clicked: 14, submitted: 6, reported: 9 },
+      steps: 3,
+      plan: examplePlan,
+    },
   },
 ]
 
