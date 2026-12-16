@@ -206,9 +206,11 @@ describe('request page', () => {
     )
     expect(html).toContain('href="/openings"')
     expect(html).toMatch(
-      /<div class="orq-empty"><svg class="e-ai-mark is-lg"[\s\S]*?<\/svg><p>A vaga aparece aqui, campo a campo/,
+      /<p class="orq-outline-lead"><svg class="e-ai-mark"[\s\S]*?<\/svg>A vaga aparece aqui, campo a campo, quando você mandar o pedido\.<\/p>/,
     )
-    expect(html).not.toContain('orq-draft')
+    expect(html).not.toContain('is-working')
+    expect(html.match(/class="orq-dash"/g)).toHaveLength(5)
+    expect(html).not.toContain('e-ai-draft')
     expect(html).toContain('Comece por um exemplo')
     expect(html).toContain(
       '<button type="button" class="orq-example">Mais um SDR júnior no time comercial, começando em janeiro.</button>',

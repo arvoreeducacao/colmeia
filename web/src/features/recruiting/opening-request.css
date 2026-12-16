@@ -55,26 +55,26 @@
   border-left: 1px solid var(--line-2);
 }
 
-.orq-empty {
-  display: grid;
-  place-items: center;
-  align-content: center;
-  gap: 10px;
-  height: 100%;
-  max-width: 260px;
-  margin: 0 auto;
-  text-align: center;
+.orq-outline {
+  border: 1px solid var(--line);
+}
+
+.orq-outline-lead {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 14px 20px;
+  border-bottom: 1px solid var(--line-2);
   color: var(--muted);
   font-size: 13px;
 }
 
-.orq-empty p {
-  margin: 0;
-}
-
-.orq-empty .e-ai-mark {
-  width: 28px;
-  height: 28px;
+.orq-dash {
+  display: block;
+  width: 64px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--line);
 }
 
 .orq-title {

@@ -155,6 +155,25 @@ function Row({
   )
 }
 
+export function DraftOutline() {
+  const labels = [text.draft.role, text.draft.team, text.draft.workplace, text.draft.pay, text.draft.stages]
+  return (
+    <section className="orq-draft orq-outline" aria-label={text.draft.label}>
+      <p className="orq-outline-lead">
+        <AiMark state="idle" />
+        {text.empty}
+      </p>
+      <dl className="orq-rows">
+        {labels.map((label) => (
+          <Row key={label} label={label}>
+            <i className="orq-dash" />
+          </Row>
+        ))}
+      </dl>
+    </section>
+  )
+}
+
 export function DraftCard({
   opening,
   asking,
@@ -629,10 +648,7 @@ export function OpeningRequestPage() {
               onAboutDone={() => setAboutDone(true)}
             />
           ) : (
-            <div className="orq-empty">
-              <AiMark size="lg" />
-              <p>{text.empty}</p>
-            </div>
+            <DraftOutline />
           )}
         </section>
       </div>
