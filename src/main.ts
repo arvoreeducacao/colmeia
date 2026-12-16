@@ -42,6 +42,7 @@ import { FieldVault } from './security/vault.js'
 import { createApp } from './server/app.js'
 import { createSlackModule, loadSlackConfig } from './slack/index.js'
 import { SlackThreads } from './slack/threads.js'
+import { createTimeOffNotice } from './slack/time-off.js'
 import { createSlackDirect } from './slack/web-api.js'
 import { createTimeModule, loadTimeConfig } from './time/index.js'
 
@@ -167,6 +168,16 @@ const offboarding = createOffboardingModule({
 })
 const learning = createLearningModule({ people: core, timeline: core, pool, config: loadLearningConfig() })
 const slackConfig = loadSlackConfig()
+if (slackConfig) {
+  const notifyTimeOff = createTimeOffNotice({
+    core,
+    direct: createSlackDirect(slackConfig.botToken),
+    baseUrl: config.baseUrl,
+  })
+  time.onTimeOffRequested(async (request) => {
+    await notifyTimeOff(request)
+  })
+}
 const sessions = new SessionStore(pool)
 const conversations = createConversationsModule({
   pool,

@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Person } from '../core/types.js'
+import { createTimeModule, loadTimeConfig } from '../time/index.js'
+import { asViewer, memoryPeople, memoryTimeline } from '../time/testing.js'
 import { createFakeSlackDirect } from './testing.js'
 import { createTimeOffNotice } from './time-off.js'
 
@@ -78,5 +80,31 @@ describe('time off notice', () => {
     direct.unknown.add('marcos@example.com')
     expect(await notify({ ...request, personId: 'analyst' })).toBe('unreachable')
     expect(direct.sent).toEqual([])
+  })
+
+  it('goes out when someone asks the time module for time off', async () => {
+    const { direct, notify } = setup()
+    const time = createTimeModule({
+      config: loadTimeConfig({}),
+      people: memoryPeople([...people.values()]),
+      timeline: memoryTimeline(),
+      log: () => {},
+    })
+    time.onTimeOffRequested(async (request) => {
+      await notify(request)
+    })
+    const bruna = asViewer(time.routes, { personId: 'analyst', roles: ['employee'] })
+    const created = await bruna.request('/time-off/requests', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ kind: 'day_off', startDate: '2099-03-04', endDate: '2099-03-04' }),
+    })
+    expect(created.status).toBe(201)
+    expect(direct.sent).toEqual([
+      expect.objectContaining({
+        email: 'marcos@example.com',
+        text: expect.stringContaining('Bruna pediu uma folga em 04/03.'),
+      }),
+    ])
   })
 })
