@@ -9,10 +9,36 @@ import {
   type OpeningDetail,
   type OpeningRow,
   type OpeningSetup,
+  type Scenario,
+  scenarioInputSchema,
   type TrialKind,
 } from './schemas.js'
 
 const clone = <T>(value: T): T => structuredClone(value)
+
+const audioRate = 8000
+
+export function silentWav(seconds: number): Blob {
+  const samples = Math.max(1, Math.round(seconds * audioRate))
+  const header = new DataView(new ArrayBuffer(44))
+  const text = (offset: number, value: string) => {
+    for (let i = 0; i < value.length; i++) header.setUint8(offset + i, value.charCodeAt(i))
+  }
+  text(0, 'RIFF')
+  header.setUint32(4, 36 + samples, true)
+  text(8, 'WAVE')
+  text(12, 'fmt ')
+  header.setUint32(16, 16, true)
+  header.setUint16(20, 1, true)
+  header.setUint16(22, 1, true)
+  header.setUint32(24, audioRate, true)
+  header.setUint32(28, audioRate, true)
+  header.setUint16(32, 1, true)
+  header.setUint16(34, 8, true)
+  text(36, 'data')
+  header.setUint32(40, samples, true)
+  return new Blob([header.buffer, new Uint8Array(samples).fill(128)], { type: 'audio/wav' })
+}
 
 function detailFromRow(row: OpeningRow, openedAt: string): OpeningDetail {
   return {
@@ -113,6 +139,7 @@ export function createMockRecruitingClient(
   const applicationRequests: MockRecruitingClient['applicationRequests'] = []
   const decisions: MockRecruitingClient['decisions'] = []
   const allRows = [...data.rows, ...data.draftRows]
+  const audioUrls = new Map<string, string>()
 
   const opening = (openingId: string): OpeningDetail => {
     const existing = data.openings.find((o) => o.id === openingId)
@@ -285,6 +312,37 @@ export function createMockRecruitingClient(
       }
       found.stages = found.stages.filter((stage) => stage.id !== kind)
       return clone(found)
+    },
+    async listScenarios() {
+      return clone(data.scenarios.filter((scenario) => scenario.status === 'active'))
+    },
+    async addScenario(input) {
+      const parsed = scenarioInputSchema.safeParse(input)
+      if (!parsed.success) throw new ApiError(400, '/sales-call/scenarios')
+      const scenario: Scenario = { ...parsed.data, id: crypto.randomUUID(), status: 'active' }
+      data.scenarios.push(scenario)
+      return clone(scenario)
+    },
+    async removeScenario(scenarioId) {
+      const found = data.scenarios.find(
+        (scenario) => scenario.id === scenarioId && scenario.status === 'active',
+      )
+      if (!found) throw new ApiError(404, `/sales-call/scenarios/${scenarioId}`)
+      found.status = 'archived'
+    },
+    async getTrialCalls(trialId) {
+      const found = data.trialCalls[trialId]
+      if (!found) throw new ApiError(404, `/sales-call/trials/${trialId}/calls`)
+      return clone(found)
+    },
+    callAudioUrl(trialId, callId) {
+      const found = data.trialCalls[trialId]?.steps.flatMap((step) => step.calls).find((c) => c.id === callId)
+      if (!found?.conversationId || typeof URL.createObjectURL !== 'function') return null
+      const known = audioUrls.get(callId)
+      if (known) return known
+      const url = URL.createObjectURL(silentWav(found.durationSeconds ?? 60))
+      audioUrls.set(callId, url)
+      return url
     },
   }
 }

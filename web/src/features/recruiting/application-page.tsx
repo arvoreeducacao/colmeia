@@ -25,7 +25,8 @@ import { AskAgent } from './ask-agent.js'
 import { formatCriterionScore, formatDuration, formatRelativeTime, formatScore } from './format.js'
 import { messages } from './messages.js'
 import { firstName } from './opening-page.js'
-import { AgentMark, ExampleDataTag, Loading, LoadError, useRecruiting } from './recruiting-context.js'
+import { AgentMark, ExampleDataTag, LoadError, Loading, useRecruiting } from './recruiting-context.js'
+import { trialCallsPath } from './sales-call.js'
 import { useLoader } from './use-loader.js'
 
 const text = messages.application
@@ -210,7 +211,7 @@ export function httpsOnly(url: string | null): string | null {
   }
 }
 
-function CallCard({ call }: { call: Call }) {
+function CallCard({ call, href }: { call: Call; href: string }) {
   const recording = httpsOnly(call.recordingUrl)
   return (
     <article className="rc-card">
@@ -231,7 +232,13 @@ function CallCard({ call }: { call: Call }) {
             {text.listen}
           </a>
         ) : (
-          <span>{text.noRecording}</span>
+          <Link
+            className="rc-recording"
+            to={href}
+            aria-label={interpolate(messages.salesCall.openFor, { scenario: call.scenario })}
+          >
+            {messages.salesCall.open}
+          </Link>
         )}
         <span className="e-num">{formatDuration(call.durationSeconds)}</span>
       </p>
@@ -369,7 +376,15 @@ function EvidencePanel({
               onChange={setChosen}
             />
           ) : null}
-          {tab === 'calls' ? evidence.calls.map((call) => <CallCard key={call.id} call={call} />) : null}
+          {tab === 'calls'
+            ? evidence.calls.map((call) => (
+                <CallCard
+                  key={call.id}
+                  call={call}
+                  href={trialCallsPath(application.opening.id, application.id, call.id)}
+                />
+              ))
+            : null}
           {tab === 'assessment' && evidence.assessment ? (
             <AssessmentCard assessment={evidence.assessment} candidateName={application.candidate.name} />
           ) : null}

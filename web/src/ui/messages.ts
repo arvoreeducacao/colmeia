@@ -59,4 +59,11 @@ export const messages = {
     endMark: 'fim',
     endBeforeStart: 'O fim vem depois do início.',
   },
+  audio: {
+    play: 'Tocar',
+    pause: 'Pausar',
+    position: '{current} de {total}',
+    failed: 'Não conseguimos abrir a gravação.',
+    missing: 'Sem gravação',
+  },
 } as const

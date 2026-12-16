@@ -286,3 +286,117 @@ export const rejectionsReviewSchema = z.object({
   byStage: z.array(z.object({ stage: z.string().min(1), byAgent: count, byPerson: count })),
 })
 export type RejectionsReview = z.infer<typeof rejectionsReviewSchema>
+
+export const scenarioKinds = ['cold_call', 'objection', 'callback'] as const
+export const scenarioDifficulties = ['easy', 'medium', 'hard'] as const
+export const scenarioLimits = {
+  lines: { facts: 12, objections: 12, briefing: 8, scorecard: 20 },
+  minutes: { min: 1, max: 30 },
+} as const
+
+const scenarioText = (max: number) => z.string().trim().min(1).max(max)
+export const scenarioInputSchema = z.object({
+  title: scenarioText(160),
+  kind: z.enum(scenarioKinds),
+  difficulty: z.enum(scenarioDifficulties),
+  personaName: scenarioText(120),
+  personaRole: scenarioText(120),
+  schoolName: scenarioText(160),
+  persona: z.object({
+    greeting: scenarioText(300).optional(),
+    manner: scenarioText(1000),
+    facts: z.array(scenarioText(400)).max(scenarioLimits.lines.facts),
+    objections: z.array(scenarioText(400)).max(scenarioLimits.lines.objections),
+    acceptance: scenarioText(1000),
+  }),
+  briefing: z.array(scenarioText(600)).min(1).max(scenarioLimits.lines.briefing),
+  objective: scenarioText(600),
+  scorecard: z.array(scenarioText(400)).min(1).max(scenarioLimits.lines.scorecard),
+  evalPrompt: scenarioText(4000).nullable(),
+  voiceId: scenarioText(64).nullable(),
+  estimatedMinutes: z.number().int().min(scenarioLimits.minutes.min).max(scenarioLimits.minutes.max),
+})
+export type ScenarioInput = z.infer<typeof scenarioInputSchema>
+
+export const scenarioSchema = z.object({
+  id: z.uuid(),
+  title: z.string().min(1),
+  kind: z.enum(scenarioKinds),
+  difficulty: z.enum(scenarioDifficulties),
+  personaName: z.string().min(1),
+  personaRole: z.string().min(1),
+  schoolName: z.string().min(1),
+  persona: z.object({
+    greeting: z.string().min(1).optional(),
+    manner: z.string(),
+    facts: z.array(z.string()),
+    objections: z.array(z.string()),
+    acceptance: z.string(),
+  }),
+  briefing: z.array(z.string()),
+  objective: z.string(),
+  scorecard: z.array(z.string()),
+  evalPrompt: z.string().nullable(),
+  voiceId: z.string().nullable(),
+  estimatedMinutes: z.number().int().positive(),
+  status: z.enum(['active', 'archived']),
+})
+export type Scenario = z.infer<typeof scenarioSchema>
+export const scenariosListSchema = z.object({ scenarios: z.array(scenarioSchema) })
+export const scenarioCreatedSchema = z.object({ scenario: scenarioSchema })
+
+export const callStepStatuses = [
+  'pending',
+  'in_call',
+  'processing',
+  'retry_available',
+  'done',
+  'failed',
+] as const
+export const callStatuses = ['running', 'grading', 'done', 'failed'] as const
+export const objectiveOutcomes = ['met', 'partial', 'missed'] as const
+export const coachingSchema = z.object({
+  strengths: z.array(z.string()),
+  improvements: z.array(z.string()),
+  missed: z.array(z.string()),
+  score: score.nullable(),
+  scorecard: z.array(z.object({ question: z.string(), score: score.nullable(), justification: z.string() })),
+  objective: z.object({
+    outcome: z.enum(objectiveOutcomes),
+    headline: z.string(),
+    explanation: z.string(),
+  }),
+})
+export type Coaching = z.infer<typeof coachingSchema>
+
+export const trialCallSchema = z.object({
+  id: z.uuid(),
+  trialId: z.uuid(),
+  step: z.number().int().positive(),
+  scenarioId: z.uuid(),
+  status: z.enum(callStatuses),
+  conversationId: z.string().nullable(),
+  coaching: coachingSchema.nullable(),
+  score: score.nullable(),
+  durationSeconds: count.nullable(),
+  error: z.string().nullable(),
+  startedAt: z.iso.datetime({ offset: true }),
+  firstTurnAt: z.iso.datetime({ offset: true }).nullable(),
+  lastTurnAt: z.iso.datetime({ offset: true }).nullable(),
+  finishedAt: z.iso.datetime({ offset: true }).nullable(),
+  transcript: z.string().nullable(),
+})
+export type TrialCall = z.infer<typeof trialCallSchema>
+
+export const trialCallsSchema = z.object({
+  steps: z.array(
+    z.object({
+      step: z.number().int().positive(),
+      title: z.string().min(1),
+      status: z.enum(callStepStatuses),
+      calls: z.array(trialCallSchema),
+    }),
+  ),
+})
+export type TrialCalls = z.infer<typeof trialCallsSchema>
+export type TrialCallStep = TrialCalls['steps'][number]

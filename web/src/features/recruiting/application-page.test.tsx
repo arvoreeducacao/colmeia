@@ -124,7 +124,11 @@ describe('application page', () => {
     expect(html).toContain('Diretora que pede desconto')
     expect(html).toContain('<span class="e-visually-hidden">nota </span>8,6')
     expect(html).toContain('6:40')
-    expect(html).toContain('sem gravação')
+    expect(html).toContain(
+      `href="/openings/${marina.opening.id}/applications/${marina.id}/calls/${marina.evidence.calls[0]?.id}"`,
+    )
+    expect(html).toContain('aria-label="Ouvir e ler as ligações: Diretora que pede desconto"')
+    expect(html).toContain('>Ouvir e ler as ligações</a>')
     expect(html).toContain('<span class="e-visually-hidden">faltou: </span>Não perguntou quem decide')
     expect(html).toContain('<span class="e-visually-hidden">fez: </span>Marcou o próximo passo')
     expect(html).toContain('<dt>Foi direto ao ponto</dt><dd class="e-num">9</dd>')
@@ -141,7 +145,7 @@ describe('application page', () => {
     expect(render(withRecording('https://files.example.com/call.mp3'))).toContain(
       'href="https://files.example.com/call.mp3" target="_blank" rel="noreferrer" aria-label="Ouvir a gravação: Diretora que pede desconto"',
     )
-    expect(render(withRecording('http://files.example.com/call.mp3'))).not.toContain('rc-recording')
+    expect(render(withRecording('http://files.example.com/call.mp3'))).not.toContain('href="http://')
     expect(httpsOnly('javascript:alert(1)')).toBeNull()
     expect(httpsOnly('not a url')).toBeNull()
     expect(httpsOnly(null)).toBeNull()
