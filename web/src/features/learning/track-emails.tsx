@@ -1,5 +1,5 @@
 import { Info, WarningCircle } from '@phosphor-icons/react'
-import { Fragment, useState } from 'react'
+import { Fragment, useEffect, useRef, useState } from 'react'
 import { interpolate } from '../../i18n/format.js'
 import { Button } from '../../ui/button.js'
 import { Chip } from '../../ui/chip.js'
@@ -98,6 +98,19 @@ export function EmailsPanel({
   onChanged: () => void
 }) {
   const [confirming, setConfirming] = useState<'start' | 'finish' | null>(null)
+  const askRef = useRef<HTMLParagraphElement>(null)
+  const actionsRef = useRef<HTMLDivElement>(null)
+  const lastAsked = useRef<'start' | 'finish' | null>(null)
+  useEffect(() => {
+    if (confirming) {
+      lastAsked.current = confirming
+      askRef.current?.focus()
+      return
+    }
+    if (!lastAsked.current) return
+    actionsRef.current?.querySelector<HTMLElement>(`[data-action="${lastAsked.current}"]`)?.focus()
+    lastAsked.current = null
+  }, [confirming])
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<EmailErrorCode | null>(null)
   const run = async (action: EmailAction) => {
@@ -153,7 +166,7 @@ export function EmailsPanel({
           aria-modal="false"
           aria-labelledby={`emails-ask-${trackId}`}
         >
-          <p id={`emails-ask-${trackId}`}>
+          <p id={`emails-ask-${trackId}`} ref={askRef} tabIndex={-1} className="ph-confirm-text">
             {confirming === 'start'
               ? interpolate(text.panel.confirmStart, {
                   summary: planSummary(emails.plan, emails.steps, afterLessons),
@@ -170,10 +183,11 @@ export function EmailsPanel({
           </div>
         </div>
       ) : (
-        <div className="ph-actions">
+        <div className="ph-actions" ref={actionsRef}>
           {actions.map((action) => (
             <Button
               key={action}
+              data-action={action}
               variant={action === 'start' ? 'primary' : 'default'}
               disabled={busy}
               onClick={() =>
