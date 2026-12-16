@@ -41,3 +41,69 @@ export function loadReports(signal: AbortSignal): Promise<ReportSummary[]> {
     fallback: dev ? async () => (await examples()).exampleReports() : undefined,
   })
 }
+
+const messageSchema = z.object({
+  id: z.string(),
+  author: authorSchema,
+  person: personBriefSchema.nullable(),
+  text: z.string(),
+  at: z.string(),
+})
+export type ReportMessage = z.infer<typeof messageSchema>
+
+const openingSchema = z.object({
+  person: personBriefSchema.nullable(),
+  purpose: z.string(),
+  allowed: z.boolean(),
+  at: z.string(),
+})
+export type ReportOpening = z.infer<typeof openingSchema>
+
+export const reportDetailSchema = reportSummarySchema
+  .omit({ messages: true, lastMessageAt: true, lastMessageFrom: true })
+  .extend({
+    reporter: personBriefSchema.nullable(),
+    content: z.string(),
+    messages: z.array(messageSchema),
+    openings: z.array(openingSchema),
+  })
+export type ReportDetail = z.infer<typeof reportDetailSchema>
+
+export const reportPath = (id: string) => `${reportsPath}/${encodeURIComponent(id)}`
+
+export const loadReport = (id: string) => (signal: AbortSignal) =>
+  fetchJsonOr(reportPath(id), reportDetailSchema, {
+    signal,
+    fallback: dev ? async () => (await examples()).exampleReport(id) : undefined,
+  })
+
+export const MAX_REPLY_LENGTH = 5000
+
+export class ListeningRequestError extends Error {
+  constructor(
+    readonly status: number,
+    readonly code: string | null,
+  ) {
+    super(`listening request failed with ${status}`)
+  }
+}
+
+async function post(path: string, payload: unknown, fetcher: typeof fetch): Promise<ReportDetail> {
+  const response = await fetcher(path, {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: { accept: 'application/json', 'content-type': 'application/json' },
+    body: JSON.stringify(payload),
+  })
+  if (!response.ok) {
+    const body = (await response.json().catch(() => null)) as { error?: unknown } | null
+    throw new ListeningRequestError(response.status, typeof body?.error === 'string' ? body.error : null)
+  }
+  return reportDetailSchema.parse(await response.json())
+}
+
+export const replyToReport = (id: string, text: string, fetcher: typeof fetch = fetch) =>
+  post(`${reportPath(id)}/messages`, { text }, fetcher)
+
+export const setReportStatus = (id: string, status: 'in_review' | 'closed', fetcher: typeof fetch = fetch) =>
+  post(`${reportPath(id)}/status`, { status }, fetcher)

@@ -4,10 +4,17 @@ import { describe, expect, it } from 'vitest'
 import { renderSignedIn } from '../../app/test-render.js'
 import { fixtureSession } from '../../session/fixture-session.js'
 import type { Session } from '../../session/session.js'
-import { reportSummarySchema } from './api.js'
-import { exampleReports } from './example-data.js'
+import {
+  ListeningRequestError,
+  replyToReport,
+  reportDetailSchema,
+  reportSummarySchema,
+  setReportStatus,
+} from './api.js'
+import { exampleReport, exampleReportRows, exampleReports } from './example-data.js'
 import { feature } from './feature.js'
 import { ReportsTable } from './inbox-page.js'
+import { detailSituation, groupOpenings, ReportBody } from './report-page.js'
 import { countByFilter, daysSince, filterReports, needsAnswer, situationOf, sortReports } from './view.js'
 
 const now = new Date('2026-12-16T15:00:00.000Z')
@@ -89,5 +96,95 @@ describe('listening inbox', () => {
   it('explains an empty tab and a protocol that matches nothing', () => {
     expect(table('open', '', [])).toContain('Nenhum relato aberto')
     expect(table('all', 'ZZZZ')).toContain('Nenhum protocolo com esse código')
+  })
+})
+
+const reportHtml = (id: string) =>
+  renderToStaticMarkup(
+    <MemoryRouter>
+      <ReportBody report={exampleReport(id)} onSaved={() => {}} />
+    </MemoryRouter>,
+  )
+
+const ids = Object.fromEntries(exampleReportRows.map((row) => [row.protocol, row.id])) as Record<
+  string,
+  string
+>
+
+let calls: { path: string; init?: RequestInit }[] = []
+
+const answer = (status: number, body: unknown) =>
+  (async (path: string, init?: RequestInit) => {
+    calls.push({ path, init })
+    return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
+  }) as unknown as typeof fetch
+
+describe('listening report page', () => {
+  it('parses every example report with the contract schema', () => {
+    for (const row of exampleReportRows) {
+      const report = exampleReport(row.id)
+      expect(reportDetailSchema.parse(report)).toEqual(report)
+    }
+  })
+
+  it('registers the report route the Slack notices link to', () => {
+    const html = renderSignedIn(
+      `/listening/reports/${ids['B4TR-9WNE']}`,
+      session(['employee', 'listening_recipient']),
+      [feature],
+    )
+    expect(html).toContain('Canal de escuta')
+    expect(html).toContain('sk-thread-wrap')
+  })
+
+  it('shows the report, the conversation and who wrote each message, never a name for an anonymous reporter', () => {
+    const html = reportHtml(ids['B4TR-9WNE'] as string)
+    expect(html).toContain('Recebi um pedido para registrar horas')
+    expect(html).toContain('Marta Quintela')
+    expect(html).toContain('Quem relatou')
+    expect(html).toContain('Anônimo')
+    expect(html).toContain('A Colmeia não sabe quem é, então não avisa.')
+    expect(html).toContain('Encerrar relato')
+    expect(detailSituation(exampleReport(ids['B4TR-9WNE'] as string))).toBe('waiting')
+  })
+
+  it('tells a named reporter is notified, and that answering a closed report reopens it', () => {
+    const named = reportHtml(ids['H8ZC-3FLD'] as string)
+    expect(named).toContain('Com o nome de Nina Castro')
+    expect(named).toContain('recebe um aviso no Slack, sem o texto da resposta')
+    const closed = reportHtml(ids['M2QY-6RJA'] as string)
+    expect(closed).toContain('Responder reabre o relato.')
+    expect(closed).toContain('Reabrir relato')
+    expect(closed).toContain('Encerrado em 5 de dez')
+    const fresh = reportHtml(ids['KP7M-Q2XH'] as string)
+    expect(fresh).toContain('Marcar em análise')
+    expect(fresh).toContain('Ninguém respondeu ainda.')
+  })
+
+  it('groups the openings by person and lists refused attempts apart', () => {
+    const { readers, refused } = groupOpenings(exampleReport(ids['B4TR-9WNE'] as string).openings)
+    expect(readers.map((reader) => [reader.name, reader.times])).toEqual([
+      ['Marta Quintela', 2],
+      ['Cecília Moura', 1],
+    ])
+    expect(refused.map((attempt) => attempt.person?.name)).toEqual(['Jorge Antunes'])
+    expect(reportHtml(ids['B4TR-9WNE'] as string)).toContain('Tentativa recusada')
+  })
+
+  it('posts the reply and the situation to the contract routes and reads the report back', async () => {
+    calls = []
+    const report = exampleReport(ids['KP7M-Q2XH'] as string)
+    await replyToReport(report.id, 'Recebemos.', answer(201, report))
+    await setReportStatus(report.id, 'closed', answer(200, report))
+    expect(calls.map((call) => [call.path, call.init?.method, call.init?.body])).toEqual([
+      [`/api/listening/reports/${report.id}/messages`, 'POST', JSON.stringify({ text: 'Recebemos.' })],
+      [`/api/listening/reports/${report.id}/status`, 'POST', JSON.stringify({ status: 'closed' })],
+    ])
+  })
+
+  it('keeps the status and the error code of a refused write', async () => {
+    const refusal = replyToReport('x', 'oi', answer(403, { error: 'forbidden' }))
+    await expect(refusal).rejects.toBeInstanceOf(ListeningRequestError)
+    await expect(refusal).rejects.toMatchObject({ status: 403, code: 'forbidden' })
   })
 })

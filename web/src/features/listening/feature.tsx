@@ -3,6 +3,7 @@ import type { Feature } from '../../app/feature.js'
 import { hasPeopleOpsAccess, type Session } from '../../session/session.js'
 import { loadReports } from './api.js'
 import { InboxPage } from './inbox-page.js'
+import { ReportPage } from './report-page.js'
 import { needsAnswer } from './view.js'
 import './listening.css'
 
@@ -16,7 +17,10 @@ function useReportsToAnswer(): number | undefined {
 
 export const feature: Feature = {
   id: 'listening',
-  routes: [{ path: 'listening', element: <InboxPage /> }],
+  routes: [
+    { path: 'listening', element: <InboxPage /> },
+    { path: 'listening/reports/:reportId', element: <ReportPage /> },
+  ],
   nav: [
     {
       slot: 'listening',

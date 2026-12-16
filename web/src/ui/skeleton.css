@@ -333,6 +333,46 @@
   padding: 20px 24px;
 }
 
+.sk-bones .sk-thread {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  gap: 16px;
+  align-items: start;
+}
+
+.sk-bones .sk-thread-main,
+.sk-bones .sk-thread-side {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+.sk-bones .sk-bubble {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 72%;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--card);
+}
+
+.sk-bones .sk-bubble-end {
+  align-self: flex-end;
+}
+
+.sk-bones .sk-area {
+  height: 112px;
+  border-radius: 8px;
+  background: var(--line-2);
+}
+
+.sk-bones .sk-button-end {
+  align-self: flex-end;
+}
+
 @media (prefers-reduced-motion: no-preference) {
   .sk-bones {
     animation: sk-pulse 1.4s ease-in-out infinite;
@@ -366,6 +406,10 @@
   .sk-bones .sk-result-row > .sk-lines:nth-child(2) {
     grid-column: 1 / -1;
     grid-row: 2;
+  }
+
+  .sk-bones .sk-thread {
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .sk-bones .sk-shell {

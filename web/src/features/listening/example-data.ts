@@ -1,5 +1,13 @@
 import { exampleOrg, examplePeopleIds } from '../../../../src/org/fixtures.js'
-import type { PersonBrief, ReportChannel, ReportStatus, ReportSummary } from './api.js'
+import { ApiError } from '../../api/fetch-json.js'
+import type {
+  PersonBrief,
+  ReportChannel,
+  ReportDetail,
+  ReportOpening,
+  ReportStatus,
+  ReportSummary,
+} from './api.js'
 
 const brief = (key: string): PersonBrief => {
   const id = examplePeopleIds[key] ?? key
@@ -24,6 +32,7 @@ type ExampleReport = {
   closedAt: string | null
   content: string
   messages: ExampleMessage[]
+  refused?: { person: PersonBrief; at: string }[]
 }
 
 const marta = brief('marta')
@@ -76,6 +85,7 @@ export const exampleReportRows: ExampleReport[] = [
       ),
       reporter('Foi na última semana de novembro, por mensagem direta.', '2026-12-14T22:05:00.000Z'),
     ],
+    refused: [{ person: brief('jorge'), at: '2026-12-12T18:44:00.000Z' }],
   },
   {
     id: '6f1d2c3b-4a5e-4f60-8a71-9b0c1d2e3f03',
@@ -173,3 +183,43 @@ const summaryOf = (report: ExampleReport): ReportSummary => {
 }
 
 export const exampleReports = (): ReportSummary[] => exampleReportRows.map(summaryOf)
+
+const openingsOf = (report: ExampleReport): ReportOpening[] => {
+  const first = `${report.receivedOn}T13:00:00.000Z`
+  const readers = report.messages
+    .filter((message) => message.author === 'recipient' && message.person)
+    .map((message) => ({ person: message.person, purpose: 'listening_reply', allowed: true, at: message.at }))
+  const refused = (report.refused ?? []).map((attempt) => ({
+    person: attempt.person,
+    purpose: 'listening_report',
+    allowed: false,
+    at: attempt.at,
+  }))
+  return [
+    { person: marta, purpose: 'listening_report', allowed: true, at: first },
+    { person: cecilia, purpose: 'listening_report', allowed: true, at: first.replace('T13', 'T16') },
+    ...readers,
+    ...refused,
+  ].sort((a, b) => b.at.localeCompare(a.at))
+}
+
+export function exampleReport(id: string): ReportDetail {
+  const report = exampleReportRows.find((row) => row.id === id)
+  if (!report) throw new ApiError(404, `/api/listening/reports/${id}`)
+  return {
+    id: report.id,
+    protocol: report.protocol,
+    channel: report.channel,
+    identified: report.reporter !== null,
+    status: report.status,
+    receivedOn: report.receivedOn,
+    closedAt: report.closedAt,
+    reporter: report.reporter,
+    content: report.content,
+    messages: report.messages.map((message, index) => ({
+      id: `${report.id.slice(0, 24)}${String(index + 1).padStart(12, '0')}`,
+      ...message,
+    })),
+    openings: openingsOf(report),
+  }
+}
