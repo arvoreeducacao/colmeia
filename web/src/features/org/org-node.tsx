@@ -49,7 +49,7 @@ export function AreaNode({ area, query, top }: { area: ChartArea; query: string;
     <>
       {area.lead ? <Avatar name={area.lead.name} /> : <span className="e-ini" aria-hidden="true" />}
       <span className="org-node-text">
-        <b>{area.name}</b>
+        <b title={area.name}>{area.name}</b>
         <small>
           {lead}
           {top ? null : (
