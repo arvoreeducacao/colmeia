@@ -1,0 +1,943 @@
+import { createHash } from 'node:crypto'
+import { z } from 'zod'
+import type { AgentActionLog } from '../agents/actions.js'
+import type { ModelGateway } from '../agents/gateway.js'
+import { directReports, type ReportingLines } from '../core/org.js'
+import { canRead, canReadConversation } from '../core/policy.js'
+import type { CoreStore } from '../core/store.js'
+import type { Person, Viewer } from '../core/types.js'
+import { localDate } from '../flows/engine.js'
+import type { Reader } from '../security/audit.js'
+import type { FieldVault, SealedRef } from '../security/vault.js'
+import { draftRubric, type MeetingReading, readMeeting } from './reader.js'
+import {
+  AGENDA_CRITERION,
+  type CriterionResult,
+  criterionName,
+  DEFAULT_NO_CONVERSATION_DAYS,
+  EXAMPLE_CRITERION,
+  type MeetingPart,
+  meetingParts,
+  partScore,
+  type RubricDefinition,
+  rubricDefinitionSchema,
+  starterRubric,
+} from './rubric.js'
+import type {
+  ConversationKind,
+  ConversationRow,
+  ConversationStore,
+  FeedbackRow,
+  RubricVersion,
+} from './store.js'
+
+export type ConversationsErrorCode = 'not_found' | 'forbidden' | 'invalid_state'
+
+export class ConversationsError extends Error {
+  constructor(
+    readonly code: ConversationsErrorCode,
+    message: string,
+  ) {
+    super(message)
+    this.name = 'ConversationsError'
+  }
+}
+
+export const periodDays = { '15d': 15, month: 30, quarter: 90 } as const
+export const periodSchema = z.enum(['15d', 'month', 'quarter']).default('15d')
+export type PeriodKey = keyof typeof periodDays
+
+const DAY = 24 * 60 * 60 * 1000
+const SIGNALS_FIELD = 'conversation_signals'
+const FEEDBACK_FIELD = 'conversation_feedback'
+const presentStatuses = new Set<Person['status']>(['onboarding', 'active', 'on_leave'])
+
+const pointerSecond = z.number().int().min(0).max(86_400).nullable().optional()
+const resultSchema = z.object({ key: z.string().min(1).max(40), met: z.boolean() })
+
+export const findingsSchema = z.object({
+  criteria: z
+    .array(resultSchema.extend({ at: pointerSecond, note: z.string().trim().max(300).nullable().optional() }))
+    .max(20)
+    .default([]),
+  feedbacks: z
+    .array(
+      z.object({
+        from: z.email(),
+        to: z.email(),
+        at: pointerSecond,
+        quote: z.string().trim().min(1).max(600),
+        criteria: z.array(resultSchema).max(8).default([]),
+        suggestion: z.string().trim().max(600).nullable().optional(),
+      }),
+    )
+    .max(50)
+    .default([]),
+  agreements: z.array(z.string().trim().min(1).max(300)).max(20).default([]),
+  conduct: z
+    .array(z.object({ at: pointerSecond }))
+    .max(20)
+    .default([]),
+})
+export type Findings = z.infer<typeof findingsSchema>
+
+export const inboundConversationSchema = z
+  .object({
+    source: z
+      .string()
+      .trim()
+      .min(1)
+      .max(40)
+      .regex(/^[a-z0-9_-]+$/),
+    externalId: z.string().trim().min(1).max(200),
+    channel: z.enum(['meeting', 'chat']).default('meeting'),
+    startedAt: z.iso.datetime({ offset: true }),
+    minutes: z.number().int().min(0).max(1440).nullable().optional(),
+    participants: z.array(z.email()).min(2).max(100),
+    link: z.url().max(2000).nullable().optional(),
+    kind: z.enum(['one_on_one', 'results_meeting', 'other']).optional(),
+    rubricVersion: z.number().int().positive().optional(),
+    findings: findingsSchema.optional(),
+    transcript: z.string().min(1).max(200_000).optional(),
+  })
+  .refine((input) => !(input.findings && input.transcript), {
+    message: 'send findings or a transcript, not both',
+  })
+export type InboundConversation = z.input<typeof inboundConversationSchema>
+
+type Signals = {
+  part: MeetingPart
+  score: number | null
+  criteria: { key: string; met: boolean; at: number | null; note: string | null }[]
+  agreements: string[]
+}
+
+type FeedbackContent = {
+  atSecond: number | null
+  quote: string
+  criteria: CriterionResult[]
+  suggestion: string | null
+}
+
+export type PersonBrief = { id: string; name: string; preferredName: string | null }
+export type LeaderBrief = PersonBrief & { positionTitle: string | null; teamName: string | null }
+
+export type ContactView = {
+  person: PersonBrief
+  lastAt: string | null
+  channel: 'meeting' | 'chat' | null
+  kind: ConversationKind | null
+  daysWithout: number | null
+  late: boolean
+  inPeriod: boolean
+}
+
+export type CriterionAggregate = { part: MeetingPart; key: string; name: string; met: number; total: number }
+
+export type LeaderAlert =
+  | { kind: 'no_conversation'; people: number; days: number }
+  | { kind: 'weak_criterion'; part: MeetingPart; key: string; name: string }
+
+export type LeaderSummary = {
+  leader: LeaderBrief
+  people: number
+  talkedWith: number
+  contacts: ContactView[]
+  score: number | null
+  previousScore: number | null
+  meetings: { oneOnOnes: number; resultsMeetings: number }
+  feedbacks: { given: number; withExample: number }
+  agenda: { oneOnOnes: number; withAgenda: number }
+  criteria: CriterionAggregate[]
+  alerts: LeaderAlert[]
+}
+
+export type PeriodView = { key: PeriodKey; from: string; to: string; days: number }
+
+type Window = { key: PeriodKey; days: number; from: string; to: string; previousFrom: string }
+
+type Context = {
+  people: Person[]
+  byId: Map<string, Person>
+  lines: ReportingLines
+  teams: Map<string, string>
+  positions: Map<string, string>
+  versions: RubricVersion[]
+  current: RubricVersion | null
+  today: string
+}
+
+export type ConversationsDeps = {
+  store: ConversationStore
+  core: CoreStore
+  vault: FieldVault
+  gateway: ModelGateway
+  actions: AgentActionLog
+  now?: () => Date
+  timeZone?: string
+}
+
+export function stableUuid(seed: string): string {
+  const hex = createHash('sha256').update(seed).digest('hex')
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-5${hex.slice(13, 16)}-8${hex.slice(17, 20)}-${hex.slice(20, 32)}`
+}
+
+const round1 = (value: number) => Math.round(value * 10) / 10
+const average = (values: readonly number[]) =>
+  values.length ? round1(values.reduce((sum, value) => sum + value, 0) / values.length) : null
+
+const brief = (person: Person): PersonBrief => ({
+  id: person.id,
+  name: person.name,
+  preferredName: person.preferredName,
+})
+
+const firstName = (person: Person) =>
+  (person.preferredName ?? person.name).trim().split(/\s+/)[0] ?? person.name
+
+export function effectiveRubric(versions: readonly RubricVersion[], date: string): RubricVersion | null {
+  return versions.find((version) => version.publishedAt && (version.effectiveFrom ?? '') <= date) ?? null
+}
+
+export class ConversationsService {
+  private readonly now: () => Date
+  readonly timeZone: string
+
+  constructor(private readonly deps: ConversationsDeps) {
+    this.now = deps.now ?? (() => new Date())
+    this.timeZone = deps.timeZone ?? 'America/Sao_Paulo'
+  }
+
+  today(): string {
+    return localDate(this.now(), this.timeZone)
+  }
+
+  tomorrow(): string {
+    return localDate(new Date(this.now().getTime() + DAY), this.timeZone)
+  }
+
+  async seedStarter(): Promise<boolean> {
+    if ((await this.deps.store.rubricVersions()).length > 0) return false
+    await this.deps.store.saveDraft(starterRubric, 'starter', null)
+    return true
+  }
+
+  async rubric(): Promise<{
+    current: RubricVersion | null
+    draft: RubricVersion | null
+    versions: RubricVersion[]
+  }> {
+    const versions = await this.deps.store.rubricVersions()
+    const latest = versions[0]
+    return {
+      current: effectiveRubric(versions, this.today()),
+      draft: latest && !latest.publishedAt ? latest : null,
+      versions,
+    }
+  }
+
+  async effectiveForRecorder(): Promise<RubricVersion | null> {
+    return effectiveRubric(await this.deps.store.rubricVersions(), this.today())
+  }
+
+  private requireManager(viewer: Viewer): void {
+    if (!viewer.roles.includes('people_team') && !viewer.roles.includes('admin')) {
+      throw new ConversationsError('forbidden', 'only the people team changes the rubric')
+    }
+  }
+
+  async saveDraft(viewer: Viewer, input: unknown): Promise<RubricVersion> {
+    this.requireManager(viewer)
+    const definition = rubricDefinitionSchema.parse(input)
+    await this.deps.store.saveDraft(definition, 'person', viewer.personId)
+    return (await this.rubric()).draft as RubricVersion
+  }
+
+  async draftFromMaterial(viewer: Viewer, material: string): Promise<RubricVersion> {
+    this.requireManager(viewer)
+    const state = await this.rubric()
+    const base = state.draft ?? state.current ?? null
+    const definition = await draftRubric(this.deps.gateway, this.deps.actions, {
+      material,
+      current: base?.definition ?? starterRubric,
+      draftedBy: viewer.personId,
+    })
+    await this.deps.store.saveDraft(definition, 'agent', viewer.personId)
+    return (await this.rubric()).draft as RubricVersion
+  }
+
+  async publish(viewer: Viewer): Promise<RubricVersion> {
+    this.requireManager(viewer)
+    const version = await this.deps.store.publishDraft(viewer.personId, this.tomorrow())
+    if (version === null) throw new ConversationsError('invalid_state', 'there is no draft to publish')
+    const published = (await this.deps.store.rubricVersions()).find((item) => item.version === version)
+    return published as RubricVersion
+  }
+
+  private signalsRef(row: Pick<ConversationRow, 'id' | 'leaderId' | 'participantIds'>): SealedRef {
+    return {
+      subject: { kind: 'person', id: row.leaderId ?? (row.participantIds[0] as string) },
+      field: SIGNALS_FIELD,
+      tier: 'development',
+      scope: row.id,
+    }
+  }
+
+  private feedbackRef(conversationId: string, position: number, receiverId: string): SealedRef {
+    return {
+      subject: { kind: 'person', id: receiverId },
+      field: FEEDBACK_FIELD,
+      tier: 'development',
+      scope: `${conversationId}:${position}`,
+    }
+  }
+
+  private async openSignals(reader: Reader, rows: readonly ConversationRow[]): Promise<Map<string, Signals>> {
+    const sealed = rows.filter((row) => row.signals)
+    const values = await this.deps.vault.read(
+      reader,
+      sealed.map((row) => ({ ...this.signalsRef(row), sealed: row.signals })),
+    )
+    const opened = new Map<string, Signals>()
+    sealed.forEach((row, index) => {
+      const value = values[index]
+      if (value) opened.set(row.id, JSON.parse(value) as Signals)
+    })
+    return opened
+  }
+
+  private async openFeedbacks(
+    reader: Reader,
+    rows: readonly FeedbackRow[],
+  ): Promise<Map<string, FeedbackContent>> {
+    const values = await this.deps.vault.read(
+      reader,
+      rows.map((row) => ({
+        ...this.feedbackRef(row.conversationId, row.position, row.receiverId),
+        sealed: row.content,
+      })),
+    )
+    const opened = new Map<string, FeedbackContent>()
+    rows.forEach((row, index) => {
+      const value = values[index]
+      if (value) opened.set(row.id, JSON.parse(value) as FeedbackContent)
+    })
+    return opened
+  }
+
+  async ingest(
+    raw: unknown,
+  ): Promise<{ status: 'stored' | 'ignored'; id?: string; kind?: ConversationKind }> {
+    const input = inboundConversationSchema.parse(raw)
+    const people = (await this.deps.core.listPeople()).filter((person) => person.status !== 'offboarded')
+    const byEmail = new Map(people.map((person) => [person.workEmail.toLowerCase(), person]))
+    const participants = [
+      ...new Map(
+        input.participants
+          .map((email) => byEmail.get(email.toLowerCase()))
+          .filter((person): person is Person => person !== undefined)
+          .map((person) => [person.id, person]),
+      ).values(),
+    ]
+    if (participants.length < 2) return { status: 'ignored' }
+    const heldAt = new Date(input.startedAt).toISOString()
+    const rubric = await this.rubricFor(localDate(new Date(heldAt), this.timeZone), input.rubricVersion)
+    const definition = rubric?.definition ?? null
+    const meeting = input.channel === 'meeting'
+    let leader: Person | undefined
+    let led: Person | undefined
+    if (meeting && participants.length === 2) {
+      const [a, b] = participants as [Person, Person]
+      if (b.leaderId === a.id) [leader, led] = [a, b]
+      else if (a.leaderId === b.id) [leader, led] = [b, a]
+    }
+    let findings: Findings | null = input.findings ? findingsSchema.parse(input.findings) : null
+    let resultsMeeting = input.kind === 'results_meeting'
+    if (meeting && input.transcript) {
+      const reading = await readMeeting(this.deps.gateway, this.deps.actions, {
+        subjectRef: `conversation:${input.source}:${input.externalId}`,
+        definition: definition ?? starterRubric,
+        part: led ? 'one_on_one' : null,
+        participants: participants.map((person) => ({
+          email: person.workEmail.toLowerCase(),
+          name: person.name,
+          leads: participants
+            .filter((other) => other.leaderId === person.id)
+            .map((other) => other.workEmail.toLowerCase()),
+        })),
+        transcript: input.transcript,
+      })
+      findings = this.findingsOf(reading)
+      resultsMeeting = resultsMeeting || reading.resultsMeeting
+    }
+    let kind: ConversationKind = 'other'
+    if (meeting && leader && led && input.kind !== 'other' && input.kind !== 'results_meeting') {
+      kind = 'one_on_one'
+    } else if (meeting && resultsMeeting) {
+      const ranked = participants
+        .map((person) => ({
+          person,
+          reports: participants.filter((other) => other.leaderId === person.id).length,
+        }))
+        .filter((entry) => entry.reports > 0)
+        .sort((a, b) => b.reports - a.reports)
+      if (ranked[0]) {
+        kind = 'results_meeting'
+        leader = ranked[0].person
+        led = undefined
+      }
+    }
+    const part: MeetingPart | null = kind === 'one_on_one' || kind === 'results_meeting' ? kind : null
+    const ids = new Set(participants.map((person) => person.id))
+    const signals: Signals | null =
+      part && definition
+        ? (() => {
+            const keys = new Set(definition.parts[part].criteria.map((criterion) => criterion.key))
+            const criteria = [
+              ...new Map(
+                (findings?.criteria ?? [])
+                  .filter((criterion) => keys.has(criterion.key))
+                  .map((criterion) => [
+                    criterion.key,
+                    {
+                      key: criterion.key,
+                      met: criterion.met,
+                      at: criterion.at ?? null,
+                      note: criterion.note ?? null,
+                    },
+                  ]),
+              ).values(),
+            ]
+            return {
+              part,
+              score: partScore(definition, part, criteria),
+              criteria,
+              agreements: findings?.agreements ?? [],
+            }
+          })()
+        : null
+    const feedbackKeys = new Set(definition?.parts.feedback.criteria.map((criterion) => criterion.key) ?? [])
+    const feedbacks = (findings?.feedbacks ?? []).flatMap((feedback) => {
+      const giver = byEmail.get(feedback.from.toLowerCase())
+      const receiver = byEmail.get(feedback.to.toLowerCase())
+      if (!giver || !receiver || giver.id === receiver.id || !ids.has(giver.id) || !ids.has(receiver.id))
+        return []
+      const content: FeedbackContent = {
+        atSecond: feedback.at ?? null,
+        quote: feedback.quote,
+        criteria: feedback.criteria.filter((criterion) => feedbackKeys.has(criterion.key)),
+        suggestion: feedback.suggestion ?? null,
+      }
+      return [{ giver, receiver, content }]
+    })
+    const conduct = [...new Set((findings?.conduct ?? []).map((item) => item.at ?? 0))]
+    const saved = await this.deps.store.saveConversation(
+      {
+        source: input.source,
+        externalId: input.externalId,
+        channel: input.channel,
+        kind,
+        leaderId: leader?.id ?? null,
+        personId: kind === 'one_on_one' ? (led?.id ?? null) : null,
+        participantIds: [...ids],
+        heldAt,
+        minutes: input.minutes ?? null,
+        link: input.link ?? null,
+        rubricVersion: signals ? (rubric?.version ?? null) : null,
+      },
+      async (id) =>
+        signals
+          ? this.deps.vault.seal(
+              this.signalsRef({ id, leaderId: leader?.id ?? null, participantIds: [...ids] }),
+              JSON.stringify(signals),
+            )
+          : null,
+      async (id) =>
+        Promise.all(
+          feedbacks.map(async (feedback, position) => ({
+            position,
+            giverId: feedback.giver.id,
+            receiverId: feedback.receiver.id,
+            givenAt: heldAt,
+            content: await this.deps.vault.seal(
+              this.feedbackRef(id, position, feedback.receiver.id),
+              JSON.stringify(feedback.content),
+            ),
+          })),
+        ),
+      conduct,
+    )
+    const { conversation } = saved
+    if (kind === 'one_on_one' && leader && led) {
+      await this.deps.core.appendEvent({
+        id: stableUuid(`one_on_one_held:${conversation.id}`),
+        personId: led.id,
+        type: 'one_on_one_held',
+        occurredAt: heldAt,
+        source: 'conversations',
+        tier: 'development',
+        summary: `1:1 com ${firstName(leader)}`,
+        ref: `conversation:${conversation.id}`,
+      })
+    }
+    for (const [position, feedback] of feedbacks.entries()) {
+      await this.deps.core.appendEvent({
+        id: stableUuid(`feedback_given:${conversation.id}:${position}`),
+        personId: feedback.receiver.id,
+        type: 'feedback_given',
+        occurredAt: heldAt,
+        source: 'conversations',
+        tier: 'development',
+        summary: `Feedback de ${firstName(feedback.giver)}`,
+        ref: `conversation:${conversation.id}`,
+      })
+    }
+    return { status: 'stored', id: conversation.id, kind }
+  }
+
+  private findingsOf(reading: MeetingReading): Findings {
+    const email = z.email()
+    return findingsSchema.parse({
+      criteria: reading.criteria.map((criterion) => ({
+        key: criterion.key.slice(0, 40),
+        met: criterion.met,
+        at: criterion.at,
+        note: criterion.note?.slice(0, 300) ?? null,
+      })),
+      feedbacks: reading.feedbacks
+        .filter((feedback) => email.safeParse(feedback.from).success && email.safeParse(feedback.to).success)
+        .filter((feedback) => feedback.quote.trim())
+        .slice(0, 50)
+        .map((feedback) => ({
+          from: feedback.from,
+          to: feedback.to,
+          at: feedback.at,
+          quote: feedback.quote.trim().slice(0, 600),
+          criteria: feedback.criteria
+            .slice(0, 8)
+            .map((criterion) => ({ key: criterion.key.slice(0, 40), met: criterion.met })),
+          suggestion: feedback.suggestion?.trim().slice(0, 600) || null,
+        })),
+      agreements: reading.agreements
+        .map((agreement) => agreement.trim().slice(0, 300))
+        .filter(Boolean)
+        .slice(0, 20),
+      conduct: reading.conduct.slice(0, 20),
+    })
+  }
+
+  private async rubricFor(date: string, requested?: number): Promise<RubricVersion | null> {
+    const versions = await this.deps.store.rubricVersions()
+    if (requested) {
+      const asked = versions.find((version) => version.version === requested && version.publishedAt)
+      if (asked) return asked
+    }
+    return effectiveRubric(versions, date)
+  }
+
+  private window(key: PeriodKey): Window {
+    const days = periodDays[key]
+    const to = this.now()
+    const from = new Date(to.getTime() - days * DAY)
+    const previousFrom = new Date(to.getTime() - 2 * days * DAY)
+    return {
+      key,
+      days,
+      from: from.toISOString(),
+      to: to.toISOString(),
+      previousFrom: previousFrom.toISOString(),
+    }
+  }
+
+  private periodView(window: Window): PeriodView {
+    return {
+      key: window.key,
+      days: window.days,
+      from: localDate(new Date(window.from), this.timeZone),
+      to: localDate(new Date(window.to), this.timeZone),
+    }
+  }
+
+  private async context(): Promise<Context> {
+    const [people, teams, positions, versions] = await Promise.all([
+      this.deps.core.listPeople(),
+      this.deps.core.listTeams(),
+      this.deps.core.listPositions(),
+      this.deps.store.rubricVersions(),
+    ])
+    const today = this.today()
+    return {
+      people,
+      byId: new Map(people.map((person) => [person.id, person])),
+      lines: new Map(people.map((person) => [person.id, person.leaderId])),
+      teams: new Map(teams.map((team) => [team.id, team.name])),
+      positions: new Map(positions.map((position) => [position.id, position.title])),
+      versions,
+      current: effectiveRubric(versions, today),
+      today,
+    }
+  }
+
+  private leaderBrief(person: Person, ctx: Context): LeaderBrief {
+    return {
+      ...brief(person),
+      positionTitle: person.positionId ? (ctx.positions.get(person.positionId) ?? null) : null,
+      teamName: person.teamId ? (ctx.teams.get(person.teamId) ?? null) : null,
+    }
+  }
+
+  private reportsOf(leaderId: string, ctx: Context): Person[] {
+    return directReports(leaderId, ctx.lines)
+      .map((id) => ctx.byId.get(id))
+      .filter((person): person is Person => person !== undefined && presentStatuses.has(person.status))
+      .sort((a, b) => a.name.localeCompare(b.name))
+  }
+
+  private async summaries(
+    viewer: Viewer,
+    leaders: readonly Person[],
+    ctx: Context,
+    window: Window,
+    purpose: string,
+  ): Promise<{ rows: LeaderSummary[]; scores: number[] }> {
+    const ids = leaders.map((leader) => leader.id)
+    const [meetings, previous, feedbacks, contacts, first] = await Promise.all([
+      this.deps.store.ledBy(ids, window.from, window.to),
+      this.deps.store.ledBy(ids, window.previousFrom, window.from),
+      this.deps.store.feedbacksGivenBy(ids, window.from, window.to),
+      this.deps.store.lastContacts(ids, window.to),
+      this.deps.store.firstReceivedAt(),
+    ])
+    const reader: Reader = { personId: viewer.personId, purpose }
+    const signals = await this.openSignals(reader, [...meetings, ...previous])
+    const contents = await this.openFeedbacks(reader, feedbacks)
+    const definition = ctx.current?.definition ?? null
+    const noConversationDays = definition?.minimum.noConversationDays ?? DEFAULT_NO_CONVERSATION_DAYS
+    const now = new Date(window.to).getTime()
+    const scores: number[] = []
+    const rows = leaders.map((leader): LeaderSummary => {
+      const reports = this.reportsOf(leader.id, ctx)
+      const contactViews = reports.map((person): ContactView => {
+        const contact = contacts.find((item) => item.leaderId === leader.id && item.personId === person.id)
+        const started = person.startDate ? new Date(`${person.startDate}T12:00:00Z`).toISOString() : null
+        const baseline = contact?.heldAt ?? (first && started && started > first ? started : first)
+        const daysWithout = baseline
+          ? Math.max(0, Math.floor((now - new Date(baseline).getTime()) / DAY))
+          : null
+        return {
+          person: brief(person),
+          lastAt: contact?.heldAt ?? null,
+          channel: contact?.channel ?? null,
+          kind: contact?.kind ?? null,
+          daysWithout,
+          late: daysWithout !== null && daysWithout > noConversationDays,
+          inPeriod: contact !== undefined && contact.heldAt >= window.from,
+        }
+      })
+      const own = meetings.filter((meeting) => meeting.leaderId === leader.id)
+      const ownScores = own.flatMap((meeting) => {
+        const score = signals.get(meeting.id)?.score
+        return score === null || score === undefined ? [] : [score]
+      })
+      scores.push(...ownScores)
+      const previousScores = previous
+        .filter((meeting) => meeting.leaderId === leader.id)
+        .flatMap((meeting) => {
+          const score = signals.get(meeting.id)?.score
+          return score === null || score === undefined ? [] : [score]
+        })
+      const criteria: CriterionAggregate[] = definition
+        ? meetingParts.flatMap((part) =>
+            definition.parts[part].criteria.map((criterion) => {
+              const results = own
+                .filter((meeting) => meeting.kind === part)
+                .flatMap(
+                  (meeting) =>
+                    signals.get(meeting.id)?.criteria.filter((item) => item.key === criterion.key) ?? [],
+                )
+              return {
+                part,
+                key: criterion.key,
+                name: criterion.name,
+                met: results.filter((item) => item.met).length,
+                total: results.length,
+              }
+            }),
+          )
+        : []
+      const agenda = criteria.find((item) => item.part === 'one_on_one' && item.key === AGENDA_CRITERION)
+      const given = feedbacks.filter((feedback) => feedback.giverId === leader.id)
+      const withExample = given.filter((feedback) =>
+        contents.get(feedback.id)?.criteria.some((item) => item.key === EXAMPLE_CRITERION && item.met),
+      ).length
+      const late = contactViews.filter((contact) => contact.late)
+      const alerts: LeaderAlert[] = []
+      if (late.length) {
+        alerts.push({
+          kind: 'no_conversation',
+          people: late.length,
+          days: Math.max(...late.map((contact) => contact.daysWithout ?? 0)),
+        })
+      }
+      for (const item of criteria) {
+        if (item.total >= 2 && item.met / item.total < 0.5) {
+          alerts.push({ kind: 'weak_criterion', part: item.part, key: item.key, name: item.name })
+        }
+      }
+      return {
+        leader: this.leaderBrief(leader, ctx),
+        people: reports.length,
+        talkedWith: contactViews.filter((contact) => contact.inPeriod).length,
+        contacts: contactViews,
+        score: average(ownScores),
+        previousScore: average(previousScores),
+        meetings: {
+          oneOnOnes: own.filter((meeting) => meeting.kind === 'one_on_one').length,
+          resultsMeetings: own.filter((meeting) => meeting.kind === 'results_meeting').length,
+        },
+        feedbacks: { given: given.length, withExample },
+        agenda: { oneOnOnes: agenda?.total ?? 0, withAgenda: agenda?.met ?? 0 },
+        criteria,
+        alerts,
+      }
+    })
+    return { rows, scores }
+  }
+
+  async leaders(viewer: Viewer, period: PeriodKey) {
+    const ctx = await this.context()
+    const window = this.window(period)
+    const leaders = ctx.people
+      .filter((person) => presentStatuses.has(person.status) && this.reportsOf(person.id, ctx).length > 0)
+      .filter((person) => canRead(viewer, person.id, 'development', ctx.lines))
+      .sort((a, b) => a.name.localeCompare(b.name))
+    const { rows, scores } = await this.summaries(viewer, leaders, ctx, window, 'leaders_overview')
+    return {
+      period: this.periodView(window),
+      rubric: ctx.current ? { version: ctx.current.version } : null,
+      totals: {
+        leaders: rows.length,
+        talkedWithEveryone: rows.filter((row) => row.people > 0 && row.talkedWith === row.people).length,
+        averageScore: average(scores),
+        feedbacks: {
+          given: rows.reduce((sum, row) => sum + row.feedbacks.given, 0),
+          withExample: rows.reduce((sum, row) => sum + row.feedbacks.withExample, 0),
+        },
+        agenda: {
+          oneOnOnes: rows.reduce((sum, row) => sum + row.agenda.oneOnOnes, 0),
+          withAgenda: rows.reduce((sum, row) => sum + row.agenda.withAgenda, 0),
+        },
+      },
+      leaders: rows,
+    }
+  }
+
+  async leader(viewer: Viewer, leaderId: string, period: PeriodKey) {
+    const ctx = await this.context()
+    const leader = ctx.byId.get(leaderId)
+    if (!leader) throw new ConversationsError('not_found', 'person not found')
+    if (!canRead(viewer, leaderId, 'development', ctx.lines)) {
+      throw new ConversationsError('forbidden', 'the viewer does not follow this leader')
+    }
+    const window = this.window(period)
+    const { rows } = await this.summaries(viewer, [leader], ctx, window, 'leader_page')
+    const content =
+      viewer.personId === leaderId ? await this.leaderContent(viewer, leader, ctx, window) : null
+    return {
+      period: this.periodView(window),
+      rubric: ctx.current ? { version: ctx.current.version } : null,
+      summary: rows[0] as LeaderSummary,
+      content,
+    }
+  }
+
+  private definitionOf(ctx: Context, version: number | null): RubricDefinition | null {
+    if (version === null) return null
+    return ctx.versions.find((item) => item.version === version)?.definition ?? null
+  }
+
+  private async leaderContent(viewer: Viewer, leader: Person, ctx: Context, window: Window) {
+    const reader: Reader = { personId: viewer.personId, purpose: 'leader_page' }
+    const meetings = (await this.deps.store.ledBy([leader.id], window.from, window.to)).filter((meeting) =>
+      canReadConversation(viewer, meeting.participantIds),
+    )
+    const signals = await this.openSignals(reader, meetings)
+    const given = await this.deps.store.feedbacksGivenBy([leader.id], window.from, window.to)
+    const contents = await this.openFeedbacks(reader, given)
+    return {
+      meetings: meetings.map((meeting) => {
+        const opened = signals.get(meeting.id)
+        const definition = this.definitionOf(ctx, meeting.rubricVersion)
+        const person = meeting.personId ? ctx.byId.get(meeting.personId) : undefined
+        return {
+          id: meeting.id,
+          kind: meeting.kind,
+          heldAt: meeting.heldAt,
+          minutes: meeting.minutes,
+          person: person ? brief(person) : null,
+          score: opened?.score ?? null,
+          criteria: (opened?.criteria ?? []).map((criterion) => ({
+            key: criterion.key,
+            name:
+              definition && opened ? criterionName(definition, opened.part, criterion.key) : criterion.key,
+            met: criterion.met,
+            at: criterion.at,
+          })),
+        }
+      }),
+      feedbacks: given.flatMap((feedback) => {
+        const content = contents.get(feedback.id)
+        const receiver = ctx.byId.get(feedback.receiverId)
+        if (!content || !receiver) return []
+        const definition = ctx.current?.definition ?? null
+        return [
+          {
+            id: feedback.id,
+            conversationId: feedback.conversationId,
+            receiver: brief(receiver),
+            givenAt: feedback.givenAt,
+            quote: content.quote,
+            criteria: content.criteria.map((criterion) => ({
+              key: criterion.key,
+              name: definition ? criterionName(definition, 'feedback', criterion.key) : criterion.key,
+              met: criterion.met,
+            })),
+            suggestion: content.suggestion,
+          },
+        ]
+      }),
+    }
+  }
+
+  async mine(viewer: Viewer, period: PeriodKey) {
+    const ctx = await this.context()
+    const window = this.window(period)
+    const reader: Reader = { personId: viewer.personId, purpose: 'my_conversations' }
+    const rows = (await this.deps.store.withPerson(viewer.personId, window.from, window.to)).filter((row) =>
+      canReadConversation(viewer, row.participantIds),
+    )
+    const signals = await this.openSignals(reader, rows)
+    return {
+      period: this.periodView(window),
+      conversations: rows.map((row) => ({
+        id: row.id,
+        kind: row.kind,
+        heldAt: row.heldAt,
+        minutes: row.minutes,
+        role:
+          row.leaderId === viewer.personId
+            ? 'leader'
+            : row.personId === viewer.personId
+              ? 'led'
+              : 'participant',
+        with: row.participantIds
+          .filter((id) => id !== viewer.personId)
+          .map((id) => ctx.byId.get(id))
+          .filter((person): person is Person => person !== undefined)
+          .map(brief),
+        score: signals.get(row.id)?.score ?? null,
+      })),
+    }
+  }
+
+  async conversation(viewer: Viewer, id: string) {
+    const row = await this.deps.store.getConversation(id)
+    if (!row) throw new ConversationsError('not_found', 'conversation not found')
+    const reader: Reader = { personId: viewer.personId, purpose: 'conversation_page' }
+    if (!canReadConversation(viewer, row.participantIds)) {
+      await this.deps.vault.denied(reader, this.signalsRef(row))
+      throw new ConversationsError('forbidden', 'only the people in a conversation read it')
+    }
+    const ctx = await this.context()
+    const signals = (await this.openSignals(reader, [row])).get(row.id) ?? null
+    const feedbackRows = await this.deps.store.feedbacksOfConversations([row.id])
+    const contents = await this.openFeedbacks(reader, feedbackRows)
+    const definition = this.definitionOf(ctx, row.rubricVersion) ?? ctx.current?.definition ?? null
+    const person = (personId: string | null) => {
+      const found = personId ? ctx.byId.get(personId) : undefined
+      return found ? brief(found) : null
+    }
+    return {
+      id: row.id,
+      channel: row.channel,
+      kind: row.kind,
+      heldAt: row.heldAt,
+      minutes: row.minutes,
+      link: row.link,
+      leader: person(row.leaderId),
+      person: person(row.personId),
+      participants: row.participantIds.flatMap((participantId) => {
+        const found = person(participantId)
+        return found ? [found] : []
+      }),
+      rubricVersion: row.rubricVersion,
+      score: signals?.score ?? null,
+      criteria: (signals?.criteria ?? []).map((criterion) => {
+        const known =
+          signals && definition?.parts[signals.part].criteria.find((item) => item.key === criterion.key)
+        return {
+          key: criterion.key,
+          name: known?.name ?? criterion.key,
+          detail: known?.detail ?? null,
+          met: criterion.met,
+          at: criterion.at,
+          note: criterion.note,
+        }
+      }),
+      agreements: signals?.agreements ?? [],
+      feedbacks: feedbackRows.flatMap((feedback) => {
+        const content = contents.get(feedback.id)
+        const giver = person(feedback.giverId)
+        const receiver = person(feedback.receiverId)
+        if (!content || !giver || !receiver) return []
+        return [
+          {
+            id: feedback.id,
+            giver,
+            receiver,
+            at: content.atSecond,
+            quote: content.quote,
+            criteria: content.criteria.map((criterion) => ({
+              key: criterion.key,
+              name: definition ? criterionName(definition, 'feedback', criterion.key) : criterion.key,
+              met: criterion.met,
+            })),
+            suggestion: content.suggestion,
+          },
+        ]
+      }),
+    }
+  }
+
+  private requirePeopleTeam(viewer: Viewer): void {
+    if (!viewer.roles.includes('people_team')) {
+      throw new ConversationsError('forbidden', 'only the people team reads conduct alerts')
+    }
+  }
+
+  async alerts(viewer: Viewer) {
+    this.requirePeopleTeam(viewer)
+    const ctx = await this.context()
+    return (await this.deps.store.alerts()).map((alert) => ({
+      id: alert.id,
+      kind: alert.kind,
+      conversationId: alert.conversationId,
+      heldAt: alert.conversation.heldAt,
+      atSecond: alert.atSecond,
+      link: alert.conversation.link,
+      participants: alert.conversation.participantIds.flatMap((id) => {
+        const found = ctx.byId.get(id)
+        return found ? [brief(found)] : []
+      }),
+      raisedAt: alert.raisedAt,
+      seenAt: alert.seenAt,
+    }))
+  }
+
+  async markAlertSeen(viewer: Viewer, id: string): Promise<void> {
+    this.requirePeopleTeam(viewer)
+    if (!(await this.deps.store.markAlertSeen(id, viewer.personId))) {
+      throw new ConversationsError('not_found', 'alert not found or already seen')
+    }
+  }
+}

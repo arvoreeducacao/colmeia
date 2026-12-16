@@ -10,6 +10,7 @@ import { createPagesModule } from './careers/pages/index.js'
 import { createPostgresPagesRepository } from './careers/pages/postgres.js'
 import { createReviewAlerts } from './careers/reviews/index.js'
 import { loadConfig } from './config.js'
+import { createConversationsModule, loadConversationsToken } from './conversations/index.js'
 import { CoreStore } from './core/store.js'
 import { migrate } from './db/migrate.js'
 import { createPool } from './db/pool.js'
@@ -143,6 +144,17 @@ const time = createTimeModule({
 })
 const access = createAccessModule({ people: core, timeline: core, pool })
 const learning = createLearningModule({ people: core, timeline: core, pool, config: loadLearningConfig() })
+const conversations = createConversationsModule({
+  pool,
+  core,
+  vault,
+  gateway,
+  inboundToken: loadConversationsToken(),
+  timeZone: process.env.TIME_ZONE || undefined,
+})
+if (!conversations.hookRoutes)
+  console.warn('CONVERSATIONS_INBOUND_TOKEN is not set: meeting recorders cannot send conversations')
+await conversations.seedStarter()
 await flows.engine.seedStarters()
 flows.engine.startTicker()
 time.startSync()
@@ -182,6 +194,7 @@ const app = createApp({
     allowedDomains,
     today: () => localDay(new Date(), process.env.TIME_ZONE || 'America/Sao_Paulo'),
   }),
+  conversations,
 })
 const server = serve({ fetch: app.fetch, port: config.port }, (info) => {
   console.log(`enxame listening on ${info.port}`)

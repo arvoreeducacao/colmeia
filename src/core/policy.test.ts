@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { lines, people } from './fixtures.js'
-import { canRead } from './policy.js'
+import { canRead, canReadConversation } from './policy.js'
 import type { Role, Tier } from './types.js'
 
 const viewer = (personId: string, ...roles: Role[]) => ({ personId, roles: ['employee', ...roles] as Role[] })
@@ -102,5 +102,14 @@ describe('access policy', () => {
   it('gives the admin role nothing beyond general data', () => {
     const sensitive: Tier[] = ['personal', 'pay', 'health', 'self_declared', 'development', 'listening']
     for (const tier of sensitive) expect(canRead(admin, people.analyst, tier, lines)).toBe(false)
+  })
+
+  it('lets only the people in a conversation read its content, never the people team or leaders above', () => {
+    const oneOnOne = [people.manager, people.analyst]
+    expect(canReadConversation(manager, oneOnOne)).toBe(true)
+    expect(canReadConversation(self, oneOnOne)).toBe(true)
+    for (const other of [director, peer, peopleTeam, payroll, recipient, admin]) {
+      expect(canReadConversation(other, oneOnOne)).toBe(false)
+    }
   })
 })

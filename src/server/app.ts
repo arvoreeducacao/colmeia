@@ -9,6 +9,7 @@ import { authRoutes } from '../auth/routes.js'
 import type { SessionStore } from '../auth/sessions.js'
 import type { PagesModule } from '../careers/pages/index.js'
 import type { Config } from '../config.js'
+import type { ConversationsModule } from '../conversations/index.js'
 import type { CoreStore } from '../core/store.js'
 import type { FlowsModule } from '../flows/index.js'
 import type { LearningModule } from '../learning/index.js'
@@ -37,6 +38,7 @@ export type AppDeps = {
   access?: AccessModule
   learning?: LearningModule
   peopleImport?: PeopleImportRoutes
+  conversations?: ConversationsModule
   fetch?: typeof fetch
   now?: () => number
 }
@@ -53,6 +55,7 @@ function apiRoutes({
   access,
   learning,
   peopleImport,
+  conversations,
 }: AppDeps): Hono<AuthEnv> {
   const api = new Hono<AuthEnv>()
   api.use('*', requireViewer(sessions))
@@ -71,6 +74,7 @@ function apiRoutes({
   if (access) api.route('/access', access.routes)
   if (learning) api.route('/learning', learning.routes)
   if (peopleImport) api.route('/people-import', peopleImport)
+  if (conversations) api.route('/conversations', conversations.routes)
   return api
 }
 
@@ -89,6 +93,7 @@ export function createApp(deps?: AppDeps): Hono {
     if (deps.careers?.reviewAlerts) app.route('/hooks/careers/reviews', deps.careers.reviewAlerts)
     if (deps.learning) app.route('/public/phishing', deps.learning.publicRoutes)
     if (deps.admission) app.route('/public/admission', deps.admission.publicRoutes)
+    if (deps.conversations?.hookRoutes) app.route('/hooks/conversations', deps.conversations.hookRoutes)
     app.route('/api', apiRoutes(deps))
   }
   const candidateRoot = join(process.cwd(), 'dist/candidate')
