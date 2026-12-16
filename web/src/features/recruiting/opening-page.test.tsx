@@ -7,6 +7,7 @@ import {
   AgentRail,
   changedStages,
   exitsLine,
+  FeedbackPreview,
   feedOf,
   firstName,
   freshActivity,
@@ -138,6 +139,55 @@ describe('opening page', () => {
     expect(html).toContain(`href="/openings/${opening.id}/applications/${exampleIds.igorApplication}"`)
     expect(html).toContain('aria-label="Ler tudo na candidatura: Rui: Não há evidência de vendas…"')
     expect(render().match(/Ler tudo/g)).toBeNull()
+  })
+
+  it('shows the feedback text and who gets it before it goes out', () => {
+    const preview = { to: 'Bruno Teixeira', body: 'Oi, Bruno. Desta vez você não segue.', more: 13 }
+    const html = renderToStaticMarkup(
+      <FeedbackPreview
+        title="Mandar 14"
+        preview={preview}
+        busy={false}
+        onConfirm={() => {}}
+        onBack={() => {}}
+      />,
+    )
+    expect(html).toContain('Vai por e-mail para Bruno e mais 13 pessoas. A de Bruno:')
+    expect(html).toContain(
+      '<blockquote class="rc-preview" aria-label="Texto da devolutiva">Oi, Bruno. Desta vez você não segue.</blockquote>',
+    )
+    expect(html).toContain('>Mandar agora</button>')
+    expect(html).toContain('>Voltar</button>')
+    const one = renderToStaticMarkup(
+      <FeedbackPreview
+        title="Mandar 1"
+        preview={{ ...preview, more: 0 }}
+        busy
+        onConfirm={() => {}}
+        onBack={() => {}}
+      />,
+    )
+    expect(one).toContain('Vai por e-mail para Bruno:')
+    expect(one.match(/disabled=""/g)).toHaveLength(2)
+  })
+
+  it('says how many feedback messages went out after the send', () => {
+    const html = renderToStaticMarkup(
+      <MemoryRouter>
+        <OpeningView
+          opening={opening}
+          now={now}
+          sent={14}
+          onDecide={() => {}}
+          onUndo={() => {}}
+          onAsk={async () => {}}
+        />
+      </MemoryRouter>,
+    )
+    expect(html).toMatch(
+      /class="rc-outcome rc-sent" role="status"><svg[\s\S]*?<\/svg>14 devolutivas enviadas\.<\/p>/,
+    )
+    expect(render()).not.toContain('rc-sent')
   })
 
   it('shows calm empty states and an alert when an action fails', () => {

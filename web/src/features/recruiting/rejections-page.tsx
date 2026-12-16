@@ -94,44 +94,53 @@ function Who({ row }: { row: RejectionRow }) {
   )
 }
 
+export function criterionLabel(criterion: string): string {
+  return criterion.trim().replace(/[\s.,;:]+$/, '')
+}
+
 function Criteria({ criteria }: { criteria: RejectionRow['criteria'] }) {
   if (criteria.length === 0) return <p className="rc-rj-none">{text.noCriteria}</p>
   const met = criteria.filter((criterion) => criterion.met).length
   const missed = criteria.filter((criterion) => !criterion.met).map((criterion) => criterion.criterion)
   const summary = interpolate(text.criteriaMet, { met, total: criteria.length })
   return (
-    <details className="rc-rj-more">
-      <summary>
-        {missed.length > 0 ? (
-          <>
-            <span className="rc-rj-missed">
-              {interpolate(text.criteriaMissed, { names: missed.join(', ') })}
-            </span>
-            {' · '}
-          </>
-        ) : null}
-        {summary}
-      </summary>
-      <ul className="rc-rj-criteria" aria-label={text.criteria}>
-        {criteria.map((criterion) => (
-          <li
-            key={criterion.criterion}
-            className={criterion.met ? 'rc-rj-criterion' : 'rc-rj-criterion missed'}
-          >
-            <p className="rc-rj-criterion-name">
-              {criterion.met ? (
-                <Check className="rc-check-icon" aria-hidden="true" />
-              ) : (
-                <X className="rc-check-icon" aria-hidden="true" />
-              )}
-              <span className="e-visually-hidden">{criterion.met ? text.met : text.missed}: </span>
-              {criterion.criterion}
-            </p>
-            <p className="rc-rj-criterion-note">{criterion.note}</p>
-          </li>
-        ))}
-      </ul>
-    </details>
+    <>
+      {missed.length > 0 ? (
+        <div className="rc-rj-missed-box">
+          <p className="rc-rj-missed">{plural(missed.length, text.criteriaMissed)}</p>
+          <ul className="rc-rj-missed-list">
+            {missed.map((name) => (
+              <li key={name}>
+                <X className="rc-rj-missed-icon" aria-hidden="true" />
+                {criterionLabel(name)}
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+      <details className="rc-rj-more">
+        <summary>{summary}</summary>
+        <ul className="rc-rj-criteria" aria-label={text.criteria}>
+          {criteria.map((criterion) => (
+            <li
+              key={criterion.criterion}
+              className={criterion.met ? 'rc-rj-criterion' : 'rc-rj-criterion missed'}
+            >
+              <p className="rc-rj-criterion-name">
+                {criterion.met ? (
+                  <Check className="rc-check-icon" aria-hidden="true" />
+                ) : (
+                  <X className="rc-check-icon" aria-hidden="true" />
+                )}
+                <span className="e-visually-hidden">{criterion.met ? text.met : text.missed}: </span>
+                {criterion.criterion}
+              </p>
+              <p className="rc-rj-criterion-note">{criterion.note}</p>
+            </li>
+          ))}
+        </ul>
+      </details>
+    </>
   )
 }
 

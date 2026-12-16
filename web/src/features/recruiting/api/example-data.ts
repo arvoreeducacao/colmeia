@@ -243,6 +243,11 @@ export function buildExampleData(now: Date): ExampleData {
         title: 'Reprovar 14 na prova com devolutiva',
         detail: 'Todas abaixo de 7. A maioria colou a resposta da IA sem revisar.',
         people: [],
+        preview: {
+          to: 'Bruno Teixeira',
+          body: 'Oi, Bruno. Obrigado por fazer a prova de IA para SDR Júnior. Desta vez você não segue no processo: a nota ficou em 5,8, e a vaga pede 7. O que mais pesou foi a resposta da pergunta 2, que repetiu o texto da IA sem adaptar ao cliente. Se quiser tentar outra vaga com a gente, seu cadastro fica guardado.',
+          more: 13,
+        },
         options: [
           { id: 'send', label: 'Mandar as 14', primary: true },
           { id: 'read-one', label: 'Ler uma', primary: false },
@@ -253,6 +258,7 @@ export function buildExampleData(now: Date): ExampleData {
         title: 'Ana Moreira, do Atendimento N1, tem o perfil. Chamo?',
         detail: 'Aviso a líder dela antes.',
         people: [{ name: 'Ana Moreira' }],
+        preview: null,
         options: [
           { id: 'invite', label: 'Chamar e avisar', primary: true },
           { id: 'skip', label: 'Não nesta vaga', primary: false },
@@ -263,6 +269,7 @@ export function buildExampleData(now: Date): ExampleData {
         title: '4 dos 12 melhores pedem acima da faixa',
         detail: 'Pedem entre R$ 2.600 e R$ 2.900 de fixo.',
         people: [],
+        preview: null,
         options: [
           { id: 'ask-lead', label: 'Perguntar ao Pedro', primary: false },
           { id: 'keep', label: 'Manter a faixa', primary: false },

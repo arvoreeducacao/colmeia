@@ -195,6 +195,19 @@ export const messages = {
     withYouEmpty: 'Nada esperando você nesta vaga.',
     agentFeed: 'A IA nesta vaga',
     agentFeedEmpty: 'A IA ainda não fez nada nesta vaga.',
+    preview: {
+      to: 'Vai por e-mail para {name}:',
+      toMany: 'Vai por e-mail para {name} e {more}. A de {name}:',
+      more: { zero: 'mais ninguém', one: 'mais 1 pessoa', other: 'mais {count} pessoas' },
+      label: 'Texto da devolutiva',
+      confirm: 'Mandar agora',
+      back: 'Voltar',
+      sent: {
+        zero: 'Nenhuma devolutiva enviada.',
+        one: 'Devolutiva enviada.',
+        other: '{count} devolutivas enviadas.',
+      },
+    },
     rail: {
       now: 'Agora',
       today: 'Hoje',
@@ -1154,7 +1167,11 @@ export const messages = {
       reason: 'Motivo',
     },
     criteriaMet: '{met} de {total} critérios atendidos',
-    criteriaMissed: 'Faltou: {names}',
+    criteriaMissed: {
+      zero: 'Nenhum critério faltou',
+      one: 'Faltou 1 critério',
+      other: 'Faltaram {count} critérios',
+    },
     perStage: 'Por etapa',
     stageCount: '{agent} pela IA · {person} por pessoa',
     unknownStage: 'Etapa sem registro',

@@ -8,6 +8,7 @@ import type { OpeningDetail, RejectionsReview } from './api/schemas.js'
 import { feature } from './feature.js'
 import {
   canReviewRejections,
+  criterionLabel,
   filterRejections,
   noRejectionFilter,
   type RejectionFilter,
@@ -106,13 +107,20 @@ describe('rejections page', () => {
     expect(html).toContain('<span class="e-chip e-chip-line">Prova de IA</span>')
     expect(html).toMatch(/class="rc-actor"><svg class="e-ai-mark"[\s\S]*?<\/svg>IA<\/span>/)
     expect(html).toContain('Joana Ribeiro')
-    expect(html).toContain(
-      '<summary><span class="rc-rj-missed">Faltou: Propõe um próximo passo</span> · 2 de 3 critérios atendidos</summary>',
+    expect(html).toContain('<p class="rc-rj-missed">Faltou 1 critério</p>')
+    expect(html).toMatch(
+      /<ul class="rc-rj-missed-list"><li><svg[\s\S]*?<\/svg>Propõe um próximo passo<\/li><\/ul>/,
     )
+    expect(html).toContain('<summary>2 de 3 critérios atendidos</summary>')
     expect(html).toContain('<summary>3 de 3 critérios atendidos</summary>')
     expect(html.match(/class="rc-rj-criterion( missed)?"/g)).toHaveLength(6)
     expect(html).toContain('<span class="e-visually-hidden">não atendeu: </span>Propõe um próximo passo')
     expect(html).toContain('Sem critérios da triagem.')
+  })
+
+  it('drops the final period of each missed criterion', () => {
+    expect(criterionLabel('Explica sem jargão excessivo.')).toBe('Explica sem jargão excessivo')
+    expect(criterionLabel('Mostra curiosidade')).toBe('Mostra curiosidade')
   })
 
   it('sorts the newest rejection first', () => {

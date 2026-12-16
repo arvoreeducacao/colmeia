@@ -189,9 +189,11 @@ describe.skipIf(!testDatabaseUrl)('the funnel screens client against the API', (
     expect(rejected.body.application.status).toBe('rejected')
     const [batch] = (await detail(people.peopleTeam)).decisions
     expect(batch?.title).toBe('Mandar 1 devolutiva de reprovação')
+    expect(batch?.preview).toMatchObject({ to: 'Rui Lima', body: expect.any(String), more: 0 })
     const before = h.messenger.sent.length
     await h.call(people.peopleTeam, 'POST', `/decisions/${batch?.id}`, { optionId: 'send' })
     expect(h.messenger.sent.length).toBe(before + 1)
+    expect(h.messenger.sent.at(-1)?.body).toBe(batch?.preview?.body)
     expect((await detail(people.peopleTeam)).exits).toEqual({ total: 1, withFeedback: 1, feedbackWaiting: 0 })
   })
 

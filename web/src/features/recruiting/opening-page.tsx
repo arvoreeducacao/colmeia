@@ -1,6 +1,7 @@
 import {
   ArrowSquareOut,
   CaretRight,
+  Check,
   MagnifyingGlass,
   ProhibitInset,
   SlidersHorizontal,
@@ -115,6 +116,46 @@ function Stage({ stage, changed = false }: { stage: OpeningStage; changed?: bool
   )
 }
 
+export function FeedbackPreview({
+  title,
+  preview,
+  busy,
+  onConfirm,
+  onBack,
+}: {
+  title: string
+  preview: NonNullable<Decision['preview']>
+  busy: boolean
+  onConfirm: () => void
+  onBack: () => void
+}) {
+  const titleId = useId()
+  const name = firstName(preview.to)
+  return (
+    <article className="rc-decision" aria-labelledby={titleId}>
+      <h3 id={titleId} className="rc-decision-title">
+        {title}
+      </h3>
+      <p className="rc-decision-detail">
+        {preview.more > 0
+          ? interpolate(text.preview.toMany, { name, more: plural(preview.more, text.preview.more) })
+          : interpolate(text.preview.to, { name })}
+      </p>
+      <blockquote className="rc-preview" aria-label={text.preview.label}>
+        {preview.body}
+      </blockquote>
+      <div className="rc-decision-actions">
+        <Button size="sm" variant="primary" disabled={busy} onClick={onConfirm}>
+          {text.preview.confirm}
+        </Button>
+        <Button size="sm" disabled={busy} onClick={onBack}>
+          {text.preview.back}
+        </Button>
+      </div>
+    </article>
+  )
+}
+
 function DecisionCard({
   decision,
   busy,
@@ -125,6 +166,20 @@ function DecisionCard({
   onDecide: (decision: Decision, optionId: string) => void
 }) {
   const titleId = useId()
+  const [previewing, setPreviewing] = useState(false)
+  const preview = decision.preview
+  const primary = decision.options.find((option) => option.primary)
+  if (preview && previewing && primary) {
+    return (
+      <FeedbackPreview
+        title={decision.title}
+        preview={preview}
+        busy={busy}
+        onConfirm={() => onDecide(decision, primary.id)}
+        onBack={() => setPreviewing(false)}
+      />
+    )
+  }
   return (
     <article className="rc-decision" aria-labelledby={titleId}>
       <h3 id={titleId} className="rc-decision-title">
@@ -147,7 +202,7 @@ function DecisionCard({
             size="sm"
             variant={option.primary ? 'primary' : 'default'}
             disabled={busy}
-            onClick={() => onDecide(decision, option.id)}
+            onClick={() => (preview && option.primary ? setPreviewing(true) : onDecide(decision, option.id))}
           >
             {option.label}
           </Button>
@@ -411,6 +466,7 @@ export function OpeningView({
   failed = false,
   showRejections = false,
   notice,
+  sent = 0,
   fresh = [],
   changed = [],
   onDecide,
@@ -424,6 +480,7 @@ export function OpeningView({
   failed?: boolean
   showRejections?: boolean
   notice?: ReactNode
+  sent?: number
   fresh?: readonly string[]
   changed?: readonly string[]
   onDecide: (decision: Decision, optionId: string) => void
@@ -528,6 +585,12 @@ export function OpeningView({
               <h2 id="rc-with-you" className="rc-h">
                 {text.withYou} <span className="rc-h-count e-muted e-num">{opening.decisions.length}</span>
               </h2>
+              {sent > 0 ? (
+                <p className="rc-outcome rc-sent" role="status">
+                  <Check aria-hidden="true" />
+                  {plural(sent, text.preview.sent)}
+                </p>
+              ) : null}
               {opening.decisions.length === 0 ? (
                 <p className="e-muted">{text.withYouEmpty}</p>
               ) : (
@@ -592,6 +655,7 @@ export function OpeningPage() {
   const { state, reload, replace } = useLoader(load)
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState(false)
+  const [sent, setSent] = useState(0)
   const [fresh, setFresh] = useState<string[]>([])
   const [changed, setChanged] = useState<string[]>([])
   const title = state.status === 'ready' ? state.data.title : messages.openings.title
@@ -664,9 +728,17 @@ export function OpeningPage() {
           <MailboxPrompt opening={opening} />
         </>
       }
-      onDecide={(decision, optionId) =>
-        act(() => client.decide(decision.id, optionId), withoutDecision(opening, decision.id))
-      }
+      sent={sent}
+      onDecide={(decision, optionId) => {
+        setSent(0)
+        act(
+          () =>
+            client.decide(decision.id, optionId).then(() => {
+              if (decision.preview) setSent(decision.preview.more + 1)
+            }),
+          withoutDecision(opening, decision.id),
+        )
+      }}
       onUndo={(activity) =>
         act(() => client.undoActivity(activity.id), withoutActivity(opening, activity.id))
       }

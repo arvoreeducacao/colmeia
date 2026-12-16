@@ -417,6 +417,7 @@ export function createMockRecruitingClient(
         title: question.question,
         detail: null,
         people: [],
+        preview: null,
         options: question.options.map((label, index) => ({
           id: String(index),
           label,
