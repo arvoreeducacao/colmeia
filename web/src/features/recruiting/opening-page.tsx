@@ -146,8 +146,11 @@ export function FeedbackPreview({
       </figure>
       <p className="rc-decision-detail">
         {preview.more > 0
-          ? interpolate(text.preview.toMany, { name, more: plural(preview.more, text.preview.more) })
-          : interpolate(text.preview.to, { name })}
+          ? interpolate(text.preview.toMany[preview.channel], {
+              name,
+              more: plural(preview.more, text.preview.more),
+            })
+          : interpolate(text.preview.to[preview.channel], { name })}
       </p>
       <div className="rc-decision-actions">
         <Button size="sm" variant="primary" disabled={busy} onClick={onConfirm}>

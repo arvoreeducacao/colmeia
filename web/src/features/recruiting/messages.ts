@@ -196,8 +196,16 @@ export const messages = {
     agentFeed: 'A IA nesta vaga',
     agentFeedEmpty: 'A IA ainda não fez nada nesta vaga.',
     preview: {
-      to: 'Vai por e-mail para {name}.',
-      toMany: 'Vai por e-mail para {name} e {more}.',
+      to: {
+        email: 'Vai por e-mail para {name}.',
+        whatsapp_and_email: 'Vai por e-mail para {name}, e também por WhatsApp quando der.',
+        whatsapp_or_email: 'Vai por WhatsApp para {name} quando der, senão por e-mail.',
+      },
+      toMany: {
+        email: 'Vai por e-mail para {name} e {more}.',
+        whatsapp_and_email: 'Vai por e-mail para {name} e {more}, e também por WhatsApp quando der.',
+        whatsapp_or_email: 'Vai por WhatsApp para {name} e {more} quando der, senão por e-mail.',
+      },
       by: 'Escrita pela IA',
       more: { zero: 'mais ninguém', one: 'mais 1 pessoa', other: 'mais {count} pessoas' },
       label: 'Texto da devolutiva',

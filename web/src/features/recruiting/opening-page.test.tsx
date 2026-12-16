@@ -147,7 +147,12 @@ describe('opening page', () => {
   })
 
   it('shows the feedback text and who gets it before it goes out', () => {
-    const preview = { to: 'Bruno Teixeira', body: 'Oi, Bruno. Desta vez você não segue.', more: 13 }
+    const preview = {
+      to: 'Bruno Teixeira',
+      body: 'Oi, Bruno. Desta vez você não segue.',
+      more: 13,
+      channel: 'email' as const,
+    }
     const html = renderToStaticMarkup(
       <FeedbackPreview
         title="Mandar 14"
@@ -174,6 +179,25 @@ describe('opening page', () => {
     )
     expect(one).toContain('Vai por e-mail para Bruno.')
     expect(one.match(/disabled=""/g)).toHaveLength(2)
+    const whatsapp = (channel: 'whatsapp_and_email' | 'whatsapp_or_email', more: number) =>
+      renderToStaticMarkup(
+        <FeedbackPreview
+          title="Mandar"
+          preview={{ ...preview, channel, more }}
+          busy={false}
+          onConfirm={() => {}}
+          onBack={() => {}}
+        />,
+      )
+    expect(whatsapp('whatsapp_or_email', 0)).toContain(
+      'Vai por WhatsApp para Bruno quando der, senão por e-mail.',
+    )
+    expect(whatsapp('whatsapp_or_email', 13)).toContain(
+      'Vai por WhatsApp para Bruno e mais 13 pessoas quando der, senão por e-mail.',
+    )
+    expect(whatsapp('whatsapp_and_email', 0)).toContain(
+      'Vai por e-mail para Bruno, e também por WhatsApp quando der.',
+    )
   })
 
   it('says how many feedback messages went out after the send', () => {

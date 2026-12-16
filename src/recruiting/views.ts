@@ -75,10 +75,15 @@ function reachedPerStage(opening: Opening, counts: StageCount[]): number[] {
   )
 }
 
-function previewOf(waiting: (Application & { candidate: { name: string } })[]) {
+function previewOf(opening: Opening, waiting: (Application & { candidate: { name: string } })[]) {
   const first = waiting.find((application) => application.feedback)
   if (!first?.feedback) return undefined
-  return { to: first.candidate.name, body: first.feedback, more: waiting.length - 1 }
+  return {
+    to: first.candidate.name,
+    body: first.feedback,
+    more: waiting.length - 1,
+    channel: opening.feedbackChannel,
+  }
 }
 
 const inStage = (counts: StageCount[], stage: string) =>
@@ -279,7 +284,7 @@ export class RecruitingViews {
       detail: string | null
       people: { name: string }[]
       options: { id: string; label: string; primary: boolean }[]
-      preview?: { to: string; body: string; more: number }
+      preview?: { to: string; body: string; more: number; channel: Opening['feedbackChannel'] }
     }[] = []
     if (opening.status === 'intake' && this.canAnswerIntake(viewer, opening)) {
       const answered = new Set(opening.intake.answers.map((answer) => answer.questionId))
@@ -317,7 +322,7 @@ export class RecruitingViews {
         ),
         detail: 'A IA escreveu cada devolutiva com o motivo da saída.',
         people: [],
-        preview: previewOf(waitingFeedback),
+        preview: previewOf(opening, waitingFeedback),
         options: [
           {
             id: 'send',

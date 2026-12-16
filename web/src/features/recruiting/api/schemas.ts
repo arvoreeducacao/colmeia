@@ -118,7 +118,12 @@ export const decisionSchema = z.object({
     .array(z.object({ id: z.string().min(1), label: z.string().min(1), primary: z.boolean() }))
     .min(1),
   preview: z
-    .object({ to: z.string().min(1), body: z.string().min(1), more: z.number().int().nonnegative() })
+    .object({
+      to: z.string().min(1),
+      body: z.string().min(1),
+      more: z.number().int().nonnegative(),
+      channel: z.enum(['email', 'whatsapp_and_email', 'whatsapp_or_email']).default('email'),
+    })
     .nullable()
     .default(null),
 })
