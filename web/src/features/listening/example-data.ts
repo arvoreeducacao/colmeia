@@ -1,0 +1,175 @@
+import { exampleOrg, examplePeopleIds } from '../../../../src/org/fixtures.js'
+import type { PersonBrief, ReportChannel, ReportStatus, ReportSummary } from './api.js'
+
+const brief = (key: string): PersonBrief => {
+  const id = examplePeopleIds[key] ?? key
+  const person = exampleOrg.people.find((candidate) => candidate.id === id)
+  return { id, name: person?.name ?? key }
+}
+
+type ExampleMessage = {
+  author: 'reporter' | 'recipient'
+  person: PersonBrief | null
+  text: string
+  at: string
+}
+
+type ExampleReport = {
+  id: string
+  protocol: string
+  channel: ReportChannel
+  reporter: PersonBrief | null
+  status: ReportStatus
+  receivedOn: string
+  closedAt: string | null
+  content: string
+  messages: ExampleMessage[]
+}
+
+const marta = brief('marta')
+const cecilia = brief('cecilia')
+
+export const exampleRecipients = [marta, cecilia]
+
+const reply = (person: PersonBrief, text: string, at: string): ExampleMessage => ({
+  author: 'recipient',
+  person,
+  text,
+  at,
+})
+
+const reporter = (text: string, at: string): ExampleMessage => ({
+  author: 'reporter',
+  person: null,
+  text,
+  at,
+})
+
+export const exampleReportRows: ExampleReport[] = [
+  {
+    id: '6f1d2c3b-4a5e-4f60-8a71-9b0c1d2e3f01',
+    protocol: 'KP7M-Q2XH',
+    channel: 'slack',
+    reporter: null,
+    status: 'received',
+    receivedOn: '2026-12-16',
+    closedAt: null,
+    content:
+      'Nas reuniões de planejamento, uma pessoa do time faz piadas sobre a idade de quem acabou de chegar. Já pedimos para parar e continuou.',
+    messages: [],
+  },
+  {
+    id: '6f1d2c3b-4a5e-4f60-8a71-9b0c1d2e3f02',
+    protocol: 'B4TR-9WNE',
+    channel: 'web',
+    reporter: null,
+    status: 'in_review',
+    receivedOn: '2026-12-10',
+    closedAt: null,
+    content:
+      'Recebi um pedido para registrar horas que não trabalhei no fechamento do mês. Não sei se isso é normal e fiquei com receio de perguntar.',
+    messages: [
+      reply(
+        marta,
+        'Obrigada por escrever. Isso não é normal. Você lembra em que semana o pedido chegou e por qual canal?',
+        '2026-12-11T14:20:00.000Z',
+      ),
+      reporter('Foi na última semana de novembro, por mensagem direta.', '2026-12-14T22:05:00.000Z'),
+    ],
+  },
+  {
+    id: '6f1d2c3b-4a5e-4f60-8a71-9b0c1d2e3f03',
+    protocol: 'H8ZC-3FLD',
+    channel: 'slack',
+    reporter: brief('nina'),
+    status: 'in_review',
+    receivedOn: '2026-12-08',
+    closedAt: null,
+    content:
+      'Quero contar que a escala de plantão do fim de ano foi feita sem consultar o time e caiu duas vezes nas mesmas pessoas.',
+    messages: [
+      reply(
+        cecilia,
+        'Recebemos e estamos olhando a escala com quem a montou. Volto aqui até sexta.',
+        '2026-12-09T13:40:00.000Z',
+      ),
+    ],
+  },
+  {
+    id: '6f1d2c3b-4a5e-4f60-8a71-9b0c1d2e3f04',
+    protocol: 'W3PE-8HUS',
+    channel: 'web',
+    reporter: null,
+    status: 'received',
+    receivedOn: '2026-12-13',
+    closedAt: null,
+    content:
+      'Nas entrevistas de que participo, uma pergunta sobre filhos aparece sempre para as candidatas e nunca para os candidatos.',
+    messages: [
+      reporter(
+        'Esqueci de dizer: isso aconteceu em pelo menos três entrevistas neste mês.',
+        '2026-12-13T19:12:00.000Z',
+      ),
+    ],
+  },
+  {
+    id: '6f1d2c3b-4a5e-4f60-8a71-9b0c1d2e3f05',
+    protocol: 'M2QY-6RJA',
+    channel: 'web',
+    reporter: null,
+    status: 'closed',
+    receivedOn: '2026-11-27',
+    closedAt: '2026-12-05T17:30:00.000Z',
+    content:
+      'A sala de descanso fica trancada depois das 18h e quem faz o turno da noite não tem onde comer.',
+    messages: [
+      reply(
+        marta,
+        'Falamos com a operação do prédio. A sala passa a ficar aberta até as 23h.',
+        '2026-12-02T12:00:00.000Z',
+      ),
+      reporter('Vi que abriu. Obrigado.', '2026-12-04T23:40:00.000Z'),
+      reply(
+        marta,
+        'Que bom. Encerro o relato; se voltar a acontecer, escreva aqui.',
+        '2026-12-05T17:30:00.000Z',
+      ),
+    ],
+  },
+  {
+    id: '6f1d2c3b-4a5e-4f60-8a71-9b0c1d2e3f06',
+    protocol: 'T9GN-4KVB',
+    channel: 'slack',
+    reporter: brief('hugo'),
+    status: 'closed',
+    receivedOn: '2026-11-03',
+    closedAt: '2026-11-19T15:10:00.000Z',
+    content: 'O reembolso de viagem está atrasado há dois meses e ninguém responde no canal de financeiro.',
+    messages: [
+      reply(
+        cecilia,
+        'O financeiro confirmou o pagamento para o dia 18. Pode nos avisar se não cair?',
+        '2026-11-12T16:00:00.000Z',
+      ),
+      reporter('Caiu hoje.', '2026-11-18T20:00:00.000Z'),
+    ],
+  },
+]
+
+const summaryOf = (report: ExampleReport): ReportSummary => {
+  const last = report.messages.at(-1)
+  return {
+    id: report.id,
+    protocol: report.protocol,
+    channel: report.channel,
+    identified: report.reporter !== null,
+    status: report.status,
+    receivedOn: report.receivedOn,
+    closedAt: report.closedAt,
+    messages: report.messages.length,
+    lastMessageAt: last?.at ?? null,
+    lastMessageFrom: last?.author ?? null,
+  }
+}
+
+export const exampleReports = (): ReportSummary[] => exampleReportRows.map(summaryOf)
