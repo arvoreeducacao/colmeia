@@ -3640,11 +3640,15 @@
 }
 
 .rc-live-term {
+  --term-bg: var(--ink);
+  --term-line: var(--ink-2);
+  --term-ink: var(--card);
+  --term-ink-2: var(--faint);
   display: flex;
   flex-direction: column;
   border-radius: var(--r-card);
   overflow: hidden;
-  background: #14151f;
+  background: var(--term-bg);
   border: 1px solid var(--line);
 }
 
@@ -3654,23 +3658,22 @@
   justify-content: space-between;
   gap: 12px;
   padding: 8px 12px;
-  border-bottom: 1px solid #2a2c3d;
+  border-bottom: 1px solid var(--term-line);
 }
 
 .rc-live-term-note {
   margin: 0;
-  color: #c4c6dc;
+  color: var(--term-ink-2);
   font-size: 12px;
 }
 
 .rc-live-link {
   flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   font-size: 12px;
-  color: #c4c6dc;
-}
-
-.rc-live-link.open {
-  color: #8fe0b0;
+  color: var(--term-ink-2);
 }
 
 .rc-live-term-host {
@@ -3682,6 +3685,7 @@
   position: absolute;
   inset: 8px;
   overflow: hidden;
+  color: var(--term-ink);
 }
 
 .rc-live-browser {
