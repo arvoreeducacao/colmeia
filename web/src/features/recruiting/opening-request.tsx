@@ -1,9 +1,9 @@
-import { ArrowRight } from '@phosphor-icons/react'
+import { ArrowRight, Sparkle } from '@phosphor-icons/react'
 import { type FormEvent, useEffect, useId, useRef, useState } from 'react'
 import { ApiError } from '../../api/fetch-json.js'
 import { interpolate, plural } from '../../i18n/format.js'
 import { Button, ButtonLink } from '../../ui/button.js'
-import { Sheet } from '../../ui/sheet.js'
+import { Dialog } from '../../ui/dialog.js'
 import { openingRequestMaxLength, openingRequestMinLength, type RequestedOpening } from './api/schemas.js'
 import { messages } from './messages.js'
 import { useRecruiting } from './recruiting-context.js'
@@ -35,7 +35,53 @@ export function sentLine(opening: RequestedOpening): string {
   return interpolate(line, { title: opening.title })
 }
 
-export function RequestSent({ opening, onClose }: { opening: RequestedOpening; onClose: () => void }) {
+export function DraftPanel({ request, opening }: { request: string; opening?: RequestedOpening }) {
+  const questions = opening && asksQuestions(opening) ? opening.questions : []
+  return (
+    <section className="rc-draft" aria-label={text.draft.label} aria-busy={opening ? undefined : true}>
+      <p className="rc-draft-head">
+        <Sparkle aria-hidden="true" weight="fill" />
+        {opening ? text.draft.ready : text.draft.reading}
+      </p>
+      {opening ? <blockquote className="rc-draft-quote">{request}</blockquote> : null}
+      <dl className="rc-draft-fields">
+        <div className="rc-draft-field">
+          <dt>{text.draft.role}</dt>
+          <dd>{opening ? opening.title : <span className="sk-bone rc-draft-bone" />}</dd>
+        </div>
+        <div className="rc-draft-field">
+          <dt>{text.draft.questions}</dt>
+          <dd>
+            {!opening ? (
+              <span className="rc-draft-bones">
+                <span className="sk-bone" />
+                <span className="sk-bone rc-draft-bone-short" />
+              </span>
+            ) : questions.length > 0 ? (
+              <ul className="rc-draft-list">
+                {questions.map((question) => (
+                  <li key={question.id}>{question.question}</li>
+                ))}
+              </ul>
+            ) : (
+              text.draft.noQuestions
+            )}
+          </dd>
+        </div>
+      </dl>
+    </section>
+  )
+}
+
+export function RequestSent({
+  opening,
+  request,
+  onClose,
+}: {
+  opening: RequestedOpening
+  request: string
+  onClose: () => void
+}) {
   const heading = useRef<HTMLHeadingElement>(null)
   useEffect(() => {
     heading.current?.focus()
@@ -46,6 +92,7 @@ export function RequestSent({ opening, onClose }: { opening: RequestedOpening; o
         {text.sent.title}
       </h3>
       <p className="rc-request-line">{sentLine(opening)}</p>
+      <DraftPanel request={request} opening={opening} />
       <div className="rc-request-actions">
         <ButtonLink to={`/openings/${opening.id}`} variant="primary" size="sm">
           {asksQuestions(opening) ? text.sent.answer : text.sent.seeDraft}
@@ -55,6 +102,23 @@ export function RequestSent({ opening, onClose }: { opening: RequestedOpening; o
           {text.close}
         </Button>
       </div>
+    </div>
+  )
+}
+
+export function Suggestions({ onPick }: { onPick: (suggestion: string) => void }) {
+  return (
+    <div className="rc-suggestions">
+      <p className="rc-suggestions-label">{text.suggestions.label}</p>
+      <ul className="rc-suggestions-list">
+        {text.suggestions.items.map((item) => (
+          <li key={item}>
+            <button type="button" className="rc-suggestion" onClick={() => onPick(item)}>
+              {item}
+            </button>
+          </li>
+        ))}
+      </ul>
     </div>
   )
 }
@@ -86,7 +150,8 @@ export function OpeningRequestForm({ onClose, onSent }: { onClose: () => void; o
     )
   }
 
-  if (state.kind === 'sent') return <RequestSent opening={state.opening} onClose={onClose} />
+  if (state.kind === 'sent')
+    return <RequestSent opening={state.opening} request={value.trim()} onClose={onClose} />
 
   return (
     <form className="rc-request-body" onSubmit={submit}>
@@ -97,10 +162,10 @@ export function OpeningRequestForm({ onClose, onSent }: { onClose: () => void; o
         ref={input}
         id={inputId}
         className="rc-textarea"
-        rows={4}
+        rows={3}
         maxLength={openingRequestMaxLength}
-        placeholder={text.placeholder}
         aria-describedby={hintId}
+        readOnly={sending}
         value={value}
         onChange={(event) => {
           setValue(event.target.value)
@@ -110,6 +175,17 @@ export function OpeningRequestForm({ onClose, onSent }: { onClose: () => void; o
       <p id={hintId} className="rc-box-note">
         {text.hint}
       </p>
+      {sending ? (
+        <DraftPanel request={value.trim()} />
+      ) : value.trim().length === 0 ? (
+        <Suggestions
+          onPick={(suggestion) => {
+            setValue(suggestion)
+            setState({ kind: 'idle' })
+            input.current?.focus()
+          }}
+        />
+      ) : null}
       <div className="rc-request-actions">
         <Button type="submit" variant="primary" size="sm" disabled={!ready || sending}>
           {text.send}
@@ -118,7 +194,13 @@ export function OpeningRequestForm({ onClose, onSent }: { onClose: () => void; o
           {text.cancel}
         </Button>
         <p
-          className={state.kind === 'failed' ? 'rc-error rc-request-status' : 'rc-box-note rc-request-status'}
+          className={
+            state.kind === 'failed'
+              ? 'rc-error rc-request-status'
+              : sending
+                ? 'e-visually-hidden'
+                : 'rc-box-note rc-request-status'
+          }
           role="status"
         >
           {state.kind === 'failed' ? text.failed[state.reason] : sending ? text.sending : ''}
@@ -128,7 +210,7 @@ export function OpeningRequestForm({ onClose, onSent }: { onClose: () => void; o
   )
 }
 
-export function OpeningRequestSheet({
+export function OpeningRequestDialog({
   open,
   onClose,
   onSent,
@@ -138,8 +220,8 @@ export function OpeningRequestSheet({
   onSent: () => void
 }) {
   return (
-    <Sheet open={open} title={text.title} onClose={onClose}>
+    <Dialog open={open} title={text.title} onClose={onClose} className="rc-request-dialog">
       <OpeningRequestForm onClose={onClose} onSent={onSent} />
-    </Sheet>
+    </Dialog>
   )
 }

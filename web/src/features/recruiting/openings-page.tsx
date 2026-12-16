@@ -15,7 +15,7 @@ import { openingStatuses } from './api/schemas.js'
 import { daysLate, formatDueDate, formatNumber, funnelHeights } from './format.js'
 import { SettingsLink } from './guidance.js'
 import { messages } from './messages.js'
-import { OpeningRequestSheet } from './opening-request.js'
+import { OpeningRequestDialog } from './opening-request.js'
 import { ExampleDataTag, LoadError, useRecruiting } from './recruiting-context.js'
 import { useLoader } from './use-loader.js'
 
@@ -350,7 +350,7 @@ export function OpeningsView({
           />
         }
       />
-      <OpeningRequestSheet open={requesting} onClose={closeRequest} onSent={onRequested} />
+      <OpeningRequestDialog open={requesting} onClose={closeRequest} onSent={onRequested} />
       <StatusTabs status={status} counts={counts} onChange={onStatusChange} />
       <dl className="rc-kpis">
         <div>
