@@ -1,3 +1,4 @@
+import { ECSClient } from '@aws-sdk/client-ecs'
 import { serve } from '@hono/node-server'
 import { createAccessModule } from './access/index.js'
 import { createAdmissionModule } from './admission/index.js'
@@ -22,6 +23,7 @@ import { createTokenCipher } from './recruiting/channels/token-cipher.js'
 import { createWhatsAppMessenger, loadWhatsAppConfig } from './recruiting/channels/whatsapp.js'
 import { createRecruitingModule } from './recruiting/index.js'
 import { createChannelMessenger, createUnavailableCalendar } from './recruiting/ports.js'
+import { createEcsSandbox, loadSandboxConfig } from './recruiting/coding/sandbox.js'
 import { createVoiceClient, loadVoiceConfig } from './recruiting/trials/voice.js'
 import { createKeyProvider, loadKeyConfig } from './security/keys.js'
 import { FieldVault } from './security/vault.js'
@@ -46,6 +48,7 @@ const calendarConfig = loadGoogleCalendarConfig()
 const { clientId, clientSecret, allowedDomains } = config.google
 const tokenKey = process.env.RECRUITING_TOKEN_KEY
 const voice = loadVoiceConfig(config.baseUrl)
+const sandbox = config.sessionSecret ? loadSandboxConfig() : null
 const mailbox =
   clientId && clientSecret && config.sessionSecret && tokenKey
     ? {
@@ -79,19 +82,30 @@ const recruiting = createRecruitingModule({
   messenger: createChannelMessenger({ whatsapp: whatsapp ? createWhatsAppMessenger(whatsapp) : undefined }),
   calendar,
   voice: voice ? { client: createVoiceClient(voice.apiKey), config: voice } : null,
+  coding: sandbox
+    ? {
+        baseUrl: config.baseUrl,
+        agentSecret: config.sessionSecret as string,
+        sandbox: createEcsSandbox(sandbox, new ECSClient({ region: sandbox.region })),
+        network: { proxyUrl: sandbox.proxyUrl, gatewayUrl: sandbox.gatewayUrl },
+        upstream: gatewayConfig ? { baseUrl: gatewayConfig.baseUrl, apiKey: gatewayConfig.apiKey } : null,
+      }
+    : null,
   whatsapp,
   mailbox,
 })
 if (gatewayConfig) {
   recruiting.startScreening()
   if (mailbox) recruiting.startReplies()
-  if (voice) recruiting.startTrials(60_000)
+  if (voice || sandbox) recruiting.startTrials(60_000)
+  if (sandbox) recruiting.startCoding()
 } else console.warn('AI_GATEWAY_API_KEY is not set: recruiting agents are off')
 for (const [name, configured] of Object.entries({
   whatsapp,
   email: mailbox,
   calendar: calendarConfig,
   voice,
+  coding: sandbox,
 })) {
   if (!configured) console.warn(`recruiting ${name} channel is not configured`)
 }
@@ -163,6 +177,14 @@ const app = createApp({
   access,
   learning,
 })
-serve({ fetch: app.fetch, port: config.port }, (info) => {
+const server = serve({ fetch: app.fetch, port: config.port }, (info) => {
   console.log(`enxame listening on ${info.port}`)
+})
+const terminalRelay = recruiting.terminalRelay()
+server.on('upgrade', (req, socket, head) => {
+  terminalRelay(req, socket, head)
+    .then((handled) => {
+      if (!handled) socket.destroy()
+    })
+    .catch(() => socket.destroy())
 })

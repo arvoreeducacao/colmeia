@@ -1,0 +1,410 @@
+import { randomUUID } from 'node:crypto'
+import type { Pool } from '../../db/pool.js'
+import type { Reader } from '../../security/audit.js'
+import type { FieldVault, SealedRef } from '../../security/vault.js'
+import type { Challenge, ChallengeInput } from './challenge.js'
+
+export type SessionStatus = 'starting' | 'running' | 'grading' | 'done' | 'failed'
+
+export type CheckResult = { name: string; passed: boolean; exitCode: number; output: string }
+
+export type Evaluation = {
+  summary: string
+  criteria: { label: string; score: number; comment: string }[]
+  strengths: string[]
+  concerns: string[]
+  aiScore: number
+  checksScore: number
+}
+
+export type CodingSession = {
+  id: string
+  trialId: string
+  candidateId: string
+  challengeId: string
+  status: SessionStatus
+  taskArn: string | null
+  sealedTaskArn: string | null
+  agentHost: string | null
+  budgetUsd: number
+  spentUsd: number
+  checksResult: CheckResult[] | null
+  evaluation: Evaluation | null
+  score: number | null
+  error: string | null
+  startedAt: string
+  deadlineAt: string
+  submittedAt: string | null
+  finishedAt: string | null
+}
+
+export type AiCallInput = {
+  model: string
+  prompt: string | null
+  response: string | null
+  tools: string[]
+  inputTokens: number
+  outputTokens: number
+  costUsd: number
+  status: number
+}
+
+export type AiCall = Omit<AiCallInput, 'prompt' | 'response'> & {
+  id: string
+  prompt: string | null
+  response: string | null
+  createdAt: string
+}
+
+type ChallengeRow = {
+  id: string
+  title: string
+  brief: string
+  starter_files: Challenge['starterFiles']
+  setup_command: string | null
+  hidden_files: Challenge['hiddenFiles']
+  checks: Challenge['checks']
+  rubric: string
+  model: string
+  duration_minutes: number
+  budget_usd: string
+  status: Challenge['status']
+  created_at: Date
+}
+
+type SessionRow = {
+  id: string
+  trial_id: string
+  candidate_id: string
+  challenge_id: string
+  status: SessionStatus
+  task_arn: string | null
+  sealed_task_arn: string | null
+  agent_host: string | null
+  budget_usd: string
+  spent_usd: string
+  checks_result: CheckResult[] | null
+  evaluation: Evaluation | null
+  score: string | null
+  error: string | null
+  started_at: Date
+  deadline_at: Date
+  submitted_at: Date | null
+  finished_at: Date | null
+}
+
+const iso = (value: Date | null) => (value ? value.toISOString() : null)
+
+function challengeFromRow(row: ChallengeRow): Challenge {
+  return {
+    id: row.id,
+    title: row.title,
+    brief: row.brief,
+    starterFiles: row.starter_files,
+    setupCommand: row.setup_command,
+    hiddenFiles: row.hidden_files,
+    checks: row.checks,
+    rubric: row.rubric,
+    model: row.model,
+    durationMinutes: row.duration_minutes,
+    budgetUsd: Number(row.budget_usd),
+    status: row.status,
+    createdAt: row.created_at.toISOString(),
+  }
+}
+
+function sessionFromRow(row: SessionRow): CodingSession {
+  return {
+    id: row.id,
+    trialId: row.trial_id,
+    candidateId: row.candidate_id,
+    challengeId: row.challenge_id,
+    status: row.status,
+    taskArn: row.task_arn,
+    sealedTaskArn: row.sealed_task_arn,
+    agentHost: row.agent_host,
+    budgetUsd: Number(row.budget_usd),
+    spentUsd: Number(row.spent_usd),
+    checksResult: row.checks_result,
+    evaluation: row.evaluation,
+    score: row.score === null ? null : Number(row.score),
+    error: row.error,
+    startedAt: row.started_at.toISOString(),
+    deadlineAt: row.deadline_at.toISOString(),
+    submittedAt: iso(row.submitted_at),
+    finishedAt: iso(row.finished_at),
+  }
+}
+
+const diffRef = (candidateId: string, sessionId: string): SealedRef => ({
+  subject: { kind: 'candidate', id: candidateId },
+  field: 'coding_diff',
+  tier: 'personal',
+  scope: sessionId,
+})
+
+const promptRef = (
+  candidateId: string,
+  callId: string,
+  field: 'coding_prompt' | 'coding_answer',
+): SealedRef => ({
+  subject: { kind: 'candidate', id: candidateId },
+  field,
+  tier: 'personal',
+  scope: callId,
+})
+
+const SESSION_SELECT = `SELECT s.*, a.candidate_id
+  FROM recruiting_coding_sessions s
+  JOIN recruiting_trials t ON t.id = s.trial_id
+  JOIN recruiting_applications a ON a.id = t.application_id`
+
+export type SessionPatch = Partial<{
+  status: SessionStatus
+  taskArn: string | null
+  sealedTaskArn: string | null
+  agentHost: string | null
+  submittedAt: Date
+  deadlineAt: Date
+  error: string | null
+}>
+
+const patchColumns: Record<keyof SessionPatch, string> = {
+  status: 'status',
+  taskArn: 'task_arn',
+  sealedTaskArn: 'sealed_task_arn',
+  agentHost: 'agent_host',
+  submittedAt: 'submitted_at',
+  deadlineAt: 'deadline_at',
+  error: 'error',
+}
+
+export class CodingStore {
+  constructor(
+    private readonly pool: Pool,
+    private readonly vault: FieldVault,
+  ) {}
+
+  async addChallenge(input: ChallengeInput): Promise<Challenge> {
+    const { rows } = await this.pool.query<ChallengeRow>(
+      `INSERT INTO recruiting_coding_challenges
+        (id, title, brief, starter_files, setup_command, hidden_files, checks, rubric, model, duration_minutes, budget_usd)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING *`,
+      [
+        randomUUID(),
+        input.title,
+        input.brief,
+        JSON.stringify(input.starterFiles),
+        input.setupCommand,
+        JSON.stringify(input.hiddenFiles),
+        JSON.stringify(input.checks),
+        input.rubric,
+        input.model,
+        input.durationMinutes,
+        input.budgetUsd,
+      ],
+    )
+    return challengeFromRow(rows[0] as ChallengeRow)
+  }
+
+  async listChallenges(status: Challenge['status'] = 'active'): Promise<Challenge[]> {
+    const { rows } = await this.pool.query<ChallengeRow>(
+      'SELECT * FROM recruiting_coding_challenges WHERE status = $1 ORDER BY created_at, id',
+      [status],
+    )
+    return rows.map(challengeFromRow)
+  }
+
+  async challenge(id: string): Promise<Challenge | undefined> {
+    const { rows } = await this.pool.query<ChallengeRow>(
+      'SELECT * FROM recruiting_coding_challenges WHERE id = $1',
+      [id],
+    )
+    return rows[0] ? challengeFromRow(rows[0]) : undefined
+  }
+
+  async setChallengeStatus(id: string, status: Challenge['status']): Promise<boolean> {
+    const { rowCount } = await this.pool.query(
+      'UPDATE recruiting_coding_challenges SET status = $2, updated_at = now() WHERE id = $1',
+      [id, status],
+    )
+    return (rowCount ?? 0) > 0
+  }
+
+  async openSession(input: {
+    trialId: string
+    challengeId: string
+    keyHash: string
+    budgetUsd: number
+    startedAt: Date
+    deadlineAt: Date
+  }): Promise<CodingSession | undefined> {
+    const id = randomUUID()
+    const { rowCount } = await this.pool.query(
+      `INSERT INTO recruiting_coding_sessions
+        (id, trial_id, challenge_id, status, gateway_key_hash, budget_usd, started_at, deadline_at)
+       VALUES ($1, $2, $3, 'starting', $4, $5, $6, $7)
+       ON CONFLICT (trial_id) WHERE status IN ('starting', 'running', 'grading') DO NOTHING`,
+      [
+        id,
+        input.trialId,
+        input.challengeId,
+        input.keyHash,
+        input.budgetUsd,
+        input.startedAt,
+        input.deadlineAt,
+      ],
+    )
+    if (!rowCount) return undefined
+    return this.session(id)
+  }
+
+  async session(id: string): Promise<CodingSession | undefined> {
+    const { rows } = await this.pool.query<SessionRow>(`${SESSION_SELECT} WHERE s.id = $1`, [id])
+    return rows[0] ? sessionFromRow(rows[0]) : undefined
+  }
+
+  async sessionByKeyHash(keyHash: string): Promise<CodingSession | undefined> {
+    const { rows } = await this.pool.query<SessionRow>(`${SESSION_SELECT} WHERE s.gateway_key_hash = $1`, [
+      keyHash,
+    ])
+    return rows[0] ? sessionFromRow(rows[0]) : undefined
+  }
+
+  async sessionsOfTrial(trialId: string): Promise<CodingSession[]> {
+    const { rows } = await this.pool.query<SessionRow>(
+      `${SESSION_SELECT} WHERE s.trial_id = $1 ORDER BY s.started_at, s.id`,
+      [trialId],
+    )
+    return rows.map(sessionFromRow)
+  }
+
+  async activeSessions(): Promise<CodingSession[]> {
+    const { rows } = await this.pool.query<SessionRow>(
+      `${SESSION_SELECT} WHERE s.status IN ('starting', 'running', 'grading') ORDER BY s.deadline_at`,
+    )
+    return rows.map(sessionFromRow)
+  }
+
+  async update(id: string, from: SessionStatus[], patch: SessionPatch): Promise<boolean> {
+    const entries = Object.entries(patch) as [keyof SessionPatch, unknown][]
+    const sets = entries.map(([key], index) => `${patchColumns[key]} = $${index + 3}`)
+    const { rowCount } = await this.pool.query(
+      `UPDATE recruiting_coding_sessions SET ${[...sets, 'updated_at = now()'].join(', ')}
+       WHERE id = $1 AND status = ANY($2)`,
+      [id, from, ...entries.map(([, value]) => value)],
+    )
+    return (rowCount ?? 0) > 0
+  }
+
+  async finish(
+    session: CodingSession,
+    result: {
+      status: 'done' | 'failed'
+      diff: string | null
+      checksResult: CheckResult[] | null
+      evaluation: Evaluation | null
+      score: number | null
+      error: string | null
+    },
+  ): Promise<boolean> {
+    const { rowCount } = await this.pool.query(
+      `UPDATE recruiting_coding_sessions
+       SET status = $2, diff = $3, checks_result = $4, evaluation = $5, score = $6, error = $7,
+           finished_at = now(), updated_at = now()
+       WHERE id = $1 AND status IN ('starting', 'running', 'grading')`,
+      [
+        session.id,
+        result.status,
+        result.diff === null
+          ? null
+          : await this.vault.seal(diffRef(session.candidateId, session.id), result.diff),
+        result.checksResult ? JSON.stringify(result.checksResult) : null,
+        result.evaluation ? JSON.stringify(result.evaluation) : null,
+        result.score,
+        result.error,
+      ],
+    )
+    return (rowCount ?? 0) > 0
+  }
+
+  async readDiff(reader: Reader, session: CodingSession): Promise<string | null> {
+    const { rows } = await this.pool.query<{ diff: string | null }>(
+      'SELECT diff FROM recruiting_coding_sessions WHERE id = $1',
+      [session.id],
+    )
+    if (!rows[0]?.diff) return null
+    return this.vault.readOne(reader, { ...diffRef(session.candidateId, session.id), sealed: rows[0].diff })
+  }
+
+  async logAiCall(session: Pick<CodingSession, 'id' | 'candidateId'>, input: AiCallInput): Promise<void> {
+    const id = randomUUID()
+    const client = await this.pool.connect()
+    try {
+      await client.query('BEGIN')
+      await client.query(
+        `INSERT INTO recruiting_coding_ai_calls
+          (id, session_id, model, prompt, response, tools, input_tokens, output_tokens, cost_usd, status)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+        [
+          id,
+          session.id,
+          input.model,
+          await this.vault.sealNullable(promptRef(session.candidateId, id, 'coding_prompt'), input.prompt),
+          await this.vault.sealNullable(promptRef(session.candidateId, id, 'coding_answer'), input.response),
+          JSON.stringify(input.tools),
+          input.inputTokens,
+          input.outputTokens,
+          input.costUsd,
+          input.status,
+        ],
+      )
+      if (input.costUsd > 0) {
+        await client.query(
+          'UPDATE recruiting_coding_sessions SET spent_usd = spent_usd + $2, updated_at = now() WHERE id = $1',
+          [session.id, input.costUsd],
+        )
+      }
+      await client.query('COMMIT')
+    } catch (error) {
+      await client.query('ROLLBACK')
+      throw error
+    } finally {
+      client.release()
+    }
+  }
+
+  async aiCalls(reader: Reader, session: Pick<CodingSession, 'id' | 'candidateId'>): Promise<AiCall[]> {
+    const { rows } = await this.pool.query<{
+      id: string
+      model: string
+      prompt: string | null
+      response: string | null
+      tools: string[]
+      input_tokens: number
+      output_tokens: number
+      cost_usd: string
+      status: number
+      created_at: Date
+    }>('SELECT * FROM recruiting_coding_ai_calls WHERE session_id = $1 ORDER BY created_at, id', [session.id])
+    const texts = await this.vault.read(
+      reader,
+      rows.flatMap((row) => [
+        { ...promptRef(session.candidateId, row.id, 'coding_prompt'), sealed: row.prompt },
+        { ...promptRef(session.candidateId, row.id, 'coding_answer'), sealed: row.response },
+      ]),
+    )
+    return rows.map((row, index) => ({
+      id: row.id,
+      model: row.model,
+      prompt: texts[index * 2] ?? null,
+      response: texts[index * 2 + 1] ?? null,
+      tools: row.tools,
+      inputTokens: row.input_tokens,
+      outputTokens: row.output_tokens,
+      costUsd: Number(row.cost_usd),
+      status: row.status,
+      createdAt: row.created_at.toISOString(),
+    }))
+  }
+}

@@ -7,6 +7,13 @@ import { FlowStore } from '../flows/store.js'
 import type { FieldVault } from '../security/vault.js'
 import { createPublicRecruitingApi, createRecruitingApi, createRecruitingHooks } from './api.js'
 import { AssessmentsService } from './assessments.js'
+import { type AgentFactory, createAgentClient } from './coding/agent.js'
+import { createCodingPeopleRoutes, createCodingPublicRoutes } from './coding/api.js'
+import { createSandboxGatewayRoutes } from './coding/gateway.js'
+import { createTerminalRelay } from './coding/relay.js'
+import type { SandboxDriver } from './coding/sandbox.js'
+import { CodingService } from './coding/service.js'
+import { CodingStore } from './coding/store.js'
 import type { WhatsAppConfig } from './channels/whatsapp.js'
 import { logFailure, RecruitingContext } from './context.js'
 import { ConversationService } from './conversation.js'
@@ -37,11 +44,21 @@ export type RecruitingModuleDeps = {
   calendar: Calendar
   trials?: TrialProvider
   voice?: { client: VoiceClient; config: VoiceConfig } | null
+  coding?: CodingConfig | null
   now?: () => Date
   screenOnApply?: boolean
   whatsapp?: WhatsAppConfig
   mailbox?: MailboxConfig
   fetch?: typeof fetch
+}
+
+export type CodingConfig = {
+  baseUrl: string
+  agentSecret: string
+  sandbox: SandboxDriver | null
+  network: { proxyUrl: string; gatewayUrl: string } | null
+  upstream: { baseUrl: string; apiKey: string } | null
+  agents?: AgentFactory
 }
 
 const unavailableTrials: TrialProvider = {
@@ -87,10 +104,23 @@ export function createRecruitingModule(deps: RecruitingModuleDeps) {
     voice: deps.voice ?? null,
     now: context.now,
   })
+  const codingStore = new CodingStore(deps.pool, deps.vault)
+  const coding = new CodingService({
+    store: codingStore,
+    trials: trialStore,
+    gateway: deps.gateway,
+    sandbox: deps.coding?.sandbox ?? null,
+    network: deps.coding?.network ?? null,
+    agentSecret: deps.coding?.agentSecret ?? '',
+    agents: deps.coding?.agents ?? ((host, token) => createAgentClient(host, token)),
+    baseUrl: deps.coding?.baseUrl ?? '',
+    now: context.now,
+  })
+  const challengeModels = new Map<string, string>()
   const conversation = new ConversationService(
     context,
     funnel,
-    deps.trials ?? calls.provider(unavailableTrials),
+    deps.trials ?? calls.provider(coding.provider(unavailableTrials)),
   )
   const services: RecruitingServices = {
     context,
@@ -128,16 +158,51 @@ export function createRecruitingModule(deps: RecruitingModuleDeps) {
       inclusion: new InclusionService(context),
     })
       .route('/mailbox', mailboxes?.routes() ?? unavailableMailboxRoutes())
-      .route('/sales-call', createTrialPeopleRoutes(calls, trialStore)),
+      .route('/sales-call', createTrialPeopleRoutes(calls, trialStore))
+      .route('/coding', createCodingPeopleRoutes(coding, codingStore)),
     publicRoutes: createPublicRecruitingApi({
       services,
       store,
       onApplied: deps.screenOnApply === false ? undefined : screenSoon,
-    }).route('/trials', createTrialPublicRoutes(calls)),
+    })
+      .route('/trials', createTrialPublicRoutes(calls))
+      .route('/coding', createCodingPublicRoutes(coding)),
     hookRoutes: new Hono()
       .route('/recruiting/voice', createTrialHookRoutes(calls))
       .route('/', createRecruitingHooks({ services, whatsapp: deps.whatsapp })),
     calls,
+    coding,
+    sandboxGateway: createSandboxGatewayRoutes({
+      store: codingStore,
+      upstream: deps.coding?.upstream ?? null,
+      now: context.now,
+      fetch: deps.fetch,
+      async modelOf(session) {
+        const known = challengeModels.get(session.challengeId)
+        if (known) return known
+        const model = (await codingStore.challenge(session.challengeId))?.model
+        if (!model) throw new Error('the coding challenge is missing')
+        challengeModels.set(session.challengeId, model)
+        return model
+      },
+    }),
+    terminalRelay: () => createTerminalRelay(coding, deps.coding?.baseUrl ?? 'http://localhost'),
+    startCoding(intervalMs = 10_000) {
+      let checking = false
+      const tick = () => {
+        if (checking) return
+        checking = true
+        coding
+          .poll()
+          .catch(logFailure('coding', 'poll'))
+          .finally(() => {
+            checking = false
+          })
+      }
+      const timer = setInterval(tick, intervalMs)
+      timer.unref()
+      return () => clearInterval(timer)
+    },
     async readReplies(): Promise<number> {
       if (!mailboxes) return 0
       return mailboxes.readReplies(
