@@ -9,11 +9,17 @@ import {
   type Challenge,
   type ChallengeInput,
   type CodingAttempt,
+  type CodingDecision,
+  type CodingDecisionResult,
+  type CodingReviewInput,
+  type CodingReviews,
   type CompanyGuidance,
   type ConversationHold,
   challengeCreatedSchema,
   challengesListSchema,
   codingAttemptsSchema,
+  codingDecisionResultSchema,
+  codingReviewsSchema,
   companyGuidanceSchema,
   conversationHoldSchema,
   type LiveAttempt,
@@ -89,6 +95,8 @@ export type RecruitingClient = {
   addChallenge(input: ChallengeInput): Promise<Challenge>
   archiveChallenge(challengeId: string): Promise<void>
   getCodingAttempts(trialId: string): Promise<CodingAttempt[]>
+  reviewCodingAttempt(sessionId: string, review: CodingReviewInput): Promise<CodingReviews>
+  decideCodingAttempt(sessionId: string, decision: CodingDecision): Promise<CodingDecisionResult>
   listLiveAttempts(): Promise<LiveAttempt[]>
   getLiveSession(sessionId: string): Promise<LiveSession>
   extendAttempt(sessionId: string, minutes: number): Promise<LiveAttempt>
@@ -205,6 +213,13 @@ export function createHttpRecruitingClient(
     archiveChallenge: (challengeId) => send(`/coding/challenges/${id(challengeId)}`, undefined, 'DELETE'),
     getCodingAttempts: async (trialId) =>
       (await read(`/coding/trials/${id(trialId)}`, codingAttemptsSchema)).attempts,
+    reviewCodingAttempt: (sessionId, review) =>
+      write(`/coding/sessions/${id(sessionId)}/review`, codingReviewsSchema, review, 'PUT'),
+    decideCodingAttempt: (sessionId, decision) =>
+      write(`/coding/sessions/${id(sessionId)}/decision`, codingDecisionResultSchema, {
+        decision,
+        note: null,
+      }),
     listLiveAttempts: async () => (await read('/coding/live', liveAttemptsSchema)).attempts,
     getLiveSession: (sessionId) => read(`/coding/sessions/${id(sessionId)}`, liveSessionSchema),
     extendAttempt: async (sessionId, minutes) =>

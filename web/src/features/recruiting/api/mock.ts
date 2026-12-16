@@ -6,8 +6,10 @@ import type { ExampleLiveSession } from './example-live.js'
 import {
   type Application,
   type Challenge,
+  type CodingAttempt,
   type ConversationHold,
   challengeInputSchema,
+  codingReviewInputSchema,
   type GuidanceEntry,
   guidanceMaxLength,
   type Mailbox,
@@ -26,6 +28,16 @@ import {
 } from './schemas.js'
 
 const clone = <T>(value: T): T => structuredClone(value)
+
+export function meanReviewScore(
+  reviews: readonly { criteria: readonly { score: number }[] }[],
+): number | null {
+  const averages = reviews
+    .filter((review) => review.criteria.length > 0)
+    .map((review) => review.criteria.reduce((sum, item) => sum + item.score, 0) / review.criteria.length)
+  if (averages.length === 0) return null
+  return Math.round((averages.reduce((sum, value) => sum + value, 0) / averages.length) * 10) / 10
+}
 
 const audioRate = 8000
 
@@ -221,6 +233,15 @@ export function createMockRecruitingClient(
     company: data.guidance.company,
     opening: data.guidance.openings[opening(openingId).id] ?? null,
   })
+
+  const doneAttempt = (sessionId: string, path: string): CodingAttempt => {
+    const found = Object.values(data.codingAttempts)
+      .flat()
+      .find((attempt) => attempt.id === sessionId)
+    if (!found) throw new ApiError(404, path)
+    if (found.status !== 'done') throw new ApiError(409, path)
+    return found
+  }
 
   const holder = options.holder ?? { id: fixtureSession.person.id, name: fixtureSession.person.name }
   const holds = new Map<string, ConversationHold>()
@@ -542,6 +563,44 @@ export function createMockRecruitingClient(
       const found = data.codingAttempts[trialId]
       if (!found) throw new ApiError(404, `/coding/trials/${trialId}`)
       return clone(found)
+    },
+    async reviewCodingAttempt(sessionId, review) {
+      const path = `/coding/sessions/${sessionId}/review`
+      const attempt = doneAttempt(sessionId, path)
+      const parsed = codingReviewInputSchema.safeParse(review)
+      if (!parsed.success) throw new ApiError(400, path)
+      const criteria = new Set(attempt.evaluation?.criteria.map((item) => item.label))
+      const traps = new Set(attempt.traps.map((trap) => trap.label))
+      if (
+        !parsed.data.criteria.every((item) => criteria.has(item.label)) ||
+        !parsed.data.traps.every((trap) => traps.has(trap.label))
+      )
+        throw new ApiError(422, path)
+      const at = now().toISOString()
+      const reviewer = fixtureSession.person
+      const previous = attempt.reviews.find((item) => item.reviewerId === reviewer.id)
+      const next = {
+        ...parsed.data,
+        comment: parsed.data.comment?.trim() || null,
+        reviewerId: reviewer.id,
+        reviewerName: reviewer.name,
+        createdAt: previous?.createdAt ?? at,
+        updatedAt: at,
+      }
+      attempt.reviews = previous
+        ? attempt.reviews.map((item) => (item === previous ? next : item))
+        : [...attempt.reviews, next]
+      attempt.reviewerScore = meanReviewScore(attempt.reviews)
+      return clone({ reviews: attempt.reviews, reviewerScore: attempt.reviewerScore })
+    },
+    async decideCodingAttempt(sessionId, decision) {
+      const path = `/coding/sessions/${sessionId}/decision`
+      const attempt = doneAttempt(sessionId, path)
+      if (attempt.decision === 'advance' || attempt.decision === 'reject') throw new ApiError(409, path)
+      attempt.decision = decision
+      attempt.decidedBy = fixtureSession.person.id
+      attempt.decidedAt = now().toISOString()
+      return { decision: attempt.decision, decidedBy: attempt.decidedBy, decidedAt: attempt.decidedAt }
     },
     async listLiveAttempts() {
       return clone(

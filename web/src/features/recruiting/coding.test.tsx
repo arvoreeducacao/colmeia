@@ -149,7 +149,9 @@ describe('coding attempts view', () => {
     expect(html).toContain('Ordena por data dentro do cálculo')
     expect(html).toContain('<code class="rc-ai-request-tool">Edit</code>')
     expect(html).toContain('<b class="e-num">8,2</b> <span>de 10</span>')
-    expect(html).toContain('Nota da IA 8,5 · Nota dos testes 6,7')
+    expect(html).toContain(
+      'Nota da IA 8,5</span> <span class="rc-coding-split-part">· Nota dos testes 6,7</span>',
+    )
     expect(html).toContain('<span class="e-visually-hidden">falhou: </span>Reserva sem data')
     expect(html).toContain('O que preocupa')
     expect(html).toContain(`href="/openings/${livia.opening.id}/applications/${livia.id}"`)

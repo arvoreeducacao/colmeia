@@ -554,6 +554,34 @@ export const codingAiCallSchema = z.object({
   createdAt: z.iso.datetime({ offset: true }),
 })
 export type CodingAiCall = z.infer<typeof codingAiCallSchema>
+export const codingDecisions = ['advance', 'talk', 'reject'] as const
+export type CodingDecision = (typeof codingDecisions)[number]
+export const codingTrapSchema = z.object({ label: z.string().min(1), description: z.string() })
+export type CodingTrap = z.infer<typeof codingTrapSchema>
+export const codingReviewInputSchema = z.object({
+  criteria: z.array(z.object({ label: z.string().min(1), score })),
+  traps: z.array(z.object({ label: z.string().min(1), caught: z.boolean() })),
+  comment: z.string().nullable(),
+})
+export type CodingReviewInput = z.infer<typeof codingReviewInputSchema>
+export const codingReviewSchema = codingReviewInputSchema.extend({
+  reviewerId: z.string().min(1),
+  reviewerName: z.string().nullable(),
+  createdAt: z.iso.datetime({ offset: true }),
+  updatedAt: z.iso.datetime({ offset: true }),
+})
+export type CodingReview = z.infer<typeof codingReviewSchema>
+export const codingReviewsSchema = z.object({
+  reviews: z.array(codingReviewSchema),
+  reviewerScore: score.nullable(),
+})
+export type CodingReviews = z.infer<typeof codingReviewsSchema>
+export const codingDecisionResultSchema = z.object({
+  decision: z.enum(codingDecisions).nullable(),
+  decidedBy: z.string().nullable(),
+  decidedAt: z.iso.datetime({ offset: true }).nullable(),
+})
+export type CodingDecisionResult = z.infer<typeof codingDecisionResultSchema>
 export const codingAttemptSchema = z.object({
   id: z.uuid(),
   status: z.enum(codingAttemptStatuses),
@@ -571,6 +599,12 @@ export const codingAttemptSchema = z.object({
   evaluation: codingEvaluationSchema.nullable(),
   diff: z.string().nullable(),
   aiCalls: z.array(codingAiCallSchema),
+  traps: z.array(codingTrapSchema).default([]),
+  reviews: z.array(codingReviewSchema).default([]),
+  reviewerScore: score.nullable().default(null),
+  decision: z.enum(codingDecisions).nullable().default(null),
+  decidedBy: z.string().nullable().default(null),
+  decidedAt: z.iso.datetime({ offset: true }).nullable().default(null),
 })
 export type CodingAttempt = z.infer<typeof codingAttemptSchema>
 export const codingAttemptsSchema = z.object({ attempts: z.array(codingAttemptSchema) })

@@ -8,12 +8,16 @@ import { Button, ButtonLink } from '../../ui/button.js'
 import { Chip } from '../../ui/chip.js'
 import { EmptyState } from '../../ui/empty-state.js'
 import { FilterTabs } from '../../ui/filter-tabs.js'
+import { useSession } from '../../session/session-context.js'
+import type { RecruitingClient } from './api/client.js'
 import type {
   Application,
   CodingAiCall,
   CodingAttempt,
   CodingCheckResult,
+  CodingDecisionResult,
   CodingEvaluation,
+  CodingReviews,
 } from './api/schemas.js'
 import {
   attemptTabs,
@@ -25,6 +29,7 @@ import {
   parseDiff,
   usedMinutes,
 } from './coding.js'
+import { CodingReviewForm, canReview, OtherReviews } from './coding-review.js'
 import { formatCriterionScore, formatScore } from './format.js'
 import { isOpenAttempt, liveRoomPath } from './live.js'
 import { messages } from './messages.js'
@@ -266,12 +271,28 @@ function SideList({ title, items }: { title: string; items: readonly string[] })
   )
 }
 
-function Grade({ attempt, evaluation }: { attempt: CodingAttempt; evaluation: CodingEvaluation | null }) {
+export type ReviewAccess = {
+  client: Pick<RecruitingClient, 'reviewCodingAttempt' | 'decideCodingAttempt'>
+  viewerId: string
+}
+
+function Grade({
+  attempt,
+  evaluation,
+  review,
+}: {
+  attempt: CodingAttempt
+  evaluation: CodingEvaluation | null
+  review?: ReviewAccess
+}) {
   const criteriaId = useId()
   const checksId = useId()
   const checks = attempt.checks ?? []
   return (
-    <aside className="rc-call-side" aria-label={text.evaluation}>
+    <aside
+      className="rc-call-side"
+      aria-label={review && canReview(attempt) ? text.evaluationWithTeam : text.evaluation}
+    >
       <p className="rc-call-score">
         {attempt.score === null ? (
           <span className="rc-call-noscore">{text.noScore}</span>
@@ -284,8 +305,20 @@ function Grade({ attempt, evaluation }: { attempt: CodingAttempt; evaluation: Co
       {evaluation ? (
         <>
           <p className="rc-coding-split e-num">
-            {text.aiScore} {formatScore(evaluation.aiScore)} · {text.checksScore}{' '}
-            {formatScore(evaluation.checksScore)}
+            <span className="rc-coding-split-part">
+              {text.aiScore} {formatScore(evaluation.aiScore)}
+            </span>{' '}
+            <span className="rc-coding-split-part">
+              · {text.checksScore} {formatScore(evaluation.checksScore)}
+            </span>
+            {attempt.reviewerScore === null ? null : (
+              <>
+                {' '}
+                <span className="rc-coding-split-part">
+                  · {text.teamScore} {formatScore(attempt.reviewerScore)}
+                </span>
+              </>
+            )}
           </p>
           <p className="rc-coding-summary">{evaluation.summary}</p>
         </>
@@ -302,7 +335,7 @@ function Grade({ attempt, evaluation }: { attempt: CodingAttempt; evaluation: Co
           </ul>
         </section>
       ) : null}
-      {evaluation && evaluation.criteria.length > 0 ? (
+      {review && canReview(attempt) ? null : evaluation && evaluation.criteria.length > 0 ? (
         <section aria-labelledby={criteriaId}>
           <h3 id={criteriaId} className="rc-brief-label">
             {text.criteria}
@@ -324,6 +357,12 @@ function Grade({ attempt, evaluation }: { attempt: CodingAttempt; evaluation: Co
           <SideList title={text.concerns} items={evaluation.concerns} />
         </>
       ) : null}
+      {review && canReview(attempt) ? (
+        <OtherReviews
+          reviews={attempt.reviews.filter((item) => item.reviewerId !== review.viewerId)}
+          total={attempt.traps.length}
+        />
+      ) : null}
     </aside>
   )
 }
@@ -332,12 +371,19 @@ export function CodingAttemptsView({
   data,
   now,
   initialAttempt,
+  review,
 }: {
   data: CodingData
   now: Date
   initialAttempt?: string
+  review?: ReviewAccess
 }) {
-  const { application, attempts } = data
+  const { application } = data
+  const [attempts, setAttempts] = useState(data.attempts)
+  const patch = (attemptId: string, change: Partial<CodingAttempt>) =>
+    setAttempts((current) =>
+      current.map((attempt) => (attempt.id === attemptId ? { ...attempt, ...change } : attempt)),
+    )
   const tabs = attemptTabs(attempts)
   const [chosen, setChosen] = useState<string | undefined>(initialAttempt)
   const tab =
@@ -389,8 +435,19 @@ export function CodingAttemptsView({
             <Stats attempt={tab.attempt} now={now} />
             <Changes attempt={tab.attempt} />
             <Requests attempt={tab.attempt} />
+            {review && canReview(tab.attempt) ? (
+              <CodingReviewForm
+                key={tab.attempt.id}
+                attempt={tab.attempt}
+                candidateName={application.candidate.name}
+                viewerId={review.viewerId}
+                client={review.client}
+                onReviewed={(reviews: CodingReviews) => patch(tab.attempt.id, reviews)}
+                onDecided={(result: CodingDecisionResult) => patch(tab.attempt.id, result)}
+              />
+            ) : null}
           </div>
-          <Grade attempt={tab.attempt} evaluation={tab.attempt.evaluation} />
+          <Grade attempt={tab.attempt} evaluation={tab.attempt.evaluation} review={review} />
         </div>
       ) : (
         <div className="e-body">
@@ -417,6 +474,7 @@ function Blocked({ kind, back }: { kind: 'notFound' | 'forbidden'; back: string 
 export function CodingPage() {
   const { openingId = '', applicationId = '', trialId = '' } = useParams()
   const { client } = useRecruiting()
+  const session = useSession()
   const load = useCallback(async (): Promise<CodingData> => {
     const [application, attempts] = await Promise.all([
       client.getApplication(applicationId),
@@ -440,5 +498,7 @@ export function CodingPage() {
       return <Blocked kind="forbidden" back={back} />
     return <LoadError onRetry={reload} />
   }
-  return <CodingAttemptsView data={state.data} now={new Date()} />
+  return (
+    <CodingAttemptsView data={state.data} now={new Date()} review={{ client, viewerId: session.person.id }} />
+  )
 }
