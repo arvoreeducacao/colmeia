@@ -1,0 +1,128 @@
+import { z } from 'zod'
+import type { Person, Position, Team } from '../core/types.js'
+
+const calendarDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/)
+
+export const PROMOTION_PREFIX = 'position_change:'
+
+export const placeSchema = z.object({
+  positionId: z.uuid().nullable(),
+  teamId: z.uuid().nullable(),
+  leaderId: z.uuid().nullable(),
+})
+export type Place = z.infer<typeof placeSchema>
+
+export const proposalOutputSchema = z.object({
+  from: placeSchema,
+  to: placeSchema,
+  effectiveDate: calendarDate,
+  payChange: z.boolean(),
+  summary: z.string(),
+  history: z.array(z.object({ date: calendarDate, text: z.string() })),
+  approvedBy: z.uuid().nullable(),
+})
+export type ProposalOutput = z.infer<typeof proposalOutputSchema>
+
+export const proposalPatchSchema = z
+  .object({
+    positionId: z.uuid().nullable(),
+    teamId: z.uuid().nullable(),
+    leaderId: z.uuid().nullable(),
+    effectiveDate: calendarDate,
+    payChange: z.boolean(),
+  })
+  .partial()
+  .strict()
+export type ProposalPatch = z.infer<typeof proposalPatchSchema>
+
+export const applyOutputSchema = z.object({ appliedOn: calendarDate, changed: z.array(z.string()) })
+
+export const salarySchema = z.object({ salary: z.string().trim().min(1).max(40) })
+
+export const shortDate = (date: string) => `${Number(date.slice(8, 10))}/${Number(date.slice(5, 7))}`
+
+export function firstOfNextMonth(today: string): string {
+  const [year, month] = today.split('-').map(Number) as [number, number]
+  const next = new Date(Date.UTC(year, month, 1))
+  return next.toISOString().slice(0, 10)
+}
+
+export function placeOf(person: Pick<Person, 'positionId' | 'teamId' | 'leaderId'>): Place {
+  return { positionId: person.positionId, teamId: person.teamId, leaderId: person.leaderId }
+}
+
+export type Names = {
+  positions: readonly Position[]
+  teams: readonly Team[]
+  people: readonly Pick<Person, 'id' | 'name' | 'preferredName' | 'status'>[]
+}
+
+const positionName = (names: Names, id: string | null) => {
+  const position = names.positions.find((item) => item.id === id)
+  if (!position) return 'sem cargo'
+  return position.level ? `${position.title} (${position.level})` : position.title
+}
+const teamName = (names: Names, id: string | null) =>
+  names.teams.find((item) => item.id === id)?.name ?? 'sem time'
+const personName = (names: Names, id: string | null) => {
+  const person = names.people.find((item) => item.id === id)
+  return person ? (person.preferredName ?? person.name) : 'sem liderança'
+}
+
+export function changes(from: Place, to: Place, names: Names): { key: keyof Place; text: string }[] {
+  const lines: { key: keyof Place; text: string }[] = []
+  if (from.positionId !== to.positionId)
+    lines.push({
+      key: 'positionId',
+      text: `Cargo: ${positionName(names, from.positionId)} para ${positionName(names, to.positionId)}`,
+    })
+  if (from.teamId !== to.teamId)
+    lines.push({
+      key: 'teamId',
+      text: `Time: ${teamName(names, from.teamId)} para ${teamName(names, to.teamId)}`,
+    })
+  if (from.leaderId !== to.leaderId)
+    lines.push({
+      key: 'leaderId',
+      text: `Liderança: ${personName(names, from.leaderId)} para ${personName(names, to.leaderId)}`,
+    })
+  return lines
+}
+
+export function describePlace(place: Place, names: Names): string {
+  return [
+    `Cargo: ${positionName(names, place.positionId)}`,
+    `Time: ${teamName(names, place.teamId)}`,
+    `Liderança: ${personName(names, place.leaderId)}`,
+  ].join('; ')
+}
+
+export function proposalNote(output: ProposalOutput, names: Names): string {
+  const moves = changes(output.from, output.to, names).map((line) => line.text)
+  return [
+    moves.length ? moves.join(' · ') : 'Cargo, time e liderança continuam',
+    `a partir de ${shortDate(output.effectiveDate)}`,
+    output.payChange ? 'com mudança de salário, que o DP lança no dia' : 'sem mudança de salário',
+  ].join(', ')
+}
+
+export function parseSalary(text: string): string | null {
+  const match = /(\d{1,3}(?:\.\d{3})+|\d+)(?:,(\d{1,2}))?/.exec(text.replace(/\s/g, ''))
+  if (!match) return null
+  const value = Number(`${(match[1] as string).replace(/\./g, '')}.${(match[2] ?? '0').padEnd(2, '0')}`)
+  if (!Number.isFinite(value) || value < 100 || value >= 10_000_000) return null
+  return value.toFixed(2)
+}
+
+export function salaryText(value: string): string {
+  const amount = Number(value)
+  if (!/^\d+(\.\d{1,2})?$/.test(value) || !Number.isFinite(amount)) return value
+  return `R$ ${new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(amount)}`
+}
+
+export function withoutPay(text: string): string {
+  return text
+    .replace(/R\$\s?[\d.,]+(\s?mil)?/gi, '[valor]')
+    .replace(/\b\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?\b/g, '[valor]')
+    .replace(/\b\d+(?:,\d+)?\s?(?:mil|k)\b/gi, '[valor]')
+}

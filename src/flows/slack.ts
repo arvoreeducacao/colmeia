@@ -15,6 +15,7 @@ export const STEP_PREFIX = 'flowstep:'
 export const flowSlackText = {
   whoIsIt: 'Não achei de quem é o pedido. Escreva de novo com o nome completo da pessoa.',
   notAllowed: 'Você só pode pedir isso para você ou para alguém do seu time.',
+  notAllowedTeam: 'Você só pode pedir isso para alguém do seu time.',
   changed: 'Esta etapa já mudou. Nada a fazer aqui.',
   cannotDecide: 'Você não pode decidir esta etapa.',
   approved: 'Aprovado por você.',
@@ -23,6 +24,7 @@ export const flowSlackText = {
   rejected: 'Devolvido para a IA refazer com a sua correção.',
   useButtons: 'Use os botões da mensagem para decidir. Para devolver, toque em Devolver.',
   failed: 'Não consegui registrar agora. Tente de novo em alguns minutos.',
+  needsAnswer: 'Esta etapa precisa da sua resposta antes. Escreva aqui na conversa.',
 }
 
 const shortDate = (date: string) => `${Number(date.slice(8, 10))}/${Number(date.slice(5, 7))}`
@@ -31,9 +33,20 @@ const escapeText = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '
 
 export type StepDetail = (request: FlowRequest, step: FlowStep | null, recipient: Person) => Promise<string[]>
 
+export type StepReply = {
+  wants(step: FlowStep): boolean
+  answer(
+    viewer: Viewer,
+    request: FlowRequest,
+    step: FlowStep,
+    text: string,
+  ): Promise<{ text: string; done: boolean }>
+}
+
 export type FlowSlackKind = {
   kind: FlowKind
   detail?: StepDetail
+  reply?: StepReply
 }
 
 export type FlowSlackDeps = {
@@ -171,7 +184,8 @@ export class FlowSlack {
       if (!pending.approval && pending.step?.assigneeId) ids = [pending.step.assigneeId]
       else {
         const chain = request.personId ? await core.chainAbove(request.personId) : []
-        const leader = chain.find((person) => person.id !== request.requestedBy)
+        const asked = chain.findIndex((person) => person.id === request.requestedBy)
+        const leader = asked >= 0 ? (chain[asked + 1] ?? chain[asked]) : chain[0]
         ids = leader ? [leader.id] : []
       }
     }
@@ -263,6 +277,11 @@ export class FlowSlack {
     return pending ? { request, pending } : undefined
   }
 
+  private replyOf(found: { request: FlowRequest; pending: Pending }): StepReply | undefined {
+    const reply = this.kindOf(found.request.kind)?.reply
+    return found.pending.step && reply?.wants(found.pending.step) ? reply : undefined
+  }
+
   handler(): SlackRequestHandler {
     const closed = (text: string | null): HandlerResult => ({
       status: 'closed',
@@ -302,10 +321,15 @@ export class FlowSlack {
         const thread = await this.deps.threads.bySubject(subjectRef)
         if (!ref || ref.personId !== viewer.personId)
           return { status: thread?.notifiedStatus ?? 'asked', messages: [] }
+        const found = await this.stillPending(ref)
         if (thread?.notifiedStatus !== 'reason') {
+          const reply = found ? this.replyOf(found) : undefined
+          if (found?.pending.step && reply) {
+            const answer = await reply.answer(viewer, found.request, found.pending.step, text)
+            return answer.done ? closed(answer.text) : { status: 'asked', messages: [{ text: answer.text }] }
+          }
           return { status: thread?.notifiedStatus ?? 'asked', messages: [{ text: flowSlackText.useButtons }] }
         }
-        const found = await this.stillPending(ref)
         if (!found) return closed(flowSlackText.changed)
         if (ref.key === 'plan') await this.deps.engine.rejectPlan(viewer, ref.requestId, text)
         else await this.deps.engine.rejectStep(viewer, ref.requestId, ref.key, text)
@@ -317,13 +341,21 @@ export class FlowSlack {
         if (!ref) return closed(null)
         return (await this.stillPending(ref)) ? null : closed(null)
       },
-      awaitingReply: async (subjectRef) =>
-        (await this.deps.threads.bySubject(subjectRef))?.notifiedStatus === 'reason',
+      awaitingReply: async (subjectRef) => {
+        const thread = await this.deps.threads.bySubject(subjectRef)
+        if (!thread || thread.notifiedStatus === 'closed') return false
+        if (thread.notifiedStatus === 'reason') return true
+        const ref = parseStepRef(subjectRef)
+        const found = ref ? await this.stillPending(ref) : undefined
+        return found ? this.replyOf(found) !== undefined : false
+      },
       failure: (error) => {
         if (error instanceof FlowError && error.code === 'forbidden')
           return { text: flowSlackText.cannotDecide }
         if (error instanceof FlowError && error.code === 'invalid_state')
           return { text: flowSlackText.changed }
+        if (error instanceof FlowError && error.code === 'invalid_input')
+          return { text: flowSlackText.needsAnswer }
         return null
       },
     }
@@ -456,7 +488,7 @@ export function createFlowRequestSlackHandler(deps: FlowRequestSlackDeps): Slack
     failure(error) {
       if (error instanceof UnknownSubject) return { text: flowSlackText.whoIsIt }
       if (error instanceof FlowError && (error.code === 'forbidden' || error.code === 'not_found')) {
-        return { text: flowSlackText.notAllowed }
+        return { text: deps.allowSelf ? flowSlackText.notAllowed : flowSlackText.notAllowedTeam }
       }
       return null
     },
