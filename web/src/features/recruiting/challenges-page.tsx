@@ -550,10 +550,15 @@ export function ChallengesView({
 
 export function LiveNowList({ attempts, now }: { attempts: readonly LiveAttempt[]; now: Date }) {
   const titleId = useId()
+  const practicing = attempts.filter((attempt) => attempt.practice).length
+  const real = attempts.length - practicing
   return (
     <section className="rc-live-now" aria-labelledby={titleId}>
       <h2 id={titleId} className="rc-h">
-        {live.listTitle} <span className="rc-h-count e-muted e-num">{attempts.length}</span>
+        {live.listTitle}{' '}
+        <span className="rc-h-count e-muted e-num">
+          {[real, plural(practicing, live.practiceCount)].filter(Boolean).join(' · ')}
+        </span>
         <HelpTip label={live.listTitle} text={live.listHelp} />
       </h2>
       {attempts.length === 0 ? (
@@ -587,6 +592,7 @@ export function LiveNowList({ attempts, now }: { attempts: readonly LiveAttempt[
                     budget: formatDollars(attempt.budgetUsd),
                   })}
                 </span>
+                {attempt.practice ? <span className="rc-live-practice">{live.practice}</span> : null}
                 {attempt.aiCut ? <Chip outlined>{live.aiCut}</Chip> : null}
                 {attempt.extraMinutes > 0 ? (
                   <Chip outlined>{interpolate(live.extra, { minutes: attempt.extraMinutes })}</Chip>

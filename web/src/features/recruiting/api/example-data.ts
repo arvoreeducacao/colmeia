@@ -763,21 +763,23 @@ export function buildExampleData(now: Date): ExampleData {
     codingAttempts: {
       ...buildExampleCodingAttempts(now),
       ...Object.fromEntries(
-        liveSessions.map((session) => [
-          session.attempt.trialId,
-          [
-            {
-              ...session.attempt,
-              finishedAt: null,
-              score: null,
-              error: null,
-              checks: null,
-              evaluation: null,
-              diff: null,
-              aiCalls: session.aiCalls,
-            },
-          ],
-        ]),
+        liveSessions
+          .filter((session) => !session.attempt.practice)
+          .map((session) => [
+            session.attempt.trialId,
+            [
+              {
+                ...session.attempt,
+                finishedAt: null,
+                score: null,
+                error: null,
+                checks: null,
+                evaluation: null,
+                diff: null,
+                aiCalls: session.aiCalls,
+              },
+            ],
+          ]),
       ),
     },
     liveSessions,

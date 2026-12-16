@@ -27,7 +27,11 @@ export const extendChoices = (attempt: Pick<LiveAttempt, 'extraMinutes'>) =>
   extendSteps.filter((minutes) => minutes <= extraRoom(attempt))
 
 export function liveByTrial(attempts: readonly LiveAttempt[]): Map<string, LiveAttempt> {
-  return new Map(attempts.filter(isOpenAttempt).map((attempt) => [attempt.trialId, attempt]))
+  return new Map(
+    attempts
+      .filter((attempt) => isOpenAttempt(attempt) && !attempt.practice)
+      .map((attempt) => [attempt.trialId, attempt]),
+  )
 }
 
 export function actionFailure(error: unknown): string {
