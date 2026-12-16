@@ -199,6 +199,11 @@ export const messages = {
       now: 'Agora',
       today: 'Hoje',
       earlier: 'Antes',
+      answering: 'Lendo o pedido e a vaga',
+      answerFailed: 'Não consegui responder agora. O pedido continua aqui.',
+      retry: 'Tentar de novo',
+      retryLabel: 'Tentar de novo: {text}',
+      someone: 'Alguém',
       actionsToday: { zero: 'nenhuma ação hoje', one: '1 ação hoje', other: '{count} ações hoje' },
       work: {
         source: {

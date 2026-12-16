@@ -69,7 +69,6 @@ describe('http recruiting client', () => {
     const fetchFn = vi.fn(async () => new Response(null, { status: 204 }))
     const client = createHttpRecruitingClient(fetchFn, '/base')
     await client.decide('a/b', 'send')
-    await client.askAgent(exampleIds.sdrOpening, 'Chama mais gente de São Paulo')
     await client.askAboutApplication(exampleIds.marinaApplication, 'Resume a dinâmica')
     const [firstPath, firstInit] = fetchFn.mock.calls[0] as unknown as [string, RequestInit]
     expect(firstPath).toBe('/base/decisions/a%2Fb')
@@ -77,11 +76,32 @@ describe('http recruiting client', () => {
     expect(JSON.parse(String(firstInit.body))).toEqual({ optionId: 'send' })
     expect(firstInit.headers).toMatchObject({ 'content-type': 'application/json' })
     const [secondPath, secondInit] = fetchFn.mock.calls[1] as unknown as [string, RequestInit]
-    expect(secondPath).toBe(`/base/openings/${exampleIds.sdrOpening}/requests`)
-    expect(JSON.parse(String(secondInit.body))).toEqual({ text: 'Chama mais gente de São Paulo' })
-    const [thirdPath, thirdInit] = fetchFn.mock.calls[2] as unknown as [string, RequestInit]
-    expect(thirdPath).toBe(`/base/applications/${exampleIds.marinaApplication}/requests`)
-    expect(JSON.parse(String(thirdInit.body))).toEqual({ text: 'Resume a dinâmica' })
+    expect(secondPath).toBe(`/base/applications/${exampleIds.marinaApplication}/requests`)
+    expect(JSON.parse(String(secondInit.body))).toEqual({ text: 'Resume a dinâmica' })
+  })
+
+  it('posts a request to the opening and gets back the line the feed shows', async () => {
+    const request = {
+      id: '00000000-0000-4000-8000-000000000999',
+      text: 'Chama mais gente de São Paulo',
+      author: { id: '00000000-0000-4000-8000-000000000102', name: 'Pedro Almeida' },
+      at: '2026-12-16T13:00:00.000Z',
+      status: 'working',
+      answer: null,
+      answeredAt: null,
+    }
+    const fetchFn = vi.fn(async () => jsonResponse({ received: true, request }, 202))
+    const client = createHttpRecruitingClient(fetchFn, '/base')
+    expect(await client.askAgent(exampleIds.sdrOpening, 'Chama mais gente de São Paulo')).toEqual(request)
+    expect(await client.retryRequest('o/1', 'r/1')).toEqual(request)
+    const calls = fetchFn.mock.calls as unknown as [string, RequestInit][]
+    expect(calls.map(([path]) => path)).toEqual([
+      `/base/openings/${exampleIds.sdrOpening}/requests`,
+      '/base/openings/o%2F1/requests/r%2F1/retry',
+    ])
+    expect(JSON.parse(String(calls[0]?.[1].body))).toEqual({ text: 'Chama mais gente de São Paulo' })
+    const draft = createHttpRecruitingClient(vi.fn(async () => jsonResponse({ received: true }, 202)))
+    expect(await draft.askAgent(exampleIds.draftOpening, 'Faixa acima')).toBeNull()
   })
 })
 
@@ -368,8 +388,10 @@ describe('mock recruiting client', () => {
 
   it('records requests to the agent and hands out copies', async () => {
     const mock = client()
-    await mock.askAgent(exampleIds.sdrOpening, 'Prioriza quem mora perto')
+    const asked = await mock.askAgent(exampleIds.sdrOpening, 'Prioriza quem mora perto')
     expect(mock.requests).toEqual([{ openingId: exampleIds.sdrOpening, text: 'Prioriza quem mora perto' }])
+    expect(asked).toMatchObject({ text: 'Prioriza quem mora perto', status: 'answered' })
+    expect((await mock.getOpening(exampleIds.sdrOpening)).requests[0]?.id).toBe(asked?.id)
     await mock.askAboutApplication(exampleIds.marinaApplication, 'Resume a dinâmica')
     expect(mock.applicationRequests).toEqual([
       { applicationId: exampleIds.marinaApplication, text: 'Resume a dinâmica' },

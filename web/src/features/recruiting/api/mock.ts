@@ -29,6 +29,7 @@ import {
   type NewTrial,
   type OpeningDetail,
   type OpeningDraft,
+  type OpeningRequest,
   type OpeningRow,
   type OpeningSetup,
   openingRequestMaxLength,
@@ -113,6 +114,7 @@ function detailFromRow(row: OpeningRow, openedAt: string): OpeningDetail {
     exits: { total: 0, withFeedback: 0, feedbackWaiting: 0 },
     decisions: [],
     activity: [],
+    requests: [],
   }
 }
 
@@ -226,6 +228,9 @@ export const exampleRequestedOpening: {
     { key: 'offer', name: 'Proposta', owner: 'people_team' },
   ],
 }
+
+const exampleRequestAnswer =
+  'Nos dados de exemplo eu não respondo de verdade. Com a vaga ligada, a resposta aparece aqui.'
 
 export type MockRecruitingClient = RecruitingClient & {
   openingRequests: string[]
@@ -516,8 +521,38 @@ export function createMockRecruitingClient(
       owner.activity = owner.activity.filter((a) => a.id !== activityId)
     },
     async askAgent(openingId, text) {
-      opening(openingId)
+      const detail = opening(openingId)
       requests.push({ openingId, text })
+      const request: OpeningRequest = {
+        id: crypto.randomUUID(),
+        text,
+        author: holder,
+        at: now().toISOString(),
+        status: 'working',
+        answer: null,
+        answeredAt: null,
+      }
+      detail.requests = [request, ...detail.requests]
+      const answer = () =>
+        Object.assign(request, {
+          status: 'answered',
+          answer: exampleRequestAnswer,
+          answeredAt: now().toISOString(),
+        })
+      if (thinking > 0) void think().then(answer)
+      else answer()
+      return clone(request)
+    },
+    async retryRequest(openingId, requestId) {
+      const detail = opening(openingId)
+      const request = detail.requests.find((r) => r.id === requestId && r.status === 'failed')
+      if (!request) throw new ApiError(409, `/openings/${openingId}/requests/${requestId}/retry`)
+      Object.assign(request, {
+        status: 'answered',
+        answer: exampleRequestAnswer,
+        answeredAt: now().toISOString(),
+      })
+      return clone(request)
     },
     async getApplication(applicationId) {
       return clone(application(applicationId))

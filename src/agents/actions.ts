@@ -27,10 +27,12 @@ type ActionRow = {
 export class AgentActionLog {
   constructor(private readonly pool: Pool) {}
 
-  async record(entry: Omit<AgentAction, 'id' | 'occurredAt'>): Promise<AgentAction> {
+  async record(
+    entry: Omit<AgentAction, 'id' | 'occurredAt'> & { occurredAt?: string },
+  ): Promise<AgentAction> {
     const { rows } = await this.pool.query<ActionRow>(
-      `INSERT INTO agent_actions (id, agent, action, subject_ref, input, output, error)
-       VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING *`,
+      `INSERT INTO agent_actions (id, agent, action, subject_ref, input, output, error, occurred_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, COALESCE($8::timestamptz, now())) RETURNING *`,
       [
         randomUUID(),
         entry.agent,
@@ -39,15 +41,17 @@ export class AgentActionLog {
         JSON.stringify(entry.input ?? null),
         entry.output === undefined ? null : JSON.stringify(entry.output),
         entry.error,
+        entry.occurredAt ?? null,
       ],
     )
     return actionFromRow(rows[0] as ActionRow)
   }
 
-  async list(subjectRef: string): Promise<AgentAction[]> {
+  async list(subjectRef: string, actions?: readonly string[]): Promise<AgentAction[]> {
     const { rows } = await this.pool.query<ActionRow>(
-      'SELECT * FROM agent_actions WHERE subject_ref = $1 ORDER BY occurred_at, id',
-      [subjectRef],
+      `SELECT * FROM agent_actions WHERE subject_ref = $1 AND ($2::text[] IS NULL OR action = ANY($2::text[]))
+       ORDER BY occurred_at, id`,
+      [subjectRef, actions ? [...actions] : null],
     )
     return rows.map(actionFromRow)
   }

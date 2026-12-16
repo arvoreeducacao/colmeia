@@ -90,7 +90,21 @@ export function conversationAnswer(call: ModelCall<unknown>) {
   }
 }
 
+export function requestTextOf(prompt: string): string {
+  return prompt.slice(prompt.lastIndexOf('"""', prompt.length - 4) + 3, -3)
+}
+
+export function exampleRequestTurn(call: ModelCall<unknown>) {
+  const text = requestTextOf(call.prompt)
+  return {
+    kind: 'instruction',
+    answer: 'Anotei para a triagem: vale a partir da próxima candidatura triada.',
+    lessons: [{ step: 'screening', lesson: text }],
+  }
+}
+
 export const recruitingAnswers: Record<string, FakeAnswer> = {
+  'recruiting.opening_request': exampleRequestTurn,
   'recruiting.opening_intake': {
     title: 'SDR Júnior',
     teamName: 'Novos Negócios',

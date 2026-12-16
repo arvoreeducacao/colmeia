@@ -130,7 +130,7 @@ describe.skipIf(!testDatabaseUrl)('asking for an opening in Slack', () => {
     expect(await door.notify()).toBe(0)
   })
 
-  it('tells the thread once when the people team opens it, and a reply then teaches the opening', async () => {
+  it('tells the thread once when the people team opens it, and a reply gets the AI answer in the thread', async () => {
     await h.call(people.peopleTeam, 'POST', `/openings/${openingId}/decision`, { decision: 'approve' })
     expect(await door.notify()).toBe(1)
     expect(lastText()).toContain('A vaga *SDR Júnior* está aberta. A IA começou a triagem.')
@@ -139,11 +139,15 @@ describe.skipIf(!testDatabaseUrl)('asking for an opening in Slack', () => {
     await door.handle(
       dm('U_LEAD', '120.000', 'Prefira quem já vendeu para escolas', { thread_ts: '100.000' }),
     )
-    expect(lastText()).toBe('Anotei. A triagem e a conversa desta vaga seguem isso daqui para a frente.')
-    const lessons = await h.pool.query('SELECT lesson FROM flow_lessons WHERE scope_ref = $1', [
+    expect(lastText()).toBe('Anotei para a triagem: vale a partir da próxima candidatura triada.')
+    const lessons = await h.pool.query('SELECT step, lesson FROM flow_lessons WHERE scope_ref = $1', [
       `opening:${openingId}`,
     ])
-    expect(lessons.rows.map((r) => r.lesson)).toContain('Prefira quem já vendeu para escolas')
+    expect(lessons.rows).toEqual([{ step: 'screening', lesson: 'Prefira quem já vendeu para escolas' }])
+    const page = await h.call(people.manager, 'GET', `/openings/${openingId}`)
+    expect(page.body.requests).toMatchObject([
+      { text: 'Prefira quem já vendeu para escolas', status: 'answered', author: { name: 'Otavio' } },
+    ])
   })
 
   it('takes a plain direct message as the answer to the request that is waiting', async () => {

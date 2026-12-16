@@ -11,11 +11,18 @@ import { ApiError } from '../../api/fetch-json.js'
 import { interpolate, plural } from '../../i18n/format.js'
 import { useSession } from '../../session/session-context.js'
 import { pageTitle } from '../../shell/page-header.js'
-import { AiMark } from '../../ui/ai.js'
+import { AiMark, StreamText } from '../../ui/ai.js'
 import { Avatar } from '../../ui/avatar.js'
 import { Button, ButtonLink } from '../../ui/button.js'
 import { EmptyState } from '../../ui/empty-state.js'
-import type { Activity, Decision, OpeningDetail, OpeningStage, StageActor } from './api/schemas.js'
+import type {
+  Activity,
+  Decision,
+  OpeningDetail,
+  OpeningRequest,
+  OpeningStage,
+  StageActor,
+} from './api/schemas.js'
 import { AskAgent } from './ask-agent.js'
 import { daysSince, formatClockOrDay, formatDueDate, formatNumber, formatPay, localDate } from './format.js'
 import { MailboxNotice, MailboxPrompt } from './mailbox.js'
@@ -27,6 +34,7 @@ import { useLoader } from './use-loader.js'
 const text = messages.opening
 
 const refreshMs = 20_000
+const workingRefreshMs = 2_000
 
 export function firstName(name: string): string {
   return name.trim().split(/\s+/)[0] ?? name
@@ -38,6 +46,23 @@ export function withoutDecision(detail: OpeningDetail, decisionId: string): Open
 
 export function withoutActivity(detail: OpeningDetail, activityId: string): OpeningDetail {
   return { ...detail, activity: detail.activity.filter((activity) => activity.id !== activityId) }
+}
+
+export function withRequest(detail: OpeningDetail, request: OpeningRequest): OpeningDetail {
+  return { ...detail, requests: [request, ...detail.requests.filter((item) => item.id !== request.id)] }
+}
+
+export function retrying(detail: OpeningDetail, requestId: string): OpeningDetail {
+  return {
+    ...detail,
+    requests: detail.requests.map((request) =>
+      request.id === requestId ? { ...request, status: 'working' as const } : request,
+    ),
+  }
+}
+
+export function isWorking(detail: OpeningDetail): boolean {
+  return detail.requests.some((request) => request.status === 'working')
 }
 
 export function exitsLine(exits: OpeningDetail['exits']): string[] {
@@ -141,18 +166,35 @@ export function liveStages(opening: OpeningDetail): OpeningStage[] {
   return opening.stages.filter((stage) => stage.actor.type === 'agent' && stage.now.active > 0)
 }
 
-export function splitByDay(
-  activity: readonly Activity[],
+export function splitByDay<Item extends { at: string }>(
+  items: readonly Item[],
   now: Date,
-): { today: Activity[]; earlier: Activity[] } {
+): { today: Item[]; earlier: Item[] } {
   const day = localDate(now)
-  const today = activity.filter((item) => localDate(new Date(item.at)) === day)
-  return { today, earlier: activity.filter((item) => !today.includes(item)) }
+  const today = items.filter((item) => localDate(new Date(item.at)) === day)
+  return { today, earlier: items.filter((item) => !today.includes(item)) }
+}
+
+export type FeedItem =
+  | { type: 'activity'; at: string; activity: Activity }
+  | { type: 'request'; at: string; request: OpeningRequest }
+
+export function feedOf(opening: OpeningDetail): FeedItem[] {
+  return [
+    ...opening.activity.map((activity) => ({ type: 'activity' as const, at: activity.at, activity })),
+    ...opening.requests.map((request) => ({ type: 'request' as const, at: request.at, request })),
+  ].sort((a, b) => Date.parse(b.at) - Date.parse(a.at))
 }
 
 export function freshActivity(before: OpeningDetail, after: OpeningDetail): string[] {
   const seen = new Set(before.activity.map((item) => item.id))
-  return after.activity.filter((item) => !seen.has(item.id)).map((item) => item.id)
+  const status = new Map(before.requests.map((request) => [request.id, request.status]))
+  return [
+    ...after.activity.filter((item) => !seen.has(item.id)).map((item) => item.id),
+    ...after.requests
+      .filter((request) => status.get(request.id) !== request.status)
+      .map((request) => request.id),
+  ]
 }
 
 export function changedStages(before: OpeningDetail, after: OpeningDetail): string[] {
@@ -198,12 +240,75 @@ function RailEvent({
   )
 }
 
+function RailRequest({
+  request,
+  now,
+  fresh,
+  busy,
+  onRetry,
+}: {
+  request: OpeningRequest
+  now: Date
+  fresh: boolean
+  busy: boolean
+  onRetry: (request: OpeningRequest) => void
+}) {
+  const item = useRef<HTMLLIElement>(null)
+  const justSent = fresh && request.status === 'working'
+  useEffect(() => {
+    if (justSent) item.current?.scrollIntoView?.({ block: 'nearest' })
+  }, [justSent])
+  const author = request.author ? firstName(request.author.name) : text.rail.someone
+  return (
+    <li ref={item} className={fresh ? 'rc-ev rc-req e-enter e-fresh' : 'rc-ev rc-req'}>
+      <time className="rc-ev-time" dateTime={request.at}>
+        {formatClockOrDay(request.at, now)}
+      </time>
+      <div className="rc-req-body">
+        <p className="rc-req-person">
+          <Avatar name={request.author?.name ?? author} size="sm" />
+          <span>
+            <b className="rc-req-who">{author}</b> {request.text}
+          </span>
+        </p>
+        <div className="rc-req-reply" aria-live="polite">
+          {request.status === 'working' ? (
+            <p className="rc-req-ai">
+              <AiMark state="working" className="rc-req-mark" />
+              <span className="e-ai-shimmer">{text.rail.answering}</span>
+            </p>
+          ) : request.status === 'failed' || !request.answer ? (
+            <p className="rc-req-failed">
+              {text.rail.answerFailed}{' '}
+              <button
+                type="button"
+                className="rc-undo"
+                disabled={busy}
+                aria-label={interpolate(text.rail.retryLabel, { text: request.text })}
+                onClick={() => onRetry(request)}
+              >
+                {text.rail.retry}
+              </button>
+            </p>
+          ) : (
+            <p className="rc-req-ai">
+              <AiMark className="rc-req-mark" />
+              <span>{fresh ? <StreamText text={request.answer} /> : request.answer}</span>
+            </p>
+          )}
+        </div>
+      </div>
+    </li>
+  )
+}
+
 export function AgentRail({
   opening,
   now,
   fresh = [],
   busy = false,
   onUndo,
+  onRetry,
   onAsk,
 }: {
   opening: OpeningDetail
@@ -211,11 +316,13 @@ export function AgentRail({
   fresh?: readonly string[]
   busy?: boolean
   onUndo: (activity: Activity) => void
+  onRetry: (request: OpeningRequest) => void
   onAsk: (text: string) => Promise<void>
 }) {
   const headingId = useId()
   const live = liveStages(opening)
-  const { today, earlier } = splitByDay(opening.activity, now)
+  const { today, earlier } = splitByDay(feedOf(opening), now)
+  const actionsToday = today.filter((item) => item.type === 'activity').length
   const groups = [
     { key: 'today', label: text.rail.today, items: today },
     { key: 'earlier', label: text.rail.earlier, items: earlier },
@@ -223,9 +330,9 @@ export function AgentRail({
   return (
     <aside className="rc-rail" aria-labelledby={headingId}>
       <header className="rc-rail-head">
-        <AiMark size="lg" state={live.length > 0 ? 'working' : 'idle'} />
+        <AiMark size="lg" state={live.length > 0 || isWorking(opening) ? 'working' : 'idle'} />
         <h2 id={headingId}>{text.agentFeed}</h2>
-        <span className="rc-rail-count e-num">{plural(today.length, text.rail.actionsToday)}</span>
+        <span className="rc-rail-count e-num">{plural(actionsToday, text.rail.actionsToday)}</span>
       </header>
       <div className="rc-rail-body">
         {live.length > 0 ? (
@@ -253,16 +360,27 @@ export function AgentRail({
           <section key={group.key} aria-label={group.label}>
             <h3 className="rc-rail-label">{group.label}</h3>
             <ul className="rc-rail-feed">
-              {group.items.map((activity) => (
-                <RailEvent
-                  key={activity.id}
-                  activity={activity}
-                  now={now}
-                  fresh={fresh.includes(activity.id)}
-                  busy={busy}
-                  onUndo={onUndo}
-                />
-              ))}
+              {group.items.map((item) =>
+                item.type === 'request' ? (
+                  <RailRequest
+                    key={item.request.id}
+                    request={item.request}
+                    now={now}
+                    fresh={fresh.includes(item.request.id)}
+                    busy={busy}
+                    onRetry={onRetry}
+                  />
+                ) : (
+                  <RailEvent
+                    key={item.activity.id}
+                    activity={item.activity}
+                    now={now}
+                    fresh={fresh.includes(item.activity.id)}
+                    busy={busy}
+                    onUndo={onUndo}
+                  />
+                ),
+              )}
             </ul>
           </section>
         ))}
@@ -285,6 +403,7 @@ export function OpeningView({
   changed = [],
   onDecide,
   onUndo,
+  onRetry = () => {},
   onAsk,
 }: {
   opening: OpeningDetail
@@ -297,6 +416,7 @@ export function OpeningView({
   changed?: readonly string[]
   onDecide: (decision: Decision, optionId: string) => void
   onUndo: (activity: Activity) => void
+  onRetry?: (request: OpeningRequest) => void
   onAsk: (text: string) => Promise<void>
 }) {
   const { goal } = opening
@@ -353,7 +473,7 @@ export function OpeningView({
                   {goal.dueDate
                     ? interpolate(text.goalDue, { date: formatDueDate(goal.dueDate) })
                     : text.goalNoDue}
-                    <b className="rc-target-progress">
+                  <b className="rc-target-progress">
                     {interpolate(text.goalProgress, {
                       reached: goal.reached,
                       target: goal.target,
@@ -425,7 +545,15 @@ export function OpeningView({
             ) : null}
           </div>
         </div>
-        <AgentRail opening={opening} now={now} fresh={fresh} busy={busy} onUndo={onUndo} onAsk={onAsk} />
+        <AgentRail
+          opening={opening}
+          now={now}
+          fresh={fresh}
+          busy={busy}
+          onUndo={onUndo}
+          onRetry={onRetry}
+          onAsk={onAsk}
+        />
       </div>
     </>
   )
@@ -459,23 +587,27 @@ export function OpeningPage() {
   current.current = state.status === 'ready' ? state.data : null
   const quiet = useRef(true)
   quiet.current = !busy
+  const working = state.status === 'ready' && isWorking(state.data)
 
   useEffect(() => {
-    const id = setInterval(() => {
-      const before = current.current
-      if (!before || !quiet.current || document.visibilityState !== 'visible') return
-      client.getOpening(openingId).then(
-        (after) => {
-          if (current.current !== before) return
-          setFresh(freshActivity(before, after))
-          setChanged(changedStages(before, after))
-          replace(after)
-        },
-        () => {},
-      )
-    }, refreshMs)
+    const id = setInterval(
+      () => {
+        const before = current.current
+        if (!before || !quiet.current || document.visibilityState !== 'visible') return
+        client.getOpening(openingId).then(
+          (after) => {
+            if (current.current !== before) return
+            setFresh(freshActivity(before, after))
+            setChanged(changedStages(before, after))
+            replace(after)
+          },
+          () => {},
+        )
+      },
+      working ? workingRefreshMs : refreshMs,
+    )
     return () => clearInterval(id)
-  }, [client, openingId, replace])
+  }, [client, openingId, replace, working])
 
   useEffect(() => {
     document.title = pageTitle(title)
@@ -524,7 +656,19 @@ export function OpeningPage() {
       onUndo={(activity) =>
         act(() => client.undoActivity(activity.id), withoutActivity(opening, activity.id))
       }
-      onAsk={(request) => client.askAgent(opening.id, request)}
+      onRetry={(request) =>
+        act(
+          () => client.retryRequest(opening.id, request.id).then(() => undefined),
+          retrying(opening, request.id),
+        )
+      }
+      onAsk={async (request) => {
+        const created = await client.askAgent(opening.id, request)
+        const latest = current.current
+        if (!created || !latest) return
+        setFresh([created.id])
+        replace(withRequest(latest, created))
+      }}
     />
   )
 }

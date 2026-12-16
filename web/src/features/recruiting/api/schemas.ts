@@ -130,6 +130,19 @@ export const activitySchema = z.object({
 })
 export type Activity = z.infer<typeof activitySchema>
 
+export const openingRequestStatuses = ['working', 'answered', 'failed'] as const
+export const openingRequestSchema = z.object({
+  id: z.uuid(),
+  text: z.string().min(1),
+  author: personRefSchema.nullable(),
+  at: z.iso.datetime(),
+  status: z.enum(openingRequestStatuses),
+  answer: z.string().min(1).nullable(),
+  answeredAt: z.iso.datetime().nullable(),
+})
+export type OpeningRequest = z.infer<typeof openingRequestSchema>
+export const askedSchema = z.object({ request: openingRequestSchema.optional() })
+
 export const openingStageSchema = z.object({
   id: z.string().min(1),
   name: z.string().min(1),
@@ -166,6 +179,7 @@ export const openingDetailSchema = z.object({
   exits: z.object({ total: count, withFeedback: count, feedbackWaiting: count }),
   decisions: z.array(decisionSchema),
   activity: z.array(activitySchema),
+  requests: z.array(openingRequestSchema).default([]),
 })
 export type OpeningDetail = z.infer<typeof openingDetailSchema>
 

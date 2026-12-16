@@ -299,6 +299,17 @@ export function buildExampleData(now: Date): ExampleData {
         undoable: false,
       },
     ],
+    requests: [
+      {
+        id: uuid(0x511),
+        text: 'Tira quem mora fora do Rio',
+        author: salesLead,
+        at: minutesAgo(now, 70),
+        status: 'answered',
+        answer: 'Anotei para a triagem: a partir da próxima inscrição, quem mora fora do Rio não passa.',
+        answeredAt: minutesAgo(now, 70),
+      },
+    ],
   }
 
   const sdrSetup: OpeningSetup = {

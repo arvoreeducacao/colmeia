@@ -6,6 +6,7 @@ import { recruitingTemplate } from '../flows/recruiting.js'
 import type { Stage, StepOwner } from '../flows/types.js'
 import { firstName, RecruitingError, viewerReader } from './context.js'
 import { isUndoable } from './funnel.js'
+import type { OpeningRequest } from './requests.js'
 import type { RecruitingServices } from './services.js'
 import { formatLocal } from './slots.js'
 import type { RecruitingStore, StageCount } from './store.js'
@@ -13,6 +14,8 @@ import type { Application, ApplicationEvent, Opening, OpeningStatus, TrialStatus
 
 export const viewStatuses = ['open', 'draft', 'closed'] as const
 export type ViewStatus = (typeof viewStatuses)[number]
+
+const REQUESTS_SHOWN = 20
 
 type PersonRef = { id: string; name: string }
 type AgentAction = 'source' | 'screen' | 'grade' | 'message' | 'call' | 'schedule'
@@ -339,6 +342,9 @@ export class RecruitingViews {
       this.store.listApplications({ openingId: id }),
       this.store.listOpeningEvents(id, { byAgent: true, limit: 40 }),
     ])
+    const requests = await this.requestViews(
+      (await this.services.requests.list(id)).slice(-REQUESTS_SHOWN).reverse(),
+    )
     const stageCounts = counts.get(id) ?? []
     const reached = reachedPerStage(opening, stageCounts)
     const goalIndex = goalStageIndex(opening)
@@ -405,6 +411,7 @@ export class RecruitingViews {
             undoable: application !== undefined && isPeopleTeam(viewer) && isUndoable(event, application),
           }
         }),
+      requests,
     }
   }
 
@@ -676,17 +683,35 @@ export class RecruitingViews {
     throw new RecruitingError('not_found', 'decision not found')
   }
 
-  async ask(viewer: Viewer, openingId: string, text: string): Promise<void> {
+  async ask(viewer: Viewer, openingId: string, text: string) {
     const opening = await this.ctx.requireOpening(viewer, openingId)
     if (opening.status === 'awaiting_approval' || opening.status === 'changes_requested') {
       await this.services.openings.decideOpening(viewer, openingId, {
         decision: 'request_changes',
         reason: text,
       })
-      return
+      return null
     }
     if (opening.status !== 'open') throw new RecruitingError('invalid_state', 'the opening is not running')
-    await this.services.openings.teach(viewer, openingId, 'screening', text)
-    await this.services.openings.teach(viewer, openingId, 'conversation', text)
+    const request = await this.services.requests.submit(viewer, opening, text)
+    return (await this.requestViews([request]))[0] ?? null
+  }
+
+  async retryRequest(viewer: Viewer, openingId: string, requestId: string) {
+    const request = await this.services.requests.retry(viewer, openingId, requestId)
+    return (await this.requestViews([request]))[0] ?? null
+  }
+
+  private async requestViews(requests: readonly OpeningRequest[]) {
+    const names = await this.people(requests.map((request) => request.authorId))
+    return requests.map((request) => ({
+      id: request.id,
+      text: request.text,
+      author: request.authorId ? (names.get(request.authorId) ?? null) : null,
+      at: request.at,
+      status: request.status,
+      answer: request.answer,
+      answeredAt: request.answeredAt,
+    }))
   }
 }

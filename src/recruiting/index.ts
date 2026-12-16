@@ -7,25 +7,26 @@ import { FlowStore } from '../flows/store.js'
 import type { FieldVault } from '../security/vault.js'
 import { createPublicRecruitingApi, createRecruitingApi, createRecruitingHooks } from './api.js'
 import { AssessmentsService } from './assessments.js'
+import type { WhatsAppConfig } from './channels/whatsapp.js'
 import { type AgentFactory, createAgentClient } from './coding/agent.js'
 import { createCodingPeopleRoutes, createCodingPublicRoutes } from './coding/api.js'
+import { codingFunnel } from './coding/decisions.js'
 import { createSandboxGatewayRoutes } from './coding/gateway.js'
 import { createTerminalRelay, type ViewerOf } from './coding/relay.js'
 import type { SandboxDriver } from './coding/sandbox.js'
-import { codingFunnel } from './coding/decisions.js'
 import { CodingService } from './coding/service.js'
 import { CodingStore } from './coding/store.js'
-import type { WhatsAppConfig } from './channels/whatsapp.js'
 import { logFailure, RecruitingContext } from './context.js'
 import { ConversationService } from './conversation.js'
-import { FunnelService } from './funnel.js'
 import { createRecruitingEvidence } from './evidence.js'
+import { FunnelService } from './funnel.js'
 import { createRecruitingHires } from './hires.js'
 import { InclusionService } from './inclusion.js'
 import { type MailboxConfig, Mailboxes, unavailableMailboxRoutes } from './mailboxes.js'
 import { OpeningsService } from './openings.js'
 import { createRecruitingOpeningsSource } from './openings-source.js'
 import { type Calendar, type CandidateMessenger, type TrialProvider, TrialUnavailableError } from './ports.js'
+import { OpeningRequests } from './requests.js'
 import { ScreeningService } from './screening.js'
 import type { RecruitingServices } from './services.js'
 import { OpeningSetupService } from './setup.js'
@@ -131,6 +132,7 @@ export function createRecruitingModule(deps: RecruitingModuleDeps) {
     screening: new ScreeningService(context, { onPassed: (loaded) => conversation.start(loaded) }),
     funnel,
     conversation,
+    requests: new OpeningRequests(context),
   }
   const views = new RecruitingViews(services, store, deps.core)
   const assessments = new AssessmentsService(context)
@@ -252,6 +254,23 @@ export function createRecruitingModule(deps: RecruitingModuleDeps) {
             checking = false
           })
       }
+      const timer = setInterval(tick, intervalMs)
+      timer.unref()
+      return () => clearInterval(timer)
+    },
+    startRequests(intervalMs = 60_000) {
+      let sweeping = false
+      const tick = () => {
+        if (sweeping) return
+        sweeping = true
+        services.requests
+          .sweep()
+          .catch(logFailure('opening requests', 'sweep'))
+          .finally(() => {
+            sweeping = false
+          })
+      }
+      tick()
       const timer = setInterval(tick, intervalMs)
       timer.unref()
       return () => clearInterval(timer)

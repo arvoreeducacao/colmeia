@@ -114,6 +114,7 @@ const recruiting = createRecruitingModule({
 })
 if (gatewayConfig) {
   backgroundLoops.push(() => recruiting.startScreening())
+  backgroundLoops.push(() => recruiting.startRequests())
   if (mailbox) backgroundLoops.push(() => recruiting.startReplies())
   if (voice || sandbox) backgroundLoops.push(() => recruiting.startTrials(60_000))
   if (sandbox) backgroundLoops.push(() => recruiting.startCoding())

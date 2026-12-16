@@ -24,7 +24,8 @@ export const slackText = {
   opened: (title: string) => `A vaga *${escapeText(title)}* está aberta. A IA começou a triagem.`,
   closed: (title: string) => `A vaga *${escapeText(title)}* foi fechada.`,
   withApproval: 'O rascunho está com o time de Gente para aprovar.',
-  lessonNoted: 'Anotei. A triagem e a conversa desta vaga seguem isso daqui para a frente.',
+  requestFailed:
+    'Não consegui responder agora. O pedido ficou salvo na vaga, e dá para tentar de novo por lá:',
   onlyLeaders:
     'Quem pede vaga é a liderança do time ou o time de Gente. Se você precisa de alguém no seu time, fale com a sua liderança.',
   notYours: 'Só quem pediu a vaga, a liderança dela ou o time de Gente responde por aqui.',
@@ -131,13 +132,17 @@ export function createOpeningSlackHandler(deps: {
         const { updated, noted } = await answer(viewer, opening, next.id, text)
         return result(updated, updated.status === 'intake' ? [noted] : [noted, ...stateMessages(updated)])
       }
-      if (opening.status === 'open' || isPeopleTeam(viewer)) {
+      if (opening.status === 'open') {
+        const request = await views.ask(viewer, opening.id, text)
+        const answered = request ? await services.requests.settled(opening.id, request.id) : null
+        return result(await load(subjectRef), [
+          { text: answered?.answer ?? `${slackText.requestFailed} ${link(opening)}` },
+        ])
+      }
+      if (isPeopleTeam(viewer)) {
         await views.ask(viewer, opening.id, text)
         const after = await load(subjectRef)
-        return result(
-          after,
-          opening.status === 'open' ? [{ text: slackText.lessonNoted }] : stateMessages(after),
-        )
+        return result(after, stateMessages(after))
       }
       return result(opening, [{ text: `${slackText.withApproval} ${link(opening)}` }])
     },

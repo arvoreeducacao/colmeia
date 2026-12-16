@@ -184,6 +184,7 @@ describe.skipIf(!testDatabaseUrl)('the funnel screens client against the API', (
     await h.call(people.manager, 'POST', `/openings/${openingId}/requests`, {
       text: 'Experiência com escolas pesa a favor',
     })
+    await h.recruiting.requests.idle()
     await h.apply(slug, candidate('Caio Nunes', 'caio@example.com'))
     await h.recruiting.screening.screenPending()
     const last = h.gateway.calls.filter((c) => c.feature === 'recruiting.screening').at(-1)?.prompt ?? ''

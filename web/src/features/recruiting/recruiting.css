@@ -2392,7 +2392,7 @@
   border-radius: var(--r-tag);
 }
 
-.rc-turn-who {
+.rc-req-who {
   font-weight: 600;
   overflow-wrap: anywhere;
 }
@@ -4960,4 +4960,44 @@
 
 .rc-mailbox-confirm {
   padding-left: 24px;
+}
+
+.rc-req-body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.rc-req-person {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  color: var(--ink);
+}
+
+.rc-req-who {
+  font-weight: 600;
+  color: var(--person);
+}
+
+.rc-req-ai {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: var(--r-control);
+  background: var(--ai-wash-2);
+  color: var(--ai);
+}
+
+.rc-req-mark {
+  margin-top: 2px;
+}
+
+.rc-req-failed {
+  font-size: 12.5px;
+  color: var(--st-risk-ink);
 }

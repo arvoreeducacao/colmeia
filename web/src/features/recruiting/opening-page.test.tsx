@@ -7,13 +7,17 @@ import {
   AgentRail,
   changedStages,
   exitsLine,
+  feedOf,
   firstName,
   freshActivity,
+  isWorking,
   liveStages,
   OpeningView,
+  retrying,
   splitByDay,
   withoutActivity,
   withoutDecision,
+  withRequest,
   workLine,
 } from './opening-page.js'
 
@@ -106,7 +110,14 @@ describe('opening page', () => {
     expect(changedStages(opening, after)).toEqual([opening.stages[0]?.id])
     const html = renderToStaticMarkup(
       <MemoryRouter>
-        <AgentRail opening={opening} now={now} fresh={[first.id]} onUndo={() => {}} onAsk={async () => {}} />
+        <AgentRail
+          opening={opening}
+          now={now}
+          fresh={[first.id]}
+          onUndo={() => {}}
+          onRetry={() => {}}
+          onAsk={async () => {}}
+        />
       </MemoryRouter>,
     )
     expect(html).toContain('class="rc-ev e-enter e-fresh"')
@@ -115,10 +126,31 @@ describe('opening page', () => {
   })
 
   it('shows calm empty states and an alert when an action fails', () => {
-    const html = render({ ...opening, decisions: [], activity: [] }, true)
+    const html = render({ ...opening, decisions: [], activity: [], requests: [] }, true)
     expect(html).toContain('Nada esperando você nesta vaga.')
     expect(html).toContain('A IA ainda não fez nada nesta vaga.')
     expect(html).toContain('role="alert">Não deu certo. Tente de novo.')
+  })
+
+  it('shows a request as the person line and the AI answer under it', () => {
+    const html = render()
+    expect(html).toContain('<b class="rc-req-who">Pedro</b> Tira quem mora fora do Rio')
+    expect(html).toMatch(
+      /<p class="rc-req-ai"><svg class="e-ai-mark rc-req-mark"[\s\S]*?<span>Anotei para a triagem: a partir da próxima inscrição, quem mora fora do Rio não passa.<\/span><\/p>/,
+    )
+    expect(html).toContain('aria-live="polite"')
+  })
+
+  it('shows the AI working on a request, and a plain error with a retry when the turn fails', () => {
+    const [request] = opening.requests
+    if (!request) throw new Error('expected an example request')
+    const working = render({ ...opening, requests: [{ ...request, status: 'working', answer: null }] })
+    expect(working).toContain('<span class="e-ai-shimmer">Lendo o pedido e a vaga</span>')
+    expect(working).not.toContain('Anotei para a triagem')
+    const failed = render({ ...opening, requests: [{ ...request, status: 'failed', answer: null }] })
+    expect(failed).toContain('Não consegui responder agora. O pedido continua aqui.')
+    expect(failed).toContain('aria-label="Tentar de novo: Tira quem mora fora do Rio"')
+    expect(failed).toContain('<b class="rc-req-who">Pedro</b> Tira quem mora fora do Rio')
   })
 
   it('hides the public page link when the opening is not published', () => {
@@ -145,6 +177,27 @@ describe('opening page helpers', () => {
     expect(withoutDecision(opening, decision.id).decisions).toHaveLength(opening.decisions.length - 1)
     expect(withoutActivity(opening, activity.id).activity.map((a) => a.id)).not.toContain(activity.id)
     expect(opening.decisions).toHaveLength(3)
+  })
+
+  it('mixes requests into the feed by time and follows a request until it is answered', () => {
+    const [request] = opening.requests
+    if (!request) throw new Error('expected an example request')
+    const feed = feedOf(opening)
+    expect(feed.map((item) => item.at)).toEqual([...feed.map((item) => item.at)].sort().reverse())
+    expect(feed.filter((item) => item.type === 'request')).toHaveLength(1)
+    const sent = {
+      ...request,
+      id: '00000000-0000-4000-8000-000000000999',
+      status: 'working' as const,
+      answer: null,
+    }
+    const asked = withRequest(opening, sent)
+    expect(asked.requests.map((r) => r.id)).toEqual([sent.id, request.id])
+    expect(isWorking(asked)).toBe(true)
+    expect(isWorking(opening)).toBe(false)
+    const answered = withRequest(asked, { ...sent, status: 'answered', answer: 'Pronto.' })
+    expect(freshActivity(asked, answered)).toEqual([sent.id])
+    expect(retrying(answered, sent.id).requests[0]?.status).toBe('working')
   })
 
   it('takes the first name for short labels', () => {
