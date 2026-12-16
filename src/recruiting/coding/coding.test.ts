@@ -5,6 +5,7 @@ import { candidate, createHarness, type Harness } from '../test-harness.js'
 import type { AgentClient, ExecResult, SandboxFile } from './agent.js'
 import { costOf, filterBetas, keyHash, lastUserText, outputAllowance } from './gateway.js'
 import { checksScore, evaluationPrompt, finalScore } from './grading.js'
+import { gatewayBaseUrl } from './service.js'
 import {
   agentToken,
   createEcsSandbox,
@@ -280,6 +281,11 @@ describe('coding interview helpers', () => {
     expect(sent[3]?.input).toMatchObject({ cluster: 'sandbox', task: 'arn:1', reason: 'done' })
   })
 
+  it('points the agent at the AI route with or without a path in the gateway address', () => {
+    expect(gatewayBaseUrl('http://app.internal:3128')).toBe('http://app.internal:3128/hooks/recruiting/sandbox')
+    expect(gatewayBaseUrl('http://app.internal:3128/sandbox/gateway/')).toBe('http://app.internal:3128/sandbox/gateway')
+  })
+
   it('derives a different agent token per attempt and per task', () => {
     const main = agentToken('s'.repeat(32), 'a', 'main')
     expect(main).not.toBe(agentToken('s'.repeat(32), 'a', 'sealed'))
@@ -455,7 +461,7 @@ describe.skipIf(!testDatabaseUrl)('the coding interview inside Enxame', () => {
       'SELECT spent_usd FROM recruiting_coding_sessions',
     )
     expect(Number(rows[0]?.spent_usd)).toBeCloseTo(0.006 + 0.015 + 0.003 + 0.03, 4)
-    const counted = await h.app.request('/sandbox/gateway/v1/messages/count_tokens', {
+    const counted = await h.app.request('/hooks/recruiting/sandbox/v1/messages/count_tokens', {
       method: 'POST',
       headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json' },
       body: JSON.stringify({ model: 'x', messages: [] }),

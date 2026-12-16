@@ -53,6 +53,11 @@ const baselineCommand = [
 const DIFF_COMMAND =
   'git add -A >/dev/null 2>&1; git diff --cached --stat enxame-start; echo; git diff --cached enxame-start'
 
+export function gatewayBaseUrl(gatewayUrl: string): string {
+  const url = new URL(gatewayUrl)
+  return url.pathname === '/' ? `${url.origin}/hooks/recruiting/sandbox` : gatewayUrl.replace(/\/+$/, '')
+}
+
 export type CodingDeps = {
   store: CodingStore
   trials: TrialStore
@@ -200,7 +205,7 @@ export class CodingService {
         role: 'main',
         env: {
           AGENT_TOKEN: agentToken(this.deps.agentSecret, session.id, 'main'),
-          ANTHROPIC_BASE_URL: network.gatewayUrl,
+          ANTHROPIC_BASE_URL: gatewayBaseUrl(network.gatewayUrl),
           ANTHROPIC_AUTH_TOKEN: key,
           HTTP_PROXY: network.proxyUrl,
           HTTPS_PROXY: network.proxyUrl,
