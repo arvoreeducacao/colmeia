@@ -4080,7 +4080,7 @@
   margin: 6px 0 0;
   padding: 16px;
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: var(--r-card);
 }
 
 .rc-coding-split-part {
@@ -4253,7 +4253,7 @@
 }
 
 .rc-review-notice.bad {
-  color: #b23a2b;
+  color: var(--st-risk);
 }
 
 .rc-review-notice-icon {
@@ -4293,7 +4293,7 @@
   height: clamp(220px, 32vw, 380px);
   min-width: 0;
   overflow: hidden;
-  border-radius: 10px;
+  border-radius: var(--r-card);
   background: #121314;
 }
 
@@ -4312,7 +4312,7 @@
 .rc-recording-bone .sk-bone {
   width: 100%;
   height: 100%;
-  border-radius: 10px;
+  border-radius: var(--r-card);
 }
 
 .rc-recording-speed {
@@ -4722,7 +4722,7 @@
   gap: 12px;
   padding: 16px;
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: var(--r-card);
   background: var(--card);
 }
 
@@ -4778,7 +4778,7 @@
   min-height: 44px;
   padding: 6px 8px;
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: var(--r-control);
   background: var(--card);
 }
 
@@ -4786,7 +4786,7 @@
   position: relative;
   z-index: 1;
   background: var(--sel);
-  box-shadow: 0 6px 18px rgb(28 29 34 / 12%);
+  box-shadow: var(--sh-pop);
 }
 
 .rc-plan-handle {
@@ -4796,7 +4796,7 @@
   justify-content: center;
   width: 36px;
   height: 36px;
-  border-radius: 6px;
+  border-radius: var(--r-tag);
   color: var(--muted);
   font-size: 18px;
   cursor: grab;
@@ -4889,7 +4889,7 @@
 
 .rc-plan-bone .sk-bone {
   height: 44px;
-  border-radius: 10px;
+  border-radius: var(--r-control);
 }
 
 .rc-trial-score {
