@@ -16,7 +16,7 @@ export const flowTriggers = ['request', 'application_hired'] as const
 export const flowTriggerSchema = z.enum(flowTriggers)
 export type FlowTrigger = z.infer<typeof flowTriggerSchema>
 
-export const flowAnchors = ['request', 'start_date'] as const
+export const flowAnchors = ['request', 'start_date', 'end_date'] as const
 export const flowAnchorSchema = z.enum(flowAnchors)
 export type FlowAnchor = z.infer<typeof flowAnchorSchema>
 
@@ -34,7 +34,7 @@ export type CollectedDocument = z.infer<typeof collectedDocumentSchema>
 export const meetingSchema = z.object({
   key: keySchema,
   title: z.string().trim().min(1).max(80),
-  day: z.number().int().min(0).max(365),
+  day: z.number().int().min(-120).max(365),
   time: timeSchema,
   minutes: z.number().int().min(10).max(240),
   with: z.enum(['people_team', 'leader']),
