@@ -267,6 +267,8 @@ export const proposalSchema = z.object({
   objective: z.string().nullable(),
   themes: z.array(proposedThemeSchema),
   closing: z.array(questionSchema),
+  teamIds: z.array(z.string()).nullable().default(null),
+  audienceReason: z.string().nullable().default(null),
   opensOn: calendarDate,
   closesOn: calendarDate,
   minGroupSize: z.number().int(),

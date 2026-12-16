@@ -218,6 +218,8 @@ export const climateMessages = {
     audience: {
       title: 'Quem responde e quando',
       who: 'Quem responde',
+      suggestedEveryone: 'Sugeriu a empresa toda: {reason}.',
+      suggestedSome: 'Sugeriu {names}: {reason}.',
       everyone: 'Empresa toda',
       some: 'Algumas áreas',
       people: { zero: 'nenhuma pessoa', one: '1 pessoa', other: '{count} pessoas' },

@@ -268,6 +268,42 @@ describe('climate screens', () => {
     expect(review).toContain('aria-current="step"')
   })
 
+  it('opens who answers with the AI suggestion and its reason, and writes the dates out', () => {
+    const org = { teams, headcount: 40 }
+    const state = stateOfProposal(
+      'Clima do semestre',
+      exampleProposal({ kind: null, objective: 'Clima do semestre' }),
+    )
+    const html = render(
+      <ClimateWizard
+        init={{ step: 'audience', state, surveyId: null, objective: '', work: { kind: 'idle' } }}
+        org={org}
+        today="2026-12-16"
+        suggestions={[]}
+      />,
+    )
+    expect(html).toContain('Sugeriu a empresa toda: a pesquisa é sobre liderança e time.')
+    expect(html).toContain('value="qui., 17 de dezembro"')
+    expect(html).not.toContain('Áreas que respondem')
+    expect(html).not.toContain('e-radio-mark')
+    const some = {
+      ...state,
+      everyone: false,
+      teamIds: [teams[0]?.id ?? ''],
+      audienceReason: 'o objetivo fala desse time',
+    }
+    const chosen = render(
+      <ClimateWizard
+        init={{ step: 'audience', state: some, surveyId: null, objective: '', work: { kind: 'idle' } }}
+        org={org}
+        today="2026-12-16"
+        suggestions={[]}
+      />,
+    )
+    expect(chosen).toContain(`Sugeriu ${teams[0]?.name}: o objetivo fala desse time.`)
+    expect(chosen).toContain('Áreas que respondem')
+  })
+
   it('shows a draft with its questions and the actions only to whoever manages it', () => {
     const draft = exampleSurvey(draftPulse.summary.id, fixtureSession)
     const html = render(<SurveyView survey={draft} teams={teams} onChanged={() => undefined} />)

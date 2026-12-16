@@ -20,6 +20,7 @@ export type WizardState = {
   groups: QuestionGroup[]
   everyone: boolean
   teamIds: string[]
+  audienceReason: string | null
   opensOn: string
   closesOn: string
 }
@@ -32,19 +33,16 @@ export function groupsOfProposal(proposal: SurveyProposal): QuestionGroup[] {
   return [...proposal.themes.filter((theme) => theme.questions.length > 0), ...closing]
 }
 
-export function stateOfProposal(
-  objective: string,
-  proposal: SurveyProposal,
-  previous?: WizardState,
-): WizardState {
+export function stateOfProposal(objective: string, proposal: SurveyProposal): WizardState {
   return {
     objective,
     kind: proposal.kind,
     kindReason: proposal.kindReason,
     name: proposal.name,
     groups: groupsOfProposal(proposal),
-    everyone: previous?.everyone ?? true,
-    teamIds: previous?.teamIds ?? [],
+    everyone: proposal.teamIds === null,
+    teamIds: proposal.teamIds ?? [],
+    audienceReason: proposal.audienceReason,
     opensOn: proposal.opensOn,
     closesOn: proposal.closesOn,
   }
@@ -74,6 +72,7 @@ export function stateOfSurvey(survey: SurveyDetail): WizardState {
     groups: groupsOfQuestions(survey.questions),
     everyone: survey.teamIds === null,
     teamIds: survey.teamIds ?? [],
+    audienceReason: null,
     opensOn: survey.opensOn,
     closesOn: survey.closesOn,
   }

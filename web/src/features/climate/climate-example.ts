@@ -495,6 +495,11 @@ export function exampleProposal(input: ProposalInput): SurveyProposal {
       questions,
     })),
     closing,
+    teamIds: null,
+    audienceReason:
+      kind === 'pulse'
+        ? 'a carga de trabalho pesa em todos os times no fim do ano'
+        : 'a pesquisa é sobre liderança e time',
     opensOn: '2026-12-17',
     closesOn: kind === 'pulse' ? '2026-12-21' : '2026-12-28',
     minGroupSize: MIN,

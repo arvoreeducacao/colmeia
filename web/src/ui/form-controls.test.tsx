@@ -139,6 +139,14 @@ describe('DatePicker', () => {
     expect(empty).toMatch(/class="e-form-value"[^>]*name="start" value=""/)
     expect(empty).toContain('aria-label="Abrir calendário"')
   })
+
+  it('writes the date out with the weekday when asked, and keeps the ISO value', () => {
+    const long = renderToStaticMarkup(
+      <DatePicker label="Abre em" name="opens" value="2026-12-17" display="long" />,
+    )
+    expect(long).toContain('value="qui., 17 de dezembro"')
+    expect(long).toMatch(/class="e-form-value"[^>]*name="opens" value="2026-12-17"/)
+  })
 })
 
 describe('DateRangePicker', () => {

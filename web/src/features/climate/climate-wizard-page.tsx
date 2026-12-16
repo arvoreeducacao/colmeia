@@ -15,6 +15,7 @@ import {
   X,
 } from '@phosphor-icons/react'
 import {
+  type CSSProperties,
   type FormEvent,
   type KeyboardEvent,
   type ReactNode,
@@ -142,6 +143,9 @@ function rich(
     return bold.includes(key) ? <b key={key}>{value}</b> : value
   })
 }
+
+const listNames = (names: readonly string[]) =>
+  new Intl.ListFormat('pt-BR', { style: 'long', type: 'conjunction' }).format(names)
 
 function countLine(groups: readonly QuestionGroup[]) {
   const count = questionsOf(groups).length
@@ -369,7 +373,7 @@ function QuestionRow({
     setEditing(null)
   }
   return (
-    <li className={busy ? 'cw-q is-busy' : 'cw-q'}>
+    <li className={busy ? 'cw-q is-busy' : 'cw-q'} style={{ '--n': number } as CSSProperties}>
       <span className="cw-q-n">{number}</span>
       {editing !== null ? (
         <form className="cw-q-edit" onSubmit={save}>
@@ -514,10 +518,11 @@ function QuestionsStep({
           <p className="cw-note">{text.questions.none}</p>
         ) : (
           <div className="cw-themes">
-            {state.groups.map((group) => (
+            {state.groups.map((group, index) => (
               <section
                 key={group.topic ?? 'closing'}
                 className="cw-theme"
+                style={{ '--i': index } as CSSProperties}
                 aria-label={group.topic ?? text.questions.closing}
               >
                 <header className="cw-theme-head">
@@ -601,15 +606,29 @@ function AudienceStep({
         <div className="cw-who">
           <RadioGroup
             label={text.audience.who}
+            look="plain"
+            className="cw-seg"
             options={[
               { value: 'everyone', label: text.audience.everyone },
               { value: 'some', label: text.audience.some },
             ]}
             value={state.everyone ? 'everyone' : 'some'}
-            onChange={(choice) => onChange({ everyone: choice === 'everyone' })}
+            onChange={(choice) => onChange({ everyone: choice === 'everyone', audienceReason: null })}
           />
           <span className="cw-count">{peopleLabel(people)}</span>
         </div>
+        {state.audienceReason ? (
+          <Reason>
+            {state.everyone
+              ? interpolate(text.audience.suggestedEveryone, { reason: state.audienceReason })
+              : interpolate(text.audience.suggestedSome, {
+                  names: listNames(
+                    org.teams.filter((team) => state.teamIds.includes(team.id)).map((team) => team.name),
+                  ),
+                  reason: state.audienceReason,
+                })}
+          </Reason>
+        ) : null}
         {state.everyone ? null : (
           <fieldset className="cw-teams">
             <legend className="e-label">{text.audience.teams}</legend>
@@ -655,11 +674,13 @@ function AudienceStep({
         <h3 className="cw-label">{text.audience.when}</h3>
         <div className="cw-dates">
           <DatePicker
+            display="long"
             label={text.audience.opensOn}
             value={state.opensOn}
             onChange={(value) => (value ? onChange({ opensOn: value }) : undefined)}
           />
           <DatePicker
+            display="long"
             label={text.audience.closesOn}
             value={state.closesOn}
             min={state.opensOn}
@@ -950,10 +971,8 @@ export function ClimateWizard({
     setStep('questions')
     try {
       const proposal = await proposeSurvey({ kind, objective: goal || null })
-      setState((current) => {
-        dirty.current = true
-        return stateOfProposal(goal, proposal, current ?? undefined)
-      })
+      dirty.current = true
+      setState(stateOfProposal(goal, proposal))
       setProposedFor(goal)
       setKindPicked(null)
       setWork({
@@ -1113,7 +1132,7 @@ export function ClimateWizard({
       <div className="cw-body">
         <StepRail current={step} state={state} onGo={go} people={people} />
         <section className="cw-pane">
-          <div className="cw-pane-body">
+          <div className="cw-pane-body" key={step}>
             {step === 'goal' ? (
               <GoalStep
                 objective={objective}
