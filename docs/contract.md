@@ -191,3 +191,11 @@ Every request to the people team (an opening, an admission, a promotion, time of
 - `/oauth/*` and `/.well-known/oauth-*` are the authorization server of MCP. The sign-in is the Google sign-in of the web, which returns to `/oauth/authorize` through `/auth/google/start?return_to=`.
 - The tables `mcp_clients` and `mcp_grants` belong to mcp.
 - The careers page format that the MCP tools and the zip upload follow is `docs/careers-pages.md`.
+
+## What learning offers
+
+- `/api/learning/*` runs behind `requireViewer`. A person reads their own tracks and lessons; `people_team` and `admin` read every track, create and change tracks and run their e-mails.
+- A track has ordered steps inside its units. A step is a lesson or an e-mail step. An e-mail step is a simulated phishing bait (from the bait templates, with the landing page and the outcomes) or a plain e-mail. The person who takes the track never sees its e-mail steps, and a track without lessons is not listed for them.
+- The e-mails of a track start only when a person of the people team starts them, and stop when that person pauses or finishes them. Each start is a row of `phishing_campaigns` with `track_id`; each e-mail to a person is a row of `phishing_sends` with the `step_id`, the `round` and the `kind` (`bait` or `plain`). Sending is off unless `PHISHING_SENDING_ENABLED` is `true`, and `PHISHING_SEND_ALLOWLIST` limits who receives.
+- `/public/phishing/:token` is the bait page without sign-in. It records `clicked`, `submitted` and `reported` in `phishing_outcomes`, and the screens show only totals, never a name.
+- The tables `learning_*` and `phishing_*` belong to learning. Every value is tier `general`.
