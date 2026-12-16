@@ -50,6 +50,7 @@ const slotDefinitions = {
   my_conversations: { group: 'me', icon: ChatsCircle },
   my_time_off: { group: 'me', icon: SunHorizon },
   my_tracks: { group: 'me', icon: Path },
+  my_reviews: { group: 'me', icon: Target },
   my_data: { group: 'me', icon: IdentificationCard },
   payslips: { group: 'me', icon: Receipt },
 } as const satisfies Record<string, { group: NavGroupId; icon: Icon }>

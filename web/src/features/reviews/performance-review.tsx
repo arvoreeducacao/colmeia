@@ -1,0 +1,394 @@
+import { useId, useState } from 'react'
+import { levels, type ReviewContent, type ReviewModel } from '../../../../src/reviews/performance/model.js'
+import { formatCalendarDate, interpolate, plural } from '../../i18n/format.js'
+import { Avatar } from '../../ui/avatar.js'
+import { Button } from '../../ui/button.js'
+import { HelpTip } from '../../ui/help-tip.js'
+import { RadioGroup } from '../../ui/radio-group.js'
+import { tenure } from '../people/format.js'
+import {
+  type Cell,
+  calibrateReview,
+  closeReview,
+  PerformanceRequestError,
+  type Review,
+  saveReview,
+  signReview,
+} from './performance-api.js'
+import { performanceMessages } from './performance-messages.js'
+import { EvidenceList, NineBox } from './performance-parts.js'
+
+const text = performanceMessages.review
+const levelText = performanceMessages.level
+
+export function startingContent(model: ReviewModel, review: Review): ReviewContent {
+  const source = review.content ?? review.suggestion
+  return {
+    criteria: model.criteria.map((criterion) => {
+      const found = source?.criteria.find((candidate) => candidate.key === criterion.key)
+      return { key: criterion.key, level: found?.level ?? null, text: found?.text ?? '' }
+    }),
+    strongest: source?.strongest ?? '',
+    toDevelop: source?.toDevelop ?? '',
+  }
+}
+
+export const missingLevels = (content: ReviewContent) =>
+  content.criteria.filter((criterion) => criterion.level === null).length
+
+export function requestError(error: unknown): string {
+  if (error instanceof PerformanceRequestError && error.code && error.code in text.failure) {
+    return text.failure[error.code as keyof typeof text.failure]
+  }
+  return text.failure.generic
+}
+
+const shortMoment = (value: string) => formatCalendarDate(value.slice(0, 10))
+
+function TextArea({
+  label,
+  value,
+  onChange,
+  readOnly,
+  rows = 3,
+  max,
+  hideLabel,
+}: {
+  label: string
+  value: string
+  onChange: (value: string) => void
+  readOnly: boolean
+  rows?: number
+  max: number
+  hideLabel?: boolean
+}) {
+  const id = useId()
+  if (readOnly) {
+    return (
+      <div className="pf-read">
+        <span className={hideLabel ? 'e-visually-hidden' : 'pf-label'}>{label}</span>
+        <p>{value || <span className="e-muted">{text.noLevel}</span>}</p>
+      </div>
+    )
+  }
+  return (
+    <div className="e-field">
+      <label className={hideLabel ? 'e-visually-hidden' : 'e-label'} htmlFor={id}>
+        {label}
+      </label>
+      <textarea
+        id={id}
+        className="pf-textarea"
+        rows={rows}
+        maxLength={max}
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+      />
+    </div>
+  )
+}
+
+function Person({ review, today }: { review: Review; today: string }) {
+  const person = review.person
+  if (!person) return null
+  const meta = [
+    [person.positionTitle, person.teamName].filter(Boolean).join(' em '),
+    person.startDate ? interpolate(text.tenure, { tenure: tenure(person.startDate, today) }) : null,
+  ]
+    .filter(Boolean)
+    .join(', ')
+  return (
+    <div className="pf-person">
+      <Avatar name={person.name} size="lg" />
+      <div>
+        <h2 className="e-h1 pf-person-name">{person.name}</h2>
+        {meta ? <p className="e-muted">{meta}</p> : null}
+      </div>
+    </div>
+  )
+}
+
+function Trail({ review }: { review: Review }) {
+  const lines = [
+    review.signedBy && review.signedAt
+      ? interpolate(text.signedBy, { name: review.signedBy.name, date: shortMoment(review.signedAt) })
+      : null,
+    review.calibratedBy && review.calibratedAt
+      ? interpolate(text.calibratedBy, {
+          name: review.calibratedBy.name,
+          date: shortMoment(review.calibratedAt),
+        })
+      : null,
+    review.closedAt ? interpolate(text.closedOn, { date: shortMoment(review.closedAt) }) : null,
+  ].filter(Boolean)
+  if (lines.length === 0) return null
+  return <p className="pp-note">{lines.join(' · ')}</p>
+}
+
+export function ReviewPanel({
+  review,
+  today,
+  onChanged,
+}: {
+  review: Review
+  today: string
+  onChanged: (review: Review) => void
+}) {
+  const model = review.cycle.model
+  const [content, setContent] = useState(() => startingContent(model, review))
+  const [dirty, setDirty] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [saved, setSaved] = useState(false)
+
+  const run = async (action: () => Promise<Review>) => {
+    setBusy(true)
+    setError(null)
+    setSaved(false)
+    try {
+      const next = await action()
+      onChanged(next)
+      return next
+    } catch (caught) {
+      setError(requestError(caught))
+      return null
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const change = (next: ReviewContent) => {
+    setContent(next)
+    setDirty(true)
+    setSaved(false)
+  }
+
+  const setCriterion = (key: string, patch: Partial<ReviewContent['criteria'][number]>) =>
+    change({
+      ...content,
+      criteria: content.criteria.map((criterion) =>
+        criterion.key === key ? { ...criterion, ...patch } : criterion,
+      ),
+    })
+
+  const save = async () => {
+    const next = await run(() => saveReview(review.id, content))
+    if (next) {
+      setDirty(false)
+      setSaved(true)
+    }
+  }
+
+  const sign = async () => {
+    if (dirty) {
+      const next = await run(() => saveReview(review.id, content))
+      if (!next) return
+      setDirty(false)
+    }
+    await run(() => signReview(review.id))
+  }
+
+  const missing = missingLevels(content)
+  const readOnly = !review.canEdit
+
+  if (review.status === 'excluded') {
+    return (
+      <div className="pf-review">
+        <Person review={review} today={today} />
+        <p className="pp-note">
+          {interpolate(text.excluded, {
+            reason: review.excludedReason
+              ? performanceMessages.excludedReason[review.excludedReason].toLowerCase()
+              : '',
+          })}
+        </p>
+      </div>
+    )
+  }
+
+  if (review.status === 'drafting') {
+    return (
+      <div className="pf-review">
+        <Person review={review} today={today} />
+        <p className="pf-drafting">
+          <span className="pf-swarm" aria-hidden="true">
+            <i />
+            <i />
+            <i />
+          </span>
+          {text.drafting}
+        </p>
+      </div>
+    )
+  }
+
+  return (
+    <div className="pf-review-wrap">
+      <div className="pf-review">
+        <Person review={review} today={today} />
+        {review.suggestion ? null : <p className="pp-note">{text.noDraft}</p>}
+        <h3 className="e-visually-hidden">{text.criteria}</h3>
+        <ol className="pf-criteria">
+          {model.criteria.map((criterion) => {
+            const value = content.criteria.find((candidate) => candidate.key === criterion.key)
+            const suggested = review.suggestion?.criteria.find((candidate) => candidate.key === criterion.key)
+            const differs = suggested?.level && value?.level && suggested.level !== value.level
+            const evidence = suggested?.evidence ?? []
+            return (
+              <li key={criterion.key} className="pf-criterion">
+                <div className="pf-criterion-head">
+                  <div>
+                    <h4 className="pf-criterion-name">
+                      {criterion.name}
+                      <HelpTip label={criterion.name} text={criterion.detail} />
+                    </h4>
+                    <span className="e-muted pf-criterion-meta">
+                      {performanceMessages.axis[criterion.axis]} · {plural(evidence.length, text.evidence)}
+                    </span>
+                  </div>
+                  <div className="pf-level">
+                    {readOnly ? (
+                      <span className="pf-level-tag">
+                        {value?.level ? levelText[value.level] : text.noLevel}
+                      </span>
+                    ) : (
+                      <RadioGroup
+                        label={interpolate(text.level, { criterion: criterion.name })}
+                        hideLabel
+                        look="pill"
+                        className="pf-levels"
+                        disabled={busy}
+                        value={value?.level ?? null}
+                        options={levels.map((level) => ({ value: level, label: levelText[level] }))}
+                        onChange={(level) => setCriterion(criterion.key, { level })}
+                      />
+                    )}
+                    {differs && suggested?.level ? (
+                      <span className="pf-ai-said">
+                        {interpolate(text.aiSuggested, { level: levelText[suggested.level] })}
+                      </span>
+                    ) : null}
+                  </div>
+                </div>
+                <TextArea
+                  label={interpolate(text.text, { criterion: criterion.name })}
+                  hideLabel
+                  value={value?.text ?? ''}
+                  readOnly={readOnly}
+                  max={1000}
+                  onChange={(next) => setCriterion(criterion.key, { text: next })}
+                />
+                {evidence.length > 0 ? (
+                  <section aria-label={interpolate(text.evidenceTitle, { criterion: criterion.name })}>
+                    <EvidenceList items={evidence} />
+                  </section>
+                ) : null}
+              </li>
+            )
+          })}
+        </ol>
+        <div className="pf-closing">
+          <TextArea
+            label={text.strongest}
+            value={content.strongest}
+            readOnly={readOnly}
+            max={600}
+            onChange={(next) => change({ ...content, strongest: next })}
+          />
+          <TextArea
+            label={text.toDevelop}
+            value={content.toDevelop}
+            readOnly={readOnly}
+            max={600}
+            onChange={(next) => change({ ...content, toDevelop: next })}
+          />
+        </div>
+        <Trail review={review} />
+        {error ? (
+          <p className="e-field-error" role="alert">
+            {error}
+          </p>
+        ) : null}
+        {review.canEdit || review.canSign ? (
+          <div className="pf-actions">
+            {review.canSign ? (
+              <Button variant="primary" disabled={busy || missing > 0} onClick={sign}>
+                {busy ? text.working : text.sign}
+              </Button>
+            ) : null}
+            {review.canEdit ? (
+              <Button disabled={busy || !dirty} onClick={save}>
+                {saved ? text.saved : text.save}
+              </Button>
+            ) : null}
+            <span className="pp-note" role="status">
+              {missing > 0 ? plural(missing, text.missingLevels) : text.signHint}
+            </span>
+          </div>
+        ) : null}
+      </div>
+      <aside className="pf-side">
+        <Calibration review={review} onChanged={onChanged} />
+      </aside>
+    </div>
+  )
+}
+
+function Calibration({ review, onChanged }: { review: Review; onChanged: (review: Review) => void }) {
+  const t = performanceMessages.nineBox
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const act = async (action: () => Promise<Review>) => {
+    setBusy(true)
+    setError(null)
+    try {
+      onChanged(await action())
+    } catch (caught) {
+      setError(requestError(caught))
+    } finally {
+      setBusy(false)
+    }
+  }
+  const pick = review.canCalibrate ? (cell: Cell) => act(() => calibrateReview(review.id, cell)) : undefined
+  const cycle = review.cycle
+  return (
+    <>
+      <NineBox
+        proposed={review.placement.proposed}
+        calibrated={review.placement.calibrated}
+        onPick={pick}
+        disabled={busy}
+      />
+      {error ? (
+        <p className="e-field-error" role="alert">
+          {error}
+        </p>
+      ) : null}
+      {review.canClose ? (
+        <div className="pf-side-actions">
+          <Button variant="primary" disabled={busy} onClick={() => act(() => closeReview(review.id))}>
+            {t.close}
+          </Button>
+          <p className="pp-note">{t.closeHint}</p>
+        </div>
+      ) : null}
+      <section className="pf-dates" aria-label={t.dates}>
+        <h3 className="pf-side-h">{t.dates}</h3>
+        <dl>
+          <div>
+            <dt>{performanceMessages.cycle.steps.calibration}</dt>
+            <dd className="e-num">{formatCalendarDate(cycle.calibrationOn)}</dd>
+          </div>
+          <div>
+            <dt>{performanceMessages.cycle.steps.conversations}</dt>
+            <dd className="e-num">
+              {interpolate(performanceMessages.cycle.steps.until, {
+                date: formatCalendarDate(cycle.conversationsBy),
+              })}
+            </dd>
+          </div>
+        </dl>
+      </section>
+    </>
+  )
+}
