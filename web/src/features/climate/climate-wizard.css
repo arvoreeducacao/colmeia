@@ -604,53 +604,8 @@
 .cw-who {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-end;
+  align-items: center;
   gap: 8px 16px;
-}
-
-.cw-seg.e-radios {
-  display: inline-grid;
-  grid-template-columns: auto auto;
-  gap: 8px 0;
-}
-
-.cw-seg .e-radios-label {
-  grid-column: 1 / -1;
-}
-
-.cw-seg .e-toggle {
-  min-height: 34px;
-  padding: 0 14px;
-  border: 1px solid var(--line-2);
-  background: var(--line-2);
-  color: var(--muted);
-  font-weight: 520;
-}
-
-.cw-seg .e-toggle:first-of-type {
-  border-radius: var(--r) 0 0 var(--r);
-  padding-left: 14px;
-}
-
-.cw-seg .e-toggle:last-of-type {
-  border-radius: 0 var(--r) var(--r) 0;
-}
-
-.cw-seg .e-toggle.is-on {
-  background: var(--card);
-  color: var(--ink);
-  box-shadow:
-    inset 0 0 0 1px var(--line),
-    var(--sh-xs);
-  border-radius: var(--r);
-}
-
-.cw-seg .e-toggle:hover:not(.is-on) {
-  color: var(--ink);
-}
-
-.cw-count {
-  padding-bottom: 7px;
 }
 
 .cw-count,

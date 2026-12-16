@@ -36,9 +36,9 @@ import { pageTitle } from '../../shell/page-header.js'
 import { useAutoGrow } from '../../ui/auto-grow.js'
 import { Button } from '../../ui/button.js'
 import { Checkbox } from '../../ui/checkbox.js'
+import { ChoiceGroup } from '../../ui/choice-group.js'
 import { DatePicker } from '../../ui/date-picker.js'
 import { EmptyState } from '../../ui/empty-state.js'
-import { RadioGroup } from '../../ui/radio-group.js'
 import { ResourceView } from '../../ui/resource-view.js'
 import { AiMark } from './ai-mark.js'
 import {
@@ -603,14 +603,15 @@ function AudienceStep({
     <div className="cw-view">
       <h2 className="cw-h1">{text.audience.title}</h2>
       <div className="cw-field">
+        <span className="cw-label" aria-hidden="true">
+          {text.audience.who}
+        </span>
         <div className="cw-who">
-          <RadioGroup
+          <ChoiceGroup
             label={text.audience.who}
-            look="plain"
-            className="cw-seg"
-            options={[
-              { value: 'everyone', label: text.audience.everyone },
-              { value: 'some', label: text.audience.some },
+            choices={[
+              { id: 'everyone', label: text.audience.everyone },
+              { id: 'some', label: text.audience.some },
             ]}
             value={state.everyone ? 'everyone' : 'some'}
             onChange={(choice) => onChange({ everyone: choice === 'everyone', audienceReason: null })}
