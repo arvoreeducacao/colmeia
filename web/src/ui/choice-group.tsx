@@ -11,6 +11,7 @@ export function ChoiceGroup<Id extends string>({
   onChange,
   look = 'seg',
   className,
+  countsLoading = false,
 }: {
   label: string
   choices: readonly Choice<Id>[]
@@ -18,6 +19,7 @@ export function ChoiceGroup<Id extends string>({
   onChange: (id: Id) => void
   look?: ChoiceLook
   className?: string
+  countsLoading?: boolean
 }) {
   const base = look === 'tabs' ? 'e-tabs' : 'e-seg'
   return (
@@ -38,7 +40,9 @@ export function ChoiceGroup<Id extends string>({
           className={choice.id === value ? 'on' : undefined}
         >
           {choice.label}
-          {choice.count === undefined ? null : (
+          {countsLoading ? (
+            <i className="sk-bone e-choice-count-bone" aria-hidden="true" />
+          ) : choice.count === undefined ? null : (
             <b className="e-num">{choice.count.toLocaleString('pt-BR')}</b>
           )}
         </ToggleGroup.Item>

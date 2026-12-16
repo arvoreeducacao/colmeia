@@ -2556,6 +2556,7 @@
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
+  padding-left: 24px;
 }
 
 .rc-mailbox-prompt {
@@ -3000,8 +3001,40 @@
 .rc-diff-path {
   flex: 1 1 auto;
   min-width: 0;
-  overflow-wrap: anywhere;
   font-size: 12.5px;
+}
+
+.rc-path-part {
+  white-space: nowrap;
+}
+
+.rc-path-part.long {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.rc-diff-facts {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+}
+
+@media (max-width: 560px) {
+  .rc-diff-head {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    row-gap: 4px;
+  }
+
+  .rc-diff-head > .e-btn {
+    grid-row: 1;
+    grid-column: 2;
+  }
+
+  .rc-diff-facts {
+    grid-column: 1;
+  }
 }
 
 .rc-diff-count {
@@ -4771,4 +4804,38 @@
 .rc-trial-score-of {
   color: var(--muted);
   font-size: 12.5px;
+}
+
+@media (min-width: 1081px) {
+  .rc-openings {
+    table-layout: fixed;
+  }
+
+  .rc-openings th:nth-child(1) {
+    width: 27%;
+  }
+
+  .rc-openings th:nth-child(2) {
+    width: 15%;
+  }
+
+  .rc-openings th:nth-child(3) {
+    width: 17%;
+  }
+
+  .rc-openings th:nth-child(4) {
+    width: 14%;
+  }
+
+  .rc-openings th:nth-child(5) {
+    width: 11%;
+  }
+
+  .rc-openings th:nth-child(6) {
+    width: 16%;
+  }
+}
+
+.rc-mailbox-confirm {
+  padding-left: 24px;
 }

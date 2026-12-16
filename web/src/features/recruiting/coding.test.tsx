@@ -143,7 +143,10 @@ describe('coding attempts view', () => {
     expect(html).toContain('<b>42</b> <span class="rc-coding-stat-of">de 60 min</span>')
     expect(html).toContain('<b>US$ 2,14</b> <span class="rc-coding-stat-of">de US$ 5,00</span>')
     expect(html).toContain('<b>2</b> <span class="rc-coding-stat-of">de 3</span>')
-    expect(html).toContain('<code class="rc-diff-path">src/stock.ts</code>')
+    expect(html).toContain(
+      '<code class="rc-diff-path"><span class="rc-path-part">src/</span><wbr/><span class="rc-path-part">stock.ts</span></code>',
+    )
+    expect(html).toContain('<span class="rc-path-part">stock-order.test.ts</span>')
     expect(html).toContain('arquivo novo')
     expect(html).toContain('+8 −1')
     expect(html).toContain('Ordena por data dentro do cálculo')
