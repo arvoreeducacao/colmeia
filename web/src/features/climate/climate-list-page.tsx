@@ -73,11 +73,23 @@ function OpenSurvey({ survey }: { survey: SurveySummary }) {
   )
 }
 
-function SurveyRow({ survey }: { survey: SurveySummary }) {
-  const period = interpolate(climateMessages.period, {
-    start: formatCalendarDate(survey.opensOn),
-    end: formatCalendarDate(survey.closesOn),
+export function listDate(value: string, thisYear = new Date().getFullYear()): string {
+  const year = Number(value.slice(0, 4))
+  return year === thisYear ? formatCalendarDate(value) : `${formatCalendarDate(value)} de ${year}`
+}
+
+export function listPeriod(opensOn: string, closesOn: string, thisYear = new Date().getFullYear()): string {
+  const sameYear = opensOn.slice(0, 4) === closesOn.slice(0, 4)
+  return interpolate(climateMessages.period, {
+    start: sameYear
+      ? formatCalendarDate(opensOn)
+      : `${formatCalendarDate(opensOn)} de ${opensOn.slice(0, 4)}`,
+    end: listDate(closesOn, thisYear),
   })
+}
+
+function SurveyRow({ survey }: { survey: SurveySummary }) {
+  const period = listPeriod(survey.opensOn, survey.closesOn)
   return (
     <li>
       <Link className="cl-row" to={`/climate/surveys/${survey.id}`}>
@@ -88,7 +100,7 @@ function SurveyRow({ survey }: { survey: SurveySummary }) {
         <span className="e-muted">{describe(survey)}</span>
         <span className="e-muted cl-row-end">
           {survey.status === 'draft'
-            ? interpolate(text.opensOn, { date: formatCalendarDate(survey.opensOn) })
+            ? interpolate(text.opensOn, { date: listDate(survey.opensOn) })
             : `${period} · ${interpolate(text.share, { percent: shareOf(survey.counts.answered, survey.counts.invited) })}`}
         </span>
       </Link>
