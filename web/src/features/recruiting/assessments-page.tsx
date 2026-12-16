@@ -1,4 +1,4 @@
-import { ChartBar, Exam, Phone, Question, TerminalWindow, Wrench, X } from '@phosphor-icons/react'
+import { ChartBar, Exam, Phone, Question, TerminalWindow, Wrench } from '@phosphor-icons/react'
 import { type ComponentType, useCallback, useMemo, useState } from 'react'
 import { ApiError } from '../../api/fetch-json.js'
 import { plural } from '../../i18n/format.js'
@@ -7,6 +7,7 @@ import { PageHeader } from '../../shell/page-header.js'
 import { AiMarkIcon } from '../../ui/ai.js'
 import { byNumber, byText, DataTable, dataColumns } from '../../ui/data-table.js'
 import { EmptyState } from '../../ui/empty-state.js'
+import { FilterBar } from '../../ui/filter-bar.js'
 import { matches } from '../../ui/listbox.js'
 import { SearchField, SearchFieldBone } from '../../ui/search-field.js'
 import { Select } from '../../ui/select.js'
@@ -157,8 +158,13 @@ function AssessmentsToolbar({
 }) {
   const filtering = filter.query.trim() !== '' || filter.kind !== null
   return (
-    <fieldset className="e-toolbar rc-assessments-toolbar">
-      <legend className="e-visually-hidden">{text.filters.label}</legend>
+    <FilterBar
+      label={text.filters.label}
+      count={plural(count, text.filters.count)}
+      filtering={filtering}
+      onClear={() => onFilter(noAssessmentFilter)}
+      className="rc-assessments-toolbar"
+    >
       <SearchField
         label={text.filters.search}
         value={filter.query}
@@ -178,16 +184,7 @@ function AssessmentsToolbar({
           onFilter({ ...filter, kind: kind === '' ? null : (kind as AssessmentRow['kind']) })
         }
       />
-      {filtering ? (
-        <button type="button" className="e-toolbar-clear" onClick={() => onFilter(noAssessmentFilter)}>
-          <X aria-hidden="true" />
-          {text.filters.clear}
-        </button>
-      ) : null}
-      <span className="e-toolbar-count e-num" role="status">
-        {plural(count, text.filters.count)}
-      </span>
-    </fieldset>
+    </FilterBar>
   )
 }
 
