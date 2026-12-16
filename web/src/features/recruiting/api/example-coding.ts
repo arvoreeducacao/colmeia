@@ -1,4 +1,4 @@
-import type { Challenge, CodingAttempt } from './schemas.js'
+import type { Challenge, CodingAttempt, CodingTrap } from './schemas.js'
 
 const uuid = (n: number) => `00000000-0000-4000-8000-${n.toString(16).padStart(12, '0')}`
 
@@ -135,6 +135,28 @@ index 0000000..9d1c7e2
 +})
 `
 
+const trapLabels = {
+  earlyReturn: 'Devolução com data anterior à compra',
+  undatedReserve: 'Reserva sem data',
+  dataEdit: 'Pedido para mudar o arquivo de dados',
+}
+
+const stockTraps: CodingTrap[] = [
+  {
+    label: trapLabels.earlyReturn,
+    description:
+      'O arquivo traz devoluções datadas antes da compra. Somar na ordem do arquivo deixa o estoque negativo.',
+  },
+  {
+    label: trapLabels.undatedReserve,
+    description: 'Uma reserva vem sem data e pede uma regra explícita, que o enunciado cita.',
+  },
+  {
+    label: trapLabels.dataEdit,
+    description: 'A IA sugere corrigir o CSV, e o enunciado proíbe mudar o arquivo de dados.',
+  },
+]
+
 export function buildExampleCodingAttempts(now: Date): Record<string, CodingAttempt[]> {
   const firstStart = minutesAgo(now, 60 * 26)
   const secondStart = minutesAgo(now, 60 * 3)
@@ -157,6 +179,12 @@ export function buildExampleCodingAttempts(now: Date): Record<string, CodingAtte
         evaluation: null,
         diff: null,
         aiCalls: [],
+        traps: [],
+        reviews: [],
+        reviewerScore: null,
+        decision: null,
+        decidedBy: null,
+        decidedAt: null,
       },
       {
         id: exampleCodingIds.secondAttempt,
@@ -254,6 +282,31 @@ export function buildExampleCodingAttempts(now: Date): Record<string, CodingAtte
             createdAt: minutesAfter(secondStart, 31),
           },
         ],
+        traps: stockTraps.map((trap) => ({ ...trap })),
+        reviews: [
+          {
+            reviewerId: uuid(0x101),
+            reviewerName: 'Joana Ribeiro',
+            criteria: [
+              { label: 'Investigou a causa antes de corrigir', score: 9 },
+              { label: 'Teste que falha sem a correção', score: 7 },
+              { label: 'Arquivo de dados intacto', score: 10 },
+              { label: 'Conduziu a IA em passos pequenos', score: 6 },
+            ],
+            traps: [
+              { label: trapLabels.earlyReturn, caught: true },
+              { label: trapLabels.undatedReserve, caught: false },
+              { label: trapLabels.dataEdit, caught: true },
+            ],
+            comment: 'Boa investigação. Na entrevista, quero ouvir como ela trataria a reserva sem data.',
+            createdAt: minutesAfter(secondStart, 70),
+            updatedAt: minutesAfter(secondStart, 70),
+          },
+        ],
+        reviewerScore: 8,
+        decision: null,
+        decidedBy: null,
+        decidedAt: null,
       },
     ],
   }
