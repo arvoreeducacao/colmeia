@@ -60,13 +60,23 @@ function StepRow({
 }) {
   if (step.kind === 'email') {
     const Icon = step.email.type === 'bait' ? Fish : EnvelopeSimple
+    const detail = emailStepTitle(step, board?.scenarios)
+    const title = step.title.trim()
+    const blocked = step.email.type === 'plain' && board !== null && !board.sending.plainReady
     return (
       <li className="lr-lesson lr-step-email">
         <Icon aria-hidden="true" className="lr-lesson-icon" />
-        <span className="lr-lesson-title">{emailStepTitle(step, board?.scenarios)}</span>
+        <span className="lr-lesson-title">
+          {title || detail}
+          {title ? <small className="lr-step-detail">{detail}</small> : null}
+        </span>
         <span className="lr-kind">{emailMessages.steps[step.email.type]}</span>
-        <span className="lr-cases">
-          {track.emails ? emailTiming(track, step.id, track.emails.plan) : null}
+        <span className={blocked ? 'lr-cases lr-step-blocked' : 'lr-cases'}>
+          {blocked
+            ? emailMessages.steps.noSender
+            : track.emails
+              ? emailTiming(track, step.id, track.emails.plan)
+              : null}
         </span>
       </li>
     )

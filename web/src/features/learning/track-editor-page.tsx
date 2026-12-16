@@ -1,4 +1,13 @@
-import { ArrowDown, ArrowUp, EnvelopeSimple, Fish, LockSimple, Plus, Trash } from '@phosphor-icons/react'
+import {
+  ArrowDown,
+  ArrowUp,
+  EnvelopeSimple,
+  Fish,
+  LockSimple,
+  PaperPlaneTilt,
+  Plus,
+  Trash,
+} from '@phosphor-icons/react'
 import { type ReactNode, useCallback, useId, useState } from 'react'
 import { useNavigate, useParams } from 'react-router'
 import { useResource } from '../../api/use-resource.js'
@@ -174,7 +183,7 @@ function AudienceField({
   }
   return (
     <fieldset className="pe-fieldset" disabled={disabled}>
-      <legend className="pe-sr">{text.rows.audience.label}</legend>
+      <legend className="e-visually-hidden">{text.rows.audience.label}</legend>
       <RadioGroup
         label={text.rows.audience.label}
         hideLabel
@@ -239,7 +248,8 @@ function TestButton({ scenarioKey }: { scenarioKey: string }) {
   }
   return (
     <span className="pe-test">
-      <Button size="sm" variant="quiet" disabled={busy} onClick={() => void test()}>
+      <Button size="sm" disabled={busy} onClick={() => void test()}>
+        <PaperPlaneTilt aria-hidden="true" />
         {busy ? text.step.testing : text.step.test}
       </Button>
       {note ? (
@@ -594,6 +604,11 @@ export function TrackEditor({
             {busy ? text.saving : settings ? text.save : text.create}
           </Button>
         </div>
+        {problem ? (
+          <p className="ph-error pe-head-error" role="alert">
+            {problem}
+          </p>
+        ) : null}
       </div>
       {locked ? (
         <p className="ph-sending" role="status">
@@ -685,7 +700,7 @@ export function TrackEditor({
             </Row>
             <Row label={text.rows.days.label} hint={text.rows.days.hint}>
               <fieldset className="pe-fieldset" disabled={locked}>
-                <legend className="pe-sr">{text.rows.days.label}</legend>
+                <legend className="e-visually-hidden">{text.rows.days.label}</legend>
                 <div className="pe-seg pe-week">
                   {weekOrder.map((day) => (
                     <Checkbox
@@ -760,11 +775,6 @@ export function TrackEditor({
       {emails.length > 0 ? (
         <p className="pe-summary" aria-live="polite">
           {planSummary(plan, emails.length, hasLessons)}
-        </p>
-      ) : null}
-      {problem ? (
-        <p className="ph-error" role="alert">
-          {problem}
         </p>
       ) : null}
     </form>

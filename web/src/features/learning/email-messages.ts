@@ -6,7 +6,7 @@ export const emailMessages = {
   loadError: 'Não conseguimos carregar a trilha.',
   failure: { text: 'Confira a conexão e tente de novo.', retry: 'Tentar de novo' },
   sending: {
-    off: 'O envio está desligado no servidor. Os e-mails da trilha rodam, mas só ficam registrados.',
+    off: 'O envio está desligado no servidor: os e-mails desta trilha ficam só registrados e não chegam a ninguém.',
     testOnly: 'O envio vale só para a lista de teste do servidor.',
     on: 'Os e-mails saem de verdade para quem está na trilha.',
   },
@@ -16,7 +16,9 @@ export const emailMessages = {
     first: 'sai em até {days} dias',
     next: 'sai {days} dias depois do anterior',
     afterLessons: 'sai quando a pessoa termina as lições antes dele',
+    noSender: 'não sai: falta o remetente',
     baitTitle: 'Isca: {names}',
+    baitPending: 'Isca',
     plainTitle: 'E-mail: {subject}',
   },
   panel: {
@@ -34,9 +36,13 @@ export const emailMessages = {
       submitted: 'Digitaram a senha',
       reported: 'Reportaram',
     },
+    logged: 'Registrados',
     actions: { start: 'Iniciar envios', pause: 'Pausar', resume: 'Retomar', finish: 'Encerrar' },
     confirmStart: '{summary} Iniciar os envios agora?',
     confirmYes: 'Sim, iniciar',
+    confirmFinish:
+      'Encerrar os envios desta rodada? Os e-mails que ainda não saíram são cancelados e a próxima rodada não começa. Não dá para desfazer.',
+    confirmFinishYes: 'Sim, encerrar',
     confirmNo: 'Agora não',
     failed: {
       no_audience: 'Ninguém para receber: confira se há pessoas ativas com e-mail no público da trilha.',
@@ -73,7 +79,7 @@ export const emailMessages = {
       required: { label: 'Obrigatória', hint: 'A trilha aparece primeiro para quem precisa fazer.' },
       steps: {
         label: 'Passos',
-        hint: 'Os passos seguem esta ordem. Quem faz a trilha não vê os e-mails.',
+        hint: 'Os passos seguem esta ordem. Os e-mails chegam na caixa de entrada e não aparecem na trilha.',
       },
       window: {
         label: 'Prazo do primeiro e-mail',
@@ -125,8 +131,8 @@ export const emailMessages = {
       subject: 'Assunto',
       body: 'Texto',
       bodyHint:
-        'Deixe uma linha em branco entre os parágrafos. O e-mail começa com "Olá" e o nome da pessoa.',
-      noSender: 'O servidor ainda não tem remetente para e-mails simples. Este passo não sai até ele ter.',
+        'Deixe uma linha em branco entre os parágrafos. O e-mail começa com “Olá” e o nome da pessoa.',
+      noSender: 'Este passo só sai quando o servidor tiver um remetente para e-mails simples.',
       limit: 'Uma trilha tem no máximo {count} e-mails.',
       test: 'Mandar um teste para mim',
       testing: 'Mandando',

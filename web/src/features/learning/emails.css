@@ -18,6 +18,10 @@
   color: var(--ink-2);
 }
 
+.ph-sending-off svg {
+  color: var(--st-risk);
+}
+
 .ph-sending svg {
   flex: none;
   margin-top: 2px;
@@ -212,6 +216,11 @@
   gap: 10px;
 }
 
+.pe-head-error {
+  flex-basis: 100%;
+  margin: 0;
+}
+
 .pe-title {
   display: flex;
   flex-direction: column;
@@ -341,15 +350,6 @@
   padding: 0;
   border: none;
   min-width: 0;
-}
-
-.pe-sr {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
 }
 
 .pe-seg {
@@ -557,7 +557,11 @@
 
   .pe-scenario {
     grid-template-columns: minmax(0, 1fr);
-    gap: 2px;
+    gap: 6px;
+  }
+
+  .pe-test {
+    padding-left: 26px;
   }
 
   .pe-week .e-pill {
