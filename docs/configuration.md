@@ -17,7 +17,7 @@ Every setting comes from an environment variable. Secrets never go in the reposi
 | `AI_GATEWAY_BASE_URL` | no | `https://ai-gateway.vercel.sh` | Address of the AI gateway (Anthropic Messages API compatible) |
 | `AI_MODEL` | no | `anthropic/claude-opus-5.5` | Model the agents call through the gateway |
 | `AI_VOICE_MODEL` | no | `anthropic/claude-haiku-5.5` | Fast model that speaks as the customer in the simulated sales call |
-| `ROLE_GRANTS` | no | none | Comma separated `email:role` pairs granted at sign-in, for example the first people team members |
+| `ROLE_GRANTS` | no | none | Comma separated `email:role` pairs granted at sign-in, for example the first people team members. Leave `listening_recipient` out: the people team sets recipients in Colmeia, and a grant here comes back at every sign-in |
 | `WHATSAPP_CLOUD_TOKEN` | yes for WhatsApp | none | WhatsApp Cloud API token of the business account that owns the recruiting number |
 | `WHATSAPP_CLOUD_PHONE_NUMBER_ID` | yes for WhatsApp | none | Id of the recruiting number; webhooks for other numbers are ignored |
 | `WHATSAPP_CLOUD_APP_SECRET` | yes for WhatsApp | none | App secret that signs the webhooks (`X-Hub-Signature-256`) |

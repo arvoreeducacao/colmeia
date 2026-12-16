@@ -1,0 +1,413 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { AgentActionLog } from '../agents/actions.js'
+import { createFakeGateway } from '../agents/fake-gateway.js'
+import { SessionStore } from '../auth/sessions.js'
+import type { Config } from '../config.js'
+import { people } from '../core/fixtures.js'
+import { CoreStore } from '../core/store.js'
+import type { Person } from '../core/types.js'
+import type { Pool } from '../db/pool.js'
+import { openTestDatabase, testDatabaseUrl } from '../db/test-database.js'
+import { createTestVault } from '../security/testing.js'
+import { createApp } from '../server/app.js'
+import { SlackDoor } from '../slack/door.js'
+import { SlackThreads } from '../slack/threads.js'
+import type { SlackMessage, SlackWebApi } from '../slack/web-api.js'
+import { createListeningModule, type ListeningModule } from './index.js'
+import { findCodes } from './model.js'
+
+const config: Config = {
+  port: 3000,
+  baseUrl: 'https://people.example.com',
+  sessionSecret: 'a'.repeat(32),
+  google: {
+    clientId: 'client-id',
+    clientSecret: 'client-secret',
+    allowedDomains: ['example.com'],
+    callbackPath: '/auth/google/callback',
+  },
+  roleGrants: {},
+}
+
+const renato = '00000000-0000-4000-8000-0000000000c1'
+
+const person = (id: string, name: string, leaderId: string | null): Person => ({
+  id,
+  name,
+  preferredName: null,
+  workEmail: `${name.toLowerCase()}@example.com`,
+  positionId: null,
+  teamId: null,
+  leaderId,
+  status: 'active',
+  startDate: '2025-01-06',
+  endDate: null,
+})
+
+const codesOf = (text: string) => {
+  const protocol = /Protocolo[^A-Z0-9]*([A-Z0-9]{4}-[A-Z0-9]{4})/.exec(text)?.[1]
+  const key = /[Cc]have[^A-Z0-9]*([A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4})/.exec(text)?.[1]
+  if (!protocol || !key) throw new Error(`no protocol in ${text}`)
+  return { protocol, key }
+}
+
+describe('listening codes', () => {
+  it('finds the key, the protocol and the rest of a message in any order and case', () => {
+    const groups = ['WXYZ', '2345', '6789', 'KMNP']
+    expect(findCodes(`abcd-efgh ${groups.join('-').toLowerCase()} e mais isto`)).toEqual({
+      protocol: 'ABCD-EFGH',
+      key: groups.join('-'),
+      rest: 'e mais isto',
+    })
+    expect(findCodes('meu relato ABCD-EFGH')).toEqual({
+      protocol: 'ABCD-EFGH',
+      key: null,
+      rest: 'meu relato',
+    })
+    expect(findCodes('nada aqui')).toEqual({ protocol: null, key: null, rest: 'nada aqui' })
+  })
+})
+
+describe.skipIf(!testDatabaseUrl)('the listening channel', () => {
+  let pool: Pool
+  let close: () => Promise<void>
+  let app: ReturnType<typeof createApp>
+  let listening: ListeningModule
+  let sessions: SessionStore
+  let door: SlackDoor
+  let clock = new Date('2027-03-01T12:00:00Z')
+  const gateway = createFakeGateway()
+  const notices: { userId: string; text: string }[] = []
+  const posted: { channel: string; threadTs: string | null; message: SlackMessage }[] = []
+  const updated: { ts: string; message: SlackMessage }[] = []
+  let anonymous = { protocol: '', key: '' }
+  let reportId = ''
+
+  const call = async (as: string, method: string, path: string, body?: unknown) => {
+    const response = await app.request(path, {
+      method,
+      headers: {
+        cookie: `colmeia_session=${(await sessions.create(as)).token}`,
+        'content-type': 'application/json',
+      },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    })
+    return { status: response.status, body: await response.json() }
+  }
+
+  const form = async (path: string, fields: [string, string][]) => {
+    const response = await app.request(path, {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams(fields).toString(),
+    })
+    return { status: response.status, html: await response.text(), headers: response.headers }
+  }
+
+  const noticesTo = (name: string) => notices.filter((notice) => notice.userId === `U-${name}@example.com`)
+  const dm = (user: string, ts: string, text: string, threadTs?: string) =>
+    door.handleEvent({
+      type: 'message',
+      channel_type: 'im',
+      channel: `D-${user}`,
+      user,
+      ts,
+      text,
+      ...(threadTs ? { thread_ts: threadTs } : {}),
+    })
+  const click = (user: string, ts: string, threadTs: string, value: unknown) =>
+    door.handleInteraction({
+      type: 'block_actions',
+      user: { id: user },
+      channel: { id: `D-${user}` },
+      message: { ts, thread_ts: threadTs },
+      actions: [{ value: JSON.stringify(value) }],
+    })
+  const lastPosted = () => posted.at(-1)?.message.text ?? ''
+
+  beforeAll(async () => {
+    const db = await openTestDatabase()
+    pool = db.pool
+    close = db.close
+    const vault = await createTestVault(pool)
+    const core = new CoreStore(pool, vault)
+    sessions = new SessionStore(pool, () => clock.getTime())
+    await core.upsertPerson(person(people.ceo, 'Ana', null))
+    await core.upsertPerson(person(people.manager, 'Marcos', people.ceo))
+    await core.upsertPerson(person(people.analyst, 'Bruna', people.manager))
+    await core.upsertPerson(person(people.peopleTeam, 'Lia', people.ceo))
+    await core.upsertPerson(person(people.recipient, 'Rita', people.ceo))
+    await core.upsertPerson(person(renato, 'Renato', people.ceo))
+    await core.upsertPerson(person(people.admin, 'Otto', people.ceo))
+    await sessions.grantRole(people.peopleTeam, 'people_team')
+    await sessions.grantRole(people.admin, 'admin')
+    const threads = new SlackThreads(pool)
+    listening = createListeningModule({
+      pool,
+      core,
+      vault,
+      roles: sessions,
+      slack: {
+        direct: {
+          userByEmail: async (email) => `U-${email}`,
+          direct: async (userId, message) => {
+            notices.push({ userId, text: message.text })
+            return { channel: `D-${userId}`, ts: String(notices.length) }
+          },
+        },
+        threads,
+      },
+      baseUrl: config.baseUrl,
+      now: () => clock,
+      timeZone: 'America/Sao_Paulo',
+    })
+    const api: SlackWebApi = {
+      async post(channel, threadTs, message) {
+        posted.push({ channel, threadTs, message })
+        return { ts: `9${posted.length}.000` }
+      },
+      async update(_channel, ts, message) {
+        updated.push({ ts, message })
+      },
+      async userEmail(userId) {
+        return { U_BRUNA: 'bruna@example.com', U_MARCOS: 'marcos@example.com' }[userId] ?? null
+      },
+    }
+    door = new SlackDoor({
+      api,
+      threads,
+      gateway,
+      actions: new AgentActionLog(pool),
+      viewerByEmail: async (email) => {
+        const id = { 'bruna@example.com': people.analyst, 'marcos@example.com': people.manager }[email]
+        return id ? sessions.viewerOf(id) : undefined
+      },
+      handlers: [listening.slackHandler()],
+      signInUrl: config.baseUrl,
+    })
+    app = createApp({ config, core, sessions, listening })
+  })
+
+  afterAll(async () => {
+    listening.service.stopCleaner()
+    await close()
+  })
+
+  it('takes no report while nobody receives them', async () => {
+    const page = await app.request('/public/listening')
+    expect(await page.text()).toContain('ainda não tem quem receba os relatos')
+    await dm('U_BRUNA', '10.000', 'Quero fazer uma denúncia')
+    expect(lastPosted()).toBe(
+      'O canal de escuta ainda não tem quem receba os relatos. Procure o time de Gente.',
+    )
+    expect((await pool.query('SELECT * FROM flow_slack_threads')).rows).toEqual([])
+  })
+
+  it('lets only the people team set who receives, and tells the recipients of every change', async () => {
+    expect((await call(people.analyst, 'GET', '/api/listening/recipients')).status).toBe(403)
+    expect((await call(people.analyst, 'PUT', `/api/listening/recipients/${people.recipient}`)).status).toBe(
+      403,
+    )
+    await call(people.peopleTeam, 'PUT', `/api/listening/recipients/${people.recipient}`)
+    const added = await call(people.peopleTeam, 'PUT', `/api/listening/recipients/${renato}`)
+    expect(added.body.recipients.map((r: { name: string }) => r.name)).toEqual(['Renato', 'Rita'])
+    expect(noticesTo('rita').map((notice) => notice.text)).toEqual([
+      `Você passou a receber os relatos do canal de escuta. Cada relato novo chega aqui como aviso, sem o conteúdo: <${config.baseUrl}/listening|abrir na Colmeia>.`,
+      'Renato passou a receber os relatos do canal de escuta.',
+    ])
+    const seen = await call(people.recipient, 'GET', '/api/listening/recipients')
+    expect(seen.body).toMatchObject({ canManage: false })
+    expect(seen.body.changes).toHaveLength(2)
+    expect(seen.body.changes[0]).toMatchObject({ change: 'added', changedBy: { id: people.peopleTeam } })
+  })
+
+  it('takes an anonymous report on the page without sign-in and gives a protocol and a key once', async () => {
+    const page = await app.request('/public/listening')
+    const html = await page.text()
+    expect(html).toContain('Só Renato e Rita leem os relatos')
+    expect(page.headers.get('cache-control')).toBe('no-store')
+    expect(page.headers.get('content-security-policy')).toContain("default-src 'none'")
+    const both = await form('/public/listening', [
+      ['text', 'Algo aconteceu.'],
+      ['exclude', renato],
+      ['exclude', people.recipient],
+    ])
+    expect(both.status).toBe(400)
+    expect(both.html).toContain('Deixe pelo menos uma pessoa para ler o relato.')
+    const sent = await form('/public/listening', [
+      ['text', 'Na reunião de segunda, <b>um comentário</b> constrangeu a equipe.'],
+      ['exclude', renato],
+    ])
+    expect(sent.status).toBe(201)
+    const codes = [...sent.html.matchAll(/class="code">([^<]+)</g)].map((match) => match[1])
+    anonymous = { protocol: codes[0] ?? '', key: codes[1] ?? '' }
+    expect(anonymous.protocol).toMatch(/^[A-Z2-9]{4}-[A-Z2-9]{4}$/)
+    expect(anonymous.key).toMatch(/^[A-Z2-9]{4}(-[A-Z2-9]{4}){3}$/)
+    const { rows } = await pool.query('SELECT * FROM listening_reports')
+    expect(rows).toHaveLength(1)
+    reportId = rows[0]?.id
+    expect(rows[0]).toMatchObject({ identified: false, reporter: null, channel: 'web', status: 'received' })
+    expect(rows[0]?.content).toMatch(/^enx1\./)
+    expect(rows[0]?.access_hash).not.toContain(anonymous.key)
+    expect(rows[0]?.excluded).toHaveLength(1)
+    expect(rows[0]?.excluded[0]).not.toBe(renato)
+    expect(Object.keys(rows[0] ?? {})).not.toContain('created_at')
+    expect(noticesTo('rita').at(-1)?.text).toBe(
+      `Chegou um relato novo no canal de escuta, protocolo *${anonymous.protocol}*: <${config.baseUrl}/listening/reports/${reportId}|abrir na Colmeia>.`,
+    )
+    expect(noticesTo('renato').some((notice) => notice.text.includes(anonymous.protocol))).toBe(false)
+  })
+
+  it('shows the report only to recipients it was not hidden from, and audits every opening', async () => {
+    expect((await call(people.recipient, 'GET', '/api/listening/reports')).body).toMatchObject([
+      { id: reportId, protocol: anonymous.protocol, channel: 'web', identified: false, status: 'received' },
+    ])
+    expect((await call(renato, 'GET', '/api/listening/reports')).body).toEqual([])
+    for (const id of [people.peopleTeam, people.admin, people.ceo])
+      expect((await call(id, 'GET', '/api/listening/reports')).status).toBe(403)
+    const opened = await call(people.recipient, 'GET', `/api/listening/reports/${reportId}`)
+    expect(opened.body).toMatchObject({
+      reporter: null,
+      content: 'Na reunião de segunda, <b>um comentário</b> constrangeu a equipe.',
+      messages: [],
+    })
+    expect(opened.body.openings).toContainEqual(
+      expect.objectContaining({ person: { id: people.recipient, name: 'Rita' }, allowed: true }),
+    )
+    for (const id of [renato, people.admin, people.peopleTeam])
+      expect((await call(id, 'GET', `/api/listening/reports/${reportId}`)).status).toBe(403)
+    const { rows } = await pool.query(
+      "SELECT viewer_id FROM read_audit WHERE subject_kind = 'report' AND allowed = false ORDER BY viewer_id",
+    )
+    expect(rows.map((row) => row.viewer_id)).toEqual([renato, people.admin, people.peopleTeam].sort())
+  })
+
+  it('lets a recipient answer and the reporter read it and write back with the protocol and the key', async () => {
+    const answered = await call(people.recipient, 'POST', `/api/listening/reports/${reportId}/messages`, {
+      text: 'Obrigada. Pode dizer em que horário foi?',
+    })
+    expect(answered.status).toBe(201)
+    expect(answered.body.status).toBe('in_review')
+    const wrong = await form('/public/listening/follow', [
+      ['protocol', anonymous.protocol],
+      ['key', 'AAAA-BBBB-CCCC-DDDD'],
+    ])
+    expect(wrong.status).toBe(404)
+    const follow = await form('/public/listening/follow', [
+      ['protocol', anonymous.protocol.toLowerCase()],
+      ['key', anonymous.key],
+    ])
+    expect(follow.html).toContain('Pode dizer em que horário foi?')
+    expect(follow.html).toContain('&lt;b&gt;um comentário&lt;/b&gt;')
+    const more = await form('/public/listening/follow/messages', [
+      ['protocol', anonymous.protocol],
+      ['key', anonymous.key],
+      ['text', 'Foi por volta das dez.'],
+    ])
+    expect(more.html).toContain('Mensagem enviada.')
+    expect(more.html).toContain('Foi por volta das dez.')
+    expect(noticesTo('rita').at(-1)?.text).toContain(
+      `Chegou uma mensagem nova no relato *${anonymous.protocol}*`,
+    )
+    const closed = await call(people.recipient, 'POST', `/api/listening/reports/${reportId}/status`, {
+      status: 'closed',
+    })
+    expect(closed.body.status).toBe('closed')
+    expect(closed.body.messages.map((m: { author: string }) => m.author)).toEqual(['recipient', 'reporter'])
+  })
+
+  it('takes a report in Slack and forgets the conversation once it is sent anonymously', async () => {
+    await dm('U_BRUNA', '20.000', 'Quero fazer uma denúncia sobre o que ouvi no almoço.')
+    expect(gateway.calls).toHaveLength(0)
+    const intro = posted.at(-1)
+    expect(intro?.threadTs).toBe('20.000')
+    expect(intro?.message.text).toContain('só Renato e Rita leem')
+    expect(JSON.stringify(intro?.message.blocks)).toContain('Não mostrar para Renato')
+    const { rows: linked } = await pool.query('SELECT subject_ref, person_id FROM flow_slack_threads')
+    expect(linked).toHaveLength(1)
+    const ref = linked[0]?.subject_ref as string
+    await dm('U_BRUNA', '21.000', 'Foi na terça, perto do café.', '20.000')
+    expect(lastPosted()).toBe('Anotei. Pode escrever mais ou escolher como enviar.')
+    await dm('U_BRUNA', '22.000', 'E havia mais duas pessoas.')
+    expect(lastPosted()).toBe('Anotei. Pode escrever mais ou escolher como enviar.')
+    await click('U_BRUNA', '92.000', '20.000', { ref, choice: `exclude:${renato}` })
+    expect(JSON.stringify(updated.at(-1)?.message.blocks)).toContain('Mostrar para Renato')
+    await click('U_BRUNA', '92.000', '20.000', { ref, choice: 'anonymous' })
+    expect(updated.at(-1)?.message.text).toBe('Relato enviado.')
+    expect(lastPosted()).toContain('Relato enviado sem o seu nome.')
+    const codes = codesOf(lastPosted())
+    await click('U_BRUNA', '92.000', '20.000', { ref, choice: 'anonymous' })
+    expect((await pool.query("SELECT * FROM listening_reports WHERE channel = 'slack'")).rows).toHaveLength(1)
+    expect((await pool.query('SELECT * FROM flow_slack_threads')).rows).toEqual([])
+    expect((await pool.query('SELECT * FROM listening_intakes')).rows).toEqual([])
+    const report = (await call(people.recipient, 'GET', '/api/listening/reports')).body.find(
+      (item: { protocol: string }) => item.protocol === codes.protocol,
+    )
+    expect(report).toMatchObject({ channel: 'slack', identified: false })
+    const opened = await call(people.recipient, 'GET', `/api/listening/reports/${report.id}`)
+    expect(opened.body.reporter).toBeNull()
+    expect(opened.body.content).toBe(
+      'Quero fazer uma denúncia sobre o que ouvi no almoço.\n\nFoi na terça, perto do café.\n\nE havia mais duas pessoas.',
+    )
+    expect((await call(renato, 'GET', `/api/listening/reports/${report.id}`)).status).toBe(403)
+    await dm('U_MARCOS', '30.000', `${codes.protocol} ${codes.key} Quero acrescentar que foi às 13h.`)
+    expect(lastPosted()).toContain('Acrescentei a sua mensagem ao relato.')
+    expect((await pool.query('SELECT * FROM flow_slack_threads')).rows).toEqual([])
+    const { rows: actions } = await pool.query('SELECT subject_ref FROM agent_actions')
+    expect(actions).toEqual([])
+  })
+
+  it('keeps the name when the person chooses it and tells them when there is an answer', async () => {
+    await dm('U_BRUNA', '40.000', 'Preciso de ajuda do canal de escuta: fui cobrada fora do horário.')
+    const { rows } = await pool.query('SELECT subject_ref FROM flow_slack_threads')
+    const ref = rows[0]?.subject_ref as string
+    await click('U_BRUNA', '95.000', '40.000', { ref, choice: 'identified' })
+    expect(lastPosted()).toContain('Relato enviado com o seu nome.')
+    const { protocol } = codesOf(lastPosted())
+    const report = (await call(people.recipient, 'GET', '/api/listening/reports')).body.find(
+      (item: { protocol: string }) => item.protocol === protocol,
+    )
+    const opened = await call(renato, 'GET', `/api/listening/reports/${report.id}`)
+    expect(opened.body).toMatchObject({ identified: true, reporter: { id: people.analyst, name: 'Bruna' } })
+    await call(renato, 'POST', `/api/listening/reports/${report.id}/messages`, {
+      text: 'Vamos conversar amanhã?',
+    })
+    expect(noticesTo('bruna').at(-1)?.text).toBe(
+      `Há uma resposta no seu relato *${protocol}*. Para ler, me mande o protocolo.`,
+    )
+    await dm('U_BRUNA', '41.000', protocol)
+    expect(lastPosted()).toContain('Vamos conversar amanhã?')
+    await dm('U_MARCOS', '42.000', protocol)
+    expect(lastPosted()).toBe('Não achei um relato com esse protocolo e essa chave.')
+  })
+
+  it('logs a report the AI recognized without the person who wrote it', async () => {
+    gateway.answer('slack.request_kind', { kind: 'report' })
+    await dm('U_MARCOS', '50.000', 'Preciso contar uma situação que me incomodou com um colega')
+    expect(lastPosted()).toContain('Este é o canal de escuta.')
+    const { rows } = await pool.query(
+      "SELECT subject_ref, output FROM agent_actions WHERE action = 'request_kind'",
+    )
+    expect(rows).toEqual([{ subject_ref: 'slack:listening', output: { kind: 'report' } }])
+    const { rows: linked } = await pool.query('SELECT subject_ref FROM flow_slack_threads')
+    await click('U_MARCOS', '97.000', '50.000', { ref: linked[0]?.subject_ref, choice: 'cancel' })
+    expect(updated.at(-1)?.message.text).toBe('Cancelado. Nada foi enviado nem guardado.')
+    expect((await pool.query('SELECT * FROM listening_intakes')).rows).toEqual([])
+    expect((await pool.query('SELECT * FROM flow_slack_threads')).rows).toEqual([])
+  })
+
+  it('drops drafts left for a week', async () => {
+    await dm('U_MARCOS', '60.000', 'Quero fazer uma denúncia')
+    expect(await listening.service.dropStaleIntakes()).toBe(0)
+    clock = new Date('2027-03-09T12:00:00Z')
+    expect(await listening.service.dropStaleIntakes()).toBe(1)
+    expect((await pool.query('SELECT * FROM flow_slack_threads')).rows).toEqual([])
+  })
+
+  it('stops sending reports to a recipient the people team removed', async () => {
+    const removed = await call(people.peopleTeam, 'DELETE', `/api/listening/recipients/${renato}`)
+    expect(removed.body.recipients.map((r: { name: string }) => r.name)).toEqual(['Rita'])
+    expect(noticesTo('renato').at(-1)?.text).toBe('Você deixou de receber os relatos do canal de escuta.')
+    expect((await call(renato, 'GET', '/api/listening/reports')).status).toBe(403)
+  })
+})

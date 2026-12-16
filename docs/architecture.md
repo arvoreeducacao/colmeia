@@ -57,7 +57,7 @@ The policy lives in one function, `canRead` in `src/core/policy.ts`, with tests 
 - Each decryption of a value writes a row to the read audit: who, whose data, which field, for which screen or agent call.
 - Data keys are reused for a few minutes per tier, so a screen with many values does not call the key service for each one.
 - A value that must be found (a candidate e-mail or phone) also gets a blind index, an HMAC with a key that is itself sealed, so lookups never need the plain value in the database.
-- The `listening` key is usable only on behalf of the designated recipients, so not even an administrator of the system reads the reports.
+- The `listening` key opens a report only for the designated recipients and for whoever holds its protocol and key, so not even an administrator of the system reads the reports.
 
 ### Aggregates first
 

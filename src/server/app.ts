@@ -14,6 +14,7 @@ import type { ConversationsModule } from '../conversations/index.js'
 import type { CoreStore } from '../core/store.js'
 import type { FlowsModule } from '../flows/index.js'
 import type { LearningModule } from '../learning/index.js'
+import type { ListeningModule } from '../listening/index.js'
 import { createMcpRoutes, type OAuthStore } from '../mcp/index.js'
 import type { OrgModule } from '../org/module.js'
 import type { PeopleImportRoutes } from '../people-import/routes.js'
@@ -46,6 +47,7 @@ export type AppDeps = {
   mcp?: { store: OAuthStore }
   reviews?: ReviewsModule
   pulse?: PulseModule
+  listening?: ListeningModule
   fetch?: typeof fetch
   now?: () => number
 }
@@ -65,6 +67,7 @@ function apiRoutes({
   conversations,
   reviews,
   pulse,
+  listening,
 }: AppDeps): Hono<AuthEnv> {
   const api = new Hono<AuthEnv>()
   api.use('*', requireViewer(sessions))
@@ -86,6 +89,7 @@ function apiRoutes({
   if (conversations) api.route('/conversations', conversations.routes)
   if (reviews) api.route('/reviews', reviews.routes)
   if (pulse) api.route('/pulse', pulse.routes)
+  if (listening) api.route('/listening', listening.routes)
   return api
 }
 
@@ -105,6 +109,7 @@ export function createApp(deps?: AppDeps): Hono {
     if (deps.careers?.reviewAlerts) app.route('/hooks/careers/reviews', deps.careers.reviewAlerts)
     if (deps.learning) app.route('/public/phishing', deps.learning.publicRoutes)
     if (deps.admission) app.route('/public/admission', deps.admission.publicRoutes)
+    if (deps.listening) app.route('/public/listening', deps.listening.publicRoutes)
     if (deps.conversations?.hookRoutes) app.route('/hooks/conversations', deps.conversations.hookRoutes)
     const api = apiRoutes(deps)
     const secret = deps.config.sessionSecret
