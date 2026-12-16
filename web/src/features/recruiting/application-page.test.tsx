@@ -140,7 +140,7 @@ describe('application page', () => {
 
   it('opens the calls first, with score, checks and criteria', () => {
     const html = render()
-    expect(html).toContain('aria-pressed="true">Ligação</button>')
+    expect(html).toMatch(/aria-checked="true"[^>]*>Ligação<\/button>/)
     expect(html).toContain('Diretora que pede desconto')
     expect(html).toContain('<span class="e-visually-hidden">nota </span>8,6')
     expect(html).toContain('6:40')
@@ -173,7 +173,7 @@ describe('application page', () => {
 
   it('shows the AI test with the final answer and the conversation with the AI', () => {
     const html = render(marina, { initialEvidence: 'assessment' })
-    expect(html).toContain('aria-pressed="true">Prova de IA</button>')
+    expect(html).toMatch(/aria-checked="true"[^>]*>Prova de IA<\/button>/)
     expect(html).toContain('Mensagem para escola que sumiu')
     expect(html).toContain('Resposta final')
     expect(html).toContain('Oi, Sônia! Sei que o orçamento de 2027 ainda está fechando.')
@@ -182,7 +182,7 @@ describe('application page', () => {
 
   it('shows the conversation with who wrote each message and when', () => {
     const html = render(marina, { initialEvidence: 'messages' })
-    expect(html).toContain('aria-pressed="true">WhatsApp</button>')
+    expect(html).toMatch(/aria-checked="true"[^>]*>WhatsApp<\/button>/)
     expect(html).toContain('IA, por Joana · <time')
     expect(html).toContain('Marina · <time')
     expect(html).toContain('>50 min</time>')

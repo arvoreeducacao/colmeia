@@ -37,7 +37,7 @@ describe('openings list', () => {
   it('shows the status tabs with counts and the four numbers', () => {
     const html = render()
     expect(html).toContain('<h1>Vagas</h1>')
-    expect(html).toMatch(/aria-pressed="true">Abertas<b class="e-num">4<\/b>/)
+    expect(html).toMatch(/aria-checked="true"[^>]*>Abertas<b class="e-num">4<\/b>/)
     expect(html).toContain('Fechadas<b class="e-num">23</b>')
     expect(html).toContain('vagas abertas</dt><dd class="rc-kpi-value e-num">4</dd>')
     expect(html).toContain('18 <small class="rc-kpi-unit">dias</small>')
@@ -122,7 +122,7 @@ describe('openings loading', () => {
       </MemoryRouter>,
     )
     expect(html).toContain('<h1>Vagas</h1>')
-    expect(html).toMatch(/aria-pressed="true">Rascunho<\/button>/)
+    expect(html).toMatch(/aria-checked="true"[^>]*>Rascunho<\/button>/)
     expect(html).toContain('>Abertas</button>')
     expect(html).toContain('>Fechadas</button>')
     expect(html.match(/rc-kpi-value-bone/g)).toHaveLength(4)
@@ -164,7 +164,7 @@ describe('openings loading', () => {
 
   it('keeps the previous openings on screen while the next tab loads', () => {
     const html = render({ status: 'draft', busy: true })
-    expect(html).toMatch(/aria-pressed="true">Rascunho<b class="e-num">1<\/b>/)
+    expect(html).toMatch(/aria-checked="true"[^>]*>Rascunho<b class="e-num">1<\/b>/)
     expect(html).toContain('<div class="e-body e-busy" aria-busy="true"><table class="e-tbl rc-openings">')
     expect(html).toContain('SDR Júnior')
     expect(html).toContain('<span class="e-busy-bar" aria-hidden="true"></span>')

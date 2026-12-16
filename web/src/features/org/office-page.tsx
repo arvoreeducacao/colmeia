@@ -8,6 +8,7 @@ import { useSession } from '../../session/session-context.js'
 import { PageHeader } from '../../shell/page-header.js'
 import { Avatar } from '../../ui/avatar.js'
 import { ButtonLink } from '../../ui/button.js'
+import { ChoiceGroup } from '../../ui/choice-group.js'
 import { EmptyState } from '../../ui/empty-state.js'
 import { ResourceView } from '../../ui/resource-view.js'
 import { DeskCard, FreeDesks, MyDeskSummary, MyDeskToast } from './desk-card.js'
@@ -178,23 +179,15 @@ export function OfficeContent({
         actions={
           <>
             {map.floors.length > 1 ? (
-              <fieldset className="e-seg">
-                <legend className="e-visually-hidden">{text.floors}</legend>
-                {map.floors.map((option) => (
-                  <button
-                    key={option.id}
-                    type="button"
-                    className={option.id === floor.id ? 'on' : undefined}
-                    aria-pressed={option.id === floor.id}
-                    onClick={() => {
-                      setFloorId(option.id)
-                      setSelection(null)
-                    }}
-                  >
-                    {option.name}
-                  </button>
-                ))}
-              </fieldset>
+              <ChoiceGroup
+                label={text.floors}
+                choices={map.floors.map((option) => ({ id: option.id, label: option.name }))}
+                value={floor.id}
+                onChange={(id) => {
+                  setFloorId(id)
+                  setSelection(null)
+                }}
+              />
             ) : null}
             {canEdit ? <EditPlanLink /> : null}
           </>

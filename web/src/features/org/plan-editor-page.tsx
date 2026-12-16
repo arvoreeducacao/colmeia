@@ -18,6 +18,7 @@ import { interpolate } from '../../i18n/format.js'
 import { useSession } from '../../session/session-context.js'
 import { PageHeader } from '../../shell/page-header.js'
 import { Button, ButtonLink } from '../../ui/button.js'
+import { ChoiceGroup } from '../../ui/choice-group.js'
 import { EmptyState } from '../../ui/empty-state.js'
 import { ResourceView } from '../../ui/resource-view.js'
 import { loadPeople } from '../people/load.js'
@@ -26,7 +27,6 @@ import { canEditPlan } from './plan-access.js'
 import { loadOfficePlan, type SaveOutcome, saveOfficePlan } from './plan-api.js'
 import { type Autosaver, createAutosaver, type SaveFailure, type SaveState } from './plan-autosave.js'
 import { type CanvasActions, canvasLabel, type EditorSelection, PlanCanvas } from './plan-canvas.js'
-import { PlanViewport } from './plan-viewport.js'
 import {
   addDeskAt,
   addFloor,
@@ -70,6 +70,7 @@ import {
 } from './plan-history.js'
 import { type InspectorActions, PlanInspector } from './plan-inspector.js'
 import { PeoplePanel } from './plan-people.js'
+import { PlanViewport } from './plan-viewport.js'
 
 const text = messages.planEditor
 
@@ -459,23 +460,15 @@ export function PlanEditor({
       <div className={preview ? 'office plan-editor is-preview' : 'office plan-editor'}>
         <div className="office-main">
           <div className="pln-floors">
-            <fieldset className="e-seg">
-              <legend className="e-visually-hidden">{text.floors}</legend>
-              {plan.floors.map((option) => (
-                <button
-                  key={option.id}
-                  type="button"
-                  className={option.id === floor.id ? 'on' : undefined}
-                  aria-pressed={option.id === floor.id}
-                  onClick={() => {
-                    setFloorId(option.id)
-                    setSelection({ kind: 'floor' })
-                  }}
-                >
-                  {option.name}
-                </button>
-              ))}
-            </fieldset>
+            <ChoiceGroup
+              label={text.floors}
+              choices={plan.floors.map((option) => ({ id: option.id, label: option.name }))}
+              value={floor.id}
+              onChange={(id) => {
+                setFloorId(id)
+                setSelection({ kind: 'floor' })
+              }}
+            />
             {preview ? (
               <p className="pln-hint">{text.previewHint}</p>
             ) : (
@@ -499,20 +492,13 @@ export function PlanEditor({
         </div>
         {preview ? null : (
           <aside className="office-side pln-side">
-            <fieldset className="e-seg pln-tabs">
-              <legend className="e-visually-hidden">{text.sidebar.details}</legend>
-              {(['details', 'people'] as const).map((option) => (
-                <button
-                  key={option}
-                  type="button"
-                  className={tab === option ? 'on' : undefined}
-                  aria-pressed={tab === option}
-                  onClick={() => setTab(option)}
-                >
-                  {text.sidebar[option]}
-                </button>
-              ))}
-            </fieldset>
+            <ChoiceGroup
+              label={text.sidebar.details}
+              className="pln-tabs"
+              choices={(['details', 'people'] as const).map((id) => ({ id, label: text.sidebar[id] }))}
+              value={tab}
+              onChange={setTab}
+            />
             {tab === 'people' ? (
               <PeoplePanel
                 plan={plan}

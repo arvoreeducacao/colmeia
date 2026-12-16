@@ -30,7 +30,7 @@ describe('Button', () => {
 })
 
 describe('FilterTabs', () => {
-  it('marks the selected tab as pressed and formats counts', () => {
+  it('is a named single choice that marks the selected tab and formats counts', () => {
     const html = renderToStaticMarkup(
       <FilterTabs
         label="Filtrar pessoas"
@@ -42,9 +42,9 @@ describe('FilterTabs', () => {
         onChange={() => undefined}
       />,
     )
-    expect(html).toContain('<legend class="e-visually-hidden">Filtrar pessoas</legend>')
-    expect(html).toContain('aria-pressed="false">Ativas<b class="e-num">1.420</b>')
-    expect(html).toContain('class="on" aria-pressed="true">Afastadas')
+    expect(html).toMatch(/role="radiogroup" aria-label="Filtrar pessoas" class="e-tabs"/)
+    expect(html).toMatch(/aria-checked="false"[^>]*>Ativas<b class="e-num">1\.420<\/b>/)
+    expect(html).toMatch(/aria-checked="true"[^>]*>Afastadas/)
   })
 })
 
@@ -53,7 +53,9 @@ describe('HelpTip', () => {
     const html = renderToStaticMarkup(<HelpTip label="Como contamos" text="Saídas dividido pela média" />)
     const describedBy = /aria-describedby="([^"]+)"/.exec(html)?.[1]
     expect(describedBy).toBeTruthy()
-    expect(html).toContain(`role="tooltip" id="${describedBy}"`)
+    expect(html).toContain(
+      `<span id="${describedBy}" class="e-visually-hidden">Saídas dividido pela média</span>`,
+    )
     expect(html).toContain('aria-label="Como contamos"')
   })
 })

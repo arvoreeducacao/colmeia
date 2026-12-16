@@ -1,0 +1,48 @@
+import { ToggleGroup } from 'radix-ui'
+
+export type Choice<Id extends string> = { id: Id; label: string; count?: number }
+
+export type ChoiceLook = 'tabs' | 'seg'
+
+export function ChoiceGroup<Id extends string>({
+  label,
+  choices,
+  value,
+  onChange,
+  look = 'seg',
+  className,
+}: {
+  label: string
+  choices: readonly Choice<Id>[]
+  value: Id
+  onChange: (id: Id) => void
+  look?: ChoiceLook
+  className?: string
+}) {
+  const base = look === 'tabs' ? 'e-tabs' : 'e-seg'
+  return (
+    <ToggleGroup.Root
+      type="single"
+      aria-label={label}
+      className={className ? `${base} ${className}` : base}
+      value={value}
+      onValueChange={(next) => {
+        const choice = choices.find((item) => item.id === next)
+        if (choice) onChange(choice.id)
+      }}
+    >
+      {choices.map((choice) => (
+        <ToggleGroup.Item
+          key={choice.id}
+          value={choice.id}
+          className={choice.id === value ? 'on' : undefined}
+        >
+          {choice.label}
+          {choice.count === undefined ? null : (
+            <b className="e-num">{choice.count.toLocaleString('pt-BR')}</b>
+          )}
+        </ToggleGroup.Item>
+      ))}
+    </ToggleGroup.Root>
+  )
+}

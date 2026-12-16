@@ -13,6 +13,7 @@ import { interpolate, plural } from '../../i18n/format.js'
 import { PageHeader } from '../../shell/page-header.js'
 import { Avatar } from '../../ui/avatar.js'
 import { Button } from '../../ui/button.js'
+import { ChoiceGroup } from '../../ui/choice-group.js'
 import { ResourceView } from '../../ui/resource-view.js'
 import { Select } from '../../ui/select.js'
 import {
@@ -403,20 +404,12 @@ export function Packages({ board, onChanged }: { board: AccessBoard; onChanged: 
 
 export function ViewSwitch({ view, onChange }: { view: View; onChange: (view: View) => void }) {
   return (
-    <fieldset className="e-seg">
-      <legend className="e-visually-hidden">{messages.views.label}</legend>
-      {(['people', 'systems'] as const).map((option) => (
-        <button
-          key={option}
-          type="button"
-          className={option === view ? 'on' : undefined}
-          aria-pressed={option === view}
-          onClick={() => onChange(option)}
-        >
-          {messages.views[option]}
-        </button>
-      ))}
-    </fieldset>
+    <ChoiceGroup
+      label={messages.views.label}
+      choices={(['people', 'systems'] as const).map((id) => ({ id, label: messages.views[id] }))}
+      value={view}
+      onChange={onChange}
+    />
   )
 }
 

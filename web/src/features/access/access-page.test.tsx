@@ -20,7 +20,7 @@ describe('access page', () => {
     const html = renderSignedIn('/access', peopleTeam, [feature])
     expect(html).toContain('<h1>Acessos</h1>')
     expect(html).toContain('href="/access"')
-    expect(html).toContain('class="on" aria-pressed="true">Por pessoa</button>')
+    expect(html).toMatch(/aria-checked="true"[^>]*>Por pessoa<\/button>/)
     expect(html).toContain('placeholder="Buscar pessoa"')
     const employee: Session = { ...fixtureSession, roles: ['employee'] }
     expect(renderSignedIn('/access', employee, [feature])).not.toContain('href="/access"')

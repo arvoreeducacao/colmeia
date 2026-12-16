@@ -57,8 +57,8 @@ describe('time off board', () => {
     expect(html).toContain('ainda sem data')
     expect(html).toContain('18 dias')
     expect(html).toContain('3/mar')
-    expect(html).toContain(
-      '<span class="e-help e-help-below"><button type="button" class="e-help-button" aria-label="Como os saldos vencem"',
+    expect(html).toMatch(
+      /<span class="e-help"><button [^>]*class="e-help-button" aria-label="Como os saldos vencem"/,
     )
   })
 

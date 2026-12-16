@@ -1,4 +1,6 @@
-export type FilterTab<Id extends string> = { id: Id; label: string; count?: number }
+import { type Choice, ChoiceGroup } from './choice-group.js'
+
+export type FilterTab<Id extends string> = Choice<Id>
 
 export function FilterTabs<Id extends string>({
   label,
@@ -11,21 +13,5 @@ export function FilterTabs<Id extends string>({
   value: Id
   onChange: (id: Id) => void
 }) {
-  return (
-    <fieldset className="e-tabs">
-      <legend className="e-visually-hidden">{label}</legend>
-      {tabs.map((tab) => (
-        <button
-          key={tab.id}
-          type="button"
-          className={tab.id === value ? 'on' : undefined}
-          aria-pressed={tab.id === value}
-          onClick={() => onChange(tab.id)}
-        >
-          {tab.label}
-          {tab.count === undefined ? null : <b className="e-num">{tab.count.toLocaleString('pt-BR')}</b>}
-        </button>
-      ))}
-    </fieldset>
-  )
+  return <ChoiceGroup look="tabs" label={label} choices={tabs} value={value} onChange={onChange} />
 }

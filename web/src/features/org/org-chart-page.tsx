@@ -4,6 +4,7 @@ import type { OrgChart } from '../../../../src/org/chart.js'
 import { useResource } from '../../api/use-resource.js'
 import { plural } from '../../i18n/format.js'
 import { PageHeader } from '../../shell/page-header.js'
+import { ChoiceGroup } from '../../ui/choice-group.js'
 import { EmptyState } from '../../ui/empty-state.js'
 import { ResourceView } from '../../ui/resource-view.js'
 import { allAreaIds, areasToReveal, topAreaIds } from './chart-tree.js'
@@ -74,20 +75,12 @@ export function OrgChartContent({ chart, initialView }: { chart: OrgChart; initi
                 onCollapse={() => setExpanded(new Set())}
               />
             ) : null}
-            <fieldset className="e-seg">
-              <legend className="e-visually-hidden">{text.views.label}</legend>
-              {(['areas', 'list'] as const).map((option) => (
-                <button
-                  key={option}
-                  type="button"
-                  className={option === view ? 'on' : undefined}
-                  aria-pressed={option === view}
-                  onClick={() => setView(option)}
-                >
-                  {text.views[option]}
-                </button>
-              ))}
-            </fieldset>
+            <ChoiceGroup
+              label={text.views.label}
+              choices={(['areas', 'list'] as const).map((id) => ({ id, label: text.views[id] }))}
+              value={view}
+              onChange={setView}
+            />
           </>
         }
       />

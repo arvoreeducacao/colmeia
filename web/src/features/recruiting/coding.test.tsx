@@ -138,7 +138,7 @@ const renderAttempts = (override: Partial<CodingData> = {}, initialAttempt?: str
 describe('coding attempts view', () => {
   it('shows the numbers, the code change, the AI requests and the grade', () => {
     const html = renderAttempts()
-    expect(html).toContain('aria-pressed="true">Tentativa 2</button>')
+    expect(html).toMatch(/aria-checked="true"[^>]*>Tentativa 2<\/button>/)
     expect(html).toContain('<h2 class="rc-call-title">Estoque de livros</h2>')
     expect(html).toContain('<b>42</b> <span class="rc-coding-stat-of">de 60 min</span>')
     expect(html).toContain('<b>US$ 2,14</b> <span class="rc-coding-stat-of">de US$ 5,00</span>')
