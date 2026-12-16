@@ -3,10 +3,13 @@ import { ApiError, fetchJson } from '../../../api/fetch-json.js'
 import {
   type Application,
   type AssessmentRow,
+  applicationCardsSchema,
   applicationSchema,
   assessmentsListSchema,
   type CompanyGuidance,
+  type ConversationHold,
   companyGuidanceSchema,
+  conversationHoldSchema,
   type NewTrial,
   type OpeningDetail,
   type OpeningGuidance,
@@ -39,6 +42,10 @@ export type RecruitingClient = {
   askAboutApplication(applicationId: string, text: string): Promise<void>
   approveForOffer(applicationId: string): Promise<void>
   rejectWithFeedback(applicationId: string): Promise<void>
+  getConversationHold(openingId: string, applicationId: string): Promise<ConversationHold>
+  takeOverConversation(applicationId: string): Promise<ConversationHold>
+  handBackConversation(applicationId: string): Promise<ConversationHold>
+  writeToCandidate(applicationId: string, text: string): Promise<void>
   listAssessments(): Promise<AssessmentRow[]>
   setPassRule(openingId: string, stageId: string, rule: string): Promise<OpeningSetup>
   testOpeningSetup(openingId: string, sample: number): Promise<OpeningSetup>
@@ -109,6 +116,18 @@ export function createHttpRecruitingClient(
     approveForOffer: (applicationId) => send(`/applications/${id(applicationId)}/approve-for-offer`),
     rejectWithFeedback: (applicationId) =>
       send(`/applications/${id(applicationId)}/reject`, { feedback: true }),
+    getConversationHold: async (openingId, applicationId) => {
+      const path = `/openings/${id(openingId)}/applications`
+      const { applications } = await read(path, applicationCardsSchema)
+      const found = applications.find((card) => card.id === applicationId)
+      if (!found) throw new ApiError(404, `${basePath}${path}`)
+      return found
+    },
+    takeOverConversation: async (applicationId) =>
+      (await write(`/applications/${id(applicationId)}/takeover`, conversationHoldSchema)).application,
+    handBackConversation: async (applicationId) =>
+      (await write(`/applications/${id(applicationId)}/handback`, conversationHoldSchema)).application,
+    writeToCandidate: (applicationId, text) => send(`/applications/${id(applicationId)}/messages`, { text }),
     listAssessments: async () => (await read('/assessments', assessmentsListSchema)).assessments,
     setPassRule: (openingId, stageId, rule) =>
       write(`${setupPath(openingId)}/stages/${id(stageId)}/pass-rule`, openingSetupSchema, { rule }),

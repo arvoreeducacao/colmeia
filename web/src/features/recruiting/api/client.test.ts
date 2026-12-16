@@ -3,7 +3,9 @@ import { ApiError } from '../../../api/fetch-json.js'
 import { createHttpRecruitingClient } from './client.js'
 import { buildExampleData, exampleIds } from './example-data.js'
 import { createMockRecruitingClient } from './mock.js'
+import { fixtureSession } from '../../../session/fixture-session.js'
 import {
+  applicationCardsSchema,
   applicationSchema,
   assessmentRowSchema,
   companyGuidanceSchema,
@@ -187,6 +189,85 @@ describe('http recruiting client rejections', () => {
     const fetchFn = vi.fn(async () => jsonResponse({ rejections: [{ applicationId: 'x' }], byStage: [] }))
     await expect(createHttpRecruitingClient(fetchFn).getRejections('o')).rejects.toThrow()
   })
+
+  it('reads who holds a conversation from the applications of the opening', async () => {
+    const card = {
+      id: exampleIds.marinaApplication,
+      candidate: { name: 'Marina Duarte', city: null },
+      stage: 'leader',
+      takenOverBy: fixtureSession.person.id,
+      takenOverAt: '2026-12-15T14:00:00.000Z',
+    }
+    const other = { ...card, id: exampleIds.igorApplication, takenOverBy: null, takenOverAt: null }
+    const fetchFn = vi.fn(async () => jsonResponse({ applications: [other, card] }))
+    const hold = await createHttpRecruitingClient(fetchFn).getConversationHold(
+      exampleIds.sdrOpening,
+      exampleIds.marinaApplication,
+    )
+    expect(hold).toEqual({
+      id: exampleIds.marinaApplication,
+      takenOverBy: fixtureSession.person.id,
+      takenOverAt: '2026-12-15T14:00:00.000Z',
+    })
+    expect(fetchFn).toHaveBeenCalledWith(
+      `/api/recruiting/openings/${exampleIds.sdrOpening}/applications`,
+      expect.objectContaining({ credentials: 'same-origin' }),
+    )
+    const missing = await createHttpRecruitingClient(fetchFn)
+      .getConversationHold(exampleIds.sdrOpening, exampleIds.liviaApplication)
+      .catch((error: unknown) => error)
+    expect(missing).toBeInstanceOf(ApiError)
+    expect((missing as ApiError).status).toBe(404)
+  })
+
+  it('takes over, writes and hands back with posts to the application', async () => {
+    const held = { id: exampleIds.marinaApplication, stage: 'leader', status: 'active' }
+    const fetchFn = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input)
+      if (url.endsWith('/takeover')) {
+        return jsonResponse({
+          application: { ...held, takenOverBy: fixtureSession.person.id, takenOverAt: now.toISOString() },
+        })
+      }
+      if (url.endsWith('/handback')) {
+        return jsonResponse({ application: { ...held, takenOverBy: null, takenOverAt: null } })
+      }
+      return jsonResponse(
+        { message: { id: exampleIds.marinaApplication, channel: 'whatsapp', at: now.toISOString() } },
+        201,
+      )
+    })
+    const http = createHttpRecruitingClient(fetchFn)
+    const base = `/api/recruiting/applications/${exampleIds.marinaApplication}`
+    expect((await http.takeOverConversation(exampleIds.marinaApplication)).takenOverBy).toBe(
+      fixtureSession.person.id,
+    )
+    await http.writeToCandidate(exampleIds.marinaApplication, 'Oi, Marina!')
+    expect((await http.handBackConversation(exampleIds.marinaApplication)).takenOverBy).toBeNull()
+    expect(fetchFn).toHaveBeenNthCalledWith(
+      1,
+      `${base}/takeover`,
+      expect.objectContaining({ method: 'POST' }),
+    )
+    expect(fetchFn).toHaveBeenNthCalledWith(
+      2,
+      `${base}/messages`,
+      expect.objectContaining({ method: 'POST', body: JSON.stringify({ text: 'Oi, Marina!' }) }),
+    )
+    expect(fetchFn).toHaveBeenNthCalledWith(
+      3,
+      `${base}/handback`,
+      expect.objectContaining({ method: 'POST' }),
+    )
+  })
+
+  it('reports a refused message with its status', async () => {
+    const fetchFn = vi.fn(async () => jsonResponse({ error: 'invalid_state' }, 409))
+    const failure = await createHttpRecruitingClient(fetchFn)
+      .writeToCandidate(exampleIds.marinaApplication, 'Oi')
+      .catch((error: unknown) => error)
+    expect((failure as ApiError).status).toBe(409)
+  })
 })
 
 describe('mock recruiting client', () => {
@@ -254,6 +335,35 @@ describe('mock recruiting client', () => {
     expect(approved.allowedActions).toEqual([])
     await mock.rejectWithFeedback(exampleIds.igorApplication)
     expect((await mock.getApplication(exampleIds.igorApplication)).steps.at(-1)?.status).toBe('failed')
+  })
+
+  it('holds a conversation for the viewer, writes in the thread and hands it back', async () => {
+    const mock = client()
+    const id = exampleIds.marinaApplication
+    expect(await mock.getConversationHold(exampleIds.sdrOpening, id)).toEqual({
+      id,
+      takenOverBy: null,
+      takenOverAt: null,
+    })
+    await expect(mock.handBackConversation(id)).rejects.toMatchObject({ status: 409 })
+    await mock.writeToCandidate(id, '  Oi, Marina! Aqui é a Marta.  ')
+    const written = await mock.getApplication(id)
+    expect(written.evidence.messages.at(-1)).toMatchObject({
+      channel: 'whatsapp',
+      from: 'person',
+      onBehalfOf: fixtureSession.person.name,
+      text: 'Oi, Marina! Aqui é a Marta.',
+    })
+    applicationSchema.parse(written)
+    const held = await mock.getConversationHold(exampleIds.sdrOpening, id)
+    expect(held.takenOverBy).toBe(fixtureSession.person.id)
+    expect(await mock.takeOverConversation(id)).toEqual(held)
+    expect((await mock.handBackConversation(id)).takenOverBy).toBeNull()
+    await expect(mock.writeToCandidate(id, '   ')).rejects.toMatchObject({ status: 400 })
+    await expect(mock.getConversationHold(exampleIds.engineeringOpening, id)).rejects.toMatchObject({
+      status: 404,
+    })
+    applicationCardsSchema.parse({ applications: [held] })
   })
 
   it('records requests to the agent and hands out copies', async () => {
