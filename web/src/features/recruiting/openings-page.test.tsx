@@ -73,6 +73,12 @@ describe('openings list', () => {
     expect(html).toContain('sex, 18/dez')
   })
 
+  it('keeps every due date on one line, also when there is none', () => {
+    const undated = { ...list, openings: list.openings.map((row) => ({ ...row, dueDate: null })) }
+    expect(render().match(/class="rc-due[ "]/g)).toHaveLength(list.openings.length)
+    expect(render({ list: undated })).toContain('<span class="rc-due e-muted">sem prazo</span>')
+  })
+
   it('filters by team and offers every team once', () => {
     expect(teamsOf(data.rows)).toEqual(['Atendimento', 'Design de Produto', 'Engenharia', 'Novos Negócios'])
     const html = render({ team: 'Engenharia' })

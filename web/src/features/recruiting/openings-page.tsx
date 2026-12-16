@@ -81,17 +81,17 @@ function Goal({ row }: { row: OpeningRow }) {
 }
 
 function Due({ row, now }: { row: OpeningRow; now: Date }) {
-  if (!row.dueDate) return <span className="e-muted">{text.noDueDate}</span>
+  if (!row.dueDate) return <span className="rc-due e-muted">{text.noDueDate}</span>
   const late = daysLate(row.dueDate, now)
   if (late > 0) {
     return (
-      <span className="rc-late">
+      <span className="rc-due rc-late">
         <WarningCircle weight="fill" aria-hidden="true" />
         {plural(late, text.late)}
       </span>
     )
   }
-  return <span>{formatDueDate(row.dueDate)}</span>
+  return <span className="rc-due">{formatDueDate(row.dueDate)}</span>
 }
 
 function Now({ row }: { row: OpeningRow }) {

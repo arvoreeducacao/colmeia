@@ -204,6 +204,10 @@
   background: var(--ink);
 }
 
+.rc-due {
+  white-space: nowrap;
+}
+
 .rc-late {
   display: inline-flex;
   align-items: center;
@@ -929,6 +933,56 @@
   color: var(--muted);
 }
 
+@media (max-width: 1080px) {
+  .rc-openings thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+  }
+
+  .rc-openings,
+  .rc-openings tbody,
+  .rc-openings tr,
+  .rc-openings td {
+    display: block;
+  }
+
+  .rc-openings tr {
+    padding: 12px 0;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .rc-openings td {
+    display: grid;
+    grid-template-columns: 84px minmax(0, 1fr);
+    gap: 4px 10px;
+    padding: 6px 0;
+    border: none;
+  }
+
+  .rc-openings td > * {
+    grid-column: 2;
+  }
+
+  .rc-openings td::before {
+    content: attr(data-label);
+    font-size: 11.5px;
+    font-weight: 550;
+    color: var(--muted);
+  }
+
+  .rc-openings .rc-opening-cell {
+    display: block;
+    padding-bottom: 8px;
+  }
+
+  .rc-openings .rc-opening-cell::before {
+    content: none;
+  }
+}
+
 @media (max-width: 900px) {
   .rc-tabs {
     padding: 0 16px;
@@ -954,7 +1008,6 @@
     border-top: 1px solid var(--line);
   }
 
-  .rc-openings thead,
   .rc-assessments thead {
     position: absolute;
     width: 1px;
@@ -963,10 +1016,6 @@
     clip: rect(0, 0, 0, 0);
   }
 
-  .rc-openings,
-  .rc-openings tbody,
-  .rc-openings tr,
-  .rc-openings td,
   .rc-assessments,
   .rc-assessments tbody,
   .rc-assessments tr,
@@ -974,13 +1023,11 @@
     display: block;
   }
 
-  .rc-openings tr,
   .rc-assessments tr {
     padding: 12px 0;
     border-bottom: 1px solid var(--line);
   }
 
-  .rc-openings td,
   .rc-assessments td {
     display: grid;
     grid-template-columns: 84px minmax(0, 1fr);
@@ -989,7 +1036,6 @@
     border: none;
   }
 
-  .rc-openings td::before,
   .rc-assessments td::before {
     content: attr(data-label);
     font-size: 11.5px;
@@ -1001,13 +1047,11 @@
     grid-template-columns: 112px minmax(0, 1fr);
   }
 
-  .rc-openings .rc-opening-cell,
   .rc-assessments .rc-assessment-cell {
     display: block;
     padding-bottom: 8px;
   }
 
-  .rc-openings .rc-opening-cell::before,
   .rc-assessments .rc-assessment-cell::before {
     content: none;
   }
