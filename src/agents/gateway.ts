@@ -1,6 +1,7 @@
 import Anthropic from '@anthropic-ai/sdk'
 import { zodOutputFormat } from '@anthropic-ai/sdk/helpers/zod'
 import { z } from 'zod'
+import { completedEntries } from './partial-json.js'
 
 export const efforts = ['low', 'medium', 'high'] as const
 export type Effort = (typeof efforts)[number]
@@ -30,8 +31,11 @@ export type StreamCall = {
   signal?: AbortSignal
 }
 
+export type EntryListener = (key: string, value: unknown) => void
+
 export type ModelGateway = {
   generate<T>(call: ModelCall<T>): Promise<T>
+  generateEntries?<T>(call: ModelCall<T>, onEntry: EntryListener): Promise<T>
   stream(call: StreamCall): AsyncIterable<string>
 }
 
@@ -75,27 +79,40 @@ export function createModelGateway(
     fetch: options.fetch,
     maxRetries: 2,
   })
+  const request = <T>(call: ModelCall<T>) => ({
+    model: config.model,
+    max_tokens: call.maxTokens ?? 16000,
+    system: call.system,
+    messages: [{ role: 'user' as const, content: userContent(call) }],
+    output_config: { effort: call.effort ?? 'medium', format: zodOutputFormat(call.schema) },
+  })
   return {
     async generate<T>(call: ModelCall<T>): Promise<T> {
-      const response = await client.messages.create({
-        model: config.model,
-        max_tokens: call.maxTokens ?? 16000,
-        system: call.system,
-        messages: [{ role: 'user', content: userContent(call) }],
-        output_config: { effort: call.effort ?? 'medium', format: zodOutputFormat(call.schema) },
+      const response = await client.messages.create(request(call))
+      return finish(call, response)
+    },
+    async generateEntries<T>(call: ModelCall<T>, onEntry: EntryListener): Promise<T> {
+      const base = request(call)
+      const { type, schema } = base.output_config.format
+      const stream = client.messages.stream({
+        ...base,
+        output_config: { ...base.output_config, format: { type, schema } },
       })
-      if (response.stop_reason === 'refusal') {
-        throw new ModelGatewayError('refused', `${call.feature}: the model declined the request`)
+      let text = ''
+      let sent = 0
+      let stopReason: string | null = null
+      for await (const event of stream) {
+        if (event.type === 'message_delta') stopReason = event.delta.stop_reason ?? stopReason
+        if (event.type !== 'content_block_delta' || event.delta.type !== 'text_delta') continue
+        text += event.delta.text
+        const entries = completedEntries(text)
+        for (const [key, value] of entries.slice(sent)) onEntry(key, value)
+        sent = Math.max(sent, entries.length)
       }
-      if (response.stop_reason === 'max_tokens') {
-        throw new ModelGatewayError('truncated', `${call.feature}: the answer hit the token limit`)
-      }
-      const text = response.content.flatMap((block) => (block.type === 'text' ? [block.text] : [])).join('')
-      const parsed = call.schema.safeParse(parseJson(text))
-      if (!parsed.success) {
-        throw new ModelGatewayError('invalid_output', `${call.feature}: the answer does not match the schema`)
-      }
-      return parsed.data
+      const output = finish(call, { stop_reason: stopReason, content: [{ type: 'text', text }] })
+      const entries = Object.entries(output as Record<string, unknown>)
+      for (const [key, value] of entries.slice(sent)) onEntry(key, value)
+      return output
     },
     async *stream(call: StreamCall): AsyncIterable<string> {
       const stream = client.messages.stream(
@@ -125,6 +142,26 @@ export function createModelGateway(
       }
     },
   }
+}
+
+function finish<T>(
+  call: ModelCall<T>,
+  response: { stop_reason: string | null; content: { type: string; text?: string }[] },
+): T {
+  if (response.stop_reason === 'refusal') {
+    throw new ModelGatewayError('refused', `${call.feature}: the model declined the request`)
+  }
+  if (response.stop_reason === 'max_tokens') {
+    throw new ModelGatewayError('truncated', `${call.feature}: the answer hit the token limit`)
+  }
+  const text = response.content
+    .flatMap((block) => (block.type === 'text' && block.text ? [block.text] : []))
+    .join('')
+  const parsed = call.schema.safeParse(parseJson(text))
+  if (!parsed.success) {
+    throw new ModelGatewayError('invalid_output', `${call.feature}: the answer does not match the schema`)
+  }
+  return parsed.data
 }
 
 function userContent(call: ModelCall<unknown>): string | Anthropic.ContentBlockParam[] {

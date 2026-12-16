@@ -45,15 +45,7 @@ const drafted: RequestedOpening = {
 
 const card = (props: Partial<Parameters<typeof DraftCard>[0]> = {}) =>
   renderToStaticMarkup(
-    <DraftCard
-      opening={asking}
-      asking={null}
-      preview={null}
-      flashed={null}
-      revealed={0}
-      sent={false}
-      {...props}
-    />,
+    <DraftCard opening={asking} asking={null} preview={null} flashed={null} sent={false} {...props} />,
   )
 
 describe('opening request helpers', () => {
@@ -88,6 +80,9 @@ describe('opening request helpers', () => {
   it('folds the questions the draft already covers into its own rows', () => {
     expect(extraQuestions(asking).map((q) => q.id)).toEqual(['workplace', 'english'])
     expect(extraQuestions(drafted).map((q) => q.id)).toEqual(['english'])
+    expect(
+      extraQuestions(asking, { workplace: exampleRequestedOpening.draft.workplace }).map((q) => q.id),
+    ).toEqual(['english'])
   })
 
   it('tells who cannot ask, an agent that did not answer and other failures apart', () => {
@@ -123,10 +118,24 @@ describe('draft card', () => {
     )
   })
 
-  it('reveals the draft rows one at a time and becomes the person’s once sent', () => {
-    expect(card({ opening: drafted, revealed: 1 })).toContain('Onde trabalha')
-    expect(card({ opening: drafted, revealed: 1 })).not.toContain('R$ 3.900')
-    const all = card({ opening: drafted, revealed: 4, sent: true })
+  it('fills the draft field by field as the AI writes it', () => {
+    const draft = exampleRequestedOpening.draft
+    const early = card({ opening: null, pieces: { title: 'SDR Pleno' } })
+    expect(early).toContain('SDR Pleno')
+    expect(early).not.toContain('orq-bone-title')
+    const midway = card({
+      opening: halfway,
+      pieces: { workplace: draft.workplace, contract: draft.contract },
+    })
+    expect(midway).toMatch(/class="orq-row e-enter"><dt class="orq-key">Onde trabalha<\/dt>/)
+    expect(midway).toContain('CLT')
+    expect(midway).not.toContain('R$ 3.900')
+    expect(midway).not.toContain('Sobre a vaga')
+    expect(card({ opening: halfway, pieces: { ...draft } })).toContain('Sobre a vaga')
+  })
+
+  it('shows the whole draft once it lands and becomes the person’s once sent', () => {
+    const all = card({ opening: drafted, sent: true })
     expect(all).toContain('R$ 3.900 a 4.700 + comissão')
     expect(all).toContain('CLT')
     expect(all).toContain('Sobre a vaga')

@@ -54,12 +54,37 @@ export function titleSimilarity(a: string, b: string): number {
   return shared / Math.max(1, Math.min(left.size, right.size))
 }
 
+export const draftPreviewFields = [
+  'title',
+  'teamName',
+  'headcount',
+  'workplace',
+  'contract',
+  'pay',
+  'summary',
+] as const
+export type DraftPreviewField = (typeof draftPreviewFields)[number]
+export type DraftListener = (field: DraftPreviewField, value: unknown) => void
+
+const isPreviewField = (key: string): key is DraftPreviewField =>
+  (draftPreviewFields as readonly string[]).includes(key)
+
+function previewEntries(listen: DraftListener | undefined, only: readonly DraftPreviewField[]) {
+  if (!listen) return undefined
+  return (key: string, value: unknown) => {
+    if (!isPreviewField(key) || !only.includes(key)) return
+    if (!openingDraftSchema.shape[key].safeParse(value).success) return
+    listen(key, value)
+  }
+}
+
 export class OpeningsService {
   constructor(private readonly ctx: RecruitingContext) {}
 
   async requestOpening(
     viewer: Viewer,
     input: { text: string; hiringManagerId?: string; teamId?: string | null },
+    listen?: DraftListener,
   ): Promise<Opening> {
     const { core, store, gateway, actions } = this.ctx.deps
     const managerId = input.hiringManagerId ?? viewer.personId
@@ -99,6 +124,7 @@ export class OpeningsService {
         schema: intakeOutputSchema,
         effort: 'low',
       },
+      onEntry: previewEntries(listen, ['title', 'teamName']),
     })
     const previous = earlier.find((o) => o.id === intake.previousOpeningId) ?? null
     const created = await store.createOpening({
@@ -123,10 +149,15 @@ export class OpeningsService {
     const opening = await store.updateOpening(created.id, {
       intake: { questions, answers: [] },
     })
-    return intake.questions.length > 0 ? opening : this.draft(opening, null)
+    return intake.questions.length > 0 ? opening : this.draft(opening, null, listen)
   }
 
-  async answerIntake(viewer: Viewer, id: string, answers: IntakeAnswer[]): Promise<Opening> {
+  async answerIntake(
+    viewer: Viewer,
+    id: string,
+    answers: IntakeAnswer[],
+    listen?: DraftListener,
+  ): Promise<Opening> {
     const opening = await this.ctx.requireOpening(viewer, id)
     if (opening.status !== 'intake') {
       throw new RecruitingError('invalid_state', 'the opening is not waiting for answers')
@@ -145,10 +176,14 @@ export class OpeningsService {
     const updated = await this.ctx.deps.store.updateOpening(id, {
       intake: { ...opening.intake, answers: merged },
     })
-    return merged.length < known.size ? updated : this.draft(updated, null)
+    return merged.length < known.size ? updated : this.draft(updated, null, listen)
   }
 
-  private async draft(opening: Opening, changeRequest: string | null): Promise<Opening> {
+  private async draft(
+    opening: Opening,
+    changeRequest: string | null,
+    listen?: DraftListener,
+  ): Promise<Opening> {
     const { core, store, gateway, actions } = this.ctx.deps
     const previous = opening.previousOpeningId ? await store.getOpening(opening.previousOpeningId) : undefined
     const pastDescriptions = (await store.listPastDescriptions())
@@ -189,6 +224,7 @@ export class OpeningsService {
         schema: openingDraftSchema,
         effort: 'medium',
       },
+      onEntry: previewEntries(listen, draftPreviewFields),
     })
     return store.updateOpening(opening.id, {
       draft,

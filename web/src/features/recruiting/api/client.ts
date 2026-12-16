@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { readEvents } from '../../../api/event-stream.js'
 import { ApiError, fetchJson } from '../../../api/fetch-json.js'
 import {
   type Application,
@@ -44,11 +45,13 @@ import {
   mailboxSchema,
   type NewTrial,
   type OpeningDetail,
+  type OpeningDraft,
   type OpeningGuidance,
   type OpeningSetup,
   type OpeningStatus,
   type OpeningsList,
   openingDetailSchema,
+  openingDraftSchema,
   openingGuidanceSchema,
   openingSetupSchema,
   openingsListSchema,
@@ -69,10 +72,30 @@ import {
 
 export type IntakeAnswer = { questionId: string; answer: string }
 
+export const draftFields = [
+  'title',
+  'teamName',
+  'headcount',
+  'workplace',
+  'contract',
+  'pay',
+  'summary',
+] as const
+export type DraftField = (typeof draftFields)[number]
+export type DraftPiece = { [Field in DraftField]: { field: Field; value: OpeningDraft[Field] } }[DraftField]
+export type DraftListener = (piece: DraftPiece) => void
+
+export function draftPieceOf(data: unknown): DraftPiece | null {
+  const parsed = z.object({ field: z.enum(draftFields), value: z.unknown() }).safeParse(data)
+  if (!parsed.success) return null
+  const value = openingDraftSchema.shape[parsed.data.field].safeParse(parsed.data.value)
+  return value.success ? ({ field: parsed.data.field, value: value.data } as DraftPiece) : null
+}
+
 export type RecruitingClient = {
   listOpenings(status: OpeningStatus): Promise<OpeningsList>
-  requestOpening(text: string): Promise<RequestedOpening>
-  answerIntake(openingId: string, answers: IntakeAnswer[]): Promise<RequestedOpening>
+  requestOpening(text: string, onDraft?: DraftListener): Promise<RequestedOpening>
+  answerIntake(openingId: string, answers: IntakeAnswer[], onDraft?: DraftListener): Promise<RequestedOpening>
   getOpening(openingId: string): Promise<OpeningDetail>
   getOpeningSetup(openingId: string): Promise<OpeningSetup>
   decide(decisionId: string, optionId: string): Promise<void>
@@ -181,12 +204,38 @@ export function createHttpRecruitingClient(
       fetcher,
     )
   const setupPath = (openingId: string) => `/openings/${id(openingId)}/setup`
+  const writeDraft = async (path: string, body: unknown, onDraft?: DraftListener) => {
+    if (!onDraft) return (await write(path, requestedOpeningSchema, body)).opening
+    const url = `${basePath}${path}`
+    const response = await fetcher(url, {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { accept: 'text/event-stream', 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    })
+    if (!response.ok) throw new ApiError(response.status, url)
+    if (!response.headers.get('content-type')?.includes('text/event-stream')) {
+      return requestedOpeningSchema.parse(await response.json()).opening
+    }
+    let landed: RequestedOpening | null = null
+    let failed: number | null = null
+    await readEvents(response, ({ event, data }) => {
+      const parsed: unknown = JSON.parse(data)
+      if (event === 'draft') {
+        const piece = draftPieceOf(parsed)
+        if (piece) onDraft(piece)
+      } else if (event === 'opening') landed = requestedOpeningSchema.parse(parsed).opening
+      else if (event === 'failure') failed = z.object({ status: z.number().int() }).parse(parsed).status
+    })
+    if (landed) return landed
+    throw new ApiError(failed ?? 502, url)
+  }
 
   return {
     listOpenings: (status) => read(`/openings?status=${status}`, openingsListSchema),
-    requestOpening: async (text) => (await write('/requests', requestedOpeningSchema, { text })).opening,
-    answerIntake: async (openingId, answers) =>
-      (await write(`/openings/${id(openingId)}/answers`, requestedOpeningSchema, { answers })).opening,
+    requestOpening: (text, onDraft) => writeDraft('/requests', { text }, onDraft),
+    answerIntake: (openingId, answers, onDraft) =>
+      writeDraft(`/openings/${id(openingId)}/answers`, { answers }, onDraft),
     getOpening: (openingId) => read(`/openings/${id(openingId)}`, openingDetailSchema),
     getOpeningSetup: (openingId) => read(setupPath(openingId), openingSetupSchema),
     decide: (decisionId, optionId) => send(`/decisions/${id(decisionId)}`, { optionId }),

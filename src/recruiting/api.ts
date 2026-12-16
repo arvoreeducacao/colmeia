@@ -1,5 +1,6 @@
 import { Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
+import { streamSSE } from 'hono/streaming'
 import type { ContentfulStatusCode } from 'hono/utils/http-status'
 import { z } from 'zod'
 import { ModelGatewayError } from '../agents/gateway.js'
@@ -13,6 +14,7 @@ import type { AssessmentsService } from './assessments.js'
 import { inboundMessages, signatureIsValid, type WhatsAppConfig, WhatsAppError } from './channels/whatsapp.js'
 import { RecruitingError, viewerReader } from './context.js'
 import { guidanceInputSchema, type InclusionService } from './inclusion.js'
+import type { DraftListener } from './openings.js'
 import { CalendarUnavailableError, ChannelUnavailableError, TrialUnavailableError } from './ports.js'
 import type { RecruitingServices } from './services.js'
 import type { OpeningSetupService } from './setup.js'
@@ -60,6 +62,16 @@ function handleError(error: unknown) {
     return { status: 503 as const, body: { error: 'agent_unavailable' } }
   if (error instanceof z.ZodError) return { status: 400 as const, body: { error: 'invalid_input' } }
   throw error
+}
+
+function streamFailure(error: unknown): { status: number; error: string } {
+  try {
+    const handled = handleError(error)
+    return { status: handled.status, error: handled.body.error }
+  } catch {
+    console.error('opening draft stream failed', error)
+    return { status: 500, error: 'internal' }
+  }
 }
 
 const requestSchema = z.object({
@@ -262,10 +274,43 @@ export function createRecruitingApi({
     return c.json(await views.list(viewerOf(c), status))
   })
 
+  const wantsStream = (c: { req: { header(name: string): string | undefined } }) =>
+    (c.req.header('accept') ?? '').includes('text/event-stream')
+
+  function draftStream(
+    c: Parameters<typeof streamSSE>[0],
+    viewer: Viewer,
+    run: (listen: DraftListener) => Promise<Opening>,
+  ) {
+    return streamSSE(c, async (stream) => {
+      let writes = Promise.resolve()
+      const listen: DraftListener = (field, value) => {
+        writes = writes.then(() =>
+          stream.writeSSE({ event: 'draft', data: JSON.stringify({ field, value }) }),
+        )
+      }
+      try {
+        const opening = await run(listen)
+        await writes
+        await stream.writeSSE({
+          event: 'opening',
+          data: JSON.stringify({ opening: await openingView(viewer, opening) }),
+        })
+      } catch (error) {
+        await writes.catch(() => undefined)
+        await stream.writeSSE({ event: 'failure', data: JSON.stringify(streamFailure(error)) })
+      }
+    })
+  }
+
   api.post('/requests', async (c) => {
     const input = requestSchema.parse(await c.req.json())
-    const opening = await services.openings.requestOpening(viewerOf(c), input)
-    return c.json({ opening: await openingView(viewerOf(c), opening) }, 201)
+    const viewer = viewerOf(c)
+    if (wantsStream(c)) {
+      return draftStream(c, viewer, (listen) => services.openings.requestOpening(viewer, input, listen))
+    }
+    const opening = await services.openings.requestOpening(viewer, input)
+    return c.json({ opening: await openingView(viewer, opening) }, 201)
   })
 
   api.get('/openings/:id', async (c) => c.json(await views.detail(viewerOf(c), c.req.param('id'))))
@@ -336,8 +381,13 @@ export function createRecruitingApi({
     const { answers } = z
       .object({ answers: z.array(intakeAnswerSchema).min(1).max(10) })
       .parse(await c.req.json())
-    const opening = await services.openings.answerIntake(viewerOf(c), c.req.param('id'), answers)
-    return c.json({ opening: await openingView(viewerOf(c), opening) })
+    const viewer = viewerOf(c)
+    const id = c.req.param('id')
+    if (wantsStream(c)) {
+      return draftStream(c, viewer, (listen) => services.openings.answerIntake(viewer, id, answers, listen))
+    }
+    const opening = await services.openings.answerIntake(viewer, id, answers)
+    return c.json({ opening: await openingView(viewer, opening) })
   })
 
   api.patch('/openings/:id/draft', async (c) => {

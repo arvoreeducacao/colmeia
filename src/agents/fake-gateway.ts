@@ -1,4 +1,4 @@
-import type { ModelCall, ModelGateway, StreamCall } from './gateway.js'
+import type { EntryListener, ModelCall, ModelGateway, StreamCall } from './gateway.js'
 
 export type FakeAnswer = unknown | ((call: ModelCall<unknown>) => unknown)
 
@@ -36,6 +36,14 @@ export function createFakeGateway(answers: Record<string, FakeAnswer> = {}): Fak
       const value = table.get(call.feature)
       const raw = typeof value === 'function' ? value(call) : value
       return call.schema.parse(raw)
+    },
+    async generateEntries<T>(call: ModelCall<T>, onEntry: EntryListener): Promise<T> {
+      const output = await this.generate(call)
+      for (const [key, value] of Object.entries(output as Record<string, unknown>)) {
+        await Promise.resolve()
+        onEntry(key, value)
+      }
+      return output
     },
   }
 }

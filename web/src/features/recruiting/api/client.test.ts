@@ -561,6 +561,77 @@ describe('opening requests', () => {
     )
   })
 
+  const sseResponse = (blocks: string[]) =>
+    new Response(blocks.join(''), { status: 200, headers: { 'content-type': 'text/event-stream' } })
+  const sse = (event: string, data: unknown) => `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`
+
+  it('asks for a stream and hands over each draft field before the opening lands', async () => {
+    const drafted = { ...requested, status: 'awaiting_approval', draft: null }
+    const fetchFn = vi.fn(async () =>
+      sseResponse([
+        sse('draft', { field: 'title', value: 'SDR Pleno' }),
+        sse('draft', { field: 'headcount', value: 'two' }),
+        sse('draft', { field: 'contract', value: 'clt' }),
+        sse('opening', { opening: drafted }),
+      ]),
+    )
+    const seen: unknown[] = []
+    const opening = await createHttpRecruitingClient(fetchFn).answerIntake(
+      requested.id,
+      [{ questionId: 'onsite', answer: '3' }],
+      (piece) => seen.push(piece),
+    )
+    expect(seen).toEqual([
+      { field: 'title', value: 'SDR Pleno' },
+      { field: 'contract', value: 'clt' },
+    ])
+    expect(opening.status).toBe('awaiting_approval')
+    expect(fetchFn).toHaveBeenCalledWith(
+      `/api/recruiting/openings/${requested.id}/answers`,
+      expect.objectContaining({ headers: expect.objectContaining({ accept: 'text/event-stream' }) }),
+    )
+  })
+
+  it('turns a failure at the end of the stream into a typed error', async () => {
+    const fetchFn = vi.fn(async () =>
+      sseResponse([sse('failure', { status: 503, error: 'agent_unavailable' })]),
+    )
+    await expect(
+      createHttpRecruitingClient(fetchFn).requestOpening('Mais um SDR', () => {}),
+    ).rejects.toMatchObject({ status: 503 })
+  })
+
+  it('still reads a whole answer when the server does not stream', async () => {
+    const fetchFn = vi.fn(async () => jsonResponse({ opening: requested }, 201))
+    const opening = await createHttpRecruitingClient(fetchFn).requestOpening('Mais um SDR', () => {})
+    expect(opening.id).toBe(requested.id)
+  })
+
+  it('writes the example draft field by field', async () => {
+    const mock = createMockRecruitingClient({ now: () => now })
+    const fields: string[] = []
+    const opening = await mock.requestOpening('Mais um SDR júnior no Nordeste', (piece) =>
+      fields.push(piece.field),
+    )
+    expect(fields).toEqual(['title', 'teamName'])
+    await mock.answerIntake(opening.id, [{ questionId: 'workplace', answer: 'Remoto' }], (piece) =>
+      fields.push(piece.field),
+    )
+    expect(fields).toHaveLength(2)
+    await mock.answerIntake(opening.id, [{ questionId: 'english', answer: 'Não pede' }], (piece) =>
+      fields.push(piece.field),
+    )
+    expect(fields.slice(2)).toEqual([
+      'title',
+      'teamName',
+      'headcount',
+      'workplace',
+      'contract',
+      'pay',
+      'summary',
+    ])
+  })
+
   it('drafts the example opening once every question has an answer', async () => {
     const mock = createMockRecruitingClient({ now: () => now })
     const opening = await mock.requestOpening('Mais um SDR júnior no Nordeste')

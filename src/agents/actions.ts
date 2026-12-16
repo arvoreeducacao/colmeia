@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type { Pool } from '../db/pool.js'
-import type { ModelCall, ModelGateway } from './gateway.js'
+import type { EntryListener, ModelCall, ModelGateway } from './gateway.js'
 
 export type AgentAction = {
   id: string
@@ -71,6 +71,7 @@ export type AgentStep<T> = {
   recordedInput: unknown
   recordedOutput?: (output: T) => unknown
   call: ModelCall<T>
+  onEntry?: EntryListener
 }
 
 export async function runAgentStep<T>(
@@ -85,7 +86,10 @@ export async function runAgentStep<T>(
     input: step.recordedInput,
   }
   try {
-    const output = await gateway.generate(step.call)
+    const output =
+      step.onEntry && gateway.generateEntries
+        ? await gateway.generateEntries(step.call, step.onEntry)
+        : await gateway.generate(step.call)
     await log.record({
       ...base,
       output: step.recordedOutput ? step.recordedOutput(output) : output,
