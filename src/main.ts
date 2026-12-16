@@ -18,6 +18,7 @@ import { createFlowsModule } from './flows/index.js'
 import { loadLearningConfig } from './learning/config.js'
 import { createLearningModule } from './learning/index.js'
 import { createOrgModule } from './org/module.js'
+import { createPeopleImportRoutes, localDay } from './people-import/routes.js'
 import { createGoogleCalendar, loadGoogleCalendarConfig } from './recruiting/channels/google.js'
 import { createTokenCipher } from './recruiting/channels/token-cipher.js'
 import { createWhatsAppMessenger, loadWhatsAppConfig } from './recruiting/channels/whatsapp.js'
@@ -176,6 +177,11 @@ const app = createApp({
   time,
   access,
   learning,
+  peopleImport: createPeopleImportRoutes({
+    core,
+    allowedDomains,
+    today: () => localDay(new Date(), process.env.TIME_ZONE || 'America/Sao_Paulo'),
+  }),
 })
 const server = serve({ fetch: app.fetch, port: config.port }, (info) => {
   console.log(`enxame listening on ${info.port}`)
