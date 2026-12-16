@@ -4,6 +4,7 @@ import { serveStatic } from '@hono/node-server/serve-static'
 import { Hono } from 'hono'
 import type { AccessModule } from '../access/index.js'
 import type { AdmissionModule } from '../admission/index.js'
+import { googleEnabled } from '../auth/google.js'
 import { type AuthEnv, requireViewer } from '../auth/middleware.js'
 import { authRoutes } from '../auth/routes.js'
 import type { SessionStore } from '../auth/sessions.js'
@@ -12,6 +13,7 @@ import type { Config } from '../config.js'
 import type { CoreStore } from '../core/store.js'
 import type { FlowsModule } from '../flows/index.js'
 import type { LearningModule } from '../learning/index.js'
+import { createMcpRoutes, type OAuthStore } from '../mcp/index.js'
 import type { OrgModule } from '../org/module.js'
 import { createProfileApi } from '../profile/api.js'
 import type { RecruitingModule } from '../recruiting/index.js'
@@ -35,6 +37,7 @@ export type AppDeps = {
   time?: TimeModule
   access?: AccessModule
   learning?: LearningModule
+  mcp?: { store: OAuthStore }
   fetch?: typeof fetch
   now?: () => number
 }
@@ -85,7 +88,22 @@ export function createApp(deps?: AppDeps): Hono {
     if (deps.careers?.reviewAlerts) app.route('/hooks/careers/reviews', deps.careers.reviewAlerts)
     if (deps.learning) app.route('/public/phishing', deps.learning.publicRoutes)
     if (deps.admission) app.route('/public/admission', deps.admission.publicRoutes)
-    app.route('/api', apiRoutes(deps))
+    const api = apiRoutes(deps)
+    const secret = deps.config.sessionSecret
+    if (deps.mcp && secret && googleEnabled(deps.config.google))
+      app.route(
+        '/',
+        createMcpRoutes({
+          baseUrl: deps.config.baseUrl,
+          secret,
+          store: deps.mcp.store,
+          sessions: deps.sessions,
+          people: deps.core,
+          api,
+          now: deps.now,
+        }),
+      )
+    app.route('/api', api)
   }
   const candidateRoot = join(process.cwd(), 'dist/candidate')
   if (existsSync(candidateRoot)) {
@@ -111,7 +129,7 @@ export function createApp(deps?: AppDeps): Hono {
     app.get('*', (c) => {
       const path = c.req.path
       if (
-        ['/api', '/auth', '/mcp', '/public', '/hooks'].some(
+        ['/api', '/auth', '/mcp', '/oauth', '/.well-known', '/public', '/hooks'].some(
           (prefix) => path === prefix || path.startsWith(`${prefix}/`),
         )
       ) {

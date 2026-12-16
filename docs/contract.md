@@ -48,7 +48,7 @@ All functions live on `CoreStore` (`src/core/store.ts`); the pure helpers in `sr
 
 ## Signed-in viewer
 
-Every route under `/api` runs behind `requireViewer` (`src/auth/middleware.ts`) and reads the `Viewer` with `c.get('viewer')`. Anyone with a verified email in the company domains can sign in. The first sign-in registers the person as `active`, without team or leader, until the people base is imported; an offboarded person cannot sign in. Roles come from `person_roles`, and `ROLE_GRANTS` adds roles to listed emails at sign-in. `GET /api/me` returns the person and the roles. `/api/profile/*` serves the profile module with `CoreStore` as its source, so the person page reads fields through `readField`.
+Every route under `/api` runs behind `requireViewer` (`src/auth/middleware.ts`) and reads the `Viewer` with `c.get('viewer')`. The viewer comes from the session cookie, or from an MCP call that runs the route in process for the signed-in person (`onBehalfOf`), so a route answers an assistant exactly as it answers the web. Anyone with a verified email in the company domains can sign in. The first sign-in registers the person as `active`, without team or leader, until the people base is imported; an offboarded person cannot sign in. Roles come from `person_roles`, and `ROLE_GRANTS` adds roles to listed emails at sign-in. `GET /api/me` returns the person and the roles. `/api/profile/*` serves the profile module with `CoreStore` as its source, so the person page reads fields through `readField`.
 
 ## Timeline event types
 
@@ -146,3 +146,10 @@ Every request to the people team (an opening, an admission, a promotion, time of
 - `PagesService.messageTemplate(page)` hands the published template of `feedback`, `offer` and `invite` to whoever sends those messages. Every stored template already passed the HTML and CSS cleanup.
 - The tables `careers_pages` and `careers_page_versions` belong to careers. Templates are company text, tier `general`; they hold no people data.
 - `POST /hooks/careers/reviews/inbound` takes a Glassdoor alert e-mail with the bearer token `CAREERS_REVIEW_INBOUND_TOKEN` and posts one message per new review to `CAREERS_REVIEW_ALERT_WEBHOOK_URL`. The e-mail is not stored.
+
+## What MCP offers
+
+- `/mcp` serves MCP over streamable HTTP for company assistants (`docs/mcp.md`). Each call acts as the person who signed in, and each tool calls the `/api` routes of the owning module in process, so a new tool needs no change in that module.
+- `/oauth/*` and `/.well-known/oauth-*` are the authorization server of MCP. The sign-in is the Google sign-in of the web, which returns to `/oauth/authorize` through `/auth/google/start?return_to=`.
+- The tables `mcp_clients` and `mcp_grants` belong to mcp.
+- The careers page format that the MCP tools and the zip upload follow is `docs/careers-pages.md`.
