@@ -202,6 +202,29 @@ describe.skipIf(!testDatabaseUrl)('climate surveys and pulses over Slack', () =>
     expect(await call(people.manager, 'GET', '/api/pulse/surveys')).toMatchObject({ status: 200, body: [] })
   })
 
+  it('proposes a survey only to the people team and falls back to the starter set when the agent fails', async () => {
+    const body = { kind: 'survey', objective: 'Entender o fim de ano' }
+    expect((await call(member(0), 'POST', '/api/pulse/proposals', body)).status).toBe(403)
+    const proposal = await call(people.peopleTeam, 'POST', '/api/pulse/proposals', body)
+    expect(proposal.status).toBe(200)
+    expect(proposal.body).toMatchObject({
+      kind: 'survey',
+      kindReason: null,
+      source: 'model',
+      objective: 'Entender o fim de ano',
+      opensOn: '2027-03-02',
+      closesOn: '2027-03-12',
+      minGroupSize: 5,
+    })
+    const question = await call(people.peopleTeam, 'POST', '/api/pulse/proposals/question', {
+      topic: 'Liderança',
+    })
+    expect(question).toEqual({ status: 503, body: { error: 'agent_unavailable' } })
+    expect((await call(member(0), 'POST', '/api/pulse/proposals/question', { topic: 'Time' })).status).toBe(
+      403,
+    )
+  })
+
   it('opens the survey and asks everyone present in Slack, once', async () => {
     const opened = await call(people.peopleTeam, 'POST', `/api/pulse/surveys/${surveyId}/open`)
     expect(opened.body).toMatchObject({ status: 'open', counts: { invited: 13, waiting: 13 } })

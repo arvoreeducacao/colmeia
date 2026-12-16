@@ -12,6 +12,7 @@ const errorStatus: Record<PulseErrorCode, ContentfulStatusCode> = {
   invalid_state: 409,
   invalid_input: 400,
   audience_too_small: 422,
+  agent_unavailable: 503,
 }
 
 function handleError(error: unknown): { status: ContentfulStatusCode; body: { error: string } } {
@@ -33,6 +34,10 @@ export function createPulseApi(service: PulseService): Hono<AuthEnv> {
   const id = (value: string | undefined) => idSchema.parse(value)
 
   api.get('/surveys', async (c) => c.json(await service.list(c.get('viewer'))))
+  api.post('/proposals', async (c) => c.json(await service.propose(c.get('viewer'), await c.req.json())))
+  api.post('/proposals/question', async (c) =>
+    c.json(await service.writeQuestion(c.get('viewer'), await c.req.json())),
+  )
   api.get('/surveys/model', (c) => c.json(service.model(kindSchema.parse(c.req.query('kind')))))
   api.post('/surveys', async (c) => c.json(await service.create(c.get('viewer'), await c.req.json()), 201))
   api.get('/surveys/:id', async (c) => c.json(await service.detail(c.get('viewer'), id(c.req.param('id')))))

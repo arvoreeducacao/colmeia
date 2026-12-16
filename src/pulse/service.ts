@@ -30,12 +30,19 @@ import {
   type Themes,
   themesSchema,
 } from './model.js'
+import {
+  modelProposal,
+  proposalRequestSchema,
+  proposeSurvey,
+  questionRequestSchema,
+  writeQuestion,
+} from './proposer.js'
 import { AGENT, parseWithoutAgent, readReply, readThemes } from './reader.js'
 import { confirmMessage, PULSE_PREFIX, pulseText, questionsMessage, summaryLines } from './slack.js'
 import type { InviteRow, InviteStatus, PulseStore, SurveyRow } from './store.js'
 
 export type PulseErrorCode =
-  'not_found' | 'forbidden' | 'invalid_state' | 'invalid_input' | 'audience_too_small'
+  'not_found' | 'forbidden' | 'invalid_state' | 'invalid_input' | 'audience_too_small' | 'agent_unavailable'
 
 export class PulseError extends Error {
   constructor(
@@ -198,6 +205,40 @@ export class PulseService {
 
   model(kind: SurveyKind) {
     return { kind, questions: starterQuestions[kind], minGroupSize: MIN_GROUP_SIZE }
+  }
+
+  proposedDates(kind: SurveyKind) {
+    const weekend = (date: string) => [0, 6].includes(new Date(`${date}T12:00:00Z`).getUTCDay())
+    let opensOn = addDays(this.today(), 1)
+    while (weekend(opensOn)) opensOn = addDays(opensOn, 1)
+    let closesOn = addDays(opensOn, kind === 'pulse' ? 4 : 11)
+    while (weekend(closesOn)) closesOn = addDays(closesOn, -1)
+    return { opensOn, closesOn }
+  }
+
+  async propose(viewer: Viewer, body: unknown) {
+    this.requireManager(viewer)
+    const input = proposalRequestSchema.parse(body)
+    const proposal = await proposeSurvey(this.deps.gateway, this.deps.actions, {
+      ...input,
+      requestedBy: viewer.personId,
+    }).catch((error: unknown) => {
+      console.error('pulse proposal failed', shortError(error))
+      return modelProposal(input.kind ?? 'survey', input.objective)
+    })
+    return { ...proposal, ...this.proposedDates(proposal.kind), minGroupSize: MIN_GROUP_SIZE }
+  }
+
+  async writeQuestion(viewer: Viewer, body: unknown) {
+    this.requireManager(viewer)
+    const input = questionRequestSchema.parse(body)
+    return writeQuestion(this.deps.gateway, this.deps.actions, {
+      ...input,
+      requestedBy: viewer.personId,
+    }).catch((error: unknown) => {
+      console.error('pulse question failed', shortError(error))
+      throw new PulseError('agent_unavailable', 'the agent did not answer')
+    })
   }
 
   private async summary(survey: SurveyRow) {
