@@ -214,11 +214,12 @@ export function createOAuthRoutes(deps: OAuthDeps): Hono {
     return { kind: 'ok', client, request }
   }
 
-  const page = (c: Context, html: string, status: 200 | 400 | 401 = 200) => {
+  const page = (c: Context, html: string, status: 200 | 400 | 401 = 200, returnTo?: string) => {
+    const formAction = returnTo ? `'self' ${new URL(returnTo).origin}` : "'self'"
     c.header('X-Frame-Options', 'DENY')
     c.header(
       'Content-Security-Policy',
-      "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'",
+      `default-src 'none'; style-src 'unsafe-inline'; form-action ${formAction}; frame-ancestors 'none'`,
     )
     c.header('Referrer-Policy', 'no-referrer')
     noStore(c)
@@ -254,6 +255,8 @@ export function createOAuthRoutes(deps: OAuthDeps): Hono {
         personName: person ? (person.preferredName ?? person.name) : '',
         fields,
       }),
+      200,
+      request.redirect_uri,
     )
   })
 

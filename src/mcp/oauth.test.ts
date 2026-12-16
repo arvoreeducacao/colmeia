@@ -129,6 +129,9 @@ describe('MCP authorization server', () => {
     const html = await page.text()
     expect(page.status).toBe(200)
     expect(page.headers.get('x-frame-options')).toBe('DENY')
+    expect(page.headers.get('content-security-policy')).toContain(
+      "form-action 'self' http://localhost:33418; frame-ancestors 'none'",
+    )
     expect(html).toContain('Assistente &#60;b&#62;X&#60;/b&#62; quer usar o Enxame em seu nome')
     expect(html).toContain('localhost:33418')
     expect(html).toContain('Ana')
