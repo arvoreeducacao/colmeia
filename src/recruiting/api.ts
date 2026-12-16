@@ -367,8 +367,13 @@ export function createRecruitingApi({
 
   api.post('/openings/:id/requests', async (c) => {
     const { text } = askSchema.parse(await c.req.json())
-    await views.ask(viewerOf(c), c.req.param('id'), text)
-    return c.json({ received: true }, 202)
+    const request = await views.ask(viewerOf(c), c.req.param('id'), text)
+    return c.json(request ? { received: true, request } : { received: true }, 202)
+  })
+
+  api.post('/openings/:id/requests/:requestId/retry', async (c) => {
+    const request = await views.retryRequest(viewerOf(c), c.req.param('id'), c.req.param('requestId'))
+    return c.json({ received: true, request }, 202)
   })
 
   api.post('/decisions/:id', async (c) => {

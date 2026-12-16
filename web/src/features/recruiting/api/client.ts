@@ -6,6 +6,7 @@ import {
   type AssessmentRow,
   applicationCardsSchema,
   applicationSchema,
+  askedSchema,
   assessmentsListSchema,
   type Challenge,
   type ChallengeImport,
@@ -48,6 +49,7 @@ import {
   type OpeningDetail,
   type OpeningDraft,
   type OpeningGuidance,
+  type OpeningRequest,
   type OpeningSetup,
   type OpeningStatus,
   type OpeningsList,
@@ -101,7 +103,8 @@ export type RecruitingClient = {
   getOpeningSetup(openingId: string): Promise<OpeningSetup>
   decide(decisionId: string, optionId: string): Promise<void>
   undoActivity(activityId: string): Promise<void>
-  askAgent(openingId: string, text: string): Promise<void>
+  askAgent(openingId: string, text: string): Promise<OpeningRequest | null>
+  retryRequest(openingId: string, requestId: string): Promise<OpeningRequest | null>
   getApplication(applicationId: string): Promise<Application>
   askAboutApplication(applicationId: string, text: string): Promise<void>
   approveForOffer(applicationId: string): Promise<void>
@@ -242,7 +245,11 @@ export function createHttpRecruitingClient(
     getOpeningSetup: (openingId) => read(setupPath(openingId), openingSetupSchema),
     decide: (decisionId, optionId) => send(`/decisions/${id(decisionId)}`, { optionId }),
     undoActivity: (activityId) => send(`/activities/${id(activityId)}/undo`),
-    askAgent: (openingId, text) => send(`/openings/${id(openingId)}/requests`, { text }),
+    askAgent: async (openingId, text) =>
+      (await write(`/openings/${id(openingId)}/requests`, askedSchema, { text })).request ?? null,
+    retryRequest: async (openingId, requestId) =>
+      (await write(`/openings/${id(openingId)}/requests/${id(requestId)}/retry`, askedSchema)).request ??
+      null,
     getApplication: (applicationId) => read(`/applications/${id(applicationId)}`, applicationSchema),
     askAboutApplication: (applicationId, text) =>
       send(`/applications/${id(applicationId)}/requests`, { text }),

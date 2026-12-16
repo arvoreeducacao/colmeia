@@ -7,8 +7,18 @@ import {
 } from '../../web/src/features/recruiting/api/schemas.js'
 import { people } from '../core/fixtures.js'
 import { testDatabaseUrl } from '../db/test-database.js'
+import { SUMMARY_MAX, shorten } from './context.js'
 import { candidate, createHarness, type Harness } from './test-harness.js'
 import { decisionId } from './views.js'
+
+describe('shorten', () => {
+  it('keeps short text and cuts long text at a word with an ellipsis', () => {
+    expect(shorten('Rui: Triagem', SUMMARY_MAX)).toBe('Rui: Triagem')
+    expect(shorten('Não há evidência de vendas, nem de rotina comercial.', 30)).toBe(
+      'Não há evidência de vendas…',
+    )
+  })
+})
 
 describe('decision ids', () => {
   it('are stable uuids per decision', () => {
@@ -119,7 +129,12 @@ describe.skipIf(!testDatabaseUrl)('the funnel screens client against the API', (
     expect(page.exits).toEqual({ total: 1, withFeedback: 0, feedbackWaiting: 1 })
     expect(page.decisions.map((d) => d.title)).toEqual(['Mandar 1 devolutiva de reprovação'])
     const filtered = page.activity.find((a) => a.kind === 'filter')
-    expect(filtered).toMatchObject({ undoable: true, summary: expect.stringContaining('Rui: Triagem') })
+    expect(filtered).toMatchObject({
+      undoable: true,
+      summary: expect.stringContaining('Rui: Triagem'),
+      applicationId: ids.rui,
+    })
+    expect(page.stages.find((s) => s.id === 'screening')?.count).toBe(0)
     expect((await detail(people.manager)).activity.find((a) => a.id === filtered?.id)?.undoable).toBe(false)
     expect((await h.call(people.manager, 'POST', `/activities/${filtered?.id}/undo`)).status).toBe(403)
     const undone = await h.call(people.peopleTeam, 'POST', `/activities/${filtered?.id}/undo`)
@@ -174,9 +189,16 @@ describe.skipIf(!testDatabaseUrl)('the funnel screens client against the API', (
     expect(rejected.body.application.status).toBe('rejected')
     const [batch] = (await detail(people.peopleTeam)).decisions
     expect(batch?.title).toBe('Mandar 1 devolutiva de reprovação')
+    expect(batch?.preview).toMatchObject({
+      to: 'Rui Lima',
+      body: expect.any(String),
+      more: 0,
+      channel: 'email',
+    })
     const before = h.messenger.sent.length
     await h.call(people.peopleTeam, 'POST', `/decisions/${batch?.id}`, { optionId: 'send' })
     expect(h.messenger.sent.length).toBe(before + 1)
+    expect(h.messenger.sent.at(-1)?.body).toBe(batch?.preview?.body)
     expect((await detail(people.peopleTeam)).exits).toEqual({ total: 1, withFeedback: 1, feedbackWaiting: 0 })
   })
 
@@ -184,6 +206,7 @@ describe.skipIf(!testDatabaseUrl)('the funnel screens client against the API', (
     await h.call(people.manager, 'POST', `/openings/${openingId}/requests`, {
       text: 'Experiência com escolas pesa a favor',
     })
+    await h.recruiting.requests.idle()
     await h.apply(slug, candidate('Caio Nunes', 'caio@example.com'))
     await h.recruiting.screening.screenPending()
     const last = h.gateway.calls.filter((c) => c.feature === 'recruiting.screening').at(-1)?.prompt ?? ''

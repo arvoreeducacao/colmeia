@@ -117,6 +117,15 @@ export const decisionSchema = z.object({
   options: z
     .array(z.object({ id: z.string().min(1), label: z.string().min(1), primary: z.boolean() }))
     .min(1),
+  preview: z
+    .object({
+      to: z.string().min(1),
+      body: z.string().min(1),
+      more: z.number().int().nonnegative(),
+      channel: z.enum(['email', 'whatsapp_and_email', 'whatsapp_or_email']).default('email'),
+    })
+    .nullable()
+    .default(null),
 })
 export type Decision = z.infer<typeof decisionSchema>
 
@@ -127,8 +136,23 @@ export const activitySchema = z.object({
   summary: z.string().min(1),
   at: z.iso.datetime(),
   undoable: z.boolean(),
+  applicationId: z.uuid().nullable().default(null),
+  clipped: z.boolean().default(false),
 })
 export type Activity = z.infer<typeof activitySchema>
+
+export const openingRequestStatuses = ['working', 'answered', 'failed'] as const
+export const openingRequestSchema = z.object({
+  id: z.uuid(),
+  text: z.string().min(1),
+  author: personRefSchema.nullable(),
+  at: z.iso.datetime(),
+  status: z.enum(openingRequestStatuses),
+  answer: z.string().min(1).nullable(),
+  answeredAt: z.iso.datetime().nullable(),
+})
+export type OpeningRequest = z.infer<typeof openingRequestSchema>
+export const askedSchema = z.object({ request: openingRequestSchema.optional() })
 
 export const openingStageSchema = z.object({
   id: z.string().min(1),
@@ -166,6 +190,7 @@ export const openingDetailSchema = z.object({
   exits: z.object({ total: count, withFeedback: count, feedbackWaiting: count }),
   decisions: z.array(decisionSchema),
   activity: z.array(activitySchema),
+  requests: z.array(openingRequestSchema).default([]),
 })
 export type OpeningDetail = z.infer<typeof openingDetailSchema>
 

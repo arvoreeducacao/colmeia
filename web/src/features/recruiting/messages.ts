@@ -195,10 +195,45 @@ export const messages = {
     withYouEmpty: 'Nada esperando você nesta vaga.',
     agentFeed: 'A IA nesta vaga',
     agentFeedEmpty: 'A IA ainda não fez nada nesta vaga.',
+    preview: {
+      to: {
+        email: 'Vai por e-mail para {name}.',
+        whatsapp_and_email: 'Vai por e-mail para {name}, e também por WhatsApp quando der.',
+        whatsapp_or_email: 'Vai por WhatsApp para {name} quando der, senão por e-mail.',
+      },
+      toMany: {
+        email: 'Vai por e-mail para {name} e {more}.',
+        whatsapp_and_email: 'Vai por e-mail para {name} e {more}, e também por WhatsApp quando der.',
+        whatsapp_or_email: 'Vai por WhatsApp para {name} e {more} quando der, senão por e-mail.',
+      },
+      by: 'Escrita pela IA',
+      more: { zero: 'mais ninguém', one: 'mais 1 pessoa', other: 'mais {count} pessoas' },
+      label: 'Texto da devolutiva',
+      confirm: 'Mandar agora',
+      back: 'Voltar',
+      sending: {
+        zero: 'Nenhuma devolutiva sai.',
+        one: '1 devolutiva sai em 10 s.',
+        other: '{count} devolutivas saem em 10 s.',
+      },
+      sent: {
+        zero: 'Nenhuma devolutiva enviada.',
+        one: 'Devolutiva enviada.',
+        other: '{count} devolutivas enviadas.',
+      },
+    },
     rail: {
       now: 'Agora',
       today: 'Hoje',
       earlier: 'Antes',
+      answering: 'Lendo o pedido e a vaga',
+      answerFailed: 'A IA não respondeu agora. O pedido continua aqui.',
+      retry: 'Tentar de novo',
+      retryLabel: 'Tentar de novo: {text}',
+      someone: 'Alguém',
+      readAll: 'Ler tudo',
+      readOnApplication: 'Ler tudo na candidatura',
+      readAllLabel: 'Ler tudo na candidatura: {summary}',
       actionsToday: { zero: 'nenhuma ação hoje', one: '1 ação hoje', other: '{count} ações hoje' },
       work: {
         source: {
@@ -1165,7 +1200,11 @@ export const messages = {
       reason: 'Motivo',
     },
     criteriaMet: '{met} de {total} critérios atendidos',
-    criteriaMissed: 'Faltou: {names}',
+    criteriaMissed: {
+      zero: 'Nenhum critério faltou',
+      one: 'Faltou 1 critério',
+      other: 'Faltaram {count} critérios',
+    },
     perStage: 'Por etapa',
     stageCount: '{agent} pela IA · {person} por pessoa',
     unknownStage: 'Etapa sem registro',

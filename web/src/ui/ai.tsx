@@ -180,3 +180,34 @@ export function AiTag({ children }: { children: ReactNode }) {
 export function AiMarkIcon({ className }: { className?: string; 'aria-hidden'?: 'true' }) {
   return <AiMark className={className} />
 }
+
+const rollOutMs = 140
+const rollInMs = 180
+
+export function RollNumber({ value, children }: { value: number; children: ReactNode }) {
+  const [shown, setShown] = useState({ value, children })
+  const [leaving, setLeaving] = useState<ReactNode | null>(null)
+  useEffect(() => {
+    if (value === shown.value) return
+    if (prefersReducedMotion()) {
+      setShown({ value, children })
+      return
+    }
+    setLeaving(shown.children)
+    setShown({ value, children })
+    const id = setTimeout(() => setLeaving(null), rollOutMs + rollInMs)
+    return () => clearTimeout(id)
+  }, [value, children, shown])
+  return (
+    <span className="e-roll">
+      {leaving !== null ? (
+        <span className="e-roll-out" aria-hidden="true">
+          {leaving}
+        </span>
+      ) : null}
+      <span key={shown.value} className={leaving !== null ? 'e-roll-in' : undefined}>
+        {shown.children}
+      </span>
+    </span>
+  )
+}

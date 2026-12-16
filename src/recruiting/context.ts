@@ -51,6 +51,15 @@ export const viewerReader = (viewer: Viewer, purpose: string): Reader => ({
   purpose,
 })
 
+export const SUMMARY_MAX = 280
+
+export function shorten(text: string, max: number): string {
+  if (text.length <= max) return text
+  const cut = text.slice(0, max - 1)
+  const space = cut.lastIndexOf(' ')
+  return `${(space > max / 2 ? cut.slice(0, space) : cut).replace(/[\s.,;:]+$/, '')}…`
+}
+
 export const firstName = (name: string) => name.trim().split(/\s+/)[0] ?? name
 
 export const logFailure = (what: string, id: string) => (error: unknown) =>
@@ -131,7 +140,13 @@ export class RecruitingContext {
   }
 
   event(applicationId: string, actorId: string | null, type: string, summary: string, data = {}) {
-    return this.deps.store.addEvent({ applicationId, actorId, type, summary: summary.slice(0, 280), data })
+    return this.deps.store.addEvent({
+      applicationId,
+      actorId,
+      type,
+      summary: shorten(summary, SUMMARY_MAX),
+      data,
+    })
   }
 
   async loadApplication(id: string): Promise<LoadedApplication | undefined> {

@@ -369,7 +369,41 @@
   font: 500 11px / 1 var(--mono);
 }
 
+.e-roll {
+  display: inline-grid;
+  overflow: hidden;
+  vertical-align: bottom;
+}
+
+.e-roll > span {
+  grid-area: 1 / 1;
+}
+
+.e-roll-out {
+  animation: e-roll-out 140ms var(--ease) forwards;
+}
+
+.e-roll-in {
+  animation: e-roll-in 180ms var(--ease) 140ms backwards;
+}
+
+@keyframes e-roll-out {
+  to {
+    opacity: 0;
+    transform: translateY(-60%);
+  }
+}
+
+@keyframes e-roll-in {
+  from {
+    opacity: 0;
+    transform: translateY(60%);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .e-roll-out,
+  .e-roll-in,
   .e-ai-mark.is-working circle,
   .e-enter,
   .e-rise,

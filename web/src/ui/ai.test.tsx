@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
-import { AiMark, AiTag, AiWork, elapsedSeconds, StreamText, wordsOf } from './ai.js'
+import { AiMark, AiTag, AiWork, elapsedSeconds, RollNumber, StreamText, wordsOf } from './ai.js'
 
 describe('AiMark', () => {
   it('draws five hidden dots and adds the state class', () => {
@@ -73,5 +73,13 @@ describe('StreamText', () => {
 describe('AiTag', () => {
   it('uses the chip with the AI color', () => {
     expect(renderToStaticMarkup(<AiTag>Rascunho da IA</AiTag>)).toContain('class="e-chip e-ai-tag"')
+  })
+})
+
+describe('RollNumber', () => {
+  it('shows the current value once, with no leaving copy on first paint', () => {
+    expect(renderToStaticMarkup(<RollNumber value={12}>12</RollNumber>)).toBe(
+      '<span class="e-roll"><span>12</span></span>',
+    )
   })
 })

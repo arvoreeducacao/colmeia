@@ -1,21 +1,29 @@
 import {
   ArrowSquareOut,
   CaretRight,
+  Check,
   MagnifyingGlass,
   ProhibitInset,
   SlidersHorizontal,
 } from '@phosphor-icons/react'
-import { type ReactNode, useCallback, useEffect, useId, useRef, useState } from 'react'
+import { type ReactNode, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { ApiError } from '../../api/fetch-json.js'
 import { interpolate, plural } from '../../i18n/format.js'
 import { useSession } from '../../session/session-context.js'
 import { pageTitle } from '../../shell/page-header.js'
-import { AiMark } from '../../ui/ai.js'
+import { AiMark, RollNumber, StreamText } from '../../ui/ai.js'
 import { Avatar } from '../../ui/avatar.js'
 import { Button, ButtonLink } from '../../ui/button.js'
 import { EmptyState } from '../../ui/empty-state.js'
-import type { Activity, Decision, OpeningDetail, OpeningStage, StageActor } from './api/schemas.js'
+import type {
+  Activity,
+  Decision,
+  OpeningDetail,
+  OpeningRequest,
+  OpeningStage,
+  StageActor,
+} from './api/schemas.js'
 import { AskAgent } from './ask-agent.js'
 import { daysSince, formatClockOrDay, formatDueDate, formatNumber, formatPay, localDate } from './format.js'
 import { MailboxNotice, MailboxPrompt } from './mailbox.js'
@@ -26,7 +34,9 @@ import { useLoader } from './use-loader.js'
 
 const text = messages.opening
 
-const refreshMs = 20_000
+const refreshMs = 3_000
+const workingRefreshMs = 2_000
+const sendDelayMs = 10_000
 
 export function firstName(name: string): string {
   return name.trim().split(/\s+/)[0] ?? name
@@ -38,6 +48,23 @@ export function withoutDecision(detail: OpeningDetail, decisionId: string): Open
 
 export function withoutActivity(detail: OpeningDetail, activityId: string): OpeningDetail {
   return { ...detail, activity: detail.activity.filter((activity) => activity.id !== activityId) }
+}
+
+export function withRequest(detail: OpeningDetail, request: OpeningRequest): OpeningDetail {
+  return { ...detail, requests: [request, ...detail.requests.filter((item) => item.id !== request.id)] }
+}
+
+export function retrying(detail: OpeningDetail, requestId: string): OpeningDetail {
+  return {
+    ...detail,
+    requests: detail.requests.map((request) =>
+      request.id === requestId ? { ...request, status: 'working' as const } : request,
+    ),
+  }
+}
+
+export function isWorking(detail: OpeningDetail): boolean {
+  return detail.requests.some((request) => request.status === 'working')
 }
 
 export function exitsLine(exits: OpeningDetail['exits']): string[] {
@@ -74,7 +101,7 @@ function Stage({ stage, changed = false }: { stage: OpeningStage; changed?: bool
     <li className={stage.actor.type === 'person' ? 'rc-stage person' : 'rc-stage'}>
       <h3 className="rc-stage-name">{stage.name}</h3>
       <p className={changed ? 'rc-stage-count e-num e-flash' : 'rc-stage-count e-num'}>
-        {formatNumber(stage.count)}
+        <RollNumber value={stage.count}>{formatNumber(stage.count)}</RollNumber>
       </p>
       <Actor actor={stage.actor} />
       <p className="rc-stage-now">
@@ -90,6 +117,53 @@ function Stage({ stage, changed = false }: { stage: OpeningStage; changed?: bool
   )
 }
 
+export function FeedbackPreview({
+  title,
+  preview,
+  busy,
+  onConfirm,
+  onBack,
+}: {
+  title: string
+  preview: NonNullable<Decision['preview']>
+  busy: boolean
+  onConfirm: () => void
+  onBack: () => void
+}) {
+  const titleId = useId()
+  const name = firstName(preview.to)
+  return (
+    <article className="rc-decision" aria-labelledby={titleId}>
+      <h3 id={titleId} className="rc-decision-title">
+        {title}
+      </h3>
+      <figure className="rc-preview">
+        <figcaption className="rc-preview-by">
+          <AiMark />
+          {text.preview.by}
+        </figcaption>
+        <blockquote aria-label={text.preview.label}>{preview.body}</blockquote>
+      </figure>
+      <p className="rc-decision-detail">
+        {preview.more > 0
+          ? interpolate(text.preview.toMany[preview.channel], {
+              name,
+              more: plural(preview.more, text.preview.more),
+            })
+          : interpolate(text.preview.to[preview.channel], { name })}
+      </p>
+      <div className="rc-decision-actions">
+        <Button size="sm" variant="primary" disabled={busy} onClick={onConfirm}>
+          {text.preview.confirm}
+        </Button>
+        <Button size="sm" disabled={busy} onClick={onBack}>
+          {text.preview.back}
+        </Button>
+      </div>
+    </article>
+  )
+}
+
 function DecisionCard({
   decision,
   busy,
@@ -100,6 +174,20 @@ function DecisionCard({
   onDecide: (decision: Decision, optionId: string) => void
 }) {
   const titleId = useId()
+  const [previewing, setPreviewing] = useState(false)
+  const preview = decision.preview
+  const primary = decision.options.find((option) => option.primary)
+  if (preview && previewing && primary) {
+    return (
+      <FeedbackPreview
+        title={decision.title}
+        preview={preview}
+        busy={busy}
+        onConfirm={() => onDecide(decision, primary.id)}
+        onBack={() => setPreviewing(false)}
+      />
+    )
+  }
   return (
     <article className="rc-decision" aria-labelledby={titleId}>
       <h3 id={titleId} className="rc-decision-title">
@@ -122,7 +210,7 @@ function DecisionCard({
             size="sm"
             variant={option.primary ? 'primary' : 'default'}
             disabled={busy}
-            onClick={() => onDecide(decision, option.id)}
+            onClick={() => (preview && option.primary ? setPreviewing(true) : onDecide(decision, option.id))}
           >
             {option.label}
           </Button>
@@ -141,18 +229,35 @@ export function liveStages(opening: OpeningDetail): OpeningStage[] {
   return opening.stages.filter((stage) => stage.actor.type === 'agent' && stage.now.active > 0)
 }
 
-export function splitByDay(
-  activity: readonly Activity[],
+export function splitByDay<Item extends { at: string }>(
+  items: readonly Item[],
   now: Date,
-): { today: Activity[]; earlier: Activity[] } {
+): { today: Item[]; earlier: Item[] } {
   const day = localDate(now)
-  const today = activity.filter((item) => localDate(new Date(item.at)) === day)
-  return { today, earlier: activity.filter((item) => !today.includes(item)) }
+  const today = items.filter((item) => localDate(new Date(item.at)) === day)
+  return { today, earlier: items.filter((item) => !today.includes(item)) }
+}
+
+export type FeedItem =
+  | { type: 'activity'; at: string; activity: Activity }
+  | { type: 'request'; at: string; request: OpeningRequest }
+
+export function feedOf(opening: OpeningDetail): FeedItem[] {
+  return [
+    ...opening.activity.map((activity) => ({ type: 'activity' as const, at: activity.at, activity })),
+    ...opening.requests.map((request) => ({ type: 'request' as const, at: request.at, request })),
+  ].sort((a, b) => Date.parse(b.at) - Date.parse(a.at))
 }
 
 export function freshActivity(before: OpeningDetail, after: OpeningDetail): string[] {
   const seen = new Set(before.activity.map((item) => item.id))
-  return after.activity.filter((item) => !seen.has(item.id)).map((item) => item.id)
+  const status = new Map(before.requests.map((request) => [request.id, request.status]))
+  return [
+    ...after.activity.filter((item) => !seen.has(item.id)).map((item) => item.id),
+    ...after.requests
+      .filter((request) => status.get(request.id) !== request.status)
+      .map((request) => request.id),
+  ]
 }
 
 export function changedStages(before: OpeningDetail, after: OpeningDetail): string[] {
@@ -163,25 +268,50 @@ export function changedStages(before: OpeningDetail, after: OpeningDetail): stri
 }
 
 function RailEvent({
+  openingId,
   activity,
   now,
   fresh,
   busy,
   onUndo,
 }: {
+  openingId: string
   activity: Activity
   now: Date
   fresh: boolean
   busy: boolean
   onUndo: (activity: Activity) => void
 }) {
+  const line = useRef<HTMLParagraphElement>(null)
+  const [open, setOpen] = useState(false)
+  const [overflows, setOverflows] = useState(false)
+  useLayoutEffect(() => {
+    const element = line.current
+    if (!element || open) return
+    setOverflows(element.scrollHeight > element.clientHeight + 1)
+  }, [open])
   return (
     <li className={fresh ? 'rc-ev e-enter e-fresh' : 'rc-ev'}>
       <time className="rc-ev-time" dateTime={activity.at}>
         {formatClockOrDay(activity.at, now)}
       </time>
       <div className="rc-ev-text">
-        <p>{activity.summary}</p>
+        <p ref={line} className={open ? undefined : 'rc-ev-clamp'}>
+          {activity.summary}
+        </p>
+        {overflows && !open ? (
+          <button type="button" className="rc-undo" aria-expanded="false" onClick={() => setOpen(true)}>
+            {text.rail.readAll}
+          </button>
+        ) : activity.clipped && activity.applicationId ? (
+          <Link
+            className="rc-undo"
+            to={`/openings/${openingId}/applications/${activity.applicationId}`}
+            aria-label={interpolate(text.rail.readAllLabel, { summary: activity.summary })}
+          >
+            {text.rail.readOnApplication}
+          </Link>
+        ) : null}
         {activity.undoable ? (
           <button
             type="button"
@@ -198,12 +328,75 @@ function RailEvent({
   )
 }
 
+function RailRequest({
+  request,
+  now,
+  fresh,
+  busy,
+  onRetry,
+}: {
+  request: OpeningRequest
+  now: Date
+  fresh: boolean
+  busy: boolean
+  onRetry: (request: OpeningRequest) => void
+}) {
+  const item = useRef<HTMLLIElement>(null)
+  const justSent = fresh && request.status === 'working'
+  useEffect(() => {
+    if (justSent) item.current?.scrollIntoView?.({ block: 'nearest' })
+  }, [justSent])
+  const author = request.author ? firstName(request.author.name) : text.rail.someone
+  return (
+    <li ref={item} className={fresh ? 'rc-ev rc-req e-enter e-fresh' : 'rc-ev rc-req'}>
+      <time className="rc-ev-time" dateTime={request.at}>
+        {formatClockOrDay(request.at, now)}
+      </time>
+      <div className="rc-req-body">
+        <p className="rc-req-person">
+          <Avatar name={request.author?.name ?? author} size="sm" />
+          <span>
+            <b className="rc-req-who">{author}</b> {request.text}
+          </span>
+        </p>
+        <div className="rc-req-reply" aria-live="polite">
+          {request.status === 'working' ? (
+            <p className="rc-req-ai">
+              <AiMark state="working" className="rc-req-mark" />
+              <span className="e-ai-shimmer">{text.rail.answering}</span>
+            </p>
+          ) : request.status === 'failed' || !request.answer ? (
+            <p className="rc-req-failed">
+              {text.rail.answerFailed}{' '}
+              <button
+                type="button"
+                className="rc-undo"
+                disabled={busy}
+                aria-label={interpolate(text.rail.retryLabel, { text: request.text })}
+                onClick={() => onRetry(request)}
+              >
+                {text.rail.retry}
+              </button>
+            </p>
+          ) : (
+            <p className="rc-req-ai">
+              <AiMark className="rc-req-mark" />
+              <span>{fresh ? <StreamText text={request.answer} /> : request.answer}</span>
+            </p>
+          )}
+        </div>
+      </div>
+    </li>
+  )
+}
+
 export function AgentRail({
   opening,
   now,
   fresh = [],
   busy = false,
   onUndo,
+  onRetry,
   onAsk,
 }: {
   opening: OpeningDetail
@@ -211,11 +404,13 @@ export function AgentRail({
   fresh?: readonly string[]
   busy?: boolean
   onUndo: (activity: Activity) => void
+  onRetry: (request: OpeningRequest) => void
   onAsk: (text: string) => Promise<void>
 }) {
   const headingId = useId()
   const live = liveStages(opening)
-  const { today, earlier } = splitByDay(opening.activity, now)
+  const { today, earlier } = splitByDay(feedOf(opening), now)
+  const actionsToday = today.filter((item) => item.type === 'activity').length
   const groups = [
     { key: 'today', label: text.rail.today, items: today },
     { key: 'earlier', label: text.rail.earlier, items: earlier },
@@ -223,9 +418,9 @@ export function AgentRail({
   return (
     <aside className="rc-rail" aria-labelledby={headingId}>
       <header className="rc-rail-head">
-        <AiMark size="lg" state={live.length > 0 ? 'working' : 'idle'} />
+        <AiMark size="lg" state={live.length > 0 || isWorking(opening) ? 'working' : 'idle'} />
         <h2 id={headingId}>{text.agentFeed}</h2>
-        <span className="rc-rail-count e-num">{plural(today.length, text.rail.actionsToday)}</span>
+        <span className="rc-rail-count e-num">{plural(actionsToday, text.rail.actionsToday)}</span>
       </header>
       <div className="rc-rail-body">
         {live.length > 0 ? (
@@ -253,22 +448,40 @@ export function AgentRail({
           <section key={group.key} aria-label={group.label}>
             <h3 className="rc-rail-label">{group.label}</h3>
             <ul className="rc-rail-feed">
-              {group.items.map((activity) => (
-                <RailEvent
-                  key={activity.id}
-                  activity={activity}
-                  now={now}
-                  fresh={fresh.includes(activity.id)}
-                  busy={busy}
-                  onUndo={onUndo}
-                />
-              ))}
+              {group.items.map((item) =>
+                item.type === 'request' ? (
+                  <RailRequest
+                    key={item.request.id}
+                    request={item.request}
+                    now={now}
+                    fresh={fresh.includes(item.request.id)}
+                    busy={busy}
+                    onRetry={onRetry}
+                  />
+                ) : (
+                  <RailEvent
+                    key={item.activity.id}
+                    openingId={opening.id}
+                    activity={item.activity}
+                    now={now}
+                    fresh={fresh.includes(item.activity.id)}
+                    busy={busy}
+                    onUndo={onUndo}
+                  />
+                ),
+              )}
             </ul>
           </section>
         ))}
       </div>
       <div className="rc-rail-ask">
-        <AskAgent label={text.ask} placeholder={text.askPlaceholder} sent={text.askSent} onAsk={onAsk} />
+        <AskAgent
+          label={text.ask}
+          placeholder={text.askPlaceholder}
+          sent={text.askSent}
+          sentForMs={2_000}
+          onAsk={onAsk}
+        />
       </div>
     </aside>
   )
@@ -281,10 +494,14 @@ export function OpeningView({
   failed = false,
   showRejections = false,
   notice,
+  sent = 0,
+  sending = null,
+  onCancelSend = () => {},
   fresh = [],
   changed = [],
   onDecide,
   onUndo,
+  onRetry = () => {},
   onAsk,
 }: {
   opening: OpeningDetail
@@ -293,12 +510,17 @@ export function OpeningView({
   failed?: boolean
   showRejections?: boolean
   notice?: ReactNode
+  sent?: number
+  sending?: { decisionId: string; count: number } | null
+  onCancelSend?: () => void
   fresh?: readonly string[]
   changed?: readonly string[]
   onDecide: (decision: Decision, optionId: string) => void
   onUndo: (activity: Activity) => void
+  onRetry?: (request: OpeningRequest) => void
   onAsk: (text: string) => Promise<void>
 }) {
+  const decisions = opening.decisions.filter((decision) => decision.id !== sending?.decisionId)
   const { goal } = opening
   const meta = [
     opening.manager.name,
@@ -353,7 +575,7 @@ export function OpeningView({
                   {goal.dueDate
                     ? interpolate(text.goalDue, { date: formatDueDate(goal.dueDate) })
                     : text.goalNoDue}
-                    <b className="rc-target-progress">
+                  <b className="rc-target-progress">
                     {interpolate(text.goalProgress, {
                       reached: goal.reached,
                       target: goal.target,
@@ -394,12 +616,29 @@ export function OpeningView({
           <div className="e-body rc-opening">
             <section className="rc-with-you" aria-labelledby="rc-with-you">
               <h2 id="rc-with-you" className="rc-h">
-                {text.withYou} <span className="rc-h-count e-muted e-num">{opening.decisions.length}</span>
+                {text.withYou}{' '}
+                <span className="rc-h-count e-muted e-num">
+                  <RollNumber value={decisions.length}>{String(decisions.length)}</RollNumber>
+                </span>
               </h2>
-              {opening.decisions.length === 0 ? (
+              {sending ? (
+                <p className="rc-outcome rc-sent" role="status">
+                  {plural(sending.count, text.preview.sending)}
+                  <button type="button" className="rc-undo" onClick={onCancelSend}>
+                    {text.undo}
+                  </button>
+                </p>
+              ) : null}
+              {sent > 0 ? (
+                <p className="rc-outcome rc-sent" role="status">
+                  <Check aria-hidden="true" />
+                  {plural(sent, text.preview.sent)}
+                </p>
+              ) : null}
+              {decisions.length === 0 ? (
                 <p className="e-muted">{text.withYouEmpty}</p>
               ) : (
-                opening.decisions.map((decision) => (
+                decisions.map((decision) => (
                   <DecisionCard key={decision.id} decision={decision} busy={busy} onDecide={onDecide} />
                 ))
               )}
@@ -425,7 +664,15 @@ export function OpeningView({
             ) : null}
           </div>
         </div>
-        <AgentRail opening={opening} now={now} fresh={fresh} busy={busy} onUndo={onUndo} onAsk={onAsk} />
+        <AgentRail
+          opening={opening}
+          now={now}
+          fresh={fresh}
+          busy={busy}
+          onUndo={onUndo}
+          onRetry={onRetry}
+          onAsk={onAsk}
+        />
       </div>
     </>
   )
@@ -452,6 +699,26 @@ export function OpeningPage() {
   const { state, reload, replace } = useLoader(load)
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState(false)
+  const [sent, setSent] = useState(0)
+  const [sending, setSending] = useState<{ decisionId: string; count: number } | null>(null)
+  const held = useRef<{ decision: Decision; optionId: string; timer: ReturnType<typeof setTimeout> } | null>(
+    null,
+  )
+
+  useEffect(() => {
+    const flush = () => {
+      const pending = held.current
+      if (!pending) return
+      held.current = null
+      clearTimeout(pending.timer)
+      client.decide(pending.decision.id, pending.optionId).catch(() => {})
+    }
+    window.addEventListener('pagehide', flush)
+    return () => {
+      window.removeEventListener('pagehide', flush)
+      flush()
+    }
+  }, [client])
   const [fresh, setFresh] = useState<string[]>([])
   const [changed, setChanged] = useState<string[]>([])
   const title = state.status === 'ready' ? state.data.title : messages.openings.title
@@ -459,9 +726,10 @@ export function OpeningPage() {
   current.current = state.status === 'ready' ? state.data : null
   const quiet = useRef(true)
   quiet.current = !busy
+  const working = state.status === 'ready' && isWorking(state.data)
 
   useEffect(() => {
-    const id = setInterval(() => {
+    const refresh = () => {
       const before = current.current
       if (!before || !quiet.current || document.visibilityState !== 'visible') return
       client.getOpening(openingId).then(
@@ -473,9 +741,14 @@ export function OpeningPage() {
         },
         () => {},
       )
-    }, refreshMs)
-    return () => clearInterval(id)
-  }, [client, openingId, replace])
+    }
+    const id = setInterval(refresh, working ? workingRefreshMs : refreshMs)
+    document.addEventListener('visibilitychange', refresh)
+    return () => {
+      clearInterval(id)
+      document.removeEventListener('visibilitychange', refresh)
+    }
+  }, [client, openingId, replace, working])
 
   useEffect(() => {
     document.title = pageTitle(title)
@@ -518,13 +791,48 @@ export function OpeningPage() {
           <MailboxPrompt opening={opening} />
         </>
       }
-      onDecide={(decision, optionId) =>
-        act(() => client.decide(decision.id, optionId), withoutDecision(opening, decision.id))
-      }
+      sent={sent}
+      sending={sending}
+      onCancelSend={() => {
+        if (held.current) clearTimeout(held.current.timer)
+        held.current = null
+        setSending(null)
+      }}
+      onDecide={(decision, optionId) => {
+        setSent(0)
+        const preview = decision.preview
+        if (!preview) {
+          act(() => client.decide(decision.id, optionId), withoutDecision(opening, decision.id))
+          return
+        }
+        const count = preview.more + 1
+        const timer = setTimeout(() => {
+          held.current = null
+          setSending(null)
+          act(
+            () => client.decide(decision.id, optionId).then(() => setSent(count)),
+            withoutDecision(current.current ?? opening, decision.id),
+          )
+        }, sendDelayMs)
+        held.current = { decision, optionId, timer }
+        setSending({ decisionId: decision.id, count })
+      }}
       onUndo={(activity) =>
         act(() => client.undoActivity(activity.id), withoutActivity(opening, activity.id))
       }
-      onAsk={(request) => client.askAgent(opening.id, request)}
+      onRetry={(request) =>
+        act(
+          () => client.retryRequest(opening.id, request.id).then(() => undefined),
+          retrying(opening, request.id),
+        )
+      }
+      onAsk={async (request) => {
+        const created = await client.askAgent(opening.id, request)
+        const latest = current.current
+        if (!created || !latest) return
+        setFresh([created.id])
+        replace(withRequest(latest, created))
+      }}
     />
   )
 }

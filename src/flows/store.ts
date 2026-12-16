@@ -86,6 +86,11 @@ export class FlowStore {
     return lessonFromRow(rows[0] as LessonRow)
   }
 
+  async deleteLessons(ids: readonly string[]): Promise<void> {
+    if (ids.length === 0) return
+    await this.pool.query('DELETE FROM flow_lessons WHERE id = ANY($1::uuid[])', [[...ids]])
+  }
+
   async listLessons(query: {
     flow: string
     step: string
