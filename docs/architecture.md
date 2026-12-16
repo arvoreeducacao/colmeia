@@ -17,7 +17,7 @@ One Node 22 process, TypeScript, [Hono](https://hono.dev) for HTTP, React with V
 | Recruiting | `src/recruiting` | Openings, candidates, stages, AI screening, scheduling, assessments |
 | Admission | `src/admission` | Contract signature, documents, first-week meetings |
 | Conversations | `src/conversations` | Signals from meeting recorders and chat, per rubric |
-| Reviews | `src/reviews` | Performance review cycles and AI drafts the leader signs |
+| Reviews | `src/reviews` | Probation check-ins, performance review cycles and AI drafts the leader signs |
 | Pulse | `src/pulse` | Climate surveys by conversation and short pulses |
 | Listening | `src/listening` | The listening channel for reports |
 | MCP | `src/mcp` | MCP server for company assistants |

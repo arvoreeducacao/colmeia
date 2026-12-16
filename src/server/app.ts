@@ -19,6 +19,7 @@ import type { OrgModule } from '../org/module.js'
 import type { PeopleImportRoutes } from '../people-import/routes.js'
 import { createProfileApi } from '../profile/api.js'
 import type { RecruitingModule } from '../recruiting/index.js'
+import type { ReviewsModule } from '../reviews/index.js'
 import type { TimeModule } from '../time/index.js'
 
 export type CareersDeps = {
@@ -42,6 +43,7 @@ export type AppDeps = {
   peopleImport?: PeopleImportRoutes
   conversations?: ConversationsModule
   mcp?: { store: OAuthStore }
+  reviews?: ReviewsModule
   fetch?: typeof fetch
   now?: () => number
 }
@@ -59,6 +61,7 @@ function apiRoutes({
   learning,
   peopleImport,
   conversations,
+  reviews,
 }: AppDeps): Hono<AuthEnv> {
   const api = new Hono<AuthEnv>()
   api.use('*', requireViewer(sessions))
@@ -78,6 +81,7 @@ function apiRoutes({
   if (learning) api.route('/learning', learning.routes)
   if (peopleImport) api.route('/people-import', peopleImport)
   if (conversations) api.route('/conversations', conversations.routes)
+  if (reviews) api.route('/reviews', reviews.routes)
   return api
 }
 

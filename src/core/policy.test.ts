@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { lines, people } from './fixtures.js'
-import { canRead, canReadConversation } from './policy.js'
+import { canRead, canReadAssessment, canReadConversation } from './policy.js'
 import type { Role, Tier } from './types.js'
 
 const viewer = (personId: string, ...roles: Role[]) => ({ personId, roles: ['employee', ...roles] as Role[] })
@@ -111,5 +111,15 @@ describe('access policy', () => {
     for (const other of [director, peer, peopleTeam, payroll, recipient, admin]) {
       expect(canReadConversation(other, oneOnOne)).toBe(false)
     }
+  })
+
+  it('lets leaders above and the people team read an assessment of a person, never the person', () => {
+    expect(canReadAssessment(manager, people.analyst, lines)).toBe(true)
+    expect(canReadAssessment(director, people.analyst, lines)).toBe(true)
+    expect(canReadAssessment(peopleTeam, people.analyst, lines)).toBe(true)
+    for (const other of [self, peer, payroll, recipient, admin]) {
+      expect(canReadAssessment(other, people.analyst, lines)).toBe(false)
+    }
+    expect(canReadAssessment(viewer(people.peopleTeam, 'people_team'), people.peopleTeam, lines)).toBe(false)
   })
 })

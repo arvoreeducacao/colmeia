@@ -21,7 +21,7 @@ export type RequestKind = (typeof requestKinds)[number]
 export type HandlerResult = { status: string; messages: SlackMessage[]; replace?: SlackMessage }
 
 export type SlackRequestHandler = {
-  kind: RequestKind
+  kind: RequestKind | null
   prefix: string
   start(viewer: Viewer, text: string): Promise<HandlerResult & { subjectRef: string }>
   reply(viewer: Viewer, subjectRef: string, text: string): Promise<HandlerResult>

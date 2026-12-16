@@ -230,6 +230,14 @@ export class FlowRequestStore {
     return rows.map(requestFromRow)
   }
 
+  async ofPerson(kind: FlowKind, personId: string): Promise<FlowRequest[]> {
+    const { rows } = await this.pool.query<RequestRow>(
+      'SELECT * FROM flow_requests WHERE kind = $1 AND person_id = $2 ORDER BY created_at DESC, id',
+      [kind, personId],
+    )
+    return rows.map(requestFromRow)
+  }
+
   async listRunning(): Promise<FlowRequest[]> {
     const { rows } = await this.pool.query<RequestRow>(
       "SELECT * FROM flow_requests WHERE status = 'running' ORDER BY updated_at, id",

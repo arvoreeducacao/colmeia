@@ -82,3 +82,37 @@ export function createSlackWebApi(botToken: string, fetchFn: typeof fetch = fetc
     },
   }
 }
+
+export type SlackDirect = {
+  userByEmail(email: string): Promise<string | null>
+  direct(userId: string, message: SlackMessage): Promise<{ channel: string; ts: string }>
+}
+
+export function createSlackDirect(botToken: string, fetchFn: typeof fetch = fetch): SlackDirect {
+  const call = (method: string, body: Record<string, unknown> | URLSearchParams) =>
+    callSlack(fetchFn, botToken, method, body)
+  return {
+    async userByEmail(email) {
+      try {
+        const result = await call('users.lookupByEmail', new URLSearchParams({ email }))
+        const user = z
+          .object({ id: z.string(), deleted: z.boolean().optional(), is_bot: z.boolean().optional() })
+          .loose()
+          .parse(result.user)
+        return user.deleted || user.is_bot ? null : user.id
+      } catch (error) {
+        if (error instanceof SlackApiError && error.code === 'users_not_found') return null
+        throw error
+      }
+    },
+    async direct(userId, message) {
+      const result = await call('chat.postMessage', {
+        channel: userId,
+        text: message.text,
+        ...(message.blocks ? { blocks: message.blocks } : {}),
+        unfurl_links: false,
+      })
+      return { channel: z.string().parse(result.channel), ts: z.string().parse(result.ts) }
+    },
+  }
+}

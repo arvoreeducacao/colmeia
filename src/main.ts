@@ -30,10 +30,13 @@ import { createEcsSandbox, loadSandboxConfig } from './recruiting/coding/sandbox
 import { createRecruitingModule } from './recruiting/index.js'
 import { createChannelMessenger, createUnavailableCalendar } from './recruiting/ports.js'
 import { createVoiceClient, loadVoiceConfig } from './recruiting/trials/voice.js'
+import { createReviewsModule } from './reviews/index.js'
 import { createKeyProvider, loadKeyConfig } from './security/keys.js'
 import { FieldVault } from './security/vault.js'
 import { createApp } from './server/app.js'
 import { createSlackModule, loadSlackConfig } from './slack/index.js'
+import { SlackThreads } from './slack/threads.js'
+import { createSlackDirect } from './slack/web-api.js'
 import { createTimeModule, loadTimeConfig } from './time/index.js'
 
 const config = loadConfig()
@@ -158,16 +161,39 @@ const conversations = createConversationsModule({
 })
 if (!conversations.hookRoutes)
   console.warn('CONVERSATIONS_INBOUND_TOKEN is not set: meeting recorders cannot send conversations')
+const slackConfig = loadSlackConfig()
+const reviews = createReviewsModule({
+  pool,
+  core,
+  vault,
+  gateway,
+  hiring: {
+    async applicationOf(personId) {
+      const admissions = await flows.engine.ofPerson('admission', personId)
+      const ref = admissions.find((request) => request.subjectRef.startsWith('application:'))?.subjectRef
+      return ref ? ref.slice('application:'.length) : null
+    },
+    evidence: (applicationId) => recruiting.evidence.ofApplication(applicationId),
+    partnerOf: (applicationId) => recruiting.evidence.partnerOf(applicationId),
+  },
+  activity: conversations.service,
+  slack: slackConfig
+    ? { direct: createSlackDirect(slackConfig.botToken), threads: new SlackThreads(pool) }
+    : null,
+  baseUrl: config.baseUrl,
+  timeZone: process.env.TIME_ZONE || undefined,
+})
+reviews.listen(core.events)
 await conversations.seedStarter()
 await flows.engine.seedStarters()
 backgroundLoops.push(
   () => flows.engine.startTicker(),
   () => time.startSync(),
   () => learning.startDispatch(),
+  () => reviews.start(),
 )
 access.listen(core.events)
 const sessions = new SessionStore(pool)
-const slackConfig = loadSlackConfig()
 if (slackConfig) {
   const gateway = gatewayConfig ? createModelGateway(gatewayConfig) : createUnconfiguredGateway()
   const slack = createSlackModule({
@@ -179,7 +205,7 @@ if (slackConfig) {
       const person = people.find((p) => p.workEmail.toLowerCase() === email && p.status !== 'offboarded')
       return person ? sessions.viewerOf(person.id) : undefined
     },
-    handlers: [recruiting.slackHandler(config.baseUrl)],
+    handlers: [recruiting.slackHandler(config.baseUrl), reviews.slackHandler()],
     signInUrl: config.baseUrl,
   })
   backgroundLoops.push(() => slack.start())
@@ -203,6 +229,7 @@ const app = createApp({
   }),
   conversations,
   mcp: { store: createPostgresOAuthStore(pool) },
+  reviews,
 })
 if (!config.sessionSecret || !googleEnabled(config.google))
   console.warn('Google sign-in is not configured: MCP is off')
