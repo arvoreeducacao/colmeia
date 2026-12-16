@@ -328,6 +328,19 @@ export class CodingStore {
     return (rowCount ?? 0) > 0
   }
 
+  async saveChecks(session: CodingSession, result: { diff: string; checksResult: CheckResult[] }): Promise<boolean> {
+    const { rowCount } = await this.pool.query(
+      `UPDATE recruiting_coding_sessions SET diff = $2, checks_result = $3, updated_at = now()
+       WHERE id = $1 AND status = 'grading'`,
+      [
+        session.id,
+        await this.vault.seal(diffRef(session.candidateId, session.id), result.diff),
+        JSON.stringify(result.checksResult),
+      ],
+    )
+    return (rowCount ?? 0) > 0
+  }
+
   async readDiff(reader: Reader, session: CodingSession): Promise<string | null> {
     const { rows } = await this.pool.query<{ diff: string | null }>(
       'SELECT diff FROM recruiting_coding_sessions WHERE id = $1',

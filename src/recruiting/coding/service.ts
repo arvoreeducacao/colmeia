@@ -323,42 +323,12 @@ export class CodingService {
     if (now - gradingSince > GRADING_TIMEOUT_MS) {
       return this.fail(session, 'os testes escondidos não rodaram a tempo', new Error('grading timeout'))
     }
-    if (!session.sealedTaskArn) {
-      const sealedTaskArn = await sandbox.start({
-        sessionId: session.id,
-        role: 'sealed',
-        env: { AGENT_TOKEN: agentToken(this.deps.agentSecret, session.id, 'sealed') },
-      })
-      await this.deps.store.update(session.id, ['grading'], { sealedTaskArn })
-      return false
-    }
-    const sealedState = await sandbox.state(session.sealedTaskArn)
-    if (sealedState.status === 'stopped') {
-      await this.deps.store.update(session.id, ['grading'], { sealedTaskArn: null })
-      return false
-    }
-    if (sealedState.status === 'pending') return false
-    const sealed = this.agentOf(session, 'sealed', sealedState.host)
-    if (!(await sealed.health())) return false
+    const graded = session.checksResult ? null : await this.runChecks(session, sandbox)
+    if (!session.checksResult && !graded) return false
     const challenge = await this.deps.store.challenge(session.challengeId)
     if (!challenge) return this.fail(session, 'o desafio não existe mais', new Error('challenge missing'))
-    const main = this.agentOf(session, 'main')
-    const diffRun = await main.exec(DIFF_COMMAND, 120_000)
-    const diff = clip(diffRun.output, MAX_DIFF_CHARS)
-    await sealed.importWorkspace(await main.exportWorkspace())
-    await this.stopTasks(session, ['main'])
-    if (challenge.hiddenFiles.length) await sealed.writeFiles(challenge.hiddenFiles)
-    const checks: CheckResult[] = []
-    for (const check of challenge.checks) {
-      const run = await sealed.exec(check.command, CHECK_TIMEOUT_MS)
-      checks.push({
-        name: check.name,
-        passed: run.exitCode === 0,
-        exitCode: run.exitCode,
-        output: clip(run.output, 4_000),
-      })
-    }
-    await this.stopTasks(session, ['sealed'])
+    const checks = graded?.checks ?? session.checksResult ?? []
+    const diff = graded?.diff ?? (await this.deps.store.readDiff(agentReader('coding_grade'), session)) ?? ''
     const aiCalls = await this.deps.store.aiCalls(agentReader('coding_grade'), session)
     const readyAt = Date.parse(session.deadlineAt) - challenge.durationMinutes * 60_000
     const minutesUsed = Math.max(0, Math.round((gradingSince - readyAt) / 60_000))
@@ -385,6 +355,49 @@ export class CodingService {
       score: finalScore(evaluation.aiScore, checks),
       error: null,
     })
+  }
+
+  private async runChecks(
+    session: CodingSession,
+    sandbox: SandboxDriver,
+  ): Promise<{ diff: string; checks: CheckResult[] } | null> {
+    if (!session.sealedTaskArn) {
+      const sealedTaskArn = await sandbox.start({
+        sessionId: session.id,
+        role: 'sealed',
+        env: { AGENT_TOKEN: agentToken(this.deps.agentSecret, session.id, 'sealed') },
+      })
+      await this.deps.store.update(session.id, ['grading'], { sealedTaskArn })
+      return null
+    }
+    const sealedState = await sandbox.state(session.sealedTaskArn)
+    if (sealedState.status === 'stopped') {
+      await this.deps.store.update(session.id, ['grading'], { sealedTaskArn: null })
+      return null
+    }
+    if (sealedState.status === 'pending') return null
+    const sealed = this.agentOf(session, 'sealed', sealedState.host)
+    if (!(await sealed.health())) return null
+    const challenge = await this.deps.store.challenge(session.challengeId)
+    if (!challenge) throw new Error('challenge missing')
+    const main = this.agentOf(session, 'main')
+    const diffRun = await main.exec(DIFF_COMMAND, 120_000)
+    const diff = clip(diffRun.output, MAX_DIFF_CHARS)
+    await sealed.importWorkspace(await main.exportWorkspace())
+    if (challenge.hiddenFiles.length) await sealed.writeFiles(challenge.hiddenFiles)
+    const checks: CheckResult[] = []
+    for (const check of challenge.checks) {
+      const run = await sealed.exec(check.command, CHECK_TIMEOUT_MS)
+      checks.push({
+        name: check.name,
+        passed: run.exitCode === 0,
+        exitCode: run.exitCode,
+        output: clip(run.output, 4_000),
+      })
+    }
+    await this.deps.store.saveChecks(session, { diff, checksResult: checks })
+    await this.stopTasks(session, ['main', 'sealed'])
+    return { diff, checks }
   }
 
   private async stopTasks(session: CodingSession, roles: TaskRole[]): Promise<void> {
