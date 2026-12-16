@@ -15,6 +15,7 @@ import {
   testExample,
 } from './example-data.js'
 import { feature } from './feature.js'
+import { FlowTemplatesLoading, TemplateEditorLoading } from './settings-loading.js'
 import { firstTemplate, TemplateNav } from './settings-page.js'
 import { StepsTable } from './step-editor.js'
 import { TemplateEditorView, TestResults } from './template-editor.js'
@@ -150,6 +151,24 @@ describe('settings', () => {
   it('keeps the example suggestions valid for the server', () => {
     const [suggestion] = suggestionsExample(exampleTemplateIds.clt)
     expect(flowDefinitionSchema.safeParse(suggestion?.definition).success).toBe(true)
+  })
+})
+
+describe('settings loading', () => {
+  it('draws the template list with every flow kind beside the editor bones', () => {
+    const html = renderToStaticMarkup(<FlowTemplatesLoading />)
+    expect(html).toContain('role="status"')
+    expect(html).toContain('class="sg-side"')
+    for (const kind of ['Contratação', 'Admissão', 'Desligamento']) expect(html).toContain(kind)
+    expect(html).toContain('sg-bones-step')
+    expect(html).not.toContain('sk-table')
+  })
+
+  it('draws the editor in the shape of the rules and the steps', () => {
+    const html = renderToStaticMarkup(<TemplateEditorLoading />)
+    expect(html).toContain('Carregando o modelo')
+    expect(html.match(/sg-bones-field/g)).toHaveLength(4)
+    expect(html.match(/sg-bones-step"/g)).toHaveLength(6)
   })
 })
 
