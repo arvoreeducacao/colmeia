@@ -1761,6 +1761,92 @@
   color: var(--muted);
 }
 
+@media (max-width: 900px) {
+  .rc-rj-stages {
+    flex-direction: column;
+    gap: 0;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: var(--card);
+  }
+
+  .rc-rj-stage {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 2px 12px;
+    border: none;
+    border-radius: 0;
+    background: none;
+  }
+
+  .rc-rj-stage + .rc-rj-stage {
+    border-top: 1px solid var(--line-2);
+  }
+
+  .rc-rj-stages dd {
+    margin: 0;
+  }
+
+  .rc-rj-flag {
+    flex-basis: 100%;
+    margin-left: 0;
+  }
+}
+
+.rc-rj-crumb-bone {
+  flex: none;
+  width: 68px;
+  height: 10px;
+}
+
+.rc-crumb svg {
+  flex: none;
+}
+
+.rc-rj-loading .rc-rj-sub-bone {
+  width: 40%;
+  height: 9px;
+  margin: 3px 0;
+}
+
+.rc-rj-loading .rc-rj-stage-name-bone {
+  width: 64px;
+  height: 9px;
+  margin: 3px 0;
+}
+
+.rc-rj-loading .rc-rj-stage-count-bone {
+  width: 120px;
+  height: 9px;
+  margin: 8px 0 3px;
+}
+
+.rc-rj-loading .rc-rj-head-bone {
+  width: 40%;
+  height: 12px;
+  margin: 5px 0;
+}
+
+.rc-rj-loading .rc-rj-reason-bone {
+  width: 60%;
+  height: 10px;
+  margin: 5px 0;
+}
+
+.rc-rj-loading .rc-rj-criterion-name-bone {
+  width: 70%;
+  height: 10px;
+  margin: 3px 0;
+}
+
+.rc-rj-loading .rc-rj-criterion-note-bone {
+  width: 85%;
+  height: 9px;
+  margin: 4px 0;
+}
+
 .rc-trial-kinds .e-radio {
   align-items: flex-start;
 }

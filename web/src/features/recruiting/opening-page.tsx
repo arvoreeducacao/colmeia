@@ -224,7 +224,7 @@ export function OpeningView({
         <div className="e-top-actions">
           {opening.publicSlug ? (
             <a
-              className="e-btn e-btn-quiet"
+              className="e-btn e-btn-default"
               href={`/careers/${opening.publicSlug}`}
               target="_blank"
               rel="noreferrer"
