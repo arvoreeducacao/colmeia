@@ -10,6 +10,7 @@ import type { TrialResult } from '../types.js'
 import type { AgentClient, AgentFactory } from './agent.js'
 import type { Challenge } from './challenge.js'
 import { ChallengeChecker } from './checking.js'
+import { type Defense, defensePrompt, defenseSchema, defenseSystem } from './defense.js'
 import { keyHash } from './gateway.js'
 import {
   clip,
@@ -720,6 +721,30 @@ export class CodingService {
     }
   }
 
+  async generateDefense(sessionId: string, reader: Reader): Promise<Defense> {
+    const session = await this.attemptOf(sessionId)
+    if (session.status !== 'done') throw new RecruitingError('invalid_state', 'the attempt is not graded yet')
+    const challenge = await this.deps.store.challenge(session.challengeId)
+    if (!challenge) throw new RecruitingError('not_found', 'challenge not found')
+    const output = await this.deps.gateway.generate({
+      feature: 'recruiting.coding_defense',
+      system: defenseSystem,
+      prompt: defensePrompt({
+        challenge,
+        checks: session.checksResult ?? [],
+        evaluation: session.evaluation,
+        diff: (await this.deps.store.readDiff(reader, session)) ?? '',
+        aiCalls: await this.deps.store.aiCalls(reader, session),
+        pastes: (await this.deps.store.events(session.id)).filter((event) => event.kind === 'paste'),
+      }),
+      schema: defenseSchema,
+      effort: 'medium',
+    })
+    const defense: Defense = { questions: output.questions, generatedAt: this.deps.now().toISOString() }
+    await this.deps.store.saveDefense(session, defense)
+    return defense
+  }
+
   async review(trialId: string, reader: Reader) {
     const attempts = await this.deps.store.sessionsOfTrial(trialId)
     return Promise.all(
@@ -736,6 +761,7 @@ export class CodingService {
           position: attempt.position,
           challengeTitle: challenge?.title ?? null,
           hasRecording: await this.deps.store.hasRecording(attempt.id),
+          defense: await this.deps.store.readDefense(reader, attempt),
           pastes: (await this.deps.store.events(attempt.id)).filter((event) => event.kind === 'paste'),
           score: attempt.score,
           error: attempt.error,

@@ -651,6 +651,43 @@ describe.skipIf(!testDatabaseUrl)('the coding interview inside Colmeia', () => {
     expect((await open('')).status).toBe(404)
   })
 
+  it('suggests sealed defense questions from the attempt evidence', async () => {
+    const id = (await sessionId()) ?? ''
+    const questions = [
+      {
+        question: 'Por que a soma ignora só alguns pedidos?',
+        why: 'Um teste escondido falhou.',
+        goodAnswer: 'Explica o caso dos cancelados.',
+      },
+      {
+        question: 'Como você conferiu o que o agente escreveu?',
+        why: 'Mostra verificação.',
+        goodAnswer: 'Rodou os testes e leu o diff.',
+      },
+      {
+        question: 'Explique a mudança em orders.py.',
+        why: 'Mostra autoria.',
+        goodAnswer: 'Descreve a função sem ler.',
+      },
+    ]
+    h.gateway.answer('recruiting.coding_defense', { questions })
+    expect((await h.call(people.manager, 'POST', `/coding/sessions/${id}/defense`)).status).toBe(403)
+    const made = await h.call(people.peopleTeam, 'POST', `/coding/sessions/${id}/defense`)
+    expect(made.status).toBe(200)
+    expect(made.body.defense.questions).toEqual(questions)
+    const call = h.gateway.calls.filter((c) => c.feature === 'recruiting.coding_defense').at(-1)
+    expect(call?.prompt).toContain('<hidden_checks passed="1" total="2">')
+    expect(call?.prompt).toContain('corrija a soma')
+    expect(call?.prompt).toContain('Pedidos cancelados')
+    const { rows } = await h.pool.query<{ defense: string }>(
+      'SELECT defense FROM recruiting_coding_sessions WHERE id = $1',
+      [id],
+    )
+    expect(rows[0]?.defense).not.toContain('cancelados')
+    const shown = await h.call(people.peopleTeam, 'GET', `/coding/trials/${trialId}`)
+    expect(shown.body.attempts[0].defense.questions).toHaveLength(3)
+  })
+
   it('takes the people team scores, traps and comment, then their decision moves the application', async () => {
     const id = (await sessionId()) ?? ''
     const review = (body: unknown, who = people.peopleTeam) =>
