@@ -149,11 +149,10 @@
 
 .pg-version {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: 6px 8px;
-  min-height: 36px;
-  padding: 4px 10px;
+  gap: 8px;
+  min-height: 44px;
+  padding: 6px 10px;
   border-radius: 8px;
 }
 
@@ -161,10 +160,21 @@
   background: var(--sel);
 }
 
-.pg-version-name {
+.pg-version-text {
+  display: flex;
   flex: 1;
+  flex-direction: column;
+  gap: 2px;
   min-width: 0;
-  font-size: 12.5px;
+}
+
+.pg-version-name {
+  font-weight: 550;
+}
+
+.pg-version-meta {
+  color: var(--muted);
+  font-size: 12px;
 }
 
 .pg-version + .pg-version {
@@ -404,7 +414,7 @@
   margin: 0;
   border: 2px dashed var(--ink-2);
   border-radius: 12px;
-  background: rgba(243, 243, 241, 0.94);
+  background: var(--canvas);
   color: var(--ink);
   font-size: 14px;
   font-weight: 550;
@@ -456,9 +466,18 @@
   }
 
   .pg-side {
+    gap: 12px;
     overflow: visible;
     border-right: 0;
     border-bottom: 1px solid var(--line);
+  }
+
+  .pg-group + .pg-group {
+    margin-top: 10px;
+  }
+
+  .pg-link {
+    padding: 6px 10px;
   }
 
   .pg-list ul {

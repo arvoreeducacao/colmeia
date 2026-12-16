@@ -151,12 +151,14 @@ function VersionsPanel({
     <ul className="pg-versions">
       {detail.versions.map((version) => (
         <li key={version.number} className={version.number === shown ? 'pg-version on' : 'pg-version'}>
-          <span className="pg-version-name">
-            {interpolate(text.versionBy, {
-              version: version.number,
-              name: version.createdBy.name ?? text.someone,
-              date: formatCalendarDate(version.createdAt.slice(0, 10)),
-            })}
+          <span className="pg-version-text">
+            <span className="pg-version-name">{interpolate(text.versionTitle, { version: version.number })}</span>
+            <span className="pg-version-meta">
+              {interpolate(text.versionMeta, {
+                name: version.createdBy.name ?? text.someone,
+                date: formatCalendarDate(version.createdAt.slice(0, 10)).replaceAll(' ', '\u00a0'),
+              })}
+            </span>
           </span>
           {version.published ? <span className="e-chip">{text.publishedTag}</span> : null}
           {version.number === shown ? (
