@@ -72,6 +72,7 @@ describe('leadership', () => {
   it('shows an empty state when nobody leads a team', () => {
     const data = { ...leadersExample(), leaders: [] }
     expect(inRouter(<LeadersTable data={data} period="15d" />)).toContain('Nenhuma liderança para acompanhar')
+    expect(inRouter(<LeadersKpis data={data} />)).toBe('')
   })
 
   it('shows another leader only by aggregates, with no meeting table and no feedback quote', () => {
