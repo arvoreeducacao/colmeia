@@ -6,6 +6,7 @@ import { Button } from '../../ui/button.js'
 import { HelpTip } from '../../ui/help-tip.js'
 import { Select } from '../../ui/select.js'
 import { type Status, StatusDot } from '../../ui/status-dot.js'
+import { AiMark } from './ai-mark.js'
 import type {
   GroupQuestion,
   IdentifiedAnswer,
@@ -172,6 +173,7 @@ function Themes({
   return (
     <section className="cl-themes" aria-labelledby={`cl-themes-${group.key}`}>
       <h3 className="cl-group-h" id={`cl-themes-${group.key}`}>
+        <AiMark />
         {text.themes}
         <HelpTip label={text.themes} text={text.themesHelp} />
       </h3>
