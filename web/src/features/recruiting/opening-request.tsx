@@ -1,21 +1,13 @@
 import './opening-request.css'
-import {
-  ArrowUp,
-  CaretRight,
-  Check,
-  CheckCircle,
-  Command,
-  KeyReturn,
-  PencilSimple,
-  UsersThree,
-} from '@phosphor-icons/react'
-import { type FormEvent, type KeyboardEvent, type ReactNode, useEffect, useId, useRef, useState } from 'react'
+import { CaretRight, Check, CheckCircle, PencilSimple, UsersThree } from '@phosphor-icons/react'
+import { type FormEvent, type ReactNode, useEffect, useId, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { ApiError } from '../../api/fetch-json.js'
 import { interpolate, plural } from '../../i18n/format.js'
 import { pageTitle } from '../../shell/page-header.js'
 import { AiMark, AiTag, AiWork, prefersReducedMotion, StreamText } from '../../ui/ai.js'
 import { Button, ButtonLink } from '../../ui/button.js'
+import { Composer } from '../../ui/composer.js'
 import type { IntakeAnswer } from './api/client.js'
 import {
   type IntakeQuestion,
@@ -434,69 +426,6 @@ export function ReadyCard({ opening, onAnother }: { opening: RequestedOpening; o
   )
 }
 
-export function Composer({
-  value,
-  sent,
-  busy,
-  onChange,
-  onSubmit,
-}: {
-  value: string
-  sent: boolean
-  busy: boolean
-  onChange: (value: string) => void
-  onSubmit: () => void
-}) {
-  const inputId = useId()
-  const hintId = useId()
-  const input = useRef<HTMLTextAreaElement>(null)
-  const ready = value.trim().length >= openingRequestMinLength
-  useEffect(() => {
-    if (!sent) input.current?.focus()
-  }, [sent])
-  const submit = (event: FormEvent) => {
-    event.preventDefault()
-    if (ready && !busy && !sent) onSubmit()
-  }
-  const keyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) submit(event)
-  }
-  return (
-    <form className={`orq-composer${sent ? ' is-sent' : ''}`} onSubmit={submit}>
-      <label htmlFor={inputId} className="e-visually-hidden">
-        {text.label}
-      </label>
-      <textarea
-        ref={input}
-        id={inputId}
-        className="orq-composer-text"
-        rows={3}
-        maxLength={openingRequestMaxLength}
-        placeholder={text.placeholder}
-        aria-describedby={hintId}
-        readOnly={sent || busy}
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-        onKeyDown={keyDown}
-      />
-      {sent ? null : (
-        <div className="orq-composer-foot">
-          <span id={hintId} className="orq-composer-hint">
-            <kbd className="e-kbd">
-              <Command aria-hidden="true" />
-              <KeyReturn aria-hidden="true" />
-            </kbd>
-            {text.sendHint}
-          </span>
-          <button type="submit" className="orq-send" aria-label={text.send} disabled={!ready || busy}>
-            <ArrowUp aria-hidden="true" weight="bold" />
-          </button>
-        </div>
-      )}
-    </form>
-  )
-}
-
 export function OpeningRequestPage() {
   const { client } = useRecruiting()
   const [value, setValue] = useState('')
@@ -612,10 +541,17 @@ export function OpeningRequestPage() {
           </div>
           <Composer
             value={value}
-            sent={sent}
-            busy={phase === 'reading'}
             onChange={setValue}
             onSubmit={send}
+            label={text.label}
+            sendLabel={text.send}
+            placeholder={text.placeholder}
+            hint={text.sendHint}
+            minLength={openingRequestMinLength}
+            maxLength={openingRequestMaxLength}
+            busy={phase === 'reading'}
+            locked={sent}
+            autoFocus
           />
           <p className={failure ? 'orq-error' : 'e-visually-hidden'} role="status">
             {failure ? text.failed[failure] : ''}
