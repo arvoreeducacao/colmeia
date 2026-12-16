@@ -21,7 +21,7 @@ import { HelpTip } from '../../ui/help-tip.js'
 import type { OpeningDetail, RejectionRow, RejectionsReview } from './api/schemas.js'
 import { formatRelativeTime, formatScore } from './format.js'
 import { messages } from './messages.js'
-import { AgentMark, ExampleDataTag, LoadError, Loading, useRecruiting } from './recruiting-context.js'
+import { AgentMark, ExampleDataTag, LoadError, useRecruiting } from './recruiting-context.js'
 import { useLoader } from './use-loader.js'
 
 const text = messages.rejections
@@ -146,7 +146,13 @@ function StageCounts({ review, opening }: { review: RejectionsReview; opening: O
   )
 }
 
-function Header({ opening }: { opening: Pick<OpeningRef, 'id' | 'title'> | null }) {
+function Header({
+  opening,
+  loading = false,
+}: {
+  opening: Pick<OpeningRef, 'id' | 'title'> | null
+  loading?: boolean
+}) {
   return (
     <header className="e-top">
       <nav aria-label={messages.opening.breadcrumb} className="rc-crumb">
@@ -159,6 +165,12 @@ function Header({ opening }: { opening: Pick<OpeningRef, 'id' | 'title'> | null 
             <Link className="rc-crumb-link" to={`/openings/${opening.id}`}>
               {opening.title}
             </Link>
+            <CaretRight aria-hidden="true" />
+          </>
+        ) : null}
+        {loading ? (
+          <>
+            <i className="sk-bone rc-rj-crumb-bone" aria-hidden="true" />
             <CaretRight aria-hidden="true" />
           </>
         ) : null}
@@ -223,6 +235,58 @@ export function RejectionsView({
   )
 }
 
+const boneStages = ['first', 'second', 'third'] as const
+const boneCards = ['first', 'second', 'third'] as const
+const boneCriteria = ['first', 'second', 'third'] as const
+
+export function RejectionsLoading() {
+  return (
+    <>
+      <Header opening={null} loading />
+      <div className="e-body rc-rj-page rc-rj-loading" role="status" aria-busy="true">
+        <span className="e-visually-hidden">{messages.loading}</span>
+        <i className="sk-bone rc-rj-sub-bone" aria-hidden="true" />
+        <div className="rc-rj-stages" aria-hidden="true">
+          {boneStages.map((stage) => (
+            <div key={stage} className="rc-rj-stage">
+              <i className="sk-bone rc-rj-stage-name-bone" />
+              <i className="sk-bone rc-rj-stage-count-bone" />
+            </div>
+          ))}
+        </div>
+        <div aria-hidden="true">
+          <FilterTabs
+            label={text.byWho}
+            value="all"
+            onChange={() => {}}
+            tabs={[
+              { id: 'all', label: text.filters.all },
+              { id: 'agent', label: text.filters.agent },
+              { id: 'person', label: text.filters.person },
+            ]}
+          />
+        </div>
+        <div className="rc-rj-list" aria-hidden="true">
+          {boneCards.map((card) => (
+            <div key={card} className="rc-rj">
+              <i className="sk-bone rc-rj-head-bone" />
+              <i className="sk-bone rc-rj-reason-bone" />
+              <div className="rc-rj-criteria">
+                {boneCriteria.map((criterion) => (
+                  <div key={criterion} className="rc-rj-criterion">
+                    <i className="sk-bone rc-rj-criterion-name-bone" />
+                    <i className="sk-bone rc-rj-criterion-note-bone" />
+                  </div>
+                ))}
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+    </>
+  )
+}
+
 function Forbidden({ openingId }: { openingId: string }) {
   return (
     <div className="e-body">
@@ -264,12 +328,7 @@ export function RejectionsPage() {
   }, [title])
 
   if (state.status === 'loading') {
-    return (
-      <>
-        <Header opening={null} />
-        <Loading shape="list" rows={4} />
-      </>
-    )
+    return <RejectionsLoading />
   }
   if (state.status === 'error') {
     const status = state.error instanceof ApiError ? state.error.status : null

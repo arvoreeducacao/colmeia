@@ -10,6 +10,7 @@ import {
   canReviewRejections,
   filterRejections,
   type RejectionFilter,
+  RejectionsLoading,
   RejectionsView,
   stageName,
 } from './rejections-page.js'
@@ -104,5 +105,20 @@ describe('rejections page', () => {
     const html = renderSignedIn(`/openings/${exampleIds.sdrOpening}/rejections`, fixtureSession, [feature])
     expect(html).toContain('<span aria-current="page">Reprovações</span>')
     expect(html).toContain('role="status"')
+  })
+
+  it('draws the skeleton with the shape of the review, so nothing jumps when it loads', () => {
+    const html = renderToStaticMarkup(
+      <MemoryRouter>
+        <RejectionsLoading />
+      </MemoryRouter>,
+    )
+    expect(html).toContain('<i class="sk-bone rc-rj-crumb-bone" aria-hidden="true"></i>')
+    expect(html).toContain('<div class="e-body rc-rj-page rc-rj-loading" role="status" aria-busy="true">')
+    expect(html).toContain('<span class="e-visually-hidden">Carregando</span>')
+    expect(html.match(/<div class="rc-rj-stage">/g)).toHaveLength(3)
+    expect(html).toContain('>Pela IA</button>')
+    expect(html.match(/<div class="rc-rj">/g)).toHaveLength(3)
+    expect(html.match(/<div class="rc-rj-criterion">/g)).toHaveLength(9)
   })
 })

@@ -29,6 +29,7 @@ describe('opening page', () => {
     expect(html).toMatch(/<a class="rc-crumb-link" href="\/openings"[^>]*>Vagas<\/a>/)
     expect(html).toContain('<span aria-current="page">SDR Júnior</span>')
     expect(html).toContain('href="/careers/sdr-junior" target="_blank" rel="noreferrer"')
+    expect(html).toContain('<a class="e-btn e-btn-default" href="/careers/sdr-junior"')
     expect(html).toContain(`href="/openings/${exampleIds.sdrOpening}/setup"`)
   })
 
