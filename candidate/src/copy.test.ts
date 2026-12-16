@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { tokenFromPath } from './api.js'
-import { callCount, clock, nextStep } from './copy.js'
+import { isCodingToken, tokenFromPath } from './api.js'
+import { budgetUsed, callCount, clock, fileSize, nextStep, remaining } from './copy.js'
 
 describe('candidate trial page helpers', () => {
   it('reads the token from the page address', () => {
@@ -24,5 +24,22 @@ describe('candidate trial page helpers', () => {
       ({ step: n, status }) as Parameters<typeof nextStep>[0][number]
     expect(nextStep([step(1, 'done'), step(2, 'retry_available'), step(3, 'pending')])?.step).toBe(2)
     expect(nextStep([step(1, 'done')])).toBeUndefined()
+  })
+
+  it('counts down the coding time, the AI budget and file sizes', () => {
+    const now = Date.parse('2026-12-16T13:00:00Z')
+    expect(remaining('2026-12-16T13:25:30Z', now)).toBe('25:30')
+    expect(remaining('2026-12-16T14:30:05Z', now)).toBe('1:30:05')
+    expect(remaining('2026-12-16T12:00:00Z', now)).toBe('00:00')
+    expect(budgetUsed(1.5, 5)).toBe(30)
+    expect(budgetUsed(9, 5)).toBe(100)
+    expect(fileSize(512)).toBe('512 B')
+    expect(fileSize(2048)).toBe('2 KB')
+    expect(fileSize(3 * 1024 * 1024)).toBe('3.0 MB')
+  })
+
+  it('tells a coding link from a call link', () => {
+    expect(isCodingToken('c_abcdefghijklmnopqrstuvwxyz')).toBe(true)
+    expect(isCodingToken('abcdefghijklmnopqrstuvwxyz')).toBe(false)
   })
 })
