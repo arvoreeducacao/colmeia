@@ -13,6 +13,7 @@ import { canFollowReviews } from '../reviews/feature.js'
 import { loadProbationList, type ProbationSummary } from '../reviews/probation-api.js'
 import { loadBoard, type PendingCard } from '../time/api.js'
 import { canSeeCompanyBoard } from '../time/people-time-off-page.js'
+import { loadWork, type Work } from './work-api.js'
 
 export const decisionAreas = [
   'openings',
@@ -37,7 +38,16 @@ export type Decision =
   | { area: 'time_off'; id: string; card: PendingCard }
   | { area: 'listening'; id: string; report: ReportSummary }
 
-export type DecisionsResult = { decisions: Decision[]; failed: DecisionArea[] }
+export const caringAreas = ['openings', 'enter_and_leave', 'probation', 'climate'] as const
+export type CaringArea = (typeof caringAreas)[number]
+export type Caring = Partial<Record<CaringArea, number>>
+
+export type DecisionsResult = {
+  decisions: Decision[]
+  failed: DecisionArea[]
+  caring: Caring
+  work: Work | null
+}
 
 const openRequestStatuses: readonly AdmissionRequest['status'][] = [
   'planning',
@@ -129,15 +139,18 @@ export function countByArea(decisions: readonly Decision[]): Record<DecisionArea
   return counts
 }
 
+type Loaded = { decisions: Decision[]; caring?: number }
+
 type Source = {
   area: DecisionArea
   visible: (session: Session) => boolean
-  load: (signal: AbortSignal) => Promise<Decision[]>
+  load: (signal: AbortSignal) => Promise<Loaded>
 }
 
-async function admissionsDecisions(signal: AbortSignal): Promise<Decision[]> {
+async function admissionsDecisions(signal: AbortSignal): Promise<Loaded> {
   const { requests } = await loadAdmissions(signal)
   const open = requests.filter((request) => openRequestStatuses.includes(request.status))
+  const caring = open.filter((request) => request.status !== 'awaiting_plan_approval').length
   const decisions = await Promise.all(
     open.map(async (request) => {
       if (request.status === 'awaiting_plan_approval') return admissionDecision(request, null)
@@ -145,7 +158,7 @@ async function admissionsDecisions(signal: AbortSignal): Promise<Decision[]> {
       return admissionDecision(request, view.steps)
     }),
   )
-  return decisions.filter((decision): decision is Decision => decision !== null)
+  return { decisions: decisions.filter((decision): decision is Decision => decision !== null), caring }
 }
 
 export function decisionSources(session: Session, recruiting: RecruitingClient): Source[] {
@@ -158,14 +171,23 @@ export function decisionSources(session: Session, recruiting: RecruitingClient):
           recruiting.listOpenings('open'),
           recruiting.listOpenings('draft'),
         ])
-        return openingDecisions([...draft.openings, ...open.openings])
+        return {
+          decisions: openingDecisions([...draft.openings, ...open.openings]),
+          caring: open.counts.open,
+        }
       },
     },
     { area: 'enter_and_leave', visible: canRunAdmissions, load: admissionsDecisions },
     {
       area: 'probation',
       visible: canFollowReviews,
-      load: async (signal) => probationDecisions(await loadProbationList('open', session)(signal)),
+      load: async (signal) => {
+        const periods = await loadProbationList('open', session)(signal)
+        return {
+          decisions: probationDecisions(periods),
+          caring: periods.filter((period) => period.status === 'open').length,
+        }
+      },
     },
     {
       area: 'leadership',
@@ -175,23 +197,31 @@ export function decisionSources(session: Session, recruiting: RecruitingClient):
           loadLeaders('month', signal),
           loadConductAlerts(signal),
         ])
-        return leadershipDecisions(leaders.leaders, conduct)
+        return { decisions: leadershipDecisions(leaders.leaders, conduct) }
       },
     },
     {
       area: 'climate',
       visible: managesClimate,
-      load: async (signal) => climateDecisions(await loadSurveys(session)(signal)),
+      load: async (signal) => {
+        const surveys = await loadSurveys(session)(signal)
+        return {
+          decisions: climateDecisions(surveys),
+          caring: surveys.filter((survey) => survey.status === 'open').length,
+        }
+      },
     },
     {
       area: 'time_off',
       visible: canSeeCompanyBoard,
-      load: async (signal) => timeOffDecisions((await loadBoard({ scope: 'company' })(signal)).pending),
+      load: async (signal) => ({
+        decisions: timeOffDecisions((await loadBoard({ scope: 'company' })(signal)).pending),
+      }),
     },
     {
       area: 'listening',
       visible: receivesReports,
-      load: async (signal) => listeningDecisions(await loadReports(signal)),
+      load: async (signal) => ({ decisions: listeningDecisions(await loadReports(signal)) }),
     },
   ]
 }
@@ -202,14 +232,23 @@ export async function loadDecisions(
   signal: AbortSignal,
 ): Promise<DecisionsResult> {
   const sources = decisionSources(session, recruiting).filter((source) => source.visible(session))
-  const settled = await Promise.allSettled(sources.map((source) => source.load(signal)))
+  const [settled, work] = await Promise.all([
+    Promise.allSettled(sources.map((source) => source.load(signal))),
+    loadWork(signal).catch(() => null),
+  ])
   const decisions: Decision[] = []
   const failed: DecisionArea[] = []
+  const caring: Caring = {}
   settled.forEach((result, index) => {
     const source = sources[index]
     if (!source) return
-    if (result.status === 'fulfilled') decisions.push(...result.value)
-    else failed.push(source.area)
+    if (result.status === 'rejected') {
+      failed.push(source.area)
+      return
+    }
+    decisions.push(...result.value.decisions)
+    const area = source.area as CaringArea
+    if (result.value.caring !== undefined && caringAreas.includes(area)) caring[area] = result.value.caring
   })
-  return { decisions, failed }
+  return { decisions, failed, caring, work }
 }

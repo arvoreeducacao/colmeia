@@ -1,5 +1,6 @@
-import { Tray, WarningCircle } from '@phosphor-icons/react'
+import { CaretDown, CaretUp, WarningCircle } from '@phosphor-icons/react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Link } from 'react-router'
 import { type Resource, useResource } from '../../api/use-resource.js'
 import { interpolate } from '../../i18n/format.js'
 import { useSession } from '../../session/session-context.js'
@@ -11,6 +12,7 @@ import { FilterTabs } from '../../ui/filter-tabs.js'
 import { Skeleton } from '../../ui/skeleton.js'
 import { useRecruiting } from '../recruiting/recruiting-context.js'
 import {
+  caringAreas,
   countByArea,
   type Decision,
   type DecisionArea,
@@ -20,6 +22,8 @@ import {
 } from './decisions.js'
 import { decideMessages as t } from './messages.js'
 import { present } from './view.js'
+import type { Work } from './work-api.js'
+import { caringLine, caringPaths, workPath, workText, workTime } from './work-view.js'
 
 type Filter = 'all' | DecisionArea
 
@@ -122,6 +126,116 @@ function DecisionRow({ shown, primary }: { shown: Shown; primary: boolean }) {
   )
 }
 
+function CaringBanner({ caring }: { caring: DecisionsResult['caring'] }) {
+  const [open, setOpen] = useState(false)
+  const line = caringLine(caring)
+  if (!line) return null
+  const [before, after] = t.caring.line.split('{total}')
+  return (
+    <div className="dc-caring">
+      <div className="dc-caring-head">
+        <AiMark />
+        <p>
+          {before}
+          <b>{line.total}</b>
+          {(after ?? '').replace('{parts}', line.parts)}
+        </p>
+        <button
+          type="button"
+          className="dc-caring-toggle"
+          aria-expanded={open}
+          onClick={() => setOpen(!open)}
+        >
+          {open ? t.caring.hide : t.caring.show}
+          {open ? <CaretUp aria-hidden="true" /> : <CaretDown aria-hidden="true" />}
+        </button>
+      </div>
+      {open ? (
+        <ul className="dc-caring-links">
+          {caringAreas.flatMap((area) =>
+            (caring[area] ?? 0) > 0
+              ? [
+                  <li key={area}>
+                    <Link to={caringPaths[area]}>{t.caring.links[area]}</Link>
+                    <span className="e-num">{caring[area]}</span>
+                  </li>,
+                ]
+              : [],
+          )}
+        </ul>
+      ) : null}
+    </div>
+  )
+}
+
+const doneLimit = 5
+const freshMs = 2000
+
+const doneKey = (item: Work['items'][number]) => `${item.agent}-${item.action}`
+
+export function freshKeys(previous: ReadonlyMap<string, string> | null, items: Work['items']): Set<string> {
+  if (!previous) return new Set()
+  return new Set(items.filter((item) => previous.get(doneKey(item)) !== item.lastAt).map(doneKey))
+}
+
+function useFresh(items: Work['items']): Set<string> {
+  const previous = useRef<ReadonlyMap<string, string> | null>(null)
+  const [fresh, setFresh] = useState<Set<string>>(() => new Set())
+  useEffect(() => {
+    const next = freshKeys(previous.current, items)
+    previous.current = new Map(items.map((item) => [doneKey(item), item.lastAt]))
+    if (next.size === 0) return
+    setFresh(next)
+    const timer = setTimeout(() => setFresh(new Set()), freshMs)
+    return () => clearTimeout(timer)
+  }, [items])
+  return fresh
+}
+
+function DoneList({ work, now = new Date() }: { work: Work; now?: Date }) {
+  const [expanded, setExpanded] = useState(false)
+  const items = useMemo(() => [...work.items].sort((a, b) => b.lastAt.localeCompare(a.lastAt)), [work.items])
+  const fresh = useFresh(items)
+  const total = items.reduce((sum, item) => sum + item.count, 0)
+  const shown = expanded ? items : items.slice(0, doneLimit)
+  return (
+    <section className="dc-done" aria-labelledby="dc-done-title">
+      <h3 className="dc-done-title" id="dc-done-title">
+        <AiMark />
+        {t.done.title}
+        {total > 0 ? (
+          <span className="e-num">
+            <RollNumber value={total}>{total.toLocaleString('pt-BR')}</RollNumber>
+          </span>
+        ) : null}
+      </h3>
+      {items.length === 0 ? (
+        <p className="dc-detail">{t.done.empty}</p>
+      ) : (
+        <ul>
+          {shown.map((item) => (
+            <li
+              key={`${doneKey(item)}-${item.lastAt}`}
+              className={fresh.has(doneKey(item)) ? 'dc-done-row e-enter e-fresh' : 'dc-done-row'}
+            >
+              <time className="e-num" dateTime={item.lastAt}>
+                {workTime(item.lastAt, now)}
+              </time>
+              <span>{workText(item)}</span>
+              <Link to={workPath(item)}>{t.done.see}</Link>
+            </li>
+          ))}
+        </ul>
+      )}
+      {items.length > doneLimit ? (
+        <button type="button" className="dc-done-more" onClick={() => setExpanded((value) => !value)}>
+          {expanded ? t.done.less : interpolate(t.done.all, { count: items.length })}
+        </button>
+      ) : null}
+    </section>
+  )
+}
+
 function failedLine(failed: readonly DecisionArea[]): string | null {
   if (failed.length === 0) return null
   const areas = new Intl.ListFormat('pt-BR', { type: 'conjunction' }).format(
@@ -161,6 +275,7 @@ export function DecideBox({ result }: { result: DecisionsResult }) {
           ) : null}
         </h2>
       </div>
+      <CaringBanner caring={result.caring} />
       {failed ? (
         <p className="dc-failed" role="status">
           <WarningCircle aria-hidden="true" />
@@ -169,9 +284,7 @@ export function DecideBox({ result }: { result: DecisionsResult }) {
       ) : null}
       {total === 0 ? (
         <Card className="dc-empty">
-          <span className="dc-empty-icon" aria-hidden="true">
-            <Tray />
-          </span>
+          <AiMark />
           <h3 className="dc-title">{t.empty.title}</h3>
           <p className="dc-detail">{t.empty.text}</p>
         </Card>
@@ -189,6 +302,7 @@ export function DecideBox({ result }: { result: DecisionsResult }) {
           </Card>
         </>
       )}
+      {result.work ? <DoneList work={result.work} /> : null}
     </div>
   )
 }
