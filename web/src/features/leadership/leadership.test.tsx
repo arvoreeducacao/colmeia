@@ -71,7 +71,9 @@ describe('leadership', () => {
 
   it('shows an empty state when nobody leads a team', () => {
     const data = { ...leadersExample(), leaders: [] }
-    expect(inRouter(<LeadersTable data={data} period="15d" />)).toContain('Nenhuma liderança para acompanhar')
+    const empty = inRouter(<LeadersTable data={data} period="15d" />)
+    expect(empty).toContain('Nenhuma liderança para acompanhar')
+    expect(empty).toMatch(/class="e-empty".*href="\/leadership\/rubric"/)
     expect(inRouter(<LeadersKpis data={data} />)).toBe('')
   })
 
