@@ -11,7 +11,7 @@ const readersByTier: Record<Tier, { self: boolean; leaders: boolean; roles: read
   pay: { self: true, leaders: false, roles: ['payroll'] },
   health: { self: true, leaders: false, roles: ['payroll'] },
   self_declared: { self: true, leaders: false, roles: [] },
-  development: { self: true, leaders: true, roles: ['people_team'] },
+  development: { self: true, leaders: true, roles: [] },
   listening: { self: false, leaders: false, roles: ['listening_recipient'] },
 }
 
@@ -27,7 +27,11 @@ export function canReadConversation(viewer: Viewer, participantIds: readonly str
   return participantIds.includes(viewer.personId)
 }
 
+export function canReadDevelopmentSummary(viewer: Viewer, subjectId: string, lines: ReportingLines): boolean {
+  return viewer.roles.includes('people_team') || canRead(viewer, subjectId, 'development', lines)
+}
+
 export function canReadAssessment(viewer: Viewer, subjectId: string, lines: ReportingLines): boolean {
   if (viewer.personId === subjectId) return false
-  return canRead(viewer, subjectId, 'development', lines)
+  return canReadDevelopmentSummary(viewer, subjectId, lines)
 }

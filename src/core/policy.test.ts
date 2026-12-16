@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { lines, people } from './fixtures.js'
-import { canRead, canReadAssessment, canReadConversation } from './policy.js'
+import { canRead, canReadAssessment, canReadConversation, canReadDevelopmentSummary } from './policy.js'
 import type { Role, Tier } from './types.js'
 
 const viewer = (personId: string, ...roles: Role[]) => ({ personId, roles: ['employee', ...roles] as Role[] })
@@ -70,7 +70,7 @@ const expected: Record<Tier, Record<string, boolean>> = {
     manager: true,
     director: true,
     peer: false,
-    peopleTeam: true,
+    peopleTeam: false,
     payroll: false,
     recipient: false,
     admin: false,
@@ -110,6 +110,16 @@ describe('access policy', () => {
     expect(canReadConversation(self, oneOnOne)).toBe(true)
     for (const other of [director, peer, peopleTeam, payroll, recipient, admin]) {
       expect(canReadConversation(other, oneOnOne)).toBe(false)
+    }
+  })
+
+  it('lets the people team follow development summaries and alerts without reading development data', () => {
+    expect(canRead(peopleTeam, people.analyst, 'development', lines)).toBe(false)
+    for (const reader of [self, manager, director, peopleTeam]) {
+      expect(canReadDevelopmentSummary(reader, people.analyst, lines)).toBe(true)
+    }
+    for (const other of [peer, payroll, recipient, admin]) {
+      expect(canReadDevelopmentSummary(other, people.analyst, lines)).toBe(false)
     }
   })
 

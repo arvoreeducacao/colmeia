@@ -1,6 +1,11 @@
 import type { ReportingLines } from './org.js'
-import { canRead } from './policy.js'
+import { canRead, canReadDevelopmentSummary } from './policy.js'
 import type { TimelineEvent, Viewer } from './types.js'
+
+function canReadEvent(viewer: Viewer, event: TimelineEvent, lines: ReportingLines): boolean {
+  if (event.tier === 'development') return canReadDevelopmentSummary(viewer, event.personId, lines)
+  return canRead(viewer, event.personId, event.tier, lines)
+}
 
 export function visibleEvents(
   viewer: Viewer,
@@ -9,6 +14,6 @@ export function visibleEvents(
   lines: ReportingLines,
 ): TimelineEvent[] {
   return events
-    .filter((event) => event.personId === personId && canRead(viewer, personId, event.tier, lines))
+    .filter((event) => event.personId === personId && canReadEvent(viewer, event, lines))
     .sort((a, b) => b.occurredAt.localeCompare(a.occurredAt))
 }

@@ -45,6 +45,16 @@ describe('person timeline', () => {
     expect(shown).toHaveLength(3)
   })
 
+  it('shows the people team when a development conversation happened, but not pay', () => {
+    const shown = visibleEvents(
+      { personId: people.peopleTeam, roles: ['employee', 'people_team'] },
+      people.analyst,
+      events,
+      lines,
+    )
+    expect(shown.map((e) => e.type)).toEqual(['feedback_given', 'hired'])
+  })
+
   it('shows a peer only general events', () => {
     const shown = visibleEvents({ personId: people.peer, roles: ['employee'] }, people.analyst, events, lines)
     expect(shown.map((e) => e.type)).toEqual(['hired'])

@@ -342,7 +342,8 @@ describe.skipIf(!testDatabaseUrl)('conversation signals', () => {
     const audit = await new ReadAudit(pool).listForSubject({ kind: 'person', id: people.manager })
     expect(audit).toContainEqual(
       expect.objectContaining({
-        viewerId: people.peopleTeam,
+        viewerId: null,
+        agent: 'conversations',
         field: 'conversation_signals',
         tier: 'development',
         purpose: 'leaders_overview',
@@ -357,6 +358,16 @@ describe.skipIf(!testDatabaseUrl)('conversation signals', () => {
     expect((await call(people.admin, 'GET', `/api/conversations/leaders/${people.manager}`)).status).toBe(403)
     const own = await call(people.analyst, 'GET', '/api/conversations/leaders')
     expect(own.body.leaders).toEqual([])
+    const audits = await Promise.all(
+      [people.manager, people.analyst, people.peer].map((id) =>
+        new ReadAudit(pool).listForSubject({ kind: 'person', id }),
+      ),
+    )
+    const contentReads = audits
+      .flat()
+      .filter((row) => ['conversation_signals', 'conversation_feedback'].includes(row.field))
+    expect(contentReads.filter((row) => row.viewerId === people.peopleTeam)).toEqual([])
+    expect(contentReads.filter((row) => row.viewerId === people.director)).toEqual([])
   })
 
   it('shows the leader their own meetings and feedbacks', async () => {
