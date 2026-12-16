@@ -504,6 +504,12 @@ export const challengeInputSchema = z.object({
 export type ChallengeInput = z.infer<typeof challengeInputSchema>
 
 const codingFile = z.object({ path: z.string().min(1), content: z.string() })
+export const challengeStatuses = ['draft', 'checking', 'error', 'active', 'archived'] as const
+export const challengeCheckKeys = ['reference_passes', 'starter_fails', 'no_secrets'] as const
+export const challengeCheckReportSchema = z.object({
+  items: z.array(z.object({ key: z.enum(challengeCheckKeys), ok: z.boolean(), detail: z.string() })),
+  checkedAt: z.iso.datetime({ offset: true }),
+})
 export const challengeSchema = z.object({
   id: z.uuid(),
   title: z.string().min(1),
@@ -516,10 +522,36 @@ export const challengeSchema = z.object({
   model: z.string().min(1),
   durationMinutes: z.number().int().positive(),
   budgetUsd: z.number().nonnegative(),
-  status: z.enum(['active', 'archived']),
+  status: z.enum(challengeStatuses),
+  checkReport: challengeCheckReportSchema.nullable().default(null),
   createdAt: z.iso.datetime({ offset: true }),
 })
 export type Challenge = z.infer<typeof challengeSchema>
+export type ChallengeStatus = (typeof challengeStatuses)[number]
+export type ChallengeCheckReport = z.infer<typeof challengeCheckReportSchema>
+export const challengeResultSchema = z.object({ challenge: challengeSchema })
+export const challengeImportSchema = z.object({ challenge: challengeSchema, ignored: z.array(z.string()) })
+export type ChallengeImport = z.infer<typeof challengeImportSchema>
+export const challengeImportErrors = [
+  'not_zip',
+  'encrypted',
+  'unsupported',
+  'unsafe_path',
+  'too_many_files',
+  'file_too_large',
+  'bad_manifest',
+  'missing_brief',
+  'no_starter',
+  'no_hidden_checks',
+  'invalid',
+  'too_large',
+] as const
+export type ChallengeImportErrorCode = (typeof challengeImportErrors)[number]
+export const challengeImportErrorSchema = z.object({
+  error: z.enum(challengeImportErrors),
+  files: z.array(z.string()).default([]),
+})
+export const challengeZipBytes = 20 * 1024 * 1024
 export const challengesListSchema = z.object({ challenges: z.array(challengeSchema) })
 export const challengeCreatedSchema = z.object({ challenge: challengeSchema })
 export const challengeArchivedSchema = z.object({ archived: z.boolean() })

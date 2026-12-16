@@ -7,6 +7,8 @@ import {
   applicationSchema,
   assessmentsListSchema,
   type Challenge,
+  type ChallengeImport,
+  type ChallengeImportErrorCode,
   type ChallengeInput,
   type CodingAttempt,
   type CodingDecision,
@@ -16,6 +18,9 @@ import {
   type CompanyGuidance,
   type ConversationHold,
   challengeCreatedSchema,
+  challengeImportErrorSchema,
+  challengeImportSchema,
+  challengeResultSchema,
   challengesListSchema,
   codingAttemptsSchema,
   codingDecisionResultSchema,
@@ -91,7 +96,10 @@ export type RecruitingClient = {
   getMailbox(): Promise<Mailbox>
   disconnectMailbox(): Promise<boolean>
   mailboxConnectUrl(): string
-  listChallenges(): Promise<Challenge[]>
+  listChallenges(scope?: 'active' | 'all'): Promise<Challenge[]>
+  importChallenge(file: Blob): Promise<ChallengeImport>
+  checkChallenge(challengeId: string): Promise<Challenge>
+  publishChallenge(challengeId: string): Promise<Challenge>
   addChallenge(input: ChallengeInput): Promise<Challenge>
   archiveChallenge(challengeId: string): Promise<void>
   getCodingAttempts(trialId: string): Promise<CodingAttempt[]>
@@ -109,6 +117,15 @@ export type RecruitingClient = {
 }
 
 const orgPeopleSchema = z.object({ people: z.array(z.object({ id: z.string(), name: z.string() })) })
+
+export class ChallengeImportError extends Error {
+  constructor(
+    readonly code: ChallengeImportErrorCode,
+    readonly files: string[],
+  ) {
+    super(`challenge import: ${code}`)
+  }
+}
 
 export type AttemptTerminal = { kind: 'socket'; url: string } | { kind: 'replay'; text: string }
 
@@ -207,7 +224,33 @@ export function createHttpRecruitingClient(
     getMailbox: () => read('/mailbox', mailboxSchema),
     disconnectMailbox: async () => (await write('/mailbox/disconnect', mailboxDisconnectSchema)).disconnected,
     mailboxConnectUrl: () => `${basePath}/mailbox/connect`,
-    listChallenges: async () => (await read('/coding/challenges', challengesListSchema)).challenges,
+    listChallenges: async (scope = 'active') =>
+      (
+        await read(
+          scope === 'all' ? '/coding/challenges?status=all' : '/coding/challenges',
+          challengesListSchema,
+        )
+      ).challenges,
+    importChallenge: async (file) => {
+      const path = `${basePath}/coding/challenges/import`
+      const response = await fetcher(path, {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { accept: 'application/json', 'content-type': 'application/zip' },
+        body: file,
+      })
+      if (response.status === 413) throw new ChallengeImportError('too_large', [])
+      if (response.status === 400) {
+        const parsed = challengeImportErrorSchema.safeParse(await response.json().catch(() => null))
+        if (parsed.success) throw new ChallengeImportError(parsed.data.error, parsed.data.files)
+      }
+      if (!response.ok) throw new ApiError(response.status, path)
+      return challengeImportSchema.parse(await response.json())
+    },
+    checkChallenge: async (challengeId) =>
+      (await write(`/coding/challenges/${id(challengeId)}/check`, challengeResultSchema)).challenge,
+    publishChallenge: async (challengeId) =>
+      (await write(`/coding/challenges/${id(challengeId)}/publish`, challengeResultSchema)).challenge,
     addChallenge: async (input) =>
       (await write('/coding/challenges', challengeCreatedSchema, input)).challenge,
     archiveChallenge: (challengeId) => send(`/coding/challenges/${id(challengeId)}`, undefined, 'DELETE'),

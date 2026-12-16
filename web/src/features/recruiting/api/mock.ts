@@ -1,6 +1,6 @@
 import { ApiError } from '../../../api/fetch-json.js'
 import { fixtureSession } from '../../../session/fixture-session.js'
-import type { RecruitingClient } from './client.js'
+import { ChallengeImportError, type RecruitingClient } from './client.js'
 import { buildExampleData, type ExampleData, examplePeople } from './example-data.js'
 import type { ExampleLiveSession } from './example-live.js'
 import {
@@ -9,6 +9,7 @@ import {
   type CodingAttempt,
   type ConversationHold,
   challengeInputSchema,
+  challengeZipBytes,
   codingReviewInputSchema,
   type GuidanceEntry,
   guidanceMaxLength,
@@ -28,6 +29,8 @@ import {
 } from './schemas.js'
 
 const clone = <T>(value: T): T => structuredClone(value)
+
+export const mockCheckMs = 6_000
 
 export function meanReviewScore(
   reviews: readonly { criteria: readonly { score: number }[] }[],
@@ -257,6 +260,25 @@ export function createMockRecruitingClient(
     }
     holds.set(next.id, next)
     return clone(next)
+  }
+
+  const checkStarts = new Map<string, number>()
+  const settleChecks = () => {
+    for (const challenge of data.challenges) {
+      const started = checkStarts.get(challenge.id)
+      if (challenge.status !== 'checking' || started === undefined) continue
+      if (now().getTime() - started < mockCheckMs) continue
+      checkStarts.delete(challenge.id)
+      challenge.status = 'draft'
+      challenge.checkReport = {
+        checkedAt: now().toISOString(),
+        items: [
+          { key: 'reference_passes', ok: true, detail: 'O gabarito passou nos testes escondidos.' },
+          { key: 'starter_fails', ok: true, detail: 'O projeto inicial falhou nos testes, como esperado.' },
+          { key: 'no_secrets', ok: true, detail: 'Nenhuma chave ou senha nos arquivos.' },
+        ],
+      }
+    }
   }
 
   const liveSession = (sessionId: string) => {
@@ -537,8 +559,58 @@ export function createMockRecruitingClient(
       mailboxStore.set(now().toISOString())
       return '/?mailbox=connected'
     },
-    async listChallenges() {
-      return clone(data.challenges.filter((challenge) => challenge.status === 'active'))
+    async listChallenges(scope = 'active') {
+      settleChecks()
+      const shown = scope === 'all' ? ['draft', 'checking', 'error', 'active'] : ['active']
+      return clone(data.challenges.filter((challenge) => shown.includes(challenge.status)))
+    },
+    async importChallenge(file) {
+      const name = file instanceof File ? file.name : 'desafio.zip'
+      if (!name.toLowerCase().endsWith('.zip')) throw new ChallengeImportError('not_zip', [])
+      if (file.size > challengeZipBytes) throw new ChallengeImportError('too_large', [])
+      if (/sem-enunciado/i.test(name)) throw new ChallengeImportError('missing_brief', [])
+      const title =
+        name
+          .replace(/\.zip$/i, '')
+          .replace(/[-_]+/g, ' ')
+          .trim() || 'Desafio importado'
+      const challenge: Challenge = {
+        id: crypto.randomUUID(),
+        title: title.charAt(0).toUpperCase() + title.slice(1),
+        brief: 'Enunciado lido do README.md.',
+        starterFiles: [{ path: 'src/index.ts', content: 'export {}\n' }],
+        setupCommand: null,
+        hiddenFiles: [{ path: '.colmeia-checks/index.test.ts', content: '' }],
+        checks: [{ name: 'Testes escondidos', command: 'npx vitest run .colmeia-checks' }],
+        rubric: 'Investigou a causa antes de corrigir.',
+        model: 'anthropic/claude-sonnet-5.5',
+        durationMinutes: 90,
+        budgetUsd: 5,
+        status: 'checking',
+        checkReport: null,
+        createdAt: now().toISOString(),
+      }
+      data.challenges.push(challenge)
+      checkStarts.set(challenge.id, now().getTime())
+      return clone({ challenge, ignored: ['.DS_Store', 'node_modules/.package-lock.json'] })
+    },
+    async checkChallenge(challengeId) {
+      const found = data.challenges.find((challenge) => challenge.id === challengeId)
+      if (!found) throw new ApiError(404, `/coding/challenges/${challengeId}/check`)
+      if (found.status !== 'draft' && found.status !== 'error')
+        throw new ApiError(409, `/coding/challenges/${challengeId}/check`)
+      found.status = 'checking'
+      found.checkReport = null
+      checkStarts.set(found.id, now().getTime())
+      return clone(found)
+    },
+    async publishChallenge(challengeId) {
+      const found = data.challenges.find((challenge) => challenge.id === challengeId)
+      if (!found) throw new ApiError(404, `/coding/challenges/${challengeId}/publish`)
+      if (found.status !== 'draft' || !found.checkReport?.items.every((item) => item.ok))
+        throw new ApiError(409, `/coding/challenges/${challengeId}/publish`)
+      found.status = 'active'
+      return clone(found)
     },
     async addChallenge(input) {
       const parsed = challengeInputSchema.safeParse(input)
@@ -547,6 +619,7 @@ export function createMockRecruitingClient(
         ...parsed.data,
         id: crypto.randomUUID(),
         status: 'active',
+        checkReport: null,
         createdAt: now().toISOString(),
       }
       data.challenges.push(challenge)
