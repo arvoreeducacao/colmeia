@@ -192,7 +192,7 @@ export function buildExampleData(now: Date): ExampleData {
         name: 'Inscrição',
         count: 412,
         actor: { type: 'agent', action: 'screen' },
-        now: { highlight: '18 hoje', detail: 'LinkedIn, Indeed, banco' },
+        now: { highlight: '18 hoje', detail: 'LinkedIn, Indeed, banco', active: 18 },
         passRule: 'dentro do perfil',
       },
       {
@@ -200,7 +200,7 @@ export function buildExampleData(now: Date): ExampleData {
         name: 'Prova de IA',
         count: 58,
         actor: { type: 'agent', action: 'grade' },
-        now: { highlight: 'corrigindo 9', detail: null },
+        now: { highlight: 'corrigindo 9', detail: null, active: 9 },
         passRule: 'nota 7 ou mais',
       },
       {
@@ -208,7 +208,7 @@ export function buildExampleData(now: Date): ExampleData {
         name: 'WhatsApp',
         count: 21,
         actor: { type: 'agent', action: 'message' },
-        now: { highlight: '4 conversas agora', detail: '3 sem resposta' },
+        now: { highlight: '4 conversas agora', detail: '3 sem resposta', active: 4 },
         passRule: 'faixa e horário batem',
       },
       {
@@ -216,7 +216,7 @@ export function buildExampleData(now: Date): ExampleData {
         name: 'Ligação da IA',
         count: 12,
         actor: { type: 'agent', action: 'call' },
-        now: { highlight: '2 marcadas', detail: 'para hoje' },
+        now: { highlight: '2 marcadas', detail: 'para hoje', active: 2 },
         passRule: 'nota 7 ou mais',
       },
       {
@@ -224,7 +224,7 @@ export function buildExampleData(now: Date): ExampleData {
         name: 'Gente',
         count: 6,
         actor: { type: 'person', person: recruiter },
-        now: { highlight: null, detail: 'dinâmica qui, 16h30' },
+        now: { highlight: null, detail: 'dinâmica qui, 16h30', active: 0 },
         passRule: 'Joana aprova',
       },
       {
@@ -232,7 +232,7 @@ export function buildExampleData(now: Date): ExampleData {
         name: 'Líder',
         count: 3,
         actor: { type: 'person', person: salesLead },
-        now: { highlight: null, detail: '2 na agenda' },
+        now: { highlight: null, detail: '2 na agenda', active: 0 },
         passRule: 'Pedro decide',
       },
     ],

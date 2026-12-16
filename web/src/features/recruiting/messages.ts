@@ -189,6 +189,30 @@ export const messages = {
       today: 'Hoje',
       earlier: 'Antes',
       actionsToday: { zero: 'nenhuma ação hoje', one: '1 ação hoje', other: '{count} ações hoje' },
+      work: {
+        source: {
+          zero: 'Procurando pessoas',
+          one: 'Avaliando 1 perfil encontrado',
+          other: 'Avaliando {count} perfis encontrados',
+        },
+        screen: { zero: 'Lendo inscrições', one: 'Lendo 1 inscrição', other: 'Lendo {count} inscrições' },
+        grade: { zero: 'Corrigindo provas', one: 'Corrigindo 1 prova', other: 'Corrigindo {count} provas' },
+        message: {
+          zero: 'Conversando com as pessoas',
+          one: 'Conversando com 1 pessoa',
+          other: 'Conversando com {count} pessoas',
+        },
+        call: {
+          zero: 'Ligando para as pessoas',
+          one: 'Ligando para 1 pessoa',
+          other: 'Ligando para {count} pessoas',
+        },
+        schedule: {
+          zero: 'Marcando horários',
+          one: 'Marcando horário com 1 pessoa',
+          other: 'Marcando horário com {count} pessoas',
+        },
+      },
     },
     undo: 'Desfazer',
     undoLabel: 'Desfazer: {summary}',

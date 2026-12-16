@@ -106,7 +106,7 @@ function detailFromRow(row: OpeningRow, openedAt: string): OpeningDetail {
         index === row.funnel.length - 1
           ? { type: 'person' as const, person: row.manager }
           : { type: 'agent' as const, action: index === 0 ? ('screen' as const) : ('grade' as const) },
-      now: { highlight: null, detail: null },
+      now: { highlight: null, detail: null, active: 0 },
       passRule:
         index === row.funnel.length - 1 ? `${row.manager.name.split(' ')[0]} decide` : 'nota 7 ou mais',
     })),
