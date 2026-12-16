@@ -37,6 +37,18 @@ import type { ControlSize } from './select.js'
 
 const t = messages.date
 
+export type DateDisplay = 'numeric' | 'long'
+
+const longFormat = new Intl.DateTimeFormat('pt-BR', {
+  weekday: 'short',
+  day: 'numeric',
+  month: 'long',
+  timeZone: 'UTC',
+})
+
+export const formatLong = (value: string | null) =>
+  value ? longFormat.format(new Date(`${value}T12:00:00Z`)) : ''
+
 type DateFieldProps = {
   id: string
   label?: ReactNode
@@ -57,6 +69,7 @@ type DateFieldProps = {
   buttonRef: RefObject<HTMLButtonElement | null>
   onCommit: (value: string | null) => void
   onOpen: () => void
+  display?: DateDisplay
 }
 
 function DateField({
@@ -79,12 +92,14 @@ function DateField({
   buttonRef,
   onCommit,
   onOpen,
+  display = 'numeric',
 }: DateFieldProps) {
   const base = useId()
   const formatId = `${base}format`
   const problemId = `${base}problem`
   const [text, setText] = useState(() => formatBr(value))
   const [problem, setProblem] = useState<string | null>(null)
+  const [focused, setFocused] = useState(false)
   const typed = useRef<{ value: string | null } | null>(null)
 
   useEffect(() => {
@@ -111,6 +126,7 @@ function DateField({
   }
 
   const onBlur = () => {
+    setFocused(false)
     if (!text.trim()) return
     const parsed = parseBr(text)
     if (!parsed) {
@@ -152,8 +168,9 @@ function DateField({
           aria-invalid={invalid || problem ? true : undefined}
           required={required}
           disabled={disabled}
-          value={text}
+          value={display === 'long' && !focused && !problem && value ? formatLong(value) : text}
           onChange={onChange}
+          onFocus={() => setFocused(true)}
           onBlur={onBlur}
           onKeyDown={onKeyDown}
         />
@@ -195,6 +212,7 @@ export type DatePickerProps = FieldProps & {
   size?: ControlSize
   className?: string
   today?: string
+  display?: DateDisplay
 }
 
 export function DatePicker(props: DatePickerProps) {
@@ -235,6 +253,7 @@ export function DatePicker(props: DatePickerProps) {
         buttonRef={button}
         onCommit={setValue}
         onOpen={() => setOpen((current) => !current)}
+        display={props.display}
       />
       <FormValue
         name={props.name}

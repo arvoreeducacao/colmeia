@@ -13,10 +13,13 @@ import type { Session } from '../../session/session.js'
 import {
   type IdentifiedAnswer,
   managesClimate,
+  type ProposalInput,
+  type QuestionInput,
   type ResultGroup,
   readsIdentified,
   type SurveyDetail,
   type SurveyModel,
+  type SurveyProposal,
   type SurveyResults,
   type SurveySummary,
   type Theme,
@@ -453,4 +456,69 @@ export const climateExamples = {
   draftPulse: examples[1] as Example,
   closedPulse: examples[2] as Example,
   closedSurvey: examples[3] as Example,
+}
+
+const exampleReasons: Record<string, string> = {
+  Recomendação: 'para comparar com a última pesquisa',
+  Liderança: 'é o motivo desta pesquisa',
+  Time: 'o tema mais citado na última pesquisa',
+  'Carga de trabalho': 'o fim do ano concentra entregas',
+  Reconhecimento: 'igual à última pesquisa, para comparar',
+  Desenvolvimento: 'quem entrou neste ano pergunta muito sobre isso',
+  Propósito: 'igual à última pesquisa, para comparar',
+  Comunicação: 'a reorganização mudou quem avisa o quê',
+  'Bem-estar': 'igual à última pesquisa, para comparar',
+}
+
+export function exampleProposal(input: ProposalInput): SurveyProposal {
+  const asksPulse = /pulso|carga|rápid/i.test(input.objective ?? '')
+  const kind = input.kind ?? (asksPulse ? 'pulse' : 'survey')
+  const topics = new Map<string, Question[]>()
+  const closing: Question[] = []
+  for (const question of starterQuestions[kind]) {
+    if (question.kind === 'open' || !question.topic) closing.push(question)
+    else topics.set(question.topic, [...(topics.get(question.topic) ?? []), question])
+  }
+  return {
+    source: 'agent',
+    kind,
+    kindReason: input.kind
+      ? null
+      : kind === 'pulse'
+        ? 'O objetivo fala de um tema só, e um pulso responde em 2 minutos.'
+        : 'A última pesquisa longa foi em junho. Esta cobre o 2º semestre inteiro.',
+    name: kind === 'pulse' ? 'Pulso sobre carga de trabalho' : 'Clima do 2º semestre',
+    objective: input.objective?.trim() || 'Entender como as pessoas chegam ao fim do ano.',
+    themes: [...topics].map(([topic, questions]) => ({
+      topic,
+      reason: exampleReasons[topic] ?? null,
+      questions,
+    })),
+    closing,
+    teamIds: null,
+    audienceReason:
+      kind === 'pulse'
+        ? 'a carga de trabalho pesa em todos os times no fim do ano'
+        : 'a pesquisa é sobre liderança e time',
+    opensOn: '2026-12-17',
+    closesOn: kind === 'pulse' ? '2026-12-21' : '2026-12-28',
+    minGroupSize: MIN,
+  }
+}
+
+const exampleRewrites: Record<string, string> = {
+  'Minha liderança me apoia quando eu preciso.':
+    'Quando preciso, consigo falar com a minha liderança na mesma semana.',
+  'Recebo feedback que me ajuda a melhorar.':
+    'Minha liderança me dá retorno sobre o meu trabalho com frequência.',
+}
+
+export function exampleQuestion(input: QuestionInput): Question {
+  const taken = new Set(input.existing.map((question) => question.key))
+  let index = input.existing.length + 1
+  while (taken.has(`question_${index}`)) index += 1
+  const text = input.current
+    ? (exampleRewrites[input.current] ?? 'Tenho clareza sobre as prioridades do meu time neste mês.')
+    : `Tenho o que preciso para trabalhar bem com ${input.topic?.toLowerCase() ?? 'o meu time'}.`
+  return { key: `question_${index}`, kind: 'scale', topic: input.topic, text }
 }

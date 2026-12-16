@@ -15,6 +15,7 @@ import {
   deleteSurvey,
   modelSchema,
   openSurvey,
+  proposeSurvey,
   type ResultGroup,
   resultsSchema,
   surveyDetailSchema,
@@ -23,17 +24,10 @@ import {
   toggleTeam,
 } from './climate-api.js'
 import {
-  emptySurveyForm,
-  nextKey,
-  SurveyEditor,
-  surveyInputOf,
-  surveyProblem,
-  switchKind,
-} from './climate-editor-page.js'
-import {
   climateExamples,
   exampleChart,
   exampleModel,
+  exampleProposal,
   exampleResults,
   exampleSurvey,
   exampleSurveys,
@@ -48,6 +42,23 @@ import {
   topicSections,
 } from './climate-results.js'
 import { actionError, audienceNames, countsLine, SurveyView } from './climate-survey-page.js'
+import {
+  addQuestion,
+  audienceSize,
+  groupsOfQuestions,
+  questionsOf,
+  removeQuestion,
+  replaceQuestion,
+  resultSplit,
+  roomFor,
+  stateOfProposal,
+  stateOfSurvey,
+  surveyInputOf,
+  topicOfRequest,
+  type WizardState,
+  wizardProblem,
+} from './climate-wizard.js'
+import { ClimateWizard, suggestionsFor, type WizardInit } from './climate-wizard-page.js'
 import { feature } from './feature.js'
 
 const asPerson = (key: string, roles: Session['roles'] = ['employee']): Session => ({
@@ -59,7 +70,6 @@ const asPerson = (key: string, roles: Session['roles'] = ['employee']): Session 
 const admin = asPerson('joana', ['employee', 'admin'])
 const leader = asPerson('jorge')
 const employee = asPerson('nina')
-const starters = { survey: starterQuestions.survey, pulse: starterQuestions.pulse }
 const teams = teamOptions(exampleChart().areas)
 const { openSurvey: open, draftPulse, closedPulse, closedSurvey } = climateExamples
 
@@ -153,44 +163,55 @@ describe('climate screens', () => {
     expect(render(<SurveyList surveys={[]} leader />)).toContain('Nenhuma pesquisa para o seu time')
   })
 
-  it('checks the draft like the server schema', () => {
-    const form = emptySurveyForm(starters)
-    expect(surveyProblem(form)).toBe('Dê um nome com 3 letras ou mais.')
-    const named = { ...form, name: 'Clima de março', opensOn: '2027-03-01', closesOn: '2027-03-15' }
-    expect(surveyProblem(named)).toBeNull()
-    expect(surveyProblem({ ...named, closesOn: '2027-02-01' })).toBe(
-      'O dia em que fecha não pode vir antes do dia em que abre.',
+  it('turns the proposal into themes with the open questions last, and checks it like the server schema', () => {
+    const state = stateOfProposal(
+      'Clima do semestre',
+      exampleProposal({ kind: null, objective: 'Clima do semestre' }),
     )
-    expect(surveyProblem({ ...named, everyone: false })).toBe('Escolha pelo menos uma área.')
-    const input = surveyInputOf(named)
-    expect(input.teamIds).toBeNull()
-    expect(surveyInputSchema.parse(input).questions).toHaveLength(starterQuestions.survey.length)
-    expect(surveyInputOf({ ...named, teamIds: ['x'] }).teamIds).toBeNull()
-    expect(surveyInputOf({ ...named, everyone: false, teamIds: ['x'] }).teamIds).toEqual(['x'])
-    const pulse = switchKind(named, 'pulse', starters)
-    expect(pulse.questions).toHaveLength(3)
-    const crowded = {
-      ...pulse,
-      questions: [...pulse.questions, ...pulse.questions].map((question, index) => ({
-        ...question,
-        key: `question_${index}`,
-      })),
-    }
-    expect(surveyProblem(crowded)).toBe(
-      'Um pulso tem no máximo 5 perguntas. Tire as que sobram ou escolha pesquisa de clima.',
+    expect(state.kind).toBe('survey')
+    expect(state.kindReason).not.toBeNull()
+    expect(state.groups.at(-1)?.topic).toBeNull()
+    expect(questionsOf(state.groups).at(-1)?.kind).toBe('open')
+    expect(wizardProblem(state, 40, 5)).toBeNull()
+    expect(surveyInputSchema.parse(surveyInputOf(state)).questions).toHaveLength(
+      starterQuestions.survey.length,
     )
+    expect(surveyInputOf({ ...state, teamIds: ['x'] }).teamIds).toBeNull()
+    expect(surveyInputOf({ ...state, everyone: false, teamIds: ['x'] }).teamIds).toEqual(['x'])
+    expect(wizardProblem({ ...state, name: 'Oi' }, 40, 5)).toBe('name')
+    expect(wizardProblem({ ...state, closesOn: '2026-12-01' }, 40, 5)).toBe('dates')
+    expect(wizardProblem({ ...state, everyone: false }, 40, 5)).toBe('teams')
+    expect(wizardProblem(state, 4, 5)).toBe('audience')
+    const chosen = stateOfProposal('', exampleProposal({ kind: 'pulse', objective: null }))
+    expect(chosen.kindReason).toBeNull()
+    expect(roomFor(chosen)).toBe(5 - questionsOf(chosen.groups).length)
   })
 
-  it('keeps questions the person changed when the kind changes, and gives new questions free keys', () => {
-    const form = emptySurveyForm(starters)
-    const changed = { ...form, questions: form.questions.slice(0, 2) }
-    expect(switchKind(changed, 'pulse', starters).questions).toHaveLength(2)
-    expect(nextKey([{ key: 'question_2', text: '', kind: 'scale', topic: '' }])).toBe('question_3')
-    const blank = surveyInputOf({
-      ...form,
-      questions: [{ key: 'a', text: ' Oi? ', kind: 'open', topic: ' ' }],
-    })
-    expect(blank.questions?.[0]).toEqual({ key: 'a', text: 'Oi?', kind: 'open', topic: null })
+  it('adds, swaps and removes questions inside their themes', () => {
+    const groups = groupsOfQuestions([
+      { key: 'a', kind: 'scale', topic: 'Time', text: 'A' },
+      { key: 'b', kind: 'open', topic: null, text: 'B' },
+    ])
+    expect(groups.map((group) => group.topic)).toEqual(['Time', null])
+    const added = addQuestion(groups, { key: 'c', kind: 'scale', topic: 'time', text: 'C' })
+    expect(added[0]?.questions.map((question) => question.key)).toEqual(['a', 'c'])
+    expect(added[0]?.questions[1]?.topic).toBe('Time')
+    const fresh = addQuestion(groups, { key: 'd', kind: 'scale', topic: 'Remoto', text: 'D' })
+    expect(fresh.map((group) => group.topic)).toEqual(['Time', 'Remoto', null])
+    const swapped = replaceQuestion(groups, 'a', { key: 'z', kind: 'scale', topic: null, text: 'Nova' })
+    expect(swapped[0]?.questions[0]).toEqual({ key: 'a', kind: 'scale', topic: 'Time', text: 'Nova' })
+    expect(removeQuestion(groups, 'a').map((group) => group.topic)).toEqual([null])
+    expect(topicOfRequest('  trabalho   remoto ')).toBe('Trabalho remoto')
+  })
+
+  it('counts who answers and keeps groups under five only in the total', () => {
+    const state = { everyone: false, teamIds: teams.slice(0, 2).map((team) => team.id) }
+    const size = audienceSize(state, teams, 99)
+    expect(size).toBe((teams[0]?.headcount ?? 0) + (teams[1]?.headcount ?? 0))
+    expect(audienceSize({ everyone: true, teamIds: [] }, teams, 99)).toBe(99)
+    const split = resultSplit({ everyone: true, teamIds: [] }, teams, 5)
+    expect(split.every((group) => teams.find((team) => team.id === group.id)?.depth === 0)).toBe(true)
+    expect(split.filter((group) => group.small).every((group) => group.headcount < 5)).toBe(true)
   })
 
   it('takes the areas below a chosen area along, and drops them from the list', () => {
@@ -205,19 +226,82 @@ describe('climate screens', () => {
     expect(teams.find((team) => team.id === renewals)?.parentId).toBe(sales)
   })
 
-  it('edits the draft with the shared controls only and shows the areas only when asked', () => {
-    const html = render(<SurveyEditor survey={null} starters={starters} teams={teams} />)
-    expect(html).toContain('role="radiogroup"')
-    expect(html).toContain('Empresa toda')
-    expect(html).not.toContain('Áreas que respondem')
-    expect(html).toContain(starterQuestions.survey[0]?.text ?? '')
+  it('opens on the goal with suggestions and reopens a draft on the review with the Slack preview', () => {
+    const org = { teams, headcount: 40 }
+    const suggestions = suggestionsFor(exampleSurveys(admin), '2026-12-16')
+    expect(suggestions[0]?.label).toBe('Pesquisa do 2º semestre')
+    const start: WizardInit = {
+      step: 'goal',
+      state: null,
+      surveyId: null,
+      objective: '',
+      work: { kind: 'idle' },
+    }
+    const html = render(<ClimateWizard init={start} org={org} today="2026-12-16" suggestions={suggestions} />)
+    expect(html).toContain('O que você quer entender?')
+    expect(html).toContain('Pesquisa do 2º semestre')
+    expect(html).toContain('Continuar para as perguntas')
+    expect(html).not.toContain('Voltar')
     expect(html).not.toContain('type="checkbox"')
     expect(html).not.toContain('type="radio"')
     expect(html).not.toMatch(/<select(?![^>]*aria-hidden="true")/)
     const draft = exampleSurvey(draftPulse.summary.id, fixtureSession)
-    const editing = render(<SurveyEditor survey={draft} starters={starters} teams={teams} />)
-    expect(editing).toContain('Áreas que respondem')
-    expect(editing).toContain('role="checkbox"')
+    const state: WizardState = { ...stateOfSurvey(draft), opensOn: '2027-01-04', closesOn: '2027-01-08' }
+    const review = render(
+      <ClimateWizard
+        init={{
+          step: 'review',
+          state,
+          surveyId: draft.id,
+          objective: '',
+          work: { kind: 'idle' },
+        }}
+        org={org}
+        today="2026-12-16"
+        suggestions={suggestions}
+      />,
+    )
+    expect(review).toContain('Agendar para')
+    expect(review).toContain('Como a primeira mensagem chega')
+    expect(review).toContain('Oi, Marina!')
+    expect(review).toContain('Mudar')
+    expect(review).toContain('aria-current="step"')
+  })
+
+  it('opens who answers with the AI suggestion and its reason, and writes the dates out', () => {
+    const org = { teams, headcount: 40 }
+    const state = stateOfProposal(
+      'Clima do semestre',
+      exampleProposal({ kind: null, objective: 'Clima do semestre' }),
+    )
+    const html = render(
+      <ClimateWizard
+        init={{ step: 'audience', state, surveyId: null, objective: '', work: { kind: 'idle' } }}
+        org={org}
+        today="2026-12-16"
+        suggestions={[]}
+      />,
+    )
+    expect(html).toContain('Sugeriu a empresa toda: a pesquisa é sobre liderança e time.')
+    expect(html).toContain('value="qui., 17 de dezembro"')
+    expect(html).not.toContain('Áreas que respondem')
+    expect(html).not.toContain('e-radio-mark')
+    const some = {
+      ...state,
+      everyone: false,
+      teamIds: [teams[0]?.id ?? ''],
+      audienceReason: 'o objetivo fala desse time',
+    }
+    const chosen = render(
+      <ClimateWizard
+        init={{ step: 'audience', state: some, surveyId: null, objective: '', work: { kind: 'idle' } }}
+        org={org}
+        today="2026-12-16"
+        suggestions={[]}
+      />,
+    )
+    expect(chosen).toContain(`Sugeriu ${teams[0]?.name}: o objetivo fala desse time.`)
+    expect(chosen).toContain('Áreas que respondem')
   })
 
   it('shows a draft with its questions and the actions only to whoever manages it', () => {
@@ -306,7 +390,7 @@ describe('climate screens', () => {
     calls = []
     const detail = exampleSurvey(draftPulse.summary.id, fixtureSession)
     const input = surveyInputOf({
-      ...emptySurveyForm(starters),
+      ...stateOfProposal('', exampleProposal({ kind: 'survey', objective: null })),
       name: 'Clima de março',
       opensOn: '2027-03-01',
       closesOn: '2027-03-15',
@@ -325,5 +409,15 @@ describe('climate screens', () => {
     )
     expect(failed).toBeInstanceOf(ClimateRequestError)
     expect((failed as ClimateRequestError).code).toBe('audience_too_small')
+    const proposal = exampleProposal({ kind: null, objective: 'Carga de trabalho' })
+    const got = await proposeSurvey({ kind: null, objective: 'Carga de trabalho' }, reply(200, proposal))
+    expect(calls[4]?.path).toBe('/api/pulse/proposals')
+    expect(JSON.parse(String(calls[4]?.init?.body))).toEqual({ kind: null, objective: 'Carga de trabalho' })
+    expect(got.kind).toBe('pulse')
+    const refused = await proposeSurvey(
+      { kind: null, objective: null },
+      reply(403, { error: 'forbidden' }),
+    ).catch((error) => error)
+    expect(refused).toBeInstanceOf(ClimateRequestError)
   })
 })
