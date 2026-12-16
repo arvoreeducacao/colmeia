@@ -402,6 +402,24 @@ export const messages = {
       tested: 'Teste pronto. Confira o resultado ao lado.',
       trialAdded: 'Prova incluída. As próximas candidaturas passam por ela.',
       trialRemoved: 'Prova retirada. As próximas candidaturas pulam esta etapa.',
+      feedbackChannel: 'Canal salvo. As próximas devolutivas desta vaga saem assim.',
+    },
+    feedback: {
+      title: 'Como a devolutiva chega',
+      sub: 'Salva na hora, fora do rascunho. O time de Gente aprova antes de sair.',
+      label: 'Canal da devolutiva',
+      channels: {
+        email: 'Só por e-mail',
+        whatsapp_and_email: 'Por WhatsApp e por e-mail',
+        whatsapp_or_email: 'Por WhatsApp, se a pessoa tiver',
+      },
+      hints: {
+        email: 'O padrão. Sai no e-mail que a pessoa deixou na inscrição.',
+        whatsapp_and_email: 'A pessoa recebe nos dois. Sem WhatsApp, só o e-mail.',
+        whatsapp_or_email: 'Sai só no WhatsApp. Sem WhatsApp, sai por e-mail.',
+      },
+      window:
+        'O WhatsApp só entrega até 24 horas depois da última mensagem da pessoa. Fora desse prazo, a devolutiva sai por e-mail.',
     },
     trials: {
       add: 'Incluir prova',

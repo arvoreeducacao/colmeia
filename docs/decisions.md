@@ -30,6 +30,7 @@ Settled decisions. Do not reopen them in code; open an issue instead.
 | 24 | Opening filters (AI use, English by audio) exist and are configured per opening. | Each opening has different requirements. |
 | 25 | Both companies of the group are in Colmeia from the start, with both email domains. | They share the people team and the processes. |
 | 26 | The system is called Colmeia; it was called Enxame until December 2026. The encryption labels (`enxame` in the key context and in the field cipher) keep the old name. | Changing those labels makes every stored sensitive field unreadable. |
+| 27 | Each opening chooses how the devolutiva reaches a rejected candidate: e-mail only (the default), WhatsApp and e-mail, or WhatsApp with e-mail when WhatsApp cannot go. It uses only the channels that already exist, and the people team still approves every devolutiva. | Every candidate leaves an e-mail, while WhatsApp refuses free text 24 hours after the candidate's last message, so WhatsApp cannot be the only path. |
 
 ## Open
 
