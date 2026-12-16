@@ -477,7 +477,22 @@ describe.skipIf(!testDatabaseUrl)('the coding interview inside Enxame', () => {
     const sealed = sandbox.byRole('sealed')
     expect(sealed?.[1].env).toEqual({ AGENT_TOKEN: agentToken(secret, (await sessionId()) ?? '', 'sealed') })
     if (sealed) sealed[1].state = { status: 'running', host: '10.0.0.6' }
+    let modelDown = true
+    h.gateway.answer('recruiting.coding_grade', () => {
+      if (modelDown) throw new Error('model unavailable')
+      return evaluation
+    })
+    expect(await h.recruiting.coding.poll()).toBe(0)
+    const { rows: pending } = await h.pool.query<{ status: string; checks: unknown[] }>(
+      'SELECT status, checks_result AS checks FROM recruiting_coding_sessions',
+    )
+    expect(pending[0]?.status).toBe('grading')
+    expect(pending[0]?.checks).toHaveLength(2)
+    expect([...sandbox.tasks.values()].every((task) => task.stopped)).toBe(true)
+    const tasksBefore = sandbox.tasks.size
+    modelDown = false
     expect(await h.recruiting.coding.poll()).toBe(1)
+    expect(sandbox.tasks.size).toBe(tasksBefore)
     const sealedAgent = agents.agentAt('10.0.0.6')
     expect(sealedAgent.files.get('orders.py')).toContain('sum(orders)')
     expect(sealedAgent.files.get('.enxame-checks/test_orders.py')).toBe('secret hidden test')
