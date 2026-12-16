@@ -169,7 +169,7 @@
 .e-pop {
   z-index: 60;
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: var(--r-card);
   background: var(--card);
   box-shadow:
     0 12px 32px rgb(28 29 34 / 0.14),
@@ -222,8 +222,9 @@
 }
 
 .e-command-input:focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: -1px;
+  outline: none;
+  border-color: var(--focus-edge);
+  box-shadow: 0 0 0 3px var(--focus-ring);
 }
 
 .e-listbox {
@@ -642,11 +643,15 @@
 
 @media (prefers-reduced-motion: no-preference) {
   .e-pop:not([hidden]) {
-    animation: e-pop-in 0.12s ease-out;
+    animation: e-pop-in 0.16s ease-out;
+  }
+
+  .e-pop[data-state="closed"] {
+    animation: e-pop-out 0.12s ease-in forwards;
   }
 
   .e-select-caret {
-    transition: rotate 0.15s ease;
+    transition: rotate 0.12s ease;
   }
 
   .e-check-box,
@@ -663,7 +668,14 @@
 @keyframes e-pop-in {
   from {
     opacity: 0;
-    translate: 0 -4px;
+    translate: 0 4px;
+  }
+}
+
+@keyframes e-pop-out {
+  to {
+    opacity: 0;
+    translate: 0 4px;
   }
 }
 
@@ -911,9 +923,11 @@
 }
 
 .e-step-edit:focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: 2px;
-  border-radius: 2px;
+  outline: none;
+  border-radius: var(--r-tag);
+  box-shadow:
+    0 0 0 3px var(--focus-ring),
+    0 0 0 1px var(--focus-edge);
 }
 
 .e-step-decision {
