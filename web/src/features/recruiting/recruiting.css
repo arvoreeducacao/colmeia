@@ -3322,6 +3322,30 @@
   font-size: 13px;
 }
 
+.rc-live-tags {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.rc-live-practice {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: var(--anil);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.rc-live-practice-note {
+  margin: 0;
+  color: var(--ink);
+  font-size: 13px;
+}
+
 .rc-live-status {
   display: inline-flex;
   align-items: center;

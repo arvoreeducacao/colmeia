@@ -531,6 +531,11 @@ export const messages = {
   live: {
     title: 'Ao vivo',
     badge: 'Ao vivo',
+    practice: 'Treino',
+    practiceHelp: 'Treino da pessoa antes da prova. Não vale nota e não conta como tentativa.',
+    practiceCount: { zero: '', one: '{count} em treino', other: '{count} em treino' },
+    endPractice: 'Encerrar o treino',
+    endPracticeAsk: 'Encerrar o treino de {name} agora? Ele não vale nota.',
     listTitle: 'Ao vivo agora',
     listHelp:
       'Quem está fazendo um desafio de código neste momento. Na sala, você acompanha o terminal, o navegador da IA e as mudanças, e pode dar mais tempo, cortar a IA ou encerrar.',
@@ -614,6 +619,7 @@ export const messages = {
     timeline: {
       title: 'O que aconteceu',
       empty: 'Ninguém mexeu na prova ainda.',
+      emptyPractice: 'Ninguém mexeu no treino ainda.',
       extend: '{who} deu mais {minutes} min',
       cut_ai: '{who} cortou a IA',
       end: '{who} encerrou a prova',

@@ -593,6 +593,7 @@ export const liveAttemptSchema = z.object({
   aiCut: z.boolean(),
   aiCutAt: z.iso.datetime({ offset: true }).nullable(),
   extraMinutes: z.number().int().nonnegative(),
+  practice: z.boolean().default(false),
 })
 export type LiveAttempt = z.infer<typeof liveAttemptSchema>
 export const liveAttemptsSchema = z.object({ attempts: z.array(liveAttemptSchema) })

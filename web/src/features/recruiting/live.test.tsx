@@ -148,7 +148,7 @@ describe('live room client', () => {
   it('keeps the example data in the shape the server sends', () => {
     expect(
       liveAttemptsSchema.parse({ attempts: data.liveSessions.map((s) => s.attempt) }).attempts,
-    ).toHaveLength(2)
+    ).toHaveLength(3)
     for (const live of data.liveSessions) liveSessionSchema.parse(sessionOf(live))
   })
 
@@ -248,6 +248,36 @@ describe('live room screen', () => {
     expect(renderToStaticMarkup(<RequestsView calls={[]} startedAt={tomas.attempt.startedAt} />)).toContain(
       'A pessoa ainda não pediu nada à IA.',
     )
+  })
+})
+
+describe('practice runs', () => {
+  const bianca = data.liveSessions.find((s) => s.attempt.practice) as typeof tomas
+
+  it('reads an attempt without the flag as a real one', () => {
+    const { practice: _, ...old } = tomas.attempt
+    expect(liveAttemptsSchema.parse({ attempts: [old] }).attempts[0]?.practice).toBe(false)
+  })
+
+  it('marks a practice run as "Treino" in the room and the list', () => {
+    const html = room(sessionOf(bianca))
+    expect(html).toContain('Treino')
+    expect(html).toContain('Não vale nota e não conta como tentativa.')
+    expect(html).toContain('Encerrar o treino')
+    expect(room(sessionOf(tomas))).not.toContain('Treino')
+    const list = renderToStaticMarkup(
+      <MemoryRouter>
+        <LiveNowList attempts={data.liveSessions.map((s) => s.attempt)} now={now} />
+      </MemoryRouter>,
+    )
+    expect(list).toContain('Bianca Lima')
+    expect(list).toContain('Treino')
+    expect(list).toMatch(/rc-h-count[^>]*>2 · 1 em treino</)
+  })
+
+  it('keeps practice out of the attempts and the live badge', () => {
+    expect(data.codingAttempts[bianca.attempt.trialId]).toBeUndefined()
+    expect(liveByTrial([bianca.attempt]).size).toBe(0)
   })
 })
 

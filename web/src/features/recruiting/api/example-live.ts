@@ -7,6 +7,8 @@ export const exampleLiveIds = {
   tomasAttempt: uuid(0x923),
   rafaelTrial: uuid(0x913),
   rafaelAttempt: uuid(0x924),
+  biancaTrial: uuid(0x914),
+  biancaAttempt: uuid(0x925),
 }
 
 const minutesAgo = (now: Date, minutes: number) => new Date(now.getTime() - minutes * 60_000).toISOString()
@@ -100,6 +102,7 @@ const rafaelTerminal = [
 export function buildExampleLiveSessions(now: Date, recruiterId: string): ExampleLiveSession[] {
   const tomasStart = minutesAgo(now, 28)
   const rafaelStart = minutesAgo(now, 71)
+  const biancaStart = minutesAgo(now, 6)
   return [
     {
       attempt: {
@@ -118,6 +121,7 @@ export function buildExampleLiveSessions(now: Date, recruiterId: string): Exampl
         aiCut: false,
         aiCutAt: null,
         extraMinutes: 0,
+        practice: false,
       },
       events: [],
       aiCalls: [
@@ -168,6 +172,7 @@ export function buildExampleLiveSessions(now: Date, recruiterId: string): Exampl
         aiCut: true,
         aiCutAt: minutesAgo(now, 12),
         extraMinutes: 15,
+        practice: false,
       },
       events: [
         {
@@ -213,6 +218,31 @@ export function buildExampleLiveSessions(now: Date, recruiterId: string): Exampl
       ],
       diff: rafaelDiff,
       terminal: rafaelTerminal,
+      browser: false,
+    },
+    {
+      attempt: {
+        id: exampleLiveIds.biancaAttempt,
+        trialId: exampleLiveIds.biancaTrial,
+        candidateName: 'Bianca Lima',
+        openingTitle: 'Engenheira de Software Pleno',
+        challengeTitle: 'Soma de pedidos',
+        status: 'running',
+        startedAt: biancaStart,
+        deadlineAt: minutesAfter(biancaStart, 15),
+        submittedAt: null,
+        budgetUsd: 1,
+        spentUsd: 0.12,
+        failed: false,
+        aiCut: false,
+        aiCutAt: null,
+        extraMinutes: 0,
+        practice: true,
+      },
+      events: [],
+      aiCalls: [],
+      diff: '',
+      terminal: '\x1b[32m~/sum\x1b[0m $ npm test\r\n\r\n Tests  2 passed (2)\r\n\r\n\x1b[32m~/sum\x1b[0m $ ',
       browser: false,
     },
   ]

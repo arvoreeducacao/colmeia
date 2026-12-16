@@ -159,7 +159,7 @@ export function LiveControls({
             disabled={busy || !canEndAttempt(attempt)}
             onClick={() => ask('end')}
           >
-            {text.end}
+            {attempt.practice ? text.endPractice : text.end}
           </Button>
           {choices.length === 0 ? <p className="rc-live-hint">{text.extendMaxed}</p> : null}
         </fieldset>
@@ -196,7 +196,10 @@ export function LiveControls({
           ) : (
             <>
               <p id={askId} className="rc-live-ask-text">
-                {interpolate(asking === 'cut' ? text.cutAsk : text.endAsk, { name: attempt.candidateName })}
+                {interpolate(
+                  asking === 'cut' ? text.cutAsk : attempt.practice ? text.endPracticeAsk : text.endAsk,
+                  { name: attempt.candidateName },
+                )}
               </p>
               <div className="rc-live-ask-actions">
                 <Button
@@ -386,7 +389,9 @@ function Timeline({
         {text.timeline.title}
       </h2>
       {events.length === 0 ? (
-        <p className="e-muted">{text.timeline.empty}</p>
+        <p className="e-muted">
+          {session.attempt.practice ? text.timeline.emptyPractice : text.timeline.empty}
+        </p>
       ) : (
         <ol className="rc-live-events">
           {events.map((event) => (
@@ -461,11 +466,15 @@ export function LiveRoomView({
           <div className="rc-live-title">
             <h1 className="e-h1">{attempt.candidateName}</h1>
             {meta ? <p className="rc-live-meta">{meta}</p> : null}
+            {attempt.practice ? <p className="rc-live-practice-note">{text.practiceHelp}</p> : null}
           </div>
-          <p className="rc-live-status">
-            <StatusDot status={liveStatus(attempt)} />
-            {running ? text.badge : text.status[attempt.status]}
-          </p>
+          <div className="rc-live-tags">
+            {attempt.practice ? <span className="rc-live-practice">{text.practice}</span> : null}
+            <p className="rc-live-status">
+              <StatusDot status={liveStatus(attempt)} />
+              {running ? text.badge : text.status[attempt.status]}
+            </p>
+          </div>
         </div>
         <Stats attempt={attempt} now={now} />
         <LiveControls
