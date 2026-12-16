@@ -112,9 +112,18 @@ function LeaderRow({ row, period }: { row: LeaderSummary; period: PeriodKey }) {
   )
 }
 
+function RubricLink() {
+  return (
+    <Link className="ld-foot-link" to="/leadership/rubric">
+      <Ruler aria-hidden="true" />
+      {t.rubric}
+    </Link>
+  )
+}
+
 export function LeadersTable({ data, period }: { data: Leaders; period: PeriodKey }) {
   if (data.leaders.length === 0) {
-    return <EmptyState icon={ChatsCircle} title={t.empty.title} text={t.empty.text} />
+    return <EmptyState icon={ChatsCircle} title={t.empty.title} text={t.empty.text} action={<RubricLink />} />
   }
   return (
     <div className="ld-tbl-wrap">
@@ -273,15 +282,14 @@ export function LeadersPage() {
               <LeadersKpis data={data} />
               {isPeopleTeam ? <PeopleTeamConduct /> : null}
               <LeadersTable data={data} period={period} />
+              {data.leaders.length > 0 ? (
+                <div className="ld-foot">
+                  <RubricLink />
+                </div>
+              ) : null}
             </>
           )}
         </ResourceView>
-        <div className="ld-foot">
-          <Link className="ld-foot-link" to="/leadership/rubric">
-            <Ruler aria-hidden="true" />
-            {t.rubric}
-          </Link>
-        </div>
       </div>
     </>
   )

@@ -115,7 +115,7 @@
 }
 
 .ld-sq-quiet {
-  border: 1.5px solid var(--faint);
+  border: 1.5px solid var(--muted);
 }
 
 .ld-sq-late {
