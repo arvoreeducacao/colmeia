@@ -486,8 +486,9 @@
 
 .tm-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
+  gap: 6px 10px;
   padding: 8px 0;
   border-top: 1px solid var(--line-2);
   font-size: 13px;
@@ -500,11 +501,24 @@
 .tm-what {
   display: flex;
   flex-direction: column;
+  min-width: max-content;
   margin-right: auto;
 }
 
 .tm-until {
   margin-left: auto;
+}
+
+@media (max-width: 480px) {
+  .tm-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .tm-row > button {
+    grid-column: 2;
+    justify-self: end;
+  }
 }
 
 @media (max-width: 1100px) {
