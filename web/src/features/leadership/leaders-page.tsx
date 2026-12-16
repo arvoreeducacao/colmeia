@@ -62,7 +62,7 @@ function LeaderRow({ row, period }: { row: LeaderSummary; period: PeriodKey }) {
   const team = row.leader.teamName ?? row.leader.positionTitle
   return (
     <tr>
-      <td>
+      <td data-label={t.columns.leader}>
         <Link className="ld-row-link" to={`/leadership/${row.leader.id}${query}`}>
           <b>{row.leader.name}</b>
           <span>
@@ -72,7 +72,7 @@ function LeaderRow({ row, period }: { row: LeaderSummary; period: PeriodKey }) {
           </span>
         </Link>
       </td>
-      <td>
+      <td data-label={interpolate(t.columns.talked, { period: messages.periodPhrase[period] })}>
         <span className="ld-talked">
           <ContactSquares contacts={row.contacts} />
           <span className="e-num e-muted">
@@ -80,7 +80,7 @@ function LeaderRow({ row, period }: { row: LeaderSummary; period: PeriodKey }) {
           </span>
         </span>
       </td>
-      <td>
+      <td data-label={t.columns.score}>
         {row.score === null ? (
           <span className="e-muted">{t.noScore}</span>
         ) : (
@@ -90,15 +90,15 @@ function LeaderRow({ row, period }: { row: LeaderSummary; period: PeriodKey }) {
           </span>
         )}
       </td>
-      <td className="e-num">
+      <td className="e-num" data-label={t.columns.feedbacks}>
         {interpolate(t.feedbacks, { count: row.feedbacks.given, example: row.feedbacks.withExample })}
       </td>
-      <td className="e-num">
+      <td className="e-num" data-label={t.columns.agenda}>
         {percent(row.agenda.withAgenda, row.agenda.oneOnOnes) ?? (
           <span className="e-muted">{t.noAgenda}</span>
         )}
       </td>
-      <td>
+      <td data-label={t.columns.alerts}>
         <ul className="ld-alerts">
           {row.alerts.map((alert) => (
             <li key={alert.kind === 'weak_criterion' ? `${alert.part}-${alert.key}` : alert.kind}>
