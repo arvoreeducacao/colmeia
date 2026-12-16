@@ -6,7 +6,7 @@ import { renderSignedIn } from '../../app/test-render.js'
 import { fixtureSession } from '../../session/fixture-session.js'
 import type { Session } from '../../session/session.js'
 import { type AdmissionData, AdmissionView } from './admission-page.js'
-import { AdmissionsTable, sortAdmissions } from './admissions-page.js'
+import { AdmissionsTable, filterAdmissions, sortAdmissions } from './admissions-page.js'
 import { bookedMeetings, newLink, openDocument, runStep, saveRecord } from './api.js'
 import type { Directory } from './directory.js'
 import {
@@ -69,6 +69,26 @@ describe('admission screen', () => {
     expect(html).toContain('Aurora Lins')
     expect(html).toContain('sem data')
     expect(renderToStaticMarkup(<AdmissionsTable requests={[]} />)).toContain('Nenhuma admissão aberta')
+  })
+
+  it('finds an admission by name and splits open from closed', () => {
+    const { requests } = admissionListExample()
+    const closed = { ...requests[0], id: 'closed', status: 'done', closedAt: '2026-01-01T00:00:00Z' } as const
+    const all = [closed, ...requests]
+    expect(filterAdmissions(all, { query: 'AURORA', state: 'all' }).map((request) => request.id)).toContain(
+      exampleRequestIds.arriving,
+    )
+    expect(filterAdmissions(all, { query: '', state: 'closed' }).map((request) => request.id)).toEqual([
+      'closed',
+    ])
+    expect(filterAdmissions(all, { query: '', state: 'open' })).toHaveLength(requests.length)
+    const none = renderToStaticMarkup(
+      <MemoryRouter>
+        <AdmissionsTable requests={all} initialFilter={{ query: 'zzzz', state: 'all' }} />
+      </MemoryRouter>,
+    )
+    expect(none).toContain('Nenhuma admissão com esses filtros.')
+    expect(none).toContain('Buscar pessoa')
   })
 
   it('tells when the person arrives and how many steps are ready', () => {

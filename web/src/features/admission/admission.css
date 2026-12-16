@@ -464,6 +464,17 @@
   color: var(--muted);
 }
 
+.ad-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.ad-list-none {
+  padding: 24px 0;
+  text-align: center;
+}
+
 .ad-list-status {
   display: inline-flex;
   align-items: center;
