@@ -7,20 +7,25 @@ import { startSocketMode } from './socket.js'
 import { SlackThreads } from './threads.js'
 import { createSlackWebApi } from './web-api.js'
 
-export type SlackConfig = { appToken: string; botToken: string }
+export type SlackConfig = { appToken: string | null; botToken: string }
+
+export type SlackSocketConfig = { appToken: string; botToken: string }
 
 export function loadSlackConfig(env: NodeJS.ProcessEnv = process.env): SlackConfig | undefined {
-  const appToken = env.SLACK_APP_TOKEN?.trim()
-  const botToken = env.SLACK_BOT_TOKEN?.trim()
+  const appToken = env.SLACK_APP_TOKEN?.trim() || null
+  const botToken = env.SLACK_BOT_TOKEN?.trim() || null
   if (!appToken && !botToken) return undefined
-  if (!appToken?.startsWith('xapp-') || !botToken?.startsWith('xoxb-')) {
-    throw new Error('set SLACK_APP_TOKEN (xapp-) and SLACK_BOT_TOKEN (xoxb-) together, or neither')
-  }
+  if (!botToken?.startsWith('xoxb-')) throw new Error('set SLACK_BOT_TOKEN (xoxb-) to use Slack')
+  if (appToken && !appToken.startsWith('xapp-')) throw new Error('SLACK_APP_TOKEN must start with xapp-')
   return { appToken, botToken }
 }
 
+export function slackSocketConfig(config: SlackConfig): SlackSocketConfig | undefined {
+  return config.appToken ? { appToken: config.appToken, botToken: config.botToken } : undefined
+}
+
 export function createSlackModule(deps: {
-  config: SlackConfig
+  config: SlackSocketConfig
   pool: Pool
   gateway: ModelGateway
   viewerByEmail(email: string): Promise<Viewer | undefined>
