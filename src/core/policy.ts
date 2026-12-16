@@ -22,3 +22,7 @@ export function canRead(viewer: Viewer, subjectId: string, tier: Tier, lines: Re
   if (rule.leaders && isLeaderOf(viewer.personId, subjectId, lines)) return true
   return false
 }
+
+export function canReadConversation(viewer: Viewer, participantIds: readonly string[]): boolean {
+  return participantIds.includes(viewer.personId)
+}

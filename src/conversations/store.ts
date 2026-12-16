@@ -1,0 +1,400 @@
+import { randomUUID } from 'node:crypto'
+import type { Pool } from '../db/pool.js'
+import type { RubricDefinition } from './rubric.js'
+
+export const conversationChannels = ['meeting', 'chat'] as const
+export type ConversationChannel = (typeof conversationChannels)[number]
+
+export const conversationKinds = ['one_on_one', 'results_meeting', 'other'] as const
+export type ConversationKind = (typeof conversationKinds)[number]
+
+export type RubricVersion = {
+  version: number
+  definition: RubricDefinition
+  source: 'starter' | 'agent' | 'person'
+  savedBy: string | null
+  savedAt: string
+  publishedBy: string | null
+  publishedAt: string | null
+  effectiveFrom: string | null
+}
+
+export type ConversationRow = {
+  id: string
+  source: string
+  externalId: string
+  channel: ConversationChannel
+  kind: ConversationKind
+  leaderId: string | null
+  personId: string | null
+  participantIds: string[]
+  heldAt: string
+  minutes: number | null
+  link: string | null
+  rubricVersion: number | null
+  signals: string | null
+}
+
+export type FeedbackRow = {
+  id: string
+  conversationId: string
+  position: number
+  giverId: string
+  receiverId: string
+  givenAt: string
+  content: string
+}
+
+export type AlertRow = {
+  id: string
+  conversationId: string
+  kind: 'conduct'
+  atSecond: number
+  raisedAt: string
+  seenBy: string | null
+  seenAt: string | null
+}
+
+export type Contact = {
+  leaderId: string
+  personId: string
+  heldAt: string
+  channel: ConversationChannel
+  kind: ConversationKind
+}
+
+type RubricRowDb = {
+  version: number
+  definition: RubricDefinition
+  source: RubricVersion['source']
+  saved_by: string | null
+  saved_at: Date
+  published_by: string | null
+  published_at: Date | null
+  effective_from: string | null
+}
+
+type ConversationRowDb = {
+  id: string
+  source: string
+  external_id: string
+  channel: ConversationChannel
+  kind: ConversationKind
+  leader_id: string | null
+  person_id: string | null
+  participant_ids: string[]
+  held_at: Date
+  minutes: number | null
+  link: string | null
+  rubric_version: number | null
+  signals: string | null
+}
+
+type FeedbackRowDb = {
+  id: string
+  conversation_id: string
+  position: number
+  giver_id: string
+  receiver_id: string
+  given_at: Date
+  content: string
+}
+
+const rubricFromRow = (row: RubricRowDb): RubricVersion => ({
+  version: row.version,
+  definition: row.definition,
+  source: row.source,
+  savedBy: row.saved_by,
+  savedAt: row.saved_at.toISOString(),
+  publishedBy: row.published_by,
+  publishedAt: row.published_at?.toISOString() ?? null,
+  effectiveFrom: row.effective_from,
+})
+
+const conversationFromRow = (row: ConversationRowDb): ConversationRow => ({
+  id: row.id,
+  source: row.source,
+  externalId: row.external_id,
+  channel: row.channel,
+  kind: row.kind,
+  leaderId: row.leader_id,
+  personId: row.person_id,
+  participantIds: row.participant_ids,
+  heldAt: row.held_at.toISOString(),
+  minutes: row.minutes,
+  link: row.link,
+  rubricVersion: row.rubric_version,
+  signals: row.signals,
+})
+
+const feedbackFromRow = (row: FeedbackRowDb): FeedbackRow => ({
+  id: row.id,
+  conversationId: row.conversation_id,
+  position: row.position,
+  giverId: row.giver_id,
+  receiverId: row.receiver_id,
+  givenAt: row.given_at.toISOString(),
+  content: row.content,
+})
+
+export type NewConversation = Omit<ConversationRow, 'id' | 'signals'>
+
+export class ConversationStore {
+  constructor(private readonly pool: Pool) {}
+
+  async rubricVersions(): Promise<RubricVersion[]> {
+    const { rows } = await this.pool.query<RubricRowDb>(
+      `SELECT version, definition, source, saved_by, saved_at, published_by, published_at,
+         to_char(effective_from, 'YYYY-MM-DD') AS effective_from
+       FROM conversation_rubric_versions ORDER BY version DESC`,
+    )
+    return rows.map(rubricFromRow)
+  }
+
+  async saveDraft(definition: RubricDefinition, source: RubricVersion['source'], savedBy: string | null) {
+    const client = await this.pool.connect()
+    try {
+      await client.query('BEGIN')
+      await client.query('LOCK TABLE conversation_rubric_versions IN EXCLUSIVE MODE')
+      const { rows } = await client.query<{ version: number; published_at: Date | null }>(
+        'SELECT version, published_at FROM conversation_rubric_versions ORDER BY version DESC LIMIT 1',
+      )
+      const latest = rows[0]
+      if (latest && latest.published_at === null) {
+        await client.query(
+          `UPDATE conversation_rubric_versions SET definition = $2, source = $3, saved_by = $4, saved_at = now()
+           WHERE version = $1`,
+          [latest.version, JSON.stringify(definition), source, savedBy],
+        )
+      } else {
+        await client.query(
+          `INSERT INTO conversation_rubric_versions (version, definition, source, saved_by)
+           VALUES ($1, $2, $3, $4)`,
+          [(latest?.version ?? 0) + 1, JSON.stringify(definition), source, savedBy],
+        )
+      }
+      await client.query('COMMIT')
+    } catch (error) {
+      await client.query('ROLLBACK')
+      throw error
+    } finally {
+      client.release()
+    }
+  }
+
+  async publishDraft(publishedBy: string, effectiveFrom: string): Promise<number | null> {
+    const { rows } = await this.pool.query<{ version: number }>(
+      `UPDATE conversation_rubric_versions SET published_by = $1, published_at = now(), effective_from = $2
+       WHERE version = (SELECT max(version) FROM conversation_rubric_versions) AND published_at IS NULL
+       RETURNING version`,
+      [publishedBy, effectiveFrom],
+    )
+    return rows[0]?.version ?? null
+  }
+
+  async findConversation(source: string, externalId: string): Promise<ConversationRow | undefined> {
+    const { rows } = await this.pool.query<ConversationRowDb>(
+      'SELECT * FROM conversations WHERE source = $1 AND external_id = $2',
+      [source, externalId],
+    )
+    return rows[0] ? conversationFromRow(rows[0]) : undefined
+  }
+
+  async saveConversation(
+    input: NewConversation,
+    seal: (id: string) => Promise<string | null>,
+    feedbacks: (id: string) => Promise<Omit<FeedbackRow, 'id' | 'conversationId'>[]>,
+    conduct: readonly number[],
+  ): Promise<{ conversation: ConversationRow; created: boolean; feedbacks: FeedbackRow[] }> {
+    const existing = await this.findConversation(input.source, input.externalId)
+    const id = existing?.id ?? randomUUID()
+    const signals = await seal(id)
+    const sealedFeedbacks = await feedbacks(id)
+    const client = await this.pool.connect()
+    try {
+      await client.query('BEGIN')
+      const { rows } = await client.query<ConversationRowDb>(
+        `INSERT INTO conversations (id, source, external_id, channel, kind, leader_id, person_id, participant_ids,
+           held_at, minutes, link, rubric_version, signals)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+         ON CONFLICT (source, external_id) DO UPDATE SET channel = $4, kind = $5, leader_id = $6, person_id = $7,
+           participant_ids = $8, held_at = $9, minutes = $10, link = $11, rubric_version = $12, signals = $13,
+           received_at = now()
+         RETURNING *`,
+        [
+          id,
+          input.source,
+          input.externalId,
+          input.channel,
+          input.kind,
+          input.leaderId,
+          input.personId,
+          input.participantIds,
+          input.heldAt,
+          input.minutes,
+          input.link,
+          input.rubricVersion,
+          signals,
+        ],
+      )
+      const stored = conversationFromRow(rows[0] as ConversationRowDb)
+      await client.query('DELETE FROM conversation_feedbacks WHERE conversation_id = $1', [stored.id])
+      const savedFeedbacks: FeedbackRow[] = []
+      for (const feedback of sealedFeedbacks) {
+        const feedbackId = randomUUID()
+        await client.query(
+          `INSERT INTO conversation_feedbacks (id, conversation_id, position, giver_id, receiver_id, given_at, content)
+           VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+          [
+            feedbackId,
+            stored.id,
+            feedback.position,
+            feedback.giverId,
+            feedback.receiverId,
+            feedback.givenAt,
+            feedback.content,
+          ],
+        )
+        savedFeedbacks.push({ ...feedback, id: feedbackId, conversationId: stored.id })
+      }
+      for (const second of conduct) {
+        await client.query(
+          `INSERT INTO conversation_alerts (id, conversation_id, kind, at_second) VALUES ($1, $2, 'conduct', $3)
+           ON CONFLICT (conversation_id, kind, at_second) DO NOTHING`,
+          [randomUUID(), stored.id, second],
+        )
+      }
+      await client.query('COMMIT')
+      return { conversation: stored, created: !existing, feedbacks: savedFeedbacks }
+    } catch (error) {
+      await client.query('ROLLBACK')
+      throw error
+    } finally {
+      client.release()
+    }
+  }
+
+  async getConversation(id: string): Promise<ConversationRow | undefined> {
+    const { rows } = await this.pool.query<ConversationRowDb>('SELECT * FROM conversations WHERE id = $1', [
+      id,
+    ])
+    return rows[0] ? conversationFromRow(rows[0]) : undefined
+  }
+
+  async ledBy(leaderIds: readonly string[], from: string, to: string): Promise<ConversationRow[]> {
+    if (leaderIds.length === 0) return []
+    const { rows } = await this.pool.query<ConversationRowDb>(
+      `SELECT * FROM conversations
+       WHERE leader_id = ANY($1) AND kind IN ('one_on_one', 'results_meeting') AND held_at >= $2 AND held_at < $3
+       ORDER BY held_at DESC`,
+      [leaderIds, from, to],
+    )
+    return rows.map(conversationFromRow)
+  }
+
+  async withPerson(personId: string, from: string, to: string): Promise<ConversationRow[]> {
+    const { rows } = await this.pool.query<ConversationRowDb>(
+      `SELECT * FROM conversations
+       WHERE $1 = ANY(participant_ids) AND kind IN ('one_on_one', 'results_meeting') AND held_at >= $2 AND held_at < $3
+       ORDER BY held_at DESC`,
+      [personId, from, to],
+    )
+    return rows.map(conversationFromRow)
+  }
+
+  async feedbacksGivenBy(giverIds: readonly string[], from: string, to: string): Promise<FeedbackRow[]> {
+    if (giverIds.length === 0) return []
+    const { rows } = await this.pool.query<FeedbackRowDb>(
+      `SELECT * FROM conversation_feedbacks WHERE giver_id = ANY($1) AND given_at >= $2 AND given_at < $3
+       ORDER BY given_at DESC, position`,
+      [giverIds, from, to],
+    )
+    return rows.map(feedbackFromRow)
+  }
+
+  async feedbacksOfConversations(ids: readonly string[]): Promise<FeedbackRow[]> {
+    if (ids.length === 0) return []
+    const { rows } = await this.pool.query<FeedbackRowDb>(
+      'SELECT * FROM conversation_feedbacks WHERE conversation_id = ANY($1) ORDER BY given_at, position',
+      [ids],
+    )
+    return rows.map(feedbackFromRow)
+  }
+
+  async feedbacksReceivedBy(receiverId: string, from: string, to: string): Promise<FeedbackRow[]> {
+    const { rows } = await this.pool.query<FeedbackRowDb>(
+      `SELECT * FROM conversation_feedbacks WHERE receiver_id = $1 AND given_at >= $2 AND given_at < $3
+       ORDER BY given_at DESC, position`,
+      [receiverId, from, to],
+    )
+    return rows.map(feedbackFromRow)
+  }
+
+  async lastContacts(leaderIds: readonly string[], before: string): Promise<Contact[]> {
+    if (leaderIds.length === 0) return []
+    const { rows } = await this.pool.query<{
+      leader_id: string
+      person_id: string
+      held_at: Date
+      channel: ConversationChannel
+      kind: ConversationKind
+    }>(
+      `SELECT DISTINCT ON (l.id, r.id) l.id AS leader_id, r.id AS person_id, c.held_at, c.channel, c.kind
+       FROM conversations c
+       CROSS JOIN LATERAL unnest(c.participant_ids) AS l(id)
+       CROSS JOIN LATERAL unnest(c.participant_ids) AS r(id)
+       WHERE l.id = ANY($1) AND r.id <> l.id AND c.held_at < $2
+       ORDER BY l.id, r.id, c.held_at DESC`,
+      [leaderIds, before],
+    )
+    return rows.map((row) => ({
+      leaderId: row.leader_id,
+      personId: row.person_id,
+      heldAt: row.held_at.toISOString(),
+      channel: row.channel,
+      kind: row.kind,
+    }))
+  }
+
+  async firstReceivedAt(): Promise<string | null> {
+    const { rows } = await this.pool.query<{ first: Date | null }>(
+      'SELECT min(held_at) AS first FROM conversations',
+    )
+    return rows[0]?.first?.toISOString() ?? null
+  }
+
+  async alerts(): Promise<(AlertRow & { conversation: ConversationRow })[]> {
+    const { rows } = await this.pool.query<
+      ConversationRowDb & {
+        alert_id: string
+        alert_kind: 'conduct'
+        at_second: number
+        raised_at: Date
+        seen_by: string | null
+        seen_at: Date | null
+      }
+    >(
+      `SELECT c.*, a.id AS alert_id, a.kind AS alert_kind, a.at_second, a.raised_at, a.seen_by, a.seen_at
+       FROM conversation_alerts a JOIN conversations c ON c.id = a.conversation_id
+       ORDER BY a.seen_at IS NOT NULL, a.raised_at DESC LIMIT 200`,
+    )
+    return rows.map((row) => ({
+      id: row.alert_id,
+      conversationId: row.id,
+      kind: row.alert_kind,
+      atSecond: row.at_second,
+      raisedAt: row.raised_at.toISOString(),
+      seenBy: row.seen_by,
+      seenAt: row.seen_at?.toISOString() ?? null,
+      conversation: conversationFromRow(row),
+    }))
+  }
+
+  async markAlertSeen(id: string, seenBy: string): Promise<boolean> {
+    const result = await this.pool.query(
+      'UPDATE conversation_alerts SET seen_by = $2, seen_at = now() WHERE id = $1 AND seen_at IS NULL',
+      [id, seenBy],
+    )
+    return (result.rowCount ?? 0) > 0
+  }
+}

@@ -1,0 +1,473 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { createFakeGateway, type FakeGateway } from '../agents/fake-gateway.js'
+import { SessionStore } from '../auth/sessions.js'
+import type { Config } from '../config.js'
+import { people } from '../core/fixtures.js'
+import { CoreStore } from '../core/store.js'
+import type { Person } from '../core/types.js'
+import type { Pool } from '../db/pool.js'
+import { openTestDatabase, testDatabaseUrl } from '../db/test-database.js'
+import { ReadAudit } from '../security/audit.js'
+import { createTestVault } from '../security/testing.js'
+import { createApp } from '../server/app.js'
+import { type ConversationsModule, createConversationsModule } from './index.js'
+
+const config: Config = {
+  port: 3000,
+  baseUrl: 'https://people.example.com',
+  sessionSecret: 'a'.repeat(32),
+  google: {
+    clientId: 'client-id',
+    clientSecret: 'client-secret',
+    allowedDomains: ['example.com'],
+    callbackPath: '/auth/google/callback',
+  },
+  roleGrants: {},
+}
+
+const token = 'recorder-token-'.padEnd(40, 'x')
+
+const person = (id: string, name: string, leaderId: string | null, startDate = '2026-01-05'): Person => ({
+  id,
+  name,
+  preferredName: null,
+  workEmail: `${name.toLowerCase()}@example.com`,
+  positionId: null,
+  teamId: null,
+  leaderId,
+  status: 'active',
+  startDate,
+  endDate: null,
+})
+
+describe.skipIf(!testDatabaseUrl)('conversation signals', () => {
+  let pool: Pool
+  let close: () => Promise<void>
+  let core: CoreStore
+  let gateway: FakeGateway
+  let conversations: ConversationsModule
+  let app: ReturnType<typeof createApp>
+  let clock = new Date('2027-03-01T12:00:00Z')
+  let sessions: SessionStore
+  const cookies = new Map<string, string>()
+  const signIn = async (...ids: string[]) => {
+    for (const id of ids) cookies.set(id, `enxame_session=${(await sessions.create(id)).token}`)
+  }
+
+  const call = async (as: string, method: string, path: string, body?: unknown) => {
+    const response = await app.request(path, {
+      method,
+      headers: { cookie: cookies.get(as) ?? '', 'content-type': 'application/json' },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    })
+    return { status: response.status, body: await response.json() }
+  }
+
+  const hook = async (method: string, path: string, body?: unknown, bearer: string | null = token) => {
+    const response = await app.request(`/hooks/conversations${path}`, {
+      method,
+      headers: { 'content-type': 'application/json', ...(bearer ? { authorization: `Bearer ${bearer}` } : {}) },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    })
+    return { status: response.status, body: await response.json() }
+  }
+
+  beforeAll(async () => {
+    const db = await openTestDatabase()
+    pool = db.pool
+    close = db.close
+    core = new CoreStore(pool, await createTestVault(pool))
+    sessions = new SessionStore(pool, () => clock.getTime())
+    await core.upsertPerson(person(people.ceo, 'Ana', null))
+    await core.upsertPerson(person(people.director, 'Diana', people.ceo))
+    await core.upsertPerson(person(people.manager, 'Marcos', people.director))
+    await core.upsertPerson(person(people.analyst, 'Bruna', people.manager))
+    await core.upsertPerson(person(people.peer, 'Caio', people.manager))
+    await core.upsertPerson(person(people.peopleTeam, 'Lia', people.ceo))
+    await core.upsertPerson(person(people.admin, 'Otto', people.ceo))
+    await sessions.grantRole(people.peopleTeam, 'people_team')
+    await sessions.grantRole(people.admin, 'admin')
+    await signIn(people.director, people.manager, people.analyst, people.peer, people.peopleTeam, people.admin)
+    gateway = createFakeGateway()
+    conversations = createConversationsModule({
+      pool,
+      core,
+      vault: await createTestVault(pool),
+      gateway,
+      inboundToken: token,
+      now: () => clock,
+      timeZone: 'America/Sao_Paulo',
+    })
+    app = createApp({ config, core, sessions, conversations })
+  })
+
+  afterAll(async () => {
+    await close()
+  })
+
+  it('starts with the starter rubric as a draft the people team approves', async () => {
+    expect(await conversations.seedStarter()).toBe(true)
+    expect(await conversations.seedStarter()).toBe(false)
+    const before = await call(people.manager, 'GET', '/api/conversations/rubric')
+    expect(before.body).toMatchObject({ current: null, draft: { version: 1, source: 'starter' } })
+    expect((await call(people.manager, 'POST', '/api/conversations/rubric/publish')).status).toBe(403)
+    const published = await call(people.peopleTeam, 'POST', '/api/conversations/rubric/publish')
+    expect(published.body).toMatchObject({ version: 1, effectiveFrom: '2027-03-02', publishedBy: people.peopleTeam })
+    expect((await call(people.peopleTeam, 'POST', '/api/conversations/rubric/publish')).status).toBe(409)
+    expect((await hook('GET', '/rubric')).status).toBe(404)
+    clock = new Date('2027-03-02T12:00:00Z')
+    const rubric = await hook('GET', '/rubric')
+    expect(rubric.body.version).toBe(1)
+    expect(rubric.body.definition.parts.one_on_one.criteria.map((item: { key: string }) => item.key)).toEqual([
+      'result',
+      'agreement',
+      'attention',
+      'agenda',
+    ])
+  })
+
+  it('refuses a recorder without the token', async () => {
+    expect((await hook('GET', '/rubric', undefined, null)).status).toBe(401)
+    expect((await hook('GET', '/rubric', undefined, 'wrong')).status).toBe(401)
+  })
+
+  it('stores the findings of a one-on-one sealed, scores it and writes the timeline', async () => {
+    const stored = await hook('POST', '', {
+      source: 'recorder',
+      externalId: 'meeting-1',
+      startedAt: '2027-03-02T14:00:00Z',
+      minutes: 32,
+      participants: ['marcos@example.com', 'Bruna@example.com', 'guest@outside.org'],
+      link: 'https://recorder.example.org/meetings/1',
+      findings: {
+        criteria: [
+          { key: 'result', met: true, at: 252, note: 'Falou da meta do mês' },
+          { key: 'agreement', met: false },
+          { key: 'attention', met: true, at: 700 },
+          { key: 'agenda', met: true, at: 30 },
+          { key: 'invented', met: true },
+        ],
+        feedbacks: [
+          {
+            from: 'marcos@example.com',
+            to: 'bruna@example.com',
+            at: 900,
+            quote: 'Na ligação de terça você contornou o preço sem desconto. Faz igual na próxima.',
+            criteria: [
+              { key: 'example', met: true },
+              { key: 'next_step', met: true },
+            ],
+          },
+        ],
+        agreements: ['Bruna manda a proposta até sexta'],
+      },
+    })
+    expect(stored).toMatchObject({ status: 200, body: { status: 'stored', kind: 'one_on_one' } })
+    const again = await hook('POST', '', {
+      source: 'recorder',
+      externalId: 'meeting-1',
+      startedAt: '2027-03-02T14:00:00Z',
+      minutes: 32,
+      participants: ['marcos@example.com', 'bruna@example.com'],
+      link: 'https://recorder.example.org/meetings/1',
+      findings: {
+        criteria: [
+          { key: 'result', met: true, at: 252, note: 'Falou da meta do mês' },
+          { key: 'agreement', met: false },
+          { key: 'attention', met: true, at: 700 },
+          { key: 'agenda', met: true, at: 30 },
+        ],
+        feedbacks: [
+          {
+            from: 'marcos@example.com',
+            to: 'bruna@example.com',
+            at: 900,
+            quote: 'Na ligação de terça você contornou o preço sem desconto. Faz igual na próxima.',
+            criteria: [
+              { key: 'example', met: true },
+              { key: 'next_step', met: true },
+            ],
+          },
+        ],
+        agreements: ['Bruna manda a proposta até sexta'],
+      },
+    })
+    expect(again.body.id).toBe(stored.body.id)
+    const { rows } = await pool.query<{ signals: string; participant_ids: string[] }>(
+      'SELECT signals, participant_ids FROM conversations',
+    )
+    expect(rows).toHaveLength(1)
+    expect(rows[0]?.signals.startsWith('enx1.')).toBe(true)
+    expect(rows[0]?.signals).not.toContain('meta')
+    const feedbacks = await pool.query<{ content: string }>('SELECT content FROM conversation_feedbacks')
+    expect(feedbacks.rows).toHaveLength(1)
+    expect(feedbacks.rows[0]?.content).not.toContain('preço')
+    const events = await core.listEvents({ personId: people.analyst, roles: ['employee'] }, people.analyst)
+    expect(events.map((event) => [event.type, event.tier, event.summary]).sort()).toEqual([
+      ['feedback_given', 'development', 'Feedback de Marcos'],
+      ['one_on_one_held', 'development', '1:1 com Marcos'],
+    ])
+  })
+
+  it('reads a results meeting, a chat and a transcript the agent reads and drops', async () => {
+    const results = await hook('POST', '', {
+      source: 'recorder',
+      externalId: 'meeting-2',
+      kind: 'results_meeting',
+      startedAt: '2027-03-03T13:00:00Z',
+      minutes: 45,
+      participants: ['marcos@example.com', 'bruna@example.com', 'caio@example.com'],
+      findings: {
+        criteria: [
+          { key: 'result', met: true },
+          { key: 'agreement', met: true },
+          { key: 'attention', met: false },
+        ],
+      },
+    })
+    expect(results.body).toMatchObject({ status: 'stored', kind: 'results_meeting' })
+    const chat = await hook('POST', '', {
+      source: 'slack',
+      externalId: 'dm-1',
+      channel: 'chat',
+      startedAt: '2027-03-04T13:00:00Z',
+      participants: ['marcos@example.com', 'caio@example.com'],
+    })
+    expect(chat.body).toMatchObject({ status: 'stored', kind: 'other' })
+    gateway.answer('conversations_read_meeting', {
+      resultsMeeting: false,
+      criteria: [
+        { key: 'result', met: false, at: null, note: null },
+        { key: 'agreement', met: false, at: null, note: null },
+        { key: 'attention', met: true, at: 60, note: 'Disse o que preocupa' },
+        { key: 'agenda', met: false, at: null, note: null },
+      ],
+      feedbacks: [
+        {
+          from: 'marcos@example.com',
+          to: 'caio@example.com',
+          at: 120,
+          quote: 'Você precisa ser mais proativo.',
+          criteria: [
+            { key: 'example', met: false },
+            { key: 'next_step', met: false },
+          ],
+          suggestion: 'Cite a reunião de segunda em que ele esperou o cliente ligar.',
+        },
+      ],
+      agreements: [],
+      conduct: [{ at: 300 }],
+    })
+    const transcript = 'Marcos: Caio, você precisa ser mais proativo.\nCaio: Entendi.'
+    const read = await hook('POST', '', {
+      source: 'recorder',
+      externalId: 'meeting-3',
+      startedAt: '2027-03-05T13:00:00Z',
+      minutes: 20,
+      participants: ['marcos@example.com', 'caio@example.com'],
+      link: 'https://recorder.example.org/meetings/3',
+      transcript,
+    })
+    expect(read.body).toMatchObject({ status: 'stored', kind: 'one_on_one' })
+    expect(gateway.calls.at(-1)?.prompt).toContain('<meeting_part>one_on_one</meeting_part>')
+    const logged = await pool.query<{ input: unknown; output: unknown }>(
+      "SELECT input, output FROM agent_actions WHERE action = 'read_meeting'",
+    )
+    expect(JSON.stringify(logged.rows)).not.toContain('proativo')
+    expect(logged.rows[0]?.input).toMatchObject({ length: transcript.length, participants: 2 })
+    const ignored = await hook('POST', '', {
+      source: 'recorder',
+      externalId: 'meeting-4',
+      startedAt: '2027-03-05T15:00:00Z',
+      participants: ['marcos@example.com', 'someone@outside.org'],
+    })
+    expect(ignored).toMatchObject({ status: 202, body: { status: 'ignored' } })
+    const both = await hook('POST', '', {
+      source: 'recorder',
+      externalId: 'meeting-5',
+      startedAt: '2027-03-05T15:00:00Z',
+      participants: ['marcos@example.com', 'caio@example.com'],
+      transcript: 'x',
+      findings: {},
+    })
+    expect(both.status).toBe(400)
+  })
+
+  it('shows the people team the aggregates of each leader and never the content', async () => {
+    clock = new Date('2027-03-06T12:00:00Z')
+    const overview = await call(people.peopleTeam, 'GET', '/api/conversations/leaders?period=15d')
+    expect(overview.status).toBe(200)
+    expect(overview.body.rubric).toEqual({ version: 1 })
+    expect(overview.body.period).toMatchObject({ key: '15d', days: 15, to: '2027-03-06' })
+    const marcos = overview.body.leaders.find(
+      (row: { leader: { id: string } }) => row.leader.id === people.manager,
+    )
+    expect(marcos).toMatchObject({
+      people: 2,
+      talkedWith: 2,
+      score: 5.5,
+      meetings: { oneOnOnes: 2, resultsMeetings: 1 },
+      feedbacks: { given: 2, withExample: 1 },
+      agenda: { oneOnOnes: 2, withAgenda: 1 },
+    })
+    expect(marcos.contacts.map((contact: { person: { name: string }; channel: string }) => contact.channel)).toEqual(
+      ['meeting', 'meeting'],
+    )
+    expect(marcos.criteria).toContainEqual({
+      part: 'one_on_one',
+      key: 'agreement',
+      name: 'Saiu com combinado e prazo',
+      met: 0,
+      total: 2,
+    })
+    expect(marcos.alerts).toContainEqual({
+      kind: 'weak_criterion',
+      part: 'one_on_one',
+      key: 'agreement',
+      name: 'Saiu com combinado e prazo',
+    })
+    expect(JSON.stringify(overview.body)).not.toContain('proativo')
+    expect(overview.body.totals).toMatchObject({ talkedWithEveryone: 1, averageScore: 5.5 })
+    const audit = await new ReadAudit(pool).listForSubject({ kind: 'person', id: people.manager })
+    expect(audit).toContainEqual(
+      expect.objectContaining({
+        viewerId: people.peopleTeam,
+        field: 'conversation_signals',
+        tier: 'development',
+        purpose: 'leaders_overview',
+        allowed: true,
+      }),
+    )
+    const page = await call(people.peopleTeam, 'GET', `/api/conversations/leaders/${people.manager}`)
+    expect(page.body).toMatchObject({ summary: { people: 2 }, content: null })
+    const above = await call(people.director, 'GET', `/api/conversations/leaders/${people.manager}`)
+    expect(above.body).toMatchObject({ summary: { people: 2 }, content: null })
+    expect((await call(people.peer, 'GET', `/api/conversations/leaders/${people.manager}`)).status).toBe(403)
+    expect((await call(people.admin, 'GET', `/api/conversations/leaders/${people.manager}`)).status).toBe(403)
+    const own = await call(people.analyst, 'GET', '/api/conversations/leaders')
+    expect(own.body.leaders).toEqual([])
+  })
+
+  it('shows the leader their own meetings and feedbacks', async () => {
+    const page = await call(people.manager, 'GET', `/api/conversations/leaders/${people.manager}`)
+    expect(page.body.content.meetings).toHaveLength(3)
+    expect(page.body.content.meetings[0]).toMatchObject({ kind: 'one_on_one', person: { name: 'Caio' }, score: 2 })
+    expect(page.body.content.feedbacks).toContainEqual(
+      expect.objectContaining({
+        receiver: expect.objectContaining({ name: 'Caio' }),
+        quote: 'Você precisa ser mais proativo.',
+        suggestion: 'Cite a reunião de segunda em que ele esperou o cliente ligar.',
+      }),
+    )
+  })
+
+  it('lets only the two people read a one-on-one', async () => {
+    const mine = await call(people.analyst, 'GET', '/api/conversations/mine?period=month')
+    expect(mine.body.conversations.map((item: { kind: string; role: string }) => [item.kind, item.role])).toEqual([
+      ['results_meeting', 'participant'],
+      ['one_on_one', 'led'],
+    ])
+    const id = mine.body.conversations[1].id
+    const detail = await call(people.analyst, 'GET', `/api/conversations/${id}`)
+    expect(detail.body).toMatchObject({
+      kind: 'one_on_one',
+      minutes: 32,
+      link: 'https://recorder.example.org/meetings/1',
+      leader: { name: 'Marcos' },
+      person: { name: 'Bruna' },
+      score: 6.5,
+      agreements: ['Bruna manda a proposta até sexta'],
+    })
+    expect(detail.body.participants).toHaveLength(2)
+    expect(detail.body.criteria[0]).toEqual({
+      key: 'result',
+      name: 'Falou de resultado',
+      detail: 'Número da pessoa ou do time aparece na conversa',
+      met: true,
+      at: 252,
+      note: 'Falou da meta do mês',
+    })
+    expect(detail.body.feedbacks[0].criteria).toEqual([
+      { key: 'example', name: 'Exemplo concreto', met: true },
+      { key: 'next_step', name: 'Próximo passo', met: true },
+    ])
+    expect((await call(people.manager, 'GET', `/api/conversations/${id}`)).status).toBe(200)
+    for (const outsider of [people.peopleTeam, people.director, people.peer]) {
+      expect((await call(outsider, 'GET', `/api/conversations/${id}`)).status).toBe(403)
+    }
+    const audit = await new ReadAudit(pool).listForSubject({ kind: 'person', id: people.manager })
+    expect(audit).toContainEqual(
+      expect.objectContaining({ viewerId: people.peopleTeam, purpose: 'conversation_page', allowed: false }),
+    )
+  })
+
+  it('raises a conduct alert to the people team with a pointer and no text', async () => {
+    expect((await call(people.manager, 'GET', '/api/conversations/alerts')).status).toBe(403)
+    const alerts = await call(people.peopleTeam, 'GET', '/api/conversations/alerts')
+    expect(alerts.body.alerts).toHaveLength(1)
+    expect(alerts.body.alerts[0]).toMatchObject({
+      kind: 'conduct',
+      atSecond: 300,
+      link: 'https://recorder.example.org/meetings/3',
+      seenAt: null,
+    })
+    expect(JSON.stringify(alerts.body)).not.toContain('proativo')
+    const id = alerts.body.alerts[0].id
+    expect((await call(people.peopleTeam, 'POST', `/api/conversations/alerts/${id}/seen`)).status).toBe(200)
+    expect((await call(people.peopleTeam, 'POST', `/api/conversations/alerts/${id}/seen`)).status).toBe(404)
+  })
+
+  it('warns when someone goes longer than the minimum without a conversation', async () => {
+    clock = new Date('2027-04-10T12:00:00Z')
+    await signIn(people.manager, people.peopleTeam)
+    const overview = await call(people.peopleTeam, 'GET', '/api/conversations/leaders')
+    const marcos = overview.body.leaders.find(
+      (row: { leader: { id: string } }) => row.leader.id === people.manager,
+    )
+    expect(marcos.talkedWith).toBe(0)
+    expect(marcos.alerts).toContainEqual({ kind: 'no_conversation', people: 2, days: 37 })
+    expect(marcos.contacts.every((contact: { late: boolean }) => contact.late)).toBe(true)
+  })
+
+  it('drafts a rubric from the people team material and keeps weights at 100', async () => {
+    gateway.answer('conversations_draft_rubric', {
+      parts: {
+        one_on_one: {
+          title: 'Um bom 1:1',
+          criteria: [
+            { key: 'career', name: 'Falou de carreira', detail: 'A pessoa fala do próximo passo dela', weight: 2 },
+            { key: 'agenda', name: 'Liderado trouxe pauta', detail: 'A pessoa chega com assuntos', weight: 1 },
+          ],
+        },
+        results_meeting: {
+          title: 'Uma boa R1',
+          criteria: [{ key: 'Result!', name: 'Olhou o número', detail: 'A meta aparece', weight: 10 }],
+        },
+        feedback: {
+          title: 'Um bom feedback',
+          criteria: [{ key: 'example', name: 'Exemplo concreto', detail: 'Uma situação real', weight: 50 }],
+        },
+      },
+    })
+    expect(
+      (await call(people.manager, 'POST', '/api/conversations/rubric/draft/ai', { material: 'x'.repeat(30) }))
+        .status,
+    ).toBe(403)
+    const drafted = await call(people.peopleTeam, 'POST', '/api/conversations/rubric/draft/ai', {
+      material: 'Um bom 1:1 fala de carreira e a pessoa traz a pauta dela.',
+    })
+    expect(drafted.body).toMatchObject({ version: 2, source: 'agent', publishedAt: null })
+    expect(drafted.body.definition.parts.one_on_one.criteria.map((item: { weight: number }) => item.weight)).toEqual(
+      [67, 33],
+    )
+    expect(drafted.body.definition.parts.results_meeting.criteria[0]).toMatchObject({ key: 'result', weight: 100 })
+    const edited = structuredClone(drafted.body.definition)
+    edited.minimum.noConversationDays = 21
+    const saved = await call(people.peopleTeam, 'PUT', '/api/conversations/rubric/draft', { definition: edited })
+    expect(saved.body).toMatchObject({ version: 2, source: 'person' })
+    expect(
+      (await call(people.peopleTeam, 'PUT', '/api/conversations/rubric/draft', { definition: { parts: {} } }))
+        .status,
+    ).toBe(400)
+  })
+})
