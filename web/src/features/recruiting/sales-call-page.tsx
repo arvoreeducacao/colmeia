@@ -12,7 +12,7 @@ import type { Application, Coaching, Scenario, TrialCall, TrialCalls } from './a
 import { formatCriterionScore, formatScore } from './format.js'
 import { messages } from './messages.js'
 import { firstName } from './opening-page.js'
-import { ExampleDataTag, LoadError, Loading, useRecruiting } from './recruiting-context.js'
+import { ExampleDataTag, LoadError, ReviewLoading, useRecruiting } from './recruiting-context.js'
 import { activeTurn, callTabs, defaultCallTab, parseTranscript } from './sales-call.js'
 import { useLoader } from './use-loader.js'
 
@@ -189,9 +189,7 @@ export function SalesCallView({
                 }}
               />
             ) : null}
-            <h2 className="rc-call-title">
-              {tabs.length > 1 ? tab.title : `${tab.label} · ${tab.title}`}
-            </h2>
+            <h2 className="rc-call-title">{tabs.length > 1 ? tab.title : `${tab.label} · ${tab.title}`}</h2>
             {text.status[tab.call.status] ? (
               <p className="rc-call-status" role="status">
                 {tab.call.status === 'failed' ? <PhoneSlash aria-hidden="true" /> : null}
@@ -265,7 +263,7 @@ export function SalesCallPage() {
     document.title = pageTitle(name ? `${text.title} · ${name}` : text.title)
   }, [name])
 
-  if (state.status === 'loading') return <Loading shape="detail" />
+  if (state.status === 'loading') return <ReviewLoading />
   if (state.status === 'error') {
     const back = `/openings/${openingId}/applications/${applicationId}`
     if (state.error instanceof ApiError && state.error.status === 404)

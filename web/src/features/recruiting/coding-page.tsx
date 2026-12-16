@@ -27,7 +27,7 @@ import {
 } from './coding.js'
 import { formatCriterionScore, formatScore } from './format.js'
 import { messages } from './messages.js'
-import { ExampleDataTag, LoadError, Loading, useRecruiting } from './recruiting-context.js'
+import { ExampleDataTag, LoadError, ReviewLoading, useRecruiting } from './recruiting-context.js'
 import { useLoader } from './use-loader.js'
 
 const text = messages.coding
@@ -40,7 +40,12 @@ function Stat({ label, value, of }: { label: string; value: string; of?: string 
       <dt>{label}</dt>
       <dd className="e-num">
         <b>{value}</b>
-        {of ? <span className="rc-coding-stat-of"> {of}</span> : null}
+        {of ? (
+          <>
+            {' '}
+            <span className="rc-coding-stat-of">{of}</span>
+          </>
+        ) : null}
       </dd>
     </div>
   )
@@ -420,7 +425,7 @@ export function CodingPage() {
     document.title = pageTitle(name ? `${text.title} · ${name}` : text.title)
   }, [name])
 
-  if (state.status === 'loading') return <Loading shape="detail" />
+  if (state.status === 'loading') return <ReviewLoading />
   if (state.status === 'error') {
     const back = `/openings/${openingId}/applications/${applicationId}`
     if (state.error instanceof ApiError && state.error.status === 404)
