@@ -126,28 +126,32 @@ function Suggestions({
       <p>
         <b>{messages.suggestions.from}</b> {first.text}
       </p>
-      <Button
-        size="sm"
-        onClick={() => {
-          onApply(first)
-          drop(first)
-        }}
-      >
-        {messages.suggestions.apply}
-      </Button>
-      <Button
-        size="sm"
-        variant="quiet"
-        onClick={() => {
-          drop(first)
-          void dismissSuggestion(templateId, first.text).catch(() => undefined)
-        }}
-      >
-        {messages.suggestions.dismiss}
-      </Button>
-      {list.length > 1 ? (
-        <span className="tp-more">{interpolate(messages.suggestions.more, { count: list.length - 1 })}</span>
-      ) : null}
+      <div className="tp-suggestion-actions">
+        <Button
+          size="sm"
+          onClick={() => {
+            onApply(first)
+            drop(first)
+          }}
+        >
+          {messages.suggestions.apply}
+        </Button>
+        <Button
+          size="sm"
+          variant="quiet"
+          onClick={() => {
+            drop(first)
+            void dismissSuggestion(templateId, first.text).catch(() => undefined)
+          }}
+        >
+          {messages.suggestions.dismiss}
+        </Button>
+        {list.length > 1 ? (
+          <span className="tp-more">
+            {interpolate(messages.suggestions.more, { count: list.length - 1 })}
+          </span>
+        ) : null}
+      </div>
     </section>
   )
 }

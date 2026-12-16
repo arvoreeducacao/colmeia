@@ -266,6 +266,14 @@
   line-height: 1.4;
 }
 
+.tp-suggestion-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+
 .tp-suggestion b {
   margin-right: 6px;
   font-weight: 600;
