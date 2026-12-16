@@ -137,7 +137,9 @@ function FirstWeek({ data, startDate }: { data: AdmissionData; startDate: string
     <aside className="ad-side" aria-labelledby={`${id}-title`}>
       <div className="ad-side-head">
         <h2 id={`${id}-title`}>{messages.week.title}</h2>
-        <span className="e-muted">{booked ? messages.week.booked : planned}</span>
+        <span className={booked ? 'e-muted ad-by-ai' : 'e-muted'}>
+          {booked ? messages.week.booked : planned}
+        </span>
       </div>
       {items.length === 0 ? <p className="e-muted">{messages.week.empty}</p> : null}
       {groupByDay(items).map((group) => (
