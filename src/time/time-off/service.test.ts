@@ -36,7 +36,7 @@ const manager = as(people.manager)
 const peopleTeam = as(people.peopleTeam, 'people_team')
 const payroll = as(people.payroll, 'payroll')
 
-function setup() {
+function setup(onRequested?: ConstructorParameters<typeof TimeOffService>[0]['onRequested']) {
   const repository = new InMemoryTimeOffRepository()
   const leaves = new InMemoryTimeClockRepository()
   const timeline = memoryTimeline()
@@ -50,6 +50,7 @@ function setup() {
     extraDaysOff: [],
     now: () => new Date('2026-12-15T12:00:00-03:00'),
     newId: () => `00000000-0000-4000-8000-${String(++n).padStart(12, '0')}`,
+    onRequested,
   })
   return { service, repository, leaves, timeline }
 }
@@ -92,6 +93,29 @@ describe('time off requests', () => {
       .request(analyst, { kind: 'vacation', startDate: '2027-02-04', endDate: '2027-02-06' })
       .catch((e) => e)
     expect(error).toMatchObject({ code: 'clt_rules', issues: ['too_short', 'starts_before_rest'] })
+  })
+
+  it('tells the listener about a request after it is saved, and keeps the request when the listener fails', async () => {
+    const heard: unknown[] = []
+    const { service, repository } = setup(async (request) => {
+      heard.push(request)
+      throw new Error('slack is down')
+    })
+    const request = await service.request(analyst, {
+      kind: 'vacation',
+      startDate: '2027-01-04',
+      endDate: '2027-01-13',
+    })
+    expect(heard).toEqual([
+      {
+        id: request.id,
+        personId: people.analyst,
+        kind: 'vacation',
+        startDate: '2027-01-04',
+        endDate: '2027-01-13',
+      },
+    ])
+    expect(await repository.get(request.id)).toMatchObject({ status: 'pending' })
   })
 
   it('treats the holidays imported from the vacation tool like national ones', async () => {

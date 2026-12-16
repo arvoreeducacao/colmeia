@@ -46,6 +46,15 @@ export type TimeOffDeps = {
   extraDaysOff: readonly string[]
   now?: () => Date
   newId?: () => string
+  onRequested?: (request: TimeOffRequested) => Promise<void>
+}
+
+export type TimeOffRequested = {
+  id: string
+  personId: string
+  kind: TimeOffKind
+  startDate: string
+  endDate: string
 }
 
 export type BoardScope = 'mine' | 'team' | 'company'
@@ -182,6 +191,15 @@ export class TimeOffService {
       decidedAt: null,
     }
     await this.deps.repository.save(timeOff)
+    await this.deps
+      .onRequested?.({
+        id: timeOff.id,
+        personId: timeOff.personId,
+        kind: timeOff.kind,
+        startDate: timeOff.startDate,
+        endDate: timeOff.endDate,
+      })
+      .catch(() => undefined)
     return timeOff
   }
 
