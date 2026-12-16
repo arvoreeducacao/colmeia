@@ -37,7 +37,7 @@
   outline: none;
   box-shadow:
     0 0 0 3px var(--focus-ring),
-    0 0 0 1px rgb(28 29 34 / 0.45);
+    0 0 0 1px var(--focus);
 }
 
 .e-btn:disabled {
