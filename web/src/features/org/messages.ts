@@ -12,6 +12,7 @@ export const messages = {
       in: 'Aumentar',
       fit: 'Caber na tela',
       level: '{percent}%',
+      map: 'Mapa do organograma, arraste para navegar',
     },
     tree: {
       label: 'Organograma por áreas',
