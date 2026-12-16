@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest'
+import { buildZip, pngBytes } from '../../../../src/careers/pages/testing.js'
 import { ApiError } from '../../api/fetch-json.js'
-import { createExamplePagesClient, createHttpPagesClient, exampleClean, pagesSource } from './pages-client.js'
+import {
+  createExamplePagesClient,
+  createHttpPagesClient,
+  exampleClean,
+  pagesSource,
+  UploadRefused,
+} from './pages-client.js'
 
 const version = {
   page: 'careers',
@@ -103,5 +110,76 @@ describe('example pages client', () => {
     expect(pagesSource(undefined, true).example).toBe(true)
     expect(pagesSource(undefined, false).example).toBe(false)
     expect(pagesSource('live', true).example).toBe(false)
+  })
+})
+
+describe('zip upload', () => {
+  const zip = buildZip([
+    {
+      name: 'site/index.html',
+      data: '<link rel="stylesheet" href="a.css"><h1>{{headline}}</h1><img src="logo.png" alt="">',
+    },
+    { name: 'site/a.css', data: 'h1 { color: #222; }' },
+    { name: 'site/logo.png', data: pngBytes },
+  ])
+
+  it('sends the file as a zip to the version route and reads the version it created', async () => {
+    const sent: { url: string; type: string | null; size: number }[] = []
+    const fetcher = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const body = init?.body as Blob
+      sent.push({ url: String(input), type: new Headers(init?.headers).get('content-type'), size: body.size })
+      return new Response(
+        JSON.stringify({ version, removed: [], files: { used: ['index.html'], ignored: [] } }),
+        { status: 201 },
+      )
+    }) as typeof fetch
+    const saved = await createHttpPagesClient(fetcher).upload('careers', new Blob([zip]))
+    expect(saved.files.used).toEqual(['index.html'])
+    expect(sent).toEqual([
+      { url: '/api/careers/pages/careers/versions', type: 'application/zip', size: zip.length },
+    ])
+  })
+
+  it('turns a refusal into the reason and the files', async () => {
+    const answer = (status: number, body: unknown) =>
+      (async () => new Response(JSON.stringify(body), { status })) as unknown as typeof fetch
+    const refused = await createHttpPagesClient(
+      answer(422, { error: 'invalid_bundle', reason: 'file_type', files: ['a.js'] }),
+    )
+      .upload('careers', new Blob([zip]))
+      .catch((error: unknown) => error)
+    expect(refused).toBeInstanceOf(UploadRefused)
+    expect(refused).toMatchObject({ reason: 'file_type', files: ['a.js'] })
+    await expect(
+      createHttpPagesClient(answer(413, { error: 'too_large' })).upload('careers', new Blob([zip])),
+    ).rejects.toMatchObject({ reason: 'too_large' })
+    await expect(
+      createHttpPagesClient(answer(422, { error: 'template_syntax' })).upload('careers', new Blob([zip])),
+    ).rejects.toMatchObject({ reason: 'template_syntax' })
+    await expect(
+      createHttpPagesClient(answer(500, {})).upload('careers', new Blob([zip])),
+    ).rejects.toBeInstanceOf(ApiError)
+  })
+
+  it('reads the same format with example data, through the same save', async () => {
+    const client = createExamplePagesClient(() => new Date('2026-12-15T12:00:00Z'))
+    const saved = await client.upload('careers', new Blob([zip]))
+    expect(saved.version.number).toBe(1)
+    expect(saved.version.css).toBe('h1 { color: #222; }')
+    expect(saved.version.html).toMatch(/^<h1>\{\{headline\}\}<\/h1><img src="data:image\/png;base64,/)
+    expect(saved.files).toEqual({ used: ['index.html', 'a.css', 'logo.png'], ignored: [] })
+    const refused = await client
+      .upload(
+        'careers',
+        new Blob([
+          buildZip([
+            { name: 'index.html', data: 'x' },
+            { name: 'app.js', data: 'x' },
+          ]),
+        ]),
+      )
+      .catch((error: unknown) => error)
+    expect(refused).toMatchObject({ reason: 'file_type', files: ['app.js'] })
+    expect(client.versions.get('careers')).toHaveLength(1)
   })
 })

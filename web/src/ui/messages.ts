@@ -1,4 +1,8 @@
 export const messages = {
+  fileDrop: {
+    prompt: 'Arraste o arquivo para cá',
+    wrongType: 'Este tipo de arquivo não serve aqui.',
+  },
   select: {
     placeholder: 'Escolha uma opção',
     searchPlaceholder: 'Digite para buscar',

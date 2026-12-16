@@ -18,9 +18,56 @@
 
 .pg-body {
   display: grid;
-  grid-template-columns: 220px minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-columns: 220px minmax(300px, 400px) minmax(0, 1fr);
   flex: 1;
   min-height: 0;
+}
+
+.pg-work {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  padding: 16px;
+  border-right: 1px solid var(--line);
+  background: var(--card);
+}
+
+.pg-section-title {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin: 0 0 10px;
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+.pg-section-title .e-help {
+  margin-left: auto;
+}
+
+.pg-upload-done p {
+  margin: 8px 0 0;
+  font-size: 12.5px;
+}
+
+.pg-ok {
+  color: var(--ink);
+  font-weight: 500;
+}
+
+.pg-quick-toggle {
+  width: 100%;
+  justify-content: flex-start;
+}
+
+.pg-quick-hint {
+  margin: 0;
+  padding: 12px 12px 0;
+  color: #b7b8c0;
+  font-size: 12.5px;
 }
 
 .pg-list {
@@ -81,17 +128,16 @@
   display: flex;
   flex-direction: column;
   min-width: 0;
-  min-height: 0;
+  margin-top: 8px;
+  overflow: hidden;
+  border-radius: 10px;
   background: #16171b;
   color: #e9e9ec;
 }
 
 .pg-versions {
   margin: 0;
-  padding: 8px 12px;
-  border-bottom: 1px solid #2b2c33;
-  background: var(--card);
-  color: var(--ink);
+  padding: 0;
   list-style: none;
 }
 
@@ -100,7 +146,19 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-  padding: 6px 0;
+  min-height: 36px;
+  padding: 4px 8px;
+  border-radius: 8px;
+}
+
+.pg-version.on {
+  background: var(--sel);
+}
+
+.pg-version-name {
+  flex: 1;
+  min-width: 0;
+  font-size: 12.5px;
 }
 
 .pg-version + .pg-version {
@@ -137,7 +195,7 @@
 
 .pg-code {
   flex: 1;
-  min-height: 320px;
+  min-height: 260px;
   margin: 0;
   padding: 16px;
   border: 0;
@@ -187,17 +245,32 @@
   color: #d4d5db;
 }
 
-.pg-foot {
-  padding: 0 16px 12px;
+.pg-foot:empty {
+  display: none;
+}
+
+.pg-editor .pg-foot {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  padding: 0 12px 12px;
 }
 
 .pg-error {
   margin: 8px 0 0;
+  color: #a5301f;
+}
+
+.pg-editor .pg-error {
   color: #ff9d8f;
 }
 
 .pg-removed {
   margin-top: 8px;
+  color: #7a5208;
+}
+
+.pg-editor .pg-removed {
   color: #f2c879;
 }
 
@@ -211,8 +284,7 @@
 }
 
 .pg-status {
-  margin: 8px 0 0;
-  color: #b7b8c0;
+  margin: 0;
 }
 
 .pg-preview {
@@ -229,6 +301,13 @@
   align-items: center;
   gap: 8px;
   margin-bottom: 10px;
+}
+
+.pg-preview-version {
+  color: var(--ink-2);
+  font-size: 12px;
+  font-weight: 550;
+  white-space: nowrap;
 }
 
 .pg-address {
@@ -304,6 +383,10 @@
 @media (max-width: 1100px) {
   .pg-body {
     grid-template-columns: 200px minmax(0, 1fr);
+  }
+
+  .pg-work {
+    border-right: 0;
   }
 
   .pg-preview {

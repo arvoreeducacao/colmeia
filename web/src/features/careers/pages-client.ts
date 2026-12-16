@@ -1,5 +1,11 @@
 import { z } from 'zod'
 import {
+  BundleError,
+  type BundleErrorCode,
+  bundleErrorCodes,
+  readPageBundle,
+} from '../../../../src/careers/pages/bundle.js'
+import {
   cleanupCodes,
   type PageKey,
   type PageSource,
@@ -8,6 +14,7 @@ import {
   pageKinds,
 } from '../../../../src/careers/pages/types.js'
 import { ApiError, fetchJson } from '../../api/fetch-json.js'
+import { browserInflate } from './browser-inflate.js'
 
 const kindSchema = z.enum(['public', 'message'])
 const cleanupCodeSchema = z.enum(cleanupCodes)
@@ -65,6 +72,30 @@ export const savedVersionSchema = z.object({
 })
 export type SavedVersion = z.infer<typeof savedVersionSchema>
 
+export const uploadedVersionSchema = savedVersionSchema.extend({
+  files: z.object({ used: z.array(z.string()), ignored: z.array(z.string()) }),
+})
+export type UploadedVersion = z.infer<typeof uploadedVersionSchema>
+
+export type UploadRefusal = BundleErrorCode | 'template_syntax'
+
+export class UploadRefused extends Error {
+  constructor(
+    readonly reason: UploadRefusal,
+    readonly files: string[] = [],
+  ) {
+    super(`upload refused: ${reason}`)
+  }
+}
+
+const refusalSchema = z.object({
+  error: z.string(),
+  reason: z.enum(bundleErrorCodes).optional(),
+  files: z.array(z.string()).optional(),
+})
+
+export const zipAccept = '.zip,application/zip,application/x-zip-compressed'
+
 export const publishedStateSchema = z.object({
   page: pageKeySchema,
   publishedVersion: z.number().int().nullable(),
@@ -76,6 +107,7 @@ export type PagesClient = {
   version(page: PageKey, number: number): Promise<PageVersion>
   clean(source: PageSource): Promise<CleanSource>
   save(page: PageKey, source: PageSource): Promise<SavedVersion>
+  upload(page: PageKey, file: Blob): Promise<UploadedVersion>
   publish(page: PageKey, number: number): Promise<void>
 }
 
@@ -99,6 +131,26 @@ export function createHttpPagesClient(
       fetchJson(`${basePath}/${page}/versions/${number}`, pageVersionSchema, {}, fetcher),
     clean: (source) => send('/clean', cleanSourceSchema, source),
     save: (page, source) => send(`/${page}/versions`, savedVersionSchema, source),
+    async upload(page, file) {
+      const path = `${basePath}/${page}/versions`
+      const response = await fetcher(path, {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { accept: 'application/json', 'content-type': 'application/zip' },
+        body: file,
+      })
+      const body: unknown = await response.json().catch(() => null)
+      if (response.status === 413) throw new UploadRefused('too_large')
+      if (response.status === 422) {
+        const refusal = refusalSchema.safeParse(body)
+        if (refusal.success && refusal.data.error === 'template_syntax')
+          throw new UploadRefused('template_syntax')
+        if (refusal.success && refusal.data.reason)
+          throw new UploadRefused(refusal.data.reason, refusal.data.files ?? [])
+      }
+      if (!response.ok) throw new ApiError(response.status, path)
+      return uploadedVersionSchema.parse(body)
+    },
     async publish(page, number) {
       await send(`/${page}/publish`, publishedStateSchema, { version: number })
     },
@@ -129,6 +181,19 @@ export function createExamplePagesClient(now: () => Date = () => new Date()): Ex
   const published = new Map<PageKey, number>()
   const authorId = 'example-person'
   const listOf = (page: PageKey) => versions.get(page) ?? []
+  const save = async (page: PageKey, source: PageSource) => {
+    const clean = exampleClean(source)
+    const version: PageVersion = {
+      page,
+      number: (listOf(page).at(-1)?.number ?? 0) + 1,
+      html: clean.html,
+      css: clean.css,
+      createdBy: authorId,
+      createdAt: now().toISOString(),
+    }
+    versions.set(page, [...listOf(page), version])
+    return { version: structuredClone(version), removed: clean.removed }
+  }
   return {
     versions,
     async list() {
@@ -169,18 +234,14 @@ export function createExamplePagesClient(now: () => Date = () => new Date()): Ex
     async clean(source) {
       return exampleClean(source)
     },
-    async save(page, source) {
-      const clean = exampleClean(source)
-      const version: PageVersion = {
-        page,
-        number: (listOf(page).at(-1)?.number ?? 0) + 1,
-        html: clean.html,
-        css: clean.css,
-        createdBy: authorId,
-        createdAt: now().toISOString(),
-      }
-      versions.set(page, [...listOf(page), version])
-      return { version: structuredClone(version), removed: clean.removed }
+    save,
+    async upload(page, file) {
+      const bytes = new Uint8Array(await file.arrayBuffer())
+      const bundle = await readPageBundle(bytes, browserInflate).catch((error: unknown) => {
+        if (error instanceof BundleError) throw new UploadRefused(error.code, error.files)
+        throw error
+      })
+      return { ...(await save(page, bundle.source)), files: bundle.files }
     },
     async publish(page, number) {
       if (!listOf(page).some((version) => version.number === number)) {

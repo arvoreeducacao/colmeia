@@ -1,4 +1,4 @@
-import { ClockCounterClockwise, Desktop, DeviceMobile, WarningCircle } from '@phosphor-icons/react'
+import { CaretDown, CaretRight, Desktop, DeviceMobile, WarningCircle } from '@phosphor-icons/react'
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useId, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import {
@@ -12,6 +12,8 @@ import { formatCalendarDate, interpolate } from '../../i18n/format.js'
 import { PageHeader } from '../../shell/page-header.js'
 import { Button } from '../../ui/button.js'
 import { EmptyState } from '../../ui/empty-state.js'
+import { FileDrop } from '../../ui/file-drop.js'
+import { HelpTip } from '../../ui/help-tip.js'
 import { LoadError, Loading } from '../recruiting/recruiting-context.js'
 import { useLoader } from '../recruiting/use-loader.js'
 import { messages } from './messages.js'
@@ -24,6 +26,10 @@ import {
   type PagesList,
   type PagesSource,
   pagesSource,
+  type UploadedVersion,
+  type UploadRefusal,
+  UploadRefused,
+  zipAccept,
 } from './pages-client.js'
 
 const text = messages.pages
@@ -115,18 +121,20 @@ function PagesNav({ pages, active }: { pages: PagesList['pages']; active: PageKe
 function VersionsPanel({
   detail,
   busy,
+  shown,
   onOpen,
 }: {
   detail: PageDetail
   busy: boolean
+  shown: number | null
   onOpen: (version: number) => void
 }) {
   if (detail.versions.length === 0) return <p className="pg-versions e-muted">{text.noVersions}</p>
   return (
     <ul className="pg-versions">
       {detail.versions.map((version) => (
-        <li key={version.number} className="pg-version">
-          <span>
+        <li key={version.number} className={version.number === shown ? 'pg-version on' : 'pg-version'}>
+          <span className="pg-version-name">
             {interpolate(text.versionBy, {
               version: version.number,
               name: version.createdBy.name ?? text.someone,
@@ -134,12 +142,62 @@ function VersionsPanel({
             })}
           </span>
           {version.published ? <span className="e-chip">{text.publishedTag}</span> : null}
-          <Button variant="quiet" disabled={busy} onClick={() => onOpen(version.number)}>
-            {text.openVersion}
-          </Button>
+          {version.number === shown ? (
+            <span className="e-chip e-chip-line">{text.inPreview}</span>
+          ) : (
+            <Button variant="quiet" size="sm" disabled={busy} onClick={() => onOpen(version.number)}>
+              {text.openVersion}
+            </Button>
+          )}
         </li>
       ))}
     </ul>
+  )
+}
+
+export type UploadResult =
+  | { kind: 'done'; version: number; files: UploadedVersion['files']; removed: CleanSource['removed'] }
+  | { kind: 'refused'; reason: UploadRefusal; files: string[] }
+  | { kind: 'failed' }
+
+export function refusalText(result: { reason: UploadRefusal; files: string[] }): string {
+  const reason = text.upload.refused[result.reason]
+  return result.files.length > 0 ? `${reason} ${result.files.join(', ')}` : reason
+}
+
+function UploadNotes({ result }: { result: UploadResult | null }) {
+  if (!result) return null
+  if (result.kind === 'failed')
+    return (
+      <p className="pg-error" role="alert">
+        {text.upload.failed}
+      </p>
+    )
+  if (result.kind === 'refused')
+    return (
+      <p className="pg-error" role="alert">
+        {refusalText(result)}
+      </p>
+    )
+  return (
+    <div className="pg-upload-done">
+      <p className="pg-ok">{interpolate(text.upload.done, { version: result.version })}</p>
+      {result.files.ignored.length > 0 ? (
+        <p className="e-muted">
+          {interpolate(text.upload.ignored, { files: result.files.ignored.join(', ') })}
+        </p>
+      ) : null}
+      {result.removed.length > 0 ? (
+        <div className="pg-removed">
+          <p className="pg-removed-title">{text.upload.removedTitle}</p>
+          <ul>
+            {result.removed.map((code) => (
+              <li key={code}>{text.removed[code]}</li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+    </div>
   )
 }
 
@@ -149,11 +207,19 @@ export type EditorInitial = {
   baseVersion: number | null
   tab?: EditorTab
   device?: Device
-  showVersions?: boolean
+  editing?: boolean
   confirming?: boolean
   cleaned?: CleanedFor | null
   syntaxError?: boolean
   failure?: string | null
+  upload?: UploadResult | null
+}
+
+export function previewLabel(dirty: boolean, baseVersion: number | null): string {
+  if (dirty) return baseVersion === null ? text.previewOf.starter : text.previewOf.unsaved
+  return baseVersion === null
+    ? text.previewOf.starter
+    : interpolate(text.previewOf.version, { version: baseVersion })
 }
 
 export function PageEditor({
@@ -178,19 +244,23 @@ export function PageEditor({
   const [baseVersion, setBaseVersion] = useState(initial.baseVersion)
   const [tab, setTab] = useState<EditorTab>(initial.tab ?? 'html')
   const [device, setDevice] = useState<Device>(initial.device ?? 'desktop')
-  const [showVersions, setShowVersions] = useState(initial.showVersions ?? false)
+  const [editing, setEditing] = useState(initial.editing ?? false)
   const [confirming, setConfirming] = useState(initial.confirming ?? false)
   const [cleaned, setCleaned] = useState<CleanedFor | null>(initial.cleaned ?? null)
   const [syntaxError, setSyntaxError] = useState(initial.syntaxError ?? false)
   const [failure, setFailure] = useState<string | null>(initial.failure ?? null)
+  const [upload, setUpload] = useState<UploadResult | null>(initial.upload ?? null)
   const [status, setStatus] = useState<EditorStatus>(base ? null : { kind: 'starter' })
   const [busy, setBusy] = useState(false)
+  const [reading, setReading] = useState(false)
   const tabsId = useId()
+  const uploadId = useId()
   const dirty = !sameSource(source, base)
   const name = text.names[page]
   const kind = pageKinds[page]
 
   useEffect(() => {
+    if (!editing) return
     let current = true
     const timer = setTimeout(() => {
       client.clean(source).then(
@@ -208,11 +278,18 @@ export function PageEditor({
       current = false
       clearTimeout(timer)
     }
-  }, [client, source])
+  }, [client, source, editing])
 
   const upToDate = cleaned !== null && sameSource(cleaned.input, source)
   const preview = upToDate && cleaned ? cleaned.result : source
   const document = renderPageDocument(preview, pageTemplates[page].sample, name)
+
+  const show = (next: PageSource, number: number) => {
+    setSource(next)
+    setBase(next)
+    setBaseVersion(number)
+    setSyntaxError(false)
+  }
 
   const edit = (patch: Partial<PageSource>) => {
     setSource((previous) => ({ ...previous, ...patch }))
@@ -223,9 +300,7 @@ export function PageEditor({
   const save = async (): Promise<number | null> => {
     const saved = await client.save(page, source)
     const next = { html: saved.version.html, css: saved.version.css }
-    setSource(next)
-    setBase(next)
-    setBaseVersion(saved.version.number)
+    show(next, saved.version.number)
     setCleaned({ input: next, result: { ...next, removed: saved.removed } })
     return saved.version.number
   }
@@ -241,6 +316,31 @@ export function PageEditor({
       setFailure(failed)
     } finally {
       setBusy(false)
+    }
+  }
+
+  const onUpload = async (file: File) => {
+    setBusy(true)
+    setReading(true)
+    setFailure(null)
+    setConfirming(false)
+    try {
+      const saved = await client.upload(page, file)
+      const next = { html: saved.version.html, css: saved.version.css }
+      show(next, saved.version.number)
+      setCleaned({ input: next, result: { ...next, removed: saved.removed } })
+      setUpload({ kind: 'done', version: saved.version.number, files: saved.files, removed: saved.removed })
+      setStatus(null)
+      onChanged()
+    } catch (error) {
+      setUpload(
+        error instanceof UploadRefused
+          ? { kind: 'refused', reason: error.reason, files: error.files }
+          : { kind: 'failed' },
+      )
+    } finally {
+      setBusy(false)
+      setReading(false)
     }
   }
 
@@ -262,10 +362,8 @@ export function PageEditor({
   const onOpen = (number: number) =>
     run(async () => {
       const version = await client.version(page, number)
-      const next = { html: version.html, css: version.css }
-      setSource(next)
-      setBase(next)
-      setBaseVersion(version.number)
+      show({ html: version.html, css: version.css }, version.number)
+      setCleaned(null)
       setStatus({ kind: 'opened', version: version.number })
     }, text.errors.open)
 
@@ -281,16 +379,6 @@ export function PageEditor({
         actions={
           <>
             {example ? <span className="e-chip">{messages.exampleData}</span> : null}
-            <Button
-              variant="quiet"
-              aria-pressed={showVersions}
-              onClick={() => setShowVersions((open) => !open)}
-            >
-              <ClockCounterClockwise aria-hidden="true" /> {text.versions}
-            </Button>
-            <Button disabled={busy || !dirty} onClick={onSave}>
-              {text.save}
-            </Button>
             <Button variant="primary" disabled={busy || syntaxError} onClick={() => setConfirming(true)}>
               {text.publish}
             </Button>
@@ -317,78 +405,121 @@ export function PageEditor({
       ) : null}
       <div className="pg-body">
         <PagesNav pages={pages.pages} active={page} />
-        <section className="pg-editor" aria-labelledby={`${tabsId}-legend`}>
-          {showVersions ? <VersionsPanel detail={detail} busy={busy} onOpen={onOpen} /> : null}
-          <fieldset className="pg-tabs">
-            <legend id={`${tabsId}-legend`} className="e-visually-hidden">
-              {text.tabsLabel}
-            </legend>
-            {editorTabs.map((id) => (
-              <button
-                key={id}
-                type="button"
-                className={id === tab ? 'pg-tab on' : 'pg-tab'}
-                aria-pressed={id === tab}
-                onClick={() => setTab(id)}
-              >
-                {text.tabs[id]}
-              </button>
-            ))}
-          </fieldset>
-          {tab === 'html' ? (
-            <textarea
-              className="pg-code"
-              aria-label={text.htmlLabel}
-              spellCheck={false}
-              value={source.html}
-              onChange={(event) => edit({ html: event.target.value })}
+        <div className="pg-work">
+          <section className="pg-upload" aria-labelledby={uploadId}>
+            <h2 className="pg-section-title" id={uploadId}>
+              {text.upload.title}
+              <HelpTip label={text.upload.helpLabel} text={text.upload.help} align="end" side="below" />
+            </h2>
+            <FileDrop
+              label={text.upload.choose}
+              prompt={reading ? text.upload.reading : text.upload.prompt}
+              hint={text.upload.hint}
+              accept={zipAccept}
+              disabled={busy}
+              onFile={(file) => void onUpload(file)}
             />
-          ) : tab === 'css' ? (
-            <textarea
-              className="pg-code"
-              aria-label={text.cssLabel}
-              spellCheck={false}
-              value={source.css}
-              onChange={(event) => edit({ css: event.target.value })}
-            />
-          ) : (
-            <div className="pg-data">
-              <p className="pg-data-hint">{text.dataHint}</p>
-              <dl className="pg-fields">
-                {sampleFields(page).map((field) => (
-                  <div key={field.name} className="pg-field">
-                    <dt>
-                      <code>{`{{${field.name}}}`}</code>
-                    </dt>
-                    <dd>{field.value}</dd>
-                  </div>
-                ))}
-              </dl>
+            <div aria-live="polite">
+              <UploadNotes result={upload} />
             </div>
-          )}
+          </section>
+          <section className="pg-history" aria-labelledby={`${uploadId}-versions`}>
+            <h2 className="pg-section-title" id={`${uploadId}-versions`}>
+              {text.versions}
+            </h2>
+            <VersionsPanel detail={detail} busy={busy} shown={dirty ? null : baseVersion} onOpen={onOpen} />
+          </section>
+          <section className="pg-quick" aria-labelledby={`${tabsId}-legend`}>
+            <Button
+              variant="quiet"
+              className="pg-quick-toggle"
+              aria-expanded={editing}
+              aria-controls={`${tabsId}-panel`}
+              onClick={() => setEditing((open) => !open)}
+            >
+              {editing ? <CaretDown aria-hidden="true" /> : <CaretRight aria-hidden="true" />}
+              <span id={`${tabsId}-legend`}>{text.quickEdit}</span>
+            </Button>
+            {editing ? (
+              <div className="pg-editor" id={`${tabsId}-panel`}>
+                <p className="pg-quick-hint">{text.quickEditHint}</p>
+                <fieldset className="pg-tabs">
+                  <legend className="e-visually-hidden">{text.tabsLabel}</legend>
+                  {editorTabs.map((id) => (
+                    <button
+                      key={id}
+                      type="button"
+                      className={id === tab ? 'pg-tab on' : 'pg-tab'}
+                      aria-pressed={id === tab}
+                      onClick={() => setTab(id)}
+                    >
+                      {text.tabs[id]}
+                    </button>
+                  ))}
+                </fieldset>
+                {tab === 'html' ? (
+                  <textarea
+                    className="pg-code"
+                    aria-label={text.htmlLabel}
+                    spellCheck={false}
+                    value={source.html}
+                    onChange={(event) => edit({ html: event.target.value })}
+                  />
+                ) : tab === 'css' ? (
+                  <textarea
+                    className="pg-code"
+                    aria-label={text.cssLabel}
+                    spellCheck={false}
+                    value={source.css}
+                    onChange={(event) => edit({ css: event.target.value })}
+                  />
+                ) : (
+                  <div className="pg-data">
+                    <p className="pg-data-hint">{text.dataHint}</p>
+                    <dl className="pg-fields">
+                      {sampleFields(page).map((field) => (
+                        <div key={field.name} className="pg-field">
+                          <dt>
+                            <code>{`{{${field.name}}}`}</code>
+                          </dt>
+                          <dd>{field.value}</dd>
+                        </div>
+                      ))}
+                    </dl>
+                  </div>
+                )}
+                <div className="pg-foot" aria-live="polite">
+                  <Button disabled={busy || !dirty} onClick={onSave}>
+                    {text.save}
+                  </Button>
+                  {syntaxError ? <p className="pg-error">{text.syntaxError}</p> : null}
+                  {removed.length > 0 && dirty ? (
+                    <div className="pg-removed">
+                      <p className="pg-removed-title">{text.removedTitle}</p>
+                      <ul>
+                        {removed.map((code) => (
+                          <li key={code}>{text.removed[code]}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  ) : null}
+                </div>
+              </div>
+            ) : null}
+          </section>
           <div className="pg-foot" aria-live="polite">
             {failure ? (
               <p className="pg-error" role="alert">
                 {failure}
               </p>
             ) : null}
-            {syntaxError ? <p className="pg-error">{text.syntaxError}</p> : null}
-            {removed.length > 0 ? (
-              <div className="pg-removed">
-                <p className="pg-removed-title">{text.removedTitle}</p>
-                <ul>
-                  {removed.map((code) => (
-                    <li key={code}>{text.removed[code]}</li>
-                  ))}
-                </ul>
-              </div>
-            ) : null}
             {currentStatus ? <p className="pg-status e-muted">{currentStatus}</p> : null}
           </div>
-        </section>
+        </div>
         <section className="pg-preview" aria-label={text.preview}>
           <div className="pg-preview-bar">
             <span className="pg-address">{pageAddress(page)}</span>
+            <span className="pg-preview-version">{previewLabel(dirty, baseVersion)}</span>
             <fieldset className="pg-devices">
               <legend className="e-visually-hidden">{text.devices.label}</legend>
               <button

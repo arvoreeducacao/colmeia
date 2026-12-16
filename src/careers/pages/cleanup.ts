@@ -31,7 +31,7 @@ const htmlOptions: sanitizeHtml.IOptions = {
     th: ['colspan', 'rowspan', 'scope'],
   },
   allowedSchemes: ['https', 'mailto', 'tel'],
-  allowedSchemesByTag: { img: ['https', 'data'] },
+  allowedSchemesByTag: { img: ['https', 'data'], source: ['https', 'data'] },
   allowProtocolRelative: false,
   transformTags: {
     a: (tagName, attribs) => ({
