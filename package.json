@@ -36,6 +36,7 @@
     "@elevenlabs/client": "1.35.0",
     "@fontsource-variable/instrument-sans": "^5.3.1",
     "@phosphor-icons/react": "^2.1.10",
+    "@tanstack/react-table": "9.3.1",
     "@types/mustache": "4.2.6",
     "@types/node": "^26.6.11",
     "@types/pg": "^8.23.1",

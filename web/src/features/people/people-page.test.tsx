@@ -6,15 +6,25 @@ import { buildPeopleList, type PeopleGroup, type PeopleList } from '../../../../
 import { renderSignedIn } from '../../app/test-render.js'
 import { fixtureSession } from '../../session/fixture-session.js'
 import { feature } from './feature.js'
-import { filterRows, PeopleContent, parseGroup, peopleMeta } from './people-page.js'
+import {
+  filterOptions,
+  filterParams,
+  filterRows,
+  noFilters,
+  PeopleContent,
+  type PeopleFilters,
+  parseFilters,
+  parseGroup,
+  peopleMeta,
+} from './people-page.js'
 
 const list = buildPeopleList({ ...exampleOrg, today: '2026-12-15' })
 const id = (key: string) => examplePeopleIds[key] as string
 
-const render = (group: PeopleGroup = 'active', data: PeopleList = list) =>
+const render = (group: PeopleGroup = 'active', data: PeopleList = list, filters: PeopleFilters = noFilters) =>
   renderToStaticMarkup(
     <MemoryRouter>
-      <PeopleContent list={data} group={group} onGroup={() => undefined} />
+      <PeopleContent list={data} group={group} onGroup={() => undefined} filters={filters} />
     </MemoryRouter>,
   )
 
@@ -36,15 +46,16 @@ describe('people page', () => {
     const html = render()
     expect(html).toContain(`href="/people/${id('lara')}"`)
     expect(html).toContain('<b>Lara Seixas</b>')
-    expect(html).toContain('<span class="pp-level">Pleno</span>')
+    expect(html).toContain('<span class="pp-level" title="Pleno">Pleno</span>')
+    expect(html).toContain(`title="Lara Seixas" href="/people/${id('lara')}"`)
     expect(html).toContain(`href="/people/${id('igor')}" data-discover="true">Igor Pacheco</a>`)
     expect(html).not.toContain('Fábio Lopes')
   })
 
   it('adds the start date for arrivals and the end date for who left', () => {
-    expect(render('arriving')).toContain('<th scope="col">Começa em</th>')
+    expect(render('arriving')).toContain('title="Ordenar por Começa em">Começa em<svg')
     expect(render('arriving')).toContain('Elisa Cardim')
-    expect(render('left')).toContain('<th scope="col">Saiu em</th>')
+    expect(render('left')).toContain('title="Ordenar por Saiu em">Saiu em<svg')
     expect(render('left')).toContain('30 de nov')
   })
 
@@ -60,9 +71,55 @@ describe('people page', () => {
     ])
   })
 
+  it('filters by team and by level on top of the group and the search', () => {
+    expect(
+      filterRows(list.rows, 'active', '', { team: 'Gente e DP', level: null }).map((row) => row.name),
+    ).toEqual(['Caetano Ribas', 'Joana Prates', 'Marta Quintela'])
+    const pleno = filterRows(list.rows, 'active', '', { team: null, level: 'Pleno' })
+    expect(pleno.length).toBeGreaterThan(0)
+    expect(pleno.every((row) => row.level === 'Pleno')).toBe(true)
+    expect(filterRows(list.rows, 'active', 'lara', { team: 'Gente e DP', level: null })).toEqual([])
+  })
+
+  it('offers only the teams and levels of the group, in alphabetical order', () => {
+    const options = filterOptions(list.rows, 'active')
+    expect(options.teams).toContain('Gente e DP')
+    expect(options.teams).toEqual([...options.teams].sort((a, b) => a.localeCompare(b, 'pt-BR')))
+    expect(options.levels).toContain('Pleno')
+    expect(filterOptions(list.rows, 'active', { team: 'Time Antigo', level: null }).teams).toContain(
+      'Time Antigo',
+    )
+  })
+
+  it('keeps the group and the filters in the address', () => {
+    expect(parseFilters(new URLSearchParams('team=Dados&level=Pleno'))).toEqual({
+      team: 'Dados',
+      level: 'Pleno',
+    })
+    expect(parseFilters(new URLSearchParams(''))).toEqual(noFilters)
+    expect(filterParams('active', noFilters)).toEqual({})
+    expect(filterParams('left', { team: 'Dados', level: null })).toEqual({ group: 'left', team: 'Dados' })
+  })
+
+  it('shows the filter bar with the count and a way to clear the filters', () => {
+    const plain = render()
+    expect(plain).toContain('<legend class="e-visually-hidden">Filtros</legend>')
+    expect(plain).toContain('Todos os times')
+    expect(plain).toContain('Todos os níveis')
+    expect(plain).toContain('<span class="e-toolbar-count e-num">27 pessoas</span>')
+    expect(plain).not.toContain('Limpar filtros')
+    const filtered = render('active', list, { team: 'Gente e DP', level: null })
+    expect(filtered).toContain('<span class="e-toolbar-count e-num">3 pessoas</span>')
+    expect(filtered).toContain('Limpar filtros</button>')
+    const none = render('active', list, { team: 'Gente e DP', level: 'Estagiário' })
+    expect(none).toContain('Ninguém neste grupo com esses filtros.')
+  })
+
   it('says so when a group is empty', () => {
     const empty: PeopleList = { rows: [], counts: { active: 0, on_leave: 0, left: 0, arriving: 0 } }
-    expect(render('on_leave', empty)).toContain('Ninguém neste grupo')
+    const html = render('on_leave', empty)
+    expect(html).toContain('Ninguém neste grupo')
+    expect(html).not.toContain('e-toolbar')
   })
 
   it('reads the group from the address and falls back to active', () => {
