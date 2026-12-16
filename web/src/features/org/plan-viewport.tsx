@@ -19,7 +19,6 @@ export const fitZoom = 1
 export const minZoom = 0.5
 export const maxZoom = 4
 export const zoomStep = 1.25
-export const openZoomCap = 3
 const wheelSensitivity = 0.002
 const panThreshold = 4
 
@@ -39,13 +38,29 @@ export function wheelZoom(zoom: number, deltaY: number): number {
   return clampZoom(zoom * Math.exp(-deltaY * wheelSensitivity))
 }
 
-export function fillZoom(available: number, content: number): number {
-  if (content <= 0 || available <= content) return fitZoom
-  return clampZoom(Math.min(openZoomCap, available / content))
+export function fitInside(available: number, content: number): number {
+  if (content <= 0 || available <= 0 || available >= content) return fitZoom
+  return clampZoom(available / content)
 }
 
 export function anchoredScroll(scroll: number, anchor: number, ratio: number): number {
   return Math.max(0, (scroll + anchor) * ratio - anchor)
+}
+
+export const settleMs = 300
+
+export function easeOut(t: number): number {
+  return 1 - (1 - t) ** 3
+}
+
+export function zoomAt(from: number, to: number, t: number): number {
+  return Math.round((from + (to - from) * easeOut(Math.min(1, Math.max(0, t)))) * 100) / 100
+}
+
+function reducedMotion(): boolean {
+  return (
+    typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true
+  )
 }
 
 export function zoomPercent(zoom: number): string {
@@ -85,6 +100,7 @@ export function PlanViewport({
   children: ReactNode
 }) {
   const [zoom, setZoom] = useState(fitZoom)
+  const [fit, setFit] = useState(fitZoom)
   const [panning, setPanning] = useState(false)
   const scroller = useRef<HTMLElement>(null)
   const content = useRef<HTMLDivElement>(null)
@@ -106,6 +122,27 @@ export function PlanViewport({
     setZoom(next)
   }, [])
 
+  const settle = useRef(0)
+  useEffect(() => () => cancelAnimationFrame(settle.current), [])
+  const settleTo = useCallback(
+    (target: number) => {
+      cancelAnimationFrame(settle.current)
+      const from = current.current
+      if (from === target || reducedMotion()) {
+        zoomTo(target)
+        return
+      }
+      const start = performance.now()
+      const step = (now: number) => {
+        const t = (now - start) / settleMs
+        zoomTo(t >= 1 ? target : zoomAt(from, target, t))
+        if (t < 1) settle.current = requestAnimationFrame(step)
+      }
+      settle.current = requestAnimationFrame(step)
+    },
+    [zoomTo],
+  )
+
   useLayoutEffect(() => {
     const element = scroller.current
     const pending = anchor.current
@@ -122,7 +159,8 @@ export function PlanViewport({
     const style = getComputedStyle(element)
     const available =
       element.clientHeight - Number.parseFloat(style.paddingTop) - Number.parseFloat(style.paddingBottom)
-    const next = fillZoom(available, inner.offsetHeight)
+    const next = fitInside(available, inner.offsetHeight / current.current)
+    setFit(next)
     if (next === current.current) return
     current.current = next
     setZoom(next)
@@ -215,7 +253,7 @@ export function PlanViewport({
     if (event.target !== event.currentTarget || event.ctrlKey || event.metaKey || event.altKey) return
     if (event.key === '+' || event.key === '=') zoomTo(stepZoom(current.current, 1))
     else if (event.key === '-') zoomTo(stepZoom(current.current, -1))
-    else if (event.key === '0') zoomTo(fitZoom)
+    else if (event.key === '0') settleTo(fit)
     else return
     event.preventDefault()
   }
@@ -276,8 +314,8 @@ export function PlanViewport({
           type="button"
           aria-label={text.fit}
           title={text.fit}
-          disabled={zoom === fitZoom}
-          onClick={() => zoomTo(fitZoom)}
+          disabled={zoom === fit}
+          onClick={() => settleTo(fit)}
         >
           <ArrowsOutLineHorizontal aria-hidden="true" />
         </button>
