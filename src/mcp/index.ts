@@ -2,6 +2,7 @@ import { Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import type { AuthEnv } from '../auth/middleware.js'
 import { inProcessApi } from './api.js'
+import { careersTools } from './careers-tools.js'
 import { createOAuthRoutes, mcpUrls, type OAuthPeople, type OAuthViewers, viewerFromBearer } from './oauth.js'
 import { peopleTools } from './people-tools.js'
 import { handleMessages, type McpSession, parseError, protocolVersions } from './protocol.js'
@@ -11,7 +12,7 @@ import type { McpPeople, ToolDefinition } from './tools.js'
 
 export { createInMemoryOAuthStore, createPostgresOAuthStore, type OAuthStore } from './store.js'
 
-export const mcpTools: readonly ToolDefinition[] = [...peopleTools, ...recruitingTools]
+export const mcpTools: readonly ToolDefinition[] = [...peopleTools, ...recruitingTools, ...careersTools]
 
 export type McpDeps = {
   baseUrl: string

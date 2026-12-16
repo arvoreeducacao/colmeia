@@ -46,3 +46,9 @@ Clients register themselves; redirect addresses must be `https` or a loopback ad
 | `request_opening` | people team, leaders | Asks for an opening in plain words, like the Slack app |
 | `answer_opening_questions` | people team, leaders | Answers the questions Enxame asked about a request |
 | `list_applications` | people team, leaders | The applications of an opening |
+| `get_careers_page_format` | everyone | The format in `docs/careers-pages.md` |
+| `list_careers_pages` | people team | The careers pages with their versions |
+| `get_careers_page` | people team | One page with the HTML and CSS of a version |
+| `save_careers_page_version` | people team | Saves HTML and CSS as a new version |
+| `preview_careers_page` | people team | Renders a version, or unsaved HTML and CSS, with sample data |
+| `publish_careers_page` | people team | Publishes a version |

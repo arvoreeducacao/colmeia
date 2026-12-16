@@ -5,7 +5,7 @@ import type { ToolContext, ToolDefinition, ToolOutcome } from './tools.js'
 export const protocolVersions = ['2025-11-25', '2025-06-18', '2025-03-26'] as const
 
 export const serverInstructions =
-  'Enxame is the people operations system of the company. Every call acts as the signed-in person, with exactly the roles and access they have on the web: data they cannot see is refused, and each read of a protected field is written to the read audit.'
+  'Enxame is the people operations system of the company. Every call acts as the signed-in person, with exactly the roles and access they have on the web: data they cannot see is refused, and each read of a protected field is written to the read audit. Careers pages are Mustache HTML and CSS: call get_careers_page_format before writing one.'
 
 type JsonRpcId = string | number
 
