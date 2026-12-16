@@ -308,6 +308,28 @@ export function createMockRecruitingClient(
     const decisionId = outreachDecisionIds.get(openingId) ?? crypto.randomUUID()
     outreachDecisionIds.set(openingId, decisionId)
     const waiting = prospectsOf(openingId).filter((item) => item.status === 'found' && item.email)
+    const all = prospectsOf(openingId)
+    const activityId = `${decisionId.slice(0, -4)}a0a0`
+    const found = all.length === 1 ? 'Achou 1 pessoa' : `Achou ${all.length} pessoas`
+    const summary =
+      waiting.length === 0
+        ? `${found} com o perfil da vaga`
+        : waiting.length === all.length
+          ? `${found} · ${all.length === 1 ? 'espera' : 'esperam'} seu ok`
+          : `${found} · ${waiting.length} ${waiting.length === 1 ? 'espera' : 'esperam'} seu ok`
+    const previous = detail.activity.find((item) => item.id === activityId)
+    detail.activity = [
+      {
+        id: activityId,
+        kind: 'search',
+        summary,
+        at: previous?.at ?? now().toISOString(),
+        undoable: false,
+        applicationId: null,
+        clipped: false,
+      },
+      ...detail.activity.filter((item) => item.id !== activityId),
+    ]
     const others = detail.decisions.filter((decision) => decision.id !== decisionId)
     const first = waiting[0]
     if (!first?.email) {
@@ -332,7 +354,7 @@ export function createMockRecruitingClient(
         options: [
           {
             id: 'send',
-            label: count === 1 ? 'Mandar o e-mail' : `Mandar os ${count} e-mails`,
+            label: 'Revisar e mandar',
             primary: true,
           },
         ],

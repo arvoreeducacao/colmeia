@@ -82,7 +82,7 @@ describe.skipIf(!testDatabaseUrl)('an opening that goes out and finds people', (
     expect(batch?.title).toBe('Abordar 2 pessoas que a IA achou')
     expect(batch?.preview?.body).toContain('Achei seu contato em site pessoal')
     expect(batch?.preview?.body).toContain(`https://people.example.com/careers/${opening.slug}`)
-    expect(view.activity.map((item) => item.summary)).toContain('Achou 3 pessoas com o perfil da vaga')
+    expect(view.activity.map((item) => item.summary)).toContain('Achou 3 pessoas · 2 esperam seu ok')
 
     const leader = await h.call(people.manager, 'GET', `/openings/${opening.id}`)
     expect(leader.body.decisions.some((d: { title: string }) => d.title.startsWith('Abordar'))).toBe(false)

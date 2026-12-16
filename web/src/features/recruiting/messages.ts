@@ -264,11 +264,7 @@ export const messages = {
     rail: {
       search: 'Buscar pessoas',
       searching: 'Procurando pessoas com o perfil da vaga',
-      searchDone: {
-        zero: 'Ninguém novo com o perfil da vaga',
-        one: 'Achou 1 pessoa · espera seu ok',
-        other: 'Achou {count} pessoas · esperam seu ok',
-      },
+      seconds: '{seconds} s',
       searchFailed: 'A busca não terminou. Tente de novo.',
       now: 'Agora',
       today: 'Hoje',

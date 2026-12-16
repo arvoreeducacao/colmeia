@@ -131,6 +131,13 @@ const replyLines: Partial<Record<Prospect['status'], string>> = {
   contacted: 'respondeu o e-mail com uma pergunta',
 }
 
+function foundLine(count: number, waiting: number): string {
+  const found = plural(count, 'Achou 1 pessoa', `Achou ${count} pessoas`)
+  if (waiting === 0) return `${found} com o perfil da vaga`
+  if (waiting === count) return `${found} · ${plural(count, 'espera seu ok', 'esperam seu ok')}`
+  return `${found} · ${plural(waiting, '1 espera seu ok', `${waiting} esperam seu ok`)}`
+}
+
 function dayKey(at: string, offsetMinutes: number): string {
   return new Date(Date.parse(at) + offsetMinutes * 60_000).toISOString().slice(0, 10)
 }
@@ -140,16 +147,22 @@ export function sourcingActivity(
   prospects: readonly Prospect[],
   offsetMinutes: number,
 ): ApplicationEvent[] {
-  const groups = new Map<string, { type: string; at: string; count: number }>()
-  const bump = (key: string, type: string, at: string) => {
-    const group = groups.get(key) ?? { type, at, count: 0 }
+  const groups = new Map<string, { type: string; at: string; count: number; waiting: number }>()
+  const bump = (key: string, type: string, at: string, waiting = false) => {
+    const group = groups.get(key) ?? { type, at, count: 0, waiting: 0 }
     group.count++
+    if (waiting) group.waiting++
     if (at > group.at) group.at = at
     groups.set(key, group)
   }
   for (const prospect of prospects) {
     if (prospect.foundVia === 'web_search') {
-      bump(`found:${dayKey(prospect.createdAt, offsetMinutes)}`, 'sourcing_found', prospect.createdAt)
+      bump(
+        `found:${dayKey(prospect.createdAt, offsetMinutes)}`,
+        'sourcing_found',
+        prospect.createdAt,
+        prospect.status === 'found' && prospect.hasEmail,
+      )
     }
     if (prospect.contactedAt && prospect.thread) {
       bump(
@@ -166,11 +179,7 @@ export function sourcingActivity(
     actorId: null,
     summary:
       group.type === 'sourcing_found'
-        ? plural(
-            group.count,
-            'Achou 1 pessoa com o perfil da vaga',
-            `Achou ${group.count} pessoas com o perfil da vaga`,
-          )
+        ? foundLine(group.count, group.waiting)
         : plural(
             group.count,
             'Mandou o primeiro e-mail para 1 pessoa',
@@ -463,7 +472,7 @@ export class RecruitingViews {
         options: [
           {
             id: 'send',
-            label: plural(count, 'Mandar o e-mail', `Mandar os ${count} e-mails`),
+            label: 'Revisar e mandar',
             primary: true,
           },
         ],

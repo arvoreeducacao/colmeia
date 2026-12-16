@@ -21,7 +21,7 @@ import { ApiError } from '../../api/fetch-json.js'
 import { interpolate, plural } from '../../i18n/format.js'
 import { useSession } from '../../session/session-context.js'
 import { pageTitle } from '../../shell/page-header.js'
-import { AiMark, AiWork, RollNumber, StreamText } from '../../ui/ai.js'
+import { AiMark, RollNumber, StreamText, useElapsed } from '../../ui/ai.js'
 import { Avatar } from '../../ui/avatar.js'
 import { Button, ButtonLink } from '../../ui/button.js'
 import { EmptyState } from '../../ui/empty-state.js'
@@ -57,11 +57,24 @@ export type OutreachHandlers = {
   send: (decision: Decision, prospectIds: string[]) => void
 }
 
-export type SearchState =
-  | { status: 'idle' }
-  | { status: 'working'; startedAt: number }
-  | { status: 'done'; found: number; seconds: number }
-  | { status: 'failed' }
+export type SearchState = { status: 'idle' } | { status: 'working'; startedAt: number } | { status: 'failed' }
+
+function SearchTask({ startedAt }: { startedAt: number }) {
+  const seconds = useElapsed(startedAt)
+  return (
+    <li className="rc-rail-task">
+      <AiMark state="working" />
+      <div>
+        <p className="rc-rail-task-title">
+          <span className="e-ai-shimmer">{text.rail.searching}</span>
+        </p>
+        <p className="rc-rail-task-sub rc-rail-elapsed e-num" role="timer" aria-live="off">
+          {interpolate(text.rail.seconds, { seconds: String(seconds) })}
+        </p>
+      </div>
+    </li>
+  )
+}
 
 export type Sending = { decisionId: string; count: number; kind: 'feedback' | 'outreach' }
 
@@ -351,10 +364,10 @@ export function feedOf(opening: OpeningDetail): FeedItem[] {
 }
 
 export function freshActivity(before: OpeningDetail, after: OpeningDetail): string[] {
-  const seen = new Set(before.activity.map((item) => item.id))
+  const seen = new Map(before.activity.map((item) => [item.id, item.summary]))
   const status = new Map(before.requests.map((request) => [request.id, request.status]))
   return [
-    ...after.activity.filter((item) => !seen.has(item.id)).map((item) => item.id),
+    ...after.activity.filter((item) => seen.get(item.id) !== item.summary).map((item) => item.id),
     ...after.requests
       .filter((request) => status.get(request.id) !== request.status)
       .map((request) => request.id),
@@ -536,27 +549,16 @@ export function AgentRail({
         )}
       </header>
       <div className="rc-rail-body">
-        {search && (search.status === 'working' || search.status === 'done') ? (
-          <div className="rc-rail-search">
-            <AiWork
-              working={search.status === 'working'}
-              label={text.rail.searching}
-              doneLabel={search.status === 'done' ? plural(search.found, text.rail.searchDone) : ''}
-              startedAt={search.status === 'working' ? search.startedAt : null}
-              seconds={search.status === 'done' ? search.seconds : null}
-              steps={[]}
-            />
-          </div>
-        ) : null}
         {search?.status === 'failed' ? (
           <p className="rc-error" role="alert">
             {text.rail.searchFailed}
           </p>
         ) : null}
-        {live.length > 0 ? (
+        {live.length > 0 || search?.status === 'working' ? (
           <section aria-label={text.rail.now}>
             <h3 className="rc-rail-label">{text.rail.now}</h3>
             <ul className="rc-rail-now">
+              {search?.status === 'working' ? <SearchTask startedAt={search.startedAt} /> : null}
               {live.map((stage) => (
                 <li key={stage.id} className="rc-rail-task">
                   <AiMark state="working" />
@@ -977,18 +979,15 @@ export function OpeningPage() {
         setSearch({ status: 'working', startedAt })
         client
           .searchProspects(opening.id)
-          .then(async (found) => {
-            setSearch({
-              status: 'done',
-              found,
-              seconds: Math.max(1, Math.round((Date.now() - startedAt) / 1000)),
-            })
+          .then(async () => {
             const before = current.current
             const after = await client.getOpening(opening.id)
             const known = new Set(before?.decisions.map((decision) => decision.id))
-            setFresh(
-              after.decisions.filter((decision) => !known.has(decision.id)).map((decision) => decision.id),
-            )
+            setFresh([
+              ...(before ? freshActivity(before, after) : []),
+              ...after.decisions.filter((decision) => !known.has(decision.id)).map((decision) => decision.id),
+            ])
+            setSearch({ status: 'idle' })
             replace(after)
           })
           .catch(() => setSearch({ status: 'failed' }))

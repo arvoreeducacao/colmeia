@@ -5149,13 +5149,6 @@
   color: var(--muted);
 }
 
-.rc-rail-search {
-  border-radius: var(--r-card);
-  background: var(--card);
-  box-shadow: 0 0 0 1px var(--ai-line);
-  padding: 2px 4px;
-}
-
 .rc-outreach-list {
   display: flex;
   flex-direction: column;
@@ -5376,4 +5369,14 @@
 .rc-listing-choice {
   align-self: flex-start;
   width: fit-content;
+}
+
+.rc-rail-elapsed {
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+
+.rc-preview-by.is-human {
+  color: var(--muted);
 }

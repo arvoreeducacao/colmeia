@@ -45,14 +45,15 @@ describe('sourcing in the opening rail', () => {
     expect(canSearch({ ...opening, status: 'closed' }, people)).toBe(false)
   })
 
-  it('swaps the button for the AI working line and then says how many wait for an ok', () => {
+  it('puts the search first in the Now list with its time running, and gives the button back after', () => {
     const working = rail({ status: 'working', startedAt: Date.now() })
     expect(working).toContain('Procurando pessoas com o perfil da vaga')
+    expect(working).toContain('role="timer"')
     expect(working).not.toContain('Buscar pessoas')
-    const done = rail({ status: 'done', found: 3, seconds: 48 })
-    expect(done).toContain('Achou 3 pessoas · esperam seu ok')
-    expect(done).toContain('Buscar pessoas')
-    expect(rail({ status: 'done', found: 0, seconds: 30 })).toContain('Ninguém novo com o perfil da vaga')
+    expect(working.indexOf('Procurando pessoas')).toBeLessThan(
+      working.indexOf('rc-rail-task-title', working.indexOf('Procurando pessoas')),
+    )
+    expect(rail({ status: 'idle' })).not.toContain('Procurando pessoas')
     expect(rail({ status: 'failed' })).toContain('A busca não terminou')
   })
 })

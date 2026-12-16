@@ -57,7 +57,7 @@ function Draft({
   }
   return (
     <figure className={edited ? 'rc-outreach-draft is-edited' : 'rc-outreach-draft'}>
-      <figcaption className="rc-preview-by">
+      <figcaption className={edited ? 'rc-preview-by is-human' : 'rc-preview-by'}>
         <AiMark />
         {edited ? text.editedBy : messages.opening.preview.by}
       </figcaption>
@@ -281,8 +281,9 @@ export function OutreachReview({
             onSend(list.map((prospect) => prospect.id))
           }}
         >
-          {text.sendPrefix}
-          <RollNumber value={count}>{String(count)}</RollNumber>
+          <span>
+            {text.sendPrefix} <RollNumber value={count}>{String(count)}</RollNumber>
+          </span>
         </Button>
         <Button size="sm" disabled={busy} onClick={onBack}>
           {messages.opening.preview.back}
