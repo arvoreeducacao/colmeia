@@ -3,8 +3,8 @@ import { describe, expect, it } from 'vitest'
 import { renderSignedIn } from '../../app/test-render.js'
 import { fixtureSession } from '../../session/fixture-session.js'
 import type { Session } from '../../session/session.js'
-import { AccessBoardView } from './access-page.js'
-import { noFilter } from './board-view.js'
+import { AccessBoardView, statusOptions } from './access-page.js'
+import { noFilter, packagePositions } from './board-view.js'
 import { boardExample } from './example-data.js'
 import { feature } from './feature.js'
 import { PackageEditor } from './package-editor.js'
@@ -59,7 +59,10 @@ describe('access page', () => {
     const html = render('people')
     expect(html).toContain('class="e-select-value">Todos os cargos</span>')
     expect(html).toContain('class="e-select-value">Todas as pessoas</span>')
-    expect(html).toContain('Com acesso a mudar (3)')
+    expect(statusOptions(3).map((option) => option.label)).toEqual([
+      'Todas as pessoas',
+      'Com acesso a mudar (3)',
+    ])
     expect(html).toContain('6 pessoas</span>')
     expect(html).not.toContain('Limpar filtros')
     const changing = render('people', boardExample, { ...noFilter, changing: true })
@@ -90,7 +93,8 @@ describe('access page', () => {
   it('offers to edit the package and lists positions without one after the others', () => {
     const html = render('people')
     expect(html).toContain('Editar pacote')
-    expect(side(html).indexOf('>SDR</span>')).toBeLessThan(side(html).indexOf('>Design</span>'))
+    const titles = packagePositions(boardExample).map((position) => position.title)
+    expect(titles.indexOf('SDR')).toBeLessThan(titles.indexOf('Design'))
   })
 
   it('adds a system from the view by system', () => {

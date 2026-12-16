@@ -211,10 +211,7 @@ export function PeopleToolbar({
         size="sm"
         className="ac-filter ac-filter-status"
         value={filter.changing ? 'changing' : 'everyone'}
-        options={[
-          { value: 'everyone', label: messages.filters.everyone },
-          { value: 'changing', label: `${messages.filters.changing} (${changing})` },
-        ]}
+        options={statusOptions(changing)}
         onChange={(status) => onFilter({ ...filter, changing: status === 'changing' })}
       />
       {filtering ? (
@@ -322,6 +319,13 @@ export function SystemsList({ board, onChanged }: { board: AccessBoard; onChange
       </ul>
     </>
   )
+}
+
+export function statusOptions(changing: number) {
+  return [
+    { value: 'everyone', label: messages.filters.everyone },
+    { value: 'changing', label: `${messages.filters.changing} (${changing})` },
+  ]
 }
 
 export function Packages({ board, onChanged }: { board: AccessBoard; onChanged: () => void }) {

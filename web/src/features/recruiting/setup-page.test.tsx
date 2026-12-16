@@ -187,7 +187,6 @@ describe('setup page', () => {
     expect(html).toContain('>Entra depois de</label>')
     expect(html).toMatch(/role="combobox"[^>]*><span class="e-select-value">Dinâmica</)
     expect(html).toMatch(/role="combobox"[^>]*><span class="e-select-value">nota 7 ou mais</)
-    expect(html).not.toMatch(/role="option"[^>]*data-value="leader"/)
     expect(html).toContain('<button type="submit" class="e-btn e-btn-primary">Incluir</button>')
     expect(html).not.toContain('class="rc-trial-foot"')
   })

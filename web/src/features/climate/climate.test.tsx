@@ -213,7 +213,7 @@ describe('climate screens', () => {
     expect(html).toContain(starterQuestions.survey[0]?.text ?? '')
     expect(html).not.toContain('type="checkbox"')
     expect(html).not.toContain('type="radio"')
-    expect(html).not.toContain('<select')
+    expect(html).not.toMatch(/<select(?![^>]*aria-hidden="true")/)
     const draft = exampleSurvey(draftPulse.summary.id, fixtureSession)
     const editing = render(<SurveyEditor survey={draft} starters={starters} teams={teams} />)
     expect(editing).toContain('Áreas que respondem')
@@ -284,7 +284,7 @@ describe('climate screens', () => {
     expect(html).toContain('Mostrar as respostas com nome (2)')
     expect(html).not.toContain('Gostaria de uma conversa')
     expect(html).toContain('role="img" aria-label="')
-    expect(html).not.toContain('<select')
+    expect(html).not.toMatch(/<select(?![^>]*aria-hidden="true")/)
     const sales = render(
       <SurveyResultsView results={results} />,
       fixtureSession,

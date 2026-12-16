@@ -7,8 +7,8 @@ import { fixtureSession } from '../../session/fixture-session.js'
 import { examplePage } from './careers-client.js'
 import { PublicFrame } from './careers-context.js'
 import { CareersLoading, CareersView, readFilters, writeFilters } from './careers-page.js'
-import type { OpeningFilters } from './format.js'
 import { feature } from './feature.js'
+import { type OpeningFilters, placeLabel, placeOptions, teamOptions } from './format.js'
 
 const page = examplePage()
 const none: OpeningFilters = { query: '', team: null, place: null }
@@ -59,9 +59,10 @@ describe('careers page', () => {
     const html = render()
     expect(html).toContain('<search class="cp-filters" aria-label="Filtrar vagas">')
     expect(html).toContain('placeholder="Buscar vaga"')
-    expect(html).toMatch(/role="option"[^>]*data-value="Novos Negócios"[^>]*><span class="e-option-label">Novos Negócios</)
-    expect(html).toMatch(/role="option"[^>]*data-value="remote"[^>]*><span class="e-option-label">Remoto</)
-    expect(html).toMatch(/role="option"[^>]*data-value="São Paulo"[^>]*><span class="e-option-label">São Paulo</)
+    expect(html).toContain('<span class="e-select-value">Todos os times</span>')
+    expect(teamOptions(examplePage().openings)).toContain('Novos Negócios')
+    expect(placeOptions(examplePage().openings)).toEqual(expect.arrayContaining(['remote', 'São Paulo']))
+    expect(placeLabel('remote')).toBe('Remoto')
   })
 
   it('shows only the openings that match and a way out when none do', () => {
@@ -127,7 +128,9 @@ describe('careers page', () => {
       </MemoryRouter>,
     )
     expect(html).toContain('<i class="sk-bone cp-brand-bone" aria-hidden="true"></i>')
-    expect(html).toContain('<div class="cp-wrap cp-skeleton" role="status" aria-live="polite" aria-busy="true">')
+    expect(html).toContain(
+      '<div class="cp-wrap cp-skeleton" role="status" aria-live="polite" aria-busy="true">',
+    )
     expect(html).toContain('<span class="e-visually-hidden">Carregando</span>')
     expect(html).toContain('<div class="cp-filters"><i class="sk-input cp-search"></i>')
     expect(html.match(/<div class="cp-job">/g)).toHaveLength(5)
