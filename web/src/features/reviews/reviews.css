@@ -265,7 +265,7 @@
 }
 
 .pb-late {
-  color: var(--st-risk);
+  color: #a5301f;
   font-weight: 550;
 }
 
@@ -331,7 +331,8 @@
   font: inherit;
   font-size: 13px;
   line-height: 1.5;
-  resize: vertical;
+  overflow: hidden;
+  resize: none;
 }
 
 .pb-textarea:focus-visible {
