@@ -11,6 +11,7 @@ export const skeletonShapes = [
   'shell',
   'list',
   'stat',
+  'results',
 ] as const
 
 export type SkeletonShape = (typeof skeletonShapes)[number]
@@ -199,6 +200,46 @@ function StatBones() {
   )
 }
 
+function ResultsBones() {
+  return (
+    <span className="sk-results">
+      <span className="sk-results-main">
+        <span className="sk-lines">
+          <Bone width="34%" height={12} />
+          <Bone width="52%" height={8} />
+        </span>
+        <span className="sk-strip sk-results-strip">
+          <span className="sk-tile" />
+          <span className="sk-tile" />
+          <span className="sk-tile" />
+        </span>
+        {slots(6, 'question').map((questionKey, index) => (
+          <span key={questionKey} className="sk-result-row">
+            <span className="sk-lines">
+              <Bone width={lineWidths[index % lineWidths.length]} />
+              <Bone width="30%" height={8} />
+            </span>
+            <span className="sk-lines">
+              <span className="sk-result-bar" />
+              <Bone width="70%" height={8} />
+            </span>
+            <Bone width="40px" height={16} />
+          </span>
+        ))}
+      </span>
+      <span className="sk-results-side">
+        <Bone width="30%" height={8} />
+        {slots(6, 'group').map((groupKey, index) => (
+          <span key={groupKey} className="sk-result-group">
+            <Bone width={lineWidths[(index + 2) % lineWidths.length]} />
+            <Bone width="48%" height={8} />
+          </span>
+        ))}
+      </span>
+    </span>
+  )
+}
+
 function ShellBones() {
   return (
     <span className="sk-shell">
@@ -231,6 +272,7 @@ function bones(shape: SkeletonShape, rows: number): ReactNode {
   if (shape === 'shell') return <ShellBones />
   if (shape === 'list') return <ListBones rows={rows} />
   if (shape === 'stat') return <StatBones />
+  if (shape === 'results') return <ResultsBones />
   return <DetailBones />
 }
 
