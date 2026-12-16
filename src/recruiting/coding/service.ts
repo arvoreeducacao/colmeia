@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto'
 import type { ModelGateway } from '../../agents/gateway.js'
-import type { TrialKind } from '../../flows/types.js'
 import type { Viewer } from '../../core/types.js'
+import type { TrialKind } from '../../flows/types.js'
 import type { Reader } from '../../security/audit.js'
 import { agentReader, logFailure, RecruitingError } from '../context.js'
 import type { TrialOutcome, TrialProvider } from '../ports.js'
@@ -9,6 +9,7 @@ import type { TrialSession, TrialStore } from '../trials/store.js'
 import type { TrialResult } from '../types.js'
 import type { AgentClient, AgentFactory } from './agent.js'
 import type { Challenge } from './challenge.js'
+import { ChallengeChecker } from './checking.js'
 import { keyHash } from './gateway.js'
 import {
   clip,
@@ -117,7 +118,11 @@ export type LiveAttempt = AttemptView & {
 export class CodingService {
   private readonly busy = new Set<string>()
 
-  constructor(private readonly deps: CodingDeps) {}
+  readonly checker: ChallengeChecker
+
+  constructor(private readonly deps: CodingDeps) {
+    this.checker = new ChallengeChecker(deps)
+  }
 
   get enabled(): boolean {
     return this.deps.sandbox !== null && this.deps.network !== null
@@ -284,6 +289,7 @@ export class CodingService {
 
   async poll(): Promise<number> {
     if (!this.deps.sandbox) return 0
+    await this.checker.poll()
     const active = await this.deps.store.activeSessions()
     const moved = await Promise.all(
       active.map(async (session) => {
