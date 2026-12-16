@@ -9,6 +9,11 @@ describe('person field tiers', () => {
     expect(personFieldTier('bank_account')).toBe('personal')
   })
 
+  it('seals the type and reason of an exit for the people team and payroll', () => {
+    expect(personFieldTier('exit_type')).toBe('personal')
+    expect(personFieldTier('exit_reason')).toBe('personal')
+  })
+
   it('gives each document family its tier', () => {
     expect(personFieldTier('document:address_proof')).toBe('personal')
     expect(personFieldTier('health_document:medical_exam')).toBe('health')
