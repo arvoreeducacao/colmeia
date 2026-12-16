@@ -7,7 +7,7 @@ import { fixtureSession } from '../../session/fixture-session.js'
 import type { Session } from '../../session/session.js'
 import { type AdmissionData, AdmissionView } from './admission-page.js'
 import { AdmissionsTable, sortAdmissions } from './admissions-page.js'
-import { newLink, openDocument, runStep, saveRecord } from './api.js'
+import { bookedMeetings, newLink, openDocument, runStep, saveRecord } from './api.js'
 import type { Directory } from './directory.js'
 import {
   admissionListExample,
@@ -95,11 +95,7 @@ describe('admission screen', () => {
   it('puts the booked first week on the side, with the host and the moved meeting', () => {
     const data = dataOf(exampleRequestIds.arriving)
     const step = data.view.steps.find((candidate) => candidate.key === 'first_week')
-    const items = weekItems(
-      step,
-      (step?.output as { meetings: never[] }).meetings,
-      data.view.request.anchorDate,
-    )
+    const items = weekItems(step, bookedMeetings(step?.output), data.view.request.anchorDate)
     expect(items.map((item) => item.time)).toEqual(['09:00', '10:00', '11:30', '16:00'])
     expect(groupByDay(items)).toHaveLength(2)
     const html = render(data, '2026-01-05')
