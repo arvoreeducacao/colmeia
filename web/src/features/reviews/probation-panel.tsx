@@ -2,6 +2,7 @@ import { useCallback, useId, useState } from 'react'
 import { useResource } from '../../api/use-resource.js'
 import { formatCalendarDate, interpolate, plural } from '../../i18n/format.js'
 import type { Session } from '../../session/session.js'
+import { useAutoGrow } from '../../ui/auto-grow.js'
 import { Button } from '../../ui/button.js'
 import { Chip } from '../../ui/chip.js'
 import { FilterTabs } from '../../ui/filter-tabs.js'
@@ -218,12 +219,14 @@ function NoteField({
   required?: boolean
 }) {
   const id = useId()
+  const grow = useAutoGrow(value)
   return (
     <div className="e-field">
       <label className="e-label" htmlFor={id}>
         {label}
       </label>
       <textarea
+        ref={grow}
         id={id}
         className="pb-textarea"
         rows={3}
