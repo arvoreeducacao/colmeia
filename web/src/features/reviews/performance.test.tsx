@@ -19,7 +19,7 @@ import {
   saveReview,
   signReview,
 } from './performance-api.js'
-import { CycleView, defaultReview, sortRows, stepState } from './performance-cycle-page.js'
+import { CycleView, defaultReview, filterReviews, sortRows, stepState } from './performance-cycle-page.js'
 import {
   CycleForm,
   CycleList,
@@ -162,6 +162,22 @@ describe('performance review screens', () => {
     expect(html).toContain('Entrou há pouco')
     expect(html).toContain('1 de 3 assinadas')
     expect(html).toContain('Fechar o ciclo')
+  })
+
+  it('finds a person in the cycle by name and filters by status', () => {
+    const cycle = exampleCycle(openCycle.id, fixtureSession)
+    const first = cycle.reviews.find((row) => row.status === 'to_sign')
+    const name = first?.person?.name ?? ''
+    expect(filterReviews(cycle.reviews, { query: name.slice(0, 3).toUpperCase(), status: null })).toContain(
+      first,
+    )
+    const signed = filterReviews(cycle.reviews, { query: '', status: 'signed' })
+    expect(signed.length).toBeGreaterThan(0)
+    expect(signed.every((row) => row.status === 'signed')).toBe(true)
+    expect(filterReviews(cycle.reviews, { query: 'zzzz', status: null })).toEqual([])
+    const html = inRouter(<CycleView cycle={cycle} today={today} onChanged={() => {}} />)
+    expect(html).toContain('Buscar pessoa')
+    expect(html).toContain(`${cycle.reviews.length} pessoas`)
   })
 
   it('marks the steps of the cycle', () => {
