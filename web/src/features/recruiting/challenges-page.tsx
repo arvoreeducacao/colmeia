@@ -25,7 +25,7 @@ import {
   validateChallenge,
 } from './coding.js'
 import { messages } from './messages.js'
-import { ExampleDataTag, LoadError, Loading, useRecruiting } from './recruiting-context.js'
+import { CardListBones, ExampleDataTag, LoadError, useRecruiting } from './recruiting-context.js'
 import { useLoader } from './use-loader.js'
 
 const text = messages.challenges
@@ -384,8 +384,9 @@ export function ChallengeCard({
       <p className="rc-scenario-tags">
         <Chip>{plural(challenge.durationMinutes, text.minutes)}</Chip>
         <Chip outlined>{interpolate(text.budget, { value: formatDollars(challenge.budgetUsd) })}</Chip>
-        <span className="e-num">{plural(challenge.starterFiles.length, text.files)}</span>
-        <span className="e-num">{plural(challenge.checks.length, text.checks)}</span>
+        <span className="e-num">
+          {plural(challenge.starterFiles.length, text.files)} · {plural(challenge.checks.length, text.checks)}
+        </span>
       </p>
       <p className="rc-scenario-objective rc-coding-brief">{challenge.brief}</p>
       {open ? (
@@ -574,7 +575,7 @@ export function ChallengesPage() {
   }, [])
 
   const body = () => {
-    if (state.status === 'loading') return <Loading shape="cards" />
+    if (state.status === 'loading') return <CardListBones intro={text.intro} action={text.add} />
     if (state.status === 'error') {
       if (state.error instanceof ApiError && state.error.status === 403) {
         return (

@@ -100,6 +100,21 @@ describe('assessments list', () => {
     expect(html).toContain('Carregando')
   })
 
+  it('loads with the example tag and the real table columns, so nothing moves when the rows arrive', () => {
+    const html = renderSignedIn('/assessments', fixtureSession, [feature])
+    expect(html).toContain('dados de exemplo')
+    expect(html).toContain('<div class="rc-assessments-loading" role="status" aria-busy="true">')
+    expect(html).toContain('<table class="e-tbl rc-assessments" aria-hidden="true">')
+    expect(html.match(/<td data-label="Feitas em 30 dias">/g)).toHaveLength(4)
+    expect(html).not.toContain('sk-table')
+  })
+
+  it('marks the check with its own class, apart from the check list of an application', () => {
+    const html = render([{ ...first, check: 'passed' }])
+    expect(html).toContain('<span class="rc-check-status">')
+    expect(html).not.toContain('class="rc-check"')
+  })
+
   it('links the sales call scenarios and the coding challenges only for the people team', () => {
     const peopleTeam = renderSignedIn('/assessments', fixtureSession, [feature])
     expect(peopleTeam).toContain('href="/assessments/sales-call"')

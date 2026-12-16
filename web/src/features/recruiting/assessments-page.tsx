@@ -1,4 +1,13 @@
-import { ChartBar, Exam, type Icon, Phone, Sparkle, TerminalWindow, Wrench } from '@phosphor-icons/react'
+import {
+  ChartBar,
+  Exam,
+  type Icon,
+  Phone,
+  Question,
+  Sparkle,
+  TerminalWindow,
+  Wrench,
+} from '@phosphor-icons/react'
 import { useCallback } from 'react'
 import { ApiError } from '../../api/fetch-json.js'
 import { plural } from '../../i18n/format.js'
@@ -11,7 +20,7 @@ import type { AssessmentRow } from './api/schemas.js'
 import { formatMoney, formatNumber, formatScore } from './format.js'
 import { canWriteGuidance } from './guidance.js'
 import { messages } from './messages.js'
-import { ExampleDataTag, LoadError, Loading, useRecruiting } from './recruiting-context.js'
+import { ExampleDataTag, LoadError, useRecruiting } from './recruiting-context.js'
 import { ChallengesLink } from './challenges-page.js'
 import { ScenariosLink } from './scenarios-page.js'
 import { useLoader } from './use-loader.js'
@@ -80,12 +89,77 @@ function Row({ row }: { row: AssessmentRow }) {
         {cost ?? <Missing />}
       </td>
       <td data-label={text.columns.check}>
-        <span className="rc-check">
+        <span className="rc-check-status">
           <StatusDot status={row.check === null ? 'idle' : checkStatus[row.check]} />
           {row.check === null ? text.notChecked : text.checks[row.check]}
         </span>
       </td>
     </tr>
+  )
+}
+
+const assessmentColumns = ['assessment', 'openings', 'taken', 'averageScore', 'aiCost', 'check'] as const
+const assessmentBoneRows = ['first', 'second', 'third', 'fourth'] as const
+
+export function AssessmentsTableBones() {
+  return (
+    <div className="e-body">
+      <div className="rc-assessments-loading" role="status" aria-busy="true">
+        <span className="e-visually-hidden">{messages.loading}</span>
+        <table className="e-tbl rc-assessments" aria-hidden="true">
+          <thead>
+            <tr>
+              {assessmentColumns.map((column) => (
+                <th key={column} scope="col">
+                  {column === 'check' ? (
+                    <span className="rc-th-help">
+                      {text.columns.check}
+                      <span className="e-help">
+                        <span className="e-help-button">
+                          <Question />
+                        </span>
+                      </span>
+                    </span>
+                  ) : (
+                    text.columns[column]
+                  )}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {assessmentBoneRows.map((row) => (
+              <tr key={row}>
+                <td className="rc-assessment-cell" data-label={text.columns.assessment}>
+                  <span className="rc-assessment">
+                    <i className="sk-bone rc-assessment-icon" />
+                    <span className="rc-bone-who">
+                      <i className="sk-bone rc-bone-title" />
+                      <i className="sk-bone rc-bone-meta" />
+                    </span>
+                  </span>
+                </td>
+                <td data-label={text.columns.openings}>
+                  <i className="sk-bone rc-bone-openings" />
+                </td>
+                <td data-label={text.columns.taken}>
+                  <i className="sk-bone rc-bone-number" />
+                </td>
+                <td data-label={text.columns.averageScore}>
+                  <i className="sk-bone rc-bone-number" />
+                </td>
+                <td data-label={text.columns.aiCost}>
+                  <i className="sk-bone rc-bone-number" />
+                </td>
+                <td data-label={text.columns.check}>
+                  <i className="sk-bone rc-bone-check" />
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
   )
 }
 
@@ -157,8 +231,12 @@ export function AssessmentsPage() {
   }
   return (
     <>
-      <PageHeader title={text.title} actions={canManageScenarios ? <ManageLinks /> : null} />
-      {state.status === 'loading' ? <Loading shape="table" /> : <LoadError onRetry={reload} />}
+      <PageHeader
+        title={text.title}
+        meta={<ExampleDataTag />}
+        actions={canManageScenarios ? <ManageLinks /> : null}
+      />
+      {state.status === 'loading' ? <AssessmentsTableBones /> : <LoadError onRetry={reload} />}
     </>
   )
 }

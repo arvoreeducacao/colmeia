@@ -115,7 +115,10 @@ describe('scenarios view', () => {
 
   it('opens from the assessments route with a skeleton', () => {
     const html = renderSignedIn('/assessments/sales-call', fixtureSession, [feature])
-    expect(html).toContain('sk-cards')
+    expect(html).toContain('<div class="rc-card-list-loading" role="status" aria-busy="true">')
     expect(html).toContain('Cenários da ligação simulada')
+    expect(html).toContain('Cada cenário é um cliente que a IA interpreta')
+    expect(html.match(/<li class="rc-card rc-scenario">/g)).toHaveLength(3)
+    expect(html).not.toContain('sk-cards')
   })
 })
