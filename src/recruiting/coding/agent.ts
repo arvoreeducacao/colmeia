@@ -28,7 +28,8 @@ export type AgentClient = {
 export type AgentFactory = (host: string, token: string) => AgentClient
 
 export function createAgentClient(host: string, token: string, fetcher: typeof fetch = fetch): AgentClient {
-  const base = `http://${host}:${AGENT_PORT}`
+  const address = host.includes(':') ? host : `${host}:${AGENT_PORT}`
+  const base = `http://${address}`
   const call = async (path: string, init: RequestInit & { timeoutMs?: number } = {}) => {
     const { timeoutMs = 30_000, ...rest } = init
     const response = await fetcher(`${base}${path}`, {
@@ -102,7 +103,7 @@ export function createAgentClient(host: string, token: string, fetcher: typeof f
       )
     },
     terminalUrl() {
-      return `ws://${host}:${AGENT_PORT}/terminal`
+      return `ws://${address}/terminal`
     },
   }
 }

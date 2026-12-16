@@ -37,3 +37,28 @@ export const startFailures: Record<string, string> = {
   microphone: 'Não conseguimos usar o seu microfone. Libere o acesso no navegador e tente de novo.',
   connection: 'A ligação não conectou. Confira a internet e tente de novo.',
 }
+
+export const remaining = (deadlineIso: string, now: number) => {
+  const seconds = Math.max(0, Math.floor((Date.parse(deadlineIso) - now) / 1000))
+  const hours = Math.floor(seconds / 3600)
+  const rest = clock(seconds % 3600)
+  return hours > 0 ? `${hours}:${rest}` : rest
+}
+
+export const budgetUsed = (spent: number, budget: number) =>
+  budget <= 0 ? 100 : Math.min(100, Math.round((spent / budget) * 100))
+
+export const fileSize = (bytes: number) =>
+  bytes < 1024
+    ? `${bytes} B`
+    : bytes < 1024 * 1024
+      ? `${Math.round(bytes / 1024)} KB`
+      : `${(bytes / 1024 / 1024).toFixed(1)} MB`
+
+export const codingFailures: Record<string, string> = {
+  coding_unavailable: 'O ambiente está fora do ar agora. Tente de novo em alguns minutos.',
+  invalid_state: 'Isso não pode ser feito agora. Recarregue a página.',
+  not_found: 'Este link não vale mais. Fale com o time que te enviou.',
+  too_large: 'O arquivo é grande demais para abrir aqui. Use o terminal.',
+  connection: 'Não conseguimos falar com o servidor. Confira a internet e tente de novo.',
+}

@@ -116,3 +116,59 @@ export const trialApi = {
     keepalive = false,
   ) => request<{ status: string }>(token, `/calls/${step}/finish`, input, keepalive),
 }
+
+export type CodingAttempt = {
+  status: 'starting' | 'running' | 'grading' | 'done' | 'failed'
+  startedAt: string
+  deadlineAt: string
+  submittedAt: string | null
+  budgetUsd: number
+  spentUsd: number
+  failed: boolean
+}
+
+export type CodingOverview = {
+  kind: 'coding'
+  firstName: string
+  openingTitle: string
+  expiresAt: string
+  consented: boolean
+  challenge: { title: string; brief: string; durationMinutes: number }
+  attempt: CodingAttempt | null
+  canStart: boolean
+  finished: boolean
+}
+
+export type WorkspaceFile = { path: string; size: number }
+
+export const isCodingToken = (token: string) => token.startsWith('c_')
+
+async function codingRequest<T>(token: string, path: string, init: RequestInit = {}): Promise<T> {
+  const response = await fetch(`/public/recruiting/coding/${encodeURIComponent(token)}${path}`, {
+    ...init,
+    headers: init.body === undefined ? undefined : { 'content-type': 'application/json' },
+  })
+  const data = (await response.json().catch(() => ({}))) as { error?: string }
+  if (!response.ok) throw new TrialRequestError(response.status, data.error ?? 'unknown')
+  return data as T
+}
+
+export const codingApi = {
+  overview: (token: string) => codingRequest<CodingOverview>(token, ''),
+  consent: (token: string) =>
+    codingRequest<{ consented: true }>(token, '/consent', { method: 'POST', body: '{}' }),
+  start: (token: string) =>
+    codingRequest<{ attempt: CodingAttempt }>(token, '/start', { method: 'POST', body: '{}' }),
+  submit: (token: string) =>
+    codingRequest<{ attempt: CodingAttempt }>(token, '/submit', { method: 'POST', body: '{}' }),
+  files: (token: string) => codingRequest<{ files: WorkspaceFile[] }>(token, '/files'),
+  read: (token: string, path: string) =>
+    codingRequest<{ path: string; content: string }>(token, `/file?path=${encodeURIComponent(path)}`),
+  save: (token: string, path: string, content: string) =>
+    codingRequest<{ saved: true }>(token, `/file?path=${encodeURIComponent(path)}`, {
+      method: 'PUT',
+      body: JSON.stringify({ content }),
+    }),
+  terminalUrl: (token: string, origin: string) =>
+    `${origin.replace(/^http/, 'ws')}/public/recruiting/coding/${encodeURIComponent(token)}/terminal`,
+}

@@ -4,15 +4,18 @@ import '../../web/src/ui/ui.css'
 import './candidate.css'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
-import { tokenFromPath } from './api.js'
+import { isCodingToken, tokenFromPath } from './api.js'
 import { CallPage } from './call-page.js'
+import { CodingPage } from './coding-page.js'
 
 const root = document.getElementById('root')
 const token = tokenFromPath(window.location.pathname)
 if (root) {
   createRoot(root).render(
     <StrictMode>
-      {token ? (
+      {token && isCodingToken(token) ? (
+        <CodingPage token={token} />
+      ) : token ? (
         <CallPage token={token} />
       ) : (
         <main className="c-page">
