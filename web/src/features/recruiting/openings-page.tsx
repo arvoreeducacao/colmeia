@@ -109,7 +109,7 @@ function Now({ row }: { row: OpeningRow }) {
       )}
       <span>
         <span className="e-visually-hidden">{waiting ? text.waitingOnYou : text.agentWorking}: </span>
-        {row.now.summary}
+        {waiting ? row.now.summary : <span className="e-ai-shimmer">{row.now.summary}</span>}
       </span>
     </p>
   )
