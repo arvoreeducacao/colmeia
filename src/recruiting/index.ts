@@ -169,26 +169,23 @@ export function createRecruitingModule(deps: RecruitingModuleDeps) {
       .route('/coding', createCodingPublicRoutes(coding)),
     hookRoutes: new Hono()
       .route('/recruiting/voice', createTrialHookRoutes(calls))
-      .route(
-        '/recruiting/sandbox',
-        createSandboxGatewayRoutes({
-          store: codingStore,
-          upstream: deps.coding?.upstream ?? null,
-          now: context.now,
-          fetch: deps.fetch,
-          async modelOf(session) {
-            const known = challengeModels.get(session.challengeId)
-            if (known) return known
-            const model = (await codingStore.challenge(session.challengeId))?.model
-            if (!model) throw new Error('the coding challenge is missing')
-            challengeModels.set(session.challengeId, model)
-            return model
-          },
-        }),
-      )
       .route('/', createRecruitingHooks({ services, whatsapp: deps.whatsapp })),
     calls,
     coding,
+    sandboxGateway: createSandboxGatewayRoutes({
+      store: codingStore,
+      upstream: deps.coding?.upstream ?? null,
+      now: context.now,
+      fetch: deps.fetch,
+      async modelOf(session) {
+        const known = challengeModels.get(session.challengeId)
+        if (known) return known
+        const model = (await codingStore.challenge(session.challengeId))?.model
+        if (!model) throw new Error('the coding challenge is missing')
+        challengeModels.set(session.challengeId, model)
+        return model
+      },
+    }),
     terminalRelay: () => createTerminalRelay(coding, deps.coding?.baseUrl ?? 'http://localhost'),
     startCoding(intervalMs = 10_000) {
       let checking = false

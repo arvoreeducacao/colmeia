@@ -306,7 +306,7 @@ describe.skipIf(!testDatabaseUrl)('the coding interview inside Enxame', () => {
       body: body === undefined ? undefined : JSON.stringify(body),
     })
   const ai = (body: Record<string, unknown>, apiKey = key) =>
-    h.app.request('/hooks/recruiting/sandbox/v1/messages', {
+    h.app.request('/sandbox/gateway/v1/messages', {
       method: 'POST',
       headers: {
         'x-api-key': apiKey,
@@ -324,7 +324,10 @@ describe.skipIf(!testDatabaseUrl)('the coding interview inside Enxame', () => {
           baseUrl: 'https://people.example.com',
           agentSecret: secret,
           sandbox: sandbox.driver,
-          network: { proxyUrl: 'http://proxy.internal:3128', gatewayUrl: 'http://app.internal:3000' },
+          network: {
+            proxyUrl: 'http://proxy.internal:3128',
+            gatewayUrl: 'http://app.internal:3128/sandbox/gateway',
+          },
           upstream: { baseUrl: 'https://gateway.example.com', apiKey: 'upstream-key' },
           agents: agents.factory,
         },
@@ -390,7 +393,7 @@ describe.skipIf(!testDatabaseUrl)('the coding interview inside Enxame', () => {
     const [, task] = sandbox.byRole('main') ?? []
     key = task?.env.ANTHROPIC_AUTH_TOKEN ?? ''
     expect(task?.env).toMatchObject({
-      ANTHROPIC_BASE_URL: 'http://app.internal:3000/hooks/recruiting/sandbox',
+      ANTHROPIC_BASE_URL: 'http://app.internal:3128/sandbox/gateway',
       HTTPS_PROXY: 'http://proxy.internal:3128',
       NO_PROXY: 'localhost,127.0.0.1,app.internal',
     })
@@ -452,7 +455,7 @@ describe.skipIf(!testDatabaseUrl)('the coding interview inside Enxame', () => {
       'SELECT spent_usd FROM recruiting_coding_sessions',
     )
     expect(Number(rows[0]?.spent_usd)).toBeCloseTo(0.006 + 0.015 + 0.003 + 0.03, 4)
-    const counted = await h.app.request('/hooks/recruiting/sandbox/v1/messages/count_tokens', {
+    const counted = await h.app.request('/sandbox/gateway/v1/messages/count_tokens', {
       method: 'POST',
       headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json' },
       body: JSON.stringify({ model: 'x', messages: [] }),

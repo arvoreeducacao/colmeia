@@ -78,6 +78,7 @@ export function createApp(deps?: AppDeps): Hono {
     if (deps.recruiting) {
       app.route('/public/recruiting', deps.recruiting.publicRoutes)
       app.route('/hooks', deps.recruiting.hookRoutes)
+      app.route('/sandbox/gateway', deps.recruiting.sandboxGateway)
     }
     if (deps.careers?.pages) app.route('/public/careers/pages', deps.careers.pages.publicRoutes)
     if (deps.careers?.page) app.route('/public/careers', deps.careers.page)
