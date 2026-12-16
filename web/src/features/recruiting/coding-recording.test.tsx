@@ -19,7 +19,12 @@ const livia = data.applications.find(
 const attempts = data.codingAttempts[exampleCodingIds.stockTrial] as CodingAttempt[]
 const failed = attempts[0] as CodingAttempt
 const done = attempts[1] as CodingAttempt
-const client = { reviewCodingAttempt: vi.fn(), decideCodingAttempt: vi.fn(), getCodingRecording: vi.fn() }
+const client = {
+  reviewCodingAttempt: vi.fn(),
+  decideCodingAttempt: vi.fn(),
+  getCodingRecording: vi.fn(),
+  generateCodingDefense: vi.fn(),
+}
 
 const render = (override: Partial<CodingData> = {}, initialAttempt?: string, withReview = true) =>
   renderToStaticMarkup(

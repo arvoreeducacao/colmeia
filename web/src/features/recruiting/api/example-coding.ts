@@ -267,6 +267,7 @@ export function buildExampleCodingAttempts(now: Date): Record<string, CodingAtte
         hasRecording: false,
         pastes: [],
         aiCalls: [],
+        defense: null,
         traps: [],
         reviews: [],
         reviewerScore: null,
@@ -389,6 +390,7 @@ export function buildExampleCodingAttempts(now: Date): Record<string, CodingAtte
             createdAt: minutesAfter(secondStart, 31),
           },
         ],
+        defense: null,
         traps: stockTraps.map((trap) => ({ ...trap })),
         reviews: [
           {
@@ -461,6 +463,30 @@ export function buildExampleCodingAttempts(now: Date): Record<string, CodingAtte
         hasRecording: false,
         pastes: [],
         aiCalls: [],
+        defense: {
+          questions: [
+            {
+              question:
+                'Por que você pediu à IA um teste com a mesma mensagem duas vezes antes de mexer no código?',
+              why: 'O teste veio antes da correção. Vale ouvir se isso foi método ou acaso.',
+              goodAnswer:
+                'Explica que quis reproduzir o defeito primeiro, para saber quando a correção funcionou.',
+            },
+            {
+              question: 'O enunciado fala de notas de 0 a 10. O que acontece hoje com uma nota 11?',
+              why: 'O teste escondido de faixa falhou e a pessoa não validou a entrada.',
+              goodAnswer:
+                'Percebe que a nota passa sem erro e propõe recusar a mensagem, com um teste para isso.',
+            },
+            {
+              question: 'Se a fila receber a mesma mensagem com notas diferentes, qual delas vale?',
+              why: 'A solução tira as repetidas, mas não diz qual versão fica.',
+              goodAnswer:
+                'Escolhe uma regra clara, como a mais recente, e diz como confirmaria isso com o time.',
+            },
+          ],
+          generatedAt: minutesAfter(secondStart, 96),
+        },
         traps: [],
         reviews: [],
         reviewerScore: null,

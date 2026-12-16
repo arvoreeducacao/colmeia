@@ -30,6 +30,7 @@ const reviewClient = {
   reviewCodingAttempt: vi.fn(),
   decideCodingAttempt: vi.fn(),
   getCodingRecording: vi.fn(),
+  generateCodingDefense: vi.fn(),
 }
 
 const renderAttempts = (application: Application, list: CodingAttempt[], initialAttempt?: string) =>

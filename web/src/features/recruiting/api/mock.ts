@@ -809,6 +809,32 @@ export function createMockRecruitingClient(
       owner.codingTrial.plan = { challengeIds: [...ids], minutes: plan.minutes }
       return clone(owner.codingTrial.plan)
     },
+    async generateCodingDefense(sessionId) {
+      const attempt = doneAttempt(sessionId, `/coding/sessions/${sessionId}/defense`)
+      await think()
+      attempt.defense = {
+        questions: [
+          {
+            question: 'Qual foi o primeiro sinal de que a causa não estava onde o enunciado apontava?',
+            why: 'A pessoa investigou antes de corrigir. Vale ouvir o caminho até a causa.',
+            goodAnswer: 'Conta o que leu ou rodou primeiro e como isso descartou a hipótese óbvia.',
+          },
+          {
+            question:
+              'Você mudou um dado de exemplo durante a prova. Por que, e o que faria num sistema real?',
+            why: 'A mudança no dado é uma das armadilhas do desafio.',
+            goodAnswer: 'Reconhece que mexer no dado esconde o defeito e diz que corrigiria o código.',
+          },
+          {
+            question: 'Como você trataria uma reserva sem data?',
+            why: 'A armadilha da reserva sem data passou sem teste.',
+            goodAnswer: 'Propõe uma regra explícita para o caso e um teste que a prove.',
+          },
+        ],
+        generatedAt: now().toISOString(),
+      }
+      return clone(attempt.defense)
+    },
     async decideCodingAttempt(sessionId, decision) {
       const path = `/coding/sessions/${sessionId}/decision`
       const attempt = doneAttempt(sessionId, path)

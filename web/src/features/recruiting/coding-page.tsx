@@ -30,6 +30,7 @@ import {
   parseDiff,
   usedMinutes,
 } from './coding.js'
+import { DefenseSection } from './coding-defense.js'
 import { challengeGroups, plannedTotal, trialScore } from './coding-plan.js'
 import { RecordingSection } from './coding-recording.js'
 import { CodingReviewForm, canReview, OtherReviews } from './coding-review.js'
@@ -294,7 +295,10 @@ function SideList({ title, items }: { title: string; items: readonly string[] })
 }
 
 export type ReviewAccess = {
-  client: Pick<RecruitingClient, 'reviewCodingAttempt' | 'decideCodingAttempt' | 'getCodingRecording'>
+  client: Pick<
+    RecruitingClient,
+    'reviewCodingAttempt' | 'decideCodingAttempt' | 'getCodingRecording' | 'generateCodingDefense'
+  >
   viewerId: string
 }
 
@@ -500,6 +504,15 @@ export function CodingAttemptsView({
             ) : null}
             <Changes attempt={tab.attempt} />
             <Requests attempt={tab.attempt} />
+            {review && canReview(tab.attempt) ? (
+              <DefenseSection
+                key={`defense-${tab.attempt.id}`}
+                attempt={tab.attempt}
+                client={review.client}
+                now={now}
+                onDefense={(defense) => patch(tab.attempt.id, { defense })}
+              />
+            ) : null}
             {review && canReview(tab.attempt) ? (
               <CodingReviewForm
                 key={tab.attempt.id}
