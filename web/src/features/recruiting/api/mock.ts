@@ -16,6 +16,7 @@ import {
   guidanceMaxLength,
   type Mailbox,
   maxExtraMinutes,
+  maxPlannedChallenges,
   type NewTrial,
   type OpeningDetail,
   type OpeningRow,
@@ -23,6 +24,7 @@ import {
   openingRequestMaxLength,
   openingRequestMinLength,
   type PersonRef,
+  planMinutes,
   prepKitSchema,
   type RequestedOpening,
   type Scenario,
@@ -689,6 +691,27 @@ export function createMockRecruitingClient(
         : [...attempt.reviews, next]
       attempt.reviewerScore = meanReviewScore(attempt.reviews)
       return clone({ reviews: attempt.reviews, reviewerScore: attempt.reviewerScore })
+    },
+    async setCodingPlan(trialId, plan) {
+      const path = `/coding/trials/${trialId}/plan`
+      const owner = data.applications.find((item) => item.codingTrial?.id === trialId)
+      if (!owner?.codingTrial) throw new ApiError(404, path)
+      const ids = plan.challengeIds
+      const minutesOk =
+        Number.isInteger(plan.minutes) && plan.minutes >= planMinutes.min && plan.minutes <= planMinutes.max
+      if (
+        ids.length < 1 ||
+        ids.length > maxPlannedChallenges ||
+        new Set(ids).size !== ids.length ||
+        !minutesOk
+      )
+        throw new ApiError(400, path)
+      if (owner.codingTrial.status !== 'invited' || owner.codingTrial.started) throw new ApiError(409, path)
+      const published = (id: string) =>
+        data.challenges.some((challenge) => challenge.id === id && challenge.status === 'active')
+      if (!ids.every(published)) throw new ApiError(422, path)
+      owner.codingTrial.plan = { challengeIds: [...ids], minutes: plan.minutes }
+      return clone(owner.codingTrial.plan)
     },
     async decideCodingAttempt(sessionId, decision) {
       const path = `/coding/sessions/${sessionId}/decision`

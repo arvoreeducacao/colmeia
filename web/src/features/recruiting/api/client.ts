@@ -13,6 +13,7 @@ import {
   type CodingAttempt,
   type CodingDecision,
   type CodingDecisionResult,
+  type CodingPlan,
   type CodingReviewInput,
   type CodingReviews,
   type CompanyGuidance,
@@ -24,6 +25,7 @@ import {
   challengesListSchema,
   codingAttemptsSchema,
   codingDecisionResultSchema,
+  codingPlanResultSchema,
   codingReviewsSchema,
   companyGuidanceSchema,
   conversationHoldSchema,
@@ -110,6 +112,7 @@ export type RecruitingClient = {
   getCodingRecording(sessionId: string): Promise<string>
   reviewCodingAttempt(sessionId: string, review: CodingReviewInput): Promise<CodingReviews>
   decideCodingAttempt(sessionId: string, decision: CodingDecision): Promise<CodingDecisionResult>
+  setCodingPlan(trialId: string, plan: CodingPlan): Promise<CodingPlan>
   listLiveAttempts(): Promise<LiveAttempt[]>
   getLiveSession(sessionId: string): Promise<LiveSession>
   extendAttempt(sessionId: string, minutes: number): Promise<LiveAttempt>
@@ -279,6 +282,8 @@ export function createHttpRecruitingClient(
         decision,
         note: null,
       }),
+    setCodingPlan: async (trialId, plan) =>
+      (await write(`/coding/trials/${id(trialId)}/plan`, codingPlanResultSchema, plan, 'PUT')).plan,
     listLiveAttempts: async () => (await read('/coding/live', liveAttemptsSchema)).attempts,
     getLiveSession: (sessionId) => read(`/coding/sessions/${id(sessionId)}`, liveSessionSchema),
     extendAttempt: async (sessionId, minutes) =>

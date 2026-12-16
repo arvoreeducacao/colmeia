@@ -25,10 +25,11 @@ import { feature } from './feature.js'
 
 const now = new Date(2026, 11, 15, 15, 0)
 const data = buildExampleData(now)
-const livia = data.applications.find(
-  (application) => application.id === exampleIds.liviaApplication,
-) as Application
-const attempts = data.codingAttempts[exampleCodingIds.stockTrial] as CodingAttempt[]
+const livia = {
+  ...(data.applications.find((application) => application.id === exampleIds.liviaApplication) as Application),
+  codingTrial: null,
+}
+const attempts = (data.codingAttempts[exampleCodingIds.stockTrial] as CodingAttempt[]).slice(0, 2)
 const done = attempts[1] as CodingAttempt
 const noop = async () => {}
 

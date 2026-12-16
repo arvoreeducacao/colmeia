@@ -41,6 +41,7 @@ export const exampleIds = {
   helenaApplication: uuid(0x305),
   brunoApplication: uuid(0x306),
   tomasApplication: uuid(0x307),
+  ritaApplication: uuid(0x308),
 }
 
 const minutesAgo = (now: Date, minutes: number) => new Date(now.getTime() - minutes * 60_000).toISOString()
@@ -527,6 +528,7 @@ export function buildExampleData(now: Date): ExampleData {
       groupSession: { by: recruiter, outcome: 'approved', notes: 'Puxou a conversa do grupo sem atropelar.' },
     },
     allowedActions: ['approve_for_offer', 'reject_with_feedback'],
+    codingTrial: null,
   }
 
   const igor: Application = {
@@ -575,6 +577,15 @@ export function buildExampleData(now: Date): ExampleData {
       groupSession: null,
     },
     allowedActions: ['reject_with_feedback'],
+    codingTrial: {
+      id: exampleCodingIds.stockTrial,
+      status: 'done',
+      started: true,
+      plan: {
+        challengeIds: [exampleCodingIds.stockChallenge, exampleCodingIds.queueChallenge],
+        minutes: 100,
+      },
+    },
   }
 
   const tomas: Application = {
@@ -613,6 +624,31 @@ export function buildExampleData(now: Date): ExampleData {
       messages: [],
       groupSession: null,
     },
+    codingTrial: { id: exampleLiveIds.tomasTrial, status: 'invited', started: true, plan: null },
+  }
+
+  const rita: Application = {
+    ...livia,
+    id: exampleIds.ritaApplication,
+    candidate: {
+      name: 'Rita Moraes',
+      headline: 'Desenvolvedora numa fintech, 4 anos',
+      city: 'Belo Horizonte',
+    },
+    steps: [
+      { stageId: 'screening', name: 'Triagem', status: 'done', result: 'LinkedIn', detail: null },
+      {
+        stageId: 'code',
+        name: 'Desafio de código',
+        status: 'current',
+        result: null,
+        detail: 'convite enviado',
+      },
+      { stageId: 'tech', name: 'Entrevista técnica', status: 'pending', result: null, detail: null },
+      { stageId: 'leader', name: 'Conversa com líder', status: 'pending', result: null, detail: null },
+    ],
+    evidence: { calls: [], assessment: null, messages: [], groupSession: null },
+    codingTrial: { id: exampleCodingIds.plannedTrial, status: 'invited', started: false, plan: null },
   }
 
   const liveSessions = buildExampleLiveSessions(now, recruiter.id)
@@ -682,7 +718,7 @@ export function buildExampleData(now: Date): ExampleData {
     metrics: { averageDaysToOffer: 18, applicationsThisMonth: 1240, onTime: 3 },
     openings: [sdrOpening],
     setups: [sdrSetup],
-    applications: [marina, igor, livia, tomas],
+    applications: [marina, igor, livia, tomas, rita],
     assessments,
     guidance: {
       company: {
@@ -762,6 +798,7 @@ export function buildExampleData(now: Date): ExampleData {
     challenges: buildExampleChallenges(now),
     codingAttempts: {
       ...buildExampleCodingAttempts(now),
+      [exampleCodingIds.plannedTrial]: [],
       ...Object.fromEntries(
         liveSessions
           .filter((session) => !session.attempt.practice)

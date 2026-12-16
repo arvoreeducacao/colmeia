@@ -8,15 +8,16 @@ import { exampleCodingIds } from './api/example-coding.js'
 import { buildExampleData, exampleIds } from './api/example-data.js'
 import { createMockRecruitingClient, meanReviewScore } from './api/mock.js'
 import { type Application, type CodingAttempt, codingAttemptsSchema } from './api/schemas.js'
-import { type CodingData, CodingAttemptsView } from './coding-page.js'
+import { CodingAttemptsView, type CodingData } from './coding-page.js'
 import { draftFrom, invalidScores, isFinalDecision, parseScore, reviewInput } from './coding-review.js'
 
 const now = new Date(2026, 11, 15, 15, 0)
 const data = buildExampleData(now)
-const livia = data.applications.find(
-  (application) => application.id === exampleIds.liviaApplication,
-) as Application
-const attempts = data.codingAttempts[exampleCodingIds.stockTrial] as CodingAttempt[]
+const livia = {
+  ...(data.applications.find((application) => application.id === exampleIds.liviaApplication) as Application),
+  codingTrial: null,
+}
+const attempts = (data.codingAttempts[exampleCodingIds.stockTrial] as CodingAttempt[]).slice(0, 2)
 const done = attempts[1] as CodingAttempt
 const viewerId = fixtureSession.person.id
 const client = { reviewCodingAttempt: vi.fn(), decideCodingAttempt: vi.fn(), getCodingRecording: vi.fn() }

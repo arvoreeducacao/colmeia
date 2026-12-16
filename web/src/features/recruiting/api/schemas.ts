@@ -191,6 +191,22 @@ export function trialOfStage(stageId: string): TrialKind | null {
 }
 
 export const stepStatuses = ['done', 'current', 'pending', 'failed'] as const
+export const codingTrialStatuses = ['invited', 'done', 'failed', 'expired'] as const
+export const maxPlannedChallenges = 10
+export const planMinutes = { min: 10, max: 600 } as const
+export const codingPlanSchema = z.object({
+  challengeIds: z.array(z.uuid()).min(1).max(maxPlannedChallenges),
+  minutes: z.number().int().min(planMinutes.min).max(planMinutes.max),
+})
+export type CodingPlan = z.infer<typeof codingPlanSchema>
+export const codingPlanResultSchema = z.object({ plan: codingPlanSchema })
+export const codingTrialSchema = z.object({
+  id: z.uuid(),
+  status: z.enum(codingTrialStatuses),
+  started: z.boolean().default(false),
+  plan: codingPlanSchema.nullable().default(null),
+})
+export type CodingTrial = z.infer<typeof codingTrialSchema>
 export const applicationSchema = z.object({
   id: z.uuid(),
   opening: z.object({ id: z.uuid(), title: z.string().min(1) }),
@@ -270,6 +286,7 @@ export const applicationSchema = z.object({
       .nullable(),
   }),
   allowedActions: z.array(z.enum(['approve_for_offer', 'reject_with_feedback'])),
+  codingTrial: codingTrialSchema.nullable().default(null),
 })
 export type Application = z.infer<typeof applicationSchema>
 
@@ -635,6 +652,7 @@ export const codingAttemptSchema = z.object({
   spentUsd: z.number().nonnegative(),
   failed: z.boolean(),
   challengeTitle: z.string().min(1).nullable(),
+  position: count.default(0),
   score: score.nullable(),
   error: z.string().nullable(),
   checks: z.array(codingCheckResultSchema).nullable(),
@@ -661,6 +679,7 @@ export const liveAttemptSchema = z.object({
   candidateName: z.string(),
   openingTitle: z.string(),
   challengeTitle: z.string().min(1).nullable(),
+  position: count.default(0),
   status: z.enum(codingAttemptStatuses),
   startedAt: z.iso.datetime({ offset: true }),
   deadlineAt: z.iso.datetime({ offset: true }),

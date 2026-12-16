@@ -23,8 +23,10 @@ import { Button, ButtonLink } from '../../ui/button.js'
 import { EmptyState } from '../../ui/empty-state.js'
 import { FilterTabs } from '../../ui/filter-tabs.js'
 import { StatusDot } from '../../ui/status-dot.js'
+import type { RecruitingClient } from './api/client.js'
 import type { Application, ConversationHold, LiveAttempt } from './api/schemas.js'
 import { codingAttemptsPath } from './coding.js'
+import { CodingPlanSection } from './coding-plan.js'
 import { ConversationPanel, conversationChannel, type Talk, whoTalks } from './conversation-panel.js'
 import { formatCriterionScore, formatDuration, formatRelativeTime, formatScore } from './format.js'
 import { liveByTrial, liveRoomPath } from './live.js'
@@ -512,11 +514,13 @@ export function ApplicationView({
   initialEvidence,
   conversation,
   live = noLive,
+  planClient,
   onApprove,
   onReject,
   onAsk,
 }: {
   live?: ReadonlyMap<string, LiveAttempt>
+  planClient?: Pick<RecruitingClient, 'listChallenges' | 'setCodingPlan'>
   application: Application
   now: Date
   busy?: boolean
@@ -595,6 +599,13 @@ export function ApplicationView({
           ) : (
             <p className="e-muted">{text.briefEmpty}</p>
           )}
+          {planClient && application.codingTrial ? (
+            <CodingPlanSection
+              key={application.codingTrial.id}
+              trial={application.codingTrial}
+              client={planClient}
+            />
+          ) : null}
         </div>
         <EvidencePanel
           key={initialEvidence ?? 'first'}
@@ -804,6 +815,7 @@ export function ApplicationPage() {
     <ApplicationView
       application={application}
       live={live}
+      planClient={session.roles.includes('people_team') ? client : undefined}
       now={new Date()}
       busy={busy}
       failed={failed}
