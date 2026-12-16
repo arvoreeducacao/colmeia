@@ -255,9 +255,7 @@ function ShellBones() {
         <span className="sk-shell-top">
           <Bone width="22%" height={14} />
         </span>
-        <span className="sk-shell-body">
-          <TableBones rows={6} />
-        </span>
+        <span className="sk-shell-body" />
       </span>
     </span>
   )
