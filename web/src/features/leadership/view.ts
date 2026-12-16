@@ -84,7 +84,7 @@ export function alertText(alert: LeaderAlert): string {
   return interpolate(messages.alerts.weakCriterion, { name: alert.name.toLocaleLowerCase('pt-BR') })
 }
 
-export const alertTone = (alert: LeaderAlert): Status => (alert.kind === 'no_conversation' ? 'risk' : 'muted')
+export const alertTone = (alert: LeaderAlert): Status => (alert.kind === 'no_conversation' ? 'risk' : 'warn')
 
 export const alertsByWeight = (alerts: readonly LeaderAlert[]): LeaderAlert[] =>
   [...alerts].sort((a, b) => Number(b.kind === 'no_conversation') - Number(a.kind === 'no_conversation'))

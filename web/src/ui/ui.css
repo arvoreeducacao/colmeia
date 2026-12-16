@@ -112,10 +112,6 @@
   background: var(--st-agent);
 }
 
-.e-dot.muted {
-  background: var(--muted);
-}
-
 .e-dot.person {
   background: var(--person);
 }
