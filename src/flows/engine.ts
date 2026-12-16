@@ -83,7 +83,10 @@ export type KindAgent = {
   kind: FlowKind
   actions: readonly FlowAction[]
   starters?: readonly { name: string; definition: FlowDefinition }[]
+  confidential?: boolean
   subject?(request: FlowRequest): Promise<string>
+  subjectFor?(viewer: Viewer, personId: string | null): Promise<string>
+  cancelled?(request: FlowRequest): Promise<void>
 }
 
 export type StartInput = {
@@ -228,7 +231,10 @@ export class FlowEngine {
     })
   }
 
-  async startFromViewer(viewer: Viewer, input: { kind: FlowKind; text: string; personId: string | null }) {
+  async startFromViewer(
+    viewer: Viewer,
+    input: { kind: FlowKind; text: string; personId: string | null; source?: RequestSource },
+  ) {
     const text = input.text.trim()
     if (!text) throw new FlowError('invalid_input', 'the request needs a text')
     const person = input.personId ? await this.deps.core.getPerson(input.personId) : undefined
@@ -240,14 +246,18 @@ export class FlowEngine {
       time_off: 'Férias e ausências',
       offboarding: 'Desligamento',
     }
+    const agent = this.agents.get(input.kind)
+    const subjectRef = agent?.subjectFor
+      ? await agent.subjectFor(viewer, person?.id ?? null)
+      : `web:${randomUUID()}`
     return this.start({
       kind: input.kind,
-      subjectRef: `web:${randomUUID()}`,
+      subjectRef,
       personId: person?.id ?? null,
       title: person ? `${kindName[input.kind]} · ${person.name}` : kindName[input.kind],
       text,
       requestedBy: viewer.personId,
-      source: 'web',
+      source: input.source ?? 'web',
     })
   }
 
@@ -570,7 +580,7 @@ export class FlowEngine {
 
   private async setAnchor(requestId: string, definition: FlowDefinition, anchorDate: string | null) {
     await this.deps.requests.update(requestId, { anchorDate })
-    if (definition.anchor !== 'start_date') return
+    if (definition.anchor === 'request') return
     for (const step of await this.deps.requests.steps(requestId)) {
       if (finishedStep(step.status)) continue
       await this.deps.requests.updateStep(step.id, stepDates(step.definition, anchorDate))
@@ -587,6 +597,19 @@ export class FlowEngine {
 
   ofPerson(kind: FlowKind, personId: string): Promise<FlowRequest[]> {
     return this.deps.requests.ofPerson(kind, personId)
+  }
+
+  openRequests(kind: FlowKind): Promise<FlowRequest[]> {
+    return this.deps.requests.list({ kind, open: true })
+  }
+
+  async approvalsOf(requestId: string) {
+    return this.deps.flows.listApprovals(requestRef(requestId))
+  }
+
+  async definitionOfRequest(request: FlowRequest): Promise<FlowDefinition | undefined> {
+    if (!request.templateId || !request.templateVersion) return undefined
+    return (await this.deps.templates.version(request.templateId, request.templateVersion))?.definition
   }
 
   async openOfPerson(kind: FlowKind, personId: string): Promise<FlowRequest[]> {
@@ -667,6 +690,7 @@ export class FlowEngine {
       personId: request.personId,
       requestedBy: request.requestedBy,
       leaderChain: chain.map((p) => p.id),
+      confidential: this.agents.get(request.kind)?.confidential ?? false,
     }
   }
 
@@ -943,6 +967,10 @@ export class FlowEngine {
     )
     await this.noteCard(id, `Pedido cancelado: ${text}`)
     await this.closeCard(cancelled, 'canceled')
+    await this.agents
+      .get(cancelled.kind)
+      ?.cancelled?.(cancelled)
+      .catch((error: unknown) => console.error(`flow cancel hook failed for ${id}`, shortError(error)))
     return cancelled
   }
 
