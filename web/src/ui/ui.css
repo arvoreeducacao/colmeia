@@ -154,6 +154,11 @@
   font-weight: 540;
 }
 
+.e-tabs button:focus-visible {
+  outline-offset: -2px;
+  border-radius: 6px;
+}
+
 .e-help {
   position: relative;
   display: inline-flex;

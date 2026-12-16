@@ -195,17 +195,17 @@ export function OpeningsTableBones() {
         <tbody>
           {boneRows.map((row) => (
             <tr key={row}>
-              <td>
+              <td className="rc-opening-cell">
                 <i className="sk-bone rc-bone-title" />
                 <i className="sk-bone rc-bone-meta" />
               </td>
-              <td>
+              <td data-label={text.columns.manager}>
                 <span className="rc-person">
                   <i className="sk-bone sk-round" />
                   <i className="sk-bone rc-bone-name" />
                 </span>
               </td>
-              <td>
+              <td data-label={text.columns.funnel}>
                 <span className="rc-bone-funnel">
                   {funnelBones.map((bone) => (
                     <i key={bone.key} className="sk-bone" style={{ height: `${bone.height}px` }} />
@@ -213,7 +213,7 @@ export function OpeningsTableBones() {
                 </span>
                 <i className="sk-bone rc-bone-caption" />
               </td>
-              <td>
+              <td data-label={text.columns.goal}>
                 <i className="sk-bone rc-bone-goal" />
                 <span className="rc-bone-segs">
                   {goalBones.map((bone) => (
@@ -221,10 +221,10 @@ export function OpeningsTableBones() {
                   ))}
                 </span>
               </td>
-              <td>
+              <td data-label={text.columns.due}>
                 <i className="sk-bone rc-bone-due" />
               </td>
-              <td>
+              <td data-label={text.columns.now}>
                 <i className="sk-bone rc-bone-now" />
               </td>
             </tr>
@@ -232,6 +232,45 @@ export function OpeningsTableBones() {
         </tbody>
       </table>
     </div>
+  )
+}
+
+function OpeningsActions({
+  teams,
+  team,
+  disabled = false,
+  onTeamChange,
+  onRequest,
+}: {
+  teams: string[]
+  team: string | null
+  disabled?: boolean
+  onTeamChange: (team: string | null) => void
+  onRequest: () => void
+}) {
+  const teamSelectId = useId()
+  return (
+    <>
+      <Select
+        id={teamSelectId}
+        label={text.teamFilter}
+        hideLabel
+        size="sm"
+        className="rc-select"
+        disabled={disabled}
+        value={team ?? ''}
+        options={[
+          { value: '', label: text.allTeams },
+          ...teams.map((name) => ({ value: name, label: name })),
+        ]}
+        onChange={(next) => onTeamChange(next || null)}
+      />
+      <SettingsLink />
+      <Button variant="primary" size="sm" aria-haspopup="dialog" disabled={disabled} onClick={onRequest}>
+        <Plus aria-hidden="true" />
+        {messages.openingRequest.open}
+      </Button>
+    </>
   )
 }
 
@@ -244,13 +283,23 @@ export function OpeningsLoading({
 }) {
   return (
     <>
-      <PageHeader title={text.title} meta={<ExampleDataTag />} actions={<SettingsLink />} />
+      <PageHeader
+        title={text.title}
+        meta={<ExampleDataTag />}
+        actions={
+          <OpeningsActions teams={[]} team={null} disabled onTeamChange={() => {}} onRequest={() => {}} />
+        }
+      />
       <StatusTabs status={status} onChange={onStatusChange} />
       <div className="rc-kpis rc-kpis-loading" aria-hidden="true">
         {kpiSlots.map((slot) => (
           <div key={slot}>
-            <i className="sk-bone rc-kpi-label-bone" />
-            <i className="sk-bone rc-kpi-value-bone" />
+            <span className="rc-kpi-label">
+              <i className="sk-bone rc-kpi-label-bone" />
+            </span>
+            <span className="rc-kpi-value">
+              <i className="sk-bone rc-kpi-value-bone" />
+            </span>
           </div>
         ))}
       </div>
@@ -280,7 +329,6 @@ export function OpeningsView({
   onTeamChange: (team: string | null) => void
   onRequested?: () => void
 }) {
-  const teamSelectId = useId()
   const [requesting, setRequesting] = useState(false)
   const closeRequest = useCallback(() => setRequesting(false), [])
   const teams = teamsOf(list.openings)
@@ -294,26 +342,12 @@ export function OpeningsView({
         title={text.title}
         meta={<ExampleDataTag />}
         actions={
-          <>
-            <Select
-              id={teamSelectId}
-              label={text.teamFilter}
-              hideLabel
-              size="sm"
-              className="rc-select"
-              value={team ?? ''}
-              options={[
-                { value: '', label: text.allTeams },
-                ...teams.map((name) => ({ value: name, label: name })),
-              ]}
-              onChange={(next) => onTeamChange(next || null)}
-            />
-            <SettingsLink />
-            <Button variant="primary" size="sm" aria-haspopup="dialog" onClick={() => setRequesting(true)}>
-              <Plus aria-hidden="true" />
-              {messages.openingRequest.open}
-            </Button>
-          </>
+          <OpeningsActions
+            teams={teams}
+            team={team}
+            onTeamChange={onTeamChange}
+            onRequest={() => setRequesting(true)}
+          />
         }
       />
       <OpeningRequestSheet open={requesting} onClose={closeRequest} onSent={onRequested} />
