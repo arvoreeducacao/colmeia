@@ -1,11 +1,12 @@
 import { CaretRight, LockSimple } from '@phosphor-icons/react'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { useResource } from '../../api/use-resource.js'
 import { formatCalendarDate, interpolate, plural } from '../../i18n/format.js'
 import { useSession } from '../../session/session-context.js'
 import { pageTitle } from '../../shell/page-header.js'
 import { Button, ButtonLink } from '../../ui/button.js'
+import { ConfirmPopover } from '../../ui/confirm-popover.js'
 import { EmptyState } from '../../ui/empty-state.js'
 import { HelpTip } from '../../ui/help-tip.js'
 import { ResourceView } from '../../ui/resource-view.js'
@@ -51,35 +52,19 @@ function SurveyActions({
 }) {
   const navigate = useNavigate()
   const [asking, setAsking] = useState<Asking | null>(null)
-  const [returnTo, setReturnTo] = useState<Asking | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const box = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    const target = asking
-      ? box.current?.querySelector<HTMLElement>(
-          asking === 'remove' ? '[data-focus="back"]' : '[data-focus="confirm"]',
-        )
-      : returnTo
-        ? box.current?.querySelector<HTMLElement>(`[data-action="${returnTo}"]`)
-        : null
-    target?.focus()
-  }, [asking, returnTo])
-  const ask = (action: Asking) => {
-    setReturnTo(action)
-    setAsking(action)
-  }
   if (!survey.canEdit && !survey.canOpen && !survey.canClose) return null
-  const run = async () => {
+  const run = async (action: Asking) => {
     setBusy(true)
     setError(null)
     try {
-      if (asking === 'remove') {
+      if (action === 'remove') {
         await deleteSurvey(survey.id)
         navigate('/climate')
         return
       }
-      onChanged(await (asking === 'open' ? openSurvey(survey.id) : closeSurvey(survey.id)))
+      onChanged(await (action === 'open' ? openSurvey(survey.id) : closeSurvey(survey.id)))
       setAsking(null)
     } catch (caught) {
       setError(actionError(caught))
@@ -87,65 +72,40 @@ function SurveyActions({
       setBusy(false)
     }
   }
-  if (asking) {
-    const title = { open: text.openConfirm, close: text.closeConfirm, remove: text.removeConfirm }[asking]
-    const detail = {
+  const confirm = (action: Asking) => ({
+    open: asking === action,
+    onOpenChange: (next: boolean) => {
+      setError(null)
+      setAsking(next ? action : null)
+    },
+    title: { open: text.openConfirm, close: text.closeConfirm, remove: text.removeConfirm }[action],
+    text: {
       open: interpolate(text.openText, { date: formatCalendarDate(survey.opensOn, 'long') }),
       close: text.closeText,
       remove: text.removeText,
-    }[asking]
-    return (
-      <div
-        ref={box}
-        className="cl-confirm"
-        role="alertdialog"
-        aria-labelledby="cl-confirm-title"
-        aria-describedby="cl-confirm-text"
-        onKeyDown={(event) => {
-          if (event.key === 'Escape' && !busy) setAsking(null)
-        }}
-      >
-        <b id="cl-confirm-title">{title}</b>
-        <p id="cl-confirm-text" className="e-muted">
-          {detail}
-        </p>
-        {error ? (
-          <p className="e-field-error" role="alert">
-            {error}
-          </p>
-        ) : null}
-        <div className="cl-actions">
-          <Button variant="primary" data-focus="confirm" disabled={busy} onClick={run}>
-            {busy
-              ? text.working
-              : { open: text.openYes, close: text.closeYes, remove: text.removeYes }[asking]}
-          </Button>
-          <Button data-focus="back" disabled={busy} onClick={() => setAsking(null)}>
-            {text.back}
-          </Button>
-        </div>
-      </div>
-    )
-  }
+    }[action],
+    confirmLabel: busy
+      ? text.working
+      : { open: text.openYes, close: text.closeYes, remove: text.removeYes }[action],
+    cancelLabel: text.back,
+    busy,
+    error: asking === action ? error : null,
+    focus: action === 'remove' ? ('cancel' as const) : ('confirm' as const),
+    onConfirm: () => void run(action),
+  })
   return (
-    <div ref={box} className="cl-actions">
+    <div className="cl-actions">
       {survey.canEdit ? (
         <>
-          <Button variant="quiet" data-action="remove" onClick={() => ask('remove')}>
-            {text.remove}
-          </Button>
+          <ConfirmPopover {...confirm('remove')} trigger={<Button variant="quiet">{text.remove}</Button>} />
           <ButtonLink to={`/climate/surveys/${survey.id}/edit`}>{text.edit}</ButtonLink>
         </>
       ) : null}
       {survey.canOpen ? (
-        <Button variant="primary" data-action="open" onClick={() => ask('open')}>
-          {text.open}
-        </Button>
+        <ConfirmPopover {...confirm('open')} trigger={<Button variant="primary">{text.open}</Button>} />
       ) : null}
       {survey.canClose ? (
-        <Button data-action="close" onClick={() => ask('close')}>
-          {text.close}
-        </Button>
+        <ConfirmPopover {...confirm('close')} trigger={<Button>{text.close}</Button>} />
       ) : null}
     </div>
   )

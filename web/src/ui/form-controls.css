@@ -942,3 +942,29 @@
 .e-step-content {
   margin-top: 10px;
 }
+
+.e-confirm {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: min(360px, calc(100vw - 16px));
+  padding: 12px 14px;
+}
+
+.e-confirm b {
+  font-weight: 560;
+  font-size: 13px;
+}
+
+.e-confirm p {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+.e-confirm-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 6px;
+}

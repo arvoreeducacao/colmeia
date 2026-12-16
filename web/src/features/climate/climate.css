@@ -268,23 +268,6 @@
   max-width: 260px;
 }
 
-.cl-confirm {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  max-width: 460px;
-  padding: 12px 14px;
-  border: 1px solid var(--line);
-  border-radius: var(--r-card);
-  background: var(--card);
-}
-
-.cl-confirm p {
-  margin: 0;
-  font-size: 12.5px;
-  line-height: 1.45;
-}
-
 .cl-survey {
   display: flex;
   flex-direction: column;
