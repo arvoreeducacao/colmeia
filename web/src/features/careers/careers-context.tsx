@@ -23,11 +23,13 @@ export function PublicFrame({
   companyName,
   example,
   aside,
+  loading = false,
   children,
 }: {
   companyName: string | null
   example: boolean
   aside?: ReactNode
+  loading?: boolean
   children: ReactNode
 }) {
   return (
@@ -35,6 +37,7 @@ export function PublicFrame({
       <header className="cp-top">
         <Link to="/careers" className="cp-brand">
           {companyName ? <b>{companyName}</b> : null}
+          {!companyName && loading ? <i className="sk-bone cp-brand-bone" aria-hidden="true" /> : null}
           <span className="cp-tagline">{messages.tagline}</span>
         </Link>
         {example ? <span className="e-chip">{messages.exampleData}</span> : null}
