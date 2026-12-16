@@ -8,6 +8,8 @@ import {
   anchoredScroll,
   clampZoom,
   fitInside,
+  settleMs,
+  zoomAt,
   fitZoom,
   maxZoom,
   minZoom,
@@ -58,6 +60,14 @@ describe('plan zoom steps', () => {
     expect(fitInside(100, 1000)).toBe(minZoom)
     expect(fitInside(400, 0)).toBe(fitZoom)
     expect(fitInside(0, 400)).toBe(fitZoom)
+  })
+
+  it('eases back to the fitted zoom in 300 ms', () => {
+    expect(settleMs).toBe(300)
+    expect(zoomAt(2, 1, 0)).toBe(2)
+    expect(zoomAt(2, 1, 1)).toBe(1)
+    expect(zoomAt(2, 1, 0.5)).toBeLessThan(1.5)
+    expect(zoomAt(2, 1, 3)).toBe(1)
   })
 
   it('shows the zoom as a percentage', () => {

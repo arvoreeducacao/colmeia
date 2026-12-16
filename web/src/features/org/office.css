@@ -34,6 +34,8 @@
   border-radius: 12px;
   background: var(--card);
   padding: 10px 10px 56px;
+  display: flex;
+  flex-direction: column;
 }
 
 .office-plan:focus-visible {
@@ -42,7 +44,8 @@
 }
 
 .plan-zoom {
-  margin: 0 auto;
+  flex: none;
+  margin: auto;
 }
 
 .plan {

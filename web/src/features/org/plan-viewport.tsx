@@ -47,6 +47,22 @@ export function anchoredScroll(scroll: number, anchor: number, ratio: number): n
   return Math.max(0, (scroll + anchor) * ratio - anchor)
 }
 
+export const settleMs = 300
+
+export function easeOut(t: number): number {
+  return 1 - (1 - t) ** 3
+}
+
+export function zoomAt(from: number, to: number, t: number): number {
+  return Math.round((from + (to - from) * easeOut(Math.min(1, Math.max(0, t)))) * 100) / 100
+}
+
+function reducedMotion(): boolean {
+  return (
+    typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true
+  )
+}
+
 export function zoomPercent(zoom: number): string {
   return interpolate(text.level, { percent: String(Math.round(zoom * 100)) })
 }
@@ -105,6 +121,27 @@ export function PlanViewport({
     current.current = next
     setZoom(next)
   }, [])
+
+  const settle = useRef(0)
+  useEffect(() => () => cancelAnimationFrame(settle.current), [])
+  const settleTo = useCallback(
+    (target: number) => {
+      cancelAnimationFrame(settle.current)
+      const from = current.current
+      if (from === target || reducedMotion()) {
+        zoomTo(target)
+        return
+      }
+      const start = performance.now()
+      const step = (now: number) => {
+        const t = (now - start) / settleMs
+        zoomTo(t >= 1 ? target : zoomAt(from, target, t))
+        if (t < 1) settle.current = requestAnimationFrame(step)
+      }
+      settle.current = requestAnimationFrame(step)
+    },
+    [zoomTo],
+  )
 
   useLayoutEffect(() => {
     const element = scroller.current
@@ -216,7 +253,7 @@ export function PlanViewport({
     if (event.target !== event.currentTarget || event.ctrlKey || event.metaKey || event.altKey) return
     if (event.key === '+' || event.key === '=') zoomTo(stepZoom(current.current, 1))
     else if (event.key === '-') zoomTo(stepZoom(current.current, -1))
-    else if (event.key === '0') zoomTo(fit)
+    else if (event.key === '0') settleTo(fit)
     else return
     event.preventDefault()
   }
@@ -278,7 +315,7 @@ export function PlanViewport({
           aria-label={text.fit}
           title={text.fit}
           disabled={zoom === fit}
-          onClick={() => zoomTo(fit)}
+          onClick={() => settleTo(fit)}
         >
           <ArrowsOutLineHorizontal aria-hidden="true" />
         </button>
