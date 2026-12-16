@@ -76,6 +76,14 @@ export const messages = {
       skip: 'Deixar para o time de Gente',
       skipAnswer: 'Fica para o time de Gente decidir',
     },
+    examples: {
+      label: 'Comece por um exemplo',
+      items: [
+        'Mais um SDR júnior no time comercial, começando em janeiro.',
+        'Uma pessoa desenvolvedora pleno para o time de produto, em trabalho híbrido.',
+        'Substituir quem sai do atendimento em março, mesmo cargo e mesmo turno.',
+      ],
+    },
     draft: {
       label: 'Rascunho da IA',
       complete: 'Rascunho da IA, completo',
@@ -94,6 +102,8 @@ export const messages = {
       missing: 'Falta responder',
       fromRequest: 'do pedido',
       yours: 'sua resposta',
+      suggested: 'a IA sugeriu',
+      fromProcess: 'do processo',
       approver: 'Quem aprova: time de Gente',
       onsiteDays: { zero: 'sem dia fixo', one: '1 dia no escritório', other: '{count} dias no escritório' },
     },

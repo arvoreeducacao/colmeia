@@ -97,6 +97,13 @@ export function extraQuestions(
   return opening.questions.filter((question) => !covered.has((question.field ?? '').toLowerCase()))
 }
 
+export function answeredFor(opening: RequestedOpening, label: string): boolean {
+  const question = opening.questions.find(
+    (candidate) => (candidate.field ?? '').toLowerCase() === label.toLowerCase(),
+  )
+  return question ? opening.answers.some((answer) => answer.questionId === question.id) : false
+}
+
 type Work = {
   label: string
   doneLabel: string
@@ -106,6 +113,23 @@ type Work = {
 }
 
 type Phase = 'compose' | 'reading' | 'asking' | 'answering' | 'drafting' | 'revealing' | 'ready'
+
+export function Examples({ onPick }: { onPick: (example: string) => void }) {
+  return (
+    <div className="orq-examples">
+      <p className="orq-examples-label">{text.examples.label}</p>
+      <ul className="orq-examples-list">
+        {text.examples.items.map((item) => (
+          <li key={item}>
+            <button type="button" className="orq-example" onClick={() => onPick(item)}>
+              {item}
+            </button>
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
+}
 
 function Missing({ asking }: { asking: boolean }) {
   return <span className={`orq-missing${asking ? ' is-asking' : ''}`}>{text.draft.missing}</span>
@@ -151,6 +175,8 @@ export function DraftCard({
   const title = draft.title ?? opening?.title ?? null
   const teamName = draft.teamName !== undefined ? draft.teamName : (opening?.teamName ?? null)
   const known = opening !== null || draft.title !== undefined
+  const sourceOf = (label: string) =>
+    opening && answeredFor(opening, label) ? text.draft.yours : text.draft.suggested
   const draftRows = [
     ...(draft.workplace
       ? [{ key: 'workplace', label: text.draft.workplace, value: workplaceOf(draft.workplace) }]
@@ -161,7 +187,7 @@ export function DraftCard({
     ...(draft.pay !== undefined
       ? [{ key: 'pay', label: text.draft.pay, value: draft.pay ? formatPay(draft.pay) : text.draft.payOpen }]
       : []),
-  ]
+  ].map((row) => ({ ...row, source: sourceOf(row.label) }))
   const complete = Boolean(opening?.draft)
   return (
     <article
@@ -213,7 +239,7 @@ export function DraftCard({
           )}
         </Row>
         {draftRows.map((row) => (
-          <Row key={row.key} label={row.label} className="e-enter">
+          <Row key={row.key} label={row.label} source={row.source} className="e-enter">
             {row.value}
           </Row>
         ))}
@@ -245,7 +271,10 @@ export function DraftCard({
               )
             })
           : null}
-        <Row label={text.draft.stages}>
+        <Row
+          label={text.draft.stages}
+          source={opening && opening.stages.length > 0 ? text.draft.fromProcess : null}
+        >
           {opening && opening.stages.length > 0 ? (
             <span className="orq-stages e-enter">
               {opening.stages.map((stage) =>
@@ -560,6 +589,7 @@ export function OpeningRequestPage() {
             locked={sent}
             autoFocus
           />
+          {!sent && value.trim() === '' ? <Examples onPick={setValue} /> : null}
           <p className={failure ? 'orq-error' : 'e-visually-hidden'} role="status">
             {failure ? text.failed[failure] : ''}
           </p>

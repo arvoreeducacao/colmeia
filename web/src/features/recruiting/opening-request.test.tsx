@@ -5,6 +5,7 @@ import { ApiError } from '../../api/fetch-json.js'
 import { createMockRecruitingClient, exampleRequestedOpening } from './api/mock.js'
 import type { RequestedOpening } from './api/schemas.js'
 import {
+  answeredFor,
   answerOf,
   DraftCard,
   draftSteps,
@@ -134,6 +135,22 @@ describe('draft card', () => {
     expect(card({ opening: halfway, pieces: { ...draft } })).toContain('Sobre a vaga')
   })
 
+  it('says where each value came from: the request, the person, the process or the AI', () => {
+    const html = card({ opening: drafted })
+    expect(html).toMatch(
+      /Onde trabalha<\/dt><dd class="orq-value">[^<]*<\/dd><dd class="orq-source">sua resposta<\/dd>/,
+    )
+    expect(html).toMatch(
+      /Contrato<\/dt><dd class="orq-value">CLT<\/dd><dd class="orq-source">a IA sugeriu<\/dd>/,
+    )
+    expect(html).toMatch(
+      /Faixa<\/dt><dd class="orq-value">[^<]*<\/dd><dd class="orq-source">a IA sugeriu<\/dd>/,
+    )
+    expect(html).toMatch(/Etapas<\/dt>[\s\S]*?<dd class="orq-source">do processo<\/dd>/)
+    expect(answeredFor(drafted, 'Onde trabalha')).toBe(true)
+    expect(answeredFor(asking, 'Onde trabalha')).toBe(false)
+  })
+
   it('shows the whole draft once it lands and becomes the person’s once sent', () => {
     const all = card({ opening: drafted, sent: true })
     expect(all).toContain('R$ 3.900 a 4.700 + comissão')
@@ -192,6 +209,10 @@ describe('request page', () => {
       /<div class="orq-empty"><svg class="e-ai-mark is-lg"[\s\S]*?<\/svg><p>A vaga aparece aqui, campo a campo/,
     )
     expect(html).not.toContain('orq-draft')
+    expect(html).toContain('Comece por um exemplo')
+    expect(html).toContain(
+      '<button type="button" class="orq-example">Mais um SDR júnior no time comercial, começando em janeiro.</button>',
+    )
   })
 
   it('ends with the way to the opening and to ask for another one', () => {
