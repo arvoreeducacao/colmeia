@@ -11,6 +11,7 @@ export type OutboundMessage = {
   template?: MessageTemplate
   senderId?: string | null
   thread?: string | null
+  headers?: { name: string; value: string }[]
 }
 
 export class ChannelUnavailableError extends Error {

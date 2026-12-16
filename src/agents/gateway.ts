@@ -19,6 +19,7 @@ export type ModelCall<T> = {
   schema: z.ZodType<T>
   effort?: Effort
   maxTokens?: number
+  webSearches?: number
 }
 
 export type ChatTurn = { role: 'user' | 'assistant'; content: string }
@@ -85,6 +86,13 @@ export function createModelGateway(
     system: call.system,
     messages: [{ role: 'user' as const, content: userContent(call) }],
     output_config: { effort: call.effort ?? 'medium', format: zodOutputFormat(call.schema) },
+    ...(call.webSearches
+      ? {
+          tools: [
+            { type: 'web_search_20250305' as const, name: 'web_search' as const, max_uses: call.webSearches },
+          ],
+        }
+      : {}),
   })
   return {
     async generate<T>(call: ModelCall<T>): Promise<T> {
@@ -154,10 +162,9 @@ function finish<T>(
   if (response.stop_reason === 'max_tokens') {
     throw new ModelGatewayError('truncated', `${call.feature}: the answer hit the token limit`)
   }
-  const text = response.content
-    .flatMap((block) => (block.type === 'text' && block.text ? [block.text] : []))
-    .join('')
-  const parsed = call.schema.safeParse(parseJson(text))
+  const texts = response.content.flatMap((block) => (block.type === 'text' && block.text ? [block.text] : []))
+  const whole = parseJson(texts.join(''))
+  const parsed = call.schema.safeParse(whole === undefined ? parseJson(texts.at(-1) ?? '') : whole)
   if (!parsed.success) {
     throw new ModelGatewayError('invalid_output', `${call.feature}: the answer does not match the schema`)
   }

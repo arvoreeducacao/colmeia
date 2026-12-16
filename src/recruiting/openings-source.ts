@@ -32,7 +32,7 @@ export function createRecruitingOpeningsSource(
   return {
     async listPublished() {
       const openings = await store.listOpenings({ status: 'open' })
-      const published = await Promise.all(openings.map(toPublished))
+      const published = await Promise.all(openings.filter((opening) => opening.listed).map(toPublished))
       return published.filter((opening): opening is PublishedOpening => opening !== undefined)
     },
     async getPublished(slug) {

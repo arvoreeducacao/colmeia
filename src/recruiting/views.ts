@@ -9,6 +9,9 @@ import { isUndoable } from './funnel.js'
 import type { OpeningRequest } from './requests.js'
 import type { RecruitingServices } from './services.js'
 import { formatLocal } from './slots.js'
+import type { SourcingService } from './sourcing/service.js'
+import type { ProspectStore } from './sourcing/store.js'
+import type { Prospect } from './sourcing/types.js'
 import type { RecruitingStore, StageCount } from './store.js'
 import type { Application, ApplicationEvent, Opening, OpeningStatus, TrialStatus } from './types.js'
 
@@ -108,6 +111,9 @@ const awaitsScreening = (opening: Opening, application: Application) =>
   application.stage === opening.stages[0]?.key
 
 function activityKind(event: ApplicationEvent): ActivityKind {
+  if (event.type === 'sourcing_found') return 'search'
+  if (event.type === 'sourcing_contacted' || event.type === 'sourcing_reply' || event.type === 'sourced')
+    return 'message'
   if (event.type === 'screened' && event.data.passed === null) return 'other'
   if (event.type === 'screened')
     return event.data.passed === false && !('score' in event.data) ? 'filter' : 'grade'
@@ -117,11 +123,86 @@ function activityKind(event: ApplicationEvent): ActivityKind {
   return 'other'
 }
 
+const replyLines: Partial<Record<Prospect['status'], string>> = {
+  interested: 'topou e recebeu o link da inscrição',
+  declined: 'respondeu que não é o momento',
+  applied: 'se inscreveu pelo link',
+  contacted: 'respondeu o e-mail com uma pergunta',
+}
+
+function dayKey(at: string, offsetMinutes: number): string {
+  return new Date(Date.parse(at) + offsetMinutes * 60_000).toISOString().slice(0, 10)
+}
+
+export function sourcingActivity(
+  openingId: string,
+  prospects: readonly Prospect[],
+  offsetMinutes: number,
+): ApplicationEvent[] {
+  const groups = new Map<string, { type: string; at: string; count: number }>()
+  const bump = (key: string, type: string, at: string) => {
+    const group = groups.get(key) ?? { type, at, count: 0 }
+    group.count++
+    if (at > group.at) group.at = at
+    groups.set(key, group)
+  }
+  for (const prospect of prospects) {
+    if (prospect.foundVia === 'web_search') {
+      bump(`found:${dayKey(prospect.createdAt, offsetMinutes)}`, 'sourcing_found', prospect.createdAt)
+    }
+    if (prospect.contactedAt && prospect.thread) {
+      bump(
+        `contacted:${dayKey(prospect.contactedAt, offsetMinutes)}`,
+        'sourcing_contacted',
+        prospect.contactedAt,
+      )
+    }
+  }
+  const grouped = [...groups.entries()].map(([key, group]) => ({
+    id: decisionId(`activity:${openingId}:${key}`),
+    applicationId: '',
+    type: group.type,
+    actorId: null,
+    summary:
+      group.type === 'sourcing_found'
+        ? plural(
+            group.count,
+            'Achou 1 pessoa com o perfil da vaga',
+            `Achou ${group.count} pessoas com o perfil da vaga`,
+          )
+        : plural(
+            group.count,
+            'Mandou o primeiro e-mail para 1 pessoa',
+            `Mandou o primeiro e-mail para ${group.count} pessoas`,
+          ),
+    data: {},
+    occurredAt: group.at,
+  }))
+  const replies = prospects.flatMap((prospect) => {
+    const line = replyLines[prospect.status]
+    if (!prospect.repliedAt || !line || prospect.status === 'applied') return []
+    return [
+      {
+        id: decisionId(`activity:${openingId}:reply:${prospect.id}`),
+        applicationId: '',
+        type: 'sourcing_reply',
+        actorId: null,
+        summary: `${firstName(prospect.name)} ${line}`,
+        data: {},
+        occurredAt: prospect.repliedAt,
+      },
+    ]
+  })
+  return [...grouped, ...replies]
+}
+
 export class RecruitingViews {
   constructor(
     private readonly services: RecruitingServices,
     private readonly store: RecruitingStore,
     private readonly core: CoreStore,
+    private readonly prospects?: ProspectStore,
+    private readonly sourcing?: SourcingService | null,
   ) {}
 
   private get ctx() {
@@ -170,6 +251,7 @@ export class RecruitingViews {
     subject: Subject,
     counts: StageCount[],
     pendingFeedback: number,
+    prospectsWaiting = 0,
   ): { kind: 'waiting_on_you' | 'agent'; summary: string } | null {
     if (opening.status === 'intake') {
       const open = opening.intake.questions.length - opening.intake.answers.length
@@ -195,6 +277,16 @@ export class RecruitingViews {
           pendingFeedback,
           '1 devolutiva espera seu ok',
           `${pendingFeedback} devolutivas esperam seu ok`,
+        ),
+      }
+    }
+    if (isPeopleTeam(viewer) && prospectsWaiting > 0) {
+      return {
+        kind: 'waiting_on_you',
+        summary: plural(
+          prospectsWaiting,
+          '1 pessoa achada pela IA espera seu ok',
+          `${prospectsWaiting} pessoas achadas pela IA esperam seu ok`,
         ),
       }
     }
@@ -227,11 +319,12 @@ export class RecruitingViews {
     const offset = this.ctx.hours.utcOffsetMinutes * 60_000
     const local = new Date(now.getTime() + offset)
     const monthStart = new Date(Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), 1) - offset)
-    const [counts, pending, names, applicationsThisMonth] = await Promise.all([
+    const [counts, pending, names, applicationsThisMonth, prospectCounts] = await Promise.all([
       this.store.stageCounts(selected.map((opening) => opening.id)),
       this.store.pendingFeedbackCounts(selected.map((opening) => opening.id)),
       this.people(selected.map((opening) => opening.hiringManagerId)),
       this.store.countApplicationsSince(ids, monthStart),
+      this.prospects?.counts(selected.map((opening) => opening.id)) ?? new Map(),
     ])
     const tally = { open: 0, draft: 0, closed: 0 }
     for (const opening of all) tally[viewStatusOf(opening.status)]++
@@ -260,7 +353,14 @@ export class RecruitingViews {
             stageName: opening.stages[goalIndex]?.name ?? '',
           },
           dueDate: null,
-          now: this.nowOf(viewer, opening, subject, stageCounts, pending.get(opening.id) ?? 0),
+          now: this.nowOf(
+            viewer,
+            opening,
+            subject,
+            stageCounts,
+            pending.get(opening.id) ?? 0,
+            prospectCounts.get(opening.id)?.found ?? 0,
+          ),
         }
       }),
     )
@@ -277,6 +377,10 @@ export class RecruitingViews {
     pendingFeedback: number,
     awaiting: (Application & { candidate: { name: string } })[],
     waitingFeedback: (Application & { candidate: { name: string } })[] = [],
+    batch: { prospects: Prospect[]; preview: { to: string; body: string } | null } = {
+      prospects: [],
+      preview: null,
+    },
   ) {
     const decisions: {
       id: string
@@ -332,6 +436,26 @@ export class RecruitingViews {
         ],
       })
     }
+    if (opening.status === 'open' && isPeopleTeam(viewer) && batch.prospects.length > 0) {
+      const count = batch.prospects.length
+      decisions.push({
+        id: decisionId(`sourcing:${opening.id}`),
+        title: plural(count, 'Abordar 1 pessoa que a IA achou', `Abordar ${count} pessoas que a IA achou`),
+        detail:
+          'Elas não se inscreveram. A IA escreveu um e-mail para cada uma, com onde achou o contato e o link para não receber mais. Sai do seu Gmail.',
+        people: batch.prospects.map((prospect) => ({ name: prospect.name })),
+        preview: batch.preview
+          ? { to: batch.preview.to, body: batch.preview.body, more: count - 1, channel: 'email' }
+          : undefined,
+        options: [
+          {
+            id: 'send',
+            label: plural(count, 'Mandar o e-mail', `Mandar os ${count} e-mails`),
+            primary: true,
+          },
+        ],
+      })
+    }
     if (opening.status === 'open' && isPeopleTeam(viewer)) {
       const next = this.ctx.stageAfterScreening(opening)
       for (const application of awaiting) {
@@ -353,14 +477,16 @@ export class RecruitingViews {
 
   async detail(viewer: Viewer, id: string) {
     const opening = await this.ctx.requireOpening(viewer, id)
-    const [{ manager, partner }, counts, pending, sent, applications, events] = await Promise.all([
+    const [{ manager, partner }, counts, pending, sent, applications, events, prospects] = await Promise.all([
       this.cast(opening),
       this.store.stageCounts([id]),
       this.store.pendingFeedbackCounts([id]),
       this.store.sentFeedbackCounts([id]),
       this.store.listApplications({ openingId: id }),
       this.store.listOpeningEvents(id, { byAgent: true, limit: 40 }),
+      this.prospects?.list({ openingId: id }) ?? Promise.resolve([] as Prospect[]),
     ])
+    const batch = await this.batchOf(viewer, opening, prospects)
     const requests = await this.requestViews(
       (await this.services.requests.list(id)).slice(-REQUESTS_SHOWN).reverse(),
     )
@@ -416,8 +542,10 @@ export class RecruitingViews {
         pendingFeedback,
         applications.filter((application) => awaitsScreening(opening, application)),
         applications.filter((application) => application.feedbackStatus === 'pending'),
+        batch,
       ),
-      activity: events
+      activity: [...sourcingActivity(opening.id, prospects, this.ctx.hours.utcOffsetMinutes), ...events]
+        .sort((a, b) => b.occurredAt.localeCompare(a.occurredAt))
         .filter((event) => event.type !== 'applied')
         .map((event) => {
           const application = byId.get(event.applicationId)
@@ -648,8 +776,34 @@ export class RecruitingViews {
     }
   }
 
+  private async batchOf(viewer: Viewer, opening: Opening, prospects: Prospect[]) {
+    const waiting = prospects.filter((prospect) => prospect.status === 'found' && prospect.hasEmail)
+    if (!this.sourcing || waiting.length === 0 || !isPeopleTeam(viewer) || opening.status !== 'open') {
+      return { prospects: [], preview: null }
+    }
+    const first = waiting[0] as Prospect
+    const text = (await this.sourcing.previews([first], viewerReader(viewer, 'outreach_review'))).get(
+      first.id,
+    )
+    const message = text ? await this.sourcing.compose(opening, first, text) : null
+    return {
+      prospects: waiting,
+      preview: message ? { to: first.name, body: `${message.subject}\n\n${message.body}` } : null,
+    }
+  }
+
   async decide(viewer: Viewer, id: string, optionId: string): Promise<void> {
     for (const opening of await this.ctx.visibleOpenings(viewer)) {
+      if (this.sourcing && decisionId(`sourcing:${opening.id}`) === id) {
+        if (optionId !== 'send') throw new RecruitingError('invalid_input', 'unknown option')
+        const waiting = (await this.prospects?.list({ openingId: opening.id, statuses: ['found'] })) ?? []
+        await this.sourcing.approve(
+          viewer,
+          opening.id,
+          waiting.filter((prospect) => prospect.hasEmail).map((prospect) => prospect.id),
+        )
+        return
+      }
       if (opening.status === 'intake') {
         const question = opening.intake.questions.find(
           (q) => decisionId(`intake:${opening.id}:${q.id}`) === id,

@@ -25,6 +25,7 @@ export function mimeMessage(from: string, message: OutboundMessage): string {
     `From: ${from}`,
     `To: ${message.to}`,
     `Subject: ${encodeHeader(message.subject ?? '')}`,
+    ...(message.headers ?? []).map((header) => `${header.name}: ${header.value.replace(/[\r\n]/g, '')}`),
     'MIME-Version: 1.0',
     'Content-Type: text/plain; charset=UTF-8',
     'Content-Transfer-Encoding: base64',

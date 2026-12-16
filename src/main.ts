@@ -112,8 +112,10 @@ const recruiting = createRecruitingModule({
     : null,
   whatsapp,
   mailbox,
+  sourcing: config.sessionSecret ? { baseUrl: config.baseUrl, secret: config.sessionSecret } : null,
 })
 if (gatewayConfig) {
+  backgroundLoops.push(() => recruiting.startSourcing())
   backgroundLoops.push(() => recruiting.startScreening())
   backgroundLoops.push(() => recruiting.startRequests())
   if (mailbox) backgroundLoops.push(() => recruiting.startReplies())

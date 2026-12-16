@@ -49,7 +49,7 @@ const errorStatus: Record<RecruitingError['code'], ContentfulStatusCode> = {
   unprocessable: 422,
 }
 
-function handleError(error: unknown) {
+export function handleError(error: unknown) {
   if (error instanceof RecruitingError)
     return { status: errorStatus[error.code], body: { error: error.code } }
   if (

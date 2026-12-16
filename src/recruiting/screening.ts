@@ -18,7 +18,10 @@ import {
   screeningResultSchema,
 } from './types.js'
 
-export type ScreeningHooks = { onPassed?: (loaded: LoadedApplication) => Promise<void> }
+export type ScreeningHooks = {
+  onPassed?: (loaded: LoadedApplication) => Promise<void>
+  onApplied?: (openingId: string, email: string, applicationId: string) => Promise<void>
+}
 
 const decimal = (value: number) => String(value).replace('.', ',')
 
@@ -63,6 +66,9 @@ export class ScreeningService {
       `Inscrição com a prova de IA respondida (${input.source})`,
       { source: input.source },
     )
+    await this.hooks
+      .onApplied?.(opening.id, input.email, application.id)
+      .catch(logFailure('applied hook', application.id))
     return application
   }
 
@@ -111,7 +117,12 @@ export class ScreeningService {
         agent: AGENT,
         action: 'screening',
         subjectRef: `application:${application.id}`,
-        recordedInput: { applicationId: application.id, openingId: opening.id, minScore, retried: !!correction },
+        recordedInput: {
+          applicationId: application.id,
+          openingId: opening.id,
+          minScore,
+          retried: !!correction,
+        },
         call: {
           feature: 'recruiting.screening',
           system: screeningSystem(),
