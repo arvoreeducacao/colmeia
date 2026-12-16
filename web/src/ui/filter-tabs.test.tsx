@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { FilterTabs } from './filter-tabs.js'
@@ -23,5 +25,12 @@ describe('FilterTabs', () => {
     )
     expect(html.match(/class="sk-bone e-choice-count-bone" aria-hidden="true"/g)).toHaveLength(2)
     expect(html).not.toContain('<b class="e-num">')
+  })
+
+  it('keeps the bone the width of a short number, above the full-width skeleton bone that loads later', () => {
+    const css = readFileSync(join(import.meta.dirname, 'ui.css'), 'utf8')
+    const start = css.indexOf('\n.sk-bone.e-choice-count-bone {')
+    expect(start).toBeGreaterThan(-1)
+    expect(css.slice(start, css.indexOf('}', start))).toContain('width: 18px;')
   })
 })
