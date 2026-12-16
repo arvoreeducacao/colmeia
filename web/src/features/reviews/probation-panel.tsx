@@ -1,6 +1,7 @@
 import { useId, useState } from 'react'
 import type { Resource } from '../../api/use-resource.js'
 import { formatCalendarDate, interpolate, plural } from '../../i18n/format.js'
+import { AiMark } from '../../ui/ai.js'
 import { useAutoGrow } from '../../ui/auto-grow.js'
 import { Button } from '../../ui/button.js'
 import { Chip } from '../../ui/chip.js'
@@ -100,13 +101,19 @@ function ReadingNotes({ checkpoint }: { checkpoint: Checkpoint }) {
   }
   return (
     <dl className="pb-notes">
-      <div>
-        <dt>{text.summary}</dt>
+      <div className="pb-ai">
+        <dt>
+          <AiMark />
+          {text.summary}
+        </dt>
         <dd>{reading.summary}</dd>
       </div>
       {reading.risk && reading.riskReason ? (
-        <div>
-          <dt>{text.riskReason}</dt>
+        <div className="pb-ai">
+          <dt>
+            <AiMark />
+            {text.riskReason}
+          </dt>
           <dd>{reading.riskReason}</dd>
         </div>
       ) : null}
@@ -281,11 +288,7 @@ function DecisionBox({
       </div>
       {suggestion ? (
         <p className="pb-suggestion">
-          <span className="pb-swarm" aria-hidden="true">
-            <i />
-            <i />
-            <i />
-          </span>
+          <AiMark />
           <span>
             <span className="e-visually-hidden">{text.suggestion}: </span>
             {suggestion}

@@ -117,7 +117,7 @@ export function SurveyList({
 }) {
   if (surveys.length === 0) {
     const empty = leader ? text.leaderEmpty : text.empty
-    return <EmptyState icon={Thermometer} title={empty.title} text={empty.text} />
+    return <EmptyState look="card" icon={Thermometer} title={empty.title} text={empty.text} />
   }
   return (
     <div className="cl-groups">
@@ -125,6 +125,9 @@ export function SurveyList({
         <section key={group.status} aria-labelledby={`cl-group-${group.status}`}>
           <h2 className="cl-group-h" id={`cl-group-${group.status}`}>
             {text.groups[group.status]}
+            {group.status === 'draft' ? null : (
+              <HelpTip label={text.groups[group.status]} text={text.answeredHelp} />
+            )}
           </h2>
           <ul className={group.status === 'open' ? 'cl-open-list' : 'cl-list'}>
             {group.surveys.map((survey) =>

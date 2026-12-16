@@ -4,6 +4,7 @@ import { Link } from 'react-router'
 import { useResource } from '../../api/use-resource.js'
 import { formatCalendarDate, interpolate, plural } from '../../i18n/format.js'
 import { useSession } from '../../session/session-context.js'
+import { AiMark, AiTag } from '../../ui/ai.js'
 import { Button, ButtonLink } from '../../ui/button.js'
 import { byNumber, byText, compareText, DataTable, dataColumns } from '../../ui/data-table.js'
 import { EmptyState } from '../../ui/empty-state.js'
@@ -26,7 +27,7 @@ import {
 import { messages } from './messages.js'
 import { NoteForm } from './note-form.js'
 import { ContactSquares, PeriodSwitch, ScoreBar, TopBar, usePeriod } from './parts.js'
-import { alertText, alertTone, clock, percent, scoreText } from './view.js'
+import { alertsByWeight, alertText, alertTone, clock, percent, scoreText } from './view.js'
 
 const t = messages.list
 
@@ -40,7 +41,10 @@ export function LeadersKpis({ data }: { data: Leaders }) {
           {totals.talkedWithEveryone.toLocaleString('pt-BR')}
           <small> {interpolate(t.kpis.everyoneOf, { total: totals.leaders.toLocaleString('pt-BR') })}</small>
         </b>
-        <span>{t.kpis.everyoneLabel}</span>
+        <span className="ld-kpi-help">
+          {t.kpis.everyoneLabel}
+          <HelpTip label={t.kpis.everyoneLabel} text={t.kpis.everyoneHelp} side="below" />
+        </span>
       </div>
       <div>
         <b>{scoreText(totals.averageScore) ?? t.kpis.none}</b>
@@ -51,11 +55,17 @@ export function LeadersKpis({ data }: { data: Leaders }) {
       </div>
       <div>
         <b>{percent(totals.feedbacks.withExample, totals.feedbacks.given) ?? t.kpis.none}</b>
-        <span>{t.kpis.example}</span>
+        <span className="ld-kpi-help">
+          {t.kpis.example}
+          <HelpTip label={t.kpis.example} text={t.kpis.exampleHelp} side="below" />
+        </span>
       </div>
       <div>
         <b>{percent(totals.agenda.withAgenda, totals.agenda.oneOnOnes) ?? t.kpis.none}</b>
-        <span>{t.kpis.agenda}</span>
+        <span className="ld-kpi-help">
+          {t.kpis.agenda}
+          <HelpTip label={t.kpis.agenda} text={t.kpis.agendaHelp} side="below" align="end" />
+        </span>
       </div>
     </div>
   )
@@ -149,17 +159,25 @@ export function leaderColumns(period: PeriodKey) {
       id: 'alerts',
       header: t.columns.alerts,
       sortFn: byNumber,
-      meta: { label: t.columns.alerts },
-      cell: ({ row }) => (
-        <ul className="ld-alerts">
-          {row.original.alerts.map((alert) => (
-            <li key={alert.kind === 'weak_criterion' ? `${alert.part}-${alert.key}` : alert.kind}>
-              <StatusDot status={alertTone(alert)} />
-              {alertText(alert)}
+      meta: { label: t.columns.alerts, help: { label: t.columns.alerts, text: t.columns.alertsHelp } },
+      cell: ({ row }) => {
+        const [first, ...rest] = alertsByWeight(row.original.alerts)
+        if (!first) return <ul className="ld-alerts" />
+        return (
+          <ul
+            className="ld-alerts"
+            title={row.original.alerts.length > 1 ? row.original.alerts.map(alertText).join('\n') : undefined}
+          >
+            <li>
+              <StatusDot status={alertTone(first)} />
+              <span className="ld-alert-text">{alertText(first)}</span>
+              {rest.length > 0 ? (
+                <span className="ld-alert-more">{interpolate(t.moreAlerts, { count: rest.length })}</span>
+              ) : null}
             </li>
-          ))}
-        </ul>
-      ),
+          </ul>
+        )
+      },
     }),
   ])
 }
@@ -252,7 +270,15 @@ export function LeadersTable({
   const teams = useMemo(() => teamsOfLeaders(data.leaders), [data.leaders])
   const shown = useMemo(() => filterLeaders(data.leaders, filter), [data.leaders, filter])
   if (data.leaders.length === 0) {
-    return <EmptyState icon={ChatsCircle} title={t.empty.title} text={t.empty.text} action={<RubricLink />} />
+    return (
+      <EmptyState
+        look="card"
+        icon={ChatsCircle}
+        title={t.empty.title}
+        text={t.empty.text}
+        action={<RubricLink />}
+      />
+    )
   }
   return (
     <section className="ld-list" aria-label={t.caption}>
@@ -295,6 +321,10 @@ function ConductItem({ alert, onSeen }: { alert: ConductAlert; onSeen: () => voi
           {interpolate(c.heldAt, { date: formatCalendarDate(alert.heldAt.slice(0, 10)) })}
           {alert.atSecond === null ? '' : ` · ${interpolate(c.at, { time: clock(alert.atSecond) })}`}
         </span>
+        <AiTag>
+          <AiMark />
+          {c.marked}
+        </AiTag>
         {state === 'failed' ? (
           <span className="ld-problem" role="alert">
             {c.failed}

@@ -39,7 +39,7 @@ export const performanceMessages = {
     open: 'Abrir',
     empty: {
       title: 'Nenhum ciclo de avaliação',
-      text: 'Crie um ciclo para a IA começar os rascunhos quando ele abrir.',
+      text: 'Aparecem aqui os ciclos que o time de Gente cria. Quando um abre, a IA começa os rascunhos.',
     },
     leaderHelp:
       'Aqui ficam os ciclos em que você avalia alguém do seu time. A IA escreve o rascunho, você revisa e assina, e o time de Gente calibra.',

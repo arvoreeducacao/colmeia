@@ -112,6 +112,10 @@
   background: var(--st-agent);
 }
 
+.e-dot.person {
+  background: var(--person);
+}
+
 .e-dot.ok {
   background: var(--st-ok);
 }
@@ -312,6 +316,37 @@
   max-width: 360px;
   margin: 12vh auto 0;
   text-align: center;
+}
+
+.e-empty-card {
+  display: grid;
+  gap: 6px;
+  justify-items: start;
+  max-width: 560px;
+  padding: 24px;
+}
+
+.e-empty-card p {
+  margin: 0;
+  text-wrap: pretty;
+}
+
+.e-empty-card-icon {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  margin-bottom: 6px;
+  border-radius: var(--r-tag);
+  background: var(--line-2);
+  color: var(--ink-2);
+  font-size: 16px;
+}
+
+.e-empty-card-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 500;
 }
 
 .e-empty-icon {

@@ -28,7 +28,7 @@ const text = performanceMessages.cycles
 const formText = performanceMessages.form
 
 const groups = ['open', 'draft', 'closed'] as const
-const groupDot: Record<Cycle['status'], Status> = { open: 'agent', draft: 'idle', closed: 'ok' }
+const groupDot: Record<Cycle['status'], Status> = { open: 'person', draft: 'idle', closed: 'ok' }
 
 export function groupCycles(cycles: readonly Cycle[]) {
   return groups
@@ -44,7 +44,7 @@ export function groupCycles(cycles: readonly Cycle[]) {
 export function CycleList({ cycles, leader = false }: { cycles: readonly Cycle[]; leader?: boolean }) {
   if (cycles.length === 0) {
     const empty = leader ? text.leaderEmpty : text.empty
-    return <EmptyState icon={Target} title={empty.title} text={empty.text} />
+    return <EmptyState look="card" icon={Target} title={empty.title} text={empty.text} />
   }
   return (
     <div className="pf-cycles">
@@ -61,7 +61,7 @@ export function CycleList({ cycles, leader = false }: { cycles: readonly Cycle[]
                     <StatusDot status={groupDot[cycle.status]} />
                     <b>{cycle.name}</b>
                   </span>
-                  <span className="e-num e-muted">
+                  <span className="e-num e-muted pf-cycle-period">
                     {interpolate(text.period, {
                       start: formatCalendarDate(cycle.periodStart, 'long'),
                       end: formatCalendarDate(cycle.periodEnd, 'long'),

@@ -69,7 +69,7 @@ export function ReportsTable({
   const rows = sortReports(filterReports(reports, filter, query))
   if (rows.length === 0) {
     const empty = query.trim() ? text.empty.search : text.empty[filter]
-    return <EmptyState icon={Ear} title={empty.title} text={empty.text} />
+    return <EmptyState look="card" icon={Ear} title={empty.title} text={empty.text} />
   }
   return (
     <div className="ls-table-wrap">

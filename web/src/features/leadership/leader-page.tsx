@@ -5,6 +5,7 @@ import { ApiError } from '../../api/fetch-json.js'
 import { useResource } from '../../api/use-resource.js'
 import { interpolate, plural } from '../../i18n/format.js'
 import { useSession } from '../../session/session-context.js'
+import { AiMark } from '../../ui/ai.js'
 import { Avatar } from '../../ui/avatar.js'
 import { Chip } from '../../ui/chip.js'
 import { EmptyState } from '../../ui/empty-state.js'
@@ -212,6 +213,7 @@ export function FeedbacksGiven({ content, summary }: { content: LeaderContent; s
               </p>
               {feedback.suggestion ? (
                 <p className="ld-suggestion">
+                  <AiMark />
                   <b>{t.suggestion}</b> {feedback.suggestion}
                 </p>
               ) : null}

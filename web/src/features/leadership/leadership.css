@@ -67,6 +67,7 @@
 }
 
 .ld-list {
+  container: leaders / inline-size;
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -82,15 +83,38 @@
 }
 
 .ld-tbl td:first-child {
-  min-width: 170px;
+  min-width: 150px;
 }
 
-.ld-tbl td:nth-child(4) {
+.ld-tbl th:nth-child(2),
+.ld-tbl th:nth-child(5),
+.ld-tbl th:nth-child(2) .e-sort,
+.ld-tbl th:nth-child(5) .e-sort {
+  white-space: normal;
+  text-align: left;
+}
+
+.ld-tbl th {
+  vertical-align: bottom;
+}
+
+.ld-tbl td:nth-child(4),
+.ld-tbl td:nth-child(5) {
+  width: 1%;
   white-space: nowrap;
 }
 
 .ld-tbl td:last-child {
-  min-width: 190px;
+  min-width: 220px;
+}
+
+.ld-alert-text {
+  white-space: nowrap;
+}
+
+.ld-alert-more {
+  color: var(--muted);
+  font-size: 12px;
 }
 
 .ld-row-link {
@@ -201,6 +225,12 @@
 
 .ld-conduct-body b {
   font-weight: 550;
+}
+
+.ld-conduct-body .e-ai-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
 }
 
 .ld-problem {
@@ -416,16 +446,24 @@
 }
 
 .ld-suggestion {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
   font-size: 13px;
   color: var(--ink-2);
-  background: var(--anil-wash);
+  background: var(--ai-wash);
   border-radius: var(--r-control);
   padding: 8px 10px;
 }
 
 .ld-suggestion b {
+  flex: none;
   font-weight: 550;
-  color: var(--anil);
+  color: var(--ai);
+}
+
+.ld-suggestion .e-ai-mark {
+  align-self: center;
 }
 
 .ld-criteria {
@@ -767,8 +805,10 @@
 }
 
 .ld-input:focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: 1px;
+  outline: none;
+  box-shadow:
+    0 0 0 1px var(--focus-edge),
+    0 0 0 3px var(--focus-ring);
 }
 
 .ld-input[aria-invalid="true"] {
@@ -808,7 +848,7 @@
   text-underline-offset: 3px;
 }
 
-@media (max-width: 1240px) {
+@container leaders (max-width: 860px) {
   .ld-tbl thead {
     position: absolute;
     width: 1px;
@@ -856,6 +896,10 @@
     content: none;
   }
 
+  .ld-alert-text {
+    white-space: normal;
+  }
+
   .ld-tbl td:has(> .ld-alerts:empty) {
     display: none;
   }
@@ -881,4 +925,12 @@
   .ld-contacts {
     grid-template-columns: minmax(0, 1fr);
   }
+}
+
+.ld-tbl tbody td {
+  transition: background-color 120ms ease;
+}
+
+.ld-tbl tbody tr:hover td {
+  background: var(--canvas);
 }

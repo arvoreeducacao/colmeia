@@ -27,9 +27,11 @@ export const climateMessages = {
     closesOn: 'fecha em {date}',
     opensOn: 'abre em {date}',
     share: '{percent}% responderam',
+    answeredHelp:
+      'Responderam: pessoas que mandaram todas as respostas e confirmaram no Slack, sobre as pessoas convidadas. Quem parou no meio não conta.',
     empty: {
       title: 'Nenhuma pesquisa de clima',
-      text: 'Crie a primeira pesquisa ou um pulso curto. O agente pergunta no Slack quando ela abrir.',
+      text: 'Aparecem aqui as pesquisas e os pulsos que o time de Gente cria. Quando uma abre, a IA pergunta a cada pessoa no Slack.',
     },
     leaderEmpty: {
       title: 'Nenhuma pesquisa para o seu time',

@@ -12,14 +12,16 @@
   width: 220px;
   padding: 0 10px;
   border: 1px solid var(--line);
-  border-radius: 9px;
+  border-radius: var(--r-control);
   background: var(--card);
   color: var(--muted);
 }
 
 .ls-search:focus-within {
-  outline: 2px solid var(--focus);
-  outline-offset: 1px;
+  outline: none;
+  box-shadow:
+    0 0 0 1px var(--focus-edge),
+    0 0 0 3px var(--focus-ring);
 }
 
 .ls-search input {
@@ -50,7 +52,7 @@
 .ls-table-wrap {
   background: var(--card);
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: var(--r-card);
   overflow-x: auto;
 }
 
@@ -73,6 +75,10 @@
 .ls-recipients tbody tr:last-child td,
 .ls-history tbody tr:last-child td {
   border-bottom: none;
+}
+
+.ls-table tbody td {
+  transition: background-color 120ms var(--ease-out);
 }
 
 .ls-table tbody tr:hover td {
@@ -100,9 +106,11 @@
 }
 
 .ls-row-link:focus-visible::after {
-  outline: 2px solid var(--focus);
-  outline-offset: -2px;
-  border-radius: 4px;
+  outline: none;
+  box-shadow:
+    inset 0 0 0 1px var(--focus-edge),
+    inset 0 0 0 4px var(--focus-ring);
+  border-radius: var(--r-tag);
 }
 
 .ls-row-link:hover {
@@ -249,7 +257,7 @@
   max-width: min(78%, 640px);
   padding: 12px 14px;
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: var(--r-card);
   background: var(--card);
 }
 
@@ -297,7 +305,7 @@
   min-height: 112px;
   padding: 10px 12px;
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: var(--r-control);
   background: var(--card);
   font: inherit;
   font-size: 14px;
@@ -307,8 +315,10 @@
 }
 
 .ls-textarea:focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: 1px;
+  outline: none;
+  box-shadow:
+    0 0 0 1px var(--focus-edge),
+    0 0 0 3px var(--focus-ring);
 }
 
 .ls-textarea[aria-invalid="true"] {
@@ -505,7 +515,7 @@
   align-items: flex-start;
   gap: 10px;
   padding: 12px 14px;
-  border-radius: 10px;
+  border-radius: var(--r-control);
   background: var(--canvas);
   font-size: 13px;
   line-height: 1.45;
