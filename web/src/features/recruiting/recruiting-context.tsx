@@ -1,4 +1,4 @@
-import { CaretRight, WarningCircle } from '@phosphor-icons/react'
+import { CaretRight, Plus, WarningCircle } from '@phosphor-icons/react'
 import { createContext, Fragment, type ReactNode, useContext } from 'react'
 import { Button } from '../../ui/button.js'
 import { EmptyState } from '../../ui/empty-state.js'
@@ -76,6 +76,44 @@ export function Loading({ shape, rows }: { shape: SkeletonShape; rows?: number }
   return (
     <div className="rc-loading">
       <Skeleton shape={shape} label={messages.loading} rows={rows} />
+    </div>
+  )
+}
+
+const cardBones = ['first', 'second', 'third'] as const
+const tagBones = ['kind', 'level', 'size'] as const
+
+export function CardListBones({ intro, action }: { intro: string; action: string }) {
+  return (
+    <div className="e-body rc-scenarios">
+      <div className="rc-scenarios-head">
+        <p className="rc-box-note">{intro}</p>
+        <Button variant="primary" size="sm" disabled>
+          <Plus aria-hidden="true" />
+          {action}
+        </Button>
+      </div>
+      <div className="rc-card-list-loading" role="status" aria-busy="true">
+        <span className="e-visually-hidden">{messages.loading}</span>
+        <ul className="rc-scenario-list" aria-hidden="true">
+          {cardBones.map((card) => (
+            <li key={card} className="rc-card rc-scenario">
+              <i className="sk-bone rc-bone-card-title" />
+              <span className="rc-bone-tags">
+                {tagBones.map((tag) => (
+                  <i key={tag} className="sk-bone" />
+                ))}
+              </span>
+              <i className="sk-bone rc-bone-line" />
+              <i className="sk-bone rc-bone-line short" />
+              <span className="rc-bone-actions">
+                <i className="sk-bone" />
+                <i className="sk-bone" />
+              </span>
+            </li>
+          ))}
+        </ul>
+      </div>
     </div>
   )
 }

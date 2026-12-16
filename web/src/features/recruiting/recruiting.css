@@ -997,6 +997,10 @@
     color: var(--muted);
   }
 
+  .rc-assessments td {
+    grid-template-columns: 112px minmax(0, 1fr);
+  }
+
   .rc-openings .rc-opening-cell,
   .rc-assessments .rc-assessment-cell {
     display: block;
@@ -1085,7 +1089,7 @@
   color: var(--muted);
 }
 
-.rc-check {
+.rc-check-status {
   display: inline-flex;
   align-items: center;
   gap: 7px;
@@ -2202,7 +2206,90 @@
   display: flex;
   justify-content: space-between;
   gap: 8px;
+  margin: auto -11px 0;
+}
+
+.rc-bone-card-title {
+  width: 40%;
+  height: 12px;
+  margin: 3px 0;
+}
+
+.rc-bone-tags,
+.rc-bone-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.rc-bone-tags .sk-bone {
+  width: 64px;
+  height: 22px;
+  border-radius: 6px;
+}
+
+.rc-bone-line {
+  height: 9px;
+  margin: 5px 0;
+}
+
+.rc-bone-line.short {
+  width: 55%;
+}
+
+.rc-bone-actions {
+  justify-content: space-between;
   margin-top: auto;
+}
+
+.rc-bone-actions .sk-bone {
+  width: 76px;
+  height: 28px;
+  border-radius: 6px;
+}
+
+.rc-assessments-loading .rc-assessment {
+  min-height: 35px;
+}
+
+.rc-assessments-loading .rc-assessment-icon {
+  background: var(--line-2);
+}
+
+.rc-bone-who {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.rc-assessments-loading .rc-bone-title {
+  width: 180px;
+  max-width: 100%;
+  height: 11px;
+}
+
+.rc-assessments-loading .rc-bone-meta {
+  width: 110px;
+  height: 8px;
+}
+
+.rc-bone-openings,
+.rc-bone-number,
+.rc-bone-check {
+  margin: 3px 0;
+}
+
+.rc-bone-openings {
+  width: 80px;
+}
+
+.rc-bone-number {
+  width: 28px;
+}
+
+.rc-bone-check {
+  width: 90px;
 }
 
 .rc-scenario-form {

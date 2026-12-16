@@ -220,8 +220,7 @@ describe('challenges view', () => {
     expect(html).toContain('Estoque de livros')
     expect(html).toContain('60 min')
     expect(html).toContain('até US$ 5,00 de IA')
-    expect(html).toContain('4 arquivos iniciais')
-    expect(html).toContain('3 testes escondidos')
+    expect(html).toContain('4 arquivos iniciais · 3 testes escondidos')
     expect(html).toContain('aria-label="Arquivar o desafio Fila de notas"')
     expect(html).toContain('Novo desafio')
   })
@@ -248,7 +247,9 @@ describe('challenges view', () => {
 
   it('opens from the assessments route with a skeleton', () => {
     const html = renderSignedIn('/assessments/coding', fixtureSession, [feature])
-    expect(html).toContain('sk-cards')
+    expect(html).toContain('<div class="rc-card-list-loading" role="status" aria-busy="true">')
     expect(html).toContain('Desafios de código')
+    expect(html.match(/<li class="rc-card rc-scenario">/g)).toHaveLength(3)
+    expect(html).not.toContain('sk-cards')
   })
 })

@@ -18,7 +18,7 @@ import {
   scenarioLimits,
 } from './api/schemas.js'
 import { messages } from './messages.js'
-import { ExampleDataTag, LoadError, Loading, useRecruiting } from './recruiting-context.js'
+import { CardListBones, ExampleDataTag, LoadError, useRecruiting } from './recruiting-context.js'
 import {
   emptyScenarioForm,
   lineLimits,
@@ -409,7 +409,7 @@ export function ScenariosPage() {
   }, [])
 
   const body = () => {
-    if (state.status === 'loading') return <Loading shape="cards" />
+    if (state.status === 'loading') return <CardListBones intro={text.intro} action={text.add} />
     if (state.status === 'error') {
       if (state.error instanceof ApiError && state.error.status === 403) {
         return (
