@@ -62,3 +62,14 @@ export const codingFailures: Record<string, string> = {
   too_large: 'O arquivo é grande demais para abrir aqui. Use o terminal.',
   connection: 'Não conseguimos falar com o servidor. Confira a internet e tente de novo.',
 }
+
+export const challengeCount = (total: number) =>
+  total === 1
+    ? 'um desafio'
+    : total === 2
+      ? 'dois desafios'
+      : total === 3
+        ? 'três desafios'
+        : `${total} desafios`
+
+export const setPlace = (position: number, total: number) => `Desafio ${position + 1} de ${total}`

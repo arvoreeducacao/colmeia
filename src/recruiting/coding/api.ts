@@ -52,6 +52,14 @@ const challengeStatusSchema = z
       .min(1)
       .max(5),
   )
+const planSchema = z.object({
+  challengeIds: z
+    .array(z.uuid())
+    .min(1)
+    .max(10)
+    .refine((ids) => new Set(ids).size === ids.length, { message: 'a challenge appears twice' }),
+  minutes: z.number().int().min(10).max(600),
+})
 const extendSchema = z.object({ minutes: z.number().int().min(5).max(60) })
 const fileSchema = z.object({ content: z.string().max(1_000_000) })
 const reviewSchema = z.object({
@@ -215,6 +223,10 @@ export function createCodingPeopleRoutes(coding: CodingService, store: CodingSto
     const id = z.uuid().parse(c.req.param('id'))
     const recording = await coding.recording(id, viewerReader(c.get('viewer'), 'trial_review'))
     return c.body(recording, 200, { 'content-type': 'application/x-asciicast', 'cache-control': 'no-store' })
+  })
+  api.put('/trials/:id/plan', async (c) => {
+    const id = z.uuid().parse(c.req.param('id'))
+    return c.json({ plan: await coding.setPlan(id, planSchema.parse(await c.req.json())) })
   })
   api.get('/trials/:id', async (c) => {
     const id = z.uuid().parse(c.req.param('id'))

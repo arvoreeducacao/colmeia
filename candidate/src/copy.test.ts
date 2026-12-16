@@ -1,6 +1,15 @@
 import { describe, expect, it } from 'vitest'
 import { isCodingToken, tokenFromPath } from './api.js'
-import { budgetUsed, callCount, clock, fileSize, nextStep, remaining } from './copy.js'
+import {
+  budgetUsed,
+  callCount,
+  challengeCount,
+  clock,
+  fileSize,
+  nextStep,
+  remaining,
+  setPlace,
+} from './copy.js'
 
 describe('candidate trial page helpers', () => {
   it('reads the token from the page address', () => {
@@ -36,6 +45,12 @@ describe('candidate trial page helpers', () => {
     expect(fileSize(512)).toBe('512 B')
     expect(fileSize(2048)).toBe('2 KB')
     expect(fileSize(3 * 1024 * 1024)).toBe('3.0 MB')
+  })
+
+  it('names the place of a challenge in a set', () => {
+    expect(challengeCount(2)).toBe('dois desafios')
+    expect(challengeCount(5)).toBe('5 desafios')
+    expect(setPlace(1, 3)).toBe('Desafio 2 de 3')
   })
 
   it('tells a coding link from a call link', () => {

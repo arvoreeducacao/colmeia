@@ -776,6 +776,98 @@ describe.skipIf(!testDatabaseUrl)('the coding interview inside Colmeia', () => {
     ).toBe('checking')
   })
 
+  it('runs a planned set of challenges on one clock and scores the trial by the whole set', async () => {
+    const opening = await h.openOpening()
+    await h.call(people.manager, 'POST', `/openings/${opening.id}/trials`, { kind: 'coding', minScore: null })
+    await h.apply(opening.slug, candidate('Bia Souza', 'bia@example.com', { phone: null }))
+    const setApplication = await h.applicationIdOf('bia@example.com')
+    await h.recruiting.screening.screenPending()
+    await h.call(people.peopleTeam, 'POST', `/applications/${setApplication}/move`, { stage: 'coding' })
+    const setToken = h.messenger.sent.at(-1)?.body.match(/\/public\/trial\/(c_[\w-]+)/)?.[1] ?? ''
+    const { rows: trials } = await h.pool.query<{ id: string }>(
+      'SELECT id FROM recruiting_trials WHERE application_id = $1',
+      [setApplication],
+    )
+    const setTrial = trials[0]?.id as string
+    const candidateCall = (path: string, method = 'GET') =>
+      h.app.request(`/public/recruiting/coding/${setToken}${path}`, { method })
+    const { challenges } = (await h.call(people.peopleTeam, 'GET', '/coding/challenges?status=all')).body as {
+      challenges: { id: string; title: string; status: string }[]
+    }
+    const active = challenges.filter((c) => c.status === 'active')
+    const draft = challenges.find((c) => c.status !== 'active')
+    expect(active.map((c) => c.title)).toEqual(['Soma de pedidos', 'Estoque'])
+    const plan = (body: unknown, who = people.peopleTeam) =>
+      h.call(who, 'PUT', `/coding/trials/${setTrial}/plan`, body)
+    const ids = active.map((c) => c.id)
+    expect((await plan({ challengeIds: ids, minutes: 30 }, people.manager)).status).toBe(403)
+    expect((await plan({ challengeIds: [ids[0], draft?.id], minutes: 30 })).status).toBe(422)
+    expect((await plan({ challengeIds: ids, minutes: 700 })).status).toBe(400)
+    expect((await plan({ challengeIds: ids, minutes: 30 })).body.plan).toEqual({
+      challengeIds: ids,
+      minutes: 30,
+    })
+
+    const overview = await (await candidateCall('')).json()
+    expect(overview).toMatchObject({
+      challenge: { title: 'Soma de pedidos', durationMinutes: 30 },
+      set: { position: 0, total: 2, minutes: 30, titles: ['Soma de pedidos', 'Estoque'] },
+    })
+    await candidateCall('/consent', 'POST')
+    expect((await candidateCall('/start', 'POST')).status).toBe(202)
+    const first = sandbox.byRole('main')
+    if (first) first[1].state = { status: 'running', host: '10.0.1.1' }
+    await h.recruiting.coding.poll()
+    const submitted = await (await candidateCall('/submit', 'POST')).json()
+    expect(submitted.attempt.status).toBe('starting')
+    expect((await plan({ challengeIds: ids, minutes: 60 })).status).toBe(409)
+    const { rows: open } = await h.pool.query<{ position: number; status: string; deadline_at: Date }>(
+      'SELECT position, status, deadline_at FROM recruiting_coding_sessions WHERE trial_id = $1 ORDER BY position',
+      [setTrial],
+    )
+    expect(open.map((row) => [row.position, row.status])).toEqual([
+      [0, 'grading'],
+      [1, 'starting'],
+    ])
+    expect(open[1]?.deadline_at.getTime()).toBe(open[0]?.deadline_at.getTime())
+    expect((await (await candidateCall('')).json()).set.position).toBe(1)
+    expect((await (await candidateCall('')).json()).challenge.title).toBe('Estoque')
+
+    const second = sandbox.byRole('main')
+    if (second) second[1].state = { status: 'running', host: '10.0.1.2' }
+    await h.recruiting.coding.poll()
+    expect(agents.agentAt('10.0.1.2').files.get('stock.py')).toBe('return 0')
+    const { rows: running } = await h.pool.query<{ id: string }>(
+      "SELECT id FROM recruiting_coding_sessions WHERE trial_id = $1 AND position = 1 AND status = 'running'",
+      [setTrial],
+    )
+    await h.call(people.peopleTeam, 'POST', `/coding/sessions/${running[0]?.id}/end`)
+    for (let round = 0; round < 4; round++) {
+      let host = 20
+      for (const task of sandbox.tasks.values()) {
+        if (task.role === 'sealed' && task.state.status === 'pending')
+          task.state = { status: 'running', host: `10.0.2.${host++}` }
+      }
+      await h.recruiting.coding.poll()
+    }
+    const { rows: graded } = await h.pool.query<{ position: number; status: string; score: string }>(
+      'SELECT position, status, score FROM recruiting_coding_sessions WHERE trial_id = $1 ORDER BY position',
+      [setTrial],
+    )
+    expect(graded).toEqual([
+      { position: 0, status: 'done', score: '6.0' },
+      { position: 1, status: 'done', score: '3.5' },
+    ])
+    await h.recruiting.conversation.trials.poll()
+    const { rows: closed } = await h.pool.query<{
+      status: string
+      score: string
+      result: { criteria: { label: string }[] }
+    }>('SELECT status, score, result FROM recruiting_trials WHERE id = $1', [setTrial])
+    expect(closed[0]).toMatchObject({ status: 'done', score: '4.8' })
+    expect(closed[0]?.result.criteria.map((item) => item.label)).toContain('Estoque: Testes escondidos')
+  })
+
   async function sessionId() {
     const { rows } = await h.pool.query<{ id: string }>('SELECT id FROM recruiting_coding_sessions LIMIT 1')
     return rows[0]?.id

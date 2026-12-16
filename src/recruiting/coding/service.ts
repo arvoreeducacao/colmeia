@@ -33,6 +33,9 @@ export const MAX_EXTRA_MINUTES = 240
 export const LONG_PASTE_CHARS = 40
 const MAX_PASTES = 500
 const LIVE_STATUSES: CodingSession['status'][] = ['starting', 'running']
+const OPEN_STATUSES: CodingSession['status'][] = ['starting', 'running', 'grading']
+const RETRY_FLOOR_MINUTES = 10
+const NEXT_FLOOR_MS = 60_000
 const CODING_PREFIX = 'c_'
 const IGNORED = [
   'node_modules/',
@@ -113,6 +116,7 @@ export type LiveAttempt = AttemptView & {
   challengeTitle: string | null
   aiCutAt: string | null
   extraMinutes: number
+  position: number
 }
 
 export class CodingService {
@@ -152,15 +156,24 @@ export class CodingService {
 
   private async outcomeOf(trial: TrialSession): Promise<TrialOutcome> {
     const attempts = await this.deps.store.sessionsOfTrial(trial.id)
-    const done = attempts.find((attempt) => attempt.status === 'done')
-    if (done) {
-      const challenge = await this.deps.store.challenge(done.challengeId)
-      return { status: 'done', score: done.score ?? 0, result: resultOf(done, challenge) }
-    }
-    if (attempts.filter((attempt) => attempt.status === 'failed').length >= MAX_ATTEMPTS) {
-      return { status: 'failed', reason: attempts.at(-1)?.error ?? 'a entrevista de código não terminou' }
-    }
-    return { status: 'pending' }
+    const latest = attempts.at(-1)
+    if (!latest || attempts.some((attempt) => OPEN_STATUSES.includes(attempt.status)))
+      return { status: 'pending' }
+    if (latest.status === 'failed' && failuresAt(attempts, latest.position) < MAX_ATTEMPTS)
+      return { status: 'pending' }
+    const plan = await this.planOf(trial).catch(() => null)
+    const total = Math.max(plan?.challenges.length ?? 1, latest.position + 1)
+    const done = doneByPosition(attempts)
+    if (!done.size) return { status: 'failed', reason: latest.error ?? 'a entrevista de código não terminou' }
+    const parts = await Promise.all(
+      [...done.values()].map(async (attempt) => ({
+        attempt,
+        challenge: await this.deps.store.challenge(attempt.challengeId),
+      })),
+    )
+    const score =
+      Math.round(([...done.values()].reduce((sum, a) => sum + (a.score ?? 0), 0) / total) * 10) / 10
+    return { status: 'done', score, result: resultOfSet(parts, total) }
   }
 
   private async open(token: string): Promise<TrialSession> {
@@ -189,12 +202,43 @@ export class CodingService {
     return chosen
   }
 
+  private async planOf(trial: TrialSession): Promise<{ challenges: Challenge[]; minutes: number }> {
+    if (trial.plan.challengeIds?.length) {
+      const challenges = await Promise.all(trial.plan.challengeIds.map((id) => this.deps.store.challenge(id)))
+      if (challenges.some((challenge) => !challenge))
+        throw new RecruitingError('invalid_state', 'a planned challenge is gone')
+      const found = challenges as Challenge[]
+      return {
+        challenges: found,
+        minutes: trial.plan.minutes ?? found.reduce((sum, challenge) => sum + challenge.durationMinutes, 0),
+      }
+    }
+    const challenge = await this.challengeOf(trial)
+    return { challenges: [challenge], minutes: trial.plan.minutes ?? challenge.durationMinutes }
+  }
+
+  async setPlan(trialId: string, input: { challengeIds: string[]; minutes: number }) {
+    const trial = await this.deps.trials.sessionById(trialId)
+    if (trial?.kind !== 'coding') throw new RecruitingError('not_found', 'trial not found')
+    if (trial.status !== 'invited' || (await this.deps.store.sessionsOfTrial(trial.id)).length)
+      throw new RecruitingError('invalid_state', 'the candidate already started')
+    const challenges = await Promise.all(input.challengeIds.map((id) => this.deps.store.challenge(id)))
+    if (challenges.some((challenge) => challenge?.status !== 'active'))
+      throw new RecruitingError('unprocessable', 'only published challenges')
+    const plan = { ...trial.plan, challengeIds: input.challengeIds, minutes: input.minutes }
+    await this.deps.trials.setPlan(trial.id, plan)
+    return { challengeIds: plan.challengeIds, minutes: plan.minutes }
+  }
+
   async overview(token: string) {
     const trial = await this.open(token)
-    const challenge = await this.challengeOf(trial)
+    const plan = await this.planOf(trial)
     const attempts = await this.deps.store.sessionsOfTrial(trial.id)
     const current = attempts.at(-1) ?? null
-    const failures = attempts.filter((attempt) => attempt.status === 'failed').length
+    const position = current?.position ?? 0
+    const challenge = plan.challenges[position] ?? (plan.challenges[0] as Challenge)
+    const open = attempts.some((attempt) => OPEN_STATUSES.includes(attempt.status))
+    const exhausted = current?.status === 'failed' && failuresAt(attempts, position) >= MAX_ATTEMPTS
     return {
       kind: 'coding' as const,
       firstName: trial.candidateName.trim().split(/\s+/)[0] ?? '',
@@ -204,11 +248,17 @@ export class CodingService {
       challenge: {
         title: challenge.title,
         brief: challenge.brief,
-        durationMinutes: challenge.durationMinutes,
+        durationMinutes: plan.minutes,
+      },
+      set: {
+        position,
+        total: plan.challenges.length,
+        minutes: plan.minutes,
+        titles: plan.challenges.map((item) => item.title),
       },
       attempt: current ? attemptView(current) : null,
-      canStart: this.enabled && !attempts.some((a) => a.status !== 'failed') && failures < MAX_ATTEMPTS,
-      finished: attempts.some((a) => a.status === 'done') || failures >= MAX_ATTEMPTS,
+      canStart: this.enabled && (!current || (current.status === 'failed' && !exhausted)),
+      finished: !open && (current?.status === 'done' || exhausted),
     }
   }
 
@@ -218,23 +268,48 @@ export class CodingService {
   }
 
   async start(token: string): Promise<AttemptView> {
-    const { sandbox, network } = this.deps
-    if (!sandbox || !network) throw new SandboxUnavailableError()
+    if (!this.deps.sandbox || !this.deps.network) throw new SandboxUnavailableError()
     const trial = await this.open(token)
     if (!trial.consentAt) throw new RecruitingError('invalid_state', 'consent first')
-    const challenge = await this.challengeOf(trial)
+    const plan = await this.planOf(trial)
     const attempts = await this.deps.store.sessionsOfTrial(trial.id)
-    if (attempts.some((a) => a.status !== 'failed') || attempts.length >= MAX_ATTEMPTS) {
+    const latest = attempts.at(-1)
+    if (latest && (latest.status !== 'failed' || failuresAt(attempts, latest.position) >= MAX_ATTEMPTS)) {
       throw new RecruitingError('invalid_state', 'no attempt left')
     }
+    const position = latest?.position ?? 0
+    const now = this.deps.now().getTime()
+    const minutes =
+      position === 0
+        ? plan.minutes
+        : Math.max(
+            RETRY_FLOOR_MINUTES,
+            (Date.parse(latest?.deadlineAt ?? '') - Date.parse(latest?.finishedAt ?? '')) / 60_000,
+          )
+    return attemptView(
+      await this.launch(trial.id, plan.challenges[position] as Challenge, {
+        position,
+        deadlineAt: new Date(now + minutes * 60_000),
+        extraMinutes: latest?.extraMinutes ?? 0,
+      }),
+    )
+  }
+
+  private async launch(
+    trialId: string,
+    challenge: Challenge,
+    slot: { position: number; deadlineAt: Date; extraMinutes: number },
+  ): Promise<CodingSession> {
+    const { sandbox, network } = this.deps
+    if (!sandbox || !network) throw new SandboxUnavailableError()
     const key = `sk-colmeia-${randomBytes(24).toString('base64url')}`
     const session = await this.deps.store.openSession({
-      trialId: trial.id,
+      trialId,
       challengeId: challenge.id,
       keyHash: keyHash(key),
       budgetUsd: challenge.budgetUsd,
       startedAt: this.deps.now(),
-      deadlineAt: new Date(this.deps.now().getTime() + challenge.durationMinutes * 60_000),
+      ...slot,
     })
     if (!session) throw new RecruitingError('invalid_state', 'an attempt is already open')
     const gatewayHost = new URL(network.gatewayUrl).hostname
@@ -259,15 +334,28 @@ export class CodingService {
       await this.fail(session, 'o ambiente não conseguiu subir', error)
       throw new SandboxUnavailableError('the sandbox did not start')
     }
-    return attemptView({ ...session, status: 'starting' })
+    return { ...session, status: 'starting' }
   }
 
   async submit(token: string): Promise<AttemptView> {
     const trial = await this.open(token)
     const current = (await this.deps.store.sessionsOfTrial(trial.id)).at(-1)
     if (current?.status !== 'running') throw new RecruitingError('invalid_state', 'nothing to submit')
-    await this.deps.store.update(current.id, ['running'], { status: 'grading', submittedAt: this.deps.now() })
-    return attemptView({ ...current, status: 'grading', submittedAt: this.deps.now().toISOString() })
+    const now = this.deps.now()
+    if (!(await this.deps.store.update(current.id, ['running'], { status: 'grading', submittedAt: now })))
+      throw new RecruitingError('invalid_state', 'nothing to submit')
+    const graded = attemptView({ ...current, status: 'grading', submittedAt: now.toISOString() })
+    const plan = await this.planOf(trial)
+    const next = plan.challenges[current.position + 1]
+    const left = Date.parse(current.deadlineAt) - now.getTime()
+    if (!next || left < NEXT_FLOOR_MS) return graded
+    return attemptView(
+      await this.launch(trial.id, next, {
+        position: current.position + 1,
+        deadlineAt: new Date(current.deadlineAt),
+        extraMinutes: current.extraMinutes,
+      }),
+    )
   }
 
   async running(token: string): Promise<{ session: CodingSession; agent: AgentClient }> {
@@ -354,7 +442,7 @@ export class CodingService {
       status: 'running',
       agentHost: state.host,
       deadlineAt: new Date(
-        this.deps.now().getTime() + (challenge.durationMinutes + session.extraMinutes) * 60_000,
+        this.deps.now().getTime() + Date.parse(session.deadlineAt) - Date.parse(session.startedAt),
       ),
     })
   }
@@ -372,8 +460,7 @@ export class CodingService {
     const checks = graded?.checks ?? session.checksResult ?? []
     const diff = graded?.diff ?? (await this.deps.store.readDiff(agentReader('coding_grade'), session)) ?? ''
     const aiCalls = await this.deps.store.aiCalls(agentReader('coding_grade'), session)
-    const readyAt = Date.parse(session.deadlineAt) - challenge.durationMinutes * 60_000
-    const minutesUsed = Math.max(0, Math.round((gradingSince - readyAt) / 60_000))
+    const minutesUsed = Math.max(0, Math.round((gradingSince - Date.parse(session.startedAt)) / 60_000))
     const model = await this.deps.gateway.generate({
       feature: 'recruiting.coding_grade',
       system: evaluationSystem,
@@ -491,6 +578,7 @@ export class CodingService {
       challengeTitle: challenge?.title ?? null,
       aiCutAt: session.aiCutAt,
       extraMinutes: session.extraMinutes,
+      position: session.position,
     }
   }
 
@@ -645,6 +733,7 @@ export class CodingService {
           decidedAt: attempt.decidedAt,
           ...attemptView(attempt),
           id: attempt.id,
+          position: attempt.position,
           challengeTitle: challenge?.title ?? null,
           hasRecording: await this.deps.store.hasRecording(attempt.id),
           pastes: (await this.deps.store.events(attempt.id)).filter((event) => event.kind === 'paste'),
@@ -671,6 +760,53 @@ export function attemptView(session: CodingSession): AttemptView {
     spentUsd: session.spentUsd,
     failed: session.status === 'failed',
     aiCut: session.aiCutAt !== null,
+  }
+}
+
+const failuresAt = (attempts: CodingSession[], position: number) =>
+  attempts.filter((attempt) => attempt.position === position && attempt.status === 'failed').length
+
+function doneByPosition(attempts: CodingSession[]): Map<number, CodingSession> {
+  const done = new Map<number, CodingSession>()
+  for (const attempt of attempts) if (attempt.status === 'done') done.set(attempt.position, attempt)
+  return done
+}
+
+function resultOfSet(
+  parts: { attempt: CodingSession; challenge: Challenge | undefined }[],
+  total: number,
+): TrialResult {
+  const [only] = parts
+  if (total === 1 && only) return resultOf(only.attempt, only.challenge)
+  const results = parts.map(({ attempt, challenge }) => ({
+    title: challenge?.title ?? 'Desafio',
+    ...resultOf(attempt, challenge),
+  }))
+  const missing = total - parts.length
+  return {
+    summary: [
+      ...results.map((result) => result.summary),
+      ...(missing > 0 ? [`${missing} de ${total} desafios ficaram sem entrega e contam zero.`] : []),
+    ]
+      .join(' ')
+      .slice(0, 4000),
+    durationSeconds: results.reduce((sum, result) => sum + result.durationSeconds, 0),
+    criteria: results
+      .flatMap((result) =>
+        result.criteria.map((item) => ({
+          label: `${result.title}: ${item.label}`.slice(0, 200),
+          score: item.score,
+        })),
+      )
+      .slice(0, 30),
+    checks: results
+      .flatMap((result) =>
+        result.checks.map((check) => ({
+          text: `${result.title}: ${check.text}`.slice(0, 400),
+          passed: check.passed,
+        })),
+      )
+      .slice(0, 30),
   }
 }
 
