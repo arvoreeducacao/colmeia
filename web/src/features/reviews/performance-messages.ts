@@ -118,6 +118,15 @@ export const performanceMessages = {
     draftNote: 'O ciclo ainda é um rascunho. Quando abrir, as pessoas aparecem aqui.',
     noReviews: 'Nenhuma avaliação que você possa ler neste ciclo.',
     pick: 'Escolha uma pessoa para ver a avaliação.',
+    filters: {
+      label: 'Filtrar pessoas do ciclo',
+      search: 'Buscar pessoa',
+      status: 'Situação',
+      allStatuses: 'Todas as situações',
+      clear: 'Limpar',
+      count: { zero: 'Nenhuma pessoa', one: '1 pessoa', other: '{count} pessoas' },
+      none: 'Ninguém com esses filtros.',
+    },
     failure: {
       invalid_state: 'O ciclo mudou. Recarregue a página.',
       generic: 'Não conseguimos mudar o ciclo. Tente de novo.',

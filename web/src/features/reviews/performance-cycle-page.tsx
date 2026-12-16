@@ -1,4 +1,4 @@
-import { CaretRight, Check } from '@phosphor-icons/react'
+import { CaretRight, Check, X } from '@phosphor-icons/react'
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router'
 import { useResource } from '../../api/use-resource.js'
@@ -7,7 +7,10 @@ import { useSession } from '../../session/session-context.js'
 import { pageTitle } from '../../shell/page-header.js'
 import { Avatar } from '../../ui/avatar.js'
 import { Button, ButtonLink } from '../../ui/button.js'
+import { matches } from '../../ui/listbox.js'
 import { ResourceView } from '../../ui/resource-view.js'
+import { SearchField } from '../../ui/search-field.js'
+import { Select } from '../../ui/select.js'
 import { type Status, StatusDot } from '../../ui/status-dot.js'
 import { localToday } from '../people/format.js'
 import {
@@ -124,18 +127,88 @@ function Steps({ cycle, today }: { cycle: CycleDetail; today: string }) {
   )
 }
 
+export type ReviewFilter = { query: string; status: Exclude<ReviewRow['status'], 'excluded'> | null }
+
+export const noReviewFilter: ReviewFilter = { query: '', status: null }
+
+const filterStatuses = ['to_sign', 'drafting', 'signed', 'closed'] as const
+
+export function filterReviews(rows: readonly ReviewRow[], filter: ReviewFilter): ReviewRow[] {
+  return sortRows(rows).filter(
+    (row) =>
+      (filter.status === null || row.status === filter.status) &&
+      matches(row.person?.name ?? '', filter.query),
+  )
+}
+
+function ReviewFilters({
+  rows,
+  filter,
+  onFilter,
+  count,
+}: {
+  rows: readonly ReviewRow[]
+  filter: ReviewFilter
+  onFilter: (filter: ReviewFilter) => void
+  count: number
+}) {
+  const f = text.filters
+  const present = filterStatuses.filter((status) => rows.some((row) => row.status === status))
+  const filtering = filter.query.trim() !== '' || filter.status !== null
+  return (
+    <fieldset className="e-toolbar pf-filters">
+      <legend className="e-visually-hidden">{f.label}</legend>
+      <SearchField
+        label={f.search}
+        value={filter.query}
+        onChange={(query) => onFilter({ ...filter, query })}
+      />
+      {present.length > 1 ? (
+        <Select
+          label={f.status}
+          hideLabel
+          size="sm"
+          className="pf-status-filter"
+          value={filter.status ?? ''}
+          options={[
+            { value: '', label: f.allStatuses },
+            ...present.map((status) => ({ value: status, label: performanceMessages.reviewStatus[status] })),
+          ]}
+          onChange={(status) =>
+            onFilter({ ...filter, status: present.find((item) => item === status) ?? null })
+          }
+        />
+      ) : null}
+      <span className="pf-filters-foot">
+        <span className="e-toolbar-count e-num" role="status">
+          {plural(count, f.count)}
+        </span>
+        {filtering ? (
+          <button type="button" className="e-toolbar-clear" onClick={() => onFilter(noReviewFilter)}>
+            <X aria-hidden="true" />
+            {f.clear}
+          </button>
+        ) : null}
+      </span>
+    </fieldset>
+  )
+}
+
 function ReviewList({
   rows,
   selected,
   onSelect,
+  initialFilter = noReviewFilter,
 }: {
   rows: readonly ReviewRow[]
   selected: string | null
   onSelect: (id: string) => void
+  initialFilter?: ReviewFilter
 }) {
-  const sorted = sortRows(rows)
-  const inCycle = sorted.filter((row) => row.status !== 'excluded')
-  const out = sorted.filter((row) => row.status === 'excluded')
+  const [filter, setFilter] = useState(initialFilter)
+  const shown = filterReviews(rows, filter)
+  const inCycle = shown.filter((row) => row.status !== 'excluded')
+  const out = filter.status === null ? shown.filter((row) => row.status === 'excluded') : []
   const item = (row: ReviewRow) => {
     const on = row.id === selected
     const label =
@@ -163,8 +236,14 @@ function ReviewList({
   }
   return (
     <nav className="pf-list" aria-label={text.inCycle}>
-      <h2 className="pf-side-h">{text.inCycle}</h2>
-      <ul>{inCycle.map(item)}</ul>
+      <ReviewFilters rows={rows} filter={filter} onFilter={setFilter} count={inCycle.length + out.length} />
+      {inCycle.length + out.length === 0 ? <p className="pf-none e-muted">{text.filters.none}</p> : null}
+      {inCycle.length > 0 ? (
+        <>
+          <h2 className="pf-side-h">{text.inCycle}</h2>
+          <ul>{inCycle.map(item)}</ul>
+        </>
+      ) : null}
       {out.length > 0 ? (
         <>
           <h2 className="pf-side-h">{text.outOfCycle}</h2>
