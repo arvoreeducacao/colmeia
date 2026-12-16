@@ -245,6 +245,14 @@
   max-width: 760px;
 }
 
+.ld-ai-draft {
+  border-color: color-mix(in srgb, var(--anil) 25%, var(--line));
+}
+
+.ld-ai-draft h2 {
+  color: var(--anil);
+}
+
 .ld-note-text {
   margin-top: 2px;
   font-size: 12.5px;
@@ -327,7 +335,7 @@
   padding: 10px 12px;
   background: var(--card);
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: var(--r-card);
   min-width: 0;
 }
 
@@ -410,13 +418,14 @@
 .ld-suggestion {
   font-size: 13px;
   color: var(--ink-2);
-  background: var(--canvas);
-  border-radius: 8px;
+  background: color-mix(in srgb, var(--anil) 6%, var(--card));
+  border-radius: var(--r-control);
   padding: 8px 10px;
 }
 
 .ld-suggestion b {
   font-weight: 550;
+  color: var(--anil);
 }
 
 .ld-criteria {
@@ -522,7 +531,7 @@
   position: relative;
   background: var(--card);
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: var(--r-card);
   padding: 14px 16px;
   display: flex;
   flex-direction: column;
@@ -538,7 +547,7 @@
 
 .ld-score-badge {
   padding: 2px 8px;
-  border-radius: 6px;
+  border-radius: var(--r-tag);
   background: var(--canvas);
   font-weight: 550;
 }
@@ -603,7 +612,7 @@
   gap: 8px;
   padding: 8px 10px;
   border: none;
-  border-radius: 8px;
+  border-radius: var(--r-control);
   background: transparent;
   font-size: 13px;
   color: var(--ink-2);
@@ -685,7 +694,7 @@
   min-width: 0;
   padding: 0 8px;
   border: 1px solid transparent;
-  border-radius: 6px;
+  border-radius: var(--r-tag);
   background: transparent;
   color: var(--ink);
   font: 400 13px var(--font);
@@ -794,7 +803,7 @@
 }
 
 .ld-follow .ld-foot-link {
-  color: var(--anil);
+  color: var(--ink);
   text-decoration: underline;
   text-underline-offset: 3px;
 }
