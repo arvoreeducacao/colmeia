@@ -139,7 +139,7 @@ describe.skipIf(!testDatabaseUrl)('asking for an opening in Slack', () => {
     await door.handle(
       dm('U_LEAD', '120.000', 'Prefira quem já vendeu para escolas', { thread_ts: '100.000' }),
     )
-    expect(lastText()).toBe('Anotado para a triagem: vale a partir da próxima candidatura triada.')
+    expect(lastText()).toBe('Anotou para a triagem: vale a partir da próxima candidatura triada.')
     const lessons = await h.pool.query('SELECT step, lesson FROM flow_lessons WHERE scope_ref = $1', [
       `opening:${openingId}`,
     ])

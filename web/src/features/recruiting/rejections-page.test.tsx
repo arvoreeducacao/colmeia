@@ -111,8 +111,12 @@ describe('rejections page', () => {
     expect(html).toMatch(
       /<ul class="rc-rj-missed-list"><li><svg[\s\S]*?<\/svg>Propõe um próximo passo<\/li><\/ul>/,
     )
-    expect(html).toContain('<summary>2 de 3 critérios atendidos</summary>')
-    expect(html).toContain('<summary>3 de 3 critérios atendidos</summary>')
+    expect(html).toMatch(
+      /<summary><svg[^>]*class="rc-rj-caret"[\s\S]*?<\/svg>2 de 3 critérios atendidos<\/summary>/,
+    )
+    expect(html).toMatch(
+      /<summary><svg[^>]*class="rc-rj-caret"[\s\S]*?<\/svg>3 de 3 critérios atendidos<\/summary>/,
+    )
     expect(html.match(/class="rc-rj-criterion( missed)?"/g)).toHaveLength(6)
     expect(html).toContain('<span class="e-visually-hidden">não atendeu: </span>Propõe um próximo passo')
     expect(html).toContain('Sem critérios da triagem.')

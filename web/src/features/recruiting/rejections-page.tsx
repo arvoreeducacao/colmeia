@@ -119,7 +119,10 @@ function Criteria({ criteria }: { criteria: RejectionRow['criteria'] }) {
         </div>
       ) : null}
       <details className="rc-rj-more">
-        <summary>{summary}</summary>
+        <summary>
+          <CaretRight className="rc-rj-caret" aria-hidden="true" />
+          {summary}
+        </summary>
         <ul className="rc-rj-criteria" aria-label={text.criteria}>
           {criteria.map((criterion) => (
             <li

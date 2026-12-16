@@ -733,12 +733,25 @@
 
 .rc-preview {
   margin: 0;
+  padding: 10px 12px;
+  border-radius: var(--r-control);
+  background: var(--ai-wash);
+}
+
+.rc-preview-by {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 6px;
+  font-size: 12px;
+  font-weight: 550;
+  color: var(--ai);
+}
+
+.rc-preview blockquote {
+  margin: 0;
   max-height: 220px;
   overflow-y: auto;
-  padding: 10px 12px;
-  border: 1px solid var(--line);
-  border-radius: var(--r-control);
-  background: var(--canvas);
   font-size: 13px;
   line-height: 1.5;
   color: var(--ink);
@@ -2113,6 +2126,34 @@
   gap: 6px;
   font-size: 12px;
   color: var(--muted);
+}
+
+.rc-rj-more > summary {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  list-style: none;
+}
+
+.rc-rj-more > summary::-webkit-details-marker {
+  display: none;
+}
+
+.rc-rj-caret {
+  flex: none;
+  font-size: 12px;
+  color: var(--muted);
+  transition: transform 120ms var(--ease);
+}
+
+.rc-rj-more[open] .rc-rj-caret {
+  transform: rotate(90deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rc-rj-caret {
+    transition: none;
+  }
 }
 
 .rc-rj-more > summary,

@@ -196,12 +196,18 @@ export const messages = {
     agentFeed: 'A IA nesta vaga',
     agentFeedEmpty: 'A IA ainda não fez nada nesta vaga.',
     preview: {
-      to: 'Vai por e-mail para {name}:',
-      toMany: 'Vai por e-mail para {name} e {more}. A de {name}:',
+      to: 'Vai por e-mail para {name}.',
+      toMany: 'Vai por e-mail para {name} e {more}.',
+      by: 'Escrita pela IA',
       more: { zero: 'mais ninguém', one: 'mais 1 pessoa', other: 'mais {count} pessoas' },
       label: 'Texto da devolutiva',
       confirm: 'Mandar agora',
       back: 'Voltar',
+      sending: {
+        zero: 'Nenhuma devolutiva sai.',
+        one: '1 devolutiva sai em 10 s.',
+        other: '{count} devolutivas saem em 10 s.',
+      },
       sent: {
         zero: 'Nenhuma devolutiva enviada.',
         one: 'Devolutiva enviada.',

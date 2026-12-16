@@ -98,7 +98,7 @@ export function exampleRequestTurn(call: ModelCall<unknown>) {
   const text = requestTextOf(call.prompt)
   return {
     kind: 'instruction',
-    answer: 'Anotado para a triagem: vale a partir da próxima candidatura triada.',
+    answer: 'Anotou para a triagem: vale a partir da próxima candidatura triada.',
     lessons: [{ step: 'screening', lesson: text }],
   }
 }

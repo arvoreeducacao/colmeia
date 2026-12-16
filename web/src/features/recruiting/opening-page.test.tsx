@@ -63,7 +63,9 @@ describe('opening page', () => {
 
   it('shows every stage with who runs it and what it needs to pass', () => {
     const html = render()
-    expect(html).toContain('<h3 class="rc-stage-name">Prova de IA</h3><p class="rc-stage-count e-num"><span class="e-roll"><span>58</span></span></p>')
+    expect(html).toContain(
+      '<h3 class="rc-stage-name">Prova de IA</h3><p class="rc-stage-count e-num"><span class="e-roll"><span>58</span></span></p>',
+    )
     expect(html).toContain('IA corrige')
     expect(html).toContain('<b class="rc-stage-highlight">4 conversas agora</b> · 3 sem resposta')
     expect(html).toContain('class="rc-stage person"')
@@ -155,9 +157,9 @@ describe('opening page', () => {
         onBack={() => {}}
       />,
     )
-    expect(html).toContain('Vai por e-mail para Bruno e mais 13 pessoas. A de Bruno:')
-    expect(html).toContain(
-      '<blockquote class="rc-preview" aria-label="Texto da devolutiva">Oi, Bruno. Desta vez você não segue.</blockquote>',
+    expect(html).toContain('Vai por e-mail para Bruno e mais 13 pessoas.')
+    expect(html).toMatch(
+      /<figure class="rc-preview"><figcaption class="rc-preview-by"><svg class="e-ai-mark"[\s\S]*?<\/svg>Escrita pela IA<\/figcaption><blockquote aria-label="Texto da devolutiva">Oi, Bruno. Desta vez você não segue.<\/blockquote><\/figure>/,
     )
     expect(html).toContain('>Mandar agora</button>')
     expect(html).toContain('>Voltar</button>')
@@ -170,7 +172,7 @@ describe('opening page', () => {
         onBack={() => {}}
       />,
     )
-    expect(one).toContain('Vai por e-mail para Bruno:')
+    expect(one).toContain('Vai por e-mail para Bruno.')
     expect(one.match(/disabled=""/g)).toHaveLength(2)
   })
 
@@ -191,6 +193,22 @@ describe('opening page', () => {
       /class="rc-outcome rc-sent" role="status"><svg[\s\S]*?<\/svg>14 devolutivas enviadas\.<\/p>/,
     )
     expect(render()).not.toContain('rc-sent')
+    const holding = renderToStaticMarkup(
+      <MemoryRouter>
+        <OpeningView
+          opening={opening}
+          now={now}
+          sending={{ decisionId: opening.decisions[0]?.id ?? '', count: 14 }}
+          onDecide={() => {}}
+          onUndo={() => {}}
+          onAsk={async () => {}}
+        />
+      </MemoryRouter>,
+    )
+    expect(holding).toContain(
+      '14 devolutivas saem em 10 s.<button type="button" class="rc-undo">Desfazer</button>',
+    )
+    expect(holding).not.toContain(opening.decisions[0]?.title ?? '')
   })
 
   it('shows calm empty states and an alert when an action fails', () => {
@@ -204,7 +222,7 @@ describe('opening page', () => {
     const html = render()
     expect(html).toContain('<b class="rc-req-who">Pedro</b> Tira quem mora fora do Rio')
     expect(html).toMatch(
-      /<p class="rc-req-ai"><svg class="e-ai-mark rc-req-mark"[\s\S]*?<span>Anotado para a triagem: a partir da próxima inscrição, quem mora fora do Rio não passa.<\/span><\/p>/,
+      /<p class="rc-req-ai"><svg class="e-ai-mark rc-req-mark"[\s\S]*?<span>Anotou para a triagem: a partir da próxima inscrição, quem mora fora do Rio não passa.<\/span><\/p>/,
     )
     expect(html).toContain('aria-live="polite"')
   })
@@ -214,7 +232,7 @@ describe('opening page', () => {
     if (!request) throw new Error('expected an example request')
     const working = render({ ...opening, requests: [{ ...request, status: 'working', answer: null }] })
     expect(working).toContain('<span class="e-ai-shimmer">Lendo o pedido e a vaga</span>')
-    expect(working).not.toContain('Anotado para a triagem')
+    expect(working).not.toContain('Anotou para a triagem')
     const failed = render({ ...opening, requests: [{ ...request, status: 'failed', answer: null }] })
     expect(failed).toContain('A IA não respondeu agora. O pedido continua aqui.')
     expect(failed).toContain('aria-label="Tentar de novo: Tira quem mora fora do Rio"')

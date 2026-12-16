@@ -321,7 +321,7 @@ export function buildExampleData(now: Date): ExampleData {
         author: salesLead,
         at: minutesAgo(now, 70),
         status: 'answered',
-        answer: 'Anotado para a triagem: a partir da próxima inscrição, quem mora fora do Rio não passa.',
+        answer: 'Anotou para a triagem: a partir da próxima inscrição, quem mora fora do Rio não passa.',
         answeredAt: minutesAgo(now, 70),
       },
     ],

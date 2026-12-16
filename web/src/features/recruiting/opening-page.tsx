@@ -36,6 +36,7 @@ const text = messages.opening
 
 const refreshMs = 3_000
 const workingRefreshMs = 2_000
+const sendDelayMs = 10_000
 
 export function firstName(name: string): string {
   return name.trim().split(/\s+/)[0] ?? name
@@ -136,14 +137,18 @@ export function FeedbackPreview({
       <h3 id={titleId} className="rc-decision-title">
         {title}
       </h3>
+      <figure className="rc-preview">
+        <figcaption className="rc-preview-by">
+          <AiMark />
+          {text.preview.by}
+        </figcaption>
+        <blockquote aria-label={text.preview.label}>{preview.body}</blockquote>
+      </figure>
       <p className="rc-decision-detail">
         {preview.more > 0
           ? interpolate(text.preview.toMany, { name, more: plural(preview.more, text.preview.more) })
           : interpolate(text.preview.to, { name })}
       </p>
-      <blockquote className="rc-preview" aria-label={text.preview.label}>
-        {preview.body}
-      </blockquote>
       <div className="rc-decision-actions">
         <Button size="sm" variant="primary" disabled={busy} onClick={onConfirm}>
           {text.preview.confirm}
@@ -487,6 +492,8 @@ export function OpeningView({
   showRejections = false,
   notice,
   sent = 0,
+  sending = null,
+  onCancelSend = () => {},
   fresh = [],
   changed = [],
   onDecide,
@@ -501,6 +508,8 @@ export function OpeningView({
   showRejections?: boolean
   notice?: ReactNode
   sent?: number
+  sending?: { decisionId: string; count: number } | null
+  onCancelSend?: () => void
   fresh?: readonly string[]
   changed?: readonly string[]
   onDecide: (decision: Decision, optionId: string) => void
@@ -508,6 +517,7 @@ export function OpeningView({
   onRetry?: (request: OpeningRequest) => void
   onAsk: (text: string) => Promise<void>
 }) {
+  const decisions = opening.decisions.filter((decision) => decision.id !== sending?.decisionId)
   const { goal } = opening
   const meta = [
     opening.manager.name,
@@ -605,19 +615,27 @@ export function OpeningView({
               <h2 id="rc-with-you" className="rc-h">
                 {text.withYou}{' '}
                 <span className="rc-h-count e-muted e-num">
-                  <RollNumber value={opening.decisions.length}>{String(opening.decisions.length)}</RollNumber>
+                  <RollNumber value={decisions.length}>{String(decisions.length)}</RollNumber>
                 </span>
               </h2>
+              {sending ? (
+                <p className="rc-outcome rc-sent" role="status">
+                  {plural(sending.count, text.preview.sending)}
+                  <button type="button" className="rc-undo" onClick={onCancelSend}>
+                    {text.undo}
+                  </button>
+                </p>
+              ) : null}
               {sent > 0 ? (
                 <p className="rc-outcome rc-sent" role="status">
                   <Check aria-hidden="true" />
                   {plural(sent, text.preview.sent)}
                 </p>
               ) : null}
-              {opening.decisions.length === 0 ? (
+              {decisions.length === 0 ? (
                 <p className="e-muted">{text.withYouEmpty}</p>
               ) : (
-                opening.decisions.map((decision) => (
+                decisions.map((decision) => (
                   <DecisionCard key={decision.id} decision={decision} busy={busy} onDecide={onDecide} />
                 ))
               )}
@@ -679,6 +697,25 @@ export function OpeningPage() {
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState(false)
   const [sent, setSent] = useState(0)
+  const [sending, setSending] = useState<{ decisionId: string; count: number } | null>(null)
+  const held = useRef<{ decision: Decision; optionId: string; timer: ReturnType<typeof setTimeout> } | null>(
+    null,
+  )
+
+  useEffect(() => {
+    const flush = () => {
+      const pending = held.current
+      if (!pending) return
+      held.current = null
+      clearTimeout(pending.timer)
+      client.decide(pending.decision.id, pending.optionId).catch(() => {})
+    }
+    window.addEventListener('pagehide', flush)
+    return () => {
+      window.removeEventListener('pagehide', flush)
+      flush()
+    }
+  }, [client])
   const [fresh, setFresh] = useState<string[]>([])
   const [changed, setChanged] = useState<string[]>([])
   const title = state.status === 'ready' ? state.data.title : messages.openings.title
@@ -752,15 +789,30 @@ export function OpeningPage() {
         </>
       }
       sent={sent}
+      sending={sending}
+      onCancelSend={() => {
+        if (held.current) clearTimeout(held.current.timer)
+        held.current = null
+        setSending(null)
+      }}
       onDecide={(decision, optionId) => {
         setSent(0)
-        act(
-          () =>
-            client.decide(decision.id, optionId).then(() => {
-              if (decision.preview) setSent(decision.preview.more + 1)
-            }),
-          withoutDecision(opening, decision.id),
-        )
+        const preview = decision.preview
+        if (!preview) {
+          act(() => client.decide(decision.id, optionId), withoutDecision(opening, decision.id))
+          return
+        }
+        const count = preview.more + 1
+        const timer = setTimeout(() => {
+          held.current = null
+          setSending(null)
+          act(
+            () => client.decide(decision.id, optionId).then(() => setSent(count)),
+            withoutDecision(current.current ?? opening, decision.id),
+          )
+        }, sendDelayMs)
+        held.current = { decision, optionId, timer }
+        setSending({ decisionId: decision.id, count })
       }}
       onUndo={(activity) =>
         act(() => client.undoActivity(activity.id), withoutActivity(opening, activity.id))
