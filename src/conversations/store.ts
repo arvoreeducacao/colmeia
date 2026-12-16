@@ -325,6 +325,15 @@ export class ConversationStore {
     return rows[0] ? conversationFromRow(rows[0]) : undefined
   }
 
+  async participantsOf(ids: readonly string[]): Promise<Map<string, string[]>> {
+    if (ids.length === 0) return new Map()
+    const { rows } = await this.pool.query<{ id: string; participant_ids: string[] }>(
+      'SELECT id, participant_ids FROM conversations WHERE id = ANY($1)',
+      [ids],
+    )
+    return new Map(rows.map((row) => [row.id, row.participant_ids]))
+  }
+
   async ledBy(leaderIds: readonly string[], from: string, to: string): Promise<ConversationRow[]> {
     if (leaderIds.length === 0) return []
     const { rows } = await this.pool.query<ConversationRowDb>(

@@ -1,0 +1,601 @@
+import { randomUUID } from 'node:crypto'
+import type { AgentActionLog } from '../../agents/actions.js'
+import { type ModelGateway, ModelGatewayError } from '../../agents/gateway.js'
+import type { ReviewEvidence } from '../../conversations/service.js'
+import { isLeaderOf, type ReportingLines } from '../../core/org.js'
+import { canReadAssessment, canReadConversation } from '../../core/policy.js'
+import type { CoreStore } from '../../core/store.js'
+import type { Person, Viewer } from '../../core/types.js'
+import { localDate } from '../../flows/engine.js'
+import type { Reader } from '../../security/audit.js'
+import type { FieldVault, SealedRef } from '../../security/vault.js'
+import type { SlackDirect } from '../../slack/web-api.js'
+import { daysBetween } from '../probation/model.js'
+import type { HiringSource } from '../probation/service.js'
+import { AGENT, draftReview } from './drafter.js'
+import {
+  type Cell,
+  contentSchema,
+  cycleInputSchema,
+  type Draft,
+  type EvidenceItem,
+  emptyContent,
+  type Placement,
+  placementInputSchema,
+  placementOf,
+  type ReviewContent,
+  type ReviewModel,
+  sameKeys,
+  shortDate,
+  starterModel,
+} from './model.js'
+import type { CycleRow, NewReview, PerformanceStore, ReviewRow } from './store.js'
+
+export type PerformanceErrorCode = 'not_found' | 'forbidden' | 'invalid_state' | 'invalid_input'
+
+export class PerformanceError extends Error {
+  constructor(
+    readonly code: PerformanceErrorCode,
+    message: string,
+  ) {
+    super(message)
+    this.name = 'PerformanceError'
+  }
+}
+
+export type ReviewEvidenceSource = {
+  reviewEvidenceOf(reader: Reader, personId: string, from: string, to: string): Promise<ReviewEvidence>
+  participantsOf(conversationIds: readonly string[]): Promise<Map<string, string[]>>
+}
+
+export type PerformanceDeps = {
+  store: PerformanceStore
+  core: CoreStore
+  vault: FieldVault
+  gateway: ModelGateway
+  actions: AgentActionLog
+  evidence: ReviewEvidenceSource
+  hiring: HiringSource
+  inProbation(personId: string): Promise<boolean>
+  slack?: { direct: SlackDirect } | null
+  baseUrl: string
+  now?: () => Date
+  timeZone?: string
+}
+
+const DRAFT_FIELD = 'performance_review_draft'
+const CONTENT_FIELD = 'performance_review_content'
+const PLACEMENT_FIELD = 'performance_review_placement'
+const MAX_DRAFT_ATTEMPTS = 3
+const NEW_PERSON_DAYS = 365
+const reviewedStatuses = new Set<Person['status']>(['onboarding', 'active', 'on_leave'])
+
+const shortError = (error: unknown) => (error instanceof Error ? error.message : String(error)).slice(0, 300)
+
+const brief = (person: Person | undefined) =>
+  person ? { id: person.id, name: person.name, preferredName: person.preferredName } : null
+
+const firstName = (person: Person) =>
+  (person.preferredName ?? person.name).trim().split(/\s+/)[0] ?? person.name
+
+export class PerformanceService {
+  private readonly now: () => Date
+  private readonly timeZone: string
+  private ticking = false
+  private ticker: NodeJS.Timeout | null = null
+
+  constructor(private readonly deps: PerformanceDeps) {
+    this.now = deps.now ?? (() => new Date())
+    this.timeZone = deps.timeZone ?? 'America/Sao_Paulo'
+  }
+
+  today(): string {
+    return localDate(this.now(), this.timeZone)
+  }
+
+  private ref(review: Pick<ReviewRow, 'id' | 'personId'>, field: string): SealedRef {
+    return { subject: { kind: 'person', id: review.personId }, field, tier: 'development', scope: review.id }
+  }
+
+  private async openJson<T>(reader: Reader, review: ReviewRow, field: string, sealed: string | null) {
+    if (!sealed) return null
+    const value = await this.deps.vault.readOne(reader, { ...this.ref(review, field), sealed })
+    return value ? (JSON.parse(value) as T) : null
+  }
+
+  private requirePeopleTeam(viewer: Viewer): void {
+    if (!viewer.roles.includes('people_team'))
+      throw new PerformanceError('forbidden', 'only the people team does this')
+  }
+
+  private async requireCycle(id: string): Promise<CycleRow> {
+    const cycle = await this.deps.store.cycle(id)
+    if (!cycle) throw new PerformanceError('not_found', 'cycle not found')
+    return cycle
+  }
+
+  private cycleView(cycle: CycleRow) {
+    return {
+      id: cycle.id,
+      name: cycle.name,
+      periodStart: cycle.periodStart,
+      periodEnd: cycle.periodEnd,
+      signBy: cycle.signBy,
+      calibrationOn: cycle.calibrationOn,
+      conversationsBy: cycle.conversationsBy,
+      minTenureDays: cycle.minTenureDays,
+      model: cycle.model,
+      status: cycle.status,
+      openedAt: cycle.openedAt,
+      closedAt: cycle.closedAt,
+    }
+  }
+
+  starterModel(): ReviewModel {
+    return starterModel
+  }
+
+  async createCycle(viewer: Viewer, raw: unknown) {
+    this.requirePeopleTeam(viewer)
+    const input = cycleInputSchema.parse(raw)
+    const cycle = await this.deps.store.createCycle(
+      randomUUID(),
+      { ...input, model: input.model ?? starterModel },
+      viewer.personId,
+    )
+    return this.cycleView(cycle)
+  }
+
+  async updateCycle(viewer: Viewer, id: string, raw: unknown) {
+    this.requirePeopleTeam(viewer)
+    const input = cycleInputSchema.parse(raw)
+    const current = await this.requireCycle(id)
+    const cycle = await this.deps.store.updateCycle(id, { ...input, model: input.model ?? current.model })
+    if (!cycle) throw new PerformanceError('invalid_state', 'only a cycle that is not open changes')
+    return this.cycleView(cycle)
+  }
+
+  private async participants(cycle: CycleRow): Promise<NewReview[]> {
+    const people = await this.deps.core.listPeople()
+    const latestStart = new Date(`${cycle.periodEnd}T00:00:00Z`)
+    latestStart.setUTCDate(latestStart.getUTCDate() - cycle.minTenureDays)
+    const cutoff = latestStart.toISOString().slice(0, 10)
+    const reviews: NewReview[] = []
+    for (const person of people) {
+      if (!reviewedStatuses.has(person.status)) continue
+      if (person.startDate && person.startDate > cycle.periodEnd) continue
+      const base = { id: randomUUID(), personId: person.id, reviewerId: person.leaderId }
+      if (!person.leaderId) {
+        reviews.push({ ...base, status: 'excluded', excludedReason: 'no_leader' })
+      } else if (!person.startDate || person.startDate > cutoff) {
+        reviews.push({ ...base, status: 'excluded', excludedReason: 'too_new' })
+      } else if (await this.deps.inProbation(person.id)) {
+        reviews.push({ ...base, status: 'excluded', excludedReason: 'probation' })
+      } else {
+        reviews.push({ ...base, status: 'drafting', excludedReason: null })
+      }
+    }
+    return reviews
+  }
+
+  async openCycle(viewer: Viewer, id: string) {
+    this.requirePeopleTeam(viewer)
+    const cycle = await this.requireCycle(id)
+    if (cycle.status !== 'draft') throw new PerformanceError('invalid_state', 'the cycle is already open')
+    if (!(await this.deps.store.openCycle(id, await this.participants(cycle)))) {
+      throw new PerformanceError('invalid_state', 'the cycle is already open')
+    }
+    return this.cycle(viewer, id)
+  }
+
+  async closeCycle(viewer: Viewer, id: string) {
+    this.requirePeopleTeam(viewer)
+    await this.requireCycle(id)
+    if (!(await this.deps.store.closeCycle(id)))
+      throw new PerformanceError('invalid_state', 'the cycle is not open')
+    return this.cycle(viewer, id)
+  }
+
+  private canRead(viewer: Viewer, review: ReviewRow, lines: ReportingLines): boolean {
+    return review.reviewerId === viewer.personId || canReadAssessment(viewer, review.personId, lines)
+  }
+
+  private canEdit(viewer: Viewer, review: ReviewRow, lines: ReportingLines): boolean {
+    if (review.personId === viewer.personId) return false
+    return review.reviewerId === viewer.personId || isLeaderOf(viewer.personId, review.personId, lines)
+  }
+
+  async cycles(viewer: Viewer) {
+    const cycles = await this.deps.store.cycles()
+    if (viewer.roles.includes('people_team')) return cycles.map((cycle) => this.cycleView(cycle))
+    const lines = await this.deps.core.reportingLines()
+    const reviews = await this.deps.store.reviewsOf(cycles.map((cycle) => cycle.id))
+    return cycles
+      .filter((cycle) =>
+        reviews.some(
+          (review) =>
+            review.cycleId === cycle.id &&
+            review.status !== 'excluded' &&
+            this.canRead(viewer, review, lines),
+        ),
+      )
+      .map((cycle) => this.cycleView(cycle))
+  }
+
+  private async context() {
+    const [people, positions, teams, lines] = await Promise.all([
+      this.deps.core.listPeople(),
+      this.deps.core.listPositions(),
+      this.deps.core.listTeams(),
+      this.deps.core.reportingLines(),
+    ])
+    return {
+      byId: new Map(people.map((person) => [person.id, person])),
+      positions: new Map(positions.map((position) => [position.id, position.title])),
+      teams: new Map(teams.map((team) => [team.id, team.name])),
+      lines,
+    }
+  }
+
+  private personView(person: Person | undefined, ctx: Awaited<ReturnType<PerformanceService['context']>>) {
+    if (!person) return null
+    return {
+      ...brief(person),
+      positionTitle: person.positionId ? (ctx.positions.get(person.positionId) ?? null) : null,
+      teamName: person.teamId ? (ctx.teams.get(person.teamId) ?? null) : null,
+      startDate: person.startDate,
+    }
+  }
+
+  private finalCell(placement: Placement | null): Cell | null {
+    return placement?.calibrated ?? placement?.proposed ?? null
+  }
+
+  async cycle(viewer: Viewer, id: string) {
+    const cycle = await this.requireCycle(id)
+    const ctx = await this.context()
+    const reviews = (await this.deps.store.reviewsOf([id])).filter((review) =>
+      this.canRead(viewer, review, ctx.lines),
+    )
+    if (!viewer.roles.includes('people_team') && reviews.length === 0)
+      throw new PerformanceError('not_found', 'cycle not found')
+    const reader: Reader = { personId: viewer.personId, purpose: 'performance_cycle' }
+    const rows = await Promise.all(
+      reviews.map(async (review) => {
+        const placement = await this.openJson<Placement>(reader, review, PLACEMENT_FIELD, review.placement)
+        return {
+          id: review.id,
+          person: this.personView(ctx.byId.get(review.personId), ctx),
+          reviewer: brief(review.reviewerId ? ctx.byId.get(review.reviewerId) : undefined),
+          status: review.status,
+          excludedReason: review.excludedReason,
+          placement: this.finalCell(placement),
+          proposed: placement?.proposed ?? null,
+          calibrated: placement?.calibrated ?? null,
+          signedAt: review.signedAt,
+          closedAt: review.closedAt,
+        }
+      }),
+    )
+    const counted = rows.filter((row) => row.status !== 'excluded')
+    return {
+      ...this.cycleView(cycle),
+      counts: {
+        inCycle: counted.length,
+        drafting: counted.filter((row) => row.status === 'drafting').length,
+        toSign: counted.filter((row) => row.status === 'to_sign').length,
+        signed: counted.filter((row) => row.status === 'signed').length,
+        closed: counted.filter((row) => row.status === 'closed').length,
+        excluded: rows.length - counted.length,
+      },
+      reviews: rows,
+    }
+  }
+
+  private async requireReview(viewer: Viewer, id: string, purpose: string) {
+    const review = await this.deps.store.review(id)
+    if (!review) throw new PerformanceError('not_found', 'review not found')
+    const lines = await this.deps.core.reportingLines()
+    if (!this.canRead(viewer, review, lines)) {
+      await this.deps.vault.denied(
+        { personId: viewer.personId, purpose },
+        { subject: { kind: 'person', id: review.personId }, field: CONTENT_FIELD, tier: 'development' },
+      )
+      throw new PerformanceError('forbidden', 'the viewer does not read this review')
+    }
+    const cycle = await this.requireCycle(review.cycleId)
+    return { review, cycle, lines }
+  }
+
+  private async visibleEvidence(viewer: Viewer, draft: Draft | null): Promise<Draft | null> {
+    if (!draft) return null
+    const ids = [
+      ...new Set(
+        draft.criteria.flatMap((criterion) =>
+          criterion.evidence.flatMap((item) => (item.conversationId ? [item.conversationId] : [])),
+        ),
+      ),
+    ]
+    const participants = await this.deps.evidence.participantsOf(ids)
+    const visible = (item: EvidenceItem): EvidenceItem =>
+      item.quote &&
+      item.conversationId &&
+      canReadConversation(viewer, participants.get(item.conversationId) ?? [])
+        ? item
+        : { ...item, quote: null }
+    return {
+      ...draft,
+      criteria: draft.criteria.map((criterion) => ({
+        ...criterion,
+        evidence: criterion.evidence.map(visible),
+      })),
+    }
+  }
+
+  async review(viewer: Viewer, id: string) {
+    const { review, cycle, lines } = await this.requireReview(viewer, id, 'performance_review')
+    const ctx = await this.context()
+    const reader: Reader = { personId: viewer.personId, purpose: 'performance_review' }
+    const [draft, content, placement] = await Promise.all([
+      this.openJson<Draft>(reader, review, DRAFT_FIELD, review.draft),
+      this.openJson<ReviewContent>(reader, review, CONTENT_FIELD, review.content),
+      this.openJson<Placement>(reader, review, PLACEMENT_FIELD, review.placement),
+    ])
+    const open = cycle.status === 'open'
+    const peopleTeam = viewer.roles.includes('people_team')
+    const editor = this.canEdit(viewer, review, lines)
+    return {
+      id: review.id,
+      cycle: this.cycleView(cycle),
+      person: this.personView(ctx.byId.get(review.personId), ctx),
+      reviewer: brief(review.reviewerId ? ctx.byId.get(review.reviewerId) : undefined),
+      status: review.status,
+      excludedReason: review.excludedReason,
+      suggestion: await this.visibleEvidence(viewer, draft),
+      content,
+      placement: { proposed: placement?.proposed ?? null, calibrated: placement?.calibrated ?? null },
+      draftedAt: review.draftedAt,
+      signedBy: brief(review.signedBy ? ctx.byId.get(review.signedBy) : undefined),
+      signedAt: review.signedAt,
+      calibratedBy: brief(review.calibratedBy ? ctx.byId.get(review.calibratedBy) : undefined),
+      calibratedAt: review.calibratedAt,
+      closedAt: review.closedAt,
+      canEdit: open && editor && review.status === 'to_sign',
+      canSign: open && editor && review.status === 'to_sign',
+      canCalibrate: open && peopleTeam && review.status === 'signed',
+      canClose: open && peopleTeam && review.status === 'signed',
+    }
+  }
+
+  private async requireEditor(viewer: Viewer, id: string) {
+    const found = await this.requireReview(viewer, id, 'performance_review_edit')
+    if (!this.canEdit(viewer, found.review, found.lines))
+      throw new PerformanceError('forbidden', 'only the leaders of the person edit the review')
+    if (found.cycle.status !== 'open' || found.review.status !== 'to_sign')
+      throw new PerformanceError('invalid_state', 'the review is not waiting for the leader')
+    return found
+  }
+
+  async edit(viewer: Viewer, id: string, raw: unknown) {
+    const content = contentSchema.parse(raw)
+    const { review, cycle } = await this.requireEditor(viewer, id)
+    if (!sameKeys(cycle.model, content))
+      throw new PerformanceError('invalid_input', 'the review needs every criterion of the model once')
+    const sealed = await this.deps.vault.seal(this.ref(review, CONTENT_FIELD), JSON.stringify(content))
+    if (!(await this.deps.store.saveContent(review.id, sealed)))
+      throw new PerformanceError('invalid_state', 'the review is not waiting for the leader')
+    return this.review(viewer, id)
+  }
+
+  async sign(viewer: Viewer, id: string) {
+    const { review, cycle } = await this.requireEditor(viewer, id)
+    const content = await this.openJson<ReviewContent>(
+      { personId: viewer.personId, purpose: 'performance_review_sign' },
+      review,
+      CONTENT_FIELD,
+      review.content,
+    )
+    const proposed = content && sameKeys(cycle.model, content) ? placementOf(cycle.model, content) : null
+    if (!content || !proposed || content.criteria.some((criterion) => criterion.level === null)) {
+      throw new PerformanceError('invalid_input', 'every criterion needs a level before signing')
+    }
+    const placement: Placement = { proposed, calibrated: null }
+    const sealed = await this.deps.vault.seal(this.ref(review, PLACEMENT_FIELD), JSON.stringify(placement))
+    if (!(await this.deps.store.sign(review.id, sealed, viewer.personId)))
+      throw new PerformanceError('invalid_state', 'the review is not waiting for the leader')
+    await this.deps.core.appendEvent({
+      personId: review.personId,
+      type: 'review_signed',
+      occurredAt: this.now().toISOString(),
+      source: 'reviews',
+      tier: 'development',
+      summary: `Avaliação assinada · ${cycle.name}`,
+      ref: `performance_review:${review.id}`,
+    })
+    return this.review(viewer, id)
+  }
+
+  private async requireCalibration(viewer: Viewer, id: string) {
+    this.requirePeopleTeam(viewer)
+    const found = await this.requireReview(viewer, id, 'performance_review_calibration')
+    if (found.cycle.status !== 'open' || found.review.status !== 'signed')
+      throw new PerformanceError('invalid_state', 'the review is not signed')
+    return found
+  }
+
+  async calibrate(viewer: Viewer, id: string, raw: unknown) {
+    const cell = placementInputSchema.parse(raw)
+    const { review } = await this.requireCalibration(viewer, id)
+    const reader: Reader = { personId: viewer.personId, purpose: 'performance_review_calibration' }
+    const current = await this.openJson<Placement>(reader, review, PLACEMENT_FIELD, review.placement)
+    const placement: Placement = { proposed: current?.proposed ?? null, calibrated: cell }
+    const sealed = await this.deps.vault.seal(this.ref(review, PLACEMENT_FIELD), JSON.stringify(placement))
+    if (!(await this.deps.store.calibrate(review.id, sealed, viewer.personId)))
+      throw new PerformanceError('invalid_state', 'the review is not signed')
+    return this.review(viewer, id)
+  }
+
+  async close(viewer: Viewer, id: string) {
+    const { review } = await this.requireCalibration(viewer, id)
+    if (!(await this.deps.store.close(review.id, viewer.personId)))
+      throw new PerformanceError('invalid_state', 'the review is not signed')
+    return this.review(viewer, id)
+  }
+
+  async mine(viewer: Viewer) {
+    const reviews = (await this.deps.store.ofPerson(viewer.personId)).filter(
+      (review) => review.status === 'closed',
+    )
+    const reader: Reader = { personId: viewer.personId, purpose: 'performance_review_mine' }
+    return Promise.all(
+      reviews.map(async (review) => {
+        const cycle = await this.requireCycle(review.cycleId)
+        const [draft, content] = await Promise.all([
+          this.openJson<Draft>(reader, review, DRAFT_FIELD, review.draft),
+          this.openJson<ReviewContent>(reader, review, CONTENT_FIELD, review.content),
+        ])
+        const evidence = await this.visibleEvidence(viewer, draft)
+        return {
+          id: review.id,
+          cycle: {
+            id: cycle.id,
+            name: cycle.name,
+            periodStart: cycle.periodStart,
+            periodEnd: cycle.periodEnd,
+          },
+          criteria: cycle.model.criteria.map((criterion) => {
+            const written = content?.criteria.find((candidate) => candidate.key === criterion.key)
+            return {
+              key: criterion.key,
+              name: criterion.name,
+              axis: criterion.axis,
+              level: written?.level ?? null,
+              text: written?.text ?? '',
+              evidence:
+                evidence?.criteria.find((candidate) => candidate.key === criterion.key)?.evidence ?? [],
+            }
+          }),
+          strongest: content?.strongest ?? '',
+          toDevelop: content?.toDevelop ?? '',
+          closedAt: review.closedAt,
+        }
+      }),
+    )
+  }
+
+  async tick(): Promise<void> {
+    if (this.ticking) return
+    this.ticking = true
+    try {
+      for (const review of await this.deps.store.drafting(20)) {
+        await this.draft(review).catch((error: unknown) =>
+          console.error(`performance draft ${review.id} failed`, shortError(error)),
+        )
+      }
+      await this.notifyReviewers()
+    } finally {
+      this.ticking = false
+    }
+  }
+
+  startTicker(intervalMs = 5 * 60 * 1000): void {
+    if (this.ticker) return
+    this.ticker = setInterval(() => {
+      this.tick().catch((error: unknown) => console.error('performance tick failed', shortError(error)))
+    }, intervalMs)
+    this.ticker.unref()
+  }
+
+  stopTicker(): void {
+    if (this.ticker) clearInterval(this.ticker)
+    this.ticker = null
+  }
+
+  private async draft(review: ReviewRow): Promise<void> {
+    const cycle = await this.requireCycle(review.cycleId)
+    const attempts = await this.deps.store.countDraftAttempt(review.id)
+    const person = await this.deps.core.getPerson(review.personId)
+    if (!person) return
+    let draft: Draft | null = null
+    try {
+      const reader: Reader = { agent: AGENT, purpose: 'performance_review_draft' }
+      const tenureDays = person.startDate ? daysBetween(person.startDate, cycle.periodEnd) : null
+      const applicationId =
+        tenureDays !== null && tenureDays < NEW_PERSON_DAYS
+          ? await this.deps.hiring.applicationOf(person.id)
+          : null
+      const [evidence, hiring, positions] = await Promise.all([
+        this.deps.evidence.reviewEvidenceOf(reader, person.id, cycle.periodStart, cycle.periodEnd),
+        applicationId ? this.deps.hiring.evidence(applicationId) : Promise.resolve(undefined),
+        this.deps.core.listPositions(),
+      ])
+      draft = await draftReview(this.deps.gateway, this.deps.actions, {
+        subjectRef: `performance_review:${review.id}`,
+        model: cycle.model,
+        periodStart: cycle.periodStart,
+        periodEnd: cycle.periodEnd,
+        role: positions.find((position) => position.id === person.positionId)?.title ?? null,
+        tenureDays,
+        evidence,
+        hiring: hiring ?? null,
+      })
+    } catch (error) {
+      const off = error instanceof ModelGatewayError && error.code === 'not_configured'
+      if (!off && attempts < MAX_DRAFT_ATTEMPTS) {
+        console.error(`performance draft ${review.id} failed`, shortError(error))
+        return
+      }
+    }
+    const content: ReviewContent = draft
+      ? {
+          criteria: draft.criteria.map(({ key, level, text }) => ({ key, level, text })),
+          strongest: draft.strongest,
+          toDevelop: draft.toDevelop,
+        }
+      : emptyContent(cycle.model)
+    await this.deps.store.saveDraft(
+      review.id,
+      draft ? await this.deps.vault.seal(this.ref(review, DRAFT_FIELD), JSON.stringify(draft)) : null,
+      await this.deps.vault.seal(this.ref(review, CONTENT_FIELD), JSON.stringify(content)),
+    )
+  }
+
+  private async notifyReviewers(): Promise<void> {
+    const cycles = (await this.deps.store.cycles()).filter((cycle) => cycle.status === 'open')
+    const reviews = await this.deps.store.reviewsOf(cycles.map((cycle) => cycle.id))
+    for (const cycle of cycles) {
+      const own = reviews.filter((review) => review.cycleId === cycle.id && review.status !== 'excluded')
+      const reviewers = new Set(own.flatMap((review) => (review.reviewerId ? [review.reviewerId] : [])))
+      for (const reviewerId of reviewers) {
+        const theirs = own.filter((review) => review.reviewerId === reviewerId)
+        if (theirs.some((review) => review.status === 'drafting')) continue
+        const pending = theirs.filter((review) => !review.notifiedAt)
+        if (pending.length === 0) continue
+        await this.deps.store.markNotified(pending.map((review) => review.id))
+        await this.tellReviewer(
+          cycle,
+          reviewerId,
+          theirs.filter((review) => review.status === 'to_sign').length,
+        )
+      }
+    }
+  }
+
+  private async tellReviewer(cycle: CycleRow, reviewerId: string, toSign: number): Promise<void> {
+    const { slack, core } = this.deps
+    if (!slack || toSign === 0) return
+    try {
+      const reviewer = await core.getPerson(reviewerId)
+      if (!reviewer || reviewer.status === 'offboarded') return
+      const userId = await slack.direct.userByEmail(reviewer.workEmail.toLowerCase())
+      if (!userId) return
+      const url = `${this.deps.baseUrl.replace(/\/$/, '')}/reviews/cycles/${cycle.id}`
+      const people = toSign === 1 ? '1 pessoa' : `${toSign} pessoas`
+      await slack.direct.direct(userId, {
+        text: `Oi, ${firstName(reviewer)}! Os rascunhos da ${cycle.name} do seu time estão prontos (${people}). Revise, ajuste e assine até ${shortDate(cycle.signBy)}: <${url}|abrir no Enxame>.`,
+      })
+    } catch (error) {
+      console.error(`performance reviewer ${reviewerId} not told`, shortError(error))
+    }
+  }
+}

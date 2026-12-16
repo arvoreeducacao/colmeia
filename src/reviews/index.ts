@@ -5,6 +5,9 @@ import type { AuthEnv } from '../auth/middleware.js'
 import type { CoreStore } from '../core/store.js'
 import type { Pool } from '../db/pool.js'
 import type { FieldVault } from '../security/vault.js'
+import { createPerformanceApi } from './performance/api.js'
+import { PerformanceService, type ReviewEvidenceSource } from './performance/service.js'
+import { PerformanceStore } from './performance/store.js'
 import { createProbationApi } from './probation/api.js'
 import {
   type ActivitySource,
@@ -21,7 +24,7 @@ export type ReviewsModuleDeps = {
   vault: FieldVault
   gateway: ModelGateway
   hiring: HiringSource
-  activity: ActivitySource
+  activity: ActivitySource & ReviewEvidenceSource
   slack?: ProbationSlack | null
   baseUrl: string
   now?: () => Date
@@ -29,8 +32,9 @@ export type ReviewsModuleDeps = {
 }
 
 export function createReviewsModule(deps: ReviewsModuleDeps) {
+  const probationStore = new ProbationStore(deps.pool)
   const probation = new ProbationService({
-    store: new ProbationStore(deps.pool),
+    store: probationStore,
     core: deps.core,
     vault: deps.vault,
     gateway: deps.gateway,
@@ -42,12 +46,32 @@ export function createReviewsModule(deps: ReviewsModuleDeps) {
     now: deps.now,
     timeZone: deps.timeZone,
   })
+  const performance = new PerformanceService({
+    store: new PerformanceStore(deps.pool),
+    core: deps.core,
+    vault: deps.vault,
+    gateway: deps.gateway,
+    actions: new AgentActionLog(deps.pool),
+    evidence: deps.activity,
+    hiring: deps.hiring,
+    inProbation: async (personId) => (await probationStore.openOfPerson(personId)) !== undefined,
+    slack: deps.slack ? { direct: deps.slack.direct } : null,
+    baseUrl: deps.baseUrl,
+    now: deps.now,
+    timeZone: deps.timeZone,
+  })
   return {
     probation,
-    routes: new Hono<AuthEnv>().route('/probation', createProbationApi(probation)),
+    performance,
+    routes: new Hono<AuthEnv>()
+      .route('/probation', createProbationApi(probation))
+      .route('/performance', createPerformanceApi(performance)),
     slackHandler: () => createProbationSlackHandler(probation),
     listen: (events: CoreStore['events']) => probation.listen(events),
-    start: () => probation.startTicker(),
+    start: () => {
+      probation.startTicker()
+      performance.startTicker()
+    },
   }
 }
 
