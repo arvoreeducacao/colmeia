@@ -2042,3 +2042,117 @@
     grid-column: 1 / -1;
   }
 }
+
+.rc-talk {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--card);
+}
+
+.rc-talk.viewer,
+.rc-talk.other {
+  background: var(--canvas);
+}
+
+.rc-talk-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.rc-talk-mark {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--line-2);
+  color: var(--ink-2);
+}
+
+.rc-talk-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.rc-talk-title {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+.rc-talk-hint {
+  margin: 2px 0 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.rc-talk .rc-ask,
+.rc-talk .rc-error {
+  margin-top: 0;
+}
+
+.rc-compose {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.rc-compose-input {
+  width: 100%;
+  min-height: 72px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--card);
+  font: inherit;
+  color: var(--ink);
+  resize: vertical;
+}
+
+.rc-compose-input:focus {
+  outline: none;
+  border-color: var(--focus);
+}
+
+.rc-compose-input::placeholder {
+  color: var(--muted);
+}
+
+.rc-compose-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.rc-compose-hint {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.rc-compose-foot .e-btn {
+  margin-left: auto;
+}
+
+.rc-bubble.ours.person {
+  background: #f1ece1;
+  border-color: #f1ece1;
+}
+
+@media (max-width: 600px) {
+  .rc-talk-head {
+    flex-wrap: wrap;
+  }
+
+  .rc-talk-head .e-btn {
+    width: 100%;
+  }
+}

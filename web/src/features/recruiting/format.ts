@@ -10,6 +10,7 @@ const oneDecimal = new Intl.NumberFormat(locale, { minimumFractionDigits: 1, max
 const weekday = new Intl.DateTimeFormat(locale, { weekday: 'short', timeZone: 'UTC' })
 const month = new Intl.DateTimeFormat(locale, { month: 'short', timeZone: 'UTC' })
 const localMonth = new Intl.DateTimeFormat(locale, { month: 'short' })
+const clock = new Intl.DateTimeFormat(locale, { hour: '2-digit', minute: '2-digit' })
 
 const stripDot = (text: string) => text.replace(/\.$/, '')
 
@@ -68,6 +69,12 @@ export function formatRelativeTime(at: string, now: Date): string {
   const days = daysBetween(localDate(then), localDate(now))
   if (days === 0) return `${Math.floor(minutes / 60)} ${formatWords.hours}`
   if (days === 1) return formatWords.yesterday
+  return `${then.getDate()}/${stripDot(localMonth.format(then))}`
+}
+
+export function formatClockOrDay(at: string, now: Date): string {
+  const then = new Date(at)
+  if (localDate(then) === localDate(now)) return clock.format(then)
   return `${then.getDate()}/${stripDot(localMonth.format(then))}`
 }
 

@@ -15,13 +15,14 @@ import { useCallback, useEffect, useId, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { ApiError } from '../../api/fetch-json.js'
 import { interpolate, plural } from '../../i18n/format.js'
+import { useSession } from '../../session/session-context.js'
 import { pageTitle } from '../../shell/page-header.js'
 import { Avatar } from '../../ui/avatar.js'
 import { Button, ButtonLink } from '../../ui/button.js'
 import { EmptyState } from '../../ui/empty-state.js'
 import { FilterTabs } from '../../ui/filter-tabs.js'
-import type { Application } from './api/schemas.js'
-import { AskAgent } from './ask-agent.js'
+import type { Application, ConversationHold } from './api/schemas.js'
+import { ConversationPanel, conversationChannel, type Talk, whoTalks } from './conversation-panel.js'
 import { formatCriterionScore, formatDuration, formatRelativeTime, formatScore } from './format.js'
 import { messages } from './messages.js'
 import { firstName } from './opening-page.js'
@@ -314,11 +315,17 @@ function AssessmentCard({
   )
 }
 
+const bubbleClass: Record<Message['from'], string> = {
+  candidate: 'rc-bubble',
+  agent: 'rc-bubble ours',
+  person: 'rc-bubble ours person',
+}
+
 function Conversation({ items, candidateName, now }: { items: Message[]; candidateName: string; now: Date }) {
   return (
     <ol className="rc-chat">
       {items.map((message) => (
-        <li key={message.id} className={message.from === 'candidate' ? 'rc-bubble' : 'rc-bubble ours'}>
+        <li key={message.id} className={bubbleClass[message.from]}>
           <span className="rc-bubble-meta">
             {messageAuthor(message, candidateName)}
             {' · '}
@@ -400,6 +407,16 @@ function EvidencePanel({
   )
 }
 
+export type ConversationControls = {
+  talk: Talk
+  canHold: boolean
+  busy?: boolean
+  failed?: boolean
+  onTakeOver: () => void
+  onHandBack: () => void
+  onWrite: (text: string) => Promise<string | null>
+}
+
 export function ApplicationView({
   application,
   now,
@@ -407,6 +424,7 @@ export function ApplicationView({
   failed = false,
   outcome = null,
   initialEvidence,
+  conversation,
   onApprove,
   onReject,
   onAsk,
@@ -417,6 +435,7 @@ export function ApplicationView({
   failed?: boolean
   outcome?: Outcome | null
   initialEvidence?: EvidenceTab
+  conversation: ConversationControls
   onApprove: () => void
   onReject: () => void
   onAsk: (text: string) => Promise<void>
@@ -424,7 +443,6 @@ export function ApplicationView({
   const [confirming, setConfirming] = useState<Confirming>(null)
   const { candidate, opening } = application
   const meta = [opening.title, candidate.headline, candidate.city].filter(Boolean).join(' · ')
-  const name = firstName(candidate.name)
 
   return (
     <>
@@ -471,19 +489,31 @@ export function ApplicationView({
       </ol>
       <div className="e-body rc-application">
         <div className="rc-application-main">
+          <ConversationPanel
+            candidateName={candidate.name}
+            talk={conversation.talk}
+            canHold={conversation.canHold}
+            channel={conversationChannel(application.evidence.messages)}
+            now={now}
+            busy={conversation.busy ?? false}
+            failed={conversation.failed ?? false}
+            onTakeOver={conversation.onTakeOver}
+            onHandBack={conversation.onHandBack}
+            onWrite={conversation.onWrite}
+            onAsk={onAsk}
+          />
           {application.brief ? (
             <Brief brief={application.brief} />
           ) : (
             <p className="e-muted">{text.briefEmpty}</p>
           )}
-          <AskAgent
-            label={text.ask}
-            placeholder={interpolate(text.askPlaceholder, { name })}
-            sent={text.askSent}
-            onAsk={onAsk}
-          />
         </div>
-        <EvidencePanel application={application} now={now} initialTab={initialEvidence} />
+        <EvidencePanel
+          key={initialEvidence ?? 'first'}
+          application={application}
+          now={now}
+          initialTab={initialEvidence}
+        />
       </div>
     </>
   )
@@ -506,15 +536,33 @@ function NotFoundApplication({ openingId }: { openingId: string }) {
   )
 }
 
+type Loaded = { application: Application; hold: ConversationHold }
+
+export function writeFailure(error: unknown, channel: Message['channel'] | null, name: string): string {
+  if (error instanceof ApiError && error.status === 409 && channel !== 'email') {
+    return interpolate(text.talk.windowClosed, { name })
+  }
+  return messages.actionFailed
+}
+
 export function ApplicationPage() {
   const { openingId = '', applicationId = '' } = useParams()
   const { client } = useRecruiting()
-  const load = useCallback(() => client.getApplication(applicationId), [client, applicationId])
+  const session = useSession()
+  const load = useCallback(async (): Promise<Loaded> => {
+    const [application, hold] = await Promise.all([
+      client.getApplication(applicationId),
+      client.getConversationHold(openingId, applicationId),
+    ])
+    return { application, hold }
+  }, [client, openingId, applicationId])
   const { state, reload, replace } = useLoader(load)
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState(false)
   const [outcome, setOutcome] = useState<Outcome | null>(null)
-  const title = state.status === 'ready' ? state.data.candidate.name : messages.openings.title
+  const [holding, setHolding] = useState(false)
+  const [holdFailed, setHoldFailed] = useState(false)
+  const title = state.status === 'ready' ? state.data.application.candidate.name : messages.openings.title
 
   useEffect(() => {
     document.title = pageTitle(title)
@@ -528,7 +576,9 @@ export function ApplicationPage() {
     return <LoadError onRetry={reload} />
   }
 
-  const application = state.data
+  const { application, hold } = state.data
+  const viewer = { id: session.person.id, name: session.person.name }
+  const canHold = session.roles.includes('people_team') || session.roles.includes('admin')
   const act = (send: () => Promise<void>, result: Outcome) => {
     setBusy(true)
     setFailed(false)
@@ -536,7 +586,7 @@ export function ApplicationPage() {
       .then(() => client.getApplication(application.id))
       .then(
         (next) => {
-          replace(next)
+          replace({ application: next, hold })
           setOutcome(result)
           setBusy(false)
         },
@@ -546,6 +596,38 @@ export function ApplicationPage() {
         },
       )
   }
+  const changeHold = (send: () => Promise<ConversationHold>) => {
+    setHolding(true)
+    setHoldFailed(false)
+    send()
+      .then(async (next) => ({ application: await client.getApplication(application.id), hold: next }))
+      .then(
+        (next) => {
+          replace(next)
+          setHolding(false)
+        },
+        () => {
+          setHoldFailed(true)
+          setHolding(false)
+        },
+      )
+  }
+  const write = async (body: string): Promise<string | null> => {
+    try {
+      await client.writeToCandidate(application.id, body)
+    } catch (error) {
+      return writeFailure(
+        error,
+        conversationChannel(application.evidence.messages),
+        firstName(application.candidate.name),
+      )
+    }
+    Promise.all([
+      client.getApplication(application.id),
+      client.getConversationHold(openingId, application.id),
+    ]).then(([next, nextHold]) => replace({ application: next, hold: nextHold }), reload)
+    return null
+  }
 
   return (
     <ApplicationView
@@ -554,6 +636,16 @@ export function ApplicationPage() {
       busy={busy}
       failed={failed}
       outcome={outcome}
+      initialEvidence={hold.takenOverBy === viewer.id ? 'messages' : undefined}
+      conversation={{
+        talk: whoTalks(hold, viewer, application.evidence.messages),
+        canHold,
+        busy: holding,
+        failed: holdFailed,
+        onTakeOver: () => changeHold(() => client.takeOverConversation(application.id)),
+        onHandBack: () => changeHold(() => client.handBackConversation(application.id)),
+        onWrite: write,
+      }}
       onApprove={() => act(() => client.approveForOffer(application.id), 'approved')}
       onReject={() => act(() => client.rejectWithFeedback(application.id), 'rejected')}
       onAsk={(request) => client.askAboutApplication(application.id, request)}

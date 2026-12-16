@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   daysLate,
   daysSince,
+  formatClockOrDay,
   formatCriterionScore,
   formatDueDate,
   formatDuration,
@@ -53,6 +54,12 @@ describe('recruiting format', () => {
     expect(formatRelativeTime(at(2026, 12, 15, 13, 55).toISOString(), now)).toBe('1 h')
     expect(formatRelativeTime(at(2026, 12, 14, 9, 0).toISOString(), now)).toBe('ontem')
     expect(formatRelativeTime(at(2026, 12, 2, 9, 0).toISOString(), now)).toBe('2/dez')
+  })
+
+  it('formats the time of a moment today and the day of an older one', () => {
+    const now = at(2026, 12, 15, 15, 0)
+    expect(formatClockOrDay(at(2026, 12, 15, 9, 5).toISOString(), now)).toBe('09:05')
+    expect(formatClockOrDay(at(2026, 12, 14, 18, 0).toISOString(), now)).toBe('14/dez')
   })
 
   it('formats call durations', () => {

@@ -239,6 +239,15 @@ export const applicationSchema = z.object({
 })
 export type Application = z.infer<typeof applicationSchema>
 
+const holdSchema = z.object({
+  id: z.uuid(),
+  takenOverBy: z.uuid().nullable(),
+  takenOverAt: z.iso.datetime().nullable(),
+})
+export type ConversationHold = z.infer<typeof holdSchema>
+export const conversationHoldSchema = z.object({ application: holdSchema })
+export const applicationCardsSchema = z.object({ applications: z.array(holdSchema) })
+
 export const assessmentKinds = ['ai_writing', 'simulated_call', 'ai_instructions', 'code', 'data'] as const
 export const assessmentRowSchema = z.object({
   id: z.uuid(),

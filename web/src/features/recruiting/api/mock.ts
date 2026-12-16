@@ -1,14 +1,17 @@
 import { ApiError } from '../../../api/fetch-json.js'
+import { fixtureSession } from '../../../session/fixture-session.js'
 import type { RecruitingClient } from './client.js'
 import { buildExampleData, type ExampleData, examplePeople } from './example-data.js'
 import {
   type Application,
+  type ConversationHold,
   type GuidanceEntry,
   guidanceMaxLength,
   type NewTrial,
   type OpeningDetail,
   type OpeningRow,
   type OpeningSetup,
+  type PersonRef,
   type Scenario,
   scenarioInputSchema,
   type TrialKind,
@@ -131,7 +134,7 @@ export type MockRecruitingClient = RecruitingClient & {
 }
 
 export function createMockRecruitingClient(
-  options: { now?: () => Date; data?: ExampleData } = {},
+  options: { now?: () => Date; data?: ExampleData; holder?: PersonRef } = {},
 ): MockRecruitingClient {
   const now = options.now ?? (() => new Date())
   const data = clone(options.data ?? buildExampleData(now()))
@@ -183,6 +186,22 @@ export function createMockRecruitingClient(
     company: data.guidance.company,
     opening: data.guidance.openings[opening(openingId).id] ?? null,
   })
+
+  const holder = options.holder ?? { id: fixtureSession.person.id, name: fixtureSession.person.name }
+  const holds = new Map<string, ConversationHold>()
+
+  const holdOf = (applicationId: string): ConversationHold =>
+    holds.get(application(applicationId).id) ?? { id: applicationId, takenOverBy: null, takenOverAt: null }
+
+  const hold = (applicationId: string, by: PersonRef | null): ConversationHold => {
+    const next = {
+      id: application(applicationId).id,
+      takenOverBy: by?.id ?? null,
+      takenOverAt: by ? now().toISOString() : null,
+    }
+    holds.set(next.id, next)
+    return clone(next)
+  }
 
   const closeApplication = (applicationId: string, outcome: 'done' | 'failed') => {
     const found = application(applicationId)
@@ -239,6 +258,36 @@ export function createMockRecruitingClient(
     },
     async rejectWithFeedback(applicationId) {
       closeApplication(applicationId, 'failed')
+    },
+    async getConversationHold(openingId, applicationId) {
+      const found = application(applicationId)
+      if (found.opening.id !== openingId) throw new ApiError(404, `/openings/${openingId}/applications`)
+      return clone(holdOf(applicationId))
+    },
+    async takeOverConversation(applicationId) {
+      if (holdOf(applicationId).takenOverBy === holder.id) return clone(holdOf(applicationId))
+      return hold(applicationId, holder)
+    },
+    async handBackConversation(applicationId) {
+      if (!holdOf(applicationId).takenOverBy) {
+        throw new ApiError(409, `/applications/${applicationId}/handback`)
+      }
+      return hold(applicationId, null)
+    },
+    async writeToCandidate(applicationId, text) {
+      const found = application(applicationId)
+      const body = text.trim()
+      if (!body) throw new ApiError(400, `/applications/${applicationId}/messages`)
+      const last = found.evidence.messages.at(-1)
+      found.evidence.messages.push({
+        id: crypto.randomUUID(),
+        channel: last?.channel ?? 'email',
+        from: 'person',
+        onBehalfOf: holder.name,
+        text: body,
+        at: now().toISOString(),
+      })
+      if (holdOf(applicationId).takenOverBy !== holder.id) hold(applicationId, holder)
     },
     async listAssessments() {
       return clone(data.assessments)

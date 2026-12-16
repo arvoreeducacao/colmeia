@@ -1,11 +1,13 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { MemoryRouter } from 'react-router'
 import { describe, expect, it } from 'vitest'
+import { ApiError } from '../../api/fetch-json.js'
 import { buildExampleData, exampleIds } from './api/example-data.js'
 import type { Application } from './api/schemas.js'
 import {
   ApplicationActions,
   ApplicationView,
+  type ConversationControls,
   type Confirming,
   type EvidenceTab,
   evidenceTabLabel,
@@ -13,16 +15,31 @@ import {
   httpsOnly,
   messageAuthor,
   type Outcome,
+  writeFailure,
 } from './application-page.js'
+import { type Talk, whoTalks } from './conversation-panel.js'
 
 const now = new Date(2026, 11, 15, 15, 0)
 const data = buildExampleData(now)
 const marina = data.applications[0] as Application
 const igor = data.applications[1] as Application
 
+const agentTalks: ConversationControls = {
+  talk: { by: 'agent' },
+  canHold: true,
+  onTakeOver: () => {},
+  onHandBack: () => {},
+  onWrite: async () => null,
+}
+
 const render = (
   application: Application = marina,
-  options: { initialEvidence?: EvidenceTab; failed?: boolean; outcome?: Outcome } = {},
+  options: {
+    initialEvidence?: EvidenceTab
+    failed?: boolean
+    outcome?: Outcome
+    conversation?: Partial<ConversationControls>
+  } = {},
 ) =>
   renderToStaticMarkup(
     <MemoryRouter>
@@ -32,6 +49,7 @@ const render = (
         failed={options.failed}
         outcome={options.outcome}
         initialEvidence={options.initialEvidence}
+        conversation={{ ...agentTalks, ...options.conversation }}
         onApprove={() => {}}
         onReject={() => {}}
         onAsk={async () => {}}
@@ -213,5 +231,116 @@ describe('evidence tabs', () => {
     expect(messageAuthor(second, 'Marina Duarte')).toBe('Marina')
     expect(messageAuthor({ ...first, onBehalfOf: null }, 'Marina Duarte')).toBe('IA')
     expect(messageAuthor({ ...first, from: 'person', onBehalfOf: null }, 'Marina Duarte')).toBe('Gente')
+  })
+})
+
+describe('who talks to the candidate', () => {
+  const viewer = { id: '00000000-0000-4000-8000-000000000901', name: 'Marta Quintela' }
+  const someoneElse = '00000000-0000-4000-8000-000000000902'
+  const takenAt = new Date(2026, 11, 15, 14, 20).toISOString()
+  const talkAs = (talk: Talk, canHold = true) => render(marina, { conversation: { talk, canHold } })
+
+  it('shows that the AI talks and lets the people team take over', () => {
+    const html = talkAs({ by: 'agent' })
+    expect(html).toContain('class="rc-talk agent"')
+    expect(html).toContain('A IA conversa com Marina</h2>')
+    expect(html).toContain('Ela responde Marina e marca as próximas etapas.')
+    expect(html).toContain('>Assumir a conversa</button>')
+    expect(html).toContain('placeholder="Peça algo sobre Marina…"')
+    expect(html).not.toContain('rc-compose')
+  })
+
+  it('lets the person who holds it write as themselves and hand it back', () => {
+    const html = talkAs({ by: 'viewer', name: viewer.name, since: takenAt })
+    expect(html).toContain('class="rc-talk viewer"')
+    expect(html).toContain('Você conversa com Marina</h2>')
+    expect(html).toContain('A IA não escreve para Marina até a conversa voltar para ela. Desde 14:20.')
+    expect(html).toContain('>Devolver para a IA</button>')
+    expect(html).toMatch(/<label for="[^"]+" class="e-visually-hidden">Mensagem para Marina<\/label>/)
+    expect(html).toContain('placeholder="Escreva para Marina…"')
+    expect(html).toContain('Sai no mesmo WhatsApp que a IA usa.')
+    expect(html).not.toContain('Peça algo sobre Marina')
+  })
+
+  it('names who else holds it and offers to take it over', () => {
+    const html = talkAs({ by: 'other', name: 'Joana Ribeiro', since: takenAt })
+    expect(html).toContain('Joana conversa com Marina</h2>')
+    expect(html).toContain('>Assumir a conversa</button>')
+    expect(html).not.toContain('rc-compose')
+    expect(html).not.toContain('Peça algo sobre Marina')
+    expect(talkAs({ by: 'other', name: null, since: null })).toContain(
+      'Alguém do time de Gente conversa com Marina</h2>',
+    )
+  })
+
+  it('shows who talks without the controls to someone outside the people team', () => {
+    const html = talkAs({ by: 'other', name: 'Joana Ribeiro', since: takenAt }, false)
+    expect(html).toContain('Joana conversa com Marina</h2>')
+    expect(html).not.toContain('Assumir a conversa')
+    expect(html).not.toContain('Devolver para a IA')
+  })
+
+  it('tells the person when taking over or handing back fails', () => {
+    const html = render(marina, { conversation: { failed: true } })
+    expect(html).toContain('role="alert">Não deu certo. Tente de novo.</p>')
+  })
+
+  it('marks the messages a person wrote apart from the AI', () => {
+    const written = {
+      ...marina,
+      evidence: {
+        ...marina.evidence,
+        messages: [
+          ...marina.evidence.messages,
+          {
+            id: '00000000-0000-4000-8000-000000000798',
+            channel: 'whatsapp' as const,
+            from: 'person' as const,
+            onBehalfOf: 'Marta Quintela',
+            text: 'Oi, Marina! Aqui é a Marta, do time de Gente.',
+            at: now.toISOString(),
+          },
+        ],
+      },
+    }
+    const html = render(written, { initialEvidence: 'messages' })
+    expect(html).toContain(
+      'class="rc-bubble ours person"><span class="rc-bubble-meta">Marta Quintela · <time',
+    )
+  })
+
+  it('reads who holds the conversation from the hold and the thread', () => {
+    const free = { id: marina.id, takenOverBy: null, takenOverAt: null }
+    expect(whoTalks(free, viewer, marina.evidence.messages)).toEqual({ by: 'agent' })
+    expect(whoTalks({ ...free, takenOverBy: viewer.id, takenOverAt: takenAt }, viewer, [])).toEqual({
+      by: 'viewer',
+      name: viewer.name,
+      since: takenAt,
+    })
+    const wrote = {
+      id: '00000000-0000-4000-8000-000000000797',
+      channel: 'whatsapp' as const,
+      from: 'person' as const,
+      onBehalfOf: 'Joana Ribeiro',
+      text: 'Oi!',
+      at: new Date(Date.parse(takenAt) - 1000).toISOString(),
+    }
+    const heldByOther = { ...free, takenOverBy: someoneElse, takenOverAt: takenAt }
+    expect(whoTalks(heldByOther, viewer, [wrote])).toEqual({
+      by: 'other',
+      name: 'Joana Ribeiro',
+      since: takenAt,
+    })
+    const old = { ...wrote, at: new Date(Date.parse(takenAt) - 3_600_000).toISOString() }
+    expect(whoTalks(heldByOther, viewer, [old])).toEqual({ by: 'other', name: null, since: takenAt })
+  })
+
+  it('explains the WhatsApp window when a message is refused', () => {
+    const refused = new ApiError(409, '/applications/x/messages')
+    expect(writeFailure(refused, 'whatsapp', 'Marina')).toBe(
+      'Não deu para enviar. No WhatsApp, você só escreve depois que Marina mandar uma mensagem nas últimas 24 horas.',
+    )
+    expect(writeFailure(refused, 'email', 'Marina')).toBe('Não deu certo. Tente de novo.')
+    expect(writeFailure(new ApiError(503, '/x'), 'whatsapp', 'Marina')).toBe('Não deu certo. Tente de novo.')
   })
 })
