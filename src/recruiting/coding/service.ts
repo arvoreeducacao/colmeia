@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto'
 import type { ModelGateway } from '../../agents/gateway.js'
 import type { TrialKind } from '../../flows/types.js'
+import type { Viewer } from '../../core/types.js'
 import type { Reader } from '../../security/audit.js'
 import { agentReader, logFailure, RecruitingError } from '../context.js'
 import type { TrialOutcome, TrialProvider } from '../ports.js'
@@ -19,7 +20,7 @@ import {
   toEvaluation,
 } from './grading.js'
 import { agentToken, type SandboxDriver, SandboxUnavailableError, type TaskRole } from './sandbox.js'
-import type { CheckResult, CodingSession, CodingStore } from './store.js'
+import type { CheckResult, CodingDecision, CodingSession, CodingStore, ReviewInput } from './store.js'
 
 export const CODING_INVITE_DAYS = 7
 export const MAX_ATTEMPTS = 2
@@ -70,6 +71,13 @@ export function gatewayBaseUrl(gatewayUrl: string): string {
   return url.pathname === '/' ? `${url.origin}/hooks/recruiting/sandbox` : gatewayUrl.replace(/\/+$/, '')
 }
 
+export type CodingFunnel = {
+  advance(viewer: Viewer, trial: TrialSession, note: string | null): Promise<void>
+  reject(viewer: Viewer, trial: TrialSession, reason: string | null): Promise<void>
+  talk(viewer: Viewer, trial: TrialSession, note: string | null): Promise<void>
+  nameOf(personId: string): Promise<string>
+}
+
 export type CodingDeps = {
   store: CodingStore
   trials: TrialStore
@@ -80,6 +88,7 @@ export type CodingDeps = {
   agents: AgentFactory
   baseUrl: string
   now: () => Date
+  funnel?: CodingFunnel
 }
 
 export type AttemptView = {
@@ -544,12 +553,63 @@ export class CodingService {
     return session?.status === 'running' ? session.deadlineAt : null
   }
 
+  async saveReview(sessionId: string, reviewerId: string, input: ReviewInput, reader: Reader) {
+    const session = await this.attemptOf(sessionId)
+    if (session.status !== 'done' || !session.evaluation)
+      throw new RecruitingError('invalid_state', 'the attempt has no grade yet')
+    const labels = new Set(session.evaluation.criteria.map((item) => item.label))
+    const traps = new Set(((await this.deps.store.challenge(session.challengeId))?.traps ?? []).map((t) => t.label))
+    if (!input.criteria.every((item) => labels.has(item.label)) || !input.traps.every((t) => traps.has(t.label)))
+      throw new RecruitingError('unprocessable', 'unknown criterion or trap')
+    await this.deps.store.saveReview(session, reviewerId, input)
+    return this.reviewsOf(session, reader)
+  }
+
+  async decide(sessionId: string, viewer: Viewer, decision: CodingDecision, note: string | null) {
+    const { funnel } = this.deps
+    if (!funnel) throw new RecruitingError('invalid_state', 'decisions are not wired')
+    const session = await this.attemptOf(sessionId)
+    const trial = await this.deps.trials.sessionById(session.trialId)
+    if (!trial) throw new RecruitingError('not_found', 'trial not found')
+    if (!(await this.deps.store.claimDecision(session.id, decision, viewer.personId)))
+      throw new RecruitingError('invalid_state', 'the attempt cannot take this decision')
+    try {
+      await funnel[decision](viewer, trial, note)
+    } catch (error) {
+      await this.deps.store.restoreDecision(session)
+      throw error
+    }
+    const decided = await this.attemptOf(session.id)
+    return { decision: decided.decision, decidedBy: decided.decidedBy, decidedAt: decided.decidedAt }
+  }
+
+  private async reviewsOf(session: CodingSession, reader: Reader) {
+    const reviews = await this.deps.store.reviews(reader, session)
+    const names = await Promise.all(
+      reviews.map((review) => this.deps.funnel?.nameOf(review.reviewerId) ?? Promise.resolve(null)),
+    )
+    const averages = reviews
+      .filter((review) => review.criteria.length > 0)
+      .map((review) => review.criteria.reduce((sum, item) => sum + item.score, 0) / review.criteria.length)
+    return {
+      reviews: reviews.map((review, index) => ({ ...review, reviewerName: names[index] ?? null })),
+      reviewerScore: averages.length
+        ? Math.round((averages.reduce((sum, value) => sum + value, 0) / averages.length) * 10) / 10
+        : null,
+    }
+  }
+
   async review(trialId: string, reader: Reader) {
     const attempts = await this.deps.store.sessionsOfTrial(trialId)
     return Promise.all(
       attempts.map(async (attempt) => {
         const challenge = await this.deps.store.challenge(attempt.challengeId)
         return {
+          ...(await this.reviewsOf(attempt, reader)),
+          traps: challenge?.traps ?? [],
+          decision: attempt.decision,
+          decidedBy: attempt.decidedBy,
+          decidedAt: attempt.decidedAt,
           ...attemptView(attempt),
           id: attempt.id,
           challengeTitle: challenge?.title ?? null,

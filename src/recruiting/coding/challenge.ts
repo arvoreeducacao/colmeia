@@ -26,6 +26,11 @@ export const checkSchema = z.object({
   command: z.string().trim().min(1).max(2_000),
 })
 
+export const trapSchema = z.object({
+  label: z.string().trim().min(1).max(200),
+  description: z.string().trim().max(2_000).default(''),
+})
+
 export const challengeInputSchema = z.object({
   title: z.string().trim().min(1).max(200),
   brief: z.string().trim().min(1).max(20_000),
@@ -37,10 +42,18 @@ export const challengeInputSchema = z.object({
   model: z.string().trim().min(1).max(100).default('anthropic/claude-sonnet-5.5'),
   durationMinutes: z.number().int().min(15).max(110).default(90),
   budgetUsd: z.number().min(0.5).max(50).default(5),
+  traps: z
+    .array(trapSchema)
+    .max(20)
+    .default([])
+    .refine((traps) => new Set(traps.map((trap) => trap.label)).size === traps.length, {
+      message: 'two traps have the same label',
+    }),
 })
 
 export type ChallengeInput = z.infer<typeof challengeInputSchema>
 export type ChallengeCheck = z.infer<typeof checkSchema>
+export type ChallengeTrap = z.infer<typeof trapSchema>
 
 export type Challenge = ChallengeInput & {
   id: string

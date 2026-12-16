@@ -12,6 +12,7 @@ import { createCodingPeopleRoutes, createCodingPublicRoutes } from './coding/api
 import { createSandboxGatewayRoutes } from './coding/gateway.js'
 import { createTerminalRelay, type ViewerOf } from './coding/relay.js'
 import type { SandboxDriver } from './coding/sandbox.js'
+import { codingFunnel } from './coding/decisions.js'
 import { CodingService } from './coding/service.js'
 import { CodingStore } from './coding/store.js'
 import type { WhatsAppConfig } from './channels/whatsapp.js'
@@ -116,6 +117,7 @@ export function createRecruitingModule(deps: RecruitingModuleDeps) {
     agents: deps.coding?.agents ?? ((host, token) => createAgentClient(host, token)),
     baseUrl: deps.coding?.baseUrl ?? '',
     now: context.now,
+    funnel: codingFunnel(context, funnel),
   })
   const challengeModels = new Map<string, string>()
   const conversation = new ConversationService(
