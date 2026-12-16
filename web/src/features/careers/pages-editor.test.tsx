@@ -178,8 +178,9 @@ describe('pages editor', () => {
 
   it('lists the versions with author, date, the published one and the one in the preview', () => {
     const html = render()
-    expect(html).toContain('versão 3 · Pessoa · 15 de dez')
-    expect(html).toContain('versão 2 · alguém do time · 14 de dez')
+    expect(html).toContain('<span class="pg-version-name">Versão 3</span>')
+    expect(html).toContain('<span class="pg-version-meta">Pessoa · 15\u00a0de\u00a0dez</span>')
+    expect(html).toContain('<span class="pg-version-meta">alguém do time · 14\u00a0de\u00a0dez</span>')
     expect(html).toContain('<span class="e-chip">publicada</span>')
     expect(html).toContain('<li class="pg-version on">')
     expect(html).toContain('<span class="e-chip e-chip-line">na prévia</span>')
