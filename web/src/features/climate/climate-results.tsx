@@ -157,7 +157,17 @@ function QuestionResult({ question, min }: { question: GroupQuestion; min: numbe
   )
 }
 
-function Themes({ group, min, open }: { group: ResultGroup; min: number; open: boolean }) {
+function Themes({
+  group,
+  min,
+  open,
+  reread,
+}: {
+  group: ResultGroup
+  min: number
+  open: boolean
+  reread?: (again: boolean) => ReactNode
+}) {
   const items = group.themes?.items ?? []
   return (
     <section className="cl-themes" aria-labelledby={`cl-themes-${group.key}`}>
@@ -197,6 +207,7 @@ function Themes({ group, min, open }: { group: ResultGroup; min: number; open: b
               : interpolate(text.themesNone, { min })}
         </p>
       )}
+      {reread ? reread(Boolean(group.themes)) : null}
     </section>
   )
 }
@@ -210,7 +221,16 @@ function Identified({
 }) {
   const [shown, setShown] = useState(false)
   const t = text.identified
-  const textOf = new Map(questions.map((question) => [question.key, question.text]))
+  const byKey = new Map(questions.map((question) => [question.key, question]))
+  const answerOf = (item: IdentifiedAnswer['answers'][number]) => {
+    const written = item.text?.trim()
+    if (written) return written
+    if (item.value === null) return t.skipped
+    const kind = byKey.get(item.key)?.kind
+    return kind === 'scale' || kind === 'nps'
+      ? interpolate(t.valueOf, { value: item.value, max: kind === 'nps' ? 10 : 5 })
+      : String(item.value)
+  }
   return (
     <section className="cl-identified" aria-labelledby="cl-identified-title">
       <h3 className="cl-group-h" id="cl-identified-title">
@@ -233,8 +253,8 @@ function Identified({
                   <dl>
                     {answer.answers.map((item) => (
                       <div key={item.key}>
-                        <dt>{textOf.get(item.key) ?? item.key}</dt>
-                        <dd>{item.text?.trim() || (item.value ?? t.skipped)}</dd>
+                        <dt>{byKey.get(item.key)?.text ?? item.key}</dt>
+                        <dd>{answerOf(item)}</dd>
                       </div>
                     ))}
                   </dl>
@@ -251,17 +271,19 @@ function Identified({
 function GroupList({
   groups,
   value,
+  min,
   onChange,
 }: {
   groups: readonly { group: ResultGroup; depth: number }[]
   value: string
+  min: number
   onChange: (key: string) => void
 }) {
   return (
     <nav className="cl-side-groups" aria-labelledby="cl-groups-title">
       <h2 className="cl-group-h" id="cl-groups-title">
         {text.groups}
-        <HelpTip label={text.groups} text={text.groupsHelp} />
+        <HelpTip label={text.groups} text={interpolate(text.groupsHelp, { min })} />
       </h2>
       <ul>
         {groups.map(({ group, depth }) => {
@@ -298,7 +320,17 @@ function GroupList({
   )
 }
 
-export function GroupResult({ group, min, open }: { group: ResultGroup; min: number; open: boolean }) {
+export function GroupResult({
+  group,
+  min,
+  open,
+  reread,
+}: {
+  group: ResultGroup
+  min: number
+  open: boolean
+  reread?: (again: boolean) => ReactNode
+}) {
   const sections = topicSections(group.questions)
   const written = group.questions.filter((question) => question.kind === 'open')
   return (
@@ -357,7 +389,7 @@ export function GroupResult({ group, min, open }: { group: ResultGroup; min: num
               </li>
             ))}
           </ul>
-          <Themes group={group} min={min} open={open} />
+          <Themes group={group} min={min} open={open} reread={reread} />
         </section>
       ) : null}
     </div>
@@ -369,7 +401,7 @@ export function SurveyResultsView({
   rereadThemes,
 }: {
   results: SurveyResults
-  rereadThemes?: ReactNode
+  rereadThemes?: (again: boolean) => ReactNode
 }) {
   const [params, setParams] = useSearchParams()
   const min = results.minGroupSize
@@ -385,15 +417,16 @@ export function SurveyResultsView({
       },
       { replace: true },
     )
-  const note = (
-    <p className="e-muted cl-hidden-note">
-      <LockSimple aria-hidden="true" />
-      <span>
-        {interpolate(text.anonymity, { min })}{' '}
-        {results.hiddenGroups > 0 ? interpolate(plural(results.hiddenGroups, text.hidden), { min }) : null}
-      </span>
-    </p>
-  )
+  const note =
+    results.hiddenGroups > 0 ? (
+      <p className="e-muted cl-hidden-note">
+        <LockSimple aria-hidden="true" />
+        <span>
+          {plural(results.hiddenGroups, text.hidden)}
+          <HelpTip label={text.anonymityLabel} text={interpolate(text.anonymity, { min })} align="end" />
+        </span>
+      </p>
+    ) : null
   if (!group) {
     return (
       <div className="cl-results-empty">
@@ -418,13 +451,15 @@ export function SurveyResultsView({
             onChange={choose}
           />
         ) : null}
-        <GroupResult group={group} min={min} open={results.survey.status === 'open'} />
+        <div className="cl-note-narrow">{note}</div>
+        <GroupResult group={group} min={min} open={results.survey.status === 'open'} reread={rereadThemes} />
         {results.identified ? <Identified answers={results.identified} questions={group.questions} /> : null}
       </div>
       <aside className="cl-results-side">
-        {ordered.length > 1 ? <GroupList groups={ordered} value={group.key} onChange={choose} /> : null}
-        {note}
-        {rereadThemes}
+        {ordered.length > 1 ? (
+          <GroupList groups={ordered} value={group.key} min={min} onChange={choose} />
+        ) : null}
+        <div className="cl-note-wide">{note}</div>
       </aside>
     </div>
   )

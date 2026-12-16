@@ -101,6 +101,9 @@ function SurveyActions({
         role="alertdialog"
         aria-labelledby="cl-confirm-title"
         aria-describedby="cl-confirm-text"
+        onKeyDown={(event) => {
+          if (event.key === 'Escape' && !busy) setAsking(null)
+        }}
       >
         <b id="cl-confirm-title">{title}</b>
         <p id="cl-confirm-text" className="e-muted">
@@ -113,7 +116,9 @@ function SurveyActions({
         ) : null}
         <div className="cl-actions">
           <Button variant="primary" data-focus="confirm" disabled={busy} onClick={run}>
-            {busy ? text.working : text.confirm}
+            {busy
+              ? text.working
+              : { open: text.openYes, close: text.closeYes, remove: text.removeYes }[asking]}
           </Button>
           <Button data-focus="back" disabled={busy} onClick={() => setAsking(null)}>
             {text.back}
@@ -164,6 +169,19 @@ export function countsLine(survey: SurveyDetail): string[] {
   ].filter((item): item is string => item !== null)
 }
 
+function CountsLine({ parts }: { parts: readonly string[] }) {
+  const last = parts.at(-1) ?? ''
+  return (
+    <span className="cl-counts e-num">
+      {parts.length > 1 ? `${parts.slice(0, -1).join(' · ')} · ` : null}
+      <span className="cl-counts-tail">
+        {last}
+        <HelpTip label={text.counts.label} text={text.counts.help} />
+      </span>
+    </span>
+  )
+}
+
 function Summary({ survey, teams }: { survey: SurveyDetail; teams: readonly TeamOption[] }) {
   const period = interpolate(climateMessages.period, {
     start: formatCalendarDate(survey.opensOn),
@@ -183,12 +201,7 @@ function Summary({ survey, teams }: { survey: SurveyDetail; teams: readonly Team
           plural(survey.questions.length, climateMessages.questions),
         ].join(' · ')}
       </span>
-      {survey.status === 'draft' ? null : (
-        <span className="cl-counts e-num">
-          {countsLine(survey).join(' · ')}
-          <HelpTip label={text.counts.label} text={text.counts.help} />
-        </span>
-      )}
+      {survey.status === 'draft' ? null : <CountsLine parts={countsLine(survey)} />}
     </div>
   )
 }
@@ -219,7 +232,7 @@ function DraftQuestions({ survey }: { survey: SurveyDetail }) {
   )
 }
 
-function RereadThemes({ surveyId }: { surveyId: string }) {
+function RereadThemes({ surveyId, again }: { surveyId: string; again: boolean }) {
   const [state, setState] = useState<'idle' | 'busy' | 'done' | 'failed'>('idle')
   const reread = async () => {
     setState('busy')
@@ -233,7 +246,7 @@ function RereadThemes({ surveyId }: { surveyId: string }) {
   return (
     <div className="cl-reread">
       <Button size="sm" disabled={state === 'busy' || state === 'done'} onClick={reread}>
-        {climateMessages.results.rereadThemes}
+        {again ? climateMessages.results.rereadThemes : climateMessages.results.readThemesNow}
       </Button>
       {state === 'done' ? (
         <p className="e-muted cl-small" role="status">
@@ -270,7 +283,11 @@ function Results({ survey }: { survey: SurveyDetail }) {
       {(results) => (
         <SurveyResultsView
           results={results}
-          rereadThemes={readsIdentified(session) ? <RereadThemes surveyId={survey.id} /> : null}
+          rereadThemes={
+            readsIdentified(session)
+              ? (again) => <RereadThemes surveyId={survey.id} again={again} />
+              : undefined
+          }
         />
       )}
     </ResourceView>
@@ -304,6 +321,7 @@ export function SurveyView({
         <SurveyActions survey={survey} onChanged={onChanged} />
       </header>
       <div className="e-body cl-survey">
+        <h1 className="e-visually-hidden">{survey.name}</h1>
         <Summary survey={survey} teams={teams} />
         {survey.status === 'open' ? (
           <p className="cl-partial cl-small">

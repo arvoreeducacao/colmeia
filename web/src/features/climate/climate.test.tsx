@@ -32,7 +32,14 @@ import {
   exampleSurvey,
   exampleSurveys,
 } from './climate-example.js'
-import { audienceLabel, groupSurveys, SurveyList, shareOf } from './climate-list-page.js'
+import {
+  audienceLabel,
+  groupSurveys,
+  listDate,
+  listPeriod,
+  SurveyList,
+  shareOf,
+} from './climate-list-page.js'
 import {
   enpsOf,
   favorableOf,
@@ -112,6 +119,13 @@ describe('climate screens', () => {
     expect(slotsOf(fixtureSession)).not.toContain('team_climate')
     expect(slotsOf(leader)).toEqual(['team_climate'])
     expect(renderSignedIn('/climate', fixtureSession, [feature])).toContain('href="/climate"')
+  })
+
+  it('writes the year on list dates only when it is not this year', () => {
+    expect(listDate('2026-06-12', 2026)).toBe('12 de jun')
+    expect(listDate('2027-01-18', 2026)).toBe('18 de jan de 2027')
+    expect(listPeriod('2027-01-18', '2027-01-22', 2026)).toBe('18 de jan a 22 de jan de 2027')
+    expect(listPeriod('2026-12-28', '2027-01-08', 2026)).toBe('28 de dez de 2026 a 8 de jan de 2027')
   })
 
   it('parses every example with the contract schemas', () => {
@@ -363,7 +377,8 @@ describe('climate screens', () => {
     const html = render(<SurveyResultsView results={results} />)
     expect(html).toContain('eNPS')
     expect(html).toContain(String(enpsOf(company)))
-    expect(html).toContain('ficaram de fora por terem menos de 5 respostas')
+    expect(html).toContain('grupos ficaram de fora.')
+    expect(html).toContain('Grupo com menos de 5 respostas não aparece, para ninguém ser identificado.')
     expect(html).toContain('Autonomia no dia a dia')
     expect(html).toContain('Mostrar as respostas com nome (2)')
     expect(html).not.toContain('Gostaria de uma conversa')

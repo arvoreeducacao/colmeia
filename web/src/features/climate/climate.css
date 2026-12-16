@@ -60,7 +60,7 @@
 
 .cl-open-list {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
   gap: 10px;
 }
 
@@ -125,7 +125,7 @@
 
 .cl-row {
   display: grid;
-  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1.4fr) auto;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 280px;
   align-items: center;
   gap: 4px 20px;
   padding: 11px 4px;
@@ -206,6 +206,10 @@
   margin: 0;
   padding: 0;
   border: 0;
+}
+
+.cl-teams > legend {
+  padding: 0;
 }
 
 .cl-period-hint {
@@ -299,10 +303,20 @@
 }
 
 .cl-counts {
-  display: inline-flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 6px;
+  display: block;
+}
+
+.cl-counts-tail {
+  white-space: nowrap;
+}
+
+.cl-counts-tail .e-help {
+  margin-left: 6px;
+  vertical-align: middle;
+}
+
+.cl-counts-tail .e-help-tip {
+  white-space: normal;
 }
 
 .cl-partial {
@@ -395,6 +409,10 @@
 }
 
 .cl-group-select {
+  display: none;
+}
+
+.cl-note-narrow {
   display: none;
 }
 
@@ -501,9 +519,14 @@
   line-height: 1.45;
 }
 
-.cl-hidden-note svg {
+.cl-hidden-note > svg {
   flex: none;
   margin-top: 2px;
+}
+
+.cl-hidden-note .e-help {
+  margin-left: 4px;
+  vertical-align: middle;
 }
 
 .cl-result-list {
@@ -596,7 +619,7 @@
 }
 
 .cl-bar-neutral {
-  background: #c9c9c3;
+  background: #8f9095;
 }
 
 .cl-bar-unfavorable {
@@ -692,17 +715,26 @@
 .cl-named dl {
   display: flex;
   flex-direction: column;
-  gap: 6px;
   margin: 8px 0 0;
 }
 
+.cl-named dl > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 0.7fr);
+  align-items: baseline;
+  gap: 2px 16px;
+  padding: 6px 0;
+  border-top: 1px solid var(--line-2);
+}
+
 .cl-named dt {
-  font-size: 12px;
-  color: var(--muted);
+  font-size: 12.5px;
+  color: var(--ink-2);
 }
 
 .cl-named dd {
-  margin: 1px 0 0;
+  margin: 0;
+  font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
 }
 
@@ -730,6 +762,14 @@
     display: flex;
   }
 
+  .cl-note-narrow {
+    display: block;
+  }
+
+  .cl-note-wide {
+    display: none;
+  }
+
   .cl-results-side {
     position: static;
   }
@@ -753,6 +793,10 @@
     grid-template-columns: 24px minmax(0, 1fr);
   }
 
+  .cl-topic {
+    max-width: none;
+  }
+
   .cl-q-meta {
     grid-column: 2;
   }
@@ -773,5 +817,9 @@
 
   .cl-kpis {
     grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .cl-named dl > div {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
