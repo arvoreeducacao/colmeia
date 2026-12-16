@@ -22,9 +22,19 @@ describe('help tip', () => {
   })
 
   it('opens toward the inside when it sits at the right edge', () => {
-    const html = renderToStaticMarkup(<HelpTip label="How we count" text="Working days of the month." align="end" />)
+    const html = renderToStaticMarkup(
+      <HelpTip label="How we count" text="Working days of the month." align="end" />,
+    )
     expect(html).toContain('<span class="e-help e-help-end">')
     expect(cssRule('.e-help-end .e-help-tip')).toContain('right: 0;')
+  })
+
+  it('opens below when the question mark sits at the top of a scrolling area', () => {
+    const html = renderToStaticMarkup(
+      <HelpTip label="How we count" text="Working days of the month." align="end" side="below" />,
+    )
+    expect(html).toContain('<span class="e-help e-help-end e-help-below">')
+    expect(cssRule('.e-help-below .e-help-tip')).toContain('top: calc(100% + 6px);')
   })
 
   it('takes no room while closed, so a tip near the edge never widens the page', () => {

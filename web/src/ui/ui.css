@@ -201,6 +201,11 @@
   transform: none;
 }
 
+.e-help-below .e-help-tip {
+  top: calc(100% + 6px);
+  bottom: auto;
+}
+
 .e-help:hover .e-help-tip,
 .e-help:focus-within .e-help-tip {
   display: block;
@@ -419,4 +424,42 @@
   to {
     transform: translateX(250%);
   }
+}
+
+.e-drop {
+  min-width: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 22px 16px;
+  border: 1.5px dashed var(--line);
+  border-radius: 10px;
+  background: var(--canvas);
+  text-align: center;
+}
+
+.e-drop.over {
+  border-color: var(--ink-2);
+  background: var(--sel);
+}
+
+.e-drop.off {
+  opacity: 0.6;
+}
+
+.e-drop-icon {
+  font-size: 22px;
+  color: var(--muted);
+}
+
+.e-drop-prompt {
+  margin: 0;
+  font-size: 13px;
+  color: var(--ink-2);
+}
+
+.e-drop-input {
+  display: none;
 }

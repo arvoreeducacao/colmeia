@@ -2,7 +2,9 @@ import { Hono } from 'hono'
 import { describe, expect, it } from 'vitest'
 import type { AuthEnv } from '../../auth/middleware.js'
 import type { Viewer } from '../../core/types.js'
+import { bundleLimits } from './bundle.js'
 import { createPagesModule } from './index.js'
+import { buildZip, pngBytes } from './testing.js'
 
 const gente: Viewer = { personId: '00000000-0000-4000-8000-000000000001', roles: ['employee', 'people_team'] }
 const employee: Viewer = { personId: '00000000-0000-4000-8000-000000000002', roles: ['employee'] }
@@ -30,8 +32,20 @@ function setup() {
         ? {}
         : { method: 'POST', body: JSON.stringify(body), headers: { 'Content-Type': 'application/json' } },
     )
-  return { pages, send }
+  const upload = (viewer: Viewer, path: string, body: Uint8Array, type = 'application/zip') =>
+    as(viewer).request(path, { method: 'POST', body, headers: { 'Content-Type': type } })
+  return { pages, send, upload }
 }
+
+const zipPage = buildZip([
+  {
+    name: 'index.html',
+    data: '<!doctype html><html><head><link rel="stylesheet" href="site.css"></head><body><h1 onclick="x()">{{headline}}</h1><script>alert(1)</script><img src="logo.png" alt="Logo"></body></html>',
+  },
+  { name: 'site.css', data: 'h1 { color: #222; }' },
+  { name: 'logo.png', data: pngBytes },
+  { name: 'notes.png', data: pngBytes },
+])
 
 describe('pages api', () => {
   it('lists every page with its kind and no versions yet', async () => {
@@ -91,6 +105,59 @@ describe('pages api', () => {
     const broken = await send(gente, '/careers/versions', { html: '{{#openings}}', css: '' })
     expect(broken.status).toBe(422)
     expect((await broken.json()).error).toBe('template_syntax')
+  })
+})
+
+describe('zip upload', () => {
+  it('creates a version through the same flow as the JSON route, cleaned and ready to publish', async () => {
+    const { pages, send, upload } = setup()
+    await send(gente, '/careers/versions', { html: '<p>um</p>', css: '' })
+    const response = await upload(gente, '/careers/versions', zipPage)
+    expect(response.status).toBe(201)
+    const body = await response.json()
+    expect(body.version).toMatchObject({ page: 'careers', number: 2, css: 'h1 { color: #222; }' })
+    expect(body.version.html).toMatch(
+      /^<h1>\{\{headline\}\}<\/h1><img src="data:image\/png;base64,[^"]+" alt="Logo" \/>$/,
+    )
+    expect(body.removed).toEqual(expect.arrayContaining(['script', 'event_handler']))
+    expect(body.files).toEqual({ used: ['index.html', 'site.css', 'logo.png'], ignored: ['notes.png'] })
+    expect((await send(gente, '/careers/publish', { version: 2 })).status).toBe(200)
+    expect((await (await pages.publicRoutes.request('/careers')).json()).version).toBe(2)
+  })
+
+  it('accepts the zip type Windows sends', async () => {
+    const { upload } = setup()
+    expect((await upload(gente, '/feedback/versions', zipPage, 'application/x-zip-compressed')).status).toBe(
+      201,
+    )
+  })
+
+  it('answers why a zip is refused, and keeps the versions as they were', async () => {
+    const { send, upload } = setup()
+    const refused = await upload(
+      gente,
+      '/careers/versions',
+      buildZip([
+        { name: 'index.html', data: '<p>x</p>' },
+        { name: 'app.js', data: 'alert(1)' },
+      ]),
+    )
+    expect(refused.status).toBe(422)
+    expect(await refused.json()).toEqual({ error: 'invalid_bundle', reason: 'file_type', files: ['app.js'] })
+    const broken = await upload(
+      gente,
+      '/careers/versions',
+      buildZip([{ name: 'index.html', data: '{{#openings}}' }]),
+    )
+    expect((await broken.json()).error).toBe('template_syntax')
+    expect((await (await send(gente, '/careers')).json()).versions).toEqual([])
+  })
+
+  it('refuses anyone outside the people team and a body over the zip limit', async () => {
+    const { upload } = setup()
+    expect((await upload(employee, '/careers/versions', zipPage)).status).toBe(403)
+    const tooBig = await upload(gente, '/careers/versions', new Uint8Array(bundleLimits.zipBytes + 1))
+    expect(tooBig.status).toBe(413)
   })
 })
 

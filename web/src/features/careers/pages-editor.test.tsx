@@ -13,6 +13,8 @@ import {
   PageEditor,
   pageAddress,
   pageState,
+  previewLabel,
+  refusalText,
   sameSource,
   sampleFields,
   statusText,
@@ -90,6 +92,7 @@ describe('pages editor helpers', () => {
     expect(statusText({ kind: 'starter' })).toBe('Modelo inicial, ainda não salvo')
     expect(statusText({ kind: 'saved', version: 4 })).toBe('Versão 4 salva')
     expect(statusText({ kind: 'publishedNow', version: 4 })).toBe('Versão 4 publicada')
+    expect(statusText({ kind: 'opened', version: 2 })).toBe('Versão 2 na prévia')
     expect(sameSource(source, { ...source })).toBe(true)
     expect(sameSource(source, { ...source, css: '' })).toBe(false)
     expect(sameSource(null, source)).toBe(false)
@@ -101,10 +104,20 @@ describe('pages editor helpers', () => {
     expect(fields.find((field) => field.name === 'subheadline')?.value).toBe('—')
     expect(fields.find((field) => field.name === 'company')?.value).toBe('Colmeia Exemplo')
   })
+
+  it('names what the preview shows and why a package was refused', () => {
+    expect(previewLabel(false, 3)).toBe('Versão 3')
+    expect(previewLabel(true, 3)).toBe('Alterações sem salvar')
+    expect(previewLabel(false, null)).toBe('Modelo inicial')
+    expect(refusalText({ reason: 'missing_index', files: [] })).toBe('Falta o index.html na raiz do pacote.')
+    expect(refusalText({ reason: 'file_type', files: ['app.js', 'about.html'] })).toBe(
+      'Estes arquivos não entram no pacote, porque scripts e outros tipos de arquivo são recusados: app.js, about.html',
+    )
+  })
 })
 
 describe('pages editor', () => {
-  it('shows the pages by group, the code and a sandboxed preview', () => {
+  it('puts the zip upload, the versions and a sandboxed preview first, with the code tucked away', () => {
     const html = render()
     expect(html).toContain('<h1>Carreiras</h1>')
     expect(html).toContain('Páginas · Página pública')
@@ -114,17 +127,30 @@ describe('pages editor', () => {
       /aria-current="page"[^>]*href="\/pages\/careers"|href="\/pages\/careers"[^>]*aria-current="page"/,
     )
     expect(html).toContain('Publicada · versão 2')
-    expect(html).toContain('aria-label="HTML do modelo"')
-    expect(html).toContain('&lt;h1&gt;{{headline}}&lt;/h1&gt;')
+    expect(html).toContain('>Nova versão<')
+    expect(html).toContain('aria-label="Formato do pacote .zip"')
+    expect(html).toContain('Envie um .zip com o index.html na raiz.')
+    expect(html).toContain('<span class="e-help e-help-end e-help-below">')
+    expect(html).toMatch(/<button[^>]*>Escolher \.zip<\/button>/)
+    expect(html).toContain('accept=".zip,application/zip,application/x-zip-compressed"')
+    expect(html).toContain('Um .zip de até 2 MB, com index.html')
+    expect(html).toMatch(/aria-expanded="false"[^>]*>.*Ajuste rápido no código/)
+    expect(html).not.toContain('aria-label="HTML do modelo"')
+    expect(html).not.toContain('Salvar versão')
     expect(html).toContain(`sandbox="${frameSandbox}"`)
     expect(html).toContain('title="Prévia de Carreiras"')
     expect(html).toContain('/careers</span>')
+    expect(html).toContain('<span class="pg-preview-version">Versão 3</span>')
   })
 
-  it('disables saving without changes and shows the starter status for a new page', () => {
-    expect(render()).toMatch(/<button[^>]*disabled=""[^>]*>Salvar versão<\/button>/)
+  it('keeps the code as a quick fix that saves a version only after a change', () => {
+    const html = render({ editing: true })
+    expect(html).toMatch(/aria-expanded="true"[^>]*>.*Ajuste rápido no código/)
+    expect(html).toContain('aria-label="HTML do modelo"')
+    expect(html).toContain('&lt;h1&gt;{{headline}}&lt;/h1&gt;')
+    expect(html).toMatch(/<button[^>]*disabled=""[^>]*>Salvar versão<\/button>/)
     const fresh = render(
-      { source: pageTemplates.offer.starter, base: null, baseVersion: null },
+      { source: pageTemplates.offer.starter, base: null, baseVersion: null, editing: true },
       { page: 'offer' },
     )
     expect(fresh).toContain('Modelo inicial, ainda não salvo')
@@ -143,15 +169,43 @@ describe('pages editor', () => {
     )
   })
 
-  it('lists the versions with author, date and the published one', () => {
-    const html = render({ showVersions: true })
+  it('lists the versions with author, date, the published one and the one in the preview', () => {
+    const html = render()
     expect(html).toContain('versão 3 · Pessoa · 15 de dez')
     expect(html).toContain('versão 2 · alguém do time · 14 de dez')
     expect(html).toContain('<span class="e-chip">publicada</span>')
+    expect(html).toContain('<li class="pg-version on">')
+    expect(html).toContain('<span class="e-chip e-chip-line">na prévia</span>')
+    expect(html.match(/>Ver<\/button>/g)).toHaveLength(1)
+  })
+
+  it('reports the version a zip created, what stayed out and what the cleanup took', () => {
+    const html = render({
+      upload: {
+        kind: 'done',
+        version: 4,
+        files: { used: ['index.html', 'logo.png'], ignored: ['old.png'] },
+        removed: ['script'],
+      },
+    })
+    expect(html).toContain('Versão 4 criada a partir do .zip. Confira a prévia e publique.')
+    expect(html).toContain('Ficaram de fora porque a página não usa: old.png')
+    expect(html).toContain('O Enxame tirou da página:')
+    expect(html).toContain('<li>scripts</li>')
+  })
+
+  it('says why a zip was refused, naming the files', () => {
+    const refused = render({ upload: { kind: 'refused', reason: 'missing_file', files: ['logo.png'] } })
+    expect(refused).toContain(
+      'role="alert">A página aponta para arquivos que não estão no pacote: logo.png</p>',
+    )
+    expect(render({ upload: { kind: 'failed' } })).toContain(
+      'role="alert">Não deu certo enviar o pacote. Tente de novo.</p>',
+    )
   })
 
   it('shows the sample data and the phone preview', () => {
-    const html = render({ tab: 'data', device: 'mobile' })
+    const html = render({ tab: 'data', device: 'mobile', editing: true })
     expect(html).toContain('<code>{{openings}}</code>')
     expect(html).toContain('lista com 2 itens')
     expect(html).toContain('class="pg-stage mobile"')
@@ -164,6 +218,8 @@ describe('pages editor', () => {
       result: { html: '<h1></h1>', css: '', removed: ['script', 'event_handler'] as const },
     }
     const html = render({
+      editing: true,
+      base: { html: '<h1></h1>', css: '' },
       cleaned: { ...cleaned, result: { ...cleaned.result, removed: [...cleaned.result.removed] } },
     })
     expect(html).toContain('Ao salvar, o Enxame tira do modelo:')

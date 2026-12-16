@@ -1,6 +1,8 @@
 import type { Viewer } from '../../core/types.js'
 import { isPeopleTeam } from '../../flows/policy.js'
+import { readPageBundle } from './bundle.js'
 import { cleanSource } from './cleanup.js'
+import { inflateRaw } from './inflate.js'
 import type { PagesRepository } from './repository.js'
 import { type CleanSource, type PageKey, type PageSource, type PageVersion, pageKinds } from './types.js'
 
@@ -94,6 +96,13 @@ export class PagesService {
       this.now(),
     )
     return { version, removed: clean.removed }
+  }
+
+  async saveBundle(viewer: Viewer, page: PageKey, bytes: Uint8Array) {
+    this.guard(viewer)
+    const bundle = await readPageBundle(bytes, inflateRaw)
+    const saved = await this.save(viewer, page, bundle.source)
+    return { ...saved, files: bundle.files }
   }
 
   async publish(viewer: Viewer, page: PageKey, number: number) {
