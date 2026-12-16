@@ -12,7 +12,7 @@ import {
   SlidersHorizontal,
   Sparkle,
 } from '@phosphor-icons/react'
-import { useCallback, useEffect, useId, useState } from 'react'
+import { type ReactNode, useCallback, useEffect, useId, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { ApiError } from '../../api/fetch-json.js'
 import { interpolate, plural } from '../../i18n/format.js'
@@ -24,6 +24,7 @@ import { EmptyState } from '../../ui/empty-state.js'
 import { AskAgent } from './ask-agent.js'
 import type { Activity, Decision, OpeningDetail, OpeningStage, StageActor } from './api/schemas.js'
 import { daysSince, formatDueDate, formatNumber, formatPay, formatRelativeTime } from './format.js'
+import { MailboxNotice, MailboxPrompt } from './mailbox.js'
 import { messages } from './messages.js'
 import { AgentMark, ExampleDataTag, Loading, LoadError, useRecruiting } from './recruiting-context.js'
 import { canReviewRejections, rejectionsPath } from './rejections-page.js'
@@ -185,6 +186,7 @@ export function OpeningView({
   busy = false,
   failed = false,
   showRejections = false,
+  notice,
   onDecide,
   onUndo,
   onAsk,
@@ -194,6 +196,7 @@ export function OpeningView({
   busy?: boolean
   failed?: boolean
   showRejections?: boolean
+  notice?: ReactNode
   onDecide: (decision: Decision, optionId: string) => void
   onUndo: (activity: Activity) => void
   onAsk: (text: string) => Promise<void>
@@ -287,6 +290,7 @@ export function OpeningView({
         </section>
       </div>
       <div className="e-body rc-opening">
+        {notice}
         <ol className="rc-stages" aria-label={text.stagesLabel}>
           {opening.stages.map((stage) => (
             <Stage key={stage.id} stage={stage} />
@@ -396,6 +400,12 @@ export function OpeningPage() {
       busy={busy}
       failed={failed}
       showRejections={canReviewRejections(session.roles)}
+      notice={
+        <>
+          <MailboxNotice />
+          <MailboxPrompt opening={opening} />
+        </>
+      }
       onDecide={(decision, optionId) =>
         act(() => client.decide(decision.id, optionId), withoutDecision(opening, decision.id))
       }

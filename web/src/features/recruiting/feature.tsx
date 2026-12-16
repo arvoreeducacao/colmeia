@@ -4,6 +4,7 @@ import type { Feature } from '../../app/feature.js'
 import { ApplicationPage } from './application-page.js'
 import { AssessmentsPage } from './assessments-page.js'
 import { SettingsPage } from './guidance.js'
+import { mailboxHomeRedirect } from './mailbox.js'
 import { OpeningPage } from './opening-page.js'
 import { OpeningsPage } from './openings-page.js'
 import { useRecruiting } from './recruiting-context.js'
@@ -40,4 +41,5 @@ export const feature: Feature = {
     { slot: 'openings', to: '/openings', useBadge: useOpenOpeningsBadge },
     { slot: 'assessments', to: '/assessments' },
   ],
+  homeRedirect: mailboxHomeRedirect,
 }

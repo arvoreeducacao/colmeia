@@ -7,6 +7,7 @@ import {
   type ConversationHold,
   type GuidanceEntry,
   guidanceMaxLength,
+  type Mailbox,
   type NewTrial,
   type OpeningDetail,
   type OpeningRow,
@@ -127,6 +128,24 @@ function setupFromDetail(detail: OpeningDetail): OpeningSetup {
   }
 }
 
+export const mockMailboxKey = 'enxame.mockMailbox'
+const mockMailboxEmail = 'marta.quintela@example.com'
+
+type MailboxStore = { get: () => string | null; set: (value: string | null) => void }
+
+function sessionMailboxStore(): MailboxStore {
+  let own: string | null = null
+  const storage = typeof sessionStorage === 'undefined' ? null : sessionStorage
+  return {
+    get: () => (storage ? storage.getItem(mockMailboxKey) : own),
+    set: (value) => {
+      if (!storage) own = value
+      else if (value === null) storage.removeItem(mockMailboxKey)
+      else storage.setItem(mockMailboxKey, value)
+    },
+  }
+}
+
 export type MockRecruitingClient = RecruitingClient & {
   requests: { openingId: string; text: string }[]
   applicationRequests: { applicationId: string; text: string }[]
@@ -134,8 +153,9 @@ export type MockRecruitingClient = RecruitingClient & {
 }
 
 export function createMockRecruitingClient(
-  options: { now?: () => Date; data?: ExampleData; holder?: PersonRef } = {},
+  options: { now?: () => Date; data?: ExampleData; holder?: PersonRef; mailbox?: MailboxStore } = {},
 ): MockRecruitingClient {
+  const mailboxStore = options.mailbox ?? sessionMailboxStore()
   const now = options.now ?? (() => new Date())
   const data = clone(options.data ?? buildExampleData(now()))
   const requests: MockRecruitingClient['requests'] = []
@@ -392,6 +412,25 @@ export function createMockRecruitingClient(
       const url = URL.createObjectURL(silentWav(found.durationSeconds ?? 60))
       audioUrls.set(callId, url)
       return url
+    },
+    async getMailbox(): Promise<Mailbox> {
+      const connectedAt = mailboxStore.get()
+      return {
+        available: true,
+        connected: connectedAt !== null,
+        email: connectedAt ? mockMailboxEmail : null,
+        connectedAt,
+        needsReconnect: false,
+      }
+    },
+    async disconnectMailbox() {
+      const was = mailboxStore.get() !== null
+      mailboxStore.set(null)
+      return was
+    },
+    mailboxConnectUrl() {
+      mailboxStore.set(now().toISOString())
+      return '/?mailbox=connected'
     },
   }
 }

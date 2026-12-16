@@ -10,6 +10,9 @@ import {
   type ConversationHold,
   companyGuidanceSchema,
   conversationHoldSchema,
+  type Mailbox,
+  mailboxDisconnectSchema,
+  mailboxSchema,
   type NewTrial,
   type OpeningDetail,
   type OpeningGuidance,
@@ -62,6 +65,9 @@ export type RecruitingClient = {
   removeScenario(scenarioId: string): Promise<void>
   getTrialCalls(trialId: string): Promise<TrialCalls>
   callAudioUrl(trialId: string, callId: string): string | null
+  getMailbox(): Promise<Mailbox>
+  disconnectMailbox(): Promise<boolean>
+  mailboxConnectUrl(): string
 }
 
 export const setupTestSample = 40
@@ -155,5 +161,8 @@ export function createHttpRecruitingClient(
     getTrialCalls: (trialId) => read(`/sales-call/trials/${id(trialId)}/calls`, trialCallsSchema),
     callAudioUrl: (trialId, callId) =>
       `${basePath}/sales-call/trials/${id(trialId)}/calls/${id(callId)}/audio`,
+    getMailbox: () => read('/mailbox', mailboxSchema),
+    disconnectMailbox: async () => (await write('/mailbox/disconnect', mailboxDisconnectSchema)).disconnected,
+    mailboxConnectUrl: () => `${basePath}/mailbox/connect`,
   }
 }

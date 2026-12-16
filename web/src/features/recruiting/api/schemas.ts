@@ -95,6 +95,7 @@ export const openingDetailSchema = z.object({
   pay: paySchema.nullable(),
   openedAt: z.iso.datetime(),
   publicSlug: z.string().min(1).nullable(),
+  openedBy: personRefSchema.nullable().optional(),
   goal: z.object({
     target: count,
     reached: count,
@@ -409,3 +410,24 @@ export const trialCallsSchema = z.object({
 })
 export type TrialCalls = z.infer<typeof trialCallsSchema>
 export type TrialCallStep = TrialCalls['steps'][number]
+
+export const mailboxResults = [
+  'connected',
+  'other_account',
+  'missing_scope',
+  'invalid_state',
+  'access_denied',
+  'oauth_failed',
+  'forbidden',
+] as const
+export type MailboxResult = (typeof mailboxResults)[number]
+
+export const mailboxSchema = z.object({
+  available: z.boolean(),
+  connected: z.boolean(),
+  email: z.string().min(1).nullable().default(null),
+  connectedAt: z.iso.datetime({ offset: true }).nullable().default(null),
+  needsReconnect: z.boolean().default(false),
+})
+export type Mailbox = z.infer<typeof mailboxSchema>
+export const mailboxDisconnectSchema = z.object({ disconnected: z.boolean() })

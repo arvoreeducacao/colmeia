@@ -10,7 +10,8 @@ import { Skeleton } from '../../ui/skeleton.js'
 import { type GuidanceEntry, guidanceMaxLength } from './api/schemas.js'
 import { formatNumber, formatRelativeTime } from './format.js'
 import { messages } from './messages.js'
-import { ExampleDataTag, LoadError, Loading, useRecruiting } from './recruiting-context.js'
+import { MailboxNotice, MailboxSettings } from './mailbox.js'
+import { ExampleDataTag, useRecruiting } from './recruiting-context.js'
 import { useLoader } from './use-loader.js'
 
 const text = messages.guidance
@@ -192,12 +193,29 @@ export function SettingsPage() {
     <>
       <SettingsHeader />
       <h1 className="e-visually-hidden">{messages.settings.title}</h1>
-      {state.status === 'loading' ? (
-        <Loading shape="form" rows={3} />
-      ) : state.status === 'error' ? (
-        <LoadError onRetry={reload} />
-      ) : (
-        <div className="e-body rc-settings">
+      <div className="e-body rc-settings">
+        <MailboxNotice />
+        <MailboxSettings />
+        {state.status === 'loading' ? (
+          <section className="rc-setup-section">
+            <header className="rc-setup-head">
+              <h2>{text.title}</h2>
+            </header>
+            <Skeleton shape="form" rows={3} label={messages.loading} />
+          </section>
+        ) : state.status === 'error' ? (
+          <section className="rc-setup-section">
+            <header className="rc-setup-head">
+              <h2>{text.title}</h2>
+            </header>
+            <p className="rc-error" role="alert">
+              {messages.loadError.title}{' '}
+              <Button size="sm" variant="quiet" onClick={reload}>
+                {messages.loadError.retry}
+              </Button>
+            </p>
+          </section>
+        ) : (
           <CompanyGuidanceView
             entry={state.data.company}
             canWrite={canWriteGuidance(session.roles)}
@@ -208,8 +226,8 @@ export function SettingsPage() {
               return next.company
             }}
           />
-        </div>
-      )}
+        )}
+      </div>
     </>
   )
 }

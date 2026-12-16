@@ -14,4 +14,5 @@ export type Feature = {
   routes: RouteObject[]
   publicRoutes?: RouteObject[]
   nav?: NavEntry[]
+  homeRedirect?: (search: string) => string | null
 }
