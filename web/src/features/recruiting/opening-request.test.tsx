@@ -178,6 +178,9 @@ describe('request page', () => {
     expect(html).toContain('maxLength="4000"')
     expect(html).toMatch(/<button type="submit" class="orq-send" aria-label="Enviar pedido" disabled="">/)
     expect(html).toContain('href="/openings"')
+    expect(html).toMatch(
+      /<div class="orq-empty"><svg class="e-ai-mark is-lg"[\s\S]*?<\/svg><p>A vaga aparece aqui, campo a campo/,
+    )
     expect(html).not.toContain('orq-draft')
   })
 

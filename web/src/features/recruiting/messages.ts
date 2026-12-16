@@ -33,6 +33,7 @@ export const messages = {
     current: 'Nova vaga',
     title: 'Pedir uma vaga',
     lead: 'Conte do que você precisa. A IA monta a vaga e pergunta só o que faltar.',
+    empty: 'A vaga aparece aqui, campo a campo, enquanto a IA lê o seu pedido.',
     label: 'Do que você precisa?',
     placeholder: 'Ex.: preciso de mais um SDR júnior no time, começando em janeiro.',
     sendHint: 'para enviar',

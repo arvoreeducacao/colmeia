@@ -658,7 +658,12 @@ export function OpeningRequestPage() {
                 setToast(true)
               }}
             />
-          ) : null}
+          ) : (
+            <div className="orq-empty">
+              <AiMark size="lg" />
+              <p>{text.empty}</p>
+            </div>
+          )}
         </section>
       </div>
       {toast ? (
