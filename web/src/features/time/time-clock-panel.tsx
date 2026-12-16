@@ -1,5 +1,6 @@
-import { ArrowSquareOut } from '@phosphor-icons/react'
+import { ArrowSquareOut, PlugsConnected } from '@phosphor-icons/react'
 import { interpolate } from '../../i18n/format.js'
+import { EmptyState } from '../../ui/empty-state.js'
 import { type Status, StatusDot } from '../../ui/status-dot.js'
 import type { Clock, ClockDay } from './api.js'
 import { formatBalance, formatClock, formatHours, shortDate, weekdayIndex } from './format.js'
@@ -35,7 +36,29 @@ function weekLine(day: ClockDay, today: string): { text: string; warn: boolean }
   return { text: day.date > today ? '' : '—', warn: false }
 }
 
+export function NotConnected({ punchUrl }: { punchUrl: string | null }) {
+  return (
+    <section className="tc-card tc-not-connected">
+      <EmptyState
+        icon={PlugsConnected}
+        title={t.notConnected.title}
+        text={t.notConnected.text}
+        action={
+          punchUrl ? (
+            <a className="e-btn e-btn-default" href={punchUrl} target="_blank" rel="noopener noreferrer">
+              {t.notConnected.open}
+              <ArrowSquareOut aria-hidden="true" />
+              <span className="e-visually-hidden">({t.opensProvider})</span>
+            </a>
+          ) : null
+        }
+      />
+    </section>
+  )
+}
+
 export function TimeClockPanel({ clock }: { clock: Clock }) {
+  if (!clock.connected) return <NotConnected punchUrl={clock.punchUrl} />
   const firstIn = clock.punches[0]
   const week = clock.week.filter((day) => {
     const weekday = weekdayIndex(day.date)

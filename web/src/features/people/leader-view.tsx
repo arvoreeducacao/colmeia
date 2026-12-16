@@ -124,6 +124,7 @@ export function TimeOffContent({ data }: { data: PersonTimeOff }) {
 
 export function HoursContent({ data }: { data: MonthMirror }) {
   const t = text.hours
+  if (!data.connected) return <p className="pp-note">{t.notConnected}</p>
   if (data.days.every((day) => day.punches.length === 0)) return <p className="pp-note">{t.empty}</p>
   const missing = plural(data.days.filter((day) => day.incomplete).length, t.missing)
   return (

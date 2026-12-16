@@ -158,6 +158,7 @@ export const messages = {
     },
     hours: {
       title: 'Banco de horas',
+      notConnected: 'O ponto ainda não está ligado.',
       loading: 'Carregando o banco de horas',
       error: {
         title: 'Não conseguimos carregar o banco de horas',

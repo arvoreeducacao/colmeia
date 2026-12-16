@@ -42,4 +42,16 @@ describe('time clock panel', () => {
     expect(html).toContain('Nenhuma batida hoje.')
     expect(html).not.toContain('target="_blank"')
   })
+
+  it('says the time clock is not connected instead of showing a balance it cannot know', () => {
+    const html = renderToStaticMarkup(
+      <TimeClockPanel clock={{ ...clockExample, connected: false, monthBalanceMinutes: -5280 }} />,
+    )
+    expect(html).toContain('O ponto ainda não está ligado')
+    expect(html).toContain('Abrir o app do ponto')
+    expect(html).toContain('href="https://clock.example.com/punch"')
+    expect(html).not.toContain('banco do mês')
+    expect(html).not.toContain('Nenhuma batida hoje')
+    expect(html).not.toContain('Ainda não começou')
+  })
 })
