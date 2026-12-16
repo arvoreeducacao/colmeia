@@ -10,6 +10,7 @@ import { LiveRoomPage } from './live-room-page.js'
 import { mailboxHomeRedirect } from './mailbox.js'
 import { OpeningPage } from './opening-page.js'
 import { OpeningsPage } from './openings-page.js'
+import { PrepKitPage } from './prep-kit-page.js'
 import { useRecruiting } from './recruiting-context.js'
 import { RejectionsPage } from './rejections-page.js'
 import { SalesCallPage } from './sales-call-page.js'
@@ -45,6 +46,7 @@ export const feature: Feature = {
     { path: 'assessments/sales-call', element: <ScenariosPage /> },
     { path: 'assessments/coding', element: <ChallengesPage /> },
     { path: 'assessments/coding/live/:sessionId', element: <LiveRoomPage /> },
+    { path: 'assessments/coding/prep', element: <PrepKitPage /> },
   ],
   nav: [
     { slot: 'openings', to: '/openings', useBadge: useOpenOpeningsBadge },

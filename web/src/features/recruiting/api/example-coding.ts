@@ -1,4 +1,4 @@
-import type { Challenge, CodingAttempt, CodingTrap } from './schemas.js'
+import type { Challenge, CodingAttempt, CodingTrap, PrepKit } from './schemas.js'
 
 const recordingLines: [minute: number, text: string][] = [
   [0.2, '$ ls\r\ndata  package.json  src\r\n'],
@@ -412,5 +412,31 @@ export function buildExampleCodingAttempts(now: Date): Record<string, CodingAtte
         decidedAt: null,
       },
     ],
+  }
+}
+
+export function buildExamplePrepKit(): PrepKit {
+  return {
+    howWeWork:
+      'Na entrevista de código você resolve um problema real num ambiente só seu, com terminal, editor e um agente de IA. Usar a IA é esperado: queremos ver como você pensa, conduz o agente e confere o que ele faz.\n\nNão há pegadinha de memória. Leia o enunciado até o fim, rode os testes e entregue uma mudança pequena e clara.',
+    sections: [
+      {
+        title: 'Antes do dia',
+        body: 'Use um computador com navegador atualizado e reserve o tempo inteiro sem interrupção. Não precisa instalar nada.',
+        links: [],
+      },
+      {
+        title: 'O agente em cinco minutos',
+        body: 'No terminal, abra o agente e peça uma coisa de cada vez. Leia o que ele propõe e rode os testes antes de aceitar.',
+        links: [
+          {
+            title: 'Guia rápido do agente',
+            url: 'https://example.com/guia-do-agente',
+            why: 'Mostra os comandos básicos em poucos minutos.',
+          },
+        ],
+      },
+    ],
+    practice: { enabled: true, challengeId: exampleCodingIds.queueChallenge, minutes: 20, budgetUsd: 1 },
   }
 }

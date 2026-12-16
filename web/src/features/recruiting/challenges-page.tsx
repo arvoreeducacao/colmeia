@@ -1,4 +1,4 @@
-import { CaretRight, Code, LockKey, Plus, Trash } from '@phosphor-icons/react'
+import { BookOpenText, CaretRight, Code, LockKey, Plus, Trash } from '@phosphor-icons/react'
 import { type FormEvent, type ReactNode, useCallback, useEffect, useId, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { ApiError } from '../../api/fetch-json.js'
@@ -30,6 +30,7 @@ import {
 } from './coding.js'
 import { isOpenAttempt, liveRoomPath, liveStatus, minutesLeft } from './live.js'
 import { messages } from './messages.js'
+import { prepPath } from './prep-kit.js'
 import { CardListBones, ExampleDataTag, LoadError, useRecruiting } from './recruiting-context.js'
 import { useLoader } from './use-loader.js'
 
@@ -39,7 +40,7 @@ const live = messages.live
 
 export const challengesPath = '/assessments/coding'
 
-function Field({
+export function Field({
   label,
   name,
   value,
@@ -507,12 +508,18 @@ export function ChallengesView({
     <div className="e-body rc-scenarios">
       <div className="rc-scenarios-head">
         <p className="rc-box-note">{text.intro}</p>
-        {adding ? null : (
-          <Button variant="primary" size="sm" onClick={() => setAdding(true)}>
-            <Plus aria-hidden="true" />
-            {text.add}
-          </Button>
-        )}
+        <span className="rc-scenarios-actions">
+          <ButtonLink to={prepPath} size="sm">
+            <BookOpenText aria-hidden="true" />
+            {messages.prep.action}
+          </ButtonLink>
+          {adding ? null : (
+            <Button variant="primary" size="sm" onClick={() => setAdding(true)}>
+              <Plus aria-hidden="true" />
+              {text.add}
+            </Button>
+          )}
+        </span>
       </div>
       {live}
       {imports}

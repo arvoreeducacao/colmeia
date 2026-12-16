@@ -48,6 +48,8 @@ import {
   openingGuidanceSchema,
   openingSetupSchema,
   openingsListSchema,
+  type PrepKit,
+  prepKitResultSchema,
   type RejectionsReview,
   type RequestedOpening,
   rejectionsReviewSchema,
@@ -102,6 +104,8 @@ export type RecruitingClient = {
   publishChallenge(challengeId: string): Promise<Challenge>
   addChallenge(input: ChallengeInput): Promise<Challenge>
   archiveChallenge(challengeId: string): Promise<void>
+  getPrepKit(): Promise<PrepKit>
+  savePrepKit(kit: PrepKit): Promise<PrepKit>
   getCodingAttempts(trialId: string): Promise<CodingAttempt[]>
   getCodingRecording(sessionId: string): Promise<string>
   reviewCodingAttempt(sessionId: string, review: CodingReviewInput): Promise<CodingReviews>
@@ -255,6 +259,8 @@ export function createHttpRecruitingClient(
     addChallenge: async (input) =>
       (await write('/coding/challenges', challengeCreatedSchema, input)).challenge,
     archiveChallenge: (challengeId) => send(`/coding/challenges/${id(challengeId)}`, undefined, 'DELETE'),
+    getPrepKit: async () => (await read('/coding/prep', prepKitResultSchema)).kit,
+    savePrepKit: async (kit) => (await write('/coding/prep', prepKitResultSchema, kit, 'PUT')).kit,
     getCodingAttempts: async (trialId) =>
       (await read(`/coding/trials/${id(trialId)}`, codingAttemptsSchema)).attempts,
     getCodingRecording: async (sessionId) => {
