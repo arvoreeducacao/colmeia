@@ -205,6 +205,18 @@
   border-radius: 10px;
   box-shadow: 0 6px 18px rgb(28 29 34 / 0.08);
 }
+.org-stage .org-map.react-flow__panel {
+  margin: 0 16px 68px 0;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--card);
+}
+
+.org-stage .org-map .org-map-node {
+  fill: var(--muted);
+}
+
 .org-stage .org-zoom.react-flow__panel {
   margin: 16px;
 }

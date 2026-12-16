@@ -85,6 +85,11 @@ describe('org chart page', () => {
     expect(html).toContain('react-flow__controls')
   })
 
+  it('shows a map of the whole chart that can be dragged', () => {
+    expect(render('areas')).toContain('org-map')
+    expect(chartAriaLabels['minimap.ariaLabel']).toBe('Mapa do organograma, arraste para navegar')
+  })
+
   it('names the zoom controls in Portuguese and keeps the library hints quiet', () => {
     expect(chartAriaLabels['controls.zoomIn.ariaLabel']).toBe('Aumentar')
     expect(chartAriaLabels['controls.zoomOut.ariaLabel']).toBe('Diminuir')

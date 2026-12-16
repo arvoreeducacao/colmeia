@@ -5,6 +5,7 @@ import {
   BackgroundVariant,
   Controls,
   Handle,
+  MiniMap,
   type NodeProps,
   type NodeTypes,
   Position,
@@ -126,6 +127,7 @@ export const chartAriaLabels = {
   'controls.zoomIn.ariaLabel': text.zoom.in,
   'controls.zoomOut.ariaLabel': text.zoom.out,
   'controls.fitView.ariaLabel': text.zoom.fit,
+  'minimap.ariaLabel': text.zoom.map,
 }
 
 function ZoomLevel() {
@@ -198,6 +200,16 @@ export function ChartView({
         >
           <Background variant={BackgroundVariant.Dots} gap={18} size={1} color="#e6e2dc" bgColor="#fbfaf8" />
           <ZoomControls />
+          <MiniMap
+            className="org-map"
+            position="bottom-right"
+            pannable
+            zoomable
+            nodeClassName="org-map-node"
+            nodeBorderRadius={6}
+            style={{ width: 152, height: 104 }}
+            maskColor="rgb(251 250 248 / 0.72)"
+          />
           <FocusMatch target={focus} />
         </ReactFlow>
       </section>
