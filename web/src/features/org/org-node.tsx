@@ -41,17 +41,47 @@ export function PersonNode({
   )
 }
 
-export function AreaNode({ area, query, top }: { area: ChartArea; query: string; top: boolean }) {
+export function AreaNode({
+  area,
+  query,
+  top,
+  picked = false,
+  onOpen,
+}: {
+  area: ChartArea
+  query: string
+  top: boolean
+  picked?: boolean
+  onOpen?: () => void
+}) {
   const count = plural(area.headcount, text.headcount)
-  const lead = area.lead ? (top ? shortName(area.lead) : area.lead.name) : text.noLead
-  const className = `org-node${top ? ' org-area' : ''}${matchClass(query, areaMatches(area, query))}`
-  const content = (
-    <>
+  const leadName = area.lead ? (top ? shortName(area.lead) : area.lead.name) : text.noLead
+  const className = `org-node${onOpen ? ' org-area-card' : ''}${top ? ' org-area' : ''}${picked ? ' is-picked' : ''}${matchClass(query, areaMatches(area, query))}`
+  const name = <b title={area.name}>{area.name}</b>
+  return (
+    <div className={className}>
       {area.lead ? <Avatar name={area.lead.name} /> : <span className="e-ini" aria-hidden="true" />}
       <span className="org-node-text">
-        <b title={area.name}>{area.name}</b>
+        {onOpen ? (
+          <button
+            type="button"
+            className="org-area-open"
+            aria-current={picked ? 'true' : undefined}
+            onClick={onOpen}
+          >
+            {name}
+          </button>
+        ) : (
+          name
+        )}
         <small>
-          {lead}
+          {area.lead ? (
+            <Link className="org-lead-link" to={`/people/${area.lead.id}`}>
+              {leadName}
+            </Link>
+          ) : (
+            leadName
+          )}
           {top ? null : (
             <>
               {' · '}
@@ -67,12 +97,6 @@ export function AreaNode({ area, query, top }: { area: ChartArea; query: string;
           <span className="e-visually-hidden">{count}</span>
         </span>
       ) : null}
-    </>
-  )
-  if (!area.lead) return <div className={className}>{content}</div>
-  return (
-    <Link to={`/people/${area.lead.id}`} className={`${className} org-link`}>
-      {content}
-    </Link>
+    </div>
   )
 }

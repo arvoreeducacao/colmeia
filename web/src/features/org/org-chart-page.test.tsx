@@ -6,7 +6,9 @@ import { exampleOrg, examplePeopleIds } from '../../../../src/org/fixtures.js'
 import { renderSignedIn } from '../../app/test-render.js'
 import { fixtureSession } from '../../session/fixture-session.js'
 import { allAreaIds } from './chart-tree.js'
-import { ChartView, chartAriaLabels } from './chart-view.js'
+import { areaNodeId, layoutChart } from './chart-layout.js'
+import { branchNodeIds, ChartView, chartAriaLabels, clickSlop } from './chart-view.js'
+import { AreaNode } from './org-node.js'
 import { feature } from './feature.js'
 import { filterBranches } from './list-view.js'
 import { OrgChartContent, orgChartMeta } from './org-chart-page.js'
@@ -48,12 +50,14 @@ describe('org chart page', () => {
   it('draws the top person and each area with its lead and headcount, with the first level open', () => {
     const html = render('areas')
     expect(html).toContain('<b>Teresa Vasconcelos</b><small title="CEO">CEO</small>')
-    expect(html).toContain('<b title="Tecnologia">Tecnologia</b><small>Henrique</small>')
+    expect(html).toMatch(
+      /<button type="button" class="org-area-open"><b title="Tecnologia">Tecnologia<\/b><\/button><small><a class="org-lead-link" href="\/people\/[^"]+"[^>]*>Henrique<\/a><\/small>/,
+    )
     expect(html).toContain(
       '<span aria-hidden="true">8</span><span class="e-visually-hidden">8 pessoas</span>',
     )
     expect(html).toContain(
-      '<b title="Engenharia">Engenharia</b><small>Igor Pacheco · <span aria-hidden="true">4</span>',
+      '<b title="Engenharia">Engenharia</b></button><small><a class="org-lead-link" href="/people/',
     )
     expect(html).not.toContain('<span class="org-badge">chega 21 de dez</span>')
     expect(html).toMatch(/aria-checked="true"[^>]*>Áreas<\/button>/)
@@ -115,7 +119,40 @@ describe('org chart page', () => {
       top: null,
       areas: [{ ...area, lead: null, areas: [], arriving: [] }],
     })
-    expect(html).toContain('<div class="org-node org-area"><span class="e-ini" aria-hidden="true"></span>')
+    expect(html).toContain(
+      '<div class="org-node org-area-card org-area"><span class="e-ini" aria-hidden="true"></span>',
+    )
+    expect(html).toContain('<small>Sem liderança</small>')
+  })
+
+  it('opens an area and the page of its lead from the same card', () => {
+    const html = renderTree(new Set())
+    const technology = area('Tecnologia')
+    expect(html).toContain(
+      '<button type="button" class="org-area-open"><b title="Tecnologia">Tecnologia</b></button>',
+    )
+    expect(html).toContain(`<a class="org-lead-link" href="/people/${technology.lead?.id}"`)
+  })
+
+  it('marks the chosen area card without a coloured border', () => {
+    const html = renderToStaticMarkup(
+      <MemoryRouter>
+        <AreaNode area={area('Engenharia')} query="" top={false} picked onOpen={() => undefined} />
+      </MemoryRouter>,
+    )
+    expect(html).toContain('class="org-node org-area-card is-picked"')
+    expect(html).toContain('aria-current="true"')
+  })
+
+  it('treats a pointer that moved 4 px or more as a drag, not a click', () => {
+    expect(clickSlop).toBe(4)
+  })
+
+  it('focuses an area with the people and areas right under it', () => {
+    const technology = area('Tecnologia')
+    const ids = branchNodeIds(layoutChart(chart, new Set([technology.id])), technology.id)
+    expect(ids[0]).toBe(areaNodeId(technology.id))
+    expect(ids).toHaveLength(1 + technology.areas.length)
   })
 
   it('says so when there are no teams yet', () => {
