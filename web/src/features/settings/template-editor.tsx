@@ -1,0 +1,355 @@
+import { Books, Lightbulb, Play } from '@phosphor-icons/react'
+import { useEffect, useId, useState } from 'react'
+import { interpolate, plural } from '../../i18n/format.js'
+import { Button } from '../../ui/button.js'
+import { ResourceView } from '../../ui/resource-view.js'
+import { Select } from '../../ui/select.js'
+import { useReloadable } from '../time/use-reloadable.js'
+import {
+  currentOf,
+  type DraftTest,
+  dismissSuggestion,
+  draftOf,
+  type FlowDefinition,
+  loadSuggestions,
+  loadTemplate,
+  publishedOf,
+  publishTemplate,
+  SendError,
+  type Suggestion,
+  saveDraft,
+  type Template,
+  testTemplate,
+} from './api.js'
+import { addStep, changeStep, definitionProblems, removeStep, sameDefinition } from './definition.js'
+import { messages } from './messages.js'
+import { type Action, StepsTable } from './step-editor.js'
+
+const text = messages.editor
+const rules = messages.rules
+const none = 'none'
+const testLimit = 4
+
+type Status = { kind: 'ok' | 'error'; text: string } | null
+
+function errorText(error: unknown): string {
+  const code = error instanceof SendError ? error.code : null
+  return code && code in text.errors ? text.errors[code as keyof typeof text.errors] : text.errors.failed
+}
+
+function Rules({
+  definition,
+  onChange,
+}: {
+  definition: FlowDefinition
+  onChange: (change: Partial<FlowDefinition>) => void
+}) {
+  const id = useId()
+  return (
+    <fieldset className="tp-rules">
+      <legend className="e-visually-hidden">{rules.label}</legend>
+      <Select
+        size="sm"
+        label={rules.startsWith}
+        options={(['request', 'application_hired'] as const).map((value) => ({
+          value,
+          label: rules.triggers[value],
+        }))}
+        value={definition.startsWith}
+        onChange={(startsWith) => onChange({ startsWith })}
+      />
+      <Select
+        size="sm"
+        label={rules.anchor}
+        options={(['request', 'start_date'] as const).map((value) => ({
+          value,
+          label: rules.anchors[value],
+        }))}
+        value={definition.anchor}
+        onChange={(anchor) => onChange({ anchor })}
+      />
+      <Select
+        size="sm"
+        label={rules.planApprover}
+        options={[
+          { value: none, label: rules.nobody },
+          ...(['people_team', 'leader', 'payroll'] as const).map((value) => ({
+            value,
+            label: messages.owners[value],
+          })),
+        ]}
+        value={definition.planApprover ?? none}
+        onChange={(value) =>
+          onChange({ planApprover: value === none ? null : (value as FlowDefinition['planApprover']) })
+        }
+      />
+      <label className="e-field" htmlFor={`${id}-board`}>
+        <span className="e-label">{rules.board}</span>
+        <input
+          id={`${id}-board`}
+          className="st-input tp-board"
+          value={definition.board ?? ''}
+          maxLength={60}
+          placeholder={rules.boardNone}
+          onChange={(event) => onChange({ board: event.target.value.trim() ? event.target.value : null })}
+        />
+      </label>
+    </fieldset>
+  )
+}
+
+function Suggestions({
+  templateId,
+  onApply,
+}: {
+  templateId: string
+  onApply: (suggestion: Suggestion) => void
+}) {
+  const [list, setList] = useState<Suggestion[]>([])
+  useEffect(() => {
+    let live = true
+    setList([])
+    loadSuggestions(templateId).then((suggestions) => {
+      if (live) setList(suggestions)
+    })
+    return () => {
+      live = false
+    }
+  }, [templateId])
+  const first = list[0]
+  if (!first) return null
+  const drop = (suggestion: Suggestion) => setList((current) => current.filter((item) => item !== suggestion))
+  return (
+    <section className="tp-suggestion" aria-label={messages.suggestions.from}>
+      <Lightbulb aria-hidden="true" />
+      <p>
+        <b>{messages.suggestions.from}</b> {first.text}
+      </p>
+      <Button
+        size="sm"
+        onClick={() => {
+          onApply(first)
+          drop(first)
+        }}
+      >
+        {messages.suggestions.apply}
+      </Button>
+      <Button
+        size="sm"
+        variant="quiet"
+        onClick={() => {
+          drop(first)
+          void dismissSuggestion(templateId, first.text).catch(() => undefined)
+        }}
+      >
+        {messages.suggestions.dismiss}
+      </Button>
+      {list.length > 1 ? (
+        <span className="tp-more">{interpolate(messages.suggestions.more, { count: list.length - 1 })}</span>
+      ) : null}
+    </section>
+  )
+}
+
+export function TestResults({ tests, onClose }: { tests: readonly DraftTest[]; onClose: () => void }) {
+  const t = messages.testPanel
+  return (
+    <section className="tp-test" aria-label={t.title}>
+      <div className="tp-test-head">
+        <h3 className="tp-panel-title">{t.title}</h3>
+        <Button size="sm" variant="quiet" onClick={onClose}>
+          {t.close}
+        </Button>
+      </div>
+      <p className="e-muted">{tests.length ? t.lead : t.empty}</p>
+      <ul>
+        {tests.map((test) => {
+          const skipped = test.steps.filter((step) => step.skipped).map((step) => step.name)
+          return (
+            <li key={test.requestId}>
+              <b className="tp-test-title">{test.title}</b>
+              <p>{test.plan.summary}</p>
+              {skipped.length ? <small>{interpolate(t.skipped, { names: skipped.join(', ') })}</small> : null}
+              {test.plan.missing.length ? (
+                <small>{interpolate(t.missing, { items: test.plan.missing.join(', ') })}</small>
+              ) : null}
+            </li>
+          )
+        })}
+      </ul>
+    </section>
+  )
+}
+
+export function TemplateEditorView({
+  template,
+  actions,
+  onSaved,
+}: {
+  template: Template
+  actions: readonly Action[]
+  onSaved: () => void
+}) {
+  const current = currentOf(template)
+  const saved = current?.definition
+  const [definition, setDefinition] = useState<FlowDefinition | undefined>(saved)
+  const [open, setOpen] = useState<string | null>(null)
+  const [busy, setBusy] = useState<'save' | 'publish' | 'test' | null>(null)
+  const [status, setStatus] = useState<Status>(null)
+  const [tests, setTests] = useState<DraftTest[] | null>(null)
+  const [showDocuments, setShowDocuments] = useState(false)
+  if (!definition || !saved || !current) return <p className="e-muted">{text.pick}</p>
+  const draft = draftOf(template)
+  const published = publishedOf(template)
+  const dirty = !sameDefinition(definition, saved)
+  const invalid = definitionProblems(definition)
+  const edit = (next: FlowDefinition) => {
+    setDefinition(next)
+    setStatus(null)
+  }
+  const run = async (kind: 'save' | 'publish' | 'test') => {
+    setBusy(kind)
+    setStatus(null)
+    try {
+      if (kind === 'save') {
+        await saveDraft(template.id, definition)
+        setStatus({ kind: 'ok', text: text.saved })
+        onSaved()
+      } else if (kind === 'publish') {
+        await publishTemplate(template.id)
+        setStatus({ kind: 'ok', text: text.publishedNow })
+        onSaved()
+      } else {
+        setTests((await testTemplate(template.id, testLimit)).tests)
+      }
+    } catch (error) {
+      setStatus({ kind: 'error', text: errorText(error) })
+    } finally {
+      setBusy(null)
+    }
+  }
+  return (
+    <section className="tp" aria-labelledby="tp-title">
+      <div className="tp-head">
+        <div>
+          <p className="tp-kind">{messages.kinds[template.kind]}</p>
+          <h2 id="tp-title">{template.name}</h2>
+        </div>
+        <span className="e-chip">
+          {draft
+            ? interpolate(text.draft, { version: draft.version })
+            : interpolate(text.published, { version: published?.version ?? current.version })}
+        </span>
+        {dirty ? <span className="tp-unsaved">{text.unsaved}</span> : null}
+        <span className="tp-sp" />
+        <Button
+          size="sm"
+          variant="quiet"
+          aria-expanded={showDocuments}
+          onClick={() => setShowDocuments((value) => !value)}
+        >
+          <Books aria-hidden="true" />
+          {plural(definition.documents.length, text.documents)}
+        </Button>
+        <Button size="sm" disabled={busy !== null || dirty} onClick={() => void run('test')}>
+          <Play aria-hidden="true" />
+          {busy === 'test' ? text.testing : interpolate(text.test, { count: testLimit })}
+        </Button>
+        {dirty ? (
+          <Button
+            size="sm"
+            variant="primary"
+            disabled={busy !== null || invalid.length > 0}
+            onClick={() => void run('save')}
+          >
+            {busy === 'save' ? text.saving : text.save}
+          </Button>
+        ) : (
+          <Button
+            size="sm"
+            variant="primary"
+            disabled={busy !== null || !draft}
+            onClick={() => void run('publish')}
+          >
+            {busy === 'publish' ? text.publishing : text.publish}
+          </Button>
+        )}
+      </div>
+      {status ? (
+        <p
+          className={status.kind === 'ok' ? 'tp-status' : 'tp-status tp-error'}
+          role={status.kind === 'ok' ? 'status' : 'alert'}
+        >
+          {status.text}
+        </p>
+      ) : null}
+      {showDocuments ? (
+        <section className="tp-docs" aria-label={messages.documentsPanel.title}>
+          <h3 className="tp-panel-title">{messages.documentsPanel.title}</h3>
+          {definition.documents.length ? (
+            <ul>
+              {definition.documents.map((document) => (
+                <li key={document.title}>{document.title}</li>
+              ))}
+            </ul>
+          ) : (
+            <p className="e-muted">{messages.documentsPanel.empty}</p>
+          )}
+        </section>
+      ) : null}
+      <Rules definition={definition} onChange={(change) => edit({ ...definition, ...change })} />
+      <Suggestions
+        templateId={template.id}
+        onApply={(suggestion) => {
+          edit(suggestion.definition)
+          setOpen(null)
+          setStatus({ kind: 'ok', text: messages.suggestions.applied })
+        }}
+      />
+      {tests ? <TestResults tests={tests} onClose={() => setTests(null)} /> : null}
+      <StepsTable
+        steps={definition.steps}
+        actions={actions}
+        open={open}
+        onOpen={setOpen}
+        onChange={(key, change) => edit(changeStep(definition, key, change))}
+        onRemove={(key) => {
+          edit(removeStep(definition, key))
+          setOpen(null)
+        }}
+        onAdd={() => {
+          const next = addStep(definition)
+          edit(next)
+          setOpen(next.steps.at(-1)?.key ?? null)
+        }}
+      />
+    </section>
+  )
+}
+
+export function TemplateEditor({
+  templateId,
+  actions,
+  onSaved,
+}: {
+  templateId: string
+  actions: readonly Action[]
+  onSaved: () => void
+}) {
+  const { resource, reload } = useReloadable(() => (signal) => loadTemplate(templateId, signal))
+  return (
+    <ResourceView resource={resource} loading={text.loading} shape="table" error={messages.failure}>
+      {(template) => (
+        <TemplateEditorView
+          key={template.id}
+          template={template}
+          actions={actions}
+          onSaved={() => {
+            reload()
+            onSaved()
+          }}
+        />
+      )}
+    </ResourceView>
+  )
+}
