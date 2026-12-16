@@ -348,7 +348,7 @@ export class CodingStore {
       `INSERT INTO recruiting_coding_sessions
         (id, trial_id, challenge_id, status, gateway_key_hash, budget_usd, started_at, deadline_at)
        VALUES ($1, $2, $3, 'starting', $4, $5, $6, $7)
-       ON CONFLICT (trial_id) WHERE status IN ('starting', 'running', 'grading') DO NOTHING`,
+       ON CONFLICT DO NOTHING`,
       [
         id,
         input.trialId,
