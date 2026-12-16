@@ -7,17 +7,21 @@ import {
   Warning,
   X,
 } from '@phosphor-icons/react'
-import { useCallback, useEffect, useId, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { ApiError } from '../../api/fetch-json.js'
-import { interpolate } from '../../i18n/format.js'
+import { interpolate, plural } from '../../i18n/format.js'
 import type { Session } from '../../session/session.js'
 import { pageTitle } from '../../shell/page-header.js'
 import { Avatar } from '../../ui/avatar.js'
 import { ButtonLink } from '../../ui/button.js'
+import { byNumber, byText, DataTable, dataColumns } from '../../ui/data-table.js'
 import { EmptyState } from '../../ui/empty-state.js'
-import { FilterTabs } from '../../ui/filter-tabs.js'
 import { HelpTip } from '../../ui/help-tip.js'
+import { matches } from '../../ui/listbox.js'
+import { SearchField } from '../../ui/search-field.js'
+import { Select } from '../../ui/select.js'
+import { Skeleton } from '../../ui/skeleton.js'
 import type { OpeningDetail, RejectionRow, RejectionsReview } from './api/schemas.js'
 import { formatRelativeTime, formatScore } from './format.js'
 import { messages } from './messages.js'
@@ -26,7 +30,13 @@ import { useLoader } from './use-loader.js'
 
 const text = messages.rejections
 
-export type RejectionFilter = 'all' | 'agent' | 'person'
+export type RejectionWho = 'all' | 'agent' | 'person'
+
+export type RejectionFilter = { query: string; stage: string | null; who: RejectionWho }
+
+export const noRejectionFilter: RejectionFilter = { query: '', stage: null, who: 'all' }
+
+const unknownStage = 'unknown'
 
 export function canReviewRejections(roles: Session['roles']): boolean {
   return roles.some((role) => role === 'people_team' || role === 'admin')
@@ -37,97 +47,173 @@ export function rejectionsPath(openingId: string): string {
 }
 
 export function stageName(stage: string | null, stages: readonly { id: string; name: string }[]): string {
-  if (stage === null || stage === 'unknown') return text.unknownStage
+  if (stage === null || stage === unknownStage) return text.unknownStage
   return stages.find((candidate) => candidate.id === stage)?.name ?? stage
 }
 
+export function stageKey(row: Pick<RejectionRow, 'stage'>): string {
+  return row.stage ?? unknownStage
+}
+
+export function stagesOfRejections(
+  rows: readonly RejectionRow[],
+  stages: readonly { id: string; name: string }[],
+): { value: string; label: string }[] {
+  const keys = new Set(rows.map(stageKey))
+  const order = (key: string) => {
+    const index = stages.findIndex((stage) => stage.id === key)
+    return index === -1 ? stages.length + (key === unknownStage ? 1 : 0) : index
+  }
+  return [...keys]
+    .sort((a, b) => order(a) - order(b))
+    .map((key) => ({ value: key, label: stageName(key, stages) }))
+}
+
 export function filterRejections(rows: readonly RejectionRow[], filter: RejectionFilter): RejectionRow[] {
-  if (filter === 'all') return [...rows]
-  return rows.filter((row) => row.byAgent === (filter === 'agent'))
+  return rows.filter(
+    (row) =>
+      (filter.who === 'all' || row.byAgent === (filter.who === 'agent')) &&
+      (filter.stage === null || stageKey(row) === filter.stage) &&
+      matches(row.candidate.name, filter.query),
+  )
 }
 
 type OpeningRef = Pick<OpeningDetail, 'id' | 'title' | 'stages'>
 
+function whoName(row: RejectionRow): string {
+  if (row.byAgent) return text.byAgent
+  return row.by?.name ?? text.someone
+}
+
 function Who({ row }: { row: RejectionRow }) {
-  if (row.byAgent) {
-    return (
-      <span className="rc-actor">
-        <AgentMark />
-        {text.byAgent}
-      </span>
-    )
-  }
-  const name = row.by?.name ?? text.someone
   return (
     <span className="rc-actor">
-      {row.by ? <Avatar name={row.by.name} size="sm" /> : null}
-      {name}
+      {row.byAgent ? <AgentMark /> : row.by ? <Avatar name={row.by.name} size="sm" /> : null}
+      {whoName(row)}
     </span>
   )
 }
 
 function Criteria({ criteria }: { criteria: RejectionRow['criteria'] }) {
-  if (criteria.length === 0) return <p className="rc-box-note">{text.noCriteria}</p>
+  if (criteria.length === 0) return <p className="rc-rj-none">{text.noCriteria}</p>
+  const met = criteria.filter((criterion) => criterion.met).length
+  const missed = criteria.filter((criterion) => !criterion.met).map((criterion) => criterion.criterion)
+  const summary = interpolate(text.criteriaMet, { met, total: criteria.length })
   return (
-    <ul className="rc-rj-criteria" aria-label={text.criteria}>
-      {criteria.map((criterion) => (
-        <li
-          key={criterion.criterion}
-          className={criterion.met ? 'rc-rj-criterion' : 'rc-rj-criterion missed'}
-        >
-          <p className="rc-rj-criterion-name">
-            {criterion.met ? (
-              <Check className="rc-check-icon" aria-hidden="true" />
-            ) : (
-              <X className="rc-check-icon" aria-hidden="true" />
-            )}
-            <span className="e-visually-hidden">{criterion.met ? text.met : text.missed}: </span>
-            {criterion.criterion}
-          </p>
-          <p className="rc-rj-criterion-note">{criterion.note}</p>
-        </li>
-      ))}
-    </ul>
+    <details className="rc-rj-more">
+      <summary>
+        {missed.length > 0 ? (
+          <>
+            <span className="rc-rj-missed">
+              {interpolate(text.criteriaMissed, { names: missed.join(', ') })}
+            </span>
+            {' · '}
+          </>
+        ) : null}
+        {summary}
+      </summary>
+      <ul className="rc-rj-criteria" aria-label={text.criteria}>
+        {criteria.map((criterion) => (
+          <li
+            key={criterion.criterion}
+            className={criterion.met ? 'rc-rj-criterion' : 'rc-rj-criterion missed'}
+          >
+            <p className="rc-rj-criterion-name">
+              {criterion.met ? (
+                <Check className="rc-check-icon" aria-hidden="true" />
+              ) : (
+                <X className="rc-check-icon" aria-hidden="true" />
+              )}
+              <span className="e-visually-hidden">{criterion.met ? text.met : text.missed}: </span>
+              {criterion.criterion}
+            </p>
+            <p className="rc-rj-criterion-note">{criterion.note}</p>
+          </li>
+        ))}
+      </ul>
+    </details>
   )
 }
 
-function Rejection({ row, opening, now }: { row: RejectionRow; opening: OpeningRef; now: Date }) {
-  const titleId = useId()
-  return (
-    <li>
-      <article className={row.citesProtected ? 'rc-rj flagged' : 'rc-rj'} aria-labelledby={titleId}>
-        <header className="rc-rj-head">
-          <h3 id={titleId} className="rc-rj-name">
-            <Link
-              to={`/openings/${opening.id}/applications/${row.applicationId}`}
-              aria-label={interpolate(text.openApplication, { name: row.candidate.name })}
-            >
-              {row.candidate.name}
-            </Link>
-          </h3>
-          <span className="e-chip e-chip-line">{stageName(row.stage, opening.stages)}</span>
-          <span className="rc-rj-score e-num">
-            {row.score === null ? text.noScore : interpolate(text.score, { score: formatScore(row.score) })}
-          </span>
-          <Who row={row} />
-          {row.rejectedAt ? (
-            <time className="rc-rj-when" dateTime={row.rejectedAt}>
-              {formatRelativeTime(row.rejectedAt, now)}
-            </time>
-          ) : null}
-          {row.citesProtected ? (
+function rejectionColumns(opening: OpeningRef, now: Date) {
+  const column = dataColumns<RejectionRow>()
+  const c = text.columns
+  return column.columns([
+    column.accessor((row) => row.candidate.name, {
+      id: 'candidate',
+      header: c.candidate,
+      sortFn: byText,
+      meta: { label: c.candidate },
+      cell: ({ row }) => (
+        <div className="rc-rj-who">
+          <Link
+            className="rc-rj-name"
+            to={`/openings/${opening.id}/applications/${row.original.applicationId}`}
+            aria-label={interpolate(text.openApplication, { name: row.original.candidate.name })}
+          >
+            {row.original.candidate.name}
+          </Link>
+          {row.original.citesProtected ? (
             <span className="rc-rj-flag">
               <Warning aria-hidden="true" />
               {text.protected}
               <HelpTip label={text.protected} text={text.protectedHelp} />
             </span>
           ) : null}
-        </header>
-        <p className="rc-rj-reason">{row.reason ?? text.noReason}</p>
-        <Criteria criteria={row.criteria} />
-      </article>
-    </li>
-  )
+        </div>
+      ),
+    }),
+    column.accessor((row) => stageName(row.stage, opening.stages), {
+      id: 'stage',
+      header: c.stage,
+      sortFn: byText,
+      meta: { label: c.stage },
+      cell: ({ getValue }) => <span className="e-chip e-chip-line">{getValue()}</span>,
+    }),
+    column.accessor((row) => row.score ?? -1, {
+      id: 'score',
+      header: c.score,
+      sortFn: byNumber,
+      meta: { label: c.score, numeric: true },
+      cell: ({ row }) =>
+        row.original.score === null ? (
+          <span className="e-muted">{text.noScore}</span>
+        ) : (
+          formatScore(row.original.score)
+        ),
+    }),
+    column.accessor(whoName, {
+      id: 'who',
+      header: c.who,
+      sortFn: byText,
+      meta: { label: c.who },
+      cell: ({ row }) => <Who row={row.original} />,
+    }),
+    column.accessor((row) => row.rejectedAt ?? '', {
+      id: 'when',
+      header: c.when,
+      sortFn: byText,
+      meta: { label: c.when },
+      cell: ({ row }) =>
+        row.original.rejectedAt ? (
+          <time className="rc-rj-when" dateTime={row.original.rejectedAt}>
+            {formatRelativeTime(row.original.rejectedAt, now)}
+          </time>
+        ) : null,
+    }),
+    column.accessor((row) => row.reason ?? '', {
+      id: 'reason',
+      header: c.reason,
+      sortFn: byText,
+      meta: { label: c.reason },
+      cell: ({ row }) => (
+        <div className="rc-rj-why">
+          <p className="rc-rj-reason">{row.original.reason ?? text.noReason}</p>
+          <Criteria criteria={row.original.criteria} />
+        </div>
+      ),
+    }),
+  ])
 }
 
 function StageCounts({ review, opening }: { review: RejectionsReview; opening: OpeningRef }) {
@@ -143,6 +229,65 @@ function StageCounts({ review, opening }: { review: RejectionsReview; opening: O
         </div>
       ))}
     </dl>
+  )
+}
+
+function RejectionsToolbar({
+  stages,
+  filter,
+  onFilter,
+  count,
+}: {
+  stages: readonly { value: string; label: string }[]
+  filter: RejectionFilter
+  onFilter: (filter: RejectionFilter) => void
+  count: number
+}) {
+  const f = text.filters
+  const whoOptions: { value: RejectionWho; label: string }[] = [
+    { value: 'all', label: f.allWho },
+    { value: 'agent', label: f.agent },
+    { value: 'person', label: f.person },
+  ]
+  const filtering = filter.query.trim() !== '' || filter.stage !== null || filter.who !== 'all'
+  return (
+    <fieldset className="e-toolbar rc-rj-toolbar">
+      <legend className="e-visually-hidden">{f.label}</legend>
+      <SearchField
+        label={f.search}
+        value={filter.query}
+        onChange={(query) => onFilter({ ...filter, query })}
+      />
+      {stages.length > 1 ? (
+        <Select
+          label={f.stage}
+          hideLabel
+          size="sm"
+          className="rc-rj-filter"
+          value={filter.stage ?? ''}
+          options={[{ value: '', label: f.allStages }, ...stages]}
+          onChange={(stage) => onFilter({ ...filter, stage: stage === '' ? null : stage })}
+        />
+      ) : null}
+      <Select
+        label={f.who}
+        hideLabel
+        size="sm"
+        className="rc-rj-filter"
+        value={filter.who}
+        options={whoOptions}
+        onChange={(who) => onFilter({ ...filter, who })}
+      />
+      {filtering ? (
+        <button type="button" className="e-toolbar-clear" onClick={() => onFilter(noRejectionFilter)}>
+          <X aria-hidden="true" />
+          {f.clear}
+        </button>
+      ) : null}
+      <span className="e-toolbar-count e-num" role="status">
+        {plural(count, f.count)}
+      </span>
+    </fieldset>
   )
 }
 
@@ -185,16 +330,20 @@ export function RejectionsView({
   opening,
   review,
   now,
-  initialFilter = 'all',
+  initialFilter = noRejectionFilter,
 }: {
   opening: OpeningRef
   review: RejectionsReview
   now: Date
   initialFilter?: RejectionFilter
 }) {
-  const [filter, setFilter] = useState<RejectionFilter>(initialFilter)
-  const rows = filterRejections(review.rejections, filter)
-  const agentCount = review.rejections.filter((row) => row.byAgent).length
+  const [filter, setFilter] = useState(initialFilter)
+  const columns = useMemo(() => rejectionColumns(opening, now), [opening, now])
+  const stages = useMemo(
+    () => stagesOfRejections(review.rejections, opening.stages),
+    [review.rejections, opening.stages],
+  )
+  const rows = useMemo(() => filterRejections(review.rejections, filter), [review.rejections, filter])
 
   return (
     <>
@@ -210,25 +359,21 @@ export function RejectionsView({
         <div className="e-body rc-rj-page">
           <p className="rc-setup-sub">{text.sub}</p>
           <StageCounts review={review} opening={opening} />
-          <FilterTabs
-            label={text.byWho}
-            value={filter}
-            onChange={setFilter}
-            tabs={[
-              { id: 'all', label: text.filters.all, count: review.rejections.length },
-              { id: 'agent', label: text.filters.agent, count: agentCount },
-              { id: 'person', label: text.filters.person, count: review.rejections.length - agentCount },
-            ]}
-          />
-          {rows.length === 0 ? (
-            <p className="e-muted">{text.emptyFilter}</p>
-          ) : (
-            <ul className="rc-rj-list">
-              {rows.map((row) => (
-                <Rejection key={row.applicationId} row={row} opening={opening} now={now} />
-              ))}
-            </ul>
-          )}
+          <section className="rc-rj-list" aria-label={text.caption}>
+            <RejectionsToolbar stages={stages} filter={filter} onFilter={setFilter} count={rows.length} />
+            {rows.length === 0 ? (
+              <p className="e-muted rc-rj-empty">{text.emptyFilter}</p>
+            ) : (
+              <DataTable
+                className="rc-rj-tbl"
+                columns={columns}
+                rows={rows}
+                rowId={(row) => row.applicationId}
+                initialSorting={[{ id: 'when', desc: true }]}
+                pageSize={50}
+              />
+            )}
+          </section>
         </div>
       )}
     </>
@@ -236,15 +381,12 @@ export function RejectionsView({
 }
 
 const boneStages = ['first', 'second', 'third'] as const
-const boneCards = ['first', 'second', 'third'] as const
-const boneCriteria = ['first', 'second', 'third'] as const
 
 export function RejectionsLoading() {
   return (
     <>
       <Header opening={null} loading />
-      <div className="e-body rc-rj-page rc-rj-loading" role="status" aria-busy="true">
-        <span className="e-visually-hidden">{messages.loading}</span>
+      <div className="e-body rc-rj-page rc-rj-loading">
         <i className="sk-bone rc-rj-sub-bone" aria-hidden="true" />
         <div className="rc-rj-stages" aria-hidden="true">
           {boneStages.map((stage) => (
@@ -254,33 +396,13 @@ export function RejectionsLoading() {
             </div>
           ))}
         </div>
-        <div aria-hidden="true">
-          <FilterTabs
-            label={text.byWho}
-            value="all"
-            onChange={() => {}}
-            tabs={[
-              { id: 'all', label: text.filters.all },
-              { id: 'agent', label: text.filters.agent },
-              { id: 'person', label: text.filters.person },
-            ]}
-          />
-        </div>
-        <div className="rc-rj-list" aria-hidden="true">
-          {boneCards.map((card) => (
-            <div key={card} className="rc-rj">
-              <i className="sk-bone rc-rj-head-bone" />
-              <i className="sk-bone rc-rj-reason-bone" />
-              <div className="rc-rj-criteria">
-                {boneCriteria.map((criterion) => (
-                  <div key={criterion} className="rc-rj-criterion">
-                    <i className="sk-bone rc-rj-criterion-name-bone" />
-                    <i className="sk-bone rc-rj-criterion-note-bone" />
-                  </div>
-                ))}
-              </div>
-            </div>
-          ))}
+        <div className="rc-rj-list">
+          <div className="e-toolbar" aria-hidden="true">
+            <i className="sk-bone e-search-bone" />
+            <i className="sk-bone rc-rj-filter-bone" />
+            <i className="sk-bone rc-rj-filter-bone" />
+          </div>
+          <Skeleton shape="table" label={messages.loading} rows={3} />
         </div>
       </div>
     </>
