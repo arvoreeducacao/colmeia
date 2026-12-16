@@ -32,7 +32,7 @@ export const pulseText = {
   alreadySent: 'As suas respostas já foram enviadas. Obrigado!',
   notYours: 'Esta conversa é com outra pessoa.',
   report: (survey: string, answered: number, invited: number, url: string) =>
-    `A pesquisa *${survey}* fechou com ${answered} de ${invited} respostas. Os números e os temas estão em <${url}|Enxame>.`,
+    `A pesquisa *${survey}* fechou com ${answered} de ${invited} respostas. Os números e os temas estão em <${url}|Colmeia>.`,
 }
 
 export function questionsMessage(
@@ -94,7 +94,7 @@ export function createPulseSlackHandler(service: PulseService): SlackRequestHand
     kind: null,
     prefix: PULSE_PREFIX,
     async start() {
-      throw new Error('climate conversations start from Enxame')
+      throw new Error('climate conversations start from Colmeia')
     },
     reply: (viewer, subjectRef, text) => service.reply(viewer, inviteOf(subjectRef), text),
     choose: (viewer, subjectRef, choice) => service.choose(viewer, inviteOf(subjectRef), choice),

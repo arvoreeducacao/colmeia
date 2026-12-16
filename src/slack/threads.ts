@@ -71,6 +71,10 @@ export class SlackThreads {
     return rows.map(threadFromRow)
   }
 
+  async unlink(subjectRef: string): Promise<void> {
+    await this.pool.query('DELETE FROM flow_slack_threads WHERE subject_ref = $1', [subjectRef])
+  }
+
   async markNotified(subjectRef: string, status: string): Promise<boolean> {
     const result = await this.pool.query(
       `UPDATE flow_slack_threads SET notified_status = $2

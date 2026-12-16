@@ -1,0 +1,241 @@
+import type { Pool } from '../db/pool.js'
+import type { ReportChannel, ReportStatus } from './model.js'
+
+export type ReportRow = {
+  id: string
+  protocol: string
+  accessHash: string
+  channel: ReportChannel
+  identified: boolean
+  reporter: string | null
+  content: string
+  excluded: string[]
+  status: ReportStatus
+  receivedOn: string
+  closedAt: string | null
+}
+
+export type MessageRow = {
+  id: string
+  reportId: string
+  author: 'reporter' | 'recipient'
+  authorId: string | null
+  content: string
+  createdAt: string
+}
+
+export type RecipientChangeRow = {
+  id: string
+  personId: string
+  change: 'added' | 'removed'
+  changedBy: string
+  changedAt: string
+}
+
+type ReportRecord = {
+  id: string
+  protocol: string
+  access_hash: string
+  channel: ReportChannel
+  identified: boolean
+  reporter: string | null
+  content: string
+  excluded: string[]
+  status: ReportStatus
+  received_on: string
+  closed_at: Date | null
+}
+
+type MessageRecord = {
+  id: string
+  report_id: string
+  author: 'reporter' | 'recipient'
+  author_id: string | null
+  content: string
+  created_at: Date
+}
+
+const REPORT_COLUMNS = `id, protocol, access_hash, channel, identified, reporter, content, excluded, status,
+  to_char(received_on, 'YYYY-MM-DD') AS received_on, closed_at`
+
+const reportFromRecord = (row: ReportRecord): ReportRow => ({
+  id: row.id,
+  protocol: row.protocol,
+  accessHash: row.access_hash,
+  channel: row.channel,
+  identified: row.identified,
+  reporter: row.reporter,
+  content: row.content,
+  excluded: row.excluded,
+  status: row.status,
+  receivedOn: row.received_on,
+  closedAt: row.closed_at ? row.closed_at.toISOString() : null,
+})
+
+const messageFromRecord = (row: MessageRecord): MessageRow => ({
+  id: row.id,
+  reportId: row.report_id,
+  author: row.author,
+  authorId: row.author_id,
+  content: row.content,
+  createdAt: row.created_at.toISOString(),
+})
+
+export class ListeningStore {
+  constructor(private readonly pool: Pool) {}
+
+  async createReport(report: Omit<ReportRow, 'status' | 'closedAt'>): Promise<ReportRow | undefined> {
+    const { rows } = await this.pool.query<ReportRecord>(
+      `INSERT INTO listening_reports
+         (id, protocol, access_hash, channel, identified, reporter, content, excluded, received_on)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+       ON CONFLICT (protocol) DO NOTHING RETURNING ${REPORT_COLUMNS}`,
+      [
+        report.id,
+        report.protocol,
+        report.accessHash,
+        report.channel,
+        report.identified,
+        report.reporter,
+        report.content,
+        report.excluded,
+        report.receivedOn,
+      ],
+    )
+    return rows[0] ? reportFromRecord(rows[0]) : undefined
+  }
+
+  async report(id: string): Promise<ReportRow | undefined> {
+    const { rows } = await this.pool.query<ReportRecord>(
+      `SELECT ${REPORT_COLUMNS} FROM listening_reports WHERE id = $1`,
+      [id],
+    )
+    return rows[0] ? reportFromRecord(rows[0]) : undefined
+  }
+
+  async byProtocol(protocol: string): Promise<ReportRow | undefined> {
+    const { rows } = await this.pool.query<ReportRecord>(
+      `SELECT ${REPORT_COLUMNS} FROM listening_reports WHERE protocol = $1`,
+      [protocol.toUpperCase()],
+    )
+    return rows[0] ? reportFromRecord(rows[0]) : undefined
+  }
+
+  async reports(): Promise<ReportRow[]> {
+    const { rows } = await this.pool.query<ReportRecord>(
+      `SELECT ${REPORT_COLUMNS} FROM listening_reports ORDER BY received_on DESC, protocol`,
+    )
+    return rows.map(reportFromRecord)
+  }
+
+  async setStatus(id: string, status: ReportStatus, from: readonly ReportStatus[]): Promise<boolean> {
+    const result = await this.pool.query(
+      `UPDATE listening_reports SET status = $2,
+         closed_at = CASE WHEN $2 = 'closed' THEN now() ELSE NULL END
+       WHERE id = $1 AND status = ANY($3)`,
+      [id, status, from],
+    )
+    return (result.rowCount ?? 0) > 0
+  }
+
+  async addMessage(message: Omit<MessageRow, 'createdAt'>): Promise<MessageRow> {
+    const { rows } = await this.pool.query<MessageRecord>(
+      `INSERT INTO listening_messages (id, report_id, author, author_id, content)
+       VALUES ($1, $2, $3, $4, $5) RETURNING *`,
+      [message.id, message.reportId, message.author, message.authorId, message.content],
+    )
+    return messageFromRecord(rows[0] as MessageRecord)
+  }
+
+  async messages(reportId: string): Promise<MessageRow[]> {
+    const { rows } = await this.pool.query<MessageRecord>(
+      'SELECT * FROM listening_messages WHERE report_id = $1 ORDER BY created_at, id',
+      [reportId],
+    )
+    return rows.map(messageFromRecord)
+  }
+
+  async messageSummaries(): Promise<
+    Map<string, { count: number; lastAt: string; lastAuthor: 'reporter' | 'recipient' }>
+  > {
+    const { rows } = await this.pool.query<{
+      report_id: string
+      count: string
+      last_at: Date
+      last_author: 'reporter' | 'recipient'
+    }>(
+      `SELECT DISTINCT ON (report_id) report_id, count(*) OVER (PARTITION BY report_id) AS count,
+         created_at AS last_at, author AS last_author
+       FROM listening_messages ORDER BY report_id, created_at DESC, id DESC`,
+    )
+    return new Map(
+      rows.map((row) => [
+        row.report_id,
+        { count: Number(row.count), lastAt: row.last_at.toISOString(), lastAuthor: row.last_author },
+      ]),
+    )
+  }
+
+  async createIntake(id: string, content: string, createdAt: Date): Promise<void> {
+    await this.pool.query('INSERT INTO listening_intakes (id, content, created_at) VALUES ($1, $2, $3)', [
+      id,
+      content,
+      createdAt,
+    ])
+  }
+
+  async intake(id: string): Promise<{ id: string; content: string; createdAt: string } | undefined> {
+    const { rows } = await this.pool.query<{ id: string; content: string; created_at: Date }>(
+      'SELECT * FROM listening_intakes WHERE id = $1',
+      [id],
+    )
+    const row = rows[0]
+    return row ? { id: row.id, content: row.content, createdAt: row.created_at.toISOString() } : undefined
+  }
+
+  async updateIntake(id: string, content: string): Promise<boolean> {
+    const result = await this.pool.query('UPDATE listening_intakes SET content = $2 WHERE id = $1', [
+      id,
+      content,
+    ])
+    return (result.rowCount ?? 0) > 0
+  }
+
+  async deleteIntake(id: string): Promise<boolean> {
+    const result = await this.pool.query('DELETE FROM listening_intakes WHERE id = $1', [id])
+    return (result.rowCount ?? 0) > 0
+  }
+
+  async deleteIntakesBefore(before: Date): Promise<string[]> {
+    const { rows } = await this.pool.query<{ id: string }>(
+      'DELETE FROM listening_intakes WHERE created_at < $1 RETURNING id',
+      [before],
+    )
+    return rows.map((row) => row.id)
+  }
+
+  async recordRecipientChange(change: Omit<RecipientChangeRow, 'changedAt'>): Promise<void> {
+    await this.pool.query(
+      `INSERT INTO listening_recipient_changes (id, person_id, change, changed_by)
+       VALUES ($1, $2, $3, $4)`,
+      [change.id, change.personId, change.change, change.changedBy],
+    )
+  }
+
+  async recipientChanges(): Promise<RecipientChangeRow[]> {
+    const { rows } = await this.pool.query<{
+      id: string
+      person_id: string
+      change: 'added' | 'removed'
+      changed_by: string
+      changed_at: Date
+    }>('SELECT * FROM listening_recipient_changes ORDER BY changed_at DESC, id LIMIT 200')
+    return rows.map((row) => ({
+      id: row.id,
+      personId: row.person_id,
+      change: row.change,
+      changedBy: row.changed_by,
+      changedAt: row.changed_at.toISOString(),
+    }))
+  }
+}

@@ -61,10 +61,28 @@ export class SessionStore {
     await this.pool.query('DELETE FROM sessions WHERE person_id = $1', [personId])
   }
 
-  async grantRole(personId: string, role: Exclude<Role, 'employee'>): Promise<void> {
-    await this.pool.query(
+  async grantRole(personId: string, role: Exclude<Role, 'employee'>): Promise<boolean> {
+    const result = await this.pool.query(
       'INSERT INTO person_roles (person_id, role) VALUES ($1, $2) ON CONFLICT DO NOTHING',
       [personId, role],
     )
+    return (result.rowCount ?? 0) > 0
+  }
+
+  async revokeRole(personId: string, role: Exclude<Role, 'employee'>): Promise<boolean> {
+    const result = await this.pool.query('DELETE FROM person_roles WHERE person_id = $1 AND role = $2', [
+      personId,
+      role,
+    ])
+    return (result.rowCount ?? 0) > 0
+  }
+
+  async holders(role: Exclude<Role, 'employee'>): Promise<string[]> {
+    const { rows } = await this.pool.query<{ person_id: string }>(
+      `SELECT r.person_id FROM person_roles r JOIN people p ON p.id = r.person_id AND p.status <> 'offboarded'
+       WHERE r.role = $1 ORDER BY r.person_id`,
+      [role],
+    )
+    return rows.map((row) => row.person_id)
   }
 }

@@ -20,6 +20,7 @@ import { createMcpRequestBoard, loadRequestBoardConfig } from './flows/board.js'
 import { createFlowsModule } from './flows/index.js'
 import { loadLearningConfig } from './learning/config.js'
 import { createLearningModule } from './learning/index.js'
+import { createListeningModule } from './listening/index.js'
 import { createPostgresOAuthStore } from './mcp/index.js'
 import { createOrgModule } from './org/module.js'
 import { createPeopleImportRoutes, localDay } from './people-import/routes.js'
@@ -207,6 +208,18 @@ backgroundLoops.push(
 )
 access.listen(core.events)
 const sessions = new SessionStore(pool)
+const listening = createListeningModule({
+  pool,
+  core,
+  vault,
+  roles: sessions,
+  slack: slackConfig
+    ? { direct: createSlackDirect(slackConfig.botToken), threads: new SlackThreads(pool) }
+    : null,
+  baseUrl: config.baseUrl,
+  timeZone: process.env.TIME_ZONE || undefined,
+})
+backgroundLoops.push(() => listening.start())
 if (slackConfig) {
   const gateway = gatewayConfig ? createModelGateway(gatewayConfig) : createUnconfiguredGateway()
   const slack = createSlackModule({
@@ -218,7 +231,12 @@ if (slackConfig) {
       const person = people.find((p) => p.workEmail.toLowerCase() === email && p.status !== 'offboarded')
       return person ? sessions.viewerOf(person.id) : undefined
     },
-    handlers: [recruiting.slackHandler(config.baseUrl), reviews.slackHandler(), pulse.slackHandler()],
+    handlers: [
+      recruiting.slackHandler(config.baseUrl),
+      reviews.slackHandler(),
+      pulse.slackHandler(),
+      listening.slackHandler(),
+    ],
     signInUrl: config.baseUrl,
   })
   backgroundLoops.push(() => slack.start())
@@ -244,6 +262,7 @@ const app = createApp({
   mcp: { store: createPostgresOAuthStore(pool) },
   reviews,
   pulse,
+  listening,
 })
 if (!config.sessionSecret || !googleEnabled(config.google))
   console.warn('Google sign-in is not configured: MCP is off')

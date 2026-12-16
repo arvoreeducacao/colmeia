@@ -87,7 +87,7 @@ describe.skipIf(!testDatabaseUrl)('climate surveys and pulses over Slack', () =>
     const response = await app.request(path, {
       method,
       headers: {
-        cookie: `enxame_session=${(await sessions.create(as)).token}`,
+        cookie: `colmeia_session=${(await sessions.create(as)).token}`,
         'content-type': 'application/json',
       },
       body: body === undefined ? undefined : JSON.stringify(body),
@@ -358,7 +358,7 @@ describe.skipIf(!testDatabaseUrl)('climate surveys and pulses over Slack', () =>
     expect(String(themesCall?.prompt)).not.toContain('Bruna')
     expect(gateway.calls.filter((entry) => entry.feature === 'pulse.read_themes')).toHaveLength(1)
     expect(sentTo('lia').at(-1)?.text).toBe(
-      `A pesquisa *Pulso de março, semana 1* fechou com 8 de 13 respostas. Os números e os temas estão em <${config.baseUrl}/climate/surveys/${surveyId}|Enxame>.`,
+      `A pesquisa *Pulso de março, semana 1* fechou com 8 de 13 respostas. Os números e os temas estão em <${config.baseUrl}/climate/surveys/${surveyId}|Colmeia>.`,
     )
     const results = await call(people.peopleTeam, 'GET', `/api/pulse/surveys/${surveyId}/results`)
     expect(results.body.groups[0].themes).toMatchObject({
