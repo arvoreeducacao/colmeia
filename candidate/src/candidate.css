@@ -531,8 +531,14 @@ body {
 
 .c-term-host {
   flex: 1;
+  position: relative;
   min-height: 420px;
-  padding: 8px;
+}
+
+.c-term-screen {
+  position: absolute;
+  inset: 8px;
+  overflow: hidden;
 }
 
 @media (max-width: 960px) {
