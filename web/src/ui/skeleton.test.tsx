@@ -40,6 +40,13 @@ describe('Skeleton', () => {
     expect(html.match(/class="sk-list-row"/g)).toHaveLength(2)
   })
 
+  it('leaves the page body blank while the app starts, so no route flashes a table it does not have', () => {
+    const html = renderToStaticMarkup(<Skeleton shape="shell" label="Carregando" />)
+    expect(html).toContain('class="sk-shell-top"')
+    expect(html).toContain('<span class="sk-shell-body"></span>')
+    expect(html).not.toContain('sk-table')
+  })
+
   it('keeps the visible text out of the skeleton so only the label is read', () => {
     const html = renderToStaticMarkup(<Skeleton shape="person" label="Carregando a pessoa" />)
     const visible = html.replace(/<span class="e-visually-hidden">[^<]*<\/span>/, '').replace(/<[^>]+>/g, '')
