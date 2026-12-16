@@ -345,7 +345,6 @@
 
 .orq-bone,
 .orq-bone-short,
-.orq-bone-long,
 .orq-bone-title,
 .orq-bone-sub {
   display: inline-block;
@@ -358,10 +357,6 @@
 
 .orq-bone-short {
   width: 80px;
-}
-
-.orq-bone-long {
-  width: 240px;
 }
 
 .orq-bone-title {

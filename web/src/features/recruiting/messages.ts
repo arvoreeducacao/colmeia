@@ -96,6 +96,7 @@ export const messages = {
       contract: 'Contrato',
       pay: 'Faixa',
       payOpen: 'a combinar com o time de Gente',
+      notSet: 'a definir',
       stages: 'Etapas',
       aiStage: '{name} · IA',
       about: 'Sobre a vaga',
