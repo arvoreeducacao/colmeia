@@ -246,6 +246,7 @@ export function createMockRecruitingClient(
   const thinking = options.thinkingMs ?? 0
   const wait = (share: number) =>
     thinking > 0 ? new Promise((resolve) => setTimeout(resolve, thinking * share)) : Promise.resolve()
+  const think = () => wait(1)
   const writeDraft = async (draft: OpeningDraft, fields: readonly DraftField[], onDraft?: DraftListener) => {
     for (const field of fields) {
       await wait(0.12)
