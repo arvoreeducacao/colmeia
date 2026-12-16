@@ -66,7 +66,10 @@ describe.skipIf(!testDatabaseUrl)('conversation signals', () => {
   const hook = async (method: string, path: string, body?: unknown, bearer: string | null = token) => {
     const response = await app.request(`/hooks/conversations${path}`, {
       method,
-      headers: { 'content-type': 'application/json', ...(bearer ? { authorization: `Bearer ${bearer}` } : {}) },
+      headers: {
+        'content-type': 'application/json',
+        ...(bearer ? { authorization: `Bearer ${bearer}` } : {}),
+      },
       body: body === undefined ? undefined : JSON.stringify(body),
     })
     return { status: response.status, body: await response.json() }
@@ -87,7 +90,14 @@ describe.skipIf(!testDatabaseUrl)('conversation signals', () => {
     await core.upsertPerson(person(people.admin, 'Otto', people.ceo))
     await sessions.grantRole(people.peopleTeam, 'people_team')
     await sessions.grantRole(people.admin, 'admin')
-    await signIn(people.director, people.manager, people.analyst, people.peer, people.peopleTeam, people.admin)
+    await signIn(
+      people.director,
+      people.manager,
+      people.analyst,
+      people.peer,
+      people.peopleTeam,
+      people.admin,
+    )
     gateway = createFakeGateway()
     conversations = createConversationsModule({
       pool,
@@ -112,18 +122,19 @@ describe.skipIf(!testDatabaseUrl)('conversation signals', () => {
     expect(before.body).toMatchObject({ current: null, draft: { version: 1, source: 'starter' } })
     expect((await call(people.manager, 'POST', '/api/conversations/rubric/publish')).status).toBe(403)
     const published = await call(people.peopleTeam, 'POST', '/api/conversations/rubric/publish')
-    expect(published.body).toMatchObject({ version: 1, effectiveFrom: '2027-03-02', publishedBy: people.peopleTeam })
+    expect(published.body).toMatchObject({
+      version: 1,
+      effectiveFrom: '2027-03-02',
+      publishedBy: people.peopleTeam,
+    })
     expect((await call(people.peopleTeam, 'POST', '/api/conversations/rubric/publish')).status).toBe(409)
     expect((await hook('GET', '/rubric')).status).toBe(404)
     clock = new Date('2027-03-02T12:00:00Z')
     const rubric = await hook('GET', '/rubric')
     expect(rubric.body.version).toBe(1)
-    expect(rubric.body.definition.parts.one_on_one.criteria.map((item: { key: string }) => item.key)).toEqual([
-      'result',
-      'agreement',
-      'attention',
-      'agenda',
-    ])
+    expect(rubric.body.definition.parts.one_on_one.criteria.map((item: { key: string }) => item.key)).toEqual(
+      ['result', 'agreement', 'attention', 'agenda'],
+    )
   })
 
   it('refuses a recorder without the token', async () => {
@@ -310,9 +321,9 @@ describe.skipIf(!testDatabaseUrl)('conversation signals', () => {
       feedbacks: { given: 2, withExample: 1 },
       agenda: { oneOnOnes: 2, withAgenda: 1 },
     })
-    expect(marcos.contacts.map((contact: { person: { name: string }; channel: string }) => contact.channel)).toEqual(
-      ['meeting', 'meeting'],
-    )
+    expect(
+      marcos.contacts.map((contact: { person: { name: string }; channel: string }) => contact.channel),
+    ).toEqual(['meeting', 'meeting'])
     expect(marcos.criteria).toContainEqual({
       part: 'one_on_one',
       key: 'agreement',
@@ -351,7 +362,11 @@ describe.skipIf(!testDatabaseUrl)('conversation signals', () => {
   it('shows the leader their own meetings and feedbacks', async () => {
     const page = await call(people.manager, 'GET', `/api/conversations/leaders/${people.manager}`)
     expect(page.body.content.meetings).toHaveLength(3)
-    expect(page.body.content.meetings[0]).toMatchObject({ kind: 'one_on_one', person: { name: 'Caio' }, score: 2 })
+    expect(page.body.content.meetings[0]).toMatchObject({
+      kind: 'one_on_one',
+      person: { name: 'Caio' },
+      score: 2,
+    })
     expect(page.body.content.feedbacks).toContainEqual(
       expect.objectContaining({
         receiver: expect.objectContaining({ name: 'Caio' }),
@@ -363,7 +378,9 @@ describe.skipIf(!testDatabaseUrl)('conversation signals', () => {
 
   it('lets only the two people read a one-on-one', async () => {
     const mine = await call(people.analyst, 'GET', '/api/conversations/mine?period=month')
-    expect(mine.body.conversations.map((item: { kind: string; role: string }) => [item.kind, item.role])).toEqual([
+    expect(
+      mine.body.conversations.map((item: { kind: string; role: string }) => [item.kind, item.role]),
+    ).toEqual([
       ['results_meeting', 'participant'],
       ['one_on_one', 'led'],
     ])
@@ -435,8 +452,18 @@ describe.skipIf(!testDatabaseUrl)('conversation signals', () => {
         one_on_one: {
           title: 'Um bom 1:1',
           criteria: [
-            { key: 'career', name: 'Falou de carreira', detail: 'A pessoa fala do próximo passo dela', weight: 2 },
-            { key: 'agenda', name: 'Liderado trouxe pauta', detail: 'A pessoa chega com assuntos', weight: 1 },
+            {
+              key: 'career',
+              name: 'Falou de carreira',
+              detail: 'A pessoa fala do próximo passo dela',
+              weight: 2,
+            },
+            {
+              key: 'agenda',
+              name: 'Liderado trouxe pauta',
+              detail: 'A pessoa chega com assuntos',
+              weight: 1,
+            },
           ],
         },
         results_meeting: {
@@ -457,13 +484,18 @@ describe.skipIf(!testDatabaseUrl)('conversation signals', () => {
       material: 'Um bom 1:1 fala de carreira e a pessoa traz a pauta dela.',
     })
     expect(drafted.body).toMatchObject({ version: 2, source: 'agent', publishedAt: null })
-    expect(drafted.body.definition.parts.one_on_one.criteria.map((item: { weight: number }) => item.weight)).toEqual(
-      [67, 33],
-    )
-    expect(drafted.body.definition.parts.results_meeting.criteria[0]).toMatchObject({ key: 'result', weight: 100 })
+    expect(
+      drafted.body.definition.parts.one_on_one.criteria.map((item: { weight: number }) => item.weight),
+    ).toEqual([67, 33])
+    expect(drafted.body.definition.parts.results_meeting.criteria[0]).toMatchObject({
+      key: 'result',
+      weight: 100,
+    })
     const edited = structuredClone(drafted.body.definition)
     edited.minimum.noConversationDays = 21
-    const saved = await call(people.peopleTeam, 'PUT', '/api/conversations/rubric/draft', { definition: edited })
+    const saved = await call(people.peopleTeam, 'PUT', '/api/conversations/rubric/draft', {
+      definition: edited,
+    })
     expect(saved.body).toMatchObject({ version: 2, source: 'person' })
     expect(
       (await call(people.peopleTeam, 'PUT', '/api/conversations/rubric/draft', { definition: { parts: {} } }))

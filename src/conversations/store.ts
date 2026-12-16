@@ -59,9 +59,53 @@ export type Contact = {
   leaderId: string
   personId: string
   heldAt: string
-  channel: ConversationChannel
+  channel: ConversationChannel | 'note'
   kind: ConversationKind
 }
+
+export const noteKinds = ['conversation', 'feedback'] as const
+export type NoteKind = (typeof noteKinds)[number]
+
+export type NoteRow = {
+  id: string
+  personId: string
+  heldWith: string | null
+  heldOn: string
+  kind: NoteKind
+  content: string
+  writtenBy: string
+  writtenAt: string
+  updatedAt: string
+}
+
+export type NoteInput = Pick<NoteRow, 'personId' | 'heldWith' | 'heldOn' | 'kind'>
+
+type NoteRowDb = {
+  id: string
+  person_id: string
+  held_with: string | null
+  held_on: string
+  kind: NoteKind
+  content: string
+  written_by: string
+  written_at: Date
+  updated_at: Date
+}
+
+const noteFromRow = (row: NoteRowDb): NoteRow => ({
+  id: row.id,
+  personId: row.person_id,
+  heldWith: row.held_with,
+  heldOn: row.held_on,
+  kind: row.kind,
+  content: row.content,
+  writtenBy: row.written_by,
+  writtenAt: row.written_at.toISOString(),
+  updatedAt: row.updated_at.toISOString(),
+})
+
+const noteColumns = `id, person_id, held_with, to_char(held_on, 'YYYY-MM-DD') AS held_on, kind, content, written_by,
+  written_at, updated_at`
 
 type RubricRowDb = {
   version: number
@@ -336,15 +380,21 @@ export class ConversationStore {
       leader_id: string
       person_id: string
       held_at: Date
-      channel: ConversationChannel
+      channel: Contact['channel']
       kind: ConversationKind
     }>(
-      `SELECT DISTINCT ON (l.id, r.id) l.id AS leader_id, r.id AS person_id, c.held_at, c.channel, c.kind
-       FROM conversations c
-       CROSS JOIN LATERAL unnest(c.participant_ids) AS l(id)
-       CROSS JOIN LATERAL unnest(c.participant_ids) AS r(id)
-       WHERE l.id = ANY($1) AND r.id <> l.id AND c.held_at < $2
-       ORDER BY l.id, r.id, c.held_at DESC`,
+      `SELECT DISTINCT ON (leader_id, person_id) leader_id, person_id, held_at, channel, kind FROM (
+         SELECT l.id AS leader_id, r.id AS person_id, c.held_at, c.channel, c.kind
+         FROM conversations c
+         CROSS JOIN LATERAL unnest(c.participant_ids) AS l(id)
+         CROSS JOIN LATERAL unnest(c.participant_ids) AS r(id)
+         WHERE l.id = ANY($1) AND r.id <> l.id AND c.held_at < $2
+         UNION ALL
+         SELECT n.held_with, n.person_id, (n.held_on + time '12:00') AT TIME ZONE 'UTC', 'note', 'other'
+         FROM conversation_notes n
+         WHERE n.held_with = ANY($1) AND (n.held_on + time '12:00') AT TIME ZONE 'UTC' < $2
+       ) contacts
+       ORDER BY leader_id, person_id, held_at DESC`,
       [leaderIds, before],
     )
     return rows.map((row) => ({
@@ -354,6 +404,46 @@ export class ConversationStore {
       channel: row.channel,
       kind: row.kind,
     }))
+  }
+
+  async insertNote(input: NoteInput & { id: string; content: string; writtenBy: string }): Promise<NoteRow> {
+    const { rows } = await this.pool.query<NoteRowDb>(
+      `INSERT INTO conversation_notes (id, person_id, held_with, held_on, kind, content, written_by)
+       VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING ${noteColumns}`,
+      [input.id, input.personId, input.heldWith, input.heldOn, input.kind, input.content, input.writtenBy],
+    )
+    return noteFromRow(rows[0] as NoteRowDb)
+  }
+
+  async updateNote(id: string, input: Omit<NoteInput, 'personId'> & { content: string }): Promise<NoteRow> {
+    const { rows } = await this.pool.query<NoteRowDb>(
+      `UPDATE conversation_notes SET held_with = $2, held_on = $3, kind = $4, content = $5, updated_at = now()
+       WHERE id = $1 RETURNING ${noteColumns}`,
+      [id, input.heldWith, input.heldOn, input.kind, input.content],
+    )
+    return noteFromRow(rows[0] as NoteRowDb)
+  }
+
+  async deleteNote(id: string): Promise<void> {
+    await this.pool.query('DELETE FROM conversation_notes WHERE id = $1', [id])
+  }
+
+  async getNote(id: string): Promise<NoteRow | undefined> {
+    const { rows } = await this.pool.query<NoteRowDb>(
+      `SELECT ${noteColumns} FROM conversation_notes WHERE id = $1`,
+      [id],
+    )
+    return rows[0] ? noteFromRow(rows[0]) : undefined
+  }
+
+  async notesOf(personId: string, from?: string): Promise<NoteRow[]> {
+    const { rows } = await this.pool.query<NoteRowDb>(
+      `SELECT ${noteColumns} FROM conversation_notes
+       WHERE person_id = $1 AND ($2::date IS NULL OR held_on >= $2::date)
+       ORDER BY held_on DESC, written_at DESC`,
+      [personId, from ?? null],
+    )
+    return rows.map(noteFromRow)
   }
 
   async firstReceivedAt(): Promise<string | null> {
