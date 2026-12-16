@@ -16,7 +16,7 @@ export function signedInRoutes(features: readonly Feature[]): RouteObject[] {
     {
       element: <Shell features={features} />,
       children: [
-        { index: true, element: <Home /> },
+        { index: true, element: <Home features={features} /> },
         ...features.flatMap((feature) => feature.routes),
         { path: '*', element: <NotFound /> },
       ],

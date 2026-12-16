@@ -1,3 +1,4 @@
+import { fixtureSession } from '../../../session/fixture-session.js'
 import { formatRelativeTime } from '../format.js'
 import { buildExampleScenarios, buildExampleTrialCalls } from './example-sales-call.js'
 import type {
@@ -161,6 +162,7 @@ export function buildExampleData(now: Date): ExampleData {
     team: 'Novos Negócios',
     status: 'open',
     manager: salesLead,
+    openedBy: { id: fixtureSession.person.id, name: fixtureSession.person.name },
     pay: { currency: 'BRL', min: 2000, max: null, commission: true },
     openedAt: minutesAgo(now, 6 * 24 * 60),
     publicSlug: 'sdr-junior',
