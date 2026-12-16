@@ -1,4 +1,4 @@
-import { type FormEvent, useId, useState } from 'react'
+import { type FormEvent, useEffect, useId, useState } from 'react'
 import { AiMark } from '../../ui/ai.js'
 import { Button } from '../../ui/button.js'
 import { messages } from './messages.js'
@@ -7,16 +7,23 @@ export function AskAgent({
   label,
   placeholder,
   sent,
+  sentForMs,
   onAsk,
 }: {
   label: string
   placeholder: string
   sent: string
+  sentForMs?: number
   onAsk: (text: string) => Promise<void>
 }) {
   const inputId = useId()
   const [value, setValue] = useState('')
   const [state, setState] = useState<'idle' | 'sending' | 'sent' | 'failed'>('idle')
+  useEffect(() => {
+    if (state !== 'sent' || sentForMs === undefined) return
+    const id = setTimeout(() => setState('idle'), sentForMs)
+    return () => clearTimeout(id)
+  }, [state, sentForMs])
   const submit = (event: FormEvent) => {
     event.preventDefault()
     const request = value.trim()

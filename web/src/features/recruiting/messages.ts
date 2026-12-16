@@ -213,7 +213,7 @@ export const messages = {
       today: 'Hoje',
       earlier: 'Antes',
       answering: 'Lendo o pedido e a vaga',
-      answerFailed: 'Não consegui responder agora. O pedido continua aqui.',
+      answerFailed: 'A IA não respondeu agora. O pedido continua aqui.',
       retry: 'Tentar de novo',
       retryLabel: 'Tentar de novo: {text}',
       someone: 'Alguém',

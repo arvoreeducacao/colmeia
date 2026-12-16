@@ -201,7 +201,7 @@ describe('opening page', () => {
     const html = render()
     expect(html).toContain('<b class="rc-req-who">Pedro</b> Tira quem mora fora do Rio')
     expect(html).toMatch(
-      /<p class="rc-req-ai"><svg class="e-ai-mark rc-req-mark"[\s\S]*?<span>Anotei para a triagem: a partir da próxima inscrição, quem mora fora do Rio não passa.<\/span><\/p>/,
+      /<p class="rc-req-ai"><svg class="e-ai-mark rc-req-mark"[\s\S]*?<span>Anotado para a triagem: a partir da próxima inscrição, quem mora fora do Rio não passa.<\/span><\/p>/,
     )
     expect(html).toContain('aria-live="polite"')
   })
@@ -211,9 +211,9 @@ describe('opening page', () => {
     if (!request) throw new Error('expected an example request')
     const working = render({ ...opening, requests: [{ ...request, status: 'working', answer: null }] })
     expect(working).toContain('<span class="e-ai-shimmer">Lendo o pedido e a vaga</span>')
-    expect(working).not.toContain('Anotei para a triagem')
+    expect(working).not.toContain('Anotado para a triagem')
     const failed = render({ ...opening, requests: [{ ...request, status: 'failed', answer: null }] })
-    expect(failed).toContain('Não consegui responder agora. O pedido continua aqui.')
+    expect(failed).toContain('A IA não respondeu agora. O pedido continua aqui.')
     expect(failed).toContain('aria-label="Tentar de novo: Tira quem mora fora do Rio"')
     expect(failed).toContain('<b class="rc-req-who">Pedro</b> Tira quem mora fora do Rio')
   })

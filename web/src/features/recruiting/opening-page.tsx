@@ -453,7 +453,13 @@ export function AgentRail({
         ))}
       </div>
       <div className="rc-rail-ask">
-        <AskAgent label={text.ask} placeholder={text.askPlaceholder} sent={text.askSent} onAsk={onAsk} />
+        <AskAgent
+          label={text.ask}
+          placeholder={text.askPlaceholder}
+          sent={text.askSent}
+          sentForMs={2_000}
+          onAsk={onAsk}
+        />
       </div>
     </aside>
   )

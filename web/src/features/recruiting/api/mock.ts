@@ -230,7 +230,7 @@ export const exampleRequestedOpening: {
 }
 
 const exampleRequestAnswer =
-  'Nos dados de exemplo eu não respondo de verdade. Com a vaga ligada, a resposta aparece aqui.'
+  'Nos dados de exemplo, a IA não responde de verdade. Com a vaga ligada, a resposta aparece aqui.'
 
 export type MockRecruitingClient = RecruitingClient & {
   openingRequests: string[]

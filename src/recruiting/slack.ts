@@ -24,8 +24,7 @@ export const slackText = {
   opened: (title: string) => `A vaga *${escapeText(title)}* está aberta. A IA começou a triagem.`,
   closed: (title: string) => `A vaga *${escapeText(title)}* foi fechada.`,
   withApproval: 'O rascunho está com o time de Gente para aprovar.',
-  requestFailed:
-    'Não consegui responder agora. O pedido ficou salvo na vaga, e dá para tentar de novo por lá:',
+  requestFailed: 'A IA não respondeu agora. O pedido ficou salvo na vaga, e dá para tentar de novo por lá:',
   onlyLeaders:
     'Quem pede vaga é a liderança do time ou o time de Gente. Se você precisa de alguém no seu time, fale com a sua liderança.',
   notYours: 'Só quem pediu a vaga, a liderança dela ou o time de Gente responde por aqui.',
