@@ -6,6 +6,7 @@ import type { PersonRef, Profile } from '../../../../src/profile/profile.js'
 import { ApiError } from '../../api/fetch-json.js'
 import { useResource } from '../../api/use-resource.js'
 import { formatCalendarDate, interpolate, plural } from '../../i18n/format.js'
+import type { Session } from '../../session/session.js'
 import { useSession } from '../../session/session-context.js'
 import { pageTitle } from '../../shell/page-header.js'
 import { Avatar } from '../../ui/avatar.js'
@@ -14,6 +15,7 @@ import { Chip } from '../../ui/chip.js'
 import { EmptyState } from '../../ui/empty-state.js'
 import { HelpTip } from '../../ui/help-tip.js'
 import { ResourceView } from '../../ui/resource-view.js'
+import { ProbationSection } from '../reviews/probation-panel.js'
 import { localToday, tenure } from './format.js'
 import { LeaderParts } from './leader-view.js'
 import { loadPerson } from './load.js'
@@ -95,10 +97,12 @@ export function PersonContent({
   profile,
   today,
   leaderParts,
+  journey,
 }: {
   profile: Profile
   today: string
   leaderParts?: ReactNode
+  journey?: ReactNode
 }) {
   const { person } = profile
   useEffect(() => {
@@ -129,6 +133,8 @@ export function PersonContent({
               </div>
             ) : null}
           </div>
+
+          {journey}
 
           <section className="pp-section" aria-labelledby="pp-about">
             <h2 className="pp-h" id="pp-about">
@@ -244,6 +250,9 @@ export function PersonContent({
   )
 }
 
+export const readsProbation = (profile: Profile, session: Session) =>
+  profile.relation === 'leader' || (profile.relation === 'other' && session.roles.includes('people_team'))
+
 export function PersonPage() {
   const { personId = '' } = useParams()
   const session = useSession()
@@ -259,6 +268,11 @@ export function PersonPage() {
         profile={profile.data}
         today={localToday()}
         leaderParts={leads ? <LeaderParts personId={profile.data.person.id} session={session} /> : undefined}
+        journey={
+          readsProbation(profile.data, session) ? (
+            <ProbationSection personId={profile.data.person.id} session={session} />
+          ) : undefined
+        }
       />
     )
   }
