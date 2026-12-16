@@ -355,7 +355,8 @@
   gap: 18px;
 }
 
-.pf-side .pf-side-h {
+.pf-side .pf-side-h,
+.pf-model .pf-side-h {
   padding: 0;
 }
 
@@ -543,7 +544,7 @@
 
 .pf-cycle {
   display: grid;
-  grid-template-columns: minmax(0, 1.2fr) auto minmax(0, 2fr);
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.3fr) minmax(0, 1.7fr);
   align-items: center;
   gap: 4px 20px;
   padding: 12px 4px;
@@ -574,7 +575,6 @@
 
 .pf-cycle-dates {
   font-size: 12px;
-  text-align: right;
 }
 
 .pf-form {
@@ -607,7 +607,7 @@
   display: grid;
   grid-template-columns: 140px 100px minmax(0, 1fr);
   gap: 12px;
-  padding: 8px 4px;
+  padding: 8px 0;
   border-bottom: 1px solid var(--line-2);
   font-size: 13px;
 }
