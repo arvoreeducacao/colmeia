@@ -1,0 +1,312 @@
+import { spawn } from 'node:child_process'
+import { timingSafeEqual } from 'node:crypto'
+import { mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
+import http from 'node:http'
+import net from 'node:net'
+import path from 'node:path'
+import { OutsideError, resolveInside, SKIPPED_DIRS } from './paths.mjs'
+import { parseControl, Replay, shellEnv } from './terminal.mjs'
+
+const MAX_OUTPUT = 200_000
+const MAX_FILE = 1_000_000
+const MAX_BATCH = 20_000_000
+const MAX_TREE = 3_000
+const MAX_EXEC_MS = 15 * 60_000
+const TAR_EXCLUDES = ['./.cache', './.npm']
+
+function sameToken(expected, given) {
+  if (typeof given !== 'string') return false
+  const a = Buffer.from(expected)
+  const b = Buffer.from(given)
+  return a.length === b.length && timingSafeEqual(a, b)
+}
+
+function tokenOf(req) {
+  return req.headers.authorization?.match(/^Bearer\s+(.+)$/i)?.[1]
+}
+
+function send(res, status, body) {
+  if (res.headersSent) return res.end()
+  res.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store' })
+  res.end(JSON.stringify(body))
+}
+
+async function readBody(req, limit) {
+  const chunks = []
+  let size = 0
+  for await (const chunk of req) {
+    size += chunk.length
+    if (size > limit) throw Object.assign(new Error('body too large'), { status: 413 })
+    chunks.push(chunk)
+  }
+  return Buffer.concat(chunks)
+}
+
+async function readJson(req, limit) {
+  try {
+    return JSON.parse((await readBody(req, limit)).toString('utf8'))
+  } catch (error) {
+    if (error.status) throw error
+    throw Object.assign(new Error('invalid json'), { status: 400 })
+  }
+}
+
+export function runCommand({ command, cwd, env, timeoutMs }) {
+  return new Promise((resolve) => {
+    const child = spawn('bash', ['-lc', command], {
+      cwd,
+      env,
+      detached: true,
+      stdio: ['ignore', 'pipe', 'pipe'],
+    })
+    let output = ''
+    let timedOut = false
+    const collect = (chunk) => {
+      if (output.length < MAX_OUTPUT) output += chunk.toString('utf8')
+    }
+    child.stdout.on('data', collect)
+    child.stderr.on('data', collect)
+    const timer = setTimeout(() => {
+      timedOut = true
+      try {
+        process.kill(-child.pid, 'SIGKILL')
+      } catch {}
+    }, timeoutMs)
+    child.on('error', (error) => {
+      clearTimeout(timer)
+      resolve({ exitCode: 127, output: String(error.message), timedOut: false })
+    })
+    child.on('close', (code) => {
+      clearTimeout(timer)
+      resolve({ exitCode: timedOut ? 124 : (code ?? 1), output: output.slice(0, MAX_OUTPUT), timedOut })
+    })
+  })
+}
+
+async function walk(root) {
+  const files = []
+  const queue = ['']
+  while (queue.length && files.length < MAX_TREE) {
+    const dir = queue.shift()
+    const entries = await readdir(path.join(root, dir), { withFileTypes: true }).catch(() => [])
+    entries.sort((a, b) => a.name.localeCompare(b.name))
+    for (const entry of entries) {
+      const relative = dir ? `${dir}/${entry.name}` : entry.name
+      if (entry.isDirectory()) {
+        if (!SKIPPED_DIRS.has(entry.name)) queue.push(relative)
+      } else if (entry.isFile()) {
+        const info = await stat(path.join(root, relative)).catch(() => null)
+        if (info) files.push({ path: relative, size: info.size })
+        if (files.length >= MAX_TREE) break
+      }
+    }
+  }
+  return files
+}
+
+async function clearDir(root) {
+  for (const entry of await readdir(root)) await rm(path.join(root, entry), { recursive: true, force: true })
+}
+
+function createTerminal({ root, env, loadPty }) {
+  const replay = new Replay()
+  const clients = new Set()
+  let pty = null
+  let size = { cols: 120, rows: 32 }
+  const ensure = async () => {
+    if (pty) return pty
+    const { spawn: spawnPty } = await loadPty()
+    pty = spawnPty('bash', ['-l'], { name: 'xterm-256color', cwd: root, env: shellEnv(env), ...size })
+    pty.onData((data) => {
+      replay.push(data)
+      for (const client of clients) client.send(data)
+    })
+    pty.onExit(() => {
+      pty = null
+      replay.push('\r\n[sessão do terminal encerrada]\r\n')
+      for (const client of clients) client.close(1000, 'shell exited')
+    })
+    return pty
+  }
+  return {
+    async attach(socket) {
+      const shell = await ensure()
+      clients.add(socket)
+      const past = replay.text()
+      if (past) socket.send(past)
+      socket.on('message', (raw) => {
+        const control = parseControl(raw)
+        if (!control || !pty) return
+        if (control.type === 'input') shell.write(control.data)
+        else {
+          size = { cols: control.cols, rows: control.rows }
+          shell.resize(control.cols, control.rows)
+        }
+      })
+      socket.on('close', () => clients.delete(socket))
+    },
+    clients: () => clients.size,
+  }
+}
+
+function proxyPreview(req, res, port, rest) {
+  const upstream = http.request(
+    {
+      host: '127.0.0.1',
+      port,
+      method: req.method,
+      path: rest,
+      headers: { ...req.headers, host: `localhost:${port}` },
+    },
+    (reply) => {
+      res.writeHead(reply.statusCode ?? 502, reply.headers)
+      reply.pipe(res)
+    },
+  )
+  upstream.on('error', () => send(res, 502, { error: 'preview_unreachable' }))
+  req.pipe(upstream)
+}
+
+export function previewTarget(url, agentPort) {
+  const match = /^\/preview\/(\d{2,5})(\/.*)?$/.exec(url)
+  if (!match) return null
+  const port = Number(match[1])
+  if (port < 1024 || port > 65535 || port === agentPort) return null
+  return { port, rest: match[2] ?? '/' }
+}
+
+export function createAgent({
+  token,
+  root,
+  env = process.env,
+  port = 7681,
+  loadPty = () => import('node-pty'),
+}) {
+  if (!token || token.length < 24) throw new Error('AGENT_TOKEN must have at least 24 characters')
+  const terminal = createTerminal({ root, env, loadPty })
+  let sockets = null
+
+  const routes = async (req, res, url) => {
+    const preview = previewTarget(url.pathname, port)
+    if (preview) return proxyPreview(req, res, preview.port, `${preview.rest}${url.search}`)
+    const route = `${req.method} ${url.pathname}`
+    if (route === 'GET /health') return send(res, 200, { ok: true, terminals: terminal.clients() })
+    if (route === 'POST /exec') {
+      const body = await readJson(req, 100_000)
+      if (typeof body.command !== 'string' || !body.command) return send(res, 400, { error: 'command' })
+      const timeoutMs = Math.min(Math.max(Number(body.timeoutMs) || 60_000, 1_000), MAX_EXEC_MS)
+      const cwd = body.cwd ? await resolveInside(root, body.cwd) : root
+      return send(res, 200, await runCommand({ command: body.command, cwd, env: shellEnv(env), timeoutMs }))
+    }
+    if (route === 'GET /files') return send(res, 200, { files: await walk(root) })
+    if (route === 'GET /file') {
+      const target = await resolveInside(root, url.searchParams.get('path'))
+      const info = await stat(target).catch(() => null)
+      if (!info?.isFile()) return send(res, 404, { error: 'not_found' })
+      if (info.size > MAX_FILE) return send(res, 413, { error: 'too_large' })
+      res.writeHead(200, { 'content-type': 'application/octet-stream', 'cache-control': 'no-store' })
+      return res.end(await readFile(target))
+    }
+    if (route === 'PUT /file') {
+      const target = await resolveInside(root, url.searchParams.get('path'))
+      const content = await readBody(req, MAX_FILE)
+      await mkdir(path.dirname(target), { recursive: true })
+      await writeFile(target, content)
+      return send(res, 200, { ok: true })
+    }
+    if (route === 'POST /files') {
+      const body = await readJson(req, MAX_BATCH)
+      if (!Array.isArray(body.files)) return send(res, 400, { error: 'files' })
+      const targets = []
+      for (const file of body.files) {
+        if (typeof file?.content !== 'string') return send(res, 400, { error: 'content' })
+        targets.push({ target: await resolveInside(root, file.path), content: file.content })
+      }
+      if (body.clear === true) await clearDir(root)
+      for (const { target, content } of targets) {
+        await mkdir(path.dirname(target), { recursive: true })
+        await writeFile(target, content)
+      }
+      return send(res, 200, { written: targets.length })
+    }
+    if (route === 'GET /workspace') {
+      res.writeHead(200, { 'content-type': 'application/gzip', 'cache-control': 'no-store' })
+      const tar = spawn('tar', ['-czf', '-', ...TAR_EXCLUDES.map((e) => `--exclude=${e}`), '-C', root, '.'])
+      tar.stdout.pipe(res)
+      tar.on('error', () => res.destroy())
+      req.on('close', () => tar.kill('SIGKILL'))
+      return
+    }
+    if (route === 'PUT /workspace') {
+      if (url.searchParams.get('clear') === '1') await clearDir(root)
+      const tar = spawn('tar', ['-xzf', '-', '--no-same-owner', '--no-same-permissions', '-C', root])
+      let errors = ''
+      tar.stderr.on('data', (chunk) => {
+        errors += chunk.toString('utf8')
+      })
+      req.pipe(tar.stdin)
+      const code = await new Promise((resolve) => tar.on('close', resolve))
+      return send(
+        res,
+        code === 0 ? 200 : 400,
+        code === 0 ? { ok: true } : { error: 'tar', detail: errors.slice(0, 2000) },
+      )
+    }
+    return send(res, 404, { error: 'not_found' })
+  }
+
+  const server = http.createServer(async (req, res) => {
+    if (!sameToken(token, tokenOf(req))) return send(res, 401, { error: 'unauthorized' })
+    const url = new URL(req.url ?? '/', 'http://agent')
+    try {
+      await routes(req, res, url)
+    } catch (error) {
+      if (error instanceof OutsideError) return send(res, 400, { error: 'path' })
+      send(res, error.status ?? 500, { error: error.status ? error.message : 'internal' })
+    }
+  })
+
+  server.on('upgrade', async (req, socket, head) => {
+    if (!sameToken(token, tokenOf(req))) return socket.end('HTTP/1.1 401 Unauthorized\r\n\r\n')
+    const url = new URL(req.url ?? '/', 'http://agent')
+    const preview = previewTarget(url.pathname, port)
+    if (preview) {
+      const upstream = net.connect(preview.port, '127.0.0.1', () => {
+        const lines = [`${req.method} ${preview.rest}${url.search} HTTP/1.1`]
+        for (let i = 0; i < req.rawHeaders.length; i += 2) {
+          const name = req.rawHeaders[i]
+          if (name.toLowerCase() !== 'authorization') lines.push(`${name}: ${req.rawHeaders[i + 1]}`)
+        }
+        upstream.write(`${lines.join('\r\n')}\r\n\r\n`)
+        if (head.length) upstream.write(head)
+        upstream.pipe(socket)
+        socket.pipe(upstream)
+      })
+      upstream.on('error', () => socket.destroy())
+      socket.on('error', () => upstream.destroy())
+      return
+    }
+    if (url.pathname !== '/terminal') return socket.end('HTTP/1.1 404 Not Found\r\n\r\n')
+    sockets ??= import('ws').then(
+      ({ WebSocketServer }) => new WebSocketServer({ noServer: true, maxPayload: 1_000_000 }),
+    )
+    const wss = await sockets
+    wss.handleUpgrade(req, socket, head, (ws) => {
+      terminal.attach(ws).catch(() => ws.close(1011, 'terminal unavailable'))
+    })
+  })
+
+  return server
+}
+
+if (import.meta.url === `file://${process.argv[1]}`) {
+  const port = Number(process.env.AGENT_PORT || 7681)
+  const server = createAgent({
+    token: process.env.AGENT_TOKEN,
+    root: process.env.AGENT_ROOT || '/workspace',
+    port,
+  })
+  server.listen(port, '0.0.0.0', () =>
+    console.log(JSON.stringify({ event: 'sandbox agent listening', port })),
+  )
+}
