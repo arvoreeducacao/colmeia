@@ -7,6 +7,8 @@ import { renderSignedIn } from '../../app/test-render.js'
 import { fixtureSession } from '../../session/fixture-session.js'
 import type { Session } from '../../session/session.js'
 import { SessionProvider } from '../../session/session-context.js'
+import { buildNav, navItems } from '../../shell/nav.js'
+import { Sidebar } from '../../shell/sidebar.js'
 import { feature } from './feature.js'
 import {
   calibrateReview,
@@ -21,6 +23,7 @@ import { CycleView, defaultReview, sortRows, stepState } from './performance-cyc
 import {
   CycleForm,
   CycleList,
+  CyclesPage,
   emptyForm,
   formOf,
   formProblem,
@@ -70,6 +73,49 @@ describe('performance review screens', () => {
     const employee = renderSignedIn('/me/reviews', asPerson('nina'), [feature])
     expect(employee).not.toContain('href="/reviews/cycles"')
     expect(employee).toContain('href="/me/reviews"')
+  })
+
+  it('gives leaders outside the people team their own entry, shown only when they review someone in a cycle', () => {
+    const slotsOf = (session: Session) => navItems(buildNav([feature], session)).map((item) => item.slot)
+    expect(slotsOf(asPerson('nina'))).toContain('team_reviews')
+    expect(slotsOf(fixtureSession)).not.toContain('team_reviews')
+    const entry = navItems(buildNav([feature], asPerson('nina'))).find((item) => item.slot === 'team_reviews')
+    if (!entry) throw new Error('missing entry')
+    const sidebar = (visible: boolean) =>
+      renderToStaticMarkup(
+        <MemoryRouter>
+          <Sidebar
+            id="nav"
+            nav={{
+              people_ops: [],
+              me: [{ id: 'me', label: null, items: [{ ...entry, useVisible: () => visible }] }],
+            }}
+            mode="me"
+            active={undefined}
+            session={asPerson('nina')}
+            onModeChange={() => undefined}
+            onSignOut={() => undefined}
+          />
+        </MemoryRouter>,
+      )
+    expect(sidebar(true)).toContain('Avaliações do meu time')
+    expect(sidebar(false)).not.toContain('Avaliações do meu time')
+  })
+
+  it('names the cycles after the leader team when the viewer is not in the people team', () => {
+    const page = (session: Session) =>
+      renderToStaticMarkup(
+        <SessionProvider session={session}>
+          <MemoryRouter>
+            <CyclesPage />
+          </MemoryRouter>
+        </SessionProvider>,
+      )
+    const leader = page(asPerson('nina'))
+    expect(leader).toContain('Avaliações do meu time')
+    expect(leader).not.toContain('Novo ciclo')
+    expect(page(fixtureSession)).toContain('Novo ciclo')
+    expect(renderToStaticMarkup(<CycleList cycles={[]} leader />)).toContain('Nenhuma avaliação do seu time')
   })
 
   it('parses every example with the contract schemas', () => {

@@ -3,6 +3,7 @@ import { useResource } from '../../api/use-resource.js'
 import type { Feature } from '../../app/feature.js'
 import type { Session } from '../../session/session.js'
 import { useSession } from '../../session/session-context.js'
+import { loadCycles } from './performance-api.js'
 import { CyclePage } from './performance-cycle-page.js'
 import { CycleFormPage, CyclesPage } from './performance-cycles-page.js'
 import { MyReviewsPage } from './performance-mine-page.js'
@@ -21,6 +22,11 @@ function useWaitingDecisionBadge(): number | undefined {
   return resource.data.filter((period) => period.waitingDecision).length
 }
 
+function useReviewsSomeoneInACycle(): boolean {
+  const resource = useResource(loadCycles)
+  return resource.status === 'ready' && resource.data.length > 0
+}
+
 export const feature: Feature = {
   id: 'reviews',
   routes: [
@@ -34,6 +40,12 @@ export const feature: Feature = {
   nav: [
     { slot: 'probation', to: '/probation', visible: canFollowReviews, useBadge: useWaitingDecisionBadge },
     { slot: 'performance', to: '/reviews/cycles', visible: canFollowReviews },
+    {
+      slot: 'team_reviews',
+      to: '/reviews/cycles',
+      visible: (session) => !canFollowReviews(session),
+      useVisible: useReviewsSomeoneInACycle,
+    },
     { slot: 'my_reviews', to: '/me/reviews' },
   ],
 }

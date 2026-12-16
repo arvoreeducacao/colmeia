@@ -13,6 +13,7 @@ import { localToday } from '../people/format.js'
 import {
   type CycleDetail,
   closeCycle,
+  followsAllCycles,
   loadCycle,
   loadReview,
   openCycle,
@@ -288,6 +289,8 @@ export function CycleView({
   today: string
   onChanged: (cycle: CycleDetail) => void
 }) {
+  const session = useSession()
+  const crumb = followsAllCycles(session) ? text.crumb : text.leaderCrumb
   const [params, setParams] = useSearchParams()
   const chosen = params.get('review')
   const selected = cycle.reviews.some((row) => row.id === chosen && row.status !== 'excluded')
@@ -316,9 +319,9 @@ export function CycleView({
   return (
     <>
       <header className="e-top pf-top">
-        <nav aria-label={text.crumb} className="pp-crumb">
+        <nav aria-label={crumb} className="pp-crumb">
           <Link className="pp-crumb-link" to="/reviews/cycles">
-            {text.crumb}
+            {crumb}
           </Link>
           <CaretRight aria-hidden="true" />
           <span aria-current="page">{cycle.name}</span>
@@ -358,15 +361,16 @@ export function CyclePage() {
   const load = useCallback((signal: AbortSignal) => loadCycle(cycleId, session)(signal), [cycleId, session])
   const resource = useResource(load)
   const [local, setLocal] = useState<CycleDetail | null>(null)
+  const crumb = followsAllCycles(session) ? text.crumb : text.leaderCrumb
   if (resource.status === 'ready') {
     return <CycleView cycle={local ?? resource.data} today={localToday()} onChanged={setLocal} />
   }
   return (
     <>
       <header className="e-top">
-        <nav aria-label={text.crumb} className="pp-crumb">
+        <nav aria-label={crumb} className="pp-crumb">
           <Link className="pp-crumb-link" to="/reviews/cycles">
-            {text.crumb}
+            {crumb}
           </Link>
         </nav>
       </header>

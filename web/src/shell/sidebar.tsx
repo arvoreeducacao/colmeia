@@ -23,6 +23,32 @@ function NavLink({ item, active }: { item: NavItem; active: boolean }) {
   )
 }
 
+function NavEntryItem({ item, active }: { item: NavItem; active: boolean }) {
+  if (item.useVisible) return <GatedNavEntry item={item} useVisible={item.useVisible} active={active} />
+  return (
+    <li>
+      <NavLink item={item} active={active} />
+    </li>
+  )
+}
+
+function GatedNavEntry({
+  item,
+  useVisible,
+  active,
+}: {
+  item: NavItem
+  useVisible: () => boolean
+  active: boolean
+}) {
+  if (!useVisible()) return null
+  return (
+    <li>
+      <NavLink item={item} active={active} />
+    </li>
+  )
+}
+
 export function Sidebar({
   id,
   nav,
@@ -74,9 +100,7 @@ export function Sidebar({
             ) : null}
             <ul aria-labelledby={group.label ? `nav-group-${group.id}` : undefined}>
               {group.items.map((item) => (
-                <li key={item.slot}>
-                  <NavLink item={item} active={item.slot === active?.slot} />
-                </li>
+                <NavEntryItem key={item.slot} item={item} active={item.slot === active?.slot} />
               ))}
             </ul>
           </div>
