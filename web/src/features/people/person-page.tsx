@@ -20,6 +20,7 @@ import { localToday, tenure } from './format.js'
 import { LeaderParts } from './leader-view.js'
 import { loadPerson } from './load.js'
 import { messages as peopleMessages } from './messages.js'
+import { PersonPageLoading } from './person-loading.js'
 
 const text = peopleMessages.person
 const tierOrder = ['personal', 'pay'] as const
@@ -274,6 +275,14 @@ export function PersonPage() {
           ) : undefined
         }
       />
+    )
+  }
+  if (profile.status === 'loading') {
+    return (
+      <>
+        <Crumb />
+        <PersonPageLoading />
+      </>
     )
   }
   const notFound =

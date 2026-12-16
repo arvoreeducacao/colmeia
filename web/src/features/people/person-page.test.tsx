@@ -113,6 +113,15 @@ describe('person page', () => {
       'Carregando a pessoa',
     )
   })
+
+  it('loads in the shape of the page, with the hero, the facts and the leaders column', () => {
+    const html = renderSignedIn(`/people/${id('lara')}`, fixtureSession, [feature])
+    expect(html).toContain('class="pp-page"')
+    expect(html).toContain('pp-bone-avatar')
+    expect(html.match(/pp-fact pp-bone-lines/g)).toHaveLength(6)
+    expect(html).toContain('pp-side sk-bones')
+    expect(html).not.toContain('sk-person')
+  })
 })
 
 describe('tenure', () => {
