@@ -95,7 +95,15 @@ export const recruitingAnswers: Record<string, FakeAnswer> = {
     title: 'SDR Júnior',
     teamName: 'Novos Negócios',
     previousOpeningId: null,
-    questions: [{ id: 'onsite', question: 'Quantos dias no escritório?', options: ['2', '3', '5'] }],
+    questions: [
+      {
+        id: 'onsite',
+        question: 'Quantos dias no escritório?',
+        options: ['2', '3', '5'],
+        field: 'Dias no escritório',
+        suggestion: { option: 1, reason: 'as vagas de SDR do ano pedem 3 dias' },
+      },
+    ],
   },
   'recruiting.opening_draft': (call: ModelCall<unknown>) =>
     call.prompt.includes('asked: """Faixa acima')
@@ -105,7 +113,8 @@ export const recruitingAnswers: Record<string, FakeAnswer> = {
   'recruiting.conversation': conversationAnswer,
   'recruiting.assessment_check': {
     name: 'Retomar escola que disse agora não',
-    referenceAnswer: 'Entendo, fim de bimestre é corrido. Posso te mandar na terça um resumo de dois minutos?',
+    referenceAnswer:
+      'Entendo, fim de bimestre é corrido. Posso te mandar na terça um resumo de dois minutos?',
     weakAnswer: 'Olá! Segue nossa apresentação, uma resposta genérica sobre a empresa.',
   },
   'recruiting.rejection_feedback': {

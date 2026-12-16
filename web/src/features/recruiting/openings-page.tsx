@@ -5,7 +5,7 @@ import { interpolate, plural } from '../../i18n/format.js'
 import { PageHeader } from '../../shell/page-header.js'
 import { AiMark } from '../../ui/ai.js'
 import { Avatar } from '../../ui/avatar.js'
-import { Button } from '../../ui/button.js'
+import { Button, ButtonLink } from '../../ui/button.js'
 import { Chip } from '../../ui/chip.js'
 import { byNumber, byText, DataTable, dataColumns } from '../../ui/data-table.js'
 import { EmptyState } from '../../ui/empty-state.js'
@@ -19,7 +19,6 @@ import { openingStatuses } from './api/schemas.js'
 import { daysLate, formatDueDate, formatNumber, funnelHeights } from './format.js'
 import { SettingsLink } from './guidance.js'
 import { messages } from './messages.js'
-import { OpeningRequestDialog } from './opening-request.js'
 import { ExampleDataTag, LoadError, useRecruiting } from './recruiting-context.js'
 import { useLoader } from './use-loader.js'
 
@@ -298,13 +297,11 @@ function OpeningsActions({
   team,
   disabled = false,
   onTeamChange,
-  onRequest,
 }: {
   teams: string[]
   team: string | null
   disabled?: boolean
   onTeamChange: (team: string | null) => void
-  onRequest: () => void
 }) {
   const teamSelectId = useId()
   return (
@@ -324,10 +321,17 @@ function OpeningsActions({
         onChange={(next) => onTeamChange(next || null)}
       />
       <SettingsLink />
-      <Button variant="primary" size="sm" aria-haspopup="dialog" disabled={disabled} onClick={onRequest}>
-        <Plus aria-hidden="true" />
-        {messages.openingRequest.open}
-      </Button>
+      {disabled ? (
+        <Button variant="primary" size="sm" disabled>
+          <Plus aria-hidden="true" />
+          {messages.openingRequest.open}
+        </Button>
+      ) : (
+        <ButtonLink to="/openings/new" variant="primary" size="sm">
+          <Plus aria-hidden="true" />
+          {messages.openingRequest.open}
+        </ButtonLink>
+      )}
     </>
   )
 }
@@ -344,9 +348,7 @@ export function OpeningsLoading({
       <PageHeader
         title={text.title}
         meta={<ExampleDataTag />}
-        actions={
-          <OpeningsActions teams={[]} team={null} disabled onTeamChange={() => {}} onRequest={() => {}} />
-        }
+        actions={<OpeningsActions teams={[]} team={null} disabled onTeamChange={() => {}} />}
       />
       <StatusTabs status={status} onChange={onStatusChange} />
       <div className="rc-kpis rc-kpis-loading" aria-hidden="true">
@@ -377,7 +379,6 @@ export function OpeningsView({
   busy = false,
   onStatusChange,
   onTeamChange,
-  onRequested = () => {},
   initialQuery = '',
 }: {
   list: OpeningsList
@@ -387,11 +388,8 @@ export function OpeningsView({
   busy?: boolean
   onStatusChange: (status: OpeningStatus) => void
   onTeamChange: (team: string | null) => void
-  onRequested?: () => void
   initialQuery?: string
 }) {
-  const [requesting, setRequesting] = useState(false)
-  const closeRequest = useCallback(() => setRequesting(false), [])
   const teams = teamsOf(list.openings)
   const rows = team ? list.openings.filter((row) => row.team === team) : list.openings
   const [query, setQuery] = useState(initialQuery)
@@ -405,16 +403,8 @@ export function OpeningsView({
       <PageHeader
         title={text.title}
         meta={<ExampleDataTag />}
-        actions={
-          <OpeningsActions
-            teams={teams}
-            team={team}
-            onTeamChange={onTeamChange}
-            onRequest={() => setRequesting(true)}
-          />
-        }
+        actions={<OpeningsActions teams={teams} team={team} onTeamChange={onTeamChange} />}
       />
-      <OpeningRequestDialog open={requesting} onClose={closeRequest} onSent={onRequested} />
       <StatusTabs status={status} counts={counts} onChange={onStatusChange} />
       <dl className="rc-kpis">
         <div>
@@ -505,7 +495,6 @@ export function OpeningsPage() {
       busy={state.refreshing}
       onStatusChange={changeStatus}
       onTeamChange={setTeam}
-      onRequested={reload}
     />
   )
 }

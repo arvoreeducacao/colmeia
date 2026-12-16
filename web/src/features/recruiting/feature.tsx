@@ -9,6 +9,7 @@ import { SettingsPage } from './guidance.js'
 import { LiveRoomPage } from './live-room-page.js'
 import { mailboxHomeRedirect } from './mailbox.js'
 import { OpeningPage } from './opening-page.js'
+import { OpeningRequestPage } from './opening-request.js'
 import { OpeningsPage } from './openings-page.js'
 import { PrepKitPage } from './prep-kit-page.js'
 import { useRecruiting } from './recruiting-context.js'
@@ -29,6 +30,7 @@ export const feature: Feature = {
   id: 'recruiting',
   routes: [
     { path: 'openings', element: <OpeningsPage /> },
+    { path: 'openings/new', element: <OpeningRequestPage /> },
     { path: 'openings/settings', element: <SettingsPage /> },
     { path: 'openings/:openingId', element: <OpeningPage /> },
     { path: 'openings/:openingId/setup', element: <SetupPage /> },

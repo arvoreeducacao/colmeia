@@ -6,10 +6,17 @@ export const openingStatuses = ['intake', 'awaiting_approval', 'changes_requeste
 export const openingStatusSchema = z.enum(openingStatuses)
 export type OpeningStatus = z.infer<typeof openingStatusSchema>
 
+export const intakeSuggestionSchema = z.object({
+  option: z.number().int().min(0),
+  reason: z.string().min(1),
+})
+
 export const intakeQuestionSchema = z.object({
   id: z.string().min(1),
   question: z.string().min(1),
   options: z.array(z.string().min(1)),
+  field: z.string().min(1).nullish(),
+  suggestion: intakeSuggestionSchema.nullish(),
 })
 export type IntakeQuestion = z.infer<typeof intakeQuestionSchema>
 

@@ -64,14 +64,47 @@ export const requestedOpeningStatuses = [
   'open',
   'closed',
 ] as const
+export const intakeQuestionSchema = z.object({
+  id: z.string().min(1),
+  question: z.string().min(1),
+  options: z.array(z.string().min(1)),
+  field: z.string().min(1).nullish(),
+  suggestion: z.object({ option: z.number().int().min(0), reason: z.string().min(1) }).nullish(),
+})
+export type IntakeQuestion = z.infer<typeof intakeQuestionSchema>
+
+export const workplaceModes = ['remote', 'hybrid', 'onsite'] as const
+export const contractTypes = ['clt', 'pj', 'internship', 'temporary'] as const
+
+export const openingDraftSchema = z.object({
+  title: z.string().min(1),
+  teamName: z.string().min(1).nullable(),
+  headcount: z.number().int().positive(),
+  workplace: z.object({
+    mode: z.enum(workplaceModes),
+    city: z.string().min(1).nullable(),
+    onsiteDays: z.number().int().min(0).max(5).nullable(),
+  }),
+  contract: z.enum(contractTypes).nullable(),
+  pay: paySchema.nullable(),
+  summary: z.string().min(1),
+})
+export type OpeningDraft = z.infer<typeof openingDraftSchema>
+
 export const requestedOpeningSchema = z.object({
   opening: z.object({
     id: z.uuid(),
     title: z.string().min(1),
     status: z.enum(requestedOpeningStatuses),
-    questions: z.array(
-      z.object({ id: z.string().min(1), question: z.string().min(1), options: z.array(z.string().min(1)) }),
-    ),
+    teamName: z.string().nullable().default(null),
+    headcount: z.number().int().positive().default(1),
+    hiringManager: z.object({ id: z.string(), name: z.string() }).nullable().default(null),
+    questions: z.array(intakeQuestionSchema),
+    answers: z.array(z.object({ questionId: z.string().min(1), answer: z.string().min(1) })).default([]),
+    draft: openingDraftSchema.nullable().default(null),
+    stages: z
+      .array(z.object({ key: z.string().min(1), name: z.string().min(1), owner: z.string().min(1) }))
+      .default([]),
   }),
 })
 export type RequestedOpening = z.infer<typeof requestedOpeningSchema>['opening']

@@ -1,6 +1,6 @@
 import { ApiError } from '../../../api/fetch-json.js'
 import { fixtureSession } from '../../../session/fixture-session.js'
-import { ChallengeImportError, type RecruitingClient } from './client.js'
+import { ChallengeImportError, type IntakeAnswer, type RecruitingClient } from './client.js'
 import { buildExamplePrepKit, exampleRecording } from './example-coding.js'
 import { buildExampleData, type ExampleData, examplePeople } from './example-data.js'
 import type { ExampleLiveSession } from './example-live.js'
@@ -14,11 +14,13 @@ import {
   codingReviewInputSchema,
   type GuidanceEntry,
   guidanceMaxLength,
+  type IntakeQuestion,
   type Mailbox,
   maxExtraMinutes,
   maxPlannedChallenges,
   type NewTrial,
   type OpeningDetail,
+  type OpeningDraft,
   type OpeningRow,
   type OpeningSetup,
   openingRequestMaxLength,
@@ -172,10 +174,49 @@ function sessionMailboxStore(): MailboxStore {
   }
 }
 
-export const exampleRequestedOpening = {
-  title: 'Assistente Comercial',
-  team: 'Novos Negócios',
-  question: { id: 'onsite', question: 'Quantos dias no escritório?', options: ['2', '3', '5'] },
+export const exampleRequestedOpening: {
+  title: string
+  team: string
+  questions: IntakeQuestion[]
+  draft: OpeningDraft
+  stages: RequestedOpening['stages']
+} = {
+  title: 'SDR Júnior',
+  team: 'Vendas Nordeste',
+  questions: [
+    {
+      id: 'workplace',
+      question: 'A pessoa trabalha de onde?',
+      options: ['Remoto', 'Híbrido em Recife', 'Presencial em Recife'],
+      field: 'Onde trabalha',
+      suggestion: { option: 0, reason: 'as vagas de SDR do ano são remotas' },
+    },
+    {
+      id: 'english',
+      question: 'A vaga pede inglês?',
+      options: ['Não pede', 'Conversa básica', 'Fluente'],
+      field: 'Inglês',
+      suggestion: { option: 0, reason: 'o time só atende escolas no Brasil' },
+    },
+  ],
+  draft: {
+    title: 'SDR Júnior',
+    teamName: 'Vendas Nordeste',
+    headcount: 1,
+    workplace: { mode: 'remote', city: null, onsiteDays: null },
+    contract: 'clt',
+    pay: { currency: 'BRL', min: 3900, max: 4700, commission: true },
+    summary:
+      'Você vai conversar com escolas do Nordeste por telefone e WhatsApp, entender o momento de cada uma e marcar a primeira reunião com quem vende. Não precisa ter trabalhado com educação. Precisa gostar de conversar e de bater meta.',
+  },
+  stages: [
+    { key: 'screening', name: 'Triagem', owner: 'agent' },
+    { key: 'assessment', name: 'Prova de IA', owner: 'agent' },
+    { key: 'conversation', name: 'WhatsApp', owner: 'agent' },
+    { key: 'people_interview', name: 'Dinâmica', owner: 'people_team' },
+    { key: 'leader_interview', name: 'Conversa com líder', owner: 'leader' },
+    { key: 'offer', name: 'Proposta', owner: 'people_team' },
+  ],
 }
 
 export type MockRecruitingClient = RecruitingClient & {
@@ -186,8 +227,17 @@ export type MockRecruitingClient = RecruitingClient & {
 }
 
 export function createMockRecruitingClient(
-  options: { now?: () => Date; data?: ExampleData; holder?: PersonRef; mailbox?: MailboxStore } = {},
+  options: {
+    now?: () => Date
+    data?: ExampleData
+    holder?: PersonRef
+    mailbox?: MailboxStore
+    thinkingMs?: number
+  } = {},
 ): MockRecruitingClient {
+  const thinking = options.thinkingMs ?? 0
+  const think = () =>
+    thinking > 0 ? new Promise((resolve) => setTimeout(resolve, thinking)) : Promise.resolve()
   const mailboxStore = options.mailbox ?? sessionMailboxStore()
   const now = options.now ?? (() => new Date())
   const data = clone(options.data ?? buildExampleData(now()))
@@ -315,13 +365,15 @@ export function createMockRecruitingClient(
     found.allowedActions = []
   }
 
+  const intakes = new Map<string, RequestedOpening>()
+
   const requestOpening = (text: string): RequestedOpening => {
     const request = text.trim()
     if (request.length < openingRequestMinLength || request.length > openingRequestMaxLength) {
       throw new ApiError(400, '/requests')
     }
     openingRequests.push(request)
-    const { title, team, question } = exampleRequestedOpening
+    const { title, team, questions, stages } = exampleRequestedOpening
     const id = crypto.randomUUID()
     const row: OpeningRow = {
       id,
@@ -334,27 +386,64 @@ export function createMockRecruitingClient(
       funnel: [{ stageId: 'screening', name: 'Triagem', count: 0 }],
       goal: { target: 1, reached: 0, stageName: 'Conversa com líder' },
       dueDate: null,
-      now: { kind: 'waiting_on_you', summary: '1 pergunta da IA espera resposta' },
+      now: { kind: 'waiting_on_you', summary: '2 perguntas da IA esperam resposta' },
     }
     data.draftRows.unshift(row)
     data.openings.push({
       ...detailFromRow(row, now().toISOString()),
       status: 'draft',
-      decisions: [
-        {
-          id: crypto.randomUUID(),
-          title: question.question,
-          detail: null,
-          people: [],
-          options: question.options.map((label, index) => ({
-            id: String(index),
-            label,
-            primary: index === 0,
-          })),
-        },
-      ],
+      decisions: questions.map((question) => ({
+        id: `intake-${id}-${question.id}`,
+        title: question.question,
+        detail: null,
+        people: [],
+        options: question.options.map((label, index) => ({
+          id: String(index),
+          label,
+          primary: index === (question.suggestion?.option ?? 0),
+        })),
+      })),
     })
-    return { id, title, status: 'intake', questions: [clone(question)] }
+    const requested: RequestedOpening = {
+      id,
+      title,
+      status: 'intake',
+      teamName: team,
+      headcount: 1,
+      hiringManager: { id: holder.id, name: holder.name },
+      questions: clone(questions),
+      answers: [],
+      draft: null,
+      stages: clone(stages),
+    }
+    intakes.set(id, requested)
+    return clone(requested)
+  }
+
+  const answerIntake = (openingId: string, answers: IntakeAnswer[]): RequestedOpening => {
+    const path = `/openings/${openingId}/answers`
+    const found = intakes.get(openingId)
+    if (!found) throw new ApiError(404, path)
+    if (found.status !== 'intake') throw new ApiError(409, path)
+    const known = new Set(found.questions.map((question) => question.id))
+    if (
+      answers.length === 0 ||
+      answers.some((answer) => !known.has(answer.questionId) || !answer.answer.trim())
+    ) {
+      throw new ApiError(400, path)
+    }
+    const merged = new Map(found.answers.map((answer) => [answer.questionId, answer]))
+    for (const answer of answers) merged.set(answer.questionId, { ...answer, answer: answer.answer.trim() })
+    found.answers = [...merged.values()]
+    const detail = opening(openingId)
+    detail.decisions = detail.decisions.filter(
+      (decision) => !answers.some((answer) => decision.id === `intake-${openingId}-${answer.questionId}`),
+    )
+    if (found.answers.length === known.size) {
+      found.status = 'awaiting_approval'
+      found.draft = clone(exampleRequestedOpening.draft)
+    }
+    return clone(found)
   }
 
   return {
@@ -371,7 +460,14 @@ export function createMockRecruitingClient(
       })
     },
     async requestOpening(text) {
-      return requestOpening(text)
+      const requested = requestOpening(text)
+      await think()
+      return requested
+    },
+    async answerIntake(openingId, answers) {
+      const answered = answerIntake(openingId, answers)
+      if (answered.draft) await think()
+      return answered
     },
     async getOpening(openingId) {
       return clone(opening(openingId))

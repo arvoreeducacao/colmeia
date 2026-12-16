@@ -65,9 +65,12 @@ import {
   trialCallsSchema,
 } from './schemas.js'
 
+export type IntakeAnswer = { questionId: string; answer: string }
+
 export type RecruitingClient = {
   listOpenings(status: OpeningStatus): Promise<OpeningsList>
   requestOpening(text: string): Promise<RequestedOpening>
+  answerIntake(openingId: string, answers: IntakeAnswer[]): Promise<RequestedOpening>
   getOpening(openingId: string): Promise<OpeningDetail>
   getOpeningSetup(openingId: string): Promise<OpeningSetup>
   decide(decisionId: string, optionId: string): Promise<void>
@@ -179,6 +182,8 @@ export function createHttpRecruitingClient(
   return {
     listOpenings: (status) => read(`/openings?status=${status}`, openingsListSchema),
     requestOpening: async (text) => (await write('/requests', requestedOpeningSchema, { text })).opening,
+    answerIntake: async (openingId, answers) =>
+      (await write(`/openings/${id(openingId)}/answers`, requestedOpeningSchema, { answers })).opening,
     getOpening: (openingId) => read(`/openings/${id(openingId)}`, openingDetailSchema),
     getOpeningSetup: (openingId) => read(setupPath(openingId), openingSetupSchema),
     decide: (decisionId, optionId) => send(`/decisions/${id(decisionId)}`, { optionId }),

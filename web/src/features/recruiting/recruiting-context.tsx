@@ -17,7 +17,7 @@ export function usesExampleData(mode: string | undefined, dev: boolean): boolean
 
 export function defaultRecruitingSource(mode: string | undefined, dev: boolean): RecruitingSource {
   return usesExampleData(mode, dev)
-    ? { client: createMockRecruitingClient(), example: true }
+    ? { client: createMockRecruitingClient({ thinkingMs: 2400 }), example: true }
     : { client: createHttpRecruitingClient(), example: false }
 }
 

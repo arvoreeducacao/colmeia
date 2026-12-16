@@ -243,6 +243,7 @@ export function createRecruitingApi({
       questions: opening.intake.questions,
       answers: opening.intake.answers,
       draft: opening.draft,
+      stages: opening.stages.map((stage) => ({ key: stage.key, name: stage.name, owner: stage.owner })),
       publishedAt: opening.publishedAt,
       closedAt: opening.closedAt,
       createdAt: opening.createdAt,

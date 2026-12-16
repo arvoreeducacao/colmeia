@@ -10,6 +10,7 @@ import { trialNames } from './trials/invites.js'
 import {
   type IntakeAnswer,
   intakeQuestionSchema,
+  intakeSuggestionSchema,
   type Opening,
   type OpeningDraft,
   openingDraftSchema,
@@ -19,7 +20,14 @@ const intakeOutputSchema = z.object({
   title: z.string().min(1),
   teamName: z.string().min(1).nullable(),
   previousOpeningId: z.string().nullable(),
-  questions: z.array(intakeQuestionSchema).max(3),
+  questions: z
+    .array(
+      intakeQuestionSchema.extend({
+        field: z.string().min(1).max(40).nullable(),
+        suggestion: intakeSuggestionSchema.nullable(),
+      }),
+    )
+    .max(3),
 })
 
 export function slugify(text: string): string {
@@ -105,8 +113,15 @@ export class OpeningsService {
       flowTemplate: recruitingTemplate.key,
       flowVersion: recruitingTemplate.version,
     })
+    const questions = intake.questions.map((question) => ({
+      ...question,
+      suggestion:
+        question.suggestion && question.suggestion.option < question.options.length
+          ? question.suggestion
+          : null,
+    }))
     const opening = await store.updateOpening(created.id, {
-      intake: { questions: intake.questions, answers: [] },
+      intake: { questions, answers: [] },
     })
     return intake.questions.length > 0 ? opening : this.draft(opening, null)
   }

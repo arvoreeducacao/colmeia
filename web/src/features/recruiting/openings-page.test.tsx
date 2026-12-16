@@ -76,10 +76,9 @@ describe('openings list', () => {
     expect(html).toContain('A IA está fazendo: </span>mandando devolutiva a 174 pessoas')
   })
 
-  it('offers a new opening request from the header, in a side sheet that starts closed', () => {
-    expect(render()).not.toContain('Do que você precisa?')
+  it('links the header to the page that asks for a new opening', () => {
     expect(render()).toMatch(
-      /<button type="button" class="e-btn e-btn-primary e-btn-sm" aria-haspopup="dialog">.*Nova vaga<\/button>/,
+      /<a class="e-btn e-btn-primary e-btn-sm" href="\/openings\/new"[^>]*>.*Nova vaga<\/a>/,
     )
   })
 

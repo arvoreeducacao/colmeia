@@ -43,10 +43,17 @@ describe.skipIf(!testDatabaseUrl)('openings from a request', () => {
     expect(requested.body.opening).toMatchObject({
       status: 'intake',
       title: 'SDR Júnior',
-      questions: [{ id: 'onsite' }],
+      questions: [
+        {
+          id: 'onsite',
+          field: 'Dias no escritório',
+          suggestion: { option: 1, reason: 'as vagas de SDR do ano pedem 3 dias' },
+        },
+      ],
       hiringManager: { id: people.manager, name: 'Otavio' },
       funnel: { next: { kind: 'awaiting_answers' } },
     })
+    expect(requested.body.opening.stages[0]).toEqual({ key: 'screening', name: 'Triagem', owner: 'agent' })
     openingId = requested.body.opening.id
     expect((await h.call(people.manager, 'POST', '/description-base', { items: [] })).status).toBe(403)
     await h.call(people.peopleTeam, 'POST', '/description-base', {
@@ -139,6 +146,25 @@ describe.skipIf(!testDatabaseUrl)('openings from a request', () => {
     expect((await h.call(people.manager, 'POST', `/openings/${openingId}/close`)).status).toBe(403)
     await h.call(people.peopleTeam, 'POST', `/openings/${openingId}/close`)
     expect(await h.recruiting.openingsSource.listPublished()).toEqual([])
+  })
+
+  it('drops a suggestion that points past the options', async () => {
+    h.gateway.answer('recruiting.opening_intake', () => ({
+      title: 'SDR Júnior',
+      teamName: null,
+      previousOpeningId: null,
+      questions: [
+        {
+          id: 'english',
+          question: 'Pede inglês?',
+          options: ['Não', 'Sim'],
+          field: 'Inglês',
+          suggestion: { option: 4, reason: 'x' },
+        },
+      ],
+    }))
+    const response = await h.call(people.manager, 'POST', '/requests', { text: 'Mais um SDR júnior' })
+    expect(response.body.opening.questions[0]).toMatchObject({ field: 'Inglês', suggestion: null })
   })
 
   it('answers 503 when the agent is unavailable, and records the failed step', async () => {
