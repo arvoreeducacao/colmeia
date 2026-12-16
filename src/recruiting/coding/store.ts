@@ -184,6 +184,13 @@ const diffRef = (candidateId: string, sessionId: string): SealedRef => ({
   scope: sessionId,
 })
 
+const recordingRef = (candidateId: string, sessionId: string): SealedRef => ({
+  subject: { kind: 'candidate', id: candidateId },
+  field: 'coding_recording',
+  tier: 'personal',
+  scope: sessionId,
+})
+
 const promptRef = (
   candidateId: string,
   callId: string,
@@ -383,7 +390,7 @@ export class CodingStore {
 
   async saveChecks(
     session: CodingSession,
-    result: { diff: string; checksResult: CheckResult[] },
+    result: { diff: string; checksResult: CheckResult[]; recording: string | null },
   ): Promise<boolean> {
     const { rowCount } = await this.pool.query(
       `UPDATE recruiting_coding_sessions SET diff = $2, checks_result = $3, updated_at = now()
@@ -394,6 +401,13 @@ export class CodingStore {
         JSON.stringify(result.checksResult),
       ],
     )
+    if (rowCount && result.recording) {
+      await this.pool.query(
+        `INSERT INTO recruiting_coding_recordings (session_id, recording) VALUES ($1, $2)
+         ON CONFLICT (session_id) DO UPDATE SET recording = EXCLUDED.recording`,
+        [session.id, await this.vault.seal(recordingRef(session.candidateId, session.id), result.recording)],
+      )
+    }
     return (rowCount ?? 0) > 0
   }
 
@@ -479,12 +493,40 @@ export class CodingStore {
     return (rowCount ?? 0) > 0
   }
 
+  async readRecording(reader: Reader, session: CodingSession): Promise<string | null> {
+    const { rows } = await this.pool.query<{ recording: string | null }>(
+      'SELECT recording FROM recruiting_coding_recordings WHERE session_id = $1',
+      [session.id],
+    )
+    if (!rows[0]?.recording) return null
+    return this.vault.readOne(reader, {
+      ...recordingRef(session.candidateId, session.id),
+      sealed: rows[0].recording,
+    })
+  }
+
+  async hasRecording(sessionId: string): Promise<boolean> {
+    const { rowCount } = await this.pool.query(
+      'SELECT 1 FROM recruiting_coding_recordings WHERE session_id = $1',
+      [sessionId],
+    )
+    return (rowCount ?? 0) > 0
+  }
+
   async restoreDecision(session: CodingSession): Promise<void> {
     await this.pool.query(
       `UPDATE recruiting_coding_sessions SET decision = $2, decided_by = $3, decided_at = $4, updated_at = now()
        WHERE id = $1`,
       [session.id, session.decision, session.decidedBy, session.decidedAt],
     )
+  }
+
+  async countEvents(sessionId: string, kind: CodingEventKind): Promise<number> {
+    const { rows } = await this.pool.query<{ total: number }>(
+      'SELECT count(*)::int AS total FROM recruiting_coding_events WHERE session_id = $1 AND kind = $2',
+      [sessionId, kind],
+    )
+    return rows[0]?.total ?? 0
   }
 
   async readDiff(reader: Reader, session: CodingSession): Promise<string | null> {

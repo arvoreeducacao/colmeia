@@ -2,7 +2,7 @@ import '@xterm/xterm/css/xterm.css'
 import { FitAddon } from '@xterm/addon-fit'
 import { Terminal } from '@xterm/xterm'
 import { useEffect, useRef, useState } from 'react'
-import { codingApi } from './api.js'
+import { codingApi, LONG_PASTE_CHARS } from './api.js'
 
 type Link = 'connecting' | 'open' | 'lost'
 
@@ -48,7 +48,11 @@ export function CodingTerminal({ token, active }: { token: string; active: boole
         retry = setTimeout(connect, Math.min(15_000, 1_000 * 2 ** Math.min(attempts, 4)))
       }
     }
-    const input = term.onData((data) => send({ type: 'input', data }))
+    const input = term.onData((data) => {
+      send({ type: 'input', data })
+      if (data.length >= LONG_PASTE_CHARS)
+        void codingApi.paste(token, 'terminal', null, data.length).catch(() => undefined)
+    })
     const resized = term.onResize(({ cols, rows }) => send({ type: 'resize', cols, rows }))
     const observer = new ResizeObserver(() => fit.fit())
     observer.observe(host.current)

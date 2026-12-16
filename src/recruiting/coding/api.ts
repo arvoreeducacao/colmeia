@@ -9,7 +9,7 @@ import { RecruitingError, viewerReader } from '../context.js'
 import { AgentError } from './agent.js'
 import { challengeInputSchema } from './challenge.js'
 import { SandboxUnavailableError } from './sandbox.js'
-import type { CodingService } from './service.js'
+import { type CodingService, LONG_PASTE_CHARS } from './service.js'
 import type { CodingStore } from './store.js'
 
 const errorStatus: Record<RecruitingError['code'], ContentfulStatusCode> = {
@@ -50,11 +50,29 @@ const reviewSchema = z.object({
     .array(z.object({ label: z.string().trim().min(1).max(200), caught: z.boolean() }))
     .max(20)
     .default([]),
-  comment: z.string().trim().max(10_000).nullable().default(null).transform((value) => value || null),
+  comment: z
+    .string()
+    .trim()
+    .max(10_000)
+    .nullable()
+    .default(null)
+    .transform((value) => value || null),
 })
 const decisionSchema = z.object({
   decision: z.enum(['advance', 'talk', 'reject']),
-  note: z.string().trim().max(2_000).nullable().default(null).transform((value) => value || null),
+  note: z
+    .string()
+    .trim()
+    .max(2_000)
+    .nullable()
+    .default(null)
+    .transform((value) => value || null),
+})
+
+const pasteSchema = z.object({
+  source: z.enum(['editor', 'terminal']),
+  path: pathSchema.nullable().default(null),
+  chars: z.number().int().min(LONG_PASTE_CHARS).max(10_000_000),
 })
 
 export function createCodingPublicRoutes(coding: CodingService): Hono {
@@ -68,6 +86,10 @@ export function createCodingPublicRoutes(coding: CodingService): Hono {
   })
   api.post('/:token/start', async (c) => c.json({ attempt: await coding.start(c.req.param('token')) }, 202))
   api.post('/:token/submit', async (c) => c.json({ attempt: await coding.submit(c.req.param('token')) }))
+  api.post('/:token/paste', async (c) => {
+    await coding.paste(c.req.param('token'), pasteSchema.parse(await c.req.json()))
+    return c.json({ logged: true })
+  })
   api.get('/:token/files', async (c) => {
     const { agent } = await coding.running(c.req.param('token'))
     return c.json({ files: await agent.files() })
@@ -145,6 +167,12 @@ export function createCodingPeopleRoutes(coding: CodingService, store: CodingSto
     const id = z.uuid().parse(c.req.param('id'))
     const { decision, note } = decisionSchema.parse(await c.req.json())
     return c.json(await coding.decide(id, c.get('viewer'), decision, note))
+  })
+
+  api.get('/sessions/:id/recording', async (c) => {
+    const id = z.uuid().parse(c.req.param('id'))
+    const recording = await coding.recording(id, viewerReader(c.get('viewer'), 'trial_review'))
+    return c.body(recording, 200, { 'content-type': 'application/x-asciicast', 'cache-control': 'no-store' })
   })
   api.get('/trials/:id', async (c) => {
     const id = z.uuid().parse(c.req.param('id'))

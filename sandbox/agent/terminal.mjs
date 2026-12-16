@@ -25,6 +25,55 @@ export class Replay {
   }
 }
 
+export const RECORDING_BYTES = 8_000_000
+
+export class Recording {
+  constructor({ limit = RECORDING_BYTES, now = () => Date.now() } = {}) {
+    this.limit = limit
+    this.now = now
+    this.started = null
+    this.header = null
+    this.lines = []
+    this.size = 0
+    this.full = false
+  }
+
+  start(size) {
+    if (this.started !== null) return
+    this.started = this.now()
+    this.header = JSON.stringify({
+      version: 2,
+      width: size.cols,
+      height: size.rows,
+      timestamp: Math.floor(this.started / 1000),
+    })
+  }
+
+  add(kind, data) {
+    if (this.started === null || this.full) return
+    const elapsed = Math.round(this.now() - this.started) / 1000
+    const line = JSON.stringify([elapsed, kind, data])
+    if (this.size + line.length + 1 > this.limit) {
+      this.full = true
+      return
+    }
+    this.lines.push(line)
+    this.size += line.length + 1
+  }
+
+  output(data) {
+    this.add('o', data)
+  }
+
+  resize(cols, rows) {
+    this.add('r', `${cols}x${rows}`)
+  }
+
+  text() {
+    return this.header ? `${[this.header, ...this.lines].join('\n')}\n` : ''
+  }
+}
+
 export function parseControl(raw) {
   let message
   try {

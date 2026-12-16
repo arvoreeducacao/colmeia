@@ -23,6 +23,7 @@ export type AgentClient = {
   exportWorkspace(): Promise<ReadableStream<Uint8Array>>
   importWorkspace(tarball: ReadableStream<Uint8Array>): Promise<void>
   browser(): Promise<BrowserShot | null>
+  recording(): Promise<string | null>
   terminalUrl(mode?: 'watch'): string
   token: string
 }
@@ -110,6 +111,12 @@ export function createAgentClient(host: string, token: string, fetcher: typeof f
       await ok(response, 'browser')
       const shot = (await response.json()) as BrowserShot
       return { url: String(shot.url), title: String(shot.title), image: String(shot.image) }
+    },
+    async recording() {
+      const response = await call('/recording', { timeoutMs: 60_000 })
+      if (response.status === 404) return null
+      await ok(response, 'recording')
+      return (await response.text()) || null
     },
     terminalUrl(mode) {
       return `ws://${address}/terminal${mode === 'watch' ? '?mode=watch' : ''}`
