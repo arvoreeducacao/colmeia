@@ -140,6 +140,7 @@ describe('listening report page', () => {
       [feature],
     )
     expect(html).toContain('Canal de escuta')
+    expect(html).toContain('aria-current="page">Relato</h1>')
     expect(html).toContain('sk-thread-wrap')
   })
 
