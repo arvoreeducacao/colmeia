@@ -21,6 +21,7 @@ CREATE TABLE recruiting_coding_sessions (
   challenge_id uuid NOT NULL REFERENCES recruiting_coding_challenges (id),
   status text NOT NULL CHECK (status IN ('starting', 'running', 'grading', 'done', 'failed')),
   task_arn text,
+  sealed_task_arn text,
   agent_host text,
   gateway_key_hash text NOT NULL UNIQUE,
   budget_usd numeric(6, 2) NOT NULL CHECK (budget_usd > 0),
