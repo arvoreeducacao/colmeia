@@ -905,6 +905,90 @@ describe.skipIf(!testDatabaseUrl)('the coding interview inside Colmeia', () => {
     expect(closed[0]?.result.criteria.map((item) => item.label)).toContain('Estoque: Testes escondidos')
   })
 
+  it('offers a prep kit and one ungraded practice run before the real attempt', async () => {
+    const kit = await h.call(people.peopleTeam, 'GET', '/coding/prep')
+    expect(kit.body.kit.practice.enabled).toBe(false)
+    expect((await h.call(people.manager, 'PUT', '/coding/prep', kit.body.kit)).status).toBe(403)
+    const { challenges } = (await h.call(people.peopleTeam, 'GET', '/coding/challenges?status=all')).body as {
+      challenges: { id: string; status: string }[]
+    }
+    const active = challenges.find((c) => c.status === 'active')
+    const draft = challenges.find((c) => c.status !== 'active')
+    const practice = { enabled: true, challengeId: draft?.id, minutes: 15, budgetUsd: 1 }
+    expect(
+      (await h.call(people.peopleTeam, 'PUT', '/coding/prep', { ...kit.body.kit, practice })).status,
+    ).toBe(422)
+    expect(
+      (
+        await h.call(people.peopleTeam, 'PUT', '/coding/prep', {
+          howWeWork: 'Como trabalhamos.',
+          sections: [
+            { title: 'Antes', body: 'Leia.', links: [{ title: 'Guia', url: 'javascript:alert(1)' }] },
+          ],
+        })
+      ).status,
+    ).toBe(400)
+    const saved = await h.call(people.peopleTeam, 'PUT', '/coding/prep', {
+      howWeWork: 'Como trabalhamos.',
+      sections: [
+        { title: 'Antes', body: 'Leia.', links: [{ title: 'Guia', url: 'https://example.com/guia' }] },
+      ],
+      practice: { ...practice, challengeId: active?.id },
+    })
+    expect(saved.status).toBe(200)
+
+    const opening = await h.openOpening()
+    await h.call(people.manager, 'POST', `/openings/${opening.id}/trials`, { kind: 'coding', minScore: null })
+    await h.apply(opening.slug, candidate('Carla Dias', 'carla@example.com', { phone: null }))
+    const application = await h.applicationIdOf('carla@example.com')
+    await h.recruiting.screening.screenPending()
+    await h.call(people.peopleTeam, 'POST', `/applications/${application}/move`, { stage: 'coding' })
+    const practiceToken = h.messenger.sent.at(-1)?.body.match(/\/public\/trial\/(c_[\w-]+)/)?.[1] ?? ''
+    const call = (path: string, method = 'GET') =>
+      h.app.request(`/public/recruiting/coding/${practiceToken}${path}`, { method })
+    const before = await (await call('')).json()
+    expect(before.prep).toEqual({
+      howWeWork: 'Como trabalhamos.',
+      sections: [
+        {
+          title: 'Antes',
+          body: 'Leia.',
+          links: [{ title: 'Guia', url: 'https://example.com/guia', why: '' }],
+        },
+      ],
+      practice: { minutes: 15, title: 'Soma de pedidos', brief: challengeInput.brief },
+    })
+    expect(before.canPractice).toBe(false)
+    expect((await call('/practice', 'POST')).status).toBe(409)
+    await call('/consent', 'POST')
+    expect((await (await call('')).json()).canPractice).toBe(true)
+    expect((await call('/practice', 'POST')).status).toBe(202)
+    const task = sandbox.byRole('main')
+    expect(Number(task?.[1].env.AGENT_TOKEN?.length)).toBeGreaterThan(20)
+    if (task) task[1].state = { status: 'running', host: '10.0.3.1' }
+    await h.recruiting.coding.poll()
+    const during = await (await call('')).json()
+    expect(during).toMatchObject({
+      practice: { status: 'running' },
+      attempt: null,
+      canStart: false,
+      canPractice: false,
+    })
+    expect((await call('/files')).status).toBe(200)
+    expect((await call('/start', 'POST')).status).toBe(409)
+    expect((await call('/practice/end', 'POST')).status).toBe(200)
+    expect(task?.[1].stopped).toBeTruthy()
+    const after = await (await call('')).json()
+    expect(after).toMatchObject({ practice: { status: 'done' }, canStart: true, canPractice: false })
+    expect((await call('/practice', 'POST')).status).toBe(409)
+    const { rows } = await h.pool.query<{ practice: boolean; status: string; score: string | null }>(
+      `SELECT s.practice, s.status, s.score FROM recruiting_coding_sessions s
+       JOIN recruiting_trials t ON t.id = s.trial_id WHERE t.application_id = $1`,
+      [application],
+    )
+    expect(rows).toEqual([{ practice: true, status: 'done', score: null }])
+  })
+
   async function sessionId() {
     const { rows } = await h.pool.query<{ id: string }>('SELECT id FROM recruiting_coding_sessions LIMIT 1')
     return rows[0]?.id

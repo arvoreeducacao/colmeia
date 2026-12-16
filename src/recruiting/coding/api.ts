@@ -10,6 +10,7 @@ import { RecruitingError, viewerReader } from '../context.js'
 import { AgentError } from './agent.js'
 import { type ChallengeStatus, challengeInputSchema } from './challenge.js'
 import { CHALLENGE_ZIP_BYTES, ChallengeZipError, readChallengeZip } from './challenge-zip.js'
+import { prepKitSchema } from './prep.js'
 import { SandboxUnavailableError } from './sandbox.js'
 import { type CodingService, LONG_PASTE_CHARS } from './service.js'
 import type { CodingStore } from './store.js'
@@ -106,6 +107,12 @@ export function createCodingPublicRoutes(coding: CodingService): Hono {
     return c.json({ consented: true })
   })
   api.post('/:token/start', async (c) => c.json({ attempt: await coding.start(c.req.param('token')) }, 202))
+  api.post('/:token/practice', async (c) =>
+    c.json({ attempt: await coding.startPractice(c.req.param('token')) }, 202),
+  )
+  api.post('/:token/practice/end', async (c) =>
+    c.json({ attempt: await coding.endPractice(c.req.param('token')) }),
+  )
   api.post('/:token/submit', async (c) => c.json({ attempt: await coding.submit(c.req.param('token')) }))
   api.post('/:token/paste', async (c) => {
     await coding.paste(c.req.param('token'), pasteSchema.parse(await c.req.json()))
@@ -178,6 +185,15 @@ export function createCodingPeopleRoutes(coding: CodingService, store: CodingSto
     const id = z.uuid().parse(c.req.param('id'))
     if (!(await store.setChallengeStatus(id, 'archived'))) return c.json({ error: 'not_found' }, 404)
     return c.json({ archived: true })
+  })
+  api.get('/prep', async (c) => c.json({ kit: await store.prepKit() }))
+  api.put('/prep', async (c) => {
+    const kit = prepKitSchema.parse(await c.req.json())
+    if (kit.practice.enabled) {
+      const challenge = kit.practice.challengeId ? await store.challenge(kit.practice.challengeId) : undefined
+      if (challenge?.status !== 'active') return c.json({ error: 'practice_challenge' }, 422)
+    }
+    return c.json({ kit: await store.savePrepKit(kit, c.get('viewer').personId) })
   })
   api.get('/live', async (c) => c.json({ attempts: await coding.liveAttempts() }))
   api.get('/sessions/:id', async (c) => {
