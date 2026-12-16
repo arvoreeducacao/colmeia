@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
-import { byText, compareText, DataTable, dataColumns, sortLabel } from './data-table.js'
+import { byText, compareText, DataTable, dataColumns, pageRange, sortLabel } from './data-table.js'
 
 type Fruit = { id: string; name: string; weight: number }
 
@@ -47,5 +47,35 @@ describe('data table', () => {
     )
     expect(html.indexOf('Açaí')).toBeLessThan(html.indexOf('Banana'))
     expect(html).toContain('aria-sort="ascending"')
+  })
+
+  it('shows one page at a time with the range and the page buttons when the rows pass the page size', () => {
+    const many: Fruit[] = Array.from({ length: 7 }, (_, index) => ({
+      id: `f${index}`,
+      name: `Fruta ${index + 1}`,
+      weight: index,
+    }))
+    const html = renderToStaticMarkup(
+      <DataTable columns={columns} rows={many} rowId={(row) => row.id} pageSize={3} />,
+    )
+    expect(html.match(/<tr>/g)).toHaveLength(4)
+    expect(html).toContain('Fruta 3')
+    expect(html).not.toContain('Fruta 4')
+    expect(html).toContain('1 a 3 de 7')
+    expect(html).toMatch(/disabled=""[^>]*aria-label="Página anterior"/)
+    expect(html).not.toMatch(/disabled=""[^>]*aria-label="Próxima página"/)
+  })
+
+  it('leaves out the pager when every row fits on one page', () => {
+    const html = renderToStaticMarkup(
+      <DataTable columns={columns} rows={fruits} rowId={(row) => row.id} pageSize={3} />,
+    )
+    expect(html).not.toContain('e-pager')
+  })
+
+  it('counts the rows of each page', () => {
+    expect(pageRange(0, 50, 175)).toEqual({ first: 1, last: 50 })
+    expect(pageRange(3, 50, 175)).toEqual({ first: 151, last: 175 })
+    expect(pageRange(0, 50, 0)).toEqual({ first: 0, last: 0 })
   })
 })

@@ -7,25 +7,31 @@ import {
   Sparkle,
   TerminalWindow,
   Wrench,
+  X,
 } from '@phosphor-icons/react'
-import { useCallback } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { ApiError } from '../../api/fetch-json.js'
 import { plural } from '../../i18n/format.js'
 import { useSession } from '../../session/session-context.js'
 import { PageHeader } from '../../shell/page-header.js'
+import { byNumber, byText, DataTable, dataColumns } from '../../ui/data-table.js'
 import { EmptyState } from '../../ui/empty-state.js'
-import { HelpTip } from '../../ui/help-tip.js'
+import { matches } from '../../ui/listbox.js'
+import { SearchField, SearchFieldBone } from '../../ui/search-field.js'
+import { Select } from '../../ui/select.js'
 import { type Status, StatusDot } from '../../ui/status-dot.js'
 import type { AssessmentRow } from './api/schemas.js'
+import { ChallengesLink } from './challenges-page.js'
 import { formatMoney, formatNumber, formatScore } from './format.js'
 import { canWriteGuidance } from './guidance.js'
 import { messages } from './messages.js'
 import { ExampleDataTag, LoadError, useRecruiting } from './recruiting-context.js'
-import { ChallengesLink } from './challenges-page.js'
 import { ScenariosLink } from './scenarios-page.js'
 import { useLoader } from './use-loader.js'
 
 const text = messages.assessments
+
+export const assessmentsPageSize = 25
 
 const kindIcons: Record<AssessmentRow['kind'], Icon> = {
   ai_writing: Sparkle,
@@ -62,48 +68,144 @@ function Missing() {
   )
 }
 
-function Row({ row }: { row: AssessmentRow }) {
-  const KindIcon = kindIcons[row.kind]
-  const cost = aiCost(row.aiCostCents)
-  return (
-    <tr>
-      <td className="rc-assessment-cell" data-label={text.columns.assessment}>
+export type AssessmentFilter = { query: string; kind: AssessmentRow['kind'] | null }
+
+export const noAssessmentFilter: AssessmentFilter = { query: '', kind: null }
+
+export function filterAssessments(rows: readonly AssessmentRow[], filter: AssessmentFilter): AssessmentRow[] {
+  return rows.filter(
+    (row) =>
+      (filter.kind === null || row.kind === filter.kind) &&
+      matches([row.name, text.kinds[row.kind], ...row.openings].join(' '), filter.query),
+  )
+}
+
+export function kindsIn(rows: readonly AssessmentRow[]): AssessmentRow['kind'][] {
+  return [...new Set(rows.map((row) => row.kind))]
+}
+
+const column = dataColumns<AssessmentRow>()
+
+export const assessmentColumns = column.columns([
+  column.accessor('name', {
+    id: 'assessment',
+    header: text.columns.assessment,
+    sortFn: byText,
+    meta: { label: text.columns.assessment },
+    cell: ({ row }) => {
+      const KindIcon = kindIcons[row.original.kind]
+      return (
         <span className="rc-assessment">
           <span className="rc-assessment-icon" aria-hidden="true">
             <KindIcon />
           </span>
           <span>
-            <b className="rc-assessment-name">{row.name}</b>
-            <small className="rc-assessment-meta">{assessmentSummary(row)}</small>
+            <b className="rc-assessment-name">{row.original.name}</b>
+            <small className="rc-assessment-meta">{assessmentSummary(row.original)}</small>
           </span>
         </span>
-      </td>
-      <td data-label={text.columns.openings}>{row.openings.join(', ')}</td>
-      <td className="e-num" data-label={text.columns.taken}>
-        {formatNumber(row.takenLast30Days)}
-      </td>
-      <td className="e-num" data-label={text.columns.averageScore}>
-        {row.averageScore === null ? <Missing /> : formatScore(row.averageScore)}
-      </td>
-      <td className="e-num" data-label={text.columns.aiCost}>
-        {cost ?? <Missing />}
-      </td>
-      <td data-label={text.columns.check}>
-        <span className="rc-check-status">
-          <StatusDot status={row.check === null ? 'idle' : checkStatus[row.check]} />
-          {row.check === null ? text.notChecked : text.checks[row.check]}
-        </span>
-      </td>
-    </tr>
+      )
+    },
+  }),
+  column.accessor((row) => row.openings.join(', ') || undefined, {
+    id: 'openings',
+    header: text.columns.openings,
+    sortFn: byText,
+    sortUndefined: 'last',
+    meta: { label: text.columns.openings },
+    cell: ({ row }) => row.original.openings.join(', ') || <Missing />,
+  }),
+  column.accessor('takenLast30Days', {
+    id: 'taken',
+    header: text.columns.taken,
+    sortFn: byNumber,
+    meta: { label: text.columns.taken, numeric: true },
+    cell: ({ row }) => formatNumber(row.original.takenLast30Days),
+  }),
+  column.accessor((row) => row.averageScore ?? undefined, {
+    id: 'averageScore',
+    header: text.columns.averageScore,
+    sortFn: byNumber,
+    sortUndefined: 'last',
+    meta: { label: text.columns.averageScore, numeric: true },
+    cell: ({ row }) =>
+      row.original.averageScore === null ? <Missing /> : formatScore(row.original.averageScore),
+  }),
+  column.accessor((row) => row.aiCostCents ?? undefined, {
+    id: 'aiCost',
+    header: text.columns.aiCost,
+    sortFn: byNumber,
+    sortUndefined: 'last',
+    meta: { label: text.columns.aiCost, numeric: true },
+    cell: ({ row }) => aiCost(row.original.aiCostCents) ?? <Missing />,
+  }),
+  column.accessor((row) => (row.check === null ? text.notChecked : text.checks[row.check]), {
+    id: 'check',
+    header: text.columns.check,
+    sortFn: byText,
+    meta: { label: text.columns.check, help: { label: text.checkHelpLabel, text: text.checkHelp } },
+    cell: ({ row }) => (
+      <span className="rc-check-status">
+        <StatusDot status={row.original.check === null ? 'idle' : checkStatus[row.original.check]} />
+        {row.original.check === null ? text.notChecked : text.checks[row.original.check]}
+      </span>
+    ),
+  }),
+])
+
+function AssessmentsToolbar({
+  rows,
+  filter,
+  onFilter,
+  count,
+}: {
+  rows: readonly AssessmentRow[]
+  filter: AssessmentFilter
+  onFilter: (filter: AssessmentFilter) => void
+  count: number
+}) {
+  const filtering = filter.query.trim() !== '' || filter.kind !== null
+  return (
+    <fieldset className="e-toolbar rc-assessments-toolbar">
+      <legend className="e-visually-hidden">{text.filters.label}</legend>
+      <SearchField
+        label={text.filters.search}
+        value={filter.query}
+        onChange={(query) => onFilter({ ...filter, query })}
+      />
+      <Select
+        label={text.filters.kind}
+        hideLabel
+        size="sm"
+        className="rc-assessments-kind"
+        value={filter.kind ?? ''}
+        options={[
+          { value: '', label: text.filters.allKinds },
+          ...kindsIn(rows).map((kind) => ({ value: kind, label: text.kinds[kind] })),
+        ]}
+        onChange={(kind) =>
+          onFilter({ ...filter, kind: kind === '' ? null : (kind as AssessmentRow['kind']) })
+        }
+      />
+      {filtering ? (
+        <button type="button" className="e-toolbar-clear" onClick={() => onFilter(noAssessmentFilter)}>
+          <X aria-hidden="true" />
+          {text.filters.clear}
+        </button>
+      ) : null}
+      <span className="e-toolbar-count e-num" role="status">
+        {plural(count, text.filters.count)}
+      </span>
+    </fieldset>
   )
 }
 
-const assessmentColumns = ['assessment', 'openings', 'taken', 'averageScore', 'aiCost', 'check'] as const
 const assessmentBoneRows = ['first', 'second', 'third', 'fourth'] as const
 
 export function AssessmentsTableBones() {
   return (
     <div className="e-body">
+      <SearchFieldBone />
       <div className="rc-assessments-loading" role="status" aria-busy="true">
         <span className="e-visually-hidden">{messages.loading}</span>
         <table className="e-tbl rc-assessments" aria-hidden="true">
@@ -175,10 +277,14 @@ function ManageLinks() {
 export function AssessmentsView({
   rows,
   canManageScenarios = false,
+  initialFilter = noAssessmentFilter,
 }: {
   rows: readonly AssessmentRow[]
   canManageScenarios?: boolean
+  initialFilter?: AssessmentFilter
 }) {
+  const [filter, setFilter] = useState(initialFilter)
+  const shown = useMemo(() => filterAssessments(rows, filter), [rows, filter])
   return (
     <>
       <PageHeader
@@ -190,28 +296,20 @@ export function AssessmentsView({
         {rows.length === 0 ? (
           <EmptyState icon={Exam} title={text.empty.title} text={text.empty.text} />
         ) : (
-          <table className="e-tbl rc-assessments">
-            <thead>
-              <tr>
-                <th scope="col">{text.columns.assessment}</th>
-                <th scope="col">{text.columns.openings}</th>
-                <th scope="col">{text.columns.taken}</th>
-                <th scope="col">{text.columns.averageScore}</th>
-                <th scope="col">{text.columns.aiCost}</th>
-                <th scope="col">
-                  <span className="rc-th-help">
-                    {text.columns.check}
-                    <HelpTip label={text.checkHelpLabel} text={text.checkHelp} />
-                  </span>
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((row) => (
-                <Row key={row.id} row={row} />
-              ))}
-            </tbody>
-          </table>
+          <>
+            <AssessmentsToolbar rows={rows} filter={filter} onFilter={setFilter} count={shown.length} />
+            {shown.length === 0 ? (
+              <p className="e-muted rc-assessments-none">{text.filters.none}</p>
+            ) : (
+              <DataTable
+                className="rc-assessments"
+                columns={assessmentColumns}
+                rows={shown}
+                rowId={(row) => row.id}
+                pageSize={assessmentsPageSize}
+              />
+            )}
+          </>
         )}
       </div>
     </>

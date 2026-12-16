@@ -6,7 +6,16 @@ import { fixtureSession } from '../../session/fixture-session.js'
 import { buildExampleData } from './api/example-data.js'
 import type { OpeningStatus, OpeningsList } from './api/schemas.js'
 import { feature } from './feature.js'
-import { goalSegments, OpeningsLoading, OpeningsView, parseStatus, teamsOf } from './openings-page.js'
+import {
+  goalSegments,
+  goalShare,
+  nowRank,
+  OpeningsLoading,
+  OpeningsView,
+  parseStatus,
+  searchOpenings,
+  teamsOf,
+} from './openings-page.js'
 
 const now = new Date(2026, 11, 15, 15, 0)
 const data = buildExampleData(now)
@@ -17,7 +26,13 @@ const list: OpeningsList = {
 }
 
 const render = (
-  props: { list?: OpeningsList; status?: OpeningStatus; team?: string | null; busy?: boolean } = {},
+  props: {
+    list?: OpeningsList
+    status?: OpeningStatus
+    team?: string | null
+    busy?: boolean
+    query?: string
+  } = {},
 ) =>
   renderToStaticMarkup(
     <MemoryRouter>
@@ -27,6 +42,7 @@ const render = (
         team={props.team ?? null}
         now={now}
         busy={props.busy}
+        initialQuery={props.query}
         onStatusChange={() => {}}
         onTeamChange={() => {}}
       />
@@ -85,6 +101,28 @@ describe('openings list', () => {
     expect(html).toContain('Engenheira de Software Pleno')
     expect(html).not.toContain('SDR Júnior')
     expect(html).toMatch(/role="combobox"[^>]*><span class="e-select-value">Engenharia</)
+  })
+
+  it('searches by opening, team and manager, and counts what is shown', () => {
+    const manager = data.rows[0].manager.name
+    expect(searchOpenings(data.rows, 'sdr').map((row) => row.title)).toEqual(['SDR Júnior'])
+    expect(searchOpenings(data.rows, 'engenharia').every((row) => row.team === 'Engenharia')).toBe(true)
+    expect(searchOpenings(data.rows, manager).length).toBeGreaterThan(0)
+    expect(searchOpenings(data.rows, '').length).toBe(data.rows.length)
+    const html = render({ query: 'sdr' })
+    expect(html).toContain('placeholder="Buscar vaga, área ou gestor"')
+    expect(html).toMatch(/role="status">1 vaga</)
+    expect(html).not.toContain('Engenheira de Software Pleno')
+    expect(render({ query: 'nada disso' })).toContain('Nenhuma vaga com essa busca.')
+  })
+
+  it('sorts by every column, with the goal as a share and openings waiting on you first', () => {
+    const html = render()
+    expect(html.match(/e-sort-idle/g)).toHaveLength(6)
+    expect(goalShare({ goal: { reached: 1, target: 4, stage: 'Oferta' } } as never)).toBe(0.25)
+    expect(goalShare({ goal: { reached: 0, target: 0, stage: 'Oferta' } } as never)).toBe(0)
+    expect(nowRank({ now: null } as never)).toBeUndefined()
+    expect(nowRank({ now: { kind: 'waiting_on_you', text: '' } } as never)).toBe(0)
   })
 
   it('explains an empty status and an empty team', () => {
@@ -165,7 +203,10 @@ describe('openings loading', () => {
   it('keeps the previous openings on screen while the next tab loads', () => {
     const html = render({ status: 'draft', busy: true })
     expect(html).toMatch(/aria-checked="true"[^>]*>Rascunho<b class="e-num">1<\/b>/)
-    expect(html).toContain('<div class="e-body e-busy" aria-busy="true"><table class="e-tbl rc-openings">')
+    expect(html).toContain(
+      '<div class="e-body e-busy" aria-busy="true"><div class="e-toolbar rc-openings-toolbar">',
+    )
+    expect(html).toContain('<table class="e-tbl e-data rc-openings">')
     expect(html).toContain('SDR Júnior')
     expect(html).toContain('<span class="e-busy-bar" aria-hidden="true"></span>')
     expect(html).not.toContain('sk-table')
@@ -173,7 +214,7 @@ describe('openings loading', () => {
 
   it('drops the busy state once the tab has loaded', () => {
     const html = render()
-    expect(html).toContain('<div class="e-body e-busy"><table')
+    expect(html).toContain('<div class="e-body e-busy"><div class="e-toolbar rc-openings-toolbar">')
     expect(html).not.toContain('e-busy-bar')
   })
 })
