@@ -1,4 +1,5 @@
 import { interpolate, plural } from '../../i18n/format.js'
+import type { Status } from '../../ui/status-dot.js'
 import type { Contact, ConversationKind, LeaderAlert, PeriodKey, PersonBrief } from './api.js'
 import { periodKeySchema } from './api.js'
 import { messages } from './messages.js'
@@ -83,7 +84,10 @@ export function alertText(alert: LeaderAlert): string {
   return interpolate(messages.alerts.weakCriterion, { name: alert.name.toLocaleLowerCase('pt-BR') })
 }
 
-export const alertTone = (alert: LeaderAlert) => (alert.kind === 'no_conversation' ? 'risk' : 'warn')
+export const alertTone = (alert: LeaderAlert): Status => (alert.kind === 'no_conversation' ? 'risk' : 'muted')
+
+export const alertsByWeight = (alerts: readonly LeaderAlert[]): LeaderAlert[] =>
+  [...alerts].sort((a, b) => Number(b.kind === 'no_conversation') - Number(a.kind === 'no_conversation'))
 
 export function conversationTitle(kind: ConversationKind, people: readonly PersonBrief[]): string {
   const label = messages.kinds[kind]

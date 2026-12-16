@@ -67,6 +67,7 @@ export const messages = {
     people: { zero: 'ninguém no time', one: '1 pessoa', other: '{count} pessoas' },
     talked: '{count} de {total}',
     feedbacks: '{count} · {example} com exemplo',
+    moreAlerts: '+{count}',
     noScore: 'sem nota',
     noAgenda: 'sem 1:1',
     empty: {

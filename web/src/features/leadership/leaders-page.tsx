@@ -27,7 +27,7 @@ import {
 import { messages } from './messages.js'
 import { NoteForm } from './note-form.js'
 import { ContactSquares, PeriodSwitch, ScoreBar, TopBar, usePeriod } from './parts.js'
-import { alertText, alertTone, clock, percent, scoreText } from './view.js'
+import { alertsByWeight, alertText, alertTone, clock, percent, scoreText } from './view.js'
 
 const t = messages.list
 
@@ -160,16 +160,24 @@ export function leaderColumns(period: PeriodKey) {
       header: t.columns.alerts,
       sortFn: byNumber,
       meta: { label: t.columns.alerts, help: { label: t.columns.alerts, text: t.columns.alertsHelp } },
-      cell: ({ row }) => (
-        <ul className="ld-alerts">
-          {row.original.alerts.map((alert) => (
-            <li key={alert.kind === 'weak_criterion' ? `${alert.part}-${alert.key}` : alert.kind}>
-              <StatusDot status={alertTone(alert)} />
-              {alertText(alert)}
+      cell: ({ row }) => {
+        const [first, ...rest] = alertsByWeight(row.original.alerts)
+        if (!first) return <ul className="ld-alerts" />
+        return (
+          <ul
+            className="ld-alerts"
+            title={row.original.alerts.length > 1 ? row.original.alerts.map(alertText).join('\n') : undefined}
+          >
+            <li>
+              <StatusDot status={alertTone(first)} />
+              <span className="ld-alert-text">{alertText(first)}</span>
+              {rest.length > 0 ? (
+                <span className="ld-alert-more">{interpolate(t.moreAlerts, { count: rest.length })}</span>
+              ) : null}
             </li>
-          ))}
-        </ul>
-      ),
+          </ul>
+        )
+      },
     }),
   ])
 }
