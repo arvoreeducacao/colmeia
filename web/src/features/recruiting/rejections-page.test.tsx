@@ -9,10 +9,12 @@ import { feature } from './feature.js'
 import {
   canReviewRejections,
   filterRejections,
+  noRejectionFilter,
   type RejectionFilter,
   RejectionsLoading,
   RejectionsView,
   stageName,
+  stagesOfRejections,
 } from './rejections-page.js'
 
 const now = new Date(2026, 11, 15, 15, 0)
@@ -20,17 +22,20 @@ const data = buildExampleData(now)
 const opening = data.openings[0] as OpeningDetail
 const review = data.rejections[exampleIds.sdrOpening] as RejectionsReview
 
-const render = (props: { review?: RejectionsReview; filter?: RejectionFilter } = {}) =>
+const render = (props: { review?: RejectionsReview; filter?: Partial<RejectionFilter> } = {}) =>
   renderToStaticMarkup(
     <MemoryRouter>
       <RejectionsView
         opening={opening}
         review={props.review ?? review}
         now={now}
-        initialFilter={props.filter}
+        initialFilter={{ ...noRejectionFilter, ...props.filter }}
       />
     </MemoryRouter>,
   )
+
+const names = (filter: Partial<RejectionFilter>) =>
+  filterRejections(review.rejections, { ...noRejectionFilter, ...filter }).map((row) => row.candidate.name)
 
 describe('rejections helpers', () => {
   it('lets only the people team and admins review', () => {
@@ -47,11 +52,38 @@ describe('rejections helpers', () => {
   })
 
   it('filters by who rejected', () => {
-    expect(filterRejections(review.rejections, 'all')).toHaveLength(3)
-    expect(filterRejections(review.rejections, 'agent').map((row) => row.candidate.name)).toEqual([
-      'Caio Mendes',
-    ])
-    expect(filterRejections(review.rejections, 'person')).toHaveLength(2)
+    expect(names({})).toHaveLength(3)
+    expect(names({ who: 'agent' })).toEqual(['Caio Mendes'])
+    expect(names({ who: 'person' })).toHaveLength(2)
+  })
+
+  it('searches by name, ignoring case and accents', () => {
+    expect(names({ query: 'HELÉNA' })).toEqual(['Helena Prado'])
+    expect(names({ query: '  ' })).toHaveLength(3)
+    expect(names({ query: 'ninguém' })).toEqual([])
+  })
+
+  it('filters by stage and combines the filters', () => {
+    expect(names({ stage: 'whatsapp' })).toEqual(['Helena Prado'])
+    expect(names({ stage: 'whatsapp', who: 'agent' })).toEqual([])
+    expect(names({ stage: 'ai-test', query: 'caio' })).toEqual(['Caio Mendes'])
+  })
+
+  it('lists the stages that have rejections, in the order of the opening', () => {
+    const stages = stagesOfRejections(review.rejections, opening.stages)
+    const order = opening.stages.map((stage) => stage.id)
+    expect(stages.map((stage) => stage.value)).toEqual(
+      [...stages.map((stage) => stage.value)].sort((a, b) => order.indexOf(a) - order.indexOf(b)),
+    )
+    expect(stages.map((stage) => stage.label)).toContain('Prova de IA')
+    const withUnknown = stagesOfRejections(
+      [
+        ...review.rejections,
+        { ...(review.rejections[0] as RejectionsReview['rejections'][number]), stage: null },
+      ],
+      opening.stages,
+    )
+    expect(withUnknown.at(-1)).toEqual({ value: 'unknown', label: 'Etapa sem registro' })
   })
 })
 
@@ -62,43 +94,63 @@ describe('rejections page', () => {
     expect(html).toContain('<span aria-current="page">Reprovações</span>')
   })
 
-  it('shows reason, score, who rejected and the criteria side by side', () => {
+  it('shows reason, score, who rejected and the criteria in a table', () => {
     const html = render()
+    expect(html).toContain('<table class="e-tbl e-data rc-rj-tbl">')
     expect(html).toContain('Caio Mendes')
     expect(html).toContain(
       `href="/openings/${exampleIds.sdrOpening}/applications/${exampleIds.caioApplication}"`,
     )
     expect(html).toContain('Nota 5,8 na prova, abaixo de 7.')
-    expect(html).toContain('Nota 5,8</span>')
+    expect(html).toMatch(/<td data-label="Nota" class="e-num">5,8<\/td>/)
     expect(html).toContain('<span class="e-chip e-chip-line">Prova de IA</span>')
     expect(html).toMatch(/class="rc-actor"><span class="rc-swarm"[\s\S]*?<\/span>IA<\/span>/)
     expect(html).toContain('Joana Ribeiro')
+    expect(html).toContain(
+      '<summary><span class="rc-rj-missed">Faltou: Propõe um próximo passo</span> · 2 de 3 critérios atendidos</summary>',
+    )
+    expect(html).toContain('<summary>3 de 3 critérios atendidos</summary>')
     expect(html.match(/class="rc-rj-criterion( missed)?"/g)).toHaveLength(6)
     expect(html).toContain('<span class="e-visually-hidden">não atendeu: </span>Propõe um próximo passo')
-    expect(html).toContain('Esta candidatura não tem critérios da triagem.')
+    expect(html).toContain('Sem critérios da triagem.')
+  })
+
+  it('sorts the newest rejection first', () => {
+    const html = render()
+    expect(html.indexOf('Caio Mendes')).toBeLessThan(html.indexOf('Helena Prado'))
+    expect(html).toContain('aria-sort="descending"')
   })
 
   it('flags a rejection that cites a protected attribute', () => {
     const html = render()
-    expect(html.match(/class="rc-rj flagged"/g)).toHaveLength(1)
+    expect(html.match(/class="rc-rj-flag"/g)).toHaveLength(1)
     expect(html).toContain('Cita atributo protegido')
   })
 
-  it('counts rejections per stage and per who', () => {
+  it('counts rejections per stage and shows the toolbar', () => {
     const html = render()
     expect(html).toContain('<dt>WhatsApp</dt><dd class="e-num">0 pela IA · 1 por pessoa</dd>')
-    expect(html).toMatch(/Pela IA<b class="e-num">1<\/b>/)
-    expect(html).toMatch(/Por pessoa<b class="e-num">2<\/b>/)
+    expect(html).toContain('<legend class="e-visually-hidden">Filtrar reprovações</legend>')
+    expect(html).toContain('placeholder="Buscar candidato"')
+    expect(html).toContain('Todas as etapas')
+    expect(html).toContain('IA e pessoas')
+    expect(html).toContain('<span class="e-toolbar-count e-num" role="status">3 reprovações</span>')
+    expect(html).not.toContain('Limpar filtros')
+  })
+
+  it('counts what the filter shows and offers to clear it', () => {
+    const html = render({ filter: { who: 'person' } })
+    expect(html).toContain('role="status">2 reprovações</span>')
+    expect(html).toContain('Limpar filtros')
+    expect(html).not.toContain('Caio Mendes')
   })
 
   it('has an empty state for the opening and for the filter', () => {
     const empty = render({ review: { rejections: [], byStage: [] } })
     expect(empty).toContain('Nenhuma reprovação nesta vaga')
-    const onlyPeople = render({
-      review: { ...review, rejections: filterRejections(review.rejections, 'person') },
-      filter: 'agent',
-    })
-    expect(onlyPeople).toContain('Nenhuma reprovação com este filtro.')
+    const none = render({ filter: { query: 'ninguém' } })
+    expect(none).toContain('Nenhuma reprovação com esses filtros.')
+    expect(none).toContain('role="status">Nenhuma reprovação</span>')
   })
 
   it('opens inside the opening with a skeleton first', () => {
@@ -114,11 +166,10 @@ describe('rejections page', () => {
       </MemoryRouter>,
     )
     expect(html).toContain('<i class="sk-bone rc-rj-crumb-bone" aria-hidden="true"></i>')
-    expect(html).toContain('<div class="e-body rc-rj-page rc-rj-loading" role="status" aria-busy="true">')
     expect(html).toContain('<span class="e-visually-hidden">Carregando</span>')
     expect(html.match(/<div class="rc-rj-stage">/g)).toHaveLength(3)
-    expect(html).toContain('>Pela IA</button>')
-    expect(html.match(/<div class="rc-rj">/g)).toHaveLength(3)
-    expect(html.match(/<div class="rc-rj-criterion">/g)).toHaveLength(9)
+    expect(html).toContain('<i class="sk-bone e-search-bone"></i>')
+    expect(html.match(/rc-rj-filter-bone/g)).toHaveLength(2)
+    expect(html.match(/class="sk-table-row"/g)).toHaveLength(3)
   })
 })
