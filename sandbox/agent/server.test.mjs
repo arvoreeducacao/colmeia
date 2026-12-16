@@ -4,9 +4,9 @@ import http from 'node:http'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import WebSocket from 'ws'
+import WebSocket, { WebSocketServer } from 'ws'
 import { cleanRelative, OutsideError, resolveInside } from './paths.mjs'
-import { createAgent, previewTarget } from './server.mjs'
+import { browserShot, createAgent, previewTarget } from './server.mjs'
 import { parseControl, Replay, shellEnv } from './terminal.mjs'
 
 const TOKEN = 'test-token-with-enough-length-0001'
@@ -111,6 +111,7 @@ describe('sandbox agent server', () => {
   let server
   let base
   let pty
+  const shots = { next: undefined }
 
   const call = (pathname, init = {}) =>
     fetch(`${base}${pathname}`, { ...init, headers: { authorization: `Bearer ${TOKEN}`, ...init.headers } })
@@ -118,11 +119,13 @@ describe('sandbox agent server', () => {
   beforeEach(async () => {
     root = await mkdtemp(path.join(os.tmpdir(), 'agent-root-'))
     pty = fakePty()
+    shots.next = { url: 'http://localhost:3000/', title: 'Loja', image: 'aGk=' }
     server = createAgent({
       token: TOKEN,
       root,
       env: { PATH: process.env.PATH, AGENT_TOKEN: TOKEN },
       loadPty: pty.loadPty,
+      screenshot: async () => shots.next,
     })
     await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
     base = `http://127.0.0.1:${server.address().port}`
@@ -132,6 +135,40 @@ describe('sandbox agent server', () => {
     server.closeAllConnections()
     await new Promise((resolve) => server.close(resolve))
     await rm(root, { recursive: true, force: true })
+  })
+
+  it('takes the screenshot of the open page through the browser debugging port', async () => {
+    const cdp = http.createServer((_req, res) => {
+      const { port } = cdp.address()
+      res.setHeader('content-type', 'application/json')
+      res.end(
+        JSON.stringify([
+          { type: 'service_worker', webSocketDebuggerUrl: 'ws://127.0.0.1:1/x' },
+          {
+            type: 'page',
+            url: 'http://localhost:5173/',
+            title: 'App',
+            webSocketDebuggerUrl: `ws://127.0.0.1:${port}/page/1`,
+          },
+        ]),
+      )
+    })
+    const wss = new WebSocketServer({ server: cdp })
+    wss.on('connection', (ws) =>
+      ws.on('message', (raw) => {
+        const message = JSON.parse(String(raw))
+        if (message.method === 'Page.captureScreenshot' && message.params.format === 'jpeg') {
+          ws.send(JSON.stringify({ id: message.id, result: { data: 'anBn' } }))
+        }
+      }),
+    )
+    await new Promise((resolve) => cdp.listen(0, '127.0.0.1', resolve))
+    const url = `http://127.0.0.1:${cdp.address().port}`
+    expect(await browserShot(url)).toEqual({ url: 'http://localhost:5173/', title: 'App', image: 'anBn' })
+    wss.close()
+    cdp.closeAllConnections()
+    await new Promise((resolve) => cdp.close(resolve))
+    expect(await browserShot(url)).toBeNull()
   })
 
   it('refuses a short token at start', () => {
@@ -242,6 +279,38 @@ describe('sandbox agent server', () => {
     expect(pty.spawned[0].sizes).toEqual([[90, 20]])
     first.ws.close()
     second.ws.close()
+  })
+
+  it('lets a watcher see the shared terminal without typing into it', async () => {
+    const open = (query) =>
+      new Promise((resolve, reject) => {
+        const ws = new WebSocket(`${base.replace('http', 'ws')}/terminal${query}`, {
+          headers: { authorization: `Bearer ${TOKEN}` },
+        })
+        const received = []
+        ws.on('message', (data) => received.push(String(data)))
+        ws.on('open', () => resolve({ ws, received }))
+        ws.on('error', reject)
+      })
+    const candidate = await open('')
+    const watcher = await open('?mode=watch')
+    watcher.ws.send(JSON.stringify({ type: 'input', data: 'rm -rf .\r' }))
+    watcher.ws.send(JSON.stringify({ type: 'resize', cols: 40, rows: 10 }))
+    candidate.ws.send(JSON.stringify({ type: 'input', data: 'pwd\r' }))
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(pty.spawned[0].written).toEqual(['pwd\r'])
+    expect(pty.spawned[0].sizes).toEqual([])
+    expect(watcher.received.join('')).toBe('echo:pwd\r')
+    candidate.ws.close()
+    watcher.ws.close()
+  })
+
+  it('shows the page the sandbox browser is on, or says there is none', async () => {
+    const shot = await call('/browser')
+    expect(shot.status).toBe(200)
+    expect(await shot.json()).toEqual({ url: 'http://localhost:3000/', title: 'Loja', image: 'aGk=' })
+    shots.next = null
+    expect((await call('/browser')).status).toBe(404)
   })
 
   it('refuses a terminal connection without the token', async () => {
