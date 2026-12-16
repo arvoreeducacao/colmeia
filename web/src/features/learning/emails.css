@@ -12,7 +12,7 @@
   gap: 8px;
   margin: 0;
   padding: 12px 14px;
-  border-radius: 10px;
+  border-radius: var(--r-card);
   background: var(--canvas);
   font-size: 13px;
   color: var(--ink-2);
@@ -102,7 +102,7 @@
   width: 100%;
   margin: 4px 0;
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: var(--r-card);
 }
 
 .ph-step {
@@ -135,7 +135,7 @@
   flex-direction: column;
   gap: 8px;
   padding: 10px 12px;
-  border-radius: 10px;
+  border-radius: var(--r-card);
   background: var(--canvas);
   font-size: 13px;
 }
@@ -255,7 +255,7 @@
   min-height: 28px;
   padding: 3px 10px;
   border: 1px solid var(--line);
-  border-radius: 7px;
+  border-radius: var(--r-control);
   background: var(--canvas);
   font-size: 12px;
 }
@@ -267,7 +267,7 @@
 
 .pe-tbl {
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: var(--r-card);
   background: var(--card);
 }
 
@@ -282,7 +282,7 @@
 .pe-th {
   padding-block: 9px;
   border-bottom: 1px solid var(--line);
-  border-radius: 10px 10px 0 0;
+  border-radius: var(--r-card) var(--r-card) 0 0;
   background: var(--canvas);
   font-size: 11.5px;
   font-weight: 550;
@@ -363,7 +363,7 @@
 .pe-summary {
   margin: 0;
   padding: 12px 14px;
-  border-radius: 10px;
+  border-radius: var(--r-card);
   background: var(--canvas);
   font-size: 13px;
   line-height: 1.5;
@@ -400,7 +400,7 @@
 
 .pe-step {
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: var(--r-card);
   background: var(--card);
 }
 
@@ -496,6 +496,11 @@
 }
 
 @media (max-width: 640px) {
+  .pe-seg {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
   .ph-funnel {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -544,4 +549,8 @@
     justify-content: center;
     padding: 0;
   }
+}
+
+.ph-confirm-text:focus {
+  outline: none;
 }
