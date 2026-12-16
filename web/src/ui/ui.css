@@ -455,7 +455,7 @@
   flex-basis: 100%;
   margin: 0;
   font-size: 12.5px;
-  color: var(--st-risk);
+  color: var(--st-risk-ink);
 }
 
 .e-busy-bar {

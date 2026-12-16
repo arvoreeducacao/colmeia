@@ -215,7 +215,7 @@
 
 .ad-error {
   font-size: 12px;
-  color: #a5301f;
+  color: var(--st-risk-ink);
 }
 
 .ad-record {
