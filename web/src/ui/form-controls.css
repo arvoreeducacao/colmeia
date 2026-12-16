@@ -27,7 +27,7 @@
   gap: 5px;
   font-size: 12px;
   line-height: 1.4;
-  color: #b23a2b;
+  color: var(--st-risk-ink);
 }
 
 .e-field-error svg {
@@ -114,7 +114,7 @@
 
 .e-control[aria-invalid="true"],
 .e-date:has([aria-invalid="true"]) {
-  border-color: #b23a2b;
+  border-color: var(--st-risk-ink);
 }
 
 .e-control:focus-visible,
@@ -696,7 +696,7 @@
 }
 
 .e-menu-item.is-danger {
-  color: var(--st-risk);
+  color: var(--st-risk-ink);
 }
 
 .e-menu-label {
