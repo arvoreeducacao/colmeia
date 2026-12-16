@@ -10,7 +10,7 @@ import { exampleReports } from '../listening/example-data.js'
 import { createMockRecruitingClient } from '../recruiting/api/mock.js'
 import { exampleList } from '../reviews/probation-example.js'
 import { boardExample } from '../time/example-data.js'
-import { DecideBox, nextShown } from './decide-page.js'
+import { DecideBox, freshKeys, nextShown } from './decide-page.js'
 import {
   admissionDecision,
   climateDecisions,
@@ -193,5 +193,29 @@ describe('AI work', () => {
     expect(html).toContain('2 coisas')
     expect(html).toContain('Feito pela IA desde ontem')
     expect(html).toContain('Fez a triagem de 14 candidaturas.')
+  })
+
+  it('shows at most five done rows and a link to the rest', () => {
+    const now = new Date()
+    const base = exampleWork(now).items[0]
+    const items = Array.from({ length: 7 }, (_, index) => ({ ...base, action: `action_${index}` }))
+    const html = renderToStaticMarkup(
+      <MemoryRouter>
+        <DecideBox
+          result={{ decisions: [], failed: [], caring: {}, work: { since: now.toISOString(), items } }}
+        />
+      </MemoryRouter>,
+    )
+    expect(html.match(/class="dc-done-row/g)).toHaveLength(5)
+    expect(html).toContain('Ver todas as 7')
+  })
+
+  it('marks as fresh only rows that are new or moved since the last load', () => {
+    const items = exampleWork(new Date()).items
+    const [first, ...rest] = items
+    if (!first) throw new Error('example work is empty')
+    const previous = new Map(rest.map((item) => [`${item.agent}-${item.action}`, item.lastAt]))
+    expect(freshKeys(null, items).size).toBe(0)
+    expect([...freshKeys(previous, items)]).toEqual([`${first.agent}-${first.action}`])
   })
 })

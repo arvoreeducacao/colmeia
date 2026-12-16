@@ -1,4 +1,4 @@
-import { CaretDown, CaretUp, Tray, WarningCircle } from '@phosphor-icons/react'
+import { CaretDown, CaretUp, WarningCircle } from '@phosphor-icons/react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { type Resource, useResource } from '../../api/use-resource.js'
@@ -168,21 +168,56 @@ function CaringBanner({ caring }: { caring: DecisionsResult['caring'] }) {
   )
 }
 
+const doneLimit = 5
+const freshMs = 2000
+
+const doneKey = (item: Work['items'][number]) => `${item.agent}-${item.action}`
+
+export function freshKeys(previous: ReadonlyMap<string, string> | null, items: Work['items']): Set<string> {
+  if (!previous) return new Set()
+  return new Set(items.filter((item) => previous.get(doneKey(item)) !== item.lastAt).map(doneKey))
+}
+
+function useFresh(items: Work['items']): Set<string> {
+  const previous = useRef<ReadonlyMap<string, string> | null>(null)
+  const [fresh, setFresh] = useState<Set<string>>(() => new Set())
+  useEffect(() => {
+    const next = freshKeys(previous.current, items)
+    previous.current = new Map(items.map((item) => [doneKey(item), item.lastAt]))
+    if (next.size === 0) return
+    setFresh(next)
+    const timer = setTimeout(() => setFresh(new Set()), freshMs)
+    return () => clearTimeout(timer)
+  }, [items])
+  return fresh
+}
+
 function DoneList({ work, now = new Date() }: { work: Work; now?: Date }) {
-  const total = work.items.reduce((sum, item) => sum + item.count, 0)
+  const [expanded, setExpanded] = useState(false)
+  const items = useMemo(() => [...work.items].sort((a, b) => b.lastAt.localeCompare(a.lastAt)), [work.items])
+  const fresh = useFresh(items)
+  const total = items.reduce((sum, item) => sum + item.count, 0)
+  const shown = expanded ? items : items.slice(0, doneLimit)
   return (
     <section className="dc-done" aria-labelledby="dc-done-title">
       <h3 className="dc-done-title" id="dc-done-title">
         <AiMark />
         {t.done.title}
-        {total > 0 ? <span className="e-num">{total.toLocaleString('pt-BR')}</span> : null}
+        {total > 0 ? (
+          <span className="e-num">
+            <RollNumber value={total}>{total.toLocaleString('pt-BR')}</RollNumber>
+          </span>
+        ) : null}
       </h3>
-      {work.items.length === 0 ? (
+      {items.length === 0 ? (
         <p className="dc-detail">{t.done.empty}</p>
       ) : (
         <ul>
-          {work.items.map((item) => (
-            <li key={`${item.agent}-${item.action}`} className="dc-done-row">
+          {shown.map((item) => (
+            <li
+              key={`${doneKey(item)}-${item.lastAt}`}
+              className={fresh.has(doneKey(item)) ? 'dc-done-row e-enter e-fresh' : 'dc-done-row'}
+            >
               <time className="e-num" dateTime={item.lastAt}>
                 {workTime(item.lastAt, now)}
               </time>
@@ -192,6 +227,11 @@ function DoneList({ work, now = new Date() }: { work: Work; now?: Date }) {
           ))}
         </ul>
       )}
+      {items.length > doneLimit ? (
+        <button type="button" className="dc-done-more" onClick={() => setExpanded((value) => !value)}>
+          {expanded ? t.done.less : interpolate(t.done.all, { count: items.length })}
+        </button>
+      ) : null}
     </section>
   )
 }
@@ -244,9 +284,7 @@ export function DecideBox({ result }: { result: DecisionsResult }) {
       ) : null}
       {total === 0 ? (
         <Card className="dc-empty">
-          <span className="dc-empty-icon" aria-hidden="true">
-            <Tray />
-          </span>
+          <AiMark />
           <h3 className="dc-title">{t.empty.title}</h3>
           <p className="dc-detail">{t.empty.text}</p>
         </Card>
