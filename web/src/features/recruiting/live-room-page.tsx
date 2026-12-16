@@ -215,7 +215,6 @@ export function LiveControls({
               <div className="rc-live-ask-actions">
                 <Button
                   variant="primary"
-                  className={asking === 'end' ? 'rc-live-confirm-end' : undefined}
                   disabled={busy}
                   onClick={() => void finish(asking === 'cut' ? onCut : onEnd)}
                 >

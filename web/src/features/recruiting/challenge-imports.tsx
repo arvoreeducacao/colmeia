@@ -57,9 +57,9 @@ export function precheckZip(file: { name: string; size: number }): ChallengeImpo
   return null
 }
 
-function statusDot(status: ChallengeStatus): 'ok' | 'warn' | 'risk' | 'idle' {
+function statusDot(status: ChallengeStatus): 'agent' | 'ok' | 'risk' | 'idle' {
   if (status === 'error') return 'risk'
-  if (status === 'checking') return 'warn'
+  if (status === 'checking') return 'agent'
   if (status === 'active') return 'ok'
   return 'idle'
 }

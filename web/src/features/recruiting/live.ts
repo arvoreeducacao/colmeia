@@ -76,9 +76,9 @@ export function attemptStatusLabel(attempt: Pick<LiveAttempt, 'status' | 'practi
 export function liveStatus(
   attempt: Pick<LiveAttempt, 'status' | 'deadlineAt'>,
   now: Date,
-): 'ok' | 'warn' | 'idle' {
+): 'agent' | 'ok' | 'warn' | 'idle' {
   if (isTimeUp(attempt, now)) return 'warn'
   if (attempt.status === 'running') return 'ok'
-  if (attempt.status === 'starting' || attempt.status === 'grading') return 'warn'
+  if (attempt.status === 'starting' || attempt.status === 'grading') return 'agent'
   return 'idle'
 }
