@@ -148,10 +148,74 @@
   color: var(--muted);
 }
 
-.e-tabs button.on {
+.e-tabs button.on,
+.e-tabs button[data-state="active"] {
   color: var(--ink);
   border-color: var(--ink);
   font-weight: 540;
+}
+
+.e-tab-panel:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 4px;
+  border-radius: 6px;
+}
+
+.e-tab-panel[hidden] {
+  display: none;
+}
+
+.e-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--card);
+}
+
+.e-card-header {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 2px 12px;
+}
+
+.e-card-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 560;
+  color: var(--ink);
+}
+
+.e-card-description {
+  grid-column: 1;
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.e-card-action {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.e-card-content {
+  min-width: 0;
+}
+
+.e-card-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
 }
 
 .e-tabs button:focus-visible {
