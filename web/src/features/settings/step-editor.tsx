@@ -26,7 +26,7 @@ export function AgentMark() {
 
 function Owner({ owner }: { owner: FlowStep['owner'] }) {
   return (
-    <span className="st-owner">
+    <span className={owner === 'agent' ? 'st-owner is-agent' : 'st-owner'}>
       {owner === 'agent' ? <AgentMark /> : <User aria-hidden="true" />}
       {messages.owners[owner]}
     </span>
