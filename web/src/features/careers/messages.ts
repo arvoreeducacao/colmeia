@@ -146,11 +146,10 @@ export const messages = {
     listLabel: 'Páginas que o time de Gente edita',
     versions: 'Versões',
     upload: {
-      title: 'Nova versão',
       helpLabel: 'Formato do pacote .zip',
       help: 'Envie um .zip de até 400 KB com o index.html e o styles.css na raiz. O index.html traz só o corpo da página, e o styles.css traz todo o estilo. Outros arquivos ficam de fora, então use imagens e fontes por um endereço https. Os campos que a página recebe estão no ajuste rápido, na aba dados.',
-      choose: 'Escolher .zip',
-      prompt: 'Arraste o .zip da página para cá',
+      choose: 'Enviar .zip',
+      drop: 'Solte o .zip para criar uma versão',
       reading: 'Lendo o pacote…',
       hint: 'Um .zip de até 400 KB, com index.html e styles.css',
       done: 'Versão {version} criada a partir do .zip. Confira a prévia e publique.',

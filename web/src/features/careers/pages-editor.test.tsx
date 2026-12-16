@@ -117,7 +117,7 @@ describe('pages editor helpers', () => {
 })
 
 describe('pages editor', () => {
-  it('puts the zip upload, the versions and a sandboxed preview first, with the code tucked away', () => {
+  it('puts the preview first, with the zip upload as a button in the header and the code tucked away', () => {
     const html = render()
     expect(html).toContain('<h1>Carreiras</h1>')
     expect(html).toContain('Páginas · Página pública')
@@ -127,16 +127,21 @@ describe('pages editor', () => {
       /aria-current="page"[^>]*href="\/pages\/careers"|href="\/pages\/careers"[^>]*aria-current="page"/,
     )
     expect(html).toContain('Publicada · versão 2')
-    expect(html).toContain('>Nova versão<')
-    expect(html).toContain('aria-label="Formato do pacote .zip"')
-    expect(html).toContain('Envie um .zip de até 400 KB com o index.html e o styles.css na raiz.')
-    expect(html).toContain('<span class="e-help e-help-end e-help-below">')
-    expect(html).toMatch(/<button[^>]*>Escolher \.zip<\/button>/)
-    expect(html).toContain('accept=".zip,application/zip,application/x-zip-compressed"')
-    expect(html).toContain('Um .zip de até 400 KB, com index.html e styles.css')
+    expect(html).not.toContain('Nova versão')
+    expect(html).not.toMatch(/class="e-drop[ "]/)
+    const header = html.slice(html.indexOf('<header'), html.indexOf('</header>'))
+    expect(header).toMatch(/<button[^>]*aria-describedby="[^"]+"[^>]*>.*Enviar \.zip<\/button>/)
+    expect(header).toContain('accept=".zip,application/zip,application/x-zip-compressed"')
+    expect(header).toContain('Um .zip de até 400 KB, com index.html e styles.css')
+    expect(header).toContain('aria-label="Formato do pacote .zip"')
+    expect(header).toContain('Envie um .zip de até 400 KB com o index.html e o styles.css na raiz.')
+    expect(header).toContain('<span class="e-help e-help-end e-help-below">')
+    expect(header).toMatch(/<button[^>]*>Publicar<\/button>/)
+    expect(html.indexOf('class="pg-side"')).toBeLessThan(html.indexOf('class="pg-preview"'))
     expect(html).toMatch(/aria-expanded="false"[^>]*>.*Ajuste rápido no código/)
     expect(html).not.toContain('aria-label="HTML do modelo"')
     expect(html).not.toContain('Salvar versão')
+    expect(html).toContain('<div class="pg-body">')
     expect(html).toContain(`sandbox="${frameSandbox}"`)
     expect(html).toContain('title="Prévia de Carreiras"')
     expect(html).toContain('/careers</span>')
@@ -146,6 +151,8 @@ describe('pages editor', () => {
   it('keeps the code as a quick fix that saves a version only after a change', () => {
     const html = render({ editing: true })
     expect(html).toMatch(/aria-expanded="true"[^>]*>.*Ajuste rápido no código/)
+    expect(html).toContain('<div class="pg-body editing">')
+    expect(html.indexOf('class="pg-editor"')).toBeLessThan(html.indexOf('class="pg-preview"'))
     expect(html).toContain('aria-label="HTML do modelo"')
     expect(html).toContain('&lt;h1&gt;{{headline}}&lt;/h1&gt;')
     expect(html).toMatch(/<button[^>]*disabled=""[^>]*>Salvar versão<\/button>/)
