@@ -1,0 +1,51 @@
+import { z } from 'zod'
+
+const filePath = z
+  .string()
+  .trim()
+  .min(1)
+  .max(300)
+  .refine((path) => !path.startsWith('/') && !path.split('/').includes('..') && !path.includes('\0'), {
+    message: 'the path must stay inside the workspace',
+  })
+
+const fileSchema = z.object({ path: filePath, content: z.string().max(500_000) })
+
+const filesSchema = z
+  .array(fileSchema)
+  .max(300)
+  .refine((files) => files.reduce((total, file) => total + file.content.length, 0) <= 3_000_000, {
+    message: 'the files are too large',
+  })
+  .refine((files) => new Set(files.map((file) => file.path)).size === files.length, {
+    message: 'two files have the same path',
+  })
+
+export const checkSchema = z.object({
+  name: z.string().trim().min(1).max(200),
+  command: z.string().trim().min(1).max(2_000),
+})
+
+export const challengeInputSchema = z.object({
+  title: z.string().trim().min(1).max(200),
+  brief: z.string().trim().min(1).max(20_000),
+  starterFiles: filesSchema.refine((files) => files.length > 0, { message: 'add at least one starter file' }),
+  setupCommand: z.string().trim().min(1).max(2_000).nullable().default(null),
+  hiddenFiles: filesSchema.default([]),
+  checks: z.array(checkSchema).min(1).max(30),
+  rubric: z.string().trim().min(1).max(10_000),
+  model: z.string().trim().min(1).max(100).default('anthropic/claude-sonnet-5.5'),
+  durationMinutes: z.number().int().min(15).max(110).default(90),
+  budgetUsd: z.number().min(0.5).max(50).default(5),
+})
+
+export type ChallengeInput = z.infer<typeof challengeInputSchema>
+export type ChallengeCheck = z.infer<typeof checkSchema>
+
+export type Challenge = ChallengeInput & {
+  id: string
+  status: 'active' | 'archived'
+  createdAt: string
+}
+
+export const HIDDEN_DIR = '.enxame-checks'

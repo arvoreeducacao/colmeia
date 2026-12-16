@@ -5,7 +5,7 @@ import type { FieldVault, SealedRef } from '../../security/vault.js'
 import type { Coaching, Scenario, ScenarioInput } from './call-prompts.js'
 import type { Exercise, ExerciseCase, ExerciseInput } from './exercise-rules.js'
 
-export type TrialPlan = { scenarioIds?: string[]; exerciseId?: string | null }
+export type TrialPlan = { scenarioIds?: string[]; exerciseId?: string | null; challengeId?: string }
 
 export type TrialSession = {
   id: string

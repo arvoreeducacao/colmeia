@@ -1,0 +1,99 @@
+import { type Context, Hono } from 'hono'
+import { bodyLimit } from 'hono/body-limit'
+import type { ContentfulStatusCode } from 'hono/utils/http-status'
+import { z } from 'zod'
+import { ModelGatewayError } from '../../agents/gateway.js'
+import type { AuthEnv } from '../../auth/middleware.js'
+import { isPeopleTeam } from '../../flows/policy.js'
+import { RecruitingError, viewerReader } from '../context.js'
+import { AgentError } from './agent.js'
+import { challengeInputSchema } from './challenge.js'
+import { SandboxUnavailableError } from './sandbox.js'
+import type { CodingService } from './service.js'
+import type { CodingStore } from './store.js'
+
+const errorStatus: Record<RecruitingError['code'], ContentfulStatusCode> = {
+  not_found: 404,
+  forbidden: 403,
+  invalid_state: 409,
+  invalid_input: 400,
+  duplicate: 409,
+  no_slot: 409,
+  unprocessable: 422,
+}
+
+function onError(error: Error, c: Context) {
+  if (error instanceof RecruitingError) return c.json({ error: error.code }, errorStatus[error.code])
+  if (error instanceof z.ZodError || error instanceof SyntaxError)
+    return c.json({ error: 'invalid_input' }, 400)
+  if (error instanceof SandboxUnavailableError || error instanceof ModelGatewayError) {
+    return c.json({ error: 'coding_unavailable' }, 503)
+  }
+  if (error instanceof AgentError) {
+    if (error.status === 400) return c.json({ error: 'invalid_input' }, 400)
+    if (error.status === 413) return c.json({ error: 'too_large' }, 413)
+    console.error('recruiting coding agent failed', error.message)
+    return c.json({ error: 'coding_unavailable' }, 502)
+  }
+  throw error
+}
+
+const pathSchema = z.string().trim().min(1).max(300)
+const fileSchema = z.object({ content: z.string().max(1_000_000) })
+
+export function createCodingPublicRoutes(coding: CodingService): Hono {
+  const api = new Hono()
+  api.use('*', bodyLimit({ maxSize: 1_200_000 }))
+  api.onError(onError)
+  api.get('/:token', async (c) => c.json(await coding.overview(c.req.param('token'))))
+  api.post('/:token/consent', async (c) => {
+    await coding.consent(c.req.param('token'))
+    return c.json({ consented: true })
+  })
+  api.post('/:token/start', async (c) => c.json({ attempt: await coding.start(c.req.param('token')) }, 202))
+  api.post('/:token/submit', async (c) => c.json({ attempt: await coding.submit(c.req.param('token')) }))
+  api.get('/:token/files', async (c) => {
+    const { agent } = await coding.running(c.req.param('token'))
+    return c.json({ files: await agent.files() })
+  })
+  api.get('/:token/file', async (c) => {
+    const path = pathSchema.parse(c.req.query('path'))
+    const { agent } = await coding.running(c.req.param('token'))
+    const content = await agent.readFile(path)
+    if (content === null) return c.json({ error: 'not_found' }, 404)
+    return c.json({ path, content })
+  })
+  api.put('/:token/file', async (c) => {
+    const path = pathSchema.parse(c.req.query('path'))
+    const { content } = fileSchema.parse(await c.req.json())
+    const { agent } = await coding.running(c.req.param('token'))
+    await agent.writeFile(path, content)
+    return c.json({ saved: true })
+  })
+  return api
+}
+
+export function createCodingPeopleRoutes(coding: CodingService, store: CodingStore): Hono<AuthEnv> {
+  const api = new Hono<AuthEnv>()
+  api.use('*', bodyLimit({ maxSize: 8 * 1024 * 1024 }))
+  api.onError(onError)
+  api.use('*', async (c, next) => {
+    if (!isPeopleTeam(c.get('viewer'))) return c.json({ error: 'forbidden' }, 403)
+    await next()
+  })
+  api.get('/challenges', async (c) => c.json({ challenges: await store.listChallenges() }))
+  api.post('/challenges', async (c) => {
+    const input = challengeInputSchema.parse(await c.req.json())
+    return c.json({ challenge: await store.addChallenge(input) }, 201)
+  })
+  api.delete('/challenges/:id', async (c) => {
+    const id = z.uuid().parse(c.req.param('id'))
+    if (!(await store.setChallengeStatus(id, 'archived'))) return c.json({ error: 'not_found' }, 404)
+    return c.json({ archived: true })
+  })
+  api.get('/trials/:id', async (c) => {
+    const id = z.uuid().parse(c.req.param('id'))
+    return c.json({ attempts: await coding.review(id, viewerReader(c.get('viewer'), 'trial_review')) })
+  })
+  return api
+}
