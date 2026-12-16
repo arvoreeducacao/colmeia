@@ -305,7 +305,11 @@ export class CodingService {
     const baseline = await agent.exec(baselineCommand, 60_000)
     if (baseline.exitCode !== 0)
       return this.fail(session, 'o ambiente não ficou pronto', new Error(baseline.output))
-    return this.deps.store.update(session.id, ['starting'], { status: 'running', agentHost: state.host })
+    return this.deps.store.update(session.id, ['starting'], {
+      status: 'running',
+      agentHost: state.host,
+      deadlineAt: new Date(this.deps.now().getTime() + challenge.durationMinutes * 60_000),
+    })
   }
 
   private async grade(session: CodingSession, now: number): Promise<boolean> {
@@ -351,7 +355,8 @@ export class CodingService {
     }
     await this.stopTasks(session, ['sealed'])
     const aiCalls = await this.deps.store.aiCalls(agentReader('coding_grade'), session)
-    const minutesUsed = Math.round((gradingSince - Date.parse(session.startedAt)) / 60_000)
+    const readyAt = Date.parse(session.deadlineAt) - challenge.durationMinutes * 60_000
+    const minutesUsed = Math.max(0, Math.round((gradingSince - readyAt) / 60_000))
     const model = await this.deps.gateway.generate({
       feature: 'recruiting.coding_grade',
       system: evaluationSystem,

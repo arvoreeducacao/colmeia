@@ -165,6 +165,7 @@ export type SessionPatch = Partial<{
   sealedTaskArn: string | null
   agentHost: string | null
   submittedAt: Date
+  deadlineAt: Date
   error: string | null
 }>
 
@@ -174,6 +175,7 @@ const patchColumns: Record<keyof SessionPatch, string> = {
   sealedTaskArn: 'sealed_task_arn',
   agentHost: 'agent_host',
   submittedAt: 'submitted_at',
+  deadlineAt: 'deadline_at',
   error: 'error',
 }
 
