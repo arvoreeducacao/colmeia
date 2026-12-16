@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import type { AgentActionLog } from '../agents/actions.js'
 import type { ModelGateway } from '../agents/gateway.js'
@@ -23,15 +23,17 @@ import {
   rubricDefinitionSchema,
   starterRubric,
 } from './rubric.js'
-import type {
-  ConversationKind,
-  ConversationRow,
-  ConversationStore,
-  FeedbackRow,
-  RubricVersion,
+import {
+  type ConversationKind,
+  type ConversationRow,
+  type ConversationStore,
+  type FeedbackRow,
+  type NoteRow,
+  noteKinds,
+  type RubricVersion,
 } from './store.js'
 
-export type ConversationsErrorCode = 'not_found' | 'forbidden' | 'invalid_state'
+export type ConversationsErrorCode = 'not_found' | 'forbidden' | 'invalid_state' | 'invalid_input'
 
 export class ConversationsError extends Error {
   constructor(
@@ -50,6 +52,16 @@ export type PeriodKey = keyof typeof periodDays
 const DAY = 24 * 60 * 60 * 1000
 const SIGNALS_FIELD = 'conversation_signals'
 const FEEDBACK_FIELD = 'conversation_feedback'
+const NOTE_FIELD = 'conversation_note'
+const calendarDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/)
+
+export const noteUpdateSchema = z.object({
+  heldWith: z.uuid().nullable().optional(),
+  heldOn: calendarDate,
+  kind: z.enum(noteKinds).default('conversation'),
+  text: z.string().trim().min(3).max(2000),
+})
+export const noteInputSchema = noteUpdateSchema.extend({ personId: z.uuid() })
 const presentStatuses = new Set<Person['status']>(['onboarding', 'active', 'on_leave'])
 
 const pointerSecond = z.number().int().min(0).max(86_400).nullable().optional()
@@ -125,7 +137,7 @@ export type LeaderBrief = PersonBrief & { positionTitle: string | null; teamName
 export type ContactView = {
   person: PersonBrief
   lastAt: string | null
-  channel: 'meeting' | 'chat' | null
+  channel: 'meeting' | 'chat' | 'note' | null
   kind: ConversationKind | null
   daysWithout: number | null
   late: boolean
@@ -911,8 +923,120 @@ export class ConversationsService {
 
   private requirePeopleTeam(viewer: Viewer): void {
     if (!viewer.roles.includes('people_team')) {
-      throw new ConversationsError('forbidden', 'only the people team reads conduct alerts')
+      throw new ConversationsError('forbidden', 'only the people team does this')
     }
+  }
+
+  private noteRef(note: Pick<NoteRow, 'id' | 'personId'>): SealedRef {
+    return {
+      subject: { kind: 'person', id: note.personId },
+      field: NOTE_FIELD,
+      tier: 'development',
+      scope: note.id,
+    }
+  }
+
+  private async checkNote(input: z.infer<typeof noteUpdateSchema>, personId: string) {
+    const [person, heldWith] = await Promise.all([
+      this.deps.core.getPerson(personId),
+      input.heldWith ? this.deps.core.getPerson(input.heldWith) : Promise.resolve(undefined),
+    ])
+    if (!person) throw new ConversationsError('not_found', 'person not found')
+    if (input.heldWith && !heldWith) throw new ConversationsError('not_found', 'person not found')
+    if (input.heldWith === personId)
+      throw new ConversationsError('invalid_input', 'a note is about someone else')
+    if (input.heldOn > this.today())
+      throw new ConversationsError('invalid_input', 'the conversation already happened')
+  }
+
+  private async noteView(viewer: Viewer, note: NoteRow, text: string) {
+    const ids = [note.personId, note.heldWith, note.writtenBy].filter((id): id is string => id !== null)
+    const found = new Map(
+      (await Promise.all(ids.map((id) => this.deps.core.getPerson(id))))
+        .filter((person): person is Person => person !== undefined)
+        .map((person) => [person.id, brief(person)]),
+    )
+    return {
+      id: note.id,
+      person: found.get(note.personId) ?? null,
+      heldWith: note.heldWith ? (found.get(note.heldWith) ?? null) : null,
+      heldOn: note.heldOn,
+      kind: note.kind,
+      text,
+      writtenBy: found.get(note.writtenBy) ?? null,
+      writtenAt: note.writtenAt,
+      updatedAt: note.updatedAt,
+      canEdit: note.writtenBy === viewer.personId && viewer.roles.includes('people_team'),
+    }
+  }
+
+  async writeNote(viewer: Viewer, raw: unknown) {
+    this.requirePeopleTeam(viewer)
+    const input = noteInputSchema.parse(raw)
+    await this.checkNote(input, input.personId)
+    const id = randomUUID()
+    const content = await this.deps.vault.seal(this.noteRef({ id, personId: input.personId }), input.text)
+    const note = await this.deps.store.insertNote({
+      id,
+      personId: input.personId,
+      heldWith: input.heldWith ?? null,
+      heldOn: input.heldOn,
+      kind: input.kind,
+      content,
+      writtenBy: viewer.personId,
+    })
+    return this.noteView(viewer, note, input.text)
+  }
+
+  async notes(viewer: Viewer, personId: string) {
+    const person = await this.deps.core.getPerson(personId)
+    if (!person) throw new ConversationsError('not_found', 'person not found')
+    const reader: Reader = { personId: viewer.personId, purpose: 'person_notes' }
+    if (!canRead(viewer, personId, 'development', await this.deps.core.reportingLines())) {
+      await this.deps.vault.denied(reader, {
+        subject: { kind: 'person', id: personId },
+        field: NOTE_FIELD,
+        tier: 'development',
+      })
+      throw new ConversationsError(
+        'forbidden',
+        'the viewer does not read the development data of this person',
+      )
+    }
+    const rows = await this.deps.store.notesOf(personId)
+    const values = await this.deps.vault.read(
+      reader,
+      rows.map((row) => ({ ...this.noteRef(row), sealed: row.content })),
+    )
+    return Promise.all(rows.map((row, index) => this.noteView(viewer, row, values[index] ?? '')))
+  }
+
+  private async ownNote(viewer: Viewer, id: string): Promise<NoteRow> {
+    this.requirePeopleTeam(viewer)
+    const note = await this.deps.store.getNote(id)
+    if (!note) throw new ConversationsError('not_found', 'note not found')
+    if (note.writtenBy !== viewer.personId) {
+      throw new ConversationsError('forbidden', 'only who wrote a note changes it')
+    }
+    return note
+  }
+
+  async updateNote(viewer: Viewer, id: string, raw: unknown) {
+    const note = await this.ownNote(viewer, id)
+    const input = noteUpdateSchema.parse(raw)
+    await this.checkNote(input, note.personId)
+    const updated = await this.deps.store.updateNote(id, {
+      heldWith: input.heldWith ?? null,
+      heldOn: input.heldOn,
+      kind: input.kind,
+      content: await this.deps.vault.seal(this.noteRef(note), input.text),
+    })
+    return this.noteView(viewer, updated, input.text)
+  }
+
+  async deleteNote(viewer: Viewer, id: string): Promise<void> {
+    await this.ownNote(viewer, id)
+    await this.deps.store.deleteNote(id)
   }
 
   async alerts(viewer: Viewer) {

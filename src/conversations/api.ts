@@ -16,6 +16,7 @@ const errorStatus: Record<ConversationsErrorCode, ContentfulStatusCode> = {
   not_found: 404,
   forbidden: 403,
   invalid_state: 409,
+  invalid_input: 400,
 }
 
 function handleError(error: unknown): { status: ContentfulStatusCode; body: { error: string } } {
@@ -61,6 +62,19 @@ export function createConversationsApi(service: ConversationsService): Hono<Auth
   api.get('/alerts', async (c) => c.json({ alerts: await service.alerts(c.get('viewer')) }))
   api.post('/alerts/:id/seen', async (c) => {
     await service.markAlertSeen(c.get('viewer'), idSchema.parse(c.req.param('id')))
+    return c.json({ ok: true })
+  })
+  api.get('/notes', async (c) => {
+    const personId = idSchema.parse(c.req.query('personId'))
+    return c.json({ notes: await service.notes(c.get('viewer'), personId) })
+  })
+  api.post('/notes', async (c) => c.json(await service.writeNote(c.get('viewer'), await c.req.json()), 201))
+  api.put('/notes/:id', async (c) => {
+    const id = idSchema.parse(c.req.param('id'))
+    return c.json(await service.updateNote(c.get('viewer'), id, await c.req.json()))
+  })
+  api.delete('/notes/:id', async (c) => {
+    await service.deleteNote(c.get('viewer'), idSchema.parse(c.req.param('id')))
     return c.json({ ok: true })
   })
   api.get('/:id', async (c) => {
