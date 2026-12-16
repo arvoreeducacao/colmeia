@@ -1,5 +1,5 @@
-import { ArrowsInLineVertical, ArrowsOutLineVertical, MagnifyingGlass } from '@phosphor-icons/react'
-import { useState } from 'react'
+import { MagnifyingGlass } from '@phosphor-icons/react'
+import { useCallback, useState } from 'react'
 import type { OrgChart } from '../../../../src/org/chart.js'
 import { useResource } from '../../api/use-resource.js'
 import { plural } from '../../i18n/format.js'
@@ -7,8 +7,7 @@ import { PageHeader } from '../../shell/page-header.js'
 import { EmptyState } from '../../ui/empty-state.js'
 import { ResourceView } from '../../ui/resource-view.js'
 import { allAreaIds, areasToReveal, topAreaIds } from './chart-tree.js'
-import { ChartView } from './chart-view.js'
-import { ChartViewport } from './chart-viewport.js'
+import { BranchTools, ChartView } from './chart-view.js'
 import { ListView } from './list-view.js'
 import { loadOrgChart } from './load-org-chart.js'
 import { messages } from './messages.js'
@@ -41,13 +40,16 @@ export function OrgChartContent({ chart, initialView }: { chart: OrgChart; initi
     if (reveal.size > 0) setExpanded((open) => new Set([...open, ...reveal]))
   }
 
-  const toggle = (areaId: string) =>
-    setExpanded((open) => {
-      const next = new Set(open)
-      if (next.has(areaId)) next.delete(areaId)
-      else next.add(areaId)
-      return next
-    })
+  const toggle = useCallback(
+    (areaId: string) =>
+      setExpanded((open) => {
+        const next = new Set(open)
+        if (next.has(areaId)) next.delete(areaId)
+        else next.add(areaId)
+        return next
+      }),
+    [],
+  )
 
   return (
     <>
@@ -91,24 +93,18 @@ export function OrgChartContent({ chart, initialView }: { chart: OrgChart; initi
           <EmptyState icon={MagnifyingGlass} title={text.empty.title} text={text.empty.text} />
         </div>
       ) : view === 'areas' ? (
-        <ChartViewport
-          label={text.tree.label}
-          revealKey={query}
+        <ChartView
+          chart={chart}
+          query={query}
+          expanded={expanded}
+          onToggle={toggle}
           tools={
-            <div className="org-branch-tools">
-              <button type="button" onClick={() => setExpanded(allAreaIds(chart))}>
-                <ArrowsOutLineVertical aria-hidden="true" />
-                {text.tree.expandAll}
-              </button>
-              <button type="button" onClick={() => setExpanded(new Set())}>
-                <ArrowsInLineVertical aria-hidden="true" />
-                {text.tree.collapseAll}
-              </button>
-            </div>
+            <BranchTools
+              onExpand={() => setExpanded(allAreaIds(chart))}
+              onCollapse={() => setExpanded(new Set())}
+            />
           }
-        >
-          <ChartView chart={chart} query={query} expanded={expanded} onToggle={toggle} />
-        </ChartViewport>
+        />
       ) : (
         <div className="e-body">
           <ListView chart={chart} query={query} />

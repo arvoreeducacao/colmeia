@@ -1,20 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { buildOrgChart, type ChartArea } from '../../../../src/org/chart.js'
 import { exampleOrg } from '../../../../src/org/fixtures.js'
-import {
-  allAreaIds,
-  areasToReveal,
-  branchContents,
-  chartMaxZoom,
-  chartMinZoom,
-  clampChartZoom,
-  directMembers,
-  firstChartZoom,
-  fitChartZoom,
-  stepChartZoom,
-  topAreaIds,
-  wheelChartZoom,
-} from './chart-tree.js'
+import { allAreaIds, areasToReveal, branchContents, directMembers, topAreaIds } from './chart-tree.js'
 
 const chart = buildOrgChart({ ...exampleOrg, today: '2026-12-15' })
 
@@ -27,37 +14,6 @@ function find(name: string): ChartArea {
   if (!found) throw new Error(`missing area ${name}`)
   return found
 }
-
-describe('chart zoom', () => {
-  it('steps through round levels and snaps a free level to the next one', () => {
-    expect(stepChartZoom(1, 1)).toBe(1.1)
-    expect(stepChartZoom(1, -1)).toBe(0.9)
-    expect(stepChartZoom(0.73, 1)).toBe(0.8)
-    expect(stepChartZoom(0.73, -1)).toBe(0.7)
-    expect(stepChartZoom(chartMaxZoom, 1)).toBe(chartMaxZoom)
-    expect(stepChartZoom(chartMinZoom, -1)).toBe(chartMinZoom)
-  })
-
-  it('keeps the zoom between the limits', () => {
-    expect(clampChartZoom(3)).toBe(chartMaxZoom)
-    expect(clampChartZoom(0.1)).toBe(chartMinZoom)
-    expect(wheelChartZoom(1, -100)).toBeGreaterThan(1)
-    expect(wheelChartZoom(1, 100)).toBeLessThan(1)
-  })
-
-  it('fits a wide chart to the width and never zooms past the real size', () => {
-    expect(fitChartZoom(2000, 1000)).toBe(0.5)
-    expect(fitChartZoom(800, 1000)).toBe(1)
-    expect(fitChartZoom(10000, 1000)).toBe(chartMinZoom)
-    expect(fitChartZoom(0, 1000)).toBe(1)
-  })
-
-  it('opens a wide chart fitted, but never smaller than readable', () => {
-    expect(firstChartZoom(1250, 1000)).toBe(0.8)
-    expect(firstChartZoom(4000, 1000)).toBe(0.75)
-    expect(firstChartZoom(900, 1000)).toBe(1)
-  })
-})
 
 describe('chart branches', () => {
   it('lists the people of an area without its lead, the leads of its sub-areas and the top person', () => {

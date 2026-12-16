@@ -5,38 +5,6 @@ import { areaMatches, normalize, personMatches } from './search.js'
 
 const text = messages.orgChart.tree
 
-export const chartMinZoom = 0.4
-export const chartMaxZoom = 1.5
-export const chartFirstZoomFloor = 0.75
-const chartZoomSteps = [0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1, 1.1, 1.25, 1.5] as const
-const wheelSensitivity = 0.002
-const epsilon = 0.001
-
-export function clampChartZoom(zoom: number): number {
-  return Math.round(Math.min(chartMaxZoom, Math.max(chartMinZoom, zoom)) * 100) / 100
-}
-
-export function stepChartZoom(zoom: number, direction: 1 | -1): number {
-  const next =
-    direction > 0
-      ? chartZoomSteps.find((step) => step > zoom + epsilon)
-      : [...chartZoomSteps].reverse().find((step) => step < zoom - epsilon)
-  return next ?? (direction > 0 ? chartMaxZoom : chartMinZoom)
-}
-
-export function wheelChartZoom(zoom: number, deltaY: number): number {
-  return clampChartZoom(zoom * Math.exp(-deltaY * wheelSensitivity))
-}
-
-export function fitChartZoom(contentWidth: number, availableWidth: number): number {
-  if (contentWidth <= 0 || availableWidth <= 0) return 1
-  return clampChartZoom(Math.min(1, availableWidth / contentWidth))
-}
-
-export function firstChartZoom(contentWidth: number, availableWidth: number): number {
-  return Math.max(chartFirstZoomFloor, fitChartZoom(contentWidth, availableWidth))
-}
-
 function leadIds(area: ChartArea): Set<string> {
   const ids = new Set<string>()
   if (area.lead) ids.add(area.lead.id)

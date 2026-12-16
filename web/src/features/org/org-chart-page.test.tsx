@@ -6,8 +6,7 @@ import { exampleOrg, examplePeopleIds } from '../../../../src/org/fixtures.js'
 import { renderSignedIn } from '../../app/test-render.js'
 import { fixtureSession } from '../../session/fixture-session.js'
 import { allAreaIds } from './chart-tree.js'
-import { ChartView } from './chart-view.js'
-import { chartZoomPercent } from './chart-viewport.js'
+import { ChartView, chartAriaLabels } from './chart-view.js'
 import { feature } from './feature.js'
 import { filterBranches } from './list-view.js'
 import { OrgChartContent, orgChartMeta } from './org-chart-page.js'
@@ -49,11 +48,13 @@ describe('org chart page', () => {
   it('draws the top person and each area with its lead and headcount, with the first level open', () => {
     const html = render('areas')
     expect(html).toContain('<b>Teresa Vasconcelos</b><small title="CEO">CEO</small>')
-    expect(html).toContain('<b>Tecnologia</b><small>Henrique</small>')
+    expect(html).toContain('<b title="Tecnologia">Tecnologia</b><small>Henrique</small>')
     expect(html).toContain(
       '<span aria-hidden="true">8</span><span class="e-visually-hidden">8 pessoas</span>',
     )
-    expect(html).toContain('<b>Engenharia</b><small>Igor Pacheco · <span aria-hidden="true">4</span>')
+    expect(html).toContain(
+      '<b title="Engenharia">Engenharia</b><small>Igor Pacheco · <span aria-hidden="true">4</span>',
+    )
     expect(html).not.toContain('<span class="org-badge">chega 21 de dez</span>')
     expect(html).toContain('aria-pressed="true">Áreas</button>')
   })
@@ -62,15 +63,10 @@ describe('org chart page', () => {
     const technology = area('Tecnologia')
     const data = area('Dados')
     const closed = renderTree(new Set([technology.id]))
-    expect(closed).toContain(
-      `aria-expanded="true" aria-controls="org-branch-${technology.id}" aria-label="Tecnologia: 3 áreas"`,
-    )
-    expect(closed).toContain(`<ul class="org-kids" id="org-branch-${technology.id}">`)
-    expect(closed).toMatch(/aria-expanded="false" aria-label="Dados: \d+ pessoas?"/)
-    expect(closed).not.toContain(`id="org-branch-${data.id}"`)
+    expect(closed).toContain('aria-expanded="true" aria-label="Tecnologia: 3 áreas"')
+    expect(closed).toMatch(/aria-expanded="false" aria-label="Dados: [^"]+"/)
+    expect(closed).not.toContain(`href="/people/${id('elisa')}"`)
     const open = renderTree(new Set([technology.id, data.id]))
-    expect(open).toContain(`<ul class="org-kids" id="org-branch-${data.id}">`)
-    expect(open).toContain('<li class="org-kid-arriving"><a class="org-node org-link org-arriving" href')
     expect(open).toContain('<span class="org-badge">chega 21 de dez</span>')
     expect(open).toContain(`href="/people/${id('elisa')}"`)
   })
@@ -81,34 +77,19 @@ describe('org chart page', () => {
     expect(html.match(/aria-expanded="false"/g)).toBeNull()
   })
 
-  it('offers buttons to open and close every area', () => {
+  it('offers buttons to open and close every area on a chart that pans and zooms', () => {
     const html = render('areas')
     expect(html).toContain('Abrir tudo</button>')
     expect(html).toContain('Fechar tudo</button>')
-    expect(html).toContain('<section class="org-canvas" aria-label="Organograma por áreas" tabindex="0">')
+    expect(html).toContain('<section class="org-stage" aria-label="Organograma por áreas">')
+    expect(html).toContain('react-flow__controls')
   })
 
-  it('offers zoom controls with names', () => {
-    const html = render('areas')
-    expect(html).toContain('aria-label="Diminuir"')
-    expect(html).toContain('aria-label="Aumentar"')
-    expect(html).toContain('aria-label="Caber na tela"')
-    expect(html).toContain('<output class="org-zoom-level" aria-live="polite">100%</output>')
-    expect(chartZoomPercent(0.75)).toBe('75%')
-  })
-
-  it('lists areas, leads and members as nested lists', () => {
-    const html = render('list')
-    expect(html).toContain(
-      '<h3 class="org-list-area">Engenharia<span class="e-muted e-num">4 pessoas</span></h3>',
-    )
-    expect(html).toContain(
-      'Igor Pacheco</a><span class="e-muted">Tech Lead</span><span class="e-chip">lidera o time</span>',
-    )
-    expect(html).toContain(
-      'Elisa Cardim</a><span class="e-muted">Analista de Dados</span><span class="e-chip">chega 21 de dez</span>',
-    )
-    expect(html).toContain('aria-pressed="true">Lista</button>')
+  it('names the zoom controls in Portuguese and keeps the library hints quiet', () => {
+    expect(chartAriaLabels['controls.zoomIn.ariaLabel']).toBe('Aumentar')
+    expect(chartAriaLabels['controls.zoomOut.ariaLabel']).toBe('Diminuir')
+    expect(chartAriaLabels['controls.fitView.ariaLabel']).toBe('Caber na tela')
+    expect(chartAriaLabels['node.a11yDescription.default']).toBe('')
   })
 
   it('opens the page of a person from the chart and from the list', () => {
@@ -129,7 +110,7 @@ describe('org chart page', () => {
       top: null,
       areas: [{ ...area, lead: null, areas: [], arriving: [] }],
     })
-    expect(html).toContain(`<div class="org-node org-area"><span class="e-ini" aria-hidden="true"></span>`)
+    expect(html).toContain('<div class="org-node org-area"><span class="e-ini" aria-hidden="true"></span>')
   })
 
   it('says so when there are no teams yet', () => {

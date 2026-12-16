@@ -37,41 +37,43 @@
   min-height: 0;
   display: flex;
 }
-
-.org-canvas {
+.org-stage .react-flow {
   flex: 1;
-  min-width: 0;
-  overflow: auto;
-  padding: 28px 20px 96px;
-  background-color: #fbfaf8;
-  background-image: radial-gradient(#e6e2dc 1px, transparent 1px);
-  background-size: 18px 18px;
   cursor: grab;
-  user-select: none;
-  touch-action: pan-x pan-y;
 }
-.org-canvas.is-panning {
+.org-stage .react-flow__pane.dragging {
   cursor: grabbing;
 }
-.org-canvas:focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: -2px;
+.org-stage .react-flow__node {
+  cursor: inherit;
 }
-.org-tree {
-  width: max-content;
-  margin-inline: auto;
+.org-stage .react-flow__edge-path {
+  stroke: #cfcac4;
+  stroke-width: 1;
 }
-.org-tree ul {
-  list-style: none;
-  margin: 0;
-  padding: 0;
+.org-handle.react-flow__handle {
+  width: 1px;
+  height: 1px;
+  min-width: 0;
+  min-height: 0;
+  border: none;
+  background: transparent;
+  pointer-events: none;
+}
+.org-flow-node {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
 }
 .org-node {
   position: relative;
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 10px 12px;
+  padding: 8px 12px;
   background: var(--card);
   border: 1px solid var(--line);
   border-radius: 12px;
@@ -80,9 +82,15 @@
 .org-node-text {
   min-width: 0;
 }
+.org-flow-node > .org-node {
+  width: 100%;
+  height: 60px;
+  flex: none;
+}
 .org-link {
   color: var(--ink);
   text-decoration: none;
+  cursor: pointer;
 }
 .org-link:hover {
   border-color: var(--muted);
@@ -97,78 +105,18 @@
   -webkit-line-clamp: 2;
   overflow: hidden;
   font-weight: 540;
-  font-size: 13px;
-  line-height: 1.3;
+  font-size: 12.5px;
+  line-height: 1.25;
   overflow-wrap: anywhere;
 }
 .org-node small {
   display: block;
+  margin-top: 1px;
   color: var(--muted);
   font-size: 11.5px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-.org-top {
-  display: flex;
-  justify-content: center;
-  position: relative;
-  padding-bottom: 22px;
-}
-.org-top::after {
-  content: "";
-  position: absolute;
-  left: 50%;
-  bottom: 0;
-  height: 22px;
-  border-left: 1px solid #cfcac4;
-}
-.org-top .org-node {
-  width: 232px;
-}
-.org-cols {
-  display: flex;
-  align-items: flex-start;
-  justify-content: center;
-}
-.org-col {
-  position: relative;
-  flex: none;
-  padding: 16px 12px 0;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 6px;
-}
-.org-col > .org-node {
-  width: 220px;
-}
-.org-cols-linked .org-col::before,
-.org-cols-linked .org-col::after {
-  content: "";
-  position: absolute;
-  top: 0;
-  border-top: 1px solid #cfcac4;
-}
-.org-cols-linked .org-col::before {
-  left: 0;
-  width: 122px;
-}
-.org-cols-linked .org-col::after {
-  left: 122px;
-  right: 0;
-}
-.org-cols-linked .org-col:first-child::before,
-.org-cols-linked .org-col:last-child::after {
-  border-top: none;
-}
-.org-cols-linked .org-col > .org-node::before {
-  content: "";
-  position: absolute;
-  left: 50%;
-  top: -17px;
-  height: 16px;
-  border-left: 1px solid #cfcac4;
 }
 .org-area {
   background: var(--ink);
@@ -196,7 +144,7 @@
   align-items: center;
   gap: 5px;
   height: 24px;
-  margin-left: 8px;
+  margin-left: 12px;
   padding: 0 9px 0 7px;
   border: 1px solid var(--line);
   border-radius: 999px;
@@ -223,59 +171,6 @@
 .org-toggle[aria-expanded="true"] svg {
   transform: rotate(90deg);
 }
-.org-tree .org-kids {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 8px;
-  margin-left: 20px;
-  padding-left: 14px;
-}
-.org-kids > li {
-  --org-joint: 25px;
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 6px;
-}
-.org-kids > li::before {
-  content: "";
-  position: absolute;
-  left: -14px;
-  top: -8px;
-  bottom: 0;
-  border-left: 1px solid #cfcac4;
-}
-.org-kids > li:first-child::before {
-  top: -6px;
-}
-.org-kids > li:last-child::before {
-  bottom: auto;
-  height: calc(8px + var(--org-joint));
-}
-.org-kids > li:first-child:last-child::before {
-  height: calc(6px + var(--org-joint));
-}
-.org-kids > li::after {
-  content: "";
-  position: absolute;
-  left: -14px;
-  top: var(--org-joint);
-  width: 14px;
-  border-top: 1px solid #cfcac4;
-}
-.org-kids > li.org-kid-arriving {
-  --org-joint: 37px;
-  padding-top: 12px;
-}
-.org-kids .org-node {
-  width: 212px;
-  gap: 9px;
-}
-.org-kids .org-node b {
-  font-size: 12px;
-}
 .org-badge {
   position: absolute;
   left: 10px;
@@ -294,17 +189,8 @@
 .org-node.is-dim {
   opacity: 0.35;
 }
-.org-tools {
-  position: absolute;
-  right: 20px;
-  bottom: 20px;
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 8px;
-}
 .org-branch-tools,
-.org-zoom {
+.org-stage .org-zoom {
   display: flex;
   align-items: center;
   gap: 2px;
@@ -315,8 +201,14 @@
   border-radius: 10px;
   box-shadow: 0 6px 18px rgb(28 29 34 / 0.08);
 }
+.org-tools.react-flow__panel {
+  margin: 16px;
+}
+.org-stage .org-zoom.react-flow__panel {
+  margin: 16px;
+}
 .org-branch-tools button,
-.org-zoom button {
+.org-stage .org-zoom .react-flow__controls-button {
   height: 32px;
   display: inline-flex;
   align-items: center;
@@ -333,21 +225,26 @@
 .org-branch-tools button {
   padding: 0 10px;
 }
-.org-zoom button {
+.org-stage .org-zoom .react-flow__controls-button {
   width: 32px;
-  font-size: 15px;
+  padding: 0;
 }
-.org-zoom button:disabled {
+.org-stage .org-zoom .react-flow__controls-button svg {
+  max-width: 12px;
+  max-height: 12px;
+  fill: currentColor;
+}
+.org-stage .org-zoom .react-flow__controls-button:disabled {
   color: var(--faint);
   cursor: default;
 }
 .org-branch-tools button:focus-visible,
-.org-zoom button:focus-visible {
+.org-stage .org-zoom .react-flow__controls-button:focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: 1px;
 }
 .org-branch-tools button:hover,
-.org-zoom button:hover:not(:disabled) {
+.org-stage .org-zoom .react-flow__controls-button:hover:not(:disabled) {
   background: var(--line-2);
 }
 .org-zoom-level {
@@ -357,12 +254,9 @@
   font-variant-numeric: tabular-nums;
   color: var(--ink-2);
 }
-@media (max-width: 640px) {
-  .org-tools {
-    left: 12px;
-    right: 12px;
-    bottom: 12px;
-  }
+.org-stage .react-flow__attribution {
+  background: transparent;
+  font-size: 9px;
 }
 .org-list ul {
   list-style: none;
