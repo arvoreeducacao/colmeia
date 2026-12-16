@@ -103,6 +103,7 @@ export type RecruitingClient = {
   addChallenge(input: ChallengeInput): Promise<Challenge>
   archiveChallenge(challengeId: string): Promise<void>
   getCodingAttempts(trialId: string): Promise<CodingAttempt[]>
+  getCodingRecording(sessionId: string): Promise<string>
   reviewCodingAttempt(sessionId: string, review: CodingReviewInput): Promise<CodingReviews>
   decideCodingAttempt(sessionId: string, decision: CodingDecision): Promise<CodingDecisionResult>
   listLiveAttempts(): Promise<LiveAttempt[]>
@@ -256,6 +257,15 @@ export function createHttpRecruitingClient(
     archiveChallenge: (challengeId) => send(`/coding/challenges/${id(challengeId)}`, undefined, 'DELETE'),
     getCodingAttempts: async (trialId) =>
       (await read(`/coding/trials/${id(trialId)}`, codingAttemptsSchema)).attempts,
+    getCodingRecording: async (sessionId) => {
+      const path = `${basePath}/coding/sessions/${id(sessionId)}/recording`
+      const response = await fetcher(path, {
+        credentials: 'same-origin',
+        headers: { accept: 'application/x-asciicast' },
+      })
+      if (!response.ok) throw new ApiError(response.status, path)
+      return response.text()
+    },
     reviewCodingAttempt: (sessionId, review) =>
       write(`/coding/sessions/${id(sessionId)}/review`, codingReviewsSchema, review, 'PUT'),
     decideCodingAttempt: (sessionId, decision) =>

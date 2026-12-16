@@ -614,6 +614,16 @@ export const codingDecisionResultSchema = z.object({
   decidedAt: z.iso.datetime({ offset: true }).nullable(),
 })
 export type CodingDecisionResult = z.infer<typeof codingDecisionResultSchema>
+export const codingPasteSchema = z.object({
+  kind: z.literal('paste'),
+  data: z.object({
+    source: z.enum(['editor', 'terminal']),
+    path: z.string().nullable().default(null),
+    chars: count,
+  }),
+  createdAt: z.iso.datetime({ offset: true }),
+})
+export type CodingPaste = z.infer<typeof codingPasteSchema>
 export const codingAttemptSchema = z.object({
   id: z.uuid(),
   status: z.enum(codingAttemptStatuses),
@@ -631,6 +641,8 @@ export const codingAttemptSchema = z.object({
   evaluation: codingEvaluationSchema.nullable(),
   diff: z.string().nullable(),
   aiCalls: z.array(codingAiCallSchema),
+  hasRecording: z.boolean().default(false),
+  pastes: z.array(codingPasteSchema).default([]),
   traps: z.array(codingTrapSchema).default([]),
   reviews: z.array(codingReviewSchema).default([]),
   reviewerScore: score.nullable().default(null),

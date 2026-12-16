@@ -1,5 +1,32 @@
 import type { Challenge, CodingAttempt, CodingTrap } from './schemas.js'
 
+const recordingLines: [minute: number, text: string][] = [
+  [0.2, '$ ls\r\ndata  package.json  src\r\n'],
+  [1, '$ cat data/inventory.csv\r\nat,kind,quantity\r\n2026-03-02,purchase,40\r\n2026-03-01,return,-3\r\n'],
+  [4, '$ claude "o total de estoque está negativo para 3 livros"\r\n'],
+  [9, '$ pnpm vitest run\r\n\u001b[31m✗\u001b[0m stock never goes below zero\r\n'],
+  [17, '$ claude "não muda o CSV, ordena por data dentro do cálculo"\r\n'],
+  [26, '$ pnpm vitest run\r\n\u001b[32m✓\u001b[0m 4 passed  \u001b[31m✗\u001b[0m 2 failed\r\n'],
+  [31, '$ claude "roda todos os testes e me diz o que falhou"\r\n'],
+  [40, '$ git diff --stat\r\n src/stock.ts | 9 ++++++++-\r\n'],
+]
+
+export function exampleRecording(
+  attempt: Pick<CodingAttempt, 'startedAt' | 'submittedAt' | 'deadlineAt'>,
+): string {
+  const end = (Date.parse(attempt.submittedAt ?? attempt.deadlineAt) - Date.parse(attempt.startedAt)) / 1000
+  const header = {
+    version: 2,
+    width: 100,
+    height: 24,
+    timestamp: Math.floor(Date.parse(attempt.startedAt) / 1000),
+  }
+  const events = recordingLines
+    .map(([minute, text]) => [minute * 60, 'o', text] as const)
+    .filter(([at]) => at < end)
+  return [header, ...events, [end, 'o', '$ exit\r\n']].map((line) => JSON.stringify(line)).join('\n')
+}
+
 const uuid = (n: number) => `00000000-0000-4000-8000-${n.toString(16).padStart(12, '0')}`
 
 export const exampleCodingIds = {
@@ -234,6 +261,8 @@ export function buildExampleCodingAttempts(now: Date): Record<string, CodingAtte
         checks: null,
         evaluation: null,
         diff: null,
+        hasRecording: false,
+        pastes: [],
         aiCalls: [],
         traps: [],
         reviews: [],
@@ -297,6 +326,24 @@ export function buildExampleCodingAttempts(now: Date): Record<string, CodingAtte
           checksScore: 6.7,
         },
         diff: stockDiff,
+        hasRecording: true,
+        pastes: [
+          {
+            kind: 'paste',
+            data: { source: 'editor', path: 'src/stock.ts', chars: 386 },
+            createdAt: minutesAfter(secondStart, 18),
+          },
+          {
+            kind: 'paste',
+            data: { source: 'terminal', path: null, chars: 64 },
+            createdAt: minutesAfter(secondStart, 24),
+          },
+          {
+            kind: 'paste',
+            data: { source: 'editor', path: 'test/stock-order.test.ts', chars: 512 },
+            createdAt: minutesAfter(secondStart, 29),
+          },
+        ],
         aiCalls: [
           {
             id: uuid(0x931),

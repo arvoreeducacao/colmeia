@@ -2,6 +2,7 @@ import { ApiError } from '../../../api/fetch-json.js'
 import { fixtureSession } from '../../../session/fixture-session.js'
 import { ChallengeImportError, type RecruitingClient } from './client.js'
 import { buildExampleData, type ExampleData, examplePeople } from './example-data.js'
+import { exampleRecording } from './example-coding.js'
 import type { ExampleLiveSession } from './example-live.js'
 import {
   type Application,
@@ -636,6 +637,13 @@ export function createMockRecruitingClient(
       const found = data.codingAttempts[trialId]
       if (!found) throw new ApiError(404, `/coding/trials/${trialId}`)
       return clone(found)
+    },
+    async getCodingRecording(sessionId) {
+      const found = Object.values(data.codingAttempts)
+        .flat()
+        .find((attempt) => attempt.id === sessionId)
+      if (!found?.hasRecording) throw new ApiError(404, `/coding/sessions/${sessionId}/recording`)
+      return exampleRecording(found)
     },
     async reviewCodingAttempt(sessionId, review) {
       const path = `/coding/sessions/${sessionId}/review`

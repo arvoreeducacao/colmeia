@@ -29,6 +29,7 @@ import {
   parseDiff,
   usedMinutes,
 } from './coding.js'
+import { RecordingSection } from './coding-recording.js'
 import { CodingReviewForm, canReview, OtherReviews } from './coding-review.js'
 import { formatCriterionScore, formatScore } from './format.js'
 import { isOpenAttempt, liveRoomPath } from './live.js'
@@ -272,7 +273,7 @@ function SideList({ title, items }: { title: string; items: readonly string[] })
 }
 
 export type ReviewAccess = {
-  client: Pick<RecruitingClient, 'reviewCodingAttempt' | 'decideCodingAttempt'>
+  client: Pick<RecruitingClient, 'reviewCodingAttempt' | 'decideCodingAttempt' | 'getCodingRecording'>
   viewerId: string
 }
 
@@ -433,6 +434,9 @@ export function CodingAttemptsView({
               </p>
             ) : null}
             <Stats attempt={tab.attempt} now={now} />
+            {review && tab.attempt.hasRecording ? (
+              <RecordingSection key={`recording-${tab.attempt.id}`} attempt={tab.attempt} client={review.client} />
+            ) : null}
             <Changes attempt={tab.attempt} />
             <Requests attempt={tab.attempt} />
             {review && canReview(tab.attempt) ? (
