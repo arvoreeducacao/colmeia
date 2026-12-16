@@ -1,5 +1,5 @@
 import { Briefcase, Hand, Plus, WarningCircle } from '@phosphor-icons/react'
-import { useCallback, useId, useMemo, useState } from 'react'
+import { useCallback, useEffect, useId, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { interpolate, plural } from '../../i18n/format.js'
 import { PageHeader } from '../../shell/page-header.js'
@@ -462,13 +462,37 @@ export function OpeningsView({
   )
 }
 
+const listRefreshMs = 5_000
+
 export function OpeningsPage() {
   const { client } = useRecruiting()
   const [params, setParams] = useSearchParams()
   const status = parseStatus(params.get('status'))
   const [team, setTeam] = useState<string | null>(null)
   const load = useCallback(() => client.listOpenings(status), [client, status])
-  const { state, reload } = useLoader(load)
+  const { state, reload, replace } = useLoader(load)
+  const ready = state.status === 'ready'
+
+  useEffect(() => {
+    if (!ready) return
+    let alive = true
+    const refresh = () => {
+      if (document.visibilityState !== 'visible') return
+      load().then(
+        (list) => {
+          if (alive) replace(list)
+        },
+        () => {},
+      )
+    }
+    const id = setInterval(refresh, listRefreshMs)
+    document.addEventListener('visibilitychange', refresh)
+    return () => {
+      alive = false
+      clearInterval(id)
+      document.removeEventListener('visibilitychange', refresh)
+    }
+  }, [load, ready, replace])
 
   const changeStatus = (next: OpeningStatus) => {
     setTeam(null)

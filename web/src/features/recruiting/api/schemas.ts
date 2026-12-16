@@ -127,6 +127,8 @@ export const activitySchema = z.object({
   summary: z.string().min(1),
   at: z.iso.datetime(),
   undoable: z.boolean(),
+  applicationId: z.uuid().nullable().default(null),
+  clipped: z.boolean().default(false),
 })
 export type Activity = z.infer<typeof activitySchema>
 

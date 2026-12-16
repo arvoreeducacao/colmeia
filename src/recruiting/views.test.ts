@@ -7,8 +7,18 @@ import {
 } from '../../web/src/features/recruiting/api/schemas.js'
 import { people } from '../core/fixtures.js'
 import { testDatabaseUrl } from '../db/test-database.js'
+import { SUMMARY_MAX, shorten } from './context.js'
 import { candidate, createHarness, type Harness } from './test-harness.js'
 import { decisionId } from './views.js'
+
+describe('shorten', () => {
+  it('keeps short text and cuts long text at a word with an ellipsis', () => {
+    expect(shorten('Rui: Triagem', SUMMARY_MAX)).toBe('Rui: Triagem')
+    expect(shorten('Não há evidência de vendas, nem de rotina comercial.', 30)).toBe(
+      'Não há evidência de vendas…',
+    )
+  })
+})
 
 describe('decision ids', () => {
   it('are stable uuids per decision', () => {
@@ -119,7 +129,12 @@ describe.skipIf(!testDatabaseUrl)('the funnel screens client against the API', (
     expect(page.exits).toEqual({ total: 1, withFeedback: 0, feedbackWaiting: 1 })
     expect(page.decisions.map((d) => d.title)).toEqual(['Mandar 1 devolutiva de reprovação'])
     const filtered = page.activity.find((a) => a.kind === 'filter')
-    expect(filtered).toMatchObject({ undoable: true, summary: expect.stringContaining('Rui: Triagem') })
+    expect(filtered).toMatchObject({
+      undoable: true,
+      summary: expect.stringContaining('Rui: Triagem'),
+      applicationId: ids.rui,
+    })
+    expect(page.stages.find((s) => s.id === 'screening')?.count).toBe(0)
     expect((await detail(people.manager)).activity.find((a) => a.id === filtered?.id)?.undoable).toBe(false)
     expect((await h.call(people.manager, 'POST', `/activities/${filtered?.id}/undo`)).status).toBe(403)
     const undone = await h.call(people.peopleTeam, 'POST', `/activities/${filtered?.id}/undo`)

@@ -33,7 +33,7 @@ import { useLoader } from './use-loader.js'
 
 const text = messages.opening
 
-const refreshMs = 20_000
+const refreshMs = 3_000
 const workingRefreshMs = 2_000
 
 export function firstName(name: string): string {
@@ -205,12 +205,14 @@ export function changedStages(before: OpeningDetail, after: OpeningDetail): stri
 }
 
 function RailEvent({
+  openingId,
   activity,
   now,
   fresh,
   busy,
   onUndo,
 }: {
+  openingId: string
   activity: Activity
   now: Date
   fresh: boolean
@@ -224,6 +226,15 @@ function RailEvent({
       </time>
       <div className="rc-ev-text">
         <p>{activity.summary}</p>
+        {activity.clipped && activity.applicationId ? (
+          <Link
+            className="rc-undo"
+            to={`/openings/${openingId}/applications/${activity.applicationId}`}
+            aria-label={interpolate(text.rail.readAllLabel, { summary: activity.summary })}
+          >
+            {text.rail.readAll}
+          </Link>
+        ) : null}
         {activity.undoable ? (
           <button
             type="button"
@@ -373,6 +384,7 @@ export function AgentRail({
                 ) : (
                   <RailEvent
                     key={item.activity.id}
+                    openingId={opening.id}
                     activity={item.activity}
                     now={now}
                     fresh={fresh.includes(item.activity.id)}
@@ -590,23 +602,25 @@ export function OpeningPage() {
   const working = state.status === 'ready' && isWorking(state.data)
 
   useEffect(() => {
-    const id = setInterval(
-      () => {
-        const before = current.current
-        if (!before || !quiet.current || document.visibilityState !== 'visible') return
-        client.getOpening(openingId).then(
-          (after) => {
-            if (current.current !== before) return
-            setFresh(freshActivity(before, after))
-            setChanged(changedStages(before, after))
-            replace(after)
-          },
-          () => {},
-        )
-      },
-      working ? workingRefreshMs : refreshMs,
-    )
-    return () => clearInterval(id)
+    const refresh = () => {
+      const before = current.current
+      if (!before || !quiet.current || document.visibilityState !== 'visible') return
+      client.getOpening(openingId).then(
+        (after) => {
+          if (current.current !== before) return
+          setFresh(freshActivity(before, after))
+          setChanged(changedStages(before, after))
+          replace(after)
+        },
+        () => {},
+      )
+    }
+    const id = setInterval(refresh, working ? workingRefreshMs : refreshMs)
+    document.addEventListener('visibilitychange', refresh)
+    return () => {
+      clearInterval(id)
+      document.removeEventListener('visibilitychange', refresh)
+    }
   }, [client, openingId, replace, working])
 
   useEffect(() => {

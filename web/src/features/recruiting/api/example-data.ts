@@ -276,6 +276,8 @@ export function buildExampleData(now: Date): ExampleData {
         summary: 'Ligou para Igor Ramos · 8,0',
         at: minutesAgo(now, 12),
         undoable: false,
+        applicationId: null,
+        clipped: false,
       },
       {
         id: uuid(0x502),
@@ -283,6 +285,8 @@ export function buildExampleData(now: Date): ExampleData {
         summary: 'Marcou Marina com o Pedro, qua 10h',
         at: minutesAgo(now, 40),
         undoable: false,
+        applicationId: null,
+        clipped: false,
       },
       {
         id: uuid(0x503),
@@ -290,6 +294,8 @@ export function buildExampleData(now: Date): ExampleData {
         summary: 'Tirou 4 que moram fora do Rio',
         at: minutesAgo(now, 65),
         undoable: true,
+        applicationId: null,
+        clipped: false,
       },
       {
         id: uuid(0x504),
@@ -297,6 +303,8 @@ export function buildExampleData(now: Date): ExampleData {
         summary: 'Achou 9 SDRs no LinkedIn e convidou 6',
         at: minutesAgo(now, 26 * 60),
         undoable: false,
+        applicationId: null,
+        clipped: false,
       },
     ],
     requests: [

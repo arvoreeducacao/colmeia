@@ -125,6 +125,21 @@ describe('opening page', () => {
     expect(today.length + earlier.length).toBe(opening.activity.length)
   })
 
+  it('links a cut line to the candidate page so the whole reason can be read', () => {
+    const [first, ...rest] = opening.activity
+    if (!first) throw new Error('example activity missing')
+    const cut = {
+      ...first,
+      summary: 'Rui: Não há evidência de vendas…',
+      clipped: true,
+      applicationId: exampleIds.igorApplication,
+    }
+    const html = render({ ...opening, activity: [cut, ...rest] })
+    expect(html).toContain(`href="/openings/${opening.id}/applications/${exampleIds.igorApplication}"`)
+    expect(html).toContain('aria-label="Ler tudo na candidatura: Rui: Não há evidência de vendas…"')
+    expect(render().match(/Ler tudo/g)).toBeNull()
+  })
+
   it('shows calm empty states and an alert when an action fails', () => {
     const html = render({ ...opening, decisions: [], activity: [], requests: [] }, true)
     expect(html).toContain('Nada esperando você nesta vaga.')

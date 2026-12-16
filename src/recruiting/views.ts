@@ -4,7 +4,7 @@ import type { Viewer } from '../core/types.js'
 import { canAct, isPeopleTeam } from '../flows/policy.js'
 import { recruitingTemplate } from '../flows/recruiting.js'
 import type { Stage, StepOwner } from '../flows/types.js'
-import { firstName, RecruitingError, viewerReader } from './context.js'
+import { firstName, RecruitingError, SUMMARY_MAX, shorten, viewerReader } from './context.js'
 import { isUndoable } from './funnel.js'
 import type { OpeningRequest } from './requests.js'
 import type { RecruitingServices } from './services.js'
@@ -74,6 +74,11 @@ function reachedPerStage(opening: Opening, counts: StageCount[]): number[] {
       .reduce((sum, c) => sum + c.count, 0),
   )
 }
+
+const inStage = (counts: StageCount[], stage: string) =>
+  counts
+    .filter((c) => c.stage === stage && (c.status === 'active' || c.status === 'hired'))
+    .reduce((sum, c) => sum + c.count, 0)
 
 const activeAt = (counts: StageCount[], stage: string) =>
   counts.filter((c) => c.stage === stage && c.status === 'active').reduce((sum, c) => sum + c.count, 0)
@@ -375,12 +380,12 @@ export class RecruitingViews {
           name: application.candidate.name,
         })),
       },
-      stages: opening.stages.map((stage, index) => {
+      stages: opening.stages.map((stage) => {
         const active = activeAt(stageCounts, stage.key)
         return {
           id: stage.key,
           name: stage.name,
-          count: reached[index] ?? 0,
+          count: inStage(stageCounts, stage.key),
           actor: this.actorOf(stage, manager, partner),
           now: { highlight: active > 0 ? `${active} agora` : null, detail: null, active },
           passRule: this.passRuleOf(stage, manager, partner),
@@ -401,12 +406,15 @@ export class RecruitingViews {
         .filter((event) => event.type !== 'applied')
         .map((event) => {
           const application = byId.get(event.applicationId)
+          const cut = event.summary.length >= SUMMARY_MAX && !event.summary.endsWith('…')
+          const summary = cut ? shorten(`${event.summary}…`, SUMMARY_MAX) : event.summary
+          const clipped = summary.endsWith('…')
           return {
             id: event.id,
             kind: activityKind(event),
-            summary: application
-              ? `${firstName(application.candidate.name)}: ${event.summary}`
-              : event.summary,
+            summary: application ? `${firstName(application.candidate.name)}: ${summary}` : summary,
+            applicationId: application ? application.id : null,
+            clipped,
             at: event.occurredAt,
             undoable: application !== undefined && isPeopleTeam(viewer) && isUndoable(event, application),
           }

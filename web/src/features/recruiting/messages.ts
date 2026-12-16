@@ -204,6 +204,8 @@ export const messages = {
       retry: 'Tentar de novo',
       retryLabel: 'Tentar de novo: {text}',
       someone: 'Alguém',
+      readAll: 'Ler tudo',
+      readAllLabel: 'Ler tudo na candidatura: {summary}',
       actionsToday: { zero: 'nenhuma ação hoje', one: '1 ação hoje', other: '{count} ações hoje' },
       work: {
         source: {
