@@ -6,68 +6,51 @@ The people team publishes the careers pages and the candidate messages by sendin
 
 `POST /api/careers/pages/:page/versions` with the file as the body and `Content-Type: application/zip` (or `application/x-zip-compressed`). Only `people_team` and `admin` can send it. `:page` is one of `careers`, `opening`, `feedback`, `offer`, `invite`.
 
-The answer is `201` with `{ version, removed, files: { used, ignored } }`. `removed` lists what the cleanup took out of the page (see below). `files.used` lists the files that went into the version; `files.ignored` lists the files the page does not use and the files the system adds (`__MACOSX/`, `.DS_Store`).
+The answer is `201` with `{ version, removed, files: { used, ignored } }`. `removed` lists what the cleanup took out of the page (see below). `files.used` lists the files that went into the version; `files.ignored` lists every other file, including the ones the system adds (`__MACOSX/`, `.DS_Store`).
 
 A JSON body (`{ html, css }`) keeps working on the same route, so a connector can send a page without a package.
 
 ## The format
 
+The package follows the page format in `docs/careers-pages.md`, the same one the MCP tool `save_careers_page_version` takes:
+
 ```
-index.html        required, the page
-styles.css        optional, any number of .css files, in any folder
-img/logo.png      optional, images and fonts the page points to
+index.html        required, the body of the page
+styles.css        every style of the page
 ```
 
-- `index.html` is required at the root of the package. A package with a single folder at the root (`site/index.html`, `site/img/...`) also works: that folder is the root.
-- `index.html` may be a whole document (`<!doctype html><html><head>...<body>`) or only the body. Only what is inside `<body>` becomes the page; `<head>`, `<title>` and `<meta>` are dropped.
-- CSS: every `.css` file of the package goes into the page, first the ones `index.html` links with `<link rel="stylesheet" href="...">`, in that order, then the others in alphabetical order, then the `<style>` blocks of `index.html`.
-- Images and fonts: `src` and `srcset` in `index.html` and `url(...)` in the CSS may point to files in the package with a relative path (`img/logo.png`, `../img/bg.png` from a CSS file). The file goes inside the version as a `data:` address, so the page has no file outside the version.
-- Addresses that start with `https://` stay as they are. Template fields (`{{logoUrl}}`) stay as they are.
+- `index.html` is required at the root of the package. A package with a single folder at the root (`site/index.html`, `site/styles.css`) also works: that folder is the root. The names are read without case (`Index.html` works).
+- `index.html` holds only the body of the page. If it is a whole document (`<!doctype html><html><head>...<body>`), only what is inside `<body>` becomes the page; `<head>`, `<title>` and `<meta>` are dropped.
+- `styles.css` holds every style. A package without it saves a page without styles.
+- Every other file is ignored and listed in `files.ignored`: images, fonts, scripts, other `.css` and `.html` files. Images and fonts come from an `https://` address or a `data:` URI written in the page, as in every version.
 - Text files are UTF-8.
-
-### Allowed files
-
-| Type   | Extensions                                       |
-| ------ | ------------------------------------------------ |
-| Page   | `index.html` (one)                               |
-| Styles | `.css`                                           |
-| Images | `.png`, `.jpg`, `.jpeg`, `.gif`, `.webp`, `.svg` |
-| Fonts  | `.woff2`, `.woff`                                |
-
-The content of each image and font must match its extension (a `.png` must be a PNG).
 
 ### Limits
 
-| What                          | Limit  |
-| ----------------------------- | ------ |
-| The `.zip` file               | 2 MB   |
-| Files in the package          | 40     |
-| `index.html`                  | 200 KB |
-| All `.css` files together     | 100 KB |
-| Each image or font            | 512 KB |
-| All images and fonts together | 1.5 MB |
+The limits are the ones of every version, so a version from a package can be changed again through the JSON route, the quick edit and the MCP tool.
+
+| What         | Limit              |
+| ------------ | ------------------ |
+| The `.zip`   | 400 KB             |
+| `index.html` | 200,000 characters |
+| `styles.css` | 100,000 characters |
 
 ## What is refused, and why
 
 A refused package creates no version. The answer is `422` with `{ error: 'invalid_bundle', reason, files }`, where `files` names the files at fault.
 
-| `reason`                       | Why                                                                                                                                                                                                                            |
-| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `too_large`                    | The `.zip` is over 2 MB.                                                                                                                                                                                                       |
-| `not_zip`                      | The file is not a zip, or a file inside it is damaged or larger than the zip says.                                                                                                                                             |
-| `encrypted`                    | The zip has a password.                                                                                                                                                                                                        |
-| `unsupported`                  | The zip uses a compression other than deflate or stored, or is a ZIP64 file.                                                                                                                                                   |
-| `unsafe_path`                  | A path leaves the package (`../`, `/`, `C:`, `\`) or a file is a symbolic link.                                                                                                                                                |
-| `duplicate`                    | Two files have the same path.                                                                                                                                                                                                  |
-| `too_many_files`               | More than 40 files.                                                                                                                                                                                                            |
-| `missing_index`                | There is no `index.html` at the root.                                                                                                                                                                                          |
-| `file_type`                    | A file is not in the allowed list: scripts (`.js`), other pages (`.html`), data, video and any other type. Scripts never run on Enxame pages, so the package is refused instead of shipping a page that silently does nothing. |
-| `file_too_large`               | `index.html`, the CSS or an image or font is over its limit.                                                                                                                                                                   |
-| `assets_too_large`             | Images and fonts together are over 1.5 MB.                                                                                                                                                                                     |
-| `wrong_content`                | An image or font does not match its extension.                                                                                                                                                                                 |
-| `encoding`                     | `index.html` or a `.css` file is not UTF-8.                                                                                                                                                                                    |
-| `missing_file`                 | The page points to a file that is not in the package.                                                                                                                                                                          |
-| `template_syntax` (as `error`) | A `{{#list}}` is not closed with `{{/list}}`.                                                                                                                                                                                  |
+| `reason`                       | Why                                                                                |
+| ------------------------------ | ---------------------------------------------------------------------------------- |
+| `too_large`                    | The `.zip` is over 400 KB (`413`).                                                 |
+| `not_zip`                      | The file is not a zip, or a file inside it is damaged or larger than the zip says. |
+| `encrypted`                    | The zip has a password.                                                            |
+| `unsupported`                  | The zip uses a compression other than deflate or stored, or is a ZIP64 file.       |
+| `unsafe_path`                  | A path leaves the package (`../`, `/`, `C:`, `\`) or a file is a symbolic link.    |
+| `duplicate`                    | Two files have the same path.                                                      |
+| `missing_index`                | There is no `index.html` at the root.                                              |
+| `file_too_large`               | `index.html` or `styles.css` is over its limit.                                    |
+| `encoding`                     | `index.html` or `styles.css` is not UTF-8.                                         |
+| `template_syntax` (as `error`) | A `{{#list}}` is not closed with `{{/list}}`.                                      |
 
 ## What the cleanup takes out
 
@@ -87,4 +70,4 @@ Use `{{field}}` for a value and `{{#list}}...{{/list}}` to repeat a list. The pr
 | `offer`    | `company`, `candidateName`, `openingTitle`, `pay`, `contract`, `startDate`                                                                                                          |
 | `invite`   | `company`, `candidateName`, `openingTitle`, `when`, `where`, `interviewer`                                                                                                          |
 
-`feedback`, `offer` and `invite` are e-mails. Many e-mail apps hide images that come inside the message, so prefer `https://` images there.
+`feedback`, `offer` and `invite` are e-mails. Many e-mail apps hide images that come inside the message as `data:` URIs, so use `https://` images there.

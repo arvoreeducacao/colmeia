@@ -13,92 +13,69 @@ async function rejection(files: ZipFile[] | Uint8Array): Promise<{ code: string;
   return { code: bundleError.code, files: bundleError.files }
 }
 
-const pngUri = `data:image/png;base64,${Buffer.from(pngBytes).toString('base64')}`
-
-const page = `<!doctype html>
-<html lang="pt-BR">
-<head>
-  <meta charset="utf-8">
-  <title>Vagas</title>
-  <link rel="stylesheet" href="css/site.css">
-  <style>.hero { color: #222; }</style>
-</head>
-<body>
-  <section class="hero"><img src="img/logo.png" alt="Logo"><h1>{{headline}}</h1></section>
-  <img src="{{logoUrl}}" alt=""><img src="https://example.com/a.png" alt="">
-</body>
-</html>`
-
 describe('page bundle', () => {
-  it('turns a folder with index.html, css and images into one template with the files inside', async () => {
+  it('reads index.html and styles.css at the root, as the format says', async () => {
     const bundle = await read([
-      { name: 'index.html', data: page },
-      { name: 'css/site.css', data: 'body { background: url("../img/bg.png"); }' },
-      { name: 'css/extra.css', data: '.extra { margin: 0; }' },
-      { name: 'img/logo.png', data: pngBytes, stored: true },
-      { name: 'img/bg.png', data: pngBytes },
-      { name: 'img/unused.png', data: pngBytes },
+      { name: 'index.html', data: '<section class="hero"><h1>{{headline}}</h1></section>\n' },
+      { name: 'styles.css', data: '.hero { color: #222; }\n', stored: true },
     ])
-    expect(bundle.source.html).toMatch(/^<section class="hero">/)
-    expect(bundle.source.html).not.toContain('<head')
-    expect(bundle.source.html).not.toContain('<link')
-    expect(bundle.source.html).toContain(`<img src="${pngUri}" alt="Logo">`)
-    expect(bundle.source.html).toContain('<img src="{{logoUrl}}" alt="">')
-    expect(bundle.source.html).toContain('src="https://example.com/a.png"')
-    expect(bundle.source.css).toBe(
-      `body { background: url("${pngUri}"); }\n\n.extra { margin: 0; }\n\n.hero { color: #222; }`,
-    )
-    expect(bundle.files.used).toEqual([
-      'index.html',
-      'css/site.css',
-      'css/extra.css',
-      'img/logo.png',
-      'img/bg.png',
-    ])
-    expect(bundle.files.ignored).toEqual(['img/unused.png'])
+    expect(bundle.source).toEqual({
+      html: '<section class="hero"><h1>{{headline}}</h1></section>',
+      css: '.hero { color: #222; }',
+    })
+    expect(bundle.files).toEqual({ used: ['index.html', 'styles.css'], ignored: [] })
   })
 
-  it('accepts a fragment, a single wrapping folder and the files the system adds', async () => {
+  it('ignores every other file and names it, so images and scripts never enter the page', async () => {
+    const bundle = await read([
+      { name: 'index.html', data: '<img src="img/logo.png" alt="Logo">' },
+      { name: 'styles.css', data: 'p { margin: 0; }' },
+      { name: 'img/logo.png', data: pngBytes },
+      { name: 'app.js', data: 'alert(1)' },
+      { name: 'css/extra.css', data: '.extra { margin: 0; }' },
+    ])
+    expect(bundle.source).toEqual({ html: '<img src="img/logo.png" alt="Logo">', css: 'p { margin: 0; }' })
+    expect(bundle.files.ignored).toEqual(['img/logo.png', 'app.js', 'css/extra.css'])
+  })
+
+  it('accepts a page without styles.css, a single wrapping folder and the files the system adds', async () => {
     const bundle = await read([
       { name: 'site/', data: '' },
       { name: 'site/index.html', data: '<p>Oi, {{candidateName}}.</p>' },
-      { name: 'site/styles.css', data: 'p { margin: 0; }' },
       { name: '__MACOSX/site/._index.html', data: 'x' },
       { name: 'site/.DS_Store', data: 'x' },
     ])
-    expect(bundle.source).toEqual({ html: '<p>Oi, {{candidateName}}.</p>', css: 'p { margin: 0; }' })
-    expect(bundle.files.used).toEqual(['index.html', 'styles.css'])
-    expect(bundle.files.ignored).toEqual(['__MACOSX/site/._index.html', 'site/.DS_Store'])
+    expect(bundle.source).toEqual({ html: '<p>Oi, {{candidateName}}.</p>', css: '' })
+    expect(bundle.files).toEqual({
+      used: ['index.html'],
+      ignored: ['__MACOSX/site/._index.html', 'site/.DS_Store'],
+    })
   })
 
-  it('inlines srcset candidates and keeps their descriptors', async () => {
+  it('keeps only the body when index.html is a whole document', async () => {
     const bundle = await read([
       {
-        name: 'index.html',
-        data: '<picture><source srcset="a.png 1x, b.png 2x"><img src="a.png" alt=""></picture>',
+        name: 'Index.html',
+        data: '<!doctype html><html><head><title>Vagas</title></head><body>\n<p>x</p>\n</body></html>',
       },
-      { name: 'a.png', data: pngBytes },
-      { name: 'b.png', data: pngBytes },
+      { name: 'Styles.css', data: 'p {}' },
     ])
-    expect(bundle.source.html).toContain(`srcset="${pngUri} 1x, ${pngUri} 2x"`)
+    expect(bundle.source).toEqual({ html: '<p>x</p>', css: 'p {}' })
+    expect(bundle.files.used).toEqual(['Index.html', 'Styles.css'])
   })
 
-  it('refuses what is not a zip, a zip over 2 MB and a zip without index.html', async () => {
+  it('refuses what is not a zip, a zip over the request limit and a zip without index.html', async () => {
     expect((await rejection(new TextEncoder().encode('<html></html>'))).code).toBe('not_zip')
     expect((await rejection(new Uint8Array(bundleLimits.zipBytes + 1))).code).toBe('too_large')
     expect((await rejection([{ name: 'page.html', data: '<p>x</p>' }])).code).toBe('missing_index')
-    expect((await rejection([{ name: 'styles.css', data: 'p{}' }])).code).toBe('missing_index')
-  })
-
-  it('refuses scripts and every file type outside the format, naming the files', async () => {
     expect(
-      await rejection([
-        { name: 'index.html', data: '<p>x</p>' },
-        { name: 'app.js', data: 'alert(1)' },
-        { name: 'about.html', data: '<p>y</p>' },
-        { name: 'data.json', data: '{}' },
-      ]),
-    ).toEqual({ code: 'file_type', files: ['app.js', 'about.html', 'data.json'] })
+      (
+        await rejection([
+          { name: 'a/index.html', data: '<p>x</p>' },
+          { name: 'b/styles.css', data: 'p{}' },
+        ])
+      ).code,
+    ).toBe('missing_index')
   })
 
   it('refuses paths that leave the folder, links, encryption and repeated names', async () => {
@@ -122,50 +99,24 @@ describe('page bundle', () => {
     ).toBe('duplicate')
   })
 
-  it('refuses files over their size, too many files and assets over the total', async () => {
-    const big = new Uint8Array(bundleLimits.assetBytes + 1)
-    big.set(pngBytes)
+  it('refuses pages over the characters a version holds, counting characters and not bytes', async () => {
+    expect(
+      await rejection([{ name: 'index.html', data: 'x'.repeat(bundleLimits.htmlCharacters + 1) }]),
+    ).toEqual({ code: 'file_too_large', files: ['index.html'] })
     expect(
       await rejection([
         { name: 'index.html', data: '<p>x</p>' },
-        { name: 'big.png', data: big },
+        { name: 'styles.css', data: 'x'.repeat(bundleLimits.cssCharacters + 1) },
       ]),
-    ).toEqual({ code: 'file_too_large', files: ['big.png'] })
-    expect(
-      (await rejection([{ name: 'index.html', data: 'x'.repeat(bundleLimits.htmlBytes + 1) }])).files,
-    ).toEqual(['index.html'])
-    const many = Array.from({ length: bundleLimits.files }, (_, index) => ({
-      name: `img/${index}.png`,
-      data: pngBytes,
-    }))
-    expect((await rejection([{ name: 'index.html', data: 'x' }, ...many])).code).toBe('too_many_files')
-    const half = new Uint8Array(bundleLimits.assetBytes)
-    half.set(pngBytes)
-    const assets = ['a', 'b', 'c', 'd'].map((name) => ({ name: `${name}.png`, data: half }))
-    expect((await rejection([{ name: 'index.html', data: 'x' }, ...assets])).code).toBe('assets_too_large')
+    ).toEqual({ code: 'file_too_large', files: ['styles.css'] })
+    const accented = await read([{ name: 'index.html', data: '\u00e9'.repeat(bundleLimits.htmlCharacters) }])
+    expect(accented.source.html).toHaveLength(bundleLimits.htmlCharacters)
   })
 
-  it('refuses a file whose content does not match its type and text that is not UTF-8', async () => {
-    expect(
-      await rejection([
-        { name: 'index.html', data: '<p>x</p>' },
-        { name: 'logo.png', data: '<script>alert(1)</script>' },
-      ]),
-    ).toEqual({ code: 'wrong_content', files: ['logo.png'] })
+  it('refuses text that is not UTF-8', async () => {
     expect(
       await rejection([{ name: 'index.html', data: Uint8Array.from([0x3c, 0x70, 0x3e, 0xe9, 0xff]) }]),
-    ).toEqual({
-      code: 'encoding',
-      files: ['index.html'],
-    })
-  })
-
-  it('refuses a page that points to a file missing from the zip', async () => {
-    expect(
-      await rejection([
-        { name: 'index.html', data: '<link rel="stylesheet" href="site.css"><img src="logo.png" alt="">' },
-      ]),
-    ).toEqual({ code: 'missing_file', files: ['site.css', 'logo.png'] })
+    ).toEqual({ code: 'encoding', files: ['index.html'] })
   })
 
   it('never inflates past the size the zip declares', async () => {
