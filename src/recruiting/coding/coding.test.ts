@@ -275,6 +275,7 @@ describe('coding interview helpers', () => {
         containerOverrides: [{ name: 'sandbox', environment: [{ name: 'AGENT_TOKEN', value: 't' }] }],
       },
     })
+    expect(sent[0]?.input).not.toHaveProperty('propagateTags')
     expect(await driver.state('arn:1')).toEqual({ status: 'running', host: '10.0.1.9' })
     expect(await driver.state('arn:1')).toEqual({ status: 'stopped', reason: 'Essential container exited' })
     await driver.stop('arn:1', 'done')
