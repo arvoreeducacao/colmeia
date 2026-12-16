@@ -19,10 +19,13 @@ import { migrate } from './db/migrate.js'
 import { createPool } from './db/pool.js'
 import { createMcpRequestBoard, loadRequestBoardConfig } from './flows/board.js'
 import { createFlowsModule } from './flows/index.js'
+import { FlowSlack } from './flows/slack.js'
 import { loadLearningConfig } from './learning/config.js'
 import { createLearningModule } from './learning/index.js'
 import { createListeningModule } from './listening/index.js'
 import { createPostgresOAuthStore } from './mcp/index.js'
+import { createOffboardingModule } from './offboarding/index.js'
+import { offboardingSlack } from './offboarding/slack.js'
 import { createOrgModule } from './org/module.js'
 import { createPeopleImportRoutes, localDay } from './people-import/routes.js'
 import { createPulseModule } from './pulse/index.js'
@@ -153,6 +156,15 @@ const time = createTimeModule({
   storage: { pool, vault },
 })
 const access = createAccessModule({ people: core, timeline: core, pool })
+const offboarding = createOffboardingModule({
+  engine: flows.engine,
+  core,
+  gateway,
+  actions: new AgentActionLog(pool),
+  calendar,
+  access,
+  timeZone: process.env.TIME_ZONE || undefined,
+})
 const learning = createLearningModule({ people: core, timeline: core, pool, config: loadLearningConfig() })
 const slackConfig = loadSlackConfig()
 const sessions = new SessionStore(pool)
@@ -228,6 +240,23 @@ const listening = createListeningModule({
 backgroundLoops.push(() => listening.start())
 if (slackConfig) {
   const gateway = gatewayConfig ? createModelGateway(gatewayConfig) : createUnconfiguredGateway()
+  const offboardingDoor = offboardingSlack({
+    service: offboarding.service,
+    engine: flows.engine,
+    core,
+    gateway,
+    actions: new AgentActionLog(pool),
+    viewerOf: (personId) => sessions.viewerOf(personId),
+  })
+  const flowSlack = new FlowSlack({
+    engine: flows.engine,
+    core,
+    direct: createSlackDirect(slackConfig.botToken),
+    threads: new SlackThreads(pool),
+    roles: sessions,
+    kinds: [offboardingDoor.kind],
+  })
+  backgroundLoops.push(() => flowSlack.start())
   const slack = createSlackModule({
     config: slackConfig,
     pool,
@@ -242,6 +271,8 @@ if (slackConfig) {
       reviews.slackHandler(),
       pulse.slackHandler(),
       listening.slackHandler(),
+      offboardingDoor.handler,
+      flowSlack.handler(),
     ],
     signInUrl: config.baseUrl,
   })
@@ -254,6 +285,7 @@ const app = createApp({
   recruiting,
   flows,
   admission,
+  offboarding,
   org: createOrgModule({ pool, core }),
   careers,
   time,

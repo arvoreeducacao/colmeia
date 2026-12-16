@@ -16,6 +16,7 @@ import type { FlowsModule } from '../flows/index.js'
 import type { LearningModule } from '../learning/index.js'
 import type { ListeningModule } from '../listening/index.js'
 import { createMcpRoutes, type OAuthStore } from '../mcp/index.js'
+import type { OffboardingModule } from '../offboarding/index.js'
 import type { OrgModule } from '../org/module.js'
 import type { PeopleImportRoutes } from '../people-import/routes.js'
 import { createProfileApi } from '../profile/api.js'
@@ -37,6 +38,7 @@ export type AppDeps = {
   recruiting?: RecruitingModule
   flows?: FlowsModule
   admission?: AdmissionModule
+  offboarding?: OffboardingModule
   org?: OrgModule
   careers?: CareersDeps
   time?: TimeModule
@@ -58,6 +60,7 @@ function apiRoutes({
   recruiting,
   flows,
   admission,
+  offboarding,
   org,
   careers,
   time,
@@ -80,6 +83,7 @@ function apiRoutes({
   if (recruiting) api.route('/recruiting', recruiting.routes)
   if (flows) api.route('/flows', flows.routes)
   if (admission) api.route('/admission', admission.routes)
+  if (offboarding) api.route('/offboarding', offboarding.routes)
   if (org) api.route('/org', org.routes)
   if (careers?.pages) api.route('/careers/pages', careers.pages.routes)
   if (time) api.route('/time', time.routes)

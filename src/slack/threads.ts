@@ -62,6 +62,14 @@ export class SlackThreads {
     return rows[0] ? threadFromRow(rows[0]) : undefined
   }
 
+  async bySubject(subjectRef: string): Promise<SlackThread | undefined> {
+    const { rows } = await this.pool.query<ThreadRow>(
+      'SELECT * FROM flow_slack_threads WHERE subject_ref = $1',
+      [subjectRef],
+    )
+    return rows[0] ? threadFromRow(rows[0]) : undefined
+  }
+
   async list(prefix: string): Promise<SlackThread[]> {
     const { rows } = await this.pool.query<ThreadRow>(
       `SELECT * FROM flow_slack_threads WHERE subject_ref LIKE $1 AND notified_status IS DISTINCT FROM 'closed'

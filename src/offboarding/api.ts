@@ -1,0 +1,30 @@
+import { Hono } from 'hono'
+import type { ContentfulStatusCode } from 'hono/utils/http-status'
+import { z } from 'zod'
+import type { AuthEnv } from '../auth/middleware.js'
+import { exitPatchSchema } from './model.js'
+import { OffboardingError, type OffboardingService } from './service.js'
+
+const statusOf: Record<OffboardingError['code'], ContentfulStatusCode> = {
+  not_found: 404,
+  forbidden: 403,
+  invalid_state: 409,
+  invalid_input: 422,
+}
+
+export function createOffboardingApi(service: OffboardingService): Hono<AuthEnv> {
+  const api = new Hono<AuthEnv>()
+  api.onError((error, c) => {
+    if (error instanceof OffboardingError) return c.json({ error: error.code }, statusOf[error.code])
+    if (error instanceof z.ZodError) return c.json({ error: 'invalid_input' }, 422)
+    throw error
+  })
+  api.get('/:requestId', async (c) =>
+    c.json(await service.details(c.get('viewer'), c.req.param('requestId'))),
+  )
+  api.put('/:requestId/exit', async (c) => {
+    const patch = exitPatchSchema.parse(await c.req.json().catch(() => null))
+    return c.json(await service.correct(c.get('viewer'), c.req.param('requestId'), patch))
+  })
+  return api
+}
