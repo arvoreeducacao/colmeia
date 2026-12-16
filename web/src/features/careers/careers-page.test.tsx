@@ -75,7 +75,16 @@ describe('careers page', () => {
   it('invites to the talent pool when there is no opening', () => {
     const html = render({ ...page, openings: [] })
     expect(html).toContain('Nenhuma vaga aberta agora')
+    expect(html).toContain('Deixe seu contato no banco de talentos')
+    expect(html.match(/href="https:\/\/example.com\/talent-pool"/g)).toHaveLength(2)
     expect(html).not.toContain('<search')
+  })
+
+  it('does not promise a talent pool it cannot link to', () => {
+    const html = render({ ...page, openings: [], content: { ...page.content, talentPoolUrl: null } })
+    expect(html).toContain('Nenhuma vaga aberta agora')
+    expect(html).toContain('As próximas vagas aparecem aqui assim que abrirem.')
+    expect(html).not.toContain('banco de talentos')
   })
 
   it('shows the employer rating, the benefits and the contact', () => {
