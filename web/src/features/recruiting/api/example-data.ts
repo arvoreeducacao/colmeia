@@ -377,7 +377,12 @@ export function buildExampleData(now: Date): ExampleData {
       { id: 'offer', kind: 'offer', label: 'Proposta' },
     ],
     profile: {
-      skills: ['Ligação fria', 'CRM no dia a dia', 'Escreve bem no WhatsApp', 'Meta semanal'],
+      skills: [
+        'Ligação fria',
+        'CRM no dia a dia',
+        'Escreve bem no WhatsApp, com mensagem curta e clara para diretores de escola',
+        'Meta semanal',
+      ],
       pay: { currency: 'BRL', min: 2000, max: null, commission: true },
       workplace: { mode: 'hybrid', city: 'Rio de Janeiro', days: 'ter a qui' },
     },

@@ -1297,14 +1297,39 @@
   font-size: 12.5px;
 }
 
-.rc-approvals,
-.rc-skills {
+.rc-approvals {
   margin: 0;
   padding: 0;
   list-style: none;
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
+}
+
+.rc-skill-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: var(--ink-2);
+}
+
+.rc-skill-list li {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.rc-skill-list svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--muted);
 }
 
 .rc-approval {
