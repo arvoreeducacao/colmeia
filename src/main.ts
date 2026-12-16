@@ -13,6 +13,7 @@ import { createReviewAlerts } from './careers/reviews/index.js'
 import { loadConfig } from './config.js'
 import { createConversationsModule, loadConversationsToken } from './conversations/index.js'
 import { CoreStore } from './core/store.js'
+import { BACKGROUND_LOOPS_LOCK, connectLockSession, runAsLeader } from './db/leader.js'
 import { migrate } from './db/migrate.js'
 import { createPool } from './db/pool.js'
 import { createMcpRequestBoard, loadRequestBoardConfig } from './flows/board.js'
@@ -25,9 +26,9 @@ import { createPeopleImportRoutes, localDay } from './people-import/routes.js'
 import { createGoogleCalendar, loadGoogleCalendarConfig } from './recruiting/channels/google.js'
 import { createTokenCipher } from './recruiting/channels/token-cipher.js'
 import { createWhatsAppMessenger, loadWhatsAppConfig } from './recruiting/channels/whatsapp.js'
+import { createEcsSandbox, loadSandboxConfig } from './recruiting/coding/sandbox.js'
 import { createRecruitingModule } from './recruiting/index.js'
 import { createChannelMessenger, createUnavailableCalendar } from './recruiting/ports.js'
-import { createEcsSandbox, loadSandboxConfig } from './recruiting/coding/sandbox.js'
 import { createVoiceClient, loadVoiceConfig } from './recruiting/trials/voice.js'
 import { createKeyProvider, loadKeyConfig } from './security/keys.js'
 import { FieldVault } from './security/vault.js'
@@ -39,6 +40,7 @@ const config = loadConfig()
 if (!config.databaseUrl) throw new Error('DATABASE_URL is required')
 const pool = createPool(config.databaseUrl)
 await migrate(pool)
+const backgroundLoops: Array<() => void> = []
 const keyConfig = loadKeyConfig()
 if (!keyConfig)
   throw new Error(
@@ -99,10 +101,10 @@ const recruiting = createRecruitingModule({
   mailbox,
 })
 if (gatewayConfig) {
-  recruiting.startScreening()
-  if (mailbox) recruiting.startReplies()
-  if (voice || sandbox) recruiting.startTrials(60_000)
-  if (sandbox) recruiting.startCoding()
+  backgroundLoops.push(() => recruiting.startScreening())
+  if (mailbox) backgroundLoops.push(() => recruiting.startReplies())
+  if (voice || sandbox) backgroundLoops.push(() => recruiting.startTrials(60_000))
+  if (sandbox) backgroundLoops.push(() => recruiting.startCoding())
 } else console.warn('AI_GATEWAY_API_KEY is not set: recruiting agents are off')
 for (const [name, configured] of Object.entries({
   whatsapp,
@@ -158,15 +160,17 @@ if (!conversations.hookRoutes)
   console.warn('CONVERSATIONS_INBOUND_TOKEN is not set: meeting recorders cannot send conversations')
 await conversations.seedStarter()
 await flows.engine.seedStarters()
-flows.engine.startTicker()
-time.startSync()
+backgroundLoops.push(
+  () => flows.engine.startTicker(),
+  () => time.startSync(),
+  () => learning.startDispatch(),
+)
 access.listen(core.events)
-learning.startDispatch()
 const sessions = new SessionStore(pool)
 const slackConfig = loadSlackConfig()
 if (slackConfig) {
   const gateway = gatewayConfig ? createModelGateway(gatewayConfig) : createUnconfiguredGateway()
-  createSlackModule({
+  const slack = createSlackModule({
     config: slackConfig,
     pool,
     gateway,
@@ -177,7 +181,8 @@ if (slackConfig) {
     },
     handlers: [recruiting.slackHandler(config.baseUrl)],
     signInUrl: config.baseUrl,
-  }).start()
+  })
+  backgroundLoops.push(() => slack.start())
 } else console.warn('SLACK_APP_TOKEN is not set: requests from Slack are off')
 const app = createApp({
   config,
@@ -203,6 +208,18 @@ if (!config.sessionSecret || !googleEnabled(config.google))
   console.warn('Google sign-in is not configured: MCP is off')
 const server = serve({ fetch: app.fetch, port: config.port }, (info) => {
   console.log(`enxame listening on ${info.port}`)
+})
+runAsLeader({
+  key: BACKGROUND_LOOPS_LOCK,
+  connect: connectLockSession(config.databaseUrl),
+  onLead() {
+    console.log('this copy runs the background loops')
+    for (const start of backgroundLoops) start()
+  },
+  onLost(error) {
+    console.error('lost the background loops lock; exiting so another copy takes over', error)
+    process.exit(1)
+  },
 })
 const terminalRelay = recruiting.terminalRelay()
 server.on('upgrade', (req, socket, head) => {
