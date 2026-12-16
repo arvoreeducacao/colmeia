@@ -18,6 +18,7 @@ import { createMcpRoutes, type OAuthStore } from '../mcp/index.js'
 import type { OrgModule } from '../org/module.js'
 import type { PeopleImportRoutes } from '../people-import/routes.js'
 import { createProfileApi } from '../profile/api.js'
+import type { PulseModule } from '../pulse/index.js'
 import type { RecruitingModule } from '../recruiting/index.js'
 import type { ReviewsModule } from '../reviews/index.js'
 import type { TimeModule } from '../time/index.js'
@@ -44,6 +45,7 @@ export type AppDeps = {
   conversations?: ConversationsModule
   mcp?: { store: OAuthStore }
   reviews?: ReviewsModule
+  pulse?: PulseModule
   fetch?: typeof fetch
   now?: () => number
 }
@@ -62,6 +64,7 @@ function apiRoutes({
   peopleImport,
   conversations,
   reviews,
+  pulse,
 }: AppDeps): Hono<AuthEnv> {
   const api = new Hono<AuthEnv>()
   api.use('*', requireViewer(sessions))
@@ -82,6 +85,7 @@ function apiRoutes({
   if (peopleImport) api.route('/people-import', peopleImport)
   if (conversations) api.route('/conversations', conversations.routes)
   if (reviews) api.route('/reviews', reviews.routes)
+  if (pulse) api.route('/pulse', pulse.routes)
   return api
 }
 
