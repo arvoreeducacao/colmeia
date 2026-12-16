@@ -169,3 +169,97 @@ jobs:
           aws ecs update-service --cluster enxame --service enxame-app --task-definition "$revision" --desired-count "$TASK_COUNT" >/dev/null
           aws ecs wait services-stable --cluster enxame --service enxame-app
           echo "::notice::enxame-app runs $revision with $TASK_COUNT task(s)"
+
+  sandbox:
+    if: >-
+      vars.ENXAME_ACCOUNT_DEPLOY == 'on' &&
+      (github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'))
+    runs-on: ubuntu-24.04-arm
+    concurrency:
+      group: deploy-sandbox
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      AWS_REGION: us-east-1
+      ACCOUNT_ID: ${{ vars.ENXAME_AWS_ACCOUNT_ID }}
+      COMMIT: ${{ github.event.workflow_run.head_sha || github.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.COMMIT }}
+
+      - name: Tag the image with the sandbox folder tree
+        id: tree
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          head=$(gh api "repos/${{ github.repository }}/commits/main" --jq .sha)
+          if [ "$head" != "$COMMIT" ]; then
+            echo "::notice::main moved to $head; the sandbox of $COMMIT is not published"
+            echo "tag=" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [ ! -f sandbox/Dockerfile ]; then
+            echo "::notice::no sandbox image in this commit"
+            echo "tag=" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "tag=$(git rev-parse "HEAD:sandbox")" >> "$GITHUB_OUTPUT"
+
+      - if: steps.tree.outputs.tag != ''
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: arn:aws:iam::${{ env.ACCOUNT_ID }}:role/enxame-deploy
+          aws-region: ${{ env.AWS_REGION }}
+
+      - if: steps.tree.outputs.tag != ''
+        id: ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - if: steps.tree.outputs.tag != ''
+        id: exists
+        env:
+          TAG: ${{ steps.tree.outputs.tag }}
+        run: |
+          if aws ecr describe-images --repository-name enxame-sandbox --image-ids imageTag="$TAG" >/dev/null 2>&1; then
+            echo "pushed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "pushed=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - if: steps.tree.outputs.tag != '' && steps.exists.outputs.pushed == 'false'
+        uses: docker/setup-buildx-action@v3
+
+      - if: steps.tree.outputs.tag != '' && steps.exists.outputs.pushed == 'false'
+        uses: docker/build-push-action@v6
+        with:
+          context: sandbox
+          platforms: linux/arm64
+          push: true
+          tags: ${{ steps.ecr.outputs.registry }}/enxame-sandbox:${{ steps.tree.outputs.tag }}
+          cache-from: type=gha,scope=sandbox
+          cache-to: type=gha,mode=max,scope=sandbox
+
+      - if: steps.tree.outputs.tag != ''
+        name: Register the sandbox revision
+        env:
+          IMAGE: ${{ steps.ecr.outputs.registry }}/enxame-sandbox:${{ steps.tree.outputs.tag }}
+        run: |
+          render='{
+              family: "enxame-sandbox",
+              executionRoleArn, networkMode, requiresCompatibilities, cpu, memory, runtimePlatform,
+              containerDefinitions: (.containerDefinitions | map(if .name == "sandbox" then .image = $image else . end))
+            }'
+          aws ecs describe-task-definition --task-definition enxame-sandbox-template --query taskDefinition > template.json
+          jq --arg image "$IMAGE" "$render" template.json > task.json
+          if aws ecs describe-task-definition --task-definition enxame-sandbox --query taskDefinition > current.json 2>/dev/null \
+            && running=$(jq -r '.containerDefinitions[] | select(.name == "sandbox") | .image' current.json) \
+            && [ "$(jq -S --arg image "$running" "$render" current.json)" = "$(jq -S . task.json)" ]; then
+            echo "::notice::enxame-sandbox already runs $IMAGE"
+            exit 0
+          fi
+          revision=$(aws ecs register-task-definition --cli-input-json file://task.json --query taskDefinition.taskDefinitionArn --output text)
+          echo "::notice::enxame-sandbox is now $revision"
