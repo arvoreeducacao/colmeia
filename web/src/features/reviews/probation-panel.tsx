@@ -1,7 +1,6 @@
-import { useCallback, useId, useState } from 'react'
-import { useResource } from '../../api/use-resource.js'
+import { useId, useState } from 'react'
+import type { Resource } from '../../api/use-resource.js'
 import { formatCalendarDate, interpolate, plural } from '../../i18n/format.js'
-import type { Session } from '../../session/session.js'
 import { useAutoGrow } from '../../ui/auto-grow.js'
 import { Button } from '../../ui/button.js'
 import { Chip } from '../../ui/chip.js'
@@ -16,7 +15,6 @@ import {
   decideCheckpoint,
   type Hiring,
   isForbidden,
-  loadProbationOf,
   type ProbationDetail,
   ProbationRequestError,
   type ProbationSummary,
@@ -513,12 +511,7 @@ export function ProbationCard({
 
 export const probationStatusLabel = (checkpoint: Checkpoint) => text.checkpointStatus[checkpoint.status]
 
-export function ProbationSection({ personId, session }: { personId: string; session: Session }) {
-  const load = useCallback(
-    (signal: AbortSignal) => loadProbationOf(personId, session)(signal),
-    [personId, session],
-  )
-  const resource = useResource(load)
+export function ProbationSection({ resource }: { resource: Resource<ProbationDetail | null> }) {
   const [saved, setSaved] = useState<ProbationDetail | null>(null)
   if (resource.status === 'loading') return null
   if (resource.status === 'error' && isForbidden(resource.error)) return null

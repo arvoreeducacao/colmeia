@@ -15,6 +15,7 @@ import { Chip } from '../../ui/chip.js'
 import { EmptyState } from '../../ui/empty-state.js'
 import { HelpTip } from '../../ui/help-tip.js'
 import { ResourceView } from '../../ui/resource-view.js'
+import { loadProbationOf } from '../reviews/probation-api.js'
 import { ProbationSection } from '../reviews/probation-panel.js'
 import { localToday, tenure } from './format.js'
 import { LeaderParts } from './leader-view.js'
@@ -262,22 +263,24 @@ export function PersonPage() {
     [personId, session],
   )
   const profile = useResource(load)
-  if (profile.status === 'ready') {
+  const loadJourney = useCallback(
+    (signal: AbortSignal) => loadProbationOf(personId, session)(signal),
+    [personId, session],
+  )
+  const probation = useResource(loadJourney)
+  const reads = profile.status === 'ready' && readsProbation(profile.data, session)
+  if (profile.status === 'ready' && !(reads && probation.status === 'loading')) {
     const leads = profile.data.relation === 'leader'
     return (
       <PersonContent
         profile={profile.data}
         today={localToday()}
         leaderParts={leads ? <LeaderParts personId={profile.data.person.id} session={session} /> : undefined}
-        journey={
-          readsProbation(profile.data, session) ? (
-            <ProbationSection personId={profile.data.person.id} session={session} />
-          ) : undefined
-        }
+        journey={reads ? <ProbationSection resource={probation} /> : undefined}
       />
     )
   }
-  if (profile.status === 'loading') {
+  if (profile.status !== 'error') {
     return (
       <>
         <Crumb />
