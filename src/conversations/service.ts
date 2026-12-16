@@ -172,6 +172,26 @@ export type PersonActivity = {
   feedbacksReceived: number
 }
 
+export type ReviewEvidence = {
+  meetings: {
+    conversationId: string
+    kind: ConversationKind
+    heldAt: string
+    withLeader: boolean
+    met: string[]
+    missed: string[]
+    agreements: string[]
+  }[]
+  feedbacks: {
+    conversationId: string
+    givenAt: string
+    fromLeader: boolean
+    quote: string
+    suggestion: string | null
+  }[]
+  notes: { heldOn: string; kind: NoteRow['kind']; text: string }[]
+}
+
 export type PersonEvidence = PersonActivity & {
   notes: { heldOn: string; kind: NoteRow['kind']; text: string }[]
 }
@@ -992,6 +1012,74 @@ export class ConversationsService {
       oneOnOnes: oneOnOnes.length,
       lastOneOnOneAt: oneOnOnes[0]?.heldAt ?? null,
       feedbacksReceived: feedbacks.length,
+    }
+  }
+
+  participantsOf(conversationIds: readonly string[]): Promise<Map<string, string[]>> {
+    return this.deps.store.participantsOf(conversationIds)
+  }
+
+  async reviewEvidenceOf(
+    reader: Reader,
+    personId: string,
+    from: string,
+    to: string,
+  ): Promise<ReviewEvidence> {
+    const since = `${from}T00:00:00Z`
+    const until = `${to}T23:59:59Z`
+    const [person, held, feedbacks, notes, versions] = await Promise.all([
+      this.deps.core.getPerson(personId),
+      this.deps.store.withPerson(personId, since, until),
+      this.deps.store.feedbacksReceivedBy(personId, since, until),
+      this.deps.store.notesOf(personId, from),
+      this.deps.store.rubricVersions(),
+    ])
+    const leaderId = person?.leaderId ?? null
+    const [signals, contents, texts] = await Promise.all([
+      this.openSignals(reader, held),
+      this.openFeedbacks(reader, feedbacks),
+      this.deps.vault.read(
+        reader,
+        notes.map((row) => ({ ...this.noteRef(row), sealed: row.content })),
+      ),
+    ])
+    const definitionOf = (version: number | null) =>
+      versions.find((candidate) => candidate.version === version)?.definition
+    return {
+      meetings: held.map((row) => {
+        const found = signals.get(row.id)
+        const definition = definitionOf(row.rubricVersion)
+        const name = (key: string) => (found && definition ? criterionName(definition, found.part, key) : key)
+        return {
+          conversationId: row.id,
+          kind: row.kind,
+          heldAt: row.heldAt,
+          withLeader: leaderId !== null && row.participantIds.includes(leaderId),
+          met:
+            found?.criteria.filter((criterion) => criterion.met).map((criterion) => name(criterion.key)) ??
+            [],
+          missed:
+            found?.criteria.filter((criterion) => !criterion.met).map((criterion) => name(criterion.key)) ??
+            [],
+          agreements: found?.agreements ?? [],
+        }
+      }),
+      feedbacks: feedbacks.flatMap((row) => {
+        const content = contents.get(row.id)
+        if (!content) return []
+        return [
+          {
+            conversationId: row.conversationId,
+            givenAt: row.givenAt,
+            fromLeader: row.giverId === leaderId,
+            quote: content.quote,
+            suggestion: content.suggestion,
+          },
+        ]
+      }),
+      notes: notes
+        .map((row, index) => ({ heldOn: row.heldOn, kind: row.kind, text: texts[index] ?? '' }))
+        .filter((note) => note.heldOn <= to),
     }
   }
 

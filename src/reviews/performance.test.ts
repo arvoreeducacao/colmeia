@@ -1,0 +1,405 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { createFakeGateway } from '../agents/fake-gateway.js'
+import type { ModelCall } from '../agents/gateway.js'
+import { SessionStore } from '../auth/sessions.js'
+import type { Config } from '../config.js'
+import { createConversationsModule } from '../conversations/index.js'
+import { people } from '../core/fixtures.js'
+import { CoreStore } from '../core/store.js'
+import type { Person, Viewer } from '../core/types.js'
+import type { Pool } from '../db/pool.js'
+import { openTestDatabase, testDatabaseUrl } from '../db/test-database.js'
+import { createTestVault } from '../security/testing.js'
+import { createApp } from '../server/app.js'
+import { SlackThreads } from '../slack/threads.js'
+import { createReviewsModule, type ReviewsModule } from './index.js'
+import { placementOf, starterModel } from './performance/model.js'
+
+const config: Config = {
+  port: 3000,
+  baseUrl: 'https://people.example.com',
+  sessionSecret: 'a'.repeat(32),
+  google: {
+    clientId: 'client-id',
+    clientSecret: 'client-secret',
+    allowedDomains: ['example.com'],
+    callbackPath: '/auth/google/callback',
+  },
+  roleGrants: {},
+}
+
+const person = (id: string, name: string, leaderId: string | null, extra: Partial<Person> = {}): Person => ({
+  id,
+  name,
+  preferredName: null,
+  workEmail: `${name.toLowerCase()}@example.com`,
+  positionId: null,
+  teamId: null,
+  leaderId,
+  status: 'active',
+  startDate: '2024-03-04',
+  endDate: null,
+  ...extra,
+})
+
+const viewerOf = (personId: string, ...roles: Viewer['roles'][number][]): Viewer => ({
+  personId,
+  roles: ['employee', ...roles],
+})
+
+const cycleInput = {
+  name: 'Avaliação 2026',
+  periodStart: '2026-01-01',
+  periodEnd: '2026-12-31',
+  signBy: '2027-01-15',
+  calibrationOn: '2027-01-18',
+  conversationsBy: '2027-01-25',
+}
+
+const quote = 'Na ligação de terça você contornou o preço sem desconto. Faz igual na próxima.'
+
+describe.skipIf(!testDatabaseUrl)('performance reviews', () => {
+  let pool: Pool
+  let close: () => Promise<void>
+  let core: CoreStore
+  let app: ReturnType<typeof createApp>
+  let reviews: ReviewsModule
+  let sessions: SessionStore
+  let clock = new Date('2026-06-01T12:00:00Z')
+  const gateway = createFakeGateway()
+  const sent: { userId: string; text: string }[] = []
+  let cycleId = ''
+  let brunaReview = ''
+
+  const call = async (as: string, method: string, path: string, body?: unknown) => {
+    const response = await app.request(path, {
+      method,
+      headers: {
+        cookie: `enxame_session=${(await sessions.create(as)).token}`,
+        'content-type': 'application/json',
+      },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    })
+    const text = await response.text()
+    return {
+      status: response.status,
+      body: text.startsWith('{') || text.startsWith('[') ? JSON.parse(text) : text,
+    }
+  }
+
+  beforeAll(async () => {
+    const db = await openTestDatabase()
+    pool = db.pool
+    close = db.close
+    const vault = await createTestVault(pool)
+    core = new CoreStore(pool, vault)
+    sessions = new SessionStore(pool, () => clock.getTime())
+    await core.upsertPerson(person(people.ceo, 'Ana', null))
+    await core.upsertPerson(person(people.director, 'Diana', people.ceo))
+    await core.upsertPerson(person(people.manager, 'Marcos', people.director))
+    await core.upsertPerson(person(people.analyst, 'Bruna', people.manager, { startDate: '2026-03-02' }))
+    await core.upsertPerson(person(people.peer, 'Caio', people.manager, { startDate: '2026-11-03' }))
+    await core.upsertPerson(person(people.payroll, 'Rafa', people.manager, { startDate: '2026-08-03' }))
+    await core.upsertPerson(person(people.peopleTeam, 'Lia', people.ceo))
+    await core.upsertPerson(person(people.admin, 'Otto', people.ceo))
+    await sessions.grantRole(people.peopleTeam, 'people_team')
+    await sessions.grantRole(people.admin, 'admin')
+    const conversations = createConversationsModule({
+      pool,
+      core,
+      vault,
+      gateway,
+      now: () => clock,
+      timeZone: 'America/Sao_Paulo',
+    })
+    reviews = createReviewsModule({
+      pool,
+      core,
+      vault,
+      gateway,
+      hiring: {
+        applicationOf: async (personId) => (personId === people.analyst ? 'application-1' : null),
+        evidence: async () => ({
+          applicationId: 'application-1',
+          openingTitle: 'SDR',
+          screening: { score: 8.2, summary: 'Boa leitura do cliente.', criteria: [] },
+          trials: [],
+        }),
+        partnerOf: async () => null,
+      },
+      activity: conversations.service,
+      slack: {
+        direct: {
+          userByEmail: async (email) => `U-${email}`,
+          direct: async (userId, message) => {
+            sent.push({ userId, text: message.text })
+            return { channel: `D-${userId}`, ts: String(sent.length) }
+          },
+        },
+        threads: new SlackThreads(pool),
+      },
+      baseUrl: config.baseUrl,
+      now: () => clock,
+      timeZone: 'America/Sao_Paulo',
+    })
+    app = createApp({ config, core, sessions, conversations, reviews })
+    await conversations.seedStarter()
+    await conversations.service.publish(viewerOf(people.peopleTeam, 'people_team'))
+    clock = new Date('2026-10-20T12:00:00Z')
+    await conversations.service.ingest({
+      source: 'recorder',
+      externalId: 'meeting-1',
+      startedAt: '2026-10-14T14:00:00Z',
+      minutes: 30,
+      participants: ['marcos@example.com', 'bruna@example.com'],
+      findings: {
+        criteria: [
+          { key: 'result', met: true, note: 'Falou da meta do mês' },
+          { key: 'agreement', met: true },
+        ],
+        feedbacks: [
+          {
+            from: 'marcos@example.com',
+            to: 'bruna@example.com',
+            quote,
+            criteria: [{ key: 'example', met: true }],
+          },
+        ],
+        agreements: ['Proposta para a rede até sexta'],
+      },
+    })
+    await conversations.service.writeNote(viewerOf(people.peopleTeam, 'people_team'), {
+      personId: people.analyst,
+      heldWith: null,
+      heldOn: '2026-09-01',
+      kind: 'conversation',
+      text: 'Pediu para assumir a carteira de redes.',
+    })
+    await pool.query(
+      `INSERT INTO probation_periods (id, person_id, start_date, source) VALUES ($1, $2, '2026-08-03', 'people_team')`,
+      ['00000000-0000-4000-8000-0000000000b1', people.payroll],
+    )
+    clock = new Date('2027-01-05T12:00:00Z')
+  })
+
+  afterAll(async () => {
+    reviews.performance.stopTicker()
+    reviews.probation.stopTicker()
+    await close()
+  })
+
+  it('places a person from the levels of each axis', () => {
+    const content = {
+      criteria: [
+        { key: 'result', level: 'above' as const, text: '' },
+        { key: 'autonomy', level: 'meets' as const, text: '' },
+        { key: 'collaboration', level: 'above' as const, text: '' },
+        { key: 'communication', level: 'above' as const, text: '' },
+      ],
+      strongest: '',
+      toDevelop: '',
+    }
+    expect(placementOf(starterModel, content)).toEqual({ performance: 'above', culture: 'above' })
+    expect(placementOf(starterModel, { ...content, criteria: content.criteria.slice(0, 2) })).toBeNull()
+  })
+
+  it('lets only the people team create and change a cycle while it is not open', async () => {
+    expect((await call(people.manager, 'POST', '/api/reviews/performance/cycles', cycleInput)).status).toBe(
+      403,
+    )
+    expect(
+      (
+        await call(people.peopleTeam, 'POST', '/api/reviews/performance/cycles', {
+          ...cycleInput,
+          signBy: '2027-01-30',
+        })
+      ).status,
+    ).toBe(400)
+    const created = await call(people.peopleTeam, 'POST', '/api/reviews/performance/cycles', cycleInput)
+    expect(created.status).toBe(201)
+    expect(created.body).toMatchObject({ status: 'draft', minTenureDays: 90, model: starterModel })
+    cycleId = created.body.id
+    const changed = await call(people.peopleTeam, 'PUT', `/api/reviews/performance/cycles/${cycleId}`, {
+      ...cycleInput,
+      name: 'Avaliação anual 2026',
+    })
+    expect(changed.body.name).toBe('Avaliação anual 2026')
+  })
+
+  it('opens the cycle with everyone in it, leaving out who is new, in probation or without a leader', async () => {
+    const opened = await call(people.peopleTeam, 'POST', `/api/reviews/performance/cycles/${cycleId}/open`)
+    expect(opened.status).toBe(200)
+    const byPerson = new Map(
+      opened.body.reviews.map((review: { person: { id: string } }) => [review.person.id, review]),
+    )
+    expect(byPerson.get(people.analyst)).toMatchObject({
+      status: 'drafting',
+      reviewer: { id: people.manager },
+    })
+    expect(byPerson.get(people.peer)).toMatchObject({ status: 'excluded', excludedReason: 'too_new' })
+    expect(byPerson.get(people.payroll)).toMatchObject({ status: 'excluded', excludedReason: 'probation' })
+    expect(byPerson.get(people.ceo)).toMatchObject({ status: 'excluded', excludedReason: 'no_leader' })
+    expect(opened.body.counts).toMatchObject({ inCycle: 4, drafting: 4, excluded: 3 })
+    expect(byPerson.has(people.peopleTeam)).toBe(false)
+    brunaReview = (byPerson.get(people.analyst) as { id: string }).id
+    expect(
+      (await call(people.peopleTeam, 'POST', `/api/reviews/performance/cycles/${cycleId}/open`)).status,
+    ).toBe(409)
+    expect(
+      (await call(people.peopleTeam, 'PUT', `/api/reviews/performance/cycles/${cycleId}`, cycleInput)).status,
+    ).toBe(409)
+  })
+
+  it('drafts each review from the year of evidence and tells each leader once', async () => {
+    gateway.answer('performance_review_draft', (modelCall: ModelCall<unknown>) => ({
+      criteria: [
+        { key: 'result', level: 'above', text: 'Bateu as metas combinadas no ano.', evidence: [1, 2] },
+        { key: 'autonomy', level: 'meets', text: 'Resolve o que é dela.', evidence: [] },
+        { key: 'collaboration', level: 'above', text: 'Ajuda quem chega.', evidence: [3, 99] },
+        { key: 'communication', level: 'meets', text: 'Combina e cumpre.', evidence: [1] },
+        { key: 'invented', level: 'above', text: 'x', evidence: [] },
+      ],
+      strongest: String(modelCall.prompt).includes(quote) ? 'Fecha sem desconto.' : 'Entrega com constância.',
+      toDevelop: 'Negociar com rede grande.',
+    }))
+    await reviews.performance.tick()
+    const prompt = String(gateway.calls.find((modelCall) => String(modelCall.prompt).includes(quote))?.prompt)
+    expect(prompt).toContain('one_on_one on 2026-10-14 with the leader. Criteria met:')
+    expect(prompt).toContain('Proposta para a rede até sexta')
+    expect(prompt).toContain('Pediu para assumir a carteira de redes.')
+    expect(prompt).toContain('Hiring for SDR: screening 8.2 of 10')
+    expect(prompt).not.toContain('Bruna')
+    const cycle = await call(people.peopleTeam, 'GET', `/api/reviews/performance/cycles/${cycleId}`)
+    expect(cycle.body.counts).toMatchObject({ drafting: 0, toSign: 4 })
+    const toMarcos = sent.filter((message) => message.userId === 'U-marcos@example.com')
+    expect(toMarcos).toEqual([
+      {
+        userId: 'U-marcos@example.com',
+        text: `Oi, Marcos! Os rascunhos da Avaliação anual 2026 do seu time estão prontos (1 pessoa). Revise, ajuste e assine até 15/1: <${config.baseUrl}/reviews/cycles/${cycleId}|abrir no Enxame>.`,
+      },
+    ])
+    await reviews.performance.tick()
+    expect(sent.filter((message) => message.userId === 'U-marcos@example.com')).toHaveLength(1)
+    const { rows } = await pool.query('SELECT draft, content FROM performance_reviews WHERE id = $1', [
+      brunaReview,
+    ])
+    expect(rows[0]?.draft).toMatch(/^enx1\./)
+    expect(rows[0]?.content).toMatch(/^enx1\./)
+  })
+
+  it('shows the 1:1 quote only to who was in it, and the review to nobody below or beside', async () => {
+    const path = `/api/reviews/performance/${brunaReview}`
+    const asLeader = await call(people.manager, 'GET', path)
+    expect(asLeader.status).toBe(200)
+    expect(asLeader.body).toMatchObject({
+      status: 'to_sign',
+      canEdit: true,
+      canSign: true,
+      canCalibrate: false,
+      suggestion: { strongest: 'Fecha sem desconto.' },
+      content: { strongest: 'Fecha sem desconto.' },
+    })
+    const result = asLeader.body.suggestion.criteria[0]
+    expect(result.evidence.map((item: { label: string }) => item.label)).toEqual([
+      '1:1 · 14/10',
+      'Feedback · 14/10',
+    ])
+    expect(result.evidence[1].quote).toBe(quote)
+    expect(asLeader.body.suggestion.criteria[2].evidence.map((item: { kind: string }) => item.kind)).toEqual([
+      'note',
+    ])
+    expect(asLeader.body.suggestion.criteria.map((criterion: { key: string }) => criterion.key)).toEqual([
+      'result',
+      'autonomy',
+      'collaboration',
+      'communication',
+    ])
+    for (const id of [people.director, people.peopleTeam]) {
+      const other = await call(id, 'GET', path)
+      expect(other.status).toBe(200)
+      expect(other.body.suggestion.criteria[0].evidence[1]).toMatchObject({
+        label: 'Feedback · 14/10',
+        quote: null,
+      })
+    }
+    expect((await call(people.peopleTeam, 'GET', path)).body.canEdit).toBe(false)
+    expect((await call(people.director, 'GET', path)).body.canEdit).toBe(true)
+    for (const id of [people.analyst, people.peer, people.admin]) {
+      expect((await call(id, 'GET', path)).status).toBe(403)
+    }
+    expect((await call(people.peer, 'GET', '/api/reviews/performance/cycles')).body).toEqual([])
+    expect((await call(people.manager, 'GET', '/api/reviews/performance/cycles')).body).toHaveLength(1)
+    const managerCycle = await call(people.manager, 'GET', `/api/reviews/performance/cycles/${cycleId}`)
+    expect(
+      managerCycle.body.reviews.map((review: { person: { id: string } }) => review.person.id).sort(),
+    ).toEqual([people.analyst, people.payroll, people.peer].sort())
+  })
+
+  it('lets the leader edit and sign, and writes the signature on the timeline', async () => {
+    const path = `/api/reviews/performance/${brunaReview}`
+    const edited = {
+      criteria: [
+        { key: 'result', level: 'above', text: 'Bateu as metas combinadas no ano.' },
+        { key: 'autonomy', level: 'meets', text: 'Resolve o que é dela.' },
+        { key: 'collaboration', level: 'above', text: 'Ajuda quem chega.' },
+        { key: 'communication', level: null, text: '' },
+      ],
+      strongest: 'Fecha sem desconto.',
+      toDevelop: 'Negociar com rede grande.',
+    }
+    expect((await call(people.peopleTeam, 'PUT', path, edited)).status).toBe(403)
+    expect(
+      (await call(people.manager, 'PUT', path, { ...edited, criteria: edited.criteria.slice(0, 3) })).status,
+    ).toBe(400)
+    const saved = await call(people.manager, 'PUT', path, edited)
+    expect(saved.body.content.criteria[3]).toEqual({ key: 'communication', level: null, text: '' })
+    expect(saved.body.suggestion.criteria[3].level).toBe('meets')
+    expect((await call(people.manager, 'POST', `${path}/sign`)).status).toBe(400)
+    edited.criteria[3] = { key: 'communication', level: 'above', text: 'Diz o que pensa.' }
+    await call(people.manager, 'PUT', path, edited)
+    const signed = await call(people.manager, 'POST', `${path}/sign`)
+    expect(signed.body).toMatchObject({
+      status: 'signed',
+      signedBy: { id: people.manager },
+      placement: { proposed: { performance: 'above', culture: 'above' }, calibrated: null },
+      canEdit: false,
+    })
+    expect((await call(people.manager, 'POST', `${path}/sign`)).status).toBe(409)
+    const { rows } = await pool.query(
+      "SELECT summary, tier FROM timeline_events WHERE person_id = $1 AND type = 'review_signed'",
+      [people.analyst],
+    )
+    expect(rows).toEqual([{ summary: 'Avaliação assinada · Avaliação anual 2026', tier: 'development' }])
+  })
+
+  it('lets the people team calibrate and close, and shows the person the review without the placement', async () => {
+    const path = `/api/reviews/performance/${brunaReview}`
+    const cell = { performance: 'meets', culture: 'above' }
+    expect((await call(people.manager, 'PUT', `${path}/placement`, cell)).status).toBe(403)
+    const calibrated = await call(people.peopleTeam, 'PUT', `${path}/placement`, cell)
+    expect(calibrated.body.placement).toEqual({
+      proposed: { performance: 'above', culture: 'above' },
+      calibrated: cell,
+    })
+    const cycle = await call(people.peopleTeam, 'GET', `/api/reviews/performance/cycles/${cycleId}`)
+    expect(cycle.body.reviews.find((review: { id: string }) => review.id === brunaReview)).toMatchObject({
+      placement: cell,
+      status: 'signed',
+    })
+    expect((await call(people.analyst, 'GET', '/api/reviews/performance/mine')).body).toEqual([])
+    expect((await call(people.peopleTeam, 'POST', `${path}/close`)).body.status).toBe('closed')
+    const mine = await call(people.analyst, 'GET', '/api/reviews/performance/mine')
+    expect(mine.body).toHaveLength(1)
+    expect(mine.body[0]).toMatchObject({
+      cycle: { name: 'Avaliação anual 2026' },
+      strongest: 'Fecha sem desconto.',
+      toDevelop: 'Negociar com rede grande.',
+    })
+    expect(mine.body[0].criteria[0]).toMatchObject({ key: 'result', name: 'Resultado', level: 'above' })
+    expect(mine.body[0].criteria[0].evidence[1].quote).toBe(quote)
+    expect(JSON.stringify(mine.body)).not.toContain('placement')
+    expect(JSON.stringify(mine.body)).not.toContain('calibrated')
+    const closed = await call(people.peopleTeam, 'POST', `/api/reviews/performance/cycles/${cycleId}/close`)
+    expect(closed.body.status).toBe('closed')
+  })
+})
