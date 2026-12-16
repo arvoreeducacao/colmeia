@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import type { Pool } from '../../db/pool.js'
 import type { Reader } from '../../security/audit.js'
 import type { FieldVault, SealedRef } from '../../security/vault.js'
-import type { Challenge, ChallengeInput } from './challenge.js'
+import type { Challenge, ChallengeCheckReport, ChallengeInput, ChallengeStatus } from './challenge.js'
 
 export type SessionStatus = 'starting' | 'running' | 'grading' | 'done' | 'failed'
 
@@ -98,6 +98,9 @@ type ChallengeRow = {
   duration_minutes: number
   budget_usd: string
   traps: Challenge['traps']
+  reference_files: Challenge['referenceFiles']
+  check_report: ChallengeCheckReport | null
+  check_task_arn: string | null
   status: Challenge['status']
   created_at: Date
 }
@@ -144,6 +147,9 @@ function challengeFromRow(row: ChallengeRow): Challenge {
     durationMinutes: row.duration_minutes,
     budgetUsd: Number(row.budget_usd),
     traps: row.traps,
+    referenceFiles: row.reference_files,
+    checkReport: row.check_report,
+    checkTaskArn: row.check_task_arn,
     status: row.status,
     createdAt: row.created_at.toISOString(),
   }
@@ -244,11 +250,15 @@ export class CodingStore {
     private readonly vault: FieldVault,
   ) {}
 
-  async addChallenge(input: ChallengeInput): Promise<Challenge> {
+  async addChallenge(
+    input: ChallengeInput,
+    options: { status?: ChallengeStatus; referenceFiles?: Challenge['referenceFiles'] } = {},
+  ): Promise<Challenge> {
     const { rows } = await this.pool.query<ChallengeRow>(
       `INSERT INTO recruiting_coding_challenges
-        (id, title, brief, starter_files, setup_command, hidden_files, checks, rubric, model, duration_minutes, budget_usd, traps)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) RETURNING *`,
+        (id, title, brief, starter_files, setup_command, hidden_files, checks, rubric, model, duration_minutes, budget_usd, traps,
+         status, reference_files)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14) RETURNING *`,
       [
         randomUUID(),
         input.title,
@@ -262,15 +272,17 @@ export class CodingStore {
         input.durationMinutes,
         input.budgetUsd,
         JSON.stringify(input.traps),
+        options.status ?? 'active',
+        JSON.stringify(options.referenceFiles ?? []),
       ],
     )
     return challengeFromRow(rows[0] as ChallengeRow)
   }
 
-  async listChallenges(status: Challenge['status'] = 'active'): Promise<Challenge[]> {
+  async listChallenges(statuses: ChallengeStatus[] = ['active']): Promise<Challenge[]> {
     const { rows } = await this.pool.query<ChallengeRow>(
-      'SELECT * FROM recruiting_coding_challenges WHERE status = $1 ORDER BY created_at, id',
-      [status],
+      'SELECT * FROM recruiting_coding_challenges WHERE status = ANY($1) ORDER BY created_at, id',
+      [statuses],
     )
     return rows.map(challengeFromRow)
   }
@@ -283,12 +295,44 @@ export class CodingStore {
     return rows[0] ? challengeFromRow(rows[0]) : undefined
   }
 
-  async setChallengeStatus(id: string, status: Challenge['status']): Promise<boolean> {
+  async setChallengeStatus(
+    id: string,
+    status: ChallengeStatus,
+    from: ChallengeStatus[] = ['draft', 'checking', 'error', 'active', 'archived'],
+  ): Promise<boolean> {
     const { rowCount } = await this.pool.query(
-      'UPDATE recruiting_coding_challenges SET status = $2, updated_at = now() WHERE id = $1',
-      [id, status],
+      'UPDATE recruiting_coding_challenges SET status = $2, updated_at = now() WHERE id = $1 AND status = ANY($3)',
+      [id, status, from],
     )
     return (rowCount ?? 0) > 0
+  }
+
+  async startChallengeCheck(id: string, taskArn: string | null): Promise<boolean> {
+    const { rowCount } = await this.pool.query(
+      `UPDATE recruiting_coding_challenges
+       SET status = 'checking', check_task_arn = $2, check_report = NULL, checked_at = now(), updated_at = now()
+       WHERE id = $1 AND status IN ('draft', 'error', 'checking')`,
+      [id, taskArn],
+    )
+    return (rowCount ?? 0) > 0
+  }
+
+  async finishChallengeCheck(id: string, report: ChallengeCheckReport): Promise<boolean> {
+    const ok = report.items.every((item) => item.ok)
+    const { rowCount } = await this.pool.query(
+      `UPDATE recruiting_coding_challenges
+       SET status = $2, check_report = $3, check_task_arn = NULL, updated_at = now()
+       WHERE id = $1 AND status = 'checking'`,
+      [id, ok ? 'draft' : 'error', JSON.stringify(report)],
+    )
+    return (rowCount ?? 0) > 0
+  }
+
+  async checkingChallenges(): Promise<(Challenge & { checkStartedAt: string })[]> {
+    const { rows } = await this.pool.query<ChallengeRow & { checked_at: Date }>(
+      "SELECT * FROM recruiting_coding_challenges WHERE status = 'checking' ORDER BY checked_at, id",
+    )
+    return rows.map((row) => ({ ...challengeFromRow(row), checkStartedAt: row.checked_at.toISOString() }))
   }
 
   async openSession(input: {

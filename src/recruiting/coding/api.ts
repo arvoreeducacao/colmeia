@@ -4,10 +4,12 @@ import type { ContentfulStatusCode } from 'hono/utils/http-status'
 import { z } from 'zod'
 import { ModelGatewayError } from '../../agents/gateway.js'
 import type { AuthEnv } from '../../auth/middleware.js'
+import { inflateRaw } from '../../careers/pages/inflate.js'
 import { isPeopleTeam } from '../../flows/policy.js'
 import { RecruitingError, viewerReader } from '../context.js'
 import { AgentError } from './agent.js'
-import { challengeInputSchema } from './challenge.js'
+import { type ChallengeStatus, challengeInputSchema } from './challenge.js'
+import { CHALLENGE_ZIP_BYTES, ChallengeZipError, readChallengeZip } from './challenge-zip.js'
 import { SandboxUnavailableError } from './sandbox.js'
 import { type CodingService, LONG_PASTE_CHARS } from './service.js'
 import type { CodingStore } from './store.js'
@@ -23,6 +25,7 @@ const errorStatus: Record<RecruitingError['code'], ContentfulStatusCode> = {
 }
 
 function onError(error: Error, c: Context) {
+  if (error instanceof ChallengeZipError) return c.json({ error: error.code, files: error.files }, 400)
   if (error instanceof RecruitingError) return c.json({ error: error.code }, errorStatus[error.code])
   if (error instanceof z.ZodError || error instanceof SyntaxError)
     return c.json({ error: 'invalid_input' }, 400)
@@ -39,6 +42,16 @@ function onError(error: Error, c: Context) {
 }
 
 const pathSchema = z.string().trim().min(1).max(300)
+const CHALLENGE_STATUSES: ChallengeStatus[] = ['draft', 'checking', 'error', 'active']
+const challengeStatusSchema = z
+  .string()
+  .transform((value) => (value === 'all' ? CHALLENGE_STATUSES : value.split(',')))
+  .pipe(
+    z
+      .array(z.enum(['draft', 'checking', 'error', 'active', 'archived']))
+      .min(1)
+      .max(5),
+  )
 const extendSchema = z.object({ minutes: z.number().int().min(5).max(60) })
 const fileSchema = z.object({ content: z.string().max(1_000_000) })
 const reviewSchema = z.object({
@@ -113,13 +126,42 @@ export function createCodingPublicRoutes(coding: CodingService): Hono {
 
 export function createCodingPeopleRoutes(coding: CodingService, store: CodingStore): Hono<AuthEnv> {
   const api = new Hono<AuthEnv>()
-  api.use('*', bodyLimit({ maxSize: 8 * 1024 * 1024 }))
+  const jsonLimit = bodyLimit({ maxSize: 8 * 1024 * 1024 })
+  const zipLimit = bodyLimit({ maxSize: CHALLENGE_ZIP_BYTES + 64 * 1024 })
+  api.use('*', (c, next) => (c.req.path.endsWith('/challenges/import') ? zipLimit : jsonLimit)(c, next))
   api.onError(onError)
   api.use('*', async (c, next) => {
     if (!isPeopleTeam(c.get('viewer'))) return c.json({ error: 'forbidden' }, 403)
     await next()
   })
-  api.get('/challenges', async (c) => c.json({ challenges: await store.listChallenges() }))
+  api.get('/challenges', async (c) => {
+    const statuses = challengeStatusSchema.parse(c.req.query('status') ?? 'active')
+    return c.json({ challenges: await store.listChallenges(statuses) })
+  })
+  api.post('/challenges/import', async (c) => {
+    const bytes = new Uint8Array(await c.req.arrayBuffer())
+    const imported = await readChallengeZip(bytes, inflateRaw)
+    const challenge = await store.addChallenge(imported.input, {
+      status: 'draft',
+      referenceFiles: imported.referenceFiles,
+    })
+    const checked = coding.checker.enabled ? await coding.checker.start(challenge.id) : challenge
+    return c.json({ challenge: checked, ignored: imported.ignored.slice(0, 200) }, 201)
+  })
+  api.post('/challenges/:id/check', async (c) => {
+    const id = z.uuid().parse(c.req.param('id'))
+    return c.json({ challenge: await coding.checker.start(id) })
+  })
+  api.post('/challenges/:id/publish', async (c) => {
+    const id = z.uuid().parse(c.req.param('id'))
+    const challenge = await store.challenge(id)
+    if (!challenge) return c.json({ error: 'not_found' }, 404)
+    const checked = challenge.checkReport?.items.every((item) => item.ok) ?? false
+    if (challenge.status !== 'draft' || !checked) return c.json({ error: 'not_checked' }, 409)
+    if (!(await store.setChallengeStatus(id, 'active', ['draft'])))
+      return c.json({ error: 'not_checked' }, 409)
+    return c.json({ challenge: await store.challenge(id) })
+  })
   api.post('/challenges', async (c) => {
     const input = challengeInputSchema.parse(await c.req.json())
     return c.json({ challenge: await store.addChallenge(input) }, 201)

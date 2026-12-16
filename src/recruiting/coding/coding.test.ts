@@ -1,11 +1,11 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { buildZip } from '../../careers/pages/testing.js'
 import { people } from '../../core/fixtures.js'
 import { testDatabaseUrl } from '../../db/test-database.js'
 import { candidate, createHarness, type Harness } from '../test-harness.js'
 import type { AgentClient, ExecResult, SandboxFile } from './agent.js'
 import { costOf, filterBetas, keyHash, lastUserText, outputAllowance } from './gateway.js'
 import { checksScore, evaluationPrompt, finalScore } from './grading.js'
-import { gatewayBaseUrl } from './service.js'
 import {
   agentToken,
   createEcsSandbox,
@@ -14,6 +14,7 @@ import {
   type SandboxDriver,
   type TaskState,
 } from './sandbox.js'
+import { gatewayBaseUrl } from './service.js'
 
 const challengeInput = {
   title: 'Soma de pedidos',
@@ -87,6 +88,10 @@ function fakeAgents() {
       agent.commands.push(command)
       if (command === 'check-pass') return { exitCode: 0, output: '1 passed', timedOut: false }
       if (command === 'check-fail') return { exitCode: 1, output: '1 failed', timedOut: false }
+      if (command === 'check-solved') {
+        const solved = agent.files.get('stock.py')?.includes('42') ?? false
+        return { exitCode: solved ? 0 : 1, output: solved ? '1 passed' : '1 failed', timedOut: false }
+      }
       if (command.includes('git diff')) {
         return {
           exitCode: 0,
@@ -701,6 +706,74 @@ describe.skipIf(!testDatabaseUrl)('the coding interview inside Colmeia', () => {
     expect(app[0]?.status).toBe('active')
     expect(app[0]?.stage).not.toBe('coding')
     expect((await decide('reject')).status).toBe(409)
+  })
+
+  it('imports a challenge from a .zip as a draft, checks it in a sandbox and publishes it only when it passes', async () => {
+    const zipOf = (stock: string) =>
+      buildZip([
+        {
+          name: 'colmeia.json',
+          data: JSON.stringify({
+            title: 'Estoque',
+            minutes: 300,
+            checks: [{ name: 'saldo', command: 'check-solved' }],
+          }),
+        },
+        { name: 'README.md', data: '# Estoque' },
+        { name: 'stock.py', data: stock },
+        { name: 'hidden-tests/test_stock.py', data: 'hidden' },
+        { name: 'solucao/stock.py', data: 'return 42' },
+      ])
+    const upload = (body: Uint8Array, who = people.peopleTeam) =>
+      h.app.request('/api/recruiting/coding/challenges/import', {
+        method: 'POST',
+        headers: { cookie: h.cookie(who), 'content-type': 'application/zip' },
+        body,
+      })
+    expect((await upload(zipOf('return 0'), people.manager)).status).toBe(403)
+    const bad = await upload(new Uint8Array([1, 2, 3]))
+    expect(bad.status).toBe(400)
+    expect(await bad.json()).toMatchObject({ error: 'not_zip' })
+    const created = await upload(zipOf('return 0'))
+    expect(created.status).toBe(201)
+    const { challenge } = (await created.json()) as { challenge: { id: string; status: string } }
+    expect(challenge).toMatchObject({ status: 'checking', durationMinutes: 300 })
+    const task = sandbox.byRole('main')
+    expect(task?.[1].env.AGENT_TOKEN).toBe(agentToken(secret, `challenge-${challenge.id}`, 'main'))
+    expect(task?.[1].env.ANTHROPIC_AUTH_TOKEN).toBeUndefined()
+    const publish = (id: string) => h.call(people.peopleTeam, 'POST', `/coding/challenges/${id}/publish`)
+    expect((await publish(challenge.id)).status).toBe(409)
+    expect((await h.call(people.peopleTeam, 'GET', '/coding/challenges')).body.challenges).toHaveLength(1)
+    if (task) task[1].state = { status: 'running', host: '10.0.0.9' }
+    await h.recruiting.coding.poll()
+    const checked = await h.call(people.peopleTeam, 'GET', '/coding/challenges?status=draft')
+    expect(checked.body.challenges[0]).toMatchObject({ id: challenge.id, status: 'draft' })
+    expect(
+      checked.body.challenges[0].checkReport.items.map((i: { key: string; ok: boolean }) => [i.key, i.ok]),
+    ).toEqual([
+      ['reference_passes', true],
+      ['starter_fails', true],
+      ['no_secrets', true],
+    ])
+    expect(task?.[1].stopped).toBeTruthy()
+    expect(agents.agentAt('10.0.0.9').files.get('.colmeia-checks/test_stock.py')).toBe('hidden')
+    const published = await publish(challenge.id)
+    expect(published.status).toBe(200)
+    expect(published.body.challenge.status).toBe('active')
+
+    const solvedAlready = await upload(zipOf('return 42'))
+    const second = ((await solvedAlready.json()) as { challenge: { id: string } }).challenge
+    const secondTask = sandbox.byRole('main')
+    if (secondTask) secondTask[1].state = { status: 'running', host: '10.0.0.10' }
+    await h.recruiting.coding.poll()
+    const failed = await h.call(people.peopleTeam, 'GET', '/coding/challenges?status=error')
+    expect(failed.body.challenges.map((c: { id: string }) => c.id)).toEqual([second.id])
+    expect(failed.body.challenges[0].checkReport.items[1]).toMatchObject({ key: 'starter_fails', ok: false })
+    expect((await publish(second.id)).status).toBe(409)
+    expect(
+      (await h.call(people.peopleTeam, 'POST', `/coding/challenges/${second.id}/check`)).body.challenge
+        .status,
+    ).toBe('checking')
   })
 
   async function sessionId() {

@@ -11,7 +11,7 @@ const filePath = z
 
 const fileSchema = z.object({ path: filePath, content: z.string().max(500_000) })
 
-const filesSchema = z
+export const filesSchema = z
   .array(fileSchema)
   .max(300)
   .refine((files) => files.reduce((total, file) => total + file.content.length, 0) <= 3_000_000, {
@@ -40,7 +40,7 @@ export const challengeInputSchema = z.object({
   checks: z.array(checkSchema).min(1).max(30),
   rubric: z.string().trim().min(1).max(10_000),
   model: z.string().trim().min(1).max(100).default('anthropic/claude-sonnet-5.5'),
-  durationMinutes: z.number().int().min(15).max(110).default(90),
+  durationMinutes: z.number().int().min(5).max(600).default(90),
   budgetUsd: z.number().min(0.5).max(50).default(5),
   traps: z
     .array(trapSchema)
@@ -55,9 +55,22 @@ export type ChallengeInput = z.infer<typeof challengeInputSchema>
 export type ChallengeCheck = z.infer<typeof checkSchema>
 export type ChallengeTrap = z.infer<typeof trapSchema>
 
+export type ChallengeStatus = 'draft' | 'checking' | 'error' | 'active' | 'archived'
+
+export type ChallengeCheckItem = {
+  key: 'reference_passes' | 'starter_fails' | 'no_secrets'
+  ok: boolean
+  detail: string
+}
+
+export type ChallengeCheckReport = { items: ChallengeCheckItem[]; checkedAt: string }
+
 export type Challenge = ChallengeInput & {
   id: string
-  status: 'active' | 'archived'
+  status: ChallengeStatus
+  referenceFiles: { path: string; content: string }[]
+  checkReport: ChallengeCheckReport | null
+  checkTaskArn: string | null
   createdAt: string
 }
 
