@@ -14,11 +14,11 @@ import {
   useReactFlow,
   useViewport,
 } from '@xyflow/react'
-import { createContext, useContext, useEffect, useMemo } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import type { OrgChart } from '../../../../src/org/chart.js'
 import { interpolate } from '../../i18n/format.js'
 import { Button } from '../../ui/button.js'
-import { type ChartNode, cardHeight, layoutChart } from './chart-layout.js'
+import { areaNodeId, type ChartLayout, type ChartNode, cardHeight, layoutChart } from './chart-layout.js'
 import { messages } from './messages.js'
 import { AreaNode, PersonNode } from './org-node.js'
 import { areaMatches, personMatches } from './search.js'
@@ -35,9 +35,17 @@ async function fitToTop(flow: Pick<ReactFlowInstance, 'fitView' | 'getViewport' 
   await flow.setViewport({ x, y: topMargin, zoom })
 }
 
-type ChartContext = { query: string; onToggle: (areaId: string) => void }
+type ChartContext = {
+  query: string
+  onToggle: (areaId: string) => void
+  onOpen: (areaId: string) => void
+}
 
-const ChartState = createContext<ChartContext>({ query: '', onToggle: () => undefined })
+const ChartState = createContext<ChartContext>({
+  query: '',
+  onToggle: () => undefined,
+  onOpen: () => undefined,
+})
 
 function Hidden({
   type,
@@ -79,14 +87,14 @@ function TopFlowNode({ data }: NodeProps<ChartNode>) {
 }
 
 function AreaFlowNode({ data }: NodeProps<ChartNode>) {
-  const { query, onToggle } = useContext(ChartState)
+  const { query, onToggle, onOpen } = useContext(ChartState)
   if (data.kind !== 'area') return null
   const { area, contents, open, top } = data
   return (
     <div className="org-flow-node">
       <Hidden type="target" position={Position.Top} id="up" />
       <Hidden type="target" position={Position.Left} id="side" offset={{ top: cardHeight / 2 }} />
-      <AreaNode area={area} query={query} top={top} />
+      <AreaNode area={area} query={query} top={top} onOpen={() => onOpen(area.id)} />
       {contents ? (
         <button
           type="button"
@@ -163,6 +171,25 @@ function FocusMatch({ target }: { target: string | null }) {
   return null
 }
 
+type Picked = { areaId: string; at: number }
+
+export function branchNodeIds(layout: Pick<ChartLayout, 'edges'>, areaId: string): string[] {
+  const id = areaNodeId(areaId)
+  return [id, ...layout.edges.filter((edge) => edge.source === id).map((edge) => edge.target)]
+}
+
+function FocusArea({ picked, layout }: { picked: Picked | null; layout: ChartLayout }) {
+  const flow = useReactFlow()
+  const latest = useRef(layout)
+  latest.current = layout
+  useEffect(() => {
+    if (!picked) return
+    const nodes = branchNodeIds(latest.current, picked.areaId).map((id) => ({ id }))
+    void flow.fitView({ nodes, padding: '32px', minZoom: 0.6, maxZoom: 1, duration: 250 })
+  }, [flow, picked])
+  return null
+}
+
 export function ChartView({
   chart,
   query,
@@ -175,7 +202,15 @@ export function ChartView({
   onToggle: (areaId: string) => void
 }) {
   const layout = useMemo(() => layoutChart(chart, expanded), [chart, expanded])
-  const state = useMemo(() => ({ query, onToggle }), [query, onToggle])
+  const [picked, setPicked] = useState<Picked | null>(null)
+  const onOpen = useCallback(
+    (areaId: string) => {
+      if (!expanded.has(areaId)) onToggle(areaId)
+      setPicked({ areaId, at: Date.now() })
+    },
+    [expanded, onToggle],
+  )
+  const state = useMemo(() => ({ query, onToggle, onOpen }), [query, onToggle, onOpen])
   const focus = query.trim() ? (layout.nodes.find((node) => nodeMatches(node, query))?.id ?? null) : null
   return (
     <ChartState.Provider value={state}>
@@ -211,6 +246,7 @@ export function ChartView({
             maskColor="rgb(251 250 248 / 0.72)"
           />
           <FocusMatch target={focus} />
+          <FocusArea picked={picked} layout={layout} />
         </ReactFlow>
       </section>
     </ChartState.Provider>
