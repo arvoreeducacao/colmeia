@@ -4,6 +4,12 @@ import {
   type Application,
   type AssessmentRow,
   applicationCardsSchema,
+  type Challenge,
+  type ChallengeInput,
+  type CodingAttempt,
+  challengeCreatedSchema,
+  challengesListSchema,
+  codingAttemptsSchema,
   applicationSchema,
   assessmentsListSchema,
   type CompanyGuidance,
@@ -71,6 +77,10 @@ export type RecruitingClient = {
   getMailbox(): Promise<Mailbox>
   disconnectMailbox(): Promise<boolean>
   mailboxConnectUrl(): string
+  listChallenges(): Promise<Challenge[]>
+  addChallenge(input: ChallengeInput): Promise<Challenge>
+  archiveChallenge(challengeId: string): Promise<void>
+  getCodingAttempts(trialId: string): Promise<CodingAttempt[]>
 }
 
 export const setupTestSample = 40
@@ -168,5 +178,11 @@ export function createHttpRecruitingClient(
     getMailbox: () => read('/mailbox', mailboxSchema),
     disconnectMailbox: async () => (await write('/mailbox/disconnect', mailboxDisconnectSchema)).disconnected,
     mailboxConnectUrl: () => `${basePath}/mailbox/connect`,
+    listChallenges: async () => (await read('/coding/challenges', challengesListSchema)).challenges,
+    addChallenge: async (input) =>
+      (await write('/coding/challenges', challengeCreatedSchema, input)).challenge,
+    archiveChallenge: (challengeId) => send(`/coding/challenges/${id(challengeId)}`, undefined, 'DELETE'),
+    getCodingAttempts: async (trialId) =>
+      (await read(`/coding/trials/${id(trialId)}`, codingAttemptsSchema)).attempts,
   }
 }

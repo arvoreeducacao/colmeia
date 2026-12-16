@@ -1,0 +1,611 @@
+import { CaretRight, Code, LockKey, Plus, Trash } from '@phosphor-icons/react'
+import { type FormEvent, type ReactNode, useCallback, useEffect, useId, useState } from 'react'
+import { Link } from 'react-router'
+import { ApiError } from '../../api/fetch-json.js'
+import { interpolate, plural } from '../../i18n/format.js'
+import { pageTitle } from '../../shell/page-header.js'
+import { Button, ButtonLink } from '../../ui/button.js'
+import { Chip } from '../../ui/chip.js'
+import { EmptyState } from '../../ui/empty-state.js'
+import { FieldLabel, FieldNotes, useFieldIds } from '../../ui/field.js'
+import { type Challenge, type ChallengeInput, codingLimits } from './api/schemas.js'
+import {
+  type ChallengeErrors,
+  type ChallengeForm,
+  type ChallengeTextField,
+  type CheckRow,
+  challengeTextLimits,
+  checkErrorKey,
+  emptyChallengeForm,
+  emptyCheck,
+  emptyFile,
+  type FileRow,
+  fileErrorKey,
+  formatDollars,
+  validateChallenge,
+} from './coding.js'
+import { messages } from './messages.js'
+import { ExampleDataTag, LoadError, Loading, useRecruiting } from './recruiting-context.js'
+import { useLoader } from './use-loader.js'
+
+const text = messages.challenges
+const form = text.form
+
+export const challengesPath = '/assessments/coding'
+
+function Field({
+  label,
+  name,
+  value,
+  error,
+  hint,
+  multiline = false,
+  code = false,
+  rows = 3,
+  maxLength,
+  inputMode,
+  onChange,
+}: {
+  label: string
+  name: string
+  value: string
+  error?: string
+  hint?: string
+  multiline?: boolean
+  code?: boolean
+  rows?: number
+  maxLength?: number
+  inputMode?: 'numeric' | 'decimal'
+  onChange: (value: string) => void
+}) {
+  const ids = useFieldIds({ label, hint, error })
+  const common = {
+    id: ids.controlId,
+    name,
+    value,
+    maxLength,
+    spellCheck: code ? false : undefined,
+    'aria-describedby': ids.describedBy,
+    'aria-invalid': error ? true : undefined,
+  }
+  return (
+    <div className="e-field">
+      <FieldLabel ids={ids} label={label} />
+      {multiline ? (
+        <textarea
+          {...common}
+          className={
+            code ? 'rc-textarea rc-scenario-textarea rc-code-input' : 'rc-textarea rc-scenario-textarea'
+          }
+          rows={rows}
+          onChange={(event) => onChange(event.target.value)}
+        />
+      ) : (
+        <input
+          {...common}
+          className={code ? 'rc-input rc-code-input' : 'rc-input'}
+          type="text"
+          inputMode={inputMode}
+          onChange={(event) => onChange(event.target.value)}
+        />
+      )}
+      <FieldNotes ids={ids} hint={hint} error={error} />
+    </div>
+  )
+}
+
+function FilesEditor({
+  group,
+  title,
+  hint,
+  rows,
+  errors,
+  onChange,
+}: {
+  group: 'starterFiles' | 'hiddenFiles'
+  title: string
+  hint: string
+  rows: readonly FileRow[]
+  errors: ChallengeErrors
+  onChange: (rows: FileRow[]) => void
+}) {
+  const titleId = useId()
+  const update = (index: number, patch: Partial<FileRow>) =>
+    onChange(rows.map((row, at) => (at === index ? { ...row, ...patch } : row)))
+  const minimum = group === 'starterFiles' ? 1 : 0
+  return (
+    <fieldset className="rc-coding-group" aria-labelledby={titleId}>
+      <legend id={titleId} className="rc-coding-legend">
+        {title}
+      </legend>
+      <p className="rc-box-note">{hint}</p>
+      {errors[group] ? (
+        <p className="rc-error" role="alert">
+          {errors[group]}
+        </p>
+      ) : null}
+      {rows.map((row, index) => (
+        <div key={row.key} className="rc-coding-row">
+          <div className="rc-coding-row-head">
+            <b>{interpolate(form.fileLabel, { number: index + 1 })}</b>
+            {rows.length > minimum ? (
+              <Button
+                size="sm"
+                variant="quiet"
+                aria-label={interpolate(form.removeFile, { number: index + 1 })}
+                onClick={() => onChange(rows.filter((_, at) => at !== index))}
+              >
+                <Trash aria-hidden="true" />
+              </Button>
+            ) : null}
+          </div>
+          <Field
+            label={form.fields.path}
+            name={`${group}-${index}-path`}
+            value={row.path}
+            hint={form.hints.path}
+            code
+            maxLength={codingLimits.text.path}
+            error={errors[fileErrorKey(group, index, 'path')]}
+            onChange={(path) => update(index, { path })}
+          />
+          <Field
+            label={form.fields.content}
+            name={`${group}-${index}-content`}
+            value={row.content}
+            multiline
+            code
+            rows={6}
+            error={errors[fileErrorKey(group, index, 'content')]}
+            onChange={(content) => update(index, { content })}
+          />
+        </div>
+      ))}
+      {rows.length < codingLimits.files ? (
+        <Button size="sm" onClick={() => onChange([...rows, emptyFile()])}>
+          <Plus aria-hidden="true" />
+          {form.addFile}
+        </Button>
+      ) : null}
+    </fieldset>
+  )
+}
+
+function ChecksEditor({
+  rows,
+  errors,
+  onChange,
+}: {
+  rows: readonly CheckRow[]
+  errors: ChallengeErrors
+  onChange: (rows: CheckRow[]) => void
+}) {
+  const titleId = useId()
+  const update = (index: number, patch: Partial<CheckRow>) =>
+    onChange(rows.map((row, at) => (at === index ? { ...row, ...patch } : row)))
+  return (
+    <fieldset className="rc-coding-group" aria-labelledby={titleId}>
+      <legend id={titleId} className="rc-coding-legend">
+        {form.checks}
+      </legend>
+      <p className="rc-box-note">{form.checksHint}</p>
+      {errors.checks ? (
+        <p className="rc-error" role="alert">
+          {errors.checks}
+        </p>
+      ) : null}
+      {rows.map((row, index) => (
+        <div key={row.key} className="rc-coding-row">
+          <div className="rc-coding-row-head">
+            <b>{interpolate(form.checkLabel, { number: index + 1 })}</b>
+            {rows.length > 1 ? (
+              <Button
+                size="sm"
+                variant="quiet"
+                aria-label={interpolate(form.removeCheck, { number: index + 1 })}
+                onClick={() => onChange(rows.filter((_, at) => at !== index))}
+              >
+                <Trash aria-hidden="true" />
+              </Button>
+            ) : null}
+          </div>
+          <div className="rc-scenario-grid">
+            <Field
+              label={form.fields.checkName}
+              name={`check-${index}-name`}
+              value={row.name}
+              maxLength={codingLimits.text.checkName}
+              error={errors[checkErrorKey(index, 'name')]}
+              onChange={(name) => update(index, { name })}
+            />
+            <Field
+              label={form.fields.checkCommand}
+              name={`check-${index}-command`}
+              value={row.command}
+              code
+              maxLength={codingLimits.text.command}
+              error={errors[checkErrorKey(index, 'command')]}
+              onChange={(command) => update(index, { command })}
+            />
+          </div>
+        </div>
+      ))}
+      {rows.length < codingLimits.checks ? (
+        <Button size="sm" onClick={() => onChange([...rows, emptyCheck()])}>
+          <Plus aria-hidden="true" />
+          {form.addCheck}
+        </Button>
+      ) : null}
+    </fieldset>
+  )
+}
+
+export function ChallengeFormView({
+  onSave,
+  onCancel,
+}: {
+  onSave: (input: ChallengeInput) => Promise<void>
+  onCancel: () => void
+}) {
+  const titleId = useId()
+  const [values, setValues] = useState<ChallengeForm>(emptyChallengeForm)
+  const [errors, setErrors] = useState<ChallengeErrors>({})
+  const [state, setState] = useState<'idle' | 'saving' | 'invalid' | 'failed'>('idle')
+  const change = <Key extends keyof ChallengeForm>(field: Key, value: ChallengeForm[Key]) => {
+    setValues((current) => ({ ...current, [field]: value }))
+  }
+  const textField = (field: ChallengeTextField, extra: Partial<Parameters<typeof Field>[0]> = {}) => (
+    <Field
+      label={form.fields[field]}
+      name={field}
+      value={values[field]}
+      error={errors[field]}
+      maxLength={
+        field in challengeTextLimits
+          ? challengeTextLimits[field as keyof typeof challengeTextLimits]
+          : undefined
+      }
+      {...extra}
+      onChange={(value) => {
+        change(field, value)
+        setErrors((current) => (current[field] ? { ...current, [field]: undefined } : current))
+      }}
+    />
+  )
+
+  const submit = (event: FormEvent) => {
+    event.preventDefault()
+    const result = validateChallenge(values)
+    if (result.errors) {
+      const target = event.currentTarget as HTMLFormElement
+      setErrors(result.errors)
+      setState('invalid')
+      requestAnimationFrame(() => target.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus())
+      return
+    }
+    setState('saving')
+    onSave(result.input).then(
+      () => setState('idle'),
+      () => setState('failed'),
+    )
+  }
+
+  const { minutes, budget } = codingLimits
+  return (
+    <form className="rc-box rc-scenario-form" aria-labelledby={titleId} onSubmit={submit} noValidate>
+      <header className="rc-setup-head">
+        <h2 id={titleId}>{form.title}</h2>
+        <p className="rc-setup-sub">{form.sub}</p>
+      </header>
+      <div className="rc-scenario-grid">
+        {textField('title')}
+        {textField('model', { hint: form.hints.model, code: true })}
+        {textField('durationMinutes', {
+          hint: interpolate(form.hints.minutes, minutes),
+          inputMode: 'numeric',
+        })}
+        {textField('budgetUsd', {
+          hint: interpolate(form.hints.budget, {
+            min: formatDollars(budget.min),
+            max: formatDollars(budget.max),
+          }),
+          inputMode: 'decimal',
+        })}
+      </div>
+      {textField('brief', { multiline: true, rows: 6 })}
+      <FilesEditor
+        group="starterFiles"
+        title={form.starterFiles}
+        hint={form.starterHint}
+        rows={values.starterFiles}
+        errors={errors}
+        onChange={(rows) => change('starterFiles', rows)}
+      />
+      {textField('setupCommand', { hint: form.hints.setupCommand, code: true })}
+      <ChecksEditor rows={values.checks} errors={errors} onChange={(rows) => change('checks', rows)} />
+      <FilesEditor
+        group="hiddenFiles"
+        title={form.hiddenFiles}
+        hint={form.hiddenHint}
+        rows={values.hiddenFiles}
+        errors={errors}
+        onChange={(rows) => change('hiddenFiles', rows)}
+      />
+      {textField('rubric', { multiline: true, rows: 4, hint: form.hints.rubric })}
+      <div className="rc-guidance-actions">
+        <Button type="submit" variant="primary" disabled={state === 'saving'}>
+          {state === 'saving' ? form.saving : form.save}
+        </Button>
+        <Button disabled={state === 'saving'} onClick={onCancel}>
+          {form.cancel}
+        </Button>
+        <p className={state === 'idle' || state === 'saving' ? 'rc-box-note' : 'rc-error'} role="status">
+          {state === 'invalid' ? form.invalid : state === 'failed' ? messages.actionFailed : ''}
+        </p>
+      </div>
+    </form>
+  )
+}
+
+function Detail({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <div className="rc-scenario-detail">
+      <dt>{title}</dt>
+      <dd>{children}</dd>
+    </div>
+  )
+}
+
+export function ChallengeCard({
+  challenge,
+  onArchive,
+}: {
+  challenge: Challenge
+  onArchive: (id: string) => Promise<void>
+}) {
+  const [open, setOpen] = useState(false)
+  const [confirming, setConfirming] = useState(false)
+  const [state, setState] = useState<'idle' | 'busy' | 'failed'>('idle')
+  const detailsId = useId()
+  const archive = () => {
+    setState('busy')
+    onArchive(challenge.id).catch(() => setState('failed'))
+  }
+  const rubric = challenge.rubric
+    .split('\n')
+    .map((line) => line.trim())
+    .filter(Boolean)
+  return (
+    <li className="rc-card rc-scenario">
+      <h3 className="rc-card-head">
+        <Code aria-hidden="true" />
+        <span className="rc-card-title">{challenge.title}</span>
+      </h3>
+      <p className="rc-scenario-tags">
+        <Chip>{plural(challenge.durationMinutes, text.minutes)}</Chip>
+        <Chip outlined>{interpolate(text.budget, { value: formatDollars(challenge.budgetUsd) })}</Chip>
+        <span className="e-num">{plural(challenge.starterFiles.length, text.files)}</span>
+        <span className="e-num">{plural(challenge.checks.length, text.checks)}</span>
+      </p>
+      <p className="rc-scenario-objective rc-coding-brief">{challenge.brief}</p>
+      {open ? (
+        <dl id={detailsId} className="rc-scenario-details">
+          <Detail title={text.model}>
+            <code>{challenge.model}</code>
+          </Detail>
+          <Detail title={text.starterFiles}>
+            <ul className="rc-coding-paths">
+              {challenge.starterFiles.map((file) => (
+                <li key={file.path}>
+                  <code>{file.path}</code>
+                </li>
+              ))}
+            </ul>
+          </Detail>
+          {challenge.setupCommand ? (
+            <Detail title={text.setupCommand}>
+              <code>{challenge.setupCommand}</code>
+            </Detail>
+          ) : null}
+          <Detail title={text.checkList}>
+            <ol>
+              {challenge.checks.map((check) => (
+                <li key={check.name}>
+                  {check.name}
+                  <code className="rc-coding-command">{check.command}</code>
+                </li>
+              ))}
+            </ol>
+          </Detail>
+          {challenge.hiddenFiles.length > 0 ? (
+            <Detail title={text.hiddenFiles}>
+              <ul className="rc-coding-paths">
+                {challenge.hiddenFiles.map((file) => (
+                  <li key={file.path}>
+                    <code>{file.path}</code>
+                  </li>
+                ))}
+              </ul>
+            </Detail>
+          ) : null}
+          {rubric.length > 0 ? (
+            <Detail title={text.rubric}>
+              <ul>
+                {rubric.map((line) => (
+                  <li key={line}>{line}</li>
+                ))}
+              </ul>
+            </Detail>
+          ) : null}
+        </dl>
+      ) : null}
+      {confirming ? (
+        <fieldset className="rc-confirm">
+          <legend className="rc-confirm-text">
+            {interpolate(text.confirmArchive, { title: challenge.title })}
+          </legend>
+          <Button size="sm" variant="primary" disabled={state === 'busy'} onClick={archive}>
+            {text.confirm}
+          </Button>
+          <Button size="sm" disabled={state === 'busy'} onClick={() => setConfirming(false)}>
+            {text.cancel}
+          </Button>
+          {state === 'failed' ? (
+            <p className="rc-error" role="alert">
+              {messages.actionFailed}
+            </p>
+          ) : null}
+        </fieldset>
+      ) : (
+        <div className="rc-scenario-actions">
+          <Button
+            size="sm"
+            variant="quiet"
+            aria-expanded={open}
+            aria-controls={detailsId}
+            onClick={() => setOpen(!open)}
+          >
+            {open ? text.hideDetails : text.details}
+          </Button>
+          <Button
+            size="sm"
+            variant="quiet"
+            aria-label={interpolate(text.archiveFor, { title: challenge.title })}
+            onClick={() => setConfirming(true)}
+          >
+            {text.archive}
+          </Button>
+        </div>
+      )}
+    </li>
+  )
+}
+
+export function ChallengesView({
+  challenges,
+  onAdd,
+  onArchive,
+  initialAdding = false,
+}: {
+  challenges: readonly Challenge[]
+  onAdd: (input: ChallengeInput) => Promise<void>
+  onArchive: (id: string) => Promise<void>
+  initialAdding?: boolean
+}) {
+  const [adding, setAdding] = useState(initialAdding)
+  const [notice, setNotice] = useState('')
+  return (
+    <div className="e-body rc-scenarios">
+      <div className="rc-scenarios-head">
+        <p className="rc-box-note">{text.intro}</p>
+        {adding ? null : (
+          <Button variant="primary" size="sm" onClick={() => setAdding(true)}>
+            <Plus aria-hidden="true" />
+            {text.add}
+          </Button>
+        )}
+      </div>
+      <p className="e-visually-hidden" role="status">
+        {notice}
+      </p>
+      {adding ? (
+        <ChallengeFormView
+          onCancel={() => setAdding(false)}
+          onSave={async (input) => {
+            await onAdd(input)
+            setAdding(false)
+            setNotice(form.created)
+          }}
+        />
+      ) : null}
+      {challenges.length === 0 ? (
+        adding ? null : (
+          <EmptyState icon={Code} title={text.empty.title} text={text.empty.text} />
+        )
+      ) : (
+        <ul className="rc-scenario-list">
+          {challenges.map((challenge) => (
+            <ChallengeCard
+              key={challenge.id}
+              challenge={challenge}
+              onArchive={async (id) => {
+                await onArchive(id)
+                setNotice(text.archived)
+              }}
+            />
+          ))}
+        </ul>
+      )}
+    </div>
+  )
+}
+
+function ChallengesHeader() {
+  return (
+    <header className="e-top">
+      <nav aria-label={messages.opening.breadcrumb} className="rc-crumb">
+        <Link className="rc-crumb-link" to="/assessments">
+          {messages.assessments.title}
+        </Link>
+        <CaretRight aria-hidden="true" />
+        <span aria-current="page">{text.title}</span>
+      </nav>
+      <ExampleDataTag />
+    </header>
+  )
+}
+
+export function ChallengesLink() {
+  return (
+    <ButtonLink to={challengesPath} size="sm">
+      <Code aria-hidden="true" />
+      {text.action}
+    </ButtonLink>
+  )
+}
+
+export function ChallengesPage() {
+  const { client } = useRecruiting()
+  const load = useCallback(() => client.listChallenges(), [client])
+  const { state, reload, replace } = useLoader(load)
+
+  useEffect(() => {
+    document.title = pageTitle(text.title)
+  }, [])
+
+  const body = () => {
+    if (state.status === 'loading') return <Loading shape="cards" />
+    if (state.status === 'error') {
+      if (state.error instanceof ApiError && state.error.status === 403) {
+        return (
+          <div className="e-body">
+            <EmptyState icon={LockKey} title={text.forbidden.title} text={text.forbidden.text} />
+          </div>
+        )
+      }
+      return <LoadError onRetry={reload} />
+    }
+    const challenges = state.data
+    return (
+      <ChallengesView
+        challenges={challenges}
+        onAdd={async (input) => {
+          const created = await client.addChallenge(input)
+          replace([...challenges, created])
+        }}
+        onArchive={async (id) => {
+          await client.archiveChallenge(id)
+          replace(challenges.filter((challenge) => challenge.id !== id))
+        }}
+      />
+    )
+  }
+
+  return (
+    <>
+      <ChallengesHeader />
+      <h1 className="e-visually-hidden">{text.title}</h1>
+      {body()}
+    </>
+  )
+}

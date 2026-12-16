@@ -4,7 +4,9 @@ import type { RecruitingClient } from './client.js'
 import { buildExampleData, type ExampleData, examplePeople } from './example-data.js'
 import {
   type Application,
+  type Challenge,
   type ConversationHold,
+  challengeInputSchema,
   type GuidanceEntry,
   guidanceMaxLength,
   type Mailbox,
@@ -484,6 +486,33 @@ export function createMockRecruitingClient(
     mailboxConnectUrl() {
       mailboxStore.set(now().toISOString())
       return '/?mailbox=connected'
+    },
+    async listChallenges() {
+      return clone(data.challenges.filter((challenge) => challenge.status === 'active'))
+    },
+    async addChallenge(input) {
+      const parsed = challengeInputSchema.safeParse(input)
+      if (!parsed.success) throw new ApiError(400, '/coding/challenges')
+      const challenge: Challenge = {
+        ...parsed.data,
+        id: crypto.randomUUID(),
+        status: 'active',
+        createdAt: now().toISOString(),
+      }
+      data.challenges.push(challenge)
+      return clone(challenge)
+    },
+    async archiveChallenge(challengeId) {
+      const found = data.challenges.find(
+        (challenge) => challenge.id === challengeId && challenge.status === 'active',
+      )
+      if (!found) throw new ApiError(404, `/coding/challenges/${challengeId}`)
+      found.status = 'archived'
+    },
+    async getCodingAttempts(trialId) {
+      const found = data.codingAttempts[trialId]
+      if (!found) throw new ApiError(404, `/coding/trials/${trialId}`)
+      return clone(found)
     },
   }
 }

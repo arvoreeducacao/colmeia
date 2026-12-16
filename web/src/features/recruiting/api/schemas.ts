@@ -230,6 +230,18 @@ export const applicationSchema = z.object({
         criteria: z.array(z.object({ label: z.string().min(1), score })),
       }),
     ),
+    coding: z
+      .array(
+        z.object({
+          id: z.uuid(),
+          name: z.string().min(1),
+          score: score.nullable(),
+          durationSeconds: count,
+          checks: z.array(z.object({ text: z.string().min(1), passed: z.boolean() })),
+          criteria: z.array(z.object({ label: z.string().min(1), score })),
+        }),
+      )
+      .optional(),
     assessment: z
       .object({
         name: z.string().min(1),
@@ -452,3 +464,113 @@ export const mailboxSchema = z.object({
 })
 export type Mailbox = z.infer<typeof mailboxSchema>
 export const mailboxDisconnectSchema = z.object({ disconnected: z.boolean() })
+
+export const codingLimits = {
+  files: 300,
+  fileChars: 500_000,
+  totalChars: 3_000_000,
+  checks: 30,
+  minutes: { min: 15, max: 110 },
+  budget: { min: 0.5, max: 50 },
+  text: { title: 200, brief: 20_000, rubric: 10_000, command: 2_000, checkName: 200, path: 300, model: 100 },
+} as const
+export const defaultCodingModel = 'anthropic/claude-sonnet-5.5'
+
+const codingText = (max: number) => z.string().trim().min(1).max(max)
+const codingPath = codingText(codingLimits.text.path).refine(
+  (path) => !path.startsWith('/') && !path.split('/').includes('..') && !path.includes('\0'),
+)
+const codingFiles = z
+  .array(z.object({ path: codingPath, content: z.string().max(codingLimits.fileChars) }))
+  .max(codingLimits.files)
+  .refine((files) => files.reduce((total, file) => total + file.content.length, 0) <= codingLimits.totalChars)
+  .refine((files) => new Set(files.map((file) => file.path)).size === files.length)
+export const codingCheckInputSchema = z.object({
+  name: codingText(codingLimits.text.checkName),
+  command: codingText(codingLimits.text.command),
+})
+export const challengeInputSchema = z.object({
+  title: codingText(codingLimits.text.title),
+  brief: codingText(codingLimits.text.brief),
+  starterFiles: codingFiles.refine((files) => files.length > 0),
+  setupCommand: codingText(codingLimits.text.command).nullable(),
+  hiddenFiles: codingFiles,
+  checks: z.array(codingCheckInputSchema).min(1).max(codingLimits.checks),
+  rubric: codingText(codingLimits.text.rubric),
+  model: codingText(codingLimits.text.model),
+  durationMinutes: z.number().int().min(codingLimits.minutes.min).max(codingLimits.minutes.max),
+  budgetUsd: z.number().min(codingLimits.budget.min).max(codingLimits.budget.max),
+})
+export type ChallengeInput = z.infer<typeof challengeInputSchema>
+
+const codingFile = z.object({ path: z.string().min(1), content: z.string() })
+export const challengeSchema = z.object({
+  id: z.uuid(),
+  title: z.string().min(1),
+  brief: z.string(),
+  starterFiles: z.array(codingFile),
+  setupCommand: z.string().nullable(),
+  hiddenFiles: z.array(codingFile),
+  checks: z.array(z.object({ name: z.string().min(1), command: z.string() })),
+  rubric: z.string(),
+  model: z.string().min(1),
+  durationMinutes: z.number().int().positive(),
+  budgetUsd: z.number().nonnegative(),
+  status: z.enum(['active', 'archived']),
+  createdAt: z.iso.datetime({ offset: true }),
+})
+export type Challenge = z.infer<typeof challengeSchema>
+export const challengesListSchema = z.object({ challenges: z.array(challengeSchema) })
+export const challengeCreatedSchema = z.object({ challenge: challengeSchema })
+export const challengeArchivedSchema = z.object({ archived: z.boolean() })
+
+export const codingAttemptStatuses = ['starting', 'running', 'grading', 'done', 'failed'] as const
+export const codingEvaluationSchema = z.object({
+  summary: z.string(),
+  criteria: z.array(z.object({ label: z.string().min(1), score, comment: z.string() })),
+  strengths: z.array(z.string()),
+  concerns: z.array(z.string()),
+  aiScore: score,
+  checksScore: score,
+})
+export type CodingEvaluation = z.infer<typeof codingEvaluationSchema>
+export const codingCheckResultSchema = z.object({
+  name: z.string().min(1),
+  passed: z.boolean(),
+  exitCode: z.number().int(),
+  output: z.string(),
+})
+export type CodingCheckResult = z.infer<typeof codingCheckResultSchema>
+export const codingAiCallSchema = z.object({
+  id: z.uuid(),
+  model: z.string(),
+  prompt: z.string().nullable(),
+  response: z.string().nullable(),
+  tools: z.array(z.string()),
+  inputTokens: count,
+  outputTokens: count,
+  costUsd: z.number().nonnegative(),
+  status: z.number().int(),
+  createdAt: z.iso.datetime({ offset: true }),
+})
+export type CodingAiCall = z.infer<typeof codingAiCallSchema>
+export const codingAttemptSchema = z.object({
+  id: z.uuid(),
+  status: z.enum(codingAttemptStatuses),
+  startedAt: z.iso.datetime({ offset: true }),
+  deadlineAt: z.iso.datetime({ offset: true }),
+  submittedAt: z.iso.datetime({ offset: true }).nullable(),
+  finishedAt: z.iso.datetime({ offset: true }).nullable(),
+  budgetUsd: z.number().nonnegative(),
+  spentUsd: z.number().nonnegative(),
+  failed: z.boolean(),
+  challengeTitle: z.string().min(1).nullable(),
+  score: score.nullable(),
+  error: z.string().nullable(),
+  checks: z.array(codingCheckResultSchema).nullable(),
+  evaluation: codingEvaluationSchema.nullable(),
+  diff: z.string().nullable(),
+  aiCalls: z.array(codingAiCallSchema),
+})
+export type CodingAttempt = z.infer<typeof codingAttemptSchema>
+export const codingAttemptsSchema = z.object({ attempts: z.array(codingAttemptSchema) })

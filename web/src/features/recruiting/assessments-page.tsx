@@ -12,6 +12,7 @@ import { formatMoney, formatNumber, formatScore } from './format.js'
 import { canWriteGuidance } from './guidance.js'
 import { messages } from './messages.js'
 import { ExampleDataTag, LoadError, Loading, useRecruiting } from './recruiting-context.js'
+import { ChallengesLink } from './challenges-page.js'
 import { ScenariosLink } from './scenarios-page.js'
 import { useLoader } from './use-loader.js'
 
@@ -88,6 +89,15 @@ function Row({ row }: { row: AssessmentRow }) {
   )
 }
 
+function ManageLinks() {
+  return (
+    <>
+      <ScenariosLink />
+      <ChallengesLink />
+    </>
+  )
+}
+
 export function AssessmentsView({
   rows,
   canManageScenarios = false,
@@ -100,7 +110,7 @@ export function AssessmentsView({
       <PageHeader
         title={text.title}
         meta={<ExampleDataTag />}
-        actions={canManageScenarios ? <ScenariosLink /> : null}
+        actions={canManageScenarios ? <ManageLinks /> : null}
       />
       <div className="e-body">
         {rows.length === 0 ? (
@@ -147,7 +157,7 @@ export function AssessmentsPage() {
   }
   return (
     <>
-      <PageHeader title={text.title} actions={canManageScenarios ? <ScenariosLink /> : null} />
+      <PageHeader title={text.title} actions={canManageScenarios ? <ManageLinks /> : null} />
       {state.status === 'loading' ? <Loading shape="table" /> : <LoadError onRetry={reload} />}
     </>
   )

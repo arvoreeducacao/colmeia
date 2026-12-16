@@ -4,6 +4,7 @@ import {
   Check,
   CheckCircle,
   Circle,
+  Code,
   Exam,
   MagnifyingGlass,
   PhoneCall,
@@ -22,6 +23,7 @@ import { Button, ButtonLink } from '../../ui/button.js'
 import { EmptyState } from '../../ui/empty-state.js'
 import { FilterTabs } from '../../ui/filter-tabs.js'
 import type { Application, ConversationHold } from './api/schemas.js'
+import { codingAttemptsPath } from './coding.js'
 import { ConversationPanel, conversationChannel, type Talk, whoTalks } from './conversation-panel.js'
 import { formatCriterionScore, formatDuration, formatRelativeTime, formatScore } from './format.js'
 import { messages } from './messages.js'
@@ -35,9 +37,10 @@ const text = messages.application
 type Step = Application['steps'][number]
 type Evidence = Application['evidence']
 type Call = Evidence['calls'][number]
+type CodingTrial = NonNullable<Evidence['coding']>[number]
 type Message = Evidence['messages'][number]
 
-export type EvidenceTab = 'calls' | 'assessment' | 'messages' | 'group'
+export type EvidenceTab = 'calls' | 'coding' | 'assessment' | 'messages' | 'group'
 export type Outcome = 'approved' | 'rejected'
 export type Confirming = 'approve' | 'reject' | null
 
@@ -51,6 +54,7 @@ const stepIcons: Record<Step['status'], Icon> = {
 export function evidenceTabs(evidence: Evidence): EvidenceTab[] {
   const tabs: EvidenceTab[] = []
   if (evidence.calls.length > 0) tabs.push('calls')
+  if ((evidence.coding ?? []).length > 0) tabs.push('coding')
   if (evidence.assessment) tabs.push('assessment')
   if (evidence.messages.length > 0) tabs.push('messages')
   if (evidence.groupSession) tabs.push('group')
@@ -212,6 +216,63 @@ export function httpsOnly(url: string | null): string | null {
   }
 }
 
+function ChecksAndCriteria({ checks, criteria }: { checks: Call['checks']; criteria: Call['criteria'] }) {
+  return (
+    <>
+      {checks.length > 0 ? (
+        <ul className="rc-checks">
+          {checks.map((check) => (
+            <li key={check.text} className={check.passed ? 'rc-check' : 'rc-check missed'}>
+              {check.passed ? (
+                <Check className="rc-check-icon" aria-hidden="true" />
+              ) : (
+                <X className="rc-check-icon" aria-hidden="true" />
+              )}
+              <span className="e-visually-hidden">
+                {check.passed ? text.check.passed : text.check.missed}:{' '}
+              </span>
+              {check.text}
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {criteria.length > 0 ? (
+        <dl className="rc-criteria">
+          {criteria.map((criterion) => (
+            <div key={criterion.label} className="rc-criterion">
+              <dt>{criterion.label}</dt>
+              <dd className="e-num">{formatCriterionScore(criterion.score)}</dd>
+            </div>
+          ))}
+        </dl>
+      ) : null}
+    </>
+  )
+}
+
+function CodingCard({ trial, href }: { trial: CodingTrial; href: string }) {
+  return (
+    <article className="rc-card">
+      <h3 className="rc-card-head">
+        <Code aria-hidden="true" />
+        <span className="rc-card-title">{trial.name}</span>
+        <Score value={trial.score} />
+      </h3>
+      <p className="rc-card-meta">
+        <Link
+          className="rc-recording"
+          to={href}
+          aria-label={interpolate(messages.coding.openFor, { name: trial.name })}
+        >
+          {messages.coding.open}
+        </Link>
+        <span className="e-num">{formatDuration(trial.durationSeconds)}</span>
+      </p>
+      <ChecksAndCriteria checks={trial.checks} criteria={trial.criteria} />
+    </article>
+  )
+}
+
 function CallCard({ call, href }: { call: Call; href: string }) {
   const recording = httpsOnly(call.recordingUrl)
   return (
@@ -243,33 +304,7 @@ function CallCard({ call, href }: { call: Call; href: string }) {
         )}
         <span className="e-num">{formatDuration(call.durationSeconds)}</span>
       </p>
-      {call.checks.length > 0 ? (
-        <ul className="rc-checks">
-          {call.checks.map((check) => (
-            <li key={check.text} className={check.passed ? 'rc-check' : 'rc-check missed'}>
-              {check.passed ? (
-                <Check className="rc-check-icon" aria-hidden="true" />
-              ) : (
-                <X className="rc-check-icon" aria-hidden="true" />
-              )}
-              <span className="e-visually-hidden">
-                {check.passed ? text.check.passed : text.check.missed}:{' '}
-              </span>
-              {check.text}
-            </li>
-          ))}
-        </ul>
-      ) : null}
-      {call.criteria.length > 0 ? (
-        <dl className="rc-criteria">
-          {call.criteria.map((criterion) => (
-            <div key={criterion.label} className="rc-criterion">
-              <dt>{criterion.label}</dt>
-              <dd className="e-num">{formatCriterionScore(criterion.score)}</dd>
-            </div>
-          ))}
-        </dl>
-      ) : null}
+      <ChecksAndCriteria checks={call.checks} criteria={call.criteria} />
     </article>
   )
 }
@@ -389,6 +424,15 @@ function EvidencePanel({
                   key={call.id}
                   call={call}
                   href={trialCallsPath(application.opening.id, application.id, call.id)}
+                />
+              ))
+            : null}
+          {tab === 'coding'
+            ? (evidence.coding ?? []).map((trial) => (
+                <CodingCard
+                  key={trial.id}
+                  trial={trial}
+                  href={codingAttemptsPath(application.opening.id, application.id, trial.id)}
                 />
               ))
             : null}
