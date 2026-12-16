@@ -255,7 +255,7 @@
 
 .pf-ai-said {
   font-size: 12px;
-  color: var(--st-warn);
+  color: #8a5d0b;
 }
 
 .pf-level-tag {
@@ -287,7 +287,8 @@
 
 .pf-textarea {
   min-height: 72px;
-  resize: vertical;
+  overflow: hidden;
+  resize: none;
 }
 
 .pf-input:focus-visible,
@@ -352,6 +353,11 @@
   display: flex;
   flex-direction: column;
   gap: 18px;
+}
+
+.pf-side .pf-side-h,
+.pf-model .pf-side-h {
+  padding: 0;
 }
 
 .pf-box {
@@ -538,7 +544,7 @@
 
 .pf-cycle {
   display: grid;
-  grid-template-columns: minmax(0, 1.2fr) auto minmax(0, 2fr);
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.3fr) minmax(0, 1.7fr);
   align-items: center;
   gap: 4px 20px;
   padding: 12px 4px;
@@ -569,7 +575,6 @@
 
 .pf-cycle-dates {
   font-size: 12px;
-  text-align: right;
 }
 
 .pf-form {
@@ -602,7 +607,7 @@
   display: grid;
   grid-template-columns: 140px 100px minmax(0, 1fr);
   gap: 12px;
-  padding: 8px 4px;
+  padding: 8px 0;
   border-bottom: 1px solid var(--line-2);
   font-size: 13px;
 }
@@ -647,15 +652,9 @@
   color: var(--muted);
 }
 
-@media (max-width: 900px) {
-  .pf-layout,
+@media (max-width: 1200px) {
   .pf-review-wrap {
     grid-template-columns: minmax(0, 1fr);
-  }
-
-  .pf-list {
-    border-right: none;
-    border-bottom: 1px solid var(--line);
   }
 
   .pf-side {
@@ -663,10 +662,25 @@
   }
 }
 
+@media (max-width: 900px) {
+  .pf-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .pf-list {
+    border-right: none;
+    border-bottom: 1px solid var(--line);
+  }
+}
+
 @media (max-width: 640px) {
   .pf-steps,
   .pf-review-wrap {
     padding: 14px 16px;
+  }
+
+  .pf-criterion-head {
+    flex-direction: column;
   }
 
   .pf-level {

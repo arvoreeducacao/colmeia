@@ -63,7 +63,7 @@ export function stepState(cycle: CycleDetail, today: string) {
       key: 'drafts',
       label: text.steps.drafts,
       meta: plural(cycle.counts.drafting, text.steps.draftsMeta),
-      state: cycle.status === 'draft' ? 'todo' : done ? 'done' : 'now',
+      state: cycle.status === 'closed' ? 'done' : cycle.status === 'draft' ? 'todo' : done ? 'done' : 'now',
     },
     {
       key: 'sign',

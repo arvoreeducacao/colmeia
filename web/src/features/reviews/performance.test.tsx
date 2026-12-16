@@ -167,6 +167,9 @@ describe('performance review screens', () => {
   it('marks the steps of the cycle', () => {
     const steps = stepState(exampleCycle(openCycle.id, fixtureSession), today)
     expect(steps.map((step) => step.state)).toEqual(['now', 'todo', 'todo', 'todo'])
+    const closed = exampleCycle('8e4a1c3d-2b5f-4d6a-8c9e-3f5a7c9e1b02', fixtureSession)
+    expect(closed.status).toBe('closed')
+    expect(stepState(closed, today).map((step) => step.state)).toEqual(['done', 'done', 'done', 'done'])
     const draft = exampleCycle(draftCycle.id, fixtureSession)
     const html = inRouter(<CycleView cycle={draft} today={today} onChanged={() => {}} />)
     expect(html).toContain('Abrir o ciclo')
