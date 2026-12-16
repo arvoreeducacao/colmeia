@@ -14,6 +14,7 @@ import {
   splitByDay,
   withoutActivity,
   withoutDecision,
+  workLine,
 } from './opening-page.js'
 
 const now = new Date(2026, 11, 15, 15, 0)
@@ -81,12 +82,14 @@ describe('opening page', () => {
     expect(html).toMatch(/<aside class="rc-rail" aria-labelledby="[^"]+">/)
     expect(html).toContain('class="e-ai-mark is-lg is-working"')
     expect(html).toContain(
-      '<p class="rc-rail-task-title"><span class="e-ai-shimmer">4 conversas agora</span></p>',
+      '<p class="rc-rail-task-title"><span class="e-ai-shimmer">Conversando com 4 pessoas</span></p>',
     )
+    expect(html).toContain('<p class="rc-rail-task-sub">WhatsApp · 3 sem resposta</p>')
+    expect(html.indexOf('rc-with-you')).toBeLessThan(html.indexOf('rc-stages'))
     expect(html).toContain('<h3 class="rc-rail-label">Hoje</h3>')
     expect(html).toContain('<h3 class="rc-rail-label">Antes</h3>')
     expect(html).toMatch(/3 ações hoje|\d+ ações hoje|1 ação hoje/)
-    expect(liveStages(opening).map((stage) => stage.now.highlight)).toContain('4 conversas agora')
+    expect(liveStages(opening).map((stage) => workLine(stage))).toContain('Lendo 18 inscrições')
   })
 
   it('marks what arrived since the last look and the stages whose count moved', () => {

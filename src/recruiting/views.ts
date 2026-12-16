@@ -376,7 +376,7 @@ export class RecruitingViews {
           name: stage.name,
           count: reached[index] ?? 0,
           actor: this.actorOf(stage, manager, partner),
-          now: { highlight: active > 0 ? `${active} agora` : null, detail: null },
+          now: { highlight: active > 0 ? `${active} agora` : null, detail: null, active },
           passRule: this.passRuleOf(stage, manager, partner),
         }
       }),

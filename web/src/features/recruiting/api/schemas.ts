@@ -135,7 +135,11 @@ export const openingStageSchema = z.object({
   name: z.string().min(1),
   count,
   actor: stageActorSchema,
-  now: z.object({ highlight: z.string().min(1).nullable(), detail: z.string().min(1).nullable() }),
+  now: z.object({
+    highlight: z.string().min(1).nullable(),
+    detail: z.string().min(1).nullable(),
+    active: count.default(0),
+  }),
   passRule: z.string().min(1),
 })
 export type OpeningStage = z.infer<typeof openingStageSchema>

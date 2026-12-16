@@ -132,8 +132,13 @@ function DecisionCard({
   )
 }
 
+export function workLine(stage: OpeningStage): string {
+  if (stage.actor.type !== 'agent') return stage.name
+  return plural(stage.now.active, text.rail.work[stage.actor.action])
+}
+
 export function liveStages(opening: OpeningDetail): OpeningStage[] {
-  return opening.stages.filter((stage) => stage.actor.type === 'agent' && stage.now.highlight !== null)
+  return opening.stages.filter((stage) => stage.actor.type === 'agent' && stage.now.active > 0)
 }
 
 export function splitByDay(
@@ -232,12 +237,10 @@ export function AgentRail({
                   <AiMark state="working" />
                   <div>
                     <p className="rc-rail-task-title">
-                      <span className="e-ai-shimmer">{stage.now.highlight}</span>
+                      <span className="e-ai-shimmer">{workLine(stage)}</span>
                     </p>
                     <p className="rc-rail-task-sub">
-                      {stage.actor.type === 'agent'
-                        ? `${messages.agentActions[stage.actor.action]} · ${stage.name}`
-                        : stage.name}
+                      {stage.now.detail ? `${stage.name} · ${stage.now.detail}` : stage.name}
                     </p>
                   </div>
                 </li>
@@ -343,52 +346,64 @@ export function OpeningView({
       <div className="rc-opening-grid">
         <div className="rc-opening-main">
           <div className="rc-hero">
-            <div>
+            <div className="rc-hero-head">
               <h1 className="e-h1">{opening.title}</h1>
-              <p className="rc-hero-meta">
-                <Avatar name={opening.manager.name} size="sm" />
-                <span className="rc-hero-meta-text">{meta.join(' · ')}</span>
-              </p>
-            </div>
-            <section className="rc-target" aria-label={text.goalLabel}>
-              <p>
-                {goal.dueDate
-                  ? interpolate(text.goalDue, { date: formatDueDate(goal.dueDate) })
-                  : text.goalNoDue}
-                <b className="rc-target-progress">
-                  {interpolate(text.goalProgress, {
-                    reached: goal.reached,
-                    target: goal.target,
-                    owner: firstName(goal.owner.name),
-                  })}
-                </b>
-              </p>
-              <ul className="rc-slots">
-                {goal.candidates.map((candidate) => (
-                  <li key={candidate.applicationId}>
-                    <Link
-                      to={`/openings/${opening.id}/applications/${candidate.applicationId}`}
-                      title={candidate.name}
-                      className="rc-slot-link"
-                    >
-                      <Avatar name={candidate.name} />
-                      <span className="e-visually-hidden">{candidate.name}</span>
-                    </Link>
-                  </li>
-                ))}
-                {Array.from({ length: emptySlots }, (_, index) => {
-                  const position = goal.candidates.length + index + 1
-                  return (
-                    <li key={`slot-${position}`} className="rc-slot-empty">
-                      <span aria-hidden="true">{position}</span>
-                      <span className="e-visually-hidden">{interpolate(text.emptySlot, { position })}</span>
+              <section className="rc-target" aria-label={text.goalLabel}>
+                <p>
+                  {goal.dueDate
+                    ? interpolate(text.goalDue, { date: formatDueDate(goal.dueDate) })
+                    : text.goalNoDue}
+                    <b className="rc-target-progress">
+                    {interpolate(text.goalProgress, {
+                      reached: goal.reached,
+                      target: goal.target,
+                      owner: firstName(goal.owner.name),
+                    })}
+                  </b>
+                </p>
+                <ul className="rc-slots">
+                  {goal.candidates.map((candidate) => (
+                    <li key={candidate.applicationId}>
+                      <Link
+                        to={`/openings/${opening.id}/applications/${candidate.applicationId}`}
+                        title={candidate.name}
+                        className="rc-slot-link"
+                      >
+                        <Avatar name={candidate.name} />
+                        <span className="e-visually-hidden">{candidate.name}</span>
+                      </Link>
                     </li>
-                  )
-                })}
-              </ul>
-            </section>
+                  ))}
+                  {Array.from({ length: emptySlots }, (_, index) => {
+                    const position = goal.candidates.length + index + 1
+                    return (
+                      <li key={`slot-${position}`} className="rc-slot-empty">
+                        <span aria-hidden="true">{position}</span>
+                        <span className="e-visually-hidden">{interpolate(text.emptySlot, { position })}</span>
+                      </li>
+                    )
+                  })}
+                </ul>
+              </section>
+            </div>
+            <p className="rc-hero-meta">
+              <Avatar name={opening.manager.name} size="sm" />
+              <span className="rc-hero-meta-text">{meta.join(' · ')}</span>
+            </p>
           </div>
           <div className="e-body rc-opening">
+            <section className="rc-with-you" aria-labelledby="rc-with-you">
+              <h2 id="rc-with-you" className="rc-h">
+                {text.withYou} <span className="rc-h-count e-muted e-num">{opening.decisions.length}</span>
+              </h2>
+              {opening.decisions.length === 0 ? (
+                <p className="e-muted">{text.withYouEmpty}</p>
+              ) : (
+                opening.decisions.map((decision) => (
+                  <DecisionCard key={decision.id} decision={decision} busy={busy} onDecide={onDecide} />
+                ))
+              )}
+            </section>
             {notice}
             <ol className="rc-stages" aria-label={text.stagesLabel}>
               {opening.stages.map((stage) => (
@@ -408,18 +423,6 @@ export function OpeningView({
                 {messages.actionFailed}
               </p>
             ) : null}
-            <section className="rc-with-you" aria-labelledby="rc-with-you">
-              <h2 id="rc-with-you" className="rc-h">
-                {text.withYou} <span className="rc-h-count e-muted e-num">{opening.decisions.length}</span>
-              </h2>
-              {opening.decisions.length === 0 ? (
-                <p className="e-muted">{text.withYouEmpty}</p>
-              ) : (
-                opening.decisions.map((decision) => (
-                  <DecisionCard key={decision.id} decision={decision} busy={busy} onDecide={onDecide} />
-                ))
-              )}
-            </section>
           </div>
         </div>
         <AgentRail opening={opening} now={now} fresh={fresh} busy={busy} onUndo={onUndo} onAsk={onAsk} />
