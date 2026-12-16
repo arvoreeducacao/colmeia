@@ -20,6 +20,7 @@ import type { OffboardingModule } from '../offboarding/index.js'
 import type { OrgModule } from '../org/module.js'
 import type { PeopleImportRoutes } from '../people-import/routes.js'
 import { createProfileApi } from '../profile/api.js'
+import type { PromotionModule } from '../promotion/index.js'
 import type { PulseModule } from '../pulse/index.js'
 import type { RecruitingModule } from '../recruiting/index.js'
 import type { ReviewsModule } from '../reviews/index.js'
@@ -39,6 +40,7 @@ export type AppDeps = {
   flows?: FlowsModule
   admission?: AdmissionModule
   offboarding?: OffboardingModule
+  promotion?: PromotionModule
   org?: OrgModule
   careers?: CareersDeps
   time?: TimeModule
@@ -61,6 +63,7 @@ function apiRoutes({
   flows,
   admission,
   offboarding,
+  promotion,
   org,
   careers,
   time,
@@ -84,6 +87,7 @@ function apiRoutes({
   if (flows) api.route('/flows', flows.routes)
   if (admission) api.route('/admission', admission.routes)
   if (offboarding) api.route('/offboarding', offboarding.routes)
+  if (promotion) api.route('/promotion', promotion.routes)
   if (org) api.route('/org', org.routes)
   if (careers?.pages) api.route('/careers/pages', careers.pages.routes)
   if (time) api.route('/time', time.routes)

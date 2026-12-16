@@ -28,6 +28,8 @@ import { createOffboardingModule } from './offboarding/index.js'
 import { offboardingSlack } from './offboarding/slack.js'
 import { createOrgModule } from './org/module.js'
 import { createPeopleImportRoutes, localDay } from './people-import/routes.js'
+import { createPromotionModule } from './promotion/index.js'
+import { promotionSlack } from './promotion/slack.js'
 import { createPulseModule } from './pulse/index.js'
 import { createGoogleCalendar, loadGoogleCalendarConfig } from './recruiting/channels/google.js'
 import { createTokenCipher } from './recruiting/channels/token-cipher.js'
@@ -168,6 +170,13 @@ const offboarding = createOffboardingModule({
 const learning = createLearningModule({ people: core, timeline: core, pool, config: loadLearningConfig() })
 const slackConfig = loadSlackConfig()
 const sessions = new SessionStore(pool)
+const promotion = createPromotionModule({
+  engine: flows.engine,
+  core,
+  gateway,
+  actions: new AgentActionLog(pool),
+  direct: slackConfig ? createSlackDirect(slackConfig.botToken) : undefined,
+})
 const conversations = createConversationsModule({
   pool,
   core,
@@ -248,13 +257,21 @@ if (slackConfig) {
     actions: new AgentActionLog(pool),
     viewerOf: (personId) => sessions.viewerOf(personId),
   })
+  const promotionDoor = promotionSlack({
+    service: promotion.service,
+    engine: flows.engine,
+    core,
+    gateway,
+    actions: new AgentActionLog(pool),
+    viewerOf: (personId) => sessions.viewerOf(personId),
+  })
   const flowSlack = new FlowSlack({
     engine: flows.engine,
     core,
     direct: createSlackDirect(slackConfig.botToken),
     threads: new SlackThreads(pool),
     roles: sessions,
-    kinds: [offboardingDoor.kind],
+    kinds: [offboardingDoor.kind, promotionDoor.kind],
   })
   backgroundLoops.push(() => flowSlack.start())
   const slack = createSlackModule({
@@ -272,6 +289,7 @@ if (slackConfig) {
       pulse.slackHandler(),
       listening.slackHandler(),
       offboardingDoor.handler,
+      promotionDoor.handler,
       flowSlack.handler(),
     ],
     signInUrl: config.baseUrl,
@@ -286,6 +304,7 @@ const app = createApp({
   flows,
   admission,
   offboarding,
+  promotion,
   org: createOrgModule({ pool, core }),
   careers,
   time,
