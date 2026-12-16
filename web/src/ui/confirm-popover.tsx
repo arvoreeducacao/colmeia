@@ -12,7 +12,8 @@ export function ConfirmPopover({
   cancelLabel,
   busy = false,
   error = null,
-  focus = 'confirm',
+  aside,
+  tone,
   onConfirm,
 }: {
   open: boolean
@@ -24,7 +25,8 @@ export function ConfirmPopover({
   cancelLabel: string
   busy?: boolean
   error?: string | null
-  focus?: 'confirm' | 'cancel'
+  aside?: string
+  tone?: 'danger'
   onConfirm: () => void
 }) {
   const titleId = useId()
@@ -50,13 +52,14 @@ export function ConfirmPopover({
           className="e-pop e-confirm"
           onOpenAutoFocus={(event) => {
             event.preventDefault()
-            box.current?.querySelector<HTMLElement>(`[data-focus="${focus}"]`)?.focus()
+            box.current?.querySelector<HTMLElement>('[data-focus="cancel"]')?.focus()
           }}
         >
           <b id={titleId}>{title}</b>
           <p id={textId} className="e-muted">
             {text}
           </p>
+          {aside ? <p className="e-muted">{aside}</p> : null}
           {error ? (
             <p className="e-field-error" role="alert">
               {error}
@@ -66,7 +69,14 @@ export function ConfirmPopover({
             <Button data-focus="cancel" size="sm" disabled={busy} onClick={() => onOpenChange(false)}>
               {cancelLabel}
             </Button>
-            <Button data-focus="confirm" variant="primary" size="sm" disabled={busy} onClick={onConfirm}>
+            <Button
+              data-focus="confirm"
+              variant="primary"
+              size="sm"
+              className={tone === 'danger' ? 'is-danger' : undefined}
+              disabled={busy}
+              onClick={onConfirm}
+            >
               {confirmLabel}
             </Button>
           </div>

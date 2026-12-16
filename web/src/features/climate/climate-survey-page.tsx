@@ -90,7 +90,8 @@ function SurveyActions({
     cancelLabel: text.back,
     busy,
     error: asking === action ? error : null,
-    focus: action === 'remove' ? ('cancel' as const) : ('confirm' as const),
+    aside: action === 'close' ? text.closeAside : undefined,
+    tone: action === 'remove' ? ('danger' as const) : undefined,
     onConfirm: () => void run(action),
   })
   return (

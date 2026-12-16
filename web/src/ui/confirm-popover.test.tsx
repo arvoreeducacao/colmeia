@@ -35,6 +35,12 @@ describe('ConfirmPopover', () => {
     expect(confirmOn(true)).toContain('aria-expanded="true"')
   })
 
+  it('paints only the destructive confirm in the risk colour', () => {
+    const start = css.indexOf('\n.e-confirm .e-btn-primary.is-danger')
+    expect(start).toBeGreaterThan(-1)
+    expect(css.slice(start, css.indexOf('}', start))).toContain('background: var(--st-risk)')
+  })
+
   it('floats as a narrow card instead of growing the page header', () => {
     const start = css.indexOf('\n.e-confirm {')
     expect(start).toBeGreaterThan(-1)

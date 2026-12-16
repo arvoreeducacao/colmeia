@@ -962,6 +962,13 @@
   line-height: 1.45;
 }
 
+.e-confirm .e-btn-primary.is-danger,
+.e-confirm .e-btn-primary.is-danger:hover:not(:disabled) {
+  border-color: var(--st-risk);
+  background: var(--st-risk);
+  color: #fff;
+}
+
 .e-confirm-actions {
   display: flex;
   justify-content: flex-end;
