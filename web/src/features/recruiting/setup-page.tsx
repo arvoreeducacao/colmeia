@@ -26,7 +26,15 @@ import { EmptyState } from '../../ui/empty-state.js'
 import { RadioGroup } from '../../ui/radio-group.js'
 import { Select } from '../../ui/select.js'
 import { setupTestSample } from './api/client.js'
-import { type NewTrial, type OpeningSetup, type TrialKind, trialKinds, trialOfStage } from './api/schemas.js'
+import {
+  type FeedbackChannel,
+  feedbackChannels,
+  type NewTrial,
+  type OpeningSetup,
+  type TrialKind,
+  trialKinds,
+  trialOfStage,
+} from './api/schemas.js'
 import { formatPay } from './format.js'
 import { OpeningGuidance } from './guidance.js'
 import { messages } from './messages.js'
@@ -373,6 +381,44 @@ function Approvals({ approvals }: { approvals: readonly Approval[] }) {
   )
 }
 
+function FeedbackChannelChoice({
+  channel,
+  busy,
+  onChange,
+}: {
+  channel: FeedbackChannel
+  busy: boolean
+  onChange: (channel: FeedbackChannel) => void
+}) {
+  const titleId = useId()
+  return (
+    <section className="rc-setup-section" aria-labelledby={titleId}>
+      <header className="rc-setup-head">
+        <h2 id={titleId}>{text.feedback.title}</h2>
+        <p className="rc-setup-sub">{text.feedback.sub}</p>
+      </header>
+      <RadioGroup
+        label={text.feedback.label}
+        hideLabel
+        className="rc-feedback-channels"
+        value={channel}
+        disabled={busy}
+        hint={text.feedback.window}
+        options={feedbackChannels.map((value) => ({
+          value,
+          label: (
+            <span className="rc-feedback-channel">
+              <b className="rc-feedback-channel-name">{text.feedback.channels[value]}</b>
+              <small className="rc-feedback-channel-hint">{text.feedback.hints[value]}</small>
+            </span>
+          ),
+        }))}
+        onChange={onChange}
+      />
+    </section>
+  )
+}
+
 function Profile({ profile }: { profile: OpeningSetup['profile'] }) {
   const titleId = useId()
   return (
@@ -473,7 +519,7 @@ function Changes({ changes }: { changes: OpeningSetup['changes'] }) {
   )
 }
 
-export type SetupOutcome = 'published' | 'tested' | 'trialAdded' | 'trialRemoved'
+export type SetupOutcome = 'published' | 'tested' | 'trialAdded' | 'trialRemoved' | 'feedbackChannel'
 
 export function SetupView({
   setup,
@@ -489,6 +535,7 @@ export function SetupView({
   onPublish,
   onAddTrial = () => {},
   onRemoveTrial = () => {},
+  onFeedbackChannel = () => {},
 }: {
   setup: OpeningSetup
   busy?: boolean
@@ -503,6 +550,7 @@ export function SetupView({
   onPublish: () => void
   onAddTrial?: (trial: NewTrial) => void
   onRemoveTrial?: (kind: TrialKind) => void
+  onFeedbackChannel?: (channel: FeedbackChannel) => void
 }) {
   const [confirming, setConfirming] = useState(initialConfirming)
   const [adding, setAdding] = useState(initialAdding)
@@ -582,6 +630,7 @@ export function SetupView({
             onRemoveTrial={onRemoveTrial}
           />
           <Approvals approvals={setup.approvals} />
+          <FeedbackChannelChoice channel={setup.feedbackChannel} busy={busy} onChange={onFeedbackChannel} />
           {guidance}
         </div>
         <aside className="rc-setup-side" aria-label={text.sideLabel}>
@@ -752,6 +801,9 @@ export function SetupPage() {
       }
       onRemoveTrial={(kind) =>
         run(() => client.removeTrial(openingId, kind), 'trialRemoved', text.trials.stillRunning)
+      }
+      onFeedbackChannel={(channel) =>
+        run(() => client.setFeedbackChannel(openingId, channel), 'feedbackChannel')
       }
     />
   )

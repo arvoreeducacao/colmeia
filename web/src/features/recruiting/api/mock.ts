@@ -151,6 +151,7 @@ function setupFromDetail(detail: OpeningDetail): OpeningSetup {
     title: detail.title,
     template: null,
     draftChanges: null,
+    feedbackChannel: 'email',
     stages: detail.stages.map((stage) => ({
       id: stage.id,
       name: stage.name,
@@ -634,6 +635,11 @@ export function createMockRecruitingClient(
       found.draftChanges = null
       found.changes = []
       found.test = null
+      return clone(found)
+    },
+    async setFeedbackChannel(openingId, channel) {
+      const found = setup(openingId)
+      found.feedbackChannel = channel
       return clone(found)
     },
     async getCompanyGuidance() {

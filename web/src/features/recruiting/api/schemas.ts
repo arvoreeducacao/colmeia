@@ -198,11 +198,15 @@ export const approvalKinds = [
   'other',
 ] as const
 
+export const feedbackChannels = ['email', 'whatsapp_and_email', 'whatsapp_or_email'] as const
+export type FeedbackChannel = (typeof feedbackChannels)[number]
+
 export const openingSetupSchema = z.object({
   openingId: z.uuid(),
   title: z.string().min(1),
   template: z.string().min(1).nullable(),
   draftChanges: count.nullable(),
+  feedbackChannel: z.enum(feedbackChannels),
   stages: z
     .array(
       z.object({

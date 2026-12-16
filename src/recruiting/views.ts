@@ -472,6 +472,7 @@ export class RecruitingViews {
       title: opening.title,
       template: recruitingTemplate.name,
       draftChanges: null,
+      feedbackChannel: opening.feedbackChannel,
       stages: opening.stages.map((stage) => {
         const rule = this.passRuleOf(stage, manager, partner)
         return {

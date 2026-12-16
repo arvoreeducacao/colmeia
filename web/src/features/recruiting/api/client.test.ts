@@ -125,6 +125,19 @@ describe('http recruiting client setup writes', () => {
     expect(calls[0]?.[1].headers).toMatchObject({ 'content-type': 'application/json' })
   })
 
+  it('puts the devolutiva channel and validates the setup it gets back', async () => {
+    const setup = buildExampleData(now).setups[0]
+    const fetchFn = vi.fn(async () => jsonResponse({ ...setup, feedbackChannel: 'whatsapp_or_email' }))
+    const client = createHttpRecruitingClient(fetchFn, '/base')
+    expect((await client.setFeedbackChannel('o/1', 'whatsapp_or_email')).feedbackChannel).toBe(
+      'whatsapp_or_email',
+    )
+    const [path, init] = fetchFn.mock.calls[0] as unknown as [string, RequestInit]
+    expect(path).toBe('/base/openings/o%2F1/setup/feedback-channel')
+    expect(init.method).toBe('PUT')
+    expect(JSON.parse(String(init.body))).toEqual({ channel: 'whatsapp_or_email' })
+  })
+
   it('adds and removes a trial and reads the setup again', async () => {
     const setup = buildExampleData(now).setups[0]
     const fetchFn = vi.fn(async (_path: string, init?: RequestInit) =>
@@ -460,6 +473,16 @@ describe('mock recruiting client', () => {
     await expect(mock.setPassRule(exampleIds.sdrOpening, 'ai-test', 'nota 10')).rejects.toMatchObject({
       status: 422,
     })
+  })
+
+  it('keeps the devolutiva channel of the opening, starting on e-mail', async () => {
+    const mock = client()
+    expect((await mock.getOpeningSetup(exampleIds.sdrOpening)).feedbackChannel).toBe('email')
+    expect((await mock.setFeedbackChannel(exampleIds.sdrOpening, 'whatsapp_and_email')).feedbackChannel).toBe(
+      'whatsapp_and_email',
+    )
+    expect((await mock.getOpeningSetup(exampleIds.sdrOpening)).feedbackChannel).toBe('whatsapp_and_email')
+    expect((await mock.getOpeningSetup(exampleIds.designOpening)).feedbackChannel).toBe('email')
   })
 
   it('tests and publishes a draft, and refuses both without one', async () => {

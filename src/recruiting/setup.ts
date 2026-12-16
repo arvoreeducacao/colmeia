@@ -3,7 +3,7 @@ import type { Viewer } from '../core/types.js'
 import type { Stage } from '../flows/types.js'
 import { type RecruitingContext, RecruitingError } from './context.js'
 import type { RecruitingStore } from './store.js'
-import type { Application, Opening } from './types.js'
+import type { Application, FeedbackChannel, Opening } from './types.js'
 import type { RecruitingViews } from './views.js'
 
 const count = z.number().int().nonnegative()
@@ -122,6 +122,12 @@ export class OpeningSetupService {
     const sameRules = JSON.stringify(rules) === JSON.stringify(draft.rules)
     const next = { rules, test: sameRules ? draft.test : null }
     await this.store.setSetupDraft(openingId, Object.keys(rules).length > 0 ? next : null)
+    return this.view(viewer, openingId)
+  }
+
+  async setFeedbackChannel(viewer: Viewer, openingId: string, channel: FeedbackChannel): Promise<SetupView> {
+    const opening = await this.editable(viewer, openingId)
+    if (opening.feedbackChannel !== channel) await this.store.setFeedbackChannel(openingId, channel)
     return this.view(viewer, openingId)
   }
 

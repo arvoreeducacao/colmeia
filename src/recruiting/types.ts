@@ -71,6 +71,10 @@ export const openingDraftSchema = z.object({
 })
 export type OpeningDraft = z.infer<typeof openingDraftSchema>
 
+export const feedbackChannels = ['email', 'whatsapp_and_email', 'whatsapp_or_email'] as const
+export const feedbackChannelSchema = z.enum(feedbackChannels)
+export type FeedbackChannel = z.infer<typeof feedbackChannelSchema>
+
 export const openingSchema = z.object({
   id: z.uuid(),
   slug: z.string().nullable(),
@@ -89,6 +93,7 @@ export const openingSchema = z.object({
   flowTemplate: z.string(),
   flowVersion: z.number().int(),
   headcount: z.number().int(),
+  feedbackChannel: feedbackChannelSchema,
   publishedAt: z.string().nullable(),
   closedAt: z.string().nullable(),
   createdAt: z.string(),
