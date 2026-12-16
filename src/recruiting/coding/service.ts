@@ -201,7 +201,7 @@ export class CodingService {
         env: {
           AGENT_TOKEN: agentToken(this.deps.agentSecret, session.id, 'main'),
           ANTHROPIC_BASE_URL: `${network.gatewayUrl}/hooks/recruiting/sandbox`,
-          ANTHROPIC_API_KEY: key,
+          ANTHROPIC_AUTH_TOKEN: key,
           HTTP_PROXY: network.proxyUrl,
           HTTPS_PROXY: network.proxyUrl,
           http_proxy: network.proxyUrl,

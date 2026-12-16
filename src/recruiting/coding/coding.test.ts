@@ -388,7 +388,7 @@ describe.skipIf(!testDatabaseUrl)('the coding interview inside Enxame', () => {
     expect((await started.json()).attempt.status).toBe('starting')
     expect((await open('/start', 'POST')).status).toBe(409)
     const [, task] = sandbox.byRole('main') ?? []
-    key = task?.env.ANTHROPIC_API_KEY ?? ''
+    key = task?.env.ANTHROPIC_AUTH_TOKEN ?? ''
     expect(task?.env).toMatchObject({
       ANTHROPIC_BASE_URL: 'http://app.internal:3000/hooks/recruiting/sandbox',
       HTTPS_PROXY: 'http://proxy.internal:3128',
