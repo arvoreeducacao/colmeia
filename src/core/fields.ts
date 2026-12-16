@@ -10,6 +10,8 @@ export const personFieldTiers = {
   national_id: 'personal',
   pis: 'personal',
   bank_account: 'personal',
+  exit_type: 'personal',
+  exit_reason: 'personal',
   salary: 'pay',
 } as const satisfies Record<string, SealedTier>
 
