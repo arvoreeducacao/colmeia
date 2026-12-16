@@ -1,49 +1,17 @@
 .cw {
-  --ai: #26326b;
-  --ai-wash: rgba(38, 50, 107, 0.045);
-  --ai-wash-2: rgba(38, 50, 107, 0.09);
-  --ai-line: rgba(38, 50, 107, 0.2);
-  --ai-soft: #5a6396;
-  --ring: rgba(28, 29, 34, 0.09);
-  --press: #2c2d33;
-  --r-sm: 6px;
-  --r: 8px;
-  --r-card: 12px;
-  --r-lg: 16px;
+  --ai-wash: color-mix(in srgb, var(--anil) 4.5%, transparent);
+  --ai-wash-2: color-mix(in srgb, var(--anil) 9%, transparent);
+  --ai-line: color-mix(in srgb, var(--anil) 20%, transparent);
+  --ai-soft: color-mix(in srgb, var(--anil) 72%, var(--card));
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
-  --sh-xs: 0 1px 2px rgba(28, 29, 34, 0.05);
-  --sh-card: 0 1px 2px rgba(28, 29, 34, 0.04), 0 4px 16px -8px rgba(28, 29, 34, 0.1);
+  --sh-xs: 0 1px 2px color-mix(in srgb, var(--ink) 5%, transparent);
+  --sh-card:
+    0 1px 2px color-mix(in srgb, var(--ink) 4%, transparent),
+    0 4px 16px -8px color-mix(in srgb, var(--ink) 10%, transparent);
   flex: 1;
   min-height: 0;
   display: flex;
   flex-direction: column;
-}
-
-.cw :focus-visible {
-  outline: none;
-  box-shadow: 0 0 0 3px var(--ring);
-  border-color: var(--ink);
-}
-
-.cw .e-btn {
-  border-radius: var(--r);
-}
-
-.cw .e-btn-primary {
-  background: var(--ink);
-  border-color: var(--ink);
-  color: #fff;
-}
-
-.cw .e-btn-primary:hover:not(:disabled) {
-  background: var(--press);
-  border-color: var(--press);
-}
-
-.cw .e-check.is-on .e-check-box,
-.cw .e-radio.is-on .e-radio-mark {
-  border-color: var(--ink);
-  background: var(--ink);
 }
 
 .cw-top {
@@ -90,7 +58,7 @@
   align-items: center;
   padding: 8px 10px;
   border: 1px solid transparent;
-  border-radius: var(--r);
+  border-radius: var(--r-control);
   background: none;
   text-align: left;
   cursor: pointer;
@@ -128,9 +96,9 @@
 }
 
 .cw-step.is-current .cw-step-n {
-  border-color: var(--ink);
-  background: var(--ink);
-  color: #fff;
+  border-color: var(--person);
+  background: var(--person);
+  color: var(--person-ink);
 }
 
 .cw-step.is-done .cw-step-n {
@@ -230,8 +198,8 @@
 }
 
 .cw-composer:focus-within {
-  border-color: var(--ink);
-  box-shadow: 0 0 0 3px var(--ring);
+  border-color: var(--person);
+  box-shadow: 0 0 0 3px var(--focus-ring);
 }
 
 .cw-composer-text {
@@ -247,6 +215,7 @@
 }
 
 .cw-composer-text:focus-visible {
+  outline: none;
   box-shadow: none;
 }
 
@@ -255,14 +224,16 @@
   min-height: 36px;
   padding: 0 12px;
   border: 1px solid var(--line);
-  border-radius: var(--r);
+  border-radius: var(--r-control);
   background: var(--card);
   font: inherit;
   color: var(--ink);
 }
 
 .cw-input:focus-visible {
-  border-color: var(--ink);
+  outline: none;
+  box-shadow: 0 0 0 3px var(--focus-ring);
+  border-color: var(--person);
 }
 
 .cw-choices {
@@ -281,7 +252,7 @@
   min-height: 32px;
   padding: 6px 12px;
   border: 1px solid var(--line);
-  border-radius: var(--r);
+  border-radius: var(--r-control);
   background: var(--card);
   cursor: pointer;
   text-align: left;
@@ -300,7 +271,7 @@
   flex: none;
   width: 16px;
   height: 16px;
-  fill: var(--ai);
+  fill: var(--anil);
 }
 
 .cw-mark-lg {
@@ -348,7 +319,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  color: var(--ai);
+  color: var(--anil);
 }
 
 .cw-reason {
@@ -364,7 +335,7 @@
 }
 
 .cw-shimmer {
-  background: linear-gradient(90deg, var(--ai) 0%, var(--ai-soft) 40%, var(--ai) 80%);
+  background: linear-gradient(90deg, var(--anil) 0%, var(--ai-soft) 40%, var(--anil) 80%);
   background-size: 200% 100%;
   -webkit-background-clip: text;
   background-clip: text;
@@ -408,7 +379,7 @@
 }
 
 .cw-kind.is-on {
-  border-color: var(--ink);
+  border-color: var(--person);
   box-shadow: inset 0 0 0 1px var(--ink);
 }
 
@@ -426,9 +397,9 @@
 
 .cw-kind-badge {
   padding: 1px 6px;
-  border-radius: var(--r-sm);
+  border-radius: var(--r-tag);
   background: var(--ai-wash-2);
-  color: var(--ai);
+  color: var(--anil);
   font-size: 11.5px;
   font-weight: 560;
 }
@@ -456,7 +427,7 @@
   gap: 4px 12px;
   padding: 12px 16px;
   border-bottom: 1px solid var(--line-2);
-  background: #fafaf9;
+  background: color-mix(in srgb, var(--canvas) 50%, var(--card));
 }
 
 .cw-theme-reason {
@@ -552,7 +523,7 @@
 
 .cw-tag {
   padding: 2px 6px;
-  border-radius: var(--r-sm);
+  border-radius: var(--r-tag);
   background: var(--line-2);
   color: var(--muted);
   font-size: 11.5px;
@@ -567,7 +538,7 @@
 .cw-bone {
   display: block;
   height: 10px;
-  border-radius: var(--r-sm);
+  border-radius: var(--r-tag);
   background: linear-gradient(90deg, var(--line-2) 0%, var(--line) 50%, var(--line-2) 100%);
   background-size: 200% 100%;
   animation: cw-shimmer 1.6s linear infinite;
@@ -594,11 +565,12 @@
 }
 
 .cw-ask-input:focus-visible {
+  outline: none;
   box-shadow: none;
 }
 
 .cw-ask:focus-within {
-  box-shadow: 0 0 0 3px var(--ring);
+  box-shadow: 0 0 0 3px var(--focus-ring);
 }
 
 .cw-who {
@@ -732,7 +704,7 @@
 .cw-link {
   padding: 0 4px;
   border: 0;
-  border-radius: var(--r-sm);
+  border-radius: var(--r-tag);
   background: none;
   color: var(--muted);
   font-weight: 480;
@@ -780,7 +752,7 @@
   height: 24px;
   display: grid;
   place-items: center;
-  border-radius: var(--r-sm);
+  border-radius: var(--r-tag);
   background: var(--ai-wash-2);
 }
 
@@ -821,8 +793,8 @@
   gap: 1px;
   margin-left: 6px;
   padding: 1px 4px;
-  border-radius: 4px;
-  background: rgba(255, 255, 255, 0.14);
+  border-radius: var(--r-tag);
+  background: color-mix(in srgb, var(--person-ink) 14%, transparent);
   font-size: 11px;
 }
 
@@ -836,17 +808,17 @@
   align-items: center;
   gap: 12px;
   padding: 8px 8px 8px 14px;
-  border-radius: var(--r);
+  border-radius: var(--r-control);
   background: var(--ink);
-  color: #fff;
+  color: var(--person-ink);
   box-shadow: var(--sh-card);
   animation: cw-rise 0.2s var(--ease);
 }
 
 .cw-toast .e-btn {
   background: transparent;
-  border-color: rgba(255, 255, 255, 0.28);
-  color: #fff;
+  border-color: color-mix(in srgb, var(--person-ink) 28%, transparent);
+  color: var(--person-ink);
 }
 
 @keyframes cw-rise {
@@ -917,7 +889,7 @@
   }
 
   .cw-shimmer {
-    color: var(--ai);
+    color: var(--anil);
     background: none;
   }
 }
