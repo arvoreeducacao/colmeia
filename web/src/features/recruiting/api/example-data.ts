@@ -814,6 +814,7 @@ export function buildExampleData(now: Date): ExampleData {
                 evaluation: null,
                 diff: null,
                 aiCalls: session.aiCalls,
+                defense: null,
               },
             ],
           ]),

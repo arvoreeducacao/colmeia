@@ -20,7 +20,12 @@ const livia = {
 const attempts = (data.codingAttempts[exampleCodingIds.stockTrial] as CodingAttempt[]).slice(0, 2)
 const done = attempts[1] as CodingAttempt
 const viewerId = fixtureSession.person.id
-const client = { reviewCodingAttempt: vi.fn(), decideCodingAttempt: vi.fn(), getCodingRecording: vi.fn() }
+const client = {
+  reviewCodingAttempt: vi.fn(),
+  decideCodingAttempt: vi.fn(),
+  getCodingRecording: vi.fn(),
+  generateCodingDefense: vi.fn(),
+}
 
 const render = (override: Partial<CodingData> = {}, initialAttempt?: string) =>
   renderToStaticMarkup(

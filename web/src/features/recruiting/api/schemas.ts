@@ -674,6 +674,18 @@ export const codingPasteSchema = z.object({
   createdAt: z.iso.datetime({ offset: true }),
 })
 export type CodingPaste = z.infer<typeof codingPasteSchema>
+export const codingDefenseQuestionSchema = z.object({
+  question: z.string().min(1),
+  why: z.string().min(1),
+  goodAnswer: z.string().min(1),
+})
+export type CodingDefenseQuestion = z.infer<typeof codingDefenseQuestionSchema>
+export const codingDefenseSchema = z.object({
+  questions: z.array(codingDefenseQuestionSchema).min(1),
+  generatedAt: z.iso.datetime({ offset: true }),
+})
+export type CodingDefense = z.infer<typeof codingDefenseSchema>
+export const codingDefenseResultSchema = z.object({ defense: codingDefenseSchema })
 export const codingAttemptSchema = z.object({
   id: z.uuid(),
   status: z.enum(codingAttemptStatuses),
@@ -694,6 +706,7 @@ export const codingAttemptSchema = z.object({
   aiCalls: z.array(codingAiCallSchema),
   hasRecording: z.boolean().default(false),
   pastes: z.array(codingPasteSchema).default([]),
+  defense: codingDefenseSchema.nullable().default(null),
   traps: z.array(codingTrapSchema).default([]),
   reviews: z.array(codingReviewSchema).default([]),
   reviewerScore: score.nullable().default(null),
