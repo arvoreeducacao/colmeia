@@ -13,7 +13,7 @@ export const MAX_OBJECTIVE_LENGTH = 500
 export const MAX_SURVEY_PROPOSAL = 16
 
 export const proposalRequestSchema = z.object({
-  kind: z.enum(['survey', 'pulse']).default('survey'),
+  kind: z.enum(['survey', 'pulse']).nullable().default(null),
   objective: z.string().trim().max(MAX_OBJECTIVE_LENGTH).nullable().default(null),
 })
 export type ProposalRequest = z.infer<typeof proposalRequestSchema>
@@ -44,6 +44,8 @@ const proposedThemeSchema = z.object({
 })
 
 const proposalSchema = z.object({
+  kind: z.enum(['survey', 'pulse']),
+  kindReason: z.string().trim().min(1).max(240),
   name: z.string().trim().min(3).max(120),
   objective: z.string().trim().min(3).max(MAX_OBJECTIVE_LENGTH),
   themes: z.array(proposedThemeSchema).min(1).max(8),
@@ -59,6 +61,8 @@ export type ProposedTheme = { topic: string; reason: string | null; questions: Q
 
 export type SurveyProposal = {
   source: 'agent' | 'model'
+  kind: SurveyKind
+  kindReason: string | null
   name: string
   objective: string | null
   themes: ProposedTheme[]
@@ -73,12 +77,14 @@ const kindRules = [
   'open: a short question answered in free text.',
 ].join('\n')
 
-const proposalSystem = (kind: SurveyKind) =>
+const proposalSystem = (kind: SurveyKind | null) =>
   [
     'You prepare a climate survey for the people team of a Brazilian company. The people team reviews and changes what you propose before anyone answers.',
-    kind === 'pulse'
-      ? `This is a pulse: a short check of at most ${MAX_PULSE_QUESTIONS} questions in total, closing questions included.`
-      : `This is a full survey: between 8 and ${MAX_SURVEY_PROPOSAL} questions in total, closing questions included, with one nps question about recommending the company.`,
+    `There are two kinds. A pulse is a short check on one or two themes, with at most ${MAX_PULSE_QUESTIONS} questions in total, closing questions included, and no nps question. A survey is the full climate check of the company, with between 8 and ${MAX_SURVEY_PROPOSAL} questions in total, closing questions included, and one nps question about recommending the company.`,
+    kind
+      ? `The people team chose a ${kind}. Return kind "${kind}".`
+      : 'Choose the kind that fits the objective: a pulse when it is about one theme or a recent change, a survey when it is a broad check. kindReason says why in one sentence, in Brazilian Portuguese.',
+    'kindReason is one sentence on why this kind fits the objective.',
     `Question kinds:\n${kindRules}`,
     'Group the rated questions by theme. Each theme has a short topic name and a reason of one sentence that says why this theme serves the objective.',
     'closing holds at most two open questions that end the survey. Do not put open questions inside a theme.',
@@ -132,6 +138,8 @@ export function modelProposal(kind: SurveyKind, objective: string | null): Surve
   }
   return {
     source: 'model',
+    kind,
+    kindReason: null,
     name: kind === 'pulse' ? 'Pulso do time' : 'Pesquisa de clima',
     objective,
     themes: [...themes].map(([topic, questions]) => ({ topic, reason: null, questions })),
@@ -139,7 +147,11 @@ export function modelProposal(kind: SurveyKind, objective: string | null): Surve
   }
 }
 
-export function fitProposal(kind: SurveyKind, output: z.infer<typeof proposalSchema>): SurveyProposal {
+export function fitProposal(
+  chosen: SurveyKind | null,
+  output: z.infer<typeof proposalSchema>,
+): SurveyProposal {
+  const kind = chosen ?? output.kind
   const taken = new Set<string>()
   let npsSeen = false
   const limit = kind === 'pulse' ? MAX_PULSE_QUESTIONS : MAX_SURVEY_PROPOSAL
@@ -167,7 +179,15 @@ export function fitProposal(kind: SurveyKind, output: z.infer<typeof proposalSch
     topic: null,
     text: question.text,
   }))
-  return { source: 'agent', name: output.name, objective: output.objective, themes, closing }
+  return {
+    source: 'agent',
+    kind,
+    kindReason: chosen ? null : output.kindReason,
+    name: output.name,
+    objective: output.objective,
+    themes,
+    closing,
+  }
 }
 
 export async function proposeSurvey(
@@ -181,6 +201,7 @@ export async function proposeSurvey(
     subjectRef: `person:${input.requestedBy}`,
     recordedInput: { kind: input.kind, objectiveLength: input.objective?.length ?? 0 },
     recordedOutput: (result) => ({
+      kind: result.kind,
       themes: result.themes.length,
       questions:
         result.themes.reduce((sum, theme) => sum + theme.questions.length, 0) + result.closing.length,
@@ -190,14 +211,14 @@ export async function proposeSurvey(
       system: proposalSystem(input.kind),
       prompt: [
         `<objective>${input.objective ?? ''}</objective>`,
-        `<library>\n${starterQuestions[input.kind].map(describe).join('\n')}\n</library>`,
+        `<library>\n${[...starterQuestions.survey, ...starterQuestions.pulse.filter((question) => !starterQuestions.survey.some((other) => other.key === question.key))].map(describe).join('\n')}\n</library>`,
       ].join('\n\n'),
       schema: proposalSchema,
       effort: 'medium',
     },
   })
   const proposal = fitProposal(input.kind, output)
-  return proposal.themes.length > 0 ? proposal : modelProposal(input.kind, input.objective)
+  return proposal.themes.length > 0 ? proposal : modelProposal(proposal.kind, input.objective)
 }
 
 export async function writeQuestion(

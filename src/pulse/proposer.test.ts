@@ -15,6 +15,8 @@ const actions = {
 const rated = (key: string, text: string, kind: 'scale' | 'nps' | 'open' = 'scale') => ({ key, kind, text })
 
 const agentProposal = {
+  kind: 'survey' as const,
+  kindReason: 'A reorganização mexeu em vários temas ao mesmo tempo.',
   name: 'Clima do 2º semestre',
   objective: 'Entender como o time chega ao fim do ano depois da reorganização.',
   themes: [
@@ -47,7 +49,7 @@ const agentProposal = {
 
 describe('the survey proposal', () => {
   it('keeps unique keys, one nps, no open question inside a theme and at most two closing questions', () => {
-    const proposal = fitProposal('survey', agentProposal)
+    const proposal = fitProposal(null, agentProposal)
     const keys = [...proposal.themes.flatMap((theme) => theme.questions), ...proposal.closing].map(
       (question) => question.key,
     )
@@ -62,6 +64,14 @@ describe('the survey proposal', () => {
     expect(proposal.closing.map((question) => question.key)).toEqual(['keep', 'change'])
     expect(proposal.themes[0]?.questions[0]?.topic).toBe('Liderança')
     expect(proposal.source).toBe('agent')
+    expect(proposal.kindReason).toBe('A reorganização mexeu em vários temas ao mesmo tempo.')
+  })
+
+  it('lets the agent choose the kind only when the people team did not', () => {
+    expect(fitProposal(null, { ...agentProposal, kind: 'pulse' }).kind).toBe('pulse')
+    const chosen = fitProposal('survey', { ...agentProposal, kind: 'pulse' })
+    expect(chosen.kind).toBe('survey')
+    expect(chosen.kindReason).toBeNull()
   })
 
   it('cuts a pulse to five questions, with one open question at the end and no nps', () => {
@@ -97,7 +107,7 @@ describe('the survey proposal', () => {
       {
         action: 'propose_survey',
         input: { kind: 'survey', objectiveLength: 21 },
-        output: { themes: 2, questions: 10 },
+        output: { kind: 'survey', themes: 2, questions: 10 },
       },
     ])
   })

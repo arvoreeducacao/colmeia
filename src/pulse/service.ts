@@ -224,9 +224,9 @@ export class PulseService {
       requestedBy: viewer.personId,
     }).catch((error: unknown) => {
       console.error('pulse proposal failed', shortError(error))
-      return modelProposal(input.kind, input.objective)
+      return modelProposal(input.kind ?? 'survey', input.objective)
     })
-    return { kind: input.kind, ...proposal, ...this.proposedDates(input.kind), minGroupSize: MIN_GROUP_SIZE }
+    return { ...proposal, ...this.proposedDates(proposal.kind), minGroupSize: MIN_GROUP_SIZE }
   }
 
   async writeQuestion(viewer: Viewer, body: unknown) {

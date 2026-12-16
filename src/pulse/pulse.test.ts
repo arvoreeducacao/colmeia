@@ -209,6 +209,7 @@ describe.skipIf(!testDatabaseUrl)('climate surveys and pulses over Slack', () =>
     expect(proposal.status).toBe(200)
     expect(proposal.body).toMatchObject({
       kind: 'survey',
+      kindReason: null,
       source: 'model',
       objective: 'Entender o fim de ano',
       opensOn: '2027-03-02',
