@@ -23,7 +23,7 @@ export const timeClockTier: Tier = 'personal'
 export type TimeClockRoutesDeps = {
   repository: TimeClockRepository
   people: PeopleDirectory
-  config: Pick<TimeConfig, 'timeZone' | 'extraDaysOff' | 'punchUrl'>
+  config: Pick<TimeConfig, 'timeZone' | 'extraDaysOff' | 'punchUrl' | 'pontotel'>
   now?: () => Date
 }
 
@@ -48,6 +48,7 @@ export function createTimeClockRoutes(deps: TimeClockRoutesDeps): Hono<AuthEnv> 
   const app = new Hono<AuthEnv>()
   const now = deps.now ?? (() => new Date())
   const { timeZone } = deps.config
+  const connected = deps.config.pontotel !== undefined
 
   const daysOffFor = async (personId: string, from: string, to: string, today: string) => {
     const daysOff = holidaysBetween(from, to, deps.config.extraDaysOff)
@@ -96,6 +97,7 @@ export function createTimeClockRoutes(deps: TimeClockRoutesDeps): Hono<AuthEnv> 
       weekBalanceMinutes: sum(inRange(week.from, week.to)),
       monthBalanceMinutes: sum(inRange(month.from, month.to)),
       punchUrl: deps.config.punchUrl ?? null,
+      connected,
     })
   })
 
@@ -115,6 +117,7 @@ export function createTimeClockRoutes(deps: TimeClockRoutesDeps): Hono<AuthEnv> 
       month: month.from.slice(0, 7),
       days: result.days.map((d) => dayView(d, result.daysOff)),
       balanceMinutes: result.balanceMinutes,
+      connected,
     })
   })
 

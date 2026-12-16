@@ -88,6 +88,12 @@ describe('hour balance part', () => {
     expect(html).toContain('1 dia com batida faltando')
   })
 
+  it('says the time clock is not connected instead of a balance', () => {
+    const html = renderToStaticMarkup(<HoursContent data={{ ...monthExample, connected: false }} />)
+    expect(html).toContain('O ponto ainda não está ligado.')
+    expect(html).not.toContain('pp-stat-value')
+  })
+
   it('says when the month has no punch yet', () => {
     const html = renderToStaticMarkup(
       <HoursContent data={{ ...monthExample, days: [], balanceMinutes: 0 }} />,

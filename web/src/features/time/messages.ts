@@ -28,6 +28,11 @@ export const messages = {
     missingPunch: 'falta batida',
     weekdays: ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'],
     loadError: 'Não conseguimos carregar o seu ponto.',
+    notConnected: {
+      title: 'O ponto ainda não está ligado',
+      text: 'As batidas e o banco de horas aparecem aqui quando a Colmeia começar a receber os dados do ponto. Até lá, registre o ponto no app de sempre.',
+      open: 'Abrir o app do ponto',
+    },
   },
   desk: {
     floorToday: '{floor} hoje',
@@ -51,6 +56,10 @@ export const messages = {
     previous: 'Mês anterior',
     next: 'Próximo mês',
     loadError: 'Não conseguimos carregar o espelho.',
+    notConnected: {
+      title: 'O ponto ainda não está ligado',
+      text: 'O espelho do mês aparece aqui quando a Colmeia começar a receber os dados do ponto.',
+    },
   },
   timeOff: {
     title: 'Férias e folgas',

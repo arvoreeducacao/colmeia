@@ -29,6 +29,7 @@ export const clockSchema = z.object({
   weekBalanceMinutes: z.number(),
   monthBalanceMinutes: z.number(),
   punchUrl: z.string().nullable(),
+  connected: z.boolean().default(true),
 })
 export type Clock = z.infer<typeof clockSchema>
 
@@ -37,6 +38,7 @@ export const monthSchema = z.object({
   month: z.string(),
   days: z.array(clockDay),
   balanceMinutes: z.number(),
+  connected: z.boolean().default(true),
 })
 export type MonthMirror = z.infer<typeof monthSchema>
 

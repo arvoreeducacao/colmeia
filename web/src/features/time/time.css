@@ -686,3 +686,7 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+.tc-not-connected .e-empty {
+  margin: 12px auto;
+}

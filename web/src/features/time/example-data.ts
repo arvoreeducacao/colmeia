@@ -91,6 +91,7 @@ export const clockExample: Clock = {
   weekBalanceMinutes: 2,
   monthBalanceMinutes: 80,
   punchUrl: 'https://clock.example.com/punch',
+  connected: true,
 }
 
 export function boardDates(from: string, count: number, holidays: readonly string[] = []): Board['dates'] {
@@ -229,6 +230,7 @@ export const monthExample: MonthMirror = {
   month: '2026-12',
   days: clockExample.week.slice(0, 3),
   balanceMinutes: 80,
+  connected: true,
 }
 
 export const mineExample: MyTimeOff = {

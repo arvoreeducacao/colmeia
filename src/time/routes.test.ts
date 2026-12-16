@@ -14,7 +14,9 @@ const directory = memoryPeople([
 
 const at = (local: string) => new Date(`${local}-03:00`).toISOString()
 
-async function setup(viewer: Viewer | undefined) {
+const pontotel = { baseUrl: 'https://pontotel.example', username: 'test', password: 'test' }
+
+async function setup(viewer: Viewer | undefined, connected = true) {
   const repository = new InMemoryTimeClockRepository()
   let n = 0
   const punch = (local: string) => ({
@@ -43,7 +45,12 @@ async function setup(viewer: Viewer | undefined) {
   const routes = createTimeClockRoutes({
     repository,
     people: directory,
-    config: { timeZone: 'America/Sao_Paulo', extraDaysOff: [], punchUrl: 'https://provider.example/punch' },
+    config: {
+      timeZone: 'America/Sao_Paulo',
+      extraDaysOff: [],
+      punchUrl: 'https://provider.example/punch',
+      pontotel: connected ? pontotel : undefined,
+    },
     now: () => new Date(at('2026-12-08T12:20:00')),
   })
   return asViewer(routes, viewer)
@@ -65,6 +72,7 @@ describe('time clock routes', () => {
       weekBalanceMinutes: 20,
       monthBalanceMinutes: -940,
       punchUrl: 'https://provider.example/punch',
+      connected: true,
     })
     expect(body.week.map((d: { date: string }) => d.date)).toEqual([
       '2026-12-07',
@@ -75,6 +83,13 @@ describe('time clock routes', () => {
       '2026-12-12',
       '2026-12-13',
     ])
+  })
+
+  it('says when the time clock provider is not connected, so the screen hides balances it cannot know', async () => {
+    const app = await setup(self, false)
+    expect(await (await app.request('/me/clock')).json()).toMatchObject({ connected: false })
+    const mirror = await (await app.request(`/people/${people.analyst}/month?month=2026-12`)).json()
+    expect(mirror).toMatchObject({ connected: false })
   })
 
   it('counts leave days and holidays as days off in the monthly mirror', async () => {

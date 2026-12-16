@@ -104,10 +104,33 @@ describe('time pages', () => {
     expect(html).toContain('até 5/mar')
   })
 
+  it('hides the month balance while the time clock is not connected', () => {
+    const html = renderToStaticMarkup(
+      <MonthTable
+        mirror={{
+          personId: 'p1',
+          month: '2026-12',
+          days: clockExample.week,
+          balanceMinutes: -5280,
+          connected: false,
+        }}
+      />,
+    )
+    expect(html).toContain('O ponto ainda não está ligado')
+    expect(html).not.toContain('Banco do mês')
+    expect(html).not.toContain('-88h')
+  })
+
   it('writes the month mirror with balances, days off and missing punches', () => {
     const html = renderToStaticMarkup(
       <MonthTable
-        mirror={{ personId: 'p1', month: '2026-12', days: clockExample.week, balanceMinutes: -45 }}
+        mirror={{
+          personId: 'p1',
+          month: '2026-12',
+          days: clockExample.week,
+          balanceMinutes: -45,
+          connected: true,
+        }}
       />,
     )
     expect(html).toContain('−45min')

@@ -1,10 +1,11 @@
-import { CaretLeft, CaretRight } from '@phosphor-icons/react'
+import { CaretLeft, CaretRight, PlugsConnected } from '@phosphor-icons/react'
 import { useMemo } from 'react'
 import { useSearchParams } from 'react-router'
 import { useResource } from '../../api/use-resource.js'
 import { useSession } from '../../session/session-context.js'
 import { PageHeader } from '../../shell/page-header.js'
 import { ButtonLink } from '../../ui/button.js'
+import { EmptyState } from '../../ui/empty-state.js'
 import { ResourceView } from '../../ui/resource-view.js'
 import { loadMonth, type MonthMirror } from './api.js'
 import {
@@ -22,6 +23,13 @@ const t = messages.mirror
 const monthPattern = /^\d{4}-\d{2}$/
 
 export function MonthTable({ mirror }: { mirror: MonthMirror }) {
+  if (!mirror.connected) {
+    return (
+      <div className="e-card tc-mirror">
+        <EmptyState icon={PlugsConnected} title={t.notConnected.title} text={t.notConnected.text} />
+      </div>
+    )
+  }
   return (
     <div className="e-card tc-mirror">
       <p className="tc-mirror-total">
