@@ -7,6 +7,8 @@ import { buildExampleData, exampleIds } from './api/example-data.js'
 import { exampleSalesCallIds } from './api/example-sales-call.js'
 import type { Application, TrialCalls } from './api/schemas.js'
 import { feature } from './feature.js'
+import { messages } from './messages.js'
+import { ReviewLoading } from './recruiting-context.js'
 import { activeTurn, callTabs, defaultCallTab, parseTranscript, trialCallsPath } from './sales-call.js'
 import { personaNames, type SalesCallData, SalesCallView } from './sales-call-page.js'
 
@@ -49,10 +51,7 @@ describe('transcript', () => {
 describe('call tabs', () => {
   it('names each attempt and opens the graded one', () => {
     const tabs = callTabs(review)
-    expect(tabs.map((tab) => tab.label)).toEqual([
-      'Ligação 1 · tentativa 1',
-      'Ligação 1 · tentativa 2',
-    ])
+    expect(tabs.map((tab) => tab.label)).toEqual(['Ligação 1 · tentativa 1', 'Ligação 1 · tentativa 2'])
     expect(defaultCallTab(tabs)).toBe(exampleSalesCallIds.discountSecondCall)
     expect(defaultCallTab([])).toBeUndefined()
   })
@@ -102,6 +101,25 @@ describe('sales call view', () => {
       fixtureSession,
       [feature],
     )
-    expect(html).toContain('sk-detail-wrap')
+    expect(html).toContain('<div class="e-body rc-call" role="status" aria-busy="true">')
+  })
+})
+
+describe('call and coding review loading', () => {
+  const html = renderToStaticMarkup(<ReviewLoading />)
+
+  it('draws the breadcrumb, the main column and the score column before the data arrives', () => {
+    expect(html.match(/class="sk-bone rc-bone-crumb"/g)).toHaveLength(3)
+    expect(html).toContain('<div class="e-body rc-call" role="status" aria-busy="true">')
+    expect(html).toContain('<div class="rc-call-main" aria-hidden="true">')
+    expect(html).toContain('<div class="rc-call-side" aria-hidden="true">')
+    expect(html.match(/class="rc-bone-review-line"/g)).toHaveLength(6)
+  })
+
+  it('reads only the loading label to screen readers in the page body', () => {
+    const body = html.slice(html.indexOf('<div class="e-body rc-call"'))
+    const visible = body.replace(/<span class="e-visually-hidden">[^<]*<\/span>/, '').replace(/<[^>]+>/g, '')
+    expect(visible).toBe('')
+    expect(body).toContain(`<span class="e-visually-hidden">${messages.loading}</span>`)
   })
 })

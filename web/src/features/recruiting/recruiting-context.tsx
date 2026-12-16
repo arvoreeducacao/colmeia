@@ -62,6 +62,47 @@ export function LoadingTop({ crumbs }: { crumbs: readonly CrumbBone[] }) {
   )
 }
 
+const reviewCrumbs: readonly CrumbBone[] = [
+  { key: 'opening', width: 76 },
+  { key: 'candidate', width: 92 },
+  { key: 'page', width: 104 },
+]
+const reviewLines = ['first', 'second', 'third', 'fourth', 'fifth', 'sixth'] as const
+const reviewCriteria = ['first', 'second', 'third', 'fourth'] as const
+
+export function ReviewLoading() {
+  return (
+    <>
+      <LoadingTop crumbs={reviewCrumbs} />
+      <div className="e-body rc-call" role="status" aria-busy="true">
+        <span className="e-visually-hidden">{messages.loading}</span>
+        <div className="rc-call-main" aria-hidden="true">
+          <i className="sk-bone rc-bone-review-tabs" />
+          <i className="sk-bone rc-bone-review-title" />
+          <i className="sk-bone rc-bone-review-box" />
+          <span className="rc-bone-review-lines">
+            {reviewLines.map((line) => (
+              <span key={line} className="rc-bone-review-line">
+                <i className="sk-bone" />
+                <i className="sk-bone" />
+              </span>
+            ))}
+          </span>
+        </div>
+        <div className="rc-call-side" aria-hidden="true">
+          <i className="sk-bone rc-bone-review-score" />
+          {reviewCriteria.map((criterion) => (
+            <span key={criterion} className="rc-bone-review-criterion">
+              <i className="sk-bone" />
+              <i className="sk-bone" />
+            </span>
+          ))}
+        </div>
+      </div>
+    </>
+  )
+}
+
 export function AgentMark() {
   return (
     <span className="rc-swarm" aria-hidden="true">

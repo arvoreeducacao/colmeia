@@ -140,9 +140,9 @@ describe('coding attempts view', () => {
     const html = renderAttempts()
     expect(html).toContain('aria-pressed="true">Tentativa 2</button>')
     expect(html).toContain('<h2 class="rc-call-title">Estoque de livros</h2>')
-    expect(html).toContain('<b>42</b><span class="rc-coding-stat-of"> de 60 min</span>')
-    expect(html).toContain('<b>US$ 2,14</b><span class="rc-coding-stat-of"> de US$ 5,00</span>')
-    expect(html).toContain('<b>2</b><span class="rc-coding-stat-of"> de 3</span>')
+    expect(html).toContain('<b>42</b> <span class="rc-coding-stat-of">de 60 min</span>')
+    expect(html).toContain('<b>US$ 2,14</b> <span class="rc-coding-stat-of">de US$ 5,00</span>')
+    expect(html).toContain('<b>2</b> <span class="rc-coding-stat-of">de 3</span>')
     expect(html).toContain('<code class="rc-diff-path">src/stock.ts</code>')
     expect(html).toContain('arquivo novo')
     expect(html).toContain('+8 −1')
@@ -174,7 +174,7 @@ describe('coding attempts view', () => {
       fixtureSession,
       [feature],
     )
-    expect(html).toContain('sk-detail-wrap')
+    expect(html).toContain('<div class="e-body rc-call" role="status" aria-busy="true">')
   })
 })
 
