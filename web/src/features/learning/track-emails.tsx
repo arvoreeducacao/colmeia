@@ -1,0 +1,183 @@
+import { Info } from '@phosphor-icons/react'
+import { Fragment, useState } from 'react'
+import { interpolate } from '../../i18n/format.js'
+import { Button } from '../../ui/button.js'
+import { Chip } from '../../ui/chip.js'
+import { HelpTip } from '../../ui/help-tip.js'
+import type { OverviewStep, TrackOverview } from './api.js'
+import { emailMessages } from './email-messages.js'
+import { planShort, planSummary } from './email-plan.js'
+import {
+  type EmailAction,
+  type EmailBoard,
+  type EmailErrorCode,
+  type EmailStatus,
+  errorCode,
+  type Funnel,
+  runEmails,
+  type TrackEmails,
+} from './emails-api.js'
+import './emails.css'
+
+const text = emailMessages
+
+const funnelSteps: (keyof Funnel)[] = ['planned', 'sent', 'clicked', 'submitted', 'reported']
+
+export function formatMoment(value: string): string {
+  return new Intl.DateTimeFormat('pt-BR', {
+    day: 'numeric',
+    month: 'short',
+    hour: '2-digit',
+    minute: '2-digit',
+    timeZone: 'America/Sao_Paulo',
+  })
+    .format(new Date(value))
+    .replace('.', '')
+}
+
+export function actionsFor(status: EmailStatus): EmailAction[] {
+  if (status === 'idle' || status === 'finished') return ['start']
+  if (status === 'running') return ['pause', 'finish']
+  return ['resume', 'finish']
+}
+
+export function sendingNote(sending: EmailBoard['sending']): string {
+  if (!sending.enabled) return text.sending.off
+  return sending.testOnly ? text.sending.testOnly : text.sending.on
+}
+
+export function emailStepTitle(
+  step: Extract<OverviewStep, { kind: 'email' }>,
+  scenarios: EmailBoard['scenarios'] | undefined,
+): string {
+  if (step.email.type === 'plain') return interpolate(text.steps.plainTitle, { subject: step.email.subject })
+  const names = step.email.scenarioKeys.map(
+    (key) => scenarios?.find((scenario) => scenario.key === key)?.label ?? key,
+  )
+  return interpolate(text.steps.baitTitle, { names: names.join(', ') })
+}
+
+export function emailTiming(track: Pick<TrackOverview, 'units'>, stepId: string, plan: TrackEmails['plan']) {
+  const steps = track.units.flatMap((unit) => unit.steps)
+  const index = steps.findIndex((step) => step.id === stepId)
+  const before = steps.slice(0, Math.max(0, index))
+  const previousEmail = [...before].reverse().find((step) => step.kind === 'email')
+  const lessonsBetween = before
+    .slice(previousEmail ? before.lastIndexOf(previousEmail) + 1 : 0)
+    .some((step) => step.kind !== 'email')
+  if (lessonsBetween) return text.steps.afterLessons
+  if (!previousEmail) return interpolate(text.steps.first, { days: plan.windowDays })
+  return interpolate(text.steps.next, { days: plan.gapDays })
+}
+
+function FunnelList({ funnel }: { funnel: Funnel }) {
+  return (
+    <dl className="ph-funnel">
+      {funnelSteps.map((step) => (
+        <div key={step} className={`ph-step ph-${step}`}>
+          <dt>{text.panel.funnel[step]}</dt>
+          <dd className="e-num">{funnel[step]}</dd>
+        </div>
+      ))}
+    </dl>
+  )
+}
+
+export function EmailsPanel({
+  trackId,
+  emails,
+  sending,
+  afterLessons,
+  onChanged,
+}: {
+  trackId: string
+  emails: TrackEmails
+  sending: EmailBoard['sending'] | null
+  afterLessons: boolean
+  onChanged: () => void
+}) {
+  const [confirming, setConfirming] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [problem, setProblem] = useState<EmailErrorCode | null>(null)
+  const run = async (action: EmailAction) => {
+    setBusy(true)
+    setProblem(null)
+    try {
+      await runEmails(trackId, action)
+      setConfirming(false)
+      onChanged()
+    } catch (error) {
+      setProblem(errorCode(error))
+    } finally {
+      setBusy(false)
+    }
+  }
+  const meta = [
+    planShort(emails.plan, emails.steps),
+    emails.status !== 'idle' ? interpolate(text.panel.round, { round: emails.round }) : null,
+    emails.nextSendAt ? interpolate(text.panel.next, { date: formatMoment(emails.nextSendAt) }) : null,
+    emails.nextRoundAt ? interpolate(text.panel.nextRound, { date: formatMoment(emails.nextRoundAt) }) : null,
+  ].filter(Boolean)
+  const actions = actionsFor(emails.status)
+  return (
+    <section className="e-card ph-campaign" aria-labelledby={`emails-${trackId}`}>
+      <div className="ph-campaign-head">
+        <h2 className="ph-campaign-name ph-h" id={`emails-${trackId}`}>
+          {text.panel.title}
+          <HelpTip label={text.panel.helpLabel} text={text.panel.help} />
+        </h2>
+        <Chip outlined={emails.status !== 'running'}>{text.panel.status[emails.status]}</Chip>
+      </div>
+      <p className="e-muted ph-campaign-meta">
+        {meta.map((part, index) => (
+          <Fragment key={part}>
+            {index > 0 ? ' · ' : null}
+            <span>{part}</span>
+          </Fragment>
+        ))}
+      </p>
+      {sending ? (
+        <p className="ph-sending">
+          <Info aria-hidden="true" />
+          {sendingNote(sending)}
+        </p>
+      ) : null}
+      {emails.status === 'idle' ? null : <FunnelList funnel={emails.funnel} />}
+      {confirming ? (
+        <div className="ph-confirm">
+          <p>
+            {interpolate(text.panel.confirmStart, {
+              summary: planSummary(emails.plan, emails.steps, afterLessons),
+            })}
+          </p>
+          <div className="ph-actions">
+            <Button variant="primary" disabled={busy} onClick={() => void run('start')}>
+              {text.panel.confirmYes}
+            </Button>
+            <Button disabled={busy} onClick={() => setConfirming(false)}>
+              {text.panel.confirmNo}
+            </Button>
+          </div>
+        </div>
+      ) : (
+        <div className="ph-actions">
+          {actions.map((action) => (
+            <Button
+              key={action}
+              variant={action === 'start' ? 'primary' : 'default'}
+              disabled={busy}
+              onClick={() => (action === 'start' ? setConfirming(true) : void run(action))}
+            >
+              {text.panel.actions[action]}
+            </Button>
+          ))}
+        </div>
+      )}
+      {problem ? (
+        <p className="ph-error" role="alert">
+          {text.panel.failed[problem]}
+        </p>
+      ) : null}
+    </section>
+  )
+}

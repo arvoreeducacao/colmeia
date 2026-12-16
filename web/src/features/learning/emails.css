@@ -7,6 +7,7 @@
 
 .ph-sending {
   display: flex;
+  align-self: stretch;
   align-items: flex-start;
   gap: 8px;
   margin: 0;
@@ -84,6 +85,10 @@
   margin: 0;
   font-size: 12.5px;
   overflow-wrap: anywhere;
+}
+
+.ph-campaign-meta span {
+  white-space: nowrap;
 }
 
 .ph-funnel {
@@ -380,25 +385,155 @@
   line-height: 1.5;
 }
 
+.ph-textarea {
+  height: auto;
+  min-height: 110px;
+  padding: 8px 10px;
+  line-height: 1.5;
+  resize: vertical;
+}
+
+.pe-units {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+.pe-unit {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.pe-unit-title {
+  margin: 0;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ink-2);
+}
+
+.pe-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pe-step {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--card);
+}
+
+.pe-step-lesson {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 12px;
+  background: var(--canvas);
+  font-size: 13px;
+}
+
+.pe-step-email {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px 12px;
+}
+
+.pe-step-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.pe-step-icon {
+  flex: none;
+  font-size: 15px;
+  color: var(--ink-2);
+}
+
+.pe-step-email .pe-step-icon {
+  color: var(--anil);
+}
+
+.pe-step-kind {
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.pe-step-title {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.pe-step .ph-input {
+  max-width: 520px;
+}
+
+.pe-scenarios {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pe-scenario {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 12px;
+}
+
+.pe-scenario-main {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  min-width: 0;
+}
+
+.pe-from {
+  max-width: 100%;
+  padding-left: 26px;
+  overflow: hidden;
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pe-fieldset > legend.pe-rule-name {
+  padding: 0;
+}
+
+.pe-test {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
 @media (max-width: 640px) {
   .ph-funnel {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .ph-step {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
   }
 
   .ph-step + .ph-step {
     border-left: none;
-  }
-
-  .ph-step:nth-child(n + 2) {
     border-top: 1px solid var(--line);
-  }
-
-  .ph-step:nth-child(even) {
-    border-left: 1px solid var(--line);
-  }
-
-  .ph-step:last-child {
-    grid-column: 1 / -1;
   }
 
   .pe-th {
@@ -418,6 +553,11 @@
     display: grid;
     grid-template-columns: repeat(7, minmax(0, 1fr));
     gap: 4px;
+  }
+
+  .pe-scenario {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px;
   }
 
   .pe-week .e-pill {
