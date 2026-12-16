@@ -139,41 +139,43 @@ export function MyTracksView({ mine, requestedId }: { mine: MyLearning; requeste
         </ol>
       </section>
       <aside className="lr-side">
-        <div className="lr-box">
-          <h2 className="lr-box-title">
-            {messages.mine.streak}
-            <HelpTip label={messages.mine.streakHelpLabel} text={messages.mine.streakHelp} />
-          </h2>
-          <p className="lr-big">{plural(mine.streakDays, messages.mine.days)}</p>
-        </div>
-        <div className="lr-box">
-          <h2 className="lr-box-title">{messages.mine.yours}</h2>
-          <ul className="lr-yours">
-            {mine.tracks.map((item) => {
-              const on = item.id === track.id
-              return (
-                <li key={item.id}>
-                  <Link
-                    to={trackRoute(item.id)}
-                    className={on ? 'lr-yours-link lr-yours-on' : 'lr-yours-link'}
-                    aria-current={on ? 'true' : undefined}
-                  >
-                    <span className="lr-yours-title">{item.title}</span>
-                    <span
-                      className="lr-bar lr-yours-bar"
-                      role="img"
-                      aria-label={interpolate(messages.mine.trackProgress, {
-                        done: item.done,
-                        total: item.total,
-                      })}
+        <div className="lr-side-sticky">
+          <div className="lr-box">
+            <h2 className="lr-box-title">
+              {messages.mine.streak}
+              <HelpTip label={messages.mine.streakHelpLabel} text={messages.mine.streakHelp} />
+            </h2>
+            <p className="lr-big">{plural(mine.streakDays, messages.mine.days)}</p>
+          </div>
+          <div className="lr-box">
+            <h2 className="lr-box-title">{messages.mine.yours}</h2>
+            <ul className="lr-yours">
+              {mine.tracks.map((item) => {
+                const on = item.id === track.id
+                return (
+                  <li key={item.id}>
+                    <Link
+                      to={trackRoute(item.id)}
+                      className={on ? 'lr-yours-link lr-yours-on' : 'lr-yours-link'}
+                      aria-current={on ? 'true' : undefined}
                     >
-                      <i style={{ width: `${progressPercent(item)}%` }} />
-                    </span>
-                  </Link>
-                </li>
-              )
-            })}
-          </ul>
+                      <span className="lr-yours-title">{item.title}</span>
+                      <span
+                        className="lr-bar lr-yours-bar"
+                        role="img"
+                        aria-label={interpolate(messages.mine.trackProgress, {
+                          done: item.done,
+                          total: item.total,
+                        })}
+                      >
+                        <i style={{ width: `${progressPercent(item)}%` }} />
+                      </span>
+                    </Link>
+                  </li>
+                )
+              })}
+            </ul>
+          </div>
         </div>
       </aside>
     </div>

@@ -163,7 +163,7 @@
 .lr-mine {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 300px;
-  flex: 1;
+  flex: 1 0 auto;
   min-height: 100%;
 }
 
@@ -172,10 +172,13 @@
   display: flex;
   flex-direction: column;
   min-width: 0;
-  overflow: hidden;
+  overflow-x: clip;
 }
 
 .lr-band {
+  position: sticky;
+  top: 14px;
+  z-index: 2;
   display: flex;
   align-items: center;
   gap: 12px;
@@ -183,6 +186,7 @@
   border-radius: 10px;
   background: var(--anil);
   color: var(--anil-ink);
+  box-shadow: 0 -14px 0 var(--card);
 }
 
 .lr-band-icon {
@@ -306,6 +310,11 @@
   border-left: 1px solid var(--line);
   background: var(--canvas);
   padding: 16px;
+}
+
+.lr-side-sticky {
+  position: sticky;
+  top: 16px;
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -1728,6 +1737,10 @@
   .lr-side {
     border-left: 0;
     border-top: 1px solid var(--line);
+  }
+
+  .lr-side-sticky {
+    position: static;
   }
 }
 
