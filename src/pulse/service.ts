@@ -219,14 +219,20 @@ export class PulseService {
   async propose(viewer: Viewer, body: unknown) {
     this.requireManager(viewer)
     const input = proposalRequestSchema.parse(body)
+    const teams = await this.deps.core.listTeams()
+    const areas = teams.map((team) => ({ id: team.id, name: team.name, parentId: team.parentId }))
     const proposal = await proposeSurvey(this.deps.gateway, this.deps.actions, {
       ...input,
+      areas,
       requestedBy: viewer.personId,
     }).catch((error: unknown) => {
       console.error('pulse proposal failed', shortError(error))
       return modelProposal(input.kind ?? 'survey', input.objective)
     })
-    return { ...proposal, ...this.proposedDates(proposal.kind), minGroupSize: MIN_GROUP_SIZE }
+    const tooSmall =
+      proposal.teamIds !== null && (await this.audience(proposal.teamIds)).length < MIN_GROUP_SIZE
+    const audience = tooSmall ? { teamIds: null, audienceReason: null } : {}
+    return { ...proposal, ...audience, ...this.proposedDates(proposal.kind), minGroupSize: MIN_GROUP_SIZE }
   }
 
   async writeQuestion(viewer: Viewer, body: unknown) {

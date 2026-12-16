@@ -212,6 +212,8 @@ describe.skipIf(!testDatabaseUrl)('climate surveys and pulses over Slack', () =>
       kindReason: null,
       source: 'model',
       objective: 'Entender o fim de ano',
+      teamIds: null,
+      audienceReason: null,
       opensOn: '2027-03-02',
       closesOn: '2027-03-12',
       minGroupSize: 5,

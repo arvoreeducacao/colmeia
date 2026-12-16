@@ -45,7 +45,14 @@ const agentProposal = {
     { key: 'change', text: 'O que você mudaria primeiro?' },
     { key: 'extra', text: 'Mais alguma coisa?' },
   ],
+  audience: { areas: [] as string[], reason: 'a pesquisa é sobre a empresa inteira' },
 }
+
+const areas = [
+  { id: 'sales', name: 'Vendas', parentId: null },
+  { id: 'renewals', name: 'Renovação', parentId: 'sales' },
+  { id: 'tech', name: 'Tecnologia', parentId: null },
+]
 
 describe('the survey proposal', () => {
   it('keeps unique keys, one nps, no open question inside a theme and at most two closing questions', () => {
@@ -65,6 +72,32 @@ describe('the survey proposal', () => {
     expect(proposal.themes[0]?.questions[0]?.topic).toBe('Liderança')
     expect(proposal.source).toBe('agent')
     expect(proposal.kindReason).toBe('A reorganização mexeu em vários temas ao mesmo tempo.')
+  })
+
+  it('suggests the whole company or the named areas, with the reason, and drops names it does not know', () => {
+    const everyone = fitProposal(null, agentProposal, areas)
+    expect(everyone.teamIds).toBeNull()
+    expect(everyone.audienceReason).toBe('a pesquisa é sobre a empresa inteira')
+    const some = fitProposal(
+      null,
+      {
+        ...agentProposal,
+        audience: {
+          areas: ['vendas', 'Renovação', 'Tecnologia'],
+          reason: 'o objetivo fala dos times de venda e de produto',
+        },
+      },
+      areas,
+    )
+    expect(some.teamIds).toEqual(['sales', 'tech'])
+    expect(some.audienceReason).toBe('o objetivo fala dos times de venda e de produto')
+    const unknown = fitProposal(
+      null,
+      { ...agentProposal, audience: { areas: ['Marte'], reason: 'x' } },
+      areas,
+    )
+    expect(unknown).toMatchObject({ teamIds: null, audienceReason: null })
+    expect(modelProposal('pulse', null)).toMatchObject({ teamIds: null, audienceReason: null })
   })
 
   it('lets the agent choose the kind only when the people team did not', () => {
@@ -99,15 +132,17 @@ describe('the survey proposal', () => {
       kind: 'survey',
       objective: 'Entender o fim de ano',
       requestedBy: 'person-1',
+      areas,
     })
     expect(proposal.name).toBe('Clima do 2º semestre')
+    expect(gateway.calls[0]?.prompt).toContain('<areas>\n- Vendas\n  - Renovação\n- Tecnologia\n</areas>')
     expect(gateway.calls[0]?.prompt).toContain('<objective>Entender o fim de ano</objective>')
     expect(gateway.calls[0]?.prompt).toContain('key="leader_support"')
     expect(recorded).toEqual([
       {
         action: 'propose_survey',
-        input: { kind: 'survey', objectiveLength: 21 },
-        output: { kind: 'survey', themes: 2, questions: 10 },
+        input: { kind: 'survey', objectiveLength: 21, areas: 3 },
+        output: { kind: 'survey', themes: 2, questions: 10, areas: 0 },
       },
     ])
   })
