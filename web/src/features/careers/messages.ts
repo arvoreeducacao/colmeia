@@ -35,6 +35,7 @@ export const messages = {
   empty: {
     title: 'Nenhuma vaga aberta agora',
     text: 'Deixe seu contato no banco de talentos e avisamos quando abrir uma vaga para você.',
+    textWithoutTalentPool: 'As próximas vagas aparecem aqui assim que abrirem.',
   },
   emptyFiltered: {
     title: 'Nenhuma vaga com esses filtros',

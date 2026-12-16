@@ -215,6 +215,7 @@ export function CareersView({
   const shown = filterOpenings(page.openings, filters)
   const filtered = filters.query.trim() !== '' || filters.team !== null || filters.place !== null
   const promise = content.responseDays ? plural(content.responseDays, messages.responseDays) : null
+  const talentPoolUrl = safeExternalUrl(content.talentPoolUrl)
 
   return (
     <PublicFrame
@@ -231,7 +232,12 @@ export function CareersView({
             <p className="cp-sub">{[content.subheadline, promise].filter(Boolean).join(' ')}</p>
           ) : null}
           {page.openings.length === 0 ? (
-            <EmptyState icon={MagnifyingGlass} title={messages.empty.title} text={messages.empty.text} />
+            <EmptyState
+              icon={MagnifyingGlass}
+              title={messages.empty.title}
+              text={talentPoolUrl ? messages.empty.text : messages.empty.textWithoutTalentPool}
+              action={talentPoolUrl ? <TalentPoolLink content={content} /> : undefined}
+            />
           ) : (
             <>
               <Filters openings={page.openings} filters={filters} onChange={onFilters} />

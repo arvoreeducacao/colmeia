@@ -246,6 +246,12 @@
   gap: 6px;
 }
 
+.cp-benefit svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+
 .cp-contact {
   display: flex;
   align-items: center;
