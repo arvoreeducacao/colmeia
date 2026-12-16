@@ -18,14 +18,14 @@
 
 .plan-viewport {
   position: relative;
-  flex: 0 1 auto;
+  flex: var(--plan-flex, 0 1 auto);
   min-height: 0;
   display: flex;
   flex-direction: column;
 }
 
 .office-plan {
-  flex: 0 1 auto;
+  flex: var(--plan-flex, 0 1 auto);
   min-height: 0;
   overflow: auto;
   overscroll-behavior: contain;

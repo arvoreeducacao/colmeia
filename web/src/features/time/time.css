@@ -670,6 +670,10 @@
   border: none;
 }
 
+.tc-desk .office-plan {
+  min-height: clamp(260px, 46dvh, 440px);
+}
+
 .tc-desk-foot {
   display: flex;
   flex-wrap: wrap;

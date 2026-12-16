@@ -87,6 +87,8 @@ export function DeskView({ map, viewer, deps }: { map: OfficeMap; viewer: Office
       <PlanViewport
         key={floor.id}
         label={orgText.planPick}
+        fill
+        pannable
         overlay={
           selectedId ? (
             <DeskCard

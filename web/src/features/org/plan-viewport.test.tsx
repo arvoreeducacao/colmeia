@@ -1,15 +1,17 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
+import { exampleOrg } from '../../../../src/org/fixtures.js'
 import { buildOfficeMap, type MapFloor } from '../../../../src/org/office.js'
 import { exampleAssignments, exampleFloors } from '../../../../src/org/office-fixtures.js'
-import { exampleOrg } from '../../../../src/org/fixtures.js'
 import { FloorPlan, planBounds } from './floor-plan.js'
 import {
   anchoredScroll,
   clampZoom,
+  fillZoom,
   fitZoom,
   maxZoom,
   minZoom,
+  openZoomCap,
   PlanViewport,
   stepZoom,
   wheelZoom,
@@ -48,6 +50,14 @@ describe('plan zoom steps', () => {
     expect(anchoredScroll(0, 100, 2)).toBe(100)
     expect(anchoredScroll(200, 50, 0.5)).toBe(75)
     expect(anchoredScroll(0, 100, 0.5)).toBe(0)
+  })
+
+  it('opens zoomed until the plan fills the free height, never past the cap', () => {
+    expect(fillZoom(600, 200)).toBe(3)
+    expect(fillZoom(500, 400)).toBe(1.25)
+    expect(fillZoom(300, 400)).toBe(fitZoom)
+    expect(fillZoom(400, 0)).toBe(fitZoom)
+    expect(fillZoom(5000, 100)).toBe(openZoomCap)
   })
 
   it('shows the zoom as a percentage', () => {
@@ -97,5 +107,16 @@ describe('plan viewport', () => {
     expect(html).toContain('aria-label="Afastar"')
     expect(html).toContain('aria-label="Aproximar"')
     expect(html).toMatch(/aria-label="Ajustar à largura"[^>]*disabled/)
+  })
+
+  it('marks a plan that fills the panel and can be dragged', () => {
+    const draggable = renderToStaticMarkup(
+      <PlanViewport label="Planta do andar" fill pannable>
+        <FloorPlan floor={floor} selection={null} />
+      </PlanViewport>,
+    )
+    expect(draggable).toContain('class="plan-viewport" style="--plan-flex:1 1 auto"')
+    expect(draggable).toContain('class="office-plan" style="cursor:grab;user-select:none"')
+    expect(html).toContain('<div class="plan-viewport"><section')
   })
 })
