@@ -2283,19 +2283,74 @@
   margin: 5px 0;
 }
 
-.rc-request {
-  max-width: 720px;
-  margin: 16px 24px 8px;
-  padding: 16px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: var(--card);
+.rc-openings-loading .rc-bone-title {
+  width: 70%;
+  height: 12px;
+  margin: 3px 0 8px;
+}
+
+.rc-openings-loading .rc-bone-meta {
+  width: 45%;
+  height: 8px;
+}
+
+.rc-openings-loading .rc-bone-name {
+  width: 64px;
+}
+
+.rc-openings-loading .sk-round {
+  flex: none;
+}
+
+.rc-bone-funnel {
+  display: flex;
+  align-items: flex-end;
+  gap: 3px;
+  height: 20px;
+}
+
+.rc-bone-funnel .sk-bone {
+  width: 18px;
+  border-radius: 3px;
+}
+
+.rc-openings-loading .rc-bone-caption {
+  width: 56px;
+  height: 8px;
+  margin-top: 6px;
+}
+
+.rc-openings-loading .rc-bone-goal {
+  width: 80%;
+  margin-bottom: 8px;
+}
+
+.rc-bone-segs {
+  display: flex;
+  gap: 3px;
+}
+
+.rc-bone-segs .sk-bone {
+  width: 14px;
+  height: 4px;
+}
+
+.rc-openings-loading .rc-bone-due {
+  width: 58px;
+}
+
+.rc-openings-loading .rc-bone-now {
+  width: 86%;
 }
 
 .rc-request-body {
   display: flex;
   flex-direction: column;
   gap: 8px;
+}
+
+.rc-request-body .rc-textarea {
+  min-height: 148px;
 }
 
 .rc-request-title {
@@ -2330,12 +2385,6 @@
 
 .rc-request-status {
   flex: 1 1 220px;
-}
-
-@media (max-width: 900px) {
-  .rc-request {
-    margin: 12px 16px 8px;
-  }
 }
 
 .rc-code-input {

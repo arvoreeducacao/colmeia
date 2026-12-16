@@ -60,9 +60,10 @@ describe('openings list', () => {
     expect(html).toContain('A IA está fazendo: </span>mandando devolutiva a 174 pessoas')
   })
 
-  it('offers a new opening request from the header', () => {
+  it('offers a new opening request from the header, in a side sheet that starts closed', () => {
+    expect(render()).not.toContain('Do que você precisa?')
     expect(render()).toMatch(
-      /<button type="button" class="e-btn e-btn-primary e-btn-sm" aria-expanded="false">.*Nova vaga<\/button>/,
+      /<button type="button" class="e-btn e-btn-primary e-btn-sm" aria-haspopup="dialog">.*Nova vaga<\/button>/,
     )
   })
 
@@ -120,8 +121,11 @@ describe('openings loading', () => {
     expect(html).toContain('>Abertas</button>')
     expect(html).toContain('>Fechadas</button>')
     expect(html.match(/rc-kpi-value-bone/g)).toHaveLength(4)
-    expect(html).toContain('sk-table-wrap')
-    expect(html.match(/class="sk-table-row"/g)).toHaveLength(4)
+    expect(html).toContain('<div class="rc-openings-loading" role="status" aria-busy="true">')
+    expect(html).toContain('<table class="e-tbl rc-openings" aria-hidden="true">')
+    expect(html).toContain('<th scope="col">Funil</th>')
+    expect(html.match(/<tr><td><i class="sk-bone rc-bone-title">/g)).toHaveLength(4)
+    expect(html.match(/class="rc-bone-funnel"/g)).toHaveLength(4)
   })
 
   it('keeps the previous openings on screen while the next tab loads', () => {
