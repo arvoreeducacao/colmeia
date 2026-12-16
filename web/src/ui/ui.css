@@ -175,7 +175,8 @@
 }
 
 .e-tabs button b {
-  font-weight: 540;
+  font-size: 11.5px;
+  font-weight: 450;
   color: var(--muted);
 }
 

@@ -6,10 +6,10 @@ import { BrandMark } from './brand-mark.js'
 import { messages } from './messages.js'
 import { availableModes, type Nav, type NavItem, type NavMode } from './nav.js'
 
-function NavBadge({ useBadge }: { useBadge: () => number | undefined }) {
+function NavBadge({ useBadge, strong }: { useBadge: () => number | undefined; strong?: boolean }) {
   const count = useBadge()
   if (count === undefined || count === 0) return null
-  return <span className="c e-num">{count.toLocaleString('pt-BR')}</span>
+  return <span className={strong ? 'c e-num is-strong' : 'c e-num'}>{count.toLocaleString('pt-BR')}</span>
 }
 
 function NavLink({ item, active }: { item: NavItem; active: boolean }) {
@@ -18,7 +18,7 @@ function NavLink({ item, active }: { item: NavItem; active: boolean }) {
     <Link to={item.to} className={active ? 'on' : undefined} aria-current={active ? 'page' : undefined}>
       <Icon aria-hidden="true" />
       <span>{item.label}</span>
-      {item.useBadge ? <NavBadge useBadge={item.useBadge} /> : null}
+      {item.useBadge ? <NavBadge useBadge={item.useBadge} strong={item.strongBadge} /> : null}
     </Link>
   )
 }

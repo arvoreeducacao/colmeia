@@ -1,0 +1,158 @@
+import { renderToStaticMarkup } from 'react-dom/server'
+import { MemoryRouter } from 'react-router'
+import { describe, expect, it } from 'vitest'
+import { fixtureSession } from '../../session/fixture-session.js'
+import type { Session } from '../../session/session.js'
+import { admissionListExample, admissionViewExample } from '../admission/example-data.js'
+import { exampleSurveys } from '../climate/climate-example.js'
+import { conductAlertsExample, leadersExample } from '../leadership/example-data.js'
+import { exampleReports } from '../listening/example-data.js'
+import { createMockRecruitingClient } from '../recruiting/api/mock.js'
+import { exampleList } from '../reviews/probation-example.js'
+import { boardExample } from '../time/example-data.js'
+import { DecideBox, nextShown } from './decide-page.js'
+import {
+  admissionDecision,
+  climateDecisions,
+  countByArea,
+  type Decision,
+  decisionSources,
+  leadershipDecisions,
+  listeningDecisions,
+  loadDecisions,
+  openingDecisions,
+  probationDecisions,
+  timeOffDecisions,
+} from './decisions.js'
+import { present } from './view.js'
+
+const session = (roles: Session['roles']): Session => ({ ...fixtureSession, roles })
+const peopleTeam = session(['people_team'])
+
+function examples(): Decision[] {
+  return [
+    ...probationDecisions(exampleList('open', peopleTeam)),
+    ...leadershipDecisions(leadersExample('month').leaders, conductAlertsExample()),
+    ...climateDecisions(exampleSurveys(peopleTeam)),
+    ...timeOffDecisions(boardExample.pending),
+    ...listeningDecisions(exampleReports()),
+  ]
+}
+
+const box = (decisions: Decision[], failed: Parameters<typeof DecideBox>[0]['result']['failed'] = []) =>
+  renderToStaticMarkup(
+    <MemoryRouter>
+      <DecideBox result={{ decisions, failed }} />
+    </MemoryRouter>,
+  )
+
+describe('decisions', () => {
+  it('keeps only what waits for a people-ops decision', () => {
+    for (const decision of probationDecisions(exampleList('open', peopleTeam))) {
+      expect(decision.area === 'probation' && decision.period.waitingDecision).toBe(true)
+    }
+    for (const decision of timeOffDecisions(boardExample.pending)) {
+      expect(decision.area === 'time_off' && decision.card.canDecide).toBe(true)
+    }
+    for (const decision of climateDecisions(exampleSurveys(peopleTeam))) {
+      expect(decision.area === 'climate' && decision.survey.status).toBe('draft')
+    }
+    const conduct = conductAlertsExample().map((alert, index) =>
+      index === 0 ? alert : { ...alert, seenAt: 'x' },
+    )
+    expect(leadershipDecisions([], conduct)).toHaveLength(1)
+  })
+
+  it('lists an opening once when it waits on the team', () => {
+    const row = {
+      id: '00000000-0000-4000-8000-000000000001',
+      title: 'Pessoa analista',
+      team: 'Dados',
+      headcount: 1,
+      badge: null,
+      manager: { id: '00000000-0000-4000-8000-000000000002', name: 'Ana Teste' },
+      sourcing: 'inbound' as const,
+      funnel: [{ stageId: 'a', name: 'Triagem', count: 1 }],
+      goal: { target: 1, reached: 0, stageName: 'Oferta' },
+      dueDate: null,
+      now: { kind: 'waiting_on_you' as const, summary: 'Aprovar a vaga' },
+    }
+    const decisions = openingDecisions([
+      row,
+      row,
+      { ...row, id: '00000000-0000-4000-8000-000000000003', now: null },
+    ])
+    expect(decisions).toHaveLength(1)
+    const view = present(decisions[0] as Decision)
+    expect(view.to).toBe(`/openings/${row.id}`)
+    expect(view.detail).toBe('Aprovar a vaga')
+  })
+
+  it('asks for the admission step the person can act on', () => {
+    const { requests } = admissionListExample()
+    const found = requests.flatMap((request) => {
+      const decision = admissionDecision(request, admissionViewExample(request.id).steps)
+      return decision ? [decision] : []
+    })
+    for (const decision of found) {
+      const view = present(decision)
+      expect(view.to).toMatch(/^\/admissions\//)
+      expect(view.title.length).toBeGreaterThan(0)
+    }
+  })
+
+  it('counts by area', () => {
+    const decisions = examples()
+    const counts = countByArea(decisions)
+    expect(Object.values(counts).reduce((sum, count) => sum + count, 0)).toBe(decisions.length)
+  })
+
+  it('loads only the areas the session can see and reports the ones that fail', async () => {
+    const recruiting = createMockRecruitingClient({ thinkingMs: 0 })
+    const payroll = session(['payroll'])
+    const visible = decisionSources(payroll, recruiting)
+      .filter((source) => source.visible(payroll))
+      .map((source) => source.area)
+    expect(visible).toEqual(['openings', 'time_off'])
+    const failing = { ...recruiting, listOpenings: () => Promise.reject(new Error('down')) }
+    const result = await loadDecisions(session([]), failing, new AbortController().signal)
+    expect(result.failed).toEqual(['openings'])
+  })
+})
+
+describe('DecideBox', () => {
+  it('shows the empty state when nothing waits', () => {
+    const html = box([])
+    expect(html).toContain('Nada esperando você')
+    expect(html).not.toContain('role="tablist"')
+  })
+
+  it('shows one primary action and a tab per area with items', () => {
+    const decisions = examples()
+    expect(decisions.length).toBeGreaterThan(2)
+    const html = box(decisions)
+    expect(html.match(/e-btn-primary/g)).toHaveLength(1)
+    expect(html).toContain('Tudo')
+    expect(html).toContain(`>${decisions.length}<`)
+    for (const decision of decisions) expect(html).toContain(present(decision).action)
+  })
+
+  it('says which areas could not load', () => {
+    expect(box([], ['time_off', 'listening'])).toContain('Não deu para carregar férias e escuta.')
+  })
+})
+
+describe('nextShown', () => {
+  it('marks what arrived as fresh and keeps what left in place while it leaves', () => {
+    const [first, second, third] = examples()
+    if (!first || !second || !third) throw new Error('examples are short')
+    const start = nextShown(null, [first, second])
+    expect(start.map((item) => item.state)).toEqual(['still', 'still'])
+    const next = nextShown(start, [second, third])
+    expect(next.map((item) => [item.decision.id, item.state])).toEqual([
+      [first.id, 'leaving'],
+      [second.id, 'still'],
+      [third.id, 'fresh'],
+    ])
+  })
+})
