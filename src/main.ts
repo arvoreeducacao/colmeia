@@ -42,7 +42,7 @@ import { createReviewsModule } from './reviews/index.js'
 import { createKeyProvider, loadKeyConfig } from './security/keys.js'
 import { FieldVault } from './security/vault.js'
 import { createApp } from './server/app.js'
-import { createSlackModule, loadSlackConfig } from './slack/index.js'
+import { createSlackModule, loadSlackConfig, slackSocketConfig } from './slack/index.js'
 import { SlackThreads } from './slack/threads.js'
 import { createTimeOffNotice } from './slack/time-off.js'
 import { createSlackDirect } from './slack/web-api.js'
@@ -285,28 +285,32 @@ if (slackConfig) {
     kinds: [offboardingDoor.kind, promotionDoor.kind],
   })
   backgroundLoops.push(() => flowSlack.start())
-  const slack = createSlackModule({
-    config: slackConfig,
-    pool,
-    gateway,
-    async viewerByEmail(email) {
-      const people = await core.listPeople()
-      const person = people.find((p) => p.workEmail.toLowerCase() === email && p.status !== 'offboarded')
-      return person ? sessions.viewerOf(person.id) : undefined
-    },
-    handlers: [
-      recruiting.slackHandler(config.baseUrl),
-      reviews.slackHandler(),
-      pulse.slackHandler(),
-      listening.slackHandler(),
-      offboardingDoor.handler,
-      promotionDoor.handler,
-      flowSlack.handler(),
-    ],
-    signInUrl: config.baseUrl,
-  })
-  backgroundLoops.push(() => slack.start())
-} else console.warn('SLACK_APP_TOKEN is not set: requests from Slack are off')
+  const socketConfig = slackSocketConfig(slackConfig)
+  if (socketConfig) {
+    const slack = createSlackModule({
+      config: socketConfig,
+      pool,
+      gateway,
+      async viewerByEmail(email) {
+        const people = await core.listPeople()
+        const person = people.find((p) => p.workEmail.toLowerCase() === email && p.status !== 'offboarded')
+        return person ? sessions.viewerOf(person.id) : undefined
+      },
+      handlers: [
+        recruiting.slackHandler(config.baseUrl),
+        reviews.slackHandler(),
+        pulse.slackHandler(),
+        listening.slackHandler(),
+        offboardingDoor.handler,
+        promotionDoor.handler,
+        flowSlack.handler(),
+      ],
+      signInUrl: config.baseUrl,
+    })
+    backgroundLoops.push(() => slack.start())
+  } else
+    console.warn('SLACK_APP_TOKEN is not set: requests from Slack are off, outgoing messages still go out')
+} else console.warn('SLACK_BOT_TOKEN is not set: Slack is off')
 const app = createApp({
   config,
   core,
