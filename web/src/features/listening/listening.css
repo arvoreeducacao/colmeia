@@ -1,0 +1,221 @@
+.ls-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ls-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  width: 220px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--card);
+  color: var(--muted);
+}
+
+.ls-search:focus-within {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
+.ls-search input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  outline: none;
+  background: transparent;
+  font: inherit;
+  font-size: 12.5px;
+  color: var(--ink);
+}
+
+.ls-search input::placeholder {
+  color: var(--muted);
+}
+
+.ls-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ls-body > * {
+  flex: none;
+}
+
+.ls-table-wrap {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  overflow-x: auto;
+}
+
+.ls-table {
+  min-width: 760px;
+}
+
+.ls-table td {
+  font-size: 13px;
+  color: var(--ink-2);
+}
+
+.ls-table tbody tr {
+  position: relative;
+}
+
+.ls-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.ls-table tbody tr:hover td {
+  background: var(--canvas);
+}
+
+.ls-row-link {
+  font-family: var(--mono);
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--ink);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.ls-row-link::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+.ls-row-link:focus-visible {
+  outline: none;
+}
+
+.ls-row-link:focus-visible::after {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+  border-radius: 4px;
+}
+
+.ls-row-link:hover {
+  text-decoration: underline;
+}
+
+.ls-situation {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.ls-situation .e-dot {
+  margin-top: 5px;
+}
+
+.ls-situation b {
+  display: block;
+  font-weight: 550;
+  color: var(--ink);
+  line-height: 1.3;
+}
+
+.ls-situation small,
+.ls-last small {
+  display: block;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.ls-last span {
+  white-space: nowrap;
+}
+
+.ls-cell-label {
+  display: none;
+}
+
+@media (max-width: 720px) {
+  .ls-search {
+    width: 100%;
+  }
+
+  .ls-table {
+    min-width: 0;
+  }
+
+  .ls-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .ls-table tbody tr {
+    display: grid;
+    grid-template-columns: auto auto 1fr;
+    grid-template-areas:
+      "protocol protocol situation"
+      "reporter channel received"
+      "last last last";
+    gap: 6px 8px;
+    padding: 12px 14px;
+    border-bottom: 1px solid var(--line-2);
+  }
+
+  .ls-table tbody tr:last-child {
+    border-bottom: none;
+  }
+
+  .ls-table td {
+    display: block;
+    padding: 0;
+    border: none;
+    font-size: 12.5px;
+  }
+
+  .ls-table td:nth-child(1) {
+    grid-area: protocol;
+  }
+
+  .ls-table td:nth-child(2) {
+    grid-area: situation;
+    justify-self: end;
+  }
+
+  .ls-table td:nth-child(3) {
+    grid-area: reporter;
+  }
+
+  .ls-table td:nth-child(4) {
+    grid-area: channel;
+  }
+
+  .ls-table td:nth-child(5) {
+    grid-area: received;
+  }
+
+  .ls-table td:nth-child(4)::before,
+  .ls-table td:nth-child(5)::before {
+    content: "·";
+    margin-right: 8px;
+    color: var(--faint);
+  }
+
+  .ls-table td:nth-child(6) {
+    grid-area: last;
+  }
+
+  .ls-cell-label {
+    display: inline;
+  }
+
+  .ls-last {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 8px;
+  }
+}
