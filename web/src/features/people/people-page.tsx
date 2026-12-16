@@ -1,6 +1,6 @@
-import { MagnifyingGlass, UsersThree } from '@phosphor-icons/react'
+import { MagnifyingGlass, UsersThree, X } from '@phosphor-icons/react'
 import { useState } from 'react'
-import { Link, useSearchParams } from 'react-router'
+import { useSearchParams } from 'react-router'
 import {
   type PeopleGroup,
   type PeopleList,
@@ -8,16 +8,57 @@ import {
   peopleGroups,
 } from '../../../../src/profile/profile.js'
 import { useResource } from '../../api/use-resource.js'
-import { formatCalendarDate, interpolate, normalize, plural } from '../../i18n/format.js'
+import { interpolate, normalize, plural } from '../../i18n/format.js'
 import { PageHeader } from '../../shell/page-header.js'
-import { Avatar } from '../../ui/avatar.js'
 import { EmptyState } from '../../ui/empty-state.js'
 import { FilterTabs } from '../../ui/filter-tabs.js'
 import { ResourceView } from '../../ui/resource-view.js'
+import { Select } from '../../ui/select.js'
 import { loadPeople } from './load.js'
 import { messages } from './messages.js'
+import { type ExtraColumn, PeopleTable } from './people-table.js'
 
 const text = messages.people
+
+export type PeopleFilters = { team: string | null; level: string | null }
+
+export const noFilters: PeopleFilters = { team: null, level: null }
+
+const byName = new Intl.Collator('pt-BR', { sensitivity: 'base' })
+
+export function parseFilters(params: URLSearchParams): PeopleFilters {
+  return { team: params.get('team') || null, level: params.get('level') || null }
+}
+
+export function filterParams(group: PeopleGroup, filters: PeopleFilters): Record<string, string> {
+  const params: Record<string, string> = {}
+  if (group !== 'active') params.group = group
+  if (filters.team) params.team = filters.team
+  if (filters.level) params.level = filters.level
+  return params
+}
+
+export function filterOptions(
+  rows: readonly PeopleRow[],
+  group: PeopleGroup,
+  filters: PeopleFilters = noFilters,
+): { teams: string[]; levels: string[] } {
+  const inGroup = rows.filter((row) => row.group === group)
+  const unique = (values: (string | null)[], selected: string | null) =>
+    [...new Set([...values, selected].filter((value): value is string => Boolean(value)))].sort(
+      byName.compare,
+    )
+  return {
+    teams: unique(
+      inGroup.map((row) => row.teamName),
+      filters.team,
+    ),
+    levels: unique(
+      inGroup.map((row) => row.level),
+      filters.level,
+    ),
+  }
+}
 
 export function parseGroup(value: string | null): PeopleGroup {
   return peopleGroups.find((group) => group === value) ?? 'active'
@@ -33,11 +74,18 @@ export function peopleMeta(counts: PeopleList['counts']): string {
     .join(' · ')
 }
 
-export function filterRows(rows: readonly PeopleRow[], group: PeopleGroup, query: string): PeopleRow[] {
+export function filterRows(
+  rows: readonly PeopleRow[],
+  group: PeopleGroup,
+  query: string,
+  filters: PeopleFilters = noFilters,
+): PeopleRow[] {
   const wanted = normalize(query)
   return rows.filter(
     (row) =>
       row.group === group &&
+      (!filters.team || row.teamName === filters.team) &&
+      (!filters.level || row.level === filters.level) &&
       (!wanted ||
         [row.name, row.preferredName ?? '', row.positionTitle ?? '', row.teamName ?? ''].some((field) =>
           normalize(field).includes(wanted),
@@ -45,42 +93,62 @@ export function filterRows(rows: readonly PeopleRow[], group: PeopleGroup, query
   )
 }
 
-function dateColumn(group: PeopleGroup): 'startDate' | 'endDate' | null {
+function dateColumn(group: PeopleGroup): ExtraColumn {
   if (group === 'arriving') return 'startDate'
   if (group === 'left') return 'endDate'
   return null
 }
 
-function Row({ row, extra }: { row: PeopleRow; extra: 'startDate' | 'endDate' | null }) {
-  const extraValue = extra ? row[extra] : null
+function FilterBar({
+  rows,
+  group,
+  filters,
+  onFilters,
+  count,
+}: {
+  rows: readonly PeopleRow[]
+  group: PeopleGroup
+  filters: PeopleFilters
+  onFilters: (filters: PeopleFilters) => void
+  count: string
+}) {
+  const options = filterOptions(rows, group, filters)
+  const filtering = Boolean(filters.team || filters.level)
   return (
-    <tr>
-      <td data-label={text.columns.person}>
-        <Link className="pp-who" to={`/people/${row.id}`}>
-          <Avatar name={row.name} size="sm" />
-          <b>{row.name}</b>
-        </Link>
-      </td>
-      <td data-label={text.columns.position}>{row.positionTitle ?? <span className="e-muted">—</span>}</td>
-      <td data-label={text.columns.level}>
-        {row.level ? <span className="pp-level">{row.level}</span> : <span className="e-muted">—</span>}
-      </td>
-      <td data-label={text.columns.team}>{row.teamName ?? <span className="e-muted">—</span>}</td>
-      <td data-label={text.columns.leader}>
-        {row.leader ? (
-          <Link className="pp-link" to={`/people/${row.leader.id}`}>
-            {row.leader.name}
-          </Link>
-        ) : (
-          <span className="e-muted">—</span>
-        )}
-      </td>
-      {extra ? (
-        <td data-label={text.columns[extra]} className="e-num">
-          {extraValue ? formatCalendarDate(extraValue) : <span className="e-muted">—</span>}
-        </td>
+    <fieldset className="e-toolbar">
+      <legend className="e-visually-hidden">{text.filters.label}</legend>
+      <Select
+        label={text.filters.team}
+        hideLabel
+        size="sm"
+        className="pp-filter"
+        value={filters.team ?? ''}
+        options={[
+          { value: '', label: text.filters.allTeams },
+          ...options.teams.map((team) => ({ value: team, label: team })),
+        ]}
+        onChange={(team) => onFilters({ ...filters, team: team || null })}
+      />
+      <Select
+        label={text.filters.level}
+        hideLabel
+        size="sm"
+        className="pp-filter"
+        value={filters.level ?? ''}
+        options={[
+          { value: '', label: text.filters.allLevels },
+          ...options.levels.map((level) => ({ value: level, label: level })),
+        ]}
+        onChange={(level) => onFilters({ ...filters, level: level || null })}
+      />
+      {filtering ? (
+        <button type="button" className="e-toolbar-clear" onClick={() => onFilters(noFilters)}>
+          <X aria-hidden="true" />
+          {text.filters.clear}
+        </button>
       ) : null}
-    </tr>
+      <span className="e-toolbar-count e-num">{count}</span>
+    </fieldset>
   )
 }
 
@@ -88,14 +156,19 @@ export function PeopleContent({
   list,
   group,
   onGroup,
+  filters = noFilters,
+  onFilters = () => undefined,
 }: {
   list: PeopleList
   group: PeopleGroup
   onGroup: (group: PeopleGroup) => void
+  filters?: PeopleFilters
+  onFilters?: (filters: PeopleFilters) => void
 }) {
   const [query, setQuery] = useState('')
-  const rows = filterRows(list.rows, group, query)
+  const rows = filterRows(list.rows, group, query, filters)
   const searching = query.trim().length > 0
+  const filtering = Boolean(filters.team || filters.level)
   const extra = dateColumn(group)
   return (
     <>
@@ -122,33 +195,28 @@ export function PeopleContent({
           onChange={onGroup}
           tabs={peopleGroups.map((id) => ({ id, label: text.tabs[id], count: list.counts[id] }))}
         />
+        {list.counts[group] > 0 ? (
+          <FilterBar
+            rows={list.rows}
+            group={group}
+            filters={filters}
+            onFilters={onFilters}
+            count={plural(rows.length, text.filters.count)}
+          />
+        ) : null}
         <p className="e-visually-hidden" role="status">
-          {searching ? plural(rows.length, text.results) : ''}
+          {searching || filtering ? plural(rows.length, text.results) : ''}
         </p>
         {rows.length === 0 ? (
           searching ? (
             <p className="pp-note">{interpolate(text.noMatch, { query: query.trim() })}</p>
+          ) : filtering ? (
+            <p className="pp-note">{text.filters.noMatch}</p>
           ) : (
             <EmptyState icon={UsersThree} title={text.empty.title} text={text.empty.text} />
           )
         ) : (
-          <table className="e-tbl pp-table">
-            <thead>
-              <tr>
-                <th scope="col">{text.columns.person}</th>
-                <th scope="col">{text.columns.position}</th>
-                <th scope="col">{text.columns.level}</th>
-                <th scope="col">{text.columns.team}</th>
-                <th scope="col">{text.columns.leader}</th>
-                {extra ? <th scope="col">{text.columns[extra]}</th> : null}
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((row) => (
-                <Row key={row.id} row={row} extra={extra} />
-              ))}
-            </tbody>
-          </table>
+          <PeopleTable rows={rows} extra={extra} />
         )}
       </div>
     </>
@@ -159,9 +227,19 @@ export function PeoplePage() {
   const [params, setParams] = useSearchParams()
   const list = useResource(loadPeople)
   const group = parseGroup(params.get('group'))
-  const onGroup = (next: PeopleGroup) =>
-    setParams(next === 'active' ? {} : { group: next }, { replace: true })
-  if (list.status === 'ready') return <PeopleContent list={list.data} group={group} onGroup={onGroup} />
+  const filters = parseFilters(params)
+  const onGroup = (next: PeopleGroup) => setParams(filterParams(next, filters), { replace: true })
+  const onFilters = (next: PeopleFilters) => setParams(filterParams(group, next), { replace: true })
+  if (list.status === 'ready')
+    return (
+      <PeopleContent
+        list={list.data}
+        group={group}
+        onGroup={onGroup}
+        filters={filters}
+        onFilters={onFilters}
+      />
+    )
   return (
     <>
       <PageHeader title={text.title} />
