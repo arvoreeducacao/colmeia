@@ -19,7 +19,7 @@ export const decideMessages = {
     text: 'Quando algo precisar da sua decisão, aparece aqui.',
   },
   openings: {
-    title: 'Vaga {title} · {team}',
+    title: '{title} · {team}',
     manager: 'Liderança: {name}',
     action: 'Decidir na vaga',
   },
