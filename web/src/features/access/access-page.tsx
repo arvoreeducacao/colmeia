@@ -1,4 +1,4 @@
-import { CheckCircle, MagnifyingGlass, Minus, MinusCircle, PlusCircle, X } from '@phosphor-icons/react'
+import { CheckCircle, MagnifyingGlass, Minus, MinusCircle, PlusCircle } from '@phosphor-icons/react'
 import { useCallback, useState } from 'react'
 import { useResource } from '../../api/use-resource.js'
 import { interpolate, plural } from '../../i18n/format.js'
@@ -7,6 +7,7 @@ import { AiMark } from '../../ui/ai.js'
 import { Avatar } from '../../ui/avatar.js'
 import { Button } from '../../ui/button.js'
 import { ChoiceGroup } from '../../ui/choice-group.js'
+import { FilterBar } from '../../ui/filter-bar.js'
 import { ResourceView } from '../../ui/resource-view.js'
 import { Select } from '../../ui/select.js'
 import {
@@ -188,8 +189,12 @@ export function PeopleToolbar({
   const filtering = isFiltering(filter)
   const changing = board.people.filter(isChanging).length
   return (
-    <fieldset className="e-toolbar">
-      <legend className="e-visually-hidden">{messages.filters.label}</legend>
+    <FilterBar
+      label={messages.filters.label}
+      count={plural(count, messages.filters.count)}
+      filtering={filtering}
+      onClear={() => onFilter(noFilter)}
+    >
       <Select
         label={messages.filters.position}
         hideLabel
@@ -208,14 +213,7 @@ export function PeopleToolbar({
         options={statusOptions(changing)}
         onChange={(status) => onFilter({ ...filter, changing: status === 'changing' })}
       />
-      {filtering ? (
-        <button type="button" className="e-toolbar-clear" onClick={() => onFilter(noFilter)}>
-          <X aria-hidden="true" />
-          {messages.filters.clear}
-        </button>
-      ) : null}
-      <span className="e-toolbar-count e-num">{plural(count, messages.filters.count)}</span>
-    </fieldset>
+    </FilterBar>
   )
 }
 

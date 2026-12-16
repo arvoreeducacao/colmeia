@@ -1,4 +1,4 @@
-import { MagnifyingGlass, UsersThree, X } from '@phosphor-icons/react'
+import { MagnifyingGlass, UsersThree } from '@phosphor-icons/react'
 import { useState } from 'react'
 import { useSearchParams } from 'react-router'
 import {
@@ -11,6 +11,7 @@ import { useResource } from '../../api/use-resource.js'
 import { interpolate, normalize, plural } from '../../i18n/format.js'
 import { PageHeader } from '../../shell/page-header.js'
 import { EmptyState } from '../../ui/empty-state.js'
+import { FilterBar } from '../../ui/filter-bar.js'
 import { FilterTabs } from '../../ui/filter-tabs.js'
 import { ResourceView } from '../../ui/resource-view.js'
 import { Select } from '../../ui/select.js'
@@ -99,7 +100,7 @@ function dateColumn(group: PeopleGroup): ExtraColumn {
   return null
 }
 
-function FilterBar({
+function PeopleFilterBar({
   rows,
   group,
   filters,
@@ -115,8 +116,12 @@ function FilterBar({
   const options = filterOptions(rows, group, filters)
   const filtering = Boolean(filters.team || filters.level)
   return (
-    <fieldset className="e-toolbar">
-      <legend className="e-visually-hidden">{text.filters.label}</legend>
+    <FilterBar
+      label={text.filters.label}
+      count={count}
+      filtering={filtering}
+      onClear={() => onFilters(noFilters)}
+    >
       <Select
         label={text.filters.team}
         hideLabel
@@ -141,14 +146,7 @@ function FilterBar({
         ]}
         onChange={(level) => onFilters({ ...filters, level: level || null })}
       />
-      {filtering ? (
-        <button type="button" className="e-toolbar-clear" onClick={() => onFilters(noFilters)}>
-          <X aria-hidden="true" />
-          {text.filters.clear}
-        </button>
-      ) : null}
-      <span className="e-toolbar-count e-num">{count}</span>
-    </fieldset>
+    </FilterBar>
   )
 }
 
@@ -196,7 +194,7 @@ export function PeopleContent({
           tabs={peopleGroups.map((id) => ({ id, label: text.tabs[id], count: list.counts[id] }))}
         />
         {list.counts[group] > 0 ? (
-          <FilterBar
+          <PeopleFilterBar
             rows={list.rows}
             group={group}
             filters={filters}
