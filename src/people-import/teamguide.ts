@@ -30,6 +30,7 @@ export const teamGuideExportSchema = z.object({
       employee: sourceId,
       date: day,
       type: z.string(),
+      reasonType: optionalText,
       lastTeam: sourceId.nullish().transform((value) => value ?? null),
     }),
   ),

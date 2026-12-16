@@ -67,7 +67,7 @@ export function exampleExport() {
         employee: 4,
         date: '2025-06-30',
         type: 'FIRED',
-        reasonType: { id: 1, name: 'secret reason' },
+        reasonType: 'Nova oportunidade',
         lastTeam: 12,
         lastSalary: { value: 1 },
       },

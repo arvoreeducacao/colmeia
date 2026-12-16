@@ -16,7 +16,6 @@ describe('TeamGuide export', () => {
   it('keeps only the fields the import uses', () => {
     const parsed = parse(exampleExport())
     expect(parsed.employees[0]).not.toHaveProperty('cpf')
-    expect(parsed.resignations[0]).not.toHaveProperty('reasonType')
     expect(parsed.resignations[0]).not.toHaveProperty('lastSalary')
   })
 })
@@ -48,7 +47,7 @@ describe('TeamGuide import plan', () => {
     expect(result.teams.find((team) => team.id === teamOf(12))?.leadId).toBe(personOf(2))
   })
 
-  it('offboards with the exit date and type, without personal fields', () => {
+  it('offboards with the exit date for everyone and seals the type and reason', () => {
     const result = plan()
     expect(result.people.find((person) => person.id === personOf(4))).toMatchObject({
       status: 'offboarded',
@@ -56,14 +55,20 @@ describe('TeamGuide import plan', () => {
       teamId: teamOf(12),
       leaderId: null,
     })
-    expect(result.fields.filter((field) => field.personId === personOf(4))).toEqual([])
-    const exit = result.events.find((event) => event.type === 'offboarded' && event.personId === personOf(4))
-    expect(exit?.summary).toBe('Desligamento: demissão pela empresa')
-    expect(JSON.stringify(result)).not.toContain('secret reason')
+    expect(result.fields.filter((field) => field.personId === personOf(4))).toEqual([
+      { personId: personOf(4), field: 'exit_type', value: 'Demissão pela empresa' },
+      { personId: personOf(4), field: 'exit_reason', value: 'Nova oportunidade' },
+    ])
+    const exits = result.events.filter((event) => event.type === 'offboarded')
+    expect(exits.map((event) => [event.summary, event.tier])).toEqual([
+      ['Desligamento', 'general'],
+      ['Desligamento', 'general'],
+    ])
+    expect(JSON.stringify(result.events)).not.toContain('Nova oportunidade')
   })
 
-  it('seals the personal fields of present people only', () => {
-    expect(plan().fields).toEqual([
+  it('seals contact fields of present people only', () => {
+    expect(plan().fields.filter((field) => !field.field.startsWith('exit_'))).toEqual([
       { personId: personOf(3), field: 'phone', value: '+55 11 90000-0003' },
       { personId: personOf(3), field: 'birth_date', value: '1990-05-01' },
       { personId: personOf(3), field: 'address', value: 'Rua Inventada, 3' },
@@ -104,7 +109,7 @@ describe('TeamGuide import plan', () => {
     expect(eva[0]).toMatchObject({ id: personOf(5), status: 'active' })
     expect(
       result.events.find((event) => event.type === 'offboarded' && event.personId === personOf(5)),
-    ).toMatchObject({ summary: 'Desligamento: pedido de demissão', occurredAt: '2023-03-31T12:00:00.000Z' })
+    ).toMatchObject({ summary: 'Desligamento', occurredAt: '2023-03-31T12:00:00.000Z' })
   })
 
   it('matches people already in Enxame by e-mail and keeps what the import does not know', () => {
