@@ -12,17 +12,25 @@ import { FilterTabs } from '../../ui/filter-tabs.js'
 import { RadioGroup } from '../../ui/radio-group.js'
 import { StatusDot } from '../../ui/status-dot.js'
 import type { RecruitingClient } from './api/client.js'
-import type { CodingAiCall, LiveAttempt, LiveBrowser, LiveSession } from './api/schemas.js'
+import {
+  type CodingAiCall,
+  type LiveAttempt,
+  type LiveBrowser,
+  type LiveSession,
+  maxExtraMinutes,
+} from './api/schemas.js'
 import { challengesPath } from './challenges-page.js'
 import { formatDollars, parseDiff } from './coding.js'
 import { DiffFileView, Request } from './coding-page.js'
 import {
   actionFailure,
+  attemptStatusLabel,
   canEndAttempt,
   eventLine,
   extendChoices,
   extraRoom,
   isOpenAttempt,
+  isTimeUp,
   liveStatus,
   minutesLeft,
   screenSource,
@@ -40,6 +48,7 @@ type Asking = 'extend' | 'cut' | 'end' | null
 
 const SESSION_POLL_MS = 10_000
 const BROWSER_POLL_MS = 5_000
+const BROWSER_MISSES = 3
 const CLOCK_MS = 15_000
 
 function timeClock(at: string): string {
@@ -72,7 +81,7 @@ function Stats({ attempt, now }: { attempt: LiveAttempt; now: Date }) {
       <div className="rc-live-stat">
         <dt>{text.stats.time}</dt>
         <dd className="e-num">
-          <b>{open ? plural(minutesLeft(attempt, now), text.left) : text.status[attempt.status]}</b>{' '}
+          <b>{open ? plural(minutesLeft(attempt, now), text.left) : attemptStatusLabel(attempt)}</b>{' '}
           <span className="rc-live-stat-of">
             {interpolate(text.stats.timeOf, { total: totalMinutes(attempt) })}
           </span>
@@ -161,7 +170,9 @@ export function LiveControls({
           >
             {attempt.practice ? text.endPractice : text.end}
           </Button>
-          {choices.length === 0 ? <p className="rc-live-hint">{text.extendMaxed}</p> : null}
+          {choices.length === 0 ? (
+            <p className="rc-live-hint">{interpolate(text.extendMaxed, { max: maxExtraMinutes })}</p>
+          ) : null}
         </fieldset>
       ) : (
         <section className="rc-live-ask" role="alertdialog" aria-modal="false" aria-labelledby={askId}>
@@ -177,7 +188,7 @@ export function LiveControls({
                 value={String(chosen)}
                 onChange={setMinutes}
                 options={choices.map((value) => ({ value: String(value), label: `${value} min` }))}
-                hint={interpolate(text.extendRoom, { count: extraRoom(attempt) })}
+                hint={interpolate(text.extendRoom, { count: extraRoom(attempt), max: maxExtraMinutes })}
               />
               <div className="rc-live-ask-actions">
                 <Button
@@ -282,15 +293,25 @@ function BrowserFeed({
   useEffect(() => {
     let alive = true
     let timer: ReturnType<typeof setTimeout> | undefined
+    let misses = 0
+    let seen = false
     const pull = () => {
       client.getAttemptBrowser(sessionId).then(
         (shot) => {
           if (!alive) return
+          misses = 0
+          seen = true
           setState({ status: 'ready', data: shot })
           timer = setTimeout(pull, BROWSER_POLL_MS)
         },
         () => {
-          if (alive) setState({ status: 'error' })
+          if (!alive) return
+          misses += 1
+          if (!seen && misses >= BROWSER_MISSES) {
+            setState({ status: 'error' })
+            return
+          }
+          timer = setTimeout(pull, BROWSER_POLL_MS)
         },
       )
     }
@@ -317,7 +338,15 @@ export function ChangesView({ diff }: { diff: string }) {
   )
 }
 
-function ChangesPane({ client, sessionId }: { client: RecruitingClient; sessionId: string }) {
+function ChangesPane({
+  client,
+  sessionId,
+  practice,
+}: {
+  client: RecruitingClient
+  sessionId: string
+  practice: boolean
+}) {
   const [state, setState] = useState<PaneState<string>>({ status: 'loading' })
   const [round, setRound] = useState(0)
   useEffect(() => {
@@ -334,7 +363,7 @@ function ChangesPane({ client, sessionId }: { client: RecruitingClient; sessionI
   return (
     <div className="rc-live-changes">
       <div className="rc-live-pane-head">
-        <p className="e-muted">{text.changes.since}</p>
+        <p className="e-muted">{practice ? text.changes.sincePractice : text.changes.since}</p>
         <Button size="sm" disabled={state.status === 'loading'} onClick={() => setRound(round + 1)}>
           {text.changes.refresh}
         </Button>
@@ -396,7 +425,7 @@ function Timeline({
         <ol className="rc-live-events">
           {events.map((event) => (
             <li key={event.id}>
-              <span>{eventLine(event, names, viewerId)}</span>
+              <span>{eventLine(event, names, viewerId, session.attempt.practice)}</span>
               <time className="e-num e-muted" dateTime={event.createdAt}>
                 {timeClock(event.createdAt)}
               </time>
@@ -469,10 +498,10 @@ export function LiveRoomView({
             {attempt.practice ? <p className="rc-live-practice-note">{text.practiceHelp}</p> : null}
           </div>
           <div className="rc-live-tags">
-            {attempt.practice ? <span className="rc-live-practice">{text.practice}</span> : null}
+            {attempt.practice ? <Chip>{text.practice}</Chip> : null}
             <p className="rc-live-status">
-              <StatusDot status={liveStatus(attempt)} />
-              {running ? text.badge : text.status[attempt.status]}
+              <StatusDot status={liveStatus(attempt, now)} />
+              {running ? (isTimeUp(attempt, now) ? text.timeUp : text.badge) : attemptStatusLabel(attempt)}
             </p>
           </div>
         </div>
@@ -504,7 +533,9 @@ export function LiveRoomView({
               </div>
             ) : null}
             {running && shown === 'browser' ? <BrowserPane client={client} sessionId={attempt.id} /> : null}
-            {running && shown === 'changes' ? <ChangesPane client={client} sessionId={attempt.id} /> : null}
+            {running && shown === 'changes' ? (
+              <ChangesPane client={client} sessionId={attempt.id} practice={attempt.practice} />
+            ) : null}
             {shown === 'requests' ? (
               <RequestsView calls={session.aiCalls} startedAt={attempt.startedAt} />
             ) : null}
@@ -663,7 +694,12 @@ export function LiveRoomPage() {
         act(() => client.extendAttempt(sessionId, minutes), interpolate(text.done.extend, { minutes }))
       }
       onCut={() => act(() => client.cutAttemptAi(sessionId), text.done.cut)}
-      onEnd={() => act(() => client.endAttempt(sessionId), text.done.end)}
+      onEnd={() =>
+        act(
+          () => client.endAttempt(sessionId),
+          current.attempt.practice ? text.done.endPractice : text.done.end,
+        )
+      }
     />
   )
 }

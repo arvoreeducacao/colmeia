@@ -25,6 +25,7 @@ import {
   extraRoom,
   liveByTrial,
   liveRoomPath,
+  liveStatus,
   minutesLeft,
   screenSource,
 } from './live.js'
@@ -72,6 +73,16 @@ describe('live room helpers', () => {
     expect(extendChoices({ extraMinutes: 240 })).toEqual([])
   })
 
+  it('warns when a running attempt is past its deadline', () => {
+    expect(liveStatus(tomas.attempt, now)).toBe('ok')
+    const late = { ...tomas.attempt, deadlineAt: '2020-01-01T00:00:00.000Z' }
+    expect(liveStatus(late, now)).toBe('warn')
+    expect(liveStatus({ ...late, status: 'done' }, now)).toBe('idle')
+    const html = room({ ...sessionOf(tomas), attempt: late })
+    expect(html).toContain('Tempo esgotado')
+    expect(html).not.toContain('>Ao vivo<')
+  })
+
   it('keeps only open attempts by trial, and points the room at the session', () => {
     const grading: LiveAttempt = { ...rafael.attempt, status: 'grading' }
     const map = liveByTrial([tomas.attempt, grading])
@@ -86,6 +97,9 @@ describe('live room helpers', () => {
     expect(eventLine(cut, {}, viewerId)).toBe('Alguém do time de Gente cortou a IA')
     expect(eventLine({ ...cut, kind: 'end', actorId: viewerId }, names, viewerId)).toBe(
       'Você encerrou a prova',
+    )
+    expect(eventLine({ ...cut, kind: 'end', actorId: viewerId }, names, viewerId, true)).toBe(
+      'Você encerrou o treino',
     )
     expect(
       eventLine(
@@ -199,7 +213,7 @@ describe('live room screen', () => {
   it('marks the cut AI and the extra time, and lists what the team did', () => {
     const html = room(sessionOf(rafael), { initialTab: 'requests' })
     expect(html).toContain('IA cortada')
-    expect(html).toContain('+15 min dados')
+    expect(html).toContain('+15 min extras')
     expect(html).toContain('Joana Ribeiro deu mais 15 min')
     expect(html).toContain('A IA recusou este pedido')
     expect(html).toMatch(/<button[^>]*data-action="cut"[^>]*disabled/)
@@ -221,7 +235,7 @@ describe('live room screen', () => {
     expect(controls('end')).toContain('Encerrar agora')
     expect(controls('cut')).toContain('Cortar a IA de Tomás Vieira?')
     const extend = controls('extend', { ...tomas.attempt, extraMinutes: 220 })
-    expect(extend).toContain('Ainda dá para somar 20 min.')
+    expect(extend).toContain('Ainda dá para somar 20 de 240 min a mais nesta prova.')
     expect(extend).toContain('15 min')
     expect(extend).not.toContain('30 min')
   })
@@ -272,7 +286,7 @@ describe('practice runs', () => {
     )
     expect(list).toContain('Bianca Lima')
     expect(list).toContain('Treino')
-    expect(list).toMatch(/rc-h-count[^>]*>2 · 1 em treino</)
+    expect(list).toMatch(/rc-h-count[^>]*>2 provas · 1 em treino</)
   })
 
   it('keeps practice out of the attempts and the live badge', () => {
