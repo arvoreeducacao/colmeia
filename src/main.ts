@@ -5,6 +5,7 @@ import { createAdmissionModule } from './admission/index.js'
 import { AgentActionLog } from './agents/actions.js'
 import { createModelGateway, createUnconfiguredGateway, loadGatewayConfig } from './agents/gateway.js'
 import { googleEnabled } from './auth/google.js'
+import { sessionTokenOf } from './auth/middleware.js'
 import { SessionStore } from './auth/sessions.js'
 import { createPublicCareers } from './careers/index.js'
 import { createPagesModule } from './careers/pages/index.js'
@@ -281,7 +282,7 @@ runAsLeader({
     process.exit(1)
   },
 })
-const terminalRelay = recruiting.terminalRelay()
+const terminalRelay = recruiting.terminalRelay((req) => sessions.viewer(sessionTokenOf(req.headers.cookie)))
 server.on('upgrade', (req, socket, head) => {
   terminalRelay(req, socket, head)
     .then((handled) => {

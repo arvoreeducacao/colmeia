@@ -281,9 +281,13 @@ function Workspace({
         </div>
         <div className="c-work-meta">
           <Countdown deadlineAt={attempt.deadlineAt} />
-          <span className="c-budget" title="Quanto da cota de IA desta entrevista já foi usado">
-            IA: {used}% da cota
-          </span>
+          {attempt.aiCut ? (
+            <span className="c-budget">IA desligada</span>
+          ) : (
+            <span className="c-budget" title="Quanto da cota de IA desta entrevista já foi usado">
+              IA: {used}% da cota
+            </span>
+          )}
           <button
             type="button"
             className="e-btn"
@@ -333,6 +337,12 @@ function Workspace({
           {failure}
         </p>
       ) : null}
+      {attempt.aiCut ? (
+        <p className="c-note" role="status">
+          O time desligou a IA desta entrevista. O terminal e o editor continuam funcionando até o fim do
+          tempo.
+        </p>
+      ) : null}
       {briefOpen ? <Brief text={overview.challenge.brief} /> : null}
       <div className="c-work-grid">
         <Editor token={token} />
@@ -362,7 +372,7 @@ export function CodingPage({ token }: { token: string }) {
   const waiting = status === 'starting' || status === 'grading'
   useEffect(() => {
     if (!waiting && status !== 'running') return
-    const timer = setInterval(() => void refresh(), waiting ? 3000 : 30_000)
+    const timer = setInterval(() => void refresh(), waiting ? 3000 : 15_000)
     return () => clearInterval(timer)
   }, [refresh, waiting, status])
 

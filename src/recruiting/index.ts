@@ -10,7 +10,7 @@ import { AssessmentsService } from './assessments.js'
 import { type AgentFactory, createAgentClient } from './coding/agent.js'
 import { createCodingPeopleRoutes, createCodingPublicRoutes } from './coding/api.js'
 import { createSandboxGatewayRoutes } from './coding/gateway.js'
-import { createTerminalRelay } from './coding/relay.js'
+import { createTerminalRelay, type ViewerOf } from './coding/relay.js'
 import type { SandboxDriver } from './coding/sandbox.js'
 import { CodingService } from './coding/service.js'
 import { CodingStore } from './coding/store.js'
@@ -188,7 +188,8 @@ export function createRecruitingModule(deps: RecruitingModuleDeps) {
         return model
       },
     }),
-    terminalRelay: () => createTerminalRelay(coding, deps.coding?.baseUrl ?? 'http://localhost'),
+    terminalRelay: (viewerOf?: ViewerOf) =>
+      createTerminalRelay(coding, deps.coding?.baseUrl ?? 'http://localhost', viewerOf),
     startCoding(intervalMs = 10_000) {
       let checking = false
       const tick = () => {

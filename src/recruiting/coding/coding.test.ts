@@ -117,7 +117,8 @@ function fakeAgents() {
         const entries = JSON.parse(await new Response(tarball).text()) as [string, string][]
         agent.files = new Map(entries)
       },
-      terminalUrl: () => `ws://${host}:7681/terminal`,
+      browser: async () => ({ url: 'http://localhost:5173/', title: 'Pedidos', image: 'anBn' }),
+      terminalUrl: (mode) => `ws://${host}:7681/terminal${mode ? `?mode=${mode}` : ''}`,
     }
   }
   return { hosts, agentAt, factory }
@@ -283,8 +284,12 @@ describe('coding interview helpers', () => {
   })
 
   it('points the agent at the AI route with or without a path in the gateway address', () => {
-    expect(gatewayBaseUrl('http://app.internal:3128')).toBe('http://app.internal:3128/hooks/recruiting/sandbox')
-    expect(gatewayBaseUrl('http://app.internal:3128/sandbox/gateway/')).toBe('http://app.internal:3128/sandbox/gateway')
+    expect(gatewayBaseUrl('http://app.internal:3128')).toBe(
+      'http://app.internal:3128/hooks/recruiting/sandbox',
+    )
+    expect(gatewayBaseUrl('http://app.internal:3128/sandbox/gateway/')).toBe(
+      'http://app.internal:3128/sandbox/gateway',
+    )
   })
 
   it('derives a different agent token per attempt and per task', () => {
@@ -470,8 +475,68 @@ describe.skipIf(!testDatabaseUrl)('the coding interview inside Colmeia', () => {
     expect(await counted.json()).toEqual({ input_tokens: 12 })
   })
 
-  it('runs the hidden checks in a sealed task after the candidate delivers, then grades', async () => {
-    expect((await open('/submit', 'POST')).status).toBe(200)
+  it('lets the people team follow the attempt live, add time and cut the AI', async () => {
+    const id = (await sessionId()) ?? ''
+    const list = await h.call(people.peopleTeam, 'GET', '/coding/live')
+    expect(list.body.attempts).toHaveLength(1)
+    expect(list.body.attempts[0]).toMatchObject({
+      id,
+      trialId,
+      status: 'running',
+      challengeTitle: 'Soma de pedidos',
+      aiCut: false,
+      extraMinutes: 0,
+    })
+    expect(list.body.attempts[0].candidateName).not.toBe('')
+    expect((await h.call(people.manager, 'GET', '/coding/live')).status).toBe(403)
+    const before = Date.parse(list.body.attempts[0].deadlineAt)
+    const extended = await h.call(people.peopleTeam, 'POST', `/coding/sessions/${id}/extend`, { minutes: 10 })
+    expect(extended.status).toBe(200)
+    expect(Date.parse(extended.body.attempt.deadlineAt) - before).toBe(10 * 60_000)
+    expect(
+      (await h.call(people.peopleTeam, 'POST', `/coding/sessions/${id}/extend`, { minutes: 90 })).status,
+    ).toBe(400)
+    for (let i = 0; i < 3; i++) {
+      expect(
+        (await h.call(people.peopleTeam, 'POST', `/coding/sessions/${id}/extend`, { minutes: 60 })).status,
+      ).toBe(200)
+    }
+    expect(
+      (await h.call(people.peopleTeam, 'POST', `/coding/sessions/${id}/extend`, { minutes: 60 })).status,
+    ).toBe(422)
+    const changes = await h.call(people.peopleTeam, 'GET', `/coding/sessions/${id}/changes`)
+    expect(changes.body.diff).toContain('sum(orders)')
+    expect(agents.agentAt('10.0.0.5').commands.at(-1)).toContain('GIT_INDEX_FILE')
+    const shot = await h.call(people.peopleTeam, 'GET', `/coding/sessions/${id}/browser`)
+    expect(shot.body).toEqual({ url: 'http://localhost:5173/', title: 'Pedidos', image: 'anBn' })
+    expect(
+      (await h.call(people.peopleTeam, 'POST', `/coding/sessions/${id}/cut-ai`)).body.attempt.aiCut,
+    ).toBe(true)
+    expect((await ai({ messages: [] })).status).toBe(403)
+    expect((await (await open('')).json()).attempt.aiCut).toBe(true)
+    const live = await h.call(people.peopleTeam, 'GET', `/coding/sessions/${id}`)
+    expect(live.body.attempt.extraMinutes).toBe(190)
+    expect(live.body.aiCalls.map((c: { prompt: string }) => c.prompt)).toEqual([
+      'corrija a soma',
+      'rode os testes',
+    ])
+    expect(live.body.events.map((e: { kind: string }) => e.kind)).toEqual([
+      'extend',
+      'extend',
+      'extend',
+      'extend',
+      'cut_ai',
+    ])
+    expect(live.body.events[0]).toMatchObject({ actorId: people.peopleTeam, data: { minutes: 10 } })
+  })
+
+  it('runs the hidden checks in a sealed task after the people team ends the attempt, then grades', async () => {
+    const id = (await sessionId()) ?? ''
+    expect((await h.call(people.peopleTeam, 'POST', `/coding/sessions/${id}/end`)).body.attempt.status).toBe(
+      'grading',
+    )
+    expect((await open('/submit', 'POST')).status).toBe(409)
+    expect((await h.call(people.peopleTeam, 'POST', `/coding/sessions/${id}/end`)).status).toBe(409)
     expect((await ai({ messages: [] })).status).toBe(403)
     expect(await h.recruiting.coding.poll()).toBe(0)
     const sealed = sandbox.byRole('sealed')
