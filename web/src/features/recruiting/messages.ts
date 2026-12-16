@@ -544,6 +544,22 @@ export const messages = {
     },
     backToApplication: 'Voltar para a candidatura',
     teamScore: 'Nota do time',
+    recording: {
+      title: 'Gravação do terminal',
+      loading: 'Carregando a gravação',
+      speed: 'Velocidade',
+      pastes: 'Colagens longas',
+      pastesHelp:
+        'Escolha uma colagem para ir a esse momento da gravação. As marcas na linha do tempo mostram os mesmos pontos. Guardamos só o tamanho e o lugar, nunca o texto colado.',
+      chars: { zero: '{count} caracteres', one: '{count} caractere', other: '{count} caracteres' },
+      inEditor: 'Colou {chars} no editor, em {path}',
+      inEditorNoPath: 'Colou {chars} no editor',
+      inTerminal: 'Colou {chars} no terminal',
+      seekTo: 'Ir para {time} na gravação: {label}',
+      missing: 'A gravação desta tentativa não está disponível.',
+      failed: 'Não deu para carregar a gravação.',
+      retry: 'Tentar de novo',
+    },
     review: {
       title: 'Sua avaliação',
       help: 'Dê a sua nota de 0 a 10 em cada critério da IA. Deixe em branco o que não quiser avaliar.',
