@@ -55,6 +55,11 @@ describe('listening inbox', () => {
     expect(recipient).toContain('Canal de escuta')
   })
 
+  it('holds the place of the tab counts while the reports load', () => {
+    const html = renderSignedIn('/listening', session(['employee', 'listening_recipient']), [feature])
+    expect(html.match(/<i class="sk-bone e-choice-count-bone" aria-hidden="true"><\/i>/g)).toHaveLength(3)
+  })
+
   it('reads a report as new until someone answers, and waiting when the reporter wrote last', () => {
     expect(situationOf({ status: 'received', lastMessageFrom: null })).toBe('new')
     expect(situationOf({ status: 'received', lastMessageFrom: 'reporter' })).toBe('new')

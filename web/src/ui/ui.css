@@ -179,7 +179,7 @@
   color: var(--muted);
 }
 
-.e-choice-count-bone {
+.sk-bone.e-choice-count-bone {
   display: inline-block;
   flex: none;
   width: 18px;

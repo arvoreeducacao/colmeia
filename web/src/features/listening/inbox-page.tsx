@@ -166,6 +166,7 @@ export function InboxPage() {
               ]}
               value={filter}
               onChange={setFilter}
+              countsLoading={resource.status === 'loading'}
             />
             <ResourceView resource={resource} loading={text.loading} shape="table" error={text.failure}>
               {(data) => <ReportsTable reports={data} filter={filter} query={query} />}
