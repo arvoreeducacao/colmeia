@@ -2,12 +2,20 @@ import '@xterm/xterm/css/xterm.css'
 import { FitAddon } from '@xterm/addon-fit'
 import { Terminal } from '@xterm/xterm'
 import { useEffect, useRef, useState } from 'react'
+import { type Status, StatusDot } from '../../ui/status-dot.js'
 import type { AttemptTerminal } from './api/client.js'
 import { messages } from './messages.js'
 
 const text = messages.live.terminal
 
 type Link = 'connecting' | 'open' | 'lost' | 'ended' | 'replay'
+
+const linkDot: Partial<Record<Link, Status>> = { open: 'ok', connecting: 'warn', lost: 'risk' }
+
+function terminalTheme(host: HTMLElement, screen: HTMLElement) {
+  const surface = getComputedStyle(host.closest('.rc-live-term') ?? host).backgroundColor
+  return { background: surface, foreground: getComputedStyle(screen).color, cursor: surface }
+}
 
 const TIME_OVER_CODE = 4000
 
@@ -25,7 +33,7 @@ export function LiveTerminal({ source }: { source: AttemptTerminal }) {
       cursorBlink: false,
       fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
       fontSize: 13,
-      theme: { background: '#14151f', foreground: '#e8e9f3', cursor: '#14151f' },
+      theme: terminalTheme(host.current, screen.current),
       scrollback: 5000,
     })
     const fit = new FitAddon()
@@ -77,6 +85,7 @@ export function LiveTerminal({ source }: { source: AttemptTerminal }) {
       <header className="rc-live-term-head">
         <p className="rc-live-term-note">{text.readOnly}</p>
         <span className={`rc-live-link ${link}`} aria-live="polite">
+          {linkDot[link] ? <StatusDot status={linkDot[link]} /> : null}
           {text[link]}
         </span>
       </header>
