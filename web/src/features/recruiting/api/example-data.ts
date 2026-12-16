@@ -306,6 +306,7 @@ export function buildExampleData(now: Date): ExampleData {
     title: 'SDR Júnior',
     template: 'SDR',
     draftChanges: 2,
+    feedbackChannel: 'email',
     stages: [
       {
         id: 'screening',

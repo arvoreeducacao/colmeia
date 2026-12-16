@@ -218,6 +218,37 @@ describe('setup page', () => {
     )
   })
 
+  it('offers the three ways the devolutiva reaches the person, with e-mail by default', () => {
+    const html = render()
+    expect(html).toContain('Como a devolutiva chega')
+    expect(html).toContain('o time de Gente aprova antes de sair, em qualquer canal')
+    expect(html).toMatch(/role="radiogroup"[^>]*class="e-radios rc-feedback-channels"/)
+    expect(html).toContain('>Canal da devolutiva</span>')
+    expect(html).toMatch(
+      /role="radio" aria-checked="true" data-value="email"[^>]*>.*?<b class="rc-feedback-channel-name">Só por e-mail<\/b>/,
+    )
+    expect(html).toMatch(
+      /aria-checked="false" data-value="whatsapp_and_email"[^>]*>.*?<b class="rc-feedback-channel-name">Por WhatsApp e por e-mail<\/b>/,
+    )
+    expect(html).toMatch(
+      /aria-checked="false" data-value="whatsapp_or_email"[^>]*>.*?<b class="rc-feedback-channel-name">Por WhatsApp, se a pessoa tiver<\/b>/,
+    )
+    expect(html).toContain('A pessoa recebe nos dois. Sem WhatsApp, só o e-mail.')
+    expect(html).toContain(
+      'O WhatsApp só aceita a devolutiva até 24 horas depois da última mensagem da pessoa.',
+    )
+  })
+
+  it('marks the chosen channel, locks it while saving and reports the change', () => {
+    expect(render({ setup: { ...setup, feedbackChannel: 'whatsapp_or_email' } })).toMatch(
+      /role="radio" aria-checked="true" data-value="whatsapp_or_email"/,
+    )
+    expect(render({ busy: true })).toMatch(/data-value="email" tabindex="-1" disabled=""/)
+    expect(render({ outcome: 'feedbackChannel' })).toContain(
+      'role="status">Canal salvo. As próximas devolutivas desta vaga saem assim.</p>',
+    )
+  })
+
   it('opens from the opening page link', () => {
     const html = renderSignedIn(`/openings/${exampleIds.sdrOpening}/setup`, fixtureSession, [feature])
     expect(html).toContain('Carregando')

@@ -32,6 +32,7 @@ import {
   codingReviewsSchema,
   companyGuidanceSchema,
   conversationHoldSchema,
+  type FeedbackChannel,
   type LiveAttempt,
   type LiveBrowser,
   type LiveSession,
@@ -113,6 +114,7 @@ export type RecruitingClient = {
   setPassRule(openingId: string, stageId: string, rule: string): Promise<OpeningSetup>
   testOpeningSetup(openingId: string, sample: number): Promise<OpeningSetup>
   publishOpeningSetup(openingId: string): Promise<OpeningSetup>
+  setFeedbackChannel(openingId: string, channel: FeedbackChannel): Promise<OpeningSetup>
   getCompanyGuidance(): Promise<CompanyGuidance>
   setCompanyGuidance(body: string): Promise<CompanyGuidance>
   getOpeningGuidance(openingId: string): Promise<OpeningGuidance>
@@ -265,6 +267,8 @@ export function createHttpRecruitingClient(
     testOpeningSetup: (openingId, sample) =>
       write(`${setupPath(openingId)}/test`, openingSetupSchema, { sample }),
     publishOpeningSetup: (openingId) => write(`${setupPath(openingId)}/publish`, openingSetupSchema),
+    setFeedbackChannel: (openingId, channel) =>
+      write(`${setupPath(openingId)}/feedback-channel`, openingSetupSchema, { channel }, 'PUT'),
     getCompanyGuidance: () => read('/guidance', companyGuidanceSchema),
     setCompanyGuidance: (body) => write('/guidance', companyGuidanceSchema, { body }, 'PUT'),
     getOpeningGuidance: (openingId) => read(`/openings/${id(openingId)}/guidance`, openingGuidanceSchema),

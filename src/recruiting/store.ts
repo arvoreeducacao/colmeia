@@ -11,6 +11,7 @@ import type {
   Candidate,
   CandidateContactField,
   CandidateMessage,
+  FeedbackChannel,
   Intake,
   Interview,
   NewCandidate,
@@ -127,6 +128,7 @@ type OpeningRow = {
   flow_template: string
   flow_version: number
   headcount: number
+  feedback_channel: FeedbackChannel
   published_at: Date | null
   closed_at: Date | null
   created_at: Date
@@ -175,6 +177,7 @@ const openingFromRow = (row: OpeningRow): Opening => ({
   flowTemplate: row.flow_template,
   flowVersion: row.flow_version,
   headcount: row.headcount,
+  feedbackChannel: row.feedback_channel,
   publishedAt: iso(row.published_at),
   closedAt: iso(row.closed_at),
   createdAt: row.created_at.toISOString(),
@@ -975,6 +978,13 @@ export class RecruitingStore {
     await this.pool.query(
       'UPDATE recruiting_openings SET setup_draft = $2, updated_at = now() WHERE id = $1',
       [openingId, draft === null ? null : JSON.stringify(draft)],
+    )
+  }
+
+  async setFeedbackChannel(openingId: string, channel: FeedbackChannel): Promise<void> {
+    await this.pool.query(
+      'UPDATE recruiting_openings SET feedback_channel = $2, updated_at = now() WHERE id = $1',
+      [openingId, channel],
     )
   }
 

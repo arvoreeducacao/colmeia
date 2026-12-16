@@ -12,9 +12,30 @@ import {
   viewerReader,
 } from './context.js'
 import { messagePrompt, messageSystem } from './prompts.js'
-import type { Application, ApplicationEvent, OpeningDraft } from './types.js'
+import type { Application, ApplicationEvent, CandidateMessage, Opening, OpeningDraft } from './types.js'
 
 const feedbackOutputSchema = z.object({ feedback: z.string().min(1) })
+
+const WHATSAPP_WINDOW = 24 * 60 * 60 * 1000
+
+type MessageChannel = CandidateMessage['channel']
+
+type WhatsAppMiss = 'no_phone' | 'window_closed' | 'failed'
+
+type FeedbackDelivery = { channels: MessageChannel[]; whatsappMissed: WhatsAppMiss | null }
+
+const channelNames: Record<MessageChannel, string> = { whatsapp: 'WhatsApp', email: 'e-mail' }
+
+const missReasons: Record<WhatsAppMiss, string> = {
+  no_phone: 'a pessoa não deixou telefone',
+  window_closed: 'a pessoa não escreveu no WhatsApp nas últimas 24 horas',
+  failed: 'o WhatsApp não entregou a mensagem',
+}
+
+function feedbackSentSummary({ channels, whatsappMissed }: FeedbackDelivery): string {
+  const sent = `Devolutiva enviada ${channels.map((channel) => `por ${channelNames[channel]}`).join(' e ')}`
+  return whatsappMissed ? `${sent}, porque ${missReasons[whatsappMissed]}` : sent
+}
 
 export function isUndoable(event: ApplicationEvent, application: Application): boolean {
   return (
@@ -219,7 +240,7 @@ export class FunnelService {
   }
 
   async sendFeedback(viewer: Viewer, openingId: string, applicationIds: string[]): Promise<number> {
-    const { store, flows, messenger } = this.ctx.deps
+    const { store, flows } = this.ctx.deps
     this.ctx.requirePeopleTeam(viewer)
     const opening = await this.ctx.requireOpening(viewer, openingId)
     const pending = await store.listApplications({ openingId: opening.id, feedbackStatus: 'pending' })
@@ -233,30 +254,86 @@ export class FunnelService {
       decidedBy: viewer.personId,
     })
     for (const application of chosen) {
-      const body = application.feedback as string
-      const to = await store.readCandidateContact(
-        viewerReader(viewer, 'candidate_feedback'),
-        application.candidateId,
-        'email',
+      const delivery = await this.deliverFeedback(viewer, opening, application)
+      await store.updateApplication(application.id, { feedbackStatus: 'sent' })
+      await this.ctx.event(
+        application.id,
+        viewer.personId,
+        'feedback_sent',
+        feedbackSentSummary(delivery),
+        delivery.whatsappMissed
+          ? { channels: delivery.channels, whatsappMissed: delivery.whatsappMissed }
+          : { channels: delivery.channels },
       )
+    }
+    return chosen.length
+  }
+
+  private async deliverFeedback(
+    viewer: Viewer,
+    opening: Opening,
+    application: Application,
+  ): Promise<FeedbackDelivery> {
+    const { store } = this.ctx.deps
+    const reader = viewerReader(viewer, 'candidate_feedback')
+    const body = application.feedback as string
+    const record = async (channel: MessageChannel, externalId: string) => {
+      await store.addMessage({
+        applicationId: application.id,
+        channel,
+        direction: 'outbound',
+        body,
+        externalId,
+      })
+    }
+    const byEmail = async () => {
+      const to = await store.readCandidateContact(reader, application.candidateId, 'email')
       if (!to) throw new RecruitingError('invalid_state', 'the candidate has no e-mail')
-      const { externalId } = await messenger.send({
+      const { externalId } = await this.ctx.deps.messenger.send({
         channel: 'email',
         to,
         subject: opening.title,
         body,
         senderId: opening.requestedBy,
       })
-      await store.addMessage({
-        applicationId: application.id,
-        channel: 'email',
-        direction: 'outbound',
-        body,
-        externalId,
-      })
-      await store.updateApplication(application.id, { feedbackStatus: 'sent' })
-      await this.ctx.event(application.id, viewer.personId, 'feedback_sent', 'Devolutiva enviada por e-mail')
+      await record('email', externalId)
     }
-    return chosen.length
+    const byWhatsApp = async (): Promise<WhatsAppMiss | null> => {
+      const candidate = await store.getCandidate(application.candidateId)
+      if (!candidate?.hasPhone) return 'no_phone'
+      const history = await store.listMessages(reader, application.id)
+      const now = this.ctx.now().getTime()
+      const windowOpen = history.some(
+        (m) =>
+          m.channel === 'whatsapp' &&
+          m.direction === 'inbound' &&
+          now - Date.parse(m.sentAt) < WHATSAPP_WINDOW,
+      )
+      if (!windowOpen) return 'window_closed'
+      const to = await store.readCandidateContact(reader, application.candidateId, 'phone')
+      if (!to) return 'no_phone'
+      const sent = await this.ctx.deps.messenger
+        .send({ channel: 'whatsapp', to, body, senderId: opening.requestedBy })
+        .catch((error: unknown) => {
+          logFailure('feedback by whatsapp', application.id)(error)
+          return null
+        })
+      if (!sent) return 'failed'
+      await record('whatsapp', sent.externalId)
+      return null
+    }
+    if (opening.feedbackChannel === 'email') {
+      await byEmail()
+      return { channels: ['email'], whatsappMissed: null }
+    }
+    if (opening.feedbackChannel === 'whatsapp_and_email') {
+      await byEmail()
+      const missed = await byWhatsApp()
+      return { channels: missed ? ['email'] : ['whatsapp', 'email'], whatsappMissed: missed }
+    }
+    const missed = await byWhatsApp()
+    if (!missed) return { channels: ['whatsapp'], whatsappMissed: null }
+    await byEmail()
+    return { channels: ['email'], whatsappMissed: missed }
   }
 }
