@@ -973,12 +973,12 @@
     color: var(--muted);
   }
 
-  .rc-openings .rc-opening-cell {
+  .rc-openings td:first-child {
     display: block;
     padding-bottom: 8px;
   }
 
-  .rc-openings .rc-opening-cell::before {
+  .rc-openings td:first-child::before {
     content: none;
   }
 }

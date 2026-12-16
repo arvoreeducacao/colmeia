@@ -9,6 +9,8 @@ const text = messages.people
 
 const column = dataColumns<PeopleRow>()
 
+export const peoplePageSize = 50
+
 export type ExtraColumn = 'startDate' | 'endDate' | null
 
 function Muted() {
@@ -98,5 +100,13 @@ export function peopleColumns(extra: ExtraColumn) {
 }
 
 export function PeopleTable({ rows, extra }: { rows: PeopleRow[]; extra: ExtraColumn }) {
-  return <DataTable className="pp-table" columns={peopleColumns(extra)} rows={rows} rowId={(row) => row.id} />
+  return (
+    <DataTable
+      className="pp-table"
+      columns={peopleColumns(extra)}
+      rows={rows}
+      rowId={(row) => row.id}
+      pageSize={peoplePageSize}
+    />
+  )
 }

@@ -1,17 +1,20 @@
-import { ArrowDown, ArrowsDownUp, ArrowUp } from '@phosphor-icons/react'
+import { ArrowDown, ArrowsDownUp, ArrowUp, CaretLeft, CaretRight } from '@phosphor-icons/react'
 import {
   type ColumnDef,
   createColumnHelper,
+  createPaginatedRowModel,
   createSortedRowModel,
+  type PaginationState,
   type Row,
   type RowData,
+  rowPaginationFeature,
   rowSortingFeature,
   type SortingState,
   tableFeatures,
   useTable,
 } from '@tanstack/react-table'
 import { useState } from 'react'
-import { interpolate } from '../i18n/format.js'
+import { interpolate, plural } from '../i18n/format.js'
 import { HelpTip } from './help-tip.js'
 import { messages } from './messages.js'
 
@@ -19,7 +22,9 @@ export type DataColumnMeta = { label: string; numeric?: boolean; help?: { label:
 
 export const dataFeatures = tableFeatures({
   rowSortingFeature,
+  rowPaginationFeature,
   sortedRowModel: createSortedRowModel(),
+  paginatedRowModel: createPaginatedRowModel(),
   columnMeta: {} as DataColumnMeta,
 })
 
@@ -61,6 +66,59 @@ export function sortLabel(label: string, sorted: Sorted): string {
   return interpolate(messages.table.sort.none, { column: label })
 }
 
+export function pageRange(
+  pageIndex: number,
+  pageSize: number,
+  total: number,
+): { first: number; last: number } {
+  if (total === 0) return { first: 0, last: 0 }
+  const first = pageIndex * pageSize + 1
+  return { first, last: Math.min(total, first + pageSize - 1) }
+}
+
+export function Pager({
+  pageIndex,
+  pageSize,
+  total,
+  onPrevious,
+  onNext,
+}: {
+  pageIndex: number
+  pageSize: number
+  total: number
+  onPrevious: () => void
+  onNext: () => void
+}) {
+  const { first, last } = pageRange(pageIndex, pageSize, total)
+  return (
+    <nav className="e-pager" aria-label={messages.table.pager.label}>
+      <span className="e-pager-range e-num">
+        {interpolate(plural(total, messages.table.pager.range), { first, last })}
+      </span>
+      <button
+        type="button"
+        className="e-btn e-btn-sm e-btn-quiet"
+        disabled={pageIndex === 0}
+        aria-label={messages.table.pager.previous}
+        title={messages.table.pager.previous}
+        onClick={onPrevious}
+      >
+        <CaretLeft aria-hidden="true" />
+      </button>
+      <button
+        type="button"
+        className="e-btn e-btn-sm e-btn-quiet"
+        disabled={last >= total}
+        aria-label={messages.table.pager.next}
+        title={messages.table.pager.next}
+        onClick={onNext}
+      >
+        <CaretRight aria-hidden="true" />
+      </button>
+    </nav>
+  )
+}
+
 function SortIcon({ sorted }: { sorted: Sorted }) {
   if (sorted === 'asc') return <ArrowUp aria-hidden="true" className="e-sort-icon" />
   if (sorted === 'desc') return <ArrowDown aria-hidden="true" className="e-sort-icon" />
@@ -73,23 +131,40 @@ export function DataTable<TData extends RowData>({
   rowId,
   className,
   initialSorting = [],
+  pageSize,
 }: {
   columns: readonly DataColumn<TData>[]
   rows: TData[]
   rowId: (row: TData) => string
   className?: string
   initialSorting?: SortingState
+  pageSize?: number
 }) {
   const [sorting, setSorting] = useState<SortingState>(initialSorting)
+  const size = pageSize ?? Math.max(rows.length, 1)
+  const [pagination, setPagination] = useState<PaginationState>({ pageIndex: 0, pageSize: size })
+  const [shown, setShown] = useState(rows)
+  if (shown !== rows) {
+    setShown(rows)
+    if (pagination.pageIndex !== 0) setPagination({ pageIndex: 0, pageSize: size })
+  }
+  const lastPage = Math.max(0, Math.ceil(rows.length / size) - 1)
+  const current = { pageIndex: Math.min(pagination.pageIndex, lastPage), pageSize: size }
   const table = useTable({
     features: dataFeatures,
     columns,
     data: rows,
-    state: { sorting },
-    onSortingChange: setSorting,
+    state: { sorting, pagination: current },
+    onSortingChange: (updater) => {
+      setSorting(updater)
+      setPagination((state) => ({ ...state, pageIndex: 0 }))
+    },
+    onPaginationChange: setPagination,
+    autoResetPageIndex: false,
     getRowId: rowId,
   })
-  return (
+  const paged = pageSize !== undefined && rows.length > pageSize
+  const body = (
     <table className={['e-tbl', 'e-data', className].filter(Boolean).join(' ')}>
       <thead>
         {table.getHeaderGroups().map((group) => (
@@ -136,5 +211,18 @@ export function DataTable<TData extends RowData>({
         ))}
       </tbody>
     </table>
+  )
+  if (!paged) return body
+  return (
+    <div className="e-data-paged">
+      {body}
+      <Pager
+        pageIndex={current.pageIndex}
+        pageSize={size}
+        total={rows.length}
+        onPrevious={() => table.previousPage()}
+        onNext={() => table.nextPage()}
+      />
+    </div>
   )
 }

@@ -93,6 +93,9 @@ export const messages = {
       now: 'Agora',
     },
     headcount: { zero: '', one: '', other: '{count} vagas' },
+    search: 'Buscar vaga, área ou gestor',
+    searchCount: { zero: 'nenhuma vaga', one: '1 vaga', other: '{count} vagas' },
+    searchNone: 'Nenhuma vaga com essa busca.',
     sourced: {
       inbound: { zero: 'nenhuma inscrição', one: '{count} inscrita', other: '{count} inscritas' },
       outbound: { zero: 'nenhuma abordagem', one: '{count} abordada', other: '{count} abordadas' },
@@ -256,6 +259,15 @@ export const messages = {
     checkHelp:
       'Antes de publicar, a resposta de referência precisa passar e a resposta fraca precisa falhar.',
     noData: 'sem dado',
+    filters: {
+      label: 'Filtrar provas',
+      search: 'Buscar prova ou vaga',
+      kind: 'Tipo de prova',
+      allKinds: 'Todos os tipos',
+      clear: 'Limpar filtros',
+      count: { zero: 'Nenhuma prova', one: '1 prova', other: '{count} provas' },
+      none: 'Nenhuma prova com esses filtros.',
+    },
     empty: {
       title: 'Nenhuma prova ainda',
       text: 'As provas aparecem aqui quando uma vaga passa a usar uma.',

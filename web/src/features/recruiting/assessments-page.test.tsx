@@ -1,11 +1,19 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
+import { ApiError } from '../../api/fetch-json.js'
 import { renderSignedIn } from '../../app/test-render.js'
 import { fixtureSession } from '../../session/fixture-session.js'
 import { buildExampleData } from './api/example-data.js'
 import type { AssessmentRow } from './api/schemas.js'
-import { ApiError } from '../../api/fetch-json.js'
-import { AssessmentsView, aiCost, assessmentSummary, catalogueMissing } from './assessments-page.js'
+import {
+  AssessmentsView,
+  aiCost,
+  assessmentSummary,
+  catalogueMissing,
+  filterAssessments,
+  kindsIn,
+  noAssessmentFilter,
+} from './assessments-page.js'
 import { feature } from './feature.js'
 
 const rows = buildExampleData(new Date(2026, 11, 15, 15, 0)).assessments
@@ -48,6 +56,46 @@ describe('missing catalogue', () => {
   })
 })
 
+describe('assessments search and filter', () => {
+  it('finds an assessment by name, type or opening, without accents or case', () => {
+    expect(filterAssessments(rows, { query: 'escola', kind: null }).map((row) => row.name)).toEqual([
+      'Mensagem para escola que sumiu',
+    ])
+    expect(filterAssessments(rows, { query: 'LIGACAO', kind: null }).map((row) => row.name)).toContain(
+      'Ligação para a diretora',
+    )
+    expect(filterAssessments(rows, { query: 'dev pleno', kind: null }).map((row) => row.name)).toEqual([
+      'Estoque de livros',
+    ])
+    expect(filterAssessments(rows, noAssessmentFilter)).toHaveLength(rows.length)
+  })
+
+  it('filters by type and offers only the types in the list', () => {
+    expect(filterAssessments(rows, { query: '', kind: 'code' }).map((row) => row.name)).toEqual([
+      'Estoque de livros',
+    ])
+    expect(kindsIn(rows)).toEqual(['ai_writing', 'simulated_call', 'ai_instructions', 'code', 'data'])
+  })
+
+  it('shows the search, the type filter, the count and a sortable header', () => {
+    const html = render()
+    expect(html).toContain('placeholder="Buscar prova ou vaga"')
+    expect(html).toContain('<span class="e-select-value">Todos os tipos</span>')
+    expect(html).toContain(`>${rows.length} provas</span>`)
+    expect(html).toContain('title="Ordenar por Nota média"')
+    expect(html).not.toContain('Limpar filtros')
+  })
+
+  it('says when no assessment matches and offers to clear', () => {
+    const html = renderToStaticMarkup(
+      <AssessmentsView rows={rows} initialFilter={{ query: 'zzz', kind: null }} />,
+    )
+    expect(html).toContain('Nenhuma prova com esses filtros.')
+    expect(html).toContain('Limpar filtros')
+    expect(html).not.toContain('<table')
+  })
+})
+
 describe('assessments list', () => {
   it('shows one row per assessment with openings, count, score and cost', () => {
     const html = render()
@@ -56,9 +104,9 @@ describe('assessments list', () => {
     expect(html).toContain('<b class="rc-assessment-name">Mensagem para escola que sumiu</b>')
     expect(html).toContain('<small class="rc-assessment-meta">escrita com IA · 20 min</small>')
     expect(html).toContain('<td data-label="Vagas">SDR, Closer</td>')
-    expect(html).toContain('<td class="e-num" data-label="Feitas em 30 dias">58</td>')
-    expect(html).toContain('<td class="e-num" data-label="Nota média">7,1</td>')
-    expect(html).toContain('<td class="e-num" data-label="Custo de IA">R$ 41</td>')
+    expect(html).toContain('<td data-label="Feitas em 30 dias" class="e-num">58</td>')
+    expect(html).toContain('<td data-label="Nota média" class="e-num">7,1</td>')
+    expect(html).toContain('<td data-label="Custo de IA" class="e-num">R$ 41</td>')
   })
 
   it('explains the check and shows its result', () => {
@@ -81,7 +129,7 @@ describe('assessments list', () => {
 
   it('shows a dash with a hidden label when nobody took the assessment', () => {
     const html = render([{ ...first, takenLast30Days: 0, averageScore: null, aiCostCents: null }])
-    expect(html).toContain('<td class="e-num" data-label="Feitas em 30 dias">0</td>')
+    expect(html).toContain('<td data-label="Feitas em 30 dias" class="e-num">0</td>')
     expect(
       html.match(/<span aria-hidden="true">—<\/span><span class="e-visually-hidden">sem dado<\/span>/g),
     ).toHaveLength(2)

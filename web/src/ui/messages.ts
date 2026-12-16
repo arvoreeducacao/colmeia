@@ -72,6 +72,12 @@ export const messages = {
       ascending: 'Ordenado por {column}, em ordem crescente',
       descending: 'Ordenado por {column}, em ordem decrescente',
     },
+    pager: {
+      label: 'Páginas da tabela',
+      range: { zero: 'Nenhuma linha', one: '{first} de 1', other: '{first} a {last} de {count}' },
+      previous: 'Página anterior',
+      next: 'Próxima página',
+    },
   },
   audio: {
     play: 'Tocar',

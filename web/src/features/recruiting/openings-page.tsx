@@ -1,14 +1,17 @@
 import { Briefcase, Hand, Plus, Sparkle, WarningCircle } from '@phosphor-icons/react'
-import { useCallback, useId, useState } from 'react'
+import { useCallback, useId, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { interpolate, plural } from '../../i18n/format.js'
 import { PageHeader } from '../../shell/page-header.js'
 import { Avatar } from '../../ui/avatar.js'
 import { Button } from '../../ui/button.js'
 import { Chip } from '../../ui/chip.js'
+import { byNumber, byText, DataTable, dataColumns } from '../../ui/data-table.js'
 import { EmptyState } from '../../ui/empty-state.js'
 import { FilterTabs } from '../../ui/filter-tabs.js'
+import { matches } from '../../ui/listbox.js'
 import { BusyBar } from '../../ui/resource-view.js'
+import { SearchField, SearchFieldBone } from '../../ui/search-field.js'
 import { Select } from '../../ui/select.js'
 import type { OpeningRow, OpeningStatus, OpeningsList } from './api/schemas.js'
 import { openingStatuses } from './api/schemas.js'
@@ -109,40 +112,89 @@ function Now({ row }: { row: OpeningRow }) {
   )
 }
 
-function Row({ row, now }: { row: OpeningRow; now: Date }) {
-  const headcount = plural(row.headcount, text.headcount)
-  return (
-    <tr>
-      <td className="rc-opening-cell" data-label={text.columns.opening}>
-        <Link className="rc-job" to={`/openings/${row.id}`}>
-          <b className="rc-job-title">{row.title}</b>
-        </Link>
-        <span className="rc-job-meta">
-          {row.team}
-          {headcount ? ` · ${headcount}` : ''}
-          {row.badge ? <Chip>{row.badge}</Chip> : null}
-        </span>
-      </td>
-      <td data-label={text.columns.manager}>
-        <span className="rc-person">
-          <Avatar name={row.manager.name} size="sm" />
-          {row.manager.name}
-        </span>
-      </td>
-      <td data-label={text.columns.funnel}>
-        <Funnel row={row} />
-      </td>
-      <td data-label={text.columns.goal}>
-        <Goal row={row} />
-      </td>
-      <td data-label={text.columns.due}>
-        <Due row={row} now={now} />
-      </td>
-      <td data-label={text.columns.now}>
-        <Now row={row} />
-      </td>
-    </tr>
+export function searchOpenings(rows: readonly OpeningRow[], query: string): OpeningRow[] {
+  return rows.filter((row) =>
+    matches([row.title, row.team, row.manager.name, row.badge ?? ''].join(' '), query),
   )
+}
+
+export function goalShare(row: Pick<OpeningRow, 'goal'>): number {
+  return row.goal.target === 0 ? 0 : row.goal.reached / row.goal.target
+}
+
+export function nowRank(row: Pick<OpeningRow, 'now'>): number | undefined {
+  if (!row.now) return undefined
+  return row.now.kind === 'waiting_on_you' ? 0 : 1
+}
+
+const column = dataColumns<OpeningRow>()
+
+export function openingColumns(now: Date) {
+  return column.columns([
+    column.accessor('title', {
+      id: 'opening',
+      header: text.columns.opening,
+      sortFn: byText,
+      meta: { label: text.columns.opening },
+      cell: ({ row }) => {
+        const headcount = plural(row.original.headcount, text.headcount)
+        return (
+          <>
+            <Link className="rc-job" to={`/openings/${row.original.id}`}>
+              <b className="rc-job-title">{row.original.title}</b>
+            </Link>
+            <span className="rc-job-meta">
+              {row.original.team}
+              {headcount ? ` · ${headcount}` : ''}
+              {row.original.badge ? <Chip>{row.original.badge}</Chip> : null}
+            </span>
+          </>
+        )
+      },
+    }),
+    column.accessor((row) => row.manager.name, {
+      id: 'manager',
+      header: text.columns.manager,
+      sortFn: byText,
+      meta: { label: text.columns.manager },
+      cell: ({ row }) => (
+        <span className="rc-person">
+          <Avatar name={row.original.manager.name} size="sm" />
+          {row.original.manager.name}
+        </span>
+      ),
+    }),
+    column.accessor((row) => row.funnel[0]?.count ?? 0, {
+      id: 'funnel',
+      header: text.columns.funnel,
+      sortFn: byNumber,
+      meta: { label: text.columns.funnel },
+      cell: ({ row }) => <Funnel row={row.original} />,
+    }),
+    column.accessor(goalShare, {
+      id: 'goal',
+      header: text.columns.goal,
+      sortFn: byNumber,
+      meta: { label: text.columns.goal },
+      cell: ({ row }) => <Goal row={row.original} />,
+    }),
+    column.accessor((row) => row.dueDate ?? undefined, {
+      id: 'due',
+      header: text.columns.due,
+      sortFn: byText,
+      sortUndefined: 'last',
+      meta: { label: text.columns.due },
+      cell: ({ row }) => <Due row={row.original} now={now} />,
+    }),
+    column.accessor(nowRank, {
+      id: 'now',
+      header: text.columns.now,
+      sortFn: byNumber,
+      sortUndefined: 'last',
+      meta: { label: text.columns.now },
+      cell: ({ row }) => <Now row={row.original} />,
+    }),
+  ])
 }
 
 function StatusTabs({
@@ -167,7 +219,7 @@ function StatusTabs({
 }
 
 const kpiSlots = ['open', 'days', 'applications', 'on-time'] as const
-const openingColumns = ['opening', 'manager', 'funnel', 'goal', 'due', 'now'] as const
+const loadingColumns = ['opening', 'manager', 'funnel', 'goal', 'due', 'now'] as const
 const boneRows = ['first', 'second', 'third', 'fourth'] as const
 const funnelBones = [
   { key: 'sourced', height: 18 },
@@ -185,7 +237,7 @@ export function OpeningsTableBones() {
       <table className="e-tbl rc-openings" aria-hidden="true">
         <thead>
           <tr>
-            {openingColumns.map((column) => (
+            {loadingColumns.map((column) => (
               <th key={column} scope="col">
                 {text.columns[column]}
               </th>
@@ -304,6 +356,7 @@ export function OpeningsLoading({
         ))}
       </div>
       <div className="e-body">
+        <SearchFieldBone />
         <OpeningsTableBones />
       </div>
     </>
@@ -319,6 +372,7 @@ export function OpeningsView({
   onStatusChange,
   onTeamChange,
   onRequested = () => {},
+  initialQuery = '',
 }: {
   list: OpeningsList
   status: OpeningStatus
@@ -328,11 +382,15 @@ export function OpeningsView({
   onStatusChange: (status: OpeningStatus) => void
   onTeamChange: (team: string | null) => void
   onRequested?: () => void
+  initialQuery?: string
 }) {
   const [requesting, setRequesting] = useState(false)
   const closeRequest = useCallback(() => setRequesting(false), [])
   const teams = teamsOf(list.openings)
   const rows = team ? list.openings.filter((row) => row.team === team) : list.openings
+  const [query, setQuery] = useState(initialQuery)
+  const shown = useMemo(() => searchOpenings(rows, query), [rows, query])
+  const columns = useMemo(() => openingColumns(now), [now])
   const { metrics, counts } = list
   const empty = team && list.openings.length > 0 ? text.empty.team : text.empty[status]
 
@@ -388,23 +446,19 @@ export function OpeningsView({
         {rows.length === 0 ? (
           <EmptyState icon={Briefcase} title={empty.title} text={empty.text} />
         ) : (
-          <table className="e-tbl rc-openings">
-            <thead>
-              <tr>
-                <th scope="col">{text.columns.opening}</th>
-                <th scope="col">{text.columns.manager}</th>
-                <th scope="col">{text.columns.funnel}</th>
-                <th scope="col">{text.columns.goal}</th>
-                <th scope="col">{text.columns.due}</th>
-                <th scope="col">{text.columns.now}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((row) => (
-                <Row key={row.id} row={row} now={now} />
-              ))}
-            </tbody>
-          </table>
+          <>
+            <div className="e-toolbar rc-openings-toolbar">
+              <SearchField label={text.search} value={query} onChange={setQuery} />
+              <span className="e-toolbar-count e-num" role="status">
+                {plural(shown.length, text.searchCount)}
+              </span>
+            </div>
+            {shown.length === 0 ? (
+              <p className="e-muted rc-openings-none">{text.searchNone}</p>
+            ) : (
+              <DataTable className="rc-openings" columns={columns} rows={shown} rowId={(row) => row.id} />
+            )}
+          </>
         )}
       </div>
       {busy ? <BusyBar /> : null}
