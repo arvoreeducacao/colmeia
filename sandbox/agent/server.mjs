@@ -13,6 +13,8 @@ const MAX_BATCH = 20_000_000
 const MAX_TREE = 3_000
 const MAX_EXEC_MS = 15 * 60_000
 const TAR_EXCLUDES = ['./.cache', './.npm']
+const CDP_URL = 'http://127.0.0.1:9222'
+const SHOT_TIMEOUT_MS = 5_000
 
 function sameToken(expected, given) {
   if (typeof given !== 'string') return false
@@ -129,12 +131,13 @@ function createTerminal({ root, env, loadPty }) {
     return pty
   }
   return {
-    async attach(socket) {
+    async attach(socket, { watch = false } = {}) {
       const shell = await ensure()
       clients.add(socket)
       const past = replay.text()
       if (past) socket.send(past)
       socket.on('message', (raw) => {
+        if (watch) return
         const control = parseControl(raw)
         if (!control || !pty) return
         if (control.type === 'input') shell.write(control.data)
@@ -175,12 +178,49 @@ export function previewTarget(url, agentPort) {
   return { port, rest: match[2] ?? '/' }
 }
 
+export async function browserShot(cdpUrl = CDP_URL) {
+  const signal = AbortSignal.timeout(SHOT_TIMEOUT_MS)
+  const targets = await fetch(`${cdpUrl}/json/list`, { signal })
+    .then((res) => (res.ok ? res.json() : []))
+    .catch(() => null)
+  const page = Array.isArray(targets)
+    ? targets.find((t) => t.type === 'page' && t.webSocketDebuggerUrl)
+    : null
+  if (!page) return null
+  const data = await new Promise((resolve, reject) => {
+    const socket = new WebSocket(page.webSocketDebuggerUrl)
+    const timer = setTimeout(() => {
+      socket.close()
+      reject(new Error('screenshot timeout'))
+    }, SHOT_TIMEOUT_MS)
+    socket.addEventListener('open', () =>
+      socket.send(
+        JSON.stringify({ id: 1, method: 'Page.captureScreenshot', params: { format: 'jpeg', quality: 60 } }),
+      ),
+    )
+    socket.addEventListener('message', (event) => {
+      const reply = JSON.parse(String(event.data))
+      if (reply.id !== 1) return
+      clearTimeout(timer)
+      socket.close()
+      if (reply.result?.data) resolve(reply.result.data)
+      else reject(new Error('screenshot failed'))
+    })
+    socket.addEventListener('error', () => {
+      clearTimeout(timer)
+      reject(new Error('screenshot failed'))
+    })
+  })
+  return { url: String(page.url ?? ''), title: String(page.title ?? ''), image: data }
+}
+
 export function createAgent({
   token,
   root,
   env = process.env,
   port = 7681,
   loadPty = () => import('node-pty'),
+  screenshot = () => browserShot(),
 }) {
   if (!token || token.length < 24) throw new Error('AGENT_TOKEN must have at least 24 characters')
   const terminal = createTerminal({ root, env, loadPty })
@@ -199,6 +239,10 @@ export function createAgent({
       return send(res, 200, await runCommand({ command: body.command, cwd, env: shellEnv(env), timeoutMs }))
     }
     if (route === 'GET /files') return send(res, 200, { files: await walk(root) })
+    if (route === 'GET /browser') {
+      const shot = await screenshot().catch(() => null)
+      return shot ? send(res, 200, shot) : send(res, 404, { error: 'no_browser' })
+    }
     if (route === 'GET /file') {
       const target = await resolveInside(root, url.searchParams.get('path'))
       const info = await stat(target).catch(() => null)
@@ -291,8 +335,9 @@ export function createAgent({
       ({ WebSocketServer }) => new WebSocketServer({ noServer: true, maxPayload: 1_000_000 }),
     )
     const wss = await sockets
+    const watch = url.searchParams.get('mode') === 'watch'
     wss.handleUpgrade(req, socket, head, (ws) => {
-      terminal.attach(ws).catch(() => ws.close(1011, 'terminal unavailable'))
+      terminal.attach(ws, { watch }).catch(() => ws.close(1011, 'terminal unavailable'))
     })
   })
 
