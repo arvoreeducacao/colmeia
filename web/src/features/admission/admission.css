@@ -202,7 +202,7 @@
 }
 
 .ad-step-approval {
-  color: #8a5a00;
+  color: var(--st-warn-ink);
 }
 
 .ad-step-actions {
@@ -236,7 +236,7 @@
 
 .ad-record-missing {
   font-size: 12.5px;
-  color: #8a5a00;
+  color: var(--st-warn-ink);
 }
 
 .ad-record-grid {

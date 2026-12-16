@@ -674,7 +674,7 @@
   gap: 6px;
   margin: 0;
   font-weight: 600;
-  color: #9a5300;
+  color: var(--st-warn-ink);
 }
 
 .lr-finished-actions {
@@ -704,7 +704,7 @@
 }
 
 .lr-eyebrow-challenge {
-  color: #8a5a00;
+  color: var(--st-warn-ink);
 }
 
 .lr-prompt:focus {
@@ -1323,7 +1323,7 @@
 
 .lr-finished-trophy {
   background: #fdf3dc;
-  color: #8a5a00;
+  color: var(--st-warn-ink);
 }
 
 .lr-tiles {
@@ -1361,7 +1361,7 @@
 }
 
 .lr-tile-streak > dd {
-  color: #9a5300;
+  color: var(--st-warn-ink);
 }
 
 .lr-review {
