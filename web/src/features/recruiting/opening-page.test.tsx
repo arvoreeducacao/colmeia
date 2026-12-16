@@ -3,7 +3,18 @@ import { MemoryRouter } from 'react-router'
 import { describe, expect, it } from 'vitest'
 import { buildExampleData, exampleIds } from './api/example-data.js'
 import type { OpeningDetail } from './api/schemas.js'
-import { exitsLine, firstName, OpeningView, withoutActivity, withoutDecision } from './opening-page.js'
+import {
+  AgentRail,
+  changedStages,
+  exitsLine,
+  firstName,
+  freshActivity,
+  liveStages,
+  OpeningView,
+  splitByDay,
+  withoutActivity,
+  withoutDecision,
+} from './opening-page.js'
 
 const now = new Date(2026, 11, 15, 15, 0)
 const opening = buildExampleData(now).openings[0] as OpeningDetail
@@ -60,9 +71,44 @@ describe('opening page', () => {
     expect(html).toContain('e-btn e-btn-primary e-btn-sm')
     expect(html).toContain('Tirou 4 que moram fora do Rio')
     expect(html).toContain('aria-label="Desfazer: Tirou 4 que moram fora do Rio"')
-    expect(html).toMatch(/>12 min<\/time>/)
-    expect(html).toContain('>ontem</time>')
+    expect(html).toMatch(/>14:48<\/time>/)
+    expect(html).toContain('>14/dez</time>')
     expect(html).toContain('placeholder="Peça algo nesta vaga…"')
+  })
+
+  it('puts the AI work in a side rail: running now, then today, then earlier', () => {
+    const html = render()
+    expect(html).toMatch(/<aside class="rc-rail" aria-labelledby="[^"]+">/)
+    expect(html).toContain('class="e-ai-mark is-lg is-working"')
+    expect(html).toContain(
+      '<p class="rc-rail-task-title"><span class="e-ai-shimmer">4 conversas agora</span></p>',
+    )
+    expect(html).toContain('<h3 class="rc-rail-label">Hoje</h3>')
+    expect(html).toContain('<h3 class="rc-rail-label">Antes</h3>')
+    expect(html).toMatch(/3 ações hoje|\d+ ações hoje|1 ação hoje/)
+    expect(liveStages(opening).map((stage) => stage.now.highlight)).toContain('4 conversas agora')
+  })
+
+  it('marks what arrived since the last look and the stages whose count moved', () => {
+    const [first, ...rest] = opening.activity
+    if (!first) throw new Error('expected activity')
+    const before = { ...opening, activity: rest }
+    const after = {
+      ...opening,
+      stages: opening.stages.map((stage, index) =>
+        index === 0 ? { ...stage, count: stage.count + 1 } : stage,
+      ),
+    }
+    expect(freshActivity(before, opening)).toEqual([first.id])
+    expect(changedStages(opening, after)).toEqual([opening.stages[0]?.id])
+    const html = renderToStaticMarkup(
+      <MemoryRouter>
+        <AgentRail opening={opening} now={now} fresh={[first.id]} onUndo={() => {}} onAsk={async () => {}} />
+      </MemoryRouter>,
+    )
+    expect(html).toContain('class="rc-ev e-enter e-fresh"')
+    const { today, earlier } = splitByDay(opening.activity, now)
+    expect(today.length + earlier.length).toBe(opening.activity.length)
   })
 
   it('shows calm empty states and an alert when an action fails', () => {
