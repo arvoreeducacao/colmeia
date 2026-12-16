@@ -202,6 +202,11 @@ Every request to the people team (an opening, an admission, a promotion, time of
 - The content, the reporter, the messages and the drafts are sealed with the `listening` key; a left-out recipient is kept as a blind index. The agent action log never ties a person to a report: a message sorted as `report` is logged under `slack:listening`. The tables `listening_reports`, `listening_messages`, `listening_intakes` and `listening_recipient_changes` belong to listening.
 - The Slack door: a handler result may carry `forget: true`, and then the door keeps no thread link for that conversation (or removes it).
 
+## What agents offer
+
+- `GET /api/agents/work` lists what the AI did since the start of yesterday (São Paulo time), from the successful rows of `agent_actions`. It groups by agent and action: `{ since, items: [{ area, agent, action, count, lastAt, subjectRef }] }`, newest first. `subjectRef` is set only when the whole group touched one subject. It never returns the input or the output of an action.
+- Each agent belongs to one area, and the viewer sees only the areas the screens of that area allow: openings (recruiting) for the people team, payroll and admin; admissions and offboardings, and climate (pulse), for the people team and admin; probation, leadership (conversations) and performance for the people team. Listening, promotion and the flow planner never show. Without any area the answer is 403.
+
 ## What org offers
 
 - `/api/org/*` runs behind `requireViewer`: `GET /chart` (the org chart), `GET /office` (the office map with who sits at each desk) and `GET /office/plan` (the editable office plan). The org module is mounted with `createOrgModule({ pool, core })` (`src/org/module.ts`).

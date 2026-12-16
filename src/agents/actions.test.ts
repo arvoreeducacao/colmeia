@@ -58,4 +58,58 @@ describe.skipIf(!testDatabaseUrl)('agent action log', () => {
     expect(output.reply).toBe('Oi, Bia!')
     expect((await log.list('application:2')).map((a) => a.output)).toEqual([{ decision: 'continue' }])
   })
+
+  it('lists the successful actions of the asked agents since a time, newest first', async () => {
+    const since = '2030-01-01T00:00:00.000Z'
+    await log.record({
+      agent: 'work-a',
+      action: 'old',
+      subjectRef: 'w:1',
+      input: null,
+      output: null,
+      error: null,
+      occurredAt: '2029-12-31T23:00:00.000Z',
+    })
+    await log.record({
+      agent: 'work-a',
+      action: 'first',
+      subjectRef: 'w:1',
+      input: null,
+      output: null,
+      error: null,
+      occurredAt: '2030-01-01T10:00:00.000Z',
+    })
+    await log.record({
+      agent: 'work-a',
+      action: 'failed',
+      subjectRef: 'w:1',
+      input: null,
+      output: null,
+      error: 'boom',
+      occurredAt: '2030-01-01T11:00:00.000Z',
+    })
+    await log.record({
+      agent: 'work-b',
+      action: 'second',
+      subjectRef: 'w:2',
+      input: null,
+      output: null,
+      error: null,
+      occurredAt: '2030-01-01T12:00:00.000Z',
+    })
+    await log.record({
+      agent: 'work-c',
+      action: 'hidden',
+      subjectRef: 'w:3',
+      input: null,
+      output: null,
+      error: null,
+      occurredAt: '2030-01-01T13:00:00.000Z',
+    })
+    const done = await log.done(['work-a', 'work-b'], since)
+    expect(done.map((action) => [action.agent, action.action, action.subjectRef])).toEqual([
+      ['work-b', 'second', 'w:2'],
+      ['work-a', 'first', 'w:1'],
+    ])
+  })
 })

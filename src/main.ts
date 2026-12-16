@@ -4,6 +4,7 @@ import { createAccessModule } from './access/index.js'
 import { createAdmissionModule } from './admission/index.js'
 import { AgentActionLog } from './agents/actions.js'
 import { createModelGateway, createUnconfiguredGateway, loadGatewayConfig } from './agents/gateway.js'
+import { createAgentWorkApi } from './agents/work.js'
 import { googleEnabled } from './auth/google.js'
 import { sessionTokenOf } from './auth/middleware.js'
 import { SessionStore } from './auth/sessions.js'
@@ -336,6 +337,7 @@ const app = createApp({
   reviews,
   pulse,
   listening,
+  agentWork: createAgentWorkApi({ source: new AgentActionLog(pool) }),
 })
 if (!config.sessionSecret || !googleEnabled(config.google))
   console.warn('Google sign-in is not configured: MCP is off')

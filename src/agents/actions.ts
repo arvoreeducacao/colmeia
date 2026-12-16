@@ -13,6 +13,8 @@ export type AgentAction = {
   occurredAt: string
 }
 
+export type DoneAction = Pick<AgentAction, 'agent' | 'action' | 'subjectRef' | 'occurredAt'>
+
 type ActionRow = {
   id: string
   agent: string
@@ -45,6 +47,26 @@ export class AgentActionLog {
       ],
     )
     return actionFromRow(rows[0] as ActionRow)
+  }
+
+  async done(agents: readonly string[], since: string, limit = 2000): Promise<DoneAction[]> {
+    const { rows } = await this.pool.query<{
+      agent: string
+      action: string
+      subject_ref: string
+      occurred_at: Date
+    }>(
+      `SELECT agent, action, subject_ref, occurred_at FROM agent_actions
+       WHERE error IS NULL AND agent = ANY($1::text[]) AND occurred_at >= $2::timestamptz
+       ORDER BY occurred_at DESC LIMIT $3`,
+      [[...agents], since, limit],
+    )
+    return rows.map((row) => ({
+      agent: row.agent,
+      action: row.action,
+      subjectRef: row.subject_ref,
+      occurredAt: row.occurred_at.toISOString(),
+    }))
   }
 
   async list(subjectRef: string, actions?: readonly string[]): Promise<AgentAction[]> {

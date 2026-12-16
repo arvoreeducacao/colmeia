@@ -52,6 +52,7 @@ export type AppDeps = {
   reviews?: ReviewsModule
   pulse?: PulseModule
   listening?: ListeningModule
+  agentWork?: Hono<AuthEnv>
   fetch?: typeof fetch
   now?: () => number
 }
@@ -74,6 +75,7 @@ function apiRoutes({
   reviews,
   pulse,
   listening,
+  agentWork,
 }: AppDeps): Hono<AuthEnv> {
   const api = new Hono<AuthEnv>()
   api.use('*', requireViewer(sessions))
@@ -98,6 +100,7 @@ function apiRoutes({
   if (reviews) api.route('/reviews', reviews.routes)
   if (pulse) api.route('/pulse', pulse.routes)
   if (listening) api.route('/listening', listening.routes)
+  if (agentWork) api.route('/agents/work', agentWork)
   return api
 }
 
