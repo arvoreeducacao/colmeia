@@ -8,10 +8,11 @@ type Link = 'connecting' | 'open' | 'lost'
 
 export function CodingTerminal({ token, active }: { token: string; active: boolean }) {
   const host = useRef<HTMLDivElement>(null)
+  const screen = useRef<HTMLDivElement>(null)
   const [link, setLink] = useState<Link>('connecting')
 
   useEffect(() => {
-    if (!host.current || !active) return
+    if (!host.current || !screen.current || !active) return
     const term = new Terminal({
       cursorBlink: true,
       fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
@@ -21,7 +22,7 @@ export function CodingTerminal({ token, active }: { token: string; active: boole
     })
     const fit = new FitAddon()
     term.loadAddon(fit)
-    term.open(host.current)
+    term.open(screen.current)
     fit.fit()
     let socket: WebSocket | null = null
     let retry: ReturnType<typeof setTimeout> | undefined
@@ -71,7 +72,9 @@ export function CodingTerminal({ token, active }: { token: string; active: boole
           {link === 'open' ? 'Conectado' : link === 'connecting' ? 'Conectando…' : 'Reconectando…'}
         </span>
       </header>
-      <div className="c-term-host" ref={host} />
+      <div className="c-term-host" ref={host}>
+        <div className="c-term-screen" ref={screen} />
+      </div>
     </section>
   )
 }
