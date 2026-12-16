@@ -5,7 +5,7 @@ import http from 'node:http'
 import net from 'node:net'
 import path from 'node:path'
 import { OutsideError, resolveInside, SKIPPED_DIRS } from './paths.mjs'
-import { parseControl, Replay, shellEnv } from './terminal.mjs'
+import { parseControl, Recording, Replay, shellEnv } from './terminal.mjs'
 
 const MAX_OUTPUT = 200_000
 const MAX_FILE = 1_000_000
@@ -110,7 +110,7 @@ async function clearDir(root) {
   for (const entry of await readdir(root)) await rm(path.join(root, entry), { recursive: true, force: true })
 }
 
-function createTerminal({ root, env, loadPty }) {
+function createTerminal({ root, env, loadPty, recording }) {
   const replay = new Replay()
   const clients = new Set()
   let pty = null
@@ -119,8 +119,10 @@ function createTerminal({ root, env, loadPty }) {
     if (pty) return pty
     const { spawn: spawnPty } = await loadPty()
     pty = spawnPty('bash', ['-l'], { name: 'xterm-256color', cwd: root, env: shellEnv(env), ...size })
+    recording.start(size)
     pty.onData((data) => {
       replay.push(data)
+      recording.output(data)
       for (const client of clients) client.send(data)
     })
     pty.onExit(() => {
@@ -144,6 +146,7 @@ function createTerminal({ root, env, loadPty }) {
         else {
           size = { cols: control.cols, rows: control.rows }
           shell.resize(control.cols, control.rows)
+          recording.resize(control.cols, control.rows)
         }
       })
       socket.on('close', () => clients.delete(socket))
@@ -221,9 +224,10 @@ export function createAgent({
   port = 7681,
   loadPty = () => import('node-pty'),
   screenshot = () => browserShot(),
+  recording = new Recording(),
 }) {
   if (!token || token.length < 24) throw new Error('AGENT_TOKEN must have at least 24 characters')
-  const terminal = createTerminal({ root, env, loadPty })
+  const terminal = createTerminal({ root, env, loadPty, recording })
   let sockets = null
 
   const routes = async (req, res, url) => {
@@ -237,6 +241,10 @@ export function createAgent({
       const timeoutMs = Math.min(Math.max(Number(body.timeoutMs) || 60_000, 1_000), MAX_EXEC_MS)
       const cwd = body.cwd ? await resolveInside(root, body.cwd) : root
       return send(res, 200, await runCommand({ command: body.command, cwd, env: shellEnv(env), timeoutMs }))
+    }
+    if (route === 'GET /recording') {
+      res.writeHead(200, { 'content-type': 'application/x-asciicast', 'cache-control': 'no-store' })
+      return res.end(recording.text())
     }
     if (route === 'GET /files') return send(res, 200, { files: await walk(root) })
     if (route === 'GET /browser') {

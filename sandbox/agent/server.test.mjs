@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import WebSocket, { WebSocketServer } from 'ws'
 import { cleanRelative, OutsideError, resolveInside } from './paths.mjs'
 import { browserShot, createAgent, previewTarget } from './server.mjs'
-import { parseControl, Replay, shellEnv } from './terminal.mjs'
+import { parseControl, Recording, Replay, shellEnv } from './terminal.mjs'
 
 const TOKEN = 'test-token-with-enough-length-0001'
 
@@ -68,6 +68,26 @@ describe('sandbox agent terminal helpers', () => {
     expect(replay.text()).toBe('67890abc')
     replay.push('x'.repeat(30))
     expect(replay.text()).toBe('x'.repeat(10))
+  })
+
+  it('records the terminal as an asciicast until it reaches its size limit', () => {
+    let clock = 1_000_000
+    const recording = new Recording({ limit: 120, now: () => clock })
+    recording.output('before start')
+    recording.start({ cols: 80, rows: 24 })
+    clock += 1500
+    recording.output('ls\r\n')
+    recording.resize(100, 30)
+    clock += 500
+    recording.output('x'.repeat(200))
+    const [header, ...events] = recording.text().trim().split('\n')
+    expect(JSON.parse(header)).toEqual({ version: 2, width: 80, height: 24, timestamp: 1000 })
+    expect(events.map((line) => JSON.parse(line))).toEqual([
+      [1.5, 'o', 'ls\r\n'],
+      [1.5, 'r', '100x30'],
+    ])
+    expect(recording.full).toBe(true)
+    expect(new Recording().text()).toBe('')
   })
 
   it('reads input and bounded resize messages only', () => {
@@ -277,6 +297,17 @@ describe('sandbox agent server', () => {
     expect(pty.spawned[0].options.cwd).toBe(root)
     expect(pty.spawned[0].options.env.AGENT_TOKEN).toBeUndefined()
     expect(pty.spawned[0].sizes).toEqual([[90, 20]])
+    const recorded = await call('/recording')
+    expect(recorded.headers.get('content-type')).toBe('application/x-asciicast')
+    const lines = (await recorded.text())
+      .trim()
+      .split('\n')
+      .map((line) => JSON.parse(line))
+    expect(lines[0]).toMatchObject({ version: 2, width: 120, height: 32 })
+    expect(lines.slice(1).map(([, kind, data]) => [kind, data])).toEqual([
+      ['o', 'echo:ls\r'],
+      ['r', '90x20'],
+    ])
     first.ws.close()
     second.ws.close()
   })

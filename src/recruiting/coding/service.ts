@@ -29,6 +29,8 @@ const GRADING_TIMEOUT_MS = 20 * 60_000
 const SETUP_TIMEOUT_MS = 8 * 60_000
 const CHECK_TIMEOUT_MS = 5 * 60_000
 export const MAX_EXTRA_MINUTES = 240
+export const LONG_PASTE_CHARS = 40
+const MAX_PASTES = 500
 const LIVE_STATUSES: CodingSession['status'][] = ['starting', 'running']
 const CODING_PREFIX = 'c_'
 const IGNORED = [
@@ -417,6 +419,10 @@ export class CodingService {
     const main = this.agentOf(session, 'main')
     const diffRun = await main.exec(DIFF_COMMAND, 120_000)
     const diff = clip(diffRun.output, MAX_DIFF_CHARS)
+    const recording = await main.recording().catch((error: unknown) => {
+      logFailure('coding recording', session.id)(error)
+      return null
+    })
     await sealed.importWorkspace(await main.exportWorkspace())
     if (challenge.hiddenFiles.length) await sealed.writeFiles(challenge.hiddenFiles)
     const checks: CheckResult[] = []
@@ -429,7 +435,7 @@ export class CodingService {
         output: clip(run.output, 4_000),
       })
     }
-    await this.deps.store.saveChecks(session, { diff, checksResult: checks })
+    await this.deps.store.saveChecks(session, { diff, checksResult: checks, recording })
     await this.stopTasks(session, ['main', 'sealed'])
     return { diff, checks }
   }
@@ -530,6 +536,22 @@ export class CodingService {
     return this.liveView({ ...session, status: 'grading', submittedAt: submittedAt.toISOString() })
   }
 
+  async paste(
+    token: string,
+    input: { source: 'editor' | 'terminal'; path: string | null; chars: number },
+  ): Promise<void> {
+    const { session } = await this.running(token)
+    if ((await this.deps.store.countEvents(session.id, 'paste')) >= MAX_PASTES) return
+    await this.deps.store.addEvent(session.id, 'paste', null, input)
+  }
+
+  async recording(sessionId: string, reader: Reader): Promise<string> {
+    const session = await this.attemptOf(sessionId)
+    const recording = await this.deps.store.readRecording(reader, session)
+    if (!recording) throw new RecruitingError('not_found', 'no recording')
+    return recording
+  }
+
   async watch(sessionId: string): Promise<{ session: CodingSession; agent: AgentClient }> {
     const session = await this.attemptOf(sessionId)
     if (session.status !== 'running' || !session.agentHost)
@@ -558,8 +580,13 @@ export class CodingService {
     if (session.status !== 'done' || !session.evaluation)
       throw new RecruitingError('invalid_state', 'the attempt has no grade yet')
     const labels = new Set(session.evaluation.criteria.map((item) => item.label))
-    const traps = new Set(((await this.deps.store.challenge(session.challengeId))?.traps ?? []).map((t) => t.label))
-    if (!input.criteria.every((item) => labels.has(item.label)) || !input.traps.every((t) => traps.has(t.label)))
+    const traps = new Set(
+      ((await this.deps.store.challenge(session.challengeId))?.traps ?? []).map((t) => t.label),
+    )
+    if (
+      !input.criteria.every((item) => labels.has(item.label)) ||
+      !input.traps.every((t) => traps.has(t.label))
+    )
       throw new RecruitingError('unprocessable', 'unknown criterion or trap')
     await this.deps.store.saveReview(session, reviewerId, input)
     return this.reviewsOf(session, reader)
@@ -613,6 +640,8 @@ export class CodingService {
           ...attemptView(attempt),
           id: attempt.id,
           challengeTitle: challenge?.title ?? null,
+          hasRecording: await this.deps.store.hasRecording(attempt.id),
+          pastes: (await this.deps.store.events(attempt.id)).filter((event) => event.kind === 'paste'),
           score: attempt.score,
           error: attempt.error,
           finishedAt: attempt.finishedAt,

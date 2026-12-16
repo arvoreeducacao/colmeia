@@ -119,6 +119,8 @@ function fakeAgents() {
         agent.files = new Map(entries)
       },
       browser: async () => ({ url: 'http://localhost:5173/', title: 'Pedidos', image: 'anBn' }),
+      recording: async () =>
+        host === '10.0.0.5' ? '{"version":2,"width":120,"height":32}\n[0.5,"o","$ pytest\\r\\n"]\n' : null,
       terminalUrl: (mode) => `ws://${host}:7681/terminal${mode ? `?mode=${mode}` : ''}`,
     }
   }
@@ -445,6 +447,24 @@ describe.skipIf(!testDatabaseUrl)('the coding interview inside Colmeia', () => {
     expect(agents.agentAt('10.0.0.5').files.get('orders.py')).toContain('sum(orders)')
   })
 
+  it('logs the long pastes by size and place, never the text', async () => {
+    expect((await open('/paste', 'POST', { source: 'editor', path: 'orders.py', chars: 12 })).status).toBe(
+      400,
+    )
+    expect((await open('/paste', 'POST', { source: 'clipboard', chars: 90 })).status).toBe(400)
+    expect((await open('/paste', 'POST', { source: 'editor', path: 'orders.py', chars: 120 })).status).toBe(
+      200,
+    )
+    expect((await open('/paste', 'POST', { source: 'terminal', chars: 64 })).status).toBe(200)
+    const { rows } = await h.pool.query<{ kind: string; actor_id: string | null; data: unknown }>(
+      "SELECT kind, actor_id, data FROM recruiting_coding_events WHERE kind = 'paste' ORDER BY created_at, id",
+    )
+    expect(rows).toEqual([
+      { kind: 'paste', actor_id: null, data: { source: 'editor', path: 'orders.py', chars: 120 } },
+      { kind: 'paste', actor_id: null, data: { source: 'terminal', path: null, chars: 64 } },
+    ])
+  })
+
   it("routes the candidate's agent through the app with the challenge model and a budget", async () => {
     expect((await ai({ model: 'claude-x', messages: [] }, 'sk-colmeia-wrong')).status).toBe(401)
     const plain = await ai({
@@ -524,14 +544,13 @@ describe.skipIf(!testDatabaseUrl)('the coding interview inside Colmeia', () => {
       'corrija a soma',
       'rode os testes',
     ])
-    expect(live.body.events.map((e: { kind: string }) => e.kind)).toEqual([
-      'extend',
-      'extend',
-      'extend',
-      'extend',
-      'cut_ai',
-    ])
-    expect(live.body.events[0]).toMatchObject({ actorId: people.peopleTeam, data: { minutes: 10 } })
+    expect(
+      live.body.events.map((e: { kind: string }) => e.kind).filter((kind: string) => kind !== 'paste'),
+    ).toEqual(['extend', 'extend', 'extend', 'extend', 'cut_ai'])
+    expect(live.body.events.find((e: { kind: string }) => e.kind === 'extend')).toMatchObject({
+      actorId: people.peopleTeam,
+      data: { minutes: 10 },
+    })
   })
 
   it('runs the hidden checks in a sealed task after the people team ends the attempt, then grades', async () => {
@@ -594,6 +613,27 @@ describe.skipIf(!testDatabaseUrl)('the coding interview inside Colmeia', () => {
       ],
     })
     expect(review.body.attempts[0].diff).toContain('sum(orders)')
+    expect(review.body.attempts[0].hasRecording).toBe(true)
+    expect(review.body.attempts[0].pastes.map((p: { data: { chars: number } }) => p.data.chars)).toEqual([
+      120, 64,
+    ])
+    const id = (await sessionId()) ?? ''
+    const recording = await h.app.request(`/api/recruiting/coding/sessions/${id}/recording`, {
+      headers: { cookie: h.cookie(people.peopleTeam) },
+    })
+    expect(recording.headers.get('content-type')).toBe('application/x-asciicast')
+    expect(await recording.text()).toContain('$ pytest')
+    expect(
+      (
+        await h.app.request(`/api/recruiting/coding/sessions/${id}/recording`, {
+          headers: { cookie: h.cookie(people.manager) },
+        })
+      ).status,
+    ).toBe(403)
+    const { rows: stored } = await h.pool.query<{ recording: string }>(
+      'SELECT recording FROM recruiting_coding_recordings',
+    )
+    expect(stored[0]?.recording).not.toContain('pytest')
     expect(review.body.attempts[0].aiCalls.map((c: { prompt: string }) => c.prompt)).toEqual([
       'corrija a soma',
       'rode os testes',
@@ -623,7 +663,10 @@ describe.skipIf(!testDatabaseUrl)('the coding interview inside Colmeia', () => {
     expect(saved.body.reviewerScore).toBe(8)
     const again = await review({ criteria: [{ label: 'Correção', score: 9 }], comment: null })
     expect(again.body.reviews).toHaveLength(1)
-    expect(again.body.reviews[0]).toMatchObject({ criteria: [{ label: 'Correção', score: 9 }], comment: null })
+    expect(again.body.reviews[0]).toMatchObject({
+      criteria: [{ label: 'Correção', score: 9 }],
+      comment: null,
+    })
     await review({ criteria: [{ label: 'Correção', score: 7 }], comment: 'Comentário reservado.' })
     const { rows: stored } = await h.pool.query<{ comment: string }>(
       'SELECT comment FROM recruiting_coding_reviews',
@@ -640,9 +683,9 @@ describe.skipIf(!testDatabaseUrl)('the coding interview inside Colmeia', () => {
 
     const decide = (decision: string) =>
       h.call(people.peopleTeam, 'POST', `/coding/sessions/${id}/decision`, { decision, note: null })
-    expect((await h.call(people.manager, 'POST', `/coding/sessions/${id}/decision`, { decision: 'talk' })).status).toBe(
-      403,
-    )
+    expect(
+      (await h.call(people.manager, 'POST', `/coding/sessions/${id}/decision`, { decision: 'talk' })).status,
+    ).toBe(403)
     expect((await decide('talk')).body.decision).toBe('talk')
     const { rows: talked } = await h.pool.query<{ type: string }>(
       'SELECT type FROM recruiting_application_events WHERE application_id = $1 ORDER BY occurred_at DESC LIMIT 1',

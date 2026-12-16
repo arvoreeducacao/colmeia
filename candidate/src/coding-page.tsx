@@ -1,6 +1,12 @@
 import { ArrowClockwise, FileText, FloppyDisk, PaperPlaneTilt, Play } from '@phosphor-icons/react'
 import { type ReactNode, useCallback, useEffect, useState } from 'react'
-import { type CodingOverview, codingApi, TrialRequestError, type WorkspaceFile } from './api.js'
+import {
+  type CodingOverview,
+  codingApi,
+  LONG_PASTE_CHARS,
+  TrialRequestError,
+  type WorkspaceFile,
+} from './api.js'
 import { CodingTerminal } from './coding-terminal.js'
 import { budgetUsed, codingFailures, deadline, fileSize, remaining } from './copy.js'
 
@@ -236,6 +242,11 @@ function Editor({ token }: { token: string }) {
             disabled={path === null || busy === 'open'}
             value={content}
             onChange={(event) => setContent(event.target.value)}
+            onPaste={(event) => {
+              const chars = event.clipboardData.getData('text').length
+              if (chars >= LONG_PASTE_CHARS && path)
+                void codingApi.paste(token, 'editor', path, chars).catch(() => undefined)
+            }}
             onKeyDown={(event) => {
               if ((event.metaKey || event.ctrlKey) && event.key === 's') {
                 event.preventDefault()

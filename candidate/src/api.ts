@@ -142,6 +142,8 @@ export type CodingOverview = {
 
 export type WorkspaceFile = { path: string; size: number }
 
+export const LONG_PASTE_CHARS = 40
+
 export const isCodingToken = (token: string) => token.startsWith('c_')
 
 async function codingRequest<T>(token: string, path: string, init: RequestInit = {}): Promise<T> {
@@ -169,6 +171,11 @@ export const codingApi = {
     codingRequest<{ saved: true }>(token, `/file?path=${encodeURIComponent(path)}`, {
       method: 'PUT',
       body: JSON.stringify({ content }),
+    }),
+  paste: (token: string, source: 'editor' | 'terminal', path: string | null, chars: number) =>
+    codingRequest<{ logged: true }>(token, '/paste', {
+      method: 'POST',
+      body: JSON.stringify({ source, path, chars }),
     }),
   terminalUrl: (token: string, origin: string) =>
     `${origin.replace(/^http/, 'ws')}/public/recruiting/coding/${encodeURIComponent(token)}/terminal`,
