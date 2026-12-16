@@ -1,0 +1,158 @@
+.dc {
+  display: grid;
+  gap: 20px;
+  max-width: 1040px;
+  margin: 12px auto 40px;
+}
+
+.dc-h1 {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0;
+  font-size: 28px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+}
+
+.dc-count {
+  display: inline-grid;
+  place-items: center;
+  min-width: 26px;
+  height: 26px;
+  padding: 0 8px;
+  border-radius: 13px;
+  background: var(--person);
+  color: var(--person-ink);
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.dc-failed {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  color: var(--st-warn-ink);
+  font-size: 14px;
+}
+
+.dc-list {
+  padding: 0;
+  overflow: hidden;
+}
+
+.dc-list > ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dc-row {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 16px;
+  padding: 18px 20px;
+  animation: dc-enter 320ms var(--ease) both;
+}
+
+.dc-row + .dc-row {
+  border-top: 1px solid var(--line-2);
+}
+
+.dc-icon,
+.dc-empty-icon {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: var(--r-control);
+  background: var(--line-2);
+  color: var(--ink-2);
+  font-size: 20px;
+}
+
+.dc-text {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.dc-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.dc-detail {
+  margin: 0;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.dc-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dc-fact {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: var(--r-tag);
+  background: var(--line-2);
+  color: var(--ink-2);
+  font-size: 13px;
+}
+
+.dc-fact-warn {
+  color: var(--st-warn-ink);
+}
+
+.dc-action {
+  white-space: nowrap;
+}
+
+.dc-empty {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+  padding: 32px;
+}
+
+.dc-empty .dc-empty-icon {
+  margin-bottom: 8px;
+}
+
+@keyframes dc-enter {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dc-row {
+    animation: none;
+  }
+}
+
+@media (max-width: 720px) {
+  .dc-row {
+    grid-template-columns: 40px minmax(0, 1fr);
+  }
+
+  .dc-action {
+    grid-column: 2;
+    justify-self: start;
+  }
+}

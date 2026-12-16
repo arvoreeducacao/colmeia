@@ -20,6 +20,7 @@ import {
   SunHorizon,
   Target,
   Thermometer,
+  Tray,
   TrendUp,
   Users,
   UsersThree,
@@ -29,9 +30,10 @@ import { hasPeopleOpsAccess, type Session } from '../session/session.js'
 import { messages } from './messages.js'
 
 export type NavMode = 'people_ops' | 'me'
-export type NavGroupId = 'hire' | 'enter_and_leave' | 'journey' | 'base' | 'me' | 'footer'
+export type NavGroupId = 'inbox' | 'hire' | 'enter_and_leave' | 'journey' | 'base' | 'me' | 'footer'
 
 const slotDefinitions = {
+  decide: { group: 'inbox', icon: Tray },
   openings: { group: 'hire', icon: Briefcase },
   assessments: { group: 'hire', icon: Exam },
   pages: { group: 'hire', icon: Browsers },
@@ -68,7 +70,7 @@ export type NavSlot = keyof typeof slotDefinitions
 const slotOrder = Object.keys(slotDefinitions) as NavSlot[]
 
 const groupOrder: Record<NavMode, NavGroupId[]> = {
-  people_ops: ['hire', 'enter_and_leave', 'journey', 'base', 'footer'],
+  people_ops: ['inbox', 'hire', 'enter_and_leave', 'journey', 'base', 'footer'],
   me: ['me'],
 }
 

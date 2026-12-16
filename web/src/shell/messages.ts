@@ -13,6 +13,7 @@ export const messages = {
   signOut: 'Sair',
   nav: {
     groups: {
+      inbox: null,
       hire: 'Contratar',
       enter_and_leave: 'Entrar e sair',
       journey: 'Jornada',
@@ -21,6 +22,7 @@ export const messages = {
       footer: null,
     },
     slots: {
+      decide: 'Para decidir',
       openings: 'Vagas',
       assessments: 'Provas',
       pages: 'Páginas',

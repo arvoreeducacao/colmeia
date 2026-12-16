@@ -1,0 +1,179 @@
+import type { Icon } from '@phosphor-icons/react'
+import {
+  Briefcase,
+  ChatsCircle,
+  DoorOpen,
+  Ear,
+  HourglassMedium,
+  SunHorizon,
+  Thermometer,
+} from '@phosphor-icons/react'
+import { interpolate, plural } from '../../i18n/format.js'
+import type { Decision, DecisionArea, DecisionFact } from './decisions.js'
+import { decideMessages as t } from './messages.js'
+
+export type DecisionView = {
+  icon: Icon
+  title: string
+  detail: string | null
+  facts: DecisionFact[]
+  to: string
+  action: string
+}
+
+export const areaIcons: Record<DecisionArea, Icon> = {
+  openings: Briefcase,
+  enter_and_leave: DoorOpen,
+  probation: HourglassMedium,
+  leadership: ChatsCircle,
+  climate: Thermometer,
+  time_off: SunHorizon,
+  listening: Ear,
+}
+
+const dayMonthFormat = new Intl.DateTimeFormat('pt-BR', { day: 'numeric', month: 'long', timeZone: 'UTC' })
+
+export function dayMonth(value: string): string {
+  const date = new Date(value.length === 10 ? `${value}T00:00:00Z` : value)
+  return Number.isNaN(date.getTime()) ? value : dayMonthFormat.format(date)
+}
+
+const sentence = (text: string) => text.charAt(0).toLocaleUpperCase('pt-BR') + text.slice(1)
+
+const firstName = (person: { name: string; preferredName?: string | null }) =>
+  person.preferredName ?? person.name
+
+export function present(decision: Decision): DecisionView {
+  const icon = areaIcons[decision.area]
+  switch (decision.area) {
+    case 'openings': {
+      const { opening } = decision
+      return {
+        icon,
+        title: interpolate(t.openings.title, { title: opening.title, team: opening.team }),
+        detail: sentence(decision.summary),
+        facts: [{ text: interpolate(t.openings.manager, { name: opening.manager.name }) }],
+        to: `/openings/${opening.id}`,
+        action: t.openings.action,
+      }
+    }
+    case 'enter_and_leave': {
+      const { request, step } = decision
+      const to = `/admissions/${request.id}`
+      const facts: DecisionFact[] = request.anchorDate
+        ? [{ text: interpolate(t.admission.startsOn, { date: dayMonth(request.anchorDate) }) }]
+        : []
+      if (!step) {
+        return {
+          icon,
+          title: interpolate(t.admission.plan, { title: request.title }),
+          detail: t.admission.planDetail,
+          facts,
+          to,
+          action: t.admission.approve,
+        }
+      }
+      const deciding = step.status === 'awaiting_approval'
+      return {
+        icon,
+        title: interpolate(t.admission.step, { step: step.definition.name, title: request.title }),
+        detail: deciding ? t.admission.waitingApproval : step.definition.detail,
+        facts,
+        to,
+        action: deciding ? t.admission.decide : t.admission.act,
+      }
+    }
+    case 'probation': {
+      const { period } = decision
+      const name = period.person ? firstName(period.person) : ''
+      const position = [period.person?.positionTitle, period.person?.teamName].filter(Boolean).join(', ')
+      const facts: DecisionFact[] = []
+      if (period.current)
+        facts.push({ text: interpolate(t.probation.checkpoint, { day: period.current.day }) })
+      if (period.overdue) facts.push({ text: t.probation.overdue, tone: 'warn' })
+      if (period.risk) facts.push({ text: t.probation.risk, tone: 'warn' })
+      return {
+        icon,
+        title: interpolate(t.probation.title, { name, date: dayMonth(period.endsOn) }),
+        detail:
+          [position, period.leader ? interpolate(t.probation.leader, { leader: period.leader.name }) : '']
+            .filter(Boolean)
+            .join(' · ') || null,
+        facts,
+        to: '/probation',
+        action: t.probation.action,
+      }
+    }
+    case 'leadership': {
+      if ('conduct' in decision) {
+        return {
+          icon,
+          title: interpolate(t.leadership.conductTitle, { date: dayMonth(decision.conduct.heldAt) }),
+          detail: t.leadership.conductDetail,
+          facts: [],
+          to: '/leadership',
+          action: t.leadership.conductAction,
+        }
+      }
+      const { leader } = decision.leader
+      return {
+        icon,
+        title: leader.teamName
+          ? interpolate(t.leadership.quietTitle, { team: leader.teamName, days: decision.days })
+          : interpolate(t.leadership.quietTitleNoTeam, { leader: leader.name, days: decision.days }),
+        detail: interpolate(t.leadership.quietDetail, {
+          leader: leader.name,
+          people: plural(decision.people, t.leadership.people),
+        }),
+        facts: [],
+        to: `/leadership/${leader.id}`,
+        action: t.leadership.quietAction,
+      }
+    }
+    case 'climate': {
+      const { survey } = decision
+      return {
+        icon,
+        title: interpolate(t.climate.title, { name: survey.name }),
+        detail: interpolate(t.climate.detail, {
+          opens: dayMonth(survey.opensOn),
+          closes: dayMonth(survey.closesOn),
+        }),
+        facts: [{ text: plural(survey.questionCount, t.climate.questions) }],
+        to: `/climate/surveys/${survey.id}/edit`,
+        action: t.climate.action,
+      }
+    }
+    case 'time_off': {
+      const { card } = decision
+      const facts: DecisionFact[] = [{ text: plural(card.days, t.timeOff.days) }]
+      if (card.check.shortDays.length > 0) facts.push({ text: t.timeOff.short, tone: 'warn' })
+      if (card.cltIssues.length > 0) facts.push({ text: t.timeOff.clt, tone: 'warn' })
+      return {
+        icon,
+        title: interpolate(t.timeOff.title, { name: card.name, kind: t.timeOff.kinds[card.kind] }),
+        detail: interpolate(t.timeOff.detail, {
+          start: dayMonth(card.startDate),
+          end: dayMonth(card.endDate),
+        }),
+        facts,
+        to: '/time-off',
+        action: t.timeOff.action,
+      }
+    }
+    case 'listening': {
+      const { report } = decision
+      return {
+        icon,
+        title: interpolate(t.listening.title, { protocol: report.protocol }),
+        detail:
+          report.status === 'received'
+            ? interpolate(t.listening.received, { date: dayMonth(report.receivedOn) })
+            : t.listening.replied,
+        facts: [{ text: report.identified ? t.listening.identified : t.listening.anonymous }],
+        to: `/listening/reports/${report.id}`,
+        action: t.listening.action,
+      }
+    }
+  }
+}
