@@ -55,6 +55,28 @@
   border-left: 1px solid var(--line-2);
 }
 
+.orq-empty {
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 10px;
+  height: 100%;
+  max-width: 260px;
+  margin: 0 auto;
+  text-align: center;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.orq-empty p {
+  margin: 0;
+}
+
+.orq-empty .e-ai-mark {
+  width: 28px;
+  height: 28px;
+}
+
 .orq-title {
   font-size: 22px;
   font-weight: 600;
