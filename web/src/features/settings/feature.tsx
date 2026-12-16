@@ -1,0 +1,18 @@
+import { Navigate } from 'react-router'
+import type { Feature } from '../../app/feature.js'
+import type { Session } from '../../session/session.js'
+import { SettingsPage } from './settings-page.js'
+import './settings.css'
+
+export const canManageFlows = (session: Session) =>
+  session.roles.some((role) => role === 'people_team' || role === 'admin')
+
+export const feature: Feature = {
+  id: 'settings',
+  routes: [
+    { path: 'settings', element: <Navigate to="/settings/flows" replace /> },
+    { path: 'settings/flows', element: <SettingsPage tab="flows" /> },
+    { path: 'settings/connections', element: <SettingsPage tab="connections" /> },
+  ],
+  nav: [{ slot: 'settings', to: '/settings', visible: canManageFlows }],
+}
