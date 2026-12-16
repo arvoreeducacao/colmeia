@@ -6,8 +6,7 @@ import { fixtureSession } from '../../session/fixture-session.js'
 import { exampleCodingIds } from './api/example-coding.js'
 import { buildExampleData, exampleIds } from './api/example-data.js'
 import { type Application, type CodingAttempt, challengeInputSchema } from './api/schemas.js'
-import { evidenceTabs } from './application-page.js'
-import { ApplicationView } from './application-page.js'
+import { ApplicationView, evidenceTabs } from './application-page.js'
 import { ChallengesView } from './challenges-page.js'
 import {
   attemptTabs,
@@ -21,7 +20,7 @@ import {
   usedMinutes,
   validateChallenge,
 } from './coding.js'
-import { type CodingData, CodingAttemptsView } from './coding-page.js'
+import { CodingAttemptsView, type CodingData } from './coding-page.js'
 import { feature } from './feature.js'
 
 const now = new Date(2026, 11, 15, 15, 0)
@@ -217,7 +216,9 @@ describe('coding on the application page', () => {
 describe('challenges view', () => {
   it('lists each challenge with its size and a way to archive it', () => {
     const html = renderToStaticMarkup(
-      <ChallengesView challenges={data.challenges} onAdd={noop} onArchive={noop} />,
+      <MemoryRouter>
+        <ChallengesView challenges={data.challenges} onAdd={noop} onArchive={noop} />
+      </MemoryRouter>,
     )
     expect(html).toContain('Estoque de livros')
     expect(html).toContain('60 min')
@@ -225,17 +226,24 @@ describe('challenges view', () => {
     expect(html).toContain('4 arquivos iniciais · 3 testes escondidos')
     expect(html).toContain('aria-label="Arquivar o desafio Fila de notas"')
     expect(html).toContain('Novo desafio')
+    expect(html).toContain('href="/assessments/coding/prep"')
   })
 
   it('shows an empty state without challenges', () => {
-    expect(renderToStaticMarkup(<ChallengesView challenges={[]} onAdd={noop} onArchive={noop} />)).toContain(
-      'Nenhum desafio ainda',
-    )
+    expect(
+      renderToStaticMarkup(
+        <MemoryRouter>
+          <ChallengesView challenges={[]} onAdd={noop} onArchive={noop} />
+        </MemoryRouter>,
+      ),
+    ).toContain('Nenhum desafio ainda')
   })
 
   it('opens a form with labelled fields for files and hidden tests', () => {
     const html = renderToStaticMarkup(
-      <ChallengesView challenges={[]} onAdd={noop} onArchive={noop} initialAdding />,
+      <MemoryRouter>
+        <ChallengesView challenges={[]} onAdd={noop} onArchive={noop} initialAdding />
+      </MemoryRouter>,
     )
     expect(html).toMatch(/<label[^>]*>Nome do desafio<\/label><input[^>]*maxLength="200"/)
     expect(html).toContain('Arquivo 1')

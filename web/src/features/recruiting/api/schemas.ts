@@ -697,3 +697,44 @@ export const liveBrowserSchema = z.object({
   image: z.string().min(1),
 })
 export type LiveBrowser = z.infer<typeof liveBrowserSchema>
+
+export const prepLimits = {
+  howWeWork: 20_000,
+  sections: 20,
+  sectionTitle: 160,
+  sectionBody: 20_000,
+  links: 30,
+  linkTitle: 200,
+  url: 2_000,
+  why: 400,
+  minutes: { min: 5, max: 60 },
+  budget: { min: 0.5, max: 10 },
+} as const
+
+export const isHttpUrl = (value: string) => /^https?:\/\/\S+$/i.test(value.trim())
+
+export const prepLinkSchema = z.object({
+  title: z.string(),
+  url: z.string(),
+  why: z.string().default(''),
+})
+export const prepSectionSchema = z.object({
+  title: z.string(),
+  body: z.string().default(''),
+  links: z.array(prepLinkSchema).default([]),
+})
+export const prepPracticeSchema = z.object({
+  enabled: z.boolean().default(false),
+  challengeId: z.string().nullable().default(null),
+  minutes: z.number().default(20),
+  budgetUsd: z.number().default(1),
+})
+export const prepKitSchema = z.object({
+  howWeWork: z.string().default(''),
+  sections: z.array(prepSectionSchema).default([]),
+  practice: prepPracticeSchema.default({ enabled: false, challengeId: null, minutes: 20, budgetUsd: 1 }),
+})
+export type PrepKit = z.infer<typeof prepKitSchema>
+export type PrepSection = z.infer<typeof prepSectionSchema>
+export type PrepLink = z.infer<typeof prepLinkSchema>
+export const prepKitResultSchema = z.object({ kit: prepKitSchema })

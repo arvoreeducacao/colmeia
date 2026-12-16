@@ -1,8 +1,8 @@
 import { ApiError } from '../../../api/fetch-json.js'
 import { fixtureSession } from '../../../session/fixture-session.js'
 import { ChallengeImportError, type RecruitingClient } from './client.js'
+import { buildExamplePrepKit, exampleRecording } from './example-coding.js'
 import { buildExampleData, type ExampleData, examplePeople } from './example-data.js'
-import { exampleRecording } from './example-coding.js'
 import type { ExampleLiveSession } from './example-live.js'
 import {
   type Application,
@@ -23,6 +23,7 @@ import {
   openingRequestMaxLength,
   openingRequestMinLength,
   type PersonRef,
+  prepKitSchema,
   type RequestedOpening,
   type Scenario,
   scenarioInputSchema,
@@ -263,6 +264,7 @@ export function createMockRecruitingClient(
     return clone(next)
   }
 
+  let prepKit = buildExamplePrepKit()
   const checkStarts = new Map<string, number>()
   const settleChecks = () => {
     for (const challenge of data.challenges) {
@@ -632,6 +634,20 @@ export function createMockRecruitingClient(
       )
       if (!found) throw new ApiError(404, `/coding/challenges/${challengeId}`)
       found.status = 'archived'
+    },
+    async getPrepKit() {
+      return clone(prepKit)
+    },
+    async savePrepKit(kit) {
+      const parsed = prepKitSchema.safeParse(kit)
+      if (!parsed.success) throw new ApiError(400, '/coding/prep')
+      const practice = parsed.data.practice
+      if (practice.enabled) {
+        const challenge = data.challenges.find((item) => item.id === practice.challengeId)
+        if (challenge?.status !== 'active') throw new ApiError(422, '/coding/prep')
+      }
+      prepKit = clone(parsed.data)
+      return clone(prepKit)
     },
     async getCodingAttempts(trialId) {
       const found = data.codingAttempts[trialId]
