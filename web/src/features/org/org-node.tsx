@@ -45,23 +45,30 @@ export function AreaNode({
   area,
   query,
   top,
+  picked = false,
   onOpen,
 }: {
   area: ChartArea
   query: string
   top: boolean
+  picked?: boolean
   onOpen?: () => void
 }) {
   const count = plural(area.headcount, text.headcount)
   const leadName = area.lead ? (top ? shortName(area.lead) : area.lead.name) : text.noLead
-  const className = `org-node${onOpen ? ' org-area-card' : ''}${top ? ' org-area' : ''}${matchClass(query, areaMatches(area, query))}`
+  const className = `org-node${onOpen ? ' org-area-card' : ''}${top ? ' org-area' : ''}${picked ? ' is-picked' : ''}${matchClass(query, areaMatches(area, query))}`
   const name = <b title={area.name}>{area.name}</b>
   return (
     <div className={className}>
       {area.lead ? <Avatar name={area.lead.name} /> : <span className="e-ini" aria-hidden="true" />}
       <span className="org-node-text">
         {onOpen ? (
-          <button type="button" className="org-area-open" onClick={onOpen}>
+          <button
+            type="button"
+            className="org-area-open"
+            aria-current={picked ? 'true' : undefined}
+            onClick={onOpen}
+          >
             {name}
           </button>
         ) : (

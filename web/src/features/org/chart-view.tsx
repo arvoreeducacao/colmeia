@@ -37,15 +37,27 @@ async function fitToTop(flow: Pick<ReactFlowInstance, 'fitView' | 'getViewport' 
 
 type ChartContext = {
   query: string
+  picked: string | null
   onToggle: (areaId: string) => void
   onOpen: (areaId: string) => void
 }
 
 const ChartState = createContext<ChartContext>({
   query: '',
+  picked: null,
   onToggle: () => undefined,
   onOpen: () => undefined,
 })
+
+export const clickSlop = 4
+const focusDuration = 300
+const easeOut = (t: number) => 1 - (1 - t) ** 3
+
+function reducedMotion(): boolean {
+  return (
+    typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true
+  )
+}
 
 function Hidden({
   type,
@@ -87,14 +99,20 @@ function TopFlowNode({ data }: NodeProps<ChartNode>) {
 }
 
 function AreaFlowNode({ data }: NodeProps<ChartNode>) {
-  const { query, onToggle, onOpen } = useContext(ChartState)
+  const { query, picked, onToggle, onOpen } = useContext(ChartState)
   if (data.kind !== 'area') return null
   const { area, contents, open, top } = data
   return (
     <div className="org-flow-node">
       <Hidden type="target" position={Position.Top} id="up" />
       <Hidden type="target" position={Position.Left} id="side" offset={{ top: cardHeight / 2 }} />
-      <AreaNode area={area} query={query} top={top} onOpen={() => onOpen(area.id)} />
+      <AreaNode
+        area={area}
+        query={query}
+        top={top}
+        picked={picked === area.id}
+        onOpen={() => onOpen(area.id)}
+      />
       {contents ? (
         <button
           type="button"
@@ -166,7 +184,13 @@ function FocusMatch({ target }: { target: string | null }) {
   const flow = useReactFlow()
   useEffect(() => {
     if (!target) return
-    void flow.fitView({ nodes: [{ id: target }], minZoom: 0.8, maxZoom: 1, duration: 250 })
+    void flow.fitView({
+      nodes: [{ id: target }],
+      minZoom: 0.8,
+      maxZoom: 1,
+      duration: reducedMotion() ? 0 : focusDuration,
+      ease: easeOut,
+    })
   }, [flow, target])
   return null
 }
@@ -185,7 +209,14 @@ function FocusArea({ picked, layout }: { picked: Picked | null; layout: ChartLay
   useEffect(() => {
     if (!picked) return
     const nodes = branchNodeIds(latest.current, picked.areaId).map((id) => ({ id }))
-    void flow.fitView({ nodes, padding: '32px', minZoom: 0.6, maxZoom: 1, duration: 250 })
+    void flow.fitView({
+      nodes,
+      padding: '32px',
+      minZoom: 0.6,
+      maxZoom: 1,
+      duration: reducedMotion() ? 0 : focusDuration,
+      ease: easeOut,
+    })
   }, [flow, picked])
   return null
 }
@@ -210,7 +241,10 @@ export function ChartView({
     },
     [expanded, onToggle],
   )
-  const state = useMemo(() => ({ query, onToggle, onOpen }), [query, onToggle, onOpen])
+  const state = useMemo(
+    () => ({ query, picked: picked?.areaId ?? null, onToggle, onOpen }),
+    [query, picked, onToggle, onOpen],
+  )
   const focus = query.trim() ? (layout.nodes.find((node) => nodeMatches(node, query))?.id ?? null) : null
   return (
     <ChartState.Provider value={state}>
@@ -220,6 +254,8 @@ export function ChartView({
           edges={layout.edges}
           nodeTypes={nodeTypes}
           onInit={(flow) => void fitToTop(flow)}
+          onPaneClick={() => setPicked(null)}
+          paneDragThreshold={clickSlop}
           minZoom={minZoom}
           maxZoom={maxZoom}
           nodesDraggable={false}

@@ -7,7 +7,8 @@ import { renderSignedIn } from '../../app/test-render.js'
 import { fixtureSession } from '../../session/fixture-session.js'
 import { allAreaIds } from './chart-tree.js'
 import { areaNodeId, layoutChart } from './chart-layout.js'
-import { branchNodeIds, ChartView, chartAriaLabels } from './chart-view.js'
+import { branchNodeIds, ChartView, chartAriaLabels, clickSlop } from './chart-view.js'
+import { AreaNode } from './org-node.js'
 import { feature } from './feature.js'
 import { filterBranches } from './list-view.js'
 import { OrgChartContent, orgChartMeta } from './org-chart-page.js'
@@ -131,6 +132,20 @@ describe('org chart page', () => {
       '<button type="button" class="org-area-open"><b title="Tecnologia">Tecnologia</b></button>',
     )
     expect(html).toContain(`<a class="org-lead-link" href="/people/${technology.lead?.id}"`)
+  })
+
+  it('marks the chosen area card without a coloured border', () => {
+    const html = renderToStaticMarkup(
+      <MemoryRouter>
+        <AreaNode area={area('Engenharia')} query="" top={false} picked onOpen={() => undefined} />
+      </MemoryRouter>,
+    )
+    expect(html).toContain('class="org-node org-area-card is-picked"')
+    expect(html).toContain('aria-current="true"')
+  })
+
+  it('treats a pointer that moved 4 px or more as a drag, not a click', () => {
+    expect(clickSlop).toBe(4)
   })
 
   it('focuses an area with the people and areas right under it', () => {
