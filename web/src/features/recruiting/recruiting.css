@@ -1411,7 +1411,7 @@
 .rc-box {
   padding: 12px 14px;
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: var(--r-card);
   background: var(--card);
   display: flex;
   flex-direction: column;
@@ -2877,7 +2877,7 @@
   margin: 0;
   padding: 14px;
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: var(--r-card);
 }
 
 .rc-coding-legend {
@@ -2984,7 +2984,7 @@
 .rc-diff-file {
   overflow: hidden;
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: var(--r-card);
   background: var(--card);
 }
 
@@ -3112,7 +3112,7 @@
 .rc-ai-request-tool {
   padding: 1px 6px;
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: var(--r-tag);
   font-size: 11.5px;
   color: var(--ink-2);
 }
@@ -3127,7 +3127,7 @@
 .rc-ai-request-answer {
   margin: 0;
   padding: 8px 10px;
-  border-radius: 8px;
+  border-radius: var(--r-control);
   background: var(--canvas);
   font-size: 13px;
   line-height: 1.5;
@@ -3198,7 +3198,7 @@
   padding: 8px 10px;
   overflow-x: auto;
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: var(--r-control);
   background: var(--card);
   font-family: var(--mono);
   font-size: 12px;
@@ -3486,7 +3486,7 @@
   gap: 4px;
   padding: 12px 14px;
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: var(--r-card);
   background: var(--card);
   min-width: 0;
 }
@@ -3527,12 +3527,6 @@
   color: var(--st-risk);
 }
 
-.e-btn.rc-live-confirm-end {
-  background: var(--st-risk);
-  border-color: var(--st-risk);
-  color: #fff;
-}
-
 .rc-live-hint {
   margin: 0;
   color: var(--ink-2);
@@ -3546,7 +3540,7 @@
   max-width: 560px;
   padding: 14px 16px;
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: var(--r-card);
   background: var(--card);
 }
 
@@ -3615,7 +3609,7 @@
 .rc-live-term {
   display: flex;
   flex-direction: column;
-  border-radius: 12px;
+  border-radius: var(--r-card);
   overflow: hidden;
   background: #14151f;
   border: 1px solid var(--line);
@@ -3662,7 +3656,7 @@
   flex-direction: column;
   margin: 0;
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: var(--r-card);
   overflow: hidden;
   background: var(--card);
 }
@@ -3731,7 +3725,7 @@
 
 .rc-live-pane-bones .sk-bone {
   height: 48px;
-  border-radius: 10px;
+  border-radius: var(--r-control);
 }
 
 .rc-live-badge {
@@ -3771,7 +3765,7 @@
   padding: 0;
   list-style: none;
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: var(--r-card);
   background: var(--card);
 }
 
@@ -3856,7 +3850,7 @@
 .rc-live-list .rc-bone-live-row {
   height: 40px;
   margin: 12px 14px;
-  border-radius: 8px;
+  border-radius: var(--r-control);
 }
 
 .rc-bone-live-title {
@@ -3872,25 +3866,25 @@
 
 .rc-bone-live-stat {
   height: 68px;
-  border-radius: 12px;
+  border-radius: var(--r-card);
 }
 
 .rc-bone-live-action {
   width: 132px;
   height: 34px;
-  border-radius: 8px;
+  border-radius: var(--r-control);
 }
 
 .rc-bone-live-tabs {
   width: 360px;
   max-width: 100%;
   height: 30px;
-  border-radius: 6px;
+  border-radius: var(--r-tag);
 }
 
 .rc-bone-live-term {
   height: 480px;
-  border-radius: 12px;
+  border-radius: var(--r-card);
 }
 
 .rc-bone-live-line {
@@ -4379,6 +4373,7 @@
 
 .rc-import-spin {
   flex: none;
+  color: var(--anil);
   animation: rc-import-spin 1s linear infinite;
 }
 
@@ -4504,7 +4499,7 @@
   flex-direction: column;
   gap: 8px;
   padding: 10px 12px;
-  border-radius: 8px;
+  border-radius: var(--r-control);
   background: var(--canvas);
 }
 

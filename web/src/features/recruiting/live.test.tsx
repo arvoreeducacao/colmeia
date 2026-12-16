@@ -78,6 +78,7 @@ describe('live room helpers', () => {
     const late = { ...tomas.attempt, deadlineAt: '2020-01-01T00:00:00.000Z' }
     expect(liveStatus(late, now)).toBe('warn')
     expect(liveStatus({ ...late, status: 'done' }, now)).toBe('idle')
+    expect(liveStatus({ ...tomas.attempt, status: 'grading' }, now)).toBe('agent')
     const html = room({ ...sessionOf(tomas), attempt: late })
     expect(html).toContain('Tempo esgotado')
     expect(html).not.toContain('>Ao vivo<')
