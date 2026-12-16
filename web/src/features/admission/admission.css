@@ -64,7 +64,7 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  color: var(--ink);
+  color: var(--anil);
   font-weight: 550;
 }
 
@@ -79,7 +79,7 @@
 .ad-swarm i {
   position: absolute;
   border-radius: 50%;
-  background: var(--st-agent);
+  background: var(--anil);
 }
 
 .ad-swarm i:nth-child(1) {
@@ -125,7 +125,7 @@
 
 .ad-closed {
   padding: 10px 12px;
-  border-radius: 10px;
+  border-radius: var(--r-card);
   background: var(--canvas);
   color: var(--ink-2);
 }
@@ -167,7 +167,7 @@
   gap: 10px;
   padding: 10px 12px;
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: var(--r-card);
   background: var(--card);
 }
 
@@ -188,7 +188,7 @@
 
 .ad-done .ad-step-icon {
   background: var(--ink);
-  color: #fff;
+  color: var(--person-ink);
 }
 
 .ad-skipped .ad-step-icon,
@@ -207,8 +207,8 @@
 }
 
 .ad-step.ad-working .ad-step-icon {
-  box-shadow: inset 0 0 0 1.5px var(--st-agent);
-  color: var(--st-agent);
+  box-shadow: inset 0 0 0 1.5px var(--anil);
+  color: var(--anil);
 }
 
 .ad-step-body {
@@ -259,8 +259,8 @@
   flex-direction: column;
   gap: 14px;
   padding: 16px;
-  border: 1px solid #ecd9b0;
-  border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--anil) 25%, var(--line));
+  border-radius: var(--r-card);
   background: var(--card);
 }
 
@@ -369,7 +369,7 @@
   gap: 6px;
   max-width: 520px;
   padding: 10px 12px;
-  border-radius: 10px;
+  border-radius: var(--r-card);
   background: var(--canvas);
 }
 
@@ -435,7 +435,7 @@
   gap: 10px;
   padding: 8px 10px;
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: var(--r-control);
   background: var(--card);
   font-size: 12.5px;
 }
@@ -453,6 +453,11 @@
 
 .ad-meet b {
   font-weight: 550;
+}
+
+.ad-by-ai,
+.ad-meet .ad-meet-moved {
+  color: var(--anil);
 }
 
 .ad-meet small {
