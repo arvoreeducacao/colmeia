@@ -104,7 +104,7 @@ describe('rejections page', () => {
     expect(html).toContain('Nota 5,8 na prova, abaixo de 7.')
     expect(html).toMatch(/<td data-label="Nota" class="e-num">5,8<\/td>/)
     expect(html).toContain('<span class="e-chip e-chip-line">Prova de IA</span>')
-    expect(html).toMatch(/class="rc-actor"><span class="rc-swarm"[\s\S]*?<\/span>IA<\/span>/)
+    expect(html).toMatch(/class="rc-actor"><svg class="e-ai-mark"[\s\S]*?<\/svg>IA<\/span>/)
     expect(html).toContain('Joana Ribeiro')
     expect(html).toContain(
       '<summary><span class="rc-rj-missed">Faltou: Propõe um próximo passo</span> · 2 de 3 critérios atendidos</summary>',

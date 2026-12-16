@@ -1,5 +1,6 @@
 import { CaretRight, Plus, WarningCircle } from '@phosphor-icons/react'
 import { createContext, Fragment, type ReactNode, useContext } from 'react'
+import { AiMark } from '../../ui/ai.js'
 import { Button } from '../../ui/button.js'
 import { EmptyState } from '../../ui/empty-state.js'
 import { HelpTip } from '../../ui/help-tip.js'
@@ -104,13 +105,7 @@ export function ReviewLoading() {
 }
 
 export function AgentMark() {
-  return (
-    <span className="rc-swarm" aria-hidden="true">
-      <i className="rc-dot" />
-      <i className="rc-dot" />
-      <i className="rc-dot" />
-    </span>
-  )
+  return <AiMark />
 }
 
 export function Loading({ shape, rows }: { shape: SkeletonShape; rows?: number }) {

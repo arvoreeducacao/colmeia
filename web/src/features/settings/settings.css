@@ -389,43 +389,6 @@
   color: var(--anil);
 }
 
-.st-swarm {
-  display: inline-block;
-  position: relative;
-  width: 14px;
-  height: 10px;
-  flex: none;
-}
-
-.st-swarm i {
-  position: absolute;
-  border-radius: 50%;
-  background: var(--anil);
-}
-
-.st-swarm i:nth-child(1) {
-  width: 3px;
-  height: 3px;
-  left: 0;
-  top: 6px;
-  opacity: 0.55;
-}
-
-.st-swarm i:nth-child(2) {
-  width: 4px;
-  height: 4px;
-  left: 4px;
-  top: 3px;
-  opacity: 0.8;
-}
-
-.st-swarm i:nth-child(3) {
-  width: 5px;
-  height: 5px;
-  left: 9px;
-  top: 0;
-}
-
 .st-prepares {
   display: flex;
   flex-direction: column;

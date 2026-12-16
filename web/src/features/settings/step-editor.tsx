@@ -1,6 +1,7 @@
 import { PencilSimple, SealCheck, Trash, User } from '@phosphor-icons/react'
 import { useEffect, useId, useState } from 'react'
 import { interpolate } from '../../i18n/format.js'
+import { AiMark } from '../../ui/ai.js'
 import { Button } from '../../ui/button.js'
 import { Checkbox } from '../../ui/checkbox.js'
 import { Input } from '../../ui/input.js'
@@ -15,13 +16,7 @@ const none = 'none'
 export type Action = { key: string; name: string }
 
 export function AgentMark() {
-  return (
-    <span className="st-swarm" aria-hidden="true">
-      <i />
-      <i />
-      <i />
-    </span>
-  )
+  return <AiMark />
 }
 
 function Owner({ owner }: { owner: FlowStep['owner'] }) {

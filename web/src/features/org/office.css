@@ -37,7 +37,7 @@
 }
 
 .office-plan:focus-visible {
-  outline: 2px solid var(--anil);
+  outline: 2px solid var(--person);
   outline-offset: 2px;
 }
 
@@ -86,7 +86,7 @@
 }
 
 .plan-zoom-tools button:focus-visible {
-  outline: 2px solid var(--anil);
+  outline: 2px solid var(--person);
   outline-offset: 1px;
 }
 
@@ -137,12 +137,12 @@
 }
 
 .office-key.is-selected {
-  border: 2px solid var(--anil);
+  border: 2px solid var(--person);
 }
 
 .office-key.is-mine {
-  border-color: var(--anil);
-  background: var(--anil);
+  border-color: var(--person);
+  background: var(--person);
 }
 
 .office-side {
@@ -302,7 +302,7 @@
 
 .plan-room.is-selected .plan-room-box {
   fill: #eef0f8;
-  stroke: var(--anil);
+  stroke: var(--person);
   stroke-width: 5;
 }
 
@@ -400,7 +400,7 @@
 }
 
 .plan-desk.is-selected .plan-desk-box {
-  stroke: var(--anil);
+  stroke: var(--person);
   stroke-width: 2.5;
 }
 
@@ -417,30 +417,30 @@
 .plan-initials {
   font-size: 10px;
   font-weight: 600;
-  fill: var(--anil);
+  fill: var(--person);
 }
 
 .plan-pill rect {
-  fill: var(--anil);
+  fill: var(--person);
 }
 
 .plan-pill text {
   font-size: 11.5px;
   font-weight: 600;
-  fill: var(--anil-ink);
+  fill: var(--person-ink);
 }
 
 .plan-desk.is-mine .plan-desk-box {
-  stroke: var(--anil);
+  stroke: var(--person);
   stroke-width: 1.6;
 }
 
 .plan-desk.is-mine .plan-face {
-  fill: var(--anil);
+  fill: var(--person);
 }
 
 .plan-desk.is-mine .plan-initials {
-  fill: var(--anil-ink);
+  fill: var(--person-ink);
 }
 
 .plan-pick-desk {
@@ -455,7 +455,7 @@
 }
 
 .plan-pick-desk:hover {
-  background: rgb(38 50 107 / 8%);
+  background: rgb(28 29 34 / 8%);
 }
 
 .plan-pick-desk:focus-visible {
@@ -464,7 +464,7 @@
 }
 
 .plan-pick-desk[aria-pressed="true"] {
-  background: rgb(38 50 107 / 6%);
+  background: rgb(28 29 34 / 6%);
 }
 
 .plan-tip {
@@ -574,8 +574,8 @@
 }
 
 .desk-card.is-mine .desk-card-dot {
-  border-color: var(--anil);
-  background: var(--anil);
+  border-color: var(--person);
+  background: var(--person);
 }
 
 .desk-card.is-reserved .desk-card-dot,
@@ -593,7 +593,7 @@
 .desk-card-link {
   font-size: 12.5px;
   font-weight: 550;
-  color: var(--anil);
+  color: var(--person);
 }
 
 .desk-card-link:focus-visible {
@@ -636,7 +636,7 @@
 }
 
 .office-mine-desk svg {
-  color: var(--anil);
+  color: var(--person);
 }
 
 .office-mine-box .office-note {
@@ -700,7 +700,7 @@
 }
 
 .office-free-desk[aria-pressed="true"] {
-  border: 2px solid var(--anil);
+  border: 2px solid var(--person);
   background: #eef0f8;
 }
 
@@ -819,7 +819,7 @@
   }
 
   .office-free-desk[aria-pressed="true"] {
-    border: 2px solid var(--anil);
+    border: 2px solid var(--person);
     background: #eef0f8;
   }
 

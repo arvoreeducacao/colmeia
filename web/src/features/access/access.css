@@ -24,7 +24,7 @@
 }
 
 .ac-nudge-icon {
-  color: var(--st-agent);
+  color: var(--ai);
   font-size: 16px;
 }
 
@@ -61,7 +61,7 @@
 }
 
 .ac-add {
-  color: var(--anil);
+  color: var(--person);
 }
 
 .ac-remove {
