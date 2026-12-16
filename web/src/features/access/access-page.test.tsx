@@ -4,12 +4,15 @@ import { renderSignedIn } from '../../app/test-render.js'
 import { fixtureSession } from '../../session/fixture-session.js'
 import type { Session } from '../../session/session.js'
 import { AccessBoardView } from './access-page.js'
+import { noFilter } from './board-view.js'
 import { boardExample } from './example-data.js'
 import { feature } from './feature.js'
 import { PackageEditor } from './package-editor.js'
 
-const render = (view: 'people' | 'systems', board = boardExample) =>
-  renderToStaticMarkup(<AccessBoardView board={board} view={view} onChanged={() => {}} />)
+const render = (view: 'people' | 'systems', board = boardExample, filter = noFilter) =>
+  renderToStaticMarkup(<AccessBoardView board={board} view={view} filter={filter} onChanged={() => {}} />)
+
+const side = (html: string) => html.slice(html.indexOf('Pacote por cargo'))
 
 describe('access page', () => {
   it('lives in the Gente e DP menu with the view switch in the header', () => {
@@ -18,6 +21,7 @@ describe('access page', () => {
     expect(html).toContain('<h1>Acessos</h1>')
     expect(html).toContain('href="/access"')
     expect(html).toContain('class="on" aria-pressed="true">Por pessoa</button>')
+    expect(html).toContain('placeholder="Buscar pessoa"')
     const employee: Session = { ...fixtureSession, roles: ['employee'] }
     expect(renderSignedIn('/access', employee, [feature])).not.toContain('href="/access"')
   })
@@ -42,13 +46,30 @@ describe('access page', () => {
   it('shows the package of the first position and the view by system', () => {
     const html = render('people')
     expect(html).toContain('Pacote por cargo')
-    expect(html).toContain('aria-pressed="true">Atendimento</button>')
+    expect(side(html)).toContain('class="e-select-value">Atendimento</span>')
     expect(html).toContain('painéis de atendimento')
     const systems = render('systems')
     expect(systems).toContain('3 pessoas têm')
     expect(systems).toContain('<b>Vão ganhar</b> Otto Brandão')
     expect(systems).toContain('<b>Sobrando</b> Tomás Ribas')
     expect(systems).not.toContain('ac-matrix')
+  })
+
+  it('filters the matrix by position and status, counts and offers to clear', () => {
+    const html = render('people')
+    expect(html).toContain('class="e-select-value">Todos os cargos</span>')
+    expect(html).toContain('class="e-select-value">Todas as pessoas</span>')
+    expect(html).toContain('Com acesso a mudar (3)')
+    expect(html).toContain('6 pessoas</span>')
+    expect(html).not.toContain('Limpar filtros')
+    const changing = render('people', boardExample, { ...noFilter, changing: true })
+    expect(changing).toContain('Limpar filtros')
+    expect(changing).toContain('3 pessoas</span>')
+    expect(changing).toContain('3 pessoas encontradas')
+    expect(changing).not.toContain('<b>Lia Fontes</b>')
+    const nobody = render('people', boardExample, { ...noFilter, query: 'zz' })
+    expect(nobody).toContain('Ninguém com esses filtros.')
+    expect(nobody).not.toContain('ac-matrix')
   })
 
   it('hides the suggestion when nothing is left over and explains empty packages', () => {
@@ -69,7 +90,7 @@ describe('access page', () => {
   it('offers to edit the package and lists positions without one after the others', () => {
     const html = render('people')
     expect(html).toContain('Editar pacote')
-    expect(html.indexOf('>SDR</button>')).toBeLessThan(html.indexOf('>Design</button>'))
+    expect(side(html).indexOf('>SDR</span>')).toBeLessThan(side(html).indexOf('>Design</span>'))
   })
 
   it('adds a system from the view by system', () => {
