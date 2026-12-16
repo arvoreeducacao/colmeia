@@ -8,7 +8,7 @@ import { pageTitle } from '../../shell/page-header.js'
 import { AiMark, AiTag, AiWork, prefersReducedMotion, StreamText } from '../../ui/ai.js'
 import { Button, ButtonLink } from '../../ui/button.js'
 import { Composer } from '../../ui/composer.js'
-import type { IntakeAnswer } from './api/client.js'
+import type { DraftListener, IntakeAnswer } from './api/client.js'
 import {
   type IntakeQuestion,
   type OpeningDraft,
@@ -78,15 +78,23 @@ export function draftSteps(opening: RequestedOpening): string[] {
   ].filter((step): step is string => step !== null)
 }
 
-const draftLabels = new Set(
-  [text.draft.workplace, text.draft.contract, text.draft.pay, text.draft.role, text.draft.team].map((label) =>
-    label.toLowerCase(),
-  ),
-)
+const draftLabels: [string, keyof OpeningDraft][] = [
+  [text.draft.workplace, 'workplace'],
+  [text.draft.contract, 'contract'],
+  [text.draft.pay, 'pay'],
+  [text.draft.role, 'title'],
+  [text.draft.team, 'teamName'],
+]
 
-export function extraQuestions(opening: RequestedOpening): IntakeQuestion[] {
-  if (!opening.draft) return opening.questions
-  return opening.questions.filter((question) => !draftLabels.has((question.field ?? '').toLowerCase()))
+export function extraQuestions(
+  opening: RequestedOpening,
+  pieces: Partial<OpeningDraft> = {},
+): IntakeQuestion[] {
+  const draft: Partial<OpeningDraft> = opening.draft ?? pieces
+  const covered = new Set(
+    draftLabels.filter(([, field]) => draft[field] !== undefined).map(([label]) => label.toLowerCase()),
+  )
+  return opening.questions.filter((question) => !covered.has((question.field ?? '').toLowerCase()))
 }
 
 type Work = {
@@ -98,31 +106,6 @@ type Work = {
 }
 
 type Phase = 'compose' | 'reading' | 'asking' | 'answering' | 'drafting' | 'revealing' | 'ready'
-
-const revealGap = 300
-
-function useReveal(total: number, active: boolean): number {
-  const [shown, setShown] = useState(0)
-  useEffect(() => {
-    if (!active) {
-      setShown(0)
-      return
-    }
-    if (prefersReducedMotion()) {
-      setShown(total)
-      return
-    }
-    setShown(0)
-    let count = 0
-    const id = setInterval(() => {
-      count += 1
-      setShown(count)
-      if (count >= total) clearInterval(id)
-    }, revealGap)
-    return () => clearInterval(id)
-  }, [total, active])
-  return shown
-}
 
 function Missing({ asking }: { asking: boolean }) {
   return <span className={`orq-missing${asking ? ' is-asking' : ''}`}>{text.draft.missing}</span>
@@ -153,7 +136,7 @@ export function DraftCard({
   asking,
   preview,
   flashed,
-  revealed,
+  pieces = {},
   sent,
   onAboutDone,
 }: {
@@ -161,22 +144,25 @@ export function DraftCard({
   asking: string | null
   preview: { questionId: string; value: string } | null
   flashed: string | null
-  revealed: number
   sent: boolean
   onAboutDone?: () => void
 }) {
-  const draft = opening?.draft ?? null
-  const draftRows = draft
-    ? [
-        { key: 'workplace', label: text.draft.workplace, value: workplaceOf(draft.workplace) },
-        ...(draft.contract
-          ? [{ key: 'contract', label: text.draft.contract, value: text.contract[draft.contract] }]
-          : []),
-        { key: 'pay', label: text.draft.pay, value: draft.pay ? formatPay(draft.pay) : text.draft.payOpen },
-      ]
-    : []
-  const aboutShown = draft !== null && revealed > draftRows.length
-  const complete = draft !== null && revealed > draftRows.length
+  const draft: Partial<OpeningDraft> = opening?.draft ?? pieces
+  const title = draft.title ?? opening?.title ?? null
+  const teamName = draft.teamName !== undefined ? draft.teamName : (opening?.teamName ?? null)
+  const known = opening !== null || draft.title !== undefined
+  const draftRows = [
+    ...(draft.workplace
+      ? [{ key: 'workplace', label: text.draft.workplace, value: workplaceOf(draft.workplace) }]
+      : []),
+    ...(draft.contract
+      ? [{ key: 'contract', label: text.draft.contract, value: text.contract[draft.contract] }]
+      : []),
+    ...(draft.pay !== undefined
+      ? [{ key: 'pay', label: text.draft.pay, value: draft.pay ? formatPay(draft.pay) : text.draft.payOpen }]
+      : []),
+  ]
+  const complete = Boolean(opening?.draft)
   return (
     <article
       className={`orq-draft e-ai-draft e-rise${sent ? ' is-owned' : ''}`}
@@ -189,8 +175,10 @@ export function DraftCard({
           {sent ? text.draft.sent : complete ? text.draft.complete : text.draft.label}
         </p>
         <h2 className="orq-draft-title">
-          {opening ? (
-            <span className="e-enter">{opening.title}</span>
+          {title ? (
+            <span key={title} className="e-enter">
+              {title}
+            </span>
           ) : (
             <i className="sk-bone orq-bone-title" />
           )}
@@ -204,25 +192,33 @@ export function DraftCard({
         </p>
       </header>
       <dl className="orq-rows">
-        <Row label={text.draft.role} source={opening ? text.draft.fromRequest : null}>
-          {opening ? <span className="e-enter">{opening.title}</span> : <i className="sk-bone orq-bone" />}
+        <Row label={text.draft.role} source={title ? text.draft.fromRequest : null}>
+          {title ? (
+            <span key={title} className="e-enter">
+              {title}
+            </span>
+          ) : (
+            <i className="sk-bone orq-bone" />
+          )}
         </Row>
-        <Row label={text.draft.team} source={opening?.teamName ? text.draft.fromRequest : null}>
-          {!opening ? (
+        <Row label={text.draft.team} source={teamName ? text.draft.fromRequest : null}>
+          {!known ? (
             <i className="sk-bone orq-bone-short" />
-          ) : opening.teamName ? (
-            <span className="e-enter">{opening.teamName}</span>
+          ) : teamName ? (
+            <span key={teamName} className="e-enter">
+              {teamName}
+            </span>
           ) : (
             <Missing asking={false} />
           )}
         </Row>
-        {draftRows.slice(0, revealed).map((row) => (
+        {draftRows.map((row) => (
           <Row key={row.key} label={row.label} className="e-enter">
             {row.value}
           </Row>
         ))}
         {opening
-          ? extraQuestions(opening).map((question) => {
+          ? extraQuestions(opening, pieces).map((question) => {
               const answer = answerOf(opening, question.id)
               const showing = preview?.questionId === question.id ? preview.value : null
               const classes = [
@@ -267,10 +263,12 @@ export function DraftCard({
           )}
         </Row>
       </dl>
-      {draft ? (
-        <section className="orq-about">
+      {draft.summary ? (
+        <section className="orq-about e-enter">
           <h3 className="orq-key">{text.draft.about}</h3>
-          <p>{aboutShown ? <StreamText text={draft.summary} onDone={onAboutDone} /> : null}</p>
+          <p>
+            <StreamText text={draft.summary} onDone={onAboutDone} />
+          </p>
         </section>
       ) : null}
       <footer className="orq-draft-foot">
@@ -436,8 +434,9 @@ export function OpeningRequestPage() {
   const [preview, setPreview] = useState<{ questionId: string; value: string } | null>(null)
   const [flashed, setFlashed] = useState<string | null>(null)
   const [toast, setToast] = useState(false)
-  const rows = opening?.draft ? (opening.draft.contract ? 3 : 2) : 0
-  const revealed = useReveal(rows + 1, phase === 'revealing' || phase === 'ready')
+  const [pieces, setPieces] = useState<Partial<OpeningDraft>>({})
+  const [aboutDone, setAboutDone] = useState(false)
+  const onDraft: DraftListener = (piece) => setPieces((before) => ({ ...before, [piece.field]: piece.value }))
   const pending = opening ? openQuestions(opening) : []
   const current = phase === 'asking' || phase === 'answering' ? (pending[0] ?? null) : null
   const total = opening?.questions.length ?? 0
@@ -445,6 +444,12 @@ export function OpeningRequestPage() {
   useEffect(() => {
     document.title = pageTitle(text.title)
   }, [])
+
+  useEffect(() => {
+    if (phase !== 'revealing' || !aboutDone || !opening?.draft) return
+    setPhase('ready')
+    setToast(true)
+  }, [phase, aboutDone, opening])
 
   useEffect(() => {
     if (!toast) return
@@ -479,7 +484,7 @@ export function OpeningRequestPage() {
     setFailure(null)
     setPhase('reading')
     startWork(text.work.reading, text.work.read, [])
-    client.requestOpening(value.trim()).then(
+    client.requestOpening(value.trim(), onDraft).then(
       (next) => {
         finishWork(next.draft ? [...readSteps(next), ...draftSteps(next)] : readSteps(next))
         setOpening(next)
@@ -505,7 +510,7 @@ export function OpeningRequestPage() {
       setOpening(local)
       setFlashed(question.id)
       if (last) startWork(text.work.drafting, text.work.drafted, work?.steps ?? [])
-      client.answerIntake(opening.id, payload).then(landed, (error: unknown) => {
+      client.answerIntake(opening.id, payload, onDraft).then(landed, (error: unknown) => {
         setOpening(opening)
         setPhase('asking')
         setFailure(failureOf(error))
@@ -520,6 +525,8 @@ export function OpeningRequestPage() {
     setFailure(null)
     setPreview(null)
     setFlashed(null)
+    setPieces({})
+    setAboutDone(false)
     setPhase('compose')
   }
 
@@ -587,12 +594,9 @@ export function OpeningRequestPage() {
               asking={current?.id ?? null}
               preview={preview}
               flashed={flashed}
-              revealed={revealed}
+              pieces={pieces}
               sent={phase === 'ready'}
-              onAboutDone={() => {
-                setPhase('ready')
-                setToast(true)
-              }}
+              onAboutDone={() => setAboutDone(true)}
             />
           ) : (
             <div className="orq-empty">

@@ -179,3 +179,78 @@ describe.skipIf(!testDatabaseUrl)('openings from a request', () => {
     expect(rows.map((r) => r.error)).toEqual(['gateway down'])
   })
 })
+
+describe.skipIf(!testDatabaseUrl)('opening draft as a stream', () => {
+  let h: Harness
+
+  beforeAll(async () => {
+    h = await createHarness()
+  }, 30_000)
+
+  afterAll(async () => {
+    await h.close()
+  })
+
+  async function streamed(as: string, path: string, body: unknown) {
+    const response = await h.app.request(`/api/recruiting${path}`, {
+      method: 'POST',
+      headers: { cookie: h.cookie(as), 'content-type': 'application/json', accept: 'text/event-stream' },
+      body: JSON.stringify(body),
+    })
+    const text = await response.text()
+    const events = text
+      .split('\n\n')
+      .filter((block) => block.trim())
+      .map((block) => {
+        const event = /^event: (.+)$/m.exec(block)?.[1] ?? ''
+        const data = /^data: (.+)$/m.exec(block)?.[1] ?? 'null'
+        return { event, data: JSON.parse(data) }
+      })
+    return { status: response.status, type: response.headers.get('content-type'), events }
+  }
+
+  it('sends each draft field as soon as the AI writes it, then the whole opening', async () => {
+    const asked = await streamed(people.manager, '/requests', { text: 'Mais um SDR júnior, em janeiro.' })
+    expect(asked.status).toBe(200)
+    expect(asked.type).toContain('text/event-stream')
+    expect(asked.events.map((e) => e.event)).toEqual(['draft', 'draft', 'opening'])
+    expect(asked.events[0]?.data).toEqual({ field: 'title', value: 'SDR Júnior' })
+    const id = asked.events.at(-1)?.data.opening.id
+    const answered = await streamed(people.manager, `/openings/${id}/answers`, {
+      answers: [{ questionId: 'onsite', answer: '3 dias' }],
+    })
+    const fields = answered.events.filter((e) => e.event === 'draft').map((e) => e.data.field)
+    expect(fields).toEqual(['title', 'teamName', 'headcount', 'workplace', 'contract', 'pay', 'summary'])
+    expect(answered.events.at(-1)).toMatchObject({
+      event: 'opening',
+      data: { opening: { status: 'awaiting_approval', draft: { pay: { min: 2000 } } } },
+    })
+  })
+
+  it('keeps the whole answer for callers that do not ask for a stream', async () => {
+    const response = await h.call(people.manager, 'POST', '/requests', { text: 'Outro SDR júnior' })
+    expect(response.status).toBe(201)
+    expect(response.body.opening.status).toBe('intake')
+  })
+
+  it('ends the stream with the failure when the AI is down', async () => {
+    h.gateway.answer('recruiting.opening_intake', () => {
+      throw new ModelGatewayError('refused', 'gateway down')
+    })
+    const failed = await streamed(people.manager, '/requests', { text: 'Mais um SDR' })
+    expect(failed.events).toEqual([{ event: 'failure', data: { status: 503, error: 'agent_unavailable' } }])
+  })
+
+  it('answers wrong input before the stream starts', async () => {
+    const response = await h.app.request('/api/recruiting/requests', {
+      method: 'POST',
+      headers: {
+        cookie: h.cookie(people.manager),
+        'content-type': 'application/json',
+        accept: 'text/event-stream',
+      },
+      body: JSON.stringify({ text: '' }),
+    })
+    expect(response.status).toBe(400)
+  })
+})

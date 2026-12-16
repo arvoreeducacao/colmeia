@@ -112,6 +112,30 @@ describe('model gateway', () => {
     await expect(run()).rejects.toThrow('test.voice: the model said nothing (max_tokens)')
   })
 
+  it('hands over each finished field while the structured answer is written', async () => {
+    const { fetcher, bodies } = streamFetch(['{"verdict": "y', 'es", "reas', 'ons": ["fits"]}'])
+    const gateway = createModelGateway(config, { fetch: fetcher })
+    const seen: [string, unknown][] = []
+    const answer = await gateway.generateEntries?.(
+      { feature: 'test.entries', system: 's', prompt: 'p', schema },
+      (key, value) => seen.push([key, value]),
+    )
+    expect(answer).toEqual({ verdict: 'yes', reasons: ['fits'] })
+    expect(seen).toEqual([
+      ['verdict', 'yes'],
+      ['reasons', ['fits']],
+    ])
+    expect(bodies[0]).toMatchObject({ stream: true, output_config: { format: { type: 'json_schema' } } })
+  })
+
+  it('fails the streamed structured answer like the whole one', async () => {
+    const { fetcher } = streamFetch(['{"verdict": "maybe"}'])
+    const gateway = createModelGateway(config, { fetch: fetcher })
+    await expect(
+      gateway.generateEntries?.({ feature: 'f', system: 's', prompt: 'p', schema }, () => {}),
+    ).rejects.toMatchObject({ code: 'invalid_output' })
+  })
+
   it('sends the prompt with a JSON schema and returns the validated answer', async () => {
     const { fetcher, requests } = messagesFetch(JSON.stringify({ verdict: 'yes', reasons: ['fits'] }))
     const gateway = createModelGateway(config, { fetch: fetcher })
@@ -217,5 +241,15 @@ describe('fake gateway', () => {
       'no fake answer',
     )
     expect(fake.calls.map((call) => call.feature)).toEqual(['a', 'b', 'c'])
+  })
+
+  it('hands over the fields of the answer one by one', async () => {
+    const fake = createFakeGateway({ a: { verdict: 'yes', reasons: ['x'] } })
+    const seen: string[] = []
+    const answer = await fake.generateEntries?.({ feature: 'a', system: 's', prompt: 'p', schema }, (key) =>
+      seen.push(key),
+    )
+    expect(answer).toEqual({ verdict: 'yes', reasons: ['x'] })
+    expect(seen).toEqual(['verdict', 'reasons'])
   })
 })

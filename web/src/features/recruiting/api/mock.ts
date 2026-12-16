@@ -1,6 +1,14 @@
 import { ApiError } from '../../../api/fetch-json.js'
 import { fixtureSession } from '../../../session/fixture-session.js'
-import { ChallengeImportError, type IntakeAnswer, type RecruitingClient } from './client.js'
+import {
+  ChallengeImportError,
+  type DraftField,
+  type DraftListener,
+  type DraftPiece,
+  draftFields,
+  type IntakeAnswer,
+  type RecruitingClient,
+} from './client.js'
 import { buildExamplePrepKit, exampleRecording } from './example-coding.js'
 import { buildExampleData, type ExampleData, examplePeople } from './example-data.js'
 import type { ExampleLiveSession } from './example-live.js'
@@ -236,8 +244,15 @@ export function createMockRecruitingClient(
   } = {},
 ): MockRecruitingClient {
   const thinking = options.thinkingMs ?? 0
-  const think = () =>
-    thinking > 0 ? new Promise((resolve) => setTimeout(resolve, thinking)) : Promise.resolve()
+  const wait = (share: number) =>
+    thinking > 0 ? new Promise((resolve) => setTimeout(resolve, thinking * share)) : Promise.resolve()
+  const think = () => wait(1)
+  const writeDraft = async (draft: OpeningDraft, fields: readonly DraftField[], onDraft?: DraftListener) => {
+    for (const field of fields) {
+      await wait(0.12)
+      onDraft?.({ field, value: draft[field] } as DraftPiece)
+    }
+  }
   const mailboxStore = options.mailbox ?? sessionMailboxStore()
   const now = options.now ?? (() => new Date())
   const data = clone(options.data ?? buildExampleData(now()))
@@ -459,14 +474,24 @@ export function createMockRecruitingClient(
         openings,
       })
     },
-    async requestOpening(text) {
+    async requestOpening(text, onDraft) {
       const requested = requestOpening(text)
-      await think()
+      await wait(0.5)
+      await writeDraft(
+        { ...exampleRequestedOpening.draft, title: requested.title, teamName: requested.teamName },
+        ['title', 'teamName'],
+        onDraft,
+      )
+      await wait(0.3)
       return requested
     },
-    async answerIntake(openingId, answers) {
+    async answerIntake(openingId, answers, onDraft) {
       const answered = answerIntake(openingId, answers)
-      if (answered.draft) await think()
+      if (answered.draft) {
+        await wait(0.35)
+        await writeDraft(answered.draft, draftFields, onDraft)
+        await wait(0.2)
+      }
       return answered
     },
     async getOpening(openingId) {
