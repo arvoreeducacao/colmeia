@@ -1,0 +1,20 @@
+import { Ear, FlowArrow } from '@phosphor-icons/react'
+import { NavLink } from 'react-router'
+import { messages } from './messages.js'
+
+const tabClass = ({ isActive }: { isActive: boolean }) => (isActive ? 'on' : undefined)
+
+export function SettingsTabs() {
+  return (
+    <nav className="sg-tabs" aria-label={messages.tabs.label}>
+      <NavLink to="/settings/flows" className={tabClass}>
+        <FlowArrow aria-hidden="true" />
+        {messages.tabs.flows}
+      </NavLink>
+      <NavLink to="/settings/listening" className={tabClass}>
+        <Ear aria-hidden="true" />
+        {messages.tabs.listening}
+      </NavLink>
+    </nav>
+  )
+}

@@ -4,16 +4,22 @@ import { describe, expect, it } from 'vitest'
 import { renderSignedIn } from '../../app/test-render.js'
 import { fixtureSession } from '../../session/fixture-session.js'
 import type { Session } from '../../session/session.js'
+import { feature as settingsFeature } from '../settings/feature.js'
 import {
+  addRecipient,
   ListeningRequestError,
+  type Recipients,
+  recipientsSchema,
+  removeRecipient,
   replyToReport,
   reportDetailSchema,
   reportSummarySchema,
   setReportStatus,
 } from './api.js'
-import { exampleReport, exampleReportRows, exampleReports } from './example-data.js'
+import { exampleRecipientList, exampleReport, exampleReportRows, exampleReports } from './example-data.js'
 import { feature } from './feature.js'
 import { ReportsTable } from './inbox-page.js'
+import { type Candidate, candidatesFor, RecipientsBody, recipientSince } from './recipients-page.js'
 import { detailSituation, groupOpenings, ReportBody } from './report-page.js'
 import { countByFilter, daysSince, filterReports, needsAnswer, situationOf, sortReports } from './view.js'
 
@@ -186,5 +192,90 @@ describe('listening report page', () => {
     const refusal = replyToReport('x', 'oi', answer(403, { error: 'forbidden' }))
     await expect(refusal).rejects.toBeInstanceOf(ListeningRequestError)
     await expect(refusal).rejects.toMatchObject({ status: 403, code: 'forbidden' })
+  })
+})
+
+const recipientsHtml = (list: Recipients, candidates: readonly Candidate[] = []) =>
+  renderToStaticMarkup(<RecipientsBody list={list} candidates={candidates} onSaved={() => {}} />)
+
+describe('listening recipients', () => {
+  it('parses the example list with the contract schema', () => {
+    const list = exampleRecipientList()
+    expect(recipientsSchema.parse(list)).toEqual(list)
+  })
+
+  it('adds the tab to the settings of the people team and loads in the shape of the list', () => {
+    const html = renderSignedIn('/settings/listening', session(['employee', 'people_team']), [
+      feature,
+      settingsFeature,
+    ])
+    expect(html).toContain('Configurações')
+    expect(html).toContain('href="/settings/flows"')
+    expect(html).toContain('href="/settings/listening"')
+    expect(html).toContain('sk-table-wrap')
+    const flows = renderSignedIn('/settings/flows', session(['employee', 'people_team']), [
+      feature,
+      settingsFeature,
+    ])
+    expect(flows).toContain('href="/settings/listening"')
+  })
+
+  it('dates each recipient from the last time they entered the list', () => {
+    const list = exampleRecipientList()
+    const [marta, cecilia] = list.recipients
+    expect(recipientSince(list.changes, marta?.id as string)).toBe('2026-11-20T11:55:00.000Z')
+    expect(recipientSince(list.changes, cecilia?.id as string)).toBe('2026-12-03T14:10:00.000Z')
+    expect(recipientSince(list.changes, 'someone-else')).toBeNull()
+  })
+
+  it('offers only people outside the list, in alphabetical order, with their team', () => {
+    const [marta] = exampleRecipientList().recipients
+    const people: Candidate[] = [
+      { id: 'p-2', name: 'Úrsula Prado', teamName: null },
+      { id: marta?.id as string, name: marta?.name as string, teamName: 'Gente' },
+      { id: 'p-1', name: 'Álvaro Lins', teamName: 'Produto' },
+    ]
+    expect(candidatesFor(people, [marta ?? null, null])).toEqual([
+      { value: 'p-1', label: 'Álvaro Lins · Produto' },
+      { value: 'p-2', label: 'Úrsula Prado' },
+    ])
+  })
+
+  it('lets the people team add and remove, and shows the history of changes', () => {
+    const html = recipientsHtml(exampleRecipientList())
+    expect(html).toContain('Quem recebe os relatos')
+    expect(html).toContain('Marta Quintela')
+    expect(html).toContain('20 de novembro de 2026')
+    expect(html).toContain('Adicionar')
+    expect(html).toContain('aria-label="Tirar Cecília Moura da lista"')
+    expect(html).toContain('Saiu da lista')
+    expect(html).toContain('Glória Sampaio')
+  })
+
+  it('shows the list without changes to a recipient outside the people team', () => {
+    const html = recipientsHtml({ ...exampleRecipientList(), canManage: false })
+    expect(html).toContain('Só o time de Gente e quem administra a Colmeia mudam esta lista.')
+    expect(html).not.toContain('Adicionar')
+    expect(html).not.toContain('Tirar')
+  })
+
+  it('warns that an empty list closes the channel', () => {
+    const html = recipientsHtml({ recipients: [], changes: [], canManage: true })
+    expect(html).toContain('Ninguém recebe os relatos ainda')
+    expect(html).toContain('Nenhuma mudança ainda.')
+  })
+
+  it('puts and deletes the person on the contract routes and reads the list back', async () => {
+    calls = []
+    const list = exampleRecipientList()
+    await addRecipient('p 1', answer(200, list))
+    await removeRecipient('p-2', answer(200, list))
+    expect(calls.map((call) => [call.path, call.init?.method])).toEqual([
+      ['/api/listening/recipients/p%201', 'PUT'],
+      ['/api/listening/recipients/p-2', 'DELETE'],
+    ])
+    await expect(addRecipient('gone', answer(404, { error: 'not_found' }))).rejects.toMatchObject({
+      status: 404,
+    })
   })
 })

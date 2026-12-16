@@ -1,6 +1,6 @@
 export const messages = {
   title: 'Configurações',
-  tabs: { label: 'Partes das configurações', flows: 'Modelos de fluxo' },
+  tabs: { label: 'Partes das configurações', flows: 'Modelos de fluxo', listening: 'Canal de escuta' },
   loading: 'Carregando os modelos',
   failure: {
     title: 'Não conseguimos carregar os modelos de fluxo.',

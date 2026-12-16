@@ -1,6 +1,6 @@
-import { FlowArrow, Plus } from '@phosphor-icons/react'
+import { Plus } from '@phosphor-icons/react'
 import { type FormEvent, useId, useState } from 'react'
-import { NavLink, useSearchParams } from 'react-router'
+import { useSearchParams } from 'react-router'
 import { plural } from '../../i18n/format.js'
 import { PageHeader } from '../../shell/page-header.js'
 import { Button } from '../../ui/button.js'
@@ -17,6 +17,7 @@ import {
 } from './api.js'
 import { messages } from './messages.js'
 import { FlowTemplatesLoading } from './settings-loading.js'
+import { SettingsTabs } from './settings-tabs.js'
 import { TemplateEditor } from './template-editor.js'
 
 function NewTemplateForm({
@@ -200,12 +201,7 @@ export function SettingsPage() {
   return (
     <>
       <PageHeader title={messages.title} />
-      <nav className="sg-tabs" aria-label={messages.tabs.label}>
-        <NavLink to="/settings/flows" className={({ isActive }) => (isActive ? 'on' : undefined)}>
-          <FlowArrow aria-hidden="true" />
-          {messages.tabs.flows}
-        </NavLink>
-      </nav>
+      <SettingsTabs />
       <FlowTemplates />
     </>
   )
