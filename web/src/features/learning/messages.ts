@@ -257,7 +257,7 @@ export const messages = {
     loadError: 'Não conseguimos abrir o certificado.',
     print: 'Imprimir ou salvar em PDF',
     back: 'Voltar',
-    brand: 'Enxame',
+    brand: 'Colmeia',
     kicker: 'Certificado de conclusão',
     label: 'Certificado de conclusão de {name}',
     text: 'concluiu a trilha {track}, com {units}:',

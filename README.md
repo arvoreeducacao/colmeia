@@ -1,8 +1,8 @@
-# Enxame
+# Colmeia
 
 Open people operations for teams that work with AI agents. Someone asks for an outcome, such as a new hire who starts in January, and agents run the steps: they write the opening, screen candidates, schedule interviews and prepare the admission. People approve at the points the people team chooses.
 
-Enxame also reads the work that already happens. Leadership signals come from meeting recorders and chat, measured against rubrics the people team writes, instead of forms that nobody fills.
+Colmeia also reads the work that already happens. Leadership signals come from meeting recorders and chat, measured against rubrics the people team writes, instead of forms that nobody fills.
 
 ## Status
 

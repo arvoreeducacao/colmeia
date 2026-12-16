@@ -75,7 +75,7 @@ describe.skipIf(!testDatabaseUrl)('performance reviews', () => {
     const response = await app.request(path, {
       method,
       headers: {
-        cookie: `enxame_session=${(await sessions.create(as)).token}`,
+        cookie: `colmeia_session=${(await sessions.create(as)).token}`,
         'content-type': 'application/json',
       },
       body: body === undefined ? undefined : JSON.stringify(body),
@@ -275,7 +275,7 @@ describe.skipIf(!testDatabaseUrl)('performance reviews', () => {
     expect(toMarcos).toEqual([
       {
         userId: 'U-marcos@example.com',
-        text: `Oi, Marcos! Os rascunhos da Avaliação anual 2026 do seu time estão prontos (1 pessoa). Revise, ajuste e assine até 15/1: <${config.baseUrl}/reviews/cycles/${cycleId}|abrir no Enxame>.`,
+        text: `Oi, Marcos! Os rascunhos da Avaliação anual 2026 do seu time estão prontos (1 pessoa). Revise, ajuste e assine até 15/1: <${config.baseUrl}/reviews/cycles/${cycleId}|abrir na Colmeia>.`,
       },
     ])
     await reviews.performance.tick()

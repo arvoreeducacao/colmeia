@@ -1,5 +1,6 @@
-const FORWARDED_LABEL = 'enxame/glassdoor-forwarded'
-const SEARCH = 'from:(glassdoor.com) newer_than:7d -label:enxame-glassdoor-forwarded'
+const FORWARDED_LABEL = 'colmeia/glassdoor-forwarded'
+const SEARCH = 'from:(glassdoor.com) newer_than:7d -label:colmeia-glassdoor-forwarded'
+const PROPERTY_PREFIXES = ['COLMEIA', 'ENXAME']
 const DONE_CODES = [202, 400]
 
 function forwardMessage(url, token, message) {
@@ -24,9 +25,11 @@ function forwardMessage(url, token, message) {
 // biome-ignore lint/correctness/noUnusedVariables: Apps Script runs it from the trigger
 function forwardGlassdoorAlerts() {
   const properties = PropertiesService.getScriptProperties()
-  const url = properties.getProperty('ENXAME_REVIEW_INBOUND_URL')
-  const token = properties.getProperty('ENXAME_REVIEW_INBOUND_TOKEN')
-  if (!url || !token) throw new Error('set ENXAME_REVIEW_INBOUND_URL and ENXAME_REVIEW_INBOUND_TOKEN')
+  const property = (name) =>
+    PROPERTY_PREFIXES.map((prefix) => properties.getProperty(`${prefix}_${name}`)).find(Boolean) || null
+  const url = property('REVIEW_INBOUND_URL')
+  const token = property('REVIEW_INBOUND_TOKEN')
+  if (!url || !token) throw new Error('set COLMEIA_REVIEW_INBOUND_URL and COLMEIA_REVIEW_INBOUND_TOKEN')
   const label = GmailApp.getUserLabelByName(FORWARDED_LABEL) || GmailApp.createLabel(FORWARDED_LABEL)
   let forwarded = 0
   for (const thread of GmailApp.search(SEARCH, 0, 50)) {

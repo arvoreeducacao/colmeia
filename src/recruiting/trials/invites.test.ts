@@ -241,7 +241,7 @@ describe.skipIf(!testDatabaseUrl)('a trial stage without its provider', () => {
     const { events } = (await h.call(people.peopleTeam, 'GET', `/applications/${id}/record`)).body
     expect(events.at(-1)).toMatchObject({
       type: 'trial_failed',
-      summary: 'Ligação simulada não está ligada no Enxame: mova a pessoa candidata à mão.',
+      summary: 'Ligação simulada não está ligada na Colmeia: mova a pessoa candidata à mão.',
     })
   })
 })

@@ -4,12 +4,12 @@ import { deleteCookie, getCookie, setCookie } from 'hono/cookie'
 import type { Config } from '../config.js'
 import type { CoreStore } from '../core/store.js'
 import { googleEnabled, IdTokenError, type Jwk, verifyIdToken } from './google.js'
-import { SESSION_COOKIE } from './middleware.js'
+import { clearSessionCookies, SESSION_COOKIE, sessionToken } from './middleware.js'
 import type { SessionStore } from './sessions.js'
 import { newNonce, sameNonce, signState, verifyState } from './state.js'
 
-const STATE_COOKIE = 'enxame_google_state'
-const RETURN_COOKIE = 'enxame_return_to'
+const STATE_COOKIE = 'colmeia_google_state'
+const RETURN_COOKIE = 'colmeia_return_to'
 
 export function safeReturnPath(value: string | undefined): string | undefined {
   if (!value || value.length > 4000 || !value.startsWith('/') || value.startsWith('//')) return undefined
@@ -140,8 +140,8 @@ export function authRoutes({
   })
 
   app.post('/auth/sign-out', async (c) => {
-    await sessions.revoke(getCookie(c, SESSION_COOKIE))
-    deleteCookie(c, SESSION_COOKIE, { path: '/' })
+    await sessions.revoke(sessionToken(c))
+    clearSessionCookies(c)
     return c.body(null, 204)
   })
 

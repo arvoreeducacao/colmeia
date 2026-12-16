@@ -133,7 +133,7 @@ function setupFromDetail(detail: OpeningDetail): OpeningSetup {
   }
 }
 
-export const mockMailboxKey = 'enxame.mockMailbox'
+export const mockMailboxKey = 'colmeia.mockMailbox'
 const mockMailboxEmail = 'marta.quintela@example.com'
 
 type MailboxStore = { get: () => string | null; set: (value: string | null) => void }

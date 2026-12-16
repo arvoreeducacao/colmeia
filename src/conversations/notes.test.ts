@@ -82,7 +82,7 @@ describe.skipIf(!testDatabaseUrl)('notes from the people team', () => {
       secondPeopleTeam,
       people.admin,
     ]) {
-      cookies.set(id, `enxame_session=${(await sessions.create(id)).token}`)
+      cookies.set(id, `colmeia_session=${(await sessions.create(id)).token}`)
     }
     const conversations = createConversationsModule({
       pool,

@@ -112,7 +112,7 @@ describe('TeamGuide import plan', () => {
     ).toMatchObject({ summary: 'Desligamento', occurredAt: '2023-03-31T12:00:00.000Z' })
   })
 
-  it('matches people already in Enxame by e-mail and keeps what the import does not know', () => {
+  it('matches people already in Colmeia by e-mail and keeps what the import does not know', () => {
     const signedIn: Person = {
       id: '00000000-0000-4000-8000-0000000000aa',
       name: 'Ana',

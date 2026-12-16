@@ -83,10 +83,10 @@ export function createEcsSandbox(config: SandboxConfig, client: Pick<ECSClient, 
           taskDefinition: config.taskDefinition,
           launchType: 'FARGATE',
           count: 1,
-          startedBy: 'enxame-coding',
+          startedBy: 'colmeia-coding',
           tags: [
-            { key: 'enxame:session', value: sessionId },
-            { key: 'enxame:role', value: role },
+            { key: 'colmeia:session', value: sessionId },
+            { key: 'colmeia:role', value: role },
           ],
           networkConfiguration: {
             awsvpcConfiguration: {

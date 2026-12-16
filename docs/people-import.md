@@ -1,6 +1,6 @@
 # People base import
 
-Enxame takes its first people base from the people management suite the company is leaving. The import lives in `src/people-import` and writes only through `CoreStore` (`upsertTeam`, `upsertPosition`, `upsertPerson`, `writeField`, `appendEvent`).
+Colmeia takes its first people base from the people management suite the company is leaving. The import lives in `src/people-import` and writes only through `CoreStore` (`upsertTeam`, `upsertPosition`, `upsertPerson`, `writeField`, `appendEvent`).
 
 ## How to run it
 
@@ -28,7 +28,7 @@ One JSON object. Unknown keys are dropped when it is read, so the file can carry
 
 ## What it writes
 
-| Enxame | From |
+| Colmeia | From |
 |---|---|
 | `Team` | each team, parents first; `leadId` is the team leader |
 | `Position` | position name and the latest level; `track` is `leadership` when a holder leads a team |

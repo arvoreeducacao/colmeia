@@ -1,5 +1,5 @@
 import '@fontsource-variable/instrument-sans'
-import '../../web/src/styles/enxame.css'
+import '../../web/src/styles/colmeia.css'
 import '../../web/src/ui/ui.css'
 import './candidate.css'
 import { StrictMode } from 'react'

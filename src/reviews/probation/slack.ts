@@ -14,13 +14,13 @@ export const probationText = {
   notYours: 'Esta conversa é com outra pessoa.',
   closed: 'Esta conversa da experiência já foi encerrada. Se quiser falar mais, procure o time de Gente.',
   ready: (person: string, day: number, due: string, url: string) =>
-    `A leitura dos ${day} dias de ${person} está pronta, com a seleção lado a lado. Decida até ${shortDate(due)}: <${url}|abrir no Enxame>.`,
+    `A leitura dos ${day} dias de ${person} está pronta, com a seleção lado a lado. Decida até ${shortDate(due)}: <${url}|abrir na Colmeia>.`,
   risk: (person: string, day: number, leader: string, url: string) =>
-    `A leitura dos ${day} dias de ${person} aponta risco. Combine o próximo passo com ${leader}: <${url}|abrir no Enxame>.`,
+    `A leitura dos ${day} dias de ${person} aponta risco. Combine o próximo passo com ${leader}: <${url}|abrir na Colmeia>.`,
   overdue: (person: string, day: number, due: string, leader: string, url: string) =>
-    `A decisão dos ${day} dias de ${person} venceu em ${shortDate(due)} sem resposta de ${leader}: <${url}|abrir no Enxame>.`,
+    `A decisão dos ${day} dias de ${person} venceu em ${shortDate(due)} sem resposta de ${leader}: <${url}|abrir na Colmeia>.`,
   ended: (person: string, day: number, url: string) =>
-    `A liderança decidiu encerrar a experiência de ${person} nos ${day} dias. O desligamento segue com Gente: <${url}|abrir no Enxame>.`,
+    `A liderança decidiu encerrar a experiência de ${person} nos ${day} dias. O desligamento segue com Gente: <${url}|abrir na Colmeia>.`,
   offboarded: 'Pessoa desligada.',
 }
 
@@ -31,7 +31,7 @@ export function createProbationSlackHandler(service: ProbationService): SlackReq
     kind: null,
     prefix: PROBATION_PREFIX,
     async start() {
-      throw new Error('probation conversations start from Enxame')
+      throw new Error('probation conversations start from Colmeia')
     },
     reply: (viewer, subjectRef, text) => service.answer(viewer, checkinOf(subjectRef), text),
     async choose() {

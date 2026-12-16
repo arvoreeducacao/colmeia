@@ -186,7 +186,7 @@ describe('vacation import', () => {
     )
   })
 
-  it('leaves a record changed in Enxame alone while its sheet row stays the same', async () => {
+  it('leaves a record changed in Colmeia alone while its sheet row stays the same', async () => {
     const { store, run } = setup()
     await run()
     const pending = [...store.requests.values()].find((request) => request.status === 'pending')
@@ -206,7 +206,7 @@ describe('vacation import', () => {
     expect(timeline.events).toEqual([])
   })
 
-  it('imports a person who joins Enxame after the first run', async () => {
+  it('imports a person who joins Colmeia after the first run', async () => {
     const tabs = () => {
       const all = sampleTabs()
       const requests = all.find((tab) => tab.name === 'Solicitações')

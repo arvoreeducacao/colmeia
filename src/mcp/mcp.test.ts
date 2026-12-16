@@ -36,7 +36,7 @@ describe('MCP endpoint', () => {
     expect(body.result).toMatchObject({
       protocolVersion: '2025-06-18',
       capabilities: { tools: {} },
-      serverInfo: { name: 'enxame' },
+      serverInfo: { name: 'colmeia' },
     })
     const future = await rpc(people.analyst, 'initialize', { protocolVersion: '2099-01-01' })
     expect(future.body.result?.protocolVersion).toBe('2025-11-25')

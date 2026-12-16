@@ -89,7 +89,7 @@ describe.skipIf(!testDatabaseUrl)('probation check-ins', () => {
     const response = await app.request(path, {
       method,
       headers: {
-        cookie: `enxame_session=${(await sessions.create(as)).token}`,
+        cookie: `colmeia_session=${(await sessions.create(as)).token}`,
         'content-type': 'application/json',
       },
       body: body === undefined ? undefined : JSON.stringify(body),
@@ -302,7 +302,7 @@ describe.skipIf(!testDatabaseUrl)('probation check-ins', () => {
     expect(prompt).not.toContain('Marcos')
     expect(sentTo('lia')).toHaveLength(1)
     expect(sentTo('lia')[0]?.text).toBe(
-      `A leitura dos 45 dias de Bruna aponta risco. Combine o próximo passo com Marcos: <${config.baseUrl}/people/${people.analyst}|abrir no Enxame>.`,
+      `A leitura dos 45 dias de Bruna aponta risco. Combine o próximo passo com Marcos: <${config.baseUrl}/people/${people.analyst}|abrir na Colmeia>.`,
     )
     const { rows } = await pool.query('SELECT reading, status FROM probation_checkpoints WHERE day = 45')
     expect(rows[0]?.status).toBe('ready')
@@ -318,7 +318,7 @@ describe.skipIf(!testDatabaseUrl)('probation check-ins', () => {
       status: 'ready',
       messages: [
         {
-          text: `A leitura dos 45 dias de Bruna está pronta, com a seleção lado a lado. Decida até 17/2: <${config.baseUrl}/people/${people.analyst}|abrir no Enxame>.`,
+          text: `A leitura dos 45 dias de Bruna está pronta, com a seleção lado a lado. Decida até 17/2: <${config.baseUrl}/people/${people.analyst}|abrir na Colmeia>.`,
         },
       ],
     })

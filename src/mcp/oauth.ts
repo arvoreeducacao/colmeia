@@ -1,13 +1,12 @@
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto'
 import { type Context, Hono } from 'hono'
-import { getCookie } from 'hono/cookie'
 import { z } from 'zod'
-import { SESSION_COOKIE } from '../auth/middleware.js'
+import { sessionToken } from '../auth/middleware.js'
 import type { Viewer } from '../core/types.js'
 import { errorMessages, renderConsentPage, renderErrorPage } from './consent-page.js'
 import type { Grant, McpClient, OAuthStore } from './store.js'
 
-export const mcpScope = 'enxame'
+export const mcpScope = 'colmeia'
 export const accessTokenTtlMs = 60 * 60 * 1000
 export const refreshTokenTtlMs = 30 * 24 * 60 * 60 * 1000
 export const codeTtlMs = 5 * 60 * 1000
@@ -139,7 +138,7 @@ export function createOAuthRoutes(deps: OAuthDeps): Hono {
       authorization_servers: [urls.base],
       scopes_supported: [mcpScope],
       bearer_methods_supported: ['header'],
-      resource_name: 'Enxame',
+      resource_name: 'Colmeia',
     })
 
   app.get('/.well-known/oauth-protected-resource', resourceMetadata)
@@ -230,7 +229,7 @@ export function createOAuthRoutes(deps: OAuthDeps): Hono {
     const checked = await check(c.req.query())
     if (checked.kind === 'page') return page(c, renderErrorPage(checked.message), checked.status)
     if (checked.kind === 'redirect') return c.redirect(checked.to)
-    const viewer = await deps.sessions.viewer(getCookie(c, SESSION_COOKIE))
+    const viewer = await deps.sessions.viewer(sessionToken(c))
     if (!viewer) {
       const back = `/oauth/authorize?${new URL(c.req.url).searchParams.toString()}`
       return c.redirect(`/auth/google/start?return_to=${encodeURIComponent(back)}`)
@@ -266,7 +265,7 @@ export function createOAuthRoutes(deps: OAuthDeps): Hono {
     if (checked.kind === 'page') return page(c, renderErrorPage(checked.message), checked.status)
     if (checked.kind === 'redirect') return c.redirect(checked.to, 303)
     const { request, client } = checked
-    const viewer = await deps.sessions.viewer(getCookie(c, SESSION_COOKIE))
+    const viewer = await deps.sessions.viewer(sessionToken(c))
     if (!viewer || !validConsent(viewer, request, text(body.consent)))
       return page(c, renderErrorPage(errorMessages.expired), 400)
     if (body.decision !== 'allow')

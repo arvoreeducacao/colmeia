@@ -1,5 +1,5 @@
 import '@fontsource-variable/instrument-sans'
-import './styles/enxame.css'
+import './styles/colmeia.css'
 import './ui/ui.css'
 import './ui/form-controls.css'
 import './ui/skeleton.css'

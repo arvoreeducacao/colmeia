@@ -592,7 +592,7 @@ export class PerformanceService {
       const url = `${this.deps.baseUrl.replace(/\/$/, '')}/reviews/cycles/${cycle.id}`
       const people = toSign === 1 ? '1 pessoa' : `${toSign} pessoas`
       await slack.direct.direct(userId, {
-        text: `Oi, ${firstName(reviewer)}! Os rascunhos da ${cycle.name} do seu time estão prontos (${people}). Revise, ajuste e assine até ${shortDate(cycle.signBy)}: <${url}|abrir no Enxame>.`,
+        text: `Oi, ${firstName(reviewer)}! Os rascunhos da ${cycle.name} do seu time estão prontos (${people}). Revise, ajuste e assine até ${shortDate(cycle.signBy)}: <${url}|abrir na Colmeia>.`,
       })
     } catch (error) {
       console.error(`performance reviewer ${reviewerId} not told`, shortError(error))

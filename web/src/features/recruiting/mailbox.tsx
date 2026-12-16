@@ -15,7 +15,7 @@ import { useLoader } from './use-loader.js'
 const text = messages.mailbox
 
 export const mailboxParam = 'mailbox'
-export const mailboxReturnKey = 'enxame.mailboxReturn'
+export const mailboxReturnKey = 'colmeia.mailboxReturn'
 export const mailboxFallbackPath = '/openings/settings'
 
 export type MailboxOutcome = MailboxResult | 'unknown'

@@ -1,5 +1,5 @@
 export const messages = {
-  brand: 'Enxame',
+  brand: 'Colmeia',
   skipToContent: 'Pular para o conteúdo',
   mainNav: 'Menu principal',
   openMenu: 'Abrir menu',
@@ -50,16 +50,16 @@ export const messages = {
   },
   empty: {
     title: 'As telas chegam aos poucos',
-    text: 'Cada parte do Enxame aparece no menu assim que fica pronta.',
+    text: 'Cada parte da Colmeia aparece no menu assim que fica pronta.',
   },
   notFound: {
     title: 'Não achamos esta página',
     text: 'O endereço pode ter mudado ou a página ainda não existe.',
     back: 'Voltar ao início',
   },
-  loading: 'Carregando o Enxame',
+  loading: 'Carregando a Colmeia',
   loadError: {
-    title: 'Não conseguimos abrir o Enxame',
+    title: 'Não conseguimos abrir a Colmeia',
     text: 'Confira a conexão e tente de novo.',
     retry: 'Tentar de novo',
   },

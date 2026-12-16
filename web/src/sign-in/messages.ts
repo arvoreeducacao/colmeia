@@ -1,9 +1,9 @@
 export const messages = {
-  title: 'Entrar no Enxame',
+  title: 'Entrar na Colmeia',
   text: 'Use a sua conta Google da empresa.',
   button: 'Entrar com Google',
   errors: {
-    not_registered: 'Seu e-mail ainda não está cadastrado no Enxame. Fale com o time de Gente.',
+    not_registered: 'Seu e-mail ainda não está cadastrado na Colmeia. Fale com o time de Gente.',
     domain_not_allowed: 'Use a conta Google de trabalho para entrar.',
     access_denied: 'A entrada foi cancelada no Google. Tente de novo.',
     other: 'Não deu para entrar. Tente de novo.',

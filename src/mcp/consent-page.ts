@@ -37,12 +37,12 @@ export function renderConsentPage(input: ConsentPage): string {
     .map(([name, value]) => `<input type="hidden" name="${escapeHtml(name)}" value="${escapeHtml(value)}">`)
     .join('')
   return page(
-    'Conectar ao Enxame',
-    `<h1>${escapeHtml(input.clientName)} quer usar o Enxame em seu nome</h1>
+    'Conectar à Colmeia',
+    `<h1>${escapeHtml(input.clientName)} quer usar a Colmeia em seu nome</h1>
 <p class="who">Você entrou como ${escapeHtml(input.personName)}.</p>
 <p>Se você permitir, o assistente vai:</p>
 <ul>
-<li>ver e fazer só o que você já vê e faz no Enxame;</li>
+<li>ver e fazer só o que você já vê e faz na Colmeia;</li>
 <li>deixar registrada cada leitura de dado protegido, como acontece na tela.</li>
 </ul>
 <p class="who">Depois de permitir, você volta para ${escapeHtml(input.redirectHost)}.</p>
@@ -58,7 +58,7 @@ export function renderConsentPage(input: ConsentPage): string {
 export function renderErrorPage(message: string): string {
   return page(
     'Não deu para conectar',
-    `<h1>Não deu para conectar ao Enxame</h1><p>${escapeHtml(message)}</p>`,
+    `<h1>Não deu para conectar à Colmeia</h1><p>${escapeHtml(message)}</p>`,
   )
 }
 

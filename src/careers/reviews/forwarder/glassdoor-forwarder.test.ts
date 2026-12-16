@@ -21,10 +21,10 @@ function sandbox(options: {
   ]
   const queries: string[] = []
   const codes = [...(options.codes ?? [])]
-  const label = { name: 'enxame/glassdoor-forwarded' }
+  const label = { name: 'colmeia/glassdoor-forwarded' }
   const properties = options.properties ?? {
-    ENXAME_REVIEW_INBOUND_URL: 'https://hooks.example/inbound',
-    ENXAME_REVIEW_INBOUND_TOKEN: 'token-for-tests',
+    COLMEIA_REVIEW_INBOUND_URL: 'https://hooks.example/inbound',
+    COLMEIA_REVIEW_INBOUND_TOKEN: 'token-for-tests',
   }
   const context = createContext({
     PropertiesService: {
@@ -86,7 +86,7 @@ describe('glassdoor alert forwarder (Apps Script)', () => {
     const box = sandbox({ threads: [[{ id: 'm1', header: '<alert-1@mail.example>' }]] })
     expect(run(box)).toBe(1)
     expect(box.queries[0]).toContain('from:(glassdoor.com)')
-    expect(box.queries[0]).toContain('-label:enxame-glassdoor-forwarded')
+    expect(box.queries[0]).toContain('-label:colmeia-glassdoor-forwarded')
     expect(box.posts).toHaveLength(1)
     expect(box.posts[0]?.url).toBe('https://hooks.example/inbound')
     expect(box.posts[0]?.options.headers.Authorization).toBe('Bearer token-for-tests')
@@ -100,7 +100,7 @@ describe('glassdoor alert forwarder (Apps Script)', () => {
       senderVerified: null,
     })
     expect(box.labeled).toEqual([0])
-    expect(box.created).toEqual(['enxame/glassdoor-forwarded'])
+    expect(box.created).toEqual(['colmeia/glassdoor-forwarded'])
   })
 
   it('falls back to the Gmail id and reuses an existing label', () => {
@@ -110,7 +110,7 @@ describe('glassdoor alert forwarder (Apps Script)', () => {
     expect(box.created).toEqual([])
   })
 
-  it('leaves a thread unlabeled when Enxame fails, so the next run retries it', () => {
+  it('leaves a thread unlabeled when Colmeia fails, so the next run retries it', () => {
     const box = sandbox({
       threads: [[{ id: 'a', header: null }], [{ id: 'b', header: null }], [{ id: 'c', header: null }]],
       codes: [502, 400, 202],
@@ -119,9 +119,22 @@ describe('glassdoor alert forwarder (Apps Script)', () => {
     expect(box.labeled).toEqual([1, 2])
   })
 
+  it('still reads the script properties saved under the previous name', () => {
+    const box = sandbox({
+      properties: {
+        ENXAME_REVIEW_INBOUND_URL: 'https://hooks.example/previous',
+        ENXAME_REVIEW_INBOUND_TOKEN: 'previous-token',
+      },
+      threads: [[{ id: 'p1', header: null }]],
+    })
+    expect(run(box)).toBe(1)
+    expect(box.posts[0]?.url).toBe('https://hooks.example/previous')
+    expect(box.posts[0]?.options.headers.Authorization).toBe('Bearer previous-token')
+  })
+
   it('stops before reading mail when the script properties are missing', () => {
     const box = sandbox({ properties: {}, threads: [[{ id: 'a', header: null }]] })
-    expect(() => run(box)).toThrow('set ENXAME_REVIEW_INBOUND_URL and ENXAME_REVIEW_INBOUND_TOKEN')
+    expect(() => run(box)).toThrow('set COLMEIA_REVIEW_INBOUND_URL and COLMEIA_REVIEW_INBOUND_TOKEN')
     expect(box.queries).toEqual([])
   })
 

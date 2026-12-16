@@ -190,7 +190,7 @@ describe('pages editor', () => {
     })
     expect(html).toContain('Versão 4 criada a partir do .zip. Confira a prévia e publique.')
     expect(html).toContain('Ficaram de fora, porque a página usa só o index.html e o styles.css: logo.png')
-    expect(html).toContain('O Enxame tirou da página:')
+    expect(html).toContain('A Colmeia tirou da página:')
     expect(html).toContain('<li>scripts</li>')
   })
 
@@ -222,7 +222,7 @@ describe('pages editor', () => {
       base: { html: '<h1></h1>', css: '' },
       cleaned: { ...cleaned, result: { ...cleaned.result, removed: [...cleaned.result.removed] } },
     })
-    expect(html).toContain('Ao salvar, o Enxame tira do modelo:')
+    expect(html).toContain('Ao salvar, a Colmeia tira do modelo:')
     expect(html).toContain('<li>scripts</li>')
     expect(html).toContain('<li>ações de clique e de carregamento</li>')
     const broken = render({ syntaxError: true, source: { html: '{{#openings}}', css: '' } })

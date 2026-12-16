@@ -14,7 +14,7 @@ export const messages = {
     headcount: { zero: 'nenhuma pessoa', one: '{count} pessoa', other: '{count} pessoas' },
     empty: {
       title: 'Nenhum time cadastrado ainda',
-      text: 'O organograma aparece assim que os times e as lideranças estiverem no Enxame.',
+      text: 'O organograma aparece assim que os times e as lideranças estiverem na Colmeia.',
     },
     loading: 'Carregando o organograma',
     error: {
@@ -138,7 +138,7 @@ export const messages = {
     editPlan: 'Editar planta',
     empty: {
       title: 'Nenhum andar cadastrado ainda',
-      text: 'O mapa aparece assim que a planta do escritório estiver no Enxame.',
+      text: 'O mapa aparece assim que a planta do escritório estiver na Colmeia.',
       editorText: 'Desenhe os andares, as ilhas e as mesas para o mapa aparecer para todo mundo.',
     },
     loading: 'Carregando o mapa do escritório',
@@ -229,7 +229,7 @@ export const messages = {
       stale:
         'Outra pessoa mudou a planta enquanto você editava, e as duas mudanças não se juntam sozinhas. Recarregue para ver a versão nova; as suas alterações vão se perder.',
       reload: 'Recarregar a planta',
-      unknownPeople: 'Uma pessoa da planta não está mais no Enxame. Libere a mesa dela e salve de novo.',
+      unknownPeople: 'Uma pessoa da planta não está mais na Colmeia. Libere a mesa dela e salve de novo.',
       invalid: 'A planta tem um erro e não foi salva. Confira as ilhas e as mesas.',
       forbidden: 'Você não tem permissão para salvar a planta.',
       failed: 'Não conseguimos salvar a planta. Tente de novo em alguns segundos.',
@@ -306,7 +306,7 @@ export const messages = {
       note: 'Reservada para',
       noteHint:
         'Aparece quando a mesa está livre, por exemplo: Liderança. Mesa reservada não fica livre para as pessoas escolherem.',
-      unknownPerson: 'Pessoa fora do Enxame',
+      unknownPerson: 'Pessoa fora da Colmeia',
       leftCompany: 'saiu da empresa',
     },
     room: {

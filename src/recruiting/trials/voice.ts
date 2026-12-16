@@ -1,9 +1,9 @@
 import { createHash, timingSafeEqual } from 'node:crypto'
 
 const BASE_URL = 'https://api.elevenlabs.io'
-const SECRET_NAME = 'enxame-recruiting-persona'
+const SECRET_NAME = 'colmeia-recruiting-persona'
 export const MAX_CALL_SECONDS = 600
-export const PERSONA_MODEL_ID = 'enxame-recruiting-persona'
+export const PERSONA_MODEL_ID = 'colmeia-recruiting-persona'
 const TTS_MODEL = 'eleven_v4'
 const SESSION_KEY = 'trial_call_id'
 
@@ -162,8 +162,8 @@ const AGENT_PROMPT =
 
 export function agentConfig(input: { llmUrl: string; secretId: string }): Record<string, unknown> {
   return {
-    name: 'Enxame recruiting persona',
-    tags: ['enxame', 'recruiting'],
+    name: 'Colmeia recruiting persona',
+    tags: ['colmeia', 'recruiting'],
     conversation_config: {
       agent: {
         first_message: '',

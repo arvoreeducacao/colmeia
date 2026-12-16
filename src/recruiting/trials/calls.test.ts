@@ -260,7 +260,7 @@ describe('a persona turn with a deadline', () => {
   })
 })
 
-describe.skipIf(!testDatabaseUrl)('the simulated sales call inside Enxame', () => {
+describe.skipIf(!testDatabaseUrl)('the simulated sales call inside Colmeia', () => {
   let h: Harness
   const voice = createFakeVoice()
   let token = ''
@@ -313,7 +313,7 @@ describe.skipIf(!testDatabaseUrl)('the simulated sales call inside Enxame', () =
     expect((await h.call(people.peopleTeam, 'POST', '/sales-call/exercises', exerciseInput)).status).toBe(201)
   })
 
-  it('sends the candidate a link to the call page in Enxame', async () => {
+  it('sends the candidate a link to the call page in Colmeia', async () => {
     const opening = await h.openOpening()
     await h.call(people.manager, 'POST', `/openings/${opening.id}/trials`, { kind: 'sales_call' })
     await h.apply(opening.slug, candidate('Camila Souza', 'camila@example.com', { phone: null }))

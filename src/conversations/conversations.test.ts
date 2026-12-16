@@ -51,7 +51,7 @@ describe.skipIf(!testDatabaseUrl)('conversation signals', () => {
   let sessions: SessionStore
   const cookies = new Map<string, string>()
   const signIn = async (...ids: string[]) => {
-    for (const id of ids) cookies.set(id, `enxame_session=${(await sessions.create(id)).token}`)
+    for (const id of ids) cookies.set(id, `colmeia_session=${(await sessions.create(id)).token}`)
   }
 
   const call = async (as: string, method: string, path: string, body?: unknown) => {

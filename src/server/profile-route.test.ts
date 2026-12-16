@@ -56,7 +56,7 @@ describe.skipIf(!testDatabaseUrl)('the person page reads sealed fields through c
     await core.writeField(people.analyst, 'phone', '+55 21 98888-7777')
     await core.writeField(people.analyst, 'salary', '7500.00')
     for (const id of [people.analyst, people.manager]) {
-      cookies.set(id, `enxame_session=${(await sessions.create(id)).token}`)
+      cookies.set(id, `colmeia_session=${(await sessions.create(id)).token}`)
     }
     app = createApp({ config, core, sessions, now: () => NOW_MS })
   })

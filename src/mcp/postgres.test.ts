@@ -77,7 +77,7 @@ describe.skipIf(!testDatabaseUrl)('MCP on PostgreSQL', () => {
       name: 'Claude Code',
       redirectUris: [redirectUri],
     })
-    const grant = { clientId: client.id, personId: ana.id, scope: 'enxame', redirectUri, codeChallenge: 'c' }
+    const grant = { clientId: client.id, personId: ana.id, scope: 'colmeia', redirectUri, codeChallenge: 'c' }
     const code = await store.issue('code', grant, 60_000)
     expect(await store.take('access', code)).toBeUndefined()
     expect(await store.take('code', code)).toMatchObject({
@@ -129,12 +129,12 @@ describe.skipIf(!testDatabaseUrl)('MCP on PostgreSQL', () => {
       `/auth/google/callback?code=c1&state=${encodeURIComponent(google.searchParams.get('state') as string)}`,
       {
         headers: {
-          cookie: `enxame_google_state=${cookieFrom(started, 'enxame_google_state')}; enxame_return_to=${cookieFrom(started, 'enxame_return_to')}`,
+          cookie: `colmeia_google_state=${cookieFrom(started, 'colmeia_google_state')}; colmeia_return_to=${cookieFrom(started, 'colmeia_return_to')}`,
         },
       },
     )
     expect(callback.headers.get('location')).toBe(`/oauth/authorize?${query}`)
-    const cookie = `enxame_session=${cookieFrom(callback, 'enxame_session')}`
+    const cookie = `colmeia_session=${cookieFrom(callback, 'colmeia_session')}`
 
     const consent = await app.request(callback.headers.get('location') as string, { headers: { cookie } })
     expect(consent.status).toBe(200)

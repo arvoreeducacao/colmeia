@@ -11,7 +11,7 @@ export function createTerminalRelay(coding: CodingService, baseUrl: string) {
   const refuse = (socket: Duplex, status: string) => socket.end(`HTTP/1.1 ${status}\r\n\r\n`)
 
   return async function onUpgrade(req: IncomingMessage, socket: Duplex, head: Buffer): Promise<boolean> {
-    const match = TERMINAL_PATH.exec(new URL(req.url ?? '/', 'http://enxame').pathname)
+    const match = TERMINAL_PATH.exec(new URL(req.url ?? '/', 'http://colmeia').pathname)
     if (!match?.[1]) return false
     if (req.headers.origin !== origin) {
       refuse(socket, '403 Forbidden')

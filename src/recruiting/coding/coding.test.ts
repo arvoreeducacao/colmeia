@@ -23,7 +23,7 @@ const challengeInput = {
     { path: 'README.md', content: '# Pedidos' },
   ],
   setupCommand: 'pip install -r requirements.txt',
-  hiddenFiles: [{ path: '.enxame-checks/test_orders.py', content: 'secret hidden test' }],
+  hiddenFiles: [{ path: '.colmeia-checks/test_orders.py', content: 'secret hidden test' }],
   checks: [
     { name: 'soma pedidos simples', command: 'check-pass' },
     { name: 'ignora pedidos cancelados', command: 'check-fail' },
@@ -263,7 +263,7 @@ describe('coding interview helpers', () => {
     })
     expect(await driver.start({ sessionId: 's1', role: 'sealed', env: { AGENT_TOKEN: 't' } })).toBe('arn:1')
     expect(sent[0]?.input).toMatchObject({
-      startedBy: 'enxame-coding',
+      startedBy: 'colmeia-coding',
       networkConfiguration: {
         awsvpcConfiguration: {
           subnets: ['subnet-a'],
@@ -295,7 +295,7 @@ describe('coding interview helpers', () => {
   })
 })
 
-describe.skipIf(!testDatabaseUrl)('the coding interview inside Enxame', () => {
+describe.skipIf(!testDatabaseUrl)('the coding interview inside Colmeia', () => {
   let h: Harness
   let token = ''
   let applicationId = ''
@@ -404,7 +404,7 @@ describe.skipIf(!testDatabaseUrl)('the coding interview inside Enxame', () => {
       HTTPS_PROXY: 'http://proxy.internal:3128',
       NO_PROXY: 'localhost,127.0.0.1,app.internal',
     })
-    expect(key).toMatch(/^sk-enxame-/)
+    expect(key).toMatch(/^sk-colmeia-/)
     expect(JSON.stringify(task?.env)).not.toContain('upstream-key')
     const { rows } = await h.pool.query('SELECT gateway_key_hash FROM recruiting_coding_sessions')
     expect(rows[0]?.gateway_key_hash).toBe(keyHash(key))
@@ -419,7 +419,7 @@ describe.skipIf(!testDatabaseUrl)('the coding interview inside Enxame', () => {
     const agent = agents.agentAt('10.0.0.5')
     expect([...agent.files.keys()]).toEqual(['orders.py', 'README.md'])
     expect(agent.commands[0]).toBe('pip install -r requirements.txt')
-    expect(agent.commands[1]).toContain('git tag enxame-start')
+    expect(agent.commands[1]).toContain('git tag colmeia-start')
     expect([...agent.tokens]).toEqual([agentToken(secret, (await sessionId()) ?? '', 'main')])
     expect((await (await open('')).json()).attempt.status).toBe('running')
   })
@@ -437,7 +437,7 @@ describe.skipIf(!testDatabaseUrl)('the coding interview inside Enxame', () => {
   })
 
   it("routes the candidate's agent through the app with the challenge model and a budget", async () => {
-    expect((await ai({ model: 'claude-x', messages: [] }, 'sk-enxame-wrong')).status).toBe(401)
+    expect((await ai({ model: 'claude-x', messages: [] }, 'sk-colmeia-wrong')).status).toBe(401)
     const plain = await ai({
       model: 'claude-opus-5-5',
       max_tokens: 64_000,
@@ -495,9 +495,9 @@ describe.skipIf(!testDatabaseUrl)('the coding interview inside Enxame', () => {
     expect(sandbox.tasks.size).toBe(tasksBefore)
     const sealedAgent = agents.agentAt('10.0.0.6')
     expect(sealedAgent.files.get('orders.py')).toContain('sum(orders)')
-    expect(sealedAgent.files.get('.enxame-checks/test_orders.py')).toBe('secret hidden test')
+    expect(sealedAgent.files.get('.colmeia-checks/test_orders.py')).toBe('secret hidden test')
     expect(sealedAgent.commands).toEqual(['check-pass', 'check-fail'])
-    expect(agents.agentAt('10.0.0.5').files.has('.enxame-checks/test_orders.py')).toBe(false)
+    expect(agents.agentAt('10.0.0.5').files.has('.colmeia-checks/test_orders.py')).toBe(false)
     expect([...sandbox.tasks.values()].every((task) => task.stopped)).toBe(true)
     const grade = h.gateway.calls.find((call) => call.feature === 'recruiting.coding_grade')
     expect(grade?.prompt).toContain('<hidden_checks passed="1" total="2">')

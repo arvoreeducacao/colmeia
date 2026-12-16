@@ -1,6 +1,6 @@
 # Architecture
 
-Enxame is the people operations system of a company that works with AI agents. People ask for an outcome ("a junior SDR who starts in January"), agents run the steps, and people approve at the points the people team marks. It replaces an applicant tracking system and a people management suite, and adds what those tools cannot do: it reads the work that already happens in meetings and chat instead of asking people to fill forms.
+Colmeia is the people operations system of a company that works with AI agents. People ask for an outcome ("a junior SDR who starts in January"), agents run the steps, and people approve at the points the people team marks. It replaces an applicant tracking system and a people management suite, and adds what those tools cannot do: it reads the work that already happens in meetings and chat instead of asking people to fill forms.
 
 ## Stack
 
@@ -51,9 +51,9 @@ The policy lives in one function, `canRead` in `src/core/policy.ts`, with tests 
 
 ### Encryption and storage
 
-- Enxame has its own PostgreSQL database. No other system shares it.
+- Colmeia has its own PostgreSQL database. No other system shares it.
 - Every field above `general` is encrypted by the application before it reaches the database (envelope encryption with a cloud key management service, one key per tier).
-- Only the service identity of Enxame can use the keys. Engineers have no key permission, so a database session shows ciphertext.
+- Only the service identity of Colmeia can use the keys. Engineers have no key permission, so a database session shows ciphertext.
 - Each decryption of a value writes a row to the read audit: who, whose data, which field, for which screen or agent call.
 - Data keys are reused for a few minutes per tier, so a screen with many values does not call the key service for each one.
 - A value that must be found (a candidate e-mail or phone) also gets a blind index, an HMAC with a key that is itself sealed, so lookups never need the plain value in the database.
@@ -77,9 +77,9 @@ Agents call models through the company AI gateway, one key per feature. Prompts 
 
 ## Conversation signals
 
-Leadership development does not depend on forms. Enxame reads what already happens:
+Leadership development does not depend on forms. Colmeia reads what already happens:
 
-- Meeting recorders: any recorder that exposes transcripts through an API. Enxame reads the transcript at processing time and does not keep it.
+- Meeting recorders: any recorder that exposes transcripts through an API. Colmeia reads the transcript at processing time and does not keep it.
 - Chat: messages in channels the person is in, with the same rule.
 
-For each conversation, Enxame stores the findings of each rubric (one-on-one, feedback, results meeting) with a pointer to the meeting and the time range, not the text. Leaders and the people they lead see their own signals. The people team sees aggregates and alerts, such as a leader with no development conversation with someone for more than the configured number of days. Reading the original conversation is an exception: it needs two approvals and is audited.
+For each conversation, Colmeia stores the findings of each rubric (one-on-one, feedback, results meeting) with a pointer to the meeting and the time range, not the text. Leaders and the people they lead see their own signals. The people team sees aggregates and alerts, such as a leader with no development conversation with someone for more than the configured number of days. Reading the original conversation is an exception: it needs two approvals and is audited.

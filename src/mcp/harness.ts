@@ -109,7 +109,7 @@ export function mcpHarness() {
   })
   const client = store.addClient({ name: 'Claude Code', redirectUris: ['http://localhost:1/cb'] })
   const tokenFor = async (personId: string) =>
-    store.issue('access', { clientId: (await client).id, personId, scope: 'enxame' }, 60_000)
+    store.issue('access', { clientId: (await client).id, personId, scope: 'colmeia' }, 60_000)
   let sequence = 0
   const rpc = async (
     personId: string,

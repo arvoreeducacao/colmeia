@@ -16,7 +16,7 @@ const directory = memoryPeople([
 const employees = [
   { id: 10, nome: 'Davi Teste', email: 'DAVI.teste@example.com' },
   { id: 11, nome: 'Carla Teste', email: 'carla.teste@example.com' },
-  { id: 12, nome: 'Fora do Enxame', email: 'fora@example.com' },
+  { id: 12, nome: 'Fora da Colmeia', email: 'fora@example.com' },
   { id: 13, nome: 'Sem e-mail', email: null },
 ]
 

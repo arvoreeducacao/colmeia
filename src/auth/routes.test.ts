@@ -85,18 +85,18 @@ describe.skipIf(!testDatabaseUrl)('google sign-in', () => {
     const location = new URL(started.headers.get('location') as string)
     nonce = location.searchParams.get('nonce') as string
     const state = location.searchParams.get('state') as string
-    const stateCookie = cookieFrom(started, 'enxame_google_state')
-    const returnCookie = cookieFrom(started, 'enxame_return_to')
+    const stateCookie = cookieFrom(started, 'colmeia_google_state')
+    const returnCookie = cookieFrom(started, 'colmeia_return_to')
     const cookie = [
-      `enxame_google_state=${stateCookie}`,
-      returnCookie ? `enxame_return_to=${returnCookie}` : '',
+      `colmeia_google_state=${stateCookie}`,
+      returnCookie ? `colmeia_return_to=${returnCookie}` : '',
     ]
       .filter(Boolean)
       .join('; ')
     const callback = await app.request(`/auth/google/callback?code=c1&state=${encodeURIComponent(state)}`, {
       headers: { cookie },
     })
-    return { app, callback, session: cookieFrom(callback, 'enxame_session') }
+    return { app, callback, session: cookieFrom(callback, 'colmeia_session') }
   }
 
   it('sends people to Google restricted to the company domain', async () => {
@@ -112,7 +112,7 @@ describe.skipIf(!testDatabaseUrl)('google sign-in', () => {
     const { app, callback, session } = await signIn('ana@example.com')
     expect(callback.headers.get('location')).toBe('/')
     expect(session).toBeTruthy()
-    const me = await app.request('/api/me', { headers: { cookie: `enxame_session=${session}` } })
+    const me = await app.request('/api/me', { headers: { cookie: `colmeia_session=${session}` } })
     expect(me.status).toBe(200)
     expect(await me.json()).toMatchObject({
       person: { workEmail: 'ana@example.com' },
@@ -123,7 +123,7 @@ describe.skipIf(!testDatabaseUrl)('google sign-in', () => {
   it('registers anyone from the company domain on the first sign-in, as an employee', async () => {
     const { app, callback, session } = await signIn('zoe@example.com')
     expect(callback.headers.get('location')).toBe('/')
-    const me = await app.request('/api/me', { headers: { cookie: `enxame_session=${session}` } })
+    const me = await app.request('/api/me', { headers: { cookie: `colmeia_session=${session}` } })
     expect(await me.json()).toMatchObject({
       person: { workEmail: 'zoe@example.com', status: 'active', leaderId: null },
       roles: ['employee'],
@@ -134,7 +134,7 @@ describe.skipIf(!testDatabaseUrl)('google sign-in', () => {
 
   it('applies the configured role grants at sign-in', async () => {
     const { app, session } = await signIn('lia@example.com')
-    const me = await app.request('/api/me', { headers: { cookie: `enxame_session=${session}` } })
+    const me = await app.request('/api/me', { headers: { cookie: `colmeia_session=${session}` } })
     const body = (await me.json()) as { roles: string[] }
     expect([...body.roles].sort()).toEqual(['admin', 'employee', 'people_team'])
   })
@@ -149,7 +149,7 @@ describe.skipIf(!testDatabaseUrl)('google sign-in', () => {
     expect(callback.headers.get('location')).toBe(back)
   })
 
-  it('ignores a return address outside Enxame', async () => {
+  it('ignores a return address outside Colmeia', async () => {
     const { callback } = await signIn(
       'ana@example.com',
       '/auth/google/start?return_to=https://evil.example.com',
@@ -174,18 +174,28 @@ describe.skipIf(!testDatabaseUrl)('google sign-in', () => {
     expect((await app.request('/api/me')).status).toBe(401)
     const signOut = await app.request('/auth/sign-out', {
       method: 'POST',
-      headers: { cookie: `enxame_session=${session}` },
+      headers: { cookie: `colmeia_session=${session}` },
     })
     expect(signOut.status).toBe(204)
-    expect((await app.request('/api/me', { headers: { cookie: `enxame_session=${session}` } })).status).toBe(
+    expect((await app.request('/api/me', { headers: { cookie: `colmeia_session=${session}` } })).status).toBe(
       401,
     )
+  })
+
+  it('keeps a session started under the previous cookie name and ends it on sign-out', async () => {
+    const { app, session } = await signIn('ana@example.com')
+    const previous = { cookie: `enxame_session=${session}` }
+    expect((await app.request('/api/me', { headers: previous })).status).toBe(200)
+    const signOut = await app.request('/auth/sign-out', { method: 'POST', headers: previous })
+    expect(signOut.status).toBe(204)
+    expect(signOut.headers.getSetCookie().some((cookie) => cookie.startsWith('enxame_session=;'))).toBe(true)
+    expect((await app.request('/api/me', { headers: previous })).status).toBe(401)
   })
 
   it('drops sessions of a person who gets offboarded', async () => {
     const { app, session } = await signIn('ana@example.com')
     await core.upsertPerson(person(people.analyst, 'ana@example.com', 'offboarded'))
-    expect((await app.request('/api/me', { headers: { cookie: `enxame_session=${session}` } })).status).toBe(
+    expect((await app.request('/api/me', { headers: { cookie: `colmeia_session=${session}` } })).status).toBe(
       401,
     )
   })

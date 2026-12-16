@@ -122,7 +122,7 @@ describe.skipIf(!testDatabaseUrl)('asking for an opening in Slack', () => {
         'Faixa: R$ 2.000 a R$ 2.600 mais comissão',
         'Onde: híbrido em Rio de Janeiro',
         'Foi para o time de Gente aprovar. Aviso aqui quando abrir. <https://people.example.com/openings/' +
-          `${openingId}|Ver a vaga no Enxame>`,
+          `${openingId}|Ver a vaga na Colmeia>`,
       ].join('\n'),
     )
     const draft = await h.call(people.peopleTeam, 'GET', `/openings/${openingId}/draft`)
@@ -165,7 +165,7 @@ describe.skipIf(!testDatabaseUrl)('asking for an opening in Slack', () => {
       'Por aqui eu abro vagas. Para férias e folgas, fale com o time de Gente por enquanto.',
     )
     await door.handle(dm('U_NEW', '302.000', 'Preciso de um SDR'))
-    expect(lastText()).toContain('Ainda não sei quem você é no Enxame')
+    expect(lastText()).toContain('Ainda não sei quem você é na Colmeia')
     const before = slack.posted.length
     await door.handle(dm('U_LEAD', '303.000', 'oi', { bot_id: 'B1' }))
     await door.handle(dm('U_LEAD', '304.000', 'oi', { subtype: 'message_changed' }))

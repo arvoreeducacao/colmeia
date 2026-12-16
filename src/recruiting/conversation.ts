@@ -194,7 +194,7 @@ export class ConversationService {
           loaded.application.id,
           null,
           'contact_failed',
-          'O e-mail para a pessoa candidata não saiu: quem abriu a vaga precisa conectar o Gmail no Enxame.',
+          'O e-mail para a pessoa candidata não saiu: quem abriu a vaga precisa conectar o Gmail na Colmeia.',
         )
       throw error
     })

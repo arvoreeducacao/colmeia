@@ -61,7 +61,7 @@ describe('careers routes in the app', () => {
   it('serves a published page without sign-in and keeps drafts private', async () => {
     const { app } = build()
     expect((await app.request('/public/careers/pages/careers')).status).toBe(404)
-    const headers = { 'content-type': 'application/json', cookie: 'enxame_session=people-team' }
+    const headers = { 'content-type': 'application/json', cookie: 'colmeia_session=people-team' }
     await app.request('/api/careers/pages/careers/versions', {
       method: 'POST',
       headers,

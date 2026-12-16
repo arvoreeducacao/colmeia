@@ -234,7 +234,7 @@ const app = createApp({
 if (!config.sessionSecret || !googleEnabled(config.google))
   console.warn('Google sign-in is not configured: MCP is off')
 const server = serve({ fetch: app.fetch, port: config.port }, (info) => {
-  console.log(`enxame listening on ${info.port}`)
+  console.log(`colmeia listening on ${info.port}`)
 })
 runAsLeader({
   key: BACKGROUND_LOOPS_LOCK,

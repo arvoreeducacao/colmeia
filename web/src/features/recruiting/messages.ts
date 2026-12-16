@@ -581,7 +581,7 @@ export const messages = {
       starterHint: 'A pessoa vê e muda estes arquivos.',
       hiddenFiles: 'Arquivos dos testes escondidos',
       hiddenHint:
-        'Opcional. A pessoa nunca vê estes arquivos. Eles entram na pasta .enxame-checks na entrega.',
+        'Opcional. A pessoa nunca vê estes arquivos. Eles entram na pasta .colmeia-checks na entrega.',
       checks: 'Testes escondidos',
       checksHint: 'Cada comando roda na entrega. Sair com código 0 conta como teste que passou.',
       fileLabel: 'Arquivo {number}',

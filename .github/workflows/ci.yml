@@ -26,18 +26,18 @@ jobs:
       postgres:
         image: postgres:17
         env:
-          POSTGRES_USER: enxame
-          POSTGRES_DB: enxame_test
+          POSTGRES_USER: colmeia
+          POSTGRES_DB: colmeia_test
           POSTGRES_HOST_AUTH_METHOD: trust
         ports:
           - 5432:5432
         options: >-
-          --health-cmd "pg_isready -U enxame -d enxame_test"
+          --health-cmd "pg_isready -U colmeia -d colmeia_test"
           --health-interval 5s
           --health-timeout 5s
           --health-retries 10
     env:
-      TEST_DATABASE_URL: postgres://enxame@localhost:5432/enxame_test
+      TEST_DATABASE_URL: postgres://colmeia@localhost:5432/colmeia_test
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
