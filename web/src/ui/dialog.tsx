@@ -1,6 +1,6 @@
 import { X } from '@phosphor-icons/react'
 import { Dialog as DialogPrimitive } from 'radix-ui'
-import type { ComponentProps, ReactNode } from 'react'
+import { type ComponentProps, type ReactNode, useLayoutEffect, useRef } from 'react'
 import { messages } from './messages.js'
 
 export const DialogRoot = DialogPrimitive.Root
@@ -12,6 +12,19 @@ export type DialogSide = 'center' | 'right'
 
 function join(...names: Array<string | false | undefined>): string {
   return names.filter(Boolean).join(' ')
+}
+
+export type Focusable = { isConnected: boolean; focus: () => void }
+
+export function focusedElement(doc: { activeElement: unknown } | undefined): Focusable | null {
+  const active = doc?.activeElement
+  if (!active || typeof active !== 'object') return null
+  if (!('focus' in active) || !('isConnected' in active)) return null
+  return active as Focusable
+}
+
+export function focusBack(opener: Focusable | null): void {
+  if (opener?.isConnected) opener.focus()
 }
 
 export function DialogOverlay({ className, ...props }: ComponentProps<typeof DialogPrimitive.Overlay>) {
@@ -31,7 +44,7 @@ export function DialogDescription({
 
 export function DialogHeader({ children }: { children: ReactNode }) {
   return (
-    <header className="e-dialog-head">
+    <div className="e-dialog-head">
       <div className="e-dialog-heading">{children}</div>
       <DialogPrimitive.Close
         className="e-dialog-close"
@@ -40,7 +53,7 @@ export function DialogHeader({ children }: { children: ReactNode }) {
       >
         <X aria-hidden="true" />
       </DialogPrimitive.Close>
-    </header>
+    </div>
   )
 }
 
@@ -91,11 +104,13 @@ export function DialogFrame({
   children,
   side,
   className,
-}: Omit<DialogProps, 'open' | 'onClose'>) {
+  onCloseAutoFocus,
+}: Omit<DialogProps, 'open' | 'onClose'> & Pick<ComponentProps<typeof DialogSurface>, 'onCloseAutoFocus'>) {
   return (
     <DialogSurface
       side={side}
       className={className}
+      onCloseAutoFocus={onCloseAutoFocus}
       {...(description ? {} : { 'aria-describedby': undefined })}
     >
       <DialogHeader>
@@ -108,6 +123,12 @@ export function DialogFrame({
 }
 
 export function Dialog({ open, onClose, ...frame }: DialogProps) {
+  const opener = useRef<Focusable | null>(null)
+
+  useLayoutEffect(() => {
+    if (open) opener.current = focusedElement(globalThis.document)
+  }, [open])
+
   return (
     <DialogRoot
       open={open}
@@ -116,7 +137,14 @@ export function Dialog({ open, onClose, ...frame }: DialogProps) {
       }}
     >
       <DialogPortal>
-        <DialogFrame {...frame} />
+        <DialogFrame
+          {...frame}
+          onCloseAutoFocus={(event) => {
+            event.preventDefault()
+            focusBack(opener.current)
+            opener.current = null
+          }}
+        />
       </DialogPortal>
     </DialogRoot>
   )
