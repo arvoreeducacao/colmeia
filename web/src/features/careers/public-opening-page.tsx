@@ -157,7 +157,7 @@ export function PublicOpeningPage() {
 
   if (state.status === 'loading') {
     return (
-      <PublicFrame companyName={null} example={example}>
+      <PublicFrame companyName={null} example={example} loading>
         <PublicLoading shape="detail" />
       </PublicFrame>
     )

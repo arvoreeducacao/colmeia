@@ -1,4 +1,5 @@
 .cp {
+  --cp-width: 1180px;
   min-height: 100vh;
   background: var(--card);
   color: var(--ink);
@@ -10,8 +11,18 @@
   align-items: center;
   gap: 8px 12px;
   min-height: 60px;
-  padding: 10px 48px;
+  padding: 10px max(48px, calc((100% - var(--cp-width)) / 2 + 48px));
   border-bottom: 1px solid var(--line);
+}
+
+.cp:has(.cp-apply-page) {
+  --cp-width: 1080px;
+}
+
+.cp-brand-bone {
+  align-self: center;
+  width: 120px;
+  height: 12px;
 }
 
 .cp-brand {
@@ -105,6 +116,8 @@
 
 .cp-search:focus-within {
   border-color: var(--focus);
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
 }
 
 .cp-search-input {
@@ -568,6 +581,44 @@
   line-height: 1.5;
 }
 
+.cp-skeleton .cp-headline,
+.cp-skeleton .cp-sub {
+  display: flex;
+  flex-direction: column;
+}
+
+.cp-line-bone {
+  height: 0.7em;
+  margin: calc((1lh - 0.7em) / 2) 0;
+  border-radius: 4px;
+}
+
+.cp-skeleton .cp-search {
+  border-color: transparent;
+}
+
+.cp-field-bone {
+  height: 40px;
+  border-radius: 8px;
+}
+
+.cp-card-bone {
+  display: block;
+  border-radius: 12px;
+}
+
+.cp-card-bone.rating {
+  height: 160px;
+}
+
+.cp-card-bone.benefits {
+  height: 119px;
+}
+
+.cp-card-bone.contact {
+  height: 56px;
+}
+
 @media (max-width: 900px) {
   .cp-top {
     padding: 10px 16px;
@@ -611,6 +662,13 @@
 
   .cp-select {
     flex: 1 1 140px;
+  }
+}
+
+@media (max-width: 900px), (pointer: coarse) {
+  .cp-search-input,
+  .cp-input {
+    font-size: 16px;
   }
 }
 

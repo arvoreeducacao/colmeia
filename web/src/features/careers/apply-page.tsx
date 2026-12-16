@@ -421,7 +421,7 @@ export function ApplyPage() {
 
   if (state.status === 'loading') {
     return (
-      <PublicFrame companyName={null} example={example}>
+      <PublicFrame companyName={null} example={example} loading>
         <PublicLoading shape="form" />
       </PublicFrame>
     )

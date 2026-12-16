@@ -5,7 +5,8 @@ import type { CareersPage } from '../../../../src/careers/types.js'
 import { renderSignedIn, renderSignedOut } from '../../app/test-render.js'
 import { fixtureSession } from '../../session/fixture-session.js'
 import { examplePage } from './careers-client.js'
-import { CareersView, readFilters, writeFilters } from './careers-page.js'
+import { PublicFrame } from './careers-context.js'
+import { CareersLoading, CareersView, readFilters, writeFilters } from './careers-page.js'
 import type { OpeningFilters } from './format.js'
 import { feature } from './feature.js'
 
@@ -115,6 +116,33 @@ describe('careers page', () => {
     expect(html).not.toContain('Toda candidatura')
     expect(html).not.toContain('javascript:')
     expect(html).not.toContain('banco de talentos</a>')
+  })
+
+  it('loads in the shape of the page: the brand, the list with its filters and the side cards', () => {
+    const html = renderToStaticMarkup(
+      <MemoryRouter>
+        <PublicFrame companyName={null} example={false} loading>
+          <CareersLoading />
+        </PublicFrame>
+      </MemoryRouter>,
+    )
+    expect(html).toContain('<i class="sk-bone cp-brand-bone" aria-hidden="true"></i>')
+    expect(html).toContain('<div class="cp-wrap cp-skeleton" role="status" aria-live="polite" aria-busy="true">')
+    expect(html).toContain('<span class="e-visually-hidden">Carregando</span>')
+    expect(html).toContain('<div class="cp-filters"><i class="sk-input cp-search"></i>')
+    expect(html.match(/<div class="cp-job">/g)).toHaveLength(5)
+    expect(html.match(/class="sk-input cp-card-bone /g)).toHaveLength(3)
+  })
+
+  it('keeps the brand empty, without a bone, when the page fails to load', () => {
+    const html = renderToStaticMarkup(
+      <MemoryRouter>
+        <PublicFrame companyName={null} example={false}>
+          <p>falhou</p>
+        </PublicFrame>
+      </MemoryRouter>,
+    )
+    expect(html).not.toContain('cp-brand-bone')
   })
 
   it('keeps the filters in the address', () => {

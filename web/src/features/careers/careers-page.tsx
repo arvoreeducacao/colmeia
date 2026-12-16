@@ -26,7 +26,7 @@ import { EmptyState } from '../../ui/empty-state.js'
 import { Select } from '../../ui/select.js'
 import { formatPay } from '../recruiting/format.js'
 import { useLoader } from '../recruiting/use-loader.js'
-import { PublicFrame, PublicLoadError, PublicLoading, useCareers } from './careers-context.js'
+import { PublicFrame, PublicLoadError, useCareers } from './careers-context.js'
 import { CustomPublicPage } from './page-frame.js'
 import { careersTemplateData, renderPageDocument } from './page-templates.js'
 import {
@@ -272,6 +272,57 @@ export function CareersView({
   )
 }
 
+const loadingRows = ['first', 'second', 'third', 'fourth', 'fifth'] as const
+const loadingCards = ['rating', 'benefits', 'contact'] as const
+
+export function CareersLoading() {
+  return (
+    <div className="cp-wrap cp-skeleton" role="status" aria-live="polite" aria-busy="true">
+      <span className="e-visually-hidden">{messages.loading}</span>
+      <div className="cp-list" aria-hidden="true">
+        <div className="cp-headline">
+          <i className="sk-bone cp-line-bone" style={{ width: '78%' }} />
+          <i className="sk-bone cp-line-bone" style={{ width: '52%' }} />
+        </div>
+        <div className="cp-sub">
+          <i className="sk-bone cp-line-bone" style={{ width: '64%' }} />
+        </div>
+        <div className="cp-filters">
+          <i className="sk-input cp-search" />
+          <i className="sk-input cp-select cp-field-bone" />
+          <i className="sk-input cp-select cp-field-bone" />
+        </div>
+        <div className="cp-jobs">
+          {loadingRows.map((row) => (
+            <div key={row} className="cp-job">
+              <span className="cp-job-main">
+                <span className="cp-job-title">
+                  <i className="sk-bone cp-line-bone" style={{ width: '46%' }} />
+                </span>
+                <span className="cp-job-team">
+                  <i className="sk-bone cp-line-bone" style={{ width: '30%' }} />
+                </span>
+              </span>
+              <span className="cp-job-meta">
+                <i className="sk-bone cp-line-bone" style={{ width: '72%' }} />
+              </span>
+              <span className="cp-job-meta">
+                <i className="sk-bone cp-line-bone" style={{ width: '72%' }} />
+              </span>
+              <span className="cp-job-caret" />
+            </div>
+          ))}
+        </div>
+      </div>
+      <div className="cp-side" aria-hidden="true">
+        {loadingCards.map((card) => (
+          <i key={card} className={`sk-input cp-card-bone ${card}`} />
+        ))}
+      </div>
+    </div>
+  )
+}
+
 export function readFilters(params: URLSearchParams): OpeningFilters {
   return {
     query: params.get('q') ?? '',
@@ -302,10 +353,18 @@ export function CareersPage() {
     if (companyName) document.title = `${messages.openingsLabel} · ${companyName}`
   }, [companyName])
 
-  if (state.status !== 'ready') {
+  if (state.status === 'loading') {
+    return (
+      <PublicFrame companyName={null} example={example} loading>
+        <CareersLoading />
+      </PublicFrame>
+    )
+  }
+
+  if (state.status === 'error') {
     return (
       <PublicFrame companyName={null} example={example}>
-        {state.status === 'loading' ? <PublicLoading shape="table" /> : <PublicLoadError onRetry={reload} />}
+        <PublicLoadError onRetry={reload} />
       </PublicFrame>
     )
   }
