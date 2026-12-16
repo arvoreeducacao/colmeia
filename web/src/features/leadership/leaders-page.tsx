@@ -28,6 +28,7 @@ const t = messages.list
 
 export function LeadersKpis({ data }: { data: Leaders }) {
   const { totals } = data
+  if (data.leaders.length === 0) return null
   return (
     <div className="e-kpis ld-kpis">
       <div>
