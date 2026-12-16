@@ -196,11 +196,18 @@
 
 .rc-late {
   display: inline-flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 5px;
+  white-space: normal;
+  line-height: 1.35;
   color: var(--st-risk);
   font-weight: 540;
   font-size: 12.5px;
+}
+
+.rc-late svg {
+  flex: none;
+  margin-top: 2px;
 }
 
 .rc-now {
