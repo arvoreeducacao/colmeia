@@ -37,11 +37,17 @@ export const messages = {
     kpis: {
       everyoneOf: 'de {total}',
       everyoneLabel: 'falaram com todo o time',
+      everyoneHelp:
+        'Lideranças que tiveram pelo menos uma conversa no período com cada pessoa do time: reunião gravada, conversa no Slack ou nota de Gente.',
       score: 'nota média do 1:1 na régua',
       scoreHelp:
         'A média das notas de 0 a 10 das reuniões do período. A nota de cada reunião é a soma dos pesos dos pontos cumpridos, sobre os pesos dos pontos que a régua confere.',
       example: 'feedbacks com exemplo concreto',
+      exampleHelp:
+        'Dos feedbacks dados pelas lideranças no período, a parte em que a régua encontrou um exemplo concreto.',
       agenda: 'dos liderados chegaram com pauta',
+      agendaHelp:
+        'Das reuniões de 1:1 do período, a parte em que a pessoa liderada chegou com a própria pauta.',
       none: '—',
     },
     caption: 'Lideranças e as conversas com o time no período',
@@ -54,6 +60,8 @@ export const messages = {
       feedbacks: 'Feedbacks',
       agenda: 'Pauta do liderado',
       alerts: 'Alertas',
+      alertsHelp:
+        'Sem conversa: pessoas do time que passaram do prazo da régua; os dias são os da pessoa há mais tempo sem conversa. Pouco “ponto”: um ponto da régua cumprido em menos da metade das reuniões do período, com pelo menos 2 reuniões.',
     },
     team: '{team} · {people}',
     people: { zero: 'ninguém no time', one: '1 pessoa', other: '{count} pessoas' },

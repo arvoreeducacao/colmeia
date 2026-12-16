@@ -41,7 +41,10 @@ export function LeadersKpis({ data }: { data: Leaders }) {
           {totals.talkedWithEveryone.toLocaleString('pt-BR')}
           <small> {interpolate(t.kpis.everyoneOf, { total: totals.leaders.toLocaleString('pt-BR') })}</small>
         </b>
-        <span>{t.kpis.everyoneLabel}</span>
+        <span className="ld-kpi-help">
+          {t.kpis.everyoneLabel}
+          <HelpTip label={t.kpis.everyoneLabel} text={t.kpis.everyoneHelp} side="below" />
+        </span>
       </div>
       <div>
         <b>{scoreText(totals.averageScore) ?? t.kpis.none}</b>
@@ -52,11 +55,17 @@ export function LeadersKpis({ data }: { data: Leaders }) {
       </div>
       <div>
         <b>{percent(totals.feedbacks.withExample, totals.feedbacks.given) ?? t.kpis.none}</b>
-        <span>{t.kpis.example}</span>
+        <span className="ld-kpi-help">
+          {t.kpis.example}
+          <HelpTip label={t.kpis.example} text={t.kpis.exampleHelp} side="below" />
+        </span>
       </div>
       <div>
         <b>{percent(totals.agenda.withAgenda, totals.agenda.oneOnOnes) ?? t.kpis.none}</b>
-        <span>{t.kpis.agenda}</span>
+        <span className="ld-kpi-help">
+          {t.kpis.agenda}
+          <HelpTip label={t.kpis.agenda} text={t.kpis.agendaHelp} side="below" align="end" />
+        </span>
       </div>
     </div>
   )
@@ -150,7 +159,7 @@ export function leaderColumns(period: PeriodKey) {
       id: 'alerts',
       header: t.columns.alerts,
       sortFn: byNumber,
-      meta: { label: t.columns.alerts },
+      meta: { label: t.columns.alerts, help: { label: t.columns.alerts, text: t.columns.alertsHelp } },
       cell: ({ row }) => (
         <ul className="ld-alerts">
           {row.original.alerts.map((alert) => (
@@ -253,7 +262,15 @@ export function LeadersTable({
   const teams = useMemo(() => teamsOfLeaders(data.leaders), [data.leaders])
   const shown = useMemo(() => filterLeaders(data.leaders, filter), [data.leaders, filter])
   if (data.leaders.length === 0) {
-    return <EmptyState icon={ChatsCircle} title={t.empty.title} text={t.empty.text} action={<RubricLink />} />
+    return (
+      <EmptyState
+        look="card"
+        icon={ChatsCircle}
+        title={t.empty.title}
+        text={t.empty.text}
+        action={<RubricLink />}
+      />
+    )
   }
   return (
     <section className="ld-list" aria-label={t.caption}>

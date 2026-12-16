@@ -176,8 +176,10 @@
 }
 
 .pf-row:focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: 0;
+  outline: none;
+  box-shadow:
+    inset 0 0 0 1px var(--focus-edge),
+    inset 0 0 0 4px var(--focus-ring);
 }
 
 .pf-row:hover:not(:disabled),
@@ -323,8 +325,10 @@
 
 .pf-input:focus-visible,
 .pf-textarea:focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: 1px;
+  outline: none;
+  box-shadow:
+    0 0 0 1px var(--focus-edge),
+    0 0 0 3px var(--focus-ring);
 }
 
 .pf-read {
@@ -456,8 +460,10 @@
 }
 
 .pf-cell:focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: 1px;
+  outline: none;
+  box-shadow:
+    0 0 0 1px var(--focus-edge),
+    0 0 0 3px var(--focus-ring);
 }
 
 .pf-dot {
@@ -574,6 +580,7 @@
 }
 
 .pf-cycle {
+  transition: background-color 120ms var(--ease-out);
   display: grid;
   grid-template-columns: minmax(0, 1fr) 20.5rem minmax(0, 1.3fr);
   align-items: center;
@@ -590,8 +597,10 @@
 }
 
 .pf-cycle:focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: 0;
+  outline: none;
+  box-shadow:
+    inset 0 0 0 1px var(--focus-edge),
+    inset 0 0 0 4px var(--focus-ring);
 }
 
 .pf-cycle-name {

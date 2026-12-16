@@ -44,7 +44,7 @@ export function groupCycles(cycles: readonly Cycle[]) {
 export function CycleList({ cycles, leader = false }: { cycles: readonly Cycle[]; leader?: boolean }) {
   if (cycles.length === 0) {
     const empty = leader ? text.leaderEmpty : text.empty
-    return <EmptyState icon={Target} title={empty.title} text={empty.text} />
+    return <EmptyState look="card" icon={Target} title={empty.title} text={empty.text} />
   }
   return (
     <div className="pf-cycles">

@@ -38,7 +38,7 @@ export function ProbationTable({
 }) {
   if (periods.length === 0) {
     const empty = text.empty[filter]
-    return <EmptyState icon={HourglassMedium} title={empty.title} text={empty.text} />
+    return <EmptyState look="card" icon={HourglassMedium} title={empty.title} text={empty.text} />
   }
   return (
     <table className="e-tbl pb-list">

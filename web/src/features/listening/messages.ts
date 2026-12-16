@@ -55,7 +55,7 @@ export const listeningMessages = {
         title: 'Nenhum relato aberto',
         text: 'Quando alguém relatar pelo Slack ou pela página, o relato chega aqui e você recebe um aviso no Slack.',
       },
-      closed: { title: 'Nenhum relato encerrado', text: 'Os relatos que você encerrar ficam aqui.' },
+      closed: { title: 'Nenhum relato encerrado', text: 'Quando você encerra um relato, ele fica aqui.' },
       all: {
         title: 'Nenhum relato ainda',
         text: 'Quando alguém relatar pelo Slack ou pela página, o relato chega aqui e você recebe um aviso no Slack.',

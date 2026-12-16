@@ -5,6 +5,7 @@ import { ApiError } from '../../api/fetch-json.js'
 import { useResource } from '../../api/use-resource.js'
 import { interpolate, plural } from '../../i18n/format.js'
 import { useSession } from '../../session/session-context.js'
+import { AiMark } from '../../ui/ai.js'
 import { Chip } from '../../ui/chip.js'
 import { EmptyState } from '../../ui/empty-state.js'
 import { ResourceView } from '../../ui/resource-view.js'
@@ -194,6 +195,7 @@ export function ConversationBody({
                   </p>
                   {feedback.suggestion ? (
                     <p className="ld-suggestion">
+                      <AiMark />
                       <b>{c.suggestion}</b> {feedback.suggestion}
                     </p>
                   ) : null}

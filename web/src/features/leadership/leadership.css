@@ -423,16 +423,24 @@
 }
 
 .ld-suggestion {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
   font-size: 13px;
   color: var(--ink-2);
-  background: var(--anil-wash);
+  background: var(--ai-wash);
   border-radius: var(--r-control);
   padding: 8px 10px;
 }
 
 .ld-suggestion b {
+  flex: none;
   font-weight: 550;
-  color: var(--anil);
+  color: var(--ai);
+}
+
+.ld-suggestion .e-ai-mark {
+  align-self: center;
 }
 
 .ld-criteria {
@@ -774,8 +782,10 @@
 }
 
 .ld-input:focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: 1px;
+  outline: none;
+  box-shadow:
+    0 0 0 1px var(--focus-edge),
+    0 0 0 3px var(--focus-ring);
 }
 
 .ld-input[aria-invalid="true"] {
@@ -888,4 +898,12 @@
   .ld-contacts {
     grid-template-columns: minmax(0, 1fr);
   }
+}
+
+.ld-tbl tbody td {
+  transition: background-color 120ms ease;
+}
+
+.ld-tbl tbody tr:hover td {
+  background: var(--canvas);
 }

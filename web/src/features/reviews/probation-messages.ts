@@ -16,7 +16,10 @@ export const probationMessages = {
         title: 'Nenhuma experiência aberta',
         text: 'Quando uma admissão termina, o período de experiência aparece aqui.',
       },
-      all: { title: 'Nenhum período de experiência', text: 'Os períodos que você pode ler aparecem aqui.' },
+      all: {
+        title: 'Nenhum período de experiência',
+        text: 'Quando uma admissão termina, o período de experiência aparece aqui.',
+      },
     },
     failure: {
       title: 'Não conseguimos carregar a experiência',
