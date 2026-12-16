@@ -2,6 +2,7 @@ import { AGENT_PORT } from './sandbox.js'
 
 export type ExecResult = { exitCode: number; output: string; timedOut: boolean }
 export type SandboxFile = { path: string; content: string }
+export type BrowserShot = { url: string; title: string; image: string }
 
 export class AgentError extends Error {
   constructor(
@@ -21,7 +22,8 @@ export type AgentClient = {
   writeFile(path: string, content: string): Promise<void>
   exportWorkspace(): Promise<ReadableStream<Uint8Array>>
   importWorkspace(tarball: ReadableStream<Uint8Array>): Promise<void>
-  terminalUrl(): string
+  browser(): Promise<BrowserShot | null>
+  terminalUrl(mode?: 'watch'): string
   token: string
 }
 
@@ -102,8 +104,15 @@ export function createAgentClient(host: string, token: string, fetcher: typeof f
         'import workspace',
       )
     },
-    terminalUrl() {
-      return `ws://${address}/terminal`
+    async browser() {
+      const response = await call('/browser', { timeoutMs: 10_000 })
+      if (response.status === 404) return null
+      await ok(response, 'browser')
+      const shot = (await response.json()) as BrowserShot
+      return { url: String(shot.url), title: String(shot.title), image: String(shot.image) }
+    },
+    terminalUrl(mode) {
+      return `ws://${address}/terminal${mode === 'watch' ? '?mode=watch' : ''}`
     },
   }
 }

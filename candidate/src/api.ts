@@ -125,6 +125,7 @@ export type CodingAttempt = {
   budgetUsd: number
   spentUsd: number
   failed: boolean
+  aiCut: boolean
 }
 
 export type CodingOverview = {

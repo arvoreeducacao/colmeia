@@ -39,6 +39,7 @@ function onError(error: Error, c: Context) {
 }
 
 const pathSchema = z.string().trim().min(1).max(300)
+const extendSchema = z.object({ minutes: z.number().int().min(5).max(60) })
 const fileSchema = z.object({ content: z.string().max(1_000_000) })
 
 export function createCodingPublicRoutes(coding: CodingService): Hono {
@@ -90,6 +91,34 @@ export function createCodingPeopleRoutes(coding: CodingService, store: CodingSto
     const id = z.uuid().parse(c.req.param('id'))
     if (!(await store.setChallengeStatus(id, 'archived'))) return c.json({ error: 'not_found' }, 404)
     return c.json({ archived: true })
+  })
+  api.get('/live', async (c) => c.json({ attempts: await coding.liveAttempts() }))
+  api.get('/sessions/:id', async (c) => {
+    const id = z.uuid().parse(c.req.param('id'))
+    return c.json(await coding.live(id, viewerReader(c.get('viewer'), 'trial_review')))
+  })
+  api.post('/sessions/:id/extend', async (c) => {
+    const id = z.uuid().parse(c.req.param('id'))
+    const { minutes } = extendSchema.parse(await c.req.json())
+    return c.json({ attempt: await coding.extend(id, minutes, c.get('viewer').personId) })
+  })
+  api.post('/sessions/:id/cut-ai', async (c) => {
+    const id = z.uuid().parse(c.req.param('id'))
+    return c.json({ attempt: await coding.cutAi(id, c.get('viewer').personId) })
+  })
+  api.post('/sessions/:id/end', async (c) => {
+    const id = z.uuid().parse(c.req.param('id'))
+    return c.json({ attempt: await coding.end(id, c.get('viewer').personId) })
+  })
+  api.get('/sessions/:id/changes', async (c) => {
+    const id = z.uuid().parse(c.req.param('id'))
+    return c.json({ diff: await coding.changes(id) })
+  })
+  api.get('/sessions/:id/browser', async (c) => {
+    const id = z.uuid().parse(c.req.param('id'))
+    const shot = await coding.browser(id)
+    if (!shot) return c.json({ error: 'no_browser' }, 404)
+    return c.json(shot)
   })
   api.get('/trials/:id', async (c) => {
     const id = z.uuid().parse(c.req.param('id'))

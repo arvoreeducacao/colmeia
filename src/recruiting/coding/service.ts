@@ -27,6 +27,8 @@ const START_TIMEOUT_MS = 10 * 60_000
 const GRADING_TIMEOUT_MS = 20 * 60_000
 const SETUP_TIMEOUT_MS = 8 * 60_000
 const CHECK_TIMEOUT_MS = 5 * 60_000
+export const MAX_EXTRA_MINUTES = 240
+const LIVE_STATUSES: CodingSession['status'][] = ['starting', 'running']
 const CODING_PREFIX = 'c_'
 const IGNORED = [
   'node_modules/',
@@ -53,6 +55,16 @@ const baselineCommand = [
 const DIFF_COMMAND =
   'git add -A >/dev/null 2>&1; git diff --cached --stat colmeia-start; echo; git diff --cached colmeia-start'
 
+const CHANGES_COMMAND = [
+  'index=$(mktemp)',
+  'cp .git/index "$index" 2>/dev/null',
+  'GIT_INDEX_FILE="$index" git add -A >/dev/null 2>&1',
+  'GIT_INDEX_FILE="$index" git diff --cached --stat colmeia-start',
+  'echo',
+  'GIT_INDEX_FILE="$index" git diff --cached colmeia-start',
+  'rm -f "$index"',
+].join('; ')
+
 export function gatewayBaseUrl(gatewayUrl: string): string {
   const url = new URL(gatewayUrl)
   return url.pathname === '/' ? `${url.origin}/hooks/recruiting/sandbox` : gatewayUrl.replace(/\/+$/, '')
@@ -78,6 +90,17 @@ export type AttemptView = {
   budgetUsd: number
   spentUsd: number
   failed: boolean
+  aiCut: boolean
+}
+
+export type LiveAttempt = AttemptView & {
+  id: string
+  trialId: string
+  candidateName: string
+  openingTitle: string
+  challengeTitle: string | null
+  aiCutAt: string | null
+  extraMinutes: number
 }
 
 export class CodingService {
@@ -313,7 +336,9 @@ export class CodingService {
     return this.deps.store.update(session.id, ['starting'], {
       status: 'running',
       agentHost: state.host,
-      deadlineAt: new Date(this.deps.now().getTime() + challenge.durationMinutes * 60_000),
+      deadlineAt: new Date(
+        this.deps.now().getTime() + (challenge.durationMinutes + session.extraMinutes) * 60_000,
+      ),
     })
   }
 
@@ -427,6 +452,98 @@ export class CodingService {
     })
   }
 
+  private async attemptOf(sessionId: string): Promise<CodingSession> {
+    const session = await this.deps.store.session(sessionId)
+    if (!session) throw new RecruitingError('not_found', 'attempt not found')
+    return session
+  }
+
+  private async liveView(session: CodingSession): Promise<LiveAttempt> {
+    const trial = await this.deps.trials.sessionById(session.trialId)
+    const challenge = await this.deps.store.challenge(session.challengeId)
+    return {
+      ...attemptView(session),
+      id: session.id,
+      trialId: session.trialId,
+      candidateName: trial?.candidateName ?? '',
+      openingTitle: trial?.openingTitle ?? '',
+      challengeTitle: challenge?.title ?? null,
+      aiCutAt: session.aiCutAt,
+      extraMinutes: session.extraMinutes,
+    }
+  }
+
+  async liveAttempts(): Promise<LiveAttempt[]> {
+    return Promise.all((await this.deps.store.activeSessions()).map((session) => this.liveView(session)))
+  }
+
+  async live(sessionId: string, reader: Reader) {
+    const session = await this.attemptOf(sessionId)
+    return {
+      attempt: await this.liveView(session),
+      events: await this.deps.store.events(session.id),
+      aiCalls: await this.deps.store.aiCalls(reader, session),
+    }
+  }
+
+  async extend(sessionId: string, minutes: number, actorId: string): Promise<LiveAttempt> {
+    const session = await this.attemptOf(sessionId)
+    if (!LIVE_STATUSES.includes(session.status))
+      throw new RecruitingError('invalid_state', 'the attempt is not open')
+    if (session.extraMinutes + minutes > MAX_EXTRA_MINUTES)
+      throw new RecruitingError('unprocessable', 'too much extra time')
+    const deadlineAt = new Date(Date.parse(session.deadlineAt) + minutes * 60_000)
+    const extraMinutes = session.extraMinutes + minutes
+    if (!(await this.deps.store.update(session.id, LIVE_STATUSES, { deadlineAt, extraMinutes })))
+      throw new RecruitingError('invalid_state', 'the attempt is not open')
+    await this.deps.store.addEvent(session.id, 'extend', actorId, { minutes })
+    return this.liveView({ ...session, deadlineAt: deadlineAt.toISOString(), extraMinutes })
+  }
+
+  async cutAi(sessionId: string, actorId: string): Promise<LiveAttempt> {
+    const session = await this.attemptOf(sessionId)
+    if (!LIVE_STATUSES.includes(session.status))
+      throw new RecruitingError('invalid_state', 'the attempt is not open')
+    if (session.aiCutAt) return this.liveView(session)
+    const aiCutAt = this.deps.now()
+    if (!(await this.deps.store.update(session.id, LIVE_STATUSES, { aiCutAt })))
+      throw new RecruitingError('invalid_state', 'the attempt is not open')
+    await this.deps.store.addEvent(session.id, 'cut_ai', actorId)
+    return this.liveView({ ...session, aiCutAt: aiCutAt.toISOString() })
+  }
+
+  async end(sessionId: string, actorId: string): Promise<LiveAttempt> {
+    const session = await this.attemptOf(sessionId)
+    const submittedAt = this.deps.now()
+    if (!(await this.deps.store.update(session.id, ['running'], { status: 'grading', submittedAt })))
+      throw new RecruitingError('invalid_state', 'the attempt is not running')
+    await this.deps.store.addEvent(session.id, 'end', actorId)
+    return this.liveView({ ...session, status: 'grading', submittedAt: submittedAt.toISOString() })
+  }
+
+  async watch(sessionId: string): Promise<{ session: CodingSession; agent: AgentClient }> {
+    const session = await this.attemptOf(sessionId)
+    if (session.status !== 'running' || !session.agentHost)
+      throw new RecruitingError('invalid_state', 'the attempt is not running')
+    return { session, agent: this.agentOf(session, 'main') }
+  }
+
+  async changes(sessionId: string): Promise<string> {
+    const { agent } = await this.watch(sessionId)
+    const run = await agent.exec(CHANGES_COMMAND, 60_000)
+    return clip(run.output, MAX_DIFF_CHARS)
+  }
+
+  async browser(sessionId: string) {
+    const { agent } = await this.watch(sessionId)
+    return agent.browser()
+  }
+
+  async deadlineOf(sessionId: string): Promise<string | null> {
+    const session = await this.deps.store.session(sessionId)
+    return session?.status === 'running' ? session.deadlineAt : null
+  }
+
   async review(trialId: string, reader: Reader) {
     const attempts = await this.deps.store.sessionsOfTrial(trialId)
     return Promise.all(
@@ -458,6 +575,7 @@ export function attemptView(session: CodingSession): AttemptView {
     budgetUsd: session.budgetUsd,
     spentUsd: session.spentUsd,
     failed: session.status === 'failed',
+    aiCut: session.aiCutAt !== null,
   }
 }
 

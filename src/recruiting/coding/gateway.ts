@@ -173,6 +173,7 @@ export function createSandboxGatewayRoutes(deps: SandboxGatewayDeps): Hono {
     if (Date.parse(session.deadlineAt) + DEADLINE_GRACE_MS <= deps.now().getTime()) {
       return { error: anthropicError(403, 'O tempo da entrevista acabou.') }
     }
+    if (session.aiCutAt) return { error: anthropicError(403, 'O time desligou a IA nesta entrevista.') }
     if (session.spentUsd >= session.budgetUsd) {
       return { error: anthropicError(429, 'A cota de IA desta entrevista acabou.') }
     }

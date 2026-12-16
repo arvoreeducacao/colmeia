@@ -36,6 +36,18 @@ export type CodingSession = {
   deadlineAt: string
   submittedAt: string | null
   finishedAt: string | null
+  aiCutAt: string | null
+  extraMinutes: number
+}
+
+export type CodingEventKind = 'extend' | 'cut_ai' | 'end' | 'paste'
+
+export type CodingEvent = {
+  id: string
+  kind: CodingEventKind
+  actorId: string | null
+  data: Record<string, unknown>
+  createdAt: string
 }
 
 export type AiCallInput = {
@@ -91,6 +103,8 @@ type SessionRow = {
   deadline_at: Date
   submitted_at: Date | null
   finished_at: Date | null
+  ai_cut_at: Date | null
+  extra_minutes: number
 }
 
 const iso = (value: Date | null) => (value ? value.toISOString() : null)
@@ -133,6 +147,8 @@ function sessionFromRow(row: SessionRow): CodingSession {
     deadlineAt: row.deadline_at.toISOString(),
     submittedAt: iso(row.submitted_at),
     finishedAt: iso(row.finished_at),
+    aiCutAt: iso(row.ai_cut_at),
+    extraMinutes: row.extra_minutes,
   }
 }
 
@@ -167,6 +183,8 @@ export type SessionPatch = Partial<{
   submittedAt: Date
   deadlineAt: Date
   error: string | null
+  aiCutAt: Date
+  extraMinutes: number
 }>
 
 const patchColumns: Record<keyof SessionPatch, string> = {
@@ -177,6 +195,8 @@ const patchColumns: Record<keyof SessionPatch, string> = {
   submittedAt: 'submitted_at',
   deadlineAt: 'deadline_at',
   error: 'error',
+  aiCutAt: 'ai_cut_at',
+  extraMinutes: 'extra_minutes',
 }
 
 export class CodingStore {
@@ -328,7 +348,10 @@ export class CodingStore {
     return (rowCount ?? 0) > 0
   }
 
-  async saveChecks(session: CodingSession, result: { diff: string; checksResult: CheckResult[] }): Promise<boolean> {
+  async saveChecks(
+    session: CodingSession,
+    result: { diff: string; checksResult: CheckResult[] },
+  ): Promise<boolean> {
     const { rowCount } = await this.pool.query(
       `UPDATE recruiting_coding_sessions SET diff = $2, checks_result = $3, updated_at = now()
        WHERE id = $1 AND status = 'grading'`,
@@ -339,6 +362,35 @@ export class CodingStore {
       ],
     )
     return (rowCount ?? 0) > 0
+  }
+
+  async addEvent(
+    sessionId: string,
+    kind: CodingEventKind,
+    actorId: string | null,
+    data: Record<string, unknown> = {},
+  ): Promise<void> {
+    await this.pool.query(
+      'INSERT INTO recruiting_coding_events (id, session_id, kind, actor_id, data) VALUES ($1, $2, $3, $4, $5)',
+      [randomUUID(), sessionId, kind, actorId, JSON.stringify(data)],
+    )
+  }
+
+  async events(sessionId: string): Promise<CodingEvent[]> {
+    const { rows } = await this.pool.query<{
+      id: string
+      kind: CodingEventKind
+      actor_id: string | null
+      data: Record<string, unknown>
+      created_at: Date
+    }>('SELECT * FROM recruiting_coding_events WHERE session_id = $1 ORDER BY created_at, id', [sessionId])
+    return rows.map((row) => ({
+      id: row.id,
+      kind: row.kind,
+      actorId: row.actor_id,
+      data: row.data,
+      createdAt: row.created_at.toISOString(),
+    }))
   }
 
   async readDiff(reader: Reader, session: CodingSession): Promise<string | null> {

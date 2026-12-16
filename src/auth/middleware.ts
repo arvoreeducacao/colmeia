@@ -9,6 +9,21 @@ const PREVIOUS_SESSION_COOKIE = 'enxame_session'
 export const sessionToken = (c: Context): string | undefined =>
   getCookie(c, SESSION_COOKIE) ?? getCookie(c, PREVIOUS_SESSION_COOKIE)
 
+export function sessionTokenOf(cookieHeader: string | undefined): string | undefined {
+  const cookies = new Map(
+    (cookieHeader ?? '').split(';').flatMap((part) => {
+      const at = part.indexOf('=')
+      if (at < 0) return []
+      try {
+        return [[part.slice(0, at).trim(), decodeURIComponent(part.slice(at + 1).trim())] as const]
+      } catch {
+        return []
+      }
+    }),
+  )
+  return cookies.get(SESSION_COOKIE) ?? cookies.get(PREVIOUS_SESSION_COOKIE)
+}
+
 export function clearSessionCookies(c: Context): void {
   deleteCookie(c, SESSION_COOKIE, { path: '/' })
   if (getCookie(c, PREVIOUS_SESSION_COOKIE) !== undefined)
