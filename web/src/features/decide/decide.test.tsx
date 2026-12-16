@@ -24,7 +24,9 @@ import {
   probationDecisions,
   timeOffDecisions,
 } from './decisions.js'
+import { exampleWork } from './example-work.js'
 import { present } from './view.js'
+import { caringLine, workPath, workText, workTime } from './work-view.js'
 
 const session = (roles: Session['roles']): Session => ({ ...fixtureSession, roles })
 const peopleTeam = session(['people_team'])
@@ -42,7 +44,7 @@ function examples(): Decision[] {
 const box = (decisions: Decision[], failed: Parameters<typeof DecideBox>[0]['result']['failed'] = []) =>
   renderToStaticMarkup(
     <MemoryRouter>
-      <DecideBox result={{ decisions, failed }} />
+      <DecideBox result={{ decisions, failed, caring: {}, work: null }} />
     </MemoryRouter>,
   )
 
@@ -154,5 +156,42 @@ describe('nextShown', () => {
       [second.id, 'still'],
       [third.id, 'fresh'],
     ])
+  })
+})
+
+describe('AI work', () => {
+  it('says what the AI is caring for in one line', () => {
+    expect(caringLine({})).toBeNull()
+    expect(caringLine({ openings: 6, enter_and_leave: 3, probation: 4, climate: 1 })).toEqual({
+      total: '14 coisas',
+      parts: '6 vagas, 3 admissões, 4 experiências e 1 pesquisa de clima',
+    })
+  })
+
+  it('writes each action, links its subject and shows the hour or yesterday', () => {
+    const now = new Date('2026-12-16T20:00:00.000Z')
+    const [reply, screening] = exampleWork(now).items
+    if (!reply || !screening) throw new Error('example work is short')
+    expect(workText(reply)).toBe('Leu 9 respostas de pesquisa.')
+    expect(workPath(reply)).toBe('/climate/surveys/example')
+    expect(workPath(screening)).toBe('/openings')
+    expect(workText({ ...screening, action: 'unknown_action', count: 2 })).toBe(
+      'Trabalhou 2 vezes nas vagas.',
+    )
+    expect(workTime('2026-12-16T19:00:00.000Z', now)).toBe('16:00')
+    expect(workTime('2026-12-15T19:00:00.000Z', now)).toBe('ontem')
+  })
+
+  it('shows the caring line and the done list in the box', () => {
+    const html = renderToStaticMarkup(
+      <MemoryRouter>
+        <DecideBox
+          result={{ decisions: [], failed: [], caring: { openings: 2 }, work: exampleWork(new Date()) }}
+        />
+      </MemoryRouter>,
+    )
+    expect(html).toContain('2 coisas')
+    expect(html).toContain('Feito pela IA desde ontem')
+    expect(html).toContain('Fez a triagem de 14 candidaturas.')
   })
 })

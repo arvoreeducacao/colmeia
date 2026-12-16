@@ -1,5 +1,6 @@
-import { Tray, WarningCircle } from '@phosphor-icons/react'
+import { CaretDown, CaretUp, Tray, WarningCircle } from '@phosphor-icons/react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Link } from 'react-router'
 import { type Resource, useResource } from '../../api/use-resource.js'
 import { interpolate } from '../../i18n/format.js'
 import { useSession } from '../../session/session-context.js'
@@ -11,6 +12,7 @@ import { FilterTabs } from '../../ui/filter-tabs.js'
 import { Skeleton } from '../../ui/skeleton.js'
 import { useRecruiting } from '../recruiting/recruiting-context.js'
 import {
+  caringAreas,
   countByArea,
   type Decision,
   type DecisionArea,
@@ -20,6 +22,8 @@ import {
 } from './decisions.js'
 import { decideMessages as t } from './messages.js'
 import { present } from './view.js'
+import type { Work } from './work-api.js'
+import { caringLine, caringPaths, workPath, workText, workTime } from './work-view.js'
 
 type Filter = 'all' | DecisionArea
 
@@ -122,6 +126,76 @@ function DecisionRow({ shown, primary }: { shown: Shown; primary: boolean }) {
   )
 }
 
+function CaringBanner({ caring }: { caring: DecisionsResult['caring'] }) {
+  const [open, setOpen] = useState(false)
+  const line = caringLine(caring)
+  if (!line) return null
+  const [before, after] = t.caring.line.split('{total}')
+  return (
+    <div className="dc-caring">
+      <div className="dc-caring-head">
+        <AiMark />
+        <p>
+          {before}
+          <b>{line.total}</b>
+          {(after ?? '').replace('{parts}', line.parts)}
+        </p>
+        <button
+          type="button"
+          className="dc-caring-toggle"
+          aria-expanded={open}
+          onClick={() => setOpen(!open)}
+        >
+          {open ? t.caring.hide : t.caring.show}
+          {open ? <CaretUp aria-hidden="true" /> : <CaretDown aria-hidden="true" />}
+        </button>
+      </div>
+      {open ? (
+        <ul className="dc-caring-links">
+          {caringAreas.flatMap((area) =>
+            (caring[area] ?? 0) > 0
+              ? [
+                  <li key={area}>
+                    <Link to={caringPaths[area]}>{t.caring.links[area]}</Link>
+                    <span className="e-num">{caring[area]}</span>
+                  </li>,
+                ]
+              : [],
+          )}
+        </ul>
+      ) : null}
+    </div>
+  )
+}
+
+function DoneList({ work, now = new Date() }: { work: Work; now?: Date }) {
+  const total = work.items.reduce((sum, item) => sum + item.count, 0)
+  return (
+    <section className="dc-done" aria-labelledby="dc-done-title">
+      <h3 className="dc-done-title" id="dc-done-title">
+        <AiMark />
+        {t.done.title}
+        {total > 0 ? <span className="e-num">{total.toLocaleString('pt-BR')}</span> : null}
+      </h3>
+      {work.items.length === 0 ? (
+        <p className="dc-detail">{t.done.empty}</p>
+      ) : (
+        <ul>
+          {work.items.map((item) => (
+            <li key={`${item.agent}-${item.action}`} className="dc-done-row">
+              <time className="e-num" dateTime={item.lastAt}>
+                {workTime(item.lastAt, now)}
+              </time>
+              <span>{workText(item)}</span>
+              <Link to={workPath(item)}>{t.done.see}</Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  )
+}
+
 function failedLine(failed: readonly DecisionArea[]): string | null {
   if (failed.length === 0) return null
   const areas = new Intl.ListFormat('pt-BR', { type: 'conjunction' }).format(
@@ -161,6 +235,7 @@ export function DecideBox({ result }: { result: DecisionsResult }) {
           ) : null}
         </h2>
       </div>
+      <CaringBanner caring={result.caring} />
       {failed ? (
         <p className="dc-failed" role="status">
           <WarningCircle aria-hidden="true" />
@@ -189,6 +264,7 @@ export function DecideBox({ result }: { result: DecisionsResult }) {
           </Card>
         </>
       )}
+      {result.work ? <DoneList work={result.work} /> : null}
     </div>
   )
 }
