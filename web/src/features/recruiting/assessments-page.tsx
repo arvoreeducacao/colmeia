@@ -2,14 +2,17 @@ import { ChartBar, Exam, type Icon, Phone, Sparkle, TerminalWindow, Wrench } fro
 import { useCallback } from 'react'
 import { ApiError } from '../../api/fetch-json.js'
 import { plural } from '../../i18n/format.js'
+import { useSession } from '../../session/session-context.js'
 import { PageHeader } from '../../shell/page-header.js'
 import { EmptyState } from '../../ui/empty-state.js'
 import { HelpTip } from '../../ui/help-tip.js'
 import { type Status, StatusDot } from '../../ui/status-dot.js'
 import type { AssessmentRow } from './api/schemas.js'
 import { formatMoney, formatNumber, formatScore } from './format.js'
+import { canWriteGuidance } from './guidance.js'
 import { messages } from './messages.js'
-import { ExampleDataTag, Loading, LoadError, useRecruiting } from './recruiting-context.js'
+import { ExampleDataTag, LoadError, Loading, useRecruiting } from './recruiting-context.js'
+import { ScenariosLink } from './scenarios-page.js'
 import { useLoader } from './use-loader.js'
 
 const text = messages.assessments
@@ -85,10 +88,20 @@ function Row({ row }: { row: AssessmentRow }) {
   )
 }
 
-export function AssessmentsView({ rows }: { rows: readonly AssessmentRow[] }) {
+export function AssessmentsView({
+  rows,
+  canManageScenarios = false,
+}: {
+  rows: readonly AssessmentRow[]
+  canManageScenarios?: boolean
+}) {
   return (
     <>
-      <PageHeader title={text.title} meta={<ExampleDataTag />} />
+      <PageHeader
+        title={text.title}
+        meta={<ExampleDataTag />}
+        actions={canManageScenarios ? <ScenariosLink /> : null}
+      />
       <div className="e-body">
         {rows.length === 0 ? (
           <EmptyState icon={Exam} title={text.empty.title} text={text.empty.text} />
@@ -125,12 +138,16 @@ export function AssessmentsPage() {
   const { client } = useRecruiting()
   const load = useCallback(() => client.listAssessments(), [client])
   const { state, reload } = useLoader(load)
+  const canManageScenarios = canWriteGuidance(useSession().roles)
 
-  if (state.status === 'ready') return <AssessmentsView rows={state.data} />
-  if (state.status === 'error' && catalogueMissing(state.error)) return <AssessmentsView rows={[]} />
+  if (state.status === 'ready')
+    return <AssessmentsView rows={state.data} canManageScenarios={canManageScenarios} />
+  if (state.status === 'error' && catalogueMissing(state.error)) {
+    return <AssessmentsView rows={[]} canManageScenarios={canManageScenarios} />
+  }
   return (
     <>
-      <PageHeader title={text.title} />
+      <PageHeader title={text.title} actions={canManageScenarios ? <ScenariosLink /> : null} />
       {state.status === 'loading' ? <Loading shape="table" /> : <LoadError onRetry={reload} />}
     </>
   )

@@ -19,7 +19,13 @@ import {
   openingsListSchema,
   type RejectionsReview,
   rejectionsReviewSchema,
+  type Scenario,
+  type ScenarioInput,
+  scenarioCreatedSchema,
+  scenariosListSchema,
+  type TrialCalls,
   type TrialKind,
+  trialCallsSchema,
 } from './schemas.js'
 
 export type RecruitingClient = {
@@ -44,6 +50,11 @@ export type RecruitingClient = {
   getRejections(openingId: string): Promise<RejectionsReview>
   addTrial(openingId: string, trial: NewTrial): Promise<OpeningSetup>
   removeTrial(openingId: string, kind: TrialKind): Promise<OpeningSetup>
+  listScenarios(): Promise<Scenario[]>
+  addScenario(input: ScenarioInput): Promise<Scenario>
+  removeScenario(scenarioId: string): Promise<void>
+  getTrialCalls(trialId: string): Promise<TrialCalls>
+  callAudioUrl(trialId: string, callId: string): string | null
 }
 
 export const setupTestSample = 40
@@ -118,5 +129,12 @@ export function createHttpRecruitingClient(
       await send(`/openings/${id(openingId)}/trials/${id(kind)}`, undefined, 'DELETE')
       return read(setupPath(openingId), openingSetupSchema)
     },
+    listScenarios: async () => (await read('/sales-call/scenarios', scenariosListSchema)).scenarios,
+    addScenario: async (input) =>
+      (await write('/sales-call/scenarios', scenarioCreatedSchema, input)).scenario,
+    removeScenario: (scenarioId) => send(`/sales-call/scenarios/${id(scenarioId)}`, undefined, 'DELETE'),
+    getTrialCalls: (trialId) => read(`/sales-call/trials/${id(trialId)}/calls`, trialCallsSchema),
+    callAudioUrl: (trialId, callId) =>
+      `${basePath}/sales-call/trials/${id(trialId)}/calls/${id(callId)}/audio`,
   }
 }

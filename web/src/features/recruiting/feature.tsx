@@ -8,6 +8,8 @@ import { OpeningPage } from './opening-page.js'
 import { OpeningsPage } from './openings-page.js'
 import { useRecruiting } from './recruiting-context.js'
 import { RejectionsPage } from './rejections-page.js'
+import { SalesCallPage } from './sales-call-page.js'
+import { ScenariosPage } from './scenarios-page.js'
 import { SetupPage } from './setup-page.js'
 import { useLoader } from './use-loader.js'
 
@@ -27,7 +29,12 @@ export const feature: Feature = {
     { path: 'openings/:openingId/setup', element: <SetupPage /> },
     { path: 'openings/:openingId/rejections', element: <RejectionsPage /> },
     { path: 'openings/:openingId/applications/:applicationId', element: <ApplicationPage /> },
+    {
+      path: 'openings/:openingId/applications/:applicationId/calls/:trialId',
+      element: <SalesCallPage />,
+    },
     { path: 'assessments', element: <AssessmentsPage /> },
+    { path: 'assessments/sales-call', element: <ScenariosPage /> },
   ],
   nav: [
     { slot: 'openings', to: '/openings', useBadge: useOpenOpeningsBadge },

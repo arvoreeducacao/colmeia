@@ -1,4 +1,5 @@
 import { formatRelativeTime } from '../format.js'
+import { buildExampleScenarios, buildExampleTrialCalls } from './example-sales-call.js'
 import type {
   Application,
   AssessmentRow,
@@ -8,6 +9,8 @@ import type {
   OpeningSetup,
   PersonRef,
   RejectionsReview,
+  Scenario,
+  TrialCalls,
 } from './schemas.js'
 
 const uuid = (n: number) => `00000000-0000-4000-8000-${n.toString(16).padStart(12, '0')}`
@@ -51,6 +54,8 @@ export type ExampleData = {
   assessments: AssessmentRow[]
   guidance: { company: GuidanceEntry; openings: Record<string, GuidanceEntry> }
   rejections: Record<string, RejectionsReview>
+  scenarios: Scenario[]
+  trialCalls: Record<string, TrialCalls>
 }
 
 export function buildExampleData(now: Date): ExampleData {
@@ -660,5 +665,7 @@ export function buildExampleData(now: Date): ExampleData {
         ],
       },
     },
+    scenarios: buildExampleScenarios(),
+    trialCalls: buildExampleTrialCalls(now),
   }
 }

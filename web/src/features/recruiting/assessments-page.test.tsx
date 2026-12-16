@@ -99,4 +99,11 @@ describe('assessments list', () => {
     expect(html).toContain('<h1>Provas</h1>')
     expect(html).toContain('Carregando')
   })
+
+  it('links the sales call scenarios only for the people team', () => {
+    const peopleTeam = renderSignedIn('/assessments', fixtureSession, [feature])
+    expect(peopleTeam).toContain('href="/assessments/sales-call"')
+    const employee = renderSignedIn('/assessments', { ...fixtureSession, roles: ['employee'] }, [feature])
+    expect(employee).not.toContain('href="/assessments/sales-call"')
+  })
 })
