@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
-import { FilterBar } from './filter-bar.js'
+import { FilterBar, focusFirstFilter } from './filter-bar.js'
 import { SearchField } from './search-field.js'
 
 const render = (filtering: boolean) =>
@@ -25,5 +25,23 @@ describe('FilterBar', () => {
     expect(render(true)).toMatch(
       /<button type="button" class="e-toolbar-clear"><svg[^>]*>.*<\/svg>Limpar filtros<\/button>/,
     )
+  })
+
+  it('sends focus to the first filter after the clear button goes away', () => {
+    const asked: string[] = []
+    let focused = false
+    focusFirstFilter({
+      querySelector: ((selector: string) => {
+        asked.push(selector)
+        return {
+          focus: () => {
+            focused = true
+          },
+        }
+      }) as unknown as HTMLFieldSetElement['querySelector'],
+    })
+    expect(asked).toEqual(['input, select, textarea, button, [role="combobox"]'])
+    expect(focused).toBe(true)
+    expect(() => focusFirstFilter(null)).not.toThrow()
   })
 })
