@@ -10,7 +10,7 @@
   --sel: #ececea;
   --anil: #26326b;
   --anil-ink: #ffffff;
-  --st-agent: #3b4fd8;
+  --st-agent: var(--ai);
   --st-ok: #5b7fa6;
   --st-warn: #c98612;
   --st-risk: #cf4636;
