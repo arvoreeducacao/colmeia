@@ -163,11 +163,13 @@ function DetailBones() {
   )
 }
 
-function FormBones() {
+export const defaultFormFields = 4
+
+function FormBones({ fields }: { fields: number }) {
   return (
     <span className="sk-form">
       <Bone width="46%" height={14} />
-      {slots(4, 'field').map((fieldKey) => (
+      {slots(fields, 'field').map((fieldKey) => (
         <span key={fieldKey} className="sk-field">
           <Bone width="22%" height={8} />
           <span className="sk-input" />
@@ -295,13 +297,17 @@ function ThreadBones() {
   )
 }
 
-function bones(shape: SkeletonShape, rows: number): ReactNode {
+function bones(shape: SkeletonShape, rows: number | undefined): ReactNode {
+  if (shape === 'form') return <FormBones fields={rows ?? defaultFormFields} />
+  return shapeBones(shape, rows ?? 6)
+}
+
+function shapeBones(shape: SkeletonShape, rows: number): ReactNode {
   if (shape === 'table') return <TableBones rows={rows} />
   if (shape === 'cards') return <CardBones count={rows} />
   if (shape === 'chart') return <ChartBones />
   if (shape === 'person') return <PersonBones />
   if (shape === 'plan') return <PlanBones />
-  if (shape === 'form') return <FormBones />
   if (shape === 'shell') return <ShellBones />
   if (shape === 'list') return <ListBones rows={rows} />
   if (shape === 'stat') return <StatBones />
@@ -310,7 +316,7 @@ function bones(shape: SkeletonShape, rows: number): ReactNode {
   return <DetailBones />
 }
 
-export function Skeleton({ shape, label, rows = 6 }: { shape: SkeletonShape; label: string; rows?: number }) {
+export function Skeleton({ shape, label, rows }: { shape: SkeletonShape; label: string; rows?: number }) {
   return (
     <div className={`sk sk-${shape}-wrap`} role="status" aria-live="polite" aria-busy="true">
       <span className="e-visually-hidden">{label}</span>

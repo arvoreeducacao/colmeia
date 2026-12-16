@@ -152,6 +152,13 @@
   color: var(--muted);
 }
 
+.e-choice-count-bone {
+  display: inline-block;
+  flex: none;
+  width: 18px;
+  height: 10px;
+}
+
 .e-tabs button.on,
 .e-tabs button[data-state="active"] {
   color: var(--ink);

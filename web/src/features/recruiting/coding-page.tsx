@@ -1,5 +1,5 @@
 import { CaretRight, Check, Code, LockKey, MagnifyingGlass, WarningCircle, X } from '@phosphor-icons/react'
-import { useCallback, useEffect, useId, useState } from 'react'
+import { Fragment, useCallback, useEffect, useId, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { ApiError } from '../../api/fetch-json.js'
 import { interpolate, plural } from '../../i18n/format.js'
@@ -88,17 +88,36 @@ function Stats({ attempt, now }: { attempt: CodingAttempt; now: Date }) {
   )
 }
 
+const longSegment = 28
+
+export function PathSegments({ path }: { path: string }) {
+  const segments = path.split('/')
+  return segments.map((segment, index) => (
+    <Fragment key={segments.slice(0, index + 1).join('/')}>
+      <span className={segment.length > longSegment ? 'rc-path-part long' : 'rc-path-part'}>
+        {segment}
+        {index < segments.length - 1 ? '/' : ''}
+      </span>
+      {index < segments.length - 1 ? <wbr /> : null}
+    </Fragment>
+  ))
+}
+
 export function DiffFileView({ file }: { file: DiffFile }) {
   const [open, setOpen] = useState(true)
   const bodyId = useId()
   return (
     <li className="rc-diff-file">
       <div className="rc-diff-head">
-        <code className="rc-diff-path">{file.path}</code>
-        {file.change === 'added' ? <Chip outlined>{text.newFile}</Chip> : null}
-        {file.change === 'removed' ? <Chip outlined>{text.removedFile}</Chip> : null}
-        <span className="rc-diff-count e-num">
-          {interpolate(text.lines, { added: file.added, removed: file.removed })}
+        <code className="rc-diff-path">
+          <PathSegments path={file.path} />
+        </code>
+        <span className="rc-diff-facts">
+          {file.change === 'added' ? <Chip outlined>{text.newFile}</Chip> : null}
+          {file.change === 'removed' ? <Chip outlined>{text.removedFile}</Chip> : null}
+          <span className="rc-diff-count e-num">
+            {interpolate(text.lines, { added: file.added, removed: file.removed })}
+          </span>
         </span>
         <Button
           size="sm"

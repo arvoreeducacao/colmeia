@@ -156,7 +156,7 @@ export function MailboxCardView({
           </p>
         ) : null}
         {confirming ? (
-          <fieldset className="rc-confirm">
+          <fieldset className="rc-confirm rc-mailbox-confirm">
             <legend className="rc-confirm-text">{interpolate(text.confirmDisconnect, { email })}</legend>
             <Button size="sm" variant="primary" disabled={state === 'busy'} onClick={disconnect}>
               {text.confirm}
@@ -202,7 +202,9 @@ export function MailboxCardLoading() {
           <EnvelopeSimple className="rc-mailbox-icon" />
           <i className="sk-bone rc-bone-mailbox" />
         </span>
-        <i className="sk-bone rc-bone-button" aria-hidden="true" />
+        <span className="rc-mailbox-actions" aria-hidden="true">
+          <i className="sk-bone rc-bone-button" />
+        </span>
       </div>
     </section>
   )

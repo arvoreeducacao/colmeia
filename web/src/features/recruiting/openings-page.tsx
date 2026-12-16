@@ -206,12 +206,14 @@ function StatusTabs({
   counts?: OpeningsList['counts']
   onChange: (status: OpeningStatus) => void
 }) {
+  const loading = counts === undefined
   return (
     <div className="rc-tabs">
       <FilterTabs
         label={text.statusFilter}
         value={status}
         onChange={onChange}
+        countsLoading={loading}
         tabs={openingStatuses.map((id) => ({ id, label: text.statuses[id], count: counts?.[id] }))}
       />
     </div>

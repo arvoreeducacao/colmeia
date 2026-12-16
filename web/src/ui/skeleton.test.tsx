@@ -35,6 +35,21 @@ describe('Skeleton', () => {
     expect(html.match(/class="sk-card"/g)).toHaveLength(4)
   })
 
+  it('draws the form with four fields unless the screen asks for another number', () => {
+    const fields = (rows?: number) =>
+      renderToStaticMarkup(<Skeleton shape="form" label="Carregando" rows={rows} />).match(
+        /class="sk-field"/g,
+      )?.length ?? 0
+    expect(fields()).toBe(4)
+    expect(fields(1)).toBe(1)
+    expect(fields(0)).toBe(0)
+  })
+
+  it('keeps six rows by default for the other shapes', () => {
+    const html = renderToStaticMarkup(<Skeleton shape="table" label="Carregando" />)
+    expect(html.match(/class="sk-table-row"/g)).toHaveLength(6)
+  })
+
   it('draws one bone line per expected list row', () => {
     const html = renderToStaticMarkup(<Skeleton shape="list" label="Carregando" rows={2} />)
     expect(html.match(/class="sk-list-row"/g)).toHaveLength(2)

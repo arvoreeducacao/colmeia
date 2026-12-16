@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { renderSignedIn } from '../../app/test-render.js'
 import { fixtureSession } from '../../session/fixture-session.js'
 import { buildExampleData } from './api/example-data.js'
-import type { OpeningStatus, OpeningsList } from './api/schemas.js'
+import { type OpeningStatus, type OpeningsList, openingStatuses } from './api/schemas.js'
 import { feature } from './feature.js'
 import {
   goalSegments,
@@ -160,9 +160,10 @@ describe('openings loading', () => {
       </MemoryRouter>,
     )
     expect(html).toContain('<h1>Vagas</h1>')
-    expect(html).toMatch(/aria-checked="true"[^>]*>Rascunho<\/button>/)
-    expect(html).toContain('>Abertas</button>')
-    expect(html).toContain('>Fechadas</button>')
+    expect(html).toMatch(/aria-checked="true"[^>]*>Rascunho<i class="sk-bone e-choice-count-bone"/)
+    expect(html).toContain('>Abertas<i class="sk-bone e-choice-count-bone" aria-hidden="true"></i></button>')
+    expect(html).toContain('>Fechadas<i class="sk-bone e-choice-count-bone" aria-hidden="true"></i></button>')
+    expect(html.match(/e-choice-count-bone/g)).toHaveLength(openingStatuses.length)
     expect(html.match(/rc-kpi-value-bone/g)).toHaveLength(4)
     expect(html).toContain('<div class="rc-openings-loading" role="status" aria-busy="true">')
     expect(html).toContain('<table class="e-tbl rc-openings" aria-hidden="true">')
