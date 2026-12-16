@@ -44,6 +44,12 @@ describe('person history parts', () => {
     ])
   })
 
+  it('gives the people team the signed reviews through the development summary', async () => {
+    expect(summaries(await historyOf('lara', 'diego', 'reviews', ['employee', 'people_team']))).toEqual([
+      'Avaliação de meio de ano assinada',
+    ])
+  })
+
   it('answers not found for a person who is not in the base', async () => {
     const result = await loadHistory({
       source: inMemoryProfileSource(exampleProfileData),
