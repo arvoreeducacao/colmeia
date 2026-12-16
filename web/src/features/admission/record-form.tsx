@@ -2,6 +2,7 @@ import { type FormEvent, useId, useState } from 'react'
 import { interpolate } from '../../i18n/format.js'
 import { Button } from '../../ui/button.js'
 import { DatePicker } from '../../ui/date-picker.js'
+import { Input } from '../../ui/input.js'
 import { Select } from '../../ui/select.js'
 import { type AdmissionRecord, type RecordView, saveRecord } from './api.js'
 import type { Directory } from './directory.js'
@@ -77,9 +78,8 @@ export function RecordForm({
       <div className="ad-record-grid">
         <label className="e-field" htmlFor={`${id}-name`}>
           <span className="e-label">{text.name}</span>
-          <input
+          <Input
             id={`${id}-name`}
-            className="ad-input"
             value={draft.name}
             maxLength={120}
             required
@@ -88,9 +88,8 @@ export function RecordForm({
         </label>
         <label className="e-field" htmlFor={`${id}-preferred`}>
           <span className="e-label">{text.preferredName}</span>
-          <input
+          <Input
             id={`${id}-preferred`}
-            className="ad-input"
             value={draft.preferredName ?? ''}
             maxLength={60}
             onChange={(event) => set('preferredName', cleanText(event.target.value))}
@@ -121,9 +120,8 @@ export function RecordForm({
         />
         <label className="e-field" htmlFor={`${id}-email`}>
           <span className="e-label">{text.workEmail}</span>
-          <input
+          <Input
             id={`${id}-email`}
-            className="ad-input"
             type="email"
             value={draft.workEmail ?? ''}
             onChange={(event) => set('workEmail', cleanText(event.target.value))}

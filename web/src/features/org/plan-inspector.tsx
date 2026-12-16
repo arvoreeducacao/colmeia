@@ -1,8 +1,8 @@
 import {
+  Armchair,
   ArrowDown,
   ArrowLeft,
   ArrowUp,
-  Armchair,
   Door,
   MagnifyingGlass,
   Plus,
@@ -27,6 +27,7 @@ import { interpolate, normalize, plural } from '../../i18n/format.js'
 import { Avatar } from '../../ui/avatar.js'
 import { Button } from '../../ui/button.js'
 import { Checkbox } from '../../ui/checkbox.js'
+import { Input } from '../../ui/input.js'
 import { Select } from '../../ui/select.js'
 import { messages } from './messages.js'
 import type { EditorSelection } from './plan-canvas.js'
@@ -91,9 +92,8 @@ function TextField({
   return (
     <div className="pln-field">
       <label htmlFor={id}>{label}</label>
-      <input
+      <Input
         id={id}
-        className="pln-input"
         type="text"
         value={value}
         placeholder={placeholder}
@@ -129,9 +129,8 @@ function NumberField({
   return (
     <div className="pln-field pln-field-number">
       <label htmlFor={id}>{label}</label>
-      <input
+      <Input
         id={id}
-        className="pln-input"
         type="number"
         inputMode="numeric"
         min={min}

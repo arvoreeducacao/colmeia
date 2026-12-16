@@ -2,6 +2,7 @@ import { useId, useState } from 'react'
 import { interpolate } from '../../i18n/format.js'
 import { Button } from '../../ui/button.js'
 import { Checkbox } from '../../ui/checkbox.js'
+import { Input } from '../../ui/input.js'
 import { type AccessBoard, savePackage } from './api.js'
 import { type PackageDraft, packageDraft, packageItems } from './board-view.js'
 import { SystemIcon } from './icons.js'
@@ -73,8 +74,7 @@ export function PackageEditor({
                 {system.name}
               </Checkbox>
               {entry.checked ? (
-                <input
-                  className="ac-input"
+                <Input
                   type="text"
                   maxLength={80}
                   value={entry.scope}

@@ -8,6 +8,7 @@ import { Button, ButtonLink } from '../../ui/button.js'
 import { Chip } from '../../ui/chip.js'
 import { EmptyState } from '../../ui/empty-state.js'
 import { FieldLabel, FieldNotes, useFieldIds } from '../../ui/field.js'
+import { Input, Textarea } from '../../ui/input.js'
 import { RadioGroup } from '../../ui/radio-group.js'
 import { Select } from '../../ui/select.js'
 import {
@@ -69,17 +70,16 @@ function TextField({
     <div className="e-field">
       <FieldLabel ids={ids} label={label} />
       {multiline ? (
-        <textarea
+        <Textarea
           {...common}
-          className="rc-textarea rc-scenario-textarea"
+          className="rc-scenario-textarea"
           rows={rows}
           maxLength={max}
           onChange={(event) => onChange(field, event.target.value)}
         />
       ) : (
-        <input
+        <Input
           {...common}
-          className="rc-input"
           type={type}
           inputMode={type === 'number' ? 'numeric' : undefined}
           min={type === 'number' ? scenarioLimits.minutes.min : undefined}

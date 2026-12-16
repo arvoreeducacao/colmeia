@@ -2348,24 +2348,6 @@
   gap: 12px;
 }
 
-.rc-input {
-  width: 100%;
-  height: 34px;
-  padding: 0 11px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--card);
-  color: var(--ink);
-  font: inherit;
-  font-size: 13.5px;
-}
-
-.rc-input:focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: 1px;
-}
-
-.rc-input[aria-invalid="true"],
 .rc-textarea[aria-invalid="true"] {
   border-color: var(--st-risk);
 }
@@ -4243,7 +4225,7 @@
   white-space: normal;
 }
 
-.rc-recording-paste[aria-current='true'] {
+.rc-recording-paste[aria-current="true"] {
   background: var(--sel);
   color: var(--ink);
 }

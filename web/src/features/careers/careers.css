@@ -492,30 +492,8 @@
   color: var(--muted);
 }
 
-.cp-input {
-  width: 100%;
-  min-height: 40px;
-  padding: 8px 12px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--card);
-  color: var(--ink);
-  font: inherit;
-  font-size: 14px;
-}
-
-.cp-input:focus {
-  outline: 2px solid var(--focus);
-  outline-offset: 1px;
-}
-
-.cp-input[aria-invalid="true"] {
-  border-color: var(--st-risk);
-}
-
 .cp-textarea {
-  resize: vertical;
-  line-height: 1.5;
+  font-size: 14px;
 }
 
 .cp-answer {

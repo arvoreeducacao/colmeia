@@ -349,22 +349,6 @@
   }
 }
 
-.ac-input {
-  height: 32px;
-  min-width: 0;
-  padding: 0 10px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--card);
-  color: var(--ink);
-  font: 400 13px var(--font);
-}
-
-.ac-input:focus-visible {
-  outline: 2px solid var(--anil);
-  outline-offset: 1px;
-}
-
 .ac-new-system {
   display: flex;
   flex-wrap: wrap;
@@ -373,7 +357,7 @@
   margin-bottom: 14px;
 }
 
-.ac-new-system .ac-input {
+.ac-new-system .e-input {
   flex: 1 1 200px;
   max-width: 320px;
 }

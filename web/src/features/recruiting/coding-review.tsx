@@ -4,15 +4,16 @@ import { ApiError } from '../../api/fetch-json.js'
 import { formatCalendarDate, interpolate } from '../../i18n/format.js'
 import { Button } from '../../ui/button.js'
 import { Checkbox } from '../../ui/checkbox.js'
+import { Input, Textarea } from '../../ui/input.js'
 import type { RecruitingClient } from './api/client.js'
 import type {
   CodingAttempt,
   CodingDecision,
   CodingDecisionResult,
+  CodingEvaluation,
   CodingReview,
   CodingReviewInput,
   CodingReviews,
-  CodingEvaluation,
 } from './api/schemas.js'
 import { formatCriterionScore, formatScore, localDate } from './format.js'
 import { messages } from './messages.js'
@@ -259,9 +260,9 @@ export function CodingReviewForm({
                     <span className="rc-review-ai e-num" aria-hidden="true">
                       {formatCriterionScore(item.score)}
                     </span>
-                    <input
+                    <Input
                       id={inputId}
-                      className="rc-input rc-review-score e-num"
+                      className="rc-review-score e-num"
                       inputMode="decimal"
                       autoComplete="off"
                       maxLength={4}
@@ -330,9 +331,8 @@ export function CodingReviewForm({
         <label htmlFor={commentId} className="rc-brief-label">
           {text.comment}
         </label>
-        <textarea
+        <Textarea
           id={commentId}
-          className="rc-textarea"
           rows={4}
           maxLength={10_000}
           aria-describedby={commentHintId}

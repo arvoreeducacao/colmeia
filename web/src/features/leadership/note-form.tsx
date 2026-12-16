@@ -2,6 +2,7 @@ import { type FormEvent, useId, useState } from 'react'
 import { useResource } from '../../api/use-resource.js'
 import { Button } from '../../ui/button.js'
 import { DatePicker } from '../../ui/date-picker.js'
+import { Textarea } from '../../ui/input.js'
 import { RadioGroup } from '../../ui/radio-group.js'
 import { Select } from '../../ui/select.js'
 import { Skeleton } from '../../ui/skeleton.js'
@@ -101,9 +102,8 @@ export function NoteForm({
       </div>
       <label className="e-field" htmlFor={`${id}-text`}>
         <span className="e-label">{t.body}</span>
-        <textarea
+        <Textarea
           id={`${id}-text`}
-          className="ld-textarea"
           rows={4}
           maxLength={2000}
           value={text}

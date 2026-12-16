@@ -1,5 +1,6 @@
 import { useId, useState } from 'react'
 import { Button } from '../../ui/button.js'
+import { Input } from '../../ui/input.js'
 import { type AccessBoard, saveSystem } from './api.js'
 import { iconFor, systemIdFor } from './board-view.js'
 import { messages } from './messages.js'
@@ -44,9 +45,8 @@ export function NewSystemForm({ board, onSaved }: { board: AccessBoard; onSaved:
       <label htmlFor={inputId} className="e-visually-hidden">
         {text.label}
       </label>
-      <input
+      <Input
         id={inputId}
-        className="ac-input"
         type="text"
         maxLength={60}
         required

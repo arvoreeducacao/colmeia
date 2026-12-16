@@ -4,6 +4,7 @@ import { useSearchParams } from 'react-router'
 import { formatCalendarDate, interpolate } from '../../i18n/format.js'
 import { useSession } from '../../session/session-context.js'
 import { Button } from '../../ui/button.js'
+import { Textarea } from '../../ui/input.js'
 import { ResourceView } from '../../ui/resource-view.js'
 import { useReloadable } from '../time/use-reloadable.js'
 import {
@@ -298,9 +299,8 @@ function AiDraft({ onDone }: { onDone: (saved: boolean) => void }) {
       </div>
       <label className="e-field" htmlFor={`${id}-material`}>
         <span className="e-label">{t.ai.material}</span>
-        <textarea
+        <Textarea
           id={`${id}-material`}
-          className="ld-textarea"
           rows={8}
           maxLength={60000}
           value={material}

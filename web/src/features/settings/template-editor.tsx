@@ -2,6 +2,7 @@ import { Books, Lightbulb, Play } from '@phosphor-icons/react'
 import { useEffect, useId, useState } from 'react'
 import { interpolate, plural } from '../../i18n/format.js'
 import { Button } from '../../ui/button.js'
+import { Input } from '../../ui/input.js'
 import { ResourceView } from '../../ui/resource-view.js'
 import { Select } from '../../ui/select.js'
 import { useReloadable } from '../time/use-reloadable.js'
@@ -86,9 +87,9 @@ function Rules({
       />
       <label className="e-field" htmlFor={`${id}-board`}>
         <span className="e-label">{rules.board}</span>
-        <input
+        <Input
           id={`${id}-board`}
-          className="st-input tp-board"
+          className="tp-board"
           value={definition.board ?? ''}
           maxLength={60}
           placeholder={rules.boardNone}

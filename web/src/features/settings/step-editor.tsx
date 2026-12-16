@@ -3,6 +3,7 @@ import { useEffect, useId, useState } from 'react'
 import { interpolate } from '../../i18n/format.js'
 import { Button } from '../../ui/button.js'
 import { Checkbox } from '../../ui/checkbox.js'
+import { Input } from '../../ui/input.js'
 import { Select } from '../../ui/select.js'
 import type { FlowStep } from './api.js'
 import { dayText, problemsOf, stepExtras } from './definition.js'
@@ -70,9 +71,8 @@ function StepForm({
     <fieldset className="st-form" aria-label={interpolate(messages.steps.edit, { name: step.name })}>
       <label className="e-field" htmlFor={`${id}-name`}>
         <span className="e-label">{text.name}</span>
-        <input
+        <Input
           id={`${id}-name`}
-          className="st-input"
           value={step.name}
           maxLength={80}
           onChange={(event) => onChange({ name: event.target.value })}
@@ -80,9 +80,8 @@ function StepForm({
       </label>
       <label className="e-field" htmlFor={`${id}-detail`}>
         <span className="e-label">{text.detail}</span>
-        <input
+        <Input
           id={`${id}-detail`}
-          className="st-input"
           value={step.detail ?? ''}
           maxLength={160}
           onChange={(event) => onChange({ detail: optional(event.target.value) })}
@@ -92,9 +91,9 @@ function StepForm({
         <label className="e-label" htmlFor={`${id}-day`}>
           {text.day}
         </label>
-        <input
+        <Input
           id={`${id}-day`}
-          className="st-input st-day"
+          className="st-day"
           inputMode="numeric"
           value={day}
           aria-describedby={`${id}-day-hint`}
@@ -129,9 +128,8 @@ function StepForm({
       />
       <label className="e-field" htmlFor={`${id}-prepares`}>
         <span className="e-label">{text.prepares}</span>
-        <input
+        <Input
           id={`${id}-prepares`}
-          className="st-input"
           value={step.prepares ?? ''}
           maxLength={160}
           onChange={(event) => onChange({ prepares: optional(event.target.value) })}

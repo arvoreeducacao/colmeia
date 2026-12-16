@@ -59,6 +59,7 @@ import { KindIcon } from './icons.js'
 import { messages } from './messages.js'
 import { tracksRoute } from './tracks-page.js'
 import './emails.css'
+import { Input, Textarea } from '../../ui/input.js'
 
 const text = emailMessages.editor
 
@@ -324,9 +325,8 @@ function PlainFields({
       <label className="pe-rule-name" htmlFor={`${id}-subject`}>
         {text.step.subject}
       </label>
-      <input
+      <Input
         id={`${id}-subject`}
-        className="ph-input"
         maxLength={200}
         disabled={disabled}
         value={step.email.subject}
@@ -335,9 +335,8 @@ function PlainFields({
       <label className="pe-rule-name" htmlFor={`${id}-body`}>
         {text.step.body}
       </label>
-      <textarea
+      <Textarea
         id={`${id}-body`}
-        className="ph-input ph-textarea"
         rows={5}
         disabled={disabled}
         value={draft}
@@ -415,9 +414,8 @@ function EmailStepCard({
       <label className="pe-rule-name" htmlFor={`${id}-title`}>
         {text.step.title}
       </label>
-      <input
+      <Input
         id={`${id}-title`}
-        className="ph-input"
         maxLength={120}
         disabled={disabled}
         value={step.title}
@@ -637,9 +635,8 @@ export function TrackEditor({
           <span>{text.columns.value}</span>
         </div>
         <Row label={text.rows.name.label} hint={text.rows.name.hint} htmlFor={`${id}-name`}>
-          <input
+          <Input
             id={`${id}-name`}
-            className="ph-input"
             maxLength={120}
             value={state.title}
             placeholder={text.namePlaceholder}

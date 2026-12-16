@@ -6,10 +6,11 @@ import type { Session } from '../../session/session.js'
 import { useSession } from '../../session/session-context.js'
 import { pageTitle } from '../../shell/page-header.js'
 import { Button, ButtonLink } from '../../ui/button.js'
+import { Textarea } from '../../ui/input.js'
 import { type GuidanceEntry, guidanceMaxLength } from './api/schemas.js'
 import { formatNumber, formatRelativeTime } from './format.js'
-import { messages } from './messages.js'
 import { MailboxNotice, MailboxSettings } from './mailbox.js'
+import { messages } from './messages.js'
 import { ExampleDataTag, useRecruiting } from './recruiting-context.js'
 import { useLoader } from './use-loader.js'
 
@@ -89,9 +90,8 @@ export function GuidanceEditor({
       <label htmlFor={inputId} className={hideLabel ? 'e-visually-hidden' : 'rc-guidance-label'}>
         {label}
       </label>
-      <textarea
+      <Textarea
         id={inputId}
-        className="rc-textarea"
         rows={5}
         maxLength={guidanceMaxLength}
         placeholder={text.placeholder}
