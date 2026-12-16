@@ -6,7 +6,6 @@ import type { Session } from '../../session/session.js'
 import { useSession } from '../../session/session-context.js'
 import { pageTitle } from '../../shell/page-header.js'
 import { Button, ButtonLink } from '../../ui/button.js'
-import { Skeleton } from '../../ui/skeleton.js'
 import { type GuidanceEntry, guidanceMaxLength } from './api/schemas.js'
 import { formatNumber, formatRelativeTime } from './format.js'
 import { messages } from './messages.js'
@@ -133,6 +132,69 @@ export function GuidanceEditor({
   )
 }
 
+function EditorBones() {
+  return (
+    <span className="rc-guidance-bones" aria-hidden="true">
+      <i className="sk-bone rc-bone-textarea" />
+      <i className="sk-bone rc-bone-hint" />
+      <i className="sk-bone rc-bone-button" />
+    </span>
+  )
+}
+
+function ReaderBones() {
+  return (
+    <span className="rc-guidance-bones" aria-hidden="true">
+      <i className="sk-bone rc-bone-text" />
+      <i className="sk-bone rc-bone-text" />
+      <i className="sk-bone rc-bone-text short" />
+      <i className="sk-bone rc-bone-hint" />
+    </span>
+  )
+}
+
+export function CompanyGuidanceLoading() {
+  return (
+    <section className="rc-setup-section rc-guidance">
+      <header className="rc-setup-head">
+        <h2>{text.title}</h2>
+        <p className="rc-setup-sub">{text.companySub}</p>
+      </header>
+      <p className="rc-box-note">{text.rule}</p>
+      <div className="rc-guidance-form" role="status" aria-busy="true">
+        <span className="e-visually-hidden">{messages.loading}</span>
+        <span className="rc-guidance-label" aria-hidden="true">
+          {text.label}
+        </span>
+        <EditorBones />
+      </div>
+    </section>
+  )
+}
+
+export function OpeningGuidanceLoading() {
+  return (
+    <section className="rc-setup-section rc-guidance">
+      <header className="rc-setup-head">
+        <h2>{text.title}</h2>
+        <p className="rc-setup-sub">{text.openingSub}</p>
+      </header>
+      <div className="rc-guidance-cols" role="status" aria-busy="true">
+        <span className="e-visually-hidden">{messages.loading}</span>
+        <div className="rc-box" aria-hidden="true">
+          <span className="rc-box-title">{text.company}</span>
+          <ReaderBones />
+        </div>
+        <div className="rc-box" aria-hidden="true">
+          <span className="rc-box-title">{text.opening}</span>
+          <EditorBones />
+        </div>
+      </div>
+      <p className="rc-box-note">{text.rule}</p>
+    </section>
+  )
+}
+
 export function CompanyGuidanceView({
   entry,
   canWrite,
@@ -197,12 +259,7 @@ export function SettingsPage() {
         <MailboxNotice />
         <MailboxSettings />
         {state.status === 'loading' ? (
-          <section className="rc-setup-section">
-            <header className="rc-setup-head">
-              <h2>{text.title}</h2>
-            </header>
-            <Skeleton shape="form" rows={3} label={messages.loading} />
-          </section>
+          <CompanyGuidanceLoading />
         ) : state.status === 'error' ? (
           <section className="rc-setup-section">
             <header className="rc-setup-head">
@@ -292,16 +349,7 @@ export function OpeningGuidance() {
   const load = useCallback(() => client.getOpeningGuidance(openingId), [client, openingId])
   const { state, reload, replace } = useLoader(load)
 
-  if (state.status === 'loading') {
-    return (
-      <section className="rc-setup-section">
-        <header className="rc-setup-head">
-          <h2>{text.title}</h2>
-        </header>
-        <Skeleton shape="form" rows={2} label={messages.loading} />
-      </section>
-    )
-  }
+  if (state.status === 'loading') return <OpeningGuidanceLoading />
   if (state.status === 'error') {
     return (
       <section className="rc-setup-section">

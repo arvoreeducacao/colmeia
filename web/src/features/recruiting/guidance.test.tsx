@@ -6,7 +6,13 @@ import { fixtureSession } from '../../session/fixture-session.js'
 import { buildExampleData, exampleIds } from './api/example-data.js'
 import type { GuidanceEntry } from './api/schemas.js'
 import { feature } from './feature.js'
-import { CompanyGuidanceView, canWriteGuidance, lastChangeLine, OpeningGuidanceView } from './guidance.js'
+import {
+  CompanyGuidanceView,
+  canWriteGuidance,
+  lastChangeLine,
+  OpeningGuidanceLoading,
+  OpeningGuidanceView,
+} from './guidance.js'
 
 const now = new Date(2026, 11, 15, 15, 0)
 const { company, openings } = buildExampleData(now).guidance
@@ -91,10 +97,29 @@ describe('opening guidance', () => {
   })
 })
 
+describe('opening guidance loading', () => {
+  it('keeps the two boxes of the opening guidance while it loads', () => {
+    const html = renderToStaticMarkup(<OpeningGuidanceLoading />)
+    expect(html).toContain('<div class="rc-guidance-cols" role="status" aria-busy="true">')
+    expect(html).toContain('<span class="rc-box-title">Para toda a empresa</span>')
+    expect(html).toContain('<span class="rc-box-title">Só nesta vaga</span>')
+    expect(html).toContain('class="sk-bone rc-bone-textarea"')
+  })
+})
+
 describe('guidance routes', () => {
   it('opens the recruiting settings with a skeleton first', () => {
     const html = renderSignedIn('/openings/settings', fixtureSession, [feature])
     expect(html).toContain('<span aria-current="page">Configurações do recrutamento</span>')
     expect(html).toContain('role="status"')
+  })
+
+  it('draws the settings skeleton with the section headers and a form shaped like the page', () => {
+    const html = renderSignedIn('/openings/settings', fixtureSession, [feature])
+    expect(html).toContain('<p class="rc-setup-sub">A IA escreve e lê os e-mails')
+    expect(html).toContain('<p class="rc-setup-sub">A triagem lê este texto em todas as vagas.</p>')
+    expect(html.match(/class="sk-bone rc-bone-textarea"/g)).toHaveLength(1)
+    expect(html.match(/class="sk-bone rc-bone-button"/g)).toHaveLength(2)
+    expect(html).not.toContain('sk-form')
   })
 })

@@ -31,7 +31,7 @@ import { formatPay } from './format.js'
 import { OpeningGuidance } from './guidance.js'
 import { messages } from './messages.js'
 import { Actor } from './opening-page.js'
-import { AgentMark, ExampleDataTag, LoadError, Loading, useRecruiting } from './recruiting-context.js'
+import { AgentMark, ExampleDataTag, LoadError, useRecruiting } from './recruiting-context.js'
 import { useLoader } from './use-loader.js'
 
 const text = messages.setup
@@ -594,6 +594,91 @@ export function SetupView({
   )
 }
 
+const stageBones = ['first', 'second', 'third', 'fourth', 'fifth'] as const
+const sideBones = ['profile', 'test', 'changes'] as const
+
+export function SetupLoading() {
+  return (
+    <>
+      <header className="e-top">
+        <nav aria-label={messages.opening.breadcrumb} className="rc-crumb">
+          <Link className="rc-crumb-link" to="/openings">
+            {messages.openings.title}
+          </Link>
+          <CaretRight aria-hidden="true" />
+          <i className="sk-bone rc-bone-crumb" aria-hidden="true" />
+          <CaretRight aria-hidden="true" />
+          <span aria-current="page">{messages.opening.howItRuns}</span>
+        </nav>
+        <ExampleDataTag />
+        <div className="e-top-actions">
+          <i className="sk-bone rc-bone-draft" aria-hidden="true" />
+          <Button disabled>
+            <Play aria-hidden="true" />
+            {interpolate(text.testAction, { count: setupTestSample })}
+          </Button>
+          <Button variant="primary" disabled>
+            {text.publish}
+          </Button>
+        </div>
+      </header>
+      <div className="rc-setup rc-setup-loading" role="status" aria-busy="true">
+        <span className="e-visually-hidden">{messages.loading}</span>
+        <div className="rc-setup-main" aria-hidden="true">
+          <section className="rc-setup-section">
+            <header className="rc-setup-head">
+              <h2>{text.stages}</h2>
+            </header>
+            <table className="e-tbl rc-setup-stages">
+              <thead>
+                <tr>
+                  <th scope="col" />
+                  <th scope="col">{text.columns.stage}</th>
+                  <th scope="col">{text.columns.actor}</th>
+                  <th scope="col">{text.columns.uses}</th>
+                  <th scope="col">{text.columns.passRule}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {stageBones.map((row) => (
+                  <tr key={row}>
+                    <td className="rc-setup-order">
+                      <i className="sk-bone sk-round rc-bone-order" />
+                    </td>
+                    <td className="rc-setup-stage-cell" data-label={text.columns.stage}>
+                      <i className="sk-bone rc-bone-title" />
+                      <i className="sk-bone rc-bone-meta" />
+                    </td>
+                    <td data-label={text.columns.actor}>
+                      <i className="sk-bone rc-bone-actor" />
+                    </td>
+                    <td data-label={text.columns.uses}>
+                      <i className="sk-bone rc-bone-title" />
+                      <i className="sk-bone rc-bone-meta" />
+                    </td>
+                    <td data-label={text.columns.passRule}>
+                      <i className="sk-bone rc-bone-select" />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </section>
+        </div>
+        <div className="rc-setup-side" aria-hidden="true">
+          {sideBones.map((box) => (
+            <div key={box} className="rc-box">
+              <i className="sk-bone rc-bone-box-title" />
+              <i className="sk-bone rc-bone-text" />
+              <i className="sk-bone rc-bone-text short" />
+            </div>
+          ))}
+        </div>
+      </div>
+    </>
+  )
+}
+
 function NotFoundSetup() {
   return (
     <div className="e-body">
@@ -622,7 +707,7 @@ export function SetupPage() {
     if (title) document.title = pageTitle(title)
   }, [title])
 
-  if (state.status === 'loading') return <Loading shape="detail" />
+  if (state.status === 'loading') return <SetupLoading />
   if (state.status === 'error') {
     if (state.error instanceof ApiError && state.error.status === 404) return <NotFoundSetup />
     return <LoadError onRetry={reload} />

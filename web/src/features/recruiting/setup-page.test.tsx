@@ -223,4 +223,15 @@ describe('setup page', () => {
     const html = renderSignedIn(`/openings/${exampleIds.sdrOpening}/setup`, fixtureSession, [feature])
     expect(html).toContain('Carregando')
   })
+
+  it('loads with the header actions and the stages table beside the side column', () => {
+    const html = renderSignedIn(`/openings/${exampleIds.sdrOpening}/setup`, fixtureSession, [feature])
+    expect(html).toContain('<span aria-current="page">Como esta vaga roda</span>')
+    expect(html).toMatch(/<button[^>]*disabled=""[^>]*>.*Testar nas últimas 40<\/button>/)
+    expect(html).toMatch(/<button[^>]*disabled=""[^>]*>Publicar<\/button>/)
+    expect(html).toContain('<div class="rc-setup rc-setup-loading" role="status" aria-busy="true">')
+    expect(html.match(/class="sk-bone rc-bone-select"/g)).toHaveLength(5)
+    expect(html).toContain('<div class="rc-setup-side" aria-hidden="true">')
+    expect(html).not.toContain('sk-detail')
+  })
 })
