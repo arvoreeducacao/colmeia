@@ -14,7 +14,7 @@
     "start": "tsx src/main.ts",
     "web:dev": "vite",
     "build": "vite build && vite build --config vite.candidate.config.ts",
-    "lint": "biome lint src web candidate",
+    "lint": "biome lint src web candidate sandbox",
     "test": "vitest run",
     "candidate:dev": "vite --config vite.candidate.config.ts"
   },
@@ -27,6 +27,7 @@
     "pg": "^8.23.1",
     "sanitize-html": "2.18.2",
     "tsx": "^4.23.15",
+    "ws": "8.23.3",
     "zod": "^4.6.7"
   },
   "devDependencies": {
@@ -40,6 +41,7 @@
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@types/sanitize-html": "2.16.2",
+    "@types/ws": "^8.18.2",
     "@vitejs/plugin-react": "^6.3.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",

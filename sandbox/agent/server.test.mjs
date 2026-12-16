@@ -1,0 +1,255 @@
+import { EventEmitter } from 'node:events'
+import { mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises'
+import http from 'node:http'
+import os from 'node:os'
+import path from 'node:path'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import WebSocket from 'ws'
+import { cleanRelative, OutsideError, resolveInside } from './paths.mjs'
+import { createAgent, previewTarget } from './server.mjs'
+import { parseControl, Replay, shellEnv } from './terminal.mjs'
+
+const TOKEN = 'test-token-with-enough-length-0001'
+
+function fakePty() {
+  const spawned = []
+  const loadPty = async () => ({
+    spawn(command, args, options) {
+      const events = new EventEmitter()
+      const pty = {
+        command,
+        args,
+        options,
+        written: [],
+        sizes: [],
+        write(data) {
+          this.written.push(data)
+          events.emit('data', `echo:${data}`)
+        },
+        resize(cols, rows) {
+          this.sizes.push([cols, rows])
+        },
+        onData: (listener) => events.on('data', listener),
+        onExit: (listener) => events.on('exit', listener),
+      }
+      spawned.push(pty)
+      return pty
+    },
+  })
+  return { spawned, loadPty }
+}
+
+describe('sandbox agent paths', () => {
+  it('keeps relative paths inside the workspace', () => {
+    expect(cleanRelative('src/index.ts')).toBe('src/index.ts')
+    expect(cleanRelative('a/../b.txt')).toBe('b.txt')
+    for (const bad of ['', '../x', '/etc/passwd', 'a/../../x', '.', 'x\0y']) {
+      expect(() => cleanRelative(bad)).toThrow(OutsideError)
+    }
+  })
+
+  it('refuses a symlink that leaves the workspace', async () => {
+    const root = await mkdtemp(path.join(os.tmpdir(), 'agent-paths-'))
+    const outside = await mkdtemp(path.join(os.tmpdir(), 'agent-outside-'))
+    await symlink(outside, path.join(root, 'escape'))
+    await expect(resolveInside(root, 'escape/secret.txt')).rejects.toThrow(OutsideError)
+    await expect(resolveInside(root, 'new/file.txt')).resolves.toContain('new/file.txt')
+    await rm(root, { recursive: true, force: true })
+    await rm(outside, { recursive: true, force: true })
+  })
+})
+
+describe('sandbox agent terminal helpers', () => {
+  it('keeps only the tail of the output for replay', () => {
+    const replay = new Replay(10)
+    replay.push('12345')
+    replay.push('67890')
+    replay.push('abc')
+    expect(replay.text()).toBe('67890abc')
+    replay.push('x'.repeat(30))
+    expect(replay.text()).toBe('x'.repeat(10))
+  })
+
+  it('reads input and bounded resize messages only', () => {
+    expect(parseControl('{"type":"input","data":"ls\\r"}')).toEqual({ type: 'input', data: 'ls\r' })
+    expect(parseControl('{"type":"resize","cols":100,"rows":30}')).toEqual({
+      type: 'resize',
+      cols: 100,
+      rows: 30,
+    })
+    expect(parseControl('{"type":"resize","cols":9999,"rows":30}')).toBeNull()
+    expect(parseControl('not json')).toBeNull()
+  })
+
+  it('hides the agent token and cloud credentials from the shell', () => {
+    const env = shellEnv({
+      AGENT_TOKEN: 'x',
+      AWS_CONTAINER_CREDENTIALS_RELATIVE_URI: '/v2/credentials',
+      ECS_CONTAINER_METADATA_URI: 'http://169.254.170.2',
+      ANTHROPIC_BASE_URL: 'http://gateway.internal',
+      PATH: '/usr/bin',
+    })
+    expect(env).toEqual({
+      ANTHROPIC_BASE_URL: 'http://gateway.internal',
+      PATH: '/usr/bin',
+      TERM: 'xterm-256color',
+      HOME: '/home/candidate',
+    })
+  })
+
+  it('only proxies previews to unprivileged ports other than its own', () => {
+    expect(previewTarget('/preview/5173/assets/app.js', 7681)).toEqual({ port: 5173, rest: '/assets/app.js' })
+    expect(previewTarget('/preview/3000', 7681)).toEqual({ port: 3000, rest: '/' })
+    expect(previewTarget('/preview/7681/', 7681)).toBeNull()
+    expect(previewTarget('/preview/22/', 7681)).toBeNull()
+    expect(previewTarget('/files', 7681)).toBeNull()
+  })
+})
+
+describe('sandbox agent server', () => {
+  let root
+  let server
+  let base
+  let pty
+
+  const call = (pathname, init = {}) =>
+    fetch(`${base}${pathname}`, { ...init, headers: { authorization: `Bearer ${TOKEN}`, ...init.headers } })
+
+  beforeEach(async () => {
+    root = await mkdtemp(path.join(os.tmpdir(), 'agent-root-'))
+    pty = fakePty()
+    server = createAgent({
+      token: TOKEN,
+      root,
+      env: { PATH: process.env.PATH, AGENT_TOKEN: TOKEN },
+      loadPty: pty.loadPty,
+    })
+    await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
+    base = `http://127.0.0.1:${server.address().port}`
+  })
+
+  afterEach(async () => {
+    server.closeAllConnections()
+    await new Promise((resolve) => server.close(resolve))
+    await rm(root, { recursive: true, force: true })
+  })
+
+  it('refuses a short token at start', () => {
+    expect(() => createAgent({ token: 'short', root })).toThrow('AGENT_TOKEN')
+  })
+
+  it('answers nothing without the token', async () => {
+    const res = await fetch(`${base}/health`)
+    expect(res.status).toBe(401)
+    const wrong = await fetch(`${base}/files`, { headers: { authorization: 'Bearer nope' } })
+    expect(wrong.status).toBe(401)
+  })
+
+  it('writes a batch of files, lists the tree without dependency folders and reads a file back', async () => {
+    const write = await call('/files', {
+      method: 'POST',
+      body: JSON.stringify({
+        files: [
+          { path: 'README.md', content: '# Desafio' },
+          { path: 'src/sum.js', content: 'export const sum = (a, b) => a + b' },
+          { path: 'node_modules/x/index.js', content: '' },
+        ],
+      }),
+    })
+    expect(await write.json()).toEqual({ written: 3 })
+    const tree = await (await call('/files')).json()
+    expect(tree.files.map((f) => f.path)).toEqual(['README.md', 'src/sum.js'])
+    const file = await call('/file?path=src/sum.js')
+    expect(await file.text()).toBe('export const sum = (a, b) => a + b')
+  })
+
+  it('saves an edited file and refuses paths outside the workspace', async () => {
+    const saved = await call('/file?path=notes/todo.txt', { method: 'PUT', body: 'fazer testes' })
+    expect(saved.status).toBe(200)
+    expect(await readFile(path.join(root, 'notes/todo.txt'), 'utf8')).toBe('fazer testes')
+    const outside = await call('/file?path=../escape.txt', { method: 'PUT', body: 'x' })
+    expect(outside.status).toBe(400)
+    const missing = await call('/file?path=nope.txt')
+    expect(missing.status).toBe(404)
+  })
+
+  it('clears the workspace before a batch when asked', async () => {
+    await writeFile(path.join(root, 'old.txt'), 'old')
+    await call('/files', {
+      method: 'POST',
+      body: JSON.stringify({ clear: true, files: [{ path: 'new.txt', content: 'n' }] }),
+    })
+    const tree = await (await call('/files')).json()
+    expect(tree.files.map((f) => f.path)).toEqual(['new.txt'])
+  })
+
+  it('runs a command with its exit code, output and a deadline, without the agent token', async () => {
+    const ok = await (
+      await call('/exec', {
+        method: 'POST',
+        body: JSON.stringify({ command: 'printenv AGENT_TOKEN || echo token=none; exit 3' }),
+      })
+    ).json()
+    expect(ok).toEqual({ exitCode: 3, output: 'token=none\n', timedOut: false })
+    const slow = await (
+      await call('/exec', { method: 'POST', body: JSON.stringify({ command: 'sleep 5', timeoutMs: 1000 }) })
+    ).json()
+    expect(slow.exitCode).toBe(124)
+    expect(slow.timedOut).toBe(true)
+  })
+
+  it('copies the workspace out and into another agent as a tarball', async () => {
+    await writeFile(path.join(root, 'answer.txt'), '42')
+    const tarball = Buffer.from(await (await call('/workspace')).arrayBuffer())
+    await rm(path.join(root, 'answer.txt'))
+    await writeFile(path.join(root, 'stale.txt'), 'x')
+    const put = await call('/workspace?clear=1', { method: 'PUT', body: tarball })
+    expect(put.status).toBe(200)
+    const tree = await (await call('/files')).json()
+    expect(tree.files.map((f) => f.path)).toEqual(['answer.txt'])
+  })
+
+  it('proxies a preview to the local port the candidate app listens on', async () => {
+    const app = http.createServer((req, res) => res.end(`app saw ${req.url}`))
+    await new Promise((resolve) => app.listen(0, '127.0.0.1', resolve))
+    const res = await call(`/preview/${app.address().port}/page?x=1`)
+    expect(await res.text()).toBe('app saw /page?x=1')
+    await new Promise((resolve) => app.close(resolve))
+  })
+
+  it('shares one shell between terminal connections and replays what was shown', async () => {
+    const open = () =>
+      new Promise((resolve, reject) => {
+        const ws = new WebSocket(`${base.replace('http', 'ws')}/terminal`, {
+          headers: { authorization: `Bearer ${TOKEN}` },
+        })
+        const received = []
+        ws.on('message', (data) => received.push(String(data)))
+        ws.on('open', () => resolve({ ws, received }))
+        ws.on('error', reject)
+      })
+    const first = await open()
+    first.ws.send(JSON.stringify({ type: 'input', data: 'ls\r' }))
+    first.ws.send(JSON.stringify({ type: 'resize', cols: 90, rows: 20 }))
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(first.received.join('')).toBe('echo:ls\r')
+    const second = await open()
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(second.received.join('')).toBe('echo:ls\r')
+    expect(pty.spawned).toHaveLength(1)
+    expect(pty.spawned[0].options.cwd).toBe(root)
+    expect(pty.spawned[0].options.env.AGENT_TOKEN).toBeUndefined()
+    expect(pty.spawned[0].sizes).toEqual([[90, 20]])
+    first.ws.close()
+    second.ws.close()
+  })
+
+  it('refuses a terminal connection without the token', async () => {
+    const status = await new Promise((resolve) => {
+      const ws = new WebSocket(`${base.replace('http', 'ws')}/terminal`)
+      ws.on('unexpected-response', (_req, res) => resolve(res.statusCode))
+      ws.on('error', () => resolve('error'))
+    })
+    expect(status).toBe(401)
+  })
+})
