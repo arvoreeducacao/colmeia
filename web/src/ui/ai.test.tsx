@@ -1,0 +1,77 @@
+import { renderToStaticMarkup } from 'react-dom/server'
+import { describe, expect, it } from 'vitest'
+import { AiMark, AiTag, AiWork, elapsedSeconds, StreamText, wordsOf } from './ai.js'
+
+describe('AiMark', () => {
+  it('draws five hidden dots and adds the state class', () => {
+    const idle = renderToStaticMarkup(<AiMark />)
+    expect(idle).toContain('class="e-ai-mark"')
+    expect(idle).toContain('aria-hidden="true"')
+    expect(idle.match(/<circle/g)).toHaveLength(5)
+    const working = renderToStaticMarkup(<AiMark state="working" size="lg" className="x" />)
+    expect(working).toContain('class="e-ai-mark is-lg is-working x"')
+  })
+})
+
+describe('elapsedSeconds', () => {
+  it('rounds and never shows zero', () => {
+    expect(elapsedSeconds(0, 0)).toBe(1)
+    expect(elapsedSeconds(0, 4400)).toBe(4)
+    expect(elapsedSeconds(1000, 500)).toBe(1)
+  })
+})
+
+describe('wordsOf', () => {
+  it('splits on any whitespace', () => {
+    expect(wordsOf('  a  b\nc ')).toEqual(['a', 'b', 'c'])
+    expect(wordsOf('')).toEqual([])
+  })
+})
+
+describe('AiWork', () => {
+  it('shows the label and a timer while working', () => {
+    const html = renderToStaticMarkup(
+      <AiWork
+        working
+        label="Montando a vaga"
+        doneLabel="Montou em {seconds}"
+        startedAt={0}
+        seconds={null}
+        steps={[]}
+      />,
+    )
+    expect(html).toContain('e-ai-shimmer')
+    expect(html).toContain('Montando a vaga')
+    expect(html).toContain('role="timer"')
+  })
+
+  it('shows the done label with the seconds and the steps', () => {
+    const html = renderToStaticMarkup(
+      <AiWork
+        working={false}
+        label="Montando a vaga"
+        doneLabel="Montou em {seconds}"
+        startedAt={null}
+        seconds={7}
+        steps={['Leu o pedido', 'Escreveu a vaga']}
+      />,
+    )
+    expect(html).toContain('Montou em 7')
+    expect(html).not.toContain('role="timer"')
+    expect(html).toContain('Leu o pedido')
+    expect(html).toContain('aria-expanded="true"')
+  })
+})
+
+describe('StreamText', () => {
+  it('keeps the full text for screen readers', () => {
+    const html = renderToStaticMarkup(<StreamText text="Uma vaga de dados" />)
+    expect(html).toContain('<span class="e-visually-hidden">Uma vaga de dados</span>')
+  })
+})
+
+describe('AiTag', () => {
+  it('uses the chip with the AI color', () => {
+    expect(renderToStaticMarkup(<AiTag>Rascunho da IA</AiTag>)).toContain('class="e-chip e-ai-tag"')
+  })
+})

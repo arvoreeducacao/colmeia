@@ -1,8 +1,9 @@
-import { Plus, Sparkle, Trash } from '@phosphor-icons/react'
+import { Plus, Trash } from '@phosphor-icons/react'
 import { type FormEvent, useEffect, useId, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { formatCalendarDate, interpolate } from '../../i18n/format.js'
 import { useSession } from '../../session/session-context.js'
+import { AiMark } from '../../ui/ai.js'
 import { Button } from '../../ui/button.js'
 import { Textarea } from '../../ui/input.js'
 import { ResourceView } from '../../ui/resource-view.js'
@@ -424,7 +425,7 @@ export function RubricEditor({
           {editable ? (
             <div className="ld-actions">
               <Button size="sm" onClick={() => setDrafting(true)} disabled={drafting || busy}>
-                <Sparkle aria-hidden="true" />
+                <AiMark />
                 {t.ai.open}
               </Button>
               <Button size="sm" onClick={() => void save()} disabled={!dirty || busy || problems.length > 0}>

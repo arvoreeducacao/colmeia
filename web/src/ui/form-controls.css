@@ -58,6 +58,10 @@
   background: var(--card);
   color: var(--ink);
   font: 400 13px var(--font);
+  box-shadow: var(--sh-xs);
+  transition:
+    border-color 0.12s var(--ease),
+    box-shadow 0.12s var(--ease);
 }
 
 .e-control-sm {
@@ -116,7 +120,7 @@
 .e-control:focus-visible,
 .e-date:has(.e-date-input:focus-visible) {
   outline: none;
-  border-color: var(--person);
+  border-color: var(--focus-edge);
   box-shadow: 0 0 0 3px var(--focus-ring);
 }
 
