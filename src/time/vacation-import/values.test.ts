@@ -127,4 +127,158 @@ describe('sheet layout', () => {
       { date: '2026-12-31', name: null },
     ])
   })
+  it('reads the layout of the current vacation tool, with the leader e-mail, the vacation dates and the ignored holidays', () => {
+    const tabs = [
+      {
+        name: 'Colaboradores',
+        rows: [
+          [
+            'E-mail',
+            'Nome',
+            'Empresa',
+            'Tipo de contrato',
+            'Time',
+            'Cargo',
+            'Admissão',
+            'Código folha',
+            'Líder',
+            'E-mail do líder',
+            'Ativo',
+          ],
+          [
+            'ana.teste@example.com',
+            'Ana Teste',
+            'Empresa A',
+            'CLT',
+            'Produto',
+            'Designer',
+            '01/03/2024',
+            '123',
+            'Bia Teste',
+            'bia.teste@example.com',
+            'SIM',
+          ],
+        ],
+      },
+      {
+        name: 'Periodos',
+        rows: [
+          [
+            'ID',
+            'E-mail',
+            'Nome',
+            'Empresa',
+            'Início aquisitivo',
+            'Fim aquisitivo',
+            'Dias de direito',
+            'Dias gozados (folha)',
+            'Limite concessivo',
+            'Origem',
+            'Data base',
+          ],
+          [
+            'P1',
+            'ana.teste@example.com',
+            'Ana Teste',
+            'Empresa A',
+            '01/03/2024',
+            '28/02/2025',
+            30,
+            0,
+            '28/01/2026',
+            'Folha',
+            '01/12/2026',
+          ],
+        ],
+      },
+      {
+        name: 'Solicitacoes',
+        rows: [
+          [
+            'ID',
+            'Criado em',
+            'E-mail',
+            'Nome',
+            'Empresa',
+            'Tipo de contrato',
+            'Período ID',
+            'Início aquisitivo',
+            'Fim aquisitivo',
+            'Início gozo',
+            'Fim gozo',
+            'Dias gozo',
+            'Dias abono',
+            'Pagamento',
+            'Observação',
+            'Status',
+            'E-mail do líder',
+            'Aprovado por',
+            'Decidido em',
+            'Comentário gestor',
+            'Enviado contador',
+            'Enviado em',
+          ],
+          [
+            'S1',
+            '01/12/2026 10:00',
+            'ana.teste@example.com',
+            'Ana Teste',
+            'Empresa A',
+            'CLT',
+            'P1',
+            '01/03/2024',
+            '28/02/2025',
+            '05/01/2027',
+            '14/01/2027',
+            10,
+            5,
+            '02/01/2027',
+            'Viagem',
+            'Aprovada',
+            'bia.teste@example.com',
+            'bia.teste@example.com',
+            '02/12/2026 09:00',
+            'Boa viagem',
+            'NÃO',
+            null,
+          ],
+        ],
+      },
+      {
+        name: 'Feriados',
+        rows: [
+          ['Data', 'Descrição', 'Considerar'],
+          ['25/12/2026', 'Natal', 'SIM'],
+          ['20/11/2026', 'Feriado que não vale', 'NÃO'],
+        ],
+      },
+      {
+        name: 'Config',
+        rows: [
+          ['Chave', 'Valor', 'Descrição'],
+          ['ADMINS_DP', 'folha.teste@example.com', 'Quem administra'],
+          ['APROVADOR_PADRAO', 'gente.teste@example.com', 'Quem aprova sem líder'],
+          ['ANTECEDENCIA_MIN_DIAS', 30, 'Dias de antecedência'],
+        ],
+      },
+    ]
+    const parsed = parseVacationSheet(tabs, zone)
+    expect(parsed.layout.people.missingColumns).toEqual([])
+    expect(parsed.people[0]?.leaderEmail).toBe('bia.teste@example.com')
+    expect(parsed.requests[0]).toMatchObject({
+      startDate: '2027-01-05',
+      endDate: '2027-01-14',
+      days: 10,
+      soldDays: 5,
+      period: { date: '2024-03-01' },
+      leaderComment: 'Boa viagem',
+    })
+    expect(parsed.holidays).toEqual([{ date: '2026-12-25', name: 'Natal' }])
+    expect(parsed.rejected.holidays).toEqual({ not_considered: 1 })
+    expect(parsed.settings).toEqual({
+      payrollAdminEmails: ['folha.teste@example.com'],
+      defaultApproverEmail: 'gente.teste@example.com',
+      minimumNoticeDays: 30,
+    })
+  })
 })

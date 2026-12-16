@@ -181,6 +181,10 @@ function holidaysFrom(tab: RawTab | undefined, count: (reason: string) => void) 
       count('invalid_date')
       continue
     }
+    if (columns.considered !== undefined && flag(row[columns.considered] ?? null) === false) {
+      count('not_considered')
+      continue
+    }
     holidays.push({ date, name: columns.name === undefined ? null : text(row[columns.name] ?? null) })
   }
   return parsed

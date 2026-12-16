@@ -116,7 +116,7 @@ export const sampleTabs = (): RawTab[] => [
         'Data de pagamento',
         'Observação',
         'Status',
-        'Líder',
+        'E-mail do líder',
         'Decidido por',
         'Decidido em',
         'Comentário do líder',
