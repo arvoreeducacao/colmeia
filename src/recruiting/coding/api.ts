@@ -41,6 +41,21 @@ function onError(error: Error, c: Context) {
 const pathSchema = z.string().trim().min(1).max(300)
 const extendSchema = z.object({ minutes: z.number().int().min(5).max(60) })
 const fileSchema = z.object({ content: z.string().max(1_000_000) })
+const reviewSchema = z.object({
+  criteria: z
+    .array(z.object({ label: z.string().trim().min(1).max(200), score: z.number().min(0).max(10) }))
+    .max(30)
+    .default([]),
+  traps: z
+    .array(z.object({ label: z.string().trim().min(1).max(200), caught: z.boolean() }))
+    .max(20)
+    .default([]),
+  comment: z.string().trim().max(10_000).nullable().default(null).transform((value) => value || null),
+})
+const decisionSchema = z.object({
+  decision: z.enum(['advance', 'talk', 'reject']),
+  note: z.string().trim().max(2_000).nullable().default(null).transform((value) => value || null),
+})
 
 export function createCodingPublicRoutes(coding: CodingService): Hono {
   const api = new Hono()
@@ -119,6 +134,17 @@ export function createCodingPeopleRoutes(coding: CodingService, store: CodingSto
     const shot = await coding.browser(id)
     if (!shot) return c.json({ error: 'no_browser' }, 404)
     return c.json(shot)
+  })
+  api.put('/sessions/:id/review', async (c) => {
+    const id = z.uuid().parse(c.req.param('id'))
+    const input = reviewSchema.parse(await c.req.json())
+    const viewer = c.get('viewer')
+    return c.json(await coding.saveReview(id, viewer.personId, input, viewerReader(viewer, 'trial_review')))
+  })
+  api.post('/sessions/:id/decision', async (c) => {
+    const id = z.uuid().parse(c.req.param('id'))
+    const { decision, note } = decisionSchema.parse(await c.req.json())
+    return c.json(await coding.decide(id, c.get('viewer'), decision, note))
   })
   api.get('/trials/:id', async (c) => {
     const id = z.uuid().parse(c.req.param('id'))

@@ -32,6 +32,7 @@ const challengeInput = {
   model: 'anthropic/claude-sonnet-5.5',
   durationMinutes: 60,
   budgetUsd: 2,
+  traps: [{ label: 'Pedidos cancelados', description: 'A soma precisa ignorar os cancelados.' }],
 }
 
 const evaluation = {
@@ -366,7 +367,10 @@ describe.skipIf(!testDatabaseUrl)('the coding interview inside Colmeia', () => {
 
   it('sends the candidate a link and shows the brief without the hidden checks', async () => {
     const opening = await h.openOpening()
-    await h.call(people.manager, 'POST', `/openings/${opening.id}/trials`, { kind: 'coding' })
+    await h.call(people.manager, 'POST', `/openings/${opening.id}/trials`, {
+      kind: 'coding',
+      minScore: null,
+    })
     await h.apply(opening.slug, candidate('Rafael Lima', 'rafael@example.com', { phone: null }))
     applicationId = await h.applicationIdOf('rafael@example.com')
     await h.recruiting.screening.screenPending()
@@ -600,6 +604,60 @@ describe.skipIf(!testDatabaseUrl)('the coding interview inside Colmeia', () => {
     )
     expect(sealed[0]?.diff).not.toContain('sum(orders)')
     expect((await open('')).status).toBe(404)
+  })
+
+  it('takes the people team scores, traps and comment, then their decision moves the application', async () => {
+    const id = (await sessionId()) ?? ''
+    const review = (body: unknown, who = people.peopleTeam) =>
+      h.call(who, 'PUT', `/coding/sessions/${id}/review`, body)
+    expect((await review({ criteria: [{ label: 'Elegância', score: 8 }] })).status).toBe(422)
+    expect((await review({ traps: [{ label: 'Outra', caught: true }] })).status).toBe(422)
+    expect((await review({ criteria: [{ label: 'Correção', score: 11 }] })).status).toBe(400)
+    expect((await review({ criteria: [] }, people.manager)).status).toBe(403)
+    const saved = await review({
+      criteria: [{ label: 'Correção', score: 8 }],
+      traps: [{ label: 'Pedidos cancelados', caught: false }],
+      comment: 'Boa conversa com o agente, mas não leu o enunciado inteiro.',
+    })
+    expect(saved.status).toBe(200)
+    expect(saved.body.reviewerScore).toBe(8)
+    const again = await review({ criteria: [{ label: 'Correção', score: 9 }], comment: null })
+    expect(again.body.reviews).toHaveLength(1)
+    expect(again.body.reviews[0]).toMatchObject({ criteria: [{ label: 'Correção', score: 9 }], comment: null })
+    await review({ criteria: [{ label: 'Correção', score: 7 }], comment: 'Comentário reservado.' })
+    const { rows: stored } = await h.pool.query<{ comment: string }>(
+      'SELECT comment FROM recruiting_coding_reviews',
+    )
+    expect(stored[0]?.comment).not.toContain('reservado')
+    const shown = await h.call(people.peopleTeam, 'GET', `/coding/trials/${trialId}`)
+    expect(shown.body.attempts[0]).toMatchObject({
+      reviewerScore: 7,
+      traps: [{ label: 'Pedidos cancelados' }],
+      decision: null,
+      reviews: [{ comment: 'Comentário reservado.', traps: [] }],
+    })
+    expect(shown.body.attempts[0].reviews[0].reviewerName).toBeTruthy()
+
+    const decide = (decision: string) =>
+      h.call(people.peopleTeam, 'POST', `/coding/sessions/${id}/decision`, { decision, note: null })
+    expect((await h.call(people.manager, 'POST', `/coding/sessions/${id}/decision`, { decision: 'talk' })).status).toBe(
+      403,
+    )
+    expect((await decide('talk')).body.decision).toBe('talk')
+    const { rows: talked } = await h.pool.query<{ type: string }>(
+      'SELECT type FROM recruiting_application_events WHERE application_id = $1 ORDER BY occurred_at DESC LIMIT 1',
+      [applicationId],
+    )
+    expect(talked[0]?.type).toBe('trial_talk')
+    const advanced = await decide('advance')
+    expect(advanced.body.decision).toBe('advance')
+    const { rows: app } = await h.pool.query<{ stage: string; status: string }>(
+      'SELECT stage, status FROM recruiting_applications WHERE id = $1',
+      [applicationId],
+    )
+    expect(app[0]?.status).toBe('active')
+    expect(app[0]?.stage).not.toBe('coding')
+    expect((await decide('reject')).status).toBe(409)
   })
 
   async function sessionId() {

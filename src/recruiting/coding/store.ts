@@ -38,6 +38,23 @@ export type CodingSession = {
   finishedAt: string | null
   aiCutAt: string | null
   extraMinutes: number
+  decision: CodingDecision | null
+  decidedBy: string | null
+  decidedAt: string | null
+}
+
+export type CodingDecision = 'advance' | 'talk' | 'reject'
+
+export type ReviewInput = {
+  criteria: { label: string; score: number }[]
+  traps: { label: string; caught: boolean }[]
+  comment: string | null
+}
+
+export type CodingReview = ReviewInput & {
+  reviewerId: string
+  createdAt: string
+  updatedAt: string
 }
 
 export type CodingEventKind = 'extend' | 'cut_ai' | 'end' | 'paste'
@@ -80,6 +97,7 @@ type ChallengeRow = {
   model: string
   duration_minutes: number
   budget_usd: string
+  traps: Challenge['traps']
   status: Challenge['status']
   created_at: Date
 }
@@ -105,6 +123,9 @@ type SessionRow = {
   finished_at: Date | null
   ai_cut_at: Date | null
   extra_minutes: number
+  decision: CodingDecision | null
+  decided_by: string | null
+  decided_at: Date | null
 }
 
 const iso = (value: Date | null) => (value ? value.toISOString() : null)
@@ -122,6 +143,7 @@ function challengeFromRow(row: ChallengeRow): Challenge {
     model: row.model,
     durationMinutes: row.duration_minutes,
     budgetUsd: Number(row.budget_usd),
+    traps: row.traps,
     status: row.status,
     createdAt: row.created_at.toISOString(),
   }
@@ -149,6 +171,9 @@ function sessionFromRow(row: SessionRow): CodingSession {
     finishedAt: iso(row.finished_at),
     aiCutAt: iso(row.ai_cut_at),
     extraMinutes: row.extra_minutes,
+    decision: row.decision,
+    decidedBy: row.decided_by,
+    decidedAt: iso(row.decided_at),
   }
 }
 
@@ -168,6 +193,13 @@ const promptRef = (
   field,
   tier: 'personal',
   scope: callId,
+})
+
+const commentRef = (candidateId: string, sessionId: string, reviewerId: string): SealedRef => ({
+  subject: { kind: 'candidate', id: candidateId },
+  field: 'coding_review_comment',
+  tier: 'personal',
+  scope: `${sessionId}:${reviewerId}`,
 })
 
 const SESSION_SELECT = `SELECT s.*, a.candidate_id
@@ -208,8 +240,8 @@ export class CodingStore {
   async addChallenge(input: ChallengeInput): Promise<Challenge> {
     const { rows } = await this.pool.query<ChallengeRow>(
       `INSERT INTO recruiting_coding_challenges
-        (id, title, brief, starter_files, setup_command, hidden_files, checks, rubric, model, duration_minutes, budget_usd)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING *`,
+        (id, title, brief, starter_files, setup_command, hidden_files, checks, rubric, model, duration_minutes, budget_usd, traps)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) RETURNING *`,
       [
         randomUUID(),
         input.title,
@@ -222,6 +254,7 @@ export class CodingStore {
         input.model,
         input.durationMinutes,
         input.budgetUsd,
+        JSON.stringify(input.traps),
       ],
     )
     return challengeFromRow(rows[0] as ChallengeRow)
@@ -391,6 +424,67 @@ export class CodingStore {
       data: row.data,
       createdAt: row.created_at.toISOString(),
     }))
+  }
+
+  async saveReview(session: CodingSession, reviewerId: string, input: ReviewInput): Promise<void> {
+    await this.pool.query(
+      `INSERT INTO recruiting_coding_reviews (id, session_id, reviewer_id, criteria, traps, comment)
+       VALUES ($1, $2, $3, $4, $5, $6)
+       ON CONFLICT (session_id, reviewer_id) DO UPDATE
+       SET criteria = EXCLUDED.criteria, traps = EXCLUDED.traps, comment = EXCLUDED.comment, updated_at = now()`,
+      [
+        randomUUID(),
+        session.id,
+        reviewerId,
+        JSON.stringify(input.criteria),
+        JSON.stringify(input.traps),
+        await this.vault.sealNullable(commentRef(session.candidateId, session.id, reviewerId), input.comment),
+      ],
+    )
+  }
+
+  async reviews(reader: Reader, session: CodingSession): Promise<CodingReview[]> {
+    const { rows } = await this.pool.query<{
+      reviewer_id: string
+      criteria: ReviewInput['criteria']
+      traps: ReviewInput['traps']
+      comment: string | null
+      created_at: Date
+      updated_at: Date
+    }>('SELECT * FROM recruiting_coding_reviews WHERE session_id = $1 ORDER BY created_at, id', [session.id])
+    return Promise.all(
+      rows.map(async (row) => ({
+        reviewerId: row.reviewer_id,
+        criteria: row.criteria,
+        traps: row.traps,
+        comment: row.comment
+          ? await this.vault.readOne(reader, {
+              ...commentRef(session.candidateId, session.id, row.reviewer_id),
+              sealed: row.comment,
+            })
+          : null,
+        createdAt: row.created_at.toISOString(),
+        updatedAt: row.updated_at.toISOString(),
+      })),
+    )
+  }
+
+  async claimDecision(sessionId: string, decision: CodingDecision, personId: string): Promise<boolean> {
+    const { rowCount } = await this.pool.query(
+      `UPDATE recruiting_coding_sessions
+       SET decision = $2, decided_by = $3, decided_at = now(), updated_at = now()
+       WHERE id = $1 AND status = 'done' AND (decision IS NULL OR decision = 'talk')`,
+      [sessionId, decision, personId],
+    )
+    return (rowCount ?? 0) > 0
+  }
+
+  async restoreDecision(session: CodingSession): Promise<void> {
+    await this.pool.query(
+      `UPDATE recruiting_coding_sessions SET decision = $2, decided_by = $3, decided_at = $4, updated_at = now()
+       WHERE id = $1`,
+      [session.id, session.decision, session.decidedBy, session.decidedAt],
+    )
   }
 
   async readDiff(reader: Reader, session: CodingSession): Promise<string | null> {
