@@ -47,6 +47,12 @@ describe('time off board', () => {
     expect(html).toContain('até 3/mar')
   })
 
+  it('opens the balances help toward the inside of the side panel', () => {
+    expect(render()).toContain(
+      '<span class="e-help e-help-end"><button type="button" class="e-help-button" aria-label=',
+    )
+  })
+
   it('reads well with nobody waiting and no team minimum', () => {
     const html = render({
       ...boardExample,
