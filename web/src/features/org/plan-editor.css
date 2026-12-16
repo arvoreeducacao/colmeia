@@ -69,23 +69,6 @@
   color: var(--ink-2);
 }
 
-.pln-input {
-  height: 32px;
-  width: 100%;
-  min-width: 0;
-  padding: 0 10px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--card);
-  color: var(--ink);
-  font: inherit;
-}
-
-.pln-input:focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: 1px;
-}
-
 .pln-select {
   flex: 1;
 }

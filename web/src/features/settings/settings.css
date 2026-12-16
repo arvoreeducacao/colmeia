@@ -202,26 +202,6 @@
   gap: 10px 12px;
 }
 
-.st-input {
-  height: 32px;
-  min-width: 0;
-  padding: 0 10px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--card);
-  color: var(--ink);
-  font: 400 13px var(--font);
-}
-
-.st-input:focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: 1px;
-}
-
-.st-input[aria-invalid="true"] {
-  border-color: var(--st-risk);
-}
-
 .tp-board::placeholder {
   color: var(--muted);
 }

@@ -4,6 +4,7 @@ import { useSearchParams } from 'react-router'
 import { plural } from '../../i18n/format.js'
 import { PageHeader } from '../../shell/page-header.js'
 import { Button } from '../../ui/button.js'
+import { Input } from '../../ui/input.js'
 import { ResourceView } from '../../ui/resource-view.js'
 import { Select } from '../../ui/select.js'
 import { useReloadable } from '../time/use-reloadable.js'
@@ -64,9 +65,8 @@ function NewTemplateForm({
       />
       <label className="e-field" htmlFor={`${id}-name`}>
         <span className="e-label">{t.name}</span>
-        <input
+        <Input
           id={`${id}-name`}
-          className="st-input"
           value={name}
           maxLength={80}
           required

@@ -121,11 +121,10 @@ describe('apply page', () => {
 
   it('marks fields with errors and ties the message to the field', () => {
     const html = render({ errors: { email: 'Escreva um e-mail válido, como nome@exemplo.com.' } })
-    const match = html.match(
-      /<input id="[^"]+" aria-describedby="([^"]+)" aria-invalid="true" class="cp-input" type="email"/,
-    )
-    expect(match).not.toBeNull()
-    const ids = (match?.[1] ?? '').split(' ')
+    const field = html.match(/<input[^>]*type="email"[^>]*>/)?.[0] ?? ''
+    expect(field).toContain('class="e-control e-control-lg e-input"')
+    expect(field).toContain('aria-invalid="true"')
+    const ids = (field.match(/aria-describedby="([^"]+)"/)?.[1] ?? '').split(' ')
     expect(ids).toHaveLength(2)
     expect(html).toContain(`<p id="${ids[1]}" class="cp-field-error">Escreva um e-mail válido`)
   })

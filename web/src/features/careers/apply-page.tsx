@@ -6,6 +6,7 @@ import type { PublishedOpening } from '../../../../src/careers/types.js'
 import { ApiError } from '../../api/fetch-json.js'
 import { interpolate, plural } from '../../i18n/format.js'
 import { Button, ButtonLink } from '../../ui/button.js'
+import { Input, Textarea } from '../../ui/input.js'
 import { formatPay } from '../recruiting/format.js'
 import { useLoader } from '../recruiting/use-loader.js'
 import type { ApplicationInput, OpeningAssessment } from './careers-client.js'
@@ -265,9 +266,9 @@ export function ApplyView({
               </h1>
               <Field label={text.details.name} error={errors.name}>
                 {(props) => (
-                  <input
+                  <Input
+                    size="lg"
                     {...props}
-                    className="cp-input"
                     autoComplete="name"
                     required
                     value={details.name}
@@ -277,9 +278,9 @@ export function ApplyView({
               </Field>
               <Field label={text.details.email} hint={text.details.emailHint} error={errors.email}>
                 {(props) => (
-                  <input
+                  <Input
+                    size="lg"
                     {...props}
-                    className="cp-input"
                     type="email"
                     autoComplete="email"
                     required
@@ -291,9 +292,9 @@ export function ApplyView({
               <div className="cp-form-row">
                 <Field label={text.details.phone} error={errors.phone}>
                   {(props) => (
-                    <input
+                    <Input
+                      size="lg"
                       {...props}
-                      className="cp-input"
                       type="tel"
                       autoComplete="tel"
                       value={details.phone}
@@ -303,9 +304,9 @@ export function ApplyView({
                 </Field>
                 <Field label={text.details.city}>
                   {(props) => (
-                    <input
+                    <Input
+                      size="lg"
                       {...props}
-                      className="cp-input"
                       autoComplete="address-level2"
                       value={details.city}
                       onChange={(event) => update('city')(event.target.value)}
@@ -315,9 +316,9 @@ export function ApplyView({
               </div>
               <Field label={text.details.resume} hint={text.details.resumeHint} error={errors.resume}>
                 {(props) => (
-                  <textarea
+                  <Textarea
                     {...props}
-                    className="cp-input cp-textarea"
+                    className="cp-textarea"
                     rows={8}
                     maxLength={20000}
                     required
@@ -344,9 +345,9 @@ export function ApplyView({
                 <label className="cp-label" htmlFor={answerId}>
                   {text.case.answer}
                 </label>
-                <textarea
+                <Textarea
                   id={answerId}
-                  className="cp-input cp-textarea cp-answer"
+                  className="cp-textarea cp-answer"
                   rows={10}
                   maxLength={assessment.maxChars}
                   required

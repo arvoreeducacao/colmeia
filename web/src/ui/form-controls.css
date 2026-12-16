@@ -74,6 +74,27 @@
   font-size: 13.5px;
 }
 
+.e-input {
+  padding: 0 10px;
+}
+
+.e-input::placeholder {
+  color: var(--muted);
+}
+
+.e-input:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.e-textarea {
+  display: block;
+  min-height: 80px;
+  padding: 8px 10px;
+  line-height: 1.5;
+  resize: vertical;
+}
+
 .e-date {
   gap: 2px;
   padding-right: 3px;

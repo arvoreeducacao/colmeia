@@ -9,6 +9,7 @@ import { Chip } from '../../ui/chip.js'
 import { EmptyState } from '../../ui/empty-state.js'
 import { FieldLabel, FieldNotes, useFieldIds } from '../../ui/field.js'
 import { HelpTip } from '../../ui/help-tip.js'
+import { Input, Textarea } from '../../ui/input.js'
 import { StatusDot } from '../../ui/status-dot.js'
 import { type Challenge, type ChallengeInput, codingLimits, type LiveAttempt } from './api/schemas.js'
 import { ChallengeImportsView, useChallengePolling, useImportActions } from './challenge-imports.js'
@@ -77,18 +78,16 @@ function Field({
     <div className="e-field">
       <FieldLabel ids={ids} label={label} />
       {multiline ? (
-        <textarea
+        <Textarea
           {...common}
-          className={
-            code ? 'rc-textarea rc-scenario-textarea rc-code-input' : 'rc-textarea rc-scenario-textarea'
-          }
+          className={code ? 'rc-scenario-textarea rc-code-input' : 'rc-scenario-textarea'}
           rows={rows}
           onChange={(event) => onChange(event.target.value)}
         />
       ) : (
-        <input
+        <Input
           {...common}
-          className={code ? 'rc-input rc-code-input' : 'rc-input'}
+          className={code ? 'rc-code-input' : undefined}
           type="text"
           inputMode={inputMode}
           onChange={(event) => onChange(event.target.value)}
