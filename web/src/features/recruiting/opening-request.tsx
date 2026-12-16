@@ -182,9 +182,11 @@ function Row({
 }) {
   return (
     <div className={`orq-row${className ? ` ${className}` : ''}`}>
-      <dt className="orq-key">{label}</dt>
+      <dt className="orq-key">
+        {label}
+        {source ? <span className="orq-source">{source}</span> : null}
+      </dt>
       <dd className="orq-value">{children}</dd>
-      <dd className="orq-source">{source ?? ''}</dd>
     </div>
   )
 }

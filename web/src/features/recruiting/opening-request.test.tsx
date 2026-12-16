@@ -115,7 +115,7 @@ describe('draft card', () => {
       '<span class="orq-preview">Híbrido em Recife</span>',
     )
     expect(card({ opening: halfway, flashed: 'workplace' })).toMatch(
-      /class="orq-row e-flash">.*Remoto.*sua resposta/,
+      /class="orq-row e-flash">.*sua resposta.*Remoto/,
     )
   })
 
@@ -129,7 +129,7 @@ describe('draft card', () => {
       pieces: { workplace: draft.workplace, contract: draft.contract },
     })
     expect(midway).toMatch(
-      /<dt class="orq-key">Onde trabalha<\/dt><dd class="orq-value"><span class="e-enter">/,
+      /<dt class="orq-key">Onde trabalha<span class="orq-source">sua resposta<\/span><\/dt><dd class="orq-value"><span class="e-enter">/,
     )
     expect(midway).toContain('CLT')
     expect(midway).toMatch(/<dt class="orq-key">Faixa<\/dt><dd class="orq-value"><i class="orq-dash"><\/i>/)
@@ -143,15 +143,15 @@ describe('draft card', () => {
   it('says where each value came from: the request, the person, the process or the AI', () => {
     const html = card({ opening: drafted })
     expect(html).toMatch(
-      /Onde trabalha<\/dt><dd class="orq-value"><span class="e-enter">[^<]*<\/span><\/dd><dd class="orq-source">sua resposta<\/dd>/,
+      /Onde trabalha<span class="orq-source">sua resposta<\/span><\/dt><dd class="orq-value"><span class="e-enter">[^<]*<\/span><\/dd>/,
     )
     expect(html).toMatch(
-      /Contrato<\/dt><dd class="orq-value"><span class="e-enter">CLT<\/span><\/dd><dd class="orq-source">a IA sugeriu<\/dd>/,
+      /Contrato<span class="orq-source">a IA sugeriu<\/span><\/dt><dd class="orq-value"><span class="e-enter">CLT<\/span><\/dd>/,
     )
     expect(html).toMatch(
-      /Faixa<\/dt><dd class="orq-value"><span class="e-enter">[^<]*<\/span><\/dd><dd class="orq-source">a IA sugeriu<\/dd>/,
+      /Faixa<span class="orq-source">a IA sugeriu<\/span><\/dt><dd class="orq-value"><span class="e-enter">[^<]*<\/span><\/dd>/,
     )
-    expect(html).toMatch(/Etapas<\/dt>[\s\S]*?<dd class="orq-source">do processo<\/dd>/)
+    expect(html).toMatch(/Etapas<span class="orq-source">do processo<\/span><\/dt>/)
     expect(answeredFor(drafted, 'Onde trabalha')).toBe(true)
     expect(answeredFor(asking, 'Onde trabalha')).toBe(false)
     expect(answeredFor(drafted, 'onde TRABALHA ')).toBe(true)
