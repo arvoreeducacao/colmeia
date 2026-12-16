@@ -1,16 +1,16 @@
 # MCP
 
-Company assistants (Claude, the company agent platform, any MCP client) reach Enxame through MCP, as decision 12 says: Enxame has no agent screen of its own. The server lives in `src/mcp` and answers at `/mcp` on the Enxame address, behind the same network rules as `/api`.
+Company assistants (Claude, the company agent platform, any MCP client) reach Colmeia through MCP, as decision 12 says: Colmeia has no agent screen of its own. The server lives in `src/mcp` and answers at `/mcp` on the Colmeia address, behind the same network rules as `/api`.
 
 ## Connecting
 
 Each person connects their own assistant. With Claude Code:
 
 ```sh
-claude mcp add --transport http enxame https://<enxame address>/mcp
+claude mcp add --transport http colmeia https://<colmeia address>/mcp
 ```
 
-Then run `/mcp` in Claude Code, choose `enxame` and sign in. The browser opens the Enxame Google sign-in, then a consent page that names the assistant and where it returns. After the person allows it, the assistant works as that person.
+Then run `/mcp` in Claude Code, choose `colmeia` and sign in. The browser opens the Colmeia Google sign-in, then a consent page that names the assistant and where it returns. After the person allows it, the assistant works as that person.
 
 Other clients follow the same steps: they find the authorization server through `/.well-known/oauth-protected-resource/mcp`, register with dynamic client registration and sign in with the authorization code flow and PKCE.
 
@@ -23,7 +23,7 @@ Other clients follow the same steps: they find the authorization server through 
 
 ## Tokens
 
-Enxame is the authorization server. It delegates the sign-in to the Google sign-in of the web app.
+Colmeia is the authorization server. It delegates the sign-in to the Google sign-in of the web app.
 
 | Grant | Lifetime | Notes |
 |---|---|---|
@@ -44,7 +44,7 @@ Clients register themselves; redirect addresses must be `https` or a loopback ad
 | `list_openings` | people team, leaders | Openings with their funnel |
 | `get_opening` | people team, leaders | One opening as its screen shows it |
 | `request_opening` | people team, leaders | Asks for an opening in plain words, like the Slack app |
-| `answer_opening_questions` | people team, leaders | Answers the questions Enxame asked about a request |
+| `answer_opening_questions` | people team, leaders | Answers the questions Colmeia asked about a request |
 | `list_applications` | people team, leaders | The applications of an opening |
 | `get_careers_page_format` | everyone | The format in `docs/careers-pages.md` |
 | `list_careers_pages` | people team | The careers pages with their versions |

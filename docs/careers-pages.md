@@ -1,6 +1,6 @@
 # Careers pages
 
-The careers pages are built outside Enxame, by a person or an assistant, and sent in. Enxame does not edit them as code. Two doors take a page, and both follow this format:
+The careers pages are built outside Colmeia, by a person or an assistant, and sent in. Colmeia does not edit them as code. Two doors take a page, and both follow this format:
 
 - the MCP tool `save_careers_page_version` (see `docs/mcp.md`), with the two files as `html` and `css`;
 - a zip upload on the pages screen (planned), with the two files at the root of the zip.
@@ -21,7 +21,7 @@ Every page sent is saved as a new version. Publishing chooses the version people
 
 | File | What it holds | Limit |
 |---|---|---|
-| `index.html` | The body of the page only, as a [Mustache](https://mustache.github.io/mustache.5.html) template. No `<html>`, `<head>` or `<body>`: Enxame adds them. | 200,000 characters |
+| `index.html` | The body of the page only, as a [Mustache](https://mustache.github.io/mustache.5.html) template. No `<html>`, `<head>` or `<body>`: Colmeia adds them. | 200,000 characters |
 | `styles.css` | Every style of the page. | 100,000 characters |
 
 A request that saves a page carries both files and stays under 400 KB. In a zip, other files are ignored: images and fonts are not uploaded, so they come from an `https` address or a `data:` URI.
@@ -90,9 +90,9 @@ All three receive `company`, `candidateName` (full name of the candidate) and `o
 - Links open in the whole window, with `rel="noopener noreferrer"`.
 - Fonts come only through `@font-face` with an `https` or `data:` URL.
 
-## What Enxame removes
+## What Colmeia removes
 
-Enxame cleans every page before it saves it and lists what it removed, so the person sees it:
+Colmeia cleans every page before it saves it and lists what it removed, so the person sees it:
 
 | Code | Removed |
 |---|---|

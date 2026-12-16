@@ -27,7 +27,7 @@ const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, 
 
 export function connectLockSession(connectionString: string): () => Promise<LockSession> {
   return async () => {
-    const client = new pg.Client({ connectionString, keepAlive: true, application_name: 'enxame-leader' })
+    const client = new pg.Client({ connectionString, keepAlive: true, application_name: 'colmeia-leader' })
     await client.connect()
     return client
   }

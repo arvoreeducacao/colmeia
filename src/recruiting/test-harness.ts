@@ -79,7 +79,7 @@ export async function createHarness(
   await sessions.grantRole(people.peopleTeam, 'people_team')
   const cookies = new Map<string, string>()
   for (const id of [people.director, people.manager, people.analyst, people.peer, people.peopleTeam]) {
-    cookies.set(id, `enxame_session=${(await sessions.create(id)).token}`)
+    cookies.set(id, `colmeia_session=${(await sessions.create(id)).token}`)
   }
   const gateway = createFakeGateway(recruitingAnswers)
   const messenger = createFakeMessenger()

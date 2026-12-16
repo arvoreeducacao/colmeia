@@ -56,7 +56,7 @@ A refused package creates no version. The answer is `422` with `{ error: 'invali
 
 After the package is read, the page goes through the same cleanup as every version (`cleanup.ts`). The cleanup removes and reports: `<script>`, frames, forms and buttons, `<object>`, `<embed>`, `<link>` and `<meta>`, `style="..."` attributes, `on...=` event attributes, addresses that are not `https`, `mailto` or `tel` (images may also use `data:`), `{{{field}}}` and `{{& field}}` (they become `{{field}}`), partials (`{{> other}}`), `@import` and unsafe CSS.
 
-The page is shown in a sandboxed frame without scripts, in the editor preview and on the public page, with a content policy that allows only inline styles and `https:` or `data:` images and fonts. Nothing from a package runs in the Enxame origin.
+The page is shown in a sandboxed frame without scripts, in the editor preview and on the public page, with a content policy that allows only inline styles and `https:` or `data:` images and fonts. Nothing from a package runs in the Colmeia origin.
 
 ## Fields each page receives
 

@@ -115,7 +115,7 @@ export const messages = {
     relation: { self: 'Você', leader: 'Você lidera' },
     notFound: {
       title: 'Pessoa não encontrada',
-      text: 'O endereço pode estar errado, ou a pessoa não está no Enxame.',
+      text: 'O endereço pode estar errado, ou a pessoa não está na Colmeia.',
       back: 'Ver todas as pessoas',
     },
     loading: 'Carregando a pessoa',

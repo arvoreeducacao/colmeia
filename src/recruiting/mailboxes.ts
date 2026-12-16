@@ -20,7 +20,7 @@ export type MailboxConfig = {
 export const GMAIL_SEND = 'https://www.googleapis.com/auth/gmail.send'
 export const GMAIL_READ = 'https://www.googleapis.com/auth/gmail.readonly'
 export const CALLBACK_PATH = '/api/recruiting/mailbox/callback'
-const STATE_COOKIE = 'enxame_mailbox_state'
+const STATE_COOKIE = 'colmeia_mailbox_state'
 const OWNER_SETTLE_MS = 2 * 60 * 1000
 const THREAD_DAYS = 30
 

@@ -10,7 +10,7 @@ import { type DeskPlace, seatOf } from './plan-edit.js'
 const text = messages.planEditor.people
 const listLimit = 60
 
-export const personDragType = 'application/x-enxame-person'
+export const personDragType = 'application/x-colmeia-person'
 
 export function readDraggedPerson(event: DragEvent): string | null {
   const value = event.dataTransfer.getData(personDragType)

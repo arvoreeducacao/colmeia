@@ -50,9 +50,9 @@ export function buildExampleChallenges(now: Date): Challenge[] {
         },
       ],
       checks: [
-        { name: 'Devolução antes da compra', command: 'pnpm vitest run .enxame-checks -t "return"' },
-        { name: 'Reserva sem data', command: 'pnpm vitest run .enxame-checks -t "reserve"' },
-        { name: 'Arquivo de dados intacto', command: 'git diff --exit-code enxame-start -- data' },
+        { name: 'Devolução antes da compra', command: 'pnpm vitest run .colmeia-checks -t "return"' },
+        { name: 'Reserva sem data', command: 'pnpm vitest run .colmeia-checks -t "reserve"' },
+        { name: 'Arquivo de dados intacto', command: 'git diff --exit-code colmeia-start -- data' },
       ],
       rubric:
         'Investigou a causa antes de corrigir.\nEscreveu um teste que falha sem a correção.\nNão mudou o arquivo de dados.\nPediu à IA passos pequenos e conferiu o que ela fez.',

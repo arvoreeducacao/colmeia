@@ -155,14 +155,14 @@ export const messages = {
       hint: 'Um .zip de até 400 KB, com index.html e styles.css',
       done: 'Versão {version} criada a partir do .zip. Confira a prévia e publique.',
       ignored: 'Ficaram de fora, porque a página usa só o index.html e o styles.css: {files}',
-      removedTitle: 'O Enxame tirou da página:',
+      removedTitle: 'A Colmeia tirou da página:',
       failed: 'Não deu certo enviar o pacote. Tente de novo.',
       refused: {
         too_large: 'O .zip passa de 400 KB.',
         not_zip: 'O arquivo não é um .zip válido, ou um arquivo dentro dele está corrompido.',
         encrypted: 'O .zip tem senha. Envie um pacote sem senha.',
         unsupported:
-          'O .zip usa uma compressão que o Enxame não lê. Gere o pacote de novo com a compressão padrão.',
+          'O .zip usa uma compressão que a Colmeia não lê. Gere o pacote de novo com a compressão padrão.',
         unsafe_path: 'Um caminho sai da pasta do pacote ou é um atalho:',
         duplicate: 'Dois arquivos têm o mesmo caminho:',
         missing_index: 'Falta o index.html na raiz do pacote.',
@@ -207,7 +207,7 @@ export const messages = {
       publishedNow: 'Versão {version} publicada',
       opened: 'Versão {version} na prévia',
     },
-    removedTitle: 'Ao salvar, o Enxame tira do modelo:',
+    removedTitle: 'Ao salvar, a Colmeia tira do modelo:',
     removed: {
       script: 'scripts',
       frame: 'quadros de outros sites',

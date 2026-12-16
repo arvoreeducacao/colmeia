@@ -156,7 +156,7 @@ export const messages = {
     submit: 'Enviar pedido',
     sending: 'Enviando',
     close: 'Fechar',
-    sent: 'Pedido enviado. Sua liderança decide aqui no Enxame.',
+    sent: 'Pedido enviado. Sua liderança decide aqui na Colmeia.',
     errors: {
       overlap: 'Você já tem um pedido nessas datas.',
       in_the_past: 'Escolha uma data a partir de hoje.',

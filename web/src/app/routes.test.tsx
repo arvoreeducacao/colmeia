@@ -92,14 +92,14 @@ describe('signed in shell', () => {
 describe('signed out', () => {
   it('offers Google sign-in through the auth module', () => {
     const html = renderSignedOut('/sign-in')
-    expect(html).toContain('<h1 class="e-h1">Entrar no Enxame</h1>')
+    expect(html).toContain('<h1 class="e-h1">Entrar na Colmeia</h1>')
     expect(html).toContain('href="/auth/google/start"')
     expect(html).not.toContain('role="alert"')
   })
 
   it('explains why the auth module refused the sign-in', () => {
     expect(renderSignedOut('/sign-in?auth_error=not_registered')).toContain(
-      'role="alert">Seu e-mail ainda não está cadastrado no Enxame. Fale com o time de Gente.</p>',
+      'role="alert">Seu e-mail ainda não está cadastrado na Colmeia. Fale com o time de Gente.</p>',
     )
     expect(renderSignedOut('/sign-in?auth_error=invalid_state')).toContain(
       'role="alert">Não deu para entrar. Tente de novo.</p>',

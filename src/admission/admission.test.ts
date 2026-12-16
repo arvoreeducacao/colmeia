@@ -147,7 +147,7 @@ describe.skipIf(!testDatabaseUrl)('admission agent', () => {
     await sessions.grantRole(people.peopleTeam, 'people_team')
     await sessions.grantRole(people.payroll, 'payroll')
     for (const id of [people.manager, people.peopleTeam, people.payroll]) {
-      cookies.set(id, `enxame_session=${(await sessions.create(id)).token}`)
+      cookies.set(id, `colmeia_session=${(await sessions.create(id)).token}`)
     }
     gateway = createFakeGateway({
       admission_document_check: documentCheck,

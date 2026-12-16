@@ -141,10 +141,10 @@ describe('editorFloor', () => {
     const people = new Map([
       [id('marta'), { id: id('marta'), name: 'Marta Quintela', teamName: 'Gente e DP' }],
     ])
-    const map = editorFloor(floor, people, 'Pessoa fora do Enxame')
+    const map = editorFloor(floor, people, 'Pessoa fora da Colmeia')
     const desks = map?.islands.flatMap((island) => island.desks) ?? []
     expect(desks.find((desk) => desk.id === exampleDeskId(4, 25))?.person?.name).toBe('Marta Quintela')
-    expect(desks.find((desk) => desk.id === exampleDeskId(4, 26))?.person?.name).toBe('Pessoa fora do Enxame')
+    expect(desks.find((desk) => desk.id === exampleDeskId(4, 26))?.person?.name).toBe('Pessoa fora da Colmeia')
     expect(desks.find((desk) => desk.id === exampleDeskId(4, 27))?.person).toBeNull()
   })
 })

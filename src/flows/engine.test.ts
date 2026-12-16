@@ -139,7 +139,7 @@ describe.skipIf(!testDatabaseUrl)('flow engine', () => {
     await sessions.grantRole(people.peopleTeam, 'people_team')
     const cookies = new Map<string, string>()
     for (const id of [people.manager, people.analyst, people.peer, people.peopleTeam, people.director]) {
-      cookies.set(id, `enxame_session=${(await sessions.create(id)).token}`)
+      cookies.set(id, `colmeia_session=${(await sessions.create(id)).token}`)
     }
     gateway = createFakeGateway({ flow_plan: planAnswer([]) })
     board = createFakeRequestBoard()

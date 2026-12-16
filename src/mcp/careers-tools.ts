@@ -77,7 +77,7 @@ export const careersTools = [
     name: 'save_careers_page_version',
     title: 'Save a careers page version',
     description:
-      'Saves HTML and CSS as a new version of a careers page, without publishing it. Enxame removes what pages cannot have and lists it in "removed". Preview it with preview_careers_page and publish it with publish_careers_page. People team only.',
+      'Saves HTML and CSS as a new version of a careers page, without publishing it. Colmeia removes what pages cannot have and lists it in "removed". Preview it with preview_careers_page and publish it with publish_careers_page. People team only.',
     input: z.object({ page, html, css }),
     readOnly: false,
     async run({ api, baseUrl }, input) {

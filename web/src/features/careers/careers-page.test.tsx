@@ -23,7 +23,7 @@ describe('careers page', () => {
   it('opens for anyone, signed in or not, outside the app menu', () => {
     const signedOut = renderSignedOut('/careers', [feature])
     expect(signedOut).toContain('class="cp"')
-    expect(signedOut).not.toContain('Entrar no Enxame')
+    expect(signedOut).not.toContain('Entrar na Colmeia')
     const signedIn = renderSignedIn('/careers', fixtureSession, [feature])
     expect(signedIn).toContain('class="cp"')
     expect(signedIn).not.toContain('id="content"')

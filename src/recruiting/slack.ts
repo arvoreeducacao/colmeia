@@ -28,7 +28,7 @@ export const slackText = {
   onlyLeaders:
     'Quem pede vaga é a liderança do time ou o time de Gente. Se você precisa de alguém no seu time, fale com a sua liderança.',
   notYours: 'Só quem pediu a vaga, a liderança dela ou o time de Gente responde por aqui.',
-  seeOpening: 'Ver a vaga no Enxame',
+  seeOpening: 'Ver a vaga na Colmeia',
 }
 
 const refOf = (opening: Pick<Opening, 'id'>) => `${PREFIX}${opening.id}`

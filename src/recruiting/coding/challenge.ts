@@ -48,4 +48,4 @@ export type Challenge = ChallengeInput & {
   createdAt: string
 }
 
-export const HIDDEN_DIR = '.enxame-checks'
+export const HIDDEN_DIR = '.colmeia-checks'

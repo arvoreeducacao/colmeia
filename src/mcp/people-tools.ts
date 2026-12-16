@@ -81,7 +81,7 @@ export const peopleTools = [
     name: 'request_time_off',
     title: 'Request time off',
     description:
-      'Asks for vacation or a day off for the signed-in person. The leader approves it in Enxame. Enxame refuses dates in the past, overlaps with another request and vacation that breaks the labor rules, and answers with the reason.',
+      'Asks for vacation or a day off for the signed-in person. The leader approves it in Colmeia. Colmeia refuses dates in the past, overlaps with another request and vacation that breaks the labor rules, and answers with the reason.',
     input: z.object({
       kind: z.enum(['vacation', 'day_off']),
       startDate: calendarDate,

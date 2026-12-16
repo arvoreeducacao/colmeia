@@ -10,7 +10,7 @@ import { activeNavItem, buildNav, defaultMode, modeHome, type NavMode } from './
 import { NavProvider } from './nav-context.js'
 import { Sidebar } from './sidebar.js'
 
-const sidebarId = 'enxame-sidebar'
+const sidebarId = 'colmeia-sidebar'
 
 export function Shell({ features }: { features: readonly Feature[] }) {
   const session = useSession()

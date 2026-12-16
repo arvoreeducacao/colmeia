@@ -48,7 +48,7 @@ export class TrialsService {
           application.id,
           null,
           'trial_failed',
-          `${stage.name} não está ligada no Enxame: mova a pessoa candidata à mão.`,
+          `${stage.name} não está ligada na Colmeia: mova a pessoa candidata à mão.`,
           { stage: stage.key },
         )
       }

@@ -1,5 +1,5 @@
 {
-  "name": "enxame-sandbox-agent",
+  "name": "colmeia-sandbox-agent",
   "private": true,
   "type": "module",
   "dependencies": {

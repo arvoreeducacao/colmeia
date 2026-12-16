@@ -75,14 +75,14 @@ describe.skipIf(!testDatabaseUrl)(
     const visit = (as: string, path: string, nonce?: string) =>
       h.app.request(`/api/recruiting/mailbox${path}`, {
         headers: {
-          cookie: [h.cookie(as), nonce && `enxame_mailbox_state=${nonce}`].filter(Boolean).join('; '),
+          cookie: [h.cookie(as), nonce && `colmeia_mailbox_state=${nonce}`].filter(Boolean).join('; '),
         },
       })
 
     const connect = async (as: string) => {
       const started = await visit(as, '/connect')
       const location = new URL(started.headers.get('location') ?? '')
-      const nonce = /enxame_mailbox_state=([^;]+)/.exec(started.headers.get('set-cookie') ?? '')?.[1]
+      const nonce = /colmeia_mailbox_state=([^;]+)/.exec(started.headers.get('set-cookie') ?? '')?.[1]
       return { started, location, nonce, state: location.searchParams.get('state') ?? '' }
     }
 

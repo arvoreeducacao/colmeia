@@ -79,7 +79,7 @@ jobs:
 
   account:
     if: >-
-      vars.ENXAME_ACCOUNT_DEPLOY == 'on' &&
+      (vars.COLMEIA_ACCOUNT_DEPLOY || vars.ENXAME_ACCOUNT_DEPLOY) == 'on' &&
       (github.event_name == 'workflow_dispatch' ||
       (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'))
     runs-on: ubuntu-24.04-arm
@@ -91,18 +91,18 @@ jobs:
       id-token: write
     env:
       AWS_REGION: us-east-1
-      ACCOUNT_ID: ${{ vars.ENXAME_AWS_ACCOUNT_ID }}
-      TASK_COUNT: ${{ vars.ENXAME_TASK_COUNT || '1' }}
+      ACCOUNT_ID: ${{ vars.COLMEIA_AWS_ACCOUNT_ID || vars.ENXAME_AWS_ACCOUNT_ID }}
+      TASK_COUNT: ${{ vars.COLMEIA_TASK_COUNT || vars.ENXAME_TASK_COUNT || '1' }}
       COMMIT: ${{ github.event.workflow_run.head_sha || github.sha }}
     steps:
       - name: Check the deploy settings
         run: |
           if ! [[ "$ACCOUNT_ID" =~ ^[0-9]{12}$ ]]; then
-            echo "::error::ENXAME_AWS_ACCOUNT_ID must be the 12-digit id of the Enxame account"
+            echo "::error::COLMEIA_AWS_ACCOUNT_ID must be the 12-digit id of the Colmeia account"
             exit 1
           fi
           if ! [[ "$TASK_COUNT" =~ ^[01]$ ]]; then
-            echo "::error::ENXAME_TASK_COUNT must be 0 or 1"
+            echo "::error::COLMEIA_TASK_COUNT must be 0 or 1"
             exit 1
           fi
 
@@ -172,7 +172,7 @@ jobs:
 
   sandbox:
     if: >-
-      vars.ENXAME_ACCOUNT_DEPLOY == 'on' &&
+      (vars.COLMEIA_ACCOUNT_DEPLOY || vars.ENXAME_ACCOUNT_DEPLOY) == 'on' &&
       (github.event_name == 'workflow_dispatch' ||
       (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'))
     runs-on: ubuntu-24.04-arm
@@ -184,7 +184,7 @@ jobs:
       id-token: write
     env:
       AWS_REGION: us-east-1
-      ACCOUNT_ID: ${{ vars.ENXAME_AWS_ACCOUNT_ID }}
+      ACCOUNT_ID: ${{ vars.COLMEIA_AWS_ACCOUNT_ID || vars.ENXAME_AWS_ACCOUNT_ID }}
       COMMIT: ${{ github.event.workflow_run.head_sha || github.sha }}
     steps:
       - uses: actions/checkout@v4

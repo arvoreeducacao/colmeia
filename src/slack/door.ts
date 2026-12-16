@@ -52,7 +52,7 @@ const kindLabels: Record<Exclude<RequestKind, 'opening'>, string> = {
 
 export const doorText = {
   unknownPerson: (url: string) =>
-    `Ainda não sei quem você é no Enxame. Entre uma vez em <${url}|Enxame> com a sua conta da empresa e me escreva de novo.`,
+    `Ainda não sei quem você é na Colmeia. Entre uma vez na <${url}|Colmeia> com a sua conta da empresa e me escreva de novo.`,
   notYet: (kind: Exclude<RequestKind, 'opening'>) =>
     `Por aqui eu abro vagas. Para ${kindLabels[kind]}, fale com o time de Gente por enquanto.`,
   failed: 'Não consegui seguir com o pedido agora. Tente de novo em alguns minutos.',

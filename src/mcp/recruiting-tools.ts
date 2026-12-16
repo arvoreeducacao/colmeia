@@ -35,7 +35,7 @@ export const recruitingTools = [
     name: 'request_opening',
     title: 'Request an opening',
     description:
-      'Asks for a new opening in plain words, the same way a leader asks in Slack (for example: "a junior SDR for the sales team who starts in January"). Only leaders and the people team can ask. Enxame drafts the opening and may come back with questions in "questions": answer them with answer_opening_questions. The people team approves the draft before the opening is published.',
+      'Asks for a new opening in plain words, the same way a leader asks in Slack (for example: "a junior SDR for the sales team who starts in January"). Only leaders and the people team can ask. Colmeia drafts the opening and may come back with questions in "questions": answer them with answer_opening_questions. The people team approves the draft before the opening is published.',
     input: z.object({
       text: z.string().trim().min(3).max(4000).describe('The request in the words of the person'),
       hiringManagerId: z
@@ -53,7 +53,7 @@ export const recruitingTools = [
     name: 'answer_opening_questions',
     title: 'Answer the opening questions',
     description:
-      'Answers the questions Enxame asked about a requested opening, by question id. When every question is answered, Enxame writes the draft and sends it to the people team.',
+      'Answers the questions Colmeia asked about a requested opening, by question id. When every question is answered, Colmeia writes the draft and sends it to the people team.',
     input: z.object({
       openingId,
       answers: z
@@ -74,7 +74,7 @@ export const recruitingTools = [
     name: 'list_applications',
     title: 'List applications',
     description:
-      'Lists the applications of an opening, the funnel the people team and the leaders of the opening follow: candidate name and city, stage, status, screening score and rejection reason. Contact data and resumes stay in Enxame.',
+      'Lists the applications of an opening, the funnel the people team and the leaders of the opening follow: candidate name and city, stage, status, screening score and rejection reason. Contact data and resumes stay in Colmeia.',
     input: z.object({
       openingId,
       stage: z.string().min(1).max(60).optional().describe('Stage key, from get_opening'),

@@ -1,6 +1,6 @@
-# Rules for agents working on Enxame
+# Rules for agents working on Colmeia
 
-Two maintainers build Enxame, each with their own coding agents. The agents of one maintainer cannot see the sessions of the other. This file and `docs/` are the shared memory. Read them before every task.
+Two maintainers build Colmeia, each with their own coding agents. The agents of one maintainer cannot see the sessions of the other. This file and `docs/` are the shared memory. Read them before every task.
 
 ## Before you start
 

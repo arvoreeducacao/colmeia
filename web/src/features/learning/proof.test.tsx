@@ -85,14 +85,14 @@ describe('proof of training', () => {
   it('draws the certificate with the units, the date and a print button', () => {
     const html = inRouter(<CertificateArticle certificate={certificateExample} />)
     expect(html).toContain('aria-label="Certificado de conclusão de Rita Moraes"')
-    expect(html).toContain('Enxame · Empresa')
+    expect(html).toContain('Colmeia · Empresa')
     expect(html).toContain('<h1 class="lr-cert-name">Rita Moraes</h1>')
     expect(html).toContain('concluiu a trilha Segurança, com 5 unidades:')
     expect(html).toContain('Dado é de gente<span class="lr-cert-tag">LGPD</span>')
     expect(html).toContain('<time dateTime="2026-12-14">14 de dezembro de 2026</time>')
     expect(
       inRouter(<CertificateArticle certificate={{ ...certificateExample, organization: null }} />),
-    ).not.toContain('Enxame ·')
+    ).not.toContain('Colmeia ·')
     const view = inRouter(
       <CertificateView certificate={certificateExample} backTo="/tracks/security/people" />,
     )

@@ -7,7 +7,7 @@ import { approve, authorizeQuery, exchange, hiddenFields, pkcePair, registerClie
 
 const base = 'https://people.example.com'
 const redirectUri = 'http://localhost:33418/callback'
-const cookie = 'enxame_session=session-ana'
+const cookie = 'colmeia_session=session-ana'
 
 function setup(options: { offboarded?: string[] } = {}) {
   let clock = 1_800_000_000_000
@@ -132,7 +132,7 @@ describe('MCP authorization server', () => {
     expect(page.headers.get('content-security-policy')).toContain(
       "form-action 'self' http://localhost:33418; frame-ancestors 'none'",
     )
-    expect(html).toContain('Assistente &#60;b&#62;X&#60;/b&#62; quer usar o Enxame em seu nome')
+    expect(html).toContain('Assistente &#60;b&#62;X&#60;/b&#62; quer usar a Colmeia em seu nome')
     expect(html).toContain('localhost:33418')
     expect(html).toContain('Ana')
     expect(hiddenFields(html).consent).toBeTruthy()
@@ -179,7 +179,7 @@ describe('MCP authorization server', () => {
     expect(ok.status).toBe(200)
     expect(ok.headers.get('cache-control')).toBe('no-store')
     const tokens = (await ok.json()) as Record<string, unknown>
-    expect(tokens).toMatchObject({ token_type: 'Bearer', expires_in: 3600, scope: 'enxame' })
+    expect(tokens).toMatchObject({ token_type: 'Bearer', expires_in: 3600, scope: 'colmeia' })
     expect(String(tokens.access_token)).toMatch(/^mcp_at_/)
     const replay = await exchange(app, {
       ...params,

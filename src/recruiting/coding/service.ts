@@ -47,11 +47,11 @@ const baselineCommand = [
   `printf '%s\\n' ${IGNORED.map((entry) => `'${entry}'`).join(' ')} >> .git/info/exclude`,
   'git add -A',
   'git commit -qm "Ponto de partida" --allow-empty',
-  'git tag enxame-start',
+  'git tag colmeia-start',
 ].join(' && ')
 
 const DIFF_COMMAND =
-  'git add -A >/dev/null 2>&1; git diff --cached --stat enxame-start; echo; git diff --cached enxame-start'
+  'git add -A >/dev/null 2>&1; git diff --cached --stat colmeia-start; echo; git diff --cached colmeia-start'
 
 export function gatewayBaseUrl(gatewayUrl: string): string {
   const url = new URL(gatewayUrl)
@@ -188,7 +188,7 @@ export class CodingService {
     if (attempts.some((a) => a.status !== 'failed') || attempts.length >= MAX_ATTEMPTS) {
       throw new RecruitingError('invalid_state', 'no attempt left')
     }
-    const key = `sk-enxame-${randomBytes(24).toString('base64url')}`
+    const key = `sk-colmeia-${randomBytes(24).toString('base64url')}`
     const session = await this.deps.store.openSession({
       trialId: trial.id,
       challengeId: challenge.id,
@@ -409,7 +409,7 @@ export class CodingService {
     })
     await Promise.all(
       arns.map((arn) =>
-        sandbox.stop(arn, 'enxame coding attempt finished').catch(logFailure('coding stop', arn)),
+        sandbox.stop(arn, 'colmeia coding attempt finished').catch(logFailure('coding stop', arn)),
       ),
     )
   }
