@@ -4,6 +4,7 @@ import type { OfficePlan } from '../../../../src/org/plan.js'
 import type { PeopleRow } from '../../../../src/profile/profile.js'
 import { interpolate, normalize, plural } from '../../i18n/format.js'
 import { Avatar } from '../../ui/avatar.js'
+import { ChoiceGroup } from '../../ui/choice-group.js'
 import { messages } from './messages.js'
 import { type DeskPlace, seatOf } from './plan-edit.js'
 
@@ -87,20 +88,13 @@ export function PeoplePanel({
           onChange={(event) => setQuery(event.target.value)}
         />
       </label>
-      <fieldset className="e-seg pln-people-filter">
-        <legend className="e-visually-hidden">{text.filter}</legend>
-        {(['all', 'unseated'] as const).map((option) => (
-          <button
-            key={option}
-            type="button"
-            className={filter === option ? 'on' : undefined}
-            aria-pressed={filter === option}
-            onClick={() => setFilter(option)}
-          >
-            {text.filters[option]}
-          </button>
-        ))}
-      </fieldset>
+      <ChoiceGroup
+        label={text.filter}
+        className="pln-people-filter"
+        choices={(['all', 'unseated'] as const).map((id) => ({ id, label: text.filters[id] }))}
+        value={filter}
+        onChange={setFilter}
+      />
       {shown.length === 0 ? (
         <p className="pln-hint">
           {query.trim() ? interpolate(text.noMatch, { query: query.trim() }) : text.empty}

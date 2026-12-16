@@ -36,7 +36,7 @@ describe('people page', () => {
 
   it('shows a tab per group with its count', () => {
     const html = render()
-    expect(html).toContain('aria-pressed="true">Ativas<b class="e-num">27</b></button>')
+    expect(html).toMatch(/aria-checked="true"[^>]*>Ativas<b class="e-num">27<\/b><\/button>/)
     expect(html).toContain('Afastadas<b class="e-num">1</b>')
     expect(html).toContain('Saíram em 12 meses<b class="e-num">1</b>')
     expect(html).toContain('Chegando<b class="e-num">2</b>')

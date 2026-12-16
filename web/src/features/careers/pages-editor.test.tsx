@@ -135,7 +135,7 @@ describe('pages editor', () => {
     expect(header).toContain('Um .zip de até 400 KB, com index.html e styles.css')
     expect(header).toContain('aria-label="Formato do pacote .zip"')
     expect(header).toContain('Envie um .zip de até 400 KB com o index.html e o styles.css na raiz.')
-    expect(header).toContain('<span class="e-help e-help-end e-help-below">')
+    expect(header).toContain('<span class="e-help">')
     expect(header).toMatch(/<button[^>]*>Publicar<\/button>/)
     expect(html.indexOf('class="pg-side"')).toBeLessThan(html.indexOf('class="pg-preview"'))
     expect(html).toMatch(/aria-expanded="false"[^>]*>.*Ajuste rápido no código/)

@@ -72,7 +72,7 @@ describe('plan editor', () => {
   it('opens on the first floor with every island, room and zone as a button on the plan', () => {
     const html = editor()
     expect(html).toContain('<h1>Editar planta</h1>')
-    expect(html).toContain('aria-pressed="true">3º andar</button>')
+    expect(html).toMatch(/aria-checked="true"[^>]*>3º andar<\/button>/)
     expect(html).toContain('aria-label="Vendas"')
     expect(html).toContain('aria-label="Apiário"')
     expect(html).toContain('aria-label="Mesa 1 · Jorge Antunes"')

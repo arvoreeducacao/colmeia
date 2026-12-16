@@ -56,7 +56,7 @@ describe('org chart page', () => {
       '<b title="Engenharia">Engenharia</b><small>Igor Pacheco · <span aria-hidden="true">4</span>',
     )
     expect(html).not.toContain('<span class="org-badge">chega 21 de dez</span>')
-    expect(html).toContain('aria-pressed="true">Áreas</button>')
+    expect(html).toMatch(/aria-checked="true"[^>]*>Áreas<\/button>/)
   })
 
   it('opens and closes each area with a button that says what is inside', () => {

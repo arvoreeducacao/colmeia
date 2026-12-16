@@ -122,9 +122,9 @@ describe('office page', () => {
     )
 
   it('opens on the floor where the viewer sits', () => {
-    expect(page(map, id('marta'))).toContain('aria-pressed="true">4º andar</button>')
-    expect(page(map, id('jorge'))).toContain('aria-pressed="true">3º andar</button>')
-    expect(page(map)).toContain('aria-pressed="true">3º andar</button>')
+    expect(page(map, id('marta'))).toMatch(/aria-checked="true"[^>]*>4º andar<\/button>/)
+    expect(page(map, id('jorge'))).toMatch(/aria-checked="true"[^>]*>3º andar<\/button>/)
+    expect(page(map)).toMatch(/aria-checked="true"[^>]*>3º andar<\/button>/)
   })
 
   it('lists the rooms of the floor and the desks taken', () => {

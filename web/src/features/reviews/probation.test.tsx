@@ -102,7 +102,7 @@ describe('probation screens', () => {
     expect(defaultCheckpoint(diego)).toBe(90)
     const html = card()
     expect(html).toContain('45 dias')
-    expect(html).toContain('aria-pressed="true">90 dias')
+    expect(html).toMatch(/aria-checked="true"[^>]*>90 dias/)
   })
 
   it('offers the decision on the last checkpoint as a confirmation', () => {

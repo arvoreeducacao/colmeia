@@ -36,7 +36,7 @@ describe('desk panel', () => {
     expect(html).toContain(`sua mesa é a ${seat.desk.label}`)
     expect(html).toContain('role="group"')
     expect(html.match(/plan-desk[^"]*is-mine/g)).toHaveLength(1)
-    expect(html).toContain('aria-pressed="true">4º andar</button>')
+    expect(html).toMatch(/aria-checked="true"[^>]*>4º andar<\/button>/)
     expect(html).toContain('Sair da minha mesa')
     expect(html).toContain('href="/office"')
   })
