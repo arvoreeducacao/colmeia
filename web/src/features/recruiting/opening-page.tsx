@@ -6,13 +6,13 @@ import {
   ProhibitInset,
   SlidersHorizontal,
 } from '@phosphor-icons/react'
-import { type ReactNode, useCallback, useEffect, useId, useRef, useState } from 'react'
+import { type ReactNode, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { ApiError } from '../../api/fetch-json.js'
 import { interpolate, plural } from '../../i18n/format.js'
 import { useSession } from '../../session/session-context.js'
 import { pageTitle } from '../../shell/page-header.js'
-import { AiMark, StreamText } from '../../ui/ai.js'
+import { AiMark, RollNumber, StreamText } from '../../ui/ai.js'
 import { Avatar } from '../../ui/avatar.js'
 import { Button, ButtonLink } from '../../ui/button.js'
 import { EmptyState } from '../../ui/empty-state.js'
@@ -100,7 +100,7 @@ function Stage({ stage, changed = false }: { stage: OpeningStage; changed?: bool
     <li className={stage.actor.type === 'person' ? 'rc-stage person' : 'rc-stage'}>
       <h3 className="rc-stage-name">{stage.name}</h3>
       <p className={changed ? 'rc-stage-count e-num e-flash' : 'rc-stage-count e-num'}>
-        {formatNumber(stage.count)}
+        <RollNumber value={stage.count}>{formatNumber(stage.count)}</RollNumber>
       </p>
       <Actor actor={stage.actor} />
       <p className="rc-stage-now">
@@ -274,20 +274,34 @@ function RailEvent({
   busy: boolean
   onUndo: (activity: Activity) => void
 }) {
+  const line = useRef<HTMLParagraphElement>(null)
+  const [open, setOpen] = useState(false)
+  const [overflows, setOverflows] = useState(false)
+  useLayoutEffect(() => {
+    const element = line.current
+    if (!element || open) return
+    setOverflows(element.scrollHeight > element.clientHeight + 1)
+  }, [open])
   return (
     <li className={fresh ? 'rc-ev e-enter e-fresh' : 'rc-ev'}>
       <time className="rc-ev-time" dateTime={activity.at}>
         {formatClockOrDay(activity.at, now)}
       </time>
       <div className="rc-ev-text">
-        <p>{activity.summary}</p>
-        {activity.clipped && activity.applicationId ? (
+        <p ref={line} className={open ? undefined : 'rc-ev-clamp'}>
+          {activity.summary}
+        </p>
+        {overflows && !open ? (
+          <button type="button" className="rc-undo" aria-expanded="false" onClick={() => setOpen(true)}>
+            {text.rail.readAll}
+          </button>
+        ) : activity.clipped && activity.applicationId ? (
           <Link
             className="rc-undo"
             to={`/openings/${openingId}/applications/${activity.applicationId}`}
             aria-label={interpolate(text.rail.readAllLabel, { summary: activity.summary })}
           >
-            {text.rail.readAll}
+            {text.rail.readOnApplication}
           </Link>
         ) : null}
         {activity.undoable ? (
@@ -589,7 +603,10 @@ export function OpeningView({
           <div className="e-body rc-opening">
             <section className="rc-with-you" aria-labelledby="rc-with-you">
               <h2 id="rc-with-you" className="rc-h">
-                {text.withYou} <span className="rc-h-count e-muted e-num">{opening.decisions.length}</span>
+                {text.withYou}{' '}
+                <span className="rc-h-count e-muted e-num">
+                  <RollNumber value={opening.decisions.length}>{String(opening.decisions.length)}</RollNumber>
+                </span>
               </h2>
               {sent > 0 ? (
                 <p className="rc-outcome rc-sent" role="status">

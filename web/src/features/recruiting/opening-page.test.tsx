@@ -63,7 +63,7 @@ describe('opening page', () => {
 
   it('shows every stage with who runs it and what it needs to pass', () => {
     const html = render()
-    expect(html).toContain('<h3 class="rc-stage-name">Prova de IA</h3><p class="rc-stage-count e-num">58</p>')
+    expect(html).toContain('<h3 class="rc-stage-name">Prova de IA</h3><p class="rc-stage-count e-num"><span class="e-roll"><span>58</span></span></p>')
     expect(html).toContain('IA corrige')
     expect(html).toContain('<b class="rc-stage-highlight">4 conversas agora</b> · 3 sem resposta')
     expect(html).toContain('class="rc-stage person"')
@@ -72,7 +72,9 @@ describe('opening page', () => {
 
   it('lists the decisions with their options and the agent activity with undo', () => {
     const html = render()
-    expect(html).toContain('Com você <span class="rc-h-count e-muted e-num">3</span>')
+    expect(html).toContain(
+      'Com você <span class="rc-h-count e-muted e-num"><span class="e-roll"><span>3</span></span></span>',
+    )
     expect(html).toContain('Mandar as 14')
     expect(html).toContain('e-btn e-btn-primary e-btn-sm')
     expect(html).toContain('Tirou 4 que moram fora do Rio')
@@ -138,6 +140,7 @@ describe('opening page', () => {
     const html = render({ ...opening, activity: [cut, ...rest] })
     expect(html).toContain(`href="/openings/${opening.id}/applications/${exampleIds.igorApplication}"`)
     expect(html).toContain('aria-label="Ler tudo na candidatura: Rui: Não há evidência de vendas…"')
+    expect(html).toContain('<p class="rc-ev-clamp">Rui: Não há evidência de vendas…</p>')
     expect(render().match(/Ler tudo/g)).toBeNull()
   })
 

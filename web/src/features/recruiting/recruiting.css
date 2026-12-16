@@ -551,6 +551,14 @@
   color: var(--ink-2);
 }
 
+.rc-ev-clamp {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+}
+
 .rc-ev-text .rc-undo {
   margin: 4px 0 0;
 }
