@@ -6,13 +6,22 @@ import {
   ProhibitInset,
   SlidersHorizontal,
 } from '@phosphor-icons/react'
-import { type ReactNode, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import {
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
 import { Link, useParams } from 'react-router'
 import { ApiError } from '../../api/fetch-json.js'
 import { interpolate, plural } from '../../i18n/format.js'
 import { useSession } from '../../session/session-context.js'
 import { pageTitle } from '../../shell/page-header.js'
-import { AiMark, RollNumber, StreamText } from '../../ui/ai.js'
+import { AiMark, AiWork, RollNumber, StreamText } from '../../ui/ai.js'
 import { Avatar } from '../../ui/avatar.js'
 import { Button, ButtonLink } from '../../ui/button.js'
 import { EmptyState } from '../../ui/empty-state.js'
@@ -22,12 +31,15 @@ import type {
   OpeningDetail,
   OpeningRequest,
   OpeningStage,
+  OutreachDraft,
+  Prospect,
   StageActor,
 } from './api/schemas.js'
 import { AskAgent } from './ask-agent.js'
 import { daysSince, formatClockOrDay, formatDueDate, formatNumber, formatPay, localDate } from './format.js'
 import { MailboxNotice, MailboxPrompt } from './mailbox.js'
 import { messages } from './messages.js'
+import { OutreachReview } from './outreach-review.js'
 import { AgentMark, ExampleDataTag, LoadError, Loading, useRecruiting } from './recruiting-context.js'
 import { canReviewRejections, rejectionsPath } from './rejections-page.js'
 import { useLoader } from './use-loader.js'
@@ -37,6 +49,32 @@ const text = messages.opening
 const refreshMs = 3_000
 const workingRefreshMs = 2_000
 const sendDelayMs = 10_000
+
+export type OutreachHandlers = {
+  load: () => Promise<Prospect[]>
+  edit: (prospectId: string, draft: OutreachDraft) => Promise<Prospect>
+  discard: (prospectId: string) => void
+  send: (decision: Decision, prospectIds: string[]) => void
+}
+
+export type SearchState =
+  | { status: 'idle' }
+  | { status: 'working'; startedAt: number }
+  | { status: 'done'; found: number; seconds: number }
+  | { status: 'failed' }
+
+export type Sending = { decisionId: string; count: number; kind: 'feedback' | 'outreach' }
+
+export function canSearch(
+  opening: OpeningDetail,
+  session: { person: { id: string }; roles: string[] },
+): boolean {
+  if (opening.status !== 'open') return false
+  return (
+    session.roles.some((role) => role === 'people_team' || role === 'admin') ||
+    session.person.id === opening.manager.id
+  )
+}
 
 export function firstName(name: string): string {
   return name.trim().split(/\s+/)[0] ?? name
@@ -142,7 +180,9 @@ export function FeedbackPreview({
           <AiMark />
           {text.preview.by}
         </figcaption>
-        <blockquote aria-label={text.preview.label}>{preview.body}</blockquote>
+        <blockquote aria-label={preview.kind === 'outreach' ? text.outreach.listLabel : text.preview.label}>
+          {preview.body}
+        </blockquote>
       </figure>
       <p className="rc-decision-detail">
         {preview.more > 0
@@ -164,19 +204,80 @@ export function FeedbackPreview({
   )
 }
 
+function OutreachStep({
+  decision,
+  busy,
+  handlers,
+  onBack,
+}: {
+  decision: Decision
+  busy: boolean
+  handlers: OutreachHandlers
+  onBack: () => void
+}) {
+  const [state, setState] = useState<
+    { status: 'loading' } | { status: 'failed' } | { status: 'ready'; prospects: Prospect[] }
+  >({ status: 'loading' })
+  const load = handlers.load
+  useEffect(() => {
+    let live = true
+    load().then(
+      (prospects) => live && setState({ status: 'ready', prospects }),
+      () => live && setState({ status: 'failed' }),
+    )
+    return () => {
+      live = false
+    }
+  }, [load])
+  if (state.status !== 'ready') {
+    return (
+      <article className="rc-decision" aria-busy={state.status === 'loading'}>
+        <h3 className="rc-decision-title">{decision.title}</h3>
+        <p className="rc-decision-detail" role="status">
+          {state.status === 'loading' ? text.outreach.loading : text.outreach.loadFailed}
+        </p>
+        <div className="rc-decision-actions">
+          <Button size="sm" onClick={onBack}>
+            {text.preview.back}
+          </Button>
+        </div>
+      </article>
+    )
+  }
+  return (
+    <OutreachReview
+      prospects={state.prospects}
+      busy={busy}
+      onEdit={handlers.edit}
+      onDiscard={handlers.discard}
+      onSend={(ids) => handlers.send(decision, ids)}
+      onBack={onBack}
+    />
+  )
+}
+
 function DecisionCard({
   decision,
   busy,
+  fresh = false,
+  outreach,
   onDecide,
 }: {
   decision: Decision
   busy: boolean
+  fresh?: boolean
+  outreach?: OutreachHandlers
   onDecide: (decision: Decision, optionId: string) => void
 }) {
   const titleId = useId()
   const [previewing, setPreviewing] = useState(false)
   const preview = decision.preview
   const primary = decision.options.find((option) => option.primary)
+  if (preview?.kind === 'outreach' && previewing && outreach) {
+    return (
+      <OutreachStep decision={decision} busy={busy} handlers={outreach} onBack={() => setPreviewing(false)} />
+    )
+  }
   if (preview && previewing && primary) {
     return (
       <FeedbackPreview
@@ -189,7 +290,7 @@ function DecisionCard({
     )
   }
   return (
-    <article className="rc-decision" aria-labelledby={titleId}>
+    <article className={fresh ? 'rc-decision e-enter e-fresh' : 'rc-decision'} aria-labelledby={titleId}>
       <h3 id={titleId} className="rc-decision-title">
         {decision.title}
       </h3>
@@ -398,6 +499,8 @@ export function AgentRail({
   onUndo,
   onRetry,
   onAsk,
+  search = null,
+  onSearch = () => {},
 }: {
   opening: OpeningDetail
   now: Date
@@ -406,8 +509,11 @@ export function AgentRail({
   onUndo: (activity: Activity) => void
   onRetry: (request: OpeningRequest) => void
   onAsk: (text: string) => Promise<void>
+  search?: SearchState | null
+  onSearch?: () => void
 }) {
   const headingId = useId()
+  const searching = search?.status === 'working'
   const live = liveStages(opening)
   const { today, earlier } = splitByDay(feedOf(opening), now)
   const actionsToday = today.filter((item) => item.type === 'activity').length
@@ -418,11 +524,35 @@ export function AgentRail({
   return (
     <aside className="rc-rail" aria-labelledby={headingId}>
       <header className="rc-rail-head">
-        <AiMark size="lg" state={live.length > 0 || isWorking(opening) ? 'working' : 'idle'} />
+        <AiMark size="lg" state={live.length > 0 || isWorking(opening) || searching ? 'working' : 'idle'} />
         <h2 id={headingId}>{text.agentFeed}</h2>
-        <span className="rc-rail-count e-num">{plural(actionsToday, text.rail.actionsToday)}</span>
+        {search && !searching ? (
+          <Button size="sm" disabled={busy} onClick={onSearch}>
+            <MagnifyingGlass aria-hidden="true" />
+            {text.rail.search}
+          </Button>
+        ) : (
+          <span className="rc-rail-count e-num">{plural(actionsToday, text.rail.actionsToday)}</span>
+        )}
       </header>
       <div className="rc-rail-body">
+        {search && (search.status === 'working' || search.status === 'done') ? (
+          <div className="rc-rail-search">
+            <AiWork
+              working={search.status === 'working'}
+              label={text.rail.searching}
+              doneLabel={search.status === 'done' ? plural(search.found, text.rail.searchDone) : ''}
+              startedAt={search.status === 'working' ? search.startedAt : null}
+              seconds={search.status === 'done' ? search.seconds : null}
+              steps={[]}
+            />
+          </div>
+        ) : null}
+        {search?.status === 'failed' ? (
+          <p className="rc-error" role="alert">
+            {text.rail.searchFailed}
+          </p>
+        ) : null}
         {live.length > 0 ? (
           <section aria-label={text.rail.now}>
             <h3 className="rc-rail-label">{text.rail.now}</h3>
@@ -503,6 +633,10 @@ export function OpeningView({
   onUndo,
   onRetry = () => {},
   onAsk,
+  sentKind = 'feedback',
+  outreach,
+  search = null,
+  onSearch,
 }: {
   opening: OpeningDetail
   now: Date
@@ -511,7 +645,11 @@ export function OpeningView({
   showRejections?: boolean
   notice?: ReactNode
   sent?: number
-  sending?: { decisionId: string; count: number } | null
+  sentKind?: Sending['kind']
+  outreach?: OutreachHandlers
+  search?: SearchState | null
+  onSearch?: () => void
+  sending?: Sending | null
   onCancelSend?: () => void
   fresh?: readonly string[]
   changed?: readonly string[]
@@ -623,7 +761,10 @@ export function OpeningView({
               </h2>
               {sending ? (
                 <p className="rc-outcome rc-sent" role="status">
-                  {plural(sending.count, text.preview.sending)}
+                  {plural(
+                    sending.count,
+                    sending.kind === 'outreach' ? text.preview.outreachSending : text.preview.sending,
+                  )}
                   <button type="button" className="rc-undo" onClick={onCancelSend}>
                     {text.undo}
                   </button>
@@ -632,14 +773,21 @@ export function OpeningView({
               {sent > 0 ? (
                 <p className="rc-outcome rc-sent" role="status">
                   <Check aria-hidden="true" />
-                  {plural(sent, text.preview.sent)}
+                  {plural(sent, sentKind === 'outreach' ? text.preview.outreachSent : text.preview.sent)}
                 </p>
               ) : null}
               {decisions.length === 0 ? (
                 <p className="e-muted">{text.withYouEmpty}</p>
               ) : (
                 decisions.map((decision) => (
-                  <DecisionCard key={decision.id} decision={decision} busy={busy} onDecide={onDecide} />
+                  <DecisionCard
+                    key={decision.id}
+                    decision={decision}
+                    busy={busy}
+                    fresh={fresh.includes(decision.id)}
+                    outreach={outreach}
+                    onDecide={onDecide}
+                  />
                 ))
               )}
             </section>
@@ -672,6 +820,8 @@ export function OpeningView({
           onUndo={onUndo}
           onRetry={onRetry}
           onAsk={onAsk}
+          search={search}
+          onSearch={onSearch}
         />
       </div>
     </>
@@ -699,10 +849,19 @@ export function OpeningPage() {
   const { state, reload, replace } = useLoader(load)
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState(false)
-  const [sent, setSent] = useState(0)
-  const [sending, setSending] = useState<{ decisionId: string; count: number } | null>(null)
-  const held = useRef<{ decision: Decision; optionId: string; timer: ReturnType<typeof setTimeout> } | null>(
-    null,
+  const [sent, setSent] = useState<{ count: number; kind: Sending['kind'] }>({ count: 0, kind: 'feedback' })
+  const [sending, setSending] = useState<Sending | null>(null)
+  const [search, setSearch] = useState<SearchState>({ status: 'idle' })
+  const held = useRef<{ run: () => Promise<unknown>; timer: ReturnType<typeof setTimeout> } | null>(null)
+  const prospectActions = useMemo(
+    () => ({
+      load: () => client.listProspects(openingId),
+      edit: (prospectId: string, draft: OutreachDraft) => client.editOutreach(prospectId, draft),
+      discard: (prospectId: string) => {
+        client.discardProspect(prospectId).catch(() => {})
+      },
+    }),
+    [client, openingId],
   )
 
   useEffect(() => {
@@ -711,14 +870,14 @@ export function OpeningPage() {
       if (!pending) return
       held.current = null
       clearTimeout(pending.timer)
-      client.decide(pending.decision.id, pending.optionId).catch(() => {})
+      pending.run().catch(() => {})
     }
     window.addEventListener('pagehide', flush)
     return () => {
       window.removeEventListener('pagehide', flush)
       flush()
     }
-  }, [client])
+  }, [])
   const [fresh, setFresh] = useState<string[]>([])
   const [changed, setChanged] = useState<string[]>([])
   const title = state.status === 'ready' ? state.data.title : messages.openings.title
@@ -761,6 +920,24 @@ export function OpeningPage() {
   }
 
   const opening = state.data
+  const hold = (decision: Decision, kind: Sending['kind'], count: number, run: () => Promise<unknown>) => {
+    setSent({ count: 0, kind })
+    const timer = setTimeout(() => {
+      held.current = null
+      setSending(null)
+      act(
+        () => run().then(() => setSent({ count, kind })),
+        withoutDecision(current.current ?? opening, decision.id),
+      )
+    }, sendDelayMs)
+    held.current = { run, timer }
+    setSending({ decisionId: decision.id, count, kind })
+  }
+  const outreach: OutreachHandlers = {
+    ...prospectActions,
+    send: (decision, prospectIds) =>
+      hold(decision, 'outreach', prospectIds.length, () => client.approveProspects(opening.id, prospectIds)),
+  }
   const act = (action: () => Promise<void>, next: OpeningDetail) => {
     setBusy(true)
     setFailed(false)
@@ -791,31 +968,45 @@ export function OpeningPage() {
           <MailboxPrompt opening={opening} />
         </>
       }
-      sent={sent}
+      sent={sent.count}
+      sentKind={sent.kind}
       sending={sending}
+      search={canSearch(opening, session) ? search : null}
+      onSearch={() => {
+        const startedAt = Date.now()
+        setSearch({ status: 'working', startedAt })
+        client
+          .searchProspects(opening.id)
+          .then(async (found) => {
+            setSearch({
+              status: 'done',
+              found,
+              seconds: Math.max(1, Math.round((Date.now() - startedAt) / 1000)),
+            })
+            const before = current.current
+            const after = await client.getOpening(opening.id)
+            const known = new Set(before?.decisions.map((decision) => decision.id))
+            setFresh(
+              after.decisions.filter((decision) => !known.has(decision.id)).map((decision) => decision.id),
+            )
+            replace(after)
+          })
+          .catch(() => setSearch({ status: 'failed' }))
+      }}
+      outreach={outreach}
       onCancelSend={() => {
         if (held.current) clearTimeout(held.current.timer)
         held.current = null
         setSending(null)
       }}
       onDecide={(decision, optionId) => {
-        setSent(0)
         const preview = decision.preview
         if (!preview) {
+          setSent({ count: 0, kind: 'feedback' })
           act(() => client.decide(decision.id, optionId), withoutDecision(opening, decision.id))
           return
         }
-        const count = preview.more + 1
-        const timer = setTimeout(() => {
-          held.current = null
-          setSending(null)
-          act(
-            () => client.decide(decision.id, optionId).then(() => setSent(count)),
-            withoutDecision(current.current ?? opening, decision.id),
-          )
-        }, sendDelayMs)
-        held.current = { decision, optionId, timer }
-        setSending({ decisionId: decision.id, count })
+        hold(decision, preview.kind, preview.more + 1, () => client.decide(decision.id, optionId))
       }}
       onUndo={(activity) =>
         act(() => client.undoActivity(activity.id), withoutActivity(opening, activity.id))

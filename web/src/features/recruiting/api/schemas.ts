@@ -123,6 +123,7 @@ export const decisionSchema = z.object({
       body: z.string().min(1),
       more: z.number().int().nonnegative(),
       channel: z.enum(['email', 'whatsapp_and_email', 'whatsapp_or_email']).default('email'),
+      kind: z.enum(['feedback', 'outreach']).default('feedback'),
     })
     .nullable()
     .default(null),
@@ -212,6 +213,7 @@ export const openingSetupSchema = z.object({
   template: z.string().min(1).nullable(),
   draftChanges: count.nullable(),
   feedbackChannel: z.enum(feedbackChannels),
+  listed: z.boolean().default(true),
   stages: z
     .array(
       z.object({
@@ -836,3 +838,40 @@ export type PrepKit = z.infer<typeof prepKitSchema>
 export type PrepSection = z.infer<typeof prepSectionSchema>
 export type PrepLink = z.infer<typeof prepLinkSchema>
 export const prepKitResultSchema = z.object({ kit: prepKitSchema })
+
+export const prospectStatuses = [
+  'found',
+  'approved',
+  'contacted',
+  'interested',
+  'applied',
+  'declined',
+  'opted_out',
+  'discarded',
+  'no_reply',
+] as const
+
+export const prospectSchema = z.object({
+  id: z.uuid(),
+  name: z.string().min(1),
+  city: z.string().min(1).nullable(),
+  headline: z.string().min(1),
+  profileUrl: z.url().nullable(),
+  foundVia: z.enum(['web_search', 'past_candidate', 'manual']),
+  foundWhere: z.string().min(1),
+  why: z.string().min(1),
+  hasEmail: z.boolean(),
+  status: z.enum(prospectStatuses),
+  applicationId: z.uuid().nullable(),
+  contactedAt: z.iso.datetime().nullable(),
+  repliedAt: z.iso.datetime().nullable(),
+  email: z
+    .object({ subject: z.string().min(1), opening: z.string().min(1), body: z.string().min(1) })
+    .nullable(),
+})
+export type Prospect = z.infer<typeof prospectSchema>
+export const prospectsSchema = z.object({ prospects: z.array(prospectSchema) })
+export const prospectFoundSchema = z.object({ found: count, prospects: z.array(prospectSchema) })
+export const prospectUpdatedSchema = z.object({ prospect: prospectSchema })
+export const prospectsApprovedSchema = z.object({ approved: count })
+export type OutreachDraft = { subject: string; opening: string }

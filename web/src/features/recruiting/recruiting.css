@@ -5148,3 +5148,232 @@
   font-size: 12px;
   color: var(--muted);
 }
+
+.rc-rail-search {
+  border-radius: var(--r-card);
+  background: var(--card);
+  box-shadow: 0 0 0 1px var(--ai-line);
+  padding: 2px 4px;
+}
+
+.rc-outreach-list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--line);
+  border-radius: var(--r-control);
+  overflow: hidden;
+}
+
+.rc-outreach-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 8px;
+  padding: 8px 10px;
+  border-top: 1px solid var(--line-2);
+  max-height: 160px;
+  transition:
+    opacity 0.3s var(--ease-out),
+    max-height 0.3s var(--ease-out),
+    padding 0.3s var(--ease-out),
+    background-color 0.15s var(--ease);
+}
+
+.rc-outreach-row:first-child {
+  border-top: 0;
+}
+
+.rc-outreach-row.is-selected {
+  background: var(--sel);
+}
+
+.rc-outreach-row.is-leaving {
+  opacity: 0;
+  max-height: 0;
+  padding-top: 0;
+  padding-bottom: 0;
+  overflow: hidden;
+}
+
+.rc-outreach-pick {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.rc-outreach-pick:focus-visible {
+  outline: 2px solid var(--focus-edge);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+.rc-outreach-who {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+  font-size: 13px;
+}
+
+.rc-outreach-name {
+  font-weight: 550;
+  color: var(--ink);
+}
+
+.rc-outreach-where {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.rc-outreach-why {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 5px 8px;
+  border-radius: var(--r-tag);
+  background: var(--ai-wash);
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--ink-2);
+}
+
+.rc-outreach-why > :first-child {
+  flex: none;
+  margin-top: 2px;
+  color: var(--ai);
+}
+
+.rc-outreach-tools {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.rc-outreach-source {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--r-tag);
+  color: var(--muted);
+}
+
+.rc-outreach-source:hover {
+  background: var(--line-2);
+  color: var(--ink);
+}
+
+.rc-outreach-remove {
+  min-height: 28px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--r-tag);
+  background: none;
+  color: var(--ink-2);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 550;
+  cursor: pointer;
+}
+
+.rc-outreach-remove:hover {
+  background: var(--line-2);
+  color: var(--ink);
+}
+
+.rc-outreach-removed {
+  padding: 9px 10px;
+  border-top: 1px solid var(--line-2);
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.rc-outreach-removed:first-child {
+  border-top: 0;
+}
+
+.rc-outreach-draft {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid transparent;
+  border-radius: var(--r-control);
+  background: var(--ai-wash);
+  transition:
+    background-color 0.6s var(--ease),
+    border-color 0.6s var(--ease);
+}
+
+.rc-outreach-draft.is-edited {
+  background: var(--card);
+  border-color: var(--line);
+}
+
+.rc-outreach-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 550;
+  color: var(--muted);
+}
+
+.rc-outreach-field input,
+.rc-outreach-field textarea {
+  width: 100%;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-tag);
+  background: var(--card);
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.5;
+  resize: vertical;
+}
+
+.rc-outreach-field input:focus-visible,
+.rc-outreach-field textarea:focus-visible {
+  outline: none;
+  border-color: var(--focus-edge);
+  box-shadow: 0 0 0 3px var(--focus-ring);
+}
+
+.rc-outreach-fixed {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--ink-2);
+  white-space: pre-wrap;
+}
+
+.rc-outreach-note {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rc-outreach-row,
+  .rc-outreach-draft {
+    transition: none;
+  }
+}
+
+.rc-listing-choice {
+  align-self: flex-start;
+  width: fit-content;
+}

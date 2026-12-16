@@ -449,7 +449,7 @@ export class RecruitingViews {
         id: decisionId(`sourcing:${opening.id}`),
         title: plural(count, 'Abordar 1 pessoa que a IA achou', `Abordar ${count} pessoas que a IA achou`),
         detail:
-          'Elas não se inscreveram. A IA escreveu um e-mail para cada uma, com onde achou o contato e o link para não receber mais. Sai do seu Gmail.',
+          'Elas não se inscreveram. A IA escreveu um e-mail para cada uma, com onde achou o contato e o link para não receber mais. Sai do Gmail de quem abriu a vaga.',
         people: batch.prospects.map((prospect) => ({ name: prospect.name })),
         preview: batch.preview
           ? {
