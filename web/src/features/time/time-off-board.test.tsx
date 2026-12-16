@@ -1,7 +1,13 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { boardExample } from './example-data.js'
-import { type BoardView, matchesName, TimeOffBoard } from './time-off-board.js'
+import {
+  BalancesTable,
+  type BoardView,
+  balancesPageSize,
+  matchesName,
+  TimeOffBoard,
+} from './time-off-board.js'
 
 const render = (board = boardExample, options: { query?: string; view?: BoardView } = {}) =>
   renderToStaticMarkup(
@@ -59,6 +65,20 @@ describe('time off board', () => {
     expect(html).toContain('3/mar')
     expect(html).toMatch(
       /<span class="e-help"><button [^>]*class="e-help-button" aria-label="Como os saldos vencem"/,
+    )
+  })
+
+  it('pages the balances 50 at a time when the team is large', () => {
+    const one = boardExample.balancesDue[0]
+    const many = Array.from({ length: balancesPageSize + 3 }, (_, index) => ({
+      ...one,
+      personId: `person-${index}`,
+    }))
+    const html = renderToStaticMarkup(<BalancesTable balances={many} />)
+    expect(html).toContain('class="e-pager"')
+    expect(html).toContain('1 a 50 de 53')
+    expect(renderToStaticMarkup(<BalancesTable balances={boardExample.balancesDue} />)).not.toContain(
+      'e-pager',
     )
   })
 

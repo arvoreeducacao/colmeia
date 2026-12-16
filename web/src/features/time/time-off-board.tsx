@@ -312,6 +312,8 @@ export const balanceColumns = balanceColumn.columns([
   }),
 ])
 
+export const balancesPageSize = 50
+
 export function BalancesTable({ balances }: { balances: Balance[] }) {
   return (
     <DataTable
@@ -320,6 +322,7 @@ export function BalancesTable({ balances }: { balances: Balance[] }) {
       rows={balances}
       rowId={(row) => `${row.personId}:${row.deadline}`}
       initialSorting={[{ id: 'deadline', desc: false }]}
+      pageSize={balancesPageSize}
     />
   )
 }
