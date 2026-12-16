@@ -68,7 +68,7 @@ describe('coding client', () => {
       .mockResolvedValueOnce(jsonResponse({ challenge: created }, 201))
       .mockResolvedValueOnce(jsonResponse({ archived: true }))
     const client = createHttpRecruitingClient(fetcher)
-    expect(await client.listChallenges()).toHaveLength(2)
+    expect(await client.listChallenges()).toHaveLength(data.challenges.length)
     expect((await client.addChallenge(input)).id).toBe(created.id)
     await client.archiveChallenge(created.id)
     expect(fetcher.mock.calls.map(([url, init]) => [url, init?.method ?? 'GET'])).toEqual([

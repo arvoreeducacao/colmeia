@@ -1,5 +1,5 @@
 import { CaretRight, Code, LockKey, Plus, Trash } from '@phosphor-icons/react'
-import { type FormEvent, type ReactNode, useCallback, useEffect, useId, useState } from 'react'
+import { type FormEvent, type ReactNode, useCallback, useEffect, useId, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { ApiError } from '../../api/fetch-json.js'
 import { interpolate, plural } from '../../i18n/format.js'
@@ -11,6 +11,7 @@ import { FieldLabel, FieldNotes, useFieldIds } from '../../ui/field.js'
 import { HelpTip } from '../../ui/help-tip.js'
 import { StatusDot } from '../../ui/status-dot.js'
 import { type Challenge, type ChallengeInput, codingLimits, type LiveAttempt } from './api/schemas.js'
+import { ChallengeImportsView, useChallengePolling, useImportActions } from './challenge-imports.js'
 import {
   type ChallengeErrors,
   type ChallengeForm,
@@ -492,8 +493,10 @@ export function ChallengesView({
   onArchive,
   initialAdding = false,
   live = null,
+  imports = null,
 }: {
   live?: ReactNode
+  imports?: ReactNode
   challenges: readonly Challenge[]
   onAdd: (input: ChallengeInput) => Promise<void>
   onArchive: (id: string) => Promise<void>
@@ -513,6 +516,7 @@ export function ChallengesView({
         )}
       </div>
       {live}
+      {imports}
       <p className="e-visually-hidden" role="status">
         {notice}
       </p>
@@ -641,14 +645,52 @@ export function ChallengesLink() {
   )
 }
 
+function ChallengeImports({
+  challenges,
+  upsert,
+  refresh,
+}: {
+  challenges: readonly Challenge[]
+  upsert: (challenge: Challenge) => void
+  refresh: () => Promise<void>
+}) {
+  const { client } = useRecruiting()
+  const actions = useImportActions({
+    importChallenge: (file) => client.importChallenge(file),
+    checkChallenge: (id) => client.checkChallenge(id),
+    publishChallenge: (id) => client.publishChallenge(id),
+    onChange: upsert,
+    onRefresh: refresh,
+  })
+  useChallengePolling(challenges, refresh)
+  return <ChallengeImportsView challenges={challenges} {...actions} />
+}
+
 export function ChallengesPage() {
   const { client } = useRecruiting()
-  const load = useCallback(() => client.listChallenges(), [client])
+  const load = useCallback(() => client.listChallenges('all'), [client])
   const { state, reload, replace } = useLoader(load)
+  const current = useRef<Challenge[]>([])
+  if (state.status === 'ready') current.current = state.data
 
   useEffect(() => {
     document.title = pageTitle(text.title)
   }, [])
+
+  const upsert = useCallback(
+    (challenge: Challenge) => {
+      const list = current.current
+      replace(
+        list.some((item) => item.id === challenge.id)
+          ? list.map((item) => (item.id === challenge.id ? challenge : item))
+          : [...list, challenge],
+      )
+    },
+    [replace],
+  )
+  const refresh = useCallback(async () => {
+    replace(await client.listChallenges('all'))
+  }, [client, replace])
 
   const body = () => {
     if (state.status === 'loading') return <CardListBones intro={text.intro} action={text.add} />
@@ -662,18 +704,19 @@ export function ChallengesPage() {
       }
       return <LoadError onRetry={reload} />
     }
-    const challenges = state.data
+    const all = state.data
     return (
       <ChallengesView
         live={<LiveNowSection />}
-        challenges={challenges}
+        imports={<ChallengeImports challenges={all} upsert={upsert} refresh={refresh} />}
+        challenges={all.filter((challenge) => challenge.status === 'active')}
         onAdd={async (input) => {
           const created = await client.addChallenge(input)
-          replace([...challenges, created])
+          replace([...all, created])
         }}
         onArchive={async (id) => {
           await client.archiveChallenge(id)
-          replace(challenges.filter((challenge) => challenge.id !== id))
+          replace(all.filter((challenge) => challenge.id !== id))
         }}
       />
     )

@@ -14,6 +14,23 @@ const minutesAgo = (now: Date, minutes: number) => new Date(now.getTime() - minu
 const minutesAfter = (start: string, minutes: number) =>
   new Date(Date.parse(start) + minutes * 60_000).toISOString()
 
+function imported(title: string, id: string, createdAt: string) {
+  return {
+    id,
+    title,
+    brief: `${title}: corrija o defeito descrito no README e entregue com um teste.`,
+    starterFiles: [{ path: 'src/index.ts', content: 'export {}\n' }],
+    setupCommand: 'npm install',
+    hiddenFiles: [{ path: '.colmeia-checks/index.test.ts', content: '' }],
+    checks: [{ name: 'Testes escondidos', command: 'npx vitest run .colmeia-checks' }],
+    rubric: 'Investigou a causa antes de corrigir.',
+    model: 'anthropic/claude-sonnet-5.5',
+    durationMinutes: 60,
+    budgetUsd: 5,
+    createdAt,
+  }
+}
+
 export function buildExampleChallenges(now: Date): Challenge[] {
   return [
     {
@@ -60,6 +77,7 @@ export function buildExampleChallenges(now: Date): Challenge[] {
       durationMinutes: 60,
       budgetUsd: 5,
       status: 'active',
+      checkReport: null,
       createdAt: minutesAgo(now, 60 * 24 * 12),
     },
     {
@@ -85,7 +103,45 @@ export function buildExampleChallenges(now: Date): Challenge[] {
       durationMinutes: 90,
       budgetUsd: 8,
       status: 'active',
+      checkReport: null,
       createdAt: minutesAgo(now, 60 * 24 * 5),
+    },
+    {
+      ...imported('Cache de capas', uuid(0x903), minutesAgo(now, 40)),
+      status: 'draft',
+      checkReport: {
+        checkedAt: minutesAgo(now, 36),
+        items: [
+          { key: 'reference_passes', ok: true, detail: 'O gabarito passou nos 4 testes escondidos.' },
+          {
+            key: 'starter_fails',
+            ok: true,
+            detail: 'O projeto inicial falhou em 3 dos 4 testes, como esperado.',
+          },
+          { key: 'no_secrets', ok: true, detail: 'Nenhuma chave ou senha nos arquivos.' },
+        ],
+      },
+    },
+    {
+      ...imported('Agenda de visitas', uuid(0x904), minutesAgo(now, 90)),
+      status: 'error',
+      checkReport: {
+        checkedAt: minutesAgo(now, 85),
+        items: [
+          { key: 'reference_passes', ok: true, detail: 'O gabarito passou nos 5 testes escondidos.' },
+          {
+            key: 'starter_fails',
+            ok: false,
+            detail: 'O projeto inicial já passa em todos os testes. A pessoa não teria o que corrigir.',
+          },
+          { key: 'no_secrets', ok: true, detail: 'Nenhuma chave ou senha nos arquivos.' },
+        ],
+      },
+    },
+    {
+      ...imported('Relatório de leitura', uuid(0x905), minutesAgo(now, 2)),
+      status: 'checking',
+      checkReport: null,
     },
   ]
 }

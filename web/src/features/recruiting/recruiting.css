@@ -4159,3 +4159,170 @@
     margin-top: -6px;
   }
 }
+
+.rc-imports {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.rc-imports .rc-h,
+.rc-imports-list .rc-brief-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.rc-imports-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.rc-import-notice {
+  margin: 0;
+  font-size: 13px;
+  color: var(--ink-2);
+}
+
+.rc-import-files {
+  display: block;
+  font-family: var(--mono);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.rc-imports .rc-import-table tbody td {
+  vertical-align: top;
+}
+
+.rc-import-title {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.rc-import-title .e-muted {
+  font-size: 12px;
+}
+
+.rc-import-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.rc-import-checks {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rc-import-checks li {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  font-size: 13px;
+}
+
+.rc-import-check-icon {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  margin-top: 2px;
+  color: var(--st-ok);
+}
+
+.rc-import-checks li.failed .rc-import-check-icon {
+  color: var(--st-risk);
+}
+
+.rc-import-check-text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.rc-import-checks .rc-import-check-text b {
+  font-weight: 550;
+}
+
+.rc-import-check-detail {
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+
+.rc-import-running,
+.rc-import-none {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  padding-left: 2px;
+  font-size: 13px;
+}
+
+.rc-import-spin {
+  flex: none;
+  animation: rc-import-spin 1s linear infinite;
+}
+
+@keyframes rc-import-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rc-import-spin {
+    animation: none;
+  }
+}
+
+@media (max-width: 720px) {
+  .rc-import-table thead {
+    display: none;
+  }
+
+  .rc-import-table,
+  .rc-import-table tbody,
+  .rc-import-table tr,
+  .rc-import-table td {
+    display: block;
+    width: 100%;
+  }
+
+  .rc-import-table tr {
+    padding: 10px 0;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .rc-imports .rc-import-table tbody td {
+    padding: 4px 0;
+    border-bottom: none;
+  }
+
+  .rc-imports .rc-import-label {
+    display: block;
+    margin-bottom: 2px;
+    font-size: 11.5px;
+    font-weight: 550;
+    color: var(--muted);
+  }
+}
+
+.rc-import-label {
+  display: none;
+}
+
+.rc-import-fix {
+  margin: 6px 0 0;
+  font-size: 12.5px;
+}
