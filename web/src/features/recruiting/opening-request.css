@@ -55,26 +55,26 @@
   border-left: 1px solid var(--line-2);
 }
 
-.orq-empty {
-  display: grid;
-  place-items: center;
-  align-content: center;
-  gap: 10px;
-  height: 100%;
-  max-width: 260px;
-  margin: 0 auto;
-  text-align: center;
+.orq-outline {
+  border: 1px solid var(--line);
+}
+
+.orq-outline-lead {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 14px 20px;
+  border-bottom: 1px solid var(--line-2);
   color: var(--muted);
   font-size: 13px;
 }
 
-.orq-empty p {
-  margin: 0;
-}
-
-.orq-empty .e-ai-mark {
-  width: 28px;
-  height: 28px;
+.orq-dash {
+  display: block;
+  width: 64px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--line);
 }
 
 .orq-title {
@@ -244,7 +244,7 @@
 
 .orq-row {
   display: grid;
-  grid-template-columns: 118px minmax(0, 1fr) auto;
+  grid-template-columns: 118px minmax(0, 1fr);
   align-items: center;
   gap: 12px;
   min-height: 38px;
@@ -278,10 +278,10 @@
 }
 
 .orq-source {
-  margin: 0;
+  display: block;
   font-size: 11.5px;
+  line-height: 1.3;
   color: var(--faint);
-  white-space: nowrap;
 }
 
 .orq-preview {
@@ -345,7 +345,6 @@
 
 .orq-bone,
 .orq-bone-short,
-.orq-bone-long,
 .orq-bone-title,
 .orq-bone-sub {
   display: inline-block;
@@ -358,10 +357,6 @@
 
 .orq-bone-short {
   width: 80px;
-}
-
-.orq-bone-long {
-  width: 240px;
 }
 
 .orq-bone-title {
@@ -393,8 +388,58 @@
   .orq-row {
     grid-template-columns: 96px minmax(0, 1fr);
   }
+}
 
-  .orq-source {
-    grid-column: 2;
-  }
+.orq-examples {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.orq-examples-label {
+  margin: 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.orq-examples-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.orq-example {
+  width: 100%;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-control);
+  background: var(--card);
+  color: var(--ink-2);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    border-color 0.16s var(--ease),
+    background 0.16s var(--ease),
+    transform 0.12s var(--ease);
+}
+
+.orq-example:hover {
+  border-color: var(--focus-edge);
+  background: #fafaf8;
+  color: var(--ink);
+}
+
+.orq-example:active {
+  transform: scale(0.99);
+}
+
+.orq-example:focus-visible {
+  outline: none;
+  border-color: var(--focus-edge);
+  box-shadow: 0 0 0 3px var(--focus-ring);
 }

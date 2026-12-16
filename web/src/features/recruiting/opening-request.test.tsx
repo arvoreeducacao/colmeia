@@ -5,6 +5,7 @@ import { ApiError } from '../../api/fetch-json.js'
 import { createMockRecruitingClient, exampleRequestedOpening } from './api/mock.js'
 import type { RequestedOpening } from './api/schemas.js'
 import {
+  answeredFor,
   answerOf,
   DraftCard,
   draftSteps,
@@ -78,7 +79,7 @@ describe('opening request helpers', () => {
   })
 
   it('folds the questions the draft already covers into its own rows', () => {
-    expect(extraQuestions(asking).map((q) => q.id)).toEqual(['workplace', 'english'])
+    expect(extraQuestions(asking).map((q) => q.id)).toEqual(['english'])
     expect(extraQuestions(drafted).map((q) => q.id)).toEqual(['english'])
     expect(
       extraQuestions(asking, { workplace: exampleRequestedOpening.draft.workplace }).map((q) => q.id),
@@ -114,7 +115,7 @@ describe('draft card', () => {
       '<span class="orq-preview">Híbrido em Recife</span>',
     )
     expect(card({ opening: halfway, flashed: 'workplace' })).toMatch(
-      /class="orq-row e-flash">.*Remoto.*sua resposta/,
+      /class="orq-row e-flash">.*sua resposta.*Remoto/,
     )
   })
 
@@ -127,11 +128,33 @@ describe('draft card', () => {
       opening: halfway,
       pieces: { workplace: draft.workplace, contract: draft.contract },
     })
-    expect(midway).toMatch(/class="orq-row e-enter"><dt class="orq-key">Onde trabalha<\/dt>/)
+    expect(midway).toMatch(
+      /<dt class="orq-key">Onde trabalha<span class="orq-source">sua resposta<\/span><\/dt><dd class="orq-value"><span class="e-enter">/,
+    )
     expect(midway).toContain('CLT')
+    expect(midway).toMatch(/<dt class="orq-key">Faixa<\/dt><dd class="orq-value"><i class="orq-dash"><\/i>/)
+    const rows = (html: string) => html.match(/class="orq-row[^"]*"/g)?.length
+    expect(rows(midway)).toBe(rows(card({ opening: halfway, pieces: { ...draft } })))
     expect(midway).not.toContain('R$ 3.900')
     expect(midway).not.toContain('Sobre a vaga')
     expect(card({ opening: halfway, pieces: { ...draft } })).toContain('Sobre a vaga')
+  })
+
+  it('says where each value came from: the request, the person, the process or the AI', () => {
+    const html = card({ opening: drafted })
+    expect(html).toMatch(
+      /Onde trabalha<span class="orq-source">sua resposta<\/span><\/dt><dd class="orq-value"><span class="e-enter">[^<]*<\/span><\/dd>/,
+    )
+    expect(html).toMatch(
+      /Contrato<span class="orq-source">a IA sugeriu<\/span><\/dt><dd class="orq-value"><span class="e-enter">CLT<\/span><\/dd>/,
+    )
+    expect(html).toMatch(
+      /Faixa<span class="orq-source">a IA sugeriu<\/span><\/dt><dd class="orq-value"><span class="e-enter">[^<]*<\/span><\/dd>/,
+    )
+    expect(html).toMatch(/Etapas<span class="orq-source">do processo<\/span><\/dt>/)
+    expect(answeredFor(drafted, 'Onde trabalha')).toBe(true)
+    expect(answeredFor(asking, 'Onde trabalha')).toBe(false)
+    expect(answeredFor(drafted, 'onde TRABALHA ')).toBe(true)
   })
 
   it('shows the whole draft once it lands and becomes the person’s once sent', () => {
@@ -139,7 +162,7 @@ describe('draft card', () => {
     expect(all).toContain('R$ 3.900 a 4.700 + comissão')
     expect(all).toContain('CLT')
     expect(all).toContain('Sobre a vaga')
-    expect(all).toContain('e-ai-draft e-rise is-owned')
+    expect(all).toContain('e-ai-draft is-owned')
     expect(all).toContain('Enviada para aprovação · agora')
   })
 })
@@ -189,9 +212,15 @@ describe('request page', () => {
     )
     expect(html).toContain('href="/openings"')
     expect(html).toMatch(
-      /<div class="orq-empty"><svg class="e-ai-mark is-lg"[\s\S]*?<\/svg><p>A vaga aparece aqui, campo a campo/,
+      /<p class="orq-outline-lead"><svg class="e-ai-mark"[\s\S]*?<\/svg>A vaga aparece aqui, campo a campo, quando você mandar o pedido\.<\/p>/,
     )
-    expect(html).not.toContain('orq-draft')
+    expect(html).not.toContain('is-working')
+    expect(html.match(/class="orq-dash"/g)).toHaveLength(5)
+    expect(html).not.toContain('e-ai-draft')
+    expect(html).toContain('Comece por um exemplo')
+    expect(html).toContain(
+      '<button type="button" class="orq-example">Mais um SDR júnior no time comercial, começando em janeiro.</button>',
+    )
   })
 
   it('ends with the way to the opening and to ask for another one', () => {
