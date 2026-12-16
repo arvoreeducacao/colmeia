@@ -291,7 +291,11 @@ function AiDraft({ onDone }: { onDone: (saved: boolean) => void }) {
           ? t.failed
           : null
   return (
-    <form className="e-card ld-note" aria-labelledby={`${id}-title`} onSubmit={(event) => void submit(event)}>
+    <form
+      className="e-card ld-note ld-ai-draft"
+      aria-labelledby={`${id}-title`}
+      onSubmit={(event) => void submit(event)}
+    >
       <div>
         <h2 id={`${id}-title`} className="e-h2">
           {t.ai.title}
