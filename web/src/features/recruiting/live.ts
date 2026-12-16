@@ -36,7 +36,8 @@ export function liveByTrial(attempts: readonly LiveAttempt[]): Map<string, LiveA
 
 export function actionFailure(error: unknown): string {
   if (error instanceof ApiError && error.status === 409) return text.failure.closed
-  if (error instanceof ApiError && error.status === 422) return text.failure.tooMuch
+  if (error instanceof ApiError && error.status === 422)
+    return interpolate(text.failure.tooMuch, { max: maxExtraMinutes })
   return text.failure.generic
 }
 
@@ -48,6 +49,7 @@ export function eventLine(
   event: CodingEvent,
   names: Readonly<Record<string, string>>,
   viewerId: string,
+  practice = false,
 ): string {
   if (event.kind === 'paste') {
     const chars = Number(event.data.chars ?? 0).toLocaleString('pt-BR')
@@ -60,10 +62,22 @@ export function eventLine(
       : ((event.actorId ? names[event.actorId] : undefined) ?? text.timeline.someone)
   if (event.kind === 'extend')
     return interpolate(text.timeline.extend, { who, minutes: Number(event.data.minutes ?? 0) })
+  if (event.kind === 'end' && practice) return interpolate(text.timeline.endPractice, { who })
   return interpolate(text.timeline[event.kind], { who })
 }
 
-export function liveStatus(attempt: Pick<LiveAttempt, 'status'>): 'ok' | 'warn' | 'idle' {
+export const isTimeUp = (attempt: Pick<LiveAttempt, 'status' | 'deadlineAt'>, now: Date) =>
+  attempt.status === 'running' && minutesLeft(attempt, now) === 0
+
+export function attemptStatusLabel(attempt: Pick<LiveAttempt, 'status' | 'practice'>): string {
+  return attempt.practice && attempt.status === 'done' ? text.practiceDone : text.status[attempt.status]
+}
+
+export function liveStatus(
+  attempt: Pick<LiveAttempt, 'status' | 'deadlineAt'>,
+  now: Date,
+): 'ok' | 'warn' | 'idle' {
+  if (isTimeUp(attempt, now)) return 'warn'
   if (attempt.status === 'running') return 'ok'
   if (attempt.status === 'starting' || attempt.status === 'grading') return 'warn'
   return 'idle'

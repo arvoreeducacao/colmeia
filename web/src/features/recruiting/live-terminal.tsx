@@ -7,7 +7,9 @@ import { messages } from './messages.js'
 
 const text = messages.live.terminal
 
-type Link = 'connecting' | 'open' | 'lost' | 'replay'
+type Link = 'connecting' | 'open' | 'lost' | 'ended' | 'replay'
+
+const TIME_OVER_CODE = 4000
 
 export function LiveTerminal({ source }: { source: AttemptTerminal }) {
   const host = useRef<HTMLDivElement>(null)
@@ -45,8 +47,12 @@ export function LiveTerminal({ source }: { source: AttemptTerminal }) {
         term.reset()
       }
       socket.onmessage = (event) => term.write(typeof event.data === 'string' ? event.data : '')
-      socket.onclose = () => {
+      socket.onclose = (event) => {
         if (closed) return
+        if (event.code === TIME_OVER_CODE) {
+          setLink('ended')
+          return
+        }
         setLink('lost')
         attempts += 1
         retry = setTimeout(() => connect(address), Math.min(15_000, 1_000 * 2 ** Math.min(attempts, 4)))

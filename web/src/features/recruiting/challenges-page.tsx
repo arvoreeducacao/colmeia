@@ -548,26 +548,50 @@ export function ChallengesView({
   )
 }
 
+const LIVE_POLL_MS = 10_000
+const LIVE_CLOCK_MS = 15_000
+
+function LiveMeta({ parts }: { parts: readonly string[] }) {
+  return (
+    <span className="rc-live-row-meta">
+      {parts.map((part, index) => (
+        <span key={part} className="rc-live-row-part">
+          {index < parts.length - 1 ? `${part} ·` : part}
+          {index < parts.length - 1 ? ' ' : null}
+        </span>
+      ))}
+    </span>
+  )
+}
+
+function LiveHeading({ titleId, attempts }: { titleId: string; attempts: readonly LiveAttempt[] | null }) {
+  const practicing = attempts ? attempts.filter((attempt) => attempt.practice).length : 0
+  const real = attempts ? attempts.length - practicing : 0
+  return (
+    <h2 id={titleId} className="rc-h">
+      {live.listTitle}{' '}
+      {attempts ? (
+        <span className="rc-h-count e-muted e-num">
+          {[plural(real, live.listCount), plural(practicing, live.practiceCount)].filter(Boolean).join(' · ')}
+        </span>
+      ) : null}
+      <HelpTip label={live.listTitle} text={live.listHelp} />
+    </h2>
+  )
+}
+
 export function LiveNowList({ attempts, now }: { attempts: readonly LiveAttempt[]; now: Date }) {
   const titleId = useId()
-  const practicing = attempts.filter((attempt) => attempt.practice).length
-  const real = attempts.length - practicing
   return (
     <section className="rc-live-now" aria-labelledby={titleId}>
-      <h2 id={titleId} className="rc-h">
-        {live.listTitle}{' '}
-        <span className="rc-h-count e-muted e-num">
-          {[real, plural(practicing, live.practiceCount)].filter(Boolean).join(' · ')}
-        </span>
-        <HelpTip label={live.listTitle} text={live.listHelp} />
-      </h2>
+      <LiveHeading titleId={titleId} attempts={attempts} />
       {attempts.length === 0 ? (
         <p className="e-muted">{live.listEmpty}</p>
       ) : (
         <ul className="rc-live-list">
           {attempts.map((attempt) => (
             <li key={attempt.id} className="rc-live-row">
-              <StatusDot status={liveStatus(attempt)} />
+              <StatusDot status={liveStatus(attempt, now)} />
               <div className="rc-live-row-who">
                 <Link
                   className="rc-live-row-name"
@@ -576,27 +600,27 @@ export function LiveNowList({ attempts, now }: { attempts: readonly LiveAttempt[
                 >
                   {attempt.candidateName}
                 </Link>
-                <span className="rc-live-row-meta">
-                  {[attempt.openingTitle, attempt.challengeTitle].filter(Boolean).join(' · ')}
-                </span>
-              </div>
-              <span className="rc-live-row-facts e-num">
-                <span>
-                  {isOpenAttempt(attempt)
-                    ? plural(minutesLeft(attempt, now), live.left)
-                    : live.status[attempt.status]}
-                </span>
-                <span>
-                  {interpolate(live.spent, {
-                    spent: formatDollars(attempt.spentUsd),
-                    budget: formatDollars(attempt.budgetUsd),
-                  })}
-                </span>
-                {attempt.practice ? <span className="rc-live-practice">{live.practice}</span> : null}
-                {attempt.aiCut ? <Chip outlined>{live.aiCut}</Chip> : null}
-                {attempt.extraMinutes > 0 ? (
-                  <Chip outlined>{interpolate(live.extra, { minutes: attempt.extraMinutes })}</Chip>
+                <LiveMeta parts={[attempt.openingTitle, attempt.challengeTitle].filter(Boolean)} />
+                {attempt.practice || attempt.aiCut || attempt.extraMinutes > 0 ? (
+                  <span className="rc-live-row-tags">
+                    {attempt.practice ? <Chip>{live.practice}</Chip> : null}
+                    {attempt.aiCut ? <Chip outlined>{live.aiCut}</Chip> : null}
+                    {attempt.extraMinutes > 0 ? (
+                      <Chip outlined>{interpolate(live.extra, { minutes: attempt.extraMinutes })}</Chip>
+                    ) : null}
+                  </span>
                 ) : null}
+              </div>
+              <span className="rc-live-row-time e-num">
+                {isOpenAttempt(attempt)
+                  ? plural(minutesLeft(attempt, now), live.left)
+                  : live.status[attempt.status]}
+              </span>
+              <span className="rc-live-row-cost e-num">
+                {interpolate(live.spent, {
+                  spent: formatDollars(attempt.spentUsd),
+                  budget: formatDollars(attempt.budgetUsd),
+                })}
               </span>
               <ButtonLink size="sm" to={liveRoomPath(attempt.id)} tabIndex={-1} aria-hidden="true">
                 {live.openRoom}
@@ -609,12 +633,66 @@ export function LiveNowList({ attempts, now }: { attempts: readonly LiveAttempt[
   )
 }
 
+export function LiveNowLoading() {
+  return (
+    <section className="rc-live-now" role="status" aria-busy="true">
+      <span className="e-visually-hidden">{messages.loading}</span>
+      <i className="sk-bone rc-bone-live-heading" aria-hidden="true" />
+      <span className="rc-live-list" aria-hidden="true">
+        <i className="sk-bone rc-bone-live-row" />
+        <i className="sk-bone rc-bone-live-row" />
+      </span>
+    </section>
+  )
+}
+
+export function LiveNowFailed({ onRetry }: { onRetry: () => void }) {
+  const titleId = useId()
+  return (
+    <section className="rc-live-now" aria-labelledby={titleId}>
+      <LiveHeading titleId={titleId} attempts={null} />
+      <p className="rc-live-failed e-muted">
+        {live.listFailed}
+        <Button size="sm" onClick={onRetry}>
+          {live.retry}
+        </Button>
+      </p>
+    </section>
+  )
+}
+
 function LiveNowSection() {
   const { client } = useRecruiting()
   const load = useCallback(() => client.listLiveAttempts(), [client])
-  const { state } = useLoader(load)
-  if (state.status !== 'ready') return null
-  return <LiveNowList attempts={state.data} now={new Date()} />
+  const { state, reload, replace } = useLoader(load)
+  const [now, setNow] = useState(() => new Date())
+  const ready = state.status === 'ready'
+  useEffect(() => {
+    const timer = setInterval(() => setNow(new Date()), LIVE_CLOCK_MS)
+    return () => clearInterval(timer)
+  }, [])
+  useEffect(() => {
+    if (!ready) return
+    let alive = true
+    const timer = setInterval(() => {
+      client.listLiveAttempts().then(
+        (fresh) => {
+          if (alive) {
+            replace(fresh)
+            setNow(new Date())
+          }
+        },
+        () => undefined,
+      )
+    }, LIVE_POLL_MS)
+    return () => {
+      alive = false
+      clearInterval(timer)
+    }
+  }, [client, ready, replace])
+  if (state.status === 'loading') return <LiveNowLoading />
+  if (state.status === 'error') return <LiveNowFailed onRetry={reload} />
+  return <LiveNowList attempts={state.data} now={now} />
 }
 
 function ChallengesHeader() {
