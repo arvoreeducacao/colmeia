@@ -68,6 +68,12 @@ export function OrgChartContent({ chart, initialView }: { chart: OrgChart; initi
                 onChange={(event) => search(event.target.value)}
               />
             </label>
+            {view === 'areas' && !empty ? (
+              <BranchTools
+                onExpand={() => setExpanded(allAreaIds(chart))}
+                onCollapse={() => setExpanded(new Set())}
+              />
+            ) : null}
             <fieldset className="e-seg">
               <legend className="e-visually-hidden">{text.views.label}</legend>
               {(['areas', 'list'] as const).map((option) => (
@@ -93,18 +99,7 @@ export function OrgChartContent({ chart, initialView }: { chart: OrgChart; initi
           <EmptyState icon={MagnifyingGlass} title={text.empty.title} text={text.empty.text} />
         </div>
       ) : view === 'areas' ? (
-        <ChartView
-          chart={chart}
-          query={query}
-          expanded={expanded}
-          onToggle={toggle}
-          tools={
-            <BranchTools
-              onExpand={() => setExpanded(allAreaIds(chart))}
-              onCollapse={() => setExpanded(new Set())}
-            />
-          }
-        />
+        <ChartView chart={chart} query={query} expanded={expanded} onToggle={toggle} />
       ) : (
         <div className="e-body">
           <ListView chart={chart} query={query} />
