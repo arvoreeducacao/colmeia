@@ -12,6 +12,7 @@ export const skeletonShapes = [
   'list',
   'stat',
   'results',
+  'thread',
 ] as const
 
 export type SkeletonShape = (typeof skeletonShapes)[number]
@@ -262,6 +263,40 @@ function ShellBones() {
   )
 }
 
+function ThreadBones() {
+  return (
+    <span className="sk-thread">
+      <span className="sk-thread-main">
+        <span className="sk-panel">
+          <Bone width="24%" height={10} />
+          <Lines count={3} />
+        </span>
+        <span className="sk-bubble">
+          <Bone width="30%" height={8} />
+          <Lines count={2} start={2} />
+        </span>
+        <span className="sk-bubble sk-bubble-end">
+          <Bone width="26%" height={8} />
+          <Lines count={2} start={4} />
+        </span>
+        <span className="sk-panel">
+          <Bone width="32%" height={10} />
+          <span className="sk-area" />
+          <span className="sk-button sk-button-end" />
+        </span>
+      </span>
+      <span className="sk-thread-side">
+        {slots(3, 'box').map((boxKey, index) => (
+          <span key={boxKey} className="sk-panel">
+            <Bone width="40%" height={10} />
+            <Lines count={2} start={index} />
+          </span>
+        ))}
+      </span>
+    </span>
+  )
+}
+
 function bones(shape: SkeletonShape, rows: number): ReactNode {
   if (shape === 'table') return <TableBones rows={rows} />
   if (shape === 'cards') return <CardBones count={rows} />
@@ -273,6 +308,7 @@ function bones(shape: SkeletonShape, rows: number): ReactNode {
   if (shape === 'list') return <ListBones rows={rows} />
   if (shape === 'stat') return <StatBones />
   if (shape === 'results') return <ResultsBones />
+  if (shape === 'thread') return <ThreadBones />
   return <DetailBones />
 }
 

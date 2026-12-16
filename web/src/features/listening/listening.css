@@ -137,6 +137,310 @@
   display: none;
 }
 
+.ls-crumb {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.ls-crumb h1 {
+  font-size: 13px;
+  font-weight: 550;
+  color: var(--ink);
+}
+
+.ls-crumb-link:hover {
+  color: var(--ink);
+  text-decoration: underline;
+}
+
+.ls-report-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  gap: 16px;
+  align-items: start;
+}
+
+.ls-main,
+.ls-side {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+.ls-card {
+  padding: 16px 18px;
+}
+
+.ls-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.ls-card-title,
+.ls-section-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.ls-section-title {
+  margin-bottom: 10px;
+}
+
+.ls-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 550;
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+
+.ls-report-meta {
+  margin-top: 4px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.ls-report-text,
+.ls-message-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 14px;
+  line-height: 1.55;
+  color: var(--ink);
+}
+
+.ls-report-text {
+  margin-top: 12px;
+  max-width: 72ch;
+}
+
+.ls-none {
+  font-size: 13px;
+}
+
+.ls-thread {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.ls-message {
+  max-width: min(78%, 640px);
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--card);
+}
+
+.ls-from-recipient {
+  align-self: flex-end;
+  background: var(--sel);
+  border-color: transparent;
+}
+
+.ls-message-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-bottom: 4px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.ls-message-head b {
+  font-weight: 600;
+  color: var(--ink-2);
+}
+
+.ls-reply {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ls-reply-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.ls-reply-hint,
+.ls-side-hint {
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--muted);
+}
+
+.ls-textarea {
+  width: 100%;
+  min-height: 112px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--card);
+  font: inherit;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--ink);
+  resize: vertical;
+}
+
+.ls-textarea:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
+.ls-textarea[aria-invalid="true"] {
+  border-color: var(--st-risk);
+}
+
+.ls-reply-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.ls-count {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.ls-problem {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  color: var(--st-risk);
+}
+
+.ls-side-box {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px 16px;
+}
+
+.ls-side-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.ls-situation-now {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+}
+
+.ls-situation-now b {
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.ls-side-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.ls-details {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 8px 12px;
+  margin: 0;
+  font-size: 13px;
+}
+
+.ls-details dt {
+  color: var(--muted);
+}
+
+.ls-details dd {
+  margin: 0;
+  color: var(--ink);
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+.ls-mono {
+  font-family: var(--mono);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.ls-openings {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.ls-openings li {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.ls-openings b {
+  display: block;
+  font-weight: 550;
+  color: var(--ink);
+}
+
+.ls-openings small {
+  display: block;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.ls-refused svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--st-risk);
+}
+
+.ls-refused small {
+  color: var(--st-risk);
+}
+
+@media (min-width: 901px) {
+  .ls-report .ls-pill {
+    display: none;
+  }
+}
+
+@media (max-width: 900px) {
+  .ls-report-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 @media (max-width: 720px) {
   .ls-search {
     width: 100%;
@@ -217,5 +521,9 @@
     display: flex;
     flex-wrap: wrap;
     gap: 0 8px;
+  }
+
+  .ls-message {
+    max-width: 92%;
   }
 }
