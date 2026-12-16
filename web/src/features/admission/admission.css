@@ -348,7 +348,7 @@
   align-items: center;
   gap: 6px;
   padding: 4px 10px;
-  border-radius: 999px;
+  border-radius: var(--r-tag);
   background: var(--canvas);
   color: var(--ink-2);
   font-size: 12px;

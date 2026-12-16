@@ -3467,7 +3467,7 @@
   margin: 0;
   padding: 4px 10px;
   border: 1px solid var(--line);
-  border-radius: 999px;
+  border-radius: var(--r-tag);
   font-size: 13px;
   font-weight: 600;
   white-space: nowrap;
@@ -3741,7 +3741,7 @@
   margin-left: auto;
   padding: 2px 8px;
   border: 1px solid var(--line);
-  border-radius: 999px;
+  border-radius: var(--r-tag);
   color: var(--ink);
   font-size: 12px;
   font-weight: 600;
@@ -3867,7 +3867,7 @@
 .rc-bone-live-status {
   width: 96px;
   height: 26px;
-  border-radius: 999px;
+  border-radius: var(--r-tag);
 }
 
 .rc-bone-live-stat {

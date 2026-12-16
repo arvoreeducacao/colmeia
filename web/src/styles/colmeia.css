@@ -15,7 +15,14 @@
   --st-warn: #c98612;
   --st-risk: #cf4636;
   --st-idle: #a4a5aa;
-  --focus: #3b4fd8;
+  --person: #1c1d22;
+  --person-ink: #ffffff;
+  --focus: #6b6c72;
+  --focus-ring: rgb(28 29 34 / 0.18);
+  --r-tag: 6px;
+  --r-control: 8px;
+  --r-card: 12px;
+  --r-sheet: 16px;
   --font:
     "Instrument Sans Variable", "Instrument Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI",
     sans-serif;
