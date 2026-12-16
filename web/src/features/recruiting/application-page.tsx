@@ -28,7 +28,14 @@ import { ConversationPanel, conversationChannel, type Talk, whoTalks } from './c
 import { formatCriterionScore, formatDuration, formatRelativeTime, formatScore } from './format.js'
 import { messages } from './messages.js'
 import { firstName } from './opening-page.js'
-import { AgentMark, ExampleDataTag, LoadError, Loading, useRecruiting } from './recruiting-context.js'
+import {
+  AgentMark,
+  type CrumbBone,
+  ExampleDataTag,
+  LoadError,
+  LoadingTop,
+  useRecruiting,
+} from './recruiting-context.js'
 import { trialCallsPath } from './sales-call.js'
 import { useLoader } from './use-loader.js'
 
@@ -563,6 +570,86 @@ export function ApplicationView({
   )
 }
 
+const applicationCrumbs: readonly CrumbBone[] = [
+  { key: 'openings', width: 40 },
+  { key: 'opening', width: 76 },
+  { key: 'candidate', width: 92 },
+]
+const stepBones = ['first', 'second', 'third', 'fourth', 'fifth'] as const
+const factBones = ['first', 'second', 'third'] as const
+const questionBones = ['first', 'second', 'third'] as const
+const evidenceBones = ['first', 'second'] as const
+
+export function ApplicationLoading() {
+  return (
+    <>
+      <LoadingTop crumbs={applicationCrumbs} />
+      <div className="rc-hero rc-hero-person" aria-hidden="true">
+        <i className="sk-bone sk-round rc-bone-avatar" />
+        <div className="rc-hero-main">
+          <i className="sk-bone rc-bone-name-lg" />
+          <i className="sk-bone rc-bone-hero-meta" />
+        </div>
+        <span className="rc-actions">
+          <i className="sk-bone rc-bone-button" />
+          <i className="sk-bone rc-bone-button" />
+        </span>
+      </div>
+      <ol className="rc-progress" aria-hidden="true">
+        {stepBones.map((step) => (
+          <li key={step} className="rc-progress-item">
+            <i className="sk-bone rc-bone-step-name" />
+            <i className="sk-bone rc-bone-step-result" />
+          </li>
+        ))}
+      </ol>
+      <div className="e-body rc-application" role="status" aria-busy="true">
+        <span className="e-visually-hidden">{messages.loading}</span>
+        <div className="rc-application-main" aria-hidden="true">
+          <div className="rc-talk">
+            <span className="rc-talk-head">
+              <i className="sk-bone sk-round" />
+              <span className="rc-talk-text">
+                <i className="sk-bone rc-bone-talk-title" />
+                <i className="sk-bone rc-bone-talk-hint" />
+              </span>
+            </span>
+            <i className="sk-bone rc-bone-ask" />
+          </div>
+          <i className="sk-bone rc-bone-context" />
+          <i className="sk-bone rc-bone-headline" />
+          <span className="rc-facts">
+            {factBones.map((fact) => (
+              <span key={fact} className="rc-fact">
+                <i className="sk-bone rc-bone-fact-label" />
+                <i className="sk-bone rc-bone-fact-value" />
+              </span>
+            ))}
+          </span>
+          <span className="rc-questions">
+            {questionBones.map((question) => (
+              <span key={question} className="rc-bone-question">
+                <i className="sk-bone rc-bone-question-text" />
+                <i className="sk-bone rc-bone-question-note" />
+              </span>
+            ))}
+          </span>
+        </div>
+        <div className="rc-evidence" aria-hidden="true">
+          <i className="sk-bone rc-bone-tabs" />
+          {evidenceBones.map((card) => (
+            <span key={card} className="rc-bone-card">
+              <i className="sk-bone rc-bone-card-title" />
+              <i className="sk-bone rc-bone-card-line" />
+              <i className="sk-bone rc-bone-card-line" />
+            </span>
+          ))}
+        </div>
+      </div>
+    </>
+  )
+}
+
 function NotFoundApplication({ openingId }: { openingId: string }) {
   return (
     <div className="e-body">
@@ -612,7 +699,7 @@ export function ApplicationPage() {
     document.title = pageTitle(title)
   }, [title])
 
-  if (state.status === 'loading') return <Loading shape="person" />
+  if (state.status === 'loading') return <ApplicationLoading />
   if (state.status === 'error') {
     if (state.error instanceof ApiError && state.error.status === 404) {
       return <NotFoundApplication openingId={openingId} />

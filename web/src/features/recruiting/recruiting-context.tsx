@@ -1,5 +1,5 @@
-import { WarningCircle } from '@phosphor-icons/react'
-import { createContext, type ReactNode, useContext } from 'react'
+import { CaretRight, WarningCircle } from '@phosphor-icons/react'
+import { createContext, Fragment, type ReactNode, useContext } from 'react'
 import { Button } from '../../ui/button.js'
 import { EmptyState } from '../../ui/empty-state.js'
 import { HelpTip } from '../../ui/help-tip.js'
@@ -41,6 +41,24 @@ export function ExampleDataTag() {
       <span className="e-chip">{messages.exampleData}</span>
       <HelpTip label={messages.exampleData} text={messages.exampleDataHelp} />
     </span>
+  )
+}
+
+export type CrumbBone = { key: string; width: number }
+
+export function LoadingTop({ crumbs }: { crumbs: readonly CrumbBone[] }) {
+  return (
+    <header className="e-top">
+      <span className="rc-crumb" aria-hidden="true">
+        {crumbs.map((crumb, index) => (
+          <Fragment key={crumb.key}>
+            {index > 0 ? <CaretRight /> : null}
+            <i className="sk-bone rc-bone-crumb" style={{ width: `${crumb.width}px` }} />
+          </Fragment>
+        ))}
+      </span>
+      <ExampleDataTag />
+    </header>
   )
 }
 
