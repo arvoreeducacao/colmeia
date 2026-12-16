@@ -13,6 +13,7 @@ import type { CoreStore } from '../core/store.js'
 import type { FlowsModule } from '../flows/index.js'
 import type { LearningModule } from '../learning/index.js'
 import type { OrgModule } from '../org/module.js'
+import type { PeopleImportRoutes } from '../people-import/routes.js'
 import { createProfileApi } from '../profile/api.js'
 import type { RecruitingModule } from '../recruiting/index.js'
 import type { TimeModule } from '../time/index.js'
@@ -35,6 +36,7 @@ export type AppDeps = {
   time?: TimeModule
   access?: AccessModule
   learning?: LearningModule
+  peopleImport?: PeopleImportRoutes
   fetch?: typeof fetch
   now?: () => number
 }
@@ -50,6 +52,7 @@ function apiRoutes({
   time,
   access,
   learning,
+  peopleImport,
 }: AppDeps): Hono<AuthEnv> {
   const api = new Hono<AuthEnv>()
   api.use('*', requireViewer(sessions))
@@ -67,6 +70,7 @@ function apiRoutes({
   if (time) api.route('/time', time.routes)
   if (access) api.route('/access', access.routes)
   if (learning) api.route('/learning', learning.routes)
+  if (peopleImport) api.route('/people-import', peopleImport)
   return api
 }
 
