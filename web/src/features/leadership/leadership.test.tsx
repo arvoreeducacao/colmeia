@@ -1,0 +1,229 @@
+import { renderToStaticMarkup } from 'react-dom/server'
+import { MemoryRouter } from 'react-router'
+import { describe, expect, it } from 'vitest'
+import { starterRubric } from '../../../../src/conversations/rubric.js'
+import { renderSignedIn } from '../../app/test-render.js'
+import { fixtureSession } from '../../session/fixture-session.js'
+import type { Session } from '../../session/session.js'
+import { publishRubric, SendError, saveRubricDraft } from './api.js'
+import { ConversationBody, ConversationsTable } from './conversations-page.js'
+import {
+  conductAlertsExample,
+  conversationExample,
+  exampleConversationIds,
+  leaderExample,
+  leadersExample,
+  mineExample,
+} from './example-data.js'
+import { feature } from './feature.js'
+import { LeaderBody } from './leader-page.js'
+import { ConductAlerts, LeadersKpis, LeadersTable } from './leaders-page.js'
+import { addCriterion, changeCriterion, keyFor, removeCriterion, rubricProblems } from './rubric-edit.js'
+import { RubricEditor, rubricStatus } from './rubric-page.js'
+import { alertText, clock, contactLine, percent, relativeDay, scoreText } from './view.js'
+
+const peopleTeam: Session = { ...fixtureSession, roles: ['employee', 'people_team'] }
+const employee: Session = { ...fixtureSession, roles: ['employee'] }
+const admin: Session = { ...fixtureSession, roles: ['employee', 'admin'] }
+const viewerId = fixtureSession.person.id
+const otherLeader = '00000000-0000-4000-8000-000000000301'
+
+const inRouter = (node: React.ReactNode) => renderToStaticMarkup(<MemoryRouter>{node}</MemoryRouter>)
+
+function recorder(response: Response) {
+  const calls: { url: string; init: RequestInit | undefined }[] = []
+  const fetcher = (async (url: string, init?: RequestInit) => {
+    calls.push({ url, init })
+    return response.clone()
+  }) as unknown as typeof fetch
+  return { calls, fetcher }
+}
+
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
+
+describe('leadership', () => {
+  it('shows Lideranças only to the people team and Minhas conversas to everyone', () => {
+    expect(renderSignedIn('/leadership', peopleTeam, [feature])).toContain('href="/leadership"')
+    expect(renderSignedIn('/me/conversations', peopleTeam, [feature])).toContain('href="/me/conversations"')
+    expect(renderSignedIn('/leadership', employee, [feature])).not.toContain('href="/leadership"')
+    expect(renderSignedIn('/leadership', admin, [feature])).not.toContain('href="/leadership"')
+    expect(renderSignedIn('/me/conversations', employee, [feature])).toContain('href="/me/conversations"')
+  })
+
+  it('sums the period in four numbers and lists each leader with contacts, score, feedbacks and alerts', () => {
+    const data = leadersExample('15d')
+    const kpis = inRouter(<LeadersKpis data={data} />)
+    expect(kpis).toContain('falaram com todo o time')
+    expect(kpis).toContain(percent(data.totals.feedbacks.withExample, data.totals.feedbacks.given))
+    const html = inRouter(<LeadersTable data={data} period="15d" />)
+    expect(html).toContain(`href="/leadership/${otherLeader}"`)
+    expect(html).toContain('Com quem falou em 15 dias')
+    expect(html).toContain('3 de 6')
+    expect(html).toContain('5,8')
+    expect(html).toContain('6 · 1 com exemplo')
+    expect(html).toContain('1 sem conversa há 34 dias')
+    expect(html).toContain('sem nota')
+    const month = inRouter(<LeadersTable data={leadersExample('month')} period="month" />)
+    expect(month).toContain(`href="/leadership/${otherLeader}?period=month"`)
+    expect(month).toContain('Com quem falou no mês')
+  })
+
+  it('shows an empty state when nobody leads a team', () => {
+    const data = { ...leadersExample(), leaders: [] }
+    expect(inRouter(<LeadersTable data={data} period="15d" />)).toContain('Nenhuma liderança para acompanhar')
+  })
+
+  it('shows another leader only by aggregates, with no meeting table and no feedback quote', () => {
+    const view = leaderExample(otherLeader, '15d', viewerId)
+    expect(view.content).toBeNull()
+    const html = inRouter(<LeaderBody view={view} self={false} />)
+    expect(html).toContain('Na régua, no período')
+    expect(html).toContain('Saiu com combinado e prazo')
+    expect(html).toContain('1 de 4')
+    expect(html).toContain('fica só com quem estava na conversa')
+    expect(html).not.toContain('Reuniões na régua')
+    expect(html).not.toContain('Feedbacks que você deu')
+    expect(html).not.toContain('<q>')
+    expect(html).not.toContain('<table')
+  })
+
+  it('shows the leader their own meetings on the rubric and the feedbacks they gave', () => {
+    const view = leaderExample(viewerId, '15d', viewerId)
+    const html = inRouter(<LeaderBody view={view} self />)
+    expect(html).toContain('Com quem você falou')
+    expect(html).toContain('Reuniões na régua')
+    expect(html).toContain(`href="/me/conversations/${exampleConversationIds.first}"`)
+    expect(html).toContain('não vale')
+    expect(html).toContain('Feedbacks que você deu')
+    expect(html).toContain('Você precisa se organizar melhor.')
+    expect(html).toContain('Jeito melhor, pela IA:')
+    expect(html).not.toContain('Na régua, no período')
+  })
+
+  it('lists my conversations and opens one with its rubric, agreements and feedbacks', () => {
+    const list = inRouter(<ConversationsTable data={mineExample('15d')} />)
+    expect(list).toContain('1:1 com Caetano Brandão')
+    expect(list).toContain('sua liderança')
+    expect(inRouter(<ConversationsTable data={{ ...mineExample(), conversations: [] }} />)).toContain(
+      'Nenhuma conversa no período',
+    )
+    const html = inRouter(
+      <ConversationBody
+        conversation={conversationExample(exampleConversationIds.first)}
+        viewerId={viewerId}
+      />,
+    )
+    expect(html).toContain('Na régua do 1:1')
+    expect(html).toContain('6,5')
+    expect(html).toContain('18:30')
+    expect(html).toContain('A conversa terminou sem combinado.')
+    expect(html).toContain('seu, para Caetano Brandão')
+    expect(html).toContain('você e Caetano')
+  })
+
+  it('shows only unseen conduct alerts, with where they are and never what was said', () => {
+    const alerts = conductAlertsExample()
+    const html = inRouter(<ConductAlerts alerts={alerts} onSeen={() => {}} />)
+    expect(html).toContain('Rodrigo Saldanha e Otto Rezende')
+    expect(html).toContain('no minuto 22:05')
+    expect(html).toContain('Marcar como visto')
+    const seen = alerts.map((alert) => ({ ...alert, seenAt: alert.raisedAt }))
+    expect(inRouter(<ConductAlerts alerts={seen} onSeen={() => {}} />)).toBe('')
+  })
+
+  it('edits the rubric parts and blocks a publish while the weights do not add up to 100', () => {
+    expect(keyFor('Pergunta aberta', ['result'])).toBe('pergunta_aberta')
+    expect(keyFor('Falou de resultado', ['falou_de_resultado'])).toBe('falou_de_resultado_2')
+    expect(keyFor('123', [])).toBe('point')
+    expect(rubricProblems(starterRubric)).toEqual([])
+    const added = addCriterion(starterRubric, 'one_on_one', 'Novo ponto')
+    expect(added.parts.one_on_one.criteria).toHaveLength(5)
+    expect(added.parts.one_on_one.criteria[4]?.weight).toBe(1)
+    expect(rubricProblems(added)).toEqual(['1:1: os pesos precisam somar 100.'])
+    const fixed = changeCriterion(changeCriterion(added, 'one_on_one', 0, { weight: 24 }), 'one_on_one', 4, {
+      name: '',
+    })
+    expect(rubricProblems(fixed)).toEqual(['1:1: cada ponto precisa de nome.'])
+    expect(removeCriterion(starterRubric, 'feedback', 0).parts.feedback.criteria).toHaveLength(3)
+    const days = { ...starterRubric, minimum: { oneOnOneEveryDays: 3, noConversationDays: 30 } }
+    expect(rubricProblems(days)).toEqual(['O mínimo vai de 7 a 90 dias.'])
+  })
+
+  it('tells the version in effect or the draft, and hides the buttons from who cannot edit', () => {
+    const version = {
+      version: 1,
+      definition: starterRubric,
+      source: 'starter' as const,
+      savedBy: null,
+      savedAt: '2026-12-01T12:00:00.000Z',
+      publishedBy: viewerId,
+      publishedAt: '2026-12-02T12:00:00.000Z',
+      effectiveFrom: '2026-12-03',
+    }
+    const rubric = { current: version, draft: null, versions: [version] }
+    expect(rubricStatus(rubric, '2026-12-16')).toBe('v1 em vigor desde 3 de dez')
+    const draft = { ...version, version: 2, publishedAt: null, publishedBy: null, effectiveFrom: null }
+    expect(rubricStatus({ current: version, draft, versions: [draft, version] }, '2026-12-16')).toBe(
+      'rascunho v2',
+    )
+    const scheduled = { ...version, version: 2, effectiveFrom: '2026-12-17' }
+    expect(
+      rubricStatus({ current: version, draft: null, versions: [scheduled, version] }, '2026-12-16'),
+    ).toBe('v2 vale a partir de 17 de dez')
+    const props = { rubric, section: 'one_on_one' as const, onSection: () => {}, onSaved: () => {} }
+    const editable = inRouter(<RubricEditor {...props} editable />)
+    expect(editable).toContain('Publicar e valer amanhã')
+    expect(editable).toContain('Rascunho pela IA')
+    expect(editable).toContain('Os pesos somam 100')
+    const reader = inRouter(<RubricEditor {...props} editable={false} />)
+    expect(reader).toContain('Só Gente muda a régua.')
+    expect(reader).not.toContain('Publicar e valer amanhã')
+    expect(reader).toContain('readOnly')
+    const who = inRouter(<RubricEditor {...props} section="visibility" editable={false} />)
+    expect(who).toContain('Quem estava na conversa')
+    expect(who).toContain('só a média')
+  })
+
+  it('saves the draft and publishes through the conversations routes', async () => {
+    const version = {
+      version: 2,
+      definition: starterRubric,
+      source: 'person',
+      savedBy: viewerId,
+      savedAt: '2026-12-16T12:00:00.000Z',
+      publishedBy: null,
+      publishedAt: null,
+      effectiveFrom: null,
+    }
+    const save = recorder(json(version))
+    await saveRubricDraft(starterRubric, save.fetcher)
+    expect(save.calls[0]?.url).toBe('/api/conversations/rubric/draft')
+    expect(save.calls[0]?.init?.method).toBe('PUT')
+    expect(JSON.parse(String(save.calls[0]?.init?.body))).toEqual({ definition: starterRubric })
+    const publish = recorder(json({ error: 'invalid_state' }, 409))
+    const failure = await publishRubric(publish.fetcher).catch((error: unknown) => error)
+    expect(publish.calls[0]?.url).toBe('/api/conversations/rubric/publish')
+    expect(failure).toBeInstanceOf(SendError)
+    expect((failure as SendError).code).toBe('invalid_state')
+  })
+
+  it('writes the contact, the score, the alerts and the second in plain Portuguese', () => {
+    const [summary] = leadersExample().leaders.filter((row) => row.leader.id === otherLeader)
+    const lines = summary?.contacts.map(contactLine) ?? []
+    expect(lines).toContainEqual({ text: '1:1 · ontem', late: false })
+    expect(lines).toContainEqual({ text: '34 dias', late: true })
+    expect(alertText({ kind: 'no_conversation', people: 2, days: 40 })).toBe('2 sem conversa há 40 dias')
+    expect(
+      alertText({ kind: 'weak_criterion', part: 'one_on_one', key: 'agenda', name: 'Liderado trouxe pauta' }),
+    ).toBe('pouco “liderado trouxe pauta”')
+    expect(scoreText(7)).toBe('7,0')
+    expect(scoreText(null)).toBeNull()
+    expect(percent(1, 0)).toBeNull()
+    expect(clock(402)).toBe('06:42')
+    const now = new Date('2026-12-16T15:00:00.000Z')
+    expect(relativeDay('2026-12-16T13:00:00.000Z', now)).toBe('hoje')
+    expect(relativeDay('2026-12-15T13:00:00.000Z', now)).toBe('ontem')
+    expect(relativeDay('2026-11-20T13:00:00.000Z', now)).toBe('20/11')
+  })
+})
