@@ -25,6 +25,19 @@ export const messages = {
     remove: 'sobrando, tirar',
     none: 'não tem',
   },
+  filters: {
+    label: 'Filtrar pessoas',
+    search: 'Buscar pessoa',
+    position: 'Cargo',
+    allPositions: 'Todos os cargos',
+    status: 'Situação',
+    everyone: 'Todas as pessoas',
+    changing: 'Com acesso a mudar',
+    clear: 'Limpar filtros',
+    count: { zero: '0 pessoas', one: '1 pessoa', other: '{count} pessoas' },
+    results: { zero: 'Ninguém encontrado', one: '1 pessoa encontrada', other: '{count} pessoas encontradas' },
+    noMatch: 'Ninguém com esses filtros.',
+  },
   matrix: {
     caption: 'Acessos de cada pessoa por sistema',
     person: 'Pessoa',
@@ -57,8 +70,6 @@ export const messages = {
   packages: {
     title: 'Pacote por cargo',
     pick: 'Escolher cargo',
-    more: '+ {count}',
-    fewer: 'Mostrar menos',
     empty: 'Nenhum cargo cadastrado ainda.',
     emptyPackage: 'Este cargo ainda não tem pacote.',
     edit: 'Editar pacote',

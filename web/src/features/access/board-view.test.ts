@@ -1,10 +1,15 @@
 import { describe, expect, it } from 'vitest'
 import {
+  filterPeople,
   iconFor,
+  isChanging,
+  isFiltering,
   leftoversReasons,
+  noFilter,
   packageDraft,
   packageItems,
   packagePositions,
+  staffedPositions,
   subtitle,
   systemIdFor,
   systemSummaries,
@@ -71,5 +76,32 @@ describe('access board view', () => {
     expect(items).toContainEqual({ systemId: 'github', scope: null })
     expect(items).toContainEqual({ systemId: 'slack', scope: 'canais' })
     expect(items.some((item) => item.systemId === 'google')).toBe(false)
+  })
+
+  it('filters people by name without accents, by position and by access to change', () => {
+    const names = (filter: Parameters<typeof filterPeople>[1]) =>
+      filterPeople(boardExample, filter).map((person) => person.name)
+    expect(names(noFilter)).toHaveLength(boardExample.people.length)
+    expect(names({ ...noFilter, query: ' tomas ' })).toEqual(['Tomás Ribas'])
+    expect(names({ ...noFilter, positionId: 'position-sdr' })).toEqual(['Nina Arruda', 'Lia Fontes'])
+    expect(names({ ...noFilter, changing: true })).toEqual(['Tomás Ribas', 'Nina Arruda', 'Otto Brandão'])
+    expect(names({ query: 'nina', positionId: 'position-eng', changing: false })).toEqual([])
+  })
+
+  it('knows when a filter is on and who has access to change', () => {
+    expect(isFiltering(noFilter)).toBe(false)
+    expect(isFiltering({ ...noFilter, query: '   ' })).toBe(false)
+    expect(isFiltering({ ...noFilter, changing: true })).toBe(true)
+    expect(isChanging(row('p-otto'))).toBe(true)
+    expect(isChanging(row('p-lia'))).toBe(false)
+  })
+
+  it('offers only positions somebody holds, by title', () => {
+    expect(staffedPositions(boardExample).map((position) => position.label)).toEqual([
+      'Dados',
+      'Design',
+      'Engenharia',
+      'SDR',
+    ])
   })
 })

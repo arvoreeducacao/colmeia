@@ -1,4 +1,4 @@
-import { formatCalendarDate, interpolate } from '../../i18n/format.js'
+import { formatCalendarDate, interpolate, normalize } from '../../i18n/format.js'
 import type { AccessBoard, AccessRow } from './api.js'
 import { messages } from './messages.js'
 
@@ -122,4 +122,34 @@ export function packageItems(
   return board.systems
     .filter((system) => draft[system.id]?.checked)
     .map((system) => ({ systemId: system.id, scope: draft[system.id]?.scope.trim() || null }))
+}
+
+export type PeopleFilter = { query: string; positionId: string | null; changing: boolean }
+
+export const noFilter: PeopleFilter = { query: '', positionId: null, changing: false }
+
+export function isFiltering(filter: PeopleFilter): boolean {
+  return filter.query.trim() !== '' || filter.positionId !== null || filter.changing
+}
+
+export function isChanging(row: AccessRow): boolean {
+  return Object.values(row.cells).some((state) => state === 'add' || state === 'remove')
+}
+
+export function filterPeople(board: AccessBoard, filter: PeopleFilter): AccessRow[] {
+  const wanted = normalize(filter.query)
+  return board.people.filter(
+    (row) =>
+      (wanted === '' || normalize(row.name).includes(wanted)) &&
+      (!filter.positionId || row.positionId === filter.positionId) &&
+      (!filter.changing || isChanging(row)),
+  )
+}
+
+export function staffedPositions(board: AccessBoard): { value: string; label: string }[] {
+  const staffed = new Set(board.people.map((row) => row.positionId))
+  return board.positions
+    .filter((position) => staffed.has(position.id))
+    .map((position) => ({ value: position.id, label: position.title }))
+    .sort((a, b) => a.label.localeCompare(b.label, 'pt-BR'))
 }
