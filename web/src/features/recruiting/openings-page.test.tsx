@@ -124,8 +124,37 @@ describe('openings loading', () => {
     expect(html).toContain('<div class="rc-openings-loading" role="status" aria-busy="true">')
     expect(html).toContain('<table class="e-tbl rc-openings" aria-hidden="true">')
     expect(html).toContain('<th scope="col">Funil</th>')
-    expect(html.match(/<tr><td><i class="sk-bone rc-bone-title">/g)).toHaveLength(4)
+    expect(html.match(/<tr><td class="rc-opening-cell"><i class="sk-bone rc-bone-title">/g)).toHaveLength(4)
     expect(html.match(/class="rc-bone-funnel"/g)).toHaveLength(4)
+  })
+
+  it('keeps the header actions of the loaded list, disabled, so nothing moves when the data arrives', () => {
+    const html = renderToStaticMarkup(
+      <MemoryRouter>
+        <OpeningsLoading status="open" onStatusChange={() => {}} />
+      </MemoryRouter>,
+    )
+    expect(html).toContain('e-field e-select rc-select')
+    expect(html).toMatch(/<button(?=[^>]*disabled="")(?=[^>]*class="e-select-trigger)/)
+    expect(html).toContain('Todas as áreas')
+    expect(html).toContain('href="/openings/settings"')
+    expect(html).toMatch(
+      /<button type="button" class="e-btn e-btn-primary e-btn-sm"[^>]*disabled=""[^>]*>.*Nova vaga<\/button>/,
+    )
+  })
+
+  it('draws the four numbers and the table cells with the same structure as the loaded list', () => {
+    const html = renderToStaticMarkup(
+      <MemoryRouter>
+        <OpeningsLoading status="open" onStatusChange={() => {}} />
+      </MemoryRouter>,
+    )
+    expect(html).toContain('<div class="rc-kpis rc-kpis-loading" aria-hidden="true">')
+    expect(
+      html.match(/<span class="rc-kpi-value"><i class="sk-bone rc-kpi-value-bone"><\/i><\/span>/g),
+    ).toHaveLength(4)
+    expect(html.match(/<td data-label="Gestor">/g)).toHaveLength(4)
+    expect(html.match(/<td data-label="Agora">/g)).toHaveLength(4)
   })
 
   it('keeps the previous openings on screen while the next tab loads', () => {

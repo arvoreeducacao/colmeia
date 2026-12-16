@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { Sheet, syncSheet } from './sheet.js'
@@ -63,5 +65,18 @@ describe('Sheet', () => {
     const { dialog, calls } = fakeDialog(false, false)
     syncSheet(dialog, true)
     expect(calls).toEqual(['set open'])
+  })
+})
+
+describe('sheet size', () => {
+  it('takes the height of its content at the right edge, up to the window height', () => {
+    const css = readFileSync(join(import.meta.dirname, 'ui.css'), 'utf8')
+    const start = css.indexOf('\n.e-sheet {')
+    expect(start).toBeGreaterThan(-1)
+    const rule = css.slice(start, css.indexOf('}', start))
+    expect(rule).toContain('inset: 8px 8px auto auto;')
+    expect(rule).toContain('height: auto;')
+    expect(rule).toContain('max-height: calc(100dvh - 16px);')
+    expect(rule).not.toContain('height: 100dvh;')
   })
 })

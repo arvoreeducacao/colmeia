@@ -55,6 +55,12 @@
   min-width: 170px;
 }
 
+@media (pointer: fine) {
+  .e-top-actions .rc-select .e-select-trigger {
+    height: 28px;
+  }
+}
+
 .rc-tabs {
   padding: 0 24px;
 }
@@ -906,6 +912,10 @@
 @media (max-width: 900px) {
   .rc-tabs {
     padding: 0 16px;
+  }
+
+  .e-top-actions .rc-select {
+    flex: 1 1 100%;
   }
 
   .rc-kpis {
@@ -2292,31 +2302,28 @@
   flex-shrink: 0;
 }
 
-.rc-kpis.rc-kpis-loading > div {
-  gap: 4px;
-}
-
 .rc-kpis-loading .rc-kpi-value-bone {
   width: 56px;
   height: 24px;
-  margin: 3px 0;
+  margin: 2px 0 3px;
 }
 
 .rc-kpis-loading .rc-kpi-label-bone {
   width: 60%;
   height: 9px;
-  margin: 5px 0;
+  margin: 3px 0;
 }
 
 .rc-openings-loading .rc-bone-title {
   width: 70%;
   height: 12px;
-  margin: 3px 0 8px;
+  margin-top: 2px;
 }
 
 .rc-openings-loading .rc-bone-meta {
   width: 45%;
-  height: 8px;
+  height: 10px;
+  margin: 11px 0 6px;
 }
 
 .rc-openings-loading .rc-bone-name {
