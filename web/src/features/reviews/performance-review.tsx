@@ -1,6 +1,7 @@
 import { useId, useState } from 'react'
 import { levels, type ReviewContent, type ReviewModel } from '../../../../src/reviews/performance/model.js'
 import { formatCalendarDate, interpolate, plural } from '../../i18n/format.js'
+import { useAutoGrow } from '../../ui/auto-grow.js'
 import { Avatar } from '../../ui/avatar.js'
 import { Button } from '../../ui/button.js'
 import { HelpTip } from '../../ui/help-tip.js'
@@ -63,6 +64,7 @@ function TextArea({
   hideLabel?: boolean
 }) {
   const id = useId()
+  const grow = useAutoGrow(value)
   if (readOnly) {
     return (
       <div className="pf-read">
@@ -77,6 +79,7 @@ function TextArea({
         {label}
       </label>
       <textarea
+        ref={grow}
         id={id}
         className="pf-textarea"
         rows={rows}
