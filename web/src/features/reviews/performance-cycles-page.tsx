@@ -15,6 +15,7 @@ import { type Status, StatusDot } from '../../ui/status-dot.js'
 import {
   type Cycle,
   createCycle,
+  followsAllCycles,
   loadCycle,
   loadCycles,
   loadStarterModel,
@@ -40,8 +41,11 @@ export function groupCycles(cycles: readonly Cycle[]) {
     .filter((group) => group.cycles.length > 0)
 }
 
-export function CycleList({ cycles }: { cycles: readonly Cycle[] }) {
-  if (cycles.length === 0) return <EmptyState icon={Target} title={text.empty.title} text={text.empty.text} />
+export function CycleList({ cycles, leader = false }: { cycles: readonly Cycle[]; leader?: boolean }) {
+  if (cycles.length === 0) {
+    const empty = leader ? text.leaderEmpty : text.empty
+    return <EmptyState icon={Target} title={empty.title} text={empty.text} />
+  }
   return (
     <div className="pf-cycles">
       {groupCycles(cycles).map((group) => (
@@ -83,12 +87,13 @@ export function CycleList({ cycles }: { cycles: readonly Cycle[] }) {
 export function CyclesPage() {
   const session = useSession()
   const resource = useResource(loadCycles)
-  const peopleTeam = session.roles.includes('people_team')
+  const peopleTeam = followsAllCycles(session)
+  const title = peopleTeam ? text.title : text.leaderTitle
   return (
     <>
       <PageHeader
-        title={text.title}
-        meta={<HelpTip label={text.title} text={text.help} side="below" />}
+        title={title}
+        meta={<HelpTip label={title} text={peopleTeam ? text.help : text.leaderHelp} side="below" />}
         actions={
           peopleTeam ? (
             <ButtonLink to="/reviews/cycles/new">
@@ -105,7 +110,7 @@ export function CyclesPage() {
           shape="list"
           error={performanceMessages.failure}
         >
-          {(cycles) => <CycleList cycles={cycles} />}
+          {(cycles) => <CycleList cycles={cycles} leader={!peopleTeam} />}
         </ResourceView>
       </div>
     </>

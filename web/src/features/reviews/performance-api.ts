@@ -147,6 +147,8 @@ const reviewPath = (id: string) => `${performancePath}/${encodeURIComponent(id)}
 const dev = import.meta.env.DEV
 const examples = () => import('./performance-example.js')
 
+export const followsAllCycles = (session: Session) => session.roles.includes('people_team')
+
 export const loadCycles = (signal: AbortSignal) =>
   fetchJsonOr(`${performancePath}/cycles`, z.array(cycleSchema), {
     signal,

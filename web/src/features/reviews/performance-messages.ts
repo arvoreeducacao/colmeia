@@ -29,6 +29,7 @@ export const performanceMessages = {
   },
   cycles: {
     title: 'Desempenho',
+    leaderTitle: 'Avaliações do meu time',
     loading: 'Carregando os ciclos',
     newCycle: 'Novo ciclo',
     help: 'Um ciclo junta a avaliação de todo mundo num período. A IA escreve o rascunho, a liderança revisa e assina, e o time de Gente calibra.',
@@ -39,6 +40,12 @@ export const performanceMessages = {
     empty: {
       title: 'Nenhum ciclo de avaliação',
       text: 'Crie um ciclo para a IA começar os rascunhos quando ele abrir.',
+    },
+    leaderHelp:
+      'Aqui ficam os ciclos em que você avalia alguém do seu time. A IA escreve o rascunho, você revisa e assina, e o time de Gente calibra.',
+    leaderEmpty: {
+      title: 'Nenhuma avaliação do seu time',
+      text: 'Quando um ciclo abrir com alguém do seu time, ele aparece aqui.',
     },
   },
   form: {
@@ -84,6 +91,7 @@ export const performanceMessages = {
   cycle: {
     loading: 'Carregando o ciclo',
     crumb: 'Desempenho',
+    leaderCrumb: 'Avaliações do meu time',
     edit: 'Editar',
     openCycle: 'Abrir o ciclo',
     openConfirm: 'Abrir o ciclo agora?',

@@ -7,6 +7,7 @@ export type NavEntry = {
   to: string
   visible?: (session: Session) => boolean
   useBadge?: () => number | undefined
+  useVisible?: () => boolean
 }
 
 export type Feature = {

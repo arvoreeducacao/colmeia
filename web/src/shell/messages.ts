@@ -39,6 +39,7 @@ export const messages = {
       settings: 'Configurações',
       time_clock: 'Ponto e escritório',
       my_team: 'Meu time',
+      team_reviews: 'Avaliações do meu time',
       my_conversations: 'Minhas conversas',
       my_time_off: 'Férias e folgas',
       my_tracks: 'Trilhas',
