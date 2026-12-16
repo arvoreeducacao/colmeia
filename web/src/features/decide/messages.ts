@@ -25,7 +25,7 @@ export const decideMessages = {
   },
   admission: {
     plan: 'Plano de {title}',
-    planDetail: 'A IA montou os passos. Falta você aprovar.',
+    planDetail: 'A IA montou os passos',
     step: '{step} · {title}',
     startsOn: 'Começa em {date}',
     approve: 'Aprovar o plano',
@@ -52,7 +52,8 @@ export const decideMessages = {
     },
     quietAction: 'Ver a liderança',
     conductTitle: 'Conduta para olhar numa conversa de {date}',
-    conductDetail: 'A IA marcou um trecho. Só quem é de Gente vê.',
+    conductDetail: 'Só quem é de Gente vê.',
+    conductMarked: 'A IA marcou um trecho',
     conductAction: 'Ver o trecho',
   },
   climate: {

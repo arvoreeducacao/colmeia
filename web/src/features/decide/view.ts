@@ -67,8 +67,8 @@ export function present(decision: Decision): DecisionView {
         return {
           icon,
           title: interpolate(t.admission.plan, { title: request.title }),
-          detail: t.admission.planDetail,
-          facts,
+          detail: null,
+          facts: [{ text: t.admission.planDetail, tone: 'ai' }, ...facts],
           to,
           action: t.admission.approve,
         }
@@ -77,8 +77,8 @@ export function present(decision: Decision): DecisionView {
       return {
         icon,
         title: interpolate(t.admission.step, { step: step.definition.name, title: request.title }),
-        detail: deciding ? t.admission.waitingApproval : step.definition.detail,
-        facts,
+        detail: deciding ? null : step.definition.detail,
+        facts: deciding ? [{ text: t.admission.waitingApproval, tone: 'ai' }, ...facts] : facts,
         to,
         action: deciding ? t.admission.decide : t.admission.act,
       }
@@ -90,8 +90,8 @@ export function present(decision: Decision): DecisionView {
       const facts: DecisionFact[] = []
       if (period.current)
         facts.push({ text: interpolate(t.probation.checkpoint, { day: period.current.day }) })
-      if (period.overdue) facts.push({ text: t.probation.overdue, tone: 'warn' })
-      if (period.risk) facts.push({ text: t.probation.risk, tone: 'warn' })
+      if (period.overdue) facts.push({ text: t.probation.overdue, tone: 'risk' })
+      if (period.risk) facts.push({ text: t.probation.risk, tone: 'risk' })
       return {
         icon,
         title: interpolate(t.probation.title, { name, date: dayMonth(period.endsOn) }),
@@ -110,7 +110,7 @@ export function present(decision: Decision): DecisionView {
           icon,
           title: interpolate(t.leadership.conductTitle, { date: dayMonth(decision.conduct.heldAt) }),
           detail: t.leadership.conductDetail,
-          facts: [],
+          facts: [{ text: t.leadership.conductMarked, tone: 'ai' }],
           to: '/leadership',
           action: t.leadership.conductAction,
         }
@@ -147,8 +147,8 @@ export function present(decision: Decision): DecisionView {
     case 'time_off': {
       const { card } = decision
       const facts: DecisionFact[] = [{ text: plural(card.days, t.timeOff.days) }]
-      if (card.check.shortDays.length > 0) facts.push({ text: t.timeOff.short, tone: 'warn' })
-      if (card.cltIssues.length > 0) facts.push({ text: t.timeOff.clt, tone: 'warn' })
+      if (card.check.shortDays.length > 0) facts.push({ text: t.timeOff.short, tone: 'risk' })
+      if (card.cltIssues.length > 0) facts.push({ text: t.timeOff.clt, tone: 'risk' })
       return {
         icon,
         title: interpolate(t.timeOff.title, { name: card.name, kind: t.timeOff.kinds[card.kind] }),

@@ -35,8 +35,8 @@
   align-items: center;
   gap: 8px;
   margin: 0;
-  color: var(--st-warn-ink);
-  font-size: 14px;
+  color: var(--st-risk-ink);
+  font-size: 13px;
 }
 
 .dc-list {
@@ -52,11 +52,31 @@
 
 .dc-row {
   display: grid;
-  grid-template-columns: 40px minmax(0, 1fr) auto;
+  grid-template-columns: 28px minmax(0, 1fr) auto;
   align-items: center;
-  gap: 16px;
-  padding: 18px 20px;
-  animation: dc-enter 320ms var(--ease) both;
+  gap: 14px;
+  padding: 14px 18px;
+  max-height: 160px;
+}
+
+.dc-row.is-leaving {
+  opacity: 0;
+  max-height: 0;
+  padding-block: 0;
+  overflow: hidden;
+  animation: dc-leave 300ms var(--ease-in) both;
+}
+
+@keyframes dc-leave {
+  from {
+    opacity: 1;
+    max-height: 160px;
+  }
+  to {
+    opacity: 0;
+    max-height: 0;
+    padding-block: 0;
+  }
 }
 
 .dc-row + .dc-row {
@@ -67,31 +87,31 @@
 .dc-empty-icon {
   display: grid;
   place-items: center;
-  width: 40px;
-  height: 40px;
-  border-radius: var(--r-control);
+  width: 28px;
+  height: 28px;
+  border-radius: var(--r-tag);
   background: var(--line-2);
   color: var(--ink-2);
-  font-size: 20px;
+  font-size: 16px;
 }
 
 .dc-text {
   display: grid;
-  gap: 4px;
+  gap: 2px;
   min-width: 0;
 }
 
 .dc-title {
   margin: 0;
-  font-size: 16px;
-  font-weight: 600;
+  font-size: 14px;
+  font-weight: 500;
   color: var(--ink);
 }
 
 .dc-detail {
   margin: 0;
   color: var(--muted);
-  font-size: 14px;
+  font-size: 12.5px;
 }
 
 .dc-facts {
@@ -111,11 +131,16 @@
   border-radius: var(--r-tag);
   background: var(--line-2);
   color: var(--ink-2);
-  font-size: 13px;
+  font-size: 12px;
 }
 
-.dc-fact-warn {
-  color: var(--st-warn-ink);
+.dc-fact.is-risk {
+  color: var(--st-risk);
+}
+
+.dc-fact.is-ai {
+  background: var(--ai-wash);
+  color: var(--ai);
 }
 
 .dc-action {
@@ -133,22 +158,16 @@
   margin-bottom: 8px;
 }
 
-@keyframes dc-enter {
-  from {
-    opacity: 0;
-    transform: translateY(4px);
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .dc-row {
+  .dc-row,
+  .dc-row.is-leaving {
     animation: none;
   }
 }
 
 @media (max-width: 720px) {
   .dc-row {
-    grid-template-columns: 40px minmax(0, 1fr);
+    grid-template-columns: 28px minmax(0, 1fr);
   }
 
   .dc-action {

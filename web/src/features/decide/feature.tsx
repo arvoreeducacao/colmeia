@@ -11,5 +11,13 @@ function useDecisionsBadge(): number | undefined {
 export const feature: Feature = {
   id: 'decide',
   routes: [{ path: 'decide', element: <DecidePage /> }],
-  nav: [{ slot: 'decide', to: '/decide', visible: hasPeopleOpsAccess, useBadge: useDecisionsBadge }],
+  nav: [
+    {
+      slot: 'decide',
+      to: '/decide',
+      visible: hasPeopleOpsAccess,
+      useBadge: useDecisionsBadge,
+      strongBadge: true,
+    },
+  ],
 }

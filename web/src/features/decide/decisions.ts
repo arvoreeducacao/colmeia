@@ -25,7 +25,7 @@ export const decisionAreas = [
 ] as const
 export type DecisionArea = (typeof decisionAreas)[number]
 
-export type DecisionFact = { text: string; tone?: 'warn' }
+export type DecisionFact = { text: string; tone?: 'ai' | 'risk' }
 
 export type Decision =
   | { area: 'openings'; id: string; opening: OpeningRow; summary: string }

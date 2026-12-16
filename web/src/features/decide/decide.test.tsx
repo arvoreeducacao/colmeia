@@ -10,7 +10,7 @@ import { exampleReports } from '../listening/example-data.js'
 import { createMockRecruitingClient } from '../recruiting/api/mock.js'
 import { exampleList } from '../reviews/probation-example.js'
 import { boardExample } from '../time/example-data.js'
-import { DecideBox } from './decide-page.js'
+import { DecideBox, nextShown } from './decide-page.js'
 import {
   admissionDecision,
   climateDecisions,
@@ -139,5 +139,20 @@ describe('DecideBox', () => {
 
   it('says which areas could not load', () => {
     expect(box([], ['time_off', 'listening'])).toContain('Não deu para carregar férias e escuta.')
+  })
+})
+
+describe('nextShown', () => {
+  it('marks what arrived as fresh and keeps what left in place while it leaves', () => {
+    const [first, second, third] = examples()
+    if (!first || !second || !third) throw new Error('examples are short')
+    const start = nextShown(null, [first, second])
+    expect(start.map((item) => item.state)).toEqual(['still', 'still'])
+    const next = nextShown(start, [second, third])
+    expect(next.map((item) => [item.decision.id, item.state])).toEqual([
+      [first.id, 'leaving'],
+      [second.id, 'still'],
+      [third.id, 'fresh'],
+    ])
   })
 })
