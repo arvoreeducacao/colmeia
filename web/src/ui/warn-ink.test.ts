@@ -1,0 +1,46 @@
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { describe, expect, it } from 'vitest'
+
+const read = (file: string) => readFileSync(join(import.meta.dirname, file), 'utf8')
+const tokens = read('../styles/colmeia.css')
+
+function luminance(hex: string): number {
+  const [r, g, b] = [1, 3, 5].map((i) => {
+    const c = Number.parseInt(hex.slice(i, i + 2), 16) / 255
+    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
+  })
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b
+}
+
+const contrast = (a: string, b: string) => {
+  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x)
+  return (hi + 0.05) / (lo + 0.05)
+}
+
+const token = (name: string) => tokens.match(new RegExp(`--${name}: (#[0-9a-f]{6});`))?.[1] ?? ''
+
+describe('warning ink and anil wash', () => {
+  it('reads the warning ink at AA for small text on the canvas, the card and the selected row', () => {
+    for (const surface of ['canvas', 'card', 'sel']) {
+      expect(contrast(token('st-warn-ink'), token(surface))).toBeGreaterThanOrEqual(4.5)
+    }
+  })
+
+  it('keeps the anil wash as a token mixed from anil and the card', () => {
+    expect(tokens).toContain('--anil-wash: color-mix(in srgb, var(--anil) 6%, var(--card));')
+  })
+
+  it('leaves no hard-coded warning brown or inline anil wash in admission, tracks, leadership and settings', () => {
+    for (const file of [
+      '../features/admission/admission.css',
+      '../features/learning/learning.css',
+      '../features/leadership/leadership.css',
+      '../features/settings/settings.css',
+    ]) {
+      const css = read(file)
+      expect(css).not.toMatch(/#8a5a00|#9a5300/i)
+      expect(css).not.toContain('color-mix(in srgb, var(--anil) 6%, var(--card))')
+    }
+  })
+})
