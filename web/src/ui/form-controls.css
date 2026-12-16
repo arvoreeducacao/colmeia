@@ -120,7 +120,7 @@
 .e-control:focus-visible,
 .e-date:has(.e-date-input:focus-visible) {
   outline: none;
-  border-color: var(--focus-edge);
+  border-color: var(--focus);
   box-shadow: 0 0 0 3px var(--focus-ring);
 }
 
