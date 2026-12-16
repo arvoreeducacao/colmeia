@@ -112,6 +112,10 @@
   background: var(--st-agent);
 }
 
+.e-dot.person {
+  background: var(--person);
+}
+
 .e-dot.ok {
   background: var(--st-ok);
 }

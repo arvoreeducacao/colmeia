@@ -4,6 +4,7 @@ import { Link } from 'react-router'
 import { useResource } from '../../api/use-resource.js'
 import { formatCalendarDate, interpolate, plural } from '../../i18n/format.js'
 import { useSession } from '../../session/session-context.js'
+import { AiMark, AiTag } from '../../ui/ai.js'
 import { Button, ButtonLink } from '../../ui/button.js'
 import { byNumber, byText, compareText, DataTable, dataColumns } from '../../ui/data-table.js'
 import { EmptyState } from '../../ui/empty-state.js'
@@ -295,6 +296,10 @@ function ConductItem({ alert, onSeen }: { alert: ConductAlert; onSeen: () => voi
           {interpolate(c.heldAt, { date: formatCalendarDate(alert.heldAt.slice(0, 10)) })}
           {alert.atSecond === null ? '' : ` · ${interpolate(c.at, { time: clock(alert.atSecond) })}`}
         </span>
+        <AiTag>
+          <AiMark />
+          {c.marked}
+        </AiTag>
         {state === 'failed' ? (
           <span className="ld-problem" role="alert">
             {c.failed}

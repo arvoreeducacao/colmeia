@@ -90,6 +90,7 @@ export const messages = {
     at: 'no minuto {time}',
     open: 'Abrir a gravação',
     seen: 'Marcar como visto',
+    marked: 'marcado pela IA',
     saving: 'Salvando',
     failed: 'Não deu para marcar. Tente de novo.',
     heldAt: 'conversa de {date}',

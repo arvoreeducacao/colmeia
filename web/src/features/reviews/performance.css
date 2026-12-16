@@ -575,7 +575,7 @@
 
 .pf-cycle {
   display: grid;
-  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.3fr) minmax(0, 1.7fr);
+  grid-template-columns: minmax(0, 1fr) 20.5rem minmax(0, 1.3fr);
   align-items: center;
   gap: 4px 20px;
   padding: 12px 4px;
@@ -602,6 +602,10 @@
 
 .pf-cycle-name b {
   font-weight: 550;
+}
+
+.pf-cycle-period {
+  white-space: nowrap;
 }
 
 .pf-cycle-dates {
@@ -749,6 +753,10 @@
 
   .pf-cycle-dates {
     text-align: left;
+  }
+
+  .pf-cycle-period {
+    white-space: normal;
   }
 
   .pf-model li {

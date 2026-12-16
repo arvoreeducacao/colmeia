@@ -100,15 +100,13 @@ export function ProbationTable({
 export function ProbationPage() {
   const session = useSession()
   const [filter, setFilter] = useState<ListFilter>('open')
-  const load = useCallback(
-    (signal: AbortSignal) => loadProbationList(filter, session)(signal),
-    [filter, session],
-  )
+  const load = useCallback((signal: AbortSignal) => loadProbationList('all', session)(signal), [session])
   const resource = useResource(load)
-  const meta =
+  const openCount =
     resource.status === 'ready'
-      ? plural(resource.data.filter((period) => period.status === 'open').length, text.open)
+      ? resource.data.filter((period) => period.status === 'open').length
       : undefined
+  const meta = openCount === undefined ? undefined : plural(openCount, text.open)
   return (
     <>
       <PageHeader
@@ -126,14 +124,24 @@ export function ProbationPage() {
         <FilterTabs
           label={text.filter.label}
           tabs={[
-            { id: 'open', label: text.filter.open },
-            { id: 'all', label: text.filter.all },
+            { id: 'open', label: text.filter.open, count: openCount },
+            {
+              id: 'all',
+              label: text.filter.all,
+              count: resource.status === 'ready' ? resource.data.length : undefined,
+            },
           ]}
           value={filter}
           onChange={setFilter}
+          countsLoading={resource.status === 'loading'}
         />
         <ResourceView resource={resource} loading={text.loading} shape="table" error={text.failure}>
-          {(periods) => <ProbationTable periods={periods} filter={filter} />}
+          {(periods) => (
+            <ProbationTable
+              periods={filter === 'open' ? periods.filter((period) => period.status === 'open') : periods}
+              filter={filter}
+            />
+          )}
         </ResourceView>
       </div>
     </>
