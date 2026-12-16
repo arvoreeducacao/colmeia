@@ -138,8 +138,10 @@
   background: var(--sel);
 }
 .org-area.org-area-card.is-picked {
-  background: var(--ink-2);
-  border-color: var(--ink-2);
+  background: var(--ink);
+  border-color: var(--ink);
+  outline: 3px solid var(--focus-edge);
+  outline-offset: 2px;
 }
 .org-lead-link {
   position: relative;
