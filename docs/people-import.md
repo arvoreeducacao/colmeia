@@ -23,7 +23,7 @@ One JSON object. Unknown keys are dropped when it is read, so the file can carry
 | `takenAt` | when the export was read |
 | `teams[]` | `id`, `name`, `parentId`, `leader` (`id`, `contactEmail`) |
 | `roleLevels[]` | `id`, `name` |
-| `resignations[]` | `employee`, `date`, `type` (`FIRED`, `LEFT`, `CONTRACT_END`, `COMMON_AGREEMENT`), `lastTeam` |
+| `resignations[]` | `employee`, `date`, `type` (`FIRED`, `LEFT`, `CONTRACT_END`, `COMMON_AGREEMENT`), `reasonType`, `lastTeam` |
 | `employees[]` | `id`, `name`, `socialName`, `contactEmail`, `telephone`, `birthDate`, `address`, `admissionDate`, `resignated`, `workleave` (`startDate`, `endDate`), `position` (`id`, `name`), `positionHistory[]`, `roleLevelHistory[]` (`roleLevel`, `startDate`, `reason`), `teams[]`, `exMembers[]` (`team`, `memberStartDate`, `memberEndDate`), `leaders[]` |
 
 ## What it writes
@@ -33,10 +33,10 @@ One JSON object. Unknown keys are dropped when it is read, so the file can carry
 | `Team` | each team, parents first; `leadId` is the team leader |
 | `Position` | position name and the latest level; `track` is `leadership` when a holder leads a team |
 | `Person` | one per work e-mail. The active record wins over older ones of the same e-mail. `preferredName` is the social name. `status` is `offboarded` with a resignation, `on_leave` inside a leave, otherwise `active`. A person in `candidate_hired` or `onboarding` keeps that status |
-| `PersonField` | `phone`, `birth_date` and `address`, sealed, only for people who did not leave |
+| `PersonField` | `phone`, `birth_date` and `address` for people who did not leave; `exit_type` and `exit_reason` for people who left. All sealed at tier `personal` |
 | `position_changed` | position and level history, one event per date, with the reason |
 | `team_changed` | each move to another team |
-| `offboarded` | the exit date and type. The exit reason is not imported: it is not `general` data |
+| `offboarded` | only the exit date, because every employee reads it. The type and reason stay in the sealed fields |
 
 Salary, documents, diversity and health data are out of scope. The employer and contract type wait for the contract change of `Person` (#90).
 

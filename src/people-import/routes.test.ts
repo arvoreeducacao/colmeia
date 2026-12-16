@@ -54,7 +54,7 @@ describe('people import routes', () => {
       teams: { created: 4, withLead: 2 },
       positions: { created: 3 },
       leaders: 2,
-      fields: 3,
+      fields: 5,
       problems: { rows: 6 },
     })
     expect(report.written).toBeUndefined()
@@ -68,7 +68,7 @@ describe('people import routes', () => {
     const core = new InMemoryCore()
     const api = apiAs(['people_team'], core)
     const first = (await (await send(api, exampleExport(), true)).json()) as ImportReport
-    expect(first.written).toMatchObject({ people: 6, positions: 3, fields: 3 })
+    expect(first.written).toMatchObject({ people: 6, positions: 3, fields: 5 })
     expect(first.written?.eventsAppended).toBe(first.events)
     expect(core.people.size).toBe(6)
     expect([...core.teams.values()].filter((team) => team.leadId)).toHaveLength(2)

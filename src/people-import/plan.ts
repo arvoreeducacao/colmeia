@@ -43,11 +43,11 @@ export type PlanOptions = { today: string; allowedDomains: readonly string[] }
 
 const keepsOwnStatus = new Set<PersonStatus>(['candidate_hired', 'onboarding'])
 
-const exitSummaries: Record<string, string> = {
-  FIRED: 'Desligamento: demissão pela empresa',
-  LEFT: 'Desligamento: pedido de demissão',
-  CONTRACT_END: 'Desligamento: fim de contrato',
-  COMMON_AGREEMENT: 'Desligamento: acordo entre as partes',
+const exitTypes: Record<string, string> = {
+  FIRED: 'Demissão pela empresa',
+  LEFT: 'Pedido de demissão',
+  CONTRACT_END: 'Fim de contrato',
+  COMMON_AGREEMENT: 'Acordo entre as partes',
 }
 
 const emailSchema = z.email()
@@ -265,14 +265,18 @@ export function planTeamGuideImport(
       endDate: status === 'offboarded' ? (resignation?.date ?? null) : null,
     })
 
-    if (status !== 'offboarded') {
-      const personal: [PersonFieldName, string | null][] = [
-        ['phone', employee.telephone],
-        ['birth_date', employee.birthDate],
-        ['address', employee.address],
-      ]
-      for (const [field, value] of personal) if (value) fields.push({ personId: id, field, value })
-    }
+    const sealed: [PersonFieldName, string | null][] =
+      status === 'offboarded'
+        ? [
+            ['exit_type', resignation ? (exitTypes[resignation.type] ?? resignation.type) : null],
+            ['exit_reason', resignation?.reasonType ?? null],
+          ]
+        : [
+            ['phone', employee.telephone],
+            ['birth_date', employee.birthDate],
+            ['address', employee.address],
+          ]
+    for (const [field, value] of sealed) if (value) fields.push({ personId: id, field, value })
   }
 
   const sourceIdOf = new Map(
@@ -408,8 +412,7 @@ function historyOf(employee: TeamGuideEmployee, personId: string, context: Histo
   }
 
   if (context.resignation) {
-    const { date, type } = context.resignation
-    events.push(event('offboarded', date, exitSummaries[type] ?? 'Desligamento'))
+    events.push(event('offboarded', context.resignation.date, 'Desligamento'))
   }
   return events
 }
