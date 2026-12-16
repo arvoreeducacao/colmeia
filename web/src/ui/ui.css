@@ -367,3 +367,56 @@
   font-size: 12.5px;
   color: var(--st-risk);
 }
+
+.e-busy-bar {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 50;
+  height: 2px;
+  overflow: hidden;
+  pointer-events: none;
+  opacity: 0;
+  animation: e-busy-in 0.2s ease 0.15s forwards;
+}
+
+.e-busy-bar::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 100%;
+  background: var(--st-agent);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .e-busy-bar::before {
+    width: 40%;
+    animation: e-busy-slide 1.1s ease-in-out infinite;
+  }
+
+  .e-busy {
+    transition: opacity 0.15s ease;
+  }
+
+  .e-busy[aria-busy="true"] {
+    transition: opacity 0.2s ease 0.15s;
+  }
+}
+
+.e-busy[aria-busy="true"] {
+  opacity: 0.6;
+}
+
+@keyframes e-busy-in {
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes e-busy-slide {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(250%);
+  }
+}

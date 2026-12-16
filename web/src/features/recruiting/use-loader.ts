@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { Resource } from '../../api/use-resource.js'
+import { type Resource, startLoading } from '../../api/use-resource.js'
 
 export type Loader<T> = {
   state: Resource<T>
@@ -14,7 +14,7 @@ export function useLoader<T>(load: () => Promise<T>): Loader<T> {
   const reload = useCallback(() => {
     ticket.current += 1
     const current = ticket.current
-    setState({ status: 'loading' })
+    setState(startLoading)
     load().then(
       (data) => {
         if (ticket.current === current) setState({ status: 'ready', data })

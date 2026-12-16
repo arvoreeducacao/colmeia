@@ -77,6 +77,21 @@ describe('ResourceView', () => {
     )
     expect(html).toBe('<p>ok</p>')
   })
+
+  it('keeps the previous data while the next one loads and shows a quiet busy bar', () => {
+    const html = renderToStaticMarkup(
+      <ResourceView
+        resource={{ status: 'ready', data: 'antes', refreshing: true }}
+        loading="Carregando"
+        shape="table"
+        error={error}
+      >
+        {(data) => <p>{data}</p>}
+      </ResourceView>,
+    )
+    expect(html).toBe('<p>antes</p><span class="e-busy-bar" aria-hidden="true"></span>')
+    expect(html).not.toContain('sk-table')
+  })
 })
 
 describe('loading states across the web', () => {
