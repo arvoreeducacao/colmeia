@@ -52,6 +52,7 @@ export const hourOf = (iso: string) =>
   new Intl.DateTimeFormat('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone }).format(new Date(iso))
 
 export function contactLine(contact: Contact): { text: string; late: boolean } {
+  if (contact.lastAt === null) return { text: messages.leader.noContact, late: contact.late }
   if (contact.late || !contact.inPeriod) {
     if (contact.daysWithout === null) return { text: messages.leader.noContact, late: contact.late }
     return { text: plural(contact.daysWithout, messages.leader.daysWithout), late: contact.late }

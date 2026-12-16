@@ -5,7 +5,7 @@ import { starterRubric } from '../../../../src/conversations/rubric.js'
 import { renderSignedIn } from '../../app/test-render.js'
 import { fixtureSession } from '../../session/fixture-session.js'
 import type { Session } from '../../session/session.js'
-import { publishRubric, SendError, saveRubricDraft } from './api.js'
+import { type Contact, publishRubric, SendError, saveRubricDraft } from './api.js'
 import { ConversationBody, ConversationsTable } from './conversations-page.js'
 import {
   conductAlertsExample,
@@ -229,6 +229,23 @@ describe('leadership', () => {
     expect(publish.calls[0]?.url).toBe('/api/conversations/rubric/publish')
     expect(failure).toBeInstanceOf(SendError)
     expect((failure as SendError).code).toBe('invalid_state')
+  })
+
+  it('says there was no conversation when there never was one, so the cards agree with the count', () => {
+    const silent: Contact = {
+      person: { id: otherLeader, name: 'Bruna Lima', preferredName: null },
+      lastAt: null,
+      channel: null,
+      kind: null,
+      daysWithout: 0,
+      late: false,
+      inPeriod: false,
+    }
+    expect(contactLine(silent)).toEqual({ text: 'sem conversa', late: false })
+    expect(contactLine({ ...silent, daysWithout: 40, late: true })).toEqual({
+      text: 'sem conversa',
+      late: true,
+    })
   })
 
   it('writes the contact, the score, the alerts and the second in plain Portuguese', () => {
