@@ -1,43 +1,22 @@
-import { FlowArrow, Plugs, Plus } from '@phosphor-icons/react'
+import { FlowArrow, Plus } from '@phosphor-icons/react'
 import { type FormEvent, useId, useState } from 'react'
 import { NavLink, useSearchParams } from 'react-router'
-import { useResource } from '../../api/use-resource.js'
-import { interpolate, plural } from '../../i18n/format.js'
+import { plural } from '../../i18n/format.js'
 import { PageHeader } from '../../shell/page-header.js'
 import { Button } from '../../ui/button.js'
 import { ResourceView } from '../../ui/resource-view.js'
 import { Select } from '../../ui/select.js'
-import { StatusDot } from '../../ui/status-dot.js'
 import { useReloadable } from '../time/use-reloadable.js'
 import {
   createTemplate,
-  currentOf,
   type FlowKind,
   flowKindSchema,
-  loadTemplate,
   loadTemplates,
   SendError,
   type TemplateList,
 } from './api.js'
 import { messages } from './messages.js'
 import { TemplateEditor } from './template-editor.js'
-
-export type SettingsTab = 'flows' | 'connections'
-
-function Tabs() {
-  return (
-    <nav className="sg-tabs" aria-label={messages.tabs.label}>
-      <NavLink to="/settings/flows" className={({ isActive }) => (isActive ? 'on' : undefined)}>
-        <FlowArrow aria-hidden="true" />
-        {messages.tabs.flows}
-      </NavLink>
-      <NavLink to="/settings/connections" className={({ isActive }) => (isActive ? 'on' : undefined)}>
-        <Plugs aria-hidden="true" />
-        {messages.tabs.connections}
-      </NavLink>
-    </nav>
-  )
-}
 
 function NewTemplateForm({
   list,
@@ -215,77 +194,17 @@ function FlowTemplates() {
   )
 }
 
-export type BoardLink = { id: string; name: string; kind: FlowKind; board: string | null }
-
-async function loadBoards(signal: AbortSignal): Promise<BoardLink[]> {
-  const list = await loadTemplates(signal)
-  const all = list.kinds.flatMap((group) => group.templates)
-  return Promise.all(
-    all.map(async (summary) => {
-      const template = await loadTemplate(summary.id, signal)
-      return {
-        id: summary.id,
-        name: summary.name,
-        kind: summary.kind,
-        board: currentOf(template)?.definition.board ?? null,
-      }
-    }),
-  )
-}
-
-export function BoardList({ boards }: { boards: readonly BoardLink[] }) {
-  const t = messages.connections
-  if (!boards.some((link) => link.board)) return <p className="e-muted">{t.noneWithBoard}</p>
-  return (
-    <ul className="sg-boards">
-      {boards.map((link) => (
-        <li key={link.id}>
-          <NavLink to={`/settings/flows?template=${encodeURIComponent(link.id)}`}>
-            <b>{link.name}</b>
-            <span className="e-muted">{messages.kinds[link.kind]}</span>
-          </NavLink>
-          <span className="sg-board">
-            <StatusDot status={link.board ? 'ok' : 'idle'} />
-            {link.board ? interpolate(t.boardOf, { board: link.board }) : t.noBoard}
-          </span>
-        </li>
-      ))}
-    </ul>
-  )
-}
-
-function Connections() {
-  const resource = useResource(loadBoards)
-  const t = messages.connections
-  return (
-    <div className="sg-connections">
-      <section className="sg-conn" aria-labelledby="sg-boards">
-        <h2 id="sg-boards">{t.boards}</h2>
-        <p className="e-muted">{t.boardsLead}</p>
-        <ResourceView
-          resource={resource}
-          loading={messages.loading}
-          shape="list"
-          rows={3}
-          error={messages.failure}
-        >
-          {(boards) => <BoardList boards={boards} />}
-        </ResourceView>
-      </section>
-      <section className="sg-conn" aria-labelledby="sg-others">
-        <h2 id="sg-others">{t.others}</h2>
-        <p className="e-muted">{t.othersLead}</p>
-      </section>
-    </div>
-  )
-}
-
-export function SettingsPage({ tab }: { tab: SettingsTab }) {
+export function SettingsPage() {
   return (
     <>
       <PageHeader title={messages.title} />
-      <Tabs />
-      {tab === 'flows' ? <FlowTemplates /> : <Connections />}
+      <nav className="sg-tabs" aria-label={messages.tabs.label}>
+        <NavLink to="/settings/flows" className={({ isActive }) => (isActive ? 'on' : undefined)}>
+          <FlowArrow aria-hidden="true" />
+          {messages.tabs.flows}
+        </NavLink>
+      </nav>
+      <FlowTemplates />
     </>
   )
 }
