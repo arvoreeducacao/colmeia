@@ -1746,7 +1746,7 @@
   gap: 10px;
   padding: 10px 12px;
   border: 1px dashed var(--line);
-  border-radius: 8px;
+  border-radius: var(--r-control);
   color: var(--muted);
 }
 
@@ -1785,7 +1785,7 @@
 
 .rc-bone-textarea {
   height: 121px;
-  border-radius: 8px;
+  border-radius: var(--r-control);
 }
 
 .rc-bone-hint {
@@ -2790,7 +2790,7 @@
   gap: 10px;
   padding: 10px 12px;
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: var(--r-card);
   background: var(--card);
   font-size: 13px;
   line-height: 1.45;
@@ -2799,7 +2799,7 @@
 .rc-notice-icon {
   flex: none;
   font-size: 18px;
-  color: var(--st-agent);
+  color: var(--st-ok);
 }
 
 .rc-notice.warn .rc-notice-icon {
@@ -2852,14 +2852,14 @@
   gap: 12px;
   padding: 12px 14px;
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: var(--r-card);
   background: var(--card);
 }
 
 .rc-mailbox-prompt-icon {
   flex: none;
   font-size: 20px;
-  color: var(--st-agent);
+  color: var(--ink-2);
 }
 
 .rc-mailbox-prompt p {
