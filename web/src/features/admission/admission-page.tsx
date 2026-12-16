@@ -1,0 +1,294 @@
+import {
+  CalendarCheck,
+  CaretRight,
+  Check,
+  ExclamationMark,
+  HourglassMedium,
+  Minus,
+} from '@phosphor-icons/react'
+import { useId } from 'react'
+import { Link, useParams } from 'react-router'
+import { formatCalendarDate, interpolate } from '../../i18n/format.js'
+import { ResourceView } from '../../ui/resource-view.js'
+import { useReloadable } from '../time/use-reloadable.js'
+import {
+  bookedMeetings,
+  type DocumentRow,
+  loadAdmission,
+  loadDocuments,
+  loadRecord,
+  type RecordView,
+  type RequestView,
+  type StepView,
+} from './api.js'
+import { type Directory, loadDirectory, nameOf, titleOf } from './directory.js'
+import { DocumentsPanel } from './documents-panel.js'
+import { messages } from './messages.js'
+import { RecordForm } from './record-form.js'
+import { StepActions } from './step-actions.js'
+import {
+  arrivalTitle,
+  byAction,
+  dayLabel,
+  fullName,
+  groupByDay,
+  localDate,
+  personName,
+  phases,
+  progress,
+  type StepTone,
+  startDateOf,
+  stepWhen,
+  toneOf,
+  weekItems,
+} from './view.js'
+
+const text = messages.page
+
+export type AdmissionData = {
+  view: RequestView
+  record: RecordView | null
+  documents: DocumentRow[] | null
+  directory: Directory
+}
+
+export async function loadAdmissionData(requestId: string, signal: AbortSignal): Promise<AdmissionData> {
+  const [view, record, documents, directory] = await Promise.all([
+    loadAdmission(requestId, signal),
+    loadRecord(requestId, signal),
+    loadDocuments(requestId, signal),
+    loadDirectory(signal),
+  ])
+  return { view, record, documents, directory }
+}
+
+function Crumb({ name }: { name?: string }) {
+  return (
+    <header className="e-top">
+      <nav aria-label={messages.list.title} className="ad-crumb">
+        <Link className="ad-crumb-link" to="/admissions">
+          {text.crumb}
+        </Link>
+        {name ? (
+          <>
+            <CaretRight aria-hidden="true" />
+            <span aria-current="page">{name}</span>
+          </>
+        ) : null}
+      </nav>
+    </header>
+  )
+}
+
+const toneIcons = {
+  done: Check,
+  skipped: Minus,
+  attention: ExclamationMark,
+  agent: HourglassMedium,
+  next: HourglassMedium,
+} as const
+
+function StepCard({
+  requestId,
+  step,
+  onChanged,
+}: {
+  requestId: string
+  step: StepView
+  onChanged: () => void
+}) {
+  const tone: StepTone = toneOf(step)
+  const Icon = toneIcons[tone]
+  const when = stepWhen(step)
+  const note = step.note ?? step.definition.prepares ?? step.definition.detail
+  return (
+    <li className={`ad-step ad-${tone === 'agent' ? 'working' : tone}`}>
+      <span className="ad-step-icon">
+        <Icon aria-hidden="true" weight="bold" />
+      </span>
+      <div className="ad-step-body">
+        <b>{step.definition.name}</b>
+        <span className="e-visually-hidden">: {messages.step.states[tone]}.</span>
+        {note ? <small>{note}</small> : null}
+        <span className="ad-step-meta">
+          {when ? <span>{when}</span> : null}
+          {step.approval && tone !== 'done' && tone !== 'skipped' ? (
+            <span className="ad-step-approval">{messages.step.approvalBy[step.approval]}</span>
+          ) : null}
+        </span>
+        <StepActions requestId={requestId} step={step} onChanged={onChanged} />
+      </div>
+    </li>
+  )
+}
+
+function FirstWeek({ data, startDate }: { data: AdmissionData; startDate: string | null }) {
+  const id = useId()
+  const step = byAction(data.view.steps, 'schedule_meetings')
+  const items = weekItems(step, bookedMeetings(step?.output), startDate)
+  const booked = items.some((item) => item.booked)
+  const planned =
+    step && !booked
+      ? step.dueDate
+        ? interpolate(messages.week.planned, { date: formatCalendarDate(step.dueDate) })
+        : messages.week.plannedNoDate
+      : null
+  return (
+    <aside className="ad-side" aria-labelledby={`${id}-title`}>
+      <div className="ad-side-head">
+        <h2 id={`${id}-title`}>{messages.week.title}</h2>
+        <span className="e-muted">{booked ? messages.week.booked : planned}</span>
+      </div>
+      {items.length === 0 ? <p className="e-muted">{messages.week.empty}</p> : null}
+      {groupByDay(items).map((group) => (
+        <section
+          key={group.date ?? 'unknown'}
+          className="ad-day"
+          aria-label={group.date ? dayLabel(group.date) : undefined}
+        >
+          {group.date ? <h3>{dayLabel(group.date)}</h3> : null}
+          <ul>
+            {group.items.map((item) => {
+              const host =
+                nameOf(data.directory.people, item.hostId) ??
+                (item.with === 'leader' ? messages.week.leader : messages.week.peopleTeam)
+              return (
+                <li key={item.key} className={item.movedFrom ? 'ad-meet ad-moved' : 'ad-meet'}>
+                  <time className="e-num">{item.time}</time>
+                  <div>
+                    <b>{item.title}</b>
+                    <small>
+                      {item.booked ? <CalendarCheck aria-hidden="true" /> : null}
+                      {interpolate(messages.week.host, { name: host })}
+                    </small>
+                    {item.movedFrom ? (
+                      <small className="ad-meet-moved">
+                        <span className="e-dot warn" aria-hidden="true" />
+                        {interpolate(messages.week.moved, { time: item.movedFrom })}
+                      </small>
+                    ) : null}
+                  </div>
+                </li>
+              )
+            })}
+          </ul>
+        </section>
+      ))}
+    </aside>
+  )
+}
+
+export function AdmissionView({
+  data,
+  today,
+  onChanged,
+}: {
+  data: AdmissionData
+  today: string
+  onChanged: () => void
+}) {
+  const { view, record, documents, directory } = data
+  const { request } = view
+  const name = personName(request, record)
+  const startDate = startDateOf(request, record)
+  const count = progress(view.steps)
+  const recordStep = byAction(view.steps, 'draft_record')
+  const documentsStep = byAction(view.steps, 'request_documents')
+  const team = nameOf(directory.teams, record?.record.teamId ?? null)
+  const leader = nameOf(directory.people, record?.record.leaderId ?? null)
+  const position = titleOf(directory, record?.record.positionId ?? null)
+  const subtitle = [
+    position,
+    team ? interpolate(messages.record.summary.team, { name: team }) : null,
+    leader ? interpolate(messages.record.summary.leader, { name: leader }) : null,
+  ].filter(Boolean)
+  const open = request.status === 'running' || request.status === 'planning'
+  return (
+    <>
+      <Crumb name={fullName(request, record)} />
+      <div className="ad">
+        <section className="ad-main">
+          <div className="ad-who">
+            <div className="ad-who-text">
+              <h1 className="e-h1">{arrivalTitle(name, startDate, today)}</h1>
+              <p className="ad-who-meta">
+                <span className="ad-agent">
+                  <span className="ad-swarm" aria-hidden="true">
+                    <i />
+                    <i />
+                    <i />
+                  </span>
+                  {text.agent}
+                </span>
+                {subtitle.length ? <span>{subtitle.join(' · ')}</span> : null}
+                {view.template ? (
+                  <span>{interpolate(text.template, { name: view.template.name })}</span>
+                ) : null}
+              </p>
+            </div>
+            <p className="ad-count">
+              <b>{interpolate(text.progress, count)}</b>
+              <span>
+                {startDate
+                  ? interpolate(text.progressFor, { date: formatCalendarDate(startDate) })
+                  : text.progressNoDate}
+              </span>
+            </p>
+          </div>
+          {open ? null : (
+            <p className="ad-closed" role="status">
+              {interpolate(text.closed, { status: messages.requestStatus[request.status] })}
+            </p>
+          )}
+          {recordStep && record?.editable ? (
+            <RecordForm
+              key={JSON.stringify(record.record)}
+              requestId={request.id}
+              record={record}
+              directory={directory}
+              onSaved={onChanged}
+            />
+          ) : null}
+          {phases(view.steps).map((group) => (
+            <section key={group.phase} className="ad-group" aria-labelledby={`ad-phase-${group.phase}`}>
+              <h2 id={`ad-phase-${group.phase}`} className="ad-phase">
+                {messages.phases[group.phase]}
+              </h2>
+              <ul className="ad-steps">
+                {group.steps.map((step) => (
+                  <StepCard key={step.key} requestId={request.id} step={step} onChanged={onChanged} />
+                ))}
+              </ul>
+            </section>
+          ))}
+          {documents && documentsStep ? (
+            <DocumentsPanel
+              requestId={request.id}
+              documents={documents}
+              canMakeLink={open && request.status === 'running'}
+            />
+          ) : null}
+        </section>
+        <FirstWeek data={data} startDate={startDate} />
+      </div>
+    </>
+  )
+}
+
+export function AdmissionPage() {
+  const { requestId = '' } = useParams()
+  const { resource, reload } = useReloadable(() => (signal) => loadAdmissionData(requestId, signal))
+  if (resource.status === 'ready') {
+    return <AdmissionView data={resource.data} today={localDate(new Date())} onChanged={reload} />
+  }
+  return (
+    <>
+      <Crumb />
+      <div className="e-body">
+        <ResourceView resource={resource} loading={text.loading} shape="person" error={text.failure}>
+          {() => null}
+        </ResourceView>
+      </div>
+    </>
+  )
+}
