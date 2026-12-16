@@ -8,7 +8,15 @@ import {
   type WorkspaceFile,
 } from './api.js'
 import { CodingTerminal } from './coding-terminal.js'
-import { budgetUsed, codingFailures, deadline, fileSize, remaining } from './copy.js'
+import {
+  budgetUsed,
+  challengeCount,
+  codingFailures,
+  deadline,
+  fileSize,
+  remaining,
+  setPlace,
+} from './copy.js'
 
 type Load =
   { state: 'loading' } | { state: 'gone' } | { state: 'error' } | { state: 'ready'; overview: CodingOverview }
@@ -56,10 +64,18 @@ function Intro({
       <Brief text={overview.challenge.brief} />
       <h3>Como funciona</h3>
       <ul className="c-rules">
-        <li>
-          Você terá {overview.challenge.durationMinutes} minutos, contados a partir do momento em que o
-          ambiente abrir. Faça num computador, com tempo livre.
-        </li>
+        {overview.set.total > 1 ? (
+          <li>
+            São {challengeCount(overview.set.total)} em sequência ({overview.set.titles.join(', ')}), com{' '}
+            {overview.set.minutes} minutos para todos, contados a partir do momento em que o ambiente abrir.
+            Ao entregar um, o próximo abre. Faça num computador, com tempo livre.
+          </li>
+        ) : (
+          <li>
+            Você terá {overview.challenge.durationMinutes} minutos, contados a partir do momento em que o
+            ambiente abrir. Faça num computador, com tempo livre.
+          </li>
+        )}
         <li>
           Você recebe um ambiente só seu, com terminal, editor de arquivos e o Claude Code (digite{' '}
           <code>claude</code> no terminal). Usar a IA é esperado: avaliamos o resultado e como você conduz o
@@ -287,7 +303,11 @@ function Workspace({
     <div className="c-work">
       <header className="c-work-head">
         <div>
-          <p className="c-eyebrow">{overview.openingTitle}</p>
+          <p className="c-eyebrow">
+            {overview.set.total > 1
+              ? `${overview.openingTitle} · ${setPlace(overview.set.position, overview.set.total)}`
+              : overview.openingTitle}
+          </p>
           <h1>{overview.challenge.title}</h1>
         </div>
         <div className="c-work-meta">
@@ -340,7 +360,9 @@ function Workspace({
       </header>
       {confirming ? (
         <p className="c-note" role="status">
-          Depois de entregar, o ambiente fecha e não dá para mudar mais nada. Salve os arquivos abertos antes.
+          {overview.set.position + 1 < overview.set.total
+            ? `Depois de entregar, este desafio fecha e não dá para voltar a ele. O próximo, ${overview.set.titles[overview.set.position + 1]}, abre em seguida. Salve os arquivos abertos antes.`
+            : 'Depois de entregar, o ambiente fecha e não dá para mudar mais nada. Salve os arquivos abertos antes.'}
         </p>
       ) : null}
       {failure ? (
@@ -431,9 +453,7 @@ export function CodingPage({ token }: { token: string }) {
       <header className="c-head">
         <p className="c-eyebrow">{overview.openingTitle}</p>
         <h1>Oi, {overview.firstName}! Esta é a entrevista de código.</h1>
-        {overview.finished || status === 'grading' ? null : (
-          <p className="c-muted">Comece até {deadline(overview.expiresAt)}.</p>
-        )}
+        {overview.canStart ? <p className="c-muted">Comece até {deadline(overview.expiresAt)}.</p> : null}
       </header>
       {overview.finished || status === 'done' ? (
         <section className="c-card">
@@ -451,9 +471,15 @@ export function CodingPage({ token }: { token: string }) {
         </section>
       ) : status === 'starting' ? (
         <section className="c-card">
-          <h2>Preparando o seu ambiente</h2>
+          <h2>
+            {overview.set.position > 0
+              ? `Abrindo o ${setPlace(overview.set.position, overview.set.total).toLowerCase()}: ${overview.challenge.title}`
+              : 'Preparando o seu ambiente'}
+          </h2>
           <p className="c-muted" aria-live="polite" aria-busy="true">
-            Isso leva até dois minutos. O seu tempo só começa a contar de verdade quando o ambiente abrir.
+            {overview.set.position > 0
+              ? 'Recebemos a entrega anterior. Isso leva até dois minutos, e o seu tempo fica parado até o ambiente abrir.'
+              : 'Isso leva até dois minutos. O seu tempo só começa a contar de verdade quando o ambiente abrir.'}
           </p>
         </section>
       ) : overview.canStart ? (

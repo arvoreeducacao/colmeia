@@ -38,6 +38,7 @@ export type CodingSession = {
   finishedAt: string | null
   aiCutAt: string | null
   extraMinutes: number
+  position: number
   decision: CodingDecision | null
   decidedBy: string | null
   decidedAt: string | null
@@ -126,6 +127,7 @@ type SessionRow = {
   finished_at: Date | null
   ai_cut_at: Date | null
   extra_minutes: number
+  position: number
   decision: CodingDecision | null
   decided_by: string | null
   decided_at: Date | null
@@ -177,6 +179,7 @@ function sessionFromRow(row: SessionRow): CodingSession {
     finishedAt: iso(row.finished_at),
     aiCutAt: iso(row.ai_cut_at),
     extraMinutes: row.extra_minutes,
+    position: row.position,
     decision: row.decision,
     decidedBy: row.decided_by,
     decidedAt: iso(row.decided_at),
@@ -342,12 +345,14 @@ export class CodingStore {
     budgetUsd: number
     startedAt: Date
     deadlineAt: Date
+    position?: number
+    extraMinutes?: number
   }): Promise<CodingSession | undefined> {
     const id = randomUUID()
     const { rowCount } = await this.pool.query(
       `INSERT INTO recruiting_coding_sessions
-        (id, trial_id, challenge_id, status, gateway_key_hash, budget_usd, started_at, deadline_at)
-       VALUES ($1, $2, $3, 'starting', $4, $5, $6, $7)
+        (id, trial_id, challenge_id, status, gateway_key_hash, budget_usd, started_at, deadline_at, position, extra_minutes)
+       VALUES ($1, $2, $3, 'starting', $4, $5, $6, $7, $8, $9)
        ON CONFLICT DO NOTHING`,
       [
         id,
@@ -357,6 +362,8 @@ export class CodingStore {
         input.budgetUsd,
         input.startedAt,
         input.deadlineAt,
+        input.position ?? 0,
+        input.extraMinutes ?? 0,
       ],
     )
     if (!rowCount) return undefined
@@ -377,7 +384,7 @@ export class CodingStore {
 
   async sessionsOfTrial(trialId: string): Promise<CodingSession[]> {
     const { rows } = await this.pool.query<SessionRow>(
-      `${SESSION_SELECT} WHERE s.trial_id = $1 ORDER BY s.started_at, s.id`,
+      `${SESSION_SELECT} WHERE s.trial_id = $1 ORDER BY s.started_at, s.position, s.id`,
       [trialId],
     )
     return rows.map(sessionFromRow)

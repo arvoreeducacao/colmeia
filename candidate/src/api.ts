@@ -135,6 +135,7 @@ export type CodingOverview = {
   expiresAt: string
   consented: boolean
   challenge: { title: string; brief: string; durationMinutes: number }
+  set: { position: number; total: number; minutes: number; titles: string[] }
   attempt: CodingAttempt | null
   canStart: boolean
   finished: boolean
