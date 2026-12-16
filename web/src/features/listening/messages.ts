@@ -66,6 +66,7 @@ export const listeningMessages = {
   report: {
     crumb: 'Canal de escuta',
     title: 'Relato {protocol}',
+    untitled: 'Relato',
     loading: 'Carregando o relato',
     failure: {
       title: 'Não conseguimos carregar o relato.',

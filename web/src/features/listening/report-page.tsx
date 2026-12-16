@@ -339,7 +339,7 @@ export function ReportPage() {
   const [saved, setSaved] = useState<ReportDetail | null>(null)
   const report = saved?.id === reportId ? saved : resource.status === 'ready' ? resource.data : null
   const status = resource.status === 'error' ? errorStatus(resource.error) : null
-  const title = report ? interpolate(text.title, { protocol: report.protocol }) : text.crumb
+  const title = report ? interpolate(text.title, { protocol: report.protocol }) : text.untitled
   return (
     <>
       <TopBar title={title} />
