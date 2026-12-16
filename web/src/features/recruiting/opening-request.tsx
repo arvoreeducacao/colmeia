@@ -3,6 +3,7 @@ import { type FormEvent, useEffect, useId, useRef, useState } from 'react'
 import { ApiError } from '../../api/fetch-json.js'
 import { interpolate, plural } from '../../i18n/format.js'
 import { Button, ButtonLink } from '../../ui/button.js'
+import { Sheet } from '../../ui/sheet.js'
 import { openingRequestMaxLength, openingRequestMinLength, type RequestedOpening } from './api/schemas.js'
 import { messages } from './messages.js'
 import { useRecruiting } from './recruiting-context.js'
@@ -41,9 +42,9 @@ export function RequestSent({ opening, onClose }: { opening: RequestedOpening; o
   }, [])
   return (
     <div className="rc-request-body">
-      <h2 ref={heading} className="rc-request-title" tabIndex={-1}>
+      <h3 ref={heading} className="rc-request-title" tabIndex={-1}>
         {text.sent.title}
-      </h2>
+      </h3>
       <p className="rc-request-line">{sentLine(opening)}</p>
       <div className="rc-request-actions">
         <ButtonLink to={`/openings/${opening.id}`} variant="primary" size="sm">
@@ -58,17 +59,8 @@ export function RequestSent({ opening, onClose }: { opening: RequestedOpening; o
   )
 }
 
-export function OpeningRequestBox({
-  id,
-  onClose,
-  onSent,
-}: {
-  id: string
-  onClose: () => void
-  onSent: () => void
-}) {
+export function OpeningRequestForm({ onClose, onSent }: { onClose: () => void; onSent: () => void }) {
   const { client } = useRecruiting()
-  const titleId = useId()
   const inputId = useId()
   const hintId = useId()
   const input = useRef<HTMLTextAreaElement>(null)
@@ -94,57 +86,60 @@ export function OpeningRequestBox({
     )
   }
 
-  if (state.kind === 'sent') {
-    return (
-      <section id={id} className="rc-request" aria-label={text.sent.title}>
-        <RequestSent opening={state.opening} onClose={onClose} />
-      </section>
-    )
-  }
+  if (state.kind === 'sent') return <RequestSent opening={state.opening} onClose={onClose} />
 
   return (
-    <section id={id} className="rc-request" aria-labelledby={titleId}>
-      <form className="rc-request-body" onSubmit={submit}>
-        <h2 id={titleId} className="rc-request-title">
-          {text.title}
-        </h2>
-        <label htmlFor={inputId} className="rc-request-label">
-          {text.label}
-        </label>
-        <textarea
-          ref={input}
-          id={inputId}
-          className="rc-textarea"
-          rows={4}
-          maxLength={openingRequestMaxLength}
-          placeholder={text.placeholder}
-          aria-describedby={hintId}
-          value={value}
-          onChange={(event) => {
-            setValue(event.target.value)
-            if (!sending) setState({ kind: 'idle' })
-          }}
-        />
-        <p id={hintId} className="rc-box-note">
-          {text.hint}
+    <form className="rc-request-body" onSubmit={submit}>
+      <label htmlFor={inputId} className="rc-request-label">
+        {text.label}
+      </label>
+      <textarea
+        ref={input}
+        id={inputId}
+        className="rc-textarea"
+        rows={4}
+        maxLength={openingRequestMaxLength}
+        placeholder={text.placeholder}
+        aria-describedby={hintId}
+        value={value}
+        onChange={(event) => {
+          setValue(event.target.value)
+          if (!sending) setState({ kind: 'idle' })
+        }}
+      />
+      <p id={hintId} className="rc-box-note">
+        {text.hint}
+      </p>
+      <div className="rc-request-actions">
+        <Button type="submit" variant="primary" size="sm" disabled={!ready || sending}>
+          {text.send}
+        </Button>
+        <Button size="sm" variant="quiet" disabled={sending} onClick={onClose}>
+          {text.cancel}
+        </Button>
+        <p
+          className={state.kind === 'failed' ? 'rc-error rc-request-status' : 'rc-box-note rc-request-status'}
+          role="status"
+        >
+          {state.kind === 'failed' ? text.failed[state.reason] : sending ? text.sending : ''}
         </p>
-        <div className="rc-request-actions">
-          <Button type="submit" variant="primary" size="sm" disabled={!ready || sending}>
-            {text.send}
-          </Button>
-          <Button size="sm" variant="quiet" disabled={sending} onClick={onClose}>
-            {text.cancel}
-          </Button>
-          <p
-            className={
-              state.kind === 'failed' ? 'rc-error rc-request-status' : 'rc-box-note rc-request-status'
-            }
-            role="status"
-          >
-            {state.kind === 'failed' ? text.failed[state.reason] : sending ? text.sending : ''}
-          </p>
-        </div>
-      </form>
-    </section>
+      </div>
+    </form>
+  )
+}
+
+export function OpeningRequestSheet({
+  open,
+  onClose,
+  onSent,
+}: {
+  open: boolean
+  onClose: () => void
+  onSent: () => void
+}) {
+  return (
+    <Sheet open={open} title={text.title} onClose={onClose}>
+      <OpeningRequestForm onClose={onClose} onSent={onSent} />
+    </Sheet>
   )
 }

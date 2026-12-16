@@ -10,13 +10,12 @@ import { EmptyState } from '../../ui/empty-state.js'
 import { FilterTabs } from '../../ui/filter-tabs.js'
 import { BusyBar } from '../../ui/resource-view.js'
 import { Select } from '../../ui/select.js'
-import { Skeleton } from '../../ui/skeleton.js'
 import type { OpeningRow, OpeningStatus, OpeningsList } from './api/schemas.js'
 import { openingStatuses } from './api/schemas.js'
 import { daysLate, formatDueDate, formatNumber, funnelHeights } from './format.js'
 import { SettingsLink } from './guidance.js'
 import { messages } from './messages.js'
-import { OpeningRequestBox } from './opening-request.js'
+import { OpeningRequestSheet } from './opening-request.js'
 import { ExampleDataTag, LoadError, useRecruiting } from './recruiting-context.js'
 import { useLoader } from './use-loader.js'
 
@@ -168,6 +167,73 @@ function StatusTabs({
 }
 
 const kpiSlots = ['open', 'days', 'applications', 'on-time'] as const
+const openingColumns = ['opening', 'manager', 'funnel', 'goal', 'due', 'now'] as const
+const boneRows = ['first', 'second', 'third', 'fourth'] as const
+const funnelBones = [
+  { key: 'sourced', height: 18 },
+  { key: 'screened', height: 13 },
+  { key: 'tested', height: 10 },
+  { key: 'talked', height: 8 },
+  { key: 'hired', height: 4 },
+] as const
+const goalBones = ['first', 'second', 'third'] as const
+
+export function OpeningsTableBones() {
+  return (
+    <div className="rc-openings-loading" role="status" aria-busy="true">
+      <span className="e-visually-hidden">{messages.loading}</span>
+      <table className="e-tbl rc-openings" aria-hidden="true">
+        <thead>
+          <tr>
+            {openingColumns.map((column) => (
+              <th key={column} scope="col">
+                {text.columns[column]}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {boneRows.map((row) => (
+            <tr key={row}>
+              <td>
+                <i className="sk-bone rc-bone-title" />
+                <i className="sk-bone rc-bone-meta" />
+              </td>
+              <td>
+                <span className="rc-person">
+                  <i className="sk-bone sk-round" />
+                  <i className="sk-bone rc-bone-name" />
+                </span>
+              </td>
+              <td>
+                <span className="rc-bone-funnel">
+                  {funnelBones.map((bone) => (
+                    <i key={bone.key} className="sk-bone" style={{ height: `${bone.height}px` }} />
+                  ))}
+                </span>
+                <i className="sk-bone rc-bone-caption" />
+              </td>
+              <td>
+                <i className="sk-bone rc-bone-goal" />
+                <span className="rc-bone-segs">
+                  {goalBones.map((bone) => (
+                    <i key={bone} className="sk-bone" />
+                  ))}
+                </span>
+              </td>
+              <td>
+                <i className="sk-bone rc-bone-due" />
+              </td>
+              <td>
+                <i className="sk-bone rc-bone-now" />
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )
+}
 
 export function OpeningsLoading({
   status,
@@ -189,7 +255,7 @@ export function OpeningsLoading({
         ))}
       </div>
       <div className="e-body">
-        <Skeleton shape="table" label={messages.loading} rows={4} />
+        <OpeningsTableBones />
       </div>
     </>
   )
@@ -215,8 +281,8 @@ export function OpeningsView({
   onRequested?: () => void
 }) {
   const teamSelectId = useId()
-  const requestBoxId = useId()
   const [requesting, setRequesting] = useState(false)
+  const closeRequest = useCallback(() => setRequesting(false), [])
   const teams = teamsOf(list.openings)
   const rows = team ? list.openings.filter((row) => row.team === team) : list.openings
   const { metrics, counts } = list
@@ -243,22 +309,14 @@ export function OpeningsView({
               onChange={(next) => onTeamChange(next || null)}
             />
             <SettingsLink />
-            <Button
-              variant="primary"
-              size="sm"
-              aria-expanded={requesting}
-              aria-controls={requesting ? requestBoxId : undefined}
-              onClick={() => setRequesting((open) => !open)}
-            >
+            <Button variant="primary" size="sm" aria-haspopup="dialog" onClick={() => setRequesting(true)}>
               <Plus aria-hidden="true" />
               {messages.openingRequest.open}
             </Button>
           </>
         }
       />
-      {requesting ? (
-        <OpeningRequestBox id={requestBoxId} onClose={() => setRequesting(false)} onSent={onRequested} />
-      ) : null}
+      <OpeningRequestSheet open={requesting} onClose={closeRequest} onSent={onRequested} />
       <StatusTabs status={status} counts={counts} onChange={onStatusChange} />
       <dl className="rc-kpis">
         <div>

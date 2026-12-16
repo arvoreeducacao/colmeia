@@ -63,6 +63,9 @@ export const messages = {
     endMark: 'fim',
     endBeforeStart: 'O fim vem depois do início.',
   },
+  sheet: {
+    close: 'Fechar',
+  },
   audio: {
     play: 'Tocar',
     pause: 'Pausar',

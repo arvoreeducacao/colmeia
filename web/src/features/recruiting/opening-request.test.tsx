@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { ApiError } from '../../api/fetch-json.js'
 import { createMockRecruitingClient } from './api/mock.js'
 import type { RequestedOpening } from './api/schemas.js'
-import { failureOf, OpeningRequestBox, RequestSent, sentLine } from './opening-request.js'
+import { failureOf, OpeningRequestSheet, RequestSent, sentLine } from './opening-request.js'
 import { RecruitingProvider } from './recruiting-context.js'
 
 const asking: RequestedOpening = {
@@ -29,11 +29,13 @@ describe('opening request box', () => {
   it('asks what the leader needs with a labelled text area and waits for text to send', () => {
     const html = renderToStaticMarkup(
       <RecruitingProvider source={{ client: createMockRecruitingClient(), example: true }}>
-        <OpeningRequestBox id="request" onClose={() => {}} onSent={() => {}} />
+        <OpeningRequestSheet open onClose={() => {}} onSent={() => {}} />
       </RecruitingProvider>,
     )
-    expect(html).toContain('<h2 id=')
-    expect(html).toContain('Pedir uma vaga')
+    expect(html).toMatch(
+      /<dialog class="e-sheet" aria-labelledby="([^"]+)">.*<h2 id="\1" class="e-h2">Pedir uma vaga<\/h2>/,
+    )
+    expect(html).toContain('aria-label="Fechar"')
     expect(html).toMatch(
       /<label for="([^"]+)" class="rc-request-label">Do que você precisa\?<\/label><textarea[^>]*id="\1"/,
     )
@@ -42,6 +44,16 @@ describe('opening request box', () => {
     expect(html).toMatch(
       /<button type="submit" class="e-btn e-btn-primary e-btn-sm" disabled="">Enviar pedido<\/button>/,
     )
+  })
+
+  it('keeps the sheet empty while it is closed', () => {
+    const html = renderToStaticMarkup(
+      <RecruitingProvider source={{ client: createMockRecruitingClient(), example: true }}>
+        <OpeningRequestSheet open={false} onClose={() => {}} onSent={() => {}} />
+      </RecruitingProvider>,
+    )
+    expect(html).not.toContain('Do que você precisa?')
+    expect(html).not.toContain('<textarea')
   })
 
   it('sends the leader to the decision box when the agent has questions', () => {
