@@ -13,7 +13,7 @@ import { type SyncLoop, startSyncLoop } from './sync-loop.js'
 import { createPostgresTimeOffRepository } from './time-off/postgres.js'
 import { InMemoryTimeOffRepository, type TimeOffRepository } from './time-off/repository.js'
 import { createTimeOffRoutes } from './time-off/routes.js'
-import { TimeOffService } from './time-off/service.js'
+import { type TimeOffRequested, TimeOffService } from './time-off/service.js'
 import { importVacations, type VacationImportReport } from './vacation-import/import.js'
 import {
   createPostgresVacationImportStore,
@@ -40,6 +40,7 @@ export type TimeModule = {
   syncOnce(): Promise<ImportReport | undefined>
   importVacationsOnce(): Promise<VacationImportReport | undefined>
   startSync(): SyncLoop | undefined
+  onTimeOffRequested(listener: (request: TimeOffRequested) => Promise<void>): void
 }
 
 function vacationSourceOf(config: TimeConfig, fetcher?: typeof fetch): VacationSource | undefined {
@@ -91,6 +92,7 @@ export function createTimeModule(deps: TimeModuleDeps): TimeModule {
     return report
   }
   const routes = createTimeClockRoutes({ repository, people: deps.people, config: deps.config })
+  const requestedListeners: ((request: TimeOffRequested) => Promise<void>)[] = []
   const timeOff = new TimeOffService({
     repository:
       deps.timeOffRepository ??
@@ -100,12 +102,22 @@ export function createTimeModule(deps: TimeModuleDeps): TimeModule {
     timeline: deps.timeline,
     timeZone: deps.config.timeZone,
     extraDaysOff: deps.config.extraDaysOff,
+    onRequested: async (request) => {
+      for (const listener of requestedListeners) {
+        await listener(request).catch((error: unknown) =>
+          log(`time off requested listener failed: ${errorMessage(error)}`),
+        )
+      }
+    },
   })
   routes.route('/time-off', createTimeOffRoutes(timeOff))
   return {
     routes,
     syncOnce,
     importVacationsOnce,
+    onTimeOffRequested(listener) {
+      requestedListeners.push(listener)
+    },
     startSync: () => {
       const loops: SyncLoop[] = []
       if (source) {
