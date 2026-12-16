@@ -585,6 +585,10 @@ export class FlowEngine {
     return this.deps.requests.steps(requestId)
   }
 
+  ofPerson(kind: FlowKind, personId: string): Promise<FlowRequest[]> {
+    return this.deps.requests.ofPerson(kind, personId)
+  }
+
   async openOfPerson(kind: FlowKind, personId: string): Promise<FlowRequest[]> {
     return (await this.deps.requests.list({ kind, open: true })).filter(
       (request) => request.personId === personId,

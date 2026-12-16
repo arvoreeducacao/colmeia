@@ -26,3 +26,8 @@ export function canRead(viewer: Viewer, subjectId: string, tier: Tier, lines: Re
 export function canReadConversation(viewer: Viewer, participantIds: readonly string[]): boolean {
   return participantIds.includes(viewer.personId)
 }
+
+export function canReadAssessment(viewer: Viewer, subjectId: string, lines: ReportingLines): boolean {
+  if (viewer.personId === subjectId) return false
+  return canRead(viewer, subjectId, 'development', lines)
+}

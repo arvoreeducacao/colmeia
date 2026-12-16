@@ -1,0 +1,72 @@
+import { z } from 'zod'
+import { addDays } from '../../flows/model.js'
+import type { CheckpointRow } from './store.js'
+
+export const DEFAULT_CHECKPOINTS = [45, 90] as const
+export const ASK_DAYS_BEFORE = 10
+export const READ_DAYS_BEFORE = 5
+export const MAX_READ_ATTEMPTS = 3
+export const MAX_ANSWER_LENGTH = 8000
+
+const calendarDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/)
+
+export const startInputSchema = z.object({
+  personId: z.uuid(),
+  startDate: calendarDate.optional(),
+})
+
+export const decisionInputSchema = z.object({
+  decision: z.enum(['continue', 'end']),
+  note: z.string().trim().max(2000).optional(),
+})
+
+export const cancelInputSchema = z.object({ reason: z.string().trim().min(1).max(500) })
+
+export const signals = ['ok', 'watch', 'risk'] as const
+
+export const readingSchema = z.object({
+  rows: z
+    .array(
+      z.object({
+        topic: z.string().min(1).max(80),
+        atHiring: z.string().max(300).nullable(),
+        today: z.string().min(1).max(300),
+        signal: z.enum(signals),
+      }),
+    )
+    .min(1)
+    .max(6),
+  risk: z.boolean(),
+  riskReason: z.string().max(300).nullable(),
+  suggestion: z.string().max(200).nullable(),
+  summary: z.string().min(1).max(800),
+})
+export type Reading = z.infer<typeof readingSchema>
+
+export function daysBetween(from: string, to: string): number {
+  return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000)
+}
+
+export const dueOn = (startDate: string, day: number) => addDays(startDate, day - 1)
+
+export const dayOf = (startDate: string, today: string) => daysBetween(startDate, today) + 1
+
+export function schedule(
+  startDate: string,
+  days: readonly number[],
+  today: string,
+): Pick<CheckpointRow, 'day' | 'askOn' | 'readOn' | 'dueOn' | 'status'>[] {
+  return days.map((day) => {
+    const due = dueOn(startDate, day)
+    const earliest = (date: string) => (date < startDate ? startDate : date)
+    return {
+      day,
+      askOn: earliest(addDays(due, -ASK_DAYS_BEFORE)),
+      readOn: earliest(addDays(due, -READ_DAYS_BEFORE)),
+      dueOn: due,
+      status: due < today ? ('missed' as const) : ('scheduled' as const),
+    }
+  })
+}
+
+export const shortDate = (date: string) => `${Number(date.slice(8, 10))}/${Number(date.slice(5, 7))}`

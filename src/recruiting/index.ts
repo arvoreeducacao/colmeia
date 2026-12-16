@@ -18,6 +18,7 @@ import type { WhatsAppConfig } from './channels/whatsapp.js'
 import { logFailure, RecruitingContext } from './context.js'
 import { ConversationService } from './conversation.js'
 import { FunnelService } from './funnel.js'
+import { createRecruitingEvidence } from './evidence.js'
 import { createRecruitingHires } from './hires.js'
 import { InclusionService } from './inclusion.js'
 import { type MailboxConfig, Mailboxes, unavailableMailboxRoutes } from './mailboxes.js'
@@ -142,6 +143,7 @@ export function createRecruitingModule(deps: RecruitingModuleDeps) {
     ...services,
     store,
     hires: createRecruitingHires({ store, messenger, now: deps.now }),
+    evidence: createRecruitingEvidence({ store, coding: codingStore }),
     onHired(listener: (applicationId: string, hiredBy: string) => Promise<void>) {
       hiredListeners.push(listener)
     },

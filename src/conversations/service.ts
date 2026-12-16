@@ -166,6 +166,16 @@ export type LeaderSummary = {
 
 export type PeriodView = { key: PeriodKey; from: string; to: string; days: number }
 
+export type PersonActivity = {
+  oneOnOnes: number
+  lastOneOnOneAt: string | null
+  feedbacksReceived: number
+}
+
+export type PersonEvidence = PersonActivity & {
+  notes: { heldOn: string; kind: NoteRow['kind']; text: string }[]
+}
+
 type Window = { key: PeriodKey; days: number; from: string; to: string; previousFrom: string }
 
 type Context = {
@@ -967,6 +977,36 @@ export class ConversationsService {
       writtenAt: note.writtenAt,
       updatedAt: note.updatedAt,
       canEdit: note.writtenBy === viewer.personId && viewer.roles.includes('people_team'),
+    }
+  }
+
+  async activityOf(personId: string, from: string): Promise<PersonActivity> {
+    const since = `${from}T00:00:00Z`
+    const until = this.now().toISOString()
+    const [held, feedbacks] = await Promise.all([
+      this.deps.store.withPerson(personId, since, until),
+      this.deps.store.feedbacksReceivedBy(personId, since, until),
+    ])
+    const oneOnOnes = held.filter((row) => row.kind === 'one_on_one' && row.personId === personId)
+    return {
+      oneOnOnes: oneOnOnes.length,
+      lastOneOnOneAt: oneOnOnes[0]?.heldAt ?? null,
+      feedbacksReceived: feedbacks.length,
+    }
+  }
+
+  async evidenceOf(reader: Reader, personId: string, from: string): Promise<PersonEvidence> {
+    const [activity, notes] = await Promise.all([
+      this.activityOf(personId, from),
+      this.deps.store.notesOf(personId, from),
+    ])
+    const texts = await this.deps.vault.read(
+      reader,
+      notes.map((row) => ({ ...this.noteRef(row), sealed: row.content })),
+    )
+    return {
+      ...activity,
+      notes: notes.map((row, index) => ({ heldOn: row.heldOn, kind: row.kind, text: texts[index] ?? '' })),
     }
   }
 
