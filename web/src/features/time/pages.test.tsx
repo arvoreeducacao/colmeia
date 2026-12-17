@@ -121,7 +121,7 @@ describe('time pages', () => {
 
   it('shows the team with the decisions on top and no side panel', () => {
     const html = renderToStaticMarkup(<MyTeam board={boardExample} today="2026-12-17" onDecided={() => {}} />)
-    expect(html).toContain('2 pedidos esperando você')
+    expect(html).toContain('2 pedidos e 1 férias vencendo')
     expect(html).toContain('class="tm-decisions"')
     expect(html).toContain('Aprovar 4 a 10/jan')
     expect(html).not.toContain('tf-side')
@@ -141,7 +141,9 @@ describe('time pages', () => {
     expect(quiet).not.toContain('tm-decisions')
     expect(
       teamStatus({ ...boardExample, pending: boardExample.pending.map((c) => ({ ...c, canDecide: false })) }),
-    ).toBe('2 pedidos do time')
+    ).toBe('2 pedidos do time e 1 férias vencendo')
+    expect(teamStatus({ ...boardExample, pending: [] })).toBe('1 pessoa com férias vencendo')
+    expect(teamStatus({ ...boardExample, balancesDue: [] })).toBe('2 pedidos esperando você')
   })
 
   it('hides the month balance while the time clock is not connected', () => {

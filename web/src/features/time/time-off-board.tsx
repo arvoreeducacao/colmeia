@@ -451,27 +451,29 @@ export function BalancesDue({
   if (due.length === 0) return null
   const rest = due.length - shownDue
   return (
-    <article className="tf-req" aria-labelledby="tf-due-title">
-      <b id="tf-due-title" className="tf-due-title">
-        {plural(due.length, t.due.title)}
-      </b>
-      {due.slice(0, shownDue).map((balance) => (
-        <p key={`${balance.personId}:${balance.deadline}`} className="tf-line">
-          <StatusDot status="warn" />
-          {interpolate(t.due.line, {
-            name: balance.name,
-            days: plural(balance.remainingDays, t.remaining),
-            date: dayMonth(balance.deadline),
-          })}
+    <article className="tf-req tf-due" aria-labelledby="tf-due-title">
+      <div className="tf-due-body">
+        <b id="tf-due-title" className="tf-due-title">
+          {plural(due.length, t.due.title)}
+        </b>
+        <p className="tf-due-people">
+          {due.slice(0, shownDue).map((balance) => (
+            <span key={`${balance.personId}:${balance.deadline}`} className="tf-line">
+              <StatusDot status="warn" />
+              {interpolate(t.due.line, {
+                name: balance.name,
+                days: plural(balance.remainingDays, t.remaining),
+                date: dayMonth(balance.deadline),
+              })}
+            </span>
+          ))}
+          {rest > 0 ? <span className="tf-line tf-due-more">{plural(rest, t.due.more)}</span> : null}
         </p>
-      ))}
-      {rest > 0 ? <p className="tf-line tf-due-more">{plural(rest, t.due.more)}</p> : null}
-      <p className="tf-due-note">{t.due.note}</p>
-      <div className="tf-actions">
-        <Button size="sm" variant={primary ? 'primary' : 'default'} onClick={onShow}>
-          {t.due.action}
-        </Button>
+        <p className="tf-due-note">{t.due.note}</p>
       </div>
+      <Button size="sm" variant={primary ? 'primary' : 'default'} onClick={onShow}>
+        {t.due.action}
+      </Button>
     </article>
   )
 }

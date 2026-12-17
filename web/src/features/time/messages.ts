@@ -202,6 +202,19 @@ export const messages = {
       one: '1 pedido do time',
       other: '{count} pedidos do time',
     },
+    requests: { zero: 'Nenhum pedido', one: '1 pedido', other: '{count} pedidos' },
+    teamRequests: {
+      zero: 'Nenhum pedido do time',
+      one: '1 pedido do time',
+      other: '{count} pedidos do time',
+    },
+    dueShort: { zero: 'nenhuma férias vencendo', one: '1 férias vencendo', other: '{count} férias vencendo' },
+    dueOnly: {
+      zero: 'Ninguém com férias vencendo',
+      one: '1 pessoa com férias vencendo',
+      other: '{count} pessoas com férias vencendo',
+    },
+    requestsAndDue: '{requests} e {due}',
   },
   form: {
     title: 'Pedir férias ou folga',
