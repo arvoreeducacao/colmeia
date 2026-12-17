@@ -1869,8 +1869,7 @@
   }
 
   .lr-proof-body > .e-tabs {
-    flex-wrap: wrap;
-    overflow-x: visible;
+    scrollbar-width: thin;
   }
 
   .lr-proof-table thead {
