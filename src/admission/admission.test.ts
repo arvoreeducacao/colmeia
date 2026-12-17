@@ -270,6 +270,15 @@ describe.skipIf(!testDatabaseUrl)('admission agent', () => {
 
     let steps = await stepsOf(id)
     expect(steps.contract?.status).toBe('waiting')
+    expect(steps.first_week).toMatchObject({ status: 'awaiting_approval', approval: 'people_team' })
+    expect(steps.first_week?.note).toContain('Reuniões prontas para marcar depois da aprovação de Gente')
+    expect(steps.first_week?.note).toContain('- segunda-feira, 1 de fevereiro, 10:00: Boas-vindas com Gente')
+    expect(calendar.events).toEqual([])
+    expect(steps.documents?.status).toBe('pending')
+    expect(
+      (await call(people.peopleTeam, 'POST', `/api/flows/requests/${id}/steps/first_week/approve`)).status,
+    ).toBe(200)
+    steps = await stepsOf(id)
     expect(steps.first_week).toMatchObject({ status: 'done' })
     expect(steps.first_week?.note).toContain('8 reuniões marcadas')
     expect(steps.first_week?.note).toContain(
@@ -372,7 +381,17 @@ describe.skipIf(!testDatabaseUrl)('admission agent', () => {
     ).toBe(200)
 
     steps = await stepsOf(id)
+    expect(steps.welcome?.status).toBe('awaiting_approval')
+    expect(steps.welcome?.note).toContain('Boas-vindas pronta para Gente aprovar')
+    expect(steps.welcome?.note).toContain('- segunda-feira, 1 de fevereiro, 10:00: Boas-vindas com Gente')
+    expect(sent.at(-1)?.subject).not.toBe('Seu primeiro dia')
+    expect(steps.access?.status).toBe('pending')
+    expect(
+      (await call(people.peopleTeam, 'POST', `/api/flows/requests/${id}/steps/welcome/approve`)).status,
+    ).toBe(200)
+    steps = await stepsOf(id)
     expect(steps.welcome?.status).toBe('done')
+    expect(steps.welcome?.note).toBe('Boas-vindas mandada por e-mail.')
     const welcome = sent.at(-1)
     expect(welcome?.subject).toBe('Seu primeiro dia')
     expect(welcome?.body).toContain('segunda-feira, 1 de fevereiro')

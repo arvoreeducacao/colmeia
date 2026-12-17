@@ -62,6 +62,7 @@ const definition = (collects: CollectedDocument[], payroll: boolean): FlowDefini
       day: -7,
       action: 'schedule_meetings',
       prepares: 'As reuniões na agenda de Gente e da liderança, sem conflito',
+      approval: 'people_team',
       meetings: [
         {
           key: 'welcome',
@@ -182,6 +183,7 @@ const definition = (collects: CollectedDocument[], payroll: boolean): FlowDefini
       day: -2,
       action: 'send_welcome',
       prepares: 'Data, como chegar e a agenda da primeira semana',
+      approval: 'people_team',
     }),
     step({
       key: 'access',
