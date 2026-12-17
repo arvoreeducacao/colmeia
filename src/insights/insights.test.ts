@@ -11,6 +11,7 @@ import {
   type IndicatorInput,
   noteDue,
   stageFunnels,
+  teamLevel,
   weekOf,
 } from './model.js'
 import { type InsightSources, InsightsError, InsightsService } from './service.js'
@@ -141,6 +142,28 @@ describe('people indicators', () => {
       admissions: 2,
       exits: 3,
     })
+  })
+
+  it('opens a single company root into its areas', () => {
+    const root = team('Empresa')
+    const sales = team('Vendas', root.id)
+    const tech = team('Tecnologia', root.id)
+    const backend = team('Backend', tech.id)
+    const people = [
+      ...Array.from({ length: 6 }, () => person({ teamId: sales.id })),
+      ...Array.from({ length: 3 }, () => person({ teamId: tech.id })),
+      ...Array.from({ length: 3 }, () => person({ teamId: backend.id })),
+      person({ teamId: sales.id, status: 'offboarded', endDate: '2026-11-20' }),
+      person({ teamId: null, status: 'offboarded', endDate: '2026-11-21' }),
+    ]
+    expect(teamLevel([root, sales, tech, backend]).map((item) => item.name)).toEqual(['Vendas', 'Tecnologia'])
+    const indicators = computeIndicators(input({ teams: [root, sales, tech, backend], people }))
+    expect(indicators.headcount.teams.map((item) => [item.name, item.now])).toEqual([
+      ['Tecnologia', 6],
+      ['Vendas', 6],
+    ])
+    expect(indicators.movement.exits).toBe(2)
+    expect(indicators.movement.teams.find((item) => item.name === 'Vendas')?.exits).toBe(1)
   })
 
   it('hides the exit type split below five exits', () => {
