@@ -22,7 +22,11 @@ import {
 
 export type ScreeningHooks = {
   onPassed?: (loaded: LoadedApplication) => Promise<void>
-  onApplied?: (openingId: string, email: string, applicationId: string) => Promise<void>
+  onApplied?: (
+    openingId: string,
+    applicant: { email: string; name: string; city: string | null; linkedinUrl: string | null },
+    applicationId: string,
+  ) => Promise<void>
 }
 
 const decimal = (value: number) => String(value).replace('.', ',')
@@ -97,7 +101,11 @@ export class ScreeningService {
       { source: input.source },
     )
     await this.hooks
-      .onApplied?.(opening.id, input.email, application.id)
+      .onApplied?.(
+        opening.id,
+        { email: input.email, name: input.name, city: input.city, linkedinUrl: input.linkedinUrl },
+        application.id,
+      )
       .catch(logFailure('applied hook', application.id))
     return application
   }

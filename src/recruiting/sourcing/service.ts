@@ -45,6 +45,10 @@ import {
 
 const DAY = 24 * 60 * 60 * 1000
 
+function sameText(value: string): string {
+  return value.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/\s+/g, ' ').trim()
+}
+
 export type ThreadReader = {
   thread(
     externalId: string,
@@ -710,16 +714,65 @@ export class SourcingService {
     return true
   }
 
-  async claim(openingId: string, email: string, applicationId: string): Promise<void> {
-    const prospect = await this.prospects.claim(openingId, email, applicationId)
-    if (!prospect) return
+  async claim(
+    openingId: string,
+    applicant: { email: string; name: string; city: string | null; linkedinUrl: string | null },
+    applicationId: string,
+  ): Promise<void> {
+    const byEmail = await this.prospects.claim(openingId, applicant.email, applicationId)
+    if (byEmail) return this.sourced(applicationId, byEmail, null)
+    const reachable = await this.prospects.list({
+      openingId,
+      statuses: ['approved', 'contacted', 'interested', 'no_reply'],
+    })
+    const profile = applicant.linkedinUrl ? linkedInProfile(applicant.linkedinUrl) : null
+    const sameProfile = profile
+      ? reachable.find((prospect) => prospect.profileUrl && linkedInProfile(prospect.profileUrl) === profile)
+      : undefined
+    if (sameProfile) {
+      const claimed = await this.prospects.claimById(sameProfile.id, applicationId)
+      if (claimed) return this.sourced(applicationId, claimed, null)
+    }
+    const name = sameText(applicant.name)
+    const city = applicant.city ? sameText(applicant.city) : null
+    const maybe = reachable.find(
+      (prospect) =>
+        city && prospect.city && sameText(prospect.name) === name && sameText(prospect.city) === city,
+    )
+    if (!maybe) return
     await this.ctx.event(
       applicationId,
       null,
+      'maybe_sourced',
+      `Pode ser a mesma pessoa que a IA achou em ${maybe.foundWhere}`,
+      { prospectId: maybe.id },
+    )
+  }
+
+  private async sourced(applicationId: string, prospect: Prospect, actorId: string | null): Promise<void> {
+    await this.ctx.event(
+      applicationId,
+      actorId,
       'sourced',
       `Veio da busca ativa da IA: achada em ${prospect.foundWhere}`,
       { prospectId: prospect.id },
     )
+  }
+
+  async confirmSame(viewer: Viewer, applicationId: string, prospectId: string, same: boolean): Promise<void> {
+    this.ctx.requirePeopleTeam(viewer)
+    const prospect = await this.prospects.get(prospectId)
+    if (!prospect) throw new RecruitingError('not_found', 'person not found')
+    await this.ctx.requireOpening(viewer, prospect.openingId)
+    if (!same) {
+      await this.ctx.event(applicationId, viewer.personId, 'not_sourced', 'Não é a pessoa que a IA achou', {
+        prospectId,
+      })
+      return
+    }
+    const claimed = await this.prospects.claimById(prospectId, applicationId)
+    if (!claimed) throw new RecruitingError('invalid_state', 'this person is already linked')
+    await this.sourced(applicationId, claimed, viewer.personId)
   }
 
   async readReplies(): Promise<number> {

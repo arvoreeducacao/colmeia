@@ -837,14 +837,15 @@ export class RecruitingStore {
 
   async listOpeningEvents(
     openingId: string,
-    filter: { byAgent?: boolean; limit?: number } = {},
+    filter: { byAgent?: boolean; limit?: number; types?: string[] } = {},
   ): Promise<ApplicationEvent[]> {
     const { rows } = await this.pool.query<EventRow>(
       `SELECT e.* FROM recruiting_application_events e
        JOIN recruiting_applications a ON a.id = e.application_id
        WHERE a.opening_id = $1 AND ($2::boolean IS NULL OR (e.actor_id IS NULL) = $2)
+         AND ($4::text[] IS NULL OR e.type = ANY($4::text[]))
        ORDER BY e.occurred_at DESC, e.id DESC LIMIT $3`,
-      [openingId, filter.byAgent ?? null, filter.limit ?? 30],
+      [openingId, filter.byAgent ?? null, filter.limit ?? 30, filter.types ?? null],
     )
     return rows.map(eventFromRow)
   }
