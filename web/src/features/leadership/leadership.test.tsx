@@ -16,7 +16,7 @@ import {
   mineExample,
 } from './example-data.js'
 import { feature } from './feature.js'
-import { LeaderBody } from './leader-page.js'
+import { LeaderBody, LeaderLoading } from './leader-page.js'
 import { ConductAlerts, filterLeaders, LeadersKpis, LeadersTable, teamsOfLeaders } from './leaders-page.js'
 import { addCriterion, changeCriterion, keyFor, removeCriterion, rubricProblems } from './rubric-edit.js'
 import { RubricEditor, rubricStatus } from './rubric-page.js'
@@ -116,6 +116,15 @@ describe('leadership', () => {
     expect(html).not.toContain('Feedbacks que você deu')
     expect(html).not.toContain('<q>')
     expect(html).not.toContain('<table')
+  })
+
+  it('loads the leader page in its own shape: who leads, the contacts, the meetings and the feedbacks', () => {
+    const html = renderToStaticMarkup(<LeaderLoading />)
+    expect(html).toMatch(/role="status"[^>]*><span class="e-visually-hidden">Carregando a liderança<\/span>/)
+    expect(html).toContain('<div class="ld-loading-bones" aria-hidden="true">')
+    expect(html.match(/class="ld-contact"/g)).toHaveLength(4)
+    expect(html.match(/class="ld-bone-row"/g)).toHaveLength(3)
+    expect(html.match(/class="e-card ld-feedback ld-bone-lines"/g)).toHaveLength(2)
   })
 
   it('shows the leader their own meetings on the rubric and the feedbacks they gave', () => {
