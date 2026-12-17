@@ -193,7 +193,7 @@
 }
 
 .lr-step-email .lr-step-blocked {
-  color: var(--st-risk);
+  color: var(--st-risk-ink);
 }
 
 .e-body.lr-mine-body {

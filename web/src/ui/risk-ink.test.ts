@@ -40,6 +40,25 @@ describe('risk ink', () => {
     expect(rule('ui.css', '.e-audio-error')).toContain('color: var(--st-risk-ink);')
   })
 
+  it('leaves no hard-coded error red in pages, settings, reviews and time off', () => {
+    for (const file of [
+      '../features/careers/pages-editor.css',
+      '../features/settings/settings.css',
+      '../features/reviews/reviews.css',
+      '../features/time/time.css',
+    ]) {
+      expect(read(file)).not.toMatch(/#a5301f/i)
+    }
+  })
+
+  it('writes small error text in risk ink, not in the lighter risk dot colour', () => {
+    expect(rule('../features/recruiting/recruiting.css', '.rc-error')).toContain('color: var(--st-risk-ink);')
+    expect(rule('../features/leadership/leadership.css', '.ld-problem')).toContain(
+      'color: var(--st-risk-ink);',
+    )
+    expect(rule('../features/careers/careers.css', '.cp-form-error')).toContain('color: var(--st-risk-ink);')
+  })
+
   it('leaves no hard-coded error red in the shared controls', () => {
     for (const file of ['form-controls.css', 'ui.css']) {
       expect(read(file)).not.toMatch(/#a5301f|#b23a2b/i)

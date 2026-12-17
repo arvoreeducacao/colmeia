@@ -280,7 +280,7 @@
 }
 
 .pb-late {
-  color: #a5301f;
+  color: var(--st-risk-ink);
   font-weight: 550;
 }
 

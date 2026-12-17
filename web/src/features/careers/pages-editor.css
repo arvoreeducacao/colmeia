@@ -279,7 +279,7 @@
 
 .pg-error {
   margin: 8px 0 0;
-  color: #a5301f;
+  color: var(--st-risk-ink);
 }
 
 .pg-editor .pg-error {

@@ -21,8 +21,8 @@
 }
 
 .e-btn:hover:not(:disabled) {
-  background: #fafaf8;
-  border-color: #d9d9d4;
+  background: var(--hover);
+  border-color: var(--line-hover);
 }
 
 .e-btn:active:not(:disabled) {

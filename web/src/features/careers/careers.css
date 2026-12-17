@@ -503,7 +503,7 @@
 .cp-form-error {
   margin: 0;
   font-size: 13px;
-  color: var(--st-risk);
+  color: var(--st-risk-ink);
 }
 
 .cp-consent {

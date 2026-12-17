@@ -20,15 +20,34 @@ const contrast = (a: string, b: string) => {
 
 const token = (name: string) => tokens.match(new RegExp(`--${name}: (#[0-9a-f]{6});`))?.[1] ?? ''
 
-describe('warning ink and anil wash', () => {
+describe('warning ink, AI wash and hover', () => {
   it('reads the warning ink at AA for small text on the canvas, the card and the selected row', () => {
     for (const surface of ['canvas', 'card', 'sel']) {
       expect(contrast(token('st-warn-ink'), token(surface))).toBeGreaterThanOrEqual(4.5)
     }
   })
 
-  it('keeps the anil wash as a token mixed from anil and the card', () => {
-    expect(tokens).toContain('--anil-wash: color-mix(in srgb, var(--anil) 6%, var(--card));')
+  it('washes AI work with the AI wash, with no second anil wash token', () => {
+    expect(tokens).not.toContain('--anil-wash')
+    expect(read('../features/settings/settings.css')).toContain('background: var(--ai-wash);')
+  })
+
+  it('marks the approval of people in graphite and the unsaved note in warning ink', () => {
+    const css = read('../features/settings/settings.css')
+    expect(css).not.toMatch(/#8a5d0b/i)
+    expect(css.slice(css.indexOf('\n.st-approval {'))).toMatch(/^[^}]*color: var\(--person\);/)
+    const admission = read('../features/admission/admission.css')
+    expect(admission.slice(admission.indexOf('\n.ad-step-approval {'))).toMatch(
+      /^[^}]*color: var\(--person\);/,
+    )
+  })
+
+  it('draws hover from the hover tokens, with no hard-coded grey in the shared controls', () => {
+    expect(tokens).toContain('--hover: color-mix(in srgb, var(--canvas) 45%, var(--card));')
+    expect(tokens).toContain('--line-hover: color-mix(in srgb, var(--line) 78%, var(--faint));')
+    for (const file of ['ui.css', 'form-controls.css']) {
+      expect(read(file)).not.toMatch(/#fafaf8|#d9d9d4|#d3d3ce|border-radius: 7px/i)
+    }
   })
 
   it('leaves no hard-coded warning brown or inline anil wash in admission, tracks, leadership and settings', () => {
