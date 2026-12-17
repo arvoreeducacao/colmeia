@@ -447,6 +447,10 @@
   overflow-wrap: anywhere;
 }
 
+.pe-step-lesson .lr-kind {
+  background: var(--card);
+}
+
 .pe-step .e-input {
   max-width: 520px;
 }
