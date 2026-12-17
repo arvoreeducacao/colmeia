@@ -33,6 +33,7 @@ import type {
   OpeningStage,
   OutreachDraft,
   Prospect,
+  SendRoom,
   StageActor,
 } from './api/schemas.js'
 import { AskAgent } from './ask-agent.js'
@@ -52,6 +53,7 @@ const sendDelayMs = 10_000
 
 export type OutreachHandlers = {
   load: () => Promise<Prospect[]>
+  room: () => Promise<SendRoom>
   edit: (prospectId: string, draft: OutreachDraft) => Promise<Prospect>
   discard: (prospectId: string) => void
   contacted: (prospectId: string) => Promise<Prospect>
@@ -230,19 +232,21 @@ function OutreachStep({
   onBack: () => void
 }) {
   const [state, setState] = useState<
-    { status: 'loading' } | { status: 'failed' } | { status: 'ready'; prospects: Prospect[] }
+    | { status: 'loading' }
+    | { status: 'failed' }
+    | { status: 'ready'; prospects: Prospect[]; room: SendRoom | null }
   >({ status: 'loading' })
-  const load = handlers.load
+  const { load, room } = handlers
   useEffect(() => {
     let live = true
-    load().then(
-      (prospects) => live && setState({ status: 'ready', prospects }),
+    Promise.all([load(), room().catch(() => null)]).then(
+      ([prospects, today]) => live && setState({ status: 'ready', prospects, room: today }),
       () => live && setState({ status: 'failed' }),
     )
     return () => {
       live = false
     }
-  }, [load])
+  }, [load, room])
   if (state.status !== 'ready') {
     return (
       <article className="rc-decision" aria-busy={state.status === 'loading'}>
@@ -261,6 +265,7 @@ function OutreachStep({
   return (
     <OutreachReview
       prospects={state.prospects}
+      room={state.room}
       busy={busy}
       onEdit={handlers.edit}
       onDiscard={handlers.discard}
@@ -860,6 +865,7 @@ export function OpeningPage() {
   const prospectActions = useMemo(
     () => ({
       load: () => client.listProspects(openingId),
+      room: () => client.sendRoom(openingId),
       edit: (prospectId: string, draft: OutreachDraft) => client.editOutreach(prospectId, draft),
       discard: (prospectId: string) => {
         client.discardProspect(prospectId).catch(() => {})

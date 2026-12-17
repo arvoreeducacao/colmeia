@@ -26,20 +26,21 @@ import { type MailboxConfig, Mailboxes, unavailableMailboxRoutes } from './mailb
 import { OpeningsService } from './openings.js'
 import { createRecruitingOpeningsSource } from './openings-source.js'
 import { type Calendar, type CandidateMessenger, type TrialProvider, TrialUnavailableError } from './ports.js'
-import { OpeningRequests } from './requests.js'
-import { ScreeningService } from './screening.js'
-import type { RecruitingServices } from './services.js'
-import { OpeningSetupService } from './setup.js'
-import { createOpeningSlackHandler } from './slack.js'
-import { createOptOutRoutes, createSourcingRoutes } from './sourcing/api.js'
-import { type SourcingConfig, SourcingService } from './sourcing/service.js'
-import { ProspectStore } from './sourcing/store.js'
 import { createInterviewRecordingRoutes } from './recorder/api.js'
 import type { MeetingRecorder } from './recorder/client.js'
 import type { RecordingObjects } from './recorder/objects.js'
 import { InterviewRecorder } from './recorder/service.js'
 import { InterviewRecordingStore } from './recorder/store.js'
 import type { AudioTranscriber } from './recorder/transcriber.js'
+import { OpeningRequests } from './requests.js'
+import { ScreeningService } from './screening.js'
+import type { RecruitingServices } from './services.js'
+import { OpeningSetupService } from './setup.js'
+import { createOpeningSlackHandler } from './slack.js'
+import { createLinkedInHookRoutes, createOptOutRoutes, createSourcingRoutes } from './sourcing/api.js'
+import { LinkedInAccountStore, LinkedInClient, type LinkedInConfig } from './sourcing/linkedin.js'
+import { type SourcingConfig, SourcingService } from './sourcing/service.js'
+import { ProspectStore } from './sourcing/store.js'
 import { RecruitingStore } from './store.js'
 import { createTrialHookRoutes, createTrialPeopleRoutes, createTrialPublicRoutes } from './trials/api.js'
 import { CallsService } from './trials/calls.js'
@@ -63,6 +64,7 @@ export type RecruitingModuleDeps = {
   mailbox?: MailboxConfig
   sourcing?: SourcingConfig | null
   recorder?: InterviewRecorderConfig | null
+  linkedIn?: LinkedInConfig | null
   fetch?: typeof fetch
 }
 
@@ -146,7 +148,20 @@ export function createRecruitingModule(deps: RecruitingModuleDeps) {
     deps.trials ?? calls.provider(coding.provider(unavailableTrials)),
   )
   const prospects = new ProspectStore(deps.pool, deps.vault)
-  const sourcing = deps.sourcing ? new SourcingService(context, prospects, deps.sourcing, mailboxes) : null
+  const linkedInService = deps.linkedIn ? new LinkedInClient(deps.linkedIn, deps.fetch) : null
+  const sourcing = deps.sourcing
+    ? new SourcingService(
+        context,
+        prospects,
+        {
+          ...deps.sourcing,
+          linkedIn: linkedInService
+            ? { client: linkedInService, accounts: new LinkedInAccountStore(deps.pool) }
+            : (deps.sourcing.linkedIn ?? null),
+        },
+        mailboxes,
+      )
+    : null
   const services: RecruitingServices = {
     context,
     openings: new OpeningsService(context),
@@ -214,6 +229,10 @@ export function createRecruitingModule(deps: RecruitingModuleDeps) {
     })
       .route('/trials', createTrialPublicRoutes(calls))
       .route('/opt-out', sourcing ? createOptOutRoutes(sourcing) : new Hono())
+      .route(
+        '/linkedin',
+        sourcing && linkedInService ? createLinkedInHookRoutes(sourcing, linkedInService) : new Hono(),
+      )
       .route('/coding', createCodingPublicRoutes(coding)),
     hookRoutes: new Hono()
       .route('/recruiting/voice', createTrialHookRoutes(calls))

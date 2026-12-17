@@ -127,6 +127,23 @@ const recruiting = createRecruitingModule({
         guestEmail: recorderConfig.accountEmail,
       }
     : null,
+  linkedIn:
+    process.env.LINKEDIN_SERVICE_URL &&
+    process.env.LINKEDIN_SERVICE_TOKEN &&
+    process.env.LINKEDIN_WEBHOOK_SECRET
+      ? {
+          baseUrl: process.env.LINKEDIN_SERVICE_URL,
+          token: process.env.LINKEDIN_SERVICE_TOKEN,
+          webhookSecret: process.env.LINKEDIN_WEBHOOK_SECRET,
+          access:
+            process.env.LINKEDIN_ACCESS_CLIENT_ID && process.env.LINKEDIN_ACCESS_CLIENT_SECRET
+              ? {
+                  clientId: process.env.LINKEDIN_ACCESS_CLIENT_ID,
+                  clientSecret: process.env.LINKEDIN_ACCESS_CLIENT_SECRET,
+                }
+              : null,
+        }
+      : null,
 })
 if (recorderConfig) backgroundLoops.push(() => recruiting.startRecorder())
 if (gatewayConfig) {

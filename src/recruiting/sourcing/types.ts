@@ -13,7 +13,9 @@ export const prospectStatuses = [
 ] as const
 export type ProspectStatus = (typeof prospectStatuses)[number]
 
-export type FoundVia = 'web_search' | 'past_candidate' | 'manual'
+export type FoundVia = 'web_search' | 'linkedin_search' | 'past_candidate' | 'manual'
+
+export type ProspectChannel = 'email' | 'linkedin' | 'by_hand'
 
 export type Prospect = {
   id: string
@@ -35,6 +37,9 @@ export type Prospect = {
   contactedAt: string | null
   remindedAt: string | null
   repliedAt: string | null
+  channel: ProspectChannel | null
+  senderId: string | null
+  messagedAt: string | null
   createdAt: string
   updatedAt: string
 }
@@ -69,6 +74,11 @@ export const searchOutputSchema = z.object({ people: z.array(foundPersonSchema).
 export const outreachOutputSchema = z.object({
   subject: z.string().min(1).max(160),
   opening: z.string().min(1).max(1200),
+  note: z.string().min(1).max(280).optional(),
+})
+
+export const linkedInPickSchema = z.object({
+  people: z.array(z.object({ index: z.number().int().min(0), why: z.string().min(1).max(600) })).max(25),
 })
 
 export const replyIntents = ['interested', 'question', 'not_now', 'opt_out'] as const

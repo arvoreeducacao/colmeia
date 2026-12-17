@@ -3,6 +3,7 @@ import { readEvents } from '../../../api/event-stream.js'
 import { ApiError, fetchJson } from '../../../api/fetch-json.js'
 import {
   type Application,
+  type ApplicationQuestion,
   type AssessmentRow,
   applicationCardsSchema,
   applicationSchema,
@@ -34,9 +35,12 @@ import {
   companyGuidanceSchema,
   conversationHoldSchema,
   type FeedbackChannel,
+  type LinkedInConnection,
   type LiveAttempt,
   type LiveBrowser,
   type LiveSession,
+  linkedInConnectionSchema,
+  linkedInLinkSchema,
   liveAttemptResultSchema,
   liveAttemptsSchema,
   liveBrowserSchema,
@@ -50,7 +54,6 @@ import {
   type OpeningDraft,
   type OpeningGuidance,
   type OpeningRequest,
-  type ApplicationQuestion,
   type OpeningSetup,
   type OpeningStatus,
   type OpeningsList,
@@ -73,8 +76,10 @@ import {
   requestedOpeningSchema,
   type Scenario,
   type ScenarioInput,
+  type SendRoom,
   scenarioCreatedSchema,
   scenariosListSchema,
+  sendRoomSchema,
   type TrialCalls,
   type TrialKind,
   type TranscriptLine,
@@ -134,6 +139,7 @@ export type RecruitingClient = {
   setListing(openingId: string, listed: boolean): Promise<OpeningSetup>
   setQuestions(openingId: string, questions: ApplicationQuestion[]): Promise<OpeningSetup>
   listProspects(openingId: string): Promise<Prospect[]>
+  sendRoom(openingId: string): Promise<SendRoom>
   searchProspects(openingId: string): Promise<number>
   discardProspect(prospectId: string): Promise<void>
   editOutreach(prospectId: string, draft: OutreachDraft): Promise<Prospect>
@@ -152,6 +158,8 @@ export type RecruitingClient = {
   getTrialCalls(trialId: string): Promise<TrialCalls>
   callAudioUrl(trialId: string, callId: string): string | null
   getMailbox(): Promise<Mailbox>
+  getLinkedIn(): Promise<LinkedInConnection>
+  connectLinkedIn(): Promise<string>
   disconnectMailbox(): Promise<boolean>
   mailboxConnectUrl(): string
   listChallenges(scope?: 'active' | 'all'): Promise<Challenge[]>
@@ -305,6 +313,7 @@ export function createHttpRecruitingClient(
       write(`${setupPath(openingId)}/questions`, openingSetupSchema, { questions }, 'PUT'),
     listProspects: async (openingId) =>
       (await read(`/openings/${id(openingId)}/prospects`, prospectsSchema)).prospects,
+    sendRoom: (openingId) => read(`/openings/${id(openingId)}/prospects/room`, sendRoomSchema),
     searchProspects: async (openingId) =>
       (await write(`/openings/${id(openingId)}/prospects/search`, prospectFoundSchema)).prospects.length,
     discardProspect: (prospectId) => send(`/prospects/${id(prospectId)}/discard`),
@@ -337,6 +346,8 @@ export function createHttpRecruitingClient(
     callAudioUrl: (trialId, callId) =>
       `${basePath}/sales-call/trials/${id(trialId)}/calls/${id(callId)}/audio`,
     getMailbox: () => read('/mailbox', mailboxSchema),
+    getLinkedIn: () => read('/linkedin', linkedInConnectionSchema),
+    connectLinkedIn: async () => (await write('/linkedin/connect', linkedInLinkSchema)).url,
     disconnectMailbox: async () => (await write('/mailbox/disconnect', mailboxDisconnectSchema)).disconnected,
     mailboxConnectUrl: () => `${basePath}/mailbox/connect`,
     listChallenges: async (scope = 'active') =>

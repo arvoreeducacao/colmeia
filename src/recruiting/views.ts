@@ -189,7 +189,7 @@ export function sourcingActivity(
     groups.set(key, group)
   }
   for (const prospect of prospects) {
-    if (prospect.foundVia === 'web_search') {
+    if (prospect.foundVia === 'web_search' || prospect.foundVia === 'linkedin_search') {
       bump(
         `found:${dayKey(prospect.createdAt, offsetMinutes)}`,
         'sourcing_found',
@@ -198,32 +198,35 @@ export function sourcingActivity(
       )
     }
     if (prospect.contactedAt) {
-      bump(
-        `${prospect.thread ? 'contacted' : 'by_hand'}:${dayKey(prospect.contactedAt, offsetMinutes)}`,
-        prospect.thread ? 'sourcing_contacted' : 'sourcing_by_hand',
-        prospect.contactedAt,
-      )
+      const kind = prospect.thread ? 'contacted' : prospect.channel === 'linkedin' ? 'invited' : 'by_hand'
+      bump(`${kind}:${dayKey(prospect.contactedAt, offsetMinutes)}`, `sourcing_${kind}`, prospect.contactedAt)
     }
   }
   const grouped = [...groups.entries()].map(([key, group]) => ({
     id: decisionId(`activity:${openingId}:${key}`),
     applicationId: '',
-    type: group.type === 'sourcing_by_hand' ? 'sourcing_contacted' : group.type,
+    type: group.type === 'sourcing_found' ? group.type : 'sourcing_contacted',
     actorId: null,
     summary:
       group.type === 'sourcing_found'
         ? foundLine(group.count, group.waiting)
-        : group.type === 'sourcing_by_hand'
+        : group.type === 'sourcing_invited'
           ? plural(
               group.count,
-              'A Gente abordou 1 pessoa pelo perfil, com a mensagem da IA',
-              `A Gente abordou ${group.count} pessoas pelo perfil, com a mensagem da IA`,
+              'Mandou convite no LinkedIn para 1 pessoa',
+              `Mandou convite no LinkedIn para ${group.count} pessoas`,
             )
-          : plural(
-              group.count,
-              'Mandou o primeiro e-mail para 1 pessoa',
-              `Mandou o primeiro e-mail para ${group.count} pessoas`,
-            ),
+          : group.type === 'sourcing_by_hand'
+            ? plural(
+                group.count,
+                'A Gente abordou 1 pessoa pelo perfil, com a mensagem da IA',
+                `A Gente abordou ${group.count} pessoas pelo perfil, com a mensagem da IA`,
+              )
+            : plural(
+                group.count,
+                'Mandou o primeiro e-mail para 1 pessoa',
+                `Mandou o primeiro e-mail para ${group.count} pessoas`,
+              ),
     data: {},
     occurredAt: group.at,
   }))
@@ -470,7 +473,11 @@ export class RecruitingViews {
     pendingFeedback: number,
     awaiting: (Application & { candidate: { name: string } })[],
     waitingFeedback: (Application & { candidate: { name: string } })[] = [],
-    batch: { prospects: Prospect[]; preview: { to: string; body: string } | null } = {
+    batch: {
+      prospects: Prospect[]
+      preview: { to: string; body: string } | null
+      linkedInBy?: string | null
+    } = {
       prospects: [],
       preview: null,
     },
@@ -541,9 +548,11 @@ export class RecruitingViews {
       decisions.push({
         id: decisionId(`sourcing:${opening.id}`),
         title: plural(count, 'Abordar 1 pessoa que a IA achou', `Abordar ${count} pessoas que a IA achou`),
-        detail: batch.prospects.some((prospect) => !prospect.hasEmail)
-          ? 'Elas não se inscreveram. A IA escreveu a mensagem de cada uma. Quem tem e-mail recebe do Gmail de quem abriu a vaga; quem não tem, você aborda pelo perfil com a mensagem pronta.'
-          : 'Elas não se inscreveram. A IA escreveu um e-mail para cada uma, com onde achou o contato e o link para não receber mais. Sai do Gmail de quem abriu a vaga.',
+        detail: batch.linkedInBy
+          ? `Elas não se inscreveram. A IA escreveu a mensagem de cada uma. Quem tem e-mail recebe do Gmail de quem abriu a vaga; quem está no LinkedIn recebe um convite pela conta de ${batch.linkedInBy}.`
+          : batch.prospects.some((prospect) => !prospect.hasEmail)
+            ? 'Elas não se inscreveram. A IA escreveu a mensagem de cada uma. Quem tem e-mail recebe do Gmail de quem abriu a vaga; quem não tem, você aborda pelo perfil com a mensagem pronta.'
+            : 'Elas não se inscreveram. A IA escreveu um e-mail para cada uma, com onde achou o contato e o link para não receber mais. Sai do Gmail de quem abriu a vaga.',
         people: batch.prospects.map((prospect) => ({ name: prospect.name })),
         preview: batch.preview
           ? {
@@ -935,9 +944,11 @@ export class RecruitingViews {
       first.id,
     )
     const message = text ? await this.sourcing.compose(opening, first, text) : null
+    const sender = await this.sourcing.linkedInSender(opening)
     return {
       prospects: waiting,
       preview: message ? { to: first.name, body: `${message.subject}\n\n${message.body}` } : null,
+      linkedInBy: sender ? firstName(await this.ctx.nameOf(sender.personId)) : null,
     }
   }
 
@@ -956,7 +967,7 @@ export class RecruitingViews {
         await this.sourcing.approve(
           viewer,
           opening.id,
-          waiting.filter((prospect) => prospect.hasEmail).map((prospect) => prospect.id),
+          waiting.map((prospect) => prospect.id),
         )
         return
       }

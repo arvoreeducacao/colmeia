@@ -13,6 +13,18 @@ import {
 import { ChannelUnavailableError } from '../ports.js'
 import type { Opening, OpeningDraft } from '../types.js'
 import {
+  type LinkedInAccountStore,
+  type LinkedInClient,
+  type LinkedInEvent,
+  LinkedInLimitError,
+  LinkedInNotConnectedError,
+  LinkedInSessionError,
+  linkedInProfile,
+} from './linkedin.js'
+import {
+  linkedInKeywords,
+  linkedInPickPrompt,
+  linkedInPickSystem,
   outreachPrompt,
   outreachSystem,
   replyPrompt,
@@ -23,6 +35,7 @@ import {
 import type { ProspectStore } from './store.js'
 import {
   type FoundPerson,
+  linkedInPickSchema,
   type ManualProspect,
   outreachOutputSchema,
   type Prospect,
@@ -46,9 +59,13 @@ export type SourcingConfig = {
   webSearches?: number
   remindAfterDays?: number
   keepDays?: number
+  linkedIn?: { client: LinkedInClient; accounts: LinkedInAccountStore } | null
 }
 
-type Outreach = { subject: string; opening: string }
+type Outreach = { subject: string; opening: string; note?: string }
+
+const NOTE_LIMIT = 300
+const RETRY_MESSAGE_MS = 6 * 60 * 60 * 1000
 
 const OPT_OUT_WORDS = /^\s*(sair|parar|pare|remover|descadastrar|unsubscribe|stop)\b/i
 
@@ -126,6 +143,67 @@ export class SourcingService {
   }
 
   private async searchFor(opening: Opening & { draft: OpeningDraft }): Promise<Prospect[]> {
+    const fromLinkedIn = await this.searchLinkedIn(opening).catch((error) => {
+      logFailure('sourcing linkedin search', opening.id)(error)
+      return [] as Prospect[]
+    })
+    const room = this.searchLimit - fromLinkedIn.length
+    if (room <= 0) return fromLinkedIn
+    return [...fromLinkedIn, ...(await this.searchWeb(opening, room))]
+  }
+
+  private async searchLinkedIn(opening: Opening & { draft: OpeningDraft }): Promise<Prospect[]> {
+    const linkedIn = this.config.linkedIn
+    if (!linkedIn) return []
+    const draft = opening.draft
+    const location = draft.workplace.mode === 'remote' ? undefined : (draft.workplace.city ?? undefined)
+    const known = new Set(
+      (await this.prospects.list({ openingId: opening.id })).flatMap((prospect) =>
+        prospect.profileUrl ? [prospect.profileUrl] : [],
+      ),
+    )
+    const hits = (
+      await linkedIn.client.searchPeople({ keywords: linkedInKeywords(draft), location, limit: 25 })
+    ).filter((hit) => !known.has(hit.profileUrl))
+    if (hits.length === 0) return []
+    const { gateway, actions } = this.ctx.deps
+    const picked = await runAgentStep(gateway, actions, {
+      agent: AGENT,
+      action: 'source_linkedin',
+      subjectRef: `opening:${opening.id}`,
+      recordedInput: { openingId: opening.id, results: hits.length },
+      recordedOutput: (result) => ({ picked: result.people.length }),
+      call: {
+        feature: 'recruiting.sourcing_linkedin',
+        system: linkedInPickSystem(),
+        prompt: linkedInPickPrompt({ draft, hits, limit: this.searchLimit }),
+        schema: linkedInPickSchema,
+        effort: 'low',
+      },
+    })
+    const created: Prospect[] = []
+    for (const choice of picked.people.slice(0, this.searchLimit)) {
+      const hit = hits[choice.index]
+      if (!hit) continue
+      const person: FoundPerson = {
+        name: hit.name,
+        city: hit.location,
+        headline: hit.headline ?? 'LinkedIn',
+        profileUrl: hit.profileUrl,
+        foundWhere: 'LinkedIn',
+        why: choice.why,
+        publicEmail: null,
+      }
+      const prospect = await this.add(opening, person, 'linkedin_search', null).catch((error) => {
+        logFailure('sourcing add', opening.id)(error)
+        return undefined
+      })
+      if (prospect) created.push(prospect)
+    }
+    return created
+  }
+
+  private async searchWeb(opening: Opening & { draft: OpeningDraft }, limit: number): Promise<Prospect[]> {
     const known = await this.prospects.list({ openingId: opening.id })
     const skip = known.flatMap((prospect) => (prospect.profileUrl ? [prospect.profileUrl] : []))
     const { gateway, actions } = this.ctx.deps
@@ -138,7 +216,7 @@ export class SourcingService {
       call: {
         feature: 'recruiting.sourcing_search',
         system: searchSystem(),
-        prompt: searchPrompt({ draft: opening.draft, skip, limit: this.searchLimit }),
+        prompt: searchPrompt({ draft: opening.draft, skip, limit }),
         schema: searchOutputSchema,
         effort: 'medium',
         maxTokens: 12000,
@@ -146,7 +224,7 @@ export class SourcingService {
       },
     })
     const created: Prospect[] = []
-    for (const person of output.people.slice(0, this.searchLimit)) {
+    for (const person of output.people.slice(0, limit)) {
       const prospect = await this.add(opening, person, 'web_search', null).catch((error) => {
         logFailure('sourcing add', opening.id)(error)
         return undefined
@@ -194,7 +272,7 @@ export class SourcingService {
     }
     const known = await this.prospects.known(opening.id, profileUrl ? [profileUrl] : [], index ? [index] : [])
     if (known.size > 0) return undefined
-    const outreach = await this.draft(opening, person)
+    const outreach = await this.draft(opening, person, email ? 'email' : 'linkedin')
     return this.prospects.create({
       openingId: opening.id,
       name: person.name,
@@ -210,7 +288,11 @@ export class SourcingService {
     })
   }
 
-  private async draft(opening: Opening & { draft: OpeningDraft }, person: FoundPerson): Promise<Outreach> {
+  private async draft(
+    opening: Opening & { draft: OpeningDraft },
+    person: FoundPerson,
+    reach: 'email' | 'linkedin',
+  ): Promise<Outreach> {
     const { gateway, actions } = this.ctx.deps
     return runAgentStep(gateway, actions, {
       agent: AGENT,
@@ -225,6 +307,7 @@ export class SourcingService {
           draft: opening.draft,
           sender: await this.ctx.nameOf(opening.requestedBy),
           person,
+          reach,
         }),
         schema: outreachOutputSchema,
         effort: 'low',
@@ -240,15 +323,18 @@ export class SourcingService {
     opening: Opening,
     prospect: Prospect,
     outreach: Outreach,
-  ): Promise<{ subject: string; body: string; manual: string }> {
+  ): Promise<{ subject: string; body: string; manual: string; followUp: string }> {
     const sender = firstName(await this.ctx.nameOf(opening.requestedBy))
+    const followUp = [
+      outreach.opening.trim(),
+      `Se fizer sentido, a inscrição leva uns 15 minutos: ${this.applyUrl(opening)}`,
+      sender,
+    ]
+    const hook = !prospect.hasEmail && outreach.note?.trim() ? [outreach.note.trim()] : []
     return {
       subject: outreach.subject,
-      manual: [
-        outreach.opening.trim(),
-        `Se fizer sentido, a inscrição leva uns 15 minutos: ${this.applyUrl(opening)}`,
-        sender,
-      ].join('\n\n'),
+      followUp: followUp.join('\n\n'),
+      manual: [...hook, ...followUp].join('\n\n'),
       body: [
         outreach.opening.trim(),
         `Se fizer sentido, a inscrição leva uns 15 minutos: ${this.applyUrl(opening)}\nSe não for o momento, tudo bem, é só ignorar este e-mail.`,
@@ -274,11 +360,96 @@ export class SourcingService {
     const found = await this.prospects.list({ openingId: opening.id, statuses: ['found'] })
     const chosen = prospectIds ? found.filter((prospect) => prospectIds.includes(prospect.id)) : found
     if (chosen.length === 0) throw new RecruitingError('invalid_state', 'no person is waiting for approval')
+    const sender = await this.linkedInSender(opening)
+    let approved = 0
     for (const prospect of chosen) {
-      await this.prospects.update(prospect.id, { status: 'approved', approvedBy: viewer.personId })
+      const channel = prospect.hasEmail
+        ? 'email'
+        : sender && prospect.profileUrl && linkedInProfile(prospect.profileUrl)
+          ? 'linkedin'
+          : null
+      if (!channel) continue
+      await this.prospects.update(prospect.id, {
+        status: 'approved',
+        approvedBy: viewer.personId,
+        channel,
+        senderId: channel === 'linkedin' ? opening.hiringManagerId : opening.requestedBy,
+      })
+      approved++
     }
     await this.send(opening)
-    return chosen.length
+    return approved
+  }
+
+  async linkedInSender(opening: Opening): Promise<{ personId: string; account: string } | null> {
+    const linkedIn = this.config.linkedIn
+    if (!linkedIn) return null
+    const account = await linkedIn.accounts.get(opening.hiringManagerId)
+    return account?.status === 'active' && account.account
+      ? { personId: account.personId, account: account.account }
+      : null
+  }
+
+  async room(opening: Opening): Promise<{ email: number; linkedIn: number | null }> {
+    const email = Math.max(
+      0,
+      this.dailyLimit - (await this.prospects.contactedSince(opening.id, this.startOfDay())),
+    )
+    const sender = await this.linkedInSender(opening)
+    const client = this.config.linkedIn?.client
+    if (!sender || !client) return { email, linkedIn: null }
+    const linkedIn = await client.inviteRoom(sender.account).catch(() => null)
+    return { email, linkedIn }
+  }
+
+  canReachByLinkedIn(prospect: Prospect, sender: { account: string } | null): boolean {
+    return (
+      !prospect.hasEmail &&
+      sender !== null &&
+      !!prospect.profileUrl &&
+      linkedInProfile(prospect.profileUrl) !== null
+    )
+  }
+
+  async linkedInStatus(viewer: Viewer) {
+    const linkedIn = this.config.linkedIn
+    if (!linkedIn) return { available: false, status: null, connectedAt: null }
+    const account = await linkedIn.accounts.get(viewer.personId)
+    return { available: true, status: account?.status ?? null, connectedAt: account?.connectedAt ?? null }
+  }
+
+  async connectLinkedIn(viewer: Viewer): Promise<{ url: string; expiresAt: string | null }> {
+    const linkedIn = this.config.linkedIn
+    if (!linkedIn) throw new RecruitingError('invalid_state', 'the linkedin service is not configured')
+    const person = await this.ctx.deps.core.getPerson(viewer.personId)
+    if (!person?.workEmail) throw new RecruitingError('invalid_state', 'this person has no work e-mail')
+    const link = await linkedIn.client.loginLink(person.workEmail)
+    await linkedIn.accounts.connecting(viewer.personId)
+    return link
+  }
+
+  async onLinkedInEvent(event: LinkedInEvent): Promise<void> {
+    const linkedIn = this.config.linkedIn
+    if (!linkedIn) return
+    if (event.event === 'linkedin_connected') {
+      const email = event.ownerEmail?.trim().toLowerCase()
+      if (!email) return
+      const person = (await this.ctx.deps.core.listPeople()).find(
+        (candidate) => candidate.workEmail.toLowerCase() === email,
+      )
+      if (person) await linkedIn.accounts.activate(person.id, event.account)
+      return
+    }
+    if (!event.ref) return
+    const prospect = await this.prospects.get(event.ref).catch(() => undefined)
+    if (!prospect || prospect.channel !== 'linkedin' || !prospect.senderId) return
+    const owner = await linkedIn.accounts.byAccount(event.account)
+    if (owner?.personId !== prospect.senderId) return
+    await this.prospects.setReply(prospect.id, event.snippet)
+    await this.prospects.update(prospect.id, {
+      repliedAt: this.ctx.now().toISOString(),
+      status: OPT_OUT_WORDS.test(event.snippet) ? 'declined' : 'interested',
+    })
   }
 
   async discard(viewer: Viewer, prospectId: string): Promise<void> {
@@ -301,7 +472,11 @@ export class SourcingService {
     if (prospect.status !== 'found' && prospect.status !== 'approved') {
       throw new RecruitingError('invalid_state', 'this person was already contacted')
     }
-    await this.prospects.setOutreach(prospectId, JSON.stringify(outreach))
+    const previous = (await this.previews([prospect], agentReader('outreach_edit'))).get(prospect.id)
+    await this.prospects.setOutreach(
+      prospectId,
+      JSON.stringify({ subject: outreach.subject, opening: outreach.opening, note: previous?.note }),
+    )
     return prospect
   }
 
@@ -316,6 +491,8 @@ export class SourcingService {
     return this.prospects.update(prospectId, {
       status: 'contacted',
       approvedBy: viewer.personId,
+      channel: 'by_hand',
+      senderId: viewer.personId,
       contactedAt: this.ctx.now().toISOString(),
     })
   }
@@ -326,6 +503,7 @@ export class SourcingService {
       (prospect) =>
         prospect.status === 'contacted' &&
         !prospect.thread &&
+        prospect.channel !== 'linkedin' &&
         !prospect.repliedAt &&
         !prospect.remindedAt &&
         prospect.contactedAt !== null &&
@@ -363,8 +541,109 @@ export class SourcingService {
   }
 
   async send(opening: Opening): Promise<number> {
+    const linkedIn = await this.sendLinkedIn(opening).catch((error) => {
+      logFailure('sourcing linkedin send', opening.id)(error)
+      return 0
+    })
+    return linkedIn + (await this.sendEmail(opening))
+  }
+
+  inviteNote(text: Outreach): string {
+    const note = text.note?.trim() || text.opening.trim()
+    if (note.length <= NOTE_LIMIT) return note
+    const cut = note.slice(0, NOTE_LIMIT - 1)
+    return `${cut.slice(0, Math.max(cut.lastIndexOf(' '), NOTE_LIMIT - 40)).trim()}…`
+  }
+
+  private async sendLinkedIn(opening: Opening): Promise<number> {
+    const linkedIn = this.config.linkedIn
+    if (!linkedIn || opening.status !== 'open') return 0
     const approved = (await this.prospects.list({ openingId: opening.id, statuses: ['approved'] })).filter(
-      (prospect) => prospect.hasEmail,
+      (prospect) => prospect.channel === 'linkedin',
+    )
+    if (approved.length === 0) return 0
+    const sender = await this.linkedInSender(opening)
+    if (!sender) return 0
+    const outreach = await this.previews(approved, agentReader('outreach'))
+    let sent = 0
+    for (const prospect of approved) {
+      const text = outreach.get(prospect.id)
+      const profile = prospect.profileUrl ? linkedInProfile(prospect.profileUrl) : null
+      if (!text || !profile) continue
+      try {
+        await linkedIn.client.sendInvite({
+          account: sender.account,
+          profile,
+          note: this.inviteNote(text),
+          idempotencyKey: `colmeia-invite-${prospect.id}`,
+          ref: prospect.id,
+        })
+        await this.prospects.update(prospect.id, {
+          status: 'contacted',
+          senderId: sender.personId,
+          contactedAt: this.ctx.now().toISOString(),
+        })
+        sent++
+      } catch (error) {
+        if (error instanceof LinkedInLimitError) break
+        if (error instanceof LinkedInSessionError) {
+          await linkedIn.accounts.disconnect(sender.personId)
+          break
+        }
+        logFailure('sourcing linkedin invite', prospect.id)(error)
+      }
+    }
+    return sent
+  }
+
+  async followLinkedIn(): Promise<number> {
+    const linkedIn = this.config.linkedIn
+    if (!linkedIn) return 0
+    const now = this.ctx.now().getTime()
+    const waiting = (await this.prospects.list({ statuses: ['contacted'] })).filter(
+      (prospect) =>
+        prospect.channel === 'linkedin' &&
+        !prospect.messagedAt &&
+        !prospect.repliedAt &&
+        now - Date.parse(prospect.updatedAt) >= RETRY_MESSAGE_MS,
+    )
+    let messaged = 0
+    for (const prospect of waiting) {
+      const opening = await this.ctx.deps.store.getOpening(prospect.openingId)
+      if (opening?.status !== 'open' || !prospect.senderId) continue
+      const account = await linkedIn.accounts.get(prospect.senderId)
+      const profile = prospect.profileUrl ? linkedInProfile(prospect.profileUrl) : null
+      const text = (await this.previews([prospect], agentReader('outreach'))).get(prospect.id)
+      if (account?.status !== 'active' || !account.account || !profile || !text) continue
+      try {
+        await linkedIn.client.sendMessage({
+          account: account.account,
+          profile,
+          text: (await this.compose(opening, prospect, text)).followUp,
+          idempotencyKey: `colmeia-message-${prospect.id}`,
+          ref: prospect.id,
+        })
+        await this.prospects.update(prospect.id, { messagedAt: this.ctx.now().toISOString() })
+        messaged++
+      } catch (error) {
+        if (error instanceof LinkedInNotConnectedError) {
+          await this.prospects.touch(prospect.id)
+          continue
+        }
+        if (error instanceof LinkedInLimitError) break
+        if (error instanceof LinkedInSessionError) {
+          await linkedIn.accounts.disconnect(prospect.senderId)
+          continue
+        }
+        logFailure('sourcing linkedin message', prospect.id)(error)
+      }
+    }
+    return messaged
+  }
+
+  private async sendEmail(opening: Opening): Promise<number> {
+    const approved = (await this.prospects.list({ openingId: opening.id, statuses: ['approved'] })).filter(
+      (prospect) => prospect.hasEmail && prospect.channel !== 'linkedin',
     )
     const room = this.dailyLimit - (await this.prospects.contactedSince(opening.id, this.startOfDay()))
     if (approved.length === 0 || room <= 0 || opening.status !== 'open') return 0
@@ -514,6 +793,12 @@ export class SourcingService {
     let reminded = 0
     for (const prospect of await this.prospects.list({ statuses: ['contacted'] })) {
       if (prospect.repliedAt || !prospect.contactedAt) continue
+      if (prospect.channel === 'linkedin') {
+        const since = prospect.messagedAt ?? prospect.contactedAt
+        const limit = prospect.messagedAt ? wait : 3 * wait
+        if (now - Date.parse(since) > limit) await this.prospects.update(prospect.id, { status: 'no_reply' })
+        continue
+      }
       if (prospect.remindedAt) {
         if (now - Date.parse(prospect.remindedAt) > wait) {
           await this.prospects.update(prospect.id, { status: 'no_reply' })
@@ -554,6 +839,7 @@ export class SourcingService {
         await this.send(opening).catch(logFailure('sourcing send', opening.id))
       }
       await this.remind().catch(logFailure('sourcing', 'remind'))
+      await this.followLinkedIn().catch(logFailure('sourcing', 'linkedin follow'))
     }
     await this.readReplies().catch(logFailure('sourcing', 'replies'))
     await this.purge().catch(logFailure('sourcing', 'purge'))

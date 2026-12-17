@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import type { Pool } from '../../db/pool.js'
 import type { Reader } from '../../security/audit.js'
 import type { FieldVault, SealedRef } from '../../security/vault.js'
-import type { FoundVia, NewProspect, Prospect, ProspectStatus } from './types.js'
+import type { FoundVia, NewProspect, Prospect, ProspectChannel, ProspectStatus } from './types.js'
 
 type ProspectField = 'email' | 'outreach' | 'reply'
 
@@ -36,6 +36,9 @@ type ProspectRow = {
   contacted_at: Date | null
   reminded_at: Date | null
   replied_at: Date | null
+  channel: ProspectChannel | null
+  sender_id: string | null
+  messaged_at: Date | null
   created_at: Date
   updated_at: Date
 }
@@ -62,6 +65,9 @@ const fromRow = (row: ProspectRow): Prospect => ({
   contactedAt: iso(row.contacted_at),
   remindedAt: iso(row.reminded_at),
   repliedAt: iso(row.replied_at),
+  channel: row.channel,
+  senderId: row.sender_id,
+  messagedAt: iso(row.messaged_at),
   createdAt: row.created_at.toISOString(),
   updatedAt: row.updated_at.toISOString(),
 })
@@ -75,6 +81,9 @@ export type ProspectChanges = Partial<{
   contactedAt: string | null
   remindedAt: string | null
   repliedAt: string | null
+  channel: ProspectChannel | null
+  senderId: string | null
+  messagedAt: string | null
 }>
 
 const columns: Record<keyof ProspectChanges, string> = {
@@ -86,6 +95,9 @@ const columns: Record<keyof ProspectChanges, string> = {
   contactedAt: 'contacted_at',
   remindedAt: 'reminded_at',
   repliedAt: 'replied_at',
+  channel: 'channel',
+  senderId: 'sender_id',
+  messagedAt: 'messaged_at',
 }
 
 export class ProspectStore {
@@ -212,6 +224,10 @@ export class ProspectStore {
     )
     if (!rows[0]) throw new Error(`prospect ${id} is missing`)
     return fromRow(rows[0])
+  }
+
+  async touch(id: string): Promise<void> {
+    await this.pool.query('UPDATE recruiting_prospects SET updated_at = now() WHERE id = $1', [id])
   }
 
   async forget(id: string): Promise<void> {

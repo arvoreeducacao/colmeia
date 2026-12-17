@@ -29,6 +29,7 @@ import {
   type GuidanceEntry,
   guidanceMaxLength,
   type IntakeQuestion,
+  type LinkedInConnection,
   type Mailbox,
   maxExtraMinutes,
   maxPlannedChallenges,
@@ -269,6 +270,7 @@ export function createMockRecruitingClient(
     }
   }
   const mailboxStore = options.mailbox ?? sessionMailboxStore()
+  const linkedIn: LinkedInConnection = { available: true, status: null, connectedAt: null }
   const now = options.now ?? (() => new Date())
   const data = clone(options.data ?? buildExampleData(now()))
   const openingRequests: MockRecruitingClient['openingRequests'] = []
@@ -749,7 +751,19 @@ export function createMockRecruitingClient(
     },
     async listProspects(openingId) {
       opening(openingId)
-      return clone(prospectsOf(openingId).filter((item) => item.status !== 'discarded'))
+      const by = linkedIn.status === 'active' ? { by: 'Joana' } : null
+      return clone(
+        prospectsOf(openingId)
+          .filter((item) => item.status !== 'discarded')
+          .map((item) => ({
+            ...item,
+            linkedIn: !item.hasEmail && item.profileUrl?.includes('linkedin.com/in/') ? by : null,
+          })),
+      )
+    },
+    async sendRoom(openingId) {
+      opening(openingId)
+      return { email: 15, linkedIn: linkedIn.status === 'active' ? 20 : null }
     },
     async searchProspects(openingId) {
       const detail = opening(openingId)
@@ -788,7 +802,11 @@ export function createMockRecruitingClient(
     async approveProspects(openingId, prospectIds) {
       const list = prospectsOf(openingId)
       const chosen = list.filter(
-        (item) => prospectIds.includes(item.id) && item.status === 'found' && item.hasEmail,
+        (item) =>
+          prospectIds.includes(item.id) &&
+          item.status === 'found' &&
+          (item.hasEmail ||
+            (linkedIn.status === 'active' && !!item.profileUrl?.includes('linkedin.com/in/'))),
       )
       for (const item of chosen) {
         item.status = 'contacted'
@@ -862,6 +880,14 @@ export function createMockRecruitingClient(
       const url = URL.createObjectURL(silentWav(found.durationSeconds ?? 60))
       audioUrls.set(callId, url)
       return url
+    },
+    async getLinkedIn() {
+      return { ...linkedIn }
+    },
+    async connectLinkedIn() {
+      linkedIn.status = 'active'
+      linkedIn.connectedAt = now().toISOString()
+      return 'https://example.org/linkedin-login'
     },
     async getMailbox(): Promise<Mailbox> {
       const connectedAt = mailboxStore.get()

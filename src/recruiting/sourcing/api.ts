@@ -5,7 +5,8 @@ import type { AuthEnv } from '../../auth/middleware.js'
 import type { Viewer } from '../../core/types.js'
 import { isPeopleTeam } from '../../flows/policy.js'
 import { handleError } from '../api.js'
-import { type RecruitingContext, RecruitingError, viewerReader } from '../context.js'
+import { firstName, type RecruitingContext, RecruitingError, viewerReader } from '../context.js'
+import { type LinkedInClient, linkedInEventSchema } from './linkedin.js'
 import type { SourcingService } from './service.js'
 import type { ProspectStore } from './store.js'
 import { manualProspectSchema, type Prospect } from './types.js'
@@ -18,7 +19,8 @@ const outreachSchema = z.object({
 
 export function prospectCard(
   prospect: Prospect,
-  email?: { subject: string; opening: string; body: string; manual: string },
+  email?: { subject: string; opening: string; body: string; manual: string; note: string },
+  linkedIn: { by: string } | null = null,
 ) {
   return {
     id: prospect.id,
@@ -34,6 +36,8 @@ export function prospectCard(
     applicationId: prospect.applicationId,
     contactedAt: prospect.contactedAt,
     repliedAt: prospect.repliedAt,
+    channel: prospect.channel,
+    linkedIn,
     email: email ?? null,
   }
 }
@@ -61,21 +65,42 @@ export function createSourcingRoutes(deps: {
     const outreach = isPeopleTeam(viewer)
       ? await sourcing.previews(waiting, viewerReader(viewer, 'outreach_review'))
       : new Map()
+    const sender = await sourcing.linkedInSender(opening)
+    const by = sender ? firstName(await ctx.nameOf(sender.personId)) : null
     return c.json({
       prospects: await Promise.all(
         list.map(async (prospect) => {
+          const linkedIn = by && sourcing.canReachByLinkedIn(prospect, sender) ? { by } : null
           const text = outreach.get(prospect.id)
-          if (!text) return prospectCard(prospect)
+          if (!text) return prospectCard(prospect, undefined, linkedIn)
           const message = await sourcing.compose(opening, prospect, text)
-          return prospectCard(prospect, {
-            subject: message.subject,
-            opening: text.opening,
-            body: message.body,
-            manual: message.manual,
-          })
+          return prospectCard(
+            prospect,
+            {
+              subject: message.subject,
+              opening: text.opening,
+              body: message.body,
+              manual: message.manual,
+              note: sourcing.inviteNote(text),
+            },
+            linkedIn,
+          )
         }),
       ),
     })
+  })
+
+  api.get('/openings/:id/prospects/room', async (c) => {
+    const viewer = viewerOf(c)
+    const opening = await ctx.requireOpening(viewer, c.req.param('id'))
+    return c.json(await sourcing.room(opening))
+  })
+
+  api.get('/linkedin', async (c) => c.json(await sourcing.linkedInStatus(viewerOf(c))))
+
+  api.post('/linkedin/connect', async (c) => {
+    const link = await sourcing.connectLinkedIn(viewerOf(c))
+    return c.json(link, 201)
   })
 
   api.post('/openings/:id/prospects/search', async (c) => {
@@ -147,6 +172,27 @@ export function createOptOutRoutes(sourcing: SourcingService): Hono {
       return c.html(page('Link inválido', '<h1>Link inválido</h1><p>Este link não vale mais.</p>'), 404)
     }
     throw error
+  })
+  return api
+}
+
+export function createLinkedInHookRoutes(sourcing: SourcingService, client: LinkedInClient): Hono {
+  const api = new Hono()
+  api.use('*', bodyLimit({ maxSize: 32 * 1024 }))
+  api.post('/webhook', async (c) => {
+    const body = await c.req.text()
+    if (!client.verify(body, c.req.header('x-arvore-signature')))
+      return c.json({ error: 'bad signature' }, 401)
+    let parsed: unknown
+    try {
+      parsed = JSON.parse(body)
+    } catch {
+      return c.json({ error: 'invalid body' }, 400)
+    }
+    const event = linkedInEventSchema.safeParse(parsed)
+    if (!event.success) return c.json({ ok: true, ignored: true })
+    await sourcing.onLinkedInEvent(event.data)
+    return c.json({ ok: true })
   })
   return api
 }
