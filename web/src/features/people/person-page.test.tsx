@@ -100,12 +100,19 @@ describe('person page', () => {
     expect(statusChips(await profileOf('fabio', 'marta'))).toEqual(['Saiu em 30 de novembro de 2026'])
   })
 
-  it('formats birth dates and leaves other values as they are', () => {
+  it('formats birth dates and Brazilian phones and leaves other values as they are', () => {
     expect(fieldValue({ field: 'birth_date', tier: 'personal', value: '1997-09-03' })).toBe(
       '3 de setembro de 1997',
     )
     expect(fieldValue({ field: 'phone', tier: 'personal', value: '(11) 90000-0201' })).toBe('(11) 90000-0201')
     expect(fieldValue({ field: 'phone', tier: 'personal', value: null })).toBeNull()
+    expect(fieldValue({ field: 'phone', tier: 'personal', value: '+5511900000201' })).toBe(
+      '+55 (11) 90000-0201',
+    )
+    expect(fieldValue({ field: 'phone', tier: 'personal', value: '+551133330201' })).toBe(
+      '+55 (11) 3333-0201',
+    )
+    expect(fieldValue({ field: 'phone', tier: 'personal', value: '+14155550100' })).toBe('+14155550100')
   })
 
   it('opens at /people/:personId', () => {
