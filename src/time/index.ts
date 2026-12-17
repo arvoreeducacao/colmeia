@@ -72,6 +72,7 @@ export function createTimeModule(deps: TimeModuleDeps): TimeModule {
       timeline: deps.timeline,
       now: new Date(),
       timeZone: deps.config.timeZone,
+      write: credentials?.write === true,
     })
     log(`time clock import: ${JSON.stringify(report)}`)
     return report

@@ -35,7 +35,7 @@ describe('time module', () => {
     expect(logs).toContain('vacation import disabled: it needs the database')
   })
 
-  it('imports and serves the clock of the signed-in person', async () => {
+  it('logs only counts and shows the clock as not connected in a dry run', async () => {
     const fake = fakePontoTel({
       empregados: [{ id: 1, nome: 'Davi Teste', email: 'davi.teste@example.com' }],
       marcacoes: [{ id: 9, empregado: { id: 1 }, dataHora: new Date(Date.now() - 60_000).toISOString() }],
@@ -49,11 +49,38 @@ describe('time module', () => {
       fetch: fake.fetch,
       log: (message) => logs.push(message),
     })
-    expect(await module.syncOnce()).toMatchObject({ punchesSaved: 1 })
+    expect(await module.syncOnce()).toMatchObject({ write: false, punches: 1 })
+    const app = asViewer(module.routes, { personId: people.analyst, roles: ['employee'] })
+    const body = await (await app.request('/me/clock')).json()
+    expect(body).toMatchObject({ connected: false, punches: [] })
+    expect(logs).toEqual([
+      'time clock import: {"write":false,"peopleSeen":1,"punches":1,"punchesRemoved":0,"leaves":0,"eventsAppended":0,"unmatchedEmployees":0,"unmatchedPunches":0,"unmatchedLeaves":0}',
+    ])
+  })
+
+  it('imports and serves the clock of the signed-in person', async () => {
+    const fake = fakePontoTel({
+      empregados: [{ id: 1, nome: 'Davi Teste', email: 'davi.teste@example.com' }],
+      marcacoes: [{ id: 9, empregado: { id: 1 }, dataHora: new Date(Date.now() - 60_000).toISOString() }],
+      afastamentos: [],
+    })
+    const logs: string[] = []
+    const module = createTimeModule({
+      config: loadTimeConfig({
+        PONTOTEL_USERNAME: 'reader',
+        PONTOTEL_PASSWORD: 'secret',
+        TIME_CLOCK_IMPORT_WRITE: 'true',
+      }),
+      people: directory,
+      timeline: memoryTimeline(),
+      fetch: fake.fetch,
+      log: (message) => logs.push(message),
+    })
+    expect(await module.syncOnce()).toMatchObject({ punches: 1 })
     const app = asViewer(module.routes, { personId: people.analyst, roles: ['employee'] })
     const body = await (await app.request('/me/clock')).json()
     expect(body.status).toBe('working')
     expect((await app.request('/time-off/board')).status).toBe(200)
-    expect(logs[0]).toContain('"punchesSaved":1')
+    expect(logs[0]).toContain('"punches":1')
   })
 })

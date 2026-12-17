@@ -12,7 +12,7 @@ describe('PontoTel client', () => {
     const fake = fakePontoTel({ marcacoes: punches })
     const client = new PontoTelClient({
       baseUrl,
-      username: 'u',
+      email: 'u',
       password: 'p',
       fetch: fake.fetch,
       pageSize: 2,
@@ -33,7 +33,7 @@ describe('PontoTel client', () => {
 
   it('sends the provider filter syntax for the date range and the change cursor', async () => {
     const fake = fakePontoTel({ marcacoes: [] })
-    const client = new PontoTelClient({ baseUrl, username: 'u', password: 'p', fetch: fake.fetch })
+    const client = new PontoTelClient({ baseUrl, email: 'u', password: 'p', fetch: fake.fetch })
     await client.listPunches({
       from: '2026-12-01T00:00:00-03:00',
       to: '2026-12-31T23:59:59-03:00',
@@ -53,7 +53,7 @@ describe('PontoTel client', () => {
       marcacoes: [punch(1, '2026-12-08T09:00:00-03:00')],
       afastamentos: [{ id: 3, empregado: { id: 7 }, inicio: '2026-12-01', fim: null, motivo: 'saúde' }],
     })
-    const client = new PontoTelClient({ baseUrl, username: 'u', password: 'p', fetch: fake.fetch })
+    const client = new PontoTelClient({ baseUrl, email: 'u', password: 'p', fetch: fake.fetch })
     await client.listEmployees()
     await client.listPunches({ from: '2026-12-01T00:00:00Z', to: '2026-12-31T00:00:00Z' })
     await client.listLeaves('2025-01-01')
@@ -61,12 +61,30 @@ describe('PontoTel client', () => {
     expect(writes).toEqual([expect.objectContaining({ method: 'POST', path: '/login/' })])
   })
 
+  it('sends email and senha to the login, the only body the provider accepts', async () => {
+    const fake = fakePontoTel({ empregados: [] })
+    const bodies: unknown[] = []
+    const fetch: typeof globalThis.fetch = (input, init) => {
+      if (init?.method === 'POST') bodies.push(JSON.parse(String(init.body)))
+      return fake.fetch(input, init)
+    }
+    const client = new PontoTelClient({ baseUrl, email: 'reader@example.com', password: 'p', fetch })
+    await client.listEmployees()
+    expect(bodies).toEqual([{ email: 'reader@example.com', senha: 'p' }])
+    const oldBody = await fake.fetch(`${baseUrl}login/`, {
+      method: 'POST',
+      body: JSON.stringify({ username: 'reader@example.com', password: 'p' }),
+    })
+    expect(oldBody.status).toBe(422)
+    expect(fake.logins()).toBe(1)
+  })
+
   it('logs in again when the token expires', async () => {
     let now = 0
     const fake = fakePontoTel({ empregados: [] })
     const client = new PontoTelClient({
       baseUrl,
-      username: 'u',
+      email: 'u',
       password: 'p',
       fetch: fake.fetch,
       now: () => now,
@@ -79,14 +97,14 @@ describe('PontoTel client', () => {
 
   it('retries once with a new token when the provider answers 401', async () => {
     const fake = fakePontoTel({ empregados: [] }, { expireFirstToken: true })
-    const client = new PontoTelClient({ baseUrl, username: 'u', password: 'p', fetch: fake.fetch })
+    const client = new PontoTelClient({ baseUrl, email: 'u', password: 'p', fetch: fake.fetch })
     await expect(client.listEmployees()).resolves.toEqual([])
     expect(fake.logins()).toBe(2)
   })
 
   it('reports the status without the response body', async () => {
     const fake = fakePontoTel({})
-    const client = new PontoTelClient({ baseUrl, username: 'u', password: 'p', fetch: fake.fetch })
+    const client = new PontoTelClient({ baseUrl, email: 'u', password: 'p', fetch: fake.fetch })
     const error = await client.listEmployees().catch((e: unknown) => e)
     expect(error).toBeInstanceOf(PontoTelError)
     expect((error as PontoTelError).message).toBe('PontoTel answered 404 for /empregados/')

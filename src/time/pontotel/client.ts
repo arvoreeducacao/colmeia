@@ -12,7 +12,7 @@ import {
 
 export type PontoTelClientOptions = {
   baseUrl: string
-  username: string
+  email: string
   password: string
   fetch?: typeof fetch
   now?: () => number
@@ -109,7 +109,7 @@ export class PontoTelClient {
     const response = await this.fetch(`${this.baseUrl}${loginPath}`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', accept: 'application/json' },
-      body: JSON.stringify({ username: this.options.username, password: this.options.password }),
+      body: JSON.stringify({ email: this.options.email, senha: this.options.password }),
     })
     if (!response.ok) throw new PontoTelError(response.status, loginPath)
     const body = loginResponseSchema.parse(await response.json())

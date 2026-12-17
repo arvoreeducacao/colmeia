@@ -1,3 +1,7 @@
+import { z } from 'zod'
+
+const loginBodySchema = z.object({ email: z.string().min(1), senha: z.string().min(1) })
+
 type Call = { method: string; path: string; query: URLSearchParams }
 
 export type FakePontoTelData = {
@@ -16,6 +20,15 @@ export function fakePontoTel(data: FakePontoTelData, options: { expireFirstToken
     const method = init?.method ?? 'GET'
     calls.push({ method, path, query: url.searchParams })
     if (method === 'POST' && path === '/login/') {
+      const credentials = loginBodySchema.safeParse(JSON.parse(String(init?.body ?? '{}')))
+      if (!credentials.success) {
+        const detail = credentials.error.issues.map((issue) => ({
+          type: 'missing',
+          loc: ['body', ...issue.path],
+          msg: 'Field required',
+        }))
+        return Response.json({ detail }, { status: 422 })
+      }
       logins++
       return Response.json({ access_token: `token-${logins}` })
     }

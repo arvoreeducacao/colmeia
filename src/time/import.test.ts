@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { people } from '../core/fixtures.js'
 import { importTimeClock } from './import.js'
 import { PontoTelClient } from './pontotel/client.js'
@@ -24,13 +24,13 @@ const setup = (marcacoes: unknown[], afastamentos: unknown[] = []) => {
   const fake = fakePontoTel({ empregados: employees, marcacoes, afastamentos })
   const source = new PontoTelClient({
     baseUrl: 'https://provider.example/pontotel/api/v4',
-    username: 'u',
+    email: 'u',
     password: 'p',
     fetch: fake.fetch,
   })
   const repository = new InMemoryTimeClockRepository()
   const timeline = memoryTimeline()
-  const run = (now: string) =>
+  const run = (now: string, write = true) =>
     importTimeClock({
       source,
       repository,
@@ -38,6 +38,7 @@ const setup = (marcacoes: unknown[], afastamentos: unknown[] = []) => {
       timeline,
       now: new Date(now),
       timeZone: 'America/Sao_Paulo',
+      write,
     })
   return { fake, repository, timeline, run }
 }
@@ -50,7 +51,7 @@ describe('time clock import', () => {
       { id: 3, empregado: { id: 12 }, dataHora: '2026-12-08T09:00:00-03:00' },
     ])
     const report = await run('2026-12-08T15:00:00-03:00')
-    expect(report).toMatchObject({ punchesSaved: 2, unmatchedEmployees: 2 })
+    expect(report).toMatchObject({ write: true, punches: 2, unmatchedEmployees: 2, unmatchedPunches: 1 })
     const davi = await repository.listPunches(
       reader,
       people.analyst,
@@ -109,5 +110,43 @@ describe('time clock import', () => {
       [people.manager, 'leave_started', '2026-12-07'],
     ])
     expect(timeline.events.every((e) => e.tier === 'health' && !e.summary.includes('sensível'))).toBe(true)
+  })
+
+  it('counts what it would import and writes nothing in a dry run', async () => {
+    const { fake, repository, timeline, run } = setup(
+      [
+        { id: 1, empregado: { id: 10 }, dataHora: '2026-12-08T09:02:00-03:00' },
+        { id: 2, empregado: { id: 11 }, dataHora: '2026-12-08T08:55:00-03:00', deletado: true },
+        { id: 3, empregado: { id: 12 }, dataHora: '2026-12-08T09:00:00-03:00' },
+      ],
+      [
+        { id: 5, empregado: { id: 10 }, inicio: '2026-11-20', fim: '2026-12-04' },
+        { id: 6, empregado: { id: 13 }, inicio: '2026-12-07', fim: null },
+      ],
+    )
+    const written: string[] = []
+    for (const method of ['savePunches', 'removePunches', 'saveLeave', 'setCursor'] as const) {
+      vi.spyOn(repository, method).mockImplementation(async () => {
+        written.push(method)
+        return 0
+      })
+    }
+    const report = await run('2026-12-08T15:00:00-03:00', false)
+    await run('2026-12-08T16:00:00-03:00', false)
+    expect(report).toEqual({
+      write: false,
+      peopleSeen: 4,
+      punches: 1,
+      punchesRemoved: 1,
+      leaves: 1,
+      eventsAppended: 0,
+      unmatchedEmployees: 2,
+      unmatchedPunches: 1,
+      unmatchedLeaves: 1,
+    })
+    expect(written).toEqual([])
+    expect(timeline.events).toEqual([])
+    const punchCalls = fake.calls.filter((c) => c.path === '/marcacoes/')
+    expect(punchCalls.map((c) => c.query.get('ultimaModificacaoEm'))).toEqual([null, null])
   })
 })
