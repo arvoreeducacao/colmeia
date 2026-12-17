@@ -4,7 +4,7 @@ import { useSearchParams } from 'react-router'
 import { formatCalendarDate, interpolate } from '../../i18n/format.js'
 import { useSession } from '../../session/session-context.js'
 import { AiMark } from '../../ui/ai.js'
-import { useAutoGrow } from '../../ui/auto-grow.js'
+import { fitHeight, useAutoGrow } from '../../ui/auto-grow.js'
 import { Button } from '../../ui/button.js'
 import { Textarea } from '../../ui/input.js'
 import { ResourceView } from '../../ui/resource-view.js'
@@ -70,6 +70,15 @@ function CriterionDetail({
   onChange: (value: string) => void
 }) {
   const grow = useAutoGrow(value)
+  useEffect(() => {
+    let alive = true
+    document.fonts?.ready.then(() => {
+      if (alive && grow.current) fitHeight(grow.current)
+    })
+    return () => {
+      alive = false
+    }
+  }, [grow])
   return (
     <textarea
       ref={grow}
@@ -83,7 +92,20 @@ function CriterionDetail({
       onKeyDown={(event) => {
         if (event.key === 'Enter') event.preventDefault()
       }}
-      onChange={(event) => onChange(event.target.value.replace(/\s*\n\s*/g, ' '))}
+      onPaste={(event) => {
+        const pasted = event.clipboardData.getData('text')
+        if (!/[\r\n]/.test(pasted)) return
+        event.preventDefault()
+        const field = event.currentTarget
+        field.setRangeText(
+          pasted.replace(/\s*[\r\n]+\s*/g, ' '),
+          field.selectionStart,
+          field.selectionEnd,
+          'end',
+        )
+        onChange(field.value.slice(0, 200))
+      }}
+      onChange={(event) => onChange(event.target.value)}
     />
   )
 }

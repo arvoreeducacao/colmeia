@@ -120,7 +120,7 @@ export function MeetingsTable({ content }: { content: LeaderContent }) {
       {content.meetings.length === 0 ? (
         <p className="e-muted">{t.noMeetings}</p>
       ) : (
-        <div className="ld-tbl-wrap">
+        <div className="ld-tbl-wrap ld-meetings-wrap">
           <table className="e-tbl ld-meetings">
             <caption className="e-visually-hidden">{t.meetingsCaption}</caption>
             <thead>

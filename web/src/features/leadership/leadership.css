@@ -411,6 +411,15 @@
   color: var(--st-risk);
 }
 
+.ld-meetings-wrap {
+  overflow-x: auto;
+}
+
+.ld-meetings th:first-child,
+.ld-meetings td:first-child {
+  min-width: 160px;
+}
+
 .ld-meetings th:not(:first-child),
 .ld-meetings td:not(:first-child) {
   text-align: center;
@@ -463,9 +472,7 @@
 }
 
 .ld-suggestion {
-  display: flex;
-  align-items: baseline;
-  gap: 6px;
+  display: block;
   font-size: 13px;
   color: var(--ink-2);
   background: var(--ai-wash);
@@ -474,13 +481,14 @@
 }
 
 .ld-suggestion b {
-  flex: none;
   font-weight: 550;
   color: var(--ai);
 }
 
 .ld-suggestion .e-ai-mark {
-  align-self: center;
+  display: inline-block;
+  margin-right: 6px;
+  vertical-align: -2px;
 }
 
 .ld-criteria {
