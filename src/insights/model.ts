@@ -209,36 +209,50 @@ const inWindow = (date: string | null, from: string, to: string) => date !== nul
 
 export const voluntaryExitTypes = new Set(['Pedido de demissão'])
 
-function topTeams(teams: readonly Team[]): Map<string, string> {
+export function teamLevel(teams: readonly Team[]): Team[] {
+  const ids = new Set(teams.map((team) => team.id))
+  let level = teams.filter((team) => !team.parentId || !ids.has(team.parentId))
+  const seen = new Set<string>()
+  while (level.length === 1) {
+    const only = level[0] as Team
+    if (seen.has(only.id)) break
+    seen.add(only.id)
+    const children = teams.filter((team) => team.parentId === only.id)
+    if (children.length === 0) break
+    level = children
+  }
+  return level
+}
+
+function groupOf(teams: readonly Team[], level: readonly Team[]): Map<string, string> {
   const byId = new Map(teams.map((team) => [team.id, team]))
-  const top = new Map<string, string>()
+  const tops = new Set(level.map((team) => team.id))
+  const group = new Map<string, string>()
   for (const team of teams) {
     let current: Team | undefined = team
     const seen = new Set<string>()
-    while (current?.parentId && byId.has(current.parentId) && !seen.has(current.id)) {
+    while (current && !tops.has(current.id) && current.parentId && !seen.has(current.id)) {
       seen.add(current.id)
       current = byId.get(current.parentId)
     }
-    if (current) top.set(team.id, current.id)
+    if (current && tops.has(current.id)) group.set(team.id, current.id)
   }
-  return top
+  return group
 }
 
 function teamMovement(input: IndicatorInput, before: string, earlier: string) {
-  const top = topTeams(input.teams)
+  const level = teamLevel(input.teams)
+  const group = groupOf(input.teams, level)
   const members = new Map<string | null, number>()
   for (const person of input.people) {
     if (!employedOn(person, input.today)) continue
     members.set(person.teamId, (members.get(person.teamId) ?? 0) + 1)
   }
   const shown = shownGroups(input.teams, members)
-  const roots = input.teams.filter(
-    (team) => !team.parentId || !input.teams.some((t) => t.id === team.parentId),
-  )
-  const rows = roots
+  const rows = level
     .filter((team) => shown.has(team.id))
     .map((team) => {
-      const people = input.people.filter((person) => person.teamId && top.get(person.teamId) === team.id)
+      const people = input.people.filter((person) => person.teamId && group.get(person.teamId) === team.id)
       return {
         id: team.id,
         name: team.name,

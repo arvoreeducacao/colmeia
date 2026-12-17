@@ -58,7 +58,7 @@ export const indicatorsMessages = {
     change: { up: '+{count} em {days} dias', down: '−{count} em {days} dias', same: 'igual há {days} dias' },
     movement: 'Entradas e saídas',
     movementHelp:
-      'Entradas são pessoas com início nos últimos {days} dias. Saídas são pessoas com último dia nos últimos {days} dias.',
+      'Entradas são pessoas com início nos últimos {days} dias. Saídas são pessoas com último dia nos últimos {days} dias. Conta a empresa toda, inclusive quem está sem time.',
     movementValue: '{admissions} entraram · {exits} saíram',
     movementShort: '{admissions} · {exits}',
     movementCaption: 'entraram · saíram',
@@ -84,7 +84,7 @@ export const indicatorsMessages = {
   },
   teams: {
     title: 'Times',
-    help: 'Pessoas por time, com as subáreas somadas. Só aparecem times que não deixam ninguém ser identificado por subtração.',
+    help: 'Pessoas e saídas por área, com as subáreas somadas, na mesma janela dos números de cima. Só aparecem áreas que não deixam ninguém ser identificado por subtração. Quem está sem time, ou numa área pequena demais para aparecer, conta nos números de cima e fica fora desta tabela.',
     team: 'Time',
     now: 'Pessoas',
     admissions: 'Entraram',

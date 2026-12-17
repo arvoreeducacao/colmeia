@@ -444,66 +444,68 @@ export function Teams({ indicators }: { indicators: Indicators }) {
       {rows.length === 0 ? (
         <p className="e-muted">{t.teams.none}</p>
       ) : (
-        <table className="e-tbl in-tbl">
-          <thead>
-            <tr>
-              <th scope="col">{t.teams.team}</th>
-              <th scope="col">{t.teams.now}</th>
-              <th scope="col" className="in-num in-wide">
-                {t.teams.admissions}
-              </th>
-              <th scope="col" className="in-num">
-                {t.teams.exits}
-              </th>
-              <th scope="col" className="in-num in-wide">
-                <span className="in-th-help">
-                  {t.teams.previous}
-                  <HelpTip
-                    label={t.teams.previous}
-                    text={interpolate(t.teams.previousHelp, { days: indicators.windowDays })}
-                    align="end"
-                  />
-                </span>
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((team) => {
-              const size = sizes.get(team.id) ?? 0
-              return (
-                <tr key={team.id}>
-                  <th scope="row">
-                    {team.name}
-                    <span className="in-narrow">
-                      {interpolate(t.teams.narrow, {
-                        admissions: plural(team.admissions, t.teams.narrowAdmissions),
-                        previous: plural(team.previousExits, t.teams.narrowPrevious),
-                      })}
-                    </span>
-                  </th>
-                  <td>
-                    <span className="in-size">
-                      <span className="e-num">{number(size)}</span>
-                      <Bar value={size} max={max} />
-                    </span>
-                  </td>
-                  <td className="in-num e-num in-wide">{number(team.admissions)}</td>
-                  <td className="in-num e-num">
-                    {team.exits > team.previousExits && team.exits >= 2 ? (
-                      <span className="in-warn">
-                        <StatusDot status="warn" />
-                        {number(team.exits)}
+        <div className="in-scroll">
+          <table className="e-tbl in-tbl">
+            <thead>
+              <tr>
+                <th scope="col">{t.teams.team}</th>
+                <th scope="col">{t.teams.now}</th>
+                <th scope="col" className="in-num in-wide">
+                  {t.teams.admissions}
+                </th>
+                <th scope="col" className="in-num">
+                  {t.teams.exits}
+                </th>
+                <th scope="col" className="in-num in-wide">
+                  <span className="in-th-help">
+                    {t.teams.previous}
+                    <HelpTip
+                      label={t.teams.previous}
+                      text={interpolate(t.teams.previousHelp, { days: indicators.windowDays })}
+                      align="end"
+                    />
+                  </span>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((team) => {
+                const size = sizes.get(team.id) ?? 0
+                return (
+                  <tr key={team.id}>
+                    <th scope="row">
+                      {team.name}
+                      <span className="in-narrow">
+                        {interpolate(t.teams.narrow, {
+                          admissions: plural(team.admissions, t.teams.narrowAdmissions),
+                          previous: plural(team.previousExits, t.teams.narrowPrevious),
+                        })}
                       </span>
-                    ) : (
-                      number(team.exits)
-                    )}
-                  </td>
-                  <td className="in-num e-num e-muted in-wide">{number(team.previousExits)}</td>
-                </tr>
-              )
-            })}
-          </tbody>
-        </table>
+                    </th>
+                    <td>
+                      <span className="in-size">
+                        <span className="e-num">{number(size)}</span>
+                        <Bar value={size} max={max} />
+                      </span>
+                    </td>
+                    <td className="in-num e-num in-wide">{number(team.admissions)}</td>
+                    <td className="in-num e-num">
+                      {team.exits > team.previousExits && team.exits >= 2 ? (
+                        <span className="in-warn">
+                          <StatusDot status="warn" />
+                          {number(team.exits)}
+                        </span>
+                      ) : (
+                        number(team.exits)
+                      )}
+                    </td>
+                    <td className="in-num e-num e-muted in-wide">{number(team.previousExits)}</td>
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
+        </div>
       )}
       <h3 className="in-h3">{t.tenureBands.title}</h3>
       <dl className="in-bands">
@@ -551,56 +553,58 @@ function OpeningFunnelTable({ opening }: { opening: OpeningFunnel }) {
           ? ` · ${interpolate(t.recruiting.toHire, { days: Math.round(opening.medianDaysToHire) })}`
           : ''}
       </p>
-      <table className="e-tbl in-tbl">
-        <thead>
-          <tr>
-            <th scope="col">{t.recruiting.stage}</th>
-            <th scope="col">{t.recruiting.reached}</th>
-            <th scope="col" className="in-num">
-              {t.recruiting.conversion}
-            </th>
-            <th scope="col" className="in-num in-wide">
-              {t.recruiting.days}
-            </th>
-            <th scope="col" className="in-num in-wide">
-              {t.recruiting.stuck}
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          {opening.stages.map((stage, index) => (
-            <tr key={stage.key}>
-              <th scope="row">
-                {stage.name}
-                <span className="in-narrow">
-                  {interpolate(t.recruiting.narrow, {
-                    days: stageDays(stage),
-                    stuck: plural(stage.stuck, t.recruiting.stuckValue),
-                  })}
-                </span>
+      <div className="in-scroll">
+        <table className="e-tbl in-tbl">
+          <thead>
+            <tr>
+              <th scope="col">{t.recruiting.stage}</th>
+              <th scope="col">{t.recruiting.reached}</th>
+              <th scope="col" className="in-num">
+                {t.recruiting.conversion}
               </th>
-              <td>
-                <span className="in-size">
-                  <span className="e-num">{number(stage.reached)}</span>
-                  <Bar value={stage.reached} max={first} />
-                </span>
-              </td>
-              <td className="in-num e-num">{conversion(stage, opening.stages[index - 1]) ?? '–'}</td>
-              <td className="in-num e-num in-wide">{stageDays(stage)}</td>
-              <td className="in-num in-wide">
-                {stage.stuck > 0 ? (
-                  <span className="in-warn">
-                    <StatusDot status="warn" />
-                    {plural(stage.stuck, t.recruiting.stuckValue)}
-                  </span>
-                ) : (
-                  <span className="e-muted e-num">0</span>
-                )}
-              </td>
+              <th scope="col" className="in-num in-wide">
+                {t.recruiting.days}
+              </th>
+              <th scope="col" className="in-num in-wide">
+                {t.recruiting.stuck}
+              </th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {opening.stages.map((stage, index) => (
+              <tr key={stage.key}>
+                <th scope="row">
+                  {stage.name}
+                  <span className="in-narrow">
+                    {interpolate(t.recruiting.narrow, {
+                      days: stageDays(stage),
+                      stuck: plural(stage.stuck, t.recruiting.stuckValue),
+                    })}
+                  </span>
+                </th>
+                <td>
+                  <span className="in-size">
+                    <span className="e-num">{number(stage.reached)}</span>
+                    <Bar value={stage.reached} max={first} />
+                  </span>
+                </td>
+                <td className="in-num e-num">{conversion(stage, opening.stages[index - 1]) ?? '–'}</td>
+                <td className="in-num e-num in-wide">{stageDays(stage)}</td>
+                <td className="in-num in-wide">
+                  {stage.stuck > 0 ? (
+                    <span className="in-warn">
+                      <StatusDot status="warn" />
+                      {plural(stage.stuck, t.recruiting.stuckValue)}
+                    </span>
+                  ) : (
+                    <span className="e-muted e-num">0</span>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </div>
   )
 }
