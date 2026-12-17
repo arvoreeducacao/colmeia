@@ -140,7 +140,7 @@ export function progressNote(previous: number | null, current: number, elapsed: 
         : `Foi de ${percent(previous)} para ${percent(current)} desde a última atualização.`
   const projected = projectedProgress(current, elapsed)
   if (projected === null) return `${moved} Ainda é cedo no ciclo para medir o ritmo.`
-  return `${moved} Com ${percent(elapsed * 100)} do ciclo passado, o ritmo leva a cerca de ${percent(projected)} no fim.`
+  return `${moved} ${percent(elapsed * 100)} do ciclo já foi, e no ritmo atual chega a cerca de ${percent(projected)} no fim.`
 }
 
 export type AlertFacts = {
@@ -155,7 +155,7 @@ export type AlertFacts = {
 }
 
 export function alertWhy(facts: Omit<AlertFacts, 'leaderName' | 'url'>): string {
-  const where = `Está em ${percent(facts.progress)} com ${percent(facts.elapsed * 100)} do ciclo passado.`
+  const where = `Está em ${percent(facts.progress)}, e ${percent(facts.elapsed * 100)} do ciclo já foi.`
   if (facts.reason === 'owner_flagged')
     return `${facts.ownerIsLeader ? 'A liderança do time' : facts.ownerName} marcou a meta como em risco. ${where}`
   if (facts.reason === 'silent')

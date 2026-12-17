@@ -7,6 +7,7 @@ import { useSession } from '../../session/session-context.js'
 import { pageTitle } from '../../shell/page-header.js'
 import { AiMark } from '../../ui/ai.js'
 import { Button } from '../../ui/button.js'
+import { ConfirmPopover } from '../../ui/confirm-popover.js'
 import { Input, Textarea } from '../../ui/input.js'
 import { ResourceView } from '../../ui/resource-view.js'
 import { StatusDot } from '../../ui/status-dot.js'
@@ -23,6 +24,7 @@ export function GoalView({ initial }: { initial: GoalDetail }) {
   const [busy, setBusy] = useState(false)
   const [saved, setSaved] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [dropping, setDropping] = useState(false)
   const dirty = text.title !== goal.title || text.measure !== goal.measure || text.why !== goal.why
   const run = async (action: () => Promise<GoalDetail>) => {
     setBusy(true)
@@ -128,7 +130,7 @@ export function GoalView({ initial }: { initial: GoalDetail }) {
         <p className="e-muted">{t.goal.linkedPlan}</p>
       ) : null}
       {goal.canUpdate ? (
-        <section className="gl-section" aria-labelledby="gl-update-title">
+        <section className="gl-section gl-section-update" aria-labelledby="gl-update-title">
           <h3 id="gl-update-title">{t.update.title}</h3>
           <UpdateForm goal={goal} primary onSaved={setGoal} />
         </section>
@@ -158,22 +160,26 @@ export function GoalView({ initial }: { initial: GoalDetail }) {
       </section>
       {goal.canFinish && goal.status === 'active' ? (
         <div className="gl-detail-finish">
-          <Button
-            variant="quiet"
-            size="sm"
-            disabled={busy}
-            onClick={() => void run(() => finishGoal(goal.id, 'done'))}
-          >
+          <Button size="sm" disabled={busy} onClick={() => void run(() => finishGoal(goal.id, 'done'))}>
             {t.goal.finishDone}
           </Button>
-          <Button
-            variant="quiet"
-            size="sm"
-            disabled={busy}
-            onClick={() => void run(() => finishGoal(goal.id, 'dropped'))}
-          >
-            {t.goal.finishDropped}
-          </Button>
+          <ConfirmPopover
+            open={dropping}
+            onOpenChange={setDropping}
+            trigger={
+              <Button size="sm" disabled={busy}>
+                {t.goal.finishDropped}
+              </Button>
+            }
+            title={t.goal.finishDropped}
+            text={t.goal.dropConfirm}
+            confirmLabel={t.goal.dropYes}
+            cancelLabel={t.goal.dropNo}
+            busy={busy}
+            onConfirm={async () => {
+              if (await run(() => finishGoal(goal.id, 'dropped'))) setDropping(false)
+            }}
+          />
         </div>
       ) : null}
       {error ? (

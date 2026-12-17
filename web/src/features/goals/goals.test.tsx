@@ -25,7 +25,7 @@ describe('goals', () => {
     expect(groups.map((group) => group.name)).toEqual(['Atendimento', 'Produto', 'Vendas', 'Gente'])
     const [renew] = overview.goals
     if (!renew) throw new Error('example goal missing')
-    expect(situation(renew)).toBe('Marcada em risco')
+    expect(situation(renew)).toBe('Em risco')
     expect(dotOf(renew)).toBe('risk')
   })
 

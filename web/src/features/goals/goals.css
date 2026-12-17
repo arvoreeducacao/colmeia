@@ -94,6 +94,14 @@
   gap: 8px;
 }
 
+.gl-detail-finish {
+  justify-content: flex-end;
+}
+
+.gl-section-update {
+  margin-top: 10px;
+}
+
 .gl-cycle {
   display: flex;
   align-items: center;
@@ -698,20 +706,45 @@
     grid-template-columns: 1fr;
   }
 
-  .gl-cell-date {
+  .gl-table,
+  .gl-table tbody {
+    display: block;
+  }
+
+  .gl-table caption {
+    display: block;
+  }
+
+  .gl-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .gl-table tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 8px 12px;
+    align-items: center;
+    padding: 10px 0;
+    border-bottom: 1px solid var(--line-2);
+  }
+
+  .gl-table td {
+    width: auto;
+    padding: 0;
+    border-bottom: none;
+  }
+
+  .gl-table td:first-child {
+    grid-column: 1 / -1;
+  }
+
+  .gl-table .gl-cell-date {
     display: none;
-  }
-
-  .gl-cell-progress {
-    width: 104px;
-  }
-
-  .gl-cell-status {
-    width: 120px;
-  }
-
-  .gl-situation {
-    white-space: normal;
   }
 
   .gl-cycle {

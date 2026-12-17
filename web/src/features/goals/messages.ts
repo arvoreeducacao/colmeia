@@ -17,11 +17,11 @@ export const goalsMessages = {
   confidence: {
     on_track: 'No ritmo',
     at_risk: 'Em risco',
-    off_track: 'Fora do ritmo',
+    off_track: 'Em risco',
   },
   risk: {
     behind: 'Abaixo do ritmo',
-    owner_flagged: 'Marcada em risco',
+    owner_flagged: 'Em risco',
     silent: 'Sem atualização',
   },
   proposal: {
@@ -45,7 +45,7 @@ export const goalsMessages = {
     failure: 'Não deu para abrir o ciclo. Confira as datas e tente de novo.',
   },
   cycle: {
-    elapsed: '{percent} do ciclo passado',
+    elapsed: '{percent} do ciclo já foi',
     range: '{start} a {end}',
     close: 'Fechar o ciclo',
     closeConfirm: 'Fechar {name}? As metas que ninguém aprovou ficam de fora.',
@@ -101,6 +101,9 @@ export const goalsMessages = {
     saved: 'Salvo',
     finishDone: 'Marcar como concluída',
     finishDropped: 'Deixar de lado',
+    dropConfirm: 'A meta sai do ciclo e a IA para de pedir atualização.',
+    dropYes: 'Deixar de lado',
+    dropNo: 'Cancelar',
     linkedPlan: 'Ligada ao PDI',
     openPlan: 'Ver o PDI',
     note: 'Nota da IA',

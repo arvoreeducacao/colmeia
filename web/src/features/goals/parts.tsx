@@ -23,7 +23,7 @@ import {
   updateGoal,
 } from './api.js'
 import { goalsMessages as t } from './messages.js'
-import { percent, type TeamGroup } from './view.js'
+import { percent, riskDot, type TeamGroup } from './view.js'
 
 export const LEAVE_MS = 300
 export const UNDO_MS = 5000
@@ -123,7 +123,7 @@ function ProposedAlert({
   const edited = text !== alert.message
   return (
     <>
-      <StatusDot status="warn" />
+      <StatusDot status={riskDot(alert.reason)} />
       <div className="gl-alert-body">
         <b>
           {alert.title}
@@ -421,7 +421,7 @@ export function TeamApproval({
   )
 }
 
-const confidenceChoices = (['on_track', 'at_risk', 'off_track'] as const).map((id) => ({
+const confidenceChoices = (['on_track', 'at_risk'] as const).map((id) => ({
   id,
   label: t.confidence[id],
 }))
@@ -436,7 +436,9 @@ export function UpdateForm({
   onSaved: (goal: GoalDetail) => void
 }) {
   const [progress, setProgress] = useState(String(goal.progress))
-  const [confidence, setConfidence] = useState(goal.confidence ?? 'on_track')
+  const [confidence, setConfidence] = useState<'on_track' | 'at_risk'>(
+    goal.confidence === null || goal.confidence === 'on_track' ? 'on_track' : 'at_risk',
+  )
   const [comment, setComment] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)

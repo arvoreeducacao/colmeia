@@ -70,7 +70,7 @@ describe('goals model', () => {
       'Primeira atualização: 10%. Ainda é cedo no ciclo para medir o ritmo.',
     )
     expect(progressNote(30, 50, 0.5)).toBe(
-      'Foi de 30% para 50% desde a última atualização. Com 50% do ciclo passado, o ritmo leva a cerca de 100% no fim.',
+      'Foi de 30% para 50% desde a última atualização. 50% do ciclo já foi, e no ritmo atual chega a cerca de 100% no fim.',
     )
   })
 

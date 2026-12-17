@@ -116,7 +116,7 @@ export function ProposalCard({
           {busy ? t.proposal.opening : t.proposal.open}
         </Button>
         {adjusting ? null : (
-          <Button variant="quiet" size="sm" onClick={() => setAdjusting(true)}>
+          <Button size="sm" onClick={() => setAdjusting(true)}>
             {t.proposal.adjust}
           </Button>
         )}
@@ -145,11 +145,7 @@ function CycleBar({ cycle, onClosed }: { cycle: GoalCycle; onClosed: (overview: 
       <ConfirmPopover
         open={confirming}
         onOpenChange={setConfirming}
-        trigger={
-          <Button variant="quiet" size="sm">
-            {t.cycle.close}
-          </Button>
-        }
+        trigger={<Button size="sm">{t.cycle.close}</Button>}
         title={t.cycle.close}
         text={interpolate(t.cycle.closeConfirm, { name: cycle.name })}
         confirmLabel={t.cycle.closeYes}

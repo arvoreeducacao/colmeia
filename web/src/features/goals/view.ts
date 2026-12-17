@@ -2,10 +2,12 @@ import type { Status } from '../../ui/status-dot.js'
 import type { Goal, GoalAlert } from './api.js'
 import { goalsMessages as t } from './messages.js'
 
+export const riskDot = (reason: NonNullable<Goal['risk']>): Status => (reason === 'behind' ? 'warn' : 'risk')
+
 export function dotOf(goal: Goal): Status {
   if (goal.status === 'drafting') return 'agent'
   if (goal.status === 'to_approve') return 'warn'
-  if (goal.status === 'active') return goal.risk ? 'risk' : 'ok'
+  if (goal.status === 'active') return goal.risk ? riskDot(goal.risk) : 'ok'
   return 'idle'
 }
 

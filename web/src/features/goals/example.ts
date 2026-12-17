@@ -67,7 +67,7 @@ const goals: Goal[] = [
     confidence: 'at_risk',
     projected: 57,
     risk: 'owner_flagged',
-    note: 'Foi de 40% para 48% desde a última atualização. Com 84% do ciclo passado, o ritmo leva a cerca de 57% no fim.',
+    note: 'Foi de 40% para 48% desde a última atualização. 84% do ciclo já foi, e no ritmo atual chega a cerca de 57% no fim.',
   }),
   goal(2, {
     team: sales,
@@ -77,7 +77,7 @@ const goals: Goal[] = [
     why: 'O time cresceu e a carteira do Sul abriu.',
     progress: 80,
     projected: 95,
-    note: 'Foi de 70% para 80% desde a última atualização. Com 84% do ciclo passado, o ritmo leva a cerca de 95% no fim.',
+    note: 'Foi de 70% para 80% desde a última atualização. 84% do ciclo já foi, e no ritmo atual chega a cerca de 95% no fim.',
   }),
   goal(3, {
     team: product,
@@ -89,7 +89,7 @@ const goals: Goal[] = [
     confidence: 'on_track',
     projected: 36,
     risk: 'behind',
-    note: 'Ficou em 30% desde a última atualização. Com 84% do ciclo passado, o ritmo leva a cerca de 36% no fim.',
+    note: 'Ficou em 30% desde a última atualização. 84% do ciclo já foi, e no ritmo atual chega a cerca de 36% no fim.',
   }),
   goal(4, {
     team: support,
@@ -112,7 +112,7 @@ const goals: Goal[] = [
     progress: 85,
     projected: 100,
     canUpdate: true,
-    note: 'Foi de 70% para 85% desde a última atualização. Com 84% do ciclo passado, o ritmo leva a cerca de 100% no fim.',
+    note: 'Foi de 70% para 85% desde a última atualização. 84% do ciclo já foi, e no ritmo atual chega a cerca de 100% no fim.',
   }),
   goal(6, {
     kind: 'person',
@@ -125,7 +125,7 @@ const goals: Goal[] = [
     linkedPlan: true,
     developmentPlanId: 'f0000000-0000-4000-8000-000000000001',
     projected: 79,
-    note: 'Foi de 33% para 66% desde a última atualização. Com 84% do ciclo passado, o ritmo leva a cerca de 79% no fim.',
+    note: 'Foi de 33% para 66% desde a última atualização. 84% do ciclo já foi, e no ritmo atual chega a cerca de 79% no fim.',
   }),
 ]
 
@@ -137,14 +137,14 @@ const alerts: GoalAlert[] = [
     status: 'proposed',
     sent: false,
     message:
-      'Oi, Lúcia! A meta "Renovar 90% das redes" pede atenção. A liderança do time marcou a meta como em risco. Está em 48% com 84% do ciclo passado. Vale olhar na próxima 1:1 o que travou e se o alvo ou o caminho precisam mudar.',
+      'Oi, Lúcia! A meta "Renovar 90% das redes" pede atenção. A liderança do time marcou a meta como em risco. Está em 48%, e 84% do ciclo já foi. Vale olhar na próxima 1:1 o que travou e se o alvo ou o caminho precisam mudar.',
     createdAt: '2026-12-15T13:05:00Z',
     decidedAt: null,
     leader: ceo,
     owner: rafael,
     title: 'Renovar 90% das redes',
     team: sales,
-    why: 'A liderança do time marcou a meta como em risco. Está em 48% com 84% do ciclo passado.',
+    why: 'A liderança do time marcou a meta como em risco. Está em 48%, e 84% do ciclo já foi.',
   },
   {
     id: 'a0000000-0000-4000-8000-000000000002',
@@ -153,14 +153,14 @@ const alerts: GoalAlert[] = [
     status: 'proposed',
     sent: false,
     message:
-      'Oi, Lúcia! A meta "Lançar o painel novo do professor" pede atenção. Está em 30% com 84% do ciclo passado. No ritmo atual, chega a cerca de 36% no fim. Vale olhar na próxima 1:1 o que travou e se o alvo ou o caminho precisam mudar.',
+      'Oi, Lúcia! A meta "Lançar o painel novo do professor" pede atenção. Está em 30%, e 84% do ciclo já foi. No ritmo atual, chega a cerca de 36% no fim. Vale olhar na próxima 1:1 o que travou e se o alvo ou o caminho precisam mudar.',
     createdAt: '2026-12-14T11:00:00Z',
     decidedAt: null,
     leader: ceo,
     owner: helena,
     title: 'Lançar o painel novo do professor',
     team: product,
-    why: 'Está em 30% com 84% do ciclo passado. No ritmo atual, chega a cerca de 36% no fim.',
+    why: 'Está em 30%, e 84% do ciclo já foi. No ritmo atual, chega a cerca de 36% no fim.',
   },
   {
     id: 'a0000000-0000-4000-8000-000000000003',
@@ -169,14 +169,14 @@ const alerts: GoalAlert[] = [
     status: 'proposed',
     sent: false,
     message:
-      'Oi, Bia! A meta "Responder 95% dos chamados em um dia" pede atenção. A liderança do time não atualiza a meta há duas rodadas. Está em 0% com 84% do ciclo passado. Vale pedir a atualização e ver se a meta ainda faz sentido.',
+      'Oi, Bia! A meta "Responder 95% dos chamados em um dia" pede atenção. A liderança do time não atualiza a meta há duas rodadas. Está em 0%, e 84% do ciclo já foi. Vale pedir a atualização e ver se a meta ainda faz sentido.',
     createdAt: '2026-12-13T09:00:00Z',
     decidedAt: null,
     leader: bia,
     owner: tania,
     title: 'Responder 95% dos chamados em um dia',
     team: support,
-    why: 'A liderança do time não atualiza a meta há duas rodadas. Está em 0% com 84% do ciclo passado.',
+    why: 'A liderança do time não atualiza a meta há duas rodadas. Está em 0%, e 84% do ciclo já foi.',
   },
 ]
 
