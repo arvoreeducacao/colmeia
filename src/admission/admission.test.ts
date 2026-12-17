@@ -9,6 +9,8 @@ import { CoreStore } from '../core/store.js'
 import type { Person } from '../core/types.js'
 import type { Pool } from '../db/pool.js'
 import { openTestDatabase, testDatabaseUrl } from '../db/test-database.js'
+import { createFakeRequestBoard } from '../flows/board.js'
+import { createHandoffActions } from '../flows/handoff.js'
 import { createFlowsModule, type FlowsModule } from '../flows/index.js'
 import type { Hire, HireMessage, RecruitingHires } from '../recruiting/hires.js'
 import { createFakeCalendar } from '../recruiting/ports.js'
@@ -99,6 +101,8 @@ describe.skipIf(!testDatabaseUrl)('admission agent', () => {
   let core: CoreStore
   let gateway: FakeGateway
   let flows: FlowsModule
+  const board = createFakeRequestBoard()
+  const leaderDms: { userId: string; text: string }[] = []
   let admission: AdmissionModule
   let app: ReturnType<typeof createApp>
   let calendar: ReturnType<typeof createFakeCalendar>
@@ -171,6 +175,27 @@ describe.skipIf(!testDatabaseUrl)('admission agent', () => {
       timeZone: 'America/Sao_Paulo',
     })
     admission.listen(core.events)
+    flows.engine.addActions(
+      'admission',
+      createHandoffActions(
+        {
+          core,
+          steps: (requestId) => flows.engine.stepsOf(requestId),
+          roles: { holders: async () => [] },
+          board,
+          itBoard: 'it',
+          direct: {
+            userByEmail: async (email) => `U-${email}`,
+            direct: async (userId, message) => {
+              leaderDms.push({ userId, text: message.text })
+              return { channel: `D-${userId}`, ts: `${leaderDms.length}.0` }
+            },
+          },
+          timeZone: 'America/Sao_Paulo',
+        },
+        'admission',
+      ),
+    )
     app = createApp({ config, core, sessions, flows, admission })
     expect(await flows.engine.seedStarters()).toBe(2)
     gateway.answer('flow_plan', (planCall: ModelCall<unknown>) => ({
@@ -246,7 +271,7 @@ describe.skipIf(!testDatabaseUrl)('admission agent', () => {
     let steps = await stepsOf(id)
     expect(steps.contract?.status).toBe('waiting')
     expect(steps.first_week).toMatchObject({ status: 'done' })
-    expect(steps.first_week?.note).toContain('4 reuniões marcadas')
+    expect(steps.first_week?.note).toContain('8 reuniões marcadas')
     expect(steps.first_week?.note).toContain(
       'Boas-vindas com Gente passou para 10:00 porque Luana tinha outra reunião',
     )
@@ -254,6 +279,10 @@ describe.skipIf(!testDatabaseUrl)('admission agent', () => {
       ['Boas-vindas com Gente · Rafa', '2027-02-01T13:00:00.000Z', people.peopleTeam],
       ['DP e benefícios · Rafa', '2027-02-01T14:00:00.000Z', people.peopleTeam],
       ['Café com a liderança · Rafa', '2027-02-01T14:00:00.000Z', people.manager],
+      ['Onboarding com o CEO · Rafa', '2027-02-02T13:00:00.000Z', people.ceo],
+      ['Vídeos de onboarding · Rafa', '2027-02-02T17:00:00.000Z', people.peopleTeam],
+      ['Treinamento antiassédio · Rafa', '2027-02-03T13:00:00.000Z', people.peopleTeam],
+      ['Letramento racial · Rafa', '2027-02-04T13:00:00.000Z', people.peopleTeam],
       ['Como foi a primeira semana · Rafa', '2027-02-05T19:00:00.000Z', people.manager],
     ])
     expect(calendar.events[0]?.guestEmails).toEqual(['rafael.pessoal@example.org'])
@@ -366,12 +395,52 @@ describe.skipIf(!testDatabaseUrl)('admission agent', () => {
     expect((await stepsOf(id)).access?.note).toBe('1 acesso liberado até agora.')
 
     await call(people.peopleTeam, 'POST', `/api/flows/requests/${id}/steps/contract/complete`, { note: null })
+    steps = await stepsOf(id)
+    for (const key of ['accounts', 'equipment', 'signature', 'leader_brief']) {
+      expect(steps[key]?.status).toBe('awaiting_approval')
+    }
+    expect(board.cards).toHaveLength(0)
+    expect(leaderDms).toHaveLength(0)
+    expect(steps.signature?.output).toEqual({
+      signature: 'Rafa\nAnalista de Dados\nTime Dados\nrafael.couto@example.com',
+    })
+    expect(welcome?.body).toContain('Responda esta mensagem com uma foto sua')
+    for (const key of ['accounts', 'equipment', 'signature', 'leader_brief']) {
+      await flows.engine.approveStep(asPeopleTeam, id, key)
+    }
+    steps = await stepsOf(id)
+    expect(board.cards.map((card) => [card.board, card.title])).toEqual([
+      ['it', 'Contas para Rafael Couto, início em 1/2'],
+      ['it', 'Equipamento para Rafael Couto, início em 1/2'],
+    ])
+    expect(board.cards[0]?.description).toContain(
+      'Criar: e-mail da Árvore, grupos de e-mail, Slack, app da Árvore e alias da Super.',
+    )
+    expect(steps.accounts).toMatchObject({ status: 'waiting', approval: null })
+    expect(steps.accounts?.note).toBe('Mandado para o TI, no quadro de pedidos. Lembro em 30/1.')
+    expect(steps.signature?.status).toBe('done')
+    expect(leaderDms.map((dm) => dm.userId)).toEqual(['U-marcos@example.com'])
+    expect(leaderDms[0]?.text).toContain('Primeira semana:')
+    expect(leaderDms[0]?.text).toContain(
+      'Para preparar: mesa, acessos do time e a primeira tarefa da pessoa.',
+    )
+
     clock = new Date('2027-01-31T12:00:00Z')
     await flows.engine.tick()
     expect((await stepsOf(id)).access).toMatchObject({ status: 'done', note: '1 acesso liberado.' })
     expect((await stepsOf(id)).first_day?.status).toBe('pending')
 
+    expect((await stepsOf(id)).accounts?.status).toBe('done')
+    expect(board.cards[0]?.notes).toEqual([
+      'Lembrete: Rafael Couto começa em 1/2. As contas já estão prontas?',
+    ])
+
     clock = new Date('2027-02-01T11:00:00Z')
+    await flows.engine.tick()
+    expect((await stepsOf(id)).kit?.status).toBe('awaiting_approval')
+    await flows.engine.approveStep(asPeopleTeam, id, 'kit')
+    expect((await stepsOf(id)).kit?.status).toBe('waiting')
+    clock = new Date('2027-02-05T13:00:00Z')
     await flows.engine.tick()
     expect(await flows.engine.requestOf(id)).toMatchObject({ status: 'done' })
     expect(await core.getPerson(personId)).toMatchObject({ status: 'onboarding' })

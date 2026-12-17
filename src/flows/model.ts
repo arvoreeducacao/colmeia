@@ -37,7 +37,7 @@ export const meetingSchema = z.object({
   day: z.number().int().min(-120).max(365),
   time: timeSchema,
   minutes: z.number().int().min(10).max(240),
-  with: z.enum(['people_team', 'leader']),
+  with: z.enum(['people_team', 'leader', 'ceo']),
 })
 export type Meeting = z.infer<typeof meetingSchema>
 
@@ -226,6 +226,67 @@ export function stepDates(
   return { dueDate, runsOn: step.until ? null : dueDate }
 }
 
+export const parallelActions: ReadonlySet<string> = new Set([
+  'request_accounts',
+  'request_equipment',
+  'request_kit',
+  'brief_leader',
+  'draft_signature',
+  'request_revoke',
+  'request_benefits_end',
+])
+
+export const IMPORT_PREFIX = 'import:'
+
+export const isImported = (request: Pick<FlowRequest, 'subjectRef'>) =>
+  request.subjectRef.startsWith(IMPORT_PREFIX)
+
+export type ImportedItems = { done: readonly string[]; open: readonly string[] }
+
+export type ImportedStep = {
+  definition: FlowStepDefinition
+  status: 'pending' | 'skipped' | 'done'
+  note: string | null
+  dueDate: string | null
+  runsOn: string | null
+}
+
+export const OUTSIDE_IMPORT = 'Fora da lista de onde o pedido veio.'
+
+export function importedStep(
+  step: FlowStepDefinition,
+  items: ImportedItems | undefined,
+  anchorDate: string | null,
+  keepActions: ReadonlySet<string> = new Set(),
+): ImportedStep {
+  const dates = stepDates(step, anchorDate)
+  if (!items) return { definition: step, status: 'skipped', note: OUTSIDE_IMPORT, ...dates }
+  const note = [
+    items.done.length ? `Feito antes: ${items.done.join(', ')}.` : null,
+    items.open.length ? `Falta: ${items.open.join(', ')}.` : null,
+  ]
+    .filter(Boolean)
+    .join(' ')
+  const status = items.open.length ? ('pending' as const) : ('done' as const)
+  if (
+    step.owner === 'agent' &&
+    step.approval === 'people_team' &&
+    step.action &&
+    keepActions.has(step.action)
+  )
+    return { definition: step, status, note: note || null, ...dates }
+  const manual: FlowStepDefinition = {
+    ...step,
+    owner: step.owner === 'agent' ? 'people_team' : step.owner,
+    action: null,
+    prepares: null,
+    approval: null,
+    collects: [],
+    meetings: [],
+  }
+  return { definition: manual, status, note: note || null, ...dates }
+}
+
 export function canStart(
   steps: readonly Pick<FlowStep, 'position' | 'status' | 'approval' | 'runsOn' | 'definition'>[],
   step: Pick<FlowStep, 'position' | 'status' | 'runsOn' | 'definition'>,
@@ -239,6 +300,7 @@ export function canStart(
     .filter((earlier) => earlier.position < step.position)
     .every((earlier) => {
       if (finishedStep(earlier.status)) return true
+      if (earlier.status !== 'pending' && parallelActions.has(earlier.definition.action ?? '')) return true
       if (earlier.status === 'pending' || earlier.status === 'running' || earlier.status === 'failed')
         return false
       return earlier.approval === null

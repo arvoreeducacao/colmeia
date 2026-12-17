@@ -8,7 +8,14 @@ import type { HandlerResult, RequestKind, SlackRequestHandler } from '../slack/d
 import type { SlackThreads } from '../slack/threads.js'
 import type { SlackBlock, SlackDirect, SlackMessage } from '../slack/web-api.js'
 import { type FlowEngine, FlowError } from './engine.js'
-import type { FlowApprover, FlowKind, FlowOwner, FlowRequest, FlowStep } from './model.js'
+import {
+  type FlowApprover,
+  type FlowKind,
+  type FlowOwner,
+  type FlowRequest,
+  type FlowStep,
+  isImported,
+} from './model.js'
 
 export const STEP_PREFIX = 'flowstep:'
 
@@ -229,6 +236,7 @@ export class FlowSlack {
     let sent = 0
     for (const { kind, detail } of this.deps.kinds) {
       for (const request of await this.deps.engine.openRequests(kind)) {
+        if (isImported(request)) continue
         const steps = await this.deps.engine.stepsOf(request.id)
         for (const pending of await this.pendingOf(request, steps)) {
           for (const personId of await this.recipients(request, pending)) {

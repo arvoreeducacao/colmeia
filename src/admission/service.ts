@@ -176,6 +176,11 @@ export class AdmissionService {
           run: (ctx) => this.scheduleMeetings(ctx),
         },
         { key: 'send_welcome', name: 'Mandar as boas-vindas', run: (ctx) => this.sendWelcome(ctx) },
+        {
+          key: 'draft_signature',
+          name: 'Montar a assinatura de e-mail',
+          run: (ctx) => this.draftSignature(ctx),
+        },
         { key: 'prepare_access', name: 'Acompanhar os acessos', run: (ctx) => this.followAccess(ctx) },
         { key: 'complete_admission', name: 'Concluir a admissão', run: (ctx) => this.complete(ctx) },
       ],
@@ -708,9 +713,15 @@ export class AdmissionService {
     for (const meeting of ctx.step.definition.meetings) {
       if (booked.has(meeting.key)) continue
       const hostId =
-        meeting.with === 'leader' ? person.leaderId : (record?.approvedBy ?? ctx.request.requestedBy)
+        meeting.with === 'leader'
+          ? person.leaderId
+          : meeting.with === 'ceo'
+            ? ((await this.deps.core.chainAbove(person.id)).at(-1)?.id ?? null)
+            : (record?.approvedBy ?? ctx.request.requestedBy)
       if (!hostId) {
-        notes.push(`${meeting.title} ficou sem marcar: a pessoa não tem liderança no cadastro`)
+        notes.push(
+          `${meeting.title} ficou sem marcar: ${meeting.with === 'ceo' ? 'a pessoa não tem a presidência acima no organograma' : 'a pessoa não tem liderança no cadastro'}`,
+        )
         continue
       }
       try {
@@ -787,12 +798,35 @@ export class AdmissionService {
         `Oi, ${name}! Está tudo pronto para o seu primeiro dia, ${dayLabel(anchor, this.timeZone)}.`,
         firstDay?.body ?? null,
         lines.length ? `A sua primeira semana:\n${lines.join('\n')}` : null,
+        ctx.definition.steps.some((step) => step.action === 'draft_signature')
+          ? 'Responda esta mensagem com uma foto sua, de rosto e com fundo claro. Ela vai para a sua assinatura de e-mail e para o Slack.'
+          : null,
         'Se tiver qualquer dúvida, é só responder esta mensagem.',
       ]
         .filter(Boolean)
         .join('\n\n'),
     })
     return { status: 'done', note: `Boas-vindas mandada por ${channel === 'email' ? 'e-mail' : 'WhatsApp'}.` }
+  }
+
+  private async draftSignature(ctx: ActionContext): Promise<ActionResult> {
+    const person = await this.requirePerson(ctx.request)
+    const [positions, teams] = await Promise.all([this.deps.core.listPositions(), this.deps.core.listTeams()])
+    const position = positions.find((item) => item.id === person.positionId)?.title
+    const team = teams.find((item) => item.id === person.teamId)?.name
+    const signature = [
+      person.preferredName ?? person.name,
+      position,
+      team ? `Time ${team}` : null,
+      person.workEmail,
+    ]
+      .filter(Boolean)
+      .join('\n')
+    return {
+      status: 'done',
+      note: 'Assinatura pronta para Gente aprovar. A foto chega na resposta das boas-vindas.',
+      output: { signature },
+    }
   }
 
   private async followAccess(ctx: ActionContext): Promise<ActionResult> {

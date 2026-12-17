@@ -1,7 +1,16 @@
 import { describe, expect, it } from 'vitest'
 import { createMcpRequestBoard, loadRequestBoardConfig } from './board.js'
 import { blankDefinition } from './engine.js'
-import { canStart, type FlowStep, type FlowStepDefinition, flowDefinitionSchema, stepDates } from './model.js'
+import {
+  canStart,
+  type FlowStep,
+  type FlowStepDefinition,
+  flowDefinitionSchema,
+  importedStep,
+  isImported,
+  OUTSIDE_IMPORT,
+  stepDates,
+} from './model.js'
 import { planPrompt } from './planner.js'
 
 const stepDefinition = (key: string, extra: Partial<FlowStepDefinition> = {}): FlowStepDefinition => ({
@@ -64,6 +73,59 @@ describe('when a step starts', () => {
     expect(canStart([later], later as never, '2027-01-10', true)).toBe(true)
     const onDay = step(0, 'pending', { until: false })
     expect(canStart([onDay], onDay as never, '2027-01-10', false)).toBe(false)
+  })
+})
+
+describe('a step that hands work to someone else', () => {
+  it('does not hold the later steps once it started', () => {
+    const handoff = {
+      ...step(1, 'awaiting_approval', { action: 'request_accounts', approval: 'people_team' }),
+    }
+    const later = step(2, 'pending')
+    expect(canStart([handoff, later], later, '2027-01-10', true)).toBe(true)
+    const pendingHandoff = step(1, 'pending', { action: 'request_accounts', approval: 'people_team' })
+    expect(canStart([pendingHandoff, later], later, '2027-01-10', true)).toBe(false)
+    const plainApproval = step(1, 'awaiting_approval', { approval: 'people_team' })
+    expect(canStart([plainApproval, later], later, '2027-01-10', true)).toBe(false)
+  })
+})
+
+describe('an imported request', () => {
+  const keep = new Set(['request_accounts'])
+  it('is known by its subject', () => {
+    expect(isImported({ subjectRef: 'import:slack-list:abc' })).toBe(true)
+    expect(isImported({ subjectRef: 'offboarding:abc' })).toBe(false)
+  })
+
+  it('skips what the source list did not track and dates the rest from the anchor', () => {
+    expect(importedStep(stepDefinition('record', { day: -30 }), undefined, '2027-01-04')).toMatchObject({
+      status: 'skipped',
+      note: OUTSIDE_IMPORT,
+      dueDate: '2026-12-05',
+    })
+  })
+
+  it('keeps an approved hand-off as the agent step and turns any other agent action into a person step', () => {
+    const accounts = stepDefinition('accounts', { action: 'request_accounts', approval: 'people_team' })
+    expect(importedStep(accounts, { done: ['Slack'], open: ['Alias'] }, null, keep)).toMatchObject({
+      definition: { owner: 'agent', action: 'request_accounts', approval: 'people_team' },
+      status: 'pending',
+      note: 'Feito antes: Slack. Falta: Alias.',
+    })
+    const meetings = stepDefinition('first_week', {
+      action: 'schedule_meetings',
+      meetings: [{ key: 'ceo', title: 'CEO', day: 1, time: '10:00', minutes: 60, with: 'ceo' }],
+    })
+    expect(importedStep(meetings, { done: [], open: ['Convite com o CEO'] }, null, keep)).toMatchObject({
+      definition: { owner: 'people_team', action: null, approval: null, meetings: [] },
+      status: 'pending',
+    })
+    const unapproved = stepDefinition('accounts', { action: 'request_accounts', approval: null })
+    expect(importedStep(unapproved, { done: ['Slack'], open: [] }, null, keep)).toMatchObject({
+      definition: { owner: 'people_team', action: null },
+      status: 'done',
+      note: 'Feito antes: Slack.',
+    })
   })
 })
 

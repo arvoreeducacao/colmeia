@@ -19,6 +19,7 @@ import { BACKGROUND_LOOPS_LOCK, connectLockSession, runAsLeader } from './db/lea
 import { migrate } from './db/migrate.js'
 import { createPool } from './db/pool.js'
 import { createMcpRequestBoard, loadRequestBoardConfig } from './flows/board.js'
+import { createHandoffActions } from './flows/handoff.js'
 import { createFlowsModule } from './flows/index.js'
 import { FlowSlack } from './flows/slack.js'
 import { loadLearningConfig } from './learning/config.js'
@@ -84,11 +85,12 @@ const mailbox =
     : undefined
 const gateway = gatewayConfig ? createModelGateway(gatewayConfig) : createUnconfiguredGateway()
 const boardConfig = loadRequestBoardConfig()
+const requestBoard = boardConfig ? createMcpRequestBoard(boardConfig) : undefined
 const flows = createFlowsModule({
   pool,
   core,
   gateway,
-  board: boardConfig ? createMcpRequestBoard(boardConfig) : undefined,
+  board: requestBoard,
   timeZone: process.env.TIME_ZONE || undefined,
 })
 if (!boardConfig)
@@ -218,6 +220,19 @@ if (slackConfig) {
   })
 }
 const sessions = new SessionStore(pool)
+const handoff = {
+  core,
+  steps: (requestId: string) => flows.engine.stepsOf(requestId),
+  roles: sessions,
+  board: requestBoard,
+  itBoard: process.env.IT_REQUEST_BOARD || null,
+  direct: slackConfig ? createSlackDirect(slackConfig.botToken) : undefined,
+  timeZone: process.env.TIME_ZONE || 'America/Sao_Paulo',
+}
+if (admission) flows.engine.addActions('admission', createHandoffActions(handoff, 'admission'))
+flows.engine.addActions('offboarding', createHandoffActions(handoff, 'offboarding'))
+if (!handoff.itBoard)
+  console.warn('IT_REQUEST_BOARD is not set: requests to IT stay as drafts for Gente to send')
 const promotion = createPromotionModule({
   engine: flows.engine,
   core,

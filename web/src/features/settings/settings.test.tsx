@@ -74,7 +74,7 @@ describe('settings', () => {
     expect(html).toContain('Até 30 dias antes')
     expect(html).toContain('Gente aprova')
     expect(html).toContain('pede 7 documentos')
-    expect(html).toContain('marca 4 reuniões')
+    expect(html).toContain('marca 8 reuniões')
     expect(stepExtras({ collects: [], meetings: [] })).toEqual([])
   })
 

@@ -4,6 +4,7 @@ import { type ModelGateway, ModelGatewayError } from '../agents/gateway.js'
 import type { CoreStore } from '../core/store.js'
 import type { Viewer } from '../core/types.js'
 import type { RequestBoard } from './board.js'
+import { handoffActionKeys } from './handoff.js'
 import {
   addDays,
   canStart,
@@ -17,6 +18,9 @@ import {
   type FlowTemplate,
   finishedStep,
   flowDefinitionSchema,
+  IMPORT_PREFIX,
+  type ImportedItems,
+  importedStep,
   type RequestSource,
   stepDates,
 } from './model.js'
@@ -100,6 +104,17 @@ export type StartInput = {
   anchorDate?: string | null
 }
 
+export type ImportInput = {
+  kind: FlowKind
+  templateId: string
+  ref: string
+  title: string
+  text: string
+  anchorDate: string | null
+  personId: string | null
+  steps: (ImportedItems & { key: string })[]
+}
+
 export type FlowEngineDeps = {
   templates: FlowTemplateStore
   requests: FlowRequestStore
@@ -176,6 +191,16 @@ export class FlowEngine {
 
   registerAgent(agent: KindAgent): void {
     this.agents.set(agent.kind, agent)
+  }
+
+  addActions(kind: FlowKind, actions: readonly FlowAction[]): void {
+    const agent = this.agents.get(kind)
+    if (!agent) throw new Error(`no agent for ${kind}`)
+    const known = new Set(agent.actions.map((action) => action.key))
+    this.agents.set(kind, {
+      ...agent,
+      actions: [...agent.actions, ...actions.filter((a) => !known.has(a.key))],
+    })
   }
 
   actionsOf(kind: FlowKind): { key: string; name: string }[] {
@@ -259,6 +284,60 @@ export class FlowEngine {
       requestedBy: viewer.personId,
       source: input.source ?? 'web',
     })
+  }
+
+  async importRequest(viewer: Viewer, input: ImportInput): Promise<FlowRequest> {
+    if (!isPeopleTeam(viewer)) throw new FlowError('forbidden', 'only the people team imports requests')
+    const chosen = (await this.deps.templates.publishedOfKind(input.kind)).find(
+      ({ template }) => template.id === input.templateId,
+    )
+    if (!chosen) throw new FlowError('no_template', 'the template is not published for this kind')
+    const definition = chosen.version.definition
+    const known = new Set(definition.steps.map((step) => step.key))
+    const unknown = input.steps.map((step) => step.key).filter((key) => !known.has(key))
+    if (unknown.length) throw new FlowError('invalid_input', 'the template has no such steps', { unknown })
+    if (input.personId && !(await this.deps.core.getPerson(input.personId)))
+      throw new FlowError('not_found', 'person not found')
+    const { request, created } = await this.deps.requests.create({
+      kind: input.kind,
+      subjectRef: `${IMPORT_PREFIX}${input.ref}`,
+      personId: input.personId,
+      title: input.title,
+      requestText: input.text,
+      requestedBy: viewer.personId,
+      source: 'web',
+      anchorDate: input.anchorDate,
+    })
+    if (!created) return request
+    const items = new Map(input.steps.map((step) => [step.key, step]))
+    const anchor = this.anchorOf(request, definition)
+    await this.serial(request.id, async () => {
+      const planned: PlannedStep[] = await Promise.all(
+        definition.steps.map(async (step) => {
+          const imported = importedStep(step, items.get(step.key), anchor, handoffActionKeys)
+          return {
+            ...imported,
+            assigneeId: await this.assigneeOf(request, imported.definition.owner),
+          }
+        }),
+      )
+      await this.deps.requests.replaceSteps(request.id, planned)
+      await this.deps.requests.update(request.id, {
+        templateId: chosen.template.id,
+        templateVersion: chosen.version.version,
+        plan: {
+          summary: 'Pedido importado já em andamento. Gente faz cada etapa à mão; a IA não age nele.',
+          missing: [],
+          skipped: planned
+            .filter((step) => step.status === 'skipped')
+            .map((step) => ({ key: step.definition.key, reason: step.note ?? '' })),
+          templateReason: null,
+        },
+        status: 'running',
+      })
+    })
+    await this.advance(request.id)
+    return (await this.deps.requests.get(request.id)) as FlowRequest
   }
 
   private async lessons(kind: FlowKind, step: string, templateIds: readonly string[]): Promise<string[]> {
@@ -828,10 +907,12 @@ export class FlowEngine {
         decidedBy: viewer.personId,
       })
       if (patch) await this.applyResult(request, definition, step, { ...patch, status: undefined })
+      const follows = patch?.status === 'waiting' && step.owner === 'agent'
       await this.deps.requests.updateStep(step.id, {
-        status: 'done',
+        status: follows ? 'waiting' : 'done',
         feedback: null,
-        finished: true,
+        finished: !follows,
+        ...(follows ? { approval: null, wakeAt: patch.wakeAt ? patch.wakeAt.toISOString() : null } : {}),
         ...(patch?.note !== undefined ? { note: patch.note } : {}),
         ...(patch?.output !== undefined ? { output: patch.output } : {}),
       })

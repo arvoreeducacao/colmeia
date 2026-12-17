@@ -48,6 +48,27 @@ const newRequestSchema = z.object({
   text: z.string().trim().min(3).max(4000),
   personId: z.uuid().nullable().optional(),
 })
+const importItemsSchema = z.array(z.string().trim().min(1).max(120)).max(30)
+const importSchema = z.object({
+  kind: flowKindSchema,
+  templateId: z.uuid(),
+  ref: z
+    .string()
+    .trim()
+    .regex(/^[a-z0-9][a-z0-9:_-]{2,99}$/),
+  title: z.string().trim().min(3).max(200),
+  text: z.string().trim().min(3).max(4000),
+  anchorDate: z.iso.date().nullable(),
+  personId: z.uuid().nullable().optional(),
+  steps: z
+    .array(
+      z
+        .object({ key: z.string().min(1).max(40), done: importItemsSchema, open: importItemsSchema })
+        .refine((step) => step.done.length + step.open.length > 0, { message: 'a step needs an item' }),
+    )
+    .min(1)
+    .max(40),
+})
 const listSchema = z.object({
   kind: flowKindSchema.optional(),
   open: z.enum(['true', 'false']).optional(),
@@ -129,6 +150,12 @@ export function createFlowsApi(deps: { engine: FlowEngine; templates: FlowTempla
   api.post('/requests', async (c) => {
     const input = await body(c, newRequestSchema)
     const request = await engine.startFromViewer(viewerOf(c), { ...input, personId: input.personId ?? null })
+    return c.json(await engine.view(viewerOf(c), request.id), 201)
+  })
+
+  api.post('/requests/import', async (c) => {
+    const input = await body(c, importSchema)
+    const request = await engine.importRequest(viewerOf(c), { ...input, personId: input.personId ?? null })
     return c.json(await engine.view(viewerOf(c), request.id), 201)
   })
 

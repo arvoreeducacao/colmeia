@@ -96,7 +96,7 @@ describe('admission screen', () => {
     const start = data.view.request.anchorDate as string
     const html = render(data, '2026-01-05')
     expect(html).toContain('Aurora chega em')
-    expect(html).toContain('<b>3 de 7</b>')
+    expect(html).toContain('<b>3 de 12</b>')
     expect(html).toContain('Analista de Dados · time Dados · com Ícaro Nogueira')
     expect(arrivalTitle('Aurora', start, start)).toBe('Aurora chega hoje')
     expect(arrivalTitle('Aurora', null, start)).toBe('Aurora ainda sem data de início')
@@ -104,8 +104,8 @@ describe('admission screen', () => {
 
   it('groups the steps by phase and shows the note of each step', () => {
     const data = dataOf(exampleRequestIds.arriving)
-    expect(phases(data.view.steps).map((group) => group.phase)).toEqual(['before', 'first_day'])
-    expect(progress(data.view.steps)).toEqual({ done: 3, total: 7 })
+    expect(phases(data.view.steps).map((group) => group.phase)).toEqual(['before', 'first_day', 'after'])
+    expect(progress(data.view.steps)).toEqual({ done: 3, total: 12 })
     const html = render(data, '2026-01-05')
     expect(html).toContain('Antes do primeiro dia')
     expect(html).toContain('Documentos, 6 de 7; falta Comprovante de endereço dos últimos 3 meses')
@@ -116,8 +116,17 @@ describe('admission screen', () => {
     const data = dataOf(exampleRequestIds.arriving)
     const step = data.view.steps.find((candidate) => candidate.key === 'first_week')
     const items = weekItems(step, bookedMeetings(step?.output), data.view.request.anchorDate)
-    expect(items.map((item) => item.time)).toEqual(['09:00', '10:00', '11:30', '16:00'])
-    expect(groupByDay(items)).toHaveLength(2)
+    expect(items.map((item) => item.time)).toEqual([
+      '09:00',
+      '10:00',
+      '11:30',
+      '10:00',
+      '14:00',
+      '10:00',
+      '10:00',
+      '16:00',
+    ])
+    expect(groupByDay(items)).toHaveLength(5)
     const html = render(data, '2026-01-05')
     expect(html).toContain('marcada pela IA')
     expect(html).toContain('com Joana Prates')
