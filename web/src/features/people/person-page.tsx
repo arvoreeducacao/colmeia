@@ -17,7 +17,7 @@ import { HelpTip } from '../../ui/help-tip.js'
 import { ResourceView } from '../../ui/resource-view.js'
 import { loadProbationOf } from '../reviews/probation-api.js'
 import { ProbationSection } from '../reviews/probation-panel.js'
-import { localToday, tenure } from './format.js'
+import { formatPhone, localToday, tenure } from './format.js'
 import { LeaderParts } from './leader-view.js'
 import { loadPerson } from './load.js'
 import { messages as peopleMessages } from './messages.js'
@@ -79,6 +79,7 @@ export function statusChips(profile: Profile): string[] {
 
 export function fieldValue(field: Field): string | null {
   if (field.value && field.field === 'birth_date') return formatCalendarDate(field.value, 'long')
+  if (field.value && field.field === 'phone') return formatPhone(field.value)
   return field.value
 }
 
