@@ -453,7 +453,7 @@ export function ApplyView({
                   <Textarea
                     {...props}
                     className="cp-textarea"
-                    rows={details.resumeFile ? 3 : 6}
+                    rows={details.resumeFile ? 3 : 4}
                     maxLength={20000}
                     value={details.resume}
                     onChange={(event) => update('resume')(event.target.value)}
@@ -472,7 +472,7 @@ export function ApplyView({
                     return question.options.length > 0 ? (
                       <RadioGroup
                         key={question.id}
-                        className="cp-field"
+                        className="cp-choice"
                         label={label}
                         options={question.options.map((option) => ({ value: option, label: option }))}
                         value={value || null}

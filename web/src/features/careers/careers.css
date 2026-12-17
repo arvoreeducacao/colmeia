@@ -717,3 +717,9 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+.cp-choice > .e-radios-label {
+  font-size: 13.5px;
+  font-weight: 550;
+  color: var(--ink);
+}
