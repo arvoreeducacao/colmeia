@@ -115,7 +115,7 @@ export function MyTimeOffPage() {
         <ResourceView
           resource={mine.resource}
           loading={messages.loading}
-          shape="table"
+          shape="panels"
           error={{ ...messages.failure, title: messages.timeOff.loadError }}
         >
           {(data) => <MyRequests mine={data} onChanged={refresh} />}
@@ -124,7 +124,7 @@ export function MyTimeOffPage() {
         <ResourceView
           resource={board.resource}
           loading={messages.loading}
-          shape="table"
+          shape="detail"
           error={{ ...messages.failure, title: messages.timeOff.loadError }}
         >
           {(data) => <TimeOffBoard board={data} onDecided={refresh} />}
