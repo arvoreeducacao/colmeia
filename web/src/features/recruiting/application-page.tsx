@@ -10,11 +10,14 @@ import {
   LinkedinLogo,
   MagnifyingGlass,
   PhoneCall,
+  Question,
   UsersThree,
+  VideoCamera,
+  Warning,
   X,
   XCircle,
 } from '@phosphor-icons/react'
-import { useCallback, useEffect, useId, useState } from 'react'
+import { type SyntheticEvent, useCallback, useEffect, useId, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { ApiError } from '../../api/fetch-json.js'
 import { interpolate, plural } from '../../i18n/format.js'
@@ -25,8 +28,8 @@ import { Button, ButtonLink } from '../../ui/button.js'
 import { EmptyState } from '../../ui/empty-state.js'
 import { FilterTabs } from '../../ui/filter-tabs.js'
 import { StatusDot } from '../../ui/status-dot.js'
-import type { RecruitingClient } from './api/client.js'
-import type { Application, ConversationHold, LiveAttempt } from './api/schemas.js'
+import { interviewRecordingPath, type RecruitingClient } from './api/client.js'
+import type { Application, ConversationHold, Interview, LiveAttempt, TranscriptLine } from './api/schemas.js'
 import { codingAttemptsPath } from './coding.js'
 import { CodingPlanSection } from './coding-plan.js'
 import { ConversationPanel, conversationChannel, type Talk, whoTalks } from './conversation-panel.js'
@@ -53,7 +56,7 @@ type Call = Evidence['calls'][number]
 type CodingTrial = NonNullable<Evidence['coding']>[number]
 type Message = Evidence['messages'][number]
 
-export type EvidenceTab = 'calls' | 'coding' | 'assessment' | 'messages' | 'group'
+export type EvidenceTab = 'calls' | 'coding' | 'assessment' | 'messages' | 'group' | 'interviews'
 export type Outcome = 'approved' | 'rejected'
 export type Confirming = 'approve' | 'reject' | null
 
@@ -71,6 +74,7 @@ export function evidenceTabs(evidence: Evidence): EvidenceTab[] {
   if (evidence.assessment) tabs.push('assessment')
   if (evidence.messages.length > 0) tabs.push('messages')
   if (evidence.groupSession) tabs.push('group')
+  if ((evidence.interviews ?? []).length > 0) tabs.push('interviews')
   return tabs
 }
 
@@ -181,6 +185,12 @@ function Brief({ brief }: { brief: NonNullable<Application['brief']> }) {
         {brief.context}
       </h2>
       <p className="rc-brief-headline">{brief.headline}</p>
+      {brief.interview ? (
+        <p className="rc-brief-interview">
+          <strong>{interpolate(text.interviews.fromStage, { stage: brief.interview.stage })}</strong>{' '}
+          {brief.interview.summary}
+        </p>
+      ) : null}
       {brief.facts.length > 0 ? (
         <dl className="rc-facts">
           {brief.facts.map((fact) => (
@@ -464,6 +474,171 @@ function GroupCard({ session }: { session: NonNullable<Evidence['groupSession']>
   )
 }
 
+export function clock(seconds: number): string {
+  const hours = Math.floor(seconds / 3600)
+  const minutes = String(Math.floor((seconds % 3600) / 60)).padStart(hours > 0 ? 2 : 1, '0')
+  const rest = String(seconds % 60).padStart(2, '0')
+  return hours > 0 ? `${hours}:${minutes}:${rest}` : `${minutes}:${rest}`
+}
+
+export function interviewStatus(interview: Interview): string {
+  const status = text.interviews.status
+  if (interview.recording === 'failed') return interview.failure ?? status.failed
+  if (interview.recording !== 'done') return status[interview.recording]
+  if (!interview.summary && interview.signals.length === 0) return status.silent
+  return plural(Math.round((interview.durationSeconds ?? 0) / 60), text.interviews.recorded)
+}
+
+const signalIcons: Record<Interview['signals'][number]['kind'], Icon> = {
+  strength: CheckCircle,
+  concern: Warning,
+  to_check: Question,
+}
+
+function Moment({ seconds, onSeek }: { seconds: number | null; onSeek: ((seconds: number) => void) | null }) {
+  if (seconds === null) return null
+  const time = clock(seconds)
+  if (!onSeek) return <span className="rc-moment e-num">{time}</span>
+  return (
+    <button
+      type="button"
+      className="rc-moment rc-moment-seek e-num"
+      onClick={() => onSeek(seconds)}
+      aria-label={interpolate(text.interviews.seek, { time })}
+    >
+      {time}
+    </button>
+  )
+}
+
+function Transcript({
+  interviewId,
+  onSeek,
+}: {
+  interviewId: string
+  onSeek: ((seconds: number) => void) | null
+}) {
+  const { client } = useRecruiting()
+  const [lines, setLines] = useState<TranscriptLine[] | 'loading' | 'failed' | null>(null)
+  const open = (event: SyntheticEvent<HTMLDetailsElement>) => {
+    if (!event.currentTarget.open || (lines !== null && lines !== 'failed')) return
+    setLines('loading')
+    client.getInterviewTranscript(interviewId).then(setLines, () => setLines('failed'))
+  }
+  return (
+    <details className="rc-transcript" onToggle={open}>
+      <summary>{text.interviews.transcript}</summary>
+      {lines === 'loading' || lines === null ? (
+        <p className="e-muted">{text.interviews.transcriptLoading}</p>
+      ) : null}
+      {lines === 'failed' ? <p className="e-muted">{text.interviews.transcriptFailed}</p> : null}
+      {Array.isArray(lines) ? (
+        <ol className="rc-transcript-lines">
+          {lines.map((line) => (
+            <li key={`${line.atSeconds}:${line.speaker}:${line.text.slice(0, 24)}`}>
+              <Moment seconds={line.atSeconds} onSeek={onSeek} />
+              <span className="rc-transcript-speaker">{line.speaker}</span>
+              <span>{line.text}</span>
+            </li>
+          ))}
+        </ol>
+      ) : null}
+    </details>
+  )
+}
+
+function InterviewCard({ interview, now }: { interview: Interview; now: Date }) {
+  const video = useRef<HTMLVideoElement>(null)
+  const signalsId = useId()
+  const criteriaId = useId()
+  const seek = interview.video
+    ? (seconds: number) => {
+        const player = video.current
+        if (!player) return
+        player.currentTime = seconds
+        player.scrollIntoView({ block: 'nearest' })
+        player.play().catch(() => undefined)
+      }
+    : null
+  const opens = interview.video || interview.transcript
+  return (
+    <article className="rc-card">
+      <h3 className="rc-card-head">
+        <VideoCamera aria-hidden="true" />
+        <span className="rc-card-title">{interview.stage}</span>
+      </h3>
+      <p className="rc-card-meta">
+        <span>
+          <time dateTime={interview.startsAt}>{formatRelativeTime(interview.startsAt, now)}</time>
+          {interview.interviewers.length > 0
+            ? ` · ${interpolate(text.interviews.with, { names: interview.interviewers.join(', ') })}`
+            : null}
+        </span>
+        <span>{interviewStatus(interview)}</span>
+      </p>
+      {interview.summary ? (
+        <p className="rc-interview-summary">
+          <AgentMark />
+          {interview.summary}
+        </p>
+      ) : null}
+      {interview.signals.length > 0 ? (
+        <>
+          <h4 id={signalsId} className="rc-brief-label">
+            {text.interviews.signals}
+          </h4>
+          <ul className="rc-signals" aria-labelledby={signalsId}>
+            {interview.signals.map((signal) => {
+              const SignalIcon = signalIcons[signal.kind]
+              return (
+                <li key={`${signal.kind}:${signal.text}`} className={`rc-signal ${signal.kind}`}>
+                  <SignalIcon className="rc-signal-icon" aria-hidden="true" />
+                  <span className="e-visually-hidden">{text.interviews.signalKinds[signal.kind]}: </span>
+                  <span className="rc-signal-text">{signal.text}</span>
+                  <Moment seconds={signal.atSeconds} onSeek={seek} />
+                </li>
+              )
+            })}
+          </ul>
+        </>
+      ) : null}
+      {interview.criteria.length > 0 ? (
+        <>
+          <h4 id={criteriaId} className="rc-brief-label">
+            {text.interviews.criteria}
+          </h4>
+          <dl className="rc-criteria" aria-labelledby={criteriaId}>
+            {interview.criteria.map((row) => (
+              <div key={row.criterion} className="rc-interview-criterion">
+                <dt>{row.criterion}</dt>
+                <dd>
+                  <strong>{text.interviews.evidence[row.evidence]}</strong>
+                  {` · ${row.note}`}
+                </dd>
+              </div>
+            ))}
+          </dl>
+        </>
+      ) : null}
+      {interview.video ? (
+        // biome-ignore lint/a11y/useMediaCaption: the transcript below the player is the text of this recording
+        <video
+          ref={video}
+          className="rc-video"
+          controls
+          preload="metadata"
+          src={interviewRecordingPath(interview.id)}
+          aria-label={interpolate(text.interviews.video, { stage: interview.stage })}
+        />
+      ) : null}
+      {interview.transcript ? <Transcript interviewId={interview.id} onSeek={seek} /> : null}
+      {!opens && interview.recording === 'done' ? (
+        <p className="rc-card-note">{text.interviews.restricted}</p>
+      ) : null}
+    </article>
+  )
+}
+
 const noLive: ReadonlyMap<string, LiveAttempt> = new Map()
 
 export function useLiveTrials(watch: boolean): ReadonlyMap<string, LiveAttempt> {
@@ -514,6 +689,11 @@ function EvidencePanel({
               onChange={setChosen}
             />
           ) : null}
+          {tab === 'interviews'
+            ? (evidence.interviews ?? []).map((interview) => (
+                <InterviewCard key={interview.id} interview={interview} now={now} />
+              ))
+            : null}
           {tab === 'calls'
             ? evidence.calls.map((call) => (
                 <CallCard

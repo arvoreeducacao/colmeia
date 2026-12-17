@@ -41,7 +41,10 @@ describe('google calendar channel', () => {
           'thaliny@example.com': { busy: [] },
         },
       },
-      'https://www.googleapis.com/calendar/v3/calendars/primary/events': { id: 'event-1' },
+      'https://www.googleapis.com/calendar/v3/calendars/primary/events': {
+        id: 'event-1',
+        hangoutLink: 'https://meet.google.com/abc-defg-hij',
+      },
     })
     const calendar = createGoogleCalendar({ key }, async (id) => emails[id], fetcher)
     expect(
@@ -56,7 +59,7 @@ describe('google calendar channel', () => {
       attendeePersonIds: ['p1'],
       guestEmails: ['camila@example.com'],
     })
-    expect(created).toEqual({ eventId: 'event-1' })
+    expect(created).toEqual({ eventId: 'event-1', meetingUrl: 'https://meet.google.com/abc-defg-hij' })
     const subjects = calls
       .filter((c) => c.url.startsWith('https://oauth2'))
       .map((c) => {
@@ -79,6 +82,22 @@ describe('google calendar channel', () => {
       attendees: [{ email: 'otavio@example.com' }, { email: 'camila@example.com' }],
       conferenceData: { createRequest: { conferenceSolutionKey: { type: 'hangoutsMeet' } } },
     })
+  })
+
+  it('finds the meeting link of an event the organizer already booked', async () => {
+    const { calls, fetcher } = googleFake({
+      'https://oauth2.googleapis.com/token': { access_token: 'access', expires_in: 3600 },
+      'https://www.googleapis.com/calendar/v3/calendars/primary/events/event-7': {
+        id: 'event-7',
+        conferenceData: {
+          entryPoints: [{ entryPointType: 'video', uri: 'https://meet.google.com/xyz-abcd-efg' }],
+        },
+      },
+    })
+    const calendar = createGoogleCalendar({ key }, async (id) => emails[id], fetcher)
+    expect(await calendar.meetingUrl('p2', 'event-7')).toBe('https://meet.google.com/xyz-abcd-efg')
+    expect(calls.at(-1)?.body).toBe('undefined')
+    expect(await calendar.meetingUrl('unknown', 'event-7')).toBeNull()
   })
 
   it('refuses to schedule when an agenda cannot be read', async () => {

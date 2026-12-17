@@ -225,7 +225,7 @@ describe('application page', () => {
 
 describe('evidence tabs', () => {
   it('lists only the evidence there is, in stage order', () => {
-    expect(evidenceTabs(marina.evidence)).toEqual(['calls', 'assessment', 'messages', 'group'])
+    expect(evidenceTabs(marina.evidence)).toEqual(['calls', 'assessment', 'messages', 'group', 'interviews'])
     expect(evidenceTabs(igor.evidence)).toEqual([])
     expect(evidenceTabs({ ...igor.evidence, messages: marina.evidence.messages })).toEqual(['messages'])
   })

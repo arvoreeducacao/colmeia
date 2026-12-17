@@ -10,7 +10,13 @@ import {
   type RecruitingClient,
 } from './client.js'
 import { buildExamplePrepKit, exampleRecording } from './example-coding.js'
-import { buildExampleData, type ExampleData, examplePeople, exampleProspects } from './example-data.js'
+import {
+  buildExampleData,
+  type ExampleData,
+  exampleInterviewId,
+  examplePeople,
+  exampleProspects,
+} from './example-data.js'
 import type { ExampleLiveSession } from './example-live.js'
 import {
   type Application,
@@ -636,6 +642,17 @@ export function createMockRecruitingClient(
     },
     async getApplication(applicationId) {
       return clone(application(applicationId))
+    },
+    async getInterviewTranscript(interviewId) {
+      if (interviewId !== exampleInterviewId) throw new ApiError(404, `/interviews/${interviewId}/transcript`)
+      return [
+        { speaker: 'Joana', text: 'Me conta como era a rotina de ligações na loja.', atSeconds: 240 },
+        {
+          speaker: 'Marina',
+          text: 'Eram umas 60 por dia, e a meta era de visitas marcadas.',
+          atSeconds: 245,
+        },
+      ]
     },
     async askAboutApplication(applicationId, text) {
       application(applicationId)

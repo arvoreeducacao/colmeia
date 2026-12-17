@@ -6,6 +6,8 @@ import { recruitingTemplate } from '../flows/recruiting.js'
 import type { Stage, StepOwner } from '../flows/types.js'
 import { firstName, RecruitingError, SUMMARY_MAX, shorten, viewerReader } from './context.js'
 import { isUndoable } from './funnel.js'
+import type { InterviewRecorder } from './recorder/service.js'
+import type { InterviewRecording, InterviewRecordingStore } from './recorder/store.js'
 import type { OpeningRequest } from './requests.js'
 import type { RecruitingServices } from './services.js'
 import { formatLocal } from './slots.js'
@@ -126,6 +128,7 @@ function activityKind(event: ApplicationEvent): ActivityKind {
   if (event.type === 'screened')
     return event.data.passed === false && !('score' in event.data) ? 'filter' : 'grade'
   if (event.type === 'interview_scheduled') return 'schedule'
+  if (event.type === 'interview_recorded') return 'grade'
   if (event.type === 'message_sent' || event.type === 'contacted') return 'message'
   if (event.type === 'rejected') return 'filter'
   return 'other'
@@ -136,6 +139,29 @@ const replyLines: Partial<Record<Prospect['status'], string>> = {
   declined: 'respondeu que não é o momento',
   applied: 'se inscreveu pelo link',
   contacted: 'respondeu o e-mail com uma pergunta',
+}
+
+const recorderFailures: Record<string, string> = {
+  no_meeting_link: 'A entrevista não tem link do Meet.',
+  request_to_join_denied: 'Ninguém deixou o gravador entrar na sala.',
+  waiting_room_timeout_exceeded: 'O gravador ficou na sala de espera e ninguém o admitiu.',
+  meeting_not_found: 'O link do Meet não abriu.',
+  meeting_ended_before_bot_joined: 'A conversa acabou antes de o gravador entrar.',
+  bot_login_attempt_failed: 'O gravador não conseguiu entrar com a conta dele.',
+  login_required: 'O gravador não conseguiu entrar com a conta dele.',
+  blocked_by_captcha: 'O Meet barrou o gravador.',
+  save_failed: 'A gravação não chegou à Colmeia.',
+  erased_at_recorder: 'A gravação foi apagada antes de chegar à Colmeia.',
+}
+
+export function recorderFailureText(failure: string | null): string | null {
+  if (!failure) return null
+  return recorderFailures[failure] ?? 'O gravador não conseguiu gravar esta conversa.'
+}
+
+function recordingStatusOf(recording: InterviewRecording | undefined, recorderOn: boolean) {
+  if (recording) return recording.status
+  return recorderOn ? ('scheduled' as const) : ('off' as const)
 }
 
 function foundLine(count: number, waiting: number): string {
@@ -226,7 +252,51 @@ export class RecruitingViews {
     private readonly core: CoreStore,
     private readonly prospects?: ProspectStore,
     private readonly sourcing?: SourcingService | null,
+    private readonly recordings?: { store: InterviewRecordingStore; recorder: InterviewRecorder | null },
   ) {}
+
+  private async interviewsOf(viewer: Viewer, application: Application, opening: Opening) {
+    const interviews = (await this.store.listInterviews(application.id)).filter(
+      (interview) => interview.status === 'scheduled',
+    )
+    if (interviews.length === 0) return []
+    const recordings = new Map(
+      ((await this.recordings?.store.ofApplication(application.id)) ?? []).map((recording) => [
+        recording.interviewId,
+        recording,
+      ]),
+    )
+    const names = await this.people(interviews.flatMap((interview) => interview.interviewerIds))
+    const reader = viewerReader(viewer, 'application_page')
+    const recorder = this.recordings?.recorder ?? null
+    return Promise.all(
+      interviews.map(async (interview) => {
+        const recording = recordings.get(interview.id)
+        const reading =
+          recording?.hasReading && this.recordings
+            ? await this.recordings.store.readReading(reader, recording)
+            : null
+        const canOpen = Boolean(recording && recorder?.canOpen(viewer, recording))
+        return {
+          id: interview.id,
+          stage: opening.stages.find((stage) => stage.key === interview.stage)?.name ?? interview.stage,
+          startsAt: interview.startsAt,
+          interviewers: interview.interviewerIds.flatMap((id) => {
+            const person = names.get(id)
+            return person ? [person.name] : []
+          }),
+          recording: recordingStatusOf(recording, recorder !== null),
+          failure: recorderFailureText(recording?.failure ?? null),
+          durationSeconds: recording?.durationSeconds ?? null,
+          summary: reading?.summary ?? null,
+          signals: reading?.signals ?? [],
+          criteria: reading?.criteria ?? [],
+          transcript: canOpen && Boolean(recording?.hasTranscript),
+          video: canOpen && Boolean(recording?.objectKey),
+        }
+      }),
+    )
+  }
 
   private get ctx() {
     return this.services.context
@@ -703,7 +773,7 @@ export class RecruitingViews {
   async application(viewer: Viewer, id: string) {
     const { application, opening, candidate } = await this.ctx.requireApplication(viewer, id)
     const reader = viewerReader(viewer, 'application_page')
-    const [{ partner }, subject, messages, interviews, content, trials, facts] = await Promise.all([
+    const [{ partner }, subject, messages, interviews, content, trials, facts, recorded] = await Promise.all([
       this.cast(opening),
       this.ctx.subjectOf(opening, viewer),
       this.store.listMessages(reader, id),
@@ -716,6 +786,7 @@ export class RecruitingViews {
       ]),
       this.store.listTrials(id),
       this.store.applicationFormFacts(id),
+      this.interviewsOf(viewer, application, opening),
     ])
     const questionText = new Map(opening.applicationQuestions.map((question) => [question.id, question.text]))
     const writers = await this.people(messages.map((message) => message.sentBy))
@@ -760,6 +831,7 @@ export class RecruitingViews {
       ? interviewers.get(upcoming.interviewerIds[0])
       : undefined
     const { screening } = application
+    const lastRead = recorded.findLast((interview) => interview.summary !== null)
     const allowed: ('approve_for_offer' | 'reject_with_feedback')[] = []
     if (application.status === 'active') {
       if (current.owner === 'leader' && canAct(viewer, 'leader', subject)) allowed.push('approve_for_offer')
@@ -804,6 +876,7 @@ export class RecruitingViews {
               ...(candidate.city ? [{ label: 'Cidade', value: candidate.city }] : []),
             ],
             questions: screening.suggestedQuestions.map((text) => ({ text, why: null })),
+            interview: lastRead?.summary ? { stage: lastRead.stage, summary: lastRead.summary } : null,
           }
         : null,
       evidence: {
@@ -846,6 +919,7 @@ export class RecruitingViews {
           at: message.sentAt,
         })),
         groupSession: null,
+        interviews: recorded,
       },
       allowedActions: allowed,
     }

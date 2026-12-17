@@ -20,6 +20,18 @@ const CALENDAR_SCOPE = 'https://www.googleapis.com/auth/calendar'
 const TOKEN_URL = 'https://oauth2.googleapis.com/token'
 const API = 'https://www.googleapis.com/calendar/v3'
 
+type MeetEvent = {
+  id: string
+  hangoutLink?: string
+  conferenceData?: { entryPoints?: { entryPointType?: string; uri?: string }[] }
+}
+
+export function meetLinkOf(event: MeetEvent): string | null {
+  const video = event.conferenceData?.entryPoints?.find((entry) => entry.entryPointType === 'video')?.uri
+  const link = event.hangoutLink ?? video ?? null
+  return link?.startsWith('https://meet.google.com/') ? link : null
+}
+
 const base64url = (value: object) => Buffer.from(JSON.stringify(value)).toString('base64url')
 
 export function serviceAccountTokens(
@@ -64,14 +76,14 @@ export function createGoogleCalendar(
   fetcher: typeof fetch = fetch,
 ): Calendar {
   const token = serviceAccountTokens(config.key, fetcher)
-  const call = async <T>(subject: string, path: string, body: unknown): Promise<T> => {
+  const call = async <T>(subject: string, path: string, body?: unknown): Promise<T> => {
     const response = await fetcher(`${API}${path}`, {
-      method: 'POST',
+      method: body === undefined ? 'GET' : 'POST',
       headers: {
         authorization: `Bearer ${await token(subject, CALENDAR_SCOPE)}`,
-        'content-type': 'application/json',
+        ...(body === undefined ? {} : { 'content-type': 'application/json' }),
       },
-      body: JSON.stringify(body),
+      body: body === undefined ? undefined : JSON.stringify(body),
     })
     if (!response.ok)
       throw new Error(`google calendar ${path.split('?')[0]} failed with status ${response.status}`)
@@ -99,7 +111,7 @@ export function createGoogleCalendar(
       const organizer = (await emailOf(event.organizerPersonId)) ?? team[0]
       if (!organizer) throw new Error('google calendar needs an organizer with a work e-mail')
       const attendees = [...team, ...event.guestEmails]
-      const created = await call<{ id: string }>(
+      const created = await call<MeetEvent>(
         organizer,
         '/calendars/primary/events?conferenceDataVersion=1&sendUpdates=all',
         {
@@ -116,7 +128,14 @@ export function createGoogleCalendar(
           },
         },
       )
-      return { eventId: created.id }
+      return { eventId: created.id, meetingUrl: meetLinkOf(created) }
+    },
+    async meetingUrl(organizerPersonId, eventId) {
+      const organizer = await emailOf(organizerPersonId)
+      if (!organizer) return null
+      return meetLinkOf(
+        await call<MeetEvent>(organizer, `/calendars/primary/events/${encodeURIComponent(eventId)}`),
+      )
     },
   }
 }

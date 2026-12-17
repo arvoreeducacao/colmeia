@@ -916,8 +916,8 @@ export class RecruitingStore {
   async addInterview(input: Omit<Interview, 'id' | 'status'>): Promise<Interview> {
     const id = randomUUID()
     await this.pool.query(
-      `INSERT INTO recruiting_interviews (id, application_id, stage, starts_at, ends_at, interviewer_ids, calendar_event_id, status)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, 'scheduled')`,
+      `INSERT INTO recruiting_interviews (id, application_id, stage, starts_at, ends_at, interviewer_ids, calendar_event_id, meeting_url, status)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'scheduled')`,
       [
         id,
         input.applicationId,
@@ -926,6 +926,7 @@ export class RecruitingStore {
         input.endsAt,
         input.interviewerIds,
         input.calendarEventId,
+        input.meetingUrl,
       ],
     )
     return { ...input, id, status: 'scheduled' }
@@ -940,6 +941,7 @@ export class RecruitingStore {
       ends_at: Date
       interviewer_ids: string[]
       calendar_event_id: string
+      meeting_url: string | null
       status: Interview['status']
     }>('SELECT * FROM recruiting_interviews WHERE application_id = $1 ORDER BY starts_at, id', [
       applicationId,
@@ -952,6 +954,7 @@ export class RecruitingStore {
       endsAt: row.ends_at.toISOString(),
       interviewerIds: row.interviewer_ids,
       calendarEventId: row.calendar_event_id,
+      meetingUrl: row.meeting_url,
       status: row.status,
     }))
   }

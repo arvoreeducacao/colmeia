@@ -21,6 +21,8 @@ import type {
 
 const uuid = (n: number) => `00000000-0000-4000-8000-${n.toString(16).padStart(12, '0')}`
 
+export const exampleInterviewId = '00000000-0000-4000-8000-000000000801'
+
 export const examplePeople = {
   recruiter: { id: uuid(0x101), name: 'Joana Ribeiro' },
   salesLead: { id: uuid(0x102), name: 'Pedro Almeida' },
@@ -474,6 +476,10 @@ export function buildExampleData(now: Date): ExampleData {
     brief: {
       context: 'Para a conversa de quarta com o Pedro',
       headline: 'Boa de telefone e contorna preço sem desconto. Falta ver se pergunta quem decide.',
+      interview: {
+        stage: 'Conversa com Gente',
+        summary: 'Confirmou a rotina de 60 ligações e virou um "vou pensar" com uma opção menor.',
+      },
       facts: [
         { label: 'Meta no emprego atual', value: '9 de 12 meses' },
         { label: 'Pede', value: 'R$ 2.000 + comissão no 1º mês' },
@@ -571,6 +577,52 @@ export function buildExampleData(now: Date): ExampleData {
         },
       ],
       groupSession: { by: recruiter, outcome: 'approved', notes: 'Puxou a conversa do grupo sem atropelar.' },
+      interviews: [
+        {
+          id: exampleInterviewId,
+          stage: 'Conversa com Gente',
+          startsAt: minutesAgo(now, 3 * 24 * 60),
+          interviewers: ['Joana'],
+          recording: 'done',
+          failure: null,
+          durationSeconds: 2460,
+          summary:
+            'Confirmou a rotina de 60 ligações e contou como virou um "vou pensar" com prazo e opção menor. Ainda não mostrou como descobre quem assina numa venda grande.',
+          signals: [
+            {
+              kind: 'strength',
+              text: 'Explica a meta batida com números e o que fez nos meses ruins.',
+              atSeconds: 312,
+            },
+            {
+              kind: 'strength',
+              text: 'Contorna preço oferecendo começar menor, sem desconto.',
+              atSeconds: 1104,
+            },
+            {
+              kind: 'to_check',
+              text: 'Não perguntou quem decide quando a escola tem dono e diretora.',
+              atSeconds: 1630,
+            },
+          ],
+          criteria: [
+            {
+              criterion: 'Experiência com vendas por telefone',
+              evidence: 'shown',
+              note: 'Dois anos em loja, com meta mensal de ligações.',
+              atSeconds: 245,
+            },
+            {
+              criterion: 'Descobre quem decide a compra',
+              evidence: 'unclear',
+              note: 'Falou do caso da loja, mas não do caso com mais de um decisor.',
+              atSeconds: 1630,
+            },
+          ],
+          transcript: true,
+          video: false,
+        },
+      ],
     },
     allowedActions: ['approve_for_offer', 'reject_with_feedback'],
     codingTrial: null,
