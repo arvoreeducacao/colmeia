@@ -1,3 +1,4 @@
+import { Warning } from '@phosphor-icons/react'
 import { useState } from 'react'
 import { z } from 'zod'
 import { useAutoGrow } from '../../ui/auto-grow.js'
@@ -98,7 +99,12 @@ export function JourneyApproval({
         {open ? text.hide : text.show}
       </button>
       {open ? <Editor label={label} value={value} edited={edited} onChange={setValue} /> : null}
-      {open && missing ? <p className="ad-hint">{text.missing}</p> : null}
+      {open && missing ? (
+        <p className="ad-hint">
+          <Warning aria-hidden="true" weight="bold" />
+          {text.missing}
+        </p>
+      ) : null}
       <div className="ad-step-actions">
         {step.canDecide ? (
           <Button

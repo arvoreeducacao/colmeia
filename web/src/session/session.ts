@@ -5,6 +5,7 @@ import { ApiError, fetchJson } from '../api/fetch-json.js'
 export const sessionSchema = z.object({
   person: personSchema,
   roles: z.array(roleSchema),
+  journey: z.boolean().optional(),
 })
 export type Session = z.infer<typeof sessionSchema>
 

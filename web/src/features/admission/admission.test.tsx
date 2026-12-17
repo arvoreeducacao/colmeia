@@ -25,7 +25,7 @@ import {
   journeyExample,
   recordExample,
 } from './example-data.js'
-import { feature, inIntegration } from './feature.js'
+import { feature, onJourney } from './feature.js'
 import { completeValues, JourneyScreen } from './journey-page.js'
 import { journeyDraft, templateLink, unfinished } from './journey-step.js'
 import { changedFields } from './record-form.js'
@@ -329,23 +329,15 @@ describe('integration journey screen', () => {
     ])
   })
 
-  it('shows Minha integração under Eu only in the first weeks', () => {
-    const today = new Date('2027-02-10T12:00:00Z')
-    const person = (status: Session['person']['status'], startDate: string | null): Session => ({
-      ...fixtureSession,
-      roles: ['employee'],
-      person: { ...fixtureSession.person, status, startDate },
-    })
-    expect(inIntegration(person('onboarding', '2026-11-02'), today)).toBe(true)
-    expect(inIntegration(person('active', '2027-02-01'), today)).toBe(true)
-    expect(inIntegration(person('active', '2026-11-02'), today)).toBe(false)
-    expect(inIntegration(person('active', null), today)).toBe(false)
-    expect(renderSignedIn('/me/integration', person('onboarding', '2027-02-01'), [feature])).toContain(
-      'href="/me/integration"',
-    )
-    expect(renderSignedIn('/me/integration', person('active', '2020-01-06'), [feature])).not.toContain(
-      'href="/me/integration"',
-    )
+  it('shows Minha integração under Eu only while the person is on the journey', () => {
+    const onIt: Session = { ...fixtureSession, roles: ['employee'], journey: true }
+    const after: Session = { ...fixtureSession, roles: ['employee'], journey: false }
+    const unknown: Session = { ...fixtureSession, roles: ['employee'] }
+    expect(onJourney(onIt)).toBe(true)
+    expect(onJourney(after)).toBe(false)
+    expect(onJourney(unknown)).toBe(false)
+    expect(renderSignedIn('/me/integration', onIt, [feature])).toContain('href="/me/integration"')
+    expect(renderSignedIn('/me/integration', after, [feature])).not.toContain('href="/me/integration"')
   })
 
   it('tells who reads the check-in answers', () => {

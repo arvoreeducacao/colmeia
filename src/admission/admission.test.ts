@@ -261,6 +261,7 @@ describe.skipIf(!testDatabaseUrl)('admission agent', () => {
     const request = await flows.engine.requestOf(id)
     expect(request).toMatchObject({ anchorDate: '2027-02-01' })
     const personId = request?.personId as string
+    expect(await admission.journey.onJourney(personId)).toBe(false)
     expect(await core.getPerson(personId)).toMatchObject({
       name: 'Rafael Couto',
       preferredName: 'Rafa',
@@ -494,6 +495,8 @@ describe.skipIf(!testDatabaseUrl)('admission agent', () => {
     await flows.engine.approveStep(asPeopleTeam, id, 'kit')
     expect((await stepsOf(id)).kit?.status).toBe('waiting')
     expect((await stepsOf(id)).journey_day_one).toMatchObject({ status: 'awaiting_approval' })
+    expect(await admission.journey.onJourney(personId)).toBe(true)
+    expect(await admission.journey.onJourney(people.manager)).toBe(false)
     expect(journeyDms).toHaveLength(0)
     await flows.engine.approveStep(asPeopleTeam, id, 'journey_day_one')
     expect(journeyDms.map((dm) => dm.userId)).toEqual(['U-rafael.couto@example.com'])

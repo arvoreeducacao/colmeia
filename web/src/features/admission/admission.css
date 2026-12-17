@@ -694,8 +694,16 @@
 }
 
 .ad-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   font-size: 12px;
-  color: var(--st-warn-ink);
+  color: var(--ink);
+}
+
+.ad-hint svg {
+  flex: none;
+  color: var(--st-warn);
 }
 
 .jr-scale .e-pill.is-on {

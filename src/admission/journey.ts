@@ -446,6 +446,17 @@ export class JourneyService {
     ]
   }
 
+  async onJourney(personId: string): Promise<boolean> {
+    const requests = await this.deps.engine.openOfPerson('admission', personId)
+    for (const request of requests) {
+      const steps = await this.deps.engine.stepsOf(request.id)
+      const arrived = steps.find((step) => step.definition.action === 'complete_admission')?.status === 'done'
+      const handover = steps.find((step) => step.definition.action === JOURNEY_HANDOVER)
+      if (arrived && handover && handover.status !== 'done' && handover.status !== 'skipped') return true
+    }
+    return false
+  }
+
   async mine(viewer: Viewer) {
     const requests = await this.deps.engine.openOfPerson('admission', viewer.personId)
     const messages: { key: string; name: string; sentAt: string; text: string }[] = []
