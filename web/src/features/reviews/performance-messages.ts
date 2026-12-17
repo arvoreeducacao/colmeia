@@ -267,6 +267,10 @@ export const performanceMessages = {
       'A IA escreveu este rascunho com as suas conversas e feedbacks do período. Mude o que quiser e assine até {date}. Depois de assinar, sua liderança lê ao lado da avaliação dela.',
     text: 'Como você vê {criterion}',
     sign: 'Assinar a autoavaliação',
+    untouched: 'Você não mudou nada no rascunho da IA. Assinar assim?',
+    untouchedText: 'Depois de assinar, o texto não muda mais e sua liderança lê do jeito que está.',
+    signAnyway: 'Assinar assim',
+    keepEditing: 'Revisar antes',
     signHint: 'Assinar pede um nível em cada critério. Depois de assinar, o texto não muda mais.',
     signed: 'Você assinou em {date}. Sua liderança lê ao lado da avaliação dela.',
     failure: {

@@ -1,10 +1,12 @@
 import { useState } from 'react'
 import type { ReviewContent } from '../../../../src/reviews/performance/model.js'
 import { formatCalendarDate, interpolate, plural } from '../../i18n/format.js'
-import { AiTag } from '../../ui/ai.js'
+import { AiMark, AiTag } from '../../ui/ai.js'
 import { Button } from '../../ui/button.js'
+import { ConfirmPopover } from '../../ui/confirm-popover.js'
 import { HelpTip } from '../../ui/help-tip.js'
 import {
+  type Draft,
   PerformanceRequestError,
   type SelfReview,
   saveSelfReview,
@@ -23,6 +25,17 @@ import {
 const text = performanceMessages.self
 const reviewText = performanceMessages.review
 const levelText = performanceMessages.level
+
+export function sameAsDraft(content: ReviewContent, draft: Draft): boolean {
+  return (
+    content.strongest === draft.strongest &&
+    content.toDevelop === draft.toDevelop &&
+    content.criteria.every((criterion) => {
+      const drafted = draft.criteria.find((candidate) => candidate.key === criterion.key)
+      return drafted !== undefined && drafted.level === criterion.level && drafted.text === criterion.text
+    })
+  )
+}
 
 function selfError(error: unknown): string {
   if (error instanceof PerformanceRequestError && error.code && error.code in text.failure) {
@@ -84,6 +97,8 @@ export function SelfReviewCard({
     }
   }
 
+  const [asking, setAsking] = useState(false)
+  const untouched = review.suggestion !== null && sameAsDraft(content, review.suggestion)
   const sign = async () => {
     if (dirty) {
       if (!(await run(() => saveSelfReview(review.id, content)))) return
@@ -99,7 +114,12 @@ export function SelfReviewCard({
         <h2 id={`pf-self-${review.id}`}>
           {text.title} · {review.cycle.name}
         </h2>
-        {review.suggestion && review.status === 'to_sign' ? <AiTag>{text.tag}</AiTag> : null}
+        {review.suggestion && review.status === 'to_sign' ? (
+          <AiTag>
+            <AiMark />
+            {text.tag}
+          </AiTag>
+        ) : null}
       </header>
       <p className="pp-note">
         {review.status === 'signed' && review.signedAt
@@ -195,9 +215,28 @@ export function SelfReviewCard({
       ) : null}
       {readOnly ? null : (
         <div className="pf-actions">
-          <Button variant="primary" disabled={busy || missing > 0} onClick={sign}>
-            {busy ? reviewText.working : text.sign}
-          </Button>
+          {untouched ? (
+            <ConfirmPopover
+              open={asking}
+              onOpenChange={setAsking}
+              trigger={
+                <Button variant="primary" disabled={busy || missing > 0}>
+                  {busy ? reviewText.working : text.sign}
+                </Button>
+              }
+              title={text.untouched}
+              text={text.untouchedText}
+              confirmLabel={busy ? reviewText.working : text.signAnyway}
+              cancelLabel={text.keepEditing}
+              busy={busy}
+              error={error}
+              onConfirm={() => void sign().then(() => setAsking(false))}
+            />
+          ) : (
+            <Button variant="primary" disabled={busy || missing > 0} onClick={sign}>
+              {busy ? reviewText.working : text.sign}
+            </Button>
+          )}
           <Button disabled={busy || !dirty} onClick={save}>
             {saved ? reviewText.saved : reviewText.save}
           </Button>

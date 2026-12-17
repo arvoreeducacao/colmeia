@@ -42,7 +42,7 @@ import {
 import { MyReviewCard } from './performance-mine-page.js'
 import { NineBox } from './performance-parts.js'
 import { aiWrote, missingLevels, ReviewPanel, requestError, startingContent } from './performance-review.js'
-import { SelfReviewCard } from './performance-self.js'
+import { SelfReviewCard, sameAsDraft } from './performance-self.js'
 
 const { openCycle, draftCycle, diegoReview, ninaReview, pedroReview } = performanceExamples
 const today = '2026-12-16'
@@ -264,6 +264,10 @@ describe('performance review screens', () => {
     expect(html).toContain('Escrita pela IA')
     expect(html).toContain('pf-ai-field e-ai-draft is-owned')
     expect(html).toContain('Assinar a autoavaliação')
+    const draft = self.suggestion
+    if (!draft) throw new Error('missing draft')
+    expect(sameAsDraft(startingContent(starterModel, self), draft)).toBe(false)
+    expect(sameAsDraft(startingContent(starterModel, { ...self, content: null }), draft)).toBe(true)
     const signed = inRouter(
       <SelfReviewCard
         review={{ ...self, status: 'signed', canEdit: false, signedAt: '2026-12-15T13:00:00.000Z' }}
