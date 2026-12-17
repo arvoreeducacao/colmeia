@@ -243,8 +243,11 @@ export class ConversationService {
       externalId: input.externalId ?? null,
     })
     const stage = this.ctx.stageOf(opening, application.stage)
-    if (application.status !== 'active' || stage.owner !== 'agent') return application
-    if (application.takenOverBy) return application
+    if (application.status !== 'active' || application.takenOverBy) return application
+    if (stage.owner !== 'agent') {
+      await this.converse(loaded, await this.personStagePurpose(loaded, stage))
+      return (await this.ctx.deps.store.getApplication(id)) as Application
+    }
     if (stage.trial && (await this.trials.resendLink(loaded))) {
       return (await this.ctx.deps.store.getApplication(id)) as Application
     }
@@ -255,6 +258,20 @@ export class ConversationService {
         : 'Answer the last message of the candidate.',
     )
     return (await this.ctx.deps.store.getApplication(id)) as Application
+  }
+
+  private async personStagePurpose({ application }: LoadedApplication, stage: Stage): Promise<string> {
+    const booked = (await this.ctx.deps.store.listInterviews(application.id)).filter(
+      (i) =>
+        i.status === 'scheduled' && i.stage === stage.key && Date.parse(i.endsAt) > this.ctx.now().getTime(),
+    )
+    return [
+      `A person from the team runs the stage ${stage.name}, not you.`,
+      booked.length
+        ? `It is scheduled for ${booked.map((i) => formatLocal(i.startsAt, this.ctx.hours)).join(' and ')}, and the invite with the link went to the candidate's e-mail. Tell the candidate this time if the conversation does not show it yet.`
+        : 'The team will contact the candidate about the next step.',
+      'Answer the last message of the candidate about the process only. Never ask screening questions, grade or decide here. If the candidate cannot make the time, say the team will propose another one.',
+    ].join(' ')
   }
 
   private async deliver(
