@@ -15,7 +15,7 @@ const step = (input: Partial<FlowStepDefinition> & Pick<FlowStepDefinition, 'key
 const document = (key: string, name: string, required: boolean, tier: 'personal' | 'health' = 'personal') =>
   ({ key, name, tier, required }) satisfies CollectedDocument
 
-const definition = (collects: CollectedDocument[]): FlowDefinition => ({
+const definition = (collects: CollectedDocument[], payroll: boolean): FlowDefinition => ({
   startsWith: 'application_hired',
   anchor: 'start_date',
   planApprover: null,
@@ -115,6 +115,19 @@ const definition = (collects: CollectedDocument[]): FlowDefinition => ({
         },
       ],
     }),
+    ...(payroll
+      ? [
+          step({
+            key: 'medical_exam',
+            name: 'Exame admissional',
+            detail: 'O DP marca com a clínica; dados a confirmar com DP',
+            day: -5,
+            action: 'follow_medical_exam',
+            prepares: 'Acompanha o ASO no link de documentos até chegar, para o DP conferir',
+            approval: 'payroll',
+          }),
+        ]
+      : []),
     step({
       key: 'documents',
       name: 'Documentos',
@@ -124,6 +137,28 @@ const definition = (collects: CollectedDocument[]): FlowDefinition => ({
       approval: 'people_team',
       collects,
     }),
+    ...(payroll
+      ? [
+          step({
+            key: 'health_plan',
+            name: 'Inclusão no plano de saúde',
+            detail: 'Dados a confirmar com DP',
+            day: -3,
+            action: 'prepare_health_plan',
+            prepares: 'A inclusão a partir do cadastro, para o DP mandar à operadora, e o lembrete',
+            approval: 'payroll',
+          }),
+          step({
+            key: 'accountant',
+            name: 'Pacote de admissão para o contador',
+            detail: 'Dados a confirmar com DP',
+            day: -3,
+            action: 'prepare_accountant_package',
+            prepares: 'O cadastro e a lista de documentos, para o DP aprovar e mandar ao contador',
+            approval: 'payroll',
+          }),
+        ]
+      : []),
     step({
       key: 'signature',
       name: 'Assinatura de e-mail',
@@ -178,24 +213,30 @@ const definition = (collects: CollectedDocument[]): FlowDefinition => ({
 export const admissionStarters: { name: string; definition: FlowDefinition }[] = [
   {
     name: 'CLT',
-    definition: definition([
-      document('id_document', 'RG ou CNH', true),
-      document('cpf', 'CPF', false),
-      document('address_proof', 'Comprovante de endereço dos últimos 3 meses', true),
-      document('work_card', 'Carteira de trabalho digital', true),
-      document('pis', 'Número do PIS', false),
-      document('bank_account', 'Comprovante da conta bancária', true),
-      document('medical_exam', 'Exame admissional (ASO)', true, 'health'),
-    ]),
+    definition: definition(
+      [
+        document('id_document', 'RG ou CNH', true),
+        document('cpf', 'CPF', false),
+        document('address_proof', 'Comprovante de endereço dos últimos 3 meses', true),
+        document('work_card', 'Carteira de trabalho digital', true),
+        document('pis', 'Número do PIS', false),
+        document('bank_account', 'Comprovante da conta bancária', true),
+        document('medical_exam', 'Exame admissional (ASO)', true, 'health'),
+      ],
+      true,
+    ),
   },
   {
     name: 'PJ e estágio',
-    definition: definition([
-      document('id_document', 'RG ou CNH', true),
-      document('cpf', 'CPF', false),
-      document('address_proof', 'Comprovante de endereço dos últimos 3 meses', true),
-      document('company_document', 'Cartão CNPJ ou comprovante de matrícula', true),
-      document('bank_account', 'Comprovante da conta bancária', true),
-    ]),
+    definition: definition(
+      [
+        document('id_document', 'RG ou CNH', true),
+        document('cpf', 'CPF', false),
+        document('address_proof', 'Comprovante de endereço dos últimos 3 meses', true),
+        document('company_document', 'Cartão CNPJ ou comprovante de matrícula', true),
+        document('bank_account', 'Comprovante da conta bancária', true),
+      ],
+      false,
+    ),
   },
 ]

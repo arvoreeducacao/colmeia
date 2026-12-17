@@ -234,6 +234,9 @@ export const parallelActions: ReadonlySet<string> = new Set([
   'draft_signature',
   'request_revoke',
   'request_benefits_end',
+  'follow_medical_exam',
+  'prepare_health_plan',
+  'prepare_accountant_package',
 ])
 
 export const IMPORT_PREFIX = 'import:'

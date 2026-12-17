@@ -14,6 +14,7 @@ export type HandoffFacts = {
   team: string | null
   date: string | null
   firstWeek: string[]
+  documents: string[]
 }
 
 export type HandoffSpec = {
@@ -23,6 +24,7 @@ export type HandoffSpec = {
   target: HandoffTarget
   reminderDay: number | null
   after?: string
+  sends?: boolean
   title(facts: HandoffFacts): string
   body(facts: HandoffFacts, detail: string | null): string
   reminder(facts: HandoffFacts): string
@@ -55,6 +57,10 @@ const targetLabel: Record<HandoffTarget, string> = {
 
 const shortDate = (date: string | null) =>
   date ? `${Number(date.slice(8, 10))}/${Number(date.slice(5, 7))}` : 'data a confirmar'
+
+const receivedSchema = z.object({
+  documents: z.record(z.string(), z.object({ status: z.string() })),
+})
 
 const meetingLines = z.object({
   meetings: z.array(z.object({ title: z.string(), startsAt: z.string() })),
@@ -162,9 +168,48 @@ export const handoffSpecs: readonly HandoffSpec[] = [
       ].join('\n'),
     reminder: (f) => `Lembrete: os benefícios e o app da Árvore de ${f.name} já foram encerrados?`,
   },
+  {
+    key: 'prepare_health_plan',
+    name: 'Preparar a inclusão no plano de saúde',
+    kind: 'admission',
+    target: 'payroll',
+    reminderDay: 5,
+    sends: false,
+    title: (f) => `Plano de saúde de ${f.name}`,
+    body: (f) =>
+      [
+        `Inclusão de ${f.name}${f.position ? `, ${f.position}` : ''}, a partir de ${shortDate(f.date)}.`,
+        'Dependentes: a pessoa responde nas boas-vindas se quer incluir alguém.',
+        payrollNote,
+      ].join('\n'),
+    reminder: (f) => `Lembrete: a inclusão de ${f.name} no plano de saúde já saiu na operadora?`,
+  },
+  {
+    key: 'prepare_accountant_package',
+    name: 'Preparar o pacote para o contador',
+    kind: 'admission',
+    target: 'payroll',
+    reminderDay: 3,
+    sends: false,
+    title: (f) => `Admissão de ${f.name} para o contador`,
+    body: (f) =>
+      [
+        `${f.name}${f.position ? `, ${f.position}` : ''}${f.team ? `, time ${f.team}` : ''}, início em ${shortDate(f.date)}.`,
+        f.workEmail ? `E-mail de trabalho: ${f.workEmail}.` : null,
+        f.documents.length
+          ? `Documentos na Colmeia: ${f.documents.join(', ')}.`
+          : 'Nenhum documento recebido ainda.',
+        payrollNote,
+      ]
+        .filter(Boolean)
+        .join('\n'),
+    reminder: (f) => `Lembrete: o pacote de admissão de ${f.name} já foi para o contador?`,
+  },
 ]
 
 export const handoffActionKeys = parallelActions
+
+const payrollNote = 'Dados a confirmar com DP.'
 
 export function createHandoffActions(deps: HandoffDeps, kind: FlowKind): FlowAction[] {
   const facts = async (ctx: ActionContext): Promise<HandoffFacts> => {
@@ -175,6 +220,8 @@ export function createHandoffActions(deps: HandoffDeps, kind: FlowKind): FlowAct
       deps.steps(ctx.request.id),
     ])
     const week = steps.find((step) => step.definition.action === 'schedule_meetings')
+    const papers = steps.find((step) => step.definition.action === 'request_documents')
+    const received = receivedSchema.safeParse(papers?.output)
     const meetings = meetingLines.safeParse(week?.output)
     return {
       name: person?.name ?? ctx.request.title.split(' · ').at(-1) ?? ctx.request.title,
@@ -188,10 +235,21 @@ export function createHandoffActions(deps: HandoffDeps, kind: FlowKind): FlowAct
               `- ${new Intl.DateTimeFormat('pt-BR', { timeZone: deps.timeZone, day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' }).format(new Date(m.startsAt))}: ${m.title}`,
           )
         : [],
+      documents: received.success
+        ? (papers?.definition.collects ?? [])
+            .filter(
+              (d) =>
+                d.tier === 'personal' &&
+                ['received', 'unchecked'].includes(received.data.documents[d.key]?.status ?? ''),
+            )
+            .map((d) => d.name)
+        : [],
     }
   }
 
-  const ready = async (ctx: ActionContext, target: HandoffTarget): Promise<string | null> => {
+  const ready = async (ctx: ActionContext, spec: HandoffSpec): Promise<string | null> => {
+    const target = spec.target
+    if (spec.sends === false) return null
     if (target === 'it_board' && (!deps.board || !deps.itBoard))
       return 'O quadro de pedidos do TI não está ligado na Colmeia.'
     if (target !== 'it_board' && !deps.direct) return 'O Slack não está ligado na Colmeia.'
@@ -267,7 +325,7 @@ export function createHandoffActions(deps: HandoffDeps, kind: FlowKind): FlowAct
         }
         const f = await facts(ctx)
         const draft = { title: spec.title(f), body: spec.body(f, ctx.step.definition.detail) }
-        const blocked = await ready(ctx, spec.target)
+        const blocked = await ready(ctx, spec)
         if (blocked) {
           return {
             status: 'waiting',
@@ -277,7 +335,10 @@ export function createHandoffActions(deps: HandoffDeps, kind: FlowKind): FlowAct
         }
         return {
           status: 'done',
-          note: `Pronto para mandar a ${targetLabel[spec.target]}.`,
+          note:
+            spec.sends === false
+              ? 'Pronto para o DP conferir e aprovar.'
+              : `Pronto para mandar a ${targetLabel[spec.target]}.`,
           output: { draft, sentAt: null },
         }
       },
@@ -286,7 +347,8 @@ export function createHandoffActions(deps: HandoffDeps, kind: FlowKind): FlowAct
         if (!parsed.success) return undefined
         const { draft } = parsed.data
         let refs: string[] = []
-        if (spec.target === 'it_board') {
+        if (spec.sends === false) refs = []
+        else if (spec.target === 'it_board') {
           if (!deps.board || !deps.itBoard) return undefined
           const card = await deps.board.open({
             board: deps.itBoard,
@@ -299,10 +361,11 @@ export function createHandoffActions(deps: HandoffDeps, kind: FlowKind): FlowAct
         }
         const output: HandoffOutput = { draft, sentAt: ctx.now.toISOString(), refs }
         const wakeAt = reminderAt(spec, ctx)
-        if (!wakeAt) return { note: `Mandado para ${targetLabel[spec.target]}.`, output }
+        const sent = spec.sends === false ? 'Aprovado.' : `Mandado para ${targetLabel[spec.target]}.`
+        if (!wakeAt) return { note: sent, output }
         return {
           status: 'waiting',
-          note: `Mandado para ${targetLabel[spec.target]}. Lembro em ${shortDate(wakeAt.toISOString().slice(0, 10))}.`,
+          note: `${sent} Lembro em ${shortDate(wakeAt.toISOString().slice(0, 10))}.`,
           output,
           wakeAt,
         }

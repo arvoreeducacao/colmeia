@@ -396,9 +396,35 @@ describe.skipIf(!testDatabaseUrl)('admission agent', () => {
 
     await call(people.peopleTeam, 'POST', `/api/flows/requests/${id}/steps/contract/complete`, { note: null })
     steps = await stepsOf(id)
-    for (const key of ['accounts', 'equipment', 'signature', 'leader_brief']) {
+    for (const key of [
+      'accounts',
+      'equipment',
+      'signature',
+      'leader_brief',
+      'medical_exam',
+      'health_plan',
+      'accountant',
+    ]) {
       expect(steps[key]?.status).toBe('awaiting_approval')
     }
+    expect(steps.medical_exam?.note).toBe(
+      'O ASO chegou pelo link de documentos. O DP confere o resultado e aprova.',
+    )
+    expect(steps.medical_exam?.approval).toBe('payroll')
+    const accountantDraft = JSON.stringify(steps.accountant?.output)
+    expect(accountantDraft).toContain('Documentos na Colmeia: RG ou CNH, Comprovante de endereço')
+    expect(accountantDraft).not.toContain('Exame admissional')
+    expect(accountantDraft).toContain('Dados a confirmar com DP.')
+    expect(welcome?.body).toContain('Se quiser incluir dependentes no plano de saúde')
+    const asPayroll = { personId: people.payroll, roles: ['employee', 'payroll'] as const }
+    for (const key of ['medical_exam', 'health_plan', 'accountant']) {
+      await flows.engine.approveStep(asPayroll, id, key)
+    }
+    expect((await stepsOf(id)).medical_exam?.status).toBe('done')
+    expect((await stepsOf(id)).health_plan).toMatchObject({
+      status: 'waiting',
+      note: 'Aprovado. Lembro em 6/2.',
+    })
     expect(board.cards).toHaveLength(0)
     expect(leaderDms).toHaveLength(0)
     expect(steps.signature?.output).toEqual({
@@ -440,7 +466,7 @@ describe.skipIf(!testDatabaseUrl)('admission agent', () => {
     expect((await stepsOf(id)).kit?.status).toBe('awaiting_approval')
     await flows.engine.approveStep(asPeopleTeam, id, 'kit')
     expect((await stepsOf(id)).kit?.status).toBe('waiting')
-    clock = new Date('2027-02-05T13:00:00Z')
+    clock = new Date('2027-02-06T13:00:00Z')
     await flows.engine.tick()
     expect(await flows.engine.requestOf(id)).toMatchObject({ status: 'done' })
     expect(await core.getPerson(personId)).toMatchObject({ status: 'onboarding' })
