@@ -18,6 +18,7 @@ import { CoreStore } from './core/store.js'
 import { BACKGROUND_LOOPS_LOCK, connectLockSession, runAsLeader } from './db/leader.js'
 import { migrate } from './db/migrate.js'
 import { createPool } from './db/pool.js'
+import { createDevelopmentModule } from './development/index.js'
 import { createMcpRequestBoard, loadRequestBoardConfig } from './flows/board.js'
 import { createHandoffActions } from './flows/handoff.js'
 import { createFlowsModule } from './flows/index.js'
@@ -277,6 +278,18 @@ const reviews = createReviewsModule({
   timeZone: process.env.TIME_ZONE || undefined,
 })
 reviews.listen(core.events)
+const development = createDevelopmentModule({
+  pool,
+  core,
+  vault,
+  gateway,
+  evidence: conversations.service,
+  tracks: learning.service,
+  slack: slackConfig ? { direct: createSlackDirect(slackConfig.botToken) } : null,
+  baseUrl: config.baseUrl,
+  timeZone: process.env.TIME_ZONE || undefined,
+})
+development.listen(core.events)
 const pulse = createPulseModule({
   pool,
   core,
@@ -295,6 +308,7 @@ backgroundLoops.push(
   () => time.startSync(),
   () => learning.startDispatch(),
   () => reviews.start(),
+  () => development.start(),
   () => pulse.start(),
   () => conversations.start(),
 )
@@ -386,6 +400,7 @@ const app = createApp({
   conversations,
   mcp: { store: createPostgresOAuthStore(pool) },
   reviews,
+  development,
   pulse,
   listening,
   agentWork: createAgentWorkApi({ source: new AgentActionLog(pool) }),

@@ -1,0 +1,188 @@
+import { Plant, X } from '@phosphor-icons/react'
+import { useMemo, useState } from 'react'
+import { Link } from 'react-router'
+import { useResource } from '../../api/use-resource.js'
+import { formatCalendarDate, interpolate, plural } from '../../i18n/format.js'
+import { useSession } from '../../session/session-context.js'
+import { PageHeader } from '../../shell/page-header.js'
+import { byNumber, byText, DataTable, dataColumns } from '../../ui/data-table.js'
+import { EmptyState } from '../../ui/empty-state.js'
+import { FilterTabs } from '../../ui/filter-tabs.js'
+import { HelpTip } from '../../ui/help-tip.js'
+import { matches } from '../../ui/listbox.js'
+import { ResourceView } from '../../ui/resource-view.js'
+import { SearchField } from '../../ui/search-field.js'
+import { type Status, StatusDot } from '../../ui/status-dot.js'
+import { loadPlans, type PlanSummary } from './api.js'
+import { developmentMessages } from './messages.js'
+
+const text = developmentMessages.list
+
+export const states = ['stalled', 'to_approve', 'active', 'all'] as const
+export type PlanState = (typeof states)[number]
+
+export function inState(plan: PlanSummary, state: PlanState): boolean {
+  if (state === 'stalled') return plan.stalled !== null
+  if (state === 'to_approve') return plan.status === 'to_approve' || plan.status === 'drafting'
+  if (state === 'active') return plan.status === 'active'
+  return true
+}
+
+const order: Record<PlanSummary['status'], number> = { to_approve: 0, drafting: 1, active: 2, closed: 3 }
+
+export function sortPlans(plans: readonly PlanSummary[]): PlanSummary[] {
+  return [...plans].sort(
+    (a, b) =>
+      Number(b.stalled !== null) - Number(a.stalled !== null) ||
+      order[a.status] - order[b.status] ||
+      (a.nextDueOn ?? '9999').localeCompare(b.nextDueOn ?? '9999'),
+  )
+}
+
+export function firstState(plans: readonly PlanSummary[]): PlanState {
+  return states.find((state) => state !== 'all' && plans.some((plan) => inState(plan, state))) ?? 'all'
+}
+
+export const dotOf = (plan: PlanSummary): Status =>
+  plan.stalled
+    ? 'risk'
+    : plan.status === 'drafting'
+      ? 'agent'
+      : plan.status === 'to_approve'
+        ? 'warn'
+        : plan.status === 'active'
+          ? 'ok'
+          : 'idle'
+
+const column = dataColumns<PlanSummary>()
+
+const planColumns = column.columns([
+  column.accessor((plan) => plan.person?.name ?? '', {
+    id: 'person',
+    header: text.columns.person,
+    sortFn: byText,
+    meta: { label: text.columns.person },
+    cell: ({ row }) => (
+      <Link className="dv-list-link" to={`/development/plans/${row.original.id}`}>
+        <b>{row.original.person?.name}</b>
+        <span className="e-muted">
+          {[row.original.person?.positionTitle, row.original.person?.teamName].filter(Boolean).join(' · ')}
+        </span>
+      </Link>
+    ),
+  }),
+  column.accessor((plan) => plan.leader?.name ?? '', {
+    id: 'leader',
+    header: text.columns.leader,
+    sortFn: byText,
+    meta: { label: text.columns.leader },
+  }),
+  column.accessor((plan) => order[plan.status], {
+    id: 'status',
+    header: text.columns.status,
+    sortFn: byNumber,
+    meta: { label: text.columns.status },
+    cell: ({ row }) => (
+      <span className="dv-list-status">
+        <StatusDot status={dotOf(row.original)} />
+        {row.original.stalled
+          ? developmentMessages.stalled[row.original.stalled]
+          : developmentMessages.status[row.original.status]}
+      </span>
+    ),
+  }),
+  column.accessor((plan) => (plan.actionsTotal ? plan.actionsDone / plan.actionsTotal : 0), {
+    id: 'progress',
+    header: text.columns.progress,
+    sortFn: byNumber,
+    meta: { label: text.columns.progress, numeric: true },
+    cell: ({ row }) =>
+      row.original.actionsTotal
+        ? interpolate(text.progress, { done: row.original.actionsDone, total: row.original.actionsTotal })
+        : '—',
+  }),
+  column.accessor((plan) => plan.nextDueOn ?? undefined, {
+    id: 'next',
+    header: text.columns.next,
+    sortFn: byText,
+    sortUndefined: 'last',
+    meta: { label: text.columns.next, numeric: true },
+    cell: ({ row }) => (row.original.nextDueOn ? formatCalendarDate(row.original.nextDueOn) : text.noDate),
+  }),
+])
+
+export function PlansTable({ plans }: { plans: readonly PlanSummary[] }) {
+  const [state, setState] = useState<PlanState>(() => firstState(plans))
+  const [query, setQuery] = useState('')
+  const shown = useMemo(
+    () => sortPlans(plans).filter((plan) => inState(plan, state) && matches(plan.person?.name ?? '', query)),
+    [plans, state, query],
+  )
+  if (plans.length === 0) return <EmptyState icon={Plant} title={text.empty.title} text={text.empty.text} />
+  const f = text.filters
+  const filtering = query.trim() !== '' || state !== firstState(plans)
+  return (
+    <section className="dv-list" aria-label={text.caption}>
+      <fieldset className="e-toolbar dv-list-toolbar">
+        <legend className="e-visually-hidden">{f.label}</legend>
+        <SearchField label={f.search} value={query} onChange={setQuery} />
+        <FilterTabs
+          label={f.state}
+          value={state}
+          onChange={setState}
+          tabs={states.map((id) => ({
+            id,
+            label: f.states[id],
+            count: plans.filter((plan) => inState(plan, id)).length,
+          }))}
+        />
+        {filtering ? (
+          <button
+            type="button"
+            className="e-toolbar-clear"
+            onClick={() => {
+              setQuery('')
+              setState(firstState(plans))
+            }}
+          >
+            <X aria-hidden="true" />
+            {f.clear}
+          </button>
+        ) : null}
+        <span className="e-toolbar-count e-num" role="status">
+          {plural(shown.length, f.count)}
+        </span>
+      </fieldset>
+      {shown.length === 0 ? (
+        <p className="e-muted dv-list-none">{f.none}</p>
+      ) : (
+        <DataTable columns={planColumns} rows={shown} rowId={(plan) => plan.id} pageSize={50} />
+      )}
+    </section>
+  )
+}
+
+export function PlansPage() {
+  const session = useSession()
+  const resource = useResource(loadPlans)
+  const peopleTeam = session.roles.includes('people_team')
+  const title = peopleTeam ? text.title : text.leaderTitle
+  return (
+    <>
+      <PageHeader
+        title={title}
+        meta={<HelpTip label={title} text={peopleTeam ? text.help : text.leaderHelp} side="below" />}
+      />
+      <div className="e-body">
+        <ResourceView
+          resource={resource}
+          loading={text.loading}
+          shape="list"
+          error={developmentMessages.failure}
+        >
+          {(plans) => <PlansTable plans={plans} />}
+        </ResourceView>
+      </div>
+    </>
+  )
+}
