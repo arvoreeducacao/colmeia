@@ -682,8 +682,10 @@
 }
 
 .rc-hero-person {
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 14px;
+  gap: 12px 14px;
 }
 
 .rc-hero-main {
