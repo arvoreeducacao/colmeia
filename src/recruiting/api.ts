@@ -24,7 +24,7 @@ import {
   applicationInputSchema,
   applicationQuestionsSchema,
   answersOf,
-  RESUME_PDF_BYTES,
+  RESUME_FILE_BYTES,
   feedbackChannelSchema,
   intakeAnswerSchema,
   type Opening,
@@ -486,6 +486,7 @@ export function createRecruitingApi({
         'assessmentAnswer',
         'linkedinUrl',
         'answers',
+        'referredBy',
       ]),
       store.readCandidateContact(reader, candidate.id, 'email'),
       store.readCandidateContact(reader, candidate.id, 'phone'),
@@ -497,6 +498,7 @@ export function createRecruitingApi({
         ...applicationCard({ ...application, candidate }),
         resumeText: content?.resumeText || null,
         linkedinUrl: content?.linkedinUrl ?? null,
+        referredBy: content?.referredBy ?? null,
         answers: answersOf(content?.answers ?? null).map((answer) => ({
           question:
             opening.applicationQuestions.find((question) => question.id === answer.questionId)?.text ??
@@ -640,7 +642,7 @@ export function createRecruitingApi({
   return api
 }
 
-export const APPLICATION_BODY_BYTES = RESUME_PDF_BYTES * 2
+export const APPLICATION_BODY_BYTES = RESUME_FILE_BYTES * 2
 
 export function createPublicRecruitingApi({
   services,

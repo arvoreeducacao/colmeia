@@ -178,6 +178,7 @@ export type ApplicationContent = {
   resumeFile: string | null
   linkedinUrl: string | null
   answers: string | null
+  referredBy: string | null
 }
 
 export const applicationAnswerSchema = z.object({
@@ -232,8 +233,18 @@ export type PastDescription = {
   source: string
 }
 
-export const RESUME_PDF_BYTES = 5 * 1024 * 1024
-const RESUME_PDF_BASE64_CHARS = Math.ceil(RESUME_PDF_BYTES / 3) * 4
+export const RESUME_FILE_BYTES = 5 * 1024 * 1024
+const RESUME_FILE_BASE64_CHARS = Math.ceil(RESUME_FILE_BYTES / 3) * 4
+
+export const heardFromOptions = [
+  'linkedin',
+  'referral',
+  'instagram',
+  'company_site',
+  'job_board',
+  'other',
+] as const
+export type HeardFrom = (typeof heardFromOptions)[number]
 
 export const linkedinUrlSchema = z
   .string()
@@ -255,12 +266,23 @@ export const applicationInputSchema = z
     city: z.string().trim().min(1).max(120).nullable().default(null),
     source: z.string().trim().min(1).max(60).default('careers_page'),
     resumeText: z.string().trim().max(20000).default(''),
-    resumePdf: z.base64().min(1).max(RESUME_PDF_BASE64_CHARS).nullable().default(null),
+    resumePdf: z.base64().min(1).max(RESUME_FILE_BASE64_CHARS).nullable().default(null),
+    resumeDocx: z.base64().min(1).max(RESUME_FILE_BASE64_CHARS).nullable().default(null),
+    heardFrom: z.enum(heardFromOptions).nullable().default(null),
+    referredBy: z
+      .string()
+      .trim()
+      .max(200)
+      .transform((value) => value || null)
+      .nullable()
+      .default(null),
     linkedinUrl: linkedinUrlSchema.nullable().default(null),
     answers: z.array(applicationAnswerSchema).max(10).default([]),
     assessmentAnswer: z.string().trim().min(1),
   })
-  .refine((input) => input.resumeText.length > 0 || input.resumePdf !== null, { path: ['resumeText'] })
+  .refine((input) => input.resumeText.length > 0 || input.resumePdf !== null || input.resumeDocx !== null, {
+    path: ['resumeText'],
+  })
 export type ApplicationInput = z.infer<typeof applicationInputSchema>
 
 export const trialStatuses = ['invited', 'done', 'failed', 'expired'] as const

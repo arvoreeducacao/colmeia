@@ -7,6 +7,7 @@ import type {
   Application,
   ApplicationContent,
   ApplicationQuestion,
+  HeardFrom,
   ApplicationEvent,
   ApplicationStatus,
   Candidate,
@@ -32,6 +33,7 @@ type CandidateField =
   | 'resume_file'
   | 'linkedin'
   | 'application_answers'
+  | 'referrer'
   | 'assessment_answer'
   | 'message'
 
@@ -48,6 +50,7 @@ const contentFields = {
   resumeFile: 'resume_file',
   linkedinUrl: 'linkedin',
   answers: 'application_answers',
+  referredBy: 'referrer',
 } as const satisfies Record<keyof ApplicationContent, CandidateField>
 
 const contentColumns = {
@@ -56,6 +59,7 @@ const contentColumns = {
   resumeFile: 'resume_file',
   linkedinUrl: 'linkedin_url',
   answers: 'answers',
+  referredBy: 'referred_by',
 } as const satisfies Record<keyof ApplicationContent, string>
 
 const normalEmail = (email: string) => email.trim().toLowerCase()
@@ -607,12 +611,14 @@ export class RecruitingStore {
     return this.vault.readOne(reader, { ...candidateField(candidateId, field), sealed: rows[0].value })
   }
 
-  async hasResumeFile(applicationId: string): Promise<boolean> {
-    const { rows } = await this.pool.query<{ has: boolean }>(
-      'SELECT resume_file IS NOT NULL AS has FROM recruiting_applications WHERE id = $1',
+  async applicationFormFacts(
+    applicationId: string,
+  ): Promise<{ hasResumeFile: boolean; heardFrom: HeardFrom | null }> {
+    const { rows } = await this.pool.query<{ has_file: boolean; heard_from: HeardFrom | null }>(
+      'SELECT resume_file IS NOT NULL AS has_file, heard_from FROM recruiting_applications WHERE id = $1',
       [applicationId],
     )
-    return rows[0]?.has ?? false
+    return { hasResumeFile: rows[0]?.has_file ?? false, heardFrom: rows[0]?.heard_from ?? null }
   }
 
   async readApplicationContent<Field extends keyof ApplicationContent>(
@@ -649,20 +655,22 @@ export class RecruitingStore {
     resumeFile?: string | null
     linkedinUrl?: string | null
     answers?: string | null
+    heardFrom?: HeardFrom | null
+    referredBy?: string | null
     stage: string
   }): Promise<Application | undefined> {
     const id = randomUUID()
     const ref = (field: keyof ApplicationContent) =>
       candidateField(input.candidateId, contentFields[field], id)
     const seal = (field: 'resumeText' | 'assessmentAnswer') => this.vault.seal(ref(field), input[field])
-    const optional = (field: 'linkedinUrl' | 'answers') =>
+    const optional = (field: 'linkedinUrl' | 'answers' | 'referredBy') =>
       this.vault.sealNullable(ref(field), input[field] ?? null)
     const file = input.resumeFile ? await this.vault.sealBytes(ref('resumeFile'), input.resumeFile) : null
     const { rows } = await this.pool.query<ApplicationRow>(
       `INSERT INTO recruiting_applications
         (id, opening_id, candidate_id, source, resume_text, assessment_answer, stage, status,
-         resume_file, linkedin_url, answers)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, 'active', $8, $9, $10)
+         resume_file, linkedin_url, answers, heard_from, referred_by)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, 'active', $8, $9, $10, $11, $12)
        ON CONFLICT (opening_id, candidate_id) DO NOTHING RETURNING ${applicationColumnsWithoutContent}`,
       [
         id,
@@ -675,6 +683,8 @@ export class RecruitingStore {
         file,
         await optional('linkedinUrl'),
         await optional('answers'),
+        input.heardFrom ?? null,
+        await optional('referredBy'),
       ],
     )
     return rows[0] ? applicationFromRow(rows[0]) : undefined

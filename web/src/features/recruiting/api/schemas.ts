@@ -207,6 +207,15 @@ export const approvalKinds = [
 export const feedbackChannels = ['email', 'whatsapp_and_email', 'whatsapp_or_email'] as const
 export type FeedbackChannel = (typeof feedbackChannels)[number]
 
+export const heardFromKeys = [
+  'linkedin',
+  'referral',
+  'instagram',
+  'company_site',
+  'job_board',
+  'other',
+] as const
+
 export const applicationQuestionSchema = z.object({
   id: z.string().min(1),
   text: z.string().min(1),
@@ -296,9 +305,11 @@ export const applicationSchema = z.object({
     .object({
       linkedinUrl: z.string().min(1).nullable(),
       resumeUrl: z.string().min(1).nullable(),
+      heardFrom: z.enum(heardFromKeys).nullable().default(null),
+      referredBy: z.string().min(1).nullable().default(null),
       answers: z.array(z.object({ question: z.string().min(1), answer: z.string().min(1) })),
     })
-    .default({ linkedinUrl: null, resumeUrl: null, answers: [] }),
+    .default({ linkedinUrl: null, resumeUrl: null, heardFrom: null, referredBy: null, answers: [] }),
   steps: z
     .array(
       z.object({

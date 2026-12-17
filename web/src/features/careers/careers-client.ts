@@ -30,6 +30,16 @@ export const openingAssessmentSchema = z.object({
 export type OpeningAssessment = z.infer<typeof openingAssessmentSchema>
 export type ApplicationQuestion = OpeningAssessment['questions'][number]
 
+export const heardFromOptions = [
+  'linkedin',
+  'referral',
+  'instagram',
+  'company_site',
+  'job_board',
+  'other',
+] as const
+export type HeardFrom = (typeof heardFromOptions)[number]
+
 export type ApplicationInput = {
   name: string
   email: string
@@ -37,6 +47,9 @@ export type ApplicationInput = {
   city: string | null
   resumeText: string
   resumePdf: string | null
+  resumeDocx: string | null
+  heardFrom: HeardFrom | null
+  referredBy: string | null
   linkedinUrl: string | null
   answers: { questionId: string; answer: string }[]
   assessmentAnswer: string

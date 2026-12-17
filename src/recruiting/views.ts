@@ -703,14 +703,19 @@ export class RecruitingViews {
   async application(viewer: Viewer, id: string) {
     const { application, opening, candidate } = await this.ctx.requireApplication(viewer, id)
     const reader = viewerReader(viewer, 'application_page')
-    const [{ partner }, subject, messages, interviews, content, trials, hasResumeFile] = await Promise.all([
+    const [{ partner }, subject, messages, interviews, content, trials, facts] = await Promise.all([
       this.cast(opening),
       this.ctx.subjectOf(opening, viewer),
       this.store.listMessages(reader, id),
       this.store.listInterviews(id),
-      this.store.readApplicationContent(reader, id, ['assessmentAnswer', 'linkedinUrl', 'answers']),
+      this.store.readApplicationContent(reader, id, [
+        'assessmentAnswer',
+        'linkedinUrl',
+        'answers',
+        'referredBy',
+      ]),
       this.store.listTrials(id),
-      this.store.hasResumeFile(id),
+      this.store.applicationFormFacts(id),
     ])
     const questionText = new Map(opening.applicationQuestions.map((question) => [question.id, question.text]))
     const writers = await this.people(messages.map((message) => message.sentBy))
@@ -770,7 +775,9 @@ export class RecruitingViews {
       candidate: { name: candidate.name, headline: null, city: candidate.city },
       form: {
         linkedinUrl: content?.linkedinUrl ?? null,
-        resumeUrl: hasResumeFile ? `/api/recruiting/applications/${application.id}/resume` : null,
+        resumeUrl: facts.hasResumeFile ? `/api/recruiting/applications/${application.id}/resume` : null,
+        heardFrom: facts.heardFrom,
+        referredBy: content?.referredBy ?? null,
         answers: answersOf(content?.answers ?? null).map((answer) => ({
           question: questionText.get(answer.questionId) ?? answer.questionId,
           answer: answer.answer,

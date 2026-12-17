@@ -137,10 +137,18 @@ describe('application page', () => {
     expect(html).toContain('Abrir currículo (PDF)')
     expect(html).toContain('href="https://www.linkedin.com/in/marina-duarte-exemplo"')
     expect(html).toContain('<dt>Você já vendeu para escolas?</dt><dd>Sim</dd>')
+    expect(html).toContain('<dt>Como soube da vaga</dt><dd>Indicação de alguém</dd>')
+    expect(html).toContain('<dt>Quem indicou</dt><dd>Joana Ribeiro</dd>')
     expect(render(igor)).not.toContain('Na candidatura')
     const unsafe = render({
       ...marina,
-      form: { linkedinUrl: 'javascript:alert(1)', resumeUrl: '//evil.example/x', answers: [] },
+      form: {
+        linkedinUrl: 'javascript:alert(1)',
+        resumeUrl: '//evil.example/x',
+        heardFrom: null,
+        referredBy: null,
+        answers: [],
+      },
     })
     expect(unsafe).not.toContain('Na candidatura')
   })

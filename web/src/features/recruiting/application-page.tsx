@@ -218,7 +218,14 @@ function ApplicationForm({ form }: { form: Application['form'] }) {
   const titleId = useId()
   const linkedin = httpsOnly(form.linkedinUrl)
   const resume = sameOriginPath(form.resumeUrl)
-  if (!linkedin && !resume && form.answers.length === 0) return null
+  const facts = [
+    ...(form.heardFrom
+      ? [{ question: text.form.heardFrom, answer: text.form.heardFromOptions[form.heardFrom] }]
+      : []),
+    ...(form.referredBy ? [{ question: text.form.referredBy, answer: form.referredBy }] : []),
+    ...form.answers,
+  ]
+  if (!linkedin && !resume && facts.length === 0) return null
   return (
     <section className="rc-brief" aria-labelledby={titleId}>
       <h2 id={titleId} className="rc-brief-label">
@@ -240,9 +247,9 @@ function ApplicationForm({ form }: { form: Application['form'] }) {
           ) : null}
         </div>
       ) : null}
-      {form.answers.length > 0 ? (
+      {facts.length > 0 ? (
         <dl className="rc-form-answers">
-          {form.answers.map((item) => (
+          {facts.map((item) => (
             <div key={item.question} className="rc-form-answer">
               <dt>{item.question}</dt>
               <dd>{item.answer}</dd>

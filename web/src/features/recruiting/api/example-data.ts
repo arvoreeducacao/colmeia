@@ -444,6 +444,8 @@ export function buildExampleData(now: Date): ExampleData {
     form: {
       linkedinUrl: 'https://www.linkedin.com/in/marina-duarte-exemplo',
       resumeUrl: '/api/recruiting/applications/example/resume',
+      heardFrom: 'referral',
+      referredBy: 'Joana Ribeiro',
       answers: [
         { question: 'Você já vendeu para escolas?', answer: 'Sim' },
         { question: 'Quando você poderia começar?', answer: 'Em janeiro, depois do aviso prévio.' },
@@ -578,7 +580,7 @@ export function buildExampleData(now: Date): ExampleData {
     ...marina,
     id: exampleIds.igorApplication,
     candidate: { name: 'Igor Ramos', headline: 'Vendas por telefone, 1 ano', city: 'Rio de Janeiro' },
-    form: { linkedinUrl: null, resumeUrl: null, answers: [] },
+    form: { linkedinUrl: null, resumeUrl: null, heardFrom: null, referredBy: null, answers: [] },
     steps: marina.steps.map((step) =>
       step.stageId === 'leader' ? { ...step, result: 'Pedro', detail: 'qui 14h' } : step,
     ),
@@ -590,7 +592,7 @@ export function buildExampleData(now: Date): ExampleData {
     id: exampleIds.liviaApplication,
     opening: { id: exampleIds.engineeringOpening, title: 'Engenheira de Software Pleno' },
     candidate: { name: 'Lívia Azevedo', headline: 'Desenvolvedora numa edtech, 3 anos', city: 'Recife' },
-    form: { linkedinUrl: null, resumeUrl: null, answers: [] },
+    form: { linkedinUrl: null, resumeUrl: null, heardFrom: null, referredBy: null, answers: [] },
     steps: [
       { stageId: 'screening', name: 'Triagem', status: 'done', result: 'LinkedIn', detail: null },
       { stageId: 'code', name: 'Desafio de código', status: 'done', result: '8,2', detail: '2 tentativas' },

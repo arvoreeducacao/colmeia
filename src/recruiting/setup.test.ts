@@ -55,7 +55,10 @@ describe.skipIf(!testDatabaseUrl)('how an opening runs and the assessments list'
       slug,
       candidate('Caio Reis', 'caio@example.org', { assessmentAnswer: 'Uma resposta genérica.' }),
     )
-    await h.apply(slug, candidate('Rui Melo', 'rui@example.org', { resumeText: 'Atendente, mora em Manaus.' }))
+    await h.apply(
+      slug,
+      candidate('Rui Melo', 'rui@example.org', { resumeText: 'Atendente, mora em Manaus.' }),
+    )
     await h.recruiting.screening.screenPending()
   }, 30_000)
 
@@ -79,9 +82,9 @@ describe.skipIf(!testDatabaseUrl)('how an opening runs and the assessments list'
     expect((await passRule('nope', 'nota 8 ou mais')).status).toBe(404)
     expect((await passRule('assessment', 'nota 3 ou mais')).status).toBe(422)
     expect((await passRule('conversation', 'só horário')).status).toBe(422)
-    expect((await h.call(people.manager, 'POST', `/openings/${openingId}/setup/test`, { sample: 40 })).status).toBe(
-      409,
-    )
+    expect(
+      (await h.call(people.manager, 'POST', `/openings/${openingId}/setup/test`, { sample: 40 })).status,
+    ).toBe(409)
     expect((await h.call(people.manager, 'POST', `/openings/${openingId}/setup/publish`)).status).toBe(409)
     expect((await passRule('assessment', 'nota 8 ou mais', people.peer)).status).toBe(404)
   })
@@ -92,7 +95,9 @@ describe.skipIf(!testDatabaseUrl)('how an opening runs and the assessments list'
     expect(changed.changes).toEqual([
       { label: 'Prova de IA · para passar', before: 'nota 7 ou mais', after: 'nota 9 ou mais' },
     ])
-    const detail = openingDetailSchema.parse((await h.call(people.manager, 'GET', `/openings/${openingId}`)).body)
+    const detail = openingDetailSchema.parse(
+      (await h.call(people.manager, 'GET', `/openings/${openingId}`)).body,
+    )
     expect(detail.stages.find((stage) => stage.id === 'assessment')?.passRule).toBe('nota 7 ou mais')
     const back = openingSetupSchema.parse((await passRule('assessment', 'nota 7 ou mais')).body)
     expect(back.draftChanges).toBeNull()
@@ -119,7 +124,9 @@ describe.skipIf(!testDatabaseUrl)('how an opening runs and the assessments list'
     )
     expect(published.draftChanges).toBeNull()
     expect(published.test).toBeNull()
-    expect(published.stages.find((stage) => stage.id === 'assessment')?.passRule.current).toBe('nota 9 ou mais')
+    expect(published.stages.find((stage) => stage.id === 'assessment')?.passRule.current).toBe(
+      'nota 9 ou mais',
+    )
     await h.apply(slug, candidate('Bia Luz', 'bia@example.org'))
     await h.recruiting.screening.screenPending()
     const record = await h.call(

@@ -2,7 +2,54 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { people } from '../core/fixtures.js'
 import { testDatabaseUrl } from '../db/test-database.js'
 import { candidate, createHarness, type Harness } from './test-harness.js'
+import { docxText, documentXmlText } from './docx.js'
 import { linkedinUrlSchema } from './types.js'
+
+async function wordFile(xml: string): Promise<string> {
+  const { deflateRawSync } = await import('node:zlib')
+  const { crc32 } = await import('../careers/pages/zip.js')
+  const name = Buffer.from('word/document.xml')
+  const raw = Buffer.from(xml)
+  const data = deflateRawSync(raw)
+  const crc = crc32(raw)
+  const local = Buffer.alloc(30)
+  local.writeUInt32LE(0x04034b50, 0)
+  local.writeUInt16LE(20, 4)
+  local.writeUInt16LE(8, 8)
+  local.writeUInt32LE(crc, 14)
+  local.writeUInt32LE(data.length, 18)
+  local.writeUInt32LE(raw.length, 22)
+  local.writeUInt16LE(name.length, 26)
+  const central = Buffer.alloc(46)
+  central.writeUInt32LE(0x02014b50, 0)
+  central.writeUInt16LE(20, 4)
+  central.writeUInt16LE(20, 6)
+  central.writeUInt16LE(8, 10)
+  central.writeUInt32LE(crc, 16)
+  central.writeUInt32LE(data.length, 20)
+  central.writeUInt32LE(raw.length, 24)
+  central.writeUInt16LE(name.length, 28)
+  const end = Buffer.alloc(22)
+  end.writeUInt32LE(0x06054b50, 0)
+  end.writeUInt16LE(1, 8)
+  end.writeUInt16LE(1, 10)
+  end.writeUInt32LE(46 + name.length, 12)
+  end.writeUInt32LE(30 + name.length + data.length, 16)
+  return Buffer.concat([local, name, data, central, name, end]).toString('base64')
+}
+
+const wordXml =
+  '<w:document><w:body><w:p><w:r><w:t>Vendas B2B &amp; escolas</w:t></w:r></w:p><w:p><w:r><w:t>Dois anos</w:t><w:tab/><w:t>SDR</w:t></w:r></w:p></w:body></w:document>'
+
+describe('Word resume', () => {
+  it('keeps the paragraphs of word/document.xml as plain text', async () => {
+    expect(documentXmlText(wordXml)).toBe('Vendas B2B & escolas\nDois anos\tSDR')
+    expect(await docxText(Buffer.from(await wordFile(wordXml), 'base64'))).toBe(
+      'Vendas B2B & escolas\nDois anos\tSDR',
+    )
+    expect(await docxText(Buffer.from('not a zip'))).toBeNull()
+  })
+})
 
 const pdf = Buffer.from('%PDF-1.4\n1 0 obj\n<<>>\nendobj\ntrailer\n<<>>\n%%EOF\n').toString('base64')
 
@@ -76,6 +123,38 @@ describe.skipIf(!testDatabaseUrl)('the application form beyond the pasted resume
     ).toBe(400)
   })
 
+  it('turns a Word resume into text and keeps how the candidate heard of the opening', async () => {
+    const response = await h.apply(
+      opening.slug,
+      candidate('Teo Lins', 'teo@example.com', {
+        resumeText: '',
+        resumeDocx: await wordFile(wordXml),
+        heardFrom: 'referral',
+        referredBy: '  Ana Souza ',
+        answers: [{ questionId: 'school-sales', answer: 'Não' }],
+      }),
+    )
+    expect(response.status).toBe(202)
+    const id = await h.applicationIdOf('teo@example.com')
+    const record = await h.call(people.peopleTeam, 'GET', `/applications/${id}/record`)
+    expect(record.body.application.resumeText).toBe('Vendas B2B & escolas\nDois anos\tSDR')
+    expect(record.body.application.referredBy).toBe('Ana Souza')
+    const page = await h.call(people.peopleTeam, 'GET', `/applications/${id}`)
+    expect(page.body.form).toMatchObject({ heardFrom: 'referral', referredBy: 'Ana Souza', resumeUrl: null })
+    expect(
+      (
+        await h.apply(
+          opening.slug,
+          candidate('Ugo', 'ugo@example.com', {
+            resumeText: '',
+            resumeDocx: Buffer.from('not word').toString('base64'),
+            answers: [{ questionId: 'school-sales', answer: 'Não' }],
+          }),
+        )
+      ).status,
+    ).toBe(400)
+  })
+
   it('takes the PDF, LinkedIn and answers, gives the PDF to the screening and shows them to the team', async () => {
     const response = await h.apply(
       opening.slug,
@@ -104,6 +183,8 @@ describe.skipIf(!testDatabaseUrl)('the application form beyond the pasted resume
     expect(page.body.form).toEqual({
       linkedinUrl: 'https://linkedin.com/in/nina-prado',
       resumeUrl: `/api/recruiting/applications/${id}/resume`,
+      heardFrom: null,
+      referredBy: null,
       answers: [
         { question: 'Você já vendeu para escolas?', answer: 'Sim' },
         { question: 'Quando você poderia começar?', answer: 'Em janeiro' },

@@ -1,4 +1,4 @@
-import { CheckCircle, Circle, CircleHalf, FilePdf, PaperPlaneTilt } from '@phosphor-icons/react'
+import { CheckCircle, Circle, CircleHalf, FileDoc, FilePdf, PaperPlaneTilt } from '@phosphor-icons/react'
 import { type FormEvent, type ReactNode, useCallback, useEffect, useId, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { z } from 'zod'
@@ -9,9 +9,16 @@ import { Button, ButtonLink } from '../../ui/button.js'
 import { FileDrop } from '../../ui/file-drop.js'
 import { Input, Textarea } from '../../ui/input.js'
 import { RadioGroup } from '../../ui/radio-group.js'
+import { Select } from '../../ui/select.js'
 import { formatPay } from '../recruiting/format.js'
 import { useLoader } from '../recruiting/use-loader.js'
-import type { ApplicationInput, ApplicationQuestion, OpeningAssessment } from './careers-client.js'
+import {
+  type ApplicationInput,
+  type ApplicationQuestion,
+  type HeardFrom,
+  heardFromOptions,
+  type OpeningAssessment,
+} from './careers-client.js'
 import { PublicFrame, PublicLoadError, PublicLoading, useCareers } from './careers-context.js'
 import { workplaceLabel } from './format.js'
 import { messages } from './messages.js'
@@ -22,7 +29,13 @@ const text = messages.applyPage
 export type ApplyStep = 'details' | 'case' | 'done'
 export const applySteps: readonly ApplyStep[] = ['details', 'case', 'done']
 
-export type ResumeFile = { name: string; size: number; data: string }
+export type ResumeFile = { name: string; size: number; data: string; kind: 'pdf' | 'docx' }
+
+export const resumeAccept =
+  '.pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+
+export const resumeKind = (file: { name: string; type: string }): ResumeFile['kind'] =>
+  file.name.toLowerCase().endsWith('.docx') || file.type.includes('wordprocessingml') ? 'docx' : 'pdf'
 
 export type Details = {
   name: string
@@ -32,9 +45,11 @@ export type Details = {
   linkedin: string
   resume: string
   resumeFile: ResumeFile | null
+  heardFrom: HeardFrom | null
+  referredBy: string
   answers: Record<string, string>
 }
-type TextField = 'name' | 'email' | 'phone' | 'city' | 'linkedin' | 'resume'
+type TextField = 'name' | 'email' | 'phone' | 'city' | 'linkedin' | 'resume' | 'referredBy'
 export type DetailErrors = Partial<Record<TextField | 'resumeFile', string>> & {
   answers?: Record<string, string>
 }
@@ -47,6 +62,8 @@ export const emptyDetails: Details = {
   linkedin: '',
   resume: '',
   resumeFile: null,
+  heardFrom: null,
+  referredBy: '',
   answers: {},
 }
 
@@ -105,7 +122,10 @@ export function toApplication(
     city: optional(details.city),
     linkedinUrl: optional(details.linkedin),
     resumeText: details.resume.trim(),
-    resumePdf: details.resumeFile?.data ?? null,
+    resumePdf: details.resumeFile?.kind === 'pdf' ? details.resumeFile.data : null,
+    resumeDocx: details.resumeFile?.kind === 'docx' ? details.resumeFile.data : null,
+    heardFrom: details.heardFrom,
+    referredBy: optional(details.referredBy),
     answers: questions.flatMap((question) => {
       const value = details.answers[question.id]?.trim()
       return value ? [{ questionId: question.id, answer: value }] : []
@@ -280,7 +300,10 @@ export function ApplyView({
     }
     readBase64(file).then(
       (data) => {
-        setDetails((prev) => ({ ...prev, resumeFile: { name: file.name, size: file.size, data } }))
+        setDetails((prev) => ({
+          ...prev,
+          resumeFile: { name: file.name, size: file.size, data, kind: resumeKind(file) },
+        }))
         setErrors((prev) => clearError(clearError(prev, 'resumeFile'), 'resume'))
       },
       () => setErrors((prev) => ({ ...prev, resumeFile: text.errors.resumeUnreadable })),
@@ -424,7 +447,11 @@ export function ApplyView({
                 <p className="cp-label">{text.details.resume}</p>
                 {details.resumeFile ? (
                   <div className="cp-file">
-                    <FilePdf aria-hidden="true" className="cp-file-icon" />
+                    {details.resumeFile.kind === 'docx' ? (
+                      <FileDoc aria-hidden="true" className="cp-file-icon" />
+                    ) : (
+                      <FilePdf aria-hidden="true" className="cp-file-icon" />
+                    )}
                     <span className="cp-file-name">{details.resumeFile.name}</span>
                     <span className="cp-file-size e-num">{formatSize(details.resumeFile.size)}</span>
                     <Button
@@ -443,7 +470,7 @@ export function ApplyView({
                       errors.resumeFile ??
                       (errors.resume && !details.resume.trim() ? errors.resume : undefined)
                     }
-                    accept=".pdf,application/pdf"
+                    accept={resumeAccept}
                     onFile={takeResume}
                   />
                 )}
@@ -460,6 +487,31 @@ export function ApplyView({
                   />
                 )}
               </Field>
+              <div className="cp-form-row">
+                <Select
+                  className="cp-select"
+                  label={text.details.heardFrom}
+                  size="lg"
+                  placeholder={text.details.heardFromPlaceholder}
+                  options={heardFromOptions.map((option) => ({
+                    value: option,
+                    label: text.details.heardFromOptions[option],
+                  }))}
+                  value={details.heardFrom}
+                  onChange={(heardFrom) => setDetails((prev) => ({ ...prev, heardFrom }))}
+                />
+                <Field label={text.details.referredBy}>
+                  {(props) => (
+                    <Input
+                      size="lg"
+                      {...props}
+                      maxLength={200}
+                      value={details.referredBy}
+                      onChange={(event) => update('referredBy')(event.target.value)}
+                    />
+                  )}
+                </Field>
+              </div>
               {assessment.questions.length > 0 ? (
                 <fieldset className="cp-questions">
                   <legend className="cp-questions-title">{text.details.questions}</legend>

@@ -8,6 +8,7 @@ import {
   type RecruitingContext,
   RecruitingError,
 } from './context.js'
+import { docxText } from './docx.js'
 import { InclusionService, protectedTermsIn, screeningTexts } from './inclusion.js'
 import { screeningCorrection, screeningPrompt, screeningSystem } from './prompts.js'
 import {
@@ -45,6 +46,11 @@ export class ScreeningService {
     if (input.assessmentAnswer.length > opening.draft.assessment.maxChars) {
       throw new RecruitingError('invalid_input', 'the answer is longer than the limit')
     }
+    const fromWord = input.resumeDocx ? await docxText(Buffer.from(input.resumeDocx, 'base64')) : null
+    if (input.resumeDocx && !fromWord) {
+      throw new RecruitingError('invalid_input', 'the resume is not a readable Word file')
+    }
+    const resumeText = [input.resumeText, fromWord].filter(Boolean).join('\n\n').slice(0, 20000)
     if (
       input.resumePdf &&
       !Buffer.from(input.resumePdf.slice(0, 8), 'base64').toString('latin1').startsWith('%PDF')
@@ -73,9 +79,11 @@ export class ScreeningService {
       openingId: opening.id,
       candidateId: candidate.id,
       source: input.source,
-      resumeText: input.resumeText,
+      resumeText,
       assessmentAnswer: input.assessmentAnswer,
       resumeFile: input.resumePdf,
+      heardFrom: input.heardFrom,
+      referredBy: input.referredBy,
       linkedinUrl: input.linkedinUrl,
       answers: answers.length > 0 ? JSON.stringify(answers) : null,
       stage: (opening.stages[0] as Stage).key,

@@ -14,6 +14,7 @@ import {
   failureMessage,
   formatClock,
   formatSize,
+  resumeKind,
   toApplication,
   validateDetails,
 } from './apply-page.js'
@@ -36,6 +37,8 @@ const filled: Details = {
   linkedin: '',
   resume: 'Dois anos em vendas por telefone',
   resumeFile: null,
+  heardFrom: null,
+  referredBy: '',
   answers: {},
 }
 
@@ -86,13 +89,20 @@ describe('apply helpers', () => {
       linkedinUrl: null,
       resumeText: 'Dois anos em vendas por telefone',
       resumePdf: null,
+      resumeDocx: null,
+      heardFrom: null,
+      referredBy: null,
       answers: [],
       assessmentAnswer: 'Minha resposta',
     })
   })
 
   it('takes a PDF in place of the pasted resume, and a LinkedIn address only from linkedin.com', () => {
-    const pdf = { ...filled, resume: '', resumeFile: { name: 'cv.pdf', size: 2048, data: 'JVBERi0=' } }
+    const pdf = {
+      ...filled,
+      resume: '',
+      resumeFile: { name: 'cv.pdf', size: 2048, data: 'JVBERi0=', kind: 'pdf' as const },
+    }
     expect(validateDetails(pdf)).toEqual({})
     expect(validateDetails({ ...filled, linkedin: 'linkedin.com/in/pessoa' })).toEqual({})
     expect(validateDetails({ ...filled, linkedin: 'https://exemplo.com/pessoa' }).linkedin).toContain(
@@ -103,6 +113,20 @@ describe('apply helpers', () => {
       resumePdf: 'JVBERi0=',
       linkedinUrl: 'linkedin.com/in/pessoa',
     })
+    expect(
+      toApplication(
+        {
+          ...filled,
+          resume: '',
+          heardFrom: 'referral',
+          referredBy: ' Ana ',
+          resumeFile: { name: 'cv.docx', size: 10, data: 'UEsDBA==', kind: 'docx' },
+        },
+        'Ok',
+      ),
+    ).toMatchObject({ resumePdf: null, resumeDocx: 'UEsDBA==', heardFrom: 'referral', referredBy: 'Ana' })
+    expect(resumeKind({ name: 'CV.DOCX', type: '' })).toBe('docx')
+    expect(resumeKind({ name: 'cv.pdf', type: 'application/pdf' })).toBe('pdf')
     expect(formatSize(2048)).toBe('2 KB')
     expect(formatSize(3.4 * 1024 * 1024)).toBe('3,4 MB')
   })
@@ -158,17 +182,22 @@ describe('apply page', () => {
   it('offers the PDF upload, LinkedIn and the questions of the opening', () => {
     const html = render()
     expect(html).toContain('LinkedIn (opcional)')
-    expect(html).toContain('Escolher PDF')
-    expect(html).toContain('PDF de até 5 MB. A IA lê o arquivo na triagem.')
-    expect(html).toContain('accept=".pdf,application/pdf"')
+    expect(html).toContain('Escolher arquivo')
+    expect(html).toContain('PDF ou Word (.docx) de até 5 MB. A IA lê o arquivo na triagem.')
+    expect(html).toContain('accept=".pdf,.docx,')
+    expect(html).toContain('Como soube da vaga (opcional)')
+    expect(html).toContain('Quem te indicou (opcional)')
     expect(html).toContain('Perguntas da vaga')
     expect(html).toContain('Você já vendeu para escolas?')
     expect(html).toContain('Quando você poderia começar? (opcional)')
     const withFile = render({
-      details: { ...filled, resumeFile: { name: 'curriculo.pdf', size: 2048, data: 'JVBERi0=' } },
+      details: {
+        ...filled,
+        resumeFile: { name: 'curriculo.pdf', size: 2048, data: 'JVBERi0=', kind: 'pdf' },
+      },
     })
     expect(withFile).toContain('curriculo.pdf')
-    expect(withFile).not.toContain('Escolher PDF')
+    expect(withFile).not.toContain('Escolher arquivo')
   })
 
   it('marks fields with errors and ties the message to the field', () => {
