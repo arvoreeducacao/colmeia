@@ -109,7 +109,7 @@
 }
 
 .e-control:where(:hover:not(:disabled, .is-disabled)) {
-  border-color: #d3d3ce;
+  border-color: var(--line-hover);
 }
 
 .e-control[aria-invalid="true"],
@@ -372,7 +372,7 @@
   height: 30px;
   padding: 0;
   border: 1px solid var(--line);
-  border-radius: 7px;
+  border-radius: var(--r-control);
   background: var(--card);
   color: var(--ink-2);
   font-size: 14px;
@@ -744,7 +744,7 @@
 }
 
 .e-composer.is-locked {
-  background: #fafaf8;
+  background: var(--hover);
   box-shadow: none;
 }
 
