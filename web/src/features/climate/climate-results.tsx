@@ -20,17 +20,19 @@ import { climateMessages } from './climate-messages.js'
 const text = climateMessages.results
 const toneDot: Record<Theme['tone'], Status> = { positive: 'ok', mixed: 'warn', negative: 'risk' }
 
-export const groupName = (group: ResultGroup) => group.team?.name ?? text.company
+type GroupLike = { key: string; team: { name: string; parentId: string | null } | null }
 
-export function orderGroups(groups: readonly ResultGroup[]): { group: ResultGroup; depth: number }[] {
+export const groupName = (group: GroupLike) => group.team?.name ?? text.company
+
+export function orderGroups<T extends GroupLike>(groups: readonly T[]): { group: T; depth: number }[] {
   const keys = new Set(groups.map((group) => group.key))
-  const parentOf = (group: ResultGroup) =>
+  const parentOf = (group: T) =>
     group.key === 'company'
       ? null
       : group.team?.parentId && keys.has(group.team.parentId)
         ? group.team.parentId
         : 'company'
-  const ordered: { group: ResultGroup; depth: number }[] = []
+  const ordered: { group: T; depth: number }[] = []
   const seen = new Set<string>()
   const visit = (parent: string | null, depth: number) => {
     for (const group of groups) {
@@ -431,11 +433,9 @@ export function SurveyResultsView({
     ) : null
   if (!group) {
     return (
-      <div className="cl-results-empty">
-        <h2 className="e-h2">{text.nothing.title}</h2>
-        <p className="e-muted">{interpolate(text.nothing.text, { min })}</p>
-        {note}
-      </div>
+      <p className="e-muted cl-results-empty">
+        {interpolate(results.survey.status === 'open' ? text.nothing.open : text.nothing.closed, { min })}
+      </p>
     )
   }
   return (

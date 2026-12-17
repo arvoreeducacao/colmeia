@@ -19,6 +19,7 @@ import {
   readsIdentified,
   type SurveyDetail,
   type SurveyModel,
+  type SurveyPlan,
   type SurveyProposal,
   type SurveyResults,
   type SurveySummary,
@@ -60,6 +61,7 @@ type Example = {
   createdAt: string
   openedAt: string | null
   closedAt: string | null
+  plan: SurveyPlan | null
 }
 
 const counts = (invited: number, answered: number, answering: number, unreachable: number) => ({
@@ -88,6 +90,36 @@ const examples: Example[] = [
     createdAt: '2026-11-28T13:00:00.000Z',
     openedAt: '2026-12-05T12:00:00.000Z',
     closedAt: null,
+    plan: {
+      toInvite: 0,
+      reminders: [{ on: '2026-12-17', count: 4 }],
+      reminded: 9,
+      closingDay: '2026-12-19',
+    },
+  },
+  {
+    summary: {
+      id: '5d7f9b1c-3e5a-4c7e-9f1b-8a0c2e4f6b05',
+      kind: 'pulse',
+      name: 'Pulso de fim de ano',
+      status: 'open',
+      opensOn: '2026-12-16',
+      closesOn: '2026-12-21',
+      teamIds: [teamId('technology')],
+      questionCount: pulseQuestions.length,
+      themesAt: null,
+      counts: counts(7, 1, 1, 0),
+    },
+    questions: pulseQuestions,
+    createdAt: '2026-12-15T18:10:00.000Z',
+    openedAt: '2026-12-16T12:00:00.000Z',
+    closedAt: null,
+    plan: {
+      toInvite: 0,
+      reminders: [{ on: '2026-12-19', count: 5 }],
+      reminded: 0,
+      closingDay: '2026-12-22',
+    },
   },
   {
     summary: {
@@ -106,6 +138,7 @@ const examples: Example[] = [
     createdAt: '2026-12-15T17:20:00.000Z',
     openedAt: null,
     closedAt: null,
+    plan: null,
   },
   {
     summary: {
@@ -124,6 +157,7 @@ const examples: Example[] = [
     createdAt: '2026-09-08T13:00:00.000Z',
     openedAt: '2026-09-11T12:00:00.000Z',
     closedAt: '2026-09-19T03:00:00.000Z',
+    plan: null,
   },
   {
     summary: {
@@ -142,6 +176,7 @@ const examples: Example[] = [
     createdAt: '2026-05-20T13:00:00.000Z',
     openedAt: '2026-05-29T12:00:00.000Z',
     closedAt: '2026-06-13T03:00:00.000Z',
+    plan: null,
   },
 ]
 
@@ -198,6 +233,7 @@ export function exampleSurvey(id: string, session: Session): SurveyDetail {
   return {
     ...example.summary,
     questions: example.questions,
+    plan: example.plan,
     createdBy: marta ? { id: marta.id, name: marta.name } : null,
     createdAt: example.createdAt,
     openedAt: example.openedAt,
@@ -275,9 +311,19 @@ function distribute(total: number, weights: Record<string, number>): Record<stri
   return shares
 }
 
+function inAudience(survey: Example, weights: Record<string, number>): Record<string, number> {
+  const audience = survey.summary.teamIds
+  if (!audience) return weights
+  return Object.fromEntries(
+    Object.entries(weights).filter(([key]) =>
+      ancestry(teamId(key)).some((group) => audience.includes(group)),
+    ),
+  )
+}
+
 function answersFor(survey: Example): { teamId: string; draft: Draft }[] {
   const random = seeded(survey.summary.id.charCodeAt(0) * 97 + survey.summary.questionCount)
-  const perTeam = distribute(survey.summary.counts.answered, answeredPerTeam)
+  const perTeam = distribute(survey.summary.counts.answered, inAudience(survey, answeredPerTeam))
   return Object.entries(perTeam).flatMap(([key, total]) => {
     return Array.from({ length: total }, (_, index) => {
       const values: Record<string, number> = {}
@@ -393,7 +439,7 @@ export function exampleResults(id: string, session: Session): SurveyResults {
   const allowed = (key: string) => peopleTeam || key === 'company' || led.has(key)
   const keys = ['company', ...areas.map((team) => team.id)]
   const membersOf = (key: string) => answers.filter((answer) => ancestry(answer.teamId).includes(key))
-  const invitedPer = distribute(survey.summary.counts.invited, invitedPerTeam)
+  const invitedPer = distribute(survey.summary.counts.invited, inAudience(survey, invitedPerTeam))
   const invitedOf = (key: string) =>
     Object.entries(invitedPer)
       .filter(([team]) => ancestry(teamId(team)).includes(key))
@@ -439,6 +485,21 @@ export function exampleResults(id: string, session: Session): SurveyResults {
           : null,
     }
   })
+  const invitedTeams = new Map<string | null, number>(
+    Object.entries(invitedPer).map(([key, count]) => [teamId(key), count]),
+  )
+  const reached = shownGroups(areas, invitedTeams)
+  const participation = keys
+    .filter((key) => reached.has(key) && allowed(key))
+    .map((key) => {
+      const team = areas.find((row) => row.id === key)
+      return {
+        key,
+        team: team ? { id: team.id, name: team.name, parentId: team.parentId } : null,
+        invited: invitedOf(key),
+        answered: membersOf(key).length,
+      }
+    })
   const hiddenGroups = keys.filter(
     (key) => key !== 'company' && allowed(key) && membersOf(key).length > 0 && !shown.includes(key),
   ).length
@@ -446,6 +507,7 @@ export function exampleResults(id: string, session: Session): SurveyResults {
     survey: survey.summary,
     minGroupSize: MIN,
     groups,
+    participation,
     hiddenGroups,
     identified: readsIdentified(session) ? identifiedFor(survey) : null,
   }
@@ -453,9 +515,10 @@ export function exampleResults(id: string, session: Session): SurveyResults {
 
 export const climateExamples = {
   openSurvey: examples[0] as Example,
-  draftPulse: examples[1] as Example,
-  closedPulse: examples[2] as Example,
-  closedSurvey: examples[3] as Example,
+  openPulse: examples[1] as Example,
+  draftPulse: examples[2] as Example,
+  closedPulse: examples[3] as Example,
+  closedSurvey: examples[4] as Example,
 }
 
 const exampleReasons: Record<string, string> = {

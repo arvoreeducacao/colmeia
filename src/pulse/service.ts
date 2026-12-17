@@ -94,6 +94,12 @@ function descendants(teams: readonly Team[], roots: Iterable<string>): Set<strin
   return found
 }
 
+export function reminderDay(askedOn: string, closesOn: string): string | null {
+  const lastCall = addDays(closesOn, -1)
+  const [day = lastCall] = [addDays(askedOn, REMIND_AFTER_DAYS), lastCall].sort()
+  return day > askedOn ? day : null
+}
+
 function ancestry(teams: ReadonlyMap<string, Team>, teamId: string | null): string[] {
   const keys = [COMPANY_GROUP]
   const seen = new Set<string>()
@@ -291,6 +297,7 @@ export class PulseService {
     const creator = await this.deps.core.getPerson(survey.createdBy)
     return {
       ...(await this.summary(survey)),
+      plan: await this.plan(survey),
       questions: survey.questions,
       createdBy: creator ? { id: creator.id, name: creator.name } : null,
       createdAt: survey.createdAt,
@@ -299,6 +306,27 @@ export class PulseService {
       canEdit: manager && survey.status === 'draft',
       canOpen: manager && survey.status === 'draft',
       canClose: manager && survey.status === 'open',
+    }
+  }
+
+  private async plan(survey: SurveyRow) {
+    if (survey.status !== 'open') return null
+    const today = this.today()
+    const invites = await this.deps.store.invites(survey.id, ['pending', 'asked'])
+    const days = new Map<string, number>()
+    let reminded = 0
+    for (const invite of invites) {
+      if (invite.status !== 'asked' || !invite.askedAt) continue
+      const day = reminderDay(localDate(new Date(invite.askedAt), this.timeZone), survey.closesOn)
+      if (!day) continue
+      if (day <= today) reminded++
+      else days.set(day, (days.get(day) ?? 0) + 1)
+    }
+    return {
+      toInvite: invites.filter((invite) => invite.status === 'pending').length,
+      reminders: [...days].sort(([a], [b]) => a.localeCompare(b)).map(([on, count]) => ({ on, count })),
+      reminded,
+      closingDay: addDays(survey.closesOn, 1),
     }
   }
 
@@ -451,6 +479,25 @@ export class PulseService {
         themes: themesOf.get(key) ?? null,
       }
     })
+    const invitedPerTeam = new Map<string | null, number>()
+    for (const row of invites)
+      invitedPerTeam.set(row.teamId, (invitedPerTeam.get(row.teamId) ?? 0) + row.count)
+    const reached = shownGroups(teams, invitedPerTeam)
+    const answeredIn = (key: string) =>
+      invites
+        .filter((row) => row.status === 'answered' && keysOf(row.teamId).includes(key))
+        .reduce((sum, row) => sum + row.count, 0)
+    const participation = [COMPANY_GROUP, ...teams.map((team) => team.id)]
+      .filter((key) => reached.has(key) && allowed(key))
+      .map((key) => {
+        const team = key === COMPANY_GROUP ? null : teamById.get(key)
+        return {
+          key,
+          team: team ? { id: team.id, name: team.name, parentId: team.parentId } : null,
+          invited: invitedIn(key),
+          answered: answeredIn(key),
+        }
+      })
     const hiddenGroups = [...perTeam.keys()]
       .flatMap((teamId) => keysOf(teamId).slice(1))
       .filter((key, index, all) => all.indexOf(key) === index && allowed(key) && !shown.has(key)).length
@@ -461,6 +508,7 @@ export class PulseService {
       survey: await this.summary(survey),
       minGroupSize: MIN_GROUP_SIZE,
       groups,
+      participation,
       hiddenGroups,
       identified,
     }
@@ -751,10 +799,8 @@ export class PulseService {
       return { status: 'closed', messages: sentAtClose ? [{ text: pulseText.closedSent }] : [] }
     }
     if (invite.status !== 'asked' || notified !== 'asked' || !invite.askedAt) return null
-    const asked = localDate(new Date(invite.askedAt), this.timeZone)
-    const lastCall = addDays(survey.closesOn, -1)
-    const [remindOn = lastCall] = [addDays(asked, REMIND_AFTER_DAYS), lastCall].sort()
-    if (remindOn <= asked || remindOn > this.today()) return null
+    const remindOn = reminderDay(localDate(new Date(invite.askedAt), this.timeZone), survey.closesOn)
+    if (!remindOn || remindOn > this.today()) return null
     return { status: 'reminded', messages: [{ text: pulseText.reminder(survey.closesOn) }] }
   }
 }

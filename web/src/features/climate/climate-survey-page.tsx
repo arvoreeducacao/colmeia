@@ -1,6 +1,7 @@
 import { CaretRight, LockSimple } from '@phosphor-icons/react'
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
+import { MIN_GROUP_SIZE } from '../../../../src/core/groups.js'
 import { useResource } from '../../api/use-resource.js'
 import { formatCalendarDate, interpolate, plural } from '../../i18n/format.js'
 import { useSession } from '../../session/session-context.js'
@@ -8,7 +9,6 @@ import { pageTitle } from '../../shell/page-header.js'
 import { Button, ButtonLink } from '../../ui/button.js'
 import { ConfirmPopover } from '../../ui/confirm-popover.js'
 import { EmptyState } from '../../ui/empty-state.js'
-import { HelpTip } from '../../ui/help-tip.js'
 import { ResourceView } from '../../ui/resource-view.js'
 import { type Status, StatusDot } from '../../ui/status-dot.js'
 import {
@@ -28,12 +28,26 @@ import {
   type TeamOption,
 } from './climate-api.js'
 import { climateMessages } from './climate-messages.js'
+import { AgentPlan, closedEarly, dayOf, Participation } from './climate-progress.js'
 import { SurveyResultsView } from './climate-results.js'
 
 const text = climateMessages.survey
 const statusDot: Record<SurveyStatus, Status> = { draft: 'idle', open: 'agent', closed: 'ok' }
 
 type Asking = 'open' | 'close' | 'remove'
+
+export function closeText(survey: Pick<SurveyDetail, 'counts'>): string {
+  const { waiting, answering, answered } = survey.counts
+  return [
+    plural(waiting + answering, text.closeLeft),
+    answered < MIN_GROUP_SIZE
+      ? interpolate(plural(answered, text.closeNoResult), { min: MIN_GROUP_SIZE })
+      : null,
+    text.closeFinal,
+  ]
+    .filter(Boolean)
+    .join(' ')
+}
 
 export function actionError(error: unknown): string {
   if (error instanceof ClimateRequestError && error.code === 'audience_too_small')
@@ -81,7 +95,7 @@ function SurveyActions({
     title: { open: text.openConfirm, close: text.closeConfirm, remove: text.removeConfirm }[action],
     text: {
       open: interpolate(text.openText, { date: formatCalendarDate(survey.opensOn, 'long') }),
-      close: text.closeText,
+      close: closeText(survey),
       remove: text.removeText,
     }[action],
     confirmLabel: busy
@@ -119,28 +133,10 @@ export function audienceNames(teamIds: readonly string[] | null, teams: readonly
   return known.length === teamIds.length ? known.join(', ') : plural(teamIds.length, climateMessages.teams)
 }
 
-export function countsLine(survey: SurveyDetail): string[] {
-  const { invited, answered, answering, waiting, unreachable } = survey.counts
-  const c = text.counts
-  return [
-    interpolate(c.answered, { answered, invited }),
-    answering > 0 ? interpolate(c.answering, { count: answering }) : null,
-    waiting > 0 ? interpolate(survey.status === 'closed' ? c.missed : c.waiting, { count: waiting }) : null,
-    unreachable > 0 ? interpolate(c.unreachable, { count: unreachable }) : null,
-  ].filter((item): item is string => item !== null)
-}
-
-function CountsLine({ parts }: { parts: readonly string[] }) {
-  const last = parts.at(-1) ?? ''
-  return (
-    <span className="cl-counts e-num">
-      {parts.length > 1 ? `${parts.slice(0, -1).join(' · ')} · ` : null}
-      <span className="cl-counts-tail">
-        {last}
-        <HelpTip label={text.counts.label} text={text.counts.help} />
-      </span>
-    </span>
-  )
+export function closedLine(survey: Pick<SurveyDetail, 'status' | 'closedAt' | 'closesOn'>): string | null {
+  if (survey.status !== 'closed' || !survey.closedAt) return null
+  const date = formatCalendarDate(dayOf(survey.closedAt))
+  return interpolate(closedEarly(survey) === null ? text.closedOn : text.closedEarly, { date })
 }
 
 function Summary({ survey, teams }: { survey: SurveyDetail; teams: readonly TeamOption[] }) {
@@ -148,11 +144,13 @@ function Summary({ survey, teams }: { survey: SurveyDetail; teams: readonly Team
     start: formatCalendarDate(survey.opensOn),
     end: formatCalendarDate(survey.closesOn),
   })
+  const closed = closedLine(survey)
   return (
     <div className="cl-summary">
       <span className="cl-name">
         <StatusDot status={statusDot[survey.status]} />
         <b>{climateMessages.status[survey.status]}</b>
+        {closed ? <span className="e-muted">{closed}</span> : null}
       </span>
       <span className="e-muted">
         {[
@@ -162,7 +160,6 @@ function Summary({ survey, teams }: { survey: SurveyDetail; teams: readonly Team
           plural(survey.questions.length, climateMessages.questions),
         ].join(' · ')}
       </span>
-      {survey.status === 'draft' ? null : <CountsLine parts={countsLine(survey)} />}
     </div>
   )
 }
@@ -223,35 +220,59 @@ function RereadThemes({ surveyId, again }: { surveyId: string; again: boolean })
   )
 }
 
-function Results({ survey }: { survey: SurveyDetail }) {
+function Progress({ survey }: { survey: SurveyDetail }) {
   const session = useSession()
   const load = useCallback(
     (signal: AbortSignal) => loadResults(survey.id, session)(signal),
     [survey.id, session],
   )
   const resource = useResource(load)
-  if (resource.status === 'error' && isForbidden(resource.error)) {
-    const forbidden = climateMessages.results.forbidden
-    return <EmptyState icon={LockSimple} title={forbidden.title} text={forbidden.text} />
-  }
+  const forbidden = resource.status === 'error' && isForbidden(resource.error)
+  const results = resource.status === 'ready' ? resource.data : null
   return (
-    <ResourceView
-      resource={resource}
-      loading={climateMessages.results.loading}
-      shape="results"
-      error={climateMessages.failure}
-    >
-      {(results) => (
-        <SurveyResultsView
-          results={results}
-          rereadThemes={
-            readsIdentified(session)
-              ? (again) => <RereadThemes surveyId={survey.id} again={again} />
-              : undefined
-          }
-        />
-      )}
-    </ResourceView>
+    <>
+      <div className="cl-overview">
+        <Participation survey={survey} results={results} />
+        <AgentPlan survey={survey} results={results} />
+      </div>
+      <section className="cl-outcome" aria-labelledby="cl-outcome-title">
+        <div className="cl-outcome-head">
+          <h2 className="cl-section-h" id="cl-outcome-title">
+            {text.outcome}
+          </h2>
+          {survey.status === 'open' ? (
+            <span className="e-muted cl-small">
+              {interpolate(text.partial, { date: formatCalendarDate(survey.closesOn, 'long') })}
+            </span>
+          ) : null}
+        </div>
+        {forbidden ? (
+          <EmptyState
+            icon={LockSimple}
+            title={climateMessages.results.forbidden.title}
+            text={climateMessages.results.forbidden.text}
+          />
+        ) : (
+          <ResourceView
+            resource={resource}
+            loading={climateMessages.results.loading}
+            shape="results"
+            error={climateMessages.failure}
+          >
+            {(loaded) => (
+              <SurveyResultsView
+                results={loaded}
+                rereadThemes={
+                  readsIdentified(session)
+                    ? (again) => <RereadThemes surveyId={survey.id} again={again} />
+                    : undefined
+                }
+              />
+            )}
+          </ResourceView>
+        )}
+      </section>
+    </>
   )
 }
 
@@ -284,12 +305,7 @@ export function SurveyView({
       <div className="e-body cl-survey">
         <h1 className="e-visually-hidden">{survey.name}</h1>
         <Summary survey={survey} teams={teams} />
-        {survey.status === 'open' ? (
-          <p className="cl-partial cl-small">
-            {interpolate(text.partial, { date: formatCalendarDate(survey.closesOn, 'long') })}
-          </p>
-        ) : null}
-        {survey.status === 'draft' ? <DraftQuestions survey={survey} /> : <Results survey={survey} />}
+        {survey.status === 'draft' ? <DraftQuestions survey={survey} /> : <Progress survey={survey} />}
       </div>
     </>
   )
