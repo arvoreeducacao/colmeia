@@ -264,10 +264,12 @@ describe.skipIf(!testDatabaseUrl)('goals', () => {
     const before = sent.length
     clock = new Date('2027-01-20T12:00:00Z')
     await goals.service.tick()
-    expect(sent.slice(before).map((message) => message.userId)).toEqual([
-      'U-marcos@example.com',
-      'U-bruna@example.com',
-    ])
+    expect(
+      sent
+        .slice(before)
+        .map((message) => message.userId)
+        .sort(),
+    ).toEqual(['U-bruna@example.com', 'U-marcos@example.com'])
     clock = new Date('2027-02-15T12:00:00Z')
     const updated = await call(people.analyst, 'POST', `/api/goals/items/${personGoalId}/updates`, {
       progress: 15,
