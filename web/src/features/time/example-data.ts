@@ -223,6 +223,15 @@ export const boardExample: Board = {
     },
   ],
   stats: { approvedInWindow: 1, pendingToDecide: 2, balancesDueSoon: 2, teamSize: 4 },
+  imported: false,
+}
+export const emptyBoardExample: Board = {
+  ...boardExample,
+  people: boardExample.people.map((person) => ({ ...person, items: [] })),
+  pending: [],
+  balancesDue: [],
+  coverage: boardExample.coverage.map((day) => ({ ...day, present: day.present === null ? null : 4 })),
+  stats: { approvedInWindow: 0, pendingToDecide: 0, balancesDueSoon: 0, teamSize: 4 },
 }
 
 export const monthExample: MonthMirror = {
@@ -266,4 +275,5 @@ export const mineExample: MyTimeOff = {
       remainingDays: 20,
     },
   ],
+  imported: false,
 }

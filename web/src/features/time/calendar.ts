@@ -34,9 +34,48 @@ export function dayClass(date: BoardDate): string | undefined {
   return date.rest ? 'tf-we' : undefined
 }
 
-export function showsDayNumber(date: BoardDate, index: number): boolean {
-  if (index === 0 || date.holiday) return true
-  return new Date(`${date.date}T12:00:00Z`).getUTCDay() === 1
+const weekdayInitials = ['D', 'S', 'T', 'Q', 'Q', 'S', 'S'] as const
+
+export function weekdayInitial(date: string): string {
+  return weekdayInitials[new Date(`${date}T12:00:00Z`).getUTCDay()] ?? ''
+}
+
+export type MonthSpan = { month: string; label: string; span: number }
+
+const monthName = new Intl.DateTimeFormat('pt-BR', { month: 'long', timeZone: 'UTC' })
+
+export function monthSpans(dates: readonly BoardDate[]): MonthSpan[] {
+  const spans: MonthSpan[] = []
+  for (const date of dates) {
+    const month = date.date.slice(0, 7)
+    const last = spans.at(-1)
+    if (last && last.month === month) last.span += 1
+    else spans.push({ month, label: monthName.format(new Date(`${date.date}T12:00:00Z`)), span: 1 })
+  }
+  return spans
+}
+
+export function hasAnyItem(people: readonly { items: readonly unknown[] }[]): boolean {
+  return people.some((person) => person.items.length > 0)
+}
+
+export type AwayDay = { date: string; present: number; low: boolean }
+
+export function awayDays(
+  coverage: readonly { date: string; present: number | null }[],
+  teamSize: number,
+  minimum: number | null,
+): Map<string, AwayDay> {
+  const days = new Map<string, AwayDay>()
+  for (const day of coverage) {
+    if (day.present === null || day.present >= teamSize) continue
+    days.set(day.date, {
+      date: day.date,
+      present: day.present,
+      low: minimum !== null && day.present < minimum,
+    })
+  }
+  return days
 }
 
 export type BarLook = 'ok' | 'pend' | 'conf' | 'off'

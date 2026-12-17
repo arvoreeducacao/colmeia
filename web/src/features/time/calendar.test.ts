@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { barLook, dayClass, rowCells, showsDayNumber } from './calendar.js'
+import { awayDays, barLook, dayClass, monthSpans, rowCells, weekdayInitial } from './calendar.js'
 import { boardDates, boardExample } from './example-data.js'
 
 const dates = boardDates('2026-12-14', 28, ['2026-12-25'])
@@ -38,19 +38,40 @@ describe('calendar rows', () => {
     expect(cells[1]).toMatchObject({ type: 'item', span: 2 })
   })
 
-  it('marks rest days, holidays and the day numbers it prints', () => {
+  it('marks rest days and holidays, and heads every day with its weekday and month', () => {
     const [monday, , , , , saturday] = dates
     const christmas = dates.find((date) => date.date === '2026-12-25')
     expect(monday && dayClass(monday)).toBeUndefined()
     expect(saturday && dayClass(saturday)).toBe('tf-we')
     expect(christmas && dayClass(christmas)).toBe('tf-hol')
-    expect(dates.filter((date, index) => showsDayNumber(date, index)).map((date) => date.date)).toEqual([
-      '2026-12-14',
-      '2026-12-21',
-      '2026-12-25',
-      '2026-12-28',
-      '2027-01-04',
+    expect(dates.slice(0, 7).map((date) => weekdayInitial(date.date))).toEqual([
+      'S',
+      'T',
+      'Q',
+      'Q',
+      'S',
+      'S',
+      'D',
     ])
+    expect(monthSpans(dates)).toEqual([
+      { month: '2026-12', label: 'dezembro', span: 18 },
+      { month: '2027-01', label: 'janeiro', span: 10 },
+    ])
+  })
+
+  it('counts who is at work only on the days someone is away, flagging the days below the minimum', () => {
+    const coverage = [
+      { date: '2026-12-14', present: 5 },
+      { date: '2026-12-15', present: 4 },
+      { date: '2026-12-19', present: null },
+      { date: '2026-12-21', present: 2 },
+    ]
+    expect([...awayDays(coverage, 5, 3).values()]).toEqual([
+      { date: '2026-12-15', present: 4, low: false },
+      { date: '2026-12-21', present: 2, low: true },
+    ])
+    expect(awayDays(coverage.slice(0, 1), 5, null).size).toBe(0)
+    expect(awayDays(coverage, 5, null).get('2026-12-21')?.low).toBe(false)
   })
 
   it('picks the bar look by status, team minimum and kind', () => {

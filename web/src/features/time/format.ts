@@ -90,3 +90,8 @@ export function todayIn(timeZone = 'America/Sao_Paulo', now: Date = new Date()):
     timeZone,
   }).format(now)
 }
+
+export function listJoin(items: readonly string[]): string {
+  if (items.length <= 1) return items.join('')
+  return `${items.slice(0, -1).join(', ')} e ${items.at(-1)}`
+}

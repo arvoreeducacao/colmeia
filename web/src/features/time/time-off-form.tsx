@@ -1,6 +1,7 @@
-import { type FormEvent, useId, useState } from 'react'
+import { type FormEvent, useState } from 'react'
 import { Button } from '../../ui/button.js'
 import { DateRangePicker } from '../../ui/date-picker.js'
+import { Dialog } from '../../ui/dialog.js'
 import { RadioGroup } from '../../ui/radio-group.js'
 import { askTimeOff, type TimeOffKind, TimeOffRequestError } from './api.js'
 import { messages } from './messages.js'
@@ -8,16 +9,7 @@ import { failureMessage } from './pending.js'
 
 const t = messages.form
 
-export function TimeOffForm({
-  today,
-  onSent,
-  onClose,
-}: {
-  today: string
-  onSent: () => void
-  onClose: () => void
-}) {
-  const id = useId()
+export function TimeOffForm({ today, onSent }: { today: string; onSent: () => void }) {
   const [kind, setKind] = useState<TimeOffKind>('vacation')
   const [startDate, setStartDate] = useState('')
   const [endDate, setEndDate] = useState('')
@@ -43,10 +35,7 @@ export function TimeOffForm({
   }
 
   return (
-    <form className="e-card tf-form" aria-labelledby={`${id}-title`} onSubmit={(event) => void submit(event)}>
-      <h2 className="e-h2" id={`${id}-title`}>
-        {t.title}
-      </h2>
+    <form className="tf-form" onSubmit={(event) => void submit(event)}>
       <RadioGroup
         label={t.kind}
         className="tf-kind"
@@ -80,14 +69,29 @@ export function TimeOffForm({
           {error}
         </p>
       ) : null}
-      <div className="tf-actions">
+      <div className="tf-form-actions">
         <Button type="submit" variant="primary" disabled={sending}>
           {sending ? t.sending : t.submit}
         </Button>
-        <Button variant="quiet" onClick={onClose}>
-          {t.close}
-        </Button>
       </div>
     </form>
+  )
+}
+
+export function TimeOffDialog({
+  open,
+  today,
+  onClose,
+  onSent,
+}: {
+  open: boolean
+  today: string
+  onClose: () => void
+  onSent: () => void
+}) {
+  return (
+    <Dialog open={open} onClose={onClose} title={t.title} description={t.description} className="tf-ask">
+      <TimeOffForm today={today} onSent={onSent} />
+    </Dialog>
   )
 }
