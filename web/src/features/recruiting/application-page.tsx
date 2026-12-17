@@ -526,19 +526,20 @@ function Transcript({
     client.getInterviewTranscript(interviewId).then(setLines, () => setLines('failed'))
   }
   return (
-    <details className="rc-transcript" onToggle={open}>
+    <details className="rc-interview-transcript" onToggle={open}>
       <summary>{text.interviews.transcript}</summary>
       {lines === 'loading' || lines === null ? (
         <p className="e-muted">{text.interviews.transcriptLoading}</p>
       ) : null}
       {lines === 'failed' ? <p className="e-muted">{text.interviews.transcriptFailed}</p> : null}
       {Array.isArray(lines) ? (
-        <ol className="rc-transcript-lines">
+        <ol className="rc-interview-transcript-lines">
           {lines.map((line) => (
             <li key={`${line.atSeconds}:${line.speaker}:${line.text.slice(0, 24)}`}>
               <Moment seconds={line.atSeconds} onSeek={onSeek} />
-              <span className="rc-transcript-speaker">{line.speaker}</span>
-              <span>{line.text}</span>
+              <p>
+                <b>{line.speaker}</b> {line.text}
+              </p>
             </li>
           ))}
         </ol>
