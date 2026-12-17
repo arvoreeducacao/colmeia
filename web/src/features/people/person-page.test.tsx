@@ -104,7 +104,6 @@ describe('person page', () => {
     expect(fieldValue({ field: 'birth_date', tier: 'personal', value: '1997-09-03' })).toBe(
       '3 de setembro de 1997',
     )
-    expect(fieldValue({ field: 'phone', tier: 'personal', value: '(11) 90000-0201' })).toBe('(11) 90000-0201')
     expect(fieldValue({ field: 'phone', tier: 'personal', value: null })).toBeNull()
     expect(fieldValue({ field: 'phone', tier: 'personal', value: '+5511900000201' })).toBe(
       '+55 (11) 90000-0201',
@@ -113,6 +112,15 @@ describe('person page', () => {
       '+55 (11) 3333-0201',
     )
     expect(fieldValue({ field: 'phone', tier: 'personal', value: '+14155550100' })).toBe('+14155550100')
+    expect(fieldValue({ field: 'phone', tier: 'personal', value: '(11) 90000-0201' })).toBe(
+      '+55 (11) 90000-0201',
+    )
+    expect(fieldValue({ field: 'phone', tier: 'personal', value: '11900000201' })).toBe('+55 (11) 90000-0201')
+    expect(fieldValue({ field: 'phone', tier: 'personal', value: '5511900000201' })).toBe(
+      '+55 (11) 90000-0201',
+    )
+    expect(fieldValue({ field: 'phone', tier: 'personal', value: '55912345678' })).toBe('+55 (55) 91234-5678')
+    expect(fieldValue({ field: 'phone', tier: 'personal', value: '12345' })).toBe('12345')
   })
 
   it('opens at /people/:personId', () => {

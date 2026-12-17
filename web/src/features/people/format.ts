@@ -35,7 +35,7 @@ export function dateRange(from: string, to: string): string {
 
 export function formatPhone(value: string): string {
   const digits = value.replace(/[\s().-]/g, '')
-  const brazil = /^\+55(\d{2})(\d{4,5})(\d{4})$/.exec(digits)
+  const brazil = /^(?:\+?55)?(\d{2})(\d{4,5})(\d{4})$/.exec(digits)
   if (!brazil) return value
   const [, area, first, last] = brazil
   return `+55 (${area}) ${first}-${last}`
