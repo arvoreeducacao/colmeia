@@ -160,6 +160,14 @@ describe('admission starters and time', () => {
       'prepare_access',
       'complete_admission',
       'request_kit',
+      'send_journey_message',
+      'send_journey_message',
+      'send_journey_message',
+      'send_checkin',
+      'read_checkin',
+      'send_checkin',
+      'read_checkin',
+      'hand_to_probation',
     ])
     expect(
       clt?.steps.find((step) => step.key === 'documents')?.collects.find((d) => d.tier === 'health')?.key,

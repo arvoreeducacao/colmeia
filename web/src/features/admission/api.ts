@@ -198,3 +198,30 @@ export async function openDocument(
     return example ? example() : { status: 'failed' }
   }
 }
+
+export const journeyViewSchema = z.object({
+  messages: z.array(z.object({ key: z.string(), name: z.string(), sentAt: z.string(), text: z.string() })),
+  checkins: z.array(z.object({ requestId: z.string(), key: z.string(), name: z.string() })),
+  questions: z.array(z.object({ key: z.string(), kind: z.enum(['scale', 'open']), text: z.string() })),
+})
+export type JourneyView = z.infer<typeof journeyViewSchema>
+
+export const loadJourney = (signal: AbortSignal) =>
+  fetchJsonOr(`${admissionApi}/me/journey`, journeyViewSchema, {
+    signal,
+    fallback: dev ? async () => (await examples()).journeyExample() : undefined,
+  })
+
+export const answerCheckin = (
+  requestId: string,
+  key: string,
+  answers: { values: Record<string, number>; text: string | null },
+  fetcher: typeof fetch = fetch,
+) =>
+  send(
+    'POST',
+    `${admissionApi}/me/checkins/${encodeURIComponent(requestId)}/${encodeURIComponent(key)}`,
+    z.object({ ok: z.literal(true) }),
+    answers,
+    fetcher,
+  )

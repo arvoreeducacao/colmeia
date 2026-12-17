@@ -150,4 +150,29 @@ export const messages = {
     leader: 'a liderança',
     peopleTeam: 'Gente',
   },
+  journey: {
+    title: 'Sua integração',
+    loading: 'Carregando a sua integração',
+    failure: {
+      title: 'Não conseguimos carregar a sua integração.',
+      text: 'Confira a conexão e tente de novo.',
+      retry: 'Tentar de novo',
+    },
+    empty: {
+      title: 'Nada por aqui ainda',
+      text: 'No dia da chegada, as mensagens da sua primeira semana aparecem aqui.',
+    },
+    checkin: {
+      lead: 'Leva um minuto. Gente lê as respostas e, se algo não vai bem, combina um próximo passo com a sua liderança.',
+      scale: '1 é nada, 5 é muito',
+      open: 'Escreva com as suas palavras, se quiser',
+      send: 'Enviar respostas',
+      sending: 'Enviando',
+      missing: 'Responda as três perguntas de 1 a 5.',
+      failed: 'Não deu para enviar. Tente de novo.',
+      sent: 'Respostas enviadas. Obrigado por contar.',
+    },
+    messagesTitle: 'O que você recebeu',
+    sentOn: 'enviada em {date}',
+  },
 }

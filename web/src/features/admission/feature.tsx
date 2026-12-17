@@ -2,6 +2,7 @@ import type { Feature } from '../../app/feature.js'
 import type { Session } from '../../session/session.js'
 import { AdmissionPage } from './admission-page.js'
 import { AdmissionsPage } from './admissions-page.js'
+import { JourneyPage } from './journey-page.js'
 import './admission.css'
 
 export const canRunAdmissions = (session: Session) =>
@@ -12,6 +13,7 @@ export const feature: Feature = {
   routes: [
     { path: 'admissions', element: <AdmissionsPage /> },
     { path: 'admissions/:requestId', element: <AdmissionPage /> },
+    { path: 'me/integration', element: <JourneyPage /> },
   ],
   nav: [{ slot: 'admissions', to: '/admissions', visible: canRunAdmissions }],
 }

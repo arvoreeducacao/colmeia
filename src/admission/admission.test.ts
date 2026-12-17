@@ -103,6 +103,7 @@ describe.skipIf(!testDatabaseUrl)('admission agent', () => {
   let flows: FlowsModule
   const board = createFakeRequestBoard()
   const leaderDms: { userId: string; text: string }[] = []
+  const journeyDms: { userId: string; text: string }[] = []
   let admission: AdmissionModule
   let app: ReturnType<typeof createApp>
   let calendar: ReturnType<typeof createFakeCalendar>
@@ -175,6 +176,13 @@ describe.skipIf(!testDatabaseUrl)('admission agent', () => {
       timeZone: 'America/Sao_Paulo',
     })
     admission.listen(core.events)
+    admission.journey.connectSlack({
+      userByEmail: async (email) => `U-${email}`,
+      direct: async (userId, message) => {
+        journeyDms.push({ userId, text: message.text })
+        return { channel: `D-${userId}`, ts: `${journeyDms.length}.0` }
+      },
+    })
     flows.engine.addActions(
       'admission',
       createHandoffActions(
@@ -485,12 +493,72 @@ describe.skipIf(!testDatabaseUrl)('admission agent', () => {
     expect((await stepsOf(id)).kit?.status).toBe('awaiting_approval')
     await flows.engine.approveStep(asPeopleTeam, id, 'kit')
     expect((await stepsOf(id)).kit?.status).toBe('waiting')
-    clock = new Date('2027-02-06T13:00:00Z')
-    await flows.engine.tick()
-    expect(await flows.engine.requestOf(id)).toMatchObject({ status: 'done' })
+    expect((await stepsOf(id)).journey_day_one).toMatchObject({ status: 'awaiting_approval' })
+    expect(journeyDms).toHaveLength(0)
+    await flows.engine.approveStep(asPeopleTeam, id, 'journey_day_one')
+    expect(journeyDms.map((dm) => dm.userId)).toEqual(['U-rafael.couto@example.com'])
+    expect(journeyDms[0]?.text).toContain('Bom dia, Rafa! Hoje você chega na Árvore.')
+    expect(journeyDms[0]?.text).toContain('o café com Marcos')
     expect(await core.getPerson(personId)).toMatchObject({ status: 'onboarding' })
     const events = await core.listEvents({ personId, roles: [] }, personId)
     expect(events.filter((event) => event.type === 'admission_completed')).toHaveLength(1)
     expect((await app.request(`/public/admission/${link}`)).status).toBe(410)
+
+    clock = new Date('2027-02-02T11:00:00Z')
+    await flows.engine.tick()
+    expect((await stepsOf(id)).journey_videos).toMatchObject({
+      status: 'waiting',
+      note: 'O texto do modelo ainda tem um trecho para completar. Complete em Configurações, no modelo de admissão.',
+    })
+
+    clock = new Date('2027-02-05T11:00:00Z')
+    await flows.engine.tick()
+    expect((await stepsOf(id)).journey_racial_literacy?.status).toBe('awaiting_approval')
+    expect((await stepsOf(id)).journey_week_checkin?.status).toBe('awaiting_approval')
+    await flows.engine.approveStep(asPeopleTeam, id, 'journey_week_checkin')
+    expect((await stepsOf(id)).journey_week_checkin).toMatchObject({ status: 'waiting', approval: null })
+    expect(journeyDms.at(-1)?.text).toContain('Como foi a primeira semana?')
+    expect(journeyDms.at(-1)?.text).toContain('https://people.example.com/me/integration')
+
+    const viewer = { personId, roles: [] }
+    const mine = await admission.journey.mine(viewer)
+    expect(mine.checkins).toEqual([
+      { requestId: id, key: 'journey_week_checkin', name: 'Check-in da primeira semana' },
+    ])
+    expect(mine.messages.map((message) => message.name)).toEqual(['Boas-vindas no dia da chegada'])
+    await expect(
+      admission.journey.answer(
+        { personId: people.manager, roles: [] },
+        id,
+        'journey_week_checkin',
+        {
+          values: { feeling: 2, clarity: 4, welcome: 4 },
+          text: null,
+        },
+        clock,
+      ),
+    ).rejects.toThrow('not your check-in')
+    await admission.journey.answer(
+      viewer,
+      id,
+      'journey_week_checkin',
+      { values: { feeling: 2, clarity: 4, welcome: 4 }, text: 'Ainda estou perdido nas ferramentas.' },
+      clock,
+    )
+    expect((await stepsOf(id)).journey_week_checkin?.status).toBe('done')
+    expect((await admission.journey.mine(viewer)).checkins).toEqual([])
+
+    clock = new Date('2027-02-06T13:00:00Z')
+    await flows.engine.tick()
+    const reading = (await stepsOf(id)).journey_week_reading
+    expect(reading?.status).toBe('awaiting_approval')
+    expect(reading?.note).toContain('Alerta: Nota baixa em: Como você está se sentindo neste começo?')
+    const leaderBefore = leaderDms.length
+    const journeyBefore = journeyDms.length
+    await flows.engine.approveStep(asPeopleTeam, id, 'journey_week_reading')
+    expect(journeyDms.slice(journeyBefore).map((dm) => dm.userId)).toEqual(['U-marcos@example.com'])
+    expect(journeyDms.at(-1)?.text).toContain('Rafa respondeu o check-in da integração')
+    expect(leaderDms).toHaveLength(leaderBefore)
+    expect(await flows.engine.requestOf(id)).toMatchObject({ status: 'running' })
   })
 })

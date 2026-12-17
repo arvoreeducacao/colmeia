@@ -524,3 +524,98 @@
     align-self: center;
   }
 }
+
+.jr {
+  display: grid;
+  gap: 20px;
+  width: 100%;
+  max-width: 680px;
+}
+
+.jr-h {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.jr-checkin {
+  display: grid;
+  gap: 18px;
+  padding: 20px;
+}
+
+.jr-lead {
+  margin: -10px 0 0;
+  font-size: 13px;
+}
+
+.jr-open {
+  display: grid;
+  gap: 4px;
+}
+
+.jr-open-label {
+  font-size: 13px;
+  font-weight: 550;
+  color: var(--ink);
+}
+
+.jr-open-hint {
+  font-size: 12px;
+}
+
+.jr-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.jr-actions .e-field-error {
+  margin: 0;
+}
+
+.jr-sent {
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: 8px;
+  background: var(--sel);
+  color: var(--ink);
+  font-size: 13px;
+}
+
+.jr-messages {
+  display: grid;
+  gap: 10px;
+}
+
+.jr-list {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.jr-message {
+  display: grid;
+  gap: 8px;
+  padding: 16px 20px;
+}
+
+.jr-message-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 12px;
+  font-size: 13px;
+}
+
+.jr-message-text {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.55;
+  color: var(--ink-2);
+  white-space: pre-wrap;
+}

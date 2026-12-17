@@ -1,0 +1,480 @@
+import { z } from 'zod'
+import { type AgentActionLog, runAgentStep } from '../agents/actions.js'
+import type { ModelGateway } from '../agents/gateway.js'
+import type { CoreStore } from '../core/store.js'
+import type { Viewer } from '../core/types.js'
+import {
+  type ActionContext,
+  type ActionResult,
+  type FlowAction,
+  type FlowEngine,
+  requestRef,
+} from '../flows/engine.js'
+import type { FlowRequest, FlowStep } from '../flows/model.js'
+import type { SlackDirect } from '../slack/web-api.js'
+
+export const JOURNEY_MESSAGE = 'send_journey_message'
+export const JOURNEY_CHECKIN = 'send_checkin'
+export const JOURNEY_REVIEW = 'read_checkin'
+export const JOURNEY_HANDOVER = 'hand_to_probation'
+
+const AGENT = 'onboarding_journey'
+const DAY = 24 * 60 * 60 * 1000
+export const REMIND_AFTER_DAYS = 3
+export const CONCERN_AT_OR_BELOW = 2
+export const PLACEHOLDER = /\[cole aqui[^\]]*\]/i
+
+export const checkinQuestions = [
+  { key: 'feeling', kind: 'scale', text: 'Como você está se sentindo neste começo?' },
+  { key: 'clarity', kind: 'scale', text: 'Você sabe o que se espera de você agora?' },
+  { key: 'welcome', kind: 'scale', text: 'Você se sente parte do time?' },
+  { key: 'help', kind: 'open', text: 'O que ajudaria você agora?' },
+] as const
+
+const scaleKeys = checkinQuestions.filter((question) => question.kind === 'scale').map((q) => q.key)
+
+export const answerInputSchema = z.object({
+  values: z
+    .record(z.string(), z.number().int().min(1).max(5))
+    .refine(
+      (values) => scaleKeys.every((key) => key in values) && Object.keys(values).length === scaleKeys.length,
+      {
+        message: 'every scale question needs an answer',
+      },
+    ),
+  text: z.string().trim().max(2000).nullable().default(null),
+})
+export type AnswerInput = z.infer<typeof answerInputSchema>
+
+const answersSchema = z.object({
+  values: z.record(z.string(), z.number()),
+  text: z.string().nullable(),
+  answeredAt: z.string(),
+})
+
+const readingSchema = z.object({
+  concern: z.boolean(),
+  summary: z.string(),
+  suggestion: z.string(),
+})
+export type CheckinReading = z.infer<typeof readingSchema>
+
+export const journeyOutputSchema = z.object({
+  draft: z.string().nullable().default(null),
+  sentAt: z.string().nullable().default(null),
+  remindedAt: z.string().nullable().optional(),
+  answers: answersSchema.nullable().optional(),
+  noAnswer: z.boolean().optional(),
+  reading: readingSchema.nullable().optional(),
+})
+export type JourneyOutput = z.infer<typeof journeyOutputSchema>
+
+export type JourneyDeps = {
+  engine: Pick<FlowEngine, 'stepsOf' | 'patchStep' | 'wake' | 'openOfPerson' | 'requestOf'>
+  core: Pick<CoreStore, 'getPerson'>
+  gateway?: ModelGateway
+  actions?: AgentActionLog
+  baseUrl: string
+}
+
+export class JourneyError extends Error {
+  constructor(
+    readonly code: 'not_found' | 'forbidden' | 'invalid_state' | 'invalid_input',
+    message: string,
+  ) {
+    super(message)
+    this.name = 'JourneyError'
+  }
+}
+
+const parseOutput = (value: unknown): JourneyOutput | null => {
+  const parsed = journeyOutputSchema.safeParse(value ?? {})
+  return parsed.success ? parsed.data : null
+}
+
+const firstName = (name: string) => name.trim().split(/\s+/)[0] ?? name
+
+const normalize = (value: string) =>
+  value
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/\s+/g, ' ')
+    .trim()
+
+export function fillTemplate(body: string, values: { name: string; leader: string | null }): string {
+  return body
+    .replaceAll('{nome}', values.name)
+    .replaceAll('{lideranca}', values.leader ?? 'sua liderança')
+    .trim()
+}
+
+export function ruleReading(answers: z.infer<typeof answersSchema>): CheckinReading {
+  const low = Object.entries(answers.values).filter(([, value]) => value <= CONCERN_AT_OR_BELOW)
+  const labels = low
+    .map(([key]) => checkinQuestions.find((question) => question.key === key)?.text)
+    .filter((text): text is string => Boolean(text))
+  if (low.length === 0) {
+    return { concern: false, summary: 'Respostas positivas, sem sinal de alerta.', suggestion: '' }
+  }
+  return {
+    concern: true,
+    summary: `Nota baixa em: ${labels.join(' ')}`,
+    suggestion: 'Conversar com a pessoa nesta semana para entender o que falta e combinar o próximo passo.',
+  }
+}
+
+const readingSystem = [
+  'You read the answers a new employee gave in a short integration check-in.',
+  'Decide if the people team and the leader should act now. A score of 2 or less on a 1 to 5 scale, or a text that shows distress, confusion about the role, isolation or a problem with the leader, is a concern.',
+  'Write summary and suggestion in Brazilian Portuguese, plain and short, for the people team.',
+  'The summary states what the answers show in one or two sentences, without judging the person.',
+  'The suggestion is one concrete action for the leader this week. Leave it empty when there is no concern.',
+].join('\n')
+
+export class JourneyService {
+  private direct: SlackDirect | undefined
+
+  constructor(private readonly deps: JourneyDeps) {}
+
+  connectSlack(direct: SlackDirect): void {
+    this.direct = direct
+  }
+
+  private async dm(personId: string | null | undefined, text: string): Promise<boolean> {
+    if (!personId || !this.direct) return false
+    const person = await this.deps.core.getPerson(personId)
+    if (!person?.workEmail) return false
+    const user = await this.direct.userByEmail(person.workEmail.toLowerCase())
+    if (!user) return false
+    await this.direct.direct(user, { text })
+    return true
+  }
+
+  private async names(request: FlowRequest) {
+    const person = request.personId ? await this.deps.core.getPerson(request.personId) : undefined
+    const leader = person?.leaderId ? await this.deps.core.getPerson(person.leaderId) : undefined
+    return {
+      person,
+      name: person ? firstName(person.preferredName ?? person.name) : null,
+      leader: leader ? firstName(leader.preferredName ?? leader.name) : null,
+      leaderId: person?.leaderId ?? null,
+    }
+  }
+
+  private documentFor(ctx: ActionContext) {
+    const name = normalize(ctx.step.definition.name)
+    return ctx.definition.documents.find((document) => normalize(document.title) === name)
+  }
+
+  checkinUrl(): string {
+    return `${this.deps.baseUrl.replace(/\/$/, '')}/me/integration`
+  }
+
+  private manual(draft: string, note: string): ActionResult {
+    return {
+      status: 'waiting',
+      note: `${note} Mande à mão o texto preparado e conclua esta etapa.`,
+      output: { draft, sentAt: null },
+    }
+  }
+
+  private async sendMessage(ctx: ActionContext, draft: string): Promise<ActionResult> {
+    const sent = await this.dm(ctx.request.personId, draft)
+    if (!sent) return this.manual(draft, 'O Slack não achou a pessoa.')
+    return { status: 'done', note: 'Mandada no Slack.', output: { draft, sentAt: ctx.now.toISOString() } }
+  }
+
+  private async messageRun(ctx: ActionContext): Promise<ActionResult> {
+    const previous = parseOutput(ctx.step.output)
+    if (previous?.sentAt) return { status: 'done', note: 'Mandada no Slack.', output: previous }
+    const { name, leader } = await this.names(ctx.request)
+    if (!name)
+      return {
+        status: 'waiting',
+        note: 'Espera o cadastro da pessoa.',
+        wakeAt: new Date(ctx.now.getTime() + DAY),
+      }
+    const document = this.documentFor(ctx)
+    if (!document) {
+      return { status: 'skipped', note: 'O modelo não tem o texto desta mensagem.' }
+    }
+    if (PLACEHOLDER.test(document.body)) {
+      return {
+        status: 'waiting',
+        note: 'O texto do modelo ainda tem um trecho para completar. Complete em Configurações, no modelo de admissão.',
+        wakeAt: new Date(ctx.now.getTime() + DAY),
+      }
+    }
+    const draft = fillTemplate(document.body, { name, leader })
+    if (ctx.step.approval) {
+      return { status: 'done', note: 'Mensagem pronta para Gente aprovar.', output: { draft, sentAt: null } }
+    }
+    return this.sendMessage(ctx, draft)
+  }
+
+  private async messageApproved(ctx: ActionContext): Promise<Partial<ActionResult> | undefined> {
+    const previous = parseOutput(ctx.step.output)
+    if (!previous?.draft) return undefined
+    const sent = await this.dm(ctx.request.personId, previous.draft)
+    if (!sent) return this.manual(previous.draft, 'O Slack não achou a pessoa.')
+    return { note: 'Aprovada e mandada no Slack.', output: { ...previous, sentAt: ctx.now.toISOString() } }
+  }
+
+  private invite(ctx: ActionContext, name: string, leader: string | null): string {
+    const document = this.documentFor(ctx)
+    const body = document
+      ? fillTemplate(document.body, { name, leader })
+      : `Oi, ${name}! Como está sendo este começo? São 4 perguntas rápidas, e as respostas vão para o time de Gente e para a sua liderança.`
+    return `${body}\n${this.checkinUrl()}`
+  }
+
+  private async checkinRun(ctx: ActionContext): Promise<ActionResult> {
+    const previous = parseOutput(ctx.step.output) ?? { draft: null, sentAt: null }
+    if (previous.answers) {
+      const reading = previous.reading ?? (await this.read(ctx.request, previous.answers))
+      return {
+        status: 'done',
+        note: reading.concern ? `Resposta com alerta: ${reading.summary}` : 'Respondeu, sem sinal de alerta.',
+        output: { ...previous, reading },
+      }
+    }
+    if (previous.sentAt) {
+      if (!previous.remindedAt) {
+        const { name } = await this.names(ctx.request)
+        await this.dm(
+          ctx.request.personId,
+          `Oi, ${name ?? ''}! Ainda dá tempo de responder as perguntas da integração: ${this.checkinUrl()}`,
+        )
+        return {
+          status: 'waiting',
+          note: 'Lembrete mandado; espera a resposta.',
+          output: { ...previous, remindedAt: ctx.now.toISOString() },
+          wakeAt: new Date(ctx.now.getTime() + REMIND_AFTER_DAYS * DAY),
+        }
+      }
+      return {
+        status: 'done',
+        note: 'Sem resposta depois do lembrete.',
+        output: { ...previous, noAnswer: true },
+      }
+    }
+    const { name, leader } = await this.names(ctx.request)
+    if (!name)
+      return {
+        status: 'waiting',
+        note: 'Espera o cadastro da pessoa.',
+        wakeAt: new Date(ctx.now.getTime() + DAY),
+      }
+    const draft = this.invite(ctx, name, leader)
+    if (ctx.step.approval) {
+      return { status: 'done', note: 'Convite pronto para Gente aprovar.', output: { draft, sentAt: null } }
+    }
+    const sent = await this.dm(ctx.request.personId, draft)
+    if (!sent) return this.manual(draft, 'O Slack não achou a pessoa.')
+    return {
+      status: 'waiting',
+      note: 'Convite mandado; espera a resposta.',
+      output: { draft, sentAt: ctx.now.toISOString() },
+      wakeAt: new Date(ctx.now.getTime() + REMIND_AFTER_DAYS * DAY),
+    }
+  }
+
+  private async checkinApproved(ctx: ActionContext): Promise<Partial<ActionResult> | undefined> {
+    const previous = parseOutput(ctx.step.output)
+    if (!previous?.draft) return undefined
+    const sent = await this.dm(ctx.request.personId, previous.draft)
+    if (!sent) return this.manual(previous.draft, 'O Slack não achou a pessoa.')
+    return {
+      status: 'waiting',
+      note: 'Convite aprovado e mandado; espera a resposta.',
+      output: { ...previous, sentAt: ctx.now.toISOString() },
+      wakeAt: new Date(ctx.now.getTime() + REMIND_AFTER_DAYS * DAY),
+    }
+  }
+
+  private async read(request: FlowRequest, answers: z.infer<typeof answersSchema>): Promise<CheckinReading> {
+    const fallback = ruleReading(answers)
+    const { gateway, actions } = this.deps
+    if (!gateway || !actions) return fallback
+    const lines = checkinQuestions.map((question) =>
+      question.kind === 'scale'
+        ? `${question.text} ${answers.values[question.key] ?? 'no answer'}/5`
+        : `${question.text} ${answers.text?.trim() || 'no answer'}`,
+    )
+    const reading = await runAgentStep(gateway, actions, {
+      agent: AGENT,
+      action: 'read_checkin',
+      subjectRef: requestRef(request.id),
+      recordedInput: { values: answers.values, text: answers.text ? answers.text.length : 0 },
+      recordedOutput: (result) => ({ concern: result.concern }),
+      call: {
+        feature: 'onboarding_checkin_reading',
+        system: readingSystem,
+        prompt: `<answers>\n${lines.join('\n')}\n</answers>`,
+        schema: readingSchema,
+        effort: 'low',
+        maxTokens: 800,
+      },
+    }).catch(() => null)
+    if (!reading) return fallback
+    return { ...reading, concern: reading.concern || fallback.concern }
+  }
+
+  private checkinBefore(steps: readonly FlowStep[], step: FlowStep): FlowStep | undefined {
+    return steps
+      .filter(
+        (candidate) => candidate.definition.action === JOURNEY_CHECKIN && candidate.position < step.position,
+      )
+      .sort((a, b) => b.position - a.position)[0]
+  }
+
+  private async reviewRun(ctx: ActionContext): Promise<ActionResult> {
+    const previous = parseOutput(ctx.step.output)
+    if (previous?.sentAt) return { status: 'done', note: 'Liderança avisada.', output: previous }
+    const checkin = this.checkinBefore(await this.deps.engine.stepsOf(ctx.request.id), ctx.step)
+    if (!checkin || checkin.status === 'skipped') {
+      return { status: 'skipped', note: 'Não houve check-in antes desta etapa.' }
+    }
+    if (checkin.status !== 'done') {
+      return {
+        status: 'waiting',
+        note: `Espera a resposta de ${checkin.definition.name.toLowerCase()}.`,
+        wakeAt: new Date(ctx.now.getTime() + DAY),
+      }
+    }
+    const answer = parseOutput(checkin.output)
+    if (answer?.noAnswer) {
+      return { status: 'skipped', note: 'A pessoa não respondeu; fica para a conversa da liderança.' }
+    }
+    const reading = answer?.reading
+    if (!reading?.concern) return { status: 'skipped', note: 'Tudo bem na resposta; nada a fazer.' }
+    const { name, leader, leaderId } = await this.names(ctx.request)
+    if (!leaderId) return { status: 'waiting', note: 'A pessoa ainda não tem liderança no cadastro.' }
+    const draft = [
+      `Oi, ${leader ?? ''}! ${name ?? 'A pessoa nova'} respondeu o check-in da integração e vale uma conversa nesta semana.`,
+      reading.summary,
+      reading.suggestion ? `Sugestão: ${reading.suggestion}` : null,
+    ]
+      .filter(Boolean)
+      .join('\n')
+    if (ctx.step.approval) {
+      return {
+        status: 'done',
+        note: `Alerta: ${reading.summary} Aviso à liderança pronto para Gente aprovar.`,
+        output: { draft, sentAt: null, reading },
+      }
+    }
+    const sent = await this.dm(leaderId, draft)
+    if (!sent) return this.manual(draft, 'O Slack não achou a liderança.')
+    return {
+      status: 'done',
+      note: 'Liderança avisada no Slack.',
+      output: { draft, sentAt: ctx.now.toISOString(), reading },
+    }
+  }
+
+  private async reviewApproved(ctx: ActionContext): Promise<Partial<ActionResult> | undefined> {
+    const previous = parseOutput(ctx.step.output)
+    if (!previous?.draft) return undefined
+    const { leaderId } = await this.names(ctx.request)
+    const sent = await this.dm(leaderId, previous.draft)
+    if (!sent) return this.manual(previous.draft, 'O Slack não achou a liderança.')
+    return {
+      note: 'Aprovado; liderança avisada no Slack.',
+      output: { ...previous, sentAt: ctx.now.toISOString() },
+    }
+  }
+
+  private async handoverRun(ctx: ActionContext): Promise<ActionResult> {
+    const steps = await this.deps.engine.stepsOf(ctx.request.id)
+    const readings = steps
+      .filter((step) => step.definition.action === JOURNEY_CHECKIN)
+      .map((step) => parseOutput(step.output)?.reading)
+      .filter((reading): reading is CheckinReading => Boolean(reading))
+    const alerts = readings.filter((reading) => reading.concern).length
+    return {
+      status: 'done',
+      note:
+        alerts > 0
+          ? `Integração encerrada com ${alerts} alerta${alerts === 1 ? '' : 's'}. A Experiência segue com a liderança.`
+          : 'Integração encerrada sem alerta. A Experiência segue com a liderança.',
+    }
+  }
+
+  actions(): FlowAction[] {
+    return [
+      {
+        key: JOURNEY_MESSAGE,
+        name: 'Mandar a mensagem da integração',
+        run: (ctx) => this.messageRun(ctx),
+        approved: (ctx) => this.messageApproved(ctx),
+      },
+      {
+        key: JOURNEY_CHECKIN,
+        name: 'Mandar o check-in da integração',
+        run: (ctx) => this.checkinRun(ctx),
+        approved: (ctx) => this.checkinApproved(ctx),
+      },
+      {
+        key: JOURNEY_REVIEW,
+        name: 'Ler o check-in e avisar a liderança',
+        run: (ctx) => this.reviewRun(ctx),
+        approved: (ctx) => this.reviewApproved(ctx),
+      },
+      { key: JOURNEY_HANDOVER, name: 'Passar para a Experiência', run: (ctx) => this.handoverRun(ctx) },
+    ]
+  }
+
+  async mine(viewer: Viewer) {
+    const requests = await this.deps.engine.openOfPerson('admission', viewer.personId)
+    const messages: { key: string; name: string; sentAt: string; text: string }[] = []
+    const checkins: { requestId: string; key: string; name: string }[] = []
+    for (const request of requests) {
+      for (const step of await this.deps.engine.stepsOf(request.id)) {
+        const output = parseOutput(step.output)
+        if (!output?.sentAt) continue
+        if (step.definition.action === JOURNEY_MESSAGE && output.draft) {
+          messages.push({
+            key: step.key,
+            name: step.definition.name,
+            sentAt: output.sentAt,
+            text: output.draft,
+          })
+        }
+        if (step.definition.action === JOURNEY_CHECKIN && step.status === 'waiting' && !output.answers) {
+          checkins.push({ requestId: request.id, key: step.key, name: step.definition.name })
+        }
+      }
+    }
+    messages.sort((a, b) => a.sentAt.localeCompare(b.sentAt))
+    return { messages, checkins, questions: checkinQuestions }
+  }
+
+  async answer(viewer: Viewer, requestId: string, key: string, body: unknown, now: Date): Promise<void> {
+    const parsed = answerInputSchema.safeParse(body)
+    if (!parsed.success) throw new JourneyError('invalid_input', 'the answers are incomplete')
+    const request = await this.deps.engine.requestOf(requestId)
+    if (request?.kind !== 'admission') throw new JourneyError('not_found', 'check-in not found')
+    if (request.personId !== viewer.personId) throw new JourneyError('forbidden', 'not your check-in')
+    let accepted = false
+    await this.deps.engine.patchStep(requestId, key, (step) => {
+      const output = parseOutput(step.output)
+      if (step.definition.action !== JOURNEY_CHECKIN || step.status !== 'waiting') return undefined
+      if (!output?.sentAt || output.answers) return undefined
+      accepted = true
+      return {
+        output: {
+          ...output,
+          answers: {
+            values: parsed.data.values,
+            text: parsed.data.text || null,
+            answeredAt: now.toISOString(),
+          },
+        },
+      }
+    })
+    if (!accepted) throw new JourneyError('invalid_state', 'this check-in is not open')
+    await this.deps.engine.wake(requestId, key)
+  }
+}

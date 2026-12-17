@@ -7,16 +7,18 @@ import { fixtureSession } from '../../session/fixture-session.js'
 import type { Session } from '../../session/session.js'
 import { type AdmissionData, AdmissionView } from './admission-page.js'
 import { AdmissionsTable, filterAdmissions, sortAdmissions } from './admissions-page.js'
-import { bookedMeetings, newLink, openDocument, runStep, saveRecord } from './api.js'
+import { answerCheckin, bookedMeetings, newLink, openDocument, runStep, saveRecord } from './api.js'
 import type { Directory } from './directory.js'
 import {
   admissionListExample,
   admissionViewExample,
   documentsExample,
   exampleRequestIds,
+  journeyExample,
   recordExample,
 } from './example-data.js'
 import { feature } from './feature.js'
+import { completeValues, JourneyScreen } from './journey-page.js'
 import { changedFields } from './record-form.js'
 import { commandsOf } from './step-actions.js'
 import { arrivalTitle, groupByDay, phases, progress, toneOf, weekItems } from './view.js'
@@ -96,7 +98,7 @@ describe('admission screen', () => {
     const start = data.view.request.anchorDate as string
     const html = render(data, '2026-01-05')
     expect(html).toContain('Aurora chega em')
-    expect(html).toContain('<b>3 de 15</b>')
+    expect(html).toContain('<b>3 de 23</b>')
     expect(html).toContain('Analista de Dados · time Dados · com Ícaro Nogueira')
     expect(arrivalTitle('Aurora', start, start)).toBe('Aurora chega hoje')
     expect(arrivalTitle('Aurora', null, start)).toBe('Aurora ainda sem data de início')
@@ -105,7 +107,7 @@ describe('admission screen', () => {
   it('groups the steps by phase and shows the note of each step', () => {
     const data = dataOf(exampleRequestIds.arriving)
     expect(phases(data.view.steps).map((group) => group.phase)).toEqual(['before', 'first_day', 'after'])
-    expect(progress(data.view.steps)).toEqual({ done: 3, total: 15 })
+    expect(progress(data.view.steps)).toEqual({ done: 3, total: 23 })
     const html = render(data, '2026-01-05')
     expect(html).toContain('Antes do primeiro dia')
     expect(html).toContain('Documentos, 6 de 7; falta Comprovante de endereço dos últimos 3 meses')
@@ -224,5 +226,61 @@ describe('admission client', () => {
       { url: `/api/admission/${requestId}/record`, method: 'PUT', body: '{"startDate":"2026-02-02"}' },
       { url: `/api/admission/${requestId}/link`, method: 'POST', body: '{}' },
     ])
+  })
+})
+
+describe('integration journey screen', () => {
+  const renderJourney = (journey: ReturnType<typeof journeyExample>) =>
+    renderToStaticMarkup(
+      <MemoryRouter>
+        <JourneyScreen journey={journey} onChanged={() => {}} />
+      </MemoryRouter>,
+    )
+
+  it('shows the open check-in and the messages the person got', () => {
+    const html = renderJourney(journeyExample())
+    expect(html).toContain('Check-in da primeira semana')
+    expect(html).toContain('Como você está se sentindo neste começo?')
+    expect(html).toContain('O que ajudaria você agora?')
+    expect(html).toContain('Enviar respostas')
+    expect(html).toContain('Boas-vindas no dia da chegada')
+    expect(html.indexOf('Letramento racial')).toBeLessThan(html.indexOf('Boas-vindas no dia da chegada'))
+  })
+
+  it('says the journey has not started when there is nothing yet', () => {
+    const html = renderJourney({ ...journeyExample(), messages: [], checkins: [] })
+    expect(html).toContain('Nada por aqui ainda')
+    expect(html).not.toContain('Enviar respostas')
+  })
+
+  it('asks for every scale answer before sending', () => {
+    const { questions } = journeyExample()
+    expect(completeValues(questions, { feeling: 3, clarity: 4 })).toBe(false)
+    expect(completeValues(questions, { feeling: 3, clarity: 4, welcome: 5 })).toBe(true)
+  })
+
+  it('posts the answers to the person check-in', async () => {
+    const calls: { url: string; body: unknown }[] = []
+    const fetcher = (async (url: string, init: RequestInit) => {
+      calls.push({ url, body: JSON.parse(String(init.body)) })
+      return new Response(JSON.stringify({ ok: true }), { status: 200 })
+    }) as unknown as typeof fetch
+    await answerCheckin('r-1', 'journey_week_checkin', { values: { feeling: 4 }, text: null }, fetcher)
+    expect(calls).toEqual([
+      {
+        url: '/api/admission/me/checkins/r-1/journey_week_checkin',
+        body: { values: { feeling: 4 }, text: null },
+      },
+    ])
+  })
+
+  it('opens the check-in page for any signed in person', () => {
+    expect(feature.routes?.some((route) => route.path === 'me/integration')).toBe(true)
+  })
+
+  it('shows the first-week journey on an admission that already started', () => {
+    const html = render(dataOf(exampleRequestIds.arrived), new Date().toISOString().slice(0, 10))
+    expect(html).toContain('Check-in da primeira semana')
+    expect(html).toContain('Letramento racial')
   })
 })

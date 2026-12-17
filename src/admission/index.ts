@@ -5,6 +5,7 @@ import type { FlowEngine } from '../flows/engine.js'
 import type { RecruitingHires } from '../recruiting/hires.js'
 import type { Calendar } from '../recruiting/ports.js'
 import { createAdmissionApi, createPublicAdmissionApi } from './api.js'
+import { JourneyService } from './journey.js'
 import { type AccessState, AdmissionService } from './service.js'
 
 export type AdmissionModuleDeps = {
@@ -25,9 +26,18 @@ export type AdmissionModuleDeps = {
 export function createAdmissionModule(deps: AdmissionModuleDeps) {
   const service = new AdmissionService(deps)
   deps.engine.registerAgent(service.agent())
+  const journey = new JourneyService({
+    engine: deps.engine,
+    core: deps.core,
+    gateway: deps.gateway,
+    actions: deps.actions,
+    baseUrl: deps.baseUrl,
+  })
+  deps.engine.addActions('admission', journey.actions())
   return {
     service,
-    routes: createAdmissionApi(service),
+    journey,
+    routes: createAdmissionApi(service, journey),
     publicRoutes: createPublicAdmissionApi(service),
     listen: (events: CoreStore['events']) => service.listen(events),
     onHired(applicationId: string, hiredBy: string): Promise<void> {
