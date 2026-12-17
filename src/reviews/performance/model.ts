@@ -109,6 +109,7 @@ export const evidenceKinds = [
   'feedback',
   'note',
   'hiring',
+  'goal',
 ] as const
 export type EvidenceKind = (typeof evidenceKinds)[number]
 

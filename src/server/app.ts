@@ -13,6 +13,7 @@ import type { Config } from '../config.js'
 import type { ConversationsModule } from '../conversations/index.js'
 import type { CoreStore } from '../core/store.js'
 import type { DevelopmentModule } from '../development/index.js'
+import type { GoalsModule } from '../goals/index.js'
 import type { FlowsModule } from '../flows/index.js'
 import type { InsightsModule } from '../insights/index.js'
 import type { LearningModule } from '../learning/index.js'
@@ -54,6 +55,7 @@ export type AppDeps = {
   mcp?: { store: OAuthStore }
   reviews?: ReviewsModule
   development?: DevelopmentModule
+  goals?: GoalsModule
   pulse?: PulseModule
   listening?: ListeningModule
   insights?: InsightsModule
@@ -80,6 +82,7 @@ function apiRoutes({
   conversations,
   reviews,
   development,
+  goals,
   pulse,
   listening,
   insights,
@@ -111,6 +114,7 @@ function apiRoutes({
   if (conversations) api.route('/conversations', conversations.routes)
   if (reviews) api.route('/reviews', reviews.routes)
   if (development) api.route('/development', development.routes)
+  if (goals) api.route('/goals', goals.routes)
   if (pulse) api.route('/pulse', pulse.routes)
   if (listening) api.route('/listening', listening.routes)
   if (insights) api.route('/insights', insights.routes)
