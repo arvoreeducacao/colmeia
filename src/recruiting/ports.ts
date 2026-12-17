@@ -49,9 +49,12 @@ export type CalendarEventInput = {
   guestEmails: string[]
 }
 
+export type CreatedEvent = { eventId: string; meetingUrl: string | null }
+
 export type Calendar = {
   busy(personIds: string[], from: string, to: string): Promise<BusyInterval[]>
-  createEvent(event: CalendarEventInput): Promise<{ eventId: string }>
+  createEvent(event: CalendarEventInput): Promise<CreatedEvent>
+  meetingUrl(organizerPersonId: string, eventId: string): Promise<string | null>
 }
 
 export function createFakeMessenger(): CandidateMessenger & { sent: OutboundMessage[] } {
@@ -83,7 +86,10 @@ export function createFakeCalendar(
       for (const id of event.attendeePersonIds) {
         busy.set(id, [...(busy.get(id) ?? []), { start: event.startsAt, end: event.endsAt }])
       }
-      return { eventId }
+      return { eventId, meetingUrl: `https://meet.example.com/${eventId}` }
+    },
+    async meetingUrl(_organizer, eventId) {
+      return events.some((event) => event.eventId === eventId) ? `https://meet.example.com/${eventId}` : null
     },
   }
 }
@@ -100,6 +106,9 @@ export function createUnavailableCalendar(): Calendar {
       throw new CalendarUnavailableError()
     },
     async createEvent() {
+      throw new CalendarUnavailableError()
+    },
+    async meetingUrl() {
       throw new CalendarUnavailableError()
     },
   }

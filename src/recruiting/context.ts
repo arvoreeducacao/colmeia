@@ -39,6 +39,7 @@ export type RecruitingDeps = {
   calendar: Calendar
   now?: () => Date
   workingHours?: WorkingHours
+  recording?: { guestEmail: string | null } | null
 }
 
 export const AGENT = 'recruiting'

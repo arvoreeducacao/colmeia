@@ -34,6 +34,12 @@ import { createOpeningSlackHandler } from './slack.js'
 import { createOptOutRoutes, createSourcingRoutes } from './sourcing/api.js'
 import { type SourcingConfig, SourcingService } from './sourcing/service.js'
 import { ProspectStore } from './sourcing/store.js'
+import { createInterviewRecordingRoutes } from './recorder/api.js'
+import type { MeetingRecorder } from './recorder/client.js'
+import type { RecordingObjects } from './recorder/objects.js'
+import { InterviewRecorder } from './recorder/service.js'
+import { InterviewRecordingStore } from './recorder/store.js'
+import type { AudioTranscriber } from './recorder/transcriber.js'
 import { RecruitingStore } from './store.js'
 import { createTrialHookRoutes, createTrialPeopleRoutes, createTrialPublicRoutes } from './trials/api.js'
 import { CallsService } from './trials/calls.js'
@@ -56,7 +62,15 @@ export type RecruitingModuleDeps = {
   whatsapp?: WhatsAppConfig
   mailbox?: MailboxConfig
   sourcing?: SourcingConfig | null
+  recorder?: InterviewRecorderConfig | null
   fetch?: typeof fetch
+}
+
+export type InterviewRecorderConfig = {
+  client: MeetingRecorder
+  objects: RecordingObjects
+  transcriber: AudioTranscriber | null
+  guestEmail: string | null
 }
 
 export type CodingConfig = {
@@ -93,6 +107,7 @@ export function createRecruitingModule(deps: RecruitingModuleDeps) {
     messenger,
     calendar: deps.calendar,
     now: deps.now,
+    recording: deps.recorder ? { guestEmail: deps.recorder.guestEmail } : null,
   })
   const hiredListeners: ((applicationId: string, hiredBy: string) => Promise<void>)[] = []
   const funnel = new FunnelService(context, {
@@ -145,7 +160,20 @@ export function createRecruitingModule(deps: RecruitingModuleDeps) {
     conversation,
     requests: new OpeningRequests(context),
   }
-  const views = new RecruitingViews(services, store, deps.core, prospects, sourcing)
+  const recordings = new InterviewRecordingStore(deps.pool, deps.vault)
+  const interviewRecorder = deps.recorder
+    ? new InterviewRecorder(context, {
+        store: recordings,
+        recorder: deps.recorder.client,
+        objects: deps.recorder.objects,
+        transcriber: deps.recorder.transcriber,
+        fetch: deps.fetch,
+      })
+    : null
+  const views = new RecruitingViews(services, store, deps.core, prospects, sourcing, {
+    store: recordings,
+    recorder: interviewRecorder,
+  })
   const assessments = new AssessmentsService(context)
   let screening: Promise<number> | null = null
   const screenSoon = () => {
@@ -176,6 +204,7 @@ export function createRecruitingModule(deps: RecruitingModuleDeps) {
     })
       .route('/', sourcing ? createSourcingRoutes({ ctx: context, sourcing, prospects }) : new Hono())
       .route('/mailbox', mailboxes?.routes() ?? unavailableMailboxRoutes())
+      .route('/interviews', createInterviewRecordingRoutes(interviewRecorder))
       .route('/sales-call', createTrialPeopleRoutes(calls, trialStore))
       .route('/coding', createCodingPeopleRoutes(coding, codingStore)),
     publicRoutes: createPublicRecruitingApi({
@@ -273,6 +302,25 @@ export function createRecruitingModule(deps: RecruitingModuleDeps) {
     },
     sourcing,
     prospects,
+    interviewRecorder,
+    startRecorder(intervalMs = 60_000) {
+      if (!interviewRecorder) return () => {}
+      let running = false
+      const tick = () => {
+        if (running) return
+        running = true
+        interviewRecorder
+          .tick()
+          .catch(logFailure('interview recorder', 'tick'))
+          .finally(() => {
+            running = false
+          })
+      }
+      tick()
+      const timer = setInterval(tick, intervalMs)
+      timer.unref()
+      return () => clearInterval(timer)
+    },
     startSourcing(intervalMs = 5 * 60_000) {
       if (!sourcing) return () => {}
       let running = false

@@ -222,6 +222,7 @@ export type Interview = {
   endsAt: string
   interviewerIds: string[]
   calendarEventId: string
+  meetingUrl: string | null
   status: 'scheduled' | 'cancelled'
 }
 

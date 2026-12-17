@@ -827,7 +827,7 @@
 
 .rc-application {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 400px);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 440px);
   align-items: start;
   gap: 24px;
 }
@@ -965,6 +965,23 @@
   padding: 14px;
   border-radius: var(--r-card);
   background: var(--canvas);
+}
+
+.rc-evidence > .e-tabs {
+  gap: 2px;
+  scrollbar-width: none;
+}
+
+.rc-evidence > .e-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.rc-evidence.is-clipped > .e-tabs {
+  mask-image: linear-gradient(to right, #000 calc(100% - 32px), transparent);
+}
+
+.rc-evidence > .e-tabs button {
+  padding-inline: 8px;
 }
 
 .rc-card {
@@ -5447,4 +5464,215 @@
 
 .rc-preview-by.is-human {
   color: var(--muted);
+}
+
+.rc-interview-summary {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: var(--r-card);
+  background: var(--ai-wash);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.rc-signals {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+}
+
+.rc-signal {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.rc-signal-text {
+  flex: 1;
+  min-width: 0;
+  line-height: 1.45;
+}
+
+.rc-signal-icon {
+  flex: none;
+  margin-top: 2px;
+  font-size: 14px;
+  color: var(--st-ok);
+}
+
+.rc-signal.concern .rc-signal-icon {
+  color: var(--st-risk);
+}
+
+.rc-signal.to_check .rc-signal-icon {
+  color: var(--st-warn-ink);
+}
+
+.rc-moment {
+  flex: none;
+  font: 500 11.5px / 1.6 var(--mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+
+.rc-moment-seek {
+  padding: 0 2px;
+  margin: 0 -2px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  cursor: pointer;
+}
+
+.rc-moment-seek:hover {
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.rc-interview-criterion {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.rc-interview-criterion dt {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--ink);
+}
+
+.rc-interview-criterion dd {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+  margin: 0;
+  font-size: 12.5px;
+  font-weight: 400;
+}
+
+.rc-verdict {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: var(--r-tag);
+  background: var(--canvas);
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+
+.rc-verdict-note {
+  flex: 1 1 160px;
+  min-width: 0;
+  color: var(--muted);
+}
+
+.rc-video {
+  display: block;
+  width: 100%;
+  max-height: 360px;
+  border-radius: var(--r-card);
+  background: #000;
+}
+
+.rc-interview-transcript-toggle::-webkit-details-marker {
+  display: none;
+}
+
+.rc-interview-caret {
+  flex: none;
+  font-size: 12px;
+  color: var(--muted);
+  transition: transform 120ms var(--ease);
+}
+
+.rc-interview-transcript[open] .rc-interview-caret {
+  transform: rotate(90deg);
+}
+
+.rc-interview-transcript-toggle {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: fit-content;
+  list-style: none;
+  font-size: 12.5px;
+  font-weight: 550;
+  color: var(--ink-2);
+  cursor: pointer;
+}
+
+.rc-interview-transcript-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 320px;
+  margin: 8px 0 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+.rc-interview-transcript-lines li {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr);
+  gap: 8px;
+  align-items: baseline;
+  margin: 0 -6px;
+  padding: 2px 6px;
+  border-radius: var(--r-tag);
+}
+
+.rc-interview-transcript-lines p {
+  margin: 0;
+}
+
+.rc-interview-speaker {
+  font-weight: 500;
+  color: var(--ink);
+}
+
+.rc-card-note {
+  margin: 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.rc-brief-interview {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: var(--r-card);
+  background: var(--ai-wash);
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--ink-2);
+  text-wrap: pretty;
+}
+
+.rc-brief-interview strong {
+  font-weight: 600;
+  color: var(--ink);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rc-interview-caret {
+    transition: none;
+  }
 }

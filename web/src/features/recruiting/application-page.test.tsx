@@ -14,6 +14,8 @@ import {
   evidenceTabLabel,
   evidenceTabs,
   httpsOnly,
+  interviewStatus,
+  lineAt,
   messageAuthor,
   type Outcome,
   writeFailure,
@@ -223,9 +225,82 @@ describe('application page', () => {
   })
 })
 
+describe('interviews tab', () => {
+  const recorded = marina.evidence.interviews?.[0] as NonNullable<
+    Application['evidence']['interviews']
+  >[number]
+  const withInterview = (interview: typeof recorded) => ({
+    ...marina,
+    evidence: { ...marina.evidence, interviews: [interview] },
+  })
+
+  it('shows the AI reading of the recorded interview with the verdict of each must-have', () => {
+    const html = render(marina, { initialEvidence: 'interviews' })
+    expect(html).toContain('Conversa com Gente')
+    expect(html).toContain('Gravação de 41 min')
+    expect(html).toMatch(/<p class="rc-interview-summary"><svg class="e-ai-mark"/)
+    expect(html).toMatch(
+      /<span class="rc-verdict"><span class="e-dot ok" aria-hidden="true"><\/span>mostrou<\/span><span class="rc-verdict-note">Dois anos em loja/,
+    )
+    expect(html).toContain('<span class="e-dot warn" aria-hidden="true"></span>não ficou claro</span>')
+  })
+
+  it('lets who can open the transcript jump to the moment of a signal', () => {
+    const html = render(marina, { initialEvidence: 'interviews' })
+    expect(html).toContain('aria-label="Ver na gravação aos 5:12">5:12</button>')
+    expect(html).toMatch(
+      /<summary class="rc-interview-transcript-toggle"><svg[^>]*class="rc-interview-caret"/,
+    )
+    expect(html).not.toContain('Só o time de Gente e quem entrevistou')
+  })
+
+  it('keeps the moment as plain text and says why for who cannot open the recording', () => {
+    const html = render(withInterview({ ...recorded, transcript: false, video: false }), {
+      initialEvidence: 'interviews',
+    })
+    expect(html).toContain('<span class="rc-moment">5:12</span>')
+    expect(html).not.toContain('rc-moment-seek')
+    expect(html).not.toContain('rc-interview-transcript')
+    expect(html).toContain('Só o time de Gente e quem entrevistou abrem a gravação e a transcrição.')
+  })
+
+  it('puts the last interview summary in the brief as AI writing', () => {
+    expect(render()).toMatch(
+      /<p class="rc-brief-interview"><svg class="e-ai-mark"[\s\S]*?<strong>Da Conversa com Gente:<\/strong>/,
+    )
+  })
+
+  it('says where the recorder is before the reading exists', () => {
+    expect(interviewStatus({ ...recorded, recording: 'scheduled' })).toBe(
+      'O gravador entra na sala 2 minutos antes do horário.',
+    )
+    expect(
+      interviewStatus({
+        ...recorded,
+        recording: 'failed',
+        failure: 'Ninguém deixou o gravador entrar na sala.',
+      }),
+    ).toBe('Ninguém deixou o gravador entrar na sala.')
+    expect(interviewStatus({ ...recorded, summary: null, signals: [] })).toBe(
+      'A gravação não tem fala para a IA ler.',
+    )
+  })
+
+  it('finds the transcript line said at a moment', () => {
+    const lines = [
+      { speaker: 'Joana', text: 'Oi', atSeconds: 0 },
+      { speaker: 'Marina', text: 'Olá', atSeconds: 30 },
+      { speaker: 'Joana', text: 'Conta', atSeconds: 90 },
+    ]
+    expect(lineAt(lines, 45)).toBe(1)
+    expect(lineAt(lines, 90)).toBe(2)
+    expect(lineAt(lines, 0)).toBe(0)
+  })
+})
+
 describe('evidence tabs', () => {
   it('lists only the evidence there is, in stage order', () => {
-    expect(evidenceTabs(marina.evidence)).toEqual(['calls', 'assessment', 'messages', 'group'])
+    expect(evidenceTabs(marina.evidence)).toEqual(['calls', 'assessment', 'messages', 'group', 'interviews'])
     expect(evidenceTabs(igor.evidence)).toEqual([])
     expect(evidenceTabs({ ...igor.evidence, messages: marina.evidence.messages })).toEqual(['messages'])
   })

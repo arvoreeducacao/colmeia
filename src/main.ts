@@ -38,6 +38,9 @@ import { createWhatsAppMessenger, loadWhatsAppConfig } from './recruiting/channe
 import { createEcsSandbox, loadSandboxConfig } from './recruiting/coding/sandbox.js'
 import { createRecruitingModule } from './recruiting/index.js'
 import { createChannelMessenger, createUnavailableCalendar } from './recruiting/ports.js'
+import { createMeetingRecorder, loadRecorderConfig } from './recruiting/recorder/client.js'
+import { createS3Client, createS3RecordingObjects } from './recruiting/recorder/objects.js'
+import { createElevenLabsTranscriber } from './recruiting/recorder/transcriber.js'
 import { createVoiceClient, loadVoiceConfig } from './recruiting/trials/voice.js'
 import { createReviewsModule } from './reviews/index.js'
 import { createKeyProvider, loadKeyConfig } from './security/keys.js'
@@ -93,6 +96,7 @@ if (!boardConfig)
 const calendar = calendarConfig
   ? createGoogleCalendar(calendarConfig, async (id) => (await core.getPerson(id))?.workEmail)
   : createUnavailableCalendar()
+const recorderConfig = calendarConfig ? loadRecorderConfig() : undefined
 const recruiting = createRecruitingModule({
   pool,
   core,
@@ -113,7 +117,18 @@ const recruiting = createRecruitingModule({
   whatsapp,
   mailbox,
   sourcing: config.sessionSecret ? { baseUrl: config.baseUrl, secret: config.sessionSecret } : null,
+  recorder: recorderConfig
+    ? {
+        client: createMeetingRecorder(recorderConfig),
+        objects: createS3RecordingObjects(recorderConfig.bucket, createS3Client(recorderConfig.region)),
+        transcriber: process.env.ELEVENLABS_API_KEY
+          ? createElevenLabsTranscriber(process.env.ELEVENLABS_API_KEY)
+          : null,
+        guestEmail: recorderConfig.accountEmail,
+      }
+    : null,
 })
+if (recorderConfig) backgroundLoops.push(() => recruiting.startRecorder())
 if (gatewayConfig) {
   backgroundLoops.push(() => recruiting.startSourcing())
   backgroundLoops.push(() => recruiting.startScreening())
@@ -128,6 +143,7 @@ for (const [name, configured] of Object.entries({
   calendar: calendarConfig,
   voice,
   coding: sandbox,
+  'interview recorder': recorderConfig,
 })) {
   if (!configured) console.warn(`recruiting ${name} channel is not configured`)
 }

@@ -77,8 +77,13 @@ import {
   scenariosListSchema,
   type TrialCalls,
   type TrialKind,
+  type TranscriptLine,
+  interviewTranscriptSchema,
   trialCallsSchema,
 } from './schemas.js'
+
+export const interviewRecordingPath = (interviewId: string) =>
+  `/api/recruiting/interviews/${encodeURIComponent(interviewId)}/recording`
 
 export type IntakeAnswer = { questionId: string; answer: string }
 
@@ -113,6 +118,7 @@ export type RecruitingClient = {
   askAgent(openingId: string, text: string): Promise<OpeningRequest | null>
   retryRequest(openingId: string, requestId: string): Promise<OpeningRequest | null>
   getApplication(applicationId: string): Promise<Application>
+  getInterviewTranscript(interviewId: string): Promise<TranscriptLine[]>
   askAboutApplication(applicationId: string, text: string): Promise<void>
   approveForOffer(applicationId: string): Promise<void>
   rejectWithFeedback(applicationId: string): Promise<void>
@@ -266,6 +272,8 @@ export function createHttpRecruitingClient(
       (await write(`/openings/${id(openingId)}/requests/${id(requestId)}/retry`, askedSchema)).request ??
       null,
     getApplication: (applicationId) => read(`/applications/${id(applicationId)}`, applicationSchema),
+    getInterviewTranscript: async (interviewId) =>
+      (await read(`/interviews/${id(interviewId)}/transcript`, interviewTranscriptSchema)).lines,
     askAboutApplication: (applicationId, text) =>
       send(`/applications/${id(applicationId)}/requests`, { text }),
     approveForOffer: (applicationId) => send(`/applications/${id(applicationId)}/approve-for-offer`),

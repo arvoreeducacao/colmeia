@@ -26,6 +26,13 @@ const conversationOutputSchema = z.object({
 })
 
 const interviewMinutes: Record<string, number> = { people_interview: 60, leader_interview: 45 }
+
+export const recordingNotice =
+  'Esta conversa será gravada e transcrita para apoiar a avaliação da sua candidatura. Só o time de Gente e quem participa da entrevista têm acesso à gravação, que fica guardada com criptografia e é apagada junto com o histórico da sua candidatura. Se preferir que a conversa não seja gravada, avise no começo da entrevista ou responda a este convite.'
+
+export function inviteDescription(stageName: string, openingTitle: string, recorded: boolean): string {
+  return [`Etapa ${stageName} da vaga ${openingTitle}.`, ...(recorded ? [recordingNotice] : [])].join('\n\n')
+}
 const DAY = 24 * 60 * 60 * 1000
 const WHATSAPP_WINDOW = DAY
 
@@ -467,14 +474,18 @@ export class ConversationService {
       candidate.id,
       'email',
     )
-    const { eventId } = await calendar.createEvent({
+    const recording = this.ctx.deps.recording ?? null
+    const { eventId, meetingUrl } = await calendar.createEvent({
       title: `${stage.name} · ${opening.title} · ${candidate.name}`,
-      description: application.screening?.summary ?? opening.title,
+      description: inviteDescription(stage.name, opening.title, recording !== null),
       startsAt: slot.startsAt,
       endsAt: slot.endsAt,
       organizerPersonId: opening.requestedBy,
       attendeePersonIds: interviewers,
-      guestEmails: guestEmail ? [guestEmail] : [],
+      guestEmails: [
+        ...(guestEmail ? [guestEmail] : []),
+        ...(recording?.guestEmail ? [recording.guestEmail] : []),
+      ],
     })
     const interview = await store.addInterview({
       applicationId: application.id,
@@ -483,9 +494,13 @@ export class ConversationService {
       endsAt: slot.endsAt,
       interviewerIds: interviewers,
       calendarEventId: eventId,
+      meetingUrl,
     })
     const when = formatLocal(slot.startsAt, this.ctx.hours)
-    const body = `Oi, ${firstName(candidate.name)}! Marcamos a etapa ${stage.name} da vaga ${opening.title} para ${when}. O convite com o link chegou no seu e-mail. Se o horário não der, responda esta mensagem.`
+    const recorded = recording
+      ? ' A conversa será gravada para apoiar a avaliação; se preferir que não seja, é só avisar.'
+      : ''
+    const body = `Oi, ${firstName(candidate.name)}! Marcamos a etapa ${stage.name} da vaga ${opening.title} para ${when}. O convite com o link chegou no seu e-mail.${recorded} Se o horário não der, responda esta mensagem.`
     await this.deliver(
       { application, opening, candidate },
       await store.listMessages(agentReader('message_candidate'), application.id),

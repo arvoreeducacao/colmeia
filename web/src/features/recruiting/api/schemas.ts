@@ -277,6 +277,50 @@ export function trialOfStage(stageId: string): TrialKind | null {
 }
 
 export const stepStatuses = ['done', 'current', 'pending', 'failed'] as const
+
+export const interviewRecordingStatuses = [
+  'off',
+  'scheduled',
+  'waiting',
+  'recording',
+  'saving',
+  'done',
+  'failed',
+] as const
+
+const interviewSchema = z.object({
+  id: z.uuid(),
+  stage: z.string().min(1),
+  startsAt: z.iso.datetime(),
+  interviewers: z.array(z.string().min(1)),
+  recording: z.enum(interviewRecordingStatuses),
+  failure: z.string().min(1).nullable(),
+  durationSeconds: count.nullable(),
+  summary: z.string().min(1).nullable(),
+  signals: z.array(
+    z.object({
+      kind: z.enum(['strength', 'concern', 'to_check']),
+      text: z.string().min(1),
+      atSeconds: count.nullable(),
+    }),
+  ),
+  criteria: z.array(
+    z.object({
+      criterion: z.string().min(1),
+      evidence: z.enum(['shown', 'not_shown', 'unclear']),
+      note: z.string().min(1),
+      atSeconds: count.nullable(),
+    }),
+  ),
+  transcript: z.boolean(),
+  video: z.boolean(),
+})
+export type Interview = z.infer<typeof interviewSchema>
+
+export const interviewTranscriptSchema = z.object({
+  lines: z.array(z.object({ speaker: z.string().min(1), text: z.string().min(1), atSeconds: count })),
+})
+export type TranscriptLine = z.infer<typeof interviewTranscriptSchema>['lines'][number]
 export const codingTrialStatuses = ['invited', 'done', 'failed', 'expired'] as const
 export const maxPlannedChallenges = 10
 export const planMinutes = { min: 10, max: 600 } as const
@@ -327,6 +371,10 @@ export const applicationSchema = z.object({
       headline: z.string().min(1),
       facts: z.array(z.object({ label: z.string().min(1), value: z.string().min(1) })),
       questions: z.array(z.object({ text: z.string().min(1), why: z.string().min(1).nullable() })),
+      interview: z
+        .object({ stage: z.string().min(1), summary: z.string().min(1) })
+        .nullable()
+        .optional(),
     })
     .nullable(),
   evidence: z.object({
@@ -379,6 +427,7 @@ export const applicationSchema = z.object({
         notes: z.string().min(1).nullable(),
       })
       .nullable(),
+    interviews: z.array(interviewSchema).optional(),
   }),
   allowedActions: z.array(z.enum(['approve_for_offer', 'reject_with_feedback'])),
   codingTrial: codingTrialSchema.nullable().default(null),
