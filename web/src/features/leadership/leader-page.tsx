@@ -301,6 +301,65 @@ function Alerts({ summary }: { summary: LeaderSummary }) {
   )
 }
 
+const contactBones = ['first', 'second', 'third', 'fourth'] as const
+const meetingBones = ['first', 'second', 'third'] as const
+const feedbackBones = ['first', 'second'] as const
+
+export function LeaderLoading() {
+  return (
+    <div className="ld-loading" role="status" aria-live="polite" aria-busy="true">
+      <span className="e-visually-hidden">{t.loading}</span>
+      <div className="ld-loading-bones" aria-hidden="true">
+        <div className="ld-hero">
+          <i className="sk-bone ld-bone-avatar" />
+          <div className="ld-hero-who ld-bone-lines">
+            <i className="sk-bone ld-bone-name" />
+            <i className="sk-bone ld-bone-meta" />
+          </div>
+          <div className="ld-hero-chips">
+            <i className="sk-bone ld-bone-chip" />
+          </div>
+        </div>
+        <div className="ld-section">
+          <i className="sk-bone ld-bone-title" />
+          <ul className="ld-contacts">
+            {contactBones.map((bone) => (
+              <li key={bone} className="ld-contact">
+                <i className="sk-bone sk-round" />
+                <div className="ld-bone-lines">
+                  <i className="sk-bone ld-bone-short" />
+                  <i className="sk-bone ld-bone-shorter" />
+                </div>
+              </li>
+            ))}
+          </ul>
+        </div>
+        <div className="ld-section">
+          <i className="sk-bone ld-bone-title" />
+          <div className="ld-bone-table">
+            {meetingBones.map((bone) => (
+              <div key={bone} className="ld-bone-row">
+                <i className="sk-bone ld-bone-cell" />
+              </div>
+            ))}
+          </div>
+        </div>
+        <div className="ld-section">
+          <i className="sk-bone ld-bone-title" />
+          <ul className="ld-feedbacks">
+            {feedbackBones.map((bone) => (
+              <li key={bone} className="e-card ld-feedback ld-bone-lines">
+                <i className="sk-bone ld-bone-quote" />
+                <i className="sk-bone ld-bone-shorter" />
+              </li>
+            ))}
+          </ul>
+        </div>
+      </div>
+    </div>
+  )
+}
+
 export function LeaderBody({ view, self }: { view: LeaderView; self: boolean }) {
   return (
     <>
@@ -341,6 +400,8 @@ export function LeaderPage() {
       <div className="e-body ld-body">
         {forbidden ? (
           <EmptyState icon={WarningCircle} title={messages.forbidden.title} text={messages.forbidden.text} />
+        ) : resource.status === 'loading' ? (
+          <LeaderLoading />
         ) : (
           <ResourceView resource={resource} loading={t.loading} shape="person" error={messages.failure}>
             {(view) => <LeaderBody view={view} self={view.summary.leader.id === session.person.id} />}

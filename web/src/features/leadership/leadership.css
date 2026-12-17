@@ -976,3 +976,74 @@
 .ld-tbl tbody tr:hover td {
   background: var(--canvas);
 }
+
+.ld-loading-bones {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.ld-bone-lines {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.ld-hero .ld-bone-lines {
+  min-width: 240px;
+}
+
+.ld-bone-name {
+  width: min(220px, 60%);
+  height: 18px;
+}
+
+.ld-bone-meta {
+  width: min(280px, 80%);
+}
+
+.ld-bone-title {
+  width: 180px;
+  height: 12px;
+  margin-block: 4px;
+}
+
+.ld-bone-avatar {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+}
+
+.ld-bone-chip {
+  width: 96px;
+  height: 24px;
+  border-radius: var(--r-tag);
+}
+
+.ld-bone-short {
+  width: 70%;
+}
+
+.ld-bone-shorter {
+  width: 45%;
+}
+
+.ld-bone-quote {
+  width: 85%;
+}
+
+.ld-bone-table {
+  border-top: 1px solid var(--line);
+}
+
+.ld-bone-row {
+  padding: 14px 10px;
+  border-bottom: 1px solid var(--line);
+}
+
+.ld-bone-cell {
+  width: 100%;
+}
