@@ -32,6 +32,7 @@ import { createOffboardingModule } from './offboarding/index.js'
 import { offboardingSlack } from './offboarding/slack.js'
 import { createOrgModule } from './org/module.js'
 import { createPeopleImportRoutes, localDay } from './people-import/routes.js'
+import { createPoliciesModule } from './policies/index.js'
 import { createPromotionModule } from './promotion/index.js'
 import { promotionSlack } from './promotion/slack.js'
 import { createPulseModule } from './pulse/index.js'
@@ -303,6 +304,15 @@ const pulse = createPulseModule({
   baseUrl: config.baseUrl,
   timeZone: process.env.TIME_ZONE || undefined,
 })
+const policies = createPoliciesModule({
+  pool,
+  core,
+  gateway,
+  slack: slackConfig ? createSlackDirect(slackConfig.botToken) : null,
+  actions: new AgentActionLog(pool),
+  baseUrl: config.baseUrl,
+  timeZone: process.env.TIME_ZONE || undefined,
+})
 const insights = createInsightsModule({
   pool,
   core,
@@ -416,6 +426,7 @@ if (slackConfig) {
         offboardingDoor.handler,
         promotionDoor.handler,
         flowSlack.handler(),
+        ...policies.slackHandlers(),
       ],
       signInUrl: config.baseUrl,
     })
@@ -449,6 +460,7 @@ const app = createApp({
   pulse,
   listening,
   insights,
+  policies,
   agentWork: createAgentWorkApi({ source: new AgentActionLog(pool) }),
 })
 if (!config.sessionSecret || !googleEnabled(config.google))
