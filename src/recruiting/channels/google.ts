@@ -1,5 +1,5 @@
 import { createSign, randomUUID } from 'node:crypto'
-import type { BusyInterval, Calendar, CalendarEventInput } from '../ports.js'
+import type { BusyInterval, Calendar, CalendarEventInput, EventTime } from '../ports.js'
 
 export type ServiceAccountKey = { client_email: string; private_key: string }
 
@@ -22,6 +22,9 @@ const API = 'https://www.googleapis.com/calendar/v3'
 
 type MeetEvent = {
   id: string
+  status?: string
+  start?: { dateTime?: string }
+  end?: { dateTime?: string }
   hangoutLink?: string
   conferenceData?: { entryPoints?: { entryPointType?: string; uri?: string }[] }
 }
@@ -136,6 +139,20 @@ export function createGoogleCalendar(
       return meetLinkOf(
         await call<MeetEvent>(organizer, `/calendars/primary/events/${encodeURIComponent(eventId)}`),
       )
+    },
+    async eventTime(organizerPersonId, eventId): Promise<EventTime | null> {
+      const organizer = await emailOf(organizerPersonId)
+      if (!organizer) return null
+      const event = await call<MeetEvent>(
+        organizer,
+        `/calendars/primary/events/${encodeURIComponent(eventId)}`,
+      )
+      if (!event.start?.dateTime || !event.end?.dateTime) return null
+      return {
+        startsAt: new Date(event.start.dateTime).toISOString(),
+        endsAt: new Date(event.end.dateTime).toISOString(),
+        cancelled: event.status === 'cancelled',
+      }
     },
   }
 }

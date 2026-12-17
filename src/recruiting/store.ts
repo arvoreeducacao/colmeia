@@ -935,6 +935,33 @@ export class RecruitingStore {
     return { ...input, id, status: 'scheduled' }
   }
 
+  async upcomingInterviews(now: Date): Promise<(Interview & { organizerId: string })[]> {
+    const { rows } = await this.pool.query<{ id: string; application_id: string; requested_by: string }>(
+      `SELECT i.id, i.application_id, o.requested_by
+       FROM recruiting_interviews i
+       JOIN recruiting_applications a ON a.id = i.application_id
+       JOIN recruiting_openings o ON o.id = a.opening_id
+       WHERE i.status = 'scheduled' AND a.status = 'active' AND i.ends_at > $1
+       ORDER BY i.starts_at
+       LIMIT 100`,
+      [now],
+    )
+    const found: (Interview & { organizerId: string })[] = []
+    for (const row of rows) {
+      const interview = (await this.listInterviews(row.application_id)).find((i) => i.id === row.id)
+      if (interview) found.push({ ...interview, organizerId: row.requested_by })
+    }
+    return found
+  }
+
+  async setInterviewTime(id: string, startsAt: string, endsAt: string): Promise<void> {
+    await this.pool.query('UPDATE recruiting_interviews SET starts_at = $2, ends_at = $3 WHERE id = $1', [
+      id,
+      startsAt,
+      endsAt,
+    ])
+  }
+
   async listInterviews(applicationId: string): Promise<Interview[]> {
     const { rows } = await this.pool.query<{
       id: string

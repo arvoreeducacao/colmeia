@@ -340,6 +340,23 @@ export function createRecruitingModule(deps: RecruitingModuleDeps) {
       timer.unref()
       return () => clearInterval(timer)
     },
+    startInterviewTimes(intervalMs = 60_000) {
+      let running = false
+      const tick = () => {
+        if (running) return
+        running = true
+        services.conversation
+          .syncInterviewTimes()
+          .catch(logFailure('interview times', 'sync'))
+          .finally(() => {
+            running = false
+          })
+      }
+      tick()
+      const timer = setInterval(tick, intervalMs)
+      timer.unref()
+      return () => clearInterval(timer)
+    },
     startSourcing(intervalMs = 5 * 60_000) {
       if (!sourcing) return () => {}
       let running = false

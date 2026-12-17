@@ -146,6 +146,7 @@ const recruiting = createRecruitingModule({
       : null,
 })
 if (recorderConfig) backgroundLoops.push(() => recruiting.startRecorder())
+if (calendarConfig) backgroundLoops.push(() => recruiting.startInterviewTimes())
 if (gatewayConfig) {
   backgroundLoops.push(() => recruiting.startSourcing())
   backgroundLoops.push(() => recruiting.startScreening())
