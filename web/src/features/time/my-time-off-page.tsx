@@ -9,7 +9,13 @@ import { ResourceView } from '../../ui/resource-view.js'
 import { type Board, cancelTimeOff, loadBoard, loadMine, type MyTimeOff } from './api.js'
 import { dayMonth, rangeLabel, todayIn } from './format.js'
 import { messages } from './messages.js'
-import { BoardPanel, PendingRequest } from './time-off-board.js'
+import {
+  BalancesDue,
+  BoardPanel,
+  type BoardView,
+  PendingRequest,
+  unscheduledBalances,
+} from './time-off-board.js'
 import { TimeOffDialog } from './time-off-form.js'
 import { useReloadable } from './use-reloadable.js'
 
@@ -89,11 +95,24 @@ export function MyRequests({ mine, onChanged }: { mine: MyTimeOff; onChanged: ()
 
 export function teamStatus(board: Board): string {
   const waiting = board.pending.filter((card) => card.canDecide).length
+  const due = unscheduledBalances(board).length
+  if (due > 0) {
+    if (waiting === 0 && board.pending.length === 0) return plural(due, t.dueOnly)
+    const requests = waiting > 0 ? plural(waiting, t.requests) : plural(board.pending.length, t.teamRequests)
+    return interpolate(t.requestsAndDue, { requests, due: plural(due, t.dueShort) })
+  }
   if (waiting > 0) return plural(waiting, t.waiting)
   return board.pending.length > 0 ? plural(board.pending.length, t.teamPending) : plural(0, t.waiting)
 }
 
 export function MyTeam({ board, today, onDecided }: { board: Board; today?: string; onDecided: () => void }) {
+  const [view, setView] = useState<BoardView>('calendar')
+  const waiting = board.pending.some((card) => card.canDecide)
+  const due = unscheduledBalances(board).length > 0
+  const showBalances = () => {
+    setView('balances')
+    globalThis.document?.getElementById('tm-board')?.scrollIntoView({ behavior: 'smooth' })
+  }
   return (
     <section className="tm-team" aria-labelledby="tm-team">
       <div className="tm-team-head">
@@ -102,14 +121,17 @@ export function MyTeam({ board, today, onDecided }: { board: Board; today?: stri
         </h2>
         <span className="e-muted">{teamStatus(board)}</span>
       </div>
-      {board.pending.length > 0 ? (
+      {board.pending.length > 0 || due ? (
         <div className="tm-decisions">
           {board.pending.map((card) => (
             <PendingRequest key={card.id} card={card} onDecided={onDecided} />
           ))}
+          <BalancesDue board={board} primary={!waiting} onShow={showBalances} />
         </div>
       ) : null}
-      <BoardPanel board={board} today={today} />
+      <div id="tm-board">
+        <BoardPanel board={board} today={today} view={view} onView={setView} />
+      </div>
     </section>
   )
 }

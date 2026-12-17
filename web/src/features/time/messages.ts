@@ -158,6 +158,17 @@ export const messages = {
     noBalances: 'Nenhum saldo vence nos próximos 90 dias.',
     balancesHelp: 'Férias não tiradas até o fim do período de concessão são pagas em dobro.',
     balancesHelpLabel: 'Como os saldos vencem',
+    due: {
+      title: {
+        zero: 'Ninguém com férias vencendo sem data',
+        one: '1 pessoa com férias vencendo sem data',
+        other: '{count} pessoas com férias vencendo sem data',
+      },
+      line: '{name}: {days} até {date}',
+      more: { zero: '', one: 'Mais 1 pessoa', other: 'Mais {count} pessoas' },
+      note: 'Férias não tiradas até o prazo são pagas em dobro.',
+      action: 'Ver saldos',
+    },
     noDate: 'ainda sem data',
     until: 'até {date}',
     remaining: { zero: '0 dias', one: '{count} dia', other: '{count} dias' },
@@ -191,6 +202,19 @@ export const messages = {
       one: '1 pedido do time',
       other: '{count} pedidos do time',
     },
+    requests: { zero: 'Nenhum pedido', one: '1 pedido', other: '{count} pedidos' },
+    teamRequests: {
+      zero: 'Nenhum pedido do time',
+      one: '1 pedido do time',
+      other: '{count} pedidos do time',
+    },
+    dueShort: { zero: 'nenhuma férias vencendo', one: '1 férias vencendo', other: '{count} férias vencendo' },
+    dueOnly: {
+      zero: 'Ninguém com férias vencendo',
+      one: '1 pessoa com férias vencendo',
+      other: '{count} pessoas com férias vencendo',
+    },
+    requestsAndDue: '{requests} e {due}',
   },
   form: {
     title: 'Pedir férias ou folga',
