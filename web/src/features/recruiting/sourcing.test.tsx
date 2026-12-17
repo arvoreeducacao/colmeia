@@ -1,0 +1,177 @@
+import { renderToStaticMarkup } from 'react-dom/server'
+import { MemoryRouter } from 'react-router'
+import { describe, expect, it, vi } from 'vitest'
+import { createHttpRecruitingClient } from './api/client.js'
+import { buildExampleData, exampleProspects } from './api/example-data.js'
+import { createMockRecruitingClient } from './api/mock.js'
+import { type OpeningDetail, type OpeningSetup, prospectSchema } from './api/schemas.js'
+import { AgentRail, canSearch, type SearchState } from './opening-page.js'
+import { fixedPart, OutreachReview, waitingOutreach } from './outreach-review.js'
+import { SetupView } from './setup-page.js'
+
+const now = new Date(2026, 11, 15, 15, 0)
+const data = buildExampleData(now)
+const opening = data.openings[0] as OpeningDetail
+const setup = data.setups[0] as OpeningSetup
+const prospects = exampleProspects('SDR Júnior (teste)')
+
+const jsonResponse = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
+
+const rail = (search: SearchState | null) =>
+  renderToStaticMarkup(
+    <MemoryRouter>
+      <AgentRail
+        opening={opening}
+        now={now}
+        onUndo={() => {}}
+        onRetry={() => {}}
+        onAsk={async () => {}}
+        search={search}
+      />
+    </MemoryRouter>,
+  )
+
+describe('sourcing in the opening rail', () => {
+  it('offers the search only to who can run it on an open opening', () => {
+    expect(rail({ status: 'idle' })).toContain('Buscar pessoas')
+    expect(rail(null)).not.toContain('Buscar pessoas')
+    const people = { person: { id: 'someone' }, roles: ['people_team'] }
+    const leader = { person: { id: opening.manager.id }, roles: ['employee'] }
+    const other = { person: { id: 'someone' }, roles: ['employee'] }
+    expect(canSearch(opening, people)).toBe(true)
+    expect(canSearch(opening, leader)).toBe(true)
+    expect(canSearch(opening, other)).toBe(false)
+    expect(canSearch({ ...opening, status: 'closed' }, people)).toBe(false)
+  })
+
+  it('puts the search first in the Now list with its time running, and gives the button back after', () => {
+    const working = rail({ status: 'working', startedAt: Date.now() })
+    expect(working).toContain('Procurando pessoas com o perfil da vaga')
+    expect(working).toContain('role="timer"')
+    expect(working).not.toContain('Buscar pessoas')
+    expect(working.indexOf('Procurando pessoas')).toBeLessThan(
+      working.indexOf('rc-rail-task-title', working.indexOf('Procurando pessoas')),
+    )
+    expect(rail({ status: 'idle' })).not.toContain('Procurando pessoas')
+    expect(rail({ status: 'failed' })).toContain('A busca não terminou')
+  })
+})
+
+describe('outreach review', () => {
+  const render = () =>
+    renderToStaticMarkup(
+      <OutreachReview
+        prospects={prospects}
+        busy={false}
+        onEdit={async () => prospects[0] as never}
+        onDiscard={() => {}}
+        onSend={() => {}}
+        onBack={() => {}}
+      />,
+    )
+
+  it('lists only people with an e-mail draft, each with where and why', () => {
+    expect(waitingOutreach(prospects).map((prospect) => prospect.name)).toEqual([
+      'Larissa Nogueira',
+      'Diego Fontes',
+      'Marina Prado',
+    ])
+    const html = render()
+    expect(html).toContain('Larissa Nogueira')
+    expect(html).toContain('palestra num encontro de vendas B2B')
+    expect(html).toContain('Faz prospecção para escolas')
+    expect(html).not.toContain('Caio Bezerra')
+    expect(html.match(/>Tirar</g)).toHaveLength(3)
+    expect(html).toContain('aria-label="Tirar Diego Fontes da lista"')
+  })
+
+  it('opens the first draft to edit and keeps the fixed part apart', () => {
+    const html = render()
+    expect(html).toContain('Assunto')
+    expect(html).toContain('Primeiro parágrafo')
+    expect(html).toContain('Vi sua fala sobre prospecção para escolas')
+    expect(html).toContain('a inscrição leva uns 15 minutos')
+    expect(html).toContain('aria-pressed="true"')
+    expect(html).toContain('aria-label="Mandar para 3"')
+    const email = prospects[0]?.email
+    if (!email) throw new Error('missing draft')
+    expect(fixedPart(email).startsWith('Se fizer sentido')).toBe(true)
+    expect(fixedPart({ ...email, opening: 'texto que não está no corpo' })).toBe('')
+  })
+})
+
+describe('listing switch', () => {
+  const render = (listed: boolean, onListing?: (listed: boolean) => void) =>
+    renderToStaticMarkup(
+      <MemoryRouter>
+        <SetupView
+          setup={{ ...setup, listed }}
+          onPassRule={() => {}}
+          onTest={() => {}}
+          onPublish={() => {}}
+          onListing={onListing}
+        />
+      </MemoryRouter>,
+    )
+
+  it('shows the careers page switch to the people team, with the hint when hidden', () => {
+    expect(render(true)).not.toContain('Na página de carreiras')
+    const listed = render(true, () => {})
+    expect(listed).toContain('Na página de carreiras')
+    expect(listed).toContain('Não aparece')
+    expect(listed).not.toContain('Só quem a IA abordar')
+    expect(render(false, () => {})).toContain('Só quem a IA abordar recebe o link da vaga.')
+  })
+})
+
+describe('sourcing client', () => {
+  it('calls the prospect routes and validates what comes back', async () => {
+    const card = prospectSchema.parse(prospects[0])
+    const answers = [
+      { prospects: [card] },
+      { found: 1, prospects: [card] },
+      { ok: true },
+      { prospect: card },
+      { approved: 1 },
+      { ...setup, listed: false },
+    ]
+    const fetchFn = vi.fn(async () => jsonResponse(answers.shift()))
+    const client = createHttpRecruitingClient(fetchFn, '/base')
+    expect(await client.listProspects('o/1')).toHaveLength(1)
+    expect(await client.searchProspects('o/1')).toBe(1)
+    await client.discardProspect('p/1')
+    expect((await client.editOutreach('p/1', { subject: 'Oi', opening: 'Texto' })).id).toBe(card.id)
+    expect(await client.approveProspects('o/1', [card.id])).toBe(1)
+    expect((await client.setListing('o/1', false)).listed).toBe(false)
+    const calls = fetchFn.mock.calls as unknown as [string, RequestInit][]
+    expect(calls.map(([path, init]) => `${init.method ?? 'GET'} ${path}`)).toEqual([
+      'GET /base/openings/o%2F1/prospects',
+      'POST /base/openings/o%2F1/prospects/search',
+      'POST /base/prospects/p%2F1/discard',
+      'PUT /base/prospects/p%2F1/outreach',
+      'POST /base/openings/o%2F1/prospects/approve',
+      'PUT /base/openings/o%2F1/setup/listing',
+    ])
+    expect(JSON.parse(String(calls[4]?.[1].body))).toEqual({ prospectIds: [card.id] })
+  })
+
+  it('makes the mock search raise an outreach decision that follows removals and the send', async () => {
+    const client = createMockRecruitingClient({ now: () => now })
+    const id = opening.id
+    expect(await client.searchProspects(id)).toBe(3)
+    expect(await client.searchProspects(id)).toBe(0)
+    const decision = (await client.getOpening(id)).decisions[0]
+    expect(decision?.title).toBe('Abordar 3 pessoas que a IA achou')
+    expect(decision?.preview?.kind).toBe('outreach')
+    const [first, second] = waitingOutreach(await client.listProspects(id))
+    if (!first || !second) throw new Error('missing prospects')
+    await client.discardProspect(first.id)
+    expect((await client.getOpening(id)).decisions[0]?.title).toBe('Abordar 2 pessoas que a IA achou')
+    const edited = await client.editOutreach(second.id, { subject: 'Nova vaga', opening: 'Oi, Diego.' })
+    expect(edited.email?.body.startsWith('Oi, Diego.')).toBe(true)
+    expect(await client.approveProspects(id, [second.id])).toBe(1)
+    expect((await client.getOpening(id)).decisions[0]?.title).toBe('Abordar 1 pessoa que a IA achou')
+    expect((await client.setListing(id, false)).listed).toBe(false)
+  })
+})

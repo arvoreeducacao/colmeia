@@ -31,6 +31,9 @@ import { ScreeningService } from './screening.js'
 import type { RecruitingServices } from './services.js'
 import { OpeningSetupService } from './setup.js'
 import { createOpeningSlackHandler } from './slack.js'
+import { createOptOutRoutes, createSourcingRoutes } from './sourcing/api.js'
+import { type SourcingConfig, SourcingService } from './sourcing/service.js'
+import { ProspectStore } from './sourcing/store.js'
 import { RecruitingStore } from './store.js'
 import { createTrialHookRoutes, createTrialPeopleRoutes, createTrialPublicRoutes } from './trials/api.js'
 import { CallsService } from './trials/calls.js'
@@ -52,6 +55,7 @@ export type RecruitingModuleDeps = {
   screenOnApply?: boolean
   whatsapp?: WhatsAppConfig
   mailbox?: MailboxConfig
+  sourcing?: SourcingConfig | null
   fetch?: typeof fetch
 }
 
@@ -126,15 +130,22 @@ export function createRecruitingModule(deps: RecruitingModuleDeps) {
     funnel,
     deps.trials ?? calls.provider(coding.provider(unavailableTrials)),
   )
+  const prospects = new ProspectStore(deps.pool, deps.vault)
+  const sourcing = deps.sourcing ? new SourcingService(context, prospects, deps.sourcing, mailboxes) : null
   const services: RecruitingServices = {
     context,
     openings: new OpeningsService(context),
-    screening: new ScreeningService(context, { onPassed: (loaded) => conversation.start(loaded) }),
+    screening: new ScreeningService(context, {
+      onPassed: (loaded) => conversation.start(loaded),
+      onApplied: async (openingId, email, applicationId) => {
+        await sourcing?.claim(openingId, email, applicationId)
+      },
+    }),
     funnel,
     conversation,
     requests: new OpeningRequests(context),
   }
-  const views = new RecruitingViews(services, store, deps.core)
+  const views = new RecruitingViews(services, store, deps.core, prospects, sourcing)
   const assessments = new AssessmentsService(context)
   let screening: Promise<number> | null = null
   const screenSoon = () => {
@@ -163,6 +174,7 @@ export function createRecruitingModule(deps: RecruitingModuleDeps) {
       assessments,
       inclusion: new InclusionService(context),
     })
+      .route('/', sourcing ? createSourcingRoutes({ ctx: context, sourcing, prospects }) : new Hono())
       .route('/mailbox', mailboxes?.routes() ?? unavailableMailboxRoutes())
       .route('/sales-call', createTrialPeopleRoutes(calls, trialStore))
       .route('/coding', createCodingPeopleRoutes(coding, codingStore)),
@@ -172,6 +184,7 @@ export function createRecruitingModule(deps: RecruitingModuleDeps) {
       onApplied: deps.screenOnApply === false ? undefined : screenSoon,
     })
       .route('/trials', createTrialPublicRoutes(calls))
+      .route('/opt-out', sourcing ? createOptOutRoutes(sourcing) : new Hono())
       .route('/coding', createCodingPublicRoutes(coding)),
     hookRoutes: new Hono()
       .route('/recruiting/voice', createTrialHookRoutes(calls))
@@ -252,6 +265,25 @@ export function createRecruitingModule(deps: RecruitingModuleDeps) {
           .catch(logFailure('trials', 'poll'))
           .finally(() => {
             checking = false
+          })
+      }
+      const timer = setInterval(tick, intervalMs)
+      timer.unref()
+      return () => clearInterval(timer)
+    },
+    sourcing,
+    prospects,
+    startSourcing(intervalMs = 5 * 60_000) {
+      if (!sourcing) return () => {}
+      let running = false
+      const tick = () => {
+        if (running) return
+        running = true
+        sourcing
+          .tick()
+          .catch(logFailure('sourcing', 'tick'))
+          .finally(() => {
+            running = false
           })
       }
       const timer = setInterval(tick, intervalMs)

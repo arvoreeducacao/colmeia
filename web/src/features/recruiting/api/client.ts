@@ -53,13 +53,19 @@ import {
   type OpeningSetup,
   type OpeningStatus,
   type OpeningsList,
+  type OutreachDraft,
   openingDetailSchema,
   openingDraftSchema,
   openingGuidanceSchema,
   openingSetupSchema,
   openingsListSchema,
   type PrepKit,
+  type Prospect,
   prepKitResultSchema,
+  prospectFoundSchema,
+  prospectsApprovedSchema,
+  prospectsSchema,
+  prospectUpdatedSchema,
   type RejectionsReview,
   type RequestedOpening,
   rejectionsReviewSchema,
@@ -118,6 +124,12 @@ export type RecruitingClient = {
   testOpeningSetup(openingId: string, sample: number): Promise<OpeningSetup>
   publishOpeningSetup(openingId: string): Promise<OpeningSetup>
   setFeedbackChannel(openingId: string, channel: FeedbackChannel): Promise<OpeningSetup>
+  setListing(openingId: string, listed: boolean): Promise<OpeningSetup>
+  listProspects(openingId: string): Promise<Prospect[]>
+  searchProspects(openingId: string): Promise<number>
+  discardProspect(prospectId: string): Promise<void>
+  editOutreach(prospectId: string, draft: OutreachDraft): Promise<Prospect>
+  approveProspects(openingId: string, prospectIds: string[]): Promise<number>
   getCompanyGuidance(): Promise<CompanyGuidance>
   setCompanyGuidance(body: string): Promise<CompanyGuidance>
   getOpeningGuidance(openingId: string): Promise<OpeningGuidance>
@@ -276,6 +288,20 @@ export function createHttpRecruitingClient(
     publishOpeningSetup: (openingId) => write(`${setupPath(openingId)}/publish`, openingSetupSchema),
     setFeedbackChannel: (openingId, channel) =>
       write(`${setupPath(openingId)}/feedback-channel`, openingSetupSchema, { channel }, 'PUT'),
+    setListing: (openingId, listed) =>
+      write(`${setupPath(openingId)}/listing`, openingSetupSchema, { listed }, 'PUT'),
+    listProspects: async (openingId) =>
+      (await read(`/openings/${id(openingId)}/prospects`, prospectsSchema)).prospects,
+    searchProspects: async (openingId) =>
+      (await write(`/openings/${id(openingId)}/prospects/search`, prospectFoundSchema)).prospects.filter(
+        (prospect) => prospect.hasEmail,
+      ).length,
+    discardProspect: (prospectId) => send(`/prospects/${id(prospectId)}/discard`),
+    editOutreach: async (prospectId, draft) =>
+      (await write(`/prospects/${id(prospectId)}/outreach`, prospectUpdatedSchema, draft, 'PUT')).prospect,
+    approveProspects: async (openingId, prospectIds) =>
+      (await write(`/openings/${id(openingId)}/prospects/approve`, prospectsApprovedSchema, { prospectIds }))
+        .approved,
     getCompanyGuidance: () => read('/guidance', companyGuidanceSchema),
     setCompanyGuidance: (body) => write('/guidance', companyGuidanceSchema, { body }, 'PUT'),
     getOpeningGuidance: (openingId) => read(`/openings/${id(openingId)}/guidance`, openingGuidanceSchema),

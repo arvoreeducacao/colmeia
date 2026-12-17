@@ -129,6 +129,7 @@ type OpeningRow = {
   flow_version: number
   headcount: number
   feedback_channel: FeedbackChannel
+  listed: boolean
   published_at: Date | null
   closed_at: Date | null
   created_at: Date
@@ -178,6 +179,7 @@ const openingFromRow = (row: OpeningRow): Opening => ({
   flowVersion: row.flow_version,
   headcount: row.headcount,
   feedbackChannel: row.feedback_channel,
+  listed: row.listed,
   publishedAt: iso(row.published_at),
   closedAt: iso(row.closed_at),
   createdAt: row.created_at.toISOString(),
@@ -986,6 +988,13 @@ export class RecruitingStore {
       'UPDATE recruiting_openings SET feedback_channel = $2, updated_at = now() WHERE id = $1',
       [openingId, channel],
     )
+  }
+
+  async setListed(openingId: string, listed: boolean): Promise<void> {
+    await this.pool.query('UPDATE recruiting_openings SET listed = $2, updated_at = now() WHERE id = $1', [
+      openingId,
+      listed,
+    ])
   }
 
   async publishSetup(openingId: string, stages: Stage[]): Promise<void> {

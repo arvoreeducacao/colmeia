@@ -13,6 +13,7 @@ import type {
   OpeningRow,
   OpeningSetup,
   PersonRef,
+  Prospect,
   RejectionsReview,
   Scenario,
   TrialCalls,
@@ -248,6 +249,7 @@ export function buildExampleData(now: Date): ExampleData {
           body: 'Oi, Bruno. Obrigado por fazer a prova de IA para SDR Júnior. Desta vez você não segue no processo: a nota ficou em 5,8, e a vaga pede 7. O que mais pesou foi a resposta da pergunta 2, que repetiu o texto da IA sem adaptar ao cliente. Se quiser tentar outra vaga com a gente, seu cadastro fica guardado.',
           more: 13,
           channel: 'email',
+          kind: 'feedback',
         },
         options: [
           { id: 'send', label: 'Mandar as 14', primary: true },
@@ -334,6 +336,7 @@ export function buildExampleData(now: Date): ExampleData {
     template: 'SDR',
     draftChanges: 2,
     feedbackChannel: 'email',
+    listed: true,
     stages: [
       {
         id: 'screening',
@@ -850,4 +853,78 @@ export function buildExampleData(now: Date): ExampleData {
     },
     liveSessions,
   }
+}
+
+const exampleFinds = [
+  {
+    name: 'Larissa Nogueira',
+    city: 'Campinas',
+    headline: 'SDR em uma startup de software para escolas',
+    where: 'palestra num encontro de vendas B2B',
+    url: 'https://example.org/eventos/vendas-b2b',
+    why: 'Faz prospecção para escolas há um ano e fala de cadência e de qualificação de lead.',
+    opening:
+      'Oi, Larissa. Vi sua fala sobre prospecção para escolas e achei que você pode gostar desta vaga: a Árvore procura uma pessoa SDR para conversar com redes de ensino. A rotina tem cadência, qualificação e muita conversa com coordenação pedagógica, que é parecido com o que você contou.',
+  },
+  {
+    name: 'Diego Fontes',
+    city: 'São Paulo',
+    headline: 'Atendimento comercial em edtech',
+    where: 'portfólio pessoal',
+    url: 'https://example.org/diego-fontes',
+    why: 'Vem do atendimento comercial de uma edtech e já usa CRM no dia a dia.',
+    opening:
+      'Oi, Diego. Passei pelo seu portfólio e vi que você trabalha com atendimento comercial em educação. A Árvore abriu uma vaga de SDR para falar com escolas e redes, e seu caminho no atendimento conta muito aqui.',
+  },
+  {
+    name: 'Marina Prado',
+    city: 'Belo Horizonte',
+    headline: 'Pré-vendas em empresa de SaaS',
+    where: 'artigo num blog de vendas',
+    url: 'https://example.org/blog/pre-vendas',
+    why: 'Escreveu sobre primeiro contato com cliente e tem dois anos de pré-vendas.',
+    opening:
+      'Oi, Marina. Li seu texto sobre o primeiro contato com o cliente e lembrei de uma vaga que temos: SDR na Árvore, falando com escolas de todo o país. Seus dois anos de pré-vendas encaixam bem no que a vaga pede.',
+  },
+  {
+    name: 'Caio Bezerra',
+    city: 'Recife',
+    headline: 'Representante comercial de material didático',
+    where: 'perfil público numa rede profissional',
+    url: 'https://example.org/perfil/caio-bezerra',
+    why: 'Vende material didático para escolas, mas não publicou e-mail.',
+    opening: null,
+  },
+] as const
+
+export function exampleProspects(title: string): Prospect[] {
+  return exampleFinds.map(
+    (find, index): Prospect => ({
+      id: uuid(0x900 + index),
+      name: find.name,
+      city: find.city,
+      headline: find.headline,
+      profileUrl: find.url,
+      foundVia: 'web_search',
+      foundWhere: find.where,
+      why: find.why,
+      hasEmail: find.opening !== null,
+      status: 'found',
+      applicationId: null,
+      contactedAt: null,
+      repliedAt: null,
+      email: find.opening
+        ? {
+            subject: `Vaga de ${title.replace(/\s*\(.*\)$/, '')} na Árvore`,
+            opening: find.opening,
+            body: [
+              find.opening,
+              'Se fizer sentido, a inscrição leva uns 15 minutos: https://example.org/careers/sdr\nSe não for o momento, tudo bem, é só ignorar este e-mail.',
+              'Joana',
+              `Achei seu contato em ${find.where}. Para não receber mais mensagens nossas sobre vagas, abra o link no fim deste e-mail ou responda "sair".`,
+            ].join('\n\n'),
+          }
+        : null,
+    }),
+  )
 }

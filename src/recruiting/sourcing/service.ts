@@ -1,0 +1,528 @@
+import { createHmac, timingSafeEqual } from 'node:crypto'
+import { runAgentStep } from '../../agents/actions.js'
+import type { Viewer } from '../../core/types.js'
+import { isPeopleTeam } from '../../flows/policy.js'
+import {
+  AGENT,
+  agentReader,
+  firstName,
+  logFailure,
+  type RecruitingContext,
+  RecruitingError,
+} from '../context.js'
+import { ChannelUnavailableError } from '../ports.js'
+import type { Opening, OpeningDraft } from '../types.js'
+import {
+  outreachPrompt,
+  outreachSystem,
+  replyPrompt,
+  replySystem,
+  searchPrompt,
+  searchSystem,
+} from './prompts.js'
+import type { ProspectStore } from './store.js'
+import {
+  type FoundPerson,
+  type ManualProspect,
+  outreachOutputSchema,
+  type Prospect,
+  replyOutputSchema,
+  searchOutputSchema,
+} from './types.js'
+
+const DAY = 24 * 60 * 60 * 1000
+
+export type ThreadReader = {
+  thread(
+    externalId: string,
+  ): Promise<{ mailbox: string; messages: { id: string; from: string; text: string }[] }>
+}
+
+export type SourcingConfig = {
+  baseUrl: string
+  secret: string
+  dailyLimit?: number
+  searchLimit?: number
+  webSearches?: number
+  remindAfterDays?: number
+  keepDays?: number
+}
+
+type Outreach = { subject: string; opening: string }
+
+const OPT_OUT_WORDS = /^\s*(sair|parar|pare|remover|descadastrar|unsubscribe|stop)\b/i
+
+const isLinkedIn = (url: string | null) => {
+  if (!url) return false
+  try {
+    return /(^|\.)linkedin\.com$/i.test(new URL(url).hostname)
+  } catch {
+    return false
+  }
+}
+
+export class SourcingService {
+  private readonly dailyLimit: number
+  private readonly searchLimit: number
+  private readonly baseUrl: string
+
+  constructor(
+    private readonly ctx: RecruitingContext,
+    private readonly prospects: ProspectStore,
+    private readonly config: SourcingConfig,
+    private readonly mail?: ThreadReader,
+  ) {
+    this.dailyLimit = config.dailyLimit ?? 15
+    this.searchLimit = config.searchLimit ?? 10
+    this.baseUrl = config.baseUrl.replace(/\/$/, '')
+  }
+
+  private async requireOpenOpening(
+    viewer: Viewer,
+    openingId: string,
+  ): Promise<Opening & { draft: OpeningDraft }> {
+    const opening = await this.ctx.requireOpening(viewer, openingId)
+    if (opening.status !== 'open' || !opening.draft) {
+      throw new RecruitingError('invalid_state', 'the opening is not open')
+    }
+    return opening as Opening & { draft: OpeningDraft }
+  }
+
+  private requireLeadOrPeople(viewer: Viewer, opening: Opening): void {
+    if (!isPeopleTeam(viewer) && viewer.personId !== opening.hiringManagerId) {
+      throw new RecruitingError('forbidden', 'only the people team and the leader of the opening search')
+    }
+  }
+
+  applyUrl(opening: Opening): string {
+    return `${this.baseUrl}/careers/${encodeURIComponent(opening.slug ?? '')}`
+  }
+
+  optOutToken(prospectId: string): string {
+    const signature = createHmac('sha256', this.config.secret)
+      .update(`recruiting-opt-out:${prospectId}`)
+      .digest('base64url')
+      .slice(0, 32)
+    return `${prospectId}.${signature}`
+  }
+
+  optOutUrl(prospectId: string): string {
+    return `${this.baseUrl}/public/recruiting/opt-out/${this.optOutToken(prospectId)}`
+  }
+
+  private prospectOf(token: string): string | undefined {
+    const [id, signature] = token.split('.')
+    if (!id || !signature) return undefined
+    const expected = this.optOutToken(id).split('.')[1] as string
+    const given = Buffer.from(signature)
+    const wanted = Buffer.from(expected)
+    return given.length === wanted.length && timingSafeEqual(given, wanted) ? id : undefined
+  }
+
+  async search(viewer: Viewer, openingId: string): Promise<Prospect[]> {
+    const opening = await this.requireOpenOpening(viewer, openingId)
+    this.requireLeadOrPeople(viewer, opening)
+    return this.searchFor(opening)
+  }
+
+  private async searchFor(opening: Opening & { draft: OpeningDraft }): Promise<Prospect[]> {
+    const known = await this.prospects.list({ openingId: opening.id })
+    const skip = known.flatMap((prospect) => (prospect.profileUrl ? [prospect.profileUrl] : []))
+    const { gateway, actions } = this.ctx.deps
+    const output = await runAgentStep(gateway, actions, {
+      agent: AGENT,
+      action: 'source',
+      subjectRef: `opening:${opening.id}`,
+      recordedInput: { openingId: opening.id, skipped: skip.length },
+      recordedOutput: (result) => ({ found: result.people.length }),
+      call: {
+        feature: 'recruiting.sourcing_search',
+        system: searchSystem(),
+        prompt: searchPrompt({ draft: opening.draft, skip, limit: this.searchLimit }),
+        schema: searchOutputSchema,
+        effort: 'medium',
+        maxTokens: 12000,
+        webSearches: this.config.webSearches ?? 5,
+      },
+    })
+    const created: Prospect[] = []
+    for (const person of output.people.slice(0, this.searchLimit)) {
+      const prospect = await this.add(opening, person, 'web_search', null).catch((error) => {
+        logFailure('sourcing add', opening.id)(error)
+        return undefined
+      })
+      if (prospect) created.push(prospect)
+    }
+    return created
+  }
+
+  async addManual(viewer: Viewer, openingId: string, input: ManualProspect): Promise<Prospect> {
+    const opening = await this.requireOpenOpening(viewer, openingId)
+    this.requireLeadOrPeople(viewer, opening)
+    const prospect = await this.add(
+      opening,
+      {
+        name: input.name,
+        city: input.city,
+        headline: input.headline ?? input.foundWhere,
+        profileUrl: input.profileUrl ?? `${this.baseUrl}/openings/${opening.id}`,
+        foundWhere: input.foundWhere,
+        why: input.why,
+        publicEmail: input.email,
+      },
+      'manual',
+      viewer.personId,
+      input.profileUrl,
+    )
+    if (!prospect)
+      throw new RecruitingError('duplicate', 'this person was already found or asked not to be contacted')
+    return prospect
+  }
+
+  private async add(
+    opening: Opening & { draft: OpeningDraft },
+    person: FoundPerson,
+    foundVia: Prospect['foundVia'],
+    addedBy: string | null,
+    profileUrl: string | null = person.profileUrl,
+  ): Promise<Prospect | undefined> {
+    const email = isLinkedIn(profileUrl) && foundVia !== 'manual' ? null : person.publicEmail
+    const index = email ? this.prospects.emailIndex(email) : null
+    if (index) {
+      if ((await this.prospects.blockedAmong([index])).size > 0) return undefined
+      if (foundVia !== 'manual' && (await this.prospects.isCandidate(index))) return undefined
+    }
+    const known = await this.prospects.known(opening.id, profileUrl ? [profileUrl] : [], index ? [index] : [])
+    if (known.size > 0) return undefined
+    const outreach = await this.draft(opening, person)
+    return this.prospects.create({
+      openingId: opening.id,
+      name: person.name,
+      city: person.city,
+      headline: person.headline,
+      profileUrl,
+      foundVia,
+      foundWhere: person.foundWhere,
+      why: person.why,
+      email,
+      outreach: JSON.stringify(outreach),
+      addedBy,
+    })
+  }
+
+  private async draft(opening: Opening & { draft: OpeningDraft }, person: FoundPerson): Promise<Outreach> {
+    const { gateway, actions } = this.ctx.deps
+    return runAgentStep(gateway, actions, {
+      agent: AGENT,
+      action: 'outreach_draft',
+      subjectRef: `opening:${opening.id}`,
+      recordedInput: { openingId: opening.id },
+      recordedOutput: () => ({ drafted: true }),
+      call: {
+        feature: 'recruiting.sourcing_outreach',
+        system: outreachSystem(),
+        prompt: outreachPrompt({
+          draft: opening.draft,
+          sender: await this.ctx.nameOf(opening.requestedBy),
+          person,
+        }),
+        schema: outreachOutputSchema,
+        effort: 'low',
+      },
+    })
+  }
+
+  footer(prospect: Prospect): string {
+    return `Achei seu contato em ${prospect.foundWhere}. Para não receber mais mensagens nossas sobre vagas, abra ${this.optOutUrl(prospect.id)} ou responda "sair".`
+  }
+
+  async compose(
+    opening: Opening,
+    prospect: Prospect,
+    outreach: Outreach,
+  ): Promise<{ subject: string; body: string }> {
+    const sender = firstName(await this.ctx.nameOf(opening.requestedBy))
+    return {
+      subject: outreach.subject,
+      body: [
+        outreach.opening.trim(),
+        `Se fizer sentido, a inscrição leva uns 15 minutos: ${this.applyUrl(opening)}\nSe não for o momento, tudo bem, é só ignorar este e-mail.`,
+        sender,
+        this.footer(prospect),
+      ].join('\n\n'),
+    }
+  }
+
+  async previews(prospects: Prospect[], reader = agentReader('outreach_preview')) {
+    const texts = await this.prospects.readOutreach(
+      reader,
+      prospects.map((prospect) => prospect.id),
+    )
+    const result = new Map<string, Outreach>()
+    for (const [id, text] of texts) result.set(id, JSON.parse(text) as Outreach)
+    return result
+  }
+
+  async approve(viewer: Viewer, openingId: string, prospectIds?: string[]): Promise<number> {
+    this.ctx.requirePeopleTeam(viewer)
+    const opening = await this.requireOpenOpening(viewer, openingId)
+    const found = await this.prospects.list({ openingId: opening.id, statuses: ['found'] })
+    const chosen = prospectIds ? found.filter((prospect) => prospectIds.includes(prospect.id)) : found
+    if (chosen.length === 0) throw new RecruitingError('invalid_state', 'no person is waiting for approval')
+    for (const prospect of chosen) {
+      await this.prospects.update(prospect.id, { status: 'approved', approvedBy: viewer.personId })
+    }
+    await this.send(opening)
+    return chosen.length
+  }
+
+  async discard(viewer: Viewer, prospectId: string): Promise<void> {
+    const prospect = await this.prospects.get(prospectId)
+    if (!prospect) throw new RecruitingError('not_found', 'person not found')
+    const opening = await this.ctx.requireOpening(viewer, prospect.openingId)
+    this.requireLeadOrPeople(viewer, opening)
+    if (prospect.status !== 'found' && prospect.status !== 'approved') {
+      throw new RecruitingError('invalid_state', 'this person was already contacted')
+    }
+    await this.prospects.update(prospectId, { status: 'discarded' })
+    await this.prospects.forget(prospectId)
+  }
+
+  async editOutreach(viewer: Viewer, prospectId: string, outreach: Outreach): Promise<Prospect> {
+    this.ctx.requirePeopleTeam(viewer)
+    const prospect = await this.prospects.get(prospectId)
+    if (!prospect) throw new RecruitingError('not_found', 'person not found')
+    await this.ctx.requireOpening(viewer, prospect.openingId)
+    if (prospect.status !== 'found' && prospect.status !== 'approved') {
+      throw new RecruitingError('invalid_state', 'this person was already contacted')
+    }
+    await this.prospects.setOutreach(prospectId, JSON.stringify(outreach))
+    return prospect
+  }
+
+  async markContacted(viewer: Viewer, prospectId: string): Promise<Prospect> {
+    this.ctx.requirePeopleTeam(viewer)
+    const prospect = await this.prospects.get(prospectId)
+    if (!prospect) throw new RecruitingError('not_found', 'person not found')
+    await this.ctx.requireOpening(viewer, prospect.openingId)
+    if (prospect.status !== 'found' && prospect.status !== 'approved') {
+      throw new RecruitingError('invalid_state', 'this person was already contacted')
+    }
+    return this.prospects.update(prospectId, {
+      status: 'contacted',
+      approvedBy: viewer.personId,
+      contactedAt: this.ctx.now().toISOString(),
+      remindedAt: this.ctx.now().toISOString(),
+    })
+  }
+
+  private startOfDay(): Date {
+    const offset = this.ctx.hours.utcOffsetMinutes * 60_000
+    const local = new Date(this.ctx.now().getTime() + offset)
+    return new Date(Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate()) - offset)
+  }
+
+  private withinHours(): boolean {
+    const local = new Date(this.ctx.now().getTime() + this.ctx.hours.utcOffsetMinutes * 60_000)
+    const hour = local.getUTCHours()
+    const day = local.getUTCDay()
+    return day >= 1 && day <= 5 && hour >= this.ctx.hours.startHour && hour < this.ctx.hours.endHour
+  }
+
+  async send(opening: Opening): Promise<number> {
+    const approved = (await this.prospects.list({ openingId: opening.id, statuses: ['approved'] })).filter(
+      (prospect) => prospect.hasEmail,
+    )
+    const room = this.dailyLimit - (await this.prospects.contactedSince(opening.id, this.startOfDay()))
+    if (approved.length === 0 || room <= 0 || opening.status !== 'open') return 0
+    const reader = agentReader('outreach')
+    const outreach = await this.previews(approved.slice(0, room), reader)
+    let sent = 0
+    for (const prospect of approved.slice(0, room)) {
+      if (await this.prospects.isBlocked(prospect.id)) {
+        await this.prospects.remove([prospect.id])
+        continue
+      }
+      const to = await this.prospects.readEmail(reader, prospect)
+      const text = outreach.get(prospect.id)
+      if (!to || !text) continue
+      const message = await this.compose(opening, prospect, text)
+      try {
+        const { externalId } = await this.ctx.deps.messenger.send({
+          channel: 'email',
+          to,
+          subject: message.subject,
+          body: message.body,
+          senderId: opening.requestedBy,
+          headers: [
+            { name: 'List-Unsubscribe', value: `<${this.optOutUrl(prospect.id)}>` },
+            { name: 'List-Unsubscribe-Post', value: 'List-Unsubscribe=One-Click' },
+          ],
+        })
+        await this.prospects.update(prospect.id, {
+          status: 'contacted',
+          thread: externalId,
+          contactedAt: this.ctx.now().toISOString(),
+        })
+        sent++
+      } catch (error) {
+        if (error instanceof ChannelUnavailableError) break
+        logFailure('sourcing send', prospect.id)(error)
+      }
+    }
+    return sent
+  }
+
+  async optOut(token: string): Promise<boolean> {
+    const id = this.prospectOf(token)
+    if (!id) return false
+    const index = await this.prospects.emailIndexOf(id)
+    if (index) await this.prospects.block(index)
+    await this.prospects.remove([id])
+    return true
+  }
+
+  async claim(openingId: string, email: string, applicationId: string): Promise<void> {
+    const prospect = await this.prospects.claim(openingId, email, applicationId)
+    if (!prospect) return
+    await this.ctx.event(
+      applicationId,
+      null,
+      'sourced',
+      `Veio da busca ativa da IA: achada em ${prospect.foundWhere}`,
+      { prospectId: prospect.id },
+    )
+  }
+
+  async readReplies(): Promise<number> {
+    if (!this.mail) return 0
+    let read = 0
+    for (const prospect of await this.prospects.list({ statuses: ['contacted', 'interested'] })) {
+      if (!prospect.thread) continue
+      read += await this.readThread(prospect).catch((error) => {
+        logFailure('sourcing reply', prospect.id)(error)
+        return 0
+      })
+    }
+    return read
+  }
+
+  private async readThread(prospect: Prospect): Promise<number> {
+    const { mailbox, messages } = await (this.mail as ThreadReader).thread(prospect.thread as string)
+    const start = prospect.lastInboundId
+      ? messages.findIndex((message) => message.id === prospect.lastInboundId) + 1
+      : 0
+    const fresh = messages.slice(start)
+    const inbound = fresh.filter((message) => message.from !== mailbox)
+    const last = inbound.at(-1)
+    if (!last) return 0
+    const answeredByPerson = fresh.slice(fresh.indexOf(last) + 1).some((message) => message.from === mailbox)
+    await this.prospects.setReply(prospect.id, last.text)
+    await this.prospects.update(prospect.id, {
+      lastInboundId: last.id,
+      repliedAt: this.ctx.now().toISOString(),
+    })
+    if (OPT_OUT_WORDS.test(last.text)) {
+      await this.optOut(this.optOutToken(prospect.id))
+      return 1
+    }
+    const opening = await this.ctx.deps.store.getOpening(prospect.openingId)
+    if (!opening?.draft) return 1
+    const reader = agentReader('outreach_reply')
+    const outreach = (await this.previews([prospect], reader)).get(prospect.id)
+    const { gateway, actions } = this.ctx.deps
+    const output = await runAgentStep(gateway, actions, {
+      agent: AGENT,
+      action: 'outreach_reply',
+      subjectRef: `opening:${opening.id}`,
+      recordedInput: { prospectId: prospect.id },
+      recordedOutput: (result) => ({ intent: result.intent }),
+      call: {
+        feature: 'recruiting.sourcing_reply',
+        system: replySystem(),
+        prompt: replyPrompt({
+          draft: opening.draft,
+          outreach: outreach ? `${outreach.subject}\n\n${outreach.opening}` : '',
+          reply: inbound.map((message) => message.text).join('\n\n'),
+        }),
+        schema: replyOutputSchema,
+        effort: 'low',
+      },
+    })
+    if (output.intent === 'opt_out') {
+      await this.optOut(this.optOutToken(prospect.id))
+      return 1
+    }
+    const status =
+      output.intent === 'not_now'
+        ? 'declined'
+        : output.intent === 'interested'
+          ? 'interested'
+          : prospect.status
+    await this.prospects.update(prospect.id, { status })
+    if (answeredByPerson || opening.status !== 'open') return 1
+    const to = await this.prospects.readEmail(reader, prospect)
+    if (!to) return 1
+    const link = output.intent === 'not_now' ? '' : `\n\n${this.applyUrl(opening)}`
+    await this.ctx.deps.messenger.send({
+      channel: 'email',
+      to,
+      subject: outreach ? `Re: ${outreach.subject}` : `Re: ${opening.title}`,
+      body: `${output.answer}${link}\n\n${firstName(await this.ctx.nameOf(opening.requestedBy))}`,
+      senderId: opening.requestedBy,
+      thread: prospect.thread,
+    })
+    return 1
+  }
+
+  async remind(): Promise<number> {
+    const now = this.ctx.now().getTime()
+    const wait = (this.config.remindAfterDays ?? 7) * DAY
+    let reminded = 0
+    for (const prospect of await this.prospects.list({ statuses: ['contacted'] })) {
+      if (prospect.repliedAt || !prospect.contactedAt) continue
+      if (prospect.remindedAt) {
+        if (now - Date.parse(prospect.remindedAt) > wait) {
+          await this.prospects.update(prospect.id, { status: 'no_reply' })
+        }
+        continue
+      }
+      if (now - Date.parse(prospect.contactedAt) <= wait || !prospect.thread) continue
+      const opening = await this.ctx.deps.store.getOpening(prospect.openingId)
+      if (opening?.status !== 'open') continue
+      const to = await this.prospects.readEmail(agentReader('outreach_reminder'), prospect)
+      if (!to) continue
+      await this.ctx.deps.messenger.send({
+        channel: 'email',
+        to,
+        subject: `Re: ${opening.title}`,
+        body: [
+          `Oi, ${firstName(prospect.name)}! Só voltando aqui sobre a vaga de ${opening.title}. Se quiser conversar, a inscrição está em ${this.applyUrl(opening)}. Se não for o momento, sem problema: não escrevo de novo.`,
+          firstName(await this.ctx.nameOf(opening.requestedBy)),
+          this.footer(prospect),
+        ].join('\n\n'),
+        senderId: opening.requestedBy,
+        thread: prospect.thread,
+      })
+      await this.prospects.update(prospect.id, { remindedAt: this.ctx.now().toISOString() })
+      reminded++
+    }
+    return reminded
+  }
+
+  async purge(): Promise<number> {
+    const keep = (this.config.keepDays ?? 90) * DAY
+    return this.prospects.remove(await this.prospects.stale(new Date(this.ctx.now().getTime() - keep)))
+  }
+
+  async tick(): Promise<void> {
+    if (this.withinHours()) {
+      for (const opening of await this.ctx.deps.store.listOpenings({ status: 'open' })) {
+        await this.send(opening).catch(logFailure('sourcing send', opening.id))
+      }
+      await this.remind().catch(logFailure('sourcing', 'remind'))
+    }
+    await this.readReplies().catch(logFailure('sourcing', 'replies'))
+    await this.purge().catch(logFailure('sourcing', 'purge'))
+  }
+}

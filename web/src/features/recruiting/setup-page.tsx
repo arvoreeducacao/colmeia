@@ -20,8 +20,10 @@ import { type ReactNode, useCallback, useEffect, useId, useRef, useState } from 
 import { Link, useParams } from 'react-router'
 import { ApiError } from '../../api/fetch-json.js'
 import { interpolate, plural } from '../../i18n/format.js'
+import { useSession } from '../../session/session-context.js'
 import { pageTitle } from '../../shell/page-header.js'
 import { Button, ButtonLink } from '../../ui/button.js'
+import { ChoiceGroup } from '../../ui/choice-group.js'
 import { EmptyState } from '../../ui/empty-state.js'
 import { RadioGroup } from '../../ui/radio-group.js'
 import { Select } from '../../ui/select.js'
@@ -419,6 +421,38 @@ function FeedbackChannelChoice({
   )
 }
 
+function ListingChoice({
+  listed,
+  busy,
+  onChange,
+}: {
+  listed: boolean
+  busy: boolean
+  onChange: (listed: boolean) => void
+}) {
+  const titleId = useId()
+  return (
+    <section className="rc-setup-section" aria-labelledby={titleId}>
+      <header className="rc-setup-head">
+        <h2 id={titleId}>{text.listing.title}</h2>
+      </header>
+      <ChoiceGroup
+        label={text.listing.title}
+        className="rc-listing-choice"
+        choices={[
+          { id: 'listed', label: text.listing.listed },
+          { id: 'unlisted', label: text.listing.unlisted },
+        ]}
+        value={listed ? 'listed' : 'unlisted'}
+        onChange={(value) => {
+          if (!busy) onChange(value === 'listed')
+        }}
+      />
+      {listed ? null : <p className="rc-setup-sub">{text.listing.unlistedHint}</p>}
+    </section>
+  )
+}
+
 function Profile({ profile }: { profile: OpeningSetup['profile'] }) {
   const titleId = useId()
   return (
@@ -519,7 +553,8 @@ function Changes({ changes }: { changes: OpeningSetup['changes'] }) {
   )
 }
 
-export type SetupOutcome = 'published' | 'tested' | 'trialAdded' | 'trialRemoved' | 'feedbackChannel'
+export type SetupOutcome =
+  'published' | 'tested' | 'trialAdded' | 'trialRemoved' | 'feedbackChannel' | 'listed' | 'unlisted'
 
 export function SetupView({
   setup,
@@ -536,6 +571,7 @@ export function SetupView({
   onAddTrial = () => {},
   onRemoveTrial = () => {},
   onFeedbackChannel = () => {},
+  onListing,
 }: {
   setup: OpeningSetup
   busy?: boolean
@@ -551,6 +587,7 @@ export function SetupView({
   onAddTrial?: (trial: NewTrial) => void
   onRemoveTrial?: (kind: TrialKind) => void
   onFeedbackChannel?: (channel: FeedbackChannel) => void
+  onListing?: (listed: boolean) => void
 }) {
   const [confirming, setConfirming] = useState(initialConfirming)
   const [adding, setAdding] = useState(initialAdding)
@@ -631,6 +668,7 @@ export function SetupView({
           />
           <Approvals approvals={setup.approvals} />
           <FeedbackChannelChoice channel={setup.feedbackChannel} busy={busy} onChange={onFeedbackChannel} />
+          {onListing ? <ListingChoice listed={setup.listed} busy={busy} onChange={onListing} /> : null}
           {guidance}
         </div>
         <aside className="rc-setup-side" aria-label={text.sideLabel}>
@@ -744,6 +782,7 @@ function NotFoundSetup() {
 export function SetupPage() {
   const { openingId = '' } = useParams()
   const { client } = useRecruiting()
+  const session = useSession()
   const load = useCallback(() => client.getOpeningSetup(openingId), [client, openingId])
   const { state, reload, replace } = useLoader(load)
   const [busy, setBusy] = useState(false)
@@ -804,6 +843,11 @@ export function SetupPage() {
       }
       onFeedbackChannel={(channel) =>
         run(() => client.setFeedbackChannel(openingId, channel), 'feedbackChannel')
+      }
+      onListing={
+        session.roles.some((role) => role === 'people_team' || role === 'admin')
+          ? (listed) => run(() => client.setListing(openingId, listed), listed ? 'listed' : 'unlisted')
+          : undefined
       }
     />
   )

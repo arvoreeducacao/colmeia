@@ -94,6 +94,7 @@ export const openingSchema = z.object({
   flowVersion: z.number().int(),
   headcount: z.number().int(),
   feedbackChannel: feedbackChannelSchema,
+  listed: z.boolean(),
   publishedAt: z.string().nullable(),
   closedAt: z.string().nullable(),
   createdAt: z.string(),

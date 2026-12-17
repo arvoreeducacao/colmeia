@@ -49,7 +49,7 @@ const errorStatus: Record<RecruitingError['code'], ContentfulStatusCode> = {
   unprocessable: 422,
 }
 
-function handleError(error: unknown) {
+export function handleError(error: unknown) {
   if (error instanceof RecruitingError)
     return { status: errorStatus[error.code], body: { error: error.code } }
   if (
@@ -112,6 +112,7 @@ const holdView = (application: Application) => ({
 const passRuleSchema = z.object({ rule: z.string().trim().min(1).max(200) })
 const setupTestSchema = z.object({ sample: z.number().int().min(1).max(200).default(40) })
 const feedbackChannelInputSchema = z.object({ channel: feedbackChannelSchema })
+const listingInputSchema = z.object({ listed: z.boolean() })
 const choiceSchema = z.object({ optionId: z.string().min(1).max(60) })
 const restoreSchema = z.object({ stage: z.string().min(1), reason: z.string().trim().min(3).max(2000) })
 const teachSchema = z.object({
@@ -332,6 +333,11 @@ export function createRecruitingApi({
   api.put('/openings/:id/setup/feedback-channel', async (c) => {
     const { channel } = feedbackChannelInputSchema.parse(await c.req.json())
     return c.json(await setup.setFeedbackChannel(viewerOf(c), c.req.param('id'), channel))
+  })
+
+  api.put('/openings/:id/setup/listing', async (c) => {
+    const { listed } = listingInputSchema.parse(await c.req.json())
+    return c.json(await setup.setListed(viewerOf(c), c.req.param('id'), listed))
   })
 
   api.post('/openings/:id/setup/publish', async (c) =>

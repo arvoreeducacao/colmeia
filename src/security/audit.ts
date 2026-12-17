@@ -3,7 +3,7 @@ import type { Pool } from '../db/pool.js'
 
 export type Reader = { personId: string; purpose: string } | { agent: string; purpose: string }
 
-export type SubjectKind = 'person' | 'candidate' | 'survey' | 'report'
+export type SubjectKind = 'person' | 'candidate' | 'survey' | 'report' | 'prospect'
 
 export type Subject = { kind: SubjectKind; id: string }
 

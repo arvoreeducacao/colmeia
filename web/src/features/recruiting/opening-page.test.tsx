@@ -152,6 +152,7 @@ describe('opening page', () => {
       body: 'Oi, Bruno. Desta vez você não segue.',
       more: 13,
       channel: 'email' as const,
+      kind: 'feedback' as const,
     }
     const html = renderToStaticMarkup(
       <FeedbackPreview

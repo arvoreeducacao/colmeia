@@ -3,7 +3,7 @@ import { deleteCookie, getCookie, setCookie } from 'hono/cookie'
 import type { AuthEnv } from '../auth/middleware.js'
 import { newNonce, sameNonce, signState, verifyState } from '../auth/state.js'
 import type { CoreStore } from '../core/store.js'
-import { createGmail, type Gmail, GmailAuthError } from './channels/gmail.js'
+import { createGmail, type Gmail, GmailAuthError, type ThreadMessage } from './channels/gmail.js'
 import type { TokenCipher } from './channels/token-cipher.js'
 import { type CandidateMessenger, ChannelUnavailableError } from './ports.js'
 import type { Mailbox, RecruitingStore } from './store.js'
@@ -103,6 +103,20 @@ export class Mailboxes {
         const sent = await this.guard(mailbox, () => this.gmailOf(mailbox).send(message, threadId))
         return { externalId: gmailId(mailbox.personId, sent.threadId, sent.id) }
       },
+    }
+  }
+
+  async thread(externalId: string): Promise<{ mailbox: string; messages: ThreadMessage[] }> {
+    const parsed = parseGmailId(externalId)
+    const mailbox = parsed ? await this.store.getMailbox(parsed.personId) : undefined
+    if (!parsed || !mailbox || mailbox.lastError) throw new ChannelUnavailableError('email')
+    const messages = await this.guard(mailbox, () => this.gmailOf(mailbox).thread(parsed.threadId))
+    return {
+      mailbox: mailbox.email,
+      messages: messages.map((message) => ({
+        ...message,
+        id: gmailId(parsed.personId, parsed.threadId, message.id),
+      })),
     }
   }
 
