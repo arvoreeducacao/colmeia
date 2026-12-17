@@ -4100,15 +4100,14 @@
   margin: 0;
 }
 
-.rc-bone-live-heading {
-  width: 160px;
-  height: 16px;
+.rc-live-loading {
+  display: flex;
+  align-items: center;
+  height: 1lh;
 }
 
-.rc-live-list .rc-bone-live-row {
-  height: 40px;
-  margin: 12px 14px;
-  border-radius: var(--r-control);
+.rc-bone-live-line {
+  width: min(280px, 70%);
 }
 
 .rc-bone-live-title {
@@ -4785,14 +4784,23 @@
 
 .rc-prep-actions {
   position: sticky;
-  bottom: 0;
+  bottom: -20px;
+  z-index: 2;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 12px;
-  padding: 12px 0;
+  padding: 12px 0 14px;
   border-top: 1px solid var(--line);
   background: var(--card);
+}
+
+@media (max-width: 900px) {
+  .rc-prep-actions {
+    bottom: 0;
+    margin-inline: -16px;
+    padding: 12px 16px calc(14px + env(safe-area-inset-bottom));
+  }
 }
 
 .rc-prep-actions p {

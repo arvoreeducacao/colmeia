@@ -15,7 +15,7 @@ import {
   liveSessionSchema,
 } from './api/schemas.js'
 import { ApplicationView } from './application-page.js'
-import { LiveNowList } from './challenges-page.js'
+import { LiveNowList, LiveNowLoading } from './challenges-page.js'
 import { CodingAttemptsView } from './coding-page.js'
 import { feature } from './feature.js'
 import {
@@ -313,6 +313,14 @@ describe('ways into the room', () => {
       </MemoryRouter>,
     )
     expect(empty).toContain('Ninguém está fazendo um desafio agora.')
+  })
+
+  it('loads the live list as its heading and one line, the shape of the empty list', () => {
+    const html = renderToStaticMarkup(<LiveNowLoading />)
+    expect(html).toContain('Ao vivo agora')
+    expect(html).toContain('role="status"')
+    expect(html.match(/sk-bone/g)).toHaveLength(1)
+    expect(html).not.toContain('rc-live-list')
   })
 
   it('puts an "Ao vivo" badge on the coding card of a live trial', () => {

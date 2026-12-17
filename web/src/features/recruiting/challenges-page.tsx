@@ -644,13 +644,13 @@ export function LiveNowList({ attempts, now }: { attempts: readonly LiveAttempt[
 }
 
 export function LiveNowLoading() {
+  const titleId = useId()
   return (
-    <section className="rc-live-now" role="status" aria-busy="true">
-      <span className="e-visually-hidden">{messages.loading}</span>
-      <i className="sk-bone rc-bone-live-heading" aria-hidden="true" />
-      <span className="rc-live-list" aria-hidden="true">
-        <i className="sk-bone rc-bone-live-row" />
-        <i className="sk-bone rc-bone-live-row" />
+    <section className="rc-live-now" aria-labelledby={titleId} aria-busy="true">
+      <LiveHeading titleId={titleId} attempts={null} />
+      <span className="rc-live-loading" role="status">
+        <span className="e-visually-hidden">{messages.loading}</span>
+        <i className="sk-bone rc-bone-live-line" aria-hidden="true" />
       </span>
     </section>
   )
