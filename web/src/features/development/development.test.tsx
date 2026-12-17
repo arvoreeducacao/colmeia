@@ -37,6 +37,10 @@ describe('development plan view', () => {
     expect(html).toContain('Mentoria sugerida')
     expect(html).toContain('Paula Rocha')
     expect(html).toContain('Reunião de resultado · 14/10')
+    expect(html).toContain('Escrita pela IA')
+    expect(html).toContain('dv-ai-field e-ai-draft"')
+    expect(html).toContain('Escolher outra pessoa')
+    expect(html).not.toMatch(/type="date"/)
   })
 
   it('lets the person mark actions without editing', () => {
@@ -46,6 +50,14 @@ describe('development plan view', () => {
     expect(html).not.toContain('Aprovar o PDI')
     expect(html).toContain('role="checkbox"')
     expect(html).not.toContain('Mentoria sugerida')
+    expect(html).not.toContain('Escrita pela IA')
+  })
+
+  it('speaks to the person on their own plan', () => {
+    const [plan] = exampleMine()
+    if (!plan) throw new Error('no example')
+    const html = render(<PlanView plan={plan} self onChanged={() => {}} />)
+    expect(html).toContain('A IA fala com você no Slack em')
   })
 
   it('sends back only the fields the API takes', () => {

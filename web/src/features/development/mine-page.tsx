@@ -20,6 +20,7 @@ function MinePlans({ plans }: { plans: Plan[] }) {
         <PlanView
           key={plan.id}
           plan={plan}
+          self
           onChanged={(next) =>
             setShown(shown.map((candidate) => (candidate.id === next.id ? next : candidate)))
           }

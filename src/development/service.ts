@@ -14,6 +14,7 @@ import { AGENT, draftPlan, type MentorCandidate } from './drafter.js'
 import {
   actionDoneInputSchema,
   addDays,
+  aiWrittenFields,
   CHECK_IN_DAYS,
   contentSchema,
   overdueActions,
@@ -269,6 +270,8 @@ export class DevelopmentService {
             })),
           }
         : null,
+      aiWritten:
+        plan.status === 'to_approve' && !self && content ? aiWrittenFields(draft?.written, content) : [],
       mentorSuggestion:
         draft?.mentor && !self ? { person: named(draft.mentor.personId), reason: draft.mentor.reason } : null,
       approvedBy: named(plan.approvedBy),

@@ -113,7 +113,7 @@ export function examplePlan(id: string): Plan {
         {
           key: 'goal_2',
           title: 'Conduzir a reunião de resultado do time',
-          why: 'O cargo pede que a pessoa leve a carteira para o time. A pessoa pediu para assumir a carteira de redes.',
+          why: 'O cargo pede levar a carteira para o time. Pediu para assumir a carteira de redes.',
           evidence: [{ label: 'Nota de Gente · 1/9', at: '2026-09-01' }],
           actions: [
             {
@@ -144,6 +144,16 @@ export function examplePlan(id: string): Plan {
         },
       ],
     },
+    aiWritten: toApprove
+      ? [
+          'goal_1.title',
+          'goal_1.why',
+          'action_1_1.title',
+          'action_1_2.title',
+          'goal_2.why',
+          'action_2_1.title',
+        ]
+      : [],
     mentorSuggestion: toApprove
       ? {
           person: brief('p-paula', 'Paula Rocha'),
@@ -159,5 +169,7 @@ export function examplePlan(id: string): Plan {
 }
 
 export function exampleMine(): Plan[] {
-  return [{ ...examplePlan('plan-igor'), canEdit: false, canClose: false, mentorSuggestion: null }]
+  return [
+    { ...examplePlan('plan-igor'), canEdit: false, canClose: false, mentorSuggestion: null, aiWritten: [] },
+  ]
 }

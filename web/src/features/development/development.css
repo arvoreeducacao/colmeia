@@ -191,7 +191,6 @@
 
 .dv-action.done .dv-action-title {
   color: var(--muted);
-  text-decoration: line-through;
 }
 
 .dv-action-detail {
@@ -246,11 +245,25 @@
   font-size: 13px;
 }
 
+.dv-mentor .dv-mentor-reason {
+  margin: 0 0 10px;
+  padding: 8px 10px;
+  border-radius: var(--r-control);
+  background: var(--ai-wash);
+  color: var(--ink-2);
+}
+
+.dv-mentor-pick {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
 .dv-mentor .dv-mentor-name {
   display: flex;
   align-items: center;
   gap: 8px;
-  margin-bottom: 4px;
+  margin-bottom: 10px;
   font-weight: 550;
 }
 
@@ -284,5 +297,56 @@
 
   .dv-action-edit {
     grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.dv-ai-tag-mark {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.dv-ai-field.e-ai-draft,
+.dv-ai-field.e-ai-draft.is-owned {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  padding: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+
+.dv-ai-field.e-ai-draft .e-input.e-ai-wash {
+  border-color: var(--ai-line);
+  transition:
+    background 0.6s var(--ease),
+    border-color 0.6s var(--ease);
+}
+
+.dv-ai-field.e-ai-draft.is-owned .e-input.e-ai-wash {
+  border-color: var(--line);
+  background: var(--card);
+}
+
+.dv-ai-caption {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--ai);
+  transition: opacity 0.6s var(--ease-out);
+}
+
+.dv-ai-field.is-owned .dv-ai-caption {
+  opacity: 0;
+  visibility: hidden;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dv-ai-caption,
+  .dv-ai-field.e-ai-draft .e-input.e-ai-wash {
+    transition: none;
   }
 }

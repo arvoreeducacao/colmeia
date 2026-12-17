@@ -57,6 +57,7 @@ export type PlanGoalView = z.infer<typeof goalSchema>
 
 export const planSchema = planSummarySchema.extend({
   content: z.object({ goals: z.array(goalSchema) }).nullable(),
+  aiWritten: z.array(z.string()),
   mentorSuggestion: z.object({ person: briefSchema.nullable(), reason: z.string() }).nullable(),
   approvedBy: briefSchema.nullable(),
   canEdit: z.boolean(),

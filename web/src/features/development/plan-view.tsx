@@ -1,14 +1,17 @@
 import { Trash } from '@phosphor-icons/react'
-import { useState } from 'react'
-import type { PlanContent } from '../../../../src/development/model.js'
+import { type ReactNode, useId, useState } from 'react'
+import { addDays, type PlanContent } from '../../../../src/development/model.js'
+import { useResource } from '../../api/use-resource.js'
 import { formatCalendarDate, interpolate } from '../../i18n/format.js'
-import { AiTag } from '../../ui/ai.js'
+import { AiMark, AiTag } from '../../ui/ai.js'
 import { Avatar } from '../../ui/avatar.js'
 import { Button } from '../../ui/button.js'
 import { Checkbox } from '../../ui/checkbox.js'
 import { DatePicker } from '../../ui/date-picker.js'
 import { Input, Textarea } from '../../ui/input.js'
+import { Select } from '../../ui/select.js'
 import { localToday } from '../people/format.js'
+import { loadPeople } from '../people/load.js'
 import {
   approvePlan,
   closePlan,
@@ -32,8 +35,45 @@ export function requestError(error: unknown): string {
 
 const shortMoment = (value: string) => formatCalendarDate(value.slice(0, 10))
 
+type AiState = 'fresh' | 'owned' | null
+
+type Person = { id: string; name: string }
+
+function AiField({
+  state,
+  children,
+}: {
+  state: AiState
+  children: (wash?: string, describedBy?: string) => ReactNode
+}) {
+  const id = useId()
+  if (state === null) return children()
+  const fresh = state === 'fresh'
+  return (
+    <div className={fresh ? 'dv-ai-field e-ai-draft' : 'dv-ai-field e-ai-draft is-owned'}>
+      {children('e-ai-wash', fresh ? `${id}-ai` : undefined)}
+      <span className="dv-ai-caption" id={`${id}-ai`} aria-hidden={fresh ? undefined : true}>
+        <AiMark />
+        {text.aiWrote}
+      </span>
+    </div>
+  )
+}
+
+function DraftTag({ children }: { children: ReactNode }) {
+  return (
+    <AiTag>
+      <span className="dv-ai-tag-mark">
+        <AiMark />
+        {children}
+      </span>
+    </AiTag>
+  )
+}
+
 function ActionRow({
   action,
+  aiTitle,
   editing,
   late,
   canMark,
@@ -43,6 +83,7 @@ function ActionRow({
   onRemove,
 }: {
   action: PlanActionView
+  aiTitle: AiState
   editing: boolean
   late: boolean
   canMark: boolean
@@ -69,12 +110,18 @@ function ActionRow({
       <div className="dv-action-body">
         {editing ? (
           <div className="dv-action-edit">
-            <Input
-              aria-label={text.actionTitle}
-              value={action.title}
-              maxLength={120}
-              onChange={(event) => onChange({ title: event.target.value })}
-            />
+            <AiField state={aiTitle}>
+              {(wash, describedBy) => (
+                <Input
+                  aria-label={text.actionTitle}
+                  aria-describedby={describedBy}
+                  className={wash}
+                  value={action.title}
+                  maxLength={120}
+                  onChange={(event) => onChange({ title: event.target.value })}
+                />
+              )}
+            </AiField>
             <DatePicker
               label={text.dueLabel}
               hideLabel
@@ -109,13 +156,66 @@ function ActionRow({
   )
 }
 
-export function PlanView({ plan, onChanged }: { plan: Plan; onChanged: (plan: Plan) => void }) {
+export function PlanView({
+  plan,
+  self = false,
+  onChanged,
+}: {
+  plan: Plan
+  self?: boolean
+  onChanged: (plan: Plan) => void
+}) {
   const today = localToday()
   const [content, setContent] = useState<PlanContent>(() => contentOf(plan))
   const [dirty, setDirty] = useState(false)
   const [busy, setBusy] = useState(false)
   const [saved, setSaved] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [owned, setOwned] = useState<ReadonlySet<string>>(() => new Set())
+  const [chosen, setChosen] = useState<Person | null>(null)
+  const aiWritten = new Set(plan.aiWritten)
+  const aiState = (field: string): AiState =>
+    aiWritten.has(field) ? (owned.has(field) ? 'owned' : 'fresh') : null
+  const own = (field: string) => {
+    if (aiWritten.has(field) && !owned.has(field)) setOwned(new Set([...owned, field]))
+  }
+
+  const chooseMentor = (person: Person) => {
+    setChosen(person)
+    const mentoring = content.goals.some((goal) => goal.actions.some((action) => action.kind === 'mentoring'))
+    const first = content.goals[0]
+    change({
+      goals: content.goals.map((goal) => {
+        if (mentoring) {
+          return {
+            ...goal,
+            actions: goal.actions.map((action) =>
+              action.kind === 'mentoring' ? { ...action, mentorId: person.id } : action,
+            ),
+          }
+        }
+        if (goal.key !== first?.key || goal.actions.length >= 4) return goal
+        const next =
+          Math.max(0, ...goal.actions.map((action) => Number(action.key.split('_').at(-1)) || 0)) + 1
+        return {
+          ...goal,
+          actions: [
+            ...goal.actions,
+            {
+              key: `action_${goal.key.split('_').at(-1)}_${next}`,
+              kind: 'mentoring' as const,
+              title: interpolate(text.mentoringTitle, { name: person.name }),
+              detail: '',
+              dueOn: addDays(today, 60),
+              trackId: null,
+              mentorId: person.id,
+              doneAt: null,
+            },
+          ],
+        }
+      }),
+    })
+  }
 
   const run = async (action: () => Promise<Plan>) => {
     setBusy(true)
@@ -160,7 +260,7 @@ export function PlanView({ plan, onChanged }: { plan: Plan; onChanged: (plan: Pl
       <div className="dv-plan">
         <PlanPerson plan={plan} />
         <p className="dv-drafting">
-          <AiTag>{text.draftedBy}</AiTag>
+          <DraftTag>{text.draftedBy}</DraftTag>
           {text.drafting}
         </p>
       </div>
@@ -175,7 +275,7 @@ export function PlanView({ plan, onChanged }: { plan: Plan; onChanged: (plan: Pl
         <PlanPerson plan={plan} />
         {plan.canApprove ? (
           <div className="dv-draft-note">
-            <AiTag>{text.draftedBy}</AiTag>
+            <DraftTag>{text.draftedBy}</DraftTag>
             <p>{text.draftHint}</p>
             <Button variant="primary" size="sm" disabled={busy} onClick={approve}>
               {text.approve}
@@ -198,20 +298,37 @@ export function PlanView({ plan, onChanged }: { plan: Plan; onChanged: (plan: Pl
                 <div className="dv-goal-body">
                   {editing ? (
                     <>
-                      <Input
-                        aria-label={interpolate(text.goalTitle, { number: goalIndex + 1 })}
-                        className="dv-goal-input"
-                        value={goal.title}
-                        maxLength={100}
-                        onChange={(event) => setGoal({ title: event.target.value })}
-                      />
-                      <Textarea
-                        aria-label={text.why}
-                        value={goal.why}
-                        maxLength={400}
-                        rows={2}
-                        onChange={(event) => setGoal({ why: event.target.value })}
-                      />
+                      <AiField state={aiState(`${goal.key}.title`)}>
+                        {(wash, describedBy) => (
+                          <Input
+                            aria-label={interpolate(text.goalTitle, { number: goalIndex + 1 })}
+                            aria-describedby={describedBy}
+                            className={wash ? `dv-goal-input ${wash}` : 'dv-goal-input'}
+                            value={goal.title}
+                            maxLength={100}
+                            onChange={(event) => {
+                              own(`${goal.key}.title`)
+                              setGoal({ title: event.target.value })
+                            }}
+                          />
+                        )}
+                      </AiField>
+                      <AiField state={aiState(`${goal.key}.why`)}>
+                        {(wash, describedBy) => (
+                          <Textarea
+                            aria-label={text.why}
+                            aria-describedby={describedBy}
+                            className={wash}
+                            value={goal.why}
+                            maxLength={400}
+                            rows={2}
+                            onChange={(event) => {
+                              own(`${goal.key}.why`)
+                              setGoal({ why: event.target.value })
+                            }}
+                          />
+                        )}
+                      </AiField>
                     </>
                   ) : (
                     <>
@@ -235,18 +352,24 @@ export function PlanView({ plan, onChanged }: { plan: Plan; onChanged: (plan: Pl
                       const merged: PlanActionView = {
                         ...action,
                         trackTitle: shown?.trackTitle ?? null,
-                        mentor: shown?.mentor ?? null,
+                        mentor:
+                          chosen && action.mentorId === chosen.id
+                            ? { ...chosen, preferredName: null }
+                            : (shown?.mentor ?? null),
                       }
-                      const setAction = (patch: { title?: string; dueOn?: string }) =>
+                      const setAction = (patch: { title?: string; dueOn?: string }) => {
+                        if (patch.title !== undefined) own(`${action.key}.title`)
                         setGoal({
                           actions: goal.actions.map((candidate) =>
                             candidate.key === action.key ? { ...candidate, ...patch } : candidate,
                           ),
                         })
+                      }
                       return (
                         <ActionRow
                           key={action.key}
                           action={merged}
+                          aiTitle={aiState(`${action.key}.title`)}
                           editing={editing}
                           late={!action.doneAt && action.dueOn < today}
                           canMark={plan.canMarkActions && !dirty}
@@ -284,7 +407,14 @@ export function PlanView({ plan, onChanged }: { plan: Plan; onChanged: (plan: Pl
         ) : null}
       </div>
       <aside className="dv-side">
-        <PlanSide plan={plan} busy={busy} onClose={() => run(() => closePlan(plan.id))} />
+        <PlanSide
+          plan={plan}
+          self={self}
+          busy={busy}
+          chosen={chosen}
+          onChoose={plan.canEdit ? chooseMentor : undefined}
+          onClose={() => run(() => closePlan(plan.id))}
+        />
       </aside>
     </div>
   )
@@ -308,7 +438,101 @@ function PlanPerson({ plan }: { plan: Plan }) {
   )
 }
 
-function PlanSide({ plan, busy, onClose }: { plan: Plan; busy: boolean; onClose: () => void }) {
+function MentorPicker({
+  plan,
+  onPick,
+  onCancel,
+}: {
+  plan: Plan
+  onPick: (person: Person) => void
+  onCancel: () => void
+}) {
+  const people = useResource(loadPeople)
+  const excluded = new Set([plan.person?.id, plan.leader?.id, plan.mentorSuggestion?.person?.id])
+  const rows =
+    people.status === 'ready'
+      ? people.data.rows.filter((row) => row.group === 'active' && !excluded.has(row.id))
+      : []
+  return (
+    <div className="dv-mentor-pick">
+      <Select
+        label={text.mentorPicker}
+        hideLabel
+        size="sm"
+        searchable
+        placeholder={text.mentorPickerPlaceholder}
+        disabled={people.status !== 'ready'}
+        options={rows.map((row) => ({ value: row.id, label: row.name }))}
+        onChange={(id) => {
+          const row = rows.find((candidate) => candidate.id === id)
+          if (row) onPick({ id: row.id, name: row.name })
+        }}
+      />
+      <Button variant="quiet" size="sm" onClick={onCancel}>
+        {text.cancelPick}
+      </Button>
+    </div>
+  )
+}
+
+function MentorCard({
+  plan,
+  chosen,
+  onChoose,
+}: {
+  plan: Plan
+  chosen: Person | null
+  onChoose?: (person: Person) => void
+}) {
+  const [picking, setPicking] = useState(false)
+  const suggestion = plan.mentorSuggestion
+  const shown = chosen ?? suggestion?.person ?? null
+  if (!shown) return null
+  return (
+    <section className="dv-mentor" aria-label={chosen ? text.mentorChosen : text.mentor}>
+      <h3 className="dv-side-h">
+        {chosen ? <span className="e-chip">{text.mentorChosen}</span> : <DraftTag>{text.mentor}</DraftTag>}
+      </h3>
+      <p className="dv-mentor-name">
+        <Avatar name={shown.name} size="sm" />
+        {shown.name}
+      </p>
+      {!chosen && suggestion ? <p className="dv-mentor-reason">{suggestion.reason}</p> : null}
+      {onChoose ? (
+        picking ? (
+          <MentorPicker
+            plan={plan}
+            onCancel={() => setPicking(false)}
+            onPick={(person) => {
+              setPicking(false)
+              onChoose(person)
+            }}
+          />
+        ) : (
+          <Button size="sm" onClick={() => setPicking(true)}>
+            {text.chooseMentor}
+          </Button>
+        )
+      ) : null}
+    </section>
+  )
+}
+
+function PlanSide({
+  plan,
+  self,
+  busy,
+  chosen,
+  onChoose,
+  onClose,
+}: {
+  plan: Plan
+  self: boolean
+  busy: boolean
+  chosen: Person | null
+  onChoose?: (person: Person) => void
+  onClose: () => void
+}) {
   const lines = [
     plan.actionsTotal
       ? interpolate(text.progress, { done: plan.actionsDone, total: plan.actionsTotal })
@@ -317,22 +541,13 @@ function PlanSide({ plan, busy, onClose }: { plan: Plan; busy: boolean; onClose:
       ? interpolate(text.approvedBy, { name: plan.approvedBy.name, date: shortMoment(plan.approvedAt) })
       : null,
     plan.lastCheckInAt ? interpolate(text.lastCheckIn, { date: shortMoment(plan.lastCheckInAt) }) : null,
-    plan.nextCheckInOn ? interpolate(text.checkIn, { date: formatCalendarDate(plan.nextCheckInOn) }) : null,
+    plan.nextCheckInOn
+      ? interpolate(self ? text.checkInSelf : text.checkIn, { date: formatCalendarDate(plan.nextCheckInOn) })
+      : null,
   ].filter((line): line is string => line !== null)
   return (
     <>
-      {plan.mentorSuggestion?.person ? (
-        <section className="dv-mentor" aria-label={text.mentor}>
-          <h3 className="dv-side-h">
-            <AiTag>{text.mentor}</AiTag>
-          </h3>
-          <p className="dv-mentor-name">
-            <Avatar name={plan.mentorSuggestion.person.name} size="sm" />
-            {plan.mentorSuggestion.person.name}
-          </p>
-          <p className="e-muted">{plan.mentorSuggestion.reason}</p>
-        </section>
-      ) : null}
+      <MentorCard plan={plan} chosen={chosen} onChoose={onChoose} />
       {lines.length > 0 ? (
         <ul className="dv-trail">
           {lines.map((line) => (

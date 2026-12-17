@@ -53,6 +53,23 @@ export type EvidenceRef = { label: string; at: string | null }
 export type PlanDraft = {
   goals: { key: string; evidence: EvidenceRef[] }[]
   mentor: { personId: string; reason: string } | null
+  written?: PlanContent
+}
+
+export function aiWrittenFields(written: PlanContent | undefined, current: PlanContent): string[] {
+  if (!written) return []
+  const original = new Map<string, string>()
+  for (const goal of written.goals) {
+    original.set(`${goal.key}.title`, goal.title)
+    original.set(`${goal.key}.why`, goal.why)
+    for (const action of goal.actions) original.set(`${action.key}.title`, action.title)
+  }
+  const fields: [string, string][] = current.goals.flatMap((goal) => [
+    [`${goal.key}.title`, goal.title] as [string, string],
+    [`${goal.key}.why`, goal.why] as [string, string],
+    ...goal.actions.map((action): [string, string] => [`${action.key}.title`, action.title]),
+  ])
+  return fields.filter(([key, value]) => original.get(key) === value).map(([key]) => key)
 }
 
 export const CHECK_IN_DAYS = 30
