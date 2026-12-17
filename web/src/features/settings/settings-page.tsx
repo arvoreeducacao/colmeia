@@ -185,7 +185,13 @@ function FlowTemplates() {
             </nav>
             <div className="sg-main">
               {selected ? (
-                <TemplateEditor key={selected} templateId={selected} actions={actions} onSaved={reload} />
+                <TemplateEditor
+                  key={selected}
+                  templateId={selected}
+                  actions={actions}
+                  onSaved={reload}
+                  focusDocument={selected === wanted ? params.get('document') : null}
+                />
               ) : (
                 <p className="e-muted">{messages.editor.pick}</p>
               )}

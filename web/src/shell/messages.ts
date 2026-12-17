@@ -43,6 +43,7 @@ export const messages = {
       office: 'Escritório e salas',
       access: 'Acessos',
       settings: 'Configurações',
+      my_integration: 'Minha integração',
       time_clock: 'Ponto e escritório',
       my_team: 'Meu time',
       team_reviews: 'Avaliações do meu time',

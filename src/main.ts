@@ -233,6 +233,7 @@ const handoff = {
   timeZone: process.env.TIME_ZONE || 'America/Sao_Paulo',
 }
 if (admission) flows.engine.addActions('admission', createHandoffActions(handoff, 'admission'))
+if (admission && handoff.direct) admission.journey.connectSlack(handoff.direct)
 flows.engine.addActions('offboarding', createHandoffActions(handoff, 'offboarding'))
 if (!handoff.itBoard)
   console.warn('IT_REQUEST_BOARD is not set: requests to IT stay as drafts for Gente to send')

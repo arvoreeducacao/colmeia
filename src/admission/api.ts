@@ -3,6 +3,7 @@ import type { ContentfulStatusCode } from 'hono/utils/http-status'
 import type { AuthEnv } from '../auth/middleware.js'
 import { FlowError } from '../flows/engine.js'
 import { MAX_FILE_BYTES } from './documents.js'
+import { JourneyError, type JourneyService } from './journey.js'
 import { renderLinkPage } from './page.js'
 import { AdmissionError, type AdmissionService } from './service.js'
 
@@ -14,16 +15,41 @@ const statusOf: Record<AdmissionError['code'], ContentfulStatusCode> = {
   closed: 410,
 }
 
-export function createAdmissionApi(service: AdmissionService): Hono<AuthEnv> {
+const flowStatus = {
+  not_found: 404,
+  forbidden: 403,
+  invalid_state: 409,
+  invalid_input: 422,
+} as const satisfies Record<string, ContentfulStatusCode>
+
+export function createAdmissionApi(service: AdmissionService, journey?: JourneyService): Hono<AuthEnv> {
   const api = new Hono<AuthEnv>()
   api.onError((error, c) => {
     if (error instanceof AdmissionError)
       return c.json({ error: error.code, message: error.message }, statusOf[error.code])
-    if (error instanceof FlowError && error.code === 'invalid_input') {
-      return c.json({ error: error.code, message: error.message }, 422)
+    if (error instanceof JourneyError)
+      return c.json({ error: error.code, message: error.message }, statusOf[error.code])
+    if (error instanceof FlowError && error.code in flowStatus) {
+      return c.json(
+        { error: error.code, message: error.message },
+        flowStatus[error.code as keyof typeof flowStatus],
+      )
     }
     throw error
   })
+  if (journey) {
+    api.get('/me/journey', async (c) => c.json(await journey.mine(c.get('viewer'))))
+    api.post('/me/checkins/:requestId/:key', async (c) => {
+      const body = await c.req.json().catch(() => null)
+      await journey.answer(c.get('viewer'), c.req.param('requestId'), c.req.param('key'), body, new Date())
+      return c.json({ ok: true })
+    })
+    api.post('/:requestId/journey/:key/approve', async (c) => {
+      const body = await c.req.json().catch(() => null)
+      await journey.approve(c.get('viewer'), c.req.param('requestId'), c.req.param('key'), body)
+      return c.json({ ok: true })
+    })
+  }
   api.get('/:requestId/record', async (c) =>
     c.json(await service.record(c.get('viewer'), c.req.param('requestId'))),
   )

@@ -87,8 +87,11 @@ function apiRoutes({
   api.use('*', requireViewer(sessions))
   api.get('/me', async (c) => {
     const viewer = c.get('viewer')
-    const person = await core.getPerson(viewer.personId)
-    return c.json({ person, roles: viewer.roles })
+    const [person, journey] = await Promise.all([
+      core.getPerson(viewer.personId),
+      admission ? admission.journey.onJourney(viewer.personId) : false,
+    ])
+    return c.json({ person, roles: viewer.roles, journey })
   })
   api.route('/profile', createProfileApi({ source: core }))
   if (recruiting) api.route('/recruiting', recruiting.routes)

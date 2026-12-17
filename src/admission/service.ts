@@ -492,13 +492,15 @@ export class AdmissionService {
     const { engine } = this.deps
     const request = await engine.requestOf(parsed.requestId)
     if (request?.kind !== 'admission') throw new AdmissionError('not_found', 'link not found')
-    const step = byAction(await engine.stepsOf(request.id), 'request_documents')
+    const steps = await engine.stepsOf(request.id)
+    const step = byAction(steps, 'request_documents')
     if (!step) throw new AdmissionError('not_found', 'link not found')
     const output = this.documentsOf(step)
     if (!linkMatches(this.deps.linkSecret, request.id, output.linkVersion, parsed.token)) {
       throw new AdmissionError('not_found', 'link not found')
     }
-    if (request.status !== 'running' || !request.personId)
+    const arrived = byAction(steps, 'complete_admission')?.status === 'done'
+    if (request.status !== 'running' || !request.personId || arrived)
       throw new AdmissionError('closed', 'admission closed')
     if (linkExpired(output, this.now())) throw new AdmissionError('closed', 'link expired')
     const person = await this.deps.core.getPerson(request.personId)

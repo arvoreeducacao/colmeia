@@ -132,6 +132,7 @@ export const messages = {
   documentsPanel: {
     title: 'O que a IA lê neste fluxo',
     empty: 'Este modelo não tem documentos para a IA.',
+    missing: 'Falta completar o trecho entre colchetes.',
   },
   suggestions: {
     from: 'Das correções',

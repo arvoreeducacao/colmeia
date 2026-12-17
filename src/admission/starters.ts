@@ -1,4 +1,5 @@
 import type { CollectedDocument, FlowDefinition, FlowStepDefinition } from '../flows/model.js'
+import { journeyDocuments, journeySteps } from './journey-starter.js'
 
 const step = (input: Partial<FlowStepDefinition> & Pick<FlowStepDefinition, 'key' | 'name' | 'day'>) => ({
   detail: null,
@@ -20,7 +21,7 @@ const definition = (collects: CollectedDocument[], payroll: boolean): FlowDefini
   anchor: 'start_date',
   planApprover: null,
   board: null,
-  documents: [],
+  documents: journeyDocuments,
   steps: [
     step({
       key: 'record',
@@ -209,6 +210,7 @@ const definition = (collects: CollectedDocument[], payroll: boolean): FlowDefini
       prepares: 'O pedido de entrega na primeira semana, e o lembrete no prazo',
       approval: 'people_team',
     }),
+    ...journeySteps,
   ],
 })
 
