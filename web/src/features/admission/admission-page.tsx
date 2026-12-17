@@ -5,6 +5,7 @@ import {
   ExclamationMark,
   HourglassMedium,
   Minus,
+  Warning,
 } from '@phosphor-icons/react'
 import { useId } from 'react'
 import { Link, useParams } from 'react-router'
@@ -24,6 +25,7 @@ import {
 } from './api.js'
 import { type Directory, loadDirectory, nameOf, titleOf } from './directory.js'
 import { DocumentsPanel } from './documents-panel.js'
+import { JourneyApproval, journeyDraft } from './journey-step.js'
 import { messages } from './messages.js'
 import { RecordForm } from './record-form.js'
 import { StepActions } from './step-actions.js'
@@ -91,19 +93,24 @@ const toneIcons = {
 
 function StepCard({
   requestId,
+  templateId,
   step,
   onChanged,
 }: {
   requestId: string
+  templateId: string | null
   step: StepView
   onChanged: () => void
 }) {
   const tone: StepTone = toneOf(step)
-  const Icon = toneIcons[tone]
-  const when = stepWhen(step)
+  const draft = journeyDraft(step)
+  const blocked = draft?.needsText === true
+  const Icon = blocked ? Warning : toneIcons[tone]
   const note = step.note ?? step.definition.prepares ?? step.definition.detail
+  const look = blocked ? 'blocked' : tone === 'agent' ? 'working' : tone
   return (
-    <li className={`ad-step ad-${tone === 'agent' ? 'working' : tone}`}>
+    <li className={`ad-step ad-${look}`}>
+      <span className="ad-step-date">{stepWhen(step)}</span>
       <span className="ad-step-icon">
         {tone === 'agent' ? (
           <AiMark state={step.status === 'running' ? 'working' : 'idle'} />
@@ -113,15 +120,26 @@ function StepCard({
       </span>
       <div className="ad-step-body">
         <b>{step.definition.name}</b>
-        <span className="e-visually-hidden">: {messages.step.states[tone]}.</span>
+        <span className="e-visually-hidden">
+          : {blocked ? messages.step.blocked : messages.step.states[tone]}.
+        </span>
         {note ? <small>{note}</small> : null}
         <span className="ad-step-meta">
-          {when ? <span>{when}</span> : null}
           {step.approval && tone !== 'done' && tone !== 'skipped' ? (
             <span className="ad-step-approval">{messages.step.approvalBy[step.approval]}</span>
           ) : null}
         </span>
-        <StepActions requestId={requestId} step={step} onChanged={onChanged} />
+        {draft ? (
+          <JourneyApproval
+            requestId={requestId}
+            step={step}
+            draft={draft}
+            templateId={templateId}
+            onChanged={onChanged}
+          />
+        ) : (
+          <StepActions requestId={requestId} step={step} onChanged={onChanged} />
+        )}
       </div>
     </li>
   )
@@ -259,11 +277,18 @@ export function AdmissionView({
               </h2>
               <ul className="ad-steps">
                 {group.steps.map((step) => (
-                  <StepCard key={step.key} requestId={request.id} step={step} onChanged={onChanged} />
+                  <StepCard
+                    key={step.key}
+                    requestId={request.id}
+                    templateId={view.template?.id ?? null}
+                    step={step}
+                    onChanged={onChanged}
+                  />
                 ))}
               </ul>
             </section>
           ))}
+          <FirstWeek data={data} startDate={startDate} />
           {documents && documentsStep ? (
             <DocumentsPanel
               requestId={request.id}
@@ -272,7 +297,6 @@ export function AdmissionView({
             />
           ) : null}
         </section>
-        <FirstWeek data={data} startDate={startDate} />
       </div>
     </>
   )

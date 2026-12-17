@@ -507,17 +507,38 @@ describe.skipIf(!testDatabaseUrl)('admission agent', () => {
     clock = new Date('2027-02-02T11:00:00Z')
     await flows.engine.tick()
     expect((await stepsOf(id)).journey_videos).toMatchObject({
-      status: 'waiting',
-      note: 'O texto do modelo ainda tem um trecho para completar. Complete em Configurações, no modelo de admissão.',
+      status: 'awaiting_approval',
+      output: { needsText: true, sentAt: null },
     })
+    await expect(flows.engine.approveStep(asPeopleTeam, id, 'journey_videos')).rejects.toThrow(
+      'the message still has a part to complete',
+    )
+    await expect(
+      admission.journey.approve({ personId: people.manager, roles: ['employee'] }, id, 'journey_videos', {
+        text: 'Oi, Rafa! Os vídeos: https://videos.example.com/onboarding',
+      }),
+    ).rejects.toThrow('only the people team approves the journey')
+    const beforeVideos = journeyDms.length
+    await admission.journey.approve(asPeopleTeam, id, 'journey_videos', {
+      text: 'Oi, Rafa! Os vídeos: https://videos.example.com/onboarding',
+    })
+    expect(journeyDms.slice(beforeVideos)).toEqual([
+      {
+        userId: 'U-rafael.couto@example.com',
+        text: 'Oi, Rafa! Os vídeos: https://videos.example.com/onboarding',
+      },
+    ])
+    expect((await stepsOf(id)).journey_videos?.status).toBe('done')
 
     clock = new Date('2027-02-05T11:00:00Z')
     await flows.engine.tick()
     expect((await stepsOf(id)).journey_racial_literacy?.status).toBe('awaiting_approval')
     expect((await stepsOf(id)).journey_week_checkin?.status).toBe('awaiting_approval')
-    await flows.engine.approveStep(asPeopleTeam, id, 'journey_week_checkin')
+    await admission.journey.approve(asPeopleTeam, id, 'journey_week_checkin', {
+      text: 'Oi, Rafa! Como foi a primeira semana? Responde aqui:',
+    })
     expect((await stepsOf(id)).journey_week_checkin).toMatchObject({ status: 'waiting', approval: null })
-    expect(journeyDms.at(-1)?.text).toContain('Como foi a primeira semana?')
+    expect(journeyDms.at(-1)?.text).toContain('Como foi a primeira semana? Responde aqui:')
     expect(journeyDms.at(-1)?.text).toContain('https://people.example.com/me/integration')
 
     const viewer = { personId, roles: [] }
@@ -525,7 +546,10 @@ describe.skipIf(!testDatabaseUrl)('admission agent', () => {
     expect(mine.checkins).toEqual([
       { requestId: id, key: 'journey_week_checkin', name: 'Check-in da primeira semana' },
     ])
-    expect(mine.messages.map((message) => message.name)).toEqual(['Boas-vindas no dia da chegada'])
+    expect(mine.messages.map((message) => message.name)).toEqual([
+      'Boas-vindas no dia da chegada',
+      'Vídeos de onboarding',
+    ])
     await expect(
       admission.journey.answer(
         { personId: people.manager, roles: [] },

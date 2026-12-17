@@ -83,6 +83,7 @@ export const messages = {
     retry: 'Tentar de novo',
     working: 'Enviando',
     failed: 'Não deu certo. Tente de novo.',
+    blocked: 'parado, espera alguém completar o texto',
     approvalBy: {
       people_team: 'Gente aprova',
       leader: 'a liderança aprova',
@@ -151,7 +152,7 @@ export const messages = {
     peopleTeam: 'Gente',
   },
   journey: {
-    title: 'Sua integração',
+    title: 'Minha integração',
     loading: 'Carregando a sua integração',
     failure: {
       title: 'Não conseguimos carregar a sua integração.',
@@ -163,7 +164,7 @@ export const messages = {
       text: 'No dia da chegada, as mensagens da sua primeira semana aparecem aqui.',
     },
     checkin: {
-      lead: 'Leva um minuto. Gente lê as respostas e, se algo não vai bem, combina um próximo passo com a sua liderança.',
+      lead: 'A IA lê as respostas e Gente também as vê. Se algo não vai bem, Gente combina um próximo passo com a sua liderança. Sua liderança não vê as respostas: recebe só um resumo do que pede atenção e a sugestão de uma conversa.',
       scale: '1 é nada, 5 é muito',
       open: 'Escreva com as suas palavras, se quiser',
       send: 'Enviar respostas',
@@ -174,5 +175,13 @@ export const messages = {
     },
     messagesTitle: 'O que você recebeu',
     sentOn: 'enviada em {date}',
+  },
+  journeyStep: {
+    show: 'Ver mensagem',
+    hide: 'Esconder mensagem',
+    personMessage: 'Mensagem para a pessoa',
+    leaderMessage: 'Mensagem para a liderança',
+    missing: 'Troque o trecho entre colchetes antes de aprovar.',
+    completeTemplate: 'Completar o modelo',
   },
 }

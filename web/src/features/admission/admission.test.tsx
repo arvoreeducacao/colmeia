@@ -7,7 +7,15 @@ import { fixtureSession } from '../../session/fixture-session.js'
 import type { Session } from '../../session/session.js'
 import { type AdmissionData, AdmissionView } from './admission-page.js'
 import { AdmissionsTable, filterAdmissions, sortAdmissions } from './admissions-page.js'
-import { answerCheckin, bookedMeetings, newLink, openDocument, runStep, saveRecord } from './api.js'
+import {
+  answerCheckin,
+  approveJourneyStep,
+  bookedMeetings,
+  newLink,
+  openDocument,
+  runStep,
+  saveRecord,
+} from './api.js'
 import type { Directory } from './directory.js'
 import {
   admissionListExample,
@@ -17,8 +25,9 @@ import {
   journeyExample,
   recordExample,
 } from './example-data.js'
-import { feature } from './feature.js'
+import { feature, inIntegration } from './feature.js'
 import { completeValues, JourneyScreen } from './journey-page.js'
+import { journeyDraft, templateLink, unfinished } from './journey-step.js'
 import { changedFields } from './record-form.js'
 import { commandsOf } from './step-actions.js'
 import { arrivalTitle, groupByDay, phases, progress, toneOf, weekItems } from './view.js'
@@ -278,9 +287,70 @@ describe('integration journey screen', () => {
     expect(feature.routes?.some((route) => route.path === 'me/integration')).toBe(true)
   })
 
-  it('shows the first-week journey on an admission that already started', () => {
-    const html = render(dataOf(exampleRequestIds.arrived), new Date().toISOString().slice(0, 10))
+  it('shows the first-month journey as a list with the message behind a link', () => {
+    const data = dataOf(exampleRequestIds.arrived)
+    const html = render(data, new Date().toISOString().slice(0, 10))
     expect(html).toContain('Check-in da primeira semana')
     expect(html).toContain('Letramento racial')
+    expect(html.match(/Ver mensagem/g)).toHaveLength(1)
+    expect(html).toContain('Esconder mensagem')
+    expect(html).toContain('class="ad-message is-ai"')
+    expect(html).toContain('Completar o modelo')
+    expect(html).toContain('class="ad-step ad-blocked"')
+    expect(html).toContain('class="ad-step ad-attention"')
+    const link = templateLink(data.view.template?.id ?? '', 'Vídeos de onboarding')
+    expect(html).toContain(`href="${link.replaceAll('&', '&amp;')}"`)
+  })
+
+  it('reads the draft only of a journey step waiting for approval', () => {
+    const steps = admissionViewExample(exampleRequestIds.arrived).steps
+    const videos = steps.find((step) => step.key === 'journey_videos')
+    const week = steps.find((step) => step.key === 'journey_week_checkin')
+    const record = steps.find((step) => step.key === 'record')
+    expect(videos && journeyDraft(videos)?.needsText).toBe(true)
+    expect(week && journeyDraft(week)?.needsText).toBe(false)
+    expect(record && journeyDraft(record)).toBeNull()
+    expect(unfinished('Os vídeos: [cole aqui o link dos vídeos]')).toBe(true)
+    expect(unfinished('Os vídeos: https://videos.example.com')).toBe(false)
+  })
+
+  it('approves a journey step with the edited text', async () => {
+    const calls: { url: string; body: unknown }[] = []
+    const fetcher = (async (url: string, init: RequestInit) => {
+      calls.push({ url, body: JSON.parse(String(init.body)) })
+      return new Response(JSON.stringify({ ok: true }), { status: 200 })
+    }) as unknown as typeof fetch
+    await approveJourneyStep('r-1', 'journey_videos', 'Oi! Os vídeos: https://videos.example.com', fetcher)
+    expect(calls).toEqual([
+      {
+        url: '/api/admission/r-1/journey/journey_videos/approve',
+        body: { text: 'Oi! Os vídeos: https://videos.example.com' },
+      },
+    ])
+  })
+
+  it('shows Minha integração under Eu only in the first weeks', () => {
+    const today = new Date('2027-02-10T12:00:00Z')
+    const person = (status: Session['person']['status'], startDate: string | null): Session => ({
+      ...fixtureSession,
+      roles: ['employee'],
+      person: { ...fixtureSession.person, status, startDate },
+    })
+    expect(inIntegration(person('onboarding', '2026-11-02'), today)).toBe(true)
+    expect(inIntegration(person('active', '2027-02-01'), today)).toBe(true)
+    expect(inIntegration(person('active', '2026-11-02'), today)).toBe(false)
+    expect(inIntegration(person('active', null), today)).toBe(false)
+    expect(renderSignedIn('/me/integration', person('onboarding', '2027-02-01'), [feature])).toContain(
+      'href="/me/integration"',
+    )
+    expect(renderSignedIn('/me/integration', person('active', '2020-01-06'), [feature])).not.toContain(
+      'href="/me/integration"',
+    )
+  })
+
+  it('tells who reads the check-in answers', () => {
+    const html = renderJourney(journeyExample())
+    expect(html).toContain('Sua liderança não vê as respostas')
+    expect(html).toContain('role="radiogroup"')
   })
 })

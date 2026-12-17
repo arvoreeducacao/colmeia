@@ -2,7 +2,7 @@ import { Books, Lightbulb, Play } from '@phosphor-icons/react'
 import { useEffect, useId, useState } from 'react'
 import { interpolate, plural } from '../../i18n/format.js'
 import { Button } from '../../ui/button.js'
-import { Input } from '../../ui/input.js'
+import { Input, Textarea } from '../../ui/input.js'
 import { ResourceView } from '../../ui/resource-view.js'
 import { Select } from '../../ui/select.js'
 import { useReloadable } from '../time/use-reloadable.js'
@@ -187,14 +187,80 @@ export function TestResults({ tests, onClose }: { tests: readonly DraftTest[]; o
   )
 }
 
+const placeholder = /\[cole aqui[^\]]*\]/i
+
+const sameTitle = (a: string, b: string) =>
+  a
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim() ===
+  b
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim()
+
+function Documents({
+  documents,
+  focus,
+  onChange,
+}: {
+  documents: FlowDefinition['documents']
+  focus: string | null
+  onChange: (documents: FlowDefinition['documents']) => void
+}) {
+  const id = useId()
+  const target = focus ? documents.findIndex((document) => sameTitle(document.title, focus)) : -1
+  useEffect(() => {
+    if (target < 0) return
+    const field = document.getElementById(`${id}-${target}`)
+    field?.scrollIntoView({ block: 'center' })
+    if (field instanceof HTMLTextAreaElement) field.focus()
+  }, [id, target])
+  return (
+    <section className="tp-docs" aria-label={messages.documentsPanel.title}>
+      <h3 className="tp-panel-title">{messages.documentsPanel.title}</h3>
+      {documents.length ? (
+        <ul className="tp-doc-list">
+          {documents.map((item, index) => (
+            <li key={item.title} className="tp-doc">
+              <label htmlFor={`${id}-${index}`}>{item.title}</label>
+              {placeholder.test(item.body) ? (
+                <small className="tp-doc-missing">{messages.documentsPanel.missing}</small>
+              ) : null}
+              <Textarea
+                id={`${id}-${index}`}
+                rows={4}
+                value={item.body}
+                onChange={(event) =>
+                  onChange(
+                    documents.map((current, position) =>
+                      position === index ? { ...current, body: event.target.value } : current,
+                    ),
+                  )
+                }
+              />
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="e-muted">{messages.documentsPanel.empty}</p>
+      )}
+    </section>
+  )
+}
+
 export function TemplateEditorView({
   template,
   actions,
   onSaved,
+  focusDocument = null,
 }: {
   template: Template
   actions: readonly Action[]
   onSaved: () => void
+  focusDocument?: string | null
 }) {
   const current = currentOf(template)
   const saved = current?.definition
@@ -203,7 +269,7 @@ export function TemplateEditorView({
   const [busy, setBusy] = useState<'save' | 'publish' | 'test' | null>(null)
   const [status, setStatus] = useState<Status>(null)
   const [tests, setTests] = useState<DraftTest[] | null>(null)
-  const [showDocuments, setShowDocuments] = useState(false)
+  const [showDocuments, setShowDocuments] = useState(focusDocument !== null)
   if (!definition || !saved || !current) return <p className="e-muted">{text.pick}</p>
   const draft = draftOf(template)
   const published = publishedOf(template)
@@ -290,18 +356,11 @@ export function TemplateEditorView({
         </p>
       ) : null}
       {showDocuments ? (
-        <section className="tp-docs" aria-label={messages.documentsPanel.title}>
-          <h3 className="tp-panel-title">{messages.documentsPanel.title}</h3>
-          {definition.documents.length ? (
-            <ul>
-              {definition.documents.map((document) => (
-                <li key={document.title}>{document.title}</li>
-              ))}
-            </ul>
-          ) : (
-            <p className="e-muted">{messages.documentsPanel.empty}</p>
-          )}
-        </section>
+        <Documents
+          documents={definition.documents}
+          focus={focusDocument}
+          onChange={(documents) => edit({ ...definition, documents })}
+        />
       ) : null}
       <Rules definition={definition} onChange={(change) => edit({ ...definition, ...change })} />
       <Suggestions
@@ -337,10 +396,12 @@ export function TemplateEditor({
   templateId,
   actions,
   onSaved,
+  focusDocument = null,
 }: {
   templateId: string
   actions: readonly Action[]
   onSaved: () => void
+  focusDocument?: string | null
 }) {
   const { resource, reload } = useReloadable(() => (signal) => loadTemplate(templateId, signal))
   if (resource.status === 'loading') return <TemplateEditorLoading />
@@ -351,6 +412,7 @@ export function TemplateEditor({
           key={template.id}
           template={template}
           actions={actions}
+          focusDocument={focusDocument}
           onSaved={() => {
             reload()
             onSaved()

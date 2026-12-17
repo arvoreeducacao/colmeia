@@ -139,6 +139,19 @@ describe('settings', () => {
     expect(published).toMatch(/<button[^>]*disabled=""[^>]*>Publicar<\/button>/)
   })
 
+  it('opens the documents for editing when a link points to one', () => {
+    const template = templateExample(exampleTemplateIds.offboarding)
+    const title = template.versions[0]?.definition.documents[0]?.title ?? ''
+    const closed = inRouter(<TemplateEditorView template={template} actions={[]} onSaved={() => {}} />)
+    expect(closed).not.toContain('<textarea')
+    const html = inRouter(
+      <TemplateEditorView template={template} actions={[]} onSaved={() => {}} focusDocument={title} />,
+    )
+    expect(html).toContain('O que a IA lê neste fluxo')
+    expect(html.match(/<textarea/g)).toHaveLength(2)
+    expect(html).toContain(`>${title}</label>`)
+  })
+
   it('reports the test of the draft on past requests', () => {
     const html = renderToStaticMarkup(<TestResults tests={testExample()} onClose={() => {}} />)
     expect(html).toContain('Teste nos últimos pedidos')

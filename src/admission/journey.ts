@@ -8,9 +8,11 @@ import {
   type ActionResult,
   type FlowAction,
   type FlowEngine,
+  FlowError,
   requestRef,
 } from '../flows/engine.js'
 import type { FlowRequest, FlowStep } from '../flows/model.js'
+import { isPeopleTeam } from '../flows/policy.js'
 import type { SlackDirect } from '../slack/web-api.js'
 import {
   checkinQuestions,
@@ -63,11 +65,12 @@ export const journeyOutputSchema = z.object({
   answers: answersSchema.nullable().optional(),
   noAnswer: z.boolean().optional(),
   reading: readingSchema.nullable().optional(),
+  needsText: z.boolean().optional(),
 })
 export type JourneyOutput = z.infer<typeof journeyOutputSchema>
 
 export type JourneyDeps = {
-  engine: Pick<FlowEngine, 'stepsOf' | 'patchStep' | 'wake' | 'openOfPerson' | 'requestOf'>
+  engine: Pick<FlowEngine, 'stepsOf' | 'patchStep' | 'wake' | 'openOfPerson' | 'requestOf' | 'approveStep'>
   core: Pick<CoreStore, 'getPerson'>
   gateway?: ModelGateway
   actions?: AgentActionLog
@@ -88,6 +91,16 @@ const parseOutput = (value: unknown): JourneyOutput | null => {
   const parsed = journeyOutputSchema.safeParse(value ?? {})
   return parsed.success ? parsed.data : null
 }
+
+function unfinished(text: string): void {
+  if (PLACEHOLDER.test(text)) {
+    throw new FlowError('invalid_input', 'the message still has a part to complete')
+  }
+}
+
+const approvalTextSchema = z.object({ text: z.string().trim().min(1).max(4000).nullable().default(null) })
+
+const journeyActions: readonly string[] = [JOURNEY_MESSAGE, JOURNEY_CHECKIN, JOURNEY_REVIEW]
 
 const firstName = (name: string) => name.trim().split(/\s+/)[0] ?? name
 
@@ -196,14 +209,21 @@ export class JourneyService {
     if (!document) {
       return { status: 'skipped', note: 'O modelo não tem o texto desta mensagem.' }
     }
+    const draft = fillTemplate(document.body, { name, leader })
     if (PLACEHOLDER.test(document.body)) {
+      if (ctx.step.approval) {
+        return {
+          status: 'done',
+          note: 'O texto do modelo tem um trecho para completar. Complete aqui na mensagem ou no modelo.',
+          output: { draft, sentAt: null, needsText: true },
+        }
+      }
       return {
         status: 'waiting',
-        note: 'O texto do modelo ainda tem um trecho para completar. Complete em Configurações, no modelo de admissão.',
+        note: 'O texto do modelo tem um trecho para completar. Complete no modelo de admissão.',
         wakeAt: new Date(ctx.now.getTime() + DAY),
       }
     }
-    const draft = fillTemplate(document.body, { name, leader })
     if (ctx.step.approval) {
       return { status: 'done', note: 'Mensagem pronta para Gente aprovar.', output: { draft, sentAt: null } }
     }
@@ -213,6 +233,7 @@ export class JourneyService {
   private async messageApproved(ctx: ActionContext): Promise<Partial<ActionResult> | undefined> {
     const previous = parseOutput(ctx.step.output)
     if (!previous?.draft) return undefined
+    unfinished(previous.draft)
     const sent = await this.dm(ctx.request.personId, previous.draft)
     if (!sent) return this.manual(previous.draft, 'O Slack não achou a pessoa.')
     return { note: 'Aprovada e mandada no Slack.', output: { ...previous, sentAt: ctx.now.toISOString() } }
@@ -280,6 +301,7 @@ export class JourneyService {
   private async checkinApproved(ctx: ActionContext): Promise<Partial<ActionResult> | undefined> {
     const previous = parseOutput(ctx.step.output)
     if (!previous?.draft) return undefined
+    unfinished(previous.draft)
     const sent = await this.dm(ctx.request.personId, previous.draft)
     if (!sent) return this.manual(previous.draft, 'O Slack não achou a pessoa.')
     return {
@@ -374,6 +396,7 @@ export class JourneyService {
   private async reviewApproved(ctx: ActionContext): Promise<Partial<ActionResult> | undefined> {
     const previous = parseOutput(ctx.step.output)
     if (!previous?.draft) return undefined
+    unfinished(previous.draft)
     const { leaderId } = await this.names(ctx.request)
     const sent = await this.dm(leaderId, previous.draft)
     if (!sent) return this.manual(previous.draft, 'O Slack não achou a liderança.')
@@ -446,6 +469,36 @@ export class JourneyService {
     }
     messages.sort((a, b) => a.sentAt.localeCompare(b.sentAt))
     return { messages, checkins, questions: checkinQuestions }
+  }
+
+  async approve(viewer: Viewer, requestId: string, key: string, body: unknown): Promise<void> {
+    const parsed = approvalTextSchema.safeParse(body ?? {})
+    if (!parsed.success) throw new JourneyError('invalid_input', 'the message is empty or too long')
+    if (!isPeopleTeam(viewer))
+      throw new JourneyError('forbidden', 'only the people team approves the journey')
+    const request = await this.deps.engine.requestOf(requestId)
+    if (request?.kind !== 'admission') throw new JourneyError('not_found', 'request not found')
+    const step = (await this.deps.engine.stepsOf(requestId)).find((candidate) => candidate.key === key)
+    if (!step || !journeyActions.includes(step.definition.action)) {
+      throw new JourneyError('not_found', 'step not found')
+    }
+    if (step.status !== 'awaiting_approval')
+      throw new JourneyError('invalid_state', 'the step is not waiting')
+    const text = parsed.data.text
+    if (text !== null) {
+      if (PLACEHOLDER.test(text))
+        throw new JourneyError('invalid_input', 'the message still has a part to complete')
+      const draft =
+        step.definition.action === JOURNEY_CHECKIN && !text.includes(this.checkinUrl())
+          ? `${text}\n${this.checkinUrl()}`
+          : text
+      await this.deps.engine.patchStep(requestId, key, (current) => {
+        const output = parseOutput(current.output)
+        if (current.status !== 'awaiting_approval' || !output) return undefined
+        return { output: { ...output, draft, needsText: false } }
+      })
+    }
+    await this.deps.engine.approveStep(viewer, requestId, key)
   }
 
   async answer(viewer: Viewer, requestId: string, key: string, body: unknown, now: Date): Promise<void> {

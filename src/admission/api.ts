@@ -15,6 +15,13 @@ const statusOf: Record<AdmissionError['code'], ContentfulStatusCode> = {
   closed: 410,
 }
 
+const flowStatus = {
+  not_found: 404,
+  forbidden: 403,
+  invalid_state: 409,
+  invalid_input: 422,
+} as const satisfies Record<string, ContentfulStatusCode>
+
 export function createAdmissionApi(service: AdmissionService, journey?: JourneyService): Hono<AuthEnv> {
   const api = new Hono<AuthEnv>()
   api.onError((error, c) => {
@@ -22,8 +29,11 @@ export function createAdmissionApi(service: AdmissionService, journey?: JourneyS
       return c.json({ error: error.code, message: error.message }, statusOf[error.code])
     if (error instanceof JourneyError)
       return c.json({ error: error.code, message: error.message }, statusOf[error.code])
-    if (error instanceof FlowError && error.code === 'invalid_input') {
-      return c.json({ error: error.code, message: error.message }, 422)
+    if (error instanceof FlowError && error.code in flowStatus) {
+      return c.json(
+        { error: error.code, message: error.message },
+        flowStatus[error.code as keyof typeof flowStatus],
+      )
     }
     throw error
   })
@@ -32,6 +42,11 @@ export function createAdmissionApi(service: AdmissionService, journey?: JourneyS
     api.post('/me/checkins/:requestId/:key', async (c) => {
       const body = await c.req.json().catch(() => null)
       await journey.answer(c.get('viewer'), c.req.param('requestId'), c.req.param('key'), body, new Date())
+      return c.json({ ok: true })
+    })
+    api.post('/:requestId/journey/:key/approve', async (c) => {
+      const body = await c.req.json().catch(() => null)
+      await journey.approve(c.get('viewer'), c.req.param('requestId'), c.req.param('key'), body)
       return c.json({ ok: true })
     })
   }

@@ -159,8 +159,14 @@ export function admissionViewExample(requestId: string): RequestView {
         kit: { status: 'done', note: 'Kit entregue.' },
         journey_day_one: { status: 'done', note: 'Mensagem enviada no Slack.' },
         journey_videos: {
-          status: 'waiting',
-          note: 'O texto do modelo ainda tem um trecho para completar. Complete em Configurações, no modelo de admissão.',
+          status: 'awaiting_approval',
+          note: 'O texto do modelo tem um trecho para completar. Complete aqui na mensagem ou no modelo.',
+          output: {
+            draft:
+              'Oi, Aurora! Hoje é dia de conhecer a Árvore pelos vídeos de onboarding: [cole aqui o link dos vídeos]. Eles contam a nossa história, como trabalhamos e quem é quem.',
+            sentAt: null,
+            needsText: true,
+          },
         },
         journey_racial_literacy: { status: 'done', note: 'Mensagem enviada no Slack.' },
         journey_week_checkin: {

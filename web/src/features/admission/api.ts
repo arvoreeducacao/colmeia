@@ -225,3 +225,17 @@ export const answerCheckin = (
     answers,
     fetcher,
   )
+
+export const approveJourneyStep = (
+  requestId: string,
+  key: string,
+  text: string | null,
+  fetcher: typeof fetch = fetch,
+) =>
+  send(
+    'POST',
+    `${admissionPath(requestId)}/journey/${encodeURIComponent(key)}/approve`,
+    z.object({ ok: z.literal(true) }),
+    { text },
+    fetcher,
+  )
