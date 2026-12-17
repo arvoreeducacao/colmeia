@@ -23,6 +23,10 @@ export function fixedPart(email: NonNullable<Prospect['email']>, manual = false)
   return whole.slice(start + email.opening.length).trim()
 }
 
+export function sendable(prospect: Prospect): boolean {
+  return prospect.hasEmail || prospect.linkedIn !== null
+}
+
 export function isLinkedIn(url: string | null): boolean {
   if (!url) return false
   try {
@@ -54,7 +58,9 @@ function Draft({
   onContacted: () => void
 }) {
   const email = prospect.email
-  const manual = !prospect.hasEmail
+  const viaLinkedIn = !prospect.hasEmail && prospect.linkedIn !== null
+  const manual = !prospect.hasEmail && !viaLinkedIn
+  const noSubject = !prospect.hasEmail
   const [contact, setContact] = useState<Contact>('idle')
   const copiedTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   useEffect(() => () => clearTimeout(copiedTimer.current), [])
@@ -81,13 +87,21 @@ function Draft({
         <AiMark />
         {edited
           ? text.editedBy
-          : manual
-            ? linkedIn
-              ? text.manualByLinkedIn
-              : text.manualByProfile
-            : messages.opening.preview.by}
+          : viaLinkedIn
+            ? interpolate(text.byLinkedIn, { name: prospect.linkedIn?.by ?? '' })
+            : manual
+              ? linkedIn
+                ? text.manualByLinkedIn
+                : text.manualByProfile
+              : messages.opening.preview.by}
       </figcaption>
-      {manual ? null : (
+      {viaLinkedIn && email.note ? (
+        <div className="rc-outreach-field">
+          <span>{text.invite}</span>
+          <p className="rc-outreach-fixed">{email.note}</p>
+        </div>
+      ) : null}
+      {noSubject ? null : (
         <label className="rc-outreach-field" htmlFor={subjectId}>
           <span>{text.subject}</span>
           <input
@@ -104,7 +118,7 @@ function Draft({
         </label>
       )}
       <label className="rc-outreach-field" htmlFor={openingId}>
-        <span>{manual ? text.message : text.opening}</span>
+        <span>{viaLinkedIn ? text.afterInvite : noSubject ? text.message : text.opening}</span>
         <textarea
           id={openingId}
           value={opening}
@@ -118,7 +132,7 @@ function Draft({
           onBlur={save}
         />
       </label>
-      <p className="rc-outreach-fixed">{fixedPart(email, manual)}</p>
+      <p className="rc-outreach-fixed">{fixedPart(email, noSubject)}</p>
       <p className="rc-outreach-note" role="status">
         {contact === 'copied'
           ? text.copied
@@ -130,9 +144,11 @@ function Draft({
                 ? text.saved
                 : saving === 'failed'
                   ? text.saveFailed
-                  : manual
-                    ? text.manualFixed
-                    : text.fixed}
+                  : viaLinkedIn
+                    ? text.linkedInFixed
+                    : manual
+                      ? text.manualFixed
+                      : text.fixed}
       </p>
       {manual ? (
         <div className="rc-outreach-manual">
@@ -188,7 +204,11 @@ function Row({
         <span className="rc-outreach-who">
           <b className="rc-outreach-name">{prospect.name}</b>
           <span className="rc-outreach-where">
-            {prospect.hasEmail ? prospect.foundWhere : `${prospect.foundWhere} · ${text.noEmail}`}
+            {prospect.hasEmail
+              ? prospect.foundWhere
+              : prospect.linkedIn
+                ? `${prospect.foundWhere} · ${interpolate(text.inviteBy, { name: prospect.linkedIn.by })}`
+                : `${prospect.foundWhere} · ${text.noEmail}`}
           </span>
         </span>
         <span className="rc-outreach-why">
@@ -360,7 +380,7 @@ export function OutreachReview({
 
   const selected = list.find((prospect) => prospect.id === selectedId) ?? null
   const count = list.length
-  const withEmail = list.filter((prospect) => prospect.hasEmail).length
+  const withEmail = list.filter(sendable).length
 
   return (
     <article className="rc-decision rc-outreach" aria-labelledby={titleId}>
@@ -422,7 +442,7 @@ export function OutreachReview({
             onClick={() => {
               commit()
               commitContact()
-              onSend(list.filter((prospect) => prospect.hasEmail).map((prospect) => prospect.id))
+              onSend(list.filter(sendable).map((prospect) => prospect.id))
             }}
           >
             <span>

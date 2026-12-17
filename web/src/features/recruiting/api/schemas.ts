@@ -933,7 +933,7 @@ export const prospectSchema = z.object({
   city: z.string().min(1).nullable(),
   headline: z.string().min(1),
   profileUrl: z.url().nullable(),
-  foundVia: z.enum(['web_search', 'past_candidate', 'manual']),
+  foundVia: z.enum(['web_search', 'linkedin_search', 'past_candidate', 'manual']),
   foundWhere: z.string().min(1),
   why: z.string().min(1),
   hasEmail: z.boolean(),
@@ -941,12 +941,18 @@ export const prospectSchema = z.object({
   applicationId: z.uuid().nullable(),
   contactedAt: z.iso.datetime().nullable(),
   repliedAt: z.iso.datetime().nullable(),
+  channel: z.enum(['email', 'linkedin', 'by_hand']).nullable().default(null),
+  linkedIn: z
+    .object({ by: z.string().min(1) })
+    .nullable()
+    .default(null),
   email: z
     .object({
       subject: z.string().min(1),
       opening: z.string().min(1),
       body: z.string().min(1),
       manual: z.string().default(''),
+      note: z.string().default(''),
     })
     .nullable(),
 })
@@ -956,3 +962,10 @@ export const prospectFoundSchema = z.object({ found: count, prospects: z.array(p
 export const prospectUpdatedSchema = z.object({ prospect: prospectSchema })
 export const prospectsApprovedSchema = z.object({ approved: count })
 export type OutreachDraft = { subject: string; opening: string }
+export const linkedInConnectionSchema = z.object({
+  available: z.boolean(),
+  status: z.enum(['connecting', 'active', 'disconnected']).nullable(),
+  connectedAt: z.iso.datetime({ offset: true }).nullable(),
+})
+export type LinkedInConnection = z.infer<typeof linkedInConnectionSchema>
+export const linkedInLinkSchema = z.object({ url: z.url(), expiresAt: z.string().nullable() })

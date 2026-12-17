@@ -3,6 +3,7 @@ import { readEvents } from '../../../api/event-stream.js'
 import { ApiError, fetchJson } from '../../../api/fetch-json.js'
 import {
   type Application,
+  type ApplicationQuestion,
   type AssessmentRow,
   applicationCardsSchema,
   applicationSchema,
@@ -34,9 +35,12 @@ import {
   companyGuidanceSchema,
   conversationHoldSchema,
   type FeedbackChannel,
+  type LinkedInConnection,
   type LiveAttempt,
   type LiveBrowser,
   type LiveSession,
+  linkedInConnectionSchema,
+  linkedInLinkSchema,
   liveAttemptResultSchema,
   liveAttemptsSchema,
   liveBrowserSchema,
@@ -50,7 +54,6 @@ import {
   type OpeningDraft,
   type OpeningGuidance,
   type OpeningRequest,
-  type ApplicationQuestion,
   type OpeningSetup,
   type OpeningStatus,
   type OpeningsList,
@@ -152,6 +155,8 @@ export type RecruitingClient = {
   getTrialCalls(trialId: string): Promise<TrialCalls>
   callAudioUrl(trialId: string, callId: string): string | null
   getMailbox(): Promise<Mailbox>
+  getLinkedIn(): Promise<LinkedInConnection>
+  connectLinkedIn(): Promise<string>
   disconnectMailbox(): Promise<boolean>
   mailboxConnectUrl(): string
   listChallenges(scope?: 'active' | 'all'): Promise<Challenge[]>
@@ -337,6 +342,8 @@ export function createHttpRecruitingClient(
     callAudioUrl: (trialId, callId) =>
       `${basePath}/sales-call/trials/${id(trialId)}/calls/${id(callId)}/audio`,
     getMailbox: () => read('/mailbox', mailboxSchema),
+    getLinkedIn: () => read('/linkedin', linkedInConnectionSchema),
+    connectLinkedIn: async () => (await write('/linkedin/connect', linkedInLinkSchema)).url,
     disconnectMailbox: async () => (await write('/mailbox/disconnect', mailboxDisconnectSchema)).disconnected,
     mailboxConnectUrl: () => `${basePath}/mailbox/connect`,
     listChallenges: async (scope = 'active') =>

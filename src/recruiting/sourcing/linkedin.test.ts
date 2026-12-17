@@ -1,0 +1,231 @@
+import { createHmac } from 'node:crypto'
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { people } from '../../core/fixtures.js'
+import { testDatabaseUrl } from '../../db/test-database.js'
+import { createHarness, type Harness, NOW } from '../test-harness.js'
+
+const SERVICE = 'https://linkedin.example.com'
+const SECRET = 'w'.repeat(32)
+
+type Call = { path: string; body: Record<string, unknown> }
+
+describe.skipIf(!testDatabaseUrl)('active sourcing through LinkedIn', () => {
+  let h: Harness
+  let opening: { id: string; slug: string }
+  const calls: Call[] = []
+  const answers = new Map<string, { status: number; body: unknown }>()
+
+  const fakeFetch: typeof fetch = async (input, init) => {
+    const url = String(input)
+    if (!url.startsWith(SERVICE)) return fetch(input, init)
+    const path = url.slice(SERVICE.length)
+    calls.push({ path, body: JSON.parse(String(init?.body ?? '{}')) })
+    const answer = answers.get(path) ?? { status: 200, body: { data: { status: 'sent' } } }
+    return new Response(JSON.stringify(answer.body), {
+      status: answer.status,
+      headers: { 'content-type': 'application/json' },
+    })
+  }
+
+  const hook = async (event: Record<string, unknown>, secret = SECRET) => {
+    const body = JSON.stringify(event)
+    const signature = createHmac('sha256', secret).update(body).digest('hex')
+    return h.app.request('/public/recruiting/linkedin/webhook', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-arvore-signature': signature },
+      body,
+    })
+  }
+
+  const connectManager = async () => {
+    await h.call(people.manager, 'POST', '/linkedin/connect')
+    return hook({ event: 'linkedin_connected', account: 'colmeia-otavio', ownerEmail: 'otavio@example.com' })
+  }
+
+  beforeAll(async () => {
+    h = await createHarness(
+      {},
+      {
+        sourcing: { baseUrl: 'https://people.example.com', secret: 's'.repeat(32), webSearches: 0 },
+        linkedIn: { baseUrl: SERVICE, token: 't'.repeat(24), webhookSecret: SECRET },
+        fetch: fakeFetch,
+      },
+    )
+    h.gateway.answer('recruiting.sourcing_linkedin', () => ({
+      people: [
+        { index: 0, why: 'É SDR em uma empresa de software e faz prospecção ativa.' },
+        { index: 1, why: 'Faz pré-vendas para escolas há dois anos.' },
+      ],
+    }))
+    h.gateway.answer('recruiting.sourcing_search', () => ({ people: [] }))
+    h.gateway.answer('recruiting.sourcing_outreach', {
+      subject: 'Vaga de SDR Júnior',
+      opening: 'Oi! Vi no seu perfil que você faz prospecção e lembrei da nossa vaga.',
+      note: 'Oi! Vi que você faz prospecção e temos uma vaga de SDR que combina com você.',
+    })
+  })
+
+  beforeEach(async () => {
+    calls.length = 0
+    answers.clear()
+    answers.set('/tools/search_people', {
+      status: 200,
+      body: {
+        data: [
+          {
+            name: 'Rui Matos',
+            subtitle: 'SDR',
+            detail: 'São Paulo',
+            url: 'https://www.linkedin.com/in/rui-matos/?x=1',
+          },
+          { name: 'Sem Link', subtitle: 'SDR', detail: null, url: null },
+          {
+            name: 'Iara Lima',
+            subtitle: 'Pré-vendas',
+            detail: 'Recife',
+            url: 'https://br.linkedin.com/in/iara-lima',
+          },
+        ],
+      },
+    })
+    answers.set('/login-link', {
+      status: 200,
+      body: { url: `${SERVICE}/login/abc`, expiresAt: NOW.toISOString() },
+    })
+    await h.pool.query('DELETE FROM recruiting_prospects')
+    await h.pool.query('DELETE FROM recruiting_linkedin_accounts')
+    h.messenger.sent.length = 0
+    opening = await h.openOpening()
+  })
+
+  afterAll(() => h.close())
+
+  it('finds people in the LinkedIn search and keeps only who fits, with the profile address', async () => {
+    const response = await h.call(people.peopleTeam, 'POST', `/openings/${opening.id}/prospects/search`)
+    expect(response.body.found).toBe(2)
+    const names = response.body.prospects.map((p: { name: string; foundVia: string; profileUrl: string }) => [
+      p.name,
+      p.foundVia,
+      p.profileUrl,
+    ])
+    expect(names).toEqual([
+      ['Rui Matos', 'linkedin_search', 'https://www.linkedin.com/in/rui-matos/'],
+      ['Iara Lima', 'linkedin_search', 'https://www.linkedin.com/in/iara-lima/'],
+    ])
+    expect(calls[0]?.body).toMatchObject({ keywords: expect.any(String), limit: 25 })
+  })
+
+  it('gives the leader a login link and turns the account on only from a signed event', async () => {
+    const link = await h.call(people.manager, 'POST', '/linkedin/connect')
+    expect(link.status).toBe(201)
+    expect(link.body.url).toBe(`${SERVICE}/login/abc`)
+    expect(calls.at(-1)).toEqual({ path: '/login-link', body: { ownerEmail: 'otavio@example.com' } })
+    expect((await h.call(people.manager, 'GET', '/linkedin')).body.status).toBe('connecting')
+    const forged = await hook(
+      { event: 'linkedin_connected', account: 'colmeia-otavio', ownerEmail: 'otavio@example.com' },
+      'x'.repeat(32),
+    )
+    expect(forged.status).toBe(401)
+    expect((await h.call(people.manager, 'GET', '/linkedin')).body.status).toBe('connecting')
+    expect((await connectManager()).status).toBe(200)
+    expect((await h.call(people.manager, 'GET', '/linkedin')).body.status).toBe('active')
+  })
+
+  it('sends an invite from the leader account after the people team approves, then the message once accepted', async () => {
+    await h.call(people.peopleTeam, 'POST', `/openings/${opening.id}/prospects/search`)
+    const before = (await h.call(people.peopleTeam, 'GET', `/openings/${opening.id}/prospects`)).body
+      .prospects
+    expect(before[0].linkedIn).toBeNull()
+    await connectManager()
+    const listed = (await h.call(people.peopleTeam, 'GET', `/openings/${opening.id}/prospects`)).body
+      .prospects
+    const rui = listed.find((p: { name: string }) => p.name === 'Rui Matos')
+    expect(rui.linkedIn).toEqual({ by: 'Otavio' })
+    expect(rui.email.note).toContain('temos uma vaga de SDR')
+
+    const approved = await h.call(people.peopleTeam, 'POST', `/openings/${opening.id}/prospects/approve`, {
+      prospectIds: [rui.id],
+    })
+    expect(approved.body.approved).toBe(1)
+    const invite = calls.find((call) => call.path === '/tools/send_connection_invite')
+    expect(invite?.body).toMatchObject({
+      account: 'colmeia-otavio',
+      profile: 'https://www.linkedin.com/in/rui-matos/',
+      ref: rui.id,
+      idempotencyKey: `colmeia-invite-${rui.id}`,
+    })
+    expect(String(invite?.body.note).length).toBeLessThanOrEqual(300)
+    expect(calls.filter((call) => call.path === '/tools/send_connection_invite')).toHaveLength(1)
+    expect(h.messenger.sent).toHaveLength(0)
+
+    const sourcing = h.recruiting.sourcing
+    if (!sourcing) throw new Error('sourcing is off')
+    const past = new Date(NOW.getTime() - 7 * 60 * 60 * 1000)
+    await h.pool.query('UPDATE recruiting_prospects SET updated_at = $1', [past])
+    answers.set('/tools/send_message', { status: 422, body: { error: 'not a connection yet' } })
+    expect(await sourcing.followLinkedIn()).toBe(0)
+    expect(await sourcing.followLinkedIn()).toBe(0)
+    expect(calls.filter((call) => call.path === '/tools/send_message')).toHaveLength(1)
+
+    await h.pool.query('UPDATE recruiting_prospects SET updated_at = $1', [past])
+    answers.set('/tools/send_message', { status: 200, body: { data: { status: 'sent' } } })
+    expect(await sourcing.followLinkedIn()).toBe(1)
+    const message = calls.filter((call) => call.path === '/tools/send_message').at(-1)
+    expect(String(message?.body.text)).toContain(`https://people.example.com/careers/${opening.slug}`)
+    expect(String(message?.body.text)).not.toContain('sair')
+
+    const detail = await h.call(people.peopleTeam, 'GET', `/openings/${opening.id}`)
+    expect(detail.body.activity.map((item: { summary: string }) => item.summary)).toContain(
+      'Mandou convite no LinkedIn para 1 pessoa',
+    )
+  })
+
+  it('takes a reply only from the account that sent the invite', async () => {
+    await h.call(people.peopleTeam, 'POST', `/openings/${opening.id}/prospects/search`)
+    await connectManager()
+    const listed = (await h.call(people.peopleTeam, 'GET', `/openings/${opening.id}/prospects`)).body
+      .prospects
+    const rui = listed.find((p: { name: string }) => p.name === 'Rui Matos')
+    await h.call(people.peopleTeam, 'POST', `/openings/${opening.id}/prospects/approve`, {
+      prospectIds: [rui.id],
+    })
+    const reply = {
+      event: 'linkedin_reply',
+      participant: 'Rui Matos',
+      snippet: 'Tenho interesse!',
+      profileUrl: null,
+    }
+    await hook({ ...reply, account: 'someone-else', ref: rui.id })
+    expect((await h.recruiting.prospects.get(rui.id))?.repliedAt).toBeNull()
+    await hook({ ...reply, account: 'colmeia-otavio', ref: rui.id })
+    expect((await h.recruiting.prospects.get(rui.id))?.status).toBe('interested')
+  })
+
+  it('stops at the daily cap of the account and keeps the rest approved for the next day', async () => {
+    await h.call(people.peopleTeam, 'POST', `/openings/${opening.id}/prospects/search`)
+    await connectManager()
+    answers.set('/tools/send_connection_invite', {
+      status: 429,
+      body: { error: 'cap', scope: 'invites_day', retryAt: NOW.toISOString() },
+    })
+    const listed = (await h.call(people.peopleTeam, 'GET', `/openings/${opening.id}/prospects`)).body
+      .prospects
+    await h.call(people.peopleTeam, 'POST', `/openings/${opening.id}/prospects/approve`, {
+      prospectIds: listed.map((p: { id: string }) => p.id),
+    })
+    expect(calls.filter((call) => call.path === '/tools/send_connection_invite')).toHaveLength(1)
+    const statuses = (await h.recruiting.prospects.list({ openingId: opening.id })).map((p) => p.status)
+    expect(statuses).toEqual(['approved', 'approved'])
+  })
+
+  it('leaves people found on LinkedIn for the manual approach when the leader has no account', async () => {
+    await h.call(people.peopleTeam, 'POST', `/openings/${opening.id}/prospects/search`)
+    const listed = (await h.call(people.peopleTeam, 'GET', `/openings/${opening.id}/prospects`)).body
+      .prospects
+    const approved = await h.call(people.peopleTeam, 'POST', `/openings/${opening.id}/prospects/approve`, {
+      prospectIds: listed.map((p: { id: string }) => p.id),
+    })
+    expect(approved.body.approved).toBe(0)
+    expect(calls.some((call) => call.path === '/tools/send_connection_invite')).toBe(false)
+  })
+})

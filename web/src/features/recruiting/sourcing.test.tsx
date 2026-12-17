@@ -5,6 +5,7 @@ import { createHttpRecruitingClient } from './api/client.js'
 import { buildExampleData, exampleProspects } from './api/example-data.js'
 import { createMockRecruitingClient } from './api/mock.js'
 import { type OpeningDetail, type OpeningSetup, prospectSchema } from './api/schemas.js'
+import { LinkedInCardView } from './linkedin.js'
 import { AgentRail, canSearch, type SearchState } from './opening-page.js'
 import { fixedPart, OutreachReview, waitingOutreach } from './outreach-review.js'
 import { SetupView } from './setup-page.js'
@@ -198,5 +199,52 @@ describe('sourcing client', () => {
     expect((await client.markContacted(caio.id)).status).toBe('contacted')
     expect((await client.getOpening(id)).decisions[0]?.title).toBe('Abordar 1 pessoa que a IA achou')
     expect((await client.setListing(id, false)).listed).toBe(false)
+  })
+})
+
+describe('LinkedIn of who leads the opening', () => {
+  const card = (status: 'connecting' | 'active' | 'disconnected' | null) =>
+    renderToStaticMarkup(
+      <LinkedInCardView
+        linkedIn={{ available: true, status, connectedAt: status === 'active' ? now.toISOString() : null }}
+        now={now}
+        onConnect={async () => {}}
+      />,
+    )
+
+  it('offers the connection, waits for the login and shows the caps once connected', () => {
+    expect(card(null)).toContain('Conectar LinkedIn')
+    expect(card('connecting')).toContain('Gerar outro link')
+    expect(card('disconnected')).toContain('Conectar de novo')
+    const active = card('active')
+    expect(active).toContain('Conectado')
+    expect(active).toContain('no máximo 20 convites por dia')
+    expect(active).not.toContain('Conectar')
+  })
+
+  it('sends people with a LinkedIn invite in the batch and shows the note and the message after it', () => {
+    const caio = prospects
+      .filter((prospect) => !prospect.hasEmail)
+      .map((prospect) => ({
+        ...prospect,
+        linkedIn: { by: 'Joana' },
+      }))
+    const html = renderToStaticMarkup(
+      <OutreachReview
+        prospects={caio}
+        busy={false}
+        onEdit={async () => prospects[0] as never}
+        onDiscard={() => {}}
+        onContacted={async () => prospects[3] as never}
+        onSend={() => {}}
+        onBack={() => {}}
+      />,
+    )
+    expect(html).toContain('LinkedIn · convite pela conta de Joana')
+    expect(html).toContain('Escrita pela IA · vai pelo LinkedIn de Joana')
+    expect(html).toContain('Nota do convite')
+    expect(html).toContain('Mensagem depois que a pessoa aceitar')
+    expect(html).toContain('aria-label="Mandar para 1"')
+    expect(html).not.toContain('Abordei pelo LinkedIn')
   })
 })

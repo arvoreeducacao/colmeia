@@ -9,6 +9,7 @@ import { Button, ButtonLink } from '../../ui/button.js'
 import { Textarea } from '../../ui/input.js'
 import { type GuidanceEntry, guidanceMaxLength } from './api/schemas.js'
 import { formatNumber, formatRelativeTime } from './format.js'
+import { LinkedInSettings } from './linkedin.js'
 import { MailboxNotice, MailboxSettings } from './mailbox.js'
 import { messages } from './messages.js'
 import { ExampleDataTag, useRecruiting } from './recruiting-context.js'
@@ -258,6 +259,7 @@ export function SettingsPage() {
       <div className="e-body rc-settings">
         <MailboxNotice />
         <MailboxSettings />
+        <LinkedInSettings />
         {state.status === 'loading' ? (
           <CompanyGuidanceLoading />
         ) : state.status === 'error' ? (

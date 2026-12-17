@@ -31,7 +31,8 @@ import { ScreeningService } from './screening.js'
 import type { RecruitingServices } from './services.js'
 import { OpeningSetupService } from './setup.js'
 import { createOpeningSlackHandler } from './slack.js'
-import { createOptOutRoutes, createSourcingRoutes } from './sourcing/api.js'
+import { createLinkedInHookRoutes, createOptOutRoutes, createSourcingRoutes } from './sourcing/api.js'
+import { LinkedInAccountStore, LinkedInClient, type LinkedInConfig } from './sourcing/linkedin.js'
 import { type SourcingConfig, SourcingService } from './sourcing/service.js'
 import { ProspectStore } from './sourcing/store.js'
 import { createInterviewRecordingRoutes } from './recorder/api.js'
@@ -63,6 +64,7 @@ export type RecruitingModuleDeps = {
   mailbox?: MailboxConfig
   sourcing?: SourcingConfig | null
   recorder?: InterviewRecorderConfig | null
+  linkedIn?: LinkedInConfig | null
   fetch?: typeof fetch
 }
 
@@ -146,7 +148,20 @@ export function createRecruitingModule(deps: RecruitingModuleDeps) {
     deps.trials ?? calls.provider(coding.provider(unavailableTrials)),
   )
   const prospects = new ProspectStore(deps.pool, deps.vault)
-  const sourcing = deps.sourcing ? new SourcingService(context, prospects, deps.sourcing, mailboxes) : null
+  const linkedInService = deps.linkedIn ? new LinkedInClient(deps.linkedIn, deps.fetch) : null
+  const sourcing = deps.sourcing
+    ? new SourcingService(
+        context,
+        prospects,
+        {
+          ...deps.sourcing,
+          linkedIn: linkedInService
+            ? { client: linkedInService, accounts: new LinkedInAccountStore(deps.pool) }
+            : (deps.sourcing.linkedIn ?? null),
+        },
+        mailboxes,
+      )
+    : null
   const services: RecruitingServices = {
     context,
     openings: new OpeningsService(context),
@@ -214,6 +229,10 @@ export function createRecruitingModule(deps: RecruitingModuleDeps) {
     })
       .route('/trials', createTrialPublicRoutes(calls))
       .route('/opt-out', sourcing ? createOptOutRoutes(sourcing) : new Hono())
+      .route(
+        '/linkedin',
+        sourcing && linkedInService ? createLinkedInHookRoutes(sourcing, linkedInService) : new Hono(),
+      )
       .route('/coding', createCodingPublicRoutes(coding)),
     hookRoutes: new Hono()
       .route('/recruiting/voice', createTrialHookRoutes(calls))

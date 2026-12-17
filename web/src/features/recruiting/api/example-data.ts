@@ -983,6 +983,8 @@ export function exampleProspects(title: string): Prospect[] {
       applicationId: null,
       contactedAt: null,
       repliedAt: null,
+      channel: null,
+      linkedIn: null,
       email: {
         subject: `Vaga de ${title.replace(/\s*\(.*\)$/, '')} na Árvore`,
         opening: find.opening,
@@ -992,6 +994,7 @@ export function exampleProspects(title: string): Prospect[] {
           'Joana',
           `Achei seu contato em ${find.where}. Para não receber mais mensagens nossas sobre vagas, abra o link no fim deste e-mail ou responda "sair".`,
         ].join('\n\n'),
+        note: find.opening.slice(0, 280),
         manual: [
           find.opening,
           'Se fizer sentido, a inscrição leva uns 15 minutos: https://example.org/careers/sdr',
