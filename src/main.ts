@@ -135,6 +135,13 @@ const recruiting = createRecruitingModule({
           baseUrl: process.env.LINKEDIN_SERVICE_URL,
           token: process.env.LINKEDIN_SERVICE_TOKEN,
           webhookSecret: process.env.LINKEDIN_WEBHOOK_SECRET,
+          access:
+            process.env.LINKEDIN_ACCESS_CLIENT_ID && process.env.LINKEDIN_ACCESS_CLIENT_SECRET
+              ? {
+                  clientId: process.env.LINKEDIN_ACCESS_CLIENT_ID,
+                  clientSecret: process.env.LINKEDIN_ACCESS_CLIENT_SECRET,
+                }
+              : null,
         }
       : null,
 })

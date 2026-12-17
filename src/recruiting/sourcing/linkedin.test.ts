@@ -7,7 +7,7 @@ import { createHarness, type Harness, NOW } from '../test-harness.js'
 const SERVICE = 'https://linkedin.example.com'
 const SECRET = 'w'.repeat(32)
 
-type Call = { path: string; body: Record<string, unknown> }
+type Call = { path: string; body: Record<string, unknown>; gate: string | null }
 
 describe.skipIf(!testDatabaseUrl)('active sourcing through LinkedIn', () => {
   let h: Harness
@@ -19,7 +19,11 @@ describe.skipIf(!testDatabaseUrl)('active sourcing through LinkedIn', () => {
     const url = String(input)
     if (!url.startsWith(SERVICE)) return fetch(input, init)
     const path = url.slice(SERVICE.length)
-    calls.push({ path, body: JSON.parse(String(init?.body ?? '{}')) })
+    calls.push({
+      path,
+      body: JSON.parse(String(init?.body ?? '{}')),
+      gate: new Headers(init?.headers).get('cf-access-client-id'),
+    })
     const answer = answers.get(path) ?? { status: 200, body: { data: { status: 'sent' } } }
     return new Response(JSON.stringify(answer.body), {
       status: answer.status,
@@ -47,7 +51,12 @@ describe.skipIf(!testDatabaseUrl)('active sourcing through LinkedIn', () => {
       {},
       {
         sourcing: { baseUrl: 'https://people.example.com', secret: 's'.repeat(32), webSearches: 0 },
-        linkedIn: { baseUrl: SERVICE, token: 't'.repeat(24), webhookSecret: SECRET },
+        linkedIn: {
+          baseUrl: SERVICE,
+          token: 't'.repeat(24),
+          webhookSecret: SECRET,
+          access: { clientId: 'gate-id', clientSecret: 'g'.repeat(24) },
+        },
         fetch: fakeFetch,
       },
     )
@@ -113,13 +122,18 @@ describe.skipIf(!testDatabaseUrl)('active sourcing through LinkedIn', () => {
       ['Iara Lima', 'linkedin_search', 'https://www.linkedin.com/in/iara-lima/'],
     ])
     expect(calls[0]?.body).toMatchObject({ keywords: expect.any(String), limit: 25 })
+    expect(calls[0]?.gate).toBe('gate-id')
   })
 
   it('gives the leader a login link and turns the account on only from a signed event', async () => {
     const link = await h.call(people.manager, 'POST', '/linkedin/connect')
     expect(link.status).toBe(201)
     expect(link.body.url).toBe(`${SERVICE}/login/abc`)
-    expect(calls.at(-1)).toEqual({ path: '/login-link', body: { ownerEmail: 'otavio@example.com' } })
+    expect(calls.at(-1)).toEqual({
+      path: '/login-link',
+      body: { ownerEmail: 'otavio@example.com' },
+      gate: 'gate-id',
+    })
     expect((await h.call(people.manager, 'GET', '/linkedin')).body.status).toBe('connecting')
     const forged = await hook(
       { event: 'linkedin_connected', account: 'colmeia-otavio', ownerEmail: 'otavio@example.com' },

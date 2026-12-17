@@ -6,6 +6,7 @@ export type LinkedInConfig = {
   baseUrl: string
   token: string
   webhookSecret: string
+  access?: { clientId: string; clientSecret: string } | null
 }
 
 export class LinkedInLimitError extends Error {
@@ -97,7 +98,16 @@ export class LinkedInClient {
   private async call(path: string, body: unknown, timeoutMs = 120_000): Promise<unknown> {
     const response = await this.fetcher(`${this.baseUrl}${path}`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json', authorization: `Bearer ${this.config.token}` },
+      headers: {
+        'content-type': 'application/json',
+        authorization: `Bearer ${this.config.token}`,
+        ...(this.config.access
+          ? {
+              'cf-access-client-id': this.config.access.clientId,
+              'cf-access-client-secret': this.config.access.clientSecret,
+            }
+          : {}),
+      },
       body: JSON.stringify(body),
       signal: AbortSignal.timeout(timeoutMs),
     })
