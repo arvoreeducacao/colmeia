@@ -773,6 +773,52 @@ export class RecruitingStore {
     return counts
   }
 
+  async funnelFacts(openingIds: string[]): Promise<
+    {
+      openingId: string
+      stage: string
+      status: ApplicationStatus
+      createdAt: string
+      moves: { from: string; to: string; at: string }[]
+      hiredAt: string | null
+    }[]
+  > {
+    if (openingIds.length === 0) return []
+    const { rows } = await this.pool.query<{
+      id: string
+      opening_id: string
+      stage: string
+      status: ApplicationStatus
+      created_at: Date
+      events: { type: string; from: string | null; to: string | null; at: string }[] | null
+    }>(
+      `SELECT a.id, a.opening_id, a.stage, a.status, a.created_at,
+         (SELECT json_agg(json_build_object('type', e.type, 'from', e.data->>'from', 'to', e.data->>'to',
+            'at', to_char(e.occurred_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'))
+            ORDER BY e.occurred_at, e.id)
+          FROM recruiting_application_events e
+          WHERE e.application_id = a.id AND e.type IN ('moved', 'hired')) AS events
+       FROM recruiting_applications a
+       WHERE a.opening_id = ANY($1::uuid[])`,
+      [openingIds],
+    )
+    return rows.map((row) => {
+      const events = row.events ?? []
+      return {
+        openingId: row.opening_id,
+        stage: row.stage,
+        status: row.status,
+        createdAt: row.created_at.toISOString(),
+        moves: events.flatMap((event) =>
+          event.type === 'moved' && event.from && event.to
+            ? [{ from: event.from, to: event.to, at: event.at }]
+            : [],
+        ),
+        hiredAt: events.find((event) => event.type === 'hired')?.at ?? null,
+      }
+    })
+  }
+
   async pendingFeedbackCounts(openingIds: string[]): Promise<Map<string, number>> {
     const { rows } = await this.pool.query<{ opening_id: string; count: string }>(
       `SELECT opening_id, count(*) FROM recruiting_applications

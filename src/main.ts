@@ -23,6 +23,7 @@ import { createMcpRequestBoard, loadRequestBoardConfig } from './flows/board.js'
 import { createHandoffActions } from './flows/handoff.js'
 import { createFlowsModule } from './flows/index.js'
 import { FlowSlack } from './flows/slack.js'
+import { createInsightsModule } from './insights/index.js'
 import { loadLearningConfig } from './learning/config.js'
 import { createLearningModule } from './learning/index.js'
 import { createListeningModule } from './listening/index.js'
@@ -301,6 +302,49 @@ const pulse = createPulseModule({
   baseUrl: config.baseUrl,
   timeZone: process.env.TIME_ZONE || undefined,
 })
+const insightsViewer = { personId: '00000000-0000-0000-0000-000000000000', roles: ['people_team'] } as const
+const insights = createInsightsModule({
+  pool,
+  core,
+  sources: {
+    async funnel() {
+      const openings = await recruiting.store.listOpenings({ status: 'open' })
+      const facts = await recruiting.store.funnelFacts(openings.map((opening) => opening.id))
+      return openings.map((opening) => ({
+        id: opening.id,
+        title: opening.title,
+        team: opening.teamName,
+        status: opening.status,
+        hiringManagerId: opening.hiringManagerId,
+        stages: opening.stages.map((stage) => ({ key: stage.key, name: stage.name })),
+        applications: facts.filter((fact) => fact.openingId === opening.id),
+      }))
+    },
+    lateContacts: () => conversations.service.lateContacts(),
+    async surveys() {
+      return (await pulse.service.list(insightsViewer)).map((survey) => ({
+        id: survey.id,
+        name: survey.name,
+        status: survey.status,
+        closesOn: survey.closesOn,
+        invited: survey.counts.invited - survey.counts.unreachable,
+        answered: survey.counts.answered,
+      }))
+    },
+    async balances() {
+      const board = await time.timeOff.board(insightsViewer, { scope: 'company' })
+      return board.balancesDue.map((balance) => ({
+        personId: balance.personId,
+        deadline: balance.deadline,
+        scheduled: balance.scheduled !== null,
+      }))
+    },
+  },
+  slack: slackConfig ? createSlackDirect(slackConfig.botToken) : null,
+  actions: new AgentActionLog(pool),
+  baseUrl: config.baseUrl,
+  timeZone: process.env.TIME_ZONE || undefined,
+})
 await conversations.seedStarter()
 await flows.engine.seedStarters()
 backgroundLoops.push(
@@ -311,6 +355,7 @@ backgroundLoops.push(
   () => development.start(),
   () => pulse.start(),
   () => conversations.start(),
+  () => insights.start(),
 )
 access.listen(core.events)
 const listening = createListeningModule({
@@ -403,6 +448,7 @@ const app = createApp({
   development,
   pulse,
   listening,
+  insights,
   agentWork: createAgentWorkApi({ source: new AgentActionLog(pool) }),
 })
 if (!config.sessionSecret || !googleEnabled(config.google))

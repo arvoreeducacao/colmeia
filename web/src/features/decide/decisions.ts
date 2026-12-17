@@ -2,6 +2,8 @@ import type { Session } from '../../session/session.js'
 import { type AdmissionRequest, loadAdmission, loadAdmissions, type StepView } from '../admission/api.js'
 import { canRunAdmissions } from '../admission/feature.js'
 import { loadSurveys, managesClimate, type SurveySummary } from '../climate/climate-api.js'
+import { type Finding, loadInsights, readsIndicators } from '../indicators/api.js'
+import { pendingFindings } from '../indicators/view.js'
 import { type ConductAlert, type LeaderSummary, loadConductAlerts, loadLeaders } from '../leadership/api.js'
 import { followsLeaders } from '../leadership/feature.js'
 import { loadReports, type ReportSummary } from '../listening/api.js'
@@ -32,6 +34,7 @@ export const decisionAreas = [
   'climate',
   'time_off',
   'listening',
+  'indicators',
 ] as const
 export type DecisionArea = (typeof decisionAreas)[number]
 
@@ -48,6 +51,7 @@ export type Decision =
   | { area: 'climate'; id: string; survey: SurveySummary }
   | { area: 'time_off'; id: string; card: PendingCard }
   | { area: 'listening'; id: string; report: ReportSummary }
+  | { area: 'indicators'; id: string; finding: Finding }
 
 export const caringAreas = ['openings', 'enter_and_leave', 'probation', 'climate'] as const
 export type CaringArea = (typeof caringAreas)[number]
@@ -152,6 +156,10 @@ export function performanceDecisions(
     .filter((item) => item.suggestions > 0)
     .map((item) => ({ area: 'performance', id: `calibration:${item.cycle.id}`, ...item }))
   return proposal ? [{ area: 'performance', id: 'performance:proposal', proposal }, ...open] : open
+}
+
+export function indicatorDecisions(findings: readonly Finding[]): Decision[] {
+  return findings.map((finding) => ({ area: 'indicators', id: `insight:${finding.id}`, finding }))
 }
 
 export function countByArea(decisions: readonly Decision[]): Record<DecisionArea, number> {
@@ -259,6 +267,13 @@ export function decisionSources(session: Session, recruiting: RecruitingClient):
       area: 'listening',
       visible: receivesReports,
       load: async (signal) => ({ decisions: listeningDecisions(await loadReports(signal)) }),
+    },
+    {
+      area: 'indicators',
+      visible: readsIndicators,
+      load: async (signal) => ({
+        decisions: indicatorDecisions(pendingFindings((await loadInsights(signal)).note)),
+      }),
     },
   ]
 }

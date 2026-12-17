@@ -2,6 +2,7 @@ import type { Icon } from '@phosphor-icons/react'
 import {
   Briefcase,
   Browsers,
+  ChartLineUp,
   ChatsCircle,
   ClipboardText,
   Clock,
@@ -35,6 +36,7 @@ export type NavGroupId = 'inbox' | 'hire' | 'enter_and_leave' | 'journey' | 'bas
 
 const slotDefinitions = {
   decide: { group: 'inbox', icon: Tray },
+  indicators: { group: 'inbox', icon: ChartLineUp },
   openings: { group: 'hire', icon: Briefcase },
   assessments: { group: 'hire', icon: Exam },
   pages: { group: 'hire', icon: Browsers },
