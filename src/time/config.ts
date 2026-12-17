@@ -11,8 +11,9 @@ const timeConfigSchema = z.object({
   pontotel: z
     .object({
       baseUrl: z.url(),
-      username: z.string().min(1),
+      email: z.string().min(1),
       password: z.string().min(1),
+      write: z.boolean(),
     })
     .optional(),
   vacationImport: z
@@ -68,8 +69,9 @@ export function loadTimeConfig(env: NodeJS.ProcessEnv = process.env): TimeConfig
     pontotel: hasCredentials
       ? {
           baseUrl: env.PONTOTEL_BASE_URL || defaultPontoTelBaseUrl,
-          username: env.PONTOTEL_USERNAME,
+          email: env.PONTOTEL_USERNAME,
           password: env.PONTOTEL_PASSWORD,
+          write: env.TIME_CLOCK_IMPORT_WRITE === 'true',
         }
       : undefined,
     vacationImport: vacationSource

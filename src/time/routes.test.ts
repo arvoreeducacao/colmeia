@@ -14,7 +14,7 @@ const directory = memoryPeople([
 
 const at = (local: string) => new Date(`${local}-03:00`).toISOString()
 
-const pontotel = { baseUrl: 'https://pontotel.example', username: 'test', password: 'test' }
+const pontotel = { baseUrl: 'https://pontotel.example', email: 'test', password: 'test', write: true }
 
 async function setup(viewer: Viewer | undefined, connected = true) {
   const repository = new InMemoryTimeClockRepository()

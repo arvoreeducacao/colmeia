@@ -13,16 +13,21 @@ export type ImportDeps = {
   timeline: TimelineWriter
   now: Date
   timeZone: string
+  write: boolean
   lookbackDays?: number
   leaveLookbackDays?: number
 }
 
 export type ImportReport = {
-  punchesSaved: number
+  write: boolean
+  peopleSeen: number
+  punches: number
   punchesRemoved: number
-  leavesSaved: number
+  leaves: number
   eventsAppended: number
   unmatchedEmployees: number
+  unmatchedPunches: number
+  unmatchedLeaves: number
 }
 
 const sourceName = 'pontotel'
@@ -40,17 +45,23 @@ export async function importTimeClock(deps: ImportDeps): Promise<ImportReport> {
   const startedAt = deps.now
   const today = localDate(startedAt, deps.timeZone)
   const report: ImportReport = {
-    punchesSaved: 0,
+    write: deps.write,
+    peopleSeen: 0,
+    punches: 0,
     punchesRemoved: 0,
-    leavesSaved: 0,
+    leaves: 0,
     eventsAppended: 0,
     unmatchedEmployees: 0,
+    unmatchedPunches: 0,
+    unmatchedLeaves: 0,
   }
 
   const people = await deps.people.listPeople()
   const personByEmail = new Map(people.map((person) => [person.workEmail.trim().toLowerCase(), person.id]))
   const personByEmployee = new Map<string, string>()
-  for (const employee of await deps.source.listEmployees()) {
+  const employees = await deps.source.listEmployees()
+  report.peopleSeen = employees.length
+  for (const employee of employees) {
     const personId = employee.email ? personByEmail.get(employee.email.trim().toLowerCase()) : undefined
     if (personId) personByEmployee.set(employee.id, personId)
     else report.unmatchedEmployees++
@@ -67,7 +78,10 @@ export async function importTimeClock(deps: ImportDeps): Promise<ImportReport> {
   const toRemove: string[] = []
   for (const punch of punches) {
     const personId = personByEmployee.get(punch.empregado.id)
-    if (!personId) continue
+    if (!personId) {
+      report.unmatchedPunches++
+      continue
+    }
     if (punch.deletado) {
       toRemove.push(punch.id)
       continue
@@ -80,15 +94,22 @@ export async function importTimeClock(deps: ImportDeps): Promise<ImportReport> {
       externalId: punch.id,
     })
   }
-  await deps.repository.savePunches(toSave)
-  report.punchesSaved = toSave.length
-  report.punchesRemoved = await deps.repository.removePunches(sourceName, toRemove)
+  report.punches = toSave.length
+  report.punchesRemoved = toRemove.length
+  if (deps.write) {
+    await deps.repository.savePunches(toSave)
+    report.punchesRemoved = await deps.repository.removePunches(sourceName, toRemove)
+  }
 
   for (const providerLeave of await deps.source.listLeaves(
     addDays(today, -(deps.leaveLookbackDays ?? 400)),
   )) {
     const personId = personByEmployee.get(providerLeave.empregado.id)
-    if (!personId || providerLeave.deletado) continue
+    if (providerLeave.deletado) continue
+    if (!personId) {
+      report.unmatchedLeaves++
+      continue
+    }
     const leave: Leave = {
       id: stableId(sourceName, 'leave', providerLeave.id),
       personId,
@@ -98,12 +119,13 @@ export async function importTimeClock(deps: ImportDeps): Promise<ImportReport> {
       source: sourceName,
       externalId: providerLeave.id,
     }
+    report.leaves++
+    if (!deps.write) continue
     await deps.repository.saveLeave(leave)
-    report.leavesSaved++
     report.eventsAppended += await appendLeaveEvents(deps.timeline, leave, today)
   }
 
-  await deps.repository.setCursor(cursorName, startedAt.toISOString())
+  if (deps.write) await deps.repository.setCursor(cursorName, startedAt.toISOString())
   return report
 }
 

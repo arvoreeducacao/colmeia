@@ -18,11 +18,22 @@ describe('time configuration', () => {
     })
     expect(config.pontotel).toEqual({
       baseUrl: defaultPontoTelBaseUrl,
-      username: 'reader',
+      email: 'reader',
       password: 'secret',
+      write: false,
     })
     expect(config.extraDaysOff).toEqual(['2026-12-24', '2026-12-31'])
     expect(config.syncIntervalMinutes).toBe(30)
+  })
+
+  it('keeps the time clock import a dry run unless the flag is exactly true', () => {
+    const credentials = { PONTOTEL_USERNAME: 'reader', PONTOTEL_PASSWORD: 'secret' }
+    const write = (flag?: string) =>
+      loadTimeConfig({ ...credentials, TIME_CLOCK_IMPORT_WRITE: flag }).pontotel?.write
+    expect(write()).toBe(false)
+    expect(write('1')).toBe(false)
+    expect(write('TRUE')).toBe(false)
+    expect(write('true')).toBe(true)
   })
 
   it('rejects a malformed day off', () => {

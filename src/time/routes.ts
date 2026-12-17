@@ -48,7 +48,7 @@ export function createTimeClockRoutes(deps: TimeClockRoutesDeps): Hono<AuthEnv> 
   const app = new Hono<AuthEnv>()
   const now = deps.now ?? (() => new Date())
   const { timeZone } = deps.config
-  const connected = deps.config.pontotel !== undefined
+  const connected = deps.config.pontotel?.write === true
 
   const daysOffFor = async (personId: string, from: string, to: string, today: string) => {
     const daysOff = holidaysBetween(from, to, deps.config.extraDaysOff)
