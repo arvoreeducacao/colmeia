@@ -4,15 +4,19 @@ import {
   iconFor,
   isChanging,
   isFiltering,
+  laneCounts,
+  laneOf,
   leftoversReasons,
   noFilter,
   packageDraft,
   packageItems,
   packagePositions,
+  positionsWithoutPackage,
   staffedPositions,
   subtitle,
   systemIdFor,
   systemSummaries,
+  todos,
 } from './board-view.js'
 import { boardExample } from './example-data.js'
 
@@ -29,7 +33,10 @@ describe('access board view', () => {
 
   it('writes the line under each name', () => {
     expect(subtitle(boardExample, row('p-tomas'))).toEqual({ text: 'saiu em 27 de nov', warn: true })
-    expect(subtitle(boardExample, row('p-nina'))).toEqual({ text: 'foi de Atendimento para SDR', warn: true })
+    expect(subtitle(boardExample, row('p-nina'))).toEqual({
+      text: 'foi de Atendimento para SDR',
+      warn: false,
+    })
     expect(subtitle(boardExample, row('p-otto'))).toEqual({ text: 'Dados · chega 4 de jan', warn: false })
     expect(subtitle(boardExample, row('p-lia'))).toEqual({ text: 'SDR', warn: false })
     expect(subtitle(boardExample, { ...row('p-lia'), positionId: null })).toEqual({
@@ -78,22 +85,74 @@ describe('access board view', () => {
     expect(items.some((item) => item.systemId === 'google')).toBe(false)
   })
 
-  it('filters people by name without accents, by position and by access to change', () => {
+  it('opens on the people with something to do and filters by name, position and system', () => {
     const names = (filter: Parameters<typeof filterPeople>[1]) =>
       filterPeople(boardExample, filter).map((person) => person.name)
-    expect(names(noFilter)).toHaveLength(boardExample.people.length)
-    expect(names({ ...noFilter, query: ' tomas ' })).toEqual(['Tomás Ribas'])
-    expect(names({ ...noFilter, positionId: 'position-sdr' })).toEqual(['Nina Arruda', 'Lia Fontes'])
-    expect(names({ ...noFilter, changing: true })).toEqual(['Tomás Ribas', 'Nina Arruda', 'Otto Brandão'])
-    expect(names({ query: 'nina', positionId: 'position-eng', changing: false })).toEqual([])
+    expect(names(noFilter)).toEqual(['Tomás Ribas', 'Nina Arruda', 'Otto Brandão'])
+    expect(names({ ...noFilter, lane: 'all' })).toHaveLength(boardExample.people.length)
+    expect(names({ ...noFilter, lane: 'add' })).toEqual(['Nina Arruda', 'Otto Brandão'])
+    expect(names({ ...noFilter, lane: 'remove' })).toEqual(['Tomás Ribas', 'Nina Arruda'])
+    expect(names({ ...noFilter, lane: 'all', query: ' tomas ' })).toEqual(['Tomás Ribas'])
+    expect(names({ ...noFilter, lane: 'all', positionId: 'position-sdr' })).toEqual([
+      'Nina Arruda',
+      'Lia Fontes',
+    ])
+    expect(names({ ...noFilter, lane: 'all', systemId: 'aws' })).toEqual(['Tomás Ribas', 'Caio Ventura'])
+    expect(names({ ...noFilter, query: 'nina', positionId: 'position-eng' })).toEqual([])
   })
 
-  it('knows when a filter is on and who has access to change', () => {
+  it('counts each lane with the filters on and falls back to everyone when nothing changes', () => {
+    expect(laneCounts(boardExample)).toEqual({ todo: 3, add: 2, remove: 2, all: 6 })
+    expect(laneCounts(boardExample, { ...noFilter, systemId: 'crm' })).toEqual({
+      todo: 1,
+      add: 1,
+      remove: 0,
+      all: 3,
+    })
+    const settled = {
+      ...boardExample,
+      people: boardExample.people.filter((row) => !isChanging(row)),
+    }
+    expect(laneOf(settled, noFilter)).toBe('all')
+    expect(laneOf(boardExample, noFilter)).toBe('todo')
+    expect(laneOf(boardExample, { ...noFilter, lane: 'remove' })).toBe('remove')
+  })
+
+  it('knows when a filter is on', () => {
     expect(isFiltering(noFilter)).toBe(false)
     expect(isFiltering({ ...noFilter, query: '   ' })).toBe(false)
-    expect(isFiltering({ ...noFilter, changing: true })).toBe(true)
+    expect(isFiltering({ ...noFilter, lane: 'all' })).toBe(false)
+    expect(isFiltering({ ...noFilter, systemId: 'crm' })).toBe(true)
     expect(isChanging(row('p-otto'))).toBe(true)
     expect(isChanging(row('p-lia'))).toBe(false)
+  })
+
+  it('lists what to do, leftovers first, with who and which systems', () => {
+    const list = todos(boardExample)
+    expect(list.map((todo) => todo.kind)).toEqual(['leftovers', 'grants', 'packages'])
+    expect(list[0]).toMatchObject({
+      count: 3,
+      reasons: 'Nina mudou de cargo, Tomás saiu',
+      people: [
+        { name: 'Tomás', systems: ['GitHub', 'AWS'] },
+        { name: 'Nina', systems: ['Backoffice'] },
+      ],
+    })
+    expect(list[1]).toMatchObject({
+      count: 5,
+      reasons: 'Nina mudou de cargo, Otto chega 4 de jan',
+      people: [
+        { name: 'Nina', systems: ['CRM'] },
+        { name: 'Otto', systems: ['Google', 'Slack', 'GitHub', 'Metabase'] },
+      ],
+    })
+    expect(positionsWithoutPackage(boardExample)).toEqual([
+      { id: 'position-design', title: 'Design', people: 1 },
+      { id: 'position-eng', title: 'Engenharia', people: 1 },
+    ])
+    const empty = { ...boardExample, systems: [], packages: [], leftovers: { taskIds: [], people: [] } }
+    const blank = { ...empty, people: empty.people.map((item) => ({ ...item, cells: {}, tasks: {} })) }
+    expect(todos(blank)).toEqual([{ kind: 'systems', people: 5 }])
   })
 
   it('offers only positions somebody holds, by title', () => {

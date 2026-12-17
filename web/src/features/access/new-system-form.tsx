@@ -42,7 +42,7 @@ export function NewSystemForm({ board, onSaved }: { board: AccessBoard; onSaved:
         void submit()
       }}
     >
-      <label htmlFor={inputId} className="e-visually-hidden">
+      <label htmlFor={inputId} className="ac-field-label">
         {text.label}
       </label>
       <Input

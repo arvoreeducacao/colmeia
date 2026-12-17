@@ -1,61 +1,117 @@
-import { CheckCircle, MagnifyingGlass, Minus, MinusCircle, PlusCircle } from '@phosphor-icons/react'
-import { useCallback, useState } from 'react'
+import {
+  CheckCircle,
+  GearSix,
+  type Icon,
+  MagnifyingGlass,
+  MinusCircle,
+  Plug,
+  PlusCircle,
+  SquaresFour,
+} from '@phosphor-icons/react'
+import { type ReactNode, useCallback, useMemo, useState } from 'react'
 import { useResource } from '../../api/use-resource.js'
 import { interpolate, plural } from '../../i18n/format.js'
 import { PageHeader } from '../../shell/page-header.js'
-import { AiMark } from '../../ui/ai.js'
 import { Avatar } from '../../ui/avatar.js'
 import { Button } from '../../ui/button.js'
-import { ChoiceGroup } from '../../ui/choice-group.js'
+import { byNumber, byText, DataTable, dataColumns } from '../../ui/data-table.js'
+import { Dialog } from '../../ui/dialog.js'
 import { FilterBar } from '../../ui/filter-bar.js'
+import { FilterTabs } from '../../ui/filter-tabs.js'
+import { HelpTip } from '../../ui/help-tip.js'
 import { ResourceView } from '../../ui/resource-view.js'
 import { Select } from '../../ui/select.js'
-import {
-  type AccessBoard,
-  type AccessRow,
-  type Cell,
-  completeLeftovers,
-  completeTask,
-  loadBoard,
-} from './api.js'
+import { type AccessBoard, type AccessRow, completeLeftovers, completeTask, loadBoard } from './api.js'
 import {
   filterPeople,
-  isChanging,
   isFiltering,
-  leftoversReasons,
+  type Lane,
+  laneCounts,
+  laneOf,
   noFilter,
   type PeopleFilter,
+  type PersonSystems,
   packagePositions,
   staffedPositions,
   subtitle,
   systemSummaries,
+  systemsIn,
+  type Todo,
+  todos,
 } from './board-view.js'
 import { SystemIcon } from './icons.js'
 import { messages } from './messages.js'
 import { NewSystemForm } from './new-system-form.js'
 import { PackageEditor } from './package-editor.js'
 
-export type View = 'people' | 'systems'
+export type SetupTab = 'systems' | 'packages'
 
-const cellIcons = { has: CheckCircle, add: PlusCircle, remove: MinusCircle, none: Minus } as const
+export type SetupStart = { tab: SetupTab; positionId?: string; editing?: boolean }
 
-function CellMark({ state }: { state: Cell }) {
-  const Icon = cellIcons[state]
+type System = AccessBoard['systems'][number]
+
+const shownPeople = 3
+
+function PeopleFacts({ people }: { people: PersonSystems[] }) {
+  const shown = people.slice(0, shownPeople)
+  const rest = people.length - shown.length
   return (
-    <Icon
-      aria-hidden="true"
-      weight={state === 'none' ? 'regular' : 'fill'}
-      className={`ac-mark ac-${state}`}
-    />
+    <ul className="ac-facts">
+      {shown.map((person) => (
+        <li key={person.id} className="ac-fact">
+          {interpolate(messages.todo.person, { name: person.name, systems: person.systems.join(', ') })}
+        </li>
+      ))}
+      {rest > 0 ? <li className="ac-fact">{plural(rest, messages.todo.more)}</li> : null}
+    </ul>
   )
 }
 
-export function Leftovers({ board, onDone }: { board: AccessBoard; onDone: () => void }) {
+function TodoRow({
+  icon: IconComponent,
+  tone,
+  title,
+  detail,
+  children,
+  action,
+}: {
+  icon: Icon
+  tone: 'remove' | 'add' | 'setup' | 'done'
+  title: string
+  detail?: string
+  children?: ReactNode
+  action?: ReactNode
+}) {
+  return (
+    <li className="ac-todo-row">
+      <span className={`ac-todo-icon is-${tone}`} aria-hidden="true">
+        <IconComponent weight="fill" />
+      </span>
+      <div className="ac-todo-text">
+        <h3 className="ac-todo-title">{title}</h3>
+        {detail ? <p className="ac-todo-detail">{detail}</p> : null}
+        {children}
+      </div>
+      {action ? <div className="ac-todo-action">{action}</div> : null}
+    </li>
+  )
+}
+
+function LeftoversRow({
+  todo,
+  primary,
+  board,
+  onDone,
+}: {
+  todo: Extract<Todo, { kind: 'leftovers' }>
+  primary: boolean
+  board: AccessBoard
+  onDone: () => void
+}) {
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState(false)
-  const count = board.leftovers.taskIds.length
-  if (count === 0) return null
-  const remove = async () => {
+  const t = messages.todo.leftovers
+  const confirm = async () => {
     setBusy(true)
     setFailed(false)
     try {
@@ -68,63 +124,202 @@ export function Leftovers({ board, onDone }: { board: AccessBoard; onDone: () =>
     }
   }
   return (
-    <section className="ac-nudge" aria-labelledby="ac-nudge-title">
-      <AiMark className="ac-nudge-icon" />
-      <p id="ac-nudge-title">
-        <b>{plural(count, messages.leftovers.count)}</b> · {leftoversReasons(board)}
-      </p>
-      <Button variant="primary" disabled={busy} onClick={() => void remove()}>
-        {busy ? messages.leftovers.removing : plural(count, messages.leftovers.remove)}
-      </Button>
+    <TodoRow
+      icon={MinusCircle}
+      tone="remove"
+      title={plural(todo.count, t.title)}
+      detail={todo.reasons}
+      action={
+        <Button variant={primary ? 'primary' : 'default'} disabled={busy} onClick={() => void confirm()}>
+          {busy ? t.busy : plural(todo.count, t.action)}
+        </Button>
+      }
+    >
+      <PeopleFacts people={todo.people} />
       {failed ? (
         <p className="ac-error" role="alert">
-          {messages.leftovers.failed}
+          {t.failed}
         </p>
       ) : null}
+    </TodoRow>
+  )
+}
+
+function TodoItem({
+  todo,
+  primary,
+  board,
+  onDone,
+  onLane,
+  onSetup,
+}: {
+  todo: Todo
+  primary: boolean
+  board: AccessBoard
+  onDone: () => void
+  onLane: (lane: Lane) => void
+  onSetup: (start: SetupStart) => void
+}) {
+  const variant = primary ? 'primary' : 'default'
+  if (todo.kind === 'leftovers')
+    return <LeftoversRow todo={todo} primary={primary} board={board} onDone={onDone} />
+  if (todo.kind === 'grants')
+    return (
+      <TodoRow
+        icon={PlusCircle}
+        tone="add"
+        title={plural(todo.count, messages.todo.grants.title)}
+        detail={todo.reasons}
+        action={
+          <Button variant={variant} onClick={() => onLane('add')}>
+            {messages.todo.grants.action}
+          </Button>
+        }
+      >
+        <PeopleFacts people={todo.people} />
+      </TodoRow>
+    )
+  if (todo.kind === 'systems')
+    return (
+      <TodoRow
+        icon={SquaresFour}
+        tone="setup"
+        title={messages.todo.systems.title}
+        detail={messages.todo.systems.detail}
+        action={
+          <Button variant={variant} onClick={() => onSetup({ tab: 'systems' })}>
+            {messages.todo.systems.action}
+          </Button>
+        }
+      >
+        <ul className="ac-facts">
+          <li className="ac-fact">{plural(todo.people, messages.todo.systems.people)}</li>
+        </ul>
+      </TodoRow>
+    )
+  const [first] = todo.positions
+  const t = messages.todo.packages
+  return (
+    <TodoRow
+      icon={SquaresFour}
+      tone="setup"
+      title={plural(todo.positions.length, t.title)}
+      detail={first ? interpolate(plural(first.people, t.detail), { position: first.title }) : undefined}
+      action={
+        <Button
+          variant={variant}
+          onClick={() => onSetup({ tab: 'packages', positionId: first?.id, editing: true })}
+        >
+          {t.action}
+        </Button>
+      }
+    />
+  )
+}
+
+export function TodoList({
+  board,
+  onDone,
+  onLane,
+  onSetup,
+}: {
+  board: AccessBoard
+  onDone: () => void
+  onLane: (lane: Lane) => void
+  onSetup: (start: SetupStart) => void
+}) {
+  const list = todos(board)
+  return (
+    <section className="e-card ac-todo" aria-labelledby="ac-todo-title">
+      <h2 className="ac-card-h" id="ac-todo-title">
+        {messages.todo.title}
+        {list.length > 0 ? <span className="ac-count e-num">{list.length}</span> : null}
+      </h2>
+      <ul className="ac-todo-list">
+        {list.length === 0 ? (
+          <TodoRow
+            icon={CheckCircle}
+            tone="done"
+            title={messages.todo.done.title}
+            detail={messages.todo.done.detail}
+          />
+        ) : (
+          list.map((todo, index) => (
+            <TodoItem
+              key={todo.kind}
+              todo={todo}
+              primary={index === 0}
+              board={board}
+              onDone={onDone}
+              onLane={onLane}
+              onSetup={onSetup}
+            />
+          ))
+        )}
+      </ul>
     </section>
   )
 }
 
-export function Legend() {
+export const readSystems = [
+  { id: 'google', name: 'Google Workspace', icon: 'google-logo' },
+  { id: 'github', name: 'GitHub', icon: 'github-logo' },
+  { id: 'aws', name: 'AWS', icon: 'cloud' },
+  { id: 'slack', name: 'Slack', icon: 'slack-logo' },
+] as const
+
+export function AccountReading() {
+  const t = messages.reading
   return (
-    <ul className="ac-legend" aria-label={messages.legend.label}>
-      {(['has', 'add', 'remove', 'none'] as const).map((state) => (
-        <li key={state}>
-          <CellMark state={state} />
-          {messages.legend[state]}
-        </li>
-      ))}
-    </ul>
+    <section className="e-card ac-reading" aria-labelledby="ac-reading-title">
+      <h2 className="ac-card-h" id="ac-reading-title">
+        <Plug aria-hidden="true" className="ac-card-icon" />
+        {t.title}
+        <HelpTip label={t.helpLabel} text={t.help} align="end" />
+      </h2>
+      <ul className="ac-reading-list">
+        {readSystems.map((system) => (
+          <li key={system.id}>
+            <SystemIcon icon={system.icon} />
+            <span className="ac-reading-name">{system.name}</span>
+            <span className="ac-reading-state">{t.off}</span>
+          </li>
+        ))}
+      </ul>
+      <p className="ac-reading-next">
+        {t.next}
+        <span className="ac-reading-wait">{t.waiting}</span>
+      </p>
+    </section>
   )
 }
 
-function MatrixCell({
+function TaskButton({
   row,
-  systemId,
-  systemName,
+  system,
+  state,
   onDone,
 }: {
   row: AccessRow
-  systemId: string
-  systemName: string
+  system: System
+  state: 'add' | 'remove'
   onDone: () => void
 }) {
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState(false)
-  const state = row.cells[systemId] ?? 'none'
-  const taskId = row.tasks[systemId]
-  if (!taskId || (state !== 'add' && state !== 'remove')) {
-    return (
-      <td className="ac-cell">
-        <CellMark state={state} />
-        <span className="e-visually-hidden">{messages.legend[state]}</span>
-      </td>
-    )
-  }
-  const label = interpolate(state === 'add' ? messages.matrix.markGranted : messages.matrix.markRevoked, {
-    system: systemName,
+  const taskId = row.tasks[system.id]
+  const ButtonIcon = state === 'add' ? PlusCircle : MinusCircle
+  const label = interpolate(state === 'add' ? messages.table.markGranted : messages.table.markRevoked, {
+    system: system.name,
     name: row.name,
   })
+  if (!taskId)
+    return (
+      <span className={`ac-pill is-${state}`}>
+        <ButtonIcon aria-hidden="true" weight="fill" />
+        {system.name}
+      </span>
+    )
   const done = async () => {
     setBusy(true)
     setFailed(false)
@@ -138,26 +333,96 @@ function MatrixCell({
     }
   }
   return (
-    <td className="ac-cell">
+    <>
       <button
         type="button"
-        className="ac-cell-button"
+        className={`ac-pill ac-task is-${state}`}
         title={label}
+        aria-label={label}
         disabled={busy}
         onClick={() => void done()}
       >
-        <CellMark state={state} />
-        <span className="e-visually-hidden">
-          {messages.legend[state]}. {label}
-        </span>
+        <ButtonIcon aria-hidden="true" weight="fill" />
+        {system.name}
       </button>
       {failed ? (
         <span className="ac-error" role="alert">
-          {messages.matrix.failed}
+          {messages.table.failed}
         </span>
       ) : null}
-    </td>
+    </>
   )
+}
+
+const column = dataColumns<AccessRow>()
+
+export function accessColumns(board: AccessBoard, onDone: () => void) {
+  const t = messages.table
+  const tasks = (state: 'add' | 'remove') => (row: AccessRow) => {
+    const systems = systemsIn(board, row, state)
+    if (systems.length === 0) return null
+    return (
+      <span className="ac-pills">
+        {systems.map((system) => (
+          <TaskButton key={system.id} row={row} system={system} state={state} onDone={onDone} />
+        ))}
+      </span>
+    )
+  }
+  return column.columns([
+    column.accessor((row) => row.name, {
+      id: 'person',
+      header: t.person,
+      sortFn: byText,
+      meta: { label: t.person },
+      cell: ({ row }) => {
+        const line = subtitle(board, row.original)
+        return (
+          <div className="e-who ac-who">
+            <Avatar name={row.original.name} />
+            <div>
+              <b>{row.original.name}</b>
+              <span className={line.warn ? 'ac-warn' : undefined}>{line.text}</span>
+            </div>
+          </div>
+        )
+      },
+    }),
+    column.accessor((row) => systemsIn(board, row, 'has').length, {
+      id: 'has',
+      header: t.has,
+      sortFn: byNumber,
+      meta: { label: t.has, help: { label: messages.reading.helpLabel, text: messages.reading.help } },
+      cell: ({ row }) => {
+        const systems = systemsIn(board, row.original, 'has')
+        if (systems.length === 0) return <span className="ac-nothing">{t.nothing}</span>
+        return (
+          <span className="ac-pills">
+            {systems.map((system) => (
+              <span key={system.id} className="ac-pill is-has">
+                <SystemIcon icon={system.icon} />
+                {system.name}
+              </span>
+            ))}
+          </span>
+        )
+      },
+    }),
+    column.accessor((row) => systemsIn(board, row, 'add').length, {
+      id: 'add',
+      header: t.add,
+      sortFn: byNumber,
+      meta: { label: t.add },
+      cell: ({ row }) => tasks('add')(row.original),
+    }),
+    column.accessor((row) => systemsIn(board, row, 'remove').length, {
+      id: 'remove',
+      header: t.remove,
+      sortFn: byNumber,
+      meta: { label: t.remove },
+      cell: ({ row }) => tasks('remove')(row.original),
+    }),
+  ])
 }
 
 export function PeopleSearch({ query, onQuery }: { query: string; onQuery: (query: string) => void }) {
@@ -175,165 +440,113 @@ export function PeopleSearch({ query, onQuery }: { query: string; onQuery: (quer
   )
 }
 
-export function PeopleToolbar({
+const laneIds: Lane[] = ['todo', 'add', 'remove', 'all']
+
+export function PeopleSection({
   board,
   filter,
   onFilter,
-  count,
+  onChanged,
 }: {
   board: AccessBoard
   filter: PeopleFilter
   onFilter: (filter: PeopleFilter) => void
-  count: number
+  onChanged: () => void
 }) {
+  const columns = useMemo(() => accessColumns(board, onChanged), [board, onChanged])
+  const rows = filterPeople(board, filter)
+  const lane = laneOf(board, filter)
+  const counts = laneCounts(board, filter)
   const filtering = isFiltering(filter)
-  const changing = board.people.filter(isChanging).length
+  const t = messages.filters
   return (
-    <FilterBar
-      label={messages.filters.label}
-      count={plural(count, messages.filters.count)}
-      filtering={filtering}
-      onClear={() => onFilter(noFilter)}
-    >
-      <Select
-        label={messages.filters.position}
-        hideLabel
-        size="sm"
-        className="ac-filter"
-        value={filter.positionId ?? ''}
-        options={[{ value: '', label: messages.filters.allPositions }, ...staffedPositions(board)]}
-        onChange={(positionId) => onFilter({ ...filter, positionId: positionId || null })}
-      />
-      <Select
-        label={messages.filters.status}
-        hideLabel
-        size="sm"
-        className="ac-filter ac-filter-status"
-        value={filter.changing ? 'changing' : 'everyone'}
-        options={statusOptions(changing)}
-        onChange={(status) => onFilter({ ...filter, changing: status === 'changing' })}
-      />
-    </FilterBar>
+    <section className="ac-people" aria-labelledby="ac-people-title">
+      <h2 className="e-visually-hidden" id="ac-people-title">
+        {messages.table.title}
+      </h2>
+      <div className="ac-people-bar">
+        <FilterTabs
+          label={messages.lanes.label}
+          tabs={laneIds.map((id) => ({ id, label: messages.lanes[id], count: counts[id] }))}
+          value={lane}
+          onChange={(next) => onFilter({ ...filter, lane: next })}
+        />
+        <FilterBar
+          label={t.label}
+          count={plural(rows.length, t.count)}
+          filtering={filtering}
+          onClear={() => onFilter({ ...noFilter, lane: filter.lane })}
+        >
+          <Select
+            label={t.position}
+            hideLabel
+            size="sm"
+            className="ac-filter"
+            value={filter.positionId ?? ''}
+            options={[{ value: '', label: t.allPositions }, ...staffedPositions(board)]}
+            onChange={(positionId) => onFilter({ ...filter, positionId: positionId || null })}
+          />
+          <Select
+            label={t.system}
+            hideLabel
+            size="sm"
+            className="ac-filter"
+            value={filter.systemId ?? ''}
+            options={[
+              { value: '', label: t.allSystems },
+              ...board.systems.map((system) => ({ value: system.id, label: system.name })),
+            ]}
+            onChange={(systemId) => onFilter({ ...filter, systemId: systemId || null })}
+          />
+        </FilterBar>
+      </div>
+      <p className="e-visually-hidden" role="status">
+        {filtering ? plural(rows.length, t.results) : ''}
+      </p>
+      {rows.length === 0 ? (
+        <p className="ac-empty">{filtering ? t.noMatch : messages.lanes.empty[lane]}</p>
+      ) : (
+        <DataTable className="ac-table" columns={columns} rows={rows} rowId={(row) => row.id} pageSize={25} />
+      )}
+    </section>
   )
 }
 
-export function PeopleMatrix({
-  board,
-  rows = board.people,
-  onDone,
-}: {
-  board: AccessBoard
-  rows?: AccessRow[]
-  onDone: () => void
-}) {
-  if (board.people.length === 0) return <p className="e-muted">{messages.matrix.empty}</p>
-  if (rows.length === 0) return <p className="ac-note">{messages.filters.noMatch}</p>
+function SystemsPanel({ board, onChanged }: { board: AccessBoard; onChanged: () => void }) {
   return (
-    <div className="ac-scroll">
-      <table className="ac-matrix">
-        <caption className="e-visually-hidden">{messages.matrix.caption}</caption>
-        <thead>
-          <tr>
-            <th scope="col" className="ac-person-h">
-              {messages.matrix.person}
-            </th>
-            {board.systems.map((system) => (
-              <th key={system.id} scope="col" className="ac-sys-h">
-                <SystemIcon icon={system.icon} />
-                {system.name}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((row) => {
-            const line = subtitle(board, row)
-            return (
-              <tr key={row.id}>
-                <th scope="row" className="ac-person">
-                  <span className="e-who">
-                    <Avatar name={row.name} />
-                    <div>
-                      <b>{row.name}</b>
-                      <span className={line.warn ? 'ac-warn' : undefined}>{line.text}</span>
-                    </div>
-                  </span>
-                </th>
-                {board.systems.map((system) => (
-                  <MatrixCell
-                    key={system.id}
-                    row={row}
-                    systemId={system.id}
-                    systemName={system.name}
-                    onDone={onDone}
-                  />
-                ))}
-              </tr>
-            )
-          })}
-        </tbody>
-      </table>
+    <div className="ac-setup-panel">
+      <NewSystemForm board={board} onSaved={onChanged} />
+      {board.systems.length === 0 ? (
+        <p className="e-muted">{messages.systems.empty}</p>
+      ) : (
+        <ul className="ac-systems">
+          {systemSummaries(board).map((system) => (
+            <li key={system.id}>
+              <SystemIcon icon={system.icon} />
+              <span className="ac-systems-name">{system.name}</span>
+              <span className="e-muted">{plural(system.holders, messages.systems.people)}</span>
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   )
 }
 
-export function SystemsList({ board, onChanged }: { board: AccessBoard; onChanged: () => void }) {
-  return (
-    <>
-      <NewSystemForm board={board} onSaved={onChanged} />
-      {board.systems.length === 0 ? <p className="e-muted">{messages.systems.empty}</p> : null}
-      <ul className="ac-systems">
-        {systemSummaries(board).map((system) => (
-          <li key={system.id} className="e-card ac-system">
-            <h2 className="ac-system-h">
-              <SystemIcon icon={system.icon} />
-              {system.name}
-            </h2>
-            <p className="e-muted">{plural(system.holders, messages.systems.people)}</p>
-            {system.adding.length ? (
-              <p className="ac-system-line">
-                <CellMark state="add" />
-                <span>
-                  <b>{messages.systems.adding}</b> {system.adding.join(', ')}
-                </span>
-              </p>
-            ) : null}
-            {system.removing.length ? (
-              <p className="ac-system-line">
-                <CellMark state="remove" />
-                <span>
-                  <b>{messages.systems.removing}</b> {system.removing.join(', ')}
-                </span>
-              </p>
-            ) : null}
-          </li>
-        ))}
-      </ul>
-    </>
-  )
-}
-
-export function statusOptions(changing: number) {
-  return [
-    { value: 'everyone', label: messages.filters.everyone },
-    { value: 'changing', label: `${messages.filters.changing} (${changing})` },
-  ]
-}
-
-export function Packages({ board, onChanged }: { board: AccessBoard; onChanged: () => void }) {
+function PackagesPanel({
+  board,
+  start,
+  onChanged,
+}: {
+  board: AccessBoard
+  start: SetupStart
+  onChanged: () => void
+}) {
   const positions = packagePositions(board)
-  const [selected, setSelected] = useState(positions[0]?.id ?? '')
-  const [editing, setEditing] = useState(false)
-  if (positions.length === 0) {
-    return (
-      <aside className="ac-side" aria-labelledby="ac-packages">
-        <h2 className="ac-side-h" id="ac-packages">
-          {messages.packages.title}
-        </h2>
-        <p className="e-muted">{messages.packages.empty}</p>
-      </aside>
-    )
-  }
+  const [selected, setSelected] = useState(start.positionId ?? positions[0]?.id ?? '')
+  const [editing, setEditing] = useState(Boolean(start.editing))
+  const t = messages.packages
+  if (positions.length === 0) return <p className="e-muted">{t.empty}</p>
   const items = board.packages.find((item) => item.positionId === selected)?.items ?? []
   const position = positions.find((item) => item.id === selected)
   const pick = (positionId: string) => {
@@ -341,12 +554,9 @@ export function Packages({ board, onChanged }: { board: AccessBoard; onChanged: 
     setEditing(false)
   }
   return (
-    <aside className="ac-side" aria-labelledby="ac-packages">
-      <h2 className="ac-side-h" id="ac-packages">
-        {messages.packages.title}
-      </h2>
+    <div className="ac-setup-panel">
       <Select
-        label={messages.packages.pick}
+        label={t.pick}
         hideLabel
         value={selected}
         options={positions.map((item) => ({ value: item.id, label: item.title }))}
@@ -364,119 +574,148 @@ export function Packages({ board, onChanged }: { board: AccessBoard; onChanged: 
           }}
         />
       ) : items.length === 0 ? (
+        <div className="ac-package-empty">
+          <p className="e-muted">{t.emptyPackage}</p>
+          <Button onClick={() => setEditing(true)}>{t.build}</Button>
+        </div>
+      ) : (
         <>
-          <p className="e-muted">{messages.packages.emptyPackage}</p>
-          <Button className="ac-edit" onClick={() => setEditing(true)}>
-            {messages.packages.build}
+          <ul className="ac-package">
+            {items.map((item) => {
+              const system = board.systems.find((entry) => entry.id === item.systemId)
+              return (
+                <li key={item.systemId}>
+                  <SystemIcon icon={system?.icon ?? null} />
+                  <span>{system?.name ?? item.systemId}</span>
+                  {item.scope ? <small>{item.scope}</small> : null}
+                </li>
+              )
+            })}
+          </ul>
+          <Button size="sm" className="ac-edit" onClick={() => setEditing(true)}>
+            {t.edit}
           </Button>
         </>
-      ) : (
-        <ul className="ac-package">
-          {items.map((item) => {
-            const system = board.systems.find((entry) => entry.id === item.systemId)
-            return (
-              <li key={item.systemId}>
-                <SystemIcon icon={system?.icon ?? null} />
-                {system?.name ?? item.systemId}
-                {item.scope ? <small>{item.scope}</small> : null}
-              </li>
-            )
-          })}
-        </ul>
       )}
-      {!editing && items.length > 0 ? (
-        <Button size="sm" variant="quiet" className="ac-edit" onClick={() => setEditing(true)}>
-          {messages.packages.edit}
-        </Button>
-      ) : null}
-    </aside>
+    </div>
   )
 }
 
-export function ViewSwitch({ view, onChange }: { view: View; onChange: (view: View) => void }) {
+export function SetupPanels({
+  board,
+  start,
+  onChanged,
+}: {
+  board: AccessBoard
+  start: SetupStart
+  onChanged: () => void
+}) {
+  const [tab, setTab] = useState<SetupTab>(start.tab)
+  const withPackage = board.packages.filter((item) => item.items.length > 0).length
+  const t = messages.setup
   return (
-    <ChoiceGroup
-      label={messages.views.label}
-      choices={(['people', 'systems'] as const).map((id) => ({ id, label: messages.views[id] }))}
-      value={view}
-      onChange={onChange}
-    />
+    <>
+      <FilterTabs
+        label={t.tabs}
+        tabs={[
+          { id: 'systems', label: t.systems, count: board.systems.length },
+          { id: 'packages', label: t.packages, count: withPackage },
+        ]}
+        value={tab}
+        onChange={setTab}
+      />
+      {tab === 'systems' ? (
+        <SystemsPanel board={board} onChanged={onChanged} />
+      ) : (
+        <PackagesPanel board={board} start={tab === start.tab ? start : { tab }} onChanged={onChanged} />
+      )}
+    </>
   )
 }
 
 export function AccessBoardView({
   board,
-  view,
   filter = noFilter,
   onFilter = () => undefined,
   onChanged,
+  onSetup = () => undefined,
 }: {
   board: AccessBoard
-  view: View
   filter?: PeopleFilter
   onFilter?: (filter: PeopleFilter) => void
   onChanged: () => void
+  onSetup?: (start: SetupStart) => void
 }) {
-  const rows = filterPeople(board, filter)
-  const filtering = isFiltering(filter)
+  const showLane = (lane: Lane) => {
+    onFilter({ ...filter, lane })
+    globalThis.document?.getElementById('ac-people-title')?.scrollIntoView({ behavior: 'smooth' })
+  }
   return (
     <>
-      <Leftovers board={board} onDone={onChanged} />
-      <div className="ac-grid">
-        <section className="ac-main" aria-label={messages.views[view]}>
-          {view === 'people' ? (
-            <>
-              {board.people.length > 0 ? (
-                <PeopleToolbar board={board} filter={filter} onFilter={onFilter} count={rows.length} />
-              ) : null}
-              <p className="e-visually-hidden" role="status">
-                {filtering ? plural(rows.length, messages.filters.results) : ''}
-              </p>
-              <Legend />
-              <PeopleMatrix board={board} rows={rows} onDone={onChanged} />
-            </>
-          ) : (
-            <SystemsList board={board} onChanged={onChanged} />
-          )}
-        </section>
-        <Packages board={board} onChanged={onChanged} />
+      <div className="ac-top">
+        <TodoList board={board} onDone={onChanged} onLane={showLane} onSetup={onSetup} />
+        <AccountReading />
       </div>
+      {board.systems.length > 0 ? (
+        <PeopleSection board={board} filter={filter} onFilter={onFilter} onChanged={onChanged} />
+      ) : null}
     </>
   )
 }
 
 export function AccessPage() {
-  const [view, setView] = useState<View>('people')
   const [filter, setFilter] = useState<PeopleFilter>(noFilter)
+  const [setup, setSetup] = useState<SetupStart | null>(null)
   const [load, setLoad] = useState(() => loadBoard)
   const resource = useResource(load)
   const reload = useCallback(() => setLoad(() => (signal: AbortSignal) => loadBoard(signal)), [])
+  const board = resource.status === 'ready' ? resource.data : null
   return (
     <>
       <PageHeader
         title={messages.title}
         actions={
           <>
-            {view === 'people' ? (
+            {board && board.systems.length > 0 ? (
               <PeopleSearch query={filter.query} onQuery={(query) => setFilter({ ...filter, query })} />
             ) : null}
-            <ViewSwitch view={view} onChange={setView} />
+            <Button onClick={() => setSetup({ tab: 'systems' })} disabled={!board}>
+              <GearSix aria-hidden="true" />
+              {messages.setup.open}
+            </Button>
           </>
         }
       />
       <div className="e-body ac">
         <ResourceView resource={resource} loading={messages.loading} shape="table" error={messages.failure}>
-          {(board) => (
+          {(loaded) => (
             <AccessBoardView
-              board={board}
-              view={view}
+              board={loaded}
               filter={filter}
               onFilter={setFilter}
               onChanged={reload}
+              onSetup={setSetup}
             />
           )}
         </ResourceView>
       </div>
+      {board ? (
+        <Dialog
+          open={setup !== null}
+          title={messages.setup.title}
+          onClose={() => setSetup(null)}
+          className="ac-setup"
+        >
+          {setup ? (
+            <SetupPanels
+              key={`${setup.tab}-${setup.positionId ?? ''}`}
+              board={board}
+              start={setup}
+              onChanged={reload}
+            />
+          ) : null}
+        </Dialog>
+      ) : null}
     </>
   )
 }
