@@ -300,29 +300,225 @@
   font-size: 13px;
 }
 
-.cl-counts {
-  display: block;
+.cl-overview {
+  display: grid;
+  grid-template-columns: minmax(0, 1.45fr) minmax(280px, 1fr);
+  align-items: start;
+  gap: 16px;
 }
 
-.cl-counts-tail {
+.cl-part,
+.cl-plan {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px 18px;
+}
+
+.cl-part .cl-group-h,
+.cl-plan .cl-group-h {
+  margin: 0;
+}
+
+.cl-part-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+  font-size: 13px;
+}
+
+.cl-part-head .e-help {
+  align-self: center;
+}
+
+.cl-part-number {
+  font-size: 24px;
+  font-weight: 550;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+}
+
+.cl-part-share {
+  margin-left: auto;
+  font-size: 13px;
+}
+
+.cl-part-bar {
+  display: flex;
+  gap: 2px;
+  height: 8px;
+  border-radius: var(--r-tag);
+  overflow: hidden;
+}
+
+.cl-part-bar i {
+  display: block;
+  min-width: 4px;
+  height: 100%;
+}
+
+.cl-part-answered {
+  background: var(--person);
+}
+
+.cl-part-answering {
+  background: color-mix(in srgb, var(--person) 45%, var(--card));
+}
+
+.cl-part-waiting {
+  background: var(--line);
+}
+
+.cl-part-unreachable {
+  background: repeating-linear-gradient(
+    135deg,
+    var(--line) 0 3px,
+    color-mix(in srgb, var(--st-warn) 55%, var(--card)) 3px 5px
+  );
+}
+
+.cl-part-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 12px;
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.cl-part-legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.cl-part-groups {
+  margin-top: 4px;
+  font-size: 13px;
+}
+
+.cl-part-groups tbody th {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--ink);
+  text-align: left;
+  padding: 10px;
+  border-bottom: 1px solid var(--line-2);
+}
+
+.cl-part-groups tbody tr:last-child th,
+.cl-part-groups tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.cl-part-count {
+  display: inline-grid;
+  grid-template-columns: 4.6em 64px;
+  align-items: center;
+  gap: 10px;
   white-space: nowrap;
 }
 
-.cl-counts-tail .e-help {
-  margin-left: 6px;
+.cl-part-result-h .e-help {
+  margin-left: 4px;
   vertical-align: middle;
 }
 
-.cl-counts-tail .e-help-tip {
-  white-space: normal;
+.cl-part-mini {
+  width: 64px;
 }
 
-.cl-partial {
+.cl-part-mini > i {
+  background: var(--person);
+}
+
+.cl-part-state {
+  white-space: nowrap;
+  color: var(--muted);
+}
+
+.cl-part-state.is-shown {
+  color: var(--ink);
+  font-weight: 500;
+}
+
+.cl-plan {
+  border-color: var(--ai-line);
+  background: linear-gradient(var(--ai-wash), var(--ai-wash)), var(--card);
+}
+
+.cl-plan-title {
+  color: var(--ai);
+}
+
+.cl-plan-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
   margin: 0;
-  padding: 8px 12px;
-  border-radius: var(--r-control);
-  background: var(--canvas);
-  color: var(--ink-2);
+  padding: 0;
+  list-style: none;
+}
+
+.cl-plan-steps li {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 10px;
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.cl-plan-icon {
+  margin-top: 2px;
+  font-size: 15px;
+}
+
+.cl-plan-steps .is-done .cl-plan-icon {
+  color: var(--st-ok);
+}
+
+.cl-plan-steps .is-next .cl-plan-icon {
+  color: var(--ai-soft);
+}
+
+.cl-plan-steps .is-warn .cl-plan-icon {
+  color: var(--st-warn);
+}
+
+.cl-plan-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.cl-plan-text small {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.cl-plan-day {
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.cl-outcome {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-top: 6px;
+}
+
+.cl-outcome-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
 }
 
 .cl-draft {
@@ -395,15 +591,9 @@
 }
 
 .cl-results-empty {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  max-width: 560px;
-  padding: 24px 0;
-}
-
-.cl-results-empty p {
+  max-width: 640px;
   margin: 0;
+  font-size: 13px;
 }
 
 .cl-group-select {
@@ -750,7 +940,8 @@
 }
 
 @media (max-width: 900px) {
-  .cl-results {
+  .cl-results,
+  .cl-overview {
     grid-template-columns: minmax(0, 1fr);
   }
 
@@ -778,6 +969,14 @@
 @media (max-width: 720px) {
   .cl-row {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .cl-part-count {
+    grid-template-columns: auto;
+  }
+
+  .cl-part-mini {
+    display: none;
   }
 
   .cl-row-end {

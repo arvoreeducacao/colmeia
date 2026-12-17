@@ -48,7 +48,15 @@ import {
   splitOf,
   topicSections,
 } from './climate-results.js'
-import { actionError, audienceNames, countsLine, SurveyView } from './climate-survey-page.js'
+import {
+  AgentPlan,
+  closedEarly,
+  Participation,
+  participationRows,
+  planSteps,
+  statusParts,
+} from './climate-progress.js'
+import { actionError, audienceNames, closedLine, closeText, SurveyView } from './climate-survey-page.js'
 import {
   addQuestion,
   audienceSize,
@@ -78,7 +86,7 @@ const admin = asPerson('joana', ['employee', 'admin'])
 const leader = asPerson('jorge')
 const employee = asPerson('nina')
 const teams = teamOptions(exampleChart().areas)
-const { openSurvey: open, draftPulse, closedPulse, closedSurvey } = climateExamples
+const { openSurvey: open, openPulse, draftPulse, closedPulse, closedSurvey } = climateExamples
 
 let calls: { path: string; init?: RequestInit }[] = []
 const reply = (status: number, body: unknown) =>
@@ -332,17 +340,93 @@ describe('climate screens', () => {
     )
     expect(leaderView).not.toContain('Fechar agora')
     expect(leaderView).toContain('Clima do meu time')
-    expect(leaderView).toContain('34 de 52 responderam')
-    expect(leaderView).toContain('Resultado parcial')
+    expect(leaderView).toContain('34 de 52</b><span>responderam')
+    expect(leaderView).toContain('O que a IA faz')
+    expect(leaderView).toContain('parcial, a pesquisa fica aberta até 18 de dezembro de 2026')
     expect(audienceNames(null, teams)).toBe('Empresa toda')
     expect(audienceNames(['unknown'], teams)).toBe('1 área')
-    expect(countsLine(openDetail)).toEqual([
-      '34 de 52 responderam',
-      '4 respondendo agora',
+    expect(statusParts(openDetail).map((part) => part.label)).toEqual([
+      '34 responderam',
+      '4 começaram e não terminaram',
       '13 ainda não começaram',
-      '1 sem contato no Slack',
+      '1 sem Slack',
     ])
     expect(actionError(new ClimateRequestError(422, 'audience_too_small'))).toContain('menos de 5 pessoas')
+  })
+
+  it('says what closing now costs before the people team closes a survey', () => {
+    const pulse = exampleSurvey(openPulse.summary.id, fixtureSession)
+    expect(closeText(pulse)).toBe(
+      '6 pessoas ainda não terminaram e não vão mais conseguir responder. Com 1 resposta, nenhum resultado aparece: o mínimo é 5. A pesquisa não abre de novo.',
+    )
+    expect(closeText(exampleSurvey(open.summary.id, fixtureSession))).toBe(
+      '17 pessoas ainda não terminaram e não vão mais conseguir responder. A pesquisa não abre de novo.',
+    )
+    const early = { status: 'closed' as const, closesOn: '2026-12-21', closedAt: '2026-12-17T16:26:00.000Z' }
+    expect(closedEarly(early)).toBe(4)
+    expect(closedLine(early)).toBe('em 17 de dez, antes do prazo')
+    const onTime = { ...early, closedAt: '2026-12-22T09:00:00.000Z' }
+    expect(closedEarly(onTime)).toBeNull()
+    expect(closedLine(onTime)).toBe('em 22 de dez')
+    expect(closedLine({ ...early, status: 'open' as const, closedAt: null })).toBeNull()
+  })
+
+  it('shows participation per group of five invited or more, and what each group still needs', () => {
+    const results = exampleResults(openPulse.summary.id, fixtureSession)
+    expect(results.groups).toEqual([])
+    expect(results.participation.map((item) => item.key)).toEqual(['company', exampleTeamIds.technology])
+    expect(participationRows(results)).toEqual([
+      expect.objectContaining({ key: exampleTeamIds.technology, depth: 0, state: 'missing', missing: 4 }),
+    ])
+    const survey = exampleSurvey(openPulse.summary.id, fixtureSession)
+    const html = render(<Participation survey={survey} results={results} />)
+    expect(html).toContain('1 de 7</b><span>responderam')
+    expect(html).toContain('Um grupo só mostra resultado com pelo menos 5 respostas')
+    expect(html).toContain('Tecnologia')
+    expect(html).toContain('Faltam 4 respostas')
+    expect(html).not.toContain('Empresa toda')
+    const closed = participationRows({ ...results, survey: { ...results.survey, status: 'closed' } })
+    expect(closed[0]?.state).toBe('none')
+    const big = participationRows(exampleResults(open.summary.id, fixtureSession))
+    expect(big[0]).toMatchObject({ key: 'company', state: 'shown', depth: 0 })
+    expect(big.some((row) => row.state === 'left_out')).toBe(true)
+  })
+
+  it('lists what the AI did and will do, with the reminder days and the closing day', () => {
+    const survey = exampleSurvey(openPulse.summary.id, fixtureSession)
+    const steps = planSteps(survey, null, '2026-12-17')
+    expect(steps.map((step) => [step.state, step.text, step.day])).toEqual([
+      ['done', 'Convidou 7 pessoas no Slack', '2026-12-16'],
+      ['next', 'Lembra 5 pessoas que ainda não começaram', '2026-12-19'],
+      ['next', 'Fecha a pesquisa', '2026-12-22'],
+    ])
+    expect(steps.at(-1)?.notes).toEqual([
+      'A resposta pela metade entra sem o nome.',
+      'Resume as respostas escritas em temas, nos grupos com 5 ou mais.',
+      'Manda o resultado para Marta Quintela no Slack.',
+    ])
+    const big = planSteps(exampleSurvey(open.summary.id, fixtureSession), null, '2026-12-17')
+    expect(big.map((step) => step.text)).toContain('Não achou 1 pessoa no Slack')
+    expect(big.map((step) => step.text)).toContain('Lembrou 9 pessoas que não tinham começado')
+    const html = render(<AgentPlan survey={survey} results={null} today="2026-12-19" />)
+    expect(html).toContain('O que a IA faz')
+    expect(html).toContain('hoje')
+    const closed = exampleSurvey(closedPulse.summary.id, fixtureSession)
+    const closedSteps = planSteps(
+      closed,
+      exampleResults(closedPulse.summary.id, fixtureSession),
+      '2026-12-17',
+    )
+    expect(closedSteps.map((step) => step.text)).toEqual([
+      'Convidou 47 pessoas no Slack',
+      'Não achou 2 pessoas no Slack',
+      'Fechou a pesquisa no prazo',
+      'Resumiu as respostas escritas em temas',
+    ])
+    const early = { ...closed, closedAt: '2026-09-16T15:00:00.000Z' }
+    expect(planSteps(early, null, '2026-12-17').map((step) => step.text)).toContain(
+      'Fechada à mão, 2 dias antes do prazo',
+    )
   })
 
   it('orders groups as a tree and sums them up', () => {
@@ -398,7 +482,7 @@ describe('climate screens', () => {
     const openHtml = render(<SurveyResultsView results={exampleResults(open.summary.id, fixtureSession)} />)
     expect(openHtml).toContain('Os temas aparecem quando a pesquisa fecha.')
     const empty = render(<SurveyResultsView results={{ ...results, groups: [], hiddenGroups: 0 }} />)
-    expect(empty).toContain('Ainda não há resultado para mostrar')
+    expect(empty).toContain('Nenhum grupo chegou a 5 respostas, então não há resultado para mostrar.')
   })
 
   it('sends the draft, the open and the delete, and keeps the error code', async () => {

@@ -229,7 +229,11 @@ describe.skipIf(!testDatabaseUrl)('climate surveys and pulses over Slack', () =>
 
   it('opens the survey and asks everyone present in Slack, once', async () => {
     const opened = await call(people.peopleTeam, 'POST', `/api/pulse/surveys/${surveyId}/open`)
-    expect(opened.body).toMatchObject({ status: 'open', counts: { invited: 13, waiting: 13 } })
+    expect(opened.body).toMatchObject({
+      status: 'open',
+      counts: { invited: 13, waiting: 13 },
+      plan: { toInvite: 13, reminders: [], reminded: 0, closingDay: '2027-03-11' },
+    })
     const late = await call(people.peopleTeam, 'PUT', `/api/pulse/surveys/${surveyId}`, {
       kind: 'pulse',
       name: 'Outro nome',
@@ -240,6 +244,13 @@ describe.skipIf(!testDatabaseUrl)('climate surveys and pulses over Slack', () =>
     await pulse.service.tick()
     await pulse.service.tick()
     expect(sent).toHaveLength(13)
+    const planned = await call(people.manager, 'GET', `/api/pulse/surveys/${surveyId}`)
+    expect(planned.body.plan).toEqual({
+      toInvite: 0,
+      reminders: [{ on: '2027-03-04', count: 13 }],
+      reminded: 0,
+      closingDay: '2027-03-11',
+    })
     expect(sentTo('bruna')[0]?.text).toContain(
       'Oi, Bruna! Começou uma pesquisa rápida *Pulso de março, semana 1*',
     )
@@ -310,6 +321,8 @@ describe.skipIf(!testDatabaseUrl)('climate surveys and pulses over Slack', () =>
       ],
     })
     expect(await handler.update(thread, 'reminded')).toBeNull()
+    const detail = await call(people.peopleTeam, 'GET', `/api/pulse/surveys/${surveyId}`)
+    expect(detail.body.plan).toMatchObject({ reminders: [], reminded: 11 })
   })
 
   it('shows results only for groups of five or more, to the people team and the leaders of the group', async () => {
@@ -334,6 +347,15 @@ describe.skipIf(!testDatabaseUrl)('climate surveys and pulses over Slack', () =>
     expect(results.body.groups.map((group: { key: string }) => group.key)).toEqual(['company'])
     expect(results.body.hiddenGroups).toBe(2)
     expect(results.body.groups[0]).toMatchObject({ invited: 13, answered: 7, participation: 54 })
+    expect(results.body.participation).toEqual([
+      { key: 'company', team: null, invited: 13, answered: 7 },
+      {
+        key: teams.product,
+        team: { id: teams.product, name: 'Produto', parentId: null },
+        invited: 7,
+        answered: 6,
+      },
+    ])
     expect(results.body.groups[0].questions[0]).toMatchObject({
       key: 'wellbeing',
       answered: 7,
@@ -354,6 +376,10 @@ describe.skipIf(!testDatabaseUrl)('climate surveys and pulses over Slack', () =>
     expect(leader.status).toBe(200)
     expect(leader.body.identified).toBeNull()
     expect(leader.body.hiddenGroups).toBe(1)
+    expect(leader.body.participation.map((group: { key: string }) => group.key)).toEqual([
+      'company',
+      teams.product,
+    ])
     const outsider = await call(member(0), 'GET', `/api/pulse/surveys/${surveyId}/results`)
     expect(outsider.status).toBe(403)
     expect((await call(people.admin, 'GET', `/api/pulse/surveys/${surveyId}/results`)).status).toBe(403)
@@ -366,7 +392,7 @@ describe.skipIf(!testDatabaseUrl)('climate surveys and pulses over Slack', () =>
 
   it('closes the survey, sends what was half answered without the name and reads the themes per group', async () => {
     const closed = await call(people.peopleTeam, 'POST', `/api/pulse/surveys/${surveyId}/close`)
-    expect(closed.body).toMatchObject({ status: 'closed', counts: { answered: 8, invited: 13 } })
+    expect(closed.body).toMatchObject({ status: 'closed', counts: { answered: 8, invited: 13 }, plan: null })
     expect(await handler.update(await threadOf('marcos'), 'answering')).toEqual({
       status: 'closed',
       messages: [

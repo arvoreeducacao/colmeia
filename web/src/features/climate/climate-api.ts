@@ -43,7 +43,16 @@ export const surveySummarySchema = z.object({
 })
 export type SurveySummary = z.infer<typeof surveySummarySchema>
 
+const planSchema = z.object({
+  toInvite: z.number().int(),
+  reminders: z.array(z.object({ on: calendarDate, count: z.number().int() })),
+  reminded: z.number().int(),
+  closingDay: calendarDate,
+})
+export type SurveyPlan = z.infer<typeof planSchema>
+
 export const surveyDetailSchema = surveySummarySchema.extend({
+  plan: planSchema.nullable().default(null),
   questions: z.array(questionSchema),
   createdBy: z.object({ id: z.string(), name: z.string() }).nullable(),
   createdAt: z.string(),
@@ -94,6 +103,14 @@ const groupSchema = z.object({
 })
 export type ResultGroup = z.infer<typeof groupSchema>
 
+const participationSchema = z.object({
+  key: z.string(),
+  team: z.object({ id: z.string(), name: z.string(), parentId: z.string().nullable() }).nullable(),
+  invited: z.number().int(),
+  answered: z.number().int(),
+})
+export type GroupParticipation = z.infer<typeof participationSchema>
+
 const identifiedSchema = z.object({
   person: z.object({ id: z.string(), name: z.string() }).nullable(),
   team: z.string().nullable(),
@@ -105,6 +122,7 @@ export const resultsSchema = z.object({
   survey: surveySummarySchema,
   minGroupSize: z.number().int(),
   groups: z.array(groupSchema),
+  participation: z.array(participationSchema).default([]),
   hiddenGroups: z.number().int(),
   identified: z.array(identifiedSchema).nullable(),
 })
