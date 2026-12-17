@@ -90,6 +90,12 @@ export function createSourcingRoutes(deps: {
     })
   })
 
+  api.get('/openings/:id/prospects/room', async (c) => {
+    const viewer = viewerOf(c)
+    const opening = await ctx.requireOpening(viewer, c.req.param('id'))
+    return c.json(await sourcing.room(opening))
+  })
+
   api.get('/linkedin', async (c) => c.json(await sourcing.linkedInStatus(viewerOf(c))))
 
   api.post('/linkedin/connect', async (c) => {

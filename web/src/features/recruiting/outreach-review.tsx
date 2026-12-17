@@ -3,7 +3,7 @@ import { type ReactNode, useEffect, useId, useRef, useState } from 'react'
 import { interpolate, plural } from '../../i18n/format.js'
 import { AiMark, RollNumber } from '../../ui/ai.js'
 import { Button } from '../../ui/button.js'
-import type { OutreachDraft, Prospect } from './api/schemas.js'
+import type { OutreachDraft, Prospect, SendRoom } from './api/schemas.js'
 import { messages } from './messages.js'
 
 const text = messages.opening.outreach
@@ -21,6 +21,15 @@ export function fixedPart(email: NonNullable<Prospect['email']>, manual = false)
   const start = whole.indexOf(email.opening)
   if (start < 0) return ''
   return whole.slice(start + email.opening.length).trim()
+}
+
+export function leftForTomorrow(list: readonly Prospect[], room: SendRoom | null | undefined): number {
+  if (!room) return 0
+  const email = list.filter((prospect) => prospect.hasEmail).length
+  const linkedIn = list.filter((prospect) => !prospect.hasEmail && prospect.linkedIn !== null).length
+  return (
+    Math.max(0, email - room.email) + (room.linkedIn === null ? 0 : Math.max(0, linkedIn - room.linkedIn))
+  )
 }
 
 export function sendable(prospect: Prospect): boolean {
@@ -99,6 +108,9 @@ function Draft({
         <div className="rc-outreach-field">
           <span>{text.invite}</span>
           <p className="rc-outreach-fixed">{email.note}</p>
+          <span className="rc-outreach-count">
+            {interpolate(text.noteCount, { count: String(email.note.length), limit: '300' })}
+          </span>
         </div>
       ) : null}
       {noSubject ? null : (
@@ -156,7 +168,9 @@ function Draft({
             size="sm"
             disabled={busy}
             onClick={() => {
-              const message = [opening.trim(), fixedPart(email, true)].filter(Boolean).join('\n\n')
+              const message = email.manual.includes(email.opening)
+                ? email.manual.replace(email.opening, opening.trim())
+                : [opening.trim(), fixedPart(email, true)].filter(Boolean).join('\n\n')
               if (prospect.profileUrl) window.open(prospect.profileUrl, '_blank', 'noopener,noreferrer')
               Promise.resolve()
                 .then(() => navigator.clipboard.writeText(message))
@@ -256,7 +270,9 @@ export function OutreachReview({
   onContacted,
   onSend,
   onBack,
+  room,
 }: {
+  room?: SendRoom | null
   prospects: readonly Prospect[]
   busy: boolean
   onEdit: (prospectId: string, draft: OutreachDraft) => Promise<Prospect>
@@ -381,6 +397,7 @@ export function OutreachReview({
   const selected = list.find((prospect) => prospect.id === selectedId) ?? null
   const count = list.length
   const withEmail = list.filter(sendable).length
+  const tomorrow = leftForTomorrow(list, room)
 
   return (
     <article className="rc-decision rc-outreach" aria-labelledby={titleId}>
@@ -438,7 +455,7 @@ export function OutreachReview({
             size="sm"
             variant="primary"
             disabled={busy}
-            aria-label={`${text.sendPrefix} ${withEmail}`}
+            aria-label={`${text.sendPrefix} ${withEmail}${tomorrow > 0 ? `, ${plural(tomorrow, text.tomorrow)}` : ''}`}
             onClick={() => {
               commit()
               commitContact()
@@ -447,6 +464,9 @@ export function OutreachReview({
           >
             <span>
               {text.sendPrefix} <RollNumber value={withEmail}>{String(withEmail)}</RollNumber>
+              {tomorrow > 0 ? (
+                <span className="rc-send-later"> · {plural(tomorrow, text.tomorrow)}</span>
+              ) : null}
             </span>
           </Button>
         ) : null}

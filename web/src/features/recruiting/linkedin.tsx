@@ -2,6 +2,7 @@ import { CheckCircle, LinkedinLogo, WarningCircle } from '@phosphor-icons/react'
 import { useCallback, useId, useState } from 'react'
 import { interpolate } from '../../i18n/format.js'
 import { Button } from '../../ui/button.js'
+import { StatusDot } from '../../ui/status-dot.js'
 import type { LinkedInConnection } from './api/schemas.js'
 import { formatRelativeTime } from './format.js'
 import { messages } from './messages.js'
@@ -41,6 +42,8 @@ export function LinkedInCardView({
         <p className="rc-mailbox-line">
           {status === 'active' ? (
             <CheckCircle className="rc-mailbox-icon" weight="fill" aria-hidden="true" />
+          ) : attempt === 'opened' || status === 'connecting' ? (
+            <StatusDot status="idle" />
           ) : status === 'disconnected' ? (
             <WarningCircle className="rc-mailbox-icon warn" weight="fill" aria-hidden="true" />
           ) : (
@@ -71,7 +74,12 @@ export function LinkedInCardView({
         {status === 'active' ? <p className="rc-setup-sub">{text.limits}</p> : null}
         {status === 'active' ? null : (
           <div className="rc-mailbox-actions">
-            <Button size="sm" variant="primary" disabled={attempt === 'busy'} onClick={connect}>
+            <Button
+              size="sm"
+              variant={attempt === 'opened' || status === 'connecting' ? undefined : 'primary'}
+              disabled={attempt === 'busy'}
+              onClick={connect}
+            >
               {attempt === 'opened' || status === 'connecting'
                 ? text.again
                 : status === 'disconnected'

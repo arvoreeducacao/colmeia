@@ -958,6 +958,8 @@ export const prospectSchema = z.object({
 })
 export type Prospect = z.infer<typeof prospectSchema>
 export const prospectsSchema = z.object({ prospects: z.array(prospectSchema) })
+export const sendRoomSchema = z.object({ email: count, linkedIn: count.nullable() })
+export type SendRoom = z.infer<typeof sendRoomSchema>
 export const prospectFoundSchema = z.object({ found: count, prospects: z.array(prospectSchema) })
 export const prospectUpdatedSchema = z.object({ prospect: prospectSchema })
 export const prospectsApprovedSchema = z.object({ approved: count })

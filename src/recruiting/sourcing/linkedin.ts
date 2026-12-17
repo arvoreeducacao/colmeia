@@ -56,6 +56,11 @@ const hitSchema = z.object({
 
 const sendSchema = z.object({ status: z.enum(['sent', 'already_sent']) })
 
+const budgetSchema = z.object({
+  invitesRemainingToday: z.number(),
+  invitesRemainingThisWeek: z.number(),
+})
+
 export const linkedInEventSchema = z.discriminatedUnion('event', [
   z.object({
     event: z.literal('linkedin_connected'),
@@ -166,6 +171,11 @@ export class LinkedInClient {
     ref: string
   }): Promise<'sent' | 'already_sent'> {
     return sendSchema.parse(await this.call('/tools/send_message', input)).status
+  }
+
+  async inviteRoom(account: string): Promise<number> {
+    const budget = budgetSchema.parse(await this.call('/tools/get_send_budget', { account }, 15_000))
+    return Math.min(budget.invitesRemainingToday, budget.invitesRemainingThisWeek)
   }
 
   verify(body: string, signature: string | undefined): boolean {

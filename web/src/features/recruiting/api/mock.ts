@@ -761,6 +761,10 @@ export function createMockRecruitingClient(
           })),
       )
     },
+    async sendRoom(openingId) {
+      opening(openingId)
+      return { email: 15, linkedIn: linkedIn.status === 'active' ? 20 : null }
+    },
     async searchProspects(openingId) {
       const detail = opening(openingId)
       await think()

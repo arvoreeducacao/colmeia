@@ -156,6 +156,13 @@ describe.skipIf(!testDatabaseUrl)('active sourcing through LinkedIn', () => {
     const rui = listed.find((p: { name: string }) => p.name === 'Rui Matos')
     expect(rui.linkedIn).toEqual({ by: 'Otavio' })
     expect(rui.email.note).toContain('temos uma vaga de SDR')
+    expect(rui.email.manual.startsWith(rui.email.note)).toBe(true)
+    answers.set('/tools/get_send_budget', {
+      status: 200,
+      body: { data: { invitesRemainingToday: 4, invitesRemainingThisWeek: 60 } },
+    })
+    const room = await h.call(people.peopleTeam, 'GET', `/openings/${opening.id}/prospects/room`)
+    expect(room.body).toEqual({ email: 15, linkedIn: 4 })
 
     const approved = await h.call(people.peopleTeam, 'POST', `/openings/${opening.id}/prospects/approve`, {
       prospectIds: [rui.id],
@@ -187,6 +194,7 @@ describe.skipIf(!testDatabaseUrl)('active sourcing through LinkedIn', () => {
     const message = calls.filter((call) => call.path === '/tools/send_message').at(-1)
     expect(String(message?.body.text)).toContain(`https://people.example.com/careers/${opening.slug}`)
     expect(String(message?.body.text)).not.toContain('sair')
+    expect(String(message?.body.text)).not.toContain(rui.email.note)
 
     const detail = await h.call(people.peopleTeam, 'GET', `/openings/${opening.id}`)
     expect(detail.body.activity.map((item: { summary: string }) => item.summary)).toContain(

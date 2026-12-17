@@ -3022,6 +3022,10 @@
   line-height: 1.45;
 }
 
+.rc-mailbox-line > .e-dot {
+  margin: 6px 4.5px 0;
+}
+
 .rc-mailbox-icon {
   flex: none;
   margin-top: 2px;
@@ -5423,6 +5427,19 @@
   outline: none;
   border-color: var(--focus-edge);
   box-shadow: 0 0 0 3px var(--focus-ring);
+}
+
+.rc-outreach-count {
+  align-self: flex-end;
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.rc-send-later {
+  color: color-mix(in srgb, currentColor 72%, transparent);
+  font-weight: 400;
 }
 
 .rc-outreach-fixed {

@@ -234,7 +234,7 @@ export const messages = {
     },
     outreach: {
       detail:
-        'Elas não se inscreveram. Confira quem recebe e o texto. O e-mail sai do Gmail de quem abriu a vaga; quem está sem e-mail você aborda pelo perfil.',
+        'Elas não se inscreveram. Confira quem recebe e o texto. O e-mail sai do Gmail de quem abriu a vaga. Quem está só no LinkedIn recebe convite pela conta de quem lidera a vaga. Sem conta conectada, você aborda pelo perfil.',
       listLabel: 'Pessoas que a IA achou',
       sourceLabel: 'Abrir onde a IA achou {name} ({source})',
       remove: 'Tirar',
@@ -252,6 +252,12 @@ export const messages = {
       inviteBy: 'convite pela conta de {name}',
       byLinkedIn: 'Escrita pela IA · vai pelo LinkedIn de {name}',
       invite: 'Nota do convite',
+      noteCount: '{count} de {limit}',
+      tomorrow: {
+        zero: 'todos saem hoje',
+        one: '{count} fica para amanhã',
+        other: '{count} ficam para amanhã',
+      },
       afterInvite: 'Mensagem depois que a pessoa aceitar',
       linkedInFixed:
         'Primeiro sai o convite com a nota. A mensagem, com o link da inscrição, sai quando a pessoa aceitar.',
@@ -1280,7 +1286,7 @@ export const messages = {
     connectedSince: 'desde {when}',
     notConnected: 'Nenhuma conta conectada. Quem a IA acha no LinkedIn fica para a Gente abordar à mão.',
     connecting: 'Esperando você entrar no LinkedIn pela aba que abriu. O link vale 20 minutos.',
-    opened: 'Abrimos o LinkedIn numa aba nova. Entre com a sua conta; o link vale 20 minutos.',
+    opened: 'O LinkedIn abriu numa aba nova. Entre com a sua conta. O link vale 20 minutos.',
     disconnected: 'A conexão com o LinkedIn caiu. Conecte de novo para a IA voltar a mandar convites.',
     limits:
       'Para proteger a sua conta, saem no máximo 20 convites por dia, em horário comercial, com menos nos primeiros dias.',

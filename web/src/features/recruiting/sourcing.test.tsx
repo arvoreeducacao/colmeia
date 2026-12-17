@@ -7,7 +7,7 @@ import { createMockRecruitingClient } from './api/mock.js'
 import { type OpeningDetail, type OpeningSetup, prospectSchema } from './api/schemas.js'
 import { LinkedInCardView } from './linkedin.js'
 import { AgentRail, canSearch, type SearchState } from './opening-page.js'
-import { fixedPart, OutreachReview, waitingOutreach } from './outreach-review.js'
+import { fixedPart, leftForTomorrow, OutreachReview, waitingOutreach } from './outreach-review.js'
 import { SetupView } from './setup-page.js'
 
 const now = new Date(2026, 11, 15, 15, 0)
@@ -116,6 +116,25 @@ describe('outreach review', () => {
     if (!email) throw new Error('missing draft')
     expect(fixedPart(email, true).startsWith('Se fizer sentido')).toBe(true)
     expect(fixedPart(email, true)).not.toContain('sair')
+  })
+
+  it('says how many wait for tomorrow when the batch is bigger than what is left today', () => {
+    const html = renderToStaticMarkup(
+      <OutreachReview
+        prospects={prospects}
+        room={{ email: 1, linkedIn: null }}
+        busy={false}
+        onEdit={async () => prospects[0] as never}
+        onDiscard={() => {}}
+        onContacted={async () => prospects[3] as never}
+        onSend={() => {}}
+        onBack={() => {}}
+      />,
+    )
+    expect(html).toContain('aria-label="Mandar para 3, 2 ficam para amanhã"')
+    expect(html).toContain('<span class="rc-send-later"> · 2 ficam para amanhã</span>')
+    expect(leftForTomorrow(prospects, { email: 15, linkedIn: 20 })).toBe(0)
+    expect(leftForTomorrow(prospects, null)).toBe(0)
   })
 })
 

@@ -272,7 +272,7 @@ export class SourcingService {
     }
     const known = await this.prospects.known(opening.id, profileUrl ? [profileUrl] : [], index ? [index] : [])
     if (known.size > 0) return undefined
-    const outreach = await this.draft(opening, person)
+    const outreach = await this.draft(opening, person, email ? 'email' : 'linkedin')
     return this.prospects.create({
       openingId: opening.id,
       name: person.name,
@@ -288,7 +288,11 @@ export class SourcingService {
     })
   }
 
-  private async draft(opening: Opening & { draft: OpeningDraft }, person: FoundPerson): Promise<Outreach> {
+  private async draft(
+    opening: Opening & { draft: OpeningDraft },
+    person: FoundPerson,
+    reach: 'email' | 'linkedin',
+  ): Promise<Outreach> {
     const { gateway, actions } = this.ctx.deps
     return runAgentStep(gateway, actions, {
       agent: AGENT,
@@ -303,6 +307,7 @@ export class SourcingService {
           draft: opening.draft,
           sender: await this.ctx.nameOf(opening.requestedBy),
           person,
+          reach,
         }),
         schema: outreachOutputSchema,
         effort: 'low',
@@ -318,15 +323,18 @@ export class SourcingService {
     opening: Opening,
     prospect: Prospect,
     outreach: Outreach,
-  ): Promise<{ subject: string; body: string; manual: string }> {
+  ): Promise<{ subject: string; body: string; manual: string; followUp: string }> {
     const sender = firstName(await this.ctx.nameOf(opening.requestedBy))
+    const followUp = [
+      outreach.opening.trim(),
+      `Se fizer sentido, a inscrição leva uns 15 minutos: ${this.applyUrl(opening)}`,
+      sender,
+    ]
+    const hook = !prospect.hasEmail && outreach.note?.trim() ? [outreach.note.trim()] : []
     return {
       subject: outreach.subject,
-      manual: [
-        outreach.opening.trim(),
-        `Se fizer sentido, a inscrição leva uns 15 minutos: ${this.applyUrl(opening)}`,
-        sender,
-      ].join('\n\n'),
+      followUp: followUp.join('\n\n'),
+      manual: [...hook, ...followUp].join('\n\n'),
       body: [
         outreach.opening.trim(),
         `Se fizer sentido, a inscrição leva uns 15 minutos: ${this.applyUrl(opening)}\nSe não for o momento, tudo bem, é só ignorar este e-mail.`,
@@ -380,6 +388,18 @@ export class SourcingService {
     return account?.status === 'active' && account.account
       ? { personId: account.personId, account: account.account }
       : null
+  }
+
+  async room(opening: Opening): Promise<{ email: number; linkedIn: number | null }> {
+    const email = Math.max(
+      0,
+      this.dailyLimit - (await this.prospects.contactedSince(opening.id, this.startOfDay())),
+    )
+    const sender = await this.linkedInSender(opening)
+    const client = this.config.linkedIn?.client
+    if (!sender || !client) return { email, linkedIn: null }
+    const linkedIn = await client.inviteRoom(sender.account).catch(() => null)
+    return { email, linkedIn }
   }
 
   canReachByLinkedIn(prospect: Prospect, sender: { account: string } | null): boolean {
@@ -599,7 +619,7 @@ export class SourcingService {
         await linkedIn.client.sendMessage({
           account: account.account,
           profile,
-          text: (await this.compose(opening, prospect, text)).manual,
+          text: (await this.compose(opening, prospect, text)).followUp,
           idempotencyKey: `colmeia-message-${prospect.id}`,
           ref: prospect.id,
         })

@@ -962,7 +962,8 @@ const exampleFinds = [
     url: 'https://www.linkedin.com/in/example-caio-bezerra',
     why: 'Vende material didático para escolas há três anos e fala com coordenação pedagógica.',
     opening:
-      'Oi, Caio. Vi no seu perfil que você vende material didático para escolas. A Árvore procura uma pessoa SDR para conversar com redes de ensino, e sua rotina com escolas conta muito aqui.',
+      'A vaga é de SDR na Árvore: você abre a conversa com redes de ensino e leva a escola até a reunião com o time comercial. Sua rotina com coordenação pedagógica conta muito aqui, porque é com ela que a conversa começa.',
+    note: 'Oi, Caio. Vi no seu perfil que você vende material didático para escolas há três anos. Tenho uma vaga que combina com isso e queria te contar.',
     email: false,
   },
 ] as const
@@ -994,8 +995,9 @@ export function exampleProspects(title: string): Prospect[] {
           'Joana',
           `Achei seu contato em ${find.where}. Para não receber mais mensagens nossas sobre vagas, abra o link no fim deste e-mail ou responda "sair".`,
         ].join('\n\n'),
-        note: find.opening.slice(0, 280),
+        note: 'note' in find ? find.note : find.opening.slice(0, 280),
         manual: [
+          ...('note' in find ? [find.note] : []),
           find.opening,
           'Se fizer sentido, a inscrição leva uns 15 minutos: https://example.org/careers/sdr',
           'Joana',

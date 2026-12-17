@@ -76,8 +76,10 @@ import {
   requestedOpeningSchema,
   type Scenario,
   type ScenarioInput,
+  type SendRoom,
   scenarioCreatedSchema,
   scenariosListSchema,
+  sendRoomSchema,
   type TrialCalls,
   type TrialKind,
   type TranscriptLine,
@@ -137,6 +139,7 @@ export type RecruitingClient = {
   setListing(openingId: string, listed: boolean): Promise<OpeningSetup>
   setQuestions(openingId: string, questions: ApplicationQuestion[]): Promise<OpeningSetup>
   listProspects(openingId: string): Promise<Prospect[]>
+  sendRoom(openingId: string): Promise<SendRoom>
   searchProspects(openingId: string): Promise<number>
   discardProspect(prospectId: string): Promise<void>
   editOutreach(prospectId: string, draft: OutreachDraft): Promise<Prospect>
@@ -310,6 +313,7 @@ export function createHttpRecruitingClient(
       write(`${setupPath(openingId)}/questions`, openingSetupSchema, { questions }, 'PUT'),
     listProspects: async (openingId) =>
       (await read(`/openings/${id(openingId)}/prospects`, prospectsSchema)).prospects,
+    sendRoom: (openingId) => read(`/openings/${id(openingId)}/prospects/room`, sendRoomSchema),
     searchProspects: async (openingId) =>
       (await write(`/openings/${id(openingId)}/prospects/search`, prospectFoundSchema)).prospects.length,
     discardProspect: (prospectId) => send(`/prospects/${id(prospectId)}/discard`),
