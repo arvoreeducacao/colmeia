@@ -90,7 +90,7 @@
   height: 66px;
   padding: 0 14px;
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: var(--r-card);
   background: var(--card);
 }
 
@@ -122,7 +122,7 @@
   flex: none;
   width: 156px;
   height: 52px;
-  border-radius: 10px;
+  border-radius: var(--r-card);
 }
 
 .sk-bones .sk-person {
@@ -149,7 +149,7 @@
   gap: 12px;
   padding: 16px;
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: var(--r-card);
   background: var(--card);
 }
 
@@ -165,7 +165,7 @@
   gap: 12px;
   padding: 14px;
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: var(--r-card);
 }
 
 .sk-bones .sk-desks {
@@ -193,7 +193,7 @@
 
 .sk-bones .sk-tile {
   height: 72px;
-  border-radius: 10px;
+  border-radius: var(--r-card);
 }
 
 .sk-bones .sk-results {
@@ -316,7 +316,7 @@
 .sk-bones .sk-shell-main {
   margin: 8px 8px 8px 0;
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: var(--r-card);
   background: var(--card);
   overflow: hidden;
 }
@@ -355,7 +355,7 @@
   width: 72%;
   padding: 14px;
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: var(--r-card);
   background: var(--card);
 }
 

@@ -134,7 +134,7 @@
   min-width: 20px;
   height: 20px;
   padding: 0 6px;
-  border-radius: 10px;
+  border-radius: var(--r-tag);
   background: var(--person);
   color: var(--person-ink);
   font-weight: 600;
@@ -186,7 +186,7 @@
   margin: 8px 8px 8px 0;
   background: var(--card);
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: var(--r-card);
   overflow: auto;
   min-width: 0;
   display: flex;
