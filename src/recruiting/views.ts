@@ -129,7 +129,7 @@ function activityKind(event: ApplicationEvent): ActivityKind {
   if (event.type === 'screened' && event.data.passed === null) return 'other'
   if (event.type === 'screened')
     return event.data.passed === false && !('score' in event.data) ? 'filter' : 'grade'
-  if (event.type === 'interview_scheduled') return 'schedule'
+  if (event.type === 'interview_scheduled' || event.type === 'interview_rescheduled') return 'schedule'
   if (event.type === 'interview_recorded') return 'grade'
   if (event.type === 'message_sent' || event.type === 'contacted') return 'message'
   if (event.type === 'rejected') return 'filter'

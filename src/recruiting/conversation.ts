@@ -44,6 +44,22 @@ export function firstContact(name: string, openingTitle: string) {
   }
 }
 
+export function interviewTime(name: string, stageName: string, openingTitle: string, when: string) {
+  const first = firstName(name)
+  return {
+    text: `Oi, ${first}! A etapa ${stageName} da sua candidatura para a vaga ${openingTitle} está marcada para ${when}. O convite com o link está no seu e-mail. Se o horário não der, responda esta mensagem.`,
+    template: {
+      name: 'recruiting_interview_time',
+      language: 'pt_BR',
+      params: [first, stageName, openingTitle, when],
+    },
+  }
+}
+
+type Templated = ReturnType<typeof firstContact>
+
+type Content = string | { text: string; closedWindow: Templated }
+
 export class ConversationService {
   readonly trials: TrialsService
 
@@ -277,7 +293,7 @@ export class ConversationService {
   private async deliver(
     loaded: LoadedApplication,
     history: CandidateMessage[],
-    text: string,
+    text: Content,
   ): Promise<boolean>
   private async deliver(
     loaded: LoadedApplication,
@@ -288,9 +304,10 @@ export class ConversationService {
   private async deliver(
     { application, opening, candidate }: LoadedApplication,
     history: CandidateMessage[],
-    text: string,
+    content: Content,
     sentBy: string | null = null,
   ): Promise<boolean | CandidateMessage> {
+    const text = typeof content === 'string' ? content : content.text
     const { store, messenger } = this.ctx.deps
     const channel = candidate.hasPhone ? 'whatsapp' : 'email'
     const to = await store.readCandidateContact(
@@ -306,7 +323,11 @@ export class ConversationService {
         Date.now() - Date.parse(m.sentAt) < WHATSAPP_WINDOW,
     )
     const template =
-      channel === 'whatsapp' && !windowOpen ? firstContact(candidate.name, opening.title) : null
+      channel === 'whatsapp' && !windowOpen
+        ? typeof content === 'string'
+          ? firstContact(candidate.name, opening.title)
+          : content.closedWindow
+        : null
     if (template && sentBy) {
       throw new RecruitingError(
         'invalid_state',
@@ -521,7 +542,7 @@ export class ConversationService {
     await this.deliver(
       { application, opening, candidate },
       await store.listMessages(agentReader('message_candidate'), application.id),
-      body,
+      { text: body, closedWindow: interviewTime(candidate.name, stage.name, opening.title, when) },
     )
     await this.ctx.event(
       application.id,
@@ -530,8 +551,53 @@ export class ConversationService {
       `${stage.name} marcada para ${when}`,
       {
         interviewId: interview.id,
+        startsAt: slot.startsAt,
       },
     )
     return interview
+  }
+
+  async syncInterviewTimes(): Promise<void> {
+    for (const interview of await this.ctx.deps.store.upcomingInterviews(this.ctx.now())) {
+      await this.syncInterviewTime(interview).catch(logFailure('interview time', interview.id))
+    }
+  }
+
+  private async syncInterviewTime(interview: Interview & { organizerId: string }): Promise<void> {
+    const { store, calendar } = this.ctx.deps
+    const current = await calendar.eventTime(interview.organizerId, interview.calendarEventId)
+    if (!current || current.cancelled) return
+    if (Date.parse(current.startsAt) !== Date.parse(interview.startsAt)) {
+      await store.setInterviewTime(interview.id, current.startsAt, current.endsAt)
+    }
+    const told = (await store.listEvents(interview.applicationId))
+      .filter(
+        (e) =>
+          (e.type === 'interview_scheduled' || e.type === 'interview_rescheduled') &&
+          e.data.interviewId === interview.id,
+      )
+      .at(-1)?.data.startsAt
+    if (typeof told !== 'string' || Date.parse(told) === Date.parse(current.startsAt)) return
+    const loaded = await this.ctx.loadApplication(interview.applicationId)
+    if (!loaded || loaded.application.status !== 'active') return
+    const { candidate, opening } = loaded
+    const stage = opening.stages.find((s) => s.key === interview.stage)
+    const stageName = stage?.name ?? interview.stage
+    const when = formatLocal(current.startsAt, this.ctx.hours)
+    await this.deliver(
+      loaded,
+      await store.listMessages(agentReader('message_candidate'), interview.applicationId),
+      {
+        text: `Oi, ${firstName(candidate.name)}! A etapa ${stageName} da vaga ${opening.title} mudou de horário: agora é ${when}. O link continua o mesmo do convite no seu e-mail. Se o novo horário não der, responda esta mensagem.`,
+        closedWindow: interviewTime(candidate.name, stageName, opening.title, when),
+      },
+    )
+    await this.ctx.event(
+      interview.applicationId,
+      null,
+      'interview_rescheduled',
+      `Etapa ${stageName} remarcada para ${when}`,
+      { interviewId: interview.id, startsAt: current.startsAt },
+    )
   }
 }

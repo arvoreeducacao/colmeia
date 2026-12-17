@@ -51,10 +51,13 @@ export type CalendarEventInput = {
 
 export type CreatedEvent = { eventId: string; meetingUrl: string | null }
 
+export type EventTime = { startsAt: string; endsAt: string; cancelled: boolean }
+
 export type Calendar = {
   busy(personIds: string[], from: string, to: string): Promise<BusyInterval[]>
   createEvent(event: CalendarEventInput): Promise<CreatedEvent>
   meetingUrl(organizerPersonId: string, eventId: string): Promise<string | null>
+  eventTime(organizerPersonId: string, eventId: string): Promise<EventTime | null>
 }
 
 export function createFakeMessenger(): CandidateMessenger & { sent: OutboundMessage[] } {
@@ -68,9 +71,10 @@ export function createFakeMessenger(): CandidateMessenger & { sent: OutboundMess
   }
 }
 
-export function createFakeCalendar(
-  initialBusy: Record<string, BusyInterval[]> = {},
-): Calendar & { events: (CalendarEventInput & { eventId: string })[] } {
+export function createFakeCalendar(initialBusy: Record<string, BusyInterval[]> = {}): Calendar & {
+  events: (CalendarEventInput & { eventId: string })[]
+  move(eventId: string, startsAt: string, endsAt: string): void
+} {
   const busy = new Map(Object.entries(initialBusy).map(([id, intervals]) => [id, [...intervals]]))
   const events: (CalendarEventInput & { eventId: string })[] = []
   return {
@@ -91,6 +95,14 @@ export function createFakeCalendar(
     async meetingUrl(_organizer, eventId) {
       return events.some((event) => event.eventId === eventId) ? `https://meet.example.com/${eventId}` : null
     },
+    async eventTime(_organizer, eventId) {
+      const event = events.find((e) => e.eventId === eventId)
+      return event ? { startsAt: event.startsAt, endsAt: event.endsAt, cancelled: false } : null
+    },
+    move(eventId, startsAt, endsAt) {
+      const event = events.find((e) => e.eventId === eventId)
+      if (event) Object.assign(event, { startsAt, endsAt })
+    },
   }
 }
 
@@ -109,6 +121,9 @@ export function createUnavailableCalendar(): Calendar {
       throw new CalendarUnavailableError()
     },
     async meetingUrl() {
+      throw new CalendarUnavailableError()
+    },
+    async eventTime() {
       throw new CalendarUnavailableError()
     },
   }

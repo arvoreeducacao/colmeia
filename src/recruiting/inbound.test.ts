@@ -49,6 +49,7 @@ describe.skipIf(!testDatabaseUrl)('candidate replies arriving from the real chan
     for (const [key, body] of Object.entries({
       camila: candidate('Camila Souza', 'camila@example.com'),
       leo: candidate('Leo Reis', 'leo@example.com', { phone: null }),
+      nina: candidate('Nina Lopes', 'nina@example.com', { phone: '+55 11 97777-1234' }),
     })) {
       await h.apply(opening.slug, body)
       ids[key] = await h.applicationIdOf(body.email)
@@ -118,5 +119,34 @@ describe.skipIf(!testDatabaseUrl)('candidate replies arriving from the real chan
     const record = await h.call(people.peopleTeam, 'GET', `/applications/${ids.camila}/record`)
     expect(record.body.application.stage).toBe('people_interview')
     expect(record.body.application.status).toBe('active')
+  })
+
+  it('books with the interview template when the candidate never wrote, so the time still arrives', async () => {
+    await h.call(people.peopleTeam, 'POST', `/applications/${ids.nina}/move`, { stage: 'people_interview' })
+    const before = h.messenger.sent.length
+    const booked = await h.call(people.peopleTeam, 'POST', `/applications/${ids.nina}/interviews`, {})
+    expect(booked.status).toBe(201)
+    const [sent] = h.messenger.sent.slice(before)
+    expect(sent?.template?.name).toBe('recruiting_interview_time')
+    expect(sent?.template?.params.slice(0, 3)).toEqual(['Nina', 'Dinâmica', 'SDR Júnior'])
+    expect(sent?.body).toContain('está marcada para')
+  })
+
+  it('tells the candidate the new time when the interview moves in the calendar, only once', async () => {
+    const [interview] = await h.recruiting.store.listInterviews(ids.camila)
+    if (!interview) throw new Error('no interview')
+    const startsAt = new Date(Date.parse(interview.startsAt) + 2 * 3600_000).toISOString()
+    const endsAt = new Date(Date.parse(interview.endsAt) + 2 * 3600_000).toISOString()
+    h.calendar.move(interview.calendarEventId, startsAt, endsAt)
+    const before = h.messenger.sent.length
+    await h.recruiting.conversation.syncInterviewTimes()
+    await h.recruiting.conversation.syncInterviewTimes()
+    const sent = h.messenger.sent.slice(before)
+    expect(sent).toHaveLength(1)
+    expect(sent[0]?.body).toContain('mudou de horário: agora é')
+    const [moved] = await h.recruiting.store.listInterviews(ids.camila)
+    expect(moved?.startsAt).toBe(startsAt)
+    const record = await h.call(people.peopleTeam, 'GET', `/applications/${ids.camila}/record`)
+    expect(record.body.events.map((e: { type: string }) => e.type)).toContain('interview_rescheduled')
   })
 })
