@@ -19,6 +19,7 @@ import {
   Path,
   Plant,
   Receipt,
+  Scroll,
   SignOut,
   SunHorizon,
   Target,
@@ -56,6 +57,7 @@ const slotDefinitions = {
   org_chart: { group: 'base', icon: Graph },
   office: { group: 'base', icon: MapTrifold },
   access: { group: 'base', icon: Key },
+  policies: { group: 'base', icon: Scroll },
   settings: { group: 'footer', icon: GearSix },
   my_integration: { group: 'me', icon: Handshake },
   time_clock: { group: 'me', icon: Clock },
@@ -69,6 +71,7 @@ const slotDefinitions = {
   my_tracks: { group: 'me', icon: Path },
   my_reviews: { group: 'me', icon: Target },
   my_development: { group: 'me', icon: Plant },
+  my_policies: { group: 'me', icon: Scroll },
   my_data: { group: 'me', icon: IdentificationCard },
   payslips: { group: 'me', icon: Receipt },
 } as const satisfies Record<string, { group: NavGroupId; icon: Icon }>

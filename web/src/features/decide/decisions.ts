@@ -9,6 +9,13 @@ import { followsLeaders } from '../leadership/feature.js'
 import { loadReports, type ReportSummary } from '../listening/api.js'
 import { receivesReports } from '../listening/feature.js'
 import { needsAnswer } from '../listening/view.js'
+import {
+  type Board,
+  loadPolicyBoard,
+  managesPolicies,
+  type Notice,
+  type Suggestion,
+} from '../policies/api.js'
 import type { RecruitingClient } from '../recruiting/api/client.js'
 import type { OpeningRow } from '../recruiting/api/schemas.js'
 import { canFollowReviews } from '../reviews/feature.js'
@@ -35,6 +42,7 @@ export const decisionAreas = [
   'time_off',
   'listening',
   'indicators',
+  'policies',
 ] as const
 export type DecisionArea = (typeof decisionAreas)[number]
 
@@ -52,6 +60,8 @@ export type Decision =
   | { area: 'time_off'; id: string; card: PendingCard }
   | { area: 'listening'; id: string; report: ReportSummary }
   | { area: 'indicators'; id: string; finding: Finding }
+  | { area: 'policies'; id: string; notice: Notice }
+  | { area: 'policies'; id: string; suggestion: Suggestion }
 
 export const caringAreas = ['openings', 'enter_and_leave', 'probation', 'climate'] as const
 export type CaringArea = (typeof caringAreas)[number]
@@ -160,6 +170,18 @@ export function performanceDecisions(
 
 export function indicatorDecisions(findings: readonly Finding[]): Decision[] {
   return findings.map((finding) => ({ area: 'indicators', id: `insight:${finding.id}`, finding }))
+}
+
+export function policyDecisions(board: Board): Decision[] {
+  const notices: Decision[] = board.notices
+    .filter((notice) => notice.status === 'proposed')
+    .map((notice) => ({ area: 'policies', id: `policy-notice:${notice.id}`, notice }))
+  const suggestions: Decision[] = board.suggestions.map((suggestion) => ({
+    area: 'policies',
+    id: `policy-topic:${suggestion.topic}`,
+    suggestion,
+  }))
+  return [...notices, ...suggestions]
 }
 
 export function countByArea(decisions: readonly Decision[]): Record<DecisionArea, number> {
@@ -274,6 +296,11 @@ export function decisionSources(session: Session, recruiting: RecruitingClient):
       load: async (signal) => ({
         decisions: indicatorDecisions(pendingFindings((await loadInsights(signal)).note)),
       }),
+    },
+    {
+      area: 'policies',
+      visible: managesPolicies,
+      load: async (signal) => ({ decisions: policyDecisions(await loadPolicyBoard(signal)) }),
     },
   ]
 }

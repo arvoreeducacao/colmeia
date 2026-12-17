@@ -21,6 +21,7 @@ import { createMcpRoutes, type OAuthStore } from '../mcp/index.js'
 import type { OffboardingModule } from '../offboarding/index.js'
 import type { OrgModule } from '../org/module.js'
 import type { PeopleImportRoutes } from '../people-import/routes.js'
+import type { PoliciesModule } from '../policies/index.js'
 import { createProfileApi } from '../profile/api.js'
 import type { PromotionModule } from '../promotion/index.js'
 import type { PulseModule } from '../pulse/index.js'
@@ -56,6 +57,7 @@ export type AppDeps = {
   pulse?: PulseModule
   listening?: ListeningModule
   insights?: InsightsModule
+  policies?: PoliciesModule
   agentWork?: Hono<AuthEnv>
   fetch?: typeof fetch
   now?: () => number
@@ -81,6 +83,7 @@ function apiRoutes({
   pulse,
   listening,
   insights,
+  policies,
   agentWork,
 }: AppDeps): Hono<AuthEnv> {
   const api = new Hono<AuthEnv>()
@@ -111,6 +114,7 @@ function apiRoutes({
   if (pulse) api.route('/pulse', pulse.routes)
   if (listening) api.route('/listening', listening.routes)
   if (insights) api.route('/insights', insights.routes)
+  if (policies) api.route('/policies', policies.routes)
   if (agentWork) api.route('/agents/work', agentWork)
   return api
 }

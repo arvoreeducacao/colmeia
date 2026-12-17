@@ -3,6 +3,11 @@ export const decideMessages = {
     nudge: 'A IA sugere mandar uma mensagem para {leader}',
     action: 'Ver e aprovar',
   },
+  policies: {
+    notice: 'A IA escreveu o aviso. Nada sai antes de você aprovar.',
+    suggestion: 'A IA rascunha o texto que falta se você pedir',
+    action: 'Ver e decidir',
+  },
   title: 'Para decidir',
   tabsLabel: 'Filtrar por área',
   all: 'Tudo',
@@ -17,6 +22,7 @@ export const decideMessages = {
     time_off: 'Férias',
     listening: 'Escuta',
     indicators: 'Indicadores',
+    policies: 'Políticas',
   },
   failed: 'Não deu para carregar {areas}. O resto da caixa está em dia.',
   caring: {

@@ -6,12 +6,15 @@ import {
   DoorOpen,
   Ear,
   HourglassMedium,
+  Scroll,
   SunHorizon,
   Target,
   Thermometer,
 } from '@phosphor-icons/react'
 import { interpolate, plural } from '../../i18n/format.js'
 import { findingTitle, findingWhy } from '../indicators/view.js'
+import { policiesMessages } from '../policies/messages.js'
+import { noticeWhy, suggestionTitle } from '../policies/view.js'
 import type { Decision, DecisionArea, DecisionFact } from './decisions.js'
 import { decideMessages as t } from './messages.js'
 
@@ -34,6 +37,7 @@ export const areaIcons: Record<DecisionArea, Icon> = {
   time_off: SunHorizon,
   listening: Ear,
   indicators: ChartLineUp,
+  policies: Scroll,
 }
 
 const dayMonthFormat = new Intl.DateTimeFormat('pt-BR', { day: 'numeric', month: 'long', timeZone: 'UTC' })
@@ -220,6 +224,28 @@ export function present(decision: Decision): DecisionView {
           : [],
         to: '/indicators',
         action: t.indicators.action,
+      }
+    }
+    case 'policies': {
+      if ('notice' in decision) {
+        const { notice } = decision
+        return {
+          icon,
+          title: interpolate(policiesMessages.notice.title, { policy: notice.title }),
+          detail: noticeWhy(notice),
+          facts: [{ text: t.policies.notice, tone: 'ai' }],
+          to: '/policies',
+          action: t.policies.action,
+        }
+      }
+      const { suggestion } = decision
+      return {
+        icon,
+        title: suggestionTitle(suggestion),
+        detail: suggestion.examples[0] ? `“${suggestion.examples[0]}”` : null,
+        facts: [{ text: t.policies.suggestion, tone: 'ai' }],
+        to: '/policies',
+        action: t.policies.action,
       }
     }
   }
