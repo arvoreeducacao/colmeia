@@ -477,13 +477,17 @@
   }
 
   .pg-link {
-    padding: 6px 10px;
+    flex-direction: row;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 7px 10px;
   }
 
   .pg-list ul {
     display: flex;
-    flex-wrap: wrap;
-    gap: 4px;
+    flex-direction: column;
+    gap: 2px;
   }
 
   .pg-editor {
