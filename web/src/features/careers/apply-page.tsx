@@ -142,7 +142,7 @@ export function toApplication(
     resumePdf: details.resumeFile?.kind === 'pdf' ? details.resumeFile.data : null,
     resumeDocx: details.resumeFile?.kind === 'docx' ? details.resumeFile.data : null,
     heardFrom: details.heardFrom,
-    referredBy: optional(details.referredBy),
+    referredBy: details.heardFrom === 'referral' ? optional(details.referredBy) : null,
     answers: questions.flatMap((question) => {
       const value = details.answers[question.id]?.trim()
       return value ? [{ questionId: question.id, answer: value }] : []
@@ -523,17 +523,19 @@ export function ApplyView({
                   value={details.heardFrom}
                   onChange={(heardFrom) => setDetails((prev) => ({ ...prev, heardFrom }))}
                 />
-                <Field label={text.details.referredBy}>
-                  {(props) => (
-                    <Input
-                      size="lg"
-                      {...props}
-                      maxLength={200}
-                      value={details.referredBy}
-                      onChange={(event) => update('referredBy')(event.target.value)}
-                    />
-                  )}
-                </Field>
+                {details.heardFrom === 'referral' ? (
+                  <Field label={text.details.referredBy}>
+                    {(props) => (
+                      <Input
+                        size="lg"
+                        {...props}
+                        maxLength={200}
+                        value={details.referredBy}
+                        onChange={(event) => update('referredBy')(event.target.value)}
+                      />
+                    )}
+                  </Field>
+                ) : null}
               </div>
               {assessment.questions.length > 0 ? (
                 <fieldset className="cp-questions">
