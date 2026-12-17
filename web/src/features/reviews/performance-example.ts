@@ -13,6 +13,7 @@ import type {
   Proposal,
   Review,
   ReviewRow,
+  SelfReview,
 } from './performance-api.js'
 
 const idOf = (key: string) => examplePeopleIds[key] ?? key
@@ -38,6 +39,7 @@ const openCycle: Cycle = {
   calibrationOn: '2026-12-22',
   conversationsBy: '2027-01-15',
   minTenureDays: 90,
+  selfReview: true,
   model: starterModel,
   status: 'open',
   openedAt: '2026-12-10T12:00:00.000Z',
@@ -158,6 +160,36 @@ const diegoReview: Review = {
   calibratedBy: null,
   calibratedAt: null,
   closedAt: null,
+  selfStatus: 'signed',
+  selfReview: {
+    content: {
+      criteria: [
+        {
+          key: 'result',
+          level: 'above',
+          text: 'Bati a meta de reuniões em quase todos os meses do semestre.',
+        },
+        {
+          key: 'autonomy',
+          level: 'meets',
+          text: 'Resolvo a agenda sozinho e peço ajuda quando a proposta foge do padrão.',
+        },
+        {
+          key: 'collaboration',
+          level: 'above',
+          text: 'Acompanhei os dois SDRs novos nas primeiras ligações.',
+        },
+        {
+          key: 'communication',
+          level: 'above',
+          text: 'Sempre mando o próximo passo por escrito depois da reunião.',
+        },
+      ],
+      strongest: 'Ensinar quem chega no time.',
+      toDevelop: 'Quero negociar com rede grande sem passar a ligação adiante.',
+    },
+    signedAt: '2026-12-15T13:00:00.000Z',
+  },
   canEdit: true,
   canSign: true,
   canCalibrate: false,
@@ -187,6 +219,8 @@ const ninaReview: Review = {
   placement: { proposed: { performance: 'meets', culture: 'meets' }, calibrated: null },
   signedBy: brief('livia'),
   signedAt: '2026-12-14T15:00:00.000Z',
+  selfStatus: 'to_sign',
+  selfReview: null,
   canEdit: false,
   canSign: false,
   canCalibrate: true,
@@ -198,6 +232,7 @@ const pedroReview: Review = {
   id: 'c3d5e7f9-1a2b-4c4d-8e6f-9a1b3c5d7e33',
   person: person('pedro', 'Closer', '2023-08-14'),
   status: 'drafting',
+  selfStatus: 'drafting',
   suggestion: null,
   content: null,
   placement: { proposed: null, calibrated: null },
@@ -219,6 +254,7 @@ const rowOf = (review: Review): ReviewRow => ({
   calibrated: review.placement.calibrated,
   signedAt: review.signedAt,
   closedAt: review.closedAt,
+  selfStatus: review.selfStatus,
 })
 
 const murilo: ReviewRow = {
@@ -232,6 +268,7 @@ const murilo: ReviewRow = {
   calibrated: null,
   signedAt: null,
   closedAt: null,
+  selfStatus: null,
 }
 
 const reviews = [diegoReview, ninaReview, pedroReview]
@@ -263,6 +300,8 @@ export function exampleCycle(id: string, session: Session): CycleDetail {
       signed: counted.filter((row) => row.status === 'signed').length,
       closed: counted.filter((row) => row.status === 'closed').length,
       excluded: rows.length - counted.length,
+      selfToSign: counted.filter((row) => row.selfStatus === 'to_sign').length,
+      selfSigned: counted.filter((row) => row.selfStatus === 'signed').length,
     },
     late:
       cycle.id === openCycle.id && session.roles.includes('people_team')
@@ -281,6 +320,7 @@ export const exampleProposal = (): Proposal => ({
   calibrationOn: '2027-01-14',
   conversationsBy: '2027-01-28',
   minTenureDays: 90,
+  selfReview: true,
   model: starterModel,
   basedOn: { id: pastCycle.id, name: pastCycle.name },
   preview: { inCycle: 152, reviewers: 31, excluded: { too_new: 14, probation: 6, no_leader: 3 } },
@@ -333,6 +373,60 @@ export function exampleMine(): MyReview[] {
       strongest: diegoDraft.strongest,
       toDevelop: diegoDraft.toDevelop,
       closedAt: pastCycle.closedAt,
+    },
+  ]
+}
+
+const selfDraft: Draft = {
+  criteria: [
+    {
+      key: 'result',
+      level: 'above',
+      text: 'Fechei 14 contratos no semestre, acima da meta de 12, e abri duas redes novas na região.',
+      evidence: diegoDraft.criteria[0]?.evidence ?? [],
+    },
+    {
+      key: 'autonomy',
+      level: 'meets',
+      text: 'Toco a minha agenda sozinha e chamo a liderança quando o desconto foge da tabela.',
+      evidence: diegoDraft.criteria[1]?.evidence ?? [],
+    },
+    {
+      key: 'collaboration',
+      level: 'meets',
+      text: 'Dividi os roteiros de ligação com o time, mas ainda acompanho pouco quem chega.',
+      evidence: diegoDraft.criteria[2]?.evidence ?? [],
+    },
+    {
+      key: 'communication',
+      level: 'above',
+      text: 'Mando o resumo e o próximo passo por escrito depois de cada reunião com escola.',
+      evidence: diegoDraft.criteria[3]?.evidence ?? [],
+    },
+  ],
+  strongest: 'Abrir conversa com rede que nunca comprou da gente.',
+  toDevelop: 'Negociar contrato de rede grande sem depender do closer.',
+}
+
+export function exampleSelfReviews(): SelfReview[] {
+  return [
+    {
+      id: '7a9c1e3f-5b6d-4f8a-9c2e-4b6d8f0a2c66',
+      cycle: openCycle,
+      status: 'to_sign',
+      suggestion: selfDraft,
+      content: {
+        criteria: selfDraft.criteria.map(({ key, level, text }) =>
+          key === 'collaboration'
+            ? { key, level: 'above', text: 'Montei o roteiro de ligação que os dois SDRs novos usam.' }
+            : { key, level, text },
+        ),
+        strongest: selfDraft.strongest,
+        toDevelop: selfDraft.toDevelop,
+      },
+      draftedAt: '2026-12-11T09:00:00.000Z',
+      signedAt: null,
+      canEdit: true,
     },
   ]
 }

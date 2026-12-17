@@ -39,6 +39,7 @@ export const proposalInput = (proposal: Proposal) => ({
   calibrationOn: proposal.calibrationOn,
   conversationsBy: proposal.conversationsBy,
   minTenureDays: proposal.minTenureDays,
+  selfReview: proposal.selfReview,
   model: proposal.model,
 })
 
@@ -103,6 +104,7 @@ export function ProposalCard({ proposal, today }: { proposal: Proposal; today: s
           <dd className="e-num">{formatCalendarDate(proposal.conversationsBy)}</dd>
         </div>
       </dl>
+      {proposal.selfReview ? <p className="pf-agent-text">{text.proposal.selfReview}</p> : null}
       <p className="pf-agent-note">
         {proposal.basedOn
           ? interpolate(text.proposal.basedOn, { name: proposal.basedOn.name })
@@ -126,7 +128,11 @@ export function ProposalCard({ proposal, today }: { proposal: Proposal; today: s
             </Button>
           }
           title={text.proposal.confirmTitle}
-          text={text.proposal.confirmText}
+          text={
+            proposal.selfReview
+              ? `${text.proposal.confirmText} ${text.proposal.confirmSelf}`
+              : text.proposal.confirmText
+          }
           confirmLabel={busy === 'open' ? text.working : text.proposal.confirm}
           cancelLabel={text.back}
           busy={busy === 'open'}
@@ -163,6 +169,13 @@ export function suggestionLine(suggestion: CalibrationSuggestion, cycle: CycleDe
           share: Math.round(suggestion.share * 100),
         })
   }
+  if (suggestion.kind === 'self_gap') {
+    return interpolate(text.calibration.selfGap, {
+      name: name(suggestion.reviewIds[0] ?? ''),
+      proposed: cellText(suggestion.proposed),
+      self: cellText(suggestion.self),
+    })
+  }
   const line = suggestion.kind === 'off_evidence' ? text.calibration.offEvidence : text.calibration.noEvidence
   return interpolate(line, {
     name: name(suggestion.reviewIds[0] ?? ''),
@@ -194,7 +207,7 @@ function SuggestionItem({
   const [error, setError] = useState<string | null>(null)
   const first = suggestion.reviewIds[0]
   const apply = async () => {
-    if (suggestion.kind === 'leader_skew' || !first) return
+    if (suggestion.kind === 'leader_skew' || suggestion.kind === 'self_gap' || !first) return
     setBusy(true)
     setError(null)
     try {
@@ -213,7 +226,7 @@ function SuggestionItem({
         </p>
       ) : null}
       <div className="pf-suggestion-actions">
-        {suggestion.kind === 'leader_skew' ? null : (
+        {suggestion.kind === 'leader_skew' || suggestion.kind === 'self_gap' ? null : (
           <Button size="sm" variant="primary" disabled={busy} onClick={() => void apply()}>
             {busy ? text.working : text.calibration.apply}
           </Button>

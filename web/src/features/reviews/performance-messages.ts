@@ -68,6 +68,10 @@ export const performanceMessages = {
       label: 'Tempo mínimo de casa',
       hint: 'Em dias, contados até o fim do período. Quem entrou depois fica fora do ciclo.',
     },
+    selfReview: {
+      label: 'Com autoavaliação',
+      hint: 'Cada pessoa recebe um rascunho da própria avaliação escrito pela IA, revisa e assina. A liderança lê ao lado do rascunho dela.',
+    },
     model: 'Critérios',
     modelHelp:
       'O ciclo usa este modelo de exemplo, com dois critérios de desempenho e dois de cultura, até o time de Gente trazer o seu.',
@@ -144,6 +148,13 @@ export const performanceMessages = {
     aiWrote: 'Escrita pela IA',
     aiChose: 'Nível sugerido pela IA',
     noLevel: 'Sem nível',
+    selfSaid: 'Na autoavaliação: {level}',
+    selfTitle: 'Autoavaliação de {name}',
+    selfSignedOn: 'Assinada em {date}',
+    selfPending: {
+      drafting: 'A IA ainda está escrevendo a autoavaliação.',
+      to_sign: 'A autoavaliação ainda não foi assinada. Ela aparece aqui quando for.',
+    },
     text: 'O que você viu em {criterion}',
     evidence: { zero: 'nenhuma evidência', one: '{count} evidência', other: '{count} evidências' },
     evidenceTitle: 'Evidências de {criterion}',
@@ -203,6 +214,7 @@ export const performanceMessages = {
       signBy: 'Liderança assina até',
       calibrationOn: 'Calibração em',
       conversationsBy: 'Conversas até',
+      selfReview: 'Com autoavaliação: a IA escreve um rascunho para cada pessoa revisar e assinar.',
       basedOn: 'Usa os critérios e o tempo mínimo de casa do ciclo {name}.',
       starter: 'Usa os quatro critérios de exemplo até o time de Gente trazer os seus.',
       early: 'A IA sugere abrir a partir de {date}.',
@@ -211,6 +223,8 @@ export const performanceMessages = {
       confirmTitle: 'Abrir o ciclo agora?',
       confirmText:
         'A IA escreve o rascunho de cada pessoa com as conversas do período e avisa cada liderança no Slack quando os dela ficarem prontos. Depois, cobra quem não assinar até o prazo.',
+      confirmSelf:
+        'A IA também escreve o rascunho da autoavaliação de cada pessoa e manda para ela no Slack revisar e assinar.',
       confirm: 'Abrir',
       failure: 'Não conseguimos abrir o ciclo. Tente de novo.',
     },
@@ -226,6 +240,8 @@ export const performanceMessages = {
       offEvidence: '{name} ficou com {proposed}, mas as evidências apontam {suggested}.',
       noEvidence:
         '{name} ficou com {proposed} sem nenhuma evidência no período. Sem evidência, o nível é atende.',
+      selfGap:
+        '{name} ficou com {proposed}, mas se viu com {self} na autoavaliação. Vale conversar antes de fechar.',
       people: { zero: 'ninguém', one: '1 pessoa', other: '{count} pessoas' },
       apply: 'Aplicar a sugestão',
       see: 'Ver avaliação',
@@ -244,14 +260,30 @@ export const performanceMessages = {
       item: '{name}, com {count} para assinar',
     },
   },
+  self: {
+    title: 'Autoavaliação',
+    tag: 'Rascunho da IA',
+    intro:
+      'A IA escreveu este rascunho com as suas conversas e feedbacks do período. Mude o que quiser e assine até {date}. Depois de assinar, sua liderança lê ao lado da avaliação dela.',
+    text: 'Como você vê {criterion}',
+    sign: 'Assinar a autoavaliação',
+    signHint: 'Assinar pede um nível em cada critério. Depois de assinar, o texto não muda mais.',
+    signed: 'Você assinou em {date}. Sua liderança lê ao lado da avaliação dela.',
+    failure: {
+      invalid_state: 'A autoavaliação mudou. Recarregue a página.',
+      invalid_input: 'Dê um nível a cada critério antes de assinar.',
+      forbidden: 'Você não pode mudar esta autoavaliação.',
+      generic: 'Não conseguimos salvar. Tente de novo.',
+    },
+  },
   mine: {
     title: 'Minhas avaliações',
     loading: 'Carregando as suas avaliações',
-    help: 'Aparecem aqui as avaliações fechadas pelo time de Gente. As citações são só de conversas em que você estava.',
+    help: 'Aparecem aqui a sua autoavaliação e as avaliações fechadas pelo time de Gente. As citações são só de conversas em que você estava.',
     period: '{start} a {end}',
     empty: {
-      title: 'Nenhuma avaliação fechada',
-      text: 'Quando o time de Gente fechar a sua avaliação, ela aparece aqui.',
+      title: 'Nenhuma avaliação por aqui',
+      text: 'Quando um ciclo pedir a sua autoavaliação, ou o time de Gente fechar a sua avaliação, ela aparece aqui.',
     },
   },
 }

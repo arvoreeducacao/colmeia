@@ -9,6 +9,9 @@ export type ReviewStatus = (typeof reviewStatuses)[number]
 
 export type ExcludedReason = 'too_new' | 'probation' | 'no_leader'
 
+export const selfStatuses = ['drafting', 'to_sign', 'signed'] as const
+export type SelfStatus = (typeof selfStatuses)[number]
+
 export type CycleRow = {
   id: string
   name: string
@@ -18,6 +21,7 @@ export type CycleRow = {
   calibrationOn: string
   conversationsBy: string
   minTenureDays: number
+  selfReview: boolean
   model: ReviewModel
   status: CycleStatus
   createdBy: string | null
@@ -46,6 +50,14 @@ export type ReviewRow = {
   calibratedAt: string | null
   closedBy: string | null
   closedAt: string | null
+  selfStatus: SelfStatus | null
+  selfDraft: string | null
+  selfContent: string | null
+  selfDraftAttempts: number
+  selfDraftedAt: string | null
+  selfNotifiedAt: string | null
+  selfChasedAt: string | null
+  selfSignedAt: string | null
   updatedAt: string
 }
 
@@ -58,6 +70,7 @@ type CycleDb = {
   calibration_on: string
   conversations_by: string
   min_tenure_days: number
+  self_review: boolean
   model: ReviewModel
   status: CycleStatus
   created_by: string | null
@@ -86,6 +99,14 @@ type ReviewDb = {
   calibrated_at: Date | null
   closed_by: string | null
   closed_at: Date | null
+  self_status: SelfStatus | null
+  self_draft: string | null
+  self_content: string | null
+  self_draft_attempts: number
+  self_drafted_at: Date | null
+  self_notified_at: Date | null
+  self_chased_at: Date | null
+  self_signed_at: Date | null
   updated_at: Date
 }
 
@@ -100,6 +121,7 @@ const cycleFromRow = (row: CycleDb): CycleRow => ({
   calibrationOn: row.calibration_on,
   conversationsBy: row.conversations_by,
   minTenureDays: row.min_tenure_days,
+  selfReview: row.self_review,
   model: row.model,
   status: row.status,
   createdBy: row.created_by,
@@ -128,6 +150,14 @@ const reviewFromRow = (row: ReviewDb): ReviewRow => ({
   calibratedAt: iso(row.calibrated_at),
   closedBy: row.closed_by,
   closedAt: iso(row.closed_at),
+  selfStatus: row.self_status,
+  selfDraft: row.self_draft,
+  selfContent: row.self_content,
+  selfDraftAttempts: row.self_draft_attempts,
+  selfDraftedAt: iso(row.self_drafted_at),
+  selfNotifiedAt: iso(row.self_notified_at),
+  selfChasedAt: iso(row.self_chased_at),
+  selfSignedAt: iso(row.self_signed_at),
   updatedAt: row.updated_at.toISOString(),
 })
 
@@ -140,10 +170,14 @@ export type CycleFields = Pick<
   | 'calibrationOn'
   | 'conversationsBy'
   | 'minTenureDays'
+  | 'selfReview'
   | 'model'
 >
 
-export type NewReview = Pick<ReviewRow, 'id' | 'personId' | 'reviewerId' | 'status' | 'excludedReason'>
+export type NewReview = Pick<
+  ReviewRow,
+  'id' | 'personId' | 'reviewerId' | 'status' | 'excludedReason' | 'selfStatus'
+>
 
 export class PerformanceStore {
   constructor(private readonly pool: Pool) {}
@@ -151,8 +185,8 @@ export class PerformanceStore {
   async createCycle(id: string, fields: CycleFields, createdBy: string): Promise<CycleRow> {
     const { rows } = await this.pool.query<CycleDb>(
       `INSERT INTO review_cycles
-         (id, name, period_start, period_end, sign_by, calibration_on, conversations_by, min_tenure_days, model, created_by)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING *`,
+         (id, name, period_start, period_end, sign_by, calibration_on, conversations_by, min_tenure_days, model, created_by, self_review)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING *`,
       [
         id,
         fields.name,
@@ -164,6 +198,7 @@ export class PerformanceStore {
         fields.minTenureDays,
         fields.model,
         createdBy,
+        fields.selfReview,
       ],
     )
     return cycleFromRow(rows[0] as CycleDb)
@@ -172,7 +207,7 @@ export class PerformanceStore {
   async updateCycle(id: string, fields: CycleFields): Promise<CycleRow | undefined> {
     const { rows } = await this.pool.query<CycleDb>(
       `UPDATE review_cycles SET name = $2, period_start = $3, period_end = $4, sign_by = $5, calibration_on = $6,
-         conversations_by = $7, min_tenure_days = $8, model = $9
+         conversations_by = $7, min_tenure_days = $8, model = $9, self_review = $10
        WHERE id = $1 AND status = 'draft' RETURNING *`,
       [
         id,
@@ -184,6 +219,7 @@ export class PerformanceStore {
         fields.conversationsBy,
         fields.minTenureDays,
         fields.model,
+        fields.selfReview,
       ],
     )
     return rows[0] ? cycleFromRow(rows[0]) : undefined
@@ -215,9 +251,17 @@ export class PerformanceStore {
       }
       for (const review of reviews) {
         await client.query(
-          `INSERT INTO performance_reviews (id, cycle_id, person_id, reviewer_id, status, excluded_reason)
-           VALUES ($1, $2, $3, $4, $5, $6)`,
-          [review.id, id, review.personId, review.reviewerId, review.status, review.excludedReason],
+          `INSERT INTO performance_reviews (id, cycle_id, person_id, reviewer_id, status, excluded_reason, self_status)
+           VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+          [
+            review.id,
+            id,
+            review.personId,
+            review.reviewerId,
+            review.status,
+            review.excludedReason,
+            review.selfStatus,
+          ],
         )
       }
       await client.query('COMMIT')
@@ -338,5 +382,60 @@ export class PerformanceStore {
   async markChased(ids: readonly string[], at: Date): Promise<void> {
     if (ids.length === 0) return
     await this.pool.query('UPDATE performance_reviews SET chased_at = $2 WHERE id = ANY($1)', [ids, at])
+  }
+
+  async selfDrafting(limit: number): Promise<ReviewRow[]> {
+    const { rows } = await this.pool.query<ReviewDb>(
+      `SELECT r.* FROM performance_reviews r JOIN review_cycles c ON c.id = r.cycle_id
+       WHERE r.self_status = 'drafting' AND c.status = 'open' ORDER BY r.self_draft_attempts, r.id LIMIT $1`,
+      [limit],
+    )
+    return rows.map(reviewFromRow)
+  }
+
+  async countSelfDraftAttempt(id: string): Promise<number> {
+    const { rows } = await this.pool.query<{ self_draft_attempts: number }>(
+      `UPDATE performance_reviews SET self_draft_attempts = self_draft_attempts + 1 WHERE id = $1
+       RETURNING self_draft_attempts`,
+      [id],
+    )
+    return rows[0]?.self_draft_attempts ?? 0
+  }
+
+  async saveSelfDraft(id: string, draft: string | null, content: string): Promise<boolean> {
+    const result = await this.pool.query(
+      `UPDATE performance_reviews SET self_status = 'to_sign', self_draft = $2, self_content = $3,
+         self_drafted_at = now(), updated_at = now()
+       WHERE id = $1 AND self_status = 'drafting'`,
+      [id, draft, content],
+    )
+    return (result.rowCount ?? 0) > 0
+  }
+
+  async saveSelfContent(id: string, content: string): Promise<boolean> {
+    const result = await this.pool.query(
+      `UPDATE performance_reviews SET self_content = $2, updated_at = now() WHERE id = $1 AND self_status = 'to_sign'`,
+      [id, content],
+    )
+    return (result.rowCount ?? 0) > 0
+  }
+
+  async signSelf(id: string): Promise<boolean> {
+    const result = await this.pool.query(
+      `UPDATE performance_reviews SET self_status = 'signed', self_signed_at = now(), updated_at = now()
+       WHERE id = $1 AND self_status = 'to_sign'`,
+      [id],
+    )
+    return (result.rowCount ?? 0) > 0
+  }
+
+  async markSelfNotified(ids: readonly string[]): Promise<void> {
+    if (ids.length === 0) return
+    await this.pool.query('UPDATE performance_reviews SET self_notified_at = now() WHERE id = ANY($1)', [ids])
+  }
+
+  async markSelfChased(ids: readonly string[], at: Date): Promise<void> {
+    if (ids.length === 0) return
+    await this.pool.query('UPDATE performance_reviews SET self_chased_at = $2 WHERE id = ANY($1)', [ids, at])
   }
 }

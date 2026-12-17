@@ -17,6 +17,7 @@ import {
   PerformanceRequestError,
   reviewSchema,
   saveReview,
+  selfReviewSchema,
   signReview,
 } from './performance-api.js'
 import { CycleView, defaultReview, filterReviews, sortRows, stepState } from './performance-cycle-page.js'
@@ -35,11 +36,13 @@ import {
   exampleCycles,
   exampleMine,
   exampleReview,
+  exampleSelfReviews,
   performanceExamples,
 } from './performance-example.js'
 import { MyReviewCard } from './performance-mine-page.js'
 import { NineBox } from './performance-parts.js'
 import { aiWrote, missingLevels, ReviewPanel, requestError, startingContent } from './performance-review.js'
+import { SelfReviewCard } from './performance-self.js'
 
 const { openCycle, draftCycle, diegoReview, ninaReview, pedroReview } = performanceExamples
 const today = '2026-12-16'
@@ -223,21 +226,53 @@ describe('performance review screens', () => {
     const draft = { ...diegoReview, content: null }
     const content = startingContent(starterModel, draft)
     const untouched = new Set<string>()
-    expect(aiWrote(draft, content, untouched, 'strongest')).toBe(content.strongest !== '')
-    expect(aiWrote(draft, content, new Set(['strongest']), 'strongest')).toBe(false)
+    const ai = draft.suggestion
+    expect(aiWrote(ai, content, untouched, 'strongest')).toBe(content.strongest !== '')
+    expect(aiWrote(ai, content, new Set(['strongest']), 'strongest')).toBe(false)
     const key = content.criteria[3]?.key ?? ''
-    expect(aiWrote(draft, content, untouched, `${key}:level`)).toBe(true)
+    expect(aiWrote(ai, content, untouched, `${key}:level`)).toBe(true)
     const changed = {
       ...content,
       criteria: content.criteria.map((criterion) =>
         criterion.key === key ? { ...criterion, level: 'meets' as const } : criterion,
       ),
     }
-    expect(aiWrote(draft, changed, untouched, `${key}:level`)).toBe(false)
+    expect(aiWrote(ai, changed, untouched, `${key}:level`)).toBe(false)
     const html = panel(draft)
     expect(html).toContain('Escrita pela IA')
     expect(html).toContain('pf-ai-field e-ai-draft"')
     expect(html).toContain('Nível sugerido pela IA')
+  })
+
+  it('shows the signed self review next to the leader draft, and says when it is still open', () => {
+    const html = panel()
+    expect(html).toContain('Na autoavaliação: Supera')
+    expect(html).toContain('Acompanhei os dois SDRs novos nas primeiras ligações.')
+    expect(html).toContain('Autoavaliação de')
+    expect(html).toContain('Quero negociar com rede grande sem passar a ligação adiante.')
+    expect(panel(ninaReview)).toContain('A autoavaliação ainda não foi assinada.')
+    expect(panel(ninaReview)).not.toContain('Na autoavaliação')
+  })
+
+  it('lets the person review and sign the self review the AI drafted, field by field', () => {
+    const [self] = exampleSelfReviews()
+    if (!self) throw new Error('missing example')
+    expect(selfReviewSchema.parse(self)).toEqual(self)
+    const html = inRouter(<SelfReviewCard review={self} onChanged={() => {}} />)
+    expect(html).toContain('Autoavaliação · Avaliação do 2º semestre')
+    expect(html).toContain('Rascunho da IA')
+    expect(html).toContain('Escrita pela IA')
+    expect(html).toContain('pf-ai-field e-ai-draft is-owned')
+    expect(html).toContain('Assinar a autoavaliação')
+    const signed = inRouter(
+      <SelfReviewCard
+        review={{ ...self, status: 'signed', canEdit: false, signedAt: '2026-12-15T13:00:00.000Z' }}
+        onChanged={() => {}}
+      />,
+    )
+    expect(signed).toContain('Você assinou em')
+    expect(signed).not.toContain('Assinar a autoavaliação')
+    expect(signed).not.toContain('Escrita pela IA')
   })
 
   it('shows a review the AI is still drafting', () => {

@@ -73,6 +73,7 @@ export const cycleInputSchema = z
     calibrationOn: calendarDate,
     conversationsBy: calendarDate,
     minTenureDays: z.number().int().min(0).max(365).default(90),
+    selfReview: z.boolean().default(false),
     model: reviewModelSchema.optional(),
   })
   .refine((cycle) => cycle.periodStart < cycle.periodEnd, { message: 'the period must start before it ends' })

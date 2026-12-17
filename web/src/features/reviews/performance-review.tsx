@@ -10,13 +10,14 @@ import { AiMark } from '../../ui/ai.js'
 import { useAutoGrow } from '../../ui/auto-grow.js'
 import { Avatar } from '../../ui/avatar.js'
 import { Button } from '../../ui/button.js'
-import { HelpTip } from '../../ui/help-tip.js'
 import { ChoiceGroup } from '../../ui/choice-group.js'
+import { HelpTip } from '../../ui/help-tip.js'
 import { tenure } from '../people/format.js'
 import {
   type Cell,
   calibrateReview,
   closeReview,
+  type Draft,
   PerformanceRequestError,
   type Review,
   saveReview,
@@ -28,7 +29,10 @@ import { EvidenceList, NineBox } from './performance-parts.js'
 const text = performanceMessages.review
 const levelText = performanceMessages.level
 
-export function startingContent(model: ReviewModel, review: Review): ReviewContent {
+export function startingContent(
+  model: ReviewModel,
+  review: Pick<Review, 'content' | 'suggestion'>,
+): ReviewContent {
   const source = review.content ?? review.suggestion
   return {
     criteria: model.criteria.map((criterion) => {
@@ -43,12 +47,11 @@ export function startingContent(model: ReviewModel, review: Review): ReviewConte
 export type DraftField = `${string}:level` | `${string}:text` | 'strongest' | 'toDevelop'
 
 export function aiWrote(
-  review: Review,
+  draft: Draft | null,
   content: ReviewContent,
   touched: ReadonlySet<string>,
   field: DraftField,
 ): boolean {
-  const draft = review.suggestion
   if (!draft || touched.has(field)) return false
   if (field === 'strongest') return draft.strongest !== '' && content.strongest === draft.strongest
   if (field === 'toDevelop') return draft.toDevelop !== '' && content.toDevelop === draft.toDevelop
@@ -73,7 +76,50 @@ export function requestError(error: unknown): string {
 
 const shortMoment = (value: string) => formatCalendarDate(value.slice(0, 10))
 
-function TextArea({
+export function useDraftFields(draft: Draft | null, content: ReviewContent) {
+  const [touched, setTouched] = useState<ReadonlySet<string>>(() => new Set())
+  const touch = (field: DraftField) =>
+    setTouched((current) => (current.has(field) ? current : new Set([...current, field])))
+  const aiField = (field: DraftField) => (draft ? aiWrote(draft, content, touched, field) : null)
+  return { touch, aiField }
+}
+
+export function LevelPicker({
+  label,
+  value,
+  ai,
+  disabled,
+  onChange,
+}: {
+  label: string
+  value: Level | null
+  ai: boolean
+  disabled: boolean
+  onChange: (level: Level) => void
+}) {
+  return (
+    <ChoiceGroup
+      label={label}
+      className="pf-levels"
+      disabled={disabled}
+      value={(value ?? '') as Level}
+      choices={levels.map((level) => ({
+        id: level,
+        label: levelText[level],
+        mark:
+          ai && level === value ? (
+            <span className="pf-ai-chosen" title={text.aiChose}>
+              <AiMark />
+              <span className="e-visually-hidden">{text.aiChose}</span>
+            </span>
+          ) : undefined,
+      }))}
+      onChange={onChange}
+    />
+  )
+}
+
+export function TextArea({
   label,
   value,
   onChange,
@@ -154,6 +200,47 @@ function Person({ review, today }: { review: Review; today: string }) {
   )
 }
 
+function SelfSaid({ content, criterionKey }: { content: ReviewContent | null; criterionKey: string }) {
+  const said = content?.criteria.find((criterion) => criterion.key === criterionKey)
+  if (!said) return null
+  return (
+    <div className="pf-self-said">
+      <span className="pf-label">
+        {interpolate(text.selfSaid, { level: said.level ? levelText[said.level] : text.noLevel })}
+      </span>
+      {said.text ? <p>{said.text}</p> : null}
+    </div>
+  )
+}
+
+function SelfClosing({ review }: { review: Review }) {
+  const self = review.selfReview
+  if (!self) return null
+  return (
+    <section className="pf-self-closing" aria-labelledby={`pf-self-${review.id}`}>
+      <h3 className="pf-label" id={`pf-self-${review.id}`}>
+        {interpolate(text.selfTitle, { name: review.person?.name ?? '' })}
+        {self.signedAt ? (
+          <span className="e-muted">
+            {' '}
+            · {interpolate(text.selfSignedOn, { date: shortMoment(self.signedAt) })}
+          </span>
+        ) : null}
+      </h3>
+      <div className="pf-closing">
+        <div className="pf-read">
+          <span className="pf-label">{text.strongest}</span>
+          <p>{self.content.strongest}</p>
+        </div>
+        <div className="pf-read">
+          <span className="pf-label">{text.toDevelop}</span>
+          <p>{self.content.toDevelop}</p>
+        </div>
+      </div>
+    </section>
+  )
+}
+
 function Trail({ review }: { review: Review }) {
   const lines = [
     review.signedBy && review.signedAt
@@ -186,10 +273,8 @@ export function ReviewPanel({
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [saved, setSaved] = useState(false)
-  const [touched, setTouched] = useState<ReadonlySet<string>>(() => new Set())
-  const touch = (field: DraftField) =>
-    setTouched((current) => (current.has(field) ? current : new Set([...current, field])))
-  const aiField = (field: DraftField) => (review.suggestion ? aiWrote(review, content, touched, field) : null)
+  const { touch, aiField } = useDraftFields(review.suggestion, content)
+  const self = review.selfReview?.content ?? null
 
   const run = async (action: () => Promise<Review>) => {
     setBusy(true)
@@ -277,6 +362,9 @@ export function ReviewPanel({
       <div className="pf-review">
         <Person review={review} today={today} />
         {review.suggestion ? null : <p className="pp-note">{text.noDraft}</p>}
+        {review.selfStatus === 'drafting' || review.selfStatus === 'to_sign' ? (
+          <p className="pp-note">{text.selfPending[review.selfStatus]}</p>
+        ) : null}
         <h3 className="e-visually-hidden">{text.criteria}</h3>
         <ol className="pf-criteria">
           {model.criteria.map((criterion) => {
@@ -303,22 +391,11 @@ export function ReviewPanel({
                         {value?.level ? levelText[value.level] : text.noLevel}
                       </span>
                     ) : (
-                      <ChoiceGroup
+                      <LevelPicker
                         label={interpolate(text.level, { criterion: criterion.name })}
-                        className="pf-levels"
                         disabled={busy}
-                        value={(value?.level ?? '') as Level}
-                        choices={levels.map((level) => ({
-                          id: level,
-                          label: levelText[level],
-                          mark:
-                            aiLevel && level === value?.level ? (
-                              <span className="pf-ai-chosen" title={text.aiChose}>
-                                <AiMark />
-                                <span className="e-visually-hidden">{text.aiChose}</span>
-                              </span>
-                            ) : undefined,
-                        }))}
+                        value={value?.level ?? null}
+                        ai={aiLevel}
                         onChange={(level) => {
                           touch(`${criterion.key}:level`)
                           setCriterion(criterion.key, { level })
@@ -344,6 +421,7 @@ export function ReviewPanel({
                     setCriterion(criterion.key, { text: next })
                   }}
                 />
+                <SelfSaid content={self} criterionKey={criterion.key} />
                 {evidence.length > 0 ? (
                   <section aria-label={interpolate(text.evidenceTitle, { criterion: criterion.name })}>
                     <EvidenceList items={evidence} />
@@ -377,6 +455,7 @@ export function ReviewPanel({
             }}
           />
         </div>
+        <SelfClosing review={review} />
         <Trail review={review} />
         {error ? (
           <p className="e-field-error" role="alert">
