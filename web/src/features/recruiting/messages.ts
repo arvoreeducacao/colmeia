@@ -1434,7 +1434,7 @@ export const messages = {
     title: 'Banco de talentos',
     action: 'Banco de talentos',
     sub: 'Quem se candidatou nos últimos {months} meses, não foi contratado e foi longe no processo ou tirou nota {score} ou mais na triagem. Quando abre uma vaga parecida, a IA sugere essas pessoas, e ninguém recebe mensagem sem o seu ok.',
-    search: 'Buscar por nome, cidade, vaga ou etapa',
+    search: 'Buscar nome, cidade ou vaga',
     count: { one: '1 pessoa', other: '{count} pessoas' },
     columns: {
       who: 'Pessoa',

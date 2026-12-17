@@ -5791,10 +5791,15 @@
   gap: 10px;
 }
 
-.rc-int-draft {
+.rc-internal .rc-int-draft,
+.rc-internal .rc-int-draft.is-owned {
   display: flex;
   flex-direction: column;
   gap: 4px;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
 }
 
 .rc-int-draft-label {
@@ -5950,4 +5955,13 @@
   .rc-int-text {
     transition: none;
   }
+}
+
+.rc-tp-page > .rc-setup-sub {
+  max-width: 760px;
+  margin-bottom: 14px;
+}
+
+.rc-tp-who b {
+  white-space: nowrap;
 }
