@@ -527,7 +527,7 @@ function Transcript({
   }
   return (
     <details className="rc-interview-transcript" onToggle={open}>
-      <summary>{text.interviews.transcript}</summary>
+      <summary className="rc-interview-transcript-toggle">{text.interviews.transcript}</summary>
       {lines === 'loading' || lines === null ? (
         <p className="e-muted">{text.interviews.transcriptLoading}</p>
       ) : null}
@@ -538,7 +538,7 @@ function Transcript({
             <li key={`${line.atSeconds}:${line.speaker}:${line.text.slice(0, 24)}`}>
               <Moment seconds={line.atSeconds} onSeek={onSeek} />
               <p>
-                <b>{line.speaker}</b> {line.text}
+                <b className="rc-interview-speaker">{line.speaker}</b> {line.text}
               </p>
             </li>
           ))}

@@ -5548,7 +5548,7 @@
   background: #000;
 }
 
-.rc-interview-transcript summary {
+.rc-interview-transcript-toggle {
   font-size: 12.5px;
   font-weight: 550;
   color: var(--ink-2);
@@ -5579,7 +5579,7 @@
   margin: 0;
 }
 
-.rc-interview-transcript-lines b {
+.rc-interview-speaker {
   font-weight: 550;
 }
 
