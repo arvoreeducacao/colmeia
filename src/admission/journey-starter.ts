@@ -1,5 +1,17 @@
 import type { FlowStepDefinition } from '../flows/model.js'
-import { JOURNEY_CHECKIN, JOURNEY_HANDOVER, JOURNEY_MESSAGE, JOURNEY_REVIEW } from './journey.js'
+
+export const JOURNEY_MESSAGE = 'send_journey_message'
+export const JOURNEY_CHECKIN = 'send_checkin'
+export const JOURNEY_REVIEW = 'read_checkin'
+export const JOURNEY_HANDOVER = 'hand_to_probation'
+export const PLACEHOLDER = /\[cole aqui[^\]]*\]/i
+
+export const checkinQuestions = [
+  { key: 'feeling', kind: 'scale', text: 'Como você está se sentindo neste começo?' },
+  { key: 'clarity', kind: 'scale', text: 'Você sabe o que se espera de você agora?' },
+  { key: 'welcome', kind: 'scale', text: 'Você se sente parte do time?' },
+  { key: 'help', kind: 'open', text: 'O que ajudaria você agora?' },
+] as const
 
 const journeyStep = (
   input: Pick<FlowStepDefinition, 'key' | 'name' | 'day' | 'action'> & Partial<FlowStepDefinition>,

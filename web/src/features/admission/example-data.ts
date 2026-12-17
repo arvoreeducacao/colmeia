@@ -1,4 +1,4 @@
-import { checkinQuestions } from '../../../../src/admission/journey.js'
+import { checkinQuestions } from '../../../../src/admission/journey-starter.js'
 import { admissionStarters } from '../../../../src/admission/starters.js'
 import { addDays, type FlowStepDefinition } from '../../../../src/flows/model.js'
 import { exampleOrg, examplePeopleIds, exampleTeamIds } from '../../../../src/org/fixtures.js'
@@ -140,9 +140,9 @@ export function admissionViewExample(requestId: string): RequestView {
     }
   }
   if (requestId === exampleRequestIds.arrived) {
-    const arrival = addDays(today(), -4)
+    const arrival = addDays(startDate(), -21)
     return {
-      request: request(requestId, 'Admissão · Tomás Veiga', arrival),
+      request: request(requestId, 'Admissão · Aurora Lins', arrival),
       template: { ...template, version: 3 },
       steps: steps(arrival, {
         record: { status: 'done', note: 'Cadastro criado.' },
@@ -155,7 +155,7 @@ export function admissionViewExample(requestId: string): RequestView {
         leader_brief: { status: 'done', note: 'Ícaro recebeu o resumo da chegada.' },
         welcome: { status: 'done', note: 'E-mail de boas-vindas enviado.' },
         access: { status: 'done', note: '3 acessos liberados.' },
-        first_day: { status: 'done', note: 'Tomás começou. A IA abriu o período de experiência.' },
+        first_day: { status: 'done', note: 'Aurora começou. A IA abriu o período de experiência.' },
         kit: { status: 'done', note: 'Kit entregue.' },
         journey_day_one: { status: 'done', note: 'Mensagem enviada no Slack.' },
         journey_videos: {
@@ -168,7 +168,7 @@ export function admissionViewExample(requestId: string): RequestView {
           note: 'Convite pronto. Aprove para a IA mandar no Slack.',
           output: {
             draft:
-              'Oi, Tomás! Como foi a primeira semana? São 4 perguntas rápidas. O time de Gente lê as respostas e, se algo precisar de atenção, combina um próximo passo com Ícaro.',
+              'Oi, Aurora! Como foi a primeira semana? São 4 perguntas rápidas. O time de Gente lê as respostas e, se algo precisar de atenção, combina um próximo passo com Ícaro.',
           },
         },
       }),
@@ -265,13 +265,13 @@ export function journeyExample(): JourneyView {
         key: 'journey_day_one',
         name: 'Boas-vindas no dia da chegada',
         sentAt: sentAt(-4),
-        text: 'Bom dia, Tomás! Hoje você chega na Árvore. A sua agenda de hoje já está no calendário: começa com o time de Gente, depois o DP e o café com Ícaro. Qualquer dúvida, é só responder aqui.',
+        text: 'Bom dia, Aurora! Hoje você chega na Árvore. A sua agenda de hoje já está no calendário: começa com o time de Gente, depois o DP e o café com Ícaro. Qualquer dúvida, é só responder aqui.',
       },
       {
         key: 'journey_racial_literacy',
         name: 'Letramento racial',
         sentAt: sentAt(-1),
-        text: 'Oi, Tomás! Hoje tem a atividade de letramento racial, que faz parte da integração de todo mundo na Árvore. O convite já está no seu calendário.',
+        text: 'Oi, Aurora! Hoje tem a atividade de letramento racial, que faz parte da integração de todo mundo na Árvore. O convite já está no seu calendário.',
       },
     ],
     checkins: [

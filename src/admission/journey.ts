@@ -12,24 +12,21 @@ import {
 } from '../flows/engine.js'
 import type { FlowRequest, FlowStep } from '../flows/model.js'
 import type { SlackDirect } from '../slack/web-api.js'
+import {
+  checkinQuestions,
+  JOURNEY_CHECKIN,
+  JOURNEY_HANDOVER,
+  JOURNEY_MESSAGE,
+  JOURNEY_REVIEW,
+  PLACEHOLDER,
+} from './journey-starter.js'
 
-export const JOURNEY_MESSAGE = 'send_journey_message'
-export const JOURNEY_CHECKIN = 'send_checkin'
-export const JOURNEY_REVIEW = 'read_checkin'
-export const JOURNEY_HANDOVER = 'hand_to_probation'
+export { checkinQuestions, JOURNEY_CHECKIN, JOURNEY_HANDOVER, JOURNEY_MESSAGE, JOURNEY_REVIEW, PLACEHOLDER }
 
 const AGENT = 'onboarding_journey'
 const DAY = 24 * 60 * 60 * 1000
 export const REMIND_AFTER_DAYS = 3
 export const CONCERN_AT_OR_BELOW = 2
-export const PLACEHOLDER = /\[cole aqui[^\]]*\]/i
-
-export const checkinQuestions = [
-  { key: 'feeling', kind: 'scale', text: 'Como você está se sentindo neste começo?' },
-  { key: 'clarity', kind: 'scale', text: 'Você sabe o que se espera de você agora?' },
-  { key: 'welcome', kind: 'scale', text: 'Você se sente parte do time?' },
-  { key: 'help', kind: 'open', text: 'O que ajudaria você agora?' },
-] as const
 
 const scaleKeys = checkinQuestions.filter((question) => question.kind === 'scale').map((q) => q.key)
 
