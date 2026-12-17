@@ -339,7 +339,7 @@
   align-items: center;
   gap: 12px;
   padding: 8px 8px 8px 14px;
-  border-radius: 10px;
+  border-radius: var(--r-card);
   background: var(--ink);
   box-shadow: 0 12px 32px -10px rgb(28 29 34 / 0.45);
   color: #fff;

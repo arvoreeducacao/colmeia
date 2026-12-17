@@ -101,7 +101,7 @@
 .lr-unit {
   flex: none;
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: var(--r-card);
   overflow: hidden;
   background: var(--card);
 }
@@ -223,7 +223,7 @@
   align-items: center;
   gap: 12px;
   padding: 12px 16px;
-  border-radius: 10px;
+  border-radius: var(--r-card);
   background: var(--person);
   color: var(--person-ink);
   box-shadow: 0 -14px 0 var(--card);
@@ -363,7 +363,7 @@
 .lr-box {
   background: var(--card);
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: var(--r-card);
   padding: 12px;
   display: flex;
   flex-direction: column;
@@ -824,7 +824,7 @@
   max-width: 100%;
   padding: 8px 12px;
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: var(--r-control);
   background: var(--canvas);
   font: inherit;
   font-size: 13.5px;
@@ -998,7 +998,7 @@
   height: 20px;
   margin: 0 3px;
   padding: 0 5px;
-  border-radius: 10px;
+  border-radius: var(--r-tag);
   font-family: var(--mono);
   font-size: 11.5px;
   font-style: normal;
@@ -1415,7 +1415,7 @@
   gap: 8px 16px;
   padding: 10px 14px;
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: var(--r-card);
   background: var(--canvas);
 }
 
@@ -1696,7 +1696,7 @@
   gap: 10px;
   padding: 8px 12px;
   border: 1px solid var(--line-2);
-  border-radius: 10px;
+  border-radius: var(--r-card);
   font-size: 14px;
 }
 
