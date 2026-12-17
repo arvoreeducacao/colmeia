@@ -61,6 +61,7 @@ describe.skipIf(!testDatabaseUrl)('an opening that goes out and finds people', (
     await h.pool.query('DELETE FROM recruiting_contact_blocks')
     h.messenger.sent.length = 0
     opening = await h.openOpening()
+    await h.call(people.manager, 'PUT', `/openings/${opening.id}/setup/outreach-approval`, { required: true })
   })
 
   afterAll(() => h.close())
@@ -86,6 +87,29 @@ describe.skipIf(!testDatabaseUrl)('an opening that goes out and finds people', (
 
     const leader = await h.call(people.manager, 'GET', `/openings/${opening.id}`)
     expect(leader.body.decisions.some((d: { title: string }) => d.title.startsWith('Abordar'))).toBe(false)
+  })
+
+  it('contacts everyone it found by itself when the opening does not ask for approval', async () => {
+    const off = await h.call(people.manager, 'PUT', `/openings/${opening.id}/setup/outreach-approval`, {
+      required: false,
+    })
+    expect(off.status).toBe(200)
+    expect(off.body.outreachApproval).toBe(false)
+    const response = await search()
+    expect(response.body.found).toBe(3)
+    expect(h.messenger.sent.length).toBeGreaterThan(0)
+    const view = await detail()
+    expect(view.decisions.some((decision) => decision.title === 'Abordar 3 pessoas que a IA achou')).toBe(
+      false,
+    )
+    const listed = (await h.call(people.peopleTeam, 'GET', `/openings/${opening.id}/prospects`)).body
+      .prospects
+    expect(listed.filter((p: { status: string }) => p.status === 'found')).toHaveLength(1)
+    expect(listed.find((p: { status: string }) => p.status === 'found').hasEmail).toBe(false)
+    const outsider = await h.call(people.peer, 'PUT', `/openings/${opening.id}/setup/outreach-approval`, {
+      required: true,
+    })
+    expect(outsider.status).toBe(404)
   })
 
   it('sends the approved batch from the opening owner with a one-click opt-out', async () => {

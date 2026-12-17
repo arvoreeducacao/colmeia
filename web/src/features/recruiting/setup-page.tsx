@@ -543,6 +543,38 @@ function QuestionsEditor({
   )
 }
 
+function OutreachChoice({
+  required,
+  busy,
+  onChange,
+}: {
+  required: boolean
+  busy: boolean
+  onChange: (required: boolean) => void
+}) {
+  const titleId = useId()
+  return (
+    <section className="rc-setup-section" aria-labelledby={titleId}>
+      <header className="rc-setup-head">
+        <h2 id={titleId}>{text.outreach.title}</h2>
+      </header>
+      <ChoiceGroup
+        label={text.outreach.title}
+        className="rc-listing-choice"
+        choices={[
+          { id: 'on_its_own', label: text.outreach.onItsOwn },
+          { id: 'approval', label: text.outreach.approval },
+        ]}
+        value={required ? 'approval' : 'on_its_own'}
+        onChange={(value) => {
+          if (!busy) onChange(value === 'approval')
+        }}
+      />
+      <p className="rc-setup-sub">{required ? text.outreach.approvalHint : text.outreach.onItsOwnHint}</p>
+    </section>
+  )
+}
+
 function ListingChoice({
   listed,
   busy,
@@ -684,6 +716,8 @@ export type SetupOutcome =
   | 'questions'
   | 'listed'
   | 'unlisted'
+  | 'outreachOnItsOwn'
+  | 'outreachApproval'
 
 export function SetupView({
   setup,
@@ -701,6 +735,7 @@ export function SetupView({
   onRemoveTrial = () => {},
   onFeedbackChannel = () => {},
   onListing,
+  onOutreach,
   onQuestions,
 }: {
   setup: OpeningSetup
@@ -718,6 +753,7 @@ export function SetupView({
   onRemoveTrial?: (kind: TrialKind) => void
   onFeedbackChannel?: (channel: FeedbackChannel) => void
   onListing?: (listed: boolean) => void
+  onOutreach?: (required: boolean) => void
   onQuestions?: (questions: ApplicationQuestion[]) => void
 }) {
   const [confirming, setConfirming] = useState(initialConfirming)
@@ -801,6 +837,9 @@ export function SetupView({
           <FeedbackChannelChoice channel={setup.feedbackChannel} busy={busy} onChange={onFeedbackChannel} />
           {onQuestions ? (
             <QuestionsEditor questions={setup.questions} busy={busy} onSave={onQuestions} />
+          ) : null}
+          {onOutreach ? (
+            <OutreachChoice required={setup.outreachApproval} busy={busy} onChange={onOutreach} />
           ) : null}
           {onListing ? <ListingChoice listed={setup.listed} busy={busy} onChange={onListing} /> : null}
           {guidance}
@@ -979,6 +1018,12 @@ export function SetupPage() {
       }
       onFeedbackChannel={(channel) =>
         run(() => client.setFeedbackChannel(openingId, channel), 'feedbackChannel')
+      }
+      onOutreach={(required) =>
+        run(
+          () => client.setOutreachApproval(openingId, required),
+          required ? 'outreachApproval' : 'outreachOnItsOwn',
+        )
       }
       onListing={
         peopleTeam

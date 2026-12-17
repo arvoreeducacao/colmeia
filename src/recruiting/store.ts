@@ -6,14 +6,14 @@ import type { FieldVault, SealedRef } from '../security/vault.js'
 import type {
   Application,
   ApplicationContent,
-  ApplicationQuestion,
-  HeardFrom,
   ApplicationEvent,
+  ApplicationQuestion,
   ApplicationStatus,
   Candidate,
   CandidateContactField,
   CandidateMessage,
   FeedbackChannel,
+  HeardFrom,
   Intake,
   Interview,
   NewCandidate,
@@ -156,6 +156,7 @@ type OpeningRow = {
   headcount: number
   feedback_channel: FeedbackChannel
   listed: boolean
+  outreach_approval: boolean
   application_questions: ApplicationQuestion[]
   published_at: Date | null
   closed_at: Date | null
@@ -207,6 +208,7 @@ const openingFromRow = (row: OpeningRow): Opening => ({
   headcount: row.headcount,
   feedbackChannel: row.feedback_channel,
   listed: row.listed,
+  outreachApproval: row.outreach_approval,
   applicationQuestions: row.application_questions ?? [],
   publishedAt: iso(row.published_at),
   closedAt: iso(row.closed_at),
@@ -1047,6 +1049,13 @@ export class RecruitingStore {
     await this.pool.query(
       'UPDATE recruiting_openings SET application_questions = $2, updated_at = now() WHERE id = $1',
       [openingId, JSON.stringify(questions)],
+    )
+  }
+
+  async setOutreachApproval(openingId: string, required: boolean): Promise<void> {
+    await this.pool.query(
+      'UPDATE recruiting_openings SET outreach_approval = $2, updated_at = now() WHERE id = $1',
+      [openingId, required],
     )
   }
 

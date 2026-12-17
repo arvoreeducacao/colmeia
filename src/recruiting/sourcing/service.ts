@@ -139,7 +139,11 @@ export class SourcingService {
   async search(viewer: Viewer, openingId: string): Promise<Prospect[]> {
     const opening = await this.requireOpenOpening(viewer, openingId)
     this.requireLeadOrPeople(viewer, opening)
-    return this.searchFor(opening)
+    const found = await this.searchFor(opening)
+    if ((await this.contactOnItsOwn(opening)) > 0 && this.withinHours()) {
+      await this.send(opening).catch(logFailure('sourcing send', opening.id))
+    }
+    return found
   }
 
   private async searchFor(opening: Opening & { draft: OpeningDraft }): Promise<Prospect[]> {
@@ -360,6 +364,19 @@ export class SourcingService {
     const found = await this.prospects.list({ openingId: opening.id, statuses: ['found'] })
     const chosen = prospectIds ? found.filter((prospect) => prospectIds.includes(prospect.id)) : found
     if (chosen.length === 0) throw new RecruitingError('invalid_state', 'no person is waiting for approval')
+    const approved = await this.release(opening, chosen, viewer.personId)
+    await this.send(opening)
+    return approved
+  }
+
+  async contactOnItsOwn(opening: Opening): Promise<number> {
+    if (opening.outreachApproval || opening.status !== 'open') return 0
+    const found = await this.prospects.list({ openingId: opening.id, statuses: ['found'] })
+    if (found.length === 0) return 0
+    return this.release(opening, found, null)
+  }
+
+  private async release(opening: Opening, chosen: Prospect[], approvedBy: string | null): Promise<number> {
     const sender = await this.linkedInSender(opening)
     let approved = 0
     for (const prospect of chosen) {
@@ -371,13 +388,12 @@ export class SourcingService {
       if (!channel) continue
       await this.prospects.update(prospect.id, {
         status: 'approved',
-        approvedBy: viewer.personId,
+        approvedBy,
         channel,
         senderId: channel === 'linkedin' ? opening.hiringManagerId : opening.requestedBy,
       })
       approved++
     }
-    await this.send(opening)
     return approved
   }
 
@@ -836,6 +852,7 @@ export class SourcingService {
   async tick(): Promise<void> {
     if (this.withinHours()) {
       for (const opening of await this.ctx.deps.store.listOpenings({ status: 'open' })) {
+        await this.contactOnItsOwn(opening).catch(logFailure('sourcing release', opening.id))
         await this.send(opening).catch(logFailure('sourcing send', opening.id))
       }
       await this.remind().catch(logFailure('sourcing', 'remind'))

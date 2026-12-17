@@ -21,14 +21,14 @@ import type { OpeningSetupService } from './setup.js'
 import type { RecruitingStore, StageCount } from './store.js'
 import {
   type Application,
+  answersOf,
   applicationInputSchema,
   applicationQuestionsSchema,
-  answersOf,
-  RESUME_FILE_BYTES,
   feedbackChannelSchema,
   intakeAnswerSchema,
   type Opening,
   openingDraftSchema,
+  RESUME_FILE_BYTES,
 } from './types.js'
 import { type RecruitingViews, viewStatuses } from './views.js'
 
@@ -341,6 +341,11 @@ export function createRecruitingApi({
   api.put('/openings/:id/setup/questions', async (c) => {
     const { questions } = z.object({ questions: applicationQuestionsSchema }).parse(await c.req.json())
     return c.json(await setup.setQuestions(viewerOf(c), c.req.param('id'), questions))
+  })
+
+  api.put('/openings/:id/setup/outreach-approval', async (c) => {
+    const { required } = z.object({ required: z.boolean() }).parse(await c.req.json())
+    return c.json(await setup.setOutreachApproval(viewerOf(c), c.req.param('id'), required))
   })
 
   api.put('/openings/:id/setup/listing', async (c) => {
