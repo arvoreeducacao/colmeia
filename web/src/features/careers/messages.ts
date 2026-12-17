@@ -100,7 +100,7 @@ export const messages = {
       resumeFileHint: 'PDF ou Word (.docx) de até 5 MB. A IA lê o arquivo na triagem.',
       resumeRemove: 'Tirar',
       resumeText: 'Ou cole o texto do currículo',
-      resumeTextHint: 'Só se você não tiver o PDF ou o Word.',
+      resumeTextHint: 'Só se você não tiver o arquivo.',
       heardFrom: 'Como soube da vaga (opcional)',
       heardFromPlaceholder: 'Escolha uma opção',
       heardFromOptions: {
