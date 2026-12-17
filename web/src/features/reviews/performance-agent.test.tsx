@@ -5,7 +5,7 @@ import { cycleInputSchema } from '../../../../src/reviews/performance/model.js'
 import { fixtureSession } from '../../session/fixture-session.js'
 import { performanceDecisions } from '../decide/decisions.js'
 import { present } from '../decide/view.js'
-import { excludedLine, ProposalCard, proposalInput, suggestionLine } from './performance-agent.js'
+import { excludedLine, LateLine, ProposalCard, proposalInput, suggestionLine } from './performance-agent.js'
 import {
   exampleCalibration,
   exampleCycle,
@@ -68,5 +68,14 @@ describe('performance agent', () => {
       `2 pontos para calibrar em ${cycle.name}`,
     ])
     expect(performanceDecisions(null, [])).toEqual([])
+  })
+
+  it('names the late leaders in ink with a warning dot, and the AI chase apart', () => {
+    const cycle = exampleCycle(performanceExamples.openCycle.id, fixtureSession)
+    const html = renderToStaticMarkup(<LateLine cycle={cycle} />)
+    expect(html).toContain('class="e-dot warn"')
+    expect(html).toContain('1 liderança passou do prazo:')
+    expect(html).toContain('<p class="pf-late-chase">')
+    expect(html).toContain('A IA cobra no Slack a cada três dias.')
   })
 })

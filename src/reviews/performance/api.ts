@@ -58,6 +58,9 @@ export function createPerformanceApi(service: PerformanceService): Hono<AuthEnv>
   api.put('/:id/placement', async (c) =>
     c.json(await service.calibrate(c.get('viewer'), id(c.req.param('id')), await c.req.json())),
   )
+  api.delete('/:id/placement', async (c) =>
+    c.json(await service.uncalibrate(c.get('viewer'), id(c.req.param('id')))),
+  )
   api.post('/:id/close', async (c) => c.json(await service.close(c.get('viewer'), id(c.req.param('id')))))
   return api
 }

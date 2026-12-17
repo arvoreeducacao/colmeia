@@ -39,7 +39,7 @@ import {
 } from './performance-example.js'
 import { MyReviewCard } from './performance-mine-page.js'
 import { NineBox } from './performance-parts.js'
-import { missingLevels, ReviewPanel, requestError, startingContent } from './performance-review.js'
+import { aiWrote, missingLevels, ReviewPanel, requestError, startingContent } from './performance-review.js'
 
 const { openCycle, draftCycle, diegoReview, ninaReview, pedroReview } = performanceExamples
 const today = '2026-12-16'
@@ -202,7 +202,7 @@ describe('performance review screens', () => {
 
   it('lets the leader pick a level per criterion, shows what the AI suggested and the evidence', () => {
     const html = panel()
-    expect(html).toContain('role="radiogroup"')
+    expect(html).toContain('class="e-seg pf-levels"')
     expect(html).toContain('a IA sugeriu Supera')
     expect(html).toContain('Quero assumir a carteira de redes.')
     expect(html).toContain('Mais forte')
@@ -212,11 +212,32 @@ describe('performance review screens', () => {
 
   it('shows a signed review read-only with the nine-box and the calibration for the people team', () => {
     const html = panel(ninaReview)
-    expect(html).not.toContain('role="radiogroup"')
+    expect(html).not.toContain('pf-levels')
     expect(html).toContain('Assinada por Lívia Moraes')
     expect(html).toContain('Fechar a avaliação')
     expect(html).toContain('aria-label="Desempenho atende, cultura atende, proposto pela liderança"')
     expect(html).toContain('aria-pressed="true"')
+  })
+
+  it('marks each field the AI wrote until the leader changes it', () => {
+    const draft = { ...diegoReview, content: null }
+    const content = startingContent(starterModel, draft)
+    const untouched = new Set<string>()
+    expect(aiWrote(draft, content, untouched, 'strongest')).toBe(content.strongest !== '')
+    expect(aiWrote(draft, content, new Set(['strongest']), 'strongest')).toBe(false)
+    const key = content.criteria[3]?.key ?? ''
+    expect(aiWrote(draft, content, untouched, `${key}:level`)).toBe(true)
+    const changed = {
+      ...content,
+      criteria: content.criteria.map((criterion) =>
+        criterion.key === key ? { ...criterion, level: 'meets' as const } : criterion,
+      ),
+    }
+    expect(aiWrote(draft, changed, untouched, `${key}:level`)).toBe(false)
+    const html = panel(draft)
+    expect(html).toContain('Escrita pela IA')
+    expect(html).toContain('pf-ai-field e-ai-draft"')
+    expect(html).toContain('Nível sugerido pela IA')
   })
 
   it('shows a review the AI is still drafting', () => {

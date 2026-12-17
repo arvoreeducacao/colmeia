@@ -435,6 +435,13 @@ describe.skipIf(!testDatabaseUrl)('performance reviews', () => {
       proposed: { performance: 'above', culture: 'above' },
       calibrated: cell,
     })
+    expect((await call(people.manager, 'DELETE', `${path}/placement`)).status).toBe(403)
+    const undone = await call(people.peopleTeam, 'DELETE', `${path}/placement`)
+    expect(undone.body).toMatchObject({
+      placement: { proposed: { performance: 'above', culture: 'above' }, calibrated: null },
+      calibratedBy: null,
+    })
+    await call(people.peopleTeam, 'PUT', `${path}/placement`, cell)
     const cycle = await call(people.peopleTeam, 'GET', `/api/reviews/performance/cycles/${cycleId}`)
     expect(cycle.body.reviews.find((review: { id: string }) => review.id === brunaReview)).toMatchObject({
       placement: cell,

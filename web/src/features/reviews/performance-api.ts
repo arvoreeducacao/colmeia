@@ -248,7 +248,7 @@ export class PerformanceRequestError extends Error {
 }
 
 async function send<Schema extends z.ZodType>(
-  method: 'POST' | 'PUT',
+  method: 'POST' | 'PUT' | 'DELETE',
   path: string,
   schema: Schema,
   payload: unknown,
@@ -287,6 +287,9 @@ export const signReview = (id: string, fetcher: typeof fetch = fetch) =>
 
 export const calibrateReview = (id: string, cell: Cell, fetcher: typeof fetch = fetch) =>
   send('PUT', `${reviewPath(id)}/placement`, reviewSchema, cell, fetcher)
+
+export const uncalibrateReview = (id: string, fetcher: typeof fetch = fetch) =>
+  send('DELETE', `${reviewPath(id)}/placement`, reviewSchema, {}, fetcher)
 
 export const closeReview = (id: string, fetcher: typeof fetch = fetch) =>
   send('POST', `${reviewPath(id)}/close`, reviewSchema, {}, fetcher)

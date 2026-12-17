@@ -1,10 +1,11 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { useResource } from '../../api/use-resource.js'
 import { formatCalendarDate, interpolate, plural } from '../../i18n/format.js'
-import { AiMark, AiTag } from '../../ui/ai.js'
+import { AiMark, AiTag, prefersReducedMotion, RollNumber } from '../../ui/ai.js'
 import { Button } from '../../ui/button.js'
 import { ConfirmPopover } from '../../ui/confirm-popover.js'
+import { StatusDot } from '../../ui/status-dot.js'
 import {
   type CalibrationSuggestion,
   type Cell,
@@ -16,6 +17,7 @@ import {
   openCycle,
   type Proposal,
   type Review,
+  uncalibrateReview,
 } from './performance-api.js'
 import { performanceMessages } from './performance-messages.js'
 
@@ -169,14 +171,22 @@ export function suggestionLine(suggestion: CalibrationSuggestion, cycle: CycleDe
   })
 }
 
+const leaveMs = 300
+const undoMs = 5000
+
+const suggestionKey = (suggestion: CalibrationSuggestion) =>
+  `${suggestion.kind}-${suggestion.reviewIds.join('-')}`
+
 function SuggestionItem({
   suggestion,
   cycle,
+  leaving,
   onSee,
   onApplied,
 }: {
   suggestion: CalibrationSuggestion
   cycle: CycleDetail
+  leaving: boolean
   onSee: (reviewId: string) => void
   onApplied: (review: Review) => void
 }) {
@@ -191,12 +201,11 @@ function SuggestionItem({
       onApplied(await calibrateReview(first, suggestion.suggested))
     } catch {
       setError(text.calibration.failure)
-    } finally {
       setBusy(false)
     }
   }
   return (
-    <li className="pf-suggestion">
+    <li className={leaving ? 'pf-suggestion is-leaving' : 'pf-suggestion'}>
       <p>{suggestionLine(suggestion, cycle)}</p>
       {error ? (
         <p className="e-field-error" role="alert">
@@ -219,6 +228,52 @@ function SuggestionItem({
   )
 }
 
+type Applied = { key: string; reviewId: string; line: string }
+
+function AppliedItem({
+  applied,
+  onUndone,
+  onExpired,
+}: {
+  applied: Applied
+  onUndone: (review: Review) => void
+  onExpired: () => void
+}) {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  useEffect(() => {
+    if (busy || error) return
+    const id = setTimeout(onExpired, undoMs)
+    return () => clearTimeout(id)
+  }, [busy, error, onExpired])
+  const undo = async () => {
+    setBusy(true)
+    setError(null)
+    try {
+      onUndone(await uncalibrateReview(applied.reviewId))
+    } catch {
+      setError(text.calibration.undoFailure)
+      setBusy(false)
+    }
+  }
+  return (
+    <li className="pf-suggestion pf-applied e-enter" role="status">
+      <p>
+        {applied.line}
+        <span aria-hidden="true"> · </span>
+        <button type="button" className="pf-undo" disabled={busy} onClick={() => void undo()}>
+          {text.calibration.undo}
+        </button>
+      </p>
+      {error ? (
+        <p className="e-field-error" role="alert">
+          {error}
+        </p>
+      ) : null}
+    </li>
+  )
+}
+
 export function CalibrationPanel({
   cycle,
   onSee,
@@ -229,6 +284,9 @@ export function CalibrationPanel({
   onApplied: (review: Review) => void
 }) {
   const [round, setRound] = useState(0)
+  const [leaving, setLeaving] = useState<string | null>(null)
+  const [applied, setApplied] = useState<Applied | null>(null)
+  const [gone, setGone] = useState<string[]>([])
   const load = useCallback(
     (signal: AbortSignal) => {
       void round
@@ -237,27 +295,69 @@ export function CalibrationPanel({
     [cycle.id, round],
   )
   const resource = useResource(load)
-  if (resource.status !== 'ready' || resource.data.length === 0) return null
+  const data = resource.status === 'ready' ? resource.data : null
+  useEffect(() => {
+    if (data) setGone([])
+  }, [data])
+  const reload = useCallback(() => setRound((current) => current + 1), [])
+  const expire = useCallback(() => {
+    setApplied(null)
+    reload()
+  }, [reload])
+  if (!data) return null
+  const items = data.filter((suggestion) => !gone.includes(suggestionKey(suggestion)))
+  const open = items.filter((suggestion) => suggestionKey(suggestion) !== leaving).length
+  if (items.length === 0 && !applied) return null
+  const settle = (suggestion: CalibrationSuggestion, review: Review) => {
+    const key = suggestionKey(suggestion)
+    onApplied(review)
+    setLeaving(key)
+    setTimeout(
+      () => {
+        setLeaving(null)
+        setGone((current) => [...current, key])
+        setApplied({
+          key,
+          reviewId: review.id,
+          line: interpolate(text.calibration.applied, {
+            name: review.person?.name ?? text.someone,
+            cell: review.placement.calibrated ? cellText(review.placement.calibrated) : '',
+          }),
+        })
+      },
+      prefersReducedMotion() ? 0 : leaveMs,
+    )
+  }
   return (
     <section className="pf-agent pf-agent-inline" aria-labelledby="pf-calibration-title">
       <header className="pf-agent-head">
         <AiMark />
         <h2 className="pf-agent-title" id="pf-calibration-title">
-          {plural(resource.data.length, text.calibration.title)}
+          <RollNumber value={open}>{plural(open, text.calibration.title)}</RollNumber>
         </h2>
       </header>
       <p className="pf-agent-note">{text.calibration.help}</p>
       <ul className="pf-suggestions">
-        {resource.data.map((suggestion) => (
+        {applied ? (
+          <AppliedItem
+            key={applied.key}
+            applied={applied}
+            onExpired={expire}
+            onUndone={(review) => {
+              onApplied(review)
+              setApplied(null)
+              reload()
+            }}
+          />
+        ) : null}
+        {items.map((suggestion) => (
           <SuggestionItem
-            key={`${suggestion.kind}-${suggestion.reviewIds.join('-')}`}
+            key={suggestionKey(suggestion)}
             suggestion={suggestion}
             cycle={cycle}
+            leaving={leaving === suggestionKey(suggestion)}
             onSee={onSee}
-            onApplied={(review) => {
-              onApplied(review)
-              setRound((current) => current + 1)
-            }}
+            onApplied={(review) => settle(suggestion, review)}
           />
         ))}
       </ul>
@@ -271,9 +371,15 @@ export function LateLine({ cycle }: { cycle: CycleDetail }) {
     interpolate(text.late.item, { name: item.reviewer.name, count: item.toSign }),
   )
   return (
-    <p className="pf-late" role="status">
-      <AiMark />
-      {interpolate(plural(cycle.late.length, text.late.line), { names: names.join('; ') })}
-    </p>
+    <div className="pf-late" role="status">
+      <p className="pf-late-line">
+        <StatusDot status="warn" />
+        {interpolate(plural(cycle.late.length, text.late.line), { names: names.join('; ') })}
+      </p>
+      <p className="pf-late-chase">
+        <AiMark />
+        {text.late.chase}
+      </p>
+    </div>
   )
 }

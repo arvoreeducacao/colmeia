@@ -312,6 +312,15 @@ export class PerformanceStore {
     return (result.rowCount ?? 0) > 0
   }
 
+  async uncalibrate(id: string, placement: string): Promise<boolean> {
+    const result = await this.pool.query(
+      `UPDATE performance_reviews SET placement = $2, calibrated_by = NULL, calibrated_at = NULL, updated_at = now()
+       WHERE id = $1 AND status = 'signed'`,
+      [id, placement],
+    )
+    return (result.rowCount ?? 0) > 0
+  }
+
   async close(id: string, closedBy: string): Promise<boolean> {
     const result = await this.pool.query(
       `UPDATE performance_reviews SET status = 'closed', closed_by = $2, closed_at = now(), updated_at = now()

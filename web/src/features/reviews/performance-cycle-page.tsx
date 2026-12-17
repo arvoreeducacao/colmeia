@@ -5,6 +5,7 @@ import { useResource } from '../../api/use-resource.js'
 import { formatCalendarDate, interpolate, plural } from '../../i18n/format.js'
 import { useSession } from '../../session/session-context.js'
 import { pageTitle } from '../../shell/page-header.js'
+import { AiMark } from '../../ui/ai.js'
 import { Avatar } from '../../ui/avatar.js'
 import { Button, ButtonLink } from '../../ui/button.js'
 import { matches } from '../../ui/listbox.js'
@@ -230,7 +231,13 @@ function ReviewList({
             <b>{row.person?.name ?? '?'}</b>
             <small>{label}</small>
           </span>
-          {row.status === 'excluded' ? null : <StatusDot status={rowDot[row.status]} label={label} />}
+          {row.status === 'excluded' ? null : row.status === 'drafting' ? (
+            <span className="pf-row-ai" role="img" aria-label={label} title={label}>
+              <AiMark state="working" />
+            </span>
+          ) : (
+            <StatusDot status={rowDot[row.status]} label={label} />
+          )}
         </button>
       </li>
     )

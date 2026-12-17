@@ -481,6 +481,17 @@ export class PerformanceService {
     return this.review(viewer, id)
   }
 
+  async uncalibrate(viewer: Viewer, id: string) {
+    const { review } = await this.requireCalibration(viewer, id)
+    const reader: Reader = { personId: viewer.personId, purpose: 'performance_review_calibration' }
+    const current = await this.openJson<Placement>(reader, review, PLACEMENT_FIELD, review.placement)
+    const placement: Placement = { proposed: current?.proposed ?? null, calibrated: null }
+    const sealed = await this.deps.vault.seal(this.ref(review, PLACEMENT_FIELD), JSON.stringify(placement))
+    if (!(await this.deps.store.uncalibrate(review.id, sealed)))
+      throw new PerformanceError('invalid_state', 'the review is not signed')
+    return this.review(viewer, id)
+  }
+
   async close(viewer: Viewer, id: string) {
     const { review } = await this.requireCalibration(viewer, id)
     if (!(await this.deps.store.close(review.id, viewer.personId)))
