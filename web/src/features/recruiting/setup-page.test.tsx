@@ -9,9 +9,11 @@ import { feature } from './feature.js'
 import {
   changeValue,
   defaultTrialAfter,
+  fromQuestionDrafts,
   type SetupOutcome,
   SetupView,
   stagesSubtitle,
+  toQuestionDrafts,
   trialChoices,
   workplaceLine,
 } from './setup-page.js'
@@ -46,6 +48,45 @@ const render = (
       />
     </MemoryRouter>,
   )
+
+describe('questions of the application', () => {
+  it('turns the editor rows into questions, with options split by comma and empty rows left out', () => {
+    expect(toQuestionDrafts(setup.questions)[0]).toEqual({
+      id: 'school-sales',
+      text: 'Você já vendeu para escolas?',
+      options: 'Sim, Não',
+      required: true,
+    })
+    expect(
+      fromQuestionDrafts([
+        { id: 'a', text: ' Tem CNH? ', options: 'Sim, Não, Sim,  ', required: true },
+        { id: 'b', text: '   ', options: '', required: false },
+        { id: 'c', text: 'Pretensão salarial', options: '', required: false },
+      ]),
+    ).toEqual([
+      { id: 'a', text: 'Tem CNH?', options: ['Sim', 'Não'], required: true },
+      { id: 'c', text: 'Pretensão salarial', options: [], required: false },
+    ])
+  })
+
+  it('shows the editor only to the people team', () => {
+    const withEditor = renderToStaticMarkup(
+      <MemoryRouter>
+        <SetupView
+          setup={setup}
+          onPassRule={() => {}}
+          onTest={() => {}}
+          onPublish={() => {}}
+          onQuestions={() => {}}
+        />
+      </MemoryRouter>,
+    )
+    expect(withEditor).toContain('Perguntas na candidatura')
+    expect(withEditor).toContain('value="Você já vendeu para escolas?"')
+    expect(withEditor).toContain('Incluir pergunta')
+    expect(render()).not.toContain('Perguntas na candidatura')
+  })
+})
 
 describe('setup helpers', () => {
   it('shows a change as new or as before and after', () => {

@@ -50,7 +50,13 @@ describe('careers client', () => {
   })
 
   it('reads the assessment and posts an application to the public recruiting api', async () => {
-    const assessment = { title: 'SDR Júnior', case: 'Um caso', maxChars: 600, timeLimitMinutes: 20 }
+    const assessment = {
+      title: 'SDR Júnior',
+      case: 'Um caso',
+      maxChars: 600,
+      timeLimitMinutes: 20,
+      questions: [{ id: 'start', text: 'Quando começa?', options: [], required: false }],
+    }
     const fetchFn = vi.fn(async (input: RequestInfo | URL) =>
       String(input).endsWith('/assessment')
         ? Response.json(assessment)
@@ -64,6 +70,12 @@ describe('careers client', () => {
       phone: null,
       city: 'Rio de Janeiro',
       resumeText: 'Dois anos em vendas',
+      resumePdf: null,
+      resumeDocx: null,
+      heardFrom: 'linkedin' as const,
+      referredBy: null,
+      linkedinUrl: 'linkedin.com/in/pessoa',
+      answers: [{ questionId: 'start', answer: 'Em janeiro' }],
       assessmentAnswer: 'Minha resposta',
     }
     await client.apply('a/b', input)
@@ -85,6 +97,12 @@ describe('careers client', () => {
         phone: null,
         city: null,
         resumeText: 'x',
+        resumePdf: null,
+        resumeDocx: null,
+        heardFrom: null,
+        referredBy: null,
+        linkedinUrl: null,
+        answers: [],
         assessmentAnswer: 'x',
       }),
     ).rejects.toMatchObject({ status: 400 })

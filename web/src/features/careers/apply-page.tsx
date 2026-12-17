@@ -1,4 +1,12 @@
-import { CheckCircle, Circle, CircleHalf, PaperPlaneTilt } from '@phosphor-icons/react'
+import {
+  CheckCircle,
+  Circle,
+  CircleHalf,
+  FileDoc,
+  FilePdf,
+  PaperPlaneTilt,
+  WarningCircle,
+} from '@phosphor-icons/react'
 import { type FormEvent, type ReactNode, useCallback, useEffect, useId, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { z } from 'zod'
@@ -6,10 +14,19 @@ import type { PublishedOpening } from '../../../../src/careers/types.js'
 import { ApiError } from '../../api/fetch-json.js'
 import { interpolate, plural } from '../../i18n/format.js'
 import { Button, ButtonLink } from '../../ui/button.js'
+import { FileDrop } from '../../ui/file-drop.js'
 import { Input, Textarea } from '../../ui/input.js'
+import { RadioGroup } from '../../ui/radio-group.js'
+import { Select } from '../../ui/select.js'
 import { formatPay } from '../recruiting/format.js'
 import { useLoader } from '../recruiting/use-loader.js'
-import type { ApplicationInput, OpeningAssessment } from './careers-client.js'
+import {
+  type ApplicationInput,
+  type ApplicationQuestion,
+  type HeardFrom,
+  heardFromOptions,
+  type OpeningAssessment,
+} from './careers-client.js'
 import { PublicFrame, PublicLoadError, PublicLoading, useCareers } from './careers-context.js'
 import { workplaceLabel } from './format.js'
 import { messages } from './messages.js'
@@ -20,44 +37,138 @@ const text = messages.applyPage
 export type ApplyStep = 'details' | 'case' | 'done'
 export const applySteps: readonly ApplyStep[] = ['details', 'case', 'done']
 
-export type Details = { name: string; email: string; phone: string; city: string; resume: string }
-export type DetailErrors = Partial<Record<keyof Details, string>>
+export type ResumeFile = { name: string; size: number; data: string; kind: 'pdf' | 'docx' }
 
-export const emptyDetails: Details = { name: '', email: '', phone: '', city: '', resume: '' }
+export const resumeAccept =
+  '.pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+
+export const resumeKind = (file: { name: string; type: string }): ResumeFile['kind'] =>
+  file.name.toLowerCase().endsWith('.docx') || file.type.includes('wordprocessingml') ? 'docx' : 'pdf'
+
+export type Details = {
+  name: string
+  email: string
+  phone: string
+  city: string
+  linkedin: string
+  resume: string
+  resumeFile: ResumeFile | null
+  heardFrom: HeardFrom | null
+  referredBy: string
+  answers: Record<string, string>
+}
+type TextField = 'name' | 'email' | 'phone' | 'city' | 'linkedin' | 'resume' | 'referredBy'
+export type DetailErrors = Partial<Record<TextField | 'resumeFile', string>> & {
+  answers?: Record<string, string>
+}
+
+export const emptyDetails: Details = {
+  name: '',
+  email: '',
+  phone: '',
+  city: '',
+  linkedin: '',
+  resume: '',
+  resumeFile: null,
+  heardFrom: null,
+  referredBy: '',
+  answers: {},
+}
+
+export const resumeMaxBytes = 5 * 1024 * 1024
 
 const emailSchema = z.email()
 
-export function validateDetails(details: Details): DetailErrors {
+const linkedinPattern = /^(https?:\/\/)?([a-z0-9-]+\.)*linkedin\.com(\/\S*)?$/i
+
+export function validateDetails(
+  details: Details,
+  questions: readonly ApplicationQuestion[] = [],
+): DetailErrors {
   const errors: DetailErrors = {}
   if (!details.name.trim()) errors.name = text.errors.name
   if (!emailSchema.safeParse(details.email.trim()).success) errors.email = text.errors.email
   const phone = details.phone.trim()
   if (phone && phone.replace(/\D/g, '').length < 8) errors.phone = text.errors.phone
-  if (!details.resume.trim()) errors.resume = text.errors.resume
+  const linkedin = details.linkedin.trim()
+  if (linkedin && !linkedinPattern.test(linkedin)) errors.linkedin = text.errors.linkedin
+  if (!details.resume.trim() && !details.resumeFile) errors.resume = text.errors.resume
+  const missing = questions.filter((question) => question.required && !details.answers[question.id]?.trim())
+  if (missing.length > 0) {
+    errors.answers = Object.fromEntries(missing.map((question) => [question.id, text.errors.question]))
+  }
   return errors
 }
 
-export function clearError(errors: DetailErrors, field: keyof Details): DetailErrors {
+export function clearError(errors: DetailErrors, field: TextField | 'resumeFile'): DetailErrors {
   if (!(field in errors)) return errors
   const { [field]: _cleared, ...rest } = errors
   return rest
 }
 
-export function toApplication(details: Details, answer: string): ApplicationInput {
+export function clearAnswerError(errors: DetailErrors, questionId: string): DetailErrors {
+  if (!errors.answers?.[questionId]) return errors
+  const { answers: current, ...rest } = errors
+  const { [questionId]: _cleared, ...answers } = current ?? {}
+  return Object.keys(answers).length > 0 ? { ...rest, answers } : rest
+}
+
+export function focusFirstError(form: HTMLElement): void {
+  const error = form.querySelector<HTMLElement>('.e-field-error[id]')
+  if (!error) return
+  const owner = form.querySelector<HTMLElement>(`[aria-describedby~="${CSS.escape(error.id)}"]`)
+  const target =
+    owner?.getAttribute('role') === 'radiogroup' ? owner.querySelector<HTMLElement>('[tabindex="0"]') : owner
+  target?.focus()
+}
+
+export function hasErrors(errors: DetailErrors): boolean {
+  return Object.keys(errors).length > 0
+}
+
+export function toApplication(
+  details: Details,
+  answer: string,
+  questions: readonly ApplicationQuestion[] = [],
+): ApplicationInput {
   const optional = (value: string) => value.trim() || null
   return {
     name: details.name.trim(),
     email: details.email.trim(),
     phone: optional(details.phone),
     city: optional(details.city),
+    linkedinUrl: optional(details.linkedin),
     resumeText: details.resume.trim(),
+    resumePdf: details.resumeFile?.kind === 'pdf' ? details.resumeFile.data : null,
+    resumeDocx: details.resumeFile?.kind === 'docx' ? details.resumeFile.data : null,
+    heardFrom: details.heardFrom,
+    referredBy: optional(details.referredBy),
+    answers: questions.flatMap((question) => {
+      const value = details.answers[question.id]?.trim()
+      return value ? [{ questionId: question.id, answer: value }] : []
+    }),
     assessmentAnswer: answer.trim(),
   }
+}
+
+export function formatSize(bytes: number): string {
+  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`
+  return `${(bytes / (1024 * 1024)).toFixed(1).replace('.', ',')} MB`
+}
+
+function readBase64(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(String(reader.result).replace(/^data:[^,]*,/, ''))
+    reader.onerror = () => reject(reader.error)
+    reader.readAsDataURL(file)
+  })
 }
 
 export function failureMessage(error: unknown): string {
   if (error instanceof ApiError && error.status === 400) return text.errors.invalid
   if (error instanceof ApiError && error.status === 404) return text.errors.closed
+  if (error instanceof ApiError && error.status === 413) return text.errors.resumeTooLarge
   return text.errors.generic
 }
 
@@ -134,9 +245,10 @@ function Field({
       ) : null}
       {children({ id, 'aria-describedby': describedBy, 'aria-invalid': error ? true : undefined })}
       {error ? (
-        <p id={errorId} className="cp-field-error">
+        <span id={errorId} className="e-field-error">
+          <WarningCircle weight="fill" aria-hidden="true" />
           {error}
-        </p>
+        </span>
       ) : null}
     </div>
   )
@@ -189,16 +301,43 @@ export function ApplyView({
     node.focus()
   }, [])
 
-  const update = (field: keyof Details) => (value: string) => {
+  const update = (field: TextField) => (value: string) => {
     setDetails((prev) => ({ ...prev, [field]: value }))
     setErrors((prev) => clearError(prev, field))
   }
 
-  const continueToCase = (event: FormEvent) => {
+  const updateAnswer = (questionId: string) => (value: string) => {
+    setDetails((prev) => ({ ...prev, answers: { ...prev.answers, [questionId]: value } }))
+    setErrors((prev) => clearAnswerError(prev, questionId))
+  }
+
+  const takeResume = (file: File) => {
+    if (file.size > resumeMaxBytes) {
+      setErrors((prev) => ({ ...prev, resumeFile: text.errors.resumeTooLarge }))
+      return
+    }
+    readBase64(file).then(
+      (data) => {
+        setDetails((prev) => ({
+          ...prev,
+          resumeFile: { name: file.name, size: file.size, data, kind: resumeKind(file) },
+        }))
+        setErrors((prev) => clearError(clearError(prev, 'resumeFile'), 'resume'))
+      },
+      () => setErrors((prev) => ({ ...prev, resumeFile: text.errors.resumeUnreadable })),
+    )
+  }
+
+  const continueToCase = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    const found = validateDetails(details)
+    const found = validateDetails(details, assessment.questions)
     setErrors(found)
-    if (Object.keys(found).length === 0) setStep('case')
+    if (!hasErrors(found)) {
+      setStep('case')
+      return
+    }
+    const form = event.currentTarget
+    window.requestAnimationFrame(() => focusFirstError(form))
   }
 
   const send = (event: FormEvent) => {
@@ -210,7 +349,7 @@ export function ApplyView({
     setAnswerMissing(false)
     setBusy(true)
     setFailure(null)
-    onSubmit(toApplication(details, answer)).then(
+    onSubmit(toApplication(details, answer, assessment.questions)).then(
       () => {
         setBusy(false)
         setStep('done')
@@ -314,19 +453,126 @@ export function ApplyView({
                   )}
                 </Field>
               </div>
-              <Field label={text.details.resume} hint={text.details.resumeHint} error={errors.resume}>
+              <Field label={text.details.linkedin} error={errors.linkedin}>
+                {(props) => (
+                  <Input
+                    size="lg"
+                    {...props}
+                    type="url"
+                    inputMode="url"
+                    placeholder={text.details.linkedinPlaceholder}
+                    value={details.linkedin}
+                    onChange={(event) => update('linkedin')(event.target.value)}
+                  />
+                )}
+              </Field>
+              <div className="cp-field">
+                <p className="cp-label">{text.details.resume}</p>
+                {details.resumeFile ? (
+                  <div className="cp-file">
+                    {details.resumeFile.kind === 'docx' ? (
+                      <FileDoc aria-hidden="true" className="cp-file-icon" />
+                    ) : (
+                      <FilePdf aria-hidden="true" className="cp-file-icon" />
+                    )}
+                    <span className="cp-file-name">{details.resumeFile.name}</span>
+                    <span className="cp-file-size e-num">{formatSize(details.resumeFile.size)}</span>
+                    <Button
+                      variant="quiet"
+                      onClick={() => setDetails((prev) => ({ ...prev, resumeFile: null }))}
+                    >
+                      {text.details.resumeRemove}
+                    </Button>
+                  </div>
+                ) : (
+                  <FileDrop
+                    label={text.details.resumePick}
+                    prompt={text.details.resumeDrop}
+                    hint={text.details.resumeFileHint}
+                    error={
+                      errors.resumeFile ??
+                      (errors.resume && !details.resume.trim() ? errors.resume : undefined)
+                    }
+                    accept={resumeAccept}
+                    onFile={takeResume}
+                  />
+                )}
+              </div>
+              <Field label={text.details.resumeText} hint={text.details.resumeTextHint}>
                 {(props) => (
                   <Textarea
                     {...props}
                     className="cp-textarea"
-                    rows={8}
+                    rows={details.resumeFile ? 3 : 4}
                     maxLength={20000}
-                    required
                     value={details.resume}
                     onChange={(event) => update('resume')(event.target.value)}
                   />
                 )}
               </Field>
+              <div className="cp-form-row">
+                <Select
+                  className="cp-select"
+                  label={text.details.heardFrom}
+                  size="lg"
+                  placeholder={text.details.heardFromPlaceholder}
+                  options={heardFromOptions.map((option) => ({
+                    value: option,
+                    label: text.details.heardFromOptions[option],
+                  }))}
+                  value={details.heardFrom}
+                  onChange={(heardFrom) => setDetails((prev) => ({ ...prev, heardFrom }))}
+                />
+                <Field label={text.details.referredBy}>
+                  {(props) => (
+                    <Input
+                      size="lg"
+                      {...props}
+                      maxLength={200}
+                      value={details.referredBy}
+                      onChange={(event) => update('referredBy')(event.target.value)}
+                    />
+                  )}
+                </Field>
+              </div>
+              {assessment.questions.length > 0 ? (
+                <fieldset className="cp-questions">
+                  <legend className="cp-questions-title">{text.details.questions}</legend>
+                  {assessment.questions.map((question) => {
+                    const label = question.required
+                      ? question.text
+                      : interpolate(text.details.optional, { label: question.text })
+                    const error = errors.answers?.[question.id]
+                    const value = details.answers[question.id] ?? ''
+                    return question.options.length > 0 ? (
+                      <RadioGroup
+                        key={question.id}
+                        className="cp-choice"
+                        label={label}
+                        options={question.options.map((option) => ({ value: option, label: option }))}
+                        value={value || null}
+                        required={question.required}
+                        error={error}
+                        onChange={updateAnswer(question.id)}
+                      />
+                    ) : (
+                      <Field key={question.id} label={label} error={error}>
+                        {(props) => (
+                          <Textarea
+                            {...props}
+                            className="cp-textarea"
+                            rows={3}
+                            maxLength={2000}
+                            required={question.required}
+                            value={value}
+                            onChange={(event) => updateAnswer(question.id)(event.target.value)}
+                          />
+                        )}
+                      </Field>
+                    )
+                  })}
+                </fieldset>
+              ) : null}
               <p className="cp-consent">{interpolate(text.details.consent, { company: companyName })}</p>
               <div className="cp-form-actions">
                 <Button type="submit" variant="primary">
@@ -360,9 +606,10 @@ export function ApplyView({
                   }}
                 />
                 {answerMissing ? (
-                  <p id={answerErrorId} className="cp-field-error">
+                  <span id={answerErrorId} className="e-field-error">
+                    <WarningCircle weight="fill" aria-hidden="true" />
                     {text.errors.answer}
-                  </p>
+                  </span>
                 ) : null}
               </div>
               {failure ? (

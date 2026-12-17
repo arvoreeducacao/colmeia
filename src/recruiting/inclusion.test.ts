@@ -43,7 +43,9 @@ describe.skipIf(!testDatabaseUrl)('inclusion guidance and the rejections review'
   })
 
   it('lets only the people team write the guidance', async () => {
-    const denied = await h.call(people.manager, 'PUT', '/guidance', { body: 'Valorize trajetórias diversas.' })
+    const denied = await h.call(people.manager, 'PUT', '/guidance', {
+      body: 'Valorize trajetórias diversas.',
+    })
     expect(denied.status).toBe(403)
 
     const company = await h.call(people.peopleTeam, 'PUT', '/guidance', {
@@ -55,7 +57,9 @@ describe.skipIf(!testDatabaseUrl)('inclusion guidance and the rejections review'
       updatedBy: { id: people.peopleTeam, name: 'Thaliny' },
     })
 
-    const deniedOpening = await h.call(people.manager, 'PUT', `/openings/${openingId}/guidance`, { body: 'x' })
+    const deniedOpening = await h.call(people.manager, 'PUT', `/openings/${openingId}/guidance`, {
+      body: 'x',
+    })
     expect(deniedOpening.status).toBe(403)
 
     const opening = await h.call(people.peopleTeam, 'PUT', `/openings/${openingId}/guidance`, {
@@ -63,7 +67,9 @@ describe.skipIf(!testDatabaseUrl)('inclusion guidance and the rejections review'
     })
     expect(opening.status).toBe(200)
 
-    const setup = openingSetupSchema.parse((await h.call(people.manager, 'GET', `/openings/${openingId}/setup`)).body)
+    const setup = openingSetupSchema.parse(
+      (await h.call(people.manager, 'GET', `/openings/${openingId}/setup`)).body,
+    )
     expect(JSON.stringify(setup)).toContain('Orientação de diversidade do time de Gente')
 
     const read = await h.call(people.manager, 'GET', `/openings/${openingId}/guidance`)
@@ -117,10 +123,14 @@ describe.skipIf(!testDatabaseUrl)('inclusion guidance and the rejections review'
         .parse((await h.call(people.manager, 'GET', `/openings/${openingId}`)).body)
         .decisions.some((decision) => decision.title.startsWith('Decidir a triagem')),
     ).toBe(false)
-    const detail = openingDetailSchema.parse((await h.call(people.peopleTeam, 'GET', `/openings/${openingId}`)).body)
+    const detail = openingDetailSchema.parse(
+      (await h.call(people.peopleTeam, 'GET', `/openings/${openingId}`)).body,
+    )
     const decision = detail.decisions.find((d) => d.title === 'Decidir a triagem de Rui')
     expect(decision?.options.map((option) => option.id)).toEqual(['advance', 'reject'])
-    const decided = await h.call(people.peopleTeam, 'POST', `/decisions/${decision?.id}`, { optionId: 'advance' })
+    const decided = await h.call(people.peopleTeam, 'POST', `/decisions/${decision?.id}`, {
+      optionId: 'advance',
+    })
     expect(decided.status).toBeLessThan(300)
     const moved = await h.recruiting.store.getApplication(id)
     expect(moved?.stage).not.toBe('screening')

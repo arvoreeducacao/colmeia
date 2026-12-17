@@ -337,6 +337,10 @@ export function buildExampleData(now: Date): ExampleData {
     draftChanges: 2,
     feedbackChannel: 'email',
     listed: true,
+    questions: [
+      { id: 'school-sales', text: 'Você já vendeu para escolas?', options: ['Sim', 'Não'], required: true },
+      { id: 'start', text: 'Quando você poderia começar?', options: [], required: false },
+    ],
     stages: [
       {
         id: 'screening',
@@ -437,6 +441,16 @@ export function buildExampleData(now: Date): ExampleData {
     id: exampleIds.marinaApplication,
     opening: { id: exampleIds.sdrOpening, title: 'SDR Júnior' },
     candidate: { name: 'Marina Duarte', headline: 'SDR numa escola de idiomas, 2 anos', city: 'Niterói' },
+    form: {
+      linkedinUrl: 'https://www.linkedin.com/in/marina-duarte-exemplo',
+      resumeUrl: '/api/recruiting/applications/example/resume',
+      heardFrom: 'referral',
+      referredBy: 'Joana Ribeiro',
+      answers: [
+        { question: 'Você já vendeu para escolas?', answer: 'Sim' },
+        { question: 'Quando você poderia começar?', answer: 'Em janeiro, depois do aviso prévio.' },
+      ],
+    },
     steps: [
       {
         stageId: 'screening',
@@ -566,6 +580,7 @@ export function buildExampleData(now: Date): ExampleData {
     ...marina,
     id: exampleIds.igorApplication,
     candidate: { name: 'Igor Ramos', headline: 'Vendas por telefone, 1 ano', city: 'Rio de Janeiro' },
+    form: { linkedinUrl: null, resumeUrl: null, heardFrom: null, referredBy: null, answers: [] },
     steps: marina.steps.map((step) =>
       step.stageId === 'leader' ? { ...step, result: 'Pedro', detail: 'qui 14h' } : step,
     ),
@@ -577,6 +592,7 @@ export function buildExampleData(now: Date): ExampleData {
     id: exampleIds.liviaApplication,
     opening: { id: exampleIds.engineeringOpening, title: 'Engenheira de Software Pleno' },
     candidate: { name: 'Lívia Azevedo', headline: 'Desenvolvedora numa edtech, 3 anos', city: 'Recife' },
+    form: { linkedinUrl: null, resumeUrl: null, heardFrom: null, referredBy: null, answers: [] },
     steps: [
       { stageId: 'screening', name: 'Triagem', status: 'done', result: 'LinkedIn', detail: null },
       { stageId: 'code', name: 'Desafio de código', status: 'done', result: '8,2', detail: '2 tentativas' },
