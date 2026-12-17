@@ -137,7 +137,8 @@
   gap: 16px;
 }
 
-.sk-bones .sk-person-body {
+.sk-bones .sk-person-body,
+.sk-bones .sk-panels {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 14px;
@@ -463,6 +464,7 @@
   }
 
   .sk-bones .sk-person-body,
+  .sk-bones .sk-panels,
   .sk-bones .sk-plan {
     grid-template-columns: minmax(0, 1fr);
   }

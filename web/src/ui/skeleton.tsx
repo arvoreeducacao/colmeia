@@ -13,6 +13,7 @@ export const skeletonShapes = [
   'stat',
   'results',
   'thread',
+  'panels',
 ] as const
 
 export type SkeletonShape = (typeof skeletonShapes)[number]
@@ -120,6 +121,21 @@ function PersonBones() {
           <Bone width="40%" height={10} />
           <Lines count={3} start={2} />
         </span>
+      </span>
+    </span>
+  )
+}
+
+function PanelsBones() {
+  return (
+    <span className="sk-panels">
+      <span className="sk-panel">
+        <Bone width="30%" height={10} />
+        <Lines count={3} />
+      </span>
+      <span className="sk-panel">
+        <Bone width="26%" height={10} />
+        <Lines count={2} start={3} />
       </span>
     </span>
   )
@@ -313,6 +329,7 @@ function shapeBones(shape: SkeletonShape, rows: number): ReactNode {
   if (shape === 'stat') return <StatBones />
   if (shape === 'results') return <ResultsBones />
   if (shape === 'thread') return <ThreadBones />
+  if (shape === 'panels') return <PanelsBones />
   return <DetailBones />
 }
 

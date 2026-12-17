@@ -135,7 +135,7 @@ export function ProbationPage() {
           onChange={setFilter}
           countsLoading={resource.status === 'loading'}
         />
-        <ResourceView resource={resource} loading={text.loading} shape="table" error={text.failure}>
+        <ResourceView resource={resource} loading={text.loading} shape="table" rows={3} error={text.failure}>
           {(periods) => (
             <ProbationTable
               periods={filter === 'open' ? periods.filter((period) => period.status === 'open') : periods}

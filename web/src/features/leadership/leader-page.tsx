@@ -342,7 +342,7 @@ export function LeaderPage() {
         {forbidden ? (
           <EmptyState icon={WarningCircle} title={messages.forbidden.title} text={messages.forbidden.text} />
         ) : (
-          <ResourceView resource={resource} loading={t.loading} shape="detail" error={messages.failure}>
+          <ResourceView resource={resource} loading={t.loading} shape="person" error={messages.failure}>
             {(view) => <LeaderBody view={view} self={view.summary.leader.id === session.person.id} />}
           </ResourceView>
         )}
