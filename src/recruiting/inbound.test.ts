@@ -104,4 +104,19 @@ describe.skipIf(!testDatabaseUrl)('candidate replies arriving from the real chan
     await post(webhookBody('wamid.10', '552199990000', 'Outro número da empresa', '222'))
     expect(h.messenger.sent.length).toBe(again)
   })
+
+  it('still answers a candidate who writes during a stage run by a person, about the process only', async () => {
+    const before = h.messenger.sent.length
+    const calls = h.gateway.calls.length
+    await post(webhookBody('wamid.2', '552199990000', 'Posso sim'))
+    expect(h.messenger.sent.slice(before).map((m) => [m.channel, m.template])).toEqual([
+      ['whatsapp', undefined],
+    ])
+    const prompt = h.gateway.calls.slice(calls).find((c) => c.feature === 'recruiting.conversation')?.prompt
+    expect(prompt).toContain('A person from the team runs the stage')
+    expect(prompt).toContain('It is scheduled for')
+    const record = await h.call(people.peopleTeam, 'GET', `/applications/${ids.camila}/record`)
+    expect(record.body.application.stage).toBe('people_interview')
+    expect(record.body.application.status).toBe('active')
+  })
 })
