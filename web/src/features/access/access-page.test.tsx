@@ -3,106 +3,156 @@ import { describe, expect, it } from 'vitest'
 import { renderSignedIn } from '../../app/test-render.js'
 import { fixtureSession } from '../../session/fixture-session.js'
 import type { Session } from '../../session/session.js'
-import { AccessBoardView, statusOptions } from './access-page.js'
-import { noFilter, packagePositions } from './board-view.js'
+import { AccessBoardView, SetupPanels, type SetupStart } from './access-page.js'
+import type { AccessBoard } from './api.js'
+import { noFilter, type PeopleFilter } from './board-view.js'
 import { boardExample } from './example-data.js'
 import { feature } from './feature.js'
 import { PackageEditor } from './package-editor.js'
 
-const render = (view: 'people' | 'systems', board = boardExample, filter = noFilter) =>
-  renderToStaticMarkup(<AccessBoardView board={board} view={view} filter={filter} onChanged={() => {}} />)
+const render = (board: AccessBoard = boardExample, filter: PeopleFilter = noFilter) =>
+  renderToStaticMarkup(<AccessBoardView board={board} filter={filter} onChanged={() => {}} />)
 
-const side = (html: string) => html.slice(html.indexOf('Pacote por cargo'))
+const setup = (start: SetupStart, board: AccessBoard = boardExample) =>
+  renderToStaticMarkup(<SetupPanels board={board} start={start} onChanged={() => {}} />)
+
+const table = (html: string) => html.slice(html.indexOf('ac-people'))
+
+const settled: AccessBoard = {
+  ...boardExample,
+  leftovers: { taskIds: [], people: [] },
+  pendingGrants: 0,
+  people: boardExample.people.map((row) => ({
+    ...row,
+    cells: Object.fromEntries(
+      Object.entries(row.cells).map(([id, cell]) => [
+        id,
+        cell === 'add' ? 'has' : cell === 'remove' ? 'none' : cell,
+      ]),
+    ),
+    tasks: {},
+  })),
+}
+
+const blank: AccessBoard = {
+  ...settled,
+  systems: [],
+  packages: [],
+  people: settled.people.map((row) => ({ ...row, cells: {}, tasks: {} })),
+}
 
 describe('access page', () => {
-  it('lives in the Gente e DP menu with the view switch in the header', () => {
+  it('lives in the Gente e DP menu with systems and packages behind one button', () => {
     const peopleTeam: Session = { ...fixtureSession, roles: ['employee', 'people_team'] }
     const html = renderSignedIn('/access', peopleTeam, [feature])
     expect(html).toContain('<h1>Acessos</h1>')
     expect(html).toContain('href="/access"')
-    expect(html).toMatch(/aria-checked="true"[^>]*>Por pessoa<\/button>/)
-    expect(html).toContain('placeholder="Buscar pessoa"')
+    expect(html).toContain('Sistemas e pacotes')
     const employee: Session = { ...fixtureSession, roles: ['employee'] }
     expect(renderSignedIn('/access', employee, [feature])).not.toContain('href="/access"')
   })
 
-  it('suggests removing the leftovers in one click', () => {
-    const html = render('people')
-    expect(html).toContain('<b>3 acessos sobrando</b> · Nina mudou de cargo, Tomás saiu')
-    expect(html).toContain('Tirar os 3')
+  it('puts the leftovers first with the main action, then the grants and the missing packages', () => {
+    const html = render()
+    expect(html).toContain('Para fazer')
+    expect(html).toContain('Tirar 3 acessos que sobraram')
+    expect(html).toContain('Nina mudou de cargo, Tomás saiu')
+    expect(html).toContain('Tomás: GitHub, AWS')
+    expect(html).toContain('Nina: Backoffice')
+    expect(html).toMatch(/e-btn-primary[^>]*>Já tirei os 3<\/button>/)
+    expect(html).toContain('Liberar 5 acessos')
+    expect(html).toContain('Otto: Google, Slack, GitHub, Metabase')
+    expect(html).toMatch(/e-btn-default[^>]*>Ver quem<\/button>/)
+    expect(html).toContain('Montar o pacote de 2 cargos')
+    expect(html).toContain('Design tem 1 pessoa e ainda não tem pacote.')
+    expect(html.indexOf('Tirar 3 acessos')).toBeLessThan(html.indexOf('Liberar 5 acessos'))
   })
 
-  it('draws the matrix with a state per cell and buttons for open tasks', () => {
-    const html = render('people')
-    expect(html).toContain('<caption class="e-visually-hidden">Acessos de cada pessoa por sistema</caption>')
-    expect(html).toContain('scope="col" class="ac-sys-h"')
+  it('shows that the accounts are not read yet and the next step, without turning anything on', () => {
+    const html = render()
+    expect(html).toContain('Leitura das contas')
+    expect(html).toContain('Google Workspace')
+    expect(html.match(/não lida/g)).toHaveLength(4)
+    expect(html).toContain('Próximo passo: ligar a leitura do Google')
+    expect(html).toContain('Espera aprovação')
+    expect(html).toContain('O que aparece em Tem é o que Gente marcou como liberado nesta tela.')
+  })
+
+  it('asks for the systems first when there are none and hides the empty table', () => {
+    const html = render(blank)
+    expect(html).toContain('Cadastrar os sistemas da empresa')
+    expect(html).toMatch(/e-btn-primary[^>]*>Cadastrar sistemas<\/button>/)
+    expect(html).toContain('5 pessoas sem acesso registrado')
+    expect(html).not.toContain('Montar o pacote')
+    expect(html).not.toContain('ac-people')
+  })
+
+  it('says when there is nothing to do', () => {
+    const complete = {
+      ...settled,
+      packages: settled.positions.map((position) => ({
+        positionId: position.id,
+        items: [{ systemId: 'google', scope: null }],
+      })),
+    }
+    const html = render(complete)
+    expect(html).toContain('Nada para fazer agora')
+    expect(html).not.toContain('e-btn-primary')
+  })
+
+  it('lists what each person has, what is missing and what is left over, with a button per task', () => {
+    const html = table(render())
+    expect(html).toMatch(/aria-checked="true"[^>]*>A fazer/)
+    expect(html).toContain('Falta dar')
+    expect(html).toContain('Sobra tirar')
     expect(html).toContain('<b>Nina Arruda</b><span class="ac-warn">foi de Atendimento para SDR</span>')
-    expect(html).toContain('title="Marcar CRM de Nina Arruda como liberado"')
-    expect(html).toContain('title="Marcar GitHub de Tomás Ribas como retirado"')
-    expect(html.match(/class="ac-cell-button"/g)).toHaveLength(8)
-    expect(html).toContain('<span class="e-visually-hidden">tem</span>')
+    expect(html).toContain('aria-label="Marcar CRM de Nina Arruda como liberado"')
+    expect(html).toContain('aria-label="Marcar GitHub de Tomás Ribas como retirado"')
+    expect(html.match(/class="ac-pill ac-task/g)).toHaveLength(8)
+    expect(html).toContain('Nada registrado')
+    expect(html).not.toContain('<b>Lia Fontes</b>')
+    expect(html).toContain('3 pessoas</span>')
   })
 
-  it('shows the package of the first position and the view by system', () => {
-    const html = render('people')
-    expect(html).toContain('Pacote por cargo')
-    expect(side(html)).toContain('class="e-select-value">Atendimento</span>')
-    expect(html).toContain('painéis de atendimento')
-    const systems = render('systems')
-    expect(systems).toContain('3 pessoas têm')
-    expect(systems).toContain('<b>Vão ganhar</b> Otto Brandão')
-    expect(systems).toContain('<b>Sobrando</b> Tomás Ribas')
-    expect(systems).not.toContain('ac-matrix')
-  })
-
-  it('filters the matrix by position and status, counts and offers to clear', () => {
-    const html = render('people')
-    expect(html).toContain('class="e-select-value">Todos os cargos</span>')
-    expect(html).toContain('class="e-select-value">Todas as pessoas</span>')
-    expect(statusOptions(3).map((option) => option.label)).toEqual([
-      'Todas as pessoas',
-      'Com acesso a mudar (3)',
-    ])
-    expect(html).toContain('6 pessoas</span>')
-    expect(html).not.toContain('Limpar filtros')
-    const changing = render('people', boardExample, { ...noFilter, changing: true })
-    expect(changing).toContain('Limpar filtros')
-    expect(changing).toContain('3 pessoas</span>')
-    expect(changing).toContain('3 pessoas encontradas')
-    expect(changing).not.toContain('<b>Lia Fontes</b>')
-    const nobody = render('people', boardExample, { ...noFilter, query: 'zz' })
+  it('filters by lane, position and system, counts and offers to clear', () => {
+    const all = table(render(boardExample, { ...noFilter, lane: 'all' }))
+    expect(all).toContain('<b>Lia Fontes</b>')
+    expect(all).toContain('6 pessoas</span>')
+    expect(all).not.toContain('Limpar filtros')
+    const crm = table(render(boardExample, { ...noFilter, lane: 'all', systemId: 'crm' }))
+    expect(crm).toContain('Limpar filtros')
+    expect(crm).toContain('3 pessoas encontradas')
+    expect(crm).not.toContain('<b>Otto Brandão</b>')
+    const nobody = table(render(boardExample, { ...noFilter, query: 'zz' }))
     expect(nobody).toContain('Ninguém com esses filtros.')
-    expect(nobody).not.toContain('ac-matrix')
+    expect(nobody).not.toContain('ac-table')
+    const none = table(render(settled, { ...noFilter, lane: 'add' }))
+    expect(none).toContain('Nenhum acesso a liberar.')
   })
 
-  it('hides the suggestion when nothing is left over and explains empty packages', () => {
-    const html = render('people', {
-      ...boardExample,
-      leftovers: { taskIds: [], people: [] },
-      packages: [],
-      people: [],
-    })
-    expect(html).not.toContain('sobrando ·')
-    expect(html).toContain('Este cargo ainda não tem pacote.')
-    expect(html).toContain('Montar pacote')
-    expect(html).toContain('Ninguém com acesso ainda.')
-    const noPositions = render('people', { ...boardExample, positions: [], packages: [] })
-    expect(noPositions).toContain('Nenhum cargo cadastrado ainda.')
-  })
-
-  it('offers to edit the package and lists positions without one after the others', () => {
-    const html = render('people')
-    expect(html).toContain('Editar pacote')
-    const titles = packagePositions(boardExample).map((position) => position.title)
-    expect(titles.indexOf('SDR')).toBeLessThan(titles.indexOf('Design'))
-  })
-
-  it('adds a system from the view by system', () => {
-    const html = render('systems')
+  it('adds a system and shows who holds each one', () => {
+    const html = setup({ tab: 'systems' })
+    expect(html).toContain('Nome do sistema')
     expect(html).toContain('placeholder="ex.: Figma"')
     expect(html).toContain('Adicionar sistema')
-    const empty = render('systems', { ...boardExample, systems: [] })
-    expect(empty).toContain('Nenhum sistema cadastrado ainda.')
+    expect(html).toContain('3 pessoas têm')
+    expect(setup({ tab: 'systems' }, blank)).toContain('Nenhum sistema cadastrado ainda.')
+  })
+
+  it('shows the package of a position and opens the editor on the one to build', () => {
+    const html = setup({ tab: 'packages' })
+    expect(html).toContain('class="e-select-value">Atendimento</span>')
+    expect(html).toContain('painéis de atendimento')
+    expect(html).toContain('Editar pacote')
+    const design = setup({ tab: 'packages', positionId: 'position-design', editing: true })
+    expect(design).toContain('Pacote de Design')
+    expect(design).toContain('Salvar pacote')
+    const eng = setup({ tab: 'packages', positionId: 'position-eng' })
+    expect(eng).toContain('Este cargo ainda não tem pacote.')
+    expect(eng).toContain('Montar pacote')
+    expect(setup({ tab: 'packages' }, { ...boardExample, positions: [], packages: [] })).toContain(
+      'Nenhum cargo cadastrado ainda.',
+    )
   })
 
   it('edits a package with a checkbox per system and the scope of the checked ones', () => {
@@ -125,6 +175,6 @@ describe('access page', () => {
         onCancel={() => {}}
       />,
     )
-    expect(none).toContain('Adicione os sistemas em Por sistema antes de montar um pacote.')
+    expect(none).toContain('Adicione os sistemas antes de montar um pacote.')
   })
 })

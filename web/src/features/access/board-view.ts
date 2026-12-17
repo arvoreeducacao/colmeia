@@ -1,5 +1,5 @@
 import { formatCalendarDate, interpolate, normalize } from '../../i18n/format.js'
-import type { AccessBoard, AccessRow } from './api.js'
+import type { AccessBoard, AccessRow, Cell } from './api.js'
 import { messages } from './messages.js'
 
 const firstName = (name: string) => name.trim().split(/\s+/)[0] ?? name
@@ -124,26 +124,69 @@ export function packageItems(
     .map((system) => ({ systemId: system.id, scope: draft[system.id]?.scope.trim() || null }))
 }
 
-export type PeopleFilter = { query: string; positionId: string | null; changing: boolean }
+export type Lane = 'todo' | 'add' | 'remove' | 'all'
 
-export const noFilter: PeopleFilter = { query: '', positionId: null, changing: false }
+export type PeopleFilter = {
+  query: string
+  positionId: string | null
+  systemId: string | null
+  lane: Lane | null
+}
+
+export const noFilter: PeopleFilter = { query: '', positionId: null, systemId: null, lane: null }
 
 export function isFiltering(filter: PeopleFilter): boolean {
-  return filter.query.trim() !== '' || filter.positionId !== null || filter.changing
+  return filter.query.trim() !== '' || filter.positionId !== null || filter.systemId !== null
+}
+
+type System = AccessBoard['systems'][number]
+
+export function systemsIn(board: AccessBoard, row: AccessRow, state: Cell): System[] {
+  return board.systems.filter((system) => (row.cells[system.id] ?? 'none') === state)
+}
+
+const hasState = (row: AccessRow, state: Cell, systemId: string | null = null) =>
+  systemId
+    ? (row.cells[systemId] ?? 'none') === state
+    : Object.values(row.cells).some((cell) => cell === state)
+
+export function inLane(row: AccessRow, lane: Lane, systemId: string | null = null): boolean {
+  if (lane === 'add') return hasState(row, 'add', systemId)
+  if (lane === 'remove') return hasState(row, 'remove', systemId)
+  if (lane === 'todo') return hasState(row, 'add', systemId) || hasState(row, 'remove', systemId)
+  return true
 }
 
 export function isChanging(row: AccessRow): boolean {
-  return Object.values(row.cells).some((state) => state === 'add' || state === 'remove')
+  return inLane(row, 'todo')
+}
+
+const lanes: Lane[] = ['todo', 'add', 'remove', 'all']
+
+function matches(row: AccessRow, filter: PeopleFilter): boolean {
+  const wanted = normalize(filter.query)
+  return (
+    (wanted === '' || normalize(row.name).includes(wanted)) &&
+    (!filter.positionId || row.positionId === filter.positionId) &&
+    (!filter.systemId || (row.cells[filter.systemId] ?? 'none') !== 'none')
+  )
+}
+
+export function laneCounts(board: AccessBoard, filter: PeopleFilter = noFilter): Record<Lane, number> {
+  const rows = board.people.filter((row) => matches(row, filter))
+  return Object.fromEntries(
+    lanes.map((lane) => [lane, rows.filter((row) => inLane(row, lane, filter.systemId)).length]),
+  ) as Record<Lane, number>
+}
+
+export function laneOf(board: AccessBoard, filter: PeopleFilter): Lane {
+  if (filter.lane) return filter.lane
+  return board.people.some(isChanging) ? 'todo' : 'all'
 }
 
 export function filterPeople(board: AccessBoard, filter: PeopleFilter): AccessRow[] {
-  const wanted = normalize(filter.query)
-  return board.people.filter(
-    (row) =>
-      (wanted === '' || normalize(row.name).includes(wanted)) &&
-      (!filter.positionId || row.positionId === filter.positionId) &&
-      (!filter.changing || isChanging(row)),
-  )
+  const lane = laneOf(board, filter)
+  return board.people.filter((row) => matches(row, filter) && inLane(row, lane, filter.systemId))
 }
 
 export function staffedPositions(board: AccessBoard): { value: string; label: string }[] {
@@ -152,4 +195,100 @@ export function staffedPositions(board: AccessBoard): { value: string; label: st
     .filter((position) => staffed.has(position.id))
     .map((position) => ({ value: position.id, label: position.title }))
     .sort((a, b) => a.label.localeCompare(b.label, 'pt-BR'))
+}
+
+export type PositionGap = { id: string; title: string; people: number }
+
+export function positionsWithoutPackage(board: AccessBoard): PositionGap[] {
+  const withPackage = new Set(
+    board.packages.filter((item) => item.items.length > 0).map((item) => item.positionId),
+  )
+  return board.positions
+    .filter((position) => !withPackage.has(position.id))
+    .map((position) => ({
+      ...position,
+      people: board.people.filter((row) => row.positionId === position.id && row.status !== 'offboarded')
+        .length,
+    }))
+    .filter((position) => position.people > 0)
+    .sort((a, b) => b.people - a.people || a.title.localeCompare(b.title, 'pt-BR'))
+}
+
+export type PersonSystems = { id: string; name: string; systems: string[] }
+
+function bySystems(board: AccessBoard, picked: { row: AccessRow; system: System }[]): PersonSystems[] {
+  const people = new Map<string, PersonSystems>()
+  for (const { row, system } of picked) {
+    const entry = people.get(row.id) ?? { id: row.id, name: firstName(row.name), systems: [] }
+    entry.systems.push(system.name)
+    people.set(row.id, entry)
+  }
+  return board.people.flatMap((row) => people.get(row.id) ?? [])
+}
+
+export function leftoverPeople(board: AccessBoard): PersonSystems[] {
+  const wanted = new Set(board.leftovers.taskIds)
+  return bySystems(
+    board,
+    board.people.flatMap((row) =>
+      board.systems
+        .filter((system) => {
+          const task = row.tasks[system.id]
+          return task !== undefined && wanted.has(task)
+        })
+        .map((system) => ({ row, system })),
+    ),
+  )
+}
+
+export function grantPeople(board: AccessBoard): PersonSystems[] {
+  return bySystems(
+    board,
+    board.people.flatMap((row) => systemsIn(board, row, 'add').map((system) => ({ row, system }))),
+  )
+}
+
+export function grantReasons(board: AccessBoard): string {
+  return board.people
+    .filter((row) => hasState(row, 'add'))
+    .map((row) => {
+      const name = firstName(row.name)
+      if (row.note?.kind === 'joining')
+        return interpolate(messages.todo.grants.joining, { name, date: formatCalendarDate(row.note.date) })
+      if (row.note?.kind === 'moved') return interpolate(messages.todo.grants.moved, { name })
+      return interpolate(messages.todo.grants.asked, { name })
+    })
+    .join(', ')
+}
+
+export type Todo =
+  | { kind: 'leftovers'; count: number; reasons: string; people: PersonSystems[] }
+  | { kind: 'grants'; count: number; reasons: string; people: PersonSystems[] }
+  | { kind: 'systems'; people: number }
+  | { kind: 'packages'; positions: PositionGap[] }
+
+export function todos(board: AccessBoard): Todo[] {
+  const list: Todo[] = []
+  if (board.leftovers.taskIds.length > 0)
+    list.push({
+      kind: 'leftovers',
+      count: board.leftovers.taskIds.length,
+      reasons: leftoversReasons(board),
+      people: leftoverPeople(board),
+    })
+  const grants = grantPeople(board)
+  if (grants.length > 0)
+    list.push({
+      kind: 'grants',
+      count: grants.reduce((sum, person) => sum + person.systems.length, 0),
+      reasons: grantReasons(board),
+      people: grants,
+    })
+  if (board.systems.length === 0)
+    list.push({ kind: 'systems', people: board.people.filter((row) => row.status !== 'offboarded').length })
+  else {
+    const positions = positionsWithoutPackage(board)
+    if (positions.length > 0) list.push({ kind: 'packages', positions })
+  }
+  return list
 }
