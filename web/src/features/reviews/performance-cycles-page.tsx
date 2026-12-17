@@ -22,6 +22,8 @@ import {
   PerformanceRequestError,
   updateCycle,
 } from './performance-api.js'
+import { localToday } from '../people/format.js'
+import { ProposalSlot } from './performance-agent.js'
 import { performanceMessages } from './performance-messages.js'
 
 const text = performanceMessages.cycles
@@ -104,6 +106,7 @@ export function CyclesPage() {
         }
       />
       <div className="e-body">
+        {peopleTeam ? <ProposalSlot today={localToday()} /> : null}
         <ResourceView
           resource={resource}
           loading={text.loading}

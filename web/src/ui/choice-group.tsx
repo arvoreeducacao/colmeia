@@ -1,6 +1,7 @@
 import { ToggleGroup } from 'radix-ui'
+import type { ReactNode } from 'react'
 
-export type Choice<Id extends string> = { id: Id; label: string; count?: number }
+export type Choice<Id extends string> = { id: Id; label: string; count?: number; mark?: ReactNode }
 
 export type ChoiceLook = 'tabs' | 'seg'
 
@@ -12,6 +13,7 @@ export function ChoiceGroup<Id extends string>({
   look = 'seg',
   className,
   countsLoading = false,
+  disabled = false,
 }: {
   label: string
   choices: readonly Choice<Id>[]
@@ -20,6 +22,7 @@ export function ChoiceGroup<Id extends string>({
   look?: ChoiceLook
   className?: string
   countsLoading?: boolean
+  disabled?: boolean
 }) {
   const base = look === 'tabs' ? 'e-tabs' : 'e-seg'
   return (
@@ -28,6 +31,7 @@ export function ChoiceGroup<Id extends string>({
       aria-label={label}
       className={className ? `${base} ${className}` : base}
       value={value}
+      disabled={disabled}
       onValueChange={(next) => {
         const choice = choices.find((item) => item.id === next)
         if (choice) onChange(choice.id)
@@ -39,6 +43,7 @@ export function ChoiceGroup<Id extends string>({
           value={choice.id}
           className={choice.id === value ? 'on' : undefined}
         >
+          {choice.mark}
           {choice.label}
           {countsLoading ? (
             <i className="sk-bone e-choice-count-bone" aria-hidden="true" />

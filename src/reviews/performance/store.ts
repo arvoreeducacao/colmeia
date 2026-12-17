@@ -39,6 +39,7 @@ export type ReviewRow = {
   draftAttempts: number
   draftedAt: string | null
   notifiedAt: string | null
+  chasedAt: string | null
   signedBy: string | null
   signedAt: string | null
   calibratedBy: string | null
@@ -78,6 +79,7 @@ type ReviewDb = {
   draft_attempts: number
   drafted_at: Date | null
   notified_at: Date | null
+  chased_at: Date | null
   signed_by: string | null
   signed_at: Date | null
   calibrated_by: string | null
@@ -119,6 +121,7 @@ const reviewFromRow = (row: ReviewDb): ReviewRow => ({
   draftAttempts: row.draft_attempts,
   draftedAt: iso(row.drafted_at),
   notifiedAt: iso(row.notified_at),
+  chasedAt: iso(row.chased_at),
   signedBy: row.signed_by,
   signedAt: iso(row.signed_at),
   calibratedBy: row.calibrated_by,
@@ -309,6 +312,15 @@ export class PerformanceStore {
     return (result.rowCount ?? 0) > 0
   }
 
+  async uncalibrate(id: string, placement: string): Promise<boolean> {
+    const result = await this.pool.query(
+      `UPDATE performance_reviews SET placement = $2, calibrated_by = NULL, calibrated_at = NULL, updated_at = now()
+       WHERE id = $1 AND status = 'signed'`,
+      [id, placement],
+    )
+    return (result.rowCount ?? 0) > 0
+  }
+
   async close(id: string, closedBy: string): Promise<boolean> {
     const result = await this.pool.query(
       `UPDATE performance_reviews SET status = 'closed', closed_by = $2, closed_at = now(), updated_at = now()
@@ -321,5 +333,10 @@ export class PerformanceStore {
   async markNotified(ids: readonly string[]): Promise<void> {
     if (ids.length === 0) return
     await this.pool.query('UPDATE performance_reviews SET notified_at = now() WHERE id = ANY($1)', [ids])
+  }
+
+  async markChased(ids: readonly string[], at: Date): Promise<void> {
+    if (ids.length === 0) return
+    await this.pool.query('UPDATE performance_reviews SET chased_at = $2 WHERE id = ANY($1)', [ids, at])
   }
 }

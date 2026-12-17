@@ -1,11 +1,17 @@
 import { useId, useState } from 'react'
-import { levels, type ReviewContent, type ReviewModel } from '../../../../src/reviews/performance/model.js'
+import {
+  type Level,
+  levels,
+  type ReviewContent,
+  type ReviewModel,
+} from '../../../../src/reviews/performance/model.js'
 import { formatCalendarDate, interpolate, plural } from '../../i18n/format.js'
+import { AiMark } from '../../ui/ai.js'
 import { useAutoGrow } from '../../ui/auto-grow.js'
 import { Avatar } from '../../ui/avatar.js'
 import { Button } from '../../ui/button.js'
 import { HelpTip } from '../../ui/help-tip.js'
-import { RadioGroup } from '../../ui/radio-group.js'
+import { ChoiceGroup } from '../../ui/choice-group.js'
 import { tenure } from '../people/format.js'
 import {
   type Cell,
@@ -34,6 +40,27 @@ export function startingContent(model: ReviewModel, review: Review): ReviewConte
   }
 }
 
+export type DraftField = `${string}:level` | `${string}:text` | 'strongest' | 'toDevelop'
+
+export function aiWrote(
+  review: Review,
+  content: ReviewContent,
+  touched: ReadonlySet<string>,
+  field: DraftField,
+): boolean {
+  const draft = review.suggestion
+  if (!draft || touched.has(field)) return false
+  if (field === 'strongest') return draft.strongest !== '' && content.strongest === draft.strongest
+  if (field === 'toDevelop') return draft.toDevelop !== '' && content.toDevelop === draft.toDevelop
+  const [key, part] = field.split(':') as [string, 'level' | 'text']
+  const suggested = draft.criteria.find((criterion) => criterion.key === key)
+  const current = content.criteria.find((criterion) => criterion.key === key)
+  if (!suggested || !current) return false
+  return part === 'level'
+    ? suggested.level !== null && current.level === suggested.level
+    : suggested.text !== '' && current.text === suggested.text
+}
+
 export const missingLevels = (content: ReviewContent) =>
   content.criteria.filter((criterion) => criterion.level === null).length
 
@@ -54,6 +81,7 @@ function TextArea({
   rows = 3,
   max,
   hideLabel,
+  ai = null,
 }: {
   label: string
   value: string
@@ -62,6 +90,7 @@ function TextArea({
   rows?: number
   max: number
   hideLabel?: boolean
+  ai?: boolean | null
 }) {
   const id = useId()
   const grow = useAutoGrow(value)
@@ -73,20 +102,34 @@ function TextArea({
       </div>
     )
   }
+  const field = (
+    <textarea
+      ref={grow}
+      id={id}
+      className={ai === null ? 'pf-textarea' : 'pf-textarea e-ai-wash'}
+      rows={rows}
+      maxLength={max}
+      value={value}
+      aria-describedby={ai ? `${id}-ai` : undefined}
+      onChange={(event) => onChange(event.target.value)}
+    />
+  )
   return (
     <div className="e-field">
       <label className={hideLabel ? 'e-visually-hidden' : 'e-label'} htmlFor={id}>
         {label}
       </label>
-      <textarea
-        ref={grow}
-        id={id}
-        className="pf-textarea"
-        rows={rows}
-        maxLength={max}
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-      />
+      {ai === null ? (
+        field
+      ) : (
+        <div className={ai ? 'pf-ai-field e-ai-draft' : 'pf-ai-field e-ai-draft is-owned'}>
+          {field}
+          <span className="pf-ai-caption" id={`${id}-ai`} aria-hidden={ai ? undefined : true}>
+            <AiMark />
+            {text.aiWrote}
+          </span>
+        </div>
+      )}
     </div>
   )
 }
@@ -143,6 +186,10 @@ export function ReviewPanel({
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [saved, setSaved] = useState(false)
+  const [touched, setTouched] = useState<ReadonlySet<string>>(() => new Set())
+  const touch = (field: DraftField) =>
+    setTouched((current) => (current.has(field) ? current : new Set([...current, field])))
+  const aiField = (field: DraftField) => (review.suggestion ? aiWrote(review, content, touched, field) : null)
 
   const run = async (action: () => Promise<Review>) => {
     setBusy(true)
@@ -236,6 +283,7 @@ export function ReviewPanel({
             const value = content.criteria.find((candidate) => candidate.key === criterion.key)
             const suggested = review.suggestion?.criteria.find((candidate) => candidate.key === criterion.key)
             const differs = suggested?.level && value?.level && suggested.level !== value.level
+            const aiLevel = aiField(`${criterion.key}:level`) === true
             const evidence = suggested?.evidence ?? []
             return (
               <li key={criterion.key} className="pf-criterion">
@@ -255,15 +303,26 @@ export function ReviewPanel({
                         {value?.level ? levelText[value.level] : text.noLevel}
                       </span>
                     ) : (
-                      <RadioGroup
+                      <ChoiceGroup
                         label={interpolate(text.level, { criterion: criterion.name })}
-                        hideLabel
-                        look="pill"
                         className="pf-levels"
                         disabled={busy}
-                        value={value?.level ?? null}
-                        options={levels.map((level) => ({ value: level, label: levelText[level] }))}
-                        onChange={(level) => setCriterion(criterion.key, { level })}
+                        value={(value?.level ?? '') as Level}
+                        choices={levels.map((level) => ({
+                          id: level,
+                          label: levelText[level],
+                          mark:
+                            aiLevel && level === value?.level ? (
+                              <span className="pf-ai-chosen" title={text.aiChose}>
+                                <AiMark />
+                                <span className="e-visually-hidden">{text.aiChose}</span>
+                              </span>
+                            ) : undefined,
+                        }))}
+                        onChange={(level) => {
+                          touch(`${criterion.key}:level`)
+                          setCriterion(criterion.key, { level })
+                        }}
                       />
                     )}
                     {differs && suggested?.level ? (
@@ -279,7 +338,11 @@ export function ReviewPanel({
                   value={value?.text ?? ''}
                   readOnly={readOnly}
                   max={1000}
-                  onChange={(next) => setCriterion(criterion.key, { text: next })}
+                  ai={aiField(`${criterion.key}:text`)}
+                  onChange={(next) => {
+                    touch(`${criterion.key}:text`)
+                    setCriterion(criterion.key, { text: next })
+                  }}
                 />
                 {evidence.length > 0 ? (
                   <section aria-label={interpolate(text.evidenceTitle, { criterion: criterion.name })}>
@@ -296,14 +359,22 @@ export function ReviewPanel({
             value={content.strongest}
             readOnly={readOnly}
             max={600}
-            onChange={(next) => change({ ...content, strongest: next })}
+            ai={aiField('strongest')}
+            onChange={(next) => {
+              touch('strongest')
+              change({ ...content, strongest: next })
+            }}
           />
           <TextArea
             label={text.toDevelop}
             value={content.toDevelop}
             readOnly={readOnly}
             max={600}
-            onChange={(next) => change({ ...content, toDevelop: next })}
+            ai={aiField('toDevelop')}
+            onChange={(next) => {
+              touch('toDevelop')
+              change({ ...content, toDevelop: next })
+            }}
           />
         </div>
         <Trail review={review} />

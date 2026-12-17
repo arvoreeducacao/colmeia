@@ -203,6 +203,26 @@ describe.skipIf(!testDatabaseUrl)('performance reviews', () => {
     expect(placementOf(starterModel, { ...content, criteria: content.criteria.slice(0, 2) })).toBeNull()
   })
 
+  it('proposes the next cycle to the people team while none is open or in draft', async () => {
+    expect((await call(people.manager, 'GET', '/api/reviews/performance/cycles/proposal')).status).toBe(403)
+    const proposed = await call(people.peopleTeam, 'GET', '/api/reviews/performance/cycles/proposal')
+    expect(proposed.body.proposal).toMatchObject({
+      year: 2026,
+      periodStart: '2026-01-01',
+      periodEnd: '2026-12-31',
+      opensOn: '2027-01-05',
+      signBy: '2027-01-26',
+      calibrationOn: '2027-02-02',
+      conversationsBy: '2027-02-16',
+      minTenureDays: 90,
+      model: starterModel,
+      basedOn: null,
+      preview: { inCycle: 5, reviewers: 3, excluded: { too_new: 1, probation: 1, no_leader: 1 } },
+    })
+    const { rows } = await pool.query('SELECT count(*)::int AS n FROM performance_reviews')
+    expect(rows[0]?.n).toBe(0)
+  })
+
   it('lets only the people team create and change a cycle while it is not open', async () => {
     expect((await call(people.manager, 'POST', '/api/reviews/performance/cycles', cycleInput)).status).toBe(
       403,
@@ -219,6 +239,9 @@ describe.skipIf(!testDatabaseUrl)('performance reviews', () => {
     expect(created.status).toBe(201)
     expect(created.body).toMatchObject({ status: 'draft', minTenureDays: 90, model: starterModel })
     cycleId = created.body.id
+    expect(
+      (await call(people.peopleTeam, 'GET', '/api/reviews/performance/cycles/proposal')).body.proposal,
+    ).toBeNull()
     const changed = await call(people.peopleTeam, 'PUT', `/api/reviews/performance/cycles/${cycleId}`, {
       ...cycleInput,
       name: 'Avaliação anual 2026',
@@ -285,6 +308,37 @@ describe.skipIf(!testDatabaseUrl)('performance reviews', () => {
     ])
     expect(rows[0]?.draft).toMatch(/^enx1\./)
     expect(rows[0]?.content).toMatch(/^enx1\./)
+  })
+
+  it('chases each leader before the deadline and after it, and shows the people team who is late', async () => {
+    const toMarcos = () => sent.filter((message) => message.userId === 'U-marcos@example.com')
+    clock = new Date('2027-01-11T12:00:00Z')
+    await reviews.performance.tick()
+    expect(toMarcos()).toHaveLength(1)
+    clock = new Date('2027-01-12T12:00:00Z')
+    await reviews.performance.tick()
+    await reviews.performance.tick()
+    expect(toMarcos().slice(1)).toEqual([
+      {
+        userId: 'U-marcos@example.com',
+        text: `Oi, Marcos! Na Avaliação anual 2026, falta 1 avaliação do seu time para assinar até 15/1. Os rascunhos já estão prontos: <${config.baseUrl}/reviews/cycles/${cycleId}|abrir na Colmeia>.`,
+      },
+    ])
+    const path = `/api/reviews/performance/cycles/${cycleId}`
+    expect((await call(people.peopleTeam, 'GET', path)).body.late).toEqual([])
+    clock = new Date('2027-01-16T12:00:00Z')
+    await reviews.performance.tick()
+    expect(toMarcos().at(-1)?.text).toBe(
+      `Oi, Marcos! O prazo da Avaliação anual 2026 era 15/1 e ainda falta 1 avaliação do seu time. O time de Gente calibra em 18/1: <${config.baseUrl}/reviews/cycles/${cycleId}|abrir na Colmeia>.`,
+    )
+    expect(toMarcos()).toHaveLength(3)
+    const late = (await call(people.peopleTeam, 'GET', path)).body.late
+    expect(late).toContainEqual({
+      reviewer: { id: people.manager, name: 'Marcos', preferredName: null },
+      toSign: 1,
+    })
+    expect((await call(people.manager, 'GET', path)).body.late).toEqual([])
+    clock = new Date('2027-01-05T12:00:00Z')
   })
 
   it('shows the 1:1 quote only to who was in it, and the review to nobody below or beside', async () => {
@@ -381,6 +435,13 @@ describe.skipIf(!testDatabaseUrl)('performance reviews', () => {
       proposed: { performance: 'above', culture: 'above' },
       calibrated: cell,
     })
+    expect((await call(people.manager, 'DELETE', `${path}/placement`)).status).toBe(403)
+    const undone = await call(people.peopleTeam, 'DELETE', `${path}/placement`)
+    expect(undone.body).toMatchObject({
+      placement: { proposed: { performance: 'above', culture: 'above' }, calibrated: null },
+      calibratedBy: null,
+    })
+    await call(people.peopleTeam, 'PUT', `${path}/placement`, cell)
     const cycle = await call(people.peopleTeam, 'GET', `/api/reviews/performance/cycles/${cycleId}`)
     expect(cycle.body.reviews.find((review: { id: string }) => review.id === brunaReview)).toMatchObject({
       placement: cell,
@@ -399,6 +460,9 @@ describe.skipIf(!testDatabaseUrl)('performance reviews', () => {
     expect(mine.body[0].criteria[0].evidence[1].quote).toBe(quote)
     expect(JSON.stringify(mine.body)).not.toContain('placement')
     expect(JSON.stringify(mine.body)).not.toContain('calibrated')
+    const calibration = `/api/reviews/performance/cycles/${cycleId}/calibration`
+    expect((await call(people.manager, 'GET', calibration)).status).toBe(403)
+    expect((await call(people.peopleTeam, 'GET', calibration)).body).toEqual([])
     const closed = await call(people.peopleTeam, 'POST', `/api/reviews/performance/cycles/${cycleId}/close`)
     expect(closed.body.status).toBe('closed')
   })

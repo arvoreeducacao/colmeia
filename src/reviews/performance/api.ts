@@ -32,10 +32,14 @@ export function createPerformanceApi(service: PerformanceService): Hono<AuthEnv>
 
   api.get('/cycles', async (c) => c.json(await service.cycles(c.get('viewer'))))
   api.get('/cycles/model', (c) => c.json(service.starterModel()))
+  api.get('/cycles/proposal', async (c) => c.json({ proposal: await service.proposal(c.get('viewer')) }))
   api.post('/cycles', async (c) =>
     c.json(await service.createCycle(c.get('viewer'), await c.req.json()), 201),
   )
   api.get('/cycles/:id', async (c) => c.json(await service.cycle(c.get('viewer'), id(c.req.param('id')))))
+  api.get('/cycles/:id/calibration', async (c) =>
+    c.json(await service.calibrationSuggestions(c.get('viewer'), id(c.req.param('id')))),
+  )
   api.put('/cycles/:id', async (c) =>
     c.json(await service.updateCycle(c.get('viewer'), id(c.req.param('id')), await c.req.json())),
   )
@@ -53,6 +57,9 @@ export function createPerformanceApi(service: PerformanceService): Hono<AuthEnv>
   api.post('/:id/sign', async (c) => c.json(await service.sign(c.get('viewer'), id(c.req.param('id')))))
   api.put('/:id/placement', async (c) =>
     c.json(await service.calibrate(c.get('viewer'), id(c.req.param('id')), await c.req.json())),
+  )
+  api.delete('/:id/placement', async (c) =>
+    c.json(await service.uncalibrate(c.get('viewer'), id(c.req.param('id')))),
   )
   api.post('/:id/close', async (c) => c.json(await service.close(c.get('viewer'), id(c.req.param('id')))))
   return api
