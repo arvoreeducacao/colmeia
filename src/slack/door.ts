@@ -98,6 +98,8 @@ const interactionSchema = z
 
 export const choiceValueSchema = z.object({ ref: z.string().min(1), choice: z.string().min(1) })
 
+const isDirectChannel = (channel: string) => channel.startsWith('D')
+
 const cleanText = (text: string) => text.replace(/<@[A-Z0-9]+>/g, '').trim()
 
 const reportWords = /(den[uú]nci|canal de escuta|ouvidoria|ass[eé]dio|relato an[oô]nimo|fazer um relato)/i
@@ -118,7 +120,7 @@ export class SlackDoor {
     return email ? this.deps.viewerByEmail(email) : undefined
   }
 
-  private async postAll(channel: string, threadTs: string, messages: SlackMessage[]) {
+  private async postAll(channel: string, threadTs: string | null, messages: SlackMessage[]) {
     for (const message of messages) await this.deps.api.post(channel, threadTs, message)
   }
 
@@ -173,13 +175,13 @@ export class SlackDoor {
     const known = inThread ? await this.deps.threads.byThread(event.channel, root) : undefined
     if (known) return this.continueThread(event.channel, root, event.user, known.subjectRef, text)
     if (!direct && event.type !== 'app_mention') return
-    if (event.type === 'message' && inThread) return
+    const here = inThread ? root : null
     if (direct) {
       const waiting = await this.waitingThread(event.channel, event.user)
-      if (waiting)
-        return this.continueThread(event.channel, waiting.threadTs, event.user, waiting.subjectRef, text)
+      if (waiting) return this.continueThread(event.channel, here, event.user, waiting.subjectRef, text)
     }
-    await this.startRequest(event.channel, root, event.user, text)
+    if (event.type === 'message' && inThread) return
+    await this.startRequest(event.channel, direct ? null : root, event.user, text, root)
   }
 
   private async waitingThread(channel: string, slackUser: string) {
@@ -189,7 +191,13 @@ export class SlackDoor {
     return (await handler.awaitingReply(latest.subjectRef)) ? latest : undefined
   }
 
-  private async startRequest(channel: string, root: string, slackUser: string, text: string) {
+  private async startRequest(
+    channel: string,
+    root: string | null,
+    slackUser: string,
+    text: string,
+    threadTs: string,
+  ) {
     const viewer = await this.viewerOf(slackUser)
     if (!viewer) {
       await this.deps.api.post(channel, root, { text: doorText.unknownPerson(this.deps.signInUrl) })
@@ -212,7 +220,7 @@ export class SlackDoor {
       await this.deps.threads.link({
         subjectRef: started.subjectRef,
         channel,
-        threadTs: root,
+        threadTs,
         slackUser,
         personId: viewer.personId,
         notifiedStatus: started.status,
@@ -223,13 +231,13 @@ export class SlackDoor {
     }
   }
 
-  private async fail(handler: SlackRequestHandler, channel: string, root: string, error: unknown) {
+  private async fail(handler: SlackRequestHandler, channel: string, root: string | null, error: unknown) {
     const known = handler.failure(error)
     if (!known) console.error('slack request failed', error instanceof Error ? error.message : error)
     await this.deps.api.post(channel, root, known ?? { text: doorText.failed })
   }
 
-  private async settle(channel: string, root: string, subjectRef: string, result: HandlerResult) {
+  private async settle(channel: string, root: string | null, subjectRef: string, result: HandlerResult) {
     if (result.forget) await this.deps.threads.unlink(subjectRef)
     else await this.deps.threads.markNotified(subjectRef, result.status)
     await this.postAll(channel, root, result.messages)
@@ -237,7 +245,7 @@ export class SlackDoor {
 
   private async continueThread(
     channel: string,
-    root: string,
+    root: string | null,
     slackUser: string,
     subjectRef: string,
     text: string,
@@ -263,8 +271,14 @@ export class SlackDoor {
     const value = choiceValueSchema.safeParse(JSON.parse(actions[0]?.value ?? 'null'))
     if (!value.success) return
     const handler = this.handlerOf(value.data.ref)
-    const root = message.thread_ts ?? message.ts
-    const thread = await this.deps.threads.byThread(channel.id, root)
+    const direct = isDirectChannel(channel.id)
+    const root = direct ? (message.thread_ts ?? null) : (message.thread_ts ?? message.ts)
+    const thread = await this.threadOfClick(
+      channel.id,
+      message.thread_ts ?? message.ts,
+      user.id,
+      value.data.ref,
+    )
     if (!handler || thread?.subjectRef !== value.data.ref) return
     const viewer = await this.viewerOf(user.id)
     if (!viewer) {
@@ -280,6 +294,13 @@ export class SlackDoor {
     }
   }
 
+  private async threadOfClick(channel: string, root: string, slackUser: string, subjectRef: string) {
+    const thread = await this.deps.threads.byThread(channel, root)
+    if (thread || !isDirectChannel(channel)) return thread
+    const linked = await this.deps.threads.bySubject(subjectRef)
+    return linked?.channel === channel && linked.slackUser === slackUser ? linked : undefined
+  }
+
   async notify(): Promise<number> {
     let posted = 0
     for (const handler of this.deps.handlers) {
@@ -288,7 +309,8 @@ export class SlackDoor {
           const result = await handler.update(thread.subjectRef, thread.notifiedStatus)
           if (!result || result.status === thread.notifiedStatus) continue
           if (!(await this.deps.threads.markNotified(thread.subjectRef, result.status))) continue
-          await this.postAll(thread.channel, thread.threadTs, result.messages)
+          const root = isDirectChannel(thread.channel) ? null : thread.threadTs
+          await this.postAll(thread.channel, root, result.messages)
           posted += result.messages.length
         } catch (error) {
           console.error(

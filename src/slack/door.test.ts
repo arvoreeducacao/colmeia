@@ -33,13 +33,19 @@ const dm = (user: string, ts: string, text: string, extra: Record<string, unknow
   payload: { event: { type: 'message', channel_type: 'im', channel: `D-${user}`, user, ts, text, ...extra } },
 })
 
-const click = (user: string, ts: string, value: string, channel = 'D-U_LEAD') => ({
+const click = (
+  user: string,
+  ts: string,
+  value: string,
+  channel = 'D-U_LEAD',
+  threadTs: string | null = '100.000',
+) => ({
   type: 'interactive',
   payload: {
     type: 'block_actions',
     user: { id: user },
     channel: { id: channel },
-    message: { ts, thread_ts: '100.000' },
+    message: { ts, ...(threadTs ? { thread_ts: threadTs } : {}) },
     actions: [{ value }],
   },
 })
@@ -87,10 +93,10 @@ describe.skipIf(!testDatabaseUrl)('asking for an opening in Slack', () => {
     await h.close()
   })
 
-  it('turns a leader request into an opening and asks what is missing with buttons, in the thread', async () => {
+  it('turns a leader request into an opening and asks what is missing with buttons, where the person wrote', async () => {
     await door.handle(dm('U_LEAD', '100.000', 'Preciso de um SDR júnior para janeiro'))
     const asked = slack.posted.at(-1)
-    expect(asked?.threadTs).toBe('100.000')
+    expect(asked?.threadTs).toBeNull()
     expect(asked?.message.text).toContain('Quantos dias no escritório?')
     const buttons = (asked?.message.blocks ?? []).find((b) => b.type === 'actions') as {
       elements: { text: { text: string }; value: string }[]
@@ -130,16 +136,17 @@ describe.skipIf(!testDatabaseUrl)('asking for an opening in Slack', () => {
     expect(await door.notify()).toBe(0)
   })
 
-  it('tells the thread once when the people team opens it, and a reply gets the AI answer in the thread', async () => {
+  it('tells the conversation once when the people team opens it, and a reply in the thread gets the answer there', async () => {
     await h.call(people.peopleTeam, 'POST', `/openings/${openingId}/decision`, { decision: 'approve' })
     expect(await door.notify()).toBe(1)
     expect(lastText()).toContain('A vaga *SDR Júnior* está aberta. A IA começou a triagem.')
-    expect(slack.posted.at(-1)?.threadTs).toBe('100.000')
+    expect(slack.posted.at(-1)?.threadTs).toBeNull()
     expect(await door.notify()).toBe(0)
     await door.handle(
       dm('U_LEAD', '120.000', 'Prefira quem já vendeu para escolas', { thread_ts: '100.000' }),
     )
     expect(lastText()).toBe('Anotou para a triagem: vale a partir da próxima candidatura triada.')
+    expect(slack.posted.at(-1)?.threadTs).toBe('100.000')
     const lessons = await h.pool.query('SELECT step, lesson FROM flow_lessons WHERE scope_ref = $1', [
       `opening:${openingId}`,
     ])
@@ -150,12 +157,32 @@ describe.skipIf(!testDatabaseUrl)('asking for an opening in Slack', () => {
     ])
   })
 
-  it('takes a plain direct message as the answer to the request that is waiting', async () => {
+  it('answers a plain direct message out of the thread, where the person wrote', async () => {
     await door.handle(dm('U_LEAD', '200.000', 'Abre uma vaga de analista de dados'))
     expect(lastText()).toContain('Quantos dias no escritório?')
     await door.handle(dm('U_LEAD', '201.000', '5 dias'))
     expect(slack.posted.at(-2)?.message.text).toBe('*Quantos dias no escritório?*\n5 dias')
-    expect(slack.posted.at(-1)?.threadTs).toBe('200.000')
+    expect(slack.posted.at(-1)?.threadTs).toBeNull()
+    expect(lastText()).toContain('Rascunho pronto')
+  })
+
+  it('takes a click on a message out of the thread and answers out of the thread', async () => {
+    await door.handle(dm('U_LEAD', '210.000', 'Abre uma vaga de analista de BI'))
+    const buttons = (slack.posted.at(-1)?.message.blocks ?? []).find((b) => b.type === 'actions') as {
+      elements: { value: string }[]
+    }
+    const value = buttons.elements[0]?.value ?? ''
+    const before = slack.posted.length
+    await door.handle(click('U_LEAD', '92.000', value, 'D-U_LEAD', null))
+    expect(slack.posted.length).toBeGreaterThan(before)
+    expect(slack.posted.at(-1)?.threadTs).toBeNull()
+    expect(lastText()).toContain('Rascunho pronto')
+  })
+
+  it('answers inside the thread when the person writes there, even on another message', async () => {
+    await door.handle(dm('U_LEAD', '220.000', 'Abre uma vaga de analista financeiro'))
+    await door.handle(dm('U_LEAD', '221.000', '3 dias', { thread_ts: '95.000' }))
+    expect(slack.posted.at(-1)?.threadTs).toBe('95.000')
     expect(lastText()).toContain('Rascunho pronto')
   })
 

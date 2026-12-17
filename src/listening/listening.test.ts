@@ -316,11 +316,11 @@ describe.skipIf(!testDatabaseUrl)('the listening channel', () => {
     expect(closed.body.messages.map((m: { author: string }) => m.author)).toEqual(['recipient', 'reporter'])
   })
 
-  it('takes a report in Slack and forgets the conversation once it is sent anonymously', async () => {
+  it('takes a report in a Slack direct message where the person wrote and forgets the conversation once it is sent anonymously', async () => {
     await dm('U_BRUNA', '20.000', 'Quero fazer uma denúncia sobre o que ouvi no almoço.')
     expect(gateway.calls).toHaveLength(0)
     const intro = posted.at(-1)
-    expect(intro?.threadTs).toBe('20.000')
+    expect(intro?.threadTs).toBeNull()
     expect(intro?.message.text).toContain('só Renato e Rita leem')
     expect(JSON.stringify(intro?.message.blocks)).toContain('Não mostrar para Renato')
     const { rows: linked } = await pool.query('SELECT subject_ref, person_id FROM flow_slack_threads')
