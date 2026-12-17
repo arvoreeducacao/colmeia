@@ -10,6 +10,14 @@ import { needsAnswer } from '../listening/view.js'
 import type { RecruitingClient } from '../recruiting/api/client.js'
 import type { OpeningRow } from '../recruiting/api/schemas.js'
 import { canFollowReviews } from '../reviews/feature.js'
+import {
+  type Cycle,
+  followsAllCycles,
+  loadCalibration,
+  loadCycles,
+  loadProposal,
+  type Proposal,
+} from '../reviews/performance-api.js'
 import { loadProbationList, type ProbationSummary } from '../reviews/probation-api.js'
 import { loadBoard, type PendingCard } from '../time/api.js'
 import { canSeeCompanyBoard } from '../time/people-time-off-page.js'
@@ -19,6 +27,7 @@ export const decisionAreas = [
   'openings',
   'enter_and_leave',
   'probation',
+  'performance',
   'leadership',
   'climate',
   'time_off',
@@ -32,6 +41,8 @@ export type Decision =
   | { area: 'openings'; id: string; opening: OpeningRow; summary: string }
   | { area: 'enter_and_leave'; id: string; request: AdmissionRequest; step: StepView | null }
   | { area: 'probation'; id: string; period: ProbationSummary }
+  | { area: 'performance'; id: string; proposal: Proposal }
+  | { area: 'performance'; id: string; cycle: Cycle; suggestions: number }
   | { area: 'leadership'; id: string; leader: LeaderSummary; people: number; days: number }
   | { area: 'leadership'; id: string; conduct: ConductAlert }
   | { area: 'climate'; id: string; survey: SurveySummary }
@@ -133,6 +144,16 @@ export function listeningDecisions(reports: readonly ReportSummary[]): Decision[
     .map((report) => ({ area: 'listening', id: `report:${report.id}`, report }))
 }
 
+export function performanceDecisions(
+  proposal: Proposal | null,
+  calibration: readonly { cycle: Cycle; suggestions: number }[],
+): Decision[] {
+  const open: Decision[] = calibration
+    .filter((item) => item.suggestions > 0)
+    .map((item) => ({ area: 'performance', id: `calibration:${item.cycle.id}`, ...item }))
+  return proposal ? [{ area: 'performance', id: 'performance:proposal', proposal }, ...open] : open
+}
+
 export function countByArea(decisions: readonly Decision[]): Record<DecisionArea, number> {
   const counts = Object.fromEntries(decisionAreas.map((area) => [area, 0])) as Record<DecisionArea, number>
   for (const decision of decisions) counts[decision.area] += 1
@@ -187,6 +208,22 @@ export function decisionSources(session: Session, recruiting: RecruitingClient):
           decisions: probationDecisions(periods),
           caring: periods.filter((period) => period.status === 'open').length,
         }
+      },
+    },
+    {
+      area: 'performance',
+      visible: followsAllCycles,
+      load: async (signal) => {
+        const [{ proposal }, cycles] = await Promise.all([loadProposal(signal), loadCycles(signal)])
+        const calibration = await Promise.all(
+          cycles
+            .filter((cycle) => cycle.status === 'open')
+            .map(async (cycle) => ({
+              cycle,
+              suggestions: (await loadCalibration(cycle.id)(signal)).length,
+            })),
+        )
+        return { decisions: performanceDecisions(proposal, calibration) }
       },
     },
     {

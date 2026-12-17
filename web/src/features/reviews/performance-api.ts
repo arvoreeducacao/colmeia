@@ -63,6 +63,7 @@ export const cycleDetailSchema = cycleSchema.extend({
     closed: z.number().int(),
     excluded: z.number().int(),
   }),
+  late: z.array(z.object({ reviewer: briefSchema, toSign: z.number().int() })).default([]),
   reviews: z.array(reviewRowSchema),
 })
 export type CycleDetail = z.infer<typeof cycleDetailSchema>
@@ -140,6 +141,52 @@ export const mineSchema = z.array(
 )
 export type MyReview = z.infer<typeof mineSchema>[number]
 
+export const proposalSchema = z.object({
+  year: z.number().int(),
+  periodStart: calendarDate,
+  periodEnd: calendarDate,
+  opensOn: calendarDate,
+  signBy: calendarDate,
+  calibrationOn: calendarDate,
+  conversationsBy: calendarDate,
+  minTenureDays: z.number().int(),
+  model: reviewModelSchema,
+  basedOn: z.object({ id: z.string(), name: z.string() }).nullable(),
+  preview: z.object({
+    inCycle: z.number().int(),
+    reviewers: z.number().int(),
+    excluded: z.object({
+      too_new: z.number().int(),
+      probation: z.number().int(),
+      no_leader: z.number().int(),
+    }),
+  }),
+})
+export type Proposal = z.infer<typeof proposalSchema>
+
+export const calibrationSuggestionSchema = z.discriminatedUnion('kind', [
+  z.object({
+    kind: z.literal('leader_skew'),
+    reviewerId: z.string(),
+    reviewIds: z.array(z.string()),
+    cell: cellSchema.nullable(),
+    share: z.number(),
+  }),
+  z.object({
+    kind: z.literal('off_evidence'),
+    reviewIds: z.array(z.string()),
+    proposed: cellSchema,
+    suggested: cellSchema,
+  }),
+  z.object({
+    kind: z.literal('no_evidence'),
+    reviewIds: z.array(z.string()),
+    proposed: cellSchema,
+    suggested: cellSchema,
+  }),
+])
+export type CalibrationSuggestion = z.infer<typeof calibrationSuggestionSchema>
+
 export const performancePath = '/api/reviews/performance'
 const cyclePath = (id: string) => `${performancePath}/cycles/${encodeURIComponent(id)}`
 const reviewPath = (id: string) => `${performancePath}/${encodeURIComponent(id)}`
@@ -159,6 +206,18 @@ export const loadStarterModel = (signal: AbortSignal) =>
   fetchJsonOr(`${performancePath}/cycles/model`, reviewModelSchema, {
     signal,
     fallback: dev ? async () => (await examples()).exampleModel() : undefined,
+  })
+
+export const loadProposal = (signal: AbortSignal) =>
+  fetchJsonOr(`${performancePath}/cycles/proposal`, z.object({ proposal: proposalSchema.nullable() }), {
+    signal,
+    fallback: dev ? async () => ({ proposal: (await examples()).exampleProposal() }) : undefined,
+  })
+
+export const loadCalibration = (id: string) => (signal: AbortSignal) =>
+  fetchJsonOr(`${cyclePath(id)}/calibration`, z.array(calibrationSuggestionSchema), {
+    signal,
+    fallback: dev ? async () => (await examples()).exampleCalibration(id) : undefined,
   })
 
 export const loadCycle = (id: string, session: Session) => (signal: AbortSignal) =>

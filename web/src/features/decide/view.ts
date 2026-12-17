@@ -6,6 +6,7 @@ import {
   Ear,
   HourglassMedium,
   SunHorizon,
+  Target,
   Thermometer,
 } from '@phosphor-icons/react'
 import { interpolate, plural } from '../../i18n/format.js'
@@ -25,6 +26,7 @@ export const areaIcons: Record<DecisionArea, Icon> = {
   openings: Briefcase,
   enter_and_leave: DoorOpen,
   probation: HourglassMedium,
+  performance: Target,
   leadership: ChatsCircle,
   climate: Thermometer,
   time_off: SunHorizon,
@@ -102,6 +104,35 @@ export function present(decision: Decision): DecisionView {
         facts,
         to: '/probation',
         action: t.probation.action,
+      }
+    }
+    case 'performance': {
+      if ('proposal' in decision) {
+        const { proposal } = decision
+        return {
+          icon,
+          title: interpolate(t.performance.proposalTitle, { year: proposal.year }),
+          detail: interpolate(t.performance.proposalDetail, {
+            people: plural(proposal.preview.inCycle, t.performance.people),
+            sign: dayMonth(proposal.signBy),
+          }),
+          facts: [{ text: t.performance.proposalMarked, tone: 'ai' }],
+          to: '/reviews/cycles',
+          action: t.performance.proposalAction,
+        }
+      }
+      return {
+        icon,
+        title: interpolate(t.performance.calibrationTitle, {
+          points: plural(decision.suggestions, t.performance.points),
+          cycle: decision.cycle.name,
+        }),
+        detail: interpolate(t.performance.calibrationDetail, {
+          date: dayMonth(decision.cycle.calibrationOn),
+        }),
+        facts: [{ text: t.performance.calibrationMarked, tone: 'ai' }],
+        to: `/reviews/cycles/${decision.cycle.id}`,
+        action: t.performance.calibrationAction,
       }
     }
     case 'leadership': {

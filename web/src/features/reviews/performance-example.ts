@@ -4,7 +4,16 @@ import { reportingLines } from '../../../../src/profile/source.js'
 import { starterModel } from '../../../../src/reviews/performance/model.js'
 import { ApiError } from '../../api/fetch-json.js'
 import type { Session } from '../../session/session.js'
-import type { Cycle, CycleDetail, Draft, MyReview, Review, ReviewRow } from './performance-api.js'
+import type {
+  CalibrationSuggestion,
+  Cycle,
+  CycleDetail,
+  Draft,
+  MyReview,
+  Proposal,
+  Review,
+  ReviewRow,
+} from './performance-api.js'
 
 const idOf = (key: string) => examplePeopleIds[key] ?? key
 
@@ -255,8 +264,45 @@ export function exampleCycle(id: string, session: Session): CycleDetail {
       closed: counted.filter((row) => row.status === 'closed').length,
       excluded: rows.length - counted.length,
     },
+    late:
+      cycle.id === openCycle.id && session.roles.includes('people_team')
+        ? [{ reviewer: brief('livia'), toSign: 1 }]
+        : [],
     reviews: rows,
   }
+}
+
+export const exampleProposal = (): Proposal => ({
+  year: 2026,
+  periodStart: '2026-01-01',
+  periodEnd: '2026-12-31',
+  opensOn: '2026-12-17',
+  signBy: '2027-01-07',
+  calibrationOn: '2027-01-14',
+  conversationsBy: '2027-01-28',
+  minTenureDays: 90,
+  model: starterModel,
+  basedOn: { id: pastCycle.id, name: pastCycle.name },
+  preview: { inCycle: 152, reviewers: 31, excluded: { too_new: 14, probation: 6, no_leader: 3 } },
+})
+
+export function exampleCalibration(id: string): CalibrationSuggestion[] {
+  if (id !== openCycle.id) return []
+  return [
+    {
+      kind: 'leader_skew',
+      reviewerId: idOf('livia'),
+      reviewIds: [ninaReview.id],
+      cell: null,
+      share: 0.8,
+    },
+    {
+      kind: 'off_evidence',
+      reviewIds: [ninaReview.id],
+      proposed: { performance: 'meets', culture: 'meets' },
+      suggested: { performance: 'above', culture: 'meets' },
+    },
+  ]
 }
 
 export function exampleReview(id: string, session: Session): Review {

@@ -12,6 +12,7 @@ import type { FieldVault, SealedRef } from '../../security/vault.js'
 import type { SlackDirect } from '../../slack/web-api.js'
 import { daysBetween } from '../probation/model.js'
 import type { HiringSource } from '../probation/service.js'
+import { type CalibrationInput, chaseKind, proposeDates, suggestCalibration } from './agent.js'
 import { AGENT, draftReview } from './drafter.js'
 import {
   type Cell,
@@ -135,6 +136,36 @@ export class PerformanceService {
     return starterModel
   }
 
+  async proposal(viewer: Viewer) {
+    this.requirePeopleTeam(viewer)
+    const cycles = await this.deps.store.cycles()
+    if (cycles.some((cycle) => cycle.status !== 'closed')) return null
+    const last = cycles.reduce<CycleRow | null>(
+      (latest, cycle) => (!latest || cycle.periodEnd > latest.periodEnd ? cycle : latest),
+      null,
+    )
+    const dates = proposeDates(this.today(), last?.periodEnd ?? null)
+    const minTenureDays = last?.minTenureDays ?? 90
+    const reviews = await this.participants({ periodEnd: dates.periodEnd, minTenureDays })
+    const excluded = reviews.filter((review) => review.status === 'excluded')
+    const count = (reason: string) => excluded.filter((review) => review.excludedReason === reason).length
+    return {
+      ...dates,
+      minTenureDays,
+      model: last?.model ?? starterModel,
+      basedOn: last ? { id: last.id, name: last.name } : null,
+      preview: {
+        inCycle: reviews.length - excluded.length,
+        reviewers: new Set(
+          reviews.flatMap((review) =>
+            review.status !== 'excluded' && review.reviewerId ? [review.reviewerId] : [],
+          ),
+        ).size,
+        excluded: { too_new: count('too_new'), probation: count('probation'), no_leader: count('no_leader') },
+      },
+    }
+  }
+
   async createCycle(viewer: Viewer, raw: unknown) {
     this.requirePeopleTeam(viewer)
     const input = cycleInputSchema.parse(raw)
@@ -155,7 +186,7 @@ export class PerformanceService {
     return this.cycleView(cycle)
   }
 
-  private async participants(cycle: CycleRow): Promise<NewReview[]> {
+  private async participants(cycle: Pick<CycleRow, 'periodEnd' | 'minTenureDays'>): Promise<NewReview[]> {
     const people = await this.deps.core.listPeople()
     const latestStart = new Date(`${cycle.periodEnd}T00:00:00Z`)
     latestStart.setUTCDate(latestStart.getUTCDate() - cycle.minTenureDays)
@@ -278,8 +309,23 @@ export class PerformanceService {
       }),
     )
     const counted = rows.filter((row) => row.status !== 'excluded')
+    const late =
+      cycle.status === 'open' && this.today() > cycle.signBy && viewer.roles.includes('people_team')
+        ? [
+            ...new Set(
+              counted.flatMap((row) => (row.status === 'to_sign' && row.reviewer ? [row.reviewer.id] : [])),
+            ),
+          ]
+            .map((reviewerId) => ({
+              reviewer: brief(ctx.byId.get(reviewerId)),
+              toSign: counted.filter((row) => row.status === 'to_sign' && row.reviewer?.id === reviewerId)
+                .length,
+            }))
+            .filter((item) => item.reviewer !== null)
+        : []
     return {
       ...this.cycleView(cycle),
+      late,
       counts: {
         inCycle: counted.length,
         drafting: counted.filter((row) => row.status === 'drafting').length,
@@ -483,6 +529,40 @@ export class PerformanceService {
     )
   }
 
+  async calibrationSuggestions(viewer: Viewer, id: string) {
+    this.requirePeopleTeam(viewer)
+    const cycle = await this.requireCycle(id)
+    if (cycle.status !== 'open') return []
+    const reader: Reader = { personId: viewer.personId, purpose: 'performance_calibration_suggestions' }
+    const signed = (await this.deps.store.reviewsOf([id])).filter(
+      (review) => review.status === 'signed' || review.status === 'closed',
+    )
+    const rows: CalibrationInput[] = []
+    for (const review of signed) {
+      const [placement, draft] = await Promise.all([
+        this.openJson<Placement>(reader, review, PLACEMENT_FIELD, review.placement),
+        this.openJson<Draft>(reader, review, DRAFT_FIELD, review.draft),
+      ])
+      if (!placement?.proposed) continue
+      rows.push({
+        reviewId: review.id,
+        reviewerId: review.reviewerId,
+        proposed: placement.proposed,
+        calibrated:
+          review.status === 'closed' ? (placement.calibrated ?? placement.proposed) : placement.calibrated,
+        fromEvidence: draft
+          ? placementOf(cycle.model, {
+              criteria: draft.criteria.map(({ key, level, text }) => ({ key, level, text })),
+              strongest: draft.strongest,
+              toDevelop: draft.toDevelop,
+            })
+          : null,
+        evidence: draft ? draft.criteria.reduce((sum, criterion) => sum + criterion.evidence.length, 0) : -1,
+      })
+    }
+    return suggestCalibration(rows)
+  }
+
   async tick(): Promise<void> {
     if (this.ticking) return
     this.ticking = true
@@ -493,6 +573,7 @@ export class PerformanceService {
         )
       }
       await this.notifyReviewers()
+      await this.chaseReviewers()
     } finally {
       this.ticking = false
     }
@@ -581,21 +662,64 @@ export class PerformanceService {
     }
   }
 
-  private async tellReviewer(cycle: CycleRow, reviewerId: string, toSign: number): Promise<void> {
+  private async chaseReviewers(): Promise<void> {
+    const today = this.today()
+    const cycles = (await this.deps.store.cycles()).filter((cycle) => cycle.status === 'open')
+    const reviews = await this.deps.store.reviewsOf(cycles.map((cycle) => cycle.id))
+    for (const cycle of cycles) {
+      const own = reviews.filter((review) => review.cycleId === cycle.id && review.status !== 'excluded')
+      const reviewers = new Set(own.flatMap((review) => (review.reviewerId ? [review.reviewerId] : [])))
+      for (const reviewerId of reviewers) {
+        const theirs = own.filter((review) => review.reviewerId === reviewerId)
+        if (theirs.some((review) => review.status === 'drafting' || !review.notifiedAt)) continue
+        const toSign = theirs.filter((review) => review.status === 'to_sign')
+        if (toSign.length === 0) continue
+        const lastChased = toSign
+          .map((review) => review.chasedAt ?? review.notifiedAt)
+          .filter((at): at is string => at !== null)
+          .sort()
+          .at(-1)
+        const kind = chaseKind(
+          today,
+          cycle.signBy,
+          lastChased ? localDate(new Date(lastChased), this.timeZone) : null,
+        )
+        if (!kind) continue
+        if (await this.tellReviewer(cycle, reviewerId, toSign.length, kind))
+          await this.deps.store.markChased(
+            toSign.map((review) => review.id),
+            this.now(),
+          )
+      }
+    }
+  }
+
+  private async tellReviewer(
+    cycle: CycleRow,
+    reviewerId: string,
+    toSign: number,
+    kind: 'ready' | 'due' | 'late' = 'ready',
+  ): Promise<boolean> {
     const { slack, core } = this.deps
-    if (!slack || toSign === 0) return
+    if (!slack || toSign === 0) return false
     try {
       const reviewer = await core.getPerson(reviewerId)
-      if (!reviewer || reviewer.status === 'offboarded') return
+      if (!reviewer || reviewer.status === 'offboarded') return false
       const userId = await slack.direct.userByEmail(reviewer.workEmail.toLowerCase())
-      if (!userId) return
+      if (!userId) return false
       const url = `${this.deps.baseUrl.replace(/\/$/, '')}/reviews/cycles/${cycle.id}`
       const people = toSign === 1 ? '1 pessoa' : `${toSign} pessoas`
-      await slack.direct.direct(userId, {
-        text: `Oi, ${firstName(reviewer)}! Os rascunhos da ${cycle.name} do seu time estão prontos (${people}). Revise, ajuste e assine até ${shortDate(cycle.signBy)}: <${url}|abrir na Colmeia>.`,
-      })
+      const left = toSign === 1 ? 'falta 1 avaliação' : `faltam ${toSign} avaliações`
+      const text = {
+        ready: `Oi, ${firstName(reviewer)}! Os rascunhos da ${cycle.name} do seu time estão prontos (${people}). Revise, ajuste e assine até ${shortDate(cycle.signBy)}: <${url}|abrir na Colmeia>.`,
+        due: `Oi, ${firstName(reviewer)}! Na ${cycle.name}, ${left} do seu time para assinar até ${shortDate(cycle.signBy)}. Os rascunhos já estão prontos: <${url}|abrir na Colmeia>.`,
+        late: `Oi, ${firstName(reviewer)}! O prazo da ${cycle.name} era ${shortDate(cycle.signBy)} e ainda ${left} do seu time. O time de Gente calibra em ${shortDate(cycle.calibrationOn)}: <${url}|abrir na Colmeia>.`,
+      }[kind]
+      await slack.direct.direct(userId, { text })
+      return true
     } catch (error) {
       console.error(`performance reviewer ${reviewerId} not told`, shortError(error))
+      return false
     }
   }
 }

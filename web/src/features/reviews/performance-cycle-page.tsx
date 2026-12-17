@@ -24,6 +24,7 @@ import {
   type Review,
   type ReviewRow,
 } from './performance-api.js'
+import { CalibrationPanel, LateLine } from './performance-agent.js'
 import { performanceMessages } from './performance-messages.js'
 import { ReviewPanel } from './performance-review.js'
 
@@ -409,6 +410,14 @@ export function CycleView({
       </header>
       <div className="pf-page">
         <Steps cycle={cycle} today={today} />
+        <LateLine cycle={cycle} />
+        {cycle.status === 'open' && session.roles.includes('people_team') ? (
+          <CalibrationPanel
+            cycle={cycle}
+            onSee={(id) => setParams({ review: id }, { replace: true })}
+            onApplied={updateRow}
+          />
+        ) : null}
         {cycle.status === 'draft' ? (
           <p className="pp-note pf-pad">{text.draftNote}</p>
         ) : cycle.reviews.length === 0 ? (
