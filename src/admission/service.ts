@@ -173,9 +173,15 @@ export class AdmissionService {
         {
           key: 'schedule_meetings',
           name: 'Marcar a primeira semana',
-          run: (ctx) => this.scheduleMeetings(ctx),
+          run: (ctx) => (ctx.step.approval ? this.planMeetings(ctx) : this.scheduleMeetings(ctx)),
+          approved: (ctx) => this.scheduleMeetings(ctx),
         },
-        { key: 'send_welcome', name: 'Mandar as boas-vindas', run: (ctx) => this.sendWelcome(ctx) },
+        {
+          key: 'send_welcome',
+          name: 'Mandar as boas-vindas',
+          run: (ctx) => (ctx.step.approval ? this.draftWelcome(ctx) : this.sendWelcome(ctx)),
+          approved: (ctx) => this.sendWelcome(ctx),
+        },
         {
           key: 'follow_medical_exam',
           name: 'Acompanhar o exame admissional',
@@ -707,6 +713,41 @@ export class AdmissionService {
     return { start: wanted, end: new Date(wanted.getTime() + length), movedFrom: null, conflict: true }
   }
 
+  private async meetingHost(
+    person: { id: string; leaderId: string | null },
+    meeting: { with: string },
+    fallback: string | null,
+  ): Promise<string | null> {
+    if (meeting.with === 'leader') return person.leaderId
+    if (meeting.with === 'ceo') return (await this.deps.core.chainAbove(person.id)).at(-1)?.id ?? null
+    return fallback
+  }
+
+  private async planMeetings(ctx: ActionContext): Promise<ActionResult> {
+    const anchor = ctx.request.anchorDate
+    if (!anchor) throw new Error('the admission has no start date')
+    const person = await this.requirePerson(ctx.request)
+    const recordStep = byAction(await this.deps.engine.stepsOf(ctx.request.id), 'draft_record')
+    const record = recordStep ? parseOutput(recordOutputSchema, recordStep.output) : undefined
+    const lines: string[] = []
+    for (const meeting of ctx.step.definition.meetings) {
+      const hostId = await this.meetingHost(person, meeting, record?.approvedBy ?? ctx.request.requestedBy)
+      if (!hostId) {
+        lines.push(`- ${meeting.title}: sem quem receba no organograma`)
+        continue
+      }
+      const slot = await this.freeSlot(hostId, addDays(anchor, meeting.day), meeting.time, meeting.minutes)
+      const day = new Intl.DateTimeFormat('en-CA', { timeZone: this.timeZone }).format(slot.start)
+      lines.push(
+        `- ${dayLabel(day, this.timeZone)}, ${localClock(slot.start, this.timeZone)}: ${meeting.title}`,
+      )
+    }
+    return {
+      status: 'done',
+      note: `Reuniões prontas para marcar depois da aprovação de Gente:\n${lines.join('\n')}`,
+    }
+  }
+
   private async scheduleMeetings(ctx: ActionContext): Promise<ActionResult> {
     const { core, engine, calendar } = this.deps
     const anchor = ctx.request.anchorDate
@@ -721,12 +762,7 @@ export class AdmissionService {
     const who = person.preferredName ?? person.name
     for (const meeting of ctx.step.definition.meetings) {
       if (booked.has(meeting.key)) continue
-      const hostId =
-        meeting.with === 'leader'
-          ? person.leaderId
-          : meeting.with === 'ceo'
-            ? ((await this.deps.core.chainAbove(person.id)).at(-1)?.id ?? null)
-            : (record?.approvedBy ?? ctx.request.requestedBy)
+      const hostId = await this.meetingHost(person, meeting, record?.approvedBy ?? ctx.request.requestedBy)
       if (!hostId) {
         notes.push(
           `${meeting.title} ficou sem marcar: ${meeting.with === 'ceo' ? 'a pessoa não tem a presidência acima no organograma' : 'a pessoa não tem liderança no cadastro'}`,
@@ -784,7 +820,18 @@ export class AdmissionService {
     }
   }
 
+  private async draftWelcome(ctx: ActionContext): Promise<ActionResult> {
+    const { body } = await this.welcomeMessage(ctx)
+    return { status: 'done', note: `Boas-vindas pronta para Gente aprovar:\n\n${body}` }
+  }
+
   private async sendWelcome(ctx: ActionContext): Promise<ActionResult> {
+    const { applicationId, subject, body } = await this.welcomeMessage(ctx)
+    const { channel } = await this.deps.hires.message(applicationId, { subject, body })
+    return { status: 'done', note: `Boas-vindas mandada por ${channel === 'email' ? 'e-mail' : 'WhatsApp'}.` }
+  }
+
+  private async welcomeMessage(ctx: ActionContext) {
     const anchor = ctx.request.anchorDate
     if (!anchor) throw new Error('the admission has no start date')
     const person = await this.requirePerson(ctx.request)
@@ -801,7 +848,8 @@ export class AdmissionService {
       return `- ${dayLabel(day, this.timeZone)}, ${localClock(at, this.timeZone)}: ${meeting.title}`
     })
     const name = firstName(person.preferredName ?? person.name)
-    const { channel } = await this.deps.hires.message(hire.applicationId, {
+    return {
+      applicationId: hire.applicationId,
       subject: 'Seu primeiro dia',
       body: [
         `Oi, ${name}! Está tudo pronto para o seu primeiro dia, ${dayLabel(anchor, this.timeZone)}.`,
@@ -817,8 +865,7 @@ export class AdmissionService {
       ]
         .filter(Boolean)
         .join('\n\n'),
-    })
-    return { status: 'done', note: `Boas-vindas mandada por ${channel === 'email' ? 'e-mail' : 'WhatsApp'}.` }
+    }
   }
 
   private async followMedicalExam(ctx: ActionContext): Promise<ActionResult> {
