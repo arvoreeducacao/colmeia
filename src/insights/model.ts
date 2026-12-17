@@ -114,6 +114,7 @@ export const findingSchema = z.object({
   decidedBy: z.string().nullable(),
   decidedAt: z.string().nullable(),
   sent: z.boolean().nullable(),
+  message: z.string().nullable(),
 })
 export type Finding = z.infer<typeof findingSchema>
 
@@ -475,6 +476,7 @@ export function findFindings(input: IndicatorInput, indicators: Indicators): Fin
       ...finding,
       status: finding.action ? 'proposed' : 'informed',
       decidedBy: null,
+      message: null,
       decidedAt: null,
       sent: null,
     }))

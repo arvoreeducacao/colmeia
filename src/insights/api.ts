@@ -11,6 +11,7 @@ const errorStatus: Record<InsightsError['code'], ContentfulStatusCode> = {
 }
 
 const findingIdSchema = z.string().min(1).max(200)
+const approvalSchema = z.object({ message: z.string().trim().min(1).max(4000).optional() })
 
 export function createInsightsApi(service: InsightsService): Hono<AuthEnv> {
   const api = new Hono<AuthEnv>()
@@ -20,11 +21,22 @@ export function createInsightsApi(service: InsightsService): Hono<AuthEnv> {
     throw error
   })
   api.get('/', async (c) => c.json(await service.current(c.get('viewer'))))
-  api.post('/findings/:id/approve', async (c) =>
-    c.json(await service.decide(c.get('viewer'), findingIdSchema.parse(c.req.param('id')), 'approve')),
-  )
+  api.post('/findings/:id/approve', async (c) => {
+    const body = approvalSchema.parse(await c.req.json().catch(() => ({})))
+    return c.json(
+      await service.decide(
+        c.get('viewer'),
+        findingIdSchema.parse(c.req.param('id')),
+        'approve',
+        body.message,
+      ),
+    )
+  })
   api.post('/findings/:id/dismiss', async (c) =>
     c.json(await service.decide(c.get('viewer'), findingIdSchema.parse(c.req.param('id')), 'dismiss')),
+  )
+  api.post('/findings/:id/undo', async (c) =>
+    c.json(await service.undo(c.get('viewer'), findingIdSchema.parse(c.req.param('id')))),
   )
   return api
 }

@@ -10,6 +10,8 @@ const findings: Finding[] = [
     decidedBy: null,
     decidedAt: null,
     sent: null,
+    message:
+      'Oi! O time de Gente notou 3 saídas no Novos Negócios nos últimos 90 dias, mais que no período anterior. Podemos marcar 30 minutos para entender o que está acontecendo?',
   },
   {
     id: 'opening_stuck:example-opening:leader',
@@ -20,16 +22,8 @@ const findings: Finding[] = [
     decidedBy: null,
     decidedAt: null,
     sent: null,
-  },
-  {
-    id: 'vacation_due:example-leader-3',
-    kind: 'vacation_due',
-    params: { leader: 'Renata Aguiar', count: 3, days: 60, first: '2027-01-20' },
-    action: { kind: 'nudge_leader', leader: { id: 'example-leader-3', name: 'Renata Aguiar' } },
-    status: 'proposed',
-    decidedBy: null,
-    decidedAt: null,
-    sent: null,
+    message:
+      'Oi! 4 candidaturas da vaga SDR Júnior estão paradas em Conversa com líder há mais de 7 dias. Consegue dar um retorno a elas nesta semana?',
   },
   {
     id: 'leaders_late',
@@ -40,6 +34,7 @@ const findings: Finding[] = [
     decidedBy: null,
     decidedAt: null,
     sent: null,
+    message: null,
   },
 ]
 
@@ -102,13 +97,15 @@ export function exampleInsights(): Insights {
   }
 }
 
-export function exampleDecision(id: string, decision: 'approve' | 'dismiss'): Finding {
+export function exampleDecision(id: string, move: 'approve' | 'dismiss' | 'undo', message?: string): Finding {
   const finding = findings.find((item) => item.id === id) ?? (findings[0] as Finding)
+  if (move === 'undo') return finding
   return {
     ...finding,
-    status: decision === 'approve' ? 'approved' : 'dismissed',
+    status: move === 'approve' ? 'approved' : 'dismissed',
     decidedBy: 'example',
     decidedAt: new Date().toISOString(),
-    sent: decision === 'approve',
+    sent: move === 'approve',
+    message: move === 'approve' ? (message ?? finding.message) : finding.message,
   }
 }

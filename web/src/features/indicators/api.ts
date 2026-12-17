@@ -24,20 +24,24 @@ export class InsightsRequestError extends Error {
   }
 }
 
+export type FindingMove = 'approve' | 'dismiss' | 'undo'
+
 export async function decideFinding(
   id: string,
-  decision: 'approve' | 'dismiss',
+  move: FindingMove,
+  message?: string,
   fetcher: typeof fetch = fetch,
 ): Promise<Finding> {
-  const response = await fetcher(`${insightsPath}/findings/${encodeURIComponent(id)}/${decision}`, {
+  const response = await fetcher(`${insightsPath}/findings/${encodeURIComponent(id)}/${move}`, {
     method: 'POST',
     credentials: 'same-origin',
-    headers: { accept: 'application/json' },
+    headers: { accept: 'application/json', 'content-type': 'application/json' },
+    body: JSON.stringify(move === 'approve' && message !== undefined ? { message } : {}),
   })
   if (!response.ok) {
     if (dev && response.status === 404) {
       const example = await import('./example.js')
-      return example.exampleDecision(id, decision)
+      return example.exampleDecision(id, move, message)
     }
     throw new InsightsRequestError(response.status)
   }

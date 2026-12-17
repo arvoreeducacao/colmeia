@@ -211,6 +211,95 @@
   font-size: 13px;
 }
 
+.in-note-count {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.in-finding {
+  max-height: 480px;
+}
+
+.in-finding.is-quiet {
+  display: block;
+  padding: 10px 0;
+}
+
+.in-finding-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.in-finding.is-leaving {
+  overflow: hidden;
+  animation: in-leave 300ms var(--ease-in) both;
+}
+
+@keyframes in-leave {
+  from {
+    opacity: 1;
+    max-height: 480px;
+  }
+  to {
+    opacity: 0;
+    max-height: 0;
+    padding-block: 0;
+  }
+}
+
+.in-text-link {
+  align-self: flex-start;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.in-text-link:disabled {
+  color: var(--muted);
+  cursor: default;
+}
+
+.in-message {
+  width: 100%;
+  margin-top: 4px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--card);
+  color: var(--ink);
+  font: inherit;
+  font-size: 14px;
+  line-height: 1.5;
+  resize: none;
+}
+
+.in-message.is-ai {
+  border-color: var(--ai-line);
+  background: var(--ai-wash);
+}
+
+.in-message:focus-visible {
+  outline: 2px solid var(--focus, var(--ink));
+  outline-offset: 1px;
+}
+
+.in-narrow,
+.in-short {
+  display: none;
+}
+
 .in-kpis {
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
@@ -270,5 +359,38 @@
   .in-tbl {
     display: block;
     overflow-x: auto;
+  }
+}
+
+@media (max-width: 640px) {
+  .in-tbl .in-wide {
+    display: none;
+  }
+
+  .in-tbl .in-narrow {
+    display: block;
+    margin-top: 2px;
+    font-size: 12px;
+    font-weight: 400;
+    color: var(--muted);
+  }
+
+  .in-kpis .in-long {
+    display: none;
+  }
+
+  .in-kpis .in-short {
+    display: block;
+  }
+
+  .in-tbl {
+    display: table;
+    overflow: visible;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .in-finding.is-leaving {
+    animation: none;
   }
 }

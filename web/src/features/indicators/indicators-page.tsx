@@ -1,8 +1,9 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useResource } from '../../api/use-resource.js'
 import { formatCalendarDate, interpolate, plural } from '../../i18n/format.js'
 import { PageHeader } from '../../shell/page-header.js'
 import { AiMark, AiTag } from '../../ui/ai.js'
+import { useAutoGrow } from '../../ui/auto-grow.js'
 import { Button } from '../../ui/button.js'
 import { HelpTip } from '../../ui/help-tip.js'
 import { ResourceView } from '../../ui/resource-view.js'
@@ -20,62 +21,260 @@ import { changeText, conversion, findingTitle, findingWhy } from './view.js'
 
 const number = (value: number) => value.toLocaleString('pt-BR')
 
-function decidedText(finding: Finding): string {
-  if (finding.status === 'dismissed') return t.note.dismissed
-  if (finding.status === 'informed') return t.note.informed
+const timeFormat = new Intl.DateTimeFormat('pt-BR', {
+  hour: '2-digit',
+  minute: '2-digit',
+  timeZone: 'America/Sao_Paulo',
+})
+
+export const LEAVE_MS = 300
+export const UNDO_MS = 5000
+
+export function sentLine(finding: Finding): string {
   const leader = finding.action?.leader.name ?? ''
-  return interpolate(finding.sent ? t.note.approved : t.note.approvedNotSent, { leader })
+  const time = finding.decidedAt ? timeFormat.format(new Date(finding.decidedAt)) : ''
+  return interpolate(finding.sent ? t.note.sent : t.note.notSent, { leader, time })
 }
 
-function FindingItem({ initial }: { initial: Finding }) {
-  const [finding, setFinding] = useState(initial)
-  const [busy, setBusy] = useState<'approve' | 'dismiss' | null>(null)
-  const [error, setError] = useState(false)
-  const decide = async (decision: 'approve' | 'dismiss') => {
-    setBusy(decision)
-    setError(false)
-    try {
-      setFinding(await decideFinding(finding.id, decision))
-    } catch {
-      setError(true)
-    } finally {
-      setBusy(null)
-    }
-  }
-  const proposed = finding.status === 'proposed'
+type Phase = 'shown' | 'leaving' | 'undo' | 'gone'
+type Row = { finding: Finding; phase: Phase; fresh: boolean }
+
+export function initialRows(findings: readonly Finding[]): Row[] {
+  return findings.map((finding) => ({
+    finding,
+    phase: finding.status === 'dismissed' ? 'gone' : 'shown',
+    fresh: false,
+  }))
+}
+
+export function pendingCount(rows: readonly Row[]): number {
+  return rows.filter((row) => row.phase === 'shown' && row.finding.status === 'proposed').length
+}
+
+export function primaryId(rows: readonly Row[]): string | null {
+  return rows.find((row) => row.phase === 'shown' && row.finding.status === 'proposed')?.finding.id ?? null
+}
+
+function MessageEditor({
+  finding,
+  value,
+  edited,
+  onChange,
+}: {
+  finding: Finding
+  value: string
+  edited: boolean
+  onChange: (value: string) => void
+}) {
+  const ref = useAutoGrow(value)
+  const label = interpolate(t.note.messageLabel, { leader: finding.action?.leader.name ?? '' })
   return (
-    <li className="in-finding e-enter">
-      <StatusDot status={finding.action ? 'warn' : 'agent'} />
+    <textarea
+      ref={ref}
+      className={edited ? 'in-message' : 'in-message is-ai'}
+      aria-label={label}
+      value={value}
+      rows={2}
+      onChange={(event) => onChange(event.target.value)}
+    />
+  )
+}
+
+function ProposedFinding({
+  finding,
+  primary,
+  busy,
+  error,
+  onApprove,
+  onDismiss,
+}: {
+  finding: Finding
+  primary: boolean
+  busy: boolean
+  error: boolean
+  onApprove: (message: string | undefined) => void
+  onDismiss: () => void
+}) {
+  const [open, setOpen] = useState(false)
+  const [text, setText] = useState(finding.message ?? '')
+  const edited = text !== (finding.message ?? '')
+  const leader = finding.action?.leader.name ?? ''
+  return (
+    <>
+      <StatusDot status="warn" />
       <div className="in-finding-body">
         <b>{findingTitle(finding)}</b>
         <p>{findingWhy(finding)}</p>
-        {proposed && finding.action ? (
-          <p className="in-finding-nudge">
-            <AiMark />
-            {interpolate(t.note.nudge, { leader: finding.action.leader.name })}
-          </p>
-        ) : (
-          <p className="in-finding-done" role="status">
-            {decidedText(finding)}
-          </p>
-        )}
+        <p className="in-finding-nudge">
+          <AiMark />
+          {interpolate(t.note.nudge, { leader })}
+        </p>
+        {finding.message ? (
+          <button
+            type="button"
+            className="in-text-link"
+            aria-expanded={open}
+            onClick={() => setOpen((value) => !value)}
+          >
+            {open ? t.note.hideMessage : t.note.showMessage}
+          </button>
+        ) : null}
+        {open && finding.message ? (
+          <MessageEditor finding={finding} value={text} edited={edited} onChange={setText} />
+        ) : null}
         {error ? (
           <p className="e-field-error" role="alert">
             {t.note.failure}
           </p>
         ) : null}
       </div>
-      {proposed ? (
-        <div className="in-finding-actions">
-          <Button variant="primary" size="sm" disabled={busy !== null} onClick={() => void decide('approve')}>
-            {busy === 'approve' ? t.note.working : t.note.approve}
-          </Button>
-          <Button size="sm" disabled={busy !== null} onClick={() => void decide('dismiss')}>
-            {t.note.dismiss}
-          </Button>
+      <div className="in-finding-actions">
+        <Button
+          variant={primary ? 'primary' : 'default'}
+          size="sm"
+          disabled={busy || (text.trim() === '' && finding.message !== null)}
+          onClick={() => onApprove(edited ? text : undefined)}
+        >
+          {busy ? t.note.working : t.note.approve}
+        </Button>
+        <Button variant="quiet" size="sm" disabled={busy} onClick={onDismiss}>
+          {t.note.dismiss}
+        </Button>
+      </div>
+    </>
+  )
+}
+
+function FindingRow({
+  row,
+  primary,
+  onApprove,
+  onDismiss,
+  onUndo,
+  busy,
+  error,
+}: {
+  row: Row
+  primary: boolean
+  onApprove: (message: string | undefined) => void
+  onDismiss: () => void
+  onUndo: () => void
+  busy: boolean
+  error: boolean
+}) {
+  const { finding, phase } = row
+  if (phase === 'gone') return null
+  if (phase === 'undo') {
+    return (
+      <li className="in-finding is-quiet">
+        <p className="in-finding-line" role="status">
+          {t.note.dismissedLine}
+          <button type="button" className="in-text-link" onClick={onUndo} disabled={busy}>
+            {t.note.undo}
+          </button>
+        </p>
+      </li>
+    )
+  }
+  const leaving = phase === 'leaving' ? ' is-leaving' : ''
+  if (finding.status === 'approved') {
+    return (
+      <li className={`in-finding is-quiet${row.fresh ? ' e-fresh' : ''}`}>
+        <p className="in-finding-line" role="status">
+          {sentLine(finding)}
+        </p>
+      </li>
+    )
+  }
+  if (finding.status === 'informed') {
+    return (
+      <li className="in-finding">
+        <StatusDot status="agent" />
+        <div className="in-finding-body">
+          <b>{findingTitle(finding)}</b>
+          <p>{findingWhy(finding)}</p>
         </div>
-      ) : null}
+      </li>
+    )
+  }
+  return (
+    <li className={`in-finding${leaving}`} aria-hidden={phase === 'leaving' ? true : undefined}>
+      <ProposedFinding
+        finding={finding}
+        primary={primary}
+        busy={busy}
+        error={error}
+        onApprove={onApprove}
+        onDismiss={onDismiss}
+      />
     </li>
+  )
+}
+
+function FindingList({ findings }: { findings: readonly Finding[] }) {
+  const [rows, setRows] = useState(() => initialRows(findings))
+  const [busy, setBusy] = useState<string | null>(null)
+  const [failed, setFailed] = useState<string | null>(null)
+  const timers = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map())
+  useEffect(() => {
+    const pending = timers.current
+    return () => {
+      for (const timer of pending.values()) clearTimeout(timer)
+    }
+  }, [])
+  const patch = (id: string, change: Partial<Row>) =>
+    setRows((current) => current.map((row) => (row.finding.id === id ? { ...row, ...change } : row)))
+  const later = (id: string, ms: number, run: () => void) => {
+    const previous = timers.current.get(id)
+    if (previous) clearTimeout(previous)
+    timers.current.set(id, setTimeout(run, ms))
+  }
+  const move = async (id: string, kind: FindingMove, message?: string) => {
+    setBusy(id)
+    setFailed(null)
+    try {
+      const finding = await decideFinding(id, kind, message)
+      if (kind === 'approve') {
+        patch(id, { finding, fresh: true })
+      } else if (kind === 'dismiss') {
+        patch(id, { finding, phase: 'leaving' })
+        later(id, LEAVE_MS, () => {
+          patch(id, { phase: 'undo' })
+          later(id, UNDO_MS, () => patch(id, { phase: 'gone' }))
+        })
+      } else {
+        const timer = timers.current.get(id)
+        if (timer) clearTimeout(timer)
+        patch(id, { finding, phase: 'shown' })
+      }
+    } catch {
+      setFailed(id)
+    } finally {
+      setBusy(null)
+    }
+  }
+  const primary = primaryId(rows)
+  const count = pendingCount(rows)
+  return (
+    <>
+      <p className="in-note-count" aria-live="polite">
+        {plural(count, t.note.pending)}
+      </p>
+      <ul className="in-findings">
+        {rows.map((row) => (
+          <FindingRow
+            key={row.finding.id}
+            row={row}
+            primary={row.finding.id === primary}
+            busy={busy === row.finding.id}
+            error={failed === row.finding.id}
+            onApprove={(message) => void move(row.finding.id, 'approve', message)}
+            onDismiss={() => void move(row.finding.id, 'dismiss')}
+            onUndo={() => void move(row.finding.id, 'undo')}
+          />
+        ))}
+      </ul>
+    </>
   )
 }
 
@@ -95,11 +294,7 @@ export function WeeklyNote({ note }: { note: Note | null }) {
             {interpolate(t.note.week, { date: formatCalendarDate(note.week, 'long') })}
           </p>
           {note.findings.length > 0 ? (
-            <ul className="in-findings">
-              {note.findings.map((finding) => (
-                <FindingItem key={finding.id} initial={finding} />
-              ))}
-            </ul>
+            <FindingList findings={note.findings} />
           ) : (
             <p className="in-note-text">{t.note.empty}</p>
           )}
@@ -111,10 +306,32 @@ export function WeeklyNote({ note }: { note: Note | null }) {
   )
 }
 
-function Kpi({ label, help, value, detail }: { label: string; help: string; value: string; detail: string }) {
+function Kpi({
+  label,
+  help,
+  value,
+  detail,
+  short,
+}: {
+  label: string
+  help: string
+  value: string
+  detail: string
+  short?: { value: string; caption: string }
+}) {
   return (
     <div>
-      <b className="e-num">{value}</b>
+      <b className={short ? 'e-num in-long' : 'e-num'}>{value}</b>
+      {short ? (
+        <>
+          <b className="e-num in-short" aria-hidden="true">
+            {short.value}
+          </b>
+          <span className="in-short in-kpi-caption" aria-hidden="true">
+            {short.caption}
+          </span>
+        </>
+      ) : null}
       <span className="in-kpi-label">
         {label}
         <HelpTip label={label} text={help} side="below" />
@@ -142,6 +359,13 @@ export function Kpis({ indicators }: { indicators: Indicators }) {
           admissions: number(movement.admissions),
           exits: number(movement.exits),
         })}
+        short={{
+          value: interpolate(t.kpis.movementShort, {
+            admissions: number(movement.admissions),
+            exits: number(movement.exits),
+          }),
+          caption: t.kpis.movementCaption,
+        }}
         detail={
           types
             ? interpolate(t.kpis.exitTypes, { voluntary: types.voluntary, involuntary: types.involuntary })
@@ -225,13 +449,13 @@ export function Teams({ indicators }: { indicators: Indicators }) {
             <tr>
               <th scope="col">{t.teams.team}</th>
               <th scope="col">{t.teams.now}</th>
-              <th scope="col" className="in-num">
+              <th scope="col" className="in-num in-wide">
                 {t.teams.admissions}
               </th>
               <th scope="col" className="in-num">
                 {t.teams.exits}
               </th>
-              <th scope="col" className="in-num">
+              <th scope="col" className="in-num in-wide">
                 <span className="in-th-help">
                   {t.teams.previous}
                   <HelpTip
@@ -248,14 +472,22 @@ export function Teams({ indicators }: { indicators: Indicators }) {
               const size = sizes.get(team.id) ?? 0
               return (
                 <tr key={team.id}>
-                  <th scope="row">{team.name}</th>
+                  <th scope="row">
+                    {team.name}
+                    <span className="in-narrow">
+                      {interpolate(t.teams.narrow, {
+                        admissions: plural(team.admissions, t.teams.narrowAdmissions),
+                        previous: plural(team.previousExits, t.teams.narrowPrevious),
+                      })}
+                    </span>
+                  </th>
                   <td>
                     <span className="in-size">
                       <span className="e-num">{number(size)}</span>
                       <Bar value={size} max={max} />
                     </span>
                   </td>
-                  <td className="in-num e-num">{number(team.admissions)}</td>
+                  <td className="in-num e-num in-wide">{number(team.admissions)}</td>
                   <td className="in-num e-num">
                     {team.exits > team.previousExits && team.exits >= 2 ? (
                       <span className="in-warn">
@@ -266,7 +498,7 @@ export function Teams({ indicators }: { indicators: Indicators }) {
                       number(team.exits)
                     )}
                   </td>
-                  <td className="in-num e-num e-muted">{number(team.previousExits)}</td>
+                  <td className="in-num e-num e-muted in-wide">{number(team.previousExits)}</td>
                 </tr>
               )
             })}
@@ -295,6 +527,12 @@ export function Teams({ indicators }: { indicators: Indicators }) {
   )
 }
 
+function stageDays(stage: OpeningFunnel['stages'][number]): string {
+  return stage.medianDays === null
+    ? t.recruiting.noDays
+    : interpolate(t.recruiting.daysValue, { days: Math.round(stage.medianDays) })
+}
+
 function OpeningFunnelTable({ opening }: { opening: OpeningFunnel }) {
   const first = opening.stages[0]?.reached ?? 0
   return (
@@ -321,10 +559,10 @@ function OpeningFunnelTable({ opening }: { opening: OpeningFunnel }) {
             <th scope="col" className="in-num">
               {t.recruiting.conversion}
             </th>
-            <th scope="col" className="in-num">
+            <th scope="col" className="in-num in-wide">
               {t.recruiting.days}
             </th>
-            <th scope="col" className="in-num">
+            <th scope="col" className="in-num in-wide">
               {t.recruiting.stuck}
             </th>
           </tr>
@@ -332,7 +570,15 @@ function OpeningFunnelTable({ opening }: { opening: OpeningFunnel }) {
         <tbody>
           {opening.stages.map((stage, index) => (
             <tr key={stage.key}>
-              <th scope="row">{stage.name}</th>
+              <th scope="row">
+                {stage.name}
+                <span className="in-narrow">
+                  {interpolate(t.recruiting.narrow, {
+                    days: stageDays(stage),
+                    stuck: plural(stage.stuck, t.recruiting.stuckValue),
+                  })}
+                </span>
+              </th>
               <td>
                 <span className="in-size">
                   <span className="e-num">{number(stage.reached)}</span>
@@ -340,12 +586,8 @@ function OpeningFunnelTable({ opening }: { opening: OpeningFunnel }) {
                 </span>
               </td>
               <td className="in-num e-num">{conversion(stage, opening.stages[index - 1]) ?? '–'}</td>
-              <td className="in-num e-num">
-                {stage.medianDays === null
-                  ? t.recruiting.noDays
-                  : interpolate(t.recruiting.daysValue, { days: Math.round(stage.medianDays) })}
-              </td>
-              <td className="in-num">
+              <td className="in-num e-num in-wide">{stageDays(stage)}</td>
+              <td className="in-num in-wide">
                 {stage.stuck > 0 ? (
                   <span className="in-warn">
                     <StatusDot status="warn" />

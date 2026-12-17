@@ -35,8 +35,8 @@ export class InsightsError extends Error {
 export type InsightSources = {
   funnel(): Promise<FunnelOpening[]>
   lateContacts(): Promise<LateContactFact[]>
-  surveys(): Promise<SurveyFact[]>
-  balances(): Promise<BalanceFact[]>
+  surveys(viewer: Viewer): Promise<SurveyFact[]>
+  balances(viewer: Viewer): Promise<BalanceFact[]>
 }
 
 export type InsightsDeps = {
@@ -87,8 +87,8 @@ export class InsightsService {
       this.deps.core.listTeams(),
       settle(() => sources.funnel(), [], 'the recruiting funnel'),
       settle(() => sources.lateContacts(), [], 'the leaders'),
-      settle(() => sources.surveys(), [], 'the climate surveys'),
-      settle(() => sources.balances(), [], 'the vacation balances'),
+      viewer ? settle(() => sources.surveys(viewer), [], 'the climate surveys') : [],
+      viewer ? settle(() => sources.balances(viewer), [], 'the vacation balances') : [],
     ])
     const employed = people.filter((person) => employedOn(person, today))
     const leaders = new Set(employed.flatMap((person) => (person.leaderId ? [person.leaderId] : []))).size
@@ -132,7 +132,10 @@ export class InsightsService {
     const latest = await this.deps.store.latest()
     if (!noteDue(latest, this.now())) return null
     const input = await this.input(null)
-    const findings = findFindings(input, computeIndicators(input))
+    const findings = findFindings(input, computeIndicators(input)).map((finding) => ({
+      ...finding,
+      message: finding.action ? nudgeText(finding, `${this.deps.baseUrl}${this.pathOf(finding)}`) : null,
+    }))
     const note = await this.deps.store.save(weekOf(input.today), findings)
     await this.deps.actions?.record({
       agent: AGENT,
@@ -145,30 +148,57 @@ export class InsightsService {
     return note
   }
 
-  async decide(viewer: Viewer, findingId: string, decision: 'approve' | 'dismiss'): Promise<Finding> {
+  private async findingOf(viewer: Viewer, findingId: string) {
     if (!managesInsights(viewer)) throw new InsightsError('forbidden', 'only the people team decides')
     const note = await this.deps.store.latest()
     const finding = note?.findings.find((item) => item.id === findingId)
     if (!note || !finding) throw new InsightsError('not_found', 'the finding is not in the latest note')
+    return { note, finding }
+  }
+
+  private async replace(note: Note, changed: Finding): Promise<Finding> {
+    await this.deps.store.update(
+      note.id,
+      note.findings.map((item) => (item.id === changed.id ? changed : item)),
+    )
+    return changed
+  }
+
+  async decide(
+    viewer: Viewer,
+    findingId: string,
+    decision: 'approve' | 'dismiss',
+    message?: string,
+  ): Promise<Finding> {
+    const { note, finding } = await this.findingOf(viewer, findingId)
     if (finding.status !== 'proposed')
       throw new InsightsError('invalid_state', 'the finding was already decided')
-    const decided: Finding = {
+    const text = message?.trim() || finding.message
+    return this.replace(note, {
       ...finding,
       status: decision === 'approve' ? 'approved' : 'dismissed',
       decidedBy: viewer.personId,
       decidedAt: this.now().toISOString(),
-      sent: decision === 'approve' ? await this.nudge(finding) : null,
-    }
-    await this.deps.store.update(
-      note.id,
-      note.findings.map((item) => (item.id === finding.id ? decided : item)),
-    )
-    return decided
+      sent: decision === 'approve' ? await this.nudge(finding, text) : null,
+      message: decision === 'approve' ? text : finding.message,
+    })
   }
 
-  private async nudge(finding: Finding): Promise<boolean> {
+  async undo(viewer: Viewer, findingId: string): Promise<Finding> {
+    const { note, finding } = await this.findingOf(viewer, findingId)
+    if (finding.status !== 'dismissed')
+      throw new InsightsError('invalid_state', 'only a dismissed finding comes back')
+    return this.replace(note, {
+      ...finding,
+      status: 'proposed',
+      decidedBy: null,
+      decidedAt: null,
+      sent: null,
+    })
+  }
+
+  private async nudge(finding: Finding, text: string | null): Promise<boolean> {
     const { slack } = this.deps
-    const text = nudgeText(finding, `${this.deps.baseUrl}${this.pathOf(finding)}`)
     if (!slack || !finding.action || !text) return false
     const people = await this.deps.core.listPeople()
     const leader = people.find((person) => person.id === finding.action?.leader.id)

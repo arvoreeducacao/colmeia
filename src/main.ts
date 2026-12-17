@@ -302,7 +302,6 @@ const pulse = createPulseModule({
   baseUrl: config.baseUrl,
   timeZone: process.env.TIME_ZONE || undefined,
 })
-const insightsViewer = { personId: '00000000-0000-0000-0000-000000000000', roles: ['people_team'] } as const
 const insights = createInsightsModule({
   pool,
   core,
@@ -321,8 +320,8 @@ const insights = createInsightsModule({
       }))
     },
     lateContacts: () => conversations.service.lateContacts(),
-    async surveys() {
-      return (await pulse.service.list(insightsViewer)).map((survey) => ({
+    async surveys(viewer) {
+      return (await pulse.service.list(viewer)).map((survey) => ({
         id: survey.id,
         name: survey.name,
         status: survey.status,
@@ -331,8 +330,8 @@ const insights = createInsightsModule({
         answered: survey.counts.answered,
       }))
     },
-    async balances() {
-      const board = await time.timeOff.board(insightsViewer, { scope: 'company' })
+    async balances(viewer) {
+      const board = await time.timeOff.board(viewer, { scope: 'company' })
       return board.balancesDue.map((balance) => ({
         personId: balance.personId,
         deadline: balance.deadline,

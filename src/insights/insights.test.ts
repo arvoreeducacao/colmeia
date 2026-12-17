@@ -1,6 +1,9 @@
 import { randomUUID } from 'node:crypto'
+import { Hono } from 'hono'
 import { describe, expect, it, vi } from 'vitest'
+import type { AuthEnv } from '../auth/middleware.js'
 import type { Person, Team, Viewer } from '../core/types.js'
+import { createInsightsApi } from './api.js'
 import {
   computeIndicators,
   type FunnelOpening,
@@ -227,14 +230,15 @@ describe('insights service', () => {
     const sources: InsightSources = {
       funnel: async () => [opening(data.leader.id)],
       lateContacts: async () => [],
-      surveys: async () => [],
-      balances: async () => [],
+      surveys: vi.fn(async () => []),
+      balances: vi.fn(async () => []),
     }
     const now = () => new Date('2026-12-17T12:00:00.000Z')
     const record = vi.fn(async () => undefined)
     return {
       data,
       record,
+      sources,
       service: new InsightsService({
         core: {
           listPeople: async () => data.people,
@@ -292,5 +296,76 @@ describe('insights service', () => {
     const dismissed = await insights.decide(peopleTeam, stuck?.id as string, 'dismiss')
     expect(dismissed).toMatchObject({ status: 'dismissed', sent: null })
     expect(slack.direct).not.toHaveBeenCalled()
+  })
+
+  it('sends the message as the people team edited it', async () => {
+    const slack = {
+      userByEmail: vi.fn(async () => 'U1'),
+      direct: vi.fn(async () => ({ channel: 'D1', ts: '1' })),
+    }
+    const { service: insights, data } = service(slack)
+    const note = await insights.writeNote()
+    expect(note?.findings[0]?.message).toContain('https://colmeia.example.com/indicators')
+    const approved = await insights.decide(
+      peopleTeam,
+      `exits_up:${data.sales.id}`,
+      'approve',
+      ' Oi, vamos conversar? ',
+    )
+    expect(slack.direct.mock.calls[0]?.[1].text).toBe('Oi, vamos conversar?')
+    expect(approved.message).toBe('Oi, vamos conversar?')
+  })
+
+  it('brings a dismissed finding back and nothing else', async () => {
+    const { service: insights, data } = service(null)
+    await insights.writeNote()
+    const id = `exits_up:${data.sales.id}`
+    await expect(insights.undo(peopleTeam, id)).rejects.toMatchObject({ code: 'invalid_state' })
+    await insights.decide(peopleTeam, id, 'dismiss')
+    const back = await insights.undo(peopleTeam, id)
+    expect(back).toMatchObject({ status: 'proposed', decidedBy: null, decidedAt: null, sent: null })
+    expect(
+      (await insights.current(peopleTeam)).note?.findings.find((finding) => finding.id === id)?.status,
+    ).toBe('proposed')
+    await expect(insights.undo({ personId: randomUUID(), roles: ['employee'] }, id)).rejects.toMatchObject({
+      code: 'forbidden',
+    })
+  })
+
+  it('writes the weekly note without reading climate or vacations', async () => {
+    const { service: insights, sources } = service(null)
+    await insights.writeNote()
+    expect(sources.surveys).not.toHaveBeenCalled()
+    expect(sources.balances).not.toHaveBeenCalled()
+    await insights.current(peopleTeam)
+    expect(sources.surveys).toHaveBeenCalledWith(peopleTeam)
+    expect(sources.balances).toHaveBeenCalledWith(peopleTeam)
+  })
+
+  it('answers dismiss, undo and an edited approval over http', async () => {
+    const slack = {
+      userByEmail: vi.fn(async () => 'U1'),
+      direct: vi.fn(async () => ({ channel: 'D1', ts: '1' })),
+    }
+    const { service: insights, data } = service(slack)
+    await insights.writeNote()
+    const app = new Hono<AuthEnv>()
+    app.use('*', async (c, next) => {
+      c.set('viewer', peopleTeam)
+      await next()
+    })
+    app.route('/', createInsightsApi(insights))
+    const path = `/findings/${encodeURIComponent(`exits_up:${data.sales.id}`)}`
+    expect((await app.request(`${path}/undo`, { method: 'POST' })).status).toBe(409)
+    expect((await app.request(`${path}/dismiss`, { method: 'POST' })).status).toBe(200)
+    const undone = await app.request(`${path}/undo`, { method: 'POST' })
+    expect(await undone.json()).toMatchObject({ status: 'proposed' })
+    const approved = await app.request(`${path}/approve`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ message: 'Texto editado' }),
+    })
+    expect(await approved.json()).toMatchObject({ status: 'approved', sent: true, message: 'Texto editado' })
+    expect(slack.direct.mock.calls[0]?.[1].text).toBe('Texto editado')
   })
 })

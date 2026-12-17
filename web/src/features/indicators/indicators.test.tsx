@@ -4,9 +4,19 @@ import { insightsSchema } from '../../../../src/insights/model.js'
 import { fixtureSession } from '../../session/fixture-session.js'
 import { indicatorDecisions } from '../decide/decisions.js'
 import { present } from '../decide/view.js'
-import { readsIndicators } from './api.js'
+import { decideFinding, type Finding, readsIndicators } from './api.js'
 import { exampleDecision, exampleInsights } from './example.js'
-import { IndicatorsView, Kpis, Recruiting, WeeklyNote } from './indicators-page.js'
+import {
+  IndicatorsView,
+  initialRows,
+  Kpis,
+  pendingCount,
+  primaryId,
+  Recruiting,
+  sentLine,
+  Teams,
+  WeeklyNote,
+} from './indicators-page.js'
 import { changeText, conversion, findingTitle, findingWhy, pendingFindings } from './view.js'
 
 describe('people indicators', () => {
@@ -46,7 +56,11 @@ describe('people indicators', () => {
     expect(html).toContain('Nada sai para ninguém até você aprovar')
     expect(html).toContain('Aprovar e mandar')
     expect(html).toContain('A IA manda uma mensagem para Lívia Moraes no Slack.')
-    expect(html).toContain('A IA já cuida disso sozinha.')
+    expect(html).toContain('Ver mensagem')
+    expect(html).toContain('2 para aprovar')
+    expect(html).toContain('A IA já cobra cada liderança no Slack.')
+    expect(html).not.toContain('A IA já cuida disso sozinha.')
+    expect(html.match(/e-btn-primary/g)).toHaveLength(1)
     expect(renderToStaticMarkup(<WeeklyNote note={null} />)).toContain('A IA escreve a primeira leitura')
   })
 
@@ -82,5 +96,65 @@ describe('people indicators', () => {
 
   it('answers a decision in dev without a server', () => {
     expect(exampleDecision('exits_up:example-sales', 'dismiss').status).toBe('dismissed')
+  })
+
+  it('answers undo and an edited approval in dev', () => {
+    expect(exampleDecision('exits_up:example-sales', 'undo').status).toBe('proposed')
+    expect(exampleDecision('exits_up:example-sales', 'approve', 'Texto novo').message).toBe('Texto novo')
+  })
+
+  it('counts and marks only what still waits on Gente', () => {
+    const findings = insights.note?.findings ?? []
+    const rows = initialRows(findings)
+    expect(pendingCount(rows)).toBe(2)
+    expect(primaryId(rows)).toBe('exits_up:example-sales')
+    const sent = rows.map((row, index) =>
+      index === 0
+        ? {
+            ...row,
+            fresh: true,
+            finding: {
+              ...row.finding,
+              status: 'approved' as const,
+              sent: true,
+              decidedAt: '2026-12-17T13:12:00.000Z',
+            },
+          }
+        : row,
+    )
+    expect(pendingCount(sent)).toBe(1)
+    expect(primaryId(sent)).toBe('opening_stuck:example-opening:leader')
+    expect(sentLine(sent[0]?.finding as Finding)).toBe('Mandou para Lívia Moraes às 10:12')
+    const dismissed = initialRows(
+      findings.map((finding, index) =>
+        index === 0 ? { ...finding, status: 'dismissed' as const } : finding,
+      ),
+    )
+    expect(dismissed[0]?.phase).toBe('gone')
+    expect(pendingCount(dismissed)).toBe(1)
+  })
+
+  it('sends the edited text and calls undo on its own path', async () => {
+    const calls: { url: string; body: string }[] = []
+    const fetcher = (async (url: string, init: RequestInit) => {
+      calls.push({ url, body: String(init.body) })
+      return new Response(JSON.stringify(insights.note?.findings[0]), { status: 200 })
+    }) as unknown as typeof fetch
+    await decideFinding('exits_up:example-sales', 'approve', 'Oi', fetcher)
+    await decideFinding('exits_up:example-sales', 'undo', undefined, fetcher)
+    expect(calls[0]).toEqual({
+      url: '/api/insights/findings/exits_up%3Aexample-sales/approve',
+      body: '{"message":"Oi"}',
+    })
+    expect(calls[1]?.url).toBe('/api/insights/findings/exits_up%3Aexample-sales/undo')
+  })
+
+  it('keeps three columns on the phone and moves the rest under each row', () => {
+    const teams = renderToStaticMarkup(<Teams indicators={insights.indicators} />)
+    expect(teams).toContain('5 entraram · 1 saiu antes')
+    expect(teams.match(/in-wide/g)?.length).toBe(2 + 2 * insights.indicators.movement.teams.length)
+    const kpis = renderToStaticMarkup(<Kpis indicators={insights.indicators} />)
+    expect(kpis).toContain('14 · 9')
+    expect(kpis).toContain('entraram · saíram')
   })
 })
