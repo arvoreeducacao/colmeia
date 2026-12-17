@@ -161,13 +161,13 @@ export function sourcingActivity(
         `found:${dayKey(prospect.createdAt, offsetMinutes)}`,
         'sourcing_found',
         prospect.createdAt,
-        prospect.status === 'found' && prospect.hasEmail,
+        prospect.status === 'found',
       )
     }
-    if (prospect.contactedAt && prospect.thread) {
+    if (prospect.contactedAt) {
       bump(
-        `contacted:${dayKey(prospect.contactedAt, offsetMinutes)}`,
-        'sourcing_contacted',
+        `${prospect.thread ? 'contacted' : 'by_hand'}:${dayKey(prospect.contactedAt, offsetMinutes)}`,
+        prospect.thread ? 'sourcing_contacted' : 'sourcing_by_hand',
         prospect.contactedAt,
       )
     }
@@ -175,16 +175,22 @@ export function sourcingActivity(
   const grouped = [...groups.entries()].map(([key, group]) => ({
     id: decisionId(`activity:${openingId}:${key}`),
     applicationId: '',
-    type: group.type,
+    type: group.type === 'sourcing_by_hand' ? 'sourcing_contacted' : group.type,
     actorId: null,
     summary:
       group.type === 'sourcing_found'
         ? foundLine(group.count, group.waiting)
-        : plural(
-            group.count,
-            'Mandou o primeiro e-mail para 1 pessoa',
-            `Mandou o primeiro e-mail para ${group.count} pessoas`,
-          ),
+        : group.type === 'sourcing_by_hand'
+          ? plural(
+              group.count,
+              'A Gente abordou 1 pessoa pelo perfil, com a mensagem da IA',
+              `A Gente abordou ${group.count} pessoas pelo perfil, com a mensagem da IA`,
+            )
+          : plural(
+              group.count,
+              'Mandou o primeiro e-mail para 1 pessoa',
+              `Mandou o primeiro e-mail para ${group.count} pessoas`,
+            ),
     data: {},
     occurredAt: group.at,
   }))
@@ -391,6 +397,7 @@ export class RecruitingViews {
       prospects: [],
       preview: null,
     },
+    followUps: Prospect[] = [],
   ) {
     const decisions: {
       id: string
@@ -457,8 +464,9 @@ export class RecruitingViews {
       decisions.push({
         id: decisionId(`sourcing:${opening.id}`),
         title: plural(count, 'Abordar 1 pessoa que a IA achou', `Abordar ${count} pessoas que a IA achou`),
-        detail:
-          'Elas não se inscreveram. A IA escreveu um e-mail para cada uma, com onde achou o contato e o link para não receber mais. Sai do Gmail de quem abriu a vaga.',
+        detail: batch.prospects.some((prospect) => !prospect.hasEmail)
+          ? 'Elas não se inscreveram. A IA escreveu a mensagem de cada uma. Quem tem e-mail recebe do Gmail de quem abriu a vaga; quem não tem, você aborda pelo perfil com a mensagem pronta.'
+          : 'Elas não se inscreveram. A IA escreveu um e-mail para cada uma, com onde achou o contato e o link para não receber mais. Sai do Gmail de quem abriu a vaga.',
         people: batch.prospects.map((prospect) => ({ name: prospect.name })),
         preview: batch.preview
           ? {
@@ -475,6 +483,24 @@ export class RecruitingViews {
             label: 'Revisar e mandar',
             primary: true,
           },
+        ],
+      })
+    }
+    if (opening.status === 'open' && isPeopleTeam(viewer) && followUps.length > 0) {
+      const count = followUps.length
+      decisions.push({
+        id: decisionId(`follow-up:${opening.id}`),
+        title: plural(
+          count,
+          'Seguir com 1 pessoa abordada pelo perfil',
+          `Seguir com ${count} pessoas abordadas pelo perfil`,
+        ),
+        detail:
+          'A Gente abordou estas pessoas pelo perfil e ninguém se inscreveu em uma semana. Mande uma segunda mensagem curta pelo mesmo perfil ou encerre a abordagem.',
+        people: followUps.map((prospect) => ({ name: prospect.name })),
+        options: [
+          { id: 'followed', label: 'Mandei a segunda mensagem', primary: true },
+          { id: 'close', label: 'Encerrar', primary: false },
         ],
       })
     }
@@ -565,6 +591,7 @@ export class RecruitingViews {
         applications.filter((application) => awaitsScreening(opening, application)),
         applications.filter((application) => application.feedbackStatus === 'pending'),
         batch,
+        this.sourcing && isPeopleTeam(viewer) ? this.sourcing.followUpDue(prospects) : [],
       ),
       activity: [...sourcingActivity(opening.id, prospects, this.ctx.hours.utcOffsetMinutes), ...events]
         .sort((a, b) => b.occurredAt.localeCompare(a.occurredAt))
@@ -800,11 +827,11 @@ export class RecruitingViews {
   }
 
   private async batchOf(viewer: Viewer, opening: Opening, prospects: Prospect[]) {
-    const waiting = prospects.filter((prospect) => prospect.status === 'found' && prospect.hasEmail)
+    const waiting = prospects.filter((prospect) => prospect.status === 'found')
     if (!this.sourcing || waiting.length === 0 || !isPeopleTeam(viewer) || opening.status !== 'open') {
       return { prospects: [], preview: null }
     }
-    const first = waiting[0] as Prospect
+    const first = waiting.find((prospect) => prospect.hasEmail) ?? (waiting[0] as Prospect)
     const text = (await this.sourcing.previews([first], viewerReader(viewer, 'outreach_review'))).get(
       first.id,
     )
@@ -817,6 +844,13 @@ export class RecruitingViews {
 
   async decide(viewer: Viewer, id: string, optionId: string): Promise<void> {
     for (const opening of await this.ctx.visibleOpenings(viewer)) {
+      if (this.sourcing && decisionId(`follow-up:${opening.id}`) === id) {
+        if (optionId !== 'followed' && optionId !== 'close') {
+          throw new RecruitingError('invalid_input', 'unknown option')
+        }
+        await this.sourcing.followedUp(viewer, opening.id, optionId === 'close')
+        return
+      }
       if (this.sourcing && decisionId(`sourcing:${opening.id}`) === id) {
         if (optionId !== 'send') throw new RecruitingError('invalid_input', 'unknown option')
         const waiting = (await this.prospects?.list({ openingId: opening.id, statuses: ['found'] })) ?? []

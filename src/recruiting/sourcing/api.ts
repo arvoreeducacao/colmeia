@@ -16,7 +16,10 @@ const outreachSchema = z.object({
   opening: z.string().trim().min(1).max(2000),
 })
 
-export function prospectCard(prospect: Prospect, email?: { subject: string; opening: string; body: string }) {
+export function prospectCard(
+  prospect: Prospect,
+  email?: { subject: string; opening: string; body: string; manual: string },
+) {
   return {
     id: prospect.id,
     name: prospect.name,
@@ -68,6 +71,7 @@ export function createSourcingRoutes(deps: {
             subject: message.subject,
             opening: text.opening,
             body: message.body,
+            manual: message.manual,
           })
         }),
       ),

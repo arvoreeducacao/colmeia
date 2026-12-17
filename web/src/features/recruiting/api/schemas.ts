@@ -866,7 +866,12 @@ export const prospectSchema = z.object({
   contactedAt: z.iso.datetime().nullable(),
   repliedAt: z.iso.datetime().nullable(),
   email: z
-    .object({ subject: z.string().min(1), opening: z.string().min(1), body: z.string().min(1) })
+    .object({
+      subject: z.string().min(1),
+      opening: z.string().min(1),
+      body: z.string().min(1),
+      manual: z.string().default(''),
+    })
     .nullable(),
 })
 export type Prospect = z.infer<typeof prospectSchema>

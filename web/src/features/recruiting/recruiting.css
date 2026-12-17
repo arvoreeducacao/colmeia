@@ -5359,6 +5359,12 @@
   color: var(--muted);
 }
 
+.rc-outreach-manual {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .rc-outreach-row,
   .rc-outreach-draft {

@@ -890,10 +890,12 @@ const exampleFinds = [
     name: 'Caio Bezerra',
     city: 'Recife',
     headline: 'Representante comercial de material didático',
-    where: 'perfil público numa rede profissional',
-    url: 'https://example.org/perfil/caio-bezerra',
-    why: 'Vende material didático para escolas, mas não publicou e-mail.',
-    opening: null,
+    where: 'LinkedIn',
+    url: 'https://www.linkedin.com/in/example-caio-bezerra',
+    why: 'Vende material didático para escolas há três anos e fala com coordenação pedagógica.',
+    opening:
+      'Oi, Caio. Vi no seu perfil que você vende material didático para escolas. A Árvore procura uma pessoa SDR para conversar com redes de ensino, e sua rotina com escolas conta muito aqui.',
+    email: false,
   },
 ] as const
 
@@ -908,23 +910,26 @@ export function exampleProspects(title: string): Prospect[] {
       foundVia: 'web_search',
       foundWhere: find.where,
       why: find.why,
-      hasEmail: find.opening !== null,
+      hasEmail: !('email' in find),
       status: 'found',
       applicationId: null,
       contactedAt: null,
       repliedAt: null,
-      email: find.opening
-        ? {
-            subject: `Vaga de ${title.replace(/\s*\(.*\)$/, '')} na Árvore`,
-            opening: find.opening,
-            body: [
-              find.opening,
-              'Se fizer sentido, a inscrição leva uns 15 minutos: https://example.org/careers/sdr\nSe não for o momento, tudo bem, é só ignorar este e-mail.',
-              'Joana',
-              `Achei seu contato em ${find.where}. Para não receber mais mensagens nossas sobre vagas, abra o link no fim deste e-mail ou responda "sair".`,
-            ].join('\n\n'),
-          }
-        : null,
+      email: {
+        subject: `Vaga de ${title.replace(/\s*\(.*\)$/, '')} na Árvore`,
+        opening: find.opening,
+        body: [
+          find.opening,
+          'Se fizer sentido, a inscrição leva uns 15 minutos: https://example.org/careers/sdr\nSe não for o momento, tudo bem, é só ignorar este e-mail.',
+          'Joana',
+          `Achei seu contato em ${find.where}. Para não receber mais mensagens nossas sobre vagas, abra o link no fim deste e-mail ou responda "sair".`,
+        ].join('\n\n'),
+        manual: [
+          find.opening,
+          'Se fizer sentido, a inscrição leva uns 15 minutos: https://example.org/careers/sdr',
+          'Joana',
+        ].join('\n\n'),
+      },
     }),
   )
 }

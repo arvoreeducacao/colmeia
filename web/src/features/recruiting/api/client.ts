@@ -130,6 +130,7 @@ export type RecruitingClient = {
   discardProspect(prospectId: string): Promise<void>
   editOutreach(prospectId: string, draft: OutreachDraft): Promise<Prospect>
   approveProspects(openingId: string, prospectIds: string[]): Promise<number>
+  markContacted(prospectId: string): Promise<Prospect>
   getCompanyGuidance(): Promise<CompanyGuidance>
   setCompanyGuidance(body: string): Promise<CompanyGuidance>
   getOpeningGuidance(openingId: string): Promise<OpeningGuidance>
@@ -293,12 +294,12 @@ export function createHttpRecruitingClient(
     listProspects: async (openingId) =>
       (await read(`/openings/${id(openingId)}/prospects`, prospectsSchema)).prospects,
     searchProspects: async (openingId) =>
-      (await write(`/openings/${id(openingId)}/prospects/search`, prospectFoundSchema)).prospects.filter(
-        (prospect) => prospect.hasEmail,
-      ).length,
+      (await write(`/openings/${id(openingId)}/prospects/search`, prospectFoundSchema)).prospects.length,
     discardProspect: (prospectId) => send(`/prospects/${id(prospectId)}/discard`),
     editOutreach: async (prospectId, draft) =>
       (await write(`/prospects/${id(prospectId)}/outreach`, prospectUpdatedSchema, draft, 'PUT')).prospect,
+    markContacted: async (prospectId) =>
+      (await write(`/prospects/${id(prospectId)}/contacted`, prospectUpdatedSchema, {})).prospect,
     approveProspects: async (openingId, prospectIds) =>
       (await write(`/openings/${id(openingId)}/prospects/approve`, prospectsApprovedSchema, { prospectIds }))
         .approved,

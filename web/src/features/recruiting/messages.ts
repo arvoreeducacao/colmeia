@@ -234,7 +234,7 @@ export const messages = {
     },
     outreach: {
       detail:
-        'Elas não se inscreveram. Confira quem recebe e o texto. O e-mail sai do Gmail de quem abriu a vaga.',
+        'Elas não se inscreveram. Confira quem recebe e o texto. O e-mail sai do Gmail de quem abriu a vaga; quem está sem e-mail você aborda pelo perfil.',
       listLabel: 'Pessoas que a IA achou',
       sourceLabel: 'Abrir onde a IA achou {name} ({source})',
       remove: 'Tirar',
@@ -248,6 +248,22 @@ export const messages = {
       saved: 'Texto salvo. Sai assim para esta pessoa.',
       saveFailed: 'Não salvou. Tente de novo.',
       sendPrefix: 'Mandar para',
+      noEmail: 'sem e-mail',
+      message: 'Mensagem',
+      manualByLinkedIn: 'Escrita pela IA · para mandar pelo LinkedIn',
+      manualByProfile: 'Escrita pela IA · para mandar pelo perfil',
+      manualFixed: 'O resto é fixo: o link da inscrição e o nome de quem abriu a vaga.',
+      copyOpen: 'Copiar mensagem e abrir perfil',
+      copiedButton: 'Copiada',
+      copied: 'Mensagem copiada. Cole no perfil que abriu.',
+      copyFailed: 'Não copiou. Selecione o texto e copie.',
+      contactedLinkedIn: 'Abordei pelo LinkedIn',
+      contactedElsewhere: 'Já abordei',
+      contactedOnLinkedIn:
+        'Abordagem de {name} pelo LinkedIn anotada. Sem inscrição em uma semana, a IA lembra você.',
+      contactedOnProfile:
+        'Abordagem de {name} pelo perfil anotada. Sem inscrição em uma semana, a IA lembra você.',
+      contactFailed: 'Não marcou. Tente de novo.',
       title: {
         zero: 'Ninguém para abordar',
         one: 'Abordar 1 pessoa que a IA achou',

@@ -54,6 +54,7 @@ export type OutreachHandlers = {
   load: () => Promise<Prospect[]>
   edit: (prospectId: string, draft: OutreachDraft) => Promise<Prospect>
   discard: (prospectId: string) => void
+  contacted: (prospectId: string) => Promise<Prospect>
   send: (decision: Decision, prospectIds: string[]) => void
 }
 
@@ -263,6 +264,7 @@ function OutreachStep({
       busy={busy}
       onEdit={handlers.edit}
       onDiscard={handlers.discard}
+      onContacted={handlers.contacted}
       onSend={(ids) => handlers.send(decision, ids)}
       onBack={onBack}
     />
@@ -862,6 +864,7 @@ export function OpeningPage() {
       discard: (prospectId: string) => {
         client.discardProspect(prospectId).catch(() => {})
       },
+      contacted: (prospectId: string) => client.markContacted(prospectId),
     }),
     [client, openingId],
   )
