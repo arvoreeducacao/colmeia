@@ -147,11 +147,19 @@ describe('admission starters and time', () => {
     expect(clt?.steps.map((step) => step.action)).toEqual([
       'draft_record',
       null,
+      'request_accounts',
+      'request_equipment',
       'schedule_meetings',
+      'follow_medical_exam',
       'request_documents',
+      'prepare_health_plan',
+      'prepare_accountant_package',
+      'draft_signature',
+      'brief_leader',
       'send_welcome',
       'prepare_access',
       'complete_admission',
+      'request_kit',
     ])
     expect(
       clt?.steps.find((step) => step.key === 'documents')?.collects.find((d) => d.tier === 'health')?.key,

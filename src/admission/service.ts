@@ -176,6 +176,16 @@ export class AdmissionService {
           run: (ctx) => this.scheduleMeetings(ctx),
         },
         { key: 'send_welcome', name: 'Mandar as boas-vindas', run: (ctx) => this.sendWelcome(ctx) },
+        {
+          key: 'follow_medical_exam',
+          name: 'Acompanhar o exame admissional',
+          run: (ctx) => this.followMedicalExam(ctx),
+        },
+        {
+          key: 'draft_signature',
+          name: 'Montar a assinatura de e-mail',
+          run: (ctx) => this.draftSignature(ctx),
+        },
         { key: 'prepare_access', name: 'Acompanhar os acessos', run: (ctx) => this.followAccess(ctx) },
         { key: 'complete_admission', name: 'Concluir a admissão', run: (ctx) => this.complete(ctx) },
       ],
@@ -562,6 +572,10 @@ export class AdmissionService {
       return { output, note: documentsProgress(output, current.definition.collects) }
     })
     if (complete) await engine.wake(request.id, step.key)
+    if (document.tier === 'health' && state.status !== 'refused') {
+      const exam = byAction(await engine.stepsOf(request.id), 'follow_medical_exam')
+      if (exam?.status === 'waiting') await engine.wake(request.id, exam.key)
+    }
     return state
   }
 
@@ -708,9 +722,15 @@ export class AdmissionService {
     for (const meeting of ctx.step.definition.meetings) {
       if (booked.has(meeting.key)) continue
       const hostId =
-        meeting.with === 'leader' ? person.leaderId : (record?.approvedBy ?? ctx.request.requestedBy)
+        meeting.with === 'leader'
+          ? person.leaderId
+          : meeting.with === 'ceo'
+            ? ((await this.deps.core.chainAbove(person.id)).at(-1)?.id ?? null)
+            : (record?.approvedBy ?? ctx.request.requestedBy)
       if (!hostId) {
-        notes.push(`${meeting.title} ficou sem marcar: a pessoa não tem liderança no cadastro`)
+        notes.push(
+          `${meeting.title} ficou sem marcar: ${meeting.with === 'ceo' ? 'a pessoa não tem a presidência acima no organograma' : 'a pessoa não tem liderança no cadastro'}`,
+        )
         continue
       }
       try {
@@ -787,12 +807,66 @@ export class AdmissionService {
         `Oi, ${name}! Está tudo pronto para o seu primeiro dia, ${dayLabel(anchor, this.timeZone)}.`,
         firstDay?.body ?? null,
         lines.length ? `A sua primeira semana:\n${lines.join('\n')}` : null,
+        ctx.definition.steps.some((step) => step.action === 'prepare_health_plan')
+          ? 'Se quiser incluir dependentes no plano de saúde, responda esta mensagem dizendo quantos. O DP pede os dados depois.'
+          : null,
+        ctx.definition.steps.some((step) => step.action === 'draft_signature')
+          ? 'Responda esta mensagem com uma foto sua, de rosto e com fundo claro. Ela vai para a sua assinatura de e-mail e para o Slack.'
+          : null,
         'Se tiver qualquer dúvida, é só responder esta mensagem.',
       ]
         .filter(Boolean)
         .join('\n\n'),
     })
     return { status: 'done', note: `Boas-vindas mandada por ${channel === 'email' ? 'e-mail' : 'WhatsApp'}.` }
+  }
+
+  private async followMedicalExam(ctx: ActionContext): Promise<ActionResult> {
+    const steps = await this.deps.engine.stepsOf(ctx.request.id)
+    const documents = byAction(steps, 'request_documents')
+    const state = documents
+      ? parseOutput(documentsOutputSchema, documents.output)?.documents.medical_exam
+      : undefined
+    if (satisfied(state)) {
+      return {
+        status: 'done',
+        note: 'O ASO chegou pelo link de documentos. O DP confere o resultado e aprova.',
+      }
+    }
+    const by = ctx.request.anchorDate
+      ? ` até ${dayLabel(addDays(ctx.request.anchorDate, -3), this.timeZone)}`
+      : ''
+    return {
+      status: 'waiting',
+      note: `O DP marca o exame com a clínica${by}. A IA cobra o ASO da pessoa com os outros documentos. Dados a confirmar com DP.`,
+      wakeAt: new Date(ctx.now.getTime() + 24 * 60 * 60 * 1000),
+    }
+  }
+
+  private async draftSignature(ctx: ActionContext): Promise<ActionResult> {
+    if (!ctx.request.personId) {
+      return {
+        status: 'waiting',
+        note: 'A pessoa ainda não tem cadastro: monte a assinatura e conclua esta etapa.',
+      }
+    }
+    const person = await this.requirePerson(ctx.request)
+    const [positions, teams] = await Promise.all([this.deps.core.listPositions(), this.deps.core.listTeams()])
+    const position = positions.find((item) => item.id === person.positionId)?.title
+    const team = teams.find((item) => item.id === person.teamId)?.name
+    const signature = [
+      person.preferredName ?? person.name,
+      position,
+      team ? `Time ${team}` : null,
+      person.workEmail,
+    ]
+      .filter(Boolean)
+      .join('\n')
+    return {
+      status: 'done',
+      note: 'Assinatura pronta para Gente aprovar. A foto chega na resposta das boas-vindas.',
+      output: { signature },
+    }
   }
 
   private async followAccess(ctx: ActionContext): Promise<ActionResult> {

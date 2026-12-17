@@ -358,4 +358,55 @@ describe.skipIf(!testDatabaseUrl)('flow engine', () => {
       'Dismissed proposals:\n- Preparar a conversa já na sala Ninho.',
     )
   })
+  it('imports a request already in progress without running the agent or opening a card', async () => {
+    const listed = await call(people.peopleTeam, 'GET', '/templates')
+    const templateId = (listed.body.kinds as { kind: string; templates: { id: string; name: string }[] }[])
+      .find((entry) => entry.kind === 'offboarding')
+      ?.templates.find((t) => t.name === 'Sem justa causa')?.id
+    const cardsBefore = board.cards.length
+    const runsBefore = seen.length
+    const input = {
+      kind: 'offboarding',
+      templateId,
+      ref: 'slack-list:row-1',
+      title: 'Desligamento · Eva',
+      text: 'Importado da lista do Slack.',
+      anchorDate: '2027-01-20',
+      steps: [
+        { key: 'plan_talk', done: ['Roteiro'], open: [] },
+        { key: 'talk', done: [], open: ['Conversa'] },
+        { key: 'notice', done: [], open: ['Aviso ao time'] },
+      ],
+    }
+    expect((await call(people.manager, 'POST', '/requests/import', input)).status).toBe(403)
+    expect(
+      (
+        await call(people.peopleTeam, 'POST', '/requests/import', {
+          ...input,
+          steps: [{ key: 'x', done: ['a'], open: [] }],
+        })
+      ).status,
+    ).toBe(400)
+    const imported = await call(people.peopleTeam, 'POST', '/requests/import', input)
+    expect(imported.status).toBe(201)
+    expect(imported.body.request).toMatchObject({
+      status: 'running',
+      subjectRef: 'import:slack-list:row-1',
+      cardId: null,
+      plan: { skipped: [{ key: 'exit_survey' }] },
+    })
+    const steps = (imported.body.steps as { key: string; status: string; owner: string; note: string }[]).map(
+      (s) => [s.key, s.status, s.owner],
+    )
+    expect(steps).toEqual([
+      ['plan_talk', 'done', 'people_team'],
+      ['talk', 'waiting', 'leader'],
+      ['exit_survey', 'skipped', 'agent'],
+      ['notice', 'waiting', 'people_team'],
+    ])
+    expect(board.cards.length).toBe(cardsBefore)
+    expect(seen.length).toBe(runsBefore)
+    const again = await call(people.peopleTeam, 'POST', '/requests/import', input)
+    expect((again.body.request as { id: string }).id).toBe((imported.body.request as { id: string }).id)
+  })
 })

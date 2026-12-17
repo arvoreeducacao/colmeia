@@ -15,7 +15,7 @@ const step = (input: Partial<FlowStepDefinition> & Pick<FlowStepDefinition, 'key
 const document = (key: string, name: string, required: boolean, tier: 'personal' | 'health' = 'personal') =>
   ({ key, name, tier, required }) satisfies CollectedDocument
 
-const definition = (collects: CollectedDocument[]): FlowDefinition => ({
+const definition = (collects: CollectedDocument[], payroll: boolean): FlowDefinition => ({
   startsWith: 'application_hired',
   anchor: 'start_date',
   planApprover: null,
@@ -37,6 +37,24 @@ const definition = (collects: CollectedDocument[]): FlowDefinition => ({
       detail: 'Gente manda o contrato e marca quando a pessoa assinar',
       day: -10,
       owner: 'people_team',
+    }),
+    step({
+      key: 'accounts',
+      name: 'Pedido das contas ao TI',
+      detail: 'e-mail da Árvore, grupos de e-mail, Slack, app da Árvore e alias da Super',
+      day: -10,
+      action: 'request_accounts',
+      prepares: 'O pedido ao TI com cada conta, e o lembrete dois dias antes do início',
+      approval: 'people_team',
+    }),
+    step({
+      key: 'equipment',
+      name: 'Envio do equipamento',
+      detail: 'o computador e o que mais o cargo usa',
+      day: -7,
+      action: 'request_equipment',
+      prepares: 'O pedido de envio com a data, e o lembrete três dias antes do início',
+      approval: 'people_team',
     }),
     step({
       key: 'first_week',
@@ -62,6 +80,31 @@ const definition = (collects: CollectedDocument[]): FlowDefinition => ({
           with: 'people_team',
         },
         { key: 'leader', title: 'Café com a liderança', day: 0, time: '11:00', minutes: 30, with: 'leader' },
+        { key: 'ceo', title: 'Onboarding com o CEO', day: 1, time: '10:00', minutes: 60, with: 'ceo' },
+        {
+          key: 'videos',
+          title: 'Vídeos de onboarding',
+          day: 1,
+          time: '14:00',
+          minutes: 90,
+          with: 'people_team',
+        },
+        {
+          key: 'harassment',
+          title: 'Treinamento antiassédio',
+          day: 2,
+          time: '10:00',
+          minutes: 60,
+          with: 'people_team',
+        },
+        {
+          key: 'racial_literacy',
+          title: 'Letramento racial',
+          day: 3,
+          time: '10:00',
+          minutes: 90,
+          with: 'people_team',
+        },
         {
           key: 'week_one',
           title: 'Como foi a primeira semana',
@@ -72,6 +115,19 @@ const definition = (collects: CollectedDocument[]): FlowDefinition => ({
         },
       ],
     }),
+    ...(payroll
+      ? [
+          step({
+            key: 'medical_exam',
+            name: 'Exame admissional',
+            detail: 'O DP marca com a clínica; dados a confirmar com DP',
+            day: -5,
+            action: 'follow_medical_exam',
+            prepares: 'Acompanha o ASO no link de documentos até chegar, para o DP conferir',
+            approval: 'payroll',
+          }),
+        ]
+      : []),
     step({
       key: 'documents',
       name: 'Documentos',
@@ -80,6 +136,45 @@ const definition = (collects: CollectedDocument[]): FlowDefinition => ({
       prepares: 'Pede cada documento à pessoa, confere e guarda',
       approval: 'people_team',
       collects,
+    }),
+    ...(payroll
+      ? [
+          step({
+            key: 'health_plan',
+            name: 'Inclusão no plano de saúde',
+            detail: 'Dados a confirmar com DP',
+            day: -3,
+            action: 'prepare_health_plan',
+            prepares: 'A inclusão a partir do cadastro, para o DP mandar à operadora, e o lembrete',
+            approval: 'payroll',
+          }),
+          step({
+            key: 'accountant',
+            name: 'Pacote de admissão para o contador',
+            detail: 'Dados a confirmar com DP',
+            day: -3,
+            action: 'prepare_accountant_package',
+            prepares: 'O cadastro e a lista de documentos, para o DP aprovar e mandar ao contador',
+            approval: 'payroll',
+          }),
+        ]
+      : []),
+    step({
+      key: 'signature',
+      name: 'Assinatura de e-mail',
+      day: -5,
+      action: 'draft_signature',
+      prepares: 'A assinatura a partir do cadastro; a foto chega na resposta das boas-vindas',
+      approval: 'people_team',
+    }),
+    step({
+      key: 'leader_brief',
+      name: 'Aviso da chegada à liderança',
+      detail: 'mesa, acessos do time e a primeira tarefa da pessoa',
+      day: -3,
+      action: 'brief_leader',
+      prepares: 'A data, o cargo e a primeira semana, no Slack da liderança',
+      approval: 'people_team',
     }),
     step({
       key: 'welcome',
@@ -103,30 +198,45 @@ const definition = (collects: CollectedDocument[]): FlowDefinition => ({
       action: 'complete_admission',
       prepares: 'Marca a pessoa como em integração',
     }),
+    step({
+      key: 'kit',
+      name: 'Entrega do kit de onboarding',
+      detail: 'o kit de onboarding',
+      day: 4,
+      action: 'request_kit',
+      prepares: 'O pedido de entrega na primeira semana, e o lembrete no prazo',
+      approval: 'people_team',
+    }),
   ],
 })
 
 export const admissionStarters: { name: string; definition: FlowDefinition }[] = [
   {
     name: 'CLT',
-    definition: definition([
-      document('id_document', 'RG ou CNH', true),
-      document('cpf', 'CPF', false),
-      document('address_proof', 'Comprovante de endereço dos últimos 3 meses', true),
-      document('work_card', 'Carteira de trabalho digital', true),
-      document('pis', 'Número do PIS', false),
-      document('bank_account', 'Comprovante da conta bancária', true),
-      document('medical_exam', 'Exame admissional (ASO)', true, 'health'),
-    ]),
+    definition: definition(
+      [
+        document('id_document', 'RG ou CNH', true),
+        document('cpf', 'CPF', false),
+        document('address_proof', 'Comprovante de endereço dos últimos 3 meses', true),
+        document('work_card', 'Carteira de trabalho digital', true),
+        document('pis', 'Número do PIS', false),
+        document('bank_account', 'Comprovante da conta bancária', true),
+        document('medical_exam', 'Exame admissional (ASO)', true, 'health'),
+      ],
+      true,
+    ),
   },
   {
     name: 'PJ e estágio',
-    definition: definition([
-      document('id_document', 'RG ou CNH', true),
-      document('cpf', 'CPF', false),
-      document('address_proof', 'Comprovante de endereço dos últimos 3 meses', true),
-      document('company_document', 'Cartão CNPJ ou comprovante de matrícula', true),
-      document('bank_account', 'Comprovante da conta bancária', true),
-    ]),
+    definition: definition(
+      [
+        document('id_document', 'RG ou CNH', true),
+        document('cpf', 'CPF', false),
+        document('address_proof', 'Comprovante de endereço dos últimos 3 meses', true),
+        document('company_document', 'Cartão CNPJ ou comprovante de matrícula', true),
+        document('bank_account', 'Comprovante da conta bancária', true),
+      ],
+      false,
+    ),
   },
 ]

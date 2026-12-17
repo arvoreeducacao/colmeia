@@ -113,7 +113,7 @@ export type NewRequest = {
 export type PlannedStep = {
   definition: FlowStepDefinition
   assigneeId: string | null
-  status: 'pending' | 'skipped'
+  status: 'pending' | 'skipped' | 'done'
   dueDate: string | null
   runsOn: string | null
   note: string | null
@@ -135,7 +135,10 @@ export type RequestPatch = Partial<
 > & { closed?: boolean }
 
 export type StepPatch = Partial<
-  Pick<FlowStep, 'status' | 'note' | 'feedback' | 'output' | 'wakeAt' | 'assigneeId' | 'dueDate' | 'runsOn'>
+  Pick<
+    FlowStep,
+    'status' | 'note' | 'feedback' | 'output' | 'wakeAt' | 'assigneeId' | 'dueDate' | 'runsOn' | 'approval'
+  >
 > & { finished?: boolean }
 
 const requestColumns: Record<keyof Omit<RequestPatch, 'closed'>, string> = {
@@ -159,6 +162,7 @@ const stepColumns: Record<keyof Omit<StepPatch, 'finished'>, string> = {
   assigneeId: 'assignee_id',
   dueDate: 'due_date',
   runsOn: 'runs_on',
+  approval: 'approval',
 }
 
 const jsonColumns = new Set(['plan', 'output'])
@@ -328,7 +332,7 @@ async function insertStep(client: pg.PoolClient, requestId: string, position: nu
       step.dueDate,
       step.runsOn,
       step.note,
-      step.status === 'skipped' ? new Date() : null,
+      step.status === 'pending' ? null : new Date(),
     ],
   )
 }

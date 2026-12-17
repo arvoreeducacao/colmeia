@@ -9,7 +9,9 @@ import { CoreStore } from '../core/store.js'
 import type { Person, Role, Viewer } from '../core/types.js'
 import type { Pool } from '../db/pool.js'
 import { openTestDatabase, testDatabaseUrl } from '../db/test-database.js'
+import { createFakeRequestBoard } from '../flows/board.js'
 import { requestRef } from '../flows/engine.js'
+import { createHandoffActions } from '../flows/handoff.js'
 import { createFlowsModule, type FlowsModule } from '../flows/index.js'
 import { FlowSlack } from '../flows/slack.js'
 import { createFakeCalendar } from '../recruiting/ports.js'
@@ -78,6 +80,9 @@ describe.skipIf(!testDatabaseUrl)('offboarding flow', () => {
     return { status: response.status, body: await response.json().catch(() => null) }
   }
 
+  const board = createFakeRequestBoard()
+  const payrollDms: { userId: string; text: string }[] = []
+
   const stepsOf = async (id: string) =>
     Object.fromEntries((await flows.engine.stepsOf(id)).map((step) => [step.key, step]))
 
@@ -136,6 +141,27 @@ describe.skipIf(!testDatabaseUrl)('offboarding flow', () => {
       access: { personAccess: async () => ({ pending: [], granted }) },
       timeZone: 'America/Sao_Paulo',
     })
+    flows.engine.addActions(
+      'offboarding',
+      createHandoffActions(
+        {
+          core,
+          steps: (requestId) => flows.engine.stepsOf(requestId),
+          roles: sessions,
+          board,
+          itBoard: 'it',
+          direct: {
+            userByEmail: async (email) => `U-${email}`,
+            direct: async (userId, message) => {
+              payrollDms.push({ userId, text: message.text })
+              return { channel: `D-${userId}`, ts: `${payrollDms.length}.0` }
+            },
+          },
+          timeZone: 'America/Sao_Paulo',
+        },
+        'offboarding',
+      ),
+    )
     app = createApp({ config, core, sessions, flows, offboarding })
     expect(await flows.engine.seedStarters()).toBe(1)
   })
@@ -221,6 +247,10 @@ describe.skipIf(!testDatabaseUrl)('offboarding flow', () => {
     expect(steps.exit_interview).toMatchObject({ status: 'waiting' })
     expect(calendar.events).toHaveLength(0)
     expect(steps.end).toMatchObject({ status: 'pending', runsOn: '2027-01-29' })
+    expect(steps.revoke).toMatchObject({
+      status: 'waiting',
+      note: 'Espera conversa de desligamento para preparar o pedido.',
+    })
 
     expect(
       (await call(people.manager, 'POST', `/api/flows/requests/${id}/steps/conversation/complete`, {}))
@@ -238,6 +268,22 @@ describe.skipIf(!testDatabaseUrl)('offboarding flow', () => {
         attendeePersonIds: [people.peopleTeam, people.analyst],
       }),
     ])
+    for (const key of ['revoke', 'benefits']) expect(steps[key]?.status).toBe('awaiting_approval')
+    expect(board.cards).toHaveLength(0)
+    expect(payrollDms).toHaveLength(0)
+    const payrollViewer = viewer(people.peopleTeam, 'people_team')
+    await flows.engine.approveStep(payrollViewer, id, 'revoke')
+    await flows.engine.approveStep(payrollViewer, id, 'benefits')
+    expect(board.cards.map((card) => [card.board, card.title])).toEqual([
+      ['it', 'Fim dos acessos de Lara, último dia 29/1'],
+    ])
+    expect(board.cards[0]?.description).toContain(
+      'No fim do último dia: suspender e encaminhar o e-mail, transferir o Google Drive e desativar Slack, TeamGuide e Feedz.',
+    )
+    expect(payrollDms.map((dm) => dm.userId)).toEqual(['U-paula@example.com'])
+    expect(payrollDms[0]?.text).toContain('cancelar Woba e Gympass')
+    steps = await stepsOf(id)
+    expect(steps.revoke).toMatchObject({ status: 'waiting', approval: null })
     for (const key of ['documents', 'equipment']) {
       expect(steps[key]).toMatchObject({ status: 'waiting' })
       expect(
@@ -275,6 +321,16 @@ describe.skipIf(!testDatabaseUrl)('offboarding flow', () => {
     expect(
       (await call(people.payroll, 'POST', `/api/flows/requests/${id}/steps/severance/approve`)).status,
     ).toBe(200)
+    expect(await flows.engine.requestOf(id)).toMatchObject({ status: 'running' })
+    clock = new Date('2027-02-01T13:00:00Z')
+    await flows.engine.tick()
+    expect((await stepsOf(id)).benefits?.status).toBe('done')
+    expect(payrollDms.at(-1)?.text).toContain('Lembrete: os benefícios e o app da Árvore de Lara')
+    clock = new Date('2027-02-28T13:00:00Z')
+    await flows.engine.tick()
+    expect(board.cards[0]?.notes).toContain(
+      'Lembrete: hoje faz 30 dias da saída de Lara. Pode excluir o Gmail.',
+    )
     expect(await flows.engine.requestOf(id)).toMatchObject({ status: 'done' })
     expect(
       await core.readField(viewer(people.peopleTeam, 'people_team'), people.analyst, 'exit_type', 'test'),

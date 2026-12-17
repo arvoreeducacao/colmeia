@@ -55,6 +55,26 @@ export const offboardingStarter: FlowDefinition = {
       ],
     }),
     step({
+      key: 'revoke',
+      name: 'Pedido ao TI do fim dos acessos',
+      detail:
+        'suspender e encaminhar o e-mail, transferir o Google Drive e desativar Slack, TeamGuide e Feedz',
+      day: -3,
+      action: 'request_revoke',
+      prepares: 'O pedido ao TI com cada acesso, e o lembrete de excluir o Gmail 30 dias depois',
+      approval: 'people_team',
+    }),
+    step({
+      key: 'benefits',
+      name: 'Pedido ao DP do fim dos benefícios',
+      detail:
+        'cancelar Woba e Gympass e tirar a pessoa e os dependentes do app da Árvore, ou mover para a turma ex galhos',
+      day: -3,
+      action: 'request_benefits_end',
+      prepares: 'O pedido ao DP no Slack, e o lembrete três dias depois da saída',
+      approval: 'people_team',
+    }),
+    step({
       key: 'documents',
       name: 'Documentos do desligamento',
       detail: 'Carta de aviso, exame demissional e termo de rescisão',
