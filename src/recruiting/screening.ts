@@ -13,6 +13,7 @@ import { screeningCorrection, screeningPrompt, screeningSystem } from './prompts
 import {
   type Application,
   type ApplicationInput,
+  answersOf,
   type Opening,
   type ScreeningResult,
   screeningResultSchema,
@@ -44,6 +45,24 @@ export class ScreeningService {
     if (input.assessmentAnswer.length > opening.draft.assessment.maxChars) {
       throw new RecruitingError('invalid_input', 'the answer is longer than the limit')
     }
+    if (
+      input.resumePdf &&
+      !Buffer.from(input.resumePdf.slice(0, 8), 'base64').toString('latin1').startsWith('%PDF')
+    ) {
+      throw new RecruitingError('invalid_input', 'the resume is not a PDF')
+    }
+    const known = new Map(opening.applicationQuestions.map((question) => [question.id, question]))
+    const answers = input.answers.filter((answer) => known.has(answer.questionId))
+    const answered = new Set(answers.map((answer) => answer.questionId))
+    if (opening.applicationQuestions.some((question) => question.required && !answered.has(question.id))) {
+      throw new RecruitingError('invalid_input', 'a required question has no answer')
+    }
+    for (const answer of answers) {
+      const options = known.get(answer.questionId)?.options ?? []
+      if (options.length > 0 && !options.includes(answer.answer)) {
+        throw new RecruitingError('invalid_input', 'the answer is not one of the options')
+      }
+    }
     const candidate = await store.upsertCandidate({
       name: input.name,
       email: input.email,
@@ -56,6 +75,9 @@ export class ScreeningService {
       source: input.source,
       resumeText: input.resumeText,
       assessmentAnswer: input.assessmentAnswer,
+      resumeFile: input.resumePdf,
+      linkedinUrl: input.linkedinUrl,
+      answers: answers.length > 0 ? JSON.stringify(answers) : null,
       stage: (opening.stages[0] as Stage).key,
     })
     if (!application) throw new RecruitingError('duplicate', 'already applied to this opening')
@@ -100,13 +122,23 @@ export class ScreeningService {
     const content = await store.readApplicationContent(agentReader('screening'), application.id, [
       'resumeText',
       'assessmentAnswer',
+      'resumeFile',
+      'linkedinUrl',
+      'answers',
     ])
     if (!content) throw new RecruitingError('not_found', 'application not found')
+    const questions = new Map(opening.applicationQuestions.map((question) => [question.id, question.text]))
     const prompt = screeningPrompt({
       draft: opening.draft,
       minScore,
       city: candidate.city,
       resumeText: content.resumeText,
+      resumeAttached: content.resumeFile !== null,
+      linkedinUrl: content.linkedinUrl,
+      questions: answersOf(content.answers).flatMap((answer) => {
+        const question = questions.get(answer.questionId)
+        return question ? [{ question, answer: answer.answer }] : []
+      }),
       answer: content.assessmentAnswer,
       earlierDecisions,
       lessons: await this.ctx.lessons(opening, 'screening'),
@@ -128,6 +160,9 @@ export class ScreeningService {
           system: screeningSystem(),
           prompt: correction ? `${prompt}\n\n${correction}` : prompt,
           schema: screeningResultSchema,
+          files: content.resumeFile
+            ? [{ mediaType: 'application/pdf', data: content.resumeFile }]
+            : undefined,
           effort: 'medium',
         },
       })

@@ -6,12 +6,14 @@ import { ApiError } from '../../api/fetch-json.js'
 import {
   type ApplyStep,
   ApplyView,
+  clearAnswerError,
   clearError,
   type DetailErrors,
   type Details,
   emptyDetails,
   failureMessage,
   formatClock,
+  formatSize,
   toApplication,
   validateDetails,
 } from './apply-page.js'
@@ -31,7 +33,10 @@ const filled: Details = {
   email: 'pessoa@example.com',
   phone: '',
   city: 'Rio de Janeiro',
+  linkedin: '',
   resume: 'Dois anos em vendas por telefone',
+  resumeFile: null,
+  answers: {},
 }
 
 const render = (
@@ -78,9 +83,40 @@ describe('apply helpers', () => {
       email: 'pessoa@example.com',
       phone: null,
       city: null,
+      linkedinUrl: null,
       resumeText: 'Dois anos em vendas por telefone',
+      resumePdf: null,
+      answers: [],
       assessmentAnswer: 'Minha resposta',
     })
+  })
+
+  it('takes a PDF in place of the pasted resume, and a LinkedIn address only from linkedin.com', () => {
+    const pdf = { ...filled, resume: '', resumeFile: { name: 'cv.pdf', size: 2048, data: 'JVBERi0=' } }
+    expect(validateDetails(pdf)).toEqual({})
+    expect(validateDetails({ ...filled, linkedin: 'linkedin.com/in/pessoa' })).toEqual({})
+    expect(validateDetails({ ...filled, linkedin: 'https://exemplo.com/pessoa' }).linkedin).toContain(
+      'linkedin.com/in/seu-nome',
+    )
+    expect(toApplication({ ...pdf, linkedin: ' linkedin.com/in/pessoa ' }, 'Ok')).toMatchObject({
+      resumeText: '',
+      resumePdf: 'JVBERi0=',
+      linkedinUrl: 'linkedin.com/in/pessoa',
+    })
+    expect(formatSize(2048)).toBe('2 KB')
+    expect(formatSize(3.4 * 1024 * 1024)).toBe('3,4 MB')
+  })
+
+  it('asks the required questions of the opening and sends only the answered ones', () => {
+    const questions = assessment.questions
+    const errors = validateDetails(filled, questions)
+    expect(errors).toEqual({ answers: { 'school-sales': 'Responda esta pergunta.' } })
+    expect(clearAnswerError(errors, 'school-sales')).toEqual({})
+    const answered = { ...filled, answers: { 'school-sales': 'Sim', start: '  ' } }
+    expect(validateDetails(answered, questions)).toEqual({})
+    expect(toApplication(answered, 'Ok', questions).answers).toEqual([
+      { questionId: 'school-sales', answer: 'Sim' },
+    ])
   })
 
   it('drops the error of a field once the candidate edits it', () => {
@@ -117,6 +153,22 @@ describe('apply page', () => {
     expect(html).toContain('com o time de Gente da Colmeia Exemplo para esta seleção')
     expect(html).toContain('Continuar para a prova')
     expect(html).toContain('href="/careers/sdr-junior"')
+  })
+
+  it('offers the PDF upload, LinkedIn and the questions of the opening', () => {
+    const html = render()
+    expect(html).toContain('LinkedIn (opcional)')
+    expect(html).toContain('Escolher PDF')
+    expect(html).toContain('PDF de até 5 MB. A IA lê o arquivo na triagem.')
+    expect(html).toContain('accept=".pdf,application/pdf"')
+    expect(html).toContain('Perguntas da vaga')
+    expect(html).toContain('Você já vendeu para escolas?')
+    expect(html).toContain('Quando você poderia começar? (opcional)')
+    const withFile = render({
+      details: { ...filled, resumeFile: { name: 'curriculo.pdf', size: 2048, data: 'JVBERi0=' } },
+    })
+    expect(withFile).toContain('curriculo.pdf')
+    expect(withFile).not.toContain('Escolher PDF')
   })
 
   it('marks fields with errors and ties the message to the field', () => {

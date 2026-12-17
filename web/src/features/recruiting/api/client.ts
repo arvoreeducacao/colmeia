@@ -50,6 +50,7 @@ import {
   type OpeningDraft,
   type OpeningGuidance,
   type OpeningRequest,
+  type ApplicationQuestion,
   type OpeningSetup,
   type OpeningStatus,
   type OpeningsList,
@@ -125,6 +126,7 @@ export type RecruitingClient = {
   publishOpeningSetup(openingId: string): Promise<OpeningSetup>
   setFeedbackChannel(openingId: string, channel: FeedbackChannel): Promise<OpeningSetup>
   setListing(openingId: string, listed: boolean): Promise<OpeningSetup>
+  setQuestions(openingId: string, questions: ApplicationQuestion[]): Promise<OpeningSetup>
   listProspects(openingId: string): Promise<Prospect[]>
   searchProspects(openingId: string): Promise<number>
   discardProspect(prospectId: string): Promise<void>
@@ -291,6 +293,8 @@ export function createHttpRecruitingClient(
       write(`${setupPath(openingId)}/feedback-channel`, openingSetupSchema, { channel }, 'PUT'),
     setListing: (openingId, listed) =>
       write(`${setupPath(openingId)}/listing`, openingSetupSchema, { listed }, 'PUT'),
+    setQuestions: (openingId, questions) =>
+      write(`${setupPath(openingId)}/questions`, openingSetupSchema, { questions }, 'PUT'),
     listProspects: async (openingId) =>
       (await read(`/openings/${id(openingId)}/prospects`, prospectsSchema)).prospects,
     searchProspects: async (openingId) =>

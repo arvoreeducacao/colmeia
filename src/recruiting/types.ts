@@ -75,6 +75,19 @@ export const feedbackChannels = ['email', 'whatsapp_and_email', 'whatsapp_or_ema
 export const feedbackChannelSchema = z.enum(feedbackChannels)
 export type FeedbackChannel = z.infer<typeof feedbackChannelSchema>
 
+export const applicationQuestionSchema = z.object({
+  id: z.string().trim().min(1).max(40),
+  text: z.string().trim().min(1).max(300),
+  options: z.array(z.string().trim().min(1).max(120)).max(8).default([]),
+  required: z.boolean().default(false),
+})
+export type ApplicationQuestion = z.infer<typeof applicationQuestionSchema>
+
+export const applicationQuestionsSchema = z
+  .array(applicationQuestionSchema)
+  .max(10)
+  .refine((questions) => new Set(questions.map((q) => q.id)).size === questions.length)
+
 export const openingSchema = z.object({
   id: z.uuid(),
   slug: z.string().nullable(),
@@ -95,6 +108,7 @@ export const openingSchema = z.object({
   headcount: z.number().int(),
   feedbackChannel: feedbackChannelSchema,
   listed: z.boolean(),
+  applicationQuestions: z.array(applicationQuestionSchema),
   publishedAt: z.string().nullable(),
   closedAt: z.string().nullable(),
   createdAt: z.string(),
@@ -158,7 +172,25 @@ export type Application = {
   updatedAt: string
 }
 
-export type ApplicationContent = { resumeText: string; assessmentAnswer: string }
+export type ApplicationContent = {
+  resumeText: string
+  assessmentAnswer: string
+  resumeFile: string | null
+  linkedinUrl: string | null
+  answers: string | null
+}
+
+export const applicationAnswerSchema = z.object({
+  questionId: z.string().min(1).max(40),
+  answer: z.string().trim().min(1).max(2000),
+})
+export type ApplicationAnswer = z.infer<typeof applicationAnswerSchema>
+
+export const answersOf = (raw: string | null): ApplicationAnswer[] => {
+  if (!raw) return []
+  const parsed = z.array(applicationAnswerSchema).safeParse(JSON.parse(raw))
+  return parsed.success ? parsed.data : []
+}
 
 export type ApplicationEvent = {
   id: string
@@ -200,15 +232,35 @@ export type PastDescription = {
   source: string
 }
 
-export const applicationInputSchema = z.object({
-  name: z.string().trim().min(1).max(200),
-  email: z.email().max(320),
-  phone: z.string().trim().min(8).max(30).nullable().default(null),
-  city: z.string().trim().min(1).max(120).nullable().default(null),
-  source: z.string().trim().min(1).max(60).default('careers_page'),
-  resumeText: z.string().trim().min(1).max(20000),
-  assessmentAnswer: z.string().trim().min(1),
-})
+export const RESUME_PDF_BYTES = 5 * 1024 * 1024
+const RESUME_PDF_BASE64_CHARS = Math.ceil(RESUME_PDF_BYTES / 3) * 4
+
+export const linkedinUrlSchema = z
+  .string()
+  .trim()
+  .max(300)
+  .transform((value) => (/^https?:\/\//i.test(value) ? value : `https://${value}`))
+  .pipe(
+    z.url({ protocol: /^https?$/, hostname: /^([a-z0-9-]+\.)*linkedin\.com$/i }).transform((value) => {
+      const url = new URL(value)
+      return `https://${url.hostname.toLowerCase()}${url.pathname.replace(/\/+$/, '')}`
+    }),
+  )
+
+export const applicationInputSchema = z
+  .object({
+    name: z.string().trim().min(1).max(200),
+    email: z.email().max(320),
+    phone: z.string().trim().min(8).max(30).nullable().default(null),
+    city: z.string().trim().min(1).max(120).nullable().default(null),
+    source: z.string().trim().min(1).max(60).default('careers_page'),
+    resumeText: z.string().trim().max(20000).default(''),
+    resumePdf: z.base64().min(1).max(RESUME_PDF_BASE64_CHARS).nullable().default(null),
+    linkedinUrl: linkedinUrlSchema.nullable().default(null),
+    answers: z.array(applicationAnswerSchema).max(10).default([]),
+    assessmentAnswer: z.string().trim().min(1),
+  })
+  .refine((input) => input.resumeText.length > 0 || input.resumePdf !== null, { path: ['resumeText'] })
 export type ApplicationInput = z.infer<typeof applicationInputSchema>
 
 export const trialStatuses = ['invited', 'done', 'failed', 'expired'] as const

@@ -22,6 +22,9 @@ import type { RecruitingStore, StageCount } from './store.js'
 import {
   type Application,
   applicationInputSchema,
+  applicationQuestionsSchema,
+  answersOf,
+  RESUME_PDF_BYTES,
   feedbackChannelSchema,
   intakeAnswerSchema,
   type Opening,
@@ -335,6 +338,11 @@ export function createRecruitingApi({
     return c.json(await setup.setFeedbackChannel(viewerOf(c), c.req.param('id'), channel))
   })
 
+  api.put('/openings/:id/setup/questions', async (c) => {
+    const { questions } = z.object({ questions: applicationQuestionsSchema }).parse(await c.req.json())
+    return c.json(await setup.setQuestions(viewerOf(c), c.req.param('id'), questions))
+  })
+
   api.put('/openings/:id/setup/listing', async (c) => {
     const { listed } = listingInputSchema.parse(await c.req.json())
     return c.json(await setup.setListed(viewerOf(c), c.req.param('id'), listed))
@@ -473,7 +481,12 @@ export function createRecruitingApi({
       store.listEvents(application.id),
       store.listMessages(reader, application.id),
       store.listInterviews(application.id),
-      store.readApplicationContent(reader, application.id, ['resumeText', 'assessmentAnswer']),
+      store.readApplicationContent(reader, application.id, [
+        'resumeText',
+        'assessmentAnswer',
+        'linkedinUrl',
+        'answers',
+      ]),
       store.readCandidateContact(reader, candidate.id, 'email'),
       store.readCandidateContact(reader, candidate.id, 'phone'),
       store.listTrials(application.id),
@@ -482,7 +495,14 @@ export function createRecruitingApi({
     return c.json({
       application: {
         ...applicationCard({ ...application, candidate }),
-        resumeText: content?.resumeText ?? null,
+        resumeText: content?.resumeText || null,
+        linkedinUrl: content?.linkedinUrl ?? null,
+        answers: answersOf(content?.answers ?? null).map((answer) => ({
+          question:
+            opening.applicationQuestions.find((question) => question.id === answer.questionId)?.text ??
+            answer.questionId,
+          answer: answer.answer,
+        })),
         assessmentAnswer: content?.assessmentAnswer ?? null,
         screening: application.screening,
         feedback: application.feedback,
@@ -497,6 +517,19 @@ export function createRecruitingApi({
       messages,
       interviews,
       trials,
+    })
+  })
+
+  api.get('/applications/:id/resume', async (c) => {
+    const { application } = await services.context.requireApplication(viewerOf(c), c.req.param('id'))
+    const reader = viewerReader(viewerOf(c), 'application_resume')
+    const content = await store.readApplicationContent(reader, application.id, ['resumeFile'])
+    if (!content?.resumeFile) return c.json({ error: 'not_found' }, 404)
+    return c.body(Buffer.from(content.resumeFile, 'base64'), 200, {
+      'content-type': 'application/pdf',
+      'content-disposition': 'inline; filename="curriculo.pdf"',
+      'cache-control': 'private, no-store',
+      'x-content-type-options': 'nosniff',
     })
   })
 
@@ -607,6 +640,8 @@ export function createRecruitingApi({
   return api
 }
 
+export const APPLICATION_BODY_BYTES = RESUME_PDF_BYTES * 2
+
 export function createPublicRecruitingApi({
   services,
   store,
@@ -617,7 +652,16 @@ export function createPublicRecruitingApi({
   onApplied?: (applicationId: string) => void
 }): Hono {
   const api = new Hono()
-  api.use('*', bodyLimit({ maxSize: 64 * 1024 }))
+  const smallBody = bodyLimit({ maxSize: 64 * 1024 })
+  const applicationBody = bodyLimit({
+    maxSize: APPLICATION_BODY_BYTES,
+    onError: (c) => c.json({ error: 'too_large' }, 413),
+  })
+  api.use('*', (c, next) =>
+    c.req.method === 'POST' && c.req.path.endsWith('/applications')
+      ? applicationBody(c, next)
+      : smallBody(c, next),
+  )
   api.onError((error, c) => {
     const handled = handleError(error)
     return c.json(handled.body, handled.status)
@@ -632,6 +676,7 @@ export function createPublicRecruitingApi({
       case: assessment.case,
       maxChars: assessment.maxChars,
       timeLimitMinutes: assessment.timeLimitMinutes,
+      questions: opening.applicationQuestions,
     })
   })
 

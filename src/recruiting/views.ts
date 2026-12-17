@@ -13,7 +13,14 @@ import type { SourcingService } from './sourcing/service.js'
 import type { ProspectStore } from './sourcing/store.js'
 import type { Prospect } from './sourcing/types.js'
 import type { RecruitingStore, StageCount } from './store.js'
-import type { Application, ApplicationEvent, Opening, OpeningStatus, TrialStatus } from './types.js'
+import {
+  type Application,
+  type ApplicationEvent,
+  answersOf,
+  type Opening,
+  type OpeningStatus,
+  type TrialStatus,
+} from './types.js'
 
 export const viewStatuses = ['open', 'draft', 'closed'] as const
 export type ViewStatus = (typeof viewStatuses)[number]
@@ -656,6 +663,7 @@ export class RecruitingViews {
       draftChanges: null,
       feedbackChannel: opening.feedbackChannel,
       listed: opening.listed,
+      questions: opening.applicationQuestions,
       stages: opening.stages.map((stage) => {
         const rule = this.passRuleOf(stage, manager, partner)
         return {
@@ -695,14 +703,16 @@ export class RecruitingViews {
   async application(viewer: Viewer, id: string) {
     const { application, opening, candidate } = await this.ctx.requireApplication(viewer, id)
     const reader = viewerReader(viewer, 'application_page')
-    const [{ partner }, subject, messages, interviews, content, trials] = await Promise.all([
+    const [{ partner }, subject, messages, interviews, content, trials, hasResumeFile] = await Promise.all([
       this.cast(opening),
       this.ctx.subjectOf(opening, viewer),
       this.store.listMessages(reader, id),
       this.store.listInterviews(id),
-      this.store.readApplicationContent(reader, id, ['assessmentAnswer']),
+      this.store.readApplicationContent(reader, id, ['assessmentAnswer', 'linkedinUrl', 'answers']),
       this.store.listTrials(id),
+      this.store.hasResumeFile(id),
     ])
+    const questionText = new Map(opening.applicationQuestions.map((question) => [question.id, question.text]))
     const writers = await this.people(messages.map((message) => message.sentBy))
     const trialOf = (stage: string) => trials.find((trial) => trial.stage === stage)
     const scheduled = interviews.filter((interview) => interview.status === 'scheduled')
@@ -758,6 +768,14 @@ export class RecruitingViews {
       id: application.id,
       opening: { id: opening.id, title: opening.title },
       candidate: { name: candidate.name, headline: null, city: candidate.city },
+      form: {
+        linkedinUrl: content?.linkedinUrl ?? null,
+        resumeUrl: hasResumeFile ? `/api/recruiting/applications/${application.id}/resume` : null,
+        answers: answersOf(content?.answers ?? null).map((answer) => ({
+          question: questionText.get(answer.questionId) ?? answer.questionId,
+          answer: answer.answer,
+        })),
+      },
       steps,
       brief: screening
         ? {

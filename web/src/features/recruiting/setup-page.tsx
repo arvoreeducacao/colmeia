@@ -23,12 +23,15 @@ import { interpolate, plural } from '../../i18n/format.js'
 import { useSession } from '../../session/session-context.js'
 import { pageTitle } from '../../shell/page-header.js'
 import { Button, ButtonLink } from '../../ui/button.js'
+import { Checkbox } from '../../ui/checkbox.js'
 import { ChoiceGroup } from '../../ui/choice-group.js'
 import { EmptyState } from '../../ui/empty-state.js'
+import { Input } from '../../ui/input.js'
 import { RadioGroup } from '../../ui/radio-group.js'
 import { Select } from '../../ui/select.js'
 import { setupTestSample } from './api/client.js'
 import {
+  type ApplicationQuestion,
   type FeedbackChannel,
   feedbackChannels,
   type NewTrial,
@@ -421,6 +424,125 @@ function FeedbackChannelChoice({
   )
 }
 
+export type QuestionDraft = { id: string; text: string; options: string; required: boolean }
+
+export const maxQuestions = 10
+
+export function toQuestionDrafts(questions: readonly ApplicationQuestion[]): QuestionDraft[] {
+  return questions.map((question) => ({ ...question, options: question.options.join(', ') }))
+}
+
+export function fromQuestionDrafts(drafts: readonly QuestionDraft[]): ApplicationQuestion[] {
+  return drafts.flatMap((draft) => {
+    const textValue = draft.text.trim()
+    if (!textValue) return []
+    const options = [
+      ...new Set(
+        draft.options
+          .split(',')
+          .map((option) => option.trim())
+          .filter(Boolean),
+      ),
+    ]
+    return [{ id: draft.id, text: textValue, options, required: draft.required }]
+  })
+}
+
+const newQuestionId = () => `q-${Math.random().toString(36).slice(2, 10)}`
+
+function QuestionsEditor({
+  questions,
+  busy,
+  onSave,
+}: {
+  questions: readonly ApplicationQuestion[]
+  busy: boolean
+  onSave: (questions: ApplicationQuestion[]) => void
+}) {
+  const titleId = useId()
+  const [drafts, setDrafts] = useState(() => toQuestionDrafts(questions))
+  useEffect(() => setDrafts(toQuestionDrafts(questions)), [questions])
+  const next = fromQuestionDrafts(drafts)
+  const changed = JSON.stringify(next) !== JSON.stringify(questions)
+  const change = (index: number, patch: Partial<QuestionDraft>) =>
+    setDrafts((prev) => prev.map((draft, at) => (at === index ? { ...draft, ...patch } : draft)))
+  return (
+    <section className="rc-setup-section" aria-labelledby={titleId}>
+      <header className="rc-setup-head">
+        <h2 id={titleId}>{text.questions.title}</h2>
+        <p className="rc-setup-sub">{text.questions.sub}</p>
+      </header>
+      {drafts.length === 0 ? <p className="rc-setup-sub">{text.questions.empty}</p> : null}
+      {drafts.length > 0 ? (
+        <ol className="rc-form-questions">
+          {drafts.map((draft, index) => (
+            <li key={draft.id} className="rc-form-question">
+              <label className="rc-form-question-label" htmlFor={`${titleId}-${draft.id}-text`}>
+                {interpolate(text.questions.question, { n: index + 1 })}
+              </label>
+              <Input
+                id={`${titleId}-${draft.id}-text`}
+                maxLength={300}
+                value={draft.text}
+                disabled={busy}
+                onChange={(event) => change(index, { text: event.target.value })}
+              />
+              <label className="rc-form-question-label" htmlFor={`${titleId}-${draft.id}-options`}>
+                {text.questions.options}
+              </label>
+              <Input
+                id={`${titleId}-${draft.id}-options`}
+                aria-describedby={`${titleId}-${draft.id}-hint`}
+                value={draft.options}
+                disabled={busy}
+                onChange={(event) => change(index, { options: event.target.value })}
+              />
+              <p id={`${titleId}-${draft.id}-hint`} className="rc-setup-sub">
+                {text.questions.optionsHint}
+              </p>
+              <div className="rc-form-question-foot">
+                <Checkbox
+                  checked={draft.required}
+                  disabled={busy}
+                  onChange={(required) => change(index, { required })}
+                >
+                  {text.questions.required}
+                </Checkbox>
+                <Button
+                  variant="quiet"
+                  disabled={busy}
+                  onClick={() => setDrafts((prev) => prev.filter((_, at) => at !== index))}
+                >
+                  {text.questions.remove}
+                </Button>
+              </div>
+            </li>
+          ))}
+        </ol>
+      ) : null}
+      <div className="rc-form-questions-actions">
+        <Button
+          disabled={busy || drafts.length >= maxQuestions}
+          title={
+            drafts.length >= maxQuestions
+              ? interpolate(text.questions.limit, { max: maxQuestions })
+              : undefined
+          }
+          onClick={() =>
+            setDrafts((prev) => [...prev, { id: newQuestionId(), text: '', options: '', required: false }])
+          }
+        >
+          <Plus aria-hidden="true" />
+          {text.questions.add}
+        </Button>
+        <Button variant="primary" disabled={busy || !changed} onClick={() => onSave(next)}>
+          {text.questions.save}
+        </Button>
+      </div>
+    </section>
+  )
+}
+
 function ListingChoice({
   listed,
   busy,
@@ -554,7 +676,14 @@ function Changes({ changes }: { changes: OpeningSetup['changes'] }) {
 }
 
 export type SetupOutcome =
-  'published' | 'tested' | 'trialAdded' | 'trialRemoved' | 'feedbackChannel' | 'listed' | 'unlisted'
+  | 'published'
+  | 'tested'
+  | 'trialAdded'
+  | 'trialRemoved'
+  | 'feedbackChannel'
+  | 'questions'
+  | 'listed'
+  | 'unlisted'
 
 export function SetupView({
   setup,
@@ -572,6 +701,7 @@ export function SetupView({
   onRemoveTrial = () => {},
   onFeedbackChannel = () => {},
   onListing,
+  onQuestions,
 }: {
   setup: OpeningSetup
   busy?: boolean
@@ -588,6 +718,7 @@ export function SetupView({
   onRemoveTrial?: (kind: TrialKind) => void
   onFeedbackChannel?: (channel: FeedbackChannel) => void
   onListing?: (listed: boolean) => void
+  onQuestions?: (questions: ApplicationQuestion[]) => void
 }) {
   const [confirming, setConfirming] = useState(initialConfirming)
   const [adding, setAdding] = useState(initialAdding)
@@ -668,6 +799,9 @@ export function SetupView({
           />
           <Approvals approvals={setup.approvals} />
           <FeedbackChannelChoice channel={setup.feedbackChannel} busy={busy} onChange={onFeedbackChannel} />
+          {onQuestions ? (
+            <QuestionsEditor questions={setup.questions} busy={busy} onSave={onQuestions} />
+          ) : null}
           {onListing ? <ListingChoice listed={setup.listed} busy={busy} onChange={onListing} /> : null}
           {guidance}
         </div>
@@ -801,6 +935,8 @@ export function SetupPage() {
     return <LoadError onRetry={reload} />
   }
 
+  const peopleTeam = session.roles.some((role) => role === 'people_team' || role === 'admin')
+
   const run = (
     send: () => Promise<OpeningSetup>,
     done: SetupOutcome | null,
@@ -845,8 +981,13 @@ export function SetupPage() {
         run(() => client.setFeedbackChannel(openingId, channel), 'feedbackChannel')
       }
       onListing={
-        session.roles.some((role) => role === 'people_team' || role === 'admin')
+        peopleTeam
           ? (listed) => run(() => client.setListing(openingId, listed), listed ? 'listed' : 'unlisted')
+          : undefined
+      }
+      onQuestions={
+        peopleTeam
+          ? (questions) => run(() => client.setQuestions(openingId, questions), 'questions')
           : undefined
       }
     />

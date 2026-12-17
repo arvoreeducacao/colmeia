@@ -6,6 +6,8 @@ import {
   Circle,
   Code,
   Exam,
+  FilePdf,
+  LinkedinLogo,
   MagnifyingGlass,
   PhoneCall,
   UsersThree,
@@ -203,6 +205,50 @@ function Brief({ brief }: { brief: NonNullable<Application['brief']> }) {
             ))}
           </ol>
         </>
+      ) : null}
+    </section>
+  )
+}
+
+export function sameOriginPath(url: string | null): string | null {
+  return url?.startsWith('/') && !url.startsWith('//') ? url : null
+}
+
+function ApplicationForm({ form }: { form: Application['form'] }) {
+  const titleId = useId()
+  const linkedin = httpsOnly(form.linkedinUrl)
+  const resume = sameOriginPath(form.resumeUrl)
+  if (!linkedin && !resume && form.answers.length === 0) return null
+  return (
+    <section className="rc-brief" aria-labelledby={titleId}>
+      <h2 id={titleId} className="rc-brief-label">
+        {text.form.title}
+      </h2>
+      {linkedin || resume ? (
+        <div className="rc-form-links">
+          {resume ? (
+            <a className="e-btn e-btn-default" href={resume} target="_blank" rel="noopener">
+              <FilePdf aria-hidden="true" />
+              {text.form.resume}
+            </a>
+          ) : null}
+          {linkedin ? (
+            <a className="e-btn e-btn-default" href={linkedin} target="_blank" rel="noopener noreferrer">
+              <LinkedinLogo aria-hidden="true" />
+              {text.form.linkedin}
+            </a>
+          ) : null}
+        </div>
+      ) : null}
+      {form.answers.length > 0 ? (
+        <dl className="rc-form-answers">
+          {form.answers.map((item) => (
+            <div key={item.question} className="rc-form-answer">
+              <dt>{item.question}</dt>
+              <dd>{item.answer}</dd>
+            </div>
+          ))}
+        </dl>
       ) : null}
     </section>
   )
@@ -599,6 +645,7 @@ export function ApplicationView({
           ) : (
             <p className="e-muted">{text.briefEmpty}</p>
           )}
+          <ApplicationForm form={application.form} />
           {planClient && application.codingTrial ? (
             <CodingPlanSection
               key={application.codingTrial.id}

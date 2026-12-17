@@ -16,8 +16,19 @@ export const openingAssessmentSchema = z.object({
   case: z.string().min(1),
   maxChars: z.number().int().positive(),
   timeLimitMinutes: z.number().int().positive(),
+  questions: z
+    .array(
+      z.object({
+        id: z.string().min(1),
+        text: z.string().min(1),
+        options: z.array(z.string().min(1)).default([]),
+        required: z.boolean().default(false),
+      }),
+    )
+    .default([]),
 })
 export type OpeningAssessment = z.infer<typeof openingAssessmentSchema>
+export type ApplicationQuestion = OpeningAssessment['questions'][number]
 
 export type ApplicationInput = {
   name: string
@@ -25,6 +36,9 @@ export type ApplicationInput = {
   phone: string | null
   city: string | null
   resumeText: string
+  resumePdf: string | null
+  linkedinUrl: string | null
+  answers: { questionId: string; answer: string }[]
   assessmentAnswer: string
 }
 
@@ -100,6 +114,17 @@ export function exampleAssessment(slug: string): OpeningAssessment | null {
     case: sales ? exampleCases.sales : exampleCases.other,
     maxChars: 600,
     timeLimitMinutes: 20,
+    questions: sales
+      ? [
+          {
+            id: 'school-sales',
+            text: 'Você já vendeu para escolas?',
+            options: ['Sim', 'Não'],
+            required: true,
+          },
+          { id: 'start', text: 'Quando você poderia começar?', options: [], required: false },
+        ]
+      : [],
   }
 }
 

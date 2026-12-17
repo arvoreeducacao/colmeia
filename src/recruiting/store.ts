@@ -6,6 +6,7 @@ import type { FieldVault, SealedRef } from '../security/vault.js'
 import type {
   Application,
   ApplicationContent,
+  ApplicationQuestion,
   ApplicationEvent,
   ApplicationStatus,
   Candidate,
@@ -25,7 +26,14 @@ import type {
   TrialStatus,
 } from './types.js'
 
-type CandidateField = CandidateContactField | 'resume' | 'assessment_answer' | 'message'
+type CandidateField =
+  | CandidateContactField
+  | 'resume'
+  | 'resume_file'
+  | 'linkedin'
+  | 'application_answers'
+  | 'assessment_answer'
+  | 'message'
 
 const candidateField = (candidateId: string, field: CandidateField, scope?: string): SealedRef => ({
   subject: { kind: 'candidate', id: candidateId },
@@ -34,7 +42,21 @@ const candidateField = (candidateId: string, field: CandidateField, scope?: stri
   scope,
 })
 
-const contentFields = { resumeText: 'resume', assessmentAnswer: 'assessment_answer' } as const
+const contentFields = {
+  resumeText: 'resume',
+  assessmentAnswer: 'assessment_answer',
+  resumeFile: 'resume_file',
+  linkedinUrl: 'linkedin',
+  answers: 'application_answers',
+} as const satisfies Record<keyof ApplicationContent, CandidateField>
+
+const contentColumns = {
+  resumeText: 'resume_text',
+  assessmentAnswer: 'assessment_answer',
+  resumeFile: 'resume_file',
+  linkedinUrl: 'linkedin_url',
+  answers: 'answers',
+} as const satisfies Record<keyof ApplicationContent, string>
 
 const normalEmail = (email: string) => email.trim().toLowerCase()
 
@@ -130,6 +152,7 @@ type OpeningRow = {
   headcount: number
   feedback_channel: FeedbackChannel
   listed: boolean
+  application_questions: ApplicationQuestion[]
   published_at: Date | null
   closed_at: Date | null
   created_at: Date
@@ -180,6 +203,7 @@ const openingFromRow = (row: OpeningRow): Opening => ({
   headcount: row.headcount,
   feedbackChannel: row.feedback_channel,
   listed: row.listed,
+  applicationQuestions: row.application_questions ?? [],
   publishedAt: iso(row.published_at),
   closedAt: iso(row.closed_at),
   createdAt: row.created_at.toISOString(),
@@ -583,26 +607,31 @@ export class RecruitingStore {
     return this.vault.readOne(reader, { ...candidateField(candidateId, field), sealed: rows[0].value })
   }
 
+  async hasResumeFile(applicationId: string): Promise<boolean> {
+    const { rows } = await this.pool.query<{ has: boolean }>(
+      'SELECT resume_file IS NOT NULL AS has FROM recruiting_applications WHERE id = $1',
+      [applicationId],
+    )
+    return rows[0]?.has ?? false
+  }
+
   async readApplicationContent<Field extends keyof ApplicationContent>(
     reader: Reader,
     applicationId: string,
     fields: readonly Field[],
   ): Promise<Pick<ApplicationContent, Field> | undefined> {
-    const { rows } = await this.pool.query<{
-      candidate_id: string
-      resume_text: string
-      assessment_answer: string
-    }>('SELECT candidate_id, resume_text, assessment_answer FROM recruiting_applications WHERE id = $1', [
-      applicationId,
-    ])
+    const columns = fields.map((field) => `${contentColumns[field]} AS "${field}"`).join(', ')
+    const { rows } = await this.pool.query<{ candidate_id: string } & Record<Field, string | Buffer | null>>(
+      `SELECT candidate_id, ${columns} FROM recruiting_applications WHERE id = $1`,
+      [applicationId],
+    )
     const row = rows[0]
     if (!row) return undefined
-    const sealed = { resumeText: row.resume_text, assessmentAnswer: row.assessment_answer }
     const values = await this.vault.read(
       reader,
       fields.map((field) => ({
         ...candidateField(row.candidate_id, contentFields[field], applicationId),
-        sealed: sealed[field],
+        sealed: row[field],
       })),
     )
     return Object.fromEntries(fields.map((field, index) => [field, values[index]])) as Pick<
@@ -617,15 +646,23 @@ export class RecruitingStore {
     source: string
     resumeText: string
     assessmentAnswer: string
+    resumeFile?: string | null
+    linkedinUrl?: string | null
+    answers?: string | null
     stage: string
   }): Promise<Application | undefined> {
     const id = randomUUID()
-    const seal = (field: keyof ApplicationContent) =>
-      this.vault.seal(candidateField(input.candidateId, contentFields[field], id), input[field])
+    const ref = (field: keyof ApplicationContent) =>
+      candidateField(input.candidateId, contentFields[field], id)
+    const seal = (field: 'resumeText' | 'assessmentAnswer') => this.vault.seal(ref(field), input[field])
+    const optional = (field: 'linkedinUrl' | 'answers') =>
+      this.vault.sealNullable(ref(field), input[field] ?? null)
+    const file = input.resumeFile ? await this.vault.sealBytes(ref('resumeFile'), input.resumeFile) : null
     const { rows } = await this.pool.query<ApplicationRow>(
       `INSERT INTO recruiting_applications
-        (id, opening_id, candidate_id, source, resume_text, assessment_answer, stage, status)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, 'active')
+        (id, opening_id, candidate_id, source, resume_text, assessment_answer, stage, status,
+         resume_file, linkedin_url, answers)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, 'active', $8, $9, $10)
        ON CONFLICT (opening_id, candidate_id) DO NOTHING RETURNING ${applicationColumnsWithoutContent}`,
       [
         id,
@@ -635,6 +672,9 @@ export class RecruitingStore {
         await seal('resumeText'),
         await seal('assessmentAnswer'),
         input.stage,
+        file,
+        await optional('linkedinUrl'),
+        await optional('answers'),
       ],
     )
     return rows[0] ? applicationFromRow(rows[0]) : undefined
@@ -987,6 +1027,13 @@ export class RecruitingStore {
     await this.pool.query(
       'UPDATE recruiting_openings SET feedback_channel = $2, updated_at = now() WHERE id = $1',
       [openingId, channel],
+    )
+  }
+
+  async setApplicationQuestions(openingId: string, questions: ApplicationQuestion[]): Promise<void> {
+    await this.pool.query(
+      'UPDATE recruiting_openings SET application_questions = $2, updated_at = now() WHERE id = $1',
+      [openingId, JSON.stringify(questions)],
     )
   }
 

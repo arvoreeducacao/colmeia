@@ -499,6 +499,57 @@
   min-height: 220px;
 }
 
+.cp-file {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+  min-width: 0;
+}
+
+.cp-file-icon {
+  flex: none;
+  font-size: 20px;
+  color: var(--ink-2);
+}
+
+.cp-file-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 14px;
+}
+
+.cp-file-size {
+  flex: none;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.cp-questions {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin: 0;
+  padding: 16px 0 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+  min-width: 0;
+}
+
+.cp-questions-title {
+  float: left;
+  width: 100%;
+  margin: 0 0 4px;
+  padding: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+
 .cp-field-error,
 .cp-form-error {
   margin: 0;

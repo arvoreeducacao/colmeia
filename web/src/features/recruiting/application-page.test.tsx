@@ -130,6 +130,21 @@ describe('application page', () => {
     expect(html).toContain('placeholder="Peça algo sobre Marina…"')
   })
 
+  it('shows the resume PDF, LinkedIn and the answers to the questions of the opening', () => {
+    const html = render()
+    expect(html).toContain('Na candidatura')
+    expect(html).toContain('href="/api/recruiting/applications/example/resume"')
+    expect(html).toContain('Abrir currículo (PDF)')
+    expect(html).toContain('href="https://www.linkedin.com/in/marina-duarte-exemplo"')
+    expect(html).toContain('<dt>Você já vendeu para escolas?</dt><dd>Sim</dd>')
+    expect(render(igor)).not.toContain('Na candidatura')
+    const unsafe = render({
+      ...marina,
+      form: { linkedinUrl: 'javascript:alert(1)', resumeUrl: '//evil.example/x', answers: [] },
+    })
+    expect(unsafe).not.toContain('Na candidatura')
+  })
+
   it('says when there is no brief or evidence yet', () => {
     const html = render(igor)
     expect(html).toContain('A IA ainda não preparou o resumo para a próxima conversa.')

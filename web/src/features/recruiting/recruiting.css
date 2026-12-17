@@ -845,6 +845,30 @@
   gap: 14px;
 }
 
+.rc-form-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.rc-form-answers {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+}
+
+.rc-form-answer dt {
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.rc-form-answer dd {
+  margin: 2px 0 0;
+  font-size: 14px;
+  white-space: pre-line;
+}
+
 .rc-brief-context {
   display: flex;
   align-items: center;
@@ -1380,6 +1404,44 @@
   margin: 0;
   font-size: 12.5px;
   color: var(--muted);
+}
+
+.rc-form-questions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rc-form-question {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+}
+
+.rc-form-question-label {
+  font-size: 13px;
+  font-weight: 550;
+}
+
+.rc-form-question-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.rc-form-questions-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px;
 }
 
 .rc-setup-stages {

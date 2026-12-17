@@ -207,6 +207,14 @@ export const approvalKinds = [
 export const feedbackChannels = ['email', 'whatsapp_and_email', 'whatsapp_or_email'] as const
 export type FeedbackChannel = (typeof feedbackChannels)[number]
 
+export const applicationQuestionSchema = z.object({
+  id: z.string().min(1),
+  text: z.string().min(1),
+  options: z.array(z.string().min(1)).default([]),
+  required: z.boolean().default(false),
+})
+export type ApplicationQuestion = z.infer<typeof applicationQuestionSchema>
+
 export const openingSetupSchema = z.object({
   openingId: z.uuid(),
   title: z.string().min(1),
@@ -214,6 +222,7 @@ export const openingSetupSchema = z.object({
   draftChanges: count.nullable(),
   feedbackChannel: z.enum(feedbackChannels),
   listed: z.boolean().default(true),
+  questions: z.array(applicationQuestionSchema).default([]),
   stages: z
     .array(
       z.object({
@@ -283,6 +292,13 @@ export const applicationSchema = z.object({
     headline: z.string().min(1).nullable(),
     city: z.string().min(1).nullable(),
   }),
+  form: z
+    .object({
+      linkedinUrl: z.string().min(1).nullable(),
+      resumeUrl: z.string().min(1).nullable(),
+      answers: z.array(z.object({ question: z.string().min(1), answer: z.string().min(1) })),
+    })
+    .default({ linkedinUrl: null, resumeUrl: null, answers: [] }),
   steps: z
     .array(
       z.object({
