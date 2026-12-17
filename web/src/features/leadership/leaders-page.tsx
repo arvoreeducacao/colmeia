@@ -276,7 +276,7 @@ export function LeadersTable({
         icon={ChatsCircle}
         title={t.empty.title}
         text={t.empty.text}
-        action={<RubricLink />}
+        action={data.rubric === null ? undefined : <RubricLink />}
       />
     )
   }

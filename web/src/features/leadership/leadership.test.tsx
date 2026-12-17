@@ -97,6 +97,13 @@ describe('leadership', () => {
     expect(inRouter(<LeadersKpis data={data} />)).toBe('')
   })
 
+  it('leaves the rubric link to the unpublished notice when nobody leads a team', () => {
+    const data = { ...leadersExample(), leaders: [], rubric: null }
+    const empty = inRouter(<LeadersTable data={data} period="15d" />)
+    expect(empty).toContain('Nenhuma liderança para acompanhar')
+    expect(empty).not.toContain('href="/leadership/rubric"')
+  })
+
   it('shows another leader only by aggregates, with no meeting table and no feedback quote', () => {
     const view = leaderExample(otherLeader, '15d', viewerId)
     expect(view.content).toBeNull()
