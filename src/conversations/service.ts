@@ -7,6 +7,7 @@ import { canReadConversation, canReadDevelopmentSummary } from '../core/policy.j
 import type { CoreStore } from '../core/store.js'
 import type { Person, Viewer } from '../core/types.js'
 import { localDate } from '../flows/engine.js'
+import type { GoalEvidence } from '../goals/model.js'
 import type { Reader } from '../security/audit.js'
 import type { FieldVault, SealedRef } from '../security/vault.js'
 import { AGENT, draftRubric, type MeetingReading, readMeeting } from './reader.js'
@@ -190,6 +191,7 @@ export type ReviewEvidence = {
     suggestion: string | null
   }[]
   notes: { heldOn: string; kind: NoteRow['kind']; text: string }[]
+  goals?: GoalEvidence[]
 }
 
 export type PersonEvidence = PersonActivity & {

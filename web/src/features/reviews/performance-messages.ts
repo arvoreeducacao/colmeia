@@ -21,6 +21,7 @@ export const performanceMessages = {
     feedback: 'Feedback',
     note: 'Nota de Gente',
     hiring: 'Seleção',
+    goal: 'Meta',
   },
   failure: {
     title: 'Não conseguimos carregar a avaliação',

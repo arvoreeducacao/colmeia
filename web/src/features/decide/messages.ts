@@ -1,4 +1,13 @@
 export const decideMessages = {
+  goals: {
+    proposalTitle: 'Abrir {name}',
+    proposalDetail: 'A IA propõe o ciclo de {start} a {end} e rascunha as metas de cada time.',
+    proposalAction: 'Ver e abrir',
+    teams: { zero: 'Nenhum time com liderança', one: '1 time', other: '{count} times' },
+    alertTitle: 'A meta "{title}" pede atenção',
+    nudge: 'A IA sugere avisar {leader}',
+    alertAction: 'Ver e aprovar',
+  },
   indicators: {
     nudge: 'A IA sugere mandar uma mensagem para {leader}',
     action: 'Ver e aprovar',
@@ -17,6 +26,7 @@ export const decideMessages = {
     enter_and_leave: 'Entrar e sair',
     probation: 'Experiência',
     performance: 'Desempenho',
+    goals: 'Metas',
     leadership: 'Lideranças',
     climate: 'Clima',
     time_off: 'Férias',

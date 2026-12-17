@@ -5,6 +5,7 @@ import {
   ChatsCircle,
   DoorOpen,
   Ear,
+  Flag,
   HourglassMedium,
   Scroll,
   SunHorizon,
@@ -32,6 +33,7 @@ export const areaIcons: Record<DecisionArea, Icon> = {
   enter_and_leave: DoorOpen,
   probation: HourglassMedium,
   performance: Target,
+  goals: Flag,
   leadership: ChatsCircle,
   climate: Thermometer,
   time_off: SunHorizon,
@@ -211,6 +213,33 @@ export function present(decision: Decision): DecisionView {
         facts: [{ text: report.identified ? t.listening.identified : t.listening.anonymous }],
         to: `/listening/reports/${report.id}`,
         action: t.listening.action,
+      }
+    }
+    case 'goals': {
+      if ('cycleProposal' in decision) {
+        const proposal = decision.cycleProposal
+        return {
+          icon,
+          title: interpolate(t.goals.proposalTitle, { name: proposal.name }),
+          detail: interpolate(t.goals.proposalDetail, {
+            start: dayMonth(proposal.startsOn),
+            end: dayMonth(proposal.endsOn),
+          }),
+          facts: [{ text: plural(proposal.teams, t.goals.teams), tone: 'ai' }],
+          to: '/goals',
+          action: t.goals.proposalAction,
+        }
+      }
+      const { alert } = decision
+      return {
+        icon,
+        title: interpolate(t.goals.alertTitle, { title: alert.title }),
+        detail: alert.why,
+        facts: alert.leader
+          ? [{ text: interpolate(t.goals.nudge, { leader: firstName(alert.leader) }), tone: 'ai' }]
+          : [],
+        to: '/goals',
+        action: t.goals.alertAction,
       }
     }
     case 'indicators': {

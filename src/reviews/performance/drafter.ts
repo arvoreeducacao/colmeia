@@ -112,6 +112,18 @@ export function evidenceItems(input: Pick<DraftInput, 'evidence' | 'hiring'>): {
       `People team note (${note.kind}) on ${note.heldOn}: ${note.text}`,
     )
   }
+  for (const goal of input.evidence.goals ?? []) {
+    add(
+      {
+        kind: 'goal',
+        at: goal.endsOn,
+        label: `Meta · ${goal.title.slice(0, 60)} · ${goal.progress}%`,
+        conversationId: null,
+        quote: null,
+      },
+      `${goal.kind === 'team' ? 'Team goal led by the person' : 'Personal goal'} in ${goal.cycleName}: "${goal.title}" (measure: ${goal.measure || 'none'}), ${goal.status} at ${goal.progress}%${goal.confidence ? `, owner confidence ${goal.confidence}` : ''}${goal.note ? `. Last note: ${goal.note}` : ''}`,
+    )
+  }
   if (input.hiring) {
     const { screening, trials } = input.hiring
     const parts = [
