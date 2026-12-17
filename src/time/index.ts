@@ -41,6 +41,7 @@ export type TimeModule = {
   importVacationsOnce(): Promise<VacationImportReport | undefined>
   startSync(): SyncLoop | undefined
   onTimeOffRequested(listener: (request: TimeOffRequested) => Promise<void>): void
+  timeOff: TimeOffService
 }
 
 function vacationSourceOf(config: TimeConfig, fetcher?: typeof fetch): VacationSource | undefined {
@@ -114,6 +115,7 @@ export function createTimeModule(deps: TimeModuleDeps): TimeModule {
   routes.route('/time-off', createTimeOffRoutes(timeOff, { imported }))
   return {
     routes,
+    timeOff,
     syncOnce,
     importVacationsOnce,
     onTimeOffRequested(listener) {

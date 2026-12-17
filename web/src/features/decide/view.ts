@@ -1,6 +1,7 @@
 import type { Icon } from '@phosphor-icons/react'
 import {
   Briefcase,
+  ChartLineUp,
   ChatsCircle,
   DoorOpen,
   Ear,
@@ -10,6 +11,7 @@ import {
   Thermometer,
 } from '@phosphor-icons/react'
 import { interpolate, plural } from '../../i18n/format.js'
+import { findingTitle, findingWhy } from '../indicators/view.js'
 import type { Decision, DecisionArea, DecisionFact } from './decisions.js'
 import { decideMessages as t } from './messages.js'
 
@@ -31,6 +33,7 @@ export const areaIcons: Record<DecisionArea, Icon> = {
   climate: Thermometer,
   time_off: SunHorizon,
   listening: Ear,
+  indicators: ChartLineUp,
 }
 
 const dayMonthFormat = new Intl.DateTimeFormat('pt-BR', { day: 'numeric', month: 'long', timeZone: 'UTC' })
@@ -204,6 +207,19 @@ export function present(decision: Decision): DecisionView {
         facts: [{ text: report.identified ? t.listening.identified : t.listening.anonymous }],
         to: `/listening/reports/${report.id}`,
         action: t.listening.action,
+      }
+    }
+    case 'indicators': {
+      const { finding } = decision
+      return {
+        icon,
+        title: findingTitle(finding),
+        detail: findingWhy(finding),
+        facts: finding.action
+          ? [{ text: interpolate(t.indicators.nudge, { leader: finding.action.leader.name }), tone: 'ai' }]
+          : [],
+        to: '/indicators',
+        action: t.indicators.action,
       }
     }
   }

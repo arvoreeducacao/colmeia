@@ -1,4 +1,8 @@
 export const decideMessages = {
+  indicators: {
+    nudge: 'A IA sugere mandar uma mensagem para {leader}',
+    action: 'Ver e aprovar',
+  },
   title: 'Para decidir',
   tabsLabel: 'Filtrar por área',
   all: 'Tudo',
@@ -12,6 +16,7 @@ export const decideMessages = {
     climate: 'Clima',
     time_off: 'Férias',
     listening: 'Escuta',
+    indicators: 'Indicadores',
   },
   failed: 'Não deu para carregar {areas}. O resto da caixa está em dia.',
   caring: {

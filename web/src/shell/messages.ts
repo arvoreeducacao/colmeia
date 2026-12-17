@@ -23,6 +23,7 @@ export const messages = {
     },
     slots: {
       decide: 'Para decidir',
+      indicators: 'Indicadores',
       openings: 'Vagas',
       assessments: 'Provas',
       pages: 'Páginas',
