@@ -573,7 +573,7 @@ export const messages = {
       onItsOwn: 'A IA aborda sozinha',
       approval: 'A Gente aprova antes',
       onItsOwnHint:
-        'Sai pelo Gmail de quem abriu a vaga ou pelo LinkedIn de quem lidera, dentro do limite diário e em horário comercial.',
+        'Sai pelo Gmail de quem abriu a vaga ou pelo LinkedIn de quem lidera, dentro do limite diário e em horário comercial. Cada contato aparece em Hoje, no painel da IA. Para parar, troque para "A Gente aprova antes".',
       approvalHint: 'A IA prepara o texto e espera a Gente mandar o lote.',
     },
     listing: {

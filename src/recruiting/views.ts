@@ -199,6 +199,9 @@ export function sourcingActivity(
         prospect.status === 'found',
       )
     }
+    if (prospect.contactedAt && prospect.approvedBy === null && prospect.channel !== 'by_hand') {
+      continue
+    }
     if (prospect.contactedAt) {
       const kind = prospect.thread ? 'contacted' : prospect.channel === 'linkedin' ? 'invited' : 'by_hand'
       bump(`${kind}:${dayKey(prospect.contactedAt, offsetMinutes)}`, `sourcing_${kind}`, prospect.contactedAt)
@@ -247,7 +250,24 @@ export function sourcingActivity(
       },
     ]
   })
-  return [...grouped, ...replies]
+  const onItsOwn = prospects.flatMap((prospect) => {
+    if (!prospect.contactedAt || prospect.approvedBy !== null || prospect.channel === 'by_hand') return []
+    return [
+      {
+        id: decisionId(`activity:${openingId}:sent:${prospect.id}`),
+        applicationId: '',
+        type: 'sourcing_contacted',
+        actorId: null,
+        summary:
+          prospect.channel === 'linkedin'
+            ? `Mandou convite no LinkedIn para ${prospect.name}`
+            : `Mandou o primeiro e-mail para ${prospect.name}`,
+        data: {},
+        occurredAt: prospect.contactedAt,
+      },
+    ]
+  })
+  return [...grouped, ...onItsOwn, ...replies]
 }
 
 export class RecruitingViews {

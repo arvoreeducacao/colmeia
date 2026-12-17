@@ -102,6 +102,12 @@ describe.skipIf(!testDatabaseUrl)('an opening that goes out and finds people', (
     expect(view.decisions.some((decision) => decision.title === 'Abordar 3 pessoas que a IA achou')).toBe(
       false,
     )
+    expect(view.activity.map((item) => item.summary)).toEqual(
+      expect.arrayContaining([
+        'Mandou o primeiro e-mail para Rita Lopes',
+        'Mandou o primeiro e-mail para Caio Nunes',
+      ]),
+    )
     const listed = (await h.call(people.peopleTeam, 'GET', `/openings/${opening.id}/prospects`)).body
       .prospects
     expect(listed.filter((p: { status: string }) => p.status === 'found')).toHaveLength(1)
