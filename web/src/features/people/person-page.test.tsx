@@ -121,6 +121,8 @@ describe('person page', () => {
     )
     expect(fieldValue({ field: 'phone', tier: 'personal', value: '55912345678' })).toBe('+55 (55) 91234-5678')
     expect(fieldValue({ field: 'phone', tier: 'personal', value: '12345' })).toBe('12345')
+    expect(fieldValue({ field: 'phone', tier: 'personal', value: '01187654321' })).toBe('01187654321')
+    expect(fieldValue({ field: 'phone', tier: 'personal', value: '(00) 12345-6789' })).toBe('(00) 12345-6789')
   })
 
   it('opens at /people/:personId', () => {
