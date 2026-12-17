@@ -126,6 +126,14 @@ describe('time pages', () => {
     expect(html).toContain('Aprovar 4 a 10/jan')
     expect(html).not.toContain('tf-side')
     expect(html).not.toContain('tf-kpis')
+    expect(html).toContain('1 pessoa com férias vencendo sem data')
+    expect(html).toContain('Davi Serrano: 18 dias até 3/mar')
+    expect(html).not.toContain('Lia Fontes: 30 dias')
+    expect(html).toMatch(/e-btn-default[^>]*>Ver saldos<\/button>/)
+    const onlyDue = renderToStaticMarkup(
+      <MyTeam board={{ ...boardExample, pending: [] }} today="2026-12-17" onDecided={() => {}} />,
+    )
+    expect(onlyDue).toMatch(/e-btn-primary[^>]*>Ver saldos<\/button>/)
     const quiet = renderToStaticMarkup(
       <MyTeam board={emptyBoardExample} today="2026-12-17" onDecided={() => {}} />,
     )

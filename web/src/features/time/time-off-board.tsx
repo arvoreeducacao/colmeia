@@ -10,10 +10,10 @@ import { StatusDot } from '../../ui/status-dot.js'
 import { approveTimeOff, type Board, declineTimeOff, type PendingCard } from './api.js'
 import {
   type AwayDay,
+  awayDays,
   type BarLook,
   type BoardDate,
   type BoardItem,
-  awayDays,
   barLook,
   dayClass,
   hasAnyItem,
@@ -430,18 +430,73 @@ export function BalancesTable({ balances }: { balances: Balance[] }) {
 
 export type BoardView = 'calendar' | 'balances'
 
+export function unscheduledBalances(board: Board): Balance[] {
+  return board.balancesDue
+    .filter((balance) => balance.scheduled === null)
+    .sort((a, b) => a.deadline.localeCompare(b.deadline))
+}
+
+const shownDue = 3
+
+export function BalancesDue({
+  board,
+  primary,
+  onShow,
+}: {
+  board: Board
+  primary: boolean
+  onShow: () => void
+}) {
+  const due = unscheduledBalances(board)
+  if (due.length === 0) return null
+  const rest = due.length - shownDue
+  return (
+    <article className="tf-req" aria-labelledby="tf-due-title">
+      <b id="tf-due-title" className="tf-due-title">
+        {plural(due.length, t.due.title)}
+      </b>
+      {due.slice(0, shownDue).map((balance) => (
+        <p key={`${balance.personId}:${balance.deadline}`} className="tf-line">
+          <StatusDot status="warn" />
+          {interpolate(t.due.line, {
+            name: balance.name,
+            days: plural(balance.remainingDays, t.remaining),
+            date: dayMonth(balance.deadline),
+          })}
+        </p>
+      ))}
+      {rest > 0 ? <p className="tf-line tf-due-more">{plural(rest, t.due.more)}</p> : null}
+      <p className="tf-due-note">{t.due.note}</p>
+      <div className="tf-actions">
+        <Button size="sm" variant={primary ? 'primary' : 'default'} onClick={onShow}>
+          {t.due.action}
+        </Button>
+      </div>
+    </article>
+  )
+}
+
 export function BoardPanel({
   board,
   query = '',
   initialView = 'calendar',
+  view: shownView,
+  onView,
   today,
 }: {
   board: Board
   query?: string
   initialView?: BoardView
+  view?: BoardView
+  onView?: (view: BoardView) => void
   today?: string
 }) {
-  const [view, setView] = useState<BoardView>(initialView)
+  const [ownView, setOwnView] = useState<BoardView>(initialView)
+  const view = shownView ?? ownView
+  const setView = (next: BoardView) => {
+    setOwnView(next)
+    onView?.(next)
+  }
   const searching = query.trim().length > 0
   const people = board.people.filter((person) => matchesName(person.name, query))
   const balances = board.balancesDue.filter((balance) => matchesName(balance.name, query))
