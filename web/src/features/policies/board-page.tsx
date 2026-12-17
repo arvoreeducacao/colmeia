@@ -95,6 +95,7 @@ function NoticeMessage({
         onChange={(event) => onChange(event.target.value)}
       />
       {edited ? null : <span className="po-ai-caption">{t.editor.aiCaption}</span>}
+      <span className="po-link-line">{t.notice.linkLine}</span>
     </div>
   )
 }
@@ -196,9 +197,10 @@ function SuggestionRow({
         {suggestion.kind === 'repeated' ? <p>{t.note.repeatedWhy}</p> : null}
         <ul className="po-examples" aria-label={t.note.examples}>
           {suggestion.examples.map((example) => (
-            <li key={example}>“{example}”</li>
+            <li key={example}>{example}</li>
           ))}
         </ul>
+        <p className="po-rewritten">{t.note.rewritten}</p>
         <p className="po-ai-line">
           <AiMark state={working ? 'working' : 'idle'} />
           {working ? t.note.drafting : suggestion.kind === 'repeated' ? t.note.clarifyWith : t.note.draftWith}

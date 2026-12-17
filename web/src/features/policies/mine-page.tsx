@@ -17,6 +17,21 @@ import { anchorOf } from './view.js'
 
 type Asked = Exclude<Answer, { status: 'no_policies' }>
 
+export const FLASH_MS = 1100
+
+export function showSection(id: string) {
+  const target = document.getElementById(id)
+  if (!target) return
+  const details = target.closest('details')
+  if (details) details.open = true
+  const smooth = !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+  target.scrollIntoView({ behavior: smooth ? 'smooth' : 'auto', block: 'center' })
+  target.classList.remove('e-flash')
+  void target.offsetWidth
+  target.classList.add('e-flash')
+  window.setTimeout(() => target.classList.remove('e-flash'), FLASH_MS)
+}
+
 function AnswerCard({ answer }: { answer: Asked }) {
   return (
     <div className="po-answer e-enter" role="status">
@@ -32,6 +47,10 @@ function AnswerCard({ answer }: { answer: Asked }) {
             <a
               key={`${citation.policyId}:${citation.section}`}
               href={`#${anchorOf(citation.policyId, citation.section)}`}
+              onClick={(event) => {
+                event.preventDefault()
+                showSection(anchorOf(citation.policyId, citation.section))
+              }}
             >
               {citation.title} › {citation.section}
             </a>

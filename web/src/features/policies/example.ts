@@ -124,7 +124,7 @@ const state: { policies: Policy[]; notices: Notice[]; closed: Set<string> } = {
       version: 2,
       audience: 'everyone',
       message:
-        'A política de viagens ganhou uma regra nova: a empresa paga até R$ 120 por dia de viagem para refeições, com nota fiscal. Leia a versão completa em https://colmeia.arvore.com.br/me/policies?policy=example-travel',
+        'A política de viagens ganhou uma regra nova: a empresa paga até R$ 120 por dia de viagem para refeições, com nota fiscal.',
       edited: false,
       recipients: 152,
       status: 'proposed',
@@ -143,9 +143,9 @@ const suggestions = [
     asks: 4,
     people: 3,
     examples: [
-      'Tem auxílio creche para quem tem filho pequeno?',
-      'Qual o valor do auxílio creche e até que idade vale?',
-      'Babá conta como creche para o auxílio?',
+      'A empresa oferece auxílio creche?',
+      'Qual é o valor do auxílio creche e até que idade ele vale?',
+      'Babá registrada conta para o auxílio creche?',
     ],
     lastAskedAt: '2026-12-16T15:10:00Z',
   },
@@ -154,7 +154,10 @@ const suggestions = [
     kind: 'repeated' as const,
     asks: 5,
     people: 4,
-    examples: ['Até quando posso pedir reembolso do hotel?', 'Onde peço o reembolso da viagem?'],
+    examples: [
+      'Qual é o prazo para pedir reembolso de hospedagem?',
+      'Onde se pede o reembolso de uma viagem?',
+    ],
     lastAskedAt: '2026-12-15T11:40:00Z',
   },
 ]
@@ -251,7 +254,7 @@ export function examplePublish(id: string): { summary: PolicySummary; notice: No
     title: latest.title,
     version: latest.version,
     audience: latest.audience,
-    message: `O time de Gente atualizou "${latest.title}". Leia a versão nova em https://colmeia.arvore.com.br/me/policies?policy=${id}`,
+    message: `O time de Gente atualizou "${latest.title}".`,
     edited: false,
     recipients: latest.audience === 'leaders' ? 21 : 152,
     status: 'proposed',

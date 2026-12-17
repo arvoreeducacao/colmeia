@@ -38,7 +38,8 @@ describe('policies screens', () => {
     expect(html.match(/e-btn-primary/g)).toHaveLength(1)
     expect(html).toContain('Aprovar e mandar')
     expect(html).toContain('Ver mensagem')
-    expect(html).not.toContain('Babá conta como creche para o auxílio? —')
+    expect(html).toContain('O que espera você nas políticas')
+    expect(html).toContain('perguntas reescritas pela IA')
   })
 
   it('tells who got the notice after it is sent', () => {
@@ -85,6 +86,23 @@ describe('policies screens', () => {
     const html = render(<PolicyEditor initial={withAi} policyId="example-quality" />)
     expect(html.match(/Escrita pela IA/g)).toHaveLength(1)
     expect(html.match(/e-btn-primary/g)).toHaveLength(1)
+  })
+
+  it('blocks publishing while a value is still to be filled in', () => {
+    const editable = examplePolicy('example-quality')
+    const withGap = {
+      ...editable,
+      version: {
+        ...editable.version,
+        body: `${editable.version.body}\n\n## Auxílio creche\n\nRecebe [valor a definir] até [idade a definir] anos.`,
+        aiSections: ['Auxílio creche'],
+        publishedAt: null,
+      },
+    }
+    const html = render(<PolicyEditor initial={withGap} policyId="example-quality" />)
+    expect(html.match(/class="po-gap"/g)).toHaveLength(2)
+    expect(html).toContain('Preencha 2 valores antes de publicar.')
+    expect(html).toMatch(/<button type="submit" class="e-btn e-btn-primary"[^>]*disabled/)
   })
 
   it('shows the ask box and every policy the person can read', () => {

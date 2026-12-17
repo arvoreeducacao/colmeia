@@ -69,6 +69,7 @@ const answered = {
     answer: 'Peça o reembolso em até 30 dias.',
     citations: [{ policy: 'politica-de-viagens', section: 'Reembolso' }],
     topic: 'reembolso de viagem',
+    neutral: 'Qual o prazo para pedir reembolso de viagem?',
   },
   'policies-notice': { message: 'A política de viagens mudou.' },
 }
@@ -94,7 +95,7 @@ describe('policies model', () => {
     expect(audienceOf('everyone', people, '2026-12-17')).toHaveLength(2)
   })
 
-  it('turns unanswered and repeated questions into suggestions for the people team', () => {
+  it('turns doubts from 3 or more people into suggestions for the people team', () => {
     const ask = (personId: string, topic: string, isAnswered: boolean) => ({
       personId,
       topic,
@@ -112,6 +113,8 @@ describe('policies model', () => {
         ask('c', 'reembolso', true),
         ask('a', 'home office', true),
         ask('d', 'vale cultura', false),
+        ask('a', 'licença paternidade', false),
+        ask('b', 'licença paternidade', false),
       ],
       new Set(['vale cultura']),
       '2026-10-01T00:00:00Z',
@@ -170,13 +173,14 @@ describe('policies service', () => {
   })
 
   it('says it does not know when the citation does not exist and tells the people team', async () => {
-    const { service, gente, asMember } = setup({
+    const { service, gente, asMember, asLeader } = setup({
       ...answered,
       'policies-answer': {
         answered: true,
         answer: 'Você recebe R$ 500.',
         citations: [{ policy: 'politica-de-viagens', section: 'Auxílio creche' }],
         topic: 'auxílio creche',
+        neutral: 'A empresa oferece auxílio creche?',
       },
     })
     const created = await service.create(gente, {
@@ -185,11 +189,19 @@ describe('policies service', () => {
       body: travel,
     })
     await service.publish(gente, created.id)
-    const answer = await service.ask(asMember, 'Tem auxílio creche?', 'slack')
+    const answer = await service.ask(asMember, 'Meu filho Pedro tem 2 anos, tem auxílio creche?', 'slack')
     expect(answer.status).toBe('unknown')
+    expect((await service.board(gente)).suggestions).toEqual([])
+    await service.ask(asLeader, 'Tem auxílio creche?', 'web')
+    await service.ask(gente, 'Tem auxílio creche?', 'web')
     const board = await service.board(gente)
     expect(board.suggestions).toEqual([
-      expect.objectContaining({ topic: 'auxílio creche', kind: 'unanswered', people: 1 }),
+      expect.objectContaining({
+        topic: 'auxílio creche',
+        kind: 'unanswered',
+        people: 3,
+        examples: ['A empresa oferece auxílio creche?'],
+      }),
     ])
   })
 
@@ -202,12 +214,15 @@ describe('policies service', () => {
     })
     const { notice } = await service.publish(gente, created.id)
     expect(notice).toEqual(expect.objectContaining({ status: 'proposed', recipients: 2 }))
-    expect(notice?.message).toContain(`https://colmeia.test/me/policies?policy=${created.id}`)
+    expect(notice?.message).toBe('A política de viagens mudou.')
     expect(direct).not.toHaveBeenCalled()
     await expect(service.approveNotice(asMember, notice?.id ?? '')).rejects.toBeInstanceOf(PoliciesError)
     const sent = await service.approveNotice(gente, notice?.id ?? '', 'Texto revisto pela Gente.')
     expect(sent).toEqual(expect.objectContaining({ status: 'sent', sent: 2, edited: true }))
     expect(direct).toHaveBeenCalledTimes(2)
+    expect(direct).toHaveBeenCalledWith(expect.any(String), {
+      text: `Texto revisto pela Gente.\n\n<https://colmeia.test/me/policies?policy=${created.id}|Leia a versão completa>`,
+    })
     await expect(service.approveNotice(gente, notice?.id ?? '')).rejects.toBeInstanceOf(PoliciesError)
   })
 
@@ -226,7 +241,13 @@ describe('policies service', () => {
   it('writes a draft section from a suggestion, marked as written by the AI, without publishing it', async () => {
     const { service, gente, asMember } = setup({
       ...answered,
-      'policies-answer': { answered: false, answer: '', citations: [], topic: 'auxílio creche' },
+      'policies-answer': {
+        answered: false,
+        answer: '',
+        citations: [],
+        topic: 'auxílio creche',
+        neutral: 'A empresa oferece auxílio creche?',
+      },
       'policies-section': {
         policy: 'politica-de-viagens',
         newPolicyTitle: '',
@@ -243,6 +264,7 @@ describe('policies service', () => {
     await service.ask(asMember, 'Tem auxílio creche?', 'web')
     const summary = await service.draftFromSuggestion(gente, 'auxílio creche')
     expect(summary).toEqual(expect.objectContaining({ published: 1, draft: 2, aiDraft: true }))
+    await expect(service.publish(gente, created.id)).rejects.toMatchObject({ code: 'invalid_state' })
     expect((await service.board(gente)).suggestions).toEqual([])
     const { version } = await service.version(gente, created.id)
     expect(version.aiSections).toEqual(['Auxílio creche'])

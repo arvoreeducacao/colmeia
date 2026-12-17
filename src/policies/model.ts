@@ -8,6 +8,13 @@ export type Audience = z.infer<typeof audienceSchema>
 export const QUESTION_WINDOW_DAYS = 60
 export const REPEATED_ASKS = 3
 export const MAX_SUGGESTIONS = 5
+export const MIN_PEOPLE = 3
+
+export const GAP = /\[[^\]]*a definir[^\]]*\]/gi
+
+export function gapsOf(text: string): string[] {
+  return text.match(new RegExp(GAP.source, 'gi')) ?? []
+}
 
 const slugSchema = z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/)
 
@@ -249,7 +256,14 @@ export function suggestionsFrom(
   const suggestions: Suggestion[] = []
   for (const group of groups.values()) {
     const unanswered = group.filter((question) => !question.answered)
-    const kind = unanswered.length > 0 ? 'unanswered' : group.length >= REPEATED_ASKS ? 'repeated' : null
+    const askers = (items: readonly AskedQuestion[]) =>
+      new Set(items.map((question) => question.personId)).size
+    const kind =
+      askers(unanswered) >= MIN_PEOPLE
+        ? 'unanswered'
+        : group.length >= REPEATED_ASKS && askers(group) >= MIN_PEOPLE
+          ? 'repeated'
+          : null
     if (!kind) continue
     const shown = kind === 'unanswered' ? unanswered : group
     const latest = [...shown].sort((a, b) => b.askedAt.localeCompare(a.askedAt))
@@ -287,6 +301,7 @@ export const modelAnswerSchema = z.object({
   answer: z.string(),
   citations: z.array(z.object({ policy: z.string(), section: z.string() })),
   topic: z.string(),
+  neutral: z.string(),
 })
 export type ModelAnswer = z.infer<typeof modelAnswerSchema>
 

@@ -242,7 +242,7 @@ export function present(decision: Decision): DecisionView {
       return {
         icon,
         title: suggestionTitle(suggestion),
-        detail: suggestion.examples[0] ? `“${suggestion.examples[0]}”` : null,
+        detail: suggestion.examples[0] ?? null,
         facts: [{ text: t.policies.suggestion, tone: 'ai' }],
         to: '/policies',
         action: t.policies.action,

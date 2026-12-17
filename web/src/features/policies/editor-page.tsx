@@ -1,8 +1,9 @@
-import { ArrowLeft, Plus, Trash } from '@phosphor-icons/react'
+import { ArrowLeft, Plus, Trash, WarningCircle } from '@phosphor-icons/react'
 import { useCallback, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
+import { gapsOf } from '../../../../src/policies/model.js'
 import { useResource } from '../../api/use-resource.js'
-import { interpolate } from '../../i18n/format.js'
+import { interpolate, plural } from '../../i18n/format.js'
 import { PageHeader } from '../../shell/page-header.js'
 import { AiMark } from '../../ui/ai.js'
 import { useAutoGrow } from '../../ui/auto-grow.js'
@@ -51,6 +52,21 @@ function AutoText({
   )
 }
 
+export function GapTags({ text }: { text: string }) {
+  const gaps = gapsOf(text)
+  if (gaps.length === 0) return null
+  return (
+    <ul className="po-gaps" aria-label={t.editor.gapLabel}>
+      {gaps.map((gap, index) => (
+        <li key={`${gap}:${gaps.indexOf(gap, index)}`} className="po-gap">
+          <WarningCircle aria-hidden="true" weight="fill" />
+          {gap}
+        </li>
+      ))}
+    </ul>
+  )
+}
+
 function SectionField({
   section,
   aiText,
@@ -88,6 +104,7 @@ function SectionField({
         describedBy={fresh ? captionId : undefined}
         onChange={(text) => onChange({ text })}
       />
+      <GapTags text={`${section.heading}\n${section.text}`} />
       {fresh ? (
         <span className="po-ai-caption" id={captionId}>
           <AiMark />
@@ -170,7 +187,8 @@ export function PolicyEditor({ initial, policyId }: { initial: Editable | null; 
       ...current,
       sections: current.sections.map((section) => (section.key === key ? { ...section, ...patch } : section)),
     }))
-  const canPublish = ready && (dirty || draftOpen)
+  const gaps = gapsOf(`${title}\n${body}`).length
+  const canPublish = ready && gaps === 0 && (dirty || draftOpen)
   return (
     <form
       className="po-editor"
@@ -188,6 +206,7 @@ export function PolicyEditor({ initial, policyId }: { initial: Editable | null; 
             placeholder={t.editor.titlePlaceholder}
             onChange={(event) => setTitle(event.target.value)}
           />
+          <GapTags text={title} />
         </label>
         <div className="po-field">
           <span className="po-label">
@@ -218,6 +237,7 @@ export function PolicyEditor({ initial, policyId }: { initial: Editable | null; 
             className="e-control e-input e-textarea po-text"
             onChange={(intro) => setParts((current) => ({ ...current, intro }))}
           />
+          <GapTags text={parts.intro} />
         </div>
         <ol className="po-sections">
           {parts.sections.map((section) => (
@@ -258,6 +278,11 @@ export function PolicyEditor({ initial, policyId }: { initial: Editable | null; 
         ) : line ? (
           <p className="po-line e-fresh" role="status">
             {line}
+          </p>
+        ) : gaps > 0 ? (
+          <p className="po-line po-gap-line">
+            <WarningCircle aria-hidden="true" weight="fill" />
+            {plural(gaps, t.editor.gaps)}
           </p>
         ) : !canPublish && ready ? (
           <p className="po-line">{t.editor.nothingToPublish}</p>
