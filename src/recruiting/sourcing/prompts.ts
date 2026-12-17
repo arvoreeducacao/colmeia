@@ -62,6 +62,7 @@ export function outreachPrompt(input: {
   sender: string
   person: { name: string; headline: string | null; foundWhere: string; why: string; city: string | null }
   reach?: 'email' | 'linkedin'
+  past?: boolean
 }): string {
   const { draft, person } = input
   return [
@@ -73,6 +74,11 @@ export function outreachPrompt(input: {
     `Person: ${person.name}${person.city ? `, ${person.city}` : ''}. ${person.headline ?? ''}`,
     `Where we found them: ${person.foundWhere}. Why they may fit: ${person.why}`,
     `Reach: ${input.reach === 'linkedin' ? 'LinkedIn invite, then a message once accepted' : 'e-mail'}.`,
+    ...(input.past
+      ? [
+          'This person applied to an earlier opening of ours and did well. Say we remember their application and that this new opening made us think of them. Never mention why they were not hired, a score or any evaluation.',
+        ]
+      : []),
   ].join('\n\n')
 }
 

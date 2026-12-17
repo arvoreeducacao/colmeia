@@ -972,3 +972,64 @@ export const linkedInConnectionSchema = z.object({
 })
 export type LinkedInConnection = z.infer<typeof linkedInConnectionSchema>
 export const linkedInLinkSchema = z.object({ url: z.url(), expiresAt: z.string().nullable() })
+
+export const internalEvidenceKinds = ['position', 'team', 'tenure', 'review', 'development'] as const
+
+export const internalMatchSchema = z.object({
+  id: z.uuid(),
+  status: z.enum(['proposed', 'invited', 'dismissed']),
+  person: z
+    .object({
+      id: z.uuid(),
+      name: z.string().min(1),
+      position: z.string().nullable(),
+      team: z.string().nullable(),
+      tenureMonths: z.number().int().nullable(),
+    })
+    .nullable(),
+  leader: z.object({ id: z.uuid(), name: z.string().min(1) }).nullable(),
+  why: z.string(),
+  evidence: z.array(z.object({ kind: z.enum(internalEvidenceKinds), text: z.string() })),
+  message: z.string(),
+  leaderNote: z.string().nullable(),
+  aiWritten: z.object({ message: z.boolean(), leaderNote: z.boolean() }),
+  sentVia: z.enum(['slack', 'by_hand']).nullable(),
+  leaderTold: z.boolean(),
+  decidedBy: z.string().nullable(),
+  decidedAt: z.iso.datetime().nullable(),
+  proposedAt: z.iso.datetime(),
+})
+export type InternalMatch = z.infer<typeof internalMatchSchema>
+
+export const internalMatchesSchema = z.object({
+  checkedAt: z.iso.datetime().nullable(),
+  canSend: z.boolean(),
+  minTenureMonths: z.number().int(),
+  matches: z.array(internalMatchSchema),
+})
+export type InternalMatches = z.infer<typeof internalMatchesSchema>
+
+export const talentPoolEntrySchema = z.object({
+  applicationId: z.uuid(),
+  name: z.string().min(1),
+  city: z.string().nullable(),
+  openingTitle: z.string(),
+  stageName: z.string(),
+  score: z.number().nullable(),
+  summary: z.string().nullable(),
+  kept: z.enum(['late_stage', 'high_score']),
+  at: z.iso.datetime(),
+})
+export type TalentPoolEntry = z.infer<typeof talentPoolEntrySchema>
+
+export const talentPoolSchema = z.object({
+  windowMonths: z.number().int(),
+  minScore: z.number(),
+  canPropose: z.boolean(),
+  openings: z.array(z.object({ id: z.uuid(), title: z.string() })),
+  entries: z.array(talentPoolEntrySchema),
+  total: z.number().int(),
+})
+export type TalentPool = z.infer<typeof talentPoolSchema>
+
+export const poolProposedSchema = z.object({ prospectId: z.uuid(), openingId: z.uuid() })

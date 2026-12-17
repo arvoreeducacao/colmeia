@@ -218,11 +218,13 @@ function Row({
         <span className="rc-outreach-who">
           <b className="rc-outreach-name">{prospect.name}</b>
           <span className="rc-outreach-where">
-            {prospect.hasEmail
-              ? prospect.foundWhere
-              : prospect.linkedIn
-                ? `${prospect.foundWhere} · ${interpolate(text.inviteBy, { name: prospect.linkedIn.by })}`
-                : `${prospect.foundWhere} · ${text.noEmail}`}
+            {prospect.foundVia === 'past_candidate'
+              ? prospect.headline
+              : prospect.hasEmail
+                ? prospect.foundWhere
+                : prospect.linkedIn
+                  ? `${prospect.foundWhere} · ${interpolate(text.inviteBy, { name: prospect.linkedIn.by })}`
+                  : `${prospect.foundWhere} · ${text.noEmail}`}
           </span>
         </span>
         <span className="rc-outreach-why">

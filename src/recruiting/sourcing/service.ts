@@ -265,6 +265,38 @@ export class SourcingService {
     return prospect
   }
 
+  async addPastCandidate(
+    opening: Opening,
+    past: {
+      name: string
+      city: string | null
+      email: string
+      openingTitle: string
+      stage: string
+      why: string
+    },
+    addedBy: string | null,
+  ): Promise<Prospect | undefined> {
+    if (opening.status !== 'open' || !opening.draft) {
+      throw new RecruitingError('invalid_state', 'the opening is not open')
+    }
+    return this.add(
+      opening as Opening & { draft: OpeningDraft },
+      {
+        name: past.name,
+        city: past.city,
+        headline: `Candidatura para ${past.openingTitle}, foi até a etapa ${past.stage}`,
+        profileUrl: '',
+        foundWhere: `sua candidatura para ${past.openingTitle}`,
+        why: past.why,
+        publicEmail: past.email,
+      },
+      'past_candidate',
+      addedBy,
+      null,
+    )
+  }
+
   private async add(
     opening: Opening & { draft: OpeningDraft },
     person: FoundPerson,
@@ -276,11 +308,17 @@ export class SourcingService {
     const index = email ? this.prospects.emailIndex(email) : null
     if (index) {
       if ((await this.prospects.blockedAmong([index])).size > 0) return undefined
-      if (foundVia !== 'manual' && (await this.prospects.isCandidate(index))) return undefined
+      if (foundVia !== 'manual' && foundVia !== 'past_candidate' && (await this.prospects.isCandidate(index)))
+        return undefined
     }
     const known = await this.prospects.known(opening.id, profileUrl ? [profileUrl] : [], index ? [index] : [])
     if (known.size > 0) return undefined
-    const outreach = await this.draft(opening, person, email ? 'email' : 'linkedin')
+    const outreach = await this.draft(
+      opening,
+      person,
+      email ? 'email' : 'linkedin',
+      foundVia === 'past_candidate',
+    )
     return this.prospects.create({
       openingId: opening.id,
       name: person.name,
@@ -300,6 +338,7 @@ export class SourcingService {
     opening: Opening & { draft: OpeningDraft },
     person: FoundPerson,
     reach: 'email' | 'linkedin',
+    past = false,
   ): Promise<Outreach> {
     const { gateway, actions } = this.ctx.deps
     return runAgentStep(gateway, actions, {
@@ -316,6 +355,7 @@ export class SourcingService {
           sender: await this.ctx.nameOf(opening.requestedBy),
           person,
           reach,
+          past,
         }),
         schema: outreachOutputSchema,
         effort: 'low',
@@ -324,6 +364,8 @@ export class SourcingService {
   }
 
   footer(prospect: Prospect): string {
+    if (prospect.foundVia === 'past_candidate')
+      return `Guardamos seu contato desde ${prospect.foundWhere}. Para não receber mais mensagens nossas sobre vagas, abra ${this.optOutUrl(prospect.id)} ou responda "sair".`
     return `Achei seu contato em ${prospect.foundWhere}. Para não receber mais mensagens nossas sobre vagas, abra ${this.optOutUrl(prospect.id)} ou responda "sair".`
   }
 
@@ -375,7 +417,9 @@ export class SourcingService {
 
   async contactOnItsOwn(opening: Opening): Promise<number> {
     if (opening.outreachApproval || opening.status !== 'open') return 0
-    const found = await this.prospects.list({ openingId: opening.id, statuses: ['found'] })
+    const found = (await this.prospects.list({ openingId: opening.id, statuses: ['found'] })).filter(
+      (prospect) => prospect.foundVia !== 'past_candidate',
+    )
     if (found.length === 0) return 0
     return this.release(opening, found, null)
   }

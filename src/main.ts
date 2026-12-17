@@ -22,8 +22,8 @@ import { createDevelopmentModule } from './development/index.js'
 import { createMcpRequestBoard, loadRequestBoardConfig } from './flows/board.js'
 import { createHandoffActions } from './flows/handoff.js'
 import { createFlowsModule } from './flows/index.js'
-import { createGoalsModule } from './goals/index.js'
 import { FlowSlack } from './flows/slack.js'
+import { createGoalsModule } from './goals/index.js'
 import { createInsightsModule } from './insights/index.js'
 import { loadLearningConfig } from './learning/config.js'
 import { createLearningModule } from './learning/index.js'
@@ -155,6 +155,7 @@ if (recorderConfig) backgroundLoops.push(() => recruiting.startRecorder())
 if (calendarConfig) backgroundLoops.push(() => recruiting.startInterviewTimes())
 if (gatewayConfig) {
   backgroundLoops.push(() => recruiting.startSourcing())
+  backgroundLoops.push(() => recruiting.startInternal())
   backgroundLoops.push(() => recruiting.startScreening())
   backgroundLoops.push(() => recruiting.startRequests())
   if (mailbox) backgroundLoops.push(() => recruiting.startReplies())
@@ -304,6 +305,14 @@ const development = createDevelopmentModule({
   timeZone: process.env.TIME_ZONE || undefined,
 })
 development.listen(core.events)
+recruiting.internal.connect({
+  signals: {
+    inProbation: (personId) => reviews.inProbation(personId),
+    lastReview: (personId) => reviews.performance.lastSigned(personId),
+    aims: (personId) => development.service.aims(personId),
+  },
+  direct: slackConfig ? createSlackDirect(slackConfig.botToken) : null,
+})
 const pulse = createPulseModule({
   pool,
   core,

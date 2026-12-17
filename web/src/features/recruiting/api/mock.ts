@@ -17,6 +17,7 @@ import {
   examplePeople,
   exampleProspects,
 } from './example-data.js'
+import { exampleInternalMatches, exampleTalentPool } from './example-internal.js'
 import type { ExampleLiveSession } from './example-live.js'
 import {
   type Application,
@@ -29,6 +30,7 @@ import {
   type GuidanceEntry,
   guidanceMaxLength,
   type IntakeQuestion,
+  type InternalMatches,
   type LinkedInConnection,
   type Mailbox,
   maxExtraMinutes,
@@ -300,6 +302,25 @@ export function createMockRecruitingClient(
   }
 
   const prospects = new Map<string, Prospect[]>()
+  const internal = new Map<string, InternalMatches>()
+  const pool = exampleTalentPool(now())
+  const internalOf = (openingId: string) => {
+    opening(openingId)
+    const existing = internal.get(openingId)
+    if (existing) return existing
+    const created = exampleInternalMatches(now())
+    internal.set(openingId, created)
+    return created
+  }
+  const internalMatch = (matchId: string) => {
+    for (const list of internal.values()) {
+      const found = list.matches.find((item) => item.id === matchId)
+      if (found) return { list, found }
+    }
+    throw new ApiError(404, `/internal-matches/${matchId}`)
+  }
+  const visibleMatches = (list: InternalMatches): InternalMatches =>
+    clone({ ...list, matches: list.matches.filter((item) => item.status !== 'dismissed') })
   const outreachDecisionIds = new Map<string, string>()
   const prospectsOf = (openingId: string) => {
     const list = prospects.get(openingId) ?? []
@@ -804,6 +825,106 @@ export function createMockRecruitingClient(
       found.contactedAt = now().toISOString()
       for (const [openingId, list] of prospects) if (list.includes(found)) refreshOutreach(openingId)
       return clone(found)
+    },
+    async listInternalMatches(openingId) {
+      return visibleMatches(internalOf(openingId))
+    },
+    async checkInternalMatches(openingId) {
+      await think()
+      const list = internalOf(openingId)
+      list.checkedAt = now().toISOString()
+      return visibleMatches(list)
+    },
+    async editInternalMatch(matchId, changes) {
+      const { list, found } = internalMatch(matchId)
+      if (found.status !== 'proposed') throw new ApiError(409, `/internal-matches/${matchId}`)
+      if (changes.message !== undefined) {
+        found.message = changes.message
+        found.aiWritten.message = false
+      }
+      if (changes.leaderNote !== undefined) {
+        found.leaderNote = changes.leaderNote
+        found.aiWritten.leaderNote = false
+      }
+      return visibleMatches(list)
+    },
+    async inviteInternalMatch(matchId, input) {
+      const { list, found } = internalMatch(matchId)
+      if (found.status !== 'proposed') throw new ApiError(409, `/internal-matches/${matchId}/invite`)
+      found.status = 'invited'
+      found.message = input.message
+      found.leaderNote = found.leader ? input.leaderNote : null
+      found.sentVia = list.canSend ? 'slack' : 'by_hand'
+      found.leaderTold = list.canSend && found.leaderNote !== null
+      found.decidedBy = (options.holder ?? fixtureSession.person).name
+      found.decidedAt = now().toISOString()
+      return visibleMatches(list)
+    },
+    async dismissInternalMatch(matchId) {
+      const { list, found } = internalMatch(matchId)
+      if (found.status !== 'proposed') throw new ApiError(409, `/internal-matches/${matchId}/dismiss`)
+      found.status = 'dismissed'
+      return visibleMatches(list)
+    },
+    async restoreInternalMatch(matchId) {
+      const { list, found } = internalMatch(matchId)
+      if (found.status !== 'dismissed') throw new ApiError(409, `/internal-matches/${matchId}/restore`)
+      found.status = 'proposed'
+      return visibleMatches(list)
+    },
+    async getTalentPool(query) {
+      const needle = (query ?? '').trim().toLocaleLowerCase('pt-BR')
+      const entries = pool.filter(
+        (entry) =>
+          !needle ||
+          [entry.name, entry.city ?? '', entry.openingTitle, entry.stageName, entry.summary ?? '']
+            .join(' ')
+            .toLocaleLowerCase('pt-BR')
+            .includes(needle),
+      )
+      return clone({
+        windowMonths: 24,
+        minScore: 7,
+        canPropose: true,
+        openings: data.rows.map((row) => ({ id: row.id, title: row.title })),
+        entries,
+        total: entries.length,
+      })
+    },
+    async proposeFromPool(applicationId, openingId) {
+      const entry = pool.find((item) => item.applicationId === applicationId)
+      if (!entry) throw new ApiError(404, `/talent-pool/${applicationId}/propose`)
+      const list = prospectsOf(openingId)
+      if (list.some((item) => item.name === entry.name))
+        throw new ApiError(409, `/talent-pool/${applicationId}`)
+      const detail = opening(openingId)
+      const first = entry.name.split(' ')[0] ?? entry.name
+      const text = `Oi, ${first}! Lembramos da sua candidatura para ${entry.openingTitle} e pensamos em você para a vaga de ${detail.title}.`
+      list.push({
+        id: crypto.randomUUID(),
+        name: entry.name,
+        city: entry.city,
+        headline: `Candidatura para ${entry.openingTitle}, foi até a etapa ${entry.stageName}`,
+        profileUrl: null,
+        foundVia: 'past_candidate',
+        foundWhere: `sua candidatura para ${entry.openingTitle}`,
+        why: `Foi até a etapa ${entry.stageName} em ${entry.openingTitle}. Gente escolheu no banco de talentos.`,
+        hasEmail: true,
+        status: 'found',
+        applicationId: null,
+        contactedAt: null,
+        repliedAt: null,
+        channel: null,
+        linkedIn: null,
+        email: {
+          subject: `Vaga de ${detail.title} na Árvore`,
+          opening: text,
+          body: text,
+          manual: text,
+          note: text.slice(0, 200),
+        },
+      })
+      refreshOutreach(openingId)
     },
     async approveProspects(openingId, prospectIds) {
       const list = prospectsOf(openingId)

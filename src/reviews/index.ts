@@ -72,6 +72,7 @@ export function createReviewsModule(deps: ReviewsModuleDeps) {
     now: deps.now,
     timeZone: deps.timeZone,
   })
+  const inProbation = async (personId: string) => (await probationStore.openOfPerson(personId)) !== undefined
   const performance = new PerformanceService({
     store: new PerformanceStore(deps.pool),
     core: deps.core,
@@ -80,7 +81,7 @@ export function createReviewsModule(deps: ReviewsModuleDeps) {
     actions: new AgentActionLog(deps.pool),
     evidence: withGoalEvidence(deps.activity, deps.goals ?? null),
     hiring: deps.hiring,
-    inProbation: async (personId) => (await probationStore.openOfPerson(personId)) !== undefined,
+    inProbation,
     slack: deps.slack ? { direct: deps.slack.direct } : null,
     baseUrl: deps.baseUrl,
     now: deps.now,
@@ -89,6 +90,7 @@ export function createReviewsModule(deps: ReviewsModuleDeps) {
   return {
     probation,
     performance,
+    inProbation,
     routes: new Hono<AuthEnv>()
       .route('/probation', createProbationApi(probation))
       .route('/performance', createPerformanceApi(performance)),

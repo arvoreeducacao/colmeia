@@ -20,6 +20,7 @@ import { daysLate, formatDueDate, formatNumber, funnelHeights } from './format.j
 import { SettingsLink } from './guidance.js'
 import { messages } from './messages.js'
 import { ExampleDataTag, LoadError, useRecruiting } from './recruiting-context.js'
+import { TalentPoolLink } from './talent-pool-page.js'
 import { useLoader } from './use-loader.js'
 
 const text = messages.openings
@@ -320,6 +321,7 @@ function OpeningsActions({
         ]}
         onChange={(next) => onTeamChange(next || null)}
       />
+      <TalentPoolLink />
       <SettingsLink />
       {disabled ? (
         <Button variant="primary" size="sm" disabled>

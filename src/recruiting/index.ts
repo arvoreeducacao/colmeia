@@ -22,6 +22,9 @@ import { createRecruitingEvidence } from './evidence.js'
 import { FunnelService } from './funnel.js'
 import { createRecruitingHires } from './hires.js'
 import { InclusionService } from './inclusion.js'
+import { createInternalRoutes } from './internal/api.js'
+import { InternalMatchService } from './internal/service.js'
+import { InternalMatchStore } from './internal/store.js'
 import { type MailboxConfig, Mailboxes, unavailableMailboxRoutes } from './mailboxes.js'
 import { OpeningsService } from './openings.js'
 import { createRecruitingOpeningsSource } from './openings-source.js'
@@ -162,6 +165,10 @@ export function createRecruitingModule(deps: RecruitingModuleDeps) {
         mailboxes,
       )
     : null
+  const internal = new InternalMatchService(context, {
+    store: new InternalMatchStore(deps.pool, deps.vault),
+    sourcing,
+  })
   const services: RecruitingServices = {
     context,
     openings: new OpeningsService(context),
@@ -218,6 +225,7 @@ export function createRecruitingModule(deps: RecruitingModuleDeps) {
       inclusion: new InclusionService(context),
     })
       .route('/', sourcing ? createSourcingRoutes({ ctx: context, sourcing, prospects }) : new Hono())
+      .route('/', createInternalRoutes(internal))
       .route('/mailbox', mailboxes?.routes() ?? unavailableMailboxRoutes())
       .route('/interviews', createInterviewRecordingRoutes(interviewRecorder))
       .route('/sales-call', createTrialPeopleRoutes(calls, trialStore))
@@ -321,6 +329,7 @@ export function createRecruitingModule(deps: RecruitingModuleDeps) {
     },
     sourcing,
     prospects,
+    internal,
     interviewRecorder,
     startRecorder(intervalMs = 60_000) {
       if (!interviewRecorder) return () => {}
@@ -366,6 +375,22 @@ export function createRecruitingModule(deps: RecruitingModuleDeps) {
         sourcing
           .tick()
           .catch(logFailure('sourcing', 'tick'))
+          .finally(() => {
+            running = false
+          })
+      }
+      const timer = setInterval(tick, intervalMs)
+      timer.unref()
+      return () => clearInterval(timer)
+    },
+    startInternal(intervalMs = 10 * 60_000) {
+      let running = false
+      const tick = () => {
+        if (running) return
+        running = true
+        internal
+          .tick()
+          .catch(logFailure('internal match', 'tick'))
           .finally(() => {
             running = false
           })
