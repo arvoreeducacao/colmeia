@@ -21,8 +21,8 @@ function AnswerCard({ answer }: { answer: Asked }) {
   return (
     <div className="po-answer e-enter" role="status">
       <p className="po-answer-head">
-        <AiMark state="done" />
-        {answer.status === 'unknown' ? <AiTag>{t.mine.unknownTag}</AiTag> : null}
+        <AiMark />
+        <AiTag>{answer.status === 'unknown' ? t.mine.unknownTag : t.mine.answerTag}</AiTag>
       </p>
       <p className="po-answer-text">{answer.text}</p>
       {answer.status === 'answered' && answer.citations.length > 0 ? (
@@ -73,7 +73,7 @@ export function AskBox({ onAnswer }: { onAnswer?: (answer: Asked) => void }) {
       >
         <textarea
           ref={ref}
-          className="e-input po-text"
+          className="e-control e-input e-textarea po-text"
           aria-label={t.mine.askLabel}
           placeholder={t.mine.askPlaceholder}
           value={question}
@@ -113,9 +113,9 @@ function PolicyText({ policy, open }: { policy: ReadablePolicy; open: boolean })
           {policy.audience === 'leaders' ? ` · ${t.mine.leaders}` : ''}
         </span>
       </summary>
-      {sectionsOf(policy.body).map((section) => (
-        <div key={section.heading} className="po-policy-section">
-          <h3 id={anchorOf(policy.id, section.heading)}>{section.heading}</h3>
+      {sectionsOf(policy.body).map((section, index) => (
+        <div key={section.heading} className="po-policy-section" id={anchorOf(policy.id, section.heading)}>
+          {index === 0 && !/^\s*#/.test(policy.body) ? null : <h3>{section.heading}</h3>}
           {section.text.split(/\n{2,}/).map((paragraph) => (
             <p key={paragraph}>{paragraph}</p>
           ))}

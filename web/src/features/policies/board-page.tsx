@@ -201,7 +201,7 @@ function SuggestionRow({
         </ul>
         <p className="po-ai-line">
           <AiMark state={working ? 'working' : 'idle'} />
-          {working ? t.note.drafting : t.note.draftWith}
+          {working ? t.note.drafting : suggestion.kind === 'repeated' ? t.note.clarifyWith : t.note.draftWith}
         </p>
         {error ? (
           <p className="e-field-error" role="alert">

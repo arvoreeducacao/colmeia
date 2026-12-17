@@ -82,7 +82,7 @@ async function send<Schema extends z.ZodType>(
     body: JSON.stringify(body ?? {}),
   })
   if (!response.ok) {
-    if (dev && response.status === 404) return devFallback()
+    if (dev && (response.status === 404 || response.status >= 500)) return devFallback()
     throw new PoliciesRequestError(response.status)
   }
   return schema.parse(z.unknown().parse(await response.json()))

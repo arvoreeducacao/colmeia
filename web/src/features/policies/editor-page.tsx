@@ -45,7 +45,7 @@ function AutoText({
       aria-label={label}
       aria-describedby={describedBy}
       value={value}
-      rows={3}
+      rows={1}
       onChange={(event) => onChange(event.target.value)}
     />
   )
@@ -68,7 +68,7 @@ function SectionField({
     <>
       <div className="po-section-head">
         <input
-          className="e-input po-heading"
+          className="e-control e-control-md e-input po-heading"
           aria-label={t.editor.headingLabel}
           value={section.heading}
           onChange={(event) => onChange({ heading: event.target.value })}
@@ -80,7 +80,11 @@ function SectionField({
       <AutoText
         value={section.text}
         label={interpolate(t.editor.textLabel, { heading: section.heading })}
-        className={section.ai ? 'e-input po-text e-ai-wash' : 'e-input po-text'}
+        className={
+          section.ai
+            ? 'e-control e-input e-textarea po-text e-ai-wash'
+            : 'e-control e-input e-textarea po-text'
+        }
         describedBy={fresh ? captionId : undefined}
         onChange={(text) => onChange({ text })}
       />
@@ -179,7 +183,7 @@ export function PolicyEditor({ initial, policyId }: { initial: Editable | null; 
         <label className="po-field">
           <span>{t.editor.titleLabel}</span>
           <input
-            className="e-input"
+            className="e-control e-control-md e-input"
             value={title}
             placeholder={t.editor.titlePlaceholder}
             onChange={(event) => setTitle(event.target.value)}
@@ -211,7 +215,7 @@ export function PolicyEditor({ initial, policyId }: { initial: Editable | null; 
           <AutoText
             value={parts.intro}
             label={t.editor.intro}
-            className="e-input po-text"
+            className="e-control e-input e-textarea po-text"
             onChange={(intro) => setParts((current) => ({ ...current, intro }))}
           />
         </div>
