@@ -991,6 +991,10 @@
   min-width: 0;
 }
 
+.ld-hero .ld-bone-lines {
+  min-width: 240px;
+}
+
 .ld-bone-name {
   width: min(220px, 60%);
   height: 18px;
@@ -1003,6 +1007,20 @@
 .ld-bone-title {
   width: 180px;
   height: 12px;
+  margin-block: 4px;
+}
+
+.ld-bone-avatar {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+}
+
+.ld-bone-chip {
+  width: 96px;
+  height: 24px;
+  border-radius: var(--r-tag);
 }
 
 .ld-bone-short {

@@ -311,10 +311,13 @@ export function LeaderLoading() {
       <span className="e-visually-hidden">{t.loading}</span>
       <div className="ld-loading-bones" aria-hidden="true">
         <div className="ld-hero">
-          <i className="sk-bone sk-avatar-lg" />
+          <i className="sk-bone ld-bone-avatar" />
           <div className="ld-hero-who ld-bone-lines">
             <i className="sk-bone ld-bone-name" />
             <i className="sk-bone ld-bone-meta" />
+          </div>
+          <div className="ld-hero-chips">
+            <i className="sk-bone ld-bone-chip" />
           </div>
         </div>
         <div className="ld-section">
