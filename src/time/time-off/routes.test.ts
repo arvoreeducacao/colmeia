@@ -51,6 +51,16 @@ describe('time off routes', () => {
     expect(board.people[0].items[0]).toMatchObject({ id, status: 'approved' })
   })
 
+  it('says whether the vacations of the old tool are imported, on the board and on my time off', async () => {
+    const viewer: Viewer = { personId: people.analyst, roles: ['employee'] }
+    const off = asViewer(createTimeOffRoutes(service()), viewer)
+    expect(await (await off.request('/board')).json()).toMatchObject({ imported: false })
+    expect(await (await off.request('/me')).json()).toMatchObject({ imported: false })
+    const on = asViewer(createTimeOffRoutes(service(), { imported: true }), viewer)
+    expect(await (await on.request('/board')).json()).toMatchObject({ imported: true })
+    expect(await (await on.request('/me')).json()).toMatchObject({ imported: true, requests: [] })
+  })
+
   it('answers labor rule problems with the issues and bad input with 400', async () => {
     const app = asViewer(createTimeOffRoutes(service()), { personId: people.analyst, roles: ['employee'] })
     const response = await app.request(

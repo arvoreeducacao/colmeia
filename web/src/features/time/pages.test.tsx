@@ -5,10 +5,10 @@ import { exampleOrg } from '../../../../src/org/fixtures.js'
 import { renderSignedIn } from '../../app/test-render.js'
 import { fixtureSession } from '../../session/fixture-session.js'
 import type { Session } from '../../session/session.js'
-import { clockExample } from './example-data.js'
+import { boardExample, clockExample, emptyBoardExample, mineExample } from './example-data.js'
 import { feature } from './feature.js'
 import { MonthTable } from './month-mirror.js'
-import { MyRequests } from './my-time-off-page.js'
+import { MyRequests, MyTeam, teamStatus } from './my-time-off-page.js'
 import { boardQuery, canExport, canSeeCompanyBoard, teamOptions } from './people-time-off-page.js'
 
 const employee: Session = { ...fixtureSession, roles: ['employee'] }
@@ -102,6 +102,38 @@ describe('time pages', () => {
     expect(html).toContain('<b>Folga</b><span class="e-muted">20/nov</span>')
     expect(html).toContain('20 dias')
     expect(html).toContain('até 5/mar')
+  })
+
+  it('puts my balance and my requests in one card and says when the balance misses the old vacations', () => {
+    const html = renderToStaticMarkup(<MyRequests mine={mineExample} onChanged={() => {}} />)
+    expect(html).toContain('<div class="e-card tm-you">')
+    expect(html).toContain('<h2 id="tm-balance">Seu saldo</h2>')
+    expect(html).toContain('aria-label="Como o saldo é contado"')
+    expect(html).toContain('para tirar até 5/mar')
+    expect(html).toContain('Conta só as férias pedidas na Colmeia.')
+    expect(
+      renderToStaticMarkup(<MyRequests mine={{ ...mineExample, imported: true }} onChanged={() => {}} />),
+    ).not.toContain('Conta só as férias pedidas na Colmeia.')
+    expect(
+      renderToStaticMarkup(<MyRequests mine={{ ...mineExample, requests: [] }} onChanged={() => {}} />),
+    ).toContain('Nenhum pedido ainda.')
+  })
+
+  it('shows the team with the decisions on top and no side panel', () => {
+    const html = renderToStaticMarkup(<MyTeam board={boardExample} today="2026-12-17" onDecided={() => {}} />)
+    expect(html).toContain('2 pedidos esperando você')
+    expect(html).toContain('class="tm-decisions"')
+    expect(html).toContain('Aprovar 4 a 10/jan')
+    expect(html).not.toContain('tf-side')
+    expect(html).not.toContain('tf-kpis')
+    const quiet = renderToStaticMarkup(
+      <MyTeam board={emptyBoardExample} today="2026-12-17" onDecided={() => {}} />,
+    )
+    expect(quiet).toContain('Nenhum pedido esperando você')
+    expect(quiet).not.toContain('tm-decisions')
+    expect(
+      teamStatus({ ...boardExample, pending: boardExample.pending.map((c) => ({ ...c, canDecide: false })) }),
+    ).toBe('2 pedidos do time')
   })
 
   it('hides the month balance while the time clock is not connected', () => {

@@ -34,8 +34,14 @@ async function body<T extends z.ZodType>(c: Context<AuthEnv>, schema: T): Promis
   return parsed.success ? parsed.data : undefined
 }
 
-export function createTimeOffRoutes(service: TimeOffService): Hono<AuthEnv> {
+export type TimeOffRoutesOptions = { imported?: boolean }
+
+export function createTimeOffRoutes(
+  service: TimeOffService,
+  options: TimeOffRoutesOptions = {},
+): Hono<AuthEnv> {
   const app = new Hono<AuthEnv>()
+  const imported = options.imported ?? false
 
   app.onError((error, c) => {
     if (error instanceof TimeOffError) {
@@ -49,10 +55,10 @@ export function createTimeOffRoutes(service: TimeOffService): Hono<AuthEnv> {
     if (!query.success || (query.data.scope === 'team' && !query.data.teamId)) {
       return c.json({ error: 'invalid_query' }, 400)
     }
-    return c.json(await service.board(c.get('viewer'), query.data))
+    return c.json({ ...(await service.board(c.get('viewer'), query.data)), imported })
   })
 
-  app.get('/me', async (c) => c.json(await service.mine(c.get('viewer'))))
+  app.get('/me', async (c) => c.json({ ...(await service.mine(c.get('viewer'))), imported }))
 
   app.get('/people/:personId', async (c) =>
     c.json(await service.ofPerson(c.get('viewer'), c.req.param('personId'))),

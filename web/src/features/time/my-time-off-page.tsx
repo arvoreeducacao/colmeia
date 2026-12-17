@@ -4,15 +4,40 @@ import { interpolate, plural } from '../../i18n/format.js'
 import { PageHeader } from '../../shell/page-header.js'
 import { Button } from '../../ui/button.js'
 import { Chip } from '../../ui/chip.js'
+import { HelpTip } from '../../ui/help-tip.js'
 import { ResourceView } from '../../ui/resource-view.js'
-import { cancelTimeOff, loadBoard, loadMine, type MyTimeOff } from './api.js'
+import { type Board, cancelTimeOff, loadBoard, loadMine, type MyTimeOff } from './api.js'
 import { dayMonth, rangeLabel, todayIn } from './format.js'
 import { messages } from './messages.js'
-import { TimeOffBoard } from './time-off-board.js'
-import { TimeOffForm } from './time-off-form.js'
+import { BoardPanel, PendingRequest } from './time-off-board.js'
+import { TimeOffDialog } from './time-off-form.js'
 import { useReloadable } from './use-reloadable.js'
 
 const t = messages.mine
+
+function MyBalance({ mine }: { mine: MyTimeOff }) {
+  return (
+    <section className="tm-zone" aria-labelledby="tm-balance">
+      <div className="tm-label">
+        <h2 id="tm-balance">{t.balance}</h2>
+        <HelpTip label={t.balanceHelpLabel} text={t.balanceHelp} side="below" />
+      </div>
+      {mine.periods.length === 0 ? (
+        <p className="e-muted">{t.noBalance}</p>
+      ) : (
+        <ul className="tm-balances">
+          {mine.periods.map((period) => (
+            <li key={period.acquiredFrom}>
+              <b className="tm-big e-num">{plural(period.remainingDays, messages.timeOff.remaining)}</b>
+              <span className="e-muted">{interpolate(t.toTake, { date: dayMonth(period.deadline) })}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {mine.imported ? null : <p className="tm-source">{t.notImported}</p>}
+    </section>
+  )
+}
 
 export function MyRequests({ mine, onChanged }: { mine: MyTimeOff; onChanged: () => void }) {
   const [failed, setFailed] = useState(false)
@@ -26,11 +51,12 @@ export function MyRequests({ mine, onChanged }: { mine: MyTimeOff; onChanged: ()
     }
   }
   return (
-    <div className="tm-top">
-      <section className="e-card tm-card" aria-labelledby="tm-requests">
-        <h2 className="e-h2" id="tm-requests">
-          {t.yours}
-        </h2>
+    <div className="e-card tm-you">
+      <MyBalance mine={mine} />
+      <section className="tm-zone" aria-labelledby="tm-requests">
+        <div className="tm-label">
+          <h2 id="tm-requests">{t.yours}</h2>
+        </div>
         {mine.requests.length === 0 ? (
           <p className="e-muted">{t.none}</p>
         ) : (
@@ -57,26 +83,34 @@ export function MyRequests({ mine, onChanged }: { mine: MyTimeOff; onChanged: ()
           </p>
         ) : null}
       </section>
-      <section className="e-card tm-card" aria-labelledby="tm-balance">
-        <h2 className="e-h2" id="tm-balance">
-          {t.balance}
-        </h2>
-        {mine.periods.length === 0 ? (
-          <p className="e-muted">{t.noBalance}</p>
-        ) : (
-          <ul className="tm-list">
-            {mine.periods.map((period) => (
-              <li key={period.acquiredFrom} className="tm-row">
-                <b className="e-num">{plural(period.remainingDays, messages.timeOff.remaining)}</b>
-                <span className="e-muted tm-until">
-                  {interpolate(messages.timeOff.until, { date: dayMonth(period.deadline) })}
-                </span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
     </div>
+  )
+}
+
+export function teamStatus(board: Board): string {
+  const waiting = board.pending.filter((card) => card.canDecide).length
+  if (waiting > 0) return plural(waiting, t.waiting)
+  return board.pending.length > 0 ? plural(board.pending.length, t.teamPending) : plural(0, t.waiting)
+}
+
+export function MyTeam({ board, today, onDecided }: { board: Board; today?: string; onDecided: () => void }) {
+  return (
+    <section className="tm-team" aria-labelledby="tm-team">
+      <div className="tm-team-head">
+        <h2 className="e-h2" id="tm-team">
+          {t.team}
+        </h2>
+        <span className="e-muted">{teamStatus(board)}</span>
+      </div>
+      {board.pending.length > 0 ? (
+        <div className="tm-decisions">
+          {board.pending.map((card) => (
+            <PendingRequest key={card.id} card={card} onDecided={onDecided} />
+          ))}
+        </div>
+      ) : null}
+      <BoardPanel board={board} today={today} />
+    </section>
   )
 }
 
@@ -84,6 +118,7 @@ export function MyTimeOffPage() {
   const [asking, setAsking] = useState(false)
   const mine = useReloadable(() => loadMine)
   const board = useReloadable(() => loadBoard({ scope: 'mine' }))
+  const today = todayIn()
   const refresh = () => {
     mine.reload()
     board.reload()
@@ -93,25 +128,13 @@ export function MyTimeOffPage() {
       <PageHeader
         title={messages.timeOff.title}
         actions={
-          asking ? null : (
-            <Button variant="primary" onClick={() => setAsking(true)}>
-              <Plus aria-hidden="true" />
-              {messages.timeOff.ask}
-            </Button>
-          )
+          <Button variant="primary" onClick={() => setAsking(true)}>
+            <Plus aria-hidden="true" />
+            {messages.timeOff.ask}
+          </Button>
         }
       />
       <div className="e-body tm">
-        {asking ? (
-          <TimeOffForm
-            today={todayIn()}
-            onClose={() => setAsking(false)}
-            onSent={() => {
-              setAsking(false)
-              refresh()
-            }}
-          />
-        ) : null}
         <ResourceView
           resource={mine.resource}
           loading={messages.loading}
@@ -120,16 +143,24 @@ export function MyTimeOffPage() {
         >
           {(data) => <MyRequests mine={data} onChanged={refresh} />}
         </ResourceView>
-        <h2 className="e-h2">{t.team}</h2>
         <ResourceView
           resource={board.resource}
           loading={messages.loading}
           shape="detail"
           error={{ ...messages.failure, title: messages.timeOff.loadError }}
         >
-          {(data) => <TimeOffBoard board={data} onDecided={refresh} />}
+          {(data) => <MyTeam board={data} today={today} onDecided={refresh} />}
         </ResourceView>
       </div>
+      <TimeOffDialog
+        open={asking}
+        today={today}
+        onClose={() => setAsking(false)}
+        onSent={() => {
+          setAsking(false)
+          refresh()
+        }}
+      />
     </>
   )
 }

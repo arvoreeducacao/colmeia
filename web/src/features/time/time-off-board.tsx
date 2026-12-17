@@ -1,13 +1,27 @@
+import { CalendarBlank, Info } from '@phosphor-icons/react'
 import { type CSSProperties, useState } from 'react'
 import { interpolate, normalize, plural } from '../../i18n/format.js'
 import { Avatar } from '../../ui/avatar.js'
 import { Button } from '../../ui/button.js'
 import { byNumber, byText, DataTable, dataColumns } from '../../ui/data-table.js'
 import { FilterTabs } from '../../ui/filter-tabs.js'
+import { HelpTip } from '../../ui/help-tip.js'
 import { StatusDot } from '../../ui/status-dot.js'
 import { approveTimeOff, type Board, declineTimeOff, type PendingCard } from './api.js'
-import { type BoardItem, barLook, dayClass, rowCells, showsDayNumber } from './calendar.js'
-import { dayMonth, dayNumber, monthsBetween, rangeLabel, shortDate } from './format.js'
+import {
+  type AwayDay,
+  type BarLook,
+  type BoardDate,
+  type BoardItem,
+  awayDays,
+  barLook,
+  dayClass,
+  hasAnyItem,
+  monthSpans,
+  rowCells,
+  weekdayInitial,
+} from './calendar.js'
+import { dayMonth, dayNumber, listJoin, rangeLabel, shortDate, todayIn } from './format.js'
 import { messages } from './messages.js'
 import { cardLines, type Decision, decisions } from './pending.js'
 
@@ -63,18 +77,118 @@ export function BoardKpis({ board }: { board: Board }) {
   )
 }
 
-const nameWidth = 208
-const dayWidth = 28
+const nameWidth = 200
+const dayWidth = 30
 
 export function matchesName(name: string, query: string): boolean {
   const wanted = normalize(query)
   return wanted === '' || normalize(name).includes(wanted)
 }
 
-export function TeamCalendar({ board, people = board.people }: { board: Board; people?: Board['people'] }) {
+function DayHead({ date, today }: { date: BoardDate; today: string }) {
+  const label = [
+    shortDate(date.date),
+    date.holiday ? t.calendar.holiday : null,
+    date.date === today ? t.calendar.today : null,
+  ]
+    .filter(Boolean)
+    .join(', ')
+  return (
+    <th
+      scope="col"
+      className={cx('tf-dh', dayClass(date), date.date === today && 'is-today')}
+      title={date.holiday ? t.calendar.holidayTitle : undefined}
+    >
+      <span className="tf-wd" aria-hidden="true">
+        {weekdayInitial(date.date)}
+      </span>
+      <span className="tf-dn" aria-hidden="true">
+        {dayNumber(date.date)}
+      </span>
+      <span className="e-visually-hidden">{label}</span>
+    </th>
+  )
+}
+
+function CoverageRow({ board, away }: { board: Board; away: Map<string, AwayDay> }) {
+  return (
+    <tfoot>
+      <tr>
+        <th scope="row" className="tf-cov-h">
+          <span className="tf-cov-label">
+            {t.calendar.present}
+            <HelpTip label={t.calendar.presentHelpLabel} text={t.calendar.presentHelp} side="below" />
+          </span>
+        </th>
+        {board.dates.map((date) => {
+          const day = away.get(date.date)
+          return (
+            <td key={date.date} className={cx('tf-cov', dayClass(date))}>
+              {day ? (
+                <>
+                  <span aria-hidden="true" className={day.low ? 'tf-lo' : undefined}>
+                    {day.present}
+                  </span>
+                  <span className="e-visually-hidden">
+                    {interpolate(day.low ? t.calendar.belowMinimum : t.calendar.presentLabel, {
+                      count: day.present,
+                    })}
+                  </span>
+                </>
+              ) : null}
+            </td>
+          )
+        })}
+      </tr>
+    </tfoot>
+  )
+}
+
+export function holidaysIn(board: Board): string[] {
+  return board.dates.filter((date) => date.holiday).map((date) => dayMonth(date.date))
+}
+
+export function EmptyCalendar({ board }: { board: Board }) {
+  const holidays = holidaysIn(board)
+  return (
+    <div className="tf-empty">
+      <CalendarBlank aria-hidden="true" className="tf-empty-icon" />
+      <div className="tf-empty-text">
+        <b>{interpolate(t.calendar.nobodyAway, { date: dayMonth(board.to) })}</b>
+        <span className="e-muted">
+          {holidays.length > 0
+            ? interpolate(t.calendar.holidays, { dates: listJoin(holidays) })
+            : t.calendar.noHolidays}
+        </span>
+      </div>
+      {board.people.length > 0 ? (
+        <div className="tf-empty-people" title={board.people.map((person) => person.name).join(', ')}>
+          <span className="tf-stack" aria-hidden="true">
+            {board.people.slice(0, 5).map((person) => (
+              <Avatar key={person.id} name={person.name} size="sm" />
+            ))}
+          </span>
+          <span className="e-muted">{plural(board.stats.teamSize, t.people)}</span>
+        </div>
+      ) : null}
+    </div>
+  )
+}
+
+export function TeamCalendar({
+  board,
+  people = board.people,
+  today = todayIn(),
+}: {
+  board: Board
+  people?: Board['people']
+  today?: string
+}) {
   if (board.people.length === 0) return <p className="e-muted">{t.calendar.empty}</p>
+  if (!hasAnyItem(board.people)) return <EmptyCalendar board={board} />
   const caption = interpolate(t.calendar.caption, { from: shortDate(board.from), to: shortDate(board.to) })
   const width: CSSProperties = { minWidth: nameWidth + board.dates.length * dayWidth }
+  const away = awayDays(board.coverage, board.stats.teamSize, board.minimum)
   return (
     <div className="tf-cal">
       <table style={width}>
@@ -86,15 +200,19 @@ export function TeamCalendar({ board, people = board.people }: { board: Board; p
           ))}
         </colgroup>
         <thead>
-          <tr>
-            <th scope="col" className="tf-dh tf-months">
-              {monthsBetween(board.from, board.to)}
+          <tr className="tf-months-row">
+            <th scope="col" rowSpan={2} className="tf-corner">
+              {t.calendar.person}
             </th>
-            {board.dates.map((date, index) => (
-              <th key={date.date} scope="col" className={cx('tf-dh', dayClass(date))}>
-                {showsDayNumber(date, index) ? <span aria-hidden="true">{dayNumber(date.date)}</span> : null}
-                <span className="e-visually-hidden">{shortDate(date.date)}</span>
+            {monthSpans(board.dates).map((month) => (
+              <th key={month.month} scope="colgroup" colSpan={month.span} className="tf-month">
+                {month.span >= 3 ? month.label : null}
               </th>
+            ))}
+          </tr>
+          <tr>
+            {board.dates.map((date) => (
+              <DayHead key={date.date} date={date} today={today} />
             ))}
           </tr>
         </thead>
@@ -124,61 +242,44 @@ export function TeamCalendar({ board, people = board.people }: { board: Board; p
             </tr>
           ))}
         </tbody>
-        <tfoot>
-          <tr>
-            <th scope="row" className="tf-cov-h">
-              {t.calendar.present}
-            </th>
-            {board.coverage.map((day) => {
-              const low = day.present !== null && board.minimum !== null && day.present < board.minimum
-              return (
-                <td key={day.date} className="tf-cov">
-                  {day.present === null ? null : (
-                    <>
-                      <span aria-hidden="true" className={low ? 'tf-lo' : undefined}>
-                        {day.present}
-                      </span>
-                      <span className="e-visually-hidden">
-                        {interpolate(low ? t.calendar.belowMinimum : t.calendar.presentLabel, {
-                          count: day.present,
-                        })}
-                      </span>
-                    </>
-                  )}
-                </td>
-              )
-            })}
-          </tr>
-        </tfoot>
+        {away.size > 0 ? <CoverageRow board={board} away={away} /> : null}
       </table>
     </div>
   )
 }
 
-export function Legend() {
+export function legendLooks(board: Board): Set<BarLook> {
+  return new Set(board.people.flatMap((person) => person.items.map((item) => barLook(item))))
+}
+
+export function Legend({ board }: { board: Board }) {
+  const looks = legendLooks(board)
+  const entries: { look: string; label: string }[] = [
+    ...(['ok', 'pend', 'conf', 'off'] as const)
+      .filter((look) => looks.has(look))
+      .map((look) => ({ look, label: t.legend[look] })),
+    { look: 'we', label: t.legend.weekend },
+    ...(board.dates.some((date) => date.holiday) ? [{ look: 'hol', label: t.legend.holiday }] : []),
+  ]
   return (
     <ul className="tf-legend" aria-label={t.legend.label}>
-      <li className="tf-lg">
-        <b className="tf-sw tf-ok" />
-        {t.legend.approved}
-      </li>
-      <li className="tf-lg">
-        <b className="tf-sw tf-pend" />
-        {t.legend.pending}
-      </li>
-      <li className="tf-lg">
-        <b className="tf-sw tf-conf" />
-        {t.legend.belowMinimum}
-      </li>
-      <li className="tf-lg">
-        <b className="tf-sw tf-off" />
-        {t.legend.dayOff}
-      </li>
-      <li className="tf-lg">
-        <b className="tf-sw tf-hol" />
-        {t.legend.holiday}
-      </li>
+      {entries.map((entry) => (
+        <li key={entry.look} className="tf-lg">
+          <b className={`tf-sw tf-${entry.look}`} />
+          {entry.label}
+        </li>
+      ))}
     </ul>
+  )
+}
+
+export function SourceNote({ board }: { board: Board }) {
+  if (board.imported) return null
+  return (
+    <p className="tf-source" role="note">
+      <Info aria-hidden="true" />
+      {t.notImported}
+    </p>
   )
 }
 
@@ -329,16 +430,16 @@ export function BalancesTable({ balances }: { balances: Balance[] }) {
 
 export type BoardView = 'calendar' | 'balances'
 
-export function TimeOffBoard({
+export function BoardPanel({
   board,
   query = '',
   initialView = 'calendar',
-  onDecided,
+  today,
 }: {
   board: Board
   query?: string
   initialView?: BoardView
-  onDecided: () => void
+  today?: string
 }) {
   const [view, setView] = useState<BoardView>(initialView)
   const searching = query.trim().length > 0
@@ -346,10 +447,10 @@ export function TimeOffBoard({
   const balances = board.balancesDue.filter((balance) => matchesName(balance.name, query))
   const found = view === 'calendar' ? people.length : balances.length
   const noMatch = <p className="tf-note">{interpolate(t.noMatch, { query: query.trim() })}</p>
+  const showCalendar = view === 'calendar'
   return (
-    <div className="tf">
-      <section className="tf-main" aria-label={t.calendarLabel}>
-        <BoardKpis board={board} />
+    <div className="tf-panel">
+      <div className="tf-panel-head">
         <FilterTabs
           label={t.views.label}
           value={view}
@@ -359,25 +460,47 @@ export function TimeOffBoard({
             { id: 'balances', label: t.views.balances, count: balances.length },
           ]}
         />
-        <p className="e-visually-hidden" role="status">
-          {searching ? plural(found, t.results) : ''}
-        </p>
-        {view === 'calendar' ? (
-          searching && people.length === 0 ? (
-            noMatch
-          ) : (
-            <>
-              <TeamCalendar board={board} people={people} />
-              <Legend />
-            </>
-          )
-        ) : board.balancesDue.length === 0 ? (
-          <p className="e-muted">{t.noBalances}</p>
-        ) : balances.length === 0 ? (
+        {showCalendar && hasAnyItem(board.people) ? <Legend board={board} /> : null}
+      </div>
+      <SourceNote board={board} />
+      <p className="e-visually-hidden" role="status">
+        {searching ? plural(found, t.results) : ''}
+      </p>
+      {showCalendar ? (
+        searching && people.length === 0 ? (
           noMatch
         ) : (
-          <BalancesTable balances={balances} />
-        )}
+          <TeamCalendar board={board} people={people} today={today} />
+        )
+      ) : board.balancesDue.length === 0 ? (
+        <p className="e-muted tf-note">{t.noBalances}</p>
+      ) : balances.length === 0 ? (
+        noMatch
+      ) : (
+        <BalancesTable balances={balances} />
+      )}
+    </div>
+  )
+}
+
+export function TimeOffBoard({
+  board,
+  query = '',
+  initialView = 'calendar',
+  today,
+  onDecided,
+}: {
+  board: Board
+  query?: string
+  initialView?: BoardView
+  today?: string
+  onDecided: () => void
+}) {
+  return (
+    <div className="tf">
+      <section className="tf-main" aria-label={t.calendarLabel}>
+        <BoardKpis board={board} />
+        <BoardPanel board={board} query={query} initialView={initialView} today={today} />
       </section>
       <aside className="tf-side" aria-label={t.sideLabel}>
         <PendingList board={board} onDecided={onDecided} />

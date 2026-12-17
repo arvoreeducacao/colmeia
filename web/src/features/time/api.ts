@@ -120,6 +120,7 @@ export const boardSchema = z.object({
     balancesDueSoon: z.number(),
     teamSize: z.number(),
   }),
+  imported: z.boolean().default(true),
 })
 export type Board = z.infer<typeof boardSchema>
 export type PendingCard = Board['pending'][number]
@@ -136,6 +137,7 @@ export const mineSchema = z.object({
       remainingDays: z.number(),
     }),
   ),
+  imported: z.boolean().default(true),
 })
 export type MyTimeOff = z.infer<typeof mineSchema>
 

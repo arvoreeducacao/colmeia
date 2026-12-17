@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
-import { boardExample } from './example-data.js'
+import { boardExample, emptyBoardExample } from './example-data.js'
 import {
   BalancesTable,
   type BoardView,
@@ -11,7 +11,13 @@ import {
 
 const render = (board = boardExample, options: { query?: string; view?: BoardView } = {}) =>
   renderToStaticMarkup(
-    <TimeOffBoard board={board} query={options.query} initialView={options.view} onDecided={() => {}} />,
+    <TimeOffBoard
+      board={board}
+      query={options.query}
+      initialView={options.view}
+      today="2026-12-17"
+      onDecided={() => {}}
+    />,
   )
 
 describe('time off board', () => {
@@ -22,12 +28,17 @@ describe('time off board', () => {
     expect(html).toContain('<b>3 <small class="tf-of">de 4</small></b><span>mínimo de pessoas por dia</span>')
   })
 
-  it('draws the calendar as a table with spanning bars', () => {
+  it('draws the calendar as a table with every day headed and spanning bars', () => {
     const html = render()
     expect(html).toContain('Calendário de férias e folgas de 14 de dez a 10 de jan')
-    expect(html).toContain('dezembro e janeiro')
+    expect(html).toContain('<th scope="colgroup" colSpan="18" class="tf-month">dezembro</th>')
+    expect(html).toContain('<th scope="colgroup" colSpan="10" class="tf-month">janeiro</th>')
+    expect(html.match(/class="tf-dn"/g)).toHaveLength(28)
+    expect(html).toContain('<th scope="col" class="tf-dh is-today">')
+    expect(html).toContain('title="Feriado"')
+    expect(html).toContain('25 de dez, feriado')
     expect(html).toContain('<th scope="row" class="tf-nm"><span class="tf-name" title="Lia Fontes">')
-    expect(html).toContain('<div class="tf-cal"><table style="min-width:992px">')
+    expect(html).toContain('<div class="tf-cal"><table style="min-width:1040px">')
     expect(html).toContain('colSpan="10"')
     expect(html).toContain('<span class="tf-bar tf-pend" title="Pedido · 10 dias">Pedido · 10 dias</span>')
     expect(html).toContain('tf-bar tf-conf')
@@ -35,12 +46,37 @@ describe('time off board', () => {
     expect(html).toContain('<span class="tf-bar tf-ok" title="Férias · 9 dias">')
   })
 
-  it('counts people per day and flags days below the minimum', () => {
+  it('counts who is at work only on the days someone is away and flags the days below the minimum', () => {
     const html = render()
-    expect(html).toContain('<th scope="row" class="tf-cov-h">Pessoas no dia</th>')
-    expect(html).toContain('4 no dia</span>')
+    expect(html).toContain('No trabalho')
+    expect(html).toContain('aria-label="Como contamos quem está no trabalho"')
+    expect(html).not.toContain('4 no trabalho')
     expect(html.match(/class="tf-lo"/g)).toHaveLength(3)
-    expect(html).toContain('2 no dia, abaixo do mínimo')
+    expect(html).toContain('2 no trabalho, abaixo do mínimo')
+    const nobodyAway = render({ ...boardExample, coverage: emptyBoardExample.coverage })
+    expect(nobodyAway).not.toContain('No trabalho')
+  })
+
+  it('says nobody is away instead of drawing empty rows, with the holidays of the window', () => {
+    const html = render(emptyBoardExample)
+    expect(html).not.toContain('class="tf-cal"')
+    expect(html).toContain('Ninguém do time de férias ou de folga até 10/jan')
+    expect(html).toContain('Feriados no período: 25/dez e 1/jan.')
+    expect(html).toContain('4 pessoas')
+    expect(html).not.toContain('tf-legend')
+  })
+
+  it('tells when the vacations of the old tool are not in Colmeia yet', () => {
+    const note = 'As férias da planilha antiga ainda não chegaram à Colmeia.'
+    expect(render({ ...boardExample, imported: false })).toContain(note)
+    expect(render({ ...boardExample, imported: true })).not.toContain(note)
+  })
+
+  it('shows in the legend only the looks on screen, plus weekends and holidays', () => {
+    const html = render()
+    expect(html).toContain('pedido que deixa o time abaixo do mínimo')
+    expect(html).toContain('fim de semana')
+    expect(html).not.toContain('<b class="tf-sw tf-off"></b>')
   })
 
   it('keeps the pending requests at the side, with their choices', () => {

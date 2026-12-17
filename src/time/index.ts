@@ -110,7 +110,8 @@ export function createTimeModule(deps: TimeModuleDeps): TimeModule {
       }
     },
   })
-  routes.route('/time-off', createTimeOffRoutes(timeOff))
+  const imported = Boolean(vacationImport?.write && vacationSource)
+  routes.route('/time-off', createTimeOffRoutes(timeOff, { imported }))
   return {
     routes,
     syncOnce,
