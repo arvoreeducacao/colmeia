@@ -596,7 +596,7 @@ export class ConversationService {
       interview.applicationId,
       null,
       'interview_rescheduled',
-      `${stageName} remarcada para ${when}`,
+      `Etapa ${stageName} remarcada para ${when}`,
       { interviewId: interview.id, startsAt: current.startsAt },
     )
   }
