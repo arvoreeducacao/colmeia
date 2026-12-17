@@ -222,13 +222,8 @@ export function planSteps(survey: SurveyDetail, results: SurveyResults | null, t
     })
   }
   if (survey.status === 'closed' && survey.closedAt) {
-    const early = closedEarly(survey)
-    steps.push({
-      key: 'closed',
-      state: 'done',
-      text: early === null ? t.closedOnTime : plural(early, t.closedEarly),
-      day: dayOf(survey.closedAt),
-    })
+    if (closedEarly(survey) === null)
+      steps.push({ key: 'closed', state: 'done', text: t.closedOnTime, day: dayOf(survey.closedAt) })
     if (hasOpenQuestions && results) {
       const read = results.groups.some((group) => (group.themes?.items.length ?? 0) > 0)
       steps.push({

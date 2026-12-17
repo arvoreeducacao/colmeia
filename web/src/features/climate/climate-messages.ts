@@ -152,11 +152,6 @@ export const climateMessages = {
       themes: 'Resume as respostas escritas em temas, nos grupos com {min} ou mais.',
       report: 'Manda o resultado para {name} no Slack.',
       reportCreator: 'Manda o resultado no Slack para quem criou a pesquisa.',
-      closedEarly: {
-        zero: 'Fechada à mão',
-        one: 'Fechada à mão, 1 dia antes do prazo',
-        other: 'Fechada à mão, {count} dias antes do prazo',
-      },
       closedOnTime: 'Fechou a pesquisa no prazo',
       themesRead: 'Resumiu as respostas escritas em temas',
       themesNone: 'Sem temas: nenhum grupo chegou a {min} respostas escritas',

@@ -41,14 +41,6 @@ import {
   shareOf,
 } from './climate-list-page.js'
 import {
-  enpsOf,
-  favorableOf,
-  orderGroups,
-  SurveyResultsView,
-  splitOf,
-  topicSections,
-} from './climate-results.js'
-import {
   AgentPlan,
   closedEarly,
   Participation,
@@ -56,6 +48,14 @@ import {
   planSteps,
   statusParts,
 } from './climate-progress.js'
+import {
+  enpsOf,
+  favorableOf,
+  orderGroups,
+  SurveyResultsView,
+  splitOf,
+  topicSections,
+} from './climate-results.js'
 import { actionError, audienceNames, closedLine, closeText, SurveyView } from './climate-survey-page.js'
 import {
   addQuestion,
@@ -424,9 +424,10 @@ describe('climate screens', () => {
       'Resumiu as respostas escritas em temas',
     ])
     const early = { ...closed, closedAt: '2026-09-16T15:00:00.000Z' }
-    expect(planSteps(early, null, '2026-12-17').map((step) => step.text)).toContain(
-      'Fechada à mão, 2 dias antes do prazo',
-    )
+    expect(planSteps(early, null, '2026-12-17').map((step) => step.text)).toEqual([
+      'Convidou 47 pessoas no Slack',
+      'Não achou 2 pessoas no Slack',
+    ])
   })
 
   it('orders groups as a tree and sums them up', () => {
