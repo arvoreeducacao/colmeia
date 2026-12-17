@@ -50,6 +50,13 @@ export function createPerformanceApi(service: PerformanceService): Hono<AuthEnv>
     c.json(await service.closeCycle(c.get('viewer'), id(c.req.param('id')))),
   )
   api.get('/mine', async (c) => c.json(await service.mine(c.get('viewer'))))
+  api.get('/self', async (c) => c.json(await service.selfReviews(c.get('viewer'))))
+  api.put('/self/:id', async (c) =>
+    c.json(await service.editSelf(c.get('viewer'), id(c.req.param('id')), await c.req.json())),
+  )
+  api.post('/self/:id/sign', async (c) =>
+    c.json(await service.signSelf(c.get('viewer'), id(c.req.param('id')))),
+  )
   api.get('/:id', async (c) => c.json(await service.review(c.get('viewer'), id(c.req.param('id')))))
   api.put('/:id', async (c) =>
     c.json(await service.edit(c.get('viewer'), id(c.req.param('id')), await c.req.json())),

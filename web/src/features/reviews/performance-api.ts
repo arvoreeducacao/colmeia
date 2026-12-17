@@ -23,6 +23,7 @@ export type Cell = z.infer<typeof cellSchema>
 export const cycleStatuses = ['draft', 'open', 'closed'] as const
 export const reviewStatuses = ['excluded', 'drafting', 'to_sign', 'signed', 'closed'] as const
 export const excludedReasons = ['too_new', 'probation', 'no_leader'] as const
+export const selfStatuses = ['drafting', 'to_sign', 'signed'] as const
 
 export const cycleSchema = z.object({
   id: z.string(),
@@ -33,6 +34,7 @@ export const cycleSchema = z.object({
   calibrationOn: calendarDate,
   conversationsBy: calendarDate,
   minTenureDays: z.number().int(),
+  selfReview: z.boolean().default(false),
   model: reviewModelSchema,
   status: z.enum(cycleStatuses),
   openedAt: z.string().nullable(),
@@ -51,6 +53,7 @@ export const reviewRowSchema = z.object({
   calibrated: cellSchema.nullable(),
   signedAt: z.string().nullable(),
   closedAt: z.string().nullable(),
+  selfStatus: z.enum(selfStatuses).nullable().default(null),
 })
 export type ReviewRow = z.infer<typeof reviewRowSchema>
 
@@ -62,6 +65,8 @@ export const cycleDetailSchema = cycleSchema.extend({
     signed: z.number().int(),
     closed: z.number().int(),
     excluded: z.number().int(),
+    selfToSign: z.number().int().default(0),
+    selfSigned: z.number().int().default(0),
   }),
   late: z.array(z.object({ reviewer: briefSchema, toSign: z.number().int() })).default([]),
   reviews: z.array(reviewRowSchema),
@@ -97,6 +102,18 @@ const contentSchema = z.object({
   toDevelop: z.string(),
 })
 
+export const selfReviewSchema = z.object({
+  id: z.string(),
+  cycle: cycleSchema,
+  status: z.enum(selfStatuses),
+  suggestion: draftSchema.nullable(),
+  content: contentSchema.nullable(),
+  draftedAt: z.string().nullable(),
+  signedAt: z.string().nullable(),
+  canEdit: z.boolean(),
+})
+export type SelfReview = z.infer<typeof selfReviewSchema>
+
 export const reviewSchema = z.object({
   id: z.string(),
   cycle: cycleSchema,
@@ -113,6 +130,8 @@ export const reviewSchema = z.object({
   calibratedBy: briefSchema.nullable(),
   calibratedAt: z.string().nullable(),
   closedAt: z.string().nullable(),
+  selfStatus: z.enum(selfStatuses).nullable().default(null),
+  selfReview: z.object({ content: contentSchema, signedAt: z.string().nullable() }).nullable().default(null),
   canEdit: z.boolean(),
   canSign: z.boolean(),
   canCalibrate: z.boolean(),
@@ -150,6 +169,7 @@ export const proposalSchema = z.object({
   calibrationOn: calendarDate,
   conversationsBy: calendarDate,
   minTenureDays: z.number().int(),
+  selfReview: z.boolean().default(true),
   model: reviewModelSchema,
   basedOn: z.object({ id: z.string(), name: z.string() }).nullable(),
   preview: z.object({
@@ -183,6 +203,12 @@ export const calibrationSuggestionSchema = z.discriminatedUnion('kind', [
     reviewIds: z.array(z.string()),
     proposed: cellSchema,
     suggested: cellSchema,
+  }),
+  z.object({
+    kind: z.literal('self_gap'),
+    reviewIds: z.array(z.string()),
+    proposed: cellSchema,
+    self: cellSchema,
   }),
 ])
 export type CalibrationSuggestion = z.infer<typeof calibrationSuggestionSchema>
@@ -236,6 +262,12 @@ export const loadMine = (signal: AbortSignal) =>
   fetchJsonOr(`${performancePath}/mine`, mineSchema, {
     signal,
     fallback: dev ? async () => (await examples()).exampleMine() : undefined,
+  })
+
+export const loadSelfReviews = (signal: AbortSignal) =>
+  fetchJsonOr(`${performancePath}/self`, z.array(selfReviewSchema), {
+    signal,
+    fallback: dev ? async () => (await examples()).exampleSelfReviews() : undefined,
   })
 
 export class PerformanceRequestError extends Error {
@@ -293,3 +325,11 @@ export const uncalibrateReview = (id: string, fetcher: typeof fetch = fetch) =>
 
 export const closeReview = (id: string, fetcher: typeof fetch = fetch) =>
   send('POST', `${reviewPath(id)}/close`, reviewSchema, {}, fetcher)
+
+const selfPath = (id: string) => `${performancePath}/self/${encodeURIComponent(id)}`
+
+export const saveSelfReview = (id: string, content: ReviewContent, fetcher: typeof fetch = fetch) =>
+  send('PUT', selfPath(id), selfReviewSchema, content, fetcher)
+
+export const signSelfReview = (id: string, fetcher: typeof fetch = fetch) =>
+  send('POST', `${selfPath(id)}/sign`, selfReviewSchema, {}, fetcher)

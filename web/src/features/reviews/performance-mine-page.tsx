@@ -1,13 +1,15 @@
 import { Target } from '@phosphor-icons/react'
+import { useState } from 'react'
 import { useResource } from '../../api/use-resource.js'
 import { formatCalendarDate, interpolate } from '../../i18n/format.js'
 import { PageHeader } from '../../shell/page-header.js'
 import { EmptyState } from '../../ui/empty-state.js'
 import { HelpTip } from '../../ui/help-tip.js'
 import { ResourceView } from '../../ui/resource-view.js'
-import { loadMine, type MyReview } from './performance-api.js'
+import { loadMine, loadSelfReviews, type MyReview, type SelfReview } from './performance-api.js'
 import { performanceMessages } from './performance-messages.js'
 import { EvidenceList } from './performance-parts.js'
+import { SelfReviewCard } from './performance-self.js'
 
 const text = performanceMessages.mine
 const reviewText = performanceMessages.review
@@ -55,8 +57,26 @@ export function MyReviewCard({ review }: { review: MyReview }) {
   )
 }
 
+const loadEverything = async (signal: AbortSignal) => {
+  const [self, closed] = await Promise.all([loadSelfReviews(signal), loadMine(signal)])
+  return { self, closed }
+}
+
+function SelfReviews({ initial }: { initial: SelfReview[] }) {
+  const [reviews, setReviews] = useState(initial)
+  return reviews.map((review) => (
+    <SelfReviewCard
+      key={review.id}
+      review={review}
+      onChanged={(next) =>
+        setReviews((current) => current.map((item) => (item.id === next.id ? next : item)))
+      }
+    />
+  ))
+}
+
 export function MyReviewsPage() {
-  const resource = useResource(loadMine)
+  const resource = useResource(loadEverything)
   return (
     <>
       <PageHeader title={text.title} meta={<HelpTip label={text.title} text={text.help} side="below" />} />
@@ -67,11 +87,16 @@ export function MyReviewsPage() {
           shape="detail"
           error={performanceMessages.failure}
         >
-          {(reviews) =>
-            reviews.length === 0 ? (
+          {({ self, closed }) =>
+            self.length === 0 && closed.length === 0 ? (
               <EmptyState icon={Target} title={text.empty.title} text={text.empty.text} />
             ) : (
-              reviews.map((review) => <MyReviewCard key={review.id} review={review} />)
+              <>
+                <SelfReviews initial={self} />
+                {closed.map((review) => (
+                  <MyReviewCard key={review.id} review={review} />
+                ))}
+              </>
             )
           }
         </ResourceView>

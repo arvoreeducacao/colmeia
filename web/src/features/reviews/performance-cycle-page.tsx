@@ -14,6 +14,7 @@ import { SearchField } from '../../ui/search-field.js'
 import { Select } from '../../ui/select.js'
 import { type Status, StatusDot } from '../../ui/status-dot.js'
 import { localToday } from '../people/format.js'
+import { CalibrationPanel, LateLine } from './performance-agent.js'
 import {
   type CycleDetail,
   closeCycle,
@@ -25,7 +26,6 @@ import {
   type Review,
   type ReviewRow,
 } from './performance-api.js'
-import { CalibrationPanel, LateLine } from './performance-agent.js'
 import { performanceMessages } from './performance-messages.js'
 import { ReviewPanel } from './performance-review.js'
 

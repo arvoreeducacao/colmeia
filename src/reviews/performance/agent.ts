@@ -58,15 +58,25 @@ export type CalibrationInput = {
   calibrated: Cell | null
   fromEvidence: Cell | null
   evidence: number
+  self?: Cell | null
 }
 
 export type CalibrationSuggestion =
   | { kind: 'leader_skew'; reviewerId: string; reviewIds: string[]; cell: Cell | null; share: number }
   | { kind: 'off_evidence'; reviewIds: [string]; proposed: Cell; suggested: Cell }
   | { kind: 'no_evidence'; reviewIds: [string]; proposed: Cell; suggested: Cell }
+  | { kind: 'self_gap'; reviewIds: [string]; proposed: Cell; self: Cell }
 
 const step = (level: Level) => levels.indexOf(level)
 const sameCell = (a: Cell, b: Cell) => a.performance === b.performance && a.culture === b.culture
+
+const farApart = (a: Cell, b: Cell) => {
+  const gaps = [
+    Math.abs(step(a.performance) - step(b.performance)),
+    Math.abs(step(a.culture) - step(b.culture)),
+  ]
+  return Math.max(...gaps) >= 2 || gaps.every((gap) => gap >= 1)
+}
 
 const extremeShare = (cells: readonly Cell[], level: Level) =>
   cells.length === 0
@@ -115,6 +125,13 @@ export function suggestCalibration(rows: readonly CalibrationInput[]): Calibrati
     if (skew && theirs.some((row) => row.calibrated === null)) suggestions.push(skew)
   }
   for (const row of open) {
+    if (row.self && farApart(row.self, row.proposed))
+      suggestions.push({
+        kind: 'self_gap',
+        reviewIds: [row.reviewId],
+        proposed: row.proposed,
+        self: row.self,
+      })
     if (row.evidence === 0) {
       const suggested: Cell = { performance: 'meets', culture: 'meets' }
       if (!sameCell(row.proposed, suggested))
@@ -128,11 +145,7 @@ export function suggestCalibration(rows: readonly CalibrationInput[]): Calibrati
     }
     const from = row.fromEvidence
     if (!from || sameCell(from, row.proposed)) continue
-    const gaps = [
-      Math.abs(step(from.performance) - step(row.proposed.performance)),
-      Math.abs(step(from.culture) - step(row.proposed.culture)),
-    ]
-    if (Math.max(...gaps) >= 2 || gaps.every((gap) => gap >= 1))
+    if (farApart(from, row.proposed))
       suggestions.push({
         kind: 'off_evidence',
         reviewIds: [row.reviewId],

@@ -466,4 +466,102 @@ describe.skipIf(!testDatabaseUrl)('performance reviews', () => {
     const closed = await call(people.peopleTeam, 'POST', `/api/reviews/performance/cycles/${cycleId}/close`)
     expect(closed.body.status).toBe('closed')
   })
+
+  it('runs a self review when the cycle asks for one: drafts it, tells and chases the person, and shows it to the leader', async () => {
+    const proposal = await call(people.peopleTeam, 'GET', '/api/reviews/performance/cycles/proposal')
+    expect(proposal.body.proposal.selfReview).toBe(true)
+    const created = await call(people.peopleTeam, 'POST', '/api/reviews/performance/cycles', {
+      ...cycleInput,
+      name: 'Avaliação 180',
+      periodStart: '2026-07-01',
+      selfReview: true,
+    })
+    expect(created.body.selfReview).toBe(true)
+    const selfCycle = created.body.id as string
+    const opened = await call(people.peopleTeam, 'POST', `/api/reviews/performance/cycles/${selfCycle}/open`)
+    const bruna = opened.body.reviews.find(
+      (review: { person: { id: string } }) => review.person.id === people.analyst,
+    )
+    expect(bruna.selfStatus).toBe('drafting')
+    expect(
+      opened.body.reviews.find((review: { person: { id: string } }) => review.person.id === people.peer)
+        .selfStatus,
+    ).toBeNull()
+    gateway.answer('performance_self_review_draft', () => ({
+      criteria: starterModel.criteria.map((criterion) => ({
+        key: criterion.key,
+        level: 'below',
+        text: 'Eu ainda estou aprendendo isso.',
+        evidence: [1],
+      })),
+      strongest: 'Eu escuto bem o cliente.',
+      toDevelop: 'Quero negociar com rede grande.',
+    }))
+    await reviews.performance.tick()
+    const selfPrompts = gateway.calls
+      .filter((modelCall) => modelCall.feature === 'performance_self_review_draft')
+      .map((modelCall) => String(modelCall.prompt))
+    expect(selfPrompts.some((prompt) => prompt.includes('Proposta para a rede até sexta'))).toBe(true)
+    expect(selfPrompts.join('\n')).not.toContain('Pediu para assumir a carteira de redes.')
+    expect(selfPrompts.join('\n')).not.toContain('Hiring for SDR')
+    const toBruna = () => sent.filter((message) => message.userId === 'U-bruna@example.com')
+    expect(toBruna()).toEqual([
+      {
+        userId: 'U-bruna@example.com',
+        text: `Oi, Bruna! A Avaliação 180 começou e a IA já escreveu um rascunho da sua autoavaliação, a partir das suas conversas e feedbacks do período. Revise, ajuste e assine até 15/1: <${config.baseUrl}/me/reviews|abrir na Colmeia>.`,
+      },
+    ])
+    await reviews.performance.tick()
+    expect(toBruna()).toHaveLength(1)
+
+    const mine = await call(people.analyst, 'GET', '/api/reviews/performance/self')
+    expect(mine.body).toHaveLength(1)
+    expect(mine.body[0]).toMatchObject({
+      id: bruna.id,
+      status: 'to_sign',
+      canEdit: true,
+      suggestion: { strongest: 'Eu escuto bem o cliente.' },
+      content: { strongest: 'Eu escuto bem o cliente.' },
+    })
+    const leaderPath = `/api/reviews/performance/${bruna.id}`
+    expect((await call(people.manager, 'GET', leaderPath)).body.selfReview).toBeNull()
+    const selfPath = `/api/reviews/performance/self/${bruna.id}`
+    const content = { ...mine.body[0].content, toDevelop: 'Quero fechar a primeira rede.' }
+    expect((await call(people.manager, 'PUT', selfPath, content)).status).toBe(403)
+    expect((await call(people.manager, 'POST', `${selfPath}/sign`)).status).toBe(403)
+    expect((await call(people.analyst, 'PUT', selfPath, content)).body.content.toDevelop).toBe(
+      'Quero fechar a primeira rede.',
+    )
+
+    clock = new Date('2027-01-12T12:00:00Z')
+    await reviews.performance.tick()
+    expect(toBruna().at(-1)?.text).toBe(
+      `Oi, Bruna! Sua autoavaliação da Avaliação 180 fecha em 15/1. O rascunho já está pronto: <${config.baseUrl}/me/reviews|abrir na Colmeia>.`,
+    )
+    expect(toBruna()).toHaveLength(2)
+
+    const signed = await call(people.analyst, 'POST', `${selfPath}/sign`)
+    expect(signed.body).toMatchObject({ status: 'signed', canEdit: false })
+    expect((await call(people.analyst, 'PUT', selfPath, content)).status).toBe(409)
+    clock = new Date('2027-01-16T12:00:00Z')
+    await reviews.performance.tick()
+    expect(toBruna()).toHaveLength(2)
+
+    const asLeader = await call(people.manager, 'GET', leaderPath)
+    expect(asLeader.body.selfReview.content.toDevelop).toBe('Quero fechar a primeira rede.')
+    expect(asLeader.body.selfReview.content.criteria[0].level).toBe('below')
+    await call(people.manager, 'POST', `${leaderPath}/sign`)
+    const calibration = await call(
+      people.peopleTeam,
+      'GET',
+      `/api/reviews/performance/cycles/${selfCycle}/calibration`,
+    )
+    expect(calibration.body).toContainEqual({
+      kind: 'self_gap',
+      reviewIds: [bruna.id],
+      proposed: { performance: 'above', culture: 'above' },
+      self: { performance: 'below', culture: 'below' },
+    })
+    clock = new Date('2027-01-05T12:00:00Z')
+  })
 })

@@ -691,6 +691,39 @@
   font-weight: 600;
 }
 
+.pf-self {
+  gap: 10px;
+}
+
+.pf-self-said {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: 8px;
+  padding: 8px 12px;
+  border-radius: var(--r-control);
+  background: var(--canvas);
+}
+
+.pf-self-said p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--ink-2);
+}
+
+.pf-self-closing {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.pf-self-closing h3 {
+  margin: 0;
+}
+
 .pf-step.todo b {
   font-weight: 450;
   color: var(--muted);

@@ -7,11 +7,14 @@ import { formatCalendarDate, interpolate } from '../../i18n/format.js'
 import { useSession } from '../../session/session-context.js'
 import { PageHeader } from '../../shell/page-header.js'
 import { Button, ButtonLink } from '../../ui/button.js'
+import { Checkbox } from '../../ui/checkbox.js'
 import { DatePicker } from '../../ui/date-picker.js'
 import { EmptyState } from '../../ui/empty-state.js'
 import { HelpTip } from '../../ui/help-tip.js'
 import { ResourceView } from '../../ui/resource-view.js'
 import { type Status, StatusDot } from '../../ui/status-dot.js'
+import { localToday } from '../people/format.js'
+import { ProposalSlot } from './performance-agent.js'
 import {
   type Cycle,
   createCycle,
@@ -22,8 +25,6 @@ import {
   PerformanceRequestError,
   updateCycle,
 } from './performance-api.js'
-import { localToday } from '../people/format.js'
-import { ProposalSlot } from './performance-agent.js'
 import { performanceMessages } from './performance-messages.js'
 
 const text = performanceMessages.cycles
@@ -128,6 +129,7 @@ type FormState = {
   calibrationOn: string | null
   conversationsBy: string | null
   minTenureDays: string
+  selfReview: boolean
 }
 
 const dateFields = ['periodStart', 'periodEnd', 'signBy', 'calibrationOn', 'conversationsBy'] as const
@@ -140,6 +142,7 @@ export const emptyForm: FormState = {
   calibrationOn: null,
   conversationsBy: null,
   minTenureDays: '90',
+  selfReview: true,
 }
 
 export const formOf = (cycle: Cycle): FormState => ({
@@ -150,6 +153,7 @@ export const formOf = (cycle: Cycle): FormState => ({
   calibrationOn: cycle.calibrationOn,
   conversationsBy: cycle.conversationsBy,
   minTenureDays: String(cycle.minTenureDays),
+  selfReview: cycle.selfReview,
 })
 
 export function formProblem(form: FormState): string | null {
@@ -177,6 +181,7 @@ export function inputOf(form: FormState, model: ReviewModel): CycleInput {
     calibrationOn: form.calibrationOn ?? '',
     conversationsBy: form.conversationsBy ?? '',
     minTenureDays: Number(form.minTenureDays),
+    selfReview: form.selfReview,
     model,
   }
 }
@@ -196,6 +201,7 @@ export function CycleForm({ cycle, model }: { cycle: Cycle | null; model: Review
   const [error, setError] = useState<string | null>(null)
   const nameId = useId()
   const tenureId = useId()
+  const selfId = useId()
   const problem = formProblem(form)
   const set = <K extends keyof FormState>(key: K, value: FormState[K]) =>
     setForm((current) => ({ ...current, [key]: value }))
@@ -283,6 +289,18 @@ export function CycleForm({ cycle, model }: { cycle: Cycle | null; model: Review
         />
         <span className="e-field-hint" id={`${tenureId}-hint`}>
           {formText.minTenure.hint}
+        </span>
+      </div>
+      <div className="e-field">
+        <Checkbox
+          checked={form.selfReview}
+          aria-describedby={`${selfId}-hint`}
+          onChange={(checked) => set('selfReview', checked)}
+        >
+          {formText.selfReview.label}
+        </Checkbox>
+        <span className="e-field-hint" id={`${selfId}-hint`}>
+          {formText.selfReview.hint}
         </span>
       </div>
       <section className="pf-model" aria-labelledby="pf-model-title">

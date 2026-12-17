@@ -67,6 +67,8 @@ export type PerformanceDeps = {
 const DRAFT_FIELD = 'performance_review_draft'
 const CONTENT_FIELD = 'performance_review_content'
 const PLACEMENT_FIELD = 'performance_review_placement'
+const SELF_DRAFT_FIELD = 'performance_self_review_draft'
+const SELF_CONTENT_FIELD = 'performance_self_review_content'
 const MAX_DRAFT_ATTEMPTS = 3
 const NEW_PERSON_DAYS = 365
 const reviewedStatuses = new Set<Person['status']>(['onboarding', 'active', 'on_leave'])
@@ -125,6 +127,7 @@ export class PerformanceService {
       calibrationOn: cycle.calibrationOn,
       conversationsBy: cycle.conversationsBy,
       minTenureDays: cycle.minTenureDays,
+      selfReview: cycle.selfReview,
       model: cycle.model,
       status: cycle.status,
       openedAt: cycle.openedAt,
@@ -146,12 +149,13 @@ export class PerformanceService {
     )
     const dates = proposeDates(this.today(), last?.periodEnd ?? null)
     const minTenureDays = last?.minTenureDays ?? 90
-    const reviews = await this.participants({ periodEnd: dates.periodEnd, minTenureDays })
+    const reviews = await this.participants({ periodEnd: dates.periodEnd, minTenureDays, selfReview: true })
     const excluded = reviews.filter((review) => review.status === 'excluded')
     const count = (reason: string) => excluded.filter((review) => review.excludedReason === reason).length
     return {
       ...dates,
       minTenureDays,
+      selfReview: true,
       model: last?.model ?? starterModel,
       basedOn: last ? { id: last.id, name: last.name } : null,
       preview: {
@@ -186,7 +190,9 @@ export class PerformanceService {
     return this.cycleView(cycle)
   }
 
-  private async participants(cycle: Pick<CycleRow, 'periodEnd' | 'minTenureDays'>): Promise<NewReview[]> {
+  private async participants(
+    cycle: Pick<CycleRow, 'periodEnd' | 'minTenureDays' | 'selfReview'>,
+  ): Promise<NewReview[]> {
     const people = await this.deps.core.listPeople()
     const latestStart = new Date(`${cycle.periodEnd}T00:00:00Z`)
     latestStart.setUTCDate(latestStart.getUTCDate() - cycle.minTenureDays)
@@ -195,7 +201,7 @@ export class PerformanceService {
     for (const person of people) {
       if (!reviewedStatuses.has(person.status)) continue
       if (person.startDate && person.startDate > cycle.periodEnd) continue
-      const base = { id: randomUUID(), personId: person.id, reviewerId: person.leaderId }
+      const base = { id: randomUUID(), personId: person.id, reviewerId: person.leaderId, selfStatus: null }
       if (!person.leaderId) {
         reviews.push({ ...base, status: 'excluded', excludedReason: 'no_leader' })
       } else if (!person.startDate || person.startDate > cutoff) {
@@ -203,7 +209,12 @@ export class PerformanceService {
       } else if (await this.deps.inProbation(person.id)) {
         reviews.push({ ...base, status: 'excluded', excludedReason: 'probation' })
       } else {
-        reviews.push({ ...base, status: 'drafting', excludedReason: null })
+        reviews.push({
+          ...base,
+          status: 'drafting',
+          excludedReason: null,
+          selfStatus: cycle.selfReview ? 'drafting' : null,
+        })
       }
     }
     return reviews
@@ -305,6 +316,7 @@ export class PerformanceService {
           calibrated: placement?.calibrated ?? null,
           signedAt: review.signedAt,
           closedAt: review.closedAt,
+          selfStatus: review.selfStatus,
         }
       }),
     )
@@ -333,6 +345,8 @@ export class PerformanceService {
         signed: counted.filter((row) => row.status === 'signed').length,
         closed: counted.filter((row) => row.status === 'closed').length,
         excluded: rows.length - counted.length,
+        selfToSign: counted.filter((row) => row.selfStatus === 'to_sign').length,
+        selfSigned: counted.filter((row) => row.selfStatus === 'signed').length,
       },
       reviews: rows,
     }
@@ -390,6 +404,10 @@ export class PerformanceService {
     const open = cycle.status === 'open'
     const peopleTeam = viewer.roles.includes('people_team')
     const editor = this.canEdit(viewer, review, lines)
+    const selfContent =
+      review.selfStatus === 'signed' && review.personId !== viewer.personId
+        ? await this.openJson<ReviewContent>(reader, review, SELF_CONTENT_FIELD, review.selfContent)
+        : null
     return {
       id: review.id,
       cycle: this.cycleView(cycle),
@@ -406,6 +424,8 @@ export class PerformanceService {
       calibratedBy: brief(review.calibratedBy ? ctx.byId.get(review.calibratedBy) : undefined),
       calibratedAt: review.calibratedAt,
       closedAt: review.closedAt,
+      selfStatus: review.selfStatus,
+      selfReview: selfContent ? { content: selfContent, signedAt: review.selfSignedAt } : null,
       canEdit: open && editor && review.status === 'to_sign',
       canSign: open && editor && review.status === 'to_sign',
       canCalibrate: open && peopleTeam && review.status === 'signed',
@@ -540,6 +560,80 @@ export class PerformanceService {
     )
   }
 
+  private async selfView(viewer: Viewer, review: ReviewRow, cycle: CycleRow) {
+    const reader: Reader = { personId: viewer.personId, purpose: 'performance_self_review' }
+    const [draft, content] = await Promise.all([
+      this.openJson<Draft>(reader, review, SELF_DRAFT_FIELD, review.selfDraft),
+      this.openJson<ReviewContent>(reader, review, SELF_CONTENT_FIELD, review.selfContent),
+    ])
+    return {
+      id: review.id,
+      cycle: this.cycleView(cycle),
+      status: review.selfStatus,
+      suggestion: await this.visibleEvidence(viewer, draft),
+      content,
+      draftedAt: review.selfDraftedAt,
+      signedAt: review.selfSignedAt,
+      canEdit: cycle.status === 'open' && review.selfStatus === 'to_sign',
+    }
+  }
+
+  async selfReviews(viewer: Viewer) {
+    const reviews = (await this.deps.store.ofPerson(viewer.personId)).filter(
+      (review) => review.selfStatus === 'to_sign' || review.selfStatus === 'signed',
+    )
+    return Promise.all(
+      reviews.map(async (review) => this.selfView(viewer, review, await this.requireCycle(review.cycleId))),
+    )
+  }
+
+  private async requireOwnSelf(viewer: Viewer, id: string) {
+    const review = await this.deps.store.review(id)
+    if (!review) throw new PerformanceError('not_found', 'review not found')
+    if (review.personId !== viewer.personId) {
+      await this.deps.vault.denied(
+        { personId: viewer.personId, purpose: 'performance_self_review' },
+        { subject: { kind: 'person', id: review.personId }, field: SELF_CONTENT_FIELD, tier: 'development' },
+      )
+      throw new PerformanceError('forbidden', 'only the person writes their self review')
+    }
+    const cycle = await this.requireCycle(review.cycleId)
+    if (cycle.status !== 'open' || review.selfStatus !== 'to_sign')
+      throw new PerformanceError('invalid_state', 'the self review is not waiting for the person')
+    return { review, cycle }
+  }
+
+  async editSelf(viewer: Viewer, id: string, raw: unknown) {
+    const content = contentSchema.parse(raw)
+    const { review, cycle } = await this.requireOwnSelf(viewer, id)
+    if (!sameKeys(cycle.model, content))
+      throw new PerformanceError('invalid_input', 'the self review needs every criterion of the model once')
+    const sealed = await this.deps.vault.seal(this.ref(review, SELF_CONTENT_FIELD), JSON.stringify(content))
+    if (!(await this.deps.store.saveSelfContent(review.id, sealed)))
+      throw new PerformanceError('invalid_state', 'the self review is not waiting for the person')
+    return this.selfView(viewer, (await this.deps.store.review(id)) as ReviewRow, cycle)
+  }
+
+  async signSelf(viewer: Viewer, id: string) {
+    const { review, cycle } = await this.requireOwnSelf(viewer, id)
+    const content = await this.openJson<ReviewContent>(
+      { personId: viewer.personId, purpose: 'performance_self_review_sign' },
+      review,
+      SELF_CONTENT_FIELD,
+      review.selfContent,
+    )
+    if (
+      !content ||
+      !sameKeys(cycle.model, content) ||
+      content.criteria.some((criterion) => criterion.level === null)
+    ) {
+      throw new PerformanceError('invalid_input', 'every criterion needs a level before signing')
+    }
+    if (!(await this.deps.store.signSelf(review.id)))
+      throw new PerformanceError('invalid_state', 'the self review is not waiting for the person')
+    return this.selfView(viewer, (await this.deps.store.review(id)) as ReviewRow, cycle)
+  }
+
   async calibrationSuggestions(viewer: Viewer, id: string) {
     this.requirePeopleTeam(viewer)
     const cycle = await this.requireCycle(id)
@@ -550,9 +644,12 @@ export class PerformanceService {
     )
     const rows: CalibrationInput[] = []
     for (const review of signed) {
-      const [placement, draft] = await Promise.all([
+      const [placement, draft, self] = await Promise.all([
         this.openJson<Placement>(reader, review, PLACEMENT_FIELD, review.placement),
         this.openJson<Draft>(reader, review, DRAFT_FIELD, review.draft),
+        review.selfStatus === 'signed'
+          ? this.openJson<ReviewContent>(reader, review, SELF_CONTENT_FIELD, review.selfContent)
+          : Promise.resolve(null),
       ])
       if (!placement?.proposed) continue
       rows.push({
@@ -569,6 +666,7 @@ export class PerformanceService {
             })
           : null,
         evidence: draft ? draft.criteria.reduce((sum, criterion) => sum + criterion.evidence.length, 0) : -1,
+        self: self && sameKeys(cycle.model, self) ? placementOf(cycle.model, self) : null,
       })
     }
     return suggestCalibration(rows)
@@ -583,8 +681,15 @@ export class PerformanceService {
           console.error(`performance draft ${review.id} failed`, shortError(error)),
         )
       }
+      for (const review of await this.deps.store.selfDrafting(20)) {
+        await this.draftSelf(review).catch((error: unknown) =>
+          console.error(`performance self draft ${review.id} failed`, shortError(error)),
+        )
+      }
       await this.notifyReviewers()
       await this.chaseReviewers()
+      await this.notifyPeople()
+      await this.chasePeople()
     } finally {
       this.ticking = false
     }
@@ -730,6 +835,107 @@ export class PerformanceService {
       return true
     } catch (error) {
       console.error(`performance reviewer ${reviewerId} not told`, shortError(error))
+      return false
+    }
+  }
+
+  private async draftSelf(review: ReviewRow): Promise<void> {
+    const cycle = await this.requireCycle(review.cycleId)
+    const attempts = await this.deps.store.countSelfDraftAttempt(review.id)
+    const person = await this.deps.core.getPerson(review.personId)
+    if (!person) return
+    let draft: Draft | null = null
+    try {
+      const reader: Reader = { agent: AGENT, purpose: 'performance_self_review_draft' }
+      const [evidence, positions] = await Promise.all([
+        this.deps.evidence.reviewEvidenceOf(reader, person.id, cycle.periodStart, cycle.periodEnd),
+        this.deps.core.listPositions(),
+      ])
+      draft = await draftReview(this.deps.gateway, this.deps.actions, {
+        subjectRef: `performance_self_review:${review.id}`,
+        model: cycle.model,
+        periodStart: cycle.periodStart,
+        periodEnd: cycle.periodEnd,
+        role: positions.find((position) => position.id === person.positionId)?.title ?? null,
+        tenureDays: person.startDate ? daysBetween(person.startDate, cycle.periodEnd) : null,
+        evidence: { ...evidence, notes: [] },
+        hiring: null,
+        voice: 'self',
+      })
+    } catch (error) {
+      const off = error instanceof ModelGatewayError && error.code === 'not_configured'
+      if (!off && attempts < MAX_DRAFT_ATTEMPTS) {
+        console.error(`performance self draft ${review.id} failed`, shortError(error))
+        return
+      }
+    }
+    const content: ReviewContent = draft
+      ? {
+          criteria: draft.criteria.map(({ key, level, text }) => ({ key, level, text })),
+          strongest: draft.strongest,
+          toDevelop: draft.toDevelop,
+        }
+      : emptyContent(cycle.model)
+    await this.deps.store.saveSelfDraft(
+      review.id,
+      draft ? await this.deps.vault.seal(this.ref(review, SELF_DRAFT_FIELD), JSON.stringify(draft)) : null,
+      await this.deps.vault.seal(this.ref(review, SELF_CONTENT_FIELD), JSON.stringify(content)),
+    )
+  }
+
+  private async openSelfReviews(): Promise<{ cycle: CycleRow; review: ReviewRow }[]> {
+    const cycles = (await this.deps.store.cycles()).filter(
+      (cycle) => cycle.status === 'open' && cycle.selfReview,
+    )
+    const reviews = await this.deps.store.reviewsOf(cycles.map((cycle) => cycle.id))
+    return reviews.flatMap((review) => {
+      const cycle = cycles.find((candidate) => candidate.id === review.cycleId)
+      return cycle && review.selfStatus === 'to_sign' ? [{ cycle, review }] : []
+    })
+  }
+
+  private async notifyPeople(): Promise<void> {
+    for (const { cycle, review } of await this.openSelfReviews()) {
+      if (review.selfNotifiedAt) continue
+      await this.deps.store.markSelfNotified([review.id])
+      await this.tellPerson(cycle, review.personId)
+    }
+  }
+
+  private async chasePeople(): Promise<void> {
+    const today = this.today()
+    for (const { cycle, review } of await this.openSelfReviews()) {
+      if (!review.selfNotifiedAt) continue
+      const last = review.selfChasedAt ?? review.selfNotifiedAt
+      const kind = chaseKind(today, cycle.signBy, localDate(new Date(last), this.timeZone))
+      if (!kind) continue
+      if (await this.tellPerson(cycle, review.personId, kind))
+        await this.deps.store.markSelfChased([review.id], this.now())
+    }
+  }
+
+  private async tellPerson(
+    cycle: CycleRow,
+    personId: string,
+    kind: 'ready' | 'due' | 'late' = 'ready',
+  ): Promise<boolean> {
+    const { slack, core } = this.deps
+    if (!slack) return false
+    try {
+      const person = await core.getPerson(personId)
+      if (!person || person.status === 'offboarded') return false
+      const userId = await slack.direct.userByEmail(person.workEmail.toLowerCase())
+      if (!userId) return false
+      const url = `${this.deps.baseUrl.replace(/\/$/, '')}/me/reviews`
+      const text = {
+        ready: `Oi, ${firstName(person)}! A ${cycle.name} começou e a IA já escreveu um rascunho da sua autoavaliação, a partir das suas conversas e feedbacks do período. Revise, ajuste e assine até ${shortDate(cycle.signBy)}: <${url}|abrir na Colmeia>.`,
+        due: `Oi, ${firstName(person)}! Sua autoavaliação da ${cycle.name} fecha em ${shortDate(cycle.signBy)}. O rascunho já está pronto: <${url}|abrir na Colmeia>.`,
+        late: `Oi, ${firstName(person)}! O prazo da sua autoavaliação da ${cycle.name} era ${shortDate(cycle.signBy)}. Sua liderança lê a autoavaliação antes da calibração, em ${shortDate(cycle.calibrationOn)}: <${url}|abrir na Colmeia>.`,
+      }[kind]
+      await slack.direct.direct(userId, { text })
+      return true
+    } catch (error) {
+      console.error(`performance person ${personId} not told`, shortError(error))
       return false
     }
   }

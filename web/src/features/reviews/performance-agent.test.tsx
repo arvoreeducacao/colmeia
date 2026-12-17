@@ -19,6 +19,7 @@ describe('performance agent', () => {
   it('turns the proposal into a cycle the server accepts', () => {
     const input = proposalInput(proposal)
     expect(input.name).toBe('Avaliação de desempenho 2026')
+    expect(input.selfReview).toBe(true)
     expect(cycleInputSchema.safeParse(input).success).toBe(true)
     expect(excludedLine(proposal)).toBe(
       'Ficam fora 14 que entraram há pouco, 6 em experiência, 3 sem liderança.',
@@ -41,6 +42,7 @@ describe('performance agent', () => {
     expect(html).toContain('152 pessoas avaliadas por 31 lideranças')
     expect(html).toContain('Abrir o ciclo')
     expect(html).toContain('Ajustar antes')
+    expect(html).toContain('Com autoavaliação: a IA escreve um rascunho para cada pessoa revisar e assinar.')
     expect(html).not.toContain('A IA sugere abrir a partir de')
   })
 
@@ -48,6 +50,19 @@ describe('performance agent', () => {
     const cycle = exampleCycle(performanceExamples.openCycle.id, fixtureSession)
     const [skew, off] = exampleCalibration(cycle.id)
     expect(skew && suggestionLine(skew, cycle)).toMatch(/pôs 80% do time num extremo/)
+    expect(
+      suggestionLine(
+        {
+          kind: 'self_gap',
+          reviewIds: [performanceExamples.ninaReview.id],
+          proposed: { performance: 'below', culture: 'meets' },
+          self: { performance: 'above', culture: 'above' },
+        },
+        cycle,
+      ),
+    ).toContain(
+      'ficou com desempenho abaixo e cultura atende, mas se viu com desempenho supera e cultura supera na autoavaliação.',
+    )
     expect(off && suggestionLine(off, cycle)).toContain(
       'ficou com desempenho atende e cultura atende, mas as evidências apontam desempenho supera e cultura atende.',
     )
