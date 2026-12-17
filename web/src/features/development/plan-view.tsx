@@ -41,21 +41,18 @@ type Person = { id: string; name: string }
 
 function AiField({
   state,
+  caption,
   children,
 }: {
   state: AiState
+  caption?: string
   children: (wash?: string, describedBy?: string) => ReactNode
 }) {
-  const id = useId()
   if (state === null) return children()
   const fresh = state === 'fresh'
   return (
     <div className={fresh ? 'dv-ai-field e-ai-draft' : 'dv-ai-field e-ai-draft is-owned'}>
-      {children('e-ai-wash', fresh ? `${id}-ai` : undefined)}
-      <span className="dv-ai-caption" id={`${id}-ai`} aria-hidden={fresh ? undefined : true}>
-        <AiMark />
-        {text.aiWrote}
-      </span>
+      {children('e-ai-wash', fresh ? caption : undefined)}
     </div>
   )
 }
@@ -74,6 +71,7 @@ function DraftTag({ children }: { children: ReactNode }) {
 function ActionRow({
   action,
   aiTitle,
+  aiCaption,
   editing,
   late,
   canMark,
@@ -84,6 +82,7 @@ function ActionRow({
 }: {
   action: PlanActionView
   aiTitle: AiState
+  aiCaption?: string
   editing: boolean
   late: boolean
   canMark: boolean
@@ -110,7 +109,7 @@ function ActionRow({
       <div className="dv-action-body">
         {editing ? (
           <div className="dv-action-edit">
-            <AiField state={aiTitle}>
+            <AiField state={aiTitle} caption={aiCaption}>
               {(wash, describedBy) => (
                 <Input
                   aria-label={text.actionTitle}
@@ -171,6 +170,7 @@ export function PlanView({
   const [busy, setBusy] = useState(false)
   const [saved, setSaved] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const captionId = useId()
   const [owned, setOwned] = useState<ReadonlySet<string>>(() => new Set())
   const [chosen, setChosen] = useState<Person | null>(null)
   const aiWritten = new Set(plan.aiWritten)
@@ -292,13 +292,31 @@ export function PlanView({
                   candidate.key === goal.key ? { ...candidate, ...patch } : candidate,
                 ),
               })
+            const goalFields = [
+              `${goal.key}.title`,
+              `${goal.key}.why`,
+              ...goal.actions.map((action) => `${action.key}.title`),
+            ]
+            const goalAi = editing && goalFields.some((field) => aiState(field) !== null)
+            const goalFresh = goalFields.some((field) => aiState(field) === 'fresh')
+            const caption = `${captionId}-${goal.key}`
             return (
               <li key={goal.key} className="dv-goal">
                 <span className="dv-goal-number e-num">{goalIndex + 1}</span>
                 <div className="dv-goal-body">
+                  {goalAi ? (
+                    <span
+                      className={goalFresh ? 'dv-goal-ai' : 'dv-goal-ai is-owned'}
+                      id={caption}
+                      aria-hidden={goalFresh ? undefined : true}
+                    >
+                      <AiMark />
+                      {text.aiWrote}
+                    </span>
+                  ) : null}
                   {editing ? (
                     <>
-                      <AiField state={aiState(`${goal.key}.title`)}>
+                      <AiField state={aiState(`${goal.key}.title`)} caption={caption}>
                         {(wash, describedBy) => (
                           <Input
                             aria-label={interpolate(text.goalTitle, { number: goalIndex + 1 })}
@@ -313,7 +331,7 @@ export function PlanView({
                           />
                         )}
                       </AiField>
-                      <AiField state={aiState(`${goal.key}.why`)}>
+                      <AiField state={aiState(`${goal.key}.why`)} caption={caption}>
                         {(wash, describedBy) => (
                           <Textarea
                             aria-label={text.why}
@@ -370,6 +388,7 @@ export function PlanView({
                           key={action.key}
                           action={merged}
                           aiTitle={aiState(`${action.key}.title`)}
+                          aiCaption={caption}
                           editing={editing}
                           late={!action.doneAt && action.dueOn < today}
                           canMark={plan.canMarkActions && !dirty}

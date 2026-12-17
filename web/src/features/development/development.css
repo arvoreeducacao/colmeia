@@ -330,22 +330,23 @@
   background: var(--card);
 }
 
-.dv-ai-caption {
+.dv-goal-ai {
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  min-height: 24px;
   font-size: 12px;
   color: var(--ai);
   transition: opacity 0.6s var(--ease-out);
 }
 
-.dv-ai-field.is-owned .dv-ai-caption {
+.dv-goal-ai.is-owned {
   opacity: 0;
   visibility: hidden;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .dv-ai-caption,
+  .dv-goal-ai,
   .dv-ai-field.e-ai-draft .e-input.e-ai-wash {
     transition: none;
   }

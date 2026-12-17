@@ -150,8 +150,10 @@ export function examplePlan(id: string): Plan {
           'goal_1.why',
           'action_1_1.title',
           'action_1_2.title',
+          'goal_2.title',
           'goal_2.why',
           'action_2_1.title',
+          'action_2_2.title',
         ]
       : [],
     mentorSuggestion: toApprove
