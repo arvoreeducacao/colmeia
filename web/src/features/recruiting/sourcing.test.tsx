@@ -59,30 +59,32 @@ describe('sourcing in the opening rail', () => {
 })
 
 describe('outreach review', () => {
-  const render = () =>
+  const render = (list = prospects) =>
     renderToStaticMarkup(
       <OutreachReview
-        prospects={prospects}
+        prospects={list}
         busy={false}
         onEdit={async () => prospects[0] as never}
         onDiscard={() => {}}
+        onContacted={async () => prospects[3] as never}
         onSend={() => {}}
         onBack={() => {}}
       />,
     )
 
-  it('lists only people with an e-mail draft, each with where and why', () => {
+  it('lists everyone with a draft, marking who has no e-mail, each with where and why', () => {
     expect(waitingOutreach(prospects).map((prospect) => prospect.name)).toEqual([
       'Larissa Nogueira',
       'Diego Fontes',
       'Marina Prado',
+      'Caio Bezerra',
     ])
     const html = render()
     expect(html).toContain('Larissa Nogueira')
     expect(html).toContain('palestra num encontro de vendas B2B')
     expect(html).toContain('Faz prospecção para escolas')
-    expect(html).not.toContain('Caio Bezerra')
-    expect(html.match(/>Tirar</g)).toHaveLength(3)
+    expect(html).toContain('LinkedIn · sem e-mail')
+    expect(html.match(/>Tirar</g)).toHaveLength(4)
     expect(html).toContain('aria-label="Tirar Diego Fontes da lista"')
   })
 
@@ -98,6 +100,21 @@ describe('outreach review', () => {
     if (!email) throw new Error('missing draft')
     expect(fixedPart(email).startsWith('Se fizer sentido')).toBe(true)
     expect(fixedPart({ ...email, opening: 'texto que não está no corpo' })).toBe('')
+  })
+
+  it('gives someone without e-mail the message to copy and the button to mark the approach, never an e-mail', () => {
+    const caio = prospects.filter((prospect) => !prospect.hasEmail)
+    const html = render(caio)
+    expect(html).toContain('Copiar mensagem e abrir perfil')
+    expect(html).toContain('Abordei pelo LinkedIn')
+    expect(html).toContain('Mensagem para mandar pelo perfil, escrita pela IA')
+    expect(html).not.toContain('Assunto')
+    expect(html).not.toContain('Mandar para')
+    expect(html).not.toContain('responda')
+    const email = caio[0]?.email
+    if (!email) throw new Error('missing draft')
+    expect(fixedPart(email, true).startsWith('Se fizer sentido')).toBe(true)
+    expect(fixedPart(email, true)).not.toContain('sair')
   })
 })
 
@@ -135,6 +152,7 @@ describe('sourcing client', () => {
       { prospect: card },
       { approved: 1 },
       { ...setup, listed: false },
+      { prospect: { ...card, status: 'contacted' } },
     ]
     const fetchFn = vi.fn(async () => jsonResponse(answers.shift()))
     const client = createHttpRecruitingClient(fetchFn, '/base')
@@ -144,6 +162,7 @@ describe('sourcing client', () => {
     expect((await client.editOutreach('p/1', { subject: 'Oi', opening: 'Texto' })).id).toBe(card.id)
     expect(await client.approveProspects('o/1', [card.id])).toBe(1)
     expect((await client.setListing('o/1', false)).listed).toBe(false)
+    expect((await client.markContacted('p/1')).status).toBe('contacted')
     const calls = fetchFn.mock.calls as unknown as [string, RequestInit][]
     expect(calls.map(([path, init]) => `${init.method ?? 'GET'} ${path}`)).toEqual([
       'GET /base/openings/o%2F1/prospects',
@@ -152,6 +171,7 @@ describe('sourcing client', () => {
       'PUT /base/prospects/p%2F1/outreach',
       'POST /base/openings/o%2F1/prospects/approve',
       'PUT /base/openings/o%2F1/setup/listing',
+      'POST /base/prospects/p%2F1/contacted',
     ])
     expect(JSON.parse(String(calls[4]?.[1].body))).toEqual({ prospectIds: [card.id] })
   })
@@ -159,18 +179,23 @@ describe('sourcing client', () => {
   it('makes the mock search raise an outreach decision that follows removals and the send', async () => {
     const client = createMockRecruitingClient({ now: () => now })
     const id = opening.id
-    expect(await client.searchProspects(id)).toBe(3)
+    expect(await client.searchProspects(id)).toBe(4)
     expect(await client.searchProspects(id)).toBe(0)
     const decision = (await client.getOpening(id)).decisions[0]
-    expect(decision?.title).toBe('Abordar 3 pessoas que a IA achou')
+    expect(decision?.title).toBe('Abordar 4 pessoas que a IA achou')
     expect(decision?.preview?.kind).toBe('outreach')
     const [first, second] = waitingOutreach(await client.listProspects(id))
     if (!first || !second) throw new Error('missing prospects')
     await client.discardProspect(first.id)
-    expect((await client.getOpening(id)).decisions[0]?.title).toBe('Abordar 2 pessoas que a IA achou')
+    expect((await client.getOpening(id)).decisions[0]?.title).toBe('Abordar 3 pessoas que a IA achou')
     const edited = await client.editOutreach(second.id, { subject: 'Nova vaga', opening: 'Oi, Diego.' })
     expect(edited.email?.body.startsWith('Oi, Diego.')).toBe(true)
     expect(await client.approveProspects(id, [second.id])).toBe(1)
+    expect((await client.getOpening(id)).decisions[0]?.title).toBe('Abordar 2 pessoas que a IA achou')
+    const caio = (await client.listProspects(id)).find((prospect) => !prospect.hasEmail)
+    if (!caio) throw new Error('missing prospect without e-mail')
+    expect(await client.approveProspects(id, [caio.id])).toBe(0)
+    expect((await client.markContacted(caio.id)).status).toBe('contacted')
     expect((await client.getOpening(id)).decisions[0]?.title).toBe('Abordar 1 pessoa que a IA achou')
     expect((await client.setListing(id, false)).listed).toBe(false)
   })

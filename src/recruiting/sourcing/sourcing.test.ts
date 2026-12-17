@@ -79,10 +79,10 @@ describe.skipIf(!testDatabaseUrl)('an opening that goes out and finds people', (
 
     const view = await detail()
     const batch = view.decisions.find((decision) => decision.title.startsWith('Abordar'))
-    expect(batch?.title).toBe('Abordar 2 pessoas que a IA achou')
+    expect(batch?.title).toBe('Abordar 3 pessoas que a IA achou')
     expect(batch?.preview?.body).toContain('Achei seu contato em site pessoal')
     expect(batch?.preview?.body).toContain(`https://people.example.com/careers/${opening.slug}`)
-    expect(view.activity.map((item) => item.summary)).toContain('Achou 3 pessoas · 2 esperam seu ok')
+    expect(view.activity.map((item) => item.summary)).toContain('Achou 3 pessoas · esperam seu ok')
 
     const leader = await h.call(people.manager, 'GET', `/openings/${opening.id}`)
     expect(leader.body.decisions.some((d: { title: string }) => d.title.startsWith('Abordar'))).toBe(false)
@@ -235,6 +235,44 @@ describe.skipIf(!testDatabaseUrl)('an opening that goes out and finds people', (
     await sourcing.remind()
     const statuses = (await h.recruiting.prospects.list({ openingId: opening.id })).map((p) => p.status)
     expect(statuses.filter((status) => status === 'no_reply')).toHaveLength(2)
+  })
+
+  it('lets the people team approach someone without e-mail by hand and asks to follow up a week later', async () => {
+    await search()
+    const listed = (await h.call(people.peopleTeam, 'GET', `/openings/${opening.id}/prospects`)).body
+      .prospects
+    const lia = listed.find((p: { name: string }) => p.name === 'Lia Prado')
+    expect(lia.email.manual).toContain(`https://people.example.com/careers/${opening.slug}`)
+    expect(lia.email.manual).not.toContain('sair')
+    const leader = await h.call(people.manager, 'POST', `/prospects/${lia.id}/contacted`)
+    expect(leader.status).toBe(403)
+    const marked = await h.call(people.peopleTeam, 'POST', `/prospects/${lia.id}/contacted`)
+    expect(marked.body.prospect.status).toBe('contacted')
+    expect(h.messenger.sent).toHaveLength(0)
+    expect((await detail()).activity.map((item) => item.summary)).toContain(
+      'A Gente abordou 1 pessoa pelo perfil, com a mensagem da IA',
+    )
+    expect((await detail()).decisions.some((d) => d.title.startsWith('Seguir'))).toBe(false)
+
+    await h.pool.query('UPDATE recruiting_prospects SET contacted_at = $1 WHERE id = $2', [
+      new Date(NOW.getTime() - 8 * DAY),
+      lia.id,
+    ])
+    expect(await sourcing.remind()).toBe(0)
+    const followUp = (await detail()).decisions.find((d) => d.title.startsWith('Seguir'))
+    expect(followUp?.title).toBe('Seguir com 1 pessoa abordada pelo perfil')
+    expect(followUp?.people).toEqual([{ name: 'Lia Prado' }])
+    const done = await h.call(people.peopleTeam, 'POST', `/decisions/${followUp?.id}`, {
+      optionId: 'followed',
+    })
+    expect(done.status).toBe(200)
+    expect((await detail()).decisions.some((d) => d.title.startsWith('Seguir'))).toBe(false)
+    await h.pool.query('UPDATE recruiting_prospects SET reminded_at = $1 WHERE id = $2', [
+      new Date(NOW.getTime() - 8 * DAY),
+      lia.id,
+    ])
+    await sourcing.remind()
+    expect((await h.recruiting.prospects.get(lia.id))?.status).toBe('no_reply')
   })
 
   it('keeps an unlisted opening off the careers page while its link still takes applications', async () => {

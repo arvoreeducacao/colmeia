@@ -308,6 +308,7 @@ export function createMockRecruitingClient(
     const decisionId = outreachDecisionIds.get(openingId) ?? crypto.randomUUID()
     outreachDecisionIds.set(openingId, decisionId)
     const waiting = prospectsOf(openingId).filter((item) => item.status === 'found' && item.email)
+    const first = waiting.find((item) => item.hasEmail) ?? waiting[0]
     const all = prospectsOf(openingId)
     const activityId = `${decisionId.slice(0, -4)}a0a0`
     const found = all.length === 1 ? 'Achou 1 pessoa' : `Achou ${all.length} pessoas`
@@ -331,7 +332,6 @@ export function createMockRecruitingClient(
       ...detail.activity.filter((item) => item.id !== activityId),
     ]
     const others = detail.decisions.filter((decision) => decision.id !== decisionId)
-    const first = waiting[0]
     if (!first?.email) {
       detail.decisions = others
       return
@@ -341,8 +341,9 @@ export function createMockRecruitingClient(
       {
         id: decisionId,
         title: count === 1 ? 'Abordar 1 pessoa que a IA achou' : `Abordar ${count} pessoas que a IA achou`,
-        detail:
-          'Elas não se inscreveram. A IA escreveu um e-mail para cada uma, com onde achou o contato e o link para não receber mais. Sai do Gmail de quem abriu a vaga.',
+        detail: waiting.some((item) => !item.hasEmail)
+          ? 'Elas não se inscreveram. A IA escreveu a mensagem de cada uma. Quem tem e-mail recebe do Gmail de quem abriu a vaga; quem não tem, você aborda pelo perfil com a mensagem pronta.'
+          : 'Elas não se inscreveram. A IA escreveu um e-mail para cada uma, com onde achou o contato e o link para não receber mais. Sai do Gmail de quem abriu a vaga.',
         people: waiting.map((item) => ({ name: item.name })),
         preview: {
           to: first.name,
@@ -734,7 +735,7 @@ export function createMockRecruitingClient(
       const found = exampleProspects(detail.title).filter((item) => !known.has(item.name))
       prospectsOf(openingId).push(...found)
       refreshOutreach(openingId)
-      return found.filter((item) => item.hasEmail).length
+      return found.length
     },
     async discardProspect(prospectId) {
       const found = prospect(prospectId)
@@ -748,14 +749,23 @@ export function createMockRecruitingClient(
         subject: draft.subject,
         opening: draft.opening,
         body: found.email.body.replace(found.email.opening, draft.opening),
+        manual: found.email.manual.replace(found.email.opening, draft.opening),
       }
+      for (const [openingId, list] of prospects) if (list.includes(found)) refreshOutreach(openingId)
+      return clone(found)
+    },
+    async markContacted(prospectId) {
+      const found = prospect(prospectId)
+      if (found.status !== 'found') throw new ApiError(409, `/prospects/${prospectId}/contacted`)
+      found.status = 'contacted'
+      found.contactedAt = now().toISOString()
       for (const [openingId, list] of prospects) if (list.includes(found)) refreshOutreach(openingId)
       return clone(found)
     },
     async approveProspects(openingId, prospectIds) {
       const list = prospectsOf(openingId)
       const chosen = list.filter(
-        (item) => prospectIds.includes(item.id) && item.status === 'found' && item.email,
+        (item) => prospectIds.includes(item.id) && item.status === 'found' && item.hasEmail,
       )
       for (const item of chosen) {
         item.status = 'contacted'

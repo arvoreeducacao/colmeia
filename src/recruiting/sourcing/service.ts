@@ -142,7 +142,7 @@ export class SourcingService {
         schema: searchOutputSchema,
         effort: 'medium',
         maxTokens: 12000,
-        webSearches: this.config.webSearches ?? 5,
+        webSearches: this.config.webSearches ?? 8,
       },
     })
     const created: Prospect[] = []
@@ -240,10 +240,15 @@ export class SourcingService {
     opening: Opening,
     prospect: Prospect,
     outreach: Outreach,
-  ): Promise<{ subject: string; body: string }> {
+  ): Promise<{ subject: string; body: string; manual: string }> {
     const sender = firstName(await this.ctx.nameOf(opening.requestedBy))
     return {
       subject: outreach.subject,
+      manual: [
+        outreach.opening.trim(),
+        `Se fizer sentido, a inscrição leva uns 15 minutos: ${this.applyUrl(opening)}`,
+        sender,
+      ].join('\n\n'),
       body: [
         outreach.opening.trim(),
         `Se fizer sentido, a inscrição leva uns 15 minutos: ${this.applyUrl(opening)}\nSe não for o momento, tudo bem, é só ignorar este e-mail.`,
@@ -312,8 +317,36 @@ export class SourcingService {
       status: 'contacted',
       approvedBy: viewer.personId,
       contactedAt: this.ctx.now().toISOString(),
-      remindedAt: this.ctx.now().toISOString(),
     })
+  }
+
+  followUpDue(prospects: readonly Prospect[]): Prospect[] {
+    const due = this.ctx.now().getTime() - (this.config.remindAfterDays ?? 7) * DAY
+    return prospects.filter(
+      (prospect) =>
+        prospect.status === 'contacted' &&
+        !prospect.thread &&
+        !prospect.repliedAt &&
+        !prospect.remindedAt &&
+        prospect.contactedAt !== null &&
+        Date.parse(prospect.contactedAt) <= due,
+    )
+  }
+
+  async followedUp(viewer: Viewer, openingId: string, close: boolean): Promise<number> {
+    this.ctx.requirePeopleTeam(viewer)
+    const opening = await this.ctx.requireOpening(viewer, openingId)
+    const due = this.followUpDue(
+      await this.prospects.list({ openingId: opening.id, statuses: ['contacted'] }),
+    )
+    if (due.length === 0) throw new RecruitingError('invalid_state', 'nobody is waiting for a follow-up')
+    for (const prospect of due) {
+      await this.prospects.update(
+        prospect.id,
+        close ? { status: 'no_reply' } : { remindedAt: this.ctx.now().toISOString() },
+      )
+    }
+    return due.length
   }
 
   private startOfDay(): Date {
