@@ -19,7 +19,7 @@ export function searchSystem(): string {
     'Skip freelance marketplaces and gig sites (99Freelas, Workana, GetNinjas, Fiverr, Upwork and similar), job boards, CV databases and company team pages. Use them only when nothing else fits, and say so in foundWhere.',
     'Never open, fetch or read a linkedin.com page and never use data brokers, leaked lists or people-finder sites. For a LinkedIn profile, use only what the search result itself shows (title and snippet), set profileUrl to the linkedin.com/in address, set foundWhere to "LinkedIn" and leave publicEmail empty.',
     'Set publicEmail only when the person published that address on their own page as a way to contact them. Never guess or build an address from a name and a domain, and never use a work address of their current employer.',
-    'List only individuals who plausibly fit the must-have profile. In why, say in one or two sentences which evidence on the page matches the opening. In foundWhere, name the site in a few words (for example "GitHub", "site pessoal", "palestra no meetup X").',
+    'List only individuals who plausibly fit the must-have profile. In why, say in one or two sentences which evidence on the page matches the opening. why is only about fit: never mention contact data, a missing e-mail or how to reach the person. In foundWhere, name the site in a few words (for example "GitHub", "site pessoal", "palestra no meetup X").',
     'Collect only professional data: name, city when the page shows it, a short headline, the page address. Never collect or mention age, family, health, religion, politics, appearance or any other personal life data.',
     fairnessRules,
     diversityContext,

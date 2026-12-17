@@ -107,7 +107,7 @@ describe('outreach review', () => {
     const html = render(caio)
     expect(html).toContain('Copiar mensagem e abrir perfil')
     expect(html).toContain('Abordei pelo LinkedIn')
-    expect(html).toContain('Mensagem para mandar pelo perfil, escrita pela IA')
+    expect(html).toContain('Escrita pela IA · para mandar pelo LinkedIn')
     expect(html).not.toContain('Assunto')
     expect(html).not.toContain('Mandar para')
     expect(html).not.toContain('responda')

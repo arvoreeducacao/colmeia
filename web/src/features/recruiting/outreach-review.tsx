@@ -1,4 +1,4 @@
-import { ArrowSquareOut, Copy } from '@phosphor-icons/react'
+import { ArrowSquareOut, Check, Copy } from '@phosphor-icons/react'
 import { type ReactNode, useEffect, useId, useRef, useState } from 'react'
 import { interpolate, plural } from '../../i18n/format.js'
 import { AiMark, RollNumber } from '../../ui/ai.js'
@@ -10,6 +10,7 @@ const text = messages.opening.outreach
 
 export const removeUndoMs = 5_000
 export const leaveMs = 300
+export const copiedMs = 1_100
 
 export function waitingOutreach(prospects: readonly Prospect[]): Prospect[] {
   return prospects.filter((prospect) => prospect.status === 'found' && prospect.email)
@@ -39,7 +40,7 @@ function sourceName(url: string): string {
   }
 }
 
-type Contact = 'idle' | 'copied' | 'copy_failed' | 'marking' | 'failed'
+type Contact = 'idle' | 'copied' | 'copy_failed'
 
 function Draft({
   prospect,
@@ -50,11 +51,14 @@ function Draft({
   prospect: Prospect
   busy: boolean
   onSave: (draft: OutreachDraft) => Promise<void>
-  onContacted: () => Promise<void>
+  onContacted: () => void
 }) {
   const email = prospect.email
   const manual = !prospect.hasEmail
   const [contact, setContact] = useState<Contact>('idle')
+  const copiedTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  useEffect(() => () => clearTimeout(copiedTimer.current), [])
+  const linkedIn = isLinkedIn(prospect.profileUrl)
   const subjectId = useId()
   const openingId = useId()
   const [subject, setSubject] = useState(email?.subject ?? '')
@@ -75,7 +79,13 @@ function Draft({
     <figure className={edited ? 'rc-outreach-draft is-edited' : 'rc-outreach-draft'}>
       <figcaption className={edited ? 'rc-preview-by is-human' : 'rc-preview-by'}>
         <AiMark />
-        {edited ? text.editedBy : manual ? text.manualBy : messages.opening.preview.by}
+        {edited
+          ? text.editedBy
+          : manual
+            ? linkedIn
+              ? text.manualByLinkedIn
+              : text.manualByProfile
+            : messages.opening.preview.by}
       </figcaption>
       {manual ? null : (
         <label className="rc-outreach-field" htmlFor={subjectId}>
@@ -114,46 +124,41 @@ function Draft({
           ? text.copied
           : contact === 'copy_failed'
             ? text.copyFailed
-            : contact === 'failed'
-              ? text.contactFailed
-              : saving === 'saving'
-                ? text.saving
-                : saving === 'saved'
-                  ? text.saved
-                  : saving === 'failed'
-                    ? text.saveFailed
-                    : manual
-                      ? text.manualFixed
-                      : text.fixed}
+            : saving === 'saving'
+              ? text.saving
+              : saving === 'saved'
+                ? text.saved
+                : saving === 'failed'
+                  ? text.saveFailed
+                  : manual
+                    ? text.manualFixed
+                    : text.fixed}
       </p>
       {manual ? (
         <div className="rc-outreach-manual">
           <Button
             size="sm"
-            disabled={busy || contact === 'marking'}
+            disabled={busy}
             onClick={() => {
               const message = [opening.trim(), fixedPart(email, true)].filter(Boolean).join('\n\n')
               if (prospect.profileUrl) window.open(prospect.profileUrl, '_blank', 'noopener,noreferrer')
               Promise.resolve()
                 .then(() => navigator.clipboard.writeText(message))
                 .then(
-                  () => setContact('copied'),
+                  () => {
+                    setContact('copied')
+                    clearTimeout(copiedTimer.current)
+                    copiedTimer.current = setTimeout(() => setContact('idle'), copiedMs)
+                  },
                   () => setContact('copy_failed'),
                 )
             }}
           >
-            <Copy aria-hidden="true" />
-            {text.copyOpen}
+            {contact === 'copied' ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
+            {contact === 'copied' ? text.copiedButton : text.copyOpen}
           </Button>
-          <Button
-            size="sm"
-            disabled={busy || contact === 'marking'}
-            onClick={() => {
-              setContact('marking')
-              onContacted().catch(() => setContact('failed'))
-            }}
-          >
-            {isLinkedIn(prospect.profileUrl) ? text.contactedLinkedIn : text.contactedElsewhere}
+          <Button size="sm" disabled={busy} onClick={onContacted}>
+            {linkedIn ? text.contactedLinkedIn : text.contactedElsewhere}
           </Button>
         </div>
       ) : null}
@@ -245,11 +250,19 @@ export function OutreachReview({
   const [selectedId, setSelectedId] = useState<string | null>(list[0]?.id ?? null)
   const [leaving, setLeaving] = useState<string | null>(null)
   const [removed, setRemoved] = useState<{ prospect: Prospect; index: number } | null>(null)
-  const [contacted, setContacted] = useState<string | null>(null)
-  const timers = useRef<{ leave?: ReturnType<typeof setTimeout>; undo?: ReturnType<typeof setTimeout> }>({})
+  const [contacted, setContacted] = useState<{ prospect: Prospect; index: number } | null>(null)
+  const [contactFailed, setContactFailed] = useState(false)
+  const timers = useRef<{
+    leave?: ReturnType<typeof setTimeout>
+    undo?: ReturnType<typeof setTimeout>
+    contact?: ReturnType<typeof setTimeout>
+  }>({})
   const pending = useRef<Prospect | null>(null)
+  const pendingContact = useRef<{ prospect: Prospect; index: number } | null>(null)
   const discard = useRef(onDiscard)
   discard.current = onDiscard
+  const contact = useRef(onContacted)
+  contact.current = onContacted
   const latest = useRef(list)
   latest.current = list
 
@@ -258,9 +271,26 @@ export function OutreachReview({
     return () => {
       clearTimeout(current.leave)
       clearTimeout(current.undo)
+      clearTimeout(current.contact)
       if (pending.current) discard.current(pending.current.id)
+      if (pendingContact.current) contact.current(pendingContact.current.prospect.id).catch(() => {})
     }
   }, [])
+
+  const putBack = (back: { prospect: Prospect; index: number }) =>
+    setList((items) => [...items.slice(0, back.index), back.prospect, ...items.slice(back.index)])
+
+  const commitContact = () => {
+    clearTimeout(timers.current.contact)
+    const done = pendingContact.current
+    pendingContact.current = null
+    setContacted(null)
+    if (!done) return
+    contact.current(done.prospect.id).catch(() => {
+      putBack(done)
+      setContactFailed(true)
+    })
+  }
 
   const commit = () => {
     clearTimeout(timers.current.undo)
@@ -288,9 +318,10 @@ export function OutreachReview({
     }, leaveMs)
   }
 
-  const markContacted = async (prospect: Prospect) => {
-    await onContacted(prospect.id)
+  const markContacted = (prospect: Prospect) => {
     commit()
+    commitContact()
+    setContactFailed(false)
     setLeaving(prospect.id)
     clearTimeout(timers.current.leave)
     timers.current.leave = setTimeout(() => {
@@ -299,11 +330,23 @@ export function OutreachReview({
       const rest = items.filter((item) => item.id !== prospect.id)
       setLeaving(null)
       setList(rest)
-      setContacted(prospect.name)
+      setContacted({ prospect, index })
       setSelectedId((current) =>
         current === prospect.id ? (rest[Math.min(index, rest.length - 1)]?.id ?? null) : current,
       )
+      pendingContact.current = { prospect, index }
+      timers.current.contact = setTimeout(commitContact, removeUndoMs)
     }, leaveMs)
+  }
+
+  const undoContact = () => {
+    clearTimeout(timers.current.contact)
+    const back = pendingContact.current
+    pendingContact.current = null
+    setContacted(null)
+    if (!back) return
+    putBack(back)
+    setSelectedId(back.prospect.id)
   }
 
   const undo = () => {
@@ -312,7 +355,7 @@ export function OutreachReview({
     pending.current = null
     setRemoved(null)
     if (!back) return
-    setList((items) => [...items.slice(0, back.index), back.prospect, ...items.slice(back.index)])
+    putBack(back)
   }
 
   const selected = list.find((prospect) => prospect.id === selectedId) ?? null
@@ -353,8 +396,20 @@ export function OutreachReview({
         />
       ) : null}
       {contacted ? (
+        <p className="rc-outreach-note e-enter e-fresh" role="status">
+          {interpolate(
+            isLinkedIn(contacted.prospect.profileUrl) ? text.contactedOnLinkedIn : text.contactedOnProfile,
+            {
+              name: contacted.prospect.name,
+            },
+          )}{' '}
+          <button type="button" className="rc-undo" onClick={undoContact}>
+            {messages.opening.undo}
+          </button>
+        </p>
+      ) : contactFailed ? (
         <p className="rc-outreach-note" role="status">
-          {interpolate(text.contacted, { name: contacted })}
+          {text.contactFailed}
         </p>
       ) : null}
       <div className="rc-decision-actions">
@@ -366,6 +421,7 @@ export function OutreachReview({
             aria-label={`${text.sendPrefix} ${withEmail}`}
             onClick={() => {
               commit()
+              commitContact()
               onSend(list.filter((prospect) => prospect.hasEmail).map((prospect) => prospect.id))
             }}
           >

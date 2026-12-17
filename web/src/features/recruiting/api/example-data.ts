@@ -892,7 +892,7 @@ const exampleFinds = [
     headline: 'Representante comercial de material didático',
     where: 'LinkedIn',
     url: 'https://www.linkedin.com/in/example-caio-bezerra',
-    why: 'Vende material didático para escolas, mas não publicou e-mail.',
+    why: 'Vende material didático para escolas há três anos e fala com coordenação pedagógica.',
     opening:
       'Oi, Caio. Vi no seu perfil que você vende material didático para escolas. A Árvore procura uma pessoa SDR para conversar com redes de ensino, e sua rotina com escolas conta muito aqui.',
     email: false,

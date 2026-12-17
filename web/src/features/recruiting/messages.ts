@@ -250,15 +250,19 @@ export const messages = {
       sendPrefix: 'Mandar para',
       noEmail: 'sem e-mail',
       message: 'Mensagem',
-      manualBy: 'Mensagem para mandar pelo perfil, escrita pela IA',
+      manualByLinkedIn: 'Escrita pela IA · para mandar pelo LinkedIn',
+      manualByProfile: 'Escrita pela IA · para mandar pelo perfil',
       manualFixed: 'O resto é fixo: o link da inscrição e o nome de quem abriu a vaga.',
       copyOpen: 'Copiar mensagem e abrir perfil',
+      copiedButton: 'Copiada',
       copied: 'Mensagem copiada. Cole no perfil que abriu.',
       copyFailed: 'Não copiou. Selecione o texto e copie.',
       contactedLinkedIn: 'Abordei pelo LinkedIn',
       contactedElsewhere: 'Já abordei',
-      contacted:
-        '{name} entrou no funil como pessoa abordada. Se ninguém responder em uma semana, a IA lembra você.',
+      contactedOnLinkedIn:
+        'Abordagem de {name} pelo LinkedIn anotada. Sem inscrição em uma semana, a IA lembra você.',
+      contactedOnProfile:
+        'Abordagem de {name} pelo perfil anotada. Sem inscrição em uma semana, a IA lembra você.',
       contactFailed: 'Não marcou. Tente de novo.',
       title: {
         zero: 'Ninguém para abordar',
