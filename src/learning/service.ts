@@ -344,6 +344,10 @@ export class LearningService {
     })
   }
 
+  async catalog(): Promise<{ id: string; title: string }[]> {
+    return (await this.deps.repository.listTracks()).map((track) => ({ id: track.id, title: track.title }))
+  }
+
   async overview(viewer: Viewer): Promise<ManagedTrack[]> {
     this.guard(viewer)
     const people = await this.deps.people.listPeople()

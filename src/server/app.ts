@@ -12,6 +12,7 @@ import type { PagesModule } from '../careers/pages/index.js'
 import type { Config } from '../config.js'
 import type { ConversationsModule } from '../conversations/index.js'
 import type { CoreStore } from '../core/store.js'
+import type { DevelopmentModule } from '../development/index.js'
 import type { FlowsModule } from '../flows/index.js'
 import type { LearningModule } from '../learning/index.js'
 import type { ListeningModule } from '../listening/index.js'
@@ -50,6 +51,7 @@ export type AppDeps = {
   conversations?: ConversationsModule
   mcp?: { store: OAuthStore }
   reviews?: ReviewsModule
+  development?: DevelopmentModule
   pulse?: PulseModule
   listening?: ListeningModule
   agentWork?: Hono<AuthEnv>
@@ -73,6 +75,7 @@ function apiRoutes({
   peopleImport,
   conversations,
   reviews,
+  development,
   pulse,
   listening,
   agentWork,
@@ -98,6 +101,7 @@ function apiRoutes({
   if (peopleImport) api.route('/people-import', peopleImport)
   if (conversations) api.route('/conversations', conversations.routes)
   if (reviews) api.route('/reviews', reviews.routes)
+  if (development) api.route('/development', development.routes)
   if (pulse) api.route('/pulse', pulse.routes)
   if (listening) api.route('/listening', listening.routes)
   if (agentWork) api.route('/agents/work', agentWork)
