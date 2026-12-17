@@ -58,6 +58,10 @@ export function rubricStatus(rubric: Rubric, today: string): string {
   return t.none
 }
 
+const detailLimit = 200
+
+const foldLines = (text: string) => text.replace(/\s*[\r\n]+\s*/g, ' ')
+
 function CriterionDetail({
   id,
   value,
@@ -86,7 +90,7 @@ function CriterionDetail({
       className="ld-input ld-input-detail"
       rows={1}
       value={value}
-      maxLength={200}
+      maxLength={detailLimit}
       readOnly={!editable}
       placeholder={t.detail}
       onKeyDown={(event) => {
@@ -97,15 +101,15 @@ function CriterionDetail({
         if (!/[\r\n]/.test(pasted)) return
         event.preventDefault()
         const field = event.currentTarget
-        field.setRangeText(
-          pasted.replace(/\s*[\r\n]+\s*/g, ' '),
-          field.selectionStart,
-          field.selectionEnd,
-          'end',
-        )
-        onChange(field.value.slice(0, 200))
+        const room = detailLimit - field.value.length + field.selectionEnd - field.selectionStart
+        const folded = foldLines(pasted).slice(0, Math.max(0, room))
+        field.setRangeText(folded, field.selectionStart, field.selectionEnd, 'end')
+        onChange(field.value)
       }}
-      onChange={(event) => onChange(event.target.value)}
+      onChange={(event) => {
+        const next = event.target.value
+        onChange(/[\r\n]/.test(next) ? foldLines(next).slice(0, detailLimit) : next)
+      }}
     />
   )
 }

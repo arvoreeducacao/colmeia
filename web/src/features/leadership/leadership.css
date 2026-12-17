@@ -415,6 +415,14 @@
   overflow-x: auto;
 }
 
+.ld-meetings-wrap:focus-visible {
+  outline: none;
+  border-radius: var(--r-control);
+  box-shadow:
+    0 0 0 3px var(--focus-ring),
+    0 0 0 1px var(--focus);
+}
+
 .ld-meetings th:first-child,
 .ld-meetings td:first-child {
   min-width: 160px;

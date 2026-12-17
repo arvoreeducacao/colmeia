@@ -123,6 +123,9 @@ describe('leadership', () => {
     const html = inRouter(<LeaderBody view={view} self />)
     expect(html).toContain('Com quem você falou')
     expect(html).toContain('Reuniões na régua')
+    expect(html).toMatch(
+      /<section class="ld-tbl-wrap ld-meetings-wrap" aria-label="Pontos da régua cumpridos em cada reunião" tabindex="0">/,
+    )
     expect(html).toContain(`href="/me/conversations/${exampleConversationIds.first}"`)
     expect(html).toContain('não vale')
     expect(html).toContain('Feedbacks que você deu')

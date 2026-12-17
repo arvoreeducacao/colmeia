@@ -120,7 +120,12 @@ export function MeetingsTable({ content }: { content: LeaderContent }) {
       {content.meetings.length === 0 ? (
         <p className="e-muted">{t.noMeetings}</p>
       ) : (
-        <div className="ld-tbl-wrap ld-meetings-wrap">
+        <section
+          className="ld-tbl-wrap ld-meetings-wrap"
+          aria-label={t.meetingsCaption}
+          // biome-ignore lint/a11y/noNoninteractiveTabindex: a table wider than the phone must take keyboard focus to scroll
+          tabIndex={0}
+        >
           <table className="e-tbl ld-meetings">
             <caption className="e-visually-hidden">{t.meetingsCaption}</caption>
             <thead>
@@ -168,7 +173,7 @@ export function MeetingsTable({ content }: { content: LeaderContent }) {
               })}
             </tbody>
           </table>
-        </div>
+        </section>
       )}
     </section>
   )
