@@ -97,6 +97,13 @@ describe('leadership', () => {
     expect(inRouter(<LeadersKpis data={data} />)).toBe('')
   })
 
+  it('leaves the rubric link to the unpublished notice when nobody leads a team', () => {
+    const data = { ...leadersExample(), leaders: [], rubric: null }
+    const empty = inRouter(<LeadersTable data={data} period="15d" />)
+    expect(empty).toContain('Nenhuma liderança para acompanhar')
+    expect(empty).not.toContain('href="/leadership/rubric"')
+  })
+
   it('shows another leader only by aggregates, with no meeting table and no feedback quote', () => {
     const view = leaderExample(otherLeader, '15d', viewerId)
     expect(view.content).toBeNull()
@@ -116,6 +123,9 @@ describe('leadership', () => {
     const html = inRouter(<LeaderBody view={view} self />)
     expect(html).toContain('Com quem você falou')
     expect(html).toContain('Reuniões na régua')
+    expect(html).toMatch(
+      /<section class="ld-tbl-wrap ld-meetings-wrap" aria-label="Pontos da régua cumpridos em cada reunião" tabindex="0">/,
+    )
     expect(html).toContain(`href="/me/conversations/${exampleConversationIds.first}"`)
     expect(html).toContain('não vale')
     expect(html).toContain('Feedbacks que você deu')
@@ -199,6 +209,7 @@ describe('leadership', () => {
     expect(editable).toContain('Publicar e valer amanhã')
     expect(editable).toContain('Rascunho pela IA')
     expect(editable).toContain('Os pesos somam 100')
+    expect(editable).toMatch(/<textarea[^>]*class="ld-input ld-input-detail"[^>]*rows="1"/)
     const reader = inRouter(<RubricEditor {...props} editable={false} />)
     expect(reader).toContain('Só Gente muda a régua.')
     expect(reader).not.toContain('Publicar e valer amanhã')

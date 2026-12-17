@@ -4,6 +4,7 @@ import { useSearchParams } from 'react-router'
 import { formatCalendarDate, interpolate } from '../../i18n/format.js'
 import { useSession } from '../../session/session-context.js'
 import { AiMark } from '../../ui/ai.js'
+import { fitHeight, useAutoGrow } from '../../ui/auto-grow.js'
 import { Button } from '../../ui/button.js'
 import { Textarea } from '../../ui/input.js'
 import { ResourceView } from '../../ui/resource-view.js'
@@ -57,6 +58,62 @@ export function rubricStatus(rubric: Rubric, today: string): string {
   return t.none
 }
 
+const detailLimit = 200
+
+const foldLines = (text: string) => text.replace(/\s*[\r\n]+\s*/g, ' ')
+
+function CriterionDetail({
+  id,
+  value,
+  editable,
+  onChange,
+}: {
+  id: string
+  value: string
+  editable: boolean
+  onChange: (value: string) => void
+}) {
+  const grow = useAutoGrow(value)
+  useEffect(() => {
+    let alive = true
+    document.fonts?.ready.then(() => {
+      if (alive && grow.current) fitHeight(grow.current)
+    })
+    return () => {
+      alive = false
+    }
+  }, [grow])
+  return (
+    <textarea
+      ref={grow}
+      id={id}
+      className="ld-input ld-input-detail"
+      rows={1}
+      value={value}
+      maxLength={detailLimit}
+      readOnly={!editable}
+      placeholder={t.detail}
+      onKeyDown={(event) => {
+        if (event.key === 'Enter') event.preventDefault()
+      }}
+      onPaste={(event) => {
+        const pasted = event.clipboardData.getData('text')
+        if (!/[\r\n]/.test(pasted)) return
+        event.preventDefault()
+        const field = event.currentTarget
+        const room = detailLimit - field.value.length + field.selectionEnd - field.selectionStart
+        const folded = foldLines(pasted).slice(0, Math.max(0, room))
+        field.setRangeText(folded, field.selectionStart, field.selectionEnd, 'end')
+        onChange(field.value)
+      }}
+      onChange={(event) => {
+        const next = event.target.value
+        onChange(/[\r\n]/.test(next) ? foldLines(next).slice(0, detailLimit) : next)
+      }}
+    />
+  )
+}
+
 function PartEditor({
   definition,
   part,
@@ -96,16 +153,11 @@ function PartEditor({
               </label>
               <label className="e-field" htmlFor={`${id}-${criterion.key}-detail`}>
                 <span className="e-visually-hidden">{t.detail}</span>
-                <input
+                <CriterionDetail
                   id={`${id}-${criterion.key}-detail`}
-                  className="ld-input ld-input-detail"
                   value={criterion.detail}
-                  maxLength={200}
-                  readOnly={!editable}
-                  placeholder={t.detail}
-                  onChange={(event) =>
-                    onChange(changeCriterion(definition, part, index, { detail: event.target.value }))
-                  }
+                  editable={editable}
+                  onChange={(detail) => onChange(changeCriterion(definition, part, index, { detail }))}
                 />
               </label>
             </div>
