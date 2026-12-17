@@ -207,7 +207,9 @@ describe('apply page', () => {
     expect(field).toContain('aria-invalid="true"')
     const ids = (field.match(/aria-describedby="([^"]+)"/)?.[1] ?? '').split(' ')
     expect(ids).toHaveLength(2)
-    expect(html).toContain(`<p id="${ids[1]}" class="cp-field-error">Escreva um e-mail válido`)
+    expect(html).toMatch(
+      new RegExp(`<span id="${ids[1]}" class="e-field-error"><svg[^]*?</svg>Escreva um e-mail válido`),
+    )
   })
 
   it('shows the case with the answer counter and the clock', () => {

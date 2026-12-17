@@ -1,4 +1,12 @@
-import { CheckCircle, Circle, CircleHalf, FileDoc, FilePdf, PaperPlaneTilt } from '@phosphor-icons/react'
+import {
+  CheckCircle,
+  Circle,
+  CircleHalf,
+  FileDoc,
+  FilePdf,
+  PaperPlaneTilt,
+  WarningCircle,
+} from '@phosphor-icons/react'
 import { type FormEvent, type ReactNode, useCallback, useEffect, useId, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { z } from 'zod'
@@ -103,6 +111,15 @@ export function clearAnswerError(errors: DetailErrors, questionId: string): Deta
   const { answers: current, ...rest } = errors
   const { [questionId]: _cleared, ...answers } = current ?? {}
   return Object.keys(answers).length > 0 ? { ...rest, answers } : rest
+}
+
+export function focusFirstError(form: HTMLElement): void {
+  const error = form.querySelector<HTMLElement>('.e-field-error[id]')
+  if (!error) return
+  const owner = form.querySelector<HTMLElement>(`[aria-describedby~="${CSS.escape(error.id)}"]`)
+  const target =
+    owner?.getAttribute('role') === 'radiogroup' ? owner.querySelector<HTMLElement>('[tabindex="0"]') : owner
+  target?.focus()
 }
 
 export function hasErrors(errors: DetailErrors): boolean {
@@ -228,9 +245,10 @@ function Field({
       ) : null}
       {children({ id, 'aria-describedby': describedBy, 'aria-invalid': error ? true : undefined })}
       {error ? (
-        <p id={errorId} className="cp-field-error">
+        <span id={errorId} className="e-field-error">
+          <WarningCircle weight="fill" aria-hidden="true" />
           {error}
-        </p>
+        </span>
       ) : null}
     </div>
   )
@@ -310,11 +328,16 @@ export function ApplyView({
     )
   }
 
-  const continueToCase = (event: FormEvent) => {
+  const continueToCase = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     const found = validateDetails(details, assessment.questions)
     setErrors(found)
-    if (!hasErrors(found)) setStep('case')
+    if (!hasErrors(found)) {
+      setStep('case')
+      return
+    }
+    const form = event.currentTarget
+    window.requestAnimationFrame(() => focusFirstError(form))
   }
 
   const send = (event: FormEvent) => {
@@ -583,9 +606,10 @@ export function ApplyView({
                   }}
                 />
                 {answerMissing ? (
-                  <p id={answerErrorId} className="cp-field-error">
+                  <span id={answerErrorId} className="e-field-error">
+                    <WarningCircle weight="fill" aria-hidden="true" />
                     {text.errors.answer}
-                  </p>
+                  </span>
                 ) : null}
               </div>
               {failure ? (

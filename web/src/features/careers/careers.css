@@ -550,7 +550,7 @@
   font-weight: 600;
 }
 
-.cp-field-error,
+
 .cp-form-error {
   margin: 0;
   font-size: 13px;
@@ -732,4 +732,8 @@
   font-size: 13.5px;
   font-weight: 550;
   color: var(--ink);
+}
+
+.cp-choice > .e-field-error {
+  flex-basis: 100%;
 }
