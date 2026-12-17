@@ -206,6 +206,7 @@ describe('leadership', () => {
     expect(editable).toContain('Publicar e valer amanhã')
     expect(editable).toContain('Rascunho pela IA')
     expect(editable).toContain('Os pesos somam 100')
+    expect(editable).toMatch(/<textarea[^>]*class="ld-input ld-input-detail"[^>]*rows="1"/)
     const reader = inRouter(<RubricEditor {...props} editable={false} />)
     expect(reader).toContain('Só Gente muda a régua.')
     expect(reader).not.toContain('Publicar e valer amanhã')

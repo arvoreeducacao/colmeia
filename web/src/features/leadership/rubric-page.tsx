@@ -4,6 +4,7 @@ import { useSearchParams } from 'react-router'
 import { formatCalendarDate, interpolate } from '../../i18n/format.js'
 import { useSession } from '../../session/session-context.js'
 import { AiMark } from '../../ui/ai.js'
+import { useAutoGrow } from '../../ui/auto-grow.js'
 import { Button } from '../../ui/button.js'
 import { Textarea } from '../../ui/input.js'
 import { ResourceView } from '../../ui/resource-view.js'
@@ -57,6 +58,36 @@ export function rubricStatus(rubric: Rubric, today: string): string {
   return t.none
 }
 
+function CriterionDetail({
+  id,
+  value,
+  editable,
+  onChange,
+}: {
+  id: string
+  value: string
+  editable: boolean
+  onChange: (value: string) => void
+}) {
+  const grow = useAutoGrow(value)
+  return (
+    <textarea
+      ref={grow}
+      id={id}
+      className="ld-input ld-input-detail"
+      rows={1}
+      value={value}
+      maxLength={200}
+      readOnly={!editable}
+      placeholder={t.detail}
+      onKeyDown={(event) => {
+        if (event.key === 'Enter') event.preventDefault()
+      }}
+      onChange={(event) => onChange(event.target.value.replace(/\s*\n\s*/g, ' '))}
+    />
+  )
+}
+
 function PartEditor({
   definition,
   part,
@@ -96,16 +127,11 @@ function PartEditor({
               </label>
               <label className="e-field" htmlFor={`${id}-${criterion.key}-detail`}>
                 <span className="e-visually-hidden">{t.detail}</span>
-                <input
+                <CriterionDetail
                   id={`${id}-${criterion.key}-detail`}
-                  className="ld-input ld-input-detail"
                   value={criterion.detail}
-                  maxLength={200}
-                  readOnly={!editable}
-                  placeholder={t.detail}
-                  onChange={(event) =>
-                    onChange(changeCriterion(definition, part, index, { detail: event.target.value }))
-                  }
+                  editable={editable}
+                  onChange={(detail) => onChange(changeCriterion(definition, part, index, { detail }))}
                 />
               </label>
             </div>
