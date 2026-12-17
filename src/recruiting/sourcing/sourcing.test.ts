@@ -61,6 +61,7 @@ describe.skipIf(!testDatabaseUrl)('an opening that goes out and finds people', (
     await h.pool.query('DELETE FROM recruiting_contact_blocks')
     h.messenger.sent.length = 0
     opening = await h.openOpening()
+    await h.call(people.manager, 'PUT', `/openings/${opening.id}/setup/outreach-approval`, { required: true })
   })
 
   afterAll(() => h.close())
@@ -86,6 +87,35 @@ describe.skipIf(!testDatabaseUrl)('an opening that goes out and finds people', (
 
     const leader = await h.call(people.manager, 'GET', `/openings/${opening.id}`)
     expect(leader.body.decisions.some((d: { title: string }) => d.title.startsWith('Abordar'))).toBe(false)
+  })
+
+  it('contacts everyone it found by itself when the opening does not ask for approval', async () => {
+    const off = await h.call(people.manager, 'PUT', `/openings/${opening.id}/setup/outreach-approval`, {
+      required: false,
+    })
+    expect(off.status).toBe(200)
+    expect(off.body.outreachApproval).toBe(false)
+    const response = await search()
+    expect(response.body.found).toBe(3)
+    expect(h.messenger.sent.length).toBeGreaterThan(0)
+    const view = await detail()
+    expect(view.decisions.some((decision) => decision.title === 'Abordar 3 pessoas que a IA achou')).toBe(
+      false,
+    )
+    expect(view.activity.map((item) => item.summary)).toEqual(
+      expect.arrayContaining([
+        'Mandou o primeiro e-mail para Rita Lopes',
+        'Mandou o primeiro e-mail para Caio Nunes',
+      ]),
+    )
+    const listed = (await h.call(people.peopleTeam, 'GET', `/openings/${opening.id}/prospects`)).body
+      .prospects
+    expect(listed.filter((p: { status: string }) => p.status === 'found')).toHaveLength(1)
+    expect(listed.find((p: { status: string }) => p.status === 'found').hasEmail).toBe(false)
+    const outsider = await h.call(people.peer, 'PUT', `/openings/${opening.id}/setup/outreach-approval`, {
+      required: true,
+    })
+    expect(outsider.status).toBe(404)
   })
 
   it('sends the approved batch from the opening owner with a one-click opt-out', async () => {
@@ -200,6 +230,44 @@ describe.skipIf(!testDatabaseUrl)('an opening that goes out and finds people', (
     const after = await h.recruiting.prospects.get(rita?.id as string)
     expect(after?.status).toBe('applied')
     expect(after?.applicationId).toBe(applicationId)
+  })
+
+  it('knows who it found when they apply with another e-mail, sure by LinkedIn and asking when only name and city match', async () => {
+    await search()
+    await h.call(people.peopleTeam, 'POST', `/openings/${opening.id}/prospects/approve`, {})
+    const listed = await h.recruiting.prospects.list({ openingId: opening.id })
+    const caio = listed.find((p) => p.name === 'Caio Nunes')
+    const lia = listed.find((p) => p.name === 'Lia Prado')
+    await h.call(people.peopleTeam, 'POST', `/prospects/${lia?.id}/contacted`)
+
+    await h.apply(
+      opening.slug,
+      candidate('Lia Prado', `outra.lia${round}@example.org`, {
+        linkedinUrl: 'https://linkedin.com/in/liaprado',
+      }),
+    )
+    const liaApplication = await h.applicationIdOf(`outra.lia${round}@example.org`)
+    expect((await h.recruiting.prospects.get(lia?.id as string))?.applicationId).toBe(liaApplication)
+
+    await h.apply(
+      opening.slug,
+      candidate('Caio  Nunes', `pessoal.caio${round}@example.org`, { city: 'rio de janeiro' }),
+    )
+    const caioApplication = await h.applicationIdOf(`pessoal.caio${round}@example.org`)
+    expect((await h.recruiting.prospects.get(caio?.id as string))?.status).toBe('contacted')
+    const same = (await detail()).decisions.find(
+      (decision) => decision.title === 'Ver se Caio é quem a IA achou',
+    )
+    expect(same?.detail).toContain('Pode ser a mesma pessoa')
+    const leader = await h.call(people.manager, 'GET', `/openings/${opening.id}`)
+    expect(leader.body.decisions.some((d: { title: string }) => d.title.startsWith('Ver se'))).toBe(false)
+
+    const decided = await h.call(people.peopleTeam, 'POST', `/decisions/${same?.id}`, { optionId: 'same' })
+    expect(decided.status).toBeLessThan(300)
+    const after = await h.recruiting.prospects.get(caio?.id as string)
+    expect(after?.status).toBe('applied')
+    expect(after?.applicationId).toBe(caioApplication)
+    expect((await detail()).decisions.some((decision) => decision.title.startsWith('Ver se'))).toBe(false)
   })
 
   it('treats "sair" as an opt-out without asking the model', async () => {

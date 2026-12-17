@@ -339,6 +339,7 @@ export function buildExampleData(now: Date): ExampleData {
     draftChanges: 2,
     feedbackChannel: 'email',
     listed: true,
+    outreachApproval: false,
     questions: [
       { id: 'school-sales', text: 'Você já vendeu para escolas?', options: ['Sim', 'Não'], required: true },
       { id: 'start', text: 'Quando você poderia começar?', options: [], required: false },

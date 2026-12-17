@@ -35,6 +35,7 @@ import {
   companyGuidanceSchema,
   conversationHoldSchema,
   type FeedbackChannel,
+  interviewTranscriptSchema,
   type LinkedInConnection,
   type LiveAttempt,
   type LiveBrowser,
@@ -80,10 +81,9 @@ import {
   scenarioCreatedSchema,
   scenariosListSchema,
   sendRoomSchema,
+  type TranscriptLine,
   type TrialCalls,
   type TrialKind,
-  type TranscriptLine,
-  interviewTranscriptSchema,
   trialCallsSchema,
 } from './schemas.js'
 
@@ -137,6 +137,7 @@ export type RecruitingClient = {
   publishOpeningSetup(openingId: string): Promise<OpeningSetup>
   setFeedbackChannel(openingId: string, channel: FeedbackChannel): Promise<OpeningSetup>
   setListing(openingId: string, listed: boolean): Promise<OpeningSetup>
+  setOutreachApproval(openingId: string, required: boolean): Promise<OpeningSetup>
   setQuestions(openingId: string, questions: ApplicationQuestion[]): Promise<OpeningSetup>
   listProspects(openingId: string): Promise<Prospect[]>
   sendRoom(openingId: string): Promise<SendRoom>
@@ -307,6 +308,8 @@ export function createHttpRecruitingClient(
     publishOpeningSetup: (openingId) => write(`${setupPath(openingId)}/publish`, openingSetupSchema),
     setFeedbackChannel: (openingId, channel) =>
       write(`${setupPath(openingId)}/feedback-channel`, openingSetupSchema, { channel }, 'PUT'),
+    setOutreachApproval: (openingId, required) =>
+      write(`${setupPath(openingId)}/outreach-approval`, openingSetupSchema, { required }, 'PUT'),
     setListing: (openingId, listed) =>
       write(`${setupPath(openingId)}/listing`, openingSetupSchema, { listed }, 'PUT'),
     setQuestions: (openingId, questions) =>

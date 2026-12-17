@@ -231,6 +231,7 @@ export const openingSetupSchema = z.object({
   draftChanges: count.nullable(),
   feedbackChannel: z.enum(feedbackChannels),
   listed: z.boolean().default(true),
+  outreachApproval: z.boolean().default(true),
   questions: z.array(applicationQuestionSchema).default([]),
   stages: z
     .array(

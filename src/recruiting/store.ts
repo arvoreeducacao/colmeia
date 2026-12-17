@@ -6,14 +6,14 @@ import type { FieldVault, SealedRef } from '../security/vault.js'
 import type {
   Application,
   ApplicationContent,
-  ApplicationQuestion,
-  HeardFrom,
   ApplicationEvent,
+  ApplicationQuestion,
   ApplicationStatus,
   Candidate,
   CandidateContactField,
   CandidateMessage,
   FeedbackChannel,
+  HeardFrom,
   Intake,
   Interview,
   NewCandidate,
@@ -156,6 +156,7 @@ type OpeningRow = {
   headcount: number
   feedback_channel: FeedbackChannel
   listed: boolean
+  outreach_approval: boolean
   application_questions: ApplicationQuestion[]
   published_at: Date | null
   closed_at: Date | null
@@ -207,6 +208,7 @@ const openingFromRow = (row: OpeningRow): Opening => ({
   headcount: row.headcount,
   feedbackChannel: row.feedback_channel,
   listed: row.listed,
+  outreachApproval: row.outreach_approval,
   applicationQuestions: row.application_questions ?? [],
   publishedAt: iso(row.published_at),
   closedAt: iso(row.closed_at),
@@ -835,14 +837,15 @@ export class RecruitingStore {
 
   async listOpeningEvents(
     openingId: string,
-    filter: { byAgent?: boolean; limit?: number } = {},
+    filter: { byAgent?: boolean; limit?: number; types?: string[] } = {},
   ): Promise<ApplicationEvent[]> {
     const { rows } = await this.pool.query<EventRow>(
       `SELECT e.* FROM recruiting_application_events e
        JOIN recruiting_applications a ON a.id = e.application_id
        WHERE a.opening_id = $1 AND ($2::boolean IS NULL OR (e.actor_id IS NULL) = $2)
+         AND ($4::text[] IS NULL OR e.type = ANY($4::text[]))
        ORDER BY e.occurred_at DESC, e.id DESC LIMIT $3`,
-      [openingId, filter.byAgent ?? null, filter.limit ?? 30],
+      [openingId, filter.byAgent ?? null, filter.limit ?? 30, filter.types ?? null],
     )
     return rows.map(eventFromRow)
   }
@@ -1047,6 +1050,13 @@ export class RecruitingStore {
     await this.pool.query(
       'UPDATE recruiting_openings SET application_questions = $2, updated_at = now() WHERE id = $1',
       [openingId, JSON.stringify(questions)],
+    )
+  }
+
+  async setOutreachApproval(openingId: string, required: boolean): Promise<void> {
+    await this.pool.query(
+      'UPDATE recruiting_openings SET outreach_approval = $2, updated_at = now() WHERE id = $1',
+      [openingId, required],
     )
   }
 

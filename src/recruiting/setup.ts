@@ -142,6 +142,12 @@ export class OpeningSetupService {
     return this.view(viewer, openingId)
   }
 
+  async setOutreachApproval(viewer: Viewer, openingId: string, required: boolean): Promise<SetupView> {
+    const opening = await this.editable(viewer, openingId)
+    if (opening.outreachApproval !== required) await this.store.setOutreachApproval(openingId, required)
+    return this.view(viewer, openingId)
+  }
+
   async setListed(viewer: Viewer, openingId: string, listed: boolean): Promise<SetupView> {
     this.ctx.requirePeopleTeam(viewer)
     const opening = await this.editable(viewer, openingId)

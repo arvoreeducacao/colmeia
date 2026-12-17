@@ -54,6 +54,8 @@ const sourceLabels: Record<string, string> = { careers_page: 'página de vagas' 
 export const viewStatusOf = (status: OpeningStatus): ViewStatus =>
   status === 'open' ? 'open' : status === 'closed' ? 'closed' : 'draft'
 
+type SamePerson = { applicationId: string; candidateName: string; prospect: Prospect }
+
 export function decisionId(key: string): string {
   const hex = createHash('sha256').update(key).digest('hex')
   const variant = (8 + (Number.parseInt(hex.charAt(16), 16) % 4)).toString(16)
@@ -197,6 +199,9 @@ export function sourcingActivity(
         prospect.status === 'found',
       )
     }
+    if (prospect.contactedAt && prospect.approvedBy === null && prospect.channel !== 'by_hand') {
+      continue
+    }
     if (prospect.contactedAt) {
       const kind = prospect.thread ? 'contacted' : prospect.channel === 'linkedin' ? 'invited' : 'by_hand'
       bump(`${kind}:${dayKey(prospect.contactedAt, offsetMinutes)}`, `sourcing_${kind}`, prospect.contactedAt)
@@ -245,7 +250,24 @@ export function sourcingActivity(
       },
     ]
   })
-  return [...grouped, ...replies]
+  const onItsOwn = prospects.flatMap((prospect) => {
+    if (!prospect.contactedAt || prospect.approvedBy !== null || prospect.channel === 'by_hand') return []
+    return [
+      {
+        id: decisionId(`activity:${openingId}:sent:${prospect.id}`),
+        applicationId: '',
+        type: 'sourcing_contacted',
+        actorId: null,
+        summary:
+          prospect.channel === 'linkedin'
+            ? `Mandou convite no LinkedIn para ${prospect.name}`
+            : `Mandou o primeiro e-mail para ${prospect.name}`,
+        data: {},
+        occurredAt: prospect.contactedAt,
+      },
+    ]
+  })
+  return [...grouped, ...onItsOwn, ...replies]
 }
 
 export class RecruitingViews {
@@ -482,6 +504,7 @@ export class RecruitingViews {
       preview: null,
     },
     followUps: Prospect[] = [],
+    samePeople: SamePerson[] = [],
   ) {
     const decisions: {
       id: string
@@ -572,6 +595,20 @@ export class RecruitingViews {
         ],
       })
     }
+    if (isPeopleTeam(viewer)) {
+      for (const same of samePeople) {
+        decisions.push({
+          id: decisionId(`same-person:${same.applicationId}:${same.prospect.id}`),
+          title: `Ver se ${firstName(same.candidateName)} é quem a IA achou`,
+          detail: `${same.candidateName} se inscreveu com outro e-mail. A IA tinha achado ${same.prospect.name}, de ${same.prospect.city ?? ''}, em ${same.prospect.foundWhere}. Pode ser a mesma pessoa.`,
+          people: [{ name: same.candidateName }],
+          options: [
+            { id: 'same', label: 'É a mesma pessoa', primary: true },
+            { id: 'other', label: 'São pessoas diferentes', primary: false },
+          ],
+        })
+      }
+    }
     if (opening.status === 'open' && isPeopleTeam(viewer) && followUps.length > 0) {
       const count = followUps.length
       decisions.push({
@@ -621,6 +658,7 @@ export class RecruitingViews {
       this.prospects?.list({ openingId: id }) ?? Promise.resolve([] as Prospect[]),
     ])
     const batch = await this.batchOf(viewer, opening, prospects)
+    const samePeople = isPeopleTeam(viewer) ? await this.samePeople(opening, applications, prospects) : []
     const requests = await this.requestViews(
       (await this.services.requests.list(id)).slice(-REQUESTS_SHOWN).reverse(),
     )
@@ -678,6 +716,7 @@ export class RecruitingViews {
         applications.filter((application) => application.feedbackStatus === 'pending'),
         batch,
         this.sourcing && isPeopleTeam(viewer) ? this.sourcing.followUpDue(prospects) : [],
+        samePeople,
       ),
       activity: [...sourcingActivity(opening.id, prospects, this.ctx.hours.utcOffsetMinutes), ...events]
         .sort((a, b) => b.occurredAt.localeCompare(a.occurredAt))
@@ -742,6 +781,7 @@ export class RecruitingViews {
       draftChanges: null,
       feedbackChannel: opening.feedbackChannel,
       listed: opening.listed,
+      outreachApproval: opening.outreachApproval,
       questions: opening.applicationQuestions,
       stages: opening.stages.map((stage) => {
         const rule = this.passRuleOf(stage, manager, partner)
@@ -934,6 +974,38 @@ export class RecruitingViews {
     }
   }
 
+  private async samePeople(
+    opening: Opening,
+    applications: (Application & { candidate: { name: string } })[],
+    prospects: Prospect[],
+  ): Promise<SamePerson[]> {
+    if (!this.sourcing) return []
+    const events = await this.store.listOpeningEvents(opening.id, {
+      types: ['maybe_sourced', 'not_sourced'],
+      limit: 200,
+    })
+    const refused = new Set(
+      events
+        .filter((event) => event.type === 'not_sourced')
+        .map((event) => `${event.applicationId}:${String(event.data.prospectId)}`),
+    )
+    const byId = new Map(prospects.map((prospect) => [prospect.id, prospect]))
+    const named = new Map(applications.map((application) => [application.id, application]))
+    const result: SamePerson[] = []
+    for (const event of events) {
+      if (event.type !== 'maybe_sourced') continue
+      const prospect = byId.get(String(event.data.prospectId))
+      const application = named.get(event.applicationId)
+      if (!prospect || !application || prospect.status === 'applied' || prospect.status === 'discarded')
+        continue
+      if (refused.has(`${event.applicationId}:${prospect.id}`)) continue
+      if (result.some((same) => same.applicationId === application.id && same.prospect.id === prospect.id))
+        continue
+      result.push({ applicationId: application.id, candidateName: application.candidate.name, prospect })
+    }
+    return result
+  }
+
   private async batchOf(viewer: Viewer, opening: Opening, prospects: Prospect[]) {
     const waiting = prospects.filter((prospect) => prospect.status === 'found')
     if (!this.sourcing || waiting.length === 0 || !isPeopleTeam(viewer) || opening.status !== 'open') {
@@ -954,6 +1026,20 @@ export class RecruitingViews {
 
   async decide(viewer: Viewer, id: string, optionId: string): Promise<void> {
     for (const opening of await this.ctx.visibleOpenings(viewer)) {
+      if (this.sourcing && isPeopleTeam(viewer)) {
+        const [applications, prospects] = await Promise.all([
+          this.store.listApplications({ openingId: opening.id }),
+          this.prospects?.list({ openingId: opening.id }) ?? Promise.resolve([] as Prospect[]),
+        ])
+        for (const same of await this.samePeople(opening, applications, prospects)) {
+          if (decisionId(`same-person:${same.applicationId}:${same.prospect.id}`) !== id) continue
+          if (optionId !== 'same' && optionId !== 'other') {
+            throw new RecruitingError('invalid_input', 'unknown option')
+          }
+          await this.sourcing.confirmSame(viewer, same.applicationId, same.prospect.id, optionId === 'same')
+          return
+        }
+      }
       if (this.sourcing && decisionId(`follow-up:${opening.id}`) === id) {
         if (optionId !== 'followed' && optionId !== 'close') {
           throw new RecruitingError('invalid_input', 'unknown option')

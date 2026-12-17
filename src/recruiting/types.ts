@@ -108,6 +108,7 @@ export const openingSchema = z.object({
   headcount: z.number().int(),
   feedbackChannel: feedbackChannelSchema,
   listed: z.boolean(),
+  outreachApproval: z.boolean(),
   applicationQuestions: z.array(applicationQuestionSchema),
   publishedAt: z.string().nullable(),
   closedAt: z.string().nullable(),

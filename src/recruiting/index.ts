@@ -167,8 +167,8 @@ export function createRecruitingModule(deps: RecruitingModuleDeps) {
     openings: new OpeningsService(context),
     screening: new ScreeningService(context, {
       onPassed: (loaded) => conversation.start(loaded),
-      onApplied: async (openingId, email, applicationId) => {
-        await sourcing?.claim(openingId, email, applicationId)
+      onApplied: async (openingId, applicant, applicationId) => {
+        await sourcing?.claim(openingId, applicant, applicationId)
       },
     }),
     funnel,

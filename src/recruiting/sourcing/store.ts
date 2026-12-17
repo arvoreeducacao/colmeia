@@ -294,6 +294,20 @@ export class ProspectStore {
     return fromRow(rows[0])
   }
 
+  async claimById(prospectId: string, applicationId: string): Promise<Prospect | undefined> {
+    const { rows } = await this.pool.query<ProspectRow>(
+      `UPDATE recruiting_prospects SET status = 'applied', application_id = $2, updated_at = now()
+       WHERE id = $1 AND status IN ('approved', 'contacted', 'interested', 'no_reply')
+       RETURNING *`,
+      [prospectId, applicationId],
+    )
+    if (!rows[0]) return undefined
+    await this.pool.query(`UPDATE recruiting_applications SET source = 'sourcing' WHERE id = $1`, [
+      applicationId,
+    ])
+    return fromRow(rows[0])
+  }
+
   async contactedSince(openingId: string, since: Date): Promise<number> {
     const { rows } = await this.pool.query<{ count: string }>(
       'SELECT count(*) FROM recruiting_prospects WHERE opening_id = $1 AND contacted_at >= $2',

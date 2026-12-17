@@ -552,6 +552,8 @@ export const messages = {
       questions: 'Perguntas salvas. As próximas candidaturas respondem a elas.',
       listed: 'A vaga aparece na página de carreiras.',
       unlisted: 'A vaga saiu da página de carreiras. O link dela continua aceitando inscrições.',
+      outreachOnItsOwn: 'Pronto. A IA aborda sozinha quem ela achar para esta vaga.',
+      outreachApproval: 'Pronto. O primeiro contato espera a Gente aprovar.',
     },
     questions: {
       title: 'Perguntas na candidatura',
@@ -565,6 +567,14 @@ export const messages = {
       add: 'Incluir pergunta',
       save: 'Salvar perguntas',
       limit: 'Cabem até {max} perguntas.',
+    },
+    outreach: {
+      title: 'Primeiro contato com quem a IA achou',
+      onItsOwn: 'A IA aborda sozinha',
+      approval: 'A Gente aprova antes',
+      onItsOwnHint:
+        'Sai pelo Gmail de quem abriu a vaga ou pelo LinkedIn de quem lidera, dentro do limite diário e em horário comercial. Cada contato aparece em Hoje, no painel da IA. Para parar, troque para "A Gente aprova antes".',
+      approvalHint: 'A IA prepara o texto e espera a Gente mandar o lote.',
     },
     listing: {
       title: 'Na página de carreiras',
@@ -1278,7 +1288,7 @@ export const messages = {
   },
   linkedIn: {
     title: 'LinkedIn',
-    sub: 'Nas vagas que você lidera, a IA manda convite e mensagem pelo seu LinkedIn para quem ela achou, depois do ok da Gente.',
+    sub: 'Nas vagas que você lidera, a IA manda convite e mensagem pelo seu LinkedIn para quem ela achou.',
     connect: 'Conectar LinkedIn',
     reconnect: 'Conectar de novo',
     again: 'Gerar outro link',
