@@ -36,6 +36,10 @@ describe('warning ink, AI wash and hover', () => {
     const css = read('../features/settings/settings.css')
     expect(css).not.toMatch(/#8a5d0b/i)
     expect(css.slice(css.indexOf('\n.st-approval {'))).toMatch(/^[^}]*color: var\(--person\);/)
+    const admission = read('../features/admission/admission.css')
+    expect(admission.slice(admission.indexOf('\n.ad-step-approval {'))).toMatch(
+      /^[^}]*color: var\(--person\);/,
+    )
   })
 
   it('draws hover from the hover tokens, with no hard-coded grey in the shared controls', () => {
