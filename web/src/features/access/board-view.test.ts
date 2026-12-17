@@ -33,7 +33,10 @@ describe('access board view', () => {
 
   it('writes the line under each name', () => {
     expect(subtitle(boardExample, row('p-tomas'))).toEqual({ text: 'saiu em 27 de nov', warn: true })
-    expect(subtitle(boardExample, row('p-nina'))).toEqual({ text: 'foi de Atendimento para SDR', warn: true })
+    expect(subtitle(boardExample, row('p-nina'))).toEqual({
+      text: 'foi de Atendimento para SDR',
+      warn: false,
+    })
     expect(subtitle(boardExample, row('p-otto'))).toEqual({ text: 'Dados · chega 4 de jan', warn: false })
     expect(subtitle(boardExample, row('p-lia'))).toEqual({ text: 'SDR', warn: false })
     expect(subtitle(boardExample, { ...row('p-lia'), positionId: null })).toEqual({

@@ -40,7 +40,7 @@ export function subtitle(board: AccessBoard, row: AccessRow): Subtitle {
       from: positionTitle(board, note.fromPositionId) ?? messages.note.noPosition,
       to: positionTitle(board, note.toPositionId) ?? messages.note.noPosition,
     }),
-    warn: true,
+    warn: false,
   }
 }
 

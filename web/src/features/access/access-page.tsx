@@ -4,7 +4,7 @@ import {
   type Icon,
   MagnifyingGlass,
   MinusCircle,
-  PlugsConnected,
+  Plug,
   PlusCircle,
   SquaresFour,
 } from '@phosphor-icons/react'
@@ -273,7 +273,7 @@ export function AccountReading() {
   return (
     <section className="e-card ac-reading" aria-labelledby="ac-reading-title">
       <h2 className="ac-card-h" id="ac-reading-title">
-        <PlugsConnected aria-hidden="true" className="ac-card-icon" />
+        <Plug aria-hidden="true" className="ac-card-icon" />
         {t.title}
         <HelpTip label={t.helpLabel} text={t.help} align="end" />
       </h2>
