@@ -72,6 +72,15 @@ export function formatRelativeTime(at: string, now: Date): string {
   return `${then.getDate()}/${stripDot(localMonth.format(then))}`
 }
 
+export function formatDay(at: string): string {
+  const then = new Date(at)
+  return `${then.getDate()}/${stripDot(localMonth.format(then))}`
+}
+
+export function formatClock(at: Date): string {
+  return clock.format(at)
+}
+
 export function formatClockOrDay(at: string, now: Date): string {
   const then = new Date(at)
   if (localDate(then) === localDate(now)) return clock.format(then)

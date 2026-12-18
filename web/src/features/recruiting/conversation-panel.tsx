@@ -141,8 +141,8 @@ function talkTitle(talk: Talk, name: string): string {
   return interpolate(text.other, { person: talk.name ? firstName(talk.name) : text.someone, name })
 }
 
-function talkHint(talk: Talk, name: string, now: Date): string {
-  if (talk.by === 'agent') return interpolate(text.agentHint, { name })
+function talkHint(talk: Talk, name: string, now: Date, closed: boolean): string {
+  if (talk.by === 'agent') return interpolate(closed ? text.closedHint : text.agentHint, { name })
   const held = interpolate(text.heldHint, { name })
   return talk.since ? `${held} ${interpolate(text.since, { time: formatClockOrDay(talk.since, now) })}` : held
 }
@@ -252,6 +252,7 @@ export function ConversationPanel({
   canHold,
   channel,
   history,
+  closed = false,
   now,
   busy,
   failed,
@@ -265,6 +266,7 @@ export function ConversationPanel({
   canHold: boolean
   channel: Message['channel'] | null
   history: readonly Message[]
+  closed?: boolean
   now: Date
   busy: boolean
   failed: boolean
@@ -283,7 +285,7 @@ export function ConversationPanel({
           <h2 id={titleId} className="rc-talk-title">
             {talkTitle(talk, name)}
           </h2>
-          <p className="rc-talk-hint">{talkHint(talk, name, now)}</p>
+          <p className="rc-talk-hint">{talkHint(talk, name, now, closed)}</p>
         </div>
         {canHold ? (
           talk.by === 'viewer' ? (
@@ -307,7 +309,7 @@ export function ConversationPanel({
       ) : (
         <p className="rc-talk-empty">{interpolate(text.empty, { name })}</p>
       )}
-      {talk.by === 'agent' ? (
+      {talk.by === 'agent' && !closed ? (
         <AskAgent
           label={app.ask}
           placeholder={interpolate(app.askPlaceholder, { name })}

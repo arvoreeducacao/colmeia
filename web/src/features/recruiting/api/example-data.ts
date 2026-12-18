@@ -627,6 +627,7 @@ export function buildExampleData(now: Date): ExampleData {
     },
     allowedActions: ['approve_for_offer', 'reject_with_feedback'],
     codingTrial: null,
+    closure: null,
   }
 
   const igor: Application = {
@@ -686,6 +687,7 @@ export function buildExampleData(now: Date): ExampleData {
         minutes: 100,
       },
     },
+    closure: null,
   }
 
   const tomas: Application = {
