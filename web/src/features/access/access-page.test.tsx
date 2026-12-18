@@ -73,7 +73,7 @@ describe('access page', () => {
     const html = render({ ...boardExample, reading: [] })
     expect(html).toContain('Leitura das contas')
     expect(html).toContain('Google Workspace')
-    expect(html.match(/não lida/g)).toHaveLength(4)
+    expect(html.match(/não lida/g)).toHaveLength(10)
     expect(html).toContain('Próximo passo: ligar a leitura do Google')
     expect(html).toContain('Espera aprovação')
     expect(html).toContain('O que aparece em Tem é o que Gente marcou como liberado nesta tela.')

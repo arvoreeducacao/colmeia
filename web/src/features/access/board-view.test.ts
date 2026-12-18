@@ -71,6 +71,9 @@ describe('access board view', () => {
     expect(systemIdFor('!!')).toBe('')
     expect(iconFor('GitHub')).toBe('github-logo')
     expect(iconFor('HubSpot CRM')).toBe('handshake')
+    expect(iconFor('Cloudflare')).toBe('shield-check')
+    expect(iconFor('PostHog')).toBe('chart-line-up')
+    expect(iconFor('Sentry')).toBe('bug')
     expect(iconFor('Notion')).toBeNull()
   })
 

@@ -1,4 +1,15 @@
-export const readSystemIds = ['google', 'github', 'aws', 'slack'] as const
+export const readSystemIds = [
+  'google',
+  'github',
+  'aws',
+  'slack',
+  'arvore',
+  'metabase',
+  'posthog',
+  'sentry',
+  'hubspot',
+  'cloudflare',
+] as const
 
 export type ReadSystemId = (typeof readSystemIds)[number]
 

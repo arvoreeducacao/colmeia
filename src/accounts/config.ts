@@ -1,13 +1,25 @@
 import type { ServiceAccountKey } from '../recruiting/channels/google.js'
+import { type ArvoreReaderConfig, arvoreConfigOf } from './arvore.js'
 import type { AwsIdentityConfig } from './aws.js'
+import { type CloudflareReaderConfig, cloudflareConfigOf } from './cloudflare.js'
 import type { GitHubReaderConfig } from './github.js'
 import type { GoogleDirectoryConfig } from './google.js'
+import { type HubSpotReaderConfig, hubspotConfigOf } from './hubspot.js'
+import { type MetabaseReaderConfig, metabaseConfigOf } from './metabase.js'
+import { type PostHogReaderConfig, posthogConfigOf } from './posthog.js'
+import { type SentryReaderConfig, sentryConfigOf } from './sentry.js'
 
 export type AccountsConfig = {
   google: GoogleDirectoryConfig | null
   slack: { botToken: string } | null
   github: GitHubReaderConfig | null
   aws: AwsIdentityConfig | null
+  arvore: ArvoreReaderConfig | null
+  metabase: MetabaseReaderConfig | null
+  posthog: PostHogReaderConfig | null
+  sentry: SentryReaderConfig | null
+  hubspot: HubSpotReaderConfig | null
+  cloudflare: CloudflareReaderConfig | null
   intervalMs: number
 }
 
@@ -49,6 +61,12 @@ export function loadAccountsConfig(env: NodeJS.ProcessEnv = process.env): Accoun
     slack: env.SLACK_BOT_TOKEN ? { botToken: env.SLACK_BOT_TOKEN } : null,
     github: githubOf(env),
     aws: awsOf(env),
+    arvore: arvoreConfigOf(env),
+    metabase: metabaseConfigOf(env),
+    posthog: posthogConfigOf(env),
+    sentry: sentryConfigOf(env),
+    hubspot: hubspotConfigOf(env),
+    cloudflare: cloudflareConfigOf(env),
     intervalMs: minutes * 60_000,
   }
 }
