@@ -8,6 +8,7 @@ export const conductReadingSchema = z.object({
 const readSystem = [
   'You read one day of a private Slack conversation between colleagues of a company, for its compliance team.',
   'Each line has a number, the local time, the work e-mail of the author and the message.',
+  'Lines marked [earlier day] come from a previous day and are context only: never return their numbers.',
   'conduct: the numbers of the lines where someone harasses, threatens, discriminates or humiliates another person. Nothing else counts as conduct.',
   'Disagreement, venting about work, jokes between friends and bad words not aimed at a person are not conduct.',
   'Return only line numbers. Never copy the conversation.',

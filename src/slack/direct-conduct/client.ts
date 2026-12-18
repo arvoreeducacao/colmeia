@@ -3,7 +3,7 @@ import { SlackApiError } from '../web-api.js'
 
 export type DirectChannel = { id: string; kind: 'im' | 'mpim'; user: string | null }
 
-export type DirectMessage = { ts: string; user: string; text: string }
+export type DirectMessage = { ts: string; user: string; text: string; earlier?: boolean }
 
 export type DirectReader = {
   whoami(token: string): Promise<string | null>
@@ -55,6 +55,7 @@ const messagesSchema = z.array(
       subtype: z.string().optional(),
       thread_ts: z.string().optional(),
       reply_count: z.number().optional(),
+      latest_reply: z.string().optional(),
     })
     .loose(),
 )
@@ -67,6 +68,10 @@ const ordinarySubtypes: ReadonlySet<string | undefined> = new Set([
 ])
 
 const seconds = (value: number) => (value / 1000).toFixed(6)
+
+const THREAD_LOOKBACK_MS = 7 * 24 * 60 * 60 * 1000
+
+type RawMessage = z.infer<typeof messagesSchema>[number]
 
 export function createDirectReader(options: DirectReaderOptions = {}): DirectReader {
   const request = options.fetch ?? fetch
@@ -119,14 +124,16 @@ export function createDirectReader(options: DirectReaderOptions = {}): DirectRea
     throw new SlackApiError(method, 'too_many_pages')
   }
 
-  const keep = (items: z.infer<typeof messagesSchema>, from: number, until: number): DirectMessage[] =>
-    items.flatMap((item) => {
-      const at = Number(item.ts) * 1000
-      const text = item.text?.trim()
-      if (!item.user || !text || !ordinarySubtypes.has(item.subtype)) return []
-      if (!(at >= from && at < until)) return []
-      return [{ ts: item.ts, user: item.user, text }]
-    })
+  const ordinary = (item: RawMessage, earlier: boolean): DirectMessage | null => {
+    const text = item.text?.trim()
+    if (!item.user || !text || !ordinarySubtypes.has(item.subtype)) return null
+    return { ts: item.ts, user: item.user, text, earlier }
+  }
+
+  const within = (ts: string, from: number, until: number) => {
+    const at = Number(ts) * 1000
+    return at >= from && at < until
+  }
 
   return {
     async whoami(token) {
@@ -154,20 +161,49 @@ export function createDirectReader(options: DirectReaderOptions = {}): DirectRea
       return z.array(z.string()).parse(found)
     },
     async messages(token, channel, from, until) {
-      const window = { oldest: seconds(from), latest: seconds(until), inclusive: 'true' }
       const history = messagesSchema.parse(
-        await paged(token, 'conversations.history', { channel, ...window }, 'messages'),
+        await paged(
+          token,
+          'conversations.history',
+          {
+            channel,
+            oldest: seconds(from - THREAD_LOOKBACK_MS),
+            latest: seconds(until),
+            inclusive: 'true',
+          },
+          'messages',
+        ),
       )
-      const collected = new Map<string, z.infer<typeof messagesSchema>[number]>()
-      for (const message of history) collected.set(message.ts, message)
+      const collected = new Map<string, DirectMessage>()
       for (const message of history) {
-        if (!message.reply_count || message.thread_ts !== message.ts) continue
-        const replies = messagesSchema.parse(
-          await paged(token, 'conversations.replies', { channel, ts: message.ts, ...window }, 'messages'),
-        )
-        for (const reply of replies) collected.set(reply.ts, reply)
+        if (!within(message.ts, from, until)) continue
+        const kept = ordinary(message, false)
+        if (kept) collected.set(kept.ts, kept)
       }
-      return keep([...collected.values()], from, until).sort((a, b) => Number(a.ts) - Number(b.ts))
+      for (const parent of history) {
+        if (!parent.reply_count || parent.thread_ts !== parent.ts) continue
+        if (parent.latest_reply && Number(parent.latest_reply) * 1000 < from) continue
+        const replies = messagesSchema.parse(
+          await paged(
+            token,
+            'conversations.replies',
+            { channel, ts: parent.ts, oldest: seconds(from), latest: seconds(until), inclusive: 'true' },
+            'messages',
+          ),
+        )
+        let answered = false
+        for (const reply of replies) {
+          if (reply.ts === parent.ts || !within(reply.ts, from, until)) continue
+          const kept = ordinary(reply, false)
+          if (!kept) continue
+          collected.set(kept.ts, kept)
+          answered = true
+        }
+        if (!answered || collected.has(parent.ts)) continue
+        const context = ordinary(parent, true)
+        if (context) collected.set(context.ts, context)
+      }
+      return [...collected.values()].sort((a, b) => Number(a.ts) - Number(b.ts))
     },
   }
 }
