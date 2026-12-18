@@ -13,10 +13,10 @@ const dayOf = (runs: DirectConductRun[], day: string) => runs.find((run) => run.
 const statuses = (runs: DirectConductRun[]) => runs.map((run) => run.status)
 
 const people = {
-  U1: { personId: 'p1', email: 'ana@example.com' },
-  U2: { personId: 'p2', email: 'bruno@example.com' },
-  U3: { personId: 'p3', email: 'carla@example.com' },
-  U9: { personId: 'p9', email: 'outsider@example.com' },
+  U1: { personId: 'p1', email: 'ana@example.com', leaderId: null },
+  U2: { personId: 'p2', email: 'bruno@example.com', leaderId: 'p1' },
+  U3: { personId: 'p3', email: 'carla@example.com', leaderId: 'p1' },
+  U9: { personId: 'p9', email: 'outsider@example.com', leaderId: null },
 }
 
 type Setup = {
@@ -38,6 +38,7 @@ function setup(options: Setup = {}) {
   const records: AgentAction[] = []
   const reads: string[] = []
   const attempts: string[] = []
+  const contacts: unknown[] = []
   let clock = options.now ?? NOW
   const gateway = createFakeGateway({
     slack_direct_conduct: () => ({ conduct: (options.flagged ?? []).map((line) => ({ line })) }),
@@ -78,7 +79,12 @@ function setup(options: Setup = {}) {
     people: {
       async getPerson(id) {
         const entry = Object.values(people).find((item) => item.personId === id)
-        return entry ? { workEmail: entry.email, status: 'active' } : undefined
+        return entry ? { workEmail: entry.email, status: 'active', leaderId: entry.leaderId } : undefined
+      },
+    },
+    contacts: {
+      async ingest(raw) {
+        contacts.push(raw)
       },
     },
     gateway,
@@ -127,6 +133,7 @@ function setup(options: Setup = {}) {
     records,
     reads,
     attempts,
+    contacts,
     gateway,
     known,
     advance(to: Date) {
@@ -158,6 +165,46 @@ describe('the window of a local day', () => {
   it('follows a zone ahead of UTC', () => {
     const window = dayWindow('2026-12-17', 'Asia/Tokyo')
     expect(new Date(window.from).toISOString()).toBe('2026-12-16T15:00:00.000Z')
+  })
+})
+
+describe('a direct conversation between a leader and their person', () => {
+  it('counts as a chat contact on the day both wrote, with no text', async () => {
+    const h = setup(oneOnOne)
+    await h.service.runOnce()
+    expect(h.contacts).toEqual([
+      {
+        source: 'slack_dm',
+        externalId: 'D1:2026-12-17',
+        channel: 'chat',
+        startedAt: new Date(Number(at('15:30:10')) * 1000).toISOString(),
+        participants: ['ana@example.com', 'bruno@example.com'],
+      },
+    ])
+  })
+
+  it('does not count a day only one of them wrote', async () => {
+    const h = setup({ ...oneOnOne, messages: { D1: [{ ts: at('12:00:05'), user: 'U1', text: 'bom dia' }] } })
+    await h.service.runOnce()
+    expect(h.contacts).toEqual([])
+  })
+
+  it('does not count two peers', async () => {
+    const h = setup({
+      channels: {
+        U2: [{ id: 'D2', kind: 'im', user: 'U3' }],
+        U3: [{ id: 'D2', kind: 'im', user: 'U2' }],
+      },
+      messages: {
+        D2: [
+          { ts: at('12:00:05'), user: 'U2', text: 'oi' },
+          { ts: at('12:01:05'), user: 'U3', text: 'oi' },
+        ],
+      },
+    })
+    await h.service.runOnce()
+    expect(h.reads).toEqual(['D2'])
+    expect(h.contacts).toEqual([])
   })
 })
 
