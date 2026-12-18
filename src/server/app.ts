@@ -32,8 +32,16 @@ import type { PulseModule } from '../pulse/index.js'
 import type { RecruitingModule } from '../recruiting/index.js'
 import type { ReviewsModule } from '../reviews/index.js'
 import type { SlackConnectionsModule } from '../slack/connections/index.js'
+import { themedPages } from '../theme/page.js'
 import type { TimeModule } from '../time/index.js'
 import { mountWeb } from './web.js'
+
+const themedPaths = [
+  '/public/listening/*',
+  '/public/phishing/*',
+  '/public/recruiting/opt-out/*',
+  '/oauth/authorize',
+]
 
 const leadingStatuses = new Set<Person['status']>(['onboarding', 'active', 'on_leave'])
 
@@ -163,6 +171,7 @@ export function createApp(deps?: AppDeps, ready: () => boolean = () => true): Ho
       c.header('x-colmeia-build', build)
     })
   if (deps) {
+    if (deps.theme) for (const path of themedPaths) app.use(path, themedPages())
     app.route('/', authRoutes(deps))
     if (deps.slackConnections) app.route('/auth/slack', deps.slackConnections.authRoutes)
     if (deps.recruiting) {

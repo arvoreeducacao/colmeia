@@ -70,7 +70,7 @@ describe.skipIf(!testDatabaseUrl)('candidate replies arriving from the real chan
       language: 'pt_BR',
       params: ['Camila', 'SDR Júnior'],
     })
-    expect(first?.body).toContain('Oi, Camila! Aqui é do recrutamento da Árvore')
+    expect(first?.body).toContain('Oi, Camila! Aqui é do recrutamento da Colmeia')
     expect(h.messenger.sent.find((m) => m.channel === 'email')?.template).toBeUndefined()
   })
 

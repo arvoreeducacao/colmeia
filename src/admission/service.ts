@@ -16,6 +16,7 @@ import {
 import { addDays, type CollectedDocument, type FlowRequest, type FlowStep } from '../flows/model.js'
 import type { Hire, RecruitingHires } from '../recruiting/hires.js'
 import type { Calendar } from '../recruiting/ports.js'
+import { currentTheme } from '../theme/index.js'
 import {
   decodeFile,
   documentCheckPrompt,
@@ -628,7 +629,7 @@ export class AdmissionService {
     if (!output.sentAt) {
       const due = ctx.step.dueDate ? ` até ${dayLabel(ctx.step.dueDate, this.timeZone)}` : ''
       await hires.message(hire.applicationId, {
-        whatsapp: this.documentsWhatsApp(name, link, 'first'),
+        whatsapp: this.documentsWhatsApp(name, link, 'first', (await currentTheme()).name),
         subject,
         body: [
           `Oi, ${name}! Que bom ter você com a gente. Para a sua admissão, mande estes documentos pelo link abaixo${due}:`,
@@ -645,7 +646,7 @@ export class AdmissionService {
         .filter((document) => document.required && !satisfied(output.documents[document.key]))
         .map((document) => document.name)
       await hires.message(hire.applicationId, {
-        whatsapp: this.documentsWhatsApp(name, link, 'reminder'),
+        whatsapp: this.documentsWhatsApp(name, link, 'reminder', (await currentTheme()).name),
         subject,
         body: `Oi, ${name}! Ainda falta ${listPt(missing)}. É só mandar pelo link: ${link}`,
       })
@@ -654,13 +655,13 @@ export class AdmissionService {
     return this.waitingForDocuments(ctx, output)
   }
 
-  private documentsWhatsApp(name: string, link: string, moment: 'first' | 'reminder') {
+  private documentsWhatsApp(name: string, link: string, moment: 'first' | 'reminder', orgName: string) {
     const template = this.deps.documentsTemplate
       ? { name: this.deps.documentsTemplate, language: 'pt_BR', params: [name, link] }
       : null
     const text =
       moment === 'first'
-        ? `Oi, ${name}! Aqui é do time de Gente da Árvore. Para a sua admissão, mande os seus documentos por este link: ${link} Também mandamos a lista no seu e-mail.`
+        ? `Oi, ${name}! Aqui é do time de Gente da ${orgName}. Para a sua admissão, mande os seus documentos por este link: ${link} Também mandamos a lista no seu e-mail.`
         : `Oi, ${name}! Ainda faltam documentos da sua admissão. É só mandar por este link: ${link}`
     return { text, template }
   }
