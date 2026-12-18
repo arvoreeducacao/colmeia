@@ -18,7 +18,7 @@ export const needsAnswer = (report: Pick<ReportSummary, 'status' | 'lastMessageF
 }
 
 export const situationDot: Record<Situation, Status> = {
-  new: 'person',
+  new: 'warn',
   waiting: 'warn',
   in_review: 'ok',
   closed: 'idle',
