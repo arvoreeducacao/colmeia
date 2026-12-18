@@ -222,6 +222,21 @@ describe('a direct conversation between a leader and their person', () => {
     expect((h.contacts[0] as { transcript: string }).transcript).not.toContain('[earlier day]')
   })
 
+  it('sends no lines for the feedback reading on a day that became a conduct case', async () => {
+    const h = setup({ ...oneOnOne, flagged: [1] })
+    await h.service.runOnce()
+    expect(h.sealed).toHaveLength(1)
+    expect(h.contacts).toEqual([
+      {
+        source: 'slack_dm',
+        externalId: 'D1:2026-12-17',
+        channel: 'chat',
+        startedAt: new Date(Number(at('15:30:10')) * 1000).toISOString(),
+        participants: ['ana@example.com', 'bruno@example.com'],
+      },
+    ])
+  })
+
   it('does not count a day only one of them wrote', async () => {
     const h = setup({ ...oneOnOne, messages: { D1: [{ ts: at('12:00:05'), user: 'U1', text: 'bom dia' }] } })
     await h.service.runOnce()

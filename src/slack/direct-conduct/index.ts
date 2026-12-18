@@ -246,7 +246,7 @@ export class DirectConduct {
           window.from >= this.cutoff.getTime() &&
           (await this.readChannel(compliance, channel.id, day, channel.ids, survey.members, messages))
         if (sealed) totals.cases += 1
-        await this.recordContact(channel.id, day, channel.ids, survey.members, messages)
+        await this.recordContact(channel.id, day, channel.ids, survey.members, messages, sealed)
       } catch (error) {
         totals.failed += 1
         this.logFailure('reading', error)
@@ -382,6 +382,7 @@ export class DirectConduct {
     ids: readonly string[],
     members: Map<string, Member>,
     messages: readonly DirectMessage[],
+    conduct: boolean,
   ) {
     const contacts = this.deps.contacts
     if (!contacts || ids.length !== 2) return
@@ -390,10 +391,12 @@ export class DirectConduct {
     const own = messages.filter((message) => !message.earlier)
     if (!ids.every((id) => own.some((message) => message.user === id))) return
     const last = Math.max(...own.map((message) => Number(message.ts)))
-    const transcript = this.linesOf(members, own)
-      .map((line) => line.text)
-      .join('\n')
-      .slice(0, CHAT_FEEDBACK_CHARACTERS)
+    const transcript = conduct
+      ? ''
+      : this.linesOf(members, own)
+          .map((line) => line.text)
+          .join('\n')
+          .slice(0, CHAT_FEEDBACK_CHARACTERS)
     await contacts.ingest({
       source: DIRECT_CONDUCT_SOURCE,
       externalId: `${channelId}:${day}`,

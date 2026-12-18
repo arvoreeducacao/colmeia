@@ -68,15 +68,16 @@ export const messages = {
         },
         {
           title: 'Caso de conduta grave, como assédio',
-          text: 'Vai em sigilo só para quem recebe o canal de escuta, com a conversa como prova. Nenhuma outra conversa é guardada.',
+          text: 'Vai em sigilo só para quem recebe o canal de escuta, com a conversa como prova.',
         },
       ],
     },
     never: {
-      title: 'O que nunca aparece',
+      title: 'O que nunca aparece, fora caso de conduta grave',
       items: [
         'Suas mensagens para Gente ou quem administra a Colmeia',
-        'O que você escreve à sua liderança. Da conversa com ela, só o feedback que ela dá a você',
+        'O que você escreve à sua liderança. Da conversa com ela, só fica o feedback que ela dá a você',
+        'Conversa inteira, fora a prova de um caso de conduta',
         'Conversa com alguém que não conectou o Slack',
         'Canais privados',
       ],
