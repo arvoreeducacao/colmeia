@@ -408,5 +408,19 @@ describe.skipIf(!testDatabaseUrl)('flow engine', () => {
     expect(seen.length).toBe(runsBefore)
     const again = await call(people.peopleTeam, 'POST', '/requests/import', input)
     expect((again.body.request as { id: string }).id).toBe((imported.body.request as { id: string }).id)
+    const requestId = (imported.body.request as { id: string }).id
+    const skipped = await call(people.peopleTeam, 'POST', `/requests/${requestId}/steps/notice/skip`, {
+      reason: 'Só nesta saída',
+    })
+    expect(skipped.status).toBe(200)
+    const { rows } = await pool.query<{ step: string; lesson: string }>(
+      `SELECT step, lesson FROM flow_lessons WHERE lesson LIKE '%Só nesta saída'`,
+    )
+    expect(rows).toEqual([
+      {
+        step: 'plan',
+        lesson: expect.stringContaining('In "Desligamento · Eva", a person left the step'),
+      },
+    ])
   })
 })

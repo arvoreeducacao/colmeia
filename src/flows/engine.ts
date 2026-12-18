@@ -1012,10 +1012,10 @@ export class FlowEngine {
       }
       await this.deps.flows.addLesson({
         flow: request.kind,
-        step: key,
+        step: 'plan',
         scopeRef: templateRef(request.templateId as string),
         kind: 'correction',
-        lesson: `A person skipped this step: ${text}`,
+        lesson: `In "${request.title}", a person left the step "${step.definition.name}" (${key}) out of the plan: ${text}`,
         authorId: viewer.personId,
       })
       await this.deps.requests.updateStep(step.id, { status: 'skipped', note: text, finished: true })
