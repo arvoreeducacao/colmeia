@@ -24,20 +24,19 @@ export const messages = {
       one_on_one_nudges: {
         title: 'Lembrete de 1:1 pela agenda',
         does: 'Quando a agenda não mostra 1:1 com alguém do time há 30 dias, a IA avisa a liderança no Slack com uma pauta sugerida.',
-        rules:
-          'A IA lê só quem participou e quando, nunca o título ou o conteúdo da reunião. A pauta vem das ações do PDI e dos feedbacks que a pessoa compartilhou. Quando o gravador de reuniões estiver ligado, as conversas gravadas substituem a agenda.',
+        note: 'A IA lê só quem participou e quando, nunca o título ou o conteúdo da reunião. A pauta vem das ações do PDI e dos feedbacks que a pessoa compartilhou. Quando o gravador de reuniões estiver ligado, as conversas gravadas substituem a agenda.',
       },
       peer_feedback: {
         title: 'Feedback entre pessoas',
         does: 'A IA ajuda quem dá feedback a escrever em situação, comportamento e impacto, e só entrega depois do ok dessa pessoa.',
-        rules:
-          'Qualquer pessoa pede ou dá feedback em Eu ou no Slack. Só quem recebe lê o feedback: a liderança vê apenas o que a pessoa escolher compartilhar, e o time de Gente não lê o conteúdo. Depois de uma conversa de desenvolvimento registrada, a IA sugere pedir feedback, no máximo uma vez por mês.',
+        note: 'Qualquer pessoa pede ou dá feedback em Eu ou no Slack. Só quem recebe lê o feedback: a liderança vê apenas o que a pessoa escolher compartilhar, e o time de Gente não lê o conteúdo. Depois de uma conversa de desenvolvimento registrada, a IA sugere pedir feedback, no máximo uma vez por mês.',
       },
       weekly_checkin: {
         title: 'Check-in semanal',
         does: 'Toda segunda, a IA abre no Slack um check-in de duas perguntas e avisa o time de Gente quando um time cai, com uma ação sugerida.',
+        note: 'As respostas são anônimas e opcionais, e a IA nunca lê uma resposta sozinha.',
         rules:
-          'As respostas são anônimas e opcionais. A IA lê só médias de grupos com 5 respostas ou mais, nunca uma resposta sozinha, e compara cada time com as 3 semanas anteriores.',
+          'A IA lê só médias de grupos com 5 respostas ou mais e compara cada time com as 3 semanas anteriores.',
       },
       climate_signals: {
         title: 'Leitura do clima por outros sinais',

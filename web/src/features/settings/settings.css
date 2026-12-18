@@ -698,11 +698,12 @@
   display: flex;
   flex-direction: column;
   gap: 12px;
+  padding-left: 24px;
 }
 
 .sg-agent-sub {
   margin: 0;
-  padding: 0 0 0 24px;
+  padding: 0;
   list-style: none;
 }
 

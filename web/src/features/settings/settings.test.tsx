@@ -265,6 +265,12 @@ describe('agent launches', () => {
       nested.indexOf('Mensagens diretas no clima'),
     )
     expect(nested).toContain('Ficam de fora as conversas com Gente')
+    expect(nested).toContain('A IA lê só quem participou e quando')
+    expect(nested).not.toContain('Regras de Lembrete de 1:1')
+    expect(nested).not.toContain('Regras de Feedback entre pessoas')
+    expect(messages.agents.items.weekly_checkin.rules).toBe(
+      'A IA lê só médias de grupos com 5 respostas ou mais e compara cada time com as 3 semanas anteriores.',
+    )
     expect(messages.agents.items.slack_direct_climate.rules).toBe('A IA lê só grupos de 5 pessoas ou mais.')
     expect(exampleLaunches().find((launch) => launch.key === 'slack_direct_climate')?.enabled).toBe(true)
   })

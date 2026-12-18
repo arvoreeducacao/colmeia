@@ -114,11 +114,6 @@ function ClimateRow({
   const shown = slack?.available ? slack : null
   return (
     <LaunchRow launch={launch} onSaved={onSaved}>
-      {launch.enabled && direct ? (
-        <ul className="sg-agent-sub">
-          <LaunchRow launch={direct} onSaved={onSaved} nested />
-        </ul>
-      ) : null}
       {shown ? (
         <SlackChannelsView
           data={shown}
@@ -126,6 +121,11 @@ function ClimateRow({
           onRemove={removeSlackChannel}
           onChange={setSaved}
         />
+      ) : null}
+      {launch.enabled && direct ? (
+        <ul className="sg-agent-sub">
+          <LaunchRow launch={direct} onSaved={onSaved} nested />
+        </ul>
       ) : null}
     </LaunchRow>
   )
