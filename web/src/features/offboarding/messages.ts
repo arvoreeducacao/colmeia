@@ -27,7 +27,15 @@ export const messages = {
     failed: 'Não deu para aprovar: {names}. Abra a página de cada um.',
   },
   list: {
+    eyebrow: 'Entrar e sair',
     title: 'Desligamentos',
+    summary: {
+      zero: 'Nenhum desligamento aberto',
+      one: '1 desligamento aberto',
+      other: '{count} desligamentos abertos',
+    },
+    next: ', o próximo último dia é {date}.',
+    none: '.',
     loading: 'Carregando os desligamentos',
     failure: {
       title: 'Não conseguimos carregar os desligamentos.',
@@ -54,6 +62,7 @@ export const messages = {
     },
   },
   page: {
+    eyebrow: 'Entrar e sair · Desligamento',
     loading: 'Carregando o desligamento',
     outsidePlan: 'Fora do plano deste desligamento.',
     failure: {
