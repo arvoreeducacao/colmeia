@@ -444,7 +444,6 @@
 
 .rc-with-you {
   margin-bottom: 10px;
-  max-width: 720px;
 }
 
 .rc-rail {
@@ -563,6 +562,10 @@
 
 .rc-ev-text .rc-undo {
   margin: 4px 0 0;
+}
+
+.rc-ev-text .rc-undo + .rc-undo {
+  margin-left: 12px;
 }
 
 .rc-rail-ask {
