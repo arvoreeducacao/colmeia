@@ -6,8 +6,12 @@ import { TimeOffError, type TimeOffErrorCode, type TimeOffService } from './serv
 const calendarDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/)
 const kind = z.enum(['vacation', 'day_off'])
 
-const requestBody = z.object({ kind, startDate: calendarDate, endDate: calendarDate })
-const recordBody = requestBody.extend({ personId: z.uuid() })
+const rangeBody = z.object({ kind, startDate: calendarDate, endDate: calendarDate })
+const requestBody = rangeBody.extend({
+  sellDays: z.boolean().optional(),
+  thirteenthAdvance: z.boolean().optional(),
+})
+const recordBody = rangeBody.extend({ personId: z.uuid() })
 const approveBody = z.object({ startDate: calendarDate.optional(), endDate: calendarDate.optional() })
 const boardQuery = z.object({
   scope: z.enum(['mine', 'team', 'company']).default('mine'),
@@ -27,6 +31,8 @@ const statusByCode: Record<TimeOffErrorCode, 403 | 404 | 409 | 422> = {
   invalid_dates: 422,
   in_the_past: 422,
   clt_rules: 422,
+  short_notice: 422,
+  missing_answers: 422,
 }
 
 async function body<T extends z.ZodType>(c: Context<AuthEnv>, schema: T): Promise<z.infer<T> | undefined> {

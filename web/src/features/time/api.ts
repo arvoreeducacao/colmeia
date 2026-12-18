@@ -54,6 +54,8 @@ export const timeOffSchema = z.object({
   endDate: calendarDate,
   requestedStartDate: calendarDate,
   requestedEndDate: calendarDate,
+  sellDays: z.boolean().nullable().optional(),
+  thirteenthAdvance: z.boolean().nullable().optional(),
 })
 export type TimeOffRequest = z.infer<typeof timeOffSchema>
 
@@ -138,6 +140,7 @@ export const mineSchema = z.object({
     }),
   ),
   imported: z.boolean().default(true),
+  vacationNoticeDays: z.number().default(0),
 })
 export type MyTimeOff = z.infer<typeof mineSchema>
 
@@ -201,8 +204,13 @@ export const loadBoard = (query: {
 export const loadMine = (signal: AbortSignal) =>
   fetchJsonOr(`${timeApi}/time-off/me`, mineSchema, { signal, fallback: example((data) => data.mineExample) })
 
-export const askTimeOff = (input: { kind: TimeOffKind; startDate: string; endDate: string }) =>
-  send('/time-off/requests', 'POST', input)
+export const askTimeOff = (input: {
+  kind: TimeOffKind
+  startDate: string
+  endDate: string
+  sellDays?: boolean
+  thirteenthAdvance?: boolean
+}) => send('/time-off/requests', 'POST', input)
 
 export const approveTimeOff = (id: string, dates?: { startDate: string; endDate: string }) =>
   send(`/time-off/requests/${id}/approve`, 'POST', dates ?? {})
@@ -222,6 +230,8 @@ export const payrollSchema = z.object({
       startDate: calendarDate,
       endDate: calendarDate,
       days: z.number(),
+      sellDays: z.boolean().nullable().default(null),
+      thirteenthAdvance: z.boolean().nullable().default(null),
     }),
   ),
 })

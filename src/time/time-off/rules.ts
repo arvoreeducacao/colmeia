@@ -16,7 +16,11 @@ export type TimeOff = {
   requestedAt: string
   decidedBy: string | null
   decidedAt: string | null
+  sellDays?: boolean | null
+  thirteenthAdvance?: boolean | null
 }
+
+export type VacationAnswers = { sellDays: boolean; thirteenthAdvance: boolean }
 
 export type DateRange = { startDate: string; endDate: string }
 

@@ -143,6 +143,7 @@ export function createTimeModule(deps: TimeModuleDeps): TimeModule {
     timeline: deps.timeline,
     timeZone: deps.config.timeZone,
     extraDaysOff: deps.config.extraDaysOff,
+    vacationNoticeDays: deps.config.vacationNoticeDays,
     onRequested: async (request) => {
       for (const listener of requestedListeners) {
         await listener(request).catch((error: unknown) =>

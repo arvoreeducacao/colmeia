@@ -36,7 +36,10 @@ const manager = as(people.manager)
 const peopleTeam = as(people.peopleTeam, 'people_team')
 const payroll = as(people.payroll, 'payroll')
 
-function setup(onRequested?: ConstructorParameters<typeof TimeOffService>[0]['onRequested']) {
+function setup(
+  onRequested?: ConstructorParameters<typeof TimeOffService>[0]['onRequested'],
+  vacationNoticeDays?: number,
+) {
   const repository = new InMemoryTimeOffRepository()
   const leaves = new InMemoryTimeClockRepository()
   const timeline = memoryTimeline()
@@ -48,6 +51,7 @@ function setup(onRequested?: ConstructorParameters<typeof TimeOffService>[0]['on
     timeline,
     timeZone: 'America/Sao_Paulo',
     extraDaysOff: [],
+    vacationNoticeDays,
     now: () => new Date('2026-12-15T12:00:00-03:00'),
     newId: () => `00000000-0000-4000-8000-${String(++n).padStart(12, '0')}`,
     onRequested,
@@ -66,6 +70,7 @@ describe('time off requests', () => {
     const { service } = setup()
     const request = await service.request(analyst, {
       kind: 'vacation',
+      sellDays: false,
       startDate: '2027-01-04',
       endDate: '2027-01-13',
     })
@@ -76,7 +81,12 @@ describe('time off requests', () => {
     })
     expect(
       await code(
-        service.request(analyst, { kind: 'vacation', startDate: '2027-01-11', endDate: '2027-01-20' }),
+        service.request(analyst, {
+          kind: 'vacation',
+          sellDays: false,
+          startDate: '2027-01-11',
+          endDate: '2027-01-20',
+        }),
       ),
     ).toBe('overlap')
     expect(
@@ -86,11 +96,16 @@ describe('time off requests', () => {
     ).toBe('in_the_past')
     expect(
       await code(
-        service.request(analyst, { kind: 'vacation', startDate: '2027-02-10', endDate: '2027-02-01' }),
+        service.request(analyst, {
+          kind: 'vacation',
+          sellDays: false,
+          startDate: '2027-02-10',
+          endDate: '2027-02-01',
+        }),
       ),
     ).toBe('invalid_dates')
     const error = await service
-      .request(analyst, { kind: 'vacation', startDate: '2027-02-04', endDate: '2027-02-06' })
+      .request(analyst, { kind: 'vacation', sellDays: false, startDate: '2027-02-04', endDate: '2027-02-06' })
       .catch((e) => e)
     expect(error).toMatchObject({ code: 'clt_rules', issues: ['too_short', 'starts_before_rest'] })
   })
@@ -103,6 +118,7 @@ describe('time off requests', () => {
     })
     const request = await service.request(analyst, {
       kind: 'vacation',
+      sellDays: false,
       startDate: '2027-01-04',
       endDate: '2027-01-13',
     })
@@ -113,14 +129,43 @@ describe('time off requests', () => {
         kind: 'vacation',
         startDate: '2027-01-04',
         endDate: '2027-01-13',
+        sellDays: false,
+        thirteenthAdvance: false,
       },
     ])
     expect(await repository.get(request.id)).toMatchObject({ status: 'pending' })
   })
 
+  it('asks for vacation with the notice of the company and the answers on selling days and the 13th', async () => {
+    const { service, repository } = setup(undefined, 15)
+    const vacation = { kind: 'vacation' as const, startDate: '2026-12-28', endDate: '2027-01-06' }
+    expect(await code(service.request(analyst, vacation))).toBe('missing_answers')
+    expect(await code(service.request(analyst, { ...vacation, sellDays: true }))).toBe('short_notice')
+    const ok = await service.request(analyst, {
+      kind: 'vacation',
+      startDate: '2027-01-04',
+      endDate: '2027-01-13',
+      sellDays: true,
+      thirteenthAdvance: true,
+    })
+    expect(await repository.get(ok.id)).toMatchObject({ sellDays: true, thirteenthAdvance: true })
+    const dayOff = await service.request(analyst, {
+      kind: 'day_off',
+      startDate: '2026-12-16',
+      endDate: '2026-12-16',
+    })
+    expect(dayOff).toMatchObject({ sellDays: null, thirteenthAdvance: null })
+    expect((await service.mine(analyst)).vacationNoticeDays).toBe(15)
+  })
+
   it('treats the holidays imported from the vacation tool like national ones', async () => {
     const { service, repository } = setup()
-    const range = { kind: 'vacation' as const, startDate: '2027-03-08', endDate: '2027-03-17' }
+    const range = {
+      kind: 'vacation' as const,
+      sellDays: false,
+      startDate: '2027-03-08',
+      endDate: '2027-03-17',
+    }
     repository.holidays.add('2027-03-10')
     expect(await service.request(analyst, range).catch((e) => e)).toMatchObject({
       code: 'clt_rules',
@@ -134,6 +179,7 @@ describe('time off requests', () => {
     const { service, timeline } = setup()
     const request = await service.request(analyst, {
       kind: 'vacation',
+      sellDays: false,
       startDate: '2027-01-04',
       endDate: '2027-01-08',
     })
@@ -158,6 +204,7 @@ describe('time off requests', () => {
     const { service, timeline } = setup()
     const request = await service.request(analyst, {
       kind: 'vacation',
+      sellDays: false,
       startDate: '2027-01-04',
       endDate: '2027-01-13',
     })
@@ -220,12 +267,14 @@ describe('time off board', () => {
     await service.setTeamMinimum(peopleTeam, sales, 4)
     const eva = await service.request(peer, {
       kind: 'vacation',
+      sellDays: false,
       startDate: '2027-01-04',
       endDate: '2027-01-08',
     })
     await service.decide(manager, eva.id, { approve: true })
     const davi = await service.request(analyst, {
       kind: 'vacation',
+      sellDays: false,
       startDate: '2027-01-04',
       endDate: '2027-01-13',
     })
@@ -331,7 +380,12 @@ describe('my time off', () => {
   it('lists my requests, newest first, and the vacation periods still open', async () => {
     const { service } = setup()
     await service.request(analyst, { kind: 'day_off', startDate: '2026-12-24', endDate: '2026-12-24' })
-    await service.request(analyst, { kind: 'vacation', startDate: '2027-01-04', endDate: '2027-01-08' })
+    await service.request(analyst, {
+      kind: 'vacation',
+      sellDays: false,
+      startDate: '2027-01-04',
+      endDate: '2027-01-08',
+    })
     await service.request(peer, { kind: 'day_off', startDate: '2026-12-24', endDate: '2026-12-24' })
     const mine = await service.mine(analyst)
     expect(mine.requests.map((r) => r.startDate)).toEqual(['2027-01-04', '2026-12-24'])
@@ -346,6 +400,7 @@ describe('time off of one person', () => {
     const { service } = setup()
     const pending = await service.request(analyst, {
       kind: 'vacation',
+      sellDays: false,
       startDate: '2027-01-04',
       endDate: '2027-01-08',
     })
@@ -439,11 +494,16 @@ describe('time off to payroll', () => {
         endDate: '2026-12-30',
         days: 10,
         decidedAt: '2026-12-15T15:00:00.000Z',
+        sellDays: null,
+        thirteenthAdvance: null,
       },
     ])
     const csv = await service.payrollCsv(payroll)
+    expect(csv.split('\n')[0]).toBe(
+      'pessoa,email,tipo,inicio,fim,dias,aprovado_em,vende_dias,adiantamento_13',
+    )
     expect(csv.split('\n')[1]).toBe(
-      'Davi Teste,davi.teste@example.com,férias,2026-12-21,2026-12-30,10,2026-12-15T15:00:00.000Z',
+      'Davi Teste,davi.teste@example.com,férias,2026-12-21,2026-12-30,10,2026-12-15T15:00:00.000Z,,',
     )
     expect(await service.markSentToPayroll(payroll, [taken.id])).toEqual({ sent: 1 })
     expect(await service.payroll(payroll)).toEqual([])

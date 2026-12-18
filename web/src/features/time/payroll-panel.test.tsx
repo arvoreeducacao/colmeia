@@ -10,6 +10,8 @@ const items = [
     startDate: '2026-12-21',
     endDate: '2026-12-30',
     days: 10,
+    sellDays: true,
+    thirteenthAdvance: true,
   },
   {
     id: '00000000-0000-4000-8000-000000000002',
@@ -18,6 +20,8 @@ const items = [
     startDate: '2026-12-31',
     endDate: '2026-12-31',
     days: 1,
+    sellDays: null,
+    thirteenthAdvance: null,
   },
 ]
 
@@ -27,7 +31,7 @@ describe('payroll panel', () => {
     expect(html).toContain('2 pedidos aprovados ainda não foram para a folha')
     expect(html).toContain('Davi Teste')
     expect(html).toContain('férias · ')
-    expect(html).toContain('10 dias')
+    expect(html).toContain('10 dias · vende dias · adiantamento do 13º')
     expect(html).toContain('href="/api/time/time-off/payroll.csv"')
     expect(html).toMatch(/class="e-btn e-btn-primary e-btn-sm"[^>]*>Marcar 2 como enviados</)
   })
@@ -49,6 +53,12 @@ describe('payroll panel', () => {
     expect(html).toContain('>Cancelar</button>')
     expect(html).not.toContain('Baixar a planilha')
     expect(html).not.toContain('role="dialog"')
+  })
+
+  it('says when the person keeps the vacation days', () => {
+    const keeps = { ...items[0], sellDays: false, thirteenthAdvance: false }
+    const html = renderToStaticMarkup(<PayrollPanel list={{ items: [keeps] }} onMarked={() => {}} />)
+    expect(html).toContain('10 dias · não vende dias<')
   })
 
   it('shows nothing when nothing waits for the payroll', () => {

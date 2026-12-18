@@ -9,6 +9,12 @@ import { messages } from './messages.js'
 const t = messages.timeOff.payroll
 const kinds = { vacation: 'férias', day_off: 'folga' } as const
 
+const answers = (item: PayrollList['items'][number]) => {
+  if (item.kind !== 'vacation' || item.sellDays === null) return ''
+  const sell = item.sellDays ? t.sells : t.keeps
+  return item.thirteenthAdvance ? ` · ${sell} · ${t.advance}` : ` · ${sell}`
+}
+
 const clock = (date: Date) => date.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
 
 export function PayrollPanel({
@@ -62,6 +68,7 @@ export function PayrollPanel({
             <span className="e-muted">
               {kinds[item.kind]} · {formatCalendarDate(item.startDate)} a {formatCalendarDate(item.endDate)} ·{' '}
               {plural(item.days, messages.timeOff.payrollDays)}
+              {answers(item)}
             </span>
           </li>
         ))}

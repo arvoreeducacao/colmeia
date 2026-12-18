@@ -149,7 +149,12 @@ describe.skipIf(!testDatabaseUrl)('vacation import into postgres', () => {
     })
     const analyst = { personId: people.analyst, roles: ['employee' as const] }
     await expect(
-      service.request(analyst, { kind: 'vacation', startDate: '2027-01-18', endDate: '2027-01-27' }),
+      service.request(analyst, {
+        kind: 'vacation',
+        sellDays: false,
+        startDate: '2027-01-18',
+        endDate: '2027-01-27',
+      }),
     ).rejects.toMatchObject({ code: 'clt_rules', issues: ['starts_before_rest'] })
     const mine = await service.mine(analyst)
     expect(mine.requests.map((request) => request.status).sort()).toEqual(['approved', 'declined'])

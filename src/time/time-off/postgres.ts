@@ -15,6 +15,8 @@ type TimeOffRow = {
   requested_at: Date
   decided_by: string | null
   decided_at: Date | null
+  sell_days: boolean | null
+  thirteenth_advance: boolean | null
 }
 
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -32,6 +34,8 @@ const toTimeOff = (row: TimeOffRow): TimeOff => ({
   requestedAt: row.requested_at.toISOString(),
   decidedBy: row.decided_by,
   decidedAt: row.decided_at?.toISOString() ?? null,
+  sellDays: row.sell_days,
+  thirteenthAdvance: row.thirteenth_advance,
 })
 
 export function createPostgresTimeOffRepository(pool: Pool): TimeOffRepository {
@@ -39,15 +43,16 @@ export function createPostgresTimeOffRepository(pool: Pool): TimeOffRepository {
     async save(item) {
       await pool.query(
         `INSERT INTO time_off_requests (id, person_id, kind, status, start_date, end_date, requested_start_date,
-           requested_end_date, requested_by, requested_at, decided_by, decided_at)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+           requested_end_date, requested_by, requested_at, decided_by, decided_at, sell_days, thirteenth_advance)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
          ON CONFLICT (id) DO UPDATE
          SET person_id = EXCLUDED.person_id, kind = EXCLUDED.kind, status = EXCLUDED.status,
              start_date = EXCLUDED.start_date, end_date = EXCLUDED.end_date,
              requested_start_date = EXCLUDED.requested_start_date,
              requested_end_date = EXCLUDED.requested_end_date, requested_by = EXCLUDED.requested_by,
              requested_at = EXCLUDED.requested_at, decided_by = EXCLUDED.decided_by,
-             decided_at = EXCLUDED.decided_at`,
+             decided_at = EXCLUDED.decided_at, sell_days = EXCLUDED.sell_days,
+             thirteenth_advance = EXCLUDED.thirteenth_advance`,
         [
           item.id,
           item.personId,
@@ -61,6 +66,8 @@ export function createPostgresTimeOffRepository(pool: Pool): TimeOffRepository {
           item.requestedAt,
           item.decidedBy,
           item.decidedAt,
+          item.sellDays ?? null,
+          item.thirteenthAdvance ?? null,
         ],
       )
     },

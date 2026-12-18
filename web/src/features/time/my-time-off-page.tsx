@@ -183,6 +183,7 @@ export function MyTimeOffPage() {
       <TimeOffDialog
         open={asking}
         today={today}
+        noticeDays={mine.resource.status === 'ready' ? mine.resource.data.vacationNoticeDays : 0}
         onClose={() => setAsking(false)}
         onSent={() => {
           setAsking(false)
