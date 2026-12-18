@@ -3,24 +3,18 @@ import { z } from 'zod'
 import type { AgentActionLog } from '../agents/actions.js'
 import { runAgentStep } from '../agents/actions.js'
 import type { ModelGateway } from '../agents/gateway.js'
-import {
-  type CaseIndex,
-  type ComplianceCases,
-  caseKey,
-  replaceCase,
-  type SealedOutcome,
-  sealCaseOnce,
-} from '../compliance/case.js'
+import { type CaseIndex, type ComplianceCases, caseKey, sealCaseOnce } from '../compliance/case.js'
 import type { ComplianceStore } from '../compliance/store.js'
 import type { ComplianceEvidence } from '../compliance/vault.js'
 import {
+  CONDUCT_JUDGE_CUTOFF,
   CONDUCT_JUDGE_VERSION,
   type ConductFinding,
+  heldAfterCutoff,
   judgeCall,
   meetingRange,
   sustainFindings,
 } from '../conduct/judge.js'
-import { matchAlerts } from '../conduct/match.js'
 import { directReports, type ReportingLines } from '../core/org.js'
 import { canReadConversation, canReadDevelopmentSummary } from '../core/policy.js'
 import type { CoreStore } from '../core/store.js'
@@ -252,6 +246,7 @@ export type ConversationsDeps = {
     caseFindingsEnvelopes(caseIds: readonly string[], keyId: string): Promise<Map<string, string>>
   } | null
   keepAudio?: boolean
+  conductCutoff?: Date
   calendar?: MeetingCalendar | null
   now?: () => Date
   timeZone?: string
@@ -322,12 +317,14 @@ function contactBaseline(lastAt: string | null, person: Person, first: string | 
 
 export class ConversationsService {
   private readonly now: () => Date
+  private readonly cutoff: Date
   readonly timeZone: string
   private readonly noteListeners: ((personId: string) => Promise<void>)[] = []
   private readonly calendarCache = new Map<string, { at: number; items: CalendarOneOnOne[] }>()
 
   constructor(private readonly deps: ConversationsDeps) {
     this.now = deps.now ?? (() => new Date())
+    this.cutoff = deps.conductCutoff ?? CONDUCT_JUDGE_CUTOFF
     this.timeZone = deps.timeZone ?? 'America/Sao_Paulo'
   }
 
@@ -469,9 +466,8 @@ export class ConversationsService {
       ? renderLines(input.lines, input.startedAt, byEmail)
       : (input.transcript ?? null)
     const meeting = input.channel === 'meeting'
-    const stale = known ? await this.staleJudge(known) : false
     const judging: JudgingContext | null =
-      meeting && transcript
+      meeting && transcript && !known && heldAfterCutoff(new Date(heldAt), this.cutoff)
         ? {
             source: input.source,
             externalId: input.externalId,
@@ -482,7 +478,6 @@ export class ConversationsService {
           }
         : null
     if (known && !needsRescoring(known, rubric)) {
-      if (stale && judging) await this.applyRejudgement(known, judging, await this.judge(judging))
       const keepAudio = await this.keepsAudio(input.source, input.externalId)
       return { status: 'duplicate', id: known.id, ...(keepAudio ? { keepAudio: true } : {}) }
     }
@@ -514,11 +509,9 @@ export class ConversationsService {
     }
     let alerts: NewAlert[] = []
     let judgeVersion: number | null = null
-    if (judging && (!known || stale)) {
-      const judged = await this.judge(judging)
+    if (judging) {
+      alerts = await this.raise(judging, await this.judge(judging))
       judgeVersion = CONDUCT_JUDGE_VERSION
-      if (known) await this.applyRejudgement(known, judging, judged)
-      else alerts = await this.raise(judging, judged)
     }
     let kind: ConversationKind = 'other'
     if (meeting && leader && led && input.kind !== 'other' && input.kind !== 'results_meeting') {
@@ -676,11 +669,6 @@ export class ConversationsService {
     return (field, value) => this.deps.vault.index(field, value)
   }
 
-  private async staleJudge(known: ConversationRow): Promise<boolean> {
-    if ((known.conductJudgeVersion ?? 0) >= CONDUCT_JUDGE_VERSION) return false
-    return (await this.deps.store.alertsOf(known.id)).length > 0
-  }
-
   private async judge(context: JudgingContext): Promise<ConductFinding[]> {
     const input = {
       setting: 'meeting' as const,
@@ -715,62 +703,45 @@ export class ConversationsService {
   }
 
   private async raise(context: JudgingContext, findings: readonly ConductFinding[]): Promise<NewAlert[]> {
+    const first = findings.toSorted((a, b) => a.at - b.at)[0]
+    if (!first) return []
     const compliance = this.deps.compliance
-    if (findings.length === 0) return []
     const outcome = compliance
       ? await sealCaseOnce(compliance, this.caseIndex(), this.caseEvidence(context, findings))
       : null
-    return this.alertRows(findings, outcome, [])
+    const id = randomUUID()
+    const inCase = outcome?.findingsEndToEnd === true
+    const detail = inCase
+      ? null
+      : await this.deps.vault.seal(
+          this.conductRef(id),
+          JSON.stringify({ category: first.category, reason: first.reason }),
+        )
+    return [
+      {
+        id,
+        atSecond: first.at,
+        moments: [...new Set(findings.map((finding) => finding.at))].sort((a, b) => a - b),
+        caseId: inCase && outcome ? outcome.id : null,
+        detail,
+      },
+    ]
   }
 
-  private async applyRejudgement(
-    known: ConversationRow,
-    context: JudgingContext,
-    findings: readonly ConductFinding[],
-  ): Promise<void> {
+  async dropHistoricalConduct(): Promise<{ alerts: number; cases: number }> {
+    const conversations = await this.deps.store.conversationsAlertedBefore(this.cutoff)
+    let cases = 0
     const compliance = this.deps.compliance
-    let outcome: SealedOutcome | null = null
-    if (compliance) {
-      if (findings.length > 0)
-        outcome = await replaceCase(compliance, this.caseIndex(), this.caseEvidence(context, findings))
-      else await compliance.store.discard(caseKey(this.caseIndex(), context.source, context.externalId))
-    }
-    const before = await this.deps.store.alertsOf(known.id)
-    const distinct = [...new Map(findings.map((finding) => [finding.at, finding])).values()]
-    const carry = matchAlerts(
-      before,
-      distinct.map((finding) => finding.at),
-    )
-    const alerts = await this.alertRows(distinct, outcome, carry)
-    await this.deps.store.replaceAlerts(known.id, alerts, CONDUCT_JUDGE_VERSION)
-  }
-
-  private async alertRows(
-    findings: readonly ConductFinding[],
-    outcome: SealedOutcome | null,
-    carry: readonly (string | null)[],
-  ): Promise<NewAlert[]> {
-    const distinct = [...new Map(findings.map((finding) => [finding.at, finding])).values()]
-    return Promise.all(
-      distinct.map(async (finding, index) => {
-        const carried = carry[index] ?? null
-        const id = carried ?? randomUUID()
-        const inCase = outcome?.findingsEndToEnd === true
-        const detail = inCase
-          ? null
-          : await this.deps.vault.seal(
-              this.conductRef(id),
-              JSON.stringify({ category: finding.category, reason: finding.reason }),
-            )
-        return {
-          id,
-          atSecond: finding.at,
-          caseId: inCase && outcome ? outcome.id : null,
-          detail,
-          carry: carried,
-        }
-      }),
-    )
+    if (compliance)
+      for (const conversation of conversations)
+        if (
+          await compliance.store.discard(
+            caseKey(this.caseIndex(), conversation.source, conversation.externalId),
+          )
+        )
+          cases += 1
+    const alerts = await this.deps.store.deleteAlertsOf(conversations.map((conversation) => conversation.id))
+    return { alerts, cases }
   }
 
   private conductRef(alertId: string): SealedRef {
@@ -1562,6 +1533,7 @@ export class ConversationsService {
         conversationId: alert.conversationId,
         heldAt: alert.conversation.heldAt,
         atSecond: alert.atSecond,
+        moments: alert.moments,
         link: alert.conversation.link,
         participants: alert.conversation.participantIds.flatMap((id) => {
           const found = ctx.byId.get(id)

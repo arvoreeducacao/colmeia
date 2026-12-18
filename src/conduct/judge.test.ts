@@ -9,7 +9,6 @@ import {
   normalizeText,
   sustainFindings,
 } from './judge.js'
-import { matchAlerts } from './match.js'
 
 const participants = [
   { email: 'marcos@example.com', name: 'Marcos' },
@@ -170,21 +169,5 @@ describe('the judge', () => {
 
   it('has a version above the first reader', () => {
     expect(CONDUCT_JUDGE_VERSION).toBeGreaterThan(1)
-  })
-})
-
-describe('matching alerts to new findings', () => {
-  const before = [
-    { id: 'a', atSecond: 100 },
-    { id: 'b', atSecond: 400 },
-  ]
-
-  it('carries an alert to the nearest finding within the window', () => {
-    expect(matchAlerts(before, [110, 700, 395])).toEqual(['a', null, 'b'])
-  })
-
-  it('uses an alert once and does not stretch past the window', () => {
-    expect(matchAlerts(before, [100, 105])).toEqual(['a', null])
-    expect(matchAlerts(before, [131])).toEqual([null])
   })
 })

@@ -74,6 +74,9 @@ describe('decisions', () => {
       index === 0 ? alert : { ...alert, seenAt: 'x' },
     )
     expect(listeningDecisions([], conduct)).toHaveLength(1)
+    const [first] = conductAlertsExample()
+    const repeated = [0, 1, 2].map((index) => ({ ...(first as NonNullable<typeof first>), id: `r${index}` }))
+    expect(listeningDecisions([], repeated)).toHaveLength(1)
     expect(leadershipDecisions(leadersExample('month').leaders).some((item) => 'conduct' in item)).toBe(false)
   })
 

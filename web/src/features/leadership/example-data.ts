@@ -457,6 +457,7 @@ export function conductAlertsExample(): ConductAlert[] {
       conversationId: id(906),
       heldAt: daysAgo(2, 16),
       atSecond: 1325,
+      moments: [1325],
       link: null,
       participants: [person(301, 'Rodrigo Saldanha'), person(314, 'Otto Rezende')],
       category: 'humiliation',

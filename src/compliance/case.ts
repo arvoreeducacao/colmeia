@@ -48,12 +48,3 @@ export async function sealCaseOnce(
     findingsEndToEnd: Boolean(endToEnd?.findingsCiphertext),
   }
 }
-
-export async function replaceCase(
-  cases: ComplianceCases,
-  index: CaseIndex,
-  evidence: ComplianceEvidence,
-): Promise<SealedOutcome | null> {
-  await cases.store.discard(caseKey(index, evidence.source, evidence.externalId))
-  return sealCaseOnce(cases, index, evidence)
-}

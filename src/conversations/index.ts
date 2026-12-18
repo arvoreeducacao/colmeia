@@ -43,6 +43,7 @@ export type ConversationsModuleDeps = {
   agenda?: AgendaSource
   compliance?: ComplianceVault | null
   caseKeys?: ConversationsDeps['caseKeys']
+  conductCutoff?: Date
   keepAudio?: boolean
   now?: () => Date
   timeZone?: string
@@ -58,6 +59,7 @@ export function createConversationsModule(deps: ConversationsModuleDeps) {
     actions: new AgentActionLog(deps.pool),
     compliance: deps.compliance ? { vault: deps.compliance, store: new ComplianceStore(deps.pool) } : null,
     caseKeys: deps.caseKeys,
+    conductCutoff: deps.conductCutoff,
     keepAudio: deps.keepAudio,
     calendar: deps.calendar,
     now: deps.now,

@@ -212,6 +212,7 @@ export const conductAlertSchema = z.object({
   conversationId: z.string(),
   heldAt: z.string(),
   atSecond: z.number().nullable(),
+  moments: z.array(z.number()).default([]),
   link: z.string().nullable(),
   participants: z.array(personBriefSchema),
   category: z.string().nullable().default(null),
@@ -229,6 +230,32 @@ export const conductAlertSchema = z.object({
   seenAt: z.string().nullable(),
 })
 export type ConductAlert = z.infer<typeof conductAlertSchema>
+export type ConductRow = ConductAlert & { ids?: readonly string[] }
+
+const momentsOf = (alert: ConductRow) =>
+  alert.moments.length > 0 ? alert.moments : alert.atSecond === null ? [] : [alert.atSecond]
+
+export function groupConductAlerts(alerts: readonly ConductRow[]): ConductRow[] {
+  const byConversation = new Map<string, ConductRow[]>()
+  for (const alert of alerts) {
+    const group = byConversation.get(alert.conversationId)
+    if (group) group.push(alert)
+    else byConversation.set(alert.conversationId, [alert])
+  }
+  return [...byConversation.values()].map((group) => {
+    const open = group.filter((alert) => alert.seenAt === null)
+    const used = open.length > 0 ? open : group
+    const lead = [...used].sort((a, b) => (a.atSecond ?? 0) - (b.atSecond ?? 0))[0] as ConductRow
+    const moments = [...new Set(used.flatMap(momentsOf))].sort((a, b) => a - b)
+    return {
+      ...lead,
+      atSecond: moments[0] ?? lead.atSecond,
+      moments,
+      ids: used.flatMap((alert) => alert.ids ?? [alert.id]),
+      seenAt: open.length > 0 ? null : lead.seenAt,
+    }
+  })
+}
 const alertsSchema = z.object({ alerts: z.array(conductAlertSchema) })
 
 const dev = import.meta.env.DEV
@@ -269,7 +296,7 @@ export const loadConductAlerts = (signal: AbortSignal) =>
   fetchJsonOr(`${conversationsApi}/alerts`, alertsSchema, {
     signal,
     fallback: dev ? async () => ({ alerts: (await examples()).conductAlertsExample() }) : undefined,
-  }).then((body) => body.alerts)
+  }).then((body) => groupConductAlerts(body.alerts))
 
 export class SendError extends Error {
   constructor(

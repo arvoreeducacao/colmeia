@@ -94,6 +94,8 @@ describe.skipIf(!testDatabaseUrl)('meeting ingest', () => {
   let sessions: SessionStore
   let conversations: ConversationsModule
   let withAudio: ConversationsModule
+  let postEarly: ReturnType<typeof hooksOf>
+  let early: ConversationsModule
   let post: ReturnType<typeof hooksOf>
   let postWithAudio: ReturnType<typeof hooksOf>
   let clock = new Date('2027-03-01T12:00:00Z')
@@ -144,6 +146,8 @@ describe.skipIf(!testDatabaseUrl)('meeting ingest', () => {
     }
     conversations = createConversationsModule(base)
     withAudio = createConversationsModule({ ...base, keepAudio: true })
+    early = createConversationsModule({ ...base, conductCutoff: new Date(0) })
+    postEarly = hooksOf(early)
     post = hooksOf(conversations)
     postWithAudio = hooksOf(withAudio)
     await conversations.seedStarter()
@@ -312,47 +316,76 @@ describe.skipIf(!testDatabaseUrl)('meeting ingest', () => {
       expect(judgeCalls()).toHaveLength(calls)
     })
 
-    it('runs only the judge on a meeting an older judge flagged, and keeps what it sustains', async () => {
+    it('never judges a meeting that was already stored, whatever the version it was read with', async () => {
       await markOld('judge-1')
-      const [before] = await alertsOf('judge-1')
-      await pool.query('UPDATE conversation_alerts SET seen_by = $1, seen_at = now() WHERE id = $2', [
-        people.peopleTeam,
-        before?.id,
-      ])
-      const reads = readCalls().length
       const calls = judgeCalls().length
-      gateway.answer('conversations_judge_conduct', {
-        findings: [
-          {
-            ...judgment(310).findings[0],
-            reason: 'Marcos desqualifica Bruna na frente de todos.',
-          },
-        ],
-      })
+      const reads = readCalls().length
+      gateway.answer('conversations_judge_conduct', judgment())
       const again = await sendAgain('judge-1')
       expect(again.body.status).toBe('duplicate')
+      expect(judgeCalls()).toHaveLength(calls)
       expect(readCalls()).toHaveLength(reads)
-      expect(judgeCalls()).toHaveLength(calls + 1)
-      expect(await state('judge-1')).toBe(2)
-      const [after] = await alertsOf('judge-1')
-      expect(after).toMatchObject({ id: before?.id, at_second: 310, seen_by: people.peopleTeam })
-      expect(sealed.at(-1)?.findings?.[0]?.reason).toBe('Marcos desqualifica Bruna na frente de todos.')
-      expect(await cases()).toEqual([true, false])
+      expect((await alertsOf('judge-1')).map((alert) => alert.at_second)).toEqual([300])
+      expect(await cases()).toEqual([false])
     })
 
-    it('deletes the alert a meeting no longer sustains and marks its case as discarded', async () => {
-      await markOld('judge-1')
-      gateway.answer('conversations_judge_conduct', judgment())
-      const reads = readCalls().length
-      const again = await sendAgain('judge-1')
-      expect(again.body.status).toBe('duplicate')
-      expect(readCalls()).toHaveLength(reads)
-      expect(await alertsOf('judge-1')).toEqual([])
-      expect(await cases()).toEqual([true, true])
-      expect(await state('judge-1')).toBe(2)
+    it('does not judge a meeting held before the cutoff, new or not', async () => {
+      gateway.answer('conversations_judge_conduct', judgment(40))
       const calls = judgeCalls().length
-      await sendAgain('judge-1')
+      const sent = await post(
+        meeting('before-1', { transcript: 'Marcos: oi', startedAt: '2026-12-17T23:59:00-03:00' }),
+      )
+      expect(sent.body.status).toBe('stored')
       expect(judgeCalls()).toHaveLength(calls)
+      expect(await alertsOf('before-1')).toEqual([])
+      expect(await state('before-1')).toBeNull()
+    })
+
+    it('judges a meeting held at the cutoff', async () => {
+      gateway.answer('conversations_judge_conduct', judgment(40))
+      const calls = judgeCalls().length
+      const sent = await post(
+        meeting('at-cutoff-1', { transcript: 'Marcos: oi', startedAt: '2026-12-18T00:00:00-03:00' }),
+      )
+      expect(sent.body.status).toBe('stored')
+      expect(judgeCalls()).toHaveLength(calls + 1)
+      expect((await alertsOf('at-cutoff-1')).map((alert) => alert.at_second)).toEqual([40])
+    })
+
+    it('keeps one alert for a conversation with several moments', async () => {
+      gateway.answer('conversations_judge_conduct', judgment(500, 120, 300))
+      const sent = await sendAgain('many-moments')
+      expect(sent.body.status).toBe('stored')
+      const rows = await pool.query<{ at_second: number; moments: number[] }>(
+        `SELECT a.at_second, a.moments FROM conversation_alerts a
+         JOIN conversations c ON c.id = a.conversation_id WHERE c.external_id = 'many-moments'`,
+      )
+      expect(rows.rows).toEqual([{ at_second: 120, moments: [120, 300, 500] }])
+      expect(sealed.at(-1)).toMatchObject({ externalId: 'many-moments', conduct: [500, 120, 300] })
+      const listed = await early.service.alerts({
+        personId: people.peopleTeam,
+        roles: ['people_team', 'listening_recipient'],
+      })
+      const ours = listed.filter((alert) => alert.conversationId === sent.body.id)
+      expect(ours).toHaveLength(1)
+      expect(ours[0]).toMatchObject({ atSecond: 120, moments: [120, 300, 500] })
+    })
+
+    it('drops the alerts of conversations before the cutoff with their cases, once', async () => {
+      gateway.answer('conversations_judge_conduct', judgment(40))
+      const old = await postEarly(
+        meeting('history-1', { transcript: 'Marcos: oi', startedAt: '2026-10-23T14:00:00Z' }),
+      )
+      expect(old.body.status).toBe('stored')
+      expect(await alertsOf('history-1')).toHaveLength(1)
+      const recentCases = (await cases()).length
+      const dropped = await conversations.service.dropHistoricalConduct()
+      expect(dropped).toEqual({ alerts: 1, cases: 1 })
+      expect(await alertsOf('history-1')).toEqual([])
+      expect((await cases()).filter(Boolean).length).toBeGreaterThanOrEqual(1)
+      expect((await cases()).length).toBe(recentCases)
+      expect((await alertsOf('at-cutoff-1')).length).toBe(1)
+      expect(await conversations.service.dropHistoricalConduct()).toEqual({ alerts: 0, cases: 0 })
     })
 
     it('does not judge a meeting that never had an alert, even when it is old', async () => {

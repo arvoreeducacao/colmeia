@@ -596,6 +596,7 @@ describe.skipIf(!testDatabaseUrl)('conversation signals', () => {
     expect(alerts.body.alerts[0]).toMatchObject({
       kind: 'conduct',
       atSecond: 300,
+      moments: [300],
       link: 'https://recorder.example.org/meetings/3',
       category: 'humiliation',
       reason: 'Marcos expõe Caio diante do grupo com uma cobrança pessoal.',
