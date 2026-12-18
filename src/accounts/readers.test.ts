@@ -276,6 +276,7 @@ describe('accounts config', () => {
       ARVORE_API_KEY: 'k',
       METABASE_URL: 'https://bi.example.com',
       METABASE_API_KEY: 'k',
+      POSTHOG_HOST: 'https://posthog.example.com',
       POSTHOG_PERSONAL_API_KEY: 'k',
       SENTRY_ORG: 'acme',
       SENTRY_AUTH_TOKEN: 'k',

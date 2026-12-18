@@ -4,8 +4,6 @@ import type { AccountReader, ExternalAccount } from './types.js'
 
 export type PostHogReaderConfig = { host: string; apiKey: string }
 
-const DEFAULT_HOST = 'https://us.posthog.com'
-
 const pageSchema = z.object({
   results: z.array(
     z.object({
@@ -22,9 +20,9 @@ const pageSchema = z.object({
 })
 
 export function posthogConfigOf(env: NodeJS.ProcessEnv): PostHogReaderConfig | null {
-  const apiKey = env.POSTHOG_PERSONAL_API_KEY
-  if (!apiKey) return null
-  return { host: httpsBase(env.POSTHOG_HOST || DEFAULT_HOST, 'POSTHOG_HOST'), apiKey }
+  const { POSTHOG_HOST, POSTHOG_PERSONAL_API_KEY } = env
+  if (!POSTHOG_HOST || !POSTHOG_PERSONAL_API_KEY) return null
+  return { host: httpsBase(POSTHOG_HOST, 'POSTHOG_HOST'), apiKey: POSTHOG_PERSONAL_API_KEY }
 }
 
 export function createPostHogReader(
