@@ -144,7 +144,7 @@ describe('admission screen', () => {
     expect(html).not.toContain('Benício Prado')
     expect(html).not.toContain('Limpar filtros')
     expect(html).toContain('1 admissão')
-    expect(html).toMatch(/<span class="ad-list-status">.*?e-dot warn.*?Exame admissional até [^<]+<\/span>/)
+    expect(html).toMatch(/<span class="adm-list-status">.*?e-dot warn.*?Exame admissional até [^<]+<\/span>/)
     expect(html).not.toContain('Mensagem de boas-vindas até')
     const people = renderToStaticMarkup(
       <MemoryRouter>
@@ -159,7 +159,7 @@ describe('admission screen', () => {
       </MemoryRouter>,
     )
     expect(nothing).toContain(
-      'Nenhuma admissão esperando o DP agora. As outras estão em <button type="button" class="ad-list-switch">Todas</button>.',
+      'Nenhuma admissão esperando o DP agora. As outras estão em <button type="button" class="adm-list-switch">Todas</button>.',
     )
   })
 
@@ -330,7 +330,7 @@ describe('admission screen', () => {
     expect(html).toContain('Documentos da pessoa')
     expect(html).toContain('recusado')
     expect(html).toContain('O documento está vencido.')
-    expect(html).toContain('Exame admissional (ASO)</b><span class="e-chip ad-chip">saúde</span>')
+    expect(html).toContain('Exame admissional (ASO)</b><span class="e-chip adm-chip">saúde</span>')
     expect(html).toContain('Gerar novo link')
   })
 })
@@ -445,13 +445,13 @@ describe('integration journey screen', () => {
     expect(html).toContain('Letramento racial')
     expect(html.match(/Ver mensagem/g)).toHaveLength(1)
     expect(html).toContain('Esconder mensagem')
-    expect(html).toContain('class="ad-draft e-ai-draft"')
+    expect(html).toContain('class="adm-draft e-ai-draft"')
     expect(html).toContain('Escrita pela IA')
     expect(html).toContain('<mark>[cole aqui o link dos vídeos]</mark>')
     expect(html).toContain('Aprovar e mandar')
     expect(html).toContain('Completar o modelo')
-    expect(html).toContain('class="ad-step ad-blocked"')
-    expect(html).toContain('class="ad-step ad-attention"')
+    expect(html).toContain('class="adm-step adm-blocked"')
+    expect(html).toContain('class="adm-step adm-attention"')
     const link = templateLink(data.view.template?.id ?? '', 'Vídeos de onboarding')
     expect(html).toContain(`href="${link.replaceAll('&', '&amp;')}"`)
   })

@@ -28,20 +28,20 @@ export function HandoffText({ draft }: { draft: HandoffDraft }) {
       )
   }
   return (
-    <section className="ad-handoff" aria-labelledby={id}>
-      <p className="ad-handoff-label" id={id}>
+    <section className="adm-handoff" aria-labelledby={id}>
+      <p className="adm-handoff-label" id={id}>
         <AiMark />
         {text.label}
       </p>
-      <p className="ad-handoff-title">{draft.title}</p>
-      <p className="ad-handoff-body">{draft.body}</p>
-      <div className="ad-handoff-foot">
+      <p className="adm-handoff-title">{draft.title}</p>
+      <p className="adm-handoff-body">{draft.body}</p>
+      <div className="adm-handoff-foot">
         <Button size="sm" onClick={copy}>
           {state === 'copied' ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
           {state === 'copied' ? text.copied : text.copy}
         </Button>
         {state === 'failed' ? (
-          <span className="ad-error" role="alert">
+          <span className="adm-error" role="alert">
             {text.copyFailed}
           </span>
         ) : null}

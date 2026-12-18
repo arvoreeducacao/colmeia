@@ -169,7 +169,7 @@ function FixForm({
           {busy ? t.working : f.save}
         </Button>
         {failed ? (
-          <p className="ad-error" role="alert">
+          <p className="adm-error" role="alert">
             {t.failed}
           </p>
         ) : null}
@@ -280,7 +280,7 @@ export function SeverancePanel({
             />
           </label>
           {empty ? (
-            <p className="ad-error" role="alert">
+            <p className="adm-error" role="alert">
               {t.adjustEmpty}
             </p>
           ) : null}
@@ -328,7 +328,7 @@ export function SeverancePanel({
         </div>
       ) : null}
       {failed ? (
-        <p className="ad-error" role="alert">
+        <p className="adm-error" role="alert">
           {t.failed}
         </p>
       ) : null}

@@ -92,9 +92,9 @@ function Editor({
 }) {
   const ref = useAutoGrow(value)
   return (
-    <div className={edited ? 'ad-draft e-ai-draft is-owned' : 'ad-draft e-ai-draft'}>
-      <div className="ad-message-box e-ai-wash">
-        <div className="ad-message-marks" aria-hidden="true">
+    <div className={edited ? 'adm-draft e-ai-draft is-owned' : 'adm-draft e-ai-draft'}>
+      <div className="adm-message-box e-ai-wash">
+        <div className="adm-message-marks" aria-hidden="true">
           {markedParts(value).map((part) =>
             part.mark ? <mark key={part.start}>{part.text}</mark> : <span key={part.start}>{part.text}</span>,
           )}
@@ -102,7 +102,7 @@ function Editor({
         </div>
         <textarea
           ref={ref}
-          className="ad-message"
+          className="adm-message"
           aria-label={label}
           value={value}
           rows={3}
@@ -111,7 +111,7 @@ function Editor({
       </div>
       {edited ? null : (
         <AiTag>
-          <span className="ad-ai-tag">
+          <span className="adm-ai-tag">
             <AiMark />
             {text.writtenByAi}
           </span>
@@ -172,24 +172,24 @@ export function JourneyApproval({
     }
   }
   return (
-    <div className="ad-journey">
+    <div className="adm-journey">
       <button
         type="button"
-        className="ad-text-link"
+        className="adm-text-link"
         aria-expanded={open}
         onClick={() => setOpen((current) => !current)}
       >
         {open ? text.hide : text.show}
       </button>
       {open ? <Editor label={label} value={value} edited={edited} onChange={setValue} /> : null}
-      {open && value.includes('{remuneracao}') ? <p className="ad-hint">{text.payHint}</p> : null}
+      {open && value.includes('{remuneracao}') ? <p className="adm-hint">{text.payHint}</p> : null}
       {open && missing ? (
-        <p className="ad-hint" role={tried ? 'alert' : undefined}>
+        <p className="adm-hint" role={tried ? 'alert' : undefined}>
           <Warning aria-hidden="true" weight="bold" />
           {text.missing}
         </p>
       ) : null}
-      <div className="ad-step-actions">
+      <div className="adm-step-actions">
         {step.canDecide ? (
           <Button size="sm" variant="primary" disabled={busy} onClick={() => void approve()}>
             {busy ? messages.step.working : text.approveAndSend}
@@ -201,7 +201,7 @@ export function JourneyApproval({
           </ButtonLink>
         ) : null}
         {failed ? (
-          <p className="ad-error" role="alert">
+          <p className="adm-error" role="alert">
             {messages.step.failed}
           </p>
         ) : null}

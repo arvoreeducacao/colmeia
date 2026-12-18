@@ -16,7 +16,7 @@ function DocumentFileButton({ requestId, document }: { requestId: string; docume
   if (document.status !== 'received' && document.status !== 'unchecked') return null
   if (state === 'payroll_only') {
     return (
-      <span className="ad-doc-locked" title={text.payrollOnlyHint}>
+      <span className="adm-doc-locked" title={text.payrollOnlyHint}>
         <LockSimple aria-hidden="true" />
         {text.payrollOnly}
         <span className="e-visually-hidden">. {text.payrollOnlyHint}</span>
@@ -36,14 +36,14 @@ function DocumentFileButton({ requestId, document }: { requestId: string; docume
     setState('idle')
   }
   return (
-    <span className="ad-doc-open">
+    <span className="adm-doc-open">
       <Button size="sm" disabled={state === 'opening'} onClick={() => void open()}>
         <FileText aria-hidden="true" />
         {state === 'opening' ? text.opening : text.open}
         <span className="e-visually-hidden"> {document.name}</span>
       </Button>
       {state === 'missing' || state === 'failed' ? (
-        <span className="ad-error" role="alert">
+        <span className="adm-error" role="alert">
           {state === 'missing' ? text.missing : text.openFailed}
         </span>
       ) : null}
@@ -72,16 +72,16 @@ function NewLink({ requestId }: { requestId: string }) {
     setCopied(true)
   }
   return (
-    <div className="ad-link">
+    <div className="adm-link">
       <Button size="sm" disabled={state === 'working'} onClick={() => void make()}>
         {state === 'working' ? text.link.working : text.link.action}
       </Button>
       {link ? (
-        <div className="ad-link-box">
+        <div className="adm-link-box">
           <p id={`${id}-lead`} className="e-muted">
             {text.link.lead}
           </p>
-          <div className="ad-link-row">
+          <div className="adm-link-row">
             <code aria-describedby={`${id}-lead`}>{link}</code>
             <Button size="sm" variant="quiet" onClick={() => void copy()}>
               <Copy aria-hidden="true" />
@@ -91,7 +91,7 @@ function NewLink({ requestId }: { requestId: string }) {
         </div>
       ) : null}
       {state === 'failed' ? (
-        <p className="ad-error" role="alert">
+        <p className="adm-error" role="alert">
           {text.link.failed}
         </p>
       ) : null}
@@ -110,14 +110,14 @@ export function DocumentsPanel({
 }) {
   const id = useId()
   return (
-    <section className="ad-docs" aria-labelledby={`${id}-title`}>
-      <div className="ad-docs-head">
-        <h2 id={`${id}-title`} className="ad-phase">
+    <section className="adm-docs" aria-labelledby={`${id}-title`}>
+      <div className="adm-docs-head">
+        <h2 id={`${id}-title`} className="adm-phase">
           {text.title}
         </h2>
         {canMakeLink ? <NewLink requestId={requestId} /> : null}
       </div>
-      <table className="e-tbl ad-docs-tbl">
+      <table className="e-tbl adm-docs-tbl">
         <caption className="e-visually-hidden">{text.caption}</caption>
         <thead>
           <tr>
@@ -132,18 +132,18 @@ export function DocumentsPanel({
           {documents.map((document) => (
             <tr key={document.key}>
               <td>
-                <b className="ad-doc-name">{document.name}</b>
+                <b className="adm-doc-name">{document.name}</b>
                 {document.required ? null : <span className="e-muted"> · {text.optional}</span>}
-                {document.tier === 'health' ? <span className="e-chip ad-chip">{text.health}</span> : null}
+                {document.tier === 'health' ? <span className="e-chip adm-chip">{text.health}</span> : null}
               </td>
               <td>
-                <span className="ad-doc-state">
+                <span className="adm-doc-state">
                   <StatusDot status={dotOf[document.status]} />
                   {text.states[document.status]}
                 </span>
-                {document.issue ? <small className="ad-doc-issue">{document.issue}</small> : null}
+                {document.issue ? <small className="adm-doc-issue">{document.issue}</small> : null}
               </td>
-              <td className="ad-doc-action">
+              <td className="adm-doc-action">
                 <DocumentFileButton requestId={requestId} document={document} />
               </td>
             </tr>

@@ -1,8 +1,10 @@
-import { createMemoryRouter } from 'react-router'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { createMemoryRouter, RouterProvider } from 'react-router'
 import { describe, expect, it } from 'vitest'
-import { PageHeader } from '../shell/page-header.js'
 import { fixtureSession } from '../session/fixture-session.js'
 import type { Session } from '../session/session.js'
+import { SessionProvider } from '../session/session-context.js'
+import { PageHeader } from '../shell/page-header.js'
 import type { Feature } from './feature.js'
 import { collectFeatures, features as discovered } from './features.js'
 import { signedInRoutes, signedOutRoutes } from './routes.js'
@@ -86,6 +88,37 @@ describe('signed in shell', () => {
 
   it('says the screens are coming when no feature registered a page', () => {
     expect(renderSignedIn('/', peopleTeam, [])).toContain('As telas chegam aos poucos')
+  })
+
+  it('keeps the shell and says the page failed when a page breaks', async () => {
+    const broken: Feature = {
+      id: 'broken',
+      routes: [
+        {
+          path: 'broken',
+          loader: () => {
+            throw new Error('page broke')
+          },
+          element: <PageHeader title="Nunca aparece" />,
+        },
+      ],
+    }
+    const router = createMemoryRouter(signedInRoutes([...features, broken]), { initialEntries: ['/broken'] })
+    await new Promise<void>((resolve) => {
+      if (router.state.initialized) resolve()
+      else router.subscribe((state) => state.initialized && resolve())
+    })
+    const html = renderToStaticMarkup(
+      <SessionProvider session={peopleTeam}>
+        <RouterProvider router={router} />
+      </SessionProvider>,
+    )
+    expect(html).toContain('<main id="content" class="main" tabindex="-1">')
+    expect(html).toContain('href="/people"')
+    expect(html).toContain('<div class="e-body" role="alert">')
+    expect(html).toContain('Esta página não abriu')
+    expect(html).toContain('>Recarregar</button>')
+    expect(html).not.toContain('Nunca aparece')
   })
 })
 

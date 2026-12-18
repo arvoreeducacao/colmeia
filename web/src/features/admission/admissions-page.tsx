@@ -75,7 +75,7 @@ function PayrollStatus({ request }: { request: AdmissionRequest }) {
   const step = payrollStepOf(request)
   if (!step) return <Status request={request} />
   return (
-    <span className="ad-list-status">
+    <span className="adm-list-status">
       <StatusDot status="warn" />
       {step.dueDate
         ? interpolate(messages.payrollStep, { step: step.name, date: formatCalendarDate(step.dueDate) })
@@ -86,7 +86,7 @@ function PayrollStatus({ request }: { request: AdmissionRequest }) {
 
 function Status({ request }: { request: AdmissionRequest }) {
   return (
-    <span className="ad-list-status">
+    <span className="adm-list-status">
       <StatusDot status={dotOf(request)} />
       {messages.requestStatus[request.status]}
     </span>
@@ -103,7 +103,7 @@ const admissionColumns = (payroll: boolean, copy: ListCopy, basePath: string) =>
       sortFn: byText,
       meta: { label: copy.columns.who },
       cell: ({ row }) => (
-        <Link className="ad-list-link" to={`${basePath}/${row.original.id}`}>
+        <Link className="adm-list-link" to={`${basePath}/${row.original.id}`}>
           {nameInTitle(row.original.title)}
         </Link>
       ),
@@ -155,8 +155,8 @@ export function AdmissionsTable({
   const f = copy.filters
   const filtering = filter.query.trim() !== '' || filter.state !== base.state
   return (
-    <section className="ad-list" aria-label={copy.caption}>
-      <fieldset className="e-toolbar ad-list-toolbar">
+    <section className="adm-list" aria-label={copy.caption}>
+      <fieldset className="e-toolbar adm-list-toolbar">
         <legend className="e-visually-hidden">{f.label}</legend>
         <SearchField
           label={f.search}
@@ -184,7 +184,7 @@ export function AdmissionsTable({
         </span>
       </fieldset>
       {shown.length === 0 ? (
-        <p className="e-muted ad-list-none">
+        <p className="e-muted adm-list-none">
           {filter.state === 'payroll' && filter.query.trim() === ''
             ? f.nonePayroll.split('{all}').flatMap((part, index) =>
                 index === 0
@@ -193,7 +193,7 @@ export function AdmissionsTable({
                       <button
                         key="all"
                         type="button"
-                        className="ad-list-switch"
+                        className="adm-list-switch"
                         onClick={() => setFilter({ ...filter, state: 'all' })}
                       >
                         {f.states.all}
@@ -205,7 +205,7 @@ export function AdmissionsTable({
         </p>
       ) : (
         <DataTable
-          className="ad-list-tbl"
+          className="adm-list-tbl"
           columns={columns}
           rows={shown}
           rowId={(request) => request.id}

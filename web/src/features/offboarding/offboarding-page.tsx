@@ -41,8 +41,8 @@ export async function loadOffboardingData(requestId: string, signal: AbortSignal
 function Crumb({ name }: { name?: string }) {
   return (
     <header className="e-top">
-      <nav aria-label={messages.list.title} className="ad-crumb">
-        <Link className="ad-crumb-link" to="/offboardings">
+      <nav aria-label={messages.list.title} className="adm-crumb">
+        <Link className="adm-crumb-link" to="/offboardings">
           {text.crumb}
         </Link>
         {name ? (
@@ -95,22 +95,22 @@ function StepRow({
   const note = severance ? null : (stepNote(step) ?? step.definition.detail)
   const look = tone === 'agent' ? 'working' : tone
   return (
-    <li className={`ad-step ad-${look}`}>
-      <span className="ad-step-date">{stepWhen(step)}</span>
-      <span className="ad-step-icon">
+    <li className={`adm-step adm-${look}`}>
+      <span className="adm-step-date">{stepWhen(step)}</span>
+      <span className="adm-step-icon">
         {tone === 'agent' ? (
           <AiMark state={step.status === 'running' ? 'working' : 'idle'} />
         ) : (
           <Icon aria-hidden="true" weight="bold" />
         )}
       </span>
-      <div className="ad-step-body">
+      <div className="adm-step-body">
         <b>{step.definition.name}</b>
         <span className="e-visually-hidden">: {admissionMessages.step.states[tone]}.</span>
         {note ? <small>{note}</small> : null}
         {handoff ? <HandoffText draft={handoff} /> : null}
         {step.approval && tone !== 'done' && tone !== 'skipped' ? (
-          <span className="ad-step-meta">
+          <span className="adm-step-meta">
             <span className="of-step-role">{messages.approvalBy[step.approval]}</span>
           </span>
         ) : null}
@@ -154,13 +154,13 @@ export function OffboardingView({
   return (
     <>
       <Crumb name={name} />
-      <div className="ad">
-        <section className="ad-main">
-          <div className="ad-who">
-            <div className="ad-who-text">
+      <div className="adm">
+        <section className="adm-main">
+          <div className="adm-who">
+            <div className="adm-who-text">
               <h1 className="e-h1">{leavingTitle(name, lastDay, today)}</h1>
-              <p className="ad-who-meta">
-                <span className="ad-agent">
+              <p className="adm-who-meta">
+                <span className="adm-agent">
                   <AiMark />
                   {text.agent}
                 </span>
@@ -171,17 +171,17 @@ export function OffboardingView({
             </div>
           </div>
           {open ? null : (
-            <p className="ad-closed" role="status">
+            <p className="adm-closed" role="status">
               {interpolate(text.closed, { status: admissionMessages.requestStatus[request.status] })}
             </p>
           )}
-          {peopleTeam ? null : <p className="ad-follows">{text.reasonWithPeople}</p>}
+          {peopleTeam ? null : <p className="adm-follows">{text.reasonWithPeople}</p>}
           {phases(view.steps).map((group) => (
-            <section key={group.phase} className="ad-group" aria-labelledby={`of-phase-${group.phase}`}>
-              <h2 id={`of-phase-${group.phase}`} className="ad-phase">
+            <section key={group.phase} className="adm-group" aria-labelledby={`of-phase-${group.phase}`}>
+              <h2 id={`of-phase-${group.phase}`} className="adm-phase">
                 {messages.phases[group.phase]}
               </h2>
-              <ul className="ad-steps">
+              <ul className="adm-steps">
                 {group.steps.map((step) => (
                   <StepRow
                     key={step.key}
