@@ -4,6 +4,7 @@ import { addDays, type PlanContent } from '../../../../src/development/model.js'
 import { useResource } from '../../api/use-resource.js'
 import { formatCalendarDate, interpolate } from '../../i18n/format.js'
 import { AiMark, AiTag } from '../../ui/ai.js'
+import { AiBuilding, type AiBuildingSection, AiBuildingSections } from '../../ui/ai-building.js'
 import { Avatar } from '../../ui/avatar.js'
 import { Button } from '../../ui/button.js'
 import { Checkbox } from '../../ui/checkbox.js'
@@ -56,6 +57,40 @@ function AiField({
     </div>
   )
 }
+
+const planGoal = (key: string): AiBuildingSection => ({
+  key,
+  numbered: true,
+  blocks: [
+    { kind: 'field', height: 36 },
+    { kind: 'text', lines: 2 },
+    { kind: 'chips', count: 3 },
+    { kind: 'row', count: 2 },
+  ],
+})
+
+const planBlueprint: readonly AiBuildingSection[] = [
+  planGoal('first'),
+  planGoal('second'),
+  planGoal('third'),
+]
+
+const planSideBlueprint: readonly AiBuildingSection[] = [
+  {
+    key: 'mentor',
+    blocks: [
+      { kind: 'heading', width: 50 },
+      { kind: 'field', height: 64 },
+    ],
+  },
+  {
+    key: 'dates',
+    blocks: [
+      { kind: 'heading', width: 40 },
+      { kind: 'text', lines: 3 },
+    ],
+  },
+]
 
 function DraftTag({ children }: { children: ReactNode }) {
   return (
@@ -257,12 +292,14 @@ export function PlanView({
 
   if (plan.status === 'drafting') {
     return (
-      <div className="dv-plan">
-        <PlanPerson plan={plan} />
-        <p className="dv-drafting">
-          <DraftTag>{text.draftedBy}</DraftTag>
-          {text.drafting}
-        </p>
+      <div className="dv-plan-wrap">
+        <div className="dv-plan">
+          <PlanPerson plan={plan} />
+          <AiBuilding label={text.drafting} sections={planBlueprint} />
+        </div>
+        <aside className="dv-side" aria-hidden="true">
+          <AiBuildingSections sections={planSideBlueprint} offset={2} />
+        </aside>
       </div>
     )
   }

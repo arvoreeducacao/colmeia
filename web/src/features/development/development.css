@@ -90,7 +90,6 @@
   margin: 2px 0 0;
 }
 
-.dv-drafting,
 .dv-draft-note {
   display: flex;
   align-items: center;
@@ -339,7 +338,8 @@
 }
 
 .dv-ai-field.e-ai-draft .e-input.e-ai-wash {
-  border-color: var(--ai-line);
+  border-color: var(--line);
+  background: var(--card);
   transition:
     background 0.6s var(--ease),
     border-color 0.6s var(--ease);
