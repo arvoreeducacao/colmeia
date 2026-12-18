@@ -367,3 +367,15 @@
   justify-content: flex-end;
   gap: 8px;
 }
+
+.dv-list-drafting {
+  color: var(--ai);
+}
+
+.dv-new .e-field-error {
+  color: var(--ink);
+}
+
+.dv-new .e-field-error svg {
+  color: var(--st-risk);
+}

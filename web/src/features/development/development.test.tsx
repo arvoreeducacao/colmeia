@@ -79,6 +79,23 @@ describe('new development plan', () => {
     expect(none).toContain('já têm um PDI aberto')
   })
 
+  it('shows the agent drafting the new plan, flashes its row and opens it in the tab that has it', () => {
+    const plans = examplePlans()
+    const drafting = plans.find((plan) => plan.status === 'drafting')
+    if (!drafting) throw new Error('no drafting example')
+    const html = render(<PlansTable plans={plans} fresh={drafting.id} />)
+    expect(html).toContain('A IA está rascunhando')
+    expect(html).toContain('e-ai-mark is-working')
+    expect(html).toContain('e-enter e-fresh')
+  })
+
+  it('puts the action in the empty list', () => {
+    const html = render(<PlansTable plans={[]} onCreate={() => {}} />)
+    expect(html).toContain('Nenhum PDI ainda')
+    expect(html).toContain('Novo PDI')
+    expect(html).not.toContain('Para começar antes')
+  })
+
   it('tells apart a person who already has a plan', () => {
     expect(createError(new DevelopmentRequestError(409, 'invalid_state'))).toBe(
       'Essa pessoa já tem um PDI aberto.',

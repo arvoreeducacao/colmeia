@@ -129,6 +129,7 @@ export function DataTable<TData extends RowData>({
   columns,
   rows,
   rowId,
+  rowClassName,
   className,
   initialSorting = [],
   pageSize,
@@ -136,6 +137,7 @@ export function DataTable<TData extends RowData>({
   columns: readonly DataColumn<TData>[]
   rows: TData[]
   rowId: (row: TData) => string
+  rowClassName?: (row: TData) => string | undefined
   className?: string
   initialSorting?: SortingState
   pageSize?: number
@@ -198,7 +200,7 @@ export function DataTable<TData extends RowData>({
       </thead>
       <tbody>
         {table.getRowModel().rows.map((row) => (
-          <tr key={row.id}>
+          <tr key={row.id} className={rowClassName?.(row.original)}>
             {row.getAllCells().map((cell) => {
               const meta = cell.column.columnDef.meta
               return (

@@ -1,6 +1,5 @@
-import { Plus } from '@phosphor-icons/react'
+import { WarningCircle } from '@phosphor-icons/react'
 import { useState } from 'react'
-import { useNavigate } from 'react-router'
 import { useResource } from '../../api/use-resource.js'
 import { Button } from '../../ui/button.js'
 import { Dialog } from '../../ui/dialog.js'
@@ -28,14 +27,20 @@ export function NewPlanForm({
 }) {
   const [personId, setPersonId] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const [missing, setMissing] = useState(false)
   const [error, setError] = useState<string | null>(null)
   if (candidates.length === 0) return <p className="e-muted">{text.none}</p>
   return (
     <form
       className="dv-new"
+      noValidate
       onSubmit={async (event) => {
         event.preventDefault()
-        if (!personId || busy) return
+        if (busy) return
+        if (!personId) {
+          setMissing(true)
+          return
+        }
         setBusy(true)
         setError(null)
         try {
@@ -50,11 +55,16 @@ export function NewPlanForm({
         label={text.person}
         placeholder={text.placeholder}
         value={personId}
+        error={missing && !personId ? text.pick : undefined}
         options={candidates.map((person) => ({ value: person.id, label: candidateLabel(person) }))}
-        onChange={setPersonId}
+        onChange={(value) => {
+          setPersonId(value)
+          setMissing(false)
+        }}
       />
       {error ? (
         <p className="e-field-error" role="alert">
+          <WarningCircle weight="fill" aria-hidden="true" />
           {error}
         </p>
       ) : null}
@@ -62,7 +72,7 @@ export function NewPlanForm({
         <Button variant="quiet" disabled={busy} onClick={onCancel}>
           {text.cancel}
         </Button>
-        <Button type="submit" variant="primary" disabled={busy || !personId}>
+        <Button type="submit" variant="primary" disabled={busy}>
           {busy ? text.busy : text.submit}
         </Button>
       </div>
@@ -77,32 +87,32 @@ function NewPlanBody({ onCreated, onCancel }: { onCreated: (planId: string) => v
   return <NewPlanForm candidates={resource.data} onCreated={onCreated} onCancel={onCancel} />
 }
 
-export function NewPlanButton() {
-  const [open, setOpen] = useState(false)
-  const navigate = useNavigate()
+export function NewPlanDialog({
+  open,
+  onClose,
+  onCreated,
+}: {
+  open: boolean
+  onClose: () => void
+  onCreated: (planId: string) => void
+}) {
   return (
-    <>
-      <Button variant="primary" size="sm" onClick={() => setOpen(true)}>
-        <Plus aria-hidden="true" />
-        {text.open}
-      </Button>
-      <Dialog
-        open={open}
-        onClose={() => setOpen(false)}
-        title={text.title}
-        description={text.description}
-        className="dv-new-dialog"
-      >
-        {open ? (
-          <NewPlanBody
-            onCancel={() => setOpen(false)}
-            onCreated={(planId) => {
-              setOpen(false)
-              navigate(`/development/plans/${planId}`)
-            }}
-          />
-        ) : null}
-      </Dialog>
-    </>
+    <Dialog
+      open={open}
+      onClose={onClose}
+      title={text.title}
+      description={text.description}
+      className="dv-new-dialog"
+    >
+      {open ? (
+        <NewPlanBody
+          onCancel={onClose}
+          onCreated={(planId) => {
+            onClose()
+            onCreated(planId)
+          }}
+        />
+      ) : null}
+    </Dialog>
   )
 }

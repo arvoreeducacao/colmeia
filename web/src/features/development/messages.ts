@@ -31,6 +31,7 @@ export const developmentMessages = {
       progress: 'Ações feitas',
       next: 'Próxima ação',
     },
+    drafting: 'A IA está rascunhando',
     progress: '{done} de {total}',
     noDate: 'Sem data',
     filters: {
@@ -44,7 +45,7 @@ export const developmentMessages = {
     },
     empty: {
       title: 'Nenhum PDI ainda',
-      text: 'Quando uma avaliação for assinada, a IA rascunha o PDI da pessoa e ele aparece aqui. Para começar antes, use Novo PDI.',
+      text: 'Quando uma avaliação for assinada, a IA rascunha o PDI da pessoa e ele aparece aqui.',
     },
     create: {
       open: 'Novo PDI',
@@ -53,6 +54,7 @@ export const developmentMessages = {
         'A IA rascunha o PDI com a última avaliação e as conversas do último ano. Você ajusta e aprova antes de a pessoa ver.',
       person: 'Pessoa',
       placeholder: 'Escolha a pessoa',
+      pick: 'Escolha a pessoa.',
       loading: 'Carregando as pessoas',
       none: 'Todas as pessoas que você acompanha já têm um PDI aberto.',
       submit: 'Criar PDI',
