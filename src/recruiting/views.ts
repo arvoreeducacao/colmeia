@@ -472,7 +472,7 @@ export class RecruitingViews {
     const [counts, pending, names, applicationsThisMonth, prospectCounts, questions] = await Promise.all([
       this.store.stageCounts(selected.map((opening) => opening.id)),
       this.store.pendingFeedbackCounts(selected.map((opening) => opening.id)),
-      this.people(selected.map((opening) => opening.hiringManagerId)),
+      this.people(selected.flatMap((opening) => [opening.hiringManagerId, opening.peoplePartnerId])),
       this.store.countApplicationsSince(ids, monthStart),
       this.prospects?.counts(selected.map((opening) => opening.id)) ?? new Map(),
       isPeopleTeam(viewer)
@@ -494,6 +494,7 @@ export class RecruitingViews {
           headcount: opening.headcount,
           badge: null,
           manager: names.get(opening.hiringManagerId) ?? { id: opening.hiringManagerId, name: 'Gestor' },
+          peoplePartner: (opening.peoplePartnerId && names.get(opening.peoplePartnerId)) || null,
           sourcing: 'inbound' as const,
           funnel: opening.stages.map((stage, index) => ({
             stageId: stage.key,

@@ -25,6 +25,7 @@ export const exampleInterviewId = '00000000-0000-4000-8000-000000000801'
 
 export const examplePeople = {
   recruiter: { id: uuid(0x101), name: 'Joana Ribeiro' },
+  partner: { id: uuid(0x106), name: 'Lucas Prado' },
   salesLead: { id: uuid(0x102), name: 'Pedro Almeida' },
   engineeringLead: { id: uuid(0x103), name: 'Renato Costa' },
   designLead: { id: uuid(0x104), name: 'Beatriz Lopes' },
@@ -79,7 +80,7 @@ export type ExampleData = {
 }
 
 export function buildExampleData(now: Date): ExampleData {
-  const { recruiter, salesLead, engineeringLead, designLead, supportLead } = examplePeople
+  const { recruiter, partner, salesLead, engineeringLead, designLead, supportLead } = examplePeople
   const sdrStages = [
     { stageId: 'screening', name: 'Triagem', count: 412 },
     { stageId: 'ai-test', name: 'Prova de IA', count: 58 },
@@ -97,6 +98,7 @@ export function buildExampleData(now: Date): ExampleData {
       headcount: 1,
       badge: 'ligação com IA',
       manager: salesLead,
+      peoplePartner: recruiter,
       sourcing: 'inbound',
       funnel: sdrStages,
       goal: { target: 3, reached: 3, stageName: 'Conversa com líder' },
@@ -110,6 +112,7 @@ export function buildExampleData(now: Date): ExampleData {
       headcount: 1,
       badge: 'desafio de código',
       manager: engineeringLead,
+      peoplePartner: recruiter,
       sourcing: 'inbound',
       funnel: [
         { stageId: 'screening', name: 'Triagem', count: 96 },
@@ -128,6 +131,7 @@ export function buildExampleData(now: Date): ExampleData {
       headcount: 1,
       badge: 'busca ativa',
       manager: designLead,
+      peoplePartner: partner,
       sourcing: 'outbound',
       funnel: [
         { stageId: 'outreach', name: 'Abordagem', count: 31 },
@@ -146,6 +150,7 @@ export function buildExampleData(now: Date): ExampleData {
       headcount: 3,
       badge: 'volume',
       manager: supportLead,
+      peoplePartner: partner,
       sourcing: 'inbound',
       funnel: [
         { stageId: 'screening', name: 'Triagem', count: 642 },
@@ -167,6 +172,7 @@ export function buildExampleData(now: Date): ExampleData {
       headcount: 1,
       badge: null,
       manager: engineeringLead,
+      peoplePartner: null,
       sourcing: 'inbound',
       funnel: [{ stageId: 'screening', name: 'Triagem', count: 0 }],
       goal: { target: 2, reached: 0, stageName: 'Conversa com líder' },

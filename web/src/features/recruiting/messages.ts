@@ -129,6 +129,8 @@ export const messages = {
     statuses: { open: 'Abertas', draft: 'Rascunho', closed: 'Fechadas' },
     teamFilter: 'Área',
     allTeams: 'Todas as áreas',
+    partnerFilter: 'Pessoa de Gente',
+    allPartners: 'Todo o time de Gente',
     metrics: {
       open: { zero: 'vagas abertas', one: 'vaga aberta', other: 'vagas abertas' },
       days: 'dias',
@@ -141,6 +143,7 @@ export const messages = {
     columns: {
       opening: 'Vaga',
       manager: 'Gestor',
+      partner: 'Gente',
       funnel: 'Funil',
       goal: 'Entrega',
       due: 'Prazo',
@@ -169,6 +172,10 @@ export const messages = {
       draft: { title: 'Nenhum rascunho', text: 'As vagas que ainda não foram publicadas ficam aqui.' },
       closed: { title: 'Nenhuma vaga fechada', text: 'As vagas encerradas ficam aqui para consulta.' },
       team: { title: 'Nenhuma vaga nesta área', text: 'Escolha outra área ou veja todas.' },
+      partner: {
+        title: 'Nenhuma vaga com essa pessoa de Gente',
+        text: 'Escolha outra pessoa ou veja todas as vagas.',
+      },
     },
   },
   opening: {

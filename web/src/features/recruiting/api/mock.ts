@@ -520,6 +520,7 @@ export function createMockRecruitingClient(
       headcount: 1,
       badge: null,
       manager: holder,
+      peoplePartner: null,
       sourcing: 'inbound',
       funnel: [{ stageId: 'screening', name: 'Triagem', count: 0 }],
       goal: { target: 1, reached: 0, stageName: 'Conversa com líder' },
