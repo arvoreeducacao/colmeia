@@ -26,8 +26,8 @@
   --focus-edge: color-mix(in srgb, var(--cera-action) 40%, transparent);
   --press: color-mix(in srgb, var(--cera-action) 88%, var(--cera-ink));
   --ai: var(--cera-action-text);
-  --ai-wash: color-mix(in srgb, var(--cera-action) 4.5%, transparent);
-  --ai-wash-2: color-mix(in srgb, var(--cera-action) 9%, transparent);
+  --ai-wash: #f4f2fb;
+  --ai-wash-2: #ebe7f8;
   --ai-line: color-mix(in srgb, var(--cera-action) 20%, transparent);
   --ai-soft: color-mix(in srgb, var(--cera-action-text) 75%, var(--cera-surface));
   --ease: var(--cera-ease-out);

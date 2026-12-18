@@ -1,7 +1,7 @@
 export function BrandMark() {
   return (
     <svg className="brand-mark" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-      <rect width="24" height="24" rx="6" fill="#1c1d22" />
+      <rect width="24" height="24" rx="6" fill="#26326b" />
       <g fill="#fff">
         <circle cx="6.6" cy="16.4" r="1.25" opacity=".55" />
         <circle cx="9.6" cy="13.6" r="1.6" opacity=".75" />
