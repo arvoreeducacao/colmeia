@@ -42,6 +42,12 @@ describe('account readings', () => {
       ['github', 'off'],
       ['aws', 'off'],
       ['slack', 'off'],
+      ['arvore', 'off'],
+      ['metabase', 'off'],
+      ['posthog', 'off'],
+      ['sentry', 'off'],
+      ['hubspot', 'off'],
+      ['cloudflare', 'off'],
     ])
     await readings.refresh()
     const [google] = readings.view(people)
@@ -103,7 +109,19 @@ describe('account readings', () => {
 
   it('does not start a loop without readers', () => {
     const module = createAccountsModule({
-      config: { google: null, slack: null, github: null, aws: null, intervalMs: 3_600_000 },
+      config: {
+        google: null,
+        slack: null,
+        github: null,
+        aws: null,
+        arvore: null,
+        metabase: null,
+        posthog: null,
+        sentry: null,
+        hubspot: null,
+        cloudflare: null,
+        intervalMs: 3_600_000,
+      },
     })
     expect(module.start()).toBeUndefined()
   })

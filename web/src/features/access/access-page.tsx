@@ -285,6 +285,12 @@ export const readSystems: Reading[] = [
   { id: 'github', name: 'GitHub', icon: 'github-logo' },
   { id: 'aws', name: 'AWS', icon: 'cloud' },
   { id: 'slack', name: 'Slack', icon: 'slack-logo' },
+  { id: 'arvore', name: 'Plataforma Árvore', icon: 'tree' },
+  { id: 'metabase', name: 'Metabase', icon: 'chart-bar' },
+  { id: 'posthog', name: 'PostHog', icon: 'chart-line-up' },
+  { id: 'sentry', name: 'Sentry', icon: 'bug' },
+  { id: 'hubspot', name: 'HubSpot', icon: 'handshake' },
+  { id: 'cloudflare', name: 'Cloudflare', icon: 'shield-check' },
 ].map((system): Reading => ({ ...system, state: 'off', readAt: null, accounts: 0, strays: [] }))
 
 function Strays({ reading }: { reading: Reading }) {

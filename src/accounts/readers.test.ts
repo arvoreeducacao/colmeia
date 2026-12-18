@@ -5,6 +5,7 @@ import { accountOf, createAwsReader } from './aws.js'
 import { loadAccountsConfig } from './config.js'
 import { createGitHubReader } from './github.js'
 import { createGoogleReader, DIRECTORY_SCOPE } from './google.js'
+import { readersOf } from './index.js'
 import { createSlackReader } from './slack.js'
 
 const { privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 })
@@ -266,6 +267,30 @@ describe('accounts config', () => {
     })
     expect(config.google?.admin).toBe('admin@example.com')
     expect(config.google?.customer).toBe('my_customer')
+  })
+
+  it('turns on each added reader only with its own settings', () => {
+    expect(readersOf(loadAccountsConfig({})).map((reader) => reader.systemId)).toEqual([])
+    const config = loadAccountsConfig({
+      ARVORE_API_URL: 'https://platform.example.com/api',
+      ARVORE_API_KEY: 'k',
+      METABASE_URL: 'https://bi.example.com',
+      METABASE_API_KEY: 'k',
+      POSTHOG_PERSONAL_API_KEY: 'k',
+      SENTRY_ORG: 'acme',
+      SENTRY_AUTH_TOKEN: 'k',
+      HUBSPOT_ACCESS_TOKEN: 'k',
+      CLOUDFLARE_ACCOUNT_ID: 'a',
+      CLOUDFLARE_API_TOKEN: 'k',
+    })
+    expect(readersOf(config).map((reader) => reader.systemId)).toEqual([
+      'arvore',
+      'metabase',
+      'posthog',
+      'sentry',
+      'hubspot',
+      'cloudflare',
+    ])
   })
 
   it('refuses a reading interval under five minutes', () => {

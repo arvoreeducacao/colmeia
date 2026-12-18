@@ -13,6 +13,12 @@ export const readSystemLabels: Record<ReadSystemId, { name: string; icon: string
   github: { name: 'GitHub', icon: 'github-logo' },
   aws: { name: 'AWS', icon: 'cloud' },
   slack: { name: 'Slack', icon: 'slack-logo' },
+  arvore: { name: 'Plataforma Árvore', icon: 'tree' },
+  metabase: { name: 'Metabase', icon: 'chart-bar' },
+  posthog: { name: 'PostHog', icon: 'chart-line-up' },
+  sentry: { name: 'Sentry', icon: 'bug' },
+  hubspot: { name: 'HubSpot', icon: 'handshake' },
+  cloudflare: { name: 'Cloudflare', icon: 'shield-check' },
 }
 
 export type Stray = { label: string; name: string | null }

@@ -80,3 +80,15 @@ Every setting comes from an environment variable. Secrets never go in the reposi
 | `AWS_IDENTITY_STORE_ID` | yes for the AWS reader | none | Identity store of IAM Identity Center whose users Acessos reads |
 | `AWS_IDENTITY_REGION` | no | `AWS_REGION` | Region of IAM Identity Center |
 | `AWS_IDENTITY_READ_ROLE_ARN` | when the identity store is in another account | none | Role the app assumes to list the users, with only `identitystore:ListUsers` |
+| `ARVORE_API_URL` | yes for the reading platform reader | none | HTTPS base address of the reading platform API, without a trailing slash. Set it with `ARVORE_API_KEY`, or neither. Acessos reads `GET /internal/colmeia/admins`, read only |
+| `ARVORE_API_KEY` | with `ARVORE_API_URL` | none | Service key sent in the `x-api-key` header. It only needs to read the list of platform admins |
+| `METABASE_URL` | yes for the Metabase reader | none | HTTPS address of Metabase. Set it with `METABASE_API_KEY`, or neither. Acessos reads `GET /api/user?status=active`, read only |
+| `METABASE_API_KEY` | with `METABASE_URL` | none | Metabase API key of a group that can list users, sent in the `x-api-key` header |
+| `POSTHOG_PERSONAL_API_KEY` | yes for the PostHog reader | none | Personal API key (Bearer) with read access to the organization members. Acessos reads `GET /api/organizations/@current/members/`, read only |
+| `POSTHOG_HOST` | no | `https://us.posthog.com` | HTTPS address of PostHog. Use `https://eu.posthog.com` or a self-hosted address when the project is not in the US cloud |
+| `SENTRY_ORG` | yes for the Sentry reader | none | Slug of the Sentry organization. Set it with `SENTRY_AUTH_TOKEN`, or neither |
+| `SENTRY_AUTH_TOKEN` | with `SENTRY_ORG` | none | Auth token (Bearer) with `member:read`. Pending invites count as not active |
+| `SENTRY_URL` | no | `https://sentry.io` | HTTPS address of Sentry, for a regional or self-hosted installation |
+| `HUBSPOT_ACCESS_TOKEN` | yes for the HubSpot reader | none | Private app token (Bearer) that can read users (`settings.users.read`). Acessos reads `GET /settings/v3/users/`, read only |
+| `CLOUDFLARE_ACCOUNT_ID` | yes for the Cloudflare reader | none | Id of the Cloudflare account whose members Acessos reads. Set it with `CLOUDFLARE_API_TOKEN`, or neither |
+| `CLOUDFLARE_API_TOKEN` | with `CLOUDFLARE_ACCOUNT_ID` | none | API token (Bearer) with the read-only `Account Settings` permission. Only members with the `accepted` status count as active |

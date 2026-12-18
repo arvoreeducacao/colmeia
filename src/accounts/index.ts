@@ -1,12 +1,18 @@
 import type { Hono } from 'hono'
 import type { AuthEnv } from '../auth/middleware.js'
 import { type SyncLoop, startSyncLoop } from '../time/sync-loop.js'
+import { createArvoreReader } from './arvore.js'
 import { createAwsReader } from './aws.js'
+import { createCloudflareReader } from './cloudflare.js'
 import type { AccountsConfig } from './config.js'
 import { createGitHubReader } from './github.js'
 import { createGoogleReader } from './google.js'
+import { createHubSpotReader } from './hubspot.js'
+import { createMetabaseReader } from './metabase.js'
 import { createPhotoRoutes, type PhotoPeople } from './photos.js'
+import { createPostHogReader } from './posthog.js'
 import { AccountReadings } from './readings.js'
+import { createSentryReader } from './sentry.js'
 import { createSlackReader } from './slack.js'
 import type { AccountReader } from './types.js'
 
@@ -26,6 +32,12 @@ export function readersOf(config: AccountsConfig, fetcher: typeof fetch = fetch)
   if (config.github) readers.push(createGitHubReader(config.github, fetcher))
   if (config.aws) readers.push(createAwsReader(config.aws))
   if (config.slack) readers.push(createSlackReader(config.slack.botToken, fetcher))
+  if (config.arvore) readers.push(createArvoreReader(config.arvore, fetcher))
+  if (config.metabase) readers.push(createMetabaseReader(config.metabase, fetcher))
+  if (config.posthog) readers.push(createPostHogReader(config.posthog, fetcher))
+  if (config.sentry) readers.push(createSentryReader(config.sentry, fetcher))
+  if (config.hubspot) readers.push(createHubSpotReader(config.hubspot, fetcher))
+  if (config.cloudflare) readers.push(createCloudflareReader(config.cloudflare, fetcher))
   return readers
 }
 
