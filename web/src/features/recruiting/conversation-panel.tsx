@@ -1,12 +1,12 @@
 import { PaperPlaneRight, UsersThree } from '@phosphor-icons/react'
-import { type FormEvent, type KeyboardEvent, useId, useState } from 'react'
+import { type FormEvent, type KeyboardEvent, useEffect, useId, useRef, useState } from 'react'
 import { interpolate } from '../../i18n/format.js'
 import { Avatar } from '../../ui/avatar.js'
 import { Button } from '../../ui/button.js'
 import { Textarea } from '../../ui/input.js'
 import type { Application, ConversationHold } from './api/schemas.js'
 import { AskAgent } from './ask-agent.js'
-import { formatClockOrDay } from './format.js'
+import { formatClockOrDay, formatRelativeTime } from './format.js'
 import { messages } from './messages.js'
 import { firstName } from './opening-page.js'
 import { AgentMark } from './recruiting-context.js'
@@ -21,6 +21,57 @@ export type Talk =
   | { by: 'other'; name: string | null; since: string | null }
 
 const nameWindowMs = 2 * 60_000
+
+const app = messages.application
+
+const bubbleClass: Record<Message['from'], string> = {
+  candidate: 'rc-bubble',
+  agent: 'rc-bubble ours',
+  person: 'rc-bubble ours person',
+}
+
+export function messageAuthor(message: Message, candidateName: string): string {
+  if (message.from === 'candidate') return firstName(candidateName)
+  if (message.from === 'agent') {
+    return message.onBehalfOf ? interpolate(app.agentFor, { person: message.onBehalfOf }) : app.ai
+  }
+  return message.onBehalfOf ?? app.peopleTeam
+}
+
+function Thread({
+  items,
+  candidateName,
+  now,
+}: {
+  items: readonly Message[]
+  candidateName: string
+  now: Date
+}) {
+  const list = useRef<HTMLOListElement>(null)
+  const last = items.at(-1)?.id
+  useEffect(() => {
+    const node = list.current
+    if (node && last) node.scrollTop = node.scrollHeight
+  }, [last])
+  return (
+    <ol
+      ref={list}
+      className="rc-chat rc-talk-thread"
+      aria-label={interpolate(text.thread, { name: firstName(candidateName) })}
+    >
+      {items.map((message) => (
+        <li key={message.id} className={bubbleClass[message.from]}>
+          <span className="rc-bubble-meta">
+            {messageAuthor(message, candidateName)}
+            {' · '}
+            <time dateTime={message.at}>{formatRelativeTime(message.at, now)}</time>
+          </span>
+          {message.text}
+        </li>
+      ))}
+    </ol>
+  )
+}
 
 export function whoTalks(
   hold: ConversationHold,
@@ -157,6 +208,7 @@ export function ConversationPanel({
   talk,
   canHold,
   channel,
+  history,
   now,
   busy,
   failed,
@@ -169,6 +221,7 @@ export function ConversationPanel({
   talk: Talk
   canHold: boolean
   channel: Message['channel'] | null
+  history: readonly Message[]
   now: Date
   busy: boolean
   failed: boolean
@@ -179,7 +232,6 @@ export function ConversationPanel({
 }) {
   const titleId = useId()
   const name = firstName(candidateName)
-  const app = messages.application
   return (
     <section className={`rc-talk ${talk.by}`} aria-labelledby={titleId}>
       <div className="rc-talk-head">
@@ -207,6 +259,11 @@ export function ConversationPanel({
           {messages.actionFailed}
         </p>
       ) : null}
+      {history.length > 0 ? (
+        <Thread items={history} candidateName={candidateName} now={now} />
+      ) : (
+        <p className="rc-talk-empty">{interpolate(text.empty, { name })}</p>
+      )}
       {talk.by === 'agent' ? (
         <AskAgent
           label={app.ask}
