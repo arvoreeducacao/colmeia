@@ -1,4 +1,5 @@
 import type { Pool } from '../db/pool.js'
+import { type EnvelopeRow, insertEnvelopes } from './e2e-store.js'
 import type { ReportChannel, ReportStatus } from './model.js'
 
 export type ReportRow = {
@@ -8,6 +9,7 @@ export type ReportRow = {
   channel: ReportChannel
   identified: boolean
   reporter: string | null
+  reporterPublicKey: string | null
   content: string
   excluded: string[]
   status: ReportStatus
@@ -39,6 +41,7 @@ type ReportRecord = {
   channel: ReportChannel
   identified: boolean
   reporter: string | null
+  reporter_public_key: string | null
   content: string
   excluded: string[]
   status: ReportStatus
@@ -55,7 +58,7 @@ type MessageRecord = {
   created_at: Date
 }
 
-const REPORT_COLUMNS = `id, protocol, access_hash, channel, identified, reporter, content, excluded, status,
+const REPORT_COLUMNS = `id, protocol, access_hash, channel, identified, reporter, reporter_public_key, content, excluded, status,
   to_char(received_on, 'YYYY-MM-DD') AS received_on, closed_at`
 
 const reportFromRecord = (row: ReportRecord): ReportRow => ({
@@ -65,6 +68,7 @@ const reportFromRecord = (row: ReportRecord): ReportRow => ({
   channel: row.channel,
   identified: row.identified,
   reporter: row.reporter,
+  reporterPublicKey: row.reporter_public_key,
   content: row.content,
   excluded: row.excluded,
   status: row.status,
@@ -84,25 +88,48 @@ const messageFromRecord = (row: MessageRecord): MessageRow => ({
 export class ListeningStore {
   constructor(private readonly pool: Pool) {}
 
-  async createReport(report: Omit<ReportRow, 'status' | 'closedAt'>): Promise<ReportRow | undefined> {
-    const { rows } = await this.pool.query<ReportRecord>(
-      `INSERT INTO listening_reports
-         (id, protocol, access_hash, channel, identified, reporter, content, excluded, received_on)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-       ON CONFLICT (protocol) DO NOTHING RETURNING ${REPORT_COLUMNS}`,
-      [
-        report.id,
-        report.protocol,
-        report.accessHash,
-        report.channel,
-        report.identified,
-        report.reporter,
-        report.content,
-        report.excluded,
-        report.receivedOn,
-      ],
+  async createReport(
+    report: Omit<ReportRow, 'status' | 'closedAt'>,
+    envelopes: readonly EnvelopeRow[] = [],
+  ): Promise<ReportRow | undefined> {
+    const client = await this.pool.connect()
+    try {
+      await client.query('BEGIN')
+      const { rows } = await client.query<ReportRecord>(
+        `INSERT INTO listening_reports
+           (id, protocol, access_hash, channel, identified, reporter, reporter_public_key, content, excluded, received_on)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+         ON CONFLICT (protocol) DO NOTHING RETURNING ${REPORT_COLUMNS}`,
+        [
+          report.id,
+          report.protocol,
+          report.accessHash,
+          report.channel,
+          report.identified,
+          report.reporter,
+          report.reporterPublicKey,
+          report.content,
+          report.excluded,
+          report.receivedOn,
+        ],
+      )
+      if (rows[0]) await insertEnvelopes(client, envelopes)
+      await client.query('COMMIT')
+      return rows[0] ? reportFromRecord(rows[0]) : undefined
+    } catch (error) {
+      await client.query('ROLLBACK')
+      throw error
+    } finally {
+      client.release()
+    }
+  }
+
+  async setReporterPublicKey(id: string, publicKey: string): Promise<boolean> {
+    const result = await this.pool.query(
+      'UPDATE listening_reports SET reporter_public_key = $2 WHERE id = $1 AND reporter_public_key IS NULL',
+      [id, publicKey],
     )
-    return rows[0] ? reportFromRecord(rows[0]) : undefined
+    return (result.rowCount ?? 0) > 0
   }
 
   async report(id: string): Promise<ReportRow | undefined> {
@@ -138,13 +165,34 @@ export class ListeningStore {
     return (result.rowCount ?? 0) > 0
   }
 
-  async addMessage(message: Omit<MessageRow, 'createdAt'>): Promise<MessageRow> {
-    const { rows } = await this.pool.query<MessageRecord>(
-      `INSERT INTO listening_messages (id, report_id, author, author_id, content)
-       VALUES ($1, $2, $3, $4, $5) RETURNING *`,
-      [message.id, message.reportId, message.author, message.authorId, message.content],
-    )
-    return messageFromRecord(rows[0] as MessageRecord)
+  async addMessage(
+    message: Omit<MessageRow, 'createdAt'>,
+    envelopes: readonly EnvelopeRow[] = [],
+  ): Promise<MessageRow> {
+    const client = await this.pool.connect()
+    try {
+      await client.query('BEGIN')
+      const { rows } = await client.query<MessageRecord>(
+        `INSERT INTO listening_messages (id, report_id, author, author_id, content)
+         VALUES ($1, $2, $3, $4, $5) RETURNING *`,
+        [message.id, message.reportId, message.author, message.authorId, message.content],
+      )
+      await insertEnvelopes(client, envelopes)
+      await client.query('COMMIT')
+      return messageFromRecord(rows[0] as MessageRecord)
+    } catch (error) {
+      await client.query('ROLLBACK')
+      throw error
+    } finally {
+      client.release()
+    }
+  }
+
+  async message(id: string): Promise<MessageRow | undefined> {
+    const { rows } = await this.pool.query<MessageRecord>('SELECT * FROM listening_messages WHERE id = $1', [
+      id,
+    ])
+    return rows[0] ? messageFromRecord(rows[0]) : undefined
   }
 
   async messages(reportId: string): Promise<MessageRow[]> {
@@ -237,5 +285,80 @@ export class ListeningStore {
       changedBy: row.changed_by,
       changedAt: row.changed_at.toISOString(),
     }))
+  }
+
+  async legacyReports(limit: number): Promise<ReportRow[]> {
+    const { rows } = await this.pool.query<ReportRecord>(
+      `SELECT ${REPORT_COLUMNS} FROM listening_reports
+       WHERE content NOT LIKE 'e2e1.%' OR (reporter IS NOT NULL AND reporter NOT LIKE 'e2e1.%')
+       ORDER BY received_on, id LIMIT $1`,
+      [limit],
+    )
+    return rows.map(reportFromRecord)
+  }
+
+  async legacyMessages(limit: number): Promise<MessageRow[]> {
+    const { rows } = await this.pool.query<MessageRecord>(
+      "SELECT * FROM listening_messages WHERE content NOT LIKE 'e2e1.%' ORDER BY created_at, id LIMIT $1",
+      [limit],
+    )
+    return rows.map(messageFromRecord)
+  }
+
+  async convertReport(
+    id: string,
+    from: { content: string; reporter: string | null },
+    to: { content: string; reporter: string | null },
+    envelopes: readonly EnvelopeRow[],
+  ): Promise<boolean> {
+    const client = await this.pool.connect()
+    try {
+      await client.query('BEGIN')
+      const result = await client.query(
+        `UPDATE listening_reports SET content = $4, reporter = $5
+         WHERE id = $1 AND content = $2 AND reporter IS NOT DISTINCT FROM $3`,
+        [id, from.content, from.reporter, to.content, to.reporter],
+      )
+      if ((result.rowCount ?? 0) === 0) {
+        await client.query('ROLLBACK')
+        return false
+      }
+      await insertEnvelopes(client, envelopes)
+      await client.query('COMMIT')
+      return true
+    } catch (error) {
+      await client.query('ROLLBACK')
+      throw error
+    } finally {
+      client.release()
+    }
+  }
+
+  async convertMessage(
+    id: string,
+    from: string,
+    to: string,
+    envelopes: readonly EnvelopeRow[],
+  ): Promise<boolean> {
+    const client = await this.pool.connect()
+    try {
+      await client.query('BEGIN')
+      const result = await client.query(
+        'UPDATE listening_messages SET content = $3 WHERE id = $1 AND content = $2',
+        [id, from, to],
+      )
+      if ((result.rowCount ?? 0) === 0) {
+        await client.query('ROLLBACK')
+        return false
+      }
+      await insertEnvelopes(client, envelopes)
+      await client.query('COMMIT')
+      return true
+    } catch (error) {
+      await client.query('ROLLBACK')
+      throw error
+    } finally {
+      client.release()
+    }
   }
 }

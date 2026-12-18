@@ -45,7 +45,7 @@ Every field belongs to one tier. The tier decides who can read it and which key 
 | `health` | medical certificates, leaves | the person, payroll |
 | `self_declared` | diversity self-declaration | the person; others only in aggregates |
 | `development` | feedback signals, one-on-one quality, review drafts, development plan | the person, leaders above in the chain, people team |
-| `listening` | listening channel reports | only the designated recipients |
+| `listening` | listening channel reports and conduct cases | only the designated recipients, sealed end to end |
 
 The policy lives in one function, `canRead` in `src/core/policy.ts`, with tests for every tier and role. No module decides access on its own.
 
@@ -57,7 +57,11 @@ The policy lives in one function, `canRead` in `src/core/policy.ts`, with tests 
 - Each decryption of a value writes a row to the read audit: who, whose data, which field, for which screen or agent call.
 - Data keys are reused for a few minutes per tier, so a screen with many values does not call the key service for each one.
 - A value that must be found (a candidate e-mail or phone) also gets a blind index, an HMAC with a key that is itself sealed, so lookups never need the plain value in the database.
-- The `listening` key opens a report only for the designated recipients and for whoever holds its protocol and key, so not even an administrator of the system reads the reports.
+- The `listening` key opens a report only for the designated recipients and for whoever holds its protocol and key, so not even an administrator of the system reads the reports. This server sealing stays only until a recipient has a key.
+- Listening reports and conduct cases are sealed end to end (decision 34). Each recipient has an X25519 key pair made in the browser. The private key leaves the browser only wrapped with AES-256-GCM under a key made from a passkey secret (WebAuthn PRF) and a PIN, or from a long phrase. The server stores the public keys and the wrapped private keys and cannot open anything. Content is sealed with a random key and AES-256-GCM, and that key is wrapped for each reader with HPKE (RFC 9180). The readers are the recipients with a key (minus the ones the reporter excluded), one recovery key held by one person and, for reports, the reporter key derived from protocol and key. Not even an administrator of Colmeia or of the cloud account reads a stored report.
+- The server sees the text of a report only when it arrives (the page, Slack, the AI conduct reader). It seals the text at once and keeps no clear copy. Reports sealed before any key existed are converted by a background job, and the old ciphertext is overwritten.
+- One person from legal keeps the recovery code (160 bits); only its public key reaches the server. Any use of the code, any new recipient key and any change of the recovery key or its holder is told to every recipient in Slack with a short fingerprint.
+- `src/e2e` holds the crypto that the server and the browser share. It uses only WebCrypto and audited libraries: `@hpke/core`, `@hpke/dhkem-x25519`, `@noble/curves` and `@noble/hashes`.
 
 ### Aggregates first
 

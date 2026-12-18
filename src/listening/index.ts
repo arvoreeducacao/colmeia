@@ -1,8 +1,13 @@
+import { ComplianceCaseService, createComplianceApi } from '../compliance/api.js'
+import { ComplianceStore } from '../compliance/store.js'
 import type { CoreStore } from '../core/store.js'
 import type { Pool } from '../db/pool.js'
 import { ReadAudit } from '../security/audit.js'
 import type { FieldVault } from '../security/vault.js'
 import { createListeningApi } from './api.js'
+import { E2eStore } from './e2e-store.js'
+import { ListeningKeys } from './keys.js'
+import { createNotifier } from './notify.js'
 import { createListeningPage } from './page.js'
 import { ListeningService, type ListeningSlack, type RecipientRoles } from './service.js'
 import { createListeningSlackHandler } from './slack.js'
@@ -17,26 +22,49 @@ export type ListeningModuleDeps = {
   baseUrl: string
   now?: () => Date
   timeZone?: string
+  reporterCost?: { m: number; t: number; p: number }
 }
 
 export function createListeningModule(deps: ListeningModuleDeps) {
+  const e2e = new E2eStore(deps.pool)
+  const keys = new ListeningKeys({
+    store: e2e,
+    core: deps.core,
+    roles: deps.roles,
+    vault: deps.vault,
+    notify: createNotifier(deps.slack?.direct),
+    baseUrl: deps.baseUrl,
+    reporterCost: deps.reporterCost,
+  })
+  const audit = new ReadAudit(deps.pool)
   const service = new ListeningService({
     store: new ListeningStore(deps.pool),
+    e2e,
+    keys,
     core: deps.core,
     vault: deps.vault,
-    audit: new ReadAudit(deps.pool),
+    audit,
     roles: deps.roles,
     slack: deps.slack,
     baseUrl: deps.baseUrl,
     now: deps.now,
     timeZone: deps.timeZone,
   })
+  const routes = createListeningApi(service, keys)
+  routes.route(
+    '/cases',
+    createComplianceApi(new ComplianceCaseService(new ComplianceStore(deps.pool), keys, audit)),
+  )
   return {
     service,
-    routes: createListeningApi(service),
+    keys,
+    routes,
     publicRoutes: createListeningPage(service),
     slackHandler: () => createListeningSlackHandler(service),
-    start: () => service.startCleaner(),
+    start: () => {
+      service.startCleaner()
+      service.startConverter()
+    },
   }
 }
 

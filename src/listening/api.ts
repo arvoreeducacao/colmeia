@@ -3,7 +3,9 @@ import { bodyLimit } from 'hono/body-limit'
 import type { ContentfulStatusCode } from 'hono/utils/http-status'
 import { z } from 'zod'
 import type { AuthEnv } from '../auth/middleware.js'
-import { ListeningError, type ListeningErrorCode, type ListeningService } from './service.js'
+import { ListeningError, type ListeningErrorCode } from './errors.js'
+import type { ListeningKeys } from './keys.js'
+import type { ListeningService } from './service.js'
 
 const errorStatus: Record<ListeningErrorCode, ContentfulStatusCode> = {
   not_found: 404,
@@ -11,6 +13,9 @@ const errorStatus: Record<ListeningErrorCode, ContentfulStatusCode> = {
   invalid_state: 409,
   invalid_input: 400,
   no_recipients: 409,
+  sealed_required: 400,
+  holders_changed: 409,
+  no_key: 409,
 }
 
 function handleError(error: unknown): { status: ContentfulStatusCode; body: { error: string } } {
@@ -21,9 +26,9 @@ function handleError(error: unknown): { status: ContentfulStatusCode; body: { er
 
 const idSchema = z.uuid()
 
-export function createListeningApi(service: ListeningService): Hono<AuthEnv> {
+export function createListeningApi(service: ListeningService, keys: ListeningKeys): Hono<AuthEnv> {
   const api = new Hono<AuthEnv>()
-  api.use('*', bodyLimit({ maxSize: 64 * 1024 }))
+  api.use('*', bodyLimit({ maxSize: 256 * 1024 }))
   api.onError((error, c) => {
     const { status, body } = handleError(error)
     return c.json(body, status)
@@ -44,6 +49,40 @@ export function createListeningApi(service: ListeningService): Hono<AuthEnv> {
   )
   api.delete('/recipients/:personId', async (c) =>
     c.json(await service.removeRecipient(c.get('viewer'), id(c.req.param('personId')))),
+  )
+
+  api.get('/keys/me', async (c) => c.json(await keys.status(c.get('viewer'))))
+  api.put('/keys/me', async (c) => c.json(await keys.register(c.get('viewer'), await c.req.json())))
+  api.post('/keys/me/wraps', async (c) =>
+    c.json(await keys.addWrap(c.get('viewer'), await c.req.json()), 201),
+  )
+  api.delete('/keys/me/wraps/:wrapId', async (c) =>
+    c.json(await keys.removeWrap(c.get('viewer'), id(c.req.param('wrapId')))),
+  )
+  api.get('/grants/pending', async (c) => c.json(await keys.pendingGrants(c.get('viewer'))))
+  api.post('/grants', async (c) => c.json(await keys.postGrants(c.get('viewer'), await c.req.json())))
+
+  api.get('/recovery', async (c) => c.json(await keys.recovery(c.get('viewer'))))
+  api.put('/recovery/holder', async (c) =>
+    c.json(await keys.setRecoveryHolder(c.get('viewer'), await c.req.json())),
+  )
+  api.put('/recovery/key', async (c) =>
+    c.json(await keys.registerRecoveryKey(c.get('viewer'), await c.req.json())),
+  )
+  api.post('/recovery/requests', async (c) =>
+    c.json(await keys.requestRecovery(c.get('viewer'), await c.req.json()), 201),
+  )
+  api.delete('/recovery/requests/:requestId', async (c) =>
+    c.json(await keys.cancelRecovery(c.get('viewer'), id(c.req.param('requestId')))),
+  )
+  api.get('/recovery/requests/:requestId/material', async (c) =>
+    c.json(await keys.recoveryMaterial(c.get('viewer'), id(c.req.param('requestId')))),
+  )
+  api.post('/recovery/requests/:requestId/envelopes', async (c) =>
+    c.json(await keys.postRecovered(c.get('viewer'), id(c.req.param('requestId')), await c.req.json())),
+  )
+  api.post('/recovery/requests/:requestId/complete', async (c) =>
+    c.json(await keys.completeRecovery(c.get('viewer'), id(c.req.param('requestId')))),
   )
   return api
 }

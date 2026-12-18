@@ -363,7 +363,7 @@ describe.skipIf(!testDatabaseUrl)('the listening channel', () => {
     const ref = rows[0]?.subject_ref as string
     await click('U_BRUNA', '95.000', '40.000', { ref, choice: 'identified' })
     expect(lastPosted()).toContain('Relato enviado com o seu nome.')
-    const { protocol } = codesOf(lastPosted())
+    const { protocol, key } = codesOf(lastPosted())
     const report = (await call(people.recipient, 'GET', '/api/listening/reports')).body.find(
       (item: { protocol: string }) => item.protocol === protocol,
     )
@@ -373,9 +373,11 @@ describe.skipIf(!testDatabaseUrl)('the listening channel', () => {
       text: 'Vamos conversar amanhã?',
     })
     expect(noticesTo('bruna').at(-1)?.text).toBe(
-      `Há uma resposta no seu relato *${protocol}*. Para ler, me mande o protocolo.`,
+      `Há uma resposta no seu relato *${protocol}*. Para ler, me mande o protocolo e a chave.`,
     )
     await dm('U_BRUNA', '41.000', protocol)
+    expect(lastPosted()).toBe('Não achei um relato com esse protocolo e essa chave.')
+    await dm('U_BRUNA', '41.500', `${protocol} ${key}`)
     expect(lastPosted()).toContain('Vamos conversar amanhã?')
     await dm('U_MARCOS', '42.000', protocol)
     expect(lastPosted()).toBe('Não achei um relato com esse protocolo e essa chave.')

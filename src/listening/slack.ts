@@ -47,7 +47,22 @@ export const listeningText = {
   newMessage: (protocol: string, url: string) =>
     `Chegou uma mensagem nova no relato *${protocol}*: <${url}|abrir na Colmeia>.`,
   answered: (protocol: string) =>
-    `Há uma resposta no seu relato *${protocol}*. Para ler, me mande o protocolo.`,
+    `Há uma resposta no seu relato *${protocol}*. Para ler, me mande o protocolo e a chave.`,
+  preparing: 'Esta parte do relato ainda está sendo preparada para você. Tente de novo mais tarde.',
+  keyRegistered: (name: string, fingerprint: string) =>
+    `${name} ativou a chave de leitura do canal de escuta. Impressão digital: ${fingerprint}. Se não foi essa pessoa, avise o time de Gente.`,
+  keyReplaced: (name: string, fingerprint: string) =>
+    `${name} trocou a chave de leitura do canal de escuta. Impressão digital nova: ${fingerprint}. Se não foi essa pessoa, avise o time de Gente.`,
+  recoveryHolderChanged: (name: string) =>
+    `${name} passou a guardar a chave de recuperação do canal de escuta. A chave anterior deixou de valer.`,
+  nowRecoveryHolder: (url: string) =>
+    `Você passou a guardar a chave de recuperação do canal de escuta. Gere a chave na Colmeia: <${url}|abrir na Colmeia>.`,
+  recoveryKeyChanged: (name: string, fingerprint: string) =>
+    `${name} registrou a chave de recuperação do canal de escuta. Impressão digital: ${fingerprint}.`,
+  recoveryRequested: (name: string, fingerprint: string) =>
+    `${name} pediu a recuperação do acesso ao canal de escuta. Impressão digital da chave nova: ${fingerprint}. Quem guarda a chave de recuperação deve confirmar o pedido com a pessoa antes de liberar.`,
+  recoveryUsed: (name: string, holder: string, fingerprint: string) =>
+    `A chave de recuperação do canal de escuta foi usada por ${holder} para devolver o acesso a ${name}. Impressão digital da chave nova: ${fingerprint}. Se isso não era esperado, avise o time de Gente.`,
   nowRecipient: (url: string) =>
     `Você passou a receber os relatos do canal de escuta. Cada relato novo chega aqui como aviso, sem o conteúdo: <${url}|abrir na Colmeia>.`,
   noLongerRecipient: 'Você deixou de receber os relatos do canal de escuta.',
