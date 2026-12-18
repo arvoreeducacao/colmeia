@@ -291,7 +291,7 @@ export function PublicPageBody({
     if (await run(() => actions.remove(slot), 'failed')) setState('idle')
   }
 
-  const colourError = (field: 'primary' | 'accent') => {
+  const colourError = (field: 'primary' | 'accent' | 'onPrimary') => {
     const problem = problems[field]
     return problem === 'required' ? t.colours.required : problem === 'hex' ? t.colours.hex : undefined
   }
@@ -348,15 +348,17 @@ export function PublicPageBody({
           <h2 id="pp-colours">{t.colours.heading}</h2>
           <p className="pp-section-lead">{t.colours.lead}</p>
           <div className="pp-pair">
-            {(['primary', 'accent'] as const).map((field) => {
+            {(['primary', 'accent', 'onPrimary'] as const).map((field) => {
               const value = draft[field]
-              const swatch = normalizeHex(value)
+              const swatch = normalizeHex(value) ?? (field === 'onPrimary' ? preview.onAction : null)
               const error = colourError(field)
               return (
                 <label key={field} className="e-field" htmlFor={`pp-${field}`}>
                   <span className="e-label">
                     {t.colours[field]}
-                    {field === 'accent' ? <span className="pp-optional"> · {t.colours.optional}</span> : null}
+                    {field === 'primary' ? null : (
+                      <span className="pp-optional"> · {t.colours.optional}</span>
+                    )}
                   </span>
                   <span className="pp-colour">
                     <span
@@ -370,7 +372,9 @@ export function PublicPageBody({
                       maxLength={7}
                       spellCheck={false}
                       autoComplete="off"
-                      placeholder={field === 'primary' ? '#26326B' : undefined}
+                      placeholder={
+                        field === 'primary' ? '#26326B' : field === 'onPrimary' ? preview.onAction : undefined
+                      }
                       disabled={disabled}
                       aria-invalid={error ? true : undefined}
                       onChange={(event) => change({ [field]: event.target.value })}
@@ -388,6 +392,12 @@ export function PublicPageBody({
           </div>
           {preview.adjusted && normalizeHex(draft.primary) ? (
             <ColourNote text={t.colours.adjusted} colour={preview.actionText} />
+          ) : null}
+          {normalizeHex(draft.primary) && (!draft.onPrimary.trim() || preview.onPrimaryIgnored) ? (
+            <ColourNote
+              text={preview.onPrimaryIgnored ? t.colours.onPrimaryIgnored : t.colours.onPrimaryAuto}
+              colour={preview.onAction}
+            />
           ) : null}
           <div className="e-field">
             <span className="e-label" id="pp-neutral">
