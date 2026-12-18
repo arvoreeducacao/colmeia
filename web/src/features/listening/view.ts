@@ -79,3 +79,5 @@ export function relativeDay(iso: string, now: Date = new Date()): string {
 
 export const hourOf = (iso: string) =>
   new Intl.DateTimeFormat('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone }).format(new Date(iso))
+
+export const dayOf = (iso: string) => new Intl.DateTimeFormat('en-CA', { timeZone }).format(new Date(iso))

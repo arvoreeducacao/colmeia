@@ -22,6 +22,7 @@ export type RecoveryRequestRow = {
   keyId: string
   publicKey: string
   wrap: KeyWrap
+  device: string | null
   status: 'open' | 'completed' | 'cancelled'
   createdAt: string
 }
@@ -87,6 +88,7 @@ const requestFrom = (row: {
   key_id: string
   public_key: string
   wrap: KeyWrap
+  device: string | null
   status: 'open' | 'completed' | 'cancelled'
   created_at: Date
 }): RecoveryRequestRow => ({
@@ -95,6 +97,7 @@ const requestFrom = (row: {
   keyId: row.key_id,
   publicKey: row.public_key,
   wrap: row.wrap,
+  device: row.device,
   status: row.status,
   createdAt: iso(row.created_at),
 })
@@ -271,6 +274,7 @@ export class E2eStore {
     keyId: string
     publicKey: string
     wrap: KeyWrap
+    device: string | null
   }): Promise<void> {
     await this.transaction(async (client) => {
       await client.query(
@@ -278,9 +282,16 @@ export class E2eStore {
         [request.personId],
       )
       await client.query(
-        `INSERT INTO listening_recovery_requests (id, person_id, key_id, public_key, wrap)
-         VALUES ($1, $2, $3, $4, $5)`,
-        [request.id, request.personId, request.keyId, request.publicKey, JSON.stringify(request.wrap)],
+        `INSERT INTO listening_recovery_requests (id, person_id, key_id, public_key, wrap, device)
+         VALUES ($1, $2, $3, $4, $5, $6)`,
+        [
+          request.id,
+          request.personId,
+          request.keyId,
+          request.publicKey,
+          JSON.stringify(request.wrap),
+          request.device,
+        ],
       )
     })
   }

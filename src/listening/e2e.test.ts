@@ -704,6 +704,35 @@ describe.skipIf(!testDatabaseUrl)('the listening channel sealed end to end', () 
     ).toBe(404)
   })
 
+  it('shows the device of a recovery request to the holder and lets only the holder decline it', async () => {
+    const other = new Browser(renato)
+    const requested = await call(renato, 'POST', '/api/listening/recovery/requests', {
+      keyId: other.keyId,
+      publicKey: toBase64Url(other.pair.publicKey),
+      wrap: await wrapWithPasskey({
+        privateKey: other.pair.privateKey,
+        keyId: other.keyId,
+        credentialId: other.credential,
+        prfSalt: other.prfSalt,
+        prfOutput: other.prf,
+        pin: other.pin,
+        cost,
+      }),
+      device: 'Chrome no macOS',
+    })
+    expect(requested.status).toBe(201)
+    const mine = await call(people.recipient, 'GET', '/api/listening/recovery')
+    expect(mine.body.requests).toHaveLength(1)
+    expect(mine.body.requests[0].device).toBe('Chrome no macOS')
+    const requestId = mine.body.requests[0].id
+    expect((await call(rosa, 'DELETE', `/api/listening/recovery/requests/${requestId}`)).status).toBe(403)
+    const declined = await call(people.recipient, 'DELETE', `/api/listening/recovery/requests/${requestId}`)
+    expect(declined.status).toBe(200)
+    expect(declined.body.requests).toEqual([])
+    expect(noticesTo('renato').at(-1)?.text).toContain('recusou o seu pedido')
+    expect((await call(renato, 'GET', '/api/listening/keys/me')).body.request).toBeNull()
+  })
+
   it('retires the recovery key and its envelopes when the holder changes', async () => {
     const swap = await call(people.peopleTeam, 'PUT', '/api/listening/recovery/holder', {
       personId: people.peopleTeam,

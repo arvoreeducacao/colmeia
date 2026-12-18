@@ -73,6 +73,7 @@ export const recoveryRequestSchema = z.object({
   keyId: z.uuid(),
   publicKey: publicKeyText,
   wrap: keyWrapSchema,
+  device: z.string().trim().min(1).max(80).optional(),
 })
 
 export const recoveredSchema = z.object({
@@ -457,6 +458,7 @@ export class ListeningKeys {
         keyId: request.keyId,
         publicKey: request.publicKey,
         fingerprint: fingerprint(fromBase64Url(request.publicKey)),
+        device: request.device,
         createdAt: request.createdAt,
       })),
     }
@@ -513,7 +515,14 @@ export class ListeningKeys {
     if (!recovery || !holder) throw new ListeningError('invalid_state', 'there is no recovery key')
     if (await this.store.keyById(input.keyId))
       throw new ListeningError('invalid_state', 'the key id is taken')
-    await this.store.createRequest({ id: randomUUID(), personId: viewer.personId, ...input })
+    await this.store.createRequest({
+      id: randomUUID(),
+      personId: viewer.personId,
+      keyId: input.keyId,
+      publicKey: input.publicKey,
+      wrap: input.wrap,
+      device: input.device ?? null,
+    })
     const person = await this.personOrThrow(viewer.personId)
     await this.tellRecipients(
       listeningText.recoveryRequested(displayName(person), fingerprint(fromBase64Url(input.publicKey))),
@@ -523,10 +532,22 @@ export class ListeningKeys {
   }
 
   async cancelRecovery(viewer: Viewer, requestId: string) {
+    const request = await this.store.request(requestId)
+    if (request?.status === 'open' && request.personId !== viewer.personId)
+      return this.declineRecovery(viewer, request)
     this.requireRecipient(viewer)
     if (!(await this.store.cancelRequest(requestId, viewer.personId)))
       throw new ListeningError('not_found', 'request not found')
     return this.status(viewer)
+  }
+
+  private async declineRecovery(viewer: Viewer, request: RecoveryRequestRow) {
+    const holder = await this.requireHolder(viewer)
+    if (!(await this.store.cancelRequest(request.id, request.personId)))
+      throw new ListeningError('not_found', 'request not found')
+    const requester = await this.deps.core.getPerson(request.personId)
+    if (requester) await this.deps.notify(requester, listeningText.recoveryDeclined(displayName(holder)))
+    return this.recovery(viewer)
   }
 
   private async openRequestFor(viewer: Viewer, requestId: string) {

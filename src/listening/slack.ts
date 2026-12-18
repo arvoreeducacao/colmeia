@@ -61,6 +61,8 @@ export const listeningText = {
     `${name} registrou a chave de recuperação do canal de escuta. Impressão digital: ${fingerprint}.`,
   recoveryRequested: (name: string, fingerprint: string) =>
     `${name} pediu a recuperação do acesso ao canal de escuta. Impressão digital da chave nova: ${fingerprint}. Quem guarda a chave de recuperação deve confirmar o pedido com a pessoa antes de liberar.`,
+  recoveryDeclined: (holder: string) =>
+    `${holder} recusou o seu pedido de recuperação do acesso ao canal de escuta. Fale com ${holder} e, se for o caso, faça um pedido novo.`,
   recoveryUsed: (name: string, holder: string, fingerprint: string) =>
     `A chave de recuperação do canal de escuta foi usada por ${holder} para devolver o acesso a ${name}. Impressão digital da chave nova: ${fingerprint}. Se isso não era esperado, avise o time de Gente.`,
   nowRecipient: (url: string) =>
