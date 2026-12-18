@@ -128,6 +128,7 @@ export type AdmissionDeps = {
   emailDomain: string | null
   access?: AccessState
   signatree?: { client: Signatree; templates: Partial<Record<ContractKind, string>> }
+  documentsWhatsApp?: boolean
   documentsTemplate?: string | null
   now?: () => Date
   timeZone?: string
@@ -703,6 +704,7 @@ export class AdmissionService {
   }
 
   private documentsWhatsApp(name: string, link: string, moment: 'first' | 'reminder', orgName: string) {
+    if (!this.deps.documentsWhatsApp) return undefined
     const template = this.deps.documentsTemplate
       ? { name: this.deps.documentsTemplate, language: 'pt_BR', params: [name, link] }
       : null
