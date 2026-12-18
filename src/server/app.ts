@@ -191,12 +191,14 @@ export function createApp(deps?: AppDeps): Hono {
     app.get('*', (c) => {
       const path = c.req.path
       if (
-        ['/api', '/auth', '/mcp', '/oauth', '/.well-known', '/public', '/hooks'].some(
+        ['/api', '/auth', '/mcp', '/oauth', '/.well-known', '/public', '/hooks', '/assets'].some(
           (prefix) => path === prefix || path.startsWith(`${prefix}/`),
         )
       ) {
+        c.header('cache-control', 'no-store')
         return c.json({ error: 'not_found' }, 404)
       }
+      c.header('cache-control', 'no-cache')
       return c.html(index)
     })
   }

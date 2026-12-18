@@ -1,4 +1,7 @@
-import { describe, expect, it } from 'vitest'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createAccessModule } from '../access/index.js'
 import type { SessionStore } from '../auth/sessions.js'
 import type { Config } from '../config.js'
@@ -72,5 +75,45 @@ describe('app', () => {
     const response = await mountedApp().request('/public/phishing/unknown-token-0000')
     expect(response.status).toBe(404)
     expect(response.headers.get('content-type')).toContain('text/html')
+  })
+})
+
+describe('web build', () => {
+  const root = mkdtempSync(join(tmpdir(), 'colmeia-web-'))
+  const previous = process.cwd()
+
+  beforeAll(() => {
+    mkdirSync(join(root, 'dist/web/assets'), { recursive: true })
+    writeFileSync(
+      join(root, 'dist/web/index.html'),
+      '<!doctype html><script src="/assets/index-new.js"></script>',
+    )
+    writeFileSync(join(root, 'dist/web/assets/index-new.js'), 'console.log(1)')
+    process.chdir(root)
+  })
+
+  afterAll(() => {
+    process.chdir(previous)
+    rmSync(root, { recursive: true, force: true })
+  })
+
+  it('serves the page on any screen and asks the browser to check it again', async () => {
+    const response = await createApp().request('/access')
+    expect(response.status).toBe(200)
+    expect(response.headers.get('cache-control')).toBe('no-cache')
+    expect(await response.text()).toContain('/assets/index-new.js')
+  })
+
+  it('serves a built asset', async () => {
+    const response = await createApp().request('/assets/index-new.js')
+    expect(response.status).toBe(200)
+    expect(response.headers.get('content-type')).toContain('javascript')
+  })
+
+  it('answers a missing asset with a 404 that is never cached, not with the page', async () => {
+    const response = await createApp().request('/assets/index-old.js')
+    expect(response.status).toBe(404)
+    expect(response.headers.get('cache-control')).toBe('no-store')
+    expect(response.headers.get('content-type')).not.toContain('text/html')
   })
 })
