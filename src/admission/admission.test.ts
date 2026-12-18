@@ -380,7 +380,7 @@ describe.skipIf(!testDatabaseUrl)('admission agent', () => {
     const link = /\/public\/admission\/(\S+)/.exec(first?.body ?? '')?.[1] as string
     const page = await app.request(`/public/admission/${link}`)
     expect(page.status).toBe(200)
-    expect(await page.text()).toContain('0 de 7 recebidos')
+    expect(await page.text()).toContain('0 de 7 enviados')
     expect((await app.request(`/public/admission/${link.slice(0, -1)}x`)).status).toBe(404)
 
     const refusedFile = await upload(link, 'id_document', Buffer.from('not a document'))
