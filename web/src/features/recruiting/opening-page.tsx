@@ -904,42 +904,24 @@ export function OpeningView({
       <div className="rc-opening-grid">
         <div className="rc-opening-main">
           <div className="rc-hero">
-            <div className="rc-hero-head">
-              <h1 className="e-h1">{opening.title}</h1>
-              <section className="rc-target" aria-label={text.goalLabel}>
-                <p>
-                  {goal.dueDate
-                    ? interpolate(text.goalDue, { date: formatDueDate(goal.dueDate) })
-                    : text.goalNoDue}
-                  <b className="rc-target-progress">
-                    {interpolate(text.goalProgress, {
-                      reached: goal.reached,
-                      target: goal.target,
-                      owner: firstName(goal.owner.name),
-                    })}
-                  </b>
-                </p>
-                {goal.candidates.length > 0 ? (
-                  <ul className="rc-slots">
-                    {goal.candidates.map((candidate) => (
-                      <li key={candidate.applicationId}>
-                        <Link
-                          to={`/openings/${opening.id}/applications/${candidate.applicationId}`}
-                          title={candidate.name}
-                          className="rc-slot-link"
-                        >
-                          <Avatar name={candidate.name} />
-                          <span className="e-visually-hidden">{candidate.name}</span>
-                        </Link>
-                      </li>
-                    ))}
-                  </ul>
-                ) : null}
-              </section>
-            </div>
+            <h1 className="e-h1">{opening.title}</h1>
             <p className="rc-hero-meta">
               <Avatar name={opening.manager.name} personId={opening.manager.id} size="sm" />
-              <span className="rc-hero-meta-text">{meta.join(' · ')}</span>
+              <span className="rc-hero-meta-text">
+                {meta.join(' · ')}
+                {' · '}
+                {goal.dueDate
+                  ? interpolate(text.goalDue, { date: formatDueDate(goal.dueDate) })
+                  : text.goalNoDue}
+                {' · '}
+                <b className="rc-hero-goal">
+                  {interpolate(text.goalProgress, {
+                    reached: goal.reached,
+                    target: goal.target,
+                    owner: firstName(goal.owner.name),
+                  })}
+                </b>
+              </span>
             </p>
           </div>
           <div className="e-body rc-opening">
