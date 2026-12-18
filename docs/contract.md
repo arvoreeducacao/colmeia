@@ -283,9 +283,9 @@ Every request to the people team (an opening, an admission, a promotion, time of
 
 ## What theme offers
 
-- `org_themes` keeps the brand of the organisation that runs this system: name, primary and optional accent colour (`#RRGGBB`), neutral tone (`cool`, `warm`, `pure`), body and display font (ids from a closed list of fonts the app serves itself) and corner style (`sharp`, `soft`, `round`). One row per key; `default` is the one every page reads today.
+- `org_themes` keeps the brand of the organisation that runs this system: name, colour `pair` (one of the Cera pairs: `honey`, `indigo`, `grape`, `wine`, `petrol`, `cocoa`, `graphite`, `orange`, `sky`, `lime`, `rose`; `indigo` by default), body and display font (ids from a closed list of fonts the app serves itself) and corner style (`sharp`, `soft`, `round`). One row per key; `default` is the one every page reads today. `primary_color`, `accent_color` and `neutral` are legacy columns that the code no longer reads.
 - `org_theme_images` keeps the light logo, the dark logo and the mark (PNG, SVG or WebP, up to 256 KB each).
-- With no row, the built-in open-source theme applies. Everything else (colour scales, action and text-on-action colours with AA contrast, dark mode) is derived in code and written as `--brand-*` CSS variables; status colours are never themed.
+- With no row, the built-in open-source theme (pair `indigo`) applies. The `--brand-*` CSS variables copy the light and dark values of the chosen pair one to one; the pairs already meet AA. Status colours are never themed.
 - Public pages and the app read the theme from `src/theme`; the people team edits it in the settings.
 
 ## What learning offers
