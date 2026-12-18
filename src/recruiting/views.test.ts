@@ -157,13 +157,18 @@ describe.skipIf(!testDatabaseUrl)('the funnel screens client against the API', (
       feedback: 'pending',
       feedbackAt: null,
       undoId: filtered?.id,
+      aiWritesOnReopen: true,
     })
     expect(closed.steps.slice(0, 3).map((s) => [s.stageId, s.status, s.result])).toEqual([
       ['screening', 'failed', 'fora do perfil'],
       ['assessment', 'done', '8,5'],
       ['conversation', 'pending', null],
     ])
-    expect((await candidatePage(people.manager)).closure).toMatchObject({ byAgent: true, undoId: null })
+    expect((await candidatePage(people.manager)).closure).toMatchObject({
+      byAgent: true,
+      undoId: null,
+      aiWritesOnReopen: false,
+    })
     expect((await h.call(people.manager, 'POST', `/activities/${filtered?.id}/undo`)).status).toBe(403)
     const undone = await h.call(people.peopleTeam, 'POST', `/activities/${filtered?.id}/undo`)
     expect(undone.body.application).toMatchObject({ status: 'active', stage: 'conversation' })

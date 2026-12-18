@@ -66,6 +66,11 @@ export function shorten(text: string, max: number): string {
   return `${(space > max / 2 ? cut.slice(0, space) : cut).replace(/[\s.,;:]+$/, '')}…`
 }
 
+export function stageAfterScreening(opening: Pick<Opening, 'stages'>): Stage {
+  const assessmentIndex = opening.stages.findIndex((stage) => stage.key === 'assessment')
+  return (opening.stages[assessmentIndex + 1] ?? opening.stages[opening.stages.length - 1]) as Stage
+}
+
 export const firstName = (name: string) => name.trim().split(/\s+/)[0] ?? name
 
 export const logFailure = (what: string, id: string) => (error: unknown) =>
@@ -121,8 +126,7 @@ export class RecruitingContext {
   }
 
   stageAfterScreening(opening: Opening): Stage {
-    const assessmentIndex = opening.stages.findIndex((stage) => stage.key === 'assessment')
-    return (opening.stages[assessmentIndex + 1] ?? opening.stages[opening.stages.length - 1]) as Stage
+    return stageAfterScreening(opening)
   }
 
   async chainOf(opening: Opening): Promise<string[]> {

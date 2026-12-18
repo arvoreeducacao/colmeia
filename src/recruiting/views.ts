@@ -4,7 +4,14 @@ import type { Viewer } from '../core/types.js'
 import { canAct, isPeopleTeam } from '../flows/policy.js'
 import { recruitingTemplate } from '../flows/recruiting.js'
 import type { Stage, StepOwner } from '../flows/types.js'
-import { firstName, RecruitingError, SUMMARY_MAX, shorten, viewerReader } from './context.js'
+import {
+  firstName,
+  RecruitingError,
+  SUMMARY_MAX,
+  shorten,
+  stageAfterScreening,
+  viewerReader,
+} from './context.js'
 import { teamQuestionsOf } from './conversation.js'
 import { isUndoable } from './funnel.js'
 import type { InterviewRecorder } from './recorder/service.js'
@@ -940,6 +947,11 @@ export class RecruitingViews {
     const stageName = (key: string) => opening.stages.find((stage) => stage.key === key)?.name ?? key
     const undo = isPeopleTeam(viewer) ? events.findLast((event) => isUndoable(event, application)) : undefined
     const byAgent = application.status === 'rejected' && application.rejectedBy === null
+    const reopenStage = undo
+      ? undo.type === 'screened'
+        ? stageAfterScreening(opening)
+        : opening.stages.find((stage) => stage.key === application.rejectedStage)
+      : undefined
     const closedBy =
       application.status === 'rejected' ? null : events.findLast((event) => event.type === application.status)
     const closure =
@@ -957,6 +969,7 @@ export class RecruitingViews {
             feedback: application.feedbackStatus,
             feedbackAt: events.findLast((event) => event.type === 'feedback_sent')?.occurredAt ?? null,
             undoId: undo?.id ?? null,
+            aiWritesOnReopen: reopenStage?.owner === 'agent' && !application.takenOverBy,
           }
     const graded = trials.filter((trial) => trial.status === 'done' && trial.score !== null)
     return {

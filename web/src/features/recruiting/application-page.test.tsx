@@ -251,7 +251,9 @@ describe('application page', () => {
     expect(thread).toMatch(
       /<li class="rc-bubble ours person"><span class="rc-bubble-meta">Joana Ribeiro · <time[^<]*<\/time><\/span>Aqui é a Joana, do time de Gente\.<\/li>/,
     )
-    expect(thread).toContain('<li class="rc-bubble ours"><span class="rc-bubble-meta">IA, em nome de Joana · ')
+    expect(thread).toContain(
+      '<li class="rc-bubble ours"><span class="rc-bubble-meta">IA, em nome de Joana · ',
+    )
   })
 
   it('follows new messages only while the reader is at the end of the conversation', () => {
@@ -572,8 +574,10 @@ describe('closure', () => {
   })
 
   it('shows the AI working while it reopens, and the first message time when it is done', () => {
-    const busy = renderToStaticMarkup(<Reopened at={new Date(2026, 11, 17, 15, 4)} busy />)
-    expect(busy).toMatch(/<span class="rc-reopened-busy"><svg class="e-ai-mark is-working"/)
+    const quiet = renderToStaticMarkup(<Reopened at={new Date(2026, 11, 17, 15, 4)} busy />)
+    expect(quiet).toContain('<span class="rc-reopened-busy">Reabrindo…</span>')
+    const busy = renderToStaticMarkup(<Reopened at={new Date(2026, 11, 17, 15, 4)} busy aiWrites />)
+    expect(busy).toMatch(/<span class="rc-reopened-busy is-ai"><svg class="e-ai-mark is-working"/)
     expect(busy).toContain('Reabrindo…</span>')
     const done = renderToStaticMarkup(
       <Reopened at={new Date(2026, 11, 17, 15, 4)} messageAt={new Date(2026, 11, 17, 15, 5)} />,
