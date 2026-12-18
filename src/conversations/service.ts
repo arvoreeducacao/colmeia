@@ -259,7 +259,7 @@ export type ConversationsDeps = {
 
 export type CalendarItemView = { person: PersonBrief; startsAt: string; status: OneOnOneStatus }
 
-const CALENDAR_CACHE_MS = 10 * 60 * 1000
+export const CALENDAR_CACHE_MS = 10 * 60 * 1000
 const CALENDAR_BATCH = 10
 
 export function stableUuid(seed: string): string {
@@ -325,6 +325,7 @@ export class ConversationsService {
   readonly timeZone: string
   private readonly noteListeners: ((personId: string) => Promise<void>)[] = []
   private readonly calendarCache = new Map<string, { at: number; items: CalendarOneOnOne[] }>()
+  private readonly calendarReads = new Map<string, Promise<CalendarOneOnOne[] | null>>()
 
   constructor(private readonly deps: ConversationsDeps) {
     this.now = deps.now ?? (() => new Date())
@@ -877,9 +878,33 @@ export class ConversationsService {
   private async calendarOf(leader: Person, reports: readonly Person[]): Promise<CalendarOneOnOne[] | null> {
     const source = this.deps.calendar
     if (!source?.oneOnOnes || reports.length === 0) return null
-    const now = this.now()
     const cached = this.calendarCache.get(leader.id)
-    if (cached && now.getTime() - cached.at < CALENDAR_CACHE_MS) return cached.items
+    if (cached && this.now().getTime() - cached.at < CALENDAR_CACHE_MS) return cached.items
+    const reading = this.readCalendar(source, leader, reports)
+    return cached ? cached.items : reading
+  }
+
+  private readCalendar(
+    source: MeetingCalendar,
+    leader: Person,
+    reports: readonly Person[],
+  ): Promise<CalendarOneOnOne[] | null> {
+    const pending = this.calendarReads.get(leader.id)
+    if (pending) return pending
+    const reading = this.fetchCalendar(source, leader, reports).finally(() =>
+      this.calendarReads.delete(leader.id),
+    )
+    this.calendarReads.set(leader.id, reading)
+    return reading
+  }
+
+  private async fetchCalendar(
+    source: MeetingCalendar,
+    leader: Person,
+    reports: readonly Person[],
+  ): Promise<CalendarOneOnOne[] | null> {
+    if (!source.oneOnOnes) return null
+    const now = this.now()
     try {
       const items = await source.oneOnOnes(
         leader.workEmail,
@@ -895,6 +920,22 @@ export class ConversationsService {
         `calendar of a leader not read: ${error instanceof Error ? error.message : 'unknown error'}`,
       )
       return null
+    }
+  }
+
+  async warmCalendars(): Promise<void> {
+    const source = this.deps.calendar
+    if (!source?.oneOnOnes) return
+    const ctx = await this.context()
+    const leaders = ctx.people.filter(
+      (person) => presentStatuses.has(person.status) && this.reportsOf(person.id, ctx).length > 0,
+    )
+    for (let index = 0; index < leaders.length; index += CALENDAR_BATCH) {
+      await Promise.all(
+        leaders
+          .slice(index, index + CALENDAR_BATCH)
+          .map((leader) => this.readCalendar(source, leader, this.reportsOf(leader.id, ctx))),
+      )
     }
   }
 

@@ -11,7 +11,7 @@ import type { AgendaSource } from './agenda.js'
 import { createConversationHooks, createConversationsApi } from './api.js'
 import { CalendarMeetingStore, type MeetingCalendar } from './calendar.js'
 import { ConversationNotices, type NoticeRoles } from './notices.js'
-import { type ConversationsDeps, ConversationsService } from './service.js'
+import { CALENDAR_CACHE_MS, type ConversationsDeps, ConversationsService } from './service.js'
 import { ConversationStore } from './store.js'
 
 export const conversationsTokenVariable = 'CONVERSATIONS_INBOUND_TOKEN'
@@ -86,6 +86,16 @@ export function createConversationsModule(deps: ConversationsModuleDeps) {
     service,
     notices,
     start: () => notices?.start(),
+    keepCalendarsWarm: (every = CALENDAR_CACHE_MS / 2): Promise<void> => {
+      const warm = () =>
+        service.warmCalendars().catch((error: unknown) => {
+          console.error(
+            `leader calendars not warmed: ${error instanceof Error ? error.message : 'unknown error'}`,
+          )
+        })
+      setInterval(() => void warm(), every).unref()
+      return warm()
+    },
     routes: createConversationsApi(service),
     hookRoutes: deps.inboundToken ? createConversationHooks(service, deps.inboundToken) : null,
     seedStarter: () => service.seedStarter(),
