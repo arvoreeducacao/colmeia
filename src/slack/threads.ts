@@ -83,6 +83,22 @@ export class SlackThreads {
     await this.pool.query('DELETE FROM flow_slack_threads WHERE subject_ref = $1', [subjectRef])
   }
 
+  async claim(thread: Omit<SlackThread, 'channel' | 'threadTs'>): Promise<boolean> {
+    const result = await this.pool.query(
+      `INSERT INTO flow_slack_threads (subject_ref, channel, thread_ts, slack_user, person_id, notified_status)
+       VALUES ($1, 'claim', $1, $2, $3, $4) ON CONFLICT DO NOTHING`,
+      [thread.subjectRef, thread.slackUser, thread.personId, thread.notifiedStatus],
+    )
+    return (result.rowCount ?? 0) > 0
+  }
+
+  async place(subjectRef: string, channel: string, threadTs: string): Promise<void> {
+    await this.pool.query(
+      'UPDATE flow_slack_threads SET channel = $2, thread_ts = $3 WHERE subject_ref = $1',
+      [subjectRef, channel, threadTs],
+    )
+  }
+
   async markNotified(subjectRef: string, status: string): Promise<boolean> {
     const result = await this.pool.query(
       `UPDATE flow_slack_threads SET notified_status = $2

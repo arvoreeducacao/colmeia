@@ -40,6 +40,7 @@ import { ScreeningService } from './screening.js'
 import type { RecruitingServices } from './services.js'
 import { OpeningSetupService } from './setup.js'
 import { createOpeningSlackHandler } from './slack.js'
+import { type OpeningApprovalDeps, OpeningApprovalSlack } from './slack-approval.js'
 import { createLinkedInHookRoutes, createOptOutRoutes, createSourcingRoutes } from './sourcing/api.js'
 import { LinkedInAccountStore, LinkedInClient, type LinkedInConfig } from './sourcing/linkedin.js'
 import { type SourcingConfig, SourcingService } from './sourcing/service.js'
@@ -220,6 +221,8 @@ export function createRecruitingModule(deps: RecruitingModuleDeps) {
     },
     openingsSource: createRecruitingOpeningsSource(store, deps.core),
     slackHandler: (baseUrl: string) => createOpeningSlackHandler({ services, views, baseUrl }),
+    approvalSlack: (slack: Omit<OpeningApprovalDeps, 'services' | 'core'>) =>
+      new OpeningApprovalSlack({ ...slack, services, core: deps.core }),
     assessments,
     routes: createRecruitingApi({
       services,
