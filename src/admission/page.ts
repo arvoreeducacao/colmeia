@@ -1,6 +1,7 @@
-import { icons } from './icons.js'
+import { createHash } from 'node:crypto'
 import { type OrgTheme, themeStyle } from '../theme/index.js'
-import type { DocumentRow, LinkPage } from './service.js'
+import { icons } from './icons.js'
+import { CPF_DOCUMENT, CPF_NUMBER, type DocumentRow, type LinkPage } from './service.js'
 import { dayLabel } from './time.js'
 
 const escapeHtml = (text: string) => text.replace(/[&<>"']/g, (char) => `&#${char.charCodeAt(0)};`)
@@ -19,6 +20,10 @@ function status(row: DocumentRow): { label: string; tone: Tone } {
   if (row.status === 'unchecked') return { label: 'Enviado. O time de Gente vai conferir.', tone: 'review' }
   if (row.status === 'refused')
     return { label: `Envie de novo: ${row.issue ?? 'confira o arquivo'}`, tone: 'redo' }
+  if (row.key === CPF_DOCUMENT)
+    return row.required
+      ? { label: 'Falta enviar. Se o RG ou a CNH mostram o número do CPF, não precisa.', tone: 'todo' }
+      : { label: 'Não precisa: o número já está no RG ou na CNH.', tone: 'optional' }
   return row.required ? { label: 'Falta enviar', tone: 'todo' } : { label: 'Opcional', tone: 'optional' }
 }
 
@@ -69,6 +74,11 @@ const styles = `
   .pick { position: relative; display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 64px; padding: 12px 16px; border-radius: var(--brand-radius-small); background: var(--brand-line-soft); box-shadow: inset 0 3px 0 rgb(0 0 0 / 0.06), inset 0 0 0 1.5px var(--brand-line); font-weight: 700; cursor: pointer; text-align: center; }
   .pick input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
   .pick:focus-within { outline: 3px solid var(--brand-ink); outline-offset: 2px; }
+  .number { font-weight: 700; margin-bottom: -6px; }
+  .field-error { margin: 0; font-size: 14px; color: var(--st-risk); font-weight: 600; }
+  .cpf input[aria-invalid="true"] { box-shadow: inset 0 0 0 2px var(--st-risk); }
+  .cpf input { font: inherit; font-weight: 400; min-height: 48px; padding: 0 14px; border-radius: var(--brand-radius-small); border: 0; background: var(--brand-surface); color: var(--brand-ink); box-shadow: inset 0 0 0 1.5px var(--brand-line); }
+  .cpf input:focus-visible { outline: 3px solid var(--brand-ink); outline-offset: 2px; }
   .pick.quiet { min-height: 48px; background: transparent; box-shadow: none; justify-content: flex-start; padding: 0; font-weight: 600; color: var(--brand-action-text); text-decoration: underline; text-underline-offset: 3px; }
   .doc.ok form, .doc.review form { margin: 4px 0 0 40px; gap: 4px; }
   .chosen { display: none; margin: 0; font-size: 14px; color: var(--brand-ink); }
@@ -77,6 +87,7 @@ const styles = `
   .send:focus-visible { outline: 3px solid var(--brand-ink); outline-offset: 3px; }
   @supports selector(:has(a)) {
     form .send { display: none; }
+    form.typed .send { display: inline-flex; align-items: center; }
     form:has(input:valid) .send { display: inline-flex; align-items: center; }
     form:has(input:valid) .chosen { display: block; }
     form:has(input:valid) .pick:not(.quiet) { background: var(--brand-surface); }
@@ -145,23 +156,72 @@ function documentCard(row: DocumentRow, link: string, open: boolean): string {
   </li>`
 }
 
+export const cpfScript = `document.querySelectorAll('form.cpf').forEach(function (form) {
+  var input = form.querySelector('input'), error = form.querySelector('.field-error')
+  function digits(v) { return v.replace(/\\D/g, '').slice(0, 11) }
+  function mask(v) { var x = digits(v), out = ''; for (var k = 0; k < x.length; k++) { if (k === 3 || k === 6) out += '.'; if (k === 9) out += '-'; out += x[k] } return out }
+  function valid(x) { if (x.length !== 11 || /^(\\d)\\1{10}$/.test(x)) return false; for (var t = 9; t < 11; t++) { var sum = 0; for (var k = 0; k < t; k++) sum += Number(x[k]) * (t + 1 - k); var rest = (sum * 10) % 11; if (rest === 10) rest = 0; if (rest !== Number(x[t])) return false } return true }
+  input.addEventListener('input', function () { input.value = mask(input.value); error.hidden = true; input.removeAttribute('aria-invalid') })
+  form.addEventListener('submit', function (event) { if (!valid(digits(input.value))) { event.preventDefault(); error.hidden = false; input.setAttribute('aria-invalid', 'true'); input.focus() } })
+})`
+
+export const cpfScriptHash = `sha256-${createHash('sha256').update(cpfScript).digest('base64')}`
+
+const cpfError = 'Confira o número: ele não parece um CPF válido.'
+
+function cpfCard(
+  state: { tail: string | null } | 'missing',
+  link: string,
+  open: boolean,
+  invalid: boolean,
+): string {
+  if (state !== 'missing') {
+    const masked = state.tail ? `•••.•••.•••-${state.tail} · enviado` : 'Enviado'
+    return `<li class="doc ok">
+    <div class="head">${mark.ok}<div><h2>Número do CPF</h2><p class="state">${escapeHtml(masked)}</p></div></div>
+  </li>`
+  }
+  const form = open
+    ? `<form class="typed cpf" method="post" action="/public/admission/${escapeHtml(link)}/cpf" novalidate>
+        <label class="number" for="cpf-number">CPF</label>
+        <input id="cpf-number" name="cpf" type="text" inputmode="numeric" autocomplete="off" maxlength="14" placeholder="000.000.000-00" aria-describedby="cpf-error"${invalid ? ' aria-invalid="true"' : ''}>
+        <p class="field-error" id="cpf-error" aria-live="polite"${invalid ? '' : ' hidden'}>${cpfError}</p>
+        <button class="send" type="submit">Enviar número do CPF</button>
+      </form>`
+    : ''
+  return `<li class="doc todo">
+    <div class="head">${mark.todo}<div><h2>Número do CPF</h2><p class="state">Falta informar</p></div></div>
+    ${form}
+  </li>`
+}
+
 export function renderLinkPage(
   page: LinkPage,
   options: { link: string; sent: string | null; error: string | null; timeZone: string; theme: OrgTheme },
 ): string {
   const { theme } = options
-  const total = page.documents.length
-  const done = page.documents.filter(isSent).length
+  const numberCount = page.cpfNumber ? 1 : 0
+  const total = page.documents.length + numberCount
+  const numberReceived = page.cpfNumber !== null && page.cpfNumber !== 'missing'
+  const done = page.documents.filter(isSent).length + (numberReceived ? 1 : 0)
   const required = page.documents.filter((row) => row.required)
-  const allRequiredSent = required.every(isSent) && !page.documents.some((row) => row.status === 'refused')
+  const allRequiredSent =
+    page.cpfNumber !== 'missing' &&
+    required.every(isSent) &&
+    !page.documents.some((row) => row.status === 'refused')
   const sentRow = options.sent ? page.documents.find((row) => row.key === options.sent) : undefined
-  const flash = options.error
-    ? `<p class="flash warn" role="alert"><span class="badge redo">${icons.alert}</span><span>${escapeHtml(errors[options.error] ?? errors.file)}</span></p>`
-    : sentRow
-      ? sentRow.status === 'refused'
-        ? `<p class="flash warn" role="status"><span class="badge redo">${icons.alert}</span><span>${escapeHtml(`${sentRow.name}: ${sentRow.issue ?? 'envie de novo'}`)}</span></p>`
-        : `<p class="flash" role="status"><span class="badge ok">${icons.check}</span><span>${escapeHtml(`${sentRow.name}: recebemos. Obrigado!`)}</span></p>`
-      : ''
+  const numberSent = options.sent === CPF_NUMBER && numberReceived
+  const cpfInvalid = options.error === 'cpf'
+  const flash =
+    options.error && !cpfInvalid
+      ? `<p class="flash warn" role="alert"><span class="badge redo">${icons.alert}</span><span>${escapeHtml(errors[options.error] ?? errors.file)}</span></p>`
+      : numberSent
+        ? `<p class="flash" role="status"><span class="badge ok">${icons.check}</span><span>Número do CPF: recebemos. Obrigado!</span></p>`
+        : sentRow
+          ? sentRow.status === 'refused'
+            ? `<p class="flash warn" role="status"><span class="badge redo">${icons.alert}</span><span>${escapeHtml(`${sentRow.name}: ${sentRow.issue ?? 'envie de novo'}`)}</span></p>`
+            : `<p class="flash" role="status"><span class="badge ok">${icons.check}</span><span>${escapeHtml(`${sentRow.name}: recebemos. Obrigado!`)}</span></p>`
+          : ''
   const due = page.dueDate ? ` até ${escapeHtml(dayLabel(page.dueDate, options.timeZone))}` : ''
   const name = escapeHtml(page.firstName)
   const percent = total === 0 ? 0 : Math.round((done / total) * 100)
@@ -183,9 +243,11 @@ export function renderLinkPage(
   ${flash}
   ${doneBlock}
   <ul>
+  ${page.cpfNumber ? cpfCard(page.cpfNumber, options.link, page.open, cpfInvalid) : ''}
   ${page.documents.map((row) => documentCard(row, options.link, page.open)).join('\n')}
   </ul>
-  <p class="help">Alguma dúvida? Responda a mensagem em que este link chegou e o time de Gente ajuda você.</p>`
+  <p class="help">Alguma dúvida? Responda a mensagem em que este link chegou e o time de Gente ajuda você.</p>
+  ${page.cpfNumber === 'missing' && page.open ? `<script>${cpfScript}</script>` : ''}`
   return frame(`Documentos da sua admissão: ${theme.name}`, body, theme)
 }
 

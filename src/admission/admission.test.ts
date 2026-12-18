@@ -18,6 +18,7 @@ import { ReadAudit } from '../security/audit.js'
 import { createTestVault } from '../security/testing.js'
 import { createApp } from '../server/app.js'
 import { type AdmissionModule, createAdmissionModule } from './index.js'
+import { cpfScript, cpfScriptHash } from './page.js'
 import type { DirectHire } from './service.js'
 import type { Envelope, EnvelopeState, NewEnvelope, Signatree } from './signatree.js'
 
@@ -403,10 +404,31 @@ describe.skipIf(!testDatabaseUrl)('admission agent', () => {
     expect(first?.subject).toBe('Documentos da sua admissão')
     expect(first?.body).toContain('Oi, Rafa!')
     expect(first?.body).toContain('- Número do PIS (se tiver)')
+    expect(first?.body).toContain('- Número do CPF')
+    expect(first?.body).toContain('- CPF (só se o RG ou a CNH não mostram o número)')
     const link = /\/public\/admission\/(\S+)/.exec(first?.body ?? '')?.[1] as string
     const page = await app.request(`/public/admission/${link}`)
     expect(page.status).toBe(200)
-    expect(await page.text()).toContain('0 de 7 enviados')
+    const html = await page.text()
+    expect(page.headers.get('content-security-policy')).toContain(`script-src '${cpfScriptHash}'`)
+    expect(html).toContain(`<script>${cpfScript}</script>`)
+    expect(html).toContain('0 de 8 enviados')
+    expect(html).toContain('Número do CPF')
+    expect(html).toContain('Se o RG ou a CNH mostram o número do CPF, não precisa.')
+    const typeCpf = (value: string) => {
+      const form = new FormData()
+      form.set('cpf', value)
+      return app.request(`/public/admission/${link}/cpf`, { method: 'POST', body: form })
+    }
+    expect((await typeCpf('111.111.111-11')).headers.get('location')).toContain('error=cpf')
+    expect((await typeCpf('529.982.247-25')).headers.get('location')).toContain('sent=cpf_number')
+    expect(await core.readField(asPeopleTeam, personId, 'cpf', 'test')).toBe('52998224725')
+    const typed = await app.request(`/public/admission/${link}`)
+    const typedHtml = await typed.text()
+    expect(typedHtml).toContain('1 de 8 enviados')
+    expect(typedHtml).toContain('•••.•••.•••-25 · enviado')
+    expect(typedHtml).not.toContain('name="cpf"')
+    expect(typedHtml).not.toContain('52998224725')
     const tampered = `${link.slice(0, -1)}${link.endsWith('x') ? 'y' : 'x'}`
     expect((await app.request(`/public/admission/${tampered}`)).status).toBe(404)
 
@@ -415,6 +437,9 @@ describe.skipIf(!testDatabaseUrl)('admission agent', () => {
     const idSent = await upload(link, 'id_document', png)
     expect(idSent.status).toBe(303)
     expect(idSent.headers.get('location')).toContain('sent=id_document')
+    expect(await (await app.request(`/public/admission/${link}`)).text()).toContain(
+      'Não precisa: o número já está no RG ou na CNH.',
+    )
     expect(await core.readField(asPeopleTeam, personId, 'cpf', 'test')).toBe('52998224725')
     expect(await core.readField(asPeopleTeam, personId, 'national_id', 'test')).toBe('123456789')
     const expired = await upload(link, 'address_proof', pdf)
@@ -437,6 +462,7 @@ describe.skipIf(!testDatabaseUrl)('admission agent', () => {
     expect(steps.documents).toMatchObject({ status: 'awaiting_approval' })
     expect(steps.documents?.note).toBe('5 de 7 documentos.')
     expect((await upload(link, 'pis', png)).headers.get('location')).toContain('error=locked')
+    expect((await typeCpf('529.982.247-25')).headers.get('location')).toContain('error=locked')
 
     const listed = await call(people.peopleTeam, 'GET', `/api/admission/${id}/documents`)
     expect(
