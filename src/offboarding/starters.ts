@@ -67,11 +67,19 @@ export const offboardingStarter: FlowDefinition = {
     step({
       key: 'benefits',
       name: 'Pedido ao DP do fim dos benefícios',
-      detail:
-        'cancelar Woba e Gympass e tirar a pessoa e os dependentes do app da Árvore, ou mover para a turma ex galhos',
+      detail: 'cancelar Woba e Gympass e tirar a pessoa e os dependentes do app da Árvore',
       day: -3,
       action: 'request_benefits_end',
       prepares: 'O pedido ao DP no Slack, e o lembrete três dias depois da saída',
+      approval: 'people_team',
+    }),
+    step({
+      key: 'leitura_exit',
+      name: 'Turma Ex Galhos e e-mail pessoal na Leitura',
+      detail: 'Só para quem continua com acesso à Árvore depois da saída',
+      day: -1,
+      action: 'prepare_leitura_offboarding',
+      prepares: 'O que muda na plataforma da Árvore, com o e-mail atual e o link da tela do backoffice',
       approval: 'people_team',
     }),
     step({

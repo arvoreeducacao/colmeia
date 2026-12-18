@@ -181,6 +181,8 @@ export const messages = {
     hide: 'Esconder mensagem',
     personMessage: 'Mensagem para a pessoa',
     leaderMessage: 'Mensagem para a liderança',
+    personEmail: 'E-mail para a pessoa',
+    payHint: 'O valor sai do cadastro na hora do envio e não fica guardado no texto.',
     missing: 'Troque o trecho entre colchetes antes de aprovar.',
     completeTemplate: 'Completar o modelo',
   },

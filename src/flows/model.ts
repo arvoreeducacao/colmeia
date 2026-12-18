@@ -67,7 +67,7 @@ export const flowDefinitionSchema = z
     anchor: flowAnchorSchema,
     planApprover: flowApproverSchema.nullable(),
     board: z.string().trim().min(1).max(60).nullable(),
-    documents: z.array(flowDocumentSchema).max(20),
+    documents: z.array(flowDocumentSchema).max(40),
     steps: z.array(flowStepSchema).min(1).max(40),
   })
   .superRefine((definition, ctx) => {
@@ -238,6 +238,9 @@ export const parallelActions: ReadonlySet<string> = new Set([
   'prepare_health_plan',
   'prepare_accountant_package',
   'send_journey_message',
+  'draft_email',
+  'nudge_leader',
+  'prepare_leitura_offboarding',
   'send_checkin',
   'read_checkin',
 ])

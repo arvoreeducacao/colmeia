@@ -13,17 +13,32 @@ import {
 } from '../flows/engine.js'
 import type { FlowRequest, FlowStep } from '../flows/model.js'
 import { isPeopleTeam } from '../flows/policy.js'
+import { salaryText } from '../promotion/model.js'
+import type { RecruitingHires } from '../recruiting/hires.js'
 import type { SlackDirect } from '../slack/web-api.js'
+import { emailSubject } from './email-starter.js'
 import {
   checkinQuestions,
   JOURNEY_CHECKIN,
+  JOURNEY_EMAIL,
   JOURNEY_HANDOVER,
+  JOURNEY_LEADER,
   JOURNEY_MESSAGE,
   JOURNEY_REVIEW,
   PLACEHOLDER,
 } from './journey-starter.js'
+import { applicationOf } from './model.js'
 
-export { checkinQuestions, JOURNEY_CHECKIN, JOURNEY_HANDOVER, JOURNEY_MESSAGE, JOURNEY_REVIEW, PLACEHOLDER }
+export {
+  checkinQuestions,
+  JOURNEY_CHECKIN,
+  JOURNEY_EMAIL,
+  JOURNEY_HANDOVER,
+  JOURNEY_LEADER,
+  JOURNEY_MESSAGE,
+  JOURNEY_REVIEW,
+  PLACEHOLDER,
+}
 
 const AGENT = 'onboarding_journey'
 const DAY = 24 * 60 * 60 * 1000
@@ -71,7 +86,8 @@ export type JourneyOutput = z.infer<typeof journeyOutputSchema>
 
 export type JourneyDeps = {
   engine: Pick<FlowEngine, 'stepsOf' | 'patchStep' | 'wake' | 'openOfPerson' | 'requestOf' | 'approveStep'>
-  core: Pick<CoreStore, 'getPerson'>
+  core: Pick<CoreStore, 'getPerson' | 'readField'>
+  hires?: Pick<RecruitingHires, 'message'>
   gateway?: ModelGateway
   actions?: AgentActionLog
   baseUrl: string
@@ -100,7 +116,37 @@ function unfinished(text: string): void {
 
 const approvalTextSchema = z.object({ text: z.string().trim().min(1).max(4000).nullable().default(null) })
 
-const journeyActions: readonly string[] = [JOURNEY_MESSAGE, JOURNEY_CHECKIN, JOURNEY_REVIEW]
+const journeyActions: readonly string[] = [
+  JOURNEY_MESSAGE,
+  JOURNEY_CHECKIN,
+  JOURNEY_REVIEW,
+  JOURNEY_EMAIL,
+  JOURNEY_LEADER,
+]
+
+const PAY = '{remuneracao}'
+const PAY_PURPOSE = 'admission_proposal_email'
+
+export type Company = 'Leitura' | 'Escrita'
+
+export const companyFacts: Record<Company, { name: string; taxId: string; payday: string }> = {
+  Leitura: {
+    name: 'Árvore',
+    taxId: '19.004.863/0001-65',
+    payday: 'o salário cai no último dia útil do mês',
+  },
+  Escrita: {
+    name: 'SuperAutor',
+    taxId: '32.754.842/0001-25',
+    payday: 'o salário cai no dia 5 de cada mês',
+  },
+}
+
+export const companyOf = (workEmail: string | null | undefined): Company =>
+  workEmail?.toLowerCase().endsWith('@superautor.com.br') ? 'Escrita' : 'Leitura'
+
+const shortDay = (date: string | null) =>
+  date ? `${date.slice(8, 10)}/${date.slice(5, 7)}/${date.slice(0, 4)}` : '[cole aqui a data de início]'
 
 const firstName = (name: string) => name.trim().split(/\s+/)[0] ?? name
 
@@ -112,12 +158,29 @@ const normalize = (value: string) =>
     .replace(/\s+/g, ' ')
     .trim()
 
-export function fillTemplate(body: string, values: { name: string; leader: string | null }): string {
+export type TemplateValues = {
+  name: string
+  leader: string | null
+  company?: Company
+  workEmail?: string | null
+  startDate?: string | null
+}
+
+export function fillTemplate(body: string, values: TemplateValues): string {
+  const company = companyFacts[values.company ?? 'Leitura']
   return body
     .replaceAll('{nome}', values.name)
     .replaceAll('{lideranca}', values.leader ?? 'sua liderança')
+    .replaceAll('{empresa}', company.name)
+    .replaceAll('{cnpj}', company.taxId)
+    .replaceAll('{dia_pagamento}', company.payday)
+    .replaceAll('{email_trabalho}', values.workEmail ?? '[cole aqui o e-mail de trabalho]')
+    .replaceAll('{data_inicio}', shortDay(values.startDate ?? null))
     .trim()
 }
+
+export const withPay = (text: string, salary: string | null): string =>
+  text.includes(PAY) ? text.replaceAll(PAY, salary ? salaryText(salary) : '[valor a confirmar]') : text
 
 export function ruleReading(answers: z.infer<typeof answersSchema>): CheckinReading {
   const low = Object.entries(answers.values).filter(([, value]) => value <= CONCERN_AT_OR_BELOW)
@@ -172,9 +235,13 @@ export class JourneyService {
     }
   }
 
-  private documentFor(ctx: ActionContext) {
+  private documentFor(ctx: ActionContext, company?: Company) {
     const name = normalize(ctx.step.definition.name)
-    return ctx.definition.documents.find((document) => normalize(document.title) === name)
+    const variant = company ? normalize(`${ctx.step.definition.name} (${company})`) : null
+    return (
+      (variant && ctx.definition.documents.find((document) => normalize(document.title) === variant)) ||
+      ctx.definition.documents.find((document) => normalize(document.title) === name)
+    )
   }
 
   checkinUrl(): string {
@@ -197,19 +264,26 @@ export class JourneyService {
 
   private async messageRun(ctx: ActionContext): Promise<ActionResult> {
     const previous = parseOutput(ctx.step.output)
-    if (previous?.sentAt) return { status: 'done', note: 'Mandada no Slack.', output: previous }
-    const { name, leader } = await this.names(ctx.request)
+    if (previous?.sentAt) return { status: 'done', note: this.sentNote(ctx), output: previous }
+    const { name, leader, person } = await this.names(ctx.request)
     if (!name)
       return {
         status: 'waiting',
         note: 'Espera o cadastro da pessoa.',
         wakeAt: new Date(ctx.now.getTime() + DAY),
       }
-    const document = this.documentFor(ctx)
+    const company = companyOf(person?.workEmail)
+    const document = this.documentFor(ctx, company)
     if (!document) {
       return { status: 'skipped', note: 'O modelo não tem o texto desta mensagem.' }
     }
-    const draft = fillTemplate(document.body, { name, leader })
+    const draft = fillTemplate(document.body, {
+      name,
+      leader,
+      company,
+      workEmail: person?.workEmail ?? null,
+      startDate: ctx.request.anchorDate,
+    })
     if (PLACEHOLDER.test(document.body)) {
       if (ctx.step.approval) {
         return {
@@ -225,9 +299,97 @@ export class JourneyService {
       }
     }
     if (ctx.step.approval) {
-      return { status: 'done', note: 'Mensagem pronta para Gente aprovar.', output: { draft, sentAt: null } }
+      return { status: 'done', note: this.readyNote(ctx), output: { draft, sentAt: null } }
+    }
+    if (ctx.step.definition.action !== JOURNEY_MESSAGE) {
+      return {
+        status: 'waiting',
+        note: 'Esta etapa manda mensagem para fora e precisa da aprovação de Gente no modelo.',
+      }
     }
     return this.sendMessage(ctx, draft)
+  }
+
+  private sentNote(ctx: ActionContext): string {
+    const action = ctx.step.definition.action
+    if (action === JOURNEY_EMAIL) return 'Mandado por e-mail.'
+    if (action === JOURNEY_LEADER) return 'Liderança avisada no Slack.'
+    return 'Mandada no Slack.'
+  }
+
+  private readyNote(ctx: ActionContext): string {
+    const action = ctx.step.definition.action
+    const approver = ctx.step.approval === 'payroll' ? 'o DP' : 'Gente'
+    if (action === JOURNEY_EMAIL) return `E-mail pronto para ${approver} aprovar.`
+    if (action === JOURNEY_LEADER) return `Lembrete à liderança pronto para ${approver} aprovar.`
+    return 'Mensagem pronta para Gente aprovar.'
+  }
+
+  private async emailApproved(ctx: ActionContext): Promise<Partial<ActionResult> | undefined> {
+    const previous = parseOutput(ctx.step.output)
+    if (!previous?.draft) return undefined
+    if (previous.sentAt) return { note: 'Aprovado e mandado por e-mail.', output: previous }
+    unfinished(previous.draft)
+    if (!previous.draft.includes(PAY) && (await this.deliver(ctx.request, ctx.step, previous.draft))) {
+      return {
+        note: 'Aprovado e mandado por e-mail.',
+        output: { ...previous, sentAt: ctx.now.toISOString() },
+      }
+    }
+    return this.manual(
+      previous.draft,
+      previous.draft.includes(PAY)
+        ? 'Não há canal com a pessoa. O valor da proposta está no cadastro, com acesso de remuneração.'
+        : 'Não há canal com a pessoa.',
+    )
+  }
+
+  private async leaderApproved(ctx: ActionContext): Promise<Partial<ActionResult> | undefined> {
+    const previous = parseOutput(ctx.step.output)
+    if (!previous?.draft) return undefined
+    unfinished(previous.draft)
+    const { leaderId } = await this.names(ctx.request)
+    const sent = await this.dm(leaderId, previous.draft)
+    if (!sent) return this.manual(previous.draft, 'O Slack não achou a liderança.')
+    return {
+      note: 'Aprovado; liderança avisada no Slack.',
+      output: { ...previous, sentAt: ctx.now.toISOString() },
+    }
+  }
+
+  private async sendWithPay(
+    viewer: Viewer,
+    request: FlowRequest,
+    step: FlowStep,
+    text: string,
+  ): Promise<boolean> {
+    if (!request.personId || !applicationOf(request.subjectRef) || !this.deps.hires) return false
+    let salary: string | null
+    try {
+      salary = await this.deps.core.readField(viewer, request.personId, 'salary', PAY_PURPOSE)
+    } catch {
+      return false
+    }
+    return this.deliver(request, step, text, salary)
+  }
+
+  private async deliver(
+    request: FlowRequest,
+    step: FlowStep,
+    text: string,
+    salary: string | null = null,
+  ): Promise<boolean> {
+    const applicationId = applicationOf(request.subjectRef)
+    if (!applicationId || !this.deps.hires) return false
+    try {
+      await this.deps.hires.message(applicationId, {
+        subject: emailSubject(step.definition.name),
+        body: withPay(text, salary),
+      })
+      return true
+    } catch {
+      return false
+    }
   }
 
   private async messageApproved(ctx: ActionContext): Promise<Partial<ActionResult> | undefined> {
@@ -443,6 +605,18 @@ export class JourneyService {
         approved: (ctx) => this.reviewApproved(ctx),
       },
       { key: JOURNEY_HANDOVER, name: 'Passar para a Experiência', run: (ctx) => this.handoverRun(ctx) },
+      {
+        key: JOURNEY_EMAIL,
+        name: 'Escrever o e-mail da admissão',
+        run: (ctx) => this.messageRun(ctx),
+        approved: (ctx) => this.emailApproved(ctx),
+      },
+      {
+        key: JOURNEY_LEADER,
+        name: 'Lembrar a liderança',
+        run: (ctx) => this.messageRun(ctx),
+        approved: (ctx) => this.leaderApproved(ctx),
+      },
     ]
   }
 
@@ -485,14 +659,15 @@ export class JourneyService {
   async approve(viewer: Viewer, requestId: string, key: string, body: unknown): Promise<void> {
     const parsed = approvalTextSchema.safeParse(body ?? {})
     if (!parsed.success) throw new JourneyError('invalid_input', 'the message is empty or too long')
-    if (!isPeopleTeam(viewer))
-      throw new JourneyError('forbidden', 'only the people team approves the journey')
     const request = await this.deps.engine.requestOf(requestId)
     if (request?.kind !== 'admission') throw new JourneyError('not_found', 'request not found')
     const step = (await this.deps.engine.stepsOf(requestId)).find((candidate) => candidate.key === key)
-    if (!step || !journeyActions.includes(step.definition.action)) {
+    if (!step || !journeyActions.includes(step.definition.action ?? '')) {
       throw new JourneyError('not_found', 'step not found')
     }
+    const payrollStep = step.approval === 'payroll' && viewer.roles.includes('payroll')
+    if (!isPeopleTeam(viewer) && !payrollStep)
+      throw new JourneyError('forbidden', 'only the people team approves the journey')
     if (step.status !== 'awaiting_approval')
       throw new JourneyError('invalid_state', 'the step is not waiting')
     const text = parsed.data.text
@@ -508,6 +683,22 @@ export class JourneyService {
         if (current.status !== 'awaiting_approval' || !output) return undefined
         return { output: { ...output, draft, needsText: false } }
       })
+    }
+    if (step.definition.action === JOURNEY_EMAIL) {
+      const current = (await this.deps.engine.stepsOf(requestId)).find((candidate) => candidate.key === key)
+      const draft = parseOutput(current?.output)?.draft
+      if (
+        draft?.includes(PAY) &&
+        !PLACEHOLDER.test(draft) &&
+        (await this.sendWithPay(viewer, request, step, draft))
+      ) {
+        const sentAt = new Date().toISOString()
+        await this.deps.engine.patchStep(requestId, key, (latest) => {
+          const output = parseOutput(latest.output)
+          if (latest.status !== 'awaiting_approval' || !output) return undefined
+          return { output: { ...output, sentAt } }
+        })
+      }
     }
     await this.deps.engine.approveStep(viewer, requestId, key)
   }

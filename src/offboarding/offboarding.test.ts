@@ -268,12 +268,16 @@ describe.skipIf(!testDatabaseUrl)('offboarding flow', () => {
         attendeePersonIds: [people.peopleTeam, people.analyst],
       }),
     ])
-    for (const key of ['revoke', 'benefits']) expect(steps[key]?.status).toBe('awaiting_approval')
+    for (const key of ['revoke', 'benefits', 'leitura_exit'])
+      expect(steps[key]?.status).toBe('awaiting_approval')
+    expect(steps.leitura_exit?.note).toContain('backoffice da Leitura')
+    expect(JSON.stringify(steps.leitura_exit?.output)).toContain('Ex Galhos')
     expect(board.cards).toHaveLength(0)
     expect(payrollDms).toHaveLength(0)
     const payrollViewer = viewer(people.peopleTeam, 'people_team')
     await flows.engine.approveStep(payrollViewer, id, 'revoke')
     await flows.engine.approveStep(payrollViewer, id, 'benefits')
+    await flows.engine.approveStep(payrollViewer, id, 'leitura_exit')
     expect(board.cards.map((card) => [card.board, card.title])).toEqual([
       ['it', 'Fim dos acessos de Lara, último dia 29/1'],
     ])

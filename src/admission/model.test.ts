@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Position } from '../core/types.js'
+import { flowDefinitionSchema } from '../flows/model.js'
 import {
   linkExpired,
   linkMatches,
@@ -144,31 +145,55 @@ describe('admission starters and time', () => {
   it('are valid flow definitions with known actions', () => {
     expect(admissionStarters.map((starter) => starter.name)).toEqual(['CLT', 'PJ e estágio'])
     const clt = admissionStarters[0]?.definition
-    expect(clt?.steps.map((step) => step.action)).toEqual([
+    expect(clt?.steps.slice(0, 20).map((step) => step.action)).toEqual([
       'draft_record',
+      'draft_email',
       null,
       'request_accounts',
       'request_equipment',
+      'draft_email',
       'schedule_meetings',
       'follow_medical_exam',
+      'draft_email',
       'request_documents',
+      'draft_email',
       'prepare_health_plan',
       'prepare_accountant_package',
       'draft_signature',
       'brief_leader',
       'send_welcome',
       'prepare_access',
+      'draft_email',
       'complete_admission',
       'request_kit',
-      'send_journey_message',
-      'send_journey_message',
-      'send_journey_message',
-      'send_checkin',
-      'read_checkin',
-      'send_checkin',
-      'read_checkin',
-      'hand_to_probation',
     ])
+    for (const starter of admissionStarters) {
+      expect(flowDefinitionSchema.safeParse(starter.definition).success).toBe(true)
+      const journey = starter.definition.steps.slice(
+        starter.definition.steps.findIndex((step) => step.action === 'request_kit') + 1,
+      )
+      expect(journey.at(-1)?.action).toBe('hand_to_probation')
+      const days = journey.slice(0, -1).map((step) => step.day)
+      expect(days).toEqual([...days].sort((a, b) => a - b))
+      const titles = starter.definition.documents.map((document) => document.title)
+      for (const step of starter.definition.steps) {
+        if (
+          step.action !== 'draft_email' &&
+          step.action !== 'nudge_leader' &&
+          step.action !== 'send_journey_message'
+        )
+          continue
+        expect(titles.some((title) => title === step.name || title.startsWith(`${step.name} (`))).toBe(true)
+      }
+      expect(starter.definition.documents.some((document) => /primeiro dia/i.test(document.title))).toBe(
+        false,
+      )
+      expect(starter.definition.documents.every((document) => !/senha:/i.test(document.body))).toBe(true)
+    }
+    const pj = admissionStarters[1]?.definition
+    expect(
+      pj?.steps.some((step) => step.key === 'medical_exam_email' || step.key === 'bank_account_email'),
+    ).toBe(false)
     expect(
       clt?.steps.find((step) => step.key === 'documents')?.collects.find((d) => d.tier === 'health')?.key,
     ).toBe('medical_exam')

@@ -107,7 +107,7 @@ describe('admission screen', () => {
     const start = data.view.request.anchorDate as string
     const html = render(data, '2026-01-05')
     expect(html).toContain('Aurora chega em')
-    expect(html).toContain('<b>3 de 23</b>')
+    expect(html).toContain('<b>4 de 40</b>')
     expect(html).toContain('Analista de Dados · time Dados · com Ícaro Nogueira')
     expect(arrivalTitle('Aurora', start, start)).toBe('Aurora chega hoje')
     expect(arrivalTitle('Aurora', null, start)).toBe('Aurora ainda sem data de início')
@@ -116,7 +116,7 @@ describe('admission screen', () => {
   it('groups the steps by phase and shows the note of each step', () => {
     const data = dataOf(exampleRequestIds.arriving)
     expect(phases(data.view.steps).map((group) => group.phase)).toEqual(['before', 'first_day', 'after'])
-    expect(progress(data.view.steps)).toEqual({ done: 3, total: 23 })
+    expect(progress(data.view.steps)).toEqual({ done: 4, total: 40 })
     const html = render(data, '2026-01-05')
     expect(html).toContain('Antes do primeiro dia')
     expect(html).toContain('Documentos, 6 de 7; falta Comprovante de endereço dos últimos 3 meses')

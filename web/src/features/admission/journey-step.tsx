@@ -8,7 +8,15 @@ import { messages } from './messages.js'
 
 const text = messages.journeyStep
 
-export const journeyActions: readonly string[] = ['send_journey_message', 'send_checkin', 'read_checkin']
+export const journeyActions: readonly string[] = [
+  'send_journey_message',
+  'send_checkin',
+  'read_checkin',
+  'draft_email',
+  'nudge_leader',
+]
+
+const leaderActions: readonly string[] = ['read_checkin', 'nudge_leader']
 
 const placeholder = /\[cole aqui[^\]]*\]/i
 
@@ -75,7 +83,11 @@ export function JourneyApproval({
   const edited = value !== draft.draft
   const missing = unfinished(value)
   const empty = value.trim() === ''
-  const label = step.definition.action === 'read_checkin' ? text.leaderMessage : text.personMessage
+  const label = leaderActions.includes(step.definition.action)
+    ? text.leaderMessage
+    : step.definition.action === 'draft_email'
+      ? text.personEmail
+      : text.personMessage
   const approve = async () => {
     setBusy(true)
     setFailed(false)
@@ -99,6 +111,7 @@ export function JourneyApproval({
         {open ? text.hide : text.show}
       </button>
       {open ? <Editor label={label} value={value} edited={edited} onChange={setValue} /> : null}
+      {open && value.includes('{remuneracao}') ? <p className="ad-hint">{text.payHint}</p> : null}
       {open && missing ? (
         <p className="ad-hint">
           <Warning aria-hidden="true" weight="bold" />

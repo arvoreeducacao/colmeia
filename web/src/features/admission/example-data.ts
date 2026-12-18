@@ -192,6 +192,26 @@ export function admissionViewExample(requestId: string): RequestView {
         note: '4 reuniões marcadas. Café com a liderança passou para 11:30 porque Ícaro tinha outra reunião.',
         output: { meetings: meetings(anchor) },
       },
+      proposal_email: { status: 'done', note: 'Aprovado e mandado por e-mail.' },
+      equipment_email: {
+        status: 'awaiting_approval',
+        note: 'E-mail pronto para Gente aprovar.',
+        output: {
+          draft:
+            'Oi, Aurora! O seu computador já está a caminho do endereço que você informou no cadastro.\n\nCódigo de rastreio: [cole aqui o código de rastreio]\nPrevisão de chegada: [cole aqui a data prevista]\n\nA senha do computador chega em separado, pelo time de TI.',
+          sentAt: null,
+          needsText: true,
+        },
+      },
+      medical_exam_email: {
+        status: 'awaiting_approval',
+        note: 'E-mail pronto para o DP aprovar.',
+        output: {
+          draft:
+            'Oi, Aurora! O próximo passo da sua admissão é o exame admissional. Você pode ir sem agendar:\n\nClínica Exemplo\nRua das Flores, 100, Centro\nDas 8h às 12h\n\nLeve um documento com foto. A clínica manda o resultado para dp@arvore.com.br e rh@superautor.com.br, e você não precisa mandar nada.\n\nQualquer dúvida, é só responder este e-mail.',
+          sentAt: null,
+        },
+      },
       documents: {
         status: 'waiting',
         note: 'Documentos, 6 de 7; falta Comprovante de endereço dos últimos 3 meses',
