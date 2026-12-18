@@ -64,6 +64,8 @@ describe.skipIf(!testDatabaseUrl)('performance reviews', () => {
   let core: CoreStore
   let app: ReturnType<typeof createApp>
   let reviews: ReviewsModule
+  let reviewsDeps: Parameters<typeof createReviewsModule>[0]
+  let vault: Awaited<ReturnType<typeof createTestVault>>
   let sessions: SessionStore
   let clock = new Date('2026-06-01T12:00:00Z')
   const gateway = createFakeGateway()
@@ -91,7 +93,7 @@ describe.skipIf(!testDatabaseUrl)('performance reviews', () => {
     const db = await openTestDatabase()
     pool = db.pool
     close = db.close
-    const vault = await createTestVault(pool)
+    vault = await createTestVault(pool)
     core = new CoreStore(pool, vault)
     sessions = new SessionStore(pool, () => clock.getTime())
     await core.upsertPerson(person(people.ceo, 'Ana', null))
@@ -112,7 +114,7 @@ describe.skipIf(!testDatabaseUrl)('performance reviews', () => {
       now: () => clock,
       timeZone: 'America/Sao_Paulo',
     })
-    reviews = createReviewsModule({
+    reviewsDeps = {
       pool,
       core,
       vault,
@@ -141,7 +143,8 @@ describe.skipIf(!testDatabaseUrl)('performance reviews', () => {
       baseUrl: config.baseUrl,
       now: () => clock,
       timeZone: 'America/Sao_Paulo',
-    })
+    }
+    reviews = createReviewsModule(reviewsDeps)
     app = createApp({ config, core, sessions, conversations, reviews })
     await conversations.seedStarter()
     await conversations.service.publish(viewerOf(people.peopleTeam, 'people_team'))
@@ -332,6 +335,59 @@ describe.skipIf(!testDatabaseUrl)('performance reviews', () => {
     ])
     expect(rows[0]?.draft).toMatch(/^enx1\./)
     expect(rows[0]?.content).toMatch(/^enx1\./)
+  })
+
+  it('sends an untouched draft that leveled a criterion without evidence back to the AI once', async () => {
+    const ref = (field: string) => ({
+      subject: { kind: 'person' as const, id: people.analyst },
+      field,
+      tier: 'development' as const,
+      scope: brunaReview,
+    })
+    const oldDraft = {
+      criteria: starterModel.criteria.map((criterion) => ({
+        key: criterion.key,
+        level: 'meets',
+        text: "Sem evidências, o nível fica em 'meets'.",
+        evidence: [],
+      })),
+      strongest: 'Não há evidências.',
+      toDevelop: 'Não há evidências.',
+    }
+    const oldContent = {
+      criteria: oldDraft.criteria.map(({ key, level, text }) => ({ key, level, text })),
+      strongest: oldDraft.strongest,
+      toDevelop: oldDraft.toDevelop,
+    }
+    const write = async (content: unknown) =>
+      pool.query(
+        "UPDATE performance_reviews SET status = 'to_sign', draft = $2, content = $3 WHERE id = $1",
+        [
+          brunaReview,
+          await vault.seal(ref('performance_review_draft'), JSON.stringify(oldDraft)),
+          await vault.seal(ref('performance_review_content'), JSON.stringify(content)),
+        ],
+      )
+    const review = () => call(people.manager, 'GET', `/api/reviews/performance/${brunaReview}`)
+
+    await write({ ...oldContent, toDevelop: 'Escrito pela liderança.' })
+    await createReviewsModule(reviewsDeps).performance.tick()
+    expect((await review()).body).toMatchObject({
+      status: 'to_sign',
+      content: { toDevelop: 'Escrito pela liderança.' },
+    })
+
+    await write(oldContent)
+    await createReviewsModule(reviewsDeps).performance.tick()
+    const redrafted = (await review()).body
+    expect(redrafted.status).toBe('to_sign')
+    expect(redrafted.content.criteria.map((criterion: { level: string | null }) => criterion.level)).toEqual([
+      'above',
+      null,
+      'above',
+      'meets',
+    ])
+    expect(sent.filter((message) => message.userId === 'U-marcos@example.com')).toHaveLength(1)
   })
 
   it('chases each leader before the deadline and after it, and shows the people team who is late', async () => {

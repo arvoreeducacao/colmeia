@@ -81,6 +81,15 @@ const shortError = (error: unknown) => (error instanceof Error ? error.message :
 const brief = (person: Person | undefined) =>
   person ? { id: person.id, name: person.name, preferredName: person.preferredName } : null
 
+const contentOf = (draft: Draft): ReviewContent => ({
+  criteria: draft.criteria.map(({ key, level, text }) => ({ key, level, text })),
+  strongest: draft.strongest,
+  toDevelop: draft.toDevelop,
+})
+
+const hasUnsupportedLevel = (draft: Draft) =>
+  draft.criteria.some((criterion) => criterion.level !== null && criterion.evidence.length === 0)
+
 const firstName = (person: Person) =>
   (person.preferredName ?? person.name).trim().split(/\s+/)[0] ?? person.name
 
@@ -88,6 +97,7 @@ export class PerformanceService {
   private readonly now: () => Date
   private readonly timeZone: string
   private ticking = false
+  private swept = false
   private ticker: NodeJS.Timeout | null = null
 
   constructor(private readonly deps: PerformanceDeps) {
@@ -705,6 +715,12 @@ export class PerformanceService {
     if (this.ticking) return
     this.ticking = true
     try {
+      if (!this.swept) {
+        this.swept = true
+        await this.requeueUnsupportedDrafts().catch((error: unknown) =>
+          console.error('performance redraft sweep failed', shortError(error)),
+        )
+      }
       for (const review of await this.deps.store.drafting(20)) {
         await this.draft(review).catch((error: unknown) =>
           console.error(`performance draft ${review.id} failed`, shortError(error)),
@@ -772,18 +788,61 @@ export class PerformanceService {
         return
       }
     }
-    const content: ReviewContent = draft
-      ? {
-          criteria: draft.criteria.map(({ key, level, text }) => ({ key, level, text })),
-          strongest: draft.strongest,
-          toDevelop: draft.toDevelop,
-        }
-      : emptyContent(cycle.model)
+    const content: ReviewContent = draft ? contentOf(draft) : emptyContent(cycle.model)
     await this.deps.store.saveDraft(
       review.id,
       draft ? await this.deps.vault.seal(this.ref(review, DRAFT_FIELD), JSON.stringify(draft)) : null,
       await this.deps.vault.seal(this.ref(review, CONTENT_FIELD), JSON.stringify(content)),
     )
+  }
+
+  private async requeueUnsupportedDrafts(): Promise<void> {
+    const cycles = (await this.deps.store.cycles()).filter((cycle) => cycle.status === 'open')
+    const reviews = await this.deps.store.reviewsOf(cycles.map((cycle) => cycle.id))
+    const leaderReader: Reader = { agent: AGENT, purpose: 'performance_review_draft' }
+    const selfReader: Reader = { agent: AGENT, purpose: 'performance_self_review_draft' }
+    for (const review of reviews) {
+      if (
+        review.status === 'to_sign' &&
+        review.content &&
+        (await this.untouchedUnsupported(
+          leaderReader,
+          review,
+          DRAFT_FIELD,
+          CONTENT_FIELD,
+          review.draft,
+          review.content,
+        ))
+      )
+        await this.deps.store.requeueDraft(review.id, review.content)
+      if (
+        review.selfStatus === 'to_sign' &&
+        review.selfContent &&
+        (await this.untouchedUnsupported(
+          selfReader,
+          review,
+          SELF_DRAFT_FIELD,
+          SELF_CONTENT_FIELD,
+          review.selfDraft,
+          review.selfContent,
+        ))
+      )
+        await this.deps.store.requeueSelfDraft(review.id, review.selfContent)
+    }
+  }
+
+  private async untouchedUnsupported(
+    reader: Reader,
+    review: ReviewRow,
+    draftField: string,
+    contentField: string,
+    sealedDraft: string | null,
+    sealedContent: string,
+  ): Promise<boolean> {
+    const draft = await this.openJson<Draft>(reader, review, draftField, sealedDraft)
+    if (!draft || !hasUnsupportedLevel(draft)) return false
+    const content = await this.openJson<ReviewContent>(reader, review, contentField, sealedContent)
+    return content !== null && JSON.stringify(content) === JSON.stringify(contentOf(draft))
   }
 
   private async notifyReviewers(): Promise<void> {
@@ -898,13 +957,7 @@ export class PerformanceService {
         return
       }
     }
-    const content: ReviewContent = draft
-      ? {
-          criteria: draft.criteria.map(({ key, level, text }) => ({ key, level, text })),
-          strongest: draft.strongest,
-          toDevelop: draft.toDevelop,
-        }
-      : emptyContent(cycle.model)
+    const content: ReviewContent = draft ? contentOf(draft) : emptyContent(cycle.model)
     await this.deps.store.saveSelfDraft(
       review.id,
       draft ? await this.deps.vault.seal(this.ref(review, SELF_DRAFT_FIELD), JSON.stringify(draft)) : null,
