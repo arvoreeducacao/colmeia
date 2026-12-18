@@ -33,8 +33,8 @@ describe('theme tokens', () => {
 
   it('derives a ten step scale and repeats the primary when there is no accent', () => {
     const { light } = themeTokens(theme({ accent: null }))
-    expect(light['--brand-500']).toBe('#45D0C1')
-    expect(light['--brand-accent']).toBe('#45D0C1')
+    expect(light['--brand-500']).toBe('#5CDDCF')
+    expect(light['--brand-accent']).toBe('#5CDDCF')
     expect(Object.keys(light).filter((name) => /^--brand-\d+$/.test(name))).toHaveLength(10)
   })
 

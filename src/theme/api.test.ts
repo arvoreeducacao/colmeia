@@ -96,7 +96,7 @@ describe.skipIf(!testDatabaseUrl)('the organisation theme', () => {
     )
     expect(await other.get()).toMatchObject({
       name: 'Empresa Par',
-      primary: '#334155',
+      primary: '#26326B',
       accent: null,
       neutral: 'cool',
     })
