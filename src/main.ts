@@ -157,6 +157,15 @@ const recruiting = createRecruitingModule({
     : null,
   whatsapp,
   mailbox,
+  admissionOf: async (applicationId) => {
+    const request = await flows.engine.findOpen('admission', `application:${applicationId}`)
+    if (!request) return null
+    const steps = await flows.engine.stepsOf(request.id)
+    return {
+      requestId: request.id,
+      steps: steps.map((step) => ({ key: step.key, name: step.definition.name, status: step.status })),
+    }
+  },
   sourcing: config.sessionSecret ? { baseUrl: config.baseUrl, secret: config.sessionSecret } : null,
   recorder: recorderConfig
     ? {

@@ -33,6 +33,13 @@ import {
 } from './types.js'
 import { type RecruitingViews, viewStatuses } from './views.js'
 
+export type ConversationAdmission = {
+  requestId: string
+  steps: { key: string; name: string; status: string }[]
+}
+
+export type AdmissionLookup = (applicationId: string) => Promise<ConversationAdmission | null>
+
 export type RecruitingApiDeps = {
   services: RecruitingServices
   store: RecruitingStore
@@ -41,6 +48,7 @@ export type RecruitingApiDeps = {
   setup: OpeningSetupService
   assessments: AssessmentsService
   inclusion: InclusionService
+  admissionOf?: AdmissionLookup
 }
 
 const errorStatus: Record<RecruitingError['code'], ContentfulStatusCode> = {
@@ -226,6 +234,7 @@ export function createRecruitingApi({
   setup,
   assessments,
   inclusion,
+  admissionOf,
 }: RecruitingApiDeps): Hono<AuthEnv> {
   const api = new Hono<AuthEnv>()
   api.use('*', bodyLimit({ maxSize: 256 * 1024 }))
@@ -492,6 +501,43 @@ export function createRecruitingApi({
     const { applicationIds } = feedbackSchema.parse(await c.req.json())
     const sent = await services.funnel.sendFeedback(viewerOf(c), c.req.param('id'), applicationIds)
     return c.json({ sent })
+  })
+
+  api.get('/conversations', async (c) => {
+    const viewer = viewerOf(c)
+    if (!isPeopleTeam(viewer)) return c.json({ error: 'forbidden' }, 403)
+    const rows = await store.conversationRows(viewerReader(viewer, 'conversations_inbox'))
+    const [names, admissions] = await Promise.all([
+      people(rows.flatMap((row) => [row.takenOverBy, row.last.sentBy])),
+      Promise.all(
+        rows.map((row) =>
+          row.status === 'hired' && admissionOf ? admissionOf(row.applicationId) : Promise.resolve(null),
+        ),
+      ),
+    ])
+    return c.json({
+      viewerId: viewer.personId,
+      conversations: rows.map((row, index) => ({
+        applicationId: row.applicationId,
+        openingId: row.openingId,
+        candidateName: row.candidateName,
+        openingTitle: row.openingTitle,
+        stage: row.stage,
+        status: row.status,
+        hold: row.takenOverBy
+          ? { by: names.get(row.takenOverBy) ?? { id: row.takenOverBy, name: '' }, at: row.takenOverAt }
+          : null,
+        last: {
+          body: row.last.body,
+          direction: row.last.direction,
+          channel: row.last.channel,
+          by: row.last.sentBy ? (names.get(row.last.sentBy) ?? null) : null,
+          at: row.last.at,
+        },
+        unanswered: row.unanswered,
+        admission: admissions[index] ?? null,
+      })),
+    })
   })
 
   api.get('/applications/:id', async (c) => c.json(await views.application(viewerOf(c), c.req.param('id'))))

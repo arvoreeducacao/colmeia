@@ -1,12 +1,13 @@
 import './recruiting.css'
 import { useCallback } from 'react'
 import type { Feature } from '../../app/feature.js'
-import { leadsSomeone } from '../../session/session.js'
+import { leadsSomeone, type Session } from '../../session/session.js'
 import { ApplicationPage } from './application-page.js'
 import { AssessmentsPage } from './assessments-page.js'
 import { ChallengesPage } from './challenges-page.js'
 import { CodingPage } from './coding-page.js'
 import { SettingsPage } from './guidance.js'
+import { InboxPage, useWaitingConversationsBadge } from './inbox-page.js'
 import { LiveRoomPage } from './live-room-page.js'
 import { mailboxHomeRedirect } from './mailbox.js'
 import { MyOpeningPage, MyOpeningsPage } from './my-openings-page.js'
@@ -22,6 +23,9 @@ import { SetupPage } from './setup-page.js'
 import { TalentPoolPage } from './talent-pool-page.js'
 import { useLoader } from './use-loader.js'
 import { WritingLibraryPage } from './writing-library-page.js'
+
+const canHoldConversations = (session: Session) =>
+  session.roles.includes('people_team') || session.roles.includes('admin')
 
 function useNewReadingsBadge(): number | undefined {
   const { client } = useRecruiting()
@@ -40,6 +44,7 @@ function useOpenOpeningsBadge(): number | undefined {
 export const feature: Feature = {
   id: 'recruiting',
   routes: [
+    { path: 'conversations', element: <InboxPage /> },
     { path: 'openings', element: <OpeningsPage /> },
     { path: 'openings/new', element: <OpeningRequestPage /> },
     { path: 'openings/settings', element: <SettingsPage /> },
@@ -68,6 +73,12 @@ export const feature: Feature = {
     { path: 'assessments/coding/prep', element: <PrepKitPage /> },
   ],
   nav: [
+    {
+      slot: 'conversations',
+      to: '/conversations',
+      visible: canHoldConversations,
+      useBadge: useWaitingConversationsBadge,
+    },
     { slot: 'openings', to: '/openings', useBadge: useOpenOpeningsBadge },
     { slot: 'assessments', to: '/assessments' },
     { slot: 'team_openings', to: '/me/openings', visible: leadsSomeone, useBadge: useNewReadingsBadge },

@@ -7,6 +7,10 @@ import { FlowStore } from '../flows/store.js'
 import type { FieldVault } from '../security/vault.js'
 import type { SlackChannelList } from '../slack/web-api.js'
 import { createPublicRecruitingApi, createRecruitingApi, createRecruitingHooks } from './api.js'
+
+export type { AdmissionLookup, ConversationAdmission } from './api.js'
+
+import type { AdmissionLookup } from './api.js'
 import { createApprovalDeliveryRoutes, createApprovalDeliveryStore } from './approval-delivery.js'
 import { AssessmentsService } from './assessments.js'
 import type { WhatsAppConfig } from './channels/whatsapp.js'
@@ -78,6 +82,7 @@ export type RecruitingModuleDeps = {
   linkedIn?: LinkedInConfig | null
   fetch?: typeof fetch
   policies?: PolicyLookup | null
+  admissionOf?: AdmissionLookup
 }
 
 export type InterviewRecorderConfig = {
@@ -264,6 +269,7 @@ export function createRecruitingModule(deps: RecruitingModuleDeps) {
       setup: new OpeningSetupService(context, store, views, writing),
       assessments,
       inclusion: new InclusionService(context),
+      admissionOf: deps.admissionOf,
     })
       .route('/', sourcing ? createSourcingRoutes({ ctx: context, sourcing, prospects }) : new Hono())
       .route('/', createInternalRoutes(internal))

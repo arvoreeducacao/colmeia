@@ -27,6 +27,7 @@ import {
   type CodingReviews,
   type CompanyGuidance,
   type ConversationHold,
+  type Conversations,
   candidateAnswersSchema,
   challengeCreatedSchema,
   challengeImportErrorSchema,
@@ -40,6 +41,7 @@ import {
   codingReviewsSchema,
   companyGuidanceSchema,
   conversationHoldSchema,
+  conversationsSchema,
   type FeedbackChannel,
   type InternalMatches,
   internalMatchesSchema,
@@ -148,6 +150,7 @@ export type RecruitingClient = {
   askAgent(openingId: string, text: string): Promise<OpeningRequest | null>
   retryRequest(openingId: string, requestId: string): Promise<OpeningRequest | null>
   getApplication(applicationId: string): Promise<Application>
+  listConversations(): Promise<Conversations>
   listMine(): Promise<LeaderOpenings>
   getMine(openingId: string): Promise<LeaderOpening>
   getInterviewTranscript(interviewId: string): Promise<TranscriptLine[]>
@@ -339,6 +342,7 @@ export function createHttpRecruitingClient(
       (await write(`/openings/${id(openingId)}/requests/${id(requestId)}/retry`, askedSchema)).request ??
       null,
     getApplication: (applicationId) => read(`/applications/${id(applicationId)}`, applicationSchema),
+    listConversations: () => read('/conversations', conversationsSchema),
     listMine: () => read('/mine', leaderOpeningsSchema),
     getMine: (openingId) => read(`/mine/${id(openingId)}`, leaderOpeningSchema),
     getInterviewTranscript: async (interviewId) =>

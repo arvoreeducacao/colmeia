@@ -1326,3 +1326,38 @@ export const talentPoolSchema = z.object({
 export type TalentPool = z.infer<typeof talentPoolSchema>
 
 export const poolProposedSchema = z.object({ prospectId: z.uuid(), openingId: z.uuid() })
+
+export const conversationRowSchema = z.object({
+  applicationId: z.uuid(),
+  openingId: z.uuid(),
+  candidateName: z.string().min(1),
+  openingTitle: z.string().min(1),
+  stage: z.string().min(1),
+  status: z.enum(['active', 'hired']),
+  hold: z
+    .object({ by: z.object({ id: z.string().min(1), name: z.string() }), at: z.string().nullable() })
+    .nullable(),
+  last: z.object({
+    body: z.string(),
+    direction: z.enum(['inbound', 'outbound']),
+    channel: z.enum(['whatsapp', 'email']),
+    by: z.object({ id: z.string().min(1), name: z.string() }).nullable(),
+    at: z.iso.datetime(),
+  }),
+  unanswered: z.number().int().min(0),
+  admission: z
+    .object({
+      requestId: z.string().min(1),
+      steps: z.array(
+        z.object({ key: z.string().min(1), name: z.string().min(1), status: z.string().min(1) }),
+      ),
+    })
+    .nullable(),
+})
+export type ConversationRow = z.infer<typeof conversationRowSchema>
+
+export const conversationsSchema = z.object({
+  viewerId: z.string().min(1),
+  conversations: z.array(conversationRowSchema),
+})
+export type Conversations = z.infer<typeof conversationsSchema>

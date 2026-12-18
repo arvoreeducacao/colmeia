@@ -1,0 +1,429 @@
+import { ArrowLeft, ChatsCircle } from '@phosphor-icons/react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { Link, useSearchParams } from 'react-router'
+import { interpolate, plural } from '../../i18n/format.js'
+import { useSession } from '../../session/session-context.js'
+import { PageHeader } from '../../shell/page-header.js'
+import { Avatar } from '../../ui/avatar.js'
+import { EmptyState } from '../../ui/empty-state.js'
+import { SearchField } from '../../ui/search-field.js'
+import { Skeleton } from '../../ui/skeleton.js'
+import { type Status, StatusDot } from '../../ui/status-dot.js'
+import { Tabs, TabsList, TabsTrigger } from '../../ui/tabs.js'
+import type { Application, ConversationHold, ConversationRow, Conversations } from './api/schemas.js'
+import { writeFailure } from './application-page.js'
+import { ConversationPanel, conversationChannel, whoTalks } from './conversation-panel.js'
+import { formatClockOrDay } from './format.js'
+import { messages } from './messages.js'
+import { firstName } from './opening-page.js'
+import { AgentMark, LoadError, useRecruiting } from './recruiting-context.js'
+import { useLoader } from './use-loader.js'
+
+const text = messages.inbox
+
+export const inboxPath = '/conversations'
+
+export type InboxTab = 'mine' | 'agent' | 'all'
+
+const tabs: InboxTab[] = ['mine', 'agent', 'all']
+
+const fold = (value: string) =>
+  value
+    .normalize('NFD')
+    .replace(/\p{Diacritic}/gu, '')
+    .toLowerCase()
+
+export function inTab(row: ConversationRow, tab: InboxTab, viewerId: string): boolean {
+  if (tab === 'mine') return row.hold?.by.id === viewerId
+  if (tab === 'agent') return row.hold === null
+  return true
+}
+
+export function filterConversations(
+  rows: readonly ConversationRow[],
+  tab: InboxTab,
+  viewerId: string,
+  query: string,
+): ConversationRow[] {
+  const needle = fold(query.trim())
+  return rows.filter(
+    (row) =>
+      inTab(row, tab, viewerId) &&
+      (!needle || fold([row.candidateName, row.openingTitle, row.last.body].join(' ')).includes(needle)),
+  )
+}
+
+export function waitingOnViewer(rows: readonly ConversationRow[], viewerId: string): number {
+  return rows.filter((row) => row.hold?.by.id === viewerId && row.unanswered > 0).length
+}
+
+export function rowState(row: ConversationRow, viewerId: string): { status: Status; label: string } {
+  if (!row.hold) return { status: 'agent', label: text.state.agent }
+  const waiting = row.unanswered > 0
+  if (row.hold.by.id === viewerId) {
+    return waiting
+      ? { status: 'warn', label: text.state.mineWaiting }
+      : { status: 'person', label: text.state.mine }
+  }
+  const person = firstName(row.hold.by.name) || messages.application.talk.someone
+  return {
+    status: waiting ? 'warn' : 'person',
+    label: interpolate(waiting ? text.state.otherWaiting : text.state.other, { person }),
+  }
+}
+
+export function preview(row: ConversationRow, viewerId: string): string {
+  if (row.last.direction === 'inbound') return row.last.body
+  if (!row.last.by) return `${text.prefix.agent}${row.last.body}`
+  if (row.last.by.id === viewerId) return `${text.prefix.mine}${row.last.body}`
+  return `${interpolate(text.prefix.other, { person: firstName(row.last.by.name) })}${row.last.body}`
+}
+
+export function contextLine(row: ConversationRow): string {
+  return interpolate(row.status === 'hired' ? text.context.admission : text.context.opening, {
+    title: row.openingTitle,
+  })
+}
+
+function ConversationItem({
+  row,
+  viewerId,
+  selected,
+  now,
+}: {
+  row: ConversationRow
+  viewerId: string
+  selected: boolean
+  now: Date
+}) {
+  const state = rowState(row, viewerId)
+  const mine = row.hold?.by.id === viewerId
+  return (
+    <li>
+      <Link
+        to={`${inboxPath}?c=${row.applicationId}`}
+        className={`ib-row${selected ? ' selected' : ''}`}
+        aria-current={selected ? 'true' : undefined}
+      >
+        <Avatar name={row.candidateName} />
+        <span className="ib-row-main">
+          <span className="ib-row-top">
+            <span className="ib-row-name">{row.candidateName}</span>
+            <time className="ib-row-time" dateTime={row.last.at}>
+              {formatClockOrDay(row.last.at, now)}
+            </time>
+          </span>
+          <span className="ib-row-context">{contextLine(row)}</span>
+          <span className="ib-row-preview">
+            <span className="ib-row-text">{preview(row, viewerId)}</span>
+            {mine && row.unanswered > 0 ? (
+              <span
+                className="ib-row-badge e-num"
+                role="img"
+                aria-label={plural(row.unanswered, text.unanswered)}
+              >
+                {row.unanswered}
+              </span>
+            ) : null}
+          </span>
+          <span className="ib-row-state">
+            {state.status === 'agent' ? <AgentMark /> : <StatusDot status={state.status} />}
+            {state.label}
+          </span>
+        </span>
+      </Link>
+    </li>
+  )
+}
+
+function ContextPanel({ row, application }: { row: ConversationRow; application: Application | null }) {
+  const current = application?.steps.find((step) => step.status === 'current')
+  return (
+    <aside className="ib-context" aria-label={row.admission ? text.panel.admission : text.panel.opening}>
+      <p className="e-eyebrow">{row.admission ? text.panel.admission : text.panel.opening}</p>
+      <p className="ib-context-title">{row.openingTitle}</p>
+      {row.admission ? (
+        <>
+          <p className="e-eyebrow ib-context-gap">{text.panel.steps}</p>
+          <ol className="ib-steps">
+            {row.admission.steps.map((step) => (
+              <li key={step.key} className="ib-step">
+                <StatusDot status={stepDot(step.status)} />
+                <span className="ib-step-text">
+                  <span>{step.name}</span>
+                  <span className="e-muted">{stepLabel(step.status)}</span>
+                </span>
+              </li>
+            ))}
+          </ol>
+          <Link className="ib-context-link" to={`/admissions/${row.admission.requestId}`}>
+            {text.panel.openAdmission}
+          </Link>
+        </>
+      ) : (
+        <>
+          {current ? (
+            <dl className="ib-facts">
+              <dt className="e-muted">{text.panel.stage}</dt>
+              <dd>{current.name}</dd>
+            </dl>
+          ) : null}
+          <Link
+            className="ib-context-link"
+            to={`/openings/${row.openingId}/applications/${row.applicationId}`}
+          >
+            {text.panel.openApplication}
+          </Link>
+        </>
+      )}
+    </aside>
+  )
+}
+
+const stepStatusLabels: Record<string, string> = text.stepStatus
+
+function stepLabel(status: string): string {
+  return stepStatusLabels[status] ?? status
+}
+
+function stepDot(status: string): Status {
+  if (status === 'done' || status === 'skipped') return 'ok'
+  if (status === 'failed') return 'risk'
+  if (status === 'pending') return 'idle'
+  return 'warn'
+}
+
+type Thread = { application: Application; hold: ConversationHold }
+
+function ConversationView({
+  row,
+  viewer,
+  canHold,
+  onChanged,
+}: {
+  row: ConversationRow
+  viewer: { id: string; name: string }
+  canHold: boolean
+  onChanged: () => void
+}) {
+  const { client } = useRecruiting()
+  const hold = useMemo<ConversationHold>(
+    () => ({
+      id: row.applicationId,
+      takenOverBy: row.hold?.by.id ?? null,
+      takenOverAt: row.hold?.at ?? null,
+    }),
+    [row.applicationId, row.hold?.by.id, row.hold?.at],
+  )
+  const load = useCallback(
+    async (): Promise<Thread> => ({ application: await client.getApplication(row.applicationId), hold }),
+    [client, row.applicationId, hold],
+  )
+  const { state, reload, replace } = useLoader(load)
+  const [busy, setBusy] = useState(false)
+  const [failed, setFailed] = useState(false)
+
+  if (state.status === 'loading') {
+    return (
+      <div className="ib-thread" aria-busy="true">
+        <Skeleton shape="thread" label={messages.loading} />
+      </div>
+    )
+  }
+  if (state.status === 'error') return <LoadError onRetry={reload} />
+
+  const { application } = state.data
+  const changeHold = (send: () => Promise<ConversationHold>) => {
+    setBusy(true)
+    setFailed(false)
+    send()
+      .then(async (next) => ({ application: await client.getApplication(application.id), hold: next }))
+      .then(
+        (next) => {
+          replace(next)
+          setBusy(false)
+          onChanged()
+        },
+        () => {
+          setFailed(true)
+          setBusy(false)
+        },
+      )
+  }
+  const write = async (body: string): Promise<string | null> => {
+    try {
+      await client.writeToCandidate(application.id, body)
+    } catch (error) {
+      return writeFailure(
+        error,
+        conversationChannel(application.evidence.messages),
+        firstName(application.candidate.name),
+      )
+    }
+    onChanged()
+    return null
+  }
+
+  return (
+    <>
+      <div className="ib-thread">
+        <ConversationPanel
+          candidateName={application.candidate.name}
+          talk={whoTalks(state.data.hold, viewer, application.evidence.messages)}
+          canHold={canHold}
+          channel={conversationChannel(application.evidence.messages)}
+          history={application.evidence.messages}
+          now={new Date()}
+          busy={busy}
+          failed={failed}
+          agentHint={row.status === 'hired' ? text.admissionHint : undefined}
+          onTakeOver={() => changeHold(() => client.takeOverConversation(application.id))}
+          onHandBack={() => changeHold(() => client.handBackConversation(application.id))}
+          onWrite={write}
+        />
+      </div>
+      <ContextPanel row={row} application={application} />
+    </>
+  )
+}
+
+function InboxLoading() {
+  return (
+    <div className="ib" aria-busy="true">
+      <div className="ib-list">
+        <Skeleton shape="list" label={messages.loading} rows={6} />
+      </div>
+    </div>
+  )
+}
+
+export function InboxView({
+  data,
+  viewer,
+  canHold,
+  selectedId,
+  onChanged,
+  now,
+}: {
+  data: Conversations
+  viewer: { id: string; name: string }
+  canHold: boolean
+  selectedId: string | null
+  onChanged: () => void
+  now: Date
+}) {
+  const [tab, setTab] = useState<InboxTab>(() =>
+    data.conversations.some((row) => inTab(row, 'mine', data.viewerId)) ? 'mine' : 'all',
+  )
+  const [query, setQuery] = useState('')
+  const rows = filterConversations(data.conversations, tab, data.viewerId, query)
+  const selected = data.conversations.find((row) => row.applicationId === selectedId) ?? null
+  const count = (which: InboxTab) => filterConversations(data.conversations, which, data.viewerId, '').length
+
+  if (data.conversations.length === 0) {
+    return (
+      <div className="e-body">
+        <EmptyState icon={ChatsCircle} title={text.empty.all} text={text.empty.hint} />
+      </div>
+    )
+  }
+
+  return (
+    <div className={`ib${selected ? ' open' : ''}`}>
+      <section className="ib-list" aria-label={text.list}>
+        <Tabs value={tab} onValueChange={(value) => setTab(value as InboxTab)}>
+          <TabsList className="ib-tabs">
+            {tabs.map((which) => (
+              <TabsTrigger key={which} value={which} count={which === 'all' ? undefined : count(which)}>
+                {text.tabs[which]}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+        </Tabs>
+        <SearchField className="ib-search" label={text.search} value={query} onChange={setQuery} />
+        {rows.length > 0 ? (
+          <ul className="ib-rows">
+            {rows.map((row) => (
+              <ConversationItem
+                key={row.applicationId}
+                row={row}
+                viewerId={data.viewerId}
+                selected={row.applicationId === selected?.applicationId}
+                now={now}
+              />
+            ))}
+          </ul>
+        ) : (
+          <p className="ib-list-empty">
+            {query.trim() ? interpolate(text.empty.search, { query: query.trim() }) : text.empty[tab]}
+          </p>
+        )}
+      </section>
+      {selected ? (
+        <div className="ib-open">
+          <Link className="ib-back" to={inboxPath}>
+            <ArrowLeft aria-hidden="true" />
+            {text.back}
+          </Link>
+          <ConversationView
+            key={`${selected.applicationId}:${selected.hold?.by.id ?? ''}`}
+            row={selected}
+            viewer={viewer}
+            canHold={canHold}
+            onChanged={onChanged}
+          />
+        </div>
+      ) : (
+        <div className="ib-pick">
+          <EmptyState icon={ChatsCircle} title={text.pick} text={text.pickHint} />
+        </div>
+      )}
+    </div>
+  )
+}
+
+export function InboxPage() {
+  const { client } = useRecruiting()
+  const session = useSession()
+  const [params] = useSearchParams()
+  const load = useCallback(() => client.listConversations(), [client])
+  const { state, reload, replace } = useLoader(load)
+  const refresh = useCallback(() => {
+    client.listConversations().then(replace, () => {})
+  }, [client, replace])
+
+  useEffect(() => {
+    const timer = window.setInterval(refresh, 30_000)
+    return () => window.clearInterval(timer)
+  }, [refresh])
+
+  return (
+    <>
+      <PageHeader title={text.title} />
+      {state.status === 'loading' ? (
+        <InboxLoading />
+      ) : state.status === 'error' ? (
+        <LoadError onRetry={reload} />
+      ) : (
+        <InboxView
+          data={state.data}
+          viewer={{ id: session.person.id, name: session.person.name }}
+          canHold={session.roles.includes('people_team') || session.roles.includes('admin')}
+          selectedId={params.get('c')}
+          onChanged={refresh}
+          now={new Date()}
+        />
+      )}
+    </>
+  )
+}
+
+export function useWaitingConversationsBadge(): number | undefined {
+  const { client } = useRecruiting()
+  const session = useSession()
+  const load = useCallback(() => client.listConversations(), [client])
+  const { state } = useLoader(load)
+  if (state.status !== 'ready') return undefined
+  const waiting = waitingOnViewer(state.data.conversations, session.person.id)
+  return waiting > 0 ? waiting : undefined
+}

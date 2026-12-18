@@ -863,6 +863,39 @@ export function createMockRecruitingClient(
     async rejectWithFeedback(applicationId) {
       closeApplication(applicationId, 'failed')
     },
+    async listConversations() {
+      const rows = data.applications.flatMap((item) => {
+        const last = item.evidence.messages.at(-1)
+        if (!last) return []
+        const held = holdOf(item.id)
+        const lastOut = item.evidence.messages.findLastIndex((message) => message.from !== 'candidate')
+        return [
+          {
+            applicationId: item.id,
+            openingId: item.opening.id,
+            candidateName: item.candidate.name,
+            openingTitle: item.opening.title,
+            stage:
+              item.steps.find((step) => step.status === 'current')?.stageId ??
+              item.steps[0]?.stageId ??
+              'start',
+            status: 'active' as const,
+            hold: held.takenOverBy ? { by: holder, at: held.takenOverAt } : null,
+            last: {
+              body: last.text,
+              direction: last.from === 'candidate' ? ('inbound' as const) : ('outbound' as const),
+              channel: last.channel,
+              by: last.from === 'person' ? holder : null,
+              at: last.at,
+            },
+            unanswered: item.evidence.messages.length - 1 - lastOut,
+            admission: null,
+          },
+        ]
+      })
+      rows.sort((a, b) => b.last.at.localeCompare(a.last.at))
+      return { viewerId: holder.id, conversations: rows }
+    },
     async getConversationHold(openingId, applicationId) {
       const found = application(applicationId)
       if (found.opening.id !== openingId) throw new ApiError(404, `/openings/${openingId}/applications`)
