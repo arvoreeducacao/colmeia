@@ -40,6 +40,7 @@ import {
   trialKinds,
   trialOfStage,
 } from './api/schemas.js'
+import { CandidateAnswersSection } from './candidate-answers.js'
 import { formatPay } from './format.js'
 import { OpeningGuidance } from './guidance.js'
 import { messages } from './messages.js'
@@ -1006,7 +1007,12 @@ export function SetupPage() {
       failed={failed}
       failure={failure}
       outcome={outcome}
-      guidance={<OpeningGuidance />}
+      guidance={
+        <>
+          <OpeningGuidance />
+          {peopleTeam ? <CandidateAnswersSection /> : null}
+        </>
+      }
       onPassRule={(stageId, rule) => run(() => client.setPassRule(openingId, stageId, rule), null)}
       onTest={() => run(() => client.testOpeningSetup(openingId, setupTestSample), 'tested')}
       onPublish={() => run(() => client.publishOpeningSetup(openingId), 'published')}

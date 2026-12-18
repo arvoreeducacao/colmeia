@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { runAgentStep } from '../agents/actions.js'
 import type { Viewer } from '../core/types.js'
 import type { Stage } from '../flows/types.js'
+import { answerLesson, type CandidateAnswer, parseAnswerLesson } from './candidate-answers.js'
 import { samePhone } from './channels/whatsapp.js'
 import {
   AGENT,
@@ -466,7 +467,7 @@ export class ConversationService {
       step: 'conversation',
       scopeRef: `opening:${loaded.opening.id}`,
       kind: 'instruction',
-      lesson: `When a candidate asks "${question}", the people team answers: ${answer}`,
+      lesson: answerLesson(question, answer),
       authorId: viewer.personId,
     })
     if (loaded.application.status !== 'active') return
@@ -474,6 +475,60 @@ export class ConversationService {
       loaded,
       `The people team answered the question the candidate left for them ("${question}"): ${answer} Pass on only what the people team said, in your own words, without adding any fact they did not write, and go on with the stage.`,
     )
+  }
+
+  async candidateAnswers(
+    viewer: Viewer,
+    openingId: string,
+  ): Promise<(CandidateAnswer & { scopeRef: string })[]> {
+    this.ctx.requirePeopleTeam(viewer)
+    const opening = await this.ctx.requireOpening(viewer, openingId)
+    const chain = await this.ctx.chainOf(opening)
+    const lessons = await this.ctx.deps.flows.listLessons({
+      flow: FLOW,
+      step: 'conversation',
+      scopeRefs: chain.map((id) => `opening:${id}`),
+      limit: 100,
+    })
+    return lessons.flatMap((lesson) => {
+      const parsed = parseAnswerLesson(lesson.lesson)
+      return parsed ? [{ id: lesson.id, ...parsed, at: lesson.createdAt, scopeRef: lesson.scopeRef }] : []
+    })
+  }
+
+  async changeCandidateAnswer(
+    viewer: Viewer,
+    openingId: string,
+    answerId: string,
+    answer: string,
+  ): Promise<CandidateAnswer[]> {
+    const saved = await this.requireCandidateAnswer(viewer, openingId, answerId)
+    await this.ctx.deps.flows.deleteLessons([saved.id])
+    await this.ctx.deps.flows.addLesson({
+      flow: FLOW,
+      step: 'conversation',
+      scopeRef: saved.scopeRef,
+      kind: 'instruction',
+      lesson: answerLesson(saved.question, answer),
+      authorId: viewer.personId,
+    })
+    return this.candidateAnswers(viewer, openingId)
+  }
+
+  async removeCandidateAnswer(
+    viewer: Viewer,
+    openingId: string,
+    answerId: string,
+  ): Promise<CandidateAnswer[]> {
+    const saved = await this.requireCandidateAnswer(viewer, openingId, answerId)
+    await this.ctx.deps.flows.deleteLessons([saved.id])
+    return this.candidateAnswers(viewer, openingId)
+  }
+
+  private async requireCandidateAnswer(viewer: Viewer, openingId: string, answerId: string) {
+    const saved = (await this.candidateAnswers(viewer, openingId)).find((entry) => entry.id === answerId)
+    if (!saved) throw new RecruitingError('not_found', 'answer not found')
+    return saved
   }
 
   private async rejectAt(loaded: LoadedApplication, stage: Stage, reason: string): Promise<void> {

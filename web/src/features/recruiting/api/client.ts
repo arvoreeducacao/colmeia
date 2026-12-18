@@ -9,6 +9,7 @@ import {
   applicationSchema,
   askedSchema,
   assessmentsListSchema,
+  type CandidateAnswers,
   type Challenge,
   type ChallengeImport,
   type ChallengeImportErrorCode,
@@ -22,6 +23,7 @@ import {
   type CodingReviews,
   type CompanyGuidance,
   type ConversationHold,
+  candidateAnswersSchema,
   challengeCreatedSchema,
   challengeImportErrorSchema,
   challengeImportSchema,
@@ -170,6 +172,9 @@ export type RecruitingClient = {
   setCompanyGuidance(body: string): Promise<CompanyGuidance>
   getOpeningGuidance(openingId: string): Promise<OpeningGuidance>
   setOpeningGuidance(openingId: string, body: string): Promise<OpeningGuidance>
+  getCandidateAnswers(openingId: string): Promise<CandidateAnswers>
+  changeCandidateAnswer(openingId: string, answerId: string, answer: string): Promise<CandidateAnswers>
+  removeCandidateAnswer(openingId: string, answerId: string): Promise<CandidateAnswers>
   getRejections(openingId: string): Promise<RejectionsReview>
   addTrial(openingId: string, trial: NewTrial): Promise<OpeningSetup>
   removeTrial(openingId: string, kind: TrialKind): Promise<OpeningSetup>
@@ -371,6 +376,19 @@ export function createHttpRecruitingClient(
     getOpeningGuidance: (openingId) => read(`/openings/${id(openingId)}/guidance`, openingGuidanceSchema),
     setOpeningGuidance: (openingId, body) =>
       write(`/openings/${id(openingId)}/guidance`, openingGuidanceSchema, { body }, 'PUT'),
+    getCandidateAnswers: (openingId) =>
+      read(`/openings/${id(openingId)}/candidate-answers`, candidateAnswersSchema),
+    changeCandidateAnswer: (openingId, answerId, answer) =>
+      write(
+        `/openings/${id(openingId)}/candidate-answers/${id(answerId)}`,
+        candidateAnswersSchema,
+        { answer },
+        'PUT',
+      ),
+    removeCandidateAnswer: async (openingId, answerId) => {
+      await send(`/openings/${id(openingId)}/candidate-answers/${id(answerId)}`, undefined, 'DELETE')
+      return read(`/openings/${id(openingId)}/candidate-answers`, candidateAnswersSchema)
+    },
     getRejections: (openingId) => read(`/openings/${id(openingId)}/rejections`, rejectionsReviewSchema),
     addTrial: async (openingId, trial) => {
       await send(`/openings/${id(openingId)}/trials`, trial)
