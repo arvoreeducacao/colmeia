@@ -379,6 +379,24 @@ export class PerformanceStore {
     await this.pool.query('UPDATE performance_reviews SET notified_at = now() WHERE id = ANY($1)', [ids])
   }
 
+  async requeueDraft(id: string, content: string): Promise<boolean> {
+    const result = await this.pool.query(
+      `UPDATE performance_reviews SET status = 'drafting', draft_attempts = 0, updated_at = now()
+       WHERE id = $1 AND status = 'to_sign' AND content = $2`,
+      [id, content],
+    )
+    return (result.rowCount ?? 0) > 0
+  }
+
+  async requeueSelfDraft(id: string, content: string): Promise<boolean> {
+    const result = await this.pool.query(
+      `UPDATE performance_reviews SET self_status = 'drafting', self_draft_attempts = 0, updated_at = now()
+       WHERE id = $1 AND self_status = 'to_sign' AND self_content = $2`,
+      [id, content],
+    )
+    return (result.rowCount ?? 0) > 0
+  }
+
   async markChased(ids: readonly string[], at: Date): Promise<void> {
     if (ids.length === 0) return
     await this.pool.query('UPDATE performance_reviews SET chased_at = $2 WHERE id = ANY($1)', [ids, at])
