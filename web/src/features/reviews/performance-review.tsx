@@ -273,7 +273,7 @@ function Person({ review, today }: { review: Review; today: string }) {
     .join(', ')
   return (
     <div className="pf-person">
-      <Avatar name={person.name} size="lg" />
+      <Avatar name={person.name} personId={person.id} size="lg" />
       <div>
         <h2 className="e-h1 pf-person-name">{person.name}</h2>
         {meta ? <p className="e-muted">{meta}</p> : null}

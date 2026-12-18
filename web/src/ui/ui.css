@@ -146,6 +146,17 @@
   font-weight: 600;
   color: var(--ink-2);
   flex: none;
+  position: relative;
+  overflow: hidden;
+}
+
+.e-ini-photo {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 50%;
 }
 
 .e-ini-sm {

@@ -142,7 +142,7 @@ function RecipientRow({
     <tr>
       <td>
         <span className="ls-person">
-          <Avatar name={person.name} size="sm" />
+          <Avatar name={person.name} personId={person.id} size="sm" />
           <b>{person.name}</b>
         </span>
       </td>

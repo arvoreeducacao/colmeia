@@ -568,7 +568,7 @@ function PersonPicker({
                     setQuery('')
                   }}
                 >
-                  <Avatar name={person.name} size="sm" />
+                  <Avatar name={person.name} personId={person.id} size="sm" />
                   <span className="pln-person">
                     <b>{person.name}</b>
                     <small>
@@ -635,7 +635,7 @@ function DeskPanel({
       <Section title={text.desk.who}>
         {desk.personId ? (
           <div className="pln-seated">
-            <Avatar name={person?.name ?? text.desk.unknownPerson} />
+            <Avatar name={person?.name ?? text.desk.unknownPerson} personId={desk.personId} />
             <span className="pln-person">
               <b>{person?.name ?? text.desk.unknownPerson}</b>
               <small>

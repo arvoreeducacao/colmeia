@@ -32,7 +32,7 @@ export function PersonNode({
       className={`org-node org-link${arriving ? ' org-arriving' : ''}${matchClass(query, personMatches(person, query))}`}
     >
       {arriving ? <span className="org-badge">{arrivalLabel(person)}</span> : null}
-      <Avatar name={person.name} />
+      <Avatar name={person.name} personId={person.id} />
       <span className="org-node-text">
         <b>{person.name}</b>
         {person.positionTitle ? <small title={person.positionTitle}>{person.positionTitle}</small> : null}
@@ -60,7 +60,11 @@ export function AreaNode({
   const name = <b title={area.name}>{area.name}</b>
   return (
     <div className={className}>
-      {area.lead ? <Avatar name={area.lead.name} /> : <span className="e-ini" aria-hidden="true" />}
+      {area.lead ? (
+        <Avatar name={area.lead.name} personId={area.lead.id} />
+      ) : (
+        <span className="e-ini" aria-hidden="true" />
+      )}
       <span className="org-node-text">
         {onOpen ? (
           <button

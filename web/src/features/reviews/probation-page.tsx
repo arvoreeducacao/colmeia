@@ -43,7 +43,7 @@ function PersonCell({ person }: { person: ProbationSummary['person'] }) {
   const meta = [person.positionTitle, person.teamName].filter(Boolean).join(' · ')
   return (
     <Link className="pb-person" to={`/people/${person.id}`}>
-      <Avatar name={person.name} size="sm" />
+      <Avatar name={person.name} personId={person.id} size="sm" />
       <span>
         <b>{person.name}</b>
         {meta ? <small>{meta}</small> : null}

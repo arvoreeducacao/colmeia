@@ -426,7 +426,7 @@ export function accessColumns(board: AccessBoard, onDone: () => void) {
         const line = subtitle(board, row.original)
         return (
           <div className="e-who ac-who">
-            <Avatar name={row.original.name} />
+            <Avatar name={row.original.name} personId={row.original.id} />
             <div>
               <b>{row.original.name}</b>
               <span className={line.warn ? 'ac-warn' : undefined}>{line.text}</span>

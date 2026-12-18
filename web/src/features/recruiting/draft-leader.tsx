@@ -113,7 +113,7 @@ export function DraftLeader({
         <span id={labelId} className="e-muted">
           {text.label}
         </span>
-        <Avatar name={handlers.current.name} size="sm" />
+        <Avatar name={handlers.current.name} personId={handlers.current.id} size="sm" />
         <b aria-describedby={labelId}>{handlers.current.name}</b>
         <button
           type="button"

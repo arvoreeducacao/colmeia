@@ -230,7 +230,7 @@ function ReviewList({
           disabled={row.status === 'excluded'}
           onClick={() => onSelect(row.id)}
         >
-          <Avatar name={row.person?.name ?? '?'} size="sm" />
+          <Avatar name={row.person?.name ?? '?'} personId={row.person?.id} size="sm" />
           <span className="pf-row-text">
             <b>{row.person?.name ?? '?'}</b>
             <small>{label}</small>

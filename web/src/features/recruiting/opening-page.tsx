@@ -151,7 +151,7 @@ export function Actor({ actor }: { actor: StageActor }) {
   }
   return (
     <span className="rc-actor">
-      <Avatar name={actor.person.name} size="sm" />
+      <Avatar name={actor.person.name} personId={actor.person.id} size="sm" />
       {firstName(actor.person.name)}
     </span>
   )
@@ -595,7 +595,7 @@ function RailRequest({
       </time>
       <div className="rc-req-body">
         <p className="rc-req-person">
-          <Avatar name={request.author?.name ?? author} size="sm" />
+          <Avatar name={request.author?.name ?? author} personId={request.author?.id} size="sm" />
           <span>
             <b className="rc-req-who">{author}</b> {request.text}
           </span>
@@ -881,7 +881,7 @@ export function OpeningView({
               </section>
             </div>
             <p className="rc-hero-meta">
-              <Avatar name={opening.manager.name} size="sm" />
+              <Avatar name={opening.manager.name} personId={opening.manager.id} size="sm" />
               <span className="rc-hero-meta-text">{meta.join(' · ')}</span>
             </p>
           </div>

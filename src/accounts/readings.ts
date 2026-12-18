@@ -35,6 +35,7 @@ const strayOf = (account: ExternalAccount): Stray => ({
 
 export class AccountReadings {
   private readonly readings = new Map<ReadSystemId, SystemReading>()
+  private photoIndex: { source: ExternalAccount[]; byEmail: Map<string, string> } | undefined
 
   constructor(
     private readonly deps: {
@@ -77,6 +78,20 @@ export class AccountReadings {
         }
       }),
     )
+  }
+
+  photoUrlOf(email: string): string | null {
+    const accounts = this.readings.get('google')?.accounts
+    if (!accounts) return null
+    if (this.photoIndex?.source !== accounts) {
+      const byEmail = new Map<string, string>()
+      for (const account of accounts) {
+        if (!account.active || !account.photoUrl) continue
+        for (const address of account.emails) byEmail.set(address.toLowerCase(), account.photoUrl)
+      }
+      this.photoIndex = { source: accounts, byEmail }
+    }
+    return this.photoIndex.byEmail.get(email.trim().toLowerCase()) ?? null
   }
 
   current(): SystemReading[] {

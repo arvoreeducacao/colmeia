@@ -8,6 +8,7 @@ export type ExternalAccount = {
   name: string | null
   login: string | null
   active: boolean
+  photoUrl?: string | null
 }
 
 export type AccountReader = {

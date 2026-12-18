@@ -113,7 +113,7 @@ export function Sidebar({
         ))}
       </nav>
       <div className="sb-me">
-        <Avatar name={session.person.name} size="sm" />
+        <Avatar name={session.person.name} personId={session.person.id} size="sm" />
         <span className="sb-me-name">
           {mode === 'people_ops'
             ? `${displayName(session)} · ${messages.peopleOpsSuffix[opsTeamOf(session)]}`

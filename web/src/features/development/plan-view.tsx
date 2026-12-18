@@ -481,7 +481,7 @@ function PlanPerson({ plan }: { plan: Plan }) {
   if (!person) return null
   return (
     <div className="dv-person">
-      <Avatar name={person.name} size="lg" />
+      <Avatar name={person.name} personId={person.id} size="lg" />
       <div>
         <h2 className="e-h1 dv-person-name">{person.name}</h2>
         <p className="e-muted">
@@ -550,7 +550,7 @@ function MentorCard({
         {chosen ? <span className="e-chip">{text.mentorChosen}</span> : <DraftTag>{text.mentor}</DraftTag>}
       </h3>
       <p className="dv-mentor-name">
-        <Avatar name={shown.name} size="sm" />
+        <Avatar name={shown.name} personId={shown.id} size="sm" />
         {shown.name}
       </p>
       {!chosen && suggestion ? <p className="dv-mentor-reason">{suggestion.reason}</p> : null}

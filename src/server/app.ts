@@ -55,6 +55,7 @@ export type AppDeps = {
   careers?: CareersDeps
   time?: TimeModule
   access?: AccessModule
+  photos?: Hono<AuthEnv>
   learning?: LearningModule
   peopleImport?: PeopleImportRoutes
   conversations?: ConversationsModule
@@ -85,6 +86,7 @@ function apiRoutes({
   careers,
   time,
   access,
+  photos,
   learning,
   peopleImport,
   conversations,
@@ -121,6 +123,7 @@ function apiRoutes({
   if (careers?.pages) api.route('/careers/pages', careers.pages.routes)
   if (time) api.route('/time', time.routes)
   if (access) api.route('/access', access.routes)
+  if (photos) api.route('/people', photos)
   if (learning) api.route('/learning', learning.routes)
   if (peopleImport) api.route('/people-import', peopleImport)
   if (conversations) api.route('/conversations', conversations.routes)
