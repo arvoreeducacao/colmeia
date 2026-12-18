@@ -209,7 +209,8 @@ export const messages = {
     },
     hours: {
       title: 'Banco de horas',
-      notConnected: 'O ponto ainda não está ligado.',
+      notRequired: 'Esta pessoa não bate ponto.',
+      mirror: 'Ver o espelho do mês',
       loading: 'Carregando o banco de horas',
       error: {
         title: 'Não conseguimos carregar o banco de horas',
