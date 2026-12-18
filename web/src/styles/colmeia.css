@@ -273,7 +273,6 @@ kbd,
 }
 
 .e-model {
-  max-width: 960px;
   display: grid;
   gap: var(--cera-space-10);
 }

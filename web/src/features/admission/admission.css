@@ -33,7 +33,6 @@
   flex-direction: column;
   gap: var(--cera-space-8);
   width: 100%;
-  max-width: 960px;
   padding: var(--cera-space-10) var(--cera-space-6) var(--cera-space-14);
   min-width: 0;
 }
