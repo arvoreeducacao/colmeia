@@ -446,7 +446,7 @@ export class TimeOffService {
     const horizon = addDays(today, balanceHorizonDays)
     const balancesDue: Board['balancesDue'] = []
     for (const person of shown) {
-      if (!person.startDate) continue
+      if (!person.startDate || !canSeePersonTimeOff(viewer, person.id, lines)) continue
       const vacations = items.filter((item) => item.personId === person.id && item.kind === 'vacation')
       const taken = vacations.filter((item) => item.status === 'approved')
       const upcoming = vacations

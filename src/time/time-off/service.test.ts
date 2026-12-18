@@ -314,6 +314,17 @@ describe('time off board', () => {
       expect.objectContaining({ name: 'Davi Teste', remainingDays: 30, deadline: '2027-02-09' }),
     ])
   })
+
+  it('shows a vacation balance only to the person, their leaders and the back office', async () => {
+    const { service } = setup()
+    const names = async (viewer: typeof analyst) =>
+      (await service.board(viewer, { scope: 'team', teamId: sales })).balancesDue.map((due) => due.name)
+    expect(await names(analyst)).toEqual(['Davi Teste'])
+    expect(await names(peer)).toEqual([])
+    expect(await names(manager)).toEqual(['Carla Teste', 'Davi Teste'])
+    expect(await names(payroll)).toEqual(['Carla Teste', 'Davi Teste'])
+    expect((await service.board(peer, { scope: 'team', teamId: sales })).people.length).toBeGreaterThan(1)
+  })
 })
 
 describe('my time off', () => {
