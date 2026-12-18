@@ -595,16 +595,18 @@ export class RecruitingStore {
   async activeApplicationIdsByContact(
     reader: Reader,
     contact: { email?: string; phone?: string },
+    status: 'active' | 'hired' = 'active',
   ): Promise<{ id: string; phone: string | null }[]> {
     const { rows } = await this.pool.query<{ id: string; candidate_id: string; phone: string | null }>(
       `SELECT a.id, a.candidate_id, c.phone FROM recruiting_applications a
        JOIN recruiting_candidates c ON c.id = a.candidate_id
-       WHERE a.status = 'active'
+       WHERE a.status = $3
          AND (($1::text IS NOT NULL AND c.email_index = $1) OR ($2::text IS NOT NULL AND c.phone_index = $2))
        ORDER BY a.updated_at DESC, a.id`,
       [
         contact.email ? this.vault.index('email', normalEmail(contact.email)) : null,
         contact.phone ? this.vault.index('phone_tail', phoneTail(contact.phone)) : null,
+        status,
       ],
     )
     const phones = contact.phone

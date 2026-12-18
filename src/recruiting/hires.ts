@@ -26,9 +26,21 @@ export type HireMessage = {
 
 export type HireDelivery = { channel: 'email' | 'whatsapp'; whatsapp?: boolean }
 
+export type HireConversationLine = {
+  direction: 'inbound' | 'outbound'
+  body: string
+  byPerson: boolean
+  at: string
+}
+
 export type RecruitingHires = {
   hire(applicationId: string): Promise<Hire | undefined>
   message(applicationId: string, message: HireMessage): Promise<HireDelivery>
+  receive(applicationId: string, message: { body: string; externalId: string }): Promise<boolean>
+  conversation(applicationId: string): Promise<HireConversationLine[]>
+  heldBy(applicationId: string): Promise<string | null>
+  reply(applicationId: string, text: string): Promise<void>
+  handTo(applicationId: string, personId: string, summary: string): Promise<void>
 }
 
 export class HireUnreachableError extends Error {
@@ -59,6 +71,56 @@ export function createRecruitingHires(deps: {
     return { application, opening, candidate }
   }
   return {
+    async receive(applicationId, message) {
+      if (await store.hasMessage(message.externalId)) return false
+      await store.addMessage({
+        applicationId,
+        channel: 'whatsapp',
+        direction: 'inbound',
+        body: message.body,
+        externalId: message.externalId,
+      })
+      return true
+    },
+    async conversation(applicationId) {
+      const history = await store.listMessages(reader('admission_conversation'), applicationId)
+      return history.map((m) => ({
+        direction: m.direction,
+        body: m.body,
+        byPerson: m.sentBy !== null,
+        at: m.sentAt,
+      }))
+    },
+    async heldBy(applicationId) {
+      return (await store.getApplication(applicationId))?.takenOverBy ?? null
+    },
+    async reply(applicationId, text) {
+      const loaded = await load(applicationId)
+      if (!loaded?.candidate.hasPhone) throw new HireUnreachableError(applicationId)
+      const to = await store.readCandidateContact(reader('admission_message'), loaded.candidate.id, 'phone')
+      if (!to) throw new HireUnreachableError(applicationId)
+      const { externalId } = await messenger.send({ channel: 'whatsapp', to, body: text })
+      await store.addMessage({
+        applicationId,
+        channel: 'whatsapp',
+        direction: 'outbound',
+        body: text,
+        externalId,
+      })
+    },
+    async handTo(applicationId, personId, summary) {
+      await store.updateApplication(applicationId, {
+        takenOverBy: personId,
+        takenOverAt: now().toISOString(),
+      })
+      await store.addEvent({
+        applicationId,
+        type: 'taken_over',
+        actorId: null,
+        summary,
+        data: { personId, by: 'agent' },
+      })
+    },
     async hire(applicationId) {
       const loaded = await load(applicationId)
       if (!loaded) return undefined

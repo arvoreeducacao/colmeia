@@ -776,6 +776,14 @@ export class AdmissionService {
     return { request, step, output, person }
   }
 
+  documentsLink(request: FlowRequest, steps: FlowStep[]): string | null {
+    const step = byAction(steps, 'request_documents')
+    if (!step || step.status !== 'waiting' || request.status !== 'running') return null
+    const output = this.documentsOf(step)
+    if (!output.sentAt || linkExpired(output, this.now())) return null
+    return this.linkUrl(request.id, output.linkVersion)
+  }
+
   async linkPage(link: string): Promise<LinkPage> {
     const { step, output, person } = await this.openLink(link)
     return {

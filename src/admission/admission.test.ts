@@ -128,6 +128,11 @@ const fakeHires: RecruitingHires = {
     sent.push(message)
     return { channel: 'email' }
   },
+  receive: async () => true,
+  conversation: async () => [],
+  heldBy: async () => null,
+  reply: async () => undefined,
+  handTo: async () => undefined,
 }
 
 const documentCheck = (call: ModelCall<unknown>) => {

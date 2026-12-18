@@ -103,9 +103,23 @@ describe.skipIf(!testDatabaseUrl)('candidate replies arriving from the real chan
     expect(record.body.application.stage).toBe('people_interview')
     const again = h.messenger.sent.length
     await post(webhookBody('wamid.1', '552199990000', 'Topo a faixa'))
-    await post(webhookBody('wamid.9', '5511988887777', 'Quem é?'))
     await post(webhookBody('wamid.10', '552199990000', 'Outro número da empresa', '222'))
     expect(h.messenger.sent.length).toBe(again)
+  })
+
+  it('answers a number it does not know, at most twice a day, without storing the message', async () => {
+    const before = h.messenger.sent.length
+    for (const [index, text] of ['Quem é?', 'Oi?', 'Alô?'].entries()) {
+      await post(webhookBody(`wamid.stranger.${index}`, '5511988887777', text))
+    }
+    const sent = h.messenger.sent.slice(before)
+    expect(sent.map((m) => [m.channel, m.to, m.template])).toEqual([
+      ['whatsapp', '5511988887777', undefined],
+      ['whatsapp', '5511988887777', undefined],
+    ])
+    expect(sent[0]?.body).toContain('processos seletivos e admissões')
+    const prompt = h.gateway.calls.findLast((c) => c.feature === 'recruiting.stranger_reply')?.prompt
+    expect(prompt).toContain('Oi?')
   })
 
   it('still answers a candidate who writes during a stage run by a person, about the process only', async () => {

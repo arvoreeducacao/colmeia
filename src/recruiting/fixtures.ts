@@ -145,6 +145,10 @@ export const recruitingAnswers: Record<string, FakeAnswer> = {
       : exampleDraft,
   'recruiting.screening': screeningAnswer,
   'recruiting.conversation': conversationAnswer,
+  'recruiting.stranger_reply': {
+    reply:
+      'Oi! Este número é do time de Gente para processos seletivos e admissões. Se você está num processo, mande o seu nome completo e o e-mail que usou.',
+  },
   'recruiting.assessment_check': {
     name: 'Retomar escola que disse agora não',
     referenceAnswer:
