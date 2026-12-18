@@ -212,7 +212,7 @@ export function PlansTable({
               text={text.empty.text}
               action={
                 onCreate ? (
-                  <Button variant="primary" size="sm" onClick={onCreate}>
+                  <Button size="sm" onClick={onCreate}>
                     <Plus aria-hidden="true" />
                     {text.create.open}
                   </Button>
