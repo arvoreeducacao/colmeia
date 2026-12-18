@@ -1,4 +1,4 @@
-import { Info, LockKey, LockKeyOpen, ShieldWarning } from '@phosphor-icons/react'
+import { EyeSlash, Info, Key, LockKey, LockKeyOpen, ShieldWarning } from '@phosphor-icons/react'
 import { type FormEvent, type ReactNode, useEffect, useState } from 'react'
 import { UnlockError } from '../../../../src/e2e/index.js'
 import { formatCalendarDate, interpolate, plural } from '../../i18n/format.js'
@@ -158,12 +158,7 @@ export function UnlockCardView({
   const formError =
     problem === 'cancelled' || problem === 'unavailable' || problem === 'failed' ? text.unlock[problem] : null
   return (
-    <Card className="vt-card vt-unlock">
-      <CardHeader className="vt-center">
-        <LockKey className="vt-mark" aria-hidden="true" />
-        <CardTitle>{text.unlock.title}</CardTitle>
-        <CardDescription>{way === 'pin' ? text.unlock.lead : text.unlock.phraseLead}</CardDescription>
-      </CardHeader>
+    <Card className="vt-card vt-strip">
       <CardContent>
         {problem === 'mismatch' ? (
           <div className="vt-alert" role="alert">
@@ -174,34 +169,43 @@ export function UnlockCardView({
             </span>
           </div>
         ) : null}
-        <form
-          className="vt-form"
-          noValidate
-          onSubmit={(event: FormEvent) => {
-            event.preventDefault()
-            onSubmit()
-          }}
-        >
-          <SecretField
-            label={way === 'pin' ? text.unlock.pinLabel : text.unlock.phraseLabel}
-            value={secret}
-            onChange={onSecret}
-            error={fieldError}
-            pin={way === 'pin'}
-            autoFocus
-          />
-          {formError ? (
-            <p className="e-field-error" role="alert">
-              {formError}
-            </p>
-          ) : null}
-          <Button type="submit" variant="primary" disabled={busy}>
-            {busy ? text.unlock.busy : text.unlock.submit}
-          </Button>
-        </form>
-        <button type="button" className="vt-link" onClick={onForgot}>
-          {text.unlock.forgot}
-        </button>
+        <div className="vt-strip-row">
+          <div className="vt-strip-head">
+            <LockKey className="vt-mark" aria-hidden="true" />
+            <div>
+              <CardTitle>{text.unlock.title}</CardTitle>
+              <CardDescription>{way === 'pin' ? text.unlock.lead : text.unlock.phraseLead}</CardDescription>
+              <button type="button" className="vt-link vt-strip-link" onClick={onForgot}>
+                {text.unlock.forgot}
+              </button>
+            </div>
+          </div>
+          <form
+            className="vt-inline"
+            noValidate
+            onSubmit={(event: FormEvent) => {
+              event.preventDefault()
+              if (!busy) onSubmit()
+            }}
+          >
+            <SecretField
+              label={way === 'pin' ? text.unlock.pinLabel : text.unlock.phraseLabel}
+              value={secret}
+              onChange={onSecret}
+              error={fieldError}
+              pin={way === 'pin'}
+              autoFocus
+            />
+            <Button type="submit" variant="primary">
+              {busy ? text.unlock.busy : text.unlock.submit}
+            </Button>
+          </form>
+        </div>
+        {formError ? (
+          <p className="e-field-error" role="alert">
+            {formError}
+          </p>
+        ) : null}
       </CardContent>
     </Card>
   )
@@ -258,6 +262,32 @@ export type SetupProblem =
 
 const holderNoticeOf = (holder: PersonBrief | null) =>
   holder ? interpolate(text.setup.holderNotice, { name: holder.name }) : text.setup.noHolderNotice
+
+function SetupAside({ holder }: { holder: PersonBrief | null }) {
+  return (
+    <aside className="vt-aside" aria-labelledby="vt-aside-title">
+      <h3 id="vt-aside-title" className="vt-aside-title">
+        {text.setup.asideTitle}
+      </h3>
+      <ul className="vt-aside-list">
+        <li>
+          <LockKey aria-hidden="true" />
+          <span>{text.setup.asideOnlyYou}</span>
+        </li>
+        <li>
+          <EyeSlash aria-hidden="true" />
+          <span>{text.setup.asideNobody}</span>
+        </li>
+        <li>
+          <Key aria-hidden="true" />
+          <span>
+            {holder ? interpolate(text.setup.asideHolder, { name: holder.name }) : text.setup.asideNoHolder}
+          </span>
+        </li>
+      </ul>
+    </aside>
+  )
+}
 
 export function KeySetupCard({
   purpose,
@@ -464,92 +494,96 @@ export function KeySetupCard({
 
   const current = phase === 'device' ? 0 : 1
   return (
-    <Card className="vt-card">
+    <Card className="vt-card vt-wide">
       <CardHeader>
         <CardTitle>{title}</CardTitle>
         <CardDescription>{lead}</CardDescription>
       </CardHeader>
       <CardContent>
-        <Steps
-          label={text.setup.stepsLabel}
-          current={current}
-          steps={[
-            {
-              key: 'device',
-              title: text.setup.deviceStep,
-              decision: `${text.setup.deviceDone} · ${device}`,
-              content: (
-                <div className="vt-step">
-                  <p className="vt-muted">{text.setup.deviceHint}</p>
-                  <div className="vt-actions">
-                    <Button variant="primary" disabled={busy} onClick={() => void registerDevice()}>
-                      {busy ? text.setup.deviceBusy : text.setup.deviceButton}
-                    </Button>
-                  </div>
-                  {problemText ? (
-                    <p className="e-field-error" role="alert">
-                      {problemText}
-                    </p>
-                  ) : null}
-                </div>
-              ),
-            },
-            {
-              key: 'pin',
-              title: text.setup.pinStep,
-              content: (
-                <form
-                  className="vt-form"
-                  noValidate
-                  onSubmit={(event: FormEvent) => {
-                    event.preventDefault()
-                    submitPin()
-                  }}
-                >
-                  <SecretField
-                    label={text.setup.pinLabel}
-                    value={first}
-                    onChange={(value) => {
-                      setFirst(value)
-                      setProblem(null)
-                    }}
-                    hint={text.setup.pinHint}
-                    error={problem === 'pinShort' ? text.setup.pinShort : null}
-                    pin
-                    autoFocus
-                  />
-                  <SecretField
-                    label={text.setup.pinRepeat}
-                    value={second}
-                    onChange={(value) => {
-                      setSecond(value)
-                      setProblem(null)
-                    }}
-                    error={problem === 'pinMismatch' ? text.setup.pinMismatch : null}
-                    pin
-                  />
-                  {problem === 'failed' ? (
-                    <p className="e-field-error" role="alert">
-                      {problemText}
-                    </p>
-                  ) : null}
-                  <div className="vt-actions">
-                    <Button type="submit" variant="primary" disabled={busy}>
-                      {busy ? busyLabel : submitLabel}
-                    </Button>
-                  </div>
-                </form>
-              ),
-            },
-          ]}
-        />
-        {recover ? <p className="vt-muted">{text.recover.note}</p> : null}
-        {recover ? null : <Notice>{holderNoticeOf(holder)}</Notice>}
-        {onBack ? (
-          <button type="button" className="vt-link" onClick={onBack}>
-            {recover ? text.recover.back : text.setup.back}
-          </button>
-        ) : null}
+        <div className="vt-setup-grid">
+          <div className="vt-setup-main">
+            <Steps
+              label={text.setup.stepsLabel}
+              current={current}
+              steps={[
+                {
+                  key: 'device',
+                  title: text.setup.deviceStep,
+                  decision: `${text.setup.deviceDone} · ${device}`,
+                  content: (
+                    <div className="vt-step">
+                      <p className="vt-muted">{text.setup.deviceHint}</p>
+                      <div className="vt-actions">
+                        <Button variant="primary" disabled={busy} onClick={() => void registerDevice()}>
+                          {busy ? text.setup.deviceBusy : text.setup.deviceButton}
+                        </Button>
+                      </div>
+                      {problemText ? (
+                        <p className="e-field-error" role="alert">
+                          {problemText}
+                        </p>
+                      ) : null}
+                    </div>
+                  ),
+                },
+                {
+                  key: 'pin',
+                  title: text.setup.pinStep,
+                  content: (
+                    <form
+                      className="vt-form"
+                      noValidate
+                      onSubmit={(event: FormEvent) => {
+                        event.preventDefault()
+                        submitPin()
+                      }}
+                    >
+                      <SecretField
+                        label={text.setup.pinLabel}
+                        value={first}
+                        onChange={(value) => {
+                          setFirst(value)
+                          setProblem(null)
+                        }}
+                        hint={text.setup.pinHint}
+                        error={problem === 'pinShort' ? text.setup.pinShort : null}
+                        pin
+                        autoFocus
+                      />
+                      <SecretField
+                        label={text.setup.pinRepeat}
+                        value={second}
+                        onChange={(value) => {
+                          setSecond(value)
+                          setProblem(null)
+                        }}
+                        error={problem === 'pinMismatch' ? text.setup.pinMismatch : null}
+                        pin
+                      />
+                      {problem === 'failed' ? (
+                        <p className="e-field-error" role="alert">
+                          {problemText}
+                        </p>
+                      ) : null}
+                      <div className="vt-actions">
+                        <Button type="submit" variant="primary" disabled={busy}>
+                          {busy ? busyLabel : submitLabel}
+                        </Button>
+                      </div>
+                    </form>
+                  ),
+                },
+              ]}
+            />
+            {recover ? <p className="vt-muted">{text.recover.note}</p> : null}
+            {onBack ? (
+              <button type="button" className="vt-link" onClick={onBack}>
+                {recover ? text.recover.back : text.setup.back}
+              </button>
+            ) : null}
+          </div>
+          {recover ? null : <SetupAside holder={holder} />}
+        </div>
       </CardContent>
     </Card>
   )
