@@ -153,6 +153,7 @@ describe.skipIf(!testDatabaseUrl)('openings from a request', () => {
       title: 'SDR Júnior',
       teamName: null,
       previousOpeningId: null,
+      hiringManagerId: null,
       questions: [
         {
           id: 'english',
@@ -165,6 +166,47 @@ describe.skipIf(!testDatabaseUrl)('openings from a request', () => {
     }))
     const response = await h.call(people.manager, 'POST', '/requests', { text: 'Mais um SDR júnior' })
     expect(response.body.opening.questions[0]).toMatchObject({ field: 'Inglês', suggestion: null })
+  })
+
+  it('takes the leader the request names when the people team asks on their behalf', async () => {
+    h.gateway.answer('recruiting.opening_intake', (call) => ({
+      title: 'Analista de Implementação',
+      teamName: null,
+      previousOpeningId: null,
+      hiringManagerId: call.prompt.includes('time do Otavio') ? people.manager : people.peopleTeam,
+      questions: [
+        {
+          id: 'onsite',
+          question: 'Quantos dias no escritório?',
+          options: ['2', '3'],
+          field: 'Dias no escritório',
+          suggestion: null,
+        },
+      ],
+    }))
+    const intakePrompts = () =>
+      h.gateway.calls
+        .filter((call) => call.feature === 'recruiting.opening_intake')
+        .map((call) => call.prompt)
+    const named = await h.call(people.peopleTeam, 'POST', '/requests', {
+      text: 'Mais um analista no time do Otavio, remoto.',
+    })
+    expect(named.status).toBe(201)
+    expect(named.body.opening.hiringManager).toEqual(expect.objectContaining({ id: people.manager }))
+    expect(named.body.opening.requestedBy).toEqual(expect.objectContaining({ id: people.peopleTeam }))
+    expect(intakePrompts().at(-1)).toContain(`${people.manager} | Otavio`)
+    expect(intakePrompts().at(-1)).not.toContain(`${people.analyst} | Davi`)
+    const unnamed = await h.call(people.peopleTeam, 'POST', '/requests', {
+      text: 'Mais um analista, remoto.',
+    })
+    expect(unnamed.body.opening.hiringManager).toEqual(expect.objectContaining({ id: people.peopleTeam }))
+    await h.call(people.manager, 'POST', '/requests', { text: 'Mais um analista no time do Otavio.' })
+    expect(intakePrompts().at(-1)).not.toContain('Leaders (id')
+    const chosen = await h.call(people.peopleTeam, 'POST', '/requests', {
+      text: 'Mais um analista no time do Otavio.',
+      hiringManagerId: people.director,
+    })
+    expect(chosen.body.opening.hiringManager).toEqual(expect.objectContaining({ id: people.director }))
   })
 
   it('answers 503 when the agent is unavailable, and records the failed step', async () => {
