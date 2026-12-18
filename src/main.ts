@@ -536,6 +536,7 @@ if (complianceVault && slackConnections.available && gatewayConfig) {
   const directConduct = new DirectConduct({
     connections: slackConnections,
     people: core,
+    contacts: conversations.service,
     gateway,
     actions: new AgentActionLog(pool),
     compliance: { vault: complianceVault, store: new ComplianceStore(pool) },

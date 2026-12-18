@@ -21,7 +21,10 @@ export type DirectConductDeps = {
   connections: {
     listConnected(): Promise<{ personId: string; slackUserId: string; token: string }[]>
   }
-  people: { getPerson(id: string): Promise<Pick<Person, 'workEmail' | 'status'> | undefined> }
+  people: {
+    getPerson(id: string): Promise<Pick<Person, 'workEmail' | 'status' | 'leaderId'> | undefined>
+  }
+  contacts?: { ingest(raw: unknown): Promise<unknown> }
   gateway: ModelGateway
   actions: {
     list(subjectRef: string, actions?: readonly string[]): Promise<AgentAction[]>
@@ -53,7 +56,7 @@ export type DirectConductRun =
       failed: number
     }
 
-type Member = { email: string; token: string }
+type Member = { email: string; token: string; personId: string; leaderId: string | null }
 
 type Eligible = { id: string; token: string; ids: string[] }
 
@@ -223,6 +226,7 @@ export class DirectConduct {
           messages,
         )
         if (sealed) totals.cases += 1
+        await this.recordContact(channel.id, day, channel.ids, survey.members, messages)
       } catch (error) {
         totals.failed += 1
         this.logFailure('reading', error)
@@ -246,7 +250,12 @@ export class DirectConduct {
       if (!person || person.status === 'offboarded') continue
       const owner = await this.reader.whoami(connection.token)
       if (owner !== connection.slackUserId) continue
-      members.set(connection.slackUserId, { email: person.workEmail.toLowerCase(), token: connection.token })
+      members.set(connection.slackUserId, {
+        email: person.workEmail.toLowerCase(),
+        token: connection.token,
+        personId: connection.personId,
+        leaderId: person.leaderId ?? null,
+      })
     }
     return members
   }
@@ -303,6 +312,29 @@ export class DirectConduct {
         (a, b) => a - b,
       ),
       transcript: lines.map((line) => line.text).join('\n'),
+    })
+  }
+
+  private async recordContact(
+    channelId: string,
+    day: string,
+    ids: readonly string[],
+    members: Map<string, Member>,
+    messages: readonly DirectMessage[],
+  ) {
+    const contacts = this.deps.contacts
+    if (!contacts || ids.length !== 2) return
+    const [a, b] = ids.map((id) => members.get(id))
+    if (!a || !b || (a.leaderId !== b.personId && b.leaderId !== a.personId)) return
+    const own = messages.filter((message) => !message.earlier)
+    if (!ids.every((id) => own.some((message) => message.user === id))) return
+    const last = Math.max(...own.map((message) => Number(message.ts)))
+    await contacts.ingest({
+      source: DIRECT_CONDUCT_SOURCE,
+      externalId: `${channelId}:${day}`,
+      channel: 'chat',
+      startedAt: new Date(last * 1000).toISOString(),
+      participants: [a.email, b.email],
     })
   }
 
