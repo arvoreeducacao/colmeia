@@ -424,7 +424,10 @@ export class ConversationsService {
     const rubric = await this.rubricFor(localDate(new Date(heldAt), this.timeZone), input.rubricVersion)
     const definition = rubric?.definition ?? null
     const known = await this.deps.store.findConversation(input.source, input.externalId)
-    if (known && !needsRescoring(known, rubric)) return { status: 'duplicate', id: known.id }
+    if (known && !needsRescoring(known, rubric)) {
+      const keepAudio = await this.keepsAudio(input.source, input.externalId)
+      return { status: 'duplicate', id: known.id, ...(keepAudio ? { keepAudio: true } : {}) }
+    }
     const transcript = input.lines
       ? renderLines(input.lines, input.startedAt, byEmail)
       : (input.transcript ?? null)

@@ -228,6 +228,8 @@ describe.skipIf(!testDatabaseUrl)('meeting ingest', () => {
     const first = await postWithAudio(meeting('audio-on', { transcript: 'Marcos: oi' }))
     expect(first.body).toMatchObject({ status: 'stored', keepAudio: true })
     gateway.answer('conversations_read_meeting', reading())
+    const again = await postWithAudio(meeting('audio-on', { transcript: 'Marcos: oi' }))
+    expect(again.body.keepAudio).toBe(true)
   })
 
   it('answers duplicate for a meeting sent again, without the model and without writes', async () => {
