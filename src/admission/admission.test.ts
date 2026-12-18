@@ -279,6 +279,31 @@ describe.skipIf(!testDatabaseUrl)('admission agent', () => {
 
     let steps = await stepsOf(id)
     expect(steps.contract?.status).toBe('waiting')
+    expect(steps.proposal_email).toMatchObject({
+      status: 'awaiting_approval',
+      output: { needsText: true, sentAt: null },
+    })
+    const proposalDraft = (steps.proposal_email?.output as { draft?: string } | undefined)?.draft ?? ''
+    expect(proposalDraft).toContain('Contratação: CLT')
+    expect(proposalDraft).toContain('Salário: {remuneracao}')
+    expect(proposalDraft).toContain('Início: 01/02/2027')
+    await core.writeField(personId, 'salary', '7500')
+    const beforeProposal = sent.length
+    const completed = proposalDraft
+      .replace('[cole aqui o link dos benefícios CLT]', 'https://benefits.example.com/clt')
+      .replace('[cole aqui o link do formulário de boas-vindas]', 'https://forms.example.com/welcome')
+    await admission.journey.approve(
+      { personId: people.peopleTeam, roles: ['employee', 'people_team', 'payroll'] },
+      id,
+      'proposal_email',
+      { text: completed },
+    )
+    expect(sent.slice(beforeProposal).map((message) => message.subject)).toEqual(['A sua proposta'])
+    expect(sent.at(-1)?.body).toContain('Salário: R$ 7.500,00')
+    steps = await stepsOf(id)
+    expect(steps.proposal_email?.status).toBe('done')
+    expect(JSON.stringify(steps.proposal_email?.output)).not.toContain('7.500')
+    expect(JSON.stringify(steps.proposal_email?.output)).toContain('{remuneracao}')
     expect(steps.first_week).toMatchObject({ status: 'awaiting_approval', approval: 'people_team' })
     expect(steps.first_week?.note).toContain('Reuniões prontas para marcar depois da aprovação de Gente')
     expect(steps.first_week?.note).toContain('- segunda-feira, 1 de fevereiro, 10:00: Boas-vindas com Gente')
@@ -342,7 +367,7 @@ describe.skipIf(!testDatabaseUrl)('admission agent', () => {
     await upload(link, 'medical_exam', pdf)
     steps = await stepsOf(id)
     expect(steps.documents).toMatchObject({ status: 'awaiting_approval' })
-    expect(steps.documents?.note).toBe('Documentos, 5 de 7')
+    expect(steps.documents?.note).toBe('5 de 7 documentos.')
     expect((await upload(link, 'pis', png)).headers.get('location')).toContain('error=locked')
 
     const listed = await call(people.peopleTeam, 'GET', `/api/admission/${id}/documents`)

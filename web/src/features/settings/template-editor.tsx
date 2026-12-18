@@ -1,5 +1,6 @@
 import { Books, Lightbulb, Play } from '@phosphor-icons/react'
 import { useEffect, useId, useState } from 'react'
+import { flowAnchors } from '../../../../src/flows/model.js'
 import { interpolate, plural } from '../../i18n/format.js'
 import { Button } from '../../ui/button.js'
 import { Input, Textarea } from '../../ui/input.js'
@@ -63,7 +64,7 @@ function Rules({
       <Select
         size="sm"
         label={rules.anchor}
-        options={(['request', 'start_date'] as const).map((value) => ({
+        options={flowAnchors.map((value) => ({
           value,
           label: rules.anchors[value],
         }))}

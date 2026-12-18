@@ -11,10 +11,13 @@ export type StepTone = 'done' | 'skipped' | 'attention' | 'agent' | 'next'
 export const phaseOf = (step: Pick<StepView, 'definition'>): Phase =>
   step.definition.day < 0 ? 'before' : step.definition.day === 0 ? 'first_day' : 'after'
 
+const byDueDate = (steps: StepView[]) =>
+  [...steps].sort((a, b) => (a.dueDate ?? '9999').localeCompare(b.dueDate ?? '9999'))
+
 export function phases(steps: readonly StepView[]): { phase: Phase; steps: StepView[] }[] {
   const order: Phase[] = ['before', 'first_day', 'after']
   return order
-    .map((phase) => ({ phase, steps: steps.filter((step) => phaseOf(step) === phase) }))
+    .map((phase) => ({ phase, steps: byDueDate(steps.filter((step) => phaseOf(step) === phase)) }))
     .filter((group) => group.steps.length > 0)
 }
 

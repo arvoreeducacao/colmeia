@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { MemoryRouter } from 'react-router'
 import { describe, expect, it } from 'vitest'
-import { flowDefinitionSchema } from '../../../../src/flows/model.js'
+import { flowAnchors, flowDefinitionSchema } from '../../../../src/flows/model.js'
 import { renderSignedIn } from '../../app/test-render.js'
 import { fixtureSession } from '../../session/fixture-session.js'
 import type { Session } from '../../session/session.js'
@@ -17,6 +17,7 @@ import {
 } from './example-data.js'
 import { feature } from './feature.js'
 import { exampleLaunches } from './launches-api.js'
+import { messages } from './messages.js'
 import { FlowTemplatesLoading, TemplateEditorLoading } from './settings-loading.js'
 import { firstTemplate, TemplateNav } from './settings-page.js'
 import { StepsTable } from './step-editor.js'
@@ -113,6 +114,18 @@ describe('settings', () => {
     expect(definitionProblems(changeStep(agent, 'step_4', { owner: 'person' }))).toEqual([])
     expect(definitionProblems(changeStep(added, 'step_4', { day: 400 }))).toEqual(['step_4'])
     expect(removeStep(added, 'step_4').steps).toHaveLength(3)
+  })
+
+  it('names every anchor the model supports in the rules', () => {
+    const base = templateExample(exampleTemplateIds.offboarding)
+    for (const anchor of flowAnchors) {
+      const latest = base.versions.at(-1)
+      if (!latest) throw new Error('example template without versions')
+      const template = { ...base, versions: [{ ...latest, definition: { ...latest.definition, anchor } }] }
+      const html = inRouter(<TemplateEditorView template={template} actions={[]} onSaved={() => {}} />)
+      expect(html).toContain(`<span class="e-select-value">${messages.rules.anchors[anchor]}</span>`)
+    }
+    expect(messages.rules.anchors.end_date).toBe('do último dia')
   })
 
   it('shows the version, the rules and the publish button of a template', () => {

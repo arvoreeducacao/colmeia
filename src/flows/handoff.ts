@@ -25,6 +25,7 @@ export type HandoffSpec = {
   reminderDay: number | null
   after?: string
   sends?: boolean
+  readyNote?: string
   title(facts: HandoffFacts): string
   body(facts: HandoffFacts, detail: string | null): string
   reminder(facts: HandoffFacts): string
@@ -54,6 +55,8 @@ const targetLabel: Record<HandoffTarget, string> = {
   leader: 'a liderança, no Slack',
   payroll: 'o DP, no Slack',
 }
+
+export const LEITURA_OFFBOARDING_URL = 'https://livros.arvore.com.br/app-v2/backoffice-v2/offboarding'
 
 const shortDate = (date: string | null) =>
   date ? `${Number(date.slice(8, 10))}/${Number(date.slice(5, 7))}` : 'data a confirmar'
@@ -167,6 +170,26 @@ export const handoffSpecs: readonly HandoffSpec[] = [
         `Pedido: ${detail ?? 'cancelar os benefícios'}.`,
       ].join('\n'),
     reminder: (f) => `Lembrete: os benefícios e o app da Árvore de ${f.name} já foram encerrados?`,
+  },
+  {
+    key: 'prepare_leitura_offboarding',
+    name: 'Preparar a saída na plataforma da Árvore',
+    kind: 'offboarding',
+    target: 'payroll',
+    reminderDay: null,
+    after: 'prepare_conversation',
+    sends: false,
+    readyNote:
+      'Pronto para Gente fazer na tela de desligamento do backoffice da Leitura e aprovar aqui quando terminar.',
+    title: (f) => `Saída de ${f.name} na plataforma da Árvore`,
+    body: (f) =>
+      [
+        `${f.name} continua com acesso à Árvore depois de ${shortDate(f.date)}.`,
+        `Na tela de desligamento do backoffice da Leitura, use o e-mail atual ${f.workEmail ?? 'de trabalho do cadastro'} e o e-mail pessoal que está no cadastro da Colmeia.`,
+        'A tela move a pessoa para a turma Ex Galhos, troca o e-mail e tira o acesso de administração.',
+        `Tela: ${LEITURA_OFFBOARDING_URL}`,
+      ].join('\n'),
+    reminder: () => '',
   },
   {
     key: 'prepare_health_plan',
@@ -336,9 +359,10 @@ export function createHandoffActions(deps: HandoffDeps, kind: FlowKind): FlowAct
         return {
           status: 'done',
           note:
-            spec.sends === false
+            spec.readyNote ??
+            (spec.sends === false
               ? 'Pronto para o DP conferir e aprovar.'
-              : `Pronto para mandar a ${targetLabel[spec.target]}.`,
+              : `Pronto para mandar a ${targetLabel[spec.target]}.`),
           output: { draft, sentAt: null },
         }
       },

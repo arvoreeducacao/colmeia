@@ -4,6 +4,8 @@ export const JOURNEY_MESSAGE = 'send_journey_message'
 export const JOURNEY_CHECKIN = 'send_checkin'
 export const JOURNEY_REVIEW = 'read_checkin'
 export const JOURNEY_HANDOVER = 'hand_to_probation'
+export const JOURNEY_EMAIL = 'draft_email'
+export const JOURNEY_LEADER = 'nudge_leader'
 export const PLACEHOLDER = /\[cole aqui[^\]]*\]/i
 
 export const checkinQuestions = [
@@ -45,7 +47,7 @@ export const journeyDocuments = [
   },
   {
     title: journeyNames.racialLiteracy,
-    body: 'Oi, {nome}! Hoje tem a atividade de letramento racial, que faz parte da integração de todo mundo na Árvore. O convite já está no seu calendário.',
+    body: 'Oi, {nome}! O programa de letramento racial faz parte da integração de todo mundo na Árvore. Ele começa com a atividade "Como você chega?", que já está liberada para você na plataforma da Árvore, e o convite do encontro está no seu calendário.',
   },
   {
     title: journeyNames.weekCheckin,

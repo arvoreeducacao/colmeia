@@ -29,6 +29,7 @@ export function createAdmissionModule(deps: AdmissionModuleDeps) {
   const journey = new JourneyService({
     engine: deps.engine,
     core: deps.core,
+    hires: deps.hires,
     gateway: deps.gateway,
     actions: deps.actions,
     baseUrl: deps.baseUrl,

@@ -139,9 +139,9 @@
 }
 
 .ad-step-date {
-  padding-top: 3px;
-  font-family: var(--mono);
-  font-size: 11.5px;
+  padding-top: 2px;
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
   color: var(--muted);
   white-space: nowrap;
 }
@@ -683,11 +683,6 @@
   resize: none;
 }
 
-.ad-message.is-ai {
-  border-color: var(--ai-line);
-  background: var(--ai-wash);
-}
-
 .ad-message:focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: 1px;
@@ -720,4 +715,87 @@
 
 .jr-scale .e-pill.is-on:focus-visible {
   border-color: var(--ink);
+}
+
+.ad-draft.e-ai-draft,
+.ad-draft.e-ai-draft.is-owned {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  width: 100%;
+  max-width: 640px;
+  background: none;
+  box-shadow: none;
+}
+
+.ad-message-box {
+  position: relative;
+  width: 100%;
+  border: 1px solid var(--ai-line);
+  border-radius: 8px;
+  transition:
+    background 0.6s var(--ease),
+    border-color 0.6s var(--ease);
+}
+
+.ad-draft.is-owned .ad-message-box {
+  border-color: var(--line);
+  background: var(--card);
+}
+
+.ad-message-marks,
+.ad-message-box .ad-message {
+  box-sizing: border-box;
+  padding: 10px 12px;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.5;
+  letter-spacing: normal;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+}
+
+.ad-message-marks {
+  position: absolute;
+  inset: 0;
+  color: transparent;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  pointer-events: none;
+}
+
+.ad-message-marks mark {
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--st-warn) 22%, transparent);
+  box-shadow: inset 0 -2px 0 var(--st-warn);
+  color: transparent;
+}
+
+.ad-message-box .ad-message {
+  position: relative;
+  display: block;
+  width: 100%;
+  max-width: none;
+  overflow: hidden;
+  border: 0;
+  background: transparent;
+}
+
+.ad-ai-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.ad-sent {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ad-message-box {
+    transition: none;
+  }
 }

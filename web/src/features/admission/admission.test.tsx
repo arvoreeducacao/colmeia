@@ -14,6 +14,7 @@ import {
   newLink,
   openDocument,
   runStep,
+  type StepView,
   saveRecord,
 } from './api.js'
 import type { Directory } from './directory.js'
@@ -27,7 +28,7 @@ import {
 } from './example-data.js'
 import { feature, onJourney } from './feature.js'
 import { completeValues, JourneyScreen } from './journey-page.js'
-import { journeyDraft, templateLink, unfinished } from './journey-step.js'
+import { journeyDraft, markedParts, sentLine, templateLink, unfinished } from './journey-step.js'
 import { changedFields } from './record-form.js'
 import { commandsOf } from './step-actions.js'
 import { arrivalTitle, groupByDay, phases, progress, toneOf, weekItems } from './view.js'
@@ -107,7 +108,7 @@ describe('admission screen', () => {
     const start = data.view.request.anchorDate as string
     const html = render(data, '2026-01-05')
     expect(html).toContain('Aurora chega em')
-    expect(html).toContain('<b>3 de 23</b>')
+    expect(html).toContain('<b>4 de 40</b>')
     expect(html).toContain('Analista de Dados · time Dados · com Ícaro Nogueira')
     expect(arrivalTitle('Aurora', start, start)).toBe('Aurora chega hoje')
     expect(arrivalTitle('Aurora', null, start)).toBe('Aurora ainda sem data de início')
@@ -116,10 +117,10 @@ describe('admission screen', () => {
   it('groups the steps by phase and shows the note of each step', () => {
     const data = dataOf(exampleRequestIds.arriving)
     expect(phases(data.view.steps).map((group) => group.phase)).toEqual(['before', 'first_day', 'after'])
-    expect(progress(data.view.steps)).toEqual({ done: 3, total: 23 })
+    expect(progress(data.view.steps)).toEqual({ done: 4, total: 40 })
     const html = render(data, '2026-01-05')
     expect(html).toContain('Antes do primeiro dia')
-    expect(html).toContain('Documentos, 6 de 7; falta Comprovante de endereço dos últimos 3 meses')
+    expect(html).toContain('6 de 7 documentos. Falta o comprovante de endereço dos últimos 3 meses.')
     expect(html).toContain('Gente aprova')
   })
 
@@ -294,12 +295,36 @@ describe('integration journey screen', () => {
     expect(html).toContain('Letramento racial')
     expect(html.match(/Ver mensagem/g)).toHaveLength(1)
     expect(html).toContain('Esconder mensagem')
-    expect(html).toContain('class="ad-message is-ai"')
+    expect(html).toContain('class="ad-draft e-ai-draft"')
+    expect(html).toContain('Escrita pela IA')
+    expect(html).toContain('<mark>[cole aqui o link dos vídeos]</mark>')
+    expect(html).toContain('Aprovar e mandar')
     expect(html).toContain('Completar o modelo')
     expect(html).toContain('class="ad-step ad-blocked"')
     expect(html).toContain('class="ad-step ad-attention"')
     const link = templateLink(data.view.template?.id ?? '', 'Vídeos de onboarding')
     expect(html).toContain(`href="${link.replaceAll('&', '&amp;')}"`)
+  })
+
+  it('marks the parts to replace and tells when a message went out', () => {
+    expect(markedParts('Oi! [cole aqui o link] e fim.')).toEqual([
+      { text: 'Oi! ', mark: false, start: 0 },
+      { text: '[cole aqui o link]', mark: true, start: 4 },
+      { text: ' e fim.', mark: false, start: 22 },
+    ])
+    const step = {
+      definition: { ...dataOf(exampleRequestIds.arrived).view.steps[0]?.definition, action: 'nudge_leader' },
+      output: { draft: 'Oi', sentAt: '2027-02-01T13:42:00.000Z' },
+    } as unknown as StepView
+    expect(
+      sentLine(step, { person: 'Aurora', leader: 'Ícaro' }, new Date('2027-02-01T13:42:30.000Z')),
+    ).toEqual({
+      text: 'Mandou para Ícaro às 10:42',
+      fresh: true,
+    })
+    expect(
+      sentLine(step, { person: 'Aurora', leader: 'Ícaro' }, new Date('2027-02-02T13:42:30.000Z'))?.fresh,
+    ).toBe(false)
   })
 
   it('reads the draft only of a journey step waiting for approval', () => {
