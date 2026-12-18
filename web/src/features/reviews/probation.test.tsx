@@ -101,7 +101,8 @@ describe('probation screens', () => {
     )
     expect(html).toContain('Nenhum período de experiência.')
     expect(html).toContain('A experiência abre quando uma admissão termina na Colmeia.')
-    expect(html).toContain('<th')
+    expect(html).toContain('class="e-empty"')
+    expect(html).not.toContain('<table')
   })
 
   it('shows the hiring column beside what the agent sees today, with a signal per row', () => {
