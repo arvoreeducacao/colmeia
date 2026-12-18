@@ -214,6 +214,7 @@ export const decideMessages = {
     title: 'Passar {name} para {next}?',
     withLeader: 'a conversa com {name}',
     action: 'Decidir a etapa',
+    insider: 'Da casa',
     met: '{met} de {total} requisitos',
     minutes: '{count} min',
     suggestion: {

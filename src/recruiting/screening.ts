@@ -10,6 +10,7 @@ import {
 } from './context.js'
 import { docxText } from './docx.js'
 import { InclusionService, protectedTermsIn, screeningTexts } from './inclusion.js'
+import type { InsiderRow } from './internal/applicant.js'
 import { screeningCorrection, screeningPrompt, screeningSystem } from './prompts.js'
 import {
   type Application,
@@ -25,8 +26,14 @@ export type ReferralLinks = {
   link: (referralId: string, applicationId: string, stage: string) => Promise<void>
 }
 
+export type InsiderLinks = {
+  find(application: Application): Promise<InsiderRow | null>
+  read(row: InsiderRow, opening: Opening, screening: ScreeningResult | null): Promise<unknown>
+}
+
 export type ScreeningHooks = {
   referrals?: ReferralLinks
+  internal?: InsiderLinks
   onPassed?: (loaded: LoadedApplication) => Promise<void>
   onApplied?: (
     openingId: string,
@@ -204,6 +211,8 @@ export class ScreeningService {
       cited = protectedTermsIn(screeningTexts(result))
     }
     if (cited.length) return this.leaveToPeople(application, result, cited)
+    const insider = await this.hooks.internal?.find(application).catch(logFailure('insider', application.id))
+    if (insider) return this.holdInsider(application, opening, result, insider)
     const screened = await this.decide(opening, application, result, minScore)
     if (screened.status === 'active' && this.hooks.onPassed) {
       await this.hooks
@@ -211,6 +220,31 @@ export class ScreeningService {
         .catch(logFailure('first contact', screened.id))
     }
     return (await store.getApplication(screened.id)) as Application
+  }
+
+  private async holdInsider(
+    application: Application,
+    opening: Opening,
+    result: ScreeningResult,
+    insider: InsiderRow,
+  ): Promise<Application> {
+    const score = Math.round(result.assessment.score * 10) / 10
+    const held = await this.ctx.deps.store.updateApplication(application.id, {
+      screenedAt: this.ctx.now().toISOString(),
+      score,
+      screening: result,
+    })
+    await this.hooks.internal
+      ?.read(insider, opening, result)
+      .catch(logFailure('insider reading', application.id))
+    await this.ctx.event(
+      application.id,
+      null,
+      'screened',
+      'Já trabalha na empresa. A IA leu a jornada da pessoa e o time de Gente decide a triagem.',
+      { passed: null, internal: true },
+    )
+    return held
   }
 
   private async leaveToPeople(

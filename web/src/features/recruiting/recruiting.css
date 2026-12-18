@@ -468,7 +468,6 @@
   .rc-hero .e-h1 {
     font-size: var(--cera-text-22);
   }
-
 }
 
 .rc-rail {
@@ -7217,5 +7216,115 @@ button.rc-journey-row:hover .rc-journey-name.is-link,
 
   .ib-thread {
     padding: 8px 16px;
+  }
+}
+
+.rc-insider-name {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--cera-space-3);
+}
+
+.rc-insider-badge {
+  font-size: var(--cera-text-13);
+  font-weight: 500;
+}
+
+.rc-insider {
+  display: grid;
+  gap: var(--cera-space-3);
+  padding: var(--cera-space-6);
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+  background: var(--card);
+}
+
+.rc-insider-title {
+  margin: 0;
+  font-size: var(--cera-text-16);
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.rc-insider-lead {
+  margin: 0;
+  color: var(--ink-2);
+}
+
+.rc-insider-rows {
+  display: grid;
+  margin: 0;
+}
+
+.rc-insider-row {
+  display: grid;
+  grid-template-columns: minmax(96px, 128px) minmax(0, 1fr);
+  column-gap: var(--cera-space-4);
+  row-gap: var(--cera-space-1);
+  align-items: baseline;
+  padding: var(--cera-space-3) 0;
+  border-top: 1px solid var(--line);
+}
+
+.rc-insider-row dt {
+  color: var(--ink-2);
+}
+
+.rc-insider-row dd {
+  margin: 0;
+}
+
+.rc-insider-what {
+  display: grid;
+  gap: 2px;
+}
+
+.rc-insider-value {
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.rc-insider-detail {
+  color: var(--ink-2);
+}
+
+.rc-insider-tone {
+  grid-column: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--cera-space-2);
+  white-space: nowrap;
+  color: var(--ink-2);
+}
+
+.rc-insider-ask {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--cera-space-2);
+  margin: 0;
+  color: var(--ink-2);
+}
+
+.rc-insider-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--cera-space-2);
+}
+
+.rc-insider-form {
+  display: grid;
+  gap: var(--cera-space-3);
+  max-width: 420px;
+}
+
+@media (max-width: 640px) {
+  .rc-insider-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .rc-insider-tone {
+    grid-column: 1;
   }
 }

@@ -18,7 +18,7 @@ import {
   examplePeople,
   exampleProspects,
 } from './example-data.js'
-import { exampleInternalMatches, exampleTalentPool } from './example-internal.js'
+import { exampleInsiders, exampleInternalMatches, exampleTalentPool } from './example-internal.js'
 import type { ExampleLiveSession } from './example-live.js'
 import {
   type Application,
@@ -32,6 +32,7 @@ import {
   codingReviewInputSchema,
   type GuidanceEntry,
   guidanceMaxLength,
+  type Insider,
   type IntakeQuestion,
   type InternalMatches,
   type LeaderReading,
@@ -416,6 +417,8 @@ export function createMockRecruitingClient(
     return found
   }
 
+  const insiders: Record<string, Insider> = exampleInsiders(now())
+
   const application = (applicationId: string): Application => {
     const found = data.applications.find((a) => a.id === applicationId)
     if (!found) throw new ApiError(404, `/applications/${applicationId}`)
@@ -775,6 +778,23 @@ export function createMockRecruitingClient(
     },
     async getApplication(applicationId) {
       return clone(application(applicationId))
+    },
+    async getApplicationInsider(applicationId) {
+      application(applicationId)
+      return clone(insiders[applicationId] ?? null)
+    },
+    async markApplicationInsider(applicationId, personId) {
+      const found = application(applicationId)
+      await think()
+      const marked: Insider = {
+        personId,
+        name: found.candidate.name,
+        markedBy: fixtureSession.person.name,
+        readAt: now().toISOString(),
+        reading: { suggestion: 'unsure', reason: 'A jornada tem pouco registro na Colmeia.', rows: [] },
+      }
+      insiders[applicationId] = marked
+      return clone(marked)
     },
     async listMine() {
       const readings = exampleReadings()

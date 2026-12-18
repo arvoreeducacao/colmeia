@@ -29,6 +29,7 @@ import { FunnelService } from './funnel.js'
 import { createRecruitingHires } from './hires.js'
 import { InclusionService } from './inclusion.js'
 import { createInternalRoutes } from './internal/api.js'
+import { InsiderService, InsiderStore } from './internal/applicant.js'
 import { InternalMatchService } from './internal/service.js'
 import { InternalMatchStore } from './internal/store.js'
 import { type LeaderNews, type LeaderNewsListener, moveNews, readingNews } from './leader-news.js'
@@ -206,6 +207,9 @@ export function createRecruitingModule(deps: RecruitingModuleDeps) {
     store: new InternalMatchStore(deps.pool, deps.vault),
     sourcing,
   })
+  const insiders = new InsiderService(context, new InsiderStore(deps.pool, deps.vault), () =>
+    internal.currentSignals(),
+  )
   const services: RecruitingServices = {
     context,
     openings: new OpeningsService(context, {
@@ -217,6 +221,10 @@ export function createRecruitingModule(deps: RecruitingModuleDeps) {
       referrals: {
         resolve: (token, openingId) => referrals.resolve(token, openingId),
         link: (referralId, applicationId, stage) => referrals.link(referralId, applicationId, stage),
+      },
+      internal: {
+        find: (application) => insiders.find(application),
+        read: (row, opening, screening) => insiders.read(row, opening, screening),
       },
       onPassed: (loaded) => conversation.start(loaded),
       onApplied: async (openingId, applicant, applicationId) => {
@@ -239,10 +247,15 @@ export function createRecruitingModule(deps: RecruitingModuleDeps) {
           tellLeader(await readingNews(store, recording.applicationId, recording.stage, reading)),
       })
     : null
-  const views = new RecruitingViews(services, store, deps.core, prospects, sourcing, {
-    store: recordings,
-    recorder: interviewRecorder,
-  })
+  const views = new RecruitingViews(
+    services,
+    store,
+    deps.core,
+    prospects,
+    sourcing,
+    { store: recordings, recorder: interviewRecorder },
+    insiders,
+  )
   const writingStore = new WritingAssessmentStore(deps.pool)
   const assessments = new AssessmentsService(context, writingStore)
   const writing = new WritingAssessmentsService(context, writingStore)
@@ -259,6 +272,7 @@ export function createRecruitingModule(deps: RecruitingModuleDeps) {
     ...services,
     store,
     referrals,
+    insiders,
     hires: createRecruitingHires({ store, messenger, now: deps.now }),
     evidence: createRecruitingEvidence({ store, coding: codingStore }),
     onHired(listener: (applicationId: string, hiredBy: string) => Promise<void>) {
@@ -308,7 +322,7 @@ export function createRecruitingModule(deps: RecruitingModuleDeps) {
       admissionOf: deps.admissionOf,
     })
       .route('/', sourcing ? createSourcingRoutes({ ctx: context, sourcing, prospects }) : new Hono())
-      .route('/', createInternalRoutes(internal))
+      .route('/', createInternalRoutes(internal, insiders))
       .route('/mailbox', mailboxes?.routes() ?? unavailableMailboxRoutes())
       .route('/interviews', createInterviewRecordingRoutes(interviewRecorder))
       .route('/referrals', createReferralRoutes(referrals))

@@ -66,6 +66,10 @@ export function createReviewsModule(deps: ReviewsModuleDeps) {
     probation,
     performance,
     inProbation,
+    lastProbation: async (personId: string) => {
+      const period = await probationStore.latestOfPerson(personId)
+      return period ? { status: period.status, startDate: period.startDate, closedAt: period.closedAt } : null
+    },
     routes: new Hono<AuthEnv>()
       .route('/probation', createProbationApi(probation))
       .route('/performance', createPerformanceApi(performance)),

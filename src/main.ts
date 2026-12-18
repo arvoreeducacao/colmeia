@@ -468,6 +468,9 @@ recruiting.internal.connect({
     inProbation: (personId) => reviews.inProbation(personId),
     lastReview: (personId) => reviews.performance.lastSigned(personId),
     aims: (personId) => development.service.aims(personId),
+    probation: (personId) => reviews.lastProbation(personId),
+    feedback: (personId) =>
+      feedback.service.sharedNotes(personId, { agent: 'recruiting', purpose: 'internal_application' }),
   },
   direct: slackConfig ? createSlackDirect(slackConfig.botToken) : null,
 })

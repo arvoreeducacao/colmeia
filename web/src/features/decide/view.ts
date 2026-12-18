@@ -67,6 +67,7 @@ export function verdictView(verdict: VerdictRow, openingId: string, icon: Icon):
     ? interpolate(t.verdict.withLeader, { name: verdict.nextLeader })
     : verdict.next.toLocaleLowerCase('pt-BR')
   const facts: DecisionFact[] = [{ text: t.verdict.suggestion[verdict.suggestion], tone: 'ai' }]
+  if (verdict.insider) facts.push({ text: t.verdict.insider })
   if (verdict.total !== null && verdict.met !== null && verdict.total > 0) {
     facts.push({ text: interpolate(t.verdict.met, { met: verdict.met, total: verdict.total }) })
   }

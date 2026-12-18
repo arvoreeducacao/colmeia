@@ -16,16 +16,28 @@ export type LastReview = {
   strongest: string
 }
 
+export type ProbationSignal = {
+  status: 'open' | 'confirmed' | 'ended' | 'cancelled'
+  startDate: string
+  closedAt: string | null
+}
+
+export type FeedbackNote = { situation: string; behavior: string; impact: string }
+
 export type InternalSignals = {
   inProbation(personId: string): Promise<boolean>
   lastReview(personId: string): Promise<LastReview | null>
   aims(personId: string): Promise<string[]>
+  probation?(personId: string): Promise<ProbationSignal | null>
+  feedback?(personId: string): Promise<FeedbackNote[]>
 }
 
 export const noSignals: InternalSignals = {
   inProbation: async () => false,
   lastReview: async () => null,
   aims: async () => [],
+  probation: async () => null,
+  feedback: async () => [],
 }
 
 export const evidenceKinds = ['position', 'team', 'tenure', 'review', 'development'] as const

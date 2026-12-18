@@ -47,6 +47,7 @@ export const verdictRowSchema = z.object({
   durationSeconds: count.nullable(),
   met: count.nullable(),
   total: count.nullable(),
+  insider: z.boolean().default(false),
 })
 export type VerdictRow = z.infer<typeof verdictRowSchema>
 
@@ -392,6 +393,7 @@ export const stageDecisionSchema = z.object({
   suggestion: verdictSuggestionSchema,
   reason: z.string(),
   at: z.iso.datetime(),
+  insider: z.boolean().default(false),
 })
 export type StageDecision = z.infer<typeof stageDecisionSchema>
 
@@ -1361,3 +1363,36 @@ export const conversationsSchema = z.object({
   conversations: z.array(conversationRowSchema),
 })
 export type Conversations = z.infer<typeof conversationsSchema>
+
+export const journeyKinds = [
+  'tenure',
+  'probation',
+  'review',
+  'feedback',
+  'development',
+  'requirements',
+] as const
+
+export const insiderSchema = z.object({
+  personId: z.string(),
+  name: z.string(),
+  markedBy: z.string().nullable(),
+  readAt: z.string().nullable(),
+  reading: z
+    .object({
+      suggestion: z.enum(['advance', 'reject', 'unsure']),
+      reason: z.string(),
+      rows: z.array(
+        z.object({
+          kind: z.enum(journeyKinds),
+          value: z.string(),
+          detail: z.string(),
+          tone: z.enum(['for', 'watch']),
+        }),
+      ),
+    })
+    .nullable(),
+})
+export type Insider = z.infer<typeof insiderSchema>
+
+export const insiderResponseSchema = z.object({ insider: insiderSchema.nullable() })

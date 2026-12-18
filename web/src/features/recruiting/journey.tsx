@@ -39,14 +39,17 @@ export function StageDecisionCard({
         {interpolate(decision.title, { next })}
       </h2>
       <p className="rc-stage-decision-lead">
-        {interpolate(decision.lead[stage.suggestion], { stage: lower(stage.stage), reason: stage.reason })}
+        {interpolate((stage.insider ? decision.insiderLead : decision.lead)[stage.suggestion], {
+          stage: lower(stage.stage),
+          reason: stage.reason,
+        })}
       </p>
       <div className="rc-stage-decision-actions">
         <Button variant={advance ? 'primary' : 'default'} disabled={busy} onClick={() => onDecide('advance')}>
           {interpolate(decision.advance, { next })}
         </Button>
         <Button variant={advance ? 'default' : 'primary'} disabled={busy} onClick={() => onDecide('reject')}>
-          {decision.reject}
+          {stage.insider ? decision.notMoving : decision.reject}
         </Button>
       </div>
       {failed ? (
