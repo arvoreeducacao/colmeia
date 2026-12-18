@@ -1,4 +1,4 @@
-import { Export } from '@phosphor-icons/react'
+import { DownloadSimple } from '@phosphor-icons/react'
 import { useState } from 'react'
 import { formatCalendarDate, interpolate, plural } from '../../i18n/format.js'
 import { Button } from '../../ui/button.js'
@@ -15,12 +15,15 @@ export function PayrollPanel({
   list,
   onMarked,
   mark = markSentToPayroll,
+  confirmingAtStart = false,
 }: {
   list: PayrollList
   onMarked: () => void
   mark?: (ids: readonly string[]) => Promise<{ sent: number }>
+  confirmingAtStart?: boolean
 }) {
   const [busy, setBusy] = useState(false)
+  const [confirming, setConfirming] = useState(confirmingAtStart)
   const [failed, setFailed] = useState(false)
   const [marked, setMarked] = useState<{ count: number; at: Date } | null>(null)
   const { items } = list
@@ -37,6 +40,7 @@ export function PayrollPanel({
     try {
       const { sent } = await mark(items.map((item) => item.id))
       setMarked({ count: sent, at: new Date() })
+      setConfirming(false)
       onMarked()
     } catch {
       setFailed(true)
@@ -50,7 +54,7 @@ export function PayrollPanel({
         <StatusDot status="warn" />
         {plural(items.length, t.title)}
       </h2>
-      <p className="tf-payroll-hint">{t.hint}</p>
+      <p className="tf-payroll-hint">{plural(items.length, t.hint)}</p>
       <ul className="tf-payroll-list">
         {items.map((item) => (
           <li key={item.id}>
@@ -63,13 +67,29 @@ export function PayrollPanel({
         ))}
       </ul>
       <div className="tf-payroll-actions">
-        <a className="e-btn e-btn-default e-btn-sm" href={payrollCsvHref} download>
-          <Export aria-hidden="true" />
-          {t.download}
-        </a>
-        <Button variant="primary" size="sm" disabled={busy} onClick={() => void send()}>
-          {busy ? t.marking : plural(items.length, t.mark)}
-        </Button>
+        {confirming ? (
+          <>
+            <span className="tf-payroll-confirm" role="status">
+              {plural(items.length, t.confirm)}
+            </span>
+            <Button variant="primary" size="sm" disabled={busy} onClick={() => void send()}>
+              {busy ? t.marking : t.confirmYes}
+            </Button>
+            <Button size="sm" variant="quiet" disabled={busy} onClick={() => setConfirming(false)}>
+              {t.confirmNo}
+            </Button>
+          </>
+        ) : (
+          <>
+            <a className="e-btn e-btn-default e-btn-sm" href={payrollCsvHref} download>
+              <DownloadSimple aria-hidden="true" />
+              {t.download}
+            </a>
+            <Button variant="primary" size="sm" onClick={() => setConfirming(true)}>
+              {plural(items.length, t.mark)}
+            </Button>
+          </>
+        )}
         {failed ? (
           <span className="e-field-error" role="alert">
             {t.failed}

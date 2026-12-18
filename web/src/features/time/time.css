@@ -1032,6 +1032,12 @@
   margin-top: 4px;
 }
 
+.tf-payroll-confirm {
+  font-size: 13px;
+  font-weight: 550;
+  color: var(--ink);
+}
+
 .tf-payroll-done {
   margin: 0 0 16px;
   font-size: 12.5px;
