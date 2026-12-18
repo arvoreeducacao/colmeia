@@ -47,7 +47,7 @@ All functions live on `CoreStore` (`src/core/store.ts`); the pure helpers in `sr
 - `read_audit` keeps `viewer_id` or `agent`, `subject_kind` (`person`, `candidate`, `survey` or `report`), `subject_id`, `field`, `tier`, `purpose`, `allowed` and `read_at`.
 - Lookups by a sealed value use a blind index (`FieldVault.index(field, value)`), an HMAC whose key is itself sealed in `security_keys`.
 - Modules never decrypt on their own: person fields go through `readField` (or `readFieldAsAgent` for the listed agent and field), and a module that stores a sealed value of its own reads it only through `FieldVault.read`.
-- The time module keeps leaves (tier `health`) and punches only in memory today. When it stores them, it seals them through `FieldVault` and reads them with a reader.
+- The time module seals the instant of each punch (tier `personal`), the reason of a leave (tier `health`) and the details of a time clock adjustment (tier `personal`) through `FieldVault`, and reads them with a reader.
 
 ## Signed-in viewer
 
@@ -264,6 +264,15 @@ Every request to the people team (an opening, an admission, a promotion, time of
 - `PagesService.messageTemplate(page)` hands the published template of `feedback`, `offer` and `invite` to whoever sends those messages. Every stored template already passed the HTML and CSS cleanup.
 - The tables `careers_pages` and `careers_page_versions` belong to careers. Templates are company text, tier `general`; they hold no people data.
 - `POST /hooks/careers/reviews/inbound` takes a Glassdoor alert e-mail with the bearer token `CAREERS_REVIEW_INBOUND_TOKEN` and posts one message per new review to `CAREERS_REVIEW_ALERT_WEBHOOK_URL`. The e-mail is not stored.
+
+## What time offers
+
+- `/api/time/*` runs behind `requireViewer`. The tables `time_*` belong to time.
+- The own time clock (decision 37) is on when `time_clock_settings.starts_on` is set and that day has come. A person punches when `time_clock_people.punches` says so, or else when the contract type in `time_off_people` is one of `contract_types`, or else when the person has no contract type and `without_contract` is true. `time_clock_people.weekday_minutes` overrides the default schedule of `time_clock_settings`.
+- A punch of the own clock is a row of `time_punches` with `source` `colmeia`, the next value of `time_clock_record_numbers` as `record_number` and as `external_id`, and the `channel` it came from (`web`, `slack` or `adjustment`). The server takes the instant; the client never sends it. A punch is never edited or deleted. The check code on the receipt is `FieldVault.index('time_clock_receipt', ...)` over the punch id, the person, the instant and the record number, so Colmeia can recompute it and nobody can forge it without the index key.
+- `time_clock_adjustments` holds a request for a missing punch (with the time) or an excused day, with the reason, sealed together in `sealed_details`. The leader of the person or the people team approves or declines it, never the person; to decide, the leader reads the details and the punches of that day, which the read audit records with the purpose `time_clock_adjustment`, while the month mirror stays with the person, the people team and payroll. An approved missing punch adds a punch with `channel` `adjustment` and links it in `punch_id`, and an approved excused day sets the expected time of that day to zero.
+- `time_clock_closings` has one row per closed month. A month with `status` `closed` takes no punch adjustment, request or decision for its days; the people team or payroll reopens it, and the row keeps who reopened it and when.
+- The month mirror counts a day as absent when it expects time and has no punch and no approved time off, holiday or leave; as incomplete when it has an odd number of punches; as short break when a day longer than 6 hours has less than `minimum_break_minutes` between its punches. The balance of a day within `tolerance_minutes` of the schedule is zero.
 
 ## What MCP offers
 
