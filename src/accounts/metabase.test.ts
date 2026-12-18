@@ -5,41 +5,41 @@ import { createMetabaseReader, metabaseConfigOf } from './metabase.js'
 const config = { baseUrl: 'https://bi.example.com', apiKey: 'mb-key' }
 
 describe('metabase reader', () => {
-  it('pages with limit and offset while the total says there is more', async () => {
+  it('reads the active users with a key of a group without admin', async () => {
     const { fetcher, calls } = fakeFetch({
-      'https://bi.example.com/api/user': [
+      'https://bi.example.com/api/user/recipients': [
         {
-          data: [{ id: 1, email: 'ana@example.com', first_name: 'Ana', last_name: 'Prado', is_active: true }],
-          total: 2,
-        },
-        {
-          data: [{ id: 2, email: 'old@example.com', first_name: null, last_name: null, is_active: false }],
-          total: 2,
+          data: [
+            {
+              id: 1,
+              email: 'ana@example.com',
+              first_name: 'Ana',
+              last_name: 'Prado',
+              common_name: 'Ana Prado',
+            },
+            { id: 2, email: 'bt@example.com', first_name: null, last_name: null, common_name: 'bt' },
+          ],
         },
       ],
     })
     expect(await createMetabaseReader(config, fetcher).read()).toEqual([
       { id: '1', emails: ['ana@example.com'], name: 'Ana Prado', login: null, active: true },
-      { id: '2', emails: ['old@example.com'], name: null, login: null, active: false },
+      { id: '2', emails: ['bt@example.com'], name: 'bt', login: null, active: true },
     ])
-    expect(calls).toHaveLength(2)
-    expect(calls[0]?.url).toContain('status=active')
-    expect(calls[0]?.url).toContain('offset=0')
-    expect(calls[1]?.url).toContain('offset=1')
+    expect(calls).toHaveLength(1)
     expect(headerOf(calls[0], 'x-api-key')).toBe('mb-key')
-    expect(calls.every((call) => call.init?.method === 'GET')).toBe(true)
+    expect(calls[0]?.init?.method).toBe('GET')
   })
 
-  it('reads the plain array of older versions in one call', async () => {
-    const { fetcher, calls } = fakeFetch({
-      'https://bi.example.com/api/user': [
+  it('reads the plain array of older versions', async () => {
+    const { fetcher } = fakeFetch({
+      'https://bi.example.com/api/user/recipients': [
         [{ id: 5, email: 'bt@example.com', first_name: 'Bia', last_name: 'Teles' }],
       ],
     })
     expect(await createMetabaseReader(config, fetcher).read()).toEqual([
       { id: '5', emails: ['bt@example.com'], name: 'Bia Teles', login: null, active: true },
     ])
-    expect(calls).toHaveLength(1)
   })
 
   it('fails with the system and the status only', async () => {
