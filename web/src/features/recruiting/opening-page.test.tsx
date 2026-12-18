@@ -338,6 +338,13 @@ describe('opening page helpers', () => {
       '10 saíram, 7 com devolutiva',
     ])
     expect(exitsLine({ total: 0, withFeedback: 0, feedbackWaiting: 0 })).toEqual(['Ninguém saiu ainda'])
+    expect(exitsLine({ total: 1, withFeedback: 0, feedbackWaiting: 1 })).toEqual([
+      '1 saiu, sem devolutiva',
+      '1 devolutiva esperando você',
+    ])
+    expect(exitsLine({ total: 3, withFeedback: 0, feedbackWaiting: 0 })).toEqual([
+      '3 saíram, nenhuma com devolutiva',
+    ])
   })
 
   it('removes a decided decision and an undone activity without touching the rest', () => {
