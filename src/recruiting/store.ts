@@ -90,6 +90,25 @@ type MessageRow = {
   sent_at: Date
 }
 
+export type ConversationRow = {
+  applicationId: string
+  openingId: string
+  candidateName: string
+  openingTitle: string
+  stage: string
+  status: Application['status']
+  takenOverBy: string | null
+  takenOverAt: string | null
+  last: {
+    body: string
+    direction: CandidateMessage['direction']
+    channel: CandidateMessage['channel']
+    sentBy: string | null
+    at: string
+  }
+  unanswered: number
+}
+
 export type Mailbox = {
   personId: string
   email: string
@@ -1069,6 +1088,72 @@ export class RecruitingStore {
       externalId: row.external_id,
       sentBy: row.sent_by,
       sentAt: row.sent_at.toISOString(),
+    }))
+  }
+
+  async conversationRows(reader: Reader, limit = 200): Promise<ConversationRow[]> {
+    const { rows } = await this.pool.query<{
+      application_id: string
+      opening_id: string
+      candidate_id: string
+      candidate_name: string
+      opening_title: string
+      stage: string
+      status: Application['status']
+      taken_over_by: string | null
+      taken_over_at: Date | null
+      last_id: string
+      last_body: string
+      last_direction: CandidateMessage['direction']
+      last_channel: CandidateMessage['channel']
+      last_sent_by: string | null
+      last_at: Date
+      unanswered: number
+    }>(
+      `SELECT a.id AS application_id, a.opening_id, a.candidate_id, c.name AS candidate_name, o.title AS opening_title,
+         a.stage, a.status, a.taken_over_by, a.taken_over_at,
+         l.id AS last_id, l.body AS last_body, l.direction AS last_direction, l.channel AS last_channel,
+         l.sent_by AS last_sent_by, l.sent_at AS last_at,
+         (SELECT count(*)::int FROM recruiting_messages i
+          WHERE i.application_id = a.id AND i.direction = 'inbound'
+            AND i.sent_at > COALESCE((SELECT max(o2.sent_at) FROM recruiting_messages o2
+              WHERE o2.application_id = a.id AND o2.direction = 'outbound'), '-infinity'::timestamptz)) AS unanswered
+       FROM recruiting_applications a
+       JOIN recruiting_candidates c ON c.id = a.candidate_id
+       JOIN recruiting_openings o ON o.id = a.opening_id
+       JOIN LATERAL (
+         SELECT m.id, m.body, m.direction, m.channel, m.sent_by, m.sent_at FROM recruiting_messages m
+         WHERE m.application_id = a.id ORDER BY m.sent_at DESC, m.id DESC LIMIT 1
+       ) l ON true
+       WHERE a.status IN ('active', 'hired')
+       ORDER BY l.sent_at DESC, a.id
+       LIMIT $1`,
+      [limit],
+    )
+    const bodies = await this.vault.read(
+      reader,
+      rows.map((row) => ({
+        ...candidateField(row.candidate_id, 'message', row.last_id),
+        sealed: row.last_body,
+      })),
+    )
+    return rows.map((row, index) => ({
+      applicationId: row.application_id,
+      openingId: row.opening_id,
+      candidateName: row.candidate_name,
+      openingTitle: row.opening_title,
+      stage: row.stage,
+      status: row.status,
+      takenOverBy: row.taken_over_by,
+      takenOverAt: row.taken_over_at?.toISOString() ?? null,
+      last: {
+        body: bodies[index] ?? '',
+        direction: row.last_direction,
+        channel: row.last_channel,
+        sentBy: row.last_sent_by,
+        at: row.last_at.toISOString(),
+      },
+      unanswered: row.unanswered,
     }))
   }
 

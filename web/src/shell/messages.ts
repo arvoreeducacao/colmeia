@@ -25,6 +25,7 @@ export const messages = {
     },
     slots: {
       decide: 'Para decidir',
+      conversations: 'Conversas',
       indicators: 'Indicadores',
       openings: 'Vagas',
       assessments: 'Provas',
