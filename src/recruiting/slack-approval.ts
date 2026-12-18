@@ -13,6 +13,33 @@ const escapeText = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '
 const money = (value: number) => `R$ ${value.toLocaleString('pt-BR')}`
 const workplaceNames = { remote: 'remoto', hybrid: 'híbrido', onsite: 'presencial' } as const
 
+const plural = (count: number, one: string, other: string) => `${count} ${count === 1 ? one : other}`
+
+export function cardLines(opening: Opening): string[] {
+  const draft = opening.draft
+  const lines: string[] = []
+  const head = [
+    opening.teamName ? `Área: ${escapeText(opening.teamName)}` : null,
+    draft ? plural(draft.headcount, 'vaga', 'vagas') : null,
+    draft?.level ? `Nível: ${escapeText(draft.level)}` : null,
+  ].filter(Boolean)
+  if (head.length) lines.push(head.join(' · '))
+  if (!draft) return lines
+  const pay = draft.pay
+    ? `Faixa: ${draft.pay.max ? `${money(draft.pay.min)} a ${money(draft.pay.max)}` : money(draft.pay.min)}${draft.pay.commission ? ' mais comissão' : ''}`
+    : null
+  const where = `Onde: ${[workplaceNames[draft.workplace.mode], draft.workplace.city].filter(Boolean).join(' em ')}`
+  lines.push([pay, where].filter(Boolean).join(' · '))
+  if (draft.urgency) lines.push(`Urgência: ${escapeText(draft.urgency)}`)
+  if (draft.affirmative === true)
+    lines.push(
+      `Vaga afirmativa: sim${draft.affirmativeGroup ? `, ${escapeText(draft.affirmativeGroup)}` : ''}`,
+    )
+  if (draft.affirmative === false) lines.push('Vaga afirmativa: não')
+  if (draft.notes) lines.push(`Observações: ${escapeText(draft.notes)}`)
+  return lines
+}
+
 export const approvalText = {
   intro: (requester: string) =>
     `${escapeText(requester)} pediu uma vaga e o rascunho está pronto para você aprovar.`,
@@ -69,18 +96,14 @@ export class OpeningApprovalSlack {
   }
 
   async card(opening: Opening, subjectRef: string): Promise<SlackMessage> {
-    const requester = await this.deps.core.getPerson(opening.hiringManagerId)
-    const lines = [`*${escapeText(opening.title)}*`]
-    const draft = opening.draft
-    if (draft?.pay) {
-      const range = draft.pay.max ? `${money(draft.pay.min)} a ${money(draft.pay.max)}` : money(draft.pay.min)
-      lines.push(`Faixa: ${range}${draft.pay.commission ? ' mais comissão' : ''}`)
-    }
-    if (draft) {
-      const where = [workplaceNames[draft.workplace.mode], draft.workplace.city].filter(Boolean).join(' em ')
-      lines.push(`Onde: ${where}`)
-    }
-    const intro = approvalText.intro(requester?.name ?? 'A liderança')
+    const requester = await this.deps.core.getPerson(opening.requestedBy)
+    const manager =
+      opening.hiringManagerId === opening.requestedBy
+        ? requester
+        : await this.deps.core.getPerson(opening.hiringManagerId)
+    const lines = [`*${escapeText(opening.title)}*`, ...cardLines(opening)]
+    if (manager && manager.id !== requester?.id) lines.splice(1, 0, `Liderança: ${escapeText(manager.name)}`)
+    const intro = approvalText.intro(requester?.name ?? manager?.name ?? 'A liderança')
     const blocks: SlackBlock[] = [
       { type: 'section', text: { type: 'mrkdwn', text: `${intro}\n\n${lines.join('\n')}` } },
       {

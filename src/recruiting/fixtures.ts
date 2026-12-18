@@ -35,6 +35,11 @@ export const exampleDraft: OpeningDraft = {
     timeLimitMinutes: 20,
     rubric: ['Entende o contexto da escola', 'Propõe um próximo passo concreto'],
   },
+  level: 'Pleno',
+  affirmative: false,
+  affirmativeGroup: null,
+  urgency: null,
+  notes: null,
 }
 
 export function screeningAnswer(call: ModelCall<unknown>): ScreeningResult {

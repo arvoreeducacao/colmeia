@@ -6,8 +6,10 @@ import { testDatabaseUrl } from '../db/test-database.js'
 import { SlackDoor } from '../slack/door.js'
 import { SlackThreads } from '../slack/threads.js'
 import type { SlackDirect, SlackMessage, SlackWebApi } from '../slack/web-api.js'
-import { approvalText, type OpeningApprovalSlack } from './slack-approval.js'
+import { exampleDraft } from './fixtures.js'
+import { approvalText, cardLines, type OpeningApprovalSlack } from './slack-approval.js'
 import { createHarness, type Harness } from './test-harness.js'
+import type { Opening } from './types.js'
 
 function fakeSlack() {
   const posted: { channel: string; threadTs: string | null; message: SlackMessage }[] = []
@@ -145,5 +147,43 @@ describe.skipIf(!testDatabaseUrl)('People approves an opening from Slack', () =>
     expect(opened.body.opening.status).toBe('open')
     await door.handle(click(card?.ts ?? '', buttonsOf(card?.message)[0]?.value ?? ''))
     expect(slack.posted.at(-1)?.message.text).not.toContain('Você aprovou')
+  })
+})
+
+describe('approval card lines', () => {
+  const opening = (draft: Partial<typeof exampleDraft> | null) =>
+    ({ teamName: 'Comercial', draft: draft ? { ...exampleDraft, ...draft } : null }) as unknown as Opening
+
+  it('shows area, openings, level, pay, place, urgency, affirmative and notes in compact lines', () => {
+    const lines = cardLines(
+      opening({
+        headcount: 2,
+        level: 'Júnior',
+        pay: { min: 3000, max: 4000, commission: true },
+        workplace: { mode: 'hybrid', city: 'São Paulo', onsiteDays: 2 },
+        urgency: 'Nível 1: aprovar em até 30 dias, prioridade',
+        affirmative: true,
+        affirmativeGroup: 'pessoas negras',
+        notes: 'Substitui uma pessoa que sai em março.',
+      }),
+    )
+    expect(lines).toEqual([
+      'Área: Comercial · 2 vagas · Nível: Júnior',
+      'Faixa: R$ 3.000 a R$ 4.000 mais comissão · Onde: híbrido em São Paulo',
+      'Urgência: Nível 1: aprovar em até 30 dias, prioridade',
+      'Vaga afirmativa: sim, pessoas negras',
+      'Observações: Substitui uma pessoa que sai em março.',
+    ])
+  })
+
+  it('leaves out what the request did not say and escapes the text', () => {
+    const lines = cardLines(
+      opening({ headcount: 1, level: null, affirmative: null, urgency: null, notes: '<b>x</b>' }),
+    )
+    expect(lines[0]).toBe('Área: Comercial · 1 vaga')
+    expect(lines.some((line) => line.startsWith('Urgência'))).toBe(false)
+    expect(lines.some((line) => line.startsWith('Vaga afirmativa'))).toBe(false)
+    expect(lines.at(-1)).toBe('Observações: &lt;b&gt;x&lt;/b&gt;')
+    expect(cardLines(opening({ affirmative: false }))).toContain('Vaga afirmativa: não')
   })
 })
