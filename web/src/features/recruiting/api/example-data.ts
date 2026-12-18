@@ -31,6 +31,13 @@ export const examplePeople = {
   supportLead: { id: uuid(0x105), name: 'Clara Souza' },
 } satisfies Record<string, PersonRef>
 
+export const exampleLeaders = [
+  { ...examplePeople.designLead, teams: ['Design'] },
+  { ...examplePeople.supportLead, teams: ['Suporte'] },
+  { ...examplePeople.salesLead, teams: ['Novos Negócios'] },
+  { ...examplePeople.engineeringLead, teams: ['Engenharia'] },
+]
+
 export const exampleIds = {
   sdrOpening: uuid(0x201),
   engineeringOpening: uuid(0x202),

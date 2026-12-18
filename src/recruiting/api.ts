@@ -84,6 +84,8 @@ const requestSchema = z.object({
   hiringManagerId: z.uuid().optional(),
   teamId: z.uuid().nullable().optional(),
 })
+const managerBody = z.object({ managerId: z.uuid() })
+
 const decisionSchema = z.object({
   decision: z.enum(['approve', 'request_changes']),
   reason: z.string().trim().max(2000).nullable().optional(),
@@ -322,6 +324,14 @@ export function createRecruitingApi({
     }
     const opening = await services.openings.requestOpening(viewer, input)
     return c.json({ opening: await openingView(viewer, opening) }, 201)
+  })
+
+  api.get('/leaders', async (c) => c.json({ leaders: await services.openings.leaders(viewerOf(c)) }))
+
+  api.put('/openings/:id/manager', async (c) => {
+    const { managerId } = managerBody.parse(await c.req.json().catch(() => null))
+    const opening = await services.openings.changeManager(viewerOf(c), c.req.param('id'), managerId)
+    return c.json(await views.detail(viewerOf(c), opening.id))
   })
 
   api.get('/openings/:id', async (c) => c.json(await views.detail(viewerOf(c), c.req.param('id'))))

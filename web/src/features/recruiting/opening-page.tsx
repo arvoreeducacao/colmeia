@@ -39,6 +39,7 @@ import type {
   StageActor,
 } from './api/schemas.js'
 import { AskAgent } from './ask-agent.js'
+import { DraftLeader, type LeaderHandlers } from './draft-leader.js'
 import { daysSince, formatClockOrDay, formatDueDate, formatNumber, formatPay, localDate } from './format.js'
 import { InternalMatchesSection } from './internal-matches.js'
 import { MailboxNotice, MailboxPrompt } from './mailbox.js'
@@ -301,6 +302,10 @@ export function focusOpeningAsk() {
   box.addEventListener('animationend', () => box.classList.remove('e-flash'), { once: true })
 }
 
+export function canChangeLeader(roles: readonly string[]): boolean {
+  return roles.some((role) => role === 'people_team' || role === 'admin')
+}
+
 export function DecisionBrief({ brief }: { brief: NonNullable<Decision['brief']> }) {
   const textId = useId()
   const [open, setOpen] = useState(false)
@@ -365,12 +370,14 @@ function DecisionCard({
   busy,
   fresh = false,
   outreach,
+  leader,
   onDecide,
 }: {
   decision: Decision
   busy: boolean
   fresh?: boolean
   outreach?: OutreachHandlers
+  leader?: LeaderHandlers
   onDecide: (decision: Decision, optionId: string) => void
 }) {
   const titleId = useId()
@@ -411,6 +418,7 @@ function DecisionCard({
         <p className="rc-decision-detail">{decision.detail}</p>
       ) : null}
       {brief ? <DecisionBrief brief={brief} /> : null}
+      {brief && leader ? <DraftLeader handlers={leader} /> : null}
       {brief ? <AdjustHint /> : null}
       <div className="rc-decision-actions">
         {decision.options.map((option) => (
@@ -760,8 +768,10 @@ export function OpeningView({
   search = null,
   onSearch,
   internal = null,
+  leader,
 }: {
   opening: OpeningDetail
+  leader?: LeaderHandlers
   internal?: ReactNode
   now: Date
   busy?: boolean
@@ -910,6 +920,7 @@ export function OpeningView({
                     busy={busy}
                     fresh={fresh.includes(decision.id)}
                     outreach={outreach}
+                    leader={leader}
                     onDecide={onDecide}
                   />
                 ))
@@ -1127,6 +1138,18 @@ export function OpeningPage() {
           .catch(() => setSearch({ status: 'failed' }))
       }}
       outreach={outreach}
+      leader={
+        canChangeLeader(session.roles)
+          ? {
+              current: opening.manager,
+              load: () => client.listLeaders(),
+              change: (managerId) =>
+                client.changeManager(opening.id, managerId).then((after) => {
+                  replace(after)
+                }),
+            }
+          : undefined
+      }
       onCancelSend={() => {
         if (held.current) clearTimeout(held.current.timer)
         held.current = null

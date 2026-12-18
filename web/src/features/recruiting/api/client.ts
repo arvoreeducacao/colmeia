@@ -119,12 +119,18 @@ export function draftPieceOf(data: unknown): DraftPiece | null {
   return value.success ? ({ field: parsed.data.field, value: value.data } as DraftPiece) : null
 }
 
+export const leaderSchema = z.object({ id: z.uuid(), name: z.string().min(1), teams: z.array(z.string()) })
+export type Leader = z.infer<typeof leaderSchema>
+const leadersSchema = z.object({ leaders: z.array(leaderSchema) })
+
 export type RecruitingClient = {
   listOpenings(status: OpeningStatus): Promise<OpeningsList>
   requestOpening(text: string, onDraft?: DraftListener): Promise<RequestedOpening>
   answerIntake(openingId: string, answers: IntakeAnswer[], onDraft?: DraftListener): Promise<RequestedOpening>
   getOpening(openingId: string): Promise<OpeningDetail>
   getOpeningSetup(openingId: string): Promise<OpeningSetup>
+  listLeaders(): Promise<Leader[]>
+  changeManager(openingId: string, managerId: string): Promise<OpeningDetail>
   decide(decisionId: string, optionId: string): Promise<void>
   undoActivity(activityId: string): Promise<void>
   askAgent(openingId: string, text: string): Promise<OpeningRequest | null>
@@ -300,6 +306,9 @@ export function createHttpRecruitingClient(
       writeDraft(`/openings/${id(openingId)}/answers`, { answers }, onDraft),
     getOpening: (openingId) => read(`/openings/${id(openingId)}`, openingDetailSchema),
     getOpeningSetup: (openingId) => read(setupPath(openingId), openingSetupSchema),
+    listLeaders: async () => (await read('/leaders', leadersSchema)).leaders,
+    changeManager: (openingId, managerId) =>
+      write(`/openings/${id(openingId)}/manager`, openingDetailSchema, { managerId }, 'PUT'),
     decide: (decisionId, optionId) => send(`/decisions/${id(decisionId)}`, { optionId }),
     undoActivity: (activityId) => send(`/activities/${id(activityId)}/undo`, {}, 'POST', true),
     askAgent: async (openingId, text) =>
