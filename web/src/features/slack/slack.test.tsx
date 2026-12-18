@@ -109,7 +109,7 @@ describe('result notice', () => {
   const render = (result: SlackResult) =>
     renderToStaticMarkup(<SlackResultNotice result={result} onClose={noop} />)
 
-  it('confirms the connection in green', () => {
+  it('confirms the connection with an ok icon on a neutral notice', () => {
     const html = render('connected')
     expect(html).toContain('sl-notice ok')
     expect(html).toContain('role="status"')
@@ -183,6 +183,12 @@ describe('connection box', () => {
     expect(connectedSinceLabel(null)).toBeNull()
     expect(connectedSinceLabel('not a date')).toBeNull()
     expect(view({ ...connected, connectedAt: null })).toContain('Conectado · só leitura')
+  })
+
+  it('asks inline with Confirmar and Cancelar, with no red button', () => {
+    expect(messages.confirm.confirm).toBe('Confirmar')
+    expect(messages.confirm.cancel).toBe('Cancelar')
+    expect(view(connected)).not.toContain('sl-danger')
   })
 
   it('words the confirmation without any climate promise', () => {

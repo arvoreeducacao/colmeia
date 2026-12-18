@@ -25,7 +25,7 @@ const listSchema = z.object({ launches: z.array(launchSchema) })
 const dev = import.meta.env.DEV
 
 export const exampleLaunches = (): Launch[] => [
-  { key: 'one_on_one_nudges', enabled: true, changedBy: 'p-lia', changedAt: '2027-03-01T13:00:00.000Z' },
+  { key: 'one_on_one_nudges', enabled: true, changedBy: 'p-lia', changedAt: '2026-11-03T13:00:00.000Z' },
   { key: 'peer_feedback', enabled: false, changedBy: null, changedAt: null },
   { key: 'weekly_checkin', enabled: false, changedBy: null, changedAt: null },
   { key: 'climate_signals', enabled: false, changedBy: null, changedAt: null },

@@ -243,26 +243,30 @@ describe('settings client', () => {
 })
 
 describe('agent launches', () => {
-  it('lists every agent with what it does and never does, the direct messages switch last and on', () => {
-    const launches = exampleLaunches().map((launch) => ({
-      ...launch,
-      enabled: launch.key === 'slack_direct_climate',
-      changedAt: null,
-    }))
-    const html = inRouter(<AgentsBody launches={launches} onSaved={() => {}} />)
+  it('lists every agent off, with the direct messages switch nested under the climate reading only when it is on', () => {
+    const off = exampleLaunches().map((launch) => ({ ...launch, enabled: false, changedAt: null }))
+    const html = inRouter(<AgentsBody launches={off} onSaved={() => {}} />)
     expect(html).toContain('Lembrete de 1:1 pela agenda')
     expect(html).toContain('Feedback entre pessoas')
     expect(html).toContain('Check-in semanal')
     expect(html).toContain('Leitura do clima por outros sinais')
-    expect(html.indexOf('Leitura do clima por outros sinais')).toBeLessThan(
-      html.indexOf('Mensagens diretas no clima'),
+    expect(html).toContain('Cada parte começa desligada.')
+    expect(html.match(/>Desligado</g)).toHaveLength(4)
+    expect(html).not.toContain('Mensagens diretas no clima')
+    const on = exampleLaunches().map((launch) => ({
+      ...launch,
+      enabled: launch.key === 'climate_signals' || launch.key === 'slack_direct_climate',
+      changedAt: null,
+    }))
+    const nested = inRouter(<AgentsBody launches={on} onSaved={() => {}} />)
+    expect(nested).toContain('class="sg-agent-sub"')
+    expect(nested).toContain('class="sg-agent is-nested"')
+    expect(nested.indexOf('Leitura do clima por outros sinais')).toBeLessThan(
+      nested.indexOf('Mensagens diretas no clima'),
     )
-    expect(html).toContain('Regras de Mensagens diretas no clima')
-    expect(html.match(/aria-checked="true"[^>]*>Ligado</g)).toHaveLength(1)
+    expect(nested).toContain('Ficam de fora as conversas com Gente')
+    expect(messages.agents.items.slack_direct_climate.rules).toBe('A IA lê só grupos de 5 pessoas ou mais.')
     expect(exampleLaunches().find((launch) => launch.key === 'slack_direct_climate')?.enabled).toBe(true)
-    expect(html).toContain('Regras de Check-in semanal')
-    expect(html).toContain('Nunca guarda nome')
-    expect(html).not.toContain('o agente')
   })
 })
 
@@ -294,7 +298,7 @@ describe('slack channels taken out of the climate', () => {
 
   it('says in the row what the reading reads and never reads, with a link to Meu Slack', () => {
     const climate = messages.agents.items.climate_signals
-    expect(climate).not.toHaveProperty('rules')
+    expect(climate.rules).toBe('A IA lê só times com 5 pessoas ou mais.')
     expect(climate.reads).toContain('os canais públicos de quem conectou o Slack')
     expect(climate.never).toContain('Nunca guarda nome, citação, mensagem ou canal')
     const html = inRouter(
@@ -305,7 +309,7 @@ describe('slack channels taken out of the climate', () => {
     )
     expect(html).toContain(climate.reads)
     expect(html).toContain('href="/me/slack" data-discover="true">Ver o que a Colmeia lê</a>')
-    expect(html).not.toContain('Regras de Leitura do clima')
+    expect(html).toContain('Regras de Leitura do clima')
   })
 
   it('takes out and puts back channels through the reading, with no join', async () => {

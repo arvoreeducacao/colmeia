@@ -16,7 +16,7 @@ const dev = import.meta.env.DEV
 
 let example: SlackChannels = {
   available: true,
-  channels: [{ id: 'C0EXAMPLE06', name: 'financeiro', members: 9, addedAt: '2027-03-01T13:00:00.000Z' }],
+  channels: [{ id: 'C0EXAMPLE06', name: 'financeiro', members: 9, addedAt: '2026-11-03T13:00:00.000Z' }],
   options: [
     { id: 'C0EXAMPLE03', name: 'produto', members: 41 },
     { id: 'C0EXAMPLE04', name: 'engenharia', members: 38 },

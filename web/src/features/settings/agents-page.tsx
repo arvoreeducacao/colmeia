@@ -27,10 +27,12 @@ export function LaunchRow({
   launch,
   onSaved,
   children,
+  nested = false,
 }: {
   launch: Launch
   onSaved: (launches: Launch[]) => void
   children?: ReactNode
+  nested?: boolean
 }) {
   const [state, setState] = useState<'idle' | 'busy' | 'failed'>('idle')
   const copy = t.items[launch.key]
@@ -44,15 +46,20 @@ export function LaunchRow({
     }
   }
   return (
-    <li className="sg-agent">
+    <li className={nested ? 'sg-agent is-nested' : 'sg-agent'}>
       <div className="sg-agent-text">
         <h3 className="sg-agent-title" id={`sg-agent-${launch.key}`}>
           {copy.title}
           {'rules' in copy ? (
-            <HelpTip label={interpolate(t.rulesOf, { name: copy.title })} text={copy.rules} />
+            <HelpTip
+              label={interpolate(t.rulesOf, { name: copy.title })}
+              text={copy.rules}
+              side={nested ? 'below' : 'above'}
+            />
           ) : null}
         </h3>
         <p>{copy.does}</p>
+        {'note' in copy ? <p className="sg-agent-reads">{copy.note}</p> : null}
         {'reads' in copy ? (
           <p className="sg-agent-reads">
             {copy.reads}
@@ -92,13 +99,26 @@ export function LaunchRow({
   )
 }
 
-function ClimateRow({ launch, onSaved }: { launch: Launch; onSaved: (launches: Launch[]) => void }) {
+function ClimateRow({
+  launch,
+  direct,
+  onSaved,
+}: {
+  launch: Launch
+  direct: Launch | undefined
+  onSaved: (launches: Launch[]) => void
+}) {
   const resource = useResource(loadSlackChannels)
   const [saved, setSaved] = useState<SlackChannels | null>(null)
   const slack = saved ?? (resource.status === 'ready' ? resource.data : null)
   const shown = slack?.available ? slack : null
   return (
     <LaunchRow launch={launch} onSaved={onSaved}>
+      {launch.enabled && direct ? (
+        <ul className="sg-agent-sub">
+          <LaunchRow launch={direct} onSaved={onSaved} nested />
+        </ul>
+      ) : null}
       {shown ? (
         <SlackChannelsView
           data={shown}
@@ -118,13 +138,7 @@ export function AgentsBody({
   launches: Launch[]
   onSaved: (launches: Launch[]) => void
 }) {
-  const order: LaunchKey[] = [
-    'one_on_one_nudges',
-    'peer_feedback',
-    'weekly_checkin',
-    'climate_signals',
-    'slack_direct_climate',
-  ]
+  const order: LaunchKey[] = ['one_on_one_nudges', 'peer_feedback', 'weekly_checkin', 'climate_signals']
   return (
     <section className="e-card sg-agents" aria-labelledby="sg-agents-title">
       <header>
@@ -138,7 +152,14 @@ export function AgentsBody({
           const launch = launches.find((item) => item.key === key)
           if (!launch) return []
           return key === 'climate_signals'
-            ? [<ClimateRow key={key} launch={launch} onSaved={onSaved} />]
+            ? [
+                <ClimateRow
+                  key={key}
+                  launch={launch}
+                  direct={launches.find((item) => item.key === 'slack_direct_climate')}
+                  onSaved={onSaved}
+                />,
+              ]
             : [<LaunchRow key={key} launch={launch} onSaved={onSaved} />]
         })}
       </ul>

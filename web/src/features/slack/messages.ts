@@ -19,7 +19,7 @@ export const messages = {
   confirm: {
     title: 'Desconectar o Slack?',
     text: 'A Colmeia apaga o acesso agora e para de ler as suas conversas. Um caso de conduta já aberto continua com quem recebe o canal de escuta.',
-    confirm: 'Desconectar',
+    confirm: 'Confirmar',
     cancel: 'Cancelar',
     failed: 'Não foi possível desconectar o Slack. Tente de novo.',
     done: 'Slack desconectado.',

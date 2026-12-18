@@ -8,7 +8,7 @@ export const messages = {
   },
   agents: {
     heading: 'O que a IA faz sozinha',
-    lead: 'Cada parte que age sozinha começa desligada, e a IA só manda mensagens depois que o time de Gente liga aqui.',
+    lead: 'Cada parte começa desligada. A IA só manda mensagens depois que o time de Gente liga aqui.',
     loading: 'Carregando os agentes',
     failure: {
       title: 'Não conseguimos carregar os agentes.',
@@ -42,16 +42,16 @@ export const messages = {
       climate_signals: {
         title: 'Leitura do clima por outros sinais',
         does: 'Toda segunda, a IA junta pesquisa, check-in, conversas e Slack numa leitura por time e propõe uma ação, que o time de Gente aprova.',
-        reads:
-          'Lê os canais públicos de quem conectou o Slack, menos os listados abaixo, de times com 5 pessoas ou mais.',
+        reads: 'Lê os canais públicos de quem conectou o Slack, menos os listados abaixo.',
+        rules: 'A IA lê só times com 5 pessoas ou mais.',
         never: 'Nunca guarda nome, citação, mensagem ou canal, só o clima e os temas de cada time.',
         link: 'Ver o que a Colmeia lê',
       },
       slack_direct_climate: {
         title: 'Mensagens diretas no clima',
         does: 'As conversas diretas em que todas as pessoas conectaram o Slack também viram temas de clima do time, sem nome e sem citação.',
-        rules:
-          'Ficam de fora as conversas com Gente, com quem administra a Colmeia ou com alguém da liderança da pessoa. A IA lê só grupos de 5 pessoas ou mais e guarda só o clima e os temas de cada time. A leitura de conduta grave não depende desta chave.',
+        note: 'Ficam de fora as conversas com Gente, com quem administra a Colmeia ou com alguém da liderança da pessoa. A leitura de conduta grave não depende desta chave.',
+        rules: 'A IA lê só grupos de 5 pessoas ou mais.',
       },
     },
     slack: {

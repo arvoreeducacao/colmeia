@@ -695,6 +695,20 @@
 
 .sg-agent-extra {
   grid-column: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.sg-agent-sub {
+  margin: 0;
+  padding: 0 0 0 24px;
+  list-style: none;
+}
+
+.sg-agent.is-nested {
+  padding: 4px 0;
+  border-top: 0;
 }
 
 .sg-slack {

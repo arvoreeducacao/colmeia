@@ -61,17 +61,6 @@
   color: var(--ink-2);
 }
 
-.e-btn.sl-danger {
-  color: var(--st-risk-ink);
-}
-
-.e-btn.sl-danger-fill,
-.e-btn.sl-danger-fill:hover:not(:disabled) {
-  background: var(--st-risk);
-  border-color: var(--st-risk);
-  color: #fff;
-}
-
 .sl-confirm {
   display: flex;
   flex-direction: column;
@@ -125,8 +114,7 @@
 }
 
 .sl-notice.ok {
-  background: color-mix(in srgb, var(--st-ok) 6%, var(--card));
-  border-color: color-mix(in srgb, var(--st-ok) 25%, var(--card));
+  background: var(--card);
 }
 
 .sl-notice.ok .sl-notice-icon {
