@@ -1,9 +1,11 @@
 import { List, X } from '@phosphor-icons/react'
 import { useEffect, useMemo, useState } from 'react'
 import { Outlet, useLocation, useNavigate } from 'react-router'
+import { useStaleBuild } from '../app/build.js'
 import type { Feature } from '../app/feature.js'
 import { signOut } from '../session/session.js'
 import { useSession } from '../session/session-context.js'
+import { Button } from '../ui/button.js'
 import { BrandMark } from './brand-mark.js'
 import { messages } from './messages.js'
 import { activeNavItem, buildNav, defaultMode, modeHome, type NavMode } from './nav.js'
@@ -88,9 +90,25 @@ export function Shell({ features }: { features: readonly Feature[] }) {
           onClick={() => setMenuOpen(false)}
         />
         <main id="content" className="main" tabIndex={-1}>
+          <NewVersionNotice />
           <Outlet key={pathname} />
         </main>
       </div>
     </NavProvider>
   )
+}
+
+export function NewVersionBar() {
+  return (
+    <div className="app-new-version" role="status">
+      <span>{messages.newVersion.text}</span>
+      <Button variant="primary" size="sm" onClick={() => window.location.reload()}>
+        {messages.newVersion.reload}
+      </Button>
+    </div>
+  )
+}
+
+function NewVersionNotice() {
+  return useStaleBuild() ? <NewVersionBar /> : null
 }

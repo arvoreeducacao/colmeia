@@ -319,3 +319,32 @@
     overflow: visible;
   }
 }
+
+.app-new-version {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 10px 24px;
+  background: var(--card);
+  border-bottom: 1px solid var(--line);
+  color: var(--ink);
+  font-size: 14px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .app-new-version {
+    animation: app-new-version-in 0.3s var(--ease);
+  }
+}
+
+@keyframes app-new-version-in {
+  from {
+    opacity: 0;
+    transform: translateY(-100%);
+  }
+}

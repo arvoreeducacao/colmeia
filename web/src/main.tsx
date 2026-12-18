@@ -9,6 +9,7 @@ import './sign-in/sign-in.css'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { App } from './app/app.js'
+import { watchAssetFailures } from './app/build.js'
 import { features } from './app/features.js'
 import { createSessionLoader } from './session/session.js'
 
@@ -17,6 +18,8 @@ const loadSession = createSessionLoader({
     ? async () => (await import('./session/fixture-session.js')).fixtureSession
     : undefined,
 })
+
+watchAssetFailures()
 
 const root = document.getElementById('root')
 if (root) {

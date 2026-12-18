@@ -72,6 +72,10 @@ export const messages = {
     back: 'Voltar ao início',
   },
   loading: 'Carregando a Colmeia',
+  newVersion: {
+    text: 'Saiu uma versão nova da Colmeia. Recarregue a página para continuar.',
+    reload: 'Recarregar',
+  },
   loadError: {
     title: 'Não conseguimos abrir a Colmeia',
     text: 'Confira a conexão e tente de novo.',

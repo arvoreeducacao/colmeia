@@ -7,7 +7,7 @@ import type { TimelineEvent } from '../core/types.js'
 import { createLearningModule } from '../learning/index.js'
 import { createInMemoryOAuthStore } from '../mcp/index.js'
 import { createTimeModule, loadTimeConfig } from '../time/index.js'
-import { createApp } from './app.js'
+import { createApp, webBuildOf } from './app.js'
 
 const config: Config = {
   port: 3000,
@@ -72,5 +72,14 @@ describe('app', () => {
     const response = await mountedApp().request('/public/phishing/unknown-token-0000')
     expect(response.status).toBe(404)
     expect(response.headers.get('content-type')).toContain('text/html')
+  })
+})
+
+describe('web build', () => {
+  it('reads the build of the web app from its index page', () => {
+    expect(webBuildOf('<script type="module" crossorigin src="/assets/index-DNGQk5MA.js"></script>')).toBe(
+      'DNGQk5MA',
+    )
+    expect(webBuildOf('<script type="module" src="/src/main.tsx"></script>')).toBe(null)
   })
 })
