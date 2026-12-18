@@ -289,6 +289,7 @@ export type OpeningChanges = Partial<{
   title: string
   teamName: string | null
   peoplePartnerId: string
+  hiringManagerId: string
   intake: Intake
   draft: OpeningDraft
   headcount: number
@@ -303,6 +304,7 @@ const openingColumns: Record<keyof OpeningChanges, string> = {
   title: 'title',
   teamName: 'team_name',
   peoplePartnerId: 'people_partner_id',
+  hiringManagerId: 'hiring_manager_id',
   intake: 'intake',
   draft: 'draft',
   headcount: 'headcount',

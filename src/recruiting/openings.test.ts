@@ -209,6 +209,31 @@ describe.skipIf(!testDatabaseUrl)('openings from a request', () => {
     expect(chosen.body.opening.hiringManager).toEqual(expect.objectContaining({ id: people.director }))
   })
 
+  it('lets the people team swap the leader of a draft for another leader, before it opens', async () => {
+    const listed = await h.call(people.peopleTeam, 'GET', '/leaders')
+    expect(listed.status).toBe(200)
+    expect(listed.body.leaders.map((leader: { id: string }) => leader.id)).toEqual(
+      expect.arrayContaining([people.manager, people.director]),
+    )
+    expect(listed.body.leaders.map((leader: { id: string }) => leader.id)).not.toContain(people.analyst)
+    expect((await h.call(people.manager, 'GET', '/leaders')).status).toBe(403)
+    const requested = await h.call(people.peopleTeam, 'POST', '/requests', {
+      text: 'Mais um analista no time do Otavio.',
+      hiringManagerId: people.manager,
+    })
+    const id = requested.body.opening.id
+    const path = `/openings/${id}/manager`
+    expect((await h.call(people.manager, 'PUT', path, { managerId: people.director })).status).toBe(403)
+    expect((await h.call(people.peopleTeam, 'PUT', path, { managerId: people.analyst })).status).toBe(400)
+    const changed = await h.call(people.peopleTeam, 'PUT', path, { managerId: people.director })
+    expect(changed.status).toBe(200)
+    expect(changed.body.manager).toEqual(expect.objectContaining({ id: people.director }))
+    const stored = await h.pool.query('SELECT hiring_manager_id FROM recruiting_openings WHERE id = $1', [id])
+    expect(stored.rows[0].hiring_manager_id).toBe(people.director)
+    await h.pool.query("UPDATE recruiting_openings SET status = 'open' WHERE id = $1", [id])
+    expect((await h.call(people.peopleTeam, 'PUT', path, { managerId: people.manager })).status).toBe(409)
+  })
+
   it('answers 503 when the agent is unavailable, and records the failed step', async () => {
     h.gateway.answer('recruiting.opening_intake', () => {
       throw new ModelGatewayError('refused', 'gateway down')

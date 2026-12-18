@@ -14,6 +14,7 @@ import {
   buildExampleData,
   type ExampleData,
   exampleInterviewId,
+  exampleLeaders,
   examplePeople,
   exampleProspects,
 } from './example-data.js'
@@ -623,6 +624,16 @@ export function createMockRecruitingClient(
     },
     async getOpeningSetup(openingId) {
       return clone(setup(openingId))
+    },
+    async listLeaders() {
+      return clone(exampleLeaders)
+    },
+    async changeManager(openingId, managerId) {
+      const detail = opening(openingId)
+      const leader = exampleLeaders.find((person) => person.id === managerId)
+      if (!leader) throw new ApiError(400, `/openings/${openingId}/manager`)
+      detail.manager = { id: leader.id, name: leader.name }
+      return clone(detail)
     },
     async decide(decisionId, optionId) {
       const owner = data.openings.find((o) => o.decisions.some((d) => d.id === decisionId))

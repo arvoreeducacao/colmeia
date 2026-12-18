@@ -158,6 +158,25 @@ export class OpeningsService {
     return intake.questions.length > 0 ? opening : this.draft(opening, null, listen)
   }
 
+  async leaders(viewer: Viewer): Promise<LeaderChoice[]> {
+    this.ctx.requirePeopleTeam(viewer)
+    const choices = await this.leaderChoices()
+    return choices.sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'))
+  }
+
+  async changeManager(viewer: Viewer, id: string, managerId: string): Promise<Opening> {
+    this.ctx.requirePeopleTeam(viewer)
+    const opening = await this.ctx.requireOpening(viewer, id)
+    if (!['intake', 'awaiting_approval', 'changes_requested'].includes(opening.status)) {
+      throw new RecruitingError('invalid_state', 'the leader changes only before the opening opens')
+    }
+    if (!(await this.leaderChoices()).some((leader) => leader.id === managerId)) {
+      throw new RecruitingError('invalid_input', 'unknown leader')
+    }
+    if (opening.hiringManagerId === managerId) return opening
+    return this.ctx.deps.store.updateOpening(id, { hiringManagerId: managerId })
+  }
+
   private async leaderChoices(): Promise<LeaderChoice[]> {
     const { core } = this.ctx.deps
     const [people, teams] = await Promise.all([core.listPeople({ status: 'active' }), core.listTeams()])
