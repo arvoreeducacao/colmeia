@@ -9,6 +9,7 @@ import type { Session } from '../../session/session.js'
 import { SessionProvider } from '../../session/session-context.js'
 import { buildNav, navItems } from '../../shell/nav.js'
 import { Sidebar } from '../../shell/sidebar.js'
+import { addCriterion, changeCriterion, modelProblem, removeCriterion } from './cycle-criteria.js'
 import { feature } from './feature.js'
 import {
   calibrateReview,
@@ -146,12 +147,36 @@ describe('performance review screens', () => {
     expect(cycleInputSchema.parse(inputOf(formOf(openCycle), starterModel)).model).toEqual(starterModel)
   })
 
-  it('shows the starter criteria in the new cycle form, with shared controls', () => {
+  it('shows the starter criteria in the new cycle form as editable fields, with shared controls', () => {
     const html = inRouter(<CycleForm cycle={null} model={starterModel} />)
-    expect(html).toContain('Resultado')
-    expect(html).toContain('Comunicação')
+    expect(html).toContain('value="Resultado"')
+    expect(html).toContain('value="Comunicação"')
+    expect(html).toContain('Adicionar critério de desempenho')
+    expect(html).toContain('Adicionar critério de cultura')
     expect(html).toContain('Criar ciclo')
     expect(html).not.toMatch(/type="date"/)
+  })
+
+  it('edits the cycle criteria within the limits the server accepts', () => {
+    const added = addCriterion(starterModel, 'culture', 'Novo critério')
+    expect(added.criteria).toHaveLength(5)
+    expect(added.criteria[4]).toMatchObject({ key: 'novo_criterio', axis: 'culture', detail: '' })
+    const renamed = changeCriterion(added, 'novo_criterio', { name: 'Cuidado com o aluno' })
+    expect(renamed.criteria[4]?.name).toBe('Cuidado com o aluno')
+    expect(modelProblem(renamed)).toBeNull()
+    expect(cycleInputSchema.parse(inputOf(formOf(openCycle), renamed)).model).toEqual(renamed)
+    expect(modelProblem(changeCriterion(renamed, 'result', { name: ' ' }))).toBe(
+      'Dê um nome a cada critério.',
+    )
+    const noCulture = removeCriterion(
+      removeCriterion(removeCriterion(renamed, 'collaboration'), 'communication'),
+      'novo_criterio',
+    )
+    expect(modelProblem(noCulture)).toBe('Inclua pelo menos um critério de Cultura.')
+    let full = starterModel
+    for (let n = 0; n < 7; n += 1) full = addCriterion(full, 'performance', 'Novo critério')
+    expect(full.criteria).toHaveLength(11)
+    expect(modelProblem(full)).toBe('O ciclo tem de 2 a 10 critérios.')
   })
 
   it('lists reviews to sign first and leaves the excluded out of the cycle with the reason', () => {

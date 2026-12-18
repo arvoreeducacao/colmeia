@@ -15,6 +15,7 @@ import { HelpTip } from '../../ui/help-tip.js'
 import { ResourceView } from '../../ui/resource-view.js'
 import { type Status, StatusDot } from '../../ui/status-dot.js'
 import { localToday } from '../people/format.js'
+import { CriteriaEditor, modelProblem } from './cycle-criteria.js'
 import { ProposalSlot } from './performance-agent.js'
 import {
   type Cycle,
@@ -208,13 +209,14 @@ function saveError(error: unknown): string {
 export function CycleForm({ cycle, model }: { cycle: Cycle | null; model: ReviewModel }) {
   const navigate = useNavigate()
   const [form, setForm] = useState<FormState>(() => (cycle ? formOf(cycle) : emptyForm))
+  const [criteria, setCriteria] = useState<ReviewModel>(model)
   const [tried, setTried] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const nameId = useId()
   const tenureId = useId()
   const selfId = useId()
-  const problem = formProblem(form)
+  const problem = formProblem(form) ?? modelProblem(criteria)
   const set = <K extends keyof FormState>(key: K, value: FormState[K]) =>
     setForm((current) => ({ ...current, [key]: value }))
   const submit = async () => {
@@ -224,8 +226,8 @@ export function CycleForm({ cycle, model }: { cycle: Cycle | null; model: Review
     setError(null)
     try {
       const saved = cycle
-        ? await updateCycle(cycle.id, inputOf(form, model))
-        : await createCycle(inputOf(form, model))
+        ? await updateCycle(cycle.id, inputOf(form, criteria))
+        : await createCycle(inputOf(form, criteria))
       navigate(`/reviews/cycles/${saved.id}`)
     } catch (caught) {
       setError(saveError(caught))
@@ -320,15 +322,7 @@ export function CycleForm({ cycle, model }: { cycle: Cycle | null; model: Review
           {formText.model}
           <HelpTip label={formText.model} text={formText.modelHelp} />
         </h2>
-        <ul>
-          {model.criteria.map((criterion) => (
-            <li key={criterion.key}>
-              <b>{criterion.name}</b>
-              <span className="e-muted">{performanceMessages.axis[criterion.axis]}</span>
-              <span>{criterion.detail}</span>
-            </li>
-          ))}
-        </ul>
+        <CriteriaEditor model={criteria} onChange={setCriteria} />
       </section>
       {(tried && problem) || error ? (
         <p className="e-field-error" role="alert">
