@@ -1,8 +1,9 @@
 import { useState } from 'react'
 import { Button } from '../../ui/button.js'
 import { Select } from '../../ui/select.js'
+import { leaderOption } from '../recruiting/draft-leader.js'
 import { fillGap } from './api.js'
-import type { Directory } from './directory.js'
+import { type Directory, nameOf } from './directory.js'
 import { messages } from './messages.js'
 import type { RecordGap } from './view.js'
 
@@ -24,7 +25,16 @@ export function GapFill({
   const [failed, setFailed] = useState<string | null>(null)
   const options =
     gap === 'leader'
-      ? directory.people.map((person) => ({ value: person.id, label: person.name }))
+      ? directory.people.map((person) => ({
+          value: person.id,
+          label: leaderOption({
+            id: person.id,
+            name: person.name,
+            teams: [nameOf(directory.teams, person.teamId ?? null)].filter((team): team is string =>
+              Boolean(team),
+            ),
+          }),
+        }))
       : directory.positions.map((position) => ({ value: position.id, label: position.title }))
   const save = async () => {
     if (!value) {
@@ -45,6 +55,7 @@ export function GapFill({
   return (
     <div className="adm-gap">
       <Select
+        searchable
         label={text[gap]}
         placeholder={text.choose}
         options={options}
