@@ -8,7 +8,7 @@ export const messages = {
   },
   agents: {
     heading: 'O que a IA faz sozinha',
-    lead: 'Cada parte começa desligada. A IA só manda mensagens depois que o time de Gente liga aqui.',
+    lead: 'Cada parte que age sozinha começa desligada, e a IA só manda mensagens depois que o time de Gente liga aqui.',
     loading: 'Carregando os agentes',
     failure: {
       title: 'Não conseguimos carregar os agentes.',
@@ -43,7 +43,7 @@ export const messages = {
         title: 'Leitura do clima por outros sinais',
         does: 'Toda segunda, a IA junta pesquisa, check-in, conversas e Slack numa leitura por time e propõe uma ação, que o time de Gente aprova.',
         reads:
-          'Lê os canais públicos de quem conectou o Slack, menos os que Gente tira abaixo, só de times com 5 pessoas ou mais.',
+          'Lê os canais públicos de quem conectou o Slack, menos os listados abaixo, de times com 5 pessoas ou mais.',
         never: 'Nunca guarda nome, citação, mensagem ou canal, só o clima e os temas de cada time.',
         link: 'Ver o que a Colmeia lê',
       },
