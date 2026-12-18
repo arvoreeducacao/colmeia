@@ -4,7 +4,7 @@ import type { AuthEnv } from '../auth/middleware.js'
 import { FlowError } from '../flows/engine.js'
 import { MAX_FILE_BYTES } from './documents.js'
 import { JourneyError, type JourneyService } from './journey.js'
-import { renderLinkPage } from './page.js'
+import { renderClosedPage, renderLinkPage } from './page.js'
 import { AdmissionError, type AdmissionService } from './service.js'
 
 const statusOf: Record<AdmissionError['code'], ContentfulStatusCode> = {
@@ -88,11 +88,10 @@ const pageHeaders = {
   'referrer-policy': 'no-referrer',
   'x-robots-tag': 'noindex',
   'content-security-policy':
-    "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'",
+    "default-src 'none'; style-src 'unsafe-inline'; font-src 'self'; form-action 'self'; frame-ancestors 'none'",
 }
 
-const closedPage = (message: string) =>
-  `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Admissão</title></head><body style="font-family:system-ui,sans-serif;max-width:560px;margin:48px auto;padding:0 20px;color:#1d1d1f"><p>${message}</p></body></html>`
+const closedPage = renderClosedPage
 
 export function createPublicAdmissionApi(service: AdmissionService): Hono {
   const api = new Hono()

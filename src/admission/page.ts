@@ -1,104 +1,189 @@
+import { arvoreLogo, icons } from './brand.js'
 import type { DocumentRow, LinkPage } from './service.js'
 import { dayLabel } from './time.js'
 
 const escapeHtml = (text: string) => text.replace(/[&<>"']/g, (char) => `&#${char.charCodeAt(0)};`)
 
 const errors: Record<string, string> = {
-  too_large: 'O arquivo passou de 10 MB. Mande uma foto menor ou um PDF mais leve.',
+  too_large: 'O arquivo passou de 10 MB. Envie uma foto menor ou um PDF mais leve.',
   missing: 'Escolha um arquivo antes de enviar.',
-  file: 'Só dá para mandar foto (JPG, PNG ou WebP) ou PDF, com até 10 MB.',
-  locked: 'Os documentos já estão com o time de Gente. Se precisar trocar algum, fale com eles.',
+  file: 'Só é possível enviar foto (JPG, PNG ou WebP) ou PDF, com até 10 MB.',
+  locked: 'Os documentos já estão com o time de Gente. Para trocar algum, fale com o time.',
 }
 
-function status(row: DocumentRow): { label: string; tone: 'ok' | 'warn' | 'todo' } {
-  if (row.status === 'received') return { label: 'Recebido e conferido', tone: 'ok' }
-  if (row.status === 'unchecked') return { label: 'Recebido; o time de Gente vai conferir', tone: 'ok' }
+type Tone = 'todo' | 'optional' | 'review' | 'ok' | 'redo'
+
+function status(row: DocumentRow): { label: string; tone: Tone } {
+  if (row.status === 'received') return { label: 'Conferido', tone: 'ok' }
+  if (row.status === 'unchecked') return { label: 'Enviado. O time de Gente vai conferir.', tone: 'review' }
   if (row.status === 'refused')
-    return { label: `Mande de novo: ${row.issue ?? 'confira o arquivo'}`, tone: 'warn' }
-  return { label: row.required ? 'Falta mandar' : 'Se tiver, mande', tone: 'todo' }
+    return { label: `Envie de novo: ${row.issue ?? 'confira o arquivo'}`, tone: 'redo' }
+  return row.required ? { label: 'Falta enviar', tone: 'todo' } : { label: 'Opcional', tone: 'optional' }
 }
 
-export function renderLinkPage(
-  page: LinkPage,
-  options: { link: string; sent: string | null; error: string | null; timeZone: string },
-): string {
-  const done = page.documents.filter((row) => row.status === 'received' || row.status === 'unchecked').length
-  const sentRow = options.sent ? page.documents.find((row) => row.key === options.sent) : undefined
-  const flash = options.error
-    ? `<p class="flash warn" role="alert">${escapeHtml(errors[options.error] ?? errors.file)}</p>`
-    : sentRow
-      ? `<p class="flash ${sentRow.status === 'refused' ? 'warn' : 'ok'}" role="status">${escapeHtml(
-          sentRow.status === 'refused'
-            ? `${sentRow.name}: ${sentRow.issue ?? 'mande de novo'}`
-            : `${sentRow.name}: recebido. Obrigado!`,
-        )}</p>`
-      : ''
-  const rows = page.documents
-    .map((row) => {
-      const { label, tone } = status(row)
-      const received = row.status === 'received' || row.status === 'unchecked'
-      const form = page.open
-        ? `<form method="post" action="/public/admission/${escapeHtml(options.link)}/documents/${escapeHtml(row.key)}" enctype="multipart/form-data">
-            <label class="pick ${received ? 'quiet' : ''}">${received ? 'Trocar arquivo' : 'Escolher arquivo'}<input name="file" type="file" accept="image/jpeg,image/png,image/webp,application/pdf" required aria-label="${escapeHtml(`${received ? 'Trocar' : 'Escolher'} o arquivo: ${row.name}`)}"></label>
-            <span class="chosen">Arquivo escolhido</span>
-            <button type="submit">Enviar</button>
-          </form>`
-        : ''
-      return `<li class="doc">
-        <div class="head"><h2>${escapeHtml(row.name)}</h2><span class="tag ${tone}">${escapeHtml(label)}</span></div>
-        ${form}
-      </li>`
-    })
-    .join('\n')
-  const due = page.dueDate ? ` até ${escapeHtml(dayLabel(page.dueDate, options.timeZone))}` : ''
-  const intro = page.open
-    ? `Mande cada documento${due}. Pode ser uma foto nítida, com o documento inteiro, ou um PDF.`
-    : 'Recebemos os seus documentos e o time de Gente está conferindo.'
+const mark: Record<Tone, string> = {
+  todo: '<span class="ring" aria-hidden="true"></span>',
+  optional: '<span class="ring dashed" aria-hidden="true"></span>',
+  review: `<span class="badge review">${icons.clock}</span>`,
+  ok: `<span class="badge ok">${icons.check}</span>`,
+  redo: `<span class="badge redo">${icons.alert}</span>`,
+}
+
+const isSent = (row: DocumentRow) => row.status === 'received' || row.status === 'unchecked'
+
+const styles = `
+  @font-face { font-family: "Fraunces"; src: url("/assets/fonts/fraunces.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
+  :root { color-scheme: light; --ink: #053b4b; --ink-soft: #45717d; --faded: #638791; --ground: #fafdff; --mist: #eaf3f5; --line: #dce7ea; --line-strong: #9db5bc; --brand: #45d0c1; --yellow: #ffd23f; --coral: #ff8a63; --lime: #b8ec52; --note: #fffae6; --white: #fff; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 16px/1.5 "Averta", "Poppins", system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--ink); background-color: var(--ground); background-image: radial-gradient(rgb(5 59 75 / 0.09) 1px, transparent 1px); background-size: 16px 16px; }
+  .top { max-width: 640px; margin: 0 auto; padding: 24px 20px 0; }
+  .top svg { display: block; }
+  main { max-width: 640px; margin: 0 auto; padding: 32px 20px 64px; }
+  .display { font-family: "Fraunces", Georgia, serif; font-weight: 800; font-variation-settings: "SOFT" 100, "WONK" 1, "opsz" 96; letter-spacing: -0.01em; }
+  h1 { font-size: 32px; line-height: 1.1; margin: 0 0 12px; }
+  h1 mark { background: linear-gradient(transparent 12%, var(--yellow) 12%, var(--yellow) 92%, transparent 92%); color: inherit; padding: 0 .08em; border-radius: .18em; }
+  .lead { margin: 0 0 24px; font-size: 16px; color: var(--ink-soft); max-width: 34em; }
+  .progress { margin: 0 0 24px; }
+  .progress p { margin: 0 0 8px; font-size: 14px; color: var(--ink-soft); }
+  .progress b { color: var(--ink); font-size: 16px; }
+  .bar { height: 12px; border-radius: 9999px; background: var(--mist); box-shadow: inset 0 0 0 1.5px var(--line); overflow: hidden; }
+  .bar i { display: block; height: 100%; background: var(--brand); border-radius: 9999px; }
+  .flash { display: flex; gap: 12px; align-items: flex-start; padding: 14px 16px; border-radius: 12px; margin: 0 0 24px; background: var(--white); box-shadow: inset 0 0 0 1.5px var(--line); }
+  .flash.warn { background: var(--note); }
+  .flash .badge { flex: none; }
+  ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 16px; }
+  .doc { background: var(--white); border-radius: 20px; padding: 20px; box-shadow: inset 0 0 0 1.5px var(--line), 0 4px 8px -4px rgb(5 59 75 / 0.12), 0 14px 18px -14px rgb(5 59 75 / 0.3); }
+  .doc.redo { background: var(--note); }
+  .head { display: flex; gap: 12px; align-items: flex-start; }
+  .head > div { min-width: 0; }
+  h2 { font-size: 17px; line-height: 1.3; margin: 2px 0 2px; font-weight: 700; }
+  .state { margin: 0; font-size: 14px; color: var(--ink-soft); }
+  .redo .state { color: var(--ink); }
+  .ring, .badge { flex: none; width: 28px; height: 28px; border-radius: 9999px; display: inline-flex; align-items: center; justify-content: center; }
+  .ring { box-shadow: inset 0 0 0 2px var(--line-strong); }
+  .ring.dashed { box-shadow: none; border: 2px dashed var(--line-strong); }
+  .badge .icon { width: 18px; height: 18px; }
+  .badge.ok { background: var(--lime); }
+  .badge.review { background: var(--mist); }
+  .badge.redo { background: var(--coral); }
+  form { margin: 16px 0 0; display: grid; gap: 12px; }
+  .pick { position: relative; display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 64px; padding: 12px 16px; border-radius: 12px; background: var(--mist); box-shadow: inset 0 3px 0 rgb(5 59 75 / 0.12), inset 0 0 0 1.5px var(--line); font-weight: 700; cursor: pointer; text-align: center; }
+  .pick input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+  .pick:focus-within { outline: 3px solid var(--ink); outline-offset: 2px; }
+  .pick.quiet { min-height: 48px; background: transparent; box-shadow: none; justify-content: flex-start; padding: 0; font-weight: 600; color: var(--ink-soft); text-decoration: underline; text-underline-offset: 3px; }
+  .doc.ok form, .doc.review form { margin: 4px 0 0 40px; gap: 4px; }
+  .chosen { display: none; margin: 0; font-size: 14px; color: var(--ink); }
+  .send { justify-self: start; font: inherit; font-weight: 700; min-height: 48px; padding: 0 22px; border-radius: 14px; border: 2px solid var(--ink); background: var(--brand); color: var(--ink); box-shadow: 0 4px 0 var(--ink); cursor: pointer; transition: translate .12s ease-out, box-shadow .12s ease-out; }
+  .send:active { translate: 0 4px; box-shadow: none; }
+  .send:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
+  @supports selector(:has(a)) {
+    form .send { display: none; }
+    form:has(input:valid) .send { display: inline-flex; align-items: center; }
+    form:has(input:valid) .chosen { display: block; }
+    form:has(input:valid) .pick:not(.quiet) { background: var(--white); }
+  }
+  .done { text-align: center; padding: 40px 24px; border-radius: 28px; background: var(--white); box-shadow: inset 0 0 0 1.5px var(--line), 0 4px 8px -4px rgb(5 59 75 / 0.12), 0 14px 18px -14px rgb(5 59 75 / 0.3); margin: 0 0 24px; }
+  .done .badge { width: 64px; height: 64px; margin: 0 auto 16px; }
+  .done .badge .icon { width: 32px; height: 32px; }
+  .done h2 { font-size: 24px; margin: 0 0 8px; }
+  .done p { margin: 0 auto; max-width: 30em; color: var(--ink-soft); }
+  .help { margin: 32px 0 0; font-size: 14px; color: var(--ink-soft); text-align: center; }
+  @media (min-width: 900px) {
+    .top { max-width: 720px; padding-top: 40px; }
+    main { max-width: 720px; padding-top: 48px; }
+    h1 { font-size: 44px; }
+    .lead { font-size: 18px; }
+    .doc { padding: 24px 28px; }
+  }
+  @media (prefers-reduced-motion: reduce) { .send { transition: none; } }
+`
+
+function frame(title: string, body: string): string {
   return `<!doctype html>
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
-<title>Documentos da sua admissão</title>
-<style>
-  :root { color-scheme: light; --ink: #1d1d1f; --muted: #5f6368; --line: #dadce0; --ok: #1e6b3a; --warn: #8a5300; --accent: #2f3a8f; }
-  * { box-sizing: border-box; }
-  body { margin: 0; font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--ink); background: #f7f7f5; }
-  main { max-width: 640px; margin: 0 auto; padding: 32px 20px 64px; }
-  h1 { font-size: 1.5rem; margin: 0 0 8px; }
-  p { margin: 0 0 16px; color: var(--muted); }
-  .count { font-weight: 600; color: var(--ink); }
-  .flash { padding: 12px 14px; border-radius: 10px; background: #fff; border: 1px solid var(--line); color: var(--ink); }
-  .flash.ok { border-color: #b7dcc3; }
-  .flash.warn { border-color: #ecd3a5; }
-  ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
-  .doc { min-width: 0; background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 16px; }
-  .head { display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; justify-content: space-between; }
-  h2 { font-size: 1rem; margin: 0; }
-  .tag { font-size: .875rem; color: var(--muted); }
-  .tag.ok { color: var(--ok); }
-  .tag.warn { color: var(--warn); }
-  form { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 12px; }
-  .pick { position: relative; display: inline-flex; align-items: center; font-weight: 600; padding: 7px 15px; border-radius: 8px; border: 1px solid var(--line); background: #fff; color: var(--ink); cursor: pointer; }
-  .pick.quiet { color: var(--muted); font-weight: 500; }
-  .pick input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
-  .pick:focus-within { outline: 3px solid #9aa5e6; outline-offset: 2px; }
-  .chosen { display: none; font-size: .875rem; color: var(--ok); }
-  form:has(input:valid) .chosen { display: inline; }
-  button { font: inherit; font-weight: 600; padding: 8px 16px; border-radius: 8px; border: 0; background: var(--accent); color: #fff; cursor: pointer; }
-  button:focus-visible { outline: 3px solid #9aa5e6; outline-offset: 2px; }
-</style>
+<title>${escapeHtml(title)}</title>
+<style>${styles}</style>
 </head>
 <body>
+<header class="top">${arvoreLogo}</header>
 <main>
-  <h1>Oi, ${escapeHtml(page.firstName)}! Estes são os documentos da sua admissão.</h1>
-  <p>${intro} <span class="count">${done} de ${page.documents.length} recebidos.</span></p>
-  ${flash}
-  <ul>
-  ${rows}
-  </ul>
+${body}
 </main>
 </body>
 </html>`
+}
+
+function documentCard(row: DocumentRow, link: string, open: boolean): string {
+  const { label, tone } = status(row)
+  const sent = isSent(row)
+  const action = `/public/admission/${escapeHtml(link)}/documents/${escapeHtml(row.key)}`
+  const accept = 'image/jpeg,image/png,image/webp,application/pdf'
+  const pick = sent
+    ? `<label class="pick quiet">Trocar arquivo<input name="file" type="file" accept="${accept}" required aria-label="${escapeHtml(`Trocar o arquivo: ${row.name}`)}"></label>`
+    : `<label class="pick">${icons.camera}<span>Tirar foto ou escolher arquivo</span><input name="file" type="file" accept="${accept}" required aria-label="${escapeHtml(`Enviar: ${row.name}`)}"></label>`
+  const form = open
+    ? `<form method="post" action="${action}" enctype="multipart/form-data">
+        ${pick}
+        <p class="chosen">Arquivo escolhido. Confira e envie.</p>
+        <button class="send" type="submit">Enviar ${escapeHtml(row.name)}</button>
+      </form>`
+    : ''
+  return `<li class="doc ${tone}">
+    <div class="head">${mark[tone]}<div><h2>${escapeHtml(row.name)}</h2><p class="state">${escapeHtml(label)}</p></div></div>
+    ${form}
+  </li>`
+}
+
+export function renderLinkPage(
+  page: LinkPage,
+  options: { link: string; sent: string | null; error: string | null; timeZone: string },
+): string {
+  const total = page.documents.length
+  const done = page.documents.filter(isSent).length
+  const required = page.documents.filter((row) => row.required)
+  const allRequiredSent = required.every(isSent) && !page.documents.some((row) => row.status === 'refused')
+  const sentRow = options.sent ? page.documents.find((row) => row.key === options.sent) : undefined
+  const flash = options.error
+    ? `<p class="flash warn" role="alert"><span class="badge redo">${icons.alert}</span><span>${escapeHtml(errors[options.error] ?? errors.file)}</span></p>`
+    : sentRow
+      ? sentRow.status === 'refused'
+        ? `<p class="flash warn" role="status"><span class="badge redo">${icons.alert}</span><span>${escapeHtml(`${sentRow.name}: ${sentRow.issue ?? 'envie de novo'}`)}</span></p>`
+        : `<p class="flash" role="status"><span class="badge ok">${icons.check}</span><span>${escapeHtml(`${sentRow.name}: recebemos. Obrigado!`)}</span></p>`
+      : ''
+  const due = page.dueDate ? ` até ${escapeHtml(dayLabel(page.dueDate, options.timeZone))}` : ''
+  const name = escapeHtml(page.firstName)
+  const percent = total === 0 ? 0 : Math.round((done / total) * 100)
+  const doneBlock = !page.open
+    ? `<section class="done" aria-labelledby="done-title"><span class="badge ok">${icons.check}</span><h2 id="done-title" class="display">Tudo certo, ${name}</h2><p>Recebemos os seus documentos e o time de Gente está conferindo. Se precisar de algo, avisamos você.</p></section>`
+    : allRequiredSent
+      ? `<section class="done" aria-labelledby="done-title"><span class="badge ok">${icons.check}</span><h2 id="done-title" class="display">Você enviou tudo o que faltava</h2><p>O time de Gente vai conferir e avisa se precisar trocar algum arquivo.</p></section>`
+      : ''
+  const lead = page.open
+    ? `Falta pouco para o seu primeiro dia. Envie os documentos abaixo${due}. Uma foto nítida do documento inteiro ou um PDF já basta.`
+    : 'Que bom ter você conosco. Agora é com o time de Gente.'
+  const body = `
+  <h1 class="display">Boas-vindas à <mark>Árvore</mark>, ${name}</h1>
+  <p class="lead">${lead}</p>
+  <div class="progress">
+    <p><b>${done} de ${total} enviados</b></p>
+    <div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="${total}" aria-valuenow="${done}" aria-label="Documentos enviados"><i style="width:${percent}%"></i></div>
+  </div>
+  ${flash}
+  ${doneBlock}
+  <ul>
+  ${page.documents.map((row) => documentCard(row, options.link, page.open)).join('\n')}
+  </ul>
+  <p class="help">Alguma dúvida? Responda a mensagem em que este link chegou e o time de Gente da Árvore ajuda você.</p>`
+  return frame('Documentos da sua admissão na Árvore', body)
+}
+
+export function renderClosedPage(message: string): string {
+  return frame(
+    'Documentos da sua admissão na Árvore',
+    `<section class="done"><span class="badge review">${icons.clock}</span><p>${escapeHtml(message)}</p></section>`,
+  )
 }
