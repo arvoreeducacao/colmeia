@@ -38,7 +38,20 @@ const exitStep = (overrides: Record<string, unknown> = {}) =>
 describe('offboarding batch approval', () => {
   it('lists the plans and exit proposals the viewer can decide, and nothing else', () => {
     const pending = pendingApprovals([
-      request({ id: 'a', status: 'awaiting_plan_approval', canDecidePlan: true }),
+      request({
+        id: 'a',
+        status: 'awaiting_plan_approval',
+        canDecidePlan: true,
+        steps: [
+          exitStep({ status: 'pending' }),
+          exitStep({
+            key: 'end',
+            definition: { action: 'end_contract' },
+            status: 'pending',
+            dueDate: '2026-12-20',
+          }),
+        ],
+      }),
       request({ id: 'b', status: 'awaiting_plan_approval', canDecidePlan: false }),
       request({ id: 'c', title: 'Desligamento · Caio Reis', steps: [exitStep()] }),
       request({ id: 'd', steps: [exitStep({ canDecide: false })] }),
@@ -46,17 +59,31 @@ describe('offboarding batch approval', () => {
       request({ id: 'f', kind: 'admission', status: 'awaiting_plan_approval', canDecidePlan: true }),
     ])
     expect(pending).toEqual([
-      { kind: 'plan', requestId: 'a', name: 'Bia Lemos' },
+      { kind: 'plan', requestId: 'a', name: 'Bia Lemos', steps: 2, accessesEnd: '2026-12-20' },
       { kind: 'exit', requestId: 'c', stepKey: 'exit', name: 'Caio Reis', lastDay: '2027-01-30' },
     ])
     expect(pending.map(approvalKey)).toEqual(['a:plan', 'c:exit'])
-    expect(approvalDetail(pending[0] as never)).toBe('Plano dos passos')
-    expect(approvalDetail(pending[1] as never)).toContain('Tipo, motivo e último dia em')
+    expect(approvalDetail(pending[0] as never).line).toBe(
+      'Aprovar o plano · 2 passos, acessos saem em 20 de dez',
+    )
+    expect(
+      approvalDetail(pending[1] as never, { exitType: 'Demissão pela empresa', reason: 'Reestruturação' }),
+    ).toEqual({
+      line: 'Aprovar tipo, motivo e último dia · sem justa causa · reestruturação · 30 de jan',
+      full: null,
+    })
+    const long = 'Reestruturação do time de aquisição depois da mudança de metas do trimestre'
+    const cut = approvalDetail(pending[1] as never, { exitType: 'Pedido de demissão', reason: long })
+    expect(cut.full).toBe(long)
+    expect(cut.line).toContain('pedido da pessoa · reestruturação do time de aquisição dep… · 30 de jan')
   })
 
   it('approves the plan or the step through the flow routes', async () => {
     const fetcher = vi.fn(async () => new Response('{}', { status: 200 }))
-    await approve({ kind: 'plan', requestId: 'a', name: 'Bia' }, fetcher as unknown as typeof fetch)
+    await approve(
+      { kind: 'plan', requestId: 'a', name: 'Bia', steps: 1, accessesEnd: null },
+      fetcher as unknown as typeof fetch,
+    )
     await approve(
       { kind: 'exit', requestId: 'c', stepKey: 'exit', name: 'Caio', lastDay: null },
       fetcher as unknown as typeof fetch,

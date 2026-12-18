@@ -8,13 +8,25 @@ import { Button } from '../../ui/button.js'
 import { Checkbox } from '../../ui/checkbox.js'
 import { flowsApi, loadOpenRequests, type OpenRequest } from '../admission/api.js'
 import { nameInTitle } from '../admission/view.js'
+import { loadDetails } from './api.js'
 import { messages } from './messages.js'
 
 const text = messages.batch
 
 export type PendingApproval =
-  | { kind: 'plan'; requestId: string; name: string }
+  | { kind: 'plan'; requestId: string; name: string; steps: number; accessesEnd: string | null }
   | { kind: 'exit'; requestId: string; stepKey: string; name: string; lastDay: string | null }
+
+export type ExitFacts = { exitType: string | null; reason: string | null }
+
+const MAX_REASON = 40
+
+const shortType: Record<string, string> = {
+  'Demissão pela empresa': 'sem justa causa',
+  'Pedido de demissão': 'pedido da pessoa',
+  'Fim de contrato': 'fim de contrato',
+  'Acordo entre as partes': 'acordo',
+}
 
 const exitOutput = z.object({ lastDay: z.string() })
 
@@ -24,7 +36,16 @@ export function pendingApprovals(requests: readonly OpenRequest[]): PendingAppro
     if (request.kind !== 'offboarding') continue
     const name = nameInTitle(request.title)
     if (request.status === 'awaiting_plan_approval' && request.canDecidePlan) {
-      pending.push({ kind: 'plan', requestId: request.id, name })
+      const accesses = request.steps.find((step) =>
+        ['request_revoke', 'end_contract'].includes(step.definition.action ?? ''),
+      )
+      pending.push({
+        kind: 'plan',
+        requestId: request.id,
+        name,
+        steps: request.steps.length,
+        accessesEnd: accesses?.dueDate ?? null,
+      })
       continue
     }
     for (const step of request.steps) {
@@ -45,11 +66,29 @@ export function pendingApprovals(requests: readonly OpenRequest[]): PendingAppro
 export const approvalKey = (item: PendingApproval) =>
   item.kind === 'plan' ? `${item.requestId}:plan` : `${item.requestId}:${item.stepKey}`
 
-export function approvalDetail(item: PendingApproval): string {
-  if (item.kind === 'plan') return text.plan
-  return item.lastDay
-    ? interpolate(text.exit, { date: formatCalendarDate(item.lastDay, 'long') })
-    : text.exitNoDate
+const shortDate = (date: string) => formatCalendarDate(date, 'short')
+
+export function approvalDetail(
+  item: PendingApproval,
+  facts?: ExitFacts,
+): { line: string; full: string | null } {
+  if (item.kind === 'plan') {
+    const parts = [text.plan, plural(item.steps, text.steps)]
+    const line = item.accessesEnd
+      ? `${parts.join(' · ')}, ${interpolate(text.accessesEnd, { date: shortDate(item.accessesEnd) })}`
+      : parts.join(' · ')
+    return { line, full: null }
+  }
+  const reason = facts?.reason?.trim() || null
+  const short =
+    reason && reason.length > MAX_REASON ? `${reason.slice(0, MAX_REASON - 1).trimEnd()}…` : reason
+  const parts = [
+    text.exit,
+    facts?.exitType ? (shortType[facts.exitType] ?? facts.exitType.toLowerCase()) : null,
+    short ? short.charAt(0).toLowerCase() + short.slice(1) : null,
+    item.lastDay ? shortDate(item.lastDay) : null,
+  ].filter(Boolean)
+  return { line: parts.join(' · '), full: reason && reason !== short ? reason : null }
 }
 
 export async function approve(item: PendingApproval, fetcher: typeof fetch = fetch): Promise<void> {
@@ -73,7 +112,18 @@ const hourOf = (date: Date) =>
 export function BatchApproval({ onApproved }: { onApproved: () => void }) {
   const [version, setVersion] = useState(0)
   const load = useCallback(
-    (signal: AbortSignal) => loadOpenRequests(signal).then((data) => ({ ...data, version })),
+    async (signal: AbortSignal) => {
+      const data = await loadOpenRequests(signal)
+      const exits = pendingApprovals(data.requests).filter((item) => item.kind === 'exit')
+      const facts: Record<string, ExitFacts> = {}
+      await Promise.all(
+        exits.map(async (item) => {
+          const details = await loadDetails(item.requestId, signal)
+          if (details) facts[item.requestId] = { exitType: details.exitType, reason: details.reason }
+        }),
+      )
+      return { ...data, facts, version }
+    },
     [version],
   )
   const open = useResource(load)
@@ -87,6 +137,10 @@ export function BatchApproval({ onApproved }: { onApproved: () => void }) {
   if (pending.length < 2 && !done) return null
   const chosen = pending.filter((item) => !skipped.has(approvalKey(item)))
   const confirm = async () => {
+    if (chosen.length === 0) {
+      setError(text.noneChosen)
+      return
+    }
     setBusy(true)
     setError(null)
     const failed: string[] = []
@@ -138,28 +192,32 @@ export function BatchApproval({ onApproved }: { onApproved: () => void }) {
         busy={busy}
         error={error}
         onConfirm={() => {
-          if (chosen.length > 0) void confirm()
+          void confirm()
         }}
       >
         <ul className="off-batch-list">
           {pending.map((item) => {
             const key = approvalKey(item)
+            const detail = approvalDetail(item, open.data.facts[item.requestId])
             return (
               <li key={key}>
                 <Checkbox
                   checked={!skipped.has(key)}
-                  onChange={(on) =>
+                  onChange={(on) => {
+                    setError(null)
                     setSkipped((current) => {
                       const next = new Set(current)
                       if (on) next.delete(key)
                       else next.add(key)
                       return next
                     })
-                  }
+                  }}
                 >
                   <span className="off-batch-item">
                     <span className="off-batch-name">{item.name}</span>
-                    <span className="off-batch-detail">{approvalDetail(item)}</span>
+                    <span className="off-batch-detail" title={detail.full ?? undefined}>
+                      {detail.line}
+                    </span>
                   </span>
                 </Checkbox>
               </li>
