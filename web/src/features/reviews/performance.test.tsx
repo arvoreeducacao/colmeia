@@ -47,6 +47,8 @@ import {
   aiWrote,
   draftWithoutEvidence,
   examplesAsked,
+  firstMissingLevel,
+  LevelMissing,
   missingLevels,
   ReviewPanel,
   requestError,
@@ -337,6 +339,24 @@ describe('performance review screens', () => {
     expect(bare.match(/class="pf-ask-examples"/g)).toHaveLength(1)
     expect(bare).toContain('A IA não achou conversas, feedbacks nem notas desta pessoa no período')
     expect(bare).not.toContain('pf-ai-field e-ai-draft"')
+  })
+
+  it('gives empty fields an example to follow and points at the first criterion without a level', () => {
+    const suggestion = diegoReview.suggestion
+    if (!suggestion) throw new Error('missing draft')
+    const [first, ...rest] = suggestion.criteria
+    if (!first) throw new Error('missing criterion')
+    const content = { ...suggestion, criteria: [first, ...rest.map((c) => ({ ...c, level: null }))] }
+    const keys = suggestion.criteria.map((criterion) => criterion.key)
+    expect(firstMissingLevel(keys, content)).toBe(rest[0]?.key)
+    expect(firstMissingLevel(keys, suggestion)).toBeNull()
+    const html = panel()
+    const name = diegoReview.person?.name.split(' ')[0]
+    expect(html).toMatch(new RegExp(`placeholder="Um exemplo do que ${name} fez em [a-zà-ú ]+"`))
+    const missing = renderToStaticMarkup(<LevelMissing />)
+    expect(missing).toContain('class="e-field-error pf-level-missing" role="alert"')
+    expect(missing).toContain('Escolha um nível.')
+    expect(panel()).not.toMatch(/<button[^>]*disabled=""[^>]*>Assinar</)
   })
 
   it('shows the signed self review next to the leader draft, and says when it is still open', () => {

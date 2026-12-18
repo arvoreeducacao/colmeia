@@ -175,6 +175,8 @@ export const performanceMessages = {
       to_sign: 'A autoavaliação ainda não foi assinada. Ela aparece aqui quando for.',
     },
     text: 'O que você viu em {criterion}',
+    placeholder: 'Um exemplo do que {name} fez em {criterion}',
+    pickLevel: 'Escolha um nível.',
     evidence: { zero: 'nenhuma evidência', one: '{count} evidência', other: '{count} evidências' },
     evidenceTitle: 'Evidências de {criterion}',
     strongest: 'Mais forte',
@@ -293,6 +295,7 @@ export const performanceMessages = {
     askExamples:
       'A IA não achou registro deste critério no período, então o nível fica com você. Conte um ou dois exemplos do que você fez.',
     text: 'Como você vê {criterion}',
+    placeholder: 'Um exemplo do que você fez em {criterion}',
     sign: 'Assinar a autoavaliação',
     untouched: 'Você não mudou nada no rascunho da IA. Assinar assim?',
     untouchedText: 'Depois de assinar, o texto não muda mais e sua liderança lê do jeito que está.',
