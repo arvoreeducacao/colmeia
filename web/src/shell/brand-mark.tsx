@@ -1,15 +1,13 @@
 export function BrandMark() {
   return (
-    <svg className="brand-mark" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-      <rect width="24" height="24" rx="6" fill="var(--cera-action)" />
-      <g fill="#fff">
-        <circle cx="6.6" cy="16.4" r="1.25" opacity=".55" />
-        <circle cx="9.6" cy="13.6" r="1.6" opacity=".75" />
-        <circle cx="13.2" cy="11.2" r="1.95" />
-        <circle cx="17.3" cy="8" r="2.15" />
-        <circle cx="12" cy="16.6" r="1.1" opacity=".6" />
-        <circle cx="16" cy="14.2" r="1.35" opacity=".85" />
+    <svg className="brand-mark" viewBox="0 0 64 64" aria-hidden="true" focusable="false">
+      <rect width="64" height="64" rx="15" fill="var(--cera-action)" />
+      <path d="M14 49H50V41C50 27 42 15 32 15C22 15 14 27 14 41Z" fill="#fff" />
+      <g stroke="var(--cera-action)" strokeWidth="3">
+        <line x1="14" y1="28" x2="50" y2="28" />
+        <line x1="12" y1="38.5" x2="52" y2="38.5" />
       </g>
+      <path d="M27.5 49V46A4.5 4.5 0 0 1 36.5 46V49Z" fill="var(--cera-action)" />
     </svg>
   )
 }
