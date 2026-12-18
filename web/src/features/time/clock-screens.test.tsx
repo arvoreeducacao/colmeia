@@ -14,7 +14,7 @@ import {
   personMonthExample,
   settingsExample,
 } from './clock-examples.js'
-import { clockToMinutes, draftOf, minutesToClock, settingsOf } from './clock-settings-page.js'
+import { draftOf, settingsOf } from './clock-settings-page.js'
 import { balanceSentence, canAskOn, dayStatus, leadLine, punchActions, punchLabel } from './clock-view.js'
 import { CompanyView, closeIsPrimary, filterRows } from './company-clock-page.js'
 import { feature } from './feature.js'
@@ -245,19 +245,18 @@ describe('time clock of the company', () => {
 
 describe('time clock settings', () => {
   it('turns the form back into settings and refuses minutes out of range', () => {
-    expect(minutesToClock(480)).toBe('08:00')
-    expect(clockToMinutes('07:30')).toBe(450)
     const draft = draftOf(settingsExample.settings)
+    expect(draft.weekday).toEqual(['', '8 h', '8 h', '8 h', '8 h', '8 h', ''])
     const ok = settingsOf(draft)
     expect('settings' in ok && ok.settings.weekdayMinutes).toEqual([0, 480, 480, 480, 480, 480, 0])
     const bad = settingsOf({
       ...draft,
       tolerance: '90',
-      weekday: [null, ...draft.weekday.slice(1)],
+      weekday: ['oito', '7,5', ...draft.weekday.slice(2)],
       employers: [{ name: '', taxId: '1' }],
     })
     expect('errors' in bad && bad.errors).toEqual({
-      weekday: 'Escreva as horas no formato 08:00.',
+      weekday: 'Escreva as horas como 8, 7,5 ou 7:30.',
       tolerance: 'Use um número de 0 a 60.',
       employers: 'Preencha o nome e o CNPJ.',
     })

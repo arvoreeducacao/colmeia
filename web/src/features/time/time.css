@@ -1675,12 +1675,16 @@
 }
 
 .ck-week {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
   gap: var(--cera-space-3);
   margin: 0;
   padding: 0;
   border: 0;
+}
+
+.ck-week .e-duration-input {
+  width: 100%;
 }
 
 .ck-row2 {
@@ -1711,6 +1715,10 @@
 }
 
 @media (max-width: 720px) {
+  .ck-week {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
   .ck-punch-btn {
     width: 100%;
     min-height: 44px;

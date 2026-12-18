@@ -1002,3 +1002,9 @@
   text-align: center;
   font-variant-numeric: tabular-nums;
 }
+
+.e-duration-input {
+  width: 88px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}

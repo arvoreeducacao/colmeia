@@ -326,6 +326,7 @@ export const clockText = {
       text: 'Horas de trabalho em cada dia da semana. Vale para quem bate ponto.',
       weekdays: ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'],
       weekdayLabel: 'Horas de {day}',
+      dayOff: 'Folga',
       tolerance: 'Tolerância no dia, em minutos',
       break: 'Intervalo mínimo em dias acima de 6 h, em minutos',
       overtime: 'Hora a mais',
@@ -346,7 +347,7 @@ export const clockText = {
     saved: 'Salvo às {time}.',
     errors: {
       minutes: 'Use um número de 0 a {max}.',
-      hours: 'Escreva as horas no formato 08:00.',
+      hours: 'Escreva as horas como 8, 7,5 ou 7:30.',
       employer: 'Preencha o nome e o CNPJ.',
       failed: 'Não conseguimos salvar. Confira os campos e tente de novo.',
     },

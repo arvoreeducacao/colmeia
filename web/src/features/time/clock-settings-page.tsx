@@ -6,12 +6,12 @@ import { PageHeader } from '../../shell/page-header.js'
 import { Button } from '../../ui/button.js'
 import { Checkbox } from '../../ui/checkbox.js'
 import { DatePicker } from '../../ui/date-picker.js'
+import { DurationInput, durationText, parseDuration } from '../../ui/duration-input.js'
 import { Input } from '../../ui/input.js'
 import { RadioGroup } from '../../ui/radio-group.js'
 import { ResourceView } from '../../ui/resource-view.js'
 import { Select } from '../../ui/select.js'
 import { StatusDot } from '../../ui/status-dot.js'
-import { TimeInput } from '../../ui/time-input.js'
 import { loadPeople } from '../people/load.js'
 import { SettingsTabs } from '../settings/settings-tabs.js'
 import {
@@ -28,21 +28,11 @@ import { useReloadable } from './use-reloadable.js'
 const t = clockText.settings
 const weekOrder = [1, 2, 3, 4, 5, 6, 0]
 
-export function minutesToClock(minutes: number): string {
-  return `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`
-}
-
-export function clockToMinutes(value: string | null): number | null {
-  if (!value) return null
-  const [hours = 0, minutes = 0] = value.split(':').map(Number)
-  return hours * 60 + minutes
-}
-
 type Draft = {
   startsOn: string | null
   contractTypes: string[]
   withoutContract: boolean
-  weekday: (string | null)[]
+  weekday: string[]
   tolerance: string
   minimumBreak: string
   overtime: ClockSettings['overtime']
@@ -55,7 +45,7 @@ export function draftOf(settings: ClockSettings): Draft {
     startsOn: settings.startsOn,
     contractTypes: settings.contractTypes,
     withoutContract: settings.withoutContract,
-    weekday: settings.weekdayMinutes.map(minutesToClock),
+    weekday: settings.weekdayMinutes.map(durationText),
     tolerance: String(settings.toleranceMinutes),
     minimumBreak: String(settings.minimumBreakMinutes),
     overtime: settings.overtime,
@@ -74,7 +64,7 @@ function minutesField(value: string, max: number): number | null {
 
 export function settingsOf(draft: Draft): { settings: ClockSettings } | { errors: DraftErrors } {
   const errors: DraftErrors = {}
-  const weekdayMinutes = draft.weekday.map(clockToMinutes)
+  const weekdayMinutes = draft.weekday.map(parseDuration)
   if (weekdayMinutes.some((value) => value === null)) errors.weekday = t.errors.hours
   const tolerance = minutesField(draft.tolerance, 60)
   if (tolerance === null) errors.tolerance = interpolate(t.errors.minutes, { max: 60 })
@@ -305,12 +295,13 @@ export function ClockSettingsForm({
         <fieldset className="ck-week">
           <legend className="e-visually-hidden">{s.title}</legend>
           {weekOrder.map((day) => (
-            <TimeInput
+            <DurationInput
               key={day}
               label={s.weekdays[day] ?? ''}
               aria-label={interpolate(s.weekdayLabel, { day: s.weekdays[day] ?? '' })}
-              step={30}
-              value={draft.weekday[day] ?? null}
+              emptyText={s.dayOff}
+              invalid={errors.weekday !== undefined && parseDuration(draft.weekday[day] ?? '') === null}
+              value={draft.weekday[day] ?? ''}
               onChange={(value) =>
                 set(
                   'weekday',
