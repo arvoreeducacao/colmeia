@@ -32,10 +32,19 @@ import {
 } from './calendar.js'
 import { conversationTeam, readMeetingClimate } from './climate.js'
 import { MAX_LINES, MAX_TRANSCRIPT_CHARS, renderLines, transcriptLineSchema } from './lines.js'
-import { AGENT, draftRubric, type MeetingReading, readChatFeedbacks, readMeeting } from './reader.js'
+import {
+  AGENT,
+  draftRubric,
+  feedbackContext,
+  type MeetingReading,
+  readChatFeedbacks,
+  readMeeting,
+  suggestFeedback,
+} from './reader.js'
 import {
   AGENDA_CRITERION,
   type CriterionResult,
+  criterionLabel,
   criterionName,
   DEFAULT_NO_CONVERSATION_DAYS,
   EXAMPLE_CRITERION,
@@ -152,6 +161,7 @@ type FeedbackContent = {
   quote: string
   criteria: CriterionResult[]
   suggestion: string | null
+  context?: boolean
 }
 
 export type PersonBrief = { id: string; name: string; preferredName: string | null }
@@ -481,7 +491,7 @@ export class ConversationsService {
             link: input.link ?? null,
           }
         : null
-    if (known && !needsRescoring(known, rubric)) {
+    if (known && !needsRescoring(known, rubric) && !(await this.lacksContext(known, transcript))) {
       const keepAudio = await this.keepsAudio(input.source, input.externalId)
       return { status: 'duplicate', id: known.id, ...(keepAudio ? { keepAudio: true } : {}) }
     }
@@ -535,6 +545,11 @@ export class ConversationsService {
           console.error('chat feedback not read', error instanceof Error ? error.message : error)
         }
       }
+    }
+    if (findings && transcript) {
+      findings = await this.withContext(findings, transcript, definition ?? starterRubric, byEmail, {
+        subjectRef: `conversation:${input.source}:${input.externalId}`,
+      })
     }
     let conductFindings: NewConductFinding[] = []
     let judgeVersion: number | null = null
@@ -599,6 +614,7 @@ export class ConversationsService {
         quote: feedback.quote,
         criteria: feedback.criteria.filter((criterion) => feedbackKeys.has(criterion.key)),
         suggestion: feedback.suggestion ?? null,
+        ...(transcript ? { context: true } : {}),
       }
       return [{ giver, receiver, content }]
     })
@@ -788,6 +804,51 @@ export class ConversationsService {
     })
   }
 
+  private async lacksContext(known: ConversationRow, transcript: string | null): Promise<boolean> {
+    if (!transcript || known.channel !== 'meeting') return false
+    const rows = await this.deps.store.feedbacksOfConversations([known.id])
+    if (rows.length === 0) return false
+    const contents = await this.openFeedbacks({ agent: AGENT, purpose: 'feedback_context' }, rows)
+    return [...contents.values()].some((content) => content.suggestion !== null && !content.context)
+  }
+
+  private async withContext(
+    findings: Findings,
+    transcript: string,
+    definition: RubricDefinition,
+    byEmail: ReadonlyMap<string, Person>,
+    input: { subjectRef: string },
+  ): Promise<Findings> {
+    const who = (email: string) => {
+      const person = byEmail.get(email.toLowerCase())
+      return person ? `${person.name} <${email.toLowerCase()}>` : email.toLowerCase()
+    }
+    const feedbacks = await Promise.all(
+      findings.feedbacks.map(async (feedback) => {
+        const missed = feedback.criteria
+          .filter((criterion) => !criterion.met)
+          .map((criterion) => criterion.key)
+        if (missed.length === 0 && !feedback.suggestion) return feedback
+        try {
+          const suggestion = await suggestFeedback(this.deps.gateway, this.deps.actions, {
+            subjectRef: input.subjectRef,
+            definition,
+            giver: who(feedback.from),
+            receiver: who(feedback.to),
+            quote: feedback.quote,
+            missed,
+            context: feedbackContext(transcript, feedback.quote, feedback.at ?? null),
+          })
+          return { ...feedback, suggestion }
+        } catch (error) {
+          console.error('feedback suggestion not read', error instanceof Error ? error.message : error)
+          return feedback
+        }
+      }),
+    )
+    return { ...findings, feedbacks }
+  }
+
   private async rubricFor(date: string, requested?: number): Promise<RubricVersion | null> {
     const versions = await this.deps.store.rubricVersions()
     if (requested) {
@@ -835,7 +896,7 @@ export class ConversationsService {
       teams: new Map(teams.map((team) => [team.id, team.name])),
       positions: new Map(positions.map((position) => [position.id, position.title])),
       versions,
-      current: effectiveRubric(versions, today),
+      current: meetingRubric(versions, today),
       today,
     }
   }
@@ -1220,7 +1281,7 @@ export class ConversationsService {
             quote: content.quote,
             criteria: content.criteria.map((criterion) => ({
               key: criterion.key,
-              name: definition ? criterionName(definition, 'feedback', criterion.key) : criterion.key,
+              ...criterionLabel(definition, 'feedback', criterion.key),
               met: criterion.met,
             })),
             suggestion: content.suggestion,
@@ -1320,7 +1381,7 @@ export class ConversationsService {
             quote: content.quote,
             criteria: content.criteria.map((criterion) => ({
               key: criterion.key,
-              name: definition ? criterionName(definition, 'feedback', criterion.key) : criterion.key,
+              ...criterionLabel(definition, 'feedback', criterion.key),
               met: criterion.met,
             })),
             suggestion: content.suggestion,

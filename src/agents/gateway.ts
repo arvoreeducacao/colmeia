@@ -89,6 +89,7 @@ const featureTiers: Record<string, Tier> = {
   'pulse.climate_signals': 'light',
   conversations_read_climate: 'light',
   conversations_read_chat_feedback: 'light',
+  conversations_suggest_feedback: 'light',
   onboarding_checkin_reading: 'light',
   conduct_screen: 'light',
   flow_plan: 'standard',

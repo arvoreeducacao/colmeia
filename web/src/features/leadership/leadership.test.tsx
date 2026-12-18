@@ -163,6 +163,14 @@ describe('leadership', () => {
     expect(html).toContain('Você precisa se organizar melhor.')
     expect(html).toContain('Jeito melhor, pela IA:')
     expect(html).toContain('Qualidade do feedback')
+    expect(html).not.toMatch(/next_step|sem exemplo|sem próximo/)
+    expect(html).toContain('Faltou. Diz o que fazer igual ou diferente da próxima vez.')
+    expect(html).toContain('Cumpriu. Fala de uma situação real, não de um traço da pessoa.')
+    expect(html).toContain('<span class="e-visually-hidden">Faltou: </span>Próximo passo')
+    expect(html).toContain('reunião gravada pelo Zum-Zum')
+    expect(html).toContain('A IA confere na transcrição cada ponto da régua')
+    expect(html).toContain('conversas diretas no Slack')
+    expect(html).toContain('há mais dias do que o prazo da régua')
   })
 
   it('lists my conversations and opens one with its rubric, agreements and feedbacks', () => {

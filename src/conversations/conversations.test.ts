@@ -14,6 +14,7 @@ import { createTestVault } from '../security/testing.js'
 import { createApp } from '../server/app.js'
 import type { CalendarOneOnOne } from './calendar.js'
 import { type ConversationsModule, createConversationsModule } from './index.js'
+import { feedbackContext } from './reader.js'
 import { meetingRubric } from './service.js'
 import type { RubricVersion } from './store.js'
 
@@ -43,6 +44,34 @@ const person = (id: string, name: string, leaderId: string | null, startDate = '
   status: 'active',
   startDate,
   endDate: null,
+})
+
+describe('context of a feedback', () => {
+  const lines = Array.from(
+    { length: 120 },
+    (_, index) => `[${String(index).padStart(2, '0')}:00] Ana: fala ${index}`,
+  )
+  lines[80] = '[80:00] Ana: Rafa, aqui achei muito texto, complexo de achar uma atividade.'
+  const transcript = lines.join('\n')
+
+  it('takes the lines around the quote, not only the quote', () => {
+    const context = feedbackContext(
+      transcript,
+      'Rafa, achei muito texto. Complexo de achar uma atividade.',
+      null,
+    )
+    expect(context).toContain('fala 40')
+    expect(context).toContain('muito texto')
+    expect(context).toContain('fala 95')
+    expect(context).not.toContain('fala 39\n')
+    expect(context).not.toContain('fala 96')
+  })
+
+  it('falls back to the second of the feedback when the quote is paraphrased', () => {
+    const context = feedbackContext(transcript, 'outra coisa', 20 * 60)
+    expect(context).toContain('fala 20')
+    expect(context).not.toContain('fala 36')
+  })
 })
 
 describe('rubric of a meeting', () => {
@@ -325,7 +354,12 @@ describe.skipIf(!testDatabaseUrl)('conversation signals', () => {
       sentiment: 2,
       themes: ['Carga de trabalho', 'Caio sobrecarregado', '"sem tempo"'],
     })
-    const transcript = 'Marcos: Caio, você precisa ser mais proativo.\nCaio: Entendi.'
+    gateway.answer('conversations_suggest_feedback', {
+      suggestion:
+        'Caio, na ligação com o cliente de segunda você esperou ele retornar. Da próxima vez, ligue primeiro.',
+    })
+    const transcript =
+      'Marcos: Vamos falar da ligação com o cliente de segunda.\nMarcos: Caio, você precisa ser mais proativo.\nCaio: Entendi.'
     const read = await hook('POST', '', {
       source: 'recorder',
       externalId: 'meeting-3',
@@ -336,6 +370,23 @@ describe.skipIf(!testDatabaseUrl)('conversation signals', () => {
       transcript,
     })
     expect(read.body).toMatchObject({ status: 'stored', kind: 'one_on_one' })
+    const suggestCall = gateway.calls
+      .filter((call) => call.feature === 'conversations_suggest_feedback')
+      .at(-1)
+    expect(suggestCall?.prompt).toContain(
+      '<conversation>\nMarcos: Vamos falar da ligação com o cliente de segunda.',
+    )
+    expect(suggestCall?.prompt).toContain('<quote>Você precisa ser mais proativo.</quote>')
+    expect(suggestCall?.prompt).toContain('- next_step: Próximo passo')
+    const again = await hook('POST', '', {
+      source: 'recorder',
+      externalId: 'meeting-3',
+      startedAt: '2027-03-05T13:00:00Z',
+      minutes: 20,
+      participants: ['marcos@example.com', 'caio@example.com'],
+      transcript,
+    })
+    expect(again.body).toMatchObject({ status: 'duplicate' })
     expect(
       gateway.calls.filter((call) => call.feature === 'conversations_read_meeting').at(-1)?.prompt,
     ).toContain('<meeting_part>one_on_one</meeting_part>')
@@ -498,7 +549,15 @@ describe.skipIf(!testDatabaseUrl)('conversation signals', () => {
       expect.objectContaining({
         receiver: expect.objectContaining({ name: 'Caio' }),
         quote: 'Você precisa ser mais proativo.',
-        suggestion: 'Cite a reunião de segunda em que ele esperou o cliente ligar.',
+        suggestion:
+          'Caio, na ligação com o cliente de segunda você esperou ele retornar. Da próxima vez, ligue primeiro.',
+        criteria: expect.arrayContaining([
+          expect.objectContaining({
+            key: 'next_step',
+            name: 'Próximo passo',
+            detail: 'Diz o que fazer igual ou diferente da próxima vez',
+          }),
+        ]),
       }),
     )
   })
@@ -578,8 +637,18 @@ describe.skipIf(!testDatabaseUrl)('conversation signals', () => {
       note: 'Falou da meta do mês',
     })
     expect(detail.body.feedbacks[0].criteria).toEqual([
-      { key: 'example', name: 'Exemplo concreto', met: true },
-      { key: 'next_step', name: 'Próximo passo', met: true },
+      {
+        key: 'example',
+        name: 'Exemplo concreto',
+        detail: 'Fala de uma situação real, não de um traço da pessoa',
+        met: true,
+      },
+      {
+        key: 'next_step',
+        name: 'Próximo passo',
+        detail: 'Diz o que fazer igual ou diferente da próxima vez',
+        met: true,
+      },
     ])
     expect((await call(people.manager, 'GET', `/api/conversations/${id}`)).status).toBe(200)
     for (const outsider of [people.peopleTeam, people.director, people.peer]) {

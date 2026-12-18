@@ -91,6 +91,11 @@ export type Leaders = z.infer<typeof leadersSchema>
 
 const criterionResultSchema = z.object({ key: z.string(), name: z.string(), met: z.boolean() })
 
+const feedbackCriterionSchema = criterionResultSchema.extend({
+  detail: z.string().nullable().default(null),
+})
+export type FeedbackCriterion = z.infer<typeof feedbackCriterionSchema>
+
 export const leaderContentSchema = z.object({
   meetings: z.array(
     z.object({
@@ -110,7 +115,7 @@ export const leaderContentSchema = z.object({
       receiver: personBriefSchema,
       givenAt: z.string(),
       quote: z.string(),
-      criteria: z.array(criterionResultSchema),
+      criteria: z.array(feedbackCriterionSchema),
       suggestion: z.string().nullable(),
     }),
   ),
@@ -180,7 +185,7 @@ export const conversationSchema = z.object({
       receiver: personBriefSchema,
       at: z.number().nullable(),
       quote: z.string(),
-      criteria: z.array(criterionResultSchema),
+      criteria: z.array(feedbackCriterionSchema),
       suggestion: z.string().nullable(),
     }),
   ),

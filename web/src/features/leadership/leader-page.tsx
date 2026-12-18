@@ -8,7 +8,6 @@ import { useSession } from '../../session/session-context.js'
 import { AiMark } from '../../ui/ai.js'
 import { Avatar } from '../../ui/avatar.js'
 import { Button, ButtonLink } from '../../ui/button.js'
-import { Chip } from '../../ui/chip.js'
 import { EmptyState } from '../../ui/empty-state.js'
 import { HelpTip } from '../../ui/help-tip.js'
 import { ResourceView } from '../../ui/resource-view.js'
@@ -24,7 +23,7 @@ import {
   type PeriodKey,
 } from './api.js'
 import { messages } from './messages.js'
-import { MetBar, PeriodSwitch, TopBar, usePeriod } from './parts.js'
+import { CriterionChip, MetBar, PeriodSwitch, TopBar, usePeriod } from './parts.js'
 import { alertText, alertTone, firstName, hourOf, longDay, relativeDay, scoreText } from './view.js'
 
 const t = messages.leader
@@ -68,14 +67,24 @@ export function LeaderKpis({
         <b>
           {summary.talkedWith} <small>{interpolate(k.of, { total: summary.people })}</small>
         </b>
-        <span>{interpolate(self ? k.talkedSelf : k.talked, { period: phrase })}</span>
+        <span className="ld-kpi-help">
+          {interpolate(self ? k.talkedSelf : k.talked, { period: phrase })}
+          <HelpTip
+            label={interpolate(self ? k.talkedSelf : k.talked, { period: phrase })}
+            text={k.talkedHelp}
+            side="below"
+          />
+        </span>
       </div>
       <div>
         <b>
           {score ?? '—'}
           {score && previous ? <small> {interpolate(k.before, { score: previous })}</small> : null}
         </b>
-        <span>{k.score}</span>
+        <span className="ld-kpi-help">
+          {k.score}
+          <HelpTip label={k.score} text={k.scoreHelp} side="below" />
+        </span>
       </div>
       {rubric ? (
         <div>
@@ -83,12 +92,18 @@ export function LeaderKpis({
             {summary.feedbacks.withExample}{' '}
             <small>{interpolate(k.of, { total: summary.feedbacks.given })}</small>
           </b>
-          <span>{k.withExample}</span>
+          <span className="ld-kpi-help">
+            {k.withExample}
+            <HelpTip label={k.withExample} text={k.withExampleHelp} side="below" />
+          </span>
         </div>
       ) : (
         <div>
           <b>{summary.feedbacks.given}</b>
-          <span>{interpolate(k.given, { period: phrase })}</span>
+          <span className="ld-kpi-help">
+            {interpolate(k.given, { period: phrase })}
+            <HelpTip label={interpolate(k.given, { period: phrase })} text={k.givenHelp} side="below" />
+          </span>
         </div>
       )}
       <div>
@@ -96,7 +111,10 @@ export function LeaderKpis({
           {late}
           {late > 0 ? <StatusDot status="risk" /> : null}
         </b>
-        <span>{k.late}</span>
+        <span className="ld-kpi-help">
+          {k.late}
+          <HelpTip label={k.late} text={k.lateHelp} side="below" align="end" />
+        </span>
       </div>
     </section>
   )
@@ -313,12 +331,7 @@ export function FeedbacksGiven({ content, summary }: { content: LeaderContent; s
                 <q>{feedback.quote}</q>
                 <span className="ld-feedback-chips">
                   {feedback.criteria.map((criterion) => (
-                    <Chip key={criterion.key} outlined={!criterion.met}>
-                      {criterion.met ? null : <StatusDot status="warn" />}
-                      {criterion.met
-                        ? criterion.name
-                        : interpolate(t.without, { name: criterion.name.toLocaleLowerCase('pt-BR') })}
-                    </Chip>
+                    <CriterionChip key={criterion.key} criterion={criterion} />
                   ))}
                 </span>
               </div>

@@ -307,8 +307,18 @@ const ownContent: LeaderContent = {
       quote:
         'Na apresentação de terça você abriu pelo número e o time entendeu na hora. Faz igual na de sexta.',
       criteria: [
-        { key: 'example', name: 'Exemplo concreto', met: true },
-        { key: 'next_step', name: 'Próximo passo', met: true },
+        {
+          key: 'example',
+          name: 'Exemplo concreto',
+          detail: 'Fala de uma situação real, não de um traço da pessoa',
+          met: true,
+        },
+        {
+          key: 'next_step',
+          name: 'Próximo passo',
+          detail: 'Diz o que fazer igual ou diferente da próxima vez',
+          met: true,
+        },
       ],
       suggestion: null,
     },
@@ -319,8 +329,18 @@ const ownContent: LeaderContent = {
       givenAt: daysAgo(3),
       quote: 'Você precisa se organizar melhor.',
       criteria: [
-        { key: 'example', name: 'Exemplo concreto', met: false },
-        { key: 'next_step', name: 'Próximo passo', met: false },
+        {
+          key: 'example',
+          name: 'Exemplo concreto',
+          detail: 'Fala de uma situação real, não de um traço da pessoa',
+          met: false,
+        },
+        {
+          key: 'next_step',
+          name: 'Próximo passo',
+          detail: 'Diz o que fazer igual ou diferente da próxima vez',
+          met: false,
+        },
       ],
       suggestion:
         'O relatório de quinta chegou depois da reunião. Na próxima semana, manda na quarta à tarde?',

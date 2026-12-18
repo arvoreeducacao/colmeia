@@ -1,8 +1,11 @@
 import { CaretRight } from '@phosphor-icons/react'
-import { type ReactNode, useEffect } from 'react'
+import { type ReactNode, useEffect, useId, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
+import { interpolate } from '../../i18n/format.js'
 import { pageTitle } from '../../shell/page-header.js'
-import type { Contact, PeriodKey } from './api.js'
+import { StatusDot } from '../../ui/status-dot.js'
+import { Tooltip, TooltipContent, TooltipTrigger } from '../../ui/tooltip.js'
+import type { Contact, FeedbackCriterion, PeriodKey } from './api.js'
 import { periodKeys } from './api.js'
 import { messages } from './messages.js'
 import { contactMark, periodFrom } from './view.js'
@@ -109,5 +112,32 @@ export function MetBar({ met, total }: { met: number; total: number }) {
     <span className="e-bar ld-met-bar" aria-hidden="true">
       <i style={{ width: `${total > 0 ? (met / total) * 100 : 0}%` }} />
     </span>
+  )
+}
+
+export function CriterionChip({ criterion }: { criterion: FeedbackCriterion }) {
+  const id = useId()
+  const [open, setOpen] = useState(false)
+  const c = messages.leader.criterionTip
+  const text = interpolate(criterion.met ? c.met : c.missed, { detail: criterion.detail ?? criterion.name })
+  return (
+    <Tooltip open={open} onOpenChange={setOpen}>
+      <TooltipTrigger
+        type="button"
+        className={criterion.met ? 'e-chip ld-criterion-chip' : 'e-chip e-chip-line ld-criterion-chip'}
+        aria-describedby={id}
+        onClick={() => setOpen((current) => !current)}
+      >
+        {criterion.met ? null : <StatusDot status="warn" />}
+        {criterion.met ? null : <span className="e-visually-hidden">{c.missedLabel}</span>}
+        {criterion.name}
+        <span id={id} className="e-visually-hidden">
+          {text}
+        </span>
+      </TooltipTrigger>
+      <TooltipContent side="top" aria-hidden="true">
+        {text}
+      </TooltipContent>
+    </Tooltip>
   )
 }
