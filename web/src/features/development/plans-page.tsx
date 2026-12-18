@@ -148,10 +148,10 @@ export function OpenCycleLine({ cycle, scope }: { cycle: CycleDetail; scope: Vie
         <StatusDot status={cycle.counts.signed < cycle.counts.inCycle ? 'warn' : 'ok'} />
         <b>{cycle.name}</b>
         <span className="e-muted">
-          {' · '}
-          {interpolate(t.signed, { signed: cycle.counts.signed, total: cycle.counts.inCycle })}
-          {' · '}
-          {interpolate(t.signBy, { date: formatCalendarDate(cycle.signBy) })}
+          {[
+            interpolate(t.signed, { signed: cycle.counts.signed, total: cycle.counts.inCycle }),
+            interpolate(t.signBy, { date: formatCalendarDate(cycle.signBy) }),
+          ].join(' · ')}
         </span>
       </p>
       <ButtonLink size="sm" to={`${cyclesBase(scope)}/${cycle.id}`}>
@@ -212,7 +212,7 @@ export function PlansTable({
               text={text.empty.text}
               action={
                 onCreate ? (
-                  <Button variant="primary" size="sm" onClick={onCreate}>
+                  <Button size="sm" onClick={onCreate}>
                     <Plus aria-hidden="true" />
                     {text.create.open}
                   </Button>
