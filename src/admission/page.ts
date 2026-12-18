@@ -1,6 +1,6 @@
-import { icons } from './icons.js'
 import { type OrgTheme, themeStyle } from '../theme/index.js'
-import type { DocumentRow, LinkPage } from './service.js'
+import { icons } from './icons.js'
+import { CPF_DOCUMENT, CPF_NUMBER, type DocumentRow, type LinkPage } from './service.js'
 import { dayLabel } from './time.js'
 
 const escapeHtml = (text: string) => text.replace(/[&<>"']/g, (char) => `&#${char.charCodeAt(0)};`)
@@ -10,6 +10,7 @@ const errors: Record<string, string> = {
   missing: 'Escolha um arquivo antes de enviar.',
   file: 'Só é possível enviar foto (JPG, PNG ou WebP) ou PDF, com até 10 MB.',
   locked: 'Os documentos já estão com o time de Gente. Para trocar algum, fale com o time.',
+  cpf: 'Confira o número do CPF. Ele tem 11 dígitos, como 123.456.789-09.',
 }
 
 type Tone = 'todo' | 'optional' | 'review' | 'ok' | 'redo'
@@ -19,6 +20,10 @@ function status(row: DocumentRow): { label: string; tone: Tone } {
   if (row.status === 'unchecked') return { label: 'Enviado. O time de Gente vai conferir.', tone: 'review' }
   if (row.status === 'refused')
     return { label: `Envie de novo: ${row.issue ?? 'confira o arquivo'}`, tone: 'redo' }
+  if (row.key === CPF_DOCUMENT)
+    return row.required
+      ? { label: 'Falta enviar. Se o RG ou a CNH mostram o número do CPF, não precisa.', tone: 'todo' }
+      : { label: 'Não precisa: o número já está no RG ou na CNH.', tone: 'optional' }
   return row.required ? { label: 'Falta enviar', tone: 'todo' } : { label: 'Opcional', tone: 'optional' }
 }
 
@@ -69,6 +74,10 @@ const styles = `
   .pick { position: relative; display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 64px; padding: 12px 16px; border-radius: var(--brand-radius-small); background: var(--brand-line-soft); box-shadow: inset 0 3px 0 rgb(0 0 0 / 0.06), inset 0 0 0 1.5px var(--brand-line); font-weight: 700; cursor: pointer; text-align: center; }
   .pick input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
   .pick:focus-within { outline: 3px solid var(--brand-ink); outline-offset: 2px; }
+  .number { display: grid; gap: 6px; font-weight: 700; }
+  .number input { font: inherit; font-weight: 400; min-height: 48px; padding: 0 14px; border-radius: var(--brand-radius-small); border: 0; background: var(--brand-surface); color: var(--brand-ink); box-shadow: inset 0 0 0 1.5px var(--brand-line); }
+  .number input:focus-visible { outline: 3px solid var(--brand-ink); outline-offset: 2px; }
+  .doc.ok .number, .doc.review .number { font-weight: 600; }
   .pick.quiet { min-height: 48px; background: transparent; box-shadow: none; justify-content: flex-start; padding: 0; font-weight: 600; color: var(--brand-action-text); text-decoration: underline; text-underline-offset: 3px; }
   .doc.ok form, .doc.review form { margin: 4px 0 0 40px; gap: 4px; }
   .chosen { display: none; margin: 0; font-size: 14px; color: var(--brand-ink); }
@@ -77,6 +86,7 @@ const styles = `
   .send:focus-visible { outline: 3px solid var(--brand-ink); outline-offset: 3px; }
   @supports selector(:has(a)) {
     form .send { display: none; }
+    form.typed .send { display: inline-flex; align-items: center; }
     form:has(input:valid) .send { display: inline-flex; align-items: center; }
     form:has(input:valid) .chosen { display: block; }
     form:has(input:valid) .pick:not(.quiet) { background: var(--brand-surface); }
@@ -145,23 +155,46 @@ function documentCard(row: DocumentRow, link: string, open: boolean): string {
   </li>`
 }
 
+function cpfCard(state: 'missing' | 'received', link: string, open: boolean): string {
+  const received = state === 'received'
+  const tone: Tone = received ? 'ok' : 'todo'
+  const label = received ? 'Recebido' : 'Falta informar'
+  const form = open
+    ? `<form class="typed" method="post" action="/public/admission/${escapeHtml(link)}/cpf">
+        <label class="number">${received ? 'Trocar o número' : 'Digite o número'}<input name="cpf" type="text" inputmode="numeric" autocomplete="off" maxlength="14" placeholder="000.000.000-00" required></label>
+        <button class="send" type="submit">Enviar número do CPF</button>
+      </form>`
+    : ''
+  return `<li class="doc ${tone}">
+    <div class="head">${mark[tone]}<div><h2>Número do CPF</h2><p class="state">${label}</p></div></div>
+    ${form}
+  </li>`
+}
+
 export function renderLinkPage(
   page: LinkPage,
   options: { link: string; sent: string | null; error: string | null; timeZone: string; theme: OrgTheme },
 ): string {
   const { theme } = options
-  const total = page.documents.length
-  const done = page.documents.filter(isSent).length
+  const numberCount = page.cpfNumber ? 1 : 0
+  const total = page.documents.length + numberCount
+  const done = page.documents.filter(isSent).length + (page.cpfNumber === 'received' ? 1 : 0)
   const required = page.documents.filter((row) => row.required)
-  const allRequiredSent = required.every(isSent) && !page.documents.some((row) => row.status === 'refused')
+  const allRequiredSent =
+    page.cpfNumber !== 'missing' &&
+    required.every(isSent) &&
+    !page.documents.some((row) => row.status === 'refused')
   const sentRow = options.sent ? page.documents.find((row) => row.key === options.sent) : undefined
+  const numberSent = options.sent === CPF_NUMBER && page.cpfNumber === 'received'
   const flash = options.error
     ? `<p class="flash warn" role="alert"><span class="badge redo">${icons.alert}</span><span>${escapeHtml(errors[options.error] ?? errors.file)}</span></p>`
-    : sentRow
-      ? sentRow.status === 'refused'
-        ? `<p class="flash warn" role="status"><span class="badge redo">${icons.alert}</span><span>${escapeHtml(`${sentRow.name}: ${sentRow.issue ?? 'envie de novo'}`)}</span></p>`
-        : `<p class="flash" role="status"><span class="badge ok">${icons.check}</span><span>${escapeHtml(`${sentRow.name}: recebemos. Obrigado!`)}</span></p>`
-      : ''
+    : numberSent
+      ? `<p class="flash" role="status"><span class="badge ok">${icons.check}</span><span>Número do CPF: recebemos. Obrigado!</span></p>`
+      : sentRow
+        ? sentRow.status === 'refused'
+          ? `<p class="flash warn" role="status"><span class="badge redo">${icons.alert}</span><span>${escapeHtml(`${sentRow.name}: ${sentRow.issue ?? 'envie de novo'}`)}</span></p>`
+          : `<p class="flash" role="status"><span class="badge ok">${icons.check}</span><span>${escapeHtml(`${sentRow.name}: recebemos. Obrigado!`)}</span></p>`
+        : ''
   const due = page.dueDate ? ` até ${escapeHtml(dayLabel(page.dueDate, options.timeZone))}` : ''
   const name = escapeHtml(page.firstName)
   const percent = total === 0 ? 0 : Math.round((done / total) * 100)
@@ -183,6 +216,7 @@ export function renderLinkPage(
   ${flash}
   ${doneBlock}
   <ul>
+  ${page.cpfNumber ? cpfCard(page.cpfNumber, options.link, page.open) : ''}
   ${page.documents.map((row) => documentCard(row, options.link, page.open)).join('\n')}
   </ul>
   <p class="help">Alguma dúvida? Responda a mensagem em que este link chegou e o time de Gente ajuda você.</p>`

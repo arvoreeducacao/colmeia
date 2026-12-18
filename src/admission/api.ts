@@ -2,11 +2,11 @@ import { Hono } from 'hono'
 import type { ContentfulStatusCode } from 'hono/utils/http-status'
 import type { AuthEnv } from '../auth/middleware.js'
 import { FlowError } from '../flows/engine.js'
+import { currentTheme } from '../theme/index.js'
 import { MAX_FILE_BYTES } from './documents.js'
 import { JourneyError, type JourneyService } from './journey.js'
-import { currentTheme } from '../theme/index.js'
 import { renderClosedPage, renderLinkPage } from './page.js'
-import { AdmissionError, type AdmissionService } from './service.js'
+import { AdmissionError, type AdmissionService, CPF_NUMBER } from './service.js'
 
 const statusOf: Record<AdmissionError['code'], ContentfulStatusCode> = {
   not_found: 404,
@@ -125,6 +125,21 @@ export function createPublicAdmissionApi(service: AdmissionService): Hono {
         { headers: pageHeaders },
       )
     } catch (error) {
+      return fail(error)
+    }
+  })
+  api.post('/:link/cpf', async (c) => {
+    const link = c.req.param('link')
+    const back = (query: string) => c.redirect(`/public/admission/${link}?${query}`, 303)
+    const form = await c.req.parseBody().catch(() => null)
+    const value = typeof form?.cpf === 'string' ? form.cpf.slice(0, 40) : ''
+    if (!value.trim()) return back('error=cpf')
+    try {
+      await service.receiveCpf(link, value)
+      return back(`sent=${CPF_NUMBER}`)
+    } catch (error) {
+      if (error instanceof AdmissionError && error.code === 'invalid_input') return back('error=cpf')
+      if (error instanceof AdmissionError && error.code === 'invalid_state') return back('error=locked')
       return fail(error)
     }
   })

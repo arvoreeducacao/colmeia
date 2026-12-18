@@ -135,6 +135,7 @@ export type LinkPage = {
   firstName: string
   open: boolean
   dueDate: string | null
+  cpfNumber: 'missing' | 'received' | null
   documents: DocumentRow[]
 }
 
@@ -169,11 +170,36 @@ export function documentReference(name: string): string {
   return [article, word, ...rest].join(' ')
 }
 
-export function documentsProgress(output: DocumentsOutput, documents: readonly CollectedDocument[]): string {
+export const CPF_DOCUMENT = 'cpf'
+export const CPF_NUMBER = 'cpf_number'
+
+export const asksCpf = (documents: readonly CollectedDocument[]) =>
+  documents.some((document) => document.key === CPF_DOCUMENT)
+
+export const cpfNumberMissing = (output: DocumentsOutput, documents: readonly CollectedDocument[]) =>
+  asksCpf(documents) && !output.cpf?.number
+
+export const effectiveDocuments = (
+  output: DocumentsOutput,
+  documents: readonly CollectedDocument[],
+): CollectedDocument[] =>
+  documents.map((document) =>
+    document.key === CPF_DOCUMENT ? { ...document, required: !output.cpf?.shownOnId } : document,
+  )
+
+function missingItems(output: DocumentsOutput, collects: readonly CollectedDocument[]): string[] {
+  return [
+    ...(cpfNumberMissing(output, collects) ? ['o número do CPF'] : []),
+    ...effectiveDocuments(output, collects)
+      .filter((document) => document.required && !satisfied(output.documents[document.key]))
+      .map((document) => documentReference(document.name)),
+  ]
+}
+
+export function documentsProgress(output: DocumentsOutput, collects: readonly CollectedDocument[]): string {
+  const documents = effectiveDocuments(output, collects)
   const done = documents.filter((document) => satisfied(output.documents[document.key])).length
-  const missing = documents
-    .filter((document) => document.required && !satisfied(output.documents[document.key]))
-    .map((document) => documentReference(document.name))
+  const missing = missingItems(output, collects)
   const unchecked = documents.filter(
     (document) => output.documents[document.key]?.status === 'unchecked',
   ).length
@@ -186,8 +212,11 @@ export function documentsProgress(output: DocumentsOutput, documents: readonly C
     .join(' ')
 }
 
-export const requiredDone = (output: DocumentsOutput, documents: readonly CollectedDocument[]) =>
-  documents.every((document) => !document.required || satisfied(output.documents[document.key]))
+export const requiredDone = (output: DocumentsOutput, collects: readonly CollectedDocument[]) =>
+  !cpfNumberMissing(output, collects) &&
+  effectiveDocuments(output, collects).every(
+    (document) => !document.required || satisfied(output.documents[document.key]),
+  )
 
 function completionEventId(requestId: string): string {
   const hex = createHash('sha256').update(`admission_completed:${requestId}`).digest('hex')
@@ -612,18 +641,21 @@ export class AdmissionService {
         subject,
         body: [
           `Oi, ${name}! Que bom ter você com a gente. Para a sua admissão, mande estes documentos pelo link abaixo${due}:`,
-          documents
-            .map((document) => `- ${document.name}${document.required ? '' : ' (se tiver)'}`)
-            .join('\n'),
+          [
+            ...(asksCpf(documents) ? ['- Número do CPF'] : []),
+            ...documents.map((document) =>
+              document.key === CPF_DOCUMENT
+                ? `- ${document.name} (só se o RG ou a CNH não mostram o número)`
+                : `- ${document.name}${document.required ? '' : ' (se tiver)'}`,
+            ),
+          ].join('\n'),
           link,
           'O link é só seu: não compartilhe. Cada documento pode ser uma foto nítida ou um PDF.',
         ].join('\n\n'),
       })
       output.sentAt = at
     } else if (ctx.now.getTime() - Date.parse(output.remindedAt ?? output.sentAt) >= 2 * DAY - HOUR) {
-      const missing = documents
-        .filter((document) => document.required && !satisfied(output.documents[document.key]))
-        .map((document) => document.name)
+      const missing = missingItems(output, documents)
       await hires.message(hire.applicationId, {
         whatsapp: this.documentsWhatsApp(name, link, 'reminder'),
         subject,
@@ -712,7 +744,8 @@ export class AdmissionService {
       firstName: firstName(person.preferredName ?? person.name),
       open: step.status === 'waiting',
       dueDate: step.dueDate,
-      documents: step.definition.collects.map((document) => ({
+      cpfNumber: asksCpf(step.definition.collects) ? (output.cpf?.number ? 'received' : 'missing') : null,
+      documents: effectiveDocuments(output, step.definition.collects).map((document) => ({
         ...document,
         ...(output.documents[document.key] as DocumentState),
       })),
@@ -755,6 +788,7 @@ export class AdmissionService {
     const issue = check ? issueOf(check) : null
     const at = this.now().toISOString()
     let state: DocumentState
+    let cpfRead = false
     if (issue) {
       state = { status: 'refused', issue: issueText[issue], at }
     } else {
@@ -767,6 +801,7 @@ export class AdmissionService {
           ['pis', check.numbers.pis ? validPis(check.numbers.pis) : null],
         ]
         for (const [field, value] of numbers) if (value) await core.writeField(person.id, field, value)
+        cpfRead = Boolean(numbers[0]?.[1])
       }
       state = { status: check ? 'received' : 'unchecked', issue: null, at }
     }
@@ -774,6 +809,12 @@ export class AdmissionService {
     await engine.patchStep(request.id, step.key, (current) => {
       const output = this.documentsOf(current)
       output.documents[key] = state
+      if (cpfRead) {
+        output.cpf = {
+          number: output.cpf?.number ?? 'read',
+          shownOnId: (output.cpf?.shownOnId ?? false) || key !== CPF_DOCUMENT,
+        }
+      }
       complete = requiredDone(output, current.definition.collects)
       return { output, note: documentsProgress(output, current.definition.collects) }
     })
@@ -783,6 +824,25 @@ export class AdmissionService {
       if (exam?.status === 'waiting') await engine.wake(request.id, exam.key)
     }
     return state
+  }
+
+  async receiveCpf(link: string, value: string): Promise<void> {
+    const { core, engine } = this.deps
+    const { request, step, person } = await this.openLink(link)
+    if (!asksCpf(step.definition.collects)) throw new AdmissionError('not_found', 'document not found')
+    if (step.status !== 'waiting')
+      throw new AdmissionError('invalid_state', 'the documents are with the people team')
+    const cpf = validCpf(value)
+    if (!cpf) throw new AdmissionError('invalid_input', 'the CPF number is not valid')
+    await core.writeField(person.id, 'cpf', cpf)
+    let complete = false
+    await engine.patchStep(request.id, step.key, (current) => {
+      const output = this.documentsOf(current)
+      output.cpf = { number: 'typed', shownOnId: output.cpf?.shownOnId ?? false }
+      complete = requiredDone(output, current.definition.collects)
+      return { output, note: documentsProgress(output, current.definition.collects) }
+    })
+    if (complete) await engine.wake(request.id, step.key)
   }
 
   async startDirect(viewer: Viewer, body: unknown): Promise<{ requestId: string }> {
@@ -929,7 +989,7 @@ export class AdmissionService {
     const step = byAction(steps, 'request_documents')
     if (!step) throw new AdmissionError('not_found', 'the admission does not collect documents')
     const output = this.documentsOf(step)
-    return step.definition.collects.map((document) => ({
+    return effectiveDocuments(output, step.definition.collects).map((document) => ({
       ...document,
       ...(output.documents[document.key] as DocumentState),
     }))

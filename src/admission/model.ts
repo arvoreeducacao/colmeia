@@ -46,6 +46,7 @@ export const documentsOutputSchema = z.object({
   remindedAt: z.string().nullable(),
   answered: z.string().nullable(),
   documents: z.record(z.string(), documentStateSchema),
+  cpf: z.object({ number: z.enum(['typed', 'read']).nullable(), shownOnId: z.boolean() }).optional(),
 })
 export type DocumentsOutput = z.infer<typeof documentsOutputSchema>
 
