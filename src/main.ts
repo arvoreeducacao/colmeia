@@ -199,6 +199,7 @@ const signatreeConfig = loadSignatreeConfig()
 if (!signatreeConfig) console.warn('signatree is not configured: admission contracts go by hand')
 const admission = config.sessionSecret
   ? createAdmissionModule({
+      directHire: (input) => recruiting.store.createDirectHire(input),
       engine: flows.engine,
       core,
       hires: recruiting.hires,
@@ -211,6 +212,7 @@ const admission = config.sessionSecret
       signatree: signatreeConfig
         ? { client: createSignatree(signatreeConfig), templates: signatreeConfig.templates }
         : undefined,
+      documentsTemplate: process.env.ADMISSION_WHATSAPP_TEMPLATE || null,
       timeZone: process.env.TIME_ZONE || undefined,
     })
   : undefined

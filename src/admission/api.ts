@@ -50,6 +50,10 @@ export function createAdmissionApi(service: AdmissionService, journey?: JourneyS
       return c.json({ ok: true })
     })
   }
+  api.post('/direct', async (c) => {
+    const body = await c.req.json().catch(() => null)
+    return c.json(await service.startDirect(c.get('viewer'), body), 201)
+  })
   api.get('/:requestId/record', async (c) =>
     c.json(await service.record(c.get('viewer'), c.req.param('requestId'))),
   )

@@ -69,7 +69,34 @@ export type AccessState = {
   personAccess(personId: string): Promise<{ pending: { name: string }[]; granted: { name: string }[] }>
 }
 
+export type DirectHire = {
+  name: string
+  email: string
+  phone: string | null
+  title: string
+  contract: 'clt' | 'pj' | 'internship' | 'temporary'
+  teamId: string | null
+  teamName: string | null
+  hiringManagerId: string
+  requestedBy: string
+}
+
+const directHireSchema = z.object({
+  name: z.string().trim().min(2).max(120),
+  email: z.email().max(200),
+  phone: z
+    .string()
+    .trim()
+    .max(30)
+    .regex(/^\+?[\d\s().-]{10,}$/)
+    .nullish(),
+  title: z.string().trim().min(2).max(120),
+  contract: z.enum(['clt', 'pj', 'internship', 'temporary']),
+  leaderId: z.uuid(),
+})
+
 export type AdmissionDeps = {
+  directHire?: (input: DirectHire) => Promise<{ applicationId: string }>
   engine: FlowEngine
   core: CoreStore
   hires: RecruitingHires
@@ -81,6 +108,7 @@ export type AdmissionDeps = {
   emailDomain: string | null
   access?: AccessState
   signatree?: { client: Signatree; templates: Partial<Record<ContractKind, string>> }
+  documentsTemplate?: string | null
   now?: () => Date
   timeZone?: string
 }
@@ -576,6 +604,7 @@ export class AdmissionService {
     if (!output.sentAt) {
       const due = ctx.step.dueDate ? ` até ${dayLabel(ctx.step.dueDate, this.timeZone)}` : ''
       await hires.message(hire.applicationId, {
+        whatsapp: this.documentsWhatsApp(name, link, 'first'),
         subject,
         body: [
           `Oi, ${name}! Que bom ter você com a gente. Para a sua admissão, mande estes documentos pelo link abaixo${due}:`,
@@ -592,12 +621,24 @@ export class AdmissionService {
         .filter((document) => document.required && !satisfied(output.documents[document.key]))
         .map((document) => document.name)
       await hires.message(hire.applicationId, {
+        whatsapp: this.documentsWhatsApp(name, link, 'reminder'),
         subject,
         body: `Oi, ${name}! Ainda falta ${listPt(missing)}. É só mandar pelo link: ${link}`,
       })
       output.remindedAt = at
     }
     return this.waitingForDocuments(ctx, output)
+  }
+
+  private documentsWhatsApp(name: string, link: string, moment: 'first' | 'reminder') {
+    const template = this.deps.documentsTemplate
+      ? { name: this.deps.documentsTemplate, language: 'pt_BR', params: [name, link] }
+      : null
+    const text =
+      moment === 'first'
+        ? `Oi, ${name}! Aqui é do time de Gente da Árvore. Para a sua admissão, mande os seus documentos por este link: ${link} Também mandamos a lista no seu e-mail.`
+        : `Oi, ${name}! Ainda faltam documentos da sua admissão. É só mandar por este link: ${link}`
+    return { text, template }
   }
 
   private waitingForDocuments(ctx: ActionContext, output: DocumentsOutput): ActionResult {
@@ -738,6 +779,39 @@ export class AdmissionService {
       if (exam?.status === 'waiting') await engine.wake(request.id, exam.key)
     }
     return state
+  }
+
+  async startDirect(viewer: Viewer, body: unknown): Promise<{ requestId: string }> {
+    this.requireManager(viewer)
+    const { directHire, core } = this.deps
+    if (!directHire) throw new AdmissionError('invalid_state', 'direct admissions are not available')
+    const parsed = directHireSchema.safeParse(body)
+    if (!parsed.success)
+      throw new AdmissionError(
+        'invalid_input',
+        'the admission needs a name, e-mail, role, contract and leader',
+      )
+    const input = parsed.data
+    const leader = await core.getPerson(input.leaderId)
+    if (!leader || leader.status === 'offboarded')
+      throw new AdmissionError('invalid_input', 'the leader is not in the company')
+    const team = leader.teamId
+      ? (await core.listTeams()).find((item) => item.id === leader.teamId)
+      : undefined
+    const { applicationId } = await directHire({
+      name: input.name,
+      email: input.email.toLowerCase(),
+      phone: input.phone?.trim() || null,
+      title: input.title,
+      contract: input.contract,
+      teamId: team?.id ?? null,
+      teamName: team?.name ?? null,
+      hiringManagerId: leader.id,
+      requestedBy: viewer.personId,
+    })
+    const request = await this.startFromHire(applicationId, viewer.personId)
+    if (!request) throw new AdmissionError('invalid_state', 'the admission could not start')
+    return { requestId: request.id }
   }
 
   private requireManager(viewer: Viewer): void {

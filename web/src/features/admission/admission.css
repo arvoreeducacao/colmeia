@@ -881,3 +881,25 @@
     transition: none;
   }
 }
+
+.e-dialog-center.adm-new-dialog {
+  --dialog-width: 480px;
+}
+
+.adm-new {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.adm-new-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.adm-new-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}

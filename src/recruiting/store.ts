@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import type { ContractType } from '../careers/types.js'
 import type { Pool } from '../db/pool.js'
 import type { Stage, TrialKind } from '../flows/types.js'
 import type { Reader } from '../security/audit.js'
@@ -283,6 +284,20 @@ export type NewOpening = {
   flowVersion: number
 }
 
+export const DIRECT_HIRE_TEMPLATE = 'direct_hire'
+
+export type DirectHireInput = {
+  name: string
+  email: string
+  phone: string | null
+  title: string
+  contract: ContractType
+  teamId: string | null
+  teamName: string | null
+  hiringManagerId: string
+  requestedBy: string
+}
+
 export type OpeningChanges = Partial<{
   status: OpeningStatus
   slug: string
@@ -426,11 +441,57 @@ export class RecruitingStore {
 
   async listOpenings(filter: { status?: OpeningStatus } = {}): Promise<Opening[]> {
     const { rows } = await this.pool.query<OpeningRow>(
-      `SELECT * FROM recruiting_openings WHERE ($1::text IS NULL OR status = $1)
+      `SELECT * FROM recruiting_openings WHERE ($1::text IS NULL OR status = $1) AND flow_template <> '${DIRECT_HIRE_TEMPLATE}'
        ORDER BY coalesce(published_at, created_at) DESC, id`,
       [filter.status ?? null],
     )
     return rows.map(openingFromRow)
+  }
+
+  async createDirectHire(input: DirectHireInput): Promise<{ applicationId: string }> {
+    const candidate = await this.upsertCandidate({
+      name: input.name,
+      email: input.email,
+      phone: input.phone,
+      city: null,
+    })
+    const { rows } = await this.pool.query<{ id: string }>(
+      `INSERT INTO recruiting_openings
+        (id, status, title, team_id, team_name, hiring_manager_id, requested_by, previous_opening_id,
+         request_text, stages, flow_template, flow_version, intake, hire_contract, listed, closed_at)
+       VALUES ($1, 'closed', $2, $3, $4, $5, $6, NULL, '', '[]', $7, 0, $8, $9, false, now()) RETURNING id`,
+      [
+        randomUUID(),
+        input.title,
+        input.teamId,
+        input.teamName,
+        input.hiringManagerId,
+        input.requestedBy,
+        DIRECT_HIRE_TEMPLATE,
+        JSON.stringify({ questions: [], answers: [] }),
+        input.contract,
+      ],
+    )
+    const openingId = (rows[0] as { id: string }).id
+    const application = await this.createApplication({
+      openingId,
+      candidateId: candidate.id,
+      source: 'direct',
+      resumeText: '',
+      assessmentAnswer: '',
+      stage: 'hired',
+    })
+    if (!application) throw new Error('the direct hire could not be stored')
+    await this.updateApplication(application.id, { status: 'hired' })
+    return { applicationId: application.id }
+  }
+
+  async hireContract(openingId: string): Promise<ContractType | null> {
+    const { rows } = await this.pool.query<{ hire_contract: ContractType | null }>(
+      'SELECT hire_contract FROM recruiting_openings WHERE id = $1',
+      [openingId],
+    )
+    return rows[0]?.hire_contract ?? null
   }
 
   async slugTaken(slug: string): Promise<boolean> {
