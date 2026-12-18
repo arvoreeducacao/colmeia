@@ -63,6 +63,7 @@ const slotDefinitions = {
   settings: { group: 'footer', icon: GearSix },
   my_team: { group: 'my_team', icon: Users },
   team_leadership: { group: 'my_team', icon: ChatsCircle },
+  team_openings: { group: 'my_team', icon: Briefcase },
   team_reviews: { group: 'my_team', icon: Target },
   team_development: { group: 'my_team', icon: Plant },
   team_time_off: { group: 'my_team', icon: SunHorizon },

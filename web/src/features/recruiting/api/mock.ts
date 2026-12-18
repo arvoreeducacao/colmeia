@@ -33,6 +33,7 @@ import {
   guidanceMaxLength,
   type IntakeQuestion,
   type InternalMatches,
+  type LeaderReading,
   type LinkedInConnection,
   type Mailbox,
   maxExtraMinutes,
@@ -53,6 +54,7 @@ import {
   type Scenario,
   scenarioInputSchema,
   type TrialKind,
+  type VerdictRow,
   type WritingAssessment,
   writingAssessmentInputSchema,
 } from './schemas.js'
@@ -590,13 +592,88 @@ export function createMockRecruitingClient(
     return clone(found)
   }
 
+  const openedOf = (openingId: string) =>
+    data.openings.find((item) => item.id === openingId)?.openedAt ?? now().toISOString()
+
+  const stagesOf = (openingId: string) => {
+    const detail = data.openings.find((item) => item.id === openingId)
+    if (!detail) return []
+    return detail.stages.map((stage) => ({
+      key: stage.id,
+      name: stage.name,
+      owner:
+        stage.actor.type === 'agent'
+          ? ('agent' as const)
+          : stage.actor.person.id === detail.manager.id
+            ? ('leader' as const)
+            : ('people_team' as const),
+      count: stage.now.active,
+    }))
+  }
+
+  const exampleReadings = (): LeaderReading[] =>
+    data.applications.flatMap((item) => {
+      const decision = item.stageDecision
+      const interview = (item.evidence.interviews ?? []).findLast((each) => each.verdict)
+      if (!decision || !interview?.verdict) return []
+      return [
+        {
+          openingId: item.opening.id,
+          openingTitle: item.opening.title,
+          applicationId: item.id,
+          name: item.candidate.name,
+          stage: interview.stage,
+          next: decision.next,
+          nextIsYou: true,
+          decider: 'people_team' as const,
+          suggestion: interview.verdict.suggestion,
+          reason: interview.verdict.reason,
+          at: decision.at,
+          startsAt: interview.startsAt,
+          durationSeconds: interview.durationSeconds,
+          summary: interview.summary,
+          met: interview.criteria.filter((row) => row.evidence === 'shown').length,
+          total: interview.criteria.length,
+        },
+      ]
+    })
+
+  const exampleVerdicts = (openingId: string): VerdictRow[] =>
+    exampleReadings()
+      .filter((reading) => reading.openingId === openingId)
+      .flatMap((reading) => {
+        const decision = data.applications.find((item) => item.id === reading.applicationId)?.stageDecision
+        if (!decision) return []
+        return [
+          {
+            id: decision.id,
+            applicationId: reading.applicationId,
+            name: reading.name,
+            stage: reading.stage,
+            next: reading.next,
+            nextLeader: decision.nextLeader,
+            suggestion: reading.suggestion,
+            reason: reading.reason,
+            at: reading.at,
+            startsAt: reading.startsAt,
+            durationSeconds: reading.durationSeconds,
+            met: reading.met,
+            total: reading.total,
+          },
+        ]
+      })
+
   return {
     openingRequests,
     requests,
     applicationRequests,
     decisions,
     async listOpenings(status) {
-      const openings = status === 'open' ? data.rows : status === 'draft' ? data.draftRows : []
+      const rows = status === 'open' ? data.rows : status === 'draft' ? data.draftRows : []
+      const openings = rows.map((row) => ({
+        ...row,
+        verdicts: row.verdicts?.length ? row.verdicts : exampleVerdicts(row.id),
+      }))
       return clone({
         counts: { open: data.rows.length, draft: data.draftRows.length, closed: data.closedCount },
         metrics: data.metrics,
@@ -690,6 +767,57 @@ export function createMockRecruitingClient(
     },
     async getApplication(applicationId) {
       return clone(application(applicationId))
+    },
+    async listMine() {
+      const readings = exampleReadings()
+      return clone({
+        openings: data.rows.map((row) => ({
+          id: row.id,
+          title: row.title,
+          team: row.team,
+          group: 'open' as const,
+          status: 'open' as const,
+          createdAt: openedOf(row.id),
+          openedAt: openedOf(row.id),
+          closedAt: null,
+          applications: row.funnel[0]?.count ?? 0,
+          hired: 0,
+          stages: stagesOf(row.id).map((stage) => ({ ...stage, active: stage.count })),
+          newReadings: readings.filter((reading) => reading.openingId === row.id).length,
+        })),
+        newReadings: readings.length,
+        latest: readings[0] ?? null,
+        activity: readings.map((reading) => ({
+          id: `read:${reading.applicationId}`,
+          kind: 'interview_verdict' as const,
+          at: reading.at,
+          openingTitle: reading.openingTitle,
+          name: reading.name,
+          stage: reading.stage,
+          count: null,
+        })),
+      })
+    },
+    async getMine(openingId) {
+      const detail = opening(openingId)
+      return clone({
+        id: detail.id,
+        title: detail.title,
+        team: detail.team,
+        group: 'open' as const,
+        status: 'open' as const,
+        openedAt: detail.openedAt,
+        createdAt: detail.openedAt,
+        headcount: 1,
+        requestedBy: { id: detail.manager.id, name: detail.manager.name },
+        peoplePartner: null,
+        workplace: null,
+        stages: stagesOf(openingId),
+        newReadings: exampleReadings().filter((reading) => reading.openingId === openingId),
+        withYou: [],
+        withPeopleTeam: { stage: null, people: [] },
+        activity: [],
+      })
     },
     async getInterviewTranscript(interviewId) {
       if (interviewId !== exampleInterviewId) throw new ApiError(404, `/interviews/${interviewId}/transcript`)

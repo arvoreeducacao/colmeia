@@ -16,6 +16,7 @@ import { interpolate, plural } from '../../i18n/format.js'
 import { findingTitle, findingWhy } from '../indicators/view.js'
 import { policiesMessages } from '../policies/messages.js'
 import { noticeWhy, suggestionTitle } from '../policies/view.js'
+import type { VerdictRow } from '../recruiting/api/schemas.js'
 import { adjustmentDetail } from '../time/adjustments-page.js'
 import type { Decision, DecisionArea, DecisionFact } from './decisions.js'
 import { decideMessages as t } from './messages.js'
@@ -55,11 +56,42 @@ const sentence = (text: string) => text.charAt(0).toLocaleUpperCase('pt-BR') + t
 const firstName = (person: { name: string; preferredName?: string | null }) =>
   person.preferredName ?? person.name
 
+function minutesOf(seconds: number | null): string | null {
+  return seconds === null
+    ? null
+    : interpolate(t.verdict.minutes, { count: Math.max(1, Math.round(seconds / 60)) })
+}
+
+export function verdictView(verdict: VerdictRow, openingId: string, icon: Icon): DecisionView {
+  const next = verdict.nextLeader
+    ? interpolate(t.verdict.withLeader, { name: verdict.nextLeader })
+    : verdict.next.toLocaleLowerCase('pt-BR')
+  const facts: DecisionFact[] = [{ text: t.verdict.suggestion[verdict.suggestion], tone: 'ai' }]
+  if (verdict.total !== null && verdict.met !== null && verdict.total > 0) {
+    facts.push({ text: interpolate(t.verdict.met, { met: verdict.met, total: verdict.total }) })
+  }
+  const length = minutesOf(verdict.durationSeconds)
+  facts.push({
+    text: [verdict.stage, verdict.startsAt ? dayMonth(verdict.startsAt) : null, length]
+      .filter(Boolean)
+      .join(' · '),
+  })
+  return {
+    icon,
+    title: interpolate(t.verdict.title, { name: verdict.name, next }),
+    detail: verdict.reason ? sentence(verdict.reason) : null,
+    facts,
+    to: `/openings/${openingId}/applications/${verdict.applicationId}`,
+    action: t.verdict.action,
+  }
+}
+
 export function present(decision: Decision): DecisionView {
   const icon = areaIcons[decision.area]
   switch (decision.area) {
     case 'openings': {
       const { opening } = decision
+      if ('verdict' in decision) return verdictView(decision.verdict, opening.id, icon)
       return {
         icon,
         title: interpolate(t.openings.title, { title: opening.title, team: opening.team }),

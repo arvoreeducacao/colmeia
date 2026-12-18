@@ -550,7 +550,7 @@ export function ReadyCard({
   )
 }
 
-export function OpeningRequestPage() {
+export function OpeningRequestPage({ back = '/openings' }: { back?: string }) {
   const { client } = useRecruiting()
   const session = useMaybeSession()
   const approves = session?.roles.some((role) => role === 'people_team' || role === 'admin') ?? false
@@ -663,7 +663,7 @@ export function OpeningRequestPage() {
     <>
       <header className="e-top">
         <nav className="orq-crumbs" aria-label={text.crumbs}>
-          <Link to="/openings">{text.back}</Link>
+          <Link to={back}>{text.back}</Link>
           <CaretRight aria-hidden="true" />
           <span aria-current="page">{text.current}</span>
         </nav>

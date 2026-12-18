@@ -6790,3 +6790,174 @@
 .rc-assessments .e-num {
   text-align: right;
 }
+
+.rc-application-side {
+  display: grid;
+  align-content: start;
+  gap: var(--cera-space-8);
+  min-width: 0;
+}
+
+.rc-anchor {
+  min-width: 0;
+  scroll-margin-top: var(--cera-space-6);
+}
+
+.rc-anchor:focus {
+  outline: none;
+}
+
+.rc-stage-decision {
+  display: grid;
+  justify-items: start;
+  gap: var(--cera-space-3);
+  padding: var(--cera-space-8);
+  border-radius: var(--r-card);
+  background: var(--canvas);
+}
+
+.rc-stage-decision-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--cera-space-2);
+  margin: 0;
+  font-size: var(--cera-text-13);
+  font-weight: 500;
+  color: var(--ink);
+}
+
+.rc-stage-decision-title {
+  margin: 0;
+  font-size: var(--cera-text-20);
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--ink);
+  text-wrap: balance;
+}
+
+.rc-stage-decision-lead {
+  max-width: 62ch;
+  margin: 0;
+  font-size: var(--cera-text-16);
+  line-height: 1.5;
+  color: var(--ink-2);
+}
+
+.rc-stage-decision-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--cera-space-3);
+  margin-top: var(--cera-space-2);
+}
+
+.rc-interview-verdict {
+  display: flex;
+  align-items: baseline;
+  gap: var(--cera-space-2);
+  margin: 0;
+  padding: var(--cera-space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+  font-size: var(--cera-text-14);
+  line-height: 1.5;
+  color: var(--ink-2);
+}
+
+.rc-interview-verdict b {
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.rc-card:focus {
+  outline: none;
+}
+
+.rc-journey {
+  display: grid;
+  gap: var(--cera-space-2);
+}
+
+.rc-journey-title {
+  margin: 0;
+  font-size: var(--cera-text-13);
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.rc-journey-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rc-journey-item {
+  border-bottom: 1px solid var(--line-2);
+}
+
+.rc-journey-row {
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr) auto;
+  align-items: start;
+  gap: var(--cera-space-3);
+  width: 100%;
+  padding: var(--cera-space-3) 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  text-align: left;
+  color: inherit;
+}
+
+button.rc-journey-row {
+  cursor: pointer;
+}
+
+button.rc-journey-row:focus-visible {
+  outline: none;
+  border-radius: var(--r-tag);
+  box-shadow:
+    0 0 0 1px var(--focus),
+    0 0 0 3px var(--focus-ring);
+}
+
+.rc-journey-day {
+  padding-top: 1px;
+  font-family: var(--mono);
+  font-size: var(--cera-text-12);
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+
+.rc-journey-text {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.rc-journey-name {
+  font-size: var(--cera-text-14);
+  color: var(--ink);
+}
+
+.rc-journey-name.is-link {
+  text-decoration: underline;
+  text-decoration-color: var(--line);
+  text-underline-offset: 3px;
+  transition: text-decoration-color 120ms var(--ease);
+}
+
+button.rc-journey-row:hover .rc-journey-name.is-link,
+.rc-journey-item.is-open .rc-journey-name.is-link {
+  text-decoration-color: currentColor;
+}
+
+.rc-journey-detail {
+  font-size: var(--cera-text-13);
+  line-height: 1.4;
+  color: var(--muted);
+}
+
+.rc-journey-caret {
+  margin-top: 3px;
+  color: var(--muted);
+}

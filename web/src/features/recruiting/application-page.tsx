@@ -32,7 +32,14 @@ import { Textarea } from '../../ui/input.js'
 import { type Status, StatusDot } from '../../ui/status-dot.js'
 import { sectionPath } from '../policies/view.js'
 import { interviewRecordingPath, type RecruitingClient } from './api/client.js'
-import type { Application, ConversationHold, Interview, LiveAttempt, TranscriptLine } from './api/schemas.js'
+import type {
+  Application,
+  ConversationHold,
+  Interview,
+  LiveAttempt,
+  TimelineItem,
+  TranscriptLine,
+} from './api/schemas.js'
 import { codingAttemptsPath } from './coding.js'
 import { CodingPlanSection } from './coding-plan.js'
 import { ConversationPanel, conversationChannel, type Talk, whoTalks } from './conversation-panel.js'
@@ -44,8 +51,10 @@ import {
   formatRelativeTime,
   formatScore,
 } from './format.js'
+import { StageDecisionCard, Timeline } from './journey.js'
 import { liveByTrial, liveRoomPath } from './live.js'
 import { messages } from './messages.js'
+import { suggestionDot } from './my-openings-page.js'
 import { firstName } from './opening-page.js'
 import {
   AgentMark,
@@ -954,7 +963,7 @@ function InterviewCard({ interview, now }: { interview: Interview; now: Date }) 
       : null
   const opens = interview.video || interview.transcript
   return (
-    <article className="rc-card">
+    <article className="rc-card" id={`interview-${interview.id}`} tabIndex={-1}>
       <h3 className="rc-card-head">
         <VideoCamera aria-hidden="true" />
         <span className="rc-card-title">{interview.stage}</span>
@@ -1015,6 +1024,15 @@ function InterviewCard({ interview, now }: { interview: Interview; now: Date }) 
           </dl>
         </>
       ) : null}
+      {interview.verdict ? (
+        <p className="rc-interview-verdict">
+          <StatusDot status={suggestionDot[interview.verdict.suggestion]} />
+          <span>
+            <b>{messages.interviewVerdict[interview.verdict.suggestion]}</b>
+            {interview.verdict.reason ? ` ${interview.verdict.reason}` : null}
+          </span>
+        </p>
+      ) : null}
       {interview.video ? (
         // biome-ignore lint/a11y/useMediaCaption: the transcript below the player is the text of this recording
         <video
@@ -1060,16 +1078,21 @@ function EvidencePanel({
   now,
   initialTab,
   live,
+  request,
 }: {
   application: Application
   now: Date
   initialTab?: EvidenceTab
   live: ReadonlyMap<string, LiveAttempt>
+  request?: { tab: EvidenceTab; at: number } | null
 }) {
   const titleId = useId()
   const { evidence } = application
   const tabs = evidenceTabs(evidence)
   const [chosen, setChosen] = useState<EvidenceTab | undefined>(initialTab)
+  useEffect(() => {
+    if (request) setChosen(request.tab)
+  }, [request])
   const tab = chosen && tabs.includes(chosen) ? chosen : tabs[0]
   const panel = useRef<HTMLElement>(null)
   const [clipped, setClipped] = useState(false)
@@ -1093,6 +1116,7 @@ function EvidencePanel({
   return (
     <section
       ref={panel}
+      id="rc-evidence"
       className={clipped ? 'rc-evidence is-clipped' : 'rc-evidence'}
       aria-labelledby={titleId}
     >
@@ -1171,7 +1195,13 @@ export function ApplicationView({
   onBringBack,
   onAnswerTeamQuestion,
   onTeamQuestionAnswered,
+  mine = false,
+  stage = { busy: false, failed: false },
+  onDecideStage,
 }: {
+  mine?: boolean
+  stage?: { busy: boolean; failed: boolean }
+  onDecideStage?: (optionId: 'advance' | 'reject') => void
   live?: ReadonlyMap<string, LiveAttempt>
   planClient?: Pick<RecruitingClient, 'listChallenges' | 'setCodingPlan'>
   application: Application
@@ -1191,18 +1221,43 @@ export function ApplicationView({
   const [confirming, setConfirming] = useState<Confirming>(null)
   const [reopened, setReopened] = useState<Date | null>(null)
   const [answered, setAnswered] = useState<Date | null>(null)
+  const [request, setRequest] = useState<{ tab: EvidenceTab; at: number } | null>(null)
   const { candidate, opening } = application
   const meta = [opening.title, candidate.headline, candidate.city].filter(Boolean).join(' · ')
+  const openingsPath = mine ? '/me/openings' : '/openings'
+  const reveal = (elementId: string) => {
+    window.setTimeout(() => {
+      const element = document.getElementById(elementId)
+      element?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+      element?.focus({ preventScroll: true })
+    }, 0)
+  }
+  const openRecord = (target: NonNullable<TimelineItem['target']>) => {
+    const at = Date.now()
+    if (target.tab === 'interview') {
+      setRequest({ tab: 'interviews', at })
+      reveal(target.id ? `interview-${target.id}` : 'rc-evidence')
+    } else if (target.tab === 'assessment') {
+      setRequest({ tab: 'assessment', at })
+      reveal('rc-evidence')
+    } else if (target.tab === 'trial') {
+      const call = application.evidence.calls.some((item) => item.id === target.id)
+      setRequest({ tab: call ? 'calls' : 'coding', at })
+      reveal('rc-evidence')
+    } else if (target.tab === 'messages') reveal('rc-conversation')
+    else if (target.tab === 'screening') reveal('rc-brief')
+    else reveal('rc-form')
+  }
 
   return (
     <>
       <header className="e-top">
         <nav aria-label={messages.opening.breadcrumb} className="rc-crumb">
-          <Link className="rc-crumb-link" to="/openings">
-            {messages.openings.title}
+          <Link className="rc-crumb-link" to={openingsPath}>
+            {mine ? messages.mine.crumb : messages.openings.title}
           </Link>
           <CaretRight aria-hidden="true" />
-          <Link className="rc-crumb-link" to={`/openings/${opening.id}`}>
+          <Link className="rc-crumb-link" to={`${openingsPath}/${opening.id}`}>
             {opening.title}
           </Link>
           <CaretRight aria-hidden="true" />
@@ -1239,6 +1294,14 @@ export function ApplicationView({
       </ol>
       <div className="e-body rc-application">
         <div className="rc-application-main">
+          {application.stageDecision && onDecideStage ? (
+            <StageDecisionCard
+              stage={application.stageDecision}
+              busy={stage.busy}
+              failed={stage.failed}
+              onDecide={onDecideStage}
+            />
+          ) : null}
           {application.closure ? (
             <ClosureNotice
               closure={application.closure}
@@ -1259,27 +1322,33 @@ export function ApplicationView({
               await onTeamQuestionAnswered?.()
             }}
           />
-          <ConversationPanel
-            candidateName={candidate.name}
-            talk={conversation.talk}
-            canHold={conversation.canHold}
-            channel={conversationChannel(application.evidence.messages)}
-            history={application.evidence.messages}
-            closed={application.closure !== null}
-            now={now}
-            busy={conversation.busy ?? false}
-            failed={conversation.failed ?? false}
-            onTakeOver={conversation.onTakeOver}
-            onHandBack={conversation.onHandBack}
-            onWrite={conversation.onWrite}
-            onAsk={onAsk}
-          />
-          {application.brief ? (
-            <Brief brief={application.brief} closed={application.closure !== null} />
-          ) : (
-            <p className="e-muted">{text.briefEmpty}</p>
-          )}
-          <ApplicationForm form={application.form} />
+          <div id="rc-conversation" className="rc-anchor" tabIndex={-1}>
+            <ConversationPanel
+              candidateName={candidate.name}
+              talk={conversation.talk}
+              canHold={conversation.canHold}
+              channel={conversationChannel(application.evidence.messages)}
+              history={application.evidence.messages}
+              closed={application.closure !== null}
+              now={now}
+              busy={conversation.busy ?? false}
+              failed={conversation.failed ?? false}
+              onTakeOver={conversation.onTakeOver}
+              onHandBack={conversation.onHandBack}
+              onWrite={conversation.onWrite}
+              onAsk={onAsk}
+            />
+          </div>
+          <div id="rc-brief" className="rc-anchor" tabIndex={-1}>
+            {application.brief ? (
+              <Brief brief={application.brief} closed={application.closure !== null} />
+            ) : (
+              <p className="e-muted">{text.briefEmpty}</p>
+            )}
+          </div>
+          <div id="rc-form" className="rc-anchor" tabIndex={-1}>
+            <ApplicationForm form={application.form} />
+          </div>
           {planClient && application.codingTrial ? (
             <CodingPlanSection
               key={application.codingTrial.id}
@@ -1288,13 +1357,17 @@ export function ApplicationView({
             />
           ) : null}
         </div>
-        <EvidencePanel
-          key={initialEvidence ?? 'first'}
-          application={application}
-          now={now}
-          initialTab={initialEvidence}
-          live={live}
-        />
+        <div className="rc-application-side">
+          <EvidencePanel
+            key={initialEvidence ?? 'first'}
+            application={application}
+            now={now}
+            initialTab={initialEvidence}
+            live={live}
+            request={request}
+          />
+          <Timeline items={application.timeline ?? []} now={now} onOpen={openRecord} />
+        </div>
       </div>
     </>
   )
@@ -1406,7 +1479,7 @@ export function writeFailure(error: unknown, channel: Message['channel'] | null,
   return messages.actionFailed
 }
 
-export function ApplicationPage() {
+export function ApplicationPage({ mine = false }: { mine?: boolean }) {
   const { openingId = '', applicationId = '' } = useParams()
   const { client } = useRecruiting()
   const session = useSession()
@@ -1423,6 +1496,7 @@ export function ApplicationPage() {
   const [outcome, setOutcome] = useState<Outcome | null>(null)
   const [holding, setHolding] = useState(false)
   const [holdFailed, setHoldFailed] = useState(false)
+  const [stage, setStage] = useState({ busy: false, failed: false })
   const title = state.status === 'ready' ? state.data.application.candidate.name : messages.openings.title
   const hasCoding = state.status === 'ready' && (state.data.application.evidence.coding ?? []).length > 0
   const live = useLiveTrials(hasCoding && session.roles.includes('people_team'))
@@ -1492,9 +1566,28 @@ export function ApplicationPage() {
     return null
   }
 
+  const decideStage = (optionId: 'advance' | 'reject') => {
+    const decision = application.stageDecision
+    if (!decision) return
+    setStage({ busy: true, failed: false })
+    client
+      .decide(decision.id, optionId)
+      .then(() => client.getApplication(application.id))
+      .then(
+        (next) => {
+          replace({ application: next, hold })
+          setStage({ busy: false, failed: false })
+        },
+        () => setStage({ busy: false, failed: true }),
+      )
+  }
+
   return (
     <ApplicationView
       application={application}
+      mine={mine}
+      stage={stage}
+      onDecideStage={decideStage}
       live={live}
       planClient={session.roles.includes('people_team') ? client : undefined}
       now={new Date()}

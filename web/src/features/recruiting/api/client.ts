@@ -40,10 +40,14 @@ import {
   type InternalMatches,
   internalMatchesSchema,
   interviewTranscriptSchema,
+  type LeaderOpening,
+  type LeaderOpenings,
   type LinkedInConnection,
   type LiveAttempt,
   type LiveBrowser,
   type LiveSession,
+  leaderOpeningSchema,
+  leaderOpeningsSchema,
   linkedInConnectionSchema,
   linkedInLinkSchema,
   liveAttemptResultSchema,
@@ -140,6 +144,8 @@ export type RecruitingClient = {
   askAgent(openingId: string, text: string): Promise<OpeningRequest | null>
   retryRequest(openingId: string, requestId: string): Promise<OpeningRequest | null>
   getApplication(applicationId: string): Promise<Application>
+  listMine(): Promise<LeaderOpenings>
+  getMine(openingId: string): Promise<LeaderOpening>
   getInterviewTranscript(interviewId: string): Promise<TranscriptLine[]>
   askAboutApplication(applicationId: string, text: string): Promise<void>
   answerTeamQuestion(applicationId: string, questionId: string, answer: string): Promise<void>
@@ -327,6 +333,8 @@ export function createHttpRecruitingClient(
       (await write(`/openings/${id(openingId)}/requests/${id(requestId)}/retry`, askedSchema)).request ??
       null,
     getApplication: (applicationId) => read(`/applications/${id(applicationId)}`, applicationSchema),
+    listMine: () => read('/mine', leaderOpeningsSchema),
+    getMine: (openingId) => read(`/mine/${id(openingId)}`, leaderOpeningSchema),
     getInterviewTranscript: async (interviewId) =>
       (await read(`/interviews/${id(interviewId)}/transcript`, interviewTranscriptSchema)).lines,
     askAboutApplication: (applicationId, text) =>
