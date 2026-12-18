@@ -226,6 +226,7 @@ describe.skipIf(!testDatabaseUrl)('admission agent', () => {
       linkSecret: config.sessionSecret as string,
       baseUrl: config.baseUrl,
       emailDomain: 'example.com',
+      documentsWhatsApp: true,
       signatree: { client: fakeSignatree, templates: { clt: 'template-clt' } },
       now: () => clock,
       timeZone: 'America/Sao_Paulo',
@@ -407,6 +408,8 @@ describe.skipIf(!testDatabaseUrl)('admission agent', () => {
     expect(first?.body).toContain('- Número do CPF')
     expect(first?.body).toContain('- CPF (só se o RG ou a CNH não mostram o número)')
     const link = /\/public\/admission\/(\S+)/.exec(first?.body ?? '')?.[1] as string
+    expect(first?.whatsapp).toMatchObject({ template: null })
+    expect(first?.whatsapp?.text).toContain(`/public/admission/${link}`)
     const page = await app.request(`/public/admission/${link}`)
     expect(page.status).toBe(200)
     const html = await page.text()

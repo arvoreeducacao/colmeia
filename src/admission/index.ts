@@ -22,6 +22,7 @@ export type AdmissionModuleDeps = {
   emailDomain: string | null
   access?: AccessState
   signatree?: { client: Signatree; templates: Partial<Record<ContractKind, string>> }
+  documentsWhatsApp?: boolean
   documentsTemplate?: string | null
   now?: () => Date
   timeZone?: string

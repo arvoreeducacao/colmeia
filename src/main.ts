@@ -229,6 +229,7 @@ const admission = config.sessionSecret
         },
         openTasksFor: (personId) => access.openTasksFor(personId),
       },
+      documentsWhatsApp: process.env.ADMISSION_WHATSAPP === 'on',
       documentsTemplate: process.env.ADMISSION_WHATSAPP_TEMPLATE || null,
       timeZone: process.env.TIME_ZONE || undefined,
     })

@@ -220,3 +220,24 @@ describe('the first week of an admission', () => {
     expect(events).toHaveLength(1)
   })
 })
+
+describe('the WhatsApp of the documents request', () => {
+  const build = (documentsWhatsApp: boolean | undefined) =>
+    new AdmissionService({
+      documentsWhatsApp,
+      documentsTemplate: 'admission_documents',
+    } as unknown as ConstructorParameters<typeof AdmissionService>[0]) as unknown as {
+      documentsWhatsApp(name: string, link: string, moment: 'first' | 'reminder', orgName: string): unknown
+    }
+
+  it('sends nothing on WhatsApp while the switch is off', () => {
+    expect(build(undefined).documentsWhatsApp('Bia', 'https://x/l', 'first', 'Árvore')).toBeUndefined()
+    expect(build(false).documentsWhatsApp('Bia', 'https://x/l', 'reminder', 'Árvore')).toBeUndefined()
+  })
+
+  it('adds the approved template when the switch is on', () => {
+    expect(build(true).documentsWhatsApp('Bia', 'https://x/l', 'first', 'Árvore')).toMatchObject({
+      template: { name: 'admission_documents', language: 'pt_BR', params: ['Bia', 'https://x/l'] },
+    })
+  })
+})

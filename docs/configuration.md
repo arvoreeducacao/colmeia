@@ -23,6 +23,8 @@ Every setting comes from an environment variable. Secrets never go in the reposi
 | `WHATSAPP_CLOUD_APP_SECRET` | yes for WhatsApp | none | App secret that signs the webhooks (`X-Hub-Signature-256`) |
 | `WHATSAPP_CLOUD_VERIFY_TOKEN` | yes for WhatsApp | none | Token Meta sends when the webhook at `/hooks/whatsapp` is registered |
 | `WHATSAPP_CLOUD_GRAPH_URL` | no | `https://graph.facebook.com/v25.0` | Graph API address |
+| `ADMISSION_WHATSAPP` | no | off | `on` also sends the documents request of an admission, and its reminders, on WhatsApp from the recruiting number. Off, the request goes only by e-mail. Outside the 24-hour window of the person, WhatsApp needs `ADMISSION_WHATSAPP_TEMPLATE` |
+| `ADMISSION_WHATSAPP_TEMPLATE` | no | none | Name of the Meta approved template (`pt_BR`, parameters: first name and link) used outside the 24-hour window |
 | `GOOGLE_SERVICE_ACCOUNT_KEY` | yes for scheduling | none | Service account key (JSON) with domain-wide delegation for Calendar. Invites are created as the first interviewer |
 | `RECRUITING_TOKEN_KEY` | yes for e-mail | none | 32 random bytes in base64. Seals the Gmail tokens of the people who connect their mailbox. The sign-in OAuth client must also allow the redirect `/api/recruiting/mailbox/callback` and the Gmail API |
 | `LINKEDIN_SERVICE_URL` | no | none | Address of the company LinkedIn service. With the next two, active sourcing searches LinkedIn and people who lead an opening can connect their own account |
