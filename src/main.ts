@@ -35,6 +35,7 @@ import { createMcpRequestBoard, loadRequestBoardConfig } from './flows/board.js'
 import { createHandoffActions, handoffSpecs, pendingReadyNote } from './flows/handoff.js'
 import { createFlowsModule } from './flows/index.js'
 import { FlowSlack } from './flows/slack.js'
+import { createGupyModule } from './gupy/index.js'
 import { createInsightsModule } from './insights/index.js'
 import { createLaunchesModule } from './launches/index.js'
 import { loadLearningConfig } from './learning/config.js'
@@ -453,6 +454,8 @@ const policies = createPoliciesModule({
   baseUrl: config.baseUrl,
   timeZone: process.env.TIME_ZONE || undefined,
 })
+const gupy = createGupyModule({ pool })
+if (!gupy.service.enabled) console.warn('GUPY_API_TOKEN is not set: the Gupy history import is off')
 const insights = createInsightsModule({
   pool,
   core,
@@ -538,6 +541,7 @@ backgroundLoops.push(
   () => feedback.start(),
   () => conversations.start(),
   () => insights.start(),
+  () => gupy.start(),
 )
 access.listen(core.events)
 if (slackConfig) {
@@ -676,6 +680,7 @@ const app = createApp(
     pulse,
     listening,
     insights,
+    gupy,
     policies,
     launches,
     feedback,
