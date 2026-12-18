@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createFakeGateway } from '../agents/fake-gateway.js'
+import { tierOf } from '../agents/gateway.js'
 import { SessionStore } from '../auth/sessions.js'
 import type { Config } from '../config.js'
 import { people } from '../core/fixtures.js'
@@ -141,7 +142,7 @@ describe.skipIf(!testDatabaseUrl)('memory of a person over the API and Slack', (
       source: 'people_team',
       author: { id: people.peopleTeam, name: 'Lia' },
     })
-    expect(checks().at(-1)?.tier).toBe('light')
+    expect(tierOf(checks().at(-1) ?? { feature: '' })).toBe('light')
     const { rows } = await pool.query('SELECT content FROM memory_notes')
     expect(rows[0]?.content).toMatch(/^enx1\./)
     const { rows: actions } = await pool.query(
