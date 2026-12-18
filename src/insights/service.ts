@@ -2,6 +2,7 @@ import type { AgentAction } from '../agents/actions.js'
 import type { CoreStore } from '../core/store.js'
 import type { Viewer } from '../core/types.js'
 import { localDate } from '../flows/engine.js'
+import type { Launch, Launches } from '../launches/store.js'
 import type { SlackDirect } from '../slack/web-api.js'
 import {
   addDays,
@@ -47,6 +48,8 @@ export type InsightsDeps = {
   sources: InsightSources
   slack: SlackDirect | null
   actions?: { record(entry: Omit<AgentAction, 'id' | 'occurredAt'>): Promise<unknown> }
+  launches?: Launches
+  systemReader?: Viewer
   baseUrl: string
   timeZone?: string
   now?: () => Date
@@ -54,6 +57,7 @@ export type InsightsDeps = {
 
 const AGENT = 'insights'
 const PURPOSE = 'people_indicators'
+const SYSTEM_READ = 'climate_signals'
 
 const settle = async <T>(load: () => Promise<T>, fallback: T, label: string): Promise<T> => {
   try {
@@ -81,7 +85,14 @@ export class InsightsService {
     return localDate(this.now(), this.deps.timeZone ?? 'America/Sao_Paulo')
   }
 
-  private async input(viewer: Viewer | null): Promise<IndicatorInput> {
+  private async weeklyReader(): Promise<Viewer | null> {
+    const { launches, systemReader } = this.deps
+    if (!launches || !systemReader) return null
+    const launch = await settle<Launch | null>(() => launches.get(SYSTEM_READ), null, 'the launch switch')
+    return launch?.enabled ? systemReader : null
+  }
+
+  private async input(viewer: Viewer | null, readExitTypes = true): Promise<IndicatorInput> {
     const today = this.today()
     const { sources } = this.deps
     const [people, teams, funnel, late, surveys, balances] = await Promise.all([
@@ -98,7 +109,10 @@ export class InsightsService {
       today,
       people,
       teams,
-      exitTypes: viewer?.roles.includes('people_team') ? await this.exitTypes(viewer, people, today) : null,
+      exitTypes:
+        readExitTypes && viewer?.roles.includes('people_team')
+          ? await this.exitTypes(viewer, people, today)
+          : null,
       funnel,
       leaders,
       late,
@@ -146,7 +160,8 @@ export class InsightsService {
   async writeNote(): Promise<Note | null> {
     const latest = await this.deps.store.latest()
     if (!noteDue(latest, this.now())) return null
-    const input = await this.input(null)
+    const reader = await this.weeklyReader()
+    const input = await this.input(reader, false)
     const findings = findFindings(input, computeIndicators(input)).map((finding) => ({
       ...finding,
       message: finding.action ? nudgeText(finding, `${this.deps.baseUrl}${this.pathOf(finding)}`) : null,
@@ -157,7 +172,7 @@ export class InsightsService {
       action: 'weekly_note',
       subjectRef: `insights:${note.week}`,
       input: null,
-      output: { findings: findings.map((finding) => finding.kind) },
+      output: { findings: findings.map((finding) => finding.kind), systemRead: reader !== null },
       error: null,
     })
     return note

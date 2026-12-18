@@ -386,6 +386,8 @@ const policies = createPoliciesModule({
 const insights = createInsightsModule({
   pool,
   core,
+  launches: launches.store,
+  systemReader: { personId: '00000000-0000-0000-0000-000000000000', roles: ['people_team'] },
   sources: {
     async funnel() {
       const openings = await recruiting.store.listOpenings({ status: 'open' })
