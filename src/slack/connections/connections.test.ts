@@ -109,7 +109,7 @@ describe('connecting a personal Slack account', () => {
       { code: 'code-1', state: url.searchParams.get('state') as string },
       { cookie: cookie('session-ana', nonce) },
     )
-    expect(next.headers.get('location')).toBe('/?slack=connected')
+    expect(next.headers.get('location')).toBe('/me/slack?slack=connected')
   })
 
   it('asks for the sign-in first when there is no session', async () => {
@@ -126,7 +126,7 @@ describe('connecting a personal Slack account', () => {
       { code: 'code-1', state },
       { cookie: cookie('session-ana', 'nonce-1') },
     )
-    expect(response.headers.get('location')).toBe('/?slack=connected')
+    expect(response.headers.get('location')).toBe('/me/slack?slack=connected')
     const exchange = h.calls.find((call) => call.method === 'oauth.v2.access')
     expect(exchange?.body.get('code')).toBe('code-1')
     expect(exchange?.body.get('redirect_uri')).toBe('https://people.example.com/auth/slack/callback')
@@ -154,7 +154,7 @@ describe('connecting a personal Slack account', () => {
       { code: 'code-1', state },
       { cookie: cookie('session-ana', 'nonce-1') },
     )
-    expect(response.headers.get('location')).toBe('/?slack=other_account')
+    expect(response.headers.get('location')).toBe('/me/slack?slack=other_account')
     expect(h.store.rows).toHaveLength(0)
     const revoke = h.calls.find((call) => call.method === 'auth.revoke')
     expect(revoke?.auth).toBe('Bearer xoxp-secret')
@@ -168,7 +168,7 @@ describe('connecting a personal Slack account', () => {
       { code: 'code-1', state },
       { cookie: cookie('session-ana', 'nonce-1') },
     )
-    expect(response.headers.get('location')).toBe('/?slack=other_account')
+    expect(response.headers.get('location')).toBe('/me/slack?slack=other_account')
     expect(h.store.rows).toHaveLength(0)
   })
 
@@ -180,7 +180,7 @@ describe('connecting a personal Slack account', () => {
       { code: 'code-1', state },
       { cookie: cookie('session-ana', 'nonce-1') },
     )
-    expect(response.headers.get('location')).toBe('/?slack=missing_scope')
+    expect(response.headers.get('location')).toBe('/me/slack?slack=missing_scope')
     expect(h.store.rows).toHaveLength(0)
     expect(h.calls.some((call) => call.method === 'auth.revoke')).toBe(true)
   })
@@ -193,7 +193,7 @@ describe('connecting a personal Slack account', () => {
       { code: 'code-1', state },
       { cookie: cookie('session-ana', 'nonce-1') },
     )
-    expect(response.headers.get('location')).toBe('/?slack=oauth_failed')
+    expect(response.headers.get('location')).toBe('/me/slack?slack=oauth_failed')
     expect(h.store.rows).toHaveLength(0)
   })
 
@@ -211,7 +211,7 @@ describe('connecting a personal Slack account', () => {
       ),
       callback(h, { state: good }, { cookie: cookie('session-ana', 'nonce-1') }),
     ])
-    for (const response of results) expect(response.headers.get('location')).toBe('/?slack=invalid_state')
+    for (const response of results) expect(response.headers.get('location')).toBe('/me/slack?slack=invalid_state')
     expect(h.calls).toHaveLength(0)
     expect(h.store.rows).toHaveLength(0)
   })
@@ -219,9 +219,9 @@ describe('connecting a personal Slack account', () => {
   it('needs a session and reports a denial', async () => {
     const state = signConnectState(secret, ana, 'nonce-1', NOW)
     const anonymous = await callback(h, { code: 'c', state }, {})
-    expect(anonymous.headers.get('location')).toBe('/?slack=sign_in_required')
+    expect(anonymous.headers.get('location')).toBe('/me/slack?slack=sign_in_required')
     const denied = await callback(h, { error: 'access_denied' }, { cookie: cookie('session-ana') })
-    expect(denied.headers.get('location')).toBe('/?slack=access_denied')
+    expect(denied.headers.get('location')).toBe('/me/slack?slack=access_denied')
   })
 
   it('keeps one active row when the person connects again', async () => {
