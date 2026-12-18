@@ -65,6 +65,7 @@ export function AskBox({ onAnswer }: { onAnswer?: (answer: Asked) => void }) {
   const [question, setQuestion] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(false)
+  const [short, setShort] = useState(false)
   const [answer, setAnswer] = useState<Asked | null>(null)
   const ref = useAutoGrow(question)
   const submit = async () => {
@@ -87,7 +88,9 @@ export function AskBox({ onAnswer }: { onAnswer?: (answer: Asked) => void }) {
         className="po-ask-form"
         onSubmit={(event) => {
           event.preventDefault()
-          if (question.trim().length >= 3) void submit()
+          if (busy) return
+          if (question.trim().length < 3) return setShort(true)
+          void submit()
         }}
       >
         <textarea
@@ -97,16 +100,26 @@ export function AskBox({ onAnswer }: { onAnswer?: (answer: Asked) => void }) {
           placeholder={t.mine.askPlaceholder}
           value={question}
           rows={2}
-          onChange={(event) => setQuestion(event.target.value)}
+          onChange={(event) => {
+            setQuestion(event.target.value)
+            setShort(false)
+          }}
         />
-        <Button type="submit" variant="primary" disabled={busy || question.trim().length < 3}>
-          {busy ? t.mine.asking : t.mine.ask}
-        </Button>
+        {busy ? null : (
+          <Button type="submit" variant="primary">
+            {t.mine.ask}
+          </Button>
+        )}
       </form>
       {busy ? (
         <p className="po-ai-line" role="status">
           <AiMark state="working" />
           {t.mine.asking}
+        </p>
+      ) : null}
+      {short ? (
+        <p className="e-field-error" role="alert">
+          {t.mine.tooShort}
         </p>
       ) : null}
       {error ? (
