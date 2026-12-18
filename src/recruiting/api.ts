@@ -764,7 +764,7 @@ export function createRecruitingHooks({
   whatsapp?: WhatsAppConfig
 }): Hono {
   const api = new Hono()
-  api.use('*', bodyLimit({ maxSize: 256 * 1024 }))
+  api.use('/whatsapp', bodyLimit({ maxSize: 256 * 1024 }))
   if (!whatsapp) return api
   api.get('/whatsapp', (c) => {
     const token = c.req.query('hub.verify_token')
