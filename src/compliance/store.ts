@@ -108,4 +108,13 @@ export class ComplianceStore {
     )
     return new Map(rows.map((row) => [row.id, row.findings_ciphertext]))
   }
+
+  async discardOpenedBefore(day: string): Promise<number> {
+    const result = await this.pool.query(
+      `UPDATE compliance_cases SET discarded_at = now(), dedupe_key = dedupe_key || ':discarded:' || id::text
+       WHERE discarded_at IS NULL AND opened_on < $1::date`,
+      [day],
+    )
+    return result.rowCount ?? 0
+  }
 }
