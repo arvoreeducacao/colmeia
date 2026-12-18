@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { runAgentStep } from '../agents/actions.js'
 import type { Viewer } from '../core/types.js'
 import type { Stage } from '../flows/types.js'
+import { currentTheme } from '../theme/index.js'
 import { answerLesson, type CandidateAnswer, parseAnswerLesson } from './candidate-answers.js'
 import { samePhone } from './channels/whatsapp.js'
 import {
@@ -90,10 +91,10 @@ export function bookingFailure(error: unknown): string {
 }
 const WHATSAPP_WINDOW = DAY
 
-export function firstContact(name: string, openingTitle: string) {
+export function firstContact(name: string, openingTitle: string, orgName: string) {
   const first = firstName(name)
   return {
-    text: `Oi, ${first}! Aqui é do recrutamento da Árvore, sobre a sua candidatura para a vaga ${openingTitle}. Tenho algumas perguntas rápidas para seguir com o processo. Pode responder por aqui?`,
+    text: `Oi, ${first}! Aqui é do recrutamento da ${orgName}, sobre a sua candidatura para a vaga ${openingTitle}. Tenho algumas perguntas rápidas para seguir com o processo. Pode responder por aqui?`,
     template: { name: 'recruiting_first_contact', language: 'pt_BR', params: [first, openingTitle] },
   }
 }
@@ -379,7 +380,7 @@ export class ConversationService {
     const template =
       channel === 'whatsapp' && !windowOpen
         ? typeof content === 'string'
-          ? firstContact(candidate.name, opening.title)
+          ? firstContact(candidate.name, opening.title, (await currentTheme()).name)
           : content.closedWindow
         : null
     if (template && sentBy) {

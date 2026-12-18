@@ -205,6 +205,10 @@ export function themeStyle(theme: OrgTheme): string {
     .join('\n')
 }
 
+export function lightThemeStyle(theme: OrgTheme): string {
+  return [fontFaces(theme), block(':root', themeTokens(theme).light)].filter(Boolean).join('\n')
+}
+
 export const arvoreTheme: OrgTheme = {
   name: 'Árvore',
   logo: { light: null, dark: null },

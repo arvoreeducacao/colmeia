@@ -1,16 +1,16 @@
 const escapeHtml = (text: string) => text.replace(/[&<>"']/g, (char) => `&#${char.charCodeAt(0)};`)
 
-const styles = `body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #f7f5f0; font-family: system-ui, sans-serif; color: #1d1d1b; }
-main { width: min(440px, calc(100vw - 32px)); padding: 32px; border-radius: 16px; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
-h1 { margin: 0 0 12px; font-size: 22px; line-height: 1.25; }
+const styles = `body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: var(--brand-bg, #f7f5f0); font-family: var(--brand-font, system-ui, sans-serif); color: var(--brand-ink, #1d1d1b); }
+main { width: min(440px, calc(100vw - 32px)); padding: 32px; border-radius: var(--brand-radius-sheet, 16px); background: var(--brand-surface, #fff); box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+h1 { font-family: var(--brand-font-display, inherit); margin: 0 0 12px; font-size: 22px; line-height: 1.25; }
 p { margin: 0 0 12px; line-height: 1.5; }
-.who { color: #5c5a55; font-size: 14px; }
+.who { color: var(--brand-ink-2, #5c5a55); font-size: 14px; }
 ul { margin: 0 0 20px; padding-left: 20px; line-height: 1.6; }
 .actions { display: flex; gap: 12px; flex-wrap: wrap; }
-button { min-height: 44px; padding: 0 20px; border-radius: 8px; border: 1px solid #23306b; font: inherit; font-weight: 600; cursor: pointer; }
-button[value="allow"] { background: #23306b; color: #fff; }
-button[value="deny"] { background: #fff; color: #23306b; }
-button:focus-visible { outline: 3px solid #f2b233; outline-offset: 2px; }`
+button { min-height: 44px; padding: 0 20px; border-radius: var(--brand-radius-control, 8px); border: 1px solid var(--brand-action-text, #23306b); font: inherit; font-weight: 600; cursor: pointer; }
+button[value="allow"] { background: var(--brand-action, #23306b); border-color: var(--brand-action, #23306b); color: var(--brand-on-action, #fff); }
+button[value="deny"] { background: var(--brand-surface, #fff); color: var(--brand-action-text, #23306b); }
+button:focus-visible { outline: 3px solid var(--brand-action-text, #f2b233); outline-offset: 2px; }`
 
 function page(title: string, body: string): string {
   return `<!doctype html>

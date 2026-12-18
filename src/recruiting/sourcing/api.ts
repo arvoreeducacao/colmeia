@@ -147,9 +147,9 @@ export function createSourcingRoutes(deps: {
 const page = (title: string, body: string) => `<!doctype html>
 <html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex"><title>${title}</title>
-<style>body{font-family:system-ui,sans-serif;max-width:32rem;margin:4rem auto;padding:0 1.25rem;line-height:1.5;color:#1d1d1f}
-button{font:inherit;padding:.6rem 1.1rem;border-radius:8px;border:0;background:#1d1d1f;color:#fff;cursor:pointer}
-button:focus-visible{outline:2px solid #26326b;outline-offset:2px}</style></head>
+<style>body{font-family:var(--brand-font,system-ui,sans-serif);max-width:32rem;margin:4rem auto;padding:0 1.25rem;line-height:1.5;color:var(--brand-ink,#1d1d1f);background:var(--brand-bg,#fff)}
+button{font:inherit;padding:.6rem 1.1rem;border-radius:var(--brand-radius-control,8px);border:0;background:var(--brand-action,#1d1d1f);color:var(--brand-on-action,#fff);cursor:pointer}
+button:focus-visible{outline:2px solid var(--brand-action-text,#26326b);outline-offset:2px}</style></head>
 <body>${body}</body></html>`
 
 export function createOptOutRoutes(sourcing: SourcingService): Hono {
