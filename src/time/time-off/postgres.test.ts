@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { people } from '../../core/fixtures.js'
 import { CoreStore } from '../../core/store.js'
+import type { Pool } from '../../db/pool.js'
 import { openTestDatabase, testDatabaseUrl } from '../../db/test-database.js'
 import { createTestVault } from '../../security/testing.js'
 import { testPerson } from '../testing.js'
@@ -31,10 +32,12 @@ const request = (id: string, overrides: Partial<TimeOff> = {}): TimeOff => ({
 describe.skipIf(!testDatabaseUrl)('postgres time off repository', () => {
   let close: () => Promise<void>
   let repository: TimeOffRepository
+  let pool: Pool
 
   beforeAll(async () => {
     const db = await openTestDatabase()
     close = db.close
+    pool = db.pool
     const core = new CoreStore(db.pool, await createTestVault(db.pool))
     await core.upsertTeam({ id: team, name: 'Time Exemplo', parentId: null, leadId: null })
     await core.upsertPerson(testPerson(people.manager, 'Carla Teste', null))
@@ -98,6 +101,22 @@ describe.skipIf(!testDatabaseUrl)('postgres time off repository', () => {
     expect((await repository.listUnsentToPayroll()).map((item) => item.id)).not.toContain(waiting.id)
     await repository.save({ ...waiting })
     expect((await repository.listUnsentToPayroll()).map((item) => item.id)).not.toContain(waiting.id)
+  })
+
+  it('leaves vacations imported from the old tool out of the payroll queue', async () => {
+    const imported = request('33', {
+      status: 'approved',
+      personId: people.peer,
+      startDate: '2027-04-05',
+      endDate: '2027-04-14',
+    })
+    await repository.save(imported)
+    expect((await repository.listUnsentToPayroll()).map((item) => item.id)).toContain(imported.id)
+    await pool.query(
+      `INSERT INTO time_off_import_rows (source, kind, record_id, fingerprint) VALUES ('sheet', 'request', $1, 'f')`,
+      [imported.id],
+    )
+    expect((await repository.listUnsentToPayroll()).map((item) => item.id)).not.toContain(imported.id)
   })
 
   it('sets, changes and clears the team minimum', async () => {
