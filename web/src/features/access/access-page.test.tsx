@@ -87,6 +87,7 @@ describe('access page', () => {
     expect(html).toContain('contato@exemplo.com.br')
     expect(html).not.toContain('Próximo passo')
     expect(html).toContain('sem mudar nada nele')
+    expect(html).not.toContain('A Colmeia ainda não lê as contas dos sistemas')
   })
 
   it('lists who left with a read account and lets the next reading clear it', () => {
