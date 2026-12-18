@@ -146,3 +146,18 @@ describe('published pages', () => {
     expect(await client.getPublishedPage('careers')).toEqual({ html: '<p>oi</p>', css: '', version: 1 })
   })
 })
+
+describe('public brand', () => {
+  it('reads the saved brand and falls back to null when it fails', async () => {
+    const brand = {
+      name: 'Example Co',
+      logo: { light: '/public/theme/images/logo_light?v=1', dark: null },
+      mark: null,
+    }
+    const ok = (async () => new Response(JSON.stringify(brand))) as typeof fetch
+    const down = (async () => new Response('{}', { status: 500 })) as typeof fetch
+    expect(await createHttpCareersClient(ok).getBrand()).toEqual(brand)
+    expect(await createHttpCareersClient(down).getBrand()).toBeNull()
+    expect(await createExampleCareersClient().getBrand()).toBeNull()
+  })
+})

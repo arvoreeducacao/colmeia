@@ -154,4 +154,38 @@ describe('careers page', () => {
     expect(writeFilters(none).toString()).toBe('')
     expect(readFilters(new URLSearchParams('team=&where='))).toEqual(none)
   })
+
+  it('shows the saved logo in place of the company name on the public pages', () => {
+    const html = renderToStaticMarkup(
+      <MemoryRouter>
+        <PublicFrame
+          companyName="Example Co"
+          example={false}
+          brand={{
+            name: 'Example Co',
+            logo: { light: '/public/theme/images/logo_light?v=1', dark: null },
+            mark: null,
+          }}
+        >
+          <p>body</p>
+        </PublicFrame>
+      </MemoryRouter>,
+    )
+    expect(html).toContain(
+      '<img class="cp-logo" src="/public/theme/images/logo_light?v=1" alt="Example Co"/>',
+    )
+    expect(html).not.toContain('<b>Example Co</b>')
+  })
+
+  it('keeps the company name when no logo is saved', () => {
+    const html = renderToStaticMarkup(
+      <MemoryRouter>
+        <PublicFrame companyName="Example Co" example={false} brand={null}>
+          <p>body</p>
+        </PublicFrame>
+      </MemoryRouter>,
+    )
+    expect(html).toContain('<b>Example Co</b>')
+    expect(html).not.toContain('cp-logo')
+  })
 })

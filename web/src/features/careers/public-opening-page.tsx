@@ -93,11 +93,9 @@ export function PublicOpeningView({
               <h2 id="cp-requirements" className="cp-section-title">
                 {text.requirements}
               </h2>
-              <ul className="cp-requirements">
+              <ul className="cp-bullets">
                 {opening.requirements.map((item) => (
-                  <li key={item} className="cp-requirement">
-                    {item}
-                  </li>
+                  <li key={item}>{item}</li>
                 ))}
               </ul>
             </section>

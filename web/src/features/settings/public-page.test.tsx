@@ -213,6 +213,17 @@ describe('the app keeps the Cera', () => {
     const root = join(import.meta.dirname, '../..')
     const sheets = filesUnder(root).filter((path) => path.endsWith('.css'))
     expect(sheets.length).toBeGreaterThan(5)
-    for (const sheet of sheets) expect(readFileSync(sheet, 'utf8')).not.toContain('var(--brand-')
+    const publicPages = join(root, 'features/careers/careers.css')
+    for (const sheet of sheets.filter((path) => path !== publicPages))
+      expect(readFileSync(sheet, 'utf8')).not.toContain('var(--brand-')
+  })
+
+  it('lets only the public careers pages wear the brand, and only when the server sent it', () => {
+    const root = join(import.meta.dirname, '../..')
+    const sheet = readFileSync(join(root, 'features/careers/careers.css'), 'utf8')
+    const branded = sheet.slice(sheet.indexOf(':root:has(#org-theme) .cp {'))
+    const before = sheet.slice(0, sheet.indexOf(':root:has(#org-theme) .cp {'))
+    expect(branded).toContain('var(--brand-action)')
+    expect(before).not.toContain('var(--brand-')
   })
 })

@@ -59,15 +59,24 @@ export const publishedPageSchema = z.object({ html: z.string(), css: z.string(),
 export type PublishedPage = z.infer<typeof publishedPageSchema>
 export type PublicPageKey = 'careers' | 'opening'
 
+export const publicBrandSchema = z.object({
+  name: z.string().min(1),
+  logo: z.object({ light: z.string().nullable(), dark: z.string().nullable() }),
+  mark: z.string().nullable(),
+})
+export type PublicBrand = z.infer<typeof publicBrandSchema>
+
 export type CareersClient = {
   getPage(): Promise<CareersPage>
   getPublishedPage(page: PublicPageKey): Promise<PublishedPage | null>
+  getBrand(): Promise<PublicBrand | null>
   getOpening(slug: string): Promise<PublicOpening>
   getAssessment(slug: string): Promise<OpeningAssessment>
   apply(slug: string, input: ApplicationInput): Promise<void>
 }
 
 export const careersApiPath = '/public/careers'
+export const brandApiPath = '/public/theme'
 export const applicationsApiPath = '/public/recruiting'
 export const applicationSource = 'careers_page'
 
@@ -75,12 +84,14 @@ export function createHttpCareersClient(
   fetcher: typeof fetch = (input, init) => fetch(input, init),
   basePath = careersApiPath,
   applyPath = applicationsApiPath,
+  brandPath = brandApiPath,
 ): CareersClient {
   const opening = (slug: string) => `/openings/${encodeURIComponent(slug)}`
   return {
     getPage: () => fetchJson(basePath, careersPageSchema, {}, fetcher),
     getPublishedPage: (page) =>
       fetchJson(`${basePath}/pages/${page}`, publishedPageSchema, {}, fetcher).catch(() => null),
+    getBrand: () => fetchJson(brandPath, publicBrandSchema, {}, fetcher).catch(() => null),
     getOpening: (slug) => fetchJson(`${basePath}${opening(slug)}`, publicOpeningSchema, {}, fetcher),
     getAssessment: (slug) =>
       fetchJson(`${applyPath}${opening(slug)}/assessment`, openingAssessmentSchema, {}, fetcher),
@@ -154,6 +165,9 @@ export function createExampleCareersClient(origin = 'https://careers.example.com
     published,
     async getPublishedPage(page) {
       return structuredClone(published.get(page) ?? null)
+    },
+    async getBrand() {
+      return null
     },
     async getAssessment(slug) {
       const found = exampleAssessment(slug)

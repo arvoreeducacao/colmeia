@@ -3,14 +3,23 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Hono } from 'hono'
 import { describe, expect, it } from 'vitest'
+import { arvoreTheme } from '../theme/index.js'
+import { themedPages } from '../theme/page.js'
+import { themedPaths } from './app.js'
 import { mountWeb } from './web.js'
 
-function webApp() {
+function webApp(themed = false) {
   const root = mkdtempSync(join(tmpdir(), 'colmeia-web-'))
   mkdirSync(join(root, 'assets'))
-  writeFileSync(join(root, 'index.html'), '<div id="root"></div>')
+  writeFileSync(join(root, 'index.html'), '<html><head></head><body><div id="root"></div></body></html>')
   writeFileSync(join(root, 'assets', 'index-abc.js'), 'export {}')
   const app = new Hono()
+  if (themed)
+    for (const path of themedPaths)
+      app.use(
+        path,
+        themedPages(async () => arvoreTheme),
+      )
   mountWeb(app, root)
   return app
 }
@@ -35,5 +44,19 @@ describe('web', () => {
     expect(response.status).toBe(200)
     expect(await response.text()).toContain('id="root"')
     expect(response.headers.get('cache-control')).toBe('no-cache')
+  })
+
+  it.each(['/careers', '/careers/sdr', '/careers/sdr/apply'])(
+    'gives the public page %s the saved brand',
+    async (path) => {
+      const html = await (await webApp(true).request(path)).text()
+      expect(html).toContain('<style id="org-theme">')
+      expect(html).toContain('--brand-on-action: #053B4B;')
+    },
+  )
+
+  it('keeps the internal screens on the app palette', async () => {
+    const html = await (await webApp(true).request('/people')).text()
+    expect(html).not.toContain('org-theme')
   })
 })

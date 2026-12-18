@@ -5,6 +5,19 @@
   color: var(--ink);
 }
 
+.cp :is(.cp-headline, .cp-opening-title, .cp-apply-heading) {
+  font-family: var(--cp-display, inherit);
+}
+
+.cp-logo {
+  display: block;
+  align-self: center;
+  max-width: 160px;
+  height: 28px;
+  object-fit: contain;
+  object-position: left center;
+}
+
 .cp-top {
   display: flex;
   flex-wrap: wrap;
@@ -345,24 +358,6 @@
   color: var(--ink-2);
 }
 
-.cp-requirements {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
-  gap: 10px;
-  max-width: 620px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.cp-requirement {
-  padding: 12px 14px;
-  border: 1px solid var(--line);
-  border-radius: var(--r-card);
-  font-size: 14px;
-  line-height: 1.4;
-}
-
 .cp-apply {
   align-items: flex-start;
 }
@@ -550,7 +545,6 @@
   font-weight: 600;
 }
 
-
 .cp-form-error {
   margin: 0;
   font-size: 13px;
@@ -736,4 +730,37 @@
 
 .cp-choice > .e-field-error {
   flex-basis: 100%;
+}
+
+:root:has(#org-theme) .cp {
+  --canvas: var(--brand-bg);
+  --card: var(--brand-surface);
+  --ink: var(--brand-ink);
+  --ink-2: var(--brand-ink-2);
+  --muted: var(--brand-ink-3);
+  --faint: var(--brand-ink-3);
+  --line: var(--brand-line);
+  --line-2: var(--brand-line-soft);
+  --sel: var(--brand-action-soft);
+  --hover: color-mix(in srgb, var(--brand-bg) 45%, var(--brand-surface));
+  --anil: var(--brand-action);
+  --anil-ink: var(--brand-on-action);
+  --person: var(--brand-action);
+  --person-ink: var(--brand-on-action);
+  --press: var(--brand-action-hover);
+  --focus: var(--brand-action-text);
+  --focus-ring: color-mix(in srgb, var(--brand-action) 18%, transparent);
+  --focus-edge: color-mix(in srgb, var(--brand-action-text) 50%, transparent);
+  --ai: var(--brand-action-text);
+  --r-tag: var(--brand-radius-small);
+  --r-control: var(--brand-radius-control);
+  --r-card: var(--brand-radius);
+  --r-sheet: var(--brand-radius-sheet);
+  --font: var(--brand-font);
+  --cp-display: var(--brand-font-display);
+  font-family: var(--brand-font);
+}
+
+.cp-brand:has(.cp-logo) {
+  align-items: center;
 }
