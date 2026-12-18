@@ -1,6 +1,6 @@
 import { PaperPlaneRight, UsersThree } from '@phosphor-icons/react'
 import { type FormEvent, type KeyboardEvent, useEffect, useId, useRef, useState } from 'react'
-import { interpolate } from '../../i18n/format.js'
+import { interpolate, plural } from '../../i18n/format.js'
 import { Avatar } from '../../ui/avatar.js'
 import { Button } from '../../ui/button.js'
 import { Textarea } from '../../ui/input.js'
@@ -38,6 +38,18 @@ export function messageAuthor(message: Message, candidateName: string): string {
   return message.onBehalfOf ?? app.peopleTeam
 }
 
+type Scroll = { scrollHeight: number; scrollTop: number; clientHeight: number }
+
+const endSlackPx = 24
+
+export function isAtEnd(node: Scroll): boolean {
+  return node.scrollHeight - node.scrollTop - node.clientHeight <= endSlackPx
+}
+
+export function nextUnseen(atEnd: boolean, unseen: number, added: number): number {
+  return atEnd ? 0 : unseen + Math.max(added, 0)
+}
+
 function Thread({
   items,
   candidateName,
@@ -48,28 +60,59 @@ function Thread({
   now: Date
 }) {
   const list = useRef<HTMLOListElement>(null)
-  const last = items.at(-1)?.id
+  const atEnd = useRef(true)
+  const seen = useRef(items.length)
+  const [unseen, setUnseen] = useState(0)
+  const count = items.length
   useEffect(() => {
     const node = list.current
-    if (node && last) node.scrollTop = node.scrollHeight
-  }, [last])
+    const added = count - seen.current
+    seen.current = count
+    if (!node) return
+    if (atEnd.current) node.scrollTop = node.scrollHeight
+    setUnseen((current) => nextUnseen(atEnd.current, current, added))
+  }, [count])
+  const onScroll = () => {
+    const node = list.current
+    if (!node) return
+    atEnd.current = isAtEnd(node)
+    if (atEnd.current) setUnseen(0)
+  }
+  const toEnd = () => {
+    const node = list.current
+    if (node) node.scrollTop = node.scrollHeight
+    atEnd.current = true
+    setUnseen(0)
+  }
   return (
-    <ol
-      ref={list}
-      className="rc-chat rc-talk-thread"
-      aria-label={interpolate(text.thread, { name: firstName(candidateName) })}
-    >
-      {items.map((message) => (
-        <li key={message.id} className={bubbleClass[message.from]}>
-          <span className="rc-bubble-meta">
-            {messageAuthor(message, candidateName)}
-            {' · '}
-            <time dateTime={message.at}>{formatRelativeTime(message.at, now)}</time>
-          </span>
-          {message.text}
-        </li>
-      ))}
-    </ol>
+    <div className="rc-talk-log">
+      <ol
+        ref={list}
+        className="rc-chat rc-talk-thread"
+        role="log"
+        aria-live="polite"
+        aria-label={interpolate(text.thread, { name: firstName(candidateName) })}
+        // biome-ignore lint/a11y/noNoninteractiveTabindex: the conversation scrolls on its own and must scroll from the keyboard
+        tabIndex={0}
+        onScroll={onScroll}
+      >
+        {items.map((message) => (
+          <li key={message.id} className={bubbleClass[message.from]}>
+            <span className="rc-bubble-meta">
+              {messageAuthor(message, candidateName)}
+              {' · '}
+              <time dateTime={message.at}>{formatRelativeTime(message.at, now)}</time>
+            </span>
+            {message.text}
+          </li>
+        ))}
+      </ol>
+      {unseen > 0 ? (
+        <button type="button" className="rc-talk-new" onClick={toEnd}>
+          {plural(unseen, text.unseen)}
+        </button>
+      ) : null}
+    </div>
   )
 }
 

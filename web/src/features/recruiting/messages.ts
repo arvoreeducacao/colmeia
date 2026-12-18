@@ -396,6 +396,7 @@ export const messages = {
       },
       thread: 'Conversa com {name}',
       empty: 'Nenhuma mensagem com {name} ainda.',
+      unseen: { zero: '', one: '1 mensagem nova', other: '{count} mensagens novas' },
       windowClosed:
         'Não deu para enviar. No WhatsApp, você só escreve depois que {name} mandar uma mensagem nas últimas 24 horas.',
     },
