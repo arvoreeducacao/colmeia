@@ -34,3 +34,12 @@ export function dayLabel(date: string, timeZone: string): string {
   const day = new Intl.DateTimeFormat('pt-BR', { timeZone, day: 'numeric', month: 'long' }).format(at)
   return `${weekday}, ${day}`
 }
+
+export function localDate(at: Date, timeZone: string): string {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(at)
+}

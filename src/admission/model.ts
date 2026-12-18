@@ -56,6 +56,16 @@ export const documentsOutputSchema = z.object({
         .optional(),
     })
     .optional(),
+  company: z
+    .object({
+      legalName: z.string(),
+      cnpj: z.string(),
+      street: z.string(),
+      zipCode: z.string(),
+      city: z.string(),
+      state: z.string(),
+    })
+    .optional(),
 })
 export type DocumentsOutput = z.infer<typeof documentsOutputSchema>
 

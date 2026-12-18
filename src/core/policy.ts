@@ -16,7 +16,7 @@ const readersByTier: Record<Tier, { self: boolean; leaders: boolean; roles: read
 }
 
 const agentFields: Readonly<Record<string, readonly string[]>> = {
-  admission: ['salary'],
+  admission: ['salary', 'cpf', 'address'],
 }
 
 export function canAgentRead(agent: string, field: string): boolean {

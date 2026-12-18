@@ -222,7 +222,13 @@ const admission = config.sessionSecret
       baseUrl: config.baseUrl,
       emailDomain: allowedDomains[0] ?? null,
       signatree: signatreeConfig
-        ? { client: createSignatree(signatreeConfig), templates: signatreeConfig.templates }
+        ? {
+            client: createSignatree(signatreeConfig),
+            templates: signatreeConfig.templates,
+            areaId: signatreeConfig.areaId,
+            companySigner: signatreeConfig.companySigner,
+            witnesses: signatreeConfig.witnesses,
+          }
         : undefined,
       access: {
         personAccess: (personId) => access.personAccess(personId),

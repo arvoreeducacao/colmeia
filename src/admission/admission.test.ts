@@ -97,6 +97,7 @@ const fakeSignatree: Signatree = {
   async get(id) {
     return envelopeOf(id)
   },
+  panelUrl: (id) => `https://sign.example.com/documentos/${id}`,
 }
 const directApplicationId = '55555555-5555-4555-8555-555555555555'
 const directHires: DirectHire[] = []
@@ -147,6 +148,11 @@ const documentCheck = (call: ModelCall<unknown>) => {
       nationalId: call.prompt.includes('RG ou CNH') ? '12.345.678-9' : null,
       pis: null,
     },
+    address:
+      call.prompt.includes('Comprovante de endereço') && call.prompt.includes('again')
+        ? { street: 'Rua das Flores, 10, Centro', zipCode: '20000000', city: 'Rio de Janeiro', state: 'RJ' }
+        : null,
+    company: null,
   }
 }
 
@@ -232,7 +238,13 @@ describe.skipIf(!testDatabaseUrl)('admission agent', () => {
       baseUrl: config.baseUrl,
       emailDomain: 'example.com',
       documentsWhatsApp: true,
-      signatree: { client: fakeSignatree, templates: { clt: 'template-clt' } },
+      signatree: {
+        client: fakeSignatree,
+        templates: { clt: 'template-clt' },
+        areaId: 'area-people',
+        companySigner: 'ana@example.com',
+        witnesses: [],
+      },
       now: () => clock,
       timeZone: 'America/Sao_Paulo',
     })
@@ -339,13 +351,9 @@ describe.skipIf(!testDatabaseUrl)('admission agent', () => {
     )
 
     let steps = await stepsOf(id)
-    expect(steps.contract).toMatchObject({
-      status: 'awaiting_approval',
-      approval: 'people_team',
-      output: { manual: false, templateId: 'template-clt' },
-    })
-    expect(steps.contract?.note).toContain('Contrato pronto para ir pelo Signatree: CLT')
-    expect(steps.contract?.note).toContain('rafael.pessoal@example.org')
+    expect(steps.contract).toMatchObject({ status: 'waiting', approval: 'people_team', output: null })
+    expect(steps.contract?.note).toContain('O contrato sai quando a Colmeia tiver o CPF, o endereço com CEP')
+    expect(envelopes).toHaveLength(0)
     expect(steps.proposal_email).toMatchObject({
       status: 'awaiting_approval',
       approval: 'payroll',
@@ -465,6 +473,20 @@ describe.skipIf(!testDatabaseUrl)('admission agent', () => {
     )
     for (const key of ['address_proof', 'work_card', 'bank_account']) await upload(link, key, png)
     expect((await stepsOf(id)).documents?.status).toBe('waiting')
+    expect(await core.readField(asPeopleTeam, personId, 'address', 'test')).toBe(
+      'Rua das Flores, 10, Centro, Rio de Janeiro/RJ, CEP 20000-000',
+    )
+    const drafted = await stepsOf(id)
+    expect(drafted.contract).toMatchObject({
+      status: 'awaiting_approval',
+      output: { manual: false, templateId: 'template-clt', envelopeId: '0' },
+    })
+    expect(drafted.contract?.note).toContain('Contrato CLT pronto no Signatree: Analista de Dados')
+    expect(drafted.contract?.note).toContain('depois Ana pela empresa')
+    expect(drafted.contract?.note).toContain('https://sign.example.com/documentos/0')
+    expect(JSON.stringify(drafted.contract)).not.toMatch(/52998224725|7500|Rua das Flores/)
+    expect(envelopes).toHaveLength(1)
+    expect(envelopes[0]?.state).toBe('draft')
     await upload(link, 'medical_exam', pdf)
     steps = await stepsOf(id)
     expect(steps.documents).toMatchObject({ status: 'awaiting_approval' })
@@ -558,11 +580,32 @@ describe.skipIf(!testDatabaseUrl)('admission agent', () => {
       (await call(people.peopleTeam, 'POST', `/api/flows/requests/${id}/steps/contract/approve`)).status,
     ).toBe(200)
     expect(envelopes).toHaveLength(1)
-    expect(envelopes[0]?.keys).toEqual([`admission:${id}:create`, `admission:${id}:send`])
+    expect(envelopes[0]?.keys[0]).toMatch(new RegExp(`^admission:${id}:draft:[0-9a-f]{24}$`))
+    expect(envelopes[0]?.keys[1]).toBe(`admission:${id}:send`)
     expect(envelopes[0]?.input).toMatchObject({
       templateId: 'template-clt',
-      signer: { name: 'Rafael Couto', email: 'rafael.pessoal@example.org' },
-      variables: { salary: '7500', contract_type: 'clt', start_date: '2027-02-01' },
+      areaId: 'area-people',
+      recipients: [
+        {
+          name: 'Rafael Couto',
+          email: 'rafael.pessoal@example.org',
+          templateRole: 'employee',
+          routingOrder: 1,
+        },
+        { name: 'Ana', email: 'ana@example.com', templateRole: 'company', routingOrder: 2 },
+      ],
+      variables: {
+        employee_name: 'Rafael Couto',
+        employee_cpf: '52998224725',
+        employee_address: 'Rua das Flores, 10, Centro, Rio de Janeiro/RJ',
+        employee_zip_code: '20000-000',
+        position: 'Analista de Dados',
+        salary: 750000,
+        salary_in_words: 'sete mil e quinhentos reais',
+        start_date: '2027-02-01',
+        end_date: '2027-03-17',
+        equipment: 'a definir pelo DP',
+      },
     })
     steps = await stepsOf(id)
     expect(steps.contract).toMatchObject({ status: 'waiting', output: { envelopeId: '0' } })

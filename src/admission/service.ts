@@ -18,6 +18,18 @@ import type { Hire, RecruitingHires } from '../recruiting/hires.js'
 import type { Calendar } from '../recruiting/ports.js'
 import { currentTheme } from '../theme/index.js'
 import {
+  type CompanyRegistration,
+  type ContractFacts,
+  contractVariables,
+  EQUIPMENT_TO_CONFIRM,
+  formatAddress,
+  formatZipCode,
+  missingForContract,
+  salaryCents,
+  validCnpj,
+  type Witness,
+} from './contract.js'
+import {
   decodeFile,
   documentCheckPrompt,
   documentCheckSchema,
@@ -65,7 +77,7 @@ import {
 } from './record.js'
 import { type ContractKind, type Signatree, SignatreeError } from './signatree.js'
 import { admissionStarters } from './starters.js'
-import { dayLabel, localClock, zonedTime } from './time.js'
+import { dayLabel, localClock, localDate, zonedTime } from './time.js'
 
 export type AccessItem = { systemId: string; name: string }
 
@@ -127,7 +139,13 @@ export type AdmissionDeps = {
   baseUrl: string
   emailDomain: string | null
   access?: AccessState
-  signatree?: { client: Signatree; templates: Partial<Record<ContractKind, string>> }
+  signatree?: {
+    client: Signatree
+    templates: Partial<Record<ContractKind, string>>
+    areaId?: string | null
+    companySigner?: string | null
+    witnesses?: string[]
+  }
   documentsWhatsApp?: boolean
   documentsTemplate?: string | null
   now?: () => Date
@@ -161,8 +179,10 @@ const contractOutputSchema = z.object({
   manual: z.boolean(),
   templateId: z.string().optional(),
   envelopeId: z.string().optional(),
+  draftedAt: z.string().optional(),
   sentAt: z.string().optional(),
 })
+const CONTRACT_RETRY = 6 * 60 * 60 * 1000
 const HOUR = 60 * 60 * 1000
 const DAY = 24 * HOUR
 const contractLabels: Record<NonNullable<Hire['contract']>, string> = {
@@ -188,6 +208,24 @@ export function documentReference(name: string): string {
 }
 
 export const CPF_DOCUMENT = 'cpf'
+const ADDRESS_DOCUMENT = 'address_proof'
+const COMPANY_DOCUMENT = 'company_document'
+const EQUIPMENT_DEFAULT_DETAIL = 'o computador e o que mais o cargo usa'
+
+function companyRegistration(
+  read: z.infer<typeof documentCheckSchema>['company'],
+): CompanyRegistration | null {
+  if (!read) return null
+  const cnpj = validCnpj(read.cnpj)
+  const zipCode = formatZipCode(read.zipCode)
+  const state = read.state.trim().toUpperCase()
+  const legalName = read.legalName.trim()
+  const street = read.street.trim().replace(/[\s,]+$/, '')
+  const city = read.city.trim()
+  if (!cnpj || !zipCode || !/^[A-Z]{2}$/.test(state) || legalName.length < 3 || street.length < 5 || !city)
+    return null
+  return { legalName, cnpj, street, zipCode, city, state }
+}
 export const CPF_NUMBER = 'cpf_number'
 
 export const asksCpf = (documents: readonly CollectedDocument[]) =>
@@ -378,66 +416,164 @@ export class AdmissionService {
     }
   }
 
+  private manualContract(note: string): ActionResult {
+    return { status: 'done', note, output: { manual: true } }
+  }
+
+  private async peopleByEmail(emails: readonly string[]): Promise<Person[]> {
+    if (emails.length === 0) return []
+    const everyone = await this.deps.core.listPeople()
+    return emails
+      .map((email) => everyone.find((item) => item.workEmail.toLowerCase() === email))
+      .filter((item): item is Person => Boolean(item && item.status !== 'offboarded'))
+  }
+
+  private async readForContract(personId: string, field: string): Promise<string | null> {
+    return this.deps.core.readFieldAsAgent(AGENT, personId, field, 'admission_contract')
+  }
+
+  private async witnessesForContract(): Promise<Witness[]> {
+    const people = await this.peopleByEmail(this.deps.signatree?.witnesses ?? [])
+    return people.slice(0, 2).map((item) => ({ name: item.name }))
+  }
+
   private async draftContract(ctx: ActionContext): Promise<ActionResult> {
-    const { hire, person, position, company } = await this.contractFacts(ctx.request)
+    const signatree = this.deps.signatree
+    const { hire, person, position, team, company } = await this.contractFacts(ctx.request)
+    if (!signatree)
+      return this.manualContract(
+        'O Signatree ainda não está ligado na Colmeia. Mande o contrato pelo Signatree e aprove esta etapa quando a pessoa assinar.',
+      )
+    if (hire.contract === 'internship')
+      return this.manualContract(
+        'Contrato de estágio é feito pela NUBE, na plataforma dela. Aprove esta etapa quando a pessoa assinar lá.',
+      )
     const templateId = this.contractTemplate(hire)
-    if (!templateId || !hire.email) {
+    const kind = hire.contract === 'clt' || hire.contract === 'pj' ? hire.contract : null
+    if (!templateId || !kind)
+      return this.manualContract(
+        'Não há modelo de contrato no Signatree para este tipo de contratação. Mande o contrato pelo Signatree e aprove esta etapa quando a pessoa assinar.',
+      )
+    if (kind === 'clt' && company !== 'Leitura')
+      return this.manualContract(
+        `O modelo CLT do Signatree é da ${companyFacts.Leitura.name}. Mande o contrato da ${companyFacts[company].name} pelo Signatree e aprove esta etapa quando a pessoa assinar.`,
+      )
+    if (!hire.email)
+      return this.manualContract(
+        'A candidatura não tem e-mail para receber o contrato. Mande o contrato pelo Signatree e aprove esta etapa quando a pessoa assinar.',
+      )
+    const [signer] = await this.peopleByEmail(signatree.companySigner ? [signatree.companySigner] : [])
+    if (!signer)
+      return this.manualContract(
+        'Falta dizer na Colmeia quem assina o contrato pela empresa. Mande o contrato pelo Signatree e aprove esta etapa quando a pessoa assinar.',
+      )
+    const [cpf, address, salary, documents, leader, witnesses] = await Promise.all([
+      this.readForContract(person.id, 'cpf'),
+      this.readForContract(person.id, 'address'),
+      this.readForContract(person.id, 'salary'),
+      this.documentsOutputOf(ctx.request.id),
+      this.deps.core.getPerson(hire.hiringManagerId),
+      kind === 'pj' ? this.witnessesForContract() : Promise.resolve([]),
+    ])
+    const facts: Partial<ContractFacts> = {
+      personName: person.name,
+      cpf: cpf ?? undefined,
+      address: address ?? undefined,
+      salaryCents: salary ? (salaryCents(salary) ?? undefined) : undefined,
+      position,
+      scope: team ?? position,
+      startDate: ctx.request.anchorDate ?? undefined,
+      today: localDate(ctx.now, this.timeZone),
+      equipment: await this.equipmentForContract(ctx.request.id),
+      leaderName: leader?.name ?? '',
+      company: documents?.company ?? null,
+      witnesses,
+    }
+    const missing = missingForContract(kind, facts)
+    if (missing.length > 0)
+      return {
+        status: 'waiting',
+        wakeAt: new Date(ctx.now.getTime() + CONTRACT_RETRY),
+        note: `O contrato sai quando a Colmeia tiver ${listPt(missing)}. Os documentos da pessoa trazem o CPF${kind === 'pj' ? ' e o Cartão CNPJ' : ' e o endereço'}.`,
+      }
+    const variables = contractVariables(kind, facts as ContractFacts)
+    const reference = `admission:${ctx.request.id}`
+    const own = kind === 'clt' ? 'employee' : 'contractor'
+    const witnessPeople = kind === 'pj' ? await this.peopleByEmail(signatree.witnesses ?? []) : []
+    try {
+      const created = await signatree.client.create(
+        {
+          title: `Contrato ${contractLabels[kind]} de ${person.name}`,
+          templateId,
+          areaId: signatree.areaId ?? null,
+          variables,
+          recipients: [
+            { name: person.name, email: hire.email, role: 'signer', templateRole: own, routingOrder: 1 },
+            {
+              name: signer.name,
+              email: signer.workEmail,
+              role: 'signer',
+              templateRole: 'company',
+              routingOrder: 2,
+            },
+            ...witnessPeople.slice(0, 2).map((item, index) => ({
+              name: item.name,
+              email: item.workEmail,
+              role: 'witness' as const,
+              templateRole: index === 0 ? 'first_witness' : 'second_witness',
+              routingOrder: 3,
+            })),
+          ],
+          externalReference: reference,
+        },
+        `${reference}:draft:${createHash('sha256')
+          .update(JSON.stringify([templateId, variables]))
+          .digest('hex')
+          .slice(0, 24)}`,
+      )
+      const start = dayLabel(facts.startDate as string, this.timeZone)
       return {
         status: 'done',
-        note: !this.deps.signatree
-          ? 'O Signatree ainda não está ligado na Colmeia. Mande o contrato pelo Signatree e aprove esta etapa quando a pessoa assinar.'
-          : !templateId
-            ? 'Não há modelo de contrato no Signatree para este tipo de contratação. Mande o contrato pelo Signatree e aprove esta etapa quando a pessoa assinar.'
-            : 'A candidatura não tem e-mail para receber o contrato. Mande o contrato pelo Signatree e aprove esta etapa quando a pessoa assinar.',
-        output: { manual: true },
+        note: [
+          `Contrato ${contractLabels[kind]} pronto no Signatree: ${position}, início ${start}.`,
+          `Quem assina: ${person.name} (${hire.email}), depois ${signer.name} pela empresa${witnessPeople.length > 0 ? `, com ${witnessPeople.map((item) => item.name).join(' e ')} de testemunhas` : ''}.`,
+          `Confira o texto preenchido antes de aprovar: ${signatree.client.panelUrl(created.id)}`,
+          ...(kind === 'clt' && facts.equipment === EQUIPMENT_TO_CONFIRM
+            ? ['O equipamento ficou "a definir pelo DP": corrija no Signatree antes de aprovar.']
+            : []),
+          'Ao aprovar, a Colmeia manda o contrato e acompanha a assinatura.',
+        ].join('\n'),
+        output: { manual: false, templateId, envelopeId: created.id, draftedAt: ctx.now.toISOString() },
       }
+    } catch (error) {
+      if (error instanceof SignatreeError)
+        return {
+          status: 'waiting',
+          wakeAt: new Date(ctx.now.getTime() + CONTRACT_RETRY),
+          note: `O Signatree não aceitou o contrato (${error.step}, ${error.status}). A Colmeia tenta de novo em 6 horas.`,
+        }
+      throw error
     }
-    const start = ctx.request.anchorDate ? dayLabel(ctx.request.anchorDate, this.timeZone) : 'data a definir'
-    return {
-      status: 'done',
-      note: [
-        `Contrato pronto para ir pelo Signatree: ${contractLabels[hire.contract as ContractKind]}, ${companyFacts[company].name}, ${position}, início ${start}.`,
-        `Quem assina: ${person.name}, no e-mail ${hire.email}.`,
-        'O salário entra só no envio, lido do cadastro. Ao aprovar, a Colmeia manda o contrato e acompanha a assinatura.',
-      ].join('\n'),
-      output: { manual: false, templateId },
-    }
+  }
+
+  private async documentsOutputOf(requestId: string): Promise<DocumentsOutput | null> {
+    const step = byAction(await this.deps.engine.stepsOf(requestId), 'request_documents')
+    return step ? parseOutput(documentsOutputSchema, step.output) : null
+  }
+
+  private async equipmentForContract(requestId: string): Promise<string> {
+    const step = byAction(await this.deps.engine.stepsOf(requestId), 'request_equipment')
+    const detail = step?.definition.detail?.trim()
+    return detail && detail !== EQUIPMENT_DEFAULT_DETAIL ? detail : EQUIPMENT_TO_CONFIRM
   }
 
   private async sendContract(ctx: ActionContext): Promise<Partial<ActionResult> | undefined> {
     const signatree = this.deps.signatree
     const draft = parseOutput(contractOutputSchema, ctx.step.output)
-    if (!signatree || !draft || draft.manual || !draft.templateId) return undefined
-    if (draft.envelopeId) return { status: 'waiting', wakeAt: ctx.now, output: draft }
-    const { hire, person, position, team, company } = await this.contractFacts(ctx.request)
-    if (!hire.email || !hire.contract)
-      throw new FlowError('invalid_state', 'the hire has no e-mail or contract type')
-    const salary = await this.deps.core.readFieldAsAgent(AGENT, person.id, 'salary', 'admission_contract')
-    if (!salary) throw new FlowError('invalid_state', 'the salary is missing from the record')
-    const reference = `admission:${ctx.request.id}`
+    if (!signatree || !draft || draft.manual || !draft.envelopeId) return undefined
+    if (draft.sentAt) return { status: 'waiting', wakeAt: ctx.now, output: draft }
     try {
-      const created = await signatree.client.create(
-        {
-          title: `Contrato de trabalho de ${person.name}`,
-          templateId: draft.templateId,
-          signer: { name: person.name, email: hire.email },
-          externalReference: reference,
-          variables: {
-            name: person.name,
-            email: hire.email,
-            work_email: person.workEmail,
-            position,
-            team: team ?? '',
-            start_date: ctx.request.anchorDate ?? '',
-            contract_type: hire.contract,
-            company: companyFacts[company].name,
-            company_tax_id: companyFacts[company].taxId,
-            salary,
-          },
-        },
-        `${reference}:create`,
-      )
-      const sent = await signatree.client.send(created.id, `${reference}:send`)
+      const sent = await signatree.client.send(draft.envelopeId, `admission:${ctx.request.id}:send`)
       return {
         status: 'waiting',
         wakeAt: new Date(ctx.now.getTime() + HOUR),
@@ -839,6 +975,7 @@ export class AdmissionService {
     const at = this.now().toISOString()
     let state: DocumentState
     let cpfRead: string | null = null
+    let companyRead: CompanyRegistration | null = null
     if (issue) {
       state = { status: 'refused', issue: issueText[issue], at }
     } else {
@@ -852,6 +989,9 @@ export class AdmissionService {
         ]
         for (const [field, value] of numbers) if (value) await core.writeField(person.id, field, value)
         cpfRead = numbers[0]?.[1] ?? null
+        const address = key === ADDRESS_DOCUMENT && check.address ? formatAddress(check.address) : null
+        if (address) await core.writeField(person.id, 'address', address)
+        companyRead = key === COMPANY_DOCUMENT ? companyRegistration(check.company) : null
       }
       state = { status: check ? 'received' : 'unchecked', issue: null, at }
     }
@@ -859,6 +999,7 @@ export class AdmissionService {
     await engine.patchStep(request.id, step.key, (current) => {
       const output = this.documentsOf(current)
       output.documents[key] = state
+      if (companyRead) output.company = companyRead
       if (cpfRead) {
         const typed = output.cpf?.number === 'typed'
         output.cpf = {
@@ -871,6 +1012,7 @@ export class AdmissionService {
       return { output, note: documentsProgress(output, current.definition.collects) }
     })
     if (complete) await engine.wake(request.id, step.key)
+    if (state.status !== 'refused') await this.wakeContract(request.id)
     if (document.tier === 'health' && state.status !== 'refused') {
       const exam = byAction(await engine.stepsOf(request.id), 'follow_medical_exam')
       if (exam?.status === 'waiting') await engine.wake(request.id, exam.key)
@@ -895,6 +1037,13 @@ export class AdmissionService {
       return { output, note: documentsProgress(output, current.definition.collects) }
     })
     if (complete) await engine.wake(request.id, step.key)
+    await this.wakeContract(request.id)
+  }
+
+  private async wakeContract(requestId: string) {
+    const contract = byAction(await this.deps.engine.stepsOf(requestId), 'send_contract')
+    if (contract?.status === 'waiting' && contract.approval && !contract.output)
+      await this.deps.engine.wake(requestId, contract.key)
   }
 
   async startDirect(viewer: Viewer, body: unknown): Promise<{ requestId: string }> {
