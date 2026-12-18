@@ -2,13 +2,15 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { buildExampleData } from './api/example-data.js'
 import { createMockRecruitingClient } from './api/mock.js'
-import { CandidateAnswersView } from './candidate-answers.js'
+import { authorship, CandidateAnswersView } from './candidate-answers.js'
 
 const saved = {
   id: '00000000-0000-4000-8000-000000000991',
   question: 'A vaga oferece auxílio para internet?',
   answer: 'Sim: R$ 100 por mês, pagos junto com o salário.',
   at: '2026-12-18T03:22:00.000Z',
+  by: 'Laura Teixeira',
+  edited: false,
 }
 
 const show = (answers: (typeof saved)[]) =>
@@ -22,9 +24,16 @@ describe('answers saved for candidates', () => {
     expect(html).toContain('Respostas para candidatos')
     expect(html).toContain('A vaga oferece auxílio para internet?')
     expect(html).toContain('Sim: R$ 100 por mês, pagos junto com o salário.')
-    expect(html).toContain('guardada em 18/dez')
+    expect(html).toContain('Laura Teixeira respondeu em 18/dez')
     expect(html).toContain('>Editar</button>')
     expect(html).toContain('>Apagar</button>')
+  })
+
+  it('says who wrote or last edited each answer', () => {
+    expect(authorship({ ...saved, edited: true, by: 'Tiago Correia' })).toBe(
+      'editada por Tiago Correia em 18/dez',
+    )
+    expect(authorship({ ...saved, by: null })).toBe('guardada em 18/dez')
   })
 
   it('says where answers come from when there is none', () => {
@@ -48,10 +57,14 @@ describe('answers saved for candidates', () => {
     expect((await client.getCandidateAnswers(openingId)).answers).toEqual([])
     await client.answerTeamQuestion(first.id, '00000000-0000-4000-8000-000000000992', 'Sim, R$ 30 por dia.')
     const [kept] = (await client.getCandidateAnswers(openingId)).answers
-    expect(kept).toMatchObject({ question: 'Tem vale-refeição?', answer: 'Sim, R$ 30 por dia.' })
+    expect(kept).toMatchObject({
+      question: 'Tem vale-refeição?',
+      answer: 'Sim, R$ 30 por dia.',
+      edited: false,
+    })
     const [changed] = (await client.changeCandidateAnswer(openingId, kept?.id ?? '', 'Sim, R$ 35 por dia.'))
       .answers
-    expect(changed?.answer).toBe('Sim, R$ 35 por dia.')
+    expect(changed).toMatchObject({ answer: 'Sim, R$ 35 por dia.', edited: true })
     expect((await client.removeCandidateAnswer(openingId, kept?.id ?? '')).answers).toEqual([])
   })
 })

@@ -490,10 +490,29 @@ export class ConversationService {
       scopeRefs: chain.map((id) => `opening:${id}`),
       limit: 100,
     })
-    return lessons.flatMap((lesson) => {
-      const parsed = parseAnswerLesson(lesson.lesson)
-      return parsed ? [{ id: lesson.id, ...parsed, at: lesson.createdAt, scopeRef: lesson.scopeRef }] : []
-    })
+    const names = new Map<string, Promise<string>>()
+    const nameOf = (personId: string) => {
+      const known = names.get(personId)
+      if (known) return known
+      const pending = this.ctx.nameOf(personId)
+      names.set(personId, pending)
+      return pending
+    }
+    const answers = await Promise.all(
+      lessons.map(async (lesson) => {
+        const parsed = parseAnswerLesson(lesson.lesson)
+        if (!parsed) return null
+        return {
+          id: lesson.id,
+          ...parsed,
+          at: lesson.createdAt,
+          by: lesson.authorId ? await nameOf(lesson.authorId) : null,
+          edited: lesson.kind === 'correction',
+          scopeRef: lesson.scopeRef,
+        }
+      }),
+    )
+    return answers.filter((entry) => entry !== null)
   }
 
   async changeCandidateAnswer(
@@ -508,7 +527,7 @@ export class ConversationService {
       flow: FLOW,
       step: 'conversation',
       scopeRef: saved.scopeRef,
-      kind: 'instruction',
+      kind: 'correction',
       lesson: answerLesson(saved.question, answer),
       authorId: viewer.personId,
     })

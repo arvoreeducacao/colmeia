@@ -108,7 +108,7 @@ const askSchema = z.object({ text: z.string().trim().min(3).max(2000) })
 const teamAnswerSchema = z.object({ answer: z.string().trim().min(2).max(1000) })
 
 const publicAnswers = (answers: readonly CandidateAnswer[]): CandidateAnswer[] =>
-  answers.map(({ id, question, answer, at }) => ({ id, question, answer, at }))
+  answers.map(({ id, question, answer, at, by, edited }) => ({ id, question, answer, at, by, edited }))
 const personMessageSchema = z.object({ text: z.string().trim().min(1).max(4000) })
 const holdView = (application: Application) => ({
   id: application.id,

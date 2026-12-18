@@ -14,6 +14,12 @@ const text = messages.candidateAnswers
 type Answer = CandidateAnswers['answers'][number]
 type Mode = 'reading' | 'editing' | 'confirming'
 
+export function authorship(entry: Pick<Answer, 'at' | 'by' | 'edited'>): string {
+  const date = formatDay(entry.at)
+  if (!entry.by) return interpolate(text.saved, { date })
+  return interpolate(entry.edited ? text.edited : text.answered, { name: entry.by, date })
+}
+
 function AnswerItem({
   entry,
   onChange,
@@ -94,11 +100,16 @@ function AnswerItem({
       ) : (
         <>
           <p className="rc-saved-answer-text">{entry.answer}</p>
-          <p className="rc-saved-answer-meta">{interpolate(text.saved, { date: formatDay(entry.at) })}</p>
+          <p className="rc-saved-answer-meta">{authorship(entry)}</p>
           {mode === 'confirming' ? (
             <div className="rc-saved-answer-actions">
               <span className="rc-saved-answer-confirm">{text.confirm}</span>
-              <Button variant="primary" size="sm" disabled={state === 'busy'} onClick={() => run(onRemove)}>
+              <Button
+                size="sm"
+                className="is-danger"
+                disabled={state === 'busy'}
+                onClick={() => run(onRemove)}
+              >
                 {text.remove}
               </Button>
               <Button

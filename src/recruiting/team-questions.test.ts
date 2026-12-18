@@ -138,6 +138,8 @@ describe.skipIf(!testDatabaseUrl)('a question the agent leaves for the people te
       expect.objectContaining({
         question: 'Quantas viagens por mês a vaga tem?',
         answer: 'Uma viagem por mês, paga pela empresa.',
+        by: 'Thaliny',
+        edited: false,
       }),
     ])
     const [saved] = listed.answers
@@ -145,8 +147,16 @@ describe.skipIf(!testDatabaseUrl)('a question the agent leaves for the people te
       answer: 'Duas viagens por mês, pagas pela empresa.',
     })
     expect(changed.status).toBe(200)
-    const [next] = (changed.body as { answers: { id: string; answer: string }[] }).answers
-    expect(next?.answer).toBe('Duas viagens por mês, pagas pela empresa.')
+    const [next] = (
+      changed.body as { answers: { id: string; answer: string; by: string; edited: boolean }[] }
+    ).answers
+    expect(next).toEqual(
+      expect.objectContaining({
+        answer: 'Duas viagens por mês, pagas pela empresa.',
+        by: 'Thaliny',
+        edited: true,
+      }),
+    )
     await h.recruiting.conversation.receiveMessage(camila, { channel: 'whatsapp', body: 'E as viagens?' })
     expect(conversationPrompts().at(-1)).toContain('the people team answers: Duas viagens por mês')
     expect(conversationPrompts().at(-1)).not.toContain('the people team answers: Uma viagem por mês')

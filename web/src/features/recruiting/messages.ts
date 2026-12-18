@@ -661,6 +661,8 @@ export const messages = {
     sub: 'Quando alguém pergunta o mesmo, a IA responde com o texto que Gente escreveu.',
     empty: 'Nenhuma resposta guardada. Quando a IA não souber responder, a pergunta aparece na candidatura.',
     saved: 'guardada em {date}',
+    answered: '{name} respondeu em {date}',
+    edited: 'editada por {name} em {date}',
     label: 'Resposta para "{question}"',
     edit: 'Editar',
     save: 'Salvar',

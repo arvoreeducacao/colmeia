@@ -701,6 +701,8 @@ export function createMockRecruitingClient(
         question: found.question,
         answer,
         at: now().toISOString(),
+        by: examplePeople.recruiter.name,
+        edited: false,
       })
     },
     async approveForOffer(applicationId) {
@@ -983,7 +985,12 @@ export function createMockRecruitingClient(
     async changeCandidateAnswer(openingId, answerId, answer) {
       const found = answersOf(openingId).find((entry) => entry.id === answerId)
       if (!found) throw new ApiError(404, `/openings/${openingId}/candidate-answers/${answerId}`)
-      found.answer = answer
+      Object.assign(found, {
+        answer,
+        at: now().toISOString(),
+        by: examplePeople.recruiter.name,
+        edited: true,
+      })
       return clone({ answers: answersOf(openingId) })
     },
     async removeCandidateAnswer(openingId, answerId) {

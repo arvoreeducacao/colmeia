@@ -1,7 +1,14 @@
 const PREFIX = 'When a candidate asks "'
 const MIDDLE = '", the people team answers: '
 
-export type CandidateAnswer = { id: string; question: string; answer: string; at: string }
+export type CandidateAnswer = {
+  id: string
+  question: string
+  answer: string
+  at: string
+  by: string | null
+  edited: boolean
+}
 
 export const answerLesson = (question: string, answer: string) => `${PREFIX}${question}${MIDDLE}${answer}`
 
