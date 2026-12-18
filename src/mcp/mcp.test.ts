@@ -105,6 +105,7 @@ describe('MCP endpoint', () => {
     const { call } = setup()
     const created = await call(people.analyst, 'request_time_off', {
       kind: 'vacation',
+      sellDays: false,
       startDate: '2027-01-04',
       endDate: '2027-01-08',
     })
