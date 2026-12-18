@@ -623,9 +623,22 @@ describe('team questions', () => {
     const html = show([open, answered], async () => {})
     expect(html).toContain('Marina deixou uma pergunta para Gente')
     expect(html).toContain('Quantas viagens por mês a vaga tem?</label>')
-    expect(html).toContain('A IA disse que Gente responde. Escreva a resposta e a IA repassa a Marina.')
-    expect(html).toContain('>Responder</button>')
+    expect(html).toContain(
+      'A IA repassa sua resposta a Marina e responde igual quem perguntar o mesmo depois.',
+    )
+    expect(html).toContain('e-dot warn')
+    expect(html).not.toContain('e-ai')
+    expect(html).toMatch(/<button[^>]*type="submit"(?![^>]*disabled)[^>]*>Responder<\/button>/)
     expect(html).not.toContain(answered.id)
+  })
+
+  it('says when the answer went out once nothing is left open', () => {
+    const at = new Date(2026, 11, 18, 14, 32)
+    const html = renderToStaticMarkup(
+      <TeamQuestions questions={[answered]} name="Marina" onAnswer={async () => {}} answeredAt={at} />,
+    )
+    expect(html).toContain('Você respondeu às 14:32. A IA mandou para Marina.')
+    expect(html).toContain('e-fresh')
   })
 
   it('stays out of the way when nothing is open or the viewer cannot answer', () => {

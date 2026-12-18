@@ -319,23 +319,29 @@ type TeamQuestion = Application['teamQuestions'][number]
 function TeamQuestionItem({
   question,
   onAnswer,
+  onAnswered,
 }: {
   question: TeamQuestion
   onAnswer: (questionId: string, answer: string) => Promise<void>
+  onAnswered: () => void
 }) {
   const inputId = useId()
+  const problemId = useId()
   const [value, setValue] = useState('')
-  const [state, setState] = useState<'idle' | 'sending' | 'failed'>('idle')
+  const [state, setState] = useState<'idle' | 'short' | 'sending' | 'failed'>('idle')
   const submit = (event: SyntheticEvent) => {
     event.preventDefault()
     const answer = value.trim()
-    if (answer.length < 2 || state === 'sending') return
+    if (state === 'sending') return
+    if (answer.length < 2) {
+      setState('short')
+      return
+    }
     setState('sending')
-    onAnswer(question.id, answer).then(
-      () => setState('idle'),
-      () => setState('failed'),
-    )
+    onAnswer(question.id, answer).then(onAnswered, () => setState('failed'))
   }
+  const problem =
+    state === 'failed' ? messages.actionFailed : state === 'short' ? text.teamQuestions.empty : null
   return (
     <li className="rc-team-question">
       <form className="rc-team-question-form" onSubmit={submit}>
@@ -348,20 +354,20 @@ function TeamQuestionItem({
           rows={2}
           maxLength={1000}
           placeholder={text.teamQuestions.placeholder}
-          onChange={(event) => setValue(event.target.value)}
+          aria-invalid={state === 'short'}
+          aria-describedby={problem ? problemId : undefined}
+          onChange={(event) => {
+            setValue(event.target.value)
+            if (state === 'short') setState('idle')
+          }}
         />
+        {problem ? (
+          <p id={problemId} className="rc-team-question-problem" role="alert">
+            {problem}
+          </p>
+        ) : null}
         <div className="rc-team-question-foot">
-          {state === 'failed' ? (
-            <p className="rc-error" role="alert">
-              {messages.actionFailed}
-            </p>
-          ) : null}
-          <Button
-            type="submit"
-            variant="primary"
-            size="sm"
-            disabled={state === 'sending' || value.trim().length < 2}
-          >
+          <Button type="submit" variant="primary" size="sm" disabled={state === 'sending'}>
             {state === 'sending' ? text.teamQuestions.sending : text.teamQuestions.send}
           </Button>
         </div>
@@ -374,24 +380,61 @@ export function TeamQuestions({
   questions,
   name,
   onAnswer,
+  onAnswered,
+  answeredAt = null,
 }: {
   questions: readonly TeamQuestion[]
   name: string
   onAnswer?: (questionId: string, answer: string) => Promise<void>
+  onAnswered?: (at: Date) => Promise<void> | void
+  answeredAt?: Date | null
 }) {
   const titleId = useId()
+  const [leaving, setLeaving] = useState(false)
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  useEffect(
+    () => () => {
+      if (timer.current) clearTimeout(timer.current)
+    },
+    [],
+  )
   const open = questions.filter((question) => question.answer === null)
-  if (open.length === 0 || !onAnswer) return null
+  if (!onAnswer) return null
+  if (open.length === 0) {
+    return answeredAt ? (
+      <p className="rc-reopened e-fresh" role="status">
+        {interpolate(text.teamQuestions.answered, { time: formatClock(answeredAt), name })}
+      </p>
+    ) : null
+  }
+  const answered = () => {
+    const finish = async () => {
+      try {
+        await onAnswered?.(new Date())
+      } finally {
+        setLeaving(false)
+      }
+    }
+    if (open.length > 1) {
+      void finish()
+      return
+    }
+    setLeaving(true)
+    timer.current = setTimeout(() => void finish(), 300)
+  }
   return (
-    <section className="rc-team-questions" aria-labelledby={titleId}>
+    <section
+      className={leaving ? 'rc-team-questions leaving' : 'rc-team-questions'}
+      aria-labelledby={titleId}
+    >
       <h2 id={titleId} className="rc-team-questions-title">
-        <AgentMark />
+        <StatusDot status="warn" />
         {interpolate(plural(open.length, text.teamQuestions.title), { name })}
       </h2>
       <p className="rc-team-questions-hint">{interpolate(text.teamQuestions.hint, { name })}</p>
       <ol className="rc-team-question-list">
         {open.map((question) => (
-          <TeamQuestionItem key={question.id} question={question} onAnswer={onAnswer} />
+          <TeamQuestionItem key={question.id} question={question} onAnswer={onAnswer} onAnswered={answered} />
         ))}
       </ol>
     </section>
@@ -1049,6 +1092,7 @@ export function ApplicationView({
   onAsk,
   onBringBack,
   onAnswerTeamQuestion,
+  onTeamQuestionAnswered,
 }: {
   live?: ReadonlyMap<string, LiveAttempt>
   planClient?: Pick<RecruitingClient, 'listChallenges' | 'setCodingPlan'>
@@ -1064,9 +1108,11 @@ export function ApplicationView({
   onAsk: (text: string) => Promise<void>
   onBringBack?: (undoId: string) => Promise<void>
   onAnswerTeamQuestion?: (questionId: string, answer: string) => Promise<void>
+  onTeamQuestionAnswered?: () => Promise<void>
 }) {
   const [confirming, setConfirming] = useState<Confirming>(null)
   const [reopened, setReopened] = useState<Date | null>(null)
+  const [answered, setAnswered] = useState<Date | null>(null)
   const { candidate, opening } = application
   const meta = [opening.title, candidate.headline, candidate.city].filter(Boolean).join(' · ')
 
@@ -1129,6 +1175,11 @@ export function ApplicationView({
             questions={application.teamQuestions}
             name={firstName(candidate.name)}
             onAnswer={onAnswerTeamQuestion}
+            answeredAt={answered}
+            onAnswered={async (at) => {
+              setAnswered(at)
+              await onTeamQuestionAnswered?.()
+            }}
           />
           <ConversationPanel
             candidateName={candidate.name}
@@ -1396,14 +1447,16 @@ export function ApplicationPage() {
         session.roles.includes('people_team')
           ? async (questionId, answer) => {
               await client.answerTeamQuestion(application.id, questionId, answer)
-              const [next, nextHold] = await Promise.all([
-                client.getApplication(application.id),
-                client.getConversationHold(openingId, application.id),
-              ])
-              replace({ application: next, hold: nextHold })
             }
           : undefined
       }
+      onTeamQuestionAnswered={async () => {
+        const [next, nextHold] = await Promise.all([
+          client.getApplication(application.id),
+          client.getConversationHold(openingId, application.id),
+        ])
+        replace({ application: next, hold: nextHold })
+      }}
     />
   )
 }

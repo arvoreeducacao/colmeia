@@ -40,7 +40,13 @@ export const openingRowSchema = z.object({
   funnel: z.array(z.object({ stageId: z.string().min(1), name: z.string().min(1), count })).min(1),
   goal: z.object({ target: count, reached: count, stageName: z.string().min(1) }),
   dueDate: calendarDate.nullable(),
-  now: z.object({ kind: z.enum(['waiting_on_you', 'agent']), summary: z.string().min(1) }).nullable(),
+  now: z
+    .object({
+      kind: z.enum(['waiting_on_you', 'agent']),
+      summary: z.string().min(1),
+      applicationId: z.string().optional(),
+    })
+    .nullable(),
 })
 export type OpeningRow = z.infer<typeof openingRowSchema>
 

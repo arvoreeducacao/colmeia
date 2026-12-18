@@ -407,10 +407,12 @@ export const messages = {
         one: '{name} deixou uma pergunta para Gente',
         other: '{name} deixou {count} perguntas para Gente',
       },
-      hint: 'A IA disse que Gente responde. Escreva a resposta e a IA repassa a {name}. Quem perguntar o mesmo depois já recebe a resposta.',
+      hint: 'A IA repassa sua resposta a {name} e responde igual quem perguntar o mesmo depois.',
       placeholder: 'Escreva a resposta…',
       send: 'Responder',
       sending: 'Respondendo…',
+      empty: 'Escreva a resposta.',
+      answered: 'Você respondeu às {time}. A IA mandou para {name}.',
     },
     closure: {
       byAgent: {

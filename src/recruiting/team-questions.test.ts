@@ -78,6 +78,7 @@ describe.skipIf(!testDatabaseUrl)('a question the agent leaves for the people te
     expect(await nowOf()).toEqual({
       kind: 'waiting_on_you',
       summary: '1 pergunta de candidato espera resposta',
+      applicationId: camila,
     })
     await h.recruiting.conversation.receiveMessage(camila, { channel: 'whatsapp', body: 'Oi, e aí?' })
     expect(conversationPrompts().at(-1)).toContain('- Quantas viagens por mês a vaga tem?')
@@ -104,10 +105,7 @@ describe.skipIf(!testDatabaseUrl)('a question the agent leaves for the people te
       'Uma viagem por mês, paga pela empresa.',
     )
     expect((await h.call(people.peopleTeam, 'POST', path, { answer: 'De novo.' })).status).toBe(409)
-    expect(await nowOf()).not.toEqual({
-      kind: 'waiting_on_you',
-      summary: '1 pergunta de candidato espera resposta',
-    })
+    expect((await nowOf())?.summary).not.toBe('1 pergunta de candidato espera resposta')
     expect(
       (
         await h.call(

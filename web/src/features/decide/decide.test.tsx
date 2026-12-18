@@ -106,6 +106,17 @@ describe('decisions', () => {
     const view = present(decisions[0] as Decision)
     expect(view.to).toBe(`/openings/${row.id}`)
     expect(view.detail).toBe('Aprovar a vaga')
+    const question = {
+      ...row,
+      now: {
+        kind: 'waiting_on_you' as const,
+        summary: '1 pergunta de candidato espera resposta',
+        applicationId: '00000000-0000-4000-8000-000000000009',
+      },
+    }
+    const asked = present(openingDecisions([question])[0] as Decision)
+    expect(asked.to).toBe(`/openings/${row.id}/applications/00000000-0000-4000-8000-000000000009`)
+    expect(asked.action).toBe('Responder na candidatura')
   })
 
   it('asks for the admission step the person can act on', () => {

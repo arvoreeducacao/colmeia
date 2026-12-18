@@ -382,8 +382,8 @@ export class RecruitingViews {
     counts: StageCount[],
     pendingFeedback: number,
     prospectsWaiting = 0,
-    teamQuestions = 0,
-  ): { kind: 'waiting_on_you' | 'agent'; summary: string } | null {
+    teamQuestions?: { count: number; applicationId: string },
+  ): { kind: 'waiting_on_you' | 'agent'; summary: string; applicationId?: string } | null {
     if (opening.status === 'intake') {
       const open = opening.intake.questions.length - opening.intake.answers.length
       if (!this.canAnswerIntake(viewer, opening) || open <= 0) return null
@@ -401,14 +401,15 @@ export class RecruitingViews {
       return { kind: 'agent', summary: 'a IA está refazendo o rascunho' }
     }
     if (opening.status !== 'open') return null
-    if (isPeopleTeam(viewer) && teamQuestions > 0) {
+    if (isPeopleTeam(viewer) && teamQuestions && teamQuestions.count > 0) {
       return {
         kind: 'waiting_on_you',
         summary: plural(
-          teamQuestions,
+          teamQuestions.count,
           '1 pergunta de candidato espera resposta',
-          `${teamQuestions} perguntas de candidatos esperam resposta`,
+          `${teamQuestions.count} perguntas de candidatos esperam resposta`,
         ),
+        applicationId: teamQuestions.applicationId,
       }
     }
     if (isPeopleTeam(viewer) && pendingFeedback > 0) {
@@ -468,7 +469,7 @@ export class RecruitingViews {
       this.prospects?.counts(selected.map((opening) => opening.id)) ?? new Map(),
       isPeopleTeam(viewer)
         ? this.store.openTeamQuestionCounts(selected.map((opening) => opening.id))
-        : Promise.resolve(new Map<string, number>()),
+        : Promise.resolve(new Map<string, { count: number; applicationId: string }>()),
     ])
     const tally = { open: 0, draft: 0, closed: 0 }
     for (const opening of all) tally[viewStatusOf(opening.status)]++
@@ -504,7 +505,7 @@ export class RecruitingViews {
             stageCounts,
             pending.get(opening.id) ?? 0,
             prospectCounts.get(opening.id)?.found ?? 0,
-            questions.get(opening.id) ?? 0,
+            questions.get(opening.id),
           ),
         }
       }),

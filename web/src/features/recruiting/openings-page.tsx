@@ -1,4 +1,4 @@
-import { Briefcase, Hand, Plus, WarningCircle } from '@phosphor-icons/react'
+import { Briefcase, Plus, WarningCircle } from '@phosphor-icons/react'
 import { useCallback, useEffect, useId, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { interpolate, plural } from '../../i18n/format.js'
@@ -14,6 +14,7 @@ import { matches } from '../../ui/listbox.js'
 import { BusyBar } from '../../ui/resource-view.js'
 import { SearchField, SearchFieldBone } from '../../ui/search-field.js'
 import { Select } from '../../ui/select.js'
+import { StatusDot } from '../../ui/status-dot.js'
 import type { OpeningRow, OpeningStatus, OpeningsList } from './api/schemas.js'
 import { openingStatuses } from './api/schemas.js'
 import { daysLate, formatDueDate, formatNumber, funnelHeights } from './format.js'
@@ -103,11 +104,7 @@ function Now({ row }: { row: OpeningRow }) {
   const waiting = row.now.kind === 'waiting_on_you'
   return (
     <p className={waiting ? 'rc-now you' : 'rc-now'}>
-      {waiting ? (
-        <Hand className="rc-now-icon" weight="fill" aria-hidden="true" />
-      ) : (
-        <AiMark state="working" className="rc-now-icon" />
-      )}
+      {waiting ? <StatusDot status="warn" /> : <AiMark state="working" className="rc-now-icon" />}
       <span>
         <span className="e-visually-hidden">{waiting ? text.waitingOnYou : text.agentWorking}: </span>
         {waiting ? row.now.summary : <span className="e-ai-shimmer">{row.now.summary}</span>}
