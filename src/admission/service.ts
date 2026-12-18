@@ -69,9 +69,15 @@ import { dayLabel, localClock, zonedTime } from './time.js'
 
 export type AccessItem = { systemId: string; name: string }
 
+export type PendingAccess = AccessItem & {
+  state?: 'open' | 'running' | 'done' | 'error'
+  error?: string | null
+}
+
 export type AccessState = {
-  personAccess(personId: string): Promise<{ pending: AccessItem[]; granted: AccessItem[] }>
+  personAccess(personId: string): Promise<{ pending: PendingAccess[]; granted: AccessItem[] }>
   openTasks?(personId: string): Promise<void>
+  openTasksFor?(personId: string): Promise<{ action: 'grant' | 'revoke' }[]>
 }
 
 const isGoogle = (item: AccessItem) => /google/i.test(`${item.systemId} ${item.name}`)
@@ -1294,29 +1300,46 @@ export class AdmissionService {
     }
     const access = this.deps.access as AccessState
     await access.openTasks?.(person.id)
-    const state = await access.personAccess(person.id)
+    const [state, tasks] = await Promise.all([
+      access.personAccess(person.id),
+      access.openTasksFor?.(person.id),
+    ])
+    const grantsOpen = tasks ? tasks.some((task) => task.action === 'grant') : state.pending.length > 0
+    const pending = grantsOpen ? [...state.pending].sort(googleFirst) : []
+    const granted = [...state.granted].sort(googleFirst)
     const systems = [
-      ...state.pending.map((item) => ({ ...item, status: 'pending' as const })),
-      ...state.granted.map((item) => ({ ...item, status: 'done' as const })),
+      ...pending.map((item) => ({
+        systemId: item.systemId,
+        name: item.name,
+        status: 'pending' as const,
+        state: item.state ?? 'open',
+        error: item.error ?? null,
+      })),
+      ...granted.map((item) => ({ systemId: item.systemId, name: item.name, status: 'done' as const })),
     ].sort(googleFirst)
     const output = { workEmail: person.workEmail, systems }
     const email = `E-mail de trabalho: ${person.workEmail}.`
-    if (state.pending.length === 0) {
+    const ready = granted.length ? `Prontas: ${listPt(granted.map((item) => item.name))}.` : null
+    if (!grantsOpen) {
       return {
         status: 'done',
-        note: state.granted.length
-          ? `${email} Prontas: ${listPt([...state.granted].sort(googleFirst).map((item) => item.name))}.`
-          : `${email} O pacote do cargo não pede contas.`,
+        note: ready ? `${email} ${ready}` : `${email} O pacote do cargo não pede contas.`,
         output,
       }
     }
+    const names = (items: readonly PendingAccess[]) => listPt(items.map((item) => item.name))
+    const waiting = pending.filter((item) => !item.state || item.state === 'open' || item.state === 'done')
+    const running = pending.filter((item) => item.state === 'running')
+    const failed = pending.filter((item) => item.state === 'error')
     return wait(
       [
         email,
-        `Esperando Gente aprovar em Acessos: ${listPt([...state.pending].sort(googleFirst).map((item) => item.name))}.`,
-        state.granted.length
-          ? `Prontas: ${listPt([...state.granted].sort(googleFirst).map((item) => item.name))}.`
+        failed.length
+          ? `Com erro: ${failed.map((item) => `${item.name} (${item.error ?? 'falhou sem motivo'})`).join('; ')}.`
           : null,
+        running.length ? `Criando agora: ${names(running)}.` : null,
+        waiting.length ? `Esperando Gente aprovar em Acessos: ${names(waiting)}.` : null,
+        ready,
       ]
         .filter(Boolean)
         .join(' '),
