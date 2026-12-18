@@ -226,6 +226,7 @@ const admission = config.sessionSecret
           const person = await core.getPerson(personId)
           if (person) await access.service.reconcile(person)
         },
+        openTasksFor: (personId) => access.openTasksFor(personId),
       },
       documentsTemplate: process.env.ADMISSION_WHATSAPP_TEMPLATE || null,
       timeZone: process.env.TIME_ZONE || undefined,

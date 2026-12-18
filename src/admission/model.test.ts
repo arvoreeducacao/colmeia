@@ -34,6 +34,24 @@ describe('admission record proposal', () => {
     expect(workEmailFor('Bia', 'example.com', new Set(['bia@example.com']))).toBe('bia2@example.com')
   })
 
+  it('starts the work e-mail with the social name and keeps the surnames of the legal name', () => {
+    expect(workEmailFor('Gabriel da Silva Araújo', 'example.com', new Set(), 'Gabi')).toBe(
+      'gabi.araujo@example.com',
+    )
+    expect(
+      workEmailFor('Gabriel da Silva Araújo', 'example.com', new Set(['gabi.araujo@example.com']), 'Gabi'),
+    ).toBe('gabi.s.araujo@example.com')
+    expect(
+      workEmailFor(
+        'Gabriel da Silva Araújo',
+        'example.com',
+        new Set(['gabi.araujo@example.com', 'gabi.s.araujo@example.com']),
+        'Gabi',
+      ),
+    ).toBe('gabi.silva@example.com')
+    expect(workEmailFor('Gabriel Araújo', 'example.com', new Set(), null)).toBe('gabriel.araujo@example.com')
+  })
+
   it('matches the position only when one title fits', () => {
     const positions = [
       position('00000000-0000-4000-8000-0000000000a1', 'Analista de Dados'),

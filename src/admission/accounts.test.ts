@@ -3,7 +3,7 @@ import type { CoreStore } from '../core/store.js'
 import type { Person } from '../core/types.js'
 import type { ActionContext, FlowEngine } from '../flows/engine.js'
 import type { FlowRequest, FlowStep } from '../flows/model.js'
-import { type AccessItem, AdmissionService } from './service.js'
+import { type AccessItem, AdmissionService, type PendingAccess } from './service.js'
 
 const person: Person = {
   id: 'p1',
@@ -20,14 +20,22 @@ const person: Person = {
 
 function setup(options: {
   contract: FlowStep['status'] | null
-  pending: AccessItem[]
+  manualContract?: boolean
+  pending: PendingAccess[]
   granted: AccessItem[]
+  tasks?: { action: 'grant' | 'revoke' }[]
   positionId?: string | null
   personId?: string | null
 }) {
   const opened: string[] = []
   const steps = options.contract
-    ? [{ key: 'contract', status: options.contract, definition: { action: 'send_contract' } }]
+    ? [
+        {
+          key: 'contract',
+          status: options.contract,
+          definition: { action: options.manualContract ? null : 'send_contract' },
+        },
+      ]
     : []
   const service = new AdmissionService({
     engine: { stepsOf: async () => steps } as unknown as FlowEngine,
@@ -39,9 +47,10 @@ function setup(options: {
     } as unknown as CoreStore,
     access: {
       personAccess: async () => ({ pending: options.pending, granted: options.granted }),
-      openTasks: async (personId) => {
+      openTasks: async (personId: string) => {
         opened.push(personId)
       },
+      ...(options.tasks ? { openTasksFor: async () => options.tasks } : {}),
     },
   } as unknown as ConstructorParameters<typeof AdmissionService>[0])
   const action = service.agent().actions.find((item) => item.key === 'request_accounts')
@@ -70,6 +79,11 @@ describe('the accounts step of an admission', () => {
       note: 'Abre quando o contrato for assinado.',
     })
     expect(unsigned.opened).toEqual([])
+    const unsignedByHand = setup({ contract: 'waiting', manualContract: true, pending: [], granted: [] })
+    expect(await unsignedByHand.run()).toMatchObject({
+      status: 'waiting',
+      note: 'Abre quando o contrato for assinado.',
+    })
   })
 
   it('asks for the role when the record has none', async () => {
@@ -92,6 +106,38 @@ describe('the accounts step of an admission', () => {
           { systemId: 'slack', status: 'pending' },
         ],
       },
+    })
+  })
+
+  it('shows what each system is doing and the error ready to read', async () => {
+    const { run } = setup({
+      contract: 'done',
+      pending: [
+        { ...google, state: 'error', error: 'O Google recusou o e-mail.' },
+        { ...slack, state: 'open' },
+        { systemId: 'reading', name: 'Plataforma da Árvore', state: 'running' },
+      ],
+      granted: [],
+      tasks: [{ action: 'grant' }, { action: 'grant' }, { action: 'grant' }],
+    })
+    expect(await run()).toMatchObject({
+      status: 'waiting',
+      note: 'E-mail de trabalho: bianca.prado@example.com. Com erro: Google Workspace (O Google recusou o e-mail.). Criando agora: Plataforma da Árvore. Esperando Gente aprovar em Acessos: Slack.',
+      output: {
+        systems: [
+          { systemId: 'google', state: 'error', error: 'O Google recusou o e-mail.' },
+          { systemId: 'reading', state: 'running' },
+          { systemId: 'slack', state: 'open' },
+        ],
+      },
+    })
+  })
+
+  it('closes when no grant task is open, even with a revoke task left', async () => {
+    const { run } = setup({ contract: 'done', pending: [], granted: [github], tasks: [{ action: 'revoke' }] })
+    expect(await run()).toMatchObject({
+      status: 'done',
+      note: 'E-mail de trabalho: bianca.prado@example.com. Prontas: GitHub.',
     })
   })
 

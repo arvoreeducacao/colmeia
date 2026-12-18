@@ -4,7 +4,7 @@ import { type AgentActionLog, runAgentStep } from '../agents/actions.js'
 import type { ModelGateway } from '../agents/gateway.js'
 import { FieldReadDenied, familyField } from '../core/fields.js'
 import type { CoreStore } from '../core/store.js'
-import type { Viewer } from '../core/types.js'
+import type { Person, Viewer } from '../core/types.js'
 import {
   type ActionContext,
   type ActionResult,
@@ -61,6 +61,7 @@ import {
   recordNote,
   recordPrompt,
   recordSystem,
+  workEmailFor,
 } from './record.js'
 import { type ContractKind, type Signatree, SignatreeError } from './signatree.js'
 import { admissionStarters } from './starters.js'
@@ -68,9 +69,15 @@ import { dayLabel, localClock, zonedTime } from './time.js'
 
 export type AccessItem = { systemId: string; name: string }
 
+export type PendingAccess = AccessItem & {
+  state?: 'open' | 'running' | 'done' | 'error'
+  error?: string | null
+}
+
 export type AccessState = {
-  personAccess(personId: string): Promise<{ pending: AccessItem[]; granted: AccessItem[] }>
+  personAccess(personId: string): Promise<{ pending: PendingAccess[]; granted: AccessItem[] }>
   openTasks?(personId: string): Promise<void>
+  openTasksFor?(personId: string): Promise<{ action: 'grant' | 'revoke' }[]>
 }
 
 const isGoogle = (item: AccessItem) => /google/i.test(`${item.systemId} ${item.name}`)
@@ -528,6 +535,7 @@ export class AdmissionService {
             effort: 'low',
           },
         })
+        const before = record
         record = applyFix(
           record,
           fix,
@@ -538,6 +546,13 @@ export class AdmissionService {
           },
           emailDomain,
         )
+        if (!fix.workEmailLocalPart && emailDomain && record.preferredName !== before.preferredName) {
+          const taken = new Set(people.map((person) => person.workEmail.toLowerCase()))
+          record = {
+            ...record,
+            workEmail: workEmailFor(record.name, emailDomain, taken, record.preferredName),
+          }
+        }
       } catch {
         fixFailed = true
       }
@@ -959,12 +974,36 @@ export class AdmissionService {
         ...output.record,
         ...patch,
         workEmail:
-          patch.workEmail === undefined ? output.record.workEmail : (patch.workEmail?.toLowerCase() ?? null),
+          patch.workEmail === undefined
+            ? this.followSocialName(output.record, patch.preferredName, people)
+            : (patch.workEmail?.toLowerCase() ?? null),
       }
       const missing = missingOf(record)
       return { output: { ...output, record, missing }, note: recordNote(missing) }
     })
     return this.record(viewer, requestId)
+  }
+
+  private followSocialName(
+    record: AdmissionRecord,
+    preferredName: string | null | undefined,
+    people: readonly Person[],
+  ): string | null {
+    const domain = this.deps.emailDomain
+    if (
+      preferredName === undefined ||
+      preferredName === record.preferredName ||
+      !domain ||
+      !record.workEmail
+    ) {
+      return record.workEmail
+    }
+    const taken = new Set(
+      people.map((person) => person.workEmail.toLowerCase()).filter((email) => email !== record.workEmail),
+    )
+    if (workEmailFor(record.name, domain, taken, record.preferredName) !== record.workEmail)
+      return record.workEmail
+    return workEmailFor(record.name, domain, taken, preferredName)
   }
 
   async fillGap(viewer: Viewer, requestId: string, body: unknown) {
@@ -1314,7 +1353,8 @@ export class AdmissionService {
       wakeAt: new Date(ctx.now.getTime() + HOUR),
     })
     if (!ctx.request.personId) return wait('Abre quando Gente aprovar o cadastro.')
-    const contract = byAction(await this.deps.engine.stepsOf(ctx.request.id), 'send_contract')
+    const steps = await this.deps.engine.stepsOf(ctx.request.id)
+    const contract = byAction(steps, 'send_contract') ?? steps.find((step) => step.key === 'contract')
     if (contract && !['done', 'skipped'].includes(contract.status)) {
       return wait('Abre quando o contrato for assinado.')
     }
@@ -1326,29 +1366,46 @@ export class AdmissionService {
     }
     const access = this.deps.access as AccessState
     await access.openTasks?.(person.id)
-    const state = await access.personAccess(person.id)
+    const [state, tasks] = await Promise.all([
+      access.personAccess(person.id),
+      access.openTasksFor?.(person.id),
+    ])
+    const grantsOpen = tasks ? tasks.some((task) => task.action === 'grant') : state.pending.length > 0
+    const pending = grantsOpen ? [...state.pending].sort(googleFirst) : []
+    const granted = [...state.granted].sort(googleFirst)
     const systems = [
-      ...state.pending.map((item) => ({ ...item, status: 'pending' as const })),
-      ...state.granted.map((item) => ({ ...item, status: 'done' as const })),
+      ...pending.map((item) => ({
+        systemId: item.systemId,
+        name: item.name,
+        status: 'pending' as const,
+        state: item.state ?? 'open',
+        error: item.error ?? null,
+      })),
+      ...granted.map((item) => ({ systemId: item.systemId, name: item.name, status: 'done' as const })),
     ].sort(googleFirst)
     const output = { workEmail: person.workEmail, systems }
     const email = `E-mail de trabalho: ${person.workEmail}.`
-    if (state.pending.length === 0) {
+    const ready = granted.length ? `Prontas: ${listPt(granted.map((item) => item.name))}.` : null
+    if (!grantsOpen) {
       return {
         status: 'done',
-        note: state.granted.length
-          ? `${email} Prontas: ${listPt([...state.granted].sort(googleFirst).map((item) => item.name))}.`
-          : `${email} O pacote do cargo não pede contas.`,
+        note: ready ? `${email} ${ready}` : `${email} O pacote do cargo não pede contas.`,
         output,
       }
     }
+    const names = (items: readonly PendingAccess[]) => listPt(items.map((item) => item.name))
+    const waiting = pending.filter((item) => !item.state || item.state === 'open' || item.state === 'done')
+    const running = pending.filter((item) => item.state === 'running')
+    const failed = pending.filter((item) => item.state === 'error')
     return wait(
       [
         email,
-        `Esperando Gente aprovar em Acessos: ${listPt([...state.pending].sort(googleFirst).map((item) => item.name))}.`,
-        state.granted.length
-          ? `Prontas: ${listPt([...state.granted].sort(googleFirst).map((item) => item.name))}.`
+        failed.length
+          ? `Com erro: ${failed.map((item) => `${item.name} (${item.error ?? 'falhou sem motivo'})`).join('; ')}.`
           : null,
+        running.length ? `Criando agora: ${names(running)}.` : null,
+        waiting.length ? `Esperando Gente aprovar em Acessos: ${names(waiting)}.` : null,
+        ready,
       ]
         .filter(Boolean)
         .join(' '),
