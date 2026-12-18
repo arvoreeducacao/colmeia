@@ -9,7 +9,15 @@ export const leaveReasonField = 'leave_reason'
 
 const batchSize = 500
 
-type PunchRow = { id: string; person_id: string; source: string; external_id: string; sealed_at: Buffer }
+type PunchRow = {
+  id: string
+  person_id: string
+  source: string
+  external_id: string
+  sealed_at: Buffer
+  channel: Punch['channel']
+  record_number: string | null
+}
 
 type LeaveRow = {
   id: string
@@ -20,7 +28,7 @@ type LeaveRow = {
   external_id: string
 }
 
-const punchRef = (personId: string, punchId: string): SealedRef => ({
+export const punchRef = (personId: string, punchId: string): SealedRef => ({
   subject: { kind: 'person', id: personId },
   field: punchField,
   tier: 'personal',
@@ -34,7 +42,7 @@ const leaveReasonRef = (leave: Leave): SealedRef => ({
   scope: leave.id,
 })
 
-const monthOfInstant = (instant: string) => new Date(instant).toISOString().slice(0, 7)
+export const monthOfInstant = (instant: string) => new Date(instant).toISOString().slice(0, 7)
 
 export function monthsBetween(fromInstant: string, toInstant: string): string[] {
   const from = new Date(fromInstant)
@@ -103,7 +111,7 @@ export function createPostgresTimeClockRepository(pool: Pool, vault: FieldVault)
       const months = monthsBetween(fromInstant, toInstant)
       if (months.length === 0) return []
       const { rows } = await pool.query<PunchRow>(
-        `SELECT id, person_id, source, external_id, sealed_at FROM time_punches
+        `SELECT id, person_id, source, external_id, sealed_at, channel, record_number FROM time_punches
          WHERE person_id = $1 AND month = ANY($2::text[])`,
         [personId, months],
       )
@@ -125,6 +133,8 @@ export function createPostgresTimeClockRepository(pool: Pool, vault: FieldVault)
           at,
           source: row.source,
           externalId: row.external_id,
+          recordNumber: row.record_number === null ? null : Number(row.record_number),
+          channel: row.channel,
         })
       })
       return punches.sort((a, b) => Date.parse(a.at) - Date.parse(b.at))

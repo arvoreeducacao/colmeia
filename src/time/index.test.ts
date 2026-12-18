@@ -17,7 +17,7 @@ describe('time module', () => {
     })
     expect(module.startSync()).toBeUndefined()
     expect(logs).toEqual([
-      'time clock import disabled: PONTOTEL_USERNAME and PONTOTEL_PASSWORD are not set',
+      'time clock import disabled: TIME_CLOCK_SOURCE is not pontotel',
       'vacation import disabled: VACATION_SHEET_ID and VACATION_IMPORT_FILE are not set',
     ])
   })
@@ -43,7 +43,11 @@ describe('time module', () => {
     })
     const logs: string[] = []
     const module = createTimeModule({
-      config: loadTimeConfig({ PONTOTEL_USERNAME: 'reader', PONTOTEL_PASSWORD: 'secret' }),
+      config: loadTimeConfig({
+        TIME_CLOCK_SOURCE: 'pontotel',
+        PONTOTEL_USERNAME: 'reader',
+        PONTOTEL_PASSWORD: 'secret',
+      }),
       people: directory,
       timeline: memoryTimeline(),
       fetch: fake.fetch,
@@ -67,6 +71,7 @@ describe('time module', () => {
     const logs: string[] = []
     const module = createTimeModule({
       config: loadTimeConfig({
+        TIME_CLOCK_SOURCE: 'pontotel',
         PONTOTEL_USERNAME: 'reader',
         PONTOTEL_PASSWORD: 'secret',
         TIME_CLOCK_IMPORT_WRITE: 'true',

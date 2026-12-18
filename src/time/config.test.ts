@@ -11,6 +11,7 @@ describe('time configuration', () => {
 
   it('reads credentials, the default base URL and company days off', () => {
     const config = loadTimeConfig({
+      TIME_CLOCK_SOURCE: 'pontotel',
       PONTOTEL_USERNAME: 'reader',
       PONTOTEL_PASSWORD: 'secret',
       TIME_EXTRA_DAYS_OFF: '2026-12-24, 2026-12-31',
@@ -27,13 +28,23 @@ describe('time configuration', () => {
   })
 
   it('keeps the time clock import a dry run unless the flag is exactly true', () => {
-    const credentials = { PONTOTEL_USERNAME: 'reader', PONTOTEL_PASSWORD: 'secret' }
+    const credentials = {
+      TIME_CLOCK_SOURCE: 'pontotel',
+      PONTOTEL_USERNAME: 'reader',
+      PONTOTEL_PASSWORD: 'secret',
+    }
     const write = (flag?: string) =>
       loadTimeConfig({ ...credentials, TIME_CLOCK_IMPORT_WRITE: flag }).pontotel?.write
     expect(write()).toBe(false)
     expect(write('1')).toBe(false)
     expect(write('TRUE')).toBe(false)
     expect(write('true')).toBe(true)
+  })
+
+  it('keeps the provider off unless it is the chosen source', () => {
+    const credentials = { PONTOTEL_USERNAME: 'reader', PONTOTEL_PASSWORD: 'secret' }
+    expect(loadTimeConfig(credentials).pontotel).toBeUndefined()
+    expect(loadTimeConfig({ ...credentials, TIME_CLOCK_SOURCE: 'colmeia' }).pontotel).toBeUndefined()
   })
 
   it('rejects a malformed day off', () => {
