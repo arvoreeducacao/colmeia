@@ -11,21 +11,16 @@
     <script>
       addEventListener(
         'error',
-        function (event) {
+        (event) => {
           var target = event.target
           var tag = target && target.tagName
           var src =
             tag === 'SCRIPT' ? target.src : tag === 'LINK' && target.rel === 'stylesheet' ? target.href : ''
           if (!src || src.indexOf('/assets/') < 0) return
+          var root = document.getElementById('root')
+          if (root && root.childElementCount > 0) return
           var notice = document.getElementById('boot-stale')
           if (notice) notice.hidden = false
-          var key = 'colmeia-asset-reload'
-          var last = Number(sessionStorage.getItem(key) || 0)
-          if (Date.now() - last < 30000) return
-          sessionStorage.setItem(key, String(Date.now()))
-          setTimeout(function () {
-            location.reload()
-          }, 2000)
         },
         true,
       )
@@ -40,7 +35,7 @@
       style="max-width: 420px; margin: 20vh auto; padding: 0 24px; font: 15px/1.5 system-ui, sans-serif; color: #1c1d22"
     >
       <p>Saiu uma versão nova da Colmeia. Recarregue a página para continuar.</p>
-      <button type="button" onclick="location.reload()">Recarregar</button>
+      <button type="button" onclick="sessionStorage.setItem('colmeia-reload-reason', 'chunk_recovery'); location.reload()">Recarregar</button>
     </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

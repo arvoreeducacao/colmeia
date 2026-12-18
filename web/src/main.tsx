@@ -12,8 +12,9 @@ import './sign-in/sign-in.css'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { App } from './app/app.js'
-import { watchAssetFailures } from './app/build.js'
+import { loadedBuild, watchAssetFailures } from './app/build.js'
 import { features } from './app/features.js'
+import { recordThisReload } from './app/reload-record.js'
 import { createSessionLoader } from './session/session.js'
 
 const loadSession = createSessionLoader({
@@ -23,6 +24,7 @@ const loadSession = createSessionLoader({
 })
 
 watchAssetFailures()
+if (!import.meta.env.DEV) recordThisReload(loadedBuild())
 
 const root = document.getElementById('root')
 if (root) {

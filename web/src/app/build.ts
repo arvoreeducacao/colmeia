@@ -7,7 +7,7 @@ export function buildOf(scriptSrc: string | null | undefined): string | null {
   return found?.[1] ?? null
 }
 
-function loadedBuild(): string | null {
+export function loadedBuild(): string | null {
   if (typeof document === 'undefined') return null
   const script = document.querySelector<HTMLScriptElement>('script[type="module"][src*="/assets/index-"]')
   return buildOf(script?.src)

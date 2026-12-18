@@ -9,6 +9,7 @@ import { type AuthEnv, requireViewer } from '../auth/middleware.js'
 import { authRoutes } from '../auth/routes.js'
 import type { SessionStore } from '../auth/sessions.js'
 import type { PagesModule } from '../careers/pages/index.js'
+import { createClientEventsApi } from '../client-events/api.js'
 import type { Config } from '../config.js'
 import type { ConversationsModule } from '../conversations/index.js'
 import type { CoreStore } from '../core/store.js'
@@ -137,6 +138,7 @@ function apiRoutes({
   if (feedback) api.route('/feedback', feedback.routes)
   if (agentWork) api.route('/agents/work', agentWork)
   if (slackConnections) api.route('/slack', slackConnections.api)
+  api.route('/client-events', createClientEventsApi())
   return api
 }
 
