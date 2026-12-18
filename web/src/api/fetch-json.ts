@@ -1,4 +1,5 @@
 import type { z } from 'zod'
+import { BUILD_HEADER, noteServerBuild } from '../app/build.js'
 
 export class ApiError extends Error {
   constructor(
@@ -20,6 +21,7 @@ export async function fetchJson<Schema extends z.ZodType>(
     credentials: 'same-origin',
     headers: { accept: 'application/json', ...init.headers },
   })
+  noteServerBuild(response.headers?.get?.(BUILD_HEADER) ?? null)
   if (!response.ok) throw new ApiError(response.status, path)
   return schema.parse(await response.json())
 }

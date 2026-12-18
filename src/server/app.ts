@@ -133,9 +133,20 @@ function apiRoutes({
   return api
 }
 
+export function webBuildOf(indexHtml: string): string | null {
+  return indexHtml.match(/\/assets\/index-([\w-]+)\.js/)?.[1] ?? null
+}
+
 export function createApp(deps?: AppDeps): Hono {
   const app = new Hono()
   app.get('/healthz', (c) => c.text('ok'))
+  const webIndex = join(process.cwd(), 'dist/web', 'index.html')
+  const build = existsSync(webIndex) ? webBuildOf(readFileSync(webIndex, 'utf8')) : null
+  if (build)
+    app.use('/api/*', async (c, next) => {
+      await next()
+      c.header('x-colmeia-build', build)
+    })
   if (deps) {
     app.route('/', authRoutes(deps))
     if (deps.recruiting) {
