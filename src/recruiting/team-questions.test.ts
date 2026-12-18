@@ -72,7 +72,8 @@ describe.skipIf(!testDatabaseUrl)('a question the agent leaves for the people te
             question.includes('viagens')
               ? {
                   answer: 'A empresa paga as viagens a trabalho.',
-                  sources: ['Política de viagens · Reembolso'],
+                  gap: 'A política não fala de quantas viagens por mês.',
+                  sources: [{ policyId: 'policy-1', title: 'Política de viagens', section: 'Reembolso' }],
                 }
               : null,
         },
@@ -103,7 +104,8 @@ describe.skipIf(!testDatabaseUrl)('a question the agent leaves for the people te
         answer: null,
         draft: {
           answer: 'A empresa paga as viagens a trabalho.',
-          sources: ['Política de viagens · Reembolso'],
+          gap: 'A política não fala de quantas viagens por mês.',
+          sources: [{ policyId: 'policy-1', title: 'Política de viagens', section: 'Reembolso' }],
         },
       },
     ])

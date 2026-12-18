@@ -29,6 +29,7 @@ import { EmptyState } from '../../ui/empty-state.js'
 import { FilterTabs } from '../../ui/filter-tabs.js'
 import { Textarea } from '../../ui/input.js'
 import { type Status, StatusDot } from '../../ui/status-dot.js'
+import { sectionPath } from '../policies/view.js'
 import { interviewRecordingPath, type RecruitingClient } from './api/client.js'
 import type { Application, ConversationHold, Interview, LiveAttempt, TranscriptLine } from './api/schemas.js'
 import { codingAttemptsPath } from './coding.js'
@@ -347,6 +348,7 @@ function TeamQuestionItem({
   const field = (
     <Textarea
       id={inputId}
+      className={draft ? 'e-ai-wash' : undefined}
       value={value}
       rows={2}
       maxLength={1000}
@@ -366,11 +368,28 @@ function TeamQuestionItem({
           {question.question}
         </label>
         {draft ? (
-          <div className="rc-team-question-draft">
+          <div
+            className={
+              approving ? 'rc-team-question-draft e-ai-draft' : 'rc-team-question-draft e-ai-draft is-owned'
+            }
+          >
             <p className="rc-team-question-source">
               <AgentMark />
-              {interpolate(text.teamQuestions.draftFrom, { sources: draft.sources.join('; ') })}
+              <span>{text.teamQuestions.draftFrom}</span>
+              {draft.sources.map((source, index) => (
+                <span key={`${source.policyId}:${source.section}`}>
+                  {index > 0 ? '; ' : null}
+                  <Link to={sectionPath(source.policyId, source.section)}>
+                    {source.title} · {source.section}
+                  </Link>
+                </span>
+              ))}
             </p>
+            {draft.gap ? (
+              <p className="rc-team-question-gap">
+                {interpolate(text.teamQuestions.draftGap, { gap: draft.gap })}
+              </p>
+            ) : null}
             {field}
           </div>
         ) : (

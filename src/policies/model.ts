@@ -305,6 +305,13 @@ export const modelAnswerSchema = z.object({
 })
 export type ModelAnswer = z.infer<typeof modelAnswerSchema>
 
+export const modelCandidateDraftSchema = z.object({
+  coverage: z.enum(['full', 'partial', 'none']),
+  answer: z.string(),
+  gap: z.string(),
+  citations: z.array(z.object({ policy: z.string(), section: z.string() })),
+})
+
 export const modelSectionSchema = z.object({
   policy: z.string(),
   newPolicyTitle: z.string(),
@@ -325,7 +332,10 @@ export function policyContext(policies: readonly ReadablePolicy[]): string {
     .join('\n\n')
 }
 
-export function resolveCitations(answer: ModelAnswer, policies: readonly ReadablePolicy[]): Citation[] {
+export function resolveCitations(
+  answer: Pick<ModelAnswer, 'citations'>,
+  policies: readonly ReadablePolicy[],
+): Citation[] {
   const seen = new Set<string>()
   return answer.citations.flatMap((citation): Citation[] => {
     const policy = policies.find((item) => item.slug === citation.policy)

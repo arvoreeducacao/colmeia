@@ -8,7 +8,7 @@ import { BoardView, initialItems, pendingItems, primaryItem } from './board-page
 import { PolicyEditor } from './editor-page.js'
 import { exampleBoard, examplePolicy, exampleReadable } from './example.js'
 import { MinePoliciesView } from './mine-page.js'
-import { joinBody, noticeDoneLine, splitBody, suggestionTitle } from './view.js'
+import { anchorOf, joinBody, noticeDoneLine, sectionPath, splitBody, suggestionTitle } from './view.js'
 
 const render = (node: React.ReactNode) => renderToStaticMarkup(<MemoryRouter>{node}</MemoryRouter>)
 
@@ -110,6 +110,17 @@ describe('policies screens', () => {
     expect(html).toContain('Perguntar')
     expect(html).toContain('Como trabalhamos')
     expect(html).not.toContain('Guia de lideranças')
+  })
+
+  it('opens the policy a link points to, with the cited section', () => {
+    const [first] = exampleReadable()
+    if (!first) throw new Error('no readable policy in the example')
+    expect(sectionPath(first.id, 'Férias e ausências')).toBe(
+      `/me/policies?policy=${first.id}&section=F%C3%A9rias%20e%20aus%C3%AAncias`,
+    )
+    const html = render(<MinePoliciesView policies={[first]} focus={first.id} section="Qualquer" />)
+    expect(html).toContain('<details class="e-card po-policy" open="">')
+    expect(anchorOf(first.id, 'Férias e ausências')).toBe(`policy-${first.id}-ferias-e-ausencias`)
   })
 
   it('hides the ask box while nothing is published', () => {

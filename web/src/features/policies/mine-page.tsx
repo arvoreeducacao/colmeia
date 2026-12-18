@@ -1,5 +1,5 @@
 import { Scroll } from '@phosphor-icons/react'
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { sectionsOf } from '../../../../src/policies/model.js'
 import { useResource } from '../../api/use-resource.js'
@@ -147,11 +147,16 @@ function PolicyText({ policy, open }: { policy: ReadablePolicy; open: boolean })
 export function MinePoliciesView({
   policies,
   focus,
+  section = null,
 }: {
   policies: readonly ReadablePolicy[]
   focus: string | null
+  section?: string | null
 }) {
   const [cited, setCited] = useState<Set<string>>(() => new Set(focus ? [focus] : []))
+  useEffect(() => {
+    if (focus && section) showSection(anchorOf(focus, section))
+  }, [focus, section])
   if (policies.length === 0) return <EmptyState icon={Scroll} look="card" title={t.mine.noPolicies} />
   return (
     <>
@@ -188,7 +193,13 @@ export function MyPoliciesPage() {
       />
       <div className="e-body po-body">
         <ResourceView resource={resource} loading={t.mine.loading} shape="list" error={t.board.failure}>
-          {(policies) => <MinePoliciesView policies={policies} focus={params.get('policy')} />}
+          {(policies) => (
+            <MinePoliciesView
+              policies={policies}
+              focus={params.get('policy')}
+              section={params.get('section')}
+            />
+          )}
         </ResourceView>
       </div>
     </>

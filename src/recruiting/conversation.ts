@@ -36,7 +36,11 @@ const conversationOutputSchema = z.object({
   teamQuestion: z.string().trim().min(1).max(400).nullable(),
 })
 
-const draftSchema = z.object({ answer: z.string().min(1), sources: z.array(z.string()) })
+const draftSchema = z.object({
+  answer: z.string().min(1),
+  gap: z.string().min(1).nullable().catch(null),
+  sources: z.array(z.object({ policyId: z.string(), title: z.string(), section: z.string() })).min(1),
+})
 
 const draftOf = (value: unknown): PolicyDraft | null => {
   const parsed = draftSchema.safeParse(value)

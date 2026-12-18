@@ -43,7 +43,8 @@ export type RecruitingDeps = {
   policies?: PolicyLookup | null
 }
 
-export type PolicyDraft = { answer: string; sources: string[] }
+export type PolicySource = { policyId: string; title: string; section: string }
+export type PolicyDraft = { answer: string; gap: string | null; sources: PolicySource[] }
 export type PolicyLookup = { draftForCandidate(question: string): Promise<PolicyDraft | null> }
 
 export const AGENT = 'recruiting'

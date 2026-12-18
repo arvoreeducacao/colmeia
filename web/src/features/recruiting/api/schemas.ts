@@ -462,9 +462,15 @@ export const applicationSchema = z.object({
         at: z.iso.datetime(),
         answer: z.string().min(1).nullable(),
         draft: z
-          .object({ answer: z.string().min(1), sources: z.array(z.string()) })
+          .object({
+            answer: z.string().min(1),
+            gap: z.string().min(1).nullable().default(null),
+            sources: z
+              .array(z.object({ policyId: z.string(), title: z.string(), section: z.string() }))
+              .min(1),
+          })
           .nullable()
-          .default(null),
+          .catch(null),
       }),
     )
     .default([]),
