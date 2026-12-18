@@ -37,16 +37,39 @@ describe.skipIf(!testDatabaseUrl)('conversation notices in Slack', () => {
   let slack: FakeSlackDirect
   let clock = new Date('2027-03-01T12:00:00Z')
 
-  const meeting = (externalId: string, startedAt: string, participants: string[], conduct: number[] = []) =>
-    conversations.service.ingest({
+  const gateway = createFakeGateway({
+    conversations_read_meeting: { resultsMeeting: false, criteria: [], feedbacks: [], agreements: [] },
+    conversations_read_climate: { sentiment: 3, themes: [] },
+    conversations_judge_conduct: { findings: [] },
+  })
+
+  const meeting = (externalId: string, startedAt: string, participants: string[], conduct: number[] = []) => {
+    const [speaker = '', target = ''] = participants
+    gateway.answer('conversations_judge_conduct', {
+      findings: conduct.map((at) => ({
+        at,
+        speaker,
+        target,
+        category: 'threat',
+        quote: 'vou acabar com você',
+        reason: 'Ameaça direta a um colega.',
+      })),
+    })
+    return conversations.service.ingest({
       source: 'recorder',
       externalId,
       channel: 'meeting',
       startedAt,
       minutes: 30,
       participants,
-      findings: { conduct: conduct.map((at) => ({ at })) },
+      transcript: [5, ...conduct]
+        .map(
+          (at) =>
+            `[${String(Math.floor(at / 60)).padStart(2, '0')}:${String(at % 60).padStart(2, '0')}] ${speaker}: vou acabar com você`,
+        )
+        .join('\n'),
     })
+  }
 
   const run = () => (conversations.notices as NonNullable<ConversationsModule['notices']>).runOnce()
 
@@ -72,7 +95,7 @@ describe.skipIf(!testDatabaseUrl)('conversation notices in Slack', () => {
       pool,
       core,
       vault,
-      gateway: createFakeGateway(),
+      gateway,
       slack: { direct: slack },
       roles: sessions,
       baseUrl: 'https://people.example.com',

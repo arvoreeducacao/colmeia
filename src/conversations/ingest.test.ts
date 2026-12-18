@@ -29,12 +29,22 @@ const person = (id: string, name: string, leaderId: string | null): Person => ({
   endDate: null,
 })
 
-const reading = (conduct: number[] = []) => ({
+const reading = () => ({
   resultsMeeting: false,
   criteria: [{ key: 'result', met: true, at: 10, note: null }],
   feedbacks: [],
   agreements: ['Bruna manda a proposta'],
-  conduct: conduct.map((at) => ({ at })),
+})
+
+const judgment = (...seconds: number[]) => ({
+  findings: seconds.map((at) => ({
+    at,
+    speaker: 'marcos@example.com',
+    target: 'bruna@example.com',
+    category: 'humiliation',
+    quote: 'Marcos: oi',
+    reason: 'Marcos humilha Bruna na frente do grupo.',
+  })),
 })
 
 async function seedPeople(core: CoreStore) {
@@ -110,6 +120,7 @@ describe.skipIf(!testDatabaseUrl)('meeting ingest', () => {
     await sessions.grantRole(people.peopleTeam, 'listening_recipient')
     gateway = createFakeGateway({
       conversations_read_meeting: reading(),
+      conversations_judge_conduct: judgment(),
       conversations_read_climate: { sentiment: 3, themes: ['carga de trabalho'] },
     })
     slack = createFakeSlackDirect()
@@ -211,11 +222,11 @@ describe.skipIf(!testDatabaseUrl)('meeting ingest', () => {
   })
 
   it('leaves keepAudio out while the switch is off and for meetings without a case', async () => {
-    gateway.answer('conversations_read_meeting', reading([40]))
+    gateway.answer('conversations_judge_conduct', judgment(40))
     const withCase = await post(meeting('audio-off', { transcript: 'Marcos: oi' }))
     expect(withCase.body).toMatchObject({ status: 'stored' })
     expect(withCase.body).not.toHaveProperty('keepAudio')
-    gateway.answer('conversations_read_meeting', reading())
+    gateway.answer('conversations_judge_conduct', judgment())
     const withoutCase = await postWithAudio(meeting('audio-clean', { transcript: 'Marcos: oi' }))
     expect(withoutCase.body).toMatchObject({ status: 'stored' })
     expect(withoutCase.body).not.toHaveProperty('keepAudio')
@@ -224,10 +235,10 @@ describe.skipIf(!testDatabaseUrl)('meeting ingest', () => {
   })
 
   it('says keepAudio only when the switch is on and the meeting has a case', async () => {
-    gateway.answer('conversations_read_meeting', reading([40]))
+    gateway.answer('conversations_judge_conduct', judgment(40))
     const first = await postWithAudio(meeting('audio-on', { transcript: 'Marcos: oi' }))
     expect(first.body).toMatchObject({ status: 'stored', keepAudio: true })
-    gateway.answer('conversations_read_meeting', reading())
+    gateway.answer('conversations_judge_conduct', judgment())
     const again = await postWithAudio(meeting('audio-on', { transcript: 'Marcos: oi' }))
     expect(again.body.keepAudio).toBe(true)
   })
@@ -245,9 +256,137 @@ describe.skipIf(!testDatabaseUrl)('meeting ingest', () => {
     expect(after.rows).toEqual(stamp.rows)
   })
 
+  describe('the conduct judge', () => {
+    const judgeCalls = () => gateway.calls.filter((call) => call.feature === 'conversations_judge_conduct')
+    const state = async (externalId: string) =>
+      (
+        await pool.query<{ version: number | null }>(
+          'SELECT conduct_judge_version AS version FROM conversations WHERE external_id = $1',
+          [externalId],
+        )
+      ).rows[0]?.version
+    const alertsOf = async (externalId: string) =>
+      (
+        await pool.query<{ id: string; at_second: number; detail: string | null; seen_by: string | null }>(
+          `SELECT a.id, a.at_second, a.detail, a.seen_by FROM conversation_alerts a
+           JOIN conversations c ON c.id = a.conversation_id WHERE c.external_id = $1 ORDER BY a.at_second`,
+          [externalId],
+        )
+      ).rows
+    const cases = async () =>
+      (
+        await pool.query<{ discarded: boolean }>(
+          'SELECT discarded_at IS NOT NULL AS discarded FROM compliance_cases ORDER BY created_at',
+        )
+      ).rows.map((row) => row.discarded)
+    const sendAgain = (externalId: string) => post(meeting(externalId, { transcript: 'Marcos: oi' }))
+    const markOld = (externalId: string) =>
+      pool.query('UPDATE conversations SET conduct_judge_version = NULL WHERE external_id = $1', [externalId])
+
+    it('stamps the version on a meeting it judged and keeps the reason with the alert', async () => {
+      await pool.query('DELETE FROM compliance_cases')
+      gateway.answer('conversations_judge_conduct', judgment(300))
+      const first = await sendAgain('judge-1')
+      expect(first.body.status).toBe('stored')
+      expect(await state('judge-1')).toBe(2)
+      const [alert] = await alertsOf('judge-1')
+      expect(alert).toMatchObject({ at_second: 300 })
+      expect(alert?.detail).toMatch(/^enx1\./)
+      expect(JSON.stringify(alert)).not.toContain('humilha')
+      expect(sealed.at(-1)).toMatchObject({
+        externalId: 'judge-1',
+        conduct: [300],
+        findings: [{ category: 'humiliation', reason: 'Marcos humilha Bruna na frente do grupo.' }],
+      })
+      expect(await cases()).toEqual([false])
+    })
+
+    it('does not judge again a meeting the current judge read', async () => {
+      const calls = judgeCalls().length
+      const again = await sendAgain('judge-1')
+      expect(again.body.status).toBe('duplicate')
+      expect(judgeCalls()).toHaveLength(calls)
+    })
+
+    it('runs only the judge on a meeting an older judge flagged, and keeps what it sustains', async () => {
+      await markOld('judge-1')
+      const [before] = await alertsOf('judge-1')
+      await pool.query('UPDATE conversation_alerts SET seen_by = $1, seen_at = now() WHERE id = $2', [
+        people.peopleTeam,
+        before?.id,
+      ])
+      const reads = readCalls().length
+      const calls = judgeCalls().length
+      gateway.answer('conversations_judge_conduct', {
+        findings: [
+          {
+            ...judgment(310).findings[0],
+            reason: 'Marcos desqualifica Bruna na frente de todos.',
+          },
+        ],
+      })
+      const again = await sendAgain('judge-1')
+      expect(again.body.status).toBe('duplicate')
+      expect(readCalls()).toHaveLength(reads)
+      expect(judgeCalls()).toHaveLength(calls + 1)
+      expect(await state('judge-1')).toBe(2)
+      const [after] = await alertsOf('judge-1')
+      expect(after).toMatchObject({ id: before?.id, at_second: 310, seen_by: people.peopleTeam })
+      expect(sealed.at(-1)?.findings?.[0]?.reason).toBe('Marcos desqualifica Bruna na frente de todos.')
+      expect(await cases()).toEqual([true, false])
+    })
+
+    it('deletes the alert a meeting no longer sustains and marks its case as discarded', async () => {
+      await markOld('judge-1')
+      gateway.answer('conversations_judge_conduct', judgment())
+      const reads = readCalls().length
+      const again = await sendAgain('judge-1')
+      expect(again.body.status).toBe('duplicate')
+      expect(readCalls()).toHaveLength(reads)
+      expect(await alertsOf('judge-1')).toEqual([])
+      expect(await cases()).toEqual([true, true])
+      expect(await state('judge-1')).toBe(2)
+      const calls = judgeCalls().length
+      await sendAgain('judge-1')
+      expect(judgeCalls()).toHaveLength(calls)
+    })
+
+    it('does not judge a meeting that never had an alert, even when it is old', async () => {
+      const first = await sendAgain('judge-2')
+      expect(first.body.status).toBe('stored')
+      await markOld('judge-2')
+      const calls = judgeCalls().length
+      expect((await sendAgain('judge-2')).body.status).toBe('duplicate')
+      expect(judgeCalls()).toHaveLength(calls)
+      expect(await state('judge-2')).toBeNull()
+    })
+
+    it('raises nothing when the judge sustains nothing, and still stamps the version', async () => {
+      gateway.answer('conversations_judge_conduct', judgment())
+      await sendAgain('judge-3')
+      expect(await alertsOf('judge-3')).toEqual([])
+      expect(await state('judge-3')).toBe(2)
+    })
+
+    it('raises nothing from a finding the checks drop', async () => {
+      gateway.answer('conversations_judge_conduct', {
+        findings: [{ ...judgment(40).findings[0], quote: 'uma frase que ninguém disse' }],
+      })
+      await sendAgain('judge-4')
+      expect(await alertsOf('judge-4')).toEqual([])
+    })
+
+    it('does not raise an alert from findings sent with no transcript', async () => {
+      gateway.answer('conversations_judge_conduct', judgment(40))
+      const sent = await post(meeting('judge-5', { findings: { conduct: [{ at: 40 }] } }))
+      expect(sent.body.status).toBe('stored')
+      expect(await alertsOf('judge-5')).toEqual([])
+    })
+  })
+
   it('scores again a meeting stored with no rubric once one applies, and notifies nobody twice', async () => {
     const meetingId = 'rescore-1'
-    gateway.answer('conversations_read_meeting', reading([300]))
+    gateway.answer('conversations_judge_conduct', judgment(300))
     const first = await post(meeting(meetingId, { transcript: 'Marcos: oi' }))
     expect(first.body).toMatchObject({ status: 'stored', kind: 'one_on_one' })
     const stored = await pool.query<{ rubric_version: number | null; signals: string | null }>(
@@ -264,7 +403,7 @@ describe.skipIf(!testDatabaseUrl)('meeting ingest', () => {
 
     await publish()
     clock = new Date('2027-03-02T12:00:00Z')
-    gateway.answer('conversations_read_meeting', reading([420]))
+    gateway.answer('conversations_judge_conduct', judgment(420))
     const calls = readCalls().length
     const again = await post(meeting(meetingId, { transcript: 'Marcos: oi' }))
     expect(again).toMatchObject({ status: 200, body: { status: 'stored', id: first.body.id } })
@@ -288,6 +427,7 @@ describe.skipIf(!testDatabaseUrl)('meeting ingest', () => {
   })
 
   it('keeps feedbacks and timeline entries one per conversation when a meeting is scored again', async () => {
+    gateway.answer('conversations_judge_conduct', judgment())
     gateway.answer('conversations_read_meeting', {
       ...reading(),
       feedbacks: [

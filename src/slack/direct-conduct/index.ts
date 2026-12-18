@@ -1,16 +1,25 @@
 import type { AgentAction } from '../../agents/actions.js'
 import type { ModelGateway } from '../../agents/gateway.js'
-import { type CaseIndex, type ComplianceCases, sealCaseOnce } from '../../compliance/case.js'
+import {
+  type CaseIndex,
+  type ComplianceCases,
+  caseKey,
+  replaceCase,
+  sealCaseOnce,
+} from '../../compliance/case.js'
+import type { ComplianceEvidence } from '../../compliance/vault.js'
+import { CONDUCT_JUDGE_VERSION, type ConductFinding, judgeConduct } from '../../conduct/judge.js'
 import type { Person } from '../../core/types.js'
 import { addDays, localDate, localTime } from '../../time/clock.js'
 import { SlackApiError } from '../web-api.js'
 import { createDirectReader, type DirectChannel, type DirectMessage, type DirectReader } from './client.js'
-import { readConduct } from './conduct-reader.js'
 
 export const DIRECT_CONDUCT_AGENT = 'slack_direct_conduct'
 export const DIRECT_CONDUCT_SOURCE = 'slack_dm'
 
 const READ_DAY = 'read_day'
+const REJUDGE = 'rejudge_flagged'
+const REJUDGE_DAYS = 90
 const MAX_FAILED_RUNS = 3
 const CATCH_UP_DAYS = 7
 const MISSED_ERROR = 'the day left the catch-up window without a read'
@@ -66,6 +75,8 @@ export type DirectConductRun =
 type Member = { email: string; token: string; personId: string; leaderId: string | null }
 
 type Eligible = { id: string; token: string; ids: string[] }
+
+type ChannelLine = { number: number; at: number; context: boolean; text: string }
 
 type Survey = { members: Map<string, Member>; eligible: Eligible[]; failed: number }
 
@@ -134,10 +145,76 @@ export class DirectConduct {
         runs.push({ status: 'gave_up', day })
       else pending.push(day)
     }
-    if (pending.length === 0) return runs
+    const rejudging = await this.rejudgePending()
+    if (pending.length === 0 && !rejudging) return runs
     const survey = await this.survey()
     for (const day of pending) runs.push(await this.readDay(compliance, survey, day))
+    if (rejudging) await this.rejudgeFlagged(compliance, survey, today)
     return runs
+  }
+
+  private async readWithCurrentJudge(day: string): Promise<boolean> {
+    const history = await this.deps.actions.list(this.subjectOf(day), [READ_DAY])
+    return history.some((entry) => {
+      const output = entry.output as { judge?: number } | null
+      return !entry.error && (output?.judge ?? 0) >= CONDUCT_JUDGE_VERSION
+    })
+  }
+
+  private rejudgeRef() {
+    return `slack_direct_rejudge:${CONDUCT_JUDGE_VERSION}`
+  }
+
+  private async rejudgePending(): Promise<boolean> {
+    const history = await this.deps.actions.list(this.rejudgeRef(), [REJUDGE])
+    if (history.some((entry) => !entry.error)) return false
+    return history.filter((entry) => entry.error).length < MAX_FAILED_RUNS
+  }
+
+  private async rejudgeFlagged(compliance: ComplianceCases, survey: Survey, today: string): Promise<void> {
+    const totals = { rejudged: 0, kept: 0, discarded: 0, unreadable: 0, failed: survey.failed }
+    for (let back = 1; back <= REJUDGE_DAYS; back++) {
+      const day = addDays(today, -back)
+      if (await this.readWithCurrentJudge(day)) continue
+      const window = dayWindow(day, this.timeZone)
+      for (const channel of survey.eligible) {
+        const key = caseKey(this.deps.index, DIRECT_CONDUCT_SOURCE, `${channel.id}:${day}`)
+        if (!(await compliance.store.has(key))) continue
+        try {
+          const messages = await this.reader.messages(channel.token, channel.id, window.from, window.until)
+          const lines = this.linesOf(survey.members, messages)
+          if (!lines.some((line) => !line.context)) {
+            totals.unreadable += 1
+            continue
+          }
+          const emails = this.emailsOf(channel.ids, survey.members)
+          const findings = await this.judgeLines(emails, lines)
+          totals.rejudged += 1
+          if (findings.length > 0) {
+            await replaceCase(
+              compliance,
+              this.deps.index,
+              this.evidenceOf(channel.id, day, emails, lines, findings),
+            )
+            totals.kept += 1
+          } else {
+            await compliance.store.discard(key)
+            totals.discarded += 1
+          }
+        } catch (error) {
+          totals.failed += 1
+          this.logFailure('rejudge', error)
+        }
+      }
+    }
+    await this.deps.actions.record({
+      agent: DIRECT_CONDUCT_AGENT,
+      action: REJUDGE,
+      subjectRef: this.rejudgeRef(),
+      input: { version: CONDUCT_JUDGE_VERSION },
+      output: totals,
+      error: totals.failed > 0 ? `${totals.failed} flagged days were not judged again` : null,
+    })
   }
 
   start(intervalMs = 60 * 60_000): () => void {
@@ -255,7 +332,7 @@ export class DirectConduct {
       action: READ_DAY,
       subjectRef: this.subjectOf(day),
       input: { day },
-      output: totals,
+      output: { ...totals, judge: CONDUCT_JUDGE_VERSION },
       error: totals.failed > 0 ? `${totals.failed} conversations were not read` : null,
     })
     if (totals.failed === 0 && this.deps.onDay) {
@@ -291,16 +368,12 @@ export class DirectConduct {
     return [...new Set(await this.reader.members(token, channel.id))]
   }
 
-  private async readChannel(
-    compliance: ComplianceCases,
-    channelId: string,
-    day: string,
-    ids: readonly string[],
-    members: Map<string, Member>,
-    messages: readonly DirectMessage[],
-  ): Promise<boolean> {
-    const emails = ids.map((id) => members.get(id)?.email).filter((email): email is string => Boolean(email))
-    const lines = messages.flatMap((message, number) => {
+  private emailsOf(ids: readonly string[], members: Map<string, Member>): string[] {
+    return ids.map((id) => members.get(id)?.email).filter((email): email is string => Boolean(email))
+  }
+
+  private linesOf(members: Map<string, Member>, messages: readonly DirectMessage[]): ChannelLine[] {
+    return messages.flatMap((message, number) => {
       const author = members.get(message.user)
       if (!author) return []
       const text = decode(message.text).replace(/<@([A-Z0-9]+)(?:\|[^>]*)?>/g, (_, id: string) => {
@@ -318,27 +391,64 @@ export class DirectConduct {
         },
       ]
     })
-    if (!lines.some((line) => !line.context)) return false
-    const flagged = new Set<number>()
+  }
+
+  private async judgeLines(
+    emails: readonly string[],
+    lines: readonly ChannelLine[],
+  ): Promise<ConductFinding[]> {
+    const found: ConductFinding[] = []
     for (const chunk of chunked(lines)) {
-      const found = await readConduct(this.deps.gateway, {
-        participants: emails,
-        lines: chunk.map((line) => ({ number: line.number, text: line.text })),
+      const own = new Map(chunk.filter((line) => !line.context).map((line) => [line.number, line]))
+      if (own.size === 0) continue
+      const findings = await judgeConduct(this.deps.gateway, {
+        setting: 'direct',
+        participants: emails.map((email) => ({ email })),
+        transcript: chunk.map((line) => `[${line.number}] ${line.text}`).join('\n'),
+        validAt: (at) => own.has(at),
       })
-      for (const number of found) flagged.add(number)
+      for (const finding of findings) found.push({ ...finding, at: own.get(finding.at)?.at ?? 0 })
     }
-    for (const line of lines) if (line.context) flagged.delete(line.number)
-    if (flagged.size === 0) return false
-    return sealCaseOnce(compliance, this.deps.index, {
+    return found
+  }
+
+  private evidenceOf(
+    channelId: string,
+    day: string,
+    emails: readonly string[],
+    lines: readonly ChannelLine[],
+    findings: readonly ConductFinding[],
+  ): ComplianceEvidence {
+    return {
       source: DIRECT_CONDUCT_SOURCE,
       externalId: `${channelId}:${day}`,
       heldOn: day,
-      participants: emails,
-      conduct: [...new Set(lines.filter((line) => flagged.has(line.number)).map((line) => line.at))].sort(
-        (a, b) => a - b,
-      ),
+      participants: [...emails],
+      conduct: [...new Set(findings.map((finding) => finding.at))].sort((a, b) => a - b),
+      findings: findings.map((finding) => ({ ...finding })),
       transcript: lines.map((line) => line.text).join('\n'),
-    })
+    }
+  }
+
+  private async readChannel(
+    compliance: ComplianceCases,
+    channelId: string,
+    day: string,
+    ids: readonly string[],
+    members: Map<string, Member>,
+    messages: readonly DirectMessage[],
+  ): Promise<boolean> {
+    const emails = this.emailsOf(ids, members)
+    const lines = this.linesOf(members, messages)
+    if (!lines.some((line) => !line.context)) return false
+    const findings = await this.judgeLines(emails, lines)
+    if (findings.length === 0) return false
+    const sealed = await sealCaseOnce(
+      compliance,
+      this.deps.index,
+      this.evidenceOf(channelId, day, emails, lines, findings),
+    )
+    return sealed !== null
   }
 
   private async recordContact(

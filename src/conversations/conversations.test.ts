@@ -129,7 +129,7 @@ describe.skipIf(!testDatabaseUrl)('conversation signals', () => {
       people.peopleTeam,
       people.admin,
     )
-    gateway = createFakeGateway()
+    gateway = createFakeGateway({ conversations_judge_conduct: { findings: [] } })
     conversations = createConversationsModule({
       pool,
       core,
@@ -308,7 +308,18 @@ describe.skipIf(!testDatabaseUrl)('conversation signals', () => {
         },
       ],
       agreements: [],
-      conduct: [{ at: 300 }],
+    })
+    gateway.answer('conversations_judge_conduct', {
+      findings: [
+        {
+          at: 300,
+          speaker: 'marcos@example.com',
+          target: 'caio@example.com',
+          category: 'humiliation',
+          quote: 'Caio, você precisa ser mais proativo.',
+          reason: 'Marcos expõe Caio diante do grupo com uma cobrança pessoal.',
+        },
+      ],
     })
     gateway.answer('conversations_read_climate', {
       sentiment: 2,
@@ -349,9 +360,24 @@ describe.skipIf(!testDatabaseUrl)('conversation signals', () => {
         heldOn: '2027-03-05',
         participants: ['marcos@example.com', 'caio@example.com'],
         conduct: [300],
+        findings: [
+          {
+            at: 300,
+            speaker: 'marcos@example.com',
+            target: 'caio@example.com',
+            category: 'humiliation',
+            quote: 'Caio, você precisa ser mais proativo.',
+            reason: 'Marcos expõe Caio diante do grupo com uma cobrança pessoal.',
+          },
+        ],
         transcript,
       },
     ])
+    const judgeCall = gateway.calls.filter((call) => call.feature === 'conversations_judge_conduct').at(-1)
+    expect(judgeCall).toMatchObject({ effort: 'high' })
+    expect(
+      gateway.calls.filter((call) => call.feature === 'conversations_read_meeting').at(-1)?.system,
+    ).not.toContain('conduct')
     const cases = await pool.query<{ dedupe_key: string; opened_on: string }>(
       "SELECT dedupe_key, to_char(opened_on, 'YYYY-MM-DD') AS opened_on FROM compliance_cases",
     )
@@ -571,6 +597,9 @@ describe.skipIf(!testDatabaseUrl)('conversation signals', () => {
       kind: 'conduct',
       atSecond: 300,
       link: 'https://recorder.example.org/meetings/3',
+      category: 'humiliation',
+      reason: 'Marcos expõe Caio diante do grupo com uma cobrança pessoal.',
+      sealed: null,
       seenAt: null,
     })
     expect(JSON.stringify(alerts.body)).not.toContain('proativo')

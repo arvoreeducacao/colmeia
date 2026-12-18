@@ -1,7 +1,7 @@
 export const listeningMessages = {
   conduct: {
     title: 'Conduta para olhar',
-    help: 'A IA marca o trecho de uma reunião gravada com conduta grave. Só quem recebe o canal de escuta vê. Aqui fica só onde está, nunca o que foi dito. Abra a gravação para ouvir.',
+    help: 'A IA marca o trecho de uma conversa com conduta grave e diz o motivo. Só quem recebe o canal de escuta vê. O que foi dito não vem para esta tela. Abra a gravação para ouvir.',
     at: 'no minuto {time}',
     open: 'Abrir a gravação',
     seen: 'Marcar como visto',
@@ -9,6 +9,14 @@ export const listeningMessages = {
     saving: 'Salvando',
     failed: 'Não deu para marcar. Tente de novo.',
     heldAt: 'conversa de {date}',
+    reasonLocked: 'Destrave para ver o motivo',
+    categories: {
+      harassment: 'Assédio',
+      sexual_harassment: 'Assédio sexual',
+      threat: 'Ameaça',
+      discrimination: 'Discriminação',
+      humiliation: 'Humilhação',
+    } as Record<string, string>,
   },
   inbox: {
     title: 'Canal de escuta',

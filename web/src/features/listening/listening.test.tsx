@@ -17,7 +17,7 @@ import {
   reportSummarySchema,
   setReportStatus,
 } from './api.js'
-import { ConductAlerts } from './conduct-alerts.js'
+import { ConductAlerts, reasonOf } from './conduct-alerts.js'
 import { exampleRecipientList, exampleReport, exampleReportRows, exampleReports } from './example-data.js'
 import { feature } from './feature.js'
 import { ReportsTable } from './inbox-page.js'
@@ -48,6 +48,51 @@ describe('listening inbox', () => {
     expect(html).toContain('Só quem recebe o canal de escuta vê')
     const seen = alerts.map((alert) => ({ ...alert, seenAt: alert.raisedAt }))
     expect(renderToStaticMarkup(<ConductAlerts alerts={seen} onSeen={() => {}} />)).toBe('')
+  })
+
+  it('shows the category and the reason of an alert that is not sealed end to end', () => {
+    const html = renderToStaticMarkup(<ConductAlerts alerts={conductAlertsExample()} onSeen={() => {}} />)
+    expect(html).toContain('Humilhação')
+    expect(html).toContain('Rodrigo ridiculariza Otto diante do grupo')
+    expect(html).not.toContain('Destrave para ver o motivo')
+  })
+
+  it('asks to unlock before showing the reason of an alert sealed end to end', () => {
+    const [alert] = conductAlertsExample()
+    const sealed = {
+      ...alert,
+      category: null,
+      reason: null,
+      sealed: {
+        subject: { kind: 'case' as const, id: 'case-1', field: 'findings' },
+        ciphertext: 'e2e1.x',
+        keyId: 'key-1',
+        envelope: 'wrapped',
+      },
+    } as NonNullable<typeof alert>
+    const html = renderToStaticMarkup(<ConductAlerts alerts={[sealed]} onSeen={() => {}} />)
+    expect(html).toContain('Destrave para ver o motivo')
+    expect(html).not.toContain('Humilhação')
+    expect(html).not.toContain('ridiculariza')
+    const shared = {
+      ...sealed,
+      sealed: { ...(sealed.sealed as NonNullable<typeof sealed.sealed>), envelope: null },
+    }
+    expect(renderToStaticMarkup(<ConductAlerts alerts={[shared]} onSeen={() => {}} />)).not.toContain(
+      'Destrave para ver o motivo',
+    )
+  })
+
+  it('reads the reason of the second the alert points at', () => {
+    const text = JSON.stringify({
+      findings: [
+        { at: 10, category: 'threat', reason: 'Primeiro.' },
+        { at: 20, category: 'humiliation', reason: 'Segundo.' },
+      ],
+    })
+    expect(reasonOf(text, 20)).toEqual({ category: 'humiliation', reason: 'Segundo.' })
+    expect(reasonOf(text, 99)).toEqual({ category: 'threat', reason: 'Primeiro.' })
+    expect(reasonOf('not json', 20)).toBeNull()
   })
 
   it('parses every example with the contract schema', () => {

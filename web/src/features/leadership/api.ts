@@ -214,6 +214,17 @@ export const conductAlertSchema = z.object({
   atSecond: z.number().nullable(),
   link: z.string().nullable(),
   participants: z.array(personBriefSchema),
+  category: z.string().nullable().default(null),
+  reason: z.string().nullable().default(null),
+  sealed: z
+    .object({
+      subject: z.object({ kind: z.literal('case'), id: z.string(), field: z.string() }),
+      ciphertext: z.string(),
+      keyId: z.string().nullable(),
+      envelope: z.string().nullable(),
+    })
+    .nullable()
+    .default(null),
   raisedAt: z.string(),
   seenAt: z.string().nullable(),
 })
