@@ -7,6 +7,7 @@ import { formatCalendarDate, interpolate, plural } from '../../i18n/format.js'
 import { useSession } from '../../session/session-context.js'
 import { pageTitle } from '../../shell/page-header.js'
 import { AiMark } from '../../ui/ai.js'
+import { useArrival } from '../../ui/ai-building.js'
 import { Avatar } from '../../ui/avatar.js'
 import { Button, ButtonLink } from '../../ui/button.js'
 import { matches } from '../../ui/listbox.js'
@@ -15,6 +16,7 @@ import { SearchField } from '../../ui/search-field.js'
 import { Select } from '../../ui/select.js'
 import { type Status, StatusDot } from '../../ui/status-dot.js'
 import { localToday } from '../people/format.js'
+import { useReloadable } from '../time/use-reloadable.js'
 import { CalibrationPanel, LateLine } from './performance-agent.js'
 import {
   type CycleDetail,
@@ -274,9 +276,14 @@ function SelectedReview({
   onChanged: (review: Review) => void
 }) {
   const session = useSession()
-  const load = useCallback((signal: AbortSignal) => loadReview(id, session)(signal), [id, session])
-  const resource = useResource(load)
+  const [drafting, setDrafting] = useState(false)
+  const { resource } = useReloadable(() => loadReview(id, session), drafting ? 10_000 : undefined)
   const [local, setLocal] = useState<Review | null>(null)
+  const loadedStatus = resource.status === 'ready' ? resource.data.status : null
+  useEffect(() => {
+    setDrafting(loadedStatus === 'drafting')
+  }, [loadedStatus])
+  const arrived = useArrival(drafting)
   const shown =
     local && local.id === id && resource.status === 'ready'
       ? { status: 'ready' as const, data: local }
@@ -289,15 +296,17 @@ function SelectedReview({
       error={performanceMessages.failure}
     >
       {(review) => (
-        <ReviewPanel
-          key={`${review.id}-${review.status}`}
-          review={review}
-          today={today}
-          onChanged={(next) => {
-            setLocal(next)
-            onChanged(next)
-          }}
-        />
+        <div className={arrived ? 'e-ai-arrive' : undefined}>
+          <ReviewPanel
+            key={`${review.id}-${review.status}`}
+            review={review}
+            today={today}
+            onChanged={(next) => {
+              setLocal(next)
+              onChanged(next)
+            }}
+          />
+        </div>
       )}
     </ResourceView>
   )

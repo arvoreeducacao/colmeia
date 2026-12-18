@@ -8,6 +8,7 @@ import {
 } from '../../../../src/reviews/performance/model.js'
 import { formatCalendarDate, interpolate, plural } from '../../i18n/format.js'
 import { AiMark, prefersReducedMotion } from '../../ui/ai.js'
+import { AiBuilding, type AiBuildingSection, AiBuildingSections } from '../../ui/ai-building.js'
 import { useAutoGrow } from '../../ui/auto-grow.js'
 import { Avatar } from '../../ui/avatar.js'
 import { Button } from '../../ui/button.js'
@@ -87,6 +88,38 @@ export function AskExamples({ children }: { children: string }) {
 
 export const missingLevels = (content: ReviewContent) =>
   content.criteria.filter((criterion) => criterion.level === null).length
+
+const reviewSideBlueprint: readonly AiBuildingSection[] = [
+  {
+    key: 'grid',
+    blocks: [
+      { kind: 'heading', width: 40 },
+      { kind: 'field', height: 220 },
+      { kind: 'text', lines: 2 },
+    ],
+  },
+]
+
+export function reviewBlueprint(criteria: number): AiBuildingSection[] {
+  const shown = Math.max(1, Math.min(criteria, 6))
+  return [
+    ...Array.from({ length: shown }, (_, index) => ({
+      key: `criterion-${String(index)}`,
+      blocks: [
+        { kind: 'head', control: 210 },
+        { kind: 'field', height: 76 },
+        { kind: 'field', height: 52 },
+      ] as const,
+    })),
+    {
+      key: 'closing',
+      blocks: [
+        { kind: 'field', height: 72 },
+        { kind: 'field', height: 72 },
+      ],
+    },
+  ]
+}
 
 export function firstMissingLevel(keys: readonly string[], content: ReviewContent): string | null {
   return (
@@ -405,16 +438,14 @@ export function ReviewPanel({
 
   if (review.status === 'drafting') {
     return (
-      <div className="pf-review">
-        <Person review={review} today={today} />
-        <p className="pf-drafting">
-          <span className="pf-swarm" aria-hidden="true">
-            <i />
-            <i />
-            <i />
-          </span>
-          {text.drafting}
-        </p>
+      <div className="pf-review-wrap">
+        <div className="pf-review">
+          <Person review={review} today={today} />
+          <AiBuilding label={text.drafting} sections={reviewBlueprint(model.criteria.length)} />
+        </div>
+        <aside className="pf-side" aria-hidden="true">
+          <AiBuildingSections sections={reviewSideBlueprint} offset={2} />
+        </aside>
       </div>
     )
   }

@@ -1,11 +1,12 @@
 import { CaretRight } from '@phosphor-icons/react'
-import { useCallback, useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router'
-import { useResource } from '../../api/use-resource.js'
 import { useViewScope } from '../../app/team-scope.js'
 import { useSession } from '../../session/session-context.js'
 import { pageTitle } from '../../shell/page-header.js'
+import { useArrival } from '../../ui/ai-building.js'
 import { ResourceView } from '../../ui/resource-view.js'
+import { useReloadable } from '../time/use-reloadable.js'
 import { loadPlan, type Plan, plansBase } from './api.js'
 import { developmentMessages } from './messages.js'
 import { PlanView } from './plan-view.js'
@@ -14,11 +15,20 @@ const text = developmentMessages.plan
 
 export function PlanPage() {
   const { planId = '' } = useParams()
+  return <PlanScreen key={planId} planId={planId} />
+}
+
+function PlanScreen({ planId }: { planId: string }) {
   const session = useSession()
   const scope = useViewScope()
-  const load = useCallback((signal: AbortSignal) => loadPlan(planId)(signal), [planId])
-  const resource = useResource(load)
+  const [drafting, setDrafting] = useState(false)
+  const { resource } = useReloadable(() => loadPlan(planId), drafting ? 10_000 : undefined)
   const [changed, setChanged] = useState<Plan | null>(null)
+  const loadedStatus = resource.status === 'ready' ? resource.data.status : null
+  useEffect(() => {
+    setDrafting(loadedStatus === 'drafting')
+  }, [loadedStatus])
+  const arrived = useArrival(drafting)
   const crumb = session.roles.includes('people_team')
     ? developmentMessages.list.title
     : developmentMessages.list.leaderTitle
@@ -50,7 +60,11 @@ export function PlanPage() {
         >
           {(loaded) => {
             const plan = changed && changed.id === loaded.id ? changed : loaded
-            return <PlanView key={plan.id} plan={plan} onChanged={setChanged} />
+            return (
+              <div className={arrived ? 'e-ai-arrive' : undefined}>
+                <PlanView key={plan.id} plan={plan} onChanged={setChanged} />
+              </div>
+            )
           }}
         </ResourceView>
       </div>
