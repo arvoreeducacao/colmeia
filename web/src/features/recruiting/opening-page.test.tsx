@@ -111,7 +111,7 @@ describe('opening page', () => {
     expect(html).toContain(
       `href="/openings/${exampleIds.sdrOpening}/applications/${exampleIds.marinaApplication}"`,
     )
-    expect(html).toContain('Vaga 3 da entrega, ainda livre')
+    expect(html).not.toContain('rc-slot-empty')
   })
 
   it('balances the stage rows so no stage sits alone on the last one', () => {

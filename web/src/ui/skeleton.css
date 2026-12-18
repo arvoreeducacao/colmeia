@@ -531,6 +531,38 @@
   border-top: 0;
 }
 
+.sk-bones .sk-editor {
+  display: grid;
+  grid-template-columns: minmax(0, 560px) minmax(0, 1fr);
+  gap: var(--cera-space-10);
+  align-items: stretch;
+}
+
+.sk-bones .sk-editor-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-left: var(--cera-space-10);
+  border-left: 1px solid var(--line);
+}
+
+.sk-bones .sk-editor-page {
+  flex: 1;
+  min-height: 420px;
+  border: 1px solid var(--line-2);
+  border-radius: 8px;
+}
+
+@media (max-width: 900px) {
+  .sk-bones .sk-editor {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .sk-bones .sk-editor-preview {
+    display: none;
+  }
+}
+
 .sk-bones .sk-group-rows {
   display: flex;
   flex-direction: column;

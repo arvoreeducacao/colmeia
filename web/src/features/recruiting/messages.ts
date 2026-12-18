@@ -202,7 +202,6 @@ export const messages = {
     goalDue: 'Entrega até {date}',
     goalNoDue: 'Entrega sem prazo',
     goalProgress: '{reached} de {target} na agenda de {owner}',
-    emptySlot: 'Vaga {position} da entrega, ainda livre',
     stagesLabel: 'Etapas da vaga',
     passRulePrefix: 'Para passar:',
     goalLabel: 'Entrega',

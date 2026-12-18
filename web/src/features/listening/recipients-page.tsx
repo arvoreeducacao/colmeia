@@ -93,11 +93,19 @@ function AddRecipient({
   onSaved: (list: Recipients) => void
 }) {
   const [personId, setPersonId] = useState<string | null>(null)
+  const [missing, setMissing] = useState(false)
   const { state, run } = useSave(onSaved)
   const options = useMemo(() => candidatesFor(candidates, list.recipients), [candidates, list.recipients])
+  const choose = (id: string | null) => {
+    setPersonId(id)
+    setMissing(false)
+  }
   const submit = async (event: FormEvent) => {
     event.preventDefault()
-    if (!personId) return
+    if (!personId) {
+      setMissing(true)
+      return
+    }
     if (await run(() => addRecipient(personId))) setPersonId(null)
   }
   return (
@@ -110,9 +118,10 @@ function AddRecipient({
         options={options}
         value={personId}
         searchable
-        onChange={setPersonId}
+        error={missing ? text.add.missing : undefined}
+        onChange={choose}
       />
-      <Button type="submit" variant="primary" disabled={!personId || state.kind === 'busy'}>
+      <Button type="submit" variant="primary" disabled={state.kind === 'busy'}>
         <Plus aria-hidden="true" />
         {state.kind === 'busy' ? text.add.busy : text.add.submit}
       </Button>
@@ -198,14 +207,19 @@ function ChangeHolder({
   const [personId, setPersonId] = useState<string | null>(null)
   const [state, setState] = useState<'idle' | 'busy' | 'failed'>('idle')
   const options = useMemo(() => candidatesFor(candidates, []), [candidates])
+  const [missing, setMissing] = useState(false)
   const close = () => {
     setOpen(false)
     setPersonId(null)
+    setMissing(false)
     setState('idle')
   }
   const submit = async (event: FormEvent) => {
     event.preventDefault()
-    if (!personId) return
+    if (!personId) {
+      setMissing(true)
+      return
+    }
     setState('busy')
     try {
       onChanged(await setRecoveryHolder(personId))
@@ -232,7 +246,11 @@ function ChangeHolder({
             options={options}
             value={personId}
             searchable
-            onChange={setPersonId}
+            error={missing ? text.recovery.missing : undefined}
+            onChange={(id) => {
+              setPersonId(id)
+              setMissing(false)
+            }}
           />
           {state === 'failed' ? (
             <p className="ls-problem" role="alert">
@@ -244,7 +262,7 @@ function ChangeHolder({
             <Button type="button" onClick={close} disabled={state === 'busy'}>
               {text.recovery.cancel}
             </Button>
-            <Button type="submit" variant="primary" disabled={!personId || state === 'busy'}>
+            <Button type="submit" variant="primary" disabled={state === 'busy'}>
               {state === 'busy' ? text.recovery.busy : text.recovery.confirm}
             </Button>
           </div>
