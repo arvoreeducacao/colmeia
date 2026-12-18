@@ -17,7 +17,6 @@ export const brandSchema = z.object({
   mark: z.string().nullable(),
   primary: hexSchema,
   accent: hexSchema.nullable(),
-  onPrimary: hexSchema.nullable().default(null),
   neutral: z.enum(neutralTones),
   font: z.enum(fontIds),
   displayFont: z.enum(fontIds),
@@ -38,7 +37,7 @@ export type BrandView = z.infer<typeof brandViewSchema>
 
 export type BrandInput = Pick<
   Brand,
-  'name' | 'primary' | 'accent' | 'onPrimary' | 'neutral' | 'font' | 'displayFont' | 'radius'
+  'name' | 'primary' | 'accent' | 'neutral' | 'font' | 'displayFont' | 'radius'
 >
 
 export const exampleBrand = (): BrandView => ({
@@ -48,7 +47,6 @@ export const exampleBrand = (): BrandView => ({
     mark: null,
     primary: '#26326B',
     accent: null,
-    onPrimary: null,
     neutral: 'cool',
     font: 'figtree',
     displayFont: 'figtree',

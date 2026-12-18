@@ -6,14 +6,13 @@ export type BrandDraft = {
   name: string
   primary: string
   accent: string
-  onPrimary: string
   neutral: Brand['neutral']
   font: Brand['font']
   displayFont: Brand['displayFont']
   radius: Brand['radius']
 }
 
-export type BrandProblems = Partial<Record<'name' | 'primary' | 'accent' | 'onPrimary', 'required' | 'hex'>>
+export type BrandProblems = Partial<Record<'name' | 'primary' | 'accent', 'required' | 'hex'>>
 
 const HEX = /^#?([0-9a-fA-F]{6})$/
 
@@ -27,7 +26,6 @@ export function draftOf(brand: Brand): BrandDraft {
     name: brand.name,
     primary: brand.primary,
     accent: brand.accent ?? '',
-    onPrimary: brand.onPrimary ?? '',
     neutral: brand.neutral,
     font: brand.font,
     displayFont: brand.displayFont,
@@ -41,7 +39,6 @@ export function brandProblems(draft: BrandDraft): BrandProblems {
   if (!draft.primary.trim()) problems.primary = 'required'
   else if (!normalizeHex(draft.primary)) problems.primary = 'hex'
   if (draft.accent.trim() && !normalizeHex(draft.accent)) problems.accent = 'hex'
-  if (draft.onPrimary.trim() && !normalizeHex(draft.onPrimary)) problems.onPrimary = 'hex'
   return problems
 }
 
@@ -52,7 +49,6 @@ export function inputOf(draft: BrandDraft): BrandInput | null {
     name: draft.name.trim(),
     primary,
     accent: draft.accent.trim() ? normalizeHex(draft.accent) : null,
-    onPrimary: draft.onPrimary.trim() ? normalizeHex(draft.onPrimary) : null,
     neutral: draft.neutral,
     font: draft.font,
     displayFont: draft.displayFont,
@@ -64,13 +60,7 @@ export function sameDraft(a: BrandDraft, b: BrandDraft): boolean {
   return JSON.stringify(inputOf(a) ?? a) === JSON.stringify(inputOf(b) ?? b)
 }
 
-export type BrandPreview = {
-  style: CSSProperties
-  actionText: string
-  adjusted: boolean
-  onAction: string
-  onPrimaryRefused: boolean
-}
+export type BrandPreview = { style: CSSProperties; actionText: string; adjusted: boolean }
 
 export function previewOf(draft: BrandDraft, fallback: Brand): BrandPreview {
   const theme: OrgTheme = {
@@ -79,7 +69,6 @@ export function previewOf(draft: BrandDraft, fallback: Brand): BrandPreview {
     mark: fallback.mark,
     primary: normalizeHex(draft.primary) ?? fallback.primary,
     accent: normalizeHex(draft.accent),
-    onPrimary: normalizeHex(draft.onPrimary),
     neutral: draft.neutral,
     font: draft.font,
     displayFont: draft.displayFont,
@@ -88,12 +77,9 @@ export function previewOf(draft: BrandDraft, fallback: Brand): BrandPreview {
   const light = themeTokens(theme).light
   const token = (name: string) => light[name] ?? ''
   const actionText = token('--brand-action-text')
-  const onAction = token('--brand-on-action')
   return {
     actionText,
     adjusted: actionText !== theme.primary,
-    onAction,
-    onPrimaryRefused: theme.onPrimary !== null && onAction !== theme.onPrimary,
     style: {
       '--pv-action': token('--brand-action'),
       '--pv-on-action': token('--brand-on-action'),

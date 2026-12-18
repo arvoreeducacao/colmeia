@@ -290,7 +290,7 @@ export function PublicPageBody({
     if (await run(() => actions.remove(slot), 'failed')) setState('idle')
   }
 
-  const colourError = (field: 'primary' | 'accent' | 'onPrimary') => {
+  const colourError = (field: 'primary' | 'accent') => {
     const problem = problems[field]
     return problem === 'required' ? t.colours.required : problem === 'hex' ? t.colours.hex : undefined
   }
@@ -350,7 +350,7 @@ export function PublicPageBody({
           <h2 id="pp-colours">{t.colours.heading}</h2>
           <p className="pp-section-lead">{t.colours.lead}</p>
           <div className="pp-two">
-            {(['primary', 'onPrimary', 'accent'] as const).map((field) => {
+            {(['primary', 'accent'] as const).map((field) => {
               const value = draft[field]
               const swatch = normalizeHex(value)
               const error = colourError(field)
@@ -358,9 +358,7 @@ export function PublicPageBody({
                 <label key={field} className="e-field" htmlFor={`pp-${field}`}>
                   <span className="e-label">
                     {t.colours[field]}
-                    {field === 'primary' ? null : (
-                      <span className="pp-optional"> · {t.colours.optional}</span>
-                    )}
+                    {field === 'accent' ? <span className="pp-optional"> · {t.colours.optional}</span> : null}
                   </span>
                   <span className="pp-colour">
                     <span
@@ -385,18 +383,11 @@ export function PublicPageBody({
                       <WarningCircle weight="fill" aria-hidden="true" />
                       {error}
                     </span>
-                  ) : field === 'onPrimary' && !value.trim() ? (
-                    <span className="e-field-hint">
-                      {interpolate(t.colours.onPrimaryAuto, { colour: preview.onAction })}
-                    </span>
                   ) : null}
                 </label>
               )
             })}
           </div>
-          {preview.onPrimaryRefused && !problems.onPrimary ? (
-            <ColourNote text={t.colours.onPrimaryRefused} colour={preview.onAction} />
-          ) : null}
           {preview.adjusted && normalizeHex(draft.primary) ? (
             <ColourNote text={t.colours.adjusted} colour={preview.actionText} />
           ) : null}
