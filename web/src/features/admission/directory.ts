@@ -3,7 +3,7 @@ import { type ChartArea, orgChartSchema } from '../../../../src/org/chart.js'
 import { fetchJsonOr } from '../../api/fetch-json.js'
 
 export type Directory = {
-  people: { id: string; name: string }[]
+  people: { id: string; name: string; teamId?: string | null }[]
   teams: { id: string; name: string }[]
   positions: { id: string; title: string }[]
 }
@@ -17,7 +17,7 @@ function flatten(areas: readonly ChartArea[]): { id: string; name: string }[] {
 async function exampleDirectory(): Promise<Directory> {
   const { exampleOrg } = await import('../../../../src/org/fixtures.js')
   return {
-    people: exampleOrg.people.map((person) => ({ id: person.id, name: person.name })),
+    people: exampleOrg.people.map((person) => ({ id: person.id, name: person.name, teamId: person.teamId })),
     teams: exampleOrg.teams.map((team) => ({ id: team.id, name: team.name })),
     positions: exampleOrg.positions.map((position) => ({
       id: position.id,
@@ -47,7 +47,7 @@ function toDirectory(
   board: z.infer<typeof positionsSchema>,
 ): Directory {
   return {
-    people: chart.people.map((person) => ({ id: person.id, name: person.name })),
+    people: chart.people.map((person) => ({ id: person.id, name: person.name, teamId: person.teamId })),
     teams: flatten(chart.areas),
     positions: board.positions,
   }

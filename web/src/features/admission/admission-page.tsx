@@ -28,6 +28,7 @@ import {
 } from './api.js'
 import { type Directory, loadDirectory, nameOf, titleOf } from './directory.js'
 import { DocumentsPanel } from './documents-panel.js'
+import { GapFill } from './gap-fill.js'
 import { HandoffText } from './handoff-text.js'
 import { JourneyApproval, journeyDraft, sentLine, unfinished } from './journey-step.js'
 import { messages } from './messages.js'
@@ -44,6 +45,7 @@ import {
   personName,
   phases,
   progress,
+  recordGap,
   type StepTone,
   startDateOf,
   stepNote,
@@ -105,16 +107,19 @@ function StepCard({
   step,
   onChanged,
   recipients,
+  directory,
 }: {
   requestId: string
   templateId: string | null
   step: StepView
   onChanged: () => void
   recipients: { person: string; leader: string | null }
+  directory: Directory
 }) {
   const tone: StepTone = toneOf(step)
   const draft = journeyDraft(step)
   const handoff = handoffDraft(step)
+  const gap = step.canDecide ? recordGap(step) : null
   const blocked = draft ? draft.needsText || unfinished(draft.draft) : false
   const sent = sentLine(step, recipients)
   const Icon = blocked ? Warning : toneIcons[tone]
@@ -138,6 +143,7 @@ function StepCard({
         {note ? <small>{note}</small> : null}
         {sent ? <small className={sent.fresh ? 'adm-sent e-fresh' : 'adm-sent'}>{sent.text}</small> : null}
         {handoff ? <HandoffText draft={handoff} /> : null}
+        {gap ? <GapFill requestId={requestId} gap={gap} directory={directory} onChanged={onChanged} /> : null}
         <span className="adm-step-meta">
           {step.approval && tone !== 'done' && tone !== 'skipped' ? (
             <span className="adm-step-approval">{messages.step.approvalBy[step.approval]}</span>
@@ -308,6 +314,7 @@ export function AdmissionView({
                     step={step}
                     onChanged={onChanged}
                     recipients={{ person: firstOf(name), leader: leader ? firstOf(leader) : null }}
+                    directory={data.directory}
                   />
                 ))}
               </ul>

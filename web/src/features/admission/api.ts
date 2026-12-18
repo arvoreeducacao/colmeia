@@ -165,6 +165,12 @@ export const saveRecord = (
   fetcher: typeof fetch = fetch,
 ) => send('PUT', `${admissionPath(requestId)}/record`, recordViewSchema, patch, fetcher)
 
+export const fillGap = (
+  requestId: string,
+  gap: { leaderId: string } | { positionId: string },
+  fetcher: typeof fetch = fetch,
+) => send('PUT', `${admissionPath(requestId)}/gap`, z.object({ ok: z.literal(true) }), gap, fetcher)
+
 export type StepCommand = 'approve' | 'complete' | 'retry'
 
 export const runStep = (
