@@ -273,6 +273,10 @@ export const messages = {
       lead: 'A Colmeia monta a partir delas os botões, os fundos e o modo escuro. As cores de situação (ok, atenção, risco) não mudam.',
       primary: 'Cor principal',
       accent: 'Cor de destaque',
+      onPrimary: 'Texto dos botões',
+      onPrimaryAuto: 'Sem cor aqui, a página usa {colour}.',
+      onPrimaryRefused:
+        'O texto nessa cor fica difícil de ler sobre a cor principal. Nos botões, a página usa {colour}.',
       optional: 'opcional',
       required: 'Escreva a cor principal.',
       hex: 'Use o código da cor com 6 dígitos, como #26326B.',

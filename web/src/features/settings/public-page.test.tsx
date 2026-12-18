@@ -15,6 +15,7 @@ const sample = (): BrandView => ({
     mark: null,
     primary: '#5CDDCF',
     accent: '#FFD23F',
+    onPrimary: '#053B4B',
     neutral: 'cool',
     font: 'figtree',
     displayFont: 'fraunces',
@@ -62,6 +63,7 @@ describe('public page form', () => {
       name: 'Acme',
       primary: '#26326B',
       accent: '#FFD23F',
+      onPrimary: '#053B4B',
       neutral: 'cool',
       font: 'figtree',
       displayFont: 'fraunces',
@@ -79,6 +81,16 @@ describe('public page form', () => {
     const dark = previewOf({ ...draftOf(sample().theme), primary: '#26326B' }, sample().theme)
     expect(dark.adjusted).toBe(false)
     expect(dark.actionText).toBe('#26326B')
+  })
+
+  it('uses the text colour on the primary only when it reads on it', () => {
+    const draft = draftOf(sample().theme)
+    expect(previewOf(draft, sample().theme)).toMatchObject({ onAction: '#053B4B', onPrimaryRefused: false })
+    const refused = previewOf({ ...draft, onPrimary: '#FFFFFF' }, sample().theme)
+    expect(refused).toMatchObject({ onAction: '#1B1D23', onPrimaryRefused: true })
+    expect(previewOf({ ...draft, onPrimary: '' }, sample().theme).onPrimaryRefused).toBe(false)
+    expect(brandProblems({ ...draft, onPrimary: 'azul' })).toEqual({ onPrimary: 'hex' })
+    expect(inputOf({ ...draft, onPrimary: '' })?.onPrimary).toBeNull()
   })
 
   it('scopes the brand colours to the preview under their own names', () => {
@@ -101,6 +113,7 @@ describe('public page screen', () => {
     expect(html).toContain('Cor principal')
     expect(html).toContain('opcional')
     expect(html).toContain('um tom mais escuro dela, <b>#357F77</b>')
+    expect(html).toContain('Texto dos botões')
     expect(html).toContain('Tom dos cinzas')
     expect(html).toContain('Letra dos títulos')
     expect(html).toContain('Cantos')
