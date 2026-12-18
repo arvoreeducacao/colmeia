@@ -36,13 +36,19 @@ export function handoffDraft(step: Pick<StepView, 'status' | 'output'>): Handoff
   return parsed.data.draft
 }
 
+const missingSchema = z.object({ missing: z.string().min(1) })
+
+export const missingRecord = (step: Pick<StepView, 'status' | 'output'>): boolean =>
+  step.status === 'waiting' && missingSchema.safeParse(step.output ?? {}).success
+
 export function toneOf(
   step: Pick<StepView, 'status' | 'owner'> & Partial<Pick<StepView, 'output'>>,
 ): StepTone {
   if (step.status === 'done') return 'done'
   if (step.status === 'skipped') return 'skipped'
   if (step.status === 'awaiting_approval' || step.status === 'failed') return 'attention'
-  if (step.status === 'waiting') return step.owner === 'agent' && !handoffDraft(step) ? 'agent' : 'attention'
+  if (step.status === 'waiting')
+    return step.owner === 'agent' && !handoffDraft(step) && !missingRecord(step) ? 'agent' : 'attention'
   if (step.status === 'running') return 'agent'
   return 'next'
 }

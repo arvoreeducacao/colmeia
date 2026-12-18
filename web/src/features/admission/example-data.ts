@@ -233,6 +233,20 @@ export function admissionViewExample(requestId: string): RequestView {
         status: 'waiting',
         note: '6 de 7 documentos. Falta o comprovante de endereço dos últimos 3 meses.',
       },
+      accounts: {
+        status: 'waiting',
+        note: 'Mandado para o TI, no quadro de pedidos. Lembro 2 dias antes.',
+        output: {
+          draft: { title: 'Contas para Aurora Lins', body: 'Criar e-mail e Slack.' },
+          sentAt: isoAt(anchor, '09:00'),
+          refs: ['TI-241'],
+        },
+      },
+      leader_brief: {
+        status: 'waiting',
+        note: 'Falta a liderança: nem o cadastro da pessoa nem o time dela têm. Preencha em Pessoas, e o aviso sai sozinho para a liderança.',
+        output: { missing: 'leader' },
+      },
       welcome: { status: 'pending', note: null },
       access: { status: 'pending', note: null },
     }),

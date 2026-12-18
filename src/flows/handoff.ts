@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import type { CoreStore } from '../core/store.js'
+import type { Person } from '../core/types.js'
 import type { SlackDirect } from '../slack/web-api.js'
 import type { RequestBoard } from './board.js'
 import type { ActionContext, ActionResult, FlowAction } from './engine.js'
@@ -55,6 +56,16 @@ const targetLabel: Record<HandoffTarget, string> = {
   it_board: 'o TI, no quadro de pedidos',
   leader: 'a liderança, no Slack',
   payroll: 'o DP, no Slack',
+}
+
+export async function leaderOf(
+  core: Partial<Pick<CoreStore, 'listTeams'>>,
+  person: Pick<Person, 'id' | 'leaderId' | 'teamId'>,
+): Promise<string | null> {
+  if (person.leaderId) return person.leaderId
+  if (!person.teamId || !core.listTeams) return null
+  const team = (await core.listTeams()).find((candidate) => candidate.id === person.teamId)
+  return team?.leadId && team.leadId !== person.id ? team.leadId : null
 }
 
 export const LEITURA_OFFBOARDING_URL = 'https://livros.arvore.com.br/app-v2/backoffice-v2/offboarding'
@@ -158,6 +169,22 @@ export const handoffSpecs: readonly HandoffSpec[] = [
     reminder: (f) => `Lembrete: hoje faz 30 dias da saída de ${f.name}. Pode excluir o Gmail.`,
   },
   {
+    key: 'request_equipment_return',
+    name: 'Pedir ao TI a devolução do equipamento',
+    kind: 'offboarding',
+    target: 'it_board',
+    reminderDay: 3,
+    after: 'prepare_conversation',
+    title: (f) => `Devolução do equipamento de ${f.name}, último dia ${shortDate(f.date)}`,
+    body: (f, detail) =>
+      [
+        `${f.name}${f.workEmail ? ` (${f.workEmail})` : ''} tem o último dia em ${shortDate(f.date)}.`,
+        `Recolher: ${detail ?? 'o computador e os equipamentos da Árvore'}.`,
+        'O endereço para a coleta está no cadastro da pessoa; Gente confirma ao aprovar.',
+      ].join('\n'),
+    reminder: (f) => `Lembrete: o equipamento de ${f.name} já voltou?`,
+  },
+  {
     key: 'request_benefits_end',
     name: 'Pedir ao DP o fim dos benefícios',
     kind: 'offboarding',
@@ -235,6 +262,9 @@ export const handoffActionKeys = parallelActions
 
 const payrollNote = 'Dados a confirmar com DP.'
 
+const LEADER_MISSING =
+  'Falta a liderança: nem o cadastro da pessoa nem o time dela têm. Preencha em Pessoas, e o aviso sai sozinho para a liderança.'
+
 export function createHandoffActions(deps: HandoffDeps, kind: FlowKind): FlowAction[] {
   const facts = async (ctx: ActionContext): Promise<HandoffFacts> => {
     const person = ctx.request.personId ? await deps.core.getPerson(ctx.request.personId) : undefined
@@ -284,10 +314,7 @@ export function createHandoffActions(deps: HandoffDeps, kind: FlowKind): FlowAct
     if (target === 'it_board' && (!deps.board || !deps.itBoard))
       return 'O quadro de pedidos do TI não está ligado na Colmeia.'
     if (target !== 'it_board' && !deps.direct) return 'O Slack não está ligado na Colmeia.'
-    if (target === 'leader') {
-      const person = ctx.request.personId ? await deps.core.getPerson(ctx.request.personId) : undefined
-      if (!person?.leaderId) return 'A pessoa ainda não tem liderança no cadastro.'
-    }
+    if (target === 'leader' && (await receivers(ctx, 'leader')).length === 0) return LEADER_MISSING
     return null
   }
 
@@ -307,7 +334,8 @@ export function createHandoffActions(deps: HandoffDeps, kind: FlowKind): FlowAct
   const receivers = async (ctx: ActionContext, target: HandoffTarget): Promise<string[]> => {
     if (target === 'payroll') return deps.roles.holders('payroll')
     const person = ctx.request.personId ? await deps.core.getPerson(ctx.request.personId) : undefined
-    return person?.leaderId ? [person.leaderId] : []
+    const leaderId = person ? await leaderOf(deps.core, person) : null
+    return leaderId ? [leaderId] : []
   }
 
   const reminderAt = (spec: HandoffSpec, ctx: ActionContext): Date | null => {
@@ -357,6 +385,14 @@ export function createHandoffActions(deps: HandoffDeps, kind: FlowKind): FlowAct
         const f = await facts(ctx)
         const draft = { title: spec.title(f), body: spec.body(f, ctx.step.definition.detail) }
         const blocked = await ready(ctx, spec)
+        if (blocked === LEADER_MISSING) {
+          return {
+            status: 'waiting',
+            note: LEADER_MISSING,
+            output: { missing: 'leader' },
+            wakeAt: new Date(ctx.now.getTime() + 60 * 60 * 1000),
+          }
+        }
         if (blocked) {
           return {
             status: 'waiting',

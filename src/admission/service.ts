@@ -1048,7 +1048,8 @@ export class AdmissionService {
     if (!ctx.request.personId) {
       return {
         status: 'waiting',
-        note: 'A pessoa ainda não tem cadastro: monte a assinatura e conclua esta etapa.',
+        note: 'Espera o cadastro da pessoa. A assinatura sai sozinha quando Gente aprovar o cadastro.',
+        wakeAt: new Date(ctx.now.getTime() + HOUR),
       }
     }
     const person = await this.requirePerson(ctx.request)
@@ -1075,7 +1076,9 @@ export class AdmissionService {
     if (!person.positionId) {
       return {
         status: 'waiting',
-        note: 'O cadastro está sem cargo, então nenhum acesso abriu sozinho. Abra os acessos em Acessos e conclua esta etapa.',
+        note: 'Falta o cargo no cadastro. Preencha em Pessoas, e os acessos do pacote do cargo abrem sozinhos.',
+        output: { missing: 'position' },
+        wakeAt: new Date(ctx.now.getTime() + HOUR),
       }
     }
     if (this.deps.access) {
