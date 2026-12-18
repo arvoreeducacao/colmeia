@@ -97,6 +97,7 @@ function Rules({
         <span className="e-label">{rules.board}</span>
         <Input
           id={`${id}-board`}
+          size="sm"
           className="tp-board"
           value={definition.board ?? ''}
           maxLength={60}

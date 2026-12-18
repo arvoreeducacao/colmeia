@@ -204,7 +204,12 @@
 .tp-rules {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
+  align-items: end;
   gap: 10px 12px;
+  margin: 0;
+  padding: 12px 14px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
 }
 
 .tp-board::placeholder {
@@ -355,7 +360,9 @@
 }
 
 .tp-rules-title {
+  float: left;
   grid-column: 1 / -1;
+  width: 100%;
   padding: 0;
   margin-bottom: 2px;
   font-size: 12.5px;

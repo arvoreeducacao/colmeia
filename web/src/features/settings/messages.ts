@@ -83,7 +83,7 @@ export const messages = {
   list: {
     label: 'Modelos de fluxo',
     active: { zero: 'nenhum pedido aberto', one: '1 pedido aberto', other: '{count} pedidos abertos' },
-    none: 'nenhum modelo',
+    none: 'nenhum',
     add: 'Novo modelo',
   },
   create: {
@@ -135,7 +135,7 @@ export const messages = {
     label: 'Como o fluxo começa',
     startsWith: 'Começa quando chega',
     anchor: 'O dia 0 é',
-    planApprover: 'Quem aprova o plano antes de começar',
+    planApprover: 'Quem aprova o plano',
     board: 'Card no quadro de pedidos',
     boardNone: 'sem quadro',
     triggers: { request: 'um pedido', application_hired: 'a contratação' },

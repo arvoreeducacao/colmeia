@@ -65,7 +65,7 @@ describe('settings', () => {
     expect(html).toContain('Admissão')
     expect(html).toContain('aria-current="true"')
     expect(html).toContain('2 pedidos abertos')
-    expect(html).toContain('nenhum modelo')
+    expect(html).toContain('>nenhum<')
   })
 
   it('says when each step happens counted from the anchor', () => {
@@ -214,7 +214,7 @@ describe('settings', () => {
     expect(html).toContain('Testar nos últimos 4')
     expect(html).toContain('>Publicar v1</button>')
     expect(html).toContain('Começa quando chega')
-    expect(html).toContain('Quem aprova o plano antes de começar')
+    expect(html).toContain('Quem aprova o plano')
     expect(html).not.toContain('disabled=""')
     expect(html).toContain('value="Gente"')
     const published = inRouter(
