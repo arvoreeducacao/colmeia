@@ -76,9 +76,7 @@ describe('openings list', () => {
     expect(html).toContain('<b class="rc-goal-count e-num">3 de 3</b> em Conversa com líder')
     expect(html).toContain('Atendimento · 3 vagas')
     expect(html).toContain('Espera você: </span>3 decisões esperam seu ok')
-    expect(html).toContain(
-      'A IA está fazendo: </span><span class="e-ai-shimmer">mandando devolutiva a 174 pessoas</span>',
-    )
+    expect(html).toContain('A IA está fazendo: </span>mandando devolutiva a 174 pessoas')
   })
 
   it('links the header to the page that asks for a new opening', () => {

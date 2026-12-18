@@ -1,4 +1,4 @@
-export type Status = 'agent' | 'person' | 'ok' | 'warn' | 'risk' | 'idle'
+export type Status = 'agent' | 'person' | 'info' | 'ok' | 'warn' | 'risk' | 'idle'
 
 export function StatusDot({ status, label }: { status: Status; label?: string }) {
   if (!label) return <span className={`e-dot ${status}`} aria-hidden="true" />

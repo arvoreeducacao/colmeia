@@ -121,7 +121,7 @@ function Now({ row }: { row: OpeningRow }) {
       {waiting ? <StatusDot status="warn" /> : <AiMark state="working" className="rc-now-icon" />}
       <span>
         <span className="e-visually-hidden">{waiting ? text.waitingOnYou : text.agentWorking}: </span>
-        {waiting ? row.now.summary : <span className="e-ai-shimmer">{row.now.summary}</span>}
+        {row.now.summary}
       </span>
     </p>
   )

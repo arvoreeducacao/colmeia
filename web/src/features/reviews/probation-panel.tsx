@@ -35,7 +35,7 @@ export function situationOf(period: ProbationSummary): { status: Status; label: 
   if (period.overdue) return { status: 'risk', label: s.overdue }
   if (period.risk) return { status: 'risk', label: s.risk }
   if (period.waitingDecision) return { status: 'warn', label: s.waiting }
-  if (period.current?.status === 'asking') return { status: 'agent', label: s.asking }
+  if (period.current?.status === 'asking') return { status: 'info', label: s.asking }
   return { status: 'ok', label: s.scheduled }
 }
 
