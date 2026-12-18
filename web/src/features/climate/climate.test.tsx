@@ -34,11 +34,13 @@ import {
 } from './climate-example.js'
 import {
   audienceLabel,
+  firstTab,
   groupSurveys,
   listDate,
   listPeriod,
   SurveyList,
   shareOf,
+  situationOf,
 } from './climate-list-page.js'
 import {
   AgentPlan,
@@ -87,6 +89,7 @@ const leader = asPerson('jorge')
 const employee = asPerson('nina')
 const teams = teamOptions(exampleChart().areas)
 const { openSurvey: open, openPulse, draftPulse, closedPulse, closedSurvey } = climateExamples
+const summaryOf = (example: typeof open) => ({ ...example.summary, closedAt: example.closedAt })
 
 let calls: { path: string; init?: RequestInit }[] = []
 const reply = (status: number, body: unknown) =>
@@ -162,10 +165,10 @@ describe('climate screens', () => {
 
   it('groups surveys as open, drafts and closed, the newest closed first', () => {
     const grouped = groupSurveys([
-      closedSurvey.summary,
-      draftPulse.summary,
-      closedPulse.summary,
-      open.summary,
+      summaryOf(closedSurvey),
+      summaryOf(draftPulse),
+      summaryOf(closedPulse),
+      summaryOf(open),
     ])
     expect(grouped.map((item) => item.status)).toEqual(['open', 'draft', 'closed'])
     expect(grouped[2]?.surveys.map((survey) => survey.id)).toEqual([
@@ -178,13 +181,28 @@ describe('climate screens', () => {
     expect(audienceLabel(['a', 'b'])).toBe('2 áreas')
   })
 
-  it('lists the surveys with the answer count and a leader empty state', () => {
-    const html = render(<SurveyList surveys={exampleSurveys(fixtureSession)} />)
-    expect(html).toContain('34 de 52 responderam (65%)')
-    expect(html).toContain('1 de jun a 12 de jun · 72% responderam')
+  it('lists the surveys in a table by situation, with an empty row that says what comes next', () => {
+    const surveys = exampleSurveys(fixtureSession)
+    expect(firstTab(surveys)).toBe('open')
+    expect(firstTab(surveys.filter((survey) => survey.status !== 'open'))).toBe('closed')
+    const html = render(<SurveyList surveys={surveys} />)
+    expect(html).toContain('34 de 52 · 65%')
+    expect(html).toContain('7 de dez a 18 de dez')
+    expect(html).toContain('Aberta até 18 de dez')
     expect(html).toContain(`href="/climate/surveys/${open.summary.id}"`)
     expect(html).toContain('Rascunhos')
-    expect(render(<SurveyList surveys={[]} leader />)).toContain('Nenhuma pesquisa para o seu time')
+    expect(html).not.toContain('Pulso de setembro')
+    expect(situationOf(summaryOf(closedPulse))).toBe('Fechada em 19 de set')
+    expect(situationOf(summaryOf(draftPulse))).toMatch(/^Abre em /)
+    const leaderEmpty = render(<SurveyList surveys={[]} leader />)
+    expect(leaderEmpty).toContain('Nenhuma pesquisa para o seu time.')
+    expect(leaderEmpty).not.toContain('Rascunhos')
+    expect(leaderEmpty).toContain('<th')
+    const empty = render(
+      <SurveyList surveys={[]} action={<a href="/climate/surveys/new">Nova pesquisa</a>} />,
+    )
+    expect(empty).toContain('Nenhuma pesquisa de clima ainda.')
+    expect(empty).toContain('Nova pesquisa')
   })
 
   it('turns the proposal into themes with the open questions last, and checks it like the server schema', () => {
@@ -485,7 +503,8 @@ describe('climate screens', () => {
     const openHtml = render(<SurveyResultsView results={exampleResults(open.summary.id, fixtureSession)} />)
     expect(openHtml).toContain('Os temas aparecem quando a pesquisa fecha.')
     const empty = render(<SurveyResultsView results={{ ...results, groups: [], hiddenGroups: 0 }} />)
-    expect(empty).toContain('Nenhum grupo chegou a 5 respostas, então não há resultado para mostrar.')
+    expect(empty).toContain('Nenhum grupo chegou a 5 respostas.')
+    expect(empty).toContain('Esta pesquisa já fechou.')
   })
 
   it('sends the draft, the open and the delete, and keeps the error code', async () => {

@@ -762,6 +762,35 @@
   box-shadow: inset 0 -1px 0 var(--line);
 }
 
+.e-data .e-data-empty td,
+.e-data .e-data-empty:hover td {
+  padding: 28px 16px;
+  background: none;
+}
+
+.e-data-empty-body {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 24px;
+}
+
+.e-data-empty-body p {
+  flex: 1 1 320px;
+  max-width: 72ch;
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.6;
+  white-space: normal;
+}
+
+.e-data-empty-action {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
 .e-sort {
   position: relative;
   display: inline-flex;

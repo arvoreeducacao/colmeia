@@ -29,13 +29,43 @@ export const climateMessages = {
     share: '{percent}% responderam',
     answeredHelp:
       'Responderam: pessoas que mandaram todas as respostas e confirmaram no Slack, sobre as pessoas convidadas. Quem parou no meio não conta.',
+    tabs: 'Pesquisas por situação',
+    columns: {
+      name: 'Pesquisa',
+      kind: 'Tipo',
+      audience: 'Público',
+      period: 'Período',
+      participation: 'Participação',
+      situation: 'Situação',
+    },
+    participation: '{answered} de {invited} · {percent}%',
+    notOpen: 'Ainda não abriu',
+    situation: {
+      open: 'Aberta até {date}',
+      draft: 'Abre em {date}',
+      closed: 'Fechada em {date}',
+    },
     empty: {
-      title: 'Nenhuma pesquisa de clima',
-      text: 'Aparecem aqui as pesquisas e os pulsos que o time de Gente cria. Quando uma abre, a IA pergunta a cada pessoa no Slack.',
+      title: 'Nenhuma pesquisa de clima ainda.',
+      text: 'Crie uma pesquisa ou um pulso. Quando ela abre, a IA pergunta a cada pessoa no Slack.',
     },
     leaderEmpty: {
-      title: 'Nenhuma pesquisa para o seu time',
-      text: 'Quando uma pesquisa abrir para o seu time, ela aparece aqui.',
+      title: 'Nenhuma pesquisa para o seu time.',
+      text: 'Quando o time de Gente abrir uma pesquisa para o seu time, ela aparece aqui.',
+    },
+    tabEmpty: {
+      open: {
+        title: 'Nenhuma pesquisa aberta.',
+        text: 'Quando uma abre, a IA pergunta a cada pessoa no Slack.',
+      },
+      draft: {
+        title: 'Nenhum rascunho.',
+        text: 'A pesquisa nova fica aqui até você abrir.',
+      },
+      closed: {
+        title: 'Nenhuma pesquisa fechada.',
+        text: 'Quando uma pesquisa fecha, o resultado fica aqui.',
+      },
     },
   },
   survey: {
@@ -216,8 +246,10 @@ export const climateMessages = {
       other: '{count} grupos ficaram de fora.',
     },
     nothing: {
-      open: 'Nenhum grupo chegou a {min} respostas. Quando chegar, aparecem aqui a média de cada pergunta, quanto o grupo concorda e os temas das respostas escritas.',
-      closed: 'Nenhum grupo chegou a {min} respostas, então não há resultado para mostrar.',
+      title: 'Nenhum grupo chegou a {min} respostas.',
+      open: 'Quando um grupo chegar, aparecem aqui a média de cada pergunta, quanto o grupo concorda e os temas das respostas escritas.',
+      closed:
+        'O resultado aparece por grupo a partir de {min}, para ninguém ser identificado. Esta pesquisa já fechou.',
     },
     forbidden: {
       title: 'O resultado não aparece para você',

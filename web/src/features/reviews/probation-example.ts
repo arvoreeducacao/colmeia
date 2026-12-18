@@ -3,7 +3,13 @@ import { exampleOrg, examplePeopleIds } from '../../../../src/org/fixtures.js'
 import { reportingLines } from '../../../../src/profile/source.js'
 import { ApiError } from '../../api/fetch-json.js'
 import type { Session } from '../../session/session.js'
-import type { Checkpoint, ListFilter, ProbationDetail, ProbationSummary } from './probation-api.js'
+import type {
+  Checkpoint,
+  ListFilter,
+  ProbationCandidate,
+  ProbationDetail,
+  ProbationSummary,
+} from './probation-api.js'
 
 const person = (key: string, positionTitle: string, teamName: string) => {
   const id = examplePeopleIds[key] ?? key
@@ -271,6 +277,28 @@ export function exampleDetail(id: string, session: Session): ProbationDetail {
   if (!found) throw new ApiError(404, `/api/reviews/probation/${id}`)
   if (!readable(session).includes(found)) throw new ApiError(403, `/api/reviews/probation/${id}`)
   return found
+}
+
+const candidates: ProbationCandidate[] = [
+  {
+    person: person('tiago', 'Executivo de Contas', 'Renovação'),
+    leader: brief('sofia'),
+    startDate: '2026-12-01',
+    day: 17,
+    nextCheckpoint: { day: 45, dueOn: '2027-01-14' },
+  },
+  {
+    person: person('clara', 'Executiva de Contas', 'Renovação'),
+    leader: brief('sofia'),
+    startDate: '2026-11-03',
+    day: 45,
+    nextCheckpoint: { day: 90, dueOn: '2027-01-31' },
+  },
+]
+
+export function exampleCandidates(session: Session): ProbationCandidate[] {
+  if (!session.roles.includes('people_team')) throw new ApiError(403, '/api/reviews/probation/candidates')
+  return candidates
 }
 
 export const probationExamples = { diego, nina, pedro }

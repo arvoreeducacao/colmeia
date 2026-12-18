@@ -13,7 +13,7 @@ import {
   tableFeatures,
   useTable,
 } from '@tanstack/react-table'
-import { useState } from 'react'
+import { type ReactNode, useState } from 'react'
 import { interpolate, plural } from '../i18n/format.js'
 import { HelpTip } from './help-tip.js'
 import { messages } from './messages.js'
@@ -125,6 +125,18 @@ function SortIcon({ sorted }: { sorted: Sorted }) {
   return <ArrowsDownUp aria-hidden="true" className="e-sort-icon e-sort-idle" />
 }
 
+export function TableEmpty({ title, text, action }: { title: string; text?: string; action?: ReactNode }) {
+  return (
+    <div className="e-data-empty-body">
+      <p>
+        <b>{title}</b>
+        {text ? <span className="e-muted"> {text}</span> : null}
+      </p>
+      {action ? <div className="e-data-empty-action">{action}</div> : null}
+    </div>
+  )
+}
+
 export function DataTable<TData extends RowData>({
   columns,
   rows,
@@ -133,6 +145,7 @@ export function DataTable<TData extends RowData>({
   className,
   initialSorting = [],
   pageSize,
+  empty,
 }: {
   columns: readonly DataColumn<TData>[]
   rows: TData[]
@@ -141,6 +154,7 @@ export function DataTable<TData extends RowData>({
   className?: string
   initialSorting?: SortingState
   pageSize?: number
+  empty?: ReactNode
 }) {
   const [sorting, setSorting] = useState<SortingState>(initialSorting)
   const size = pageSize ?? Math.max(rows.length, 1)
@@ -199,6 +213,11 @@ export function DataTable<TData extends RowData>({
         ))}
       </thead>
       <tbody>
+        {rows.length === 0 && empty ? (
+          <tr className="e-data-empty">
+            <td colSpan={table.getAllLeafColumns().length}>{empty}</td>
+          </tr>
+        ) : null}
         {table.getRowModel().rows.map((row) => (
           <tr key={row.id} className={rowClassName?.(row.original)}>
             {row.getAllCells().map((cell) => {

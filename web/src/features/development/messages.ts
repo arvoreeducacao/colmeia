@@ -44,8 +44,14 @@ export const developmentMessages = {
       none: 'Nenhum PDI com esses filtros.',
     },
     empty: {
-      title: 'Nenhum PDI ainda',
-      text: 'Quando uma avaliação for assinada, a IA rascunha o PDI da pessoa e ele aparece aqui.',
+      title: 'Nenhum PDI ainda.',
+      text: 'A IA rascunha o PDI de cada pessoa quando a avaliação dela é assinada. Você também pode criar um agora.',
+    },
+    cycle: {
+      label: 'Ciclo de avaliação aberto',
+      signed: '{signed} de {total} avaliações assinadas',
+      signBy: 'assinatura até {date}',
+      open: 'Ver o ciclo',
     },
     create: {
       open: 'Novo PDI',

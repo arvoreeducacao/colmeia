@@ -2,11 +2,13 @@ import type { ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { MemoryRouter } from 'react-router'
 import { describe, expect, it } from 'vitest'
+import { fixtureSession } from '../../session/fixture-session.js'
+import { exampleCycle, exampleCycles } from '../reviews/performance-example.js'
 import { contentOf, DevelopmentRequestError } from './api.js'
 import { exampleCandidates, exampleMine, examplePlan, examplePlans } from './example.js'
 import { candidateLabel, createError, NewPlanForm } from './new-plan.js'
 import { PlanView } from './plan-view.js'
-import { firstState, inState, PlansTable, sortPlans } from './plans-page.js'
+import { firstState, inState, OpenCycleLine, openCycleOf, PlansTable, sortPlans } from './plans-page.js'
 
 const render = (node: ReactNode) => renderToStaticMarkup(<MemoryRouter>{node}</MemoryRouter>)
 
@@ -91,9 +93,18 @@ describe('new development plan', () => {
 
   it('puts the action in the empty list', () => {
     const html = render(<PlansTable plans={[]} onCreate={() => {}} />)
-    expect(html).toContain('Nenhum PDI ainda')
+    expect(html).toContain('Nenhum PDI ainda.')
     expect(html).toContain('Novo PDI')
+    expect(html).toContain('<th')
     expect(html).not.toContain('Para começar antes')
+  })
+
+  it('shows the open review cycle under an empty list', () => {
+    const cycle = exampleCycle(openCycleOf(exampleCycles())?.id ?? '', fixtureSession)
+    expect(openCycleOf(exampleCycles())?.status).toBe('open')
+    const html = render(<OpenCycleLine cycle={cycle} scope="team" />)
+    expect(html).toContain(`${cycle.counts.signed} de ${cycle.counts.inCycle} avaliações assinadas`)
+    expect(html).toContain(`href="/me/team/reviews/${cycle.id}"`)
   })
 
   it('tells apart a person who already has a plan', () => {
