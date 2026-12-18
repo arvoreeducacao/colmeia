@@ -112,7 +112,8 @@ describe('public page screen', () => {
     expect(html).toContain('Nome da organização')
     expect(html).toContain('Cor principal')
     expect(html).toContain('opcional')
-    expect(html).toContain('um tom mais escuro dela, <b>#357F77</b>')
+    expect(html).toContain('Para dar leitura, links e textos usam um tom mais escuro: ')
+    expect(html).toMatch(/pp-colour-value.*#357F77/)
     expect(html).toContain('Texto dos botões')
     expect(html).toContain('Tom dos cinzas')
     expect(html).toContain('Letra dos títulos')
@@ -139,7 +140,7 @@ describe('public page screen', () => {
     const view = sample()
     view.theme.primary = '#26326B'
     const html = render(<PublicPageBody view={view} canEdit />)
-    expect(html).not.toContain('um tom mais escuro dela')
+    expect(html).not.toContain('um tom mais escuro')
   })
 
   it('locks the form for people outside the people team', () => {

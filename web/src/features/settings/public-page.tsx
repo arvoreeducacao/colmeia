@@ -124,6 +124,20 @@ function ImageSlotField({
   )
 }
 
+function ColourNote({ text, colour }: { text: string; colour: string }) {
+  const [before, after] = text.split('{colour}')
+  return (
+    <p className="pp-colour-note">
+      {before}
+      <span className="pp-colour-value">
+        <span className="pp-swatch is-small" aria-hidden="true" style={{ background: colour }} />
+        {colour}
+      </span>
+      {after}
+    </p>
+  )
+}
+
 export function PublicPagePreview({
   draft,
   brand,
@@ -234,7 +248,6 @@ export function PublicPageBody({
   const dirty = !sameDraft(draft, saved)
   const problems = touched ? brandProblems(draft) : {}
   const preview = previewOf(draft, current.theme)
-  const [before, after] = t.colours.adjusted.split('{colour}')
   const busy = state === 'busy'
   const disabled = !canEdit || busy
   const change = (patch: Partial<BrandDraft>) => {
@@ -382,20 +395,10 @@ export function PublicPageBody({
             })}
           </div>
           {preview.onPrimaryRefused && !problems.onPrimary ? (
-            <p className="pp-notice">
-              <WarningCircle weight="fill" aria-hidden="true" />
-              <span>{interpolate(t.colours.onPrimaryRefused, { colour: preview.onAction })}</span>
-            </p>
+            <ColourNote text={t.colours.onPrimaryRefused} colour={preview.onAction} />
           ) : null}
           {preview.adjusted && normalizeHex(draft.primary) ? (
-            <p className="pp-notice">
-              <WarningCircle weight="fill" aria-hidden="true" />
-              <span>
-                {before}
-                <b>{preview.actionText}</b>
-                {after}
-              </span>
-            </p>
+            <ColourNote text={t.colours.adjusted} colour={preview.actionText} />
           ) : null}
           <div className="e-field">
             <span className="e-label" id="pp-neutral">

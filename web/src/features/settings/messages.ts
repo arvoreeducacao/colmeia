@@ -275,13 +275,11 @@ export const messages = {
       accent: 'Cor de destaque',
       onPrimary: 'Texto dos botões',
       onPrimaryAuto: 'Sem cor aqui, a página usa {colour}.',
-      onPrimaryRefused:
-        'O texto nessa cor fica difícil de ler sobre a cor principal. Nos botões, a página usa {colour}.',
+      onPrimaryRefused: 'Para dar leitura sobre a cor principal, o texto dos botões usa {colour}.',
       optional: 'opcional',
       required: 'Escreva a cor principal.',
       hex: 'Use o código da cor com 6 dígitos, como #26326B.',
-      adjusted:
-        'A cor principal fica clara demais para texto sobre fundo branco. Nos links e textos, a página usa um tom mais escuro dela, {colour}, para todo mundo conseguir ler.',
+      adjusted: 'Para dar leitura, links e textos usam um tom mais escuro: {colour}.',
       neutral: 'Tom dos cinzas',
       neutrals: { cool: 'Frio', warm: 'Quente', pure: 'Neutro' },
     },
