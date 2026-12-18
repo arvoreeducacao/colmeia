@@ -15,12 +15,14 @@ import { createPublicCareers } from './careers/index.js'
 import { createPagesModule } from './careers/pages/index.js'
 import { createPostgresPagesRepository } from './careers/pages/postgres.js'
 import { createReviewAlerts } from './careers/reviews/index.js'
+import { createS3AudioObjects } from './compliance/audio-objects.js'
 import { ComplianceStore } from './compliance/store.js'
 import { createComplianceVault, loadComplianceConfig } from './compliance/vault.js'
 import { loadConfig } from './config.js'
 import { agendaLines } from './conversations/agenda.js'
 import { createMeetingCalendar } from './conversations/calendar.js'
 import { createConversationsModule, loadConversationsToken, loadKeepAudio } from './conversations/index.js'
+import { ConversationStore } from './conversations/store.js'
 import { CoreStore } from './core/store.js'
 import { BACKGROUND_LOOPS_LOCK, connectLockSession, runAsLeader } from './db/leader.js'
 import { migrate } from './db/migrate.js'
@@ -277,6 +279,10 @@ const promotion = createPromotionModule({
   direct: slackConfig ? createSlackDirect(slackConfig.botToken) : undefined,
 })
 const launches = createLaunchesModule({ pool })
+const complianceConfig = loadComplianceConfig()
+const complianceS3 = complianceConfig ? createS3Client(complianceConfig.region) : undefined
+const meetings = new ConversationStore(pool)
+const conversationsToken = loadConversationsToken()
 const listening = createListeningModule({
   pool,
   core,
@@ -287,23 +293,33 @@ const listening = createListeningModule({
     : null,
   baseUrl: config.baseUrl,
   timeZone: process.env.TIME_ZONE || undefined,
+  audio:
+    complianceConfig && complianceS3
+      ? {
+          objects: createS3AudioObjects(complianceConfig.bucket, complianceS3),
+          token: conversationsToken,
+          keepAudio: loadKeepAudio(),
+          meetingKnown: async (source, externalId) =>
+            (await meetings.findConversation(source, externalId)) !== undefined,
+        }
+      : null,
 })
 backgroundLoops.push(() => listening.start())
-const complianceConfig = loadComplianceConfig()
-const complianceVault = complianceConfig
-  ? createComplianceVault({
-      config: complianceConfig,
-      kms: complianceConfig.keyId ? new KMSClient({ region: complianceConfig.region }) : undefined,
-      s3: createS3Client(complianceConfig.region),
-      endToEnd: { holders: (participants) => listening.keys.caseHolders(participants) },
-    })
-  : null
+const complianceVault =
+  complianceConfig && complianceS3
+    ? createComplianceVault({
+        config: complianceConfig,
+        kms: complianceConfig.keyId ? new KMSClient({ region: complianceConfig.region }) : undefined,
+        s3: complianceS3,
+        endToEnd: { holders: (participants) => listening.keys.caseHolders(participants) },
+      })
+    : null
 const conversations = createConversationsModule({
   pool,
   core,
   vault,
   gateway,
-  inboundToken: loadConversationsToken(),
+  inboundToken: conversationsToken,
   slack: slackConfig ? { direct: createSlackDirect(slackConfig.botToken) } : null,
   roles: sessions,
   baseUrl: config.baseUrl,

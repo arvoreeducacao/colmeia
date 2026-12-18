@@ -27,7 +27,7 @@ import {
   prepareKeyWithPin,
   registerDevicePasskey,
   registerNewKey,
-  shareGrants,
+  syncVault,
   unlockKey,
   unlockWayOf,
 } from './vault.js'
@@ -93,7 +93,7 @@ export function UnlockedBar({ session }: { session: VaultSession }) {
   const [shared, setShared] = useState(0)
   useEffect(() => {
     let current = true
-    shareGrants(session).then(
+    syncVault(session).then(
       (count) => {
         if (current) setShared(count)
       },

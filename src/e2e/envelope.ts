@@ -12,10 +12,10 @@ import {
 } from './bytes.js'
 import { assertPublicKey, KEY_LENGTH } from './keys.js'
 
-export const subjectKinds = ['report', 'message', 'case'] as const
+export const subjectKinds = ['report', 'message', 'case', 'channel', 'audio'] as const
 export type SubjectKind = (typeof subjectKinds)[number]
 
-export const holderKinds = ['recipient', 'recovery', 'reporter'] as const
+export const holderKinds = ['recipient', 'recovery', 'reporter', 'channel'] as const
 export type HolderKind = (typeof holderKinds)[number]
 
 export type SealSubject = { kind: SubjectKind; id: string; field: string }

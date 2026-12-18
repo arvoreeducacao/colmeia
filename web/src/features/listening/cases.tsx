@@ -1,4 +1,4 @@
-import { CaretRight, LockKey, MagnifyingGlass } from '@phosphor-icons/react'
+import { CaretRight, DownloadSimple, LockKey, MagnifyingGlass, SpeakerHigh } from '@phosphor-icons/react'
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { openFor } from '../../../../src/e2e/index.js'
@@ -6,11 +6,12 @@ import { useResource } from '../../api/use-resource.js'
 import { formatCalendarDate, interpolate, plural } from '../../i18n/format.js'
 import { useSession } from '../../session/session-context.js'
 import { pageTitle } from '../../shell/page-header.js'
-import { ButtonLink } from '../../ui/button.js'
+import { Button, ButtonLink } from '../../ui/button.js'
 import { EmptyState } from '../../ui/empty-state.js'
 import { HelpTip } from '../../ui/help-tip.js'
 import { ResourceView } from '../../ui/resource-view.js'
 import { ListeningRequestError } from './api.js'
+import { openCaseAudio } from './audio.js'
 import { loadCase, loadCases } from './e2e-api.js'
 import { listeningMessages } from './messages.js'
 import { useVaultData } from './use-vault.js'
@@ -106,6 +107,93 @@ async function openCase(
 
 const statusOf = (error: unknown) => (error instanceof ListeningRequestError ? error.status : null)
 
+type AudioState =
+  | { kind: 'idle' }
+  | { kind: 'opening' }
+  | { kind: 'ready'; url: string; contentType: string }
+  | { kind: 'unshared' }
+  | { kind: 'failed' }
+
+const audioText = text.page.audio
+
+const audioFileName = (contentType: string) =>
+  `audio.${contentType.split('/')[1]?.replace(/[^a-z0-9]/gi, '') || 'bin'}`
+
+export function CaseAudio({
+  caseId,
+  audio,
+  session,
+}: {
+  caseId: string
+  audio: { size: number; contentType: string }
+  session: VaultSession | null
+}) {
+  const [state, setState] = useState<AudioState>({ kind: 'idle' })
+  const url = state.kind === 'ready' ? state.url : null
+  useEffect(() => {
+    if (!session) setState({ kind: 'idle' })
+  }, [session])
+  useEffect(() => {
+    if (!url) return
+    return () => URL.revokeObjectURL(url)
+  }, [url])
+  const listen = useCallback(async () => {
+    if (!session || state.kind === 'opening') return
+    setState({ kind: 'opening' })
+    try {
+      const opened = await openCaseAudio(caseId, session)
+      if (opened.kind === 'unshared') {
+        setState({ kind: 'unshared' })
+        return
+      }
+      const blob = new Blob([opened.bytes as BlobPart], { type: opened.contentType })
+      setState({ kind: 'ready', url: URL.createObjectURL(blob), contentType: opened.contentType })
+    } catch {
+      setState({ kind: 'failed' })
+    }
+  }, [caseId, session, state.kind])
+  return (
+    <section className="e-card ls-card" aria-labelledby="ls-audio-title">
+      <h2 id="ls-audio-title" className="ls-card-title">
+        {audioText.title}
+      </h2>
+      <div className="ls-audio">
+        <span className="ls-audio-meta">
+          {interpolate(audioText.sizeLine, { size: Math.max(1, Math.round(audio.size / (1024 * 1024))) })}
+        </span>
+        {!session ? (
+          <p className="e-muted ls-none">
+            <LockKey aria-hidden="true" /> {audioText.lockedHint}
+          </p>
+        ) : state.kind === 'ready' ? (
+          <>
+            {/* biome-ignore lint/a11y/useMediaCaption: the recording is a meeting audio with no captions */}
+            <audio className="ls-audio-player" controls src={state.url} aria-label={audioText.label} />
+            <a className="e-btn e-btn-default" href={state.url} download={audioFileName(state.contentType)}>
+              <DownloadSimple aria-hidden="true" />
+              {audioText.download}
+            </a>
+          </>
+        ) : state.kind === 'unshared' ? (
+          <p className="e-muted ls-none">{audioText.notShared}</p>
+        ) : (
+          <>
+            <Button variant="primary" onClick={listen} aria-busy={state.kind === 'opening'}>
+              <SpeakerHigh aria-hidden="true" />
+              {state.kind === 'opening' ? audioText.opening : audioText.listen}
+            </Button>
+            {state.kind === 'failed' ? (
+              <p className="e-muted ls-none" role="alert">
+                {audioText.failed}
+              </p>
+            ) : null}
+          </>
+        )}
+      </div>
+    </section>
+  )
+}
+
 function CaseScreen({ caseId }: { caseId: string }) {
   const session = useVaultSession()
   const { person } = useSession()
@@ -179,6 +267,7 @@ function CaseScreen({ caseId }: { caseId: string }) {
               <p className="ls-report-text e-muted">{vault.gate.cannotOpen}</p>
             ) : null}
           </section>
+          {value.audio ? <CaseAudio caseId={caseId} audio={value.audio} session={session} /> : null}
         </div>
       )}
     </ResourceView>

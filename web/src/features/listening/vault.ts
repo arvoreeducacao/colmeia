@@ -17,6 +17,7 @@ import {
   wrapWithPasskey,
   wrapWithPhrase,
 } from '../../../../src/e2e/index.js'
+import { ensureChannelKey } from './audio.js'
 import {
   completeRecovery,
   type KeyStatus,
@@ -169,6 +170,11 @@ export async function shareGrants(session: VaultSession): Promise<number> {
     if (posted.created === 0) break
   }
   return total
+}
+
+export async function syncVault(session: VaultSession): Promise<number> {
+  await ensureChannelKey(session).catch(() => undefined)
+  return shareGrants(session)
 }
 
 export const newRecoveryCode = (): string => generateRecoveryCode()
