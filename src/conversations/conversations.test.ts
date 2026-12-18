@@ -13,6 +13,8 @@ import { ReadAudit } from '../security/audit.js'
 import { createTestVault } from '../security/testing.js'
 import { createApp } from '../server/app.js'
 import { type ConversationsModule, createConversationsModule } from './index.js'
+import { meetingRubric } from './service.js'
+import type { RubricVersion } from './store.js'
 
 const config: Config = {
   port: 3000,
@@ -40,6 +42,29 @@ const person = (id: string, name: string, leaderId: string | null, startDate = '
   status: 'active',
   startDate,
   endDate: null,
+})
+
+describe('rubric of a meeting', () => {
+  const version = (number: number, effectiveFrom: string | null): RubricVersion =>
+    ({
+      version: number,
+      publishedAt: effectiveFrom ? `${effectiveFrom}T00:00:00Z` : null,
+      effectiveFrom,
+    }) as RubricVersion
+  const versions = [version(3, null), version(2, '2027-04-01'), version(1, '2027-03-02')]
+
+  it('scores a meeting held before the first rubric with the first one published', () => {
+    expect(meetingRubric(versions, '2027-01-10')?.version).toBe(1)
+  })
+
+  it('keeps each later meeting on the rubric in effect that day', () => {
+    expect(meetingRubric(versions, '2027-03-20')?.version).toBe(1)
+    expect(meetingRubric(versions, '2027-04-02')?.version).toBe(2)
+  })
+
+  it('leaves the meeting unscored while nothing is published', () => {
+    expect(meetingRubric([version(1, null)], '2027-01-10')).toBeNull()
+  })
 })
 
 describe.skipIf(!testDatabaseUrl)('conversation signals', () => {
