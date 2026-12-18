@@ -800,9 +800,10 @@ export class AdmissionService {
     const { request, steps } = await this.managedRequest(viewer, requestId)
     const parsed = recordGapSchema.safeParse(body)
     if (!parsed.success) throw new AdmissionError('invalid_input', 'send one leader or one position')
-    const person = await this.requirePerson(request)
     const { core } = this.deps
     const gap = parsed.data
+    if (!request.personId) return this.leaderWithoutPerson(request.id, steps, gap)
+    const person = await this.requirePerson(request)
     if ('leaderId' in gap) {
       const leader = await core.getPerson(gap.leaderId)
       if (!leader || leader.id === person.id || (await core.isLeaderOf(person.id, leader.id)))
@@ -819,6 +820,23 @@ export class AdmissionService {
         ['brief_leader', 'prepare_access', 'draft_signature'].includes(step.definition.action ?? ''),
     )
     for (const step of waiting) await this.deps.engine.wake(request.id, step.key)
+    return { ok: true }
+  }
+
+  private async leaderWithoutPerson(
+    requestId: string,
+    steps: readonly FlowStep[],
+    gap: z.infer<typeof recordGapSchema>,
+  ) {
+    if (!('leaderId' in gap)) throw new AdmissionError('invalid_input', 'the admission has no person yet')
+    if (!(await this.deps.core.getPerson(gap.leaderId)))
+      throw new AdmissionError('invalid_input', 'unknown leader')
+    const brief = steps.find((step) => step.status === 'waiting' && step.definition.action === 'brief_leader')
+    if (!brief) throw new AdmissionError('invalid_input', 'the admission has no notice waiting for a leader')
+    await this.deps.engine.patchStep(requestId, brief.key, (step) => ({
+      output: { ...((step.output ?? {}) as Record<string, unknown>), leaderId: gap.leaderId },
+    }))
+    await this.deps.engine.wake(requestId, brief.key)
     return { ok: true }
   }
 

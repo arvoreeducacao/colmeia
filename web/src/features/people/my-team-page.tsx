@@ -1,5 +1,5 @@
-import { CaretRight, Users } from '@phosphor-icons/react'
-import { useCallback } from 'react'
+import { CaretRight, Check, Users } from '@phosphor-icons/react'
+import { useCallback, useMemo, useState } from 'react'
 import { Link } from 'react-router'
 import type { MyTeam, TeamMember, TeamSection } from '../../../../src/profile/team.js'
 import { useResource } from '../../api/use-resource.js'
@@ -7,7 +7,7 @@ import { formatCalendarDate, interpolate, plural } from '../../i18n/format.js'
 import { useSession } from '../../session/session-context.js'
 import { PageHeader } from '../../shell/page-header.js'
 import { Avatar } from '../../ui/avatar.js'
-import { ButtonLink } from '../../ui/button.js'
+import { Button, ButtonLink } from '../../ui/button.js'
 import { EmptyState } from '../../ui/empty-state.js'
 import { HelpTip } from '../../ui/help-tip.js'
 import { ResourceView } from '../../ui/resource-view.js'
@@ -16,6 +16,7 @@ import { localToday, tenure } from './format.js'
 import { loadMyTeam } from './load.js'
 import { messages } from './messages.js'
 import { hasActions, loadTeamActions, type MemberActions, type TeamActions } from './team-actions.js'
+import { MAX_OFFBOARDINGS, OffboardingBar, type Outcome, outcomeLines } from './team-offboarding.js'
 
 const text = messages.myTeam
 const status = messages.person.status
@@ -34,6 +35,13 @@ export function memberDetails(member: TeamMember, today: string): string[] {
   const leads = plural(member.reportsCount, text.leads)
   if (leads) parts.push(leads)
   return parts
+}
+
+export type Picking = { chosen: readonly string[]; toggle: (personId: string) => void }
+
+export function togglePick(chosen: readonly string[], personId: string): string[] {
+  if (chosen.includes(personId)) return chosen.filter((id) => id !== personId)
+  return chosen.length >= MAX_OFFBOARDINGS ? [...chosen] : [...chosen, personId]
 }
 
 export type ActionLine = { key: string; status: Status; text: string; to: string }
@@ -73,33 +81,87 @@ function MemberCard({
   member,
   today,
   actions,
+  picking,
 }: {
   member: TeamMember
   today: string
   actions?: MemberActions
+  picking?: Picking
 }) {
   const lines = memberActionLines(member, actions)
+  const pickable = picking !== undefined && member.group !== 'arriving'
+  const picked = pickable && picking.chosen.includes(member.id)
+  const body = (
+    <>
+      <Avatar name={member.name} personId={member.id} />
+      <span className="mt-card-text">
+        <b className="mt-card-name">{member.name}</b>
+        {member.positionTitle ? <small>{member.positionTitle}</small> : null}
+        {memberDetails(member, today).map((detail) => (
+          <small key={detail} className="mt-card-meta">
+            {detail}
+          </small>
+        ))}
+      </span>
+    </>
+  )
+  const lineContent = (line: ActionLine) => (
+    <>
+      <StatusDot status={line.status} />
+      <span className="mt-action-text">{line.text}</span>
+    </>
+  )
+  if (picking) {
+    const content = (
+      <>
+        <span className="mt-card-main">
+          {body}
+          {pickable ? (
+            <span
+              className={picked ? 'e-check is-on mt-card-pick' : 'e-check mt-card-pick'}
+              aria-hidden="true"
+            >
+              <span className="e-check-box">{picked ? <Check weight="bold" /> : null}</span>
+            </span>
+          ) : null}
+        </span>
+        {lines.length > 0 ? (
+          <span className="mt-actions">
+            {lines.map((line) => (
+              <span key={line.key} className="mt-action">
+                {lineContent(line)}
+              </span>
+            ))}
+          </span>
+        ) : null}
+      </>
+    )
+    if (!pickable) return <div className="mt-card is-locked">{content}</div>
+    return (
+      // biome-ignore lint/a11y/useSemanticElements: web/AGENTS.md forbids the native checkbox; the whole card follows the WAI-ARIA checkbox pattern
+      <button
+        type="button"
+        role="checkbox"
+        aria-checked={picked}
+        aria-label={interpolate(text.offboard.select, { name: member.name })}
+        className={picked ? 'mt-card is-pickable is-picked' : 'mt-card is-pickable'}
+        onClick={() => picking.toggle(member.id)}
+      >
+        {content}
+      </button>
+    )
+  }
   return (
     <div className="mt-card">
       <Link className="mt-card-main" to={`/people/${member.id}`}>
-        <Avatar name={member.name} personId={member.id} />
-        <span className="mt-card-text">
-          <b className="mt-card-name">{member.name}</b>
-          {member.positionTitle ? <small>{member.positionTitle}</small> : null}
-          {memberDetails(member, today).map((detail) => (
-            <small key={detail} className="mt-card-meta">
-              {detail}
-            </small>
-          ))}
-        </span>
+        {body}
       </Link>
       {lines.length > 0 ? (
         <ul className="mt-actions" aria-label={text.actions.label}>
           {lines.map((line) => (
             <li key={line.key}>
               <Link className="mt-action" to={line.to}>
-                <StatusDot status={line.status} />
-                <span className="mt-action-text">{line.text}</span>
+                {lineContent(line)}
                 <CaretRight className="mt-action-caret" weight="bold" aria-hidden="true" />
               </Link>
             </li>
@@ -114,10 +176,12 @@ function Section({
   section,
   today,
   actions,
+  picking,
 }: {
   section: TeamSection
   today: string
   actions?: TeamActions
+  picking?: Picking
 }) {
   const headingId = `mt-${section.leader.id}`
   return (
@@ -129,7 +193,7 @@ function Section({
       <ul className="mt-grid">
         {section.people.map((member) => (
           <li key={member.id}>
-            <MemberCard member={member} today={today} actions={actions?.[member.id]} />
+            <MemberCard member={member} today={today} actions={actions?.[member.id]} picking={picking} />
           </li>
         ))}
       </ul>
@@ -142,11 +206,13 @@ export function MyTeamContent({
   viewerId,
   today,
   actions,
+  picking,
 }: {
   team: MyTeam
   viewerId: string
   today: string
   actions?: TeamActions
+  picking?: Picking
 }) {
   if (team.sections.length === 0) {
     return (
@@ -161,7 +227,13 @@ export function MyTeamContent({
   return (
     <div className="mt-body">
       {team.sections.map((section) => (
-        <Section key={section.leader.id} section={section} today={today} actions={actions} />
+        <Section
+          key={section.leader.id}
+          section={section}
+          today={today}
+          actions={actions}
+          picking={picking}
+        />
       ))}
     </div>
   )
@@ -172,6 +244,20 @@ export function MyTeamPage() {
   const load = useCallback((signal: AbortSignal) => loadMyTeam(session, signal), [session])
   const team = useResource(load)
   const actions = useResource(loadTeamActions)
+  const [chosen, setChosen] = useState<string[] | null>(null)
+  const [outcome, setOutcome] = useState<Outcome | null>(null)
+  const names = useMemo(() => {
+    const byId: Record<string, string> = {}
+    if (team.status === 'ready') {
+      for (const section of team.data.sections)
+        for (const member of section.people) byId[member.id] = member.name
+    }
+    return byId
+  }, [team])
+  const picking: Picking | undefined = chosen
+    ? { chosen, toggle: (personId) => setChosen((current) => togglePick(current ?? [], personId)) }
+    : undefined
+  const canPick = team.status === 'ready' && team.data.size > 0
   const meta =
     team.status === 'ready' && team.data.size > 0 ? (
       <>
@@ -181,8 +267,31 @@ export function MyTeamPage() {
     ) : undefined
   return (
     <>
-      <PageHeader title={text.title} meta={meta} />
+      <PageHeader
+        title={text.title}
+        meta={meta}
+        actions={
+          canPick && !chosen ? (
+            <Button
+              size="sm"
+              onClick={() => {
+                setOutcome(null)
+                setChosen([])
+              }}
+            >
+              {text.offboard.start}
+            </Button>
+          ) : undefined
+        }
+      />
       <div className="e-body">
+        {outcome
+          ? outcomeLines(outcome).map((line) => (
+              <p key={line} className="mt-offboard-sent e-fresh" role="status">
+                {line}
+              </p>
+            ))
+          : null}
         <ResourceView resource={team} loading={text.loading} shape="cards" error={text.error}>
           {(data) => (
             <MyTeamContent
@@ -190,10 +299,22 @@ export function MyTeamPage() {
               viewerId={session.person.id}
               today={localToday()}
               actions={actions.status === 'ready' ? actions.data : undefined}
+              picking={picking}
             />
           )}
         </ResourceView>
       </div>
+      {chosen ? (
+        <OffboardingBar
+          chosen={chosen}
+          names={names}
+          onCancel={() => setChosen(null)}
+          onDone={(result) => {
+            setChosen(null)
+            setOutcome(result)
+          }}
+        />
+      ) : null}
     </>
   )
 }

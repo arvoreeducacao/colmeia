@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Position } from '../core/types.js'
 import { flowDefinitionSchema } from '../flows/model.js'
+import { arvoreTheme } from '../theme/index.js'
 import {
   linkExpired,
   linkMatches,
@@ -133,10 +134,12 @@ describe('admission documents', () => {
         sent: null,
         error: 'too_large',
         timeZone: 'America/Sao_Paulo',
+        theme: { ...arvoreTheme, name: '<s>Org</s>' },
       },
     )
     expect(html).not.toContain('<b>Rafa</b>')
     expect(html).not.toContain('<i>x</i>')
+    expect(html).not.toContain('<s>Org</s>')
     expect(html).toContain('passou de 10 MB')
     expect(html).toContain('até sexta-feira, 22 de janeiro')
   })

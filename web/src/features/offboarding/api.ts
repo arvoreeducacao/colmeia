@@ -14,6 +14,7 @@ export const detailsSchema = z.object({
   requestId: z.string(),
   person: z.object({ id: z.string(), name: z.string() }),
   exitType: z.string().nullable(),
+  reason: z.string().nullable().default(null),
   lastDay: z.string().nullable(),
   notice: noticeSchema.nullable(),
   approved: z.boolean(),

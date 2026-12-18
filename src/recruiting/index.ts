@@ -173,7 +173,11 @@ export function createRecruitingModule(deps: RecruitingModuleDeps) {
   })
   const services: RecruitingServices = {
     context,
-    openings: new OpeningsService(context),
+    openings: new OpeningsService(context, {
+      onOpened: async (opening) => {
+        if (sourcing?.searchesOnOpen) await sourcing.startFor(opening)
+      },
+    }),
     screening: new ScreeningService(context, {
       onPassed: (loaded) => conversation.start(loaded),
       onApplied: async (openingId, applicant, applicationId) => {

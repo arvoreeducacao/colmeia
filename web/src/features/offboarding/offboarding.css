@@ -144,3 +144,44 @@
   grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
   gap: 8px 12px;
 }
+
+.off-batch {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.off-batch-text {
+  color: var(--ink);
+}
+
+.off-batch-done {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--muted);
+}
+
+.off-batch-list {
+  display: grid;
+  gap: 8px;
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+}
+
+.off-batch-name {
+  color: var(--ink);
+}
+
+.off-batch-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  text-align: left;
+}
+
+.off-batch-detail {
+  color: var(--muted);
+}

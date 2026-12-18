@@ -50,7 +50,12 @@ describe.skipIf(!testDatabaseUrl)('active sourcing through LinkedIn', () => {
     h = await createHarness(
       {},
       {
-        sourcing: { baseUrl: 'https://people.example.com', secret: 's'.repeat(32), webSearches: 0 },
+        sourcing: {
+          baseUrl: 'https://people.example.com',
+          secret: 's'.repeat(32),
+          webSearches: 0,
+          searchOnOpen: false,
+        },
         linkedIn: {
           baseUrl: SERVICE,
           token: 't'.repeat(24),

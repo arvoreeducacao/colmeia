@@ -31,7 +31,7 @@ describe.skipIf(!testDatabaseUrl)('an opening that goes out and finds people', (
   beforeAll(async () => {
     h = await createHarness(
       {},
-      { sourcing: { baseUrl: 'https://people.example.com', secret: 's'.repeat(32) } },
+      { sourcing: { baseUrl: 'https://people.example.com', secret: 's'.repeat(32), searchOnOpen: false } },
     )
     h.gateway.answer('recruiting.sourcing_search', () => ({
       people: [
@@ -365,5 +365,39 @@ describe.skipIf(!testDatabaseUrl)('an opening that goes out and finds people', (
       new Date(NOW.getTime() - 91 * DAY),
     ])
     expect(await sourcing.purge()).toBe(3)
+  })
+})
+
+describe.skipIf(!testDatabaseUrl)('an opening that People approves', () => {
+  let h: Harness
+
+  beforeAll(async () => {
+    h = await createHarness(
+      {},
+      { sourcing: { baseUrl: 'https://people.example.com', secret: 's'.repeat(32) } },
+    )
+    h.gateway.answer('recruiting.sourcing_search', () => ({
+      people: [found('Rita Lopes'), found('Caio Nunes')],
+    }))
+    h.gateway.answer('recruiting.sourcing_outreach', {
+      subject: 'Vaga de SDR Júnior',
+      opening: 'Oi! Vi no seu site como você organizou ligações para escolas e lembrei da nossa vaga.',
+    })
+  })
+
+  afterAll(() => h.close())
+
+  it('starts looking for people as soon as People approves, with no click', async () => {
+    const opening = await h.openOpening()
+    const listed = async () =>
+      (await h.call(people.peopleTeam, 'GET', `/openings/${opening.id}/prospects`)).body.prospects as {
+        name: string
+      }[]
+    let prospects = await listed()
+    for (let tries = 0; prospects.length < 2 && tries < 50; tries++) {
+      await new Promise((resolve) => setTimeout(resolve, 20))
+      prospects = await listed()
+    }
+    expect(prospects.map((p) => p.name).sort()).toEqual(['Caio Nunes', 'Rita Lopes'])
   })
 })
