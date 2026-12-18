@@ -40,6 +40,7 @@ describe('policies screens', () => {
     expect(html).toContain('Ver mensagem')
     expect(html).toContain('O que espera você nas políticas')
     expect(html).toContain('perguntas reescritas pela IA')
+    expect(html).not.toMatch(/<button[^>]*disabled/)
   })
 
   it('tells who got the notice after it is sent', () => {
