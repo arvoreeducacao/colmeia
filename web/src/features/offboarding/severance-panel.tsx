@@ -2,6 +2,7 @@ import { useId, useState } from 'react'
 import { formatCalendarDate, interpolate } from '../../i18n/format.js'
 import { AiMark } from '../../ui/ai.js'
 import { Button } from '../../ui/button.js'
+import { DatePicker } from '../../ui/date-picker.js'
 import { Input, Textarea } from '../../ui/input.js'
 import { Select } from '../../ui/select.js'
 import { StatusDot } from '../../ui/status-dot.js'
@@ -150,16 +151,12 @@ function FixForm({
             onChange={(event) => setDays(event.target.value)}
           />
         </label>
-        <label className="e-field" htmlFor={`${id}-last`}>
-          <span className="e-label">{f.lastDay}</span>
-          <Input
-            id={`${id}-last`}
-            size="sm"
-            type="date"
-            value={lastDay}
-            onChange={(event) => setLastDay(event.target.value)}
-          />
-        </label>
+        <DatePicker
+          label={f.lastDay}
+          size="sm"
+          value={lastDay || null}
+          onChange={(value) => setLastDay(value ?? '')}
+        />
       </div>
       <div className="of-actions">
         <Button type="submit" size="sm" variant="primary" disabled={busy}>

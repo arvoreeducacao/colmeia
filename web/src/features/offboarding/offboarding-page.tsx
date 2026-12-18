@@ -111,7 +111,7 @@ function StepRow({
         {handoff ? <HandoffText draft={handoff} /> : null}
         {step.approval && tone !== 'done' && tone !== 'skipped' ? (
           <span className="ad-step-meta">
-            <span className="ad-step-approval">{messages.approvalBy[step.approval]}</span>
+            <span className="of-step-role">{messages.approvalBy[step.approval]}</span>
           </span>
         ) : null}
         {severance && details ? (

@@ -1,3 +1,7 @@
+.of-step-role {
+  color: var(--faint);
+}
+
 .of-panel {
   display: flex;
   flex-direction: column;
