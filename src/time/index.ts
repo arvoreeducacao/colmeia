@@ -13,7 +13,7 @@ import { type SyncLoop, startSyncLoop } from './sync-loop.js'
 import { createPostgresTimeOffRepository } from './time-off/postgres.js'
 import { InMemoryTimeOffRepository, type TimeOffRepository } from './time-off/repository.js'
 import { createTimeOffRoutes } from './time-off/routes.js'
-import { type TimeOffRequested, TimeOffService } from './time-off/service.js'
+import { type TimeOffDecided, type TimeOffRequested, TimeOffService } from './time-off/service.js'
 import { importVacations, type VacationImportReport } from './vacation-import/import.js'
 import {
   createPostgresVacationImportStore,
@@ -41,6 +41,7 @@ export type TimeModule = {
   importVacationsOnce(): Promise<VacationImportReport | undefined>
   startSync(): SyncLoop | undefined
   onTimeOffRequested(listener: (request: TimeOffRequested) => Promise<void>): void
+  onTimeOffDecided(listener: (decision: TimeOffDecided) => Promise<void>): void
   timeOff: TimeOffService
 }
 
@@ -95,6 +96,7 @@ export function createTimeModule(deps: TimeModuleDeps): TimeModule {
   }
   const routes = createTimeClockRoutes({ repository, people: deps.people, config: deps.config })
   const requestedListeners: ((request: TimeOffRequested) => Promise<void>)[] = []
+  const decidedListeners: ((decision: TimeOffDecided) => Promise<void>)[] = []
   const timeOff = new TimeOffService({
     repository:
       deps.timeOffRepository ??
@@ -111,6 +113,13 @@ export function createTimeModule(deps: TimeModuleDeps): TimeModule {
         )
       }
     },
+    onDecided: async (decision) => {
+      for (const listener of decidedListeners) {
+        await listener(decision).catch((error: unknown) =>
+          log(`time off decided listener failed: ${errorMessage(error)}`),
+        )
+      }
+    },
   })
   const imported = Boolean(vacationImport?.write && vacationSource)
   routes.route('/time-off', createTimeOffRoutes(timeOff, { imported }))
@@ -121,6 +130,9 @@ export function createTimeModule(deps: TimeModuleDeps): TimeModule {
     importVacationsOnce,
     onTimeOffRequested(listener) {
       requestedListeners.push(listener)
+    },
+    onTimeOffDecided(listener) {
+      decidedListeners.push(listener)
     },
     startSync: () => {
       const loops: SyncLoop[] = []
