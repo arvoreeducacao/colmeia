@@ -5,6 +5,7 @@ const p = (id: string, name: string) => ({ id, name })
 export function exampleMine(): Mine {
   return {
     enabled: true,
+    leader: p('p-helena', 'Helena Castro'),
     people: [
       p('p-caio', 'Caio Ramos'),
       p('p-davi', 'Davi Nunes'),
@@ -58,6 +59,11 @@ export function exampleMine(): Mine {
         status: 'confirming',
         requested: true,
         createdAt: '2027-03-05T09:00:00.000Z',
+        sbi: {
+          situation: 'No plantão de sexta, quando o pagamento caiu às 18h.',
+          behavior: 'Você abriu a sala de crise em dez minutos e escreveu o passo a passo para quem chegava.',
+          impact: 'Voltamos ao ar em meia hora e ninguém precisou perguntar o que fazer.',
+        },
       },
     ],
     team: [],

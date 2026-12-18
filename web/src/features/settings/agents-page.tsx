@@ -1,9 +1,10 @@
 import { WarningCircle } from '@phosphor-icons/react'
 import { useState } from 'react'
 import { useResource } from '../../api/use-resource.js'
-import { formatCalendarDate } from '../../i18n/format.js'
+import { formatCalendarDate, interpolate } from '../../i18n/format.js'
 import { PageHeader } from '../../shell/page-header.js'
-import { Checkbox } from '../../ui/checkbox.js'
+import { ChoiceGroup } from '../../ui/choice-group.js'
+import { HelpTip } from '../../ui/help-tip.js'
 import { ResourceView } from '../../ui/resource-view.js'
 import { type Launch, type LaunchKey, loadLaunches, setLaunch } from './launches-api.js'
 import { messages } from './messages.js'
@@ -26,19 +27,14 @@ function LaunchRow({ launch, onSaved }: { launch: Launch; onSaved: (launches: La
       setState('failed')
     }
   }
-  const status = launch.enabled
-    ? launch.changedAt
-      ? `${t.onSince} ${formatCalendarDate(dayOf(launch.changedAt), 'long')}`
-      : t.on
-    : t.off
   return (
     <li className="sg-agent">
       <div className="sg-agent-text">
         <h3 className="sg-agent-title" id={`sg-agent-${launch.key}`}>
           {copy.title}
+          <HelpTip label={interpolate(t.rulesOf, { name: copy.title })} text={copy.rules} />
         </h3>
         <p>{copy.does}</p>
-        <p className="sg-agent-never">{copy.never}</p>
         {state === 'failed' ? (
           <p className="sg-agent-problem" role="alert">
             <WarningCircle aria-hidden="true" />
@@ -47,15 +43,22 @@ function LaunchRow({ launch, onSaved }: { launch: Launch; onSaved: (launches: La
         ) : null}
       </div>
       <div className="sg-agent-switch">
-        <Checkbox
-          checked={launch.enabled}
-          disabled={state === 'busy'}
-          aria-describedby={`sg-agent-${launch.key}`}
-          onChange={(checked) => void change(checked)}
-        >
-          {launch.enabled ? t.switchOn : t.switchOff}
-        </Checkbox>
-        <span className="sg-agent-status">{status}</span>
+        <ChoiceGroup
+          label={copy.title}
+          choices={[
+            { id: 'on', label: t.on },
+            { id: 'off', label: t.off },
+          ]}
+          value={launch.enabled ? 'on' : 'off'}
+          onChange={(value) => {
+            if (state !== 'busy' && (value === 'on') !== launch.enabled) void change(value === 'on')
+          }}
+        />
+        {launch.enabled && launch.changedAt ? (
+          <span className="sg-agent-status">
+            {interpolate(t.onSince, { date: formatCalendarDate(dayOf(launch.changedAt), 'long') })}
+          </span>
+        ) : null}
       </div>
     </li>
   )

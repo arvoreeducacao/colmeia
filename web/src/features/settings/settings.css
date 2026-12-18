@@ -648,7 +648,7 @@
 
 .sg-agent {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 180px;
+  grid-template-columns: minmax(0, 1fr) auto;
   gap: 24px;
   padding: 16px 0;
   border-top: 1px solid var(--line-2);
@@ -664,13 +664,12 @@
 }
 
 .sg-agent-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   font-size: 14px;
   font-weight: 560;
   color: var(--ink);
-}
-
-.sg-agent-never {
-  color: var(--muted);
 }
 
 .sg-agent-problem {
@@ -684,7 +683,7 @@
 .sg-agent-switch {
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
+  align-items: flex-end;
   gap: 6px;
 }
 
@@ -702,5 +701,9 @@
   .sg-agent {
     grid-template-columns: minmax(0, 1fr);
     gap: 10px;
+  }
+
+  .sg-agent-switch {
+    align-items: flex-start;
   }
 }

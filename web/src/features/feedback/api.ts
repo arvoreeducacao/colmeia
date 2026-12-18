@@ -14,6 +14,7 @@ export type Sbi = z.infer<typeof sbiSchema>
 
 export const mineSchema = z.object({
   enabled: z.boolean(),
+  leader: personSchema.nullable(),
   people: z.array(personSchema),
   received: z.array(
     z.object({
@@ -42,6 +43,7 @@ export const mineSchema = z.object({
       status: statusSchema,
       requested: z.boolean(),
       createdAt: z.string(),
+      sbi: sbiSchema.nullable(),
     }),
   ),
   team: z.array(
@@ -83,3 +85,6 @@ export const offerFeedback = (receiverId: string, topic: string, fetcher: typeof
 
 export const shareFeedback = (id: string, shared: boolean, fetcher: typeof fetch = fetch) =>
   send(`/${id}/share`, 'PUT', { shared }, fetcher)
+
+export const decideFeedback = (id: string, choice: 'send' | 'discard', fetcher: typeof fetch = fetch) =>
+  send(`/${id}/decide`, 'POST', { choice }, fetcher)

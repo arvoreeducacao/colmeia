@@ -37,6 +37,10 @@ export function createFeedbackApi(service: FeedbackService): Hono<AuthEnv> {
   api.get('/mine', async (c) => c.json(await service.mine(c.get('viewer'))))
   api.post('/ask', async (c) => c.json(await service.ask(c.get('viewer'), await c.req.json()), 201))
   api.post('/offer', async (c) => c.json(await service.offer(c.get('viewer'), await c.req.json()), 201))
+  api.post('/:id/decide', async (c) => {
+    const id = z.uuid().parse(c.req.param('id'))
+    return c.json(await service.decide(c.get('viewer'), id, await c.req.json()))
+  })
   api.put('/:id/share', async (c) => {
     const id = z.uuid().parse(c.req.param('id'))
     return c.json(await service.share(c.get('viewer'), id, await c.req.json()))

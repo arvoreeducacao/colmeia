@@ -129,6 +129,10 @@ describe.skipIf(!testDatabaseUrl)('feedback between people', () => {
     const prompt = gateway.calls.at(-1)?.prompt ?? ''
     expect(prompt).toContain('Ela conduziu a revisão\nFoi na terça')
     expect((await feedback.service.mine(bruna)).received).toEqual([])
+    expect((await feedback.service.mine(caio)).given).toMatchObject([
+      { status: 'confirming', sbi: { behavior: 'Bruna trouxe os riscos antes de todo mundo.' } },
+    ])
+    expect((await feedback.service.mine(bruna)).leader).toEqual({ id: people.manager, name: 'Marcos' })
 
     slack.sent.length = 0
     expect(await feedback.service.choose(caio, id, 'send')).toMatchObject({
@@ -174,7 +178,19 @@ describe.skipIf(!testDatabaseUrl)('feedback between people', () => {
     })
     const id = started.subjectRef.slice('feedback:'.length)
     expect(await feedback.service.awaitingReply(id)).toBe(true)
-    expect(await feedback.service.choose(caio, id, 'discard')).toMatchObject({ status: 'discarded' })
+    await expect(feedback.service.decide(caio, id, { choice: 'discard' })).rejects.toMatchObject({
+      code: 'invalid_input',
+    })
+    await feedback.service.reply(
+      caio,
+      id,
+      'Na reunião de terça ele trouxe os riscos e o time evitou retrabalho',
+    )
+    await expect(feedback.service.decide(bruna, id, { choice: 'send' })).rejects.toMatchObject({
+      code: 'not_found',
+    })
+    const mine = await feedback.service.decide(caio, id, { choice: 'discard' })
+    expect(mine.given.find((item) => item.id === id)).toMatchObject({ status: 'discarded', sbi: null })
     expect(await feedback.service.awaitingReply(id)).toBe(false)
   })
 

@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { renderSignedIn } from '../../app/test-render.js'
 import { fixtureSession } from '../../session/fixture-session.js'
-import { askFeedback, mineSchema, shareFeedback } from './api.js'
+import { askFeedback, decideFeedback, mineSchema, shareFeedback } from './api.js'
 import { exampleMine } from './example.js'
 import { feature } from './feature.js'
 import { FeedbackBody } from './feedback-page.js'
@@ -28,12 +28,26 @@ describe('feedback in Eu', () => {
     expect(html).toContain('Compartilhar com a minha liderança')
     expect(html).toContain('Você pediu a Davi Nunes')
     expect(html).toContain('texto pronto, esperando o ok')
+    expect(html).toContain('Organizado pela IA, aprovado por Caio')
+    expect(html).toContain('e-dot warn')
+    expect(html).toContain('Ver texto')
+    expect(html).not.toContain('Entregar para Fábio')
+    expect(html).not.toContain('o agente')
+  })
+
+  it('opens the text that waits for the giver ok, with the choice to deliver or discard', () => {
+    const html = renderToStaticMarkup(
+      <FeedbackBody data={exampleMine()} onSaved={() => {}} reviewing="g-1" />,
+    )
+    expect(html).toContain('Fechar texto')
+    expect(html).toContain('Entregar para Fábio')
+    expect(html).toContain('Voltamos ao ar em meia hora')
   })
 
   it('tells the person when Gente has not switched it on and keeps the forms closed', () => {
     const html = body({ ...exampleMine(), enabled: false })
     expect(html).toContain('O feedback entre pessoas ainda não está ligado')
-    expect(html.match(/type="submit"[^>]*disabled=""/g)).toHaveLength(2)
+    expect(html).not.toMatch(/type="submit"[^>]*disabled/)
   })
 
   it('sends the request and the choice to share to the API', async () => {
@@ -44,9 +58,11 @@ describe('feedback in Eu', () => {
     }) as unknown as typeof fetch
     await askFeedback('p-caio', '', fetcher)
     await shareFeedback('f-1', true, fetcher)
+    await decideFeedback('g-1', 'send', fetcher)
     expect(calls).toEqual([
       { url: '/api/feedback/ask', body: '{"giverId":"p-caio","topic":null}' },
       { url: '/api/feedback/f-1/share', body: '{"shared":true}' },
+      { url: '/api/feedback/g-1/decide', body: '{"choice":"send"}' },
     ])
   })
 })

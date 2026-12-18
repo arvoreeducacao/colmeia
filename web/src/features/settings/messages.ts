@@ -7,8 +7,8 @@ export const messages = {
     agents: 'Agentes',
   },
   agents: {
-    heading: 'O que os agentes fazem sozinhos',
-    lead: 'Cada agente começa desligado. Ele só manda mensagens depois que o time de Gente liga aqui, e para assim que alguém desliga.',
+    heading: 'O que a IA faz sozinha',
+    lead: 'Cada parte começa desligada. A IA só manda mensagens depois que o time de Gente liga aqui.',
     loading: 'Carregando os agentes',
     failure: {
       title: 'Não conseguimos carregar os agentes.',
@@ -16,32 +16,32 @@ export const messages = {
       retry: 'Tentar de novo',
     },
     failed: 'Não conseguimos salvar. Tente de novo.',
-    switchOn: 'Ligado',
-    switchOff: 'Desligado',
     on: 'Ligado',
-    onSince: 'Ligado em',
-    off: 'Nenhuma mensagem sai enquanto estiver desligado',
+    off: 'Desligado',
+    onSince: 'Ligado em {date}',
+    rulesOf: 'Regras de {name}',
     items: {
       one_on_one_nudges: {
         title: 'Lembrete de 1:1 pela agenda',
-        does: 'Uma vez por dia, o agente olha a agenda de cada liderança. Se não houver 1:1 com alguém do time nos últimos 30 dias, ele avisa a liderança no Slack com uma pauta sugerida: ações do PDI, metas e feedbacks que a pessoa compartilhou.',
-        never:
-          'Ele lê só quem participou e quando, nunca o título ou o conteúdo da reunião. Quando o gravador de reuniões estiver ligado, as conversas gravadas substituem a agenda.',
+        does: 'Quando a agenda não mostra 1:1 com alguém do time há 30 dias, a IA avisa a liderança no Slack com uma pauta sugerida.',
+        rules:
+          'A IA lê só quem participou e quando, nunca o título ou o conteúdo da reunião. A pauta vem das ações do PDI, das metas e dos feedbacks que a pessoa compartilhou. Quando o gravador de reuniões estiver ligado, as conversas gravadas substituem a agenda.',
       },
       peer_feedback: {
         title: 'Feedback entre pessoas',
-        does: 'Qualquer pessoa pede ou dá feedback em Eu ou no Slack. O agente conversa com quem dá, organiza o texto em situação, comportamento e impacto, e só entrega depois do ok dessa pessoa. Depois de uma conversa de desenvolvimento registrada, ele sugere pedir feedback.',
-        never:
-          'Só quem recebe lê o feedback. A liderança vê apenas o que a pessoa escolher compartilhar, e o time de Gente não lê o conteúdo.',
+        does: 'A IA ajuda quem dá feedback a escrever em situação, comportamento e impacto, e só entrega depois do ok dessa pessoa.',
+        rules:
+          'Qualquer pessoa pede ou dá feedback em Eu ou no Slack. Só quem recebe lê o feedback: a liderança vê apenas o que a pessoa escolher compartilhar, e o time de Gente não lê o conteúdo. Depois de uma conversa de desenvolvimento registrada, a IA sugere pedir feedback, no máximo uma vez por mês.',
       },
       weekly_checkin: {
         title: 'Check-in semanal',
-        does: 'Toda segunda, o agente abre no Slack uma pesquisa rápida e opcional, com duas perguntas sobre bem-estar e carga de trabalho. Quando ela fecha, ele compara cada time com as semanas anteriores e avisa o time de Gente quando um time cai, com uma ação sugerida.',
-        never:
-          'As respostas são anônimas. O agente lê só médias de grupos com 5 respostas ou mais, nunca uma resposta sozinha.',
+        does: 'Toda segunda, a IA abre no Slack um check-in de duas perguntas e avisa o time de Gente quando um time cai, com uma ação sugerida.',
+        rules:
+          'As respostas são anônimas e opcionais. A IA lê só médias de grupos com 5 respostas ou mais, nunca uma resposta sozinha, e compara cada time com as 3 semanas anteriores.',
       },
     },
   },
+
   loading: 'Carregando os modelos',
   failure: {
     title: 'Não conseguimos carregar os modelos de fluxo.',

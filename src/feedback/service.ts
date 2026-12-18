@@ -55,6 +55,7 @@ const intentSchema = z.object({
 const askSchema = z.object({ giverId: z.uuid(), topic: z.string().trim().max(200).nullish() })
 const offerSchema = z.object({ receiverId: z.uuid(), topic: z.string().trim().max(200).nullish() })
 const shareSchema = z.object({ shared: z.boolean() })
+const decideSchema = z.object({ choice: z.enum(['send', 'discard']) })
 
 const shapeSystem = [
   'You help one colleague write feedback to another colleague, in the SBI form: situation, behavior and impact.',
@@ -388,6 +389,16 @@ export class FeedbackService {
     }
   }
 
+  async decide(viewer: Viewer, id: string, raw: unknown) {
+    const { choice } = decideSchema.parse(raw)
+    const row = await this.deps.store.get(id)
+    if (!row || row.giverId !== viewer.personId) throw new FeedbackError('not_found', 'feedback not found')
+    if (row.status !== 'confirming')
+      throw new FeedbackError('invalid_input', 'the text is not waiting for an ok')
+    await this.choose(viewer, id, choice)
+    return this.mine(viewer)
+  }
+
   async awaitingReply(id: string): Promise<boolean> {
     const row = await this.deps.store.get(id)
     return row !== undefined && talking.includes(row.status)
@@ -516,6 +527,13 @@ export class FeedbackService {
     }
     const received = rows.filter((row) => row.receiverId === viewer.personId && row.status === 'delivered')
     const receivedSbi = await this.openSbi({ personId: viewer.personId, purpose: 'peer_feedback' }, received)
+    const reviewing = rows.filter((row) => row.giverId === viewer.personId && row.status === 'confirming')
+    const reviewingSbi = await this.openSbi(
+      { personId: viewer.personId, purpose: 'peer_feedback_review' },
+      reviewing,
+    )
+    const reviewOf = new Map(reviewing.map((row, index) => [row.id, reviewingSbi[index] ?? null]))
+    const leaderId = byId.get(viewer.personId)?.leaderId ?? null
     const reports = people.filter((person) => person.leaderId === viewer.personId).map((person) => person.id)
     const shared = await this.deps.store.sharedOf(reports)
     const sharedSbi = await this.openSbi(
@@ -524,6 +542,7 @@ export class FeedbackService {
     )
     return {
       enabled,
+      leader: leaderId ? who(leaderId) : null,
       people: people
         .filter((person) => present(person) && person.id !== viewer.personId)
         .map((person) => who(person.id))
@@ -566,6 +585,7 @@ export class FeedbackService {
           status: row.status,
           requested: row.startedBy === row.receiverId,
           createdAt: row.createdAt,
+          sbi: reviewOf.get(row.id) ?? null,
         })),
       team: shared.flatMap((row, index) => {
         const sbi = sharedSbi[index]
