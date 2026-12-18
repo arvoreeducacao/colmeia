@@ -4,7 +4,7 @@ import { type AgentActionLog, runAgentStep } from '../agents/actions.js'
 import type { ModelGateway } from '../agents/gateway.js'
 import { FieldReadDenied, familyField } from '../core/fields.js'
 import type { CoreStore } from '../core/store.js'
-import type { Viewer } from '../core/types.js'
+import type { Person, Viewer } from '../core/types.js'
 import {
   type ActionContext,
   type ActionResult,
@@ -61,6 +61,7 @@ import {
   recordNote,
   recordPrompt,
   recordSystem,
+  workEmailFor,
 } from './record.js'
 import { type ContractKind, type Signatree, SignatreeError } from './signatree.js'
 import { admissionStarters } from './starters.js'
@@ -499,6 +500,7 @@ export class AdmissionService {
             effort: 'low',
           },
         })
+        const before = record
         record = applyFix(
           record,
           fix,
@@ -509,6 +511,13 @@ export class AdmissionService {
           },
           emailDomain,
         )
+        if (!fix.workEmailLocalPart && emailDomain && record.preferredName !== before.preferredName) {
+          const taken = new Set(people.map((person) => person.workEmail.toLowerCase()))
+          record = {
+            ...record,
+            workEmail: workEmailFor(record.name, emailDomain, taken, record.preferredName),
+          }
+        }
       } catch {
         fixFailed = true
       }
@@ -893,12 +902,36 @@ export class AdmissionService {
         ...output.record,
         ...patch,
         workEmail:
-          patch.workEmail === undefined ? output.record.workEmail : (patch.workEmail?.toLowerCase() ?? null),
+          patch.workEmail === undefined
+            ? this.followSocialName(output.record, patch.preferredName, people)
+            : (patch.workEmail?.toLowerCase() ?? null),
       }
       const missing = missingOf(record)
       return { output: { ...output, record, missing }, note: recordNote(missing) }
     })
     return this.record(viewer, requestId)
+  }
+
+  private followSocialName(
+    record: AdmissionRecord,
+    preferredName: string | null | undefined,
+    people: readonly Person[],
+  ): string | null {
+    const domain = this.deps.emailDomain
+    if (
+      preferredName === undefined ||
+      preferredName === record.preferredName ||
+      !domain ||
+      !record.workEmail
+    ) {
+      return record.workEmail
+    }
+    const taken = new Set(
+      people.map((person) => person.workEmail.toLowerCase()).filter((email) => email !== record.workEmail),
+    )
+    if (workEmailFor(record.name, domain, taken, record.preferredName) !== record.workEmail)
+      return record.workEmail
+    return workEmailFor(record.name, domain, taken, preferredName)
   }
 
   async fillGap(viewer: Viewer, requestId: string, body: unknown) {

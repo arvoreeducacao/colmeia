@@ -14,11 +14,21 @@ const plain = (text: string) =>
 
 const particles = new Set(['da', 'de', 'do', 'das', 'dos', 'e'])
 
-export function workEmailFor(name: string, domain: string, taken: ReadonlySet<string>): string {
+export function workEmailFor(
+  name: string,
+  domain: string,
+  taken: ReadonlySet<string>,
+  preferredName: string | null = null,
+): string {
   const parts = plain(name)
     .split(' ')
     .filter((part) => part && !particles.has(part))
-  const first = parts[0] ?? 'pessoa'
+  const preferred = preferredName
+    ? plain(preferredName)
+        .split(' ')
+        .find((part) => part && !particles.has(part))
+    : undefined
+  const first = preferred ?? parts[0] ?? 'pessoa'
   const last = parts.length > 1 ? (parts.at(-1) as string) : null
   const middle = parts.slice(1, -1)
   const options = [

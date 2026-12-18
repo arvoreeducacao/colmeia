@@ -306,7 +306,7 @@ describe.skipIf(!testDatabaseUrl)('admission agent', () => {
     })
     expect(edited.body).toMatchObject({
       missing: [],
-      record: { startDate: '2027-02-01', preferredName: 'Rafa' },
+      record: { startDate: '2027-02-01', preferredName: 'Rafa', workEmail: 'rafa.couto@example.com' },
     })
 
     expect(
@@ -319,7 +319,7 @@ describe.skipIf(!testDatabaseUrl)('admission agent', () => {
     expect(await core.getPerson(personId)).toMatchObject({
       name: 'Rafael Couto',
       preferredName: 'Rafa',
-      workEmail: 'rafael.couto@example.com',
+      workEmail: 'rafa.couto@example.com',
       positionId,
       teamId,
       leaderId: people.manager,
@@ -581,7 +581,7 @@ describe.skipIf(!testDatabaseUrl)('admission agent', () => {
     expect(board.cards).toHaveLength(0)
     expect(leaderDms).toHaveLength(0)
     expect(steps.signature?.output).toEqual({
-      signature: 'Rafa\nAnalista de Dados\nTime Dados\nrafael.couto@example.com',
+      signature: 'Rafa\nAnalista de Dados\nTime Dados\nrafa.couto@example.com',
     })
     expect(welcome?.body).toContain('Responda esta mensagem com uma foto sua')
     for (const key of ['accounts', 'equipment', 'signature', 'leader_brief']) {
@@ -617,7 +617,7 @@ describe.skipIf(!testDatabaseUrl)('admission agent', () => {
     expect(await admission.journey.onJourney(people.manager)).toBe(false)
     expect(journeyDms).toHaveLength(0)
     await flows.engine.approveStep(asPeopleTeam, id, 'journey_day_one')
-    expect(journeyDms.map((dm) => dm.userId)).toEqual(['U-rafael.couto@example.com'])
+    expect(journeyDms.map((dm) => dm.userId)).toEqual(['U-rafa.couto@example.com'])
     expect(journeyDms[0]?.text).toContain('Bom dia, Rafa! Hoje você chega na Árvore.')
     expect(journeyDms[0]?.text).toContain('o café com Marcos')
     expect(await core.getPerson(personId)).toMatchObject({ status: 'onboarding' })
@@ -645,7 +645,7 @@ describe.skipIf(!testDatabaseUrl)('admission agent', () => {
     })
     expect(journeyDms.slice(beforeVideos)).toEqual([
       {
-        userId: 'U-rafael.couto@example.com',
+        userId: 'U-rafa.couto@example.com',
         text: 'Oi, Rafa! Os vídeos: https://videos.example.com/onboarding',
       },
     ])
