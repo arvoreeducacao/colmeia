@@ -11,10 +11,11 @@ const groups: GroupReading[] = [
       { source: 'checkin', topic: 'Carga de trabalho', current: 2.7, previous: 3.6, answers: 8 },
       { source: 'checkin', topic: 'Bem-estar', current: 3.2, previous: 3.5, answers: 8 },
       { source: 'survey', topic: 'Clima do 2º semestre', current: 3.4, previous: 3.9, answers: 9 },
+      { source: 'conversations', topic: 'Conversas', current: 2.6, previous: 3.5, answers: 8 },
     ],
-    themes: ['Metas do trimestre apertadas', 'Pouco tempo para preparar visitas'],
+    themes: ['Prioridades confusas', 'Pouco tempo para preparar visitas'],
     summary:
-      'A carga de trabalho caiu de 3,6 para 2,7 nas últimas semanas, e a pesquisa de clima já mostrava o time abaixo da empresa.',
+      'A carga de trabalho caiu de 3,6 para 2,7, o clima das reuniões caiu de 3,5 para 2,6, e a pesquisa já mostrava o time abaixo da empresa.',
     action: 'Gente conversa com a liderança nesta semana sobre prioridades e o que pode sair da fila.',
     leader: { id: 'p-icaro', name: 'Ícaro Nogueira' },
     message:
@@ -33,6 +34,7 @@ const groups: GroupReading[] = [
     signals: [
       { source: 'checkin', topic: 'Bem-estar', current: 4.1, previous: 3.5, answers: 11 },
       { source: 'checkin', topic: 'Carga de trabalho', current: 3.8, previous: 3.4, answers: 11 },
+      { source: 'conversations', topic: 'Conversas', current: 4, previous: 3.6, answers: 10 },
     ],
     themes: ['Escala nova de plantão'],
     summary: 'O bem-estar subiu de 3,5 para 4,1 depois da escala nova de plantão.',
@@ -71,7 +73,7 @@ export const exampleSignals = (): ClimateSignals => ({
   sources: [
     { source: 'survey', connected: true },
     { source: 'checkin', connected: true },
-    { source: 'conversations', connected: false },
+    { source: 'conversations', connected: true },
     { source: 'slack', connected: false },
   ],
   reading: { id: 'r-1', week: '2027-03-01', groups },

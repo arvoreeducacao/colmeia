@@ -1,7 +1,7 @@
 export const signalsMessages = {
   title: 'Leitura da semana por outros sinais',
   tag: 'Escrita pela IA',
-  help: 'Notas de 1 a 5. O check-in compara a média da última semana com a média das 3 semanas anteriores. A pesquisa compara a média do time nas perguntas de 1 a 5 com a da empresa toda. A leitura diz piora ou melhora quando a diferença passa de 0,5. Só entram times com 5 pessoas ou mais que responderam, sem nomes e sem citar ninguém. Só o time de Gente vê esta leitura.',
+  help: 'Notas de 1 a 5. O check-in compara a média da última semana com a média das 3 semanas anteriores. A pesquisa compara a média do time nas perguntas de 1 a 5 com a da empresa toda. As conversas comparam o clima das reuniões do time nas últimas 3 semanas com as 3 anteriores, sem guardar o que foi dito. A leitura diz piora ou melhora quando a diferença passa de 0,5. Só entram times com 5 pessoas ou mais que responderam, sem nomes e sem citar ninguém. Só o time de Gente vê esta leitura.',
   loading: 'Carregando a leitura',
   failure: {
     title: 'Não conseguimos carregar a leitura por outros sinais.',
@@ -31,6 +31,8 @@ export const signalsMessages = {
   signal: {
     checkin: 'Check-in · {topic} {current} (antes {previous})',
     checkinNew: 'Check-in · {topic} {current}',
+    conversations: 'Conversas · clima {current} (antes {previous})',
+    conversationsNew: 'Conversas · clima {current}',
     survey: '{topic} · {current} (empresa {previous})',
     surveyCompany: '{topic} · {current}',
   },

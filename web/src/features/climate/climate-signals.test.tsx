@@ -27,6 +27,12 @@ describe('climate reading by other signals', () => {
     expect(signalLine({ source: 'survey', topic: 'Clima', current: 3.7, previous: null, answers: 40 })).toBe(
       'Clima · 3,7',
     )
+    expect(
+      signalLine({ source: 'conversations', topic: 'Conversas', current: 2.6, previous: 3.5, answers: 8 }),
+    ).toBe('Conversas · clima 2,6 (antes 3,5)')
+    expect(
+      signalLine({ source: 'conversations', topic: 'Conversas', current: 4, previous: null, answers: 8 }),
+    ).toBe('Conversas · clima 4,0')
   })
 
   it('waits for Gente to switch it on', () => {
@@ -38,8 +44,14 @@ describe('climate reading by other signals', () => {
 
   it('lists only the connected sources and leaves the rest to the help', () => {
     const { sources } = exampleSignals()
-    expect(sourcesLine(sources)).toBe('Com base em: pesquisa e check-in semanal')
-    expect(helpText(sources)).toContain('Conversas e Slack entram quando forem conectados.')
+    expect(sourcesLine(sources)).toBe('Com base em: pesquisa, check-in semanal e conversas')
+    expect(helpText(sources)).toContain('Slack entra quando for conectado.')
+    expect(helpText(sources)).not.toContain('Conversas e Slack')
+    const withoutConversations = sources.map((item) =>
+      item.source === 'conversations' ? { ...item, connected: false } : item,
+    )
+    expect(sourcesLine(withoutConversations)).toBe('Com base em: pesquisa e check-in semanal')
+    expect(helpText(withoutConversations)).toContain('Conversas e Slack entram quando forem conectados.')
     expect(helpText(sources)).toContain('3 semanas anteriores')
     expect(sourcesLine(sources.map((item) => ({ ...item, connected: item.source === 'checkin' })))).toBe(
       'Com base em: check-in semanal',
