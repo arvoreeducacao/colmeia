@@ -752,6 +752,23 @@ export class FlowEngine {
     }
   }
 
+  async wakeStale(actions: ReadonlySet<string>): Promise<number> {
+    let woken = 0
+    for (const request of await this.deps.requests.listRunning()) {
+      for (const step of await this.deps.requests.steps(request.id)) {
+        if (step.status !== 'waiting' || step.owner !== 'agent' || step.wakeAt) continue
+        if (!actions.has(step.definition.action ?? '')) continue
+        const output = (step.output ?? {}) as { sentAt?: unknown }
+        if (output.sentAt) continue
+        await this.wake(request.id, step.key).catch((error) =>
+          console.error(`flow wake failed for ${request.id}`, shortError(error)),
+        )
+        woken++
+      }
+    }
+    return woken
+  }
+
   startTicker(intervalMs = 5 * 60 * 1000): void {
     if (this.ticker) return
     this.ticker = setInterval(() => {
