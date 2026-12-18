@@ -364,11 +364,92 @@ describe('slack member client', () => {
         })
       },
     })
-    expect(await client.history('xoxp-ana', 'CSALES0001', 0, 1)).toEqual([
+    expect(await client.history('xoxp-ana', 'CSALES0001', 0, 10)).toEqual([
       { user: 'U1', text: 'oi', ts: '1' },
     ])
     expect(waits).toEqual([1000, 2000])
     expect(new Set(tokens)).toEqual(new Set(['Bearer xoxp-ana']))
+  })
+
+  it('reads the week replies of threads, even when the thread started before the week', async () => {
+    const week = 7 * 24 * 60 * 60
+    const oldest = 2 * week
+    const latest = 3 * week
+    const calls: { method: string; body: URLSearchParams }[] = []
+    const client = createSlackMemberClient({
+      sleep: async () => {},
+      fetch: async (url, init) => {
+        const method = String(url).split('/').pop() ?? ''
+        const body = new URLSearchParams(String(init?.body))
+        calls.push({ method, body })
+        if (method === 'conversations.history')
+          return Response.json({
+            ok: true,
+            messages: [
+              {
+                user: 'U1',
+                text: 'abriu na semana',
+                ts: String(oldest + 10),
+                thread_ts: String(oldest + 10),
+                reply_count: 2,
+                latest_reply: String(oldest + 30),
+              },
+              {
+                user: 'U2',
+                text: 'abriu antes',
+                ts: String(oldest - 100),
+                thread_ts: String(oldest - 100),
+                reply_count: 1,
+                latest_reply: String(oldest + 50),
+              },
+              {
+                user: 'U3',
+                text: 'parada',
+                ts: String(oldest - 200),
+                thread_ts: String(oldest - 200),
+                reply_count: 4,
+                latest_reply: String(oldest - 150),
+              },
+            ],
+          })
+        const parent = body.get('ts')
+        if (parent === String(oldest + 10))
+          return Response.json({
+            ok: true,
+            messages: [
+              {
+                user: 'U1',
+                text: 'abriu na semana',
+                ts: String(oldest + 10),
+                thread_ts: String(oldest + 10),
+              },
+              { user: 'U4', text: 'resposta um', ts: String(oldest + 20), thread_ts: String(oldest + 10) },
+              {
+                user: 'U5',
+                text: 'robô',
+                ts: String(oldest + 25),
+                thread_ts: String(oldest + 10),
+                bot_id: 'B1',
+              },
+            ],
+          })
+        return Response.json({
+          ok: true,
+          messages: [
+            { user: 'U6', text: 'resposta dois', ts: String(oldest + 50), thread_ts: String(oldest - 100) },
+          ],
+        })
+      },
+    })
+    expect(await client.history('xoxp-ana', 'CSALES0001', oldest, latest)).toEqual([
+      { user: 'U1', text: 'abriu na semana', ts: String(oldest + 10) },
+      { user: 'U4', text: 'resposta um', ts: String(oldest + 20) },
+      { user: 'U6', text: 'resposta dois', ts: String(oldest + 50) },
+    ])
+    expect(calls[0]?.body.get('oldest')).toBe(String(oldest - week))
+    expect(
+      calls.filter((call) => call.method === 'conversations.replies').map((call) => call.body.get('ts')),
+    ).toEqual([String(oldest + 10), String(oldest - 100)])
   })
 })
 

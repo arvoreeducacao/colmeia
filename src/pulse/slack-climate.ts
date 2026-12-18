@@ -67,8 +67,20 @@ const lineSchema = z
     ts: z.string(),
     subtype: z.string().optional(),
     bot_id: z.string().optional(),
+    thread_ts: z.string().optional(),
+    reply_count: z.number().optional(),
+    latest_reply: z.string().optional(),
   })
   .loose()
+
+type RawLine = z.infer<typeof lineSchema>
+
+const THREAD_LOOKBACK_SECONDS = 7 * 24 * 60 * 60
+
+const humanLine = (line: RawLine): SlackLine | null => {
+  const human = !line.bot_id && (!line.subtype || line.subtype === 'thread_broadcast')
+  return human && line.user && line.text?.trim() ? { user: line.user, text: line.text, ts: line.ts } : null
+}
 
 const cursorOf = (result: Record<string, unknown>) =>
   z.object({ next_cursor: z.string().optional() }).loose().optional().parse(result.response_metadata)
@@ -168,20 +180,46 @@ export function createSlackMemberClient(options: SlackCallOptions = {}): SlackMe
       return items.map(channelOf)
     },
     async history(token, channelId, oldest, latest) {
-      const items = await pages(
-        token,
-        'conversations.history',
-        { channel: channelId, oldest: String(oldest), latest: String(latest), limit: '200' },
-        'messages',
-        MAX_MESSAGES_PER_CONVERSATION,
-      )
-      return items.flatMap((item) => {
-        const line = lineSchema.parse(item)
-        const human = !line.bot_id && (!line.subtype || line.subtype === 'thread_broadcast')
-        return human && line.user && line.text?.trim()
-          ? [{ user: line.user, text: line.text, ts: line.ts }]
-          : []
-      })
+      const inside = (ts: string) => Number(ts) >= oldest && Number(ts) < latest
+      const history = (
+        await pages(
+          token,
+          'conversations.history',
+          {
+            channel: channelId,
+            oldest: String(oldest - THREAD_LOOKBACK_SECONDS),
+            latest: String(latest),
+            limit: '200',
+          },
+          'messages',
+          MAX_MESSAGES_PER_CONVERSATION,
+        )
+      ).map((item) => lineSchema.parse(item))
+      const collected = new Map<string, SlackLine>()
+      for (const raw of history) {
+        const line = inside(raw.ts) ? humanLine(raw) : null
+        if (line) collected.set(line.ts, line)
+      }
+      for (const parent of history) {
+        if (collected.size >= MAX_MESSAGES_PER_CONVERSATION) break
+        if (!parent.reply_count || (parent.thread_ts && parent.thread_ts !== parent.ts)) continue
+        if (parent.latest_reply && Number(parent.latest_reply) < oldest) continue
+        const replies = await pages(
+          token,
+          'conversations.replies',
+          { channel: channelId, ts: parent.ts, oldest: String(oldest), latest: String(latest), limit: '200' },
+          'messages',
+          MAX_MESSAGES_PER_CONVERSATION,
+        )
+        for (const item of replies) {
+          const raw = lineSchema.parse(item)
+          const line = raw.ts !== parent.ts && inside(raw.ts) ? humanLine(raw) : null
+          if (line) collected.set(line.ts, line)
+        }
+      }
+      return [...collected.values()]
+        .sort((a, b) => Number(a.ts) - Number(b.ts))
+        .slice(0, MAX_MESSAGES_PER_CONVERSATION)
     },
   }
 }
