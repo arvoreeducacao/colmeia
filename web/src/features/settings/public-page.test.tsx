@@ -111,6 +111,17 @@ describe('public page screen', () => {
     expect(html).not.toMatch(/por dentro|interface|aplicativo/i)
   })
 
+  it('previews the careers page in place of the job page on request', () => {
+    const view = sample()
+    const html = render(
+      <PublicPagePreview draft={draftOf(view.theme)} brand={view.theme} initialPage="careers" />,
+    )
+    expect(html).toContain('Trabalhe com a gente')
+    expect(html).toContain('Vagas abertas na Acme.')
+    expect(html).toContain('Documentos no celular')
+    expect(html).not.toContain('Quero me candidatar')
+  })
+
   it('hides the notice when the primary already reads on white', () => {
     const view = sample()
     view.theme.primary = '#26326B'

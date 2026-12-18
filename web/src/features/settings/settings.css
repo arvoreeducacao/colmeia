@@ -1090,6 +1090,14 @@
   overflow-y: auto;
 }
 
+.pp-preview-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
 .pp-preview h2 {
   margin: 0;
   font-size: 13px;
@@ -1240,6 +1248,17 @@
   gap: 6px;
   padding: 6px 0;
   border-bottom: 1px solid var(--pv-line);
+}
+
+.pp-pub.is-careers {
+  background: var(--pv-bg);
+}
+
+.pp-pub-list.is-card {
+  padding: 4px 12px;
+  border-radius: var(--pv-radius);
+  background: var(--pv-surface);
+  font-size: 13px;
 }
 
 .pp-pub-list li:last-child {

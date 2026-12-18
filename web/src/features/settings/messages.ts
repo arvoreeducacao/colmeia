@@ -292,7 +292,17 @@ export const messages = {
     nameRequired: 'Escreva o nome da organização.',
     preview: {
       heading: 'Prévia, com o que ainda não foi salvo',
+      pick: 'Página mostrada na prévia',
       opening: 'Página da vaga',
+      careers: 'Página de carreiras',
+      careersTitle: 'Trabalhe com a gente',
+      careersText: 'Vagas abertas na {name}. A gente responde a todo mundo que se candidata.',
+      careersOpenings: [
+        ['Atendimento', 'Suporte'],
+        ['Pessoa designer de produto', 'Produto'],
+        ['Vendas', 'Comercial'],
+      ] as const,
+      careersAll: 'Ver todas as vagas',
       documents: 'Documentos no celular',
       openingTitle: 'Venha trabalhar na {name}',
       openingText: 'Você vai conversar com a liderança da área e com o time antes de qualquer decisão.',

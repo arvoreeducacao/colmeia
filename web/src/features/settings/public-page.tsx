@@ -124,7 +124,16 @@ function ImageSlotField({
   )
 }
 
-export function PublicPagePreview({ draft, brand }: { draft: BrandDraft; brand: Brand }) {
+export function PublicPagePreview({
+  draft,
+  brand,
+  initialPage = 'opening',
+}: {
+  draft: BrandDraft
+  brand: Brand
+  initialPage?: 'opening' | 'careers'
+}) {
+  const [page, setPage] = useState(initialPage)
   const preview = previewOf(draft, brand)
   const name = draft.name.trim() || brand.name
   const logo = brand.logo.light ? (
@@ -135,22 +144,53 @@ export function PublicPagePreview({ draft, brand }: { draft: BrandDraft; brand: 
   const p = t.preview
   return (
     <section className="pp-preview" aria-labelledby="pp-preview-title">
-      <h2 id="pp-preview-title">{p.heading}</h2>
+      <header className="pp-preview-head">
+        <h2 id="pp-preview-title">{p.heading}</h2>
+        <ChoiceGroup
+          label={p.pick}
+          choices={[
+            { id: 'opening', label: p.opening },
+            { id: 'careers', label: p.careers },
+          ]}
+          value={page}
+          onChange={setPage}
+        />
+      </header>
       <div className="pp-preview-pages" style={preview.style}>
-        <figure className="pp-window">
-          <figcaption>{p.opening}</figcaption>
-          <div className="pp-pub">
-            {logo}
-            <h3>{interpolate(p.openingTitle, { name })}</h3>
-            <p>{p.openingText}</p>
-            <span className="pp-pub-tags">
-              <span>{p.place}</span>
-              <span>{p.mode}</span>
-            </span>
-            <span className="pp-pub-cta">{p.apply}</span>
-            <span className="pp-pub-link">{p.others}</span>
-          </div>
-        </figure>
+        {page === 'opening' ? (
+          <figure className="pp-window">
+            <figcaption>{p.opening}</figcaption>
+            <div className="pp-pub">
+              {logo}
+              <h3>{interpolate(p.openingTitle, { name })}</h3>
+              <p>{p.openingText}</p>
+              <span className="pp-pub-tags">
+                <span>{p.place}</span>
+                <span>{p.mode}</span>
+              </span>
+              <span className="pp-pub-cta">{p.apply}</span>
+              <span className="pp-pub-link">{p.others}</span>
+            </div>
+          </figure>
+        ) : (
+          <figure className="pp-window">
+            <figcaption>{p.careers}</figcaption>
+            <div className="pp-pub is-careers">
+              {logo}
+              <h3>{p.careersTitle}</h3>
+              <p>{interpolate(p.careersText, { name })}</p>
+              <ul className="pp-pub-list is-card">
+                {p.careersOpenings.map(([role, area]) => (
+                  <li key={role}>
+                    {role}
+                    <span>{area}</span>
+                  </li>
+                ))}
+              </ul>
+              <span className="pp-pub-cta">{p.careersAll}</span>
+            </div>
+          </figure>
+        )}
         <figure className="pp-window is-phone">
           <figcaption>{p.documents}</figcaption>
           <div className="pp-pub">
