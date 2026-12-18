@@ -73,7 +73,7 @@ export const indicatorsMessages = {
     vacationsValue: '{soon} em 30 dias · {unscheduled} sem data',
     leaders: 'Lideranças com 1:1 atrasado',
     leadersHelp:
-      'Lideranças com alguém do time há mais de {days} dias sem conversa de desenvolvimento, pelo gravador de reuniões.',
+      'Lideranças com alguém do time há mais de {days} dias sem conversa: reunião gravada, conversa no Slack ou nota de Gente. O prazo é o da régua da liderança. Os dias contam desde a última conversa, ou desde que a Colmeia começou a receber conversas. É o mesmo alerta da página de cada liderança.',
     leadersValue: 'de {leaders} lideranças · {people} pessoas',
     climate: 'Resposta no clima',
     climateHelp: 'Quem respondeu a última pesquisa de clima, sobre quem a IA conseguiu convidar.',
