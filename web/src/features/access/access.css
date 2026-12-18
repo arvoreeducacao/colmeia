@@ -183,7 +183,19 @@
 }
 
 .ac-reading-state.is-failed {
-  color: var(--st-warn-ink);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink-2);
+}
+
+.ac-reading-state.is-failed::before {
+  content: "";
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--st-warn);
 }
 
 .ac-reading-strays {
@@ -238,12 +250,25 @@
 }
 
 .ac-reading-wait {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   padding: 2px 8px;
+  border: 1px solid var(--line);
   border-radius: var(--r-tag);
-  background: color-mix(in srgb, var(--st-warn) 12%, var(--card));
-  color: var(--st-warn-ink);
+  background: var(--card);
+  color: var(--ink);
   font-size: 12px;
   font-weight: 500;
+}
+
+.ac-reading-wait::before {
+  content: "";
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--st-warn);
 }
 
 .ac-people {

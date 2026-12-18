@@ -336,6 +336,15 @@
   text-align: center;
 }
 
+.e-body:has(> .e-empty:last-child) {
+  display: flex;
+  flex-direction: column;
+}
+
+.e-body > .e-empty:last-child {
+  flex: 1;
+}
+
 .e-card .e-empty,
 .e-data .e-empty,
 .e-empty .e-empty {

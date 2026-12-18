@@ -64,7 +64,7 @@ function DraftField({
       <span className="rc-int-draft-label">{label}</span>
       <textarea
         ref={ref}
-        className="rc-int-text e-ai-wash"
+        className="rc-int-text"
         value={value}
         rows={3}
         onChange={(event) => onChange(event.target.value)}

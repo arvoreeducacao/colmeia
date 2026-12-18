@@ -37,6 +37,19 @@ describe('internal matches', () => {
     expect(list).toContain('grid-template-columns: repeat(auto-fill')
   })
 
+  it('writes the AI drafts on the card background, with the AI only in the small label', () => {
+    const html = renderMatches()
+    expect(html).not.toContain('rc-int-text e-ai-wash')
+    const css = readFileSync(new URL('./recruiting.css', import.meta.url), 'utf8')
+    const field = css.slice(
+      css.indexOf('.rc-int-text {'),
+      css.indexOf('.rc-int-draft.is-owned .rc-int-text {'),
+    )
+    expect(field).toContain('background: var(--card)')
+    const note = css.slice(css.indexOf('.rc-req-ai {'))
+    expect(note.slice(0, note.indexOf('}'))).not.toMatch(/ai-wash|var\(--ai\)/)
+  })
+
   it('keeps the example data inside the contract', () => {
     expect(internalMatchesSchema.parse(data).matches).toHaveLength(2)
     expect(talentPoolSchema.shape.entries.parse(exampleTalentPool(now))).toHaveLength(4)
