@@ -238,7 +238,6 @@ export const messages = {
   },
   publicPage: {
     title: 'Página pública',
-    eyebrow: 'Configurações',
     showPreview: 'Ver a prévia',
     hidePreview: 'Esconder a prévia',
     lead: 'Como a sua empresa aparece para quem se candidata e para quem está entrando.',

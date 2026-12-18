@@ -168,6 +168,7 @@ describe('public page screen', () => {
     expect(html).not.toContain('is-dark')
     expect(html.match(/class="pp-thumb"/g)).toHaveLength(3)
     expect(html).toContain('Página pública</h2>')
+    expect(html).not.toContain('e-model-eyebrow')
   })
 
   it('ends with the advanced section to edit the page code, collapsed, only for editors', () => {
