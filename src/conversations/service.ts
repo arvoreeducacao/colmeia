@@ -50,6 +50,8 @@ export const periodSchema = z.enum(['15d', 'month', 'quarter']).default('15d')
 export type PeriodKey = keyof typeof periodDays
 
 const DAY = 24 * 60 * 60 * 1000
+const WEEK = 7 * DAY
+export const CADENCE_WEEKS = 12
 const SIGNALS_FIELD = 'conversation_signals'
 const FEEDBACK_FIELD = 'conversation_feedback'
 const NOTE_FIELD = 'conversation_note'
@@ -142,9 +144,12 @@ export type ContactView = {
   daysWithout: number | null
   late: boolean
   inPeriod: boolean
+  weeks: number[]
 }
 
 export type CriterionAggregate = { part: MeetingPart; key: string; name: string; met: number; total: number }
+
+export type FeedbackCriterionAggregate = { key: string; name: string; met: number; total: number }
 
 export type LeaderAlert =
   | { kind: 'no_conversation'; people: number; days: number }
@@ -158,7 +163,7 @@ export type LeaderSummary = {
   score: number | null
   previousScore: number | null
   meetings: { oneOnOnes: number; resultsMeetings: number }
-  feedbacks: { given: number; withExample: number }
+  feedbacks: { given: number; withExample: number; criteria: FeedbackCriterionAggregate[] }
   agenda: { oneOnOnes: number; withAgenda: number }
   criteria: CriterionAggregate[]
   alerts: LeaderAlert[]
@@ -651,19 +656,31 @@ export class ConversationsService {
     purpose: string,
   ): Promise<{ rows: LeaderSummary[]; scores: number[] }> {
     const ids = leaders.map((leader) => leader.id)
-    const [meetings, previous, feedbacks, contacts, first] = await Promise.all([
+    const now = new Date(window.to).getTime()
+    const cadenceFrom = new Date(now - CADENCE_WEEKS * WEEK).toISOString()
+    const [meetings, previous, feedbacks, contacts, first, moments] = await Promise.all([
       this.deps.store.ledBy(ids, window.from, window.to),
       this.deps.store.ledBy(ids, window.previousFrom, window.from),
       this.deps.store.feedbacksGivenBy(ids, window.from, window.to),
       this.deps.store.lastContacts(ids, window.to),
       this.deps.store.firstReceivedAt(),
+      this.deps.store.contactsBetween(ids, cadenceFrom, window.to),
     ])
     const reader: Reader = { agent: AGENT, purpose }
     const signals = await this.openSignals(reader, [...meetings, ...previous])
     const contents = await this.openFeedbacks(reader, feedbacks)
     const definition = ctx.current?.definition ?? null
     const noConversationDays = definition?.minimum.noConversationDays ?? DEFAULT_NO_CONVERSATION_DAYS
-    const now = new Date(window.to).getTime()
+    const weeksOf = (leaderId: string, personId: string) => {
+      const weeks: number[] = Array.from({ length: CADENCE_WEEKS }, () => 0)
+      for (const moment of moments) {
+        if (moment.leaderId !== leaderId || moment.personId !== personId) continue
+        const back = Math.floor((now - new Date(moment.heldAt).getTime()) / WEEK)
+        const index = CADENCE_WEEKS - 1 - back
+        if (index >= 0 && index < CADENCE_WEEKS) weeks[index] = (weeks[index] ?? 0) + 1
+      }
+      return weeks
+    }
     const scores: number[] = []
     const rows = leaders.map((leader): LeaderSummary => {
       const reports = this.reportsOf(leader.id, ctx)
@@ -681,6 +698,7 @@ export class ConversationsService {
           daysWithout,
           late: daysWithout !== null && daysWithout > noConversationDays,
           inPeriod: contact !== undefined && contact.heldAt >= window.from,
+          weeks: weeksOf(leader.id, person.id),
         }
       })
       const own = meetings.filter((meeting) => meeting.leaderId === leader.id)
@@ -719,6 +737,20 @@ export class ConversationsService {
       const withExample = given.filter((feedback) =>
         contents.get(feedback.id)?.criteria.some((item) => item.key === EXAMPLE_CRITERION && item.met),
       ).length
+      const feedbackCriteria: FeedbackCriterionAggregate[] = definition
+        ? definition.parts.feedback.criteria.map((criterion) => {
+            const results = given.flatMap(
+              (feedback) =>
+                contents.get(feedback.id)?.criteria.filter((item) => item.key === criterion.key) ?? [],
+            )
+            return {
+              key: criterion.key,
+              name: criterion.name,
+              met: results.filter((item) => item.met).length,
+              total: results.length,
+            }
+          })
+        : []
       const late = contactViews.filter((contact) => contact.late)
       const alerts: LeaderAlert[] = []
       if (late.length) {
@@ -744,7 +776,7 @@ export class ConversationsService {
           oneOnOnes: own.filter((meeting) => meeting.kind === 'one_on_one').length,
           resultsMeetings: own.filter((meeting) => meeting.kind === 'results_meeting').length,
         },
-        feedbacks: { given: given.length, withExample },
+        feedbacks: { given: given.length, withExample, criteria: feedbackCriteria },
         agenda: { oneOnOnes: agenda?.total ?? 0, withAgenda: agenda?.met ?? 0 },
         criteria,
         alerts,
