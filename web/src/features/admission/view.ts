@@ -31,9 +31,10 @@ export function toneOf(step: Pick<StepView, 'status' | 'owner'>): StepTone {
 }
 
 export function progress(steps: readonly Pick<StepView, 'status'>[]): { done: number; total: number } {
+  const planned = steps.filter((step) => step.status !== 'skipped')
   return {
-    done: steps.filter((step) => step.status === 'done' || step.status === 'skipped').length,
-    total: steps.length,
+    done: planned.filter((step) => step.status === 'done').length,
+    total: planned.length,
   }
 }
 

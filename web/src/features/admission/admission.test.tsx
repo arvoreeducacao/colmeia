@@ -114,6 +114,12 @@ describe('admission screen', () => {
     expect(arrivalTitle('Aurora', null, start)).toBe('Aurora ainda sem data de início')
   })
 
+  it('counts only the steps in the plan, so a step left out of the plan is not ready', () => {
+    expect(
+      progress([{ status: 'done' }, { status: 'skipped' }, { status: 'skipped' }, { status: 'pending' }]),
+    ).toEqual({ done: 1, total: 2 })
+  })
+
   it('groups the steps by phase and shows the note of each step', () => {
     const data = dataOf(exampleRequestIds.arriving)
     expect(phases(data.view.steps).map((group) => group.phase)).toEqual(['before', 'first_day', 'after'])
