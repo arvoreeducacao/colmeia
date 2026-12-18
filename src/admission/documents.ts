@@ -65,12 +65,34 @@ export const documentCheckSchema = z.object({
     nationalId: z.string().max(20).nullable(),
     pis: z.string().max(20).nullable(),
   }),
+  address: z
+    .object({
+      street: z.string().max(200),
+      zipCode: z.string().max(12).nullable(),
+      city: z.string().max(80).nullable(),
+      state: z.string().max(2).nullable(),
+    })
+    .nullable()
+    .optional(),
+  company: z
+    .object({
+      legalName: z.string().max(200),
+      cnpj: z.string().max(20),
+      street: z.string().max(200),
+      zipCode: z.string().max(12),
+      city: z.string().max(80),
+      state: z.string().max(2),
+    })
+    .nullable()
+    .optional(),
 })
 export type DocumentCheck = z.infer<typeof documentCheckSchema>
 
 export const documentCheckSystem = `You check one file that a newly hired person sent to the people team.
 Say whether the file is readable, whether it is the document that was asked for, whether the name on it matches the person (absent when the document shows no name), and whether it is expired (false when it has no expiry).
 Copy the CPF, the RG number and the PIS number only when this file shows them, exactly as printed; otherwise null.
+When the file is a proof of address, copy the address as printed: street, number, complement and neighbourhood in street, then the CEP, the city and the state in two letters; otherwise address is null.
+When the file is a CNPJ card (Comprovante de Inscrição e de Situação Cadastral), copy the company legal name, the CNPJ, the street address with number, complement and neighbourhood, the CEP, the city and the state in two letters; otherwise company is null.
 Do not describe anything else in the file.`
 
 export function documentCheckPrompt(document: CollectedDocument, personName: string): string {

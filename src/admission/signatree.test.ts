@@ -6,6 +6,9 @@ const config = {
   apiKey: 'test-key',
   access: { clientId: 'access-id', clientSecret: 'access-secret' },
   templates: { clt: 'template-clt' },
+  areaId: 'area-people',
+  companySigner: 'thiago@example.com',
+  witnesses: [],
 }
 
 type Call = { url: string; init: RequestInit }
@@ -39,12 +42,18 @@ describe('loadSignatreeConfig', () => {
         SIGNATREE_ACCESS_CLIENT_SECRET: 'secret',
         SIGNATREE_TEMPLATE_CLT: 'tpl-clt',
         SIGNATREE_TEMPLATE_INTERNSHIP: 'tpl-intern',
+        SIGNATREE_AREA_ID: 'area-people',
+        SIGNATREE_COMPANY_SIGNER: ' Thiago@Example.com ',
+        SIGNATREE_WITNESSES: 'luana@example.com, thaliny@example.com,',
       }),
     ).toEqual({
       baseUrl: 'https://sign.example.com',
       apiKey: 'key',
       access: { clientId: 'id', clientSecret: 'secret' },
       templates: { clt: 'tpl-clt', internship: 'tpl-intern' },
+      areaId: 'area-people',
+      companySigner: 'thiago@example.com',
+      witnesses: ['luana@example.com', 'thaliny@example.com'],
     })
   })
 
@@ -63,7 +72,7 @@ describe('loadSignatreeConfig', () => {
 })
 
 describe('createSignatree', () => {
-  it('creates and sends an envelope with the keys and the access headers', async () => {
+  it('creates an envelope in the area, with a role per recipient, and sends it', async () => {
     const { calls, fetcher } = fakeFetch([
       json({ envelope_id: 'env-1', state: 'draft' }, 201),
       json({ envelope_id: 'env-1', state: 'sent' }),
@@ -73,8 +82,24 @@ describe('createSignatree', () => {
       {
         title: 'Contrato',
         templateId: 'template-clt',
-        variables: { name: 'Ana' },
-        signer: { name: 'Ana', email: 'ana@example.org' },
+        areaId: 'area-people',
+        variables: { employee_name: 'Ana', salary: 750000 },
+        recipients: [
+          {
+            name: 'Ana',
+            email: 'ana@example.org',
+            role: 'signer',
+            templateRole: 'employee',
+            routingOrder: 1,
+          },
+          {
+            name: 'Thiago',
+            email: 'thiago@example.com',
+            role: 'signer',
+            templateRole: 'company',
+            routingOrder: 2,
+          },
+        ],
         externalReference: 'admission:1',
       },
       'admission:1:create',
@@ -96,10 +121,27 @@ describe('createSignatree', () => {
     expect(JSON.parse(String(calls[0]?.init.body))).toEqual({
       title: 'Contrato',
       template_id: 'template-clt',
-      variables: { name: 'Ana' },
-      recipients: [{ name: 'Ana', email: 'ana@example.org' }],
+      variables: { employee_name: 'Ana', salary: 750000 },
+      recipients: [
+        {
+          name: 'Ana',
+          email: 'ana@example.org',
+          role: 'signer',
+          routing_order: 1,
+          template_role: 'employee',
+        },
+        {
+          name: 'Thiago',
+          email: 'thiago@example.com',
+          role: 'signer',
+          routing_order: 2,
+          template_role: 'company',
+        },
+      ],
       external_reference: 'admission:1',
+      area_id: 'area-people',
     })
+    expect(client.panelUrl('env-1')).toBe('https://sign.example.com/documentos/env-1')
     expect(calls[0]?.init.redirect).toBe('manual')
   })
 

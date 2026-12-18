@@ -5,6 +5,9 @@ export type SignatreeConfig = {
   apiKey: string
   access: { clientId: string; clientSecret: string } | null
   templates: Partial<Record<ContractKind, string>>
+  areaId: string | null
+  companySigner: string | null
+  witnesses: string[]
 }
 
 export type ContractKind = 'clt' | 'pj' | 'internship' | 'temporary'
@@ -31,11 +34,20 @@ const envelopeSchema = z.object({
 
 export type Envelope = { id: string; state: EnvelopeState; completedAt: string | null }
 
+export type EnvelopeRecipient = {
+  name: string
+  email: string
+  role: 'signer' | 'witness'
+  templateRole: string
+  routingOrder: number
+}
+
 export type NewEnvelope = {
   title: string
   templateId: string
-  variables: Record<string, string>
-  signer: { name: string; email: string }
+  areaId: string | null
+  variables: Record<string, string | number>
+  recipients: EnvelopeRecipient[]
   externalReference: string
 }
 
@@ -43,6 +55,7 @@ export type Signatree = {
   create(input: NewEnvelope, idempotencyKey: string): Promise<Envelope>
   send(envelopeId: string, idempotencyKey: string): Promise<Envelope>
   get(envelopeId: string): Promise<Envelope>
+  panelUrl(envelopeId: string): string
 }
 
 export class SignatreeError extends Error {
@@ -68,11 +81,19 @@ export function loadSignatreeConfig(env: NodeJS.ProcessEnv = process.env): Signa
     const value = env[`SIGNATREE_TEMPLATE_${kind.toUpperCase()}`]
     if (value) templates[kind] = value
   }
+  const emails = (value: string | undefined) =>
+    (value ?? '')
+      .split(',')
+      .map((item) => item.trim().toLowerCase())
+      .filter(Boolean)
   return {
     baseUrl: SIGNATREE_BASE_URL.replace(/\/+$/, ''),
     apiKey: SIGNATREE_API_KEY,
     access: id && secret ? { clientId: id, clientSecret: secret } : null,
     templates,
+    areaId: env.SIGNATREE_AREA_ID || null,
+    companySigner: emails(env.SIGNATREE_COMPANY_SIGNER)[0] ?? null,
+    witnesses: emails(env.SIGNATREE_WITNESSES),
   }
 }
 
@@ -113,12 +134,20 @@ export function createSignatree(config: SignatreeConfig, fetcher: typeof fetch =
           title: input.title,
           template_id: input.templateId,
           variables: input.variables,
-          recipients: [{ name: input.signer.name, email: input.signer.email }],
+          recipients: input.recipients.map((recipient) => ({
+            name: recipient.name,
+            email: recipient.email,
+            role: recipient.role,
+            routing_order: recipient.routingOrder,
+            template_role: recipient.templateRole,
+          })),
           external_reference: input.externalReference,
+          ...(input.areaId ? { area_id: input.areaId } : {}),
         }),
       }),
     send: (envelopeId, idempotencyKey) =>
       call('send', `/envelopes/${encodeURIComponent(envelopeId)}/send`, { method: 'POST', idempotencyKey }),
     get: (envelopeId) => call('read', `/envelopes/${encodeURIComponent(envelopeId)}`),
+    panelUrl: (envelopeId) => `${config.baseUrl}/documentos/${encodeURIComponent(envelopeId)}`,
   }
 }
