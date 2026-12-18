@@ -109,9 +109,22 @@ export class MemoryGupyStore implements GupyStore {
     return { ...run }
   }
 
-  async progress(runId: string, counts: { jobs: number; applications: number; failedJobs: number }) {
+  cursors = new Map<string, number>()
+
+  async progress(
+    runId: string,
+    counts: { jobs: number; applications: number; failedJobs: number; lastJobId?: number },
+  ) {
     const run = this.runs.find((item) => item.id === runId)
-    if (run) Object.assign(run, counts)
+    const { lastJobId, ...rest } = counts
+    if (run) Object.assign(run, rest)
+    if (lastJobId !== undefined) this.cursors.set(runId, lastJobId)
+  }
+
+  async resumePoint() {
+    const last = this.runs.at(-1)
+    if (!last || last.status === 'completed' || last.status === 'partial') return null
+    return this.cursors.get(last.id) ?? null
   }
 
   async finish(runId: string, status: Exclude<ImportStatus, 'running'>, error?: string) {

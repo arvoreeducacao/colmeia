@@ -2,7 +2,7 @@ import type { GupyClient } from './client.js'
 import { toApplicationRecord, toJobRecord } from './model.js'
 import type { GupyStore } from './store.js'
 
-export type ImportCounts = { jobs: number; applications: number; failedJobs: number }
+export type ImportCounts = { jobs: number; applications: number; failedJobs: number; lastJobId?: number }
 
 export type ImportOutcome = ImportCounts & { status: 'completed' | 'partial' }
 
@@ -10,6 +10,7 @@ export type ImporterDeps = {
   client: GupyClient
   store: Pick<GupyStore, 'upsertJobs' | 'upsertApplications'>
   onProgress?: (counts: ImportCounts) => Promise<void>
+  resumeAfterJobId?: number | null
   log?: (message: string) => void
 }
 
@@ -27,7 +28,11 @@ export async function runImport(deps: ImporterDeps): Promise<ImportOutcome> {
     counts.jobs += result.results.length
   }
   await deps.onProgress?.(counts)
-  for (const jobId of jobIds) {
+  const resumeAfter = deps.resumeAfterJobId ?? null
+  const pending = [...jobIds]
+    .sort((a, b) => a - b)
+    .filter((jobId) => resumeAfter === null || jobId > resumeAfter)
+  for (const jobId of pending) {
     try {
       let jobPages = 1
       for (let page = 1; page <= jobPages; page++) {
@@ -41,7 +46,9 @@ export async function runImport(deps: ImporterDeps): Promise<ImportOutcome> {
       counts.failedJobs++
       log(`gupy import: job ${jobId} failed: ${error instanceof Error ? error.message : 'unknown error'}`)
     }
+    counts.lastJobId = jobId
     await deps.onProgress?.(counts)
   }
-  return { ...counts, status: counts.failedJobs ? 'partial' : 'completed' }
+  const { lastJobId: _lastJobId, ...totals } = counts
+  return { ...totals, status: counts.failedJobs ? 'partial' : 'completed' }
 }

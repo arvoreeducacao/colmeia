@@ -110,6 +110,14 @@ describe('gupy importer', () => {
     expect(store.applications.get(11)).toMatchObject({ status: 'hired', endedAt: '2026-03-01T10:00:00.000Z' })
   })
 
+  it('resumes after the last job an interrupted run finished', async () => {
+    const { client, store } = setup()
+    const outcome = await runImport({ client, store, log: () => undefined, resumeAfterJobId: 1 })
+    expect(outcome.jobs).toBe(3)
+    expect([...store.applications.values()].some((item) => item.jobId === 1)).toBe(false)
+    expect([...store.applications.values()].some((item) => item.jobId === 3)).toBe(true)
+  })
+
   it('keeps going when one job fails and reports a partial run', async () => {
     const { gupy, store } = setup()
     gupy.rateLimit.set('/api/v1/jobs/2/applications?page=1', 100)
@@ -191,6 +199,21 @@ describe('gupy service', () => {
     service.stop()
     expect(store.runs).toHaveLength(2)
     expect(store.runs[1]).toMatchObject({ status: 'completed' })
+  })
+
+  it('continues an interrupted run from its last finished job', async () => {
+    const store = new MemoryGupyStore()
+    const service = serviceOf(store)
+    const interrupted = await store.begin(null)
+    if (interrupted) {
+      await store.progress(interrupted.id, { jobs: 3, applications: 1, failedJobs: 0, lastJobId: 1 })
+      await store.finish(interrupted.id, 'failed', 'interrupted')
+    }
+    await service.start(null)
+    await service.idle()
+    expect([...store.applications.values()].some((item) => item.jobId === 1)).toBe(false)
+    expect(store.runs[1]).toMatchObject({ status: 'completed' })
+    expect(await store.resumePoint()).toBeNull()
   })
 
   it('starts a scheduled run when there is none yet', async () => {
