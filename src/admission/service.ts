@@ -385,7 +385,7 @@ export class AdmissionService {
       return {
         status: 'waiting',
         wakeAt: null,
-        note: `O contrato ${why} no Signatree. Gente resolve no Signatree e conclui esta etapa.`,
+        note: `O contrato ${why} no Signatree. Gente resolve no Signatree e conclui esta etapa quando a pessoa assinar.`,
         output: draft,
       }
     }

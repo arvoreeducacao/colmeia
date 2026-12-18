@@ -5,10 +5,17 @@ import { messages } from './messages.js'
 
 const text = messages.step
 
+const finishedByPeopleTeam: ReadonlySet<string> = new Set(['send_contract'])
+
 export function commandsOf(step: StepView): StepCommand[] {
   if (step.status === 'awaiting_approval' && step.canDecide) return ['approve']
   if (step.status === 'failed' && step.canAct) return ['retry']
-  if (step.status === 'waiting' && step.owner !== 'agent' && step.canAct) return ['complete']
+  if (
+    step.status === 'waiting' &&
+    (step.owner !== 'agent' || finishedByPeopleTeam.has(step.definition.action ?? '')) &&
+    step.canAct
+  )
+    return ['complete']
   return []
 }
 

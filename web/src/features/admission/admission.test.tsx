@@ -177,6 +177,16 @@ describe('admission screen', () => {
     expect(commandsOf({ ...step, status: 'waiting' })).toEqual(['complete'])
     expect(commandsOf({ ...step, status: 'failed' })).toEqual(['retry'])
     expect(commandsOf({ ...step, status: 'waiting', canAct: false })).toEqual([])
+    expect(
+      commandsOf({
+        ...step,
+        owner: 'agent',
+        status: 'waiting',
+        definition: { ...step.definition, action: 'send_contract' },
+      }),
+    ).toEqual(['complete'])
+    const accounts = steps.find((candidate) => candidate.key === 'accounts')
+    if (accounts) expect(commandsOf({ ...accounts, owner: 'agent', status: 'waiting' })).toEqual([])
     const record = steps.find((candidate) => candidate.key === 'record')
     if (!record) throw new Error('record step missing')
     expect(commandsOf({ ...record, status: 'awaiting_approval' })).toEqual(['approve'])
