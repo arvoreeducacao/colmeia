@@ -44,7 +44,7 @@ export function dueOf(decision: Decision): string | null {
     case 'time_off':
       return 'card' in decision ? decision.card.startDate : null
     case 'listening':
-      return 'report' in decision ? day(decision.report.receivedOn) : day(decision.conduct.heldAt)
+      return day(decision.report.receivedOn)
     default:
       return null
   }

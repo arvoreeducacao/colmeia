@@ -1,8 +1,10 @@
 import type { AgentAction } from '../../agents/actions.js'
 import type { ModelGateway } from '../../agents/gateway.js'
 import { type CaseIndex, type ComplianceCases, sealCaseOnce } from '../../compliance/case.js'
-import type { ComplianceEvidence } from '../../compliance/vault.js'
+import type { ComplianceEvidence, EvidenceFinding } from '../../compliance/vault.js'
 import { CONDUCT_JUDGE_CUTOFF, type ConductFinding, judgeConduct } from '../../conduct/judge.js'
+import { evidenceFindings, findingRows } from '../../conduct/rows.js'
+import type { ConductFindingStore } from '../../conduct/store.js'
 import type { Person } from '../../core/types.js'
 import { addDays, localDate, localTime } from '../../time/clock.js'
 import { SlackApiError } from '../web-api.js'
@@ -47,6 +49,7 @@ export type DirectConductDeps = {
     }): Promise<unknown>
   }
   compliance: ComplianceCases | null
+  findings?: Pick<ConductFindingStore, 'save'>
   index: CaseIndex
   reader?: DirectReader
   onDay?: (day: DirectDay) => Promise<void>
@@ -342,7 +345,7 @@ export class DirectConduct {
     day: string,
     emails: readonly string[],
     lines: readonly ChannelLine[],
-    findings: readonly ConductFinding[],
+    findings: readonly EvidenceFinding[],
   ): ComplianceEvidence {
     return {
       source: DIRECT_CONDUCT_SOURCE,
@@ -350,7 +353,7 @@ export class DirectConduct {
       heldOn: day,
       participants: [...emails],
       conduct: [...new Set(findings.map((finding) => finding.at))].sort((a, b) => a - b),
-      findings: findings.map((finding) => ({ ...finding })),
+      findings: [...findings],
       transcript: lines.map((line) => line.text).join('\n'),
     }
   }
@@ -368,11 +371,28 @@ export class DirectConduct {
     if (!lines.some((line) => !line.context)) return false
     const findings = await this.judgeLines(emails, lines)
     if (findings.length === 0) return false
-    const sealed = await sealCaseOnce(
-      compliance,
-      this.deps.index,
-      this.evidenceOf(channelId, day, emails, lines, findings),
+    const speakers = new Map(
+      ids.flatMap((id) => {
+        const member = members.get(id)
+        return member ? [[member.email, member.personId] as const] : []
+      }),
     )
+    const evidence = this.evidenceOf(channelId, day, emails, lines, evidenceFindings(findings, speakers))
+    const sealed = await sealCaseOnce(compliance, this.deps.index, evidence)
+    if (sealed?.findingsEndToEnd)
+      await this.deps.findings?.save(
+        findingRows({
+          findings,
+          speakers,
+          index: this.deps.index,
+          source: DIRECT_CONDUCT_SOURCE,
+          externalId: evidence.externalId,
+          caseId: sealed.id,
+          kind: 'direct',
+          heldAt: new Date(dayWindow(day, this.timeZone).from).toISOString(),
+          link: null,
+        }),
+      )
     return sealed !== null
   }
 

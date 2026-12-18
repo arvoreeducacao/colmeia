@@ -14,7 +14,6 @@ import { ResourceView } from '../../ui/resource-view.js'
 import { StatusDot } from '../../ui/status-dot.js'
 import { loadReports, type ReportSummary } from './api.js'
 import { CasesSection } from './cases.js'
-import { RecipientConduct } from './conduct-alerts.js'
 import type { Recovery } from './e2e-api.js'
 import { listeningMessages } from './messages.js'
 import { useVaultData } from './use-vault.js'
@@ -231,7 +230,6 @@ export function InboxPage() {
         ) : (
           <>
             <VaultSection />
-            <RecipientConduct />
             <FilterTabs
               label={text.filter.label}
               tabs={[

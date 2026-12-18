@@ -10,8 +10,8 @@ import type { SlackDirect } from '../slack/web-api.js'
 import type { AgendaSource } from './agenda.js'
 import { createConversationHooks, createConversationsApi } from './api.js'
 import { CalendarMeetingStore, type MeetingCalendar } from './calendar.js'
-import { ConversationNotices, type NoticeRoles } from './notices.js'
-import { CALENDAR_CACHE_MS, type ConversationsDeps, ConversationsService } from './service.js'
+import { ConversationNotices } from './notices.js'
+import { CALENDAR_CACHE_MS, ConversationsService } from './service.js'
 import { ConversationStore } from './store.js'
 
 export const conversationsTokenVariable = 'CONVERSATIONS_INBOUND_TOKEN'
@@ -36,13 +36,11 @@ export type ConversationsModuleDeps = {
   gateway: ModelGateway
   inboundToken?: string | null
   slack?: { direct: SlackDirect } | null
-  roles?: NoticeRoles
   baseUrl?: string
   launches?: Launches
   calendar?: MeetingCalendar | null
   agenda?: AgendaSource
   compliance?: ComplianceVault | null
-  caseKeys?: ConversationsDeps['caseKeys']
   conductCutoff?: Date
   keepAudio?: boolean
   now?: () => Date
@@ -58,7 +56,6 @@ export function createConversationsModule(deps: ConversationsModuleDeps) {
     gateway: deps.gateway,
     actions: new AgentActionLog(deps.pool),
     compliance: deps.compliance ? { vault: deps.compliance, store: new ComplianceStore(deps.pool) } : null,
-    caseKeys: deps.caseKeys,
     conductCutoff: deps.conductCutoff,
     keepAudio: deps.keepAudio,
     calendar: deps.calendar,
@@ -66,12 +63,11 @@ export function createConversationsModule(deps: ConversationsModuleDeps) {
     timeZone: deps.timeZone,
   })
   const notices =
-    deps.slack && deps.roles && deps.baseUrl
+    deps.slack && deps.baseUrl
       ? new ConversationNotices({
           store,
           service,
           core: deps.core,
-          roles: deps.roles,
           direct: deps.slack.direct,
           baseUrl: deps.baseUrl,
           timeZone: service.timeZone,

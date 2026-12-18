@@ -90,13 +90,12 @@ describe.skipIf(!testDatabaseUrl)('meeting ingest', () => {
   let pool: Pool
   let close: () => Promise<void>
   let core: CoreStore
+  let vault: Awaited<ReturnType<typeof createTestVault>>
   let gateway: FakeGateway
   let slack: FakeSlackDirect
   let sessions: SessionStore
   let conversations: ConversationsModule
   let withAudio: ConversationsModule
-  let postEarly: ReturnType<typeof hooksOf>
-  let early: ConversationsModule
   let post: ReturnType<typeof hooksOf>
   let postWithAudio: ReturnType<typeof hooksOf>
   let clock = new Date('2027-03-01T12:00:00Z')
@@ -116,7 +115,7 @@ describe.skipIf(!testDatabaseUrl)('meeting ingest', () => {
     const db = await openTestDatabase()
     pool = db.pool
     close = db.close
-    const vault = await createTestVault(pool)
+    vault = await createTestVault(pool)
     core = new CoreStore(pool, vault)
     sessions = new SessionStore(pool, () => clock.getTime())
     await seedPeople(core)
@@ -139,7 +138,18 @@ describe.skipIf(!testDatabaseUrl)('meeting ingest', () => {
       compliance: {
         async seal(evidence: ComplianceEvidence) {
           sealed.push(evidence)
-          return { id: randomUUID(), objectKey: `cases/${sealed.length}/evidence.json`, recipients: ['lia'] }
+          return {
+            id: randomUUID(),
+            objectKey: `cases/${sealed.length}/evidence.json`,
+            recipients: ['lia'],
+            endToEnd: {
+              ciphertext: 'case-ciphertext',
+              envelopes: [],
+              findingsCiphertext: evidence.findings?.length ? 'findings-ciphertext' : null,
+              findingsEnvelopes: [],
+              participantsIndex: [],
+            },
+          }
         },
       },
       now: () => clock,
@@ -147,8 +157,6 @@ describe.skipIf(!testDatabaseUrl)('meeting ingest', () => {
     }
     conversations = createConversationsModule(base)
     withAudio = createConversationsModule({ ...base, keepAudio: true })
-    early = createConversationsModule({ ...base, conductCutoff: new Date(0) })
-    postEarly = hooksOf(early)
     post = hooksOf(conversations)
     postWithAudio = hooksOf(withAudio)
     await conversations.seedStarter()
@@ -274,12 +282,17 @@ describe.skipIf(!testDatabaseUrl)('meeting ingest', () => {
           [externalId],
         )
       ).rows[0]?.version
-    const alertsOf = async (externalId: string) =>
+    const findingsOf = async (externalId: string) =>
       (
-        await pool.query<{ id: string; at_second: number; detail: string | null; seen_by: string | null }>(
-          `SELECT a.id, a.at_second, a.detail, a.seen_by FROM conversation_alerts a
-           JOIN conversations c ON c.id = a.conversation_id WHERE c.external_id = $1 ORDER BY a.at_second`,
-          [externalId],
+        await pool.query<{
+          speaker_person_id: string
+          at_second: number | null
+          kind: string
+          link: string | null
+        }>(
+          `SELECT f.speaker_person_id, f.at_second, f.kind, f.link FROM conduct_findings f
+           JOIN compliance_cases c ON c.id = f.case_id WHERE c.dedupe_key = $1 AND c.discarded_at IS NULL`,
+          [vault.index('compliance_case', `recorder:${externalId}`)],
         )
       ).rows
     const cases = async () =>
@@ -292,20 +305,27 @@ describe.skipIf(!testDatabaseUrl)('meeting ingest', () => {
     const markOld = (externalId: string) =>
       pool.query('UPDATE conversations SET conduct_judge_version = NULL WHERE external_id = $1', [externalId])
 
-    it('stamps the version on a meeting it judged and keeps the reason with the alert', async () => {
+    it('stamps the version on a meeting it judged and keeps one finding for the speaker, with nothing readable', async () => {
       await pool.query('DELETE FROM compliance_cases')
       gateway.answer('conversations_judge_conduct', judgment(300))
       const first = await sendAgain('judge-1')
       expect(first.body.status).toBe('stored')
       expect(await state('judge-1')).toBe(2)
-      const [alert] = await alertsOf('judge-1')
-      expect(alert).toMatchObject({ at_second: 300 })
-      expect(alert?.detail).toMatch(/^enx1\./)
-      expect(JSON.stringify(alert)).not.toContain('humilha')
+      const found = await findingsOf('judge-1')
+      expect(found).toEqual([
+        { speaker_person_id: people.manager, at_second: 300, kind: 'meeting', link: null },
+      ])
+      expect(JSON.stringify(found)).not.toContain('humilha')
       expect(sealed.at(-1)).toMatchObject({
         externalId: 'judge-1',
         conduct: [300],
-        findings: [{ category: 'humiliation', reason: 'Marcos humilha Bruna na frente do grupo.' }],
+        findings: [
+          {
+            speakerId: people.manager,
+            category: 'humiliation',
+            reason: 'Marcos humilha Bruna na frente do grupo.',
+          },
+        ],
       })
       expect(await cases()).toEqual([false])
     })
@@ -326,7 +346,7 @@ describe.skipIf(!testDatabaseUrl)('meeting ingest', () => {
       expect(again.body.status).toBe('duplicate')
       expect(judgeCalls()).toHaveLength(calls)
       expect(readCalls()).toHaveLength(reads)
-      expect((await alertsOf('judge-1')).map((alert) => alert.at_second)).toEqual([300])
+      expect((await findingsOf('judge-1')).map((finding) => finding.at_second)).toEqual([300])
       expect(await cases()).toEqual([false])
     })
 
@@ -338,7 +358,7 @@ describe.skipIf(!testDatabaseUrl)('meeting ingest', () => {
       )
       expect(sent.body.status).toBe('stored')
       expect(judgeCalls()).toHaveLength(calls)
-      expect(await alertsOf('before-1')).toEqual([])
+      expect(await findingsOf('before-1')).toEqual([])
       expect(await state('before-1')).toBeNull()
     })
 
@@ -350,46 +370,33 @@ describe.skipIf(!testDatabaseUrl)('meeting ingest', () => {
       )
       expect(sent.body.status).toBe('stored')
       expect(judgeCalls()).toHaveLength(calls + 1)
-      expect((await alertsOf('at-cutoff-1')).map((alert) => alert.at_second)).toEqual([40])
+      expect((await findingsOf('at-cutoff-1')).map((finding) => finding.at_second)).toEqual([40])
     })
 
-    it('keeps one alert for a conversation with several moments', async () => {
+    it('keeps one finding for a speaker in a conversation with several moments', async () => {
       gateway.answer('conversations_judge_conduct', judgment(500, 120, 300))
       const sent = await sendAgain('many-moments')
       expect(sent.body.status).toBe('stored')
-      const rows = await pool.query<{ at_second: number; moments: number[] }>(
-        `SELECT a.at_second, a.moments FROM conversation_alerts a
-         JOIN conversations c ON c.id = a.conversation_id WHERE c.external_id = 'many-moments'`,
-      )
-      expect(rows.rows).toEqual([{ at_second: 120, moments: [120, 300, 500] }])
+      expect((await findingsOf('many-moments')).map((finding) => finding.at_second)).toEqual([120])
       expect(sealed.at(-1)).toMatchObject({ externalId: 'many-moments', conduct: [500, 120, 300] })
-      const listed = await early.service.alerts({
-        personId: people.peopleTeam,
-        roles: ['people_team', 'listening_recipient'],
+    })
+
+    it('keeps the meeting link and one finding per speaker', async () => {
+      gateway.answer('conversations_judge_conduct', {
+        findings: [
+          ...judgment(60).findings,
+          { ...judgment(30).findings[0], speaker: 'bruna@example.com', target: 'marcos@example.com' },
+        ],
       })
-      const ours = listed.filter((alert) => alert.conversationId === sent.body.id)
-      expect(ours).toHaveLength(1)
-      expect(ours[0]).toMatchObject({ atSecond: 120, moments: [120, 300, 500] })
-    })
-
-    it('drops the alerts of conversations before the cutoff with their cases, once', async () => {
-      gateway.answer('conversations_judge_conduct', judgment(40))
-      const old = await postEarly(
-        meeting('history-1', { transcript: 'Marcos: oi', startedAt: '2026-10-23T14:00:00Z' }),
+      await post(meeting('two-speakers', { transcript: 'Marcos: oi', link: 'https://rec.example.com/m/1' }))
+      const found = await findingsOf('two-speakers')
+      expect(found.map((finding) => finding.speaker_person_id).sort()).toEqual(
+        [people.analyst, people.manager].sort(),
       )
-      expect(old.body.status).toBe('stored')
-      expect(await alertsOf('history-1')).toHaveLength(1)
-      const recentCases = (await cases()).length
-      const dropped = await conversations.service.dropHistoricalConduct()
-      expect(dropped).toEqual({ alerts: 1, cases: 1 })
-      expect(await alertsOf('history-1')).toEqual([])
-      expect((await cases()).filter(Boolean).length).toBeGreaterThanOrEqual(1)
-      expect((await cases()).length).toBe(recentCases)
-      expect((await alertsOf('at-cutoff-1')).length).toBe(1)
-      expect(await conversations.service.dropHistoricalConduct()).toEqual({ alerts: 0, cases: 0 })
+      expect(found.every((finding) => finding.link === 'https://rec.example.com/m/1')).toBe(true)
     })
 
-    it('does not judge a meeting that never had an alert, even when it is old', async () => {
+    it('does not judge a meeting that never had a finding, even when it is old', async () => {
       const first = await sendAgain('judge-2')
       expect(first.body.status).toBe('stored')
       await markOld('judge-2')
@@ -399,30 +406,30 @@ describe.skipIf(!testDatabaseUrl)('meeting ingest', () => {
       expect(await state('judge-2')).toBeNull()
     })
 
-    it('raises nothing when the judge sustains nothing, and still stamps the version', async () => {
+    it('keeps nothing when the judge sustains nothing, and still stamps the version', async () => {
       gateway.answer('conversations_judge_conduct', judgment())
       await sendAgain('judge-3')
-      expect(await alertsOf('judge-3')).toEqual([])
+      expect(await findingsOf('judge-3')).toEqual([])
       expect(await state('judge-3')).toBe(2)
     })
 
-    it('raises nothing from a finding the checks drop', async () => {
+    it('keeps nothing from a finding the checks drop', async () => {
       gateway.answer('conversations_judge_conduct', {
         findings: [{ ...judgment(40).findings[0], quote: 'uma frase que ninguém disse' }],
       })
       await sendAgain('judge-4')
-      expect(await alertsOf('judge-4')).toEqual([])
+      expect(await findingsOf('judge-4')).toEqual([])
     })
 
-    it('does not raise an alert from findings sent with no transcript', async () => {
+    it('keeps no finding from findings sent with no transcript', async () => {
       gateway.answer('conversations_judge_conduct', judgment(40))
       const sent = await post(meeting('judge-5', { findings: { conduct: [{ at: 40 }] } }))
       expect(sent.body.status).toBe('stored')
-      expect(await alertsOf('judge-5')).toEqual([])
+      expect(await findingsOf('judge-5')).toEqual([])
     })
   })
 
-  it('scores again a meeting stored with no rubric once one applies, and notifies nobody twice', async () => {
+  it('scores again a meeting stored with no rubric once one applies, and tells nobody', async () => {
     const meetingId = 'rescore-1'
     gateway.answer('conversations_judge_conduct', judgment(300))
     const first = await post(meeting(meetingId, { transcript: 'Marcos: oi' }))
@@ -434,9 +441,8 @@ describe.skipIf(!testDatabaseUrl)('meeting ingest', () => {
     expect(stored.rows[0]).toEqual({ rubric_version: null, signals: null })
     const run = () => (conversations.notices as NonNullable<ConversationsModule['notices']>).runOnce()
     await run()
-    const alerts = await count('conversation_alerts')
+    const kept = await count('conduct_findings')
     const sentBefore = slack.sent.length
-    expect(sentBefore).toBeGreaterThan(0)
     expect((await post(meeting(meetingId, { transcript: 'Marcos: oi' }))).body.status).toBe('duplicate')
 
     await publish()
@@ -452,7 +458,7 @@ describe.skipIf(!testDatabaseUrl)('meeting ingest', () => {
     )
     expect(rescored.rows[0]?.rubric_version).toBe(1)
     expect(rescored.rows[0]?.signals).not.toBeNull()
-    expect(await count('conversation_alerts')).toBe(alerts)
+    expect(await count('conduct_findings')).toBe(kept)
     const climate = await pool.query('SELECT 1 FROM conversation_climate WHERE conversation_id = $1', [
       first.body.id,
     ])
@@ -548,7 +554,7 @@ describe.skipIf(!testDatabaseUrl)('meetings sent again from the past', () => {
     await send('old-1', '2027-03-15T14:00:00Z', 'bruna@example.com')
     await send('old-2', '2027-03-02T14:00:00Z', 'bruna@example.com')
     await send('old-3', '2027-04-02T14:00:00Z', 'diana@example.com')
-    expect(await run()).toEqual({ late: 0, calendar: 0, conduct: 0, unreachable: 0 })
+    expect(await run()).toEqual({ late: 0, calendar: 0, unreachable: 0 })
     expect(slack.sent).toEqual([])
     expect(await conversations.service.lateContacts()).toEqual([])
   })

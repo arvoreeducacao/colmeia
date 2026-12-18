@@ -2,7 +2,6 @@ import { starterRubric } from '../../../../src/conversations/rubric.js'
 import { fixtureSession } from '../../session/fixture-session.js'
 import type {
   CalendarItem,
-  ConductAlert,
   Contact,
   Conversation,
   CriterionAggregate,
@@ -447,24 +446,4 @@ export function rubricExample(): Rubric {
     effectiveFrom: daysAgo(9).slice(0, 10),
   }
   return { current: starter, draft: null, versions: [starter] }
-}
-
-export function conductAlertsExample(): ConductAlert[] {
-  return [
-    {
-      id: id(971),
-      kind: 'conduct',
-      conversationId: id(906),
-      heldAt: daysAgo(2, 16),
-      atSecond: 1325,
-      moments: [1325],
-      link: null,
-      participants: [person(301, 'Rodrigo Saldanha'), person(314, 'Otto Rezende')],
-      category: 'humiliation',
-      reason: 'Rodrigo ridiculariza Otto diante do grupo por um erro de entrega, em tom de deboche.',
-      sealed: null,
-      raisedAt: daysAgo(2, 17),
-      seenAt: null,
-    },
-  ]
 }

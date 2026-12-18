@@ -97,7 +97,6 @@ describe.skipIf(!testDatabaseUrl)('conversation notices in Slack', () => {
       vault,
       gateway,
       slack: { direct: slack },
-      roles: sessions,
       baseUrl: 'https://people.example.com',
       now: () => clock,
       timeZone: 'America/Sao_Paulo',
@@ -109,35 +108,18 @@ describe.skipIf(!testDatabaseUrl)('conversation notices in Slack', () => {
   })
 
   it('stays quiet before any conversation reaches Colmeia', async () => {
-    expect(await run()).toEqual({ late: 0, calendar: 0, conduct: 0, unreachable: 0 })
+    expect(await run()).toEqual({ late: 0, calendar: 0, unreachable: 0 })
     expect(slack.sent).toEqual([])
   })
 
-  it('tells only who receives the listening channel about severe conduct once, with the pointer and never the text', async () => {
+  it('tells nobody in Slack about severe conduct found in a meeting', async () => {
     await meeting('m-1', '2027-03-01T14:00:00Z', ['marcos@example.com', 'bruna@example.com'], [300])
     slack.unknown.add('rui@example.com')
-    const first = await run()
-    expect(first).toMatchObject({ conduct: 1, unreachable: 1 })
-    expect(slack.sent).toEqual([
-      {
-        userId: 'U-lia@example.com',
-        email: 'lia@example.com',
-        text: 'Novo alerta de conduta grave numa conversa gravada em 01/03. O conteúdo não vem para o Slack; quem participou e o ponto da gravação estão na Colmeia: <https://people.example.com/listening|abrir os alertas>.',
-      },
-    ])
-    expect(slack.sent[0]?.text).not.toMatch(/Marcos|Bruna/)
-    expect(await run()).toMatchObject({ conduct: 0 })
-    expect(slack.sent).toHaveLength(1)
-  })
-
-  it('keeps a conduct alert pending while Slack fails, and sends it on the next run', async () => {
-    slack.sent.length = 0
-    slack.failing.add('lia@example.com')
+    expect(await run()).toEqual({ late: 0, calendar: 0, unreachable: 0 })
+    expect(slack.sent).toEqual([])
     await meeting('m-2', '2027-03-01T16:00:00Z', ['marcos@example.com', 'caio@example.com'], [60])
-    expect(await run()).toMatchObject({ conduct: 0 })
-    slack.failing.delete('lia@example.com')
-    expect(await run()).toMatchObject({ conduct: 1 })
-    expect(slack.sent.map((item) => item.email)).toEqual(['lia@example.com'])
+    expect(await run()).toEqual({ late: 0, calendar: 0, unreachable: 0 })
+    expect(slack.sent).toEqual([])
   })
 
   const staff = [
@@ -186,18 +168,5 @@ describe.skipIf(!testDatabaseUrl)('conversation notices in Slack', () => {
     expect(slack.sent.find((item) => item.email === 'diana@example.com')?.text).toContain(
       'Estas pessoas do seu time estão há mais de 30 dias sem conversa de desenvolvimento com a liderança:',
     )
-  })
-
-  it('tells once about a conversation with several moments of conduct', async () => {
-    slack.sent.length = 0
-    await meeting(
-      'm-moments',
-      '2027-03-01T18:00:00Z',
-      ['marcos@example.com', 'caio@example.com'],
-      [60, 120, 180],
-    )
-    expect(await run()).toMatchObject({ conduct: 1 })
-    expect(slack.sent).toHaveLength(1)
-    expect(await run()).toMatchObject({ conduct: 0 })
   })
 })

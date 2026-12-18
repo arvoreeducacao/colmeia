@@ -19,6 +19,7 @@ import { createS3AudioObjects } from './compliance/audio-objects.js'
 import { ComplianceStore } from './compliance/store.js'
 import { createComplianceVault, loadComplianceConfig } from './compliance/vault.js'
 import { CONDUCT_JUDGE_CUTOFF } from './conduct/judge.js'
+import { ConductFindingStore } from './conduct/store.js'
 import { loadConfig } from './config.js'
 import { agendaLines } from './conversations/agenda.js'
 import { createMeetingCalendar } from './conversations/calendar.js'
@@ -360,7 +361,6 @@ const conversations = createConversationsModule({
   gateway,
   inboundToken: conversationsToken,
   slack: slackConfig ? { direct: createSlackDirect(slackConfig.botToken) } : null,
-  roles: sessions,
   baseUrl: config.baseUrl,
   launches: launches.store,
   calendar: calendarConfig ? createMeetingCalendar(calendarConfig.key) : null,
@@ -374,7 +374,6 @@ const conversations = createConversationsModule({
     },
   },
   compliance: complianceVault,
-  caseKeys: listening.keys,
   keepAudio: loadKeepAudio(),
   timeZone: process.env.TIME_ZONE || undefined,
 })
@@ -382,7 +381,7 @@ if (!complianceConfig)
   console.warn('the compliance vault is not configured: conduct cases are not kept as evidence')
 if (!conversations.hookRoutes)
   console.warn('CONVERSATIONS_INBOUND_TOKEN is not set: meeting recorders cannot send conversations')
-if (!conversations.notices) console.warn('SLACK_BOT_TOKEN is not set: conversation alerts stay on the screen')
+if (!conversations.notices) console.warn('SLACK_BOT_TOKEN is not set: conversation reminders are off')
 const evidence = createEvidenceModule({
   pool,
   core,
@@ -547,15 +546,6 @@ backgroundLoops.push(
       .catch((error: unknown) => console.error('flow note refresh after boot failed', error))
   },
   () => {
-    conversations.service
-      .dropHistoricalConduct()
-      .then((dropped) => {
-        if (dropped.alerts)
-          console.log(`conduct alerts before the cutoff dropped: ${JSON.stringify(dropped)}`)
-      })
-      .catch((error: unknown) => console.error('conduct history drop failed', error))
-  },
-  () => {
     new ComplianceStore(pool)
       .discardOpenedBefore(localDate(CONDUCT_JUDGE_CUTOFF, process.env.TIME_ZONE || 'America/Sao_Paulo'))
       .then((count) => console.log(`conduct cases before the cutoff discarded: ${count}`))
@@ -678,6 +668,7 @@ if (complianceVault && slackConnections.available && gatewayConfig) {
     gateway,
     actions: new AgentActionLog(pool),
     compliance: { vault: complianceVault, store: new ComplianceStore(pool) },
+    findings: new ConductFindingStore(pool),
     index: (field, value) => vault.index(field, value),
     onDay: climateSignals ? (day) => climateSignals.readDirectDay(day) : undefined,
     timeZone: process.env.TIME_ZONE || undefined,

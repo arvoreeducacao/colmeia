@@ -55,6 +55,7 @@ export type ReportMessage = z.infer<typeof messageSchema>
 
 const openingSchema = z.object({
   person: personBriefSchema.nullable(),
+  about: personBriefSchema.nullable().default(null),
   purpose: z.string(),
   allowed: z.boolean(),
   at: z.string(),
@@ -80,6 +81,7 @@ export const reportDetailSchema = reportSummarySchema
       .object({ content: sealedFieldSchema.nullable(), reporter: sealedFieldSchema.nullable() })
       .optional(),
     holders: holdersSchema.optional(),
+    involved: z.array(personBriefSchema).default([]),
     messages: z.array(messageSchema),
     openings: z.array(openingSchema),
   })
@@ -170,3 +172,68 @@ export const addRecipient = (personId: string, fetcher: typeof fetch = fetch) =>
 
 export const removeRecipient = (personId: string, fetcher: typeof fetch = fetch) =>
   changeRecipient('DELETE', personId, fetcher)
+
+export const involvedSchema = z.object({ involved: z.array(personBriefSchema) })
+
+export const peopleChoicesPath = `${listeningApi}/people`
+
+export const loadPeopleChoices = (signal: AbortSignal) =>
+  fetchJsonOr(peopleChoicesPath, z.array(personBriefSchema), {
+    signal,
+    fallback: dev ? async () => (await examples()).examplePeopleChoices() : undefined,
+  })
+
+async function send<Schema extends z.ZodType>(
+  method: 'PUT' | 'DELETE' | 'POST',
+  path: string,
+  schema: Schema,
+  fetcher: typeof fetch,
+): Promise<z.infer<Schema>> {
+  const response = await fetcher(path, {
+    method,
+    credentials: 'same-origin',
+    headers: { accept: 'application/json' },
+  })
+  if (!response.ok) {
+    const body = (await response.json().catch(() => null)) as { error?: unknown } | null
+    throw new ListeningRequestError(response.status, typeof body?.error === 'string' ? body.error : null)
+  }
+  return schema.parse(await response.json())
+}
+
+const involvedPath = (reportId: string, personId: string) =>
+  `${reportPath(reportId)}/people/${encodeURIComponent(personId)}`
+
+export const addInvolved = (reportId: string, personId: string, fetcher: typeof fetch = fetch) =>
+  send('PUT', involvedPath(reportId, personId), involvedSchema, fetcher)
+
+export const removeInvolved = (reportId: string, personId: string, fetcher: typeof fetch = fetch) =>
+  send('DELETE', involvedPath(reportId, personId), involvedSchema, fetcher)
+
+const sealedFindingSchema = z.object({
+  subject: z.object({ kind: z.literal('case'), id: z.string(), field: z.string() }),
+  ciphertext: z.string(),
+  keyId: z.string().nullable(),
+  envelope: z.string().nullable(),
+})
+
+const contextFindingSchema = z.object({
+  id: z.string(),
+  kind: z.enum(['meeting', 'direct']),
+  heldAt: z.string(),
+  atSecond: z.number().nullable(),
+  link: z.string().nullable(),
+  sealed: sealedFindingSchema,
+})
+export type ContextFinding = z.infer<typeof contextFindingSchema>
+
+export const contextSchema = z.object({
+  searchedAt: z.string(),
+  searchedBy: personBriefSchema.nullable(),
+  days: z.number().int(),
+  results: z.array(z.object({ person: personBriefSchema, findings: z.array(contextFindingSchema) })),
+})
+export type ContextSearch = z.infer<typeof contextSchema>
+
+export const searchContext = (reportId: string, fetcher: typeof fetch = fetch) =>
+  send('POST', `${reportPath(reportId)}/context`, contextSchema, fetcher)

@@ -225,16 +225,6 @@ export function present(decision: Decision): DecisionView {
       }
     }
     case 'listening': {
-      if ('conduct' in decision) {
-        return {
-          icon,
-          title: interpolate(t.listening.conductTitle, { date: dayMonth(decision.conduct.heldAt) }),
-          detail: t.listening.conductDetail,
-          facts: [{ text: t.listening.conductMarked, tone: 'ai' }],
-          to: '/listening',
-          action: t.listening.conductAction,
-        }
-      }
       const { report } = decision
       return {
         icon,

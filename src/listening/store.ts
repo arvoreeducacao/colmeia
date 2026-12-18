@@ -155,6 +155,30 @@ export class ListeningStore {
     return rows.map(reportFromRecord)
   }
 
+  async involved(reportId: string): Promise<string[]> {
+    const { rows } = await this.pool.query<{ person_id: string }>(
+      'SELECT person_id FROM listening_report_people WHERE report_id = $1 ORDER BY added_at, person_id',
+      [reportId],
+    )
+    return rows.map((row) => row.person_id)
+  }
+
+  async addInvolved(reportId: string, personId: string, addedBy: string): Promise<void> {
+    await this.pool.query(
+      `INSERT INTO listening_report_people (report_id, person_id, added_by) VALUES ($1, $2, $3)
+       ON CONFLICT (report_id, person_id) DO NOTHING`,
+      [reportId, personId, addedBy],
+    )
+  }
+
+  async removeInvolved(reportId: string, personId: string): Promise<boolean> {
+    const result = await this.pool.query(
+      'DELETE FROM listening_report_people WHERE report_id = $1 AND person_id = $2',
+      [reportId, personId],
+    )
+    return (result.rowCount ?? 0) > 0
+  }
+
   async setStatus(id: string, status: ReportStatus, from: readonly ReportStatus[]): Promise<boolean> {
     const result = await this.pool.query(
       `UPDATE listening_reports SET status = $2,

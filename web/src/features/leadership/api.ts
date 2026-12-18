@@ -206,58 +206,6 @@ export const rubricSchema = z.object({
 })
 export type Rubric = z.infer<typeof rubricSchema>
 
-export const conductAlertSchema = z.object({
-  id: z.string(),
-  kind: z.string(),
-  conversationId: z.string(),
-  heldAt: z.string(),
-  atSecond: z.number().nullable(),
-  moments: z.array(z.number()).default([]),
-  link: z.string().nullable(),
-  participants: z.array(personBriefSchema),
-  category: z.string().nullable().default(null),
-  reason: z.string().nullable().default(null),
-  sealed: z
-    .object({
-      subject: z.object({ kind: z.literal('case'), id: z.string(), field: z.string() }),
-      ciphertext: z.string(),
-      keyId: z.string().nullable(),
-      envelope: z.string().nullable(),
-    })
-    .nullable()
-    .default(null),
-  raisedAt: z.string(),
-  seenAt: z.string().nullable(),
-})
-export type ConductAlert = z.infer<typeof conductAlertSchema>
-export type ConductRow = ConductAlert & { ids?: readonly string[] }
-
-const momentsOf = (alert: ConductRow) =>
-  alert.moments.length > 0 ? alert.moments : alert.atSecond === null ? [] : [alert.atSecond]
-
-export function groupConductAlerts(alerts: readonly ConductRow[]): ConductRow[] {
-  const byConversation = new Map<string, ConductRow[]>()
-  for (const alert of alerts) {
-    const group = byConversation.get(alert.conversationId)
-    if (group) group.push(alert)
-    else byConversation.set(alert.conversationId, [alert])
-  }
-  return [...byConversation.values()].map((group) => {
-    const open = group.filter((alert) => alert.seenAt === null)
-    const used = open.length > 0 ? open : group
-    const lead = [...used].sort((a, b) => (a.atSecond ?? 0) - (b.atSecond ?? 0))[0] as ConductRow
-    const moments = [...new Set(used.flatMap(momentsOf))].sort((a, b) => a - b)
-    return {
-      ...lead,
-      atSecond: moments[0] ?? lead.atSecond,
-      moments,
-      ids: used.flatMap((alert) => alert.ids ?? [alert.id]),
-      seenAt: open.length > 0 ? null : lead.seenAt,
-    }
-  })
-}
-const alertsSchema = z.object({ alerts: z.array(conductAlertSchema) })
-
 const dev = import.meta.env.DEV
 const examples = () => import('./example-data.js')
 const withPeriod = (path: string, period: PeriodKey) => `${path}?period=${encodeURIComponent(period)}`
@@ -291,12 +239,6 @@ export const loadRubric = (signal: AbortSignal) =>
     signal,
     fallback: dev ? async () => (await examples()).rubricExample() : undefined,
   })
-
-export const loadConductAlerts = (signal: AbortSignal) =>
-  fetchJsonOr(`${conversationsApi}/alerts`, alertsSchema, {
-    signal,
-    fallback: dev ? async () => ({ alerts: (await examples()).conductAlertsExample() }) : undefined,
-  }).then((body) => groupConductAlerts(body.alerts))
 
 export class SendError extends Error {
   constructor(
@@ -335,15 +277,6 @@ export const draftRubricWithAi = (material: string, fetcher: typeof fetch = fetc
 
 export const publishRubric = (fetcher: typeof fetch = fetch) =>
   send('POST', `${conversationsApi}/rubric/publish`, rubricVersionSchema, {}, fetcher)
-
-export const markConductSeen = (id: string, fetcher: typeof fetch = fetch) =>
-  send(
-    'POST',
-    `${conversationsApi}/alerts/${encodeURIComponent(id)}/seen`,
-    z.object({ ok: z.boolean() }),
-    {},
-    fetcher,
-  )
 
 export type NoteInput = {
   personId: string

@@ -5,13 +5,7 @@ import { loadSurveys, managesClimate, type SurveySummary } from '../climate/clim
 import { type GroupReading, loadSignals } from '../climate/signals-api.js'
 import { type Finding, loadInsights, readsIndicators } from '../indicators/api.js'
 import { pendingFindings } from '../indicators/view.js'
-import {
-  type ConductAlert,
-  groupConductAlerts,
-  type LeaderSummary,
-  loadConductAlerts,
-  loadLeaders,
-} from '../leadership/api.js'
+import { type LeaderSummary, loadLeaders } from '../leadership/api.js'
 import { followsLeaders } from '../leadership/feature.js'
 import { loadReports, type ReportSummary } from '../listening/api.js'
 import { receivesReports } from '../listening/feature.js'
@@ -67,7 +61,6 @@ export type Decision =
   | { area: 'time_off'; id: string; card: PendingCard }
   | { area: 'time_off'; id: string; toPayroll: number }
   | { area: 'listening'; id: string; report: ReportSummary }
-  | { area: 'listening'; id: string; conduct: ConductAlert }
   | { area: 'indicators'; id: string; finding: Finding }
   | { area: 'policies'; id: string; notice: Notice }
   | { area: 'policies'; id: string; suggestion: Suggestion }
@@ -163,17 +156,10 @@ export function timeOffDecisions(cards: readonly PendingCard[], toPayroll = 0): 
   return toPayroll > 0 ? [{ area: 'time_off', id: 'time-off:payroll', toPayroll }, ...decisions] : decisions
 }
 
-export function listeningDecisions(
-  reports: readonly ReportSummary[],
-  conduct: readonly ConductAlert[] = [],
-): Decision[] {
-  const unseen: Decision[] = groupConductAlerts(conduct)
-    .filter((alert) => alert.seenAt === null)
-    .map((alert) => ({ area: 'listening', id: `conduct:${alert.conversationId}`, conduct: alert }))
-  const waiting: Decision[] = reports
+export function listeningDecisions(reports: readonly ReportSummary[]): Decision[] {
+  return reports
     .filter(needsAnswer)
     .map((report) => ({ area: 'listening', id: `report:${report.id}`, report }))
-  return [...unseen, ...waiting]
 }
 
 export function performanceDecisions(
@@ -337,8 +323,7 @@ export function decisionSources(session: Session, recruiting: RecruitingClient):
       area: 'listening',
       visible: receivesReports,
       load: async (signal) => {
-        const [reports, conduct] = await Promise.all([loadReports(signal), loadConductAlerts(signal)])
-        return { decisions: listeningDecisions(reports, conduct) }
+        return { decisions: listeningDecisions(await loadReports(signal)) }
       },
     },
     {
