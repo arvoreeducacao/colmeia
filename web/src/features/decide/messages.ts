@@ -53,7 +53,7 @@ export const decideMessages = {
     empty: 'A IA ainda não fez nada desde ontem.',
     yesterday: 'ontem',
     see: 'Ver',
-    all: 'Ver todas as {count}',
+    more: 'Mostrar mais {count}',
     less: 'Mostrar menos',
     actions: {
       opening_intake: { zero: '', one: 'Leu 1 pedido de vaga.', other: 'Leu {count} pedidos de vaga.' },
