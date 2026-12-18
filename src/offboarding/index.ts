@@ -4,9 +4,10 @@ import type { CoreStore } from '../core/store.js'
 import type { FlowEngine } from '../flows/engine.js'
 import type { Calendar } from '../recruiting/ports.js'
 import { createOffboardingApi } from './api.js'
-import { type AccessState, OffboardingService } from './service.js'
+import { type AccessState, OffboardingService, type RoleHolders } from './service.js'
 
 export type OffboardingModuleDeps = {
+  roles?: RoleHolders
   engine: FlowEngine
   core: CoreStore
   gateway: ModelGateway

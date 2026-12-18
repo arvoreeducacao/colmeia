@@ -133,6 +133,7 @@ describe.skipIf(!testDatabaseUrl)('offboarding flow', () => {
     calendar = createFakeCalendar()
     actions = new AgentActionLog(pool)
     offboarding = createOffboardingModule({
+      roles: sessions,
       engine: flows.engine,
       core,
       gateway,
@@ -260,7 +261,14 @@ describe.skipIf(!testDatabaseUrl)('offboarding flow', () => {
     await flows.engine.tick()
     steps = await stepsOf(id)
     expect(steps.exit_interview).toMatchObject({ status: 'done' })
+    expect(steps.payroll_conversation).toMatchObject({ status: 'done' })
+    expect(steps.payroll_conversation?.note).toContain('Conversa de desligamento com o DP em')
     expect(calendar.events).toEqual([
+      expect.objectContaining({
+        title: 'Conversa de desligamento com o DP · Lara',
+        organizerPersonId: people.payroll,
+        attendeePersonIds: [people.payroll, people.analyst],
+      }),
       expect.objectContaining({
         title: 'Entrevista de saída · Lara',
         startsAt: '2027-01-27T18:00:00.000Z',
@@ -268,6 +276,21 @@ describe.skipIf(!testDatabaseUrl)('offboarding flow', () => {
         attendeePersonIds: [people.peopleTeam, people.analyst],
       }),
     ])
+    clock = new Date('2027-01-11T15:00:00Z')
+    await flows.engine.tick()
+    expect(calendar.events).toHaveLength(2)
+    steps = await stepsOf(id)
+    expect(steps.inform).toMatchObject({ status: 'awaiting_approval' })
+    const informDraft = JSON.stringify(steps.inform?.output)
+    expect(informDraft).toContain('Oi, Lara.')
+    expect(informDraft).toContain('Entrevista de saída')
+    expect(informDraft).not.toContain('Reestruturação')
+    expect(informDraft).not.toContain('Demissão')
+    await flows.engine.approveStep(viewer(people.peopleTeam, 'people_team'), id, 'inform')
+    expect(payrollDms.map((dm) => dm.userId)).toEqual(['U-lara@example.com'])
+    expect(payrollDms[0]?.text).toContain('Seus próximos passos até 29/1')
+    payrollDms.length = 0
+    steps = await stepsOf(id)
     for (const key of ['revoke', 'benefits', 'leitura_exit'])
       expect(steps[key]?.status).toBe('awaiting_approval')
     expect(steps.leitura_exit?.note).toContain('backoffice da Leitura')

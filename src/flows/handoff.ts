@@ -6,7 +6,7 @@ import type { RequestBoard } from './board.js'
 import type { ActionContext, ActionResult, FlowAction } from './engine.js'
 import { addDays, type FlowKind, type FlowStep, parallelActions } from './model.js'
 
-export type HandoffTarget = 'it_board' | 'leader' | 'payroll' | 'people_team'
+export type HandoffTarget = 'it_board' | 'leader' | 'payroll' | 'people_team' | 'person'
 
 export type HandoffFacts = {
   name: string
@@ -59,6 +59,7 @@ const targetLabel: Record<HandoffTarget, string> = {
   leader: 'a liderança, no Slack',
   payroll: 'o DP e a Adm, no Slack',
   people_team: 'Gente',
+  person: 'a pessoa, no Slack',
 }
 
 export async function leaderOf(
@@ -209,6 +210,27 @@ export const handoffSpecs: readonly HandoffSpec[] = [
     reminder: (f) => `Lembrete: os benefícios e o app da Árvore de ${f.name} já foram encerrados?`,
   },
   {
+    key: 'inform_person',
+    name: 'Contar à pessoa os próximos passos',
+    kind: 'offboarding',
+    target: 'person',
+    reminderDay: null,
+    after: 'schedule_exit_interview',
+    title: (f) => `Seus próximos passos até ${shortDate(f.date)}`,
+    body: (f, detail) =>
+      [
+        `Oi, ${f.name.split(/\s+/)[0]}. Depois da sua conversa, seguem os próximos passos até o seu último dia, ${shortDate(f.date)}.`,
+        f.firstWeek.length ? `Na sua agenda:\n${f.firstWeek.join('\n')}` : null,
+        'O DP e a Adm combinam com você a devolução do equipamento.',
+        'Os documentos da rescisão chegam pelo DP.',
+        detail ? detail : null,
+        'Qualquer dúvida, fale com Gente.',
+      ]
+        .filter(Boolean)
+        .join('\n'),
+    reminder: () => '',
+  },
+  {
     key: 'prepare_leitura_offboarding',
     name: 'Preparar a saída na plataforma da Árvore',
     kind: 'offboarding',
@@ -296,7 +318,9 @@ export function createHandoffActions(deps: HandoffDeps, kind: FlowKind): FlowAct
     const drafted = recordName.safeParse(
       steps.find((step) => step.definition.action === 'draft_record')?.output,
     )
-    const week = steps.find((step) => step.definition.action === 'schedule_meetings')
+    const week =
+      steps.find((step) => step.definition.action === 'schedule_meetings') ??
+      steps.find((step) => step.definition.action === 'schedule_exit_interview' && step.output)
     const papers = steps.find((step) => step.definition.action === 'request_documents')
     const received = receivedSchema.safeParse(papers?.output)
     const meetings = meetingLines.safeParse(week?.output)
@@ -354,6 +378,7 @@ export function createHandoffActions(deps: HandoffDeps, kind: FlowKind): FlowAct
   const receivers = async (ctx: ActionContext, target: HandoffTarget): Promise<string[]> => {
     if (target === 'payroll') return deps.roles.holders('payroll')
     if (target === 'people_team') return deps.roles.holders('people_team')
+    if (target === 'person') return ctx.request.personId ? [ctx.request.personId] : []
     const person = ctx.request.personId ? await deps.core.getPerson(ctx.request.personId) : undefined
     const leaderId = person ? await leaderOf(deps.core, person) : null
     if (leaderId) return [leaderId]
@@ -389,9 +414,10 @@ export function createHandoffActions(deps: HandoffDeps, kind: FlowKind): FlowAct
         }
         if (spec.after) {
           const before = (await deps.steps(ctx.request.id)).find(
-            (step) => step.definition.action === spec.after,
+            (step) =>
+              step.definition.action === spec.after && step.status !== 'done' && step.status !== 'skipped',
           )
-          if (before && before.status !== 'done' && before.status !== 'skipped') {
+          if (before) {
             return {
               status: 'waiting',
               note: `Espera ${before.definition.name.toLowerCase()} para preparar o pedido.`,

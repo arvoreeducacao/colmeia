@@ -37,7 +37,7 @@ export const meetingSchema = z.object({
   day: z.number().int().min(-120).max(365),
   time: timeSchema,
   minutes: z.number().int().min(10).max(240),
-  with: z.enum(['people_team', 'leader', 'ceo']),
+  with: z.enum(['people_team', 'leader', 'ceo', 'payroll']),
 })
 export type Meeting = z.infer<typeof meetingSchema>
 
@@ -259,6 +259,7 @@ export const parallelActions: ReadonlySet<string> = new Set([
   'request_revoke',
   'request_equipment_return',
   'request_benefits_end',
+  'inform_person',
   'follow_medical_exam',
   'prepare_health_plan',
   'prepare_accountant_package',

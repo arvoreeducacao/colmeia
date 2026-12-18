@@ -237,6 +237,7 @@ if (accounts.readings.configured.length === 0)
 accounts.start()
 const access = createAccessModule({ people: core, timeline: core, pool, readings: accounts.readings })
 const offboarding = createOffboardingModule({
+  roles: { holders: (role) => sessions.holders(role) },
   engine: flows.engine,
   core,
   gateway,
