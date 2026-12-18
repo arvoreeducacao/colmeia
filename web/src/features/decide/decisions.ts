@@ -1,6 +1,6 @@
 import type { Session } from '../../session/session.js'
+import { canFollowAdmissions } from '../admission/access.js'
 import { type AdmissionRequest, loadAdmission, loadAdmissions, type StepView } from '../admission/api.js'
-import { canFollowAdmissions } from '../admission/feature.js'
 import { loadSurveys, managesClimate, type SurveySummary } from '../climate/climate-api.js'
 import { type GroupReading, loadSignals } from '../climate/signals-api.js'
 import { type Finding, loadInsights, readsIndicators } from '../indicators/api.js'

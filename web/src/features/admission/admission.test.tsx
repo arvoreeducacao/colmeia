@@ -68,7 +68,10 @@ describe('admission screen', () => {
     const peopleTeam: Session = { ...fixtureSession, roles: ['employee', 'people_team'] }
     expect(renderSignedIn('/admissions', peopleTeam, [feature])).toContain('href="/admissions"')
     const payroll: Session = { ...fixtureSession, roles: ['employee', 'payroll'] }
-    expect(renderSignedIn('/admissions', payroll, [feature])).toContain('href="/admissions"')
+    const payrollHtml = renderSignedIn('/admissions', payroll, [feature])
+    expect(payrollHtml).toContain('href="/admissions"')
+    expect(payrollHtml).toContain(' · DP</span>')
+    expect(renderSignedIn('/admissions', peopleTeam, [feature])).toContain(' · Gente</span>')
     const employee: Session = { ...fixtureSession, roles: ['employee'] }
     expect(renderSignedIn('/admissions', employee, [feature])).not.toContain('href="/admissions"')
   })
@@ -137,6 +140,22 @@ describe('admission screen', () => {
     expect(html).not.toContain(OUTSIDE_IMPORT)
     expect(html).toContain('aria-label="Como o número é contado"')
     expect(html).toContain('1 etapa fora do plano aparece na lista, mas não entra no número.')
+  })
+
+  it('tells someone who only follows the admission that the record and documents stay with the people team', () => {
+    const data = dataOf(exampleRequestIds.arriving)
+    const follows = renderToStaticMarkup(
+      <MemoryRouter>
+        <AdmissionView
+          data={{ ...data, record: null, documents: null }}
+          today="2026-01-05"
+          onChanged={() => {}}
+          followsOnly
+        />
+      </MemoryRouter>,
+    )
+    expect(follows).toContain('A ficha e os documentos ficam com Gente.')
+    expect(render(data, '2026-01-05')).not.toContain('A ficha e os documentos ficam com Gente.')
   })
 
   it('groups the steps by phase and shows the note of each step', () => {

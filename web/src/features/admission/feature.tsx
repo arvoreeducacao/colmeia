@@ -1,15 +1,10 @@
 import type { Feature } from '../../app/feature.js'
 import type { Session } from '../../session/session.js'
+import { canFollowAdmissions } from './access.js'
 import { AdmissionPage } from './admission-page.js'
 import { AdmissionsPage } from './admissions-page.js'
 import { JourneyPage } from './journey-page.js'
 import './admission.css'
-
-export const canRunAdmissions = (session: Session) =>
-  session.roles.some((role) => role === 'people_team' || role === 'admin')
-
-export const canFollowAdmissions = (session: Session) =>
-  canRunAdmissions(session) || session.roles.includes('payroll')
 
 export const onJourney = (session: Session) => session.journey === true
 
