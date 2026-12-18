@@ -78,6 +78,16 @@ export function inviteDescription(stageName: string, openingTitle: string, recor
   return [`Etapa ${stageName} da vaga ${openingTitle}.`, ...(recorded ? [recordingNotice] : [])].join('\n\n')
 }
 const DAY = 24 * 60 * 60 * 1000
+const REMIND_BEFORE = DAY
+const REMIND_UNTIL = 60 * 60 * 1000
+
+export function bookingFailure(error: unknown): string {
+  if (error instanceof RecruitingError && error.code === 'no_slot')
+    return 'ninguém tinha horário livre nos próximos 14 dias'
+  if (error instanceof RecruitingError && error.message === 'nobody to run this interview')
+    return 'a etapa não tem quem entreviste'
+  return 'a agenda não respondeu'
+}
 const WHATSAPP_WINDOW = DAY
 
 export function firstContact(name: string, openingTitle: string) {
@@ -612,7 +622,18 @@ export class ConversationService {
       application: await this.ctx.deps.store.updateApplication(application.id, { stage: next.key }),
     }
     if (next.schedulesInterview) {
-      await this.book(moved, null, {}).catch(logFailure('booking', application.id))
+      await this.book(moved, null, {}).catch(async (error) => {
+        logFailure('booking', application.id)(error)
+        await this.ctx
+          .event(
+            application.id,
+            null,
+            'interview_booking_failed',
+            `IA não conseguiu marcar ${next.name}: ${bookingFailure(error)}`,
+            { stage: next.key },
+          )
+          .catch(logFailure('booking event', application.id))
+      })
     }
     if (next.trial) await this.trials.invite(moved).catch(logFailure('trial invite', application.id))
   }
@@ -737,10 +758,15 @@ export class ConversationService {
   private async syncInterviewTime(interview: Interview & { organizerId: string }): Promise<void> {
     const { store, calendar } = this.ctx.deps
     const current = await calendar.eventTime(interview.organizerId, interview.calendarEventId)
-    if (!current || current.cancelled) return
+    if (!current) return
+    if (current.cancelled) {
+      await this.cancelled(interview)
+      return
+    }
     if (Date.parse(current.startsAt) !== Date.parse(interview.startsAt)) {
       await store.setInterviewTime(interview.id, current.startsAt, current.endsAt)
     }
+    await this.remind(interview, current.startsAt)
     const told = (await store.listEvents(interview.applicationId))
       .filter(
         (e) =>
@@ -769,6 +795,49 @@ export class ConversationService {
       'interview_rescheduled',
       `Etapa ${stageName} remarcada para ${when}`,
       { interviewId: interview.id, startsAt: current.startsAt },
+    )
+  }
+
+  private async cancelled(interview: Interview): Promise<void> {
+    await this.ctx.deps.store.cancelInterview(interview.id)
+    const loaded = await this.ctx.loadApplication(interview.applicationId)
+    const stageName = loaded?.opening.stages.find((s) => s.key === interview.stage)?.name ?? interview.stage
+    await this.ctx.event(
+      interview.applicationId,
+      null,
+      'interview_cancelled',
+      `${stageName} foi desmarcada na agenda`,
+      { interviewId: interview.id },
+    )
+  }
+
+  private async remind(interview: Interview, startsAt: string): Promise<void> {
+    const { store } = this.ctx.deps
+    const left = Date.parse(startsAt) - this.ctx.now().getTime()
+    if (left > REMIND_BEFORE || left < REMIND_UNTIL) return
+    const events = await store.listEvents(interview.applicationId)
+    if (events.some((e) => e.type === 'interview_reminded' && e.data.interviewId === interview.id)) return
+    const loaded = await this.ctx.loadApplication(interview.applicationId)
+    if (!loaded || loaded.application.status !== 'active') return
+    const { candidate, opening } = loaded
+    const stageName = opening.stages.find((s) => s.key === interview.stage)?.name ?? interview.stage
+    const when = formatLocal(startsAt, this.ctx.hours)
+    await this.deliver(
+      loaded,
+      await store.listMessages(agentReader('message_candidate'), interview.applicationId),
+      {
+        text: `Oi, ${firstName(candidate.name)}! Passando para lembrar: a etapa ${stageName} da vaga ${opening.title} é ${when}. O link está no convite do seu e-mail. Se não puder, responda esta mensagem que a gente remarca.`,
+        closedWindow: interviewTime(candidate.name, stageName, opening.title, when),
+      },
+    )
+    await this.ctx.event(
+      interview.applicationId,
+      null,
+      'interview_reminded',
+      `Lembrou ${firstName(candidate.name)} da ${stageName}`,
+      {
+        interviewId: interview.id,
+      },
     )
   }
 }

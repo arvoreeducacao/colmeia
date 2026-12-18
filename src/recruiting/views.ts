@@ -542,6 +542,7 @@ export class RecruitingViews {
     },
     followUps: Prospect[] = [],
     samePeople: SamePerson[] = [],
+    unbooked: { application: Application & { candidate: { name: string } }; stage: Stage }[] = [],
   ) {
     const decisions: {
       id: string
@@ -694,7 +695,38 @@ export class RecruitingViews {
         })
       }
     }
+    for (const { application, stage } of unbooked) {
+      decisions.push({
+        id: decisionId(`book:${application.id}:${stage.key}`),
+        title: `Marcar ${stage.name} de ${firstName(application.candidate.name)}`,
+        detail:
+          'A entrevista não está marcada: a IA não achou horário ou o convite foi desmarcado na agenda. Marque no próximo horário livre de quem entrevista.',
+        people: [{ name: application.candidate.name }],
+        options: [{ id: 'book', label: 'Marcar no próximo horário livre', primary: true }],
+      })
+    }
     return decisions
+  }
+
+  private async unbooked(
+    viewer: Viewer,
+    opening: Opening,
+    applications: (Application & { candidate: { name: string } })[],
+  ) {
+    if (opening.status !== 'open') return []
+    const subject = await this.ctx.subjectOf(opening, viewer)
+    const waiting: { application: Application & { candidate: { name: string } }; stage: Stage }[] = []
+    for (const application of applications) {
+      if (application.status !== 'active') continue
+      const stage = opening.stages.find((s) => s.key === application.stage)
+      if (!stage?.schedulesInterview || stage.owner === 'agent' || !canAct(viewer, stage.owner, subject))
+        continue
+      const interviews = await this.store.listInterviews(application.id)
+      if (interviews.some((interview) => interview.stage === stage.key && interview.status === 'scheduled'))
+        continue
+      waiting.push({ application, stage })
+    }
+    return waiting
   }
 
   async detail(viewer: Viewer, id: string) {
@@ -768,6 +800,7 @@ export class RecruitingViews {
         batch,
         this.sourcing && isPeopleTeam(viewer) ? this.sourcing.followUpDue(prospects) : [],
         samePeople,
+        await this.unbooked(viewer, opening, applications),
       ),
       activity: [...sourcingActivity(opening.id, prospects, this.ctx.hours.utcOffsetMinutes), ...events]
         .sort((a, b) => b.occurredAt.localeCompare(a.occurredAt))
@@ -1173,6 +1206,20 @@ export class RecruitingViews {
           pending.map((application) => application.id),
         )
         return
+      }
+      if (opening.status === 'open') {
+        const booking = (
+          await this.unbooked(
+            viewer,
+            opening,
+            await this.store.listApplications({ openingId: opening.id, status: 'active' }),
+          )
+        ).find(({ application, stage }) => decisionId(`book:${application.id}:${stage.key}`) === id)
+        if (booking) {
+          if (optionId !== 'book') throw new RecruitingError('invalid_input', 'unknown option')
+          await this.services.conversation.schedule(viewer, booking.application.id)
+          return
+        }
       }
       if (opening.status === 'open' && isPeopleTeam(viewer)) {
         const awaiting = await this.store.listApplications({
