@@ -28,7 +28,7 @@ import { createPool } from './db/pool.js'
 import { createDevelopmentModule } from './development/index.js'
 import { createFeedbackModule } from './feedback/index.js'
 import { createMcpRequestBoard, loadRequestBoardConfig } from './flows/board.js'
-import { createHandoffActions } from './flows/handoff.js'
+import { createHandoffActions, handoffSpecs } from './flows/handoff.js'
 import { createFlowsModule } from './flows/index.js'
 import { FlowSlack } from './flows/slack.js'
 import { createInsightsModule } from './insights/index.js'
@@ -456,6 +456,14 @@ await conversations.seedStarter()
 await flows.engine.seedStarters()
 backgroundLoops.push(
   () => flows.engine.startTicker(),
+  () => {
+    flows.engine
+      .wakeStale(new Set([...handoffSpecs.map((spec) => spec.key), 'draft_signature', 'prepare_access']))
+      .then((woken) => {
+        if (woken) console.log(`flow steps woken after boot: ${woken}`)
+      })
+      .catch((error: unknown) => console.error('flow wake after boot failed', error))
+  },
   () => time.startSync(),
   () => learning.startDispatch(),
   () => reviews.start(),
