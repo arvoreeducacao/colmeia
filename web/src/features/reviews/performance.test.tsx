@@ -31,6 +31,7 @@ import {
   formProblem,
   groupCycles,
   inputOf,
+  pendingByCycle,
 } from './performance-cycles-page.js'
 import {
   exampleCycle,
@@ -137,6 +138,24 @@ describe('performance review screens', () => {
     const html = inRouter(<CycleList cycles={exampleCycles()} />)
     expect(html).toContain(`href="/reviews/cycles/${openCycle.id}"`)
     expect(html).toContain('assinar até 20 de dez · calibração em 22 de dez · conversas até 15 de jan')
+  })
+
+  it('shows on a team cycle how many reviews wait for the leader and opens the first one', () => {
+    const [one, two] = exampleCycle(openCycle.id, fixtureSession).reviews
+    const rows = [one, two].map((row, index) => ({
+      cycleId: openCycle.id,
+      row: { ...(row as NonNullable<typeof row>), id: index === 0 ? 'first' : 'second' },
+    }))
+    const pending = pendingByCycle(rows)
+    expect(pending.get(openCycle.id)).toEqual({ count: 2, first: 'first' })
+    const html = inRouter(
+      <CycleList cycles={exampleCycles()} leader base="/me/team/reviews" toSign={pending} />,
+    )
+    expect(html).toContain('2 avaliações para assinar')
+    expect(html).toContain(`href="/me/team/reviews/${openCycle.id}?review=first"`)
+    expect(inRouter(<CycleList cycles={exampleCycles()} leader base="/me/team/reviews" />)).not.toContain(
+      'para assinar',
+    )
   })
 
   it('checks the cycle form like the server schema', () => {
