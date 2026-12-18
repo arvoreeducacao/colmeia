@@ -108,11 +108,14 @@ const styles = `
   @media (prefers-reduced-motion: reduce) { .send { transition: none; } }
 `
 
-function brandMark(theme: OrgTheme): string {
-  const logo = theme.logo?.light
-  return logo
-    ? `<img class="logo" src="${escapeHtml(logo)}" alt="${escapeHtml(theme.name)}" height="28">`
-    : `<span class="brand-name">${escapeHtml(theme.name)}</span>`
+export function brandMark(theme: OrgTheme): string {
+  const light = theme.logo?.light ?? null
+  const dark = theme.logo?.dark ?? null
+  const shown = light ?? dark
+  if (!shown) return `<span class="brand-name">${escapeHtml(theme.name)}</span>`
+  const image = `<img class="logo" src="${escapeHtml(shown)}" alt="${escapeHtml(theme.name)}" height="28">`
+  if (!dark || dark === shown) return image
+  return `<picture><source media="(prefers-color-scheme: dark)" srcset="${escapeHtml(dark)}">${image}</picture>`
 }
 
 function frame(title: string, body: string, theme: OrgTheme): string {
