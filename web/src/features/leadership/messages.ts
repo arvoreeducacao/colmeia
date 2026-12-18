@@ -93,17 +93,6 @@ export const messages = {
     },
     weakCriterion: 'pouco “{name}”',
   },
-  conduct: {
-    title: 'Conduta para olhar',
-    help: 'A IA marca o trecho de uma conversa com conduta grave. Aqui fica só onde está, nunca o que foi dito. Abra a gravação para ouvir.',
-    at: 'no minuto {time}',
-    open: 'Abrir a gravação',
-    seen: 'Marcar como visto',
-    marked: 'marcado pela IA',
-    saving: 'Salvando',
-    failed: 'Não deu para marcar. Tente de novo.',
-    heldAt: 'conversa de {date}',
-  },
   leader: {
     crumb: 'Lideranças',
     loading: 'Carregando a liderança',

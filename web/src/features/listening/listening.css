@@ -640,3 +640,53 @@
     max-width: 92%;
   }
 }
+
+.ls-conduct {
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ls-conduct h2 {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.ls-conduct ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ls-conduct-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 0;
+  border-top: 1px solid var(--line-2);
+}
+
+.ls-conduct-body {
+  flex: 1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+  min-width: 0;
+}
+
+.ls-conduct-body b {
+  font-weight: 550;
+}
+
+.ls-conduct-body .e-ai-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.ls-conduct-problem {
+  color: var(--st-risk-ink);
+  font-size: 12.5px;
+}

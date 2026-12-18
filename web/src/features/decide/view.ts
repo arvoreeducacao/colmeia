@@ -143,16 +143,6 @@ export function present(decision: Decision): DecisionView {
       }
     }
     case 'leadership': {
-      if ('conduct' in decision) {
-        return {
-          icon,
-          title: interpolate(t.leadership.conductTitle, { date: dayMonth(decision.conduct.heldAt) }),
-          detail: t.leadership.conductDetail,
-          facts: [{ text: t.leadership.conductMarked, tone: 'ai' }],
-          to: '/leadership',
-          action: t.leadership.conductAction,
-        }
-      }
       const { leader } = decision.leader
       return {
         icon,
@@ -200,6 +190,16 @@ export function present(decision: Decision): DecisionView {
       }
     }
     case 'listening': {
+      if ('conduct' in decision) {
+        return {
+          icon,
+          title: interpolate(t.listening.conductTitle, { date: dayMonth(decision.conduct.heldAt) }),
+          detail: t.listening.conductDetail,
+          facts: [{ text: t.listening.conductMarked, tone: 'ai' }],
+          to: '/listening',
+          action: t.listening.conductAction,
+        }
+      }
       const { report } = decision
       return {
         icon,

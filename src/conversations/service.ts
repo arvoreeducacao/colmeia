@@ -983,6 +983,12 @@ export class ConversationsService {
     }
   }
 
+  private requireListeningRecipient(viewer: Viewer): void {
+    if (!viewer.roles.includes('listening_recipient')) {
+      throw new ConversationsError('forbidden', 'only who receives the listening channel does this')
+    }
+  }
+
   private requirePeopleTeam(viewer: Viewer): void {
     if (!viewer.roles.includes('people_team')) {
       throw new ConversationsError('forbidden', 'only the people team does this')
@@ -1209,7 +1215,7 @@ export class ConversationsService {
   }
 
   async alerts(viewer: Viewer) {
-    this.requirePeopleTeam(viewer)
+    this.requireListeningRecipient(viewer)
     const ctx = await this.context()
     return (await this.deps.store.alerts()).map((alert) => ({
       id: alert.id,
@@ -1228,7 +1234,7 @@ export class ConversationsService {
   }
 
   async markAlertSeen(viewer: Viewer, id: string): Promise<void> {
-    this.requirePeopleTeam(viewer)
+    this.requireListeningRecipient(viewer)
     if (!(await this.deps.store.markAlertSeen(id, viewer.personId))) {
       throw new ConversationsError('not_found', 'alert not found or already seen')
     }

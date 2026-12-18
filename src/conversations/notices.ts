@@ -14,7 +14,7 @@ import { DEFAULT_NO_CONVERSATION_DAYS } from './rubric.js'
 import type { ConversationsService, LateContact } from './service.js'
 import type { ConversationStore, Notice } from './store.js'
 
-export type NoticeRoles = { holders(role: 'people_team'): Promise<string[]> }
+export type NoticeRoles = { holders(role: 'listening_recipient'): Promise<string[]> }
 
 export type ConversationNoticesDeps = {
   store: Pick<
@@ -364,7 +364,7 @@ export class ConversationNotices {
   private async conductNotices(byId: Map<string, Person>) {
     const alerts = await this.deps.store.alertsToNotify()
     if (alerts.length === 0) return { sent: 0, unreachable: 0 }
-    const team = (await this.deps.roles.holders('people_team'))
+    const recipients = (await this.deps.roles.holders('listening_recipient'))
       .map((id) => byId.get(id))
       .filter((person): person is Person => this.reachable(person))
     let sent = 0
@@ -372,10 +372,10 @@ export class ConversationNotices {
     for (const alert of alerts) {
       const text = noticeText.conduct(
         localDate(new Date(alert.heldAt), this.deps.timeZone),
-        `${this.deps.baseUrl}/leadership`,
+        `${this.deps.baseUrl}/listening`,
       )
       let reachedAnyone = false
-      for (const person of team) {
+      for (const person of recipients) {
         const result = await this.send(person, text)
         if (result === 'sent') {
           reachedAnyone = true

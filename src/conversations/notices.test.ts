@@ -65,8 +65,8 @@ describe.skipIf(!testDatabaseUrl)('conversation notices in Slack', () => {
     await core.upsertPerson(person(onLeave, 'Davi', people.manager, 'on_leave'))
     await core.upsertPerson(person(people.peopleTeam, 'Lia', people.ceo))
     await core.upsertPerson(person(people.payroll, 'Rui', people.ceo))
-    await sessions.grantRole(people.peopleTeam, 'people_team')
-    await sessions.grantRole(people.payroll, 'people_team')
+    await sessions.grantRole(people.peopleTeam, 'listening_recipient')
+    await sessions.grantRole(people.payroll, 'listening_recipient')
     slack = createFakeSlackDirect()
     conversations = createConversationsModule({
       pool,
@@ -90,7 +90,7 @@ describe.skipIf(!testDatabaseUrl)('conversation notices in Slack', () => {
     expect(slack.sent).toEqual([])
   })
 
-  it('tells the people team about severe conduct once, with the pointer and never the text', async () => {
+  it('tells only who receives the listening channel about severe conduct once, with the pointer and never the text', async () => {
     await meeting('m-1', '2027-03-01T14:00:00Z', ['marcos@example.com', 'bruna@example.com'], [300])
     slack.unknown.add('rui@example.com')
     const first = await run()
@@ -99,7 +99,7 @@ describe.skipIf(!testDatabaseUrl)('conversation notices in Slack', () => {
       {
         userId: 'U-lia@example.com',
         email: 'lia@example.com',
-        text: 'Novo alerta de conduta grave numa conversa gravada em 01/03. O conteúdo não vem para o Slack; quem participou e o ponto da gravação estão na Colmeia: <https://people.example.com/leadership|abrir os alertas>.',
+        text: 'Novo alerta de conduta grave numa conversa gravada em 01/03. O conteúdo não vem para o Slack; quem participou e o ponto da gravação estão na Colmeia: <https://people.example.com/listening|abrir os alertas>.',
       },
     ])
     expect(slack.sent[0]?.text).not.toMatch(/Marcos|Bruna/)
