@@ -65,11 +65,14 @@ export function OffboardingBar({
   const [reason, setReason] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [missing, setMissing] = useState(false)
+  const [nudge, setNudge] = useState(false)
   const fieldId = useId()
+  const errorId = `${fieldId}-error`
   const count = chosen.length
   const confirm = async () => {
     if (reason.trim().length < MIN_REASON) {
-      setError(text.dialog.reasonMissing)
+      setMissing(true)
       return
     }
     setBusy(true)
@@ -92,7 +95,7 @@ export function OffboardingBar({
   return (
     <section className="mt-offboard-bar" aria-label={text.barLabel}>
       <span className="mt-offboard-count e-num" aria-live="polite">
-        {count === 0 ? text.pick : plural(count, text.chosen)}
+        {count === 0 ? (nudge ? text.pickFirst : text.pick) : plural(count, text.chosen)}
       </span>
       <Button size="sm" variant="quiet" onClick={onCancel}>
         {text.cancel}
@@ -100,9 +103,13 @@ export function OffboardingBar({
       <Button
         size="sm"
         variant="primary"
-        aria-disabled={count === 0 ? true : undefined}
         onClick={() => {
-          if (count > 0) setOpen(true)
+          if (count === 0) {
+            setNudge(true)
+            return
+          }
+          setNudge(false)
+          setOpen(true)
         }}
       >
         {text.request}
@@ -111,7 +118,10 @@ export function OffboardingBar({
         open={open}
         onOpenChange={(next) => {
           setOpen(next)
-          if (!next) setError(null)
+          if (!next) {
+            setError(null)
+            setMissing(false)
+          }
         }}
         title={plural(count, text.dialog.title)}
         text={text.dialog.text}
@@ -135,8 +145,18 @@ export function OffboardingBar({
           maxLength={4000}
           value={reason}
           placeholder={text.dialog.reasonPlaceholder}
-          onChange={(event) => setReason(event.target.value)}
+          aria-invalid={missing ? true : undefined}
+          aria-describedby={missing ? errorId : undefined}
+          onChange={(event) => {
+            setReason(event.target.value)
+            if (missing && event.target.value.trim().length >= MIN_REASON) setMissing(false)
+          }}
         />
+        {missing ? (
+          <p id={errorId} className="e-field-error" role="alert">
+            {text.dialog.reasonMissing}
+          </p>
+        ) : null}
       </AlertDialog>
     </section>
   )

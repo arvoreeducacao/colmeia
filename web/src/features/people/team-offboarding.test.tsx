@@ -36,9 +36,11 @@ describe('offboarding from my team', () => {
     const first = settled[0]
     if (!first) throw new Error('the example team has nobody')
     const html = render([first.id])
-    expect(html.match(/mt-card-pick/g)?.length).toBe(settled.length)
+    expect(html.match(/role="checkbox"/g)?.length).toBe(settled.length)
     expect(html).toContain(`Escolher ${first.name}`)
-    expect(html).toContain('mt-card is-picked')
+    expect(html).toContain('aria-checked="true"')
+    expect(html).toContain('mt-card is-pickable is-picked')
+    expect(html).not.toContain('href="/me/team/')
   })
 
   it('says how many were asked and who was left out', () => {

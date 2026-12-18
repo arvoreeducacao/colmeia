@@ -626,28 +626,44 @@
   position: relative;
 }
 
+.mt-card.is-pickable {
+  width: 100%;
+  padding: 0;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.mt-card.is-pickable:hover {
+  border-color: var(--line-hover);
+}
+
+.mt-card.is-pickable:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
 .mt-card.is-picked {
   background: var(--sel);
 }
 
-.mt-card-pick {
-  position: absolute;
-  top: 12px;
-  right: 12px;
+.mt-card.is-locked {
+  color: var(--muted);
+}
+
+.mt-card .mt-card-pick {
+  margin-left: auto;
+  align-self: flex-start;
+  pointer-events: none;
 }
 
 .mt-offboard-bar {
-  position: sticky;
-  bottom: 16px;
   display: flex;
   align-items: center;
   gap: 8px;
-  margin-top: 16px;
-  padding: 8px 8px 8px 16px;
-  border: 1px solid var(--line);
-  border-radius: var(--r-card);
+  padding: 10px 24px;
+  border-top: 1px solid var(--line);
   background: var(--card);
-  box-shadow: var(--sh-pop);
 }
 
 .mt-offboard-count {

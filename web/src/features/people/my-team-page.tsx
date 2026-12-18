@@ -1,4 +1,4 @@
-import { CaretRight, Users } from '@phosphor-icons/react'
+import { CaretRight, Check, Users } from '@phosphor-icons/react'
 import { useCallback, useMemo, useState } from 'react'
 import { Link } from 'react-router'
 import type { MyTeam, TeamMember, TeamSection } from '../../../../src/profile/team.js'
@@ -8,7 +8,6 @@ import { useSession } from '../../session/session-context.js'
 import { PageHeader } from '../../shell/page-header.js'
 import { Avatar } from '../../ui/avatar.js'
 import { Button, ButtonLink } from '../../ui/button.js'
-import { Checkbox } from '../../ui/checkbox.js'
 import { EmptyState } from '../../ui/empty-state.js'
 import { HelpTip } from '../../ui/help-tip.js'
 import { ResourceView } from '../../ui/resource-view.js'
@@ -92,35 +91,77 @@ function MemberCard({
   const lines = memberActionLines(member, actions)
   const pickable = picking !== undefined && member.group !== 'arriving'
   const picked = pickable && picking.chosen.includes(member.id)
-  return (
-    <div className={picked ? 'mt-card is-picked' : 'mt-card'}>
-      {pickable ? (
-        <Checkbox
-          className="mt-card-pick"
-          checked={picked}
-          aria-label={interpolate(text.offboard.select, { name: member.name })}
-          onChange={() => picking.toggle(member.id)}
-        />
-      ) : null}
-      <Link className="mt-card-main" to={`/people/${member.id}`}>
-        <Avatar name={member.name} personId={member.id} />
-        <span className="mt-card-text">
-          <b className="mt-card-name">{member.name}</b>
-          {member.positionTitle ? <small>{member.positionTitle}</small> : null}
-          {memberDetails(member, today).map((detail) => (
-            <small key={detail} className="mt-card-meta">
-              {detail}
-            </small>
-          ))}
+  const body = (
+    <>
+      <Avatar name={member.name} personId={member.id} />
+      <span className="mt-card-text">
+        <b className="mt-card-name">{member.name}</b>
+        {member.positionTitle ? <small>{member.positionTitle}</small> : null}
+        {memberDetails(member, today).map((detail) => (
+          <small key={detail} className="mt-card-meta">
+            {detail}
+          </small>
+        ))}
+      </span>
+    </>
+  )
+  const lineContent = (line: ActionLine) => (
+    <>
+      <StatusDot status={line.status} />
+      <span className="mt-action-text">{line.text}</span>
+    </>
+  )
+  if (picking) {
+    const content = (
+      <>
+        <span className="mt-card-main">
+          {body}
+          {pickable ? (
+            <span
+              className={picked ? 'e-check is-on mt-card-pick' : 'e-check mt-card-pick'}
+              aria-hidden="true"
+            >
+              <span className="e-check-box">{picked ? <Check weight="bold" /> : null}</span>
+            </span>
+          ) : null}
         </span>
+        {lines.length > 0 ? (
+          <span className="mt-actions">
+            {lines.map((line) => (
+              <span key={line.key} className="mt-action">
+                {lineContent(line)}
+              </span>
+            ))}
+          </span>
+        ) : null}
+      </>
+    )
+    if (!pickable) return <div className="mt-card is-locked">{content}</div>
+    return (
+      // biome-ignore lint/a11y/useSemanticElements: web/AGENTS.md forbids the native checkbox; the whole card follows the WAI-ARIA checkbox pattern
+      <button
+        type="button"
+        role="checkbox"
+        aria-checked={picked}
+        aria-label={interpolate(text.offboard.select, { name: member.name })}
+        className={picked ? 'mt-card is-pickable is-picked' : 'mt-card is-pickable'}
+        onClick={() => picking.toggle(member.id)}
+      >
+        {content}
+      </button>
+    )
+  }
+  return (
+    <div className="mt-card">
+      <Link className="mt-card-main" to={`/people/${member.id}`}>
+        {body}
       </Link>
       {lines.length > 0 ? (
         <ul className="mt-actions" aria-label={text.actions.label}>
           {lines.map((line) => (
             <li key={line.key}>
               <Link className="mt-action" to={line.to}>
-                <StatusDot status={line.status} />
-                <span className="mt-action-text">{line.text}</span>
+                {lineContent(line)}
                 <CaretRight className="mt-action-caret" weight="bold" aria-hidden="true" />
               </Link>
             </li>
@@ -262,18 +303,18 @@ export function MyTeamPage() {
             />
           )}
         </ResourceView>
-        {chosen ? (
-          <OffboardingBar
-            chosen={chosen}
-            names={names}
-            onCancel={() => setChosen(null)}
-            onDone={(result) => {
-              setChosen(null)
-              setOutcome(result)
-            }}
-          />
-        ) : null}
       </div>
+      {chosen ? (
+        <OffboardingBar
+          chosen={chosen}
+          names={names}
+          onCancel={() => setChosen(null)}
+          onDone={(result) => {
+            setChosen(null)
+            setOutcome(result)
+          }}
+        />
+      ) : null}
     </>
   )
 }

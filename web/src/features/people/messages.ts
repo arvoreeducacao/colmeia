@@ -75,6 +75,7 @@ export const messages = {
       start: 'Pedir desligamento',
       barLabel: 'Pedido de desligamento',
       pick: 'Escolha quem sai',
+      pickFirst: 'Escolha ao menos uma pessoa nos cards',
       chosen: {
         zero: 'Ninguém escolhido',
         one: '{count} pessoa escolhida',
