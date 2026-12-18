@@ -23,10 +23,17 @@ import {
   type Template,
   testTemplate,
 } from './api.js'
-import { addStep, changeStep, definitionProblems, removeStep, sameDefinition } from './definition.js'
+import {
+  addStep,
+  changeStep,
+  definitionProblems,
+  removeStep,
+  sameDefinition,
+  stepSummary,
+} from './definition.js'
 import { messages } from './messages.js'
 import { TemplateEditorLoading } from './settings-loading.js'
-import { type Action, StepsTable } from './step-editor.js'
+import { type Action, StepList } from './step-editor.js'
 
 const text = messages.editor
 const rules = messages.rules
@@ -50,7 +57,7 @@ function Rules({
   const id = useId()
   return (
     <fieldset className="tp-rules">
-      <legend className="e-visually-hidden">{rules.label}</legend>
+      <legend className="tp-rules-title">{rules.label}</legend>
       <Select
         size="sm"
         label={rules.startsWith}
@@ -276,11 +283,21 @@ export function TemplateEditorView({
   const published = publishedOf(template)
   const dirty = !sameDefinition(definition, saved)
   const invalid = definitionProblems(definition)
+  const summary = stepSummary(definition.steps)
   const edit = (next: FlowDefinition) => {
     setDefinition(next)
     setStatus(null)
   }
   const run = async (kind: 'save' | 'publish' | 'test') => {
+    if (busy) return
+    if (kind === 'test' && dirty) {
+      setStatus({ kind: 'error', text: text.testNeedsSave })
+      return
+    }
+    if (kind === 'save' && invalid.length > 0) {
+      setStatus({ kind: 'error', text: text.saveNeedsSteps })
+      return
+    }
     setBusy(kind)
     setStatus(null)
     try {
@@ -308,12 +325,14 @@ export function TemplateEditorView({
           <p className="tp-kind">{messages.kinds[template.kind]}</p>
           <h2 id="tp-title">{template.name}</h2>
         </div>
-        <span className="e-chip">
+        <span className="e-chip tp-state">
+          <span className={draft || dirty ? 'tp-dot is-draft' : 'tp-dot'} aria-hidden="true" />
           {draft
             ? interpolate(text.draft, { version: draft.version })
             : interpolate(text.published, { version: published?.version ?? current.version })}
         </span>
         {dirty ? <span className="tp-unsaved">{text.unsaved}</span> : null}
+        {!dirty && !draft ? <span className="tp-idle">{text.upToDate}</span> : null}
         <span className="tp-sp" />
         <Button
           size="sm"
@@ -324,7 +343,7 @@ export function TemplateEditorView({
           <Books aria-hidden="true" />
           {plural(definition.documents.length, text.documents)}
         </Button>
-        <Button size="sm" disabled={busy !== null || dirty} onClick={() => void run('test')}>
+        <Button size="sm" aria-busy={busy === 'test' || undefined} onClick={() => void run('test')}>
           <Play aria-hidden="true" />
           {busy === 'test' ? text.testing : interpolate(text.test, { count: testLimit })}
         </Button>
@@ -332,21 +351,21 @@ export function TemplateEditorView({
           <Button
             size="sm"
             variant="primary"
-            disabled={busy !== null || invalid.length > 0}
+            aria-busy={busy === 'save' || undefined}
             onClick={() => void run('save')}
           >
             {busy === 'save' ? text.saving : text.save}
           </Button>
-        ) : (
+        ) : draft ? (
           <Button
             size="sm"
             variant="primary"
-            disabled={busy !== null || !draft}
+            aria-busy={busy === 'publish' || undefined}
             onClick={() => void run('publish')}
           >
-            {busy === 'publish' ? text.publishing : text.publish}
+            {busy === 'publish' ? text.publishing : interpolate(text.publish, { version: draft.version })}
           </Button>
-        )}
+        ) : null}
       </div>
       {status ? (
         <p
@@ -373,8 +392,18 @@ export function TemplateEditorView({
         }}
       />
       {tests ? <TestResults tests={tests} onClose={() => setTests(null)} /> : null}
-      <StepsTable
+      {summary.total > 0 ? (
+        <p className="tp-summary">
+          {[
+            plural(summary.total, messages.steps.summary.total),
+            plural(summary.agent, messages.steps.summary.agent),
+            plural(summary.approval, messages.steps.summary.approval),
+          ].join(' · ')}
+        </p>
+      ) : null}
+      <StepList
         steps={definition.steps}
+        anchor={definition.anchor}
         actions={actions}
         open={open}
         onOpen={setOpen}
