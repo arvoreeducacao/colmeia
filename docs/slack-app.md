@@ -73,7 +73,6 @@ Every Monday the climate reading reads the last 7 days of the public channels in
 - Messages stay in memory. Names and e-mails are replaced before the model call, themes pass the same guard as the meeting climate, and only the sentiment, themes and author count of groups with 5 authors or more are stored in `slack_climate`. No message, channel or per-person value is stored.
 - Each week is read once. Slack rate limits are retried with backoff, and each conversation is capped at 400 messages of the window.
 
-
 ## Direct message conduct reading
 
 Colmeia reads the direct messages (one-to-one and group) of each closed local day (`TIME_ZONE`, default `America/Sao_Paulo`) and looks for harassment, threats, discrimination and humiliation. It runs only when the personal connection, the AI gateway and the compliance vault are all configured; without the vault it does nothing.
