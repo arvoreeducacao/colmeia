@@ -233,12 +233,14 @@ export function Reopened({
   busy = false,
   fresh = true,
   messageAt = null,
+  aiWrites = false,
 }: {
   at: Date
   onUndo?: () => void
   busy?: boolean
   fresh?: boolean
   messageAt?: Date | null
+  aiWrites?: boolean
 }) {
   return (
     <p className={fresh ? 'rc-reopened e-fresh' : 'rc-reopened'} role="status">
@@ -251,8 +253,8 @@ export function Reopened({
         </Button>
       ) : null}
       {busy ? (
-        <span className="rc-reopened-busy">
-          <AiMark state="working" />
+        <span className={aiWrites ? 'rc-reopened-busy is-ai' : 'rc-reopened-busy'}>
+          {aiWrites ? <AiMark state="working" /> : null}
           {text.closure.reopening}
         </span>
       ) : null}
@@ -314,7 +316,14 @@ export function ClosureNotice({
     setPhase('idle')
   }
   if (at && (phase === 'waiting' || phase === 'busy')) {
-    return <Reopened at={at} onUndo={phase === 'waiting' ? undo : undefined} busy={phase === 'busy'} />
+    return (
+      <Reopened
+        at={at}
+        onUndo={phase === 'waiting' ? undo : undefined}
+        busy={phase === 'busy'}
+        aiWrites={closure.aiWritesOnReopen}
+      />
+    )
   }
   return (
     <section

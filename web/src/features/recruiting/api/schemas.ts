@@ -457,6 +457,7 @@ export const applicationSchema = z.object({
       feedback: z.enum(['pending', 'sent']).nullable(),
       feedbackAt: z.iso.datetime().nullable(),
       undoId: z.uuid().nullable(),
+      aiWritesOnReopen: z.boolean().default(false),
     })
     .nullable()
     .default(null),

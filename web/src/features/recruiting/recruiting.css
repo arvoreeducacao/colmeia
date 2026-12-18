@@ -3285,6 +3285,9 @@
   align-items: center;
   gap: 6px;
   font-size: 12px;
+}
+
+.rc-reopened-busy.is-ai {
   color: var(--ai);
 }
 
