@@ -38,12 +38,7 @@ import { themedPages } from '../theme/page.js'
 import type { TimeModule } from '../time/index.js'
 import { mountWeb } from './web.js'
 
-const themedPaths = [
-  '/public/listening/*',
-  '/public/phishing/*',
-  '/public/recruiting/opt-out/*',
-  '/oauth/authorize',
-]
+const themedPaths = ['/public/listening/*', '/public/phishing/*', '/public/recruiting/opt-out/*']
 
 const leadingStatuses = new Set<Person['status']>(['onboarding', 'active', 'on_leave'])
 
