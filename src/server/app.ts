@@ -30,6 +30,7 @@ import type { PulseModule } from '../pulse/index.js'
 import type { RecruitingModule } from '../recruiting/index.js'
 import type { ReviewsModule } from '../reviews/index.js'
 import type { TimeModule } from '../time/index.js'
+import { mountWeb } from './web.js'
 
 export type CareersDeps = {
   page?: Hono | null
@@ -179,21 +180,6 @@ export function createApp(deps?: AppDeps): Hono {
       return c.html(candidatePage)
     })
   }
-  const webRoot = join(process.cwd(), 'dist/web')
-  if (existsSync(webRoot)) {
-    app.use('/assets/*', serveStatic({ root: 'dist/web' }))
-    const index = readFileSync(join(webRoot, 'index.html'), 'utf8')
-    app.get('*', (c) => {
-      const path = c.req.path
-      if (
-        ['/api', '/auth', '/mcp', '/oauth', '/.well-known', '/public', '/hooks'].some(
-          (prefix) => path === prefix || path.startsWith(`${prefix}/`),
-        )
-      ) {
-        return c.json({ error: 'not_found' }, 404)
-      }
-      return c.html(index)
-    })
-  }
+  mountWeb(app, join(process.cwd(), 'dist/web'))
   return app
 }
