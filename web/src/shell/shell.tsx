@@ -8,7 +8,7 @@ import { useSession } from '../session/session-context.js'
 import { Button } from '../ui/button.js'
 import { BrandMark } from './brand-mark.js'
 import { messages } from './messages.js'
-import { activeNavItem, buildNav, defaultMode, modeHome, type NavMode } from './nav.js'
+import { activeNavItem, availableModes, buildNav, defaultMode, modeHome, type NavMode } from './nav.js'
 import { NavProvider } from './nav-context.js'
 import { Sidebar } from './sidebar.js'
 
@@ -23,6 +23,7 @@ export function Shell({ features }: { features: readonly Feature[] }) {
   const [chosenMode, setChosenMode] = useState<NavMode>(active?.mode ?? defaultMode(session))
   const [menuOpen, setMenuOpen] = useState(false)
   const mode = active?.mode ?? chosenMode
+  const landing = availableModes(session).some((candidate) => modeHome(nav, candidate) === pathname)
 
   useEffect(() => {
     if (active) setChosenMode(active.mode)
@@ -91,6 +92,7 @@ export function Shell({ features }: { features: readonly Feature[] }) {
         />
         <main id="content" className="main" tabIndex={-1}>
           <NewVersionNotice />
+          {landing ? <HomeNotices features={features} /> : null}
           <Outlet key={pathname} />
         </main>
       </div>
@@ -111,4 +113,8 @@ export function NewVersionBar() {
 
 function NewVersionNotice() {
   return useStaleBuild() ? <NewVersionBar /> : null
+}
+
+export function HomeNotices({ features }: { features: readonly Feature[] }) {
+  return features.map(({ id, homeNotice: Notice }) => (Notice ? <Notice key={id} /> : null))
 }

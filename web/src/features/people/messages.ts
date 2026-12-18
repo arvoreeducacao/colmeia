@@ -57,6 +57,20 @@ export const messages = {
     under: 'Com {name}',
     tenure: '{tenure} de casa',
     leads: { zero: '', one: 'lidera {count} pessoa', other: 'lidera {count} pessoas' },
+    actions: {
+      label: 'O que espera por você',
+      timeOff: {
+        zero: '',
+        one: 'Pedido de férias ou folga para aprovar',
+        other: '{count} pedidos de férias ou folga para aprovar',
+      },
+      review: 'Avaliação para assinar',
+      probation: {
+        overdue: 'Decisão da experiência atrasada, era até {date}',
+        waiting: 'Decisão da experiência até {date}',
+        running: 'Em experiência, próxima decisão em {date}',
+      },
+    },
     empty: {
       title: 'Ninguém responde a você',
       text: 'Quando alguém tiver você como liderança no organograma, o time aparece aqui.',

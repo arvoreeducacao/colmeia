@@ -7,7 +7,7 @@ import {
   type ReviewContent,
   reviewModelSchema,
 } from '../../../../src/reviews/performance/model.js'
-import { fetchJsonOr } from '../../api/fetch-json.js'
+import { ApiError, fetchJson, fetchJsonOr } from '../../api/fetch-json.js'
 import { type ViewScope, withScope } from '../../app/team-scope.js'
 import type { Session } from '../../session/session.js'
 
@@ -215,7 +215,7 @@ export const calibrationSuggestionSchema = z.discriminatedUnion('kind', [
 export type CalibrationSuggestion = z.infer<typeof calibrationSuggestionSchema>
 
 export const performancePath = '/api/reviews/performance'
-const cyclePath = (id: string) => `${performancePath}/cycles/${encodeURIComponent(id)}`
+export const cyclePath = (id: string) => `${performancePath}/cycles/${encodeURIComponent(id)}`
 const reviewPath = (id: string) => `${performancePath}/${encodeURIComponent(id)}`
 
 const dev = import.meta.env.DEV
@@ -257,6 +257,32 @@ export const loadCycle =
       signal,
       fallback: dev ? async () => (await examples()).exampleCycle(id, session) : undefined,
     })
+
+export type ReviewToSign = { cycleId: string; row: ReviewRow }
+
+async function fetchReviewsToSign(signal: AbortSignal): Promise<ReviewToSign[]> {
+  const cycles = await fetchJson(withScope(`${performancePath}/cycles`, 'team'), z.array(cycleSchema), {
+    signal,
+  })
+  const details = await Promise.all(
+    cycles
+      .filter((cycle) => cycle.status === 'open')
+      .map((cycle) => fetchJson(withScope(cyclePath(cycle.id), 'team'), cycleDetailSchema, { signal })),
+  )
+  return details.flatMap((detail) =>
+    detail.reviews.filter((row) => row.status === 'to_sign').map((row) => ({ cycleId: detail.id, row })),
+  )
+}
+
+export async function loadReviewsToSign(signal: AbortSignal): Promise<ReviewToSign[]> {
+  try {
+    return await fetchReviewsToSign(signal)
+  } catch (error) {
+    const refused = error instanceof ApiError && (error.status === 401 || error.status === 403)
+    if (!dev || refused || signal.aborted) throw error
+    return (await examples()).exampleReviewsToSign()
+  }
+}
 
 export const loadReview = (id: string, session: Session) => (signal: AbortSignal) =>
   fetchJsonOr(reviewPath(id), reviewSchema, {

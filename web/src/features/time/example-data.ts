@@ -1,3 +1,4 @@
+import { examplePeopleIds } from '../../../../src/org/fixtures.js'
 import type { Board, Clock, MonthMirror, MyTimeOff, PendingCard } from './api.js'
 
 export const clockExample: Clock = {
@@ -107,8 +108,8 @@ export function boardDates(from: string, count: number, holidays: readonly strin
 
 export const shortCard: PendingCard = {
   id: 'request-2',
-  personId: 'person-3',
-  name: 'Iara Botelho',
+  personId: examplePeopleIds.caetano as string,
+  name: 'Caetano Ribas',
   kind: 'vacation',
   startDate: '2026-12-28',
   endDate: '2027-01-03',
@@ -129,8 +130,8 @@ export const shortCard: PendingCard = {
 
 export const fittingCard: PendingCard = {
   id: 'request-1',
-  personId: 'person-2',
-  name: 'Caio Ventura',
+  personId: examplePeopleIds.joana as string,
+  name: 'Joana Prates',
   kind: 'vacation',
   startDate: '2026-12-21',
   endDate: '2026-12-30',
@@ -152,8 +153,8 @@ export const boardExample: Board = {
   people: [
     { id: 'person-1', name: 'Lia Fontes', teamId: 'team-1', items: [] },
     {
-      id: 'person-2',
-      name: 'Caio Ventura',
+      id: examplePeopleIds.joana as string,
+      name: 'Joana Prates',
       teamId: 'team-1',
       items: [
         {
@@ -168,8 +169,8 @@ export const boardExample: Board = {
       ],
     },
     {
-      id: 'person-3',
-      name: 'Iara Botelho',
+      id: examplePeopleIds.caetano as string,
+      name: 'Caetano Ribas',
       teamId: 'team-1',
       items: [
         {

@@ -4,12 +4,14 @@ import type { Feature } from '../../app/feature.js'
 import { TeamRedirect, TeamScope } from '../../app/team-scope.js'
 import { leadsSomeone, type Session } from '../../session/session.js'
 import { useSession } from '../../session/session-context.js'
-import { teamCyclesPath } from './performance-api.js'
+import { loadReviewsToSign, teamCyclesPath } from './performance-api.js'
 import { CyclePage } from './performance-cycle-page.js'
 import { CycleFormPage, CyclesPage } from './performance-cycles-page.js'
 import { MyReviewsPage } from './performance-mine-page.js'
 import { loadProbationList } from './probation-api.js'
 import { ProbationPage } from './probation-page.js'
+import { SelfReviewNotice } from './self-review-notice.js'
+import { useSelfReviewBadge } from './self-review-pending.js'
 import './performance.css'
 import './reviews.css'
 
@@ -23,8 +25,15 @@ function useWaitingDecisionBadge(): number | undefined {
   return resource.data.filter((period) => period.waitingDecision).length
 }
 
+function useReviewsToSignBadge(): number | undefined {
+  const resource = useResource(loadReviewsToSign)
+  if (resource.status !== 'ready') return undefined
+  return resource.data.length
+}
+
 export const feature: Feature = {
   id: 'reviews',
+  homeNotice: SelfReviewNotice,
   routes: [
     { path: 'probation', element: <ProbationPage /> },
     {
@@ -66,7 +75,7 @@ export const feature: Feature = {
   nav: [
     { slot: 'probation', to: '/probation', visible: canFollowReviews, useBadge: useWaitingDecisionBadge },
     { slot: 'performance', to: '/reviews/cycles', visible: canFollowReviews },
-    { slot: 'team_reviews', to: teamCyclesPath, visible: leadsSomeone },
-    { slot: 'my_reviews', to: '/me/reviews' },
+    { slot: 'team_reviews', to: teamCyclesPath, visible: leadsSomeone, useBadge: useReviewsToSignBadge },
+    { slot: 'my_reviews', to: '/me/reviews', useBadge: useSelfReviewBadge },
   ],
 }
