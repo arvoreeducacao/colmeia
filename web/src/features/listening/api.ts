@@ -48,6 +48,8 @@ const messageSchema = z.object({
   person: personBriefSchema.nullable(),
   text: z.string(),
   at: z.string(),
+  sealed: z.string().nullable().optional(),
+  envelope: z.string().nullable().optional(),
 })
 export type ReportMessage = z.infer<typeof messageSchema>
 
@@ -59,11 +61,25 @@ const openingSchema = z.object({
 })
 export type ReportOpening = z.infer<typeof openingSchema>
 
+const sealedFieldSchema = z.object({ ciphertext: z.string(), envelope: z.string().nullable() })
+
+const holdersSchema = z.object({
+  keyId: z.string().nullable(),
+  recipients: z.array(z.object({ keyId: z.string(), personId: z.string(), publicKey: z.string() })),
+  recovery: z.object({ id: z.string(), publicKey: z.string() }).nullable(),
+  reporter: z.object({ id: z.string(), publicKey: z.string() }).nullable(),
+})
+export type ReportHolders = z.infer<typeof holdersSchema>
+
 export const reportDetailSchema = reportSummarySchema
   .omit({ messages: true, lastMessageAt: true, lastMessageFrom: true })
   .extend({
     reporter: personBriefSchema.nullable(),
     content: z.string(),
+    sealed: z
+      .object({ content: sealedFieldSchema.nullable(), reporter: sealedFieldSchema.nullable() })
+      .optional(),
+    holders: holdersSchema.optional(),
     messages: z.array(messageSchema),
     openings: z.array(openingSchema),
   })
@@ -116,8 +132,12 @@ const recipientChangeSchema = z.object({
 })
 export type RecipientChange = z.infer<typeof recipientChangeSchema>
 
+const recipientSchema = personBriefSchema
+  .extend({ key: z.object({ fingerprint: z.string() }).nullable().optional() })
+  .nullable()
+
 export const recipientsSchema = z.object({
-  recipients: z.array(personBriefSchema.nullable()),
+  recipients: z.array(recipientSchema),
   changes: z.array(recipientChangeSchema),
   canManage: z.boolean(),
 })
