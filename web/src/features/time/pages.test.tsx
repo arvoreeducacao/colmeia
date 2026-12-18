@@ -104,13 +104,12 @@ describe('time pages', () => {
     expect(html).toContain('até 5/mar')
   })
 
-  it('puts my balance and my requests in one card and says when the balance misses the old vacations', () => {
+  it('puts my balance and my requests in one card', () => {
     const html = renderToStaticMarkup(<MyRequests mine={mineExample} onChanged={() => {}} />)
     expect(html).toContain('<div class="e-card tm-you">')
     expect(html).toContain('<h2 id="tm-balance">Seu saldo</h2>')
     expect(html).toContain('aria-label="Como o saldo é contado"')
     expect(html).toContain('para tirar até 5/mar')
-    expect(html).toContain('Conta só as férias pedidas na Colmeia.')
     expect(html).toContain('em aquisição até 5/mar')
     expect(html).not.toContain('o ideal era')
     const late = {
@@ -122,9 +121,7 @@ describe('time pages', () => {
     expect(renderToStaticMarkup(<MyRequests mine={late} onChanged={() => {}} />)).toContain(
       'para tirar até 5/mar · o ideal era tirar até 5/jan',
     )
-    expect(
-      renderToStaticMarkup(<MyRequests mine={{ ...mineExample, imported: true }} onChanged={() => {}} />),
-    ).not.toContain('Conta só as férias pedidas na Colmeia.')
+    expect(html).not.toContain('Conta só as férias')
     expect(
       renderToStaticMarkup(<MyRequests mine={{ ...mineExample, requests: [] }} onChanged={() => {}} />),
     ).toContain('Nenhum pedido ainda.')

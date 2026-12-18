@@ -247,26 +247,6 @@
   gap: 8px 20px;
 }
 
-.tf-source {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  margin: 0;
-  padding: 9px 12px;
-  border-radius: var(--r-control);
-  background: var(--canvas);
-  font-size: 12.5px;
-  line-height: 1.45;
-  color: var(--ink-2);
-}
-
-.tf-source svg {
-  flex: none;
-  margin-top: 1px;
-  font-size: 15px;
-  color: var(--muted);
-}
-
 .tf-cal {
   max-height: max(320px, calc(100dvh - 330px));
   overflow: auto;
@@ -836,11 +816,6 @@
   letter-spacing: -0.01em;
 }
 
-.tm-source {
-  font-size: 12px;
-  color: var(--muted);
-}
-
 .tm-list {
   margin: 0;
   padding: 0;
@@ -1121,7 +1096,6 @@
 
 .ck-me {
 }
-
 
 .ck-eyebrow {
   font-size: var(--cera-text-13);

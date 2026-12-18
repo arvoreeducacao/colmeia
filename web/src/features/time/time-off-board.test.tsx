@@ -69,10 +69,8 @@ describe('time off board', () => {
     expect(html).not.toContain('tf-legend')
   })
 
-  it('tells when the vacations of the old tool are not in Colmeia yet', () => {
-    const note = 'As férias da planilha antiga ainda não chegaram à Colmeia.'
-    expect(render({ ...boardExample, imported: false })).toContain(note)
-    expect(render({ ...boardExample, imported: true })).not.toContain(note)
+  it('says nothing about where the vacations came from', () => {
+    expect(render({ ...boardExample, imported: false })).not.toContain('planilha')
   })
 
   it('shows in the legend only the looks on screen, plus weekends and holidays', () => {

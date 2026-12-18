@@ -52,7 +52,6 @@ function MyBalance({ mine }: { mine: MyTimeOff }) {
           ))}
         </ul>
       )}
-      {mine.imported ? null : <p className="tm-source">{t.notImported}</p>}
     </section>
   )
 }
