@@ -8,6 +8,7 @@ import { PageHeader } from '../../shell/page-header.js'
 import { AiMark, RollNumber } from '../../ui/ai.js'
 import { ButtonLink } from '../../ui/button.js'
 import { Card } from '../../ui/card.js'
+import { ErrorState } from '../../ui/empty-state.js'
 import { FilterTabs } from '../../ui/filter-tabs.js'
 import { Skeleton } from '../../ui/skeleton.js'
 import { useRecruiting } from '../recruiting/recruiting-context.js'
@@ -28,6 +29,10 @@ import { caringLine, caringPaths, workPath, workText, workTime } from './work-vi
 type Filter = 'all' | DecisionArea
 
 export function useDecisions(): Resource<DecisionsResult> {
+  return useDecisionsLoad().resource
+}
+
+function useDecisionsLoad(): { resource: Resource<DecisionsResult>; retry: () => void } {
   const session = useSession()
   const { client } = useRecruiting()
   const [round, setRound] = useState(0)
@@ -49,7 +54,8 @@ export function useDecisions(): Resource<DecisionsResult> {
     },
     [session, client, round],
   )
-  return useResource(load)
+  const retry = useCallback(() => setRound((current) => current + 1), [])
+  return { resource: useResource(load), retry }
 }
 
 export const leaveMs = 300
@@ -244,7 +250,7 @@ function failedLine(failed: readonly DecisionArea[]): string | null {
   return interpolate(t.failed, { areas })
 }
 
-export function DecideBox({ result }: { result: DecisionsResult }) {
+export function DecideBox({ result, onRetry }: { result: DecisionsResult; onRetry?: () => void }) {
   const [filter, setFilter] = useState<Filter>('all')
   const counts = useMemo(() => countByArea(result.decisions), [result.decisions])
   const total = result.decisions.length
@@ -277,10 +283,13 @@ export function DecideBox({ result }: { result: DecisionsResult }) {
       </div>
       <CaringBanner caring={result.caring} />
       {failed ? (
-        <p className="dc-failed" role="status">
-          <WarningCircle aria-hidden="true" />
-          {failed}
-        </p>
+        <ErrorState
+          compact
+          title={failed}
+          text={t.failedRest}
+          retry={t.retry}
+          onRetry={onRetry ?? (() => window.location.reload())}
+        />
       ) : null}
       {total === 0 ? (
         <Card className="dc-empty">
@@ -308,19 +317,16 @@ export function DecideBox({ result }: { result: DecisionsResult }) {
 }
 
 export function DecidePage() {
-  const resource = useDecisions()
+  const { resource, retry } = useDecisionsLoad()
   return (
     <>
       <PageHeader title={t.title} />
       <div className="e-body">
         {resource.status === 'loading' ? <Skeleton shape="list" label={t.loading} /> : null}
         {resource.status === 'error' ? (
-          <p className="dc-failed" role="alert">
-            <WarningCircle aria-hidden="true" />
-            {t.failedAll}
-          </p>
+          <ErrorState title={t.failedAll} text={t.failedAllText} retry={t.retry} onRetry={retry} />
         ) : null}
-        {resource.status === 'ready' ? <DecideBox result={resource.data} /> : null}
+        {resource.status === 'ready' ? <DecideBox result={resource.data} onRetry={retry} /> : null}
       </div>
     </>
   )

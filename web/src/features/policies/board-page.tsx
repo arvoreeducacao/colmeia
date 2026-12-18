@@ -412,7 +412,6 @@ export function BoardView({ board }: { board: Board }) {
       {board.policies.length === 0 ? (
         <EmptyState
           icon={Scroll}
-          look="card"
           title={t.board.empty.title}
           text={t.board.empty.text}
           action={

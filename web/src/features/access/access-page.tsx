@@ -14,7 +14,7 @@ import { interpolate, plural } from '../../i18n/format.js'
 import { PageHeader } from '../../shell/page-header.js'
 import { Avatar } from '../../ui/avatar.js'
 import { Button } from '../../ui/button.js'
-import { byNumber, byText, DataTable, dataColumns } from '../../ui/data-table.js'
+import { byNumber, byText, DataTable, dataColumns, TableEmpty } from '../../ui/data-table.js'
 import { Dialog } from '../../ui/dialog.js'
 import { FilterBar } from '../../ui/filter-bar.js'
 import { FilterTabs } from '../../ui/filter-tabs.js'
@@ -556,11 +556,14 @@ export function PeopleSection({
       <p className="e-visually-hidden" role="status">
         {filtering ? plural(rows.length, t.results) : ''}
       </p>
-      {rows.length === 0 ? (
-        <p className="ac-empty">{filtering ? t.noMatch : messages.lanes.empty[lane]}</p>
-      ) : (
-        <DataTable className="ac-table" columns={columns} rows={rows} rowId={(row) => row.id} pageSize={25} />
-      )}
+      <DataTable
+        className="ac-table"
+        columns={columns}
+        rows={rows}
+        rowId={(row) => row.id}
+        pageSize={25}
+        empty={<TableEmpty title={filtering ? t.noMatch : messages.lanes.empty[lane]} />}
+      />
     </section>
   )
 }

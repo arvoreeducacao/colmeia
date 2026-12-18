@@ -92,7 +92,7 @@ function StepRow({
   const handoff = handoffDraft(step)
   const Icon = toneIcons[tone]
   const severance = step.definition.action === 'prepare_severance' && severanceShown(step, details)
-  const note = severance ? null : (stepNote(step) ?? step.definition.detail)
+  const note = severance ? null : (stepNote(step, text.outsidePlan) ?? step.definition.detail)
   const look = tone === 'agent' ? 'working' : tone
   return (
     <li className={`adm-step adm-${look}`}>

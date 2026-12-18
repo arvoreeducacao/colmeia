@@ -73,8 +73,11 @@ export function progress(steps: readonly Pick<StepView, 'status'>[]): {
   }
 }
 
-export function stepNote(step: Pick<StepView, 'status' | 'note'>): string | null {
-  if (step.status === 'skipped' && step.note === OUTSIDE_IMPORT) return messages.step.outsidePlan
+export function stepNote(
+  step: Pick<StepView, 'status' | 'note'>,
+  outsidePlan: string = messages.step.outsidePlan,
+): string | null {
+  if (step.status === 'skipped' && step.note === OUTSIDE_IMPORT) return outsidePlan
   return step.note
 }
 

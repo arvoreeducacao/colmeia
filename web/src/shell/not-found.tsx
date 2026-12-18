@@ -1,5 +1,6 @@
 import { Compass } from '@phosphor-icons/react'
 import { ButtonLink } from '../ui/button.js'
+import { EmptyState } from '../ui/empty-state.js'
 import { messages } from './messages.js'
 import { PageHeader } from './page-header.js'
 
@@ -8,11 +9,11 @@ export function NotFound() {
     <>
       <PageHeader title={messages.notFound.title} />
       <div className="e-body">
-        <div className="e-empty">
-          <Compass className="e-empty-icon" aria-hidden="true" />
-          <p className="e-muted">{messages.notFound.text}</p>
-          <ButtonLink to="/">{messages.notFound.back}</ButtonLink>
-        </div>
+        <EmptyState
+          icon={Compass}
+          title={messages.notFound.text}
+          action={<ButtonLink to="/">{messages.notFound.back}</ButtonLink>}
+        />
       </div>
     </>
   )

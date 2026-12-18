@@ -929,10 +929,6 @@
   }
 }
 
-.tc-not-connected .e-empty {
-  margin: 12px auto;
-}
-
 .tf-due {
   grid-column: 1 / -1;
   flex-direction: row;

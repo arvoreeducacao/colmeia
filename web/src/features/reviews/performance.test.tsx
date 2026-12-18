@@ -21,7 +21,14 @@ import {
   selfReviewSchema,
   signReview,
 } from './performance-api.js'
-import { CycleView, defaultReview, filterReviews, sortRows, stepState } from './performance-cycle-page.js'
+import {
+  CycleView,
+  defaultReview,
+  filterReviews,
+  ReviewSlot,
+  sortRows,
+  stepState,
+} from './performance-cycle-page.js'
 import {
   CycleForm,
   CycleList,
@@ -479,5 +486,24 @@ describe('performance review screens', () => {
     )
     expect(failed).toEqual(new PerformanceRequestError(400, 'invalid_input'))
     expect(requestError(failed)).toBe('Dê um nível a cada critério antes de assinar.')
+  })
+})
+
+describe('switching people in a cycle', () => {
+  it('keeps the last person on screen, dimmed and inert, until the next one arrives', () => {
+    const switching = inRouter(
+      <ReviewSlot
+        review={diegoReview}
+        id="00000000-0000-4000-8000-000000000099"
+        today={today}
+        onChanged={() => {}}
+      />,
+    )
+    expect(switching).toMatch(/^<div class="pf-switching" inert="" aria-busy="true">/)
+    const arrived = inRouter(
+      <ReviewSlot review={diegoReview} id={diegoReview.id} today={today} onChanged={() => {}} />,
+    )
+    expect(arrived).not.toContain('pf-switching')
+    expect(arrived).toBe(panel())
   })
 })

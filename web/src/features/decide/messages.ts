@@ -24,7 +24,9 @@ export const decideMessages = {
     indicators: 'Indicadores',
     policies: 'Políticas',
   },
-  failed: 'Não deu para carregar {areas}. O resto da caixa está em dia.',
+  failed: 'Não deu para carregar {areas}',
+  failedRest: 'O resto da caixa está em dia. Tente de novo em instantes.',
+  retry: 'Tentar de novo',
   caring: {
     line: 'A IA está cuidando de {total}: {parts}.',
     total: { zero: 'nada agora', one: '1 coisa', other: '{count} coisas' },
@@ -181,7 +183,8 @@ export const decideMessages = {
       },
     },
   },
-  failedAll: 'Não deu para carregar a caixa. Recarregue a página.',
+  failedAll: 'Não deu para carregar a caixa',
+  failedAllText: 'A conexão caiu ou o servidor estava sendo atualizado.',
   empty: {
     title: 'Nada esperando você',
     text: 'Quando algo precisar da sua decisão, aparece aqui.',

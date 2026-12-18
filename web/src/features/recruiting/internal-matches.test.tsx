@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { MemoryRouter } from 'react-router'
 import { describe, expect, it } from 'vitest'
@@ -28,6 +29,14 @@ const renderMatches = (props: Partial<Parameters<typeof InternalMatchesView>[0]>
   )
 
 describe('internal matches', () => {
+  it('lays the cards in a grid that fills the content width', () => {
+    const css = readFileSync(new URL('./recruiting.css', import.meta.url), 'utf8')
+    const section = css.slice(css.indexOf('.rc-internal {'), css.indexOf('.rc-int-lead {'))
+    expect(section).not.toContain('max-width')
+    const list = css.slice(css.indexOf('.rc-int-list {'), css.indexOf('.rc-int-item {'))
+    expect(list).toContain('grid-template-columns: repeat(auto-fill')
+  })
+
   it('keeps the example data inside the contract', () => {
     expect(internalMatchesSchema.parse(data).matches).toHaveLength(2)
     expect(talentPoolSchema.shape.entries.parse(exampleTalentPool(now))).toHaveLength(4)

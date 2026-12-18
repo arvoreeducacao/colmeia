@@ -1,5 +1,5 @@
 import { CaretRight, Check, X } from '@phosphor-icons/react'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router'
 import { useResource } from '../../api/use-resource.js'
 import { useViewScope } from '../../app/team-scope.js'
@@ -266,6 +266,28 @@ function ReviewList({
   )
 }
 
+export function ReviewSlot({
+  review,
+  id,
+  today,
+  onChanged,
+}: {
+  review: Review
+  id: string
+  today: string
+  onChanged: (review: Review) => void
+}) {
+  const panel = (
+    <ReviewPanel key={`${review.id}-${review.status}`} review={review} today={today} onChanged={onChanged} />
+  )
+  if (review.id === id) return panel
+  return (
+    <div className="pf-switching" inert aria-busy="true">
+      {panel}
+    </div>
+  )
+}
+
 function SelectedReview({
   id,
   today,
@@ -277,7 +299,13 @@ function SelectedReview({
 }) {
   const session = useSession()
   const [drafting, setDrafting] = useState(false)
-  const { resource } = useReloadable(() => loadReview(id, session), drafting ? 10_000 : undefined)
+  const { resource, reload } = useReloadable(() => loadReview(id, session), drafting ? 10_000 : undefined)
+  const shownId = useRef(id)
+  useEffect(() => {
+    if (shownId.current === id) return
+    shownId.current = id
+    reload()
+  }, [id, reload])
   const [local, setLocal] = useState<Review | null>(null)
   const loadedStatus = resource.status === 'ready' ? resource.data.status : null
   useEffect(() => {
@@ -297,9 +325,9 @@ function SelectedReview({
     >
       {(review) => (
         <div className={arrived ? 'e-ai-arrive' : undefined}>
-          <ReviewPanel
-            key={`${review.id}-${review.status}`}
+          <ReviewSlot
             review={review}
+            id={id}
             today={today}
             onChanged={(next) => {
               setLocal(next)
@@ -450,7 +478,7 @@ export function CycleView({
             />
             <div className="pf-main">
               {selected ? (
-                <SelectedReview key={selected} id={selected} today={today} onChanged={updateRow} />
+                <SelectedReview id={selected} today={today} onChanged={updateRow} />
               ) : (
                 <p className="pp-note">{text.pick}</p>
               )}

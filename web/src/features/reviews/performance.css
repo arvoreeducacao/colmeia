@@ -1098,3 +1098,14 @@
 .pf-textarea::placeholder {
   color: var(--faint);
 }
+
+.pf-switching {
+  opacity: 0.55;
+  transition: opacity 0.12s ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pf-switching {
+    transition: none;
+  }
+}
