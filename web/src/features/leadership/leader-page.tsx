@@ -90,7 +90,10 @@ export function LeaderKpis({
         </div>
       )}
       <div>
-        <b>{late}</b>
+        <b>
+          {late}
+          {late > 0 ? <StatusDot status="risk" /> : null}
+        </b>
         <span>{k.late}</span>
       </div>
     </section>

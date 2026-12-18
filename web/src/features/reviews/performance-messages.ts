@@ -177,6 +177,10 @@ export const performanceMessages = {
     save: 'Salvar',
     saved: 'Salvo',
     sign: 'Assinar',
+    signConfirm: 'Assinar a avaliação de {name} assim?',
+    signConfirmText: 'Depois de assinar, o texto não muda mais e segue para a calibração do time de Gente.',
+    signAnyway: 'Assinar assim',
+    keepEditing: 'Revisar antes',
     signHint: 'Assinar pede um nível em cada critério. Depois de assinar, o texto não muda mais.',
     missingLevels: {
       one: 'Falta o nível de {count} critério.',

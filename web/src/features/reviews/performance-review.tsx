@@ -11,6 +11,7 @@ import { useAutoGrow } from '../../ui/auto-grow.js'
 import { Avatar } from '../../ui/avatar.js'
 import { Button } from '../../ui/button.js'
 import { ChoiceGroup } from '../../ui/choice-group.js'
+import { ConfirmPopover } from '../../ui/confirm-popover.js'
 import { HelpTip } from '../../ui/help-tip.js'
 import { tenure } from '../people/format.js'
 import {
@@ -273,6 +274,7 @@ export function ReviewPanel({
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [saved, setSaved] = useState(false)
+  const [asking, setAsking] = useState(false)
   const { touch, aiField } = useDraftFields(review.suggestion, content)
   const self = review.selfReview?.content ?? null
 
@@ -465,9 +467,22 @@ export function ReviewPanel({
         {review.canEdit || review.canSign ? (
           <div className="pf-actions">
             {review.canSign ? (
-              <Button variant="primary" disabled={busy || missing > 0} onClick={sign}>
-                {busy ? text.working : text.sign}
-              </Button>
+              <ConfirmPopover
+                open={asking}
+                onOpenChange={setAsking}
+                trigger={
+                  <Button variant="primary" disabled={busy || missing > 0}>
+                    {busy ? text.working : text.sign}
+                  </Button>
+                }
+                title={interpolate(text.signConfirm, { name: review.person?.name ?? '' })}
+                text={text.signConfirmText}
+                confirmLabel={busy ? text.working : text.signAnyway}
+                cancelLabel={text.keepEditing}
+                busy={busy}
+                error={error}
+                onConfirm={() => void sign().then(() => setAsking(false))}
+              />
             ) : null}
             {review.canEdit ? (
               <Button disabled={busy || !dirty} onClick={save}>
