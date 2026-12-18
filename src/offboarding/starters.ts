@@ -55,6 +55,33 @@ export const offboardingStarter: FlowDefinition = {
       ],
     }),
     step({
+      key: 'payroll_conversation',
+      name: 'Conversa de desligamento com o DP',
+      detail: 'Documentos, rescisão e devolução do equipamento',
+      day: -3,
+      action: 'schedule_exit_interview',
+      prepares: 'A conversa na agenda do DP e da pessoa, depois da conversa com a liderança',
+      meetings: [
+        {
+          key: 'payroll_conversation',
+          title: 'Conversa de desligamento com o DP',
+          day: -3,
+          time: '10:00',
+          minutes: 30,
+          with: 'payroll',
+        },
+      ],
+    }),
+    step({
+      key: 'inform',
+      name: 'Próximos passos para a pessoa',
+      detail: null,
+      day: -3,
+      action: 'inform_person',
+      prepares: 'A mensagem no Slack da pessoa com o último dia e as reuniões marcadas',
+      approval: 'people_team',
+    }),
+    step({
       key: 'revoke',
       name: 'Fim dos acessos',
       detail:
