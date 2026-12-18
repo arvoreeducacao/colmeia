@@ -23,6 +23,7 @@ const signalStatus: Record<ClimateSignalsError['code'], ContentfulStatusCode> = 
 }
 
 const decideSchema = z.object({ message: z.string().max(2000).optional() })
+const channelSchema = z.object({ channelId: z.string().max(40) })
 
 function handleError(error: unknown): { status: ContentfulStatusCode; body: { error: string } } {
   if (error instanceof PulseError) return { status: errorStatus[error.code], body: { error: error.code } }
@@ -86,6 +87,14 @@ export function createPulseApi(service: PulseService, signals?: ClimateSignals |
     )
     api.post('/signals/groups/:id/undo', async (c) =>
       c.json(await signals.undo(c.get('viewer'), id(c.req.param('id')))),
+    )
+    api.get('/signals/slack-channels', async (c) => c.json(await signals.slackChannels(c.get('viewer'))))
+    api.post('/signals/slack-channels', async (c) => {
+      const body = channelSchema.parse(await c.req.json().catch(() => ({})))
+      return c.json(await signals.addSlackChannel(c.get('viewer'), body.channelId))
+    })
+    api.delete('/signals/slack-channels/:channelId', async (c) =>
+      c.json(await signals.removeSlackChannel(c.get('viewer'), c.req.param('channelId'))),
     )
   }
   return api

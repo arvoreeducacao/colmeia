@@ -12,6 +12,7 @@ const groups: GroupReading[] = [
       { source: 'checkin', topic: 'Bem-estar', current: 3.2, previous: 3.5, answers: 8 },
       { source: 'survey', topic: 'Clima do 2º semestre', current: 3.4, previous: 3.9, answers: 9 },
       { source: 'conversations', topic: 'Conversas', current: 2.6, previous: 3.5, answers: 8 },
+      { source: 'slack', topic: 'Slack', current: 2.8, previous: 3.4, answers: 7 },
     ],
     themes: ['Prioridades confusas', 'Pouco tempo para preparar visitas'],
     summary:
@@ -55,6 +56,7 @@ const groups: GroupReading[] = [
     signals: [
       { source: 'checkin', topic: 'Bem-estar', current: 3.7, previous: 3.6, answers: 58 },
       { source: 'checkin', topic: 'Carga de trabalho', current: 3.3, previous: 3.4, answers: 58 },
+      { source: 'slack', topic: 'Slack', current: 3.6, previous: 3.5, answers: 31 },
     ],
     themes: [],
     summary: 'A empresa toda ficou estável nas últimas semanas.',
@@ -74,7 +76,7 @@ export const exampleSignals = (): ClimateSignals => ({
     { source: 'survey', connected: true },
     { source: 'checkin', connected: true },
     { source: 'conversations', connected: true },
-    { source: 'slack', connected: false },
+    { source: 'slack', connected: true },
   ],
   reading: { id: 'r-1', week: '2027-03-01', groups },
 })

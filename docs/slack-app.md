@@ -29,7 +29,16 @@ Create an app from this manifest, install it in the workspace, then set `SLACK_A
   },
   "oauth_config": {
     "scopes": {
-      "bot": ["app_mentions:read", "chat:write", "im:history", "users:read", "users:read.email"],
+      "bot": [
+        "app_mentions:read",
+        "channels:history",
+        "channels:join",
+        "channels:read",
+        "chat:write",
+        "im:history",
+        "users:read",
+        "users:read.email"
+      ],
       "user": ["im:history", "im:read", "mpim:history", "mpim:read"]
     },
     "redirect_urls": ["https://<your Colmeia address>/auth/slack/callback"]
@@ -54,3 +63,13 @@ Each person can connect their own Slack account, so the climate reading can lear
 - The person starts at `/auth/slack/connect` while signed in. Slack sends them back to `/auth/slack/callback`, which accepts the connection only when the Slack e-mail (read with the bot token) is the work e-mail of the signed-in person. Any other account is refused and its token is revoked at once.
 - `GET /api/slack/connection` tells the person whether they are connected; `DELETE /api/slack/connection` revokes the token at Slack (`auth.revoke`) and wipes it. The API never returns the token.
 - The token is sealed in `slack_connections` and opened only inside the server, by `listConnected()` in `src/slack/connections`.
+
+## Climate reading
+
+Every Monday the climate reading reads the last 7 days of the public channels inside the weekly job (`src/pulse/slack-climate.ts`).
+
+- Public channels: only the channels the people team adds in Configurações → Agentes, stored in `climate_slack_channels`. The list starts empty. The bot joins a channel only when the people team adds it, after a confirmation that everyone in the channel will see it join, and leaves when the channel is removed.
+- Direct and group messages are not read. Each source of messages implements `SlackMessageSource`; the channel list is the only one today, and a second source plugs into `extractSlackClimate` under the same rules.
+- Messages stay in memory. Names and e-mails are replaced before the model call, themes pass the same guard as the meeting climate, and only the sentiment, themes and author count of groups with 5 authors or more are stored in `slack_climate`. No message, channel or per-person value is stored.
+- Each week is read once. Slack rate limits are retried with backoff, and each conversation is capped at 400 messages of the window.
+

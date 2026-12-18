@@ -9,6 +9,7 @@ import { ResourceView } from '../../ui/resource-view.js'
 import { type Launch, type LaunchKey, loadLaunches, setLaunch } from './launches-api.js'
 import { messages } from './messages.js'
 import { SettingsTabs } from './settings-tabs.js'
+import { SlackChannelsPanel } from './slack-channels.js'
 
 const t = messages.agents
 
@@ -60,6 +61,11 @@ function LaunchRow({ launch, onSaved }: { launch: Launch; onSaved: (launches: La
           </span>
         ) : null}
       </div>
+      {launch.key === 'climate_signals' ? (
+        <div className="sg-agent-extra">
+          <SlackChannelsPanel />
+        </div>
+      ) : null}
     </li>
   )
 }

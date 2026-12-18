@@ -693,6 +693,79 @@
   color: var(--muted);
 }
 
+.sg-agent-extra {
+  grid-column: 1 / -1;
+}
+
+.sg-slack {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px 16px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-card);
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--ink-2);
+}
+
+.sg-slack-title {
+  font-size: 13px;
+  font-weight: 560;
+  color: var(--ink);
+}
+
+.sg-slack-lead,
+.sg-slack-empty {
+  max-width: 68ch;
+  color: var(--muted);
+}
+
+.sg-slack-list {
+  display: flex;
+  flex-direction: column;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.sg-slack-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  border-top: 1px solid var(--line-2);
+}
+
+.sg-slack-row:first-child {
+  border-top: 0;
+}
+
+.sg-slack-hash {
+  color: var(--muted);
+}
+
+.sg-slack-name {
+  font-weight: 520;
+  color: var(--ink);
+}
+
+.sg-slack-members {
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.sg-slack-actions {
+  display: flex;
+}
+
+.sg-slack-anchor {
+  display: inline-flex;
+}
+
 @media (max-width: 720px) {
   .sg-agents-body {
     padding: 16px;

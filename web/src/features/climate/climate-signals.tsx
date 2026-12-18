@@ -44,6 +44,8 @@ export function signalLine(signal: Signal): string {
     return interpolate(signal.previous === null ? t.signal.checkinNew : t.signal.checkin, values)
   if (signal.source === 'conversations')
     return interpolate(signal.previous === null ? t.signal.conversationsNew : t.signal.conversations, values)
+  if (signal.source === 'slack')
+    return interpolate(signal.previous === null ? t.signal.slackNew : t.signal.slack, values)
   return interpolate(signal.previous === null ? t.signal.surveyCompany : t.signal.survey, values)
 }
 
