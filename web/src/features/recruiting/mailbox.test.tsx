@@ -137,23 +137,23 @@ describe('mailbox card', () => {
 
   it('offers to connect when nothing is connected', () => {
     const html = render(empty)
-    expect(html).toContain('Nenhuma conta conectada.')
-    expect(html).toContain('>Conectar Gmail</button>')
+    expect(html).toContain('Não conectado')
+    expect(html).toContain('>Conectar</button>')
     expect(html).not.toContain('Desconectar')
   })
 
   it('shows the connected account and a way out', () => {
     const html = render(connected)
-    expect(html).toContain('Conectado como pessoa@example.com')
-    expect(html).toContain('desde agora')
+    expect(html).toContain('Conectado como pessoa@example.com · desde agora')
     expect(html).toContain('>Desconectar</button>')
-    expect(html).not.toContain('Conectar Gmail')
+    expect(html).not.toContain('>Conectar</button>')
   })
 
   it('asks to connect again when the account stopped working', () => {
     const html = render(broken)
-    expect(html).toContain('A conexão com o Gmail caiu.')
+    expect(html).toContain('A conexão caiu')
     expect(html).toContain('>Conectar de novo</button>')
+    expect(html).not.toContain('Desconectar')
   })
 })
 
@@ -200,7 +200,8 @@ describe('opening page', () => {
 describe('settings route', () => {
   it('loads the mailbox and the guidance with skeletons', () => {
     const html = renderSignedIn('/openings/settings', fixtureSession, [feature])
-    expect(html).toContain('<h2>Gmail</h2>')
+    expect(html).toMatch(/<h2 id="[^"]+">Suas contas<\/h2>/)
+    expect(html).toContain('<h3>Gmail</h3>')
     expect(html).toContain('<h2>Orientação de diversidade</h2>')
     expect(html.match(/role="status"/g)?.length).toBeGreaterThanOrEqual(2)
   })

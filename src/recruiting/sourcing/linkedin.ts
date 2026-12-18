@@ -212,11 +212,15 @@ export class LinkedInAccountStore {
   constructor(private readonly pool: Pool) {}
 
   async get(personId: string): Promise<LinkedInAccount | undefined> {
-    const { rows } = await this.pool.query<AccountRow>(
-      'SELECT * FROM recruiting_linkedin_accounts WHERE person_id = $1',
+    const { rows } = await this.pool.query<AccountRow & { expired: boolean }>(
+      `SELECT *, (status = 'connecting' AND requested_at < now() - interval '20 minutes') AS expired
+         FROM recruiting_linkedin_accounts WHERE person_id = $1`,
       [personId],
     )
-    return rows[0] ? fromRow(rows[0]) : undefined
+    const row = rows[0]
+    if (!row) return undefined
+    if (!row.expired) return fromRow(row)
+    return row.connected_at ? fromRow({ ...row, status: 'disconnected' }) : undefined
   }
 
   async connecting(personId: string): Promise<void> {
@@ -244,6 +248,14 @@ export class LinkedInAccountStore {
   async disconnect(personId: string): Promise<void> {
     await this.pool.query(
       `UPDATE recruiting_linkedin_accounts SET status = 'disconnected', updated_at = now() WHERE person_id = $1`,
+      [personId],
+    )
+  }
+
+  async release(personId: string): Promise<void> {
+    await this.pool.query(
+      `UPDATE recruiting_linkedin_accounts SET status = 'disconnected', connected_at = NULL, updated_at = now()
+        WHERE person_id = $1`,
       [personId],
     )
   }

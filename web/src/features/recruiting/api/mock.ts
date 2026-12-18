@@ -1072,6 +1072,11 @@ export function createMockRecruitingClient(
       linkedIn.connectedAt = now().toISOString()
       return 'https://example.org/linkedin-login'
     },
+    async disconnectLinkedIn() {
+      linkedIn.status = null
+      linkedIn.connectedAt = null
+      return true
+    },
     async getMailbox(): Promise<Mailbox> {
       const connectedAt = mailboxStore.get()
       return {

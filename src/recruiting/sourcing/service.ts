@@ -479,7 +479,12 @@ export class SourcingService {
     const linkedIn = this.config.linkedIn
     if (!linkedIn) return { available: false, status: null, connectedAt: null }
     const account = await linkedIn.accounts.get(viewer.personId)
-    return { available: true, status: account?.status ?? null, connectedAt: account?.connectedAt ?? null }
+    const released = account?.status === 'disconnected' && !account.connectedAt
+    return {
+      available: true,
+      status: released ? null : (account?.status ?? null),
+      connectedAt: account?.connectedAt ?? null,
+    }
   }
 
   async connectLinkedIn(viewer: Viewer): Promise<{ url: string; expiresAt: string | null }> {
@@ -490,6 +495,12 @@ export class SourcingService {
     const link = await linkedIn.client.loginLink(person.workEmail)
     await linkedIn.accounts.connecting(viewer.personId)
     return link
+  }
+
+  async disconnectLinkedIn(viewer: Viewer): Promise<void> {
+    const linkedIn = this.config.linkedIn
+    if (!linkedIn) throw new RecruitingError('invalid_state', 'the linkedin service is not configured')
+    await linkedIn.accounts.release(viewer.personId)
   }
 
   async onLinkedInEvent(event: LinkedInEvent): Promise<void> {

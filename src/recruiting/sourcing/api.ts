@@ -103,6 +103,11 @@ export function createSourcingRoutes(deps: {
     return c.json(link, 201)
   })
 
+  api.post('/linkedin/disconnect', async (c) => {
+    await sourcing.disconnectLinkedIn(viewerOf(c))
+    return c.json({ disconnected: true })
+  })
+
   api.post('/openings/:id/prospects/search', async (c) => {
     const found = await sourcing.search(viewerOf(c), c.req.param('id'))
     return c.json({ found: found.length, prospects: found.map((prospect) => prospectCard(prospect)) }, 201)
