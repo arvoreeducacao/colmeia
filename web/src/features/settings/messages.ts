@@ -265,7 +265,6 @@ export const messages = {
       imageAlt: '{label} de {name}',
       optional: 'opcional',
       hint: 'PNG, SVG ou WebP, até 256 KB.',
-      saveFirst: 'Salve a marca antes de enviar imagens.',
       imageFailed: 'Não conseguimos usar essa imagem. Envie um PNG, SVG ou WebP de até 256 KB.',
     },
     colours: {

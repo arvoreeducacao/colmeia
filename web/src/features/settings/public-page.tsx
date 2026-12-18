@@ -10,6 +10,7 @@ import { ChoiceGroup } from '../../ui/choice-group.js'
 import { Input } from '../../ui/input.js'
 import { ResourceView } from '../../ui/resource-view.js'
 import { Select } from '../../ui/select.js'
+import { PagesCodeSection } from '../careers/pages-section.js'
 import {
   type BrandDraft,
   brandProblems,
@@ -63,14 +64,12 @@ const slotLabel: Record<ImageSlot, string> = {
 function ImageSlotField({
   slot,
   brand,
-  stored,
   disabled,
   onFile,
   onRemove,
 }: {
   slot: ImageSlot
   brand: Brand
-  stored: boolean
   disabled: boolean
   onFile: (slot: ImageSlot, file: File) => void
   onRemove: (slot: ImageSlot) => void
@@ -89,7 +88,7 @@ function ImageSlotField({
         ) : (
           <Button
             size="sm"
-            disabled={disabled || !stored}
+            disabled={disabled}
             aria-label={interpolate(t.identity.sendLabel, { label })}
             onClick={() => input.current?.click()}
           >
@@ -331,14 +330,13 @@ export function PublicPageBody({
                 key={slot}
                 slot={slot}
                 brand={current.theme}
-                stored={current.stored}
                 disabled={disabled}
                 onFile={(s, file) => void upload(s, file)}
                 onRemove={(s) => void remove(s)}
               />
             ))}
           </div>
-          <p className="pp-image-hint">{current.stored ? t.identity.hint : t.identity.saveFirst}</p>
+          <p className="pp-image-hint">{t.identity.hint}</p>
           {state === 'image_failed' ? (
             <p className="pp-problem" role="alert">
               <WarningCircle aria-hidden="true" />
@@ -436,6 +434,7 @@ export function PublicPageBody({
             />
           </div>
         </section>
+        {canEdit ? <PagesCodeSection /> : null}
         {canEdit ? (
           <div className="pp-actions">
             {state === 'saved' ? (

@@ -12,6 +12,7 @@ import {
   type EditorInitial,
   PageEditor,
   pageAddress,
+  pageCodePath,
   pageState,
   previewLabel,
   refusalText,
@@ -120,11 +121,12 @@ describe('pages editor', () => {
   it('puts the preview first, with the zip upload as a button in the header and the code tucked away', () => {
     const html = render()
     expect(html).toContain('<h1>Carreiras</h1>')
-    expect(html).toContain('Páginas · Página pública')
+    expect(html).toContain('href="/settings/public-page"')
+    expect(html).toContain('</a> · Código das páginas')
     expect(html).toContain('Públicas')
     expect(html).toContain('Mensagens')
     expect(html).toMatch(
-      /aria-current="page"[^>]*href="\/pages\/careers"|href="\/pages\/careers"[^>]*aria-current="page"/,
+      /aria-current="page"[^>]*href="\/settings\/public-page\/code\/careers"|href="\/settings\/public-page\/code\/careers"[^>]*aria-current="page"/,
     )
     expect(html).toContain('Publicada · versão 2')
     expect(html).not.toContain('Nova versão')
@@ -250,14 +252,23 @@ describe('pages editor', () => {
 })
 
 describe('pages route and public frame', () => {
-  it('is in the menu only for the people team', () => {
+  it('lives inside the public page settings, not in the menu', () => {
     expect(canEditPages(fixtureSession)).toBe(true)
     expect(canEditPages({ ...fixtureSession, roles: ['employee', 'payroll'] })).toBe(false)
-    expect(feature.nav?.find((item) => item.slot === 'pages')?.to).toBe('/pages')
+    expect(feature.nav ?? []).toEqual([])
+    expect(feature.routes.map((route) => route.path)).toEqual([
+      'pages',
+      'pages/:page',
+      'settings/public-page/code',
+      'settings/public-page/code/:page',
+    ])
+    expect(pageCodePath('offer')).toBe('/settings/public-page/code/offer')
   })
 
   it('opens the editor route while it loads', () => {
-    expect(renderSignedIn('/pages/careers', fixtureSession, [feature])).toContain('role="status"')
+    expect(renderSignedIn('/settings/public-page/code/careers', fixtureSession, [feature])).toContain(
+      'role="status"',
+    )
   })
 
   it('renders a published public page in a frame without scripts', () => {

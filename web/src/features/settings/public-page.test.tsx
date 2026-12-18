@@ -137,9 +137,22 @@ describe('public page screen', () => {
     expect(html).not.toContain('>Salvar<')
   })
 
-  it('asks to save the brand before images can be sent', () => {
+  it('lets images be sent before the first save, with light empty boxes', () => {
     const html = render(<PublicPageBody view={{ ...exampleBrand() }} canEdit />)
-    expect(html).toContain('Salve a marca antes de enviar imagens.')
+    expect(html).not.toContain('Salve a marca')
+    expect(html).not.toMatch(/<button[^>]*disabled=""[^>]*aria-label="Enviar/)
+    expect(html).toContain('class="pp-image-box is-dark"')
+  })
+
+  it('ends with the advanced section to edit the page code, only for editors', () => {
+    const html = render(<PublicPageBody view={sample()} canEdit />)
+    expect(html).toContain('Editar o código das páginas')
+    for (const name of ['Carreiras', 'Vaga', 'Devolutiva', 'Proposta', 'Convite'])
+      expect(html).toContain(name)
+    expect(html).toContain('href="/settings/public-page/code/offer"')
+    expect(render(<PublicPageBody view={sample()} canEdit={false} />)).not.toContain(
+      'Editar o código das páginas',
+    )
   })
 
   it('shows the saved logo with a way to remove it', () => {

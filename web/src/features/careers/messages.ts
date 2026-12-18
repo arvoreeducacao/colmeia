@@ -152,7 +152,13 @@ export const messages = {
     },
   },
   pages: {
-    title: 'Páginas',
+    title: 'Código das páginas',
+    back: 'Página pública',
+    section: {
+      heading: 'Editar o código das páginas',
+      lead: 'Para trocar uma página inteira pelo seu próprio HTML e CSS: envie um .zip ou faça um ajuste rápido. Cada página guarda as versões e só muda quando você publica.',
+      label: 'Páginas com código próprio',
+    },
     groups: { public: 'Públicas', message: 'Mensagens' },
     names: {
       careers: 'Carreiras',

@@ -28,7 +28,6 @@ export const messages = {
       indicators: 'Indicadores',
       openings: 'Vagas',
       assessments: 'Provas',
-      pages: 'Páginas',
       admissions: 'Admissões',
       offboardings: 'Desligamentos',
       probation: 'Experiência',

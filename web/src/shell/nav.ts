@@ -1,7 +1,6 @@
 import type { Icon } from '@phosphor-icons/react'
 import {
   Briefcase,
-  Browsers,
   ChartLineUp,
   ChatCircleText,
   ChatsCircle,
@@ -44,7 +43,6 @@ const slotDefinitions = {
   indicators: { group: 'inbox', icon: ChartLineUp },
   openings: { group: 'hire', icon: Briefcase },
   assessments: { group: 'hire', icon: Exam },
-  pages: { group: 'hire', icon: Browsers },
   admissions: { group: 'enter_and_leave', icon: DoorOpen },
   offboardings: { group: 'enter_and_leave', icon: SignOut },
   probation: { group: 'journey', icon: HourglassMedium },
