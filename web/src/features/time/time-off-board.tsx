@@ -1,4 +1,4 @@
-import { CalendarBlank, Info } from '@phosphor-icons/react'
+import { CalendarBlank } from '@phosphor-icons/react'
 import { type CSSProperties, useState } from 'react'
 import { interpolate, normalize, plural } from '../../i18n/format.js'
 import { Avatar } from '../../ui/avatar.js'
@@ -261,16 +261,6 @@ export function Legend({ board }: { board: Board }) {
   )
 }
 
-export function SourceNote({ board }: { board: Board }) {
-  if (board.imported) return null
-  return (
-    <p className="tf-source" role="note">
-      <Info aria-hidden="true" />
-      {t.notImported}
-    </p>
-  )
-}
-
 export function PendingRequest({
   card,
   onDecided,
@@ -516,7 +506,6 @@ export function BoardPanel({
         />
         {showCalendar && hasAnyItem(board.people) ? <Legend board={board} /> : null}
       </div>
-      <SourceNote board={board} />
       <p className="e-visually-hidden" role="status">
         {searching ? plural(found, t.results) : ''}
       </p>

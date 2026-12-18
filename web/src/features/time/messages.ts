@@ -192,8 +192,6 @@ export const messages = {
       weekend: 'fim de semana',
       holiday: 'feriado',
     },
-    notImported:
-      'As férias da planilha antiga ainda não chegaram à Colmeia. Por enquanto aparecem só os pedidos feitos aqui.',
     waiting: 'Esperando você',
     yourRequests: 'Pedidos do time',
     noPending: 'Nenhum pedido esperando.',
@@ -250,7 +248,6 @@ export const messages = {
     acquiring: 'em aquisição até {date}',
     preferred: 'o ideal era tirar até {date}',
     noBalance: 'Sem saldo de férias a vencer.',
-    notImported: 'Conta só as férias pedidas na Colmeia.',
     team: 'Seu time',
     waiting: {
       zero: 'Nenhum pedido esperando você',
