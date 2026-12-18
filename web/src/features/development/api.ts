@@ -79,6 +79,14 @@ export const loadPlans = (signal: AbortSignal) =>
     fallback: dev ? async () => (await examples()).examplePlans() : undefined,
   })
 
+export type PlanCandidate = z.infer<typeof personSchema>
+
+export const loadCandidates = (signal: AbortSignal) =>
+  fetchJsonOr(`${developmentPath}/candidates`, z.array(personSchema), {
+    signal,
+    fallback: dev ? async () => (await examples()).exampleCandidates() : undefined,
+  })
+
 export const loadPlan = (id: string) => (signal: AbortSignal) =>
   fetchJsonOr(planPath(id), planSchema, {
     signal,
@@ -145,3 +153,6 @@ export const closePlan = (id: string, fetcher: typeof fetch = fetch) =>
 
 export const markAction = (id: string, key: string, done: boolean, fetcher: typeof fetch = fetch) =>
   send('PUT', `${planPath(id)}/actions/${encodeURIComponent(key)}`, { done }, fetcher)
+
+export const requestPlan = (personId: string, fetcher: typeof fetch = fetch) =>
+  send('POST', `${developmentPath}/plans`, { personId }, fetcher)

@@ -44,7 +44,22 @@ export const developmentMessages = {
     },
     empty: {
       title: 'Nenhum PDI ainda',
-      text: 'Quando uma avaliação for assinada, a IA rascunha o PDI da pessoa e ele aparece aqui.',
+      text: 'Quando uma avaliação for assinada, a IA rascunha o PDI da pessoa e ele aparece aqui. Para começar antes, use Novo PDI.',
+    },
+    create: {
+      open: 'Novo PDI',
+      title: 'Novo PDI',
+      description:
+        'A IA rascunha o PDI com a última avaliação e as conversas do último ano. Você ajusta e aprova antes de a pessoa ver.',
+      person: 'Pessoa',
+      placeholder: 'Escolha a pessoa',
+      loading: 'Carregando as pessoas',
+      none: 'Todas as pessoas que você acompanha já têm um PDI aberto.',
+      submit: 'Criar PDI',
+      busy: 'Criando…',
+      cancel: 'Cancelar',
+      taken: 'Essa pessoa já tem um PDI aberto.',
+      failure: 'Não deu para criar o PDI. Tente de novo.',
     },
   },
   plan: {

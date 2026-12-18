@@ -206,6 +206,14 @@ describe.skipIf(!testDatabaseUrl)('development plans', () => {
     await close()
   })
 
+  it('lists who may get a new plan: the team of a leader, everyone for the people team', async () => {
+    const names = async (as: string) =>
+      ((await call(as, 'GET', '/api/development/candidates')).body as { name: string }[]).map((p) => p.name)
+    expect(await names(people.manager)).toEqual(['Bruna', 'Caio'])
+    expect(await names(people.peer)).toEqual([])
+    expect(await names(people.peopleTeam)).toEqual(['Ana', 'Bruna', 'Caio', 'Diana', 'Marcos'])
+  })
+
   it('lets only the leaders or the people team ask for a plan', async () => {
     expect(
       (await call(people.peer, 'POST', '/api/development/plans', { personId: people.analyst })).status,
@@ -220,6 +228,10 @@ describe.skipIf(!testDatabaseUrl)('development plans', () => {
     expect(
       (await call(people.peopleTeam, 'POST', '/api/development/plans', { personId: people.analyst })).status,
     ).toBe(409)
+    const after = (await call(people.manager, 'GET', '/api/development/candidates')).body as {
+      name: string
+    }[]
+    expect(after.map((p) => p.name)).toEqual(['Caio'])
   })
 
   it('drafts the plan, suggests a mentor and tells the leader once', async () => {

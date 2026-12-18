@@ -1,7 +1,7 @@
 import { useResource } from '../../api/use-resource.js'
 import type { Feature } from '../../app/feature.js'
 import type { Session } from '../../session/session.js'
-import { loadPlans } from './api.js'
+import { loadCandidates, loadPlans } from './api.js'
 import { MyPlanPage } from './mine-page.js'
 import { PlanPage } from './plan-page.js'
 import { PlansPage } from './plans-page.js'
@@ -16,8 +16,12 @@ function useStalledBadge(): number | undefined {
 }
 
 function useLeadsSomePlan(): boolean {
-  const resource = useResource(loadPlans)
-  return resource.status === 'ready' && resource.data.length > 0
+  const plans = useResource(loadPlans)
+  const candidates = useResource(loadCandidates)
+  return (
+    (plans.status === 'ready' && plans.data.length > 0) ||
+    (candidates.status === 'ready' && candidates.data.length > 0)
+  )
 }
 
 export const feature: Feature = {

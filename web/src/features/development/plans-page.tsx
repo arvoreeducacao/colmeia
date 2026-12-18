@@ -15,6 +15,7 @@ import { SearchField } from '../../ui/search-field.js'
 import { type Status, StatusDot } from '../../ui/status-dot.js'
 import { loadPlans, type PlanSummary } from './api.js'
 import { developmentMessages } from './messages.js'
+import { NewPlanButton } from './new-plan.js'
 
 const text = developmentMessages.list
 
@@ -172,6 +173,7 @@ export function PlansPage() {
       <PageHeader
         title={title}
         meta={<HelpTip label={title} text={peopleTeam ? text.help : text.leaderHelp} side="below" />}
+        actions={<NewPlanButton />}
       />
       <div className="e-body">
         <ResourceView

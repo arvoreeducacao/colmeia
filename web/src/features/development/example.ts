@@ -30,6 +30,13 @@ const summary = (overrides: Partial<PlanSummary> & Pick<PlanSummary, 'id' | 'per
   ...overrides,
 })
 
+export function exampleCandidates() {
+  return [
+    { ...brief('p-lara', 'Lara Mendes'), positionTitle: 'SDR', teamName: 'Vendas' },
+    { ...brief('p-tiago', 'Tiago Rocha'), positionTitle: 'Analista de dados', teamName: 'Dados' },
+  ]
+}
+
 export function examplePlans(): PlanSummary[] {
   return [
     summary({
