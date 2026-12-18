@@ -1,15 +1,8 @@
 import { z } from 'zod'
 import { ApiError, fetchJson } from '../../api/fetch-json.js'
-import { withScope } from '../../app/team-scope.js'
-import {
-  cycleDetailSchema,
-  cyclePath,
-  cycleSchema,
-  performancePath,
-  type ReviewRow,
-} from '../reviews/performance-api.js'
+import { loadReviewsToSign, type ReviewToSign } from '../reviews/performance-api.js'
 import { type ProbationSummary, probationPath, probationSummarySchema } from '../reviews/probation-api.js'
-import { boardSchema, type PendingCard, timeApi } from '../time/api.js'
+import { loadBoard, type PendingCard } from '../time/api.js'
 
 export type ProbationState = 'overdue' | 'waiting' | 'running'
 
@@ -23,7 +16,7 @@ export type TeamActions = Record<string, MemberActions>
 
 export type TeamActionsInput = {
   pending: readonly PendingCard[]
-  reviews: readonly { cycleId: string; row: ReviewRow }[]
+  reviews: readonly ReviewToSign[]
   periods: readonly ProbationSummary[]
 }
 
@@ -67,44 +60,19 @@ async function orExample<T>(load: () => Promise<T[]>, example: () => Promise<T[]
   }
 }
 
-async function loadPending(signal: AbortSignal): Promise<PendingCard[]> {
-  const board = await fetchJson(`${timeApi}/time-off/board?scope=mine`, boardSchema, { signal })
-  return board.pending
-}
-
-async function loadReviews(signal: AbortSignal): Promise<TeamActionsInput['reviews'][number][]> {
-  const cycles = await fetchJson(withScope(`${performancePath}/cycles`, 'team'), z.array(cycleSchema), {
-    signal,
-  })
-  const details = await Promise.all(
-    cycles
-      .filter((cycle) => cycle.status === 'open')
-      .map((cycle) => fetchJson(withScope(cyclePath(cycle.id), 'team'), cycleDetailSchema, { signal })),
-  )
-  return details.flatMap((detail) =>
-    detail.reviews.filter((row) => row.status === 'to_sign').map((row) => ({ cycleId: detail.id, row })),
-  )
-}
+const orEmpty = <T>(load: Promise<T[]>): Promise<T[]> => load.catch(() => [])
 
 function loadPeriods(signal: AbortSignal): Promise<ProbationSummary[]> {
   return fetchJson(`${probationPath}?status=open`, z.array(probationSummarySchema), { signal })
 }
 
-const examples = () => import('./team-actions-example.js')
-
 export async function loadTeamActions(signal: AbortSignal): Promise<TeamActions> {
   const [pending, reviews, periods] = await Promise.all([
-    orExample(
-      () => loadPending(signal),
-      async () => (await examples()).examplePending(),
-    ),
-    orExample(
-      () => loadReviews(signal),
-      async () => (await examples()).exampleReviews(),
-    ),
+    orEmpty(loadBoard({ scope: 'mine' })(signal).then((board) => board.pending)),
+    orEmpty(loadReviewsToSign(signal)),
     orExample(
       () => loadPeriods(signal),
-      async () => (await examples()).examplePeriods(),
+      async () => (await import('./team-actions-example.js')).examplePeriods(),
     ),
   ])
   return buildTeamActions({ pending, reviews, periods })

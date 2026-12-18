@@ -13,6 +13,7 @@ import type {
   Proposal,
   Review,
   ReviewRow,
+  ReviewToSign,
   SelfReview,
 } from './performance-api.js'
 
@@ -277,6 +278,16 @@ function readable(session: Session, personId: string | undefined) {
   if (!personId) return false
   const lines = reportingLines(exampleOrg.people)
   return canReadAssessment({ personId: session.person.id, roles: session.roles }, personId, lines)
+}
+
+export function exampleReviewsToSign(): ReviewToSign[] {
+  const row: ReviewRow = {
+    ...rowOf(diegoReview),
+    id: 'a0b1c2d3-4e5f-4a6b-8c7d-9e0f1a2b3c4d',
+    person: person('caetano', 'Analista de Gente', '2025-02-03'),
+    reviewer: brief('marta'),
+  }
+  return [{ cycleId: openCycle.id, row }]
 }
 
 export const exampleModel = () => starterModel

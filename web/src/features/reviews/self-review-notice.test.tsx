@@ -7,7 +7,7 @@ import type { Session } from '../../session/session.js'
 import { buildNav, navItems } from '../../shell/nav.js'
 import { feature as timeFeature } from '../time/feature.js'
 import { feature } from './feature.js'
-import { exampleSelfReviews } from './performance-example.js'
+import { exampleReviewsToSign, exampleSelfReviews } from './performance-example.js'
 import { SelfReviewNoticeView, selfReviewNoticeText } from './self-review-notice.js'
 import { pendingSelfReviews } from './self-review-pending.js'
 
@@ -54,6 +54,13 @@ describe('pending self review notice', () => {
   it('has a badge on Minhas avaliações like the other pending items', () => {
     const entry = navItems(buildNav([feature], member)).find((item) => item.slot === 'my_reviews')
     expect(entry?.useBadge).toBeTypeOf('function')
+  })
+
+  it('has a badge on the team reviews for the leader, read from the same loader as Meu time', () => {
+    const leader: Session = { ...member, leads: true }
+    const entry = navItems(buildNav([feature], leader)).find((item) => item.slot === 'team_reviews')
+    expect(entry?.useBadge).toBeTypeOf('function')
+    expect(exampleReviewsToSign().every(({ row }) => row.status === 'to_sign')).toBe(true)
   })
 
   it('registers the notice for the first screen of the person', () => {

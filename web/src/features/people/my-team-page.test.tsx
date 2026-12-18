@@ -6,10 +6,12 @@ import { buildMyTeam, type MyTeam, type TeamMember } from '../../../../src/profi
 import { renderSignedIn } from '../../app/test-render.js'
 import { fixtureSession } from '../../session/fixture-session.js'
 import { leadsSomeone } from '../../session/session.js'
+import { exampleReviewsToSign } from '../reviews/performance-example.js'
+import { boardExample } from '../time/example-data.js'
 import { feature } from './feature.js'
 import { MyTeamContent, memberActionLines, memberDetails } from './my-team-page.js'
 import { buildTeamActions, type MemberActions, type TeamActions } from './team-actions.js'
-import { examplePending, examplePeriods, exampleReviews } from './team-actions-example.js'
+import { examplePeriods } from './team-actions-example.js'
 
 const today = '2026-12-15'
 const id = (key: string) => examplePeopleIds[key] as string
@@ -86,8 +88,8 @@ describe('my team page', () => {
 
   it('shows what waits for the leader on each member, with a link to where they act', () => {
     const actions = buildTeamActions({
-      pending: examplePending(),
-      reviews: exampleReviews(),
+      pending: boardExample.pending,
+      reviews: exampleReviewsToSign(),
       periods: examplePeriods(),
     })
     const html = render(teamOf('marta'), id('marta'), actions)
@@ -139,7 +141,8 @@ describe('my team page', () => {
 
 describe('team actions', () => {
   const personId = id('lara')
-  const card = { ...examplePending()[0], personId } as ReturnType<typeof examplePending>[number]
+  const [first] = boardExample.pending as [(typeof boardExample.pending)[number]]
+  const card = { ...first, personId }
 
   it('counts only the time off requests the leader can decide', () => {
     const actions = buildTeamActions({
@@ -151,7 +154,7 @@ describe('team actions', () => {
   })
 
   it('keeps only reviews waiting for the leader signature', () => {
-    const [{ row, cycleId }] = exampleReviews() as [ReturnType<typeof exampleReviews>[number]]
+    const [{ row, cycleId }] = exampleReviewsToSign() as [ReturnType<typeof exampleReviewsToSign>[number]]
     const actions = buildTeamActions({
       pending: [],
       reviews: [
@@ -174,5 +177,40 @@ describe('team actions', () => {
     expect(state({ overdue: true })).toEqual({ state: 'overdue', date: '2026-12-24' })
     expect(state({ current: null, waitingDecision: false })).toEqual({ state: 'running', date: '2026-12-24' })
     expect(state({ status: 'ended' })).toBeUndefined()
+  })
+
+  it('matches the numbers in the menu with the lines on the cards', () => {
+    const team = teamOf('marta')
+    const members = new Set(team.sections.flatMap((section) => section.people.map((person) => person.id)))
+    const reviews = exampleReviewsToSign()
+    const actions = buildTeamActions({
+      pending: boardExample.pending,
+      reviews,
+      periods: examplePeriods(),
+    })
+    const onCards = (pick: (actions: MemberActions) => number) =>
+      Object.entries(actions).reduce(
+        (sum, [personId, memberActions]) => sum + (members.has(personId) ? pick(memberActions) : 0),
+        0,
+      )
+    expect(onCards((memberActions) => memberActions.timeOff)).toBe(boardExample.stats.pendingToDecide)
+    expect(boardExample.pending.every((card) => members.has(card.personId))).toBe(true)
+    expect(onCards((memberActions) => (memberActions.review ? 1 : 0))).toBe(reviews.length)
+    expect(reviews.every(({ row }) => row.person && members.has(row.person.id))).toBe(true)
+  })
+
+  it('lets the whole action row be one link with a caret at the end', () => {
+    const actions = buildTeamActions({
+      pending: boardExample.pending,
+      reviews: exampleReviewsToSign(),
+      periods: examplePeriods(),
+    })
+    const html = render(teamOf('marta'), id('marta'), actions)
+    const rows = html.match(/<a class="mt-action"[^>]*>.*?<\/a>/g) ?? []
+    expect(rows).toHaveLength(4)
+    for (const row of rows) {
+      expect(row).toContain('<span class="mt-action-text">')
+      expect(row).toContain('mt-action-caret')
+    }
   })
 })

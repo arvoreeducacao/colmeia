@@ -1,4 +1,4 @@
-import { Users } from '@phosphor-icons/react'
+import { CaretRight, Users } from '@phosphor-icons/react'
 import { useCallback } from 'react'
 import { Link } from 'react-router'
 import type { MyTeam, TeamMember, TeamSection } from '../../../../src/profile/team.js'
@@ -99,7 +99,8 @@ function MemberCard({
             <li key={line.key}>
               <Link className="mt-action" to={line.to}>
                 <StatusDot status={line.status} />
-                {line.text}
+                <span className="mt-action-text">{line.text}</span>
+                <CaretRight className="mt-action-caret" weight="bold" aria-hidden="true" />
               </Link>
             </li>
           ))}
