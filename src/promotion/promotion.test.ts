@@ -324,6 +324,8 @@ describe.skipIf(!testDatabaseUrl)('promotion flow', () => {
       await core.listEvents(viewer(people.manager), people.analyst),
       await actions.list(requestRef(id)),
     ])
+      .replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g, '<id>')
+      .replace(/\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z/g, '<time>')
     for (const value of ['9500', '9.500', '7000', '7.000', '9.000', '11.000'])
       expect(asLeaders).not.toContain(value)
     expect(asLeaders).not.toContain('salary_changed')
