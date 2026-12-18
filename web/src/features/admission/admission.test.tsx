@@ -333,6 +333,24 @@ describe('admission screen', () => {
     expect(html).toContain('Exame admissional (ASO)</b><span class="e-chip adm-chip">saúde</span>')
     expect(html).toContain('Gerar novo link')
   })
+
+  it('offers a new link only while the documents step waits for the person', () => {
+    const data = dataOf(exampleRequestIds.arriving)
+    const withDocuments = (status: string) =>
+      ({
+        ...data,
+        view: {
+          ...data.view,
+          steps: data.view.steps.map((step) =>
+            step.definition.action === 'request_documents' ? { ...step, status } : step,
+          ),
+        },
+      }) as AdmissionData
+    expect(render(withDocuments('done'), '2026-01-05')).not.toContain('Gerar novo link')
+    const skipped = render(withDocuments('skipped'), '2026-01-05')
+    expect(skipped).not.toContain('Documentos da pessoa')
+    expect(skipped).not.toContain('Gerar novo link')
+  })
 })
 
 describe('admission client', () => {

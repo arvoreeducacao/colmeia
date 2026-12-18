@@ -314,11 +314,11 @@ export function AdmissionView({
             </section>
           ))}
           <FirstWeek data={data} startDate={startDate} />
-          {documents && documentsStep ? (
+          {documents && documentsStep && documentsStep.status !== 'skipped' ? (
             <DocumentsPanel
               requestId={request.id}
               documents={documents}
-              canMakeLink={open && request.status === 'running'}
+              canMakeLink={request.status === 'running' && documentsStep.status === 'waiting'}
             />
           ) : null}
         </section>

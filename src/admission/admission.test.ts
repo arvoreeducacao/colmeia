@@ -349,6 +349,7 @@ describe.skipIf(!testDatabaseUrl)('admission agent', () => {
     expect(steps.first_week?.note).toContain('- segunda-feira, 1 de fevereiro, 10:00: Boas-vindas com Gente')
     expect(calendar.events).toEqual([])
     expect(steps.documents?.status).toBe('pending')
+    expect((await call(people.peopleTeam, 'POST', `/api/admission/${id}/link`)).status).toBe(409)
     expect(
       (await call(people.peopleTeam, 'POST', `/api/flows/requests/${id}/steps/first_week/approve`)).status,
     ).toBe(200)
