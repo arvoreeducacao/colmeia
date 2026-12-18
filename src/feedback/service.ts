@@ -16,6 +16,7 @@ export const FEEDBACK_PREFIX = 'feedback:'
 export const SUGGEST_EVERY_DAYS = 30
 export const AGENDA_FEEDBACK_DAYS = 60
 const PENDING_PER_TICK = 20
+export const ERASE_DISCARDED_AFTER_MS = 60 * 60 * 1000
 const MAX_NOTES = 6000
 const DAY = 24 * 60 * 60 * 1000
 const AGENT = 'peer_feedback'
@@ -372,7 +373,12 @@ export class FeedbackService {
     if ('done' in found) return found.done
     const { row } = found
     if (choice === 'discard') {
-      await this.deps.store.move(row.id, talking, { status: 'discarded', draft: null, content: null })
+      await this.deps.store.move(row.id, talking, {
+        status: 'discarded',
+        draft: null,
+        content: null,
+        discardedAt: this.now(),
+      })
       return { status: 'discarded', messages: [{ text: feedbackText.discarded }], forget: true }
     }
     if (choice !== 'send' || row.status !== 'confirming' || !row.content)
@@ -405,13 +411,17 @@ export class FeedbackService {
     if (choice === 'restore') {
       if (row.status !== 'discarded' || !row.content)
         throw new FeedbackError('invalid_input', 'only a discarded text comes back')
-      await this.deps.store.move(row.id, ['discarded'], { status: 'confirming' })
+      await this.deps.store.move(row.id, ['discarded'], { status: 'confirming', discardedAt: null })
       return this.mine(viewer)
     }
     if (row.status !== 'confirming')
       throw new FeedbackError('invalid_input', 'the text is not waiting for an ok')
     if (choice === 'discard') {
-      await this.deps.store.move(row.id, ['confirming'], { status: 'discarded', draft: null })
+      await this.deps.store.move(row.id, ['confirming'], {
+        status: 'discarded',
+        draft: null,
+        discardedAt: this.now(),
+      })
       return this.mine(viewer)
     }
     if (sbi) {
@@ -518,6 +528,10 @@ export class FeedbackService {
       console.error('peer feedback message not sent', error instanceof Error ? error.message : error)
       return 'failed'
     }
+  }
+
+  async eraseDiscarded(): Promise<number> {
+    return this.deps.store.eraseDiscarded(new Date(this.now().getTime() - ERASE_DISCARDED_AFTER_MS))
   }
 
   async sharedCount(personId: string): Promise<number> {

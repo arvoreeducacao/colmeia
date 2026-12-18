@@ -27,6 +27,7 @@ CREATE TABLE peer_feedbacks (
   created_at timestamptz NOT NULL DEFAULT now(),
   asked_at timestamptz,
   delivered_at timestamptz,
+  discarded_at timestamptz,
   CHECK (receiver_id <> giver_id),
   CHECK (started_by IN (receiver_id, giver_id))
 );
@@ -34,6 +35,8 @@ CREATE TABLE peer_feedbacks (
 CREATE INDEX peer_feedbacks_receiver_idx ON peer_feedbacks (receiver_id, created_at DESC);
 CREATE INDEX peer_feedbacks_giver_idx ON peer_feedbacks (giver_id, created_at DESC);
 CREATE INDEX peer_feedbacks_pending_idx ON peer_feedbacks (created_at) WHERE status = 'pending';
+CREATE INDEX peer_feedbacks_discarded_idx ON peer_feedbacks (discarded_at)
+  WHERE status = 'discarded' AND (content IS NOT NULL OR draft IS NOT NULL);
 
 CREATE TABLE peer_feedback_suggestions (
   person_id uuid PRIMARY KEY REFERENCES people (id) ON DELETE CASCADE,

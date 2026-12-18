@@ -94,11 +94,9 @@ export function createFeedbackModule(deps: FeedbackModuleDeps) {
     start() {
       if (timer) return
       timer = setInterval(() => {
-        service
-          .sendPending()
-          .catch((error: unknown) =>
-            console.error('peer feedback tick failed', error instanceof Error ? error.message : error),
-          )
+        Promise.all([service.sendPending(), service.eraseDiscarded()]).catch((error: unknown) =>
+          console.error('peer feedback tick failed', error instanceof Error ? error.message : error),
+        )
       }, 5 * 60_000)
       timer.unref()
     },

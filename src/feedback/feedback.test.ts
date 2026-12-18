@@ -36,7 +36,7 @@ describe.skipIf(!testDatabaseUrl)('feedback between people', () => {
   let gateway: FakeGateway
   let feedback: FeedbackModule
   const links: { subjectRef: string; personId: string }[] = []
-  const clock = new Date('2027-03-01T12:00:00Z')
+  let clock = new Date('2027-03-01T12:00:00Z')
 
   beforeAll(async () => {
     const db = await openTestDatabase()
@@ -210,6 +210,37 @@ describe.skipIf(!testDatabaseUrl)('feedback between people', () => {
     await expect(feedback.service.decide(caio, id, { choice: 'restore' })).rejects.toMatchObject({
       code: 'invalid_input',
     })
+  })
+
+  it('erases a discarded text once the hour to undo has passed, and keeps only who, when and the state', async () => {
+    gateway.answer('feedback.intent', { intent: 'give', person: 'bruna', topic: 'a revisão' })
+    const started = await feedback.service.start(marcos, 'quero dar um feedback para a Bruna')
+    const id = started.subjectRef.slice('feedback:'.length)
+    await feedback.service.reply(marcos, id, 'Na revisão de terça ela trouxe os riscos e evitamos retrabalho')
+    await feedback.service.decide(marcos, id, { choice: 'discard' })
+    const sealed = async () =>
+      (
+        await pool.query<{ content: string | null; draft: string | null }>(
+          'SELECT content, draft FROM peer_feedbacks WHERE id = $1',
+          [id],
+        )
+      ).rows[0]
+    clock = new Date(clock.getTime() + 59 * 60 * 1000)
+    expect(await feedback.service.eraseDiscarded()).toBe(0)
+    expect((await sealed())?.content).not.toBeNull()
+    clock = new Date(clock.getTime() + 2 * 60 * 1000)
+    expect(await feedback.service.eraseDiscarded()).toBe(1)
+    expect(await sealed()).toEqual({ content: null, draft: null })
+    await expect(feedback.service.decide(marcos, id, { choice: 'restore' })).rejects.toMatchObject({
+      code: 'invalid_input',
+    })
+    expect((await feedback.service.mine(marcos)).given.find((item) => item.id === id)).toMatchObject({
+      receiver: { name: 'Bruna' },
+      topic: 'a revisão',
+      status: 'discarded',
+      sbi: null,
+    })
+    expect(await feedback.service.eraseDiscarded()).toBe(0)
   })
 
   it('suggests asking for feedback after a 1:1 note, at most once a month', async () => {

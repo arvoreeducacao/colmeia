@@ -64,6 +64,7 @@ export type FeedbackPatch = Partial<{
   content: string | null
   askedAt: Date
   deliveredAt: Date
+  discardedAt: Date | null
 }>
 
 export class PeerFeedbackStore {
@@ -143,7 +144,8 @@ export class PeerFeedbackStore {
          draft = CASE WHEN $4 THEN $5 ELSE draft END,
          content = CASE WHEN $6 THEN $7 ELSE content END,
          asked_at = COALESCE($8, asked_at),
-         delivered_at = COALESCE($9, delivered_at)
+         delivered_at = COALESCE($9, delivered_at),
+         discarded_at = CASE WHEN $10 THEN $11::timestamptz ELSE discarded_at END
        WHERE id = $1 AND status = ANY($2)`,
       [
         id,
@@ -155,9 +157,20 @@ export class PeerFeedbackStore {
         patch.content ?? null,
         patch.askedAt ?? null,
         patch.deliveredAt ?? null,
+        'discardedAt' in patch,
+        patch.discardedAt ?? null,
       ],
     )
     return (rowCount ?? 0) > 0
+  }
+
+  async eraseDiscarded(before: Date): Promise<number> {
+    const { rowCount } = await this.pool.query(
+      `UPDATE peer_feedbacks SET content = NULL, draft = NULL
+       WHERE status = 'discarded' AND discarded_at < $1 AND (content IS NOT NULL OR draft IS NOT NULL)`,
+      [before],
+    )
+    return rowCount ?? 0
   }
 
   async share(id: string, receiverId: string, shared: boolean): Promise<boolean> {
