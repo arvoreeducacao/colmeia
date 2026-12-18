@@ -13,6 +13,7 @@ import {
   OpeningsLoading,
   OpeningsView,
   parseStatus,
+  partnersOf,
   searchOpenings,
   teamsOf,
 } from './openings-page.js'
@@ -30,6 +31,7 @@ const render = (
     list?: OpeningsList
     status?: OpeningStatus
     team?: string | null
+    partner?: string | null
     busy?: boolean
     query?: string
   } = {},
@@ -40,6 +42,7 @@ const render = (
         list={props.list ?? list}
         status={props.status ?? 'open'}
         team={props.team ?? null}
+        partner={props.partner ?? null}
         now={now}
         busy={props.busy}
         initialQuery={props.query}
@@ -104,6 +107,22 @@ describe('openings list', () => {
     expect(html).toMatch(/role="combobox"[^>]*><span class="e-select-value">Engenharia</)
   })
 
+  it('shows who in People cares for each opening and filters by that person', () => {
+    expect(partnersOf(data.rows).map((person) => person.name)).toEqual(['Joana Ribeiro', 'Lucas Prado'])
+    const html = render()
+    expect(html).toContain('Gente<svg')
+    expect(html).toContain('Joana Ribeiro')
+    const lucas = partnersOf(data.rows)[1]?.id ?? ''
+    const filtered = render({ partner: lucas })
+    expect(filtered).toContain('Product Designer')
+    expect(filtered).toContain('Atendimento N1')
+    expect(filtered).not.toContain('SDR Júnior')
+    expect(filtered).toMatch(/role="combobox"[^>]*><span class="e-select-value">Lucas Prado</)
+    expect(render({ partner: 'nobody' })).toContain('Nenhuma vaga com essa pessoa de Gente')
+    expect(filtered).toContain('Limpar filtros')
+    expect(html).not.toContain('Limpar filtros')
+  })
+
   it('searches by opening, team and manager, and counts what is shown', () => {
     const manager = data.rows[0].manager.name
     expect(searchOpenings(data.rows, 'sdr').map((row) => row.title)).toEqual(['SDR Júnior'])
@@ -119,7 +138,7 @@ describe('openings list', () => {
 
   it('sorts by every column, with the goal as a share and openings waiting on you first', () => {
     const html = render()
-    expect(html.match(/e-sort-idle/g)).toHaveLength(6)
+    expect(html.match(/e-sort-idle/g)).toHaveLength(7)
     expect(goalShare({ goal: { reached: 1, target: 4, stage: 'Oferta' } } as never)).toBe(0.25)
     expect(goalShare({ goal: { reached: 0, target: 0, stage: 'Oferta' } } as never)).toBe(0)
     expect(nowRank({ now: null } as never)).toBeUndefined()
@@ -179,9 +198,7 @@ describe('openings loading', () => {
         <OpeningsLoading status="open" onStatusChange={() => {}} />
       </MemoryRouter>,
     )
-    expect(html).toContain('e-field e-select rc-select')
-    expect(html).toMatch(/<button(?=[^>]*disabled="")(?=[^>]*class="e-select-trigger)/)
-    expect(html).toContain('Todas as áreas')
+    expect(html).not.toContain('rc-select')
     expect(html).toContain('href="/openings/settings"')
     expect(html).toMatch(
       /<button type="button" class="e-btn e-btn-primary e-btn-sm"[^>]*disabled=""[^>]*>.*Nova vaga<\/button>/,
@@ -206,7 +223,7 @@ describe('openings loading', () => {
     const html = render({ status: 'draft', busy: true })
     expect(html).toMatch(/aria-checked="true"[^>]*>Rascunho<b class="e-num">1<\/b>/)
     expect(html).toContain(
-      '<div class="e-body e-busy" aria-busy="true"><div class="e-toolbar rc-openings-toolbar">',
+      '<div class="e-body e-busy" aria-busy="true"><fieldset class="e-toolbar rc-openings-toolbar">',
     )
     expect(html).toContain('<table class="e-tbl e-data rc-openings">')
     expect(html).toContain('SDR Júnior')
@@ -216,7 +233,7 @@ describe('openings loading', () => {
 
   it('drops the busy state once the tab has loaded', () => {
     const html = render()
-    expect(html).toContain('<div class="e-body e-busy"><div class="e-toolbar rc-openings-toolbar">')
+    expect(html).toContain('<div class="e-body e-busy"><fieldset class="e-toolbar rc-openings-toolbar">')
     expect(html).not.toContain('e-busy-bar')
   })
 })

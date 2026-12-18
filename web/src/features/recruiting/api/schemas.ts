@@ -36,6 +36,7 @@ export const openingRowSchema = z.object({
   headcount: z.number().int().positive(),
   badge: z.string().min(1).nullable(),
   manager: personRefSchema,
+  peoplePartner: personRefSchema.nullable(),
   sourcing: z.enum(['inbound', 'outbound']),
   funnel: z.array(z.object({ stageId: z.string().min(1), name: z.string().min(1), count })).min(1),
   goal: z.object({ target: count, reached: count, stageName: z.string().min(1) }),

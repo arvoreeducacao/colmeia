@@ -100,6 +100,7 @@ describe('decisions', () => {
       headcount: 1,
       badge: null,
       manager: { id: '00000000-0000-4000-8000-000000000002', name: 'Ana Teste' },
+      peoplePartner: null,
       sourcing: 'inbound' as const,
       funnel: [{ stageId: 'a', name: 'Triagem', count: 1 }],
       goal: { target: 1, reached: 0, stageName: 'Oferta' },

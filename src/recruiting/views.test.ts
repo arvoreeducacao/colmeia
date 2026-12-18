@@ -103,6 +103,11 @@ describe.skipIf(!testDatabaseUrl)('the funnel screens client against the API', (
       manager: { id: people.manager, name: 'Otavio' },
     })
     slug = opened.publicSlug as string
+    const listed = (await h.call(people.manager, 'GET', '/openings?status=open')).body.openings
+    expect(listed.find((row: { id: string }) => row.id === openingId)).toMatchObject({
+      manager: { id: people.manager, name: 'Otavio' },
+      peoplePartner: { id: people.peopleTeam, name: 'Thaliny' },
+    })
     expect(opened.stages.map((s) => [s.id, s.actor])).toEqual([
       ['screening', { type: 'agent', action: 'screen' }],
       ['assessment', { type: 'agent', action: 'grade' }],
