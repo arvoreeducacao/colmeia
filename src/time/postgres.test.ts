@@ -17,6 +17,8 @@ const punch = (externalId: string, at: string, personId: string = people.analyst
   at,
   source: 'pontotel',
   externalId,
+  recordNumber: null,
+  channel: null,
 })
 
 describe('months between two instants', () => {

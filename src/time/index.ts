@@ -1,9 +1,14 @@
+import { createHash } from 'node:crypto'
 import type { Hono } from 'hono'
 import type { AuthEnv } from '../auth/middleware.js'
 import type { Pool } from '../db/pool.js'
 import type { FieldVault } from '../security/vault.js'
 import type { TimeConfig } from './config.js'
 import { type ImportReport, importTimeClock } from './import.js'
+import { createPostgresOwnClockRepository } from './own-clock/postgres.js'
+import { InMemoryOwnClockRepository, type OwnClockRepository } from './own-clock/repository.js'
+import { createOwnClockRoutes } from './own-clock/routes.js'
+import { OwnClockService } from './own-clock/service.js'
 import { PontoTelClient } from './pontotel/client.js'
 import type { PeopleDirectory, TimelineWriter } from './ports.js'
 import { createPostgresTimeClockRepository } from './postgres.js'
@@ -31,6 +36,8 @@ export type TimeModuleDeps = {
   storage?: { pool: Pool; vault: FieldVault }
   repository?: TimeClockRepository
   timeOffRepository?: TimeOffRepository
+  ownClockRepository?: OwnClockRepository
+  receiptCode?: (value: string) => string
   fetch?: typeof fetch
   log?: (message: string) => void
 }
@@ -43,6 +50,7 @@ export type TimeModule = {
   onTimeOffRequested(listener: (request: TimeOffRequested) => Promise<void>): void
   onTimeOffDecided(listener: (decision: TimeOffDecided) => Promise<void>): void
   timeOff: TimeOffService
+  clock: OwnClockService
 }
 
 function vacationSourceOf(config: TimeConfig, fetcher?: typeof fetch): VacationSource | undefined {
@@ -51,6 +59,8 @@ function vacationSourceOf(config: TimeConfig, fetcher?: typeof fetch): VacationS
   if (source.kind === 'file') return createFileVacationSource(source.path)
   return createSheetsVacationSource({ spreadsheetId: source.spreadsheetId, key: source.key, fetch: fetcher })
 }
+
+const receiptField = 'time_clock_receipt'
 
 const errorMessage = (error: unknown) => (error instanceof Error ? error.message : 'unknown error')
 
@@ -97,10 +107,11 @@ export function createTimeModule(deps: TimeModuleDeps): TimeModule {
   const routes = createTimeClockRoutes({ repository, people: deps.people, config: deps.config })
   const requestedListeners: ((request: TimeOffRequested) => Promise<void>)[] = []
   const decidedListeners: ((decision: TimeOffDecided) => Promise<void>)[] = []
+  const timeOffRepository =
+    deps.timeOffRepository ??
+    (storage ? createPostgresTimeOffRepository(storage.pool) : new InMemoryTimeOffRepository())
   const timeOff = new TimeOffService({
-    repository:
-      deps.timeOffRepository ??
-      (storage ? createPostgresTimeOffRepository(storage.pool) : new InMemoryTimeOffRepository()),
+    repository: timeOffRepository,
     leaves: repository,
     people: deps.people,
     timeline: deps.timeline,
@@ -123,9 +134,28 @@ export function createTimeModule(deps: TimeModuleDeps): TimeModule {
   })
   const imported = Boolean(vacationImport?.write && vacationSource)
   routes.route('/time-off', createTimeOffRoutes(timeOff, { imported }))
+  const clock = new OwnClockService({
+    repository:
+      deps.ownClockRepository ??
+      (storage
+        ? createPostgresOwnClockRepository(storage.pool, storage.vault)
+        : new InMemoryOwnClockRepository(repository)),
+    punches: repository,
+    timeOff: timeOffRepository,
+    people: deps.people,
+    receiptCode:
+      deps.receiptCode ??
+      (storage
+        ? (value) => storage.vault.index(receiptField, value)
+        : (value) => createHash('sha256').update(value).digest('base64url')),
+    timeZone: deps.config.timeZone,
+    extraDaysOff: deps.config.extraDaysOff,
+  })
+  routes.route('/clock', createOwnClockRoutes(clock))
   return {
     routes,
     timeOff,
+    clock,
     syncOnce,
     importVacationsOnce,
     onTimeOffRequested(listener) {
@@ -144,7 +174,7 @@ export function createTimeModule(deps: TimeModuleDeps): TimeModule {
             onError: (error) => log(`time clock import failed: ${errorMessage(error)}`),
           }),
         )
-      } else log('time clock import disabled: PONTOTEL_USERNAME and PONTOTEL_PASSWORD are not set')
+      } else log('time clock import disabled: TIME_CLOCK_SOURCE is not pontotel')
       if (vacationImport && vacationSource) {
         const loop = startSyncLoop({
           intervalMs: vacationImport.intervalMinutes * 60_000,

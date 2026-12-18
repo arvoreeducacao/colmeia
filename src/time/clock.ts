@@ -4,6 +4,8 @@ export type Punch = {
   at: string
   source: string
   externalId: string
+  recordNumber?: number | null
+  channel?: 'web' | 'slack' | 'adjustment' | null
 }
 
 export type WorkSchedule = { weekdayMinutes: readonly number[] }

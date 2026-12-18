@@ -59,7 +59,8 @@ function vacationImportSource(env: NodeJS.ProcessEnv) {
 }
 
 export function loadTimeConfig(env: NodeJS.ProcessEnv = process.env): TimeConfig {
-  const hasCredentials = Boolean(env.PONTOTEL_USERNAME && env.PONTOTEL_PASSWORD)
+  const hasCredentials =
+    env.TIME_CLOCK_SOURCE === 'pontotel' && Boolean(env.PONTOTEL_USERNAME && env.PONTOTEL_PASSWORD)
   const vacationSource = vacationImportSource(env)
   return timeConfigSchema.parse({
     timeZone: env.TIME_ZONE || undefined,
