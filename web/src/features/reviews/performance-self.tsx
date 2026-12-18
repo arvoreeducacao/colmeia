@@ -3,6 +3,7 @@ import type { ReviewContent } from '../../../../src/reviews/performance/model.js
 import { formatCalendarDate, interpolate, plural } from '../../i18n/format.js'
 import { AiMark, AiTag } from '../../ui/ai.js'
 import { Button } from '../../ui/button.js'
+import { AllSaved } from '../../ui/all-saved.js'
 import { ConfirmPopover } from '../../ui/confirm-popover.js'
 import { HelpTip } from '../../ui/help-tip.js'
 import {
@@ -62,7 +63,6 @@ export function SelfReviewCard({
   const [content, setContent] = useState<ReviewContent>(() => startingContent(model, review))
   const [dirty, setDirty] = useState(false)
   const [busy, setBusy] = useState(false)
-  const [saved, setSaved] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const { touch, aiField } = useDraftFields(review.suggestion, content)
   const readOnly = !review.canEdit
@@ -70,7 +70,6 @@ export function SelfReviewCard({
   const run = async (action: () => Promise<SelfReview>) => {
     setBusy(true)
     setError(null)
-    setSaved(false)
     try {
       const next = await action()
       onChanged(next)
@@ -86,7 +85,6 @@ export function SelfReviewCard({
   const change = (next: ReviewContent) => {
     setContent(next)
     setDirty(true)
-    setSaved(false)
   }
 
   const setCriterion = (key: string, patch: Partial<ReviewContent['criteria'][number]>) =>
@@ -100,7 +98,6 @@ export function SelfReviewCard({
   const save = async () => {
     if (await run(() => saveSelfReview(review.id, content))) {
       setDirty(false)
-      setSaved(true)
     }
   }
 
@@ -263,9 +260,13 @@ export function SelfReviewCard({
               {busy ? reviewText.working : text.sign}
             </Button>
           )}
-          <Button disabled={busy || !dirty} onClick={save}>
-            {saved ? reviewText.saved : reviewText.save}
-          </Button>
+          {dirty || busy ? (
+            <Button disabled={busy} onClick={save}>
+              {reviewText.save}
+            </Button>
+          ) : (
+            <AllSaved />
+          )}
           <span className="pp-note" role="status">
             {missing > 0 ? plural(missing, reviewText.missingLevels) : text.signHint}
           </span>

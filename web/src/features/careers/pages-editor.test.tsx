@@ -157,7 +157,8 @@ describe('pages editor', () => {
     expect(html.indexOf('class="pg-editor"')).toBeLessThan(html.indexOf('class="pg-preview"'))
     expect(html).toContain('aria-label="HTML do modelo"')
     expect(html).toContain('&lt;h1&gt;{{headline}}&lt;/h1&gt;')
-    expect(html).toMatch(/<button[^>]*disabled=""[^>]*>Salvar versão<\/button>/)
+    expect(html).toContain('Tudo salvo')
+    expect(html).not.toContain('>Salvar versão<')
     const fresh = render(
       { source: pageTemplates.offer.starter, base: null, baseVersion: null, editing: true },
       { page: 'offer' },

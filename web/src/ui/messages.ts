@@ -1,4 +1,5 @@
 export const messages = {
+  allSaved: 'Tudo salvo',
   filters: {
     clear: 'Limpar filtros',
   },

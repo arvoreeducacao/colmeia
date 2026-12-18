@@ -1,6 +1,7 @@
 import { type FormEvent, useId, useState } from 'react'
 import { interpolate } from '../../i18n/format.js'
 import { Button } from '../../ui/button.js'
+import { AllSaved } from '../../ui/all-saved.js'
 import { DatePicker } from '../../ui/date-picker.js'
 import { Input } from '../../ui/input.js'
 import { Select } from '../../ui/select.js'
@@ -134,14 +135,13 @@ export function RecordForm({
         />
       </div>
       <div className="adm-record-foot">
-        <Button type="submit" disabled={!dirty || state === 'saving'}>
-          {state === 'saving' ? text.saving : text.save}
-        </Button>
-        {state === 'saved' ? (
-          <p className="e-muted" role="status">
-            {text.saved}
-          </p>
-        ) : null}
+        {dirty || state === 'saving' ? (
+          <Button type="submit" disabled={state === 'saving'}>
+            {state === 'saving' ? text.saving : text.save}
+          </Button>
+        ) : (
+          <AllSaved />
+        )}
         {state === 'failed' ? (
           <p className="adm-error" role="alert">
             {text.failed}

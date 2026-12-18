@@ -7,6 +7,7 @@ import { AiMark, AiTag } from '../../ui/ai.js'
 import { AiBuilding, type AiBuildingSection, AiBuildingSections } from '../../ui/ai-building.js'
 import { Avatar } from '../../ui/avatar.js'
 import { Button } from '../../ui/button.js'
+import { AllSaved } from '../../ui/all-saved.js'
 import { Checkbox } from '../../ui/checkbox.js'
 import { DatePicker } from '../../ui/date-picker.js'
 import { Input, Textarea } from '../../ui/input.js'
@@ -69,11 +70,7 @@ const planGoal = (key: string): AiBuildingSection => ({
   ],
 })
 
-const planBlueprint: readonly AiBuildingSection[] = [
-  planGoal('first'),
-  planGoal('second'),
-  planGoal('third'),
-]
+const planBlueprint: readonly AiBuildingSection[] = [planGoal('first'), planGoal('second'), planGoal('third')]
 
 const planSideBlueprint: readonly AiBuildingSection[] = [
   {
@@ -203,7 +200,6 @@ export function PlanView({
   const [content, setContent] = useState<PlanContent>(() => contentOf(plan))
   const [dirty, setDirty] = useState(false)
   const [busy, setBusy] = useState(false)
-  const [saved, setSaved] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const captionId = useId()
   const [owned, setOwned] = useState<ReadonlySet<string>>(() => new Set())
@@ -255,7 +251,6 @@ export function PlanView({
   const run = async (action: () => Promise<Plan>) => {
     setBusy(true)
     setError(null)
-    setSaved(false)
     try {
       const next = await action()
       onChanged(next)
@@ -272,13 +267,11 @@ export function PlanView({
   const change = (next: PlanContent) => {
     setContent(next)
     setDirty(true)
-    setSaved(false)
   }
 
   const save = async () => {
     if (await run(() => savePlan(plan.id, content))) {
       setDirty(false)
-      setSaved(true)
     }
   }
 
@@ -456,9 +449,13 @@ export function PlanView({
         ) : null}
         {plan.canEdit ? (
           <div className="dv-buttons">
-            <Button disabled={busy || !dirty} onClick={save}>
-              {busy ? text.working : saved ? text.saved : text.save}
-            </Button>
+            {dirty || busy ? (
+              <Button disabled={busy} onClick={save}>
+                {busy ? text.working : text.save}
+              </Button>
+            ) : (
+              <AllSaved />
+            )}
           </div>
         ) : null}
       </div>

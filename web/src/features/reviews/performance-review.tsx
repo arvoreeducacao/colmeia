@@ -12,6 +12,7 @@ import { AiBuilding, type AiBuildingSection, AiBuildingSections } from '../../ui
 import { useAutoGrow } from '../../ui/auto-grow.js'
 import { Avatar } from '../../ui/avatar.js'
 import { Button } from '../../ui/button.js'
+import { AllSaved } from '../../ui/all-saved.js'
 import { ChoiceGroup } from '../../ui/choice-group.js'
 import { ConfirmPopover } from '../../ui/confirm-popover.js'
 import { HelpTip } from '../../ui/help-tip.js'
@@ -354,7 +355,6 @@ export function ReviewPanel({
   const [dirty, setDirty] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [saved, setSaved] = useState(false)
   const [asking, setAsking] = useState(false)
   const [flagged, setFlagged] = useState<string | null>(null)
   const { touch, aiField } = useDraftFields(review.suggestion, content)
@@ -373,7 +373,6 @@ export function ReviewPanel({
   const run = async (action: () => Promise<Review>) => {
     setBusy(true)
     setError(null)
-    setSaved(false)
     try {
       const next = await action()
       onChanged(next)
@@ -389,7 +388,6 @@ export function ReviewPanel({
   const change = (next: ReviewContent) => {
     setContent(next)
     setDirty(true)
-    setSaved(false)
   }
 
   const setCriterion = (key: string, patch: Partial<ReviewContent['criteria'][number]>) =>
@@ -404,7 +402,6 @@ export function ReviewPanel({
     const next = await run(() => saveReview(review.id, content))
     if (next) {
       setDirty(false)
-      setSaved(true)
     }
   }
 
@@ -585,9 +582,13 @@ export function ReviewPanel({
               />
             ) : null}
             {review.canEdit ? (
-              <Button disabled={busy || !dirty} onClick={save}>
-                {saved ? text.saved : text.save}
-              </Button>
+              dirty || busy ? (
+                <Button disabled={busy} onClick={save}>
+                  {text.save}
+                </Button>
+              ) : (
+                <AllSaved />
+              )
             ) : null}
             <span className="pp-note" role="status">
               {missing > 0 ? plural(missing, text.missingLevels) : text.signHint}
