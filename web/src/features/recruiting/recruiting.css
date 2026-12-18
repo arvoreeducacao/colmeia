@@ -3281,7 +3281,11 @@
 }
 
 .rc-reopened-busy {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   font-size: 12px;
+  color: var(--ai);
 }
 
 @media (prefers-reduced-motion: reduce) {

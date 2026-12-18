@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { MemoryRouter } from 'react-router'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { ApiError } from '../../api/fetch-json.js'
 import { buildExampleData, exampleIds } from './api/example-data.js'
 import type { Application } from './api/schemas.js'
@@ -14,6 +14,7 @@ import {
   closureTitle,
   type EvidenceTab,
   evidenceTabs,
+  flushOnLeave,
   httpsOnly,
   interviewStatus,
   lineAt,
@@ -558,6 +559,30 @@ describe('application loading', () => {
 })
 
 describe('closure', () => {
+  it('runs a waiting bring-back when the page is left, and once more on unmount', () => {
+    const target = new EventTarget()
+    const flush = vi.fn()
+    const stop = flushOnLeave(target, flush)
+    target.dispatchEvent(new Event('pagehide'))
+    expect(flush).toHaveBeenCalledTimes(1)
+    stop()
+    expect(flush).toHaveBeenCalledTimes(2)
+    target.dispatchEvent(new Event('pagehide'))
+    expect(flush).toHaveBeenCalledTimes(2)
+  })
+
+  it('shows the AI working while it reopens, and the first message time when it is done', () => {
+    const busy = renderToStaticMarkup(<Reopened at={new Date(2026, 11, 17, 15, 4)} busy />)
+    expect(busy).toMatch(/<span class="rc-reopened-busy"><svg class="e-ai-mark is-working"/)
+    expect(busy).toContain('Reabrindo…</span>')
+    const done = renderToStaticMarkup(
+      <Reopened at={new Date(2026, 11, 17, 15, 4)} messageAt={new Date(2026, 11, 17, 15, 5)} />,
+    )
+    expect(done).toContain(
+      '<p class="rc-reopened e-fresh" role="status">Candidatura reaberta. A IA mandou a primeira mensagem às 15:05.',
+    )
+  })
+
   it('shows the reopened line with an undo while the bring-back waits', () => {
     const html = renderToStaticMarkup(<Reopened at={new Date(2026, 11, 17, 15, 4)} onUndo={() => {}} />)
     expect(html).toContain('<p class="rc-reopened e-fresh" role="status">Candidatura reaberta às 15:04.')
