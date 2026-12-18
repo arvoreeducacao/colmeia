@@ -5,12 +5,7 @@ import type { Hono } from 'hono'
 
 const apiPrefixes = ['/api', '/auth', '/mcp', '/oauth', '/.well-known', '/public', '/hooks', '/assets']
 
-export function withStyle(index: string, style: string | null): string {
-  if (!style) return index
-  return index.replace('</head>', `<style id="org-theme">${style.replaceAll('</', '<\\/')}</style></head>`)
-}
-
-export function mountWeb(app: Hono, webRoot: string, appStyle?: () => Promise<string | null>): void {
+export function mountWeb(app: Hono, webRoot: string): void {
   if (!existsSync(webRoot)) return
   app.use(
     '/assets/*',
@@ -22,13 +17,13 @@ export function mountWeb(app: Hono, webRoot: string, appStyle?: () => Promise<st
     }),
   )
   const index = readFileSync(join(webRoot, 'index.html'), 'utf8')
-  app.get('*', async (c) => {
+  app.get('*', (c) => {
     const path = c.req.path
     if (apiPrefixes.some((prefix) => path === prefix || path.startsWith(`${prefix}/`))) {
       c.header('cache-control', 'no-store')
       return c.json({ error: 'not_found' }, 404)
     }
     c.header('cache-control', 'no-cache')
-    return c.html(withStyle(index, appStyle ? await appStyle().catch(() => null) : null))
+    return c.html(index)
   })
 }

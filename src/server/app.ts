@@ -79,7 +79,7 @@ export type AppDeps = {
   agentWork?: Hono<AuthEnv>
   slackConnections?: SlackConnectionsModule
   evidenceSources?: Hono<AuthEnv>
-  theme?: { api: Hono<AuthEnv>; publicRoutes: Hono; appStyle: () => Promise<string | null> }
+  theme?: { api: Hono<AuthEnv>; publicRoutes: Hono }
   fetch?: typeof fetch
   now?: () => number
 }
