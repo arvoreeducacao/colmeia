@@ -50,6 +50,7 @@ export const messages = {
       time_clock: 'Ponto e escritório',
       my_team: 'Pessoas',
       team_leadership: '1:1 e feedback',
+      team_openings: 'Vagas',
       team_reviews: 'Avaliações',
       team_development: 'PDIs',
       team_time_off: 'Férias',

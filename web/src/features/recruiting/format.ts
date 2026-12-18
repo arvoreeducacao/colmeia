@@ -1,3 +1,4 @@
+import { interpolate } from '../../i18n/format.js'
 import type { Pay } from './api/schemas.js'
 import { messages } from './messages.js'
 
@@ -96,4 +97,22 @@ export function funnelHeights(counts: readonly number[], max = 22, min = 4): num
   const top = Math.max(0, ...counts)
   if (top === 0) return counts.map(() => min)
   return counts.map((count) => Math.max(min, Math.round((max * Math.log1p(count)) / Math.log1p(top))))
+}
+
+export function stageInSentence(name: string): string {
+  return name.replace(
+    /^(\p{Lu})(\p{Ll}+)(?=\s|$)/u,
+    (_, first: string, rest: string) => `${first.toLocaleLowerCase('pt-BR')}${rest}`,
+  )
+}
+
+const clockHour = new Intl.DateTimeFormat('pt-BR', { hour: 'numeric', minute: '2-digit' })
+
+export function formatWhen(at: string, now: Date): string {
+  const then = new Date(at)
+  const days = daysBetween(localDate(then), localDate(now))
+  const hour = clockHour.format(then).replace(':00', 'h').replace(':', 'h')
+  if (days === 0) return interpolate(formatWords.at, { day: formatWords.today, hour })
+  if (days === 1) return interpolate(formatWords.at, { day: formatWords.yesterday, hour })
+  return interpolate(formatWords.on, { day: formatDay(at) })
 }

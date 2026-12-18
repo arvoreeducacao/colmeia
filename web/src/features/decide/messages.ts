@@ -210,6 +210,18 @@ export const decideMessages = {
     action: 'Decidir na vaga',
     answer: 'Responder na candidatura',
   },
+  verdict: {
+    title: 'Passar {name} para {next}?',
+    withLeader: 'a conversa com {name}',
+    action: 'Decidir a etapa',
+    met: '{met} de {total} requisitos',
+    minutes: '{count} min',
+    suggestion: {
+      advance: 'A IA sugere seguir',
+      reject: 'A IA sugere não seguir',
+      unsure: 'A IA não tem certeza',
+    },
+  },
   admission: {
     plan: 'Plano de {title}',
     planDetail: 'A IA montou os passos',

@@ -107,6 +107,7 @@ describe('decisions', () => {
       goal: { target: 1, reached: 0, stageName: 'Oferta' },
       dueDate: null,
       now: { kind: 'waiting_on_you' as const, summary: 'Aprovar a vaga' },
+      verdicts: [],
     }
     const decisions = openingDecisions([
       row,
@@ -128,6 +129,33 @@ describe('decisions', () => {
     const asked = present(openingDecisions([question])[0] as Decision)
     expect(asked.to).toBe(`/openings/${row.id}/applications/00000000-0000-4000-8000-000000000009`)
     expect(asked.action).toBe('Responder na candidatura')
+
+    const verdict = {
+      id: '00000000-0000-4000-8000-000000000010',
+      applicationId: '00000000-0000-4000-8000-000000000011',
+      name: 'Rita Exemplo',
+      stage: 'Dinâmica',
+      next: 'Conversa com líder',
+      nextLeader: 'Ana Teste',
+      suggestion: 'advance' as const,
+      reason: 'mostrou os requisitos da vaga.',
+      at: '2026-12-18T13:00:00.000Z',
+      startsAt: '2026-12-18T12:00:00.000Z',
+      durationSeconds: 2520,
+      met: 4,
+      total: 5,
+    }
+    const read = openingDecisions([{ ...row, now: null, verdicts: [verdict] }])
+    expect(read).toHaveLength(1)
+    const readView = present(read[0] as Decision)
+    expect(readView.title).toBe('Passar Rita Exemplo para a conversa com Ana Teste?')
+    expect(readView.to).toBe(`/openings/${row.id}/applications/${verdict.applicationId}`)
+    expect(readView.action).toBe('Decidir a etapa')
+    expect(readView.facts.map((fact) => fact.text)).toEqual([
+      'A IA sugere seguir',
+      '4 de 5 requisitos',
+      'Dinâmica · 18 de dezembro · 42 min',
+    ])
   })
 
   it('asks for the admission step the person can act on', () => {

@@ -16,11 +16,25 @@ import type {
   Prospect,
   RejectionsReview,
   Scenario,
+  TimelineItem,
   TrialCalls,
   WritingAssessment,
 } from './schemas.js'
 
 const uuid = (n: number) => `00000000-0000-4000-8000-${n.toString(16).padStart(12, '0')}`
+
+export const emptyMoment: Omit<TimelineItem, 'id' | 'kind' | 'at'> = {
+  stage: null,
+  passed: null,
+  score: null,
+  met: null,
+  total: null,
+  count: null,
+  channel: null,
+  durationSeconds: null,
+  people: [],
+  target: null,
+}
 
 export const exampleInterviewId = '00000000-0000-4000-8000-000000000801'
 
@@ -636,6 +650,10 @@ export function buildExampleData(now: Date): ExampleData {
               atSeconds: 1630,
             },
           ],
+          verdict: {
+            suggestion: 'advance',
+            reason: 'Mostrou vendas por telefone com meta batida; falta ver como acha quem decide.',
+          },
           transcript: true,
           video: false,
         },
@@ -645,6 +663,75 @@ export function buildExampleData(now: Date): ExampleData {
     codingTrial: null,
     closure: null,
     teamQuestions: [],
+    timeline: [
+      {
+        ...emptyMoment,
+        id: 'interview:example',
+        kind: 'interview',
+        at: minutesAgo(now, 3 * 24 * 60),
+        stage: 'Conversa com Gente',
+        met: 1,
+        total: 2,
+        durationSeconds: 2460,
+        people: ['Joana'],
+        target: { tab: 'interview', id: exampleInterviewId },
+      },
+      {
+        ...emptyMoment,
+        id: 'messages:example',
+        kind: 'messages',
+        at: minutesAgo(now, 5 * 24 * 60),
+        count: 6,
+        channel: 'whatsapp',
+        target: { tab: 'messages', id: null },
+      },
+      {
+        ...emptyMoment,
+        id: 'trial:example',
+        kind: 'trial',
+        at: minutesAgo(now, 9 * 24 * 60),
+        stage: 'Ligação com cliente',
+        passed: true,
+        score: 8.6,
+        target: { tab: 'trial', id: uuid(0x601) },
+      },
+      {
+        ...emptyMoment,
+        id: 'assessment:example',
+        kind: 'assessment',
+        at: minutesAgo(now, 12 * 24 * 60),
+        stage: 'Prova de IA',
+        passed: true,
+        score: 9.1,
+        met: 3,
+        total: 3,
+        target: { tab: 'assessment', id: null },
+      },
+      {
+        ...emptyMoment,
+        id: 'screening:example',
+        kind: 'screening',
+        at: minutesAgo(now, 13 * 24 * 60),
+        passed: true,
+        target: { tab: 'screening', id: null },
+      },
+      {
+        ...emptyMoment,
+        id: 'applied:example',
+        kind: 'applied',
+        at: minutesAgo(now, 13 * 24 * 60 + 30),
+        target: { tab: 'form', id: null },
+      },
+    ],
+    stageDecision: {
+      id: uuid(0x901),
+      stage: 'Conversa com Gente',
+      next: 'Conversa com líder',
+      nextLeader: 'Pedro Almeida',
+      suggestion: 'advance',
+      reason: 'mostrou vendas por telefone com meta batida, e falta ver como acha quem decide a compra.',
+      at: minutesAgo(now, 3 * 24 * 60 - 60),
+    },
   }
 
   const igor: Application = {
@@ -657,6 +744,8 @@ export function buildExampleData(now: Date): ExampleData {
     ),
     brief: null,
     evidence: { calls: [], assessment: null, messages: [], groupSession: null },
+    timeline: [],
+    stageDecision: null,
   }
 
   const livia: Application = {

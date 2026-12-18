@@ -1,6 +1,7 @@
 import './recruiting.css'
 import { useCallback } from 'react'
 import type { Feature } from '../../app/feature.js'
+import { leadsSomeone } from '../../session/session.js'
 import { ApplicationPage } from './application-page.js'
 import { AssessmentsPage } from './assessments-page.js'
 import { ChallengesPage } from './challenges-page.js'
@@ -8,6 +9,7 @@ import { CodingPage } from './coding-page.js'
 import { SettingsPage } from './guidance.js'
 import { LiveRoomPage } from './live-room-page.js'
 import { mailboxHomeRedirect } from './mailbox.js'
+import { MyOpeningPage, MyOpeningsPage } from './my-openings-page.js'
 import { OpeningPage } from './opening-page.js'
 import { OpeningRequestPage } from './opening-request.js'
 import { OpeningsPage } from './openings-page.js'
@@ -20,6 +22,13 @@ import { SetupPage } from './setup-page.js'
 import { TalentPoolPage } from './talent-pool-page.js'
 import { useLoader } from './use-loader.js'
 import { WritingLibraryPage } from './writing-library-page.js'
+
+function useNewReadingsBadge(): number | undefined {
+  const { client } = useRecruiting()
+  const load = useCallback(() => client.listMine(), [client])
+  const { state } = useLoader(load)
+  return state.status === 'ready' && state.data.newReadings > 0 ? state.data.newReadings : undefined
+}
 
 function useOpenOpeningsBadge(): number | undefined {
   const { client } = useRecruiting()
@@ -47,6 +56,10 @@ export const feature: Feature = {
       path: 'openings/:openingId/applications/:applicationId/coding/:trialId',
       element: <CodingPage />,
     },
+    { path: 'me/openings', element: <MyOpeningsPage /> },
+    { path: 'me/openings/new', element: <OpeningRequestPage back="/me/openings" /> },
+    { path: 'me/openings/:openingId', element: <MyOpeningPage /> },
+    { path: 'me/openings/:openingId/applications/:applicationId', element: <ApplicationPage mine /> },
     { path: 'assessments', element: <AssessmentsPage /> },
     { path: 'assessments/sales-call', element: <ScenariosPage /> },
     { path: 'assessments/writing', element: <WritingLibraryPage /> },
@@ -57,6 +70,7 @@ export const feature: Feature = {
   nav: [
     { slot: 'openings', to: '/openings', useBadge: useOpenOpeningsBadge },
     { slot: 'assessments', to: '/assessments' },
+    { slot: 'team_openings', to: '/me/openings', visible: leadsSomeone, useBadge: useNewReadingsBadge },
   ],
   homeRedirect: mailboxHomeRedirect,
 }

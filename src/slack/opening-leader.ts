@@ -2,7 +2,11 @@ import type { CoreStore } from '../core/store.js'
 import type { LeaderNews } from '../recruiting/leader-news.js'
 import type { SlackDirect } from './web-api.js'
 
-const lower = (text: string) => text.toLocaleLowerCase('pt-BR')
+const lower = (name: string) =>
+  name.replace(
+    /^(\p{Lu})(\p{Ll}+)(?=\s|$)/u,
+    (_, first: string, rest: string) => `${first.toLocaleLowerCase('pt-BR')}${rest}`,
+  )
 
 function nextOf(news: Extract<LeaderNews, { kind: 'interview_read' }>): string {
   if (news.nextIsLeader) return 'a conversa com você'

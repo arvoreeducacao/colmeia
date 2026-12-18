@@ -18,7 +18,7 @@ import {
   type Suggestion,
 } from '../policies/api.js'
 import type { RecruitingClient } from '../recruiting/api/client.js'
-import type { OpeningRow } from '../recruiting/api/schemas.js'
+import type { OpeningRow, VerdictRow } from '../recruiting/api/schemas.js'
 import { canFollowReviews } from '../reviews/feature.js'
 import {
   type Cycle,
@@ -53,6 +53,7 @@ export type DecisionFact = { text: string; tone?: 'ai' | 'risk' }
 
 export type Decision =
   | { area: 'openings'; id: string; opening: OpeningRow; summary: string; applicationId?: string }
+  | { area: 'openings'; id: string; opening: OpeningRow; verdict: VerdictRow }
   | { area: 'enter_and_leave'; id: string; request: AdmissionRequest; step: StepView | null }
   | { area: 'probation'; id: string; period: ProbationSummary }
   | { area: 'performance'; id: string; proposal: Proposal }
@@ -91,11 +92,18 @@ const openRequestStatuses: readonly AdmissionRequest['status'][] = [
 
 export function openingDecisions(rows: readonly OpeningRow[]): Decision[] {
   const seen = new Set<string>()
-  return rows.flatMap((opening) => {
-    if (opening.now?.kind !== 'waiting_on_you' || seen.has(opening.id)) return []
+  return rows.flatMap((opening): Decision[] => {
+    if (seen.has(opening.id)) return []
     seen.add(opening.id)
+    const verdicts: Decision[] = opening.verdicts.map((verdict) => ({
+      area: 'openings',
+      id: `verdict:${verdict.id}`,
+      opening,
+      verdict,
+    }))
+    if (opening.now?.kind !== 'waiting_on_you') return verdicts
     const { summary, applicationId } = opening.now
-    return [{ area: 'openings', id: `opening:${opening.id}`, opening, summary, applicationId }]
+    return [...verdicts, { area: 'openings', id: `opening:${opening.id}`, opening, summary, applicationId }]
   })
 }
 
