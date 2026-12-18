@@ -31,6 +31,7 @@ export type PulseModuleDeps = {
   slackClimate?: { botToken: string; connected?: () => Promise<readonly ConnectedReader[]> } | null
   now?: () => Date
   timeZone?: string
+  personBrief?: (personId: string) => Promise<string | null>
 }
 
 export function createPulseModule(deps: PulseModuleDeps) {
@@ -44,6 +45,7 @@ export function createPulseModule(deps: PulseModuleDeps) {
     baseUrl: deps.baseUrl,
     now: deps.now,
     timeZone: deps.timeZone,
+    personBrief: deps.personBrief,
   })
   const checkin =
     deps.launches && deps.roles

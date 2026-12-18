@@ -304,8 +304,11 @@ describe('climate screens', () => {
       />,
     )
     expect(review).toContain('Agendar para')
-    expect(review).toContain('Como a primeira mensagem chega')
+    expect(review).toContain('Como a conversa começa')
     expect(review).toContain('Oi, Marina!')
+    expect(review).toContain('Para começar: como você está no trabalho nestas últimas semanas?')
+    expect(review).toContain('A IA segue a conversa até cobrir as 4 perguntas')
+    expect(review).toContain('em 3 temas, numa conversa.')
     expect(review).toContain('Mudar')
     expect(review).toContain('aria-current="step"')
   })

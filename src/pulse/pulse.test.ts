@@ -12,7 +12,7 @@ import { createApp } from '../server/app.js'
 import type { SlackRequestHandler } from '../slack/door.js'
 import { SlackThreads } from '../slack/threads.js'
 import { createPulseModule, type PulseModule } from './index.js'
-import { batchesOf, starterQuestions } from './model.js'
+import { starterQuestions } from './model.js'
 import { parseWithoutAgent } from './reader.js'
 
 const config: Config = {
@@ -51,16 +51,10 @@ const person = (id: string, name: string, leaderId: string | null, teamId: strin
 const productNames = ['Bruna', 'Caio', 'Davi', 'Elis', 'Fabio', 'Gabi']
 
 describe('climate surveys and pulses', () => {
-  it('asks the questions in batches of at most four and ends a batch at each open question', () => {
-    expect(batchesOf(starterQuestions.survey).map((batch) => batch.length)).toEqual([4, 4, 4, 1])
-    expect(batchesOf(starterQuestions.pulse).map((batch) => batch.length)).toEqual([3])
-  })
-
   it('reads a reply without the agent by the numbers in order or by question number', () => {
     const questions = starterQuestions.pulse
     expect(parseWithoutAgent(questions, { values: {}, texts: {} }, '4 e 2, falta foco')).toEqual({
       draft: { values: { wellbeing: 4, workload: 2 }, texts: { help: '4 e 2, falta foco' } },
-      followUp: null,
     })
     expect(parseWithoutAgent(questions, { values: {}, texts: {} }, '2: 5, 1: 3').draft.values).toEqual({
       wellbeing: 3,
@@ -150,9 +144,10 @@ describe.skipIf(!testDatabaseUrl)('climate surveys and pulses over Slack', () =>
     })
     handler = pulse.slackHandler()
     app = createApp({ config, core, sessions, pulse })
-    gateway.answer('pulse.read_reply', (call) => {
+    gateway.answer('pulse.converse', (call) => {
       const reply = /<reply>\n([\s\S]*)\n<\/reply>/.exec(String(call.prompt))?.[1] ?? ''
-      if (reply === 'normal') return { answers: [], followUp: 'O que faria a sua semana ser melhor?' }
+      if (reply === 'normal')
+        return { answers: [], declined: [], next: 'O que faria a sua semana ser melhor?', stop: false }
       const numbers = [...reply.matchAll(/\d+/g)].map((match) => Number(match[0]))
       const text = reply.replace(/[\d,]+/g, '').trim() || null
       return {
@@ -161,7 +156,9 @@ describe.skipIf(!testDatabaseUrl)('climate surveys and pulses over Slack', () =>
           { key: 'workload', value: numbers[1] ?? null, text: null },
           { key: 'help', value: null, text },
         ],
-        followUp: numbers.length < 2 ? 'E a carga de trabalho, de 1 a 5?' : null,
+        declined: [],
+        next: numbers.length < 2 ? 'E a carga de trabalho, de 1 a 5?' : null,
+        stop: false,
       }
     })
     gateway.answer('pulse.read_themes', {
@@ -255,7 +252,10 @@ describe.skipIf(!testDatabaseUrl)('climate surveys and pulses over Slack', () =>
       'Oi, Bruna! Começou uma pesquisa rápida *Pulso de março, semana 1*',
     )
     expect(sentTo('bruna')[0]?.text).toContain('nunca a resposta de alguém')
-    expect(sentTo('bruna')[0]?.text).toContain('*3.* O que mais ajudaria você agora? _(resposta livre)_')
+    expect(sentTo('bruna')[0]?.text).toContain(
+      'Para começar: como você está no trabalho nestas últimas semanas?',
+    )
+    expect(sentTo('bruna')[0]?.text).not.toContain('*1.*')
     expect(await handler.awaitingReply(await threadOf('bruna'))).toBe(true)
   })
 
@@ -270,8 +270,8 @@ describe.skipIf(!testDatabaseUrl)('climate surveys and pulses over Slack', () =>
     expect(wrong.messages[0]?.text).toBe('Esta conversa é com outra pessoa.')
     const answered = await handler.reply(as(member(0)), thread, '4, 2, prioridades mais claras')
     expect(answered.status).toBe('confirming')
-    expect(answered.messages[0]?.text).toContain('*1.* Estou bem no trabalho nestas últimas semanas. → 4')
-    expect(answered.messages[0]?.text).toContain('→ "prioridades mais claras"')
+    expect(answered.messages[0]?.text).toContain('• *Estou bem no trabalho nestas últimas semanas:* 4 de 5')
+    expect(answered.messages[0]?.text).toContain('prioridades mais claras')
     const { rows: drafts } = await pool.query('SELECT draft FROM pulse_invites WHERE draft IS NOT NULL')
     expect(drafts).toHaveLength(1)
     expect(drafts[0]?.draft).toMatch(/^enx1\./)

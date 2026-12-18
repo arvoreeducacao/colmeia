@@ -7,8 +7,6 @@ export const questionKinds = ['scale', 'nps', 'open'] as const
 export type QuestionKind = (typeof questionKinds)[number]
 
 export const MAX_PULSE_QUESTIONS = 5
-export const MAX_BATCH = 4
-export const MAX_FOLLOW_UPS = 2
 export const MAX_TEXT_LENGTH = 2000
 export const REMIND_AFTER_DAYS = 3
 export const INVITES_PER_TICK = 40
@@ -52,6 +50,8 @@ export type SurveyInput = z.infer<typeof surveyInputSchema>
 export const draftSchema = z.object({
   values: z.record(z.string(), z.number().int()).default({}),
   texts: z.record(z.string(), z.string()).default({}),
+  declined: z.array(z.string()).max(40).optional(),
+  asked: z.string().max(600).optional(),
 })
 export type Draft = z.infer<typeof draftSchema>
 
@@ -101,20 +101,6 @@ export const starterQuestions: Record<SurveyKind, Question[]> = {
   ],
 }
 
-export function batchesOf(questions: readonly Question[]): Question[][] {
-  const batches: Question[][] = []
-  let current: Question[] = []
-  for (const question of questions) {
-    current.push(question)
-    if (question.kind === 'open' || current.length === MAX_BATCH) {
-      batches.push(current)
-      current = []
-    }
-  }
-  if (current.length > 0) batches.push(current)
-  return batches
-}
-
 export const rangeOf = (kind: QuestionKind): [number, number] | null =>
   kind === 'nps' ? [0, 10] : kind === 'scale' ? [1, 5] : null
 
@@ -123,6 +109,17 @@ export function validValue(question: Question, value: number | null | undefined)
   if (!range || value === null || value === undefined || !Number.isInteger(value)) return null
   return value >= range[0] && value <= range[1] ? value : null
 }
+
+export const answerOf = (draft: Draft): Draft => ({ values: draft.values, texts: draft.texts })
+
+export function isCovered(question: Question, draft: Draft): boolean {
+  if (draft.declined?.includes(question.key)) return true
+  if (question.kind === 'open') return Boolean(draft.texts[question.key]?.trim())
+  return draft.values[question.key] !== undefined
+}
+
+export const pendingQuestions = (questions: readonly Question[], draft: Draft) =>
+  questions.filter((question) => !isCovered(question, draft))
 
 export function hasAnything(draft: Draft): boolean {
   return Object.keys(draft.values).length > 0 || Object.values(draft.texts).some((text) => text.trim())

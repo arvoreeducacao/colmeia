@@ -28,7 +28,7 @@ import {
 } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import type { Question, SurveyKind } from '../../../../src/pulse/model.js'
-import { pulseText, scaleHint } from '../../../../src/pulse/slack.js'
+import { pulseText } from '../../../../src/pulse/slack.js'
 import { useResource } from '../../api/use-resource.js'
 import { interpolate, plural } from '../../i18n/format.js'
 import { useSession } from '../../session/session-context.js'
@@ -64,8 +64,6 @@ import {
   audienceSize,
   dateSpan,
   dayMonth,
-  firstMessage,
-  messageCount,
   minutesToAnswer,
   type QuestionGroup,
   questionsOf,
@@ -696,7 +694,7 @@ function AudienceStep({
 
 function SlackPreview({ state }: { state: WizardState }) {
   const intro = pulseText.intro(text.review.previewName, state.kind, state.name || '…', state.closesOn)
-  const batch = firstMessage(questionsOf(state.groups))
+  const count = questionsOf(state.groups).length
   const [before = '', bold = '', ...after] = intro.split('*')
   return (
     <figure className="cw-slack">
@@ -716,16 +714,13 @@ function SlackPreview({ state }: { state: WizardState }) {
           <b>{bold}</b>
           {after.join('*')}
         </p>
-        <ol className="cw-slack-qs">
-          {batch.map((question) => (
-            <li key={question.key}>
-              <span className="cw-slack-q">{question.text}</span>
-              <span className="cw-slack-hint">{scaleHint[question.kind]}</span>
-            </li>
-          ))}
-        </ol>
-        <p className="cw-slack-hint">{pulseText.answerHint}</p>
+        <p>{pulseText.opener}</p>
       </div>
+      <p className="cw-slack-hint">
+        {interpolate(text.review.previewFlow, {
+          count: `${count} ${plural(count, text.questions.questionWord)}`,
+        })}
+      </p>
     </figure>
   )
 }
@@ -749,7 +744,6 @@ function ReviewStep({
   const people = audienceSize(state, org.teams, org.headcount)
   const small = resultSplit(state, org.teams, MIN_GROUP).filter((group) => group.small)
   const themes = themeCount(state.groups)
-  const messages = messageCount(questions)
   const minutes = minutesToAnswer(questions.length)
   const change = (step: WizardStep, part: keyof typeof text.review.parts) => (
     <button
@@ -827,8 +821,6 @@ function ReviewStep({
                   count: `${questions.length} ${plural(questions.length, text.questions.questionWord)}`,
                   themes,
                   themesWord: plural(themes, text.questions.themeWord),
-                  messages,
-                  messagesWord: plural(messages, text.review.messageWord),
                   minutes,
                   minutesWord: plural(minutes, text.questions.minuteWord),
                 },
