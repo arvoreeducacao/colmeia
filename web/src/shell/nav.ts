@@ -121,13 +121,14 @@ export function buildNav(features: readonly Feature[], session: Session): Nav {
   })
   const nav: Nav = { people_ops: [], me: [] }
   for (const mode of modes) {
-    nav[mode] = groupOrder[mode]
-      .map((group) => ({
-        id: group,
-        label: messages.nav.groups[group],
-        items: items.filter((item) => item.group === group),
-      }))
+    const groups = groupOrder[mode]
+      .map((group) => ({ id: group, items: items.filter((item) => item.group === group) }))
       .filter((group) => group.items.length > 0)
+    const withTeam = groups.some((group) => group.id === 'my_team')
+    nav[mode] = groups.map((group) => ({
+      ...group,
+      label: group.id === 'me' && withTeam ? messages.nav.meWithTeam : messages.nav.groups[group.id],
+    }))
   }
   return nav
 }

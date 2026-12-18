@@ -70,8 +70,9 @@ describe('buildNav', () => {
     const nav = buildNav(features, leader)
     expect(nav.me.map((group) => [group.id, group.label])).toEqual([
       ['my_team', 'Meu time'],
-      ['me', null],
+      ['me', 'Eu'],
     ])
+    expect(buildNav(features, employee).me.map((group) => group.label)).toEqual([null])
     expect(buildNav(features, employee).me.map((group) => group.id)).toEqual(['me'])
   })
 

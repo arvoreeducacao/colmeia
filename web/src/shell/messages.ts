@@ -12,6 +12,7 @@ export const messages = {
   peopleOpsSuffix: 'Gente',
   signOut: 'Sair',
   nav: {
+    meWithTeam: 'Eu',
     groups: {
       inbox: null,
       hire: 'Contratar',
@@ -51,7 +52,7 @@ export const messages = {
       team_leadership: '1:1 e feedback',
       team_reviews: 'Avaliações',
       team_development: 'PDIs',
-      team_time_off: 'Férias e folgas',
+      team_time_off: 'Férias',
       team_climate: 'Clima',
       my_listening: 'Canal de escuta',
       my_conversations: 'Minhas conversas',
