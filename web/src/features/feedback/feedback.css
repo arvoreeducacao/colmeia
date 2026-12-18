@@ -285,4 +285,8 @@
   .fb-open-status {
     flex: 1 1 100%;
   }
+
+  .fb-open-action {
+    margin-left: -10px;
+  }
 }
