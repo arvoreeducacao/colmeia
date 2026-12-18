@@ -76,12 +76,17 @@ import { createSlackModule, loadSlackConfig, slackSocketConfig } from './slack/i
 import { SlackThreads } from './slack/threads.js'
 import { createTimeOffNotice } from './slack/time-off.js'
 import { createSlackDirect } from './slack/web-api.js'
+import { createPublicThemeRoutes, createThemeApi } from './theme/api.js'
+import { currentAppStyle, setThemeStore } from './theme/index.js'
+import { ThemeStore } from './theme/store.js'
 import { localDate } from './time/clock.js'
 import { createTimeModule, loadTimeConfig } from './time/index.js'
 
 const config = loadConfig()
 if (!config.databaseUrl) throw new Error('DATABASE_URL is required')
 const pool = createPool(config.databaseUrl)
+const themeStore = new ThemeStore(pool)
+setThemeStore(themeStore)
 await migrate(pool)
 const backgroundLoops: Array<() => void> = []
 const keyConfig = loadKeyConfig()
@@ -658,6 +663,11 @@ const app = createApp(
     feedback,
     agentWork: createAgentWorkApi({ source: new AgentActionLog(pool) }),
     slackConnections,
+    theme: {
+      api: createThemeApi(themeStore),
+      publicRoutes: createPublicThemeRoutes(themeStore),
+      appStyle: currentAppStyle,
+    },
   },
   () => warmed || Date.now() - bootedAt > WARM_LIMIT_MS,
 )

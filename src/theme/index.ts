@@ -1,4 +1,5 @@
 import { AA, mix, shadeUntil, textOn } from './color.js'
+import type { ImageSlot, StoredTheme, ThemeStore } from './store.js'
 
 export const fontIds = ['figtree', 'fraunces', 'system'] as const
 export type FontId = (typeof fontIds)[number]
@@ -216,6 +217,91 @@ export const arvoreTheme: OrgTheme = {
   radius: 'soft',
 }
 
+export const colmeiaTheme: OrgTheme = {
+  name: 'Colmeia',
+  logo: { light: null, dark: null },
+  mark: null,
+  primary: '#26326B',
+  accent: null,
+  neutral: 'cool',
+  font: 'figtree',
+  displayFont: 'figtree',
+  radius: 'sharp',
+}
+
+const CACHE_MS = 30_000
+let source: ThemeStore | null = null
+let cached: { at: number; theme: OrgTheme; stored: boolean } | null = null
+
+export function setThemeStore(store: ThemeStore | null): void {
+  source = store
+  cached = null
+}
+
+export function forgetTheme(): void {
+  cached = null
+}
+
+function imageUrl(slot: ImageSlot, version: string | undefined): string | null {
+  return version ? `/public/theme/images/${slot}?v=${encodeURIComponent(version)}` : null
+}
+
+export function fromStored(stored: StoredTheme): OrgTheme {
+  return {
+    name: stored.name,
+    logo: {
+      light: imageUrl('logo_light', stored.images.logo_light),
+      dark: imageUrl('logo_dark', stored.images.logo_dark),
+    },
+    mark: imageUrl('mark', stored.images.mark),
+    primary: stored.primary,
+    accent: stored.accent,
+    neutral: stored.neutral,
+    font: stored.font,
+    displayFont: stored.displayFont,
+    radius: stored.radius,
+  }
+}
+
+async function load(): Promise<{ theme: OrgTheme; stored: boolean }> {
+  if (cached && Date.now() - cached.at < CACHE_MS) return cached
+  const stored = source ? await source.get().catch(() => null) : null
+  cached = { at: Date.now(), theme: stored ? fromStored(stored) : colmeiaTheme, stored: stored !== null }
+  return cached
+}
+
 export async function currentTheme(): Promise<OrgTheme> {
-  return arvoreTheme
+  return (await load()).theme
+}
+
+const ceraNames: [string, string][] = [
+  ['--cera-action', '--brand-action'],
+  ['--cera-on-action', '--brand-on-action'],
+  ['--cera-action-text', '--brand-action-text'],
+  ['--cera-action-soft', '--brand-action-soft'],
+  ['--cera-bg', '--brand-bg'],
+  ['--cera-surface', '--brand-surface'],
+  ['--cera-ink', '--brand-ink'],
+  ['--cera-ink-2', '--brand-ink-2'],
+  ['--cera-ink-3', '--brand-ink-3'],
+  ['--cera-line', '--brand-line'],
+  ['--cera-line-soft', '--brand-line-soft'],
+  ['--cera-font', '--brand-font'],
+  ['--cera-radius', '--brand-radius'],
+  ['--cera-radius-control', '--brand-radius-control'],
+  ['--cera-radius-small', '--brand-radius-small'],
+  ['--cera-radius-sheet', '--brand-radius-sheet'],
+]
+
+export function appThemeStyle(theme: OrgTheme): string {
+  const { light } = themeTokens(theme)
+  const cera = Object.fromEntries(ceraNames.map(([name, from]) => [name, light[from] as string]))
+  return [fontFaces(theme), block(':root', light), block('html[data-cera-palette]', cera)]
+    .filter(Boolean)
+    .join('\n')
+}
+
+export async function currentAppStyle(): Promise<string | null> {
+  const { theme, stored } = await load()
+  return stored ? appThemeStyle(theme) : null
 }

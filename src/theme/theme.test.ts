@@ -62,7 +62,7 @@ describe('theme style', () => {
     expect(themeStyle(theme({ font: 'system', displayFont: 'system' }))).not.toContain('@font-face')
   })
 
-  it('serves the Árvore theme until organisations store their own', async () => {
-    expect((await currentTheme()).name).toBe('Árvore')
+  it('serves the open-source Colmeia theme while nothing is stored', async () => {
+    expect((await currentTheme()).name).toBe('Colmeia')
   })
 })
