@@ -6,7 +6,7 @@ import { allowOwnFonts, themedPages, withThemeStyle } from './page.js'
 describe('themed pages', () => {
   it('puts the organisation style right before the head closes', () => {
     const html = withThemeStyle('<html><head><style>p{}</style></head><body></body></html>', arvoreTheme)
-    expect(html).toMatch(/<style>p\{\}<\/style><style id="org-theme">[^]*--brand-action: #45D0C1;[^]*<\/style><\/head>/)
+    expect(html).toMatch(/<style>p\{\}<\/style><style id="org-theme">[\s\S]*--brand-action: #45D0C1;[\s\S]*<\/style><\/head>/)
     expect(html).not.toContain('prefers-color-scheme')
   })
 
