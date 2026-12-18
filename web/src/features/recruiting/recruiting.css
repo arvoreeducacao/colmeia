@@ -6961,3 +6961,42 @@ button.rc-journey-row:hover .rc-journey-name.is-link,
   margin-top: 3px;
   color: var(--muted);
 }
+
+.rc-approval-delivery {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  max-width: 560px;
+}
+
+.rc-approval-channel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-width: 320px;
+}
+
+.rc-approval-note {
+  margin: 0;
+  font-size: 13px;
+  color: var(--ink-2);
+}
+
+.rc-approval-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.rc-approval-actions .rc-error {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+}
+
+.rc-approval-delivery .e-radios {
+  flex-direction: column;
+  align-items: flex-start;
+}

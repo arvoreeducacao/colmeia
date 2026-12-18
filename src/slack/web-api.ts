@@ -83,6 +83,45 @@ export function createSlackWebApi(botToken: string, fetchFn: typeof fetch = fetc
   }
 }
 
+export type SlackChannel = { id: string; name: string }
+
+export type SlackChannelList = { memberChannels(): Promise<SlackChannel[]> }
+
+const channelPageSchema = z
+  .object({
+    channels: z
+      .array(z.object({ id: z.string(), name: z.string(), is_member: z.boolean().optional() }).loose())
+      .default([]),
+    response_metadata: z.object({ next_cursor: z.string().optional() }).loose().optional(),
+  })
+  .loose()
+
+export function createSlackChannelList(botToken: string, fetchFn: typeof fetch = fetch): SlackChannelList {
+  const list = async (types: string) => {
+    const found: SlackChannel[] = []
+    let cursor = ''
+    for (let page = 0; page < 20; page += 1) {
+      const params = new URLSearchParams({ types, exclude_archived: 'true', limit: '200' })
+      if (cursor) params.set('cursor', cursor)
+      const result = channelPageSchema.parse(await callSlack(fetchFn, botToken, 'conversations.list', params))
+      for (const channel of result.channels)
+        if (channel.is_member) found.push({ id: channel.id, name: channel.name })
+      cursor = result.response_metadata?.next_cursor ?? ''
+      if (!cursor) break
+    }
+    return found
+  }
+  return {
+    async memberChannels() {
+      const channels = await list('public_channel,private_channel').catch((error: unknown) => {
+        if (error instanceof SlackApiError && error.code === 'missing_scope') return list('public_channel')
+        throw error
+      })
+      return channels.sort((a, b) => a.name.localeCompare(b.name))
+    },
+  }
+}
+
 export type SlackDirect = {
   userByEmail(email: string): Promise<string | null>
   direct(userId: string, message: SlackMessage): Promise<{ channel: string; ts: string }>

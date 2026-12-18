@@ -5,7 +5,9 @@ import type { CoreStore } from '../core/store.js'
 import type { Pool } from '../db/pool.js'
 import { FlowStore } from '../flows/store.js'
 import type { FieldVault } from '../security/vault.js'
+import type { SlackChannelList } from '../slack/web-api.js'
 import { createPublicRecruitingApi, createRecruitingApi, createRecruitingHooks } from './api.js'
+import { createApprovalDeliveryRoutes, createApprovalDeliveryStore } from './approval-delivery.js'
 import { AssessmentsService } from './assessments.js'
 import type { WhatsAppConfig } from './channels/whatsapp.js'
 import { type AgentFactory, createAgentClient } from './coding/agent.js'
@@ -223,6 +225,8 @@ export function createRecruitingModule(deps: RecruitingModuleDeps) {
   const writingStore = new WritingAssessmentStore(deps.pool)
   const assessments = new AssessmentsService(context, writingStore)
   const writing = new WritingAssessmentsService(context, writingStore)
+  const approvalDelivery = createApprovalDeliveryStore(deps.pool)
+  let slackChannels: SlackChannelList | null = null
   let screening: Promise<number> | null = null
   const screenSoon = () => {
     if (screening) return
@@ -243,8 +247,13 @@ export function createRecruitingModule(deps: RecruitingModuleDeps) {
     },
     openingsSource: createRecruitingOpeningsSource(store, deps.core),
     slackHandler: (baseUrl: string) => createOpeningSlackHandler({ services, views, baseUrl }),
-    approvalSlack: (slack: Omit<OpeningApprovalDeps, 'services' | 'core'>) =>
-      new OpeningApprovalSlack({ ...slack, services, core: deps.core }),
+    approvalSlack: ({
+      channels,
+      ...slack
+    }: Omit<OpeningApprovalDeps, 'services' | 'core' | 'delivery'> & { channels?: SlackChannelList }) => {
+      slackChannels = channels ?? null
+      return new OpeningApprovalSlack({ ...slack, services, core: deps.core, delivery: approvalDelivery })
+    },
     assessments,
     writing,
     routes: createRecruitingApi({
@@ -263,7 +272,11 @@ export function createRecruitingModule(deps: RecruitingModuleDeps) {
       .route('/mine', createLeaderOpeningRoutes(new LeaderOpenings(context, store, deps.core, views)))
       .route('/sales-call', createTrialPeopleRoutes(calls, trialStore))
       .route('/writing-assessments', createWritingAssessmentRoutes(writing))
-      .route('/coding', createCodingPeopleRoutes(coding, codingStore)),
+      .route('/coding', createCodingPeopleRoutes(coding, codingStore))
+      .route(
+        '/settings',
+        createApprovalDeliveryRoutes({ store: approvalDelivery, channels: () => slackChannels }),
+      ),
     publicRoutes: createPublicRecruitingApi({
       services,
       store,

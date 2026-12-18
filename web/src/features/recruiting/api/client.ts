@@ -4,9 +4,13 @@ import { ApiError, fetchJson } from '../../../api/fetch-json.js'
 import {
   type Application,
   type ApplicationQuestion,
+  type ApprovalDelivery,
+  type ApprovalDeliveryView,
   type AssessmentRow,
   applicationCardsSchema,
   applicationSchema,
+  approvalDeliverySavedSchema,
+  approvalDeliveryViewSchema,
   askedSchema,
   assessmentsListSchema,
   type CandidateAnswers,
@@ -186,6 +190,8 @@ export type RecruitingClient = {
   proposeFromPool(applicationId: string, openingId: string): Promise<void>
   getCompanyGuidance(): Promise<CompanyGuidance>
   setCompanyGuidance(body: string): Promise<CompanyGuidance>
+  getApprovalDelivery(): Promise<ApprovalDeliveryView>
+  setApprovalDelivery(delivery: ApprovalDelivery): Promise<ApprovalDelivery>
   getOpeningGuidance(openingId: string): Promise<OpeningGuidance>
   setOpeningGuidance(openingId: string, body: string): Promise<OpeningGuidance>
   getCandidateAnswers(openingId: string): Promise<CandidateAnswers>
@@ -402,6 +408,9 @@ export function createHttpRecruitingClient(
     },
     getCompanyGuidance: () => read('/guidance', companyGuidanceSchema),
     setCompanyGuidance: (body) => write('/guidance', companyGuidanceSchema, { body }, 'PUT'),
+    getApprovalDelivery: () => read('/settings/approval-delivery', approvalDeliveryViewSchema),
+    setApprovalDelivery: async (delivery) =>
+      (await write('/settings/approval-delivery', approvalDeliverySavedSchema, delivery, 'PUT')).delivery,
     getOpeningGuidance: (openingId) => read(`/openings/${id(openingId)}/guidance`, openingGuidanceSchema),
     setOpeningGuidance: (openingId, body) =>
       write(`/openings/${id(openingId)}/guidance`, openingGuidanceSchema, { body }, 'PUT'),

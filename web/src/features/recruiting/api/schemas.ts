@@ -727,6 +727,27 @@ export const guidanceEntrySchema = z
   .nullable()
 export type GuidanceEntry = z.infer<typeof guidanceEntrySchema>
 export const companyGuidanceSchema = z.object({ company: guidanceEntrySchema })
+
+export const approvalDeliveryModes = ['direct', 'channel', 'both'] as const
+export type ApprovalDeliveryMode = (typeof approvalDeliveryModes)[number]
+
+export const slackChannelSchema = z.object({ id: z.string(), name: z.string() })
+export type SlackChannelChoice = z.infer<typeof slackChannelSchema>
+
+export const approvalDeliverySchema = z.object({
+  mode: z.enum(approvalDeliveryModes),
+  channel: slackChannelSchema.nullable(),
+})
+export type ApprovalDelivery = z.infer<typeof approvalDeliverySchema>
+
+export const approvalDeliveryViewSchema = z.object({
+  delivery: approvalDeliverySchema,
+  slack: z.boolean(),
+  channels: z.array(slackChannelSchema).nullable(),
+})
+export type ApprovalDeliveryView = z.infer<typeof approvalDeliveryViewSchema>
+
+export const approvalDeliverySavedSchema = z.object({ delivery: approvalDeliverySchema })
 export type CompanyGuidance = z.infer<typeof companyGuidanceSchema>
 export const openingGuidanceSchema = z.object({ company: guidanceEntrySchema, opening: guidanceEntrySchema })
 

@@ -22,6 +22,7 @@ import { exampleInternalMatches, exampleTalentPool } from './example-internal.js
 import type { ExampleLiveSession } from './example-live.js'
 import {
   type Application,
+  type ApprovalDelivery,
   type CandidateAnswers,
   type Challenge,
   type CodingAttempt,
@@ -260,6 +261,12 @@ export type MockRecruitingClient = RecruitingClient & {
   decisions: { decisionId: string; optionId: string }[]
 }
 
+export const exampleSlackChannels = [
+  { id: 'C0EXEMPLO1', name: 'contratacao' },
+  { id: 'C0EXEMPLO2', name: 'gente' },
+  { id: 'C0EXEMPLO3', name: 'gente-e-dp' },
+]
+
 export function createMockRecruitingClient(
   options: {
     now?: () => Date
@@ -283,6 +290,7 @@ export function createMockRecruitingClient(
   const linkedIn: LinkedInConnection = { available: true, status: null, connectedAt: null }
   const now = options.now ?? (() => new Date())
   const data = clone(options.data ?? buildExampleData(now()))
+  let approvalDelivery: ApprovalDelivery = { mode: 'direct', channel: null }
   const openingRequests: MockRecruitingClient['openingRequests'] = []
   const requests: MockRecruitingClient['requests'] = []
   const applicationRequests: MockRecruitingClient['applicationRequests'] = []
@@ -1108,6 +1116,13 @@ export function createMockRecruitingClient(
       }
       refreshOutreach(openingId)
       return chosen.length
+    },
+    async getApprovalDelivery() {
+      return clone({ delivery: approvalDelivery, slack: true, channels: exampleSlackChannels })
+    },
+    async setApprovalDelivery(delivery) {
+      approvalDelivery = delivery.mode === 'direct' ? { mode: 'direct', channel: null } : clone(delivery)
+      return clone(approvalDelivery)
     },
     async getCompanyGuidance() {
       return clone({ company: data.guidance.company })
