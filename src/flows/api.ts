@@ -159,6 +159,8 @@ export function createFlowsApi(deps: { engine: FlowEngine; templates: FlowTempla
     return c.json(await engine.view(viewerOf(c), request.id), 201)
   })
 
+  api.get('/requests/open', async (c) => c.json({ requests: await engine.openWithSteps(viewerOf(c)) }))
+
   api.get('/requests/:id', async (c) => c.json(await engine.view(viewerOf(c), c.req.param('id'))))
 
   api.post('/requests/:id/plan/approve', async (c) => {

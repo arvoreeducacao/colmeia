@@ -43,7 +43,7 @@ export type InsightSources = {
 }
 
 export type InsightsDeps = {
-  core: Pick<CoreStore, 'listPeople' | 'listTeams' | 'readField'>
+  core: Pick<CoreStore, 'listPeople' | 'listTeams' | 'readFieldOfMany'>
   store: InsightStore
   sources: InsightSources
   slack: SlackDirect | null
@@ -58,6 +58,7 @@ export type InsightsDeps = {
 const AGENT = 'insights'
 const PURPOSE = 'people_indicators'
 const SYSTEM_READ = 'climate_signals'
+export const INDICATORS_FRESH_MS = 60_000
 
 const settle = async <T>(load: () => Promise<T>, fallback: T, label: string): Promise<T> => {
   try {
@@ -74,6 +75,10 @@ export function managesInsights(viewer: Viewer): boolean {
 
 export class InsightsService {
   private ticker: ReturnType<typeof setInterval> | null = null
+  private readonly computed = new Map<
+    string,
+    { at: number; result: Promise<{ input: IndicatorInput; indicators: Insights['indicators'] }> }
+  >()
 
   constructor(private readonly deps: InsightsDeps) {}
 
@@ -127,22 +132,37 @@ export class InsightsService {
       (person) => person.endDate && person.endDate > from && person.endDate <= today,
     )
     if (exited.length < 5) return new Map<string, string | null>()
-    const types = new Map<string, string | null>()
-    for (const person of exited) {
-      types.set(
-        person.id,
-        await this.deps.core.readField(viewer, person.id, 'exit_type', PURPOSE).catch(() => null),
-      )
-    }
-    return types
+    return settle(
+      () =>
+        this.deps.core.readFieldOfMany(
+          viewer,
+          exited.map((person) => person.id),
+          'exit_type',
+          PURPOSE,
+        ),
+      new Map<string, string | null>(),
+      'the exit types',
+    )
   }
 
   async current(viewer: Viewer): Promise<Insights> {
     if (!managesInsights(viewer))
       throw new InsightsError('forbidden', 'only the people team reads indicators')
-    const input = await this.input(viewer)
-    const indicators = computeIndicators(input)
+    const { input, indicators } = await this.computedFor(viewer)
     return { indicators, note: await this.reconciled(input, indicators) }
+  }
+
+  private computedFor(viewer: Viewer) {
+    const key = `${viewer.personId}:${[...viewer.roles].sort().join(',')}`
+    const now = this.now().getTime()
+    const cached = this.computed.get(key)
+    if (cached && now - cached.at < INDICATORS_FRESH_MS) return cached.result
+    const result = this.input(viewer).then((input) => ({ input, indicators: computeIndicators(input) }))
+    this.computed.set(key, { at: now, result })
+    result.catch(() => {
+      if (this.computed.get(key)?.result === result) this.computed.delete(key)
+    })
+    return result
   }
 
   private async reconciled(

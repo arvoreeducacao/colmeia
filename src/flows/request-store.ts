@@ -267,6 +267,17 @@ export class FlowRequestStore {
     return rows.map(stepFromRow)
   }
 
+  async stepsOf(requestIds: readonly string[]): Promise<Map<string, FlowStep[]>> {
+    const byRequest = new Map<string, FlowStep[]>(requestIds.map((id) => [id, []]))
+    if (requestIds.length === 0) return byRequest
+    const { rows } = await this.pool.query<StepRow>(
+      'SELECT * FROM flow_steps WHERE request_id = ANY($1::uuid[]) ORDER BY request_id, position',
+      [requestIds],
+    )
+    for (const row of rows) byRequest.get(row.request_id)?.push(stepFromRow(row))
+    return byRequest
+  }
+
   async replaceSteps(requestId: string, steps: readonly PlannedStep[]): Promise<FlowStep[]> {
     const client = await this.pool.connect()
     try {

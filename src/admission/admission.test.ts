@@ -539,6 +539,10 @@ describe.skipIf(!testDatabaseUrl)('admission agent', () => {
     const inList = async () =>
       (await flows.engine.list(asPayroll, { kind: 'admission' })).find((request) => request.id === id)
     expect((await inList())?.waitingOn).toEqual(expect.arrayContaining(['people_team', 'payroll']))
+    const single = await flows.engine.view(asPayroll, id)
+    const open = (await flows.engine.openWithSteps(asPayroll)).find((request) => request.id === id)
+    expect(open?.steps).toEqual(single.steps)
+    expect(open?.canDecidePlan).toBe(single.canDecidePlan)
     for (const key of ['medical_exam', 'health_plan', 'accountant']) {
       await flows.engine.approveStep(asPayroll, id, key)
     }

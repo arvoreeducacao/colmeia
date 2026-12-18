@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import type { AgentActionLog } from '../agents/actions.js'
 import { type ModelGateway, ModelGatewayError } from '../agents/gateway.js'
+import { chainAbove } from '../core/org.js'
 import type { CoreStore } from '../core/store.js'
 import type { Viewer } from '../core/types.js'
 import type { RequestBoard } from './board.js'
@@ -841,25 +842,70 @@ export class FlowEngine {
     }
   }
 
+  private async followed(viewer: Viewer, filter: { kind?: FlowKind; open?: boolean }) {
+    const all = await this.deps.requests.list(filter)
+    const [stepsOf, lines] = await Promise.all([
+      this.deps.requests.stepsOf(all.map((request) => request.id)),
+      this.deps.core.reportingLines(),
+    ])
+    return all.flatMap((request) => {
+      const steps = stepsOf.get(request.id) ?? []
+      const subject: RequestSubject = {
+        personId: request.personId,
+        requestedBy: request.requestedBy,
+        leaderChain: request.personId ? chainAbove(request.personId, lines) : [],
+        confidential: this.agents.get(request.kind)?.confidential ?? false,
+      }
+      if (!isPeopleTeam(viewer) && !canFollowRequest(viewer, subject, steps)) return []
+      return [{ request, subject, steps }]
+    })
+  }
+
   async list(
     viewer: Viewer,
     filter: { kind?: FlowKind; open?: boolean },
   ): Promise<(FlowRequest & { waitingOn: FlowOwner[]; waitingSteps: WaitingStep[] })[]> {
-    const all = await this.deps.requests.list(filter)
-    const visible = await Promise.all(
-      all.map(async (request) => {
-        const steps = await this.deps.requests.steps(request.id)
-        if (!isPeopleTeam(viewer) && !canFollowRequest(viewer, await this.subjectOf(request), steps))
-          return null
-        const waiting = request.closedAt === null ? waitingSteps(steps) : []
+    return (await this.followed(viewer, filter)).map(({ request, steps }) => {
+      const waiting = request.closedAt === null ? waitingSteps(steps) : []
+      return {
+        ...request,
+        waitingOn: [...new Set(waiting.map((step) => step.owner))],
+        waitingSteps: waiting,
+      }
+    })
+  }
+
+  async openWithSteps(
+    viewer: Viewer,
+  ): Promise<(FlowRequest & { steps: StepView[]; canDecidePlan: boolean })[]> {
+    const followed = await this.followed(viewer, { open: true })
+    const planners = new Map<string, Promise<FlowDefinition | null>>()
+    const plannerOf = (request: FlowRequest) => {
+      const key = `${request.templateId}:${request.templateVersion}`
+      if (!planners.has(key))
+        planners.set(
+          key,
+          this.definitionOf(request).catch(() => null),
+        )
+      return planners.get(key) as Promise<FlowDefinition | null>
+    }
+    return Promise.all(
+      followed.map(async ({ request, subject, steps }) => {
+        const definition =
+          request.status === 'awaiting_plan_approval' && request.templateId ? await plannerOf(request) : null
         return {
           ...request,
-          waitingOn: [...new Set(waiting.map((step) => step.owner))],
-          waitingSteps: waiting,
+          steps: steps.map((step) => ({
+            ...step,
+            canAct: canDoStep(viewer, step.owner, subject, step.assigneeId),
+            canDecide: step.approval ? canDecide(viewer, step.approval, subject) : false,
+          })),
+          canDecidePlan: definition?.planApprover
+            ? canDecide(viewer, definition.planApprover, subject)
+            : false,
         }
       }),
     )
-    return visible.filter((request) => request !== null)
   }
 
   async approvePlan(viewer: Viewer, id: string): Promise<FlowRequest> {
