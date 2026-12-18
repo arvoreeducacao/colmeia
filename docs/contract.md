@@ -287,7 +287,7 @@ Every request to the people team (an opening, an admission, a promotion, time of
 
 - `org_themes` keeps the brand of the organisation that runs this system, for the pages people outside the company see: name, `primary_color`, an optional `accent_color` (both `#RRGGBB`), the `neutral` tone (`cool`, `warm`, `pure`), body and display font (ids from a closed list of fonts the app serves itself) and corner style (`sharp`, `soft`, `round`). One row per key; `default` is the one every page reads today. `pair` is a legacy column that the code no longer reads; a row with no `primary_color` reads as the open-source colours.
 - `org_theme_images` keeps the light logo, the dark logo and the mark (PNG, SVG or WebP, up to 256 KB each).
-- With no row, the built-in open-source theme applies: the name as text, no logo and a dark slate primary. The `--brand-*` CSS variables are derived in code from the primary, the accent and the neutral tone, for light and dark, and the action colour is adjusted until its text meets WCAG AA. Status colours are never themed.
+- With no row, the built-in open-source theme applies: the name as text, no logo and the Cera Anil primary (`#26326B`). The `--brand-*` CSS variables are derived in code from the primary, the accent and the neutral tone, for light and dark, and the action colour is adjusted until its text meets WCAG AA. Status colours are never themed.
 - Only the pages people outside the company see follow the theme: the careers and opening pages (through `/public/theme`), the onboarding and documents pages, and the recruiting opt-out page. The app and the pages for employees keep the Cera look and never change per organisation. The people team edits the theme in the settings.
 
 ## What learning offers
