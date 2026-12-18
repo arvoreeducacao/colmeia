@@ -34,6 +34,7 @@ const mirrorPunch = z.object({
 const sourceFields = {
   source: z.enum(['colmeia', 'external']).default('colmeia'),
   punchUrl: z.string().nullable().default(null),
+  balance: z.boolean().default(true),
 }
 
 export const meSchema = z.object({
@@ -217,6 +218,10 @@ export type ClockSettings = z.infer<typeof clockSettingsSchema>
 
 export const settingsViewSchema = z.object({
   source: sourceFields.source,
+  connection: z
+    .object({ configured: z.boolean(), lastReadAt: z.string().nullable(), error: z.string().nullable() })
+    .nullable()
+    .default(null),
   settings: clockSettingsSchema,
   contractTypes: z.array(z.object({ name: z.string(), count: z.number() })),
   withoutContractCount: z.number(),

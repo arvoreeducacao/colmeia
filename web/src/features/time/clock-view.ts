@@ -57,6 +57,12 @@ export function balanceSentence(
   return `${week} ${month}${tail}.`
 }
 
+export function externalMonthSentence(me: Pick<Me, 'monthIncomplete'>): string {
+  return me.monthIncomplete > 0
+    ? interpolate(t.me.monthIncompleteOnly, { items: plural(me.monthIncomplete, t.me.incomplete) })
+    : t.me.monthAllPunched
+}
+
 export type DayStatus = { status: Status; text: string }
 
 const flagStatus: Record<DayFlag, Status> = {

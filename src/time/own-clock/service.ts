@@ -69,11 +69,23 @@ export type OwnClockDeps = {
   extraDaysOff: readonly string[]
   source?: ClockSource
   punchUrl?: string | null
+  external?: ExternalClock
   now?: () => Date
   newId?: () => string
 }
 
 export type ClockSource = 'colmeia' | 'external'
+
+export type ExternalConnection = {
+  configured: boolean
+  lastReadAt: string | null
+  error: string | null
+}
+
+export type ExternalClock = {
+  status(): Promise<ExternalConnection>
+  activePeople(): ReadonlySet<string> | null
+}
 
 export type Receipt = {
   recordNumber: number
@@ -167,7 +179,32 @@ export class OwnClockService {
   }
 
   private sourceView() {
-    return { source: this.source, punchUrl: this.deps.punchUrl ?? null }
+    return { source: this.source, punchUrl: this.deps.punchUrl ?? null, balance: this.source === 'colmeia' }
+  }
+
+  private async externalEnabled(): Promise<boolean> {
+    return (await this.deps.external?.status())?.configured ?? false
+  }
+
+  private async enabledNow(ctx: Context, today: string): Promise<boolean> {
+    return this.source === 'colmeia' ? clockEnabled(ctx.settings, today) : this.externalEnabled()
+  }
+
+  private async externalPunches(reader: Reader, personId: string, month: { from: string; to: string }) {
+    const punches = await this.deps.punches.listPunches(
+      reader,
+      personId,
+      `${month.from}T00:00:00.000Z`,
+      `${addDays(month.to, 1)}T23:59:59.999Z`,
+    )
+    return punches.length > 0
+  }
+
+  private async requiredNow(ctx: Context, reader: Reader, personId: string, today: string) {
+    if (this.source === 'colmeia') return this.punchesPerson(ctx, personId)
+    const active = this.deps.external?.activePeople()
+    if (active?.has(personId)) return true
+    return this.externalPunches(reader, personId, monthOf(today))
   }
 
   private today(at = this.now()) {
@@ -269,7 +306,8 @@ export class OwnClockService {
         toleranceMinutes: ctx.settings.toleranceMinutes,
         minimumBreakMinutes: ctx.settings.minimumBreakMinutes,
         daysOff,
-        startsOn: ctx.settings.startsOn,
+        startsOn: this.source === 'colmeia' ? ctx.settings.startsOn : null,
+        balance: this.source === 'colmeia',
       }),
     }
   }
@@ -282,8 +320,13 @@ export class OwnClockService {
   async me(viewer: Viewer) {
     const ctx = await this.context()
     const today = this.today()
-    const enabled = clockEnabled(ctx.settings, today)
-    const required = this.punchesPerson(ctx, viewer.personId)
+    const enabled = await this.enabledNow(ctx, today)
+    const required = await this.requiredNow(
+      ctx,
+      { personId: viewer.personId, purpose: 'time_clock' },
+      viewer.personId,
+      today,
+    )
     const base = {
       ...this.sourceView(),
       date: today,
@@ -411,7 +454,7 @@ export class OwnClockService {
       ...this.sourceView(),
       personId,
       month,
-      required: this.punchesPerson(ctx, personId),
+      required: await this.requiredNow(ctx, reader, personId, `${month}-01`),
       contractType: ctx.contracts.get(personId)?.contractType ?? null,
       days,
       totals,
@@ -548,13 +591,18 @@ export class OwnClockService {
     if (!monthPattern.test(month)) throw new OwnClockError('invalid')
     const ctx = await this.context()
     const range = monthOf(`${month}-01`)
-    const people = (await this.deps.people.listPeople()).filter(
-      (person) =>
-        person.status !== 'offboarded' &&
-        person.status !== 'candidate_hired' &&
-        this.punchesPerson(ctx, person.id),
-    )
     const reader: Reader = { personId: viewer.personId, purpose: 'time_clock' }
+    const current = (await this.deps.people.listPeople()).filter(
+      (person) => person.status !== 'offboarded' && person.status !== 'candidate_hired',
+    )
+    const people: Person[] = []
+    for (const person of current) {
+      const required =
+        this.source === 'colmeia'
+          ? this.punchesPerson(ctx, person.id)
+          : await this.requiredNow(ctx, reader, person.id, range.from)
+      if (required) people.push(person)
+    }
     const adjustments = await this.deps.repository.listAdjustments(reader, {
       personIds: people.map((person) => person.id),
       from: range.from,
@@ -602,7 +650,7 @@ export class OwnClockService {
     return {
       ...this.sourceView(),
       month,
-      enabled: clockEnabled(ctx.settings, today),
+      enabled: await this.enabledNow(ctx, today),
       startsOn: ctx.settings.startsOn,
       overtime: ctx.settings.overtime,
       closing: (await this.deps.repository.getClosing(month)) ?? null,
@@ -693,15 +741,18 @@ export class OwnClockService {
     const types = new Map<string, number>()
     let withoutContract = 0
     let punching = 0
+    const active = this.source === 'colmeia' ? null : this.deps.external?.activePeople()
     for (const person of people) {
       const type = ctx.contracts.get(person.id)?.contractType?.trim()
       if (type) types.set(type, (types.get(type) ?? 0) + 1)
       else withoutContract += 1
-      if (this.punchesPerson(ctx, person.id)) punching += 1
+      if (this.source === 'colmeia' ? this.punchesPerson(ctx, person.id) : active?.has(person.id))
+        punching += 1
     }
     const names = new Map(people.map((person) => [person.id, displayName(person)]))
     return {
       source: this.source,
+      connection: this.source === 'colmeia' ? null : ((await this.deps.external?.status()) ?? null),
       settings: ctx.settings,
       contractTypes: [...types.entries()]
         .map(([name, count]) => ({ name, count }))

@@ -7,7 +7,14 @@ import { ConfirmPopover } from '../../ui/confirm-popover.js'
 import { EmptyState } from '../../ui/empty-state.js'
 import { ClockRequestError, type Me, type PunchResult, punch, type Receipt } from './clock-api.js'
 import { clockText } from './clock-messages.js'
-import { balanceSentence, leadLine, type PunchAction, punchActions, punchLabel } from './clock-view.js'
+import {
+  balanceSentence,
+  externalMonthSentence,
+  leadLine,
+  type PunchAction,
+  punchActions,
+  punchLabel,
+} from './clock-view.js'
 import { dayAndMonth, formatDuration, formatDurationLong, localTimeOf, longDate } from './format.js'
 import { ReceiptDialog, recordNumber } from './receipt-dialog.js'
 
@@ -212,9 +219,9 @@ export function TimeClockPanel({ me, worker, onChanged }: { me: Me; worker: stri
 
       <section className="ck-group" aria-labelledby="ck-balance">
         <h3 className="ck-group-title" id="ck-balance">
-          {t.balance}
+          {me.balance ? t.balance : t.thisMonth}
         </h3>
-        <p className="ck-sentence">{balanceSentence(me)}</p>
+        <p className="ck-sentence">{me.balance ? balanceSentence(me) : externalMonthSentence(me)}</p>
         <Link to="/me/time-clock/month" className="ck-link">
           {t.seeMirror}
           <CaretRight weight="bold" aria-hidden="true" />

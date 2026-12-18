@@ -13,7 +13,7 @@ import { ResourceView } from '../../ui/resource-view.js'
 import type { SkeletonShape } from '../../ui/skeleton.js'
 import { StatusDot } from '../../ui/status-dot.js'
 import type { PersonMonth } from '../time/clock-api.js'
-import { formatSignedDuration, monthLabel } from '../time/format.js'
+import { formatDuration, formatSignedDuration, monthLabel } from '../time/format.js'
 import { dateRange } from './format.js'
 import {
   isForbidden,
@@ -132,10 +132,14 @@ export function HoursContent({ data }: { data: PersonMonth }) {
   return (
     <div className="pp-stat">
       <b className="pp-stat-value e-num">
-        {formatSignedDuration(data.totals.workedMinutes - data.totals.expectedMinutes)}
+        {data.balance
+          ? formatSignedDuration(data.totals.workedMinutes - data.totals.expectedMinutes)
+          : formatDuration(data.totals.workedMinutes)}
       </b>
       <span className="pp-note">
-        {interpolate(t.balanceOf, { month: monthLabel(data.month).toLowerCase() })}
+        {interpolate(data.balance ? t.balanceOf : t.workedOf, {
+          month: monthLabel(data.month).toLowerCase(),
+        })}
       </span>
       {missing ? (
         <span className="pp-note pp-warn">

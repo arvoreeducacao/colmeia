@@ -28,6 +28,13 @@ async function setup(startsOn: string | null = '2027-03-01', source: 'colmeia' |
     extraDaysOff: [],
     source,
     punchUrl: source === 'external' ? 'https://ponto.example.com' : null,
+    external:
+      source === 'external'
+        ? {
+            status: async () => ({ configured: true, lastReadAt: '2027-03-10T11:55:00.000Z', error: null }),
+            activePeople: () => new Set([lucia.id]),
+          }
+        : undefined,
     now: () => now,
   })
   const handler = createTimeClockSlackHandler(service, () => 'ref-1')

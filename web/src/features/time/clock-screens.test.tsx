@@ -15,7 +15,7 @@ import {
   personMonthExample,
   settingsExample,
 } from './clock-examples.js'
-import { draftOf, settingsOf } from './clock-settings-page.js'
+import { draftOf, ExternalConnection, settingsOf } from './clock-settings-page.js'
 import { balanceSentence, canAskOn, dayStatus, leadLine, punchActions, punchLabel } from './clock-view.js'
 import { CompanyView, closeIsPrimary, filterRows } from './company-clock-page.js'
 import { feature } from './feature.js'
@@ -40,6 +40,7 @@ const ownMe: Me = {
   ...meExample,
   source: 'colmeia',
   punchUrl: null,
+  balance: true,
   today: meExample.today
     ? {
         ...meExample.today,
@@ -56,6 +57,7 @@ const ownMonth: PersonMonth = {
   ...personMonthExample,
   source: 'colmeia',
   punchUrl: null,
+  balance: true,
   canRequest: true,
   adjustments: [
     {
@@ -77,6 +79,7 @@ const ownCompany: CompanyMonth = {
   ...companyExample,
   source: 'colmeia',
   punchUrl: null,
+  balance: true,
   canClose: true,
   totals: { ...companyExample.totals, pendingAdjustments: 1 },
   rows: companyExample.rows.map((row) =>
@@ -313,6 +316,9 @@ describe('external time clock', () => {
   it('reads the mirror without asking adjustments in the Colmeia', () => {
     const html = inRouter(<MirrorView data={personMonthExample} self onChanged={noop} />)
     expect(html).toContain('Para corrigir uma batida, peça o ajuste no sistema de ponto.')
+    expect(html).toContain('Você trabalhou')
+    expect(html).not.toContain('previstas')
+    expect(html).not.toContain('>Saldo<')
     expect(html).not.toContain('Pedir ajuste')
   })
 
@@ -320,7 +326,9 @@ describe('external time clock', () => {
     const html = inRouter(
       <CompanyView data={companyExample} canConfigure onChanged={noop} today="2026-12-31" />,
     )
-    expect(html).toContain('10 pessoas batem ponto. Até hoje, 4 faltas e 12 h 48 a mais.')
+    expect(html).toContain('10 pessoas no ponto. Até hoje, 1 dia com batida faltando.')
+    expect(html).not.toContain('Faltas')
+    expect(html).not.toContain('Horas a mais')
     expect(html).toContain('Ajustes e o fechamento da folha são feitos lá.')
     expect(html).not.toContain('Fechar dezembro')
     expect(html).not.toContain('Aberto até')
@@ -329,6 +337,22 @@ describe('external time clock', () => {
 })
 
 describe('time clock settings', () => {
+  it('shows only the connection to the external time clock', () => {
+    const html = renderToStaticMarkup(<ExternalConnection view={settingsExample} />)
+    expect(html).toContain('Conectado')
+    expect(html).toContain('18 de dezembro às 11:55')
+    expect(html).not.toContain('Começo')
+    expect(html).not.toContain('Jornada')
+    const off = renderToStaticMarkup(
+      <ExternalConnection
+        view={{ ...settingsExample, connection: { configured: true, lastReadAt: null, error: 'boom' } }}
+      />,
+    )
+    expect(off).toContain('A última leitura falhou')
+    expect(off).toContain('boom')
+    expect(off).toContain('Ainda não leu')
+  })
+
   it('turns the form back into settings and refuses minutes out of range', () => {
     const draft = draftOf(settingsExample.settings)
     expect(draft.weekday).toEqual(['', '8 h', '8 h', '8 h', '8 h', '8 h', ''])

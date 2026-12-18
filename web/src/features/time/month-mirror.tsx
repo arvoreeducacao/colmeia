@@ -43,7 +43,7 @@ export function MirrorFacts({ data }: { data: PersonMonth }) {
   const pending = data.adjustments.filter((item) => item.status === 'pending').length
   const facts: { key: string; dot: 'risk' | 'warn' | 'person' | 'idle' | 'ok'; text: string }[] = []
   if (data.closing?.status === 'closed') facts.push({ key: 'closed', dot: 'ok', text: t.facts.closed })
-  if (data.totals.absences > 0)
+  if (data.balance && data.totals.absences > 0)
     facts.push({ key: 'absences', dot: 'risk', text: plural(data.totals.absences, t.facts.absences) })
   if (data.totals.incompleteDays > 0) {
     facts.push({
@@ -53,7 +53,7 @@ export function MirrorFacts({ data }: { data: PersonMonth }) {
     })
   }
   if (pending > 0) facts.push({ key: 'pending', dot: 'person', text: plural(pending, t.facts.pending) })
-  if (data.totals.overtimeMinutes > 0) {
+  if (data.balance && data.totals.overtimeMinutes > 0) {
     facts.push({
       key: 'overtime',
       dot: 'idle',
@@ -109,9 +109,11 @@ export function MirrorTable({ data, onAsk }: { data: PersonMonth; onAsk?: (day: 
             <th scope="col" className="ck-r">
               {t.columns.worked}
             </th>
-            <th scope="col" className="ck-r">
-              {t.columns.balance}
-            </th>
+            {data.balance ? (
+              <th scope="col" className="ck-r">
+                {t.columns.balance}
+              </th>
+            ) : null}
             <th scope="col">{t.columns.status}</th>
             <th scope="col">
               <span className="e-visually-hidden">{t.columns.action}</span>
@@ -130,13 +132,16 @@ export function MirrorTable({ data, onAsk }: { data: PersonMonth; onAsk?: (day: 
               return (
                 <tr key={day.date} className="ck-rest">
                   {label}
-                  <td colSpan={5} className="ck-muted">
+                  <td colSpan={data.balance ? 5 : 4} className="ck-muted">
                     {t.dayOff.rest}
                   </td>
                 </tr>
               )
             }
-            const status = dayStatus(day, pendingDates)
+            const status = dayStatus(
+              data.balance ? day : { ...day, flags: day.flags.filter((flag) => flag === 'incomplete') },
+              pendingDates,
+            )
             const counts = !day.future && !day.dayOff
             return (
               <tr key={day.date} className={day.today ? 'ck-today' : day.future ? 'ck-future' : undefined}>
@@ -145,9 +150,11 @@ export function MirrorTable({ data, onAsk }: { data: PersonMonth; onAsk?: (day: 
                 <td className="e-num ck-r">
                   {counts || day.workedMinutes ? formatDuration(day.workedMinutes) : null}
                 </td>
-                <td className="e-num ck-r">
-                  {counts && !day.today ? formatSignedDuration(day.balanceMinutes) : null}
-                </td>
+                {data.balance ? (
+                  <td className="e-num ck-r">
+                    {counts && !day.today ? formatSignedDuration(day.balanceMinutes) : null}
+                  </td>
+                ) : null}
                 <td>
                   {status ? (
                     <span className="ck-status">
@@ -286,7 +293,7 @@ export function MirrorView({
   return (
     <div className="ck-month">
       <p className="ck-lead">
-        {interpolate(self ? t.lead : t.leadOther, {
+        {interpolate(data.balance ? (self ? t.lead : t.leadOther) : self ? t.leadWorked : t.leadOtherWorked, {
           worked: formatDurationLong(data.totals.workedMinutes),
           expected: formatDurationLong(data.totals.expectedMinutes),
         })}

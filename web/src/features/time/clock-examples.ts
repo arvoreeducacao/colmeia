@@ -15,7 +15,7 @@ const punchOf = (id: string, time: string, index: number, recordNumber: number |
   channel: recordNumber === null ? null : ('web' as const),
 })
 
-const external = { source: 'external' as const, punchUrl: 'https://ponto.example.com' }
+const external = { source: 'external' as const, punchUrl: 'https://ponto.example.com', balance: false }
 
 export const meExample: Me = {
   ...external,
@@ -212,6 +212,7 @@ export const companyExample: CompanyMonth = {
 
 export const settingsExample: SettingsView = {
   source: 'external',
+  connection: { configured: true, lastReadAt: '2026-12-18T14:55:00.000Z', error: null },
   settings: {
     startsOn: '2027-01-04',
     contractTypes: ['CLT', 'Estágio'],

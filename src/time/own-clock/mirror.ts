@@ -48,6 +48,7 @@ export type MirrorInput = {
   minimumBreakMinutes: number
   daysOff: ReadonlyMap<string, DayOffReason>
   startsOn: string | null
+  balance?: boolean
 }
 
 const longDayMinutes = 360
@@ -123,19 +124,23 @@ export function buildMirror(input: MirrorInput): { days: MirrorDay[]; totals: Mi
     const future = day.date > today
     const beforeStart = input.startsOn !== null && day.date < input.startsOn
     const scheduled = input.schedule.weekdayMinutes[new Date(`${day.date}T12:00:00Z`).getUTCDay()] ?? 0
+    const balance = input.balance !== false
     const dayOff: DayOffReason | null = beforeStart
       ? 'before_start'
-      : (input.daysOff.get(day.date) ?? (scheduled === 0 ? 'rest' : null))
-    const expectedMinutes = beforeStart ? 0 : day.expectedMinutes
+      : (input.daysOff.get(day.date) ?? (balance && scheduled === 0 ? 'rest' : null))
+    const expectedMinutes = beforeStart || !balance ? 0 : day.expectedMinutes
     const closed = day.date < today && !day.incomplete
     const raw = day.workedMinutes - expectedMinutes
-    const balanceMinutes = beforeStart || !closed || Math.abs(raw) <= input.toleranceMinutes ? 0 : raw
+    const balanceMinutes =
+      !balance || beforeStart || !closed || Math.abs(raw) <= input.toleranceMinutes ? 0 : raw
     const breakMinutes = breakOf(
       day.punches.map((punch) => punch.at),
       day.workedMinutes,
     )
     const flags: DayFlag[] = []
-    if (!beforeStart) {
+    if (!balance) {
+      if (day.incomplete) flags.push('incomplete')
+    } else if (!beforeStart) {
       const absent = expectedMinutes > 0 && day.punches.length === 0 && day.date < today
       if (absent) flags.push('absent')
       if (day.incomplete) flags.push('incomplete')

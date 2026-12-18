@@ -84,13 +84,24 @@ describe('hour balance part', () => {
   it('shows the month balance, the days with a missing punch and the way to the mirror', () => {
     const html = renderToStaticMarkup(
       <MemoryRouter>
-        <HoursContent data={monthExample} />
+        <HoursContent data={{ ...monthExample, balance: true }} />
       </MemoryRouter>,
     )
     expect(html).toContain('<b class="pp-stat-value e-num">−5 h 48</b>')
     expect(html).toContain('saldo de dezembro de 2026')
     expect(html).toContain('2 dias com batida faltando')
     expect(html).toContain('href="/time-clock/people/person-1?month=2026-12"')
+  })
+
+  it('shows only the worked hours while the balance comes from the external time clock', () => {
+    const html = renderToStaticMarkup(
+      <MemoryRouter>
+        <HoursContent data={monthExample} />
+      </MemoryRouter>,
+    )
+    expect(html).toContain('<b class="pp-stat-value e-num">98 h 12</b>')
+    expect(html).toContain('trabalhadas em dezembro de 2026')
+    expect(html).not.toContain('saldo de')
   })
 
   it('says the person does not punch instead of a balance', () => {

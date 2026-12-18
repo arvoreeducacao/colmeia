@@ -22,7 +22,7 @@ import {
   savePersonRule,
 } from './clock-api.js'
 import { clockText } from './clock-messages.js'
-import { localTimeOf } from './format.js'
+import { dayAndMonth, localTimeOf, todayIn } from './format.js'
 import { useReloadable } from './use-reloadable.js'
 
 const t = clockText.settings
@@ -450,6 +450,50 @@ export function ClockSettingsForm({
   )
 }
 
+function readAt(iso: string): string {
+  return interpolate(t.connection.lastReadAt, {
+    date: dayAndMonth(todayIn('America/Sao_Paulo', new Date(iso))),
+    time: localTimeOf(iso),
+  })
+}
+
+export function ExternalConnection({ view }: { view: SettingsView }) {
+  const c = t.connection
+  const connection = view.connection
+  const status = !connection?.configured ? 'off' : connection.error ? 'failed' : 'connected'
+  return (
+    <div className="ck-settings">
+      <Section title={c.title} text={c.text}>
+        <dl className="ck-numbers ck-connection">
+          <div>
+            <dt>{c.status}</dt>
+            <dd className="ck-status">
+              <StatusDot status={status === 'connected' ? 'ok' : status === 'failed' ? 'risk' : 'idle'} />
+              {c[status]}
+            </dd>
+          </div>
+          <div>
+            <dt>{c.lastRead}</dt>
+            <dd className="e-num">{connection?.lastReadAt ? readAt(connection.lastReadAt) : c.never}</dd>
+          </div>
+          {connection?.error ? (
+            <div>
+              <dt>{c.error}</dt>
+              <dd>{connection.error}</dd>
+            </div>
+          ) : null}
+        </dl>
+        {status === 'off' ? <p className="ck-muted">{c.offText}</p> : null}
+      </Section>
+      {connection?.lastReadAt ? (
+        <Section title={c.who} text={c.whoText}>
+          <p className="ck-sentence">{plural(view.punchingCount, t.connectionPeople)}</p>
+        </Section>
+      ) : null}
+    </div>
+  )
+}
+
 export function ClockSettingsPage() {
   const { resource } = useReloadable(() => loadClockSettings)
   const [saved, setSaved] = useState<SettingsView | null>(null)
@@ -464,7 +508,13 @@ export function ClockSettingsPage() {
           shape="form"
           error={{ ...clockText.failure, title: t.loadError }}
         >
-          {(view) => <ClockSettingsForm view={saved ?? view} onSaved={setSaved} />}
+          {(view) =>
+            view.source === 'external' ? (
+              <ExternalConnection view={view} />
+            ) : (
+              <ClockSettingsForm view={saved ?? view} onSaved={setSaved} />
+            )
+          }
         </ResourceView>
       </div>
     </>

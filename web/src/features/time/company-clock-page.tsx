@@ -81,8 +81,15 @@ const hours = (minutes: number) => (minutes > 0 ? formatDuration(minutes) : '0')
 
 const column = dataColumns<CompanyRow>()
 
-function companyColumns(open: (row: CompanyRow) => void, closed: boolean) {
-  return column.columns([
+const balanceColumns = new Set(['expected', 'overtime', 'absences', 'short'])
+const externalPending = new Set<string>(['incomplete', 'time_off'])
+
+function visiblePending(row: CompanyRow, balance: boolean): CompanyRow['pending'] {
+  return balance || !row.pending || externalPending.has(row.pending.kind) ? row.pending : null
+}
+
+function companyColumns(open: (row: CompanyRow) => void, closed: boolean, balance: boolean) {
+  const columns = column.columns([
     column.accessor((row) => row.name, {
       id: 'person',
       header: t.columns.person,
@@ -134,14 +141,14 @@ function companyColumns(open: (row: CompanyRow) => void, closed: boolean) {
       meta: { label: t.columns.short, numeric: true },
       cell: ({ row }) => hours(row.original.shortMinutes),
     }),
-    column.accessor((row) => pendingText(row) ?? '', {
+    column.accessor((row) => pendingText({ ...row, pending: visiblePending(row, balance) }) ?? '', {
       id: 'pending',
       header: t.columns.pending,
       sortFn: byText,
       meta: { label: t.columns.pending },
       cell: ({ row }) => {
-        const pending = row.original.pending
-        const text = pendingText(row.original)
+        const pending = visiblePending(row.original, balance)
+        const text = pendingText({ ...row.original, pending })
         if (!pending || !text || (closed && pending.kind === 'adjustment_pending')) {
           return <span className="ck-muted">—</span>
         }
@@ -154,11 +161,14 @@ function companyColumns(open: (row: CompanyRow) => void, closed: boolean) {
       },
     }),
   ])
+  return balance ? columns : columns.filter((item) => !balanceColumns.has(String(item.id)))
 }
 
 function LookDays({ data }: { data: PersonMonth }) {
   const pendingDates = pendingDatesOf(data.adjustments)
-  const days = data.days.filter((day) => !day.future && day.flags.length > 0)
+  const days = data.days
+    .map((day) => (data.balance ? day : { ...day, flags: day.flags.filter((flag) => flag === 'incomplete') }))
+    .filter((day) => !day.future && day.flags.length > 0)
   if (days.length === 0) return <p className="ck-muted">{t.sheet.noDays}</p>
   return (
     <table className="e-tbl ck-mini">
@@ -194,32 +204,40 @@ function LookDays({ data }: { data: PersonMonth }) {
 function PersonSheetBody({
   row,
   month,
+  balance,
   onChanged,
 }: {
   row: CompanyRow
   month: string
+  balance: boolean
   onChanged: () => void
 }) {
   const { resource, reload } = useReloadable(() => loadPersonMonth(row.personId, month))
   return (
     <div className="ck-sheet">
       <dl className="ck-numbers">
-        <div>
-          <dt>{t.sheet.numbers.expected}</dt>
-          <dd className="e-num">{hours(row.expectedMinutes)}</dd>
-        </div>
+        {balance ? (
+          <div>
+            <dt>{t.sheet.numbers.expected}</dt>
+            <dd className="e-num">{hours(row.expectedMinutes)}</dd>
+          </div>
+        ) : null}
         <div>
           <dt>{t.sheet.numbers.worked}</dt>
           <dd className="e-num">{hours(row.workedMinutes)}</dd>
         </div>
-        <div>
-          <dt>{t.sheet.numbers.overtime}</dt>
-          <dd className="e-num">{hours(row.overtimeMinutes)}</dd>
-        </div>
-        <div>
-          <dt>{t.sheet.numbers.absences}</dt>
-          <dd className="e-num">{row.absences}</dd>
-        </div>
+        {balance ? (
+          <>
+            <div>
+              <dt>{t.sheet.numbers.overtime}</dt>
+              <dd className="e-num">{hours(row.overtimeMinutes)}</dd>
+            </div>
+            <div>
+              <dt>{t.sheet.numbers.absences}</dt>
+              <dd className="e-num">{row.absences}</dd>
+            </div>
+          </>
+        ) : null}
       </dl>
       <ResourceView
         resource={resource}
@@ -400,7 +418,7 @@ export function CompanyView({
   const [person, setPerson] = useState<CompanyRow | null>(null)
   const [closing, setClosing] = useState(false)
   const closed = data.closing?.status === 'closed'
-  const columns = useMemo(() => companyColumns(setPerson, closed), [closed])
+  const columns = useMemo(() => companyColumns(setPerson, closed, data.balance), [closed, data.balance])
   const shown = useMemo(() => filterRows(data.rows, filter, query), [data.rows, filter, query])
   if (!data.enabled && data.rows.length === 0) return <NotStarted data={data} canConfigure={canConfigure} />
   if (data.rows.length === 0) {
@@ -429,11 +447,10 @@ export function CompanyView({
         overtime: formatDuration(data.totals.overtimeMinutes),
         short: formatDuration(data.totals.shortMinutes),
       })
-    : data.source === 'external'
+    : !data.balance
       ? interpolate(t.leadExternal, {
           people: plural(data.totals.people, t.people),
-          absences: plural(data.totals.absences, t.absences),
-          overtime: formatDuration(data.totals.overtimeMinutes),
+          incomplete: plural(data.totals.incompleteDays, t.incompleteDays),
         })
       : interpolate(t.lead, {
           people: plural(data.totals.people, t.people),
@@ -443,6 +460,7 @@ export function CompanyView({
         })
   const tabs = companyFilters
     .filter((id) => !((closed || data.source === 'external') && id === 'adjustment'))
+    .filter((id) => data.balance || id === 'all' || id === 'incomplete')
     .map((id) => ({ id, label: t.filters[id], count: data.rows.filter(matches[id]).length }))
   return (
     <div className="ck-company">
@@ -495,7 +513,13 @@ export function CompanyView({
       />
       <Sheet open={person !== null} title={person?.name ?? ''} onClose={() => setPerson(null)}>
         {person ? (
-          <PersonSheetBody key={person.personId} row={person} month={data.month} onChanged={onChanged} />
+          <PersonSheetBody
+            key={person.personId}
+            row={person}
+            month={data.month}
+            balance={data.balance}
+            onChanged={onChanged}
+          />
         ) : null}
       </Sheet>
       <CloseDialog

@@ -221,6 +221,7 @@ export const messages = {
       helpLabel: 'Como o saldo é contado',
       help: 'Soma do saldo de cada dia do mês até hoje: horas trabalhadas menos as previstas, pelas batidas do ponto.',
       balanceOf: 'saldo de {month}',
+      workedOf: 'trabalhadas em {month}',
       missing: {
         zero: '',
         one: '{count} dia com batida faltando',

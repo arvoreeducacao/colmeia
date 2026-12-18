@@ -1752,3 +1752,12 @@
     gap: 0;
   }
 }
+
+.ck-connection {
+  grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+}
+
+.ck-connection dd {
+  font-size: var(--cera-text-14);
+  font-weight: 500;
+}
