@@ -26,7 +26,6 @@ import { createMcpRequestBoard, loadRequestBoardConfig } from './flows/board.js'
 import { createHandoffActions } from './flows/handoff.js'
 import { createFlowsModule } from './flows/index.js'
 import { FlowSlack } from './flows/slack.js'
-import { createGoalsModule } from './goals/index.js'
 import { createInsightsModule } from './insights/index.js'
 import { createLaunchesModule } from './launches/index.js'
 import { loadLearningConfig } from './learning/config.js'
@@ -265,19 +264,11 @@ const conversations = createConversationsModule({
   calendar: calendarConfig ? createMeetingCalendar(calendarConfig.key) : null,
   agenda: {
     async agendaOf(personId) {
-      const today = localDay(new Date(), process.env.TIME_ZONE || 'America/Sao_Paulo')
-      const [plan, personGoals, sharedFeedback] = await Promise.all([
+      const [plan, sharedFeedback] = await Promise.all([
         development.activePlanOf(personId),
-        goals.service.goalEvidenceOf(personId, today, today),
         feedback.service.sharedCount(personId),
       ])
-      return agendaLines({
-        plan,
-        goals: personGoals
-          .filter((goal) => goal.status === 'active')
-          .map((goal) => ({ title: goal.title, progress: goal.progress, confidence: goal.confidence })),
-        sharedFeedback,
-      })
+      return agendaLines({ plan, sharedFeedback })
     },
   },
   timeZone: process.env.TIME_ZONE || undefined,
@@ -285,15 +276,6 @@ const conversations = createConversationsModule({
 if (!conversations.hookRoutes)
   console.warn('CONVERSATIONS_INBOUND_TOKEN is not set: meeting recorders cannot send conversations')
 if (!conversations.notices) console.warn('SLACK_BOT_TOKEN is not set: conversation alerts stay on the screen')
-const goals = createGoalsModule({
-  pool,
-  core,
-  gateway,
-  evidence: conversations.service,
-  slack: slackConfig ? { direct: createSlackDirect(slackConfig.botToken) } : null,
-  baseUrl: config.baseUrl,
-  timeZone: process.env.TIME_ZONE || undefined,
-})
 const reviews = createReviewsModule({
   pool,
   core,
@@ -309,7 +291,6 @@ const reviews = createReviewsModule({
     partnerOf: (applicationId) => recruiting.evidence.partnerOf(applicationId),
   },
   activity: conversations.service,
-  goals: goals.service,
   slack: slackConfig
     ? { direct: createSlackDirect(slackConfig.botToken), threads: new SlackThreads(pool) }
     : null,
@@ -423,7 +404,6 @@ backgroundLoops.push(
   () => learning.startDispatch(),
   () => reviews.start(),
   () => development.start(),
-  () => goals.start(),
   () => pulse.start(),
   () => feedback.start(),
   () => conversations.start(),
@@ -520,7 +500,6 @@ const app = createApp({
   mcp: { store: createPostgresOAuthStore(pool) },
   reviews,
   development,
-  goals,
   pulse,
   listening,
   insights,

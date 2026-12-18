@@ -1,11 +1,4 @@
 import type { Session } from '../../session/session.js'
-import {
-  type CycleProposal as GoalCycleProposal,
-  type GoalAlert,
-  loadOverview as loadGoalsOverview,
-  managesGoals,
-} from '../goals/api.js'
-import { pendingAlerts } from '../goals/view.js'
 import { type AdmissionRequest, loadAdmission, loadAdmissions, type StepView } from '../admission/api.js'
 import { canRunAdmissions } from '../admission/feature.js'
 import { loadSurveys, managesClimate, type SurveySummary } from '../climate/climate-api.js'
@@ -44,7 +37,6 @@ export const decisionAreas = [
   'enter_and_leave',
   'probation',
   'performance',
-  'goals',
   'leadership',
   'climate',
   'time_off',
@@ -62,8 +54,6 @@ export type Decision =
   | { area: 'probation'; id: string; period: ProbationSummary }
   | { area: 'performance'; id: string; proposal: Proposal }
   | { area: 'performance'; id: string; cycle: Cycle; suggestions: number }
-  | { area: 'goals'; id: string; cycleProposal: GoalCycleProposal }
-  | { area: 'goals'; id: string; alert: GoalAlert }
   | { area: 'leadership'; id: string; leader: LeaderSummary; people: number; days: number }
   | { area: 'leadership'; id: string; conduct: ConductAlert }
   | { area: 'climate'; id: string; survey: SurveySummary }
@@ -178,15 +168,6 @@ export function performanceDecisions(
   return proposal ? [{ area: 'performance', id: 'performance:proposal', proposal }, ...open] : open
 }
 
-export function goalDecisions(proposal: GoalCycleProposal | null, alerts: readonly GoalAlert[]): Decision[] {
-  const pending: Decision[] = pendingAlerts(alerts).map((alert) => ({
-    area: 'goals',
-    id: `goal-alert:${alert.id}`,
-    alert,
-  }))
-  return proposal ? [{ area: 'goals', id: 'goals:proposal', cycleProposal: proposal }, ...pending] : pending
-}
-
 export function indicatorDecisions(findings: readonly Finding[]): Decision[] {
   return findings.map((finding) => ({ area: 'indicators', id: `insight:${finding.id}`, finding }))
 }
@@ -273,14 +254,6 @@ export function decisionSources(session: Session, recruiting: RecruitingClient):
             })),
         )
         return { decisions: performanceDecisions(proposal, calibration) }
-      },
-    },
-    {
-      area: 'goals',
-      visible: managesGoals,
-      load: async (signal) => {
-        const overview = await loadGoalsOverview(signal)
-        return { decisions: goalDecisions(overview.proposal, overview.alerts) }
       },
     },
     {

@@ -4,7 +4,6 @@ import type { ModelGateway } from '../agents/gateway.js'
 import type { AuthEnv } from '../auth/middleware.js'
 import type { CoreStore } from '../core/store.js'
 import type { Pool } from '../db/pool.js'
-import type { GoalEvidence } from '../goals/model.js'
 import type { FieldVault } from '../security/vault.js'
 import { createPerformanceApi } from './performance/api.js'
 import { PerformanceService, type ReviewEvidenceSource } from './performance/service.js'
@@ -26,35 +25,10 @@ export type ReviewsModuleDeps = {
   gateway: ModelGateway
   hiring: HiringSource
   activity: ActivitySource & ReviewEvidenceSource
-  goals?: GoalEvidenceSource | null
   slack?: ProbationSlack | null
   baseUrl: string
   now?: () => Date
   timeZone?: string
-}
-
-export type GoalEvidenceSource = {
-  goalEvidenceOf(personId: string, from: string, to: string): Promise<GoalEvidence[]>
-}
-
-export function withGoalEvidence(
-  source: ReviewEvidenceSource,
-  goals: GoalEvidenceSource | null,
-): ReviewEvidenceSource {
-  if (!goals) return source
-  return {
-    async reviewEvidenceOf(reader, personId, from, to) {
-      const [evidence, goalEvidence] = await Promise.all([
-        source.reviewEvidenceOf(reader, personId, from, to),
-        goals.goalEvidenceOf(personId, from, to).catch((error: unknown) => {
-          console.error('goal evidence failed', error instanceof Error ? error.message : error)
-          return []
-        }),
-      ])
-      return { ...evidence, goals: goalEvidence }
-    },
-    participantsOf: (conversationIds) => source.participantsOf(conversationIds),
-  }
 }
 
 export function createReviewsModule(deps: ReviewsModuleDeps) {
@@ -79,7 +53,7 @@ export function createReviewsModule(deps: ReviewsModuleDeps) {
     vault: deps.vault,
     gateway: deps.gateway,
     actions: new AgentActionLog(deps.pool),
-    evidence: withGoalEvidence(deps.activity, deps.goals ?? null),
+    evidence: deps.activity,
     hiring: deps.hiring,
     inProbation,
     slack: deps.slack ? { direct: deps.slack.direct } : null,
