@@ -1,6 +1,6 @@
 import type { Pool } from '../db/pool.js'
 
-export const launchKeys = ['one_on_one_nudges', 'peer_feedback', 'weekly_checkin'] as const
+export const launchKeys = ['one_on_one_nudges', 'peer_feedback', 'weekly_checkin', 'climate_signals'] as const
 export type LaunchKey = (typeof launchKeys)[number]
 
 export type Launch = {

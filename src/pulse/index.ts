@@ -7,6 +7,7 @@ import type { FieldVault } from '../security/vault.js'
 import { createPulseApi } from './api.js'
 import { CheckinStore, WeeklyCheckin } from './checkin.js'
 import { PulseService, type PulseSlack } from './service.js'
+import { ClimateReadingStore, ClimateSignals } from './signals.js'
 import { createPulseSlackHandler } from './slack.js'
 import { PulseStore } from './store.js'
 
@@ -47,14 +48,28 @@ export function createPulseModule(deps: PulseModuleDeps) {
           baseUrl: deps.baseUrl,
         })
       : null
+  const signals = deps.launches
+    ? new ClimateSignals({
+        pulse: service,
+        store: new ClimateReadingStore(deps.pool),
+        launches: deps.launches,
+        core: deps.core,
+        gateway: deps.gateway,
+        actions: new AgentActionLog(deps.pool),
+        direct: deps.slack?.direct ?? null,
+        now: deps.now,
+      })
+    : null
   return {
     service,
     checkin,
-    routes: createPulseApi(service),
+    signals,
+    routes: createPulseApi(service, signals),
     slackHandler: () => createPulseSlackHandler(service),
     start: () => {
       service.startTicker()
       checkin?.start()
+      signals?.start()
     },
   }
 }

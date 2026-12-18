@@ -12,6 +12,7 @@ import { ResourceView } from '../../ui/resource-view.js'
 import { type Status, StatusDot } from '../../ui/status-dot.js'
 import { loadSurveys, managesClimate, type SurveyStatus, type SurveySummary } from './climate-api.js'
 import { climateMessages } from './climate-messages.js'
+import { ClimateSignalsSection } from './climate-signals.js'
 
 const text = climateMessages.list
 const groups: SurveyStatus[] = ['open', 'draft', 'closed']
@@ -165,6 +166,7 @@ export function ClimatePage() {
         }
       />
       <div className="e-body">
+        {manager ? <ClimateSignalsSection /> : null}
         <ResourceView resource={resource} loading={text.loading} shape="list" error={climateMessages.failure}>
           {(surveys) => <SurveyList surveys={surveys} leader={!manager} />}
         </ResourceView>
