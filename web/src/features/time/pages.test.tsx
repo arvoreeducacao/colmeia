@@ -5,8 +5,9 @@ import { exampleOrg } from '../../../../src/org/fixtures.js'
 import { renderSignedIn } from '../../app/test-render.js'
 import { fixtureSession } from '../../session/fixture-session.js'
 import type { Session } from '../../session/session.js'
-import { boardExample, emptyBoardExample, mineExample } from './example-data.js'
+import { boardExample, clockExample, emptyBoardExample, mineExample } from './example-data.js'
 import { feature } from './feature.js'
+import { MonthTable } from './month-mirror.js'
 import { MyRequests, MyTeam, teamStatus } from './my-time-off-page.js'
 import { boardQuery, canExport, canSeeCompanyBoard, teamOptions } from './people-time-off-page.js'
 
@@ -143,6 +144,42 @@ describe('time pages', () => {
     ).toBe('2 pedidos do time e 1 férias vencendo')
     expect(teamStatus({ ...boardExample, pending: [] })).toBe('1 pessoa com férias vencendo')
     expect(teamStatus({ ...boardExample, balancesDue: [] })).toBe('2 pedidos esperando você')
+  })
+
+  it('hides the month balance while the time clock is not connected', () => {
+    const html = renderToStaticMarkup(
+      <MonthTable
+        mirror={{
+          personId: 'p1',
+          month: '2026-12',
+          days: clockExample.week,
+          balanceMinutes: -5280,
+          connected: false,
+        }}
+      />,
+    )
+    expect(html).toContain('O ponto ainda não está ligado')
+    expect(html).not.toContain('Banco do mês')
+    expect(html).not.toContain('-88h')
+  })
+
+  it('writes the month mirror with balances, days off and missing punches', () => {
+    const html = renderToStaticMarkup(
+      <MonthTable
+        mirror={{
+          personId: 'p1',
+          month: '2026-12',
+          days: clockExample.week,
+          balanceMinutes: -45,
+          connected: true,
+        }}
+      />,
+    )
+    expect(html).toContain('−45min')
+    expect(html).toContain('seg, 14 de dez')
+    expect(html).toContain('+2min')
+    expect(html).toContain('falta batida')
+    expect(html).toContain('folga ou feriado')
   })
 
   it('filters the company board by a team that has people, asking the server for that team', () => {

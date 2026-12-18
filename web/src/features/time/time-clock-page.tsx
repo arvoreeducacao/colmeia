@@ -1,24 +1,24 @@
 import { CalendarBlank } from '@phosphor-icons/react'
-import { useSession } from '../../session/session-context.js'
+import { formatCalendarDate } from '../../i18n/format.js'
 import { PageHeader } from '../../shell/page-header.js'
 import { ButtonLink } from '../../ui/button.js'
 import { ResourceView } from '../../ui/resource-view.js'
-import { loadMe } from './clock-api.js'
-import { clockText } from './clock-messages.js'
+import { loadClock } from './api.js'
 import { DeskPanel } from './desk-panel.js'
+import { messages } from './messages.js'
 import { TimeClockPanel } from './time-clock-panel.js'
 import { useReloadable } from './use-reloadable.js'
 
-const t = clockText.me
+const t = messages.clock
 const refreshMs = 60_000
 
 export function TimeClockPage() {
-  const session = useSession()
-  const { resource, reload } = useReloadable(() => loadMe, refreshMs)
+  const { resource } = useReloadable(() => loadClock, refreshMs)
   return (
     <>
       <PageHeader
-        title={t.pageTitle}
+        title={t.title}
+        meta={resource.status === 'ready' ? formatCalendarDate(resource.data.date, 'long') : undefined}
         actions={
           <ButtonLink to="/me/time-clock/month">
             <CalendarBlank aria-hidden="true" />
@@ -30,11 +30,11 @@ export function TimeClockPage() {
         <div className="tc-main">
           <ResourceView
             resource={resource}
-            loading={clockText.loading}
+            loading={messages.loading}
             shape="detail"
-            error={{ ...clockText.failure, title: t.loadError }}
+            error={{ ...messages.failure, title: t.loadError }}
           >
-            {(me) => <TimeClockPanel me={me} worker={session.person.name} onChanged={reload} />}
+            {(clock) => <TimeClockPanel clock={clock} />}
           </ResourceView>
         </div>
         <DeskPanel />
