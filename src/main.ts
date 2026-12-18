@@ -81,7 +81,7 @@ import { SlackThreads } from './slack/threads.js'
 import { createTimeOffDecisionNotice, createTimeOffNotice, type RoleHolders } from './slack/time-off.js'
 import { createSlackDirect } from './slack/web-api.js'
 import { createPublicThemeRoutes, createThemeApi } from './theme/api.js'
-import { currentAppStyle, setThemeStore } from './theme/index.js'
+import { setThemeStore } from './theme/index.js'
 import { ThemeStore } from './theme/store.js'
 import { localDate } from './time/clock.js'
 import { createTimeModule, loadTimeConfig } from './time/index.js'
@@ -720,7 +720,6 @@ const app = createApp(
     theme: {
       api: createThemeApi(themeStore),
       publicRoutes: createPublicThemeRoutes(themeStore),
-      appStyle: currentAppStyle,
     },
   },
   () => warmed || Date.now() - bootedAt > WARM_LIMIT_MS,

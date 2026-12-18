@@ -7,7 +7,7 @@ describe('themed pages', () => {
   it('puts the organisation style right before the head closes', () => {
     const html = withThemeStyle('<html><head><style>p{}</style></head><body></body></html>', arvoreTheme)
     expect(html).toMatch(
-      /<style>p\{\}<\/style><style id="org-theme">[\s\S]*--brand-action: #05585F;[\s\S]*<\/style><\/head>/,
+      /<style>p\{\}<\/style><style id="org-theme">[\s\S]*--brand-action: #45D0C1;[\s\S]*<\/style><\/head>/,
     )
     expect(html).not.toContain('prefers-color-scheme')
   })
@@ -38,7 +38,7 @@ describe('themed pages', () => {
     const page = await app.request('/public/page/form')
     expect(page.status).toBe(201)
     expect(page.headers.get('content-security-policy')).toContain("font-src 'self'")
-    expect(await page.text()).toContain('--brand-action: #26326B;')
+    expect(await page.text()).toContain('--brand-action: #334155;')
     const data = await app.request('/public/page/data')
     expect(await data.json()).toEqual({ ok: true })
   })

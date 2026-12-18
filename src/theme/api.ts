@@ -3,43 +3,34 @@ import { bodyLimit } from 'hono/body-limit'
 import { z } from 'zod'
 import type { AuthEnv } from '../auth/middleware.js'
 import { isPeopleTeam } from '../flows/policy.js'
+import { contrast } from './color.js'
 import {
-  type CeraPairKey,
   colmeiaTheme,
   currentTheme,
   fontIds,
   forgetTheme,
   fromStored,
+  neutralTones,
   type OrgTheme,
-  pairKeys,
   radiusStyles,
-  reservedPairs,
+  themeTokens,
 } from './index.js'
-import { ceraPairs } from './pairs.js'
 import { IMAGE_LIMIT, type ImageSlot, imageSlots, imageTypes, type ThemeStore } from './store.js'
+
+const hex = z
+  .string()
+  .regex(/^#?[0-9a-fA-F]{6}$/)
+  .transform((value) => `#${value.replace('#', '').toUpperCase()}`)
 
 export const themeInputSchema = z.object({
   name: z.string().trim().min(1).max(80),
-  pair: z.enum(pairKeys as [CeraPairKey, ...CeraPairKey[]]),
+  primary: hex,
+  accent: hex.nullable(),
+  neutral: z.enum(neutralTones),
   font: z.enum(fontIds),
   displayFont: z.enum(fontIds),
   radius: z.enum(radiusStyles),
 })
-
-const pairChoices = ceraPairs.map((pair) => ({
-  key: pair.key,
-  name: pair.name,
-  grayName: pair.grayName,
-  reservedFor: reservedPairs[pair.key] ?? null,
-  swatch: {
-    action: pair.tokens.light.action,
-    onAction: pair.tokens.light.onAction,
-    actionText: pair.tokens.light.actionText,
-    soft: pair.tokens.light.actionSoft,
-    bg: pair.grays.light.bg,
-    ink: pair.grays.light.ink,
-  },
-}))
 
 function slotOf(c: Context): ImageSlot | null {
   const slot = c.req.param('slot')
@@ -59,10 +50,17 @@ function looksLike(contentType: string, bytes: Buffer): boolean {
 }
 
 export function themeView(theme: OrgTheme, stored: boolean) {
+  const { light } = themeTokens(theme)
+  const surface = light['--brand-surface'] as string
   return {
     theme,
     stored,
-    choices: { pairs: pairChoices, fonts: fontIds, radii: radiusStyles },
+    contrast: {
+      primaryOnSurface: Math.round(contrast(theme.primary, surface) * 10) / 10,
+      actionText: light['--brand-action-text'],
+      adjusted: light['--brand-action-text'] !== theme.primary,
+    },
+    choices: { fonts: fontIds, neutrals: neutralTones, radii: radiusStyles },
   }
 }
 
