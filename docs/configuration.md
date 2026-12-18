@@ -82,8 +82,8 @@ Every setting comes from an environment variable. Secrets never go in the reposi
 | `AWS_IDENTITY_READ_ROLE_ARN` | when the identity store is in another account | none | Role the app assumes to list the users, with only `identitystore:ListUsers` |
 | `ARVORE_API_URL` | yes for the reading platform reader | none | HTTPS base address of the reading platform API, without a trailing slash. Set it with `ARVORE_API_KEY`, or neither. Acessos reads `GET /internal/colmeia/admins`, read only |
 | `ARVORE_API_KEY` | with `ARVORE_API_URL` | none | Service key sent in the `x-api-key` header. It only needs to read the list of platform admins |
-| `METABASE_URL` | yes for the Metabase reader | none | HTTPS address of Metabase. Set it with `METABASE_API_KEY`, or neither. Acessos reads `GET /api/user?status=active`, read only |
-| `METABASE_API_KEY` | with `METABASE_URL` | none | Metabase API key of a group that can list users, sent in the `x-api-key` header |
+| `METABASE_URL` | yes for the Metabase reader | none | HTTPS address of Metabase. Set it with `METABASE_API_KEY`, or neither. Acessos reads `GET /api/user/recipients`, read only, which lists only active users |
+| `METABASE_API_KEY` | with `METABASE_URL` | none | Metabase API key of its own group with no data access and no admin, sent in the `x-api-key` header |
 | `POSTHOG_HOST` | yes for the PostHog reader | none | HTTPS address of the PostHog instance, with no default. Set it with `POSTHOG_PERSONAL_API_KEY`, or neither. Acessos reads `GET /api/organizations/@current/members/`, read only |
 | `POSTHOG_PERSONAL_API_KEY` | with `POSTHOG_HOST` | none | Personal API key (Bearer) with read access to the organization members |
 | `SENTRY_ORG` | yes for the Sentry reader | none | Slug of the Sentry organization. Set it with `SENTRY_AUTH_TOKEN`, or neither |
