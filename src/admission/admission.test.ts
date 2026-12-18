@@ -381,7 +381,8 @@ describe.skipIf(!testDatabaseUrl)('admission agent', () => {
     const page = await app.request(`/public/admission/${link}`)
     expect(page.status).toBe(200)
     expect(await page.text()).toContain('0 de 7 enviados')
-    expect((await app.request(`/public/admission/${link.slice(0, -1)}x`)).status).toBe(404)
+    const tampered = `${link.slice(0, -1)}${link.endsWith('x') ? 'y' : 'x'}`
+    expect((await app.request(`/public/admission/${tampered}`)).status).toBe(404)
 
     const refusedFile = await upload(link, 'id_document', Buffer.from('not a document'))
     expect(refusedFile.headers.get('location')).toContain('error=file')
