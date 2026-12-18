@@ -57,7 +57,7 @@ describe.skipIf(!testDatabaseUrl)('gupy history on PostgreSQL', () => {
     await store.finish(run?.id ?? '', 'completed')
     expect((await store.summary()).lastImport?.status).toBe('completed')
     expect(await store.begin(null, 60_000)).not.toBeNull()
-    expect(await store.lastStartedAt()).toBeInstanceOf(Date)
+    expect(await store.lastFinishedStartAt()).toBeInstanceOf(Date)
   })
 
   it('lets a new run start when the open one stopped beating', async () => {

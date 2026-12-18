@@ -139,8 +139,8 @@ export class MemoryGupyStore implements GupyStore {
     }
   }
 
-  async lastStartedAt() {
-    const last = this.runs.at(-1)
+  async lastFinishedStartAt() {
+    const last = this.runs.filter((run) => run.status === 'completed' || run.status === 'partial').at(-1)
     return last ? new Date(last.startedAt) : null
   }
 }
