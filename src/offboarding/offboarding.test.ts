@@ -278,16 +278,11 @@ describe.skipIf(!testDatabaseUrl)('offboarding flow', () => {
     await flows.engine.approveStep(payrollViewer, id, 'revoke')
     await flows.engine.approveStep(payrollViewer, id, 'benefits')
     await flows.engine.approveStep(payrollViewer, id, 'leitura_exit')
-    expect(board.cards.map((card) => [card.board, card.title])).toEqual([
-      ['it', 'Fim dos acessos de Lara, último dia 29/1'],
-    ])
-    expect(board.cards[0]?.description).toContain(
-      'No fim do último dia: suspender e encaminhar o e-mail, transferir o Google Drive e desativar Slack, TeamGuide e Feedz.',
-    )
+    expect(board.cards).toHaveLength(0)
     expect(payrollDms.map((dm) => dm.userId)).toEqual(['U-paula@example.com'])
     expect(payrollDms[0]?.text).toContain('cancelar Woba e Gympass')
     steps = await stepsOf(id)
-    expect(steps.revoke).toMatchObject({ status: 'waiting', approval: null })
+    expect(steps.revoke).toMatchObject({ status: 'done', note: 'Aprovado.' })
     for (const key of ['documents', 'equipment']) {
       expect(steps[key]).toMatchObject({ status: 'waiting' })
       expect(
@@ -357,9 +352,7 @@ describe.skipIf(!testDatabaseUrl)('offboarding flow', () => {
     expect(payrollDms.at(-1)?.text).toContain('Lembrete: os benefícios e o app da Árvore de Lara')
     clock = new Date('2027-02-28T13:00:00Z')
     await flows.engine.tick()
-    expect(board.cards[0]?.notes).toContain(
-      'Lembrete: hoje faz 30 dias da saída de Lara. Pode excluir o Gmail.',
-    )
+    expect(board.cards).toHaveLength(0)
     expect(await flows.engine.requestOf(id)).toMatchObject({ status: 'done' })
     expect(
       await core.readField(viewer(people.peopleTeam, 'people_team'), people.analyst, 'exit_type', 'test'),

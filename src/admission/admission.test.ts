@@ -217,7 +217,7 @@ describe.skipIf(!testDatabaseUrl)('admission agent', () => {
         {
           core,
           steps: (requestId) => flows.engine.stepsOf(requestId),
-          roles: { holders: async () => [] },
+          roles: sessions,
           board,
           itBoard: 'it',
           direct: {
@@ -552,19 +552,14 @@ describe.skipIf(!testDatabaseUrl)('admission agent', () => {
       await flows.engine.approveStep(asPeopleTeam, id, key)
     }
     steps = await stepsOf(id)
-    expect(board.cards.map((card) => [card.board, card.title])).toEqual([
-      ['it', 'Contas para Rafael Couto, início em 1/2'],
-      ['it', 'Equipamento para Rafael Couto, início em 1/2'],
-    ])
-    expect(board.cards[0]?.description).toContain(
-      'Criar: e-mail da Árvore, grupos de e-mail, Slack, app da Árvore e alias da Super.',
-    )
-    expect(steps.accounts).toMatchObject({ status: 'waiting', approval: null })
-    expect(steps.accounts?.note).toBe('Mandado para o TI, no quadro de pedidos. Lembro em 30/1.')
+    expect(board.cards).toHaveLength(0)
+    expect(steps.accounts).toMatchObject({ status: 'done', note: 'Aprovado.' })
+    expect(steps.equipment).toMatchObject({ status: 'waiting', approval: null })
     expect(steps.signature?.status).toBe('done')
-    expect(leaderDms.map((dm) => dm.userId)).toEqual(['U-marcos@example.com'])
-    expect(leaderDms[0]?.text).toContain('Primeira semana:')
-    expect(leaderDms[0]?.text).toContain(
+    expect(leaderDms.map((dm) => dm.userId)).toEqual(['U-paula@example.com', 'U-marcos@example.com'])
+    expect(leaderDms[0]?.text).toContain('Rafael Couto')
+    expect(leaderDms[1]?.text).toContain('Primeira semana:')
+    expect(leaderDms[1]?.text).toContain(
       'Para preparar: mesa, acessos do time e a primeira tarefa da pessoa.',
     )
 
@@ -574,15 +569,13 @@ describe.skipIf(!testDatabaseUrl)('admission agent', () => {
     expect((await stepsOf(id)).first_day?.status).toBe('pending')
 
     expect((await stepsOf(id)).accounts?.status).toBe('done')
-    expect(board.cards[0]?.notes).toEqual([
-      'Lembrete: Rafael Couto começa em 1/2. As contas já estão prontas?',
-    ])
+    expect(board.cards).toHaveLength(0)
 
     clock = new Date('2027-02-01T11:00:00Z')
     await flows.engine.tick()
     expect((await stepsOf(id)).kit?.status).toBe('awaiting_approval')
     await flows.engine.approveStep(asPeopleTeam, id, 'kit')
-    expect((await stepsOf(id)).kit?.status).toBe('waiting')
+    expect((await stepsOf(id)).kit?.status).toBe('done')
     expect((await stepsOf(id)).journey_day_one).toMatchObject({ status: 'awaiting_approval' })
     expect(await admission.journey.onJourney(personId)).toBe(true)
     expect(await admission.journey.onJourney(people.manager)).toBe(false)
