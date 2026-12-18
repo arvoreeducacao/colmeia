@@ -360,3 +360,15 @@ export async function loadDecisions(
   })
   return { decisions, failed, caring, work }
 }
+
+let inflight: { session: Session; recruiting: RecruitingClient; promise: Promise<DecisionsResult> } | null =
+  null
+
+export function joinDecisions(session: Session, recruiting: RecruitingClient): Promise<DecisionsResult> {
+  if (inflight && inflight.session === session && inflight.recruiting === recruiting) return inflight.promise
+  const promise = loadDecisions(session, recruiting, new AbortController().signal).finally(() => {
+    if (inflight?.promise === promise) inflight = null
+  })
+  inflight = { session, recruiting, promise }
+  return promise
+}

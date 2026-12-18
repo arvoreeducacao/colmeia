@@ -19,6 +19,7 @@ import {
   countByArea,
   type Decision,
   decisionSources,
+  joinDecisions,
   leadershipDecisions,
   listeningDecisions,
   loadDecisions,
@@ -185,6 +186,26 @@ describe('decisions', () => {
     const failing = { ...recruiting, listOpenings: () => Promise.reject(new Error('down')) }
     const result = await loadDecisions(session([]), failing, new AbortController().signal)
     expect(result.failed).toEqual(['openings'])
+  })
+
+  it('shares one load between the menu badge and the page', async () => {
+    const recruiting = createMockRecruitingClient({ thinkingMs: 0 })
+    let calls = 0
+    const counting = {
+      ...recruiting,
+      listOpenings: (...args: Parameters<typeof recruiting.listOpenings>) => {
+        calls += 1
+        return recruiting.listOpenings(...args)
+      },
+    }
+    const viewer = session([])
+    const badge = joinDecisions(viewer, counting)
+    const page = joinDecisions(viewer, counting)
+    expect(page).toBe(badge)
+    await badge
+    expect(calls).toBe(2)
+    await joinDecisions(viewer, counting)
+    expect(calls).toBe(4)
   })
 })
 

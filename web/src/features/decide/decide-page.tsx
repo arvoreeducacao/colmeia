@@ -19,7 +19,7 @@ import {
   type DecisionArea,
   type DecisionsResult,
   decisionAreas,
-  loadDecisions,
+  joinDecisions,
 } from './decisions.js'
 import { decideMessages as t } from './messages.js'
 import { present } from './view.js'
@@ -47,13 +47,10 @@ function useDecisionsLoad(): { resource: Resource<DecisionsResult>; retry: () =>
       window.removeEventListener('focus', refresh)
     }
   }, [])
-  const load = useCallback(
-    (signal: AbortSignal) => {
-      void round
-      return loadDecisions(session, client, signal)
-    },
-    [session, client, round],
-  )
+  const load = useCallback(() => {
+    void round
+    return joinDecisions(session, client)
+  }, [session, client, round])
   const retry = useCallback(() => setRound((current) => current + 1), [])
   return { resource: useResource(load), retry }
 }
