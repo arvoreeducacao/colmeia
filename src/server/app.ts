@@ -12,6 +12,7 @@ import type { PagesModule } from '../careers/pages/index.js'
 import type { Config } from '../config.js'
 import type { ConversationsModule } from '../conversations/index.js'
 import type { CoreStore } from '../core/store.js'
+import type { Person } from '../core/types.js'
 import type { DevelopmentModule } from '../development/index.js'
 import type { FeedbackModule } from '../feedback/index.js'
 import type { FlowsModule } from '../flows/index.js'
@@ -30,6 +31,8 @@ import type { PulseModule } from '../pulse/index.js'
 import type { RecruitingModule } from '../recruiting/index.js'
 import type { ReviewsModule } from '../reviews/index.js'
 import type { TimeModule } from '../time/index.js'
+
+const leadingStatuses = new Set<Person['status']>(['onboarding', 'active', 'on_leave'])
 
 export type CareersDeps = {
   page?: Hono | null
@@ -96,11 +99,13 @@ function apiRoutes({
   api.use('*', requireViewer(sessions))
   api.get('/me', async (c) => {
     const viewer = c.get('viewer')
-    const [person, journey] = await Promise.all([
+    const [person, journey, reports] = await Promise.all([
       core.getPerson(viewer.personId),
       admission ? admission.journey.onJourney(viewer.personId) : false,
+      core.directReports(viewer.personId),
     ])
-    return c.json({ person, roles: viewer.roles, journey })
+    const leads = reports.some((report) => leadingStatuses.has(report.status))
+    return c.json({ person, roles: viewer.roles, journey, leads })
   })
   api.route('/profile', createProfileApi({ source: core }))
   if (recruiting) api.route('/recruiting', recruiting.routes)

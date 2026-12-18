@@ -117,7 +117,21 @@ describe.skipIf(!testDatabaseUrl)('google sign-in', () => {
     expect(await me.json()).toMatchObject({
       person: { workEmail: 'ana@example.com' },
       roles: ['employee', 'people_team'],
+      leads: false,
     })
+  })
+
+  it('tells whether the person leads someone who still works at the company', async () => {
+    await core.upsertPerson({
+      ...person(people.payroll, 'rui@example.com', 'offboarded'),
+      leaderId: people.analyst,
+    })
+    const { app, session } = await signIn('ana@example.com')
+    const before = await app.request('/api/me', { headers: { cookie: `colmeia_session=${session}` } })
+    expect(await before.json()).toMatchObject({ leads: false })
+    await core.upsertPerson({ ...person(people.manager, 'bia@example.com'), leaderId: people.analyst })
+    const after = await app.request('/api/me', { headers: { cookie: `colmeia_session=${session}` } })
+    expect(await after.json()).toMatchObject({ leads: true })
   })
 
   it('registers anyone from the company domain on the first sign-in, as an employee', async () => {

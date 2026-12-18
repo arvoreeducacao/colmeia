@@ -3,7 +3,12 @@ import { bodyLimit } from 'hono/body-limit'
 import type { ContentfulStatusCode } from 'hono/utils/http-status'
 import { z } from 'zod'
 import type { AuthEnv } from '../auth/middleware.js'
-import { DevelopmentError, type DevelopmentErrorCode, type DevelopmentService } from './service.js'
+import {
+  DevelopmentError,
+  type DevelopmentErrorCode,
+  type DevelopmentService,
+  planScopes,
+} from './service.js'
 
 const errorStatus: Record<DevelopmentErrorCode, ContentfulStatusCode> = {
   not_found: 404,
@@ -20,6 +25,7 @@ function handleError(error: unknown): { status: ContentfulStatusCode; body: { er
 }
 
 const idSchema = z.uuid()
+const scopeSchema = z.enum(planScopes).default('all')
 const actionKeySchema = z.string().regex(/^[a-z][a-z0-9_]{0,39}$/)
 
 export function createDevelopmentApi(service: DevelopmentService): Hono<AuthEnv> {
@@ -31,7 +37,9 @@ export function createDevelopmentApi(service: DevelopmentService): Hono<AuthEnv>
   })
   const id = (value: string) => idSchema.parse(value)
 
-  api.get('/plans', async (c) => c.json(await service.plans(c.get('viewer'))))
+  api.get('/plans', async (c) =>
+    c.json(await service.plans(c.get('viewer'), scopeSchema.parse(c.req.query('scope')))),
+  )
   api.get('/candidates', async (c) => c.json(await service.requestable(c.get('viewer'))))
   api.post('/plans', async (c) => c.json(await service.request(c.get('viewer'), await c.req.json()), 201))
   api.get('/mine', async (c) => c.json(await service.mine(c.get('viewer'))))

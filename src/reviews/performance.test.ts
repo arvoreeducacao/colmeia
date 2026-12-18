@@ -273,6 +273,30 @@ describe.skipIf(!testDatabaseUrl)('performance reviews', () => {
     ).toBe(409)
   })
 
+  it('shows a leader who is also in the people team only their own team when asked for it', async () => {
+    const cycles = '/api/reviews/performance/cycles'
+    await sessions.grantRole(people.director, 'people_team')
+    try {
+      const ids = (body: { reviews: { person: { id: string } }[] }) =>
+        new Set(body.reviews.map((review) => review.person.id))
+      const all = await call(people.director, 'GET', `${cycles}/${cycleId}`)
+      const team = await call(people.director, 'GET', `${cycles}/${cycleId}?scope=team`)
+      expect(ids(all.body).has(people.admin)).toBe(true)
+      expect(ids(team.body).has(people.admin)).toBe(false)
+      expect(ids(team.body).has(people.director)).toBe(false)
+      expect(ids(team.body).has(people.manager)).toBe(true)
+      expect(ids(team.body).has(people.analyst)).toBe(true)
+      expect(team.body.late).toEqual([])
+      const listed = await call(people.director, 'GET', `${cycles}?scope=team`)
+      expect(listed.body.map((cycle: { id: string }) => cycle.id)).toEqual([cycleId])
+      expect((await call(people.peopleTeam, 'GET', `${cycles}?scope=team`)).body).toEqual([])
+      expect((await call(people.peopleTeam, 'GET', `${cycles}/${cycleId}?scope=team`)).status).toBe(404)
+      expect((await call(people.peopleTeam, 'GET', `${cycles}/${cycleId}?scope=other`)).status).toBe(400)
+    } finally {
+      await sessions.revokeRole(people.director, 'people_team')
+    }
+  })
+
   it('drafts each review from the year of evidence and tells each leader once', async () => {
     gateway.answer('performance_review_draft', (modelCall: ModelCall<unknown>) => ({
       criteria: [
