@@ -145,6 +145,13 @@ export function systemsIn(board: AccessBoard, row: AccessRow, state: Cell): Syst
   return board.systems.filter((system) => (row.cells[system.id] ?? 'none') === state)
 }
 
+export function systemsHeld(board: AccessBoard, row: AccessRow): System[] {
+  return board.systems.filter((system) => {
+    const cell = row.cells[system.id] ?? 'none'
+    return cell === 'has' || cell === 'remove'
+  })
+}
+
 const hasState = (row: AccessRow, state: Cell, systemId: string | null = null) =>
   systemId
     ? (row.cells[systemId] ?? 'none') === state

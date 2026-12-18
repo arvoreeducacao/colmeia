@@ -16,6 +16,7 @@ import {
   subtitle,
   systemIdFor,
   systemSummaries,
+  systemsHeld,
   todos,
 } from './board-view.js'
 import { boardExample } from './example-data.js'
@@ -27,6 +28,10 @@ const row = (id: string) => {
 }
 
 describe('access board view', () => {
+  it('counts an account left to remove as one the person still has', () => {
+    expect(systemsHeld(boardExample, row('p-tomas')).map((system) => system.id)).toEqual(['github', 'aws'])
+  })
+
   it('says why accesses are left over, by first name', () => {
     expect(leftoversReasons(boardExample)).toBe('Nina mudou de cargo, Tomás saiu')
   })

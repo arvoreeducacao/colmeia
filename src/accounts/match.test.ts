@@ -49,4 +49,39 @@ describe('matchAccounts', () => {
     expect(result.holders.size).toBe(0)
     expect(result.strays).toEqual([])
   })
+
+  it('gives an account matched to a former record to the current person with the same name', () => {
+    const records = [
+      {
+        id: 'old',
+        name: 'Pedro Adas',
+        preferredName: null,
+        workEmail: 'pedroadas@example.com',
+        status: 'offboarded' as const,
+      },
+      {
+        id: 'now',
+        name: 'Pedro Adas',
+        preferredName: null,
+        workEmail: 'pedro.adas@example.com',
+        status: 'active' as const,
+      },
+    ]
+    const result = matchAccounts(records, [account({ login: 'pedroadas' })])
+    expect([...result.holders.keys()]).toEqual(['now'])
+  })
+
+  it('keeps an account on a former record when nobody current has that name', () => {
+    const records = [
+      {
+        id: 'old',
+        name: 'Rita Lobo',
+        preferredName: null,
+        workEmail: 'rita@example.com',
+        status: 'offboarded' as const,
+      },
+    ]
+    const result = matchAccounts(records, [account({ emails: ['rita@example.com'] })])
+    expect([...result.holders.keys()]).toEqual(['old'])
+  })
 })

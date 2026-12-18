@@ -1,7 +1,8 @@
 import type { Person } from '../core/types.js'
 import type { ExternalAccount } from './types.js'
 
-export type MatchedPerson = Pick<Person, 'id' | 'name' | 'preferredName' | 'workEmail'>
+export type MatchedPerson = Pick<Person, 'id' | 'name' | 'preferredName' | 'workEmail'> &
+  Partial<Pick<Person, 'status'>>
 
 export type AccountMatch = {
   holders: Map<string, ExternalAccount[]>
@@ -47,14 +48,23 @@ export function matchAccounts(
   const byLocalPart = uniqueIndex(
     people.map((person) => [compact(person.workEmail.split('@')[0] ?? ''), person.id]),
   )
+  const current = people.filter((person) => person.status !== 'offboarded')
+  const currentByName = uniqueIndex(current.map((person) => [fullName(person.name), person.id]))
+  const left = new Map(
+    people
+      .filter((person) => person.status === 'offboarded')
+      .map((person) => [person.id, fullName(person.name)]),
+  )
   const holders = new Map<string, ExternalAccount[]>()
   const strays: ExternalAccount[] = []
   for (const account of accounts) {
     if (!account.active) continue
-    const personId =
+    const matched =
       account.emails.map((email) => byEmail.get(email.toLowerCase())).find(Boolean) ??
       (account.name ? byName.get(fullName(account.name)) : undefined) ??
       (account.login ? byLocalPart.get(compact(account.login)) : undefined)
+    const leftName = matched ? left.get(matched) : undefined
+    const personId = (leftName ? currentByName.get(leftName) : undefined) ?? matched
     if (!personId) {
       strays.push(account)
       continue
