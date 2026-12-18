@@ -7,6 +7,7 @@ import { present } from '../decide/view.js'
 import { decideFinding, type Finding, readsIndicators } from './api.js'
 import { exampleDecision, exampleInsights } from './example.js'
 import {
+  Bar,
   IndicatorsView,
   initialRows,
   Kpis,
@@ -62,6 +63,13 @@ describe('people indicators', () => {
     expect(html).not.toContain('A IA já cuida disso sozinha.')
     expect(html.match(/e-btn-primary/g)).toHaveLength(1)
     expect(renderToStaticMarkup(<WeeklyNote note={null} />)).toContain('A IA escreve a primeira leitura')
+  })
+
+  it('draws only the empty track for zero', () => {
+    expect(renderToStaticMarkup(<Bar value={0} max={8} />)).toBe(
+      '<span class="in-bar" aria-hidden="true"></span>',
+    )
+    expect(renderToStaticMarkup(<Bar value={1} max={100} />)).toContain('width:2%')
   })
 
   it('shows the funnel of each open opening', () => {
