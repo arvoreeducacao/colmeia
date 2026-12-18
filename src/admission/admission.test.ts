@@ -315,6 +315,7 @@ describe.skipIf(!testDatabaseUrl)('admission agent', () => {
     expect(steps.contract?.note).toContain('rafael.pessoal@example.org')
     expect(steps.proposal_email).toMatchObject({
       status: 'awaiting_approval',
+      approval: 'payroll',
       output: { needsText: true, sentAt: null },
     })
     const proposalDraft = (steps.proposal_email?.output as { draft?: string } | undefined)?.draft ?? ''
@@ -326,8 +327,13 @@ describe.skipIf(!testDatabaseUrl)('admission agent', () => {
     const completed = proposalDraft
       .replace('[cole aqui o link dos benefícios CLT]', 'https://benefits.example.com/clt')
       .replace('[cole aqui o link do formulário de boas-vindas]', 'https://forms.example.com/welcome')
+    await expect(
+      admission.journey.approve({ personId: people.manager, roles: ['employee'] }, id, 'proposal_email', {
+        text: completed,
+      }),
+    ).rejects.toThrow('only the people team approves the journey')
     await admission.journey.approve(
-      { personId: people.peopleTeam, roles: ['employee', 'people_team', 'payroll'] },
+      { personId: people.payroll, roles: ['employee', 'payroll'] },
       id,
       'proposal_email',
       { text: completed },

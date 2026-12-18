@@ -199,7 +199,8 @@ export function admissionEmailSteps(contract: Contract): FlowStepDefinition[] {
       day: -30,
       until: true,
       action: JOURNEY_EMAIL,
-      prepares: 'O e-mail da proposta; o valor sai do cadastro só na hora do envio',
+      prepares: 'O e-mail da proposta, para o DP aprovar; o valor sai do cadastro só na hora do envio',
+      approval: 'payroll',
     }),
     ...(contract === 'clt'
       ? [
