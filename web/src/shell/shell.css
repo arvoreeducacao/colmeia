@@ -335,3 +335,16 @@
   color: var(--ink);
   font-size: 14px;
 }
+
+@media (prefers-reduced-motion: no-preference) {
+  .app-new-version {
+    animation: app-new-version-in 0.3s var(--ease);
+  }
+}
+
+@keyframes app-new-version-in {
+  from {
+    opacity: 0;
+    transform: translateY(-100%);
+  }
+}
