@@ -29,6 +29,7 @@ import {
   payBy,
   proposedLastDay,
   severanceItems,
+  severanceOutputSchema,
   shortDate,
 } from './model.js'
 import {
@@ -79,6 +80,7 @@ export type OffboardingDetails = {
   approved: boolean
   payBy: string | null
   severance: string[]
+  adjust: string | null
 }
 
 const AGENT = 'offboarding'
@@ -422,11 +424,31 @@ export class OffboardingService {
   private async prepareSeverance(ctx: ActionContext): Promise<ActionResult> {
     const exit = await this.approvedExit(ctx.request.id)
     const deadline = payBy(exit.lastDay)
+    const asked = ctx.step.feedback?.trim() || null
+    const before = severanceOutputSchema.safeParse(ctx.step.output)
+    const previous = before.success ? before.data.adjust : null
+    if (asked && !(previous?.corrected && previous.text === asked)) {
+      return {
+        status: 'waiting',
+        note: `O DP pediu ajuste: ${asked} Gente corrige o tipo de saída ou o aviso, e a lista volta para o DP.`,
+        output: { lastDay: exit.lastDay, payBy: deadline, adjust: { text: asked, corrected: false } },
+        wakeAt: null,
+      }
+    }
     return {
       status: 'done',
-      note: `Pagar a rescisão até ${shortDate(deadline)}. O DP confere na Colmeia o que entra para este tipo de saída.`,
-      output: { lastDay: exit.lastDay, payBy: deadline },
+      note: asked
+        ? `Gente corrigiu depois do pedido do DP. Pagar a rescisão até ${shortDate(deadline)}.`
+        : `Pagar a rescisão até ${shortDate(deadline)}. O DP confere na Colmeia o que entra para este tipo de saída.`,
+      output: { lastDay: exit.lastDay, payBy: deadline, adjust: null },
     }
+  }
+
+  private async adjustAsked(requestId: string): Promise<FlowStep | undefined> {
+    const step = byAction(await this.deps.engine.stepsOf(requestId), 'prepare_severance')
+    if (step?.status !== 'waiting') return undefined
+    const parsed = severanceOutputSchema.safeParse(step.output)
+    return parsed.success && parsed.data.adjust && !parsed.data.adjust.corrected ? step : undefined
   }
 
   async cancelled(request: FlowRequest): Promise<void> {
@@ -476,14 +498,21 @@ export class OffboardingService {
       approved: exit?.step.status === 'done',
       payBy: exit ? payBy(exit.output.lastDay) : null,
       severance: known.success && exit ? severanceItems(known.data, exit.output.notice) : [],
+      adjust:
+        severanceOutputSchema.safeParse((await this.adjustAsked(requestId))?.output).data?.adjust?.text ??
+        null,
     }
   }
 
   async correct(viewer: Viewer, requestId: string, patch: ExitPatch): Promise<OffboardingDetails> {
     const { person } = await this.managedRequest(viewer, requestId, ['people_team'])
     const exit = await this.exitOf(requestId)
-    if (exit?.step.status !== 'awaiting_approval') {
-      throw new OffboardingError('invalid_state', 'the exit can change only while it waits for approval')
+    const adjusting = exit?.step.status === 'done' ? await this.adjustAsked(requestId) : undefined
+    if (!exit || (exit.step.status !== 'awaiting_approval' && !adjusting)) {
+      throw new OffboardingError(
+        'invalid_state',
+        'the exit changes only while it waits for approval or the payroll asked for an adjustment',
+      )
     }
     if (patch.exitType) await this.deps.core.writeField(person.id, 'exit_type', patch.exitType)
     if (patch.reason !== undefined) await this.deps.core.writeField(person.id, 'exit_reason', patch.reason)
@@ -499,6 +528,15 @@ export class OffboardingService {
       output,
       note: `${exitNote(output)} Corrigido por Gente.`,
     }))
+    if (adjusting) {
+      await this.deps.engine.patchStep(requestId, adjusting.key, (step) => {
+        const parsed = severanceOutputSchema.parse(step.output)
+        return {
+          output: { ...parsed, adjust: parsed.adjust ? { ...parsed.adjust, corrected: true } : null },
+        }
+      })
+      await this.deps.engine.wake(requestId, adjusting.key)
+    }
     return this.details(viewer, requestId)
   }
 }

@@ -103,6 +103,12 @@ export const loadAdmissions = (signal: AbortSignal) =>
     fallback: dev ? async () => (await examples()).admissionListExample() : undefined,
   })
 
+export const loadOffboardings = (signal: AbortSignal) =>
+  fetchJsonOr(`${flowsApi}/requests?kind=offboarding`, requestListSchema, {
+    signal,
+    fallback: dev ? async () => ({ requests: [] }) : undefined,
+  })
+
 export const loadAdmission = (requestId: string, signal: AbortSignal) =>
   fetchJsonOr(requestPath(requestId), requestViewSchema, {
     signal,
@@ -172,6 +178,20 @@ export const runStep = (
     `${requestPath(requestId)}/steps/${encodeURIComponent(stepKey)}/${command}`,
     requestViewSchema,
     {},
+    fetcher,
+  )
+
+export const rejectStep = (
+  requestId: string,
+  stepKey: string,
+  reason: string,
+  fetcher: typeof fetch = fetch,
+) =>
+  send(
+    'POST',
+    `${requestPath(requestId)}/steps/${encodeURIComponent(stepKey)}/reject`,
+    requestViewSchema,
+    { reason },
     fetcher,
   )
 

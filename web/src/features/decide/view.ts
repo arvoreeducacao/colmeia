@@ -70,9 +70,16 @@ export function present(decision: Decision): DecisionView {
     }
     case 'enter_and_leave': {
       const { request, step } = decision
-      const to = `/admissions/${request.id}`
+      const leaving = request.kind === 'offboarding'
+      const to = `${leaving ? '/offboardings' : '/admissions'}/${request.id}`
       const facts: DecisionFact[] = request.anchorDate
-        ? [{ text: interpolate(t.admission.startsOn, { date: dayMonth(request.anchorDate) }) }]
+        ? [
+            {
+              text: interpolate(leaving ? t.admission.leavesOn : t.admission.startsOn, {
+                date: dayMonth(request.anchorDate),
+              }),
+            },
+          ]
         : []
       if (!step) {
         return {

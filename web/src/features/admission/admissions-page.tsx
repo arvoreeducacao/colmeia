@@ -1,4 +1,4 @@
-import { DoorOpen, X } from '@phosphor-icons/react'
+import { DoorOpen, type Icon, X } from '@phosphor-icons/react'
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router'
 import { requestStatuses } from '../../../../src/flows/model.js'
@@ -19,6 +19,8 @@ import { messages } from './messages.js'
 import { nameInTitle } from './view.js'
 
 const text = messages.list
+
+export type ListCopy = typeof messages.list
 
 const isOpen = (request: AdmissionRequest) => request.closedAt === null
 
@@ -93,33 +95,33 @@ function Status({ request }: { request: AdmissionRequest }) {
 
 const column = dataColumns<AdmissionRequest>()
 
-const admissionColumns = (payroll: boolean) =>
+const admissionColumns = (payroll: boolean, copy: ListCopy, basePath: string) =>
   column.columns([
     column.accessor((request) => nameInTitle(request.title), {
       id: 'who',
-      header: text.columns.who,
+      header: copy.columns.who,
       sortFn: byText,
-      meta: { label: text.columns.who },
+      meta: { label: copy.columns.who },
       cell: ({ row }) => (
-        <Link className="ad-list-link" to={`/admissions/${row.original.id}`}>
+        <Link className="ad-list-link" to={`${basePath}/${row.original.id}`}>
           {nameInTitle(row.original.title)}
         </Link>
       ),
     }),
     column.accessor((request) => request.anchorDate ?? undefined, {
       id: 'start',
-      header: text.columns.start,
+      header: copy.columns.start,
       sortFn: byText,
       sortUndefined: 'last',
-      meta: { label: text.columns.start, numeric: true },
+      meta: { label: copy.columns.start, numeric: true },
       cell: ({ row }) =>
-        row.original.anchorDate ? formatCalendarDate(row.original.anchorDate) : text.noStart,
+        row.original.anchorDate ? formatCalendarDate(row.original.anchorDate) : copy.noStart,
     }),
     column.accessor((request) => requestStatuses.indexOf(request.status), {
       id: 'status',
-      header: text.columns.status,
+      header: copy.columns.status,
       sortFn: byNumber,
-      meta: { label: text.columns.status },
+      meta: { label: copy.columns.status },
       cell: ({ row }) =>
         payroll ? <PayrollStatus request={row.original} /> : <Status request={row.original} />,
     }),
@@ -129,22 +131,31 @@ export function AdmissionsTable({
   requests,
   payroll = false,
   initialFilter,
+  copy = text,
+  basePath = '/admissions',
+  icon = DoorOpen,
 }: {
   requests: readonly AdmissionRequest[]
   payroll?: boolean
   initialFilter?: AdmissionFilter
+  copy?: ListCopy
+  basePath?: string
+  icon?: Icon
 }) {
   const base = payroll ? payrollFilter : noAdmissionFilter
   const [filter, setFilter] = useState(initialFilter ?? base)
   const shown = useMemo(() => filterAdmissions(requests, filter), [requests, filter])
-  const columns = useMemo(() => admissionColumns(filter.state === 'payroll'), [filter.state])
+  const columns = useMemo(
+    () => admissionColumns(filter.state === 'payroll', copy, basePath),
+    [filter.state, copy, basePath],
+  )
   if (requests.length === 0) {
-    return <EmptyState icon={DoorOpen} title={text.empty.title} text={text.empty.text} />
+    return <EmptyState icon={icon} title={copy.empty.title} text={copy.empty.text} />
   }
-  const f = text.filters
+  const f = copy.filters
   const filtering = filter.query.trim() !== '' || filter.state !== base.state
   return (
-    <section className="ad-list" aria-label={text.caption}>
+    <section className="ad-list" aria-label={copy.caption}>
       <fieldset className="e-toolbar ad-list-toolbar">
         <legend className="e-visually-hidden">{f.label}</legend>
         <SearchField

@@ -140,6 +140,27 @@ describe('decisions', () => {
     }
   })
 
+  it('sends an offboarding decision to the offboarding screen with the last day', () => {
+    const [first] = admissionListExample().requests
+    if (!first) throw new Error('no admission in the example')
+    const leaving = {
+      ...first,
+      kind: 'offboarding',
+      anchorDate: '2027-01-16',
+      status: 'awaiting_plan_approval',
+    } as const
+    const decision = admissionDecision(leaving, null)
+    if (!decision) throw new Error('missing offboarding decision')
+    const view = present(decision)
+    expect(view.to).toBe(`/offboardings/${first.id}`)
+    expect(view.facts.map((fact) => fact.text)).toContain('Último dia 16 de janeiro')
+    const [item] = exampleWork(new Date('2026-12-16T20:00:00.000Z')).items
+    if (!item) throw new Error('example work is empty')
+    expect(workPath({ ...item, agent: 'offboarding', subjectRef: 'flow_request:abc' })).toBe(
+      '/offboardings/abc',
+    )
+  })
+
   it('leaves a plan approval out for someone who cannot approve the plan', () => {
     const [first] = admissionListExample().requests
     if (!first) throw new Error('no admission in the example')
