@@ -36,7 +36,7 @@ describe.skipIf(!testDatabaseUrl)('internal matches and the talent pool', () => 
   beforeAll(async () => {
     h = await createHarness(
       {},
-      { sourcing: { baseUrl: 'https://people.example.com', secret: 's'.repeat(32) } },
+      { sourcing: { baseUrl: 'https://people.example.com', secret: 's'.repeat(32), searchOnOpen: false } },
     )
     core = h.recruiting.context.deps.core
     await core.upsertPosition({
