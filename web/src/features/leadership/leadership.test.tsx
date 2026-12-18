@@ -360,8 +360,9 @@ describe('the 1:1 agenda of a leader', () => {
 
   it('says when there is nothing on the calendar and shows the section only when the calendar is read', () => {
     const html = inRouter(<OneOnOneCalendar now={now} items={[]} />)
-    expect(html).toContain('Nenhuma 1:1 marcada nas próximas 4 semanas.')
-    expect(html).toContain('Nenhuma 1:1 na agenda nas últimas 12 semanas.')
+    expect(html).toContain('Nenhuma 1:1 na agenda')
+    expect(html).toContain('Nem nas últimas 12 semanas nem nas próximas 4.')
+    expect(html).not.toContain('nenhuma</span>')
     const view = leaderExample(otherLeader, '15d', viewerId)
     expect(inRouter(<LeaderBody view={{ ...view, calendar: null }} self={false} />)).not.toContain(
       'Agenda de 1:1',

@@ -29,12 +29,15 @@ const renderMatches = (props: Partial<Parameters<typeof InternalMatchesView>[0]>
   )
 
 describe('internal matches', () => {
-  it('lays the cards in a grid that fills the content width', () => {
+  it('lists the people as full-width rows on hairlines, not cards', () => {
     const css = readFileSync(new URL('./recruiting.css', import.meta.url), 'utf8')
     const section = css.slice(css.indexOf('.rc-internal {'), css.indexOf('.rc-int-lead {'))
     expect(section).not.toContain('max-width')
     const list = css.slice(css.indexOf('.rc-int-list {'), css.indexOf('.rc-int-item {'))
-    expect(list).toContain('grid-template-columns: repeat(auto-fill')
+    expect(list).toContain('flex-direction: column')
+    const item = css.slice(css.indexOf('.rc-int-item {'), css.indexOf('.rc-int-head {'))
+    expect(item).toContain('border-top: 1px solid var(--line)')
+    expect(item).not.toContain('border-radius')
   })
 
   it('writes the AI drafts on the card background, with the AI only in the small label', () => {

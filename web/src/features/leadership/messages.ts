@@ -177,6 +177,9 @@ export const messages = {
       count: { zero: 'nenhuma', one: '1 reunião', other: '{count} reuniões' },
       noNext: 'Nenhuma 1:1 marcada nas próximas 4 semanas.',
       noHistory: 'Nenhuma 1:1 na agenda nas últimas 12 semanas.',
+      emptyTitle: 'Nenhuma 1:1 na agenda',
+      emptyText:
+        'Nem nas últimas 12 semanas nem nas próximas 4. Quando a liderança marcar uma reunião só com uma pessoa do time, ela aparece aqui.',
       when: '{day} · {hour}',
       showAll: 'Ver as {count}',
       showLess: 'Ver menos',
@@ -184,6 +187,7 @@ export const messages = {
     },
     quality: {
       title: 'Qualidade',
+      noRubricTitle: 'A régua ainda não foi publicada',
       feedback: 'Qualidade do feedback',
       feedbackMeta: { zero: 'nenhum feedback', one: '1 feedback', other: '{count} feedbacks' },
       oneOnOne: 'Na régua do 1:1',

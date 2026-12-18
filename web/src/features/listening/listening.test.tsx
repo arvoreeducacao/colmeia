@@ -229,7 +229,7 @@ describe('listening recipients', () => {
     expect(html).toContain('Configurações')
     expect(html).toContain('href="/settings/flows"')
     expect(html).toContain('href="/settings/listening"')
-    expect(html).toContain('sk-table-wrap')
+    expect(html).toContain('sk-groups-wrap')
     const flows = renderSignedIn('/settings/flows', session(['employee', 'people_team']), [
       feature,
       settingsFeature,

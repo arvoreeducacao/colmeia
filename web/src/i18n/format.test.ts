@@ -46,5 +46,8 @@ describe('initials', () => {
 
   it('takes one letter for a single name', () => {
     expect(initials(' rui ')).toBe('R')
+    expect(initials('Rafael (LinkedIn)')).toBe('R')
+    expect(initials('Ana Lima (indicação)')).toBe('AL')
+    expect(initials('"Bia" Souza')).toBe('BS')
   })
 })

@@ -444,13 +444,27 @@
 .ls-settings {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: var(--cera-space-10);
 }
 
 .ls-settings-card {
   display: flex;
   flex-direction: column;
   gap: 14px;
+}
+
+.ls-settings > .ls-settings-card {
+  padding-top: var(--cera-space-6);
+  border-top: 1px solid var(--line);
+}
+
+.ls-settings > .ls-settings-card:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.ls-settings > .ls-settings-card .ls-card-title {
+  font-size: var(--cera-text-16);
 }
 
 .ls-lead {

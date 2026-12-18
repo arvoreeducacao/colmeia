@@ -223,6 +223,7 @@ export const messages = {
     },
     withYou: 'Com você',
     withYouEmpty: 'Nada esperando você nesta vaga.',
+    withYouEmptyText: 'Quando a IA tiver uma decisão que pede o seu ok, ela aparece aqui.',
     brief: {
       more: 'Ler o texto todo',
       less: 'Mostrar menos',
@@ -249,7 +250,8 @@ export const messages = {
       cancel: 'Cancelar',
     },
     agentFeed: 'A IA nesta vaga',
-    agentFeedEmpty: 'A IA ainda não fez nada nesta vaga.',
+    agentFeedEmpty:
+      'A IA ainda não fez nada nesta vaga. O que ela fizer aparece aqui, com desfazer. Peça algo no campo abaixo.',
     preview: {
       to: {
         email: 'Vai por e-mail para {name}.',
