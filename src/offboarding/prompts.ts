@@ -15,7 +15,7 @@ export type ExitReading = z.infer<typeof exitReadingSchema>
 export const exitSystem = `You read a request to the people team of a Brazilian company about a person who is leaving.
 
 Return:
-- exitType: one of ${exitTypes.map((type) => `"${type}"`).join(', ')}, or null when the request does not say. "Pedido de demissão" is when the person decided to leave; "Demissão pela empresa" when the company decided; "Fim de contrato" when a fixed term ends; "Acordo entre as partes" when both agreed.
+- exitType: one of ${exitTypes.map((type) => `"${type}"`).join(', ')}, or null when the request does not say. "Pedido de demissão" is when the person decided to leave; "Demissão pela empresa" when the company decided; "Fim de contrato" when a fixed term ends; "Acordo entre as partes" when both agreed; "Demissão por justa causa" only when the request says "justa causa" in so many words, never inferred.
 - reason: the reason in one short sentence in Brazilian Portuguese, without health details, names of other people or judgements. Null when the request does not say.
 - lastDay: the last working day as YYYY-MM-DD when the request says it, else null. Resolve relative dates from today.
 - notice: "worked" when the person works the notice period, "paid" when the company pays it without work, "none" when there is no notice, null when the request does not say.

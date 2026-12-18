@@ -22,6 +22,7 @@ import {
   type ExitPatch,
   type ExitType,
   endOutputSchema,
+  endsAtApproval,
   exitNote,
   exitOutputSchema,
   exitTypeSchema,
@@ -293,8 +294,12 @@ export class OffboardingService {
       noticeDays(exitType, person.startDate, ctx.today),
       this.maxWorkedNotice,
     )
-    const lastDay =
-      reading.lastDay && reading.lastDay >= ctx.today ? reading.lastDay : proposedLastDay(notice, ctx.today)
+    const immediate = endsAtApproval(exitType)
+    const lastDay = immediate
+      ? ctx.today
+      : reading.lastDay && reading.lastDay >= ctx.today
+        ? reading.lastDay
+        : proposedLastDay(notice, ctx.today)
     const reason = reading.reason?.trim() || null
     await core.writeField(person.id, 'exit_type', exitType)
     await core.writeField(person.id, 'exit_reason', reason)
@@ -303,6 +308,7 @@ export class OffboardingService {
       notice,
       fields: reason ? ['exit_type', 'exit_reason'] : ['exit_type'],
       approvedBy: null,
+      immediate,
     }
     const warnings = [
       failed ? 'A IA não conseguiu ler o pedido: confira tipo, motivo e data antes de aprovar.' : null,
@@ -452,7 +458,7 @@ export class OffboardingService {
     const person = await this.requirePerson(ctx.request)
     const endAt = zonedTime(exit.lastDay, END_OF_DAY, this.timeZone)
     if (person.status !== 'offboarded') {
-      if (ctx.now.getTime() < endAt.getTime()) {
+      if (!exit.immediate && ctx.now.getTime() < endAt.getTime()) {
         return {
           status: 'waiting',
           note: `Encerra o vínculo às ${END_OF_DAY} de ${shortDate(exit.lastDay)}.`,
@@ -464,7 +470,7 @@ export class OffboardingService {
         id: eventId(`offboarded:${ctx.request.id}`),
         personId: person.id,
         type: 'offboarded',
-        occurredAt: endAt.toISOString(),
+        occurredAt: (exit.immediate ? ctx.now : endAt).toISOString(),
         source: 'offboarding',
         tier: 'general',
         summary: 'Desligamento',
@@ -596,6 +602,7 @@ export class OffboardingService {
       patch.reason !== undefined ? patch.reason !== null : exit.output.fields.includes('exit_reason')
     const output: ExitOutput = {
       ...exit.output,
+      ...(patch.exitType ? { immediate: endsAtApproval(patch.exitType) } : {}),
       ...(patch.lastDay ? { lastDay: patch.lastDay } : {}),
       ...(patch.notice ? { notice: splitNotice(patch.notice, this.maxWorkedNotice) } : {}),
       fields: reasonKept ? ['exit_type', 'exit_reason'] : ['exit_type'],

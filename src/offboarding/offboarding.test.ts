@@ -263,19 +263,22 @@ describe.skipIf(!testDatabaseUrl)('offboarding flow', () => {
     expect(steps.exit_interview).toMatchObject({ status: 'done' })
     expect(steps.payroll_conversation).toMatchObject({ status: 'done' })
     expect(steps.payroll_conversation?.note).toContain('Conversa de desligamento com o DP em')
-    expect(calendar.events).toEqual([
-      expect.objectContaining({
-        title: 'Conversa de desligamento com o DP · Lara',
-        organizerPersonId: people.payroll,
-        attendeePersonIds: [people.payroll, people.analyst],
-      }),
-      expect.objectContaining({
-        title: 'Entrevista de saída · Lara',
-        startsAt: '2027-01-27T18:00:00.000Z',
-        organizerPersonId: people.peopleTeam,
-        attendeePersonIds: [people.peopleTeam, people.analyst],
-      }),
-    ])
+    expect(calendar.events).toHaveLength(2)
+    expect(calendar.events).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          title: 'Conversa de desligamento com o DP · Lara',
+          organizerPersonId: people.payroll,
+          attendeePersonIds: [people.payroll, people.analyst],
+        }),
+        expect.objectContaining({
+          title: 'Entrevista de saída · Lara',
+          startsAt: '2027-01-27T18:00:00.000Z',
+          organizerPersonId: people.peopleTeam,
+          attendeePersonIds: [people.peopleTeam, people.analyst],
+        }),
+      ]),
+    )
     clock = new Date('2027-01-11T15:00:00Z')
     await flows.engine.tick()
     expect(calendar.events).toHaveLength(2)
@@ -431,6 +434,50 @@ describe.skipIf(!testDatabaseUrl)('offboarding flow', () => {
         reason: 'Teste em lote',
       })
     }
+  })
+
+  it('ends the contract at approval when the exit is for just cause', async () => {
+    clock = new Date('2027-02-01T11:00:00Z')
+    const id = '00000000-0000-4000-8000-0000000000c1'
+    await core.upsertPerson(person(id, 'Rui', people.manager, '2025-03-03'))
+    gateway.answer('offboarding_exit', () => ({
+      exitType: 'Demissão por justa causa',
+      reason: 'Falta grave',
+      lastDay: null,
+      notice: null,
+    }))
+    const opened = await call(people.peopleTeam, 'POST', '/api/flows/requests', {
+      kind: 'offboarding',
+      personId: id,
+      text: 'Desligamento do Rui por justa causa.',
+    })
+    const requestId = opened.body.request.id as string
+    await call(people.peopleTeam, 'POST', `/api/flows/requests/${requestId}/plan/approve`)
+    let steps = await stepsOf(requestId)
+    expect(steps.exit?.output).toMatchObject({
+      lastDay: '2027-02-01',
+      notice: { kind: 'none', days: 0 },
+      immediate: true,
+    })
+    const details = await call(people.payroll, 'GET', `/api/offboarding/${requestId}`)
+    expect(details.body.severance).toEqual([
+      'Saldo de salário',
+      'Férias vencidas, com um terço',
+      'Sem 13º proporcional, aviso prévio, multa ou saque do FGTS',
+    ])
+    await call(people.peopleTeam, 'POST', `/api/flows/requests/${requestId}/steps/exit/approve`)
+    await call(people.manager, 'POST', `/api/flows/requests/${requestId}/steps/conversation/complete`, {})
+    await flows.engine.tick()
+    expect(await core.getPerson(id)).toMatchObject({ status: 'offboarded', endDate: '2027-02-01' })
+    steps = await stepsOf(requestId)
+    expect(steps.end?.status).not.toBe('pending')
+    await flows.engine.cancel(viewer(people.peopleTeam, 'people_team'), requestId, 'Teste de justa causa')
+    gateway.answer('offboarding_exit', () => ({
+      exitType: 'Demissão pela empresa',
+      reason: 'Reestruturação do time',
+      lastDay: null,
+      notice: 'paid',
+    }))
   })
 
   it('clears the exit fields when the people team cancels before the last day', async () => {
