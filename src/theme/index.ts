@@ -1,4 +1,4 @@
-import { AA, mix, shadeUntil, textOn } from './color.js'
+import { AA, contrast, mix, shadeUntil, textOn } from './color.js'
 import type { ImageSlot, StoredTheme, ThemeStore } from './store.js'
 
 export const fontIds = ['figtree', 'fraunces', 'system'] as const
@@ -16,6 +16,7 @@ export type OrgTheme = {
   mark: string | null
   primary: string
   accent: string | null
+  onPrimary: string | null
   neutral: NeutralTone
   font: FontId
   displayFont: FontId
@@ -145,7 +146,10 @@ function modeTokens(theme: OrgTheme, mode: 'light' | 'dark'): ThemeTokens {
   const n = neutrals[theme.neutral][mode]
   const accent = theme.accent ?? theme.primary
   const action = theme.primary
-  const onAction = textOn(action, neutrals[theme.neutral].light.ink)
+  const onAction =
+    theme.onPrimary && contrast(theme.onPrimary, action) >= AA
+      ? theme.onPrimary
+      : textOn(action, neutrals[theme.neutral].light.ink)
   return {
     ...scale('--brand', theme.primary),
     ...scale('--brand-accent', accent),
@@ -215,6 +219,7 @@ export const arvoreTheme: OrgTheme = {
   mark: null,
   primary: '#5CDDCF',
   accent: '#FFD23F',
+  onPrimary: '#053B4B',
   neutral: 'cool',
   font: 'figtree',
   displayFont: 'fraunces',
@@ -227,6 +232,7 @@ export const colmeiaTheme: OrgTheme = {
   mark: null,
   primary: '#26326B',
   accent: null,
+  onPrimary: null,
   neutral: 'cool',
   font: 'figtree',
   displayFont: 'figtree',
@@ -260,6 +266,7 @@ export function fromStored(stored: StoredTheme): OrgTheme {
     mark: imageUrl('mark', stored.images.mark),
     primary: stored.primary,
     accent: stored.accent,
+    onPrimary: stored.onPrimary,
     neutral: stored.neutral,
     font: stored.font,
     displayFont: stored.displayFont,

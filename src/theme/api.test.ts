@@ -86,7 +86,15 @@ describe.skipIf(!testDatabaseUrl)('the organisation theme', () => {
     const view = await saved.json()
     expect(view.theme).toMatchObject({ name: 'Empresa Exemplo', primary: '#45D0C1', neutral: 'warm' })
     expect(view.contrast.adjusted).toBe(true)
+    expect(view.theme.onPrimary).toBeNull()
     expect((await currentTheme()).name).toBe('Empresa Exemplo')
+  })
+
+  it('keeps the text colour People sets on the primary', async () => {
+    const view = await (await json(gente, 'PUT', '/theme', { ...brand, onPrimary: '053b4b' })).json()
+    expect(view.theme.onPrimary).toBe('#053B4B')
+    expect(view.contrast).toMatchObject({ onAction: '#053B4B', onPrimaryUsed: true })
+    expect((await json(gente, 'PUT', '/theme', { ...brand, onPrimary: 'blue' })).status).toBe(400)
   })
 
   it('reads a brand saved with only a colour pair as the open-source colours', async () => {

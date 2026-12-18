@@ -27,8 +27,20 @@ describe('theme tokens', () => {
   })
 
   it('puts dark text on a light action and white text on a dark one', () => {
-    expect(themeTokens(theme({ primary: '#FFC21A' })).light['--brand-on-action']).toBe('#1B1D23')
-    expect(themeTokens(theme({ primary: '#26326B' })).light['--brand-on-action']).toBe('#FFFFFF')
+    expect(themeTokens(theme({ primary: '#FFC21A', onPrimary: null })).light['--brand-on-action']).toBe(
+      '#1B1D23',
+    )
+    expect(themeTokens(theme({ primary: '#26326B', onPrimary: null })).light['--brand-on-action']).toBe(
+      '#FFFFFF',
+    )
+  })
+
+  it('uses the saved text colour on the primary only when it reads on it', () => {
+    expect(themeTokens(theme()).light['--brand-on-action']).toBe('#053B4B')
+    expect(themeTokens(theme()).dark['--brand-on-action']).toBe('#053B4B')
+    expect(themeTokens(theme({ primary: '#26326B', onPrimary: '#053B4B' })).light['--brand-on-action']).toBe(
+      '#FFFFFF',
+    )
   })
 
   it('derives a ten step scale and repeats the primary when there is no accent', () => {

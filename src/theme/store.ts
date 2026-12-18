@@ -11,6 +11,7 @@ export type StoredTheme = {
   name: string
   primary: string
   accent: string | null
+  onPrimary: string | null
   neutral: NeutralTone
   font: FontId
   displayFont: FontId
@@ -23,6 +24,7 @@ type ThemeRow = {
   name: string
   primary_color: string | null
   accent_color: string | null
+  on_primary_color: string | null
   neutral: NeutralTone | null
   font: FontId
   display_font: FontId
@@ -48,6 +50,7 @@ export class ThemeStore {
       name: row.name,
       primary: row.primary_color ?? colmeiaTheme.primary,
       accent: row.primary_color ? row.accent_color : null,
+      onPrimary: row.primary_color ? row.on_primary_color : null,
       neutral: row.neutral ?? colmeiaTheme.neutral,
       font: row.font,
       displayFont: row.display_font,
@@ -59,10 +62,10 @@ export class ThemeStore {
 
   async save(theme: Omit<StoredTheme, 'updatedAt' | 'images'>, by: string | null): Promise<void> {
     await this.pool.query(
-      `INSERT INTO org_themes (key, name, primary_color, accent_color, neutral, font, display_font, radius, updated_by, updated_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, now())
+      `INSERT INTO org_themes (key, name, primary_color, accent_color, neutral, font, display_font, radius, updated_by, on_primary_color, updated_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, now())
        ON CONFLICT (key) DO UPDATE SET name = $2, primary_color = $3, accent_color = $4, neutral = $5,
-         font = $6, display_font = $7, radius = $8, updated_by = $9, updated_at = now()`,
+         font = $6, display_font = $7, radius = $8, updated_by = $9, on_primary_color = $10, updated_at = now()`,
       [
         this.key,
         theme.name,
@@ -73,6 +76,7 @@ export class ThemeStore {
         theme.displayFont,
         theme.radius,
         by,
+        theme.onPrimary,
       ],
     )
   }
