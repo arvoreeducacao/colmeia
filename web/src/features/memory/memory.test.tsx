@@ -61,7 +61,7 @@ describe('memory screens', () => {
     expect(html).toContain('Perfil')
     expect(html).not.toContain('Histórico')
     expect(html).toContain('Remover')
-    expect(html).toContain('placeholder="Anotar sobre Juliana…"')
+    expect(html).toContain('placeholder="Anote algo para a Colmeia lembrar…"')
     expect(html).toContain('Anotar')
     expect(html).not.toMatch(/<select(?![^>]*aria-hidden="true")/)
   })

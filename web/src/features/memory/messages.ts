@@ -40,7 +40,7 @@ export const messages = {
     self: 'Nenhuma nota além do cadastro. Anote aqui, ou conte à Colmeia no Slack, o seu apelido ou o melhor horário para receber mensagens.',
   },
   noteLabel: 'Nota',
-  placeholder: { team: 'Anotar sobre {name}…', self: 'Conte algo para a Colmeia lembrar…' },
+  placeholder: { team: 'Anote algo para a Colmeia lembrar…', self: 'Conte algo para a Colmeia lembrar…' },
   add: 'Anotar',
   adding: 'Anotando…',
   errors: {

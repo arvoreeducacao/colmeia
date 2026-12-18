@@ -56,7 +56,7 @@ export function exampleMemory(session: Session, personId: string): Memory {
       {
         id: 'example-1',
         kind: 'preference',
-        text: 'Prefere ser chamada de Ju.',
+        text: 'Prefere ser chamada pelo apelido.',
         source: 'agent',
         author: null,
         createdAt: '2026-12-04T13:00:00.000Z',
