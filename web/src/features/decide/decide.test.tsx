@@ -244,7 +244,8 @@ describe('AI work', () => {
       </MemoryRouter>,
     )
     expect(html.match(/class="dc-done-row/g)).toHaveLength(5)
-    expect(html).toContain('Ver todas as 7')
+    expect(html).toContain('>Mostrar mais 2<')
+    expect(html).not.toContain('Ver todas')
   })
 
   it('marks as fresh only rows that are new or moved since the last load', () => {

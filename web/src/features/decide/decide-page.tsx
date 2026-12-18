@@ -229,7 +229,7 @@ function DoneList({ work, now = new Date() }: { work: Work; now?: Date }) {
       )}
       {items.length > doneLimit ? (
         <button type="button" className="dc-done-more" onClick={() => setExpanded((value) => !value)}>
-          {expanded ? t.done.less : interpolate(t.done.all, { count: items.length })}
+          {expanded ? t.done.less : interpolate(t.done.more, { count: items.length - doneLimit })}
         </button>
       ) : null}
     </section>
