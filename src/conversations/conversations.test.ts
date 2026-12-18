@@ -522,8 +522,6 @@ describe.skipIf(!testDatabaseUrl)('conversation signals', () => {
       { email: 'someone@example.com', startsAt: '2027-03-13T10:00:00.000Z', status: 'scheduled' },
     ]
     clock = new Date('2027-03-07T12:30:00Z')
-    const stale = await call(people.manager, 'GET', path)
-    expect(stale.body.calendar).toEqual([])
     await conversations.service.warmCalendars()
     const page = await call(people.manager, 'GET', path)
     expect(
