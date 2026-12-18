@@ -6,7 +6,7 @@ import type { OffboardingDetails } from './api.js'
 import { feature } from './feature.js'
 import { type OffboardingData, OffboardingView } from './offboarding-page.js'
 import { type SeveranceActions, SeverancePanel } from './severance-panel.js'
-import { daysUntil, firstName, leavingTitle, noticeLabel, noticeTotal, payByWhen } from './view.js'
+import { daysUntil, firstName, leavingTitle, noticeLabel, noticeTotal, payByWhen, splitHint } from './view.js'
 
 const today = '2027-01-12'
 
@@ -49,6 +49,7 @@ function details(patch: Partial<OffboardingDetails> = {}): OffboardingDetails {
     payBy: '2027-01-26',
     severance: ['Saldo de salário', 'Férias vencidas e proporcionais com 1/3'],
     adjust: null,
+    maxWorkedNotice: 30,
     ...patch,
   }
 }
@@ -93,6 +94,8 @@ describe('offboarding view helpers', () => {
     )
     expect(noticeLabel({ kind: 'worked', days: 30 })).toBe('Trabalhado, 30 dias')
     expect(noticeTotal({ kind: 'worked', days: 30, paidDays: 12 })).toBe(42)
+    expect(splitHint(42, 30)).toBe('30 trabalhados e 12 indenizados')
+    expect(splitHint(20, 30)).toBe('20 trabalhados')
   })
 })
 
@@ -133,6 +136,13 @@ describe('severance panel', () => {
     expect(payroll).not.toContain('Salvar e refazer a lista')
     const people = panel(severanceStep('waiting'), asked, { peopleTeam: true })
     expect(people).toContain('Salvar e refazer a lista')
+    const split = panel(
+      severanceStep('waiting'),
+      details({ adjust: 'Confira o aviso.', notice: { kind: 'worked', days: 30, paidDays: 12 } }),
+      { peopleTeam: true },
+    )
+    expect(split).toContain('value="42"')
+    expect(split).toContain('30 trabalhados e 12 indenizados')
   })
 })
 

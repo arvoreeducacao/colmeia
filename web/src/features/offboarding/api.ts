@@ -20,6 +20,7 @@ export const detailsSchema = z.object({
   payBy: z.string().nullable(),
   severance: z.array(z.string()),
   adjust: z.string().nullable().default(null),
+  maxWorkedNotice: z.number().int().default(30),
 })
 export type OffboardingDetails = z.infer<typeof detailsSchema>
 

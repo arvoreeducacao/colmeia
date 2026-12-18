@@ -91,6 +91,8 @@ export const messages = {
       exitType: 'Tipo de saída',
       noticeKind: 'Aviso prévio',
       noticeDays: 'Dias de aviso',
+      split: '{worked} trabalhados e {paid} indenizados',
+      workedOnly: '{worked} trabalhados',
       lastDay: 'Último dia',
       kinds: { worked: 'Trabalhado', paid: 'Indenizado', none: 'Sem aviso' },
       save: 'Salvar e refazer a lista',

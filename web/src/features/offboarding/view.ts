@@ -30,3 +30,10 @@ export function payByWhen(payBy: string, today: string): { when: string; late: b
 }
 
 export const firstName = (name: string) => name.trim().split(/\s+/)[0] ?? name
+
+export function splitHint(total: number, maxWorked: number): string {
+  const f = messages.severance.fix
+  const worked = Math.min(Math.max(0, total), maxWorked)
+  const paid = Math.max(0, total - worked)
+  return paid > 0 ? interpolate(f.split, { worked, paid }) : interpolate(f.workedOnly, { worked })
+}

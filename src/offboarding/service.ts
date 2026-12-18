@@ -84,6 +84,7 @@ export type OffboardingDetails = {
   payBy: string | null
   severance: string[]
   adjust: string | null
+  maxWorkedNotice: number
 }
 
 const AGENT = 'offboarding'
@@ -508,6 +509,7 @@ export class OffboardingService {
       approved: exit?.step.status === 'done',
       payBy: exit ? payBy(exit.output.lastDay) : null,
       severance: known.success && exit ? severanceItems(known.data, exit.output.notice) : [],
+      maxWorkedNotice: this.maxWorkedNotice,
       adjust:
         severanceOutputSchema.safeParse((await this.adjustAsked(requestId))?.output).data?.adjust?.text ??
         null,
