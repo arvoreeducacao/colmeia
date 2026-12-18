@@ -250,6 +250,10 @@ export function effectiveRubric(versions: readonly RubricVersion[], date: string
   return versions.find((version) => version.publishedAt && (version.effectiveFrom ?? '') <= date) ?? null
 }
 
+export function meetingRubric(versions: readonly RubricVersion[], date: string): RubricVersion | null {
+  return effectiveRubric(versions, date) ?? versions.findLast((version) => version.publishedAt) ?? null
+}
+
 export type LateContact = { leaderId: string; personId: string; since: string; days: number; limit: number }
 
 function contactBaseline(lastAt: string | null, person: Person, first: string | null): string | null {
@@ -627,7 +631,7 @@ export class ConversationsService {
       const asked = versions.find((version) => version.version === requested && version.publishedAt)
       if (asked) return asked
     }
-    return effectiveRubric(versions, date)
+    return meetingRubric(versions, date)
   }
 
   private window(key: PeriodKey): Window {
