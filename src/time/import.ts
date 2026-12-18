@@ -16,6 +16,7 @@ export type ImportDeps = {
   write: boolean
   lookbackDays?: number
   leaveLookbackDays?: number
+  onActivePeople?: (personIds: ReadonlySet<string>) => void
 }
 
 export type ImportReport = {
@@ -31,7 +32,7 @@ export type ImportReport = {
 }
 
 const sourceName = 'pontotel'
-const cursorName = 'pontotel.punches.modified'
+export const cursorName = 'pontotel.punches.modified'
 const cursorOverlapMs = 5 * 60_000
 
 export const leaveSummaries = {
@@ -66,6 +67,7 @@ export async function importTimeClock(deps: ImportDeps): Promise<ImportReport> {
     if (personId) personByEmployee.set(employee.id, personId)
     else report.unmatchedEmployees++
   }
+  deps.onActivePeople?.(new Set(personByEmployee.values()))
 
   const cursor = await deps.repository.getCursor(cursorName)
   const modifiedSince = cursor ? new Date(Date.parse(cursor) - cursorOverlapMs).toISOString() : undefined

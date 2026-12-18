@@ -3,6 +3,7 @@ import {
   Briefcase,
   ChartLineUp,
   ChatsCircle,
+  Clock,
   DoorOpen,
   Ear,
   HourglassMedium,
@@ -15,6 +16,7 @@ import { interpolate, plural } from '../../i18n/format.js'
 import { findingTitle, findingWhy } from '../indicators/view.js'
 import { policiesMessages } from '../policies/messages.js'
 import { noticeWhy, suggestionTitle } from '../policies/view.js'
+import { adjustmentDetail } from '../time/adjustments-page.js'
 import type { Decision, DecisionArea, DecisionFact } from './decisions.js'
 import { decideMessages as t } from './messages.js'
 
@@ -35,6 +37,7 @@ export const areaIcons: Record<DecisionArea, Icon> = {
   leadership: ChatsCircle,
   climate: Thermometer,
   time_off: SunHorizon,
+  time_clock: Clock,
   listening: Ear,
   indicators: ChartLineUp,
   policies: Scroll,
@@ -222,6 +225,17 @@ export function present(decision: Decision): DecisionView {
         facts,
         to: '/time-off',
         action: t.timeOff.action,
+      }
+    }
+    case 'time_clock': {
+      const { adjustment } = decision
+      return {
+        icon,
+        title: interpolate(t.timeClock.title, { name: adjustment.personName }),
+        detail: adjustmentDetail(adjustment),
+        facts: [{ text: `“${adjustment.reason}”` }],
+        to: '/time-clock/adjustments',
+        action: t.timeClock.action,
       }
     }
     case 'listening': {

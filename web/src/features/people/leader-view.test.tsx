@@ -9,7 +9,7 @@ import { inMemoryProfileSource } from '../../../../src/profile/source.js'
 import { ApiError } from '../../api/fetch-json.js'
 import type { Session } from '../../session/session.js'
 import { SessionProvider } from '../../session/session-context.js'
-import { monthExample } from '../time/example-data.js'
+import { personMonthExample as monthExample } from '../time/clock-examples.js'
 import { examplePersonTimeOff } from './example-data.js'
 import { dateRange } from './format.js'
 import { loadHistory, loadPersonMonth, loadPersonTimeOff } from './leader-load.js'
@@ -81,23 +81,37 @@ describe('time off part', () => {
 })
 
 describe('hour balance part', () => {
-  it('shows the month balance and the days with a missing punch', () => {
-    const html = renderToStaticMarkup(<HoursContent data={monthExample} />)
-    expect(html).toContain('<b class="pp-stat-value e-num">+1h20</b>')
+  it('shows the month balance, the days with a missing punch and the way to the mirror', () => {
+    const html = renderToStaticMarkup(
+      <MemoryRouter>
+        <HoursContent data={{ ...monthExample, balance: true }} />
+      </MemoryRouter>,
+    )
+    expect(html).toContain('<b class="pp-stat-value e-num">−5 h 48</b>')
     expect(html).toContain('saldo de dezembro de 2026')
-    expect(html).toContain('1 dia com batida faltando')
+    expect(html).toContain('2 dias com batida faltando')
+    expect(html).toContain('href="/time-clock/people/person-1?month=2026-12"')
   })
 
-  it('says the time clock is not connected instead of a balance', () => {
-    const html = renderToStaticMarkup(<HoursContent data={{ ...monthExample, connected: false }} />)
-    expect(html).toContain('O ponto ainda não está ligado.')
+  it('shows only the worked hours while the balance comes from the external time clock', () => {
+    const html = renderToStaticMarkup(
+      <MemoryRouter>
+        <HoursContent data={monthExample} />
+      </MemoryRouter>,
+    )
+    expect(html).toContain('<b class="pp-stat-value e-num">98 h 12</b>')
+    expect(html).toContain('trabalhadas em dezembro de 2026')
+    expect(html).not.toContain('saldo de')
+  })
+
+  it('says the person does not punch instead of a balance', () => {
+    const html = renderToStaticMarkup(<HoursContent data={{ ...monthExample, required: false, days: [] }} />)
+    expect(html).toContain('Esta pessoa não bate ponto.')
     expect(html).not.toContain('pp-stat-value')
   })
 
   it('says when the month has no punch yet', () => {
-    const html = renderToStaticMarkup(
-      <HoursContent data={{ ...monthExample, days: [], balanceMinutes: 0 }} />,
-    )
+    const html = renderToStaticMarkup(<HoursContent data={{ ...monthExample, days: [] }} />)
     expect(html).toBe('<p class="pp-note">Nenhuma batida registrada neste mês.</p>')
   })
 
@@ -152,7 +166,7 @@ describe('example data in development', () => {
     await expect(loadPersonMonth(joana, sessionOf('marta'))(signal)).rejects.toMatchObject({ status: 403 })
     await expect(
       loadPersonMonth(joana, sessionOf('marta', ['employee', 'people_team']))(signal),
-    ).resolves.toMatchObject({ personId: joana, balanceMinutes: 80 })
+    ).resolves.toMatchObject({ personId: joana, month: '2026-12' })
   })
 
   it('gives the leader the time off and the reviews, and refuses a colleague', async () => {

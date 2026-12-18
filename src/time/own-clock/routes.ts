@@ -17,6 +17,7 @@ const statusOf: Record<OwnClockErrorCode, ContentfulStatusCode> = {
   not_pending: 409,
   already_closed: 409,
   not_closed: 409,
+  external_clock: 409,
 }
 
 const punchBody = z.object({

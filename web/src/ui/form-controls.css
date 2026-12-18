@@ -996,3 +996,15 @@
   line-height: 1.5;
   color: var(--ink-2);
 }
+
+.e-time-input {
+  width: 88px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.e-duration-input {
+  width: 88px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}

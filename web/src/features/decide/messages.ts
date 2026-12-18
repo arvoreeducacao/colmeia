@@ -34,6 +34,7 @@ export const decideMessages = {
     leadership: 'Lideranças',
     climate: 'Clima',
     time_off: 'Férias',
+    time_clock: 'Ponto',
     listening: 'Escuta',
     indicators: 'Indicadores',
     policies: 'Políticas',
@@ -276,6 +277,10 @@ export const decideMessages = {
     },
     payrollDetail: 'Férias e folgas aprovadas que a folha ainda não recebeu',
     payrollAction: 'Mandar à folha',
+  },
+  timeClock: {
+    title: '{name} pediu ajuste no ponto',
+    action: 'Decidir o ajuste',
   },
   listening: {
     title: 'Relato {protocol} espera resposta',

@@ -50,6 +50,7 @@ const slotDefinitions = {
   probation: { group: 'journey', icon: HourglassMedium },
   positions: { group: 'journey', icon: TrendUp },
   time_off: { group: 'journey', icon: SunHorizon },
+  company_time_clock: { group: 'journey', icon: Clock },
   leadership: { group: 'journey', icon: ChatsCircle },
   performance: { group: 'journey', icon: Target },
   development: { group: 'journey', icon: Plant },

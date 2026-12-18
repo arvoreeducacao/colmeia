@@ -4,7 +4,7 @@ import type { AuthEnv } from '../auth/middleware.js'
 import type { Pool } from '../db/pool.js'
 import type { FieldVault } from '../security/vault.js'
 import type { TimeConfig } from './config.js'
-import { type ImportReport, importTimeClock } from './import.js'
+import { cursorName, type ImportReport, importTimeClock } from './import.js'
 import { createPostgresOwnClockRepository } from './own-clock/postgres.js'
 import { InMemoryOwnClockRepository, type OwnClockRepository } from './own-clock/repository.js'
 import { createOwnClockRoutes } from './own-clock/routes.js'
@@ -74,19 +74,45 @@ export function createTimeModule(deps: TimeModuleDeps): TimeModule {
   const log = deps.log ?? ((message: string) => console.log(message))
   const credentials = deps.config.pontotel
   const source = credentials ? new PontoTelClient({ ...credentials, fetch: deps.fetch }) : undefined
+  const connection: { lastReadAt: string | null; error: string | null; people: ReadonlySet<string> | null } =
+    {
+      lastReadAt: null,
+      error: null,
+      people: null,
+    }
   const syncOnce = async () => {
     if (!source) return undefined
-    const report = await importTimeClock({
-      source,
-      repository,
-      people: deps.people,
-      timeline: deps.timeline,
-      now: new Date(),
-      timeZone: deps.config.timeZone,
-      write: credentials?.write === true,
-    })
-    log(`time clock import: ${JSON.stringify(report)}`)
-    return report
+    const startedAt = new Date()
+    try {
+      const report = await importTimeClock({
+        source,
+        repository,
+        people: deps.people,
+        timeline: deps.timeline,
+        now: startedAt,
+        timeZone: deps.config.timeZone,
+        write: credentials?.write === true,
+        onActivePeople: (people) => {
+          connection.people = people
+        },
+      })
+      connection.lastReadAt = startedAt.toISOString()
+      connection.error = null
+      log(`time clock import: ${JSON.stringify(report)}`)
+      return report
+    } catch (error) {
+      connection.error = errorMessage(error)
+      throw error
+    }
+  }
+  const external = {
+    status: async () => ({
+      configured: Boolean(source),
+      lastReadAt:
+        connection.lastReadAt ?? (source ? ((await repository.getCursor(cursorName)) ?? null) : null),
+      error: connection.error,
+    }),
+    activePeople: () => connection.people,
   }
   const vacationImport = deps.config.vacationImport
   const vacationSource = storage ? vacationSourceOf(deps.config, deps.fetch) : undefined
@@ -150,6 +176,9 @@ export function createTimeModule(deps: TimeModuleDeps): TimeModule {
         : (value) => createHash('sha256').update(value).digest('base64url')),
     timeZone: deps.config.timeZone,
     extraDaysOff: deps.config.extraDaysOff,
+    source: deps.config.clockSource,
+    punchUrl: deps.config.punchUrl ?? null,
+    external,
   })
   routes.route('/clock', createOwnClockRoutes(clock))
   return {

@@ -12,8 +12,8 @@ import { HelpTip } from '../../ui/help-tip.js'
 import { ResourceView } from '../../ui/resource-view.js'
 import type { SkeletonShape } from '../../ui/skeleton.js'
 import { StatusDot } from '../../ui/status-dot.js'
-import type { MonthMirror } from '../time/api.js'
-import { formatBalance, monthLabel } from '../time/format.js'
+import type { PersonMonth } from '../time/clock-api.js'
+import { formatDuration, formatSignedDuration, monthLabel } from '../time/format.js'
 import { dateRange } from './format.js'
 import {
   isForbidden,
@@ -122,16 +122,24 @@ export function TimeOffContent({ data }: { data: PersonTimeOff }) {
   )
 }
 
-export function HoursContent({ data }: { data: MonthMirror }) {
+export function HoursContent({ data }: { data: PersonMonth }) {
   const t = text.hours
-  if (!data.connected) return <p className="pp-note">{t.notConnected}</p>
+  if (!data.required && data.days.every((day) => day.punches.length === 0)) {
+    return <p className="pp-note">{t.notRequired}</p>
+  }
   if (data.days.every((day) => day.punches.length === 0)) return <p className="pp-note">{t.empty}</p>
-  const missing = plural(data.days.filter((day) => day.incomplete).length, t.missing)
+  const missing = plural(data.totals.incompleteDays, t.missing)
   return (
     <div className="pp-stat">
-      <b className="pp-stat-value e-num">{formatBalance(data.balanceMinutes)}</b>
+      <b className="pp-stat-value e-num">
+        {data.balance
+          ? formatSignedDuration(data.totals.workedMinutes - data.totals.expectedMinutes)
+          : formatDuration(data.totals.workedMinutes)}
+      </b>
       <span className="pp-note">
-        {interpolate(t.balanceOf, { month: monthLabel(data.month).toLowerCase() })}
+        {interpolate(data.balance ? t.balanceOf : t.workedOf, {
+          month: monthLabel(data.month).toLowerCase(),
+        })}
       </span>
       {missing ? (
         <span className="pp-note pp-warn">
@@ -139,6 +147,12 @@ export function HoursContent({ data }: { data: MonthMirror }) {
           {missing}
         </span>
       ) : null}
+      <Link
+        className="pp-link"
+        to={`/time-clock/people/${encodeURIComponent(data.personId)}?month=${data.month}`}
+      >
+        {t.mirror}
+      </Link>
     </div>
   )
 }

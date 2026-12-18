@@ -209,7 +209,8 @@ export const messages = {
     },
     hours: {
       title: 'Banco de horas',
-      notConnected: 'O ponto ainda não está ligado.',
+      notRequired: 'Esta pessoa não bate ponto.',
+      mirror: 'Ver o espelho do mês',
       loading: 'Carregando o banco de horas',
       error: {
         title: 'Não conseguimos carregar o banco de horas',
@@ -220,6 +221,7 @@ export const messages = {
       helpLabel: 'Como o saldo é contado',
       help: 'Soma do saldo de cada dia do mês até hoje: horas trabalhadas menos as previstas, pelas batidas do ponto.',
       balanceOf: 'saldo de {month}',
+      workedOf: 'trabalhadas em {month}',
       missing: {
         zero: '',
         one: '{count} dia com batida faltando',

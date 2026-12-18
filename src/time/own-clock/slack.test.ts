@@ -12,7 +12,7 @@ const lucia = testPerson('00000000-0000-4000-8000-000000000002', 'Lucia Ferraz',
 const rafael = testPerson('00000000-0000-4000-8000-000000000003', 'Rafael Lima', null)
 const viewer = (personId: string): Viewer => ({ personId, roles: ['employee'] })
 
-async function setup(startsOn: string | null = '2027-03-01') {
+async function setup(startsOn: string | null = '2027-03-01', source: 'colmeia' | 'external' = 'colmeia') {
   let now = new Date('2027-03-10T09:02:00-03:00')
   const punches = new InMemoryTimeClockRepository()
   const repository = new InMemoryOwnClockRepository(punches)
@@ -26,6 +26,15 @@ async function setup(startsOn: string | null = '2027-03-01') {
     receiptCode: (value) => Buffer.from(value).toString('base64url'),
     timeZone: 'America/Sao_Paulo',
     extraDaysOff: [],
+    source,
+    punchUrl: source === 'external' ? 'https://ponto.example.com' : null,
+    external:
+      source === 'external'
+        ? {
+            status: async () => ({ configured: true, lastReadAt: '2027-03-10T11:55:00.000Z', error: null }),
+            activePeople: () => new Set([lucia.id]),
+          }
+        : undefined,
     now: () => now,
   })
   const handler = createTimeClockSlackHandler(service, () => 'ref-1')
@@ -98,5 +107,16 @@ describe('time clock in Slack', () => {
       forget: true,
       messages: [{ text: timeClockText.notRequired }],
     })
+  })
+
+  it('points to the external time clock instead of punching', async () => {
+    const { handler } = await setup('2027-03-01', 'external')
+    const started = await handler.start(viewer(lucia.id), 'bater ponto')
+    expect(started).toMatchObject({ status: 'done', forget: true })
+    expect(started.messages[0]?.text).toBe(timeClockText.external)
+    const actions = started.messages[0]?.blocks?.find(
+      (block) => (block as { type: string }).type === 'actions',
+    ) as { elements: { url: string }[] } | undefined
+    expect(actions?.elements[0]?.url).toBe('https://ponto.example.com')
   })
 })

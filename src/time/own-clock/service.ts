@@ -50,6 +50,7 @@ export type OwnClockErrorCode =
   | 'not_pending'
   | 'already_closed'
   | 'not_closed'
+  | 'external_clock'
 
 export class OwnClockError extends Error {
   constructor(readonly code: OwnClockErrorCode) {
@@ -66,8 +67,24 @@ export type OwnClockDeps = {
   receiptCode: (value: string) => string
   timeZone: string
   extraDaysOff: readonly string[]
+  source?: ClockSource
+  punchUrl?: string | null
+  external?: ExternalClock
   now?: () => Date
   newId?: () => string
+}
+
+export type ClockSource = 'colmeia' | 'external'
+
+export type ExternalConnection = {
+  configured: boolean
+  lastReadAt: string | null
+  error: string | null
+}
+
+export type ExternalClock = {
+  status(): Promise<ExternalConnection>
+  activePeople(): ReadonlySet<string> | null
 }
 
 export type Receipt = {
@@ -78,8 +95,7 @@ export type Receipt = {
   code: string
 }
 
-export type PendingKind =
-  'adjustment_pending' | 'absence' | 'incomplete' | 'short_break' | 'overtime' | 'time_off'
+export type PendingKind = 'adjustment_pending' | 'absence' | 'incomplete' | 'short_break' | 'time_off'
 
 export type CompanyRow = {
   personId: string
@@ -152,6 +168,43 @@ export class OwnClockService {
   constructor(private readonly deps: OwnClockDeps) {
     this.now = deps.now ?? (() => new Date())
     this.newId = deps.newId ?? (() => crypto.randomUUID())
+  }
+
+  get source(): ClockSource {
+    return this.deps.source ?? 'colmeia'
+  }
+
+  private assertOwn() {
+    if (this.source !== 'colmeia') throw new OwnClockError('external_clock')
+  }
+
+  private sourceView() {
+    return { source: this.source, punchUrl: this.deps.punchUrl ?? null, balance: this.source === 'colmeia' }
+  }
+
+  private async externalEnabled(): Promise<boolean> {
+    return (await this.deps.external?.status())?.configured ?? false
+  }
+
+  private async enabledNow(ctx: Context, today: string): Promise<boolean> {
+    return this.source === 'colmeia' ? clockEnabled(ctx.settings, today) : this.externalEnabled()
+  }
+
+  private async externalPunches(reader: Reader, personId: string, month: { from: string; to: string }) {
+    const punches = await this.deps.punches.listPunches(
+      reader,
+      personId,
+      `${month.from}T00:00:00.000Z`,
+      `${addDays(month.to, 1)}T23:59:59.999Z`,
+    )
+    return punches.length > 0
+  }
+
+  private async requiredNow(ctx: Context, reader: Reader, personId: string, today: string) {
+    if (this.source === 'colmeia') return this.punchesPerson(ctx, personId)
+    const active = this.deps.external?.activePeople()
+    if (active?.has(personId)) return true
+    return this.externalPunches(reader, personId, monthOf(today))
   }
 
   private today(at = this.now()) {
@@ -253,7 +306,8 @@ export class OwnClockService {
         toleranceMinutes: ctx.settings.toleranceMinutes,
         minimumBreakMinutes: ctx.settings.minimumBreakMinutes,
         daysOff,
-        startsOn: ctx.settings.startsOn,
+        startsOn: this.source === 'colmeia' ? ctx.settings.startsOn : null,
+        balance: this.source === 'colmeia',
       }),
     }
   }
@@ -266,9 +320,15 @@ export class OwnClockService {
   async me(viewer: Viewer) {
     const ctx = await this.context()
     const today = this.today()
-    const enabled = clockEnabled(ctx.settings, today)
-    const required = this.punchesPerson(ctx, viewer.personId)
+    const enabled = await this.enabledNow(ctx, today)
+    const required = await this.requiredNow(
+      ctx,
+      { personId: viewer.personId, purpose: 'time_clock' },
+      viewer.personId,
+      today,
+    )
     const base = {
+      ...this.sourceView(),
       date: today,
       enabled,
       required,
@@ -313,6 +373,7 @@ export class OwnClockService {
   }
 
   async punch(personId: string, channel: Exclude<PunchChannel, 'adjustment'>, expected?: string) {
+    this.assertOwn()
     const ctx = await this.context()
     const at = this.now()
     const today = this.today(at)
@@ -388,25 +449,29 @@ export class OwnClockService {
     const closing = (await this.deps.repository.getClosing(month)) ?? null
     const closed = closing?.status === 'closed'
     const today = this.today()
+    const own = this.source === 'colmeia'
     return {
+      ...this.sourceView(),
       personId,
       month,
-      required: this.punchesPerson(ctx, personId),
+      required: await this.requiredNow(ctx, reader, personId, `${month}-01`),
       contractType: ctx.contracts.get(personId)?.contractType ?? null,
       days,
       totals,
       adjustments: adjustments.filter((item) => item.status !== 'cancelled'),
       closing,
       canRequest:
+        own &&
         viewer.personId === personId &&
         !closed &&
         clockEnabled(ctx.settings, today) &&
         month <= today.slice(0, 7),
-      canDecide: !closed && this.canDecide(viewer, personId, lines),
+      canDecide: own && !closed && this.canDecide(viewer, personId, lines),
     }
   }
 
   async requestAdjustment(viewer: Viewer, input: AdjustmentRequest): Promise<Adjustment> {
+    this.assertOwn()
     const ctx = await this.context()
     const today = this.today()
     const reason = input.reason.trim()
@@ -451,6 +516,7 @@ export class OwnClockService {
   }
 
   async pendingAdjustments(viewer: Viewer) {
+    if (this.source !== 'colmeia') return []
     const lines = await this.deps.people.reportingLines()
     const people = new Map((await this.deps.people.listPeople()).map((person) => [person.id, person]))
     const allowed = [...lines.keys()].filter((personId) => this.canDecide(viewer, personId, lines))
@@ -486,6 +552,7 @@ export class OwnClockService {
   }
 
   async decide(viewer: Viewer, id: string, approve: boolean): Promise<Adjustment> {
+    this.assertOwn()
     const reader: Reader = { personId: viewer.personId, purpose: 'time_clock_adjustment' }
     const adjustment = await this.deps.repository.getAdjustment(reader, id)
     if (!adjustment) throw new OwnClockError('not_found')
@@ -524,13 +591,18 @@ export class OwnClockService {
     if (!monthPattern.test(month)) throw new OwnClockError('invalid')
     const ctx = await this.context()
     const range = monthOf(`${month}-01`)
-    const people = (await this.deps.people.listPeople()).filter(
-      (person) =>
-        person.status !== 'offboarded' &&
-        person.status !== 'candidate_hired' &&
-        this.punchesPerson(ctx, person.id),
-    )
     const reader: Reader = { personId: viewer.personId, purpose: 'time_clock' }
+    const current = (await this.deps.people.listPeople()).filter(
+      (person) => person.status !== 'offboarded' && person.status !== 'candidate_hired',
+    )
+    const people: Person[] = []
+    for (const person of current) {
+      const required =
+        this.source === 'colmeia'
+          ? this.punchesPerson(ctx, person.id)
+          : await this.requiredNow(ctx, reader, person.id, range.from)
+      if (required) people.push(person)
+    }
     const adjustments = await this.deps.repository.listAdjustments(reader, {
       personIds: people.map((person) => person.id),
       from: range.from,
@@ -554,11 +626,9 @@ export class OwnClockService {
               ? { kind: 'incomplete', date: firstDay((day) => day.flags.includes('incomplete')) }
               : totals.shortBreakDays > 0
                 ? { kind: 'short_break', date: firstDay((day) => day.flags.includes('short_break')) }
-                : totals.overtimeMinutes > 0
-                  ? { kind: 'overtime', date: null }
-                  : timeOff
-                    ? { kind: 'time_off', date: timeOff }
-                    : null
+                : timeOff
+                  ? { kind: 'time_off', date: timeOff }
+                  : null
       rows.push({
         personId: person.id,
         name: displayName(person),
@@ -578,12 +648,13 @@ export class OwnClockService {
     const sum = (pick: (row: CompanyRow) => number) => rows.reduce((total, row) => total + pick(row), 0)
     const today = this.today()
     return {
+      ...this.sourceView(),
       month,
-      enabled: clockEnabled(ctx.settings, today),
+      enabled: await this.enabledNow(ctx, today),
       startsOn: ctx.settings.startsOn,
       overtime: ctx.settings.overtime,
       closing: (await this.deps.repository.getClosing(month)) ?? null,
-      canClose: month <= today.slice(0, 7),
+      canClose: this.source === 'colmeia' && month <= today.slice(0, 7),
       totals: {
         people: rows.length,
         absences: sum((row) => row.absences),
@@ -599,6 +670,7 @@ export class OwnClockService {
 
   async close(viewer: Viewer, month: string): Promise<MonthClosing> {
     this.assertBackOffice(viewer)
+    this.assertOwn()
     if (!monthPattern.test(month) || month > this.today().slice(0, 7)) throw new OwnClockError('invalid')
     const current = await this.deps.repository.getClosing(month)
     if (current?.status === 'closed') throw new OwnClockError('already_closed')
@@ -616,6 +688,7 @@ export class OwnClockService {
 
   async reopen(viewer: Viewer, month: string): Promise<MonthClosing> {
     this.assertBackOffice(viewer)
+    this.assertOwn()
     const current = await this.deps.repository.getClosing(month)
     if (current?.status !== 'closed') throw new OwnClockError('not_closed')
     const reopened: MonthClosing = {
@@ -629,6 +702,7 @@ export class OwnClockService {
   }
 
   async payrollCsv(viewer: Viewer, month: string): Promise<string> {
+    this.assertOwn()
     const report = await this.company(viewer, month)
     const people = new Map((await this.deps.people.listPeople()).map((person) => [person.id, person]))
     const header = [
@@ -667,14 +741,18 @@ export class OwnClockService {
     const types = new Map<string, number>()
     let withoutContract = 0
     let punching = 0
+    const active = this.source === 'colmeia' ? null : this.deps.external?.activePeople()
     for (const person of people) {
       const type = ctx.contracts.get(person.id)?.contractType?.trim()
       if (type) types.set(type, (types.get(type) ?? 0) + 1)
       else withoutContract += 1
-      if (this.punchesPerson(ctx, person.id)) punching += 1
+      if (this.source === 'colmeia' ? this.punchesPerson(ctx, person.id) : active?.has(person.id))
+        punching += 1
     }
     const names = new Map(people.map((person) => [person.id, displayName(person)]))
     return {
+      source: this.source,
+      connection: this.source === 'colmeia' ? null : ((await this.deps.external?.status()) ?? null),
       settings: ctx.settings,
       contractTypes: [...types.entries()]
         .map(([name, count]) => ({ name, count }))

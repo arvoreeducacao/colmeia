@@ -15,7 +15,7 @@ const gente = testPerson('00000000-0000-4000-8000-000000000004', 'Beatriz Noguei
 
 const as = (personId: string, roles: Viewer['roles'] = ['employee']): Viewer => ({ personId, roles })
 
-async function setup(options: { startsOn?: string | null } = {}) {
+async function setup(options: { startsOn?: string | null; source?: 'colmeia' | 'external' } = {}) {
   let now = new Date('2027-03-10T09:02:00-03:00')
   const punches = new InMemoryTimeClockRepository()
   const repository = new InMemoryOwnClockRepository(punches)
@@ -39,6 +39,15 @@ async function setup(options: { startsOn?: string | null } = {}) {
     receiptCode: (value) => Buffer.from(value).toString('base64url'),
     timeZone,
     extraDaysOff: [],
+    source: options.source,
+    punchUrl: options.source === 'external' ? 'https://ponto.example.com' : null,
+    external:
+      options.source === 'external'
+        ? {
+            status: async () => ({ configured: true, lastReadAt: '2027-03-10T11:55:00.000Z', error: null }),
+            activePeople: () => new Set([lucia.id]),
+          }
+        : undefined,
     now: () => now,
     newId: () => `00000000-0000-4000-9000-${String(++ids).padStart(12, '0')}`,
   })
@@ -242,6 +251,51 @@ describe('people team', () => {
     const { service } = await setup()
     await expect(service.month(as(leader.id), lucia.id, '2027-03')).rejects.toThrow('forbidden')
     expect((await service.month(people, lucia.id, '2027-03')).canDecide).toBe(true)
+  })
+})
+
+describe('external time clock', () => {
+  it('reads the punches of the provider but never punches, asks, decides or closes in the Colmeia', async () => {
+    const { service } = await setup({ source: 'external' })
+    const me = await service.me(as(lucia.id))
+    expect(me).toMatchObject({
+      source: 'external',
+      punchUrl: 'https://ponto.example.com',
+      balance: false,
+      enabled: true,
+      required: true,
+    })
+    await expect(service.punch(lucia.id, 'web')).rejects.toThrow('external_clock')
+    await expect(
+      service.requestAdjustment(as(lucia.id), {
+        date: '2027-03-09',
+        kind: 'excused_day',
+        time: null,
+        reason: 'Consulta',
+      }),
+    ).rejects.toThrow('external_clock')
+    await expect(service.close(as(gente.id, ['people_team']), '2027-03')).rejects.toThrow('external_clock')
+    await expect(service.payrollCsv(as(gente.id, ['people_team']), '2027-03')).rejects.toThrow(
+      'external_clock',
+    )
+    expect(await service.pendingAdjustments(as(leader.id))).toEqual([])
+    const month = await service.month(as(lucia.id), lucia.id, '2027-03')
+    expect(month).toMatchObject({ source: 'external', canRequest: false, canDecide: false })
+    const company = await service.company(as(gente.id, ['people_team']), '2027-03')
+    expect(company).toMatchObject({ source: 'external', canClose: false, balance: false })
+    expect(company.rows.map((row) => row.personId)).toEqual([lucia.id])
+    expect(await service.settings(as(gente.id, ['people_team']))).toMatchObject({
+      source: 'external',
+      connection: { configured: true, lastReadAt: '2027-03-10T11:55:00.000Z', error: null },
+      punchingCount: 1,
+    })
+  })
+
+  it('shows only punches and worked hours until the schedule is read', async () => {
+    const { service } = await setup({ source: 'external' })
+    const month = await service.month(as(lucia.id), lucia.id, '2027-03')
+    expect(month.days.every((day) => day.expectedMinutes === 0 && day.balanceMinutes === 0)).toBe(true)
+    expect(month.days.some((day) => day.flags.some((flag) => flag !== 'incomplete'))).toBe(false)
   })
 })
 

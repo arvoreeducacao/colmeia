@@ -34,6 +34,7 @@ export const messages = {
       probation: 'Experiência',
       positions: 'Cargos e salários',
       time_off: 'Férias e ausências',
+      company_time_clock: 'Ponto',
       leadership: 'Lideranças',
       performance: 'Desempenho',
       development: 'Desenvolvimento',
