@@ -8,9 +8,40 @@
     <link rel="icon" href="/assets/favicon-32.png" type="image/png" sizes="32x32" />
     <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png" />
     <meta name="theme-color" content="#1c1d22" />
+    <script>
+      addEventListener(
+        'error',
+        function (event) {
+          var target = event.target
+          var tag = target && target.tagName
+          var src =
+            tag === 'SCRIPT' ? target.src : tag === 'LINK' && target.rel === 'stylesheet' ? target.href : ''
+          if (!src || src.indexOf('/assets/') < 0) return
+          var notice = document.getElementById('boot-stale')
+          if (notice) notice.hidden = false
+          var key = 'colmeia-asset-reload'
+          var last = Number(sessionStorage.getItem(key) || 0)
+          if (Date.now() - last < 30000) return
+          sessionStorage.setItem(key, String(Date.now()))
+          setTimeout(function () {
+            location.reload()
+          }, 2000)
+        },
+        true,
+      )
+    </script>
   </head>
   <body>
     <div id="root"></div>
+    <div
+      id="boot-stale"
+      role="status"
+      hidden
+      style="max-width: 420px; margin: 20vh auto; padding: 0 24px; font: 15px/1.5 system-ui, sans-serif; color: #1c1d22"
+    >
+      <p>Saiu uma versão nova da Colmeia. Recarregue a página para continuar.</p>
+      <button type="button" onclick="location.reload()">Recarregar</button>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
