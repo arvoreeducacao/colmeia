@@ -92,6 +92,10 @@ import {
   type TrialKind,
   talentPoolSchema,
   trialCallsSchema,
+  type WritingAssessment,
+  type WritingAssessmentInput,
+  writingAssessmentSchema,
+  writingAssessmentsListSchema,
 } from './schemas.js'
 
 export const interviewRecordingPath = (interviewId: string) =>
@@ -187,6 +191,11 @@ export type RecruitingClient = {
   listScenarios(): Promise<Scenario[]>
   addScenario(input: ScenarioInput): Promise<Scenario>
   removeScenario(scenarioId: string): Promise<void>
+  listWritingAssessments(): Promise<WritingAssessment[]>
+  addWritingAssessment(input: WritingAssessmentInput): Promise<WritingAssessment>
+  updateWritingAssessment(assessmentId: string, input: WritingAssessmentInput): Promise<WritingAssessment>
+  archiveWritingAssessment(assessmentId: string): Promise<void>
+  setWritingAssessment(openingId: string, assessmentId: string | null): Promise<OpeningSetup>
   getTrialCalls(trialId: string): Promise<TrialCalls>
   callAudioUrl(trialId: string, callId: string): string | null
   getMailbox(): Promise<Mailbox>
@@ -414,6 +423,14 @@ export function createHttpRecruitingClient(
     addScenario: async (input) =>
       (await write('/sales-call/scenarios', scenarioCreatedSchema, input)).scenario,
     removeScenario: (scenarioId) => send(`/sales-call/scenarios/${id(scenarioId)}`, undefined, 'DELETE'),
+    listWritingAssessments: async () =>
+      (await read('/writing-assessments', writingAssessmentsListSchema)).assessments,
+    addWritingAssessment: (input) => write('/writing-assessments', writingAssessmentSchema, input),
+    updateWritingAssessment: (assessmentId, input) =>
+      write(`/writing-assessments/${id(assessmentId)}`, writingAssessmentSchema, input, 'PUT'),
+    archiveWritingAssessment: (assessmentId) => send(`/writing-assessments/${id(assessmentId)}/archive`),
+    setWritingAssessment: (openingId, assessmentId) =>
+      write(`${setupPath(openingId)}/writing-assessment`, openingSetupSchema, { assessmentId }, 'PUT'),
     getTrialCalls: (trialId) => read(`/sales-call/trials/${id(trialId)}/calls`, trialCallsSchema),
     callAudioUrl: (trialId, callId) =>
       `${basePath}/sales-call/trials/${id(trialId)}/calls/${id(callId)}/audio`,

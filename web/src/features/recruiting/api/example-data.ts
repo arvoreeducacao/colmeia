@@ -17,6 +17,7 @@ import type {
   RejectionsReview,
   Scenario,
   TrialCalls,
+  WritingAssessment,
 } from './schemas.js'
 
 const uuid = (n: number) => `00000000-0000-4000-8000-${n.toString(16).padStart(12, '0')}`
@@ -73,6 +74,7 @@ export type ExampleData = {
   guidance: { company: GuidanceEntry; openings: Record<string, GuidanceEntry> }
   rejections: Record<string, RejectionsReview>
   scenarios: Scenario[]
+  writingAssessments: WritingAssessment[]
   trialCalls: Record<string, TrialCalls>
   challenges: Challenge[]
   codingAttempts: Record<string, CodingAttempt[]>
@@ -353,6 +355,7 @@ export function buildExampleData(now: Date): ExampleData {
     feedbackChannel: 'email',
     listed: true,
     outreachApproval: false,
+    writingAssessmentId: null,
     questions: [
       { id: 'school-sales', text: 'Você já vendeu para escolas?', options: ['Sim', 'Não'], required: true },
       { id: 'start', text: 'Quando você poderia começar?', options: [], required: false },
@@ -911,6 +914,36 @@ export function buildExampleData(now: Date): ExampleData {
       },
     },
     scenarios: buildExampleScenarios(),
+    writingAssessments: [
+      {
+        id: uuid(0xa01),
+        title: 'Responder um cliente irritado por e-mail',
+        case: 'Uma diretora escreve pela terceira vez: os alunos não conseguem entrar no aplicativo desde segunda. Responda o e-mail dela: diga o que você vai fazer agora, o que precisa saber e quando volta a falar.',
+        rubric: [
+          'Reconhece o problema sem culpar a escola.',
+          'Pede as informações que faltam para resolver.',
+          'Dá um prazo concreto para o próximo contato.',
+        ],
+        timeLimitMinutes: 20,
+        maxChars: 1500,
+        status: 'active',
+        check: 'passed',
+        openings: [],
+        updatedAt: now.toISOString(),
+      },
+      {
+        id: uuid(0xa02),
+        title: 'Explicar um número para a liderança',
+        case: 'O número de leitores ativos caiu 12% em novembro. Escreva para a liderança o que você olharia primeiro e por quê.',
+        rubric: ['Separa hipótese de fato.', 'Diz o primeiro dado que vai olhar e por quê.'],
+        timeLimitMinutes: 30,
+        maxChars: 2000,
+        status: 'active',
+        check: 'weak_passed',
+        openings: [],
+        updatedAt: now.toISOString(),
+      },
+    ],
     trialCalls: buildExampleTrialCalls(now),
     challenges: buildExampleChallenges(now),
     codingAttempts: {

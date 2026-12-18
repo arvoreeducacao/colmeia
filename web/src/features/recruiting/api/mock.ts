@@ -53,6 +53,8 @@ import {
   type Scenario,
   scenarioInputSchema,
   type TrialKind,
+  type WritingAssessment,
+  writingAssessmentInputSchema,
 } from './schemas.js'
 
 const clone = <T>(value: T): T => structuredClone(value)
@@ -167,6 +169,7 @@ function setupFromDetail(detail: OpeningDetail): OpeningSetup {
     listed: true,
     outreachApproval: false,
     questions: [],
+    writingAssessmentId: null,
     stages: detail.stages.map((stage) => ({
       id: stage.id,
       name: stage.name,
@@ -1050,6 +1053,45 @@ export function createMockRecruitingClient(
       )
       if (!found) throw new ApiError(404, `/sales-call/scenarios/${scenarioId}`)
       found.status = 'archived'
+    },
+    async listWritingAssessments() {
+      return clone(data.writingAssessments.filter((entry) => entry.status === 'active'))
+    },
+    async addWritingAssessment(input) {
+      const parsed = writingAssessmentInputSchema.safeParse(input)
+      if (!parsed.success) throw new ApiError(400, '/writing-assessments')
+      const entry: WritingAssessment = {
+        ...parsed.data,
+        id: crypto.randomUUID(),
+        status: 'active',
+        check: 'pending',
+        openings: [],
+        updatedAt: now().toISOString(),
+      }
+      data.writingAssessments.unshift(entry)
+      return clone(entry)
+    },
+    async updateWritingAssessment(assessmentId, input) {
+      const parsed = writingAssessmentInputSchema.safeParse(input)
+      if (!parsed.success) throw new ApiError(400, `/writing-assessments/${assessmentId}`)
+      const found = data.writingAssessments.find((entry) => entry.id === assessmentId)
+      if (!found) throw new ApiError(404, `/writing-assessments/${assessmentId}`)
+      Object.assign(found, parsed.data, { check: 'pending', updatedAt: now().toISOString() })
+      return clone(found)
+    },
+    async archiveWritingAssessment(assessmentId) {
+      const found = data.writingAssessments.find((entry) => entry.id === assessmentId)
+      if (!found) throw new ApiError(404, `/writing-assessments/${assessmentId}`)
+      found.status = 'archived'
+    },
+    async setWritingAssessment(openingId, assessmentId) {
+      const found = setup(openingId)
+      if (assessmentId !== null) {
+        const entry = data.writingAssessments.find((e) => e.id === assessmentId && e.status === 'active')
+        if (!entry) throw new ApiError(404, `/writing-assessments/${assessmentId}`)
+      }
+      found.writingAssessmentId = assessmentId
+      return clone(found)
     },
     async getTrialCalls(trialId) {
       const found = data.trialCalls[trialId]

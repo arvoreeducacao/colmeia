@@ -246,6 +246,7 @@ export const openingSetupSchema = z.object({
   listed: z.boolean().default(true),
   outreachApproval: z.boolean().default(true),
   questions: z.array(applicationQuestionSchema).default([]),
+  writingAssessmentId: z.uuid().nullable().default(null),
   stages: z
     .array(
       z.object({
@@ -494,7 +495,14 @@ export type ConversationHold = z.infer<typeof holdSchema>
 export const conversationHoldSchema = z.object({ application: holdSchema })
 export const applicationCardsSchema = z.object({ applications: z.array(holdSchema) })
 
-export const assessmentKinds = ['ai_writing', 'simulated_call', 'ai_instructions', 'code', 'data'] as const
+export const assessmentKinds = [
+  'ai_writing',
+  'library_writing',
+  'simulated_call',
+  'ai_instructions',
+  'code',
+  'data',
+] as const
 export const assessmentRowSchema = z.object({
   id: z.uuid(),
   name: z.string().min(1),
@@ -508,6 +516,39 @@ export const assessmentRowSchema = z.object({
 })
 export type AssessmentRow = z.infer<typeof assessmentRowSchema>
 export const assessmentsListSchema = z.object({ assessments: z.array(assessmentRowSchema) })
+
+export const writingAssessmentLimits = {
+  title: 120,
+  case: 4000,
+  criterion: 300,
+  criteria: 12,
+  minutes: { min: 5, max: 120 },
+  chars: { min: 100, max: 5000 },
+} as const
+export const writingAssessmentInputSchema = z.object({
+  title: z.string().trim().min(1).max(writingAssessmentLimits.title),
+  case: z.string().trim().min(1).max(writingAssessmentLimits.case),
+  rubric: z
+    .array(z.string().trim().min(1).max(writingAssessmentLimits.criterion))
+    .min(1)
+    .max(writingAssessmentLimits.criteria),
+  timeLimitMinutes: z
+    .number()
+    .int()
+    .min(writingAssessmentLimits.minutes.min)
+    .max(writingAssessmentLimits.minutes.max),
+  maxChars: z.number().int().min(writingAssessmentLimits.chars.min).max(writingAssessmentLimits.chars.max),
+})
+export type WritingAssessmentInput = z.infer<typeof writingAssessmentInputSchema>
+export const writingAssessmentSchema = writingAssessmentInputSchema.extend({
+  id: z.uuid(),
+  status: z.enum(['active', 'archived']),
+  check: z.enum(['pending', 'passed', 'reference_failed', 'weak_passed']),
+  openings: z.array(z.object({ id: z.uuid(), title: z.string().min(1) })),
+  updatedAt: z.iso.datetime(),
+})
+export type WritingAssessment = z.infer<typeof writingAssessmentSchema>
+export const writingAssessmentsListSchema = z.object({ assessments: z.array(writingAssessmentSchema) })
 
 export const guidanceMaxLength = 4000
 export const guidanceEntrySchema = z

@@ -47,6 +47,7 @@ import { messages } from './messages.js'
 import { Actor } from './opening-page.js'
 import { AgentMark, ExampleDataTag, LoadError, useRecruiting } from './recruiting-context.js'
 import { useLoader } from './use-loader.js'
+import { WritingChoice } from './writing-library-page.js'
 
 const text = messages.setup
 
@@ -719,6 +720,7 @@ export type SetupOutcome =
   | 'unlisted'
   | 'outreachOnItsOwn'
   | 'outreachApproval'
+  | 'writingAssessment'
 
 export function SetupView({
   setup,
@@ -738,6 +740,7 @@ export function SetupView({
   onListing,
   onOutreach,
   onQuestions,
+  writing = null,
 }: {
   setup: OpeningSetup
   busy?: boolean
@@ -756,6 +759,7 @@ export function SetupView({
   onListing?: (listed: boolean) => void
   onOutreach?: (required: boolean) => void
   onQuestions?: (questions: ApplicationQuestion[]) => void
+  writing?: ReactNode
 }) {
   const [confirming, setConfirming] = useState(initialConfirming)
   const [adding, setAdding] = useState(initialAdding)
@@ -834,6 +838,7 @@ export function SetupView({
             onAddTrial={onAddTrial}
             onRemoveTrial={onRemoveTrial}
           />
+          {writing}
           <Approvals approvals={setup.approvals} />
           <FeedbackChannelChoice channel={setup.feedbackChannel} busy={busy} onChange={onFeedbackChannel} />
           {onQuestions ? (
@@ -1035,6 +1040,15 @@ export function SetupPage() {
         peopleTeam
           ? (listed) => run(() => client.setListing(openingId, listed), listed ? 'listed' : 'unlisted')
           : undefined
+      }
+      writing={
+        <WritingChoice
+          current={state.data.writingAssessmentId}
+          busy={busy}
+          onChange={(assessmentId) =>
+            run(() => client.setWritingAssessment(openingId, assessmentId), 'writingAssessment')
+          }
+        />
       }
       onQuestions={
         peopleTeam

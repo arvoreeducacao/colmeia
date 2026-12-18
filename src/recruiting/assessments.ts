@@ -7,6 +7,8 @@ import { assessmentCheckPrompt, assessmentCheckSystem, screeningPrompt, screenin
 import type { Opening, OpeningDraft } from './types.js'
 import { screeningResultSchema } from './types.js'
 import { decisionId } from './views.js'
+import { writingCheckStatus } from './writing/service.js'
+import type { WritingAssessmentStore } from './writing/store.js'
 
 const checkOutputSchema = z.object({
   name: z.string().trim().min(1).max(80),
@@ -50,7 +52,10 @@ const parseCheck = (raw: unknown) => {
 export class AssessmentsService {
   private running: Promise<number> | null = null
 
-  constructor(private readonly ctx: RecruitingContext) {}
+  constructor(
+    private readonly ctx: RecruitingContext,
+    private readonly writing: WritingAssessmentStore | null = null,
+  ) {}
 
   private async grade(opening: Opening, draft: OpeningDraft, answer: string, which: string) {
     const { gateway, actions } = this.ctx.deps
@@ -115,7 +120,9 @@ export class AssessmentsService {
 
   private async stale(): Promise<Opening[]> {
     const { store } = this.ctx.deps
-    const open = (await store.listOpenings({ status: 'open' })).filter((opening) => opening.draft)
+    const open = (await store.listOpenings({ status: 'open' })).filter(
+      (opening) => opening.draft && !opening.writingAssessmentId,
+    )
     const checks = await store.assessmentChecks(open.map((opening) => opening.id))
     return open.filter((opening) => {
       const check = parseCheck(checks.get(opening.id))
@@ -144,7 +151,8 @@ export class AssessmentsService {
 
   async list(viewer: Viewer) {
     const { store } = this.ctx.deps
-    const openings = (await this.ctx.visibleOpenings(viewer, 'open')).filter((opening) => opening.draft)
+    const visible = (await this.ctx.visibleOpenings(viewer, 'open')).filter((opening) => opening.draft)
+    const openings = visible.filter((opening) => !opening.writingAssessmentId)
     const ids = openings.map((opening) => opening.id)
     const [checks, stats] = await Promise.all([
       store.assessmentChecks(ids),
@@ -174,6 +182,40 @@ export class AssessmentsService {
       ]
     })
     if (missing) this.checkSoon()
-    return { assessments }
+    return { assessments: [...(await this.library(visible)), ...assessments] }
+  }
+
+  private async library(openings: Opening[]) {
+    const writing = this.writing
+    if (!writing) return []
+    const groups = new Map<string, Opening[]>()
+    for (const opening of openings) {
+      if (!opening.writingAssessmentId) continue
+      groups.set(opening.writingAssessmentId, [...(groups.get(opening.writingAssessmentId) ?? []), opening])
+    }
+    const since = new Date(this.ctx.now().getTime() - 30 * DAY)
+    const rows = await Promise.all(
+      [...groups].map(async ([entryId, using]) => {
+        const entry = await writing.get(entryId)
+        if (!entry) return null
+        const stat = await writing.stats(
+          using.map((opening) => opening.id),
+          since,
+        )
+        const check = writingCheckStatus(entry)
+        return {
+          id: decisionId(`writing:${entry.id}`),
+          name: entry.title,
+          kind: 'library_writing' as const,
+          size: { unit: 'minutes' as const, value: entry.timeLimitMinutes },
+          openings: using.map((opening) => opening.title),
+          takenLast30Days: stat.taken,
+          averageScore: stat.averageScore,
+          aiCostCents: null,
+          check: check === 'pending' ? null : check,
+        }
+      }),
+    )
+    return rows.flatMap((row) => (row ? [row] : []))
   }
 }

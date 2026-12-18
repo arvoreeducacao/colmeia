@@ -363,6 +363,11 @@ export function createRecruitingApi({
     return c.json(await setup.setOutreachApproval(viewerOf(c), c.req.param('id'), required))
   })
 
+  api.put('/openings/:id/setup/writing-assessment', async (c) => {
+    const { assessmentId } = z.object({ assessmentId: z.uuid().nullable() }).parse(await c.req.json())
+    return c.json(await setup.setWritingAssessment(viewerOf(c), c.req.param('id'), assessmentId))
+  })
+
   api.put('/openings/:id/setup/listing', async (c) => {
     const { listed } = listingInputSchema.parse(await c.req.json())
     return c.json(await setup.setListed(viewerOf(c), c.req.param('id'), listed))

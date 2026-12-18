@@ -1,4 +1,4 @@
-import { ChartBar, Exam, Phone, Question, TerminalWindow, Wrench } from '@phosphor-icons/react'
+import { ChartBar, Exam, NotePencil, Phone, Question, TerminalWindow, Wrench } from '@phosphor-icons/react'
 import { type ComponentType, useCallback, useMemo, useState } from 'react'
 import { ApiError } from '../../api/fetch-json.js'
 import { plural } from '../../i18n/format.js'
@@ -20,6 +20,7 @@ import { messages } from './messages.js'
 import { ExampleDataTag, LoadError, useRecruiting } from './recruiting-context.js'
 import { ScenariosLink } from './scenarios-page.js'
 import { useLoader } from './use-loader.js'
+import { WritingLibraryLink } from './writing-library-page.js'
 
 const text = messages.assessments
 
@@ -27,6 +28,7 @@ export const assessmentsPageSize = 25
 
 const kindIcons: Record<AssessmentRow['kind'], ComponentType<{ className?: string }>> = {
   ai_writing: AiMarkIcon,
+  library_writing: NotePencil,
   simulated_call: Phone,
   ai_instructions: Wrench,
   code: TerminalWindow,
@@ -256,6 +258,7 @@ export function AssessmentsTableBones() {
 function ManageLinks() {
   return (
     <>
+      <WritingLibraryLink />
       <ScenariosLink />
       <ChallengesLink />
     </>

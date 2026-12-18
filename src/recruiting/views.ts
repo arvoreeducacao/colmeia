@@ -921,6 +921,7 @@ export class RecruitingViews {
       listed: opening.listed,
       outreachApproval: opening.outreachApproval,
       questions: opening.applicationQuestions,
+      writingAssessmentId: opening.writingAssessmentId,
       stages: opening.stages.map((stage) => {
         const rule = this.passRuleOf(stage, manager, partner)
         return {
