@@ -130,6 +130,10 @@
   background: var(--st-agent);
 }
 
+.e-dot.info {
+  background: var(--cera-info);
+}
+
 .e-dot.person {
   background: var(--person);
 }

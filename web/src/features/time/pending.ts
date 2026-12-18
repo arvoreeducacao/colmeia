@@ -27,7 +27,7 @@ export function decisions(card: PendingCard): Decision[] {
   return [{ type: 'approve', primary: true, label: t.approve }, decline]
 }
 
-export type CardLine = { tone: 'ok' | 'warn' | 'agent'; text: string }
+export type CardLine = { tone: 'ok' | 'warn' | 'info'; text: string }
 
 export function cardLines(card: PendingCard): CardLine[] {
   const lines: CardLine[] = card.cltIssues.map((issue) => ({ tone: 'warn', text: t.cltIssues[issue] }))
@@ -53,7 +53,7 @@ export function cardLines(card: PendingCard): CardLine[] {
   }
   if (card.suggestion && shortDays.length > 0) {
     lines.push({
-      tone: 'agent',
+      tone: 'info',
       text: interpolate(t.suggestion, rangeEnds(card.suggestion.startDate, card.suggestion.endDate)),
     })
   }

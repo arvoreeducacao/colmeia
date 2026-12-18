@@ -61,7 +61,7 @@ describe('probation screens', () => {
 
   it('names the situation of each period', () => {
     expect(situationOf(diego)).toEqual({ status: 'risk', label: 'Risco na leitura' })
-    expect(situationOf(nina)).toEqual({ status: 'agent', label: 'Esperando respostas' })
+    expect(situationOf(nina)).toEqual({ status: 'info', label: 'Esperando respostas' })
     expect(situationOf(pedro)).toEqual({ status: 'ok', label: 'Efetivada' })
     expect(situationOf({ ...diego, risk: false })).toEqual({ status: 'warn', label: 'Esperando decisão' })
   })
