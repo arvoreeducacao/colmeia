@@ -45,6 +45,8 @@ export type ReconcilePlan = { open: TaskDraft[]; dismiss: string[] }
 
 const keepsAccess = new Set<Person['status']>(['candidate_hired', 'onboarding', 'active', 'on_leave'])
 
+export const keepsAccessOf = (person: Pick<Person, 'status'>) => keepsAccess.has(person.status)
+
 export function wantedItems(person: Person, packages: ReadonlyMap<string, AccessPackage>): PackageItem[] {
   if (!keepsAccess.has(person.status) || !person.positionId) return []
   return packages.get(person.positionId)?.items ?? []
@@ -130,6 +132,25 @@ export function cellState(
   return has ? 'has' : 'none'
 }
 
+export type LiveReading = { id: string; name: string; holders: ReadonlySet<string> }
+
+export function readCellState(
+  person: Pick<Person, 'id' | 'status'>,
+  reading: LiveReading,
+  openTasks: readonly AccessTask[],
+): CellState {
+  const task = (action: AccessTask['action']) =>
+    openTasks.some(
+      (item) =>
+        item.personId === person.id &&
+        item.systemId === reading.id &&
+        item.status === 'open' &&
+        item.action === action,
+    )
+  if (reading.holders.has(person.id)) return keepsAccessOf(person) && !task('revoke') ? 'has' : 'remove'
+  return keepsAccessOf(person) && task('grant') ? 'add' : 'none'
+}
+
 export type PersonAccessItem = { systemId: string; name: string }
 
 export type PersonAccess = { pending: PersonAccessItem[]; granted: PersonAccessItem[] }
@@ -139,8 +160,14 @@ export function personAccessOf(
   systems: readonly AccessSystem[],
   grants: readonly Grant[],
   tasks: readonly AccessTask[],
+  readings: readonly LiveReading[] = [],
 ): PersonAccess {
-  const names = new Map(systems.map((system) => [system.id, system.name]))
+  const names = new Map([
+    ...systems.map((system) => [system.id, system.name] as const),
+    ...readings.map((reading) => [reading.id, reading.name] as const),
+  ])
+  const read = new Map(readings.map((reading) => [reading.id, reading]))
+  const holds = (systemId: string) => read.get(systemId)?.holders.has(personId) ?? false
   const items = (systemIds: Iterable<string>) =>
     [...new Set(systemIds)]
       .map((systemId) => ({ systemId, name: names.get(systemId) ?? systemId }))
@@ -148,13 +175,22 @@ export function personAccessOf(
   return {
     pending: items(
       tasks
-        .filter((task) => task.personId === personId && task.status === 'open' && task.action === 'grant')
+        .filter(
+          (task) =>
+            task.personId === personId &&
+            task.status === 'open' &&
+            task.action === 'grant' &&
+            !holds(task.systemId),
+        )
         .map((task) => task.systemId),
     ),
-    granted: items(
-      grants
-        .filter((grant) => grant.personId === personId && grant.status === 'active')
+    granted: items([
+      ...grants
+        .filter(
+          (grant) => grant.personId === personId && grant.status === 'active' && !read.has(grant.systemId),
+        )
         .map((grant) => grant.systemId),
-    ),
+      ...readings.filter((reading) => reading.holders.has(personId)).map((reading) => reading.id),
+    ]),
   }
 }

@@ -150,7 +150,12 @@ describe('access board view', () => {
       { id: 'position-design', title: 'Design', people: 1 },
       { id: 'position-eng', title: 'Engenharia', people: 1 },
     ])
-    const empty = { ...boardExample, systems: [], packages: [], leftovers: { taskIds: [], people: [] } }
+    const empty = {
+      ...boardExample,
+      systems: [],
+      packages: [],
+      leftovers: { taskIds: [], people: [], accounts: [] },
+    }
     const blank = { ...empty, people: empty.people.map((item) => ({ ...item, cells: {}, tasks: {} })) }
     expect(todos(blank)).toEqual([{ kind: 'systems', people: 5 }])
   })

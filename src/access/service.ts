@@ -5,14 +5,17 @@ import {
   type AccessTask,
   type CellState,
   cellState,
+  keepsAccessOf,
+  type LiveReading,
   type PackageItem,
   type PersonAccess,
   personAccessOf,
   planReconcile,
   type ReconcilePlan,
+  readCellState,
   type TaskReason,
 } from './model.js'
-import type { AccessPeopleSource, TimelineWriter } from './ports.js'
+import type { AccessPeopleSource, AccountReadingSource, ReadSystem, TimelineWriter } from './ports.js'
 import type { AccessRepository } from './repository.js'
 
 export type AccessErrorCode = 'forbidden' | 'not_found' | 'not_open' | 'unknown_system' | 'unknown_person'
@@ -39,8 +42,11 @@ export type AccessBoardRow = {
   tasks: Record<string, string>
 }
 
+export type BoardReading = Omit<ReadSystem, 'holders'>
+
 export type AccessBoard = {
   systems: AccessSystem[]
+  reading: BoardReading[]
   positions: { id: string; title: string }[]
   packages: AccessPackage[]
   people: AccessBoardRow[]
@@ -51,6 +57,7 @@ export type AccessBoard = {
       name: string
       reason: Extract<TaskReason, 'offboarded' | 'position_changed' | 'package_changed'>
     }[]
+    accounts: { personId: string; systemId: string }[]
   }
   pendingGrants: number
 }
@@ -72,6 +79,7 @@ export class AccessService {
       repository: AccessRepository
       people: AccessPeopleSource
       timeline: TimelineWriter
+      readings?: AccountReadingSource
       now?: () => Date
       newId?: () => string
     },
@@ -98,6 +106,19 @@ export class AccessService {
       if (this.queues.get(key) === settled) this.queues.delete(key)
     })
     return next
+  }
+
+  private liveReadings(people: readonly Person[]): { all: ReadSystem[]; live: LiveReading[] } {
+    const all = this.deps.readings?.view(people) ?? []
+    return { all, live: all.filter((reading) => reading.readAt !== null) }
+  }
+
+  private async systemsWithReadings(): Promise<AccessSystem[]> {
+    const saved = await this.deps.repository.listSystems()
+    const read = (this.deps.readings?.view([]) ?? [])
+      .filter((reading) => reading.state !== 'off' && !saved.some((system) => system.id === reading.id))
+      .map((reading) => ({ id: reading.id, name: reading.name, icon: reading.icon }))
+    return [...saved, ...read]
   }
 
   private async packageMap() {
@@ -144,12 +165,13 @@ export class AccessService {
 
   async personAccess(personId: string): Promise<PersonAccess> {
     const { repository } = this.deps
-    const [systems, grants, openTasks] = await Promise.all([
+    const [systems, grants, openTasks, everyone] = await Promise.all([
       repository.listSystems(),
       repository.listGrants(personId),
       repository.listTasks({ personId, status: 'open' }),
+      this.deps.readings ? this.deps.people.listPeople() : Promise.resolve([]),
     ])
-    return personAccessOf(personId, systems, grants, openTasks)
+    return personAccessOf(personId, systems, grants, openTasks, this.liveReadings(everyone).live)
   }
 
   async board(viewer: Viewer): Promise<AccessBoard> {
@@ -163,23 +185,35 @@ export class AccessService {
       repository.listGrants(),
       repository.listTasks({ status: 'open' }),
     ])
-    const sortedSystems = [...systems].sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'))
+    const readings = this.liveReadings(everyone)
+    const live = new Map(readings.live.map((reading) => [reading.id, reading]))
+    const readSystems = readings.live
+      .filter((reading) => !systems.some((system) => system.id === reading.id))
+      .map((reading) => ({ id: reading.id, name: reading.name, icon: reading.icon }))
+    const sortedSystems = [...systems, ...readSystems].sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'))
     const today = this.now().toISOString().slice(0, 10)
+    const holdsAny = (personId: string) => readings.live.some((reading) => reading.holders.has(personId))
     const rows = everyone
       .filter(
         (person) =>
           person.status !== 'offboarded' ||
           grants.some((grant) => grant.personId === person.id && grant.status === 'active') ||
-          openTasks.some((task) => task.personId === person.id),
+          openTasks.some((task) => task.personId === person.id) ||
+          holdsAny(person.id),
       )
       .map((person): AccessBoardRow => {
         const tasks = openTasks.filter((task) => task.personId === person.id)
         const cells: Record<string, CellState> = {}
         const taskIds: Record<string, string> = {}
         for (const system of sortedSystems) {
-          cells[system.id] = cellState(person.id, system.id, grants, tasks)
+          const reading = live.get(system.id)
+          const state = reading
+            ? readCellState(person, reading, tasks)
+            : cellState(person.id, system.id, grants, tasks)
+          cells[system.id] = state
           const task = tasks.find((item) => item.systemId === system.id)
-          if (task) taskIds[system.id] = task.id
+          const shown = !reading || (task?.action === 'grant' ? state === 'add' : state === 'remove')
+          if (task && shown) taskIds[system.id] = task.id
         }
         return {
           id: person.id,
@@ -193,8 +227,25 @@ export class AccessService {
         }
       })
       .sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name, 'pt-BR'))
-    const revokes = openTasks.filter((task) => task.action === 'revoke' && task.reason !== 'requested')
+    const shownTask = new Set(rows.flatMap((row) => Object.values(row.tasks)))
+    const revokes = openTasks.filter(
+      (task) => task.action === 'revoke' && task.reason !== 'requested' && shownTask.has(task.id),
+    )
+    const accountLeftovers = rows.flatMap((row) =>
+      readings.live
+        .filter((reading) => row.cells[reading.id] === 'remove' && !row.tasks[reading.id])
+        .map((reading) => ({ personId: row.id, systemId: reading.id })),
+    )
     const leftoverPeople = new Map<string, AccessBoard['leftovers']['people'][number]>()
+    for (const { personId } of accountLeftovers) {
+      const person = everyone.find((item) => item.id === personId)
+      if (!person || leftoverPeople.has(person.id) || keepsAccessOf(person)) continue
+      leftoverPeople.set(person.id, {
+        id: person.id,
+        name: person.preferredName ?? person.name,
+        reason: 'offboarded',
+      })
+    }
     for (const task of revokes) {
       const person = everyone.find((item) => item.id === task.personId)
       if (!person || leftoverPeople.has(person.id)) continue
@@ -211,14 +262,19 @@ export class AccessService {
     }
     return {
       systems: sortedSystems,
+      reading: readings.all.map(({ holders: _holders, ...reading }) => reading),
       positions: positions.map((position) => ({ id: position.id, title: position.title })),
       packages,
       people: rows,
       leftovers: {
         taskIds: revokes.map((task) => task.id),
         people: [...leftoverPeople.values()].sort((a, b) => a.name.localeCompare(b.name, 'pt-BR')),
+        accounts: accountLeftovers,
       },
-      pendingGrants: openTasks.filter((task) => task.action === 'grant').length,
+      pendingGrants: rows.reduce(
+        (sum, row) => sum + Object.values(row.cells).filter((cell) => cell === 'add').length,
+        0,
+      ),
     }
   }
 
@@ -234,7 +290,7 @@ export class AccessService {
     const task = await repository.getTask(taskId)
     if (!task) throw new AccessError('not_found')
     if (task.status !== 'open') throw new AccessError('not_open')
-    const system = (await repository.listSystems()).find((item) => item.id === task.systemId)
+    const system = (await this.systemsWithReadings()).find((item) => item.id === task.systemId)
     if (!system) throw new AccessError('unknown_system')
     const person = (await this.deps.people.listPeople()).find((item) => item.id === task.personId)
     const at = this.now().toISOString()
@@ -307,7 +363,7 @@ export class AccessService {
   ): Promise<AccessTask> {
     this.guard(viewer)
     const { repository } = this.deps
-    if (!(await repository.listSystems()).some((system) => system.id === input.systemId)) {
+    if (!(await this.systemsWithReadings()).some((system) => system.id === input.systemId)) {
       throw new AccessError('unknown_system')
     }
     if (!(await this.deps.people.listPeople()).some((person) => person.id === input.personId)) {
@@ -355,7 +411,7 @@ export class AccessService {
     items: readonly PackageItem[],
   ): Promise<AccessPackage> {
     this.guard(viewer)
-    const systems = new Set((await this.deps.repository.listSystems()).map((system) => system.id))
+    const systems = new Set((await this.systemsWithReadings()).map((system) => system.id))
     if (items.some((item) => !systems.has(item.systemId))) throw new AccessError('unknown_system')
     const unique = [...new Map(items.map((item) => [item.systemId, item])).values()]
     const saved: AccessPackage = { positionId, items: unique }

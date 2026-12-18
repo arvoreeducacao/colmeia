@@ -5,7 +5,7 @@ import type { PersonAccess } from './model.js'
 
 export type { PersonAccess, PersonAccessItem } from './model.js'
 
-import type { AccessPeopleSource, PersonChanges, TimelineWriter } from './ports.js'
+import type { AccessPeopleSource, AccountReadingSource, PersonChanges, TimelineWriter } from './ports.js'
 import { createPostgresAccessRepository } from './postgres.js'
 import { type AccessRepository, InMemoryAccessRepository } from './repository.js'
 import { createAccessRoutes } from './routes.js'
@@ -14,6 +14,7 @@ import { AccessService } from './service.js'
 export type AccessModuleDeps = {
   people: AccessPeopleSource
   timeline: TimelineWriter
+  readings?: AccountReadingSource
   pool?: Pool
   repository?: AccessRepository
   now?: () => Date
@@ -35,6 +36,7 @@ export function createAccessModule(deps: AccessModuleDeps): AccessModule {
       (deps.pool ? createPostgresAccessRepository(deps.pool) : new InMemoryAccessRepository()),
     people: deps.people,
     timeline: deps.timeline,
+    readings: deps.readings,
     now: deps.now,
   })
   const log = deps.log ?? ((message: string, error?: unknown) => console.error(message, error))

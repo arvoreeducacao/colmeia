@@ -1,5 +1,5 @@
-import { formatCalendarDate, interpolate, normalize } from '../../i18n/format.js'
-import type { AccessBoard, AccessRow, Cell } from './api.js'
+import { formatCalendarDate, interpolate, normalize, plural } from '../../i18n/format.js'
+import type { AccessBoard, AccessRow, Cell, Reading } from './api.js'
 import { messages } from './messages.js'
 
 const firstName = (name: string) => name.trim().split(/\s+/)[0] ?? name
@@ -228,13 +228,14 @@ function bySystems(board: AccessBoard, picked: { row: AccessRow; system: System 
 
 export function leftoverPeople(board: AccessBoard): PersonSystems[] {
   const wanted = new Set(board.leftovers.taskIds)
+  const read = new Set(board.leftovers.accounts.map((item) => `${item.personId} ${item.systemId}`))
   return bySystems(
     board,
     board.people.flatMap((row) =>
       board.systems
         .filter((system) => {
           const task = row.tasks[system.id]
-          return task !== undefined && wanted.has(task)
+          return (task !== undefined && wanted.has(task)) || read.has(`${row.id} ${system.id}`)
         })
         .map((system) => ({ row, system })),
     ),
@@ -262,17 +263,19 @@ export function grantReasons(board: AccessBoard): string {
 }
 
 export type Todo =
-  | { kind: 'leftovers'; count: number; reasons: string; people: PersonSystems[] }
+  | { kind: 'leftovers'; count: number; marked: number; reasons: string; people: PersonSystems[] }
   | { kind: 'grants'; count: number; reasons: string; people: PersonSystems[] }
   | { kind: 'systems'; people: number }
   | { kind: 'packages'; positions: PositionGap[] }
 
 export function todos(board: AccessBoard): Todo[] {
   const list: Todo[] = []
-  if (board.leftovers.taskIds.length > 0)
+  const leftovers = board.leftovers.taskIds.length + board.leftovers.accounts.length
+  if (leftovers > 0)
     list.push({
       kind: 'leftovers',
-      count: board.leftovers.taskIds.length,
+      count: leftovers,
+      marked: board.leftovers.taskIds.length,
       reasons: leftoversReasons(board),
       people: leftoverPeople(board),
     })
@@ -291,4 +294,22 @@ export function todos(board: AccessBoard): Todo[] {
     if (positions.length > 0) list.push({ kind: 'packages', positions })
   }
   return list
+}
+
+export const isRead = (reading: Reading) => reading.readAt !== null
+
+export function readLabel(reading: Reading, now: Date = new Date()): string {
+  const t = messages.reading
+  if (reading.state === 'off' || !reading.readAt) return reading.state === 'failed' ? t.failed : t.off
+  if (reading.state === 'failed') return t.failed
+  const at = new Date(reading.readAt)
+  const sameDay = at.toDateString() === now.toDateString()
+  const when = sameDay
+    ? interpolate(t.readToday, {
+        time: at.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }),
+      })
+    : interpolate(t.readBefore, {
+        date: at.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }),
+      })
+  return `${plural(reading.accounts, t.accounts)} · ${when}`
 }

@@ -17,3 +17,18 @@ export type PersonChanges = {
     listener: (person: Person) => void,
   ): unknown
 }
+
+export type ReadSystem = {
+  id: string
+  name: string
+  icon: string
+  state: 'off' | 'ok' | 'failed'
+  readAt: string | null
+  accounts: number
+  holders: ReadonlySet<string>
+  strays: { label: string; name: string | null }[]
+}
+
+export type AccountReadingSource = {
+  view(people: readonly Person[]): ReadSystem[]
+}

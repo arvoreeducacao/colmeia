@@ -1,0 +1,52 @@
+import { describe, expect, it } from 'vitest'
+import { matchAccounts } from './match.js'
+import type { ExternalAccount } from './types.js'
+
+const people = [
+  { id: 'p1', name: 'Bruno Tavares', preferredName: null, workEmail: 'bruno.tavares@example.com' },
+  { id: 'p2', name: 'Ana Prado da Silva', preferredName: 'Ana Prado', workEmail: 'ana@example.com' },
+  { id: 'p3', name: 'Lia Fontes', preferredName: null, workEmail: 'lia@example.com' },
+  { id: 'p4', name: 'Lia Fontes', preferredName: null, workEmail: 'lia.f@example.com' },
+]
+
+const account = (overrides: Partial<ExternalAccount>): ExternalAccount => ({
+  id: crypto.randomUUID(),
+  emails: [],
+  name: null,
+  login: null,
+  active: true,
+  ...overrides,
+})
+
+describe('matchAccounts', () => {
+  it('matches by work e-mail first, any case and any alias', () => {
+    const result = matchAccounts(people, [
+      account({ emails: ['outro@example.com', 'BRUNO.TAVARES@example.com'] }),
+    ])
+    expect([...result.holders.keys()]).toEqual(['p1'])
+    expect(result.strays).toEqual([])
+  })
+
+  it('falls back to the full name without accents, and to the login against the e-mail', () => {
+    const result = matchAccounts(people, [
+      account({ login: 'anaprado-gh', name: 'Âna  Prado' }),
+      account({ login: 'bruno-tavares', name: null }),
+    ])
+    expect([...result.holders.keys()].sort()).toEqual(['p1', 'p2'])
+  })
+
+  it('leaves an account without a person when the name is shared or unknown', () => {
+    const result = matchAccounts(people, [
+      account({ name: 'Lia Fontes', login: 'lfontes' }),
+      account({ emails: ['contato@example.com'], name: 'Contato' }),
+    ])
+    expect(result.holders.size).toBe(0)
+    expect(result.strays).toHaveLength(2)
+  })
+
+  it('skips accounts that are suspended or deleted', () => {
+    const result = matchAccounts(people, [account({ emails: ['lia@example.com'], active: false })])
+    expect(result.holders.size).toBe(0)
+    expect(result.strays).toEqual([])
+  })
+})
