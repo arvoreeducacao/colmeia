@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { themeToken } from '../styles/theme-token.js'
 
 const read = (file: string) => readFileSync(join(import.meta.dirname, file), 'utf8')
 const tokens = read('../styles/colmeia.css')
@@ -18,7 +19,7 @@ const contrast = (a: string, b: string) => {
   return (hi + 0.05) / (lo + 0.05)
 }
 
-const token = (name: string) => tokens.match(new RegExp(`--${name}: (#[0-9a-f]{6});`))?.[1] ?? ''
+const token = (name: string) => themeToken(name)
 
 describe('warning ink, AI wash and hover', () => {
   it('reads the warning ink at AA for small text on the canvas, the card and the selected row', () => {
