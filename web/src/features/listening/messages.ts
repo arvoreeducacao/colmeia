@@ -188,6 +188,11 @@ export const listeningMessages = {
       phraseShort: 'Use 5 palavras ou mais, ou 24 letras ou mais.',
       phraseMismatch: 'As duas frases são diferentes.',
       back: 'Voltar',
+      asideTitle: 'O que muda para você',
+      asideOnlyYou: 'Só você destrava os relatos, com este aparelho e o seu PIN.',
+      asideNobody: 'A Colmeia e quem a administra não conseguem ler.',
+      asideHolder: 'Se esquecer o PIN, {name} devolve o seu acesso.',
+      asideNoHolder: 'Ninguém guarda o código de recuperação ainda.',
     },
     unlock: {
       title: 'Destrave para ler os relatos',

@@ -364,3 +364,136 @@
     align-items: flex-start;
   }
 }
+
+.vt-card.vt-wide,
+.vt-card.vt-strip {
+  max-width: none;
+}
+
+.vt-setup-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  gap: 32px;
+}
+
+.vt-setup-main {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+.vt-aside {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-left: 32px;
+  border-left: 1px solid var(--line);
+}
+
+.vt-aside-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.vt-aside-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.vt-aside-list li {
+  display: flex;
+  gap: 10px;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.vt-aside-list svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin-top: 3px;
+  color: var(--muted);
+}
+
+.vt-strip .e-card-content {
+  gap: 12px;
+}
+
+.vt-strip-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px 32px;
+}
+
+.vt-strip-head {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  flex: 1 1 320px;
+  min-width: 0;
+}
+
+.vt-strip-head .vt-mark {
+  flex: none;
+  margin-top: 2px;
+}
+
+.vt-inline {
+  display: grid;
+  grid-template-columns: 260px auto;
+  column-gap: 8px;
+  row-gap: 6px;
+  align-items: start;
+}
+
+.vt-inline .vt-field {
+  display: contents;
+}
+
+.vt-inline .vt-field > * {
+  grid-column: 1;
+}
+
+.vt-inline .e-btn {
+  grid-column: 2;
+  grid-row: 2;
+}
+
+.vt-strip-link {
+  display: inline-block;
+  margin-top: 8px;
+}
+
+@media (max-width: 900px) {
+  .vt-setup-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 24px;
+  }
+
+  .vt-aside {
+    padding-left: 0;
+    padding-top: 24px;
+    border-left: none;
+    border-top: 1px solid var(--line);
+  }
+}
+
+@media (max-width: 520px) {
+  .vt-inline {
+    grid-template-columns: minmax(0, 1fr);
+    width: 100%;
+  }
+
+  .vt-inline .e-btn {
+    grid-column: 1;
+    grid-row: auto;
+  }
+}
