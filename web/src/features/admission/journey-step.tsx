@@ -88,7 +88,13 @@ export function JourneyApproval({
     : step.definition.action === 'draft_email'
       ? text.personEmail
       : text.personMessage
+  const [tried, setTried] = useState(false)
   const approve = async () => {
+    if (missing || empty || (!open && draft.needsText)) {
+      setOpen(true)
+      setTried(true)
+      return
+    }
     setBusy(true)
     setFailed(false)
     try {
@@ -113,19 +119,14 @@ export function JourneyApproval({
       {open ? <Editor label={label} value={value} edited={edited} onChange={setValue} /> : null}
       {open && value.includes('{remuneracao}') ? <p className="ad-hint">{text.payHint}</p> : null}
       {open && missing ? (
-        <p className="ad-hint">
+        <p className="ad-hint" role={tried ? 'alert' : undefined}>
           <Warning aria-hidden="true" weight="bold" />
           {text.missing}
         </p>
       ) : null}
       <div className="ad-step-actions">
         {step.canDecide ? (
-          <Button
-            size="sm"
-            variant="primary"
-            disabled={busy || missing || empty || (!open && draft.needsText)}
-            onClick={() => void approve()}
-          >
+          <Button size="sm" variant="primary" disabled={busy} onClick={() => void approve()}>
             {busy ? messages.step.working : messages.step.approve}
           </Button>
         ) : null}
