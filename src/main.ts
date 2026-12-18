@@ -16,7 +16,7 @@ import { createPagesModule } from './careers/pages/index.js'
 import { createPostgresPagesRepository } from './careers/pages/postgres.js'
 import { createReviewAlerts } from './careers/reviews/index.js'
 import { createS3AudioObjects } from './compliance/audio-objects.js'
-import { ComplianceStore } from './compliance/store.js'
+import { AI_CASES_DROPPED_BEFORE, ComplianceStore } from './compliance/store.js'
 import { createComplianceVault, loadComplianceConfig } from './compliance/vault.js'
 import { CONDUCT_JUDGE_CUTOFF } from './conduct/judge.js'
 import { ConductFindingStore } from './conduct/store.js'
@@ -42,6 +42,7 @@ import { createLaunchesModule } from './launches/index.js'
 import { loadLearningConfig } from './learning/config.js'
 import { createLearningModule } from './learning/index.js'
 import { createListeningModule } from './listening/index.js'
+import { ListeningStore } from './listening/store.js'
 import { createPostgresOAuthStore } from './mcp/index.js'
 import { createMemoryModule } from './memory/index.js'
 import { createOffboardingModule } from './offboarding/index.js'
@@ -555,6 +556,16 @@ backgroundLoops.push(
       .discardOpenedBefore(localDate(CONDUCT_JUDGE_CUTOFF, process.env.TIME_ZONE || 'America/Sao_Paulo'))
       .then((count) => console.log(`conduct cases before the cutoff discarded: ${count}`))
       .catch((error: unknown) => console.error('conduct case discard failed', error))
+  },
+  () => {
+    new ListeningStore(pool)
+      .ledger()
+      .then((rows) => console.log(`listening reports by people: ${JSON.stringify(rows)}`))
+      .catch((error: unknown) => console.error('listening report ledger failed', error))
+    new ComplianceStore(pool)
+      .dropCreatedBefore(AI_CASES_DROPPED_BEFORE)
+      .then((dropped) => console.log(`conduct cases raised by the AI dropped: ${JSON.stringify(dropped)}`))
+      .catch((error: unknown) => console.error('conduct case drop failed', error))
   },
   () => time.startSync(),
   () => learning.startDispatch(),
