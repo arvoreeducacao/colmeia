@@ -2,6 +2,7 @@ import { Navigate } from 'react-router'
 import type { Feature } from '../../app/feature.js'
 import type { Session } from '../../session/session.js'
 import { AgentsPage } from './agents-page.js'
+import { PublicPagePage } from './public-page.js'
 import { SettingsPage } from './settings-page.js'
 import './settings.css'
 
@@ -14,6 +15,7 @@ export const feature: Feature = {
     { path: 'settings', element: <Navigate to="/settings/flows" replace /> },
     { path: 'settings/flows', element: <SettingsPage /> },
     { path: 'settings/agents', element: <AgentsPage /> },
+    { path: 'settings/public-page', element: <PublicPagePage /> },
   ],
   nav: [{ slot: 'settings', to: '/settings', visible: canManageFlows }],
 }
