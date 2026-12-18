@@ -242,6 +242,23 @@ export class ConversationStore {
     return rows[0]?.version ?? null
   }
 
+  async saveClimate(input: {
+    conversationId: string
+    teamId: string | null
+    heldOn: string
+    kind: ConversationKind
+    sentiment: number
+    themes: readonly string[]
+  }): Promise<void> {
+    await this.pool.query(
+      `INSERT INTO conversation_climate (conversation_id, team_id, held_on, kind, sentiment, themes)
+       VALUES ($1, $2, $3, $4, $5, $6)
+       ON CONFLICT (conversation_id) DO UPDATE SET team_id = $2, held_on = $3, kind = $4, sentiment = $5,
+         themes = $6, created_at = now()`,
+      [input.conversationId, input.teamId, input.heldOn, input.kind, input.sentiment, [...input.themes]],
+    )
+  }
+
   async findConversation(source: string, externalId: string): Promise<ConversationRow | undefined> {
     const { rows } = await this.pool.query<ConversationRowDb>(
       'SELECT * FROM conversations WHERE source = $1 AND external_id = $2',

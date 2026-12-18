@@ -9,7 +9,7 @@ export const signalSources = ['survey', 'checkin', 'conversations', 'slack'] as 
 export type SignalSource = (typeof signalSources)[number]
 
 const signalSchema = z.object({
-  source: z.enum(['survey', 'checkin']),
+  source: z.enum(['survey', 'checkin', 'conversations']),
   topic: z.string(),
   current: z.number(),
   previous: z.number().nullable(),

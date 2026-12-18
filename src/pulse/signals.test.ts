@@ -13,7 +13,9 @@ import type { Question } from './model.js'
 import {
   ClimateReadingStore,
   ClimateSignals,
+  type ConversationRecord,
   composeReadings,
+  conversationGroups,
   directionOf,
   type GroupInput,
   type GroupMeans,
@@ -91,6 +93,76 @@ describe('which groups the climate reading shows', () => {
     expect(directionOf([signal(3, 3.6), signal(4.2, 3.5)])).toBe('worse')
     expect(directionOf([signal(4.1, 3.5)])).toBe('better')
     expect(directionOf([signal(3.4, 3.6), signal(3, null)])).toBe('steady')
+  })
+})
+
+describe('what meetings add to the climate reading', () => {
+  const teams = [
+    { id: sales, name: 'Vendas', parentId: null },
+    { id: care, name: 'Atendimento', parentId: null },
+  ]
+  const record = (
+    teamId: string,
+    heldOn: string,
+    sentiment: number,
+    participantIds: string[],
+    themes: string[] = [],
+  ): ConversationRecord => ({ teamId, heldOn, sentiment, themes, participantIds })
+
+  it('counts a team only when five different people took part in its meetings', () => {
+    const records = [
+      record(sales, '2027-03-01', 2, ['a', 'b'], ['carga de trabalho']),
+      record(sales, '2027-02-25', 3, ['a', 'c', 'd', 'e'], ['carga de trabalho', 'prioridades confusas']),
+      record(sales, '2027-02-01', 4, ['a', 'b', 'c', 'd', 'e']),
+      record(care, '2027-03-01', 5, ['f', 'g', 'h', 'i', 'j']),
+    ]
+    const groups = conversationGroups({ teams, records, today: '2027-03-03' })
+    const salesGroup = groups.find((group) => group.key === sales)
+    expect(salesGroup).toMatchObject({
+      teamName: 'Vendas',
+      people: 5,
+      signal: { source: 'conversations', topic: 'Conversas', current: 2.5, previous: 4, answers: 5 },
+      themes: [{ title: 'carga de trabalho', tone: 'negative', answers: 2 }],
+    })
+    expect(groups.find((group) => group.key === care)?.people).toBe(5)
+    expect(groups.find((group) => group.key === 'company')?.people).toBe(10)
+  })
+
+  it('hides a team below five people and the team whose share could be worked out from the company', () => {
+    const records = [
+      record(sales, '2027-03-01', 2, ['a', 'b', 'c', 'd', 'e']),
+      record(care, '2027-03-01', 5, ['f', 'g', 'h']),
+    ]
+    const groups = conversationGroups({ teams, records, today: '2027-03-03' })
+    expect(groups.map((group) => group.key)).toEqual(['company'])
+    expect(groups[0]?.people).toBe(8)
+  })
+
+  it('leaves the previous value empty when fewer than five people met before', () => {
+    const records = [
+      record(sales, '2027-03-02', 3, ['a', 'b', 'c', 'd', 'e']),
+      record(sales, '2027-02-05', 4, ['a', 'b']),
+    ]
+    const [group] = conversationGroups({ teams, records, today: '2027-03-03' })
+    expect(group?.signal.previous).toBeNull()
+  })
+
+  it('joins the meeting signal with the check-in of the same team', () => {
+    const conversations = conversationGroups({
+      teams,
+      records: [record(sales, '2027-03-02', 2, ['a', 'b', 'c', 'd', 'e'], ['prazo curto'])],
+      today: '2027-03-03',
+    })
+    const groups = gatherGroups({
+      checkin: { current: [means(sales, 'Vendas', 6, 3.9, 3.5)], earlier: [] },
+      survey: null,
+      conversations,
+    })
+    expect(groups.find((group) => group.key === sales)?.signals.map((signal) => signal.source)).toEqual([
+      'checkin',
+      'checkin',
+      'conversations',
+    ])
   })
 })
 
@@ -267,6 +339,21 @@ describe.skipIf(!testDatabaseUrl)('the weekly climate reading', () => {
       { source: 'conversations', connected: false },
       { source: 'slack', connected: false },
     ])
+    const team = await pool.query<{ id: string }>('SELECT id FROM teams LIMIT 1')
+    for (const [index, ids] of [[people.manager, people.peopleTeam]].entries()) {
+      const conversationId = `00000000-0000-4000-8000-0000000000d${index + 1}`
+      await pool.query(
+        `INSERT INTO conversations (id, source, external_id, channel, kind, participant_ids, held_at)
+         VALUES ($1, 'recorder', $2, 'meeting', 'other', $3, '2027-03-02T13:00:00Z')`,
+        [conversationId, `m-${index}`, ids],
+      )
+      await pool.query(
+        `INSERT INTO conversation_climate (conversation_id, team_id, held_on, kind, sentiment, themes)
+         VALUES ($1, $2, '2027-03-02', 'other', 3, '{}')`,
+        [conversationId, team.rows[0]?.id ?? null],
+      )
+    }
+    expect((await signals.view(gente)).sources).toContainEqual({ source: 'conversations', connected: true })
   })
 
   it('sends the message to the leader only after Gente approves', async () => {

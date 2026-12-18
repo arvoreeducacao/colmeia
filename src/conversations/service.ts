@@ -11,6 +11,7 @@ import type { Person, Viewer } from '../core/types.js'
 import { localDate } from '../flows/engine.js'
 import type { Reader } from '../security/audit.js'
 import type { FieldVault, SealedRef } from '../security/vault.js'
+import { conversationTeam, readMeetingClimate } from './climate.js'
 import { AGENT, draftRubric, type MeetingReading, readMeeting } from './reader.js'
 import {
   AGENDA_CRITERION,
@@ -537,6 +538,25 @@ export class ConversationsService {
       conduct,
     )
     const { conversation } = saved
+    if (meeting && input.transcript) {
+      try {
+        const climate = await readMeetingClimate(this.deps.gateway, this.deps.actions, {
+          subjectRef: `conversation:${input.source}:${input.externalId}`,
+          participants,
+          transcript: input.transcript,
+        })
+        await this.deps.store.saveClimate({
+          conversationId: saved.conversation.id,
+          teamId: conversationTeam(participants, leader),
+          heldOn: localDate(new Date(heldAt), this.timeZone),
+          kind,
+          sentiment: climate.sentiment,
+          themes: climate.themes,
+        })
+      } catch (error) {
+        console.error('meeting climate not read', error instanceof Error ? error.message : error)
+      }
+    }
     if (kind === 'one_on_one' && leader && led) {
       await this.deps.core.appendEvent({
         id: stableUuid(`one_on_one_held:${conversation.id}`),

@@ -279,6 +279,10 @@ describe.skipIf(!testDatabaseUrl)('conversation signals', () => {
       agreements: [],
       conduct: [{ at: 300 }],
     })
+    gateway.answer('conversations_read_climate', {
+      sentiment: 2,
+      themes: ['Carga de trabalho', 'Caio sobrecarregado', '"sem tempo"'],
+    })
     const transcript = 'Marcos: Caio, você precisa ser mais proativo.\nCaio: Entendi.'
     const read = await hook('POST', '', {
       source: 'recorder',
@@ -290,7 +294,18 @@ describe.skipIf(!testDatabaseUrl)('conversation signals', () => {
       transcript,
     })
     expect(read.body).toMatchObject({ status: 'stored', kind: 'one_on_one' })
-    expect(gateway.calls.at(-1)?.prompt).toContain('<meeting_part>one_on_one</meeting_part>')
+    expect(
+      gateway.calls.filter((call) => call.feature === 'conversations_read_meeting').at(-1)?.prompt,
+    ).toContain('<meeting_part>one_on_one</meeting_part>')
+    const climateCall = gateway.calls.filter((call) => call.feature === 'conversations_read_climate').at(-1)
+    expect(climateCall?.prompt).toContain('P1: P2, você precisa ser mais proativo.')
+    expect(climateCall?.prompt).not.toMatch(/Marcos|Caio|example\.com/)
+    const climate = await pool.query<{ held_on: string; kind: string; sentiment: number; themes: string[] }>(
+      "SELECT to_char(held_on, 'YYYY-MM-DD') AS held_on, kind, sentiment, themes FROM conversation_climate",
+    )
+    expect(climate.rows).toEqual([
+      { held_on: '2027-03-05', kind: 'one_on_one', sentiment: 2, themes: ['carga de trabalho'] },
+    ])
     const logged = await pool.query<{ input: unknown; output: unknown }>(
       "SELECT input, output FROM agent_actions WHERE action = 'read_meeting'",
     )
