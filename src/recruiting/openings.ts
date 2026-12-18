@@ -4,7 +4,7 @@ import type { Viewer } from '../core/types.js'
 import { isPeopleTeam } from '../flows/policy.js'
 import { recruitingTemplate } from '../flows/recruiting.js'
 import type { TrialKind } from '../flows/types.js'
-import { AGENT, FLOW, type RecruitingContext, RecruitingError } from './context.js'
+import { AGENT, FLOW, logFailure, type RecruitingContext, RecruitingError } from './context.js'
 import { draftPrompt, draftSystem, intakePrompt, intakeSystem, type LeaderChoice } from './prompts.js'
 import { trialNames } from './trials/invites.js'
 import {
@@ -79,8 +79,13 @@ function previewEntries(listen: DraftListener | undefined, only: readonly DraftP
   }
 }
 
+export type OpeningHooks = { onOpened?: (opening: Opening) => Promise<unknown> }
+
 export class OpeningsService {
-  constructor(private readonly ctx: RecruitingContext) {}
+  constructor(
+    private readonly ctx: RecruitingContext,
+    private readonly hooks: OpeningHooks = {},
+  ) {}
 
   async requestOpening(
     viewer: Viewer,
@@ -311,12 +316,14 @@ export class OpeningsService {
         reason: input.reason ?? null,
         decidedBy: viewer.personId,
       })
-      return store.updateOpening(id, {
+      const opened = await store.updateOpening(id, {
         status: 'open',
         slug: await this.uniqueSlug(opening.draft.title),
         peoplePartnerId: viewer.personId,
         publishedAt: this.ctx.now().toISOString(),
       })
+      this.hooks.onOpened?.(opened).catch(logFailure('opening opened', id))
+      return opened
     }
     const reason = input.reason?.trim()
     if (!reason) throw new RecruitingError('invalid_input', 'say what to change')

@@ -63,6 +63,7 @@ export type SourcingConfig = {
   webSearches?: number
   remindAfterDays?: number
   keepDays?: number
+  searchOnOpen?: boolean
   linkedIn?: { client: LinkedInClient; accounts: LinkedInAccountStore } | null
 }
 
@@ -143,6 +144,19 @@ export class SourcingService {
   async search(viewer: Viewer, openingId: string): Promise<Prospect[]> {
     const opening = await this.requireOpenOpening(viewer, openingId)
     this.requireLeadOrPeople(viewer, opening)
+    return this.searchAndContact(opening)
+  }
+
+  get searchesOnOpen(): boolean {
+    return this.config.searchOnOpen !== false
+  }
+
+  async startFor(opening: Opening): Promise<Prospect[]> {
+    if (opening.status !== 'open' || !opening.draft) return []
+    return this.searchAndContact(opening as Opening & { draft: OpeningDraft })
+  }
+
+  private async searchAndContact(opening: Opening & { draft: OpeningDraft }): Promise<Prospect[]> {
     const found = await this.searchFor(opening)
     if ((await this.contactOnItsOwn(opening)) > 0 && this.withinHours()) {
       await this.send(opening).catch(logFailure('sourcing send', opening.id))
