@@ -1157,11 +1157,9 @@
 
 .pp-preview-pages {
   display: grid;
-  flex: 1;
   grid-template-columns: minmax(0, 1fr) 220px;
   gap: 16px;
-  align-items: stretch;
-  min-height: 420px;
+  align-items: start;
 }
 
 .pp-window {
@@ -1194,7 +1192,6 @@
 
 .pp-pub {
   display: flex;
-  flex: 1;
   flex-direction: column;
   gap: 12px;
   padding: 28px;
