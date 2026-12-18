@@ -249,6 +249,42 @@ describe('access executors', () => {
     expect(await count()).toBe(before)
   })
 
+  it('uses the approval once and waits for the people team after a rehire', async () => {
+    await ctx.service.completeTask(peopleTeam, await taskOf(ctx, 'arvore'))
+    await ctx.service.completeTask(peopleTeam, await taskOf(ctx, 'slack'))
+    await ctx.service.approveRevocations(ids.bruno, ids.peopleLead)
+    const bruno = await leave(ctx)
+    expect(arvore.calls.revoke).toHaveLength(1)
+    expect(await ctx.repository.getRevocationApproval(ids.bruno)).toBeDefined()
+    const slackRevoke = (await ctx.service.openTasksFor(ids.bruno)).find((task) => task.systemId === 'slack')
+    await ctx.service.dismissTask(peopleTeam, slackRevoke?.id ?? '')
+    expect(await ctx.repository.getRevocationApproval(ids.bruno)).toBeUndefined()
+
+    Object.assign(bruno, { status: 'active', endDate: null, startDate: '2027-02-01' })
+    await ctx.service.reconcile(bruno)
+    await ctx.service.completeTask(peopleTeam, await taskOf(ctx, 'arvore'))
+    await ctx.repository.saveRevocationApproval({
+      personId: ids.bruno,
+      approvedBy: ids.peopleLead,
+      approvedAt: '2026-12-15T15:00:00.000Z',
+    })
+    Object.assign(bruno, { status: 'offboarded', endDate: '2027-06-01' })
+    await ctx.service.reconcile(bruno)
+    expect(arvore.calls.revoke).toHaveLength(1)
+    expect((await ctx.service.openTasksFor(ids.bruno)).map((task) => task.systemId)).toContain('arvore')
+  })
+
+  it('keeps the approval while an offboarding revoke is open and drops it when all close', async () => {
+    await ctx.service.completeTask(peopleTeam, await taskOf(ctx, 'arvore'))
+    await ctx.service.completeTask(peopleTeam, await taskOf(ctx, 'slack'))
+    await leave(ctx)
+    await ctx.service.approveRevocations(ids.bruno, ids.peopleLead)
+    expect(await ctx.repository.getRevocationApproval(ids.bruno)).toBeDefined()
+    const slackRevoke = (await ctx.service.openTasksFor(ids.bruno)).find((task) => task.systemId === 'slack')
+    await ctx.service.completeTask(peopleTeam, slackRevoke?.id ?? '')
+    expect(await ctx.repository.getRevocationApproval(ids.bruno)).toBeUndefined()
+  })
+
   it('refuses the approval of an unknown person', async () => {
     await expect(
       ctx.service.approveRevocations('00000000-0000-4000-8000-0000000000ff', ids.peopleLead),

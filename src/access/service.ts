@@ -173,9 +173,10 @@ export class AccessService {
         })
       }
       if (!keepsAccessOf(person)) {
-        const approval = await repository.getRevocationApproval(person.id)
-        if (approval) await this.runRevocations(person.id, approval.approvedBy, false)
+        const approval = await this.currentApproval(person)
+        if (approval) await this.runRevocations(person, approval.approvedBy, false)
       }
+      await this.settleApproval(person)
       return plan
     })
   }
@@ -186,21 +187,38 @@ export class AccessService {
 
   approveRevocations(personId: string, approvedBy: string): Promise<RevocationRun> {
     return this.serial(personId, async () => {
-      if (!(await this.deps.people.listPeople()).some((person) => person.id === personId)) {
-        throw new AccessError('unknown_person')
-      }
+      const person = (await this.deps.people.listPeople()).find((item) => item.id === personId)
+      if (!person) throw new AccessError('unknown_person')
       const approval = await this.deps.repository.saveRevocationApproval({
         personId,
         approvedBy,
         approvedAt: this.now().toISOString(),
       })
-      return this.runRevocations(personId, approval.approvedBy, true)
+      const run = keepsAccessOf(person)
+        ? { done: 0, failed: 0 }
+        : await this.runRevocations(person, approval.approvedBy, true)
+      await this.settleApproval(person)
+      return run
     })
   }
 
-  private async runRevocations(personId: string, approvedBy: string, retryFailed: boolean) {
+  private async currentApproval(person: Person) {
+    const approval = await this.deps.repository.getRevocationApproval(person.id)
+    if (!approval) return undefined
+    if (person.startDate && approval.approvedAt.slice(0, 10) < person.startDate) return undefined
+    return approval
+  }
+
+  private async settleApproval(person: Person) {
+    if (keepsAccessOf(person)) return
+    const open = await this.deps.repository.listTasks({ personId: person.id, status: 'open' })
+    if (open.some((task) => task.action === 'revoke' && task.reason === 'offboarded')) return
+    await this.deps.repository.deleteRevocationApproval(person.id)
+  }
+
+  private async runRevocations(person: Person, approvedBy: string, retryFailed: boolean) {
     const run: RevocationRun = { done: 0, failed: 0 }
-    const tasks = await this.deps.repository.listTasks({ personId, status: 'open' })
+    const tasks = await this.deps.repository.listTasks({ personId: person.id, status: 'open' })
     for (const task of tasks) {
       if (task.action !== 'revoke' || task.reason !== 'offboarded') continue
       if (!this.executorFor(task.systemId)) continue
@@ -420,6 +438,7 @@ export class AccessService {
       summary: systemSummary(task.action, system.name),
       ref: `access:grant:${grantId}`,
     })
+    if (person && task.action === 'revoke') await this.settleApproval(person)
     return closed
   }
 
@@ -469,6 +488,8 @@ export class AccessService {
       closedBy: viewer.personId,
     }
     await this.deps.repository.saveTask(dismissed)
+    const person = (await this.deps.people.listPeople()).find((item) => item.id === task.personId)
+    if (person && task.action === 'revoke') await this.settleApproval(person)
     return dismissed
   }
 

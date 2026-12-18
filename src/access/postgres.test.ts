@@ -158,6 +158,23 @@ describe.skipIf(!testDatabaseUrl)('postgres access repository', () => {
     expect(await repository.listTasks()).toHaveLength(3)
   })
 
+  it('keeps one revocation approval per person, replaces it and deletes it', async () => {
+    const approval = {
+      personId: people.analyst,
+      approvedBy: people.peopleTeam,
+      approvedAt: '2026-12-01T12:00:00.000Z',
+    }
+    expect(await repository.getRevocationApproval(people.analyst)).toBeUndefined()
+    await repository.saveRevocationApproval(approval)
+    await repository.saveRevocationApproval({ ...approval, approvedAt: '2026-12-02T12:00:00.000Z' })
+    expect(await repository.getRevocationApproval(people.analyst)).toEqual({
+      ...approval,
+      approvedAt: '2026-12-02T12:00:00.000Z',
+    })
+    await repository.deleteRevocationApproval(people.analyst)
+    expect(await repository.getRevocationApproval(people.analyst)).toBeUndefined()
+  })
+
   it('reads the pending and granted access of a person from the tables', async () => {
     await repository.saveGrant(grant('4', { systemId: 'chat' }))
     await repository.saveTask(task('5', { systemId: 'mail' }))

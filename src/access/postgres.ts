@@ -226,14 +226,16 @@ export function createPostgresAccessRepository(pool: Pool): AccessRepository {
     async saveRevocationApproval(approval) {
       await pool.query(
         `INSERT INTO access_revocation_approvals (person_id, approved_by, approved_at)
-         VALUES ($1, $2, $3) ON CONFLICT (person_id) DO NOTHING`,
+         VALUES ($1, $2, $3)
+         ON CONFLICT (person_id) DO UPDATE SET approved_by = EXCLUDED.approved_by, approved_at = EXCLUDED.approved_at`,
         [approval.personId, approval.approvedBy, approval.approvedAt],
       )
-      const { rows } = await pool.query<ApprovalRow>(
-        'SELECT person_id, approved_by, approved_at FROM access_revocation_approvals WHERE person_id = $1',
-        [approval.personId],
-      )
-      return rows[0] ? toApproval(rows[0]) : approval
+      return approval
+    },
+
+    async deleteRevocationApproval(personId) {
+      if (!uuidPattern.test(personId)) return
+      await pool.query('DELETE FROM access_revocation_approvals WHERE person_id = $1', [personId])
     },
   }
 }

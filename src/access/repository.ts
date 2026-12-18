@@ -12,6 +12,7 @@ export type AccessRepository = {
   saveTask(task: AccessTask): Promise<void>
   getRevocationApproval(personId: string): Promise<RevocationApproval | undefined>
   saveRevocationApproval(approval: RevocationApproval): Promise<RevocationApproval>
+  deleteRevocationApproval(personId: string): Promise<void>
 }
 
 export class InMemoryAccessRepository implements AccessRepository {
@@ -68,9 +69,11 @@ export class InMemoryAccessRepository implements AccessRepository {
   }
 
   async saveRevocationApproval(approval: RevocationApproval) {
-    const existing = this.approvals.get(approval.personId)
-    if (existing) return { ...existing }
     this.approvals.set(approval.personId, { ...approval })
     return { ...approval }
+  }
+
+  async deleteRevocationApproval(personId: string) {
+    this.approvals.delete(personId)
   }
 }
