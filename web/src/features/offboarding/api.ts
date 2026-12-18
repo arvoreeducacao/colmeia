@@ -1,0 +1,61 @@
+import { z } from 'zod'
+import { fetchJsonOr } from '../../api/fetch-json.js'
+
+export const offboardingApi = '/api/offboarding'
+
+const noticeSchema = z.object({ kind: z.enum(['worked', 'paid', 'none']), days: z.number().int() })
+export type Notice = z.infer<typeof noticeSchema>
+
+export const detailsSchema = z.object({
+  requestId: z.string(),
+  person: z.object({ id: z.string(), name: z.string() }),
+  exitType: z.string().nullable(),
+  lastDay: z.string().nullable(),
+  notice: noticeSchema.nullable(),
+  approved: z.boolean(),
+  payBy: z.string().nullable(),
+  severance: z.array(z.string()),
+  adjust: z.string().nullable().default(null),
+})
+export type OffboardingDetails = z.infer<typeof detailsSchema>
+
+export const exitTypes = [
+  'Demissão pela empresa',
+  'Pedido de demissão',
+  'Fim de contrato',
+  'Acordo entre as partes',
+] as const
+
+export type ExitPatch = Partial<{
+  exitType: (typeof exitTypes)[number]
+  lastDay: string
+  notice: Notice
+}>
+
+const detailsPath = (requestId: string) => `${offboardingApi}/${encodeURIComponent(requestId)}`
+
+export async function loadDetails(
+  requestId: string,
+  signal: AbortSignal,
+): Promise<OffboardingDetails | null> {
+  try {
+    return await fetchJsonOr(detailsPath(requestId), detailsSchema, { signal })
+  } catch {
+    return null
+  }
+}
+
+export async function correctExit(
+  requestId: string,
+  patch: ExitPatch,
+  fetcher: typeof fetch = fetch,
+): Promise<OffboardingDetails> {
+  const response = await fetcher(`${detailsPath(requestId)}/exit`, {
+    method: 'PUT',
+    credentials: 'same-origin',
+    headers: { accept: 'application/json', 'content-type': 'application/json' },
+    body: JSON.stringify(patch),
+  })
+  if (!response.ok) throw new Error(`correct exit failed: ${response.status}`)
+  return detailsSchema.parse(await response.json())
+}

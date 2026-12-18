@@ -197,6 +197,7 @@ export const decideMessages = {
     planDetail: 'A IA montou os passos',
     step: '{step} · {title}',
     startsOn: 'Começa em {date}',
+    leavesOn: 'Último dia {date}',
     approve: 'Aprovar o plano',
     decide: 'Revisar e aprovar',
     act: 'Fazer este passo',

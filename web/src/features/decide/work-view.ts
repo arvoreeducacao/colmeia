@@ -43,6 +43,9 @@ export function workPath(item: WorkItem): string {
   if (ref?.startsWith('flow_request:') && item.agent.endsWith('admission')) {
     return `/admissions/${ref.slice('flow_request:'.length)}`
   }
+  if (ref?.startsWith('flow_request:') && item.agent.endsWith('offboarding')) {
+    return `/offboardings/${ref.slice('flow_request:'.length)}`
+  }
   return areaPaths[item.area]
 }
 

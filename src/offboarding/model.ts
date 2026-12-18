@@ -37,7 +37,14 @@ export const conversationOutputSchema = z.object({
   points: z.array(z.string()),
 })
 
-export const severanceOutputSchema = z.object({ lastDay: calendarDate, payBy: calendarDate })
+export const severanceAdjustSchema = z.object({ text: z.string(), corrected: z.boolean() })
+export type SeveranceAdjust = z.infer<typeof severanceAdjustSchema>
+
+export const severanceOutputSchema = z.object({
+  lastDay: calendarDate,
+  payBy: calendarDate,
+  adjust: severanceAdjustSchema.nullable().default(null),
+})
 
 export const endOutputSchema = z.object({
   offboardedOn: calendarDate,

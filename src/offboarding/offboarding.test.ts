@@ -323,6 +323,31 @@ describe.skipIf(!testDatabaseUrl)('offboarding flow', () => {
       (await call(people.manager, 'POST', `/api/flows/requests/${id}/steps/severance/approve`)).status,
     ).toBe(403)
     expect(
+      (
+        await call(people.payroll, 'POST', `/api/flows/requests/${id}/steps/severance/reject`, {
+          reason: 'O aviso foi trabalhado, não indenizado.',
+        })
+      ).status,
+    ).toBe(200)
+    expect((await stepsOf(id)).severance).toMatchObject({
+      status: 'waiting',
+      output: { adjust: { text: 'O aviso foi trabalhado, não indenizado.', corrected: false } },
+    })
+    const asked = await call(people.payroll, 'GET', `/api/offboarding/${id}`)
+    expect(asked.body.adjust).toBe('O aviso foi trabalhado, não indenizado.')
+    await flows.engine.tick()
+    expect((await stepsOf(id)).severance?.status).toBe('waiting')
+    const fixed = await call(people.peopleTeam, 'PUT', `/api/offboarding/${id}/exit`, {
+      notice: { kind: 'worked', days: 30 },
+    })
+    expect(fixed.status).toBe(200)
+    expect(fixed.body.severance).not.toContain('Aviso prévio indenizado de 39 dias')
+    expect((await stepsOf(id)).severance).toMatchObject({
+      status: 'awaiting_approval',
+      output: { adjust: null, payBy: '2027-02-08' },
+    })
+    expect((await call(people.payroll, 'GET', `/api/offboarding/${id}`)).body.adjust).toBeNull()
+    expect(
       (await call(people.payroll, 'POST', `/api/flows/requests/${id}/steps/severance/approve`)).status,
     ).toBe(200)
     expect(await flows.engine.requestOf(id)).toMatchObject({ status: 'running' })
