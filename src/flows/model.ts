@@ -208,13 +208,27 @@ export type FlowStep = {
 
 export const finishedStep = (status: StepStatus) => status === 'done' || status === 'skipped'
 
-export function waitingOn(steps: readonly Pick<FlowStep, 'owner' | 'approval' | 'status'>[]): FlowOwner[] {
-  const owners = steps.flatMap((step) => {
-    if (step.status === 'waiting' && step.owner !== 'agent') return [step.owner]
-    if (step.status === 'awaiting_approval' && step.approval) return [step.approval]
-    return []
-  })
-  return [...new Set(owners)]
+export type WaitingStep = { owner: FlowOwner; name: string; dueDate: string | null }
+
+export function waitingSteps(
+  steps: readonly Pick<FlowStep, 'owner' | 'approval' | 'status' | 'dueDate' | 'definition'>[],
+): WaitingStep[] {
+  return steps
+    .flatMap((step): WaitingStep[] => {
+      const { name } = step.definition
+      if (step.status === 'waiting' && step.owner !== 'agent')
+        return [{ owner: step.owner, name, dueDate: step.dueDate }]
+      if (step.status === 'awaiting_approval' && step.approval)
+        return [{ owner: step.approval, name, dueDate: step.dueDate }]
+      return []
+    })
+    .sort((a, b) => (a.dueDate ?? '9999').localeCompare(b.dueDate ?? '9999'))
+}
+
+export function waitingOn(
+  steps: readonly Pick<FlowStep, 'owner' | 'approval' | 'status' | 'dueDate' | 'definition'>[],
+): FlowOwner[] {
+  return [...new Set(waitingSteps(steps).map((step) => step.owner))]
 }
 
 export const openRequest = (status: RequestStatus) =>

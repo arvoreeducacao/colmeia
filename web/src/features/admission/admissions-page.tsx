@@ -3,7 +3,7 @@ import { useMemo, useState } from 'react'
 import { Link } from 'react-router'
 import { requestStatuses } from '../../../../src/flows/model.js'
 import { useResource } from '../../api/use-resource.js'
-import { formatCalendarDate, plural } from '../../i18n/format.js'
+import { formatCalendarDate, interpolate, plural } from '../../i18n/format.js'
 import { useSession } from '../../session/session-context.js'
 import { PageHeader } from '../../shell/page-header.js'
 import { byNumber, byText, DataTable, dataColumns } from '../../ui/data-table.js'
@@ -66,41 +66,64 @@ export function filterAdmissions(
   )
 }
 
+export const payrollStepOf = (request: AdmissionRequest) =>
+  request.waitingSteps.find((step) => step.owner === 'payroll') ?? null
+
+function PayrollStatus({ request }: { request: AdmissionRequest }) {
+  const step = payrollStepOf(request)
+  if (!step) return <Status request={request} />
+  return (
+    <span className="ad-list-status">
+      <StatusDot status="warn" />
+      {step.dueDate
+        ? interpolate(messages.payrollStep, { step: step.name, date: formatCalendarDate(step.dueDate) })
+        : step.name}
+    </span>
+  )
+}
+
+function Status({ request }: { request: AdmissionRequest }) {
+  return (
+    <span className="ad-list-status">
+      <StatusDot status={dotOf(request)} />
+      {messages.requestStatus[request.status]}
+    </span>
+  )
+}
+
 const column = dataColumns<AdmissionRequest>()
 
-const admissionColumns = column.columns([
-  column.accessor((request) => nameInTitle(request.title), {
-    id: 'who',
-    header: text.columns.who,
-    sortFn: byText,
-    meta: { label: text.columns.who },
-    cell: ({ row }) => (
-      <Link className="ad-list-link" to={`/admissions/${row.original.id}`}>
-        {nameInTitle(row.original.title)}
-      </Link>
-    ),
-  }),
-  column.accessor((request) => request.anchorDate ?? undefined, {
-    id: 'start',
-    header: text.columns.start,
-    sortFn: byText,
-    sortUndefined: 'last',
-    meta: { label: text.columns.start, numeric: true },
-    cell: ({ row }) => (row.original.anchorDate ? formatCalendarDate(row.original.anchorDate) : text.noStart),
-  }),
-  column.accessor((request) => requestStatuses.indexOf(request.status), {
-    id: 'status',
-    header: text.columns.status,
-    sortFn: byNumber,
-    meta: { label: text.columns.status },
-    cell: ({ row }) => (
-      <span className="ad-list-status">
-        <StatusDot status={dotOf(row.original)} />
-        {messages.requestStatus[row.original.status]}
-      </span>
-    ),
-  }),
-])
+const admissionColumns = (payroll: boolean) =>
+  column.columns([
+    column.accessor((request) => nameInTitle(request.title), {
+      id: 'who',
+      header: text.columns.who,
+      sortFn: byText,
+      meta: { label: text.columns.who },
+      cell: ({ row }) => (
+        <Link className="ad-list-link" to={`/admissions/${row.original.id}`}>
+          {nameInTitle(row.original.title)}
+        </Link>
+      ),
+    }),
+    column.accessor((request) => request.anchorDate ?? undefined, {
+      id: 'start',
+      header: text.columns.start,
+      sortFn: byText,
+      sortUndefined: 'last',
+      meta: { label: text.columns.start, numeric: true },
+      cell: ({ row }) =>
+        row.original.anchorDate ? formatCalendarDate(row.original.anchorDate) : text.noStart,
+    }),
+    column.accessor((request) => requestStatuses.indexOf(request.status), {
+      id: 'status',
+      header: text.columns.status,
+      sortFn: byNumber,
+      meta: { label: text.columns.status },
+      cell: ({ row }) =>
+        payroll ? <PayrollStatus request={row.original} /> : <Status request={row.original} />,
+    }),
+  ])
 
 export function AdmissionsTable({
   requests,
@@ -114,6 +137,7 @@ export function AdmissionsTable({
   const base = payroll ? payrollFilter : noAdmissionFilter
   const [filter, setFilter] = useState(initialFilter ?? base)
   const shown = useMemo(() => filterAdmissions(requests, filter), [requests, filter])
+  const columns = useMemo(() => admissionColumns(filter.state === 'payroll'), [filter.state])
   if (requests.length === 0) {
     return <EmptyState icon={DoorOpen} title={text.empty.title} text={text.empty.text} />
   }
@@ -150,12 +174,28 @@ export function AdmissionsTable({
       </fieldset>
       {shown.length === 0 ? (
         <p className="e-muted ad-list-none">
-          {filter.state === 'payroll' && filter.query.trim() === '' ? f.nonePayroll : f.none}
+          {filter.state === 'payroll' && filter.query.trim() === ''
+            ? f.nonePayroll.split('{all}').flatMap((part, index) =>
+                index === 0
+                  ? [part]
+                  : [
+                      <button
+                        key="all"
+                        type="button"
+                        className="ad-list-switch"
+                        onClick={() => setFilter({ ...filter, state: 'all' })}
+                      >
+                        {f.states.all}
+                      </button>,
+                      part,
+                    ],
+              )
+            : f.none}
         </p>
       ) : (
         <DataTable
           className="ad-list-tbl"
-          columns={admissionColumns}
+          columns={columns}
           rows={shown}
           rowId={(request) => request.id}
           pageSize={50}

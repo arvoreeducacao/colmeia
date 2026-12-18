@@ -134,6 +134,8 @@ describe('admission screen', () => {
     expect(html).not.toContain('Benício Prado')
     expect(html).not.toContain('Limpar filtros')
     expect(html).toContain('1 admissão')
+    expect(html).toMatch(/<span class="ad-list-status">.*?e-dot warn.*?Exame admissional até [^<]+<\/span>/)
+    expect(html).not.toContain('Mensagem de boas-vindas até')
     const people = renderToStaticMarkup(
       <MemoryRouter>
         <AdmissionsTable requests={all} />
@@ -146,7 +148,9 @@ describe('admission screen', () => {
         <AdmissionsTable requests={requests.map((request) => ({ ...request, waitingOn: [] }))} payroll />
       </MemoryRouter>,
     )
-    expect(nothing).toContain('Nenhuma admissão esperando o DP agora. As outras estão em Todas.')
+    expect(nothing).toContain(
+      'Nenhuma admissão esperando o DP agora. As outras estão em <button type="button" class="ad-list-switch">Todas</button>.',
+    )
   })
 
   it('tells when the person arrives and how many steps are ready', () => {

@@ -11,6 +11,7 @@ import {
   OUTSIDE_IMPORT,
   stepDates,
   waitingOn,
+  waitingSteps,
 } from './model.js'
 import { planPrompt } from './planner.js'
 
@@ -35,18 +36,40 @@ const step = (position: number, status: FlowStep['status'], extra: Partial<FlowS
 }
 
 describe('who a request waits on', () => {
+  const step = (
+    owner: FlowStep['owner'],
+    approval: FlowStep['approval'],
+    status: FlowStep['status'],
+    dueDate: string | null = null,
+  ) => ({ owner, approval, status, dueDate, definition: stepDefinition(`${owner}-${status}`) })
+
   it('lists the people waiting to act or approve, once each, and never the agent', () => {
     expect(
       waitingOn([
-        { owner: 'payroll', approval: null, status: 'waiting' },
-        { owner: 'agent', approval: 'payroll', status: 'awaiting_approval' },
-        { owner: 'agent', approval: 'people_team', status: 'awaiting_approval' },
-        { owner: 'agent', approval: null, status: 'waiting' },
-        { owner: 'leader', approval: null, status: 'pending' },
-        { owner: 'person', approval: null, status: 'done' },
+        step('payroll', null, 'waiting'),
+        step('agent', 'payroll', 'awaiting_approval'),
+        step('agent', 'people_team', 'awaiting_approval'),
+        step('agent', null, 'waiting'),
+        step('leader', null, 'pending'),
+        step('person', null, 'done'),
       ]),
     ).toEqual(['payroll', 'people_team'])
     expect(waitingOn([])).toEqual([])
+  })
+
+  it('names each waiting step with its due date, the soonest first', () => {
+    expect(
+      waitingSteps([
+        step('payroll', null, 'waiting', '2027-01-01'),
+        step('agent', 'payroll', 'awaiting_approval', '2026-12-30'),
+        step('people_team', null, 'waiting'),
+        step('agent', null, 'waiting', '2026-12-20'),
+      ]),
+    ).toEqual([
+      { owner: 'payroll', name: 'agent-awaiting_approval', dueDate: '2026-12-30' },
+      { owner: 'payroll', name: 'payroll-waiting', dueDate: '2027-01-01' },
+      { owner: 'people_team', name: 'people_team-waiting', dueDate: null },
+    ])
   })
 })
 

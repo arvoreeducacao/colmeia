@@ -23,7 +23,8 @@ import {
   importedStep,
   type RequestSource,
   stepDates,
-  waitingOn,
+  type WaitingStep,
+  waitingSteps,
 } from './model.js'
 import {
   canDecide,
@@ -811,14 +812,19 @@ export class FlowEngine {
   async list(
     viewer: Viewer,
     filter: { kind?: FlowKind; open?: boolean },
-  ): Promise<(FlowRequest & { waitingOn: FlowOwner[] })[]> {
+  ): Promise<(FlowRequest & { waitingOn: FlowOwner[]; waitingSteps: WaitingStep[] })[]> {
     const all = await this.deps.requests.list(filter)
     const visible = await Promise.all(
       all.map(async (request) => {
         const steps = await this.deps.requests.steps(request.id)
         if (!isPeopleTeam(viewer) && !canFollowRequest(viewer, await this.subjectOf(request), steps))
           return null
-        return { ...request, waitingOn: request.closedAt === null ? waitingOn(steps) : [] }
+        const waiting = request.closedAt === null ? waitingSteps(steps) : []
+        return {
+          ...request,
+          waitingOn: [...new Set(waiting.map((step) => step.owner))],
+          waitingSteps: waiting,
+        }
       }),
     )
     return visible.filter((request) => request !== null)

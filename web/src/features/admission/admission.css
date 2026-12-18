@@ -465,8 +465,19 @@
 }
 
 .ad-list-none {
-  padding: 24px 0;
-  text-align: center;
+  padding: 16px 12px;
+  border-top: 1px solid var(--line);
+  text-align: left;
+}
+
+.ad-list-switch {
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
 }
 
 .ad-list-status {

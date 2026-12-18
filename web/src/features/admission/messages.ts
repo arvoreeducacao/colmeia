@@ -23,9 +23,10 @@ export const messages = {
       clear: 'Limpar filtros',
       count: { zero: 'Nenhuma admissão', one: '1 admissão', other: '{count} admissões' },
       none: 'Nenhuma admissão com esses filtros.',
-      nonePayroll: 'Nenhuma admissão esperando o DP agora. As outras estão em Todas.',
+      nonePayroll: 'Nenhuma admissão esperando o DP agora. As outras estão em {all}.',
     },
   },
+  payrollStep: '{step} até {date}',
   requestStatus: {
     planning: 'a IA está montando o plano',
     awaiting_plan_approval: 'plano esperando aprovação',
