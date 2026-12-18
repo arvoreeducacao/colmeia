@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { renderSignedIn } from '../../app/test-render.js'
@@ -143,6 +144,10 @@ describe('access page', () => {
     expect(html.match(/class="ac-pill ac-task/g)).toHaveLength(8)
     expect(html).toContain('Nada registrado')
     expect(html).toContain('<span class="ac-warn">saiu em 27 de nov</span>')
+    const css = readFileSync(new URL('./access.css', import.meta.url), 'utf8')
+    const remove = css.slice(css.indexOf('.ac-pill.is-remove {'), css.indexOf('.ac-task {'))
+    expect(remove).not.toContain('st-risk-ink')
+    expect(remove).toContain('.ac-pill.is-remove svg {\n  color: var(--st-risk);')
     expect(html).not.toContain('<b>Lia Fontes</b>')
     expect(html).toContain('3 pessoas</span>')
   })
@@ -158,7 +163,7 @@ describe('access page', () => {
     expect(crm).not.toContain('<b>Otto Brandão</b>')
     const nobody = table(render(boardExample, { ...noFilter, query: 'zz' }))
     expect(nobody).toContain('Ninguém com esses filtros.')
-    expect(nobody).not.toContain('ac-table')
+    expect(nobody).toContain('<tr class="e-data-empty">')
     const none = table(render(settled, { ...noFilter, lane: 'add' }))
     expect(none).toContain('Nenhum acesso a liberar.')
   })

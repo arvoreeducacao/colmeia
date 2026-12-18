@@ -1,8 +1,6 @@
-import { WarningCircle } from '@phosphor-icons/react'
 import type { ReactNode } from 'react'
 import type { Resource } from '../api/use-resource.js'
-import { Button } from './button.js'
-import { EmptyState } from './empty-state.js'
+import { ErrorState } from './empty-state.js'
 import { Skeleton, type SkeletonShape } from './skeleton.js'
 
 export function BusyBar() {
@@ -29,11 +27,11 @@ export function ResourceView<T>({
   }
   if (resource.status === 'error') {
     return (
-      <EmptyState
-        icon={WarningCircle}
+      <ErrorState
         title={error.title}
         text={error.text}
-        action={<Button onClick={() => window.location.reload()}>{error.retry}</Button>}
+        retry={error.retry}
+        onRetry={resource.retry ?? (() => window.location.reload())}
       />
     )
   }

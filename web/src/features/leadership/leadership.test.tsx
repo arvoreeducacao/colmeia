@@ -92,7 +92,7 @@ describe('leadership', () => {
     const data = { ...leadersExample(), leaders: [] }
     const empty = inRouter(<LeadersTable data={data} period="15d" />)
     expect(empty).toContain('Nenhuma liderança para acompanhar')
-    expect(empty).toMatch(/class="e-card e-empty-card".*href="\/leadership\/rubric"/)
+    expect(empty).toMatch(/class="e-empty".*href="\/leadership\/rubric"/)
     expect(inRouter(<LeadersKpis data={data} />)).toBe('')
   })
 

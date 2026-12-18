@@ -28,6 +28,7 @@ export const messages = {
   },
   page: {
     loading: 'Carregando o desligamento',
+    outsidePlan: 'Fora do plano deste desligamento.',
     failure: {
       title: 'Não conseguimos carregar este desligamento.',
       text: 'Ele pode ter sido cancelado, ou a conexão caiu. Tente de novo.',

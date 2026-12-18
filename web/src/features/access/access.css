@@ -265,13 +265,6 @@
   min-width: 170px;
 }
 
-.ac-empty {
-  margin: 0;
-  padding: 28px 0;
-  font-size: 13px;
-  color: var(--muted);
-}
-
 .ac-table {
   table-layout: fixed;
 }
@@ -297,11 +290,23 @@
 }
 
 .ac-warn {
-  color: var(--st-risk-ink);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink-2);
+}
+
+.ac-warn::before {
+  content: "";
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--st-risk);
 }
 
 .e-who .ac-warn {
-  color: var(--st-risk-ink);
+  color: var(--ink-2);
 }
 
 .ac-pills {
@@ -335,8 +340,11 @@
 }
 
 .ac-pill.is-remove {
-  border-color: color-mix(in srgb, var(--st-risk) 45%, var(--card));
-  color: var(--st-risk-ink);
+  color: var(--ink);
+}
+
+.ac-pill.is-remove svg {
+  color: var(--st-risk);
 }
 
 .ac-task {
@@ -363,11 +371,22 @@
 }
 
 .ac-error {
-  display: block;
+  display: flex;
+  align-items: center;
+  gap: 6px;
   width: 100%;
   margin: 4px 0 0;
   font-size: 12.5px;
-  color: var(--st-risk-ink);
+  color: var(--ink);
+}
+
+.ac-error::before {
+  content: "";
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--st-risk);
 }
 
 .ac-search {

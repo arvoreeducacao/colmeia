@@ -205,8 +205,12 @@ describe('DecideBox', () => {
     for (const decision of decisions) expect(html).toContain(present(decision).action)
   })
 
-  it('says which areas could not load', () => {
-    expect(box([], ['time_off', 'listening'])).toContain('Não deu para carregar férias e escuta.')
+  it('says which areas could not load in an error block with a retry, never in loose red text', () => {
+    const html = box([], ['time_off', 'listening'])
+    expect(html).toContain('Não deu para carregar férias e escuta')
+    expect(html).toContain('class="e-empty e-error is-compact"')
+    expect(html).toContain('Tentar de novo</button>')
+    expect(html).not.toContain('dc-failed')
   })
 })
 

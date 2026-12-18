@@ -498,7 +498,7 @@ export function FeedbackBody({
           {t.received.heading}
         </h2>
         {data.received.length === 0 ? (
-          <EmptyState icon={ChatCircleText} title={t.received.heading} text={t.received.empty} look="card" />
+          <EmptyState icon={ChatCircleText} title={t.received.heading} text={t.received.empty} />
         ) : (
           <ul className="fb-list">
             {data.received.map((item) => (

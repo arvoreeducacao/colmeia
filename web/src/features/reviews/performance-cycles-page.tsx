@@ -72,7 +72,7 @@ export function CycleList({
 }) {
   if (cycles.length === 0) {
     const empty = leader ? text.leaderEmpty : text.empty
-    return <EmptyState look="card" icon={Target} title={empty.title} text={empty.text} />
+    return <EmptyState icon={Target} title={empty.title} text={empty.text} />
   }
   return (
     <div className="pf-cycles">

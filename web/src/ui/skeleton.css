@@ -180,6 +180,35 @@
   border-radius: 6px;
 }
 
+.sk-bones .sk-split {
+  display: grid;
+  grid-template-columns: 240px minmax(0, 1fr);
+  min-height: 420px;
+}
+
+.sk-bones .sk-split-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 12px 8px;
+  border-right: 1px solid var(--line);
+}
+
+.sk-bones .sk-split-item {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  height: 52px;
+  padding: 10px;
+}
+
+.sk-bones .sk-split-main {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 20px 24px;
+}
+
 .sk-bones .sk-detail {
   display: flex;
   flex-direction: column;
@@ -464,6 +493,7 @@
   }
 
   .sk-bones .sk-person-body,
+  .sk-bones .sk-split,
   .sk-bones .sk-panels,
   .sk-bones .sk-plan {
     grid-template-columns: minmax(0, 1fr);

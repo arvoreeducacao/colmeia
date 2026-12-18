@@ -14,6 +14,7 @@ export const skeletonShapes = [
   'results',
   'thread',
   'panels',
+  'split',
 ] as const
 
 export type SkeletonShape = (typeof skeletonShapes)[number]
@@ -136,6 +137,26 @@ function PanelsBones() {
       <span className="sk-panel">
         <Bone width="26%" height={10} />
         <Lines count={2} start={3} />
+      </span>
+    </span>
+  )
+}
+
+function SplitBones({ rows }: { rows: number }) {
+  return (
+    <span className="sk-split">
+      <span className="sk-split-list">
+        {slots(rows, 'item').map((itemKey, index) => (
+          <span key={itemKey} className="sk-split-item">
+            <Bone width={lineWidths[index % lineWidths.length]} height={10} />
+            <Bone width="48%" height={8} />
+          </span>
+        ))}
+      </span>
+      <span className="sk-split-main">
+        <Bone width="32%" height={16} />
+        <Lines count={4} />
+        <Lines count={3} start={3} />
       </span>
     </span>
   )
@@ -330,6 +351,7 @@ function shapeBones(shape: SkeletonShape, rows: number): ReactNode {
   if (shape === 'results') return <ResultsBones />
   if (shape === 'thread') return <ThreadBones />
   if (shape === 'panels') return <PanelsBones />
+  if (shape === 'split') return <SplitBones rows={rows} />
   return <DetailBones />
 }
 

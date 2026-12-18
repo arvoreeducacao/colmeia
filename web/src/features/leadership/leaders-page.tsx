@@ -262,7 +262,6 @@ export function LeadersTable({
   if (data.leaders.length === 0) {
     return (
       <EmptyState
-        look="card"
         icon={ChatsCircle}
         title={t.empty.title}
         text={t.empty.text}

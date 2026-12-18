@@ -129,7 +129,7 @@ export function TableEmpty({ title, text, action }: { title: string; text?: stri
   return (
     <div className="e-data-empty-body">
       <p>
-        <b>{title}</b>
+        <b className="e-data-empty-title">{title}</b>
         {text ? <span className="e-muted"> {text}</span> : null}
       </p>
       {action ? <div className="e-data-empty-action">{action}</div> : null}
