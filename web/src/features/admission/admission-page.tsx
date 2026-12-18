@@ -314,7 +314,10 @@ export function AdmissionView({
             </section>
           ))}
           <FirstWeek data={data} startDate={startDate} />
-          {documents && documentsStep && documentsStep.status !== 'skipped' ? (
+          {documents &&
+          documentsStep &&
+          (documentsStep.status !== 'skipped' ||
+            documents.some((document) => document.status !== 'requested')) ? (
             <DocumentsPanel
               requestId={request.id}
               documents={documents}
