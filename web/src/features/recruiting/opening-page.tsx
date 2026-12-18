@@ -7,6 +7,7 @@ import {
   SlidersHorizontal,
 } from '@phosphor-icons/react'
 import {
+  type CSSProperties,
   type ReactNode,
   useCallback,
   useEffect,
@@ -345,6 +346,11 @@ function DecisionCard({
 export function workLine(stage: OpeningStage): string {
   if (stage.actor.type !== 'agent') return stage.name
   return plural(stage.now.active, text.rail.work[stage.actor.action])
+}
+
+export function stageColumns(count: number): number {
+  if (count <= 0) return 1
+  return Math.ceil(count / Math.ceil(count / 5))
 }
 
 export function liveStages(opening: OpeningDetail): OpeningStage[] {
@@ -805,7 +811,11 @@ export function OpeningView({
             </section>
             {internal}
             {notice}
-            <ol className="rc-stages" aria-label={text.stagesLabel}>
+            <ol
+              className="rc-stages"
+              aria-label={text.stagesLabel}
+              style={{ '--stage-cols': stageColumns(opening.stages.length) } as CSSProperties}
+            >
               {opening.stages.map((stage) => (
                 <Stage key={stage.id} stage={stage} changed={changed.includes(stage.id)} />
               ))}
