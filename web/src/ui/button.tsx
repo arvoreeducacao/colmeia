@@ -1,7 +1,7 @@
 import type { ButtonHTMLAttributes, ReactNode } from 'react'
 import { Link, type LinkProps } from 'react-router'
 
-type Look = { variant?: 'default' | 'primary' | 'quiet'; size?: 'sm' | 'md' | 'lg' }
+type Look = { variant?: 'default' | 'primary' | 'quiet' | 'tertiary'; size?: 'sm' | 'md' | 'lg' }
 
 function className({ variant = 'default', size = 'md' }: Look, extra?: string): string {
   return ['e-btn', `e-btn-${variant}`, size === 'md' ? '' : `e-btn-${size}`, extra ?? '']

@@ -11,6 +11,19 @@ export const decideMessages = {
   title: 'Para decidir',
   tabsLabel: 'Filtrar por área',
   all: 'Tudo',
+  allAreas: 'Todas as áreas',
+  areaOption: '{area} ({count})',
+  summary: {
+    today: { zero: 'Nada para hoje', one: '1 para hoje', other: '{count} para hoje' },
+    total: { zero: '', one: ', 1 no total.', other: ', {count} no total.' },
+  },
+  urgent: 'Mais urgente',
+  groups: { today: 'Hoje', week: 'Esta semana', later: 'Pode esperar' },
+  live: {
+    title: 'A IA agora',
+    more: { zero: '', one: 'Mais 1 em andamento', other: 'Mais {count} em andamento' },
+    state: { done: 'feito', current: 'em andamento', next: 'a seguir' },
+  },
   loading: 'Carregando o que espera você',
   areas: {
     openings: 'Vagas',
@@ -51,7 +64,7 @@ export const decideMessages = {
     },
   },
   done: {
-    title: 'Feito pela IA desde ontem',
+    title: 'Feito desde ontem',
     empty: 'A IA ainda não fez nada desde ontem.',
     yesterday: 'ontem',
     see: 'Ver',
@@ -186,7 +199,7 @@ export const decideMessages = {
   failedAll: 'Não deu para carregar a caixa',
   failedAllText: 'A conexão caiu ou o servidor estava sendo atualizado.',
   empty: {
-    title: 'Nada esperando você',
+    title: 'Nada para decidir hoje',
     text: 'Quando algo precisar da sua decisão, aparece aqui.',
   },
   openings: {
