@@ -12,7 +12,7 @@ import {
   validNationalId,
   validPis,
 } from './documents.js'
-import { renderLinkPage } from './page.js'
+import { brandMark, renderLinkPage } from './page.js'
 import { applyFix, missingOf, positionFor, workEmailFor } from './record.js'
 import { documentReference } from './service.js'
 import { admissionStarters } from './starters.js'
@@ -160,6 +160,26 @@ describe('admission documents', () => {
     expect(html).not.toContain('<s>Org</s>')
     expect(html).toContain('passou de 10 MB')
     expect(html).toContain('até sexta-feira, 22 de janeiro')
+  })
+})
+
+describe('documents page brand', () => {
+  const logo = (light: string | null, dark: string | null) => ({
+    ...arvoreTheme,
+    name: 'Acme',
+    logo: { light, dark },
+  })
+
+  it('shows the name as text when no logo is saved', () => {
+    expect(brandMark(logo(null, null))).toBe('<span class="brand-name">Acme</span>')
+  })
+
+  it('shows the light logo, and the dark one when the device is in dark mode', () => {
+    expect(brandMark(logo('/l.png', null))).toBe('<img class="logo" src="/l.png" alt="Acme" height="28">')
+    const both = brandMark(logo('/l.png', '/d.png'))
+    expect(both).toContain('<source media="(prefers-color-scheme: dark)" srcset="/d.png">')
+    expect(both).toContain('src="/l.png"')
+    expect(brandMark(logo(null, '/d.png'))).toBe('<img class="logo" src="/d.png" alt="Acme" height="28">')
   })
 })
 
