@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import { lines, people } from './fixtures.js'
-import { canRead, canReadAssessment, canReadConversation, canReadDevelopmentSummary } from './policy.js'
+import {
+  canAgentRead,
+  canRead,
+  canReadAssessment,
+  canReadConversation,
+  canReadDevelopmentSummary,
+} from './policy.js'
 import type { Role, Tier } from './types.js'
 
 const viewer = (personId: string, ...roles: Role[]) => ({ personId, roles: ['employee', ...roles] as Role[] })
@@ -131,5 +137,13 @@ describe('access policy', () => {
       expect(canReadAssessment(other, people.analyst, lines)).toBe(false)
     }
     expect(canReadAssessment(viewer(people.peopleTeam, 'people_team'), people.peopleTeam, lines)).toBe(false)
+  })
+})
+
+describe('canAgentRead', () => {
+  it('lets the admission agent read only the salary', () => {
+    expect(canAgentRead('admission', 'salary')).toBe(true)
+    expect(canAgentRead('admission', 'phone')).toBe(false)
+    expect(canAgentRead('recruiting', 'salary')).toBe(false)
   })
 })

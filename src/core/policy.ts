@@ -15,6 +15,14 @@ const readersByTier: Record<Tier, { self: boolean; leaders: boolean; roles: read
   listening: { self: false, leaders: false, roles: ['listening_recipient'] },
 }
 
+const agentFields: Readonly<Record<string, readonly string[]>> = {
+  admission: ['salary'],
+}
+
+export function canAgentRead(agent: string, field: string): boolean {
+  return agentFields[agent]?.includes(field) ?? false
+}
+
 export function canRead(viewer: Viewer, subjectId: string, tier: Tier, lines: ReportingLines): boolean {
   const rule = readersByTier[tier]
   if (rule.roles.some((role) => viewer.roles.includes(role))) return true

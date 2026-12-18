@@ -86,6 +86,24 @@ describe.skipIf(!testDatabaseUrl)('person fields sealed per tier', () => {
     expect(latest).toMatchObject({ viewerId: people.manager, field: 'salary', tier: 'pay', allowed: false })
   })
 
+  it('lets only the listed agent read the listed field, and records who read it', async () => {
+    expect(await store.readFieldAsAgent('admission', people.analyst, 'salary', 'admission_contract')).toBe(
+      '7500.00',
+    )
+    await expect(
+      store.readFieldAsAgent('admission', people.analyst, 'phone', 'admission_contract'),
+    ).rejects.toThrow(FieldReadDenied)
+    await expect(
+      store.readFieldAsAgent('recruiting', people.analyst, 'salary', 'admission_contract'),
+    ).rejects.toThrow(FieldReadDenied)
+    const rows = await audit.listForSubject({ kind: 'person', id: people.analyst })
+    expect(rows.slice(0, 3).map((row) => [row.agent, row.field, row.allowed])).toEqual([
+      ['recruiting', 'salary', false],
+      ['admission', 'phone', false],
+      ['admission', 'salary', true],
+    ])
+  })
+
   it('returns nothing and records nothing for an empty field', async () => {
     const before = (await audit.listForSubject({ kind: 'person', id: people.manager })).length
     expect(await store.readField(as(people.manager), people.manager, 'address', 'person_page')).toBeNull()
