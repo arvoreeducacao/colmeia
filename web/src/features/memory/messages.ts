@@ -1,8 +1,7 @@
 export const messages = {
   title: 'O que a Colmeia sabe sobre você',
   section: 'Memória da Colmeia',
-  whoSees: 'Quem vê',
-  help: 'O que a Colmeia sabe para falar com a pessoa do jeito dela. Só o time de Gente e a própria pessoa veem. Saúde, salário, canal de escuta, respostas de pesquisa e conversa de 1:1 nunca entram.',
+  sectionLead: 'O que a Colmeia usa para falar com a pessoa do jeito dela. A pessoa vê e apaga em Eu.',
   lead: 'Só você e o time de Gente veem. A Colmeia usa estas notas para falar com você do seu jeito no Slack.',
   groups: {
     moment: 'Momento',

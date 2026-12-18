@@ -98,7 +98,7 @@ export function MemoryPanel({ memory, today }: { memory: Memory; today: string }
       <li key={note.id} className="mm-note is-removed">
         <p className="mm-removed" role="status">
           {messages.removed[side]}
-          <Button size="sm" variant="quiet" onClick={() => undo(note)}>
+          <Button size="sm" variant="tertiary" onClick={() => undo(note)}>
             {messages.undo}
           </Button>
         </p>
@@ -114,7 +114,7 @@ export function MemoryPanel({ memory, today }: { memory: Memory; today: string }
         </div>
         <Button
           size="sm"
-          variant="quiet"
+          variant="tertiary"
           aria-label={interpolate(messages.removeLabel[side], { text: note.text })}
           onClick={() => remove(note)}
         >
