@@ -192,6 +192,7 @@ export type RecruitingClient = {
   getMailbox(): Promise<Mailbox>
   getLinkedIn(): Promise<LinkedInConnection>
   connectLinkedIn(): Promise<string>
+  disconnectLinkedIn(): Promise<boolean>
   disconnectMailbox(): Promise<boolean>
   mailboxConnectUrl(): string
   listChallenges(scope?: 'active' | 'all'): Promise<Challenge[]>
@@ -419,6 +420,8 @@ export function createHttpRecruitingClient(
     getMailbox: () => read('/mailbox', mailboxSchema),
     getLinkedIn: () => read('/linkedin', linkedInConnectionSchema),
     connectLinkedIn: async () => (await write('/linkedin/connect', linkedInLinkSchema)).url,
+    disconnectLinkedIn: async () =>
+      (await write('/linkedin/disconnect', mailboxDisconnectSchema)).disconnected,
     disconnectMailbox: async () => (await write('/mailbox/disconnect', mailboxDisconnectSchema)).disconnected,
     mailboxConnectUrl: () => `${basePath}/mailbox/connect`,
     listChallenges: async (scope = 'active') =>

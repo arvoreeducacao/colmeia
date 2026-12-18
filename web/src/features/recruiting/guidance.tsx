@@ -8,7 +8,7 @@ import { pageTitle } from '../../shell/page-header.js'
 import { Button, ButtonLink } from '../../ui/button.js'
 import { Textarea } from '../../ui/input.js'
 import { type GuidanceEntry, guidanceMaxLength } from './api/schemas.js'
-import { formatNumber, formatRelativeTime } from './format.js'
+import { formatClock, formatNumber, formatRelativeTime } from './format.js'
 import { LinkedInSettings } from './linkedin.js'
 import { MailboxNotice, MailboxSettings } from './mailbox.js'
 import { messages } from './messages.js'
@@ -70,6 +70,7 @@ export function GuidanceEditor({
   const saved = entry?.body ?? ''
   const [value, setValue] = useState(saved)
   const [state, setState] = useState<'idle' | 'saving' | 'saved' | 'cleared' | 'failed'>('idle')
+  const [savedAt, setSavedAt] = useState<Date | null>(null)
   const changed = value.trim() !== saved
 
   const submit = (event: FormEvent) => {
@@ -79,6 +80,7 @@ export function GuidanceEditor({
     onSave(value).then(
       (next) => {
         setValue(next?.body ?? '')
+        setSavedAt(new Date())
         setState(next ? 'saved' : 'cleared')
       },
       () => setState('failed'),
@@ -133,9 +135,15 @@ export function GuidanceEditor({
             </Button>
           </>
         ) : null}
-        <p className={state === 'failed' ? 'rc-error' : 'rc-box-note'} role="status">
-          {state === 'saved'
-            ? text.saved
+        <p
+          key={savedAt?.getTime() ?? 0}
+          className={
+            state === 'failed' ? 'rc-error' : state === 'saved' ? 'rc-box-note e-fresh' : 'rc-box-note'
+          }
+          role="status"
+        >
+          {state === 'saved' && savedAt
+            ? interpolate(text.saved, { time: formatClock(savedAt) })
             : state === 'cleared'
               ? text.cleared
               : state === 'failed'

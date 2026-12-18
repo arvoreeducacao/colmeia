@@ -249,6 +249,7 @@ describe('LinkedIn of who leads the opening', () => {
         linkedIn={{ available: true, status, connectedAt: status === 'active' ? now.toISOString() : null }}
         now={now}
         onConnect={async () => {}}
+        onDisconnect={async () => {}}
       />,
     )
 
@@ -260,7 +261,8 @@ describe('LinkedIn of who leads the opening', () => {
     const active = card('active')
     expect(active).toContain('Conectado desde agora')
     expect(active).toContain('no máximo 20 convites por dia')
-    expect(active).not.toContain('<button')
+    expect(active).toContain('>Desconectar</button>')
+    expect(active).not.toContain('>Conectar</button>')
   })
 
   it('says until when the login link it just opened is valid', () => {
@@ -270,6 +272,7 @@ describe('LinkedIn of who leads the opening', () => {
         now={now}
         waitingUntil={new Date(2026, 11, 15, 15, 20)}
         onConnect={async () => {}}
+        onDisconnect={async () => {}}
       />,
     )
     expect(html).toContain('Esperando você entrar na aba do LinkedIn · o link vale até 15:20')

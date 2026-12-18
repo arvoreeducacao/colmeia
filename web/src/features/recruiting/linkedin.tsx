@@ -18,18 +18,31 @@ export function LinkedInCardView({
   now,
   waitingUntil = null,
   onConnect,
+  onDisconnect,
 }: {
   linkedIn: LinkedInConnection
   now: Date
   waitingUntil?: Date | null
   onConnect: () => Promise<void>
+  onDisconnect: () => Promise<void>
 }) {
-  const [state, setState] = useState<'idle' | 'busy' | 'failed'>('idle')
+  const [state, setState] = useState<'idle' | 'busy' | 'failed' | 'disconnect-failed'>('idle')
+  const [confirming, setConfirming] = useState(false)
   const connect = () => {
     setState('busy')
     onConnect().then(
       () => setState('idle'),
       () => setState('failed'),
+    )
+  }
+  const disconnect = () => {
+    setState('busy')
+    onDisconnect().then(
+      () => {
+        setState('idle')
+        setConfirming(false)
+      },
+      () => setState('disconnect-failed'),
     )
   }
   const status = linkedIn.status
@@ -45,7 +58,11 @@ export function LinkedInCardView({
           state: linkedIn.connectedAt
             ? interpolate(text.connected, { when: formatRelativeTime(linkedIn.connectedAt, now) })
             : text.connectedNow,
-          actions: null,
+          actions: (
+            <Button size="sm" onClick={() => setConfirming(true)}>
+              {text.disconnect}
+            </Button>
+          ),
         }
       : status === 'connecting'
         ? {
@@ -65,8 +82,24 @@ export function LinkedInCardView({
       what={text.what}
       status={row.dot}
       state={row.state}
-      actions={row.actions}
+      actions={confirming ? null : row.actions}
     >
+      {confirming ? (
+        <fieldset className="rc-confirm rc-account-confirm">
+          <legend className="rc-confirm-text">{text.confirmDisconnect}</legend>
+          <Button size="sm" variant="primary" disabled={state === 'busy'} onClick={disconnect}>
+            {text.confirm}
+          </Button>
+          <Button size="sm" disabled={state === 'busy'} onClick={() => setConfirming(false)}>
+            {text.cancel}
+          </Button>
+        </fieldset>
+      ) : null}
+      {state === 'disconnect-failed' ? (
+        <p className="rc-error" role="alert">
+          {messages.actionFailed}
+        </p>
+      ) : null}
       {state === 'failed' ? (
         <p className="rc-error" role="alert">
           {text.failed}
@@ -123,6 +156,11 @@ export function LinkedInSettings() {
           tab?.close()
           throw error
         }
+      }}
+      onDisconnect={async () => {
+        await client.disconnectLinkedIn()
+        setWaitingUntil(null)
+        replace({ ...state.data, status: null, connectedAt: null })
       }}
     />
   )

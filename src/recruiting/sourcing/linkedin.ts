@@ -252,6 +252,14 @@ export class LinkedInAccountStore {
     )
   }
 
+  async release(personId: string): Promise<void> {
+    await this.pool.query(
+      `UPDATE recruiting_linkedin_accounts SET status = 'disconnected', connected_at = NULL, updated_at = now()
+        WHERE person_id = $1`,
+      [personId],
+    )
+  }
+
   async byAccount(account: string): Promise<LinkedInAccount | undefined> {
     const { rows } = await this.pool.query<AccountRow>(
       'SELECT * FROM recruiting_linkedin_accounts WHERE account = $1',
