@@ -438,7 +438,13 @@ export function accessColumns(board: AccessBoard, onDone: () => void) {
       id: 'has',
       header: t.has,
       sortFn: byNumber,
-      meta: { label: t.has, help: { label: messages.reading.helpLabel, text: messages.reading.help } },
+      meta: {
+        label: t.has,
+        help: {
+          label: messages.reading.helpLabel,
+          text: board.reading.some(isRead) ? messages.reading.helpOn : messages.reading.help,
+        },
+      },
       cell: ({ row }) => {
         const systems = systemsIn(board, row.original, 'has')
         if (systems.length === 0) return <span className="ac-nothing">{t.nothing}</span>
