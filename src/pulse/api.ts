@@ -5,6 +5,7 @@ import { z } from 'zod'
 import type { AuthEnv } from '../auth/middleware.js'
 import { surveyKinds } from './model.js'
 import { PulseError, type PulseErrorCode, type PulseService, surveyViews } from './service.js'
+import { type ClimateSignals, ClimateSignalsError } from './signals.js'
 
 const errorStatus: Record<PulseErrorCode, ContentfulStatusCode> = {
   not_found: 404,
@@ -15,8 +16,18 @@ const errorStatus: Record<PulseErrorCode, ContentfulStatusCode> = {
   agent_unavailable: 503,
 }
 
+const signalStatus: Record<ClimateSignalsError['code'], ContentfulStatusCode> = {
+  forbidden: 403,
+  not_found: 404,
+  invalid_state: 409,
+}
+
+const decideSchema = z.object({ message: z.string().max(2000).optional() })
+
 function handleError(error: unknown): { status: ContentfulStatusCode; body: { error: string } } {
   if (error instanceof PulseError) return { status: errorStatus[error.code], body: { error: error.code } }
+  if (error instanceof ClimateSignalsError)
+    return { status: signalStatus[error.code], body: { error: error.code } }
   if (error instanceof z.ZodError) return { status: 400, body: { error: 'invalid_input' } }
   throw error
 }
@@ -25,7 +36,7 @@ const idSchema = z.uuid()
 const kindSchema = z.enum(surveyKinds).default('survey')
 const viewSchema = z.enum(surveyViews).default('all')
 
-export function createPulseApi(service: PulseService): Hono<AuthEnv> {
+export function createPulseApi(service: PulseService, signals?: ClimateSignals | null): Hono<AuthEnv> {
   const api = new Hono<AuthEnv>()
   api.use('*', bodyLimit({ maxSize: 64 * 1024 }))
   api.onError((error, c) => {
@@ -64,5 +75,18 @@ export function createPulseApi(service: PulseService): Hono<AuthEnv> {
   api.post('/surveys/:id/themes', async (c) =>
     c.json(await service.refreshThemes(c.get('viewer'), id(c.req.param('id'))), 202),
   )
+  if (signals) {
+    api.get('/signals', async (c) => c.json(await signals.view(c.get('viewer'))))
+    api.post('/signals/groups/:id/approve', async (c) => {
+      const body = decideSchema.parse(await c.req.json().catch(() => ({})))
+      return c.json(await signals.decide(c.get('viewer'), id(c.req.param('id')), 'approve', body.message))
+    })
+    api.post('/signals/groups/:id/dismiss', async (c) =>
+      c.json(await signals.decide(c.get('viewer'), id(c.req.param('id')), 'dismiss')),
+    )
+    api.post('/signals/groups/:id/undo', async (c) =>
+      c.json(await signals.undo(c.get('viewer'), id(c.req.param('id')))),
+    )
+  }
   return api
 }

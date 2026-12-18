@@ -5,6 +5,7 @@ import { fixtureSession } from '../../session/fixture-session.js'
 import type { Session } from '../../session/session.js'
 import { admissionListExample, admissionViewExample } from '../admission/example-data.js'
 import { exampleSurveys } from '../climate/climate-example.js'
+import { exampleSignals } from '../climate/signals-example.js'
 import { conductAlertsExample, leadersExample } from '../leadership/example-data.js'
 import { exampleReports } from '../listening/example-data.js'
 import { createMockRecruitingClient } from '../recruiting/api/mock.js'
@@ -14,6 +15,7 @@ import { DecideBox, freshKeys, nextShown } from './decide-page.js'
 import {
   admissionDecision,
   climateDecisions,
+  climateReadingDecisions,
   countByArea,
   type Decision,
   decisionSources,
@@ -57,13 +59,28 @@ describe('decisions', () => {
       expect(decision.area === 'time_off' && decision.card.canDecide).toBe(true)
     }
     for (const decision of climateDecisions(exampleSurveys(peopleTeam))) {
-      expect(decision.area === 'climate' && decision.survey.status).toBe('draft')
+      expect(decision.area === 'climate' && 'survey' in decision && decision.survey.status).toBe('draft')
     }
     const conduct = conductAlertsExample().map((alert, index) =>
       index === 0 ? alert : { ...alert, seenAt: 'x' },
     )
     expect(listeningDecisions([], conduct)).toHaveLength(1)
     expect(leadershipDecisions(leadersExample('month').leaders).some((item) => 'conduct' in item)).toBe(false)
+  })
+
+  it('asks Gente about each climate reading that proposes a message', () => {
+    const groups = exampleSignals().reading?.groups ?? []
+    const decisions = climateReadingDecisions(groups)
+    expect(decisions).toHaveLength(1)
+    const [decision] = decisions
+    if (!decision) throw new Error('missing climate reading decision')
+    expect(present(decision)).toMatchObject({
+      title: 'O clima de Vendas piorou',
+      to: '/climate',
+      action: 'Ver e aprovar',
+      facts: [{ text: 'A IA sugere mandar uma mensagem para Ícaro Nogueira', tone: 'ai' }],
+    })
+    expect(climateReadingDecisions(groups.map((group) => ({ ...group, status: 'approved' })))).toEqual([])
   })
 
   it('lists an opening once when it waits on the team', () => {

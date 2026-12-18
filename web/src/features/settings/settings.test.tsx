@@ -235,14 +235,16 @@ describe('settings client', () => {
 })
 
 describe('agent launches', () => {
-  it('lists the three agents off by default, each with what it does and never does', () => {
+  it('lists the four agents off by default, each with what it does and never does', () => {
     const launches = exampleLaunches().map((launch) => ({ ...launch, enabled: false, changedAt: null }))
     const html = renderToStaticMarkup(<AgentsBody launches={launches} onSaved={() => {}} />)
     expect(html).toContain('Lembrete de 1:1 pela agenda')
     expect(html).toContain('Feedback entre pessoas')
     expect(html).toContain('Check-in semanal')
-    expect(html.match(/>Desligado</g)).toHaveLength(3)
+    expect(html).toContain('Leitura do clima por outros sinais')
+    expect(html.match(/>Desligado</g)).toHaveLength(4)
     expect(html).toContain('Regras de Check-in semanal')
+    expect(html).toContain('só para leitura')
     expect(html).not.toContain('o agente')
   })
 })

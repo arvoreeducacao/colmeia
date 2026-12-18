@@ -237,6 +237,10 @@ export const decideMessages = {
     detail: 'De {opens} a {closes}',
     questions: { zero: 'sem perguntas', one: '1 pergunta', other: '{count} perguntas' },
     action: 'Revisar e abrir',
+    readingTitle: 'O clima de {team} piorou',
+    company: 'Empresa toda',
+    readingNudge: 'A IA sugere mandar uma mensagem para {leader}',
+    readingAction: 'Ver e aprovar',
   },
   timeOff: {
     title: '{name} pediu {kind}',

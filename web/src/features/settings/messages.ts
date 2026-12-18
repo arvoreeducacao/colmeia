@@ -39,6 +39,12 @@ export const messages = {
         rules:
           'As respostas são anônimas e opcionais. A IA lê só médias de grupos com 5 respostas ou mais, nunca uma resposta sozinha, e compara cada time com as 3 semanas anteriores.',
       },
+      climate_signals: {
+        title: 'Leitura do clima por outros sinais',
+        does: 'Toda segunda, a IA junta pesquisa, check-in, conversas e Slack numa leitura por time e propõe uma ação, que o time de Gente aprova.',
+        rules:
+          'A IA lê as respostas com o papel de Gente, só para leitura. Ela vê só médias e temas de grupos com 5 pessoas ou mais, sem nomes e sem citar ninguém. No Slack, só canais públicos em que a Colmeia está, nunca mensagens diretas.',
+      },
     },
   },
 

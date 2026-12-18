@@ -565,6 +565,28 @@ export class PulseService {
       .filter((group) => group.answered >= MIN_GROUP_SIZE)
   }
 
+  async groupThemes(surveyId: string, purpose: string) {
+    const rows = await this.deps.store.themes(surveyId)
+    const values = await this.deps.vault.read(
+      agentReader(purpose),
+      rows.map((row) => ({ ...this.themesRef(surveyId, row.groupKey), sealed: row.content })),
+    )
+    return rows.map((row, index) => {
+      const parsed = themesSchema.safeParse(JSON.parse(values[index] ?? '{}'))
+      return {
+        key: row.groupKey,
+        answers: row.answers,
+        themes: parsed.success
+          ? parsed.data.themes.map((theme) => ({
+              title: theme.title,
+              tone: theme.tone,
+              answers: theme.answers,
+            }))
+          : [],
+      }
+    })
+  }
+
   private async identified(
     answers: readonly { identifiedPersonId: string | null; teamId: string | null; draft: Draft }[],
     teams: ReadonlyMap<string, Team>,

@@ -54,6 +54,7 @@ describe.skipIf(!testDatabaseUrl)('agent launches in Configurações', () => {
       false,
       false,
       false,
+      false,
     ])
   })
 

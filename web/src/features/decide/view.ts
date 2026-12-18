@@ -159,6 +159,22 @@ export function present(decision: Decision): DecisionView {
       }
     }
     case 'climate': {
+      if ('reading' in decision) {
+        const { reading } = decision
+        return {
+          icon,
+          title: interpolate(t.climate.readingTitle, { team: reading.teamName ?? t.climate.company }),
+          detail: reading.summary,
+          facts: [
+            {
+              text: interpolate(t.climate.readingNudge, { leader: reading.leader?.name ?? '' }),
+              tone: 'ai',
+            },
+          ],
+          to: '/climate',
+          action: t.climate.readingAction,
+        }
+      }
       const { survey } = decision
       return {
         icon,
