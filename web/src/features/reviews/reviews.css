@@ -434,6 +434,10 @@
   transition: background-color 120ms ease;
 }
 
+.pb-list td.e-num {
+  white-space: nowrap;
+}
+
 .pb-list tbody tr:hover td {
   background: var(--canvas);
 }
