@@ -30,7 +30,8 @@ describe('public opening page', () => {
     expect(html).toContain('O que você vai fazer')
     expect(html).toContain('<li>Fazer de 40 a 60 ligações por dia</li>')
     expect(html).toContain('O que procuramos')
-    expect(html).toContain('<li class="cp-requirement">Escrever bem no WhatsApp</li>')
+    expect(html).toContain('<li>Escrever bem no WhatsApp</li>')
+    expect(html).not.toContain('class="cp-requirement')
   })
 
   it('links back to the other openings and to the talent pool', () => {

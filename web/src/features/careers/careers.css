@@ -358,24 +358,6 @@
   color: var(--ink-2);
 }
 
-.cp-requirements {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
-  gap: 10px;
-  max-width: 620px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.cp-requirement {
-  padding: 12px 14px;
-  border: 1px solid var(--line);
-  border-radius: var(--r-card);
-  font-size: 14px;
-  line-height: 1.4;
-}
-
 .cp-apply {
   align-items: flex-start;
 }
