@@ -13,7 +13,7 @@ import type { SlackConnectionStore } from './store.js'
 export { loadSlackConnectionsConfig, SLACK_CALLBACK_PATH, SLACK_USER_SCOPES } from './config.js'
 export { PostgresSlackConnectionStore } from './store.js'
 
-export const SLACK_RETURN_PATH = '/'
+export const SLACK_RETURN_PATH = '/me/slack'
 
 const STATE_COOKIE = 'colmeia_slack_state'
 
