@@ -219,7 +219,19 @@ export function AdmissionsTable({
   )
 }
 
-function Summary({ requests }: { requests: readonly AdmissionRequest[] }) {
+type SummaryCopy = {
+  summary: { zero: string; one: string; other: string }
+  next: string
+  none: string
+}
+
+export function RequestSummary({
+  requests,
+  copy = text,
+}: {
+  requests: readonly AdmissionRequest[]
+  copy?: SummaryCopy
+}) {
   const open = requests.filter(isOpen)
   const today = localDate(new Date())
   const next = sortAdmissions(open).find(
@@ -227,8 +239,8 @@ function Summary({ requests }: { requests: readonly AdmissionRequest[] }) {
   )?.anchorDate
   return (
     <>
-      <b>{plural(open.length, text.summary)}</b>
-      {next ? interpolate(text.next, { date: formatCalendarDate(next) }) : text.none}
+      <b>{plural(open.length, copy.summary)}</b>
+      {next ? interpolate(copy.next, { date: formatCalendarDate(next) }) : copy.none}
     </>
   )
 }
@@ -240,7 +252,7 @@ export function AdmissionsPage() {
   const runs = canRunAdmissions(session)
   const payroll = session.roles.includes('payroll') && !runs
   const resource = useResource(loadAdmissions)
-  const meta = resource.status === 'ready' ? <Summary requests={resource.data.requests} /> : undefined
+  const meta = resource.status === 'ready' ? <RequestSummary requests={resource.data.requests} /> : undefined
   return (
     <>
       <PageHeader title={text.title} />

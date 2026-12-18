@@ -8,7 +8,7 @@ import { canRunAdmissions } from '../admission/access.js'
 import { loadAdmission, type RequestView, type StepView } from '../admission/api.js'
 import { HandoffText } from '../admission/handoff-text.js'
 import { messages as admissionMessages } from '../admission/messages.js'
-import { StepActions } from '../admission/step-actions.js'
+import { leadsDecision, StepActions } from '../admission/step-actions.js'
 import {
   byAction,
   handoffDraft,
@@ -78,6 +78,7 @@ function StepRow({
   today,
   peopleTeam,
   actions,
+  lead,
   onChanged,
 }: {
   requestId: string
@@ -86,6 +87,7 @@ function StepRow({
   today: string
   peopleTeam: boolean
   actions: SeveranceActions
+  lead: boolean
   onChanged: () => void
 }) {
   const tone: StepTone = toneOf(step)
@@ -124,7 +126,7 @@ function StepRow({
             onChanged={onChanged}
           />
         ) : (
-          <StepActions requestId={requestId} step={step} onChanged={onChanged} />
+          <StepActions requestId={requestId} step={step} onChanged={onChanged} lead={lead} />
         )}
       </div>
     </li>
@@ -151,6 +153,12 @@ export function OffboardingView({
   const open = request.status === 'running' || request.status === 'planning'
   const severance = byAction(view.steps, 'prepare_severance')
   const actions = actionsFor(request.id, severance?.key ?? 'severance')
+  const severanceDecides = severance?.canDecide === true && severanceShown(severance, details)
+  const leadKey = severanceDecides
+    ? null
+    : (phases(view.steps)
+        .flatMap((group) => group.steps)
+        .find(leadsDecision)?.key ?? null)
   return (
     <>
       <Crumb name={name} />
@@ -158,7 +166,8 @@ export function OffboardingView({
         <section className="adm-main">
           <div className="adm-who">
             <div className="adm-who-text">
-              <h1 className="e-h1">{leavingTitle(name, lastDay, today)}</h1>
+              <p className="e-model-eyebrow">{text.eyebrow}</p>
+              <h1 className="e-model-title">{leavingTitle(name, lastDay, today)}</h1>
               <p className="adm-who-meta">
                 <span className="adm-agent">
                   <AiMark />
@@ -191,6 +200,7 @@ export function OffboardingView({
                     today={today}
                     peopleTeam={peopleTeam}
                     actions={actions}
+                    lead={step.key === leadKey}
                     onChanged={onChanged}
                   />
                 ))}
