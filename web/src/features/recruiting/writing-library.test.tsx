@@ -65,12 +65,21 @@ describe('written assessment form', () => {
 describe('written assessment library', () => {
   it('lists each assessment with its limits, check and where it is used', () => {
     const html = renderToStaticMarkup(
-      <WritingLibraryView entries={writingAssessments} canEdit onAdd={noop} onUpdate={noop} onArchive={noop} />,
+      <WritingLibraryView
+        entries={writingAssessments}
+        canEdit
+        onAdd={noop}
+        onUpdate={noop}
+        onArchive={noop}
+      />,
     )
     expect(html).toContain('Responder um cliente irritado por e-mail')
     expect(html).toContain('até 1.500 caracteres')
-    expect(html).toContain('checagem passou')
-    expect(html).toContain('checagem: a resposta fraca passou')
+    expect(html).toContain('>passou<')
+    expect(html).toContain('>pede ajuste<')
+    expect(html).not.toContain('a resposta fraca passou')
+    expect(html).toContain('2 provas escritas, 1 pede ajuste nos critérios.')
+    expect(html).toContain('class="e-model-eyebrow">Provas<')
     expect(html).toContain('Ainda não usada')
     expect(html).toContain('aria-label="Arquivar a prova Explicar um número para a liderança"')
     expect(html).toContain('Nova prova escrita')
@@ -139,7 +148,8 @@ describe('written assessment of an opening', () => {
   it('shows the chosen library assessment with a preview', () => {
     const html = render(first.id)
     expect(html).toContain('Prova da biblioteca')
-    expect(html).toContain('20 min · até 1.500 caracteres · checagem passou')
+    expect(html).toContain('20 min · até 1.500 caracteres')
+    expect(html).toContain('>passou<')
     expect(html).toContain(first.case)
   })
 

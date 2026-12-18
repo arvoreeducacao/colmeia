@@ -1,14 +1,14 @@
-import { CaretRight, Info, NotePencil, Plus } from '@phosphor-icons/react'
+import { CaretRight, NotePencil, Plus } from '@phosphor-icons/react'
 import { type FormEvent, useCallback, useEffect, useId, useState } from 'react'
 import { Link } from 'react-router'
 import { interpolate, plural } from '../../i18n/format.js'
 import { useSession } from '../../session/session-context.js'
 import { pageTitle } from '../../shell/page-header.js'
 import { Button, ButtonLink } from '../../ui/button.js'
-import { Chip } from '../../ui/chip.js'
 import { EmptyState } from '../../ui/empty-state.js'
 import { FieldLabel, FieldNotes, useFieldIds } from '../../ui/field.js'
 import { Input, Textarea } from '../../ui/input.js'
+import { ModelHead } from '../../ui/model-head.js'
 import { RadioGroup } from '../../ui/radio-group.js'
 import { Select } from '../../ui/select.js'
 import { type Status, StatusDot } from '../../ui/status-dot.js'
@@ -142,11 +142,14 @@ export function WritingFormView({
   }
 
   return (
-    <form className="rc-box rc-scenario-form" aria-labelledby={titleId} onSubmit={submit} noValidate>
-      <header className="rc-setup-head">
-        <h2 id={titleId}>{entry ? form.editTitle : form.newTitle}</h2>
-        <p className="rc-setup-sub">{entry ? `${form.sub} ${form.editNote}` : form.sub}</p>
-      </header>
+    <form className="rc-writing-form" aria-labelledby={titleId} onSubmit={submit} noValidate>
+      <div id={titleId}>
+        <ModelHead
+          eyebrow={text.eyebrow}
+          title={entry ? form.editTitle : form.newTitle}
+          summary={entry ? `${form.sub} ${form.editNote}` : form.sub}
+        />
+      </div>
       <TextField field="title" {...props} />
       <TextField field="case" multiline rows={5} {...props} />
       <TextField
@@ -155,7 +158,7 @@ export function WritingFormView({
         hint={interpolate(form.hints.rubric, { max: writingAssessmentLimits.criteria })}
         {...props}
       />
-      <div className="rc-scenario-grid">
+      <div className="rc-writing-short">
         <TextField
           field="timeLimitMinutes"
           numeric={writingAssessmentLimits.minutes}
@@ -172,10 +175,7 @@ export function WritingFormView({
           {...props}
         />
       </div>
-      <p className="rc-writing-check-note">
-        <Info aria-hidden="true" />
-        {form.check}
-      </p>
+      <p className="e-field-hint rc-writing-hint">{form.check}</p>
       <div className="rc-guidance-actions">
         <Button type="submit" variant="primary" disabled={state === 'saving'}>
           {state === 'saving' ? form.saving : form.save}
@@ -191,13 +191,19 @@ export function WritingFormView({
   )
 }
 
-function CheckLine({ check }: { check: WritingAssessment['check'] }) {
+export function CheckLine({ check }: { check: WritingAssessment['check'] }) {
   return (
     <span className="rc-check-status">
       <StatusDot status={checkDot[check]} />
       {text.checks[check]}
     </span>
   )
+}
+
+export function writingLibrarySummary(entries: readonly Pick<WritingAssessment, 'check'>[]): string {
+  const needs = entries.filter((entry) => checkDot[entry.check] === 'warn').length
+  const total = plural(entries.length, text.summary.total)
+  return needs === 0 ? `${total}.` : `${total}, ${plural(needs, text.summary.needs)}.`
 }
 
 export function writingSummary(entry: Pick<WritingAssessment, 'timeLimitMinutes' | 'maxChars'>): string {
@@ -226,87 +232,82 @@ export function WritingCard({
     onArchive(entry.id).catch(() => setState('failed'))
   }
   return (
-    <li className="rc-card rc-scenario">
-      <h3 className="rc-card-head">
-        <NotePencil aria-hidden="true" />
-        <span className="rc-card-title">{entry.title}</span>
-      </h3>
-      <p className="rc-scenario-tags">
-        <Chip outlined>{plural(entry.timeLimitMinutes, text.minutes)}</Chip>
-        <Chip outlined>{interpolate(text.chars, { count: formatNumber(entry.maxChars) })}</Chip>
-        <CheckLine check={entry.check} />
-      </p>
-      <p className="rc-scenario-objective">{entry.case}</p>
-      {open ? (
-        <dl id={detailsId} className="rc-scenario-details">
-          <div className="rc-scenario-detail">
-            <dt>{text.criteria}</dt>
-            <dd>
-              <ol>
-                {entry.rubric.map((criterion) => (
-                  <li key={criterion}>{criterion}</li>
-                ))}
-              </ol>
-            </dd>
-          </div>
-        </dl>
-      ) : null}
-      {confirming ? (
-        <fieldset className="rc-confirm">
-          <legend className="rc-confirm-text">
-            {interpolate(text.confirmArchive, { title: entry.title })}
-          </legend>
-          <Button size="sm" variant="primary" disabled={state === 'busy'} onClick={archive}>
-            {text.confirm}
-          </Button>
-          <Button size="sm" disabled={state === 'busy'} onClick={() => setConfirming(false)}>
-            {text.cancel}
-          </Button>
-          {state === 'failed' ? (
-            <p className="rc-error" role="alert">
-              {messages.actionFailed}
+    <li className="rc-writing-row">
+      <div className="rc-writing-main">
+        <h3 className="rc-writing-title">{entry.title}</h3>
+        <p className="rc-writing-facts">
+          <span className="e-num">{writingSummary(entry)}</span>
+          <CheckLine check={entry.check} />
+        </p>
+        <p className="rc-writing-case">{entry.case}</p>
+        <p className="rc-writing-used">
+          {plural(entry.openings.length, text.usedIn)}
+          {entry.openings.length > 0 ? `: ${entry.openings.map((opening) => opening.title).join(', ')}` : ''}
+        </p>
+        {open ? (
+          <div id={detailsId} className="rc-writing-details">
+            <p className="rc-writing-check-detail">
+              <StatusDot status={checkDot[entry.check]} />
+              {text.checkDetails[entry.check]}
             </p>
-          ) : null}
-        </fieldset>
-      ) : (
-        <div className="rc-writing-foot">
-          <span className="rc-box-note">
-            {plural(entry.openings.length, text.usedIn)}
-            {entry.openings.length > 0
-              ? `: ${entry.openings.map((opening) => opening.title).join(', ')}`
-              : ''}
-          </span>
-          <div className="rc-scenario-actions">
-            <Button
-              size="sm"
-              variant="quiet"
-              aria-expanded={open}
-              aria-controls={detailsId}
-              onClick={() => setOpen(!open)}
-            >
-              {open ? text.hideDetails : text.details}
-            </Button>
-            {canEdit ? (
-              <>
-                <Button
-                  size="sm"
-                  variant="quiet"
-                  aria-label={interpolate(text.editFor, { title: entry.title })}
-                  onClick={() => onEdit(entry)}
-                >
-                  {text.edit}
-                </Button>
-                <Button
-                  size="sm"
-                  variant="quiet"
-                  aria-label={interpolate(text.archiveFor, { title: entry.title })}
-                  onClick={() => setConfirming(true)}
-                >
-                  {text.archive}
-                </Button>
-              </>
-            ) : null}
+            <h4>{text.criteria}</h4>
+            <ol>
+              {entry.rubric.map((criterion) => (
+                <li key={criterion}>{criterion}</li>
+              ))}
+            </ol>
           </div>
+        ) : null}
+        {confirming ? (
+          <fieldset className="rc-confirm">
+            <legend className="rc-confirm-text">
+              {interpolate(text.confirmArchive, { title: entry.title })}
+            </legend>
+            <Button size="sm" variant="primary" disabled={state === 'busy'} onClick={archive}>
+              {text.confirm}
+            </Button>
+            <Button size="sm" disabled={state === 'busy'} onClick={() => setConfirming(false)}>
+              {text.cancel}
+            </Button>
+            {state === 'failed' ? (
+              <p className="rc-error" role="alert">
+                {messages.actionFailed}
+              </p>
+            ) : null}
+          </fieldset>
+        ) : null}
+      </div>
+      {confirming ? null : (
+        <div className="rc-writing-actions">
+          <Button
+            size="sm"
+            variant="tertiary"
+            aria-expanded={open}
+            aria-controls={detailsId}
+            onClick={() => setOpen(!open)}
+          >
+            {open ? text.hideDetails : text.details}
+          </Button>
+          {canEdit ? (
+            <>
+              <Button
+                size="sm"
+                variant="tertiary"
+                aria-label={interpolate(text.editFor, { title: entry.title })}
+                onClick={() => onEdit(entry)}
+              >
+                {text.edit}
+              </Button>
+              <Button
+                size="sm"
+                variant="tertiary"
+                aria-label={interpolate(text.archiveFor, { title: entry.title })}
+                onClick={() => setConfirming(true)}
+              >
+                {text.archive}
+              </Button>
+            </>
+          ) : null}
         </div>
       )}
     </li>
@@ -333,52 +334,67 @@ export function WritingLibraryView({
   const [editing, setEditing] = useState<Editing>(initialEditing)
   const [notice, setNotice] = useState('')
   return (
-    <div className="e-body rc-scenarios">
-      <div className="rc-scenarios-head">
-        <p className="rc-box-note">{canEdit ? text.intro : `${text.intro} ${text.readOnly}`}</p>
-        {canEdit && editing === null ? (
-          <Button variant="primary" size="sm" onClick={() => setEditing({ kind: 'new' })}>
-            <Plus aria-hidden="true" />
-            {text.add}
-          </Button>
+    <div className="e-body">
+      <div className="e-model rc-writing">
+        {editing ? null : (
+          <ModelHead
+            eyebrow={text.eyebrow}
+            title={text.title}
+            summary={
+              entries.length > 0
+                ? writingLibrarySummary(entries)
+                : canEdit
+                  ? text.intro
+                  : `${text.intro} ${text.readOnly}`
+            }
+            actions={
+              canEdit ? (
+                <Button variant="primary" onClick={() => setEditing({ kind: 'new' })}>
+                  <Plus aria-hidden="true" />
+                  {text.add}
+                </Button>
+              ) : null
+            }
+          />
+        )}
+        {editing === null && entries.length > 0 ? (
+          <p className="rc-writing-intro">{canEdit ? text.intro : `${text.intro} ${text.readOnly}`}</p>
         ) : null}
-      </div>
-      <p className="e-visually-hidden" role="status">
-        {notice}
-      </p>
-      {editing ? (
-        <WritingFormView
-          key={editing.kind === 'edit' ? editing.entry.id : 'new'}
-          entry={editing.kind === 'edit' ? editing.entry : null}
-          onCancel={() => setEditing(null)}
-          onSave={async (input) => {
-            if (editing.kind === 'edit') await onUpdate(editing.entry.id, input)
-            else await onAdd(input)
-            setNotice(editing.kind === 'edit' ? form.updated : form.created)
-            setEditing(null)
-          }}
-        />
-      ) : null}
-      {entries.length === 0 ? (
-        editing ? null : (
+        <p className="e-visually-hidden" role="status">
+          {notice}
+        </p>
+        {editing ? (
+          <WritingFormView
+            key={editing.kind === 'edit' ? editing.entry.id : 'new'}
+            entry={editing.kind === 'edit' ? editing.entry : null}
+            onCancel={() => setEditing(null)}
+            onSave={async (input) => {
+              if (editing.kind === 'edit') await onUpdate(editing.entry.id, input)
+              else await onAdd(input)
+              setNotice(editing.kind === 'edit' ? form.updated : form.created)
+              setEditing(null)
+            }}
+          />
+        ) : null}
+        {editing ? null : entries.length === 0 ? (
           <EmptyState icon={NotePencil} title={text.empty.title} text={text.empty.text} />
-        )
-      ) : (
-        <ul className="rc-scenario-list">
-          {entries.map((entry) => (
-            <WritingCard
-              key={entry.id}
-              entry={entry}
-              canEdit={canEdit}
-              onEdit={(chosen) => setEditing({ kind: 'edit', entry: chosen })}
-              onArchive={async (id) => {
-                await onArchive(id)
-                setNotice(text.archived)
-              }}
-            />
-          ))}
-        </ul>
-      )}
+        ) : (
+          <ul className="rc-writing-list">
+            {entries.map((entry) => (
+              <WritingCard
+                key={entry.id}
+                entry={entry}
+                canEdit={canEdit}
+                onEdit={(chosen) => setEditing({ kind: 'edit', entry: chosen })}
+                onArchive={async (id) => {
+                  await onArchive(id)
+                  setNotice(text.archived)
+                }}
+              />
+            ))}
+          </ul>
+        )}
+      </div>
     </div>
   )
 }
@@ -400,7 +416,7 @@ function WritingLibraryHeader() {
 
 export function WritingLibraryLink() {
   return (
-    <ButtonLink to={writingLibraryPath} size="sm">
+    <ButtonLink to={writingLibraryPath} size="sm" variant="tertiary">
       <NotePencil aria-hidden="true" />
       {text.action}
     </ButtonLink>
@@ -522,12 +538,13 @@ export function WritingChoiceView({
             }}
           />
           {chosen ? (
-            <p className="rc-writing-preview">
-              <span className="rc-writing-preview-meta">
-                {writingSummary(chosen)} · {text.checks[chosen.check]}
-              </span>
-              {chosen.case}
-            </p>
+            <div className="rc-writing-preview">
+              <p className="rc-writing-facts">
+                <span className="e-num">{writingSummary(chosen)}</span>
+                <CheckLine check={chosen.check} />
+              </p>
+              <p className="rc-writing-case">{chosen.case}</p>
+            </div>
           ) : null}
         </div>
       ) : null}

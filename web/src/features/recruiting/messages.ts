@@ -818,7 +818,16 @@ export const messages = {
     backToApplication: 'Voltar para a candidatura',
   },
   writingLibrary: {
+    eyebrow: 'Provas',
     title: 'Provas escritas',
+    summary: {
+      total: { zero: 'Nenhuma prova escrita', one: '1 prova escrita', other: '{count} provas escritas' },
+      needs: {
+        zero: '',
+        one: '1 pede ajuste nos critérios',
+        other: '{count} pedem ajuste nos critérios',
+      },
+    },
     action: 'Provas escritas',
     intro:
       'Cada prova escrita é um caso que a pessoa responde por escrito, no tempo combinado. A IA corrige pelos critérios e dá uma nota de 0 a 10.',
@@ -826,10 +835,16 @@ export const messages = {
     minutes: { zero: '', one: '{count} min', other: '{count} min' },
     chars: 'até {count} caracteres',
     checks: {
-      pending: 'checagem em andamento',
-      passed: 'checagem passou',
-      reference_failed: 'checagem: a resposta boa não passou',
-      weak_passed: 'checagem: a resposta fraca passou',
+      pending: 'checando',
+      passed: 'passou',
+      reference_failed: 'pede ajuste',
+      weak_passed: 'pede ajuste',
+    },
+    checkDetails: {
+      pending: 'A IA ainda está checando a prova com uma resposta boa e uma fraca.',
+      passed: 'A resposta boa passou e a fraca não passou.',
+      reference_failed: 'Na checagem, a resposta boa não passou. Ajuste os critérios.',
+      weak_passed: 'Na checagem, a resposta fraca passou. Ajuste os critérios.',
     },
     usedIn: { zero: 'Ainda não usada', one: 'Usada em 1 vaga', other: 'Usada em {count} vagas' },
     criteria: 'Critérios da avaliação',

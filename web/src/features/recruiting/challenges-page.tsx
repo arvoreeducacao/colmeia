@@ -722,7 +722,7 @@ function ChallengesHeader() {
 
 export function ChallengesLink() {
   return (
-    <ButtonLink to={challengesPath} size="sm">
+    <ButtonLink to={challengesPath} size="sm" variant="tertiary">
       <Code aria-hidden="true" />
       {text.action}
     </ButtonLink>

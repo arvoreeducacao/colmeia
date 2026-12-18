@@ -90,7 +90,10 @@ export const assessmentColumns = column.columns([
       const KindIcon = kindIcons[row.original.kind]
       return (
         <span className="rc-assessment">
-          <span className="rc-assessment-icon" aria-hidden="true">
+          <span
+            className={row.original.kind === 'ai_writing' ? 'rc-assessment-icon is-ai' : 'rc-assessment-icon'}
+            aria-hidden="true"
+          >
             <KindIcon />
           </span>
           <span>
