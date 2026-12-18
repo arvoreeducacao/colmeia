@@ -680,4 +680,58 @@ describe.skipIf(!testDatabaseUrl)('conversation signals', () => {
         .status,
     ).toBe(400)
   })
+  it('captures the feedback a leader gives in a Slack direct message, and only the leader one', async () => {
+    gateway.answer('conversations_read_chat_feedback', {
+      feedbacks: [
+        {
+          from: 'marcos@example.com',
+          to: 'caio@example.com',
+          at: null,
+          quote: 'Sua revisão do contrato evitou um erro grande, obrigado.',
+          criteria: [{ key: 'example', met: true }],
+          suggestion: null,
+        },
+        {
+          from: 'caio@example.com',
+          to: 'marcos@example.com',
+          at: null,
+          quote: 'Valeu pelo apoio.',
+          criteria: [],
+          suggestion: null,
+        },
+      ],
+    })
+    const stored = await hook('POST', '', {
+      source: 'slack_dm',
+      externalId: 'D9:2027-03-08',
+      channel: 'chat',
+      startedAt: '2027-03-08T18:00:00Z',
+      participants: ['marcos@example.com', 'caio@example.com'],
+      transcript:
+        '14:58 marcos@example.com: Sua revisão do contrato evitou um erro grande, obrigado.\n15:00 caio@example.com: Valeu pelo apoio.',
+    })
+    expect(stored.body).toMatchObject({ status: 'stored', kind: 'other' })
+    const call = gateway.calls.filter((item) => item.feature === 'conversations_read_chat_feedback').at(-1)
+    expect(call?.prompt).toContain('<leader>marcos@example.com</leader>')
+    const evidence = await conversations.service.reviewEvidenceOf(
+      { agent: 'test', purpose: 'test' },
+      people.peer,
+      '2027-03-08',
+      '2027-03-08',
+    )
+    expect(evidence.feedbacks).toEqual([
+      expect.objectContaining({
+        quote: 'Sua revisão do contrato evitou um erro grande, obrigado.',
+        fromLeader: true,
+        channel: 'chat',
+      }),
+    ])
+    const manager = await conversations.service.reviewEvidenceOf(
+      { agent: 'test', purpose: 'test' },
+      people.manager,
+      '2027-03-08',
+      '2027-03-08',
+    )
+    expect(manager.feedbacks).toEqual([])
+  })
 })

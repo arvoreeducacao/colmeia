@@ -71,6 +71,7 @@ export type AppDeps = {
   feedback?: FeedbackModule
   agentWork?: Hono<AuthEnv>
   slackConnections?: SlackConnectionsModule
+  evidenceSources?: Hono<AuthEnv>
   fetch?: typeof fetch
   now?: () => number
 }
@@ -101,6 +102,7 @@ function apiRoutes({
   feedback,
   agentWork,
   slackConnections,
+  evidenceSources,
 }: AppDeps): Hono<AuthEnv> {
   const api = new Hono<AuthEnv>()
   api.use('*', requireViewer(sessions))
@@ -138,6 +140,7 @@ function apiRoutes({
   if (feedback) api.route('/feedback', feedback.routes)
   if (agentWork) api.route('/agents/work', agentWork)
   if (slackConnections) api.route('/slack', slackConnections.api)
+  if (evidenceSources) api.route('/evidence-sources', evidenceSources)
   api.route('/client-events', createClientEventsApi())
   return api
 }

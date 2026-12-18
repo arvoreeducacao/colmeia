@@ -13,6 +13,7 @@ import { EmptyState } from '../../ui/empty-state.js'
 import { HelpTip } from '../../ui/help-tip.js'
 import { ResourceView } from '../../ui/resource-view.js'
 import { type Status, StatusDot } from '../../ui/status-dot.js'
+import { EvidenceSources } from '../evidence/evidence-sources.js'
 import {
   type CalendarItem,
   type Contact,
@@ -689,6 +690,7 @@ export function LeaderPage({ leaderId: given, own = false }: { leaderId?: string
             )}
           </ResourceView>
         )}
+        {own ? <EvidenceSources scope="team" /> : null}
       </div>
     </>
   )

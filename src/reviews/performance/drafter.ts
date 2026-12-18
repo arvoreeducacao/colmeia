@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { type AgentActionLog, runAgentStep } from '../../agents/actions.js'
 import type { ModelGateway } from '../../agents/gateway.js'
 import type { ReviewEvidence } from '../../conversations/service.js'
+import type { WorkItem } from '../../evidence/model.js'
 import type { HiringEvidence } from '../../recruiting/evidence.js'
 import {
   type Draft,
@@ -68,6 +69,20 @@ const meetingLabel: Record<string, string> = {
   meeting: 'Conversa',
 }
 
+const workLabel: Record<WorkItem['kind'], string> = {
+  pull_request: 'PR',
+  review: 'Revisão de PR',
+  task: 'Tarefa',
+  request: 'Pedido',
+}
+
+const workLine: Record<WorkItem['kind'], string> = {
+  pull_request: 'GitHub: merged a pull request',
+  review: 'GitHub: reviewed a pull request of someone else',
+  task: 'Própolis: finished an initiative task',
+  request: 'Própolis: closed a request',
+}
+
 export type DraftInput = {
   subjectRef: string
   model: ReviewModel
@@ -106,15 +121,28 @@ export function evidenceItems(input: Pick<DraftInput, 'evidence' | 'hiring'>): {
   }
   for (const feedback of input.evidence.feedbacks) {
     const day = feedback.givenAt.slice(0, 10)
+    const slack = feedback.channel === 'chat'
     add(
       {
         kind: 'feedback',
         at: day,
-        label: `Feedback · ${shortDate(day)}`,
+        label: `${slack ? 'Feedback no Slack' : 'Feedback'} · ${shortDate(day)}`,
         conversationId: feedback.conversationId,
         quote: feedback.quote,
       },
-      `Feedback received on ${day}${feedback.fromLeader ? ' from the leader' : ''}: "${feedback.quote}"${feedback.suggestion ? ` (better wording: ${feedback.suggestion})` : ''}`,
+      `Feedback received on ${day}${feedback.fromLeader ? ' from the leader' : ''}${slack ? ' in a Slack direct message' : ''}: "${feedback.quote}"${feedback.suggestion ? ` (better wording: ${feedback.suggestion})` : ''}`,
+    )
+  }
+  for (const work of input.evidence.work ?? []) {
+    add(
+      {
+        kind: work.source === 'github' ? 'pull_request' : 'task',
+        at: work.at,
+        label: `${workLabel[work.kind]} · ${work.title}`.slice(0, 160),
+        conversationId: null,
+        quote: null,
+      },
+      `${workLine[work.kind]} on ${work.at} in ${work.place}: "${work.title}"`,
     )
   }
   for (const note of input.evidence.notes) {

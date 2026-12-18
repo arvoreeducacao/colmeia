@@ -19,6 +19,7 @@ import { directReports, type ReportingLines } from '../core/org.js'
 import { canReadConversation, canReadDevelopmentSummary } from '../core/policy.js'
 import type { CoreStore } from '../core/store.js'
 import type { Person, Viewer } from '../core/types.js'
+import type { WorkItem } from '../evidence/model.js'
 import { localDate } from '../flows/engine.js'
 import type { Reader } from '../security/audit.js'
 import type { FieldVault, SealedRef } from '../security/vault.js'
@@ -30,7 +31,7 @@ import {
 } from './calendar.js'
 import { conversationTeam, readMeetingClimate } from './climate.js'
 import { MAX_LINES, MAX_TRANSCRIPT_CHARS, renderLines, transcriptLineSchema } from './lines.js'
-import { AGENT, draftRubric, type MeetingReading, readMeeting } from './reader.js'
+import { AGENT, draftRubric, type MeetingReading, readChatFeedbacks, readMeeting } from './reader.js'
 import {
   AGENDA_CRITERION,
   type CriterionResult,
@@ -45,6 +46,7 @@ import {
   starterRubric,
 } from './rubric.js'
 import {
+  type ConversationChannel,
   type ConversationKind,
   type ConversationRow,
   type ConversationStore,
@@ -213,8 +215,10 @@ export type ReviewEvidence = {
     fromLeader: boolean
     quote: string
     suggestion: string | null
+    channel?: ConversationChannel
   }[]
   notes: { heldOn: string; kind: NoteRow['kind']; text: string }[]
+  work?: WorkItem[]
 }
 
 export type PersonEvidence = PersonActivity & {
@@ -507,6 +511,31 @@ export class ConversationsService {
       })
       findings = this.findingsOf(reading)
       resultsMeeting = resultsMeeting || reading.resultsMeeting
+    }
+    if (!meeting && transcript && participants.length === 2 && !findings) {
+      const [a, b] = participants as [Person, Person]
+      const chatLeader = b.leaderId === a.id ? a : a.leaderId === b.id ? b : undefined
+      const chatPerson = chatLeader === a ? b : a
+      if (chatLeader) {
+        try {
+          const leaderEmail = chatLeader.workEmail.toLowerCase()
+          const given = await readChatFeedbacks(this.deps.gateway, this.deps.actions, {
+            subjectRef: `conversation:${input.source}:${input.externalId}`,
+            definition: definition ?? starterRubric,
+            leader: leaderEmail,
+            person: chatPerson.workEmail.toLowerCase(),
+            transcript,
+          })
+          findings = this.findingsOf({
+            resultsMeeting: false,
+            criteria: [],
+            feedbacks: given.filter((feedback) => feedback.from.toLowerCase() === leaderEmail),
+            agreements: [],
+          })
+        } catch (error) {
+          console.error('chat feedback not read', error instanceof Error ? error.message : error)
+        }
+      }
     }
     let alerts: NewAlert[] = []
     let judgeVersion: number | null = null
@@ -1450,6 +1479,7 @@ export class ConversationsService {
             fromLeader: row.giverId === leaderId,
             quote: content.quote,
             suggestion: content.suggestion,
+            channel: row.channel ?? 'meeting',
           },
         ]
       }),

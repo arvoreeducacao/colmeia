@@ -22,6 +22,8 @@ export const performanceMessages = {
     note: 'Nota de Gente',
     hiring: 'Seleção',
     goal: 'Meta',
+    pull_request: 'GitHub',
+    task: 'Própolis',
   },
   failure: {
     title: 'Não conseguimos carregar a avaliação',
