@@ -226,6 +226,20 @@ export const rejectStep = (
     fetcher,
   )
 
+export type DirectAdmission = {
+  name: string
+  email: string
+  phone: string | null
+  title: string
+  positionId: string | null
+  contract: 'clt' | 'pj' | 'internship' | 'temporary'
+  startDate: string | null
+  leaderId: string
+}
+
+export const startDirectAdmission = (input: DirectAdmission, fetcher: typeof fetch = fetch) =>
+  send('POST', `${admissionApi}/direct`, z.object({ requestId: z.string() }), input, fetcher)
+
 export const newLink = (requestId: string, fetcher: typeof fetch = fetch) =>
   send('POST', `${admissionPath(requestId)}/link`, z.object({ link: z.string() }), {}, fetcher)
 

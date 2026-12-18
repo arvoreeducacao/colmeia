@@ -6,10 +6,11 @@ import type { RecruitingHires } from '../recruiting/hires.js'
 import type { Calendar } from '../recruiting/ports.js'
 import { createAdmissionApi, createPublicAdmissionApi } from './api.js'
 import { JourneyService } from './journey.js'
-import { type AccessState, AdmissionService } from './service.js'
+import { type AccessState, AdmissionService, type DirectHire } from './service.js'
 import type { ContractKind, Signatree } from './signatree.js'
 
 export type AdmissionModuleDeps = {
+  directHire?: (input: DirectHire) => Promise<{ applicationId: string }>
   engine: FlowEngine
   core: CoreStore
   hires: RecruitingHires
@@ -21,6 +22,7 @@ export type AdmissionModuleDeps = {
   emailDomain: string | null
   access?: AccessState
   signatree?: { client: Signatree; templates: Partial<Record<ContractKind, string>> }
+  documentsTemplate?: string | null
   now?: () => Date
   timeZone?: string
 }

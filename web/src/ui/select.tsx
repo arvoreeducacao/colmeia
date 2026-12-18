@@ -31,6 +31,7 @@ export type SelectProps<V extends SelectValue> = FieldProps & {
   disabled?: boolean
   required?: boolean
   searchable?: boolean
+  createOption?: (query: string) => SelectOption<V> | null
   size?: ControlSize
   className?: string
 }
@@ -178,7 +179,10 @@ function SearchSelect<V extends SelectValue>(props: SelectProps<V>) {
   const [query, setQuery] = useState('')
   const trigger = useRef<HTMLButtonElement>(null)
   const listId = `${ids.controlId}-list`
-  const found = options.filter((option) => matches(option.label, query)).length
+  const created = query.trim() && props.createOption ? props.createOption(query.trim()) : null
+  const shown =
+    created && !options.some((option) => option.value === created.value) ? [...options, created] : options
+  const found = shown.filter((option) => option === created || matches(option.label, query)).length
   useFormReset(trigger, reset)
 
   const change = (next: boolean) => {
@@ -225,11 +229,11 @@ function SearchSelect<V extends SelectValue>(props: SelectProps<V>) {
                 />
                 <Command.List id={listId} className="e-listbox">
                   <Command.Empty className="e-listbox-empty">{messages.select.noResults}</Command.Empty>
-                  {options.map((option) => (
+                  {shown.map((option) => (
                     <Command.Item
                       key={String(option.value)}
                       value={itemKey(option.value)}
-                      keywords={[option.label]}
+                      keywords={option === created ? [option.label, query] : [option.label]}
                       disabled={option.disabled}
                       className={option.value === value ? 'e-option is-current' : 'e-option'}
                       onSelect={() => {

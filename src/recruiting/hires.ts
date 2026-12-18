@@ -1,6 +1,6 @@
 import type { Reader } from '../security/audit.js'
-import type { CandidateMessenger } from './ports.js'
-import type { RecruitingStore } from './store.js'
+import type { CandidateMessenger, MessageTemplate } from './ports.js'
+import { DIRECT_HIRE_TEMPLATE, type RecruitingStore } from './store.js'
 
 export type Hire = {
   applicationId: string
@@ -14,13 +14,21 @@ export type Hire = {
   hiringManagerId: string
   requestedBy: string
   peoplePartnerId: string | null
+  positionId?: string | null
+  startDate?: string | null
 }
 
-export type HireMessage = { subject: string; body: string }
+export type HireMessage = {
+  subject: string
+  body: string
+  whatsapp?: { text: string; template: MessageTemplate | null }
+}
+
+export type HireDelivery = { channel: 'email' | 'whatsapp'; whatsapp?: boolean }
 
 export type RecruitingHires = {
   hire(applicationId: string): Promise<Hire | undefined>
-  message(applicationId: string, message: HireMessage): Promise<{ channel: 'email' | 'whatsapp' }>
+  message(applicationId: string, message: HireMessage): Promise<HireDelivery>
 }
 
 export class HireUnreachableError extends Error {
@@ -55,6 +63,8 @@ export function createRecruitingHires(deps: {
       const loaded = await load(applicationId)
       if (!loaded) return undefined
       const { application, opening, candidate } = loaded
+      const direct =
+        opening.flowTemplate === DIRECT_HIRE_TEMPLATE ? await store.directHireFacts(opening.id) : null
       const [email, phone] = await Promise.all([
         store.readCandidateContact(reader('admission_record'), candidate.id, 'email'),
         candidate.hasPhone
@@ -68,11 +78,13 @@ export function createRecruitingHires(deps: {
         phone,
         openingId: opening.id,
         openingTitle: opening.title,
-        contract: opening.draft?.contract ?? null,
+        contract: opening.draft?.contract ?? direct?.contract ?? null,
         teamId: opening.teamId,
         hiringManagerId: opening.hiringManagerId,
         requestedBy: opening.requestedBy,
         peoplePartnerId: opening.peoplePartnerId,
+        positionId: direct?.positionId ?? null,
+        startDate: direct?.startDate ?? null,
       }
     },
     async message(applicationId, message) {
@@ -80,7 +92,10 @@ export function createRecruitingHires(deps: {
       if (!loaded) throw new HireUnreachableError(applicationId)
       const { application, opening, candidate } = loaded
       const history = await store.listMessages(reader('admission_message'), application.id)
-      const send = async (channel: 'email' | 'whatsapp') => {
+      const send = async (
+        channel: 'email' | 'whatsapp',
+        content: { body: string; template?: MessageTemplate } = { body: message.body },
+      ) => {
         const to = await store.readCandidateContact(
           reader('admission_message'),
           candidate.id,
@@ -92,7 +107,8 @@ export function createRecruitingHires(deps: {
           channel,
           to,
           subject: message.subject,
-          body: message.body,
+          body: content.body,
+          template: content.template,
           senderId: opening.requestedBy,
           thread: channel === 'email' ? (lastEmail?.externalId ?? null) : null,
         })
@@ -100,22 +116,38 @@ export function createRecruitingHires(deps: {
           applicationId: application.id,
           channel,
           direction: 'outbound',
-          body: message.body,
+          body: content.body,
           externalId,
         })
         return { channel }
       }
+      const windowOpen =
+        candidate.hasPhone &&
+        history.some(
+          (m) =>
+            m.channel === 'whatsapp' &&
+            m.direction === 'inbound' &&
+            now().getTime() - Date.parse(m.sentAt) < WHATSAPP_WINDOW,
+        )
+      const also = message.whatsapp
+      if (also && candidate.hasPhone && (windowOpen || also.template)) {
+        const emailed = await send('email').then(
+          () => true,
+          () => false,
+        )
+        const whatsapp = await send(
+          'whatsapp',
+          windowOpen ? { body: also.text } : { body: also.text, template: also.template ?? undefined },
+        ).then(
+          () => true,
+          () => false,
+        )
+        if (!emailed && !whatsapp) throw new HireUnreachableError(applicationId)
+        return { channel: emailed ? 'email' : 'whatsapp', whatsapp }
+      }
       try {
         return await send('email')
       } catch (error) {
-        const windowOpen =
-          candidate.hasPhone &&
-          history.some(
-            (m) =>
-              m.channel === 'whatsapp' &&
-              m.direction === 'inbound' &&
-              now().getTime() - Date.parse(m.sentAt) < WHATSAPP_WINDOW,
-          )
         if (!windowOpen) throw error
         return send('whatsapp')
       }
