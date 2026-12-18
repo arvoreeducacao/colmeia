@@ -27,6 +27,7 @@ import type { OpeningDraft } from '../types.js'
 import type { MeetingRecorder, TranscriptLine } from './client.js'
 import type { RecordingObjects } from './objects.js'
 import {
+  type InterviewReading,
   interviewReadingPrompt,
   interviewReadingSchema,
   interviewReadingSystem,
@@ -54,6 +55,7 @@ export type InterviewRecorderDeps = {
   objects: RecordingObjects
   transcriber: AudioTranscriber | null
   fetch?: typeof fetch
+  onRead?: (recording: InterviewRecording, reading: InterviewReading) => Promise<void>
 }
 
 export type InterviewMedia = { stream: Readable; size: number; range: PlainRange | null }
@@ -264,6 +266,9 @@ export class InterviewRecorder {
           reason: reading.verdict.reason,
         },
       )
+      await this.deps
+        .onRead?.(recording, reading)
+        .catch(logFailure('interview reading news', recording.interviewId))
     } catch (error) {
       if (error instanceof ModelGatewayError && error.code === 'not_configured') return
       throw error

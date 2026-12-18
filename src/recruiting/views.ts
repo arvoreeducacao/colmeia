@@ -23,6 +23,7 @@ import type { SourcingService } from './sourcing/service.js'
 import type { ProspectStore } from './sourcing/store.js'
 import type { Prospect } from './sourcing/types.js'
 import type { RecruitingStore, StageCount } from './store.js'
+import { timelineOf } from './timeline.js'
 import {
   type Application,
   type ApplicationEvent,
@@ -65,12 +66,44 @@ export const viewStatusOf = (status: OpeningStatus): ViewStatus =>
 
 type SamePerson = { applicationId: string; candidateName: string; prospect: Prospect }
 
-type InterviewVerdictWait = {
+export type InterviewVerdictWait = {
   application: Application & { candidate: { name: string } }
   stage: Stage
   next: Stage
   suggestion: 'advance' | 'reject' | 'unsure'
   reason: string
+  at: string
+}
+
+export async function waitingVerdicts(
+  store: Pick<RecruitingStore, 'listEvents'>,
+  opening: Opening,
+  applications: (Application & { candidate: { name: string } })[],
+  owns: (stage: Stage) => boolean = () => true,
+): Promise<InterviewVerdictWait[]> {
+  if (opening.status !== 'open') return []
+  const waiting: InterviewVerdictWait[] = []
+  for (const application of applications) {
+    if (application.status !== 'active') continue
+    const index = opening.stages.findIndex((s) => s.key === application.stage)
+    const stage = opening.stages[index]
+    const next = opening.stages[index + 1]
+    if (!stage?.schedulesInterview || !next || stage.owner === 'agent' || !owns(stage)) continue
+    const verdict = (await store.listEvents(application.id)).findLast(
+      (event) => event.type === 'interview_verdict' && event.data.stage === stage.key,
+    )
+    const suggestion = verdict?.data.suggestion
+    if (!verdict || (suggestion !== 'advance' && suggestion !== 'reject' && suggestion !== 'unsure')) continue
+    waiting.push({
+      application,
+      stage,
+      next,
+      suggestion,
+      reason: String(verdict.data.reason ?? ''),
+      at: verdict.occurredAt,
+    })
+  }
+  return waiting
 }
 
 const verdictLead = {
@@ -347,9 +380,11 @@ export class RecruitingViews {
           recording: recordingStatusOf(recording, recorder !== null),
           failure: recorderFailureText(recording?.failure ?? null),
           durationSeconds: recording?.durationSeconds ?? null,
+          stageKey: interview.stage,
           summary: reading?.summary ?? null,
           signals: reading?.signals ?? [],
           criteria: reading?.criteria ?? [],
+          verdict: reading?.verdict ?? null,
           transcript: canOpen && Boolean(recording?.hasTranscript),
           video: canOpen && Boolean(recording?.objectKey),
         }
@@ -359,6 +394,53 @@ export class RecruitingViews {
 
   private get ctx() {
     return this.services.context
+  }
+
+  async readingFor(viewer: Viewer, applicationId: string, stage: string, purpose: string) {
+    if (!this.recordings) return null
+    const recording = (await this.recordings.store.ofApplication(applicationId)).findLast(
+      (item) => item.stage === stage && item.hasReading,
+    )
+    if (!recording) return null
+    const reading = await this.recordings.store.readReading(viewerReader(viewer, purpose), recording)
+    if (!reading) return null
+    return {
+      reading,
+      startsAt: recording.startsAt,
+      durationSeconds: recording.durationSeconds,
+      met: reading.criteria.filter((criterion) => criterion.evidence === 'shown').length,
+      total: reading.criteria.length,
+    }
+  }
+
+  private async verdictRows(viewer: Viewer, opening: Opening) {
+    if (opening.status !== 'open') return []
+    const waits = await this.verdicts(
+      viewer,
+      opening,
+      await this.store.listApplications({ openingId: opening.id, status: 'active' }),
+    )
+    const leader = waits.length > 0 ? await this.ctx.nameOf(opening.hiringManagerId) : ''
+    return Promise.all(
+      waits.map(async (wait) => {
+        const found = await this.readingFor(viewer, wait.application.id, wait.stage.key, 'decide_page')
+        return {
+          id: decisionId(`verdict:${wait.application.id}:${wait.stage.key}`),
+          applicationId: wait.application.id,
+          name: wait.application.candidate.name,
+          stage: wait.stage.name,
+          next: wait.next.name,
+          nextLeader: wait.next.owner === 'leader' ? leader : null,
+          suggestion: wait.suggestion,
+          reason: wait.reason,
+          at: wait.at,
+          startsAt: found?.startsAt ?? null,
+          durationSeconds: found?.durationSeconds ?? null,
+          met: found ? found.met : null,
+          total: found ? found.total : null,
+        }
+      }),
+    )
   }
 
   private async people(ids: (string | null)[]): Promise<Map<string, PersonRef>> {
@@ -405,6 +487,7 @@ export class RecruitingViews {
     pendingFeedback: number,
     prospectsWaiting = 0,
     teamQuestions?: { count: number; applicationId: string },
+    verdicts = 0,
   ): { kind: 'waiting_on_you' | 'agent'; summary: string; applicationId?: string } | null {
     if (opening.status === 'intake') {
       const open = opening.intake.questions.length - opening.intake.answers.length
@@ -454,9 +537,10 @@ export class RecruitingViews {
         ),
       }
     }
-    const mine = opening.stages
-      .filter((stage) => stage.owner !== 'agent' && canAct(viewer, stage.owner, subject))
-      .reduce((sum, stage) => sum + activeAt(counts, stage.key), 0)
+    const mine =
+      opening.stages
+        .filter((stage) => stage.owner !== 'agent' && canAct(viewer, stage.owner, subject))
+        .reduce((sum, stage) => sum + activeAt(counts, stage.key), 0) - verdicts
     if (mine > 0) {
       return {
         kind: 'waiting_on_you',
@@ -501,6 +585,7 @@ export class RecruitingViews {
         const reached = reachedPerStage(opening, stageCounts)
         const goalIndex = goalStageIndex(opening)
         const subject = await this.ctx.subjectOf(opening, viewer)
+        const verdicts = await this.verdictRows(viewer, opening)
         return {
           id: opening.id,
           title: opening.title,
@@ -529,7 +614,9 @@ export class RecruitingViews {
             pending.get(opening.id) ?? 0,
             prospectCounts.get(opening.id)?.found ?? 0,
             questions.get(opening.id),
+            verdicts.length,
           ),
+          verdicts,
         }
       }),
     )
@@ -743,22 +830,7 @@ export class RecruitingViews {
   ): Promise<InterviewVerdictWait[]> {
     if (opening.status !== 'open') return []
     const subject = await this.ctx.subjectOf(opening, viewer)
-    const waiting: InterviewVerdictWait[] = []
-    for (const application of applications) {
-      if (application.status !== 'active') continue
-      const index = opening.stages.findIndex((s) => s.key === application.stage)
-      const stage = opening.stages[index]
-      const next = opening.stages[index + 1]
-      if (!stage?.schedulesInterview || !next || stage.owner === 'agent') continue
-      if (!canAct(viewer, stage.owner, subject)) continue
-      const verdict = (await this.store.listEvents(application.id)).findLast(
-        (event) => event.type === 'interview_verdict' && event.data.stage === stage.key,
-      )
-      const suggestion = verdict?.data.suggestion
-      if (suggestion !== 'advance' && suggestion !== 'reject' && suggestion !== 'unsure') continue
-      waiting.push({ application, stage, next, suggestion, reason: String(verdict?.data.reason ?? '') })
-    }
-    return waiting
+    return waitingVerdicts(this.store, opening, applications, (stage) => canAct(viewer, stage.owner, subject))
   }
 
   private async unbooked(
@@ -976,9 +1048,7 @@ export class RecruitingViews {
         this.store.listTrials(id),
         this.store.applicationFormFacts(id),
         this.interviewsOf(viewer, application, opening),
-        application.status !== 'active' || isPeopleTeam(viewer)
-          ? this.store.listEvents(id)
-          : Promise.resolve([]),
+        this.store.listEvents(id),
       ])
     const questionText = new Map(opening.applicationQuestions.map((question) => [question.id, question.text]))
     const writers = await this.people(messages.map((message) => message.sentBy))
@@ -1061,9 +1131,40 @@ export class RecruitingViews {
             aiWritesOnReopen: reopenStage?.owner === 'agent' && !application.takenOverBy,
           }
     const graded = trials.filter((trial) => trial.status === 'done' && trial.score !== null)
+    const actors = await this.people(events.map((event) => event.actorId))
+    const timeline = timelineOf({
+      opening,
+      application,
+      events,
+      messages,
+      trials,
+      interviews: recorded,
+      actors: new Map([...actors].map(([key, person]) => [key, person.name])),
+      offsetMinutes: this.ctx.hours.utcOffsetMinutes,
+      now: this.ctx.now(),
+    })
+    const [verdict] = await waitingVerdicts(this.store, opening, [application], (stage) =>
+      canAct(viewer, stage.owner, subject),
+    )
+    const leader = await this.ctx.nameOf(opening.hiringManagerId)
+    const stageDecision = verdict
+      ? {
+          id: decisionId(`verdict:${application.id}:${verdict.stage.key}`),
+          stage: verdict.stage.name,
+          next: verdict.next.name,
+          nextLeader: verdict.next.owner === 'leader' ? leader : null,
+          suggestion: verdict.suggestion,
+          reason: verdict.reason,
+          at: verdict.at,
+        }
+      : null
     return {
       id: application.id,
-      opening: { id: opening.id, title: opening.title },
+      opening: {
+        id: opening.id,
+        title: opening.title,
+        leader: { id: opening.hiringManagerId, name: leader },
+      },
       candidate: { name: candidate.name, headline: null, city: candidate.city },
       form: {
         linkedinUrl: content?.linkedinUrl ?? null,
@@ -1144,6 +1245,8 @@ export class RecruitingViews {
       allowedActions: allowed,
       closure,
       teamQuestions: isPeopleTeam(viewer) ? teamQuestionsOf(events) : [],
+      timeline,
+      stageDecision,
     }
   }
 
@@ -1283,7 +1386,9 @@ export class RecruitingViews {
           )
         ).find(({ application, stage }) => decisionId(`verdict:${application.id}:${stage.key}`) === id)
         if (verdict) {
-          if (optionId === 'advance') {
+          if (optionId === 'advance' && verdict.stage.owner === 'leader' && verdict.next.key === 'offer') {
+            await this.services.funnel.approveForOffer(viewer, verdict.application.id)
+          } else if (optionId === 'advance') {
             await this.services.funnel.move(viewer, verdict.application.id, verdict.next.key)
           } else if (optionId === 'reject') {
             await this.services.funnel.reject(viewer, verdict.application.id, {})

@@ -77,6 +77,7 @@ import {
 } from './slack/connections/index.js'
 import { DirectConduct } from './slack/direct-conduct/index.js'
 import { createSlackModule, loadSlackConfig, slackSocketConfig } from './slack/index.js'
+import { createOpeningLeaderNotice } from './slack/opening-leader.js'
 import { SlackThreads } from './slack/threads.js'
 import { createTimeOffDecisionNotice, createTimeOffNotice, type RoleHolders } from './slack/time-off.js'
 import { createSlackDirect } from './slack/web-api.js'
@@ -291,6 +292,10 @@ if (slackConfig) {
   })
   time.onTimeOffDecided(async (decision) => {
     await notifyTimeOffDecision(decision)
+  })
+  const notifyOpeningLeader = createOpeningLeaderNotice(timeOffNotices)
+  recruiting.onLeaderNews(async (news) => {
+    await notifyOpeningLeader(news)
   })
 }
 const sessions = new SessionStore(pool)

@@ -25,7 +25,9 @@ import { InclusionService } from './inclusion.js'
 import { createInternalRoutes } from './internal/api.js'
 import { InternalMatchService } from './internal/service.js'
 import { InternalMatchStore } from './internal/store.js'
+import { type LeaderNews, type LeaderNewsListener, moveNews, readingNews } from './leader-news.js'
 import { type MailboxConfig, Mailboxes, unavailableMailboxRoutes } from './mailboxes.js'
+import { createLeaderOpeningRoutes, LeaderOpenings } from './mine.js'
 import { OpeningsService } from './openings.js'
 import { createRecruitingOpeningsSource } from './openings-source.js'
 import { type Calendar, type CandidateMessenger, type TrialProvider, TrialUnavailableError } from './ports.js'
@@ -121,9 +123,19 @@ export function createRecruitingModule(deps: RecruitingModuleDeps) {
     policies: deps.policies ?? null,
   })
   const hiredListeners: ((applicationId: string, hiredBy: string) => Promise<void>)[] = []
+  const leaderListeners: LeaderNewsListener[] = []
+  const tellLeader = async (news: LeaderNews | null) => {
+    if (!news) return
+    for (const listener of leaderListeners) {
+      await listener(news).catch(logFailure('leader news', news.applicationId))
+    }
+  }
   const funnel = new FunnelService(context, {
     onRestored: (loaded) => conversation.start(loaded),
-    onMoved: (loaded) => conversation.entered(loaded),
+    onMoved: async (loaded, movedBy) => {
+      await conversation.entered(loaded)
+      await tellLeader(await moveNews(store, loaded.application.id, movedBy))
+    },
     onHired: async (applicationId, hiredBy) => {
       for (const listener of hiredListeners) {
         await listener(applicationId, hiredBy).catch(logFailure('hired listener', applicationId))
@@ -200,6 +212,8 @@ export function createRecruitingModule(deps: RecruitingModuleDeps) {
         objects: deps.recorder.objects,
         transcriber: deps.recorder.transcriber,
         fetch: deps.fetch,
+        onRead: async (recording, reading) =>
+          tellLeader(await readingNews(store, recording.applicationId, recording.stage, reading)),
       })
     : null
   const views = new RecruitingViews(services, store, deps.core, prospects, sourcing, {
@@ -224,6 +238,9 @@ export function createRecruitingModule(deps: RecruitingModuleDeps) {
     onHired(listener: (applicationId: string, hiredBy: string) => Promise<void>) {
       hiredListeners.push(listener)
     },
+    onLeaderNews(listener: LeaderNewsListener) {
+      leaderListeners.push(listener)
+    },
     openingsSource: createRecruitingOpeningsSource(store, deps.core),
     slackHandler: (baseUrl: string) => createOpeningSlackHandler({ services, views, baseUrl }),
     approvalSlack: (slack: Omit<OpeningApprovalDeps, 'services' | 'core'>) =>
@@ -243,6 +260,7 @@ export function createRecruitingModule(deps: RecruitingModuleDeps) {
       .route('/', createInternalRoutes(internal))
       .route('/mailbox', mailboxes?.routes() ?? unavailableMailboxRoutes())
       .route('/interviews', createInterviewRecordingRoutes(interviewRecorder))
+      .route('/mine', createLeaderOpeningRoutes(new LeaderOpenings(context, store, deps.core, views)))
       .route('/sales-call', createTrialPeopleRoutes(calls, trialStore))
       .route('/writing-assessments', createWritingAssessmentRoutes(writing))
       .route('/coding', createCodingPeopleRoutes(coding, codingStore)),
