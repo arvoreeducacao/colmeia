@@ -1,4 +1,4 @@
-import { Ear, FlowArrow } from '@phosphor-icons/react'
+import { Ear, FlowArrow, Sparkle } from '@phosphor-icons/react'
 import { NavLink } from 'react-router'
 import { messages } from './messages.js'
 
@@ -14,6 +14,10 @@ export function SettingsTabs() {
       <NavLink to="/settings/listening" className={tabClass}>
         <Ear aria-hidden="true" />
         {messages.tabs.listening}
+      </NavLink>
+      <NavLink to="/settings/agents" className={tabClass}>
+        <Sparkle aria-hidden="true" />
+        {messages.tabs.agents}
       </NavLink>
     </nav>
   )

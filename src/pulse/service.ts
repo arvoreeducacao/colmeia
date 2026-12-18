@@ -514,6 +514,56 @@ export class PulseService {
     }
   }
 
+  async openCheckin(createdBy: string, name: string, questions: Question[], closesOn: string) {
+    const people = await this.audience(null)
+    if (people.length < MIN_GROUP_SIZE) return null
+    const id = randomUUID()
+    await this.deps.store.createSurvey(id, createdBy, {
+      kind: 'pulse',
+      name,
+      questions,
+      teamIds: null,
+      opensOn: this.today(),
+      closesOn,
+    })
+    const invites = people.map((person) => ({ id: randomUUID(), personId: person.id, teamId: person.teamId }))
+    return (await this.deps.store.open(id, invites)) ? id : null
+  }
+
+  async groupMeans(surveyId: string, purpose: string) {
+    const survey = await this.requireSurvey(surveyId)
+    const [answers, teams] = await Promise.all([
+      this.openAnswers(agentReader(purpose), survey.id),
+      this.deps.core.listTeams(),
+    ])
+    const teamById = new Map(teams.map((team) => [team.id, team]))
+    const perTeam = new Map<string | null, number>()
+    for (const answer of answers) perTeam.set(answer.teamId, (perTeam.get(answer.teamId) ?? 0) + 1)
+    const shown = shownGroups(teams, perTeam)
+    return [COMPANY_GROUP, ...teams.map((team) => team.id)]
+      .filter((key) => shown.has(key))
+      .map((key) => {
+        const members = answers.filter((answer) => ancestry(teamById, answer.teamId).includes(key))
+        const means: Record<string, number> = {}
+        for (const question of survey.questions) {
+          if (question.kind === 'open') continue
+          const values = members.flatMap((answer) => {
+            const value = answer.draft.values[question.key]
+            return value === undefined ? [] : [value]
+          })
+          if (values.length >= MIN_GROUP_SIZE)
+            means[question.key] = values.reduce((sum, value) => sum + value, 0) / values.length
+        }
+        return {
+          key,
+          teamName: key === COMPANY_GROUP ? null : (teamById.get(key)?.name ?? null),
+          answered: members.length,
+          means,
+        }
+      })
+      .filter((group) => group.answered >= MIN_GROUP_SIZE)
+  }
+
   private async identified(
     answers: readonly { identifiedPersonId: string | null; teamId: string | null; draft: Draft }[],
     teams: ReadonlyMap<string, Team>,

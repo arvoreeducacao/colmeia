@@ -23,8 +23,9 @@ export type DevelopmentModuleDeps = {
 }
 
 export function createDevelopmentModule(deps: DevelopmentModuleDeps) {
+  const store = new DevelopmentStore(deps.pool)
   const service = new DevelopmentService({
-    store: new DevelopmentStore(deps.pool),
+    store,
     core: deps.core,
     vault: deps.vault,
     gateway: deps.gateway,
@@ -38,6 +39,8 @@ export function createDevelopmentModule(deps: DevelopmentModuleDeps) {
   })
   return {
     service,
+    activePlanOf: async (personId: string) =>
+      (await store.ofPerson(personId)).find((plan) => plan.status === 'active') ?? null,
     routes: createDevelopmentApi(service),
     listen: (events: CoreStore['events']) => service.listen(events),
     start: () => service.startTicker(),

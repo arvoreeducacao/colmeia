@@ -53,6 +53,7 @@ export const messages = {
       team_climate: 'Clima do meu time',
       my_listening: 'Canal de escuta',
       my_conversations: 'Minhas conversas',
+      my_feedback: 'Feedback',
       my_time_off: 'Férias e folgas',
       my_tracks: 'Trilhas',
       my_reviews: 'Minhas avaliações',

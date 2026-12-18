@@ -13,9 +13,11 @@ import type { Config } from '../config.js'
 import type { ConversationsModule } from '../conversations/index.js'
 import type { CoreStore } from '../core/store.js'
 import type { DevelopmentModule } from '../development/index.js'
-import type { GoalsModule } from '../goals/index.js'
+import type { FeedbackModule } from '../feedback/index.js'
 import type { FlowsModule } from '../flows/index.js'
+import type { GoalsModule } from '../goals/index.js'
 import type { InsightsModule } from '../insights/index.js'
+import type { LaunchesModule } from '../launches/index.js'
 import type { LearningModule } from '../learning/index.js'
 import type { ListeningModule } from '../listening/index.js'
 import { createMcpRoutes, type OAuthStore } from '../mcp/index.js'
@@ -60,6 +62,8 @@ export type AppDeps = {
   listening?: ListeningModule
   insights?: InsightsModule
   policies?: PoliciesModule
+  launches?: LaunchesModule
+  feedback?: FeedbackModule
   agentWork?: Hono<AuthEnv>
   fetch?: typeof fetch
   now?: () => number
@@ -87,6 +91,8 @@ function apiRoutes({
   listening,
   insights,
   policies,
+  launches,
+  feedback,
   agentWork,
 }: AppDeps): Hono<AuthEnv> {
   const api = new Hono<AuthEnv>()
@@ -119,6 +125,8 @@ function apiRoutes({
   if (listening) api.route('/listening', listening.routes)
   if (insights) api.route('/insights', insights.routes)
   if (policies) api.route('/policies', policies.routes)
+  if (launches) api.route('/launches', launches.routes)
+  if (feedback) api.route('/feedback', feedback.routes)
   if (agentWork) api.route('/agents/work', agentWork)
   return api
 }
