@@ -4,6 +4,7 @@ import { Link } from 'react-router'
 import { requestStatuses } from '../../../../src/flows/model.js'
 import { useResource } from '../../api/use-resource.js'
 import { formatCalendarDate, plural } from '../../i18n/format.js'
+import { useSession } from '../../session/session-context.js'
 import { PageHeader } from '../../shell/page-header.js'
 import { byNumber, byText, DataTable, dataColumns } from '../../ui/data-table.js'
 import { EmptyState } from '../../ui/empty-state.js'
@@ -12,6 +13,7 @@ import { matches } from '../../ui/listbox.js'
 import { ResourceView } from '../../ui/resource-view.js'
 import { SearchField } from '../../ui/search-field.js'
 import { StatusDot } from '../../ui/status-dot.js'
+import { canRunAdmissions } from './access.js'
 import { type AdmissionRequest, loadAdmissions } from './api.js'
 import { messages } from './messages.js'
 import { nameInTitle } from './view.js'
@@ -38,15 +40,20 @@ export function sortAdmissions(requests: readonly AdmissionRequest[]): Admission
   })
 }
 
-export type AdmissionState = 'all' | 'open' | 'closed'
+export type AdmissionState = 'payroll' | 'all' | 'open' | 'closed'
 
 export type AdmissionFilter = { query: string; state: AdmissionState }
 
 export const noAdmissionFilter: AdmissionFilter = { query: '', state: 'all' }
 
+export const payrollFilter: AdmissionFilter = { query: '', state: 'payroll' }
+
 const states = ['all', 'open', 'closed'] as const
 
+const payrollStates = ['payroll', ...states] as const
+
 function inState(request: AdmissionRequest, state: AdmissionState): boolean {
+  if (state === 'payroll') return isOpen(request) && request.waitingOn.includes('payroll')
   return state === 'all' || (state === 'open') === isOpen(request)
 }
 
@@ -97,18 +104,21 @@ const admissionColumns = column.columns([
 
 export function AdmissionsTable({
   requests,
-  initialFilter = noAdmissionFilter,
+  payroll = false,
+  initialFilter,
 }: {
   requests: readonly AdmissionRequest[]
+  payroll?: boolean
   initialFilter?: AdmissionFilter
 }) {
-  const [filter, setFilter] = useState(initialFilter)
+  const base = payroll ? payrollFilter : noAdmissionFilter
+  const [filter, setFilter] = useState(initialFilter ?? base)
   const shown = useMemo(() => filterAdmissions(requests, filter), [requests, filter])
   if (requests.length === 0) {
     return <EmptyState icon={DoorOpen} title={text.empty.title} text={text.empty.text} />
   }
   const f = text.filters
-  const filtering = filter.query.trim() !== '' || filter.state !== 'all'
+  const filtering = filter.query.trim() !== '' || filter.state !== base.state
   return (
     <section className="ad-list" aria-label={text.caption}>
       <fieldset className="e-toolbar ad-list-toolbar">
@@ -122,14 +132,14 @@ export function AdmissionsTable({
           label={f.state}
           value={filter.state}
           onChange={(state) => setFilter({ ...filter, state })}
-          tabs={states.map((id) => ({
+          tabs={(payroll ? payrollStates : states).map((id) => ({
             id,
             label: f.states[id],
             count: requests.filter((request) => inState(request, id)).length,
           }))}
         />
         {filtering ? (
-          <button type="button" className="e-toolbar-clear" onClick={() => setFilter(noAdmissionFilter)}>
+          <button type="button" className="e-toolbar-clear" onClick={() => setFilter(base)}>
             <X aria-hidden="true" />
             {f.clear}
           </button>
@@ -139,7 +149,9 @@ export function AdmissionsTable({
         </span>
       </fieldset>
       {shown.length === 0 ? (
-        <p className="e-muted ad-list-none">{f.none}</p>
+        <p className="e-muted ad-list-none">
+          {filter.state === 'payroll' && filter.query.trim() === '' ? f.nonePayroll : f.none}
+        </p>
       ) : (
         <DataTable
           className="ad-list-tbl"
@@ -154,6 +166,8 @@ export function AdmissionsTable({
 }
 
 export function AdmissionsPage() {
+  const session = useSession()
+  const payroll = session.roles.includes('payroll') && !canRunAdmissions(session)
   const resource = useResource(loadAdmissions)
   const meta =
     resource.status === 'ready' ? plural(resource.data.requests.filter(isOpen).length, text.open) : undefined
@@ -162,7 +176,7 @@ export function AdmissionsPage() {
       <PageHeader title={text.title} meta={meta} />
       <div className="e-body">
         <ResourceView resource={resource} loading={text.loading} shape="table" error={text.failure}>
-          {(data) => <AdmissionsTable requests={data.requests} />}
+          {(data) => <AdmissionsTable requests={data.requests} payroll={payroll} />}
         </ResourceView>
       </div>
     </>

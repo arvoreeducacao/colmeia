@@ -208,6 +208,15 @@ export type FlowStep = {
 
 export const finishedStep = (status: StepStatus) => status === 'done' || status === 'skipped'
 
+export function waitingOn(steps: readonly Pick<FlowStep, 'owner' | 'approval' | 'status'>[]): FlowOwner[] {
+  const owners = steps.flatMap((step) => {
+    if (step.status === 'waiting' && step.owner !== 'agent') return [step.owner]
+    if (step.status === 'awaiting_approval' && step.approval) return [step.approval]
+    return []
+  })
+  return [...new Set(owners)]
+}
+
 export const openRequest = (status: RequestStatus) =>
   status !== 'done' && status !== 'cancelled' && status !== 'failed'
 

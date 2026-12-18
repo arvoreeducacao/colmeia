@@ -19,6 +19,7 @@ export const admissionRequestSchema = z.object({
   error: z.string().nullable(),
   createdAt: z.string(),
   closedAt: z.string().nullable(),
+  waitingOn: z.array(flowOwner).default([]),
 })
 export type AdmissionRequest = z.infer<typeof admissionRequestSchema>
 

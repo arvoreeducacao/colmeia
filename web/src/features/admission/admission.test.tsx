@@ -7,7 +7,7 @@ import { renderSignedIn } from '../../app/test-render.js'
 import { fixtureSession } from '../../session/fixture-session.js'
 import type { Session } from '../../session/session.js'
 import { type AdmissionData, AdmissionView } from './admission-page.js'
-import { AdmissionsTable, filterAdmissions, sortAdmissions } from './admissions-page.js'
+import { AdmissionsTable, filterAdmissions, payrollFilter, sortAdmissions } from './admissions-page.js'
 import {
   answerCheckin,
   approveJourneyStep,
@@ -109,6 +109,44 @@ describe('admission screen', () => {
     )
     expect(none).toContain('Nenhuma admissão com esses filtros.')
     expect(none).toContain('Buscar pessoa')
+  })
+
+  it('opens on what waits for the DP when the DP reads the list, and keeps the rest one tab away', () => {
+    const { requests } = admissionListExample()
+    const closed = {
+      ...requests[0],
+      id: 'closed',
+      status: 'done',
+      closedAt: '2026-01-01T00:00:00Z',
+      waitingOn: ['payroll'],
+    } as const
+    const all = [closed, ...requests]
+    expect(filterAdmissions(all, payrollFilter).map((request) => request.id)).toEqual([
+      exampleRequestIds.arriving,
+    ])
+    const html = renderToStaticMarkup(
+      <MemoryRouter>
+        <AdmissionsTable requests={all} payroll />
+      </MemoryRouter>,
+    )
+    expect(html).toContain('Do DP')
+    expect(html).toContain('Aurora Lins')
+    expect(html).not.toContain('Benício Prado')
+    expect(html).not.toContain('Limpar filtros')
+    expect(html).toContain('1 admissão')
+    const people = renderToStaticMarkup(
+      <MemoryRouter>
+        <AdmissionsTable requests={all} />
+      </MemoryRouter>,
+    )
+    expect(people).not.toContain('Do DP')
+    expect(people).toContain('Benício Prado')
+    const nothing = renderToStaticMarkup(
+      <MemoryRouter>
+        <AdmissionsTable requests={requests.map((request) => ({ ...request, waitingOn: [] }))} payroll />
+      </MemoryRouter>,
+    )
+    expect(nothing).toContain('Nenhuma admissão esperando o DP agora. As outras estão em Todas.')
   })
 
   it('tells when the person arrives and how many steps are ready', () => {

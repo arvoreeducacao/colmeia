@@ -10,6 +10,7 @@ import {
   isImported,
   OUTSIDE_IMPORT,
   stepDates,
+  waitingOn,
 } from './model.js'
 import { planPrompt } from './planner.js'
 
@@ -32,6 +33,22 @@ const step = (position: number, status: FlowStep['status'], extra: Partial<FlowS
   const definition = stepDefinition(`s${position}`, extra)
   return { position, status, approval: definition.approval, runsOn: null, definition }
 }
+
+describe('who a request waits on', () => {
+  it('lists the people waiting to act or approve, once each, and never the agent', () => {
+    expect(
+      waitingOn([
+        { owner: 'payroll', approval: null, status: 'waiting' },
+        { owner: 'agent', approval: 'payroll', status: 'awaiting_approval' },
+        { owner: 'agent', approval: 'people_team', status: 'awaiting_approval' },
+        { owner: 'agent', approval: null, status: 'waiting' },
+        { owner: 'leader', approval: null, status: 'pending' },
+        { owner: 'person', approval: null, status: 'done' },
+      ]),
+    ).toEqual(['payroll', 'people_team'])
+    expect(waitingOn([])).toEqual([])
+  })
+})
 
 describe('flow template definition', () => {
   it('accepts the blank template and refuses an agent step without an action or a repeated key', () => {

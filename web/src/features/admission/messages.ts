@@ -19,10 +19,11 @@ export const messages = {
       label: 'Filtrar admissões',
       search: 'Buscar pessoa',
       state: 'Mostrar admissões',
-      states: { all: 'Todas', open: 'Abertas', closed: 'Fechadas' },
+      states: { payroll: 'Do DP', all: 'Todas', open: 'Abertas', closed: 'Fechadas' },
       clear: 'Limpar filtros',
       count: { zero: 'Nenhuma admissão', one: '1 admissão', other: '{count} admissões' },
       none: 'Nenhuma admissão com esses filtros.',
+      nonePayroll: 'Nenhuma admissão esperando o DP agora. As outras estão em Todas.',
     },
   },
   requestStatus: {
