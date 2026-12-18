@@ -301,7 +301,10 @@ const handoff = {
 }
 if (admission) flows.engine.addActions('admission', createHandoffActions(handoff, 'admission'))
 if (admission && handoff.direct) admission.journey.connectSlack(handoff.direct)
-flows.engine.addActions('offboarding', createHandoffActions(handoff, 'offboarding'))
+flows.engine.addActions(
+  'offboarding',
+  offboarding.service.withRevocationApproval(createHandoffActions(handoff, 'offboarding')),
+)
 if (!handoff.itBoard)
   console.warn('IT_REQUEST_BOARD is not set: requests to IT stay as drafts for Gente to send')
 const promotion = createPromotionModule({

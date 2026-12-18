@@ -9,6 +9,7 @@ import type { Person, Viewer } from '../core/types.js'
 import {
   type ActionContext,
   type ActionResult,
+  type FlowAction,
   type FlowEngine,
   FlowError,
   type KindAgent,
@@ -49,8 +50,19 @@ import {
 } from './prompts.js'
 import { offboardingStarters } from './starters.js'
 
+export type AccessTaskState = {
+  systemId: string
+  action: 'grant' | 'revoke'
+  state: 'open' | 'running' | 'done' | 'error'
+  error: string | null
+}
+
 export type AccessState = {
-  personAccess(personId: string): Promise<{ pending: { name: string }[]; granted: { name: string }[] }>
+  personAccess(
+    personId: string,
+  ): Promise<{ pending: { name: string }[]; granted: { systemId: string; name: string }[] }>
+  openTasksFor(personId: string): Promise<AccessTaskState[]>
+  approveRevocations(personId: string, approvedBy: string): Promise<{ done: number; failed: number }>
 }
 
 export type RoleHolders = { holders(role: 'payroll' | 'people_team'): Promise<string[]> }
@@ -134,6 +146,22 @@ export class OffboardingService {
   constructor(private readonly deps: OffboardingDeps) {
     this.timeZone = deps.timeZone ?? 'America/Sao_Paulo'
     this.maxWorkedNotice = deps.maxWorkedNoticeDays ?? MAX_WORKED_NOTICE_DAYS
+  }
+
+  withRevocationApproval(actions: readonly FlowAction[]): FlowAction[] {
+    const access = this.deps.access
+    if (!access) return [...actions]
+    return actions.map((action) =>
+      action.key !== 'request_revoke'
+        ? action
+        : {
+            ...action,
+            async approved(ctx) {
+              if (ctx.request.personId) await access.approveRevocations(ctx.request.personId, ctx.approverId)
+              return action.approved?.(ctx)
+            },
+          },
+    )
   }
 
   agent(): KindAgent {
@@ -486,17 +514,26 @@ export class OffboardingService {
       }
     }
     const state = await access.personAccess(person.id)
+    const revokes = (await access.openTasksFor(person.id)).filter((task) => task.action === 'revoke')
     const pending = state.granted.map((item) => item.name)
-    if (pending.length === 0) {
+    if (pending.length === 0 && revokes.length === 0) {
       return {
         status: 'done',
         note: 'Vínculo encerrado e todos os acessos revogados.',
         output: endOutputSchema.parse({ offboardedOn, pending: [] }),
       }
     }
+    const lines = state.granted.map((item) => {
+      const task = revokes.find((entry) => entry.systemId === item.systemId)
+      if (task?.state === 'error') return `${item.name} (${task.error ?? 'falhou'})`
+      if (task?.state === 'running') return `${item.name} (revogando agora)`
+      return item.name
+    })
     return {
       status: 'waiting',
-      note: `Vínculo encerrado. Falta revogar: ${pending.join(', ')}.`,
+      note: lines.length
+        ? `Vínculo encerrado. Falta revogar: ${lines.join(', ')}.`
+        : 'Vínculo encerrado. Falta fechar a revogação em Acessos.',
       output: endOutputSchema.parse({ offboardedOn, pending }),
       wakeAt: new Date(ctx.now.getTime() + HOUR),
     }
