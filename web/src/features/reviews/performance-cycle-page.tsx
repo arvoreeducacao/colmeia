@@ -1,5 +1,5 @@
 import { CaretRight, Check, X } from '@phosphor-icons/react'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router'
 import { useResource } from '../../api/use-resource.js'
 import { useViewScope } from '../../app/team-scope.js'
@@ -7,6 +7,7 @@ import { formatCalendarDate, interpolate, plural } from '../../i18n/format.js'
 import { useSession } from '../../session/session-context.js'
 import { pageTitle } from '../../shell/page-header.js'
 import { AiMark } from '../../ui/ai.js'
+import { useArrival } from '../../ui/ai-building.js'
 import { Avatar } from '../../ui/avatar.js'
 import { Button, ButtonLink } from '../../ui/button.js'
 import { matches } from '../../ui/listbox.js'
@@ -15,6 +16,7 @@ import { SearchField } from '../../ui/search-field.js'
 import { Select } from '../../ui/select.js'
 import { type Status, StatusDot } from '../../ui/status-dot.js'
 import { localToday } from '../people/format.js'
+import { useReloadable } from '../time/use-reloadable.js'
 import { CalibrationPanel, LateLine } from './performance-agent.js'
 import {
   type CycleDetail,
@@ -228,7 +230,7 @@ function ReviewList({
           disabled={row.status === 'excluded'}
           onClick={() => onSelect(row.id)}
         >
-          <Avatar name={row.person?.name ?? '?'} size="sm" />
+          <Avatar name={row.person?.name ?? '?'} personId={row.person?.id} size="sm" />
           <span className="pf-row-text">
             <b>{row.person?.name ?? '?'}</b>
             <small>{label}</small>
@@ -264,6 +266,28 @@ function ReviewList({
   )
 }
 
+export function ReviewSlot({
+  review,
+  id,
+  today,
+  onChanged,
+}: {
+  review: Review
+  id: string
+  today: string
+  onChanged: (review: Review) => void
+}) {
+  const panel = (
+    <ReviewPanel key={`${review.id}-${review.status}`} review={review} today={today} onChanged={onChanged} />
+  )
+  if (review.id === id) return panel
+  return (
+    <div className="pf-switching" inert aria-busy="true">
+      {panel}
+    </div>
+  )
+}
+
 function SelectedReview({
   id,
   today,
@@ -274,9 +298,20 @@ function SelectedReview({
   onChanged: (review: Review) => void
 }) {
   const session = useSession()
-  const load = useCallback((signal: AbortSignal) => loadReview(id, session)(signal), [id, session])
-  const resource = useResource(load)
+  const [drafting, setDrafting] = useState(false)
+  const { resource, reload } = useReloadable(() => loadReview(id, session), drafting ? 10_000 : undefined)
+  const shownId = useRef(id)
+  useEffect(() => {
+    if (shownId.current === id) return
+    shownId.current = id
+    reload()
+  }, [id, reload])
   const [local, setLocal] = useState<Review | null>(null)
+  const loadedStatus = resource.status === 'ready' ? resource.data.status : null
+  useEffect(() => {
+    setDrafting(loadedStatus === 'drafting')
+  }, [loadedStatus])
+  const arrived = useArrival(drafting)
   const shown =
     local && local.id === id && resource.status === 'ready'
       ? { status: 'ready' as const, data: local }
@@ -289,15 +324,17 @@ function SelectedReview({
       error={performanceMessages.failure}
     >
       {(review) => (
-        <ReviewPanel
-          key={`${review.id}-${review.status}`}
-          review={review}
-          today={today}
-          onChanged={(next) => {
-            setLocal(next)
-            onChanged(next)
-          }}
-        />
+        <div className={arrived ? 'e-ai-arrive' : undefined}>
+          <ReviewSlot
+            review={review}
+            id={id}
+            today={today}
+            onChanged={(next) => {
+              setLocal(next)
+              onChanged(next)
+            }}
+          />
+        </div>
       )}
     </ResourceView>
   )
@@ -441,7 +478,7 @@ export function CycleView({
             />
             <div className="pf-main">
               {selected ? (
-                <SelectedReview key={selected} id={selected} today={today} onChanged={updateRow} />
+                <SelectedReview id={selected} today={today} onChanged={updateRow} />
               ) : (
                 <p className="pp-note">{text.pick}</p>
               )}

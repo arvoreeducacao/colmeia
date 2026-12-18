@@ -507,52 +507,6 @@
   margin: 0;
 }
 
-.pf-drafting {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 0;
-  font-size: 13px;
-  color: var(--anil);
-}
-
-.pf-swarm {
-  display: inline-block;
-  position: relative;
-  width: 14px;
-  height: 10px;
-  flex: none;
-}
-
-.pf-swarm i {
-  position: absolute;
-  border-radius: 50%;
-  background: var(--anil);
-}
-
-.pf-swarm i:nth-child(1) {
-  width: 3px;
-  height: 3px;
-  left: 0;
-  top: 6px;
-  opacity: 0.55;
-}
-
-.pf-swarm i:nth-child(2) {
-  width: 4px;
-  height: 4px;
-  left: 4px;
-  top: 3px;
-  opacity: 0.8;
-}
-
-.pf-swarm i:nth-child(3) {
-  width: 5px;
-  height: 5px;
-  left: 9px;
-  top: 0;
-}
-
 .pf-confirm {
   display: flex;
   flex-direction: column;
@@ -1068,7 +1022,8 @@
 }
 
 .pf-ai-field .pf-textarea.e-ai-wash {
-  border-color: var(--ai-line);
+  border-color: var(--line);
+  background: var(--card);
   transition:
     background 0.6s var(--ease),
     border-color 0.6s var(--ease);
@@ -1142,4 +1097,15 @@
 
 .pf-textarea::placeholder {
   color: var(--faint);
+}
+
+.pf-switching {
+  opacity: 0.55;
+  transition: opacity 0.12s ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pf-switching {
+    transition: none;
+  }
 }

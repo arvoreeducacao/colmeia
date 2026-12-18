@@ -2,13 +2,16 @@ import { LockKey, Plus, WarningCircle } from '@phosphor-icons/react'
 import { type FormEvent, useMemo, useState } from 'react'
 import { ApiError } from '../../api/fetch-json.js'
 import { useResource } from '../../api/use-resource.js'
-import { formatCalendarDate, interpolate } from '../../i18n/format.js'
+import { formatCalendarDate, interpolate, plural } from '../../i18n/format.js'
 import { PageHeader } from '../../shell/page-header.js'
 import { Avatar } from '../../ui/avatar.js'
-import { Button } from '../../ui/button.js'
+import { Button, ButtonLink } from '../../ui/button.js'
+import { Dialog } from '../../ui/dialog.js'
 import { EmptyState } from '../../ui/empty-state.js'
+import { HelpTip } from '../../ui/help-tip.js'
 import { ResourceView } from '../../ui/resource-view.js'
 import { Select } from '../../ui/select.js'
+import { StatusDot } from '../../ui/status-dot.js'
 import { loadPeople } from '../people/load.js'
 import { SettingsTabs } from '../settings/settings-tabs.js'
 import {
@@ -20,6 +23,7 @@ import {
   type Recipients,
   removeRecipient,
 } from './api.js'
+import { loadRecovery, type Recovery, setRecoveryHolder } from './e2e-api.js'
 import { listeningMessages } from './messages.js'
 import { relativeDay, timeZone } from './view.js'
 
@@ -117,6 +121,8 @@ function AddRecipient({
   )
 }
 
+type RecipientEntry = NonNullable<Recipients['recipients'][number]>
+
 function RecipientRow({
   person,
   since,
@@ -124,7 +130,7 @@ function RecipientRow({
   canManage,
   onSaved,
 }: {
-  person: PersonBrief
+  person: RecipientEntry
   since: string | null
   last: boolean
   canManage: boolean
@@ -136,8 +142,14 @@ function RecipientRow({
     <tr>
       <td>
         <span className="ls-person">
-          <Avatar name={person.name} size="sm" />
+          <Avatar name={person.name} personId={person.id} size="sm" />
           <b>{person.name}</b>
+        </span>
+      </td>
+      <td>
+        <span className="ls-key-state">
+          <StatusDot status={person.key ? 'ok' : 'warn'} />
+          {person.key ? text.key.created : text.key.missing}
         </span>
       </td>
       <td className="e-num">{since ? formatCalendarDate(dayOf(since), 'long') : text.noDate}</td>
@@ -172,6 +184,130 @@ function RecipientRow({
         </td>
       ) : null}
     </tr>
+  )
+}
+
+function ChangeHolder({
+  candidates,
+  onChanged,
+}: {
+  candidates: readonly Candidate[]
+  onChanged: (recovery: Recovery) => void
+}) {
+  const [open, setOpen] = useState(false)
+  const [personId, setPersonId] = useState<string | null>(null)
+  const [state, setState] = useState<'idle' | 'busy' | 'failed'>('idle')
+  const options = useMemo(() => candidatesFor(candidates, []), [candidates])
+  const close = () => {
+    setOpen(false)
+    setPersonId(null)
+    setState('idle')
+  }
+  const submit = async (event: FormEvent) => {
+    event.preventDefault()
+    if (!personId) return
+    setState('busy')
+    try {
+      onChanged(await setRecoveryHolder(personId))
+      close()
+    } catch {
+      setState('failed')
+    }
+  }
+  return (
+    <>
+      <Button size="sm" onClick={() => setOpen(true)}>
+        {text.recovery.change}
+      </Button>
+      <Dialog
+        open={open}
+        title={text.recovery.changeTitle}
+        description={text.recovery.changeText}
+        onClose={close}
+      >
+        <form className="ls-dialog-form" onSubmit={(event) => void submit(event)}>
+          <Select
+            label={text.recovery.personLabel}
+            placeholder={text.recovery.personPlaceholder}
+            options={options}
+            value={personId}
+            searchable
+            onChange={setPersonId}
+          />
+          {state === 'failed' ? (
+            <p className="ls-problem" role="alert">
+              <WarningCircle aria-hidden="true" />
+              {text.recovery.failed}
+            </p>
+          ) : null}
+          <div className="ls-dialog-actions">
+            <Button type="button" onClick={close} disabled={state === 'busy'}>
+              {text.recovery.cancel}
+            </Button>
+            <Button type="submit" variant="primary" disabled={!personId || state === 'busy'}>
+              {state === 'busy' ? text.recovery.busy : text.recovery.confirm}
+            </Button>
+          </div>
+        </form>
+      </Dialog>
+    </>
+  )
+}
+
+export function RecoveryBlock({
+  recovery,
+  candidates,
+  onChanged,
+}: {
+  recovery: Recovery
+  candidates: readonly Candidate[]
+  onChanged: (recovery: Recovery) => void
+}) {
+  return (
+    <section className="e-card ls-card ls-settings-card" aria-labelledby="ls-recovery-title">
+      <header>
+        <h2 id="ls-recovery-title" className="ls-card-title">
+          {text.recovery.title}
+        </h2>
+        <p className="ls-lead">{text.recovery.lead}</p>
+      </header>
+      <dl className="ls-recovery-facts">
+        <dt>{text.recovery.holder}</dt>
+        <dd>
+          {recovery.holder ? (
+            <span className="ls-person">
+              <Avatar name={recovery.holder.name} size="sm" />
+              <b>{recovery.holder.name}</b>
+            </span>
+          ) : (
+            text.recovery.noHolder
+          )}
+        </dd>
+        <dt>{text.recovery.code}</dt>
+        <dd>
+          {recovery.key
+            ? interpolate(text.recovery.codeCreated, {
+                date: formatCalendarDate(dayOf(recovery.key.createdAt), 'long'),
+              })
+            : text.recovery.codeMissing}
+        </dd>
+        <dt>{text.recovery.uses}</dt>
+        <dd>{plural(recovery.key?.uses ?? 0, text.recovery.usesCount)}</dd>
+      </dl>
+      <div className="ls-recovery-actions">
+        {recovery.canManage ? <ChangeHolder candidates={candidates} onChanged={onChanged} /> : null}
+        {recovery.isHolder ? (
+          <>
+            <ButtonLink size="sm" to="/listening/recovery/setup">
+              {text.recovery.openSetup}
+            </ButtonLink>
+            <ButtonLink size="sm" to="/listening/recovery">
+              {text.recovery.openRequests}
+            </ButtonLink>
+          </>
+        ) : null}
+      </div>
+    </section>
   )
 }
 
@@ -216,10 +352,14 @@ export function RecipientsBody({
   list,
   candidates,
   onSaved,
+  recovery = null,
+  onRecovery = () => undefined,
 }: {
   list: Recipients
   candidates: readonly Candidate[]
   onSaved: (list: Recipients) => void
+  recovery?: Recovery | null
+  onRecovery?: (recovery: Recovery) => void
 }) {
   const people = list.recipients.flatMap((person) => (person ? [person] : []))
   return (
@@ -250,6 +390,12 @@ export function RecipientsBody({
             <thead>
               <tr>
                 <th scope="col">{text.columns.person}</th>
+                <th scope="col">
+                  <span className="ls-th-help">
+                    {text.columns.key}
+                    <HelpTip label={text.columns.key} text={text.key.help} />
+                  </span>
+                </th>
                 <th scope="col">{text.columns.since}</th>
                 {list.canManage ? (
                   <th scope="col">
@@ -273,24 +419,26 @@ export function RecipientsBody({
           </table>
         )}
       </section>
+      {recovery ? <RecoveryBlock recovery={recovery} candidates={candidates} onChanged={onRecovery} /> : null}
       <History changes={list.changes} />
     </div>
   )
 }
 
 async function loadPage(signal: AbortSignal) {
-  const list = await loadRecipients(signal)
-  if (!list.canManage) return { list, candidates: [] }
+  const [list, recovery] = await Promise.all([loadRecipients(signal), loadRecovery().catch(() => null)])
+  if (!list.canManage) return { list, candidates: [], recovery }
   const people = await loadPeople(signal).catch(() => ({ rows: [] }))
   const candidates = people.rows
     .filter((row) => row.status !== 'offboarded' && row.status !== 'candidate_hired')
     .map((row) => ({ id: row.id, name: row.name, teamName: row.teamName }))
-  return { list, candidates }
+  return { list, candidates, recovery }
 }
 
 export function RecipientsPage() {
   const resource = useResource(loadPage)
   const [saved, setSaved] = useState<Recipients | null>(null)
+  const [savedRecovery, setSavedRecovery] = useState<Recovery | null>(null)
   const forbidden =
     resource.status === 'error' && resource.error instanceof ApiError && resource.error.status === 403
   return (
@@ -309,7 +457,13 @@ export function RecipientsPage() {
             error={text.failure}
           >
             {(data) => (
-              <RecipientsBody list={saved ?? data.list} candidates={data.candidates} onSaved={setSaved} />
+              <RecipientsBody
+                list={saved ?? data.list}
+                candidates={data.candidates}
+                onSaved={setSaved}
+                recovery={savedRecovery ?? data.recovery}
+                onRecovery={setSavedRecovery}
+              />
             )}
           </ResourceView>
         )}

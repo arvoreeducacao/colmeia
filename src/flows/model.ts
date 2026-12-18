@@ -257,6 +257,7 @@ export const parallelActions: ReadonlySet<string> = new Set([
   'draft_signature',
   'send_contract',
   'request_revoke',
+  'request_equipment_return',
   'request_benefits_end',
   'follow_medical_exam',
   'prepare_health_plan',

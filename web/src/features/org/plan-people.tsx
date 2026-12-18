@@ -127,7 +127,7 @@ export function PeoplePanel({
                     else if (seat) onLocate(seat)
                   }}
                 >
-                  <Avatar name={person.name} size="sm" />
+                  <Avatar name={person.name} personId={person.id} size="sm" />
                   <span className="pln-person">
                     <b>{person.name}</b>
                     <small>{[person.teamName, where].filter(Boolean).join(' · ')}</small>

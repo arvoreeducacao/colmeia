@@ -36,13 +36,26 @@ export function handoffDraft(step: Pick<StepView, 'status' | 'output'>): Handoff
   return parsed.data.draft
 }
 
+const missingSchema = z.object({ missing: z.enum(['leader', 'position']) })
+
+export type RecordGap = z.infer<typeof missingSchema>['missing']
+
+export function recordGap(
+  step: Pick<StepView, 'status'> & Partial<Pick<StepView, 'output'>>,
+): RecordGap | null {
+  if (step.status !== 'waiting') return null
+  const parsed = missingSchema.safeParse(step.output ?? {})
+  return parsed.success ? parsed.data.missing : null
+}
+
 export function toneOf(
   step: Pick<StepView, 'status' | 'owner'> & Partial<Pick<StepView, 'output'>>,
 ): StepTone {
   if (step.status === 'done') return 'done'
   if (step.status === 'skipped') return 'skipped'
   if (step.status === 'awaiting_approval' || step.status === 'failed') return 'attention'
-  if (step.status === 'waiting') return step.owner === 'agent' && !handoffDraft(step) ? 'agent' : 'attention'
+  if (step.status === 'waiting')
+    return step.owner === 'agent' && !handoffDraft(step) && !recordGap(step) ? 'agent' : 'attention'
   if (step.status === 'running') return 'agent'
   return 'next'
 }
@@ -60,8 +73,11 @@ export function progress(steps: readonly Pick<StepView, 'status'>[]): {
   }
 }
 
-export function stepNote(step: Pick<StepView, 'status' | 'note'>): string | null {
-  if (step.status === 'skipped' && step.note === OUTSIDE_IMPORT) return messages.step.outsidePlan
+export function stepNote(
+  step: Pick<StepView, 'status' | 'note'>,
+  outsidePlan: string = messages.step.outsidePlan,
+): string | null {
+  if (step.status === 'skipped' && step.note === OUTSIDE_IMPORT) return outsidePlan
   return step.note
 }
 

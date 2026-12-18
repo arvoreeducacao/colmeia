@@ -5,6 +5,7 @@ import { useResource } from '../../api/use-resource.js'
 import { interpolate, plural } from '../../i18n/format.js'
 import { PageHeader } from '../../shell/page-header.js'
 import { AiMark, AiTag } from '../../ui/ai.js'
+import { AiBuilding, type AiBuildingSection } from '../../ui/ai-building.js'
 import { useAutoGrow } from '../../ui/auto-grow.js'
 import { Button, ButtonLink } from '../../ui/button.js'
 import { EmptyState } from '../../ui/empty-state.js'
@@ -27,6 +28,16 @@ import { audienceLabel, noticeDoneLine, noticeWhy, stateLabel, suggestionTitle }
 
 export const LEAVE_MS = 300
 export const UNDO_MS = 5000
+
+const policySectionBlueprint: readonly AiBuildingSection[] = [
+  {
+    key: 'section',
+    blocks: [
+      { kind: 'heading', width: 38 },
+      { kind: 'text', lines: 4 },
+    ],
+  },
+]
 
 type Phase = 'shown' | 'working' | 'leaving' | 'undo' | 'gone'
 
@@ -201,10 +212,17 @@ function SuggestionRow({
           ))}
         </ul>
         <p className="po-rewritten">{t.note.rewritten}</p>
-        <p className="po-ai-line">
-          <AiMark state={working ? 'working' : 'idle'} />
-          {working ? t.note.drafting : suggestion.kind === 'repeated' ? t.note.clarifyWith : t.note.draftWith}
-        </p>
+        {working ? (
+          <AiBuilding
+            label={suggestion.kind === 'repeated' ? t.note.buildingClearer : t.note.building}
+            sections={policySectionBlueprint}
+          />
+        ) : (
+          <p className="po-ai-line">
+            <AiMark />
+            {suggestion.kind === 'repeated' ? t.note.clarifyWith : t.note.draftWith}
+          </p>
+        )}
         {error ? (
           <p className="e-field-error" role="alert">
             {t.note.failure}
@@ -412,7 +430,6 @@ export function BoardView({ board }: { board: Board }) {
       {board.policies.length === 0 ? (
         <EmptyState
           icon={Scroll}
-          look="card"
           title={t.board.empty.title}
           text={t.board.empty.text}
           action={

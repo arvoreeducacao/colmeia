@@ -162,7 +162,7 @@ function ReceivedCard({
   return (
     <li className="e-card fb-card">
       <header className="fb-card-head">
-        <Avatar name={item.giver.name} size="sm" />
+        <Avatar name={item.giver.name} personId={item.giver.id} size="sm" />
         <span className="fb-card-who">
           <b>{interpolate(t.received.from, { name: item.giver.name })}</b>
           {item.topic ? <span>{interpolate(t.received.about, { topic: item.topic })}</span> : null}
@@ -498,7 +498,7 @@ export function FeedbackBody({
           {t.received.heading}
         </h2>
         {data.received.length === 0 ? (
-          <EmptyState icon={ChatCircleText} title={t.received.heading} text={t.received.empty} look="card" />
+          <EmptyState icon={ChatCircleText} title={t.received.heading} text={t.received.empty} />
         ) : (
           <ul className="fb-list">
             {data.received.map((item) => (
@@ -517,7 +517,7 @@ export function FeedbackBody({
             {data.team.map((item) => (
               <li key={item.id} className="e-card fb-card">
                 <header className="fb-card-head">
-                  <Avatar name={item.receiver.name} size="sm" />
+                  <Avatar name={item.receiver.name} personId={item.receiver.id} size="sm" />
                   <span className="fb-card-who">
                     <b>
                       {interpolate(t.team.pair, { giver: item.giver.name, receiver: item.receiver.name })}

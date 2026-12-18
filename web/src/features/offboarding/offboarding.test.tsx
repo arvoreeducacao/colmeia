@@ -1,6 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { MemoryRouter } from 'react-router'
 import { describe, expect, it, vi } from 'vitest'
+import { OUTSIDE_IMPORT } from '../../../../src/flows/model.js'
 import type { RequestView, StepView } from '../admission/api.js'
 import type { OffboardingDetails } from './api.js'
 import { feature } from './feature.js'
@@ -200,6 +201,13 @@ describe('offboarding page', () => {
     const html = page(data(severanceStep('pending', 'Espera o último dia.'), null))
     expect(html).toContain('Espera o último dia.')
     expect(html).not.toContain('Escrita pela IA')
+  })
+
+  it('says a skipped step is outside the plan of this offboarding, not of an admission', () => {
+    const skipped = severanceStep('skipped', OUTSIDE_IMPORT)
+    const html = page(data({ ...skipped, definition: { ...skipped.definition, action: 'send_email' } }, null))
+    expect(html).toContain('Fora do plano deste desligamento.')
+    expect(html).not.toContain('admissão')
   })
 
   it('registers both routes and the nav slot', () => {

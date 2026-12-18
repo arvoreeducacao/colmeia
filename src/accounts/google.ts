@@ -4,7 +4,8 @@ import { type AccountReader, type ExternalAccount, readerError } from './types.j
 
 export const DIRECTORY_SCOPE = 'https://www.googleapis.com/auth/admin.directory.user.readonly'
 const USERS_URL = 'https://admin.googleapis.com/admin/directory/v1/users'
-const FIELDS = 'nextPageToken,users(id,primaryEmail,aliases,name/fullName,suspended,archived)'
+const FIELDS =
+  'nextPageToken,users(id,primaryEmail,aliases,name/fullName,suspended,archived,thumbnailPhotoUrl)'
 
 const pageSchema = z.object({
   nextPageToken: z.string().optional(),
@@ -17,6 +18,7 @@ const pageSchema = z.object({
         name: z.object({ fullName: z.string().optional() }).optional(),
         suspended: z.boolean().optional(),
         archived: z.boolean().optional(),
+        thumbnailPhotoUrl: z.string().optional(),
       }),
     )
     .optional(),
@@ -52,6 +54,7 @@ export function createGoogleReader(
             name: user.name?.fullName ?? null,
             login: null,
             active: !user.suspended && !user.archived,
+            photoUrl: user.thumbnailPhotoUrl ?? null,
           })
         }
         pageToken = page.nextPageToken

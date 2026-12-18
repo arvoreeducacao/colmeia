@@ -93,7 +93,7 @@ function Row({
     <tr>
       <td data-label={columns.person}>
         <span className="lr-proof-who">
-          <Avatar name={person.name} size="sm" />
+          <Avatar name={person.name} personId={person.personId} size="sm" />
           <span className="lr-proof-name">
             <b>{person.name}</b>
             <span className="e-muted">{person.email}</span>

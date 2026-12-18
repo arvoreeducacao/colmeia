@@ -157,7 +157,7 @@ export function MinePoliciesView({
   useEffect(() => {
     if (focus && section) showSection(anchorOf(focus, section))
   }, [focus, section])
-  if (policies.length === 0) return <EmptyState icon={Scroll} look="card" title={t.mine.noPolicies} />
+  if (policies.length === 0) return <EmptyState icon={Scroll} title={t.mine.noPolicies} />
   return (
     <>
       <AskBox

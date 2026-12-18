@@ -46,6 +46,7 @@ import {
   meetingsOutputSchema,
   parseOutput,
   type RecordOutput,
+  recordGapSchema,
   recordOutputSchema,
   recordPatchSchema,
   satisfied,
@@ -795,6 +796,32 @@ export class AdmissionService {
     return this.record(viewer, requestId)
   }
 
+  async fillGap(viewer: Viewer, requestId: string, body: unknown) {
+    const { request, steps } = await this.managedRequest(viewer, requestId)
+    const parsed = recordGapSchema.safeParse(body)
+    if (!parsed.success) throw new AdmissionError('invalid_input', 'send one leader or one position')
+    const person = await this.requirePerson(request)
+    const { core } = this.deps
+    const gap = parsed.data
+    if ('leaderId' in gap) {
+      const leader = await core.getPerson(gap.leaderId)
+      if (!leader || leader.id === person.id || (await core.isLeaderOf(person.id, leader.id)))
+        throw new AdmissionError('invalid_input', 'unknown leader')
+      await core.upsertPerson({ ...person, leaderId: leader.id })
+    } else {
+      if (!(await core.listPositions()).some((position) => position.id === gap.positionId))
+        throw new AdmissionError('invalid_input', 'unknown position')
+      await core.upsertPerson({ ...person, positionId: gap.positionId })
+    }
+    const waiting = steps.filter(
+      (step) =>
+        step.status === 'waiting' &&
+        ['brief_leader', 'prepare_access', 'draft_signature'].includes(step.definition.action ?? ''),
+    )
+    for (const step of waiting) await this.deps.engine.wake(request.id, step.key)
+    return { ok: true }
+  }
+
   async documents(viewer: Viewer, requestId: string): Promise<DocumentRow[]> {
     const { steps } = await this.managedRequest(viewer, requestId)
     const step = byAction(steps, 'request_documents')
@@ -829,6 +856,8 @@ export class AdmissionService {
     const step = byAction(steps, 'request_documents')
     if (!step) throw new AdmissionError('not_found', 'the admission does not collect documents')
     if (request.status !== 'running') throw new AdmissionError('invalid_state', 'the admission is closed')
+    if (step.status !== 'waiting' || !request.personId)
+      throw new AdmissionError('invalid_state', 'the admission is not asking for documents')
     let version = 1
     await this.deps.engine.patchStep(request.id, step.key, (current) => {
       const output = this.documentsOf(current)
@@ -1048,7 +1077,8 @@ export class AdmissionService {
     if (!ctx.request.personId) {
       return {
         status: 'waiting',
-        note: 'A pessoa ainda não tem cadastro: monte a assinatura e conclua esta etapa.',
+        note: 'Espera o cadastro da pessoa. A assinatura sai sozinha quando Gente aprovar o cadastro.',
+        wakeAt: new Date(ctx.now.getTime() + HOUR),
       }
     }
     const person = await this.requirePerson(ctx.request)
@@ -1075,7 +1105,9 @@ export class AdmissionService {
     if (!person.positionId) {
       return {
         status: 'waiting',
-        note: 'O cadastro está sem cargo, então nenhum acesso abriu sozinho. Abra os acessos em Acessos e conclua esta etapa.',
+        note: 'Falta o cargo no cadastro. Escolha aqui, e os acessos do pacote do cargo abrem sozinhos.',
+        output: { missing: 'position' },
+        wakeAt: new Date(ctx.now.getTime() + HOUR),
       }
     }
     if (this.deps.access) {

@@ -263,8 +263,6 @@
 
 .ls-from-recipient {
   align-self: flex-end;
-  background: var(--sel);
-  border-color: transparent;
 }
 
 .ls-message-head {

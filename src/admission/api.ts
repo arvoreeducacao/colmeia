@@ -57,6 +57,10 @@ export function createAdmissionApi(service: AdmissionService, journey?: JourneyS
     const body = await c.req.json().catch(() => null)
     return c.json(await service.editRecord(c.get('viewer'), c.req.param('requestId'), body))
   })
+  api.put('/:requestId/gap', async (c) => {
+    const body = await c.req.json().catch(() => null)
+    return c.json(await service.fillGap(c.get('viewer'), c.req.param('requestId'), body))
+  })
   api.get('/:requestId/documents', async (c) =>
     c.json({ documents: await service.documents(c.get('viewer'), c.req.param('requestId')) }),
   )

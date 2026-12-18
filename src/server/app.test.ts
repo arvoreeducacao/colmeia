@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { createAccessModule } from '../access/index.js'
+import { createPhotoRoutes } from '../accounts/photos.js'
 import type { SessionStore } from '../auth/sessions.js'
 import type { Config } from '../config.js'
 import type { CoreStore } from '../core/store.js'
@@ -39,6 +40,10 @@ function mountedApp(overrides: Partial<Config> = {}) {
     sessions,
     time: createTimeModule({ config: loadTimeConfig({}), people, timeline }),
     access: createAccessModule({ people, timeline }),
+    photos: createPhotoRoutes({
+      people: { getPerson: async () => undefined },
+      photos: { photoUrlOf: () => null },
+    }),
     learning: createLearningModule({ people, timeline }),
   })
 }
@@ -50,10 +55,13 @@ describe('app', () => {
     expect(await response.text()).toBe('ok')
   })
 
-  it.each(['/api/time', '/api/access', '/api/learning'])('mounts %s behind the session', async (path) => {
-    const response = await mountedApp().request(`${path}/anything`)
-    expect(response.status).toBe(401)
-  })
+  it.each(['/api/time', '/api/access', '/api/learning', '/api/people'])(
+    'mounts %s behind the session',
+    async (path) => {
+      const response = await mountedApp().request(`${path}/anything`)
+      expect(response.status).toBe(401)
+    },
+  )
 
   it('serves MCP behind a token when sign-in is configured', async () => {
     const app = mountedApp()

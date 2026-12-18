@@ -160,7 +160,7 @@ export function openingColumns(now: Date) {
       meta: { label: text.columns.manager },
       cell: ({ row }) => (
         <span className="rc-person">
-          <Avatar name={row.original.manager.name} size="sm" />
+          <Avatar name={row.original.manager.name} personId={row.original.manager.id} size="sm" />
           {row.original.manager.name}
         </span>
       ),

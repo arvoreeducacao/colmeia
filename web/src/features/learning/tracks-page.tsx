@@ -226,7 +226,7 @@ export function TracksPage() {
         <ResourceView
           resource={resource}
           loading={messages.loading}
-          shape="cards"
+          shape="split"
           error={{ title: messages.overview.loadError, ...messages.failure }}
         >
           {(tracks) => (

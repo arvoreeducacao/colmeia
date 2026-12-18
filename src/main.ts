@@ -581,6 +581,7 @@ const app = createApp({
   careers,
   time,
   access,
+  photos: accounts.photoRoutes(core),
   learning,
   peopleImport: createPeopleImportRoutes({
     core,

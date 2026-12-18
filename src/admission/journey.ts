@@ -11,6 +11,7 @@ import {
   FlowError,
   requestRef,
 } from '../flows/engine.js'
+import { leaderOf } from '../flows/handoff.js'
 import type { FlowRequest, FlowStep } from '../flows/model.js'
 import { isPeopleTeam } from '../flows/policy.js'
 import { salaryText } from '../promotion/model.js'
@@ -86,7 +87,7 @@ export type JourneyOutput = z.infer<typeof journeyOutputSchema>
 
 export type JourneyDeps = {
   engine: Pick<FlowEngine, 'stepsOf' | 'patchStep' | 'wake' | 'openOfPerson' | 'requestOf' | 'approveStep'>
-  core: Pick<CoreStore, 'getPerson' | 'readField'>
+  core: Pick<CoreStore, 'getPerson' | 'readField'> & Partial<Pick<CoreStore, 'listTeams'>>
   hires?: Pick<RecruitingHires, 'message'>
   gateway?: ModelGateway
   actions?: AgentActionLog
@@ -125,6 +126,8 @@ const journeyActions: readonly string[] = [
 ]
 
 const PAY = '{remuneracao}'
+const PERSON_UNREACHABLE = 'Nem o Slack nem o e-mail acharam a pessoa.'
+const sentBy = { slack: 'Mandada no Slack.', email: 'Mandada por e-mail.' } as const
 const PAY_PURPOSE = 'admission_proposal_email'
 
 export type Company = 'Leitura' | 'Escrita'
@@ -226,13 +229,20 @@ export class JourneyService {
 
   private async names(request: FlowRequest) {
     const person = request.personId ? await this.deps.core.getPerson(request.personId) : undefined
-    const leader = person?.leaderId ? await this.deps.core.getPerson(person.leaderId) : undefined
+    const leaderId = person ? await leaderOf(this.deps.core, person) : null
+    const leader = leaderId ? await this.deps.core.getPerson(leaderId) : undefined
     return {
       person,
       name: person ? firstName(person.preferredName ?? person.name) : null,
       leader: leader ? firstName(leader.preferredName ?? leader.name) : null,
-      leaderId: person?.leaderId ?? null,
+      leaderId,
     }
+  }
+
+  private async toPerson(ctx: ActionContext, draft: string): Promise<'slack' | 'email' | null> {
+    if (await this.dm(ctx.request.personId, draft)) return 'slack'
+    if (await this.deliver(ctx.request, ctx.step, draft)) return 'email'
+    return null
   }
 
   private documentFor(ctx: ActionContext, company?: Company) {
@@ -257,9 +267,9 @@ export class JourneyService {
   }
 
   private async sendMessage(ctx: ActionContext, draft: string): Promise<ActionResult> {
-    const sent = await this.dm(ctx.request.personId, draft)
-    if (!sent) return this.manual(draft, 'O Slack não achou a pessoa.')
-    return { status: 'done', note: 'Mandada no Slack.', output: { draft, sentAt: ctx.now.toISOString() } }
+    const sent = await this.toPerson(ctx, draft)
+    if (!sent) return this.manual(draft, PERSON_UNREACHABLE)
+    return { status: 'done', note: sentBy[sent], output: { draft, sentAt: ctx.now.toISOString() } }
   }
 
   private async messageRun(ctx: ActionContext): Promise<ActionResult> {
@@ -396,9 +406,9 @@ export class JourneyService {
     const previous = parseOutput(ctx.step.output)
     if (!previous?.draft) return undefined
     unfinished(previous.draft)
-    const sent = await this.dm(ctx.request.personId, previous.draft)
-    if (!sent) return this.manual(previous.draft, 'O Slack não achou a pessoa.')
-    return { note: 'Aprovada e mandada no Slack.', output: { ...previous, sentAt: ctx.now.toISOString() } }
+    const sent = await this.toPerson(ctx, previous.draft)
+    if (!sent) return this.manual(previous.draft, PERSON_UNREACHABLE)
+    return { note: `Aprovada. ${sentBy[sent]}`, output: { ...previous, sentAt: ctx.now.toISOString() } }
   }
 
   private invite(ctx: ActionContext, name: string, leader: string | null): string {
@@ -450,8 +460,8 @@ export class JourneyService {
     if (ctx.step.approval) {
       return { status: 'done', note: 'Convite pronto para Gente aprovar.', output: { draft, sentAt: null } }
     }
-    const sent = await this.dm(ctx.request.personId, draft)
-    if (!sent) return this.manual(draft, 'O Slack não achou a pessoa.')
+    const sent = await this.toPerson(ctx, draft)
+    if (!sent) return this.manual(draft, PERSON_UNREACHABLE)
     return {
       status: 'waiting',
       note: 'Convite mandado; espera a resposta.',
@@ -464,8 +474,8 @@ export class JourneyService {
     const previous = parseOutput(ctx.step.output)
     if (!previous?.draft) return undefined
     unfinished(previous.draft)
-    const sent = await this.dm(ctx.request.personId, previous.draft)
-    if (!sent) return this.manual(previous.draft, 'O Slack não achou a pessoa.')
+    const sent = await this.toPerson(ctx, previous.draft)
+    if (!sent) return this.manual(previous.draft, PERSON_UNREACHABLE)
     return {
       status: 'waiting',
       note: 'Convite aprovado e mandado; espera a resposta.',

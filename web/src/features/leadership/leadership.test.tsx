@@ -18,7 +18,7 @@ import { feature } from './feature.js'
 import { LeaderBody, LeaderLoading, OneOnOneCalendar } from './leader-page.js'
 import { filterLeaders, LeadersKpis, LeadersTable, teamsOfLeaders } from './leaders-page.js'
 import { addCriterion, changeCriterion, keyFor, removeCriterion, rubricProblems } from './rubric-edit.js'
-import { RubricEditor, rubricStatus } from './rubric-page.js'
+import { RubricEditor, rubricBlueprint, rubricStatus } from './rubric-page.js'
 import { alertText, clock, contactLine, percent, relativeDay, scoreText } from './view.js'
 
 const peopleTeam: Session = { ...fixtureSession, roles: ['employee', 'people_team'] }
@@ -92,7 +92,7 @@ describe('leadership', () => {
     const data = { ...leadersExample(), leaders: [] }
     const empty = inRouter(<LeadersTable data={data} period="15d" />)
     expect(empty).toContain('Nenhuma liderança para acompanhar')
-    expect(empty).toMatch(/class="e-card e-empty-card".*href="\/leadership\/rubric"/)
+    expect(empty).toMatch(/class="e-empty".*href="\/leadership\/rubric"/)
     expect(inRouter(<LeadersKpis data={data} />)).toBe('')
   })
 
@@ -298,6 +298,15 @@ describe('leadership', () => {
     expect(relativeDay('2026-12-16T13:00:00.000Z', now)).toBe('hoje')
     expect(relativeDay('2026-12-15T13:00:00.000Z', now)).toBe('ontem')
     expect(relativeDay('2026-11-20T13:00:00.000Z', now)).toBe('20/11')
+  })
+})
+
+describe('rubricBlueprint', () => {
+  it('draws the part title and one row per criterion, between one and eight', () => {
+    expect(rubricBlueprint(3)).toHaveLength(4)
+    expect(rubricBlueprint(0)).toHaveLength(2)
+    expect(rubricBlueprint(12)).toHaveLength(9)
+    expect(rubricBlueprint(2)[1]?.blocks).toEqual([{ kind: 'head', control: 240 }])
   })
 })
 

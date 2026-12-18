@@ -165,7 +165,7 @@ export function EmptyCalendar({ board }: { board: Board }) {
         <div className="tf-empty-people" title={board.people.map((person) => person.name).join(', ')}>
           <span className="tf-stack" aria-hidden="true">
             {board.people.slice(0, 5).map((person) => (
-              <Avatar key={person.id} name={person.name} size="sm" />
+              <Avatar key={person.id} name={person.name} personId={person.id} size="sm" />
             ))}
           </span>
           <span className="e-muted">{plural(board.stats.teamSize, t.people)}</span>
@@ -221,7 +221,7 @@ export function TeamCalendar({
             <tr key={person.id}>
               <th scope="row" className="tf-nm">
                 <span className="tf-name" title={person.name}>
-                  <Avatar name={person.name} size="sm" />
+                  <Avatar name={person.name} personId={person.id} size="sm" />
                   <span className="tf-name-text">{person.name}</span>
                 </span>
               </th>
@@ -303,7 +303,7 @@ export function PendingRequest({ card, onDecided }: { card: PendingCard; onDecid
   return (
     <article className="tf-req" aria-labelledby={`tf-req-${card.id}`}>
       <div className="e-who">
-        <Avatar name={card.name} />
+        <Avatar name={card.name} personId={card.personId} />
         <div>
           <b id={`tf-req-${card.id}`}>{card.name}</b>
           <span>
@@ -375,7 +375,7 @@ export const balanceColumns = balanceColumn.columns([
     meta: { label: t.columns.person },
     cell: ({ row }) => (
       <span className="tf-who" title={row.original.name}>
-        <Avatar name={row.original.name} size="sm" />
+        <Avatar name={row.original.name} personId={row.original.personId} size="sm" />
         <b>{row.original.name}</b>
       </span>
     ),

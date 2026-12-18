@@ -39,6 +39,7 @@ describe('google reader', () => {
               primaryEmail: 'ana@example.com',
               aliases: ['ana.prado@example.com'],
               name: { fullName: 'Ana Prado' },
+              thumbnailPhotoUrl: 'https://lh3.googleusercontent.com/a/ana-photo',
             },
           ],
         },
@@ -60,13 +61,15 @@ describe('google reader', () => {
         name: 'Ana Prado',
         login: null,
         active: true,
+        photoUrl: 'https://lh3.googleusercontent.com/a/ana-photo',
       },
-      { id: '2', emails: ['old@example.com'], name: null, login: null, active: false },
+      { id: '2', emails: ['old@example.com'], name: null, login: null, active: false, photoUrl: null },
     ])
     const assertion = new URLSearchParams(String(calls[0]?.init?.body)).get('assertion') ?? ''
     const claims = JSON.parse(Buffer.from(assertion.split('.')[1] ?? '', 'base64url').toString())
     expect(claims).toMatchObject({ sub: 'admin@example.com', scope: DIRECTORY_SCOPE })
     expect(calls[2]?.url).toContain('pageToken=n1')
+    expect(decodeURIComponent(calls[1]?.url ?? '')).toContain('thumbnailPhotoUrl')
     expect(calls.slice(1).every((call) => call.init?.method === undefined)).toBe(true)
   })
 

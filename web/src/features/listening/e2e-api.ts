@@ -54,6 +54,7 @@ export const recoverySchema = z.object({
       keyId: z.string(),
       publicKey: z.string(),
       fingerprint: z.string(),
+      device: z.string().nullable(),
       createdAt: z.string(),
     }),
   ),
@@ -152,12 +153,15 @@ export const registerRecoveryKey = (publicKey: string, fetcher: typeof fetch = f
   send('PUT', '/recovery/key', recoverySchema, { publicKey }, fetcher)
 
 export const requestRecovery = (
-  input: { keyId: string; publicKey: string; wrap: z.infer<typeof keyWrapSchema> },
+  input: { keyId: string; publicKey: string; wrap: z.infer<typeof keyWrapSchema>; device?: string },
   fetcher: typeof fetch = fetch,
 ) => send('POST', '/recovery/requests', keyStatusSchema, input, fetcher)
 
 export const cancelRecoveryRequest = (requestId: string, fetcher: typeof fetch = fetch) =>
   send('DELETE', `/recovery/requests/${encodeURIComponent(requestId)}`, keyStatusSchema, undefined, fetcher)
+
+export const declineRecoveryRequest = (requestId: string, fetcher: typeof fetch = fetch) =>
+  send('DELETE', `/recovery/requests/${encodeURIComponent(requestId)}`, recoverySchema, undefined, fetcher)
 
 export const loadRecoveryMaterial = (requestId: string, fetcher: typeof fetch = fetch) =>
   send(

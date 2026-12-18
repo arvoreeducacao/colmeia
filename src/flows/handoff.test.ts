@@ -83,3 +83,135 @@ describe('a handoff to the IT board before the board is connected', () => {
     }
   })
 })
+
+const newcomer = {
+  id: '00000000-0000-4000-8000-000000000001',
+  name: 'Aurora Lins',
+  preferredName: null,
+  workEmail: 'aurora.lins@example.com',
+  positionId: null,
+  teamId: '00000000-0000-4000-8000-0000000000aa',
+  leaderId: null,
+  status: 'onboarding',
+  startDate: '2027-02-01',
+  endDate: null,
+}
+const lead = {
+  ...newcomer,
+  id: '00000000-0000-4000-8000-000000000002',
+  name: 'Caio Prado',
+  workEmail: 'caio.prado@example.com',
+  teamId: null,
+}
+
+const leaderActions = (teamLead: string | null) => {
+  const sent: { user: string; text: string }[] = []
+  const built = createHandoffActions(
+    {
+      core: {
+        getPerson: async (id: string) => [newcomer, lead].find((person) => person.id === id),
+        listPositions: async () => [],
+        listTeams: async () => [{ id: newcomer.teamId, name: 'Produto', parentId: null, leadId: teamLead }],
+      } as never,
+      steps: async () => [],
+      roles: { holders: async () => [] },
+      itBoard: null,
+      direct: {
+        userByEmail: async (email: string) => email,
+        direct: async (user: string, message: { text: string }) => {
+          sent.push({ user, text: message.text })
+          return { channel: 'D1', ts: '1' }
+        },
+      } as never,
+      timeZone: 'America/Sao_Paulo',
+    },
+    'admission',
+  )
+  return { brief: built.find((action) => action.key === 'brief_leader'), sent }
+}
+
+const briefContext = {
+  ...context,
+  request: { ...request, personId: newcomer.id },
+  step: {
+    ...step,
+    key: 'leader',
+    definition: { action: 'brief_leader', name: 'Avisar a liderança', detail: null },
+  },
+} as unknown as ActionContext
+
+describe('the arrival notice to the leader', () => {
+  it('goes to the team lead when the person has no leader of their own', async () => {
+    const { brief, sent } = leaderActions(lead.id)
+    const ready = await brief?.run(briefContext)
+    expect(ready?.status).toBe('done')
+    await brief?.approved?.({
+      ...briefContext,
+      step: { ...briefContext.step, output: ready?.output },
+    } as ActionContext)
+    expect(sent).toEqual([
+      { user: 'caio.prado@example.com', text: expect.stringContaining('Chegada de Aurora Lins') },
+    ])
+  })
+
+  it('waits for Gente to fill the leader instead of offering text to copy', async () => {
+    const { brief } = leaderActions(null)
+    const result = await brief?.run(briefContext)
+    expect(result?.status).toBe('waiting')
+    expect(result?.output).toEqual({ missing: 'leader' })
+    expect(result?.note).toContain('o aviso sai sozinho')
+    expect(result?.wakeAt).toBeInstanceOf(Date)
+  })
+})
+
+describe('the equipment return on offboarding', () => {
+  it('opens a card on the IT board once Gente approves', async () => {
+    const cards: { board: string; title: string }[] = []
+    const offboarding = createHandoffActions(
+      {
+        core: {
+          getPerson: async () => newcomer,
+          listPositions: async () => [],
+          listTeams: async () => [],
+        } as never,
+        steps: async () => [],
+        roles: { holders: async () => [] },
+        board: {
+          open: async (card) => {
+            cards.push(card)
+            return { id: 'TI-1' }
+          },
+          note: async () => undefined,
+          close: async () => undefined,
+        },
+        itBoard: 'ti',
+        timeZone: 'America/Sao_Paulo',
+      },
+      'offboarding',
+    )
+    const action = offboarding.find((candidate) => candidate.key === 'request_equipment_return')
+    const ctx = {
+      ...context,
+      request: { ...request, personId: newcomer.id, anchorDate: '2027-01-29' },
+      step: {
+        ...step,
+        key: 'equipment',
+        definition: { action: 'request_equipment_return', name: 'Devolução', detail: null },
+      },
+    } as unknown as ActionContext
+    const ready = await action?.run(ctx)
+    expect(ready?.status).toBe('done')
+    const sent = await action?.approved?.({
+      ...ctx,
+      step: { ...ctx.step, output: ready?.output },
+    } as ActionContext)
+    expect(cards).toEqual([
+      {
+        board: 'ti',
+        title: 'Devolução do equipamento de Aurora Lins, último dia 29/1',
+        description: expect.stringContaining('Recolher:'),
+      },
+    ])
+    expect(sent?.output).toMatchObject({ refs: ['TI-1'] })
+  })
+})

@@ -14,7 +14,7 @@ import { interpolate, plural } from '../../i18n/format.js'
 import { PageHeader } from '../../shell/page-header.js'
 import { Avatar } from '../../ui/avatar.js'
 import { Button } from '../../ui/button.js'
-import { byNumber, byText, DataTable, dataColumns } from '../../ui/data-table.js'
+import { byNumber, byText, DataTable, dataColumns, TableEmpty } from '../../ui/data-table.js'
 import { Dialog } from '../../ui/dialog.js'
 import { FilterBar } from '../../ui/filter-bar.js'
 import { FilterTabs } from '../../ui/filter-tabs.js'
@@ -44,6 +44,7 @@ import {
   staffedPositions,
   subtitle,
   systemSummaries,
+  systemsHeld,
   systemsIn,
   type Todo,
   todos,
@@ -425,7 +426,7 @@ export function accessColumns(board: AccessBoard, onDone: () => void) {
         const line = subtitle(board, row.original)
         return (
           <div className="e-who ac-who">
-            <Avatar name={row.original.name} />
+            <Avatar name={row.original.name} personId={row.original.id} />
             <div>
               <b>{row.original.name}</b>
               <span className={line.warn ? 'ac-warn' : undefined}>{line.text}</span>
@@ -434,7 +435,7 @@ export function accessColumns(board: AccessBoard, onDone: () => void) {
         )
       },
     }),
-    column.accessor((row) => systemsIn(board, row, 'has').length, {
+    column.accessor((row) => systemsHeld(board, row).length, {
       id: 'has',
       header: t.has,
       sortFn: byNumber,
@@ -446,7 +447,7 @@ export function accessColumns(board: AccessBoard, onDone: () => void) {
         },
       },
       cell: ({ row }) => {
-        const systems = systemsIn(board, row.original, 'has')
+        const systems = systemsHeld(board, row.original)
         if (systems.length === 0) return <span className="ac-nothing">{t.nothing}</span>
         return (
           <span className="ac-pills">
@@ -555,11 +556,14 @@ export function PeopleSection({
       <p className="e-visually-hidden" role="status">
         {filtering ? plural(rows.length, t.results) : ''}
       </p>
-      {rows.length === 0 ? (
-        <p className="ac-empty">{filtering ? t.noMatch : messages.lanes.empty[lane]}</p>
-      ) : (
-        <DataTable className="ac-table" columns={columns} rows={rows} rowId={(row) => row.id} pageSize={25} />
-      )}
+      <DataTable
+        className="ac-table"
+        columns={columns}
+        rows={rows}
+        rowId={(row) => row.id}
+        pageSize={25}
+        empty={<TableEmpty title={filtering ? t.noMatch : messages.lanes.empty[lane]} />}
+      />
     </section>
   )
 }

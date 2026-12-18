@@ -138,7 +138,7 @@ export function MatchCard({
   return (
     <li className="rc-int-item e-enter" aria-labelledby={titleId}>
       <div className="rc-int-head">
-        <Avatar name={person.name} />
+        <Avatar name={person.name} personId={person.id} />
         <div>
           <b id={titleId} className="rc-int-name">
             {person.name}

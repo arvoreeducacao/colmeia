@@ -80,3 +80,28 @@ export const definitionProblems = (definition: FlowDefinition) =>
 
 export const sameDefinition = (a: FlowDefinition, b: FlowDefinition) =>
   JSON.stringify(a) === JSON.stringify(b)
+
+export type StepPhase = 'before' | 'day_zero' | 'after'
+
+export const stepPhaseOf = (step: Pick<FlowStep, 'day'>): StepPhase =>
+  step.day < 0 ? 'before' : step.day === 0 ? 'day_zero' : 'after'
+
+const dayOrder = (step: Pick<FlowStep, 'day'>) =>
+  Number.isNaN(step.day) ? Number.POSITIVE_INFINITY : step.day
+
+export function stepPhases<T extends Pick<FlowStep, 'day'>>(
+  steps: readonly T[],
+): { phase: StepPhase; steps: T[] }[] {
+  const sorted = [...steps].sort((a, b) => dayOrder(a) - dayOrder(b))
+  return (['before', 'day_zero', 'after'] as const)
+    .map((phase) => ({ phase, steps: sorted.filter((step) => stepPhaseOf(step) === phase) }))
+    .filter((group) => group.steps.length > 0)
+}
+
+export function stepSummary(steps: readonly Pick<FlowStep, 'owner' | 'approval'>[]) {
+  return {
+    total: steps.length,
+    agent: steps.filter((step) => step.owner === 'agent').length,
+    approval: steps.filter((step) => step.approval !== null).length,
+  }
+}

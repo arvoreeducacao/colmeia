@@ -50,7 +50,7 @@ function Crumb({ name }: { name?: string }) {
 function PersonLink({ person }: { person: PersonRef }) {
   return (
     <Link className="pp-person" to={`/people/${person.id}`}>
-      <Avatar name={person.name} size="sm" />
+      <Avatar name={person.name} personId={person.id} size="sm" />
       <span className="pp-person-text">
         <b>{person.name}</b>
         {person.positionTitle ? <small>{person.positionTitle}</small> : null}
@@ -123,7 +123,7 @@ export function PersonContent({
       <div className="pp-page">
         <div className="pp-main">
           <div className="pp-hero">
-            <Avatar name={person.name} size="lg" />
+            <Avatar name={person.name} personId={person.id} size="lg" />
             <div className="pp-hero-text">
               <h1 className="e-h1">{person.name}</h1>
               {meta ? <p className="pp-hero-meta">{meta}</p> : null}

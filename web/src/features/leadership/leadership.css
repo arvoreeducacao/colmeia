@@ -67,11 +67,6 @@
   flex: none;
 }
 
-.ld-body .e-empty-card {
-  max-width: none;
-  padding: 20px 14px;
-}
-
 @media (max-width: 600px) {
   .ld-body .ld-banner {
     flex-direction: column;

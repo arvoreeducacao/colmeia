@@ -52,6 +52,8 @@ export const policiesMessages = {
     clarifyWith: 'A IA propõe um texto mais claro no rascunho. Nada é publicado sem você.',
     draft: 'Rascunhar texto',
     drafting: 'Escrevendo…',
+    building: 'A IA está escrevendo a seção nova no rascunho.',
+    buildingClearer: 'A IA está reescrevendo o trecho no rascunho.',
     drafted: 'Rascunho pronto em {policy}.',
     openDraft: 'Revisar',
     dismiss: 'Descartar',

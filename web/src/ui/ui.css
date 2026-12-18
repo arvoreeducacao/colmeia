@@ -146,6 +146,17 @@
   font-weight: 600;
   color: var(--ink-2);
   flex: none;
+  position: relative;
+  overflow: hidden;
+}
+
+.e-ini-photo {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 50%;
 }
 
 .e-ini-sm {
@@ -310,55 +321,74 @@
   line-height: 1.4;
 }
 
-.e-empty p {
-  text-wrap: pretty;
-}
-
 .e-empty {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 8px;
-  max-width: 360px;
-  margin: 12vh auto 0;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  min-height: clamp(220px, 38vh, 380px);
+  padding: 32px 24px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+  background: var(--card);
   text-align: center;
 }
 
-.e-empty-card {
-  display: grid;
-  gap: 6px;
-  justify-items: start;
-  max-width: 560px;
-  padding: 24px;
+.e-card .e-empty,
+.e-data .e-empty,
+.e-empty .e-empty {
+  min-height: 180px;
+  border: 0;
+  background: none;
 }
 
-.e-empty-card p {
-  margin: 0;
-  text-wrap: pretty;
+.e-empty.is-compact {
+  min-height: 0;
+  padding: 20px 24px;
 }
 
-.e-empty-card-icon {
+.e-empty-icon {
   display: grid;
   place-items: center;
-  width: 28px;
-  height: 28px;
+  width: 36px;
+  height: 36px;
   margin-bottom: 6px;
   border-radius: var(--r-tag);
   background: var(--line-2);
   color: var(--ink-2);
-  font-size: 16px;
+  font-size: 18px;
 }
 
-.e-empty-card-title {
+.e-error-icon {
+  background: color-mix(in srgb, var(--st-risk) 10%, var(--card));
+  color: var(--st-risk);
+}
+
+.e-empty-title {
   margin: 0;
+  color: var(--ink);
   font-size: 14px;
   font-weight: 500;
+  text-wrap: balance;
 }
 
-.e-empty-icon {
-  font-size: 28px;
+.e-empty-text {
+  max-width: 56ch;
+  margin: 0;
   color: var(--muted);
-  margin-bottom: 4px;
+  font-size: 13px;
+  line-height: 1.55;
+  text-wrap: pretty;
+}
+
+.e-empty-action {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 10px;
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -770,30 +800,43 @@
 
 .e-data .e-data-empty td,
 .e-data .e-data-empty:hover td {
-  padding: 28px 16px;
+  height: clamp(180px, 28vh, 280px);
+  padding: 32px 24px;
   background: none;
+  text-align: center;
+  vertical-align: middle;
 }
 
 .e-data-empty-body {
   display: flex;
-  flex-wrap: wrap;
+  flex-direction: column;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px 24px;
+  justify-content: center;
+  gap: 12px;
 }
 
 .e-data-empty-body p {
-  flex: 1 1 320px;
-  max-width: 72ch;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-width: 56ch;
   margin: 0;
   font-size: 13px;
-  line-height: 1.6;
+  line-height: 1.55;
   white-space: normal;
+  text-wrap: pretty;
+}
+
+.e-data-empty-title {
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 500;
 }
 
 .e-data-empty-action {
   display: flex;
   flex-wrap: wrap;
+  justify-content: center;
   gap: 8px;
 }
 
