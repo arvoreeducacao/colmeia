@@ -12,6 +12,7 @@ import { localDate } from '../flows/engine.js'
 import type { Reader } from '../security/audit.js'
 import type { FieldVault, SealedRef } from '../security/vault.js'
 import { conversationTeam, readMeetingClimate } from './climate.js'
+import { MAX_LINES, MAX_TRANSCRIPT_CHARS, renderLines, transcriptLineSchema } from './lines.js'
 import { AGENT, draftRubric, type MeetingReading, readMeeting } from './reader.js'
 import {
   AGENDA_CRITERION,
@@ -115,9 +116,10 @@ export const inboundConversationSchema = z
     kind: z.enum(['one_on_one', 'results_meeting', 'other']).optional(),
     rubricVersion: z.number().int().positive().optional(),
     findings: findingsSchema.optional(),
-    transcript: z.string().min(1).max(200_000).optional(),
+    transcript: z.string().min(1).max(MAX_TRANSCRIPT_CHARS).optional(),
+    lines: z.array(transcriptLineSchema).min(1).max(MAX_LINES).optional(),
   })
-  .refine((input) => !(input.findings && input.transcript), {
+  .refine((input) => !(input.findings && (input.transcript || input.lines)), {
     message: 'send findings or a transcript, not both',
   })
 export type InboundConversation = z.input<typeof inboundConversationSchema>
@@ -224,6 +226,7 @@ export type ConversationsDeps = {
   gateway: ModelGateway
   actions: AgentActionLog
   compliance?: ComplianceCases | null
+  keepAudio?: boolean
   now?: () => Date
   timeZone?: string
 }
@@ -252,6 +255,21 @@ export function effectiveRubric(versions: readonly RubricVersion[], date: string
 
 export function meetingRubric(versions: readonly RubricVersion[], date: string): RubricVersion | null {
   return effectiveRubric(versions, date) ?? versions.findLast((version) => version.publishedAt) ?? null
+}
+
+export type IngestResult = {
+  status: 'stored' | 'ignored' | 'duplicate'
+  id?: string
+  kind?: ConversationKind
+  keepAudio?: true
+}
+
+export function needsRescoring(
+  known: Pick<ConversationRow, 'kind' | 'rubricVersion'>,
+  rubric: Pick<RubricVersion, 'version'> | null,
+): boolean {
+  if (!rubric || known.kind === 'other') return false
+  return known.rubricVersion === null || known.rubricVersion < rubric.version
 }
 
 export type LateContact = { leaderId: string; personId: string; since: string; days: number; limit: number }
@@ -389,9 +407,7 @@ export class ConversationsService {
     return opened
   }
 
-  async ingest(
-    raw: unknown,
-  ): Promise<{ status: 'stored' | 'ignored'; id?: string; kind?: ConversationKind }> {
+  async ingest(raw: unknown): Promise<IngestResult> {
     const input = inboundConversationSchema.parse(raw)
     const people = (await this.deps.core.listPeople()).filter((person) => person.status !== 'offboarded')
     const byEmail = new Map(people.map((person) => [person.workEmail.toLowerCase(), person]))
@@ -407,6 +423,14 @@ export class ConversationsService {
     const heldAt = new Date(input.startedAt).toISOString()
     const rubric = await this.rubricFor(localDate(new Date(heldAt), this.timeZone), input.rubricVersion)
     const definition = rubric?.definition ?? null
+    const known = await this.deps.store.findConversation(input.source, input.externalId)
+    if (known && !needsRescoring(known, rubric)) {
+      const keepAudio = await this.keepsAudio(input.source, input.externalId)
+      return { status: 'duplicate', id: known.id, ...(keepAudio ? { keepAudio: true } : {}) }
+    }
+    const transcript = input.lines
+      ? renderLines(input.lines, input.startedAt, byEmail)
+      : (input.transcript ?? null)
     const meeting = input.channel === 'meeting'
     let leader: Person | undefined
     let led: Person | undefined
@@ -417,7 +441,7 @@ export class ConversationsService {
     }
     let findings: Findings | null = input.findings ? findingsSchema.parse(input.findings) : null
     let resultsMeeting = input.kind === 'results_meeting'
-    if (meeting && input.transcript) {
+    if (meeting && transcript) {
       const reading = await readMeeting(this.deps.gateway, this.deps.actions, {
         subjectRef: `conversation:${input.source}:${input.externalId}`,
         definition: definition ?? starterRubric,
@@ -429,7 +453,7 @@ export class ConversationsService {
             .filter((other) => other.leaderId === person.id)
             .map((other) => other.workEmail.toLowerCase()),
         })),
-        transcript: input.transcript,
+        transcript,
       })
       findings = this.findingsOf(reading)
       resultsMeeting = resultsMeeting || reading.resultsMeeting
@@ -440,7 +464,7 @@ export class ConversationsService {
           heldOn: localDate(new Date(heldAt), this.timeZone),
           participants: participants.map((person) => person.workEmail.toLowerCase()),
           conduct: [...new Set(reading.conduct.map((item) => item.at ?? 0))],
-          transcript: input.transcript,
+          transcript,
         })
       }
     }
@@ -518,6 +542,7 @@ export class ConversationsService {
         minutes: input.minutes ?? null,
         link: input.link ?? null,
         rubricVersion: signals ? (rubric?.version ?? null) : null,
+        receivedAt: this.now().toISOString(),
       },
       async (id) =>
         signals
@@ -542,12 +567,12 @@ export class ConversationsService {
       conduct,
     )
     const { conversation } = saved
-    if (meeting && input.transcript) {
+    if (meeting && transcript) {
       try {
         const climate = await readMeetingClimate(this.deps.gateway, this.deps.actions, {
           subjectRef: `conversation:${input.source}:${input.externalId}`,
           participants,
-          transcript: input.transcript,
+          transcript,
         })
         await this.deps.store.saveClimate({
           conversationId: saved.conversation.id,
@@ -585,7 +610,14 @@ export class ConversationsService {
         ref: `conversation:${conversation.id}`,
       })
     }
-    return { status: 'stored', id: conversation.id, kind }
+    const keepAudio = await this.keepsAudio(input.source, input.externalId)
+    return { status: 'stored', id: conversation.id, kind, ...(keepAudio ? { keepAudio: true } : {}) }
+  }
+
+  private async keepsAudio(source: string, externalId: string): Promise<boolean> {
+    const compliance = this.deps.compliance
+    if (!this.deps.keepAudio || !compliance) return false
+    return compliance.store.has(this.deps.vault.index('compliance_case', `${source}:${externalId}`))
   }
 
   private async sealCase(evidence: ComplianceEvidence): Promise<void> {
@@ -836,7 +868,7 @@ export class ConversationsService {
     )
     const now = this.now()
     const [contacts, first] = await Promise.all([
-      this.deps.store.lastContacts(
+      this.deps.store.lastNoticeContacts(
         leaders.map((leader) => leader.id),
         now.toISOString(),
       ),
@@ -845,7 +877,7 @@ export class ConversationsService {
     return leaders.flatMap((leader) =>
       this.reportsOf(leader.id, ctx).flatMap((person): LateContact[] => {
         const contact = contacts.find((item) => item.leaderId === leader.id && item.personId === person.id)
-        const since = contactBaseline(contact?.heldAt ?? null, person, first)
+        const since = contactBaseline(contact?.at ?? null, person, first)
         if (!since) return []
         const days = Math.max(0, Math.floor((now.getTime() - new Date(since).getTime()) / DAY))
         return days > limit ? [{ leaderId: leader.id, personId: person.id, since, days, limit }] : []

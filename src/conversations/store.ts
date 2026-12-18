@@ -187,7 +187,10 @@ const feedbackFromRow = (row: FeedbackRowDb): FeedbackRow => ({
   content: row.content,
 })
 
-export type NewConversation = Omit<ConversationRow, 'id' | 'signals'>
+export type NewConversation = Omit<ConversationRow, 'id' | 'signals'> & { receivedAt?: string }
+
+const BACKFILL_LAG = `interval '7 days'`
+const SEEN_AT = `CASE WHEN c.received_at - c.held_at > ${BACKFILL_LAG} THEN c.received_at ELSE c.held_at END`
 
 export class ConversationStore {
   constructor(private readonly pool: Pool) {}
@@ -282,11 +285,10 @@ export class ConversationStore {
       await client.query('BEGIN')
       const { rows } = await client.query<ConversationRowDb>(
         `INSERT INTO conversations (id, source, external_id, channel, kind, leader_id, person_id, participant_ids,
-           held_at, minutes, link, rubric_version, signals)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+           held_at, minutes, link, rubric_version, signals, received_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, COALESCE($14::timestamptz, now()))
          ON CONFLICT (source, external_id) DO UPDATE SET channel = $4, kind = $5, leader_id = $6, person_id = $7,
-           participant_ids = $8, held_at = $9, minutes = $10, link = $11, rubric_version = $12, signals = $13,
-           received_at = now()
+           participant_ids = $8, held_at = $9, minutes = $10, link = $11, rubric_version = $12, signals = $13
          RETURNING *`,
         [
           id,
@@ -302,6 +304,7 @@ export class ConversationStore {
           input.link,
           input.rubricVersion,
           signals,
+          input.receivedAt ?? null,
         ],
       )
       const stored = conversationFromRow(rows[0] as ConversationRowDb)
@@ -324,7 +327,14 @@ export class ConversationStore {
         )
         savedFeedbacks.push({ ...feedback, id: feedbackId, conversationId: stored.id })
       }
-      for (const second of conduct) {
+      const alerted = existing
+        ? ((
+            await client.query('SELECT 1 FROM conversation_alerts WHERE conversation_id = $1 LIMIT 1', [
+              stored.id,
+            ])
+          ).rowCount ?? 0) > 0
+        : false
+      for (const second of alerted ? [] : conduct) {
         await client.query(
           `INSERT INTO conversation_alerts (id, conversation_id, kind, at_second) VALUES ($1, $2, 'conduct', $3)
            ON CONFLICT (conversation_id, kind, at_second) DO NOTHING`,
@@ -438,6 +448,33 @@ export class ConversationStore {
     }))
   }
 
+  async lastNoticeContacts(
+    leaderIds: readonly string[],
+    before: string,
+  ): Promise<{ leaderId: string; personId: string; at: string }[]> {
+    if (leaderIds.length === 0) return []
+    const { rows } = await this.pool.query<{ leader_id: string; person_id: string; at: Date }>(
+      `SELECT leader_id, person_id, max(at) AS at FROM (
+         SELECT l.id AS leader_id, r.id AS person_id, ${SEEN_AT} AS at
+         FROM conversations c
+         CROSS JOIN LATERAL unnest(c.participant_ids) AS l(id)
+         CROSS JOIN LATERAL unnest(c.participant_ids) AS r(id)
+         WHERE l.id = ANY($1) AND r.id <> l.id AND c.held_at < $2
+         UNION ALL
+         SELECT n.held_with, n.person_id, (n.held_on + time '12:00') AT TIME ZONE 'UTC'
+         FROM conversation_notes n
+         WHERE n.held_with = ANY($1) AND (n.held_on + time '12:00') AT TIME ZONE 'UTC' < $2
+       ) contacts
+       GROUP BY leader_id, person_id`,
+      [leaderIds, before],
+    )
+    return rows.map((row) => ({
+      leaderId: row.leader_id,
+      personId: row.person_id,
+      at: row.at.toISOString(),
+    }))
+  }
+
   async contactsBetween(leaderIds: readonly string[], from: string, to: string): Promise<ContactMoment[]> {
     if (leaderIds.length === 0) return []
     const { rows } = await this.pool.query<{ leader_id: string; person_id: string; held_at: Date }>(
@@ -506,7 +543,7 @@ export class ConversationStore {
 
   async firstReceivedAt(): Promise<string | null> {
     const { rows } = await this.pool.query<{ first: Date | null }>(
-      'SELECT min(held_at) AS first FROM conversations',
+      `SELECT min(${SEEN_AT}) AS first FROM conversations c`,
     )
     return rows[0]?.first?.toISOString() ?? null
   }

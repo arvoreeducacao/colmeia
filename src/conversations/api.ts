@@ -27,6 +27,8 @@ function handleError(error: unknown): { status: ContentfulStatusCode; body: { er
   throw error
 }
 
+export const HOOK_BODY_LIMIT = 1024 * 1024
+
 const idSchema = z.uuid()
 const draftSchema = z.object({ definition: z.unknown() })
 const materialSchema = z.object({ material: z.string().trim().min(20).max(60_000) })
@@ -97,7 +99,7 @@ export function createConversationHooks(service: ConversationsService, token: st
     if (!bearerMatches(c.req.header('authorization'), token)) return c.json({ error: 'unauthorized' }, 401)
     await next()
   })
-  hooks.use('*', bodyLimit({ maxSize: 256 * 1024 }))
+  hooks.use('*', bodyLimit({ maxSize: HOOK_BODY_LIMIT }))
   hooks.onError((error, c) => {
     const { status, body } = handleError(error)
     return c.json(body, status)
@@ -109,7 +111,7 @@ export function createConversationHooks(service: ConversationsService, token: st
   })
   hooks.post('/', async (c) => {
     const result = await service.ingest(await c.req.json())
-    return c.json(result, result.status === 'stored' ? 200 : 202)
+    return c.json(result, result.status === 'ignored' ? 202 : 200)
   })
   return hooks
 }

@@ -20,7 +20,7 @@ import { createComplianceVault, loadComplianceConfig } from './compliance/vault.
 import { loadConfig } from './config.js'
 import { agendaLines } from './conversations/agenda.js'
 import { createMeetingCalendar } from './conversations/calendar.js'
-import { createConversationsModule, loadConversationsToken } from './conversations/index.js'
+import { createConversationsModule, loadConversationsToken, loadKeepAudio } from './conversations/index.js'
 import { CoreStore } from './core/store.js'
 import { BACKGROUND_LOOPS_LOCK, connectLockSession, runAsLeader } from './db/leader.js'
 import { migrate } from './db/migrate.js'
@@ -306,6 +306,7 @@ const conversations = createConversationsModule({
     },
   },
   compliance: complianceVault,
+  keepAudio: loadKeepAudio(),
   timeZone: process.env.TIME_ZONE || undefined,
 })
 if (!complianceConfig)
