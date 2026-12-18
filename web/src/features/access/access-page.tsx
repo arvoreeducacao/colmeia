@@ -44,6 +44,7 @@ import {
   staffedPositions,
   subtitle,
   systemSummaries,
+  systemsHeld,
   systemsIn,
   type Todo,
   todos,
@@ -434,7 +435,7 @@ export function accessColumns(board: AccessBoard, onDone: () => void) {
         )
       },
     }),
-    column.accessor((row) => systemsIn(board, row, 'has').length, {
+    column.accessor((row) => systemsHeld(board, row).length, {
       id: 'has',
       header: t.has,
       sortFn: byNumber,
@@ -446,7 +447,7 @@ export function accessColumns(board: AccessBoard, onDone: () => void) {
         },
       },
       cell: ({ row }) => {
-        const systems = systemsIn(board, row.original, 'has')
+        const systems = systemsHeld(board, row.original)
         if (systems.length === 0) return <span className="ac-nothing">{t.nothing}</span>
         return (
           <span className="ac-pills">
