@@ -42,6 +42,7 @@ import { loadLearningConfig } from './learning/config.js'
 import { createLearningModule } from './learning/index.js'
 import { createListeningModule } from './listening/index.js'
 import { createPostgresOAuthStore } from './mcp/index.js'
+import { createMemoryModule } from './memory/index.js'
 import { createOffboardingModule } from './offboarding/index.js'
 import { offboardingSlack } from './offboarding/slack.js'
 import { createOrgModule } from './org/module.js'
@@ -428,6 +429,14 @@ recruiting.internal.connect({
   },
   direct: slackConfig ? createSlackDirect(slackConfig.botToken) : null,
 })
+const memory = createMemoryModule({
+  pool,
+  core,
+  vault,
+  gateway,
+  baseUrl: config.baseUrl,
+  timeZone: process.env.TIME_ZONE || undefined,
+})
 const pulse = createPulseModule({
   pool,
   core,
@@ -443,6 +452,7 @@ const pulse = createPulseModule({
     ? { botToken: slackConfig.botToken, connected: () => slackConnections.listConnected() }
     : null,
   timeZone: process.env.TIME_ZONE || undefined,
+  personBrief: (personId) => memory.brief(personId),
 })
 const feedback = createFeedbackModule({
   pool,
@@ -601,6 +611,7 @@ if (slackConfig) {
         pulse.slackHandler(),
         feedback.slackHandler(),
         listening.slackHandler(),
+        memory.slackHandler(),
         offboardingDoor.handler,
         promotionDoor.handler,
         flowSlack.handler(),
@@ -693,6 +704,7 @@ const app = createApp(
     development,
     pulse,
     listening,
+    memory,
     insights,
     gupy,
     policies,

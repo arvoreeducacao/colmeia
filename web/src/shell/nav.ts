@@ -17,6 +17,7 @@ import {
   Key,
   LinkSimple,
   MapTrifold,
+  Notebook,
   Path,
   Plant,
   Receipt,
@@ -78,6 +79,7 @@ const slotDefinitions = {
   my_development: { group: 'me', icon: Plant },
   my_policies: { group: 'me', icon: Scroll },
   my_data: { group: 'me', icon: IdentificationCard },
+  my_memory: { group: 'me', icon: Notebook },
   my_slack: { group: 'me', icon: LinkSimple },
   payslips: { group: 'me', icon: Receipt },
 } as const satisfies Record<string, { group: NavGroupId; icon: Icon }>
