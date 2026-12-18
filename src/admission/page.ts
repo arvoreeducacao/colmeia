@@ -1,4 +1,5 @@
-import { arvoreLogo, icons } from './brand.js'
+import { icons } from './icons.js'
+import { type OrgTheme, themeStyle } from '../theme/index.js'
 import type { DocumentRow, LinkPage } from './service.js'
 import { dayLabel } from './time.js'
 
@@ -32,62 +33,60 @@ const mark: Record<Tone, string> = {
 const isSent = (row: DocumentRow) => row.status === 'received' || row.status === 'unchecked'
 
 const styles = `
-  @font-face { font-family: "Fraunces"; src: url("/assets/fonts/fraunces.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
-  :root { color-scheme: light; --ink: #053b4b; --ink-soft: #45717d; --faded: #638791; --ground: #fafdff; --mist: #eaf3f5; --line: #dce7ea; --line-strong: #9db5bc; --brand: #45d0c1; --yellow: #ffd23f; --coral: #ff8a63; --lime: #b8ec52; --note: #fffae6; --white: #fff; }
+  :root { --st-ok: #0e9384; --st-warn: #c7861c; --st-risk: #c2372b; --st-warn-soft: color-mix(in srgb, var(--st-warn) 12%, var(--brand-surface)); }
   * { box-sizing: border-box; }
-  body { margin: 0; font: 16px/1.5 "Averta", "Poppins", system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--ink); background-color: var(--ground); background-image: radial-gradient(rgb(5 59 75 / 0.09) 1px, transparent 1px); background-size: 16px 16px; }
+  body { margin: 0; font: 16px/1.5 var(--brand-font); color: var(--brand-ink); background: var(--brand-bg); }
   .top { max-width: 640px; margin: 0 auto; padding: 24px 20px 0; }
-  .top svg { display: block; }
+  .top .logo { display: block; height: 28px; width: auto; }
+  .brand-name { font-family: var(--brand-font-display); font-weight: 700; font-size: 20px; }
   main { max-width: 640px; margin: 0 auto; padding: 32px 20px 64px; }
-  .display { font-family: "Fraunces", Georgia, serif; font-weight: 800; font-variation-settings: "SOFT" 100, "WONK" 1, "opsz" 96; letter-spacing: -0.01em; }
+  .display { font-family: var(--brand-font-display); font-weight: 800; font-variation-settings: "SOFT" 100, "WONK" 1, "opsz" 96; letter-spacing: -0.01em; }
   h1 { font-size: 32px; line-height: 1.1; margin: 0 0 12px; }
-  h1 mark { background: linear-gradient(transparent 12%, var(--yellow) 12%, var(--yellow) 92%, transparent 92%); color: inherit; padding: 0 .08em; border-radius: .18em; }
-  .lead { margin: 0 0 24px; font-size: 16px; color: var(--ink-soft); max-width: 34em; }
+  .lead { margin: 0 0 24px; font-size: 16px; color: var(--brand-ink-2); max-width: 34em; }
   .progress { margin: 0 0 24px; }
-  .progress p { margin: 0 0 8px; font-size: 14px; color: var(--ink-soft); }
-  .progress b { color: var(--ink); font-size: 16px; }
-  .bar { height: 12px; border-radius: 9999px; background: var(--mist); box-shadow: inset 0 0 0 1.5px var(--line); overflow: hidden; }
-  .bar i { display: block; height: 100%; background: var(--brand); border-radius: 9999px; }
-  .flash { display: flex; gap: 12px; align-items: flex-start; padding: 14px 16px; border-radius: 12px; margin: 0 0 24px; background: var(--white); box-shadow: inset 0 0 0 1.5px var(--line); }
-  .flash.warn { background: var(--note); }
+  .progress p { margin: 0 0 8px; font-size: 16px; font-weight: 700; }
+  .bar { height: 12px; border-radius: 9999px; background: var(--brand-line-soft); box-shadow: inset 0 0 0 1.5px var(--brand-line); overflow: hidden; }
+  .bar i { display: block; height: 100%; background: var(--brand-action); border-radius: 9999px; }
+  .flash { display: flex; gap: 12px; align-items: flex-start; padding: 14px 16px; border-radius: var(--brand-radius-small); margin: 0 0 24px; background: var(--brand-surface); box-shadow: inset 0 0 0 1.5px var(--brand-line); }
+  .flash.warn { background: var(--st-warn-soft); }
   .flash .badge { flex: none; }
   ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 16px; }
-  .doc { background: var(--white); border-radius: 20px; padding: 20px; box-shadow: inset 0 0 0 1.5px var(--line), 0 4px 8px -4px rgb(5 59 75 / 0.12), 0 14px 18px -14px rgb(5 59 75 / 0.3); }
-  .doc.redo { background: var(--note); }
+  .doc { background: var(--brand-surface); border-radius: var(--brand-radius); padding: 20px; box-shadow: inset 0 0 0 1.5px var(--brand-line), 0 4px 8px -4px rgb(0 0 0 / 0.08), 0 14px 18px -14px rgb(0 0 0 / 0.18); }
+  .doc.redo { background: var(--st-warn-soft); }
   .head { display: flex; gap: 12px; align-items: flex-start; }
   .head > div { min-width: 0; }
   h2 { font-size: 17px; line-height: 1.3; margin: 2px 0 2px; font-weight: 700; }
-  .state { margin: 0; font-size: 14px; color: var(--ink-soft); }
-  .redo .state { color: var(--ink); }
+  .state { margin: 0; font-size: 14px; color: var(--brand-ink-2); }
+  .redo .state { color: var(--brand-ink); }
   .ring, .badge { flex: none; width: 28px; height: 28px; border-radius: 9999px; display: inline-flex; align-items: center; justify-content: center; }
-  .ring { box-shadow: inset 0 0 0 2px var(--line-strong); }
-  .ring.dashed { box-shadow: none; border: 2px dashed var(--line-strong); }
+  .ring { box-shadow: inset 0 0 0 2px var(--brand-ink-3); }
+  .ring.dashed { box-shadow: none; border: 2px dashed var(--brand-ink-3); }
   .badge .icon { width: 18px; height: 18px; }
-  .badge.ok { background: var(--lime); }
-  .badge.review { background: var(--mist); }
-  .badge.redo { background: var(--coral); }
+  .badge.ok { background: var(--st-ok); color: #fff; }
+  .badge.review { background: var(--brand-line-soft); color: var(--brand-ink); }
+  .badge.redo { background: var(--st-risk); color: #fff; }
   form { margin: 16px 0 0; display: grid; gap: 12px; }
-  .pick { position: relative; display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 64px; padding: 12px 16px; border-radius: 12px; background: var(--mist); box-shadow: inset 0 3px 0 rgb(5 59 75 / 0.12), inset 0 0 0 1.5px var(--line); font-weight: 700; cursor: pointer; text-align: center; }
+  .pick { position: relative; display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 64px; padding: 12px 16px; border-radius: var(--brand-radius-small); background: var(--brand-line-soft); box-shadow: inset 0 3px 0 rgb(0 0 0 / 0.06), inset 0 0 0 1.5px var(--brand-line); font-weight: 700; cursor: pointer; text-align: center; }
   .pick input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
-  .pick:focus-within { outline: 3px solid var(--ink); outline-offset: 2px; }
-  .pick.quiet { min-height: 48px; background: transparent; box-shadow: none; justify-content: flex-start; padding: 0; font-weight: 600; color: var(--ink-soft); text-decoration: underline; text-underline-offset: 3px; }
+  .pick:focus-within { outline: 3px solid var(--brand-ink); outline-offset: 2px; }
+  .pick.quiet { min-height: 48px; background: transparent; box-shadow: none; justify-content: flex-start; padding: 0; font-weight: 600; color: var(--brand-action-text); text-decoration: underline; text-underline-offset: 3px; }
   .doc.ok form, .doc.review form { margin: 4px 0 0 40px; gap: 4px; }
-  .chosen { display: none; margin: 0; font-size: 14px; color: var(--ink); }
-  .send { justify-self: start; font: inherit; font-weight: 700; min-height: 48px; padding: 0 22px; border-radius: 14px; border: 2px solid var(--ink); background: var(--brand); color: var(--ink); box-shadow: 0 4px 0 var(--ink); cursor: pointer; transition: translate .12s ease-out, box-shadow .12s ease-out; }
+  .chosen { display: none; margin: 0; font-size: 14px; color: var(--brand-ink); }
+  .send { justify-self: start; font: inherit; font-weight: 700; min-height: 48px; padding: 0 22px; border-radius: var(--brand-radius-control); border: 2px solid var(--brand-ink); background: var(--brand-action); color: var(--brand-on-action); box-shadow: 0 4px 0 var(--brand-ink); cursor: pointer; transition: translate .12s ease-out, box-shadow .12s ease-out; }
   .send:active { translate: 0 4px; box-shadow: none; }
-  .send:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
+  .send:focus-visible { outline: 3px solid var(--brand-ink); outline-offset: 3px; }
   @supports selector(:has(a)) {
     form .send { display: none; }
     form:has(input:valid) .send { display: inline-flex; align-items: center; }
     form:has(input:valid) .chosen { display: block; }
-    form:has(input:valid) .pick:not(.quiet) { background: var(--white); }
+    form:has(input:valid) .pick:not(.quiet) { background: var(--brand-surface); }
   }
-  .done { text-align: center; padding: 40px 24px; border-radius: 28px; background: var(--white); box-shadow: inset 0 0 0 1.5px var(--line), 0 4px 8px -4px rgb(5 59 75 / 0.12), 0 14px 18px -14px rgb(5 59 75 / 0.3); margin: 0 0 24px; }
+  .done { text-align: center; padding: 40px 24px; border-radius: var(--brand-radius-sheet); background: var(--brand-surface); box-shadow: inset 0 0 0 1.5px var(--brand-line), 0 4px 8px -4px rgb(0 0 0 / 0.08), 0 14px 18px -14px rgb(0 0 0 / 0.18); margin: 0 0 24px; }
   .done .badge { width: 64px; height: 64px; margin: 0 auto 16px; }
   .done .badge .icon { width: 32px; height: 32px; }
   .done h2 { font-size: 24px; margin: 0 0 8px; }
-  .done p { margin: 0 auto; max-width: 30em; color: var(--ink-soft); }
-  .help { margin: 32px 0 0; font-size: 14px; color: var(--ink-soft); text-align: center; }
+  .done p { margin: 0 auto; max-width: 30em; color: var(--brand-ink-2); }
+  .help { margin: 32px 0 0; font-size: 14px; color: var(--brand-ink-2); text-align: center; }
   @media (min-width: 900px) {
     .top { max-width: 720px; padding-top: 40px; }
     main { max-width: 720px; padding-top: 48px; }
@@ -98,7 +97,14 @@ const styles = `
   @media (prefers-reduced-motion: reduce) { .send { transition: none; } }
 `
 
-function frame(title: string, body: string): string {
+function brandMark(theme: OrgTheme): string {
+  const logo = theme.logo?.light
+  return logo
+    ? `<img class="logo" src="${escapeHtml(logo)}" alt="${escapeHtml(theme.name)}" height="28">`
+    : `<span class="brand-name">${escapeHtml(theme.name)}</span>`
+}
+
+function frame(title: string, body: string, theme: OrgTheme): string {
   return `<!doctype html>
 <html lang="pt-BR">
 <head>
@@ -106,10 +112,11 @@ function frame(title: string, body: string): string {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <title>${escapeHtml(title)}</title>
+<style>${themeStyle(theme)}</style>
 <style>${styles}</style>
 </head>
 <body>
-<header class="top">${arvoreLogo}</header>
+<header class="top">${brandMark(theme)}</header>
 <main>
 ${body}
 </main>
@@ -140,8 +147,9 @@ function documentCard(row: DocumentRow, link: string, open: boolean): string {
 
 export function renderLinkPage(
   page: LinkPage,
-  options: { link: string; sent: string | null; error: string | null; timeZone: string },
+  options: { link: string; sent: string | null; error: string | null; timeZone: string; theme: OrgTheme },
 ): string {
+  const { theme } = options
   const total = page.documents.length
   const done = page.documents.filter(isSent).length
   const required = page.documents.filter((row) => row.required)
@@ -166,10 +174,10 @@ export function renderLinkPage(
     ? `Falta pouco para o seu primeiro dia. Envie os documentos abaixo${due}. Uma foto nítida do documento inteiro ou um PDF já basta.`
     : 'Que bom ter você conosco. Agora é com o time de Gente.'
   const body = `
-  <h1 class="display">Boas-vindas à <mark>Árvore</mark>, ${name}</h1>
+  <h1 class="display">Boas-vindas, ${name}</h1>
   <p class="lead">${lead}</p>
   <div class="progress">
-    <p><b>${done} de ${total} enviados</b></p>
+    <p>${done} de ${total} enviados</p>
     <div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="${total}" aria-valuenow="${done}" aria-label="Documentos enviados"><i style="width:${percent}%"></i></div>
   </div>
   ${flash}
@@ -177,13 +185,14 @@ export function renderLinkPage(
   <ul>
   ${page.documents.map((row) => documentCard(row, options.link, page.open)).join('\n')}
   </ul>
-  <p class="help">Alguma dúvida? Responda a mensagem em que este link chegou e o time de Gente da Árvore ajuda você.</p>`
-  return frame('Documentos da sua admissão na Árvore', body)
+  <p class="help">Alguma dúvida? Responda a mensagem em que este link chegou e o time de Gente ajuda você.</p>`
+  return frame(`Documentos da sua admissão: ${theme.name}`, body, theme)
 }
 
-export function renderClosedPage(message: string): string {
+export function renderClosedPage(message: string, theme: OrgTheme): string {
   return frame(
-    'Documentos da sua admissão na Árvore',
+    `Documentos da sua admissão: ${theme.name}`,
     `<section class="done"><span class="badge review">${icons.clock}</span><p>${escapeHtml(message)}</p></section>`,
+    theme,
   )
 }

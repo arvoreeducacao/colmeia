@@ -4,6 +4,7 @@ import type { AuthEnv } from '../auth/middleware.js'
 import { FlowError } from '../flows/engine.js'
 import { MAX_FILE_BYTES } from './documents.js'
 import { JourneyError, type JourneyService } from './journey.js'
+import { currentTheme } from '../theme/index.js'
 import { renderClosedPage, renderLinkPage } from './page.js'
 import { AdmissionError, type AdmissionService } from './service.js'
 
@@ -88,20 +89,18 @@ const pageHeaders = {
   'referrer-policy': 'no-referrer',
   'x-robots-tag': 'noindex',
   'content-security-policy':
-    "default-src 'none'; style-src 'unsafe-inline'; font-src 'self'; form-action 'self'; frame-ancestors 'none'",
+    "default-src 'none'; style-src 'unsafe-inline'; font-src 'self' data:; img-src 'self' data:; form-action 'self'; frame-ancestors 'none'",
 }
-
-const closedPage = renderClosedPage
 
 export function createPublicAdmissionApi(service: AdmissionService): Hono {
   const api = new Hono()
-  const fail = (error: unknown) => {
+  const fail = async (error: unknown) => {
     if (error instanceof AdmissionError && (error.code === 'not_found' || error.code === 'closed')) {
       const message =
         error.code === 'closed'
           ? 'Esta admissão já terminou. Se precisar mandar algo, fale com o time de Gente.'
           : 'Este link não vale mais. Peça um novo ao time de Gente.'
-      return new Response(closedPage(message), {
+      return new Response(renderClosedPage(message, await currentTheme()), {
         status: error.code === 'closed' ? 410 : 404,
         headers: pageHeaders,
       })
@@ -110,13 +109,14 @@ export function createPublicAdmissionApi(service: AdmissionService): Hono {
   }
   api.get('/:link', async (c) => {
     try {
-      const page = await service.linkPage(c.req.param('link'))
+      const [page, theme] = await Promise.all([service.linkPage(c.req.param('link')), currentTheme()])
       return new Response(
         renderLinkPage(page, {
           link: c.req.param('link'),
           sent: c.req.query('sent') ?? null,
           error: c.req.query('error') ?? null,
           timeZone: service.timeZone,
+          theme,
         }),
         { headers: pageHeaders },
       )
