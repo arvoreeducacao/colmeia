@@ -46,6 +46,11 @@ export async function getJson<T extends z.ZodType>(input: {
   return { data: parsed.data, headers: response.headers }
 }
 
+export function accessHeadersOf(env: NodeJS.ProcessEnv): Record<string, string> {
+  const { INTERNAL_ACCESS_CLIENT_ID: id, INTERNAL_ACCESS_CLIENT_SECRET: secret } = env
+  return id && secret ? { 'cf-access-client-id': id, 'cf-access-client-secret': secret } : {}
+}
+
 export const fullName = (...parts: (string | null | undefined)[]): string | null =>
   parts
     .map((part) => part?.trim())

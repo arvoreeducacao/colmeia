@@ -1,8 +1,8 @@
 import { z } from 'zod'
-import { fullName, getJson, httpsBase } from './http.js'
+import { accessHeadersOf, fullName, getJson, httpsBase } from './http.js'
 import type { AccountReader, ExternalAccount } from './types.js'
 
-export type MetabaseReaderConfig = { baseUrl: string; apiKey: string }
+export type MetabaseReaderConfig = { baseUrl: string; apiKey: string; accessHeaders?: Record<string, string> }
 
 const userSchema = z.object({
   id: z.union([z.number(), z.string()]),
@@ -17,7 +17,11 @@ const answerSchema = z.union([z.array(userSchema), z.object({ data: z.array(user
 export function metabaseConfigOf(env: NodeJS.ProcessEnv): MetabaseReaderConfig | null {
   const { METABASE_URL, METABASE_API_KEY } = env
   if (!METABASE_URL || !METABASE_API_KEY) return null
-  return { baseUrl: httpsBase(METABASE_URL, 'METABASE_URL'), apiKey: METABASE_API_KEY }
+  return {
+    baseUrl: httpsBase(METABASE_URL, 'METABASE_URL'),
+    apiKey: METABASE_API_KEY,
+    accessHeaders: accessHeadersOf(env),
+  }
 }
 
 export function createMetabaseReader(
@@ -31,7 +35,7 @@ export function createMetabaseReader(
         system: 'metabase',
         step: 'users',
         url: `${config.baseUrl}/api/user/recipients`,
-        headers: { 'x-api-key': config.apiKey },
+        headers: { ...config.accessHeaders, 'x-api-key': config.apiKey },
         schema: answerSchema,
         fetcher,
       })

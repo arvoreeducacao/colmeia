@@ -1,12 +1,12 @@
 import { z } from 'zod'
-import { fullName, getJson, httpsBase } from './http.js'
+import { accessHeadersOf, fullName, getJson, httpsBase } from './http.js'
 import type { AccountReader, ExternalAccount, ReadSystemId } from './types.js'
 
 export const internalUserSystems = ['crm', 'polen', 'propolis', 'superautor'] as const
 
 export type InternalUserSystem = Extract<ReadSystemId, (typeof internalUserSystems)[number]>
 
-export type InternalUsersConfig = { baseUrl: string; apiKey: string }
+export type InternalUsersConfig = { baseUrl: string; apiKey: string; accessHeaders?: Record<string, string> }
 
 const answerSchema = z.object({
   users: z.array(
@@ -29,7 +29,7 @@ export function internalUsersConfigOf(
   const url = env[urlName]
   const apiKey = env[`${envPrefix(system)}_COLMEIA_KEY`]
   if (!url || !apiKey) return null
-  return { baseUrl: httpsBase(url, urlName), apiKey }
+  return { baseUrl: httpsBase(url, urlName), apiKey, accessHeaders: accessHeadersOf(env) }
 }
 
 export function createInternalUsersReader(
@@ -44,7 +44,7 @@ export function createInternalUsersReader(
         system,
         step: 'users',
         url: `${config.baseUrl}/internal/colmeia/users`,
-        headers: { 'x-api-key': config.apiKey },
+        headers: { ...config.accessHeaders, 'x-api-key': config.apiKey },
         schema: answerSchema,
         fetcher,
       })

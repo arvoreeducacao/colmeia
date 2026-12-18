@@ -100,3 +100,5 @@ Every setting comes from an environment variable. Secrets never go in the reposi
 | `PROPOLIS_COLMEIA_KEY` | with `PROPOLIS_COLMEIA_URL` | none | Service key of Própolis sent in the `x-api-key` header. It only reads the list of people with an account |
 | `SUPERAUTOR_COLMEIA_URL` | yes for the SuperAutor reader | none | HTTPS base address of SuperAutor. Set it with `SUPERAUTOR_COLMEIA_KEY`, or neither. Acessos reads `GET /internal/colmeia/users`, read only |
 | `SUPERAUTOR_COLMEIA_KEY` | with `SUPERAUTOR_COLMEIA_URL` | none | Service key of SuperAutor sent in the `x-api-key` header. It only reads the list of people with an account |
+| `INTERNAL_ACCESS_CLIENT_ID` | no | none | Client id of the Cloudflare Access service token of Colmeia. Set it with `INTERNAL_ACCESS_CLIENT_SECRET`. Sent as `cf-access-client-id` to Metabase and the internal users routes, which sit behind Access |
+| `INTERNAL_ACCESS_CLIENT_SECRET` | with `INTERNAL_ACCESS_CLIENT_ID` | none | Client secret of that service token, sent as `cf-access-client-secret` |
