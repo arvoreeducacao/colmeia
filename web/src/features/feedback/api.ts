@@ -86,5 +86,9 @@ export const offerFeedback = (receiverId: string, topic: string, fetcher: typeof
 export const shareFeedback = (id: string, shared: boolean, fetcher: typeof fetch = fetch) =>
   send(`/${id}/share`, 'PUT', { shared }, fetcher)
 
-export const decideFeedback = (id: string, choice: 'send' | 'discard', fetcher: typeof fetch = fetch) =>
-  send(`/${id}/decide`, 'POST', { choice }, fetcher)
+export const decideFeedback = (
+  id: string,
+  choice: 'send' | 'discard' | 'restore',
+  sbi?: Sbi,
+  fetcher: typeof fetch = fetch,
+) => send(`/${id}/decide`, 'POST', sbi ? { choice, sbi } : { choice }, fetcher)

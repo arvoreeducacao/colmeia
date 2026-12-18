@@ -1,15 +1,15 @@
 import { ChatCircleText, PaperPlaneTilt, WarningCircle } from '@phosphor-icons/react'
-import { type FormEvent, useEffect, useId, useMemo, useState } from 'react'
+import { type FormEvent, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { useResource } from '../../api/use-resource.js'
 import { formatCalendarDate, interpolate } from '../../i18n/format.js'
 import { PageHeader } from '../../shell/page-header.js'
-import { AiMark } from '../../ui/ai.js'
+import { AiMark, AiTag, prefersReducedMotion } from '../../ui/ai.js'
 import { Avatar } from '../../ui/avatar.js'
 import { Button } from '../../ui/button.js'
 import { Checkbox } from '../../ui/checkbox.js'
 import { EmptyState } from '../../ui/empty-state.js'
-import { Input } from '../../ui/input.js'
+import { Input, Textarea } from '../../ui/input.js'
 import { ResourceView } from '../../ui/resource-view.js'
 import { Select } from '../../ui/select.js'
 import { StatusDot } from '../../ui/status-dot.js'
@@ -214,30 +214,94 @@ type OpenItem = {
 const dotOf = (status: FeedbackStatus) =>
   status === 'confirming' ? 'warn' : status === 'unreachable' ? 'risk' : 'idle'
 
+export const LEAVE_MS = 300
+
+export type Outcome =
+  | { id: string; kind: 'delivered'; name: string; at: string }
+  | { id: string; kind: 'discarded'; name: string; at: string }
+
+const sbiFields = ['situation', 'behavior', 'impact'] as const
+
+const timeOf = (iso: string) =>
+  new Intl.DateTimeFormat('pt-BR', {
+    hour: '2-digit',
+    minute: '2-digit',
+    timeZone: 'America/Sao_Paulo',
+  }).format(new Date(iso))
+
+function ReviewField({
+  field,
+  value,
+  owned,
+  onChange,
+}: {
+  field: (typeof sbiFields)[number]
+  value: string
+  owned: boolean
+  onChange: (value: string) => void
+}) {
+  const id = useId()
+  return (
+    <div className={owned ? 'fb-review-field e-ai-draft is-owned' : 'fb-review-field e-ai-draft'}>
+      <div className="fb-review-label">
+        <label htmlFor={id}>{t.received[field]}</label>
+        {owned ? null : <AiTag>{t.open.aiWrote}</AiTag>}
+      </div>
+      <Textarea
+        id={id}
+        className="fb-review-input e-ai-wash"
+        value={value}
+        rows={2}
+        maxLength={800}
+        onChange={(event) => onChange(event.target.value)}
+      />
+    </div>
+  )
+}
+
 function OpenRow({
   item,
   open,
   onToggle,
-  onSaved,
+  onDone,
 }: {
   item: OpenItem
   open: boolean
   onToggle: () => void
-  onSaved: (mine: Mine) => void
+  onDone: (outcome: Outcome, mine: Mine) => void
 }) {
   const id = useId()
-  const [state, setState] = useState<'idle' | 'busy' | 'failed'>('idle')
+  const [state, setState] = useState<'idle' | 'busy' | 'failed' | 'leaving'>('idle')
+  const [text, setText] = useState<Sbi | null>(item.sbi)
+  const [owned, setOwned] = useState<ReadonlySet<string>>(new Set())
+  const edit = (field: (typeof sbiFields)[number], value: string) => {
+    setText((current) => (current ? { ...current, [field]: value } : current))
+    setOwned((current) => new Set([...current, field]))
+  }
+  const complete = text !== null && sbiFields.every((field) => text[field].trim().length > 0)
   const decide = async (choice: 'send' | 'discard') => {
+    if (choice === 'send' && !complete) return
     setState('busy')
     try {
-      onSaved(await decideFeedback(item.id, choice))
-      setState('idle')
+      const mine = await decideFeedback(
+        item.id,
+        choice,
+        choice === 'send' && owned.size > 0 && text ? text : undefined,
+      )
+      setState('leaving')
+      const outcome: Outcome = {
+        id: item.id,
+        kind: choice === 'send' ? 'delivered' : 'discarded',
+        name: item.receiver ?? '',
+        at: new Date().toISOString(),
+      }
+      setTimeout(() => onDone(outcome, mine), prefersReducedMotion() ? 0 : LEAVE_MS)
     } catch {
       setState('failed')
     }
   }
   return (
-    <li className="fb-open-item">
+    <li className={state === 'leaving' ? 'fb-open-item is-leaving' : 'fb-open-item'}>
       <div className="fb-open-row">
         <span className="fb-open-what">
           <b>{item.text}</b>
@@ -260,9 +324,17 @@ function OpenRow({
           </Button>
         ) : null}
       </div>
-      {item.sbi && open ? (
+      {text && open ? (
         <div id={`${id}-text`} className="fb-review">
-          <SbiBlock sbi={item.sbi} />
+          {sbiFields.map((field) => (
+            <ReviewField
+              key={field}
+              field={field}
+              value={text[field]}
+              owned={owned.has(field)}
+              onChange={(value) => edit(field, value)}
+            />
+          ))}
           <div className="fb-review-actions">
             <Button
               size="sm"
@@ -288,16 +360,65 @@ function OpenRow({
   )
 }
 
+function OutcomeRow({
+  outcome,
+  onUndo,
+  onExpire,
+}: {
+  outcome: Outcome
+  onUndo: () => void
+  onExpire: () => void
+}) {
+  const expire = useRef(onExpire)
+  expire.current = onExpire
+  useEffect(() => {
+    if (outcome.kind !== 'discarded') return
+    const timer = setTimeout(() => expire.current(), UNDO_MS)
+    return () => clearTimeout(timer)
+  }, [outcome])
+  return (
+    <li className="fb-open-item">
+      <p className="fb-outcome e-fresh" role="status">
+        {outcome.kind === 'delivered'
+          ? interpolate(t.open.delivered, { name: outcome.name, time: timeOf(outcome.at) })
+          : interpolate(t.open.discarded, { name: outcome.name })}
+        {outcome.kind === 'discarded' ? (
+          <Button size="sm" variant="quiet" onClick={onUndo}>
+            {t.open.undo}
+          </Button>
+        ) : null}
+      </p>
+    </li>
+  )
+}
+
 export function FeedbackBody({
   data,
   onSaved,
   reviewing = null,
+  initialOutcomes = [],
 }: {
   data: Mine
   onSaved: (mine: Mine) => void
   reviewing?: string | null
+  initialOutcomes?: Outcome[]
 }) {
   const [openId, setOpenId] = useState<string | null>(reviewing)
+  const [outcomes, setOutcomes] = useState<Outcome[]>(initialOutcomes)
+  const done = (outcome: Outcome, mine: Mine) => {
+    setOutcomes((current) => [...current.filter((item) => item.id !== outcome.id), outcome])
+    onSaved(mine)
+  }
+  const forget = (id: string) => setOutcomes((current) => current.filter((item) => item.id !== id))
+  const undo = async (outcome: Outcome) => {
+    try {
+      onSaved(await decideFeedback(outcome.id, 'restore'))
+      forget(outcome.id)
+      setOpenId(outcome.id)
+    } catch {
+      forget(outcome.id)
+    }
+  }
   const open: OpenItem[] = [
     ...data.requested.map((item) => ({
       id: item.id,
@@ -344,19 +465,29 @@ export function FeedbackBody({
           <StartForm mode="offer" data={data} onSaved={onSaved} />
         </div>
       </section>
-      {open.length > 0 ? (
+      {open.length > 0 || outcomes.length > 0 ? (
         <section aria-labelledby="fb-open-title" className="fb-section">
           <h2 id="fb-open-title" className="fb-heading">
             {t.open.heading}
           </h2>
           <ul className="e-card fb-open">
-            {open.map((item) => (
-              <OpenRow
-                key={item.id}
-                item={item}
-                open={openId === item.id}
-                onToggle={() => setOpenId((current) => (current === item.id ? null : item.id))}
-                onSaved={onSaved}
+            {open
+              .filter((item) => !outcomes.some((outcome) => outcome.id === item.id))
+              .map((item) => (
+                <OpenRow
+                  key={item.id}
+                  item={item}
+                  open={openId === item.id}
+                  onToggle={() => setOpenId((current) => (current === item.id ? null : item.id))}
+                  onDone={done}
+                />
+              ))}
+            {outcomes.map((outcome) => (
+              <OutcomeRow
+                key={outcome.id}
+                outcome={outcome}
+                onUndo={() => void undo(outcome)}
+                onExpire={() => forget(outcome.id)}
               />
             ))}
           </ul>

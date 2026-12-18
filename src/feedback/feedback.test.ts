@@ -169,7 +169,7 @@ describe.skipIf(!testDatabaseUrl)('feedback between people', () => {
     expect(await feedback.service.sharedCount(people.analyst)).toBe(1)
   })
 
-  it('opens a conversation in Slack to give feedback, and lets the giver discard it', async () => {
+  it('opens a conversation in Slack to give feedback, lets the giver discard, undo, edit and deliver it', async () => {
     gateway.answer('feedback.intent', { intent: 'give', person: 'marcos', topic: null })
     const started = await feedback.service.start(caio, 'quero dar um feedback para o Marcos')
     expect(started).toMatchObject({
@@ -192,6 +192,24 @@ describe.skipIf(!testDatabaseUrl)('feedback between people', () => {
     const mine = await feedback.service.decide(caio, id, { choice: 'discard' })
     expect(mine.given.find((item) => item.id === id)).toMatchObject({ status: 'discarded', sbi: null })
     expect(await feedback.service.awaitingReply(id)).toBe(false)
+    const back = await feedback.service.decide(caio, id, { choice: 'restore' })
+    expect(back.given.find((item) => item.id === id)).toMatchObject({ status: 'confirming' })
+    slack.sent.length = 0
+    await feedback.service.decide(caio, id, {
+      choice: 'send',
+      sbi: {
+        situation: 'Na reunião de terça.',
+        behavior: 'Marcos trouxe os riscos cedo.',
+        impact: 'Evitamos retrabalho.',
+      },
+    })
+    expect(slack.sent.map((item) => item.email)).toEqual(['marcos@example.com'])
+    expect((await feedback.service.mine(marcos)).received).toMatchObject([
+      { sbi: { behavior: 'Marcos trouxe os riscos cedo.' } },
+    ])
+    await expect(feedback.service.decide(caio, id, { choice: 'restore' })).rejects.toMatchObject({
+      code: 'invalid_input',
+    })
   })
 
   it('suggests asking for feedback after a 1:1 note, at most once a month', async () => {

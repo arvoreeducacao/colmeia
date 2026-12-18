@@ -161,6 +161,51 @@
   padding: 4px 0 16px;
 }
 
+.fb-review-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+}
+
+.fb-review-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 560;
+  color: var(--muted);
+}
+
+.fb-review-input {
+  min-height: 56px;
+  resize: vertical;
+}
+
+.fb-open-item.is-leaving {
+  animation: fb-leave 300ms var(--ease-in) forwards;
+}
+
+@keyframes fb-leave {
+  to {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+
+.fb-outcome {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 48px;
+  margin: 0 -6px;
+  padding: 0 6px;
+  border-radius: var(--r-tag);
+  font-size: 13px;
+  color: var(--muted);
+}
+
 .fb-review-actions {
   display: flex;
   align-items: center;
@@ -288,5 +333,11 @@
 
   .fb-open-action {
     margin-left: -10px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fb-open-item.is-leaving {
+    animation: none;
   }
 }

@@ -58,6 +58,10 @@ export const feedbackMessages = {
     hide: 'Fechar texto',
     send: 'Entregar para {name}',
     discard: 'Descartar',
+    aiWrote: 'Escrita pela IA',
+    delivered: 'Entregou para {name} às {time}',
+    discarded: 'Feedback para {name} descartado',
+    undo: 'Desfazer',
     decideFailed: 'Não conseguimos salvar. Tente de novo.',
     status: {
       pending: 'na fila da IA',

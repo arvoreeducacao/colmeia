@@ -55,7 +55,16 @@ const intentSchema = z.object({
 const askSchema = z.object({ giverId: z.uuid(), topic: z.string().trim().max(200).nullish() })
 const offerSchema = z.object({ receiverId: z.uuid(), topic: z.string().trim().max(200).nullish() })
 const shareSchema = z.object({ shared: z.boolean() })
-const decideSchema = z.object({ choice: z.enum(['send', 'discard']) })
+const decideSchema = z.object({
+  choice: z.enum(['send', 'discard', 'restore']),
+  sbi: z
+    .object({
+      situation: z.string().trim().min(1).max(800),
+      behavior: z.string().trim().min(1).max(800),
+      impact: z.string().trim().min(1).max(800),
+    })
+    .optional(),
+})
 
 const shapeSystem = [
   'You help one colleague write feedback to another colleague, in the SBI form: situation, behavior and impact.',
@@ -390,12 +399,26 @@ export class FeedbackService {
   }
 
   async decide(viewer: Viewer, id: string, raw: unknown) {
-    const { choice } = decideSchema.parse(raw)
+    const { choice, sbi } = decideSchema.parse(raw)
     const row = await this.deps.store.get(id)
     if (!row || row.giverId !== viewer.personId) throw new FeedbackError('not_found', 'feedback not found')
+    if (choice === 'restore') {
+      if (row.status !== 'discarded' || !row.content)
+        throw new FeedbackError('invalid_input', 'only a discarded text comes back')
+      await this.deps.store.move(row.id, ['discarded'], { status: 'confirming' })
+      return this.mine(viewer)
+    }
     if (row.status !== 'confirming')
       throw new FeedbackError('invalid_input', 'the text is not waiting for an ok')
-    await this.choose(viewer, id, choice)
+    if (choice === 'discard') {
+      await this.deps.store.move(row.id, ['confirming'], { status: 'discarded', draft: null })
+      return this.mine(viewer)
+    }
+    if (sbi) {
+      const content = await this.deps.vault.seal(this.contentRef(row), JSON.stringify(sbi))
+      await this.deps.store.move(row.id, ['confirming'], { content })
+    }
+    await this.choose(viewer, id, 'send')
     return this.mine(viewer)
   }
 

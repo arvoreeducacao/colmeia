@@ -42,6 +42,26 @@ describe('feedback in Eu', () => {
     expect(html).toContain('Fechar texto')
     expect(html).toContain('Entregar para Fábio')
     expect(html).toContain('Voltamos ao ar em meia hora')
+    expect(html.match(/<textarea[^>]*e-ai-wash/g)).toHaveLength(3)
+    expect(html.match(/Escrita pela IA/g)).toHaveLength(3)
+    expect(html.match(/class="fb-review-field e-ai-draft"/g)).toHaveLength(3)
+  })
+
+  it('keeps a line after delivering, and offers to undo a discard', () => {
+    const html = renderToStaticMarkup(
+      <FeedbackBody
+        data={{ ...exampleMine(), given: [] }}
+        onSaved={() => {}}
+        initialOutcomes={[
+          { id: 'g-1', kind: 'delivered', name: 'Fábio', at: '2027-03-05T13:42:00.000Z' },
+          { id: 'g-2', kind: 'discarded', name: 'Davi', at: '2027-03-05T13:43:00.000Z' },
+        ]}
+      />,
+    )
+    expect(html).toContain('Entregou para Fábio às 10:42')
+    expect(html).toContain('Feedback para Davi descartado')
+    expect(html.match(/>Desfazer</g)).toHaveLength(1)
+    expect(html).toContain('fb-outcome e-fresh')
   })
 
   it('tells the person when Gente has not switched it on and keeps the forms closed', () => {
@@ -58,7 +78,7 @@ describe('feedback in Eu', () => {
     }) as unknown as typeof fetch
     await askFeedback('p-caio', '', fetcher)
     await shareFeedback('f-1', true, fetcher)
-    await decideFeedback('g-1', 'send', fetcher)
+    await decideFeedback('g-1', 'send', undefined, fetcher)
     expect(calls).toEqual([
       { url: '/api/feedback/ask', body: '{"giverId":"p-caio","topic":null}' },
       { url: '/api/feedback/f-1/share', body: '{"shared":true}' },
