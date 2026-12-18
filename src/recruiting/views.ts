@@ -65,6 +65,20 @@ export const viewStatusOf = (status: OpeningStatus): ViewStatus =>
 
 type SamePerson = { applicationId: string; candidateName: string; prospect: Prospect }
 
+type InterviewVerdictWait = {
+  application: Application & { candidate: { name: string } }
+  stage: Stage
+  next: Stage
+  suggestion: 'advance' | 'reject' | 'unsure'
+  reason: string
+}
+
+const verdictLead = {
+  advance: 'A IA leu a entrevista e sugere seguir',
+  reject: 'A IA leu a entrevista e sugere reprovar',
+  unsure: 'A IA leu a entrevista e não tem certeza',
+} as const
+
 export function decisionId(key: string): string {
   const hex = createHash('sha256').update(key).digest('hex')
   const variant = (8 + (Number.parseInt(hex.charAt(16), 16) % 4)).toString(16)
@@ -543,6 +557,7 @@ export class RecruitingViews {
     followUps: Prospect[] = [],
     samePeople: SamePerson[] = [],
     unbooked: { application: Application & { candidate: { name: string } }; stage: Stage }[] = [],
+    verdicts: InterviewVerdictWait[] = [],
   ) {
     const decisions: {
       id: string
@@ -705,7 +720,45 @@ export class RecruitingViews {
         options: [{ id: 'book', label: 'Marcar no próximo horário livre', primary: true }],
       })
     }
+    for (const { application, stage, next, suggestion, reason } of verdicts) {
+      const first = firstName(application.candidate.name)
+      decisions.push({
+        id: decisionId(`verdict:${application.id}:${stage.key}`),
+        title: `Decidir ${stage.name} de ${first}`,
+        detail: `${verdictLead[suggestion]}: ${reason}`,
+        people: [{ name: application.candidate.name }],
+        options: [
+          { id: 'advance', label: `Passar para ${next.name}`, primary: suggestion !== 'reject' },
+          { id: 'reject', label: 'Reprovar', primary: suggestion === 'reject' },
+        ],
+      })
+    }
     return decisions
+  }
+
+  private async verdicts(
+    viewer: Viewer,
+    opening: Opening,
+    applications: (Application & { candidate: { name: string } })[],
+  ): Promise<InterviewVerdictWait[]> {
+    if (opening.status !== 'open') return []
+    const subject = await this.ctx.subjectOf(opening, viewer)
+    const waiting: InterviewVerdictWait[] = []
+    for (const application of applications) {
+      if (application.status !== 'active') continue
+      const index = opening.stages.findIndex((s) => s.key === application.stage)
+      const stage = opening.stages[index]
+      const next = opening.stages[index + 1]
+      if (!stage?.schedulesInterview || !next || stage.owner === 'agent') continue
+      if (!canAct(viewer, stage.owner, subject)) continue
+      const verdict = (await this.store.listEvents(application.id)).findLast(
+        (event) => event.type === 'interview_verdict' && event.data.stage === stage.key,
+      )
+      const suggestion = verdict?.data.suggestion
+      if (suggestion !== 'advance' && suggestion !== 'reject' && suggestion !== 'unsure') continue
+      waiting.push({ application, stage, next, suggestion, reason: String(verdict?.data.reason ?? '') })
+    }
+    return waiting
   }
 
   private async unbooked(
@@ -801,6 +854,7 @@ export class RecruitingViews {
         this.sourcing && isPeopleTeam(viewer) ? this.sourcing.followUpDue(prospects) : [],
         samePeople,
         await this.unbooked(viewer, opening, applications),
+        await this.verdicts(viewer, opening, applications),
       ),
       activity: [...sourcingActivity(opening.id, prospects, this.ctx.hours.utcOffsetMinutes), ...events]
         .sort((a, b) => b.occurredAt.localeCompare(a.occurredAt))
@@ -1218,6 +1272,23 @@ export class RecruitingViews {
         if (booking) {
           if (optionId !== 'book') throw new RecruitingError('invalid_input', 'unknown option')
           await this.services.conversation.schedule(viewer, booking.application.id)
+          return
+        }
+        const verdict = (
+          await this.verdicts(
+            viewer,
+            opening,
+            await this.store.listApplications({ openingId: opening.id, status: 'active' }),
+          )
+        ).find(({ application, stage }) => decisionId(`verdict:${application.id}:${stage.key}`) === id)
+        if (verdict) {
+          if (optionId === 'advance') {
+            await this.services.funnel.move(viewer, verdict.application.id, verdict.next.key)
+          } else if (optionId === 'reject') {
+            await this.services.funnel.reject(viewer, verdict.application.id, {})
+          } else {
+            throw new RecruitingError('invalid_input', 'unknown option')
+          }
           return
         }
       }
