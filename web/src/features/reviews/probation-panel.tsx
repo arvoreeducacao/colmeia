@@ -4,7 +4,6 @@ import { formatCalendarDate, interpolate, plural } from '../../i18n/format.js'
 import { AiMark } from '../../ui/ai.js'
 import { useAutoGrow } from '../../ui/auto-grow.js'
 import { Button } from '../../ui/button.js'
-import { Chip } from '../../ui/chip.js'
 import { FilterTabs } from '../../ui/filter-tabs.js'
 import { HelpTip } from '../../ui/help-tip.js'
 import { ResourceView } from '../../ui/resource-view.js'
@@ -481,8 +480,11 @@ export function ProbationCard({
   return (
     <div className="pb-card">
       <div className="pb-card-head">
-        <StatusDot status={situation.status} label={situation.label} />
         <b>{text.title}</b>
+        <span className="pb-status">
+          <StatusDot status={situation.status} />
+          {situation.label}
+        </span>
         <span className="pb-card-meta e-num">{headerMeta(detail)}</span>
       </div>
       {detail.status === 'cancelled' && detail.cancelReason ? (
@@ -499,7 +501,7 @@ export function ProbationCard({
             value={String(checkpoint.day)}
             onChange={(id) => setSelected(Number(id))}
           />
-          <Chip outlined>{probationStatusLabel(checkpoint)}</Chip>
+          <span className="pb-checkpoint-status">{probationStatusLabel(checkpoint)}</span>
         </div>
       ) : null}
       {checkpoint ? <CheckpointView detail={detail} checkpoint={checkpoint} onSaved={onSaved} /> : null}

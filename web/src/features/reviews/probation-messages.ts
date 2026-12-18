@@ -1,6 +1,19 @@
 export const probationMessages = {
   list: {
     title: 'Experiência',
+    eyebrow: 'Jornada',
+    summary: {
+      open: {
+        zero: 'Nenhuma experiência aberta',
+        one: '{count} experiência aberta',
+        other: '{count} experiências abertas',
+      },
+      attention: {
+        zero: ', nenhuma pede atenção agora.',
+        one: ', {count} pede atenção agora.',
+        other: ', {count} pedem atenção agora.',
+      },
+    },
     caption: 'Pessoas em período de experiência',
     loading: 'Carregando os períodos de experiência',
     open: { zero: 'nenhum aberto', one: '{count} aberto', other: '{count} abertos' },
