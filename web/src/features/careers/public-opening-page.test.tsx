@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { MemoryRouter } from 'react-router'
 import { describe, expect, it } from 'vitest'
-import { examplePage, exampleOpening, type PublicOpening } from './careers-client.js'
+import { exampleOpening, examplePage, type PublicOpening } from './careers-client.js'
 import { mountStructuredData, PublicOpeningView } from './public-opening-page.js'
 
 const page = examplePage()
