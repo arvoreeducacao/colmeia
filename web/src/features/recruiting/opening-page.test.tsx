@@ -19,6 +19,7 @@ import {
   openingConfirmText,
   retrying,
   splitByDay,
+  stageColumns,
   withoutActivity,
   withoutDecision,
   withRequest,
@@ -111,6 +112,12 @@ describe('opening page', () => {
       `href="/openings/${exampleIds.sdrOpening}/applications/${exampleIds.marinaApplication}"`,
     )
     expect(html).toContain('Vaga 3 da entrega, ainda livre')
+  })
+
+  it('balances the stage rows so no stage sits alone on the last one', () => {
+    expect([1, 4, 5, 6, 7, 8, 10, 11].map(stageColumns)).toEqual([1, 4, 5, 3, 4, 4, 5, 4])
+    expect(stageColumns(0)).toBe(1)
+    expect(render()).toContain(`style="--stage-cols:${stageColumns(opening.stages.length)}"`)
   })
 
   it('shows every stage with who runs it and what it needs to pass', () => {

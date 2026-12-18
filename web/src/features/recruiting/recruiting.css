@@ -348,7 +348,7 @@
 
 .rc-stages {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  grid-template-columns: repeat(var(--stage-cols, 5), minmax(0, 1fr));
   margin: 0;
   padding: 0;
   list-style: none;
@@ -363,7 +363,9 @@
   gap: 6px;
   min-width: 0;
   padding: 12px 14px;
+  border-top: 1px solid var(--line);
   border-left: 1px solid var(--line);
+  margin-top: -1px;
   margin-left: -1px;
 }
 
@@ -1333,11 +1335,6 @@
 
   .rc-stages {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .rc-stage {
-    border-top: 1px solid var(--line);
-    margin-top: -1px;
   }
 
   .rc-opening-grid {
