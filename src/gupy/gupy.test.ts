@@ -180,6 +180,19 @@ describe('gupy service', () => {
     expect(store.runs.length).toBe(before)
   })
 
+  it('starts a scheduled run again when the last one did not finish', async () => {
+    const store = new MemoryGupyStore()
+    const service = serviceOf(store)
+    const run = await store.begin(null)
+    if (run) await store.finish(run.id, 'failed', 'interrupted')
+    service.schedule(1_000_000)
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    await service.idle()
+    service.stop()
+    expect(store.runs).toHaveLength(2)
+    expect(store.runs[1]).toMatchObject({ status: 'completed' })
+  })
+
   it('starts a scheduled run when there is none yet', async () => {
     const store = new MemoryGupyStore()
     const service = serviceOf(store)

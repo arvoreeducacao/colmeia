@@ -29,7 +29,7 @@ export type GupyStore = {
   upsertJobs(jobs: JobRecord[]): Promise<void>
   upsertApplications(applications: ApplicationRecord[]): Promise<void>
   summary(): Promise<GupySummary>
-  lastStartedAt(): Promise<Date | null>
+  lastFinishedStartAt(): Promise<Date | null>
 }
 
 type RunRow = {
@@ -173,9 +173,9 @@ export function createPostgresGupyStore(pool: Pool): GupyStore {
         lastImport: last.rows[0] ? toRun(last.rows[0]) : null,
       }
     },
-    async lastStartedAt() {
+    async lastFinishedStartAt() {
       const { rows } = await pool.query<{ started_at: Date | null }>(
-        'SELECT max(started_at) AS started_at FROM gupy_imports',
+        "SELECT max(started_at) AS started_at FROM gupy_imports WHERE status IN ('completed', 'partial')",
       )
       return rows[0]?.started_at ?? null
     },

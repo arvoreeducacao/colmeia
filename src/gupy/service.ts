@@ -8,7 +8,7 @@ export const gupyReaderRoles: readonly Role[] = ['people_team', 'admin']
 
 const STALE_RUN_MS = 15 * 60 * 1000
 const DAY_MS = 24 * 60 * 60 * 1000
-const CHECK_MS = 60 * 60 * 1000
+const CHECK_MS = 15 * 60 * 1000
 
 export class GupyServiceError extends Error {
   constructor(readonly code: 'off' | 'busy') {
@@ -83,7 +83,7 @@ export class GupyService {
     if (!this.enabled || this.ticker) return
     const now = this.deps.now ?? Date.now
     const tick = async () => {
-      const last = await this.deps.store.lastStartedAt()
+      const last = await this.deps.store.lastFinishedStartAt()
       if (last && now() - last.getTime() < DAY_MS) return
       await this.start(null)
     }
