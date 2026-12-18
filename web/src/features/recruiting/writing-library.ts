@@ -4,6 +4,7 @@ import {
   type WritingAssessmentInput,
   writingAssessmentLimits,
 } from './api/schemas.js'
+import { formatNumber } from './format.js'
 import { messages } from './messages.js'
 import { splitLines } from './scenarios.js'
 
@@ -54,7 +55,11 @@ export function validateWriting(
   const minutes = wholeIn(form.timeLimitMinutes, writingAssessmentLimits.minutes)
   if (minutes === null) found.timeLimitMinutes = interpolate(errors.range, writingAssessmentLimits.minutes)
   const chars = wholeIn(form.maxChars, writingAssessmentLimits.chars)
-  if (chars === null) found.maxChars = interpolate(errors.range, writingAssessmentLimits.chars)
+  if (chars === null)
+    found.maxChars = interpolate(errors.range, {
+      min: formatNumber(writingAssessmentLimits.chars.min),
+      max: formatNumber(writingAssessmentLimits.chars.max),
+    })
   if (Object.keys(found).length > 0 || minutes === null || chars === null) return { errors: found }
   return {
     input: {

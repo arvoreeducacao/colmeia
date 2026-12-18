@@ -50,7 +50,7 @@ describe('written assessment form', () => {
       case: 'Preencha este campo.',
       rubric: 'Use até 12 linhas.',
       timeLimitMinutes: 'Use um número inteiro de 5 a 120.',
-      maxChars: 'Use um número inteiro de 100 a 5000.',
+      maxChars: 'Use um número inteiro de 100 a 5.000.',
     })
   })
 
