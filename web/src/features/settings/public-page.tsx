@@ -5,8 +5,8 @@ import { interpolate } from '../../i18n/format.js'
 import type { Session } from '../../session/session.js'
 import { useSession } from '../../session/session-context.js'
 import { PageHeader } from '../../shell/page-header.js'
-import { Button } from '../../ui/button.js'
 import { AllSaved } from '../../ui/all-saved.js'
+import { Button } from '../../ui/button.js'
 import { ChoiceGroup } from '../../ui/choice-group.js'
 import { Input } from '../../ui/input.js'
 import { ModelHead } from '../../ui/model-head.js'
@@ -305,7 +305,7 @@ export function PublicPageBody({
   return (
     <div className="pp">
       <div className="pp-form">
-        <ModelHead eyebrow={t.eyebrow} title={t.title} summary={t.lead} />
+        <ModelHead title={t.title} summary={t.lead} />
         {canEdit ? null : <p className="pp-note">{t.readOnly}</p>}
         <section className="pp-section" aria-labelledby="pp-identity">
           <h2 id="pp-identity">{t.identity.heading}</h2>
