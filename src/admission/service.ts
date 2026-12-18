@@ -135,7 +135,7 @@ export type LinkPage = {
   firstName: string
   open: boolean
   dueDate: string | null
-  cpfNumber: 'missing' | 'received' | null
+  cpfNumber: { tail: string | null } | 'missing' | null
   documents: DocumentRow[]
 }
 
@@ -744,7 +744,11 @@ export class AdmissionService {
       firstName: firstName(person.preferredName ?? person.name),
       open: step.status === 'waiting',
       dueDate: step.dueDate,
-      cpfNumber: asksCpf(step.definition.collects) ? (output.cpf?.number ? 'received' : 'missing') : null,
+      cpfNumber: asksCpf(step.definition.collects)
+        ? output.cpf?.number
+          ? { tail: output.cpf.tail ?? null }
+          : 'missing'
+        : null,
       documents: effectiveDocuments(output, step.definition.collects).map((document) => ({
         ...document,
         ...(output.documents[document.key] as DocumentState),
@@ -788,7 +792,7 @@ export class AdmissionService {
     const issue = check ? issueOf(check) : null
     const at = this.now().toISOString()
     let state: DocumentState
-    let cpfRead = false
+    let cpfRead: string | null = null
     if (issue) {
       state = { status: 'refused', issue: issueText[issue], at }
     } else {
@@ -801,7 +805,7 @@ export class AdmissionService {
           ['pis', check.numbers.pis ? validPis(check.numbers.pis) : null],
         ]
         for (const [field, value] of numbers) if (value) await core.writeField(person.id, field, value)
-        cpfRead = Boolean(numbers[0]?.[1])
+        cpfRead = numbers[0]?.[1] ?? null
       }
       state = { status: check ? 'received' : 'unchecked', issue: null, at }
     }
@@ -810,9 +814,11 @@ export class AdmissionService {
       const output = this.documentsOf(current)
       output.documents[key] = state
       if (cpfRead) {
+        const typed = output.cpf?.number === 'typed'
         output.cpf = {
-          number: output.cpf?.number ?? 'read',
+          number: typed ? 'typed' : 'read',
           shownOnId: (output.cpf?.shownOnId ?? false) || key !== CPF_DOCUMENT,
+          tail: typed ? output.cpf?.tail : cpfRead.slice(-2),
         }
       }
       complete = requiredDone(output, current.definition.collects)
@@ -838,7 +844,7 @@ export class AdmissionService {
     let complete = false
     await engine.patchStep(request.id, step.key, (current) => {
       const output = this.documentsOf(current)
-      output.cpf = { number: 'typed', shownOnId: output.cpf?.shownOnId ?? false }
+      output.cpf = { number: 'typed', shownOnId: output.cpf?.shownOnId ?? false, tail: cpf.slice(-2) }
       complete = requiredDone(output, current.definition.collects)
       return { output, note: documentsProgress(output, current.definition.collects) }
     })

@@ -18,6 +18,7 @@ import { ReadAudit } from '../security/audit.js'
 import { createTestVault } from '../security/testing.js'
 import { createApp } from '../server/app.js'
 import { type AdmissionModule, createAdmissionModule } from './index.js'
+import { cpfScript, cpfScriptHash } from './page.js'
 import type { DirectHire } from './service.js'
 import type { Envelope, EnvelopeState, NewEnvelope, Signatree } from './signatree.js'
 
@@ -409,6 +410,8 @@ describe.skipIf(!testDatabaseUrl)('admission agent', () => {
     const page = await app.request(`/public/admission/${link}`)
     expect(page.status).toBe(200)
     const html = await page.text()
+    expect(page.headers.get('content-security-policy')).toContain(`script-src '${cpfScriptHash}'`)
+    expect(html).toContain(`<script>${cpfScript}</script>`)
     expect(html).toContain('0 de 8 enviados')
     expect(html).toContain('Número do CPF')
     expect(html).toContain('Se o RG ou a CNH mostram o número do CPF, não precisa.')
@@ -420,7 +423,12 @@ describe.skipIf(!testDatabaseUrl)('admission agent', () => {
     expect((await typeCpf('111.111.111-11')).headers.get('location')).toContain('error=cpf')
     expect((await typeCpf('529.982.247-25')).headers.get('location')).toContain('sent=cpf_number')
     expect(await core.readField(asPeopleTeam, personId, 'cpf', 'test')).toBe('52998224725')
-    expect(await (await app.request(`/public/admission/${link}`)).text()).toContain('1 de 8 enviados')
+    const typed = await app.request(`/public/admission/${link}`)
+    const typedHtml = await typed.text()
+    expect(typedHtml).toContain('1 de 8 enviados')
+    expect(typedHtml).toContain('•••.•••.•••-25 · enviado')
+    expect(typedHtml).not.toContain('name="cpf"')
+    expect(typedHtml).not.toContain('52998224725')
     const tampered = `${link.slice(0, -1)}${link.endsWith('x') ? 'y' : 'x'}`
     expect((await app.request(`/public/admission/${tampered}`)).status).toBe(404)
 

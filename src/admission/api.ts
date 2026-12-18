@@ -5,7 +5,7 @@ import { FlowError } from '../flows/engine.js'
 import { currentTheme } from '../theme/index.js'
 import { MAX_FILE_BYTES } from './documents.js'
 import { JourneyError, type JourneyService } from './journey.js'
-import { renderClosedPage, renderLinkPage } from './page.js'
+import { cpfScriptHash, renderClosedPage, renderLinkPage } from './page.js'
 import { AdmissionError, type AdmissionService, CPF_NUMBER } from './service.js'
 
 const statusOf: Record<AdmissionError['code'], ContentfulStatusCode> = {
@@ -92,8 +92,7 @@ const pageHeaders = {
   'cache-control': 'no-store',
   'referrer-policy': 'no-referrer',
   'x-robots-tag': 'noindex',
-  'content-security-policy':
-    "default-src 'none'; style-src 'unsafe-inline'; font-src 'self' data:; img-src 'self' data:; form-action 'self'; frame-ancestors 'none'",
+  'content-security-policy': `default-src 'none'; script-src '${cpfScriptHash}'; style-src 'unsafe-inline'; font-src 'self' data:; img-src 'self' data:; form-action 'self'; frame-ancestors 'none'`,
 }
 
 export function createPublicAdmissionApi(service: AdmissionService): Hono {
