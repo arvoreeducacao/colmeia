@@ -34,13 +34,13 @@ export function useRecruiting(): RecruitingSource {
   return useContext(RecruitingContext)
 }
 
-export function ExampleDataTag() {
+export function ExampleDataTag({ help = true }: { help?: boolean }) {
   const { example } = useRecruiting()
   if (!example) return null
   return (
     <span className="rc-example">
       <span className="e-chip">{messages.exampleData}</span>
-      <HelpTip label={messages.exampleData} text={messages.exampleDataHelp} />
+      {help ? <HelpTip label={messages.exampleData} text={messages.exampleDataHelp} /> : null}
     </span>
   )
 }

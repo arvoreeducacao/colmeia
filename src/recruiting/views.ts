@@ -568,14 +568,21 @@ export class RecruitingViews {
     }
     if (opening.status === 'open' && isPeopleTeam(viewer) && batch.prospects.length > 0) {
       const count = batch.prospects.length
+      const past = batch.prospects.filter((prospect) => prospect.foundVia === 'past_candidate').length
+      const who =
+        past === 0
+          ? 'Elas não se inscreveram.'
+          : past === count
+            ? 'Elas já se candidataram a outra vaga e foram bem. Só recebem a mensagem depois do seu ok.'
+            : `${plural(past, '1 delas já se candidatou', `${past} delas já se candidataram`)} a outra vaga; as outras não se inscreveram. Quem já se candidatou só recebe a mensagem depois do seu ok.`
       decisions.push({
         id: decisionId(`sourcing:${opening.id}`),
         title: plural(count, 'Abordar 1 pessoa que a IA achou', `Abordar ${count} pessoas que a IA achou`),
         detail: batch.linkedInBy
-          ? `Elas não se inscreveram. A IA escreveu a mensagem de cada uma. Quem tem e-mail recebe do Gmail de quem abriu a vaga; quem está no LinkedIn recebe um convite pela conta de ${batch.linkedInBy}.`
+          ? `${who} A IA escreveu a mensagem de cada uma. Quem tem e-mail recebe do Gmail de quem abriu a vaga; quem está no LinkedIn recebe um convite pela conta de ${batch.linkedInBy}.`
           : batch.prospects.some((prospect) => !prospect.hasEmail)
-            ? 'Elas não se inscreveram. A IA escreveu a mensagem de cada uma. Quem tem e-mail recebe do Gmail de quem abriu a vaga; quem não tem, você aborda pelo perfil com a mensagem pronta.'
-            : 'Elas não se inscreveram. A IA escreveu um e-mail para cada uma, com onde achou o contato e o link para não receber mais. Sai do Gmail de quem abriu a vaga.',
+            ? `${who} A IA escreveu a mensagem de cada uma. Quem tem e-mail recebe do Gmail de quem abriu a vaga; quem não tem, você aborda pelo perfil com a mensagem pronta.`
+            : `${who} A IA escreveu um e-mail para cada uma, com onde achou o contato e o link para não receber mais. Sai do Gmail de quem abriu a vaga.`,
         people: batch.prospects.map((prospect) => ({ name: prospect.name })),
         preview: batch.preview
           ? {

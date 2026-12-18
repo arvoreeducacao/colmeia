@@ -38,6 +38,7 @@ import type {
 } from './api/schemas.js'
 import { AskAgent } from './ask-agent.js'
 import { daysSince, formatClockOrDay, formatDueDate, formatNumber, formatPay, localDate } from './format.js'
+import { InternalMatchesSection } from './internal-matches.js'
 import { MailboxNotice, MailboxPrompt } from './mailbox.js'
 import { messages } from './messages.js'
 import { OutreachReview } from './outreach-review.js'
@@ -646,8 +647,10 @@ export function OpeningView({
   outreach,
   search = null,
   onSearch,
+  internal = null,
 }: {
   opening: OpeningDetail
+  internal?: ReactNode
   now: Date
   busy?: boolean
   failed?: boolean
@@ -800,6 +803,7 @@ export function OpeningView({
                 ))
               )}
             </section>
+            {internal}
             {notice}
             <ol className="rc-stages" aria-label={text.stagesLabel}>
               {opening.stages.map((stage) => (
@@ -971,6 +975,11 @@ export function OpeningPage() {
       busy={busy}
       failed={failed}
       showRejections={canReviewRejections(session.roles)}
+      internal={
+        canReviewRejections(session.roles) && opening.status === 'open' ? (
+          <InternalMatchesSection openingId={opening.id} />
+        ) : null
+      }
       fresh={fresh}
       changed={changed}
       notice={

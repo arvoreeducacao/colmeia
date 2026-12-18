@@ -35,6 +35,8 @@ import {
   companyGuidanceSchema,
   conversationHoldSchema,
   type FeedbackChannel,
+  type InternalMatches,
+  internalMatchesSchema,
   interviewTranscriptSchema,
   type LinkedInConnection,
   type LiveAttempt,
@@ -66,6 +68,7 @@ import {
   openingsListSchema,
   type PrepKit,
   type Prospect,
+  poolProposedSchema,
   prepKitResultSchema,
   prospectFoundSchema,
   prospectsApprovedSchema,
@@ -81,9 +84,11 @@ import {
   scenarioCreatedSchema,
   scenariosListSchema,
   sendRoomSchema,
+  type TalentPool,
   type TranscriptLine,
   type TrialCalls,
   type TrialKind,
+  talentPoolSchema,
   trialCallsSchema,
 } from './schemas.js'
 
@@ -146,6 +151,20 @@ export type RecruitingClient = {
   editOutreach(prospectId: string, draft: OutreachDraft): Promise<Prospect>
   approveProspects(openingId: string, prospectIds: string[]): Promise<number>
   markContacted(prospectId: string): Promise<Prospect>
+  listInternalMatches(openingId: string): Promise<InternalMatches>
+  checkInternalMatches(openingId: string): Promise<InternalMatches>
+  editInternalMatch(
+    matchId: string,
+    changes: { message?: string; leaderNote?: string },
+  ): Promise<InternalMatches>
+  inviteInternalMatch(
+    matchId: string,
+    input: { message: string; leaderNote: string | null },
+  ): Promise<InternalMatches>
+  dismissInternalMatch(matchId: string): Promise<InternalMatches>
+  restoreInternalMatch(matchId: string): Promise<InternalMatches>
+  getTalentPool(query?: string): Promise<TalentPool>
+  proposeFromPool(applicationId: string, openingId: string): Promise<void>
   getCompanyGuidance(): Promise<CompanyGuidance>
   setCompanyGuidance(body: string): Promise<CompanyGuidance>
   getOpeningGuidance(openingId: string): Promise<OpeningGuidance>
@@ -327,6 +346,23 @@ export function createHttpRecruitingClient(
     approveProspects: async (openingId, prospectIds) =>
       (await write(`/openings/${id(openingId)}/prospects/approve`, prospectsApprovedSchema, { prospectIds }))
         .approved,
+    listInternalMatches: (openingId) =>
+      read(`/openings/${id(openingId)}/internal-matches`, internalMatchesSchema),
+    checkInternalMatches: (openingId) =>
+      write(`/openings/${id(openingId)}/internal-matches/check`, internalMatchesSchema),
+    editInternalMatch: (matchId, changes) =>
+      write(`/internal-matches/${id(matchId)}`, internalMatchesSchema, changes, 'PUT'),
+    inviteInternalMatch: (matchId, input) =>
+      write(`/internal-matches/${id(matchId)}/invite`, internalMatchesSchema, input),
+    dismissInternalMatch: (matchId) =>
+      write(`/internal-matches/${id(matchId)}/dismiss`, internalMatchesSchema),
+    restoreInternalMatch: (matchId) =>
+      write(`/internal-matches/${id(matchId)}/restore`, internalMatchesSchema),
+    getTalentPool: (query) =>
+      read(`/talent-pool${query?.trim() ? `?q=${id(query.trim())}` : ''}`, talentPoolSchema),
+    proposeFromPool: async (applicationId, openingId) => {
+      await write(`/talent-pool/${id(applicationId)}/propose`, poolProposedSchema, { openingId })
+    },
     getCompanyGuidance: () => read('/guidance', companyGuidanceSchema),
     setCompanyGuidance: (body) => write('/guidance', companyGuidanceSchema, { body }, 'PUT'),
     getOpeningGuidance: (openingId) => read(`/openings/${id(openingId)}/guidance`, openingGuidanceSchema),

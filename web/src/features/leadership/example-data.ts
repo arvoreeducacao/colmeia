@@ -22,7 +22,7 @@ const periodDays: Record<PeriodKey, number> = { '15d': 15, month: 30, quarter: 9
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
 const person = (n: number, name: string): PersonBrief => ({ id: id(n), name, preferredName: null })
 const daysAgo = (days: number, hour = 14) => {
-  const date = new Date(Date.now() - days * DAY)
+  const date = new Date(Date.now() - 3 * 60 * 60 * 1000 - days * DAY)
   date.setUTCHours(hour + 3, 0, 0, 0)
   return date.toISOString()
 }

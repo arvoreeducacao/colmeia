@@ -283,6 +283,17 @@ export class DevelopmentService {
     }
   }
 
+  async aims(personId: string): Promise<string[]> {
+    const reader: Reader = { agent: 'recruiting', purpose: 'internal_match' }
+    const plans = (await this.deps.store.ofPerson(personId)).filter((plan) => plan.status === 'active')
+    const titles: string[] = []
+    for (const plan of plans) {
+      const content = await this.openJson<PlanContent>(reader, plan, CONTENT_FIELD, plan.content)
+      for (const goal of content?.goals ?? []) titles.push(goal.title)
+    }
+    return titles
+  }
+
   async mine(viewer: Viewer) {
     const plans = (await this.deps.store.ofPerson(viewer.personId)).filter(
       (plan) => plan.status === 'active' || plan.status === 'closed',

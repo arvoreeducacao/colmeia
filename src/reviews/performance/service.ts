@@ -519,6 +519,27 @@ export class PerformanceService {
     return this.review(viewer, id)
   }
 
+  async lastSigned(personId: string) {
+    const signed = (await this.deps.store.ofPerson(personId))
+      .filter((review) => review.status === 'signed' || review.status === 'closed')
+      .sort((a, b) => (b.signedAt ?? '').localeCompare(a.signedAt ?? ''))[0]
+    if (!signed) return null
+    const reader: Reader = { agent: 'recruiting', purpose: 'internal_match' }
+    const [cycle, content, placement] = await Promise.all([
+      this.requireCycle(signed.cycleId),
+      this.openJson<ReviewContent>(reader, signed, CONTENT_FIELD, signed.content),
+      this.openJson<Placement>(reader, signed, PLACEMENT_FIELD, signed.placement),
+    ])
+    const cell = this.finalCell(placement)
+    return {
+      cycle: cycle.name,
+      signedAt: signed.signedAt,
+      performance: cell?.performance ?? null,
+      culture: cell?.culture ?? null,
+      strongest: content?.strongest ?? '',
+    }
+  }
+
   async mine(viewer: Viewer) {
     const reviews = (await this.deps.store.ofPerson(viewer.personId)).filter(
       (review) => review.status === 'closed',

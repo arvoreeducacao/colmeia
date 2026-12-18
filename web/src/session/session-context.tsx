@@ -12,3 +12,7 @@ export function useSession(): Session {
   if (!session) throw new Error('useSession must be used inside SessionProvider')
   return session
 }
+
+export function useMaybeSession(): Session | null {
+  return useContext(SessionContext)
+}
