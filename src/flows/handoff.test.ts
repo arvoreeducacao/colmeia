@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { ActionContext } from './engine.js'
-import { createHandoffActions } from './handoff.js'
+import { createHandoffActions, pendingReadyNote } from './handoff.js'
 import type { FlowRequest, FlowStep } from './model.js'
 
 const request = {
@@ -235,5 +235,12 @@ describe('the ready note', () => {
     ).find((action) => action.key === 'request_accounts')
     const result = await ready?.run(context as unknown as ActionContext)
     expect(result?.note).toBe('Pronto para mandar para o TI, no quadro de pedidos.')
+  })
+})
+
+describe('the note of a handoff waiting for approval', () => {
+  it('comes from the current code, so old notes can be refreshed', () => {
+    expect(pendingReadyNote('request_revoke')).toBe('Pronto para mandar para o TI, no quadro de pedidos.')
+    expect(pendingReadyNote('send_contract')).toBeNull()
   })
 })

@@ -258,6 +258,17 @@ export const handoffSpecs: readonly HandoffSpec[] = [
   },
 ]
 
+export const readyNoteOf = (spec: HandoffSpec): string =>
+  spec.readyNote ??
+  (spec.sends === false
+    ? 'Pronto para o DP conferir e aprovar.'
+    : `Pronto para mandar para ${targetLabel[spec.target]}.`)
+
+export function pendingReadyNote(action: string | null): string | null {
+  const spec = handoffSpecs.find((candidate) => candidate.key === action)
+  return spec ? readyNoteOf(spec) : null
+}
+
 export const handoffActionKeys = parallelActions
 
 const payrollNote = 'Dados a confirmar com DP.'
@@ -405,11 +416,7 @@ export function createHandoffActions(deps: HandoffDeps, kind: FlowKind): FlowAct
         }
         return {
           status: 'done',
-          note:
-            spec.readyNote ??
-            (spec.sends === false
-              ? 'Pronto para o DP conferir e aprovar.'
-              : `Pronto para mandar para ${targetLabel[spec.target]}.`),
+          note: readyNoteOf(spec),
           output: { draft, sentAt: null },
         }
       },

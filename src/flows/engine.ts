@@ -769,6 +769,21 @@ export class FlowEngine {
     return woken
   }
 
+  async refreshPendingNotes(noteOf: (action: string | null) => string | null): Promise<number> {
+    let refreshed = 0
+    for (const request of await this.deps.requests.listRunning()) {
+      for (const step of await this.deps.requests.steps(request.id)) {
+        if (step.status !== 'awaiting_approval' || step.owner !== 'agent') continue
+        const note = noteOf(step.definition.action)
+        const output = (step.output ?? {}) as { sentAt?: unknown }
+        if (!note || note === step.note || output.sentAt) continue
+        await this.patchStep(request.id, step.key, () => ({ note }))
+        refreshed++
+      }
+    }
+    return refreshed
+  }
+
   startTicker(intervalMs = 5 * 60 * 1000): void {
     if (this.ticker) return
     this.ticker = setInterval(() => {

@@ -28,7 +28,7 @@ import { createPool } from './db/pool.js'
 import { createDevelopmentModule } from './development/index.js'
 import { createFeedbackModule } from './feedback/index.js'
 import { createMcpRequestBoard, loadRequestBoardConfig } from './flows/board.js'
-import { createHandoffActions, handoffSpecs } from './flows/handoff.js'
+import { createHandoffActions, handoffSpecs, pendingReadyNote } from './flows/handoff.js'
 import { createFlowsModule } from './flows/index.js'
 import { FlowSlack } from './flows/slack.js'
 import { createInsightsModule } from './insights/index.js'
@@ -463,6 +463,12 @@ backgroundLoops.push(
         if (woken) console.log(`flow steps woken after boot: ${woken}`)
       })
       .catch((error: unknown) => console.error('flow wake after boot failed', error))
+    flows.engine
+      .refreshPendingNotes(pendingReadyNote)
+      .then((refreshed) => {
+        if (refreshed) console.log(`flow notes refreshed after boot: ${refreshed}`)
+      })
+      .catch((error: unknown) => console.error('flow note refresh after boot failed', error))
   },
   () => time.startSync(),
   () => learning.startDispatch(),
