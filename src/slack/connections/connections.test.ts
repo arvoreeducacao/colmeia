@@ -99,7 +99,9 @@ describe('connecting a personal Slack account', () => {
     const url = new URL(response.headers.get('location') as string)
     expect(`${url.origin}${url.pathname}`).toBe('https://slack.com/oauth/v2/authorize')
     expect(url.searchParams.get('client_id')).toBe('client-1')
-    expect(url.searchParams.get('user_scope')).toBe('im:history,im:read,mpim:history,mpim:read')
+    expect(url.searchParams.get('user_scope')).toBe(
+      'channels:history,channels:read,im:history,im:read,mpim:history,mpim:read',
+    )
     expect(url.searchParams.has('scope')).toBe(false)
     expect(url.searchParams.get('redirect_uri')).toBe('https://people.example.com/auth/slack/callback')
     const nonce = /colmeia_slack_state=([^;]+)/.exec(response.headers.get('set-cookie') ?? '')?.[1]
@@ -175,7 +177,7 @@ describe('connecting a personal Slack account', () => {
   })
 
   it('refuses when Slack did not grant every scope', async () => {
-    h = setup({ scope: 'im:history,im:read' })
+    h = setup({ scope: 'im:history,im:read,mpim:history,mpim:read' })
     const state = signConnectState(secret, ana, 'nonce-1', NOW)
     const response = await callback(
       h,
@@ -213,7 +215,8 @@ describe('connecting a personal Slack account', () => {
       ),
       callback(h, { state: good }, { cookie: cookie('session-ana', 'nonce-1') }),
     ])
-    for (const response of results) expect(response.headers.get('location')).toBe('/me/slack?slack=invalid_state')
+    for (const response of results)
+      expect(response.headers.get('location')).toBe('/me/slack?slack=invalid_state')
     expect(h.calls).toHaveLength(0)
     expect(h.store.rows).toHaveLength(0)
   })
