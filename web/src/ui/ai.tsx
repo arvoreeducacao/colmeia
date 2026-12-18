@@ -133,6 +133,10 @@ export function wordsOf(text: string): string[] {
   return text.split(/\s+/).filter(Boolean)
 }
 
+export function wordsShown(total: number, wordsPerSecond: number, elapsedMs: number): number {
+  return Math.min(total, Math.max(1, Math.floor((elapsedMs * wordsPerSecond) / 1000)))
+}
+
 export function StreamText({
   text,
   wordsPerSecond = 30,
@@ -153,9 +157,9 @@ export function StreamText({
       return
     }
     setCount(0)
-    let shown = 0
+    const startedAt = Date.now()
     const id = setInterval(() => {
-      shown += 1
+      const shown = wordsShown(words.length, wordsPerSecond, Date.now() - startedAt)
       setCount(shown)
       if (shown >= words.length) {
         clearInterval(id)

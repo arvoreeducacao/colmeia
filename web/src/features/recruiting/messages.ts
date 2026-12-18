@@ -88,6 +88,7 @@ export const messages = {
       label: 'Rascunho da IA',
       complete: 'Rascunho da IA, completo',
       sent: 'Enviada para aprovação · agora',
+      waitingYou: 'Esperando você conferir · agora',
       headcount: { zero: 'sem vaga', one: '1 vaga', other: '{count} vagas' },
       leader: 'liderança de {name}',
       role: 'Cargo',
@@ -116,6 +117,9 @@ export const messages = {
       see: 'Ver a vaga',
       another: 'Pedir outra vaga',
       toast: 'Pedido enviado ao time de Gente',
+      yourBody: 'Falta você conferir o texto e abrir a vaga.',
+      yourSee: 'Conferir e abrir',
+      yourToast: 'Rascunho pronto para você conferir',
     },
   },
   openings: {
