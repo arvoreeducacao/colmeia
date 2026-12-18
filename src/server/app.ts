@@ -218,6 +218,6 @@ export function createApp(deps?: AppDeps, ready: () => boolean = () => true): Ho
       return c.html(candidatePage)
     })
   }
-  mountWeb(app, join(process.cwd(), 'dist/web'), deps?.theme?.appStyle)
+  mountWeb(app, join(process.cwd(), 'dist/web'))
   return app
 }
