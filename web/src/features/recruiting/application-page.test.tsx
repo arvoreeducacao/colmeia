@@ -217,7 +217,7 @@ describe('application page', () => {
     expect(html).toContain('aria-label="Conversa com Marina"')
     expect(html.indexOf('rc-talk-thread')).toBeGreaterThan(html.indexOf('rc-talk-head'))
     expect(html.indexOf('rc-talk-thread')).toBeLessThan(html.indexOf('rc-evidence'))
-    expect(html).toContain('IA, por Joana · <time')
+    expect(html).toContain('IA, em nome de Joana · <time')
     expect(html).toContain('Marina · <time')
     expect(html).toContain('>50 min</time>')
     expect(html).toContain('Funciona sim, aí fecha a conta.')
@@ -251,7 +251,7 @@ describe('application page', () => {
     expect(thread).toMatch(
       /<li class="rc-bubble ours person"><span class="rc-bubble-meta">Joana Ribeiro · <time[^<]*<\/time><\/span>Aqui é a Joana, do time de Gente\.<\/li>/,
     )
-    expect(thread).toContain('<li class="rc-bubble ours"><span class="rc-bubble-meta">IA, por Joana · ')
+    expect(thread).toContain('<li class="rc-bubble ours"><span class="rc-bubble-meta">IA, em nome de Joana · ')
   })
 
   it('follows new messages only while the reader is at the end of the conversation', () => {
@@ -420,7 +420,7 @@ describe('evidence tabs', () => {
       Application['evidence']['messages'][number],
       Application['evidence']['messages'][number],
     ]
-    expect(messageAuthor(first, 'Marina Duarte')).toBe('IA, por Joana')
+    expect(messageAuthor(first, 'Marina Duarte')).toBe('IA, em nome de Joana')
     expect(messageAuthor(second, 'Marina Duarte')).toBe('Marina')
     expect(messageAuthor({ ...first, onBehalfOf: null }, 'Marina Duarte')).toBe('IA')
     expect(messageAuthor({ ...first, from: 'person', onBehalfOf: null }, 'Marina Duarte')).toBe('Gente')
