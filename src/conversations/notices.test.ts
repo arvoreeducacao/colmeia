@@ -176,7 +176,7 @@ describe.skipIf(!testDatabaseUrl)('conversation notices in Slack', () => {
   it('counts again after the next conversation and groups several people in one message', async () => {
     slack.sent.length = 0
     await meeting('staff-2', '2027-04-20T14:00:00Z', staff)
-    await meeting('m-3', '2027-04-04T14:00:00Z', ['marcos@example.com', 'bruna@example.com'])
+    const r3 = await meeting('m-3', '2027-04-04T14:00:00Z', ['marcos@example.com', 'bruna@example.com'])
     await meeting('m-4', '2027-04-04T15:00:00Z', ['marcos@example.com', 'caio@example.com'])
     clock = new Date('2027-05-05T16:00:00Z')
     expect(await run()).toMatchObject({ late: 2 })
@@ -186,5 +186,18 @@ describe.skipIf(!testDatabaseUrl)('conversation notices in Slack', () => {
     expect(slack.sent.find((item) => item.email === 'diana@example.com')?.text).toContain(
       'Estas pessoas do seu time estão há mais de 30 dias sem conversa de desenvolvimento com a liderança:',
     )
+  })
+
+  it('tells once about a conversation with several moments of conduct', async () => {
+    slack.sent.length = 0
+    await meeting(
+      'm-moments',
+      '2027-03-01T18:00:00Z',
+      ['marcos@example.com', 'caio@example.com'],
+      [60, 120, 180],
+    )
+    expect(await run()).toMatchObject({ conduct: 1 })
+    expect(slack.sent).toHaveLength(1)
+    expect(await run()).toMatchObject({ conduct: 0 })
   })
 })

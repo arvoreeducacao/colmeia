@@ -1,7 +1,7 @@
 export const listeningMessages = {
   conduct: {
     title: 'Conduta para olhar',
-    help: 'A IA marca o trecho de uma conversa com conduta grave e diz o motivo. Só quem recebe o canal de escuta vê. O que foi dito não vem para esta tela. Abra a gravação para ouvir.',
+    help: 'A IA marca o trecho de uma conversa com conduta grave e diz o motivo. Cada conversa aparece uma vez. Só quem recebe o canal de escuta vê. O que foi dito não vem para esta tela. Abra a gravação para ouvir.',
     at: 'no minuto {time}',
     open: 'Abrir a gravação',
     seen: 'Marcar como visto',
@@ -9,7 +9,12 @@ export const listeningMessages = {
     saving: 'Salvando',
     failed: 'Não deu para marcar. Tente de novo.',
     heldAt: 'conversa de {date}',
-    reasonLocked: 'Destrave para ver o motivo',
+    moments: '{count} trechos',
+    reasonLocked: 'O motivo fica trancado. Destrave o cofre para ler.',
+    reasonNoKey: 'O motivo fica trancado. Crie a sua chave para ler.',
+    reasonNotShared: 'O motivo ainda não está disponível para a sua chave.',
+    reasonUnreadable: 'Não foi possível ler o motivo.',
+    reasonMissing: 'A IA não registrou o motivo.',
     categories: {
       harassment: 'Assédio',
       sexual_harassment: 'Assédio sexual',

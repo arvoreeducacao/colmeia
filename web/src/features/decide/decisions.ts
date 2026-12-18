@@ -5,7 +5,13 @@ import { loadSurveys, managesClimate, type SurveySummary } from '../climate/clim
 import { type GroupReading, loadSignals } from '../climate/signals-api.js'
 import { type Finding, loadInsights, readsIndicators } from '../indicators/api.js'
 import { pendingFindings } from '../indicators/view.js'
-import { type ConductAlert, type LeaderSummary, loadConductAlerts, loadLeaders } from '../leadership/api.js'
+import {
+  type ConductAlert,
+  groupConductAlerts,
+  type LeaderSummary,
+  loadConductAlerts,
+  loadLeaders,
+} from '../leadership/api.js'
 import { followsLeaders } from '../leadership/feature.js'
 import { loadReports, type ReportSummary } from '../listening/api.js'
 import { receivesReports } from '../listening/feature.js'
@@ -157,9 +163,9 @@ export function listeningDecisions(
   reports: readonly ReportSummary[],
   conduct: readonly ConductAlert[] = [],
 ): Decision[] {
-  const unseen: Decision[] = conduct
+  const unseen: Decision[] = groupConductAlerts(conduct)
     .filter((alert) => alert.seenAt === null)
-    .map((alert) => ({ area: 'listening', id: `conduct:${alert.id}`, conduct: alert }))
+    .map((alert) => ({ area: 'listening', id: `conduct:${alert.conversationId}`, conduct: alert }))
   const waiting: Decision[] = reports
     .filter(needsAnswer)
     .map((report) => ({ area: 'listening', id: `report:${report.id}`, report }))

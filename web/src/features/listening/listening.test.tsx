@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { renderSignedIn } from '../../app/test-render.js'
 import { fixtureSession } from '../../session/fixture-session.js'
 import type { Session } from '../../session/session.js'
+import { groupConductAlerts } from '../leadership/api.js'
 import { conductAlertsExample } from '../leadership/example-data.js'
 import { feature as settingsFeature } from '../settings/feature.js'
 import {
@@ -17,7 +18,7 @@ import {
   reportSummarySchema,
   setReportStatus,
 } from './api.js'
-import { ConductAlerts, reasonOf } from './conduct-alerts.js'
+import { ConductAlerts, reasonOf, reasonState } from './conduct-alerts.js'
 import { exampleRecipientList, exampleReport, exampleReportRows, exampleReports } from './example-data.js'
 import { feature } from './feature.js'
 import { ReportsTable } from './inbox-page.js'
@@ -57,30 +58,88 @@ describe('listening inbox', () => {
     expect(html).not.toContain('Destrave para ver o motivo')
   })
 
-  it('asks to unlock before showing the reason of an alert sealed end to end', () => {
-    const [alert] = conductAlertsExample()
-    const sealed = {
+  const sealedAlert = (keyId: string | null, envelope: string | null) => {
+    const [alert] = conductAlertsExample() as [ReturnType<typeof conductAlertsExample>[number]]
+    return {
       ...alert,
       category: null,
       reason: null,
       sealed: {
         subject: { kind: 'case' as const, id: 'case-1', field: 'findings' },
         ciphertext: 'e2e1.x',
-        keyId: 'key-1',
-        envelope: 'wrapped',
+        keyId,
+        envelope,
       },
-    } as NonNullable<typeof alert>
-    const html = renderToStaticMarkup(<ConductAlerts alerts={[sealed]} onSeen={() => {}} />)
-    expect(html).toContain('Destrave para ver o motivo')
+    }
+  }
+
+  it('asks to unlock before showing the reason of an alert sealed end to end', () => {
+    const html = renderToStaticMarkup(
+      <ConductAlerts alerts={[sealedAlert('key-1', 'wrapped')]} onSeen={() => {}} />,
+    )
+    expect(html).toContain('O motivo fica trancado. Destrave o cofre para ler.')
     expect(html).not.toContain('Humilhação')
     expect(html).not.toContain('ridiculariza')
-    const shared = {
-      ...sealed,
-      sealed: { ...(sealed.sealed as NonNullable<typeof sealed.sealed>), envelope: null },
-    }
-    expect(renderToStaticMarkup(<ConductAlerts alerts={[shared]} onSeen={() => {}} />)).not.toContain(
-      'Destrave para ver o motivo',
+  })
+
+  it('asks to create the key when the person has none yet', () => {
+    const html = renderToStaticMarkup(<ConductAlerts alerts={[sealedAlert(null, null)]} onSeen={() => {}} />)
+    expect(html).toContain('O motivo fica trancado. Crie a sua chave para ler.')
+    expect(html).not.toContain('Destrave o cofre')
+  })
+
+  it('says plainly when an alert has no reason', () => {
+    const [alert] = conductAlertsExample() as [ReturnType<typeof conductAlertsExample>[number]]
+    const html = renderToStaticMarkup(
+      <ConductAlerts alerts={[{ ...alert, category: null, reason: null }]} onSeen={() => {}} />,
     )
+    expect(html).toContain('A IA não registrou o motivo.')
+  })
+
+  it('names the state of every reason', () => {
+    const plain = (conductAlertsExample() as [ReturnType<typeof conductAlertsExample>[number]])[0]
+    const opened = { category: 'threat', reason: 'Motivo.' }
+    expect(reasonState(plain, false, null)).toEqual({
+      kind: 'shown',
+      reason: { category: 'humiliation', reason: plain.reason },
+    })
+    expect(reasonState({ ...plain, reason: null }, false, null)).toEqual({ kind: 'missing' })
+    expect(reasonState(sealedAlert('key-1', 'wrapped'), false, null)).toEqual({ kind: 'locked' })
+    expect(reasonState(sealedAlert(null, null), true, null)).toEqual({ kind: 'no_key' })
+    expect(reasonState(sealedAlert('key-1', null), true, null)).toEqual({ kind: 'not_shared' })
+    expect(reasonState(sealedAlert('key-1', 'wrapped'), true, 'failed')).toEqual({ kind: 'unreadable' })
+    expect(reasonState(sealedAlert('key-1', 'wrapped'), true, opened)).toEqual({
+      kind: 'shown',
+      reason: opened,
+    })
+  })
+
+  it('shows one row for a conversation, with the first moment and how many moments it has', () => {
+    const [alert] = conductAlertsExample() as [ReturnType<typeof conductAlertsExample>[number]]
+    const alerts = [
+      { ...alert, id: 'a', atSecond: 900, moments: [900] },
+      { ...alert, id: 'b', atSecond: 300, moments: [300] },
+      { ...alert, id: 'c', atSecond: 600, moments: [600] },
+      { ...alert, id: 'd', conversationId: 'other', atSecond: 60, moments: [60] },
+    ]
+    const grouped = groupConductAlerts(alerts)
+    expect(grouped).toHaveLength(2)
+    expect(grouped[0]).toMatchObject({ atSecond: 300, moments: [300, 600, 900], ids: ['a', 'b', 'c'] })
+    const html = renderToStaticMarkup(<ConductAlerts alerts={alerts} onSeen={() => {}} />)
+    expect(html.match(/Rodrigo Saldanha e Otto Rezende/g)).toHaveLength(2)
+    expect(html).toContain('3 trechos')
+    expect(html).toContain('no minuto 05:00')
+    expect(html.match(/Marcar como visto/g)).toHaveLength(2)
+  })
+
+  it('counts a conversation once while any of its alerts is unseen', () => {
+    const [alert] = conductAlertsExample() as [ReturnType<typeof conductAlertsExample>[number]]
+    const grouped = groupConductAlerts([
+      { ...alert, id: 'a', seenAt: '2026-12-18T10:00:00Z' },
+      { ...alert, id: 'b', atSecond: 99, moments: [99] },
+    ])
+    expect(grouped).toHaveLength(1)
+    expect(grouped[0]).toMatchObject({ seenAt: null, ids: ['b'] })
   })
 
   it('reads the reason of the second the alert points at', () => {

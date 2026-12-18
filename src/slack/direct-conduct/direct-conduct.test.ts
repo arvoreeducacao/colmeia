@@ -54,6 +54,7 @@ type Setup = {
   failMessages?: boolean
   badToken?: string[]
   now?: Date
+  cutoff?: Date
   onDay?: (day: DirectDay) => Promise<void>
 }
 
@@ -158,6 +159,7 @@ function setup(options: Setup = {}) {
     onDay: options.onDay,
     timeZone: 'America/Sao_Paulo',
     now: () => clock,
+    cutoff: options.cutoff ?? new Date(0),
   }
   return {
     service: new DirectConduct(deps),
@@ -577,29 +579,34 @@ describe('the conduct judge on direct messages', () => {
     expect(h.known.size).toBe(0)
   })
 
-  it('judges again the flagged days of an older judge and discards the ones not sustained', async () => {
-    const h = setup({ ...oneOnOne, flagged: [] })
-    oldWeek(h)
-    h.known.add(keyOf('2026-12-17'))
-    await h.service.runOnce()
-    expect(h.known.has(keyOf('2026-12-17'))).toBe(false)
+  it('judges only the days from the cutoff on, and still counts the contact of earlier days', async () => {
+    const h = setup({ ...oneOnOne, flagged: [1], cutoff: new Date('2026-12-18T00:00:00-03:00') })
+    const runs = await h.service.runOnce()
+    expect(dayOf(runs, '2026-12-17')).toMatchObject({ status: 'read', cases: 0 })
+    expect(h.gateway.calls).toHaveLength(0)
     expect(h.sealed).toEqual([])
-    expect(h.gateway.calls).toHaveLength(1)
-    await h.service.runOnce()
+    expect(h.contacts).toHaveLength(1)
+  })
+
+  it('judges a day that starts at the cutoff', async () => {
+    const h = setup({
+      ...oneOnOne,
+      flagged: [1],
+      cutoff: new Date('2026-12-17T00:00:00-03:00'),
+    })
+    const runs = await h.service.runOnce()
+    expect(dayOf(runs, '2026-12-17')).toMatchObject({ status: 'read', cases: 1 })
     expect(h.gateway.calls).toHaveLength(1)
   })
 
-  it('judges again and keeps a sustained day with the new reason, once', async () => {
+  it('never reads the past again once a day has a case', async () => {
     const h = setup({ ...oneOnOne, flagged: [1] })
     oldWeek(h)
     h.known.add(keyOf('2026-12-17'))
     await h.service.runOnce()
-    expect(h.sealed).toHaveLength(1)
-    expect(h.sealed[0]?.findings?.[0]).toMatchObject({ category: 'humiliation', reason: 'Motivo inventado.' })
+    expect(h.gateway.calls).toHaveLength(0)
+    expect(h.attempts).toEqual([])
     expect(h.known.has(keyOf('2026-12-17'))).toBe(true)
-    await h.service.runOnce()
-    expect(h.sealed).toHaveLength(1)
-    expect(h.gateway.calls).toHaveLength(1)
   })
 
   it('does not judge again a day the current judge already read', async () => {

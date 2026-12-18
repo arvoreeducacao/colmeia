@@ -487,6 +487,15 @@ backgroundLoops.push(
       })
       .catch((error: unknown) => console.error('flow note refresh after boot failed', error))
   },
+  () => {
+    conversations.service
+      .dropHistoricalConduct()
+      .then((dropped) => {
+        if (dropped.alerts)
+          console.log(`conduct alerts before the cutoff dropped: ${JSON.stringify(dropped)}`)
+      })
+      .catch((error: unknown) => console.error('conduct history drop failed', error))
+  },
   () => time.startSync(),
   () => learning.startDispatch(),
   () => reviews.start(),

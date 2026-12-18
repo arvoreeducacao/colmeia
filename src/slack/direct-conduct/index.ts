@@ -1,14 +1,8 @@
 import type { AgentAction } from '../../agents/actions.js'
 import type { ModelGateway } from '../../agents/gateway.js'
-import {
-  type CaseIndex,
-  type ComplianceCases,
-  caseKey,
-  replaceCase,
-  sealCaseOnce,
-} from '../../compliance/case.js'
+import { type CaseIndex, type ComplianceCases, sealCaseOnce } from '../../compliance/case.js'
 import type { ComplianceEvidence } from '../../compliance/vault.js'
-import { CONDUCT_JUDGE_VERSION, type ConductFinding, judgeConduct } from '../../conduct/judge.js'
+import { CONDUCT_JUDGE_CUTOFF, type ConductFinding, judgeConduct } from '../../conduct/judge.js'
 import type { Person } from '../../core/types.js'
 import { addDays, localDate, localTime } from '../../time/clock.js'
 import { SlackApiError } from '../web-api.js'
@@ -18,8 +12,6 @@ export const DIRECT_CONDUCT_AGENT = 'slack_direct_conduct'
 export const DIRECT_CONDUCT_SOURCE = 'slack_dm'
 
 const READ_DAY = 'read_day'
-const REJUDGE = 'rejudge_flagged'
-const REJUDGE_DAYS = 90
 const MAX_FAILED_RUNS = 3
 const CATCH_UP_DAYS = 7
 const MISSED_ERROR = 'the day left the catch-up window without a read'
@@ -59,6 +51,7 @@ export type DirectConductDeps = {
   onDay?: (day: DirectDay) => Promise<void>
   timeZone?: string
   now?: () => Date
+  cutoff?: Date
 }
 
 export type DirectConductRun =
@@ -119,6 +112,7 @@ export class DirectConduct {
   private readonly reader: DirectReader
   private readonly timeZone: string
   private readonly now: () => Date
+  private readonly cutoff: Date
   private timer: ReturnType<typeof setInterval> | null = null
   private running = false
 
@@ -126,6 +120,7 @@ export class DirectConduct {
     this.reader = deps.reader ?? createDirectReader()
     this.timeZone = deps.timeZone ?? 'America/Sao_Paulo'
     this.now = deps.now ?? (() => new Date())
+    this.cutoff = deps.cutoff ?? CONDUCT_JUDGE_CUTOFF
   }
 
   async runOnce(): Promise<DirectConductRun[]> {
@@ -145,76 +140,10 @@ export class DirectConduct {
         runs.push({ status: 'gave_up', day })
       else pending.push(day)
     }
-    const rejudging = await this.rejudgePending()
-    if (pending.length === 0 && !rejudging) return runs
+    if (pending.length === 0) return runs
     const survey = await this.survey()
     for (const day of pending) runs.push(await this.readDay(compliance, survey, day))
-    if (rejudging) await this.rejudgeFlagged(compliance, survey, today)
     return runs
-  }
-
-  private async readWithCurrentJudge(day: string): Promise<boolean> {
-    const history = await this.deps.actions.list(this.subjectOf(day), [READ_DAY])
-    return history.some((entry) => {
-      const output = entry.output as { judge?: number } | null
-      return !entry.error && (output?.judge ?? 0) >= CONDUCT_JUDGE_VERSION
-    })
-  }
-
-  private rejudgeRef() {
-    return `slack_direct_rejudge:${CONDUCT_JUDGE_VERSION}`
-  }
-
-  private async rejudgePending(): Promise<boolean> {
-    const history = await this.deps.actions.list(this.rejudgeRef(), [REJUDGE])
-    if (history.some((entry) => !entry.error)) return false
-    return history.filter((entry) => entry.error).length < MAX_FAILED_RUNS
-  }
-
-  private async rejudgeFlagged(compliance: ComplianceCases, survey: Survey, today: string): Promise<void> {
-    const totals = { rejudged: 0, kept: 0, discarded: 0, unreadable: 0, failed: survey.failed }
-    for (let back = 1; back <= REJUDGE_DAYS; back++) {
-      const day = addDays(today, -back)
-      if (await this.readWithCurrentJudge(day)) continue
-      const window = dayWindow(day, this.timeZone)
-      for (const channel of survey.eligible) {
-        const key = caseKey(this.deps.index, DIRECT_CONDUCT_SOURCE, `${channel.id}:${day}`)
-        if (!(await compliance.store.has(key))) continue
-        try {
-          const messages = await this.reader.messages(channel.token, channel.id, window.from, window.until)
-          const lines = this.linesOf(survey.members, messages)
-          if (!lines.some((line) => !line.context)) {
-            totals.unreadable += 1
-            continue
-          }
-          const emails = this.emailsOf(channel.ids, survey.members)
-          const findings = await this.judgeLines(emails, lines)
-          totals.rejudged += 1
-          if (findings.length > 0) {
-            await replaceCase(
-              compliance,
-              this.deps.index,
-              this.evidenceOf(channel.id, day, emails, lines, findings),
-            )
-            totals.kept += 1
-          } else {
-            await compliance.store.discard(key)
-            totals.discarded += 1
-          }
-        } catch (error) {
-          totals.failed += 1
-          this.logFailure('rejudge', error)
-        }
-      }
-    }
-    await this.deps.actions.record({
-      agent: DIRECT_CONDUCT_AGENT,
-      action: REJUDGE,
-      subjectRef: this.rejudgeRef(),
-      input: { version: CONDUCT_JUDGE_VERSION },
-      output: totals,
-      error: totals.failed > 0 ? `${totals.failed} flagged days were not judged again` : null,
-    })
   }
 
   start(intervalMs = 60 * 60_000): () => void {
@@ -312,14 +241,9 @@ export class DirectConduct {
               ts: message.ts,
             })
         totals.read += 1
-        const sealed = await this.readChannel(
-          compliance,
-          channel.id,
-          day,
-          channel.ids,
-          survey.members,
-          messages,
-        )
+        const sealed =
+          window.from >= this.cutoff.getTime() &&
+          (await this.readChannel(compliance, channel.id, day, channel.ids, survey.members, messages))
         if (sealed) totals.cases += 1
         await this.recordContact(channel.id, day, channel.ids, survey.members, messages)
       } catch (error) {
@@ -332,7 +256,7 @@ export class DirectConduct {
       action: READ_DAY,
       subjectRef: this.subjectOf(day),
       input: { day },
-      output: { ...totals, judge: CONDUCT_JUDGE_VERSION },
+      output: totals,
       error: totals.failed > 0 ? `${totals.failed} conversations were not read` : null,
     })
     if (totals.failed === 0 && this.deps.onDay) {

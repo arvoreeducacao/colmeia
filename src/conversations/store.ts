@@ -54,6 +54,7 @@ export type AlertRow = {
   raisedAt: string
   seenBy: string | null
   seenAt: string | null
+  moments: number[]
   caseId: string | null
   detail: string | null
 }
@@ -61,9 +62,9 @@ export type AlertRow = {
 export type NewAlert = {
   id: string
   atSecond: number
+  moments: number[]
   caseId: string | null
   detail: string | null
-  carry?: string | null
 }
 
 export type NoticePair = { leaderId: string; personId: string; since: string }
@@ -352,10 +353,10 @@ export class ConversationStore {
         : false
       for (const alert of alerted ? [] : alerts) {
         await client.query(
-          `INSERT INTO conversation_alerts (id, conversation_id, kind, at_second, case_id, detail)
-           VALUES ($1, $2, 'conduct', $3, $4, $5)
-           ON CONFLICT (conversation_id, kind, at_second) DO NOTHING`,
-          [alert.id, stored.id, alert.atSecond, alert.caseId, alert.detail],
+          `INSERT INTO conversation_alerts (id, conversation_id, kind, at_second, moments, case_id, detail)
+           VALUES ($1, $2, 'conduct', $3, $4, $5, $6)
+           ON CONFLICT (conversation_id, kind) DO NOTHING`,
+          [alert.id, stored.id, alert.atSecond, alert.moments, alert.caseId, alert.detail],
         )
       }
       await client.query('COMMIT')
@@ -574,12 +575,13 @@ export class ConversationStore {
         raised_at: Date
         seen_by: string | null
         seen_at: Date | null
+        moments: number[]
         case_id: string | null
         detail: string | null
       }
     >(
       `SELECT c.*, a.id AS alert_id, a.kind AS alert_kind, a.at_second, a.raised_at, a.seen_by, a.seen_at,
-         a.case_id, a.detail
+         a.moments, a.case_id, a.detail
        FROM conversation_alerts a JOIN conversations c ON c.id = a.conversation_id
        ORDER BY a.seen_at IS NOT NULL, a.raised_at DESC LIMIT 200`,
     )
@@ -591,71 +593,30 @@ export class ConversationStore {
       raisedAt: row.raised_at.toISOString(),
       seenBy: row.seen_by,
       seenAt: row.seen_at?.toISOString() ?? null,
+      moments: row.moments,
       caseId: row.case_id,
       detail: row.detail,
       conversation: conversationFromRow(row),
     }))
   }
 
-  async alertsOf(conversationId: string): Promise<{ id: string; atSecond: number }[]> {
-    const { rows } = await this.pool.query<{ id: string; at_second: number }>(
-      'SELECT id, at_second FROM conversation_alerts WHERE conversation_id = $1 ORDER BY at_second',
-      [conversationId],
+  async conversationsAlertedBefore(
+    cutoff: Date,
+  ): Promise<{ id: string; source: string; externalId: string }[]> {
+    const { rows } = await this.pool.query<{ id: string; source: string; external_id: string }>(
+      `SELECT DISTINCT c.id, c.source, c.external_id FROM conversation_alerts a
+       JOIN conversations c ON c.id = a.conversation_id WHERE c.held_at < $1`,
+      [cutoff.toISOString()],
     )
-    return rows.map((row) => ({ id: row.id, atSecond: row.at_second }))
+    return rows.map((row) => ({ id: row.id, source: row.source, externalId: row.external_id }))
   }
 
-  async replaceAlerts(
-    conversationId: string,
-    alerts: readonly NewAlert[],
-    conductJudgeVersion: number,
-  ): Promise<void> {
-    const client = await this.pool.connect()
-    try {
-      await client.query('BEGIN')
-      const { rows } = await client.query<{
-        id: string
-        raised_at: Date
-        seen_by: string | null
-        seen_at: Date | null
-        notified_at: Date | null
-      }>(
-        `DELETE FROM conversation_alerts WHERE conversation_id = $1
-         RETURNING id, raised_at, seen_by, seen_at, notified_at`,
-        [conversationId],
-      )
-      const before = new Map(rows.map((row) => [row.id, row]))
-      for (const alert of alerts) {
-        const carried = alert.carry ? before.get(alert.carry) : undefined
-        await client.query(
-          `INSERT INTO conversation_alerts
-             (id, conversation_id, kind, at_second, case_id, detail, raised_at, seen_by, seen_at, notified_at)
-           VALUES ($1, $2, 'conduct', $3, $4, $5, COALESCE($6::timestamptz, now()), $7, $8, $9)
-           ON CONFLICT (conversation_id, kind, at_second) DO NOTHING`,
-          [
-            alert.id,
-            conversationId,
-            alert.atSecond,
-            alert.caseId,
-            alert.detail,
-            carried?.raised_at ?? null,
-            carried?.seen_by ?? null,
-            carried?.seen_at ?? null,
-            carried?.notified_at ?? null,
-          ],
-        )
-      }
-      await client.query('UPDATE conversations SET conduct_judge_version = $2 WHERE id = $1', [
-        conversationId,
-        conductJudgeVersion,
-      ])
-      await client.query('COMMIT')
-    } catch (error) {
-      await client.query('ROLLBACK')
-      throw error
-    } finally {
-      client.release()
-    }
+  async deleteAlertsOf(conversationIds: readonly string[]): Promise<number> {
+    if (conversationIds.length === 0) return 0
+    const result = await this.pool.query('DELETE FROM conversation_alerts WHERE conversation_id = ANY($1)', [
+      [...conversationIds],
+    ])
+    return result.rowCount ?? 0
   }
 
   async alertsToNotify(): Promise<{ id: string; heldAt: string }[]> {
