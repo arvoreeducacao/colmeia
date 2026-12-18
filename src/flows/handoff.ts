@@ -352,7 +352,10 @@ export function createHandoffActions(deps: HandoffDeps, kind: FlowKind): FlowAct
         if (blocked) {
           return {
             status: 'waiting',
-            note: `${blocked} Mande à mão o texto abaixo e conclua esta etapa.`,
+            note:
+              spec.target === 'it_board'
+                ? 'O pedido vai sozinho para o quadro do TI quando ele for ligado na Colmeia. Até lá, copie o texto abaixo, mande ao TI e marque como feito.'
+                : `${blocked} Copie o texto abaixo, mande à mão e marque como feito.`,
             output: { draft, sentAt: null },
           }
         }

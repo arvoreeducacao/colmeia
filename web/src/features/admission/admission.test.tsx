@@ -30,11 +30,21 @@ import {
   recordExample,
 } from './example-data.js'
 import { feature, onJourney } from './feature.js'
+import { HandoffText, handoffText } from './handoff-text.js'
 import { completeValues, JourneyScreen } from './journey-page.js'
 import { journeyDraft, markedParts, sentLine, templateLink, unfinished } from './journey-step.js'
 import { changedFields } from './record-form.js'
 import { commandsOf } from './step-actions.js'
-import { arrivalTitle, groupByDay, phases, progress, stepNote, toneOf, weekItems } from './view.js'
+import {
+  arrivalTitle,
+  groupByDay,
+  handoffDraft,
+  phases,
+  progress,
+  stepNote,
+  toneOf,
+  weekItems,
+} from './view.js'
 
 const directory: Directory = {
   people: exampleOrg.people.map((person) => ({ id: person.id, name: person.name })),
@@ -151,6 +161,37 @@ describe('admission screen', () => {
     expect(nothing).toContain(
       'Nenhuma admissão esperando o DP agora. As outras estão em <button type="button" class="ad-list-switch">Todas</button>.',
     )
+  })
+
+  it('shows the IT request text the AI prepared, with a copy button, until someone marks it done', () => {
+    const draft = {
+      title: 'Contas para Aurora Lins, início em 1/2',
+      body: 'Aurora Lins começa em 1/2.\nCriar: e-mail e Slack.',
+    }
+    const base = {
+      ...dataOf(exampleRequestIds.arriving).view.steps[0],
+      owner: 'agent' as const,
+      approval: 'people_team' as const,
+      status: 'waiting' as const,
+      canAct: false,
+      canDecide: true,
+      output: { draft, sentAt: null },
+    }
+    if (!base.key) throw new Error('missing step')
+    expect(handoffDraft(base)).toEqual(draft)
+    expect(handoffDraft({ ...base, output: { draft, sentAt: '2027-01-20T12:00:00Z' } })).toBeNull()
+    expect(handoffDraft({ ...base, status: 'done' })).toBeNull()
+    expect(handoffDraft({ ...base, output: { draft: 'Olá, {nome}' } })).toBeNull()
+    expect(toneOf(base)).toBe('attention')
+    expect(toneOf({ ...base, output: null })).toBe('agent')
+    expect(commandsOf(base)).toEqual(['complete'])
+    expect(commandsOf({ ...base, canDecide: false })).toEqual([])
+    expect(handoffText(draft)).toBe(`${draft.title}\n\n${draft.body}`)
+    const html = renderToStaticMarkup(<HandoffText draft={draft} />)
+    expect(html).toContain('Texto pronto para mandar')
+    expect(html).toContain('Contas para Aurora Lins, início em 1/2')
+    expect(html).toContain('Criar: e-mail e Slack.')
+    expect(html).toContain('Copiar texto')
   })
 
   it('tells when the person arrives and how many steps are ready', () => {

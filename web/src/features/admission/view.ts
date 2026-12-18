@@ -1,3 +1,4 @@
+import { z } from 'zod'
 import { addDays, OUTSIDE_IMPORT } from '../../../../src/flows/model.js'
 import { formatCalendarDate, interpolate } from '../../i18n/format.js'
 import type { AdmissionRequest, BookedMeeting, RecordView, StepView } from './api.js'
@@ -21,11 +22,27 @@ export function phases(steps: readonly StepView[]): { phase: Phase; steps: StepV
     .filter((group) => group.steps.length > 0)
 }
 
-export function toneOf(step: Pick<StepView, 'status' | 'owner'>): StepTone {
+const handoffSchema = z.object({
+  draft: z.object({ title: z.string().min(1), body: z.string().min(1) }),
+  sentAt: z.string().nullable().optional(),
+})
+
+export type HandoffDraft = z.infer<typeof handoffSchema>['draft']
+
+export function handoffDraft(step: Pick<StepView, 'status' | 'output'>): HandoffDraft | null {
+  if (step.status !== 'waiting') return null
+  const parsed = handoffSchema.safeParse(step.output ?? {})
+  if (!parsed.success || parsed.data.sentAt) return null
+  return parsed.data.draft
+}
+
+export function toneOf(
+  step: Pick<StepView, 'status' | 'owner'> & Partial<Pick<StepView, 'output'>>,
+): StepTone {
   if (step.status === 'done') return 'done'
   if (step.status === 'skipped') return 'skipped'
   if (step.status === 'awaiting_approval' || step.status === 'failed') return 'attention'
-  if (step.status === 'waiting') return step.owner === 'agent' ? 'agent' : 'attention'
+  if (step.status === 'waiting') return step.owner === 'agent' && !handoffDraft(step) ? 'agent' : 'attention'
   if (step.status === 'running') return 'agent'
   return 'next'
 }
