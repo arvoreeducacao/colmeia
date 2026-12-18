@@ -5,6 +5,7 @@ import { AiMark, AiTag } from '../../ui/ai.js'
 import { useAutoGrow } from '../../ui/auto-grow.js'
 import { Button, ButtonLink } from '../../ui/button.js'
 import { HelpTip } from '../../ui/help-tip.js'
+import { ResourceView } from '../../ui/resource-view.js'
 import { type Status, StatusDot } from '../../ui/status-dot.js'
 import {
   type ClimateSignals,
@@ -327,17 +328,11 @@ export function SignalsView({ data }: { data: ClimateSignals }) {
 
 export function ClimateSignalsSection() {
   const resource = useResource(loadSignals)
-  if (resource.status === 'loading')
-    return (
-      <p className="cs-muted" role="status">
-        {t.loading}
-      </p>
-    )
-  if (resource.status !== 'ready')
-    return (
-      <p className="cs-muted" role="alert">
-        {t.failure}
-      </p>
-    )
-  return <SignalsView data={resource.data} />
+  return (
+    <div className="cs-wrap">
+      <ResourceView resource={resource} loading={t.loading} shape="list" rows={3} error={t.failure}>
+        {(data) => <SignalsView data={data} />}
+      </ResourceView>
+    </div>
+  )
 }

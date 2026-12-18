@@ -3,7 +3,11 @@ export const signalsMessages = {
   tag: 'Escrita pela IA',
   help: 'Toda segunda, a IA junta a pesquisa, o check-in semanal, as conversas gravadas e o Slack numa leitura por time. Ela vê só médias e temas de grupos com 5 pessoas ou mais, sem nomes e sem citar ninguém. Times menores entram na empresa toda. Só o time de Gente vê esta leitura.',
   loading: 'Carregando a leitura',
-  failure: 'Não conseguimos carregar a leitura por outros sinais.',
+  failure: {
+    title: 'Não conseguimos carregar a leitura por outros sinais.',
+    text: 'Confira a conexão e tente de novo.',
+    retry: 'Tentar de novo',
+  },
   off: {
     title: 'A leitura começa quando o time de Gente ligar.',
     text: 'Ela espera o ok do João, porque a IA lê as respostas com o papel de Gente.',

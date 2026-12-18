@@ -1263,3 +1263,11 @@
   border-color: var(--focus);
   box-shadow: 0 0 0 3px var(--focus-ring);
 }
+
+.cs-wrap {
+  margin-bottom: 20px;
+}
+
+.cs-wrap .cs-card {
+  margin-bottom: 0;
+}
