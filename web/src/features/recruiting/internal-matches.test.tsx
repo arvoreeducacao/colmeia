@@ -40,7 +40,10 @@ describe('internal matches', () => {
     expect(html).toContain('Analista de Atendimento · Sucesso do Cliente · 26 meses de casa')
     expect(html).toContain('Meta do PDI: conduzir a primeira conversa com escolas novas')
     expect(html.match(/e-btn-primary/g)).toHaveLength(2)
+    expect(html).toContain('Mensagem para Marina')
+    expect(html).not.toContain('Mensagem para Rafael')
     expect(html).toContain('Ver mensagem')
+    expect(html).not.toContain('Tempo de casa')
     expect(html).toContain('menos de 12 meses de casa')
   })
 
@@ -108,9 +111,19 @@ describe('talent pool', () => {
         <TalentPoolView pool={pool} now={now} onPropose={async () => {}} />
       </MemoryRouter>,
     )
-    expect(html).toContain('últimos 24 meses')
+    expect(html).toContain('Ninguém recebe mensagem sem o seu ok.')
     expect(html).toContain('Gustavo Amaral')
-    expect(html).toContain('Propor')
+    expect(html.match(/Propor para…/g)).toHaveLength(4)
+    expect(html).not.toContain('<select')
+  })
+
+  it('says nobody agreed yet when the pool is empty', () => {
+    const html = renderToStaticMarkup(
+      <MemoryRouter>
+        <TalentPoolView pool={{ ...pool, entries: [], total: 0 }} now={now} onPropose={async () => {}} />
+      </MemoryRouter>,
+    )
+    expect(html).toContain('Ninguém aceitou ainda ser chamado para outras vagas.')
   })
 
   it('turns a proposal into a prospect that waits for approval', async () => {

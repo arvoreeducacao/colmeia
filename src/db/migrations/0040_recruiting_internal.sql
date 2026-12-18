@@ -1,3 +1,5 @@
+ALTER TABLE recruiting_applications ADD COLUMN contact_consent_at timestamptz;
+
 CREATE TABLE recruiting_internal_checks (
   opening_id uuid PRIMARY KEY REFERENCES recruiting_openings (id),
   matched_at timestamptz,

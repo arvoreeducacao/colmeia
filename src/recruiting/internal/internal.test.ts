@@ -199,6 +199,14 @@ describe.skipIf(!testDatabaseUrl)('internal matches and the talent pool', () => 
       rejectedStage: 'people_interview',
       rejectionReason: 'Outra pessoa tinha mais tempo de casa em escolas.',
     })
+    const before = await h.call(people.peopleTeam, 'GET', '/talent-pool?q=rita')
+    expect(before.body.entries).toHaveLength(0)
+    const pending = await h.recruiting.store.getOpening(opening.id)
+    expect(await h.recruiting.internal.poolOpening(pending as never)).toBe(0)
+    await h.pool.query('DELETE FROM recruiting_internal_checks')
+    await h.pool.query('UPDATE recruiting_applications SET contact_consent_at = now() WHERE id = $1', [
+      applicationId,
+    ])
     const pool = await h.call(people.peopleTeam, 'GET', '/talent-pool?q=rita')
     expect(pool.status).toBe(200)
     expect(talentPoolSchema.parse(pool.body).canPropose).toBe(true)
@@ -234,14 +242,22 @@ describe('talent pool rules', () => {
   ].map((key) => ({ key, name: key }))
   const opening = { stages } as never
   const application = (changes: Record<string, unknown>) =>
-    ({ status: 'rejected', stage: 'screening', rejectedStage: null, score: null, ...changes }) as never
+    ({
+      status: 'rejected',
+      stage: 'screening',
+      rejectedStage: null,
+      score: null,
+      contactConsentAt: '2026-01-10T00:00:00.000Z',
+      ...changes,
+    }) as never
 
-  it('keeps people who went past the conversation or scored high', () => {
+  it('keeps people who agreed to other openings and went past the conversation or scored high', () => {
     expect(lateStageIndex(opening)).toBe(3)
     expect(keptFor(opening, application({ rejectedStage: 'people_interview' }))).toBe('late_stage')
     expect(keptFor(opening, application({ rejectedStage: 'conversation', score: 8 }))).toBe('high_score')
     expect(keptFor(opening, application({ rejectedStage: 'conversation', score: 6 }))).toBeNull()
     expect(keptFor(opening, application({ status: 'hired', rejectedStage: 'offer' }))).toBeNull()
+    expect(keptFor(opening, application({ rejectedStage: 'offer', contactConsentAt: null }))).toBeNull()
   })
 
   it('counts whole months of tenure', () => {

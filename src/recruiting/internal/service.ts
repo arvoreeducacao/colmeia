@@ -76,6 +76,7 @@ export function lateStageIndex(opening: Opening): number {
 
 export function keptFor(opening: Opening, application: Application): PoolEntry['kept'] | null {
   if (application.status !== 'rejected' && application.status !== 'withdrawn') return null
+  if (!application.contactConsentAt) return null
   const reached = opening.stages.findIndex(
     (stage) => stage.key === (application.rejectedStage ?? application.stage),
   )

@@ -5766,10 +5766,13 @@
   color: var(--ink-2);
 }
 
+.rc-int-evidence > li {
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1fr);
+  column-gap: 8px;
+}
+
 .rc-int-kind {
-  display: inline-block;
-  min-width: 92px;
-  margin-right: 8px;
   color: var(--muted);
 }
 
@@ -5939,13 +5942,7 @@
   font-size: 12.5px;
 }
 
-
 @media (max-width: 640px) {
-  .rc-int-kind {
-    display: block;
-    min-width: 0;
-  }
-
   .rc-tp-opening {
     max-width: none;
   }
@@ -5957,11 +5954,11 @@
   }
 }
 
-.rc-tp-page > .rc-setup-sub {
-  max-width: 760px;
+.rc-tp-sub {
   margin-bottom: 14px;
+  font-size: 13px;
 }
 
-.rc-tp-who b {
+.rc-tp-name {
   white-space: nowrap;
 }

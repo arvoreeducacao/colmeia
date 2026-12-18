@@ -1,5 +1,7 @@
 import { CaretRight, Check, LockSimple, UsersThree } from '@phosphor-icons/react'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { Command } from 'cmdk'
+import { Popover } from 'radix-ui'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { ApiError } from '../../api/fetch-json.js'
 import { interpolate, plural } from '../../i18n/format.js'
@@ -12,7 +14,7 @@ import { byText, DataTable, dataColumns } from '../../ui/data-table.js'
 import { EmptyState } from '../../ui/empty-state.js'
 import { HelpTip } from '../../ui/help-tip.js'
 import { SearchField } from '../../ui/search-field.js'
-import { Select } from '../../ui/select.js'
+import { searchFilter } from '../../ui/select.js'
 import { Skeleton } from '../../ui/skeleton.js'
 import type { TalentPool, TalentPoolEntry } from './api/schemas.js'
 import { formatRelativeTime, formatScore } from './format.js'
@@ -58,7 +60,80 @@ export function keptLine(entry: TalentPoolEntry): string {
     : interpolate(text.highScore, { score: formatScore(entry.score ?? 0) })
 }
 
-type ProposeState = 'idle' | 'busy' | 'done' | 'duplicate' | 'failed'
+export const proposeHoldMs = 5000
+
+type ProposeState =
+  | { kind: 'idle' }
+  | { kind: 'held'; openingId: string }
+  | { kind: 'busy'; openingId: string }
+  | { kind: 'done'; openingId: string }
+  | { kind: 'duplicate' }
+  | { kind: 'failed' }
+
+function OpeningPicker({
+  entry,
+  openings,
+  disabled,
+  onPick,
+}: {
+  entry: TalentPoolEntry
+  openings: TalentPool['openings']
+  disabled: boolean
+  onPick: (openingId: string) => void
+}) {
+  const [open, setOpen] = useState(false)
+  const [query, setQuery] = useState('')
+  const label = interpolate(text.openingLabel, { name: entry.name })
+  return (
+    <Popover.Root
+      open={open}
+      onOpenChange={(next) => {
+        setOpen(next)
+        if (!next) setQuery('')
+      }}
+    >
+      <Popover.Trigger asChild>
+        <Button size="sm" disabled={disabled} aria-label={label}>
+          {text.proposeFor}
+        </Button>
+      </Popover.Trigger>
+      <Popover.Portal>
+        <Popover.Content
+          align="end"
+          sideOffset={4}
+          collisionPadding={8}
+          className="e-pop e-listbox-pop e-command-pop"
+        >
+          <Command filter={searchFilter} label={label} loop>
+            <Command.Input
+              className="e-command-input"
+              placeholder={text.searchOpening}
+              value={query}
+              onValueChange={setQuery}
+            />
+            <Command.List className="e-listbox">
+              <Command.Empty className="e-listbox-empty">{text.noOpeningFound}</Command.Empty>
+              {openings.map((opening) => (
+                <Command.Item
+                  key={opening.id}
+                  value={opening.id}
+                  keywords={[opening.title]}
+                  className="e-option"
+                  onSelect={() => {
+                    setOpen(false)
+                    onPick(opening.id)
+                  }}
+                >
+                  <span className="e-option-label">{opening.title}</span>
+                </Command.Item>
+              ))}
+            </Command.List>
+          </Command>
+        </Popover.Content>
+      </Popover.Portal>
+    </Popover.Root>
+  )
+}
 
 function ProposeCell({
   entry,
@@ -71,14 +146,67 @@ function ProposeCell({
   disabled: boolean
   onPropose: (entry: TalentPoolEntry, openingId: string) => Promise<void>
 }) {
-  const [openingId, setOpeningId] = useState(openings.length === 1 ? (openings[0]?.id ?? '') : '')
-  const [state, setState] = useState<ProposeState>('idle')
-  if (state === 'done') {
-    const title = openings.find((opening) => opening.id === openingId)?.title ?? ''
+  const [state, setState] = useState<ProposeState>({ kind: 'idle' })
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const pending = useRef<(() => void) | null>(null)
+
+  useEffect(
+    () => () => {
+      if (timer.current) clearTimeout(timer.current)
+      pending.current?.()
+    },
+    [],
+  )
+
+  const titleOf = (openingId: string) => openings.find((opening) => opening.id === openingId)?.title ?? ''
+
+  const pick = (openingId: string) => {
+    const run = () => {
+      pending.current = null
+      timer.current = null
+      setState({ kind: 'busy', openingId })
+      onPropose(entry, openingId).then(
+        () => setState({ kind: 'done', openingId }),
+        (error) =>
+          setState({ kind: error instanceof ApiError && error.status === 409 ? 'duplicate' : 'failed' }),
+      )
+    }
+    pending.current = run
+    timer.current = setTimeout(run, proposeHoldMs)
+    setState({ kind: 'held', openingId })
+  }
+
+  if (state.kind === 'held' || state.kind === 'busy') {
+    return (
+      <span className="rc-tp-done" role="status">
+        {interpolate(text.proposedTo, { title: titleOf(state.openingId) })}
+        {state.kind === 'held' ? (
+          <>
+            <span aria-hidden="true"> · </span>
+            <button
+              type="button"
+              className="rc-undo"
+              onClick={() => {
+                if (timer.current) clearTimeout(timer.current)
+                timer.current = null
+                pending.current = null
+                setState({ kind: 'idle' })
+              }}
+            >
+              {text.undo}
+            </button>
+          </>
+        ) : null}
+      </span>
+    )
+  }
+  if (state.kind === 'done') {
     return (
       <span className="rc-tp-done" role="status">
         <Check className="rc-int-ok" aria-hidden="true" />
-        <Link to={`/openings/${openingId}`}>{interpolate(text.proposed, { title })}</Link>
+        <Link to={`/openings/${state.openingId}`}>
+          {interpolate(text.proposedTo, { title: titleOf(state.openingId) })}
+        </Link>
         <HelpTip label={text.proposedLabel} text={text.proposedHelp} />
       </span>
     )
@@ -86,37 +214,10 @@ function ProposeCell({
   if (openings.length === 0) return <span className="e-muted">{text.noOpenings}</span>
   return (
     <div className="rc-tp-propose">
-      <Select
-        label={interpolate(text.openingLabel, { name: entry.name })}
-        hideLabel
-        size="sm"
-        className="rc-tp-select"
-        value={openingId}
-        options={[
-          { value: '', label: text.chooseOpening },
-          ...openings.map((o) => ({ value: o.id, label: o.title })),
-        ]}
-        onChange={(value) => {
-          setOpeningId(value)
-          setState('idle')
-        }}
-      />
-      <Button
-        size="sm"
-        disabled={disabled || openingId === '' || state === 'busy'}
-        onClick={() => {
-          setState('busy')
-          onPropose(entry, openingId).then(
-            () => setState('done'),
-            (error) => setState(error instanceof ApiError && error.status === 409 ? 'duplicate' : 'failed'),
-          )
-        }}
-      >
-        {text.propose}
-      </Button>
-      {state === 'duplicate' || state === 'failed' ? (
+      <OpeningPicker entry={entry} openings={openings} disabled={disabled} onPick={pick} />
+      {state.kind === 'duplicate' || state.kind === 'failed' ? (
         <p className="rc-tp-error" role="alert">
-          {state === 'duplicate' ? text.duplicate : text.failed}
+          {state.kind === 'duplicate' ? text.duplicate : text.failed}
         </p>
       ) : null}
     </div>
@@ -140,7 +241,7 @@ function poolColumns(
         <div className="rc-tp-who">
           <Avatar name={row.original.name} size="sm" />
           <div>
-            <b>{row.original.name}</b>
+            <b className="rc-tp-name">{row.original.name}</b>
             {row.original.city ? <p className="e-muted">{row.original.city}</p> : null}
           </div>
         </div>
@@ -198,7 +299,7 @@ function poolColumns(
   ])
 }
 
-function Header() {
+function Header({ help }: { help?: string }) {
   return (
     <header className="e-top">
       <nav aria-label={messages.opening.breadcrumb} className="rc-crumb">
@@ -207,6 +308,7 @@ function Header() {
         </Link>
         <CaretRight aria-hidden="true" />
         <span aria-current="page">{text.title}</span>
+        {help ? <HelpTip label={text.title} text={help} side="below" /> : null}
       </nav>
       <ExampleDataTag />
     </header>
@@ -229,7 +331,7 @@ export function TalentPoolView({
   const rows = useMemo(() => filterPool(pool.entries, query), [pool.entries, query])
   return (
     <>
-      <Header />
+      <Header help={interpolate(text.help, { months: pool.windowMonths, score: pool.minScore })} />
       <h1 className="e-visually-hidden">{text.title}</h1>
       {pool.entries.length === 0 ? (
         <div className="e-body">
@@ -237,9 +339,7 @@ export function TalentPoolView({
         </div>
       ) : (
         <div className="e-body rc-tp-page">
-          <p className="rc-setup-sub">
-            {interpolate(text.sub, { months: pool.windowMonths, score: pool.minScore })}
-          </p>
+          <p className="rc-tp-sub e-muted">{text.sub}</p>
           <section className="rc-rj-list" aria-label={text.title}>
             <fieldset className="e-toolbar">
               <legend className="e-visually-hidden">{text.search}</legend>

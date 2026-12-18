@@ -169,6 +169,7 @@ export type Application = {
   feedbackStatus: 'pending' | 'sent' | null
   takenOverBy: string | null
   takenOverAt: string | null
+  contactConsentAt: string | null
   createdAt: string
   updatedAt: string
 }

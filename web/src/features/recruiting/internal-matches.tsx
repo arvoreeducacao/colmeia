@@ -29,6 +29,10 @@ export function personLine(person: NonNullable<InternalMatch['person']>): string
   return [person.position, person.team, tenure].filter(Boolean).join(' · ')
 }
 
+export function shownEvidence(match: InternalMatch): InternalMatch['evidence'] {
+  return match.evidence.filter((item) => item.kind !== 'tenure')
+}
+
 export function doneLine(match: InternalMatch): string {
   const name = firstName(match.person?.name ?? '')
   if (match.sentVia === 'slack')
@@ -112,8 +116,10 @@ export function MatchCard({
   onInvite,
   onSkip,
   onSave,
+  open = false,
 }: {
   match: InternalMatch
+  open?: boolean
   canSend: boolean
   busy: boolean
   onInvite: (match: InternalMatch, message: string, leaderNote: string | null) => void
@@ -121,7 +127,7 @@ export function MatchCard({
   onSave: (match: InternalMatch, changes: { message?: string; leaderNote?: string }) => void
 }) {
   const titleId = useId()
-  const [shown, setShown] = useState(false)
+  const [shown, setShown] = useState(open)
   const [message, setMessage] = useState(match.message)
   const [note, setNote] = useState(match.leaderNote ?? '')
   const [tellLeader, setTellLeader] = useState(match.leader !== null && match.leaderNote !== null)
@@ -145,7 +151,7 @@ export function MatchCard({
         {match.why}
       </p>
       <ul className="rc-int-evidence">
-        {match.evidence.map((item) => (
+        {shownEvidence(match).map((item) => (
           <li key={`${item.kind}-${item.text}`}>
             <span className="rc-int-kind">{text.evidence[item.kind]}</span>
             {item.text}
@@ -245,6 +251,7 @@ export function InternalMatchesView({
   const headingId = useId()
   const help = interpolate(text.help, { months: data.minTenureMonths })
   const shown = data.matches.filter((match) => match.id !== held?.match.id)
+  const firstOpen = shown.find((match) => match.status === 'proposed')?.id ?? null
   const status = checking
     ? text.checking
     : data.checkedAt === null
@@ -281,6 +288,7 @@ export function InternalMatchesView({
             <MatchCard
               key={match.id}
               match={match}
+              open={match.id === firstOpen}
               canSend={data.canSend}
               busy={checking || held !== null}
               onInvite={onInvite}

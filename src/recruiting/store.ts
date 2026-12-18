@@ -182,6 +182,7 @@ type ApplicationRow = {
   feedback_status: 'pending' | 'sent' | null
   taken_over_by: string | null
   taken_over_at: Date | null
+  contact_consent_at: Date | null
   created_at: Date
   updated_at: Date
 }
@@ -234,6 +235,7 @@ const applicationFromRow = (row: ApplicationRow): Application => ({
   feedbackStatus: row.feedback_status,
   takenOverBy: row.taken_over_by,
   takenOverAt: iso(row.taken_over_at),
+  contactConsentAt: iso(row.contact_consent_at),
   createdAt: row.created_at.toISOString(),
   updatedAt: row.updated_at.toISOString(),
 })
@@ -356,7 +358,7 @@ export type StageCount = { stage: string; status: ApplicationStatus; count: numb
 
 const applicationColumnsWithoutContent = `id, opening_id, candidate_id, source, stage, status, screened_at, score,
   screening, rejected_at, rejected_stage, rejection_reason, rejected_by, feedback, feedback_status,
-  taken_over_by, taken_over_at, created_at, updated_at`
+  taken_over_by, taken_over_at, contact_consent_at, created_at, updated_at`
 
 const prefixed = (alias: string) =>
   applicationColumnsWithoutContent
