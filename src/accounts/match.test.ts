@@ -63,7 +63,7 @@ describe('matchAccounts', () => {
         id: 'now',
         name: 'Pedro Adas',
         preferredName: null,
-        workEmail: 'pedro.adas@example.com',
+        workEmail: 'pedro.garcia@example.com',
         status: 'active' as const,
       },
     ]
