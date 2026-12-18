@@ -133,6 +133,24 @@
   text-align: right;
 }
 
+.in-teams thead th {
+  white-space: normal;
+  vertical-align: bottom;
+}
+
+.in-teams tbody th {
+  white-space: normal;
+}
+
+.in-teams .in-bar {
+  max-width: 48px;
+  min-width: 24px;
+}
+
+.in-teams .in-th-help {
+  justify-content: flex-end;
+}
+
 .in-th-help {
   display: inline-flex;
   align-items: center;

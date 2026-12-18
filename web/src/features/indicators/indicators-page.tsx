@@ -445,7 +445,7 @@ export function Teams({ indicators }: { indicators: Indicators }) {
         <p className="e-muted">{t.teams.none}</p>
       ) : (
         <div className="in-scroll">
-          <table className="e-tbl in-tbl">
+          <table className="e-tbl in-tbl in-teams">
             <thead>
               <tr>
                 <th scope="col">{t.teams.team}</th>
