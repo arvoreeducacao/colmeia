@@ -113,6 +113,8 @@ const fakeHires: RecruitingHires = {
             phone: last.phone,
             openingTitle: last.title,
             contract: last.contract,
+            positionId: last.positionId,
+            startDate: last.startDate,
             teamId: last.teamId,
             hiringManagerId: last.hiringManagerId,
             requestedBy: last.requestedBy,
@@ -745,10 +747,20 @@ describe.skipIf(!testDatabaseUrl)('admission agent', () => {
       email: 'Bianca.Prado@example.org',
       phone: '+55 11 98888-7777',
       title: 'Analista de Dados',
+      positionId,
       contract: 'pj',
+      startDate: '2027-04-05',
       leaderId: people.manager,
     }
     expect((await call(people.manager, 'POST', '/api/admission/direct', body)).status).toBe(403)
+    expect(
+      (
+        await call(people.peopleTeam, 'POST', '/api/admission/direct', {
+          ...body,
+          positionId: '66666666-6666-4666-8666-666666666666',
+        })
+      ).status,
+    ).toBe(422)
     expect(
       (await call(people.peopleTeam, 'POST', '/api/admission/direct', { ...body, leaderId: null })).status,
     ).toBe(422)
@@ -760,6 +772,8 @@ describe.skipIf(!testDatabaseUrl)('admission agent', () => {
       phone: '+55 11 98888-7777',
       title: 'Analista de Dados',
       contract: 'pj',
+      positionId,
+      startDate: '2027-04-05',
       teamId: null,
       teamName: null,
       hiringManagerId: people.manager,

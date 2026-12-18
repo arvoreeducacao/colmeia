@@ -50,6 +50,8 @@ describe.skipIf(!testDatabaseUrl)('a direct hire', () => {
       phone: '+55 11 98888-7777',
       title: 'Analista de Dados',
       contract: 'pj',
+      positionId: null,
+      startDate: '2027-04-05',
       teamId: null,
       teamName: null,
       hiringManagerId: people.manager,
@@ -63,6 +65,7 @@ describe.skipIf(!testDatabaseUrl)('a direct hire', () => {
       phone: '+55 11 98888-7777',
       openingTitle: 'Analista de Dados',
       contract: 'pj',
+      startDate: '2027-04-05',
       hiringManagerId: people.manager,
       requestedBy: people.peopleTeam,
     })

@@ -231,7 +231,9 @@ export type DirectAdmission = {
   email: string
   phone: string | null
   title: string
+  positionId: string | null
   contract: 'clt' | 'pj' | 'internship' | 'temporary'
+  startDate: string | null
   leaderId: string
 }
 

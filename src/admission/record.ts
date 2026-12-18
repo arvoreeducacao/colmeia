@@ -66,9 +66,9 @@ export function proposeRecord(input: {
     preferredName: previous?.preferredName ?? null,
     teamId: previous?.teamId ?? (team ? team.id : null),
     leaderId: previous?.leaderId ?? leaderId,
-    positionId: previous?.positionId ?? positionFor(hire.openingTitle, positions),
+    positionId: previous?.positionId ?? hire.positionId ?? positionFor(hire.openingTitle, positions),
     workEmail: previous?.workEmail ?? (domain ? workEmailFor(hire.candidateName, domain, taken) : null),
-    startDate: previous?.startDate ?? null,
+    startDate: previous?.startDate ?? hire.startDate ?? null,
   }
 }
 

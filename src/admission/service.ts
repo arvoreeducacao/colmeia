@@ -75,6 +75,8 @@ export type DirectHire = {
   phone: string | null
   title: string
   contract: 'clt' | 'pj' | 'internship' | 'temporary'
+  positionId: string | null
+  startDate: string | null
   teamId: string | null
   teamName: string | null
   hiringManagerId: string
@@ -91,7 +93,9 @@ const directHireSchema = z.object({
     .regex(/^\+?[\d\s().-]{10,}$/)
     .nullish(),
   title: z.string().trim().min(2).max(120),
+  positionId: z.uuid().nullish(),
   contract: z.enum(['clt', 'pj', 'internship', 'temporary']),
+  startDate: z.iso.date().nullish(),
   leaderId: z.uuid(),
 })
 
@@ -798,12 +802,18 @@ export class AdmissionService {
     const team = leader.teamId
       ? (await core.listTeams()).find((item) => item.id === leader.teamId)
       : undefined
+    const position = input.positionId
+      ? (await core.listPositions()).find((item) => item.id === input.positionId)
+      : undefined
+    if (input.positionId && !position) throw new AdmissionError('invalid_input', 'the role does not exist')
     const { applicationId } = await directHire({
       name: input.name,
       email: input.email.toLowerCase(),
       phone: input.phone?.trim() || null,
-      title: input.title,
+      title: position ? [position.title, position.level].filter(Boolean).join(' ') : input.title,
       contract: input.contract,
+      positionId: position?.id ?? null,
+      startDate: input.startDate ?? null,
       teamId: team?.id ?? null,
       teamName: team?.name ?? null,
       hiringManagerId: leader.id,

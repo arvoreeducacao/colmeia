@@ -1,7 +1,9 @@
 import { WarningCircle } from '@phosphor-icons/react'
 import { useState } from 'react'
 import { useResource } from '../../api/use-resource.js'
+import { interpolate } from '../../i18n/format.js'
 import { Button } from '../../ui/button.js'
+import { DatePicker } from '../../ui/date-picker.js'
 import { Dialog } from '../../ui/dialog.js'
 import { FieldLabel, FieldNotes, useFieldIds } from '../../ui/field.js'
 import { Input } from '../../ui/input.js'
@@ -16,25 +18,55 @@ type Contract = DirectAdmission['contract']
 
 const contracts: readonly Contract[] = ['clt', 'pj', 'internship', 'temporary']
 
+export const NEW_ROLE = 'new:'
+
 type Draft = {
   name: string
   email: string
   phone: string
-  title: string
+  role: string | null
   contract: Contract | null
+  startDate: string | null
   leaderId: string | null
 }
 
-const emptyDraft: Draft = { name: '', email: '', phone: '', title: '', contract: null, leaderId: null }
+const emptyDraft: Draft = {
+  name: '',
+  email: '',
+  phone: '',
+  role: null,
+  contract: null,
+  startDate: null,
+  leaderId: null,
+}
 
-export type DraftProblem = 'name' | 'email' | 'phone' | 'title' | 'contract' | 'leaderId'
+export type DraftProblem = 'name' | 'email' | 'phone' | 'role' | 'contract' | 'leaderId'
+
+export function roleOptions(directory: Directory, role: string | null) {
+  const options = [...directory.positions]
+    .sort((a, b) => a.title.localeCompare(b.title, 'pt-BR'))
+    .map((position) => ({ value: position.id, label: position.title }))
+  return role?.startsWith(NEW_ROLE) ? [...options, newRoleOption(role.slice(NEW_ROLE.length))] : options
+}
+
+export const newRoleOption = (title: string) => ({
+  value: `${NEW_ROLE}${title}`,
+  label: interpolate(text.newRole, { title }),
+})
+
+export function roleOf(directory: Directory, role: string): { positionId: string | null; title: string } {
+  if (role.startsWith(NEW_ROLE)) return { positionId: null, title: role.slice(NEW_ROLE.length) }
+  const position = directory.positions.find((item) => item.id === role)
+  return { positionId: role, title: position?.title ?? role }
+}
 
 export function problemsOf(draft: Draft): DraftProblem[] {
   const problems: DraftProblem[] = []
   if (draft.name.trim().length < 2) problems.push('name')
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(draft.email.trim())) problems.push('email')
   if (draft.phone.trim() && draft.phone.replace(/\D/g, '').length < 10) problems.push('phone')
-  if (draft.title.trim().length < 2) problems.push('title')
+  if (!draft.role || (draft.role.startsWith(NEW_ROLE) && draft.role.length - NEW_ROLE.length < 2))
+    problems.push('role')
   if (!draft.contract) problems.push('contract')
   if (!draft.leaderId) problems.push('leaderId')
   return problems
@@ -114,7 +146,7 @@ export function NewAdmissionForm({
         event.preventDefault()
         if (busy) return
         setChecked(true)
-        if (problemsOf(draft).length > 0 || !draft.contract || !draft.leaderId) return
+        if (problemsOf(draft).length > 0 || !draft.contract || !draft.leaderId || !draft.role) return
         setBusy(true)
         setFailed(false)
         try {
@@ -122,8 +154,9 @@ export function NewAdmissionForm({
             name: draft.name.trim(),
             email: draft.email.trim(),
             phone: draft.phone.trim() || null,
-            title: draft.title.trim(),
+            ...roleOf(directory, draft.role),
             contract: draft.contract,
+            startDate: draft.startDate,
             leaderId: draft.leaderId,
           })
           onStarted(requestId)
@@ -160,12 +193,15 @@ export function NewAdmissionForm({
         error={errorOf('phone')}
         onChange={(phone) => set({ phone })}
       />
-      <TextInput
+      <Select
         label={text.title}
-        value={draft.title}
-        autoComplete="off"
-        error={errorOf('title')}
-        onChange={(title) => set({ title })}
+        placeholder={text.titlePlaceholder}
+        searchable
+        value={draft.role}
+        error={errorOf('role')}
+        options={roleOptions(directory, draft.role)}
+        createOption={(query) => newRoleOption(query)}
+        onChange={(role) => set({ role })}
       />
       <Select
         label={text.contract}
@@ -174,6 +210,12 @@ export function NewAdmissionForm({
         error={errorOf('contract')}
         options={contracts.map((contract) => ({ value: contract, label: text.contracts[contract] }))}
         onChange={(contract) => set({ contract })}
+      />
+      <DatePicker
+        label={text.startDate}
+        hint={text.startDateHint}
+        value={draft.startDate}
+        onChange={(startDate) => set({ startDate })}
       />
       <Select
         label={text.leader}

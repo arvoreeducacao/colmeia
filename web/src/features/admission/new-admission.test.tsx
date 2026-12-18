@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { startDirectAdmission } from './api.js'
 import type { Directory } from './directory.js'
-import { leaderOptions, NewAdmissionForm, problemsOf } from './new-admission.js'
+import { leaderOptions, NewAdmissionForm, problemsOf, roleOf, roleOptions } from './new-admission.js'
 
 const directory: Directory = {
   people: [
@@ -10,15 +10,19 @@ const directory: Directory = {
     { id: 'p1', name: 'Caio Rocha', teamId: null },
   ],
   teams: [{ id: 't1', name: 'Dados' }],
-  positions: [],
+  positions: [
+    { id: 'r2', title: 'Analista de Dados Pleno' },
+    { id: 'r1', title: 'Analista de CS' },
+  ],
 }
 
 const filled = {
   name: 'Bianca Prado',
   email: 'bianca@example.org',
   phone: '',
-  title: 'Analista de Dados',
+  role: 'r2',
   contract: 'clt' as const,
+  startDate: null,
   leaderId: 'p2',
 }
 
@@ -28,6 +32,19 @@ describe('the new admission form', () => {
     expect(
       problemsOf({ ...filled, name: ' ', email: 'bianca', phone: '1234', contract: null, leaderId: null }),
     ).toEqual(['name', 'email', 'phone', 'contract', 'leaderId'])
+  })
+
+  it('picks an existing role or names a new one', () => {
+    expect(roleOptions(directory, null).map((option) => option.label)).toEqual([
+      'Analista de CS',
+      'Analista de Dados Pleno',
+    ])
+    expect(roleOptions(directory, 'new:Designer de Som').at(-1)).toEqual({
+      value: 'new:Designer de Som',
+      label: 'Cargo novo: Designer de Som',
+    })
+    expect(roleOf(directory, 'r2')).toEqual({ positionId: 'r2', title: 'Analista de Dados Pleno' })
+    expect(roleOf(directory, 'new:Designer de Som')).toEqual({ positionId: null, title: 'Designer de Som' })
   })
 
   it('lists the leaders by name with their team so the search finds both', () => {
@@ -66,7 +83,17 @@ describe('the new admission form', () => {
       calls.push({ url, body: JSON.parse(String(init.body)) })
       return new Response(JSON.stringify({ requestId: 'r1' }), { status: 201 })
     }) as unknown as typeof fetch
-    expect(await startDirectAdmission({ ...filled, phone: null }, fetcher)).toEqual({ requestId: 'r1' })
-    expect(calls).toEqual([{ url: '/api/admission/direct', body: { ...filled, phone: null } }])
+    const input = {
+      name: 'Bianca Prado',
+      email: 'bianca@example.org',
+      phone: null,
+      title: 'Analista de Dados Pleno',
+      positionId: 'r2',
+      contract: 'clt' as const,
+      startDate: '2027-04-05',
+      leaderId: 'p2',
+    }
+    expect(await startDirectAdmission(input, fetcher)).toEqual({ requestId: 'r1' })
+    expect(calls).toEqual([{ url: '/api/admission/direct', body: input }])
   })
 })

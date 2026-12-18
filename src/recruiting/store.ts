@@ -292,10 +292,18 @@ export type DirectHireInput = {
   phone: string | null
   title: string
   contract: ContractType
+  positionId: string | null
+  startDate: string | null
   teamId: string | null
   teamName: string | null
   hiringManagerId: string
   requestedBy: string
+}
+
+export type DirectHireFacts = {
+  contract: ContractType | null
+  positionId: string | null
+  startDate: string | null
 }
 
 export type OpeningChanges = Partial<{
@@ -458,8 +466,9 @@ export class RecruitingStore {
     const { rows } = await this.pool.query<{ id: string }>(
       `INSERT INTO recruiting_openings
         (id, status, title, team_id, team_name, hiring_manager_id, requested_by, previous_opening_id,
-         request_text, stages, flow_template, flow_version, intake, hire_contract, listed, closed_at)
-       VALUES ($1, 'closed', $2, $3, $4, $5, $6, NULL, '', '[]', $7, 0, $8, $9, false, now()) RETURNING id`,
+         request_text, stages, flow_template, flow_version, intake, hire_contract, hire_position_id,
+         hire_start_date, listed, closed_at)
+       VALUES ($1, 'closed', $2, $3, $4, $5, $6, NULL, '', '[]', $7, 0, $8, $9, $10, $11, false, now()) RETURNING id`,
       [
         randomUUID(),
         input.title,
@@ -470,6 +479,8 @@ export class RecruitingStore {
         DIRECT_HIRE_TEMPLATE,
         JSON.stringify({ questions: [], answers: [] }),
         input.contract,
+        input.positionId,
+        input.startDate,
       ],
     )
     const openingId = (rows[0] as { id: string }).id
@@ -486,12 +497,22 @@ export class RecruitingStore {
     return { applicationId: application.id }
   }
 
-  async hireContract(openingId: string): Promise<ContractType | null> {
-    const { rows } = await this.pool.query<{ hire_contract: ContractType | null }>(
-      'SELECT hire_contract FROM recruiting_openings WHERE id = $1',
+  async directHireFacts(openingId: string): Promise<DirectHireFacts> {
+    const { rows } = await this.pool.query<{
+      hire_contract: ContractType | null
+      hire_position_id: string | null
+      hire_start_date: string | null
+    }>(
+      `SELECT hire_contract, hire_position_id, to_char(hire_start_date, 'YYYY-MM-DD') AS hire_start_date
+       FROM recruiting_openings WHERE id = $1`,
       [openingId],
     )
-    return rows[0]?.hire_contract ?? null
+    const row = rows[0]
+    return {
+      contract: row?.hire_contract ?? null,
+      positionId: row?.hire_position_id ?? null,
+      startDate: row?.hire_start_date ?? null,
+    }
   }
 
   async slugTaken(slug: string): Promise<boolean> {

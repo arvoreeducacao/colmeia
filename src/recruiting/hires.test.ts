@@ -10,7 +10,13 @@ function setup(options: { phone: boolean; inbound?: string; failEmail?: boolean 
   const added: { channel: string; body: string }[] = []
   const store = {
     getApplication: async () => ({ id: 'app', openingId: 'op', candidateId: 'cand', status: 'hired' }),
-    getOpening: async () => ({ id: 'op', title: 'Analista', requestedBy: 'gente', draft: null }),
+    getOpening: async () => ({
+      id: 'op',
+      title: 'Analista',
+      requestedBy: 'gente',
+      draft: null,
+      flowTemplate: 'direct_hire',
+    }),
     getCandidate: async () => ({ id: 'cand', name: 'Bianca Prado', hasPhone: options.phone }),
     readCandidateContact: async (_reader: unknown, _id: string, field: string) =>
       field === 'email' ? 'bianca@example.org' : '+55 11 98888-7777',
@@ -19,7 +25,7 @@ function setup(options: { phone: boolean; inbound?: string; failEmail?: boolean 
     addMessage: async (input: { channel: string; body: string }) => {
       added.push(input)
     },
-    hireContract: async () => 'pj',
+    directHireFacts: async () => ({ contract: 'pj', positionId: 'pos', startDate: '2027-04-05' }),
   } as unknown as RecruitingStore
   const fake = createFakeMessenger()
   const messenger = {
@@ -76,8 +82,12 @@ describe('messages to a hire', () => {
     })
   })
 
-  it('reads the contract of a direct hire from the opening', async () => {
+  it('reads the contract, role and first day of a direct hire from the opening', async () => {
     const { hires } = setup({ phone: false })
-    expect((await hires.hire('app'))?.contract).toBe('pj')
+    expect(await hires.hire('app')).toMatchObject({
+      contract: 'pj',
+      positionId: 'pos',
+      startDate: '2027-04-05',
+    })
   })
 })

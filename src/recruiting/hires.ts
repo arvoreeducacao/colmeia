@@ -1,6 +1,6 @@
 import type { Reader } from '../security/audit.js'
 import type { CandidateMessenger, MessageTemplate } from './ports.js'
-import type { RecruitingStore } from './store.js'
+import { DIRECT_HIRE_TEMPLATE, type RecruitingStore } from './store.js'
 
 export type Hire = {
   applicationId: string
@@ -14,6 +14,8 @@ export type Hire = {
   hiringManagerId: string
   requestedBy: string
   peoplePartnerId: string | null
+  positionId?: string | null
+  startDate?: string | null
 }
 
 export type HireMessage = {
@@ -61,6 +63,8 @@ export function createRecruitingHires(deps: {
       const loaded = await load(applicationId)
       if (!loaded) return undefined
       const { application, opening, candidate } = loaded
+      const direct =
+        opening.flowTemplate === DIRECT_HIRE_TEMPLATE ? await store.directHireFacts(opening.id) : null
       const [email, phone] = await Promise.all([
         store.readCandidateContact(reader('admission_record'), candidate.id, 'email'),
         candidate.hasPhone
@@ -74,11 +78,13 @@ export function createRecruitingHires(deps: {
         phone,
         openingId: opening.id,
         openingTitle: opening.title,
-        contract: opening.draft?.contract ?? (await store.hireContract(opening.id)),
+        contract: opening.draft?.contract ?? direct?.contract ?? null,
         teamId: opening.teamId,
         hiringManagerId: opening.hiringManagerId,
         requestedBy: opening.requestedBy,
         peoplePartnerId: opening.peoplePartnerId,
+        positionId: direct?.positionId ?? null,
+        startDate: direct?.startDate ?? null,
       }
     },
     async message(applicationId, message) {
