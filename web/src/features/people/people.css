@@ -621,3 +621,47 @@
     grid-template-columns: 1fr;
   }
 }
+
+.mt-card {
+  position: relative;
+}
+
+.mt-card.is-picked {
+  background: var(--sel);
+}
+
+.mt-card-pick {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+}
+
+.mt-offboard-bar {
+  position: sticky;
+  bottom: 16px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 16px;
+  padding: 8px 8px 8px 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+  background: var(--card);
+  box-shadow: var(--sh-pop);
+}
+
+.mt-offboard-count {
+  margin-right: auto;
+  color: var(--ink);
+}
+
+.mt-offboard-names {
+  margin: 0 0 12px;
+  padding-left: 18px;
+  color: var(--ink);
+}
+
+.mt-offboard-sent {
+  margin: 0 0 12px;
+  color: var(--muted);
+}

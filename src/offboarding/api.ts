@@ -2,7 +2,7 @@ import { Hono } from 'hono'
 import type { ContentfulStatusCode } from 'hono/utils/http-status'
 import { z } from 'zod'
 import type { AuthEnv } from '../auth/middleware.js'
-import { exitPatchSchema } from './model.js'
+import { exitPatchSchema, manyRequestSchema } from './model.js'
 import { OffboardingError, type OffboardingService } from './service.js'
 
 const statusOf: Record<OffboardingError['code'], ContentfulStatusCode> = {
@@ -18,6 +18,10 @@ export function createOffboardingApi(service: OffboardingService): Hono<AuthEnv>
     if (error instanceof OffboardingError) return c.json({ error: error.code }, statusOf[error.code])
     if (error instanceof z.ZodError) return c.json({ error: 'invalid_input' }, 422)
     throw error
+  })
+  api.post('/requests', async (c) => {
+    const input = manyRequestSchema.parse(await c.req.json().catch(() => null))
+    return c.json(await service.requestMany(c.get('viewer'), input), 201)
   })
   api.get('/:requestId', async (c) =>
     c.json(await service.details(c.get('viewer'), c.req.param('requestId'))),

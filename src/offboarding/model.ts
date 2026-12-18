@@ -159,3 +159,15 @@ export function severanceItems(exitType: ExitType, notice: Notice): string[] {
       ]
   }
 }
+
+export const MAX_BATCH = 30
+
+export const manyRequestSchema = z.object({
+  personIds: z
+    .array(z.uuid())
+    .min(1)
+    .max(MAX_BATCH)
+    .refine((ids) => new Set(ids).size === ids.length),
+  text: z.string().trim().min(3).max(4000),
+})
+export type ManyRequest = z.infer<typeof manyRequestSchema>
