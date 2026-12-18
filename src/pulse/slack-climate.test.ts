@@ -2,20 +2,28 @@ import { describe, expect, it } from 'vitest'
 import { createFakeGateway } from '../agents/fake-gateway.js'
 import { COMPANY_GROUP } from '../core/groups.js'
 import type { Viewer } from '../core/types.js'
+import { fixedLaunches } from '../launches/store.js'
+import { SlackApiError } from '../slack/web-api.js'
 import { ClimateSignals, ClimateSignalsError, slackGroups } from './signals.js'
 import {
-  type AllowedChannel,
-  channelSource,
   collectMessages,
-  createSlackClimateClient,
+  createSlackMemberClient,
+  type ExcludedChannel,
+  extractDirectClimate,
   extractSlackClimate,
-  type SlackChannelStore,
+  memberChannelSource,
+  privateLines,
   type SlackClimateClient,
   type SlackClimateRow,
   type SlackClimateStore,
+  type SlackDirectClimateRow,
+  type SlackDirectClimateStore,
+  type SlackExcludedChannelStore,
   type SlackLine,
+  type SlackMemberClient,
   type SlackMessageSource,
   sampleText,
+  weeklySlackRows,
 } from './slack-climate.js'
 
 const sales = '00000000-0000-4000-8000-00000000a001'
@@ -33,14 +41,13 @@ const people = names.map((name, index) => ({
   preferredName: null,
   workEmail: `${name.split(' ')[0]?.toLowerCase()}@example.com`,
   teamId: index < 5 ? sales : salesSouth,
+  leaderId: null as string | null,
 }))
 const slackIdOf = (personId: string) => `U${personId.toUpperCase()}AAAAA`
 
-type Call = { method: string; channel?: string }
+type Call = { method: string; channel?: string; token?: string }
 
-function fakeClient(input: {
-  channels: Record<string, SlackLine[]>
-}): SlackClimateClient & { calls: Call[] } {
+function fakeClient(): SlackClimateClient & { calls: Call[] } {
   const calls: Call[] = []
   return {
     calls,
@@ -51,23 +58,40 @@ function fakeClient(input: {
         { id: 'CFUN000001', name: 'outros-assuntos', members: 90 },
       ]
     },
-    async join(channel) {
-      calls.push({ method: 'join', channel })
-    },
-    async leave(channel) {
-      calls.push({ method: 'leave', channel })
-    },
-    async history(channel) {
-      calls.push({ method: 'history', channel })
-      return input.channels[channel] ?? []
-    },
     async userEmails() {
       return new Map(people.map((person) => [slackIdOf(person.id), person.workEmail]))
     },
   }
 }
 
-function memoryChannels(initial: AllowedChannel[] = []): SlackChannelStore & { items: AllowedChannel[] } {
+function fakeMembers(input: {
+  member: Record<string, string[] | 'missing_scope'>
+  channels: Record<string, SlackLine[]>
+  refuses?: string[]
+}): SlackMemberClient & { calls: Call[] } {
+  const calls: Call[] = []
+  return {
+    calls,
+    async memberChannels(token) {
+      calls.push({ method: 'memberChannels', token })
+      const member = input.member[token] ?? []
+      if (member === 'missing_scope') throw new SlackApiError('users.conversations', 'missing_scope')
+      return member.map((id) => ({ id, name: id.toLowerCase(), members: 10 }))
+    },
+    async history(token, channel) {
+      calls.push({ method: 'history', channel, token })
+      if (input.refuses?.includes(token)) throw new SlackApiError('conversations.history', 'missing_scope')
+      return input.channels[channel] ?? []
+    },
+  }
+}
+
+const readers = (...tokens: string[]) =>
+  tokens.map((token, index) => ({ personId: `p${index + 1}`, slackUserId: `U${index}`, token }))
+
+function memoryExcluded(
+  initial: ExcludedChannel[] = [],
+): SlackExcludedChannelStore & { items: ExcludedChannel[] } {
   const items = [...initial]
   return {
     items,
@@ -75,11 +99,7 @@ function memoryChannels(initial: AllowedChannel[] = []): SlackChannelStore & { i
       return [...items]
     },
     async add(channel) {
-      items.push({ id: channel.id, name: channel.name, addedAt: '2027-03-01T00:00:00.000Z', joinedAt: null })
-    },
-    async markJoined(id) {
-      const item = items.find((channel) => channel.id === id)
-      if (item && item.joinedAt === null) item.joinedAt = '2027-03-01T00:00:00.000Z'
+      items.push({ id: channel.id, name: channel.name, addedAt: '2027-03-01T00:00:00.000Z' })
     },
     async remove(id) {
       const index = items.findIndex((item) => item.id === id)
@@ -114,64 +134,89 @@ const line = (personId: string, text: string, ts: string): SlackLine => ({
 const actions = { record: async () => undefined }
 
 describe('slack climate collection', () => {
-  it('reads only the channels Gente added and never joins one by itself', async () => {
-    const client = fakeClient({
+  it('reads each public channel of the connected people once, with one member token, leaving out the channels Gente took out', async () => {
+    const members = fakeMembers({
+      member: {
+        'xoxp-ana': ['CSALES0001', 'CFUN000001'],
+        'xoxp-bia': ['CSALES0001', 'COUT000001'],
+      },
       channels: {
         CSALES0001: [line('p1', 'semana puxada', '1')],
         CFUN000001: [line('p2', 'olha meu gato', '2')],
+        COUT000001: [line('p3', 'fora do clima', '3')],
       },
     })
     const lines = await collectMessages(
       {
-        client,
+        client: fakeClient(),
         sources: [
-          channelSource(
-            client,
-            memoryChannels([
-              { id: 'CSALES0001', name: 'vendas', addedAt: '', joinedAt: '2027-02-01T00:00:00.000Z' },
-            ]),
-          ),
+          memberChannelSource({
+            connected: async () => readers('xoxp-ana', 'xoxp-bia'),
+            client: members,
+            excluded: memoryExcluded([{ id: 'COUT000001', name: 'fora', addedAt: '' }]),
+          }),
         ],
       },
       { people, from: '2027-02-23', to: '2027-03-01' },
     )
-    expect([...lines]).toEqual([['p1', ['semana puxada']]])
-    expect(client.calls.filter((call) => call.method === 'history').map((call) => call.channel)).toEqual([
-      'CSALES0001',
+    expect([...lines]).toEqual([
+      ['p1', ['semana puxada']],
+      ['p2', ['olha meu gato']],
     ])
-    expect(client.calls.some((call) => call.method === 'join')).toBe(false)
+    expect(
+      members.calls.filter((call) => call.method === 'history').map((call) => [call.channel, call.token]),
+    ).toEqual([
+      ['CSALES0001', 'xoxp-ana'],
+      ['CFUN000001', 'xoxp-ana'],
+    ])
   })
 
-  it('skips a saved channel the Colmeia has not joined yet', async () => {
-    const client = fakeClient({ channels: { CSALES0001: [line('p1', 'semana puxada', '1')] } })
+  it('skips a person without the channel scope and tries the next member when a token is refused, without failing', async () => {
+    const members = fakeMembers({
+      member: {
+        'xoxp-old': 'missing_scope',
+        'xoxp-ana': ['CSALES0001'],
+        'xoxp-bia': ['CSALES0001', 'CFUN000001'],
+      },
+      channels: { CSALES0001: [line('p1', 'semana puxada', '1')], CFUN000001: [line('p2', 'gato', '2')] },
+      refuses: ['xoxp-ana'],
+    })
     const lines = await collectMessages(
       {
-        client,
+        client: fakeClient(),
         sources: [
-          channelSource(
-            client,
-            memoryChannels([{ id: 'CSALES0001', name: 'vendas', addedAt: '', joinedAt: null }]),
-          ),
+          memberChannelSource({
+            connected: async () => readers('xoxp-old', 'xoxp-ana', 'xoxp-bia'),
+            client: members,
+            excluded: memoryExcluded(),
+          }),
+        ],
+      },
+      { people, from: '2027-02-23', to: '2027-03-01' },
+    )
+    expect([...lines]).toEqual([
+      ['p1', ['semana puxada']],
+      ['p2', ['gato']],
+    ])
+  })
+
+  it('reads nothing while nobody is connected', async () => {
+    const members = fakeMembers({ member: {}, channels: {} })
+    const lines = await collectMessages(
+      {
+        client: fakeClient(),
+        sources: [
+          memberChannelSource({ connected: async () => [], client: members, excluded: memoryExcluded() }),
         ],
       },
       { people, from: '2027-02-23', to: '2027-03-01' },
     )
     expect(lines.size).toBe(0)
-    expect(client.calls.some((call) => call.method === 'history')).toBe(false)
-  })
-
-  it('reads nothing while the list is empty', async () => {
-    const client = fakeClient({ channels: { CSALES0001: [line('p1', 'semana puxada', '1')] } })
-    const lines = await collectMessages(
-      { client, sources: [channelSource(client, memoryChannels())] },
-      { people, from: '2027-02-23', to: '2027-03-01' },
-    )
-    expect(lines.size).toBe(0)
-    expect(client.calls.some((call) => call.method === 'history' || call.method === 'join')).toBe(false)
+    expect(members.calls).toEqual([])
   })
 
   it('takes a second source through the same rules, keeping only people of the company', async () => {
-    const client = fakeClient({ channels: {} })
+    const client = fakeClient()
     const other: SlackMessageSource = {
       name: 'other',
       read: async () => [
@@ -202,7 +247,13 @@ describe('slack climate extraction', () => {
       `${index}`,
     ),
   )
-  const salesClient = fakeClient({ channels: { CSALES0001: channelLines } })
+  const salesClient = fakeClient()
+  const salesSource = () =>
+    memberChannelSource({
+      connected: async () => readers('xoxp-ana'),
+      client: fakeMembers({ member: { 'xoxp-ana': ['CSALES0001'] }, channels: { CSALES0001: channelLines } }),
+      excluded: memoryExcluded(),
+    })
 
   it('keeps only groups with 5 authors or more, without names, quotes or anything per person', async () => {
     const gateway = createFakeGateway()
@@ -214,14 +265,7 @@ describe('slack climate extraction', () => {
     const rows = await extractSlackClimate(
       {
         client: salesClient,
-        sources: [
-          channelSource(
-            salesClient,
-            memoryChannels([
-              { id: 'CSALES0001', name: 'vendas', addedAt: '', joinedAt: '2027-02-01T00:00:00.000Z' },
-            ]),
-          ),
-        ],
+        sources: [salesSource()],
         climate,
         gateway,
         actions,
@@ -246,14 +290,7 @@ describe('slack climate extraction', () => {
     const climate = memoryClimate()
     const deps = {
       client: salesClient,
-      sources: [
-        channelSource(
-          salesClient,
-          memoryChannels([
-            { id: 'CSALES0001', name: 'vendas', addedAt: '', joinedAt: '2027-02-01T00:00:00.000Z' },
-          ]),
-        ),
-      ],
+      sources: [salesSource()],
       climate,
       gateway,
       actions,
@@ -304,16 +341,18 @@ describe('slack climate signal', () => {
   })
 })
 
-describe('slack client', () => {
-  it('waits and tries again when Slack limits the rate', async () => {
+describe('slack member client', () => {
+  it('reads with the person token and waits when Slack limits the rate', async () => {
     const waits: number[] = []
+    const tokens: (string | null)[] = []
     let calls = 0
-    const client = createSlackClimateClient('bot', {
+    const client = createSlackMemberClient({
       sleep: async (ms) => {
         waits.push(ms)
       },
-      fetch: async () => {
+      fetch: async (_url, init) => {
         calls += 1
+        tokens.push(new Headers(init?.headers).get('authorization'))
         if (calls < 3) return new Response('', { status: 429 })
         return Response.json({
           ok: true,
@@ -325,78 +364,226 @@ describe('slack client', () => {
         })
       },
     })
-    expect(await client.history('CSALES0001', 0, 1)).toEqual([{ user: 'U1', text: 'oi', ts: '1' }])
+    expect(await client.history('xoxp-ana', 'CSALES0001', 0, 1)).toEqual([
+      { user: 'U1', text: 'oi', ts: '1' },
+    ])
     expect(waits).toEqual([1000, 2000])
+    expect(new Set(tokens)).toEqual(new Set(['Bearer xoxp-ana']))
   })
 })
 
-describe('slack channels Gente chooses', () => {
+describe('slack channels Gente takes out of the climate', () => {
   const gente = { personId: 'p1', roles: ['people_team'] } as unknown as Viewer
   const leader = { personId: 'p2', roles: ['leader'] } as unknown as Viewer
 
-  function signalsWith(channels: SlackChannelStore, client: SlackClimateClient, enabled = true) {
-    const launch = { enabled }
-    const signals = new ClimateSignals({
-      slack: { client, channels, climate: memoryClimate() },
-      launches: { get: async () => ({ key: 'climate_signals', ...launch }) },
+  function signalsWith(excluded: SlackExcludedChannelStore, client: SlackClimateClient) {
+    return new ClimateSignals({
+      slack: { client, excluded, climate: memoryClimate() },
+      launches: { get: async (key: string) => ({ key, enabled: true }) },
     } as unknown as ConstructorParameters<typeof ClimateSignals>[0])
-    return Object.assign(signals, { launch })
   }
 
-  const joins = (client: ReturnType<typeof fakeClient>) =>
-    client.calls.filter((call) => call.method === 'join').map((call) => call.channel)
-
-  it('joins a channel when Gente adds it with the reading on and leaves when Gente removes it', async () => {
-    const client = fakeClient({ channels: {} })
-    const channels = memoryChannels()
-    const signals = signalsWith(channels, client)
-    const added = await signals.addSlackChannel(gente, 'CSALES0001')
-    expect(added.channels.map((channel) => [channel.name, channel.joinedAt !== null])).toEqual([
-      ['vendas', true],
-    ])
-    expect(added.options.map((channel) => channel.id)).toEqual(['CFUN000001'])
-    expect(joins(client)).toEqual(['CSALES0001'])
-    await signals.removeSlackChannel(gente, 'CSALES0001')
-    expect(channels.items).toEqual([])
-    expect(client.calls.filter((call) => call.method === 'leave').map((call) => call.channel)).toEqual([
-      'CSALES0001',
-    ])
-  })
-
-  it('keeps a channel saved without joining while the reading is off, and joins when Gente turns it on', async () => {
-    const client = fakeClient({ channels: {} })
-    const channels = memoryChannels()
-    const signals = signalsWith(channels, client, false)
-    const added = await signals.addSlackChannel(gente, 'CSALES0001')
-    expect(added.enabled).toBe(false)
-    expect(added.channels.map((channel) => channel.joinedAt)).toEqual([null])
-    expect(joins(client)).toEqual([])
-    await expect(signals.joinSlackChannels(gente)).rejects.toBeInstanceOf(ClimateSignalsError)
-    expect(joins(client)).toEqual([])
-    signals.launch.enabled = true
-    const joined = await signals.joinSlackChannels(gente)
-    expect(joins(client)).toEqual(['CSALES0001'])
-    expect(joined.channels.every((channel) => channel.joinedAt !== null)).toBe(true)
-    await signals.joinSlackChannels(gente)
-    expect(joins(client)).toEqual(['CSALES0001'])
-  })
-
-  it('takes out a channel it never joined without leaving it', async () => {
-    const client = fakeClient({ channels: {} })
-    const channels = memoryChannels()
-    const signals = signalsWith(channels, client, false)
-    await signals.addSlackChannel(gente, 'CSALES0001')
-    await signals.removeSlackChannel(gente, 'CSALES0001')
-    expect(channels.items).toEqual([])
-    expect(client.calls.some((call) => call.method === 'leave')).toBe(false)
+  it('starts empty, takes a channel out and puts it back', async () => {
+    const excluded = memoryExcluded()
+    const signals = signalsWith(excluded, fakeClient())
+    const empty = await signals.slackChannels(gente)
+    expect(empty.channels).toEqual([])
+    expect(empty.options.map((channel) => channel.id)).toEqual(['CFUN000001', 'CSALES0001'])
+    const out = await signals.excludeSlackChannel(gente, 'CSALES0001')
+    expect(out.channels.map((channel) => [channel.name, channel.members])).toEqual([['vendas', 30]])
+    expect(out.options.map((channel) => channel.id)).toEqual(['CFUN000001'])
+    await signals.includeSlackChannel(gente, 'CSALES0001')
+    expect(excluded.items).toEqual([])
   })
 
   it('refuses anyone outside Gente and channels that are not public', async () => {
-    const client = fakeClient({ channels: {} })
-    const signals = signalsWith(memoryChannels(), client)
-    await expect(signals.addSlackChannel(leader, 'CSALES0001')).rejects.toBeInstanceOf(ClimateSignalsError)
-    await expect(signals.addSlackChannel(gente, 'CPRIVATE01')).rejects.toBeInstanceOf(ClimateSignalsError)
-    await expect(signals.joinSlackChannels(leader)).rejects.toBeInstanceOf(ClimateSignalsError)
-    expect(client.calls.some((call) => call.method === 'join')).toBe(false)
+    const signals = signalsWith(memoryExcluded(), fakeClient())
+    await expect(signals.excludeSlackChannel(leader, 'CSALES0001')).rejects.toBeInstanceOf(
+      ClimateSignalsError,
+    )
+    await expect(signals.excludeSlackChannel(gente, 'CPRIVATE01')).rejects.toBeInstanceOf(ClimateSignalsError)
+    await expect(signals.includeSlackChannel(gente, 'CSALES0001')).rejects.toBeInstanceOf(ClimateSignalsError)
+  })
+})
+
+function memoryDirect(): SlackDirectClimateStore & { rows: SlackDirectClimateRow[] } {
+  const rows: SlackDirectClimateRow[] = []
+  return {
+    rows,
+    async has(day) {
+      return rows.some((row) => row.day === day)
+    },
+    async save(items) {
+      rows.push(...items)
+    },
+    async since(day) {
+      return rows.filter((row) => row.day >= day)
+    },
+  }
+}
+
+describe('climate from the direct messages read for the day', () => {
+  const dayLines = people.map((person, index) => ({
+    conversation: `D${index}`,
+    user: slackIdOf(person.id),
+    text: `${person.name} está cansado, fala com ${people[(index + 1) % 7]?.workEmail}`,
+    ts: `${index}`,
+  }))
+  const outsider = { conversation: 'D9', user: 'UNOTKNOWN', text: 'de fora', ts: '99' }
+  const conversations = [
+    ...people.map((person, index) => ({
+      id: `D${index}`,
+      participants: [slackIdOf(person.id), slackIdOf(people[(index + 1) % 7]?.id ?? '')],
+    })),
+    { id: 'D9', participants: ['UNOTKNOWN', slackIdOf('p1')] },
+  ]
+  const none = new Set<string>()
+
+  it('uses what the reader handed over, with the same 5-author rule and nothing per person', async () => {
+    const gateway = createFakeGateway()
+    gateway.answer('pulse.slack_climate', () => ({ sentiment: 3, themes: ['Reconhecimento', 'Gil Hora'] }))
+    const client = fakeClient()
+    const climate = memoryDirect()
+    const rows = await extractDirectClimate(
+      { client, climate, gateway, actions },
+      {
+        day: { day: '2027-03-01', conversations, lines: [...dayLines, outsider, ...dayLines.slice(0, 1)] },
+        people,
+        teams,
+        sensitive: none,
+      },
+    )
+    expect(rows.map((row) => row.key).sort()).toEqual([COMPANY_GROUP, sales].sort())
+    for (const row of rows) {
+      expect(Object.keys(row).sort()).toEqual(['authors', 'day', 'key', 'sentiment', 'teamId', 'themes'])
+      expect(row.themes).toEqual(['reconhecimento'])
+      expect(row.authors).toBe(7)
+    }
+    expect(climate.rows).toEqual(rows)
+    expect(client.calls.some((call) => call.method === 'history')).toBe(false)
+    for (const call of gateway.calls) {
+      expect(call.prompt).not.toMatch(/Marcos|Bruna|Lima|example\.com|de fora/)
+      expect(call.system).toContain('direct messages during one day')
+    }
+  })
+
+  it('keeps out every conversation with Gente, an admin or a leader in the reporting line, as the Meu Slack screen promises', async () => {
+    const emails = new Map(people.map((person) => [slackIdOf(person.id), person.workEmail]))
+    const ranked = people.map((person) =>
+      person.id === 'p2'
+        ? { ...person, leaderId: 'p3' }
+        : person.id === 'p3'
+          ? { ...person, leaderId: 'p4' }
+          : person,
+    )
+    const line = (conversation: string, author: string) => ({
+      conversation,
+      user: slackIdOf(author),
+      text: `${author} em ${conversation}`,
+      ts: `${conversation}-${author}`,
+    })
+    const day = {
+      day: '2027-03-01',
+      conversations: [
+        { id: 'DGENTE', participants: [slackIdOf('p1'), slackIdOf('p5')] },
+        { id: 'DCHAIN', participants: [slackIdOf('p2'), slackIdOf('p4')] },
+        { id: 'GPEERS', participants: [slackIdOf('p6'), slackIdOf('p7'), slackIdOf('p1')] },
+        { id: 'GWITHGENTE', participants: [slackIdOf('p6'), slackIdOf('p7'), slackIdOf('p5')] },
+        { id: 'DUNKNOWN', participants: [slackIdOf('p6'), 'UNOTKNOWN'] },
+      ],
+      lines: [
+        line('DGENTE', 'p1'),
+        line('DGENTE', 'p5'),
+        line('DCHAIN', 'p2'),
+        line('DCHAIN', 'p4'),
+        line('GPEERS', 'p6'),
+        line('GWITHGENTE', 'p6'),
+        line('DUNKNOWN', 'p6'),
+      ],
+    }
+    const kept = privateLines({
+      day,
+      emails,
+      people: ranked,
+      sensitive: new Set(['p5']),
+    })
+    expect(kept.lines.map((item) => item.text)).toEqual(['p6 em GPEERS'])
+  })
+
+  it('keeps out a team below 5 authors and reads a day only once', async () => {
+    const gateway = createFakeGateway({ 'pulse.slack_climate': { sentiment: 4, themes: [] } })
+    const climate = memoryDirect()
+    const deps = { client: fakeClient(), climate, gateway, actions }
+    const few = { day: '2027-03-02', conversations, lines: dayLines.slice(0, 4) }
+    expect(await extractDirectClimate(deps, { day: few, people, teams, sensitive: none })).toEqual([])
+    expect(gateway.calls).toHaveLength(0)
+    const day = { day: '2027-03-03', conversations, lines: dayLines }
+    await extractDirectClimate(deps, { day, people, teams, sensitive: none })
+    const calls = gateway.calls.length
+    expect(await extractDirectClimate(deps, { day, people, teams, sensitive: none })).toEqual([])
+    expect(gateway.calls.length).toBe(calls)
+  })
+
+  it('joins the days of the week with the channels into one Slack value per team', () => {
+    const channel: SlackClimateRow = {
+      week: '2027-03-08',
+      key: sales,
+      teamId: sales,
+      sentiment: 4,
+      themes: ['prazo curto'],
+      authors: 6,
+    }
+    const day = (date: string, sentiment: number, themes: string[]): SlackDirectClimateRow => ({
+      day: date,
+      key: sales,
+      teamId: sales,
+      sentiment,
+      themes,
+      authors: 5,
+    })
+    const rows = weeklySlackRows({
+      channels: [channel],
+      direct: [
+        day('2027-03-02', 3, ['carga de trabalho']),
+        day('2027-03-05', 2, ['carga de trabalho']),
+        day('2027-02-20', 1, ['fora da janela']),
+      ],
+      weeks: ['2027-03-08', '2027-03-01'],
+    })
+    const week = rows.find((row) => row.week === '2027-03-08')
+    expect(week?.sentiment).toBeCloseTo((4 * 6 + 3 * 5 + 2 * 5) / 16)
+    expect(week?.themes).toEqual(['carga de trabalho', 'prazo curto'])
+    expect(week?.authors).toBe(6)
+    expect(rows.filter((row) => row.week === '2027-03-01')).toEqual([])
+  })
+
+  it('reads with the direct messages switch on by default, and nothing while either switch is off', async () => {
+    const read = async (enabled: Record<string, boolean>) => {
+      const gateway = createFakeGateway({ 'pulse.slack_climate': { sentiment: 4, themes: [] } })
+      const direct = memoryDirect()
+      const signals = new ClimateSignals({
+        slack: {
+          client: fakeClient(),
+          excluded: memoryExcluded(),
+          climate: memoryClimate(),
+          direct,
+          roles: { holders: async () => [] },
+        },
+        launches: fixedLaunches(
+          Object.fromEntries(Object.entries(enabled).map(([key, value]) => [key, { enabled: value }])),
+        ),
+        core: {
+          listPeople: async () => people.map((person) => ({ ...person, status: 'active' })),
+          listTeams: async () => teams,
+        },
+        gateway,
+        actions,
+      } as unknown as ConstructorParameters<typeof ClimateSignals>[0])
+      await signals.readDirectDay({ day: '2027-03-01', conversations, lines: dayLines })
+      return direct.rows.length
+    }
+    expect(await read({ climate_signals: true })).toBeGreaterThan(0)
+    expect(await read({ climate_signals: false })).toBe(0)
+    expect(await read({ climate_signals: true, slack_direct_climate: false })).toBe(0)
   })
 })

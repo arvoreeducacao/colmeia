@@ -19,7 +19,7 @@ export const messages = {
   confirm: {
     title: 'Desconectar o Slack?',
     text: 'A Colmeia apaga o acesso agora e para de ler as suas conversas. Um caso de conduta já aberto continua com quem recebe o canal de escuta.',
-    confirm: 'Desconectar',
+    confirm: 'Confirmar',
     cancel: 'Cancelar',
     failed: 'Não foi possível desconectar o Slack. Tente de novo.',
     done: 'Slack desconectado.',
@@ -27,7 +27,7 @@ export const messages = {
   results: {
     connected: {
       title: 'Slack conectado.',
-      text: 'A Colmeia passa a ler as conversas em que todas as pessoas conectaram.',
+      text: 'A Colmeia passa a ler os canais públicos em que você está e as conversas diretas em que todas as pessoas conectaram.',
     },
     other_account: {
       title: 'Essa conta do Slack não é a sua conta de trabalho.',
@@ -47,6 +47,7 @@ export const messages = {
     reads: {
       title: 'O que a Colmeia lê',
       items: [
+        { title: 'Os canais públicos em que você está', text: 'Só os que você já vê no seu Slack.' },
         {
           title: 'Suas mensagens diretas e grupos de mensagem direta',
           text: 'Só as conversas em que todas as pessoas também conectaram o Slack.',
@@ -58,7 +59,11 @@ export const messages = {
       title: 'O que sai dessa leitura',
       items: [
         {
-          title: 'Só caso de conduta grave, como assédio',
+          title: 'Temas de clima do time',
+          text: 'Só temas que juntam 5 pessoas ou mais, sem nome e sem citação.',
+        },
+        {
+          title: 'Caso de conduta grave, como assédio',
           text: 'Vai em sigilo só para quem recebe o canal de escuta, com a conversa como prova. Nenhuma outra conversa é guardada.',
         },
       ],
@@ -68,7 +73,7 @@ export const messages = {
       items: [
         'Suas mensagens para Gente, a liderança ou quem administra a Colmeia',
         'Conversa com alguém que não conectou o Slack',
-        'Canais, públicos ou privados',
+        'Canais privados',
       ],
     },
   },

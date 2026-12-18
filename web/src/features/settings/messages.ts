@@ -20,67 +20,50 @@ export const messages = {
     off: 'Desligado',
     onSince: 'Ligado em {date}',
     rulesOf: 'Regras de {name}',
-    turnOn: {
-      title: 'Ligar a leitura do clima?',
-      text: 'A Colmeia vai entrar nestes canais, e todo mundo em cada um vai ver a mensagem "Colmeia entrou no canal".',
-      yes: 'Ligar e entrar',
-      no: 'Cancelar',
-    },
     items: {
       one_on_one_nudges: {
         title: 'Lembrete de 1:1 pela agenda',
         does: 'Quando a agenda não mostra 1:1 com alguém do time há 30 dias, a IA avisa a liderança no Slack com uma pauta sugerida.',
-        rules:
-          'A IA lê só quem participou e quando, nunca o título ou o conteúdo da reunião. A pauta vem das ações do PDI e dos feedbacks que a pessoa compartilhou. Quando o gravador de reuniões estiver ligado, as conversas gravadas substituem a agenda.',
+        note: 'A IA lê só quem participou e quando, nunca o título ou o conteúdo da reunião. A pauta vem das ações do PDI e dos feedbacks que a pessoa compartilhou. Quando o gravador de reuniões estiver ligado, as conversas gravadas substituem a agenda.',
       },
       peer_feedback: {
         title: 'Feedback entre pessoas',
         does: 'A IA ajuda quem dá feedback a escrever em situação, comportamento e impacto, e só entrega depois do ok dessa pessoa.',
-        rules:
-          'Qualquer pessoa pede ou dá feedback em Eu ou no Slack. Só quem recebe lê o feedback: a liderança vê apenas o que a pessoa escolher compartilhar, e o time de Gente não lê o conteúdo. Depois de uma conversa de desenvolvimento registrada, a IA sugere pedir feedback, no máximo uma vez por mês.',
+        note: 'Qualquer pessoa pede ou dá feedback em Eu ou no Slack. Só quem recebe lê o feedback: a liderança vê apenas o que a pessoa escolher compartilhar, e o time de Gente não lê o conteúdo. Depois de uma conversa de desenvolvimento registrada, a IA sugere pedir feedback, no máximo uma vez por mês.',
       },
       weekly_checkin: {
         title: 'Check-in semanal',
         does: 'Toda segunda, a IA abre no Slack um check-in de duas perguntas e avisa o time de Gente quando um time cai, com uma ação sugerida.',
+        note: 'As respostas são anônimas e opcionais, e a IA nunca lê uma resposta sozinha.',
         rules:
-          'As respostas são anônimas e opcionais. A IA lê só médias de grupos com 5 respostas ou mais, nunca uma resposta sozinha, e compara cada time com as 3 semanas anteriores.',
+          'A IA lê só médias de grupos com 5 respostas ou mais e compara cada time com as 3 semanas anteriores.',
       },
       climate_signals: {
         title: 'Leitura do clima por outros sinais',
         does: 'Toda segunda, a IA junta pesquisa, check-in, conversas e Slack numa leitura por time e propõe uma ação, que o time de Gente aprova.',
-        rules:
-          'A IA lê as respostas com o papel de Gente, só para leitura. Ela vê só médias e temas de grupos com 5 pessoas ou mais, sem nomes e sem citar ninguém. No Slack, lê só os canais públicos que o time de Gente adiciona abaixo, nunca mensagens diretas. Não guarda mensagem, canal nem nome, só o clima e os temas de cada time.',
+        reads: 'Lê os canais públicos de quem conectou o Slack, menos os listados abaixo.',
+        rules: 'A IA lê só times com 5 pessoas ou mais.',
+        never: 'Nunca guarda nome, citação, mensagem ou canal, só o clima e os temas de cada time.',
+        link: 'Ver o que a Colmeia lê',
+      },
+      slack_direct_climate: {
+        title: 'Mensagens diretas no clima',
+        does: 'As conversas diretas em que todas as pessoas conectaram o Slack também viram temas de clima do time, sem nome e sem citação.',
+        note: 'Ficam de fora as conversas com Gente, com quem administra a Colmeia ou com alguém da liderança da pessoa. A leitura de conduta grave não depende desta chave.',
+        rules: 'A IA lê só grupos de 5 pessoas ou mais.',
       },
     },
     slack: {
-      title: 'Canais do Slack que a leitura lê',
-      lead: 'A Colmeia só entra num canal público quando o time de Gente adiciona aqui, e sai quando alguém tira. A leitura não lê mensagens diretas.',
-      empty: 'Nenhum canal ainda. A leitura usa o Slack depois que Gente adicionar um canal.',
-      add: 'Adicionar canal',
+      title: 'Canais que não entram no clima',
+      lead: 'A leitura usa os canais públicos em que as pessoas que conectaram o Slack estão, sem a Colmeia entrar em nenhum. Os canais desta lista ficam de fora.',
+      empty: 'Nenhum canal fora. Todos os canais públicos de quem conectou entram na leitura.',
+      add: 'Tirar um canal',
       search: 'Buscar canal público',
       noneFound: 'Nenhum canal público com esse nome.',
-      remove: 'Tirar',
-      waiting: 'entra quando a leitura for ligada',
-      cancel: 'Cancelar',
-      removeLabel: 'Tirar #{name} da leitura',
+      remove: 'Voltar a ler',
+      removeLabel: 'Voltar a ler #{name}',
       members: { one: '1 pessoa', other: '{count} pessoas' },
       failed: 'Não conseguimos mudar os canais. Tente de novo.',
-      confirm: {
-        title: 'Adicionar #{name} à leitura?',
-        text: 'Todo mundo em #{name} vai ver a mensagem "Colmeia entrou no canal".',
-        aside:
-          'A leitura guarda só o clima e os temas de times com 5 pessoas ou mais, nunca mensagem nem nome.',
-        later:
-          'A Colmeia entra em #{name} quando a leitura for ligada. Nessa hora, todo mundo no canal vai ver a mensagem "Colmeia entrou no canal".',
-        yes: 'Adicionar e entrar',
-        saveOnly: 'Adicionar',
-      },
-      removeConfirm: {
-        title: 'Tirar #{name}?',
-        text: 'A Colmeia sai do canal e todos veem a saída.',
-        waiting: 'O canal sai da lista, e a Colmeia não entra nele.',
-        yes: 'Tirar',
-      },
     },
   },
 

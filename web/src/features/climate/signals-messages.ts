@@ -1,7 +1,7 @@
 export const signalsMessages = {
   title: 'Leitura da semana por outros sinais',
   tag: 'Escrita pela IA',
-  help: 'Notas de 1 a 5. O check-in compara a média da última semana com a média das 3 semanas anteriores. A pesquisa compara a média do time nas perguntas de 1 a 5 com a da empresa toda. As conversas comparam o clima das reuniões do time nas últimas 3 semanas com as 3 anteriores, sem guardar o que foi dito. O Slack compara o clima das mensagens dos últimos 7 dias com o das 3 semanas anteriores: lê só os canais públicos que o time de Gente adicionou, sem guardar mensagem nem nome. A leitura diz piora ou melhora quando a diferença passa de 0,5. Só entram times com 5 pessoas ou mais que responderam, sem nomes e sem citar ninguém. Só o time de Gente vê esta leitura.',
+  help: 'Notas de 1 a 5. Compara as últimas 3 semanas com as 3 anteriores. Piora ou melhora com diferença de 0,5 ou mais. Só times com 5 pessoas ou mais.',
   loading: 'Carregando a leitura',
   failure: {
     title: 'Não conseguimos carregar a leitura por outros sinais.',
@@ -22,8 +22,6 @@ export const signalsMessages = {
     slack: 'Slack',
     based: 'Com base em: {list}',
     none: 'Nenhum sinal conectado ainda.',
-    missing: '{list} entram quando forem conectados.',
-    missingOne: '{list} entra quando for conectado.',
   },
   company: 'Empresa toda',
   people: { zero: 'nenhuma pessoa', one: '1 pessoa', other: '{count} pessoas' },

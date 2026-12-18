@@ -48,13 +48,19 @@ describe.skipIf(!testDatabaseUrl)('agent launches in Configurações', () => {
     await close()
   })
 
-  it('starts with every agent off', async () => {
+  it('starts with every agent off but the direct messages in the climate, which waits for the climate reading', async () => {
     const response = await app(['people_team']).request('/launches')
-    expect((await response.json()).launches.map((item: { enabled: boolean }) => item.enabled)).toEqual([
-      false,
-      false,
-      false,
-      false,
+    expect(
+      (await response.json()).launches.map((item: { key: string; enabled: boolean }) => [
+        item.key,
+        item.enabled,
+      ]),
+    ).toEqual([
+      ['one_on_one_nudges', false],
+      ['peer_feedback', false],
+      ['weekly_checkin', false],
+      ['climate_signals', false],
+      ['slack_direct_climate', true],
     ])
   })
 

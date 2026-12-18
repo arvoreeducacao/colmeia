@@ -1,9 +1,10 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { MemoryRouter } from 'react-router'
 import { describe, expect, it } from 'vitest'
-import { decidedLine, helpText, SignalsView, signalLine, sourcesLine } from './climate-signals.js'
+import { decidedLine, SignalsView, signalLine, sourcesLine } from './climate-signals.js'
 import { signalsSchema } from './signals-api.js'
 import { exampleDecision, exampleSignals } from './signals-example.js'
+import { signalsMessages as t } from './signals-messages.js'
 
 const render = (data = exampleSignals()) =>
   renderToStaticMarkup(
@@ -48,26 +49,21 @@ describe('climate reading by other signals', () => {
     expect(html).not.toContain('Aprovar e mandar')
   })
 
-  it('lists only the connected sources and leaves the rest to the help', () => {
+  it('lists only the connected sources and keeps only the number rule in the help', () => {
     expect(sourcesLine(exampleSignals().sources)).toBe(
       'Com base em: pesquisa, check-in semanal, conversas e Slack',
     )
-    expect(helpText(exampleSignals().sources)).toContain(
-      'só os canais públicos que o time de Gente adicionou',
+    expect(t.help).toBe(
+      'Notas de 1 a 5. Compara as últimas 3 semanas com as 3 anteriores. Piora ou melhora com diferença de 0,5 ou mais. Só times com 5 pessoas ou mais.',
     )
-    expect(helpText(exampleSignals().sources)).not.toContain('mensagens diretas')
     const sources = exampleSignals().sources.map((item) =>
       item.source === 'slack' ? { ...item, connected: false } : item,
     )
     expect(sourcesLine(sources)).toBe('Com base em: pesquisa, check-in semanal e conversas')
-    expect(helpText(sources)).toContain('Slack entra quando for conectado.')
-    expect(helpText(sources)).not.toContain('Conversas e Slack')
     const withoutConversations = sources.map((item) =>
       item.source === 'conversations' ? { ...item, connected: false } : item,
     )
     expect(sourcesLine(withoutConversations)).toBe('Com base em: pesquisa e check-in semanal')
-    expect(helpText(withoutConversations)).toContain('Conversas e Slack entram quando forem conectados.')
-    expect(helpText(sources)).toContain('3 semanas anteriores')
     expect(sourcesLine(sources.map((item) => ({ ...item, connected: item.source === 'checkin' })))).toBe(
       'Com base em: check-in semanal',
     )

@@ -109,12 +109,12 @@ describe('result notice', () => {
   const render = (result: SlackResult) =>
     renderToStaticMarkup(<SlackResultNotice result={result} onClose={noop} />)
 
-  it('confirms the connection in green', () => {
+  it('confirms the connection with an ok icon on a neutral notice', () => {
     const html = render('connected')
     expect(html).toContain('sl-notice ok')
     expect(html).toContain('role="status"')
     expect(html).toContain(
-      '<b>Slack conectado.</b> A Colmeia passa a ler as conversas em que todas as pessoas conectaram.',
+      '<b>Slack conectado.</b> A Colmeia passa a ler os canais públicos em que você está e as conversas diretas em que todas as pessoas conectaram.',
     )
     expect(html).toContain('aria-label="Fechar aviso"')
   })
@@ -185,6 +185,12 @@ describe('connection box', () => {
     expect(view({ ...connected, connectedAt: null })).toContain('Conectado · só leitura')
   })
 
+  it('asks inline with Confirmar and Cancelar, with no red button', () => {
+    expect(messages.confirm.confirm).toBe('Confirmar')
+    expect(messages.confirm.cancel).toBe('Cancelar')
+    expect(view(connected)).not.toContain('sl-danger')
+  })
+
   it('words the confirmation without any climate promise', () => {
     expect(messages.confirm.title).toBe('Desconectar o Slack?')
     expect(messages.confirm.text).toBe(
@@ -194,23 +200,36 @@ describe('connection box', () => {
 })
 
 describe('what is read', () => {
-  it('lists what is read, what comes out and what never shows', () => {
+  it('lists what is read, what comes out and what never shows, in this order', () => {
     const html = renderToStaticMarkup(<SlackReading />)
-    expect(html).toContain('O que a Colmeia lê')
-    expect(html).toContain('Suas mensagens diretas e grupos de mensagem direta')
-    expect(html).toContain('A Colmeia nunca escreve, apaga nem reage no seu Slack.')
-    expect(html).toContain('O que sai dessa leitura')
-    expect(html).toContain('Só caso de conduta grave, como assédio')
-    expect(html).toContain('Nenhuma outra conversa é guardada.')
-    expect(html).toContain('O que nunca aparece')
-    expect(html).toContain('Suas mensagens para Gente, a liderança ou quem administra a Colmeia')
-    expect(html).toContain('Conversa com alguém que não conectou o Slack')
-    expect(html).toContain('Canais, públicos ou privados')
+    const order = [
+      'O que a Colmeia lê',
+      'Os canais públicos em que você está',
+      'Só os que você já vê no seu Slack.',
+      'Suas mensagens diretas e grupos de mensagem direta',
+      'Só as conversas em que todas as pessoas também conectaram o Slack.',
+      'Só leitura',
+      'A Colmeia nunca escreve, apaga nem reage no seu Slack.',
+      'O que sai dessa leitura',
+      'Temas de clima do time',
+      'Só temas que juntam 5 pessoas ou mais, sem nome e sem citação.',
+      'Caso de conduta grave, como assédio',
+      'Vai em sigilo só para quem recebe o canal de escuta, com a conversa como prova. Nenhuma outra conversa é guardada.',
+      'O que nunca aparece',
+      'Suas mensagens para Gente, a liderança ou quem administra a Colmeia',
+      'Conversa com alguém que não conectou o Slack',
+      'Canais privados',
+    ]
+    const at = order.map((text) => html.indexOf(text))
+    expect(at.every((index) => index >= 0)).toBe(true)
+    expect([...at].sort((a, b) => a - b)).toEqual(at)
+    expect(html).not.toContain('públicos ou privados')
+    expect(html).not.toContain('Sim')
   })
 
-  it('says nothing about climate themes', () => {
-    const html = renderToStaticMarkup(<SlackReading />) + view(connected)
-    expect(html).not.toContain('clima')
+  it('has no choice to make on the page', () => {
+    expect(view(connected)).not.toContain('clima')
+    expect(view(connected)).not.toContain('radiogroup')
   })
 })
 

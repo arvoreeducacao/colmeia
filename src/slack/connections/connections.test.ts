@@ -3,7 +3,14 @@ import { Hono } from 'hono'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { type AuthEnv, SESSION_COOKIE } from '../../auth/middleware.js'
 import { createTokenCipher } from '../../recruiting/channels/token-cipher.js'
-import { createSlackConnections, createUnavailableSlackConnections, SLACK_USER_SCOPES } from './index.js'
+import { createMemorySlackClimateNotices } from './climate-notice.js'
+import {
+  climateNoticeEnabled,
+  createSlackConnections,
+  createUnavailableSlackConnections,
+  SLACK_USER_SCOPES,
+  sendClimateNotice,
+} from './index.js'
 import { signConnectState } from './state.js'
 import { createMemorySlackConnectionStore } from './testing.js'
 
@@ -319,5 +326,51 @@ describe('without a Slack client', () => {
     expect((await app.request('/auth/slack/callback?code=x')).status).toBe(404)
     expect((await app.request('/api/slack/connection', { method: 'DELETE' })).status).toBe(404)
     expect(await module.listConnected()).toEqual([])
+  })
+})
+
+describe('the one-time notice about the climate themes', () => {
+  it('goes only when the flag says so, once per connected person, by first name and with a link to Meu Slack', async () => {
+    expect(climateNoticeEnabled({})).toBe(false)
+    expect(climateNoticeEnabled({ SLACK_CLIMATE_NOTICE: 'on' })).toBe(false)
+    expect(climateNoticeEnabled({ SLACK_CLIMATE_NOTICE: 'send' })).toBe(true)
+    const notices = createMemorySlackClimateNotices()
+    const sent: { user: string; text: string }[] = []
+    let failed = false
+    const deps = {
+      connected: async () => [
+        { personId: ana, slackUserId: 'U1' },
+        { personId: bruno, slackUserId: 'U2' },
+      ],
+      notices,
+      direct: {
+        async direct(userId: string, message: { text: string }) {
+          if (userId === 'U2' && !failed) {
+            failed = true
+            throw new Error('slack is down')
+          }
+          sent.push({ user: userId, text: message.text })
+          return { channel: 'D1', ts: '1' }
+        },
+      },
+      people: {
+        async getPerson(id: string) {
+          return id === ana ? { name: 'Ana Ribeiro', preferredName: null } : undefined
+        },
+      },
+      baseUrl: 'https://people.example.com/',
+    }
+    expect(await sendClimateNotice(deps)).toEqual({ sent: 1, failed: 1 })
+    expect(await sendClimateNotice(deps)).toEqual({ sent: 1, failed: 0 })
+    expect(await sendClimateNotice(deps)).toEqual({ sent: 0, failed: 0 })
+    expect(sent.map((item) => item.user)).toEqual(['U1', 'U2'])
+    expect(sent[0]?.text).toMatch(/^Oi, Ana\. /)
+    expect(sent[1]?.text).toMatch(/^Oi\. /)
+    for (const { text } of sent) {
+      expect(text).toContain('https://people.example.com/me/slack')
+      expect(text).toContain('sem nome e sem citação')
+      expect(text).not.toContain('!')
+      expect(text).not.toContain('escolh')
+    }
   })
 })

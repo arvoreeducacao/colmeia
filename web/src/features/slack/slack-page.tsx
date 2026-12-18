@@ -168,9 +168,7 @@ export function SlackConnectionView({
         </div>
         {confirming ? null : (
           <div ref={disconnectRef} className="sl-conn-actions">
-            <Button className="sl-danger" onClick={() => open(true)}>
-              {messages.connection.disconnect}
-            </Button>
+            <Button onClick={() => open(true)}>{messages.connection.disconnect}</Button>
           </div>
         )}
       </div>
@@ -180,7 +178,7 @@ export function SlackConnectionView({
             <b>{messages.confirm.title}</b> {messages.confirm.text}
           </p>
           <div className="sl-confirm-actions">
-            <Button className="sl-danger-fill" disabled={state === 'busy'} onClick={disconnect}>
+            <Button variant="primary" disabled={state === 'busy'} onClick={disconnect}>
               {messages.confirm.confirm}
             </Button>
             <Button disabled={state === 'busy'} onClick={() => open(false)}>

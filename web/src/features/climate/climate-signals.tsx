@@ -68,16 +68,6 @@ export function sourcesLine(sources: ClimateSignals['sources']): string {
   return interpolate(t.sources.based, { list: list ?? '' })
 }
 
-export function helpText(sources: ClimateSignals['sources']): string {
-  const missing = sources.filter((item) => !item.connected).map((item) => t.sources[item.source])
-  if (missing.length === 0) return t.help
-  const list = missing.length === 1 ? missing[0] : `${missing.slice(0, -1).join(', ')} e ${missing.at(-1)}`
-  const sentence = interpolate(missing.length === 1 ? t.sources.missingOne : t.sources.missing, {
-    list: list ?? '',
-  })
-  return `${t.help} ${sentence.charAt(0).toUpperCase()}${sentence.slice(1)}`
-}
-
 function Message({
   group,
   value,
@@ -305,7 +295,7 @@ export function SignalsView({ data }: { data: ClimateSignals }) {
         <h2 className="cs-title" id="cs-title">
           <AiMark />
           {t.title}
-          <HelpTip label={t.title} text={helpText(data.sources)} />
+          <HelpTip label={t.title} text={t.help} />
         </h2>
       </header>
       <p className="cs-sources">{sourcesLine(data.sources)}</p>

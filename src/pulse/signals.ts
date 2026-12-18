@@ -13,15 +13,21 @@ import { CHECKIN_BASELINE_WEEKS, checkinQuestions, mondayOf } from './checkin.js
 import type { Question } from './model.js'
 import { AGENT } from './reader.js'
 import {
-  channelSource,
+  type ConnectedReader,
+  type DirectClimateDay,
+  extractDirectClimate,
   extractSlackClimate,
   isChannelId,
+  memberChannelSource,
   SLACK_BASELINE_WEEKS,
-  type SlackChannelStore,
+  SLACK_WINDOW_DAYS,
   type SlackClimateClient,
   type SlackClimateRow,
   type SlackClimateStore,
-  type SlackMessageSource,
+  type SlackDirectClimateStore,
+  type SlackExcludedChannelStore,
+  type SlackMemberClient,
+  weeklySlackRows,
 } from './slack-climate.js'
 
 export const SIGNAL_SHIFT = 0.5
@@ -540,9 +546,11 @@ export type ClimateSignalsDeps = {
   direct?: SlackDirect | null
   slack?: {
     client: SlackClimateClient
-    channels: SlackChannelStore
+    excluded: SlackExcludedChannelStore
     climate: SlackClimateStore
-    sources?: readonly SlackMessageSource[]
+    members?: { client: SlackMemberClient; connected: () => Promise<readonly ConnectedReader[]> }
+    direct?: SlackDirectClimateStore
+    roles?: { holders(role: 'people_team' | 'admin'): Promise<string[]> }
   } | null
   now?: () => Date
 }
@@ -588,7 +596,15 @@ export class ClimateSignals {
       await extractSlackClimate(
         {
           client: slack.client,
-          sources: [channelSource(slack.client, slack.channels), ...(slack.sources ?? [])],
+          sources: slack.members
+            ? [
+                memberChannelSource({
+                  connected: slack.members.connected,
+                  client: slack.members.client,
+                  excluded: slack.excluded,
+                }),
+              ]
+            : [],
           climate: slack.climate,
           gateway: this.deps.gateway,
           actions: this.deps.actions,
@@ -605,9 +621,46 @@ export class ClimateSignals {
     }
   }
 
+  async readDirectDay(day: DirectClimateDay): Promise<void> {
+    const slack = this.deps.slack
+    if (!slack?.direct || !slack.roles) return
+    if (!(await this.directOn())) return
+    const [people, teams, gente, admins] = await Promise.all([
+      this.deps.core.listPeople(),
+      this.deps.core.listTeams(),
+      slack.roles.holders('people_team'),
+      slack.roles.holders('admin'),
+    ])
+    await extractDirectClimate(
+      { client: slack.client, climate: slack.direct, gateway: this.deps.gateway, actions: this.deps.actions },
+      {
+        day,
+        people: people.filter((person) => person.status === 'active' || person.status === 'onboarding'),
+        teams,
+        sensitive: new Set([...gente, ...admins]),
+      },
+    )
+  }
+
+  private async directOn(): Promise<boolean> {
+    const [reading, direct] = await Promise.all([
+      this.deps.launches.get('climate_signals'),
+      this.deps.launches.get('slack_direct_climate'),
+    ])
+    return reading.enabled && direct.enabled
+  }
+
   private async slackRows(week: string): Promise<SlackClimateRow[]> {
-    if (!this.deps.slack) return []
-    return this.deps.slack.climate.since(addDays(week, -7 * SLACK_BASELINE_WEEKS))
+    const slack = this.deps.slack
+    if (!slack) return []
+    const weeks = Array.from({ length: SLACK_BASELINE_WEEKS + 1 }, (_, index) => addDays(week, -7 * index))
+    const earliest = addDays(week, -7 * SLACK_BASELINE_WEEKS)
+    const useDirect = slack.direct && (await this.deps.launches.get('slack_direct_climate')).enabled
+    const [channels, direct] = await Promise.all([
+      slack.climate.since(earliest),
+      useDirect ? (slack.direct?.since(addDays(earliest, -(SLACK_WINDOW_DAYS - 1))) ?? []) : [],
+    ])
+    return weeklySlackRows({ channels, direct, weeks })
   }
 
   private async gather(week: string): Promise<GroupInput[]> {
@@ -692,56 +745,32 @@ export class ClimateSignals {
   async slackChannels(viewer: Viewer) {
     if (!managesSignals(viewer)) throw new ClimateSignalsError('forbidden', 'only the people team reads it')
     const slack = this.deps.slack
-    if (!slack) return { available: false, enabled: false, channels: [], options: [] }
-    const [launch, allowed, all] = await Promise.all([
-      this.deps.launches.get('climate_signals'),
-      slack.channels.list(),
-      slack.client.publicChannels(),
-    ])
-    const chosen = new Set(allowed.map((channel) => channel.id))
+    if (!slack) return { available: false, channels: [], options: [] }
+    const [excluded, all] = await Promise.all([slack.excluded.list(), slack.client.publicChannels()])
+    const chosen = new Set(excluded.map((channel) => channel.id))
     const members = new Map(all.map((channel) => [channel.id, channel.members]))
     return {
       available: true,
-      enabled: launch.enabled,
-      channels: allowed.map((channel) => ({ ...channel, members: members.get(channel.id) ?? 0 })),
+      channels: excluded.map((channel) => ({ ...channel, members: members.get(channel.id) ?? 0 })),
       options: all
         .filter((channel) => !chosen.has(channel.id))
         .sort((a, b) => b.members - a.members || a.name.localeCompare(b.name)),
     }
   }
 
-  async addSlackChannel(viewer: Viewer, channelId: string) {
+  async excludeSlackChannel(viewer: Viewer, channelId: string) {
     const slack = this.slackOf(viewer)
     if (!isChannelId(channelId)) throw new ClimateSignalsError('not_found', 'unknown channel')
     const channel = (await slack.client.publicChannels()).find((item) => item.id === channelId)
     if (!channel) throw new ClimateSignalsError('not_found', 'unknown channel')
-    await slack.channels.add({ id: channel.id, name: channel.name, addedBy: viewer.personId })
-    if ((await this.deps.launches.get('climate_signals')).enabled) {
-      await slack.client.join(channel.id)
-      await slack.channels.markJoined(channel.id)
-    }
+    await slack.excluded.add({ id: channel.id, name: channel.name, addedBy: viewer.personId })
     return this.slackChannels(viewer)
   }
 
-  async joinSlackChannels(viewer: Viewer) {
+  async includeSlackChannel(viewer: Viewer, channelId: string) {
     const slack = this.slackOf(viewer)
-    if (!(await this.deps.launches.get('climate_signals')).enabled)
-      throw new ClimateSignalsError('not_found', 'the reading is off')
-    for (const channel of await slack.channels.list()) {
-      if (channel.joinedAt !== null) continue
-      await slack.client.join(channel.id)
-      await slack.channels.markJoined(channel.id)
-    }
-    return this.slackChannels(viewer)
-  }
-
-  async removeSlackChannel(viewer: Viewer, channelId: string) {
-    const slack = this.slackOf(viewer)
-    if (!isChannelId(channelId)) throw new ClimateSignalsError('not_found', 'unknown channel')
-    const saved = (await slack.channels.list()).find((channel) => channel.id === channelId)
-    if (!saved || !(await slack.channels.remove(channelId)))
+    if (!isChannelId(channelId) || !(await slack.excluded.remove(channelId)))
       throw new ClimateSignalsError('not_found', 'the channel is not on the list')
-    if (saved.joinedAt !== null) await slack.client.leave(channelId)
     return this.slackChannels(viewer)
   }
 

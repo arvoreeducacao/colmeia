@@ -3,7 +3,13 @@ import type { AgentAction } from '../../agents/actions.js'
 import { createFakeGateway } from '../../agents/fake-gateway.js'
 import type { ComplianceEvidence } from '../../compliance/vault.js'
 import { createDirectReader, type DirectChannel, type DirectMessage, type DirectReader } from './client.js'
-import { DirectConduct, type DirectConductDeps, type DirectConductRun, dayWindow } from './index.js'
+import {
+  DirectConduct,
+  type DirectConductDeps,
+  type DirectConductRun,
+  type DirectDay,
+  dayWindow,
+} from './index.js'
 
 const NOW = new Date('2026-12-18T12:00:00Z')
 const at = (time: string) => String(Date.parse(`2026-12-17T${time}Z`) / 1000)
@@ -29,6 +35,7 @@ type Setup = {
   failMessages?: boolean
   badToken?: string[]
   now?: Date
+  onDay?: (day: DirectDay) => Promise<void>
 }
 
 function setup(options: Setup = {}) {
@@ -124,6 +131,7 @@ function setup(options: Setup = {}) {
           },
     index: (field, value) => `${field}|${value}`,
     reader,
+    onDay: options.onDay,
     timeZone: 'America/Sao_Paulo',
     now: () => clock,
   }
@@ -205,6 +213,62 @@ describe('a direct conversation between a leader and their person', () => {
     await h.service.runOnce()
     expect(h.reads).toEqual(['D2'])
     expect(h.contacts).toEqual([])
+  })
+})
+
+describe('handing the day read to the climate', () => {
+  const group = {
+    channels: {
+      U1: [
+        { id: 'D1', kind: 'im' as const, user: 'U2' },
+        { id: 'G2', kind: 'mpim' as const, user: null },
+      ],
+      U2: [{ id: 'D1', kind: 'im' as const, user: 'U1' }],
+    },
+    members: { G2: ['U1', 'U2', 'U9'] },
+    messages: {
+      D1: [
+        { ts: at('08:00:00'), user: 'U1', text: 'olá &amp; bom dia', earlier: true },
+        { ts: at('12:00:05'), user: 'U1', text: 'semana &amp; puxada' },
+        { ts: at('15:30:10'), user: 'U2', text: 'muito' },
+      ],
+      G2: [{ ts: at('14:00:00'), user: 'U9', text: 'de quem não conectou' }],
+    },
+  }
+
+  it('hands over only what connected people wrote that day in conversations everyone connected, without reading again', async () => {
+    const days: DirectDay[] = []
+    const h = setup({
+      ...group,
+      onDay: async (day) => {
+        days.push({ day: day.day, conversations: [...day.conversations], lines: [...day.lines] })
+      },
+    })
+    await h.service.runOnce()
+    const read = days.find((day) => day.day === '2026-12-17')
+    expect(read?.conversations).toEqual([{ id: 'D1', participants: ['U1', 'U2'] }])
+    expect(read?.lines).toEqual([
+      { conversation: 'D1', user: 'U1', text: 'semana & puxada', ts: at('12:00:05') },
+      { conversation: 'D1', user: 'U2', text: 'muito', ts: at('15:30:10') },
+    ])
+    expect(h.attempts.filter((channel) => channel === 'D1')).toHaveLength(7)
+    expect(h.attempts).not.toContain('G2')
+    await h.service.runOnce()
+    expect(days.filter((day) => day.day === '2026-12-17')).toHaveLength(1)
+  })
+
+  it('hands nothing over for a day that failed, and a failing hook does not fail the day', async () => {
+    const failed: DirectDay[] = []
+    const h = setup({ ...group, failMessages: true, onDay: async (day) => void failed.push(day) })
+    await h.service.runOnce()
+    expect(failed).toEqual([])
+    const broken = setup({
+      ...group,
+      onDay: async () => {
+        throw new Error('climate is down')
+      },
+    })
+    expect(dayOf(await broken.service.runOnce(), '2026-12-17')).toMatchObject({ status: 'read' })
   })
 })
 
