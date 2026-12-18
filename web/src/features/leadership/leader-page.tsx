@@ -7,22 +7,27 @@ import { interpolate, plural } from '../../i18n/format.js'
 import { useSession } from '../../session/session-context.js'
 import { AiMark } from '../../ui/ai.js'
 import { Avatar } from '../../ui/avatar.js'
+import { ButtonLink } from '../../ui/button.js'
 import { Chip } from '../../ui/chip.js'
 import { EmptyState } from '../../ui/empty-state.js'
 import { HelpTip } from '../../ui/help-tip.js'
 import { ResourceView } from '../../ui/resource-view.js'
 import { StatusDot } from '../../ui/status-dot.js'
-import { type LeaderContent, type LeaderSummary, type LeaderView, loadLeader, type PeriodKey } from './api.js'
+import {
+  type Contact,
+  type LeaderContent,
+  type LeaderSummary,
+  type LeaderView,
+  loadLeader,
+  type PeriodKey,
+} from './api.js'
 import { messages } from './messages.js'
 import { MetBar, PeriodSwitch, TopBar, usePeriod } from './parts.js'
-import { alertText, alertTone, contactLine, firstName, relativeDay, scoreText } from './view.js'
+import { alertText, alertTone, firstName, relativeDay, scoreText } from './view.js'
 
 const t = messages.leader
 
 function Hero({ summary }: { summary: LeaderSummary }) {
-  const late = summary.contacts.filter((contact) => contact.late).length
-  const score = scoreText(summary.score)
-  const previous = scoreText(summary.previousScore)
   const position = summary.leader.positionTitle ?? summary.leader.teamName
   return (
     <div className="ld-hero">
@@ -35,57 +40,159 @@ function Hero({ summary }: { summary: LeaderSummary }) {
             : plural(summary.people, messages.list.people)}
         </p>
       </div>
-      <div className="ld-hero-chips">
-        {late > 0 ? (
-          <Chip>
-            <StatusDot status="risk" />
-            {plural(late, t.late)}
-          </Chip>
-        ) : null}
-        {score ? (
-          <Chip>
-            {interpolate(t.score, {
-              score: previous ? interpolate(t.previous, { score, previous }) : score,
-            })}
-          </Chip>
-        ) : null}
-      </div>
     </div>
   )
 }
 
-function Contacts({ summary, period, self }: { summary: LeaderSummary; period: PeriodKey; self: boolean }) {
-  const title = self ? t.talkedTitleSelf : t.talkedTitle
+export function LeaderKpis({
+  summary,
+  period,
+  self,
+  rubric,
+}: {
+  summary: LeaderSummary
+  period: PeriodKey
+  self: boolean
+  rubric: boolean
+}) {
+  const k = t.kpis
+  const phrase = messages.periodPhrase[period]
+  const late = summary.contacts.filter((contact) => contact.late).length
+  const score = scoreText(summary.score)
+  const previous = scoreText(summary.previousScore)
+  return (
+    <section className="e-kpis ld-kpis" aria-label={k.label}>
+      <div>
+        <b>
+          {summary.talkedWith} <small>{interpolate(k.of, { total: summary.people })}</small>
+        </b>
+        <span>{interpolate(self ? k.talkedSelf : k.talked, { period: phrase })}</span>
+      </div>
+      <div>
+        <b>
+          {score ?? '—'}
+          {score && previous ? <small> {interpolate(k.before, { score: previous })}</small> : null}
+        </b>
+        <span>{k.score}</span>
+      </div>
+      {rubric ? (
+        <div>
+          <b>
+            {summary.feedbacks.withExample}{' '}
+            <small>{interpolate(k.of, { total: summary.feedbacks.given })}</small>
+          </b>
+          <span>{k.withExample}</span>
+        </div>
+      ) : (
+        <div>
+          <b>{summary.feedbacks.given}</b>
+          <span>{interpolate(k.given, { period: phrase })}</span>
+        </div>
+      )}
+      <div>
+        <b>{late}</b>
+        <span>{k.late}</span>
+      </div>
+    </section>
+  )
+}
+
+export function lastContactText(contact: Contact): string {
+  if (contact.lastAt === null) return t.noContact
+  const channel =
+    contact.channel === 'meeting' && contact.kind && contact.kind !== 'other'
+      ? messages.kinds[contact.kind]
+      : contact.channel
+        ? messages.channels[contact.channel]
+        : t.noContact
+  return interpolate(t.lastContact, { channel, when: relativeDay(contact.lastAt) })
+}
+
+const weekSlots = ['w12', 'w11', 'w10', 'w9', 'w8', 'w7', 'w6', 'w5', 'w4', 'w3', 'w2', 'w1'] as const
+
+function Weeks({ weeks }: { weeks: readonly number[] }) {
+  const talked = weeks.filter((count) => count > 0).length
+  const label = plural(talked, t.cadence.weeksLabel)
+  return (
+    <span className="ld-weeks" role="img" aria-label={label} title={label}>
+      {weekSlots.map((slot, index) => (
+        <i key={slot} className={(weeks[index] ?? 0) > 0 ? 'ld-week ld-week-talked' : 'ld-week'} />
+      ))}
+    </span>
+  )
+}
+
+function Contacts({ summary, period }: { summary: LeaderSummary; period: PeriodKey }) {
+  const c = t.cadence
   return (
     <section className="ld-section" aria-labelledby="ld-contacts-title">
       <h2 id="ld-contacts-title" className="ld-section-title">
-        {title}
+        {c.title}
         <span className="e-muted">
-          {interpolate(t.talkedMeta, {
+          {interpolate(c.meta, {
             count: summary.talkedWith,
             total: summary.people,
             period: messages.periodPhrase[period],
           })}
         </span>
-        <HelpTip label={title} text={t.talkedHelp} />
+        <HelpTip label={c.title} text={c.help} />
       </h2>
-      <ul className="ld-contacts">
-        {summary.contacts.map((contact) => {
-          const line = contactLine(contact)
-          return (
-            <li key={contact.person.id} className="ld-contact">
-              <Avatar name={contact.person.name} />
-              <div>
-                <b>{firstName(contact.person)}</b>
-                <span className={line.late ? 'ld-contact-late' : 'e-muted'}>
-                  {line.late ? <StatusDot status="risk" /> : null}
-                  {line.text}
-                </span>
-              </div>
-            </li>
-          )
-        })}
-      </ul>
+      <p className="ld-legend e-muted">
+        <span>
+          <i className="ld-week ld-week-talked" aria-hidden="true" />
+          {c.talkedWeek}
+        </span>
+        <span>
+          <i className="ld-week" aria-hidden="true" />
+          {c.quietWeek}
+        </span>
+      </p>
+      <section
+        className="ld-tbl-wrap"
+        aria-label={c.caption}
+        // biome-ignore lint/a11y/noNoninteractiveTabindex: a table wider than the phone must take keyboard focus to scroll
+        tabIndex={0}
+      >
+        <table className="e-tbl ld-cadence">
+          <caption className="e-visually-hidden">{c.caption}</caption>
+          <thead>
+            <tr>
+              <th scope="col">{c.person}</th>
+              <th scope="col">{c.weeks}</th>
+              <th scope="col">{c.last}</th>
+              <th scope="col" className="e-num">
+                {c.without}
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {summary.contacts.map((contact) => (
+              <tr key={contact.person.id}>
+                <td>
+                  <span className="ld-cadence-who">
+                    <Avatar name={contact.person.name} size="sm" />
+                    {contact.person.name}
+                  </span>
+                </td>
+                <td>
+                  <Weeks weeks={contact.weeks} />
+                </td>
+                <td className="e-muted">{lastContactText(contact)}</td>
+                <td className="e-num">
+                  {contact.daysWithout === null ? (
+                    <span className="e-muted">{t.noContact}</span>
+                  ) : (
+                    <span className={contact.late ? 'ld-contact-late' : undefined}>
+                      {contact.late ? <StatusDot status="risk" /> : null}
+                      {plural(contact.daysWithout, t.daysWithout)}
+                    </span>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </section>
     </section>
   )
 }
@@ -230,50 +337,97 @@ export function FeedbacksGiven({ content, summary }: { content: LeaderContent; s
   )
 }
 
-export function CriteriaAggregate({ summary, period }: { summary: LeaderSummary; period: PeriodKey }) {
-  const scored = summary.criteria.filter((criterion) => criterion.total > 0)
-  const parts = (['one_on_one', 'results_meeting'] as const).filter((part) =>
-    scored.some((criterion) => criterion.part === part),
-  )
+function CriteriaCard({
+  title,
+  meta,
+  rows,
+}: {
+  title: string
+  meta: string
+  rows: readonly { key: string; name: string; met: number; total: number }[]
+}) {
   return (
-    <section className="ld-section" aria-labelledby="ld-criteria-title">
-      <h2 id="ld-criteria-title" className="ld-section-title">
-        {t.criteriaTitle}
-        <HelpTip label={t.criteriaTitle} text={t.criteriaHelp} />
+    <div className="e-card ld-criteria-part">
+      <h3 className="ld-criteria-title">
+        {title}
+        <span className="e-muted">{meta}</span>
+      </h3>
+      <ul>
+        {rows.map((criterion) => (
+          <li key={criterion.key}>
+            <span>{criterion.name}</span>
+            <MetBar met={criterion.met} total={criterion.total} />
+            <span className="e-num e-muted">
+              {interpolate(t.criterion, { met: criterion.met, total: criterion.total })}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
+}
+
+export function Quality({
+  view,
+  self,
+  canPublish,
+}: {
+  view: LeaderView
+  self: boolean
+  canPublish: boolean
+}) {
+  const q = t.quality
+  const { summary } = view
+  const feedback = summary.feedbacks.criteria.filter((criterion) => criterion.total > 0)
+  const oneOnOne = summary.criteria.filter(
+    (criterion) => criterion.part === 'one_on_one' && criterion.total > 0,
+  )
+  const results = summary.criteria.filter(
+    (criterion) => criterion.part === 'results_meeting' && criterion.total > 0,
+  )
+  const publish = canPublish && !self
+  return (
+    <section className="ld-section" aria-labelledby="ld-quality-title">
+      <h2 id="ld-quality-title" className="ld-section-title">
+        {q.title}
+        <HelpTip label={q.title} text={t.criteriaHelp} />
       </h2>
-      {parts.length === 0 ? (
+      {view.rubric === null ? (
+        <div className="e-card ld-quality-empty">
+          <p>{self ? q.noRubricSelf : q.noRubric}</p>
+          {publish ? (
+            <ButtonLink variant="primary" size="sm" to="/leadership/rubric">
+              {q.publish}
+            </ButtonLink>
+          ) : null}
+        </div>
+      ) : feedback.length === 0 && oneOnOne.length === 0 && results.length === 0 ? (
         <p className="e-muted">{t.noCriteria}</p>
       ) : (
         <div className="ld-criteria">
-          {parts.map((part) => (
-            <div key={part} className="e-card ld-criteria-part">
-              <h3 className="ld-criteria-title">{messages.parts[part]}</h3>
-              <ul>
-                {scored
-                  .filter((criterion) => criterion.part === part)
-                  .map((criterion) => (
-                    <li key={criterion.key}>
-                      <span>{criterion.name}</span>
-                      <MetBar met={criterion.met} total={criterion.total} />
-                      <span className="e-num e-muted">
-                        {interpolate(t.criterion, { met: criterion.met, total: criterion.total })}
-                      </span>
-                    </li>
-                  ))}
-              </ul>
-            </div>
-          ))}
+          {feedback.length > 0 ? (
+            <CriteriaCard
+              title={q.feedback}
+              meta={plural(summary.feedbacks.given, q.feedbackMeta)}
+              rows={feedback}
+            />
+          ) : null}
+          {oneOnOne.length > 0 ? (
+            <CriteriaCard
+              title={q.oneOnOne}
+              meta={plural(summary.meetings.oneOnOnes, q.meetingsMeta)}
+              rows={oneOnOne}
+            />
+          ) : null}
+          {results.length > 0 ? (
+            <CriteriaCard
+              title={q.results}
+              meta={plural(summary.meetings.resultsMeetings, q.meetingsMeta)}
+              rows={results}
+            />
+          ) : null}
         </div>
       )}
-      <p className="ld-line">
-        <b>{interpolate(t.feedbackLine, { period: messages.periodPhrase[period] })}</b>
-        <span className="e-num">
-          {interpolate(t.feedbackCount, {
-            count: summary.feedbacks.given,
-            example: summary.feedbacks.withExample,
-          })}
-        </span>
-      </p>
       <p className="ld-sealed">
         <LockSimple aria-hidden="true" />
         {t.sealed}
@@ -360,20 +514,36 @@ export function LeaderLoading() {
   )
 }
 
-export function LeaderBody({ view, self }: { view: LeaderView; self: boolean }) {
+export function LeaderBody({
+  view,
+  self,
+  own = false,
+  canPublish = false,
+}: {
+  view: LeaderView
+  self: boolean
+  own?: boolean
+  canPublish?: boolean
+}) {
   return (
     <>
-      <Hero summary={view.summary} />
-      <Alerts summary={view.summary} />
-      <Contacts summary={view.summary} period={view.period.key} self={self} />
+      {own ? null : <Hero summary={view.summary} />}
+      <LeaderKpis summary={view.summary} period={view.period.key} self={self} rubric={view.rubric !== null} />
+      <div className="ld-grid">
+        <div className="ld-grid-main">
+          <Contacts summary={view.summary} period={view.period.key} />
+        </div>
+        <div className="ld-grid-side">
+          <Alerts summary={view.summary} />
+          <Quality view={view} self={self} canPublish={canPublish} />
+        </div>
+      </div>
       {view.content ? (
         <>
           <MeetingsTable content={view.content} />
           <FeedbacksGiven content={view.content} summary={view.summary} />
         </>
-      ) : (
-        <CriteriaAggregate summary={view.summary} period={view.period.key} />
-      )}
+      ) : null}
     </>
   )
 }
@@ -414,7 +584,14 @@ export function LeaderPage({ leaderId: given, own = false }: { leaderId?: string
           <LeaderLoading />
         ) : (
           <ResourceView resource={resource} loading={t.loading} shape="person" error={messages.failure}>
-            {(view) => <LeaderBody view={view} self={view.summary.leader.id === session.person.id} />}
+            {(view) => (
+              <LeaderBody
+                view={view}
+                self={view.summary.leader.id === session.person.id}
+                own={own}
+                canPublish={session.roles.includes('people_team')}
+              />
+            )}
           </ResourceView>
         )}
       </div>
