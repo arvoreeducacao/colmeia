@@ -18,6 +18,7 @@ import { createReviewAlerts } from './careers/reviews/index.js'
 import { createS3AudioObjects } from './compliance/audio-objects.js'
 import { ComplianceStore } from './compliance/store.js'
 import { createComplianceVault, loadComplianceConfig } from './compliance/vault.js'
+import { CONDUCT_JUDGE_CUTOFF } from './conduct/judge.js'
 import { loadConfig } from './config.js'
 import { agendaLines } from './conversations/agenda.js'
 import { createMeetingCalendar } from './conversations/calendar.js'
@@ -75,6 +76,7 @@ import { createSlackModule, loadSlackConfig, slackSocketConfig } from './slack/i
 import { SlackThreads } from './slack/threads.js'
 import { createTimeOffNotice } from './slack/time-off.js'
 import { createSlackDirect } from './slack/web-api.js'
+import { localDate } from './time/clock.js'
 import { createTimeModule, loadTimeConfig } from './time/index.js'
 
 const config = loadConfig()
@@ -495,6 +497,12 @@ backgroundLoops.push(
           console.log(`conduct alerts before the cutoff dropped: ${JSON.stringify(dropped)}`)
       })
       .catch((error: unknown) => console.error('conduct history drop failed', error))
+  },
+  () => {
+    new ComplianceStore(pool)
+      .discardOpenedBefore(localDate(CONDUCT_JUDGE_CUTOFF, process.env.TIME_ZONE || 'America/Sao_Paulo'))
+      .then((count) => console.log(`conduct cases before the cutoff discarded: ${count}`))
+      .catch((error: unknown) => console.error('conduct case discard failed', error))
   },
   () => time.startSync(),
   () => learning.startDispatch(),
