@@ -59,4 +59,27 @@ describe.skipIf(!testDatabaseUrl)('gupy history on PostgreSQL', () => {
     expect(await store.begin(null, 60_000)).not.toBeNull()
     expect(await store.lastStartedAt()).toBeInstanceOf(Date)
   })
+
+  it('lets a new run start when the open one stopped beating', async () => {
+    const store = createPostgresGupyStore(pool)
+    const run = await store.begin(null, 60_000)
+    expect(await store.begin(null, 60_000)).toBeNull()
+    await pool.query("UPDATE gupy_imports SET heartbeat_at = now() - interval '2 minutes' WHERE id = $1", [
+      run?.id,
+    ])
+    expect(await store.begin(null, 60_000)).not.toBeNull()
+    await pool.query("UPDATE gupy_imports SET status = 'failed' WHERE status = 'running'")
+  })
+
+  it('keeps a run open while it reports progress', async () => {
+    const store = createPostgresGupyStore(pool)
+    const run = await store.begin(null, 60_000)
+    await pool.query(
+      "UPDATE gupy_imports SET started_at = now() - interval '2 hours', heartbeat_at = now() - interval '2 minutes' WHERE id = $1",
+      [run?.id],
+    )
+    await store.progress(run?.id ?? '', { jobs: 1, applications: 2, failedJobs: 0 })
+    expect(await store.begin(null, 60_000)).toBeNull()
+    await store.finish(run?.id ?? '', 'completed')
+  })
 })

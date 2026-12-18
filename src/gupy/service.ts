@@ -6,7 +6,7 @@ import type { GupyStore, ImportRun } from './store.js'
 export const gupyImporterRoles: readonly Role[] = ['admin']
 export const gupyReaderRoles: readonly Role[] = ['people_team', 'admin']
 
-const STALE_RUN_MS = 3 * 60 * 60 * 1000
+const STALE_RUN_MS = 15 * 60 * 1000
 const DAY_MS = 24 * 60 * 60 * 1000
 const CHECK_MS = 60 * 60 * 1000
 

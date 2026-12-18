@@ -64,7 +64,7 @@ export function createPostgresGupyStore(pool: Pool): GupyStore {
          SELECT $1, 'running', $2
          WHERE NOT EXISTS (
            SELECT 1 FROM gupy_imports
-           WHERE status = 'running' AND started_at > now() - make_interval(secs => $3)
+           WHERE status = 'running' AND heartbeat_at > now() - make_interval(secs => $3)
          )
          RETURNING ${runColumns}`,
         [randomUUID(), startedBy, staleAfterMs / 1000],
@@ -73,7 +73,7 @@ export function createPostgresGupyStore(pool: Pool): GupyStore {
     },
     async progress(runId, counts) {
       await pool.query(
-        'UPDATE gupy_imports SET jobs = $2, applications = $3, failed_jobs = $4 WHERE id = $1',
+        'UPDATE gupy_imports SET jobs = $2, applications = $3, failed_jobs = $4, heartbeat_at = now() WHERE id = $1',
         [runId, counts.jobs, counts.applications, counts.failedJobs],
       )
     },
