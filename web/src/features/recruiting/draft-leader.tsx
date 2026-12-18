@@ -83,6 +83,7 @@ export function DraftLeader({
       <div className="rc-decision-leader is-choosing">
         <Select
           size="sm"
+          searchable
           label={text.choose}
           options={options.map((leader) => ({ value: leader.id, label: leaderOption(leader) }))}
           value={chosen}
