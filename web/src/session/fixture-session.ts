@@ -14,4 +14,5 @@ export const fixtureSession: Session = {
     endDate: null,
   },
   roles: ['employee', 'people_team'],
+  leads: true,
 }

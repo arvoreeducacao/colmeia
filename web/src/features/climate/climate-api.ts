@@ -9,6 +9,7 @@ import {
   surveyKinds,
 } from '../../../../src/pulse/model.js'
 import { fetchJsonOr } from '../../api/fetch-json.js'
+import { type ViewScope, withScope } from '../../app/team-scope.js'
 import type { Session } from '../../session/session.js'
 
 const dev = import.meta.env.DEV
@@ -148,23 +149,32 @@ export const managesClimate = (session: Session) =>
 
 export const readsIdentified = (session: Session) => session.roles.includes('people_team')
 
-export const loadSurveys = (session: Session) => (signal: AbortSignal) =>
-  fetchJsonOr(pulsePath, z.array(surveySummarySchema), {
-    signal,
-    fallback: dev ? async () => (await examples()).exampleSurveys(session) : undefined,
-  })
+export const teamClimatePath = '/me/team/climate'
+export const climateBase = (scope: ViewScope) => (scope === 'team' ? teamClimatePath : '/climate')
 
-export const loadSurvey = (id: string, session: Session) => (signal: AbortSignal) =>
-  fetchJsonOr(surveyPath(id), surveyDetailSchema, {
-    signal,
-    fallback: dev ? async () => (await examples()).exampleSurvey(id, session) : undefined,
-  })
+export const loadSurveys =
+  (session: Session, scope: ViewScope = 'all') =>
+  (signal: AbortSignal) =>
+    fetchJsonOr(withScope(pulsePath, scope), z.array(surveySummarySchema), {
+      signal,
+      fallback: dev ? async () => (await examples()).exampleSurveys(session) : undefined,
+    })
 
-export const loadResults = (id: string, session: Session) => (signal: AbortSignal) =>
-  fetchJsonOr(`${surveyPath(id)}/results`, resultsSchema, {
-    signal,
-    fallback: dev ? async () => (await examples()).exampleResults(id, session) : undefined,
-  })
+export const loadSurvey =
+  (id: string, session: Session, scope: ViewScope = 'all') =>
+  (signal: AbortSignal) =>
+    fetchJsonOr(withScope(surveyPath(id), scope), surveyDetailSchema, {
+      signal,
+      fallback: dev ? async () => (await examples()).exampleSurvey(id, session) : undefined,
+    })
+
+export const loadResults =
+  (id: string, session: Session, scope: ViewScope = 'all') =>
+  (signal: AbortSignal) =>
+    fetchJsonOr(withScope(`${surveyPath(id)}/results`, scope), resultsSchema, {
+      signal,
+      fallback: dev ? async () => (await examples()).exampleResults(id, session) : undefined,
+    })
 
 export function teamOptions(
   areas: readonly ChartArea[],

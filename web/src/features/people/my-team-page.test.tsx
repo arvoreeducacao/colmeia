@@ -5,6 +5,7 @@ import { exampleOrg, examplePeopleIds } from '../../../../src/org/fixtures.js'
 import { buildMyTeam, type MyTeam, type TeamMember } from '../../../../src/profile/team.js'
 import { renderSignedIn } from '../../app/test-render.js'
 import { fixtureSession } from '../../session/fixture-session.js'
+import { leadsSomeone } from '../../session/session.js'
 import { feature } from './feature.js'
 import { MyTeamContent, memberDetails } from './my-team-page.js'
 
@@ -77,7 +78,7 @@ describe('my team page', () => {
   })
 
   it('is in the Eu menu at Meu time', () => {
-    expect(feature.nav).toContainEqual({ slot: 'my_team', to: '/me/team' })
+    expect(feature.nav).toContainEqual({ slot: 'my_team', to: '/me/team', visible: leadsSomeone })
     expect(renderSignedIn('/me/team', fixtureSession, [feature])).toContain('Carregando o seu time')
   })
 })

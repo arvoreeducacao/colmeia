@@ -6,6 +6,7 @@ export const sessionSchema = z.object({
   person: personSchema,
   roles: z.array(roleSchema),
   journey: z.boolean().optional(),
+  leads: z.boolean().optional(),
 })
 export type Session = z.infer<typeof sessionSchema>
 
@@ -18,6 +19,8 @@ const peopleOpsRoles: readonly Role[] = ['people_team', 'payroll', 'admin']
 export function hasPeopleOpsAccess(session: Session): boolean {
   return session.roles.some((role) => peopleOpsRoles.includes(role))
 }
+
+export const leadsSomeone = (session: Session) => session.leads === true
 
 export function displayName(session: Session): string {
   return session.person.preferredName ?? session.person.name

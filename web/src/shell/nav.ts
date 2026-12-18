@@ -5,7 +5,6 @@ import {
   ChartLineUp,
   ChatCircleText,
   ChatsCircle,
-  ClipboardText,
   Clock,
   DoorOpen,
   Ear,
@@ -35,7 +34,8 @@ import { hasPeopleOpsAccess, type Session } from '../session/session.js'
 import { messages } from './messages.js'
 
 export type NavMode = 'people_ops' | 'me'
-export type NavGroupId = 'inbox' | 'hire' | 'enter_and_leave' | 'journey' | 'base' | 'me' | 'footer'
+export type NavGroupId =
+  'inbox' | 'hire' | 'enter_and_leave' | 'journey' | 'base' | 'my_team' | 'me' | 'footer'
 
 const slotDefinitions = {
   decide: { group: 'inbox', icon: Tray },
@@ -60,12 +60,14 @@ const slotDefinitions = {
   access: { group: 'base', icon: Key },
   policies: { group: 'base', icon: Scroll },
   settings: { group: 'footer', icon: GearSix },
+  my_team: { group: 'my_team', icon: Users },
+  team_leadership: { group: 'my_team', icon: ChatsCircle },
+  team_reviews: { group: 'my_team', icon: Target },
+  team_development: { group: 'my_team', icon: Plant },
+  team_time_off: { group: 'my_team', icon: SunHorizon },
+  team_climate: { group: 'my_team', icon: Thermometer },
   my_integration: { group: 'me', icon: Handshake },
   time_clock: { group: 'me', icon: Clock },
-  my_team: { group: 'me', icon: Users },
-  team_reviews: { group: 'me', icon: ClipboardText },
-  team_development: { group: 'me', icon: Plant },
-  team_climate: { group: 'me', icon: Thermometer },
   my_listening: { group: 'me', icon: Ear },
   my_conversations: { group: 'me', icon: ChatsCircle },
   my_feedback: { group: 'me', icon: ChatCircleText },
@@ -84,11 +86,11 @@ const slotOrder = Object.keys(slotDefinitions) as NavSlot[]
 
 const groupOrder: Record<NavMode, NavGroupId[]> = {
   people_ops: ['inbox', 'hire', 'enter_and_leave', 'journey', 'base', 'footer'],
-  me: ['me'],
+  me: ['my_team', 'me'],
 }
 
 export function modeOfGroup(group: NavGroupId): NavMode {
-  return group === 'me' ? 'me' : 'people_ops'
+  return group === 'me' || group === 'my_team' ? 'me' : 'people_ops'
 }
 
 export type NavItem = NavEntry & { label: string; icon: Icon; group: NavGroupId; mode: NavMode }

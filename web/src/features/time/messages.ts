@@ -63,6 +63,7 @@ export const messages = {
   },
   timeOff: {
     title: 'Férias e folgas',
+    teamTitle: 'Férias e folgas do time',
     peopleTitle: 'Férias e ausências',
     ask: 'Pedir férias ou folga',
     toPayroll: 'Mandar para a folha',

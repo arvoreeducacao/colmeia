@@ -3,6 +3,7 @@ import { useCallback, useId, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import type { CycleInput, ReviewModel } from '../../../../src/reviews/performance/model.js'
 import { useResource } from '../../api/use-resource.js'
+import { useViewScope } from '../../app/team-scope.js'
 import { formatCalendarDate, interpolate } from '../../i18n/format.js'
 import { useSession } from '../../session/session-context.js'
 import { PageHeader } from '../../shell/page-header.js'
@@ -18,6 +19,7 @@ import { ProposalSlot } from './performance-agent.js'
 import {
   type Cycle,
   createCycle,
+  cyclesBase,
   followsAllCycles,
   loadCycle,
   loadCycles,
@@ -44,7 +46,15 @@ export function groupCycles(cycles: readonly Cycle[]) {
     .filter((group) => group.cycles.length > 0)
 }
 
-export function CycleList({ cycles, leader = false }: { cycles: readonly Cycle[]; leader?: boolean }) {
+export function CycleList({
+  cycles,
+  leader = false,
+  base = '/reviews/cycles',
+}: {
+  cycles: readonly Cycle[]
+  leader?: boolean
+  base?: string
+}) {
   if (cycles.length === 0) {
     const empty = leader ? text.leaderEmpty : text.empty
     return <EmptyState look="card" icon={Target} title={empty.title} text={empty.text} />
@@ -59,7 +69,7 @@ export function CycleList({ cycles, leader = false }: { cycles: readonly Cycle[]
           <ul className="pf-cycle-list">
             {group.cycles.map((cycle) => (
               <li key={cycle.id}>
-                <Link className="pf-cycle" to={`/reviews/cycles/${cycle.id}`}>
+                <Link className="pf-cycle" to={`${base}/${cycle.id}`}>
                   <span className="pf-cycle-name">
                     <StatusDot status={groupDot[cycle.status]} />
                     <b>{cycle.name}</b>
@@ -89,7 +99,9 @@ export function CycleList({ cycles, leader = false }: { cycles: readonly Cycle[]
 
 export function CyclesPage() {
   const session = useSession()
-  const resource = useResource(loadCycles)
+  const scope = useViewScope()
+  const load = useCallback((signal: AbortSignal) => loadCycles(signal, scope), [scope])
+  const resource = useResource(load)
   const peopleTeam = followsAllCycles(session)
   const title = peopleTeam ? text.title : text.leaderTitle
   return (
@@ -114,7 +126,7 @@ export function CyclesPage() {
           shape="list"
           error={performanceMessages.failure}
         >
-          {(cycles) => <CycleList cycles={cycles} leader={!peopleTeam} />}
+          {(cycles) => <CycleList cycles={cycles} leader={!peopleTeam} base={cyclesBase(scope)} />}
         </ResourceView>
       </div>
     </>

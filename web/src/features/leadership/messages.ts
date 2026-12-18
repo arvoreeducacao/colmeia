@@ -95,6 +95,7 @@ export const messages = {
   },
   leader: {
     crumb: 'Lideranças',
+    own: '1:1 e feedback',
     loading: 'Carregando a liderança',
     position: '{position} · {people}',
     late: { zero: 'todos com conversa', one: '1 sem conversa', other: '{count} sem conversa' },

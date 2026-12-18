@@ -2,6 +2,7 @@ import { Plus, Thermometer } from '@phosphor-icons/react'
 import { useCallback } from 'react'
 import { Link } from 'react-router'
 import { useResource } from '../../api/use-resource.js'
+import { useViewScope } from '../../app/team-scope.js'
 import { formatCalendarDate, interpolate, plural } from '../../i18n/format.js'
 import { useSession } from '../../session/session-context.js'
 import { PageHeader } from '../../shell/page-header.js'
@@ -10,7 +11,13 @@ import { EmptyState } from '../../ui/empty-state.js'
 import { HelpTip } from '../../ui/help-tip.js'
 import { ResourceView } from '../../ui/resource-view.js'
 import { type Status, StatusDot } from '../../ui/status-dot.js'
-import { loadSurveys, managesClimate, type SurveyStatus, type SurveySummary } from './climate-api.js'
+import {
+  climateBase,
+  loadSurveys,
+  managesClimate,
+  type SurveyStatus,
+  type SurveySummary,
+} from './climate-api.js'
 import { climateMessages } from './climate-messages.js'
 
 const text = climateMessages.list
@@ -47,11 +54,12 @@ function describe(survey: SurveySummary): string {
 }
 
 function OpenSurvey({ survey }: { survey: SurveySummary }) {
+  const scope = useViewScope()
   const { answered, invited } = survey.counts
   const share = shareOf(answered, invited)
   return (
     <li>
-      <Link className="cl-open" to={`/climate/surveys/${survey.id}`}>
+      <Link className="cl-open" to={`${climateBase(scope)}/surveys/${survey.id}`}>
         <span className="cl-open-head">
           <span className="cl-name">
             <StatusDot status="agent" />
@@ -89,10 +97,11 @@ export function listPeriod(opensOn: string, closesOn: string, thisYear = new Dat
 }
 
 function SurveyRow({ survey }: { survey: SurveySummary }) {
+  const scope = useViewScope()
   const period = listPeriod(survey.opensOn, survey.closesOn)
   return (
     <li>
-      <Link className="cl-row" to={`/climate/surveys/${survey.id}`}>
+      <Link className="cl-row" to={`${climateBase(scope)}/surveys/${survey.id}`}>
         <span className="cl-name">
           <StatusDot status={dot[survey.status]} />
           <b>{survey.name}</b>
@@ -147,7 +156,8 @@ export function SurveyList({
 export function ClimatePage() {
   const session = useSession()
   const manager = managesClimate(session)
-  const load = useCallback((signal: AbortSignal) => loadSurveys(session)(signal), [session])
+  const scope = useViewScope()
+  const load = useCallback((signal: AbortSignal) => loadSurveys(session, scope)(signal), [session, scope])
   const resource = useResource(load)
   const title = manager ? text.title : text.leaderTitle
   return (
