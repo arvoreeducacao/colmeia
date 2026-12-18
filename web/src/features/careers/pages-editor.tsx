@@ -1,4 +1,5 @@
 import {
+  ArrowLeft,
   CaretDown,
   CaretRight,
   Desktop,
@@ -51,9 +52,15 @@ import {
 
 const text = messages.pages
 
+export const pageCodeBase = '/settings/public-page/code'
+
+export const pageCodePath = (page: PageKey) => `${pageCodeBase}/${page}`
+
 const PagesContext = createContext<PagesSource>(
   pagesSource(import.meta.env.VITE_CAREERS_API, import.meta.env.DEV),
 )
+
+export const usePagesSource = () => useContext(PagesContext)
 
 export function PagesProvider({ source, children }: { source: PagesSource; children: ReactNode }) {
   return <PagesContext.Provider value={source}>{children}</PagesContext.Provider>
@@ -119,7 +126,7 @@ function PagesNav({ pages, active }: { pages: PagesList['pages']; active: PageKe
             {group.pages.map((page) => (
               <li key={page.page}>
                 <Link
-                  to={`/pages/${page.page}`}
+                  to={pageCodePath(page.page)}
                   className={page.page === active ? 'pg-link on' : 'pg-link'}
                   aria-current={page.page === active ? 'page' : undefined}
                 >
@@ -152,7 +159,9 @@ function VersionsPanel({
       {detail.versions.map((version) => (
         <li key={version.number} className={version.number === shown ? 'pg-version on' : 'pg-version'}>
           <span className="pg-version-text">
-            <span className="pg-version-name">{interpolate(text.versionTitle, { version: version.number })}</span>
+            <span className="pg-version-name">
+              {interpolate(text.versionTitle, { version: version.number })}
+            </span>
             <span className="pg-version-meta">
               {interpolate(text.versionMeta, {
                 name: version.createdBy.name ?? text.someone,
@@ -444,7 +453,15 @@ export function PageEditor({
     <div className={dropping ? 'pg dropping' : 'pg'}>
       <PageHeader
         title={name}
-        meta={`${text.title} · ${text.kinds[kind]}`}
+        meta={
+          <>
+            <Link className="pg-back" to="/settings/public-page">
+              <ArrowLeft aria-hidden="true" />
+              {text.back}
+            </Link>
+            {` · ${text.title}`}
+          </>
+        }
         actions={
           <>
             {example ? <span className="e-chip">{messages.exampleData}</span> : null}
@@ -658,7 +675,7 @@ export function PagesEditorPage() {
   const page: PageKey | null = parsed.success ? parsed.data : null
   const { client, example } = useContext(PagesContext)
   const load = useCallback(
-    () => (page ? loadEditor(client, page) : Promise.reject(new ApiError(404, '/pages'))),
+    () => (page ? loadEditor(client, page) : Promise.reject(new ApiError(404, pageCodeBase))),
     [client, page],
   )
   const { state, reload } = useLoader(load)

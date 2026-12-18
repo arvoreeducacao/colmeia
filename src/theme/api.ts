@@ -90,13 +90,19 @@ export function createThemeApi(store: ThemeStore): Hono<AuthEnv> {
     if (!isPeopleTeam(c.get('viewer'))) return c.json({ error: 'forbidden' }, 403)
     const slot = slotOf(c)
     if (!slot) return c.json({ error: 'not_found' }, 404)
-    if (!(await store.get())) return c.json({ error: 'save_the_theme_first' }, 409)
     const contentType = imageTypes.find(
       (t) => t === (c.req.header('content-type') ?? '').split(';')[0]?.trim(),
     )
     if (!contentType) return c.json({ error: 'unsupported_type' }, 415)
     const bytes = Buffer.from(await c.req.arrayBuffer())
     if (bytes.length === 0 || !looksLike(contentType, bytes)) return c.json({ error: 'invalid_image' }, 400)
+    if (!(await store.get())) {
+      const { name, primary, accent, onPrimary, neutral, font, displayFont, radius } = colmeiaTheme
+      await store.save(
+        { name, primary, accent, onPrimary, neutral, font, displayFont, radius },
+        c.get('viewer').personId,
+      )
+    }
     await store.setImage(slot, contentType, bytes)
     forgetTheme()
     return c.json(themeView(await currentTheme(), true))

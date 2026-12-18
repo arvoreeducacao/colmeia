@@ -78,6 +78,20 @@ describe.skipIf(!testDatabaseUrl)('the organisation theme', () => {
     expect(view.theme.name).toBe('Colmeia')
   })
 
+  it('takes the first logo before People saves a brand, keeping the open-source colours', async () => {
+    const first = await as(gente).request('/theme/images/mark', {
+      method: 'PUT',
+      body: new Uint8Array(png),
+      headers: { 'content-type': 'image/png' },
+    })
+    expect(first.status).toBe(200)
+    const view = await first.json()
+    expect(view.stored).toBe(true)
+    expect(view.theme).toMatchObject({ name: 'Colmeia', primary: '#26326B' })
+    expect(view.theme.mark).toMatch(/^\/public\/theme\/images\/mark\?v=/)
+    expect((await as(gente).request('/theme/images/mark', { method: 'DELETE' })).status).toBe(200)
+  })
+
   it('lets only People save the brand and derives a readable action colour', async () => {
     expect((await json(employee, 'PUT', '/theme', brand)).status).toBe(403)
     expect((await json(gente, 'PUT', '/theme', { ...brand, neutral: 'neon' })).status).toBe(400)
