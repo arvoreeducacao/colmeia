@@ -325,6 +325,23 @@ describe.skipIf(!testDatabaseUrl)('conversation signals', () => {
     expect(
       marcos.contacts.map((contact: { person: { name: string }; channel: string }) => contact.channel),
     ).toEqual(['meeting', 'meeting'])
+    const quiet = Array.from({ length: 11 }, () => 0)
+    expect(marcos.contacts.map((contact: { weeks: number[] }) => contact.weeks)).toEqual([
+      [...quiet, 2],
+      [...quiet, 3],
+    ])
+    expect(marcos.feedbacks.criteria).toContainEqual({
+      key: 'example',
+      name: 'Exemplo concreto',
+      met: 1,
+      total: 2,
+    })
+    expect(marcos.feedbacks.criteria.map((criterion: { key: string }) => criterion.key)).toEqual([
+      'example',
+      'next_step',
+      'timely',
+      'behavior',
+    ])
     expect(marcos.criteria).toContainEqual({
       part: 'one_on_one',
       key: 'agreement',

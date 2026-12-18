@@ -67,6 +67,8 @@ export type Contact = {
   kind: ConversationKind
 }
 
+export type ContactMoment = Pick<Contact, 'leaderId' | 'personId' | 'heldAt'>
+
 export const noteKinds = ['conversation', 'feedback'] as const
 export type NoteKind = (typeof noteKinds)[number]
 
@@ -416,6 +418,32 @@ export class ConversationStore {
       heldAt: row.held_at.toISOString(),
       channel: row.channel,
       kind: row.kind,
+    }))
+  }
+
+  async contactsBetween(leaderIds: readonly string[], from: string, to: string): Promise<ContactMoment[]> {
+    if (leaderIds.length === 0) return []
+    const { rows } = await this.pool.query<{ leader_id: string; person_id: string; held_at: Date }>(
+      `SELECT leader_id, person_id, held_at FROM (
+         SELECT l.id AS leader_id, r.id AS person_id, c.held_at
+         FROM conversations c
+         CROSS JOIN LATERAL unnest(c.participant_ids) AS l(id)
+         CROSS JOIN LATERAL unnest(c.participant_ids) AS r(id)
+         WHERE l.id = ANY($1) AND r.id <> l.id AND c.held_at >= $2 AND c.held_at < $3
+         UNION ALL
+         SELECT n.held_with, n.person_id, (n.held_on + time '12:00') AT TIME ZONE 'UTC'
+         FROM conversation_notes n
+         WHERE n.held_with = ANY($1)
+           AND (n.held_on + time '12:00') AT TIME ZONE 'UTC' >= $2
+           AND (n.held_on + time '12:00') AT TIME ZONE 'UTC' < $3
+       ) contacts
+       ORDER BY held_at`,
+      [leaderIds, from, to],
+    )
+    return rows.map((row) => ({
+      leaderId: row.leader_id,
+      personId: row.person_id,
+      heldAt: row.held_at.toISOString(),
     }))
   }
 
