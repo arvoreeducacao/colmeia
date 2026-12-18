@@ -146,9 +146,9 @@ export function webBuildOf(indexHtml: string): string | null {
   return indexHtml.match(/\/assets\/index-([\w-]+)\.js/)?.[1] ?? null
 }
 
-export function createApp(deps?: AppDeps): Hono {
+export function createApp(deps?: AppDeps, ready: () => boolean = () => true): Hono {
   const app = new Hono()
-  app.get('/healthz', (c) => c.text('ok'))
+  app.get('/healthz', (c) => (ready() ? c.text('ok') : c.text('warming', 503)))
   const webIndex = join(process.cwd(), 'dist/web', 'index.html')
   const build = existsSync(webIndex) ? webBuildOf(readFileSync(webIndex, 'utf8')) : null
   if (build)

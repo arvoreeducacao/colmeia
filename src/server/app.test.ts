@@ -49,6 +49,14 @@ function mountedApp(overrides: Partial<Config> = {}) {
 }
 
 describe('app', () => {
+  it('holds the health check while the app warms up', async () => {
+    let warm = false
+    const app = createApp(undefined, () => warm)
+    expect((await app.request('/healthz')).status).toBe(503)
+    warm = true
+    expect((await app.request('/healthz')).status).toBe(200)
+  })
+
   it('answers the health check', async () => {
     const response = await createApp().request('/healthz')
     expect(response.status).toBe(200)

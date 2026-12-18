@@ -522,6 +522,7 @@ describe.skipIf(!testDatabaseUrl)('conversation signals', () => {
       { email: 'someone@example.com', startsAt: '2027-03-13T10:00:00.000Z', status: 'scheduled' },
     ]
     clock = new Date('2027-03-07T12:30:00Z')
+    await conversations.service.warmCalendars()
     const page = await call(people.manager, 'GET', path)
     expect(
       page.body.calendar.map((item: { person: { name: string }; startsAt: string; status: string }) => [
@@ -544,6 +545,7 @@ describe.skipIf(!testDatabaseUrl)('conversation signals', () => {
     expect(sum(caio.weeks)).toBe(sum(before.weeks) + 1)
     calendarItems = []
     clock = new Date('2027-03-07T13:00:00Z')
+    await conversations.service.warmCalendars()
   })
 
   it('lets only the two people read a one-on-one', async () => {

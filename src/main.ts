@@ -608,39 +608,48 @@ if (complianceVault && slackConnections.available && gatewayConfig) {
   })
   backgroundLoops.push(() => directConduct.start())
 }
-const app = createApp({
-  config,
-  core,
-  sessions,
-  recruiting,
-  flows,
-  admission,
-  offboarding,
-  promotion,
-  org: createOrgModule({ pool, core }),
-  careers,
-  time,
-  access,
-  photos: accounts.photoRoutes(core),
-  learning,
-  peopleImport: createPeopleImportRoutes({
-    core,
-    allowedDomains,
-    today: () => localDay(new Date(), process.env.TIME_ZONE || 'America/Sao_Paulo'),
-  }),
-  conversations,
-  mcp: { store: createPostgresOAuthStore(pool) },
-  reviews,
-  development,
-  pulse,
-  listening,
-  insights,
-  policies,
-  launches,
-  feedback,
-  agentWork: createAgentWorkApi({ source: new AgentActionLog(pool) }),
-  slackConnections,
+const WARM_LIMIT_MS = 60_000
+const bootedAt = Date.now()
+let warmed = false
+void conversations.keepCalendarsWarm().finally(() => {
+  warmed = true
 })
+const app = createApp(
+  {
+    config,
+    core,
+    sessions,
+    recruiting,
+    flows,
+    admission,
+    offboarding,
+    promotion,
+    org: createOrgModule({ pool, core }),
+    careers,
+    time,
+    access,
+    photos: accounts.photoRoutes(core),
+    learning,
+    peopleImport: createPeopleImportRoutes({
+      core,
+      allowedDomains,
+      today: () => localDay(new Date(), process.env.TIME_ZONE || 'America/Sao_Paulo'),
+    }),
+    conversations,
+    mcp: { store: createPostgresOAuthStore(pool) },
+    reviews,
+    development,
+    pulse,
+    listening,
+    insights,
+    policies,
+    launches,
+    feedback,
+    agentWork: createAgentWorkApi({ source: new AgentActionLog(pool) }),
+    slackConnections,
+  },
+  () => warmed || Date.now() - bootedAt > WARM_LIMIT_MS,
+)
 if (!config.sessionSecret || !googleEnabled(config.google))
   console.warn('Google sign-in is not configured: MCP is off')
 const server = serve({ fetch: app.fetch, port: config.port }, (info) => {
