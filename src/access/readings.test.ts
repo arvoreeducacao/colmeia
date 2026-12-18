@@ -122,6 +122,7 @@ describe('access board with account readings', () => {
       status: 'active',
       grantedAt: '2026-11-01T00:00:00.000Z',
       revokedAt: null,
+      accountRef: null,
     })
     const board = await service.board(peopleTeam)
     expect(board.people.find((row) => row.id === ids.bruno)?.cells.slack).toBe('has')

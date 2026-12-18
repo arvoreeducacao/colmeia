@@ -42,6 +42,7 @@ const grant = (systemId: string, overrides: Partial<Grant> = {}): Grant => ({
   status: 'active',
   grantedAt: '2026-01-01T12:00:00.000Z',
   revokedAt: null,
+  accountRef: null,
   ...overrides,
 })
 
@@ -54,6 +55,8 @@ const task = (systemId: string, overrides: Partial<AccessTask> = {}): AccessTask
   scope: null,
   fromPositionId: null,
   status: 'open',
+  state: 'open',
+  error: null,
   createdAt: '2026-01-01T12:00:00.000Z',
   closedAt: null,
   closedBy: null,
@@ -195,8 +198,8 @@ describe('personAccessOf', () => {
       ),
     ).toEqual({
       pending: [
-        { systemId: 'crm', name: 'CRM' },
-        { systemId: 'erp', name: 'erp' },
+        { systemId: 'crm', name: 'CRM', state: 'open' },
+        { systemId: 'erp', name: 'erp', state: 'open' },
       ],
       granted: [{ systemId: 'google', name: 'Google' }],
     })

@@ -24,12 +24,13 @@ const requestBody = z.object({
 })
 const leftoversBody = z.object({ taskIds: z.array(z.string().min(1)).max(500).optional() })
 
-const statusByCode: Record<AccessErrorCode, 403 | 404 | 409 | 422> = {
+const statusByCode: Record<AccessErrorCode, 403 | 404 | 409 | 422 | 502> = {
   forbidden: 403,
   not_found: 404,
   not_open: 409,
   unknown_system: 422,
   unknown_person: 422,
+  executor_failed: 502,
 }
 
 async function body<T extends z.ZodType>(c: Context<AuthEnv>, schema: T): Promise<z.infer<T> | undefined> {
@@ -42,7 +43,12 @@ export function createAccessRoutes(service: AccessService): Hono<AuthEnv> {
   const app = new Hono<AuthEnv>()
 
   app.onError((error, c) => {
-    if (error instanceof AccessError) return c.json({ error: error.code }, statusByCode[error.code])
+    if (error instanceof AccessError) {
+      return c.json(
+        error.reason ? { error: error.code, reason: error.reason } : { error: error.code },
+        statusByCode[error.code],
+      )
+    }
     throw error
   })
 

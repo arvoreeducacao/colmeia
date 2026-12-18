@@ -1,7 +1,9 @@
 import type { Hono } from 'hono'
+import type { AccessExecutor } from '../access/ports.js'
 import type { AuthEnv } from '../auth/middleware.js'
 import { type SyncLoop, startSyncLoop } from '../time/sync-loop.js'
 import { createArvoreReader } from './arvore.js'
+import { createArvoreExecutor } from './arvore-executor.js'
 import { createAwsReader } from './aws.js'
 import { createCloudflareReader } from './cloudflare.js'
 import type { AccountsConfig } from './config.js'
@@ -23,6 +25,7 @@ export { AccountReadings } from './readings.js'
 
 export type AccountsModule = {
   readings: AccountReadings
+  executors: AccessExecutor[]
   photoRoutes(people: PhotoPeople): Hono<AuthEnv>
   start(): SyncLoop | undefined
 }
@@ -46,15 +49,23 @@ export function readersOf(config: AccountsConfig, fetcher: typeof fetch = fetch)
   return readers
 }
 
+export function executorsOf(config: AccountsConfig, fetcher: typeof fetch = fetch): AccessExecutor[] {
+  const executors: AccessExecutor[] = []
+  if (config.arvoreExecutor) executors.push(createArvoreExecutor(config.arvoreExecutor, fetcher))
+  return executors
+}
+
 export function createAccountsModule(deps: {
   config: AccountsConfig
   readers?: AccountReader[]
+  executors?: AccessExecutor[]
   log?: (message: string, error?: unknown) => void
 }): AccountsModule {
   const log = deps.log ?? ((message: string, error?: unknown) => console.error(message, error))
   const readings = new AccountReadings({ readers: deps.readers ?? readersOf(deps.config), log })
   return {
     readings,
+    executors: deps.executors ?? executorsOf(deps.config),
     photoRoutes: (people) => createPhotoRoutes({ people, photos: readings }),
     start() {
       if (readings.configured.length === 0) return undefined

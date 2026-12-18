@@ -253,7 +253,13 @@ const accounts = createAccountsModule({ config: accountsConfig })
 if (accounts.readings.configured.length === 0)
   console.warn('no account reader is configured: Acessos shows only what the people team marks')
 accounts.start()
-const access = createAccessModule({ people: core, timeline: core, pool, readings: accounts.readings })
+const access = createAccessModule({
+  people: core,
+  timeline: core,
+  pool,
+  readings: accounts.readings,
+  executors: accounts.executors,
+})
 const offboarding = createOffboardingModule({
   roles: { holders: (role) => sessions.holders(role) },
   engine: flows.engine,

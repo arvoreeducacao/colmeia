@@ -71,6 +71,7 @@ export const boardExample: AccessBoard = {
         backoffice: 'none',
       },
       tasks: { github: 't-1', aws: 't-2' },
+      taskStates: {},
     },
     {
       id: 'p-nina',
@@ -89,6 +90,7 @@ export const boardExample: AccessBoard = {
         backoffice: 'remove',
       },
       tasks: { crm: 't-3', backoffice: 't-4' },
+      taskStates: {},
     },
     {
       id: 'p-otto',
@@ -107,6 +109,7 @@ export const boardExample: AccessBoard = {
         backoffice: 'none',
       },
       tasks: { google: 't-5', slack: 't-6', github: 't-7', metabase: 't-8' },
+      taskStates: {},
     },
     {
       id: 'p-lia',
@@ -125,6 +128,7 @@ export const boardExample: AccessBoard = {
         backoffice: 'none',
       },
       tasks: {},
+      taskStates: {},
     },
     {
       id: 'p-caio',
@@ -143,6 +147,7 @@ export const boardExample: AccessBoard = {
         backoffice: 'has',
       },
       tasks: {},
+      taskStates: {},
     },
     {
       id: 'p-iara',
@@ -161,6 +166,7 @@ export const boardExample: AccessBoard = {
         backoffice: 'none',
       },
       tasks: {},
+      taskStates: {},
     },
   ],
   leftovers: {

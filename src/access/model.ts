@@ -16,7 +16,12 @@ export type Grant = {
   status: 'active' | 'revoked'
   grantedAt: string
   revokedAt: string | null
+  accountRef: string | null
 }
+
+export type TaskState = 'open' | 'running' | 'done' | 'error'
+
+export type RevocationApproval = { personId: string; approvedBy: string; approvedAt: string }
 
 export type TaskReason = 'joined' | 'position_changed' | 'package_changed' | 'offboarded' | 'requested'
 
@@ -29,6 +34,8 @@ export type AccessTask = {
   scope: string | null
   fromPositionId: string | null
   status: 'open' | 'done' | 'dismissed'
+  state: TaskState
+  error: string | null
   createdAt: string
   closedAt: string | null
   closedBy: string | null
@@ -153,7 +160,9 @@ export function readCellState(
 
 export type PersonAccessItem = { systemId: string; name: string }
 
-export type PersonAccess = { pending: PersonAccessItem[]; granted: PersonAccessItem[] }
+export type PendingAccessItem = PersonAccessItem & { state: TaskState; error?: string }
+
+export type PersonAccess = { pending: PendingAccessItem[]; granted: PersonAccessItem[] }
 
 export function personAccessOf(
   personId: string,
@@ -172,18 +181,23 @@ export function personAccessOf(
     [...new Set(systemIds)]
       .map((systemId) => ({ systemId, name: names.get(systemId) ?? systemId }))
       .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR') || a.systemId.localeCompare(b.systemId))
+  const pendingItems = (): PendingAccessItem[] => {
+    const grantTasks = tasks.filter(
+      (task) =>
+        task.personId === personId &&
+        task.status === 'open' &&
+        task.action === 'grant' &&
+        !holds(task.systemId),
+    )
+    return items(grantTasks.map((task) => task.systemId)).map((item) => {
+      const task = grantTasks.find((entry) => entry.systemId === item.systemId)
+      return task?.error
+        ? { ...item, state: task.state, error: task.error }
+        : { ...item, state: task?.state ?? 'open' }
+    })
+  }
   return {
-    pending: items(
-      tasks
-        .filter(
-          (task) =>
-            task.personId === personId &&
-            task.status === 'open' &&
-            task.action === 'grant' &&
-            !holds(task.systemId),
-        )
-        .map((task) => task.systemId),
-    ),
+    pending: pendingItems(),
     granted: items([
       ...grants
         .filter(

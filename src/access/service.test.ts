@@ -198,8 +198,8 @@ describe('access service', () => {
     const tasks = board.people.find((row) => row.id === ids.bruno)?.tasks ?? {}
     expect(await ctx.service.personAccess(ids.bruno)).toEqual({
       pending: [
-        { systemId: 'crm', name: 'CRM' },
-        { systemId: 'google', name: 'Google' },
+        { systemId: 'crm', name: 'CRM', state: 'open' },
+        { systemId: 'google', name: 'Google', state: 'open' },
       ],
       granted: [],
     })
@@ -209,7 +209,7 @@ describe('access service', () => {
     await ctx.service.request(peopleTeam, { personId: ids.bruno, systemId: 'slack', action: 'grant' })
     await ctx.service.request(peopleTeam, { personId: ids.bruno, systemId: 'crm', action: 'revoke' })
     expect(await ctx.service.personAccess(ids.bruno)).toEqual({
-      pending: [{ systemId: 'slack', name: 'Slack' }],
+      pending: [{ systemId: 'slack', name: 'Slack', state: 'open' }],
       granted: [{ systemId: 'crm', name: 'CRM' }],
     })
 
@@ -218,7 +218,7 @@ describe('access service', () => {
     )
     await ctx.service.completeTask(peopleTeam, revoke?.id ?? '')
     expect(await ctx.service.personAccess(ids.bruno)).toEqual({
-      pending: [{ systemId: 'slack', name: 'Slack' }],
+      pending: [{ systemId: 'slack', name: 'Slack', state: 'open' }],
       granted: [],
     })
     expect(await ctx.service.personAccess('00000000-0000-4000-8000-0000000000ff')).toEqual({
@@ -236,8 +236,8 @@ describe('access service', () => {
     })
     expect(await access.personAccess(ids.ana)).toEqual({
       pending: [
-        { systemId: 'backoffice', name: 'Backoffice' },
-        { systemId: 'google', name: 'Google' },
+        { systemId: 'backoffice', name: 'Backoffice', state: 'open' },
+        { systemId: 'google', name: 'Google', state: 'open' },
       ],
       granted: [],
     })

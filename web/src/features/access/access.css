@@ -390,6 +390,27 @@
   cursor: progress;
 }
 
+.ac-pill.is-running svg {
+  color: var(--muted);
+  animation: ac-spin 1s linear infinite;
+}
+
+.ac-pill.is-error svg {
+  color: var(--st-risk);
+}
+
+@keyframes ac-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ac-pill.is-running svg {
+    animation: none;
+  }
+}
+
 .ac-nothing {
   font-size: 12px;
   color: var(--muted);

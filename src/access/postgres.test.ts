@@ -36,6 +36,7 @@ const grant = (id: string, overrides: Partial<Grant> = {}): Grant => ({
   status: 'active',
   grantedAt: '2026-12-01T12:00:00.000Z',
   revokedAt: null,
+  accountRef: null,
   ...overrides,
 })
 
@@ -48,6 +49,8 @@ const task = (id: string, overrides: Partial<AccessTask> = {}): AccessTask => ({
   scope: 'Editor',
   fromPositionId: null,
   status: 'open',
+  state: 'open',
+  error: null,
   createdAt: '2026-12-01T12:00:00.000Z',
   closedAt: null,
   closedBy: null,
@@ -155,6 +158,23 @@ describe.skipIf(!testDatabaseUrl)('postgres access repository', () => {
     expect(await repository.listTasks()).toHaveLength(3)
   })
 
+  it('keeps one revocation approval per person, replaces it and deletes it', async () => {
+    const approval = {
+      personId: people.analyst,
+      approvedBy: people.peopleTeam,
+      approvedAt: '2026-12-01T12:00:00.000Z',
+    }
+    expect(await repository.getRevocationApproval(people.analyst)).toBeUndefined()
+    await repository.saveRevocationApproval(approval)
+    await repository.saveRevocationApproval({ ...approval, approvedAt: '2026-12-02T12:00:00.000Z' })
+    expect(await repository.getRevocationApproval(people.analyst)).toEqual({
+      ...approval,
+      approvedAt: '2026-12-02T12:00:00.000Z',
+    })
+    await repository.deleteRevocationApproval(people.analyst)
+    expect(await repository.getRevocationApproval(people.analyst)).toBeUndefined()
+  })
+
   it('reads the pending and granted access of a person from the tables', async () => {
     await repository.saveGrant(grant('4', { systemId: 'chat' }))
     await repository.saveTask(task('5', { systemId: 'mail' }))
@@ -165,11 +185,11 @@ describe.skipIf(!testDatabaseUrl)('postgres access repository', () => {
       timeline: { appendEvent: async (event) => ({ ...event, id: event.id ?? 'event' }) },
     })
     expect(await service.personAccess(people.analyst)).toEqual({
-      pending: [{ systemId: 'mail', name: 'E-mail' }],
+      pending: [{ systemId: 'mail', name: 'E-mail', state: 'open' }],
       granted: [{ systemId: 'chat', name: 'Chat' }],
     })
     expect(await service.personAccess(people.peopleTeam)).toEqual({
-      pending: [{ systemId: 'chat', name: 'Chat' }],
+      pending: [{ systemId: 'chat', name: 'Chat', state: 'open' }],
       granted: [{ systemId: 'mail', name: 'E-mail' }],
     })
     expect(await service.personAccess('not-a-person')).toEqual({ pending: [], granted: [] })

@@ -1,4 +1,5 @@
 import type { Person, Position, TimelineEvent } from '../core/types.js'
+import type { Grant } from './model.js'
 
 export type AccessPeopleSource = {
   listPeople(): Promise<Person[]>
@@ -31,4 +32,22 @@ export type ReadSystem = {
 
 export type AccountReadingSource = {
   view(people: readonly Person[]): ReadSystem[]
+}
+
+export type AccessExecutor = {
+  systemId: string
+  grant(
+    person: Person,
+    options: { groups?: string[] },
+  ): Promise<{ outcome: 'created' | 'existing'; accountRef: string }>
+  revoke(person: Person, grant: Grant): Promise<{ outcome: 'removed' | 'absent' }>
+}
+
+export class ExecutorFailure extends Error {
+  constructor(
+    readonly code: string,
+    message: string,
+  ) {
+    super(message)
+  }
 }
