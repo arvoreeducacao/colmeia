@@ -60,8 +60,6 @@ export const indicatorsMessages = {
     movementHelp:
       'Entradas são pessoas com início nos últimos {days} dias. Saídas são pessoas com último dia nos últimos {days} dias. Conta a empresa toda, inclusive quem está sem time.',
     movementValue: '{admissions} entraram · {exits} saíram',
-    movementShort: '{admissions} · {exits}',
-    movementCaption: 'entraram · saíram',
     exitTypes: '{voluntary} pediram para sair · {involuntary} desligadas',
     exitTypesHidden: 'Motivo da saída aparece a partir de 5 saídas',
     tenure: 'Tempo de casa',

@@ -133,7 +133,13 @@ function ProposedFinding({
           variant={primary ? 'primary' : 'default'}
           size="sm"
           disabled={busy || (text.trim() === '' && finding.message !== null)}
-          onClick={() => onApprove(edited ? text : undefined)}
+          onClick={() => {
+            if (finding.message && !open) {
+              setOpen(true)
+              return
+            }
+            onApprove(edited ? text : undefined)
+          }}
         >
           {busy ? t.note.working : t.note.approve}
         </Button>
@@ -306,32 +312,10 @@ export function WeeklyNote({ note }: { note: Note | null }) {
   )
 }
 
-function Kpi({
-  label,
-  help,
-  value,
-  detail,
-  short,
-}: {
-  label: string
-  help: string
-  value: string
-  detail: string
-  short?: { value: string; caption: string }
-}) {
+function Kpi({ label, help, value, detail }: { label: string; help: string; value: string; detail: string }) {
   return (
     <div>
-      <b className={short ? 'e-num in-long' : 'e-num'}>{value}</b>
-      {short ? (
-        <>
-          <b className="e-num in-short" aria-hidden="true">
-            {short.value}
-          </b>
-          <span className="in-short in-kpi-caption" aria-hidden="true">
-            {short.caption}
-          </span>
-        </>
-      ) : null}
+      <b className="e-num">{value}</b>
       <span className="in-kpi-label">
         {label}
         <HelpTip label={label} text={help} side="below" />
@@ -359,13 +343,6 @@ export function Kpis({ indicators }: { indicators: Indicators }) {
           admissions: number(movement.admissions),
           exits: number(movement.exits),
         })}
-        short={{
-          value: interpolate(t.kpis.movementShort, {
-            admissions: number(movement.admissions),
-            exits: number(movement.exits),
-          }),
-          caption: t.kpis.movementCaption,
-        }}
         detail={
           types
             ? interpolate(t.kpis.exitTypes, { voluntary: types.voluntary, involuntary: types.involuntary })

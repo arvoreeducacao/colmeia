@@ -154,8 +154,8 @@ describe('people indicators', () => {
     expect(teams).toContain('5 entraram · 1 saiu antes')
     expect(teams.match(/in-wide/g)?.length).toBe(2 + 2 * insights.indicators.movement.teams.length)
     const kpis = renderToStaticMarkup(<Kpis indicators={insights.indicators} />)
-    expect(kpis).toContain('14 · 9')
-    expect(kpis).toContain('entraram · saíram')
+    expect(kpis).toContain('14 entraram · 9 saíram')
+    expect(kpis).not.toContain('14 · 9')
   })
 
   it('opens a company-wide finding with a capital letter and no team name', () => {
