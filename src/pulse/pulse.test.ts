@@ -390,6 +390,36 @@ describe.skipIf(!testDatabaseUrl)('climate surveys and pulses over Slack', () =>
     expect(rows).toContainEqual({ viewer_id: member(0), subject_kind: 'survey', allowed: false })
   })
 
+  it('shows a leader who is also in the people team only the groups they lead when asked for it', async () => {
+    await sessions.grantRole(people.manager, 'people_team')
+    try {
+      const all = await call(people.manager, 'GET', `/api/pulse/surveys/${surveyId}/results`)
+      expect(all.body.identified).not.toBeNull()
+      const team = await call(people.manager, 'GET', `/api/pulse/surveys/${surveyId}/results?scope=team`)
+      expect(team.status).toBe(200)
+      expect(team.body.identified).toBeNull()
+      expect(team.body.participation.map((group: { key: string }) => group.key)).toEqual([
+        'company',
+        teams.product,
+      ])
+      const list = await call(people.manager, 'GET', '/api/pulse/surveys?scope=team')
+      expect(list.body.map((survey: { id: string }) => survey.id)).toEqual([surveyId])
+      expect((await call(people.manager, 'GET', `/api/pulse/surveys/${surveyId}?scope=team`)).status).toBe(
+        200,
+      )
+      expect(await call(people.peopleTeam, 'GET', '/api/pulse/surveys?scope=team')).toMatchObject({
+        status: 200,
+        body: [],
+      })
+      expect(
+        (await call(people.peopleTeam, 'GET', `/api/pulse/surveys/${surveyId}/results?scope=team`)).status,
+      ).toBe(403)
+      expect((await call(people.manager, 'GET', '/api/pulse/surveys?scope=other')).status).toBe(400)
+    } finally {
+      await sessions.revokeRole(people.manager, 'people_team')
+    }
+  })
+
   it('closes the survey, sends what was half answered without the name and reads the themes per group', async () => {
     const closed = await call(people.peopleTeam, 'POST', `/api/pulse/surveys/${surveyId}/close`)
     expect(closed.body).toMatchObject({ status: 'closed', counts: { answered: 8, invited: 13 }, plan: null })

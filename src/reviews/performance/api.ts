@@ -3,7 +3,12 @@ import { bodyLimit } from 'hono/body-limit'
 import type { ContentfulStatusCode } from 'hono/utils/http-status'
 import { z } from 'zod'
 import type { AuthEnv } from '../../auth/middleware.js'
-import { PerformanceError, type PerformanceErrorCode, type PerformanceService } from './service.js'
+import {
+  PerformanceError,
+  type PerformanceErrorCode,
+  type PerformanceService,
+  reviewScopes,
+} from './service.js'
 
 const errorStatus: Record<PerformanceErrorCode, ContentfulStatusCode> = {
   not_found: 404,
@@ -20,6 +25,7 @@ function handleError(error: unknown): { status: ContentfulStatusCode; body: { er
 }
 
 const idSchema = z.uuid()
+const scopeSchema = z.enum(reviewScopes).default('all')
 
 export function createPerformanceApi(service: PerformanceService): Hono<AuthEnv> {
   const api = new Hono<AuthEnv>()
@@ -29,14 +35,17 @@ export function createPerformanceApi(service: PerformanceService): Hono<AuthEnv>
     return c.json(body, status)
   })
   const id = (value: string) => idSchema.parse(value)
+  const scope = (value: string | undefined) => scopeSchema.parse(value)
 
-  api.get('/cycles', async (c) => c.json(await service.cycles(c.get('viewer'))))
+  api.get('/cycles', async (c) => c.json(await service.cycles(c.get('viewer'), scope(c.req.query('scope')))))
   api.get('/cycles/model', (c) => c.json(service.starterModel()))
   api.get('/cycles/proposal', async (c) => c.json({ proposal: await service.proposal(c.get('viewer')) }))
   api.post('/cycles', async (c) =>
     c.json(await service.createCycle(c.get('viewer'), await c.req.json()), 201),
   )
-  api.get('/cycles/:id', async (c) => c.json(await service.cycle(c.get('viewer'), id(c.req.param('id')))))
+  api.get('/cycles/:id', async (c) =>
+    c.json(await service.cycle(c.get('viewer'), id(c.req.param('id')), scope(c.req.query('scope')))),
+  )
   api.get('/cycles/:id/calibration', async (c) =>
     c.json(await service.calibrationSuggestions(c.get('viewer'), id(c.req.param('id')))),
   )

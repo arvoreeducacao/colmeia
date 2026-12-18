@@ -337,4 +337,26 @@ describe.skipIf(!testDatabaseUrl)('development plans', () => {
     const started = list.body.find((plan: { person: { id: string } }) => plan.person.id === people.peer)
     expect(started).toMatchObject({ source: 'review', status: 'drafting' })
   })
+
+  it('shows a leader who is also in the people team only their own team when asked for it', async () => {
+    expect(
+      (await call(people.ceo, 'POST', '/api/development/plans', { personId: people.peopleTeam })).status,
+    ).toBe(201)
+    await sessions.grantRole(people.director, 'people_team')
+    try {
+      const ids = async (as: string, query: string) =>
+        (await call(as, 'GET', `/api/development/plans${query}`)).body.map(
+          (plan: { person: { id: string } }) => plan.person.id,
+        )
+      expect((await ids(people.director, '')).sort()).toEqual(
+        [people.analyst, people.peer, people.peopleTeam].sort(),
+      )
+      expect((await ids(people.director, '?scope=team')).sort()).toEqual([people.analyst, people.peer].sort())
+      expect(await ids(people.peopleTeam, '?scope=team')).toEqual([])
+      expect((await ids(people.peopleTeam, '')).sort()).toEqual([people.analyst, people.peer].sort())
+      expect((await call(people.director, 'GET', '/api/development/plans?scope=other')).status).toBe(400)
+    } finally {
+      await sessions.revokeRole(people.director, 'people_team')
+    }
+  })
 })

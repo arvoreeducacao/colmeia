@@ -27,6 +27,8 @@ import {
 } from './model.js'
 import type { DevelopmentStore, PlanRow } from './store.js'
 
+export const planScopes = ['all', 'team'] as const
+export type PlanScope = (typeof planScopes)[number]
 export type DevelopmentErrorCode = 'not_found' | 'forbidden' | 'invalid_state' | 'invalid_input'
 
 export class DevelopmentError extends Error {
@@ -159,11 +161,13 @@ export class DevelopmentService {
     }
   }
 
-  async plans(viewer: Viewer) {
+  async plans(viewer: Viewer, scope: PlanScope = 'all') {
     const ctx = await this.context()
     const today = this.today()
+    const visible = (plan: PlanRow) =>
+      scope === 'team' ? this.isLeader(viewer, plan, ctx.lines) : this.canRead(viewer, plan, ctx.lines)
     return (await this.deps.store.plans())
-      .filter((plan) => plan.personId !== viewer.personId && this.canRead(viewer, plan, ctx.lines))
+      .filter((plan) => plan.personId !== viewer.personId && visible(plan))
       .map((plan) => this.summary(plan, ctx, today))
   }
 

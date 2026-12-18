@@ -79,6 +79,9 @@ const firstName = (person: Pick<Person, 'name' | 'preferredName'>) =>
 
 type Scope = { all: boolean; teams: Set<string> }
 
+export const surveyViews = ['all', 'team'] as const
+export type SurveyView = (typeof surveyViews)[number]
+
 function descendants(teams: readonly Team[], roots: Iterable<string>): Set<string> {
   const found = new Set(roots)
   let grew = true
@@ -169,8 +172,8 @@ export class PulseService {
     return survey
   }
 
-  private async scopeOf(viewer: Viewer): Promise<Scope> {
-    if (viewer.roles.includes('people_team')) return { all: true, teams: new Set() }
+  private async scopeOf(viewer: Viewer, team = false): Promise<Scope> {
+    if (!team && viewer.roles.includes('people_team')) return { all: true, teams: new Set() }
     const [teams, lines] = await Promise.all([this.deps.core.listTeams(), this.deps.core.reportingLines()])
     const led = teams.filter(
       (team) =>
@@ -277,20 +280,20 @@ export class PulseService {
     }
   }
 
-  async list(viewer: Viewer) {
-    const manager = viewer.roles.some((role) => role === 'people_team' || role === 'admin')
-    const scope = manager ? null : await this.scopeOf(viewer)
+  async list(viewer: Viewer, view: SurveyView = 'all') {
+    const manager = view === 'all' && viewer.roles.some((role) => role === 'people_team' || role === 'admin')
+    const scope = manager ? null : await this.scopeOf(viewer, view === 'team')
     if (scope && scope.teams.size === 0) return []
     const surveys = await this.deps.store.surveys()
     const visible = manager ? surveys : surveys.filter((survey) => survey.status !== 'draft')
     return Promise.all(visible.map((survey) => this.summary(survey)))
   }
 
-  async detail(viewer: Viewer, id: string) {
+  async detail(viewer: Viewer, id: string, view: SurveyView = 'all') {
     const survey = await this.requireSurvey(id)
-    const manager = viewer.roles.some((role) => role === 'people_team' || role === 'admin')
+    const manager = view === 'all' && viewer.roles.some((role) => role === 'people_team' || role === 'admin')
     if (!manager) {
-      const scope = await this.scopeOf(viewer)
+      const scope = await this.scopeOf(viewer, view === 'team')
       if (scope.teams.size === 0 || survey.status === 'draft')
         throw new PulseError('forbidden', 'the viewer does not follow climate surveys')
     }
@@ -398,9 +401,9 @@ export class PulseService {
     })
   }
 
-  async results(viewer: Viewer, id: string) {
+  async results(viewer: Viewer, id: string, view: SurveyView = 'all') {
     const survey = await this.requireSurvey(id)
-    const scope = await this.scopeOf(viewer)
+    const scope = await this.scopeOf(viewer, view === 'team')
     if (!scope.all && scope.teams.size === 0) {
       await this.deps.vault.denied(
         { personId: viewer.personId, purpose: 'pulse_results' },
@@ -501,9 +504,7 @@ export class PulseService {
     const hiddenGroups = [...perTeam.keys()]
       .flatMap((teamId) => keysOf(teamId).slice(1))
       .filter((key, index, all) => all.indexOf(key) === index && allowed(key) && !shown.has(key)).length
-    const identified = viewer.roles.includes('people_team')
-      ? await this.identified(answers, teamById, survey.questions)
-      : null
+    const identified = scope.all ? await this.identified(answers, teamById, survey.questions) : null
     return {
       survey: await this.summary(survey),
       minGroupSize: MIN_GROUP_SIZE,

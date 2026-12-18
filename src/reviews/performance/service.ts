@@ -32,6 +32,9 @@ import {
 } from './model.js'
 import type { CycleRow, NewReview, PerformanceStore, ReviewRow } from './store.js'
 
+export const reviewScopes = ['all', 'team'] as const
+export type ReviewScope = (typeof reviewScopes)[number]
+
 export type PerformanceErrorCode = 'not_found' | 'forbidden' | 'invalid_state' | 'invalid_input'
 
 export class PerformanceError extends Error {
@@ -247,9 +250,14 @@ export class PerformanceService {
     return review.reviewerId === viewer.personId || isLeaderOf(viewer.personId, review.personId, lines)
   }
 
-  async cycles(viewer: Viewer) {
+  private inScope(viewer: Viewer, review: ReviewRow, lines: ReportingLines, scope: ReviewScope): boolean {
+    return scope === 'team' ? this.canEdit(viewer, review, lines) : this.canRead(viewer, review, lines)
+  }
+
+  async cycles(viewer: Viewer, scope: ReviewScope = 'all') {
     const cycles = await this.deps.store.cycles()
-    if (viewer.roles.includes('people_team')) return cycles.map((cycle) => this.cycleView(cycle))
+    if (scope === 'all' && viewer.roles.includes('people_team'))
+      return cycles.map((cycle) => this.cycleView(cycle))
     const lines = await this.deps.core.reportingLines()
     const reviews = await this.deps.store.reviewsOf(cycles.map((cycle) => cycle.id))
     return cycles
@@ -258,7 +266,7 @@ export class PerformanceService {
           (review) =>
             review.cycleId === cycle.id &&
             review.status !== 'excluded' &&
-            this.canRead(viewer, review, lines),
+            this.inScope(viewer, review, lines, scope),
         ),
       )
       .map((cycle) => this.cycleView(cycle))
@@ -293,14 +301,14 @@ export class PerformanceService {
     return placement?.calibrated ?? placement?.proposed ?? null
   }
 
-  async cycle(viewer: Viewer, id: string) {
+  async cycle(viewer: Viewer, id: string, scope: ReviewScope = 'all') {
     const cycle = await this.requireCycle(id)
     const ctx = await this.context()
     const reviews = (await this.deps.store.reviewsOf([id])).filter((review) =>
-      this.canRead(viewer, review, ctx.lines),
+      this.inScope(viewer, review, ctx.lines, scope),
     )
-    if (!viewer.roles.includes('people_team') && reviews.length === 0)
-      throw new PerformanceError('not_found', 'cycle not found')
+    const followsAll = scope === 'all' && viewer.roles.includes('people_team')
+    if (!followsAll && reviews.length === 0) throw new PerformanceError('not_found', 'cycle not found')
     const reader: Reader = { personId: viewer.personId, purpose: 'performance_cycle' }
     const rows = await Promise.all(
       reviews.map(async (review) => {
@@ -322,7 +330,7 @@ export class PerformanceService {
     )
     const counted = rows.filter((row) => row.status !== 'excluded')
     const late =
-      cycle.status === 'open' && this.today() > cycle.signBy && viewer.roles.includes('people_team')
+      cycle.status === 'open' && this.today() > cycle.signBy && followsAll
         ? [
             ...new Set(
               counted.flatMap((row) => (row.status === 'to_sign' && row.reviewer ? [row.reviewer.id] : [])),
