@@ -102,6 +102,10 @@ export function createPostgresTimeOffRepository(pool: Pool): TimeOffRepository {
       const { rows } = await pool.query<TimeOffRow>(
         `SELECT * FROM time_off_requests
          WHERE status = 'approved' AND sent_to_payroll_at IS NULL
+           AND NOT EXISTS (
+             SELECT 1 FROM time_off_import_rows imported
+             WHERE imported.kind = 'request' AND imported.record_id = time_off_requests.id::text
+           )
          ORDER BY start_date, requested_at`,
       )
       return rows.map(toTimeOff)
