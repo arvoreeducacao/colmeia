@@ -65,9 +65,17 @@ import { type ContractKind, type Signatree, SignatreeError } from './signatree.j
 import { admissionStarters } from './starters.js'
 import { dayLabel, localClock, zonedTime } from './time.js'
 
+export type AccessItem = { systemId: string; name: string }
+
 export type AccessState = {
-  personAccess(personId: string): Promise<{ pending: { name: string }[]; granted: { name: string }[] }>
+  personAccess(personId: string): Promise<{ pending: AccessItem[]; granted: AccessItem[] }>
+  openTasks?(personId: string): Promise<void>
 }
+
+const isGoogle = (item: AccessItem) => /google/i.test(`${item.systemId} ${item.name}`)
+
+const googleFirst = (a: AccessItem, b: AccessItem) =>
+  Number(isGoogle(b)) - Number(isGoogle(a)) || a.name.localeCompare(b.name, 'pt-BR')
 
 export type DirectHire = {
   name: string
@@ -249,6 +257,15 @@ export class AdmissionService {
           approved: (ctx) => this.sendContract(ctx),
         },
         { key: 'prepare_access', name: 'Acompanhar os acessos', run: (ctx) => this.followAccess(ctx) },
+        ...(this.deps.access
+          ? [
+              {
+                key: 'request_accounts',
+                name: 'Abrir e acompanhar as contas das ferramentas',
+                run: (ctx: ActionContext) => this.followAccounts(ctx),
+              },
+            ]
+          : []),
         { key: 'complete_admission', name: 'Concluir a admissão', run: (ctx) => this.complete(ctx) },
       ],
     }
@@ -280,8 +297,11 @@ export class AdmissionService {
 
   private async accessChanged(personId: string): Promise<void> {
     for (const request of await this.deps.engine.openOfPerson('admission', personId)) {
-      const step = byAction(await this.deps.engine.stepsOf(request.id), 'prepare_access')
-      if (step?.status === 'waiting') await this.deps.engine.wake(request.id, step.key)
+      const steps = await this.deps.engine.stepsOf(request.id)
+      for (const action of ['request_accounts', 'prepare_access']) {
+        const step = byAction(steps, action)
+        if (step?.status === 'waiting') await this.deps.engine.wake(request.id, step.key)
+      }
     }
   }
 
@@ -901,7 +921,9 @@ export class AdmissionService {
     const waiting = steps.filter(
       (step) =>
         step.status === 'waiting' &&
-        ['brief_leader', 'prepare_access', 'draft_signature'].includes(step.definition.action ?? ''),
+        ['brief_leader', 'prepare_access', 'request_accounts', 'draft_signature'].includes(
+          step.definition.action ?? '',
+        ),
     )
     for (const step of waiting) await this.deps.engine.wake(request.id, step.key)
     return { ok: true }
@@ -1200,6 +1222,56 @@ export class AdmissionService {
       note: 'Assinatura pronta para Gente aprovar. A foto chega na resposta das boas-vindas, e o guia de foto e assinatura está em https://assets.arvore.dev.',
       output: { signature },
     }
+  }
+
+  private async followAccounts(ctx: ActionContext): Promise<ActionResult> {
+    const wait = (note: string, output: Record<string, unknown> = {}): ActionResult => ({
+      status: 'waiting',
+      note,
+      output,
+      wakeAt: new Date(ctx.now.getTime() + HOUR),
+    })
+    if (!ctx.request.personId) return wait('Abre quando Gente aprovar o cadastro.')
+    const contract = byAction(await this.deps.engine.stepsOf(ctx.request.id), 'send_contract')
+    if (contract && !['done', 'skipped'].includes(contract.status)) {
+      return wait('Abre quando o contrato for assinado.')
+    }
+    const person = await this.requirePerson(ctx.request)
+    if (!person.positionId) {
+      return wait('Falta o cargo no cadastro. Escolha aqui, e as contas do pacote do cargo abrem sozinhas.', {
+        missing: 'position',
+      })
+    }
+    const access = this.deps.access as AccessState
+    await access.openTasks?.(person.id)
+    const state = await access.personAccess(person.id)
+    const systems = [
+      ...state.pending.map((item) => ({ ...item, status: 'pending' as const })),
+      ...state.granted.map((item) => ({ ...item, status: 'done' as const })),
+    ].sort(googleFirst)
+    const output = { workEmail: person.workEmail, systems }
+    const email = `E-mail de trabalho: ${person.workEmail}.`
+    if (state.pending.length === 0) {
+      return {
+        status: 'done',
+        note: state.granted.length
+          ? `${email} Prontas: ${listPt([...state.granted].sort(googleFirst).map((item) => item.name))}.`
+          : `${email} O pacote do cargo não pede contas.`,
+        output,
+      }
+    }
+    return wait(
+      [
+        email,
+        `Esperando Gente aprovar em Acessos: ${listPt([...state.pending].sort(googleFirst).map((item) => item.name))}.`,
+        state.granted.length
+          ? `Prontas: ${listPt([...state.granted].sort(googleFirst).map((item) => item.name))}.`
+          : null,
+      ]
+        .filter(Boolean)
+        .join(' '),
+      output,
+    )
   }
 
   private async followAccess(ctx: ActionContext): Promise<ActionResult> {
