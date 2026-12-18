@@ -3,7 +3,7 @@ import type { Person } from '../core/types.js'
 
 export const MAX_TRANSCRIPT_CHARS = 900_000
 export const MAX_LINES = 20_000
-export const MAX_LINE_TEXT = 5_000
+export const MAX_LINE_TEXT = 100_000
 
 const lineSecond = z.union([z.number().finite().min(0).max(31_536_000), z.iso.datetime({ offset: true })])
 

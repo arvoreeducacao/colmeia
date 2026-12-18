@@ -12,6 +12,7 @@ import { openTestDatabase, testDatabaseUrl } from '../db/test-database.js'
 import { createTestVault } from '../security/testing.js'
 import { createFakeSlackDirect, type FakeSlackDirect } from '../slack/testing.js'
 import { type ConversationsModule, createConversationsModule, loadKeepAudio } from './index.js'
+import { MAX_LINE_TEXT } from './lines.js'
 import { starterRubric } from './rubric.js'
 
 const token = 'recorder-token-'.padEnd(40, 'x')
@@ -220,7 +221,7 @@ describe.skipIf(!testDatabaseUrl)('meeting ingest', () => {
     )
     expect(both.status).toBe(400)
     const tooLong = await post(
-      meeting('lines-3', { lines: [{ speaker: 'Marcos', at: 1, text: 'x'.repeat(5_001) }] }),
+      meeting('lines-3', { lines: [{ speaker: 'Marcos', at: 1, text: 'x'.repeat(MAX_LINE_TEXT + 1) }] }),
     )
     expect(tooLong.status).toBe(400)
     expect(tooLong.body).toEqual({
