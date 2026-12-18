@@ -208,7 +208,7 @@ describe.skipIf(!testDatabaseUrl)('meeting ingest', () => {
       meeting('lines-3', { lines: [{ speaker: 'Marcos', at: 1, text: 'x'.repeat(5_001) }] }),
     )
     expect(tooLong.status).toBe(400)
-    expect(await tooLong.json()).toEqual({
+    expect(tooLong.body).toEqual({
       error: 'invalid_input',
       issues: [{ path: 'lines.0.text', code: 'too_big' }],
     })
