@@ -25,6 +25,7 @@ import {
   exitOutputSchema,
   exitTypeSchema,
   MAX_WORKED_NOTICE_DAYS,
+  type ManyRequest,
   noticeDays,
   OFFBOARDING_PREFIX,
   payBy,
@@ -71,6 +72,11 @@ export class OffboardingError extends Error {
     super(message)
     this.name = 'OffboardingError'
   }
+}
+
+export type ManyRequestResult = {
+  created: { personId: string; requestId: string }[]
+  failed: { personId: string; error: string }[]
 }
 
 export type OffboardingDetails = {
@@ -140,6 +146,29 @@ export class OffboardingService {
         { key: 'prepare_severance', name: 'Preparar a rescisão', run: (ctx) => this.prepareSeverance(ctx) },
       ],
     }
+  }
+
+  async requestMany(viewer: Viewer, input: ManyRequest): Promise<ManyRequestResult> {
+    const result: ManyRequestResult = { created: [], failed: [] }
+    for (const personId of input.personIds) {
+      if (personId === viewer.personId) {
+        result.failed.push({ personId, error: 'forbidden' })
+        continue
+      }
+      try {
+        const request = await this.deps.engine.startFromViewer(viewer, {
+          kind: 'offboarding',
+          text: input.text,
+          personId,
+          source: 'web',
+        })
+        result.created.push({ personId, requestId: request.id })
+      } catch (error) {
+        if (!(error instanceof FlowError)) throw error
+        result.failed.push({ personId, error: error.code })
+      }
+    }
+    return result
   }
 
   async subjectFor(viewer: Viewer, personId: string | null): Promise<string> {

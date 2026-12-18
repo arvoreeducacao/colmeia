@@ -357,7 +357,10 @@ describe.skipIf(!testDatabaseUrl)('offboarding flow', () => {
       userId: 'U-luana@example.com',
       text: 'Lembrete: hoje faz 30 dias da saída de Lara. Pode excluir o Gmail.',
     })
-    expect((await stepsOf(id)).revoke).toMatchObject({ status: 'done', note: 'Lembrete mandado para Gente, no Slack.' })
+    expect((await stepsOf(id)).revoke).toMatchObject({
+      status: 'done',
+      note: 'Lembrete mandado para Gente, no Slack.',
+    })
     expect(await flows.engine.requestOf(id)).toMatchObject({ status: 'done' })
     expect(
       await core.readField(viewer(people.peopleTeam, 'people_team'), people.analyst, 'exit_type', 'test'),
@@ -365,6 +368,46 @@ describe.skipIf(!testDatabaseUrl)('offboarding flow', () => {
     expect(
       await core.readField(viewer(people.peopleTeam, 'people_team'), people.analyst, 'exit_reason', 'test'),
     ).toBe('Fim do projeto em que trabalhava')
+  })
+
+  it('opens one offboarding per person when a leader asks for several at once', async () => {
+    clock = new Date('2027-02-01T10:00:00Z')
+    const first = '00000000-0000-4000-8000-0000000000b1'
+    const second = '00000000-0000-4000-8000-0000000000b2'
+    await core.upsertPerson(person(first, 'Bia', people.manager, '2024-01-10'))
+    await core.upsertPerson(person(second, 'Caio', people.analyst, '2024-02-10'))
+    const text = 'Reestruturação do time, último dia no fim do mês.'
+    expect(
+      (await call(people.peer, 'POST', '/api/offboarding/requests', { personIds: [first], text })).body,
+    ).toEqual({
+      created: [],
+      failed: [{ personId: first, error: 'forbidden' }],
+    })
+    expect(
+      (await call(people.manager, 'POST', '/api/offboarding/requests', { personIds: [first, first], text }))
+        .status,
+    ).toBe(422)
+    const many = await call(people.director, 'POST', '/api/offboarding/requests', {
+      personIds: [first, second, people.director],
+      text,
+    })
+    expect(many.status).toBe(201)
+    expect(many.body.created.map((item: { personId: string }) => item.personId)).toEqual([first, second])
+    expect(many.body.failed).toEqual([{ personId: people.director, error: 'forbidden' }])
+    const again = await call(people.director, 'POST', '/api/offboarding/requests', {
+      personIds: [first],
+      text,
+    })
+    expect(again.body.created[0].requestId).toBe(many.body.created[0].requestId)
+    for (const { requestId } of many.body.created as { requestId: string }[]) {
+      expect(await flows.engine.requestOf(requestId)).toMatchObject({
+        kind: 'offboarding',
+        requestText: text,
+      })
+      await call(people.peopleTeam, 'POST', `/api/flows/requests/${requestId}/cancel`, {
+        reason: 'Teste em lote',
+      })
+    }
   })
 
   it('clears the exit fields when the people team cancels before the last day', async () => {
