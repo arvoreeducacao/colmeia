@@ -24,6 +24,7 @@ import {
   exitNote,
   exitOutputSchema,
   exitTypeSchema,
+  MAX_WORKED_NOTICE_DAYS,
   noticeDays,
   OFFBOARDING_PREFIX,
   payBy,
@@ -31,6 +32,7 @@ import {
   severanceItems,
   severanceOutputSchema,
   shortDate,
+  splitNotice,
 } from './model.js'
 import {
   type ExitReading,
@@ -56,6 +58,7 @@ export type OffboardingDeps = {
   calendar: Calendar
   access?: AccessState
   timeZone?: string
+  maxWorkedNoticeDays?: number
 }
 
 export type OffboardingErrorCode = 'not_found' | 'forbidden' | 'invalid_state' | 'invalid_input'
@@ -100,9 +103,11 @@ function eventId(seed: string): string {
 
 export class OffboardingService {
   readonly timeZone: string
+  private readonly maxWorkedNotice: number
 
   constructor(private readonly deps: OffboardingDeps) {
     this.timeZone = deps.timeZone ?? 'America/Sao_Paulo'
+    this.maxWorkedNotice = deps.maxWorkedNoticeDays ?? MAX_WORKED_NOTICE_DAYS
   }
 
   agent(): KindAgent {
@@ -234,7 +239,12 @@ export class OffboardingService {
     const exitType: ExitType =
       reading.exitType ??
       (ctx.request.requestedBy === person.id ? 'Pedido de demissão' : 'Demissão pela empresa')
-    const notice = defaultNotice(exitType, reading.notice, noticeDays(exitType, person.startDate, ctx.today))
+    const notice = defaultNotice(
+      exitType,
+      reading.notice,
+      noticeDays(exitType, person.startDate, ctx.today),
+      this.maxWorkedNotice,
+    )
     const lastDay =
       reading.lastDay && reading.lastDay >= ctx.today ? reading.lastDay : proposedLastDay(notice, ctx.today)
     const reason = reading.reason?.trim() || null
@@ -521,7 +531,7 @@ export class OffboardingService {
     const output: ExitOutput = {
       ...exit.output,
       ...(patch.lastDay ? { lastDay: patch.lastDay } : {}),
-      ...(patch.notice ? { notice: patch.notice } : {}),
+      ...(patch.notice ? { notice: splitNotice(patch.notice, this.maxWorkedNotice) } : {}),
       fields: reasonKept ? ['exit_type', 'exit_reason'] : ['exit_type'],
     }
     await this.deps.engine.patchStep(requestId, exit.step.key, () => ({

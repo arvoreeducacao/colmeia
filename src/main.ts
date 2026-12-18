@@ -237,6 +237,7 @@ const offboarding = createOffboardingModule({
   calendar,
   access,
   timeZone: process.env.TIME_ZONE || undefined,
+  maxWorkedNoticeDays: Number(process.env.OFFBOARDING_MAX_WORKED_NOTICE_DAYS) || undefined,
 })
 const learning = createLearningModule({ people: core, timeline: core, pool, config: loadLearningConfig() })
 const slackConfig = loadSlackConfig()

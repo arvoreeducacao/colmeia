@@ -60,6 +60,7 @@ export const messages = {
     lastDay: 'Último dia',
     notice: 'Aviso prévio',
     payBy: 'Pagar até',
+    noticeSplit: '{worked} dias trabalhados e {paid} indenizados',
     noticeKinds: {
       worked: 'Trabalhado, {days} dias',
       paid: 'Indenizado, {days} dias',

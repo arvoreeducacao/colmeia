@@ -21,8 +21,10 @@ export type NoticeKind = z.infer<typeof noticeKindSchema>
 export const noticeSchema = z.object({
   kind: noticeKindSchema,
   days: z.number().int().min(0).max(90),
+  paidDays: z.number().int().min(0).max(90).default(0),
 })
-export type Notice = z.infer<typeof noticeSchema>
+export type Notice = z.input<typeof noticeSchema>
+export type SplitNotice = z.output<typeof noticeSchema>
 
 export const exitOutputSchema = z.object({
   lastDay: calendarDate,
@@ -63,6 +65,7 @@ export const exitPatchSchema = z
 export type ExitPatch = z.infer<typeof exitPatchSchema>
 
 export const PAYMENT_DAYS = 10
+export const MAX_WORKED_NOTICE_DAYS = 30
 
 const noticeLabels: Record<NoticeKind, string> = {
   worked: 'trabalhado',
@@ -91,11 +94,27 @@ export function noticeDays(exitType: ExitType, startDate: string | null, today: 
   return Math.min(90, 30 + 3 * fullYears(startDate, today))
 }
 
-export function defaultNotice(exitType: ExitType, kind: NoticeKind | null, days: number): Notice {
-  if (days === 0) return { kind: 'none', days: 0 }
-  const chosen = kind ?? (exitType === 'Pedido de demissão' ? 'worked' : 'paid')
-  return { kind: chosen, days: chosen === 'none' ? 0 : days }
+export function splitNotice(notice: Notice, maxWorked: number = MAX_WORKED_NOTICE_DAYS): SplitNotice {
+  if (notice.kind === 'none') return { kind: 'none', days: 0, paidDays: 0 }
+  if (notice.kind === 'paid') return { kind: 'paid', days: notice.days + (notice.paidDays ?? 0), paidDays: 0 }
+  const total = notice.days + (notice.paidDays ?? 0)
+  const worked = Math.min(total, maxWorked)
+  return { kind: 'worked', days: worked, paidDays: total - worked }
 }
+
+export function defaultNotice(
+  exitType: ExitType,
+  kind: NoticeKind | null,
+  days: number,
+  maxWorked: number = MAX_WORKED_NOTICE_DAYS,
+): SplitNotice {
+  if (days === 0) return { kind: 'none', days: 0, paidDays: 0 }
+  const chosen = kind ?? (exitType === 'Pedido de demissão' ? 'worked' : 'paid')
+  return splitNotice({ kind: chosen, days }, maxWorked)
+}
+
+export const indemnifiedDays = (notice: Notice): number =>
+  notice.kind === 'paid' ? notice.days : notice.kind === 'worked' ? (notice.paidDays ?? 0) : 0
 
 export function proposedLastDay(notice: Notice, today: string): string {
   return notice.kind === 'worked' ? addDays(today, notice.days) : addDays(today, 7)
@@ -105,7 +124,9 @@ export const payBy = (lastDay: string) => addDays(lastDay, PAYMENT_DAYS)
 
 export function noticeText(notice: Notice): string {
   if (notice.kind === 'none') return 'sem aviso prévio'
-  return `aviso ${noticeLabels[notice.kind]} de ${notice.days} dias`
+  const paid = notice.kind === 'worked' ? (notice.paidDays ?? 0) : 0
+  const base = `aviso ${noticeLabels[notice.kind]} de ${notice.days} dias`
+  return paid > 0 ? `${base} e indenizado de ${paid} dias` : base
 }
 
 export function exitNote(output: ExitOutput): string {
@@ -114,14 +135,15 @@ export function exitNote(output: ExitOutput): string {
 
 export function severanceItems(exitType: ExitType, notice: Notice): string[] {
   const base = ['Saldo de salário', 'Férias vencidas e proporcionais, com um terço', '13º proporcional']
-  const paidNotice = notice.kind === 'paid' ? [`Aviso prévio indenizado de ${notice.days} dias`] : []
+  const paid = indemnifiedDays(notice)
+  const paidNotice = paid > 0 ? [`Aviso prévio indenizado de ${paid} dias`] : []
   switch (exitType) {
     case 'Demissão pela empresa':
       return [...base, ...paidNotice, 'Multa de 40% do FGTS', 'Guias de saque do FGTS e do seguro-desemprego']
     case 'Acordo entre as partes':
       return [
         ...base,
-        ...(notice.kind === 'paid' ? [`Metade do aviso prévio indenizado de ${notice.days} dias`] : []),
+        ...(paid > 0 ? [`Metade do aviso prévio indenizado de ${paid} dias`] : []),
         'Multa de 20% do FGTS',
         'Saque de até 80% do FGTS, sem seguro-desemprego',
       ]

@@ -6,7 +6,7 @@ import type { OffboardingDetails } from './api.js'
 import { feature } from './feature.js'
 import { type OffboardingData, OffboardingView } from './offboarding-page.js'
 import { type SeveranceActions, SeverancePanel } from './severance-panel.js'
-import { daysUntil, firstName, leavingTitle, payByWhen } from './view.js'
+import { daysUntil, firstName, leavingTitle, noticeLabel, noticeTotal, payByWhen } from './view.js'
 
 const today = '2027-01-12'
 
@@ -88,6 +88,11 @@ describe('offboarding view helpers', () => {
     expect(payByWhen('2027-01-13', today)).toEqual({ when: 'amanhã', late: false })
     expect(payByWhen('2027-01-02', today)).toEqual({ when: 'já passou', late: true })
     expect(firstName('  Lucas Andrade ')).toBe('Lucas')
+    expect(noticeLabel({ kind: 'worked', days: 30, paidDays: 12 })).toBe(
+      '30 dias trabalhados e 12 indenizados',
+    )
+    expect(noticeLabel({ kind: 'worked', days: 30 })).toBe('Trabalhado, 30 dias')
+    expect(noticeTotal({ kind: 'worked', days: 30, paidDays: 12 })).toBe(42)
   })
 })
 

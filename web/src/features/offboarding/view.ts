@@ -14,7 +14,12 @@ export function leavingTitle(name: string, lastDay: string | null, today: string
   return interpolate(lastDay > today ? p.future : p.past, { name, date: formatCalendarDate(lastDay) })
 }
 
+export const noticeTotal = (notice: Notice) =>
+  notice.days + (notice.kind === 'worked' ? (notice.paidDays ?? 0) : 0)
+
 export function noticeLabel(notice: Notice): string {
+  const paid = notice.kind === 'worked' ? (notice.paidDays ?? 0) : 0
+  if (paid > 0) return interpolate(t.noticeSplit, { worked: notice.days, paid })
   return interpolate(t.noticeKinds[notice.kind], { days: notice.days })
 }
 

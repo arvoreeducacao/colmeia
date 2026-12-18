@@ -14,6 +14,7 @@ export type OffboardingModuleDeps = {
   calendar: Calendar
   access?: AccessState
   timeZone?: string
+  maxWorkedNoticeDays?: number
 }
 
 export function createOffboardingModule(deps: OffboardingModuleDeps) {
