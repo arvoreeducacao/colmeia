@@ -14,7 +14,7 @@ import {
   slackResult,
   slackResults,
 } from './api.js'
-import { feature } from './feature.js'
+import { connectBadge, feature } from './feature.js'
 import { messages } from './messages.js'
 import { connectedSinceLabel, SlackConnectionView, SlackReading, SlackResultNotice } from './slack-page.js'
 
@@ -71,6 +71,17 @@ describe('slack connection api', () => {
       vi.fn(async () => jsonResponse({ error: 'slack_connection_unavailable' }, 404)),
     )
     await expect(disconnectSlack()).rejects.toThrow('404')
+  })
+})
+
+describe('connect request in the menu', () => {
+  it('asks everyone who can connect and has not yet', () => {
+    const base = { connectedAt: null, scopes: [] }
+    expect(connectBadge({ ...base, available: true, connected: false })).toBe(1)
+    expect(connectBadge({ ...base, available: true, connected: true })).toBeUndefined()
+    expect(connectBadge({ ...base, available: false, connected: false })).toBeUndefined()
+    expect(feature.nav?.[0]?.visible).toBeUndefined()
+    expect(feature.nav?.[0]?.strongBadge).toBe(true)
   })
 })
 
