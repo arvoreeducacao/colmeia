@@ -43,7 +43,15 @@ import {
 } from './performance-example.js'
 import { MyReviewCard } from './performance-mine-page.js'
 import { NineBox } from './performance-parts.js'
-import { aiWrote, missingLevels, ReviewPanel, requestError, startingContent } from './performance-review.js'
+import {
+  aiWrote,
+  draftWithoutEvidence,
+  examplesAsked,
+  missingLevels,
+  ReviewPanel,
+  requestError,
+  startingContent,
+} from './performance-review.js'
 import { SelfReviewCard, sameAsDraft } from './performance-self.js'
 
 const { openCycle, draftCycle, diegoReview, ninaReview, pedroReview } = performanceExamples
@@ -291,6 +299,46 @@ describe('performance review screens', () => {
     expect(html).toContain('Nível sugerido pela IA')
   })
 
+  it('asks the leader for examples where the AI found nothing and left the level empty', () => {
+    const suggestion = diegoReview.suggestion
+    if (!suggestion) throw new Error('missing draft')
+    const [first, ...rest] = suggestion.criteria
+    if (!first) throw new Error('missing criterion')
+    const blank = { ...first, level: null, text: '', evidence: [] }
+    const partial = {
+      ...diegoReview,
+      content: null,
+      suggestion: { ...suggestion, criteria: [blank, ...rest] },
+    }
+    expect(examplesAsked(partial.suggestion, first.key)).toBe(true)
+    expect(examplesAsked(partial.suggestion, rest[0]?.key ?? '')).toBe(false)
+    expect(examplesAsked(null, first.key)).toBe(false)
+    expect(draftWithoutEvidence(partial.suggestion)).toBe(false)
+    const html = panel(partial)
+    expect(html.match(/class="pf-ask-examples"/g)).toHaveLength(1)
+    expect(html).toContain('A IA não achou registro deste critério no período, então o nível fica com você.')
+    expect(panel({ ...partial, canEdit: false })).not.toContain('pf-ask-examples')
+    const none = {
+      ...partial,
+      suggestion: {
+        ...suggestion,
+        criteria: suggestion.criteria.map((criterion) => ({
+          ...criterion,
+          level: null,
+          text: '',
+          evidence: [],
+        })),
+        strongest: '',
+        toDevelop: '',
+      },
+    }
+    expect(draftWithoutEvidence(none.suggestion)).toBe(true)
+    const bare = panel(none)
+    expect(bare.match(/class="pf-ask-examples"/g)).toHaveLength(1)
+    expect(bare).toContain('A IA não achou conversas, feedbacks nem notas desta pessoa no período')
+    expect(bare).not.toContain('pf-ai-field e-ai-draft"')
+  })
+
   it('shows the signed self review next to the leader draft, and says when it is still open', () => {
     const html = panel()
     expect(html).toContain('Na autoavaliação: Supera')
@@ -324,6 +372,45 @@ describe('performance review screens', () => {
     expect(signed).toContain('Você assinou em')
     expect(signed).not.toContain('Assinar a autoavaliação')
     expect(signed).not.toContain('Escrita pela IA')
+  })
+
+  it('tells the person when the AI found nothing of theirs and asks for examples per criterion', () => {
+    const [self] = exampleSelfReviews()
+    if (!self?.suggestion) throw new Error('missing example')
+    const [first, ...rest] = self.suggestion.criteria
+    if (!first) throw new Error('missing criterion')
+    const blank = { ...first, level: null, text: '', evidence: [] }
+    const partial = inRouter(
+      <SelfReviewCard
+        review={{ ...self, content: null, suggestion: { ...self.suggestion, criteria: [blank, ...rest] } }}
+        onChanged={() => {}}
+      />,
+    )
+    expect(partial).toContain('Conte um ou dois exemplos do que você fez.')
+    expect(partial).toContain('Rascunho da IA')
+    const none = inRouter(
+      <SelfReviewCard
+        review={{
+          ...self,
+          content: null,
+          suggestion: {
+            criteria: self.suggestion.criteria.map((criterion) => ({
+              ...criterion,
+              level: null,
+              text: '',
+              evidence: [],
+            })),
+            strongest: '',
+            toDevelop: '',
+          },
+        }}
+        onChanged={() => {}}
+      />,
+    )
+    expect(none).toContain('A IA não achou conversas, feedbacks nem notas suas no período')
+    expect(none).not.toContain('A IA escreveu este rascunho')
+    expect(none).not.toContain('Rascunho da IA')
+    expect(none).not.toContain('pf-ask-examples')
   })
 
   it('shows a review the AI is still drafting', () => {

@@ -383,6 +383,13 @@ describe.skipIf(!testDatabaseUrl)('performance reviews', () => {
       'Feedback · 14/10',
     ])
     expect(result.evidence[1].quote).toBe(quote)
+    expect(asLeader.body.suggestion.criteria[1]).toEqual({
+      key: 'autonomy',
+      level: null,
+      text: '',
+      evidence: [],
+    })
+    expect(asLeader.body.content.criteria[1]).toEqual({ key: 'autonomy', level: null, text: '' })
     expect(asLeader.body.suggestion.criteria[2].evidence.map((item: { kind: string }) => item.kind)).toEqual([
       'note',
     ])
@@ -574,7 +581,15 @@ describe.skipIf(!testDatabaseUrl)('performance reviews', () => {
     const asLeader = await call(people.manager, 'GET', leaderPath)
     expect(asLeader.body.selfReview.content.toDevelop).toBe('Quero fechar a primeira rede.')
     expect(asLeader.body.selfReview.content.criteria[0].level).toBe('below')
-    await call(people.manager, 'POST', `${leaderPath}/sign`)
+    const leaderContent = asLeader.body.content
+    await call(people.manager, 'PUT', leaderPath, {
+      ...leaderContent,
+      criteria: leaderContent.criteria.map((criterion: { level: string | null }) => ({
+        ...criterion,
+        level: criterion.level ?? 'above',
+      })),
+    })
+    expect((await call(people.manager, 'POST', `${leaderPath}/sign`)).status).toBe(200)
     const calibration = await call(
       people.peopleTeam,
       'GET',

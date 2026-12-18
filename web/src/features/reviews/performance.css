@@ -1093,6 +1093,21 @@
   visibility: hidden;
 }
 
+.pf-ask-examples {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--ai);
+}
+
+.pf-ask-examples svg {
+  flex: none;
+  margin-top: 2px;
+}
+
 .pf-ai-chosen {
   display: inline-flex;
   align-items: center;

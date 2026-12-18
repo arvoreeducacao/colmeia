@@ -65,6 +65,25 @@ export function aiWrote(
     : suggested.text !== '' && current.text === suggested.text
 }
 
+export const examplesAsked = (draft: Draft | null, key: string) => {
+  const suggested = draft?.criteria.find((criterion) => criterion.key === key)
+  return suggested !== undefined && suggested.level === null && suggested.evidence.length === 0
+}
+
+export const draftWithoutEvidence = (draft: Draft | null) =>
+  draft !== null &&
+  draft.criteria.length > 0 &&
+  draft.criteria.every((criterion) => criterion.level === null && criterion.evidence.length === 0)
+
+export function AskExamples({ children }: { children: string }) {
+  return (
+    <p className="pf-ask-examples">
+      <AiMark />
+      {children}
+    </p>
+  )
+}
+
 export const missingLevels = (content: ReviewContent) =>
   content.criteria.filter((criterion) => criterion.level === null).length
 
@@ -327,6 +346,7 @@ export function ReviewPanel({
 
   const missing = missingLevels(content)
   const readOnly = !review.canEdit
+  const bare = draftWithoutEvidence(review.suggestion)
 
   if (review.status === 'excluded') {
     return (
@@ -364,6 +384,7 @@ export function ReviewPanel({
       <div className="pf-review">
         <Person review={review} today={today} />
         {review.suggestion ? null : <p className="pp-note">{text.noDraft}</p>}
+        {!readOnly && bare ? <AskExamples>{text.noEvidence}</AskExamples> : null}
         {review.selfStatus === 'drafting' || review.selfStatus === 'to_sign' ? (
           <p className="pp-note">{text.selfPending[review.selfStatus]}</p>
         ) : null}
@@ -411,6 +432,9 @@ export function ReviewPanel({
                     ) : null}
                   </div>
                 </div>
+                {!readOnly && !bare && examplesAsked(review.suggestion, criterion.key) ? (
+                  <AskExamples>{text.askExamples}</AskExamples>
+                ) : null}
                 <TextArea
                   label={interpolate(text.text, { criterion: criterion.name })}
                   hideLabel

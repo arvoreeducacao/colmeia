@@ -15,6 +15,9 @@ import {
 import { performanceMessages } from './performance-messages.js'
 import { EvidenceList } from './performance-parts.js'
 import {
+  AskExamples,
+  draftWithoutEvidence,
+  examplesAsked,
   LevelPicker,
   missingLevels,
   startingContent,
@@ -108,13 +111,14 @@ export function SelfReviewCard({
   }
 
   const missing = missingLevels(content)
+  const bare = draftWithoutEvidence(review.suggestion)
   return (
     <article className="pf-mine pf-self" aria-labelledby={`pf-self-${review.id}`}>
       <header className="pf-mine-head">
         <h2 id={`pf-self-${review.id}`}>
           {text.title} · {review.cycle.name}
         </h2>
-        {review.suggestion && review.status === 'to_sign' ? (
+        {review.suggestion && !bare && review.status === 'to_sign' ? (
           <AiTag>
             <AiMark />
             {text.tag}
@@ -124,7 +128,9 @@ export function SelfReviewCard({
       <p className="pp-note">
         {review.status === 'signed' && review.signedAt
           ? interpolate(text.signed, { date: formatCalendarDate(review.signedAt.slice(0, 10)) })
-          : interpolate(text.intro, { date: formatCalendarDate(review.cycle.signBy, 'long') })}
+          : interpolate(bare ? text.introNoEvidence : text.intro, {
+              date: formatCalendarDate(review.cycle.signBy, 'long'),
+            })}
       </p>
       <ol className="pf-criteria">
         {model.criteria.map((criterion) => {
@@ -163,6 +169,9 @@ export function SelfReviewCard({
                   )}
                 </div>
               </div>
+              {!readOnly && !bare && examplesAsked(review.suggestion, criterion.key) ? (
+                <AskExamples>{text.askExamples}</AskExamples>
+              ) : null}
               <TextArea
                 label={interpolate(text.text, { criterion: criterion.name.toLowerCase() })}
                 hideLabel
