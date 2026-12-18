@@ -56,9 +56,18 @@ Every setting comes from an environment variable. Secrets never go in the reposi
 | `PHISHING_DISPATCH_MINUTES` | no | `5` | How often the e-mail steps of running tracks are scheduled and sent |
 | `LEARNING_EMAIL_FROM` | yes for plain e-mail steps | none | Sender address of the plain e-mail steps of a track. Without it a plain step is not ready and the track does not start its e-mails |
 | `SLACK_APP_TOKEN` | yes for requests from Slack | none | App-level token (`xapp-`) with `connections:write`. Colmeia talks to Slack over Socket Mode, so Slack never calls an address of Colmeia. Set it with `SLACK_BOT_TOKEN`, or neither; without both, requests from Slack are off. The app manifest is in `docs/slack-app.md` |
-| `SLACK_BOT_TOKEN` | yes for requests from Slack | none | Bot token (`xoxb-`) of the same app, with `chat:write`, `im:history`, `app_mentions:read`, `users:read` and `users:read.email` |
+| `SLACK_BOT_TOKEN` | yes for requests from Slack | none | Bot token (`xoxb-`) of the same app, with `chat:write`, `im:history`, `app_mentions:read`, `users:read` and `users:read.email`. With it, Acessos also reads who has a Slack account (`users.list`), read only |
 | `VACATION_SHEET_ID` | yes for the vacation import from Google Sheets | none | Id of the spreadsheet of the vacation tool that Colmeia replaces. Set it with `VACATION_SHEET_SERVICE_ACCOUNT_KEY`. The import reads every tab, read only |
 | `VACATION_SHEET_SERVICE_ACCOUNT_KEY` | with `VACATION_SHEET_ID` | none | Service account key (JSON) that the spreadsheet is shared with as a viewer. It needs no domain-wide delegation |
 | `VACATION_IMPORT_FILE` | instead of the spreadsheet | none | Path to an exported `.xlsx`, one `.csv`, or a folder with one `.csv` per tab named after the tab. Set this or `VACATION_SHEET_ID`, not both |
 | `VACATION_IMPORT_WRITE` | no | `false` | `true` writes what the vacation import reads. Otherwise each run only logs the counts it would write. Times in the sheet without a zone are read in `TIME_ZONE` |
 | `VACATION_IMPORT_MINUTES` | no | `60` | Minutes between vacation imports. The first one runs when the service starts |
+| `ACCOUNT_READ_MINUTES` | no | `60` | Minutes between account readings for Acessos, at least 5. Every reader is read only: it lists accounts and never changes them. Each copy of the app reads on its own and keeps the last reading in memory |
+| `GOOGLE_DIRECTORY_ADMIN` | yes for the Google reader | none | Work e-mail of a Google Workspace admin that `GOOGLE_SERVICE_ACCOUNT_KEY` acts as to list the users. The service account needs the domain-wide delegation scope `https://www.googleapis.com/auth/admin.directory.user.readonly` |
+| `GOOGLE_DIRECTORY_CUSTOMER` | no | `my_customer` | Customer of the Google directory to read |
+| `GITHUB_READER_ORG` | yes for the GitHub reader | none | GitHub organization whose members Acessos reads |
+| `GITHUB_READER_APP_ID`, `GITHUB_READER_PRIVATE_KEY` | with the org | none | GitHub App installed on the organization with the read-only `Members` permission. The key may come with `\n` for line breaks |
+| `GITHUB_READER_TOKEN` | instead of the app | none | Token with read access to the organization members, used only when the app settings are missing |
+| `AWS_IDENTITY_STORE_ID` | yes for the AWS reader | none | Identity store of IAM Identity Center whose users Acessos reads |
+| `AWS_IDENTITY_REGION` | no | `AWS_REGION` | Region of IAM Identity Center |
+| `AWS_IDENTITY_READ_ROLE_ARN` | when the identity store is in another account | none | Role the app assumes to list the users, with only `identitystore:ListUsers` |

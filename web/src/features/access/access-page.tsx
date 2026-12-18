@@ -21,10 +21,18 @@ import { FilterTabs } from '../../ui/filter-tabs.js'
 import { HelpTip } from '../../ui/help-tip.js'
 import { ResourceView } from '../../ui/resource-view.js'
 import { Select } from '../../ui/select.js'
-import { type AccessBoard, type AccessRow, completeLeftovers, completeTask, loadBoard } from './api.js'
+import {
+  type AccessBoard,
+  type AccessRow,
+  completeLeftovers,
+  completeTask,
+  loadBoard,
+  type Reading,
+} from './api.js'
 import {
   filterPeople,
   isFiltering,
+  isRead,
   type Lane,
   laneCounts,
   laneOf,
@@ -32,6 +40,7 @@ import {
   type PeopleFilter,
   type PersonSystems,
   packagePositions,
+  readLabel,
   staffedPositions,
   subtitle,
   systemSummaries,
@@ -102,11 +111,13 @@ function LeftoversRow({
   primary,
   board,
   onDone,
+  onLane,
 }: {
   todo: Extract<Todo, { kind: 'leftovers' }>
   primary: boolean
   board: AccessBoard
   onDone: () => void
+  onLane: (lane: Lane) => void
 }) {
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState(false)
@@ -130,12 +141,19 @@ function LeftoversRow({
       title={plural(todo.count, t.title)}
       detail={todo.reasons}
       action={
-        <Button variant={primary ? 'primary' : 'default'} disabled={busy} onClick={() => void confirm()}>
-          {busy ? t.busy : plural(todo.count, t.action)}
-        </Button>
+        todo.marked > 0 ? (
+          <Button variant={primary ? 'primary' : 'default'} disabled={busy} onClick={() => void confirm()}>
+            {busy ? t.busy : plural(todo.marked, t.action)}
+          </Button>
+        ) : (
+          <Button variant={primary ? 'primary' : 'default'} onClick={() => onLane('remove')}>
+            {t.see}
+          </Button>
+        )
       }
     >
       <PeopleFacts people={todo.people} />
+      {todo.count > todo.marked ? <p className="ac-todo-detail">{t.read}</p> : null}
       {failed ? (
         <p className="ac-error" role="alert">
           {t.failed}
@@ -162,7 +180,7 @@ function TodoItem({
 }) {
   const variant = primary ? 'primary' : 'default'
   if (todo.kind === 'leftovers')
-    return <LeftoversRow todo={todo} primary={primary} board={board} onDone={onDone} />
+    return <LeftoversRow todo={todo} primary={primary} board={board} onDone={onDone} onLane={onLane} />
   if (todo.kind === 'grants')
     return (
       <TodoRow
@@ -261,35 +279,63 @@ export function TodoList({
   )
 }
 
-export const readSystems = [
+export const readSystems: Reading[] = [
   { id: 'google', name: 'Google Workspace', icon: 'google-logo' },
   { id: 'github', name: 'GitHub', icon: 'github-logo' },
   { id: 'aws', name: 'AWS', icon: 'cloud' },
   { id: 'slack', name: 'Slack', icon: 'slack-logo' },
-] as const
+].map((system): Reading => ({ ...system, state: 'off', readAt: null, accounts: 0, strays: [] }))
 
-export function AccountReading() {
+function Strays({ reading }: { reading: Reading }) {
+  if (!isRead(reading) || reading.strays.length === 0) return null
+  return (
+    <details className="ac-reading-strays">
+      <summary>{plural(reading.strays.length, messages.reading.strays)}</summary>
+      <ul>
+        {reading.strays.map((stray) => (
+          <li key={stray.label}>
+            <span className="ac-stray-label">{stray.label}</span>
+            {stray.name && stray.name !== stray.label ? (
+              <span className="ac-stray-name">{stray.name}</span>
+            ) : null}
+          </li>
+        ))}
+      </ul>
+    </details>
+  )
+}
+
+export function AccountReading({ board }: { board?: AccessBoard }) {
   const t = messages.reading
+  const list = board && board.reading.length > 0 ? board.reading : readSystems
+  const anyRead = list.some(isRead)
   return (
     <section className="e-card ac-reading" aria-labelledby="ac-reading-title">
       <h2 className="ac-card-h" id="ac-reading-title">
         <Plug aria-hidden="true" className="ac-card-icon" />
         {t.title}
-        <HelpTip label={t.helpLabel} text={t.help} align="end" />
+        <HelpTip label={t.helpLabel} text={anyRead ? t.helpOn : t.help} align="end" />
       </h2>
       <ul className="ac-reading-list">
-        {readSystems.map((system) => (
-          <li key={system.id}>
-            <SystemIcon icon={system.icon} />
-            <span className="ac-reading-name">{system.name}</span>
-            <span className="ac-reading-state">{t.off}</span>
+        {list.map((reading) => (
+          <li key={reading.id}>
+            <div className="ac-reading-row">
+              <SystemIcon icon={reading.icon} />
+              <span className="ac-reading-name">{reading.name}</span>
+              <span className={`ac-reading-state${reading.state === 'failed' ? ' is-failed' : ''}`}>
+                {readLabel(reading)}
+              </span>
+            </div>
+            <Strays reading={reading} />
           </li>
         ))}
       </ul>
-      <p className="ac-reading-next">
-        {t.next}
-        <span className="ac-reading-wait">{t.waiting}</span>
-      </p>
+      {anyRead ? null : (
+        <p className="ac-reading-next">
+          {t.next}
+          <span className="ac-reading-wait">{t.waiting}</span>
+        </p>
+      )}
     </section>
   )
 }
@@ -654,7 +700,7 @@ export function AccessBoardView({
     <>
       <div className="ac-top">
         <TodoList board={board} onDone={onChanged} onLane={showLane} onSetup={onSetup} />
-        <AccountReading />
+        <AccountReading board={board} />
       </div>
       {board.systems.length > 0 ? (
         <PeopleSection board={board} filter={filter} onFilter={onFilter} onChanged={onChanged} />

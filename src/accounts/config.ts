@@ -1,0 +1,54 @@
+import type { ServiceAccountKey } from '../recruiting/channels/google.js'
+import type { AwsIdentityConfig } from './aws.js'
+import type { GitHubReaderConfig } from './github.js'
+import type { GoogleDirectoryConfig } from './google.js'
+
+export type AccountsConfig = {
+  google: GoogleDirectoryConfig | null
+  slack: { botToken: string } | null
+  github: GitHubReaderConfig | null
+  aws: AwsIdentityConfig | null
+  intervalMs: number
+}
+
+const pem = (value: string) => value.replace(/\\n/g, '\n')
+
+function googleOf(env: NodeJS.ProcessEnv): GoogleDirectoryConfig | null {
+  const { GOOGLE_SERVICE_ACCOUNT_KEY, GOOGLE_DIRECTORY_ADMIN } = env
+  if (!GOOGLE_SERVICE_ACCOUNT_KEY || !GOOGLE_DIRECTORY_ADMIN) return null
+  const key = JSON.parse(GOOGLE_SERVICE_ACCOUNT_KEY) as ServiceAccountKey
+  if (!key.client_email || !key.private_key)
+    throw new Error('GOOGLE_SERVICE_ACCOUNT_KEY is not a service account key')
+  return { key, admin: GOOGLE_DIRECTORY_ADMIN, customer: env.GOOGLE_DIRECTORY_CUSTOMER || 'my_customer' }
+}
+
+function githubOf(env: NodeJS.ProcessEnv): GitHubReaderConfig | null {
+  const org = env.GITHUB_READER_ORG
+  if (!org) return null
+  if (env.GITHUB_READER_APP_ID && env.GITHUB_READER_PRIVATE_KEY)
+    return {
+      org,
+      auth: { kind: 'app', appId: env.GITHUB_READER_APP_ID, privateKey: pem(env.GITHUB_READER_PRIVATE_KEY) },
+    }
+  if (env.GITHUB_READER_TOKEN) return { org, auth: { kind: 'token', token: env.GITHUB_READER_TOKEN } }
+  return null
+}
+
+function awsOf(env: NodeJS.ProcessEnv): AwsIdentityConfig | null {
+  const identityStoreId = env.AWS_IDENTITY_STORE_ID
+  const region = env.AWS_IDENTITY_REGION || env.AWS_REGION
+  if (!identityStoreId || !region) return null
+  return { identityStoreId, region, roleArn: env.AWS_IDENTITY_READ_ROLE_ARN || null }
+}
+
+export function loadAccountsConfig(env: NodeJS.ProcessEnv = process.env): AccountsConfig {
+  const minutes = Number(env.ACCOUNT_READ_MINUTES || 60)
+  if (!Number.isFinite(minutes) || minutes < 5) throw new Error('ACCOUNT_READ_MINUTES must be 5 or more')
+  return {
+    google: googleOf(env),
+    slack: env.SLACK_BOT_TOKEN ? { botToken: env.SLACK_BOT_TOKEN } : null,
+    github: githubOf(env),
+    aws: awsOf(env),
+    intervalMs: minutes * 60_000,
+  }
+}

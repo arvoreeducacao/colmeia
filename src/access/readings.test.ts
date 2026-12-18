@@ -1,0 +1,136 @@
+import { describe, expect, it } from 'vitest'
+import type { Person } from '../core/types.js'
+import type { ReadSystem } from './ports.js'
+import { InMemoryAccessRepository } from './repository.js'
+import { AccessService } from './service.js'
+import { ids, memoryPeople, memoryTimeline, peopleTeam, person } from './testing.js'
+
+const now = () => new Date('2026-12-15T15:00:00.000Z')
+
+function reading(
+  id: string,
+  name: string,
+  holders: string[],
+  overrides: Partial<ReadSystem> = {},
+): ReadSystem {
+  return {
+    id,
+    name,
+    icon: `${id}-logo`,
+    state: 'ok',
+    readAt: '2026-12-15T14:00:00.000Z',
+    accounts: holders.length + 1,
+    holders: new Set(holders),
+    strays: [{ label: 'contato@example.com', name: null }],
+    ...overrides,
+  }
+}
+
+function setup(readings: (people: readonly Person[]) => ReadSystem[]) {
+  const repository = new InMemoryAccessRepository()
+  const people = memoryPeople([
+    person(ids.bruno, 'Bruno Tavares', { positionId: ids.sdr }),
+    person(ids.ana, 'Ana Prado', { status: 'offboarded', endDate: '2026-12-01' }),
+    person(ids.rafael, 'Rafael Couto', {
+      positionId: ids.data,
+      status: 'onboarding',
+      startDate: '2027-01-04',
+    }),
+  ])
+  let counter = 0
+  const service = new AccessService({
+    repository,
+    people,
+    timeline: memoryTimeline(),
+    readings: { view: readings },
+    now,
+    newId: () => `00000000-0000-4000-9000-${String(++counter).padStart(12, '0')}`,
+  })
+  return { service, repository }
+}
+
+describe('access board with account readings', () => {
+  it('fills the board from the reading without any system registered', async () => {
+    const { service } = setup(() => [
+      reading('google', 'Google Workspace', [ids.bruno, ids.ana]),
+      reading('github', 'GitHub', [], { state: 'off', readAt: null, accounts: 0, strays: [] }),
+    ])
+    const board = await service.board(peopleTeam)
+    expect(board.systems.map((system) => system.id)).toEqual(['google'])
+    const cells = Object.fromEntries(board.people.map((row) => [row.name, row.cells.google]))
+    expect(cells).toEqual({ 'Ana Prado': 'remove', 'Bruno Tavares': 'has', 'Rafael Couto': 'none' })
+    expect(board.leftovers.accounts).toEqual([{ personId: ids.ana, systemId: 'google' }])
+    expect(board.leftovers.people).toEqual([{ id: ids.ana, name: 'Ana Prado', reason: 'offboarded' }])
+    expect(board.reading.map((item) => [item.id, item.state, item.strays.length])).toEqual([
+      ['google', 'ok', 1],
+      ['github', 'off', 0],
+    ])
+    expect(board.reading[0]).not.toHaveProperty('holders')
+  })
+
+  it('keeps someone who left out of the board once the account is gone', async () => {
+    const { service } = setup(() => [reading('google', 'Google Workspace', [ids.bruno])])
+    const board = await service.board(peopleTeam)
+    expect(board.people.map((row) => row.name)).toEqual(['Bruno Tavares', 'Rafael Couto'])
+    expect(board.leftovers.accounts).toEqual([])
+  })
+
+  it('asks for the account a package wants until the reading finds it', async () => {
+    const holders: string[] = []
+    const { service } = setup(() => [reading('slack', 'Slack', holders)])
+    await service.savePackage(peopleTeam, ids.data, [{ systemId: 'slack', scope: null }])
+    let board = await service.board(peopleTeam)
+    const rafael = () => board.people.find((row) => row.id === ids.rafael)
+    expect(rafael()?.cells.slack).toBe('add')
+    expect(rafael()?.tasks.slack).toBeDefined()
+    expect(board.pendingGrants).toBe(1)
+    expect((await service.personAccess(ids.rafael)).pending.map((item) => item.name)).toEqual(['Slack'])
+
+    holders.push(ids.rafael)
+    board = await service.board(peopleTeam)
+    expect(rafael()?.cells.slack).toBe('has')
+    expect(rafael()?.tasks.slack).toBeUndefined()
+    expect(board.pendingGrants).toBe(0)
+    expect(await service.personAccess(ids.rafael)).toEqual({
+      pending: [],
+      granted: [{ systemId: 'slack', name: 'Slack' }],
+    })
+  })
+
+  it('tells offboarding which read accounts are still open', async () => {
+    const { service } = setup(() => [
+      reading('google', 'Google Workspace', [ids.ana]),
+      reading('aws', 'AWS', []),
+    ])
+    expect((await service.personAccess(ids.ana)).granted.map((item) => item.name)).toEqual([
+      'Google Workspace',
+    ])
+  })
+
+  it('ignores a reader that never answered and keeps the marked grants', async () => {
+    const { service, repository } = setup(() => [
+      reading('slack', 'Slack', [], { state: 'failed', readAt: null, accounts: 0, strays: [] }),
+    ])
+    await service.saveSystem(peopleTeam, { id: 'slack', name: 'Slack', icon: null })
+    await repository.saveGrant({
+      id: 'g1',
+      personId: ids.bruno,
+      systemId: 'slack',
+      scope: null,
+      source: 'manual',
+      positionId: null,
+      status: 'active',
+      grantedAt: '2026-11-01T00:00:00.000Z',
+      revokedAt: null,
+    })
+    const board = await service.board(peopleTeam)
+    expect(board.people.find((row) => row.id === ids.bruno)?.cells.slack).toBe('has')
+    expect(board.reading[0]?.state).toBe('failed')
+  })
+
+  it('keeps the last good reading when the next one fails', async () => {
+    const { service } = setup(() => [reading('google', 'Google Workspace', [ids.ana], { state: 'failed' })])
+    const board = await service.board(peopleTeam)
+    expect(board.people.find((row) => row.id === ids.ana)?.cells.google).toBe('remove')
+  })
+})

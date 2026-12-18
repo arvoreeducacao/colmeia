@@ -20,7 +20,7 @@ const table = (html: string) => html.slice(html.indexOf('ac-people'))
 
 const settled: AccessBoard = {
   ...boardExample,
-  leftovers: { taskIds: [], people: [] },
+  leftovers: { taskIds: [], people: [], accounts: [] },
   pendingGrants: 0,
   people: boardExample.people.map((row) => ({
     ...row,
@@ -69,13 +69,44 @@ describe('access page', () => {
   })
 
   it('shows that the accounts are not read yet and the next step, without turning anything on', () => {
-    const html = render()
+    const html = render({ ...boardExample, reading: [] })
     expect(html).toContain('Leitura das contas')
     expect(html).toContain('Google Workspace')
     expect(html.match(/não lida/g)).toHaveLength(4)
     expect(html).toContain('Próximo passo: ligar a leitura do Google')
     expect(html).toContain('Espera aprovação')
     expect(html).toContain('O que aparece em Tem é o que Gente marcou como liberado nesta tela.')
+  })
+
+  it('shows what each reader found, when, and the accounts nobody in Colmeia owns', () => {
+    const html = render()
+    expect(html).toMatch(/7 contas · lida (às|em) /)
+    expect(html.match(/não lida/g)).toHaveLength(2)
+    expect(html).toContain('a última leitura falhou')
+    expect(html).toContain('1 conta sem pessoa na Colmeia')
+    expect(html).toContain('contato@exemplo.com.br')
+    expect(html).not.toContain('Próximo passo')
+    expect(html).toContain('sem mudar nada nele')
+  })
+
+  it('lists who left with a read account and lets the next reading clear it', () => {
+    const board: AccessBoard = {
+      ...settled,
+      people: settled.people.map((row) =>
+        row.id === 'p-tomas' ? { ...row, cells: { ...row.cells, google: 'remove' } } : row,
+      ),
+      leftovers: {
+        taskIds: [],
+        people: [{ id: 'p-tomas', name: 'Tomás Ribas', reason: 'offboarded' }],
+        accounts: [{ personId: 'p-tomas', systemId: 'google' }],
+      },
+    }
+    const html = render(board)
+    expect(html).toContain('Tirar 1 acesso que sobrou')
+    expect(html).toContain('Tomás: Google')
+    expect(html).toContain('Ver quem')
+    expect(html).not.toContain('Já tirei')
+    expect(html).toContain('Some daqui quando a próxima leitura não achar mais a conta.')
   })
 
   it('asks for the systems first when there are none and hides the empty table', () => {

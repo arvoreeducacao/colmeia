@@ -1,6 +1,7 @@
 import { ECSClient } from '@aws-sdk/client-ecs'
 import { serve } from '@hono/node-server'
 import { createAccessModule } from './access/index.js'
+import { createAccountsModule, loadAccountsConfig } from './accounts/index.js'
 import { createAdmissionModule } from './admission/index.js'
 import { AgentActionLog } from './agents/actions.js'
 import { createModelGateway, createUnconfiguredGateway, loadGatewayConfig } from './agents/gateway.js'
@@ -206,7 +207,11 @@ const time = createTimeModule({
   timeline: core,
   storage: { pool, vault },
 })
-const access = createAccessModule({ people: core, timeline: core, pool })
+const accounts = createAccountsModule({ config: loadAccountsConfig() })
+if (accounts.readings.configured.length === 0)
+  console.warn('no account reader is configured: Acessos shows only what the people team marks')
+accounts.start()
+const access = createAccessModule({ people: core, timeline: core, pool, readings: accounts.readings })
 const offboarding = createOffboardingModule({
   engine: flows.engine,
   core,

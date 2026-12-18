@@ -17,8 +17,20 @@ const note = z.discriminatedUnion('kind', [
 ])
 export type PersonNote = z.infer<typeof note>
 
+const reading = z.object({
+  id: z.string(),
+  name: z.string(),
+  icon: z.string(),
+  state: z.enum(['off', 'ok', 'failed']),
+  readAt: z.string().nullable(),
+  accounts: z.number(),
+  strays: z.array(z.object({ label: z.string(), name: z.string().nullable() })),
+})
+export type Reading = z.infer<typeof reading>
+
 export const boardSchema = z.object({
   systems: z.array(z.object({ id: z.string(), name: z.string(), icon: z.string().nullable() })),
+  reading: z.array(reading).default([]),
   positions: z.array(z.object({ id: z.string(), title: z.string() })),
   packages: z.array(
     z.object({
@@ -47,6 +59,7 @@ export const boardSchema = z.object({
         reason: z.enum(['offboarded', 'position_changed', 'package_changed']),
       }),
     ),
+    accounts: z.array(z.object({ personId: z.string(), systemId: z.string() })).default([]),
   }),
   pendingGrants: z.number(),
 })
