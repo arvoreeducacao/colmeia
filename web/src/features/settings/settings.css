@@ -1168,6 +1168,7 @@
 }
 
 .pp-preview {
+  container-type: inline-size;
   display: flex;
   flex: 1;
   flex-direction: column;
@@ -1360,6 +1361,17 @@
 
 .pp-pub-list li:last-child {
   border-bottom: 0;
+}
+
+@container (max-width: 600px) {
+  .pp-preview-pages {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .pp-window.is-phone {
+    width: 100%;
+    max-width: 260px;
+  }
 }
 
 @media (max-width: 900px) {
