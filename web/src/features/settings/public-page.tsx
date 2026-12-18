@@ -1,4 +1,4 @@
-import { CheckCircle, UploadSimple, WarningCircle } from '@phosphor-icons/react'
+import { CheckCircle, WarningCircle } from '@phosphor-icons/react'
 import { useRef, useState } from 'react'
 import { useResource } from '../../api/use-resource.js'
 import { interpolate } from '../../i18n/format.js'
@@ -8,6 +8,7 @@ import { PageHeader } from '../../shell/page-header.js'
 import { Button } from '../../ui/button.js'
 import { ChoiceGroup } from '../../ui/choice-group.js'
 import { Input } from '../../ui/input.js'
+import { ModelHead } from '../../ui/model-head.js'
 import { ResourceView } from '../../ui/resource-view.js'
 import { Select } from '../../ui/select.js'
 import { PagesCodeSection } from '../careers/pages-section.js'
@@ -77,49 +78,49 @@ function ImageSlotField({
   const input = useRef<HTMLInputElement>(null)
   const url = imageOf(brand, slot)
   const label = slotLabel[slot]
-  const dark = slot === 'logo_dark'
+  const dark = slot === 'logo_dark' && url !== null
   return (
-    <div className="pp-image">
-      <div
-        className={['pp-image-box', dark ? 'is-dark' : '', url ? 'has-image' : ''].filter(Boolean).join(' ')}
-      >
-        {url ? (
-          <img src={url} alt={interpolate(t.identity.imageAlt, { label, name: brand.name })} />
-        ) : (
-          <Button
-            size="sm"
-            disabled={disabled}
-            aria-label={interpolate(t.identity.sendLabel, { label })}
-            onClick={() => input.current?.click()}
-          >
-            <UploadSimple aria-hidden="true" />
-            {t.identity.send}
-          </Button>
-        )}
-        <input
-          ref={input}
-          className="e-drop-input"
-          type="file"
-          accept={imageAccept}
-          tabIndex={-1}
-          aria-hidden="true"
-          onChange={(event) => {
-            const file = event.target.files?.[0]
-            event.target.value = ''
-            if (file) onFile(slot, file)
-          }}
-        />
-      </div>
-      <span className="pp-image-caption">
-        {label}
-        {slot === 'logo_light' ? null : <span className="pp-optional"> · {t.identity.optional}</span>}
+    <li className="pp-image">
+      <span className={['pp-thumb', url ? 'has-image' : '', dark ? 'is-dark' : ''].filter(Boolean).join(' ')}>
+        {url ? <img src={url} alt={interpolate(t.identity.imageAlt, { label, name: brand.name })} /> : null}
       </span>
-      {url ? (
-        <Button size="sm" variant="quiet" disabled={disabled} onClick={() => onRemove(slot)}>
-          {t.identity.remove}
+      <span className="pp-image-text">
+        <span className="pp-image-label">
+          {label}
+          {slot === 'logo_light' ? null : <span className="pp-optional"> · {t.identity.optional}</span>}
+        </span>
+        <span className="pp-image-hint">{t.identity.hint}</span>
+      </span>
+      <span className="pp-image-actions">
+        <Button
+          size="sm"
+          variant="tertiary"
+          disabled={disabled}
+          aria-label={interpolate(t.identity.sendLabel, { label })}
+          onClick={() => input.current?.click()}
+        >
+          {url ? t.identity.replace : t.identity.send}
         </Button>
-      ) : null}
-    </div>
+        {url ? (
+          <Button size="sm" variant="tertiary" disabled={disabled} onClick={() => onRemove(slot)}>
+            {t.identity.remove}
+          </Button>
+        ) : null}
+      </span>
+      <input
+        ref={input}
+        className="e-drop-input"
+        type="file"
+        accept={imageAccept}
+        tabIndex={-1}
+        aria-hidden="true"
+        onChange={(event) => {
+          const file = event.target.files?.[0]
+          event.target.value = ''
+          if (file) onFile(slot, file)
+        }}
+      />
+    </li>
   )
 }
 
@@ -242,6 +243,7 @@ export function PublicPageBody({
   const [current, setCurrent] = useState(view)
   const [draft, setDraft] = useState(() => draftOf(view.theme))
   const [touched, setTouched] = useState(false)
+  const [previewOpen, setPreviewOpen] = useState(false)
   const [state, setState] = useState<'idle' | 'busy' | 'saved' | 'failed' | 'image_failed'>('idle')
   const saved = draftOf(current.theme)
   const dirty = !sameDraft(draft, saved)
@@ -302,11 +304,10 @@ export function PublicPageBody({
   return (
     <div className="pp">
       <div className="pp-form">
-        <p className="pp-lead">{t.lead}</p>
+        <ModelHead eyebrow={t.eyebrow} title={t.title} summary={t.lead} />
         {canEdit ? null : <p className="pp-note">{t.readOnly}</p>}
         <section className="pp-section" aria-labelledby="pp-identity">
           <h2 id="pp-identity">{t.identity.heading}</h2>
-          <p className="pp-section-lead">{t.identity.lead}</p>
           <label className="e-field" htmlFor="pp-name">
             <span className="e-label">{t.identity.name}</span>
             <Input
@@ -324,7 +325,7 @@ export function PublicPageBody({
               </span>
             ) : null}
           </label>
-          <div className="pp-images">
+          <ul className="pp-images">
             {(['logo_light', 'logo_dark', 'mark'] as const).map((slot) => (
               <ImageSlotField
                 key={slot}
@@ -335,8 +336,7 @@ export function PublicPageBody({
                 onRemove={(s) => void remove(s)}
               />
             ))}
-          </div>
-          <p className="pp-image-hint">{t.identity.hint}</p>
+          </ul>
           {state === 'image_failed' ? (
             <p className="pp-problem" role="alert">
               <WarningCircle aria-hidden="true" />
@@ -347,7 +347,7 @@ export function PublicPageBody({
         <section className="pp-section" aria-labelledby="pp-colours">
           <h2 id="pp-colours">{t.colours.heading}</h2>
           <p className="pp-section-lead">{t.colours.lead}</p>
-          <div className="pp-two">
+          <div className="pp-pair">
             {(['primary', 'accent'] as const).map((field) => {
               const value = draft[field]
               const swatch = normalizeHex(value)
@@ -407,7 +407,7 @@ export function PublicPageBody({
         </section>
         <section className="pp-section" aria-labelledby="pp-type">
           <h2 id="pp-type">{t.type.heading}</h2>
-          <div className="pp-two">
+          <div className="pp-pair">
             <Select
               label={t.type.font}
               options={fontOptions}
@@ -465,7 +465,16 @@ export function PublicPageBody({
           </div>
         ) : null}
       </div>
-      <PublicPagePreview draft={draft} brand={current.theme} />
+      <div className={previewOpen ? 'pp-preview-slot is-open' : 'pp-preview-slot'}>
+        <Button
+          className="pp-preview-toggle"
+          aria-expanded={previewOpen}
+          onClick={() => setPreviewOpen((open) => !open)}
+        >
+          {previewOpen ? t.hidePreview : t.showPreview}
+        </Button>
+        <PublicPagePreview draft={draft} brand={current.theme} />
+      </div>
     </div>
   )
 }

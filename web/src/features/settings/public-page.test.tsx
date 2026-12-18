@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { MemoryRouter } from 'react-router'
 import { describe, expect, it } from 'vitest'
+import { PagesCodeSection } from '../careers/pages-section.js'
 import { brandProblems, draftOf, inputOf, normalizeHex, previewOf, sameDraft } from './brand-form.js'
 import { feature } from './feature.js'
 import { PublicPageBody, PublicPagePreview } from './public-page.js'
@@ -141,15 +142,20 @@ describe('public page screen', () => {
     const html = render(<PublicPageBody view={{ ...exampleBrand() }} canEdit />)
     expect(html).not.toContain('Salve a marca')
     expect(html).not.toMatch(/<button[^>]*disabled=""[^>]*aria-label="Enviar/)
-    expect(html).toContain('class="pp-image-box is-dark"')
+    expect(html).not.toContain('is-dark')
+    expect(html.match(/class="pp-thumb"/g)).toHaveLength(3)
+    expect(html).toContain('Página pública</h2>')
   })
 
-  it('ends with the advanced section to edit the page code, only for editors', () => {
+  it('ends with the advanced section to edit the page code, collapsed, only for editors', () => {
     const html = render(<PublicPageBody view={sample()} canEdit />)
-    expect(html).toContain('Editar o código das páginas')
+    expect(html).toContain('Avançado')
+    expect(html).toMatch(/aria-expanded="false"[^>]*>.*Editar o código das páginas/)
+    expect(html).not.toContain('href="/settings/public-page/code/offer"')
+    const open = render(<PagesCodeSection initiallyOpen />)
     for (const name of ['Carreiras', 'Vaga', 'Devolutiva', 'Proposta', 'Convite'])
-      expect(html).toContain(name)
-    expect(html).toContain('href="/settings/public-page/code/offer"')
+      expect(open).toContain(name)
+    expect(open).toContain('href="/settings/public-page/code/offer"')
     expect(render(<PublicPageBody view={sample()} canEdit={false} />)).not.toContain(
       'Editar o código das páginas',
     )

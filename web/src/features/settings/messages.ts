@@ -238,6 +238,9 @@ export const messages = {
   },
   publicPage: {
     title: 'Página pública',
+    eyebrow: 'Configurações',
+    showPreview: 'Ver a prévia',
+    hidePreview: 'Esconder a prévia',
     lead: 'Como a sua empresa aparece para quem se candidata e para quem está entrando.',
     loading: 'Carregando a página pública',
     failure: {
@@ -253,7 +256,6 @@ export const messages = {
     readOnly: 'Só o time de Gente muda a página pública.',
     identity: {
       heading: 'Nome e logo',
-      lead: 'Aparecem nas páginas de carreiras, vaga, onboarding e documentos.',
       name: 'Nome da organização',
       logoLight: 'Logo · fundo claro',
       logoDark: 'Logo · fundo escuro',
@@ -264,11 +266,11 @@ export const messages = {
       remove: 'Remover',
       imageAlt: '{label} de {name}',
       optional: 'opcional',
-      hint: 'PNG, SVG ou WebP, até 256 KB.',
+      hint: 'PNG, SVG ou WebP',
       imageFailed: 'Não conseguimos usar essa imagem. Envie um PNG, SVG ou WebP de até 256 KB.',
     },
     colours: {
-      heading: 'Cores da marca',
+      heading: 'Cores',
       lead: 'A Colmeia monta a partir delas os botões, os fundos e o modo escuro. As cores de situação (ok, atenção, risco) não mudam.',
       primary: 'Cor principal',
       accent: 'Cor de destaque',
