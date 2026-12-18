@@ -123,6 +123,7 @@ const recruiting = createRecruitingModule({
   core,
   vault,
   gateway,
+  policies: { draftForCandidate: (question) => policies.service.draftForCandidate(question) },
   messenger: createChannelMessenger({ whatsapp: whatsapp ? createWhatsAppMessenger(whatsapp) : undefined }),
   calendar,
   voice: voice ? { client: createVoiceClient(voice.apiKey), config: voice } : null,

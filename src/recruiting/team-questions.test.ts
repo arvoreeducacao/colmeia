@@ -27,8 +27,14 @@ describe('team questions', () => {
       event('x', 'moved', {}),
     ]
     expect(teamQuestionsOf(events)).toEqual([
-      { id: 'q1', question: 'Quantas viagens?', at: '2026-12-17T12:00:00.000Z', answer: 'Uma por mês.' },
-      { id: 'q2', question: 'Tem vale-refeição?', at: '2026-12-17T12:00:00.000Z', answer: null },
+      {
+        id: 'q1',
+        question: 'Quantas viagens?',
+        at: '2026-12-17T12:00:00.000Z',
+        answer: 'Uma por mês.',
+        draft: null,
+      },
+      { id: 'q2', question: 'Tem vale-refeição?', at: '2026-12-17T12:00:00.000Z', answer: null, draft: null },
     ])
     expect(openTeamQuestions(events).map((q) => q.id)).toEqual(['q2'])
   })
@@ -58,7 +64,20 @@ describe.skipIf(!testDatabaseUrl)('a question the agent leaves for the people te
       .openings.find((o) => o.id === opening.id)?.now
 
   beforeAll(async () => {
-    h = await createHarness()
+    h = await createHarness(
+      {},
+      {
+        policies: {
+          draftForCandidate: async (question) =>
+            question.includes('viagens')
+              ? {
+                  answer: 'A empresa paga as viagens a trabalho.',
+                  sources: ['Política de viagens · Reembolso'],
+                }
+              : null,
+        },
+      },
+    )
     opening = await h.openOpening()
     await h.apply(opening.slug, candidate('Camila Souza', 'camila@example.com'))
     camila = await h.applicationIdOf('camila@example.com')
@@ -82,6 +101,10 @@ describe.skipIf(!testDatabaseUrl)('a question the agent leaves for the people te
         question: 'Quantas viagens por mês a vaga tem?',
         at: expect.any(String),
         answer: null,
+        draft: {
+          answer: 'A empresa paga as viagens a trabalho.',
+          sources: ['Política de viagens · Reembolso'],
+        },
       },
     ])
     expect((await page(people.manager)).teamQuestions).toEqual([])

@@ -40,7 +40,11 @@ export type RecruitingDeps = {
   now?: () => Date
   workingHours?: WorkingHours
   recording?: { guestEmail: string | null } | null
+  policies?: PolicyLookup | null
 }
+
+export type PolicyDraft = { answer: string; sources: string[] }
+export type PolicyLookup = { draftForCandidate(question: string): Promise<PolicyDraft | null> }
 
 export const AGENT = 'recruiting'
 export const FLOW = recruitingTemplate.key

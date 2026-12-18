@@ -412,6 +412,8 @@ export const messages = {
       send: 'Responder',
       sending: 'Respondendo…',
       empty: 'Escreva a resposta.',
+      draftFrom: 'Rascunho da IA com base em: {sources}',
+      approve: 'Aprovar e mandar',
       answered: 'Você respondeu às {time}. A IA mandou para {name}.',
     },
     closure: {

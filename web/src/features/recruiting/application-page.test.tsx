@@ -614,6 +614,7 @@ describe('team questions', () => {
     question: 'Quantas viagens por mês a vaga tem?',
     at: now.toISOString(),
     answer: null,
+    draft: null as { answer: string; sources: string[] } | null,
   }
   const answered = { ...open, id: '00000000-0000-4000-8000-000000000882', answer: 'Uma por mês.' }
   const show = (questions: (typeof open | typeof answered)[], onAnswer?: () => Promise<void>) =>
@@ -639,6 +640,22 @@ describe('team questions', () => {
     )
     expect(html).toContain('Você respondeu às 14:32. A IA mandou para Marina.')
     expect(html).toContain('e-fresh')
+  })
+
+  it('brings the answer the AI found in a published policy for the people team to approve', () => {
+    const drafted = {
+      ...open,
+      draft: {
+        answer: 'A empresa paga as viagens a trabalho.',
+        sources: ['Política de viagens · Reembolso'],
+      },
+    }
+    const html = show([drafted], async () => {})
+    expect(html).toContain('Rascunho da IA com base em: Política de viagens · Reembolso')
+    expect(html).toContain('rc-team-question-draft')
+    expect(html).toContain('>A empresa paga as viagens a trabalho.</textarea>')
+    expect(html).toContain('>Aprovar e mandar</button>')
+    expect(show([open], async () => {})).not.toContain('rc-team-question-draft')
   })
 
   it('stays out of the way when nothing is open or the viewer cannot answer', () => {

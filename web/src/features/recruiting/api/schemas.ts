@@ -461,6 +461,10 @@ export const applicationSchema = z.object({
         question: z.string().min(1),
         at: z.iso.datetime(),
         answer: z.string().min(1).nullable(),
+        draft: z
+          .object({ answer: z.string().min(1), sources: z.array(z.string()) })
+          .nullable()
+          .default(null),
       }),
     )
     .default([]),

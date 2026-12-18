@@ -327,8 +327,10 @@ function TeamQuestionItem({
 }) {
   const inputId = useId()
   const problemId = useId()
-  const [value, setValue] = useState('')
+  const draft = question.draft
+  const [value, setValue] = useState(draft?.answer ?? '')
   const [state, setState] = useState<'idle' | 'short' | 'sending' | 'failed'>('idle')
+  const approving = draft !== null && value.trim() === draft.answer
   const submit = (event: SyntheticEvent) => {
     event.preventDefault()
     const answer = value.trim()
@@ -342,25 +344,38 @@ function TeamQuestionItem({
   }
   const problem =
     state === 'failed' ? messages.actionFailed : state === 'short' ? text.teamQuestions.empty : null
+  const field = (
+    <Textarea
+      id={inputId}
+      value={value}
+      rows={2}
+      maxLength={1000}
+      placeholder={text.teamQuestions.placeholder}
+      aria-invalid={state === 'short'}
+      aria-describedby={problem ? problemId : undefined}
+      onChange={(event) => {
+        setValue(event.target.value)
+        if (state === 'short') setState('idle')
+      }}
+    />
+  )
   return (
     <li className="rc-team-question">
       <form className="rc-team-question-form" onSubmit={submit}>
         <label htmlFor={inputId} className="rc-team-question-text">
           {question.question}
         </label>
-        <Textarea
-          id={inputId}
-          value={value}
-          rows={2}
-          maxLength={1000}
-          placeholder={text.teamQuestions.placeholder}
-          aria-invalid={state === 'short'}
-          aria-describedby={problem ? problemId : undefined}
-          onChange={(event) => {
-            setValue(event.target.value)
-            if (state === 'short') setState('idle')
-          }}
-        />
+        {draft ? (
+          <div className="rc-team-question-draft">
+            <p className="rc-team-question-source">
+              <AgentMark />
+              {interpolate(text.teamQuestions.draftFrom, { sources: draft.sources.join('; ') })}
+            </p>
+            {field}
+          </div>
+        ) : (
+          field
+        )}
         {problem ? (
           <p id={problemId} className="rc-team-question-problem" role="alert">
             {problem}
@@ -368,7 +383,11 @@ function TeamQuestionItem({
         ) : null}
         <div className="rc-team-question-foot">
           <Button type="submit" variant="primary" size="sm" disabled={state === 'sending'}>
-            {state === 'sending' ? text.teamQuestions.sending : text.teamQuestions.send}
+            {state === 'sending'
+              ? text.teamQuestions.sending
+              : approving
+                ? text.teamQuestions.approve
+                : text.teamQuestions.send}
           </Button>
         </div>
       </form>
