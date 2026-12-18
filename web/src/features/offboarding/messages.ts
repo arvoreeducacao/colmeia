@@ -1,4 +1,31 @@
 export const messages = {
+  batch: {
+    waiting: {
+      zero: '',
+      one: '1 desligamento espera a sua aprovação',
+      other: '{count} desligamentos esperam a sua aprovação',
+    },
+    open: 'Aprovar em lote',
+    title: {
+      zero: 'Escolha o que aprovar',
+      one: 'Aprovar 1 desligamento?',
+      other: 'Aprovar {count} desligamentos?',
+    },
+    text: 'Cada pedido segue sozinho depois da aprovação. Desmarque o que você quer conferir antes na página do desligamento.',
+    plan: 'Aprovar o plano',
+    steps: { zero: 'sem passos', one: '1 passo', other: '{count} passos' },
+    accessesEnd: 'acessos saem em {date}',
+    exit: 'Aprovar tipo, motivo e último dia',
+    noneChosen: 'Marque ao menos um desligamento para aprovar.',
+    confirm: { zero: 'Aprovar', one: 'Aprovar 1', other: 'Aprovar {count}' },
+    cancel: 'Voltar',
+    done: {
+      zero: '',
+      one: 'Aprovou 1 desligamento às {time}.',
+      other: 'Aprovou {count} desligamentos às {time}.',
+    },
+    failed: 'Não deu para aprovar: {names}. Abra a página de cada um.',
+  },
   list: {
     title: 'Desligamentos',
     loading: 'Carregando os desligamentos',
