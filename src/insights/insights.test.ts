@@ -245,9 +245,11 @@ describe('weekly findings', () => {
 
 describe('insights service', () => {
   const peopleTeam: Viewer = { personId: randomUUID(), roles: ['people_team'] }
+  const systemReader: Viewer = { personId: '00000000-0000-0000-0000-000000000000', roles: ['people_team'] }
 
   function service(
     slack: { userByEmail: ReturnType<typeof vi.fn>; direct: ReturnType<typeof vi.fn> } | null,
+    systemRead?: boolean,
   ) {
     const data = company()
     const sources: InsightSources = {
@@ -274,6 +276,14 @@ describe('insights service', () => {
         actions: { record },
         baseUrl: 'https://colmeia.example.com',
         now,
+        ...(systemRead === undefined
+          ? {}
+          : {
+              launches: {
+                get: async (key) => ({ key, enabled: systemRead, changedBy: null, changedAt: null }),
+              },
+              systemReader,
+            }),
       }),
     }
   }
@@ -363,6 +373,47 @@ describe('insights service', () => {
     await insights.current(peopleTeam)
     expect(sources.surveys).toHaveBeenCalledWith(peopleTeam)
     expect(sources.balances).toHaveBeenCalledWith(peopleTeam)
+  })
+
+  it('keeps climate and vacations out of the weekly note while the switch is off', async () => {
+    const { service: insights, sources } = service(null, false)
+    await insights.writeNote()
+    expect(sources.surveys).not.toHaveBeenCalled()
+    expect(sources.balances).not.toHaveBeenCalled()
+  })
+
+  it('reads climate response and vacation balances for the weekly note once Gente turns the switch on', async () => {
+    const slack = {
+      userByEmail: vi.fn(async () => 'U1'),
+      direct: vi.fn(async () => ({ channel: 'D1', ts: '1' })),
+    }
+    const { service: insights, sources, data, record } = service(slack, true)
+    vi.mocked(sources.surveys).mockResolvedValue([
+      {
+        id: 's1',
+        name: 'Pulso de dezembro',
+        status: 'open',
+        closesOn: '2026-12-20',
+        invited: 10,
+        answered: 2,
+      },
+    ])
+    vi.mocked(sources.balances).mockResolvedValue([
+      { personId: data.salesPeople[0]?.id as string, deadline: '2027-01-10', scheduled: false },
+    ])
+    const note = await insights.writeNote()
+    expect(sources.surveys).toHaveBeenCalledWith(systemReader)
+    expect(sources.balances).toHaveBeenCalledWith(systemReader)
+    expect(note?.findings.map((finding) => finding.kind)).toEqual([
+      'exits_up',
+      'opening_stuck',
+      'vacation_due',
+    ])
+    expect(note?.findings.every((finding) => finding.status !== 'approved')).toBe(true)
+    expect(slack.direct).not.toHaveBeenCalled()
+    expect(record).toHaveBeenCalledWith(
+      expect.objectContaining({ output: expect.objectContaining({ systemRead: true }) }),
+    )
   })
 
   it('answers dismiss, undo and an edited approval over http', async () => {
