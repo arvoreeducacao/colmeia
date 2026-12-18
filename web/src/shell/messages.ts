@@ -63,6 +63,7 @@ export const messages = {
       my_development: 'Meu PDI',
       my_policies: 'Regras e políticas',
       my_data: 'Meus dados',
+      my_slack: 'Meu Slack',
       payslips: 'Holerites',
     },
   },

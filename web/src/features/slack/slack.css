@@ -1,0 +1,233 @@
+.sl-page {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  max-width: 880px;
+}
+
+.sl-box {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+}
+
+.sl-conn {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 16px;
+}
+
+.sl-logo {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  border-radius: 8px;
+  background: var(--canvas);
+  color: var(--ink-2);
+  font-size: 22px;
+}
+
+.sl-conn-text {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.sl-conn-text h2 {
+  font-size: 15px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.sl-conn-text p {
+  font-size: 13px;
+}
+
+.sl-conn-actions {
+  margin-left: auto;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.sl-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink-2);
+}
+
+.e-btn.sl-danger {
+  color: var(--st-risk-ink);
+}
+
+.e-btn.sl-danger-fill,
+.e-btn.sl-danger-fill:hover:not(:disabled) {
+  background: var(--st-risk);
+  border-color: var(--st-risk);
+  color: #fff;
+}
+
+.sl-confirm {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  border-top: 1px solid var(--line);
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+.sl-confirm:focus {
+  outline: none;
+}
+
+.sl-confirm-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.sl-error {
+  font-size: 13px;
+  color: var(--st-risk-ink);
+}
+
+.sl-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 10px 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+.sl-notice p {
+  flex: 1;
+  min-width: 0;
+  padding-top: 3px;
+}
+
+.sl-notice b {
+  font-weight: 600;
+}
+
+.sl-notice-icon {
+  flex: none;
+  margin-top: 5px;
+  font-size: 18px;
+}
+
+.sl-notice.ok {
+  background: color-mix(in srgb, var(--st-ok) 6%, var(--card));
+  border-color: color-mix(in srgb, var(--st-ok) 25%, var(--card));
+}
+
+.sl-notice.ok .sl-notice-icon {
+  color: var(--st-ok);
+}
+
+.sl-notice.err {
+  background: color-mix(in srgb, var(--st-risk) 5%, var(--card));
+  border-color: color-mix(in srgb, var(--st-risk) 25%, var(--card));
+}
+
+.sl-notice.err .sl-notice-icon {
+  color: var(--st-risk);
+}
+
+.sl-two {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  align-items: start;
+}
+
+.sl-list {
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.sl-list h2 {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.sl-list .sl-second {
+  margin-top: 8px;
+}
+
+.sl-list ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.sl-item {
+  display: flex;
+  gap: 10px;
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+.sl-item small {
+  display: block;
+  font-size: 13px;
+  color: var(--ink-2);
+}
+
+.sl-icon {
+  flex: none;
+  margin-top: 3px;
+  font-size: 16px;
+}
+
+.sl-icon.ok {
+  color: var(--st-ok);
+}
+
+.sl-icon.locked {
+  color: var(--ink-2);
+}
+
+.sl-icon.never {
+  color: var(--muted);
+}
+
+@media (max-width: 720px) {
+  .sl-two {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .sl-conn {
+    flex-wrap: wrap;
+  }
+
+  .sl-conn-text {
+    flex: 1 1 calc(100% - 56px);
+  }
+
+  .sl-conn-actions {
+    margin-left: 0;
+    width: 100%;
+  }
+
+  .sl-conn-actions .e-btn {
+    width: 100%;
+  }
+
+  .sl-confirm-actions .e-btn {
+    flex: 1 1 140px;
+  }
+}
