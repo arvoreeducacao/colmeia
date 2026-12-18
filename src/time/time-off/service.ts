@@ -9,6 +9,8 @@ import type { TimeClockRepository } from '../repository.js'
 import { canSeePersonTimeOff, timeOffBackOffice } from './access.js'
 import type { TimeOffRepository } from './repository.js'
 import {
+  type AccrualPeriod,
+  availableDays,
   type CltIssue,
   type CoverageCheck,
   calendarDays,
@@ -17,6 +19,8 @@ import {
   type DateRange,
   isRestDay,
   overlaps,
+  payrollVacationPeriods,
+  periodToTake,
   presentByDate,
   suggestShift,
   type TimeOff,
@@ -36,6 +40,7 @@ export type TimeOffErrorCode =
   | 'clt_rules'
   | 'short_notice'
   | 'missing_answers'
+  | 'no_balance'
 
 export class TimeOffError extends Error {
   constructor(
@@ -205,6 +210,16 @@ export class TimeOffService {
     if (clash) throw new TimeOffError('overlap')
   }
 
+  private periodsOf(
+    person: Pick<Person, 'startDate'> | undefined,
+    accruals: readonly AccrualPeriod[],
+    taken: readonly TimeOff[],
+    today: string,
+  ): VacationPeriod[] {
+    if (accruals.length) return payrollVacationPeriods(accruals, today, taken)
+    return person?.startDate ? vacationPeriods(person.startDate, today, taken) : []
+  }
+
   get vacationNoticeDays(): number {
     return this.deps.vacationNoticeDays ?? 0
   }
@@ -222,6 +237,7 @@ export class TimeOffService {
     }
     await this.validate(input.kind, range)
     await this.ensureNoOverlap(viewer.personId, range)
+    const accrualPeriodId = vacation ? await this.periodForRequest(viewer.personId, range) : null
     const timeOff: TimeOff = {
       id: this.newId(),
       personId: viewer.personId,
@@ -236,6 +252,7 @@ export class TimeOffService {
       decidedAt: null,
       sellDays: vacation ? (input.sellDays ?? false) : null,
       thirteenthAdvance: vacation ? (input.thirteenthAdvance ?? false) : null,
+      accrualPeriodId,
     }
     await this.deps.repository.save(timeOff)
     await this.deps
@@ -250,6 +267,17 @@ export class TimeOffService {
       })
       .catch(() => undefined)
     return timeOff
+  }
+
+  private async periodForRequest(personId: string, range: DateRange): Promise<string | null> {
+    const accruals = await this.deps.repository.listAccrualPeriods([personId])
+    if (accruals.length === 0) return null
+    const booked = (await this.deps.repository.listForPeople([personId])).filter(
+      (item) => item.kind === 'vacation' && (item.status === 'approved' || item.status === 'pending'),
+    )
+    const periods = payrollVacationPeriods(accruals, this.today(), booked)
+    if (calendarDays(range) > availableDays(periods, range.startDate)) throw new TimeOffError('no_balance')
+    return periodToTake(periods, range.startDate)?.id ?? null
   }
 
   canDecide(viewer: Viewer, personId: string, lines: ReportingLines): boolean {
@@ -515,8 +543,9 @@ export class TimeOffService {
 
     const horizon = addDays(today, balanceHorizonDays)
     const balancesDue: Board['balancesDue'] = []
+    const accruals = await this.deps.repository.listAccrualPeriods(shown.map((person) => person.id))
     for (const person of shown) {
-      if (!person.startDate || !canSeePersonTimeOff(viewer, person.id, lines)) continue
+      if (!canSeePersonTimeOff(viewer, person.id, lines)) continue
       const vacations = items.filter((item) => item.personId === person.id && item.kind === 'vacation')
       const taken = vacations.filter((item) => item.status === 'approved')
       const upcoming = vacations
@@ -524,8 +553,10 @@ export class TimeOffService {
           (item) => (item.status === 'approved' || item.status === 'pending') && item.startDate >= today,
         )
         .sort((a, b) => a.startDate.localeCompare(b.startDate))[0]
-      for (const period of vacationPeriods(person.startDate, today, taken)) {
-        if (period.remainingDays === 0 || period.deadline < today || period.deadline > horizon) continue
+      const own = accruals.filter((accrual) => accrual.personId === person.id)
+      for (const period of this.periodsOf(person, own, taken, today)) {
+        if (period.inProgress || period.remainingDays === 0) continue
+        if (period.deadline < today || period.deadline > horizon) continue
         balancesDue.push({
           personId: person.id,
           name: displayName(person),
@@ -576,6 +607,7 @@ export class TimeOffService {
     const { requests, periods } = await this.summary(personId)
     return {
       personId,
+      periods: periods.filter((period) => !period.inProgress),
       requests: requests.flatMap((item) =>
         item.status === 'pending' || item.status === 'approved'
           ? [
@@ -590,7 +622,6 @@ export class TimeOffService {
             ]
           : [],
       ),
-      periods,
     }
   }
 
@@ -598,14 +629,13 @@ export class TimeOffService {
     const requests = await this.deps.repository.listForPeople([personId])
     const person = (await this.deps.people.listPeople()).find((p) => p.id === personId)
     const taken = requests.filter((item) => item.kind === 'vacation' && item.status === 'approved')
+    const accruals = await this.deps.repository.listAccrualPeriods([personId])
     const today = this.today()
     return {
       requests: requests
         .filter((item) => item.status === 'pending' || item.endDate >= addDays(today, -365))
         .sort((a, b) => b.startDate.localeCompare(a.startDate)),
-      periods: person?.startDate
-        ? vacationPeriods(person.startDate, today, taken).filter((period) => period.deadline >= today)
-        : [],
+      periods: this.periodsOf(person, accruals, taken, today).filter((period) => period.deadline >= today),
     }
   }
 

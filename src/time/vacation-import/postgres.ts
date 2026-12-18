@@ -155,8 +155,8 @@ export function createPostgresVacationImportStore(
       await pool.query(
         `INSERT INTO time_off_requests (id, person_id, kind, status, start_date, end_date, requested_start_date,
            requested_end_date, requested_by, requested_at, decided_by, decided_at, accrual_period_id, leader_id,
-           sent_to_accountant, sent_to_accountant_at, notes_key_id, sealed_notes, pay_key_id, sealed_pay)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20)
+           sent_to_accountant, sent_to_accountant_at, notes_key_id, sealed_notes, pay_key_id, sealed_pay, sold_days)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21)
          ON CONFLICT (id) DO UPDATE
          SET person_id = EXCLUDED.person_id, kind = EXCLUDED.kind, status = EXCLUDED.status,
              start_date = EXCLUDED.start_date, end_date = EXCLUDED.end_date,
@@ -166,7 +166,7 @@ export function createPostgresVacationImportStore(
              accrual_period_id = EXCLUDED.accrual_period_id, leader_id = EXCLUDED.leader_id,
              sent_to_accountant = EXCLUDED.sent_to_accountant, sent_to_accountant_at = EXCLUDED.sent_to_accountant_at,
              notes_key_id = EXCLUDED.notes_key_id, sealed_notes = EXCLUDED.sealed_notes,
-             pay_key_id = EXCLUDED.pay_key_id, sealed_pay = EXCLUDED.sealed_pay`,
+             pay_key_id = EXCLUDED.pay_key_id, sealed_pay = EXCLUDED.sealed_pay, sold_days = EXCLUDED.sold_days`,
         [
           record.id,
           record.personId,
@@ -188,6 +188,7 @@ export function createPostgresVacationImportStore(
           notes.sealed,
           pay.keyId,
           pay.sealed,
+          record.soldDays,
         ],
       )
     },

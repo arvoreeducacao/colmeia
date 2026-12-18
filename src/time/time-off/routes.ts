@@ -33,6 +33,7 @@ const statusByCode: Record<TimeOffErrorCode, 403 | 404 | 409 | 422> = {
   clt_rules: 422,
   short_notice: 422,
   missing_answers: 422,
+  no_balance: 422,
 }
 
 async function body<T extends z.ZodType>(c: Context<AuthEnv>, schema: T): Promise<z.infer<T> | undefined> {

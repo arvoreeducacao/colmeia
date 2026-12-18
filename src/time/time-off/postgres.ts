@@ -1,6 +1,6 @@
 import type { Pool } from '../../db/pool.js'
 import type { TimeOffRepository } from './repository.js'
-import type { TimeOff } from './rules.js'
+import type { AccrualPeriod, TimeOff } from './rules.js'
 
 type TimeOffRow = {
   id: string
@@ -17,6 +17,19 @@ type TimeOffRow = {
   decided_at: Date | null
   sell_days: boolean | null
   thirteenth_advance: boolean | null
+  accrual_period_id: string | null
+  sold_days: number | null
+}
+
+type AccrualRow = {
+  id: string
+  person_id: string
+  start_date: string
+  end_date: string
+  entitled_days: string
+  payroll_taken_days: string
+  concession_deadline: string | null
+  base_date: string | null
 }
 
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -36,6 +49,8 @@ const toTimeOff = (row: TimeOffRow): TimeOff => ({
   decidedAt: row.decided_at?.toISOString() ?? null,
   sellDays: row.sell_days,
   thirteenthAdvance: row.thirteenth_advance,
+  accrualPeriodId: row.accrual_period_id,
+  soldDays: row.sold_days,
 })
 
 export function createPostgresTimeOffRepository(pool: Pool): TimeOffRepository {
@@ -43,8 +58,9 @@ export function createPostgresTimeOffRepository(pool: Pool): TimeOffRepository {
     async save(item) {
       await pool.query(
         `INSERT INTO time_off_requests (id, person_id, kind, status, start_date, end_date, requested_start_date,
-           requested_end_date, requested_by, requested_at, decided_by, decided_at, sell_days, thirteenth_advance)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+           requested_end_date, requested_by, requested_at, decided_by, decided_at, sell_days, thirteenth_advance,
+           accrual_period_id)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
          ON CONFLICT (id) DO UPDATE
          SET person_id = EXCLUDED.person_id, kind = EXCLUDED.kind, status = EXCLUDED.status,
              start_date = EXCLUDED.start_date, end_date = EXCLUDED.end_date,
@@ -52,7 +68,8 @@ export function createPostgresTimeOffRepository(pool: Pool): TimeOffRepository {
              requested_end_date = EXCLUDED.requested_end_date, requested_by = EXCLUDED.requested_by,
              requested_at = EXCLUDED.requested_at, decided_by = EXCLUDED.decided_by,
              decided_at = EXCLUDED.decided_at, sell_days = EXCLUDED.sell_days,
-             thirteenth_advance = EXCLUDED.thirteenth_advance`,
+             thirteenth_advance = EXCLUDED.thirteenth_advance,
+             accrual_period_id = COALESCE(EXCLUDED.accrual_period_id, time_off_requests.accrual_period_id)`,
         [
           item.id,
           item.personId,
@@ -68,6 +85,7 @@ export function createPostgresTimeOffRepository(pool: Pool): TimeOffRepository {
           item.decidedAt,
           item.sellDays ?? null,
           item.thirteenthAdvance ?? null,
+          item.accrualPeriodId ?? null,
         ],
       )
     },
@@ -96,6 +114,28 @@ export function createPostgresTimeOffRepository(pool: Pool): TimeOffRepository {
         [from, to],
       )
       return rows.map(toTimeOff)
+    },
+
+    async listAccrualPeriods(personIds) {
+      const ids = personIds.filter((id) => uuidPattern.test(id))
+      if (ids.length === 0) return []
+      const { rows } = await pool.query<AccrualRow>(
+        `SELECT id, person_id, start_date, end_date, entitled_days, payroll_taken_days, concession_deadline, base_date
+         FROM time_off_accrual_periods WHERE person_id = ANY($1::uuid[]) ORDER BY start_date`,
+        [ids],
+      )
+      return rows.map(
+        (row): AccrualPeriod => ({
+          id: row.id,
+          personId: row.person_id,
+          startDate: row.start_date,
+          endDate: row.end_date,
+          entitledDays: Number(row.entitled_days),
+          payrollTakenDays: Number(row.payroll_taken_days),
+          concessionDeadline: row.concession_deadline,
+          baseDate: row.base_date,
+        }),
+      )
     },
 
     async listUnsentToPayroll() {
