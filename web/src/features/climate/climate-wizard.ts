@@ -1,5 +1,4 @@
 import {
-  batchesOf,
   MAX_PULSE_QUESTIONS,
   type Question,
   type SurveyInput,
@@ -198,10 +197,6 @@ export function resultSplit(
       small: team.headcount < minGroupSize,
     }))
 }
-
-export const messageCount = (questions: readonly Question[]) => batchesOf(questions).length
-
-export const firstMessage = (questions: readonly Question[]) => batchesOf(questions)[0] ?? []
 
 export function stepDone(step: WizardStep, current: WizardStep) {
   return wizardSteps.indexOf(step) < wizardSteps.indexOf(current)

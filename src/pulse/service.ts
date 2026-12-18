@@ -12,14 +12,15 @@ import type { FieldVault, SealedRef } from '../security/vault.js'
 import type { HandlerResult } from '../slack/door.js'
 import type { SlackThreads } from '../slack/threads.js'
 import type { SlackDirect } from '../slack/web-api.js'
+import { MAX_CONVERSATION_TURNS, MAX_CORRECTIONS, readTurn, type TurnReading } from './conversation.js'
 import {
-  batchesOf,
+  answerOf,
   type Draft,
   draftSchema,
   emptyDraft,
   hasAnything,
   INVITES_PER_TICK,
-  MAX_FOLLOW_UPS,
+  pendingQuestions,
   type Question,
   questionStats,
   REMIND_AFTER_DAYS,
@@ -37,8 +38,16 @@ import {
   questionRequestSchema,
   writeQuestion,
 } from './proposer.js'
-import { AGENT, parseWithoutAgent, readReply, readThemes } from './reader.js'
-import { confirmMessage, PULSE_PREFIX, pulseText, questionsMessage, summaryLines } from './slack.js'
+import { AGENT, parseWithoutAgent, readThemes } from './reader.js'
+import {
+  askAbout,
+  confirmMessage,
+  openingMessage,
+  PULSE_PREFIX,
+  pulseText,
+  questionsMessage,
+  summaryLines,
+} from './slack.js'
 import type { InviteRow, InviteStatus, PulseStore, SurveyRow } from './store.js'
 
 export type PulseErrorCode =
@@ -66,6 +75,7 @@ export type PulseDeps = {
   baseUrl: string
   now?: () => Date
   timeZone?: string
+  personBrief?: (personId: string) => Promise<string | null>
 }
 
 const DRAFT_FIELD = 'pulse_draft'
@@ -678,7 +688,6 @@ export class PulseService {
     const survey = await store.survey(surveyId)
     if (survey?.status !== 'open') return 0
     const pending = (await store.invites(surveyId, ['pending'])).slice(0, INVITES_PER_TICK)
-    const first = batchesOf(survey.questions)[0] ?? []
     let sent = 0
     for (const invite of pending) {
       const person = await core.getPerson(invite.personId)
@@ -695,7 +704,7 @@ export class PulseService {
         if (!(await store.moveInvite(invite.id, ['pending'], { status: 'asked', askedAt: this.now() })))
           continue
         const intro = pulseText.intro(firstName(person), survey.kind, survey.name, survey.closesOn)
-        const posted = await slack.direct.direct(userId, questionsMessage(first, 0, intro))
+        const posted = await slack.direct.direct(userId, openingMessage(intro))
         await slack.threads.link({
           subjectRef: `${PULSE_PREFIX}${invite.id}`,
           channel: posted.channel,
@@ -729,7 +738,10 @@ export class PulseService {
     return this.deps.store.submit(invite, ['answering', 'confirming'], {
       id: answerId,
       identifiedPersonId,
-      content: await this.deps.vault.seal(this.answerRef(invite.surveyId, answerId), JSON.stringify(draft)),
+      content: await this.deps.vault.seal(
+        this.answerRef(invite.surveyId, answerId),
+        JSON.stringify(answerOf(draft)),
+      ),
     })
   }
 
@@ -790,54 +802,104 @@ export class PulseService {
     return { invite, survey }
   }
 
-  private async readAnswer(invite: InviteRow, questions: readonly Question[], draft: Draft, text: string) {
+  private async brief(personId: string): Promise<string | null> {
+    if (!this.deps.personBrief) return null
     try {
-      return await readReply(this.deps.gateway, this.deps.actions, {
+      return await this.deps.personBrief(personId)
+    } catch (error) {
+      console.error('person brief not read', shortError(error))
+      return null
+    }
+  }
+
+  private async readConversation(
+    invite: InviteRow,
+    survey: SurveyRow,
+    draft: Draft,
+    text: string,
+    correcting: boolean,
+  ): Promise<TurnReading> {
+    try {
+      return await readTurn(this.deps.gateway, this.deps.actions, {
         inviteId: invite.id,
-        questions,
+        survey: { name: survey.name, kind: survey.kind, closesOn: survey.closesOn },
+        questions: survey.questions,
         draft,
+        asked: draft.asked ?? pulseText.opener,
         reply: text,
+        person: await this.brief(invite.personId),
+        correcting,
       })
     } catch (error) {
-      if (error instanceof ModelGatewayError && error.code === 'not_configured')
-        return parseWithoutAgent(questions, draft, text)
-      throw error
+      if (!(error instanceof ModelGatewayError && error.code === 'not_configured')) throw error
+      const pending = pendingQuestions(survey.questions, draft)
+      const listed = correcting || (draft.asked !== undefined && draft.asked !== pulseText.opener)
+      if (!listed) return { draft, next: questionsMessage(pending, 0).text, stop: false }
+      const read = parseWithoutAgent(correcting ? survey.questions : pending, draft, text)
+      const left = pendingQuestions(survey.questions, read.draft)
+      return {
+        draft: read.draft,
+        next: correcting || left.length === 0 ? null : questionsMessage(left, 0).text,
+        stop: false,
+      }
     }
+  }
+
+  private async sealDraft(invite: InviteRow, draft: Draft): Promise<string> {
+    return this.deps.vault.seal(this.draftRef(invite), JSON.stringify(draft))
   }
 
   async reply(viewer: Viewer, inviteId: string, text: string): Promise<HandlerResult> {
     const found = await this.conversation(viewer, inviteId)
     if ('done' in found) return found.done
     const { invite, survey } = found
-    const batches = batchesOf(survey.questions)
-    const confirming = invite.status === 'confirming'
-    const questions = confirming ? survey.questions : (batches[invite.batch] ?? [])
-    const draft = await this.openDraft(invite, 'pulse_reply')
-    const reading = await this.readAnswer(invite, questions, draft, text)
-    const sealed = await this.deps.vault.seal(this.draftRef(invite), JSON.stringify(reading.draft))
     const ref = `${PULSE_PREFIX}${invite.id}`
-    if (!confirming && reading.followUp && invite.followUps < MAX_FOLLOW_UPS) {
-      await this.deps.store.moveInvite(invite.id, talking, {
-        status: 'answering',
-        draft: sealed,
+    const draft = await this.openDraft(invite, 'pulse_reply')
+    if (invite.status === 'confirming') {
+      if (invite.followUps >= MAX_CORRECTIONS)
+        return {
+          status: 'confirming',
+          messages: [{ text: pulseText.stillConfirming }, confirmMessage(ref, survey.questions, draft)],
+        }
+      const reading = await this.readConversation(invite, survey, draft, text, true)
+      await this.deps.store.moveInvite(invite.id, ['confirming'], {
+        status: 'confirming',
+        draft: await this.sealDraft(invite, reading.draft),
         followUps: invite.followUps + 1,
       })
-      return { status: 'answering', messages: [{ text: reading.followUp }] }
+      return { status: 'confirming', messages: [confirmMessage(ref, survey.questions, reading.draft)] }
     }
-    const next = confirming ? batches.length : invite.batch + 1
-    const nextBatch = batches[next]
-    if (nextBatch) {
+    const reading = await this.readConversation(invite, survey, draft, text, false)
+    const turn = invite.batch + 1
+    const left = pendingQuestions(survey.questions, reading.draft)
+    const ended = reading.stop || left.length === 0 || turn >= MAX_CONVERSATION_TURNS
+    if (ended && !hasAnything(reading.draft)) {
       await this.deps.store.moveInvite(invite.id, talking, {
         status: 'answering',
-        draft: sealed,
-        batch: next,
+        draft: await this.sealDraft(invite, { ...reading.draft, asked: pulseText.opener }),
+        batch: turn,
+      })
+      return { status: 'answering', messages: [{ text: pulseText.paused(survey.closesOn) }] }
+    }
+    if (!ended) {
+      const next = reading.next ?? askAbout(left[0] as Question)
+      await this.deps.store.moveInvite(invite.id, talking, {
+        status: 'answering',
+        draft: await this.sealDraft(invite, { ...reading.draft, asked: next }),
+        batch: turn,
         followUps: 0,
       })
-      const first = batches.slice(0, next).reduce((sum, batch) => sum + batch.length, 0)
-      return { status: 'answering', messages: [questionsMessage(nextBatch, first)] }
+      return { status: 'answering', messages: [{ text: next }] }
     }
-    await this.deps.store.moveInvite(invite.id, talking, { status: 'confirming', draft: sealed, batch: next })
-    return { status: 'confirming', messages: [confirmMessage(ref, survey.questions, reading.draft)] }
+    const settled: Draft = { ...reading.draft }
+    delete settled.asked
+    await this.deps.store.moveInvite(invite.id, talking, {
+      status: 'confirming',
+      draft: await this.sealDraft(invite, settled),
+      batch: turn,
+      followUps: 0,
+    })
+    return { status: 'confirming', messages: [confirmMessage(ref, survey.questions, settled)] }
   }
 
   async choose(viewer: Viewer, inviteId: string, choice: string): Promise<HandlerResult> {

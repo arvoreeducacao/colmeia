@@ -361,8 +361,7 @@ export const climateMessages = {
       title: 'Revisão',
       who: 'A IA pergunta a {people}, no Slack, de {span}.',
       questions:
-        '{count} em {themes} {themesWord}, em {messages} {messagesWord}. Cerca de {minutes} {minutesWord} para responder.',
-      messageWord: { zero: 'mensagens', one: 'mensagem', other: 'mensagens' },
+        '{count} em {themes} {themesWord}, numa conversa. Cerca de {minutes} {minutesWord} para responder.',
       groups: 'O resultado mostra só grupos com {min} respostas ou mais.',
       smallGroups: '{names} {verb} só no total.',
       smallVerb: { zero: 'entram', one: 'entra', other: 'entram' },
@@ -376,7 +375,9 @@ export const climateMessages = {
       },
       name: 'Nome que as pessoas veem',
       nameChange: 'Mudar o nome',
-      preview: 'Como a primeira mensagem chega',
+      preview: 'Como a conversa começa',
+      previewFlow:
+        'A IA segue a conversa até cobrir as {count}, mostra o que entendeu e a pessoa confirma antes de enviar.',
       previewName: 'Marina',
       previewApp: 'Colmeia',
     },

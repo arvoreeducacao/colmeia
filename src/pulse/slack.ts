@@ -15,9 +15,13 @@ export const scaleHint: Record<Question['kind'], string> = {
 
 export const pulseText = {
   intro: (name: string, kind: SurveyKind, survey: string, closesOn: string) =>
-    `Oi, ${name}! Começou ${kind === 'survey' ? 'a pesquisa de clima' : 'uma pesquisa rápida'} *${survey}*, aberta até ${shortDate(closesOn)}. Responda aqui mesmo, do seu jeito. A resposta é anônima: o time de Gente e as lideranças veem só números e temas de grupos com 5 pessoas ou mais, nunca a resposta de alguém.`,
+    `Oi, ${name}! Começou ${kind === 'survey' ? 'a pesquisa de clima' : 'uma pesquisa rápida'} *${survey}*, aberta até ${shortDate(closesOn)}. É uma conversa: responda aqui mesmo, do seu jeito, sem nota nem formulário. A resposta é anônima: o time de Gente e as lideranças veem só números e temas de grupos com 5 pessoas ou mais, nunca a resposta de alguém.`,
+  opener: 'Para começar: como você está no trabalho nestas últimas semanas?',
+  paused: (closesOn: string) =>
+    `Tudo bem. A conversa fica aberta até ${shortDate(closesOn)}: quando quiser, é só escrever aqui.`,
+  stillConfirming: 'Já anotei as correções. Se estiver tudo certo, escolha como enviar.',
   answerHint: 'Pode responder tudo numa mensagem só, por exemplo "1: 4, 2: 5" e um comentário se quiser.',
-  confirm: 'Pronto! Confira o que eu entendi:',
+  confirm: 'Pronto! Entendi assim:',
   fixHint: 'Se algo estiver errado, escreva aqui a correção. Se estiver certo, escolha como enviar:',
   skipped: 'sem resposta',
   sendAnonymous: 'Enviar anônima',
@@ -47,15 +51,27 @@ export function questionsMessage(
   return { text }
 }
 
+export function openingMessage(intro: string): SlackMessage {
+  return { text: `${intro}\n\n${pulseText.opener}` }
+}
+
+const topOf = (kind: Question['kind']) => (kind === 'nps' ? 10 : 5)
+
+export function askAbout(question: Question): string {
+  if (question.kind === 'open') return question.text
+  if (question.kind === 'nps') return `${question.text} Responda de 0 a 10.`
+  return `E sobre isto: "${question.text.replace(/[.?!]+$/, '')}". Quanto você concorda, de 1 (discordo totalmente) a 5 (concordo totalmente)?`
+}
+
 export function summaryLines(questions: readonly Question[], draft: Draft): string[] {
-  return questions.map((question, index) => {
+  return questions.map((question) => {
     const value = draft.values[question.key]
     const text = draft.texts[question.key]
     const parts = [
-      question.kind === 'open' ? null : value === undefined ? null : String(value),
-      text ? `"${text}"` : null,
+      question.kind === 'open' || value === undefined ? null : `${value} de ${topOf(question.kind)}`,
+      text ?? null,
     ].filter(Boolean)
-    return `*${index + 1}.* ${question.text} → ${parts.length ? parts.join(' ') : `_${pulseText.skipped}_`}`
+    return `• *${question.text.replace(/[.?!:]+$/, '')}:* ${parts.length ? parts.join(' · ') : `_${pulseText.skipped}_`}`
   })
 }
 

@@ -753,17 +753,6 @@
   background: var(--ai-wash-2);
 }
 
-.cw-slack-qs {
-  margin: 0;
-  padding-left: 18px;
-  display: grid;
-  gap: 4px;
-}
-
-.cw-slack-q {
-  display: block;
-}
-
 .cw-slack-hint {
   display: block;
   font-size: 12px;
