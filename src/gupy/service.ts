@@ -49,6 +49,7 @@ export class GupyService {
   async start(startedBy: string | null): Promise<ImportRun> {
     const client = this.client
     if (!client) throw new GupyServiceError('off')
+    const resumeAfterJobId = await this.deps.store.resumePoint()
     const run = await this.deps.store.begin(startedBy, STALE_RUN_MS)
     if (!run) throw new GupyServiceError('busy')
     const log = this.deps.log ?? ((message: string) => console.log(message))
@@ -57,6 +58,7 @@ export class GupyService {
       store: this.deps.store,
       log,
       onProgress: (counts) => this.deps.store.progress(run.id, counts),
+      resumeAfterJobId,
     })
       .then(async (outcome) => {
         await this.deps.store.finish(run.id, outcome.status)

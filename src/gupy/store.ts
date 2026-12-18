@@ -24,12 +24,16 @@ export type GupySummary = {
 
 export type GupyStore = {
   begin(startedBy: string | null, staleAfterMs: number): Promise<ImportRun | null>
-  progress(runId: string, counts: { jobs: number; applications: number; failedJobs: number }): Promise<void>
+  progress(
+    runId: string,
+    counts: { jobs: number; applications: number; failedJobs: number; lastJobId?: number },
+  ): Promise<void>
   finish(runId: string, status: Exclude<ImportStatus, 'running'>, error?: string): Promise<void>
   upsertJobs(jobs: JobRecord[]): Promise<void>
   upsertApplications(applications: ApplicationRecord[]): Promise<void>
   summary(): Promise<GupySummary>
   lastFinishedStartAt(): Promise<Date | null>
+  resumePoint(): Promise<number | null>
 }
 
 type RunRow = {
@@ -73,8 +77,9 @@ export function createPostgresGupyStore(pool: Pool): GupyStore {
     },
     async progress(runId, counts) {
       await pool.query(
-        'UPDATE gupy_imports SET jobs = $2, applications = $3, failed_jobs = $4, heartbeat_at = now() WHERE id = $1',
-        [runId, counts.jobs, counts.applications, counts.failedJobs],
+        `UPDATE gupy_imports SET jobs = $2, applications = $3, failed_jobs = $4,
+           last_job_id = COALESCE($5, last_job_id), heartbeat_at = now() WHERE id = $1`,
+        [runId, counts.jobs, counts.applications, counts.failedJobs, counts.lastJobId ?? null],
       )
     },
     async finish(runId, status, error) {
@@ -172,6 +177,15 @@ export function createPostgresGupyStore(pool: Pool): GupyStore {
         candidates: Number(applications.rows[0]?.candidates ?? 0),
         lastImport: last.rows[0] ? toRun(last.rows[0]) : null,
       }
+    },
+    async resumePoint() {
+      const { rows } = await pool.query<{ status: string; last_job_id: string | null }>(
+        'SELECT status, last_job_id FROM gupy_imports ORDER BY started_at DESC LIMIT 1',
+      )
+      const last = rows[0]
+      if (!last || last.status === 'completed' || last.status === 'partial' || last.last_job_id === null)
+        return null
+      return Number(last.last_job_id)
     },
     async lastFinishedStartAt() {
       const { rows } = await pool.query<{ started_at: Date | null }>(
