@@ -8,7 +8,7 @@ import { RecruitingStore } from './store.js'
 import { candidate, createHarness, type Harness, NOW } from './test-harness.js'
 
 const HOUR = 60 * 60 * 1000
-const FEEDBACK = 'Obrigado pela conversa. Seguimos com outras pessoas nesta vaga.'
+const FEEDBACK = 'Agradecemos a conversa. Seguimos com outras pessoas nesta vaga.'
 
 describe.skipIf(!testDatabaseUrl)('how the devolutiva goes out', () => {
   let h: Harness

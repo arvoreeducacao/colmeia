@@ -35,6 +35,7 @@ describe('language of what people read', () => {
   it('keeps neutral wording inside standard Portuguese, never with invented endings', () => {
     expect(portugueseOutput).toContain('standard Brazilian Portuguese')
     expect(portugueseOutput).toContain('never use invented endings such as -e, -x or @')
+    expect(portugueseOutput).toContain('never with "Obrigado" or "Obrigada"')
     expect(messageSystem()).toContain(portugueseOutput)
   })
 })

@@ -2,7 +2,7 @@ import type { Stage } from '../flows/types.js'
 import type { Opening, OpeningDraft, PastDescription } from './types.js'
 
 export const portugueseOutput =
-  'Write every field that a person will read (questions, options, descriptions, reasons, summaries, messages) in standard Brazilian Portuguese, in plain and respectful language. Keep it gender-neutral only with standard words and turns of phrase ("a pessoa", "quem", "seus dependentes"); never use invented endings such as -e, -x or @ ("todes", "incluídes", "candidatx"). Keep enum values and keys exactly as the schema defines them.'
+  'Write every field that a person will read (questions, options, descriptions, reasons, summaries, messages) in standard Brazilian Portuguese, in plain and respectful language. Keep it gender-neutral only with standard words and turns of phrase ("a pessoa", "quem", "seus dependentes"); never use invented endings such as -e, -x or @ ("todes", "incluídes", "candidatx"). Thank people with "Agradecemos" ("Agradecemos o interesse"), never with "Obrigado" or "Obrigada". Keep enum values and keys exactly as the schema defines them.'
 
 export const fairnessRules = [
   'Judge only what the job needs. Never use, infer or mention gender, race, ethnicity, age, disability, religion, sexual orientation, pregnancy, marital status, family plans, health, appearance, accent or the school prestige of a candidate.',

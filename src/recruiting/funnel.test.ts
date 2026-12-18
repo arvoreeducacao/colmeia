@@ -168,7 +168,7 @@ describe.skipIf(!testDatabaseUrl)('the funnel through the API', () => {
     expect(sent.body).toEqual({ sent: pendingIds.length })
     expect(h.messenger.sent.slice(before).every((m) => m.channel === 'email')).toBe(true)
     expect(h.messenger.sent.slice(before).map((m) => m.body)).toContain(
-      'Obrigado pela conversa. Seguimos com outras pessoas nesta vaga.',
+      'Agradecemos a conversa. Seguimos com outras pessoas nesta vaga.',
     )
     expect(
       (await h.call(people.peopleTeam, 'GET', `/openings/${opening.id}/applications?feedback=pending`)).body

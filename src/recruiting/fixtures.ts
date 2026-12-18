@@ -63,7 +63,7 @@ export function screeningAnswer(call: ModelCall<unknown>): ScreeningResult {
     },
     summary: 'Escreve bem e já atendeu clientes por WhatsApp.',
     suggestedQuestions: ['Como você lida com um "não"? Mostra resiliência.'],
-    candidateFeedback: 'Obrigado por se candidatar. Desta vez seguimos com outras pessoas.',
+    candidateFeedback: 'Agradecemos a candidatura. Desta vez seguimos com outras pessoas.',
   }
 }
 
@@ -77,7 +77,7 @@ export function conversationAnswer(call: ModelCall<unknown>) {
   }
   if (call.prompt.includes('candidate: Só posso remoto')) {
     return {
-      reply: 'Entendi, obrigado pela sinceridade.',
+      reply: 'Entendi, agradecemos a sinceridade.',
       decision: 'reject',
       reason: 'Só pode trabalhar remoto.',
     }
@@ -132,6 +132,6 @@ export const recruitingAnswers: Record<string, FakeAnswer> = {
     weakAnswer: 'Olá! Segue nossa apresentação, uma resposta genérica sobre a empresa.',
   },
   'recruiting.rejection_feedback': {
-    feedback: 'Obrigado pela conversa. Seguimos com outras pessoas nesta vaga.',
+    feedback: 'Agradecemos a conversa. Seguimos com outras pessoas nesta vaga.',
   },
 }
