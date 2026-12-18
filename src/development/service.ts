@@ -167,6 +167,23 @@ export class DevelopmentService {
       .map((plan) => this.summary(plan, ctx, today))
   }
 
+  async requestable(viewer: Viewer) {
+    const [ctx, plans] = await Promise.all([this.context(), this.deps.store.plans()])
+    const open = new Set(plans.filter((plan) => plan.status !== 'closed').map((plan) => plan.personId))
+    const peopleTeam = this.isPeopleTeam(viewer)
+    return [...ctx.byId.values()]
+      .filter(
+        (person) =>
+          person.id !== viewer.personId &&
+          workingStatuses.has(person.status) &&
+          !open.has(person.id) &&
+          (peopleTeam || isLeaderOf(viewer.personId, person.id, ctx.lines)),
+      )
+      .map((person) => this.personView(person, ctx))
+      .filter((person) => person !== null)
+      .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'))
+  }
+
   async request(viewer: Viewer, raw: unknown) {
     const { personId } = requestInputSchema.parse(raw)
     const [person, lines] = await Promise.all([

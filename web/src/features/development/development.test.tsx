@@ -2,8 +2,9 @@ import type { ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { MemoryRouter } from 'react-router'
 import { describe, expect, it } from 'vitest'
-import { contentOf } from './api.js'
-import { exampleMine, examplePlan, examplePlans } from './example.js'
+import { contentOf, DevelopmentRequestError } from './api.js'
+import { exampleCandidates, exampleMine, examplePlan, examplePlans } from './example.js'
+import { candidateLabel, createError, NewPlanForm } from './new-plan.js'
 import { PlanView } from './plan-view.js'
 import { firstState, inState, PlansTable, sortPlans } from './plans-page.js'
 
@@ -63,5 +64,42 @@ describe('development plan view', () => {
   it('sends back only the fields the API takes', () => {
     const content = contentOf(examplePlan('plan-bruna'))
     expect(Object.keys(content.goals[0]?.actions[0] ?? {})).not.toContain('trackTitle')
+  })
+})
+
+describe('new development plan', () => {
+  it('lists the people with their team and says when nobody is left', () => {
+    const html = render(
+      <NewPlanForm candidates={exampleCandidates()} onCreated={() => {}} onCancel={() => {}} />,
+    )
+    expect(html).toContain('Escolha a pessoa')
+    expect(html).toContain('Criar PDI')
+    expect(candidateLabel(exampleCandidates()[0] as never)).toBe('Lara Mendes · Vendas')
+    const none = render(<NewPlanForm candidates={[]} onCreated={() => {}} onCancel={() => {}} />)
+    expect(none).toContain('já têm um PDI aberto')
+  })
+
+  it('shows the agent drafting the new plan, flashes its row and opens it in the tab that has it', () => {
+    const plans = examplePlans()
+    const drafting = plans.find((plan) => plan.status === 'drafting')
+    if (!drafting) throw new Error('no drafting example')
+    const html = render(<PlansTable plans={plans} fresh={drafting.id} />)
+    expect(html).toContain('A IA está rascunhando')
+    expect(html).toContain('e-ai-mark is-working')
+    expect(html).toContain('e-enter e-fresh')
+  })
+
+  it('puts the action in the empty list', () => {
+    const html = render(<PlansTable plans={[]} onCreate={() => {}} />)
+    expect(html).toContain('Nenhum PDI ainda')
+    expect(html).toContain('Novo PDI')
+    expect(html).not.toContain('Para começar antes')
+  })
+
+  it('tells apart a person who already has a plan', () => {
+    expect(createError(new DevelopmentRequestError(409, 'invalid_state'))).toBe(
+      'Essa pessoa já tem um PDI aberto.',
+    )
+    expect(createError(new Error('x'))).toBe('Não deu para criar o PDI. Tente de novo.')
   })
 })

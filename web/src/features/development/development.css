@@ -351,3 +351,31 @@
     transition: none;
   }
 }
+
+.e-dialog-center.dv-new-dialog {
+  --dialog-width: 440px;
+}
+
+.dv-new {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.dv-new-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.dv-list-drafting {
+  color: var(--ai);
+}
+
+.dv-new .e-field-error {
+  color: var(--ink);
+}
+
+.dv-new .e-field-error svg {
+  color: var(--st-risk);
+}

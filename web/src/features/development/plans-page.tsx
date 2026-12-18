@@ -1,13 +1,14 @@
-import { Plant, X } from '@phosphor-icons/react'
-import { useMemo, useState } from 'react'
+import { Plant, Plus, X } from '@phosphor-icons/react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router'
-import { useResource } from '../../api/use-resource.js'
 import { formatCalendarDate, interpolate, plural } from '../../i18n/format.js'
 import { useSession } from '../../session/session-context.js'
 import { PageHeader } from '../../shell/page-header.js'
 import { byNumber, byText, DataTable, dataColumns } from '../../ui/data-table.js'
 import { EmptyState } from '../../ui/empty-state.js'
 import { FilterTabs } from '../../ui/filter-tabs.js'
+import { AiMark } from '../../ui/ai.js'
+import { Button } from '../../ui/button.js'
 import { HelpTip } from '../../ui/help-tip.js'
 import { matches } from '../../ui/listbox.js'
 import { ResourceView } from '../../ui/resource-view.js'
@@ -15,6 +16,8 @@ import { SearchField } from '../../ui/search-field.js'
 import { type Status, StatusDot } from '../../ui/status-dot.js'
 import { loadPlans, type PlanSummary } from './api.js'
 import { developmentMessages } from './messages.js'
+import { useReloadable } from '../time/use-reloadable.js'
+import { NewPlanDialog } from './new-plan.js'
 
 const text = developmentMessages.list
 
@@ -42,6 +45,9 @@ export function sortPlans(plans: readonly PlanSummary[]): PlanSummary[] {
 export function firstState(plans: readonly PlanSummary[]): PlanState {
   return states.find((state) => state !== 'all' && plans.some((plan) => inState(plan, state))) ?? 'all'
 }
+
+export const showing = (plan: PlanSummary, current: PlanState): PlanState =>
+  inState(plan, current) ? current : inState(plan, 'to_approve') ? 'to_approve' : 'all'
 
 export const dotOf = (plan: PlanSummary): Status =>
   plan.stalled
@@ -82,14 +88,20 @@ const planColumns = column.columns([
     header: text.columns.status,
     sortFn: byNumber,
     meta: { label: text.columns.status },
-    cell: ({ row }) => (
-      <span className="dv-list-status">
-        <StatusDot status={dotOf(row.original)} />
-        {row.original.stalled
-          ? developmentMessages.stalled[row.original.stalled]
-          : developmentMessages.status[row.original.status]}
-      </span>
-    ),
+    cell: ({ row }) =>
+      row.original.status === 'drafting' && !row.original.stalled ? (
+        <span className="dv-list-status dv-list-drafting">
+          <AiMark state="working" />
+          {text.drafting}
+        </span>
+      ) : (
+        <span className="dv-list-status">
+          <StatusDot status={dotOf(row.original)} />
+          {row.original.stalled
+            ? developmentMessages.stalled[row.original.stalled]
+            : developmentMessages.status[row.original.status]}
+        </span>
+      ),
   }),
   column.accessor((plan) => (plan.actionsTotal ? plan.actionsDone / plan.actionsTotal : 0), {
     id: 'progress',
@@ -111,14 +123,43 @@ const planColumns = column.columns([
   }),
 ])
 
-export function PlansTable({ plans }: { plans: readonly PlanSummary[] }) {
-  const [state, setState] = useState<PlanState>(() => firstState(plans))
+export function PlansTable({
+  plans,
+  fresh = null,
+  onCreate,
+}: {
+  plans: readonly PlanSummary[]
+  fresh?: string | null
+  onCreate?: () => void
+}) {
+  const created = fresh ? plans.find((plan) => plan.id === fresh) : undefined
+  const [state, setState] = useState<PlanState>(() =>
+    created ? showing(created, firstState(plans)) : firstState(plans),
+  )
+  useEffect(() => {
+    if (created) setState((current) => showing(created, current))
+  }, [created])
   const [query, setQuery] = useState('')
   const shown = useMemo(
     () => sortPlans(plans).filter((plan) => inState(plan, state) && matches(plan.person?.name ?? '', query)),
     [plans, state, query],
   )
-  if (plans.length === 0) return <EmptyState icon={Plant} title={text.empty.title} text={text.empty.text} />
+  if (plans.length === 0)
+    return (
+      <EmptyState
+        icon={Plant}
+        title={text.empty.title}
+        text={text.empty.text}
+        action={
+          onCreate ? (
+            <Button onClick={onCreate}>
+              <Plus aria-hidden="true" />
+              {text.create.open}
+            </Button>
+          ) : undefined
+        }
+      />
+    )
   const f = text.filters
   const filtering = query.trim() !== '' || state !== firstState(plans)
   return (
@@ -156,7 +197,13 @@ export function PlansTable({ plans }: { plans: readonly PlanSummary[] }) {
       {shown.length === 0 ? (
         <p className="e-muted dv-list-none">{f.none}</p>
       ) : (
-        <DataTable columns={planColumns} rows={shown} rowId={(plan) => plan.id} pageSize={50} />
+        <DataTable
+          columns={planColumns}
+          rows={shown}
+          rowId={(plan) => plan.id}
+          rowClassName={(plan) => (plan.id === fresh ? 'e-enter e-fresh' : undefined)}
+          pageSize={50}
+        />
       )}
     </section>
   )
@@ -164,7 +211,13 @@ export function PlansTable({ plans }: { plans: readonly PlanSummary[] }) {
 
 export function PlansPage() {
   const session = useSession()
-  const resource = useResource(loadPlans)
+  const [drafting, setDrafting] = useState(false)
+  const { resource, reload } = useReloadable(() => loadPlans, drafting ? 10_000 : undefined)
+  const [open, setOpen] = useState(false)
+  const [fresh, setFresh] = useState<string | null>(null)
+  useEffect(() => {
+    if (resource.status === 'ready') setDrafting(resource.data.some((plan) => plan.status === 'drafting'))
+  }, [resource])
   const peopleTeam = session.roles.includes('people_team')
   const title = peopleTeam ? text.title : text.leaderTitle
   return (
@@ -172,6 +225,12 @@ export function PlansPage() {
       <PageHeader
         title={title}
         meta={<HelpTip label={title} text={peopleTeam ? text.help : text.leaderHelp} side="below" />}
+        actions={
+          <Button variant="primary" size="sm" onClick={() => setOpen(true)}>
+            <Plus aria-hidden="true" />
+            {text.create.open}
+          </Button>
+        }
       />
       <div className="e-body">
         <ResourceView
@@ -180,9 +239,18 @@ export function PlansPage() {
           shape="list"
           error={developmentMessages.failure}
         >
-          {(plans) => <PlansTable plans={plans} />}
+          {(plans) => <PlansTable plans={plans} fresh={fresh} onCreate={() => setOpen(true)} />}
         </ResourceView>
       </div>
+      <NewPlanDialog
+        open={open}
+        onClose={() => setOpen(false)}
+        onCreated={(planId) => {
+          setFresh(planId)
+          setDrafting(true)
+          reload()
+        }}
+      />
     </>
   )
 }
