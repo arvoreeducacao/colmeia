@@ -51,6 +51,14 @@ export function subtitleOf(opening: RequestedOpening): string {
     .join(' · ')
 }
 
+export function leaderFromRequest(opening: RequestedOpening): boolean {
+  return (
+    opening.hiringManager !== null &&
+    opening.requestedBy !== null &&
+    opening.hiringManager.id !== opening.requestedBy.id
+  )
+}
+
 export function workplaceOf(workplace: OpeningDraft['workplace']): string {
   const days =
     workplace.mode === 'hybrid' && workplace.onsiteDays !== null
@@ -308,7 +316,12 @@ export function DraftCard({
         </h2>
         <p className="orq-draft-sub">
           {opening ? (
-            <span className="e-enter">{subtitleOf(opening)}</span>
+            <span className="e-enter">
+              {subtitleOf(opening)}
+              {leaderFromRequest(opening) ? (
+                <span className="orq-draft-origin"> · {text.draft.fromRequest}</span>
+              ) : null}
+            </span>
           ) : (
             <i className="sk-bone orq-bone-sub" />
           )}
@@ -368,6 +381,12 @@ export function DraftCard({
           <p>
             <StreamText text={draft.summary} onDone={onAboutDone} />
           </p>
+          <AiTag>
+            <span className="orq-about-by">
+              <AiMark />
+              {text.draft.aboutBy}
+            </span>
+          </AiTag>
         </section>
       ) : null}
       <footer className="orq-draft-foot">

@@ -11,6 +11,7 @@ import {
   draftSteps,
   extraQuestions,
   failureOf,
+  leaderFromRequest,
   OpeningRequestPage,
   openQuestions,
   QuestionCard,
@@ -28,6 +29,7 @@ const asking: RequestedOpening = {
   teamName: 'Vendas Nordeste',
   headcount: 1,
   hiringManager: { id: 'p1', name: 'Renata Prado' },
+  requestedBy: { id: 'p1', name: 'Renata Prado' },
   questions: exampleRequestedOpening.questions,
   answers: [],
   draft: null,
@@ -164,6 +166,27 @@ describe('draft card', () => {
     expect(all).toContain('Sobre a vaga')
     expect(all).toContain('e-ai-draft is-owned')
     expect(all).toContain('Enviada para aprovação · agora')
+  })
+
+  it('keeps the AI mark on the text about the opening after it is sent', () => {
+    for (const sent of [false, true]) {
+      const html = card({ opening: drafted, sent })
+      expect(html).toMatch(
+        /<section class="orq-about e-enter"><h3 class="orq-key">Sobre a vaga<\/h3><p>.*<\/p><span class="e-chip e-ai-tag"><span class="orq-about-by">.*Escrita pela IA<\/span><\/span><\/section>/,
+      )
+    }
+  })
+
+  it('says the leader came from the request only when someone else asked for the opening', () => {
+    const named: RequestedOpening = { ...drafted, requestedBy: { id: 'p9', name: 'Laura Teixeira' } }
+    expect(leaderFromRequest(named)).toBe(true)
+    expect(leaderFromRequest(drafted)).toBe(false)
+    expect(leaderFromRequest({ ...named, requestedBy: null })).toBe(false)
+    expect(leaderFromRequest({ ...named, hiringManager: null })).toBe(false)
+    expect(card({ opening: named })).toContain(
+      'liderança de Renata Prado<span class="orq-draft-origin"> · do pedido</span>',
+    )
+    expect(card({ opening: drafted })).not.toContain('orq-draft-origin')
   })
 })
 

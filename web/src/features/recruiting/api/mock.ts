@@ -549,6 +549,7 @@ export function createMockRecruitingClient(
       teamName: team,
       headcount: 1,
       hiringManager: { id: holder.id, name: holder.name },
+      requestedBy: { id: holder.id, name: holder.name },
       questions: clone(questions),
       answers: [],
       draft: null,

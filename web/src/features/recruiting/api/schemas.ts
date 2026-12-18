@@ -105,6 +105,7 @@ export const requestedOpeningSchema = z.object({
     teamName: z.string().nullable().default(null),
     headcount: z.number().int().positive().default(1),
     hiringManager: z.object({ id: z.string(), name: z.string() }).nullable().default(null),
+    requestedBy: z.object({ id: z.string(), name: z.string() }).nullable().default(null),
     questions: z.array(intakeQuestionSchema),
     answers: z.array(z.object({ questionId: z.string().min(1), answer: z.string().min(1) })).default([]),
     draft: openingDraftSchema.nullable().default(null),

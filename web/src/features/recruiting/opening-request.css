@@ -237,6 +237,10 @@
   color: var(--muted);
 }
 
+.orq-draft-origin {
+  color: var(--faint);
+}
+
 .orq-rows {
   margin: 0;
   padding: 6px 20px 4px;
@@ -315,6 +319,17 @@
 .orq-about {
   padding: 12px 20px 16px;
   border-top: 1px solid var(--line-2);
+  background: var(--ai-wash);
+}
+
+.orq-about-by {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.orq-about .e-ai-tag {
+  margin-top: 10px;
 }
 
 .orq-about .orq-key {
