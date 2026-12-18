@@ -11,6 +11,7 @@ import { byNumber, byText, DataTable, dataColumns } from '../../ui/data-table.js
 import { EmptyState } from '../../ui/empty-state.js'
 import { FilterTabs } from '../../ui/filter-tabs.js'
 import { matches } from '../../ui/listbox.js'
+import { ModelHead } from '../../ui/model-head.js'
 import { ResourceView } from '../../ui/resource-view.js'
 import { SearchField } from '../../ui/search-field.js'
 import { StatusDot } from '../../ui/status-dot.js'
@@ -18,11 +19,11 @@ import { canRunAdmissions } from './access.js'
 import { type AdmissionRequest, loadAdmissions } from './api.js'
 import { messages } from './messages.js'
 import { NewAdmissionDialog } from './new-admission.js'
-import { nameInTitle } from './view.js'
+import { localDate, nameInTitle } from './view.js'
 
 const text = messages.list
 
-export type ListCopy = Omit<typeof messages.list, 'create'>
+export type ListCopy = Omit<typeof messages.list, 'create' | 'eyebrow' | 'summary' | 'next' | 'none'>
 
 const isOpen = (request: AdmissionRequest) => request.closedAt === null
 
@@ -218,6 +219,20 @@ export function AdmissionsTable({
   )
 }
 
+function Summary({ requests }: { requests: readonly AdmissionRequest[] }) {
+  const open = requests.filter(isOpen)
+  const today = localDate(new Date())
+  const next = sortAdmissions(open).find(
+    (request) => request.anchorDate && request.anchorDate >= today,
+  )?.anchorDate
+  return (
+    <>
+      <b>{plural(open.length, text.summary)}</b>
+      {next ? interpolate(text.next, { date: formatCalendarDate(next) }) : text.none}
+    </>
+  )
+}
+
 export function AdmissionsPage() {
   const session = useSession()
   const navigate = useNavigate()
@@ -225,26 +240,29 @@ export function AdmissionsPage() {
   const runs = canRunAdmissions(session)
   const payroll = session.roles.includes('payroll') && !runs
   const resource = useResource(loadAdmissions)
-  const meta =
-    resource.status === 'ready' ? plural(resource.data.requests.filter(isOpen).length, text.open) : undefined
+  const meta = resource.status === 'ready' ? <Summary requests={resource.data.requests} /> : undefined
   return (
     <>
-      <PageHeader
-        title={text.title}
-        meta={meta}
-        actions={
-          runs ? (
-            <Button variant="primary" size="sm" onClick={() => setCreating(true)}>
-              <Plus aria-hidden="true" />
-              {text.create.open}
-            </Button>
-          ) : undefined
-        }
-      />
+      <PageHeader title={text.title} />
       <div className="e-body">
-        <ResourceView resource={resource} loading={text.loading} shape="table" error={text.failure}>
-          {(data) => <AdmissionsTable requests={data.requests} payroll={payroll} />}
-        </ResourceView>
+        <div className="e-model">
+          <ModelHead
+            eyebrow={text.eyebrow}
+            title={text.title}
+            summary={meta}
+            actions={
+              runs ? (
+                <Button variant="primary" onClick={() => setCreating(true)}>
+                  <Plus aria-hidden="true" />
+                  {text.create.open}
+                </Button>
+              ) : undefined
+            }
+          />
+          <ResourceView resource={resource} loading={text.loading} shape="table" error={text.failure}>
+            {(data) => <AdmissionsTable requests={data.requests} payroll={payroll} />}
+          </ResourceView>
+        </div>
       </div>
       {runs ? (
         <NewAdmissionDialog

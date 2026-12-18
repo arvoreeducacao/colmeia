@@ -34,7 +34,7 @@ import { HandoffText, handoffText } from './handoff-text.js'
 import { completeValues, JourneyScreen } from './journey-page.js'
 import { journeyDraft, markedParts, sentLine, templateLink, unfinished } from './journey-step.js'
 import { changedFields } from './record-form.js'
-import { commandsOf, StepActions } from './step-actions.js'
+import { commandsOf, leadsDecision, StepActions } from './step-actions.js'
 import {
   arrivalTitle,
   groupByDay,
@@ -211,8 +211,13 @@ describe('admission screen', () => {
     expect(html).toContain('Criar: e-mail e Slack.')
     expect(html).toContain('Copiar texto')
     expect(html).toContain('class="e-btn e-btn-default e-btn-sm')
-    const done = renderToStaticMarkup(<StepActions requestId="request-1" step={base} onChanged={() => {}} />)
+    expect(leadsDecision(base)).toBe(true)
+    const done = renderToStaticMarkup(
+      <StepActions requestId="request-1" step={base} onChanged={() => {}} lead />,
+    )
     expect(done).toMatch(/class="e-btn e-btn-primary e-btn-sm[^"]*"[^>]*>Marcar como feito</)
+    const later = renderToStaticMarkup(<StepActions requestId="request-1" step={base} onChanged={() => {}} />)
+    expect(later).toMatch(/class="e-btn e-btn-default e-btn-sm[^"]*"[^>]*>Marcar como feito</)
   })
 
   it('tells when the person arrives and how many steps are ready', () => {

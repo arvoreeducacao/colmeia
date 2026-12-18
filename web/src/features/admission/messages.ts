@@ -1,6 +1,14 @@
 export const messages = {
   list: {
     title: 'Admissões',
+    eyebrow: 'Entrar e sair',
+    summary: {
+      zero: 'Nenhuma admissão aberta',
+      one: '1 admissão aberta',
+      other: '{count} admissões abertas',
+    },
+    next: ', a próxima chega em {date}.',
+    none: '.',
     loading: 'Carregando as admissões',
     failure: {
       title: 'Não conseguimos carregar as admissões.',
@@ -78,6 +86,7 @@ export const messages = {
       retry: 'Tentar de novo',
     },
     crumb: 'Admissões',
+    eyebrow: 'Entrar e sair · Admissão',
     agent: 'IA cuida',
     template: 'modelo {name}',
     arrives: {

@@ -271,3 +271,60 @@ kbd,
 .app-error {
   padding: 24px 16px;
 }
+
+.e-model {
+  max-width: 960px;
+  display: grid;
+  gap: var(--cera-space-10);
+}
+
+.e-model-head {
+  display: grid;
+  gap: var(--cera-space-2);
+}
+
+.e-model-eyebrow {
+  margin: 0;
+  font-size: var(--cera-text-13);
+  color: var(--muted);
+}
+
+.e-model-title {
+  margin: 0;
+  font-size: var(--cera-text-32);
+  font-weight: 650;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+}
+
+.e-model-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--cera-space-3);
+}
+
+.e-model-summary {
+  margin: 0;
+  font-size: var(--cera-text-16);
+  color: var(--muted);
+}
+
+.e-model-summary b {
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.e-model-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--cera-space-2);
+}
+
+@media (max-width: 640px) {
+  .e-model {
+    gap: var(--cera-space-8);
+  }
+}
