@@ -75,7 +75,11 @@ function memoryChannels(initial: AllowedChannel[] = []): SlackChannelStore & { i
       return [...items]
     },
     async add(channel) {
-      items.push({ id: channel.id, name: channel.name, addedAt: '2027-03-01T00:00:00.000Z' })
+      items.push({ id: channel.id, name: channel.name, addedAt: '2027-03-01T00:00:00.000Z', joinedAt: null })
+    },
+    async markJoined(id) {
+      const item = items.find((channel) => channel.id === id)
+      if (item && item.joinedAt === null) item.joinedAt = '2027-03-01T00:00:00.000Z'
     },
     async remove(id) {
       const index = items.findIndex((item) => item.id === id)
@@ -120,7 +124,14 @@ describe('slack climate collection', () => {
     const lines = await collectMessages(
       {
         client,
-        sources: [channelSource(client, memoryChannels([{ id: 'CSALES0001', name: 'vendas', addedAt: '' }]))],
+        sources: [
+          channelSource(
+            client,
+            memoryChannels([
+              { id: 'CSALES0001', name: 'vendas', addedAt: '', joinedAt: '2027-02-01T00:00:00.000Z' },
+            ]),
+          ),
+        ],
       },
       { people, from: '2027-02-23', to: '2027-03-01' },
     )
@@ -129,6 +140,24 @@ describe('slack climate collection', () => {
       'CSALES0001',
     ])
     expect(client.calls.some((call) => call.method === 'join')).toBe(false)
+  })
+
+  it('skips a saved channel the Colmeia has not joined yet', async () => {
+    const client = fakeClient({ channels: { CSALES0001: [line('p1', 'semana puxada', '1')] } })
+    const lines = await collectMessages(
+      {
+        client,
+        sources: [
+          channelSource(
+            client,
+            memoryChannels([{ id: 'CSALES0001', name: 'vendas', addedAt: '', joinedAt: null }]),
+          ),
+        ],
+      },
+      { people, from: '2027-02-23', to: '2027-03-01' },
+    )
+    expect(lines.size).toBe(0)
+    expect(client.calls.some((call) => call.method === 'history')).toBe(false)
   })
 
   it('reads nothing while the list is empty', async () => {
@@ -186,7 +215,12 @@ describe('slack climate extraction', () => {
       {
         client: salesClient,
         sources: [
-          channelSource(salesClient, memoryChannels([{ id: 'CSALES0001', name: 'vendas', addedAt: '' }])),
+          channelSource(
+            salesClient,
+            memoryChannels([
+              { id: 'CSALES0001', name: 'vendas', addedAt: '', joinedAt: '2027-02-01T00:00:00.000Z' },
+            ]),
+          ),
         ],
         climate,
         gateway,
@@ -213,7 +247,12 @@ describe('slack climate extraction', () => {
     const deps = {
       client: salesClient,
       sources: [
-        channelSource(salesClient, memoryChannels([{ id: 'CSALES0001', name: 'vendas', addedAt: '' }])),
+        channelSource(
+          salesClient,
+          memoryChannels([
+            { id: 'CSALES0001', name: 'vendas', addedAt: '', joinedAt: '2027-02-01T00:00:00.000Z' },
+          ]),
+        ),
       ],
       climate,
       gateway,
@@ -295,22 +334,28 @@ describe('slack channels Gente chooses', () => {
   const gente = { personId: 'p1', roles: ['people_team'] } as unknown as Viewer
   const leader = { personId: 'p2', roles: ['leader'] } as unknown as Viewer
 
-  function signalsWith(channels: SlackChannelStore, client: SlackClimateClient) {
-    return new ClimateSignals({
+  function signalsWith(channels: SlackChannelStore, client: SlackClimateClient, enabled = true) {
+    const launch = { enabled }
+    const signals = new ClimateSignals({
       slack: { client, channels, climate: memoryClimate() },
+      launches: { get: async () => ({ key: 'climate_signals', ...launch }) },
     } as unknown as ConstructorParameters<typeof ClimateSignals>[0])
+    return Object.assign(signals, { launch })
   }
 
-  it('joins a channel only when Gente adds it and leaves when Gente removes it', async () => {
+  const joins = (client: ReturnType<typeof fakeClient>) =>
+    client.calls.filter((call) => call.method === 'join').map((call) => call.channel)
+
+  it('joins a channel when Gente adds it with the reading on and leaves when Gente removes it', async () => {
     const client = fakeClient({ channels: {} })
     const channels = memoryChannels()
     const signals = signalsWith(channels, client)
     const added = await signals.addSlackChannel(gente, 'CSALES0001')
-    expect(added.channels.map((channel) => channel.name)).toEqual(['vendas'])
-    expect(added.options.map((channel) => channel.id)).toEqual(['CFUN000001'])
-    expect(client.calls.filter((call) => call.method === 'join').map((call) => call.channel)).toEqual([
-      'CSALES0001',
+    expect(added.channels.map((channel) => [channel.name, channel.joinedAt !== null])).toEqual([
+      ['vendas', true],
     ])
+    expect(added.options.map((channel) => channel.id)).toEqual(['CFUN000001'])
+    expect(joins(client)).toEqual(['CSALES0001'])
     await signals.removeSlackChannel(gente, 'CSALES0001')
     expect(channels.items).toEqual([])
     expect(client.calls.filter((call) => call.method === 'leave').map((call) => call.channel)).toEqual([
@@ -318,11 +363,40 @@ describe('slack channels Gente chooses', () => {
     ])
   })
 
+  it('keeps a channel saved without joining while the reading is off, and joins when Gente turns it on', async () => {
+    const client = fakeClient({ channels: {} })
+    const channels = memoryChannels()
+    const signals = signalsWith(channels, client, false)
+    const added = await signals.addSlackChannel(gente, 'CSALES0001')
+    expect(added.enabled).toBe(false)
+    expect(added.channels.map((channel) => channel.joinedAt)).toEqual([null])
+    expect(joins(client)).toEqual([])
+    await expect(signals.joinSlackChannels(gente)).rejects.toBeInstanceOf(ClimateSignalsError)
+    expect(joins(client)).toEqual([])
+    signals.launch.enabled = true
+    const joined = await signals.joinSlackChannels(gente)
+    expect(joins(client)).toEqual(['CSALES0001'])
+    expect(joined.channels.every((channel) => channel.joinedAt !== null)).toBe(true)
+    await signals.joinSlackChannels(gente)
+    expect(joins(client)).toEqual(['CSALES0001'])
+  })
+
+  it('takes out a channel it never joined without leaving it', async () => {
+    const client = fakeClient({ channels: {} })
+    const channels = memoryChannels()
+    const signals = signalsWith(channels, client, false)
+    await signals.addSlackChannel(gente, 'CSALES0001')
+    await signals.removeSlackChannel(gente, 'CSALES0001')
+    expect(channels.items).toEqual([])
+    expect(client.calls.some((call) => call.method === 'leave')).toBe(false)
+  })
+
   it('refuses anyone outside Gente and channels that are not public', async () => {
     const client = fakeClient({ channels: {} })
     const signals = signalsWith(memoryChannels(), client)
     await expect(signals.addSlackChannel(leader, 'CSALES0001')).rejects.toBeInstanceOf(ClimateSignalsError)
     await expect(signals.addSlackChannel(gente, 'CPRIVATE01')).rejects.toBeInstanceOf(ClimateSignalsError)
+    await expect(signals.joinSlackChannels(leader)).rejects.toBeInstanceOf(ClimateSignalsError)
     expect(client.calls.some((call) => call.method === 'join')).toBe(false)
   })
 })

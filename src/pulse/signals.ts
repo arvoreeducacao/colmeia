@@ -692,12 +692,17 @@ export class ClimateSignals {
   async slackChannels(viewer: Viewer) {
     if (!managesSignals(viewer)) throw new ClimateSignalsError('forbidden', 'only the people team reads it')
     const slack = this.deps.slack
-    if (!slack) return { available: false, channels: [], options: [] }
-    const [allowed, all] = await Promise.all([slack.channels.list(), slack.client.publicChannels()])
+    if (!slack) return { available: false, enabled: false, channels: [], options: [] }
+    const [launch, allowed, all] = await Promise.all([
+      this.deps.launches.get('climate_signals'),
+      slack.channels.list(),
+      slack.client.publicChannels(),
+    ])
     const chosen = new Set(allowed.map((channel) => channel.id))
     const members = new Map(all.map((channel) => [channel.id, channel.members]))
     return {
       available: true,
+      enabled: launch.enabled,
       channels: allowed.map((channel) => ({ ...channel, members: members.get(channel.id) ?? 0 })),
       options: all
         .filter((channel) => !chosen.has(channel.id))
@@ -710,17 +715,33 @@ export class ClimateSignals {
     if (!isChannelId(channelId)) throw new ClimateSignalsError('not_found', 'unknown channel')
     const channel = (await slack.client.publicChannels()).find((item) => item.id === channelId)
     if (!channel) throw new ClimateSignalsError('not_found', 'unknown channel')
-    await slack.client.join(channel.id)
     await slack.channels.add({ id: channel.id, name: channel.name, addedBy: viewer.personId })
+    if ((await this.deps.launches.get('climate_signals')).enabled) {
+      await slack.client.join(channel.id)
+      await slack.channels.markJoined(channel.id)
+    }
+    return this.slackChannels(viewer)
+  }
+
+  async joinSlackChannels(viewer: Viewer) {
+    const slack = this.slackOf(viewer)
+    if (!(await this.deps.launches.get('climate_signals')).enabled)
+      throw new ClimateSignalsError('not_found', 'the reading is off')
+    for (const channel of await slack.channels.list()) {
+      if (channel.joinedAt !== null) continue
+      await slack.client.join(channel.id)
+      await slack.channels.markJoined(channel.id)
+    }
     return this.slackChannels(viewer)
   }
 
   async removeSlackChannel(viewer: Viewer, channelId: string) {
     const slack = this.slackOf(viewer)
     if (!isChannelId(channelId)) throw new ClimateSignalsError('not_found', 'unknown channel')
-    if (!(await slack.channels.remove(channelId)))
+    const saved = (await slack.channels.list()).find((channel) => channel.id === channelId)
+    if (!saved || !(await slack.channels.remove(channelId)))
       throw new ClimateSignalsError('not_found', 'the channel is not on the list')
-    await slack.client.leave(channelId)
+    if (saved.joinedAt !== null) await slack.client.leave(channelId)
     return this.slackChannels(viewer)
   }
 

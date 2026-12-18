@@ -93,6 +93,9 @@ export function createPulseApi(service: PulseService, signals?: ClimateSignals |
       const body = channelSchema.parse(await c.req.json().catch(() => ({})))
       return c.json(await signals.addSlackChannel(c.get('viewer'), body.channelId))
     })
+    api.post('/signals/slack-channels/join', async (c) =>
+      c.json(await signals.joinSlackChannels(c.get('viewer'))),
+    )
     api.delete('/signals/slack-channels/:channelId', async (c) =>
       c.json(await signals.removeSlackChannel(c.get('viewer'), c.req.param('channelId'))),
     )

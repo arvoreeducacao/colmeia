@@ -736,6 +736,9 @@
   gap: 8px;
   min-height: 36px;
   border-top: 1px solid var(--line-2);
+  transition:
+    opacity 300ms ease,
+    transform 300ms ease;
 }
 
 .sg-slack-row:first-child {
@@ -760,11 +763,47 @@
 
 .sg-slack-actions {
   display: flex;
-  justify-content: flex-end;
 }
 
-.sg-slack-anchor {
-  display: inline-flex;
+.sg-slack-row.is-leaving {
+  opacity: 0;
+  transform: translateX(8px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sg-slack-row {
+    transition: opacity 300ms linear;
+  }
+
+  .sg-slack-row.is-leaving {
+    transform: none;
+  }
+}
+
+.sg-slack-waiting {
+  margin-left: 8px;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.sg-slack-aside {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--muted);
+}
+
+.sg-join-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+  font-weight: 520;
+  color: var(--ink);
 }
 
 @media (max-width: 720px) {

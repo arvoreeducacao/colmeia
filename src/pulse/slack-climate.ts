@@ -15,7 +15,7 @@ export const MAX_MESSAGES_PER_CONVERSATION = 400
 export const MAX_TEXT_PER_GROUP = 12_000
 
 export type SlackChannel = { id: string; name: string; members: number }
-export type AllowedChannel = { id: string; name: string; addedAt: string }
+export type AllowedChannel = { id: string; name: string; addedAt: string; joinedAt: string | null }
 export type SlackLine = { user: string; text: string; ts: string }
 export type SlackConversationLine = { conversation: string; line: SlackLine }
 
@@ -36,6 +36,7 @@ export type SlackChannelStore = {
   list(): Promise<AllowedChannel[]>
   add(channel: { id: string; name: string; addedBy: string }): Promise<void>
   remove(id: string): Promise<boolean>
+  markJoined(id: string): Promise<void>
 }
 
 export type SlackClimateRow = {
@@ -237,7 +238,7 @@ export function channelSource(
     name: 'channels',
     async read({ oldest, latest }) {
       const found: SlackConversationLine[] = []
-      for (const channel of await channels.list()) {
+      for (const channel of (await channels.list()).filter((item) => item.joinedAt !== null)) {
         try {
           for (const line of await client.history(channel.id, oldest, latest))
             found.push({ conversation: channel.id, line })
@@ -349,10 +350,18 @@ export class PostgresSlackChannelStore implements SlackChannelStore {
   constructor(private readonly pool: Pool) {}
 
   async list(): Promise<AllowedChannel[]> {
-    const { rows } = await this.pool.query<{ channel_id: string; name: string; added_at: Date }>(
-      'SELECT channel_id, name, added_at FROM climate_slack_channels ORDER BY name',
-    )
-    return rows.map((row) => ({ id: row.channel_id, name: row.name, addedAt: row.added_at.toISOString() }))
+    const { rows } = await this.pool.query<{
+      channel_id: string
+      name: string
+      added_at: Date
+      joined_at: Date | null
+    }>('SELECT channel_id, name, added_at, joined_at FROM climate_slack_channels ORDER BY name')
+    return rows.map((row) => ({
+      id: row.channel_id,
+      name: row.name,
+      addedAt: row.added_at.toISOString(),
+      joinedAt: row.joined_at?.toISOString() ?? null,
+    }))
   }
 
   async add(channel: { id: string; name: string; addedBy: string }): Promise<void> {
@@ -368,6 +377,13 @@ export class PostgresSlackChannelStore implements SlackChannelStore {
       id,
     ])
     return (rowCount ?? 0) > 0
+  }
+
+  async markJoined(id: string): Promise<void> {
+    await this.pool.query(
+      'UPDATE climate_slack_channels SET joined_at = now() WHERE channel_id = $1 AND joined_at IS NULL',
+      [id],
+    )
   }
 }
 

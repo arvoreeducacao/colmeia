@@ -2,7 +2,8 @@ CREATE TABLE climate_slack_channels (
   channel_id text PRIMARY KEY,
   name text NOT NULL,
   added_by uuid REFERENCES people (id) ON DELETE SET NULL,
-  added_at timestamptz NOT NULL DEFAULT now()
+  added_at timestamptz NOT NULL DEFAULT now(),
+  joined_at timestamptz
 );
 
 CREATE TABLE slack_climate (

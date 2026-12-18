@@ -1,21 +1,17 @@
-import { Hash, Plus, WarningCircle } from '@phosphor-icons/react'
+import { Hash, Plus } from '@phosphor-icons/react'
 import { Command } from 'cmdk'
 import { Popover } from 'radix-ui'
-import { useState } from 'react'
-import { useResource } from '../../api/use-resource.js'
+import { useEffect, useRef, useState } from 'react'
 import { interpolate } from '../../i18n/format.js'
+import { AlertDialog } from '../../ui/alert-dialog.js'
 import { Button } from '../../ui/button.js'
-import { ConfirmPopover } from '../../ui/confirm-popover.js'
 import { searchFilter } from '../../ui/select.js'
 import { messages } from './messages.js'
-import {
-  addSlackChannel,
-  loadSlackChannels,
-  removeSlackChannel,
-  type SlackChannels,
-} from './slack-channels-api.js'
+import type { SlackChannels } from './slack-channels-api.js'
 
 const t = messages.agents.slack
+
+export const LEAVE_MS = 300
 
 export const membersText = (count: number) =>
   count === 1 ? t.members.one : interpolate(t.members.other, { count: String(count) })
@@ -47,7 +43,7 @@ function ChannelPicker({
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Content
-          align="end"
+          align="start"
           sideOffset={4}
           collisionPadding={8}
           className="e-pop e-listbox-pop e-command-pop"
@@ -84,33 +80,77 @@ function ChannelPicker({
   )
 }
 
+type Ask = { kind: 'add' | 'remove'; id: string; name: string; joined: boolean }
+
+export function addCopy(name: string, enabled: boolean) {
+  return {
+    title: interpolate(t.confirm.title, { name }),
+    text: interpolate(enabled ? t.confirm.text : t.confirm.later, { name }),
+    action: enabled ? t.confirm.yes : t.confirm.saveOnly,
+  }
+}
+
+export function removeCopy(name: string, joined: boolean) {
+  return {
+    title: interpolate(t.removeConfirm.title, { name }),
+    text: joined ? t.removeConfirm.text : t.removeConfirm.waiting,
+    action: t.removeConfirm.yes,
+  }
+}
+
 export function SlackChannelsView({
   data,
+  enabled,
   onAdd,
   onRemove,
-  initialPending = null,
+  onChange,
+  initialAsk = null,
 }: {
   data: SlackChannels
-  onAdd: (channelId: string) => Promise<void>
-  onRemove: (channelId: string) => Promise<void>
-  initialPending?: string | null
+  enabled: boolean
+  onAdd: (channelId: string) => Promise<SlackChannels>
+  onRemove: (channelId: string) => Promise<SlackChannels>
+  onChange: (data: SlackChannels) => void
+  initialAsk?: Ask | null
 }) {
-  const [pending, setPending] = useState<string | null>(initialPending)
-  const [busy, setBusy] = useState<string | null>(null)
+  const [ask, setAsk] = useState<Ask | null>(initialAsk)
+  const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState(false)
-  const chosen = data.options.find((channel) => channel.id === pending)
-  const run = async (channelId: string, action: (id: string) => Promise<void>) => {
-    setBusy(channelId)
+  const [leaving, setLeaving] = useState<string | null>(null)
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  useEffect(
+    () => () => {
+      if (timer.current) clearTimeout(timer.current)
+    },
+    [],
+  )
+  const confirm = async () => {
+    if (!ask) return
+    setBusy(true)
     setFailed(false)
     try {
-      await action(channelId)
-      setPending(null)
+      if (ask.kind === 'add') {
+        onChange(await onAdd(ask.id))
+      } else {
+        const next = await onRemove(ask.id)
+        setLeaving(ask.id)
+        timer.current = setTimeout(() => {
+          setLeaving(null)
+          onChange(next)
+        }, LEAVE_MS)
+      }
+      setAsk(null)
     } catch {
       setFailed(true)
     } finally {
-      setBusy(null)
+      setBusy(false)
     }
   }
+  const copy = ask
+    ? ask.kind === 'add'
+      ? addCopy(ask.name, enabled)
+      : removeCopy(ask.name, ask.joined)
+    : null
   return (
     <section className="sg-slack" aria-labelledby="sg-slack-title">
       <h4 id="sg-slack-title" className="sg-slack-title">
@@ -122,67 +162,66 @@ export function SlackChannelsView({
       ) : (
         <ul className="sg-slack-list">
           {data.channels.map((channel) => (
-            <li key={channel.id} className="sg-slack-row">
+            <li
+              key={channel.id}
+              className={leaving === channel.id ? 'sg-slack-row is-leaving' : 'sg-slack-row'}
+            >
               <Hash aria-hidden="true" className="sg-slack-hash" />
-              <span className="sg-slack-name">{channel.name}</span>
+              <span className="sg-slack-name">
+                {channel.name}
+                {channel.joinedAt === null ? <span className="sg-slack-waiting">{t.waiting}</span> : null}
+              </span>
               <span className="sg-slack-members">{membersText(channel.members)}</span>
               <Button
                 size="sm"
                 variant="quiet"
-                disabled={busy !== null}
+                disabled={busy || leaving !== null}
                 aria-label={interpolate(t.removeLabel, { name: channel.name })}
-                onClick={() => void run(channel.id, onRemove)}
+                onClick={() => {
+                  setFailed(false)
+                  setAsk({
+                    kind: 'remove',
+                    id: channel.id,
+                    name: channel.name,
+                    joined: channel.joinedAt !== null,
+                  })
+                }}
               >
-                {busy === channel.id ? t.removing : t.remove}
+                {t.remove}
               </Button>
             </li>
           ))}
         </ul>
       )}
       <div className="sg-slack-actions">
-        <ConfirmPopover
-          open={chosen !== undefined}
-          onOpenChange={(next) => {
-            if (!next) setPending(null)
-          }}
-          trigger={
-            <span className="sg-slack-anchor">
-              <ChannelPicker options={data.options} disabled={busy !== null} onPick={setPending} />
-            </span>
-          }
-          title={interpolate(t.confirm.title, { name: chosen?.name ?? '' })}
-          text={interpolate(t.confirm.text, { name: chosen?.name ?? '' })}
-          aside={t.confirm.aside}
-          confirmLabel={t.confirm.yes}
-          cancelLabel={t.confirm.no}
-          busy={busy !== null}
-          error={failed && chosen ? t.failed : null}
-          onConfirm={() => {
-            if (chosen) void run(chosen.id, onAdd)
+        <ChannelPicker
+          options={data.options}
+          disabled={busy || leaving !== null}
+          onPick={(id) => {
+            const channel = data.options.find((item) => item.id === id)
+            setFailed(false)
+            if (channel) setAsk({ kind: 'add', id, name: channel.name, joined: false })
           }}
         />
       </div>
-      {failed && !chosen ? (
-        <p className="sg-agent-problem" role="alert">
-          <WarningCircle aria-hidden="true" />
-          {t.failed}
-        </p>
+      {copy ? (
+        <AlertDialog
+          open
+          onOpenChange={(next) => {
+            if (!next) setAsk(null)
+          }}
+          title={copy.title}
+          text={copy.text}
+          confirmLabel={copy.action}
+          cancelLabel={t.cancel}
+          busy={busy}
+          error={failed ? t.failed : null}
+          tone={ask?.kind === 'remove' ? 'danger' : undefined}
+          onConfirm={() => void confirm()}
+        >
+          {ask?.kind === 'add' ? <p className="sg-slack-aside">{t.confirm.aside}</p> : null}
+        </AlertDialog>
       ) : null}
     </section>
-  )
-}
-
-export function SlackChannelsPanel() {
-  const resource = useResource(loadSlackChannels)
-  const [saved, setSaved] = useState<SlackChannels | null>(null)
-  if (resource.status !== 'ready') return null
-  const data = saved ?? resource.data
-  if (!data.available) return null
-  return (
-    <SlackChannelsView
-      data={data}
-      onAdd={async (id) => setSaved(await addSlackChannel(id))}
-      onRemove={async (id) => setSaved(await removeSlackChannel(id))}
-    />
   )
 }
