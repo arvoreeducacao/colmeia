@@ -15,6 +15,7 @@ import {
   type RecruitingContext,
   RecruitingError,
 } from './context.js'
+import { withoutEmoji } from './emoji.js'
 import type { FunnelService } from './funnel.js'
 import { ChannelUnavailableError, type TrialProvider } from './ports.js'
 import { messagePrompt, messageSystem, teamQuestionRule } from './prompts.js'
@@ -377,7 +378,7 @@ export class ConversationService {
         'WhatsApp only takes the first contact template until the candidate writes back',
       )
     }
-    const body = template?.text ?? text
+    const body = template?.text ?? (sentBy ? text : withoutEmoji(text))
     const lastEmail = history.findLast((m) => m.channel === 'email' && m.direction === 'outbound')
     const { externalId } = await messenger.send({
       channel,
