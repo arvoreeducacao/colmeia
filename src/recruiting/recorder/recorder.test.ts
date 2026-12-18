@@ -2,38 +2,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { people } from '../../core/fixtures.js'
 import { testDatabaseUrl } from '../../db/test-database.js'
 import { candidate, createHarness, type Harness } from '../test-harness.js'
-import type { MeetingRecorder, RecorderState, TranscriptLine } from './client.js'
+import { fakeRecorder } from './fake-recorder.js'
 import { createMemoryRecordingObjects } from './objects.js'
-
-function fakeRecorder() {
-  const joins: { meetingUrl: string; endsAt: string; reference: string }[] = []
-  const states = new Map<string, RecorderState>()
-  const transcripts = new Map<string, TranscriptLine[]>()
-  const erased: string[] = []
-  const recorder: MeetingRecorder = {
-    async join(input) {
-      joins.push(input)
-      const botId = `bot_${joins.length}`
-      states.set(botId, { phase: 'waiting', failure: null, recordedSeconds: null })
-      return { botId }
-    },
-    async state(botId) {
-      return states.get(botId) ?? { phase: 'waiting', failure: null, recordedSeconds: null }
-    },
-    async transcript(botId) {
-      return transcripts.get(botId) ?? []
-    },
-    async recording(botId) {
-      return states.get(botId)?.phase === 'ended'
-        ? { url: `https://files.example.com/${botId}.mp4`, startedAtMs: 0 }
-        : null
-    },
-    async erase(botId) {
-      erased.push(botId)
-    },
-  }
-  return { recorder, joins, states, transcripts, erased }
-}
 
 const video = Buffer.from(Array.from({ length: 3000 }, (_, index) => index % 251))
 

@@ -29,6 +29,27 @@ export const stageActorSchema = z.discriminatedUnion('type', [
 ])
 export type StageActor = z.infer<typeof stageActorSchema>
 
+export const verdictSuggestions = ['advance', 'reject', 'unsure'] as const
+export const verdictSuggestionSchema = z.enum(verdictSuggestions)
+export type VerdictSuggestion = z.infer<typeof verdictSuggestionSchema>
+
+export const verdictRowSchema = z.object({
+  id: z.uuid(),
+  applicationId: z.uuid(),
+  name: z.string().min(1),
+  stage: z.string().min(1),
+  next: z.string().min(1),
+  nextLeader: z.string().min(1).nullable(),
+  suggestion: verdictSuggestionSchema,
+  reason: z.string(),
+  at: z.iso.datetime(),
+  startsAt: z.iso.datetime().nullable(),
+  durationSeconds: count.nullable(),
+  met: count.nullable(),
+  total: count.nullable(),
+})
+export type VerdictRow = z.infer<typeof verdictRowSchema>
+
 export const openingRowSchema = z.object({
   id: z.uuid(),
   title: z.string().min(1),
@@ -48,6 +69,7 @@ export const openingRowSchema = z.object({
       applicationId: z.string().optional(),
     })
     .nullable(),
+  verdicts: z.array(verdictRowSchema).default([]),
 })
 export type OpeningRow = z.infer<typeof openingRowSchema>
 
@@ -327,10 +349,51 @@ const interviewSchema = z.object({
       atSeconds: count.nullable(),
     }),
   ),
+  verdict: z.object({ suggestion: verdictSuggestionSchema, reason: z.string() }).nullable().default(null),
   transcript: z.boolean(),
   video: z.boolean(),
 })
 export type Interview = z.infer<typeof interviewSchema>
+
+export const timelineKinds = [
+  'applied',
+  'screening',
+  'assessment',
+  'trial',
+  'messages',
+  'interview',
+  'moved',
+  'rejected',
+  'hired',
+] as const
+export const timelineTabs = ['form', 'screening', 'assessment', 'trial', 'messages', 'interview'] as const
+export const timelineItemSchema = z.object({
+  id: z.string().min(1),
+  kind: z.enum(timelineKinds),
+  at: z.iso.datetime(),
+  stage: z.string().min(1).nullable(),
+  passed: z.boolean().nullable(),
+  score: z.number().nullable(),
+  met: count.nullable(),
+  total: count.nullable(),
+  count: count.nullable(),
+  channel: z.enum(['whatsapp', 'email']).nullable(),
+  durationSeconds: count.nullable(),
+  people: z.array(z.string().min(1)),
+  target: z.object({ tab: z.enum(timelineTabs), id: z.string().min(1).nullable() }).nullable(),
+})
+export type TimelineItem = z.infer<typeof timelineItemSchema>
+
+export const stageDecisionSchema = z.object({
+  id: z.uuid(),
+  stage: z.string().min(1),
+  next: z.string().min(1),
+  nextLeader: z.string().min(1).nullable(),
+  suggestion: verdictSuggestionSchema,
+  reason: z.string(),
+  at: z.iso.datetime(),
+})
+export type StageDecision = z.infer<typeof stageDecisionSchema>
 
 export const interviewTranscriptSchema = z.object({
   lines: z.array(z.object({ speaker: z.string().min(1), text: z.string().min(1), atSeconds: count })),
@@ -354,7 +417,7 @@ export const codingTrialSchema = z.object({
 export type CodingTrial = z.infer<typeof codingTrialSchema>
 export const applicationSchema = z.object({
   id: z.uuid(),
-  opening: z.object({ id: z.uuid(), title: z.string().min(1) }),
+  opening: z.object({ id: z.uuid(), title: z.string().min(1), leader: personRefSchema.optional() }),
   candidate: z.object({
     name: z.string().min(1),
     headline: z.string().min(1).nullable(),
@@ -483,8 +546,112 @@ export const applicationSchema = z.object({
       }),
     )
     .default([]),
+  timeline: z.array(timelineItemSchema).default([]),
+  stageDecision: stageDecisionSchema.nullable().default(null),
 })
 export type Application = z.infer<typeof applicationSchema>
+
+export const stageOwners = ['agent', 'people_team', 'leader'] as const
+export const leaderActivityKinds = ['interview_verdict', 'moved', 'hired', 'screened', 'requested'] as const
+const leaderActivitySchema = z.object({
+  id: z.string().min(1),
+  kind: z.enum(leaderActivityKinds),
+  at: z.iso.datetime(),
+  openingTitle: z.string().min(1),
+  name: z.string().min(1).nullable(),
+  stage: z.string().min(1).nullable(),
+  count: count.nullable(),
+})
+export type LeaderActivity = z.infer<typeof leaderActivitySchema>
+
+export const leaderReadingSchema = z.object({
+  openingId: z.uuid(),
+  openingTitle: z.string().min(1),
+  applicationId: z.uuid(),
+  name: z.string().min(1),
+  stage: z.string().min(1),
+  next: z.string().min(1),
+  nextIsYou: z.boolean(),
+  decider: z.enum(['leader', 'people_team']),
+  suggestion: verdictSuggestionSchema,
+  reason: z.string(),
+  at: z.iso.datetime(),
+  startsAt: z.iso.datetime(),
+  durationSeconds: count.nullable(),
+  summary: z.string().min(1).nullable(),
+  met: count.nullable(),
+  total: count.nullable(),
+})
+export type LeaderReading = z.infer<typeof leaderReadingSchema>
+
+export const openingGroups = ['open', 'with_people_team', 'closed'] as const
+export const leaderOpeningRowSchema = z.object({
+  id: z.uuid(),
+  title: z.string().min(1),
+  team: z.string().min(1).nullable(),
+  group: z.enum(openingGroups),
+  status: z.enum(['intake', 'awaiting_approval', 'changes_requested', 'open', 'closed']),
+  createdAt: z.string().min(1),
+  openedAt: z.string().min(1).nullable(),
+  closedAt: z.string().min(1).nullable(),
+  applications: count,
+  hired: count,
+  stages: z.array(
+    z.object({ key: z.string().min(1), name: z.string().min(1), owner: z.enum(stageOwners), active: count }),
+  ),
+  newReadings: count,
+})
+export type LeaderOpeningRow = z.infer<typeof leaderOpeningRowSchema>
+
+export const leaderOpeningsSchema = z.object({
+  openings: z.array(leaderOpeningRowSchema),
+  newReadings: count,
+  latest: leaderReadingSchema.nullable(),
+  activity: z.array(leaderActivitySchema),
+})
+export type LeaderOpenings = z.infer<typeof leaderOpeningsSchema>
+
+export const leaderOpeningSchema = z.object({
+  id: z.uuid(),
+  title: z.string().min(1),
+  team: z.string().min(1).nullable(),
+  group: z.enum(openingGroups),
+  status: z.enum(['intake', 'awaiting_approval', 'changes_requested', 'open', 'closed']),
+  openedAt: z.string().min(1).nullable(),
+  createdAt: z.string().min(1),
+  headcount: z.number().int().positive(),
+  requestedBy: z.object({ id: z.uuid(), name: z.string().min(1).nullable() }),
+  peoplePartner: z.object({ id: z.uuid(), name: z.string().min(1).nullable() }).nullable(),
+  workplace: z
+    .object({ mode: z.enum(['onsite', 'hybrid', 'remote']), city: z.string().min(1).nullable() })
+    .nullable(),
+  stages: z.array(
+    z.object({ key: z.string().min(1), name: z.string().min(1), owner: z.enum(stageOwners), count }),
+  ),
+  newReadings: z.array(leaderReadingSchema),
+  withYou: z.array(
+    z.object({
+      applicationId: z.uuid(),
+      name: z.string().min(1),
+      interviewAt: z.iso.datetime().nullable(),
+      enteredAt: z.iso.datetime().nullable(),
+      previous: z.object({ stage: z.string().min(1), met: count, total: count }).nullable(),
+    }),
+  ),
+  withPeopleTeam: z.object({
+    stage: z.string().min(1).nullable(),
+    people: z.array(
+      z.object({
+        applicationId: z.uuid(),
+        name: z.string().min(1),
+        stage: z.string().min(1),
+        interviewAt: z.iso.datetime().nullable(),
+      }),
+    ),
+  }),
+  activity: z.array(leaderActivitySchema),
+})
+export type LeaderOpening = z.infer<typeof leaderOpeningSchema>
 
 const holdSchema = z.object({
   id: z.uuid(),
