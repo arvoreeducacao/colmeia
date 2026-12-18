@@ -4,7 +4,7 @@ import { envelopeKeyId, type FieldVault, type SealedRef } from '../security/vaul
 import { CoreEventBus } from './events.js'
 import { FieldReadDenied, personFieldTier, UnknownField } from './fields.js'
 import { chainAbove, directReports, isLeaderOf, type ReportingLines } from './org.js'
-import { canRead } from './policy.js'
+import { canAgentRead, canRead } from './policy.js'
 import { visibleEvents } from './timeline.js'
 import {
   type Person,
@@ -240,6 +240,26 @@ export class CoreStore {
     const vault = this.requireVault()
     const reader = { personId: viewer.personId, purpose }
     if (!canRead(viewer, personId, ref.tier, await this.reportingLines())) {
+      await vault.denied(reader, ref)
+      throw new FieldReadDenied(field)
+    }
+    const { rows } = await this.pool.query<{ ciphertext: Buffer }>(
+      'SELECT ciphertext FROM person_fields WHERE person_id = $1 AND field = $2',
+      [personId, field],
+    )
+    return rows[0] ? vault.readOne(reader, { ...ref, sealed: rows[0].ciphertext }) : null
+  }
+
+  async readFieldAsAgent(
+    agent: string,
+    personId: string,
+    field: string,
+    purpose: string,
+  ): Promise<string | null> {
+    const ref = this.fieldRef(personId, field)
+    const vault = this.requireVault()
+    const reader = { agent, purpose }
+    if (!canAgentRead(agent, field)) {
       await vault.denied(reader, ref)
       throw new FieldReadDenied(field)
     }
