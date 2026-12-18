@@ -599,6 +599,13 @@ if (slackConfig) {
     kinds: [offboardingDoor.kind, promotionDoor.kind],
   })
   backgroundLoops.push(() => flowSlack.start())
+  const openingApproval = recruiting.approvalSlack({
+    direct: createSlackDirect(slackConfig.botToken),
+    threads: new SlackThreads(pool),
+    roles: sessions,
+    baseUrl: config.baseUrl,
+  })
+  backgroundLoops.push(() => openingApproval.start())
   const socketConfig = slackSocketConfig(slackConfig)
   if (socketConfig) {
     const slack = createSlackModule({
@@ -612,6 +619,7 @@ if (slackConfig) {
       },
       handlers: [
         recruiting.slackHandler(config.baseUrl),
+        openingApproval.handler(),
         reviews.slackHandler(),
         pulse.slackHandler(),
         feedback.slackHandler(),

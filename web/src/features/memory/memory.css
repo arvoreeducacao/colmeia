@@ -26,24 +26,24 @@
 }
 
 .mm-box {
-  border: 1px solid var(--line);
-  border-radius: var(--r-card);
-  background: var(--card);
-  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
 }
 
 .mm-group {
   margin: 0;
-  padding: 12px 16px 4px;
-  border-top: 1px solid var(--line);
 }
 
-.mm-group:first-child {
-  border-top: 0;
+.mm-section-lead {
+  margin: 0 0 12px;
+  max-width: 72ch;
+  font-size: 13px;
+  color: var(--muted);
 }
 
 .mm-group h3 {
-  margin: 0;
+  margin: 0 0 4px;
   font-size: 12px;
   font-weight: 600;
   color: var(--muted);
@@ -56,7 +56,7 @@
 }
 
 .mm-empty {
-  padding: 16px;
+  padding: 24px 0;
   font-size: 13px;
   color: var(--muted);
 }
@@ -65,7 +65,8 @@
   display: flex;
   align-items: flex-start;
   gap: 12px;
-  padding: 8px 0;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
 }
 
 .mm-note-text {
@@ -89,8 +90,6 @@
   display: flex;
   align-items: flex-start;
   gap: 8px;
-  padding: 12px 16px;
-  border-top: 1px solid var(--line);
 }
 
 .mm-kind {
@@ -135,16 +134,16 @@
 }
 
 .mm-never {
-  padding: 16px;
-  border: 1px solid var(--line);
-  border-radius: var(--r-card);
-  background: var(--card);
+  padding-top: 4px;
+  font-size: 13px;
+  color: var(--ink-2);
 }
 
 .mm-never h2 {
   margin: 0 0 8px;
-  font-size: 15px;
+  font-size: 13px;
   font-weight: 600;
+  color: var(--ink);
 }
 
 .mm-never ul {
@@ -161,9 +160,9 @@
   gap: 8px;
 }
 
-.mm-never svg {
+.mm-never li::before {
+  content: "–";
   flex: none;
-  margin-top: 3px;
   color: var(--muted);
 }
 
@@ -176,15 +175,10 @@
 @media (max-width: 640px) {
   .mm-add {
     flex-wrap: wrap;
-    padding: 12px;
   }
 
   .mm-kind {
     width: 100%;
-  }
-
-  .mm-group {
-    padding: 12px 12px 4px;
   }
 
   .mm .e-btn,

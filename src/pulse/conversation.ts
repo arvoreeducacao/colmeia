@@ -128,7 +128,6 @@ export async function readTurn(
     }),
     call: {
       feature: CONVERSATION_FEATURE,
-      tier: 'light',
       system: conversationSystem,
       prompt: [
         `<survey kind="${input.survey.kind}">${fence(input.survey.name)}</survey>`,
