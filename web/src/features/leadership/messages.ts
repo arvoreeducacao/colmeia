@@ -125,6 +125,8 @@ export const messages = {
       'Quantas reuniões do período cumpriram cada ponto da régua. O que foi dito em cada reunião fica só com quem estava nela.',
     criterion: '{met} de {total}',
     noCriteria: 'Nenhuma reunião com nota no período.',
+    noCriteriaText:
+      'A nota aparece aqui quando um 1:1, uma reunião de resultado ou um feedback do período passar pela régua.',
     feedbackLine: 'Feedbacks {period}',
     feedbackCount: '{count} · {example} com exemplo concreto',
     sealed: 'O que foi dito em cada reunião e cada feedback fica só com quem estava na conversa.',

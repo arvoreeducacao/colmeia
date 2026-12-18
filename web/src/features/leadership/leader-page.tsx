@@ -426,7 +426,15 @@ export function Quality({
           </div>
         </div>
       ) : feedback.length === 0 && oneOnOne.length === 0 && results.length === 0 ? (
-        <p className="e-muted">{t.noCriteria}</p>
+        <div className="ld-empty">
+          <Ruler aria-hidden="true" />
+          <div className="ld-empty-text">
+            <p>
+              <b>{t.noCriteria}</b>
+              <span className="e-muted">{t.noCriteriaText}</span>
+            </p>
+          </div>
+        </div>
       ) : (
         <div className="ld-criteria">
           {feedback.length > 0 ? (
