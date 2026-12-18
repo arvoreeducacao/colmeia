@@ -1,16 +1,16 @@
-import { CaretDown, CaretUp, WarningCircle } from '@phosphor-icons/react'
+import { Check, Checks, WarningCircle } from '@phosphor-icons/react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { type Resource, useResource } from '../../api/use-resource.js'
-import { interpolate } from '../../i18n/format.js'
+import { interpolate, plural } from '../../i18n/format.js'
 import { useSession } from '../../session/session-context.js'
 import { PageHeader } from '../../shell/page-header.js'
 import { AiMark, RollNumber } from '../../ui/ai.js'
 import { ButtonLink } from '../../ui/button.js'
-import { Card } from '../../ui/card.js'
-import { ErrorState } from '../../ui/empty-state.js'
-import { FilterTabs } from '../../ui/filter-tabs.js'
+import { EmptyState, ErrorState } from '../../ui/empty-state.js'
+import { Select } from '../../ui/select.js'
 import { Skeleton } from '../../ui/skeleton.js'
+import { StatusDot } from '../../ui/status-dot.js'
 import { useRecruiting } from '../recruiting/recruiting-context.js'
 import {
   caringAreas,
@@ -20,9 +20,11 @@ import {
   type DecisionsResult,
   decisionAreas,
   joinDecisions,
+  type LiveRun,
 } from './decisions.js'
 import { decideMessages as t } from './messages.js'
-import { present } from './view.js'
+import { calendarDay, groupByUrgency, type Ranked, rank } from './urgency.js'
+import { type DecisionView, present } from './view.js'
 import type { Work } from './work-api.js'
 import { caringLine, caringPaths, workPath, workText, workTime } from './work-view.js'
 
@@ -98,75 +100,110 @@ const rowClass: Record<Shown['state'], string> = {
   leaving: 'dc-row is-leaving',
 }
 
-function DecisionRow({ shown, primary }: { shown: Shown; primary: boolean }) {
+function Facts({ facts }: { facts: DecisionView['facts'] }) {
+  if (facts.length === 0) return null
+  return (
+    <ul className="dc-facts">
+      {facts.map((fact) => (
+        <li key={fact.text} className={fact.tone ? `dc-fact is-${fact.tone}` : 'dc-fact'}>
+          {fact.tone === 'risk' ? <WarningCircle aria-hidden="true" /> : null}
+          {fact.tone === 'ai' ? <AiMark /> : null}
+          {fact.text}
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+function DecisionRow({ shown }: { shown: Shown }) {
   const { decision, state } = shown
   const view = present(decision)
-  const Icon = view.icon
   return (
     <li className={rowClass[state]} aria-hidden={state === 'leaving' ? true : undefined}>
-      <span className="dc-icon" aria-hidden="true">
-        <Icon />
-      </span>
       <div className="dc-text">
-        <h3 className="dc-title">{view.title}</h3>
+        <p className="dc-area">{t.areas[decision.area]}</p>
+        <h4 className="dc-title">{view.title}</h4>
         {view.detail ? <p className="dc-detail">{view.detail}</p> : null}
-        {view.facts.length > 0 ? (
-          <ul className="dc-facts">
-            {view.facts.map((fact) => (
-              <li key={fact.text} className={fact.tone ? `dc-fact is-${fact.tone}` : 'dc-fact'}>
-                {fact.tone === 'risk' ? <WarningCircle aria-hidden="true" /> : null}
-                {fact.tone === 'ai' ? <AiMark /> : null}
-                {fact.text}
-              </li>
-            ))}
-          </ul>
-        ) : null}
+        <Facts facts={view.facts} />
       </div>
-      <ButtonLink to={view.to} variant={primary ? 'primary' : 'default'} className="dc-action">
+      <ButtonLink to={view.to} variant="tertiary" className="dc-action">
         {view.action}
       </ButtonLink>
     </li>
   )
 }
 
-function CaringBanner({ caring }: { caring: DecisionsResult['caring'] }) {
-  const [open, setOpen] = useState(false)
+function Hero({ ranked }: { ranked: Ranked }) {
+  const { decision, overdue } = ranked
+  const view = present(decision)
+  return (
+    <section className="dc-hero" aria-labelledby="dc-hero-title">
+      <p className="dc-hero-eyebrow">
+        {overdue ? <StatusDot status="risk" /> : null}
+        <span>{t.urgent}</span>
+        <span className="dc-hero-area">· {t.areas[decision.area]}</span>
+      </p>
+      <h3 className="dc-hero-title" id="dc-hero-title">
+        {view.title}
+      </h3>
+      {view.detail ? <p className="dc-hero-detail">{view.detail}</p> : null}
+      <Facts facts={view.facts} />
+      <ButtonLink to={view.to} variant="primary" className="dc-hero-action">
+        {view.action}
+      </ButtonLink>
+    </section>
+  )
+}
+
+function LiveBlock({ live }: { live: readonly LiveRun[] }) {
+  const [run, ...rest] = live
+  if (!run) return null
+  return (
+    <div className="dc-live">
+      <Link to={run.to} className="dc-live-run">
+        {run.title}
+      </Link>
+      <ol className="dc-live-steps">
+        {run.steps.map((step) => (
+          <li key={step.key} className={`dc-live-step is-${step.state}`}>
+            <span className="dc-live-mark" aria-hidden="true">
+              {step.state === 'done' ? <Check weight="bold" /> : null}
+            </span>
+            <span>
+              {step.name}
+              <span className="e-visually-hidden">, {t.live.state[step.state]}</span>
+            </span>
+          </li>
+        ))}
+      </ol>
+      {rest.length > 0 ? <p className="dc-live-more">{plural(rest.length, t.live.more)}</p> : null}
+    </div>
+  )
+}
+
+function CaringLine({ caring }: { caring: DecisionsResult['caring'] }) {
   const line = caringLine(caring)
-  if (!line) return null
+  if (!line) return <p className="dc-detail">{t.caring.idle}</p>
   const [before, after] = t.caring.line.split('{total}')
   return (
     <div className="dc-caring">
-      <div className="dc-caring-head">
-        <AiMark />
-        <p>
-          {before}
-          <b>{line.total}</b>
-          {(after ?? '').replace('{parts}', line.parts)}
-        </p>
-        <button
-          type="button"
-          className="dc-caring-toggle"
-          aria-expanded={open}
-          onClick={() => setOpen(!open)}
-        >
-          {open ? t.caring.hide : t.caring.show}
-          {open ? <CaretUp aria-hidden="true" /> : <CaretDown aria-hidden="true" />}
-        </button>
-      </div>
-      {open ? (
-        <ul className="dc-caring-links">
-          {caringAreas.flatMap((area) =>
-            (caring[area] ?? 0) > 0
-              ? [
-                  <li key={area}>
-                    <Link to={caringPaths[area]}>{t.caring.links[area]}</Link>
-                    <span className="e-num">{caring[area]}</span>
-                  </li>,
-                ]
-              : [],
-          )}
-        </ul>
-      ) : null}
+      <p>
+        {before}
+        <b>{line.total}</b>
+        {(after ?? '').replace('{parts}', line.parts)}
+      </p>
+      <ul className="dc-caring-links">
+        {caringAreas.flatMap((area) =>
+          (caring[area] ?? 0) > 0
+            ? [
+                <li key={area}>
+                  <Link to={caringPaths[area]}>{t.caring.links[area]}</Link>
+                  <span className="e-num">{caring[area]}</span>
+                </li>,
+              ]
+            : [],
+        )}
+      </ul>
     </div>
   )
 }
@@ -203,15 +240,14 @@ function DoneList({ work, now = new Date() }: { work: Work; now?: Date }) {
   const shown = expanded ? items : items.slice(0, doneLimit)
   return (
     <section className="dc-done" aria-labelledby="dc-done-title">
-      <h3 className="dc-done-title" id="dc-done-title">
-        <AiMark />
+      <h4 className="dc-done-title" id="dc-done-title">
         {t.done.title}
         {total > 0 ? (
           <span className="e-num">
             <RollNumber value={total}>{total.toLocaleString('pt-BR')}</RollNumber>
           </span>
         ) : null}
-      </h3>
+      </h4>
       {items.length === 0 ? (
         <p className="dc-detail">{t.done.empty}</p>
       ) : (
@@ -247,68 +283,120 @@ function failedLine(failed: readonly DecisionArea[]): string | null {
   return interpolate(t.failed, { areas })
 }
 
-export function DecideBox({ result, onRetry }: { result: DecisionsResult; onRetry?: () => void }) {
+const dateLineFormat = new Intl.DateTimeFormat('pt-BR', {
+  weekday: 'long',
+  day: 'numeric',
+  month: 'long',
+  timeZone: 'America/Sao_Paulo',
+})
+
+export function dateLine(now: Date): string {
+  const text = dateLineFormat.format(now).replace('-feira', '')
+  return text.charAt(0).toLocaleUpperCase('pt-BR') + text.slice(1)
+}
+
+export function DecideBox({
+  result,
+  onRetry,
+  now = new Date(),
+}: {
+  result: DecisionsResult
+  onRetry?: () => void
+  now?: Date
+}) {
   const [filter, setFilter] = useState<Filter>('all')
   const counts = useMemo(() => countByArea(result.decisions), [result.decisions])
   const total = result.decisions.length
-  const tabs = useMemo(
+  const today = calendarDay(now)
+  const options = useMemo(
     () => [
-      { id: 'all' as const, label: t.all, count: total },
+      { value: 'all' as Filter, label: t.allAreas },
       ...decisionAreas
         .filter((area) => counts[area] > 0)
-        .map((area) => ({ id: area, label: t.areas[area], count: counts[area] })),
+        .map((area) => ({
+          value: area as Filter,
+          label: interpolate(t.areaOption, { area: t.areas[area], count: counts[area] }),
+        })),
     ],
-    [counts, total],
+    [counts],
   )
   const current: Filter = filter !== 'all' && counts[filter] === 0 ? 'all' : filter
   const all = useShown(result.decisions)
-  const shown = current === 'all' ? all : all.filter((item) => item.decision.area === current)
-  const primaryId = shown.find((item) => item.state !== 'leaving')?.decision.id
+  const visible = current === 'all' ? all : all.filter((item) => item.decision.area === current)
+  const settled = visible.filter((item) => item.state !== 'leaving').map((item) => item.decision)
+  const grouped = groupByUrgency(settled, today)
+  const forToday = result.decisions.filter((decision) => rank(decision, today).urgency === 'today').length
   const failed = failedLine(result.failed)
+  const shownById = new Map(visible.map((item) => [item.decision.id, item]))
+  const live = result.live ?? []
 
   return (
     <div className="dc">
-      <div className="dc-head">
-        <h2 className="dc-h1">
-          {t.title}
-          {total > 0 ? (
-            <span className="dc-count">
-              <RollNumber value={total}>{total.toLocaleString('pt-BR')}</RollNumber>
-            </span>
+      <header className="dc-head">
+        <p className="dc-date">{dateLine(now)}</p>
+        <h2 className="dc-h1">{t.title}</h2>
+        <div className="dc-summary-row">
+          <p className="dc-summary">
+            <b>{plural(forToday, t.summary.today)}</b>
+            {plural(total, t.summary.total)}
+          </p>
+          {options.length > 2 ? (
+            <Select
+              label={t.tabsLabel}
+              hideLabel
+              size="sm"
+              className="dc-area-filter"
+              options={options}
+              value={current}
+              onChange={setFilter}
+            />
           ) : null}
-        </h2>
-      </div>
-      <CaringBanner caring={result.caring} />
+        </div>
+      </header>
       {failed ? (
-        <ErrorState
-          compact
-          title={failed}
-          text={t.failedRest}
-          retry={t.retry}
-          onRetry={onRetry ?? (() => window.location.reload())}
-        />
+        <div className="dc-alert">
+          <ErrorState
+            compact
+            title={failed}
+            text={t.failedRest}
+            retry={t.retry}
+            onRetry={onRetry ?? (() => window.location.reload())}
+          />
+        </div>
       ) : null}
       {total === 0 ? (
-        <Card className="dc-empty">
-          <AiMark />
-          <h3 className="dc-title">{t.empty.title}</h3>
-          <p className="dc-detail">{t.empty.text}</p>
-        </Card>
+        <div className="dc-empty-area">
+          <EmptyState icon={Checks} title={t.empty.title} text={t.empty.text} />
+        </div>
       ) : (
         <>
-          {tabs.length > 2 ? (
-            <FilterTabs label={t.tabsLabel} tabs={tabs} value={current} onChange={setFilter} />
-          ) : null}
-          <Card className="dc-list">
-            <ul>
-              {shown.map((item) => (
-                <DecisionRow key={item.decision.id} shown={item} primary={item.decision.id === primaryId} />
-              ))}
-            </ul>
-          </Card>
+          {grouped.hero ? <Hero ranked={grouped.hero} /> : null}
+          <div className="dc-groups">
+            {grouped.groups.map((group) => (
+              <section key={group.urgency} className="dc-group" aria-labelledby={`dc-group-${group.urgency}`}>
+                <h3 className="dc-group-title" id={`dc-group-${group.urgency}`}>
+                  {t.groups[group.urgency]}
+                  <span className="e-num">{group.items.length}</span>
+                </h3>
+                <ul className="dc-list">
+                  {group.items.flatMap((ranked) => {
+                    const item = shownById.get(ranked.decision.id)
+                    return item ? [<DecisionRow key={item.decision.id} shown={item} />] : []
+                  })}
+                </ul>
+              </section>
+            ))}
+          </div>
         </>
       )}
-      {result.work ? <DoneList work={result.work} /> : null}
+      <aside className="dc-side" aria-labelledby="dc-side-title">
+        <h3 className="dc-side-title" id="dc-side-title">
+          {t.live.title}
+          <AiMark />
+        </h3>
+        {live.length > 0 ? <LiveBlock live={live} /> : <CaringLine caring={result.caring} />}
+        {result.work ? <DoneList work={result.work} now={now} /> : null}
+      </aside>
     </div>
   )
 }

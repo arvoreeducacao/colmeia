@@ -1,11 +1,12 @@
-import { DoorOpen, type Icon, X } from '@phosphor-icons/react'
+import { DoorOpen, type Icon, Plus, X } from '@phosphor-icons/react'
 import { useMemo, useState } from 'react'
-import { Link } from 'react-router'
+import { Link, useNavigate } from 'react-router'
 import { requestStatuses } from '../../../../src/flows/model.js'
 import { useResource } from '../../api/use-resource.js'
 import { formatCalendarDate, interpolate, plural } from '../../i18n/format.js'
 import { useSession } from '../../session/session-context.js'
 import { PageHeader } from '../../shell/page-header.js'
+import { Button } from '../../ui/button.js'
 import { byNumber, byText, DataTable, dataColumns } from '../../ui/data-table.js'
 import { EmptyState } from '../../ui/empty-state.js'
 import { FilterTabs } from '../../ui/filter-tabs.js'
@@ -16,11 +17,12 @@ import { StatusDot } from '../../ui/status-dot.js'
 import { canRunAdmissions } from './access.js'
 import { type AdmissionRequest, loadAdmissions } from './api.js'
 import { messages } from './messages.js'
+import { NewAdmissionDialog } from './new-admission.js'
 import { nameInTitle } from './view.js'
 
 const text = messages.list
 
-export type ListCopy = typeof messages.list
+export type ListCopy = Omit<typeof messages.list, 'create'>
 
 const isOpen = (request: AdmissionRequest) => request.closedAt === null
 
@@ -218,18 +220,39 @@ export function AdmissionsTable({
 
 export function AdmissionsPage() {
   const session = useSession()
-  const payroll = session.roles.includes('payroll') && !canRunAdmissions(session)
+  const navigate = useNavigate()
+  const [creating, setCreating] = useState(false)
+  const runs = canRunAdmissions(session)
+  const payroll = session.roles.includes('payroll') && !runs
   const resource = useResource(loadAdmissions)
   const meta =
     resource.status === 'ready' ? plural(resource.data.requests.filter(isOpen).length, text.open) : undefined
   return (
     <>
-      <PageHeader title={text.title} meta={meta} />
+      <PageHeader
+        title={text.title}
+        meta={meta}
+        actions={
+          runs ? (
+            <Button variant="primary" size="sm" onClick={() => setCreating(true)}>
+              <Plus aria-hidden="true" />
+              {text.create.open}
+            </Button>
+          ) : undefined
+        }
+      />
       <div className="e-body">
         <ResourceView resource={resource} loading={text.loading} shape="table" error={text.failure}>
           {(data) => <AdmissionsTable requests={data.requests} payroll={payroll} />}
         </ResourceView>
       </div>
+      {runs ? (
+        <NewAdmissionDialog
+          open={creating}
+          onClose={() => setCreating(false)}
+          onStarted={(requestId) => navigate(`/admissions/${requestId}`)}
+        />
+      ) : null}
     </>
   )
 }

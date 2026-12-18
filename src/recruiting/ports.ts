@@ -74,9 +74,11 @@ export function createFakeMessenger(): CandidateMessenger & { sent: OutboundMess
 export function createFakeCalendar(initialBusy: Record<string, BusyInterval[]> = {}): Calendar & {
   events: (CalendarEventInput & { eventId: string })[]
   move(eventId: string, startsAt: string, endsAt: string): void
+  cancel(eventId: string): void
 } {
   const busy = new Map(Object.entries(initialBusy).map(([id, intervals]) => [id, [...intervals]]))
   const events: (CalendarEventInput & { eventId: string })[] = []
+  const cancelled = new Set<string>()
   return {
     events,
     async busy(personIds, from, to) {
@@ -97,11 +99,16 @@ export function createFakeCalendar(initialBusy: Record<string, BusyInterval[]> =
     },
     async eventTime(_organizer, eventId) {
       const event = events.find((e) => e.eventId === eventId)
-      return event ? { startsAt: event.startsAt, endsAt: event.endsAt, cancelled: false } : null
+      return event
+        ? { startsAt: event.startsAt, endsAt: event.endsAt, cancelled: cancelled.has(eventId) }
+        : null
     },
     move(eventId, startsAt, endsAt) {
       const event = events.find((e) => e.eventId === eventId)
       if (event) Object.assign(event, { startsAt, endsAt })
+    },
+    cancel(eventId) {
+      cancelled.add(eventId)
     },
   }
 }

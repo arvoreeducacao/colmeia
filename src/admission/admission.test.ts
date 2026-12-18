@@ -18,6 +18,7 @@ import { ReadAudit } from '../security/audit.js'
 import { createTestVault } from '../security/testing.js'
 import { createApp } from '../server/app.js'
 import { type AdmissionModule, createAdmissionModule } from './index.js'
+import type { DirectHire } from './service.js'
 import type { Envelope, EnvelopeState, NewEnvelope, Signatree } from './signatree.js'
 
 const config: Config = {
@@ -96,9 +97,30 @@ const fakeSignatree: Signatree = {
     return envelopeOf(id)
   },
 }
+const directApplicationId = '55555555-5555-4555-8555-555555555555'
+const directHires: DirectHire[] = []
 const sent: HireMessage[] = []
 const fakeHires: RecruitingHires = {
   async hire(id) {
+    if (id === directApplicationId) {
+      const last = directHires.at(-1)
+      return last
+        ? {
+            ...hire,
+            applicationId: directApplicationId,
+            candidateName: last.name,
+            email: last.email,
+            phone: last.phone,
+            openingTitle: last.title,
+            contract: last.contract,
+            positionId: last.positionId,
+            startDate: last.startDate,
+            teamId: last.teamId,
+            hiringManagerId: last.hiringManagerId,
+            requestedBy: last.requestedBy,
+          }
+        : undefined
+    }
     return id === applicationId ? hire : undefined
   },
   async message(_id, message) {
@@ -190,6 +212,10 @@ describe.skipIf(!testDatabaseUrl)('admission agent', () => {
       [people.peopleTeam]: [{ start: '2027-02-01T12:00:00.000Z', end: '2027-02-01T13:00:00.000Z' }],
     })
     admission = createAdmissionModule({
+      directHire: async (input) => {
+        directHires.push(input)
+        return { applicationId: directApplicationId }
+      },
       engine: flows.engine,
       core,
       hires: fakeHires,
@@ -714,5 +740,51 @@ describe.skipIf(!testDatabaseUrl)('admission agent', () => {
     await flows.engine.approveStep(asPeopleTeam, imported.id, 'leader_brief')
     expect(leaderDms.slice(before).map((dm) => dm.userId)).toEqual(['U-marcos@example.com'])
     expect(leaderDms.at(-1)?.text).toContain('Chegada de Aurora Lins')
+  })
+
+  it('starts an admission with only a name, a personal e-mail and a leader', async () => {
+    const body = {
+      name: 'Bianca Prado',
+      email: 'Bianca.Prado@example.org',
+      phone: '+55 11 98888-7777',
+      title: 'Analista de Dados',
+      positionId,
+      contract: 'pj',
+      startDate: '2027-04-05',
+      leaderId: people.manager,
+    }
+    expect((await call(people.manager, 'POST', '/api/admission/direct', body)).status).toBe(403)
+    expect(
+      (
+        await call(people.peopleTeam, 'POST', '/api/admission/direct', {
+          ...body,
+          positionId: '66666666-6666-4666-8666-666666666666',
+        })
+      ).status,
+    ).toBe(422)
+    expect(
+      (await call(people.peopleTeam, 'POST', '/api/admission/direct', { ...body, leaderId: null })).status,
+    ).toBe(422)
+    const started = await call(people.peopleTeam, 'POST', '/api/admission/direct', body)
+    expect(started.status).toBe(201)
+    expect(directHires.at(-1)).toEqual({
+      name: 'Bianca Prado',
+      email: 'bianca.prado@example.org',
+      phone: '+55 11 98888-7777',
+      title: 'Analista de Dados',
+      contract: 'pj',
+      positionId,
+      startDate: '2027-04-05',
+      teamId: null,
+      teamName: null,
+      hiringManagerId: people.manager,
+      requestedBy: people.peopleTeam,
+    })
+    const request = await flows.engine.requestOf(started.body.requestId)
+    expect(request).toMatchObject({
+      kind: 'admission',
+      subjectRef: `application:${directApplicationId}`,
+      title: 'Admissão · Bianca Prado',
+    })
   })
 })

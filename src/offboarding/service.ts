@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import { z } from 'zod'
 import { zonedTime } from '../admission/time.js'
 import { type AgentActionLog, runAgentStep } from '../agents/actions.js'
 import type { ModelGateway } from '../agents/gateway.js'
@@ -21,6 +22,7 @@ import {
   type ExitPatch,
   type ExitType,
   endOutputSchema,
+  endsAtApproval,
   exitNote,
   exitOutputSchema,
   exitTypeSchema,
@@ -51,7 +53,10 @@ export type AccessState = {
   personAccess(personId: string): Promise<{ pending: { name: string }[]; granted: { name: string }[] }>
 }
 
+export type RoleHolders = { holders(role: 'payroll' | 'people_team'): Promise<string[]> }
+
 export type OffboardingDeps = {
+  roles?: RoleHolders
   engine: FlowEngine
   core: CoreStore
   gateway: ModelGateway
@@ -92,6 +97,20 @@ export type OffboardingDetails = {
   adjust: string | null
   maxWorkedNotice: number
 }
+
+const bookedSchema = z.object({
+  meetings: z.array(
+    z.object({
+      key: z.string(),
+      title: z.string(),
+      startsAt: z.string(),
+      endsAt: z.string(),
+      hostId: z.string(),
+      eventId: z.string(),
+    }),
+  ),
+})
+type BookedMeeting = z.infer<typeof bookedSchema>['meetings'][number]
 
 const AGENT = 'offboarding'
 const PURPOSE = 'offboarding'
@@ -275,8 +294,12 @@ export class OffboardingService {
       noticeDays(exitType, person.startDate, ctx.today),
       this.maxWorkedNotice,
     )
-    const lastDay =
-      reading.lastDay && reading.lastDay >= ctx.today ? reading.lastDay : proposedLastDay(notice, ctx.today)
+    const immediate = endsAtApproval(exitType)
+    const lastDay = immediate
+      ? ctx.today
+      : reading.lastDay && reading.lastDay >= ctx.today
+        ? reading.lastDay
+        : proposedLastDay(notice, ctx.today)
     const reason = reading.reason?.trim() || null
     await core.writeField(person.id, 'exit_type', exitType)
     await core.writeField(person.id, 'exit_reason', reason)
@@ -285,6 +308,7 @@ export class OffboardingService {
       notice,
       fields: reason ? ['exit_type', 'exit_reason'] : ['exit_type'],
       approvedBy: null,
+      immediate,
     }
     const warnings = [
       failed ? 'A IA não conseguiu ler o pedido: confira tipo, motivo e data antes de aprovar.' : null,
@@ -368,17 +392,22 @@ export class OffboardingService {
     }
     const exit = await this.approvedExit(ctx.request.id)
     const person = await this.requirePerson(ctx.request)
-    const hostId = exit.approvedBy ?? ctx.request.requestedBy
-    if (!hostId)
-      return { status: 'waiting', note: 'Ninguém de Gente para receber a entrevista: marque à mão.' }
-    const booked: { key: string; startsAt: string; endsAt: string; hostId: string; eventId: string }[] = []
+    const gente = exit.approvedBy ?? ctx.request.requestedBy
+    const booked: BookedMeeting[] = bookedSchema.safeParse(ctx.step.output).data?.meetings ?? []
+    const missing: string[] = []
     try {
       for (const meeting of ctx.step.definition.meetings) {
+        if (booked.some((done) => done.key === meeting.key)) continue
+        const hostId = await this.meetingHost(meeting.with, person, gente)
+        if (!hostId) {
+          missing.push(meeting.title)
+          continue
+        }
         const date = [addDays(exit.lastDay, meeting.day), addDays(ctx.today, 1)].sort()[1] as string
         const slot = await this.freeSlot(hostId, date, meeting.time, meeting.minutes)
         const { eventId: calendarId } = await this.deps.calendar.createEvent({
           title: `${meeting.title} · ${person.preferredName ?? person.name}`,
-          description: `${meeting.title} com o time de Gente.`,
+          description: `${meeting.title}.`,
           startsAt: slot.start.toISOString(),
           endsAt: slot.end.toISOString(),
           organizerPersonId: hostId,
@@ -387,6 +416,7 @@ export class OffboardingService {
         })
         booked.push({
           key: meeting.key,
+          title: meeting.title,
           startsAt: slot.start.toISOString(),
           endsAt: slot.end.toISOString(),
           hostId,
@@ -398,17 +428,28 @@ export class OffboardingService {
       return {
         status: 'waiting',
         note: 'A agenda não respondeu; tento de novo em uma hora.',
+        output: { meetings: booked },
         wakeAt: new Date(ctx.now.getTime() + HOUR),
       }
     }
-    const first = booked[0]
+    if (booked.length === 0 && missing.length > 0) {
+      return { status: 'waiting', note: `Ninguém para receber: ${missing.join(', ')}. Marque à mão.` }
+    }
+    const lines = booked.map((meeting) => `${meeting.title} em ${shortDate(meeting.startsAt.slice(0, 10))}`)
     return {
       status: 'done',
-      note: first
-        ? `Entrevista de saída marcada para ${shortDate(first.startsAt.slice(0, 10))}.`
+      note: lines.length
+        ? `Marcado: ${lines.join('; ')}.${missing.length ? ` Sem quem receba: ${missing.join(', ')}.` : ''}`
         : 'Nada para marcar.',
       output: { meetings: booked },
     }
+  }
+
+  private async meetingHost(kind: string, person: Person, gente: string | null): Promise<string | null> {
+    if (kind === 'payroll') return (await this.deps.roles?.holders('payroll'))?.[0] ?? null
+    if (kind === 'leader') return person.leaderId
+    if (kind === 'ceo') return (await this.deps.core.chainAbove(person.id)).at(-1)?.id ?? null
+    return gente
   }
 
   private async endContract(ctx: ActionContext): Promise<ActionResult> {
@@ -417,7 +458,7 @@ export class OffboardingService {
     const person = await this.requirePerson(ctx.request)
     const endAt = zonedTime(exit.lastDay, END_OF_DAY, this.timeZone)
     if (person.status !== 'offboarded') {
-      if (ctx.now.getTime() < endAt.getTime()) {
+      if (!exit.immediate && ctx.now.getTime() < endAt.getTime()) {
         return {
           status: 'waiting',
           note: `Encerra o vínculo às ${END_OF_DAY} de ${shortDate(exit.lastDay)}.`,
@@ -429,7 +470,7 @@ export class OffboardingService {
         id: eventId(`offboarded:${ctx.request.id}`),
         personId: person.id,
         type: 'offboarded',
-        occurredAt: endAt.toISOString(),
+        occurredAt: (exit.immediate ? ctx.now : endAt).toISOString(),
         source: 'offboarding',
         tier: 'general',
         summary: 'Desligamento',
@@ -561,6 +602,7 @@ export class OffboardingService {
       patch.reason !== undefined ? patch.reason !== null : exit.output.fields.includes('exit_reason')
     const output: ExitOutput = {
       ...exit.output,
+      ...(patch.exitType ? { immediate: endsAtApproval(patch.exitType) } : {}),
       ...(patch.lastDay ? { lastDay: patch.lastDay } : {}),
       ...(patch.notice ? { notice: splitNotice(patch.notice, this.maxWorkedNotice) } : {}),
       fields: reasonKept ? ['exit_type', 'exit_reason'] : ['exit_type'],

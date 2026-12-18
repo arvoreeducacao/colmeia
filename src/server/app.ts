@@ -72,6 +72,7 @@ export type AppDeps = {
   agentWork?: Hono<AuthEnv>
   slackConnections?: SlackConnectionsModule
   evidenceSources?: Hono<AuthEnv>
+  theme?: { api: Hono<AuthEnv>; publicRoutes: Hono; appStyle: () => Promise<string | null> }
   fetch?: typeof fetch
   now?: () => number
 }
@@ -103,6 +104,7 @@ function apiRoutes({
   agentWork,
   slackConnections,
   evidenceSources,
+  theme,
 }: AppDeps): Hono<AuthEnv> {
   const api = new Hono<AuthEnv>()
   api.use('*', requireViewer(sessions))
@@ -141,6 +143,7 @@ function apiRoutes({
   if (agentWork) api.route('/agents/work', agentWork)
   if (slackConnections) api.route('/slack', slackConnections.api)
   if (evidenceSources) api.route('/evidence-sources', evidenceSources)
+  if (theme) api.route('/theme', theme.api)
   api.route('/client-events', createClientEventsApi())
   return api
 }
@@ -172,6 +175,7 @@ export function createApp(deps?: AppDeps, ready: () => boolean = () => true): Ho
     if (deps.careers?.page) app.route('/public/careers', deps.careers.page)
     if (deps.careers?.reviewAlerts) app.route('/hooks/careers/reviews', deps.careers.reviewAlerts)
     if (deps.learning) app.route('/public/phishing', deps.learning.publicRoutes)
+    if (deps.theme) app.route('/public/theme', deps.theme.publicRoutes)
     if (deps.admission) app.route('/public/admission', deps.admission.publicRoutes)
     if (deps.listening) app.route('/public/listening', deps.listening.publicRoutes)
     if (deps.listening?.audioHooks) app.route('/hooks/compliance/audio', deps.listening.audioHooks)
@@ -210,6 +214,6 @@ export function createApp(deps?: AppDeps, ready: () => boolean = () => true): Ho
       return c.html(candidatePage)
     })
   }
-  mountWeb(app, join(process.cwd(), 'dist/web'))
+  mountWeb(app, join(process.cwd(), 'dist/web'), deps?.theme?.appStyle)
   return app
 }

@@ -77,12 +77,17 @@ import { createSlackModule, loadSlackConfig, slackSocketConfig } from './slack/i
 import { SlackThreads } from './slack/threads.js'
 import { createTimeOffNotice } from './slack/time-off.js'
 import { createSlackDirect } from './slack/web-api.js'
+import { createPublicThemeRoutes, createThemeApi } from './theme/api.js'
+import { currentAppStyle, setThemeStore } from './theme/index.js'
+import { ThemeStore } from './theme/store.js'
 import { localDate } from './time/clock.js'
 import { createTimeModule, loadTimeConfig } from './time/index.js'
 
 const config = loadConfig()
 if (!config.databaseUrl) throw new Error('DATABASE_URL is required')
 const pool = createPool(config.databaseUrl)
+const themeStore = new ThemeStore(pool)
+setThemeStore(themeStore)
 await migrate(pool)
 const backgroundLoops: Array<() => void> = []
 const keyConfig = loadKeyConfig()
@@ -200,6 +205,7 @@ const signatreeConfig = loadSignatreeConfig()
 if (!signatreeConfig) console.warn('signatree is not configured: admission contracts go by hand')
 const admission = config.sessionSecret
   ? createAdmissionModule({
+      directHire: (input) => recruiting.store.createDirectHire(input),
       engine: flows.engine,
       core,
       hires: recruiting.hires,
@@ -212,6 +218,7 @@ const admission = config.sessionSecret
       signatree: signatreeConfig
         ? { client: createSignatree(signatreeConfig), templates: signatreeConfig.templates }
         : undefined,
+      documentsTemplate: process.env.ADMISSION_WHATSAPP_TEMPLATE || null,
       timeZone: process.env.TIME_ZONE || undefined,
     })
   : undefined
@@ -239,6 +246,7 @@ if (accounts.readings.configured.length === 0)
 accounts.start()
 const access = createAccessModule({ people: core, timeline: core, pool, readings: accounts.readings })
 const offboarding = createOffboardingModule({
+  roles: { holders: (role) => sessions.holders(role) },
   engine: flows.engine,
   core,
   gateway,
@@ -667,6 +675,11 @@ const app = createApp(
     evidenceSources: evidence.routes,
     agentWork: createAgentWorkApi({ source: new AgentActionLog(pool) }),
     slackConnections,
+    theme: {
+      api: createThemeApi(themeStore),
+      publicRoutes: createPublicThemeRoutes(themeStore),
+      appStyle: currentAppStyle,
+    },
   },
   () => warmed || Date.now() - bootedAt > WARM_LIMIT_MS,
 )
