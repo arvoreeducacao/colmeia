@@ -29,7 +29,7 @@ import {
   type Proposal,
 } from '../reviews/performance-api.js'
 import { loadProbationList, type ProbationSummary } from '../reviews/probation-api.js'
-import { loadBoard, type PendingCard } from '../time/api.js'
+import { loadBoard, loadPayroll, type PendingCard } from '../time/api.js'
 import { canSeeCompanyBoard } from '../time/people-time-off-page.js'
 import { loadWork, type Work } from './work-api.js'
 
@@ -59,6 +59,7 @@ export type Decision =
   | { area: 'climate'; id: string; survey: SurveySummary }
   | { area: 'climate'; id: string; reading: GroupReading }
   | { area: 'time_off'; id: string; card: PendingCard }
+  | { area: 'time_off'; id: string; toPayroll: number }
   | { area: 'listening'; id: string; report: ReportSummary }
   | { area: 'listening'; id: string; conduct: ConductAlert }
   | { area: 'indicators'; id: string; finding: Finding }
@@ -145,10 +146,11 @@ export function climateDecisions(surveys: readonly SurveySummary[]): Decision[] 
     .map((survey) => ({ area: 'climate', id: `survey:${survey.id}`, survey }))
 }
 
-export function timeOffDecisions(cards: readonly PendingCard[]): Decision[] {
-  return cards
+export function timeOffDecisions(cards: readonly PendingCard[], toPayroll = 0): Decision[] {
+  const decisions: Decision[] = cards
     .filter((card) => card.canDecide)
     .map((card) => ({ area: 'time_off', id: `time-off:${card.id}`, card }))
+  return toPayroll > 0 ? [{ area: 'time_off', id: 'time-off:payroll', toPayroll }, ...decisions] : decisions
 }
 
 export function listeningDecisions(
@@ -294,9 +296,13 @@ export function decisionSources(session: Session, recruiting: RecruitingClient):
     {
       area: 'time_off',
       visible: canSeeCompanyBoard,
-      load: async (signal) => ({
-        decisions: timeOffDecisions((await loadBoard({ scope: 'company' })(signal)).pending),
-      }),
+      load: async (signal) => {
+        const [board, payroll] = await Promise.all([
+          loadBoard({ scope: 'company' })(signal),
+          session.roles.includes('payroll') ? loadPayroll(signal) : null,
+        ])
+        return { decisions: timeOffDecisions(board.pending, payroll?.items.length ?? 0) }
+      },
     },
     {
       area: 'listening',

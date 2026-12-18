@@ -212,3 +212,25 @@ export const declineTimeOff = (id: string) => send(`/time-off/requests/${id}/dec
 export const cancelTimeOff = (id: string) => send(`/time-off/requests/${id}/cancel`, 'POST')
 
 export const exportHref = (from: string, to: string) => `${timeApi}/time-off/export.csv?from=${from}&to=${to}`
+
+export const payrollSchema = z.object({
+  items: z.array(
+    z.object({
+      id: z.string(),
+      person: z.object({ id: z.string(), name: z.string() }),
+      kind: z.enum(['vacation', 'day_off']),
+      startDate: calendarDate,
+      endDate: calendarDate,
+      days: z.number(),
+    }),
+  ),
+})
+export type PayrollList = z.infer<typeof payrollSchema>
+
+export const loadPayroll = (signal?: AbortSignal) =>
+  fetchJsonOr(`${timeApi}/time-off/payroll`, payrollSchema, { signal })
+
+export const payrollCsvHref = `${timeApi}/time-off/payroll.csv`
+
+export const markSentToPayroll = async (ids: readonly string[]) =>
+  z.object({ sent: z.number() }).parse(await send('/time-off/payroll/sent', 'POST', { ids }))

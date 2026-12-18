@@ -251,6 +251,13 @@ export const decideMessages = {
     short: 'Time abaixo do mínimo',
     clt: 'Regra da CLT para conferir',
     action: 'Decidir o pedido',
+    payrollTitle: {
+      zero: '',
+      one: 'Mandar 1 pedido aprovado à folha',
+      other: 'Mandar {count} pedidos aprovados à folha',
+    },
+    payrollDetail: 'Férias e folgas aprovadas que a folha ainda não recebeu',
+    payrollAction: 'Mandar à folha',
   },
   listening: {
     title: 'Relato {protocol} espera resposta',

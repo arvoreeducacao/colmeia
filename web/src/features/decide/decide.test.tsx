@@ -56,11 +56,19 @@ describe('decisions', () => {
       expect(decision.area === 'probation' && decision.period.waitingDecision).toBe(true)
     }
     for (const decision of timeOffDecisions(boardExample.pending)) {
-      expect(decision.area === 'time_off' && decision.card.canDecide).toBe(true)
+      expect(decision.area === 'time_off' && 'card' in decision && decision.card.canDecide).toBe(true)
     }
     for (const decision of climateDecisions(exampleSurveys(peopleTeam))) {
       expect(decision.area === 'climate' && 'survey' in decision && decision.survey.status).toBe('draft')
     }
+    const toPayroll = timeOffDecisions(boardExample.pending, 3)[0]
+    expect(toPayroll).toEqual({ area: 'time_off', id: 'time-off:payroll', toPayroll: 3 })
+    expect(present(toPayroll as Decision)).toMatchObject({
+      title: 'Mandar 3 pedidos aprovados à folha',
+      to: '/time-off',
+      action: 'Mandar à folha',
+    })
+    expect(timeOffDecisions([], 0)).toEqual([])
     const conduct = conductAlertsExample().map((alert, index) =>
       index === 0 ? alert : { ...alert, seenAt: 'x' },
     )

@@ -67,6 +67,36 @@ export const messages = {
     peopleTitle: 'Férias e ausências',
     ask: 'Pedir férias ou folga',
     toPayroll: 'Mandar para a folha',
+    payrollDays: { zero: '0 dia', one: '1 dia', other: '{count} dias' },
+    payroll: {
+      title: {
+        zero: '',
+        one: '1 pedido aprovado ainda não foi para a folha',
+        other: '{count} pedidos aprovados ainda não foram para a folha',
+      },
+      hint: {
+        zero: '',
+        one: 'Baixe a planilha, mande à folha e marque como enviado. Ele sai desta lista.',
+        other: 'Baixe a planilha, mande à folha e marque como enviados. Eles saem desta lista.',
+      },
+      confirm: {
+        zero: '',
+        one: 'Marcar 1 pedido como enviado à folha?',
+        other: 'Marcar {count} pedidos como enviados à folha?',
+      },
+      confirmYes: 'Confirmar',
+      confirmNo: 'Cancelar',
+      download: 'Baixar a planilha',
+      mark: { one: 'Marcar 1 como enviado', other: 'Marcar {count} como enviados', zero: '' },
+      marking: 'Marcando…',
+      marked: {
+        one: 'Você marcou 1 pedido como enviado à folha às {time}.',
+        other: 'Você marcou {count} pedidos como enviados à folha às {time}.',
+        zero: '',
+      },
+      failed: 'Não conseguimos marcar. Tente de novo.',
+      label: 'Para a folha',
+    },
     loadError: 'Não conseguimos carregar as férias.',
     companyOnly: {
       title: 'Só Gente e DP e a folha veem as férias da empresa',

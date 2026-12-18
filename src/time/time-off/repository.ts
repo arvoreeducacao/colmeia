@@ -8,11 +8,14 @@ export type TimeOffRepository = {
   getTeamMinimum(teamId: string): Promise<number | null>
   setTeamMinimum(teamId: string, minimum: number | null): Promise<void>
   listHolidays(): Promise<string[]>
+  listUnsentToPayroll(): Promise<TimeOff[]>
+  markSentToPayroll(ids: readonly string[], by: string, at: string): Promise<number>
 }
 
 export class InMemoryTimeOffRepository implements TimeOffRepository {
   private readonly items = new Map<string, TimeOff>()
   private readonly minimums = new Map<string, number>()
+  readonly sent = new Map<string, { at: string; by: string }>()
   readonly holidays = new Set<string>()
 
   async save(timeOff: TimeOff): Promise<void> {
@@ -50,5 +53,22 @@ export class InMemoryTimeOffRepository implements TimeOffRepository {
 
   async listHolidays(): Promise<string[]> {
     return [...this.holidays].sort()
+  }
+
+  async listUnsentToPayroll(): Promise<TimeOff[]> {
+    return [...this.items.values()]
+      .filter((item) => item.status === 'approved' && !this.sent.has(item.id))
+      .map((item) => ({ ...item }))
+      .sort((a, b) => a.startDate.localeCompare(b.startDate))
+  }
+
+  async markSentToPayroll(ids: readonly string[], by: string, at: string): Promise<number> {
+    let count = 0
+    for (const id of new Set(ids)) {
+      if (this.items.get(id)?.status !== 'approved' || this.sent.has(id)) continue
+      this.sent.set(id, { at, by })
+      count += 1
+    }
+    return count
   }
 }
