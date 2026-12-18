@@ -53,28 +53,21 @@ describe('one-on-one meetings from the calendar', () => {
 })
 
 describe('the suggested agenda', () => {
-  it('starts from open plan actions and the goals at risk', () => {
+  it('starts from open plan actions and shared feedback', () => {
     expect(
       agendaLines({
         plan: { actionsTotal: 4, actionsDone: 1, nextDueOn: '2027-04-10' },
-        goals: [
-          { title: 'Lançar o app', progress: 60, confidence: 'on_track' },
-          { title: 'Reduzir chamados', progress: 20, confidence: 'off_track' },
-          { title: 'Treinar o time', progress: 10, confidence: 'at_risk' },
-        ],
         sharedFeedback: 2,
       }),
     ).toEqual([
       'PDI: 3 de 4 ações abertas, a próxima vence em 10/04',
-      'Meta "Reduzir chamados": 20%, fora do rumo',
-      'Meta "Treinar o time": 10%, em risco',
       '2 feedbacks recentes que a pessoa compartilhou com você',
       'Como está a carga de trabalho e o que pode ajudar',
     ])
   })
 
   it('suggests a plan when there is none', () => {
-    expect(agendaLines({ plan: null, goals: [], sharedFeedback: 0 })).toEqual([
+    expect(agendaLines({ plan: null, sharedFeedback: 0 })).toEqual([
       'PDI: ainda não há um plano ativo; vale combinar os próximos passos',
       'Como está a carga de trabalho e o que pode ajudar',
     ])

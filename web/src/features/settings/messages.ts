@@ -25,7 +25,7 @@ export const messages = {
         title: 'Lembrete de 1:1 pela agenda',
         does: 'Quando a agenda não mostra 1:1 com alguém do time há 30 dias, a IA avisa a liderança no Slack com uma pauta sugerida.',
         rules:
-          'A IA lê só quem participou e quando, nunca o título ou o conteúdo da reunião. A pauta vem das ações do PDI, das metas e dos feedbacks que a pessoa compartilhou. Quando o gravador de reuniões estiver ligado, as conversas gravadas substituem a agenda.',
+          'A IA lê só quem participou e quando, nunca o título ou o conteúdo da reunião. A pauta vem das ações do PDI e dos feedbacks que a pessoa compartilhou. Quando o gravador de reuniões estiver ligado, as conversas gravadas substituem a agenda.',
       },
       peer_feedback: {
         title: 'Feedback entre pessoas',
