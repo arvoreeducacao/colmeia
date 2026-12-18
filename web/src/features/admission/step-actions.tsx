@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Button } from '../../ui/button.js'
 import { runStep, type StepCommand, type StepView } from './api.js'
 import { messages } from './messages.js'
+import { handoffDraft } from './view.js'
 
 const text = messages.step
 
@@ -10,6 +11,7 @@ const finishedByPeopleTeam: ReadonlySet<string> = new Set(['send_contract'])
 export function commandsOf(step: StepView): StepCommand[] {
   if (step.status === 'awaiting_approval' && step.canDecide) return ['approve']
   if (step.status === 'failed' && step.canAct) return ['retry']
+  if (handoffDraft(step) && step.canDecide) return ['complete']
   if (
     step.status === 'waiting' &&
     (step.owner !== 'agent' || finishedByPeopleTeam.has(step.definition.action ?? '')) &&
@@ -58,7 +60,9 @@ export function StepActions({
         <Button
           key={command}
           size="sm"
-          variant={command === 'approve' ? 'primary' : 'default'}
+          variant={
+            command === 'approve' || (command === 'complete' && handoffDraft(step)) ? 'primary' : 'default'
+          }
           disabled={busy}
           onClick={() => void run(command)}
         >

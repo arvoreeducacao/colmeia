@@ -28,6 +28,7 @@ import {
 } from './api.js'
 import { type Directory, loadDirectory, nameOf, titleOf } from './directory.js'
 import { DocumentsPanel } from './documents-panel.js'
+import { HandoffText } from './handoff-text.js'
 import { JourneyApproval, journeyDraft, sentLine, unfinished } from './journey-step.js'
 import { messages } from './messages.js'
 import { RecordForm } from './record-form.js'
@@ -38,6 +39,7 @@ import {
   dayLabel,
   fullName,
   groupByDay,
+  handoffDraft,
   localDate,
   personName,
   phases,
@@ -112,6 +114,7 @@ function StepCard({
 }) {
   const tone: StepTone = toneOf(step)
   const draft = journeyDraft(step)
+  const handoff = handoffDraft(step)
   const blocked = draft ? draft.needsText || unfinished(draft.draft) : false
   const sent = sentLine(step, recipients)
   const Icon = blocked ? Warning : toneIcons[tone]
@@ -134,6 +137,7 @@ function StepCard({
         </span>
         {note ? <small>{note}</small> : null}
         {sent ? <small className={sent.fresh ? 'ad-sent e-fresh' : 'ad-sent'}>{sent.text}</small> : null}
+        {handoff ? <HandoffText draft={handoff} /> : null}
         <span className="ad-step-meta">
           {step.approval && tone !== 'done' && tone !== 'skipped' ? (
             <span className="ad-step-approval">{messages.step.approvalBy[step.approval]}</span>

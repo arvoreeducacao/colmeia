@@ -226,6 +226,48 @@
   color: var(--person);
 }
 
+.ad-handoff {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 6px;
+  padding: 10px 12px;
+  border-radius: var(--r-card);
+  background: var(--ai-wash);
+  max-width: 64ch;
+}
+
+.ad-handoff-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: 11.5px;
+  color: var(--ai);
+}
+
+.ad-handoff-title {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 550;
+}
+
+.ad-handoff-body {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.5;
+  white-space: pre-line;
+  color: var(--ink-2);
+}
+
+.ad-handoff-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+}
+
 .ad-step-actions {
   display: flex;
   flex-wrap: wrap;

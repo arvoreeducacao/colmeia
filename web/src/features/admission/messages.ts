@@ -95,6 +95,12 @@ export const messages = {
     working: 'Enviando',
     failed: 'Não deu certo. Tente de novo.',
     blocked: 'parado, espera alguém completar o texto',
+    handoff: {
+      label: 'Texto pronto para mandar',
+      copy: 'Copiar texto',
+      copied: 'Copiado',
+      copyFailed: 'Não deu para copiar. Selecione o texto e copie.',
+    },
     approvalBy: {
       people_team: 'Gente aprova',
       leader: 'A liderança aprova',
