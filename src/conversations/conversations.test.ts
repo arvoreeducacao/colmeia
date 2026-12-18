@@ -1,6 +1,8 @@
+import { randomUUID } from 'node:crypto'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createFakeGateway, type FakeGateway } from '../agents/fake-gateway.js'
 import { SessionStore } from '../auth/sessions.js'
+import type { ComplianceEvidence } from '../compliance/vault.js'
 import type { Config } from '../config.js'
 import { people } from '../core/fixtures.js'
 import { CoreStore } from '../core/store.js'
@@ -49,6 +51,7 @@ describe.skipIf(!testDatabaseUrl)('conversation signals', () => {
   let app: ReturnType<typeof createApp>
   let clock = new Date('2027-03-01T12:00:00Z')
   let sessions: SessionStore
+  const sealed: ComplianceEvidence[] = []
   const cookies = new Map<string, string>()
   const signIn = async (...ids: string[]) => {
     for (const id of ids) cookies.set(id, `colmeia_session=${(await sessions.create(id)).token}`)
@@ -106,6 +109,12 @@ describe.skipIf(!testDatabaseUrl)('conversation signals', () => {
       vault: await createTestVault(pool),
       gateway,
       inboundToken: token,
+      compliance: {
+        async seal(evidence) {
+          sealed.push(evidence)
+          return { id: randomUUID(), objectKey: `cases/${sealed.length}/evidence.json`, recipients: ['lia'] }
+        },
+      },
       now: () => clock,
       timeZone: 'America/Sao_Paulo',
     })
@@ -287,6 +296,22 @@ describe.skipIf(!testDatabaseUrl)('conversation signals', () => {
     )
     expect(JSON.stringify(logged.rows)).not.toContain('proativo')
     expect(logged.rows[0]?.input).toMatchObject({ length: transcript.length, participants: 2 })
+    expect(sealed).toEqual([
+      {
+        source: 'recorder',
+        externalId: 'meeting-3',
+        heldOn: '2027-03-05',
+        participants: ['marcos@example.com', 'caio@example.com'],
+        conduct: [300],
+        transcript,
+      },
+    ])
+    const cases = await pool.query<{ dedupe_key: string; opened_on: string }>(
+      "SELECT dedupe_key, to_char(opened_on, 'YYYY-MM-DD') AS opened_on FROM compliance_cases",
+    )
+    expect(cases.rows).toHaveLength(1)
+    expect(cases.rows[0]?.opened_on).toBe('2027-03-05')
+    expect(JSON.stringify(cases.rows)).not.toContain('meeting-3')
     const ignored = await hook('POST', '', {
       source: 'recorder',
       externalId: 'meeting-4',

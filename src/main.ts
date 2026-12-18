@@ -1,4 +1,5 @@
 import { ECSClient } from '@aws-sdk/client-ecs'
+import { KMSClient } from '@aws-sdk/client-kms'
 import { serve } from '@hono/node-server'
 import { createAccessModule } from './access/index.js'
 import { createAccountsModule, loadAccountsConfig } from './accounts/index.js'
@@ -13,6 +14,7 @@ import { createPublicCareers } from './careers/index.js'
 import { createPagesModule } from './careers/pages/index.js'
 import { createPostgresPagesRepository } from './careers/pages/postgres.js'
 import { createReviewAlerts } from './careers/reviews/index.js'
+import { createComplianceVault, loadComplianceConfig } from './compliance/vault.js'
 import { loadConfig } from './config.js'
 import { agendaLines } from './conversations/agenda.js'
 import { createMeetingCalendar } from './conversations/calendar.js'
@@ -256,6 +258,7 @@ const promotion = createPromotionModule({
   direct: slackConfig ? createSlackDirect(slackConfig.botToken) : undefined,
 })
 const launches = createLaunchesModule({ pool })
+const complianceConfig = loadComplianceConfig()
 const conversations = createConversationsModule({
   pool,
   core,
@@ -276,8 +279,17 @@ const conversations = createConversationsModule({
       return agendaLines({ plan, sharedFeedback })
     },
   },
+  compliance: complianceConfig
+    ? createComplianceVault({
+        config: complianceConfig,
+        kms: new KMSClient({ region: complianceConfig.region }),
+        s3: createS3Client(complianceConfig.region),
+      })
+    : null,
   timeZone: process.env.TIME_ZONE || undefined,
 })
+if (!complianceConfig)
+  console.warn('the compliance vault is not configured: conduct cases are not kept as evidence')
 if (!conversations.hookRoutes)
   console.warn('CONVERSATIONS_INBOUND_TOKEN is not set: meeting recorders cannot send conversations')
 if (!conversations.notices) console.warn('SLACK_BOT_TOKEN is not set: conversation alerts stay on the screen')
