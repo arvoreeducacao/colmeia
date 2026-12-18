@@ -70,6 +70,37 @@ describe('account readings', () => {
     expect(logged).toEqual(['account reading of google failed'])
   })
 
+  it('keeps the photo of each active Google account by any of its e-mails', async () => {
+    const withPhoto: ExternalAccount = {
+      ...ana,
+      emails: ['ana@example.com', 'ana.prado@example.com'],
+      photoUrl: 'https://lh3.googleusercontent.com/a/ana',
+    }
+    const suspended: ExternalAccount = {
+      ...shared,
+      active: false,
+      photoUrl: 'https://lh3.googleusercontent.com/a/contact',
+    }
+    const readings = new AccountReadings({ readers: [reader([[withPhoto, shared, suspended]])] })
+    expect(readings.photoUrlOf('ana@example.com')).toBeNull()
+    await readings.refresh()
+    expect(readings.photoUrlOf('Ana@Example.com')).toBe('https://lh3.googleusercontent.com/a/ana')
+    expect(readings.photoUrlOf('ana.prado@example.com')).toBe('https://lh3.googleusercontent.com/a/ana')
+    expect(readings.photoUrlOf('contato@example.com')).toBeNull()
+    expect(readings.photoUrlOf('nobody@example.com')).toBeNull()
+  })
+
+  it('keeps the photos of the last good reading when the next one fails', async () => {
+    const withPhoto: ExternalAccount = { ...ana, photoUrl: 'https://lh3.googleusercontent.com/a/ana' }
+    const readings = new AccountReadings({
+      readers: [reader([[withPhoto], new Error('google users.list failed with status 500')])],
+      log: () => undefined,
+    })
+    await readings.refresh()
+    await readings.refresh()
+    expect(readings.photoUrlOf('ana@example.com')).toBe('https://lh3.googleusercontent.com/a/ana')
+  })
+
   it('does not start a loop without readers', () => {
     const module = createAccountsModule({
       config: { google: null, slack: null, github: null, aws: null, intervalMs: 3_600_000 },

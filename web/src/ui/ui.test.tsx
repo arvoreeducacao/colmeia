@@ -1,8 +1,9 @@
 import { House } from '@phosphor-icons/react'
+import type { ReactElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { MemoryRouter } from 'react-router'
 import { describe, expect, it } from 'vitest'
-import { Avatar } from './avatar.js'
+import { Avatar, AvatarView } from './avatar.js'
 import { Button, ButtonLink } from './button.js'
 import { EmptyState } from './empty-state.js'
 import { FilterTabs } from './filter-tabs.js'
@@ -77,6 +78,39 @@ describe('Avatar', () => {
     expect(renderToStaticMarkup(<Avatar name="Rui Pacheco" />)).toBe(
       '<span class="e-ini e-ini-md" aria-hidden="true">RP</span>',
     )
+  })
+})
+
+describe('Avatar with a photo', () => {
+  it('loads the photo of the person lazily and keeps the initials behind it', () => {
+    const html = renderToStaticMarkup(<Avatar name="Rui Pacheco" personId="p-1" />)
+    expect(html).toContain('>RP<img')
+    expect(html).toContain('src="/api/people/p-1/photo"')
+    expect(html).toContain('alt="Rui Pacheco"')
+    expect(html).toContain('loading="lazy"')
+  })
+
+  it('falls back to the initials when the photo fails to load', () => {
+    let failed = 0
+    const shown = AvatarView({
+      name: 'Rui Pacheco',
+      size: 'md',
+      photoPath: '/api/people/p-1/photo',
+      onPhotoError: () => {
+        failed += 1
+      },
+    })
+    const image = (shown.props.children as unknown[])[1] as ReactElement<{ onError: () => void }>
+    image.props.onError()
+    expect(failed).toBe(1)
+    const fallback = renderToStaticMarkup(
+      <AvatarView name="Rui Pacheco" size="md" photoPath={null} onPhotoError={() => undefined} />,
+    )
+    expect(fallback).toBe('<span class="e-ini e-ini-md" aria-hidden="true">RP</span>')
+  })
+
+  it('shows only the initials without a person id', () => {
+    expect(renderToStaticMarkup(<Avatar name="Rui Pacheco" personId={null} />)).not.toContain('<img')
   })
 })
 

@@ -11,7 +11,7 @@ const text = messages.orgChart
 function PersonRow({ person, lead }: { person: ChartPerson; lead: boolean }) {
   return (
     <div className="org-row">
-      <Avatar name={person.name} size="sm" />
+      <Avatar name={person.name} personId={person.id} size="sm" />
       <Link className="org-row-name" to={`/people/${person.id}`}>
         {person.name}
       </Link>

@@ -68,7 +68,7 @@ export function ResultItem({
     <li className="office-row">
       <button type="button" className="office-item" aria-pressed={pressed} onClick={() => onPick(result)}>
         {result.kind === 'person' ? (
-          <Avatar name={result.person.name} size="sm" />
+          <Avatar name={result.person.name} personId={result.person.id} size="sm" />
         ) : (
           <span className="office-room-icon" aria-hidden="true">
             <Door />

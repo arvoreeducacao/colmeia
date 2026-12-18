@@ -30,7 +30,7 @@ export function peopleColumns(extra: ExtraColumn) {
       meta: { label: text.columns.person },
       cell: ({ row }) => (
         <Link className="pp-who" to={`/people/${row.original.id}`} title={row.original.name}>
-          <Avatar name={row.original.name} size="sm" />
+          <Avatar name={row.original.name} personId={row.original.id} size="sm" />
           <b>{row.original.name}</b>
         </Link>
       ),

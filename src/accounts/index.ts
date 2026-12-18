@@ -1,8 +1,11 @@
+import type { Hono } from 'hono'
+import type { AuthEnv } from '../auth/middleware.js'
 import { type SyncLoop, startSyncLoop } from '../time/sync-loop.js'
 import { createAwsReader } from './aws.js'
 import type { AccountsConfig } from './config.js'
 import { createGitHubReader } from './github.js'
 import { createGoogleReader } from './google.js'
+import { createPhotoRoutes, type PhotoPeople } from './photos.js'
 import { AccountReadings } from './readings.js'
 import { createSlackReader } from './slack.js'
 import type { AccountReader } from './types.js'
@@ -13,6 +16,7 @@ export { AccountReadings } from './readings.js'
 
 export type AccountsModule = {
   readings: AccountReadings
+  photoRoutes(people: PhotoPeople): Hono<AuthEnv>
   start(): SyncLoop | undefined
 }
 
@@ -34,6 +38,7 @@ export function createAccountsModule(deps: {
   const readings = new AccountReadings({ readers: deps.readers ?? readersOf(deps.config), log })
   return {
     readings,
+    photoRoutes: (people) => createPhotoRoutes({ people, photos: readings }),
     start() {
       if (readings.configured.length === 0) return undefined
       const loop = startSyncLoop({

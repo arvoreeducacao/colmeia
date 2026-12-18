@@ -82,7 +82,7 @@ function MemberCard({
   return (
     <div className="mt-card">
       <Link className="mt-card-main" to={`/people/${member.id}`}>
-        <Avatar name={member.name} />
+        <Avatar name={member.name} personId={member.id} />
         <span className="mt-card-text">
           <b className="mt-card-name">{member.name}</b>
           {member.positionTitle ? <small>{member.positionTitle}</small> : null}

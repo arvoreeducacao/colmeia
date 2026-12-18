@@ -31,7 +31,7 @@ function Hero({ summary }: { summary: LeaderSummary }) {
   const position = summary.leader.positionTitle ?? summary.leader.teamName
   return (
     <div className="ld-hero">
-      <Avatar name={summary.leader.name} size="lg" />
+      <Avatar name={summary.leader.name} personId={summary.leader.id} size="lg" />
       <div className="ld-hero-who">
         <h2 className="ld-hero-name">{summary.leader.name}</h2>
         <p className="e-muted">
@@ -173,7 +173,7 @@ function Contacts({ summary, period }: { summary: LeaderSummary; period: PeriodK
               <tr key={contact.person.id}>
                 <td>
                   <span className="ld-cadence-who">
-                    <Avatar name={contact.person.name} size="sm" />
+                    <Avatar name={contact.person.name} personId={contact.person.id} size="sm" />
                     {contact.person.name}
                   </span>
                 </td>

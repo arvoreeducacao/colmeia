@@ -790,7 +790,7 @@ function GroupCard({ session }: { session: NonNullable<Evidence['groupSession']>
         <span className="rc-card-title">{text.evidenceTabs.group}</span>
       </h3>
       <p className="rc-actor">
-        <Avatar name={session.by.name} size="sm" />
+        <Avatar name={session.by.name} personId={session.by.id} size="sm" />
         {interpolate(text.group[session.outcome], { name: firstName(session.by.name) })}
       </p>
       {session.notes ? <p className="rc-answer">{session.notes}</p> : null}

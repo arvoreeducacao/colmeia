@@ -88,7 +88,11 @@ function whoName(row: RejectionRow): string {
 function Who({ row }: { row: RejectionRow }) {
   return (
     <span className="rc-actor">
-      {row.byAgent ? <AgentMark /> : row.by ? <Avatar name={row.by.name} size="sm" /> : null}
+      {row.byAgent ? (
+        <AgentMark />
+      ) : row.by ? (
+        <Avatar name={row.by.name} personId={row.by.id} size="sm" />
+      ) : null}
       {whoName(row)}
     </span>
   )

@@ -100,7 +100,7 @@ export function DeskCard({
       </header>
       <p className="desk-card-state">
         {status.kind === 'taken' ? (
-          <Avatar name={status.person.name} size="sm" />
+          <Avatar name={status.person.name} personId={status.person.id} size="sm" />
         ) : (
           <span className="desk-card-dot" aria-hidden="true" />
         )}
