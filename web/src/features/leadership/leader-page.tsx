@@ -1,5 +1,5 @@
 import { Check, LockSimple, WarningCircle, X } from '@phosphor-icons/react'
-import { useCallback } from 'react'
+import { useCallback, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { ApiError } from '../../api/fetch-json.js'
 import { useResource } from '../../api/use-resource.js'
@@ -7,13 +7,14 @@ import { interpolate, plural } from '../../i18n/format.js'
 import { useSession } from '../../session/session-context.js'
 import { AiMark } from '../../ui/ai.js'
 import { Avatar } from '../../ui/avatar.js'
-import { ButtonLink } from '../../ui/button.js'
+import { Button, ButtonLink } from '../../ui/button.js'
 import { Chip } from '../../ui/chip.js'
 import { EmptyState } from '../../ui/empty-state.js'
 import { HelpTip } from '../../ui/help-tip.js'
 import { ResourceView } from '../../ui/resource-view.js'
-import { StatusDot } from '../../ui/status-dot.js'
+import { type Status, StatusDot } from '../../ui/status-dot.js'
 import {
+  type CalendarItem,
   type Contact,
   type LeaderContent,
   type LeaderSummary,
@@ -23,7 +24,7 @@ import {
 } from './api.js'
 import { messages } from './messages.js'
 import { MetBar, PeriodSwitch, TopBar, usePeriod } from './parts.js'
-import { alertText, alertTone, firstName, relativeDay, scoreText } from './view.js'
+import { alertText, alertTone, firstName, hourOf, longDay, relativeDay, scoreText } from './view.js'
 
 const t = messages.leader
 
@@ -439,6 +440,80 @@ export function Quality({
   )
 }
 
+const HISTORY_ROWS = 6
+
+const calendarTone: Record<CalendarItem['status'], Status> = {
+  scheduled: 'idle',
+  held: 'ok',
+  cancelled: 'warn',
+}
+
+function CalendarRows({ items }: { items: readonly CalendarItem[] }) {
+  const c = t.calendar
+  return (
+    <ul className="ld-calendar-list">
+      {items.map((item) => (
+        <li key={`${item.person.id}-${item.startsAt}`} className="ld-calendar-row">
+          <Avatar name={item.person.name} size="sm" />
+          <span className="ld-calendar-who">{item.person.name}</span>
+          <span className="ld-calendar-when e-muted">
+            {interpolate(c.when, { day: longDay(item.startsAt), hour: hourOf(item.startsAt) })}
+          </span>
+          <span className="ld-calendar-status">
+            <StatusDot status={calendarTone[item.status]} />
+            {c.status[item.status]}
+          </span>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+export function OneOnOneCalendar({
+  items,
+  now = new Date(),
+}: {
+  items: readonly CalendarItem[]
+  now?: Date
+}) {
+  const c = t.calendar
+  const [all, setAll] = useState(false)
+  const at = now.toISOString()
+  const ahead = (item: CalendarItem) => item.status === 'scheduled' || item.startsAt >= at
+  const next = items.filter(ahead)
+  const past = items.filter((item) => !ahead(item)).reverse()
+  const shown = all ? past : past.slice(0, HISTORY_ROWS)
+  return (
+    <section className="ld-section" aria-labelledby="ld-calendar-title">
+      <h2 id="ld-calendar-title" className="ld-section-title">
+        {c.title}
+        <HelpTip label={c.title} text={c.help} />
+      </h2>
+      <div className="ld-calendar">
+        <div className="ld-calendar-col">
+          <h3 className="ld-calendar-head">
+            {c.next}
+            <span className="e-muted">{plural(next.length, c.count)}</span>
+          </h3>
+          {next.length === 0 ? <p className="e-muted">{c.noNext}</p> : <CalendarRows items={next} />}
+        </div>
+        <div className="ld-calendar-col">
+          <h3 className="ld-calendar-head">
+            {c.history}
+            <span className="e-muted">{plural(past.length, c.count)}</span>
+          </h3>
+          {past.length === 0 ? <p className="e-muted">{c.noHistory}</p> : <CalendarRows items={shown} />}
+          {past.length > HISTORY_ROWS ? (
+            <Button variant="quiet" size="sm" className="ld-calendar-more" onClick={() => setAll(!all)}>
+              {all ? c.showLess : interpolate(c.showAll, { count: past.length })}
+            </Button>
+          ) : null}
+        </div>
+      </div>
+    </section>
+  )
+}
+
 function Alerts({ summary }: { summary: LeaderSummary }) {
   if (summary.alerts.length === 0) return null
   return (
@@ -535,6 +610,7 @@ export function LeaderBody({
       <div className="ld-grid">
         <div className="ld-grid-main">
           <Contacts summary={view.summary} period={view.period.key} />
+          {view.calendar ? <OneOnOneCalendar items={view.calendar} /> : null}
         </div>
         <div className="ld-grid-side">
           <Alerts summary={view.summary} />

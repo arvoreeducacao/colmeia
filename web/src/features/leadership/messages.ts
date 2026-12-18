@@ -140,7 +140,7 @@ export const messages = {
     cadence: {
       title: 'Cadência de conversa',
       meta: '{count} de {total} com conversa {period}',
-      help: 'Cada quadrado é uma semana, da mais antiga à mais recente. Conta reunião gravada, conversa no Slack e nota de Gente entre a pessoa e a liderança.',
+      help: 'Cada quadrado é uma semana, da mais antiga à mais recente. Conta 1:1 feita na agenda Google, reunião gravada, conversa no Slack e nota de Gente entre a pessoa e a liderança.',
       caption: 'Conversas de cada pessoa com a liderança nas últimas 12 semanas',
       person: 'Pessoa',
       weeks: 'Últimas 12 semanas',
@@ -153,6 +153,19 @@ export const messages = {
         one: '1 de 12 semanas com conversa',
         other: '{count} de 12 semanas com conversa',
       },
+    },
+    calendar: {
+      title: 'Agenda de 1:1',
+      help: 'Vem da agenda Google da liderança: conta a reunião só entre a liderança e uma pessoa do time. Desmarcada é a que foi cancelada ou recusada por uma das duas.',
+      next: 'Próximas',
+      history: 'Histórico',
+      count: { zero: 'nenhuma', one: '1 reunião', other: '{count} reuniões' },
+      noNext: 'Nenhuma 1:1 marcada nas próximas 4 semanas.',
+      noHistory: 'Nenhuma 1:1 na agenda nas últimas 12 semanas.',
+      when: '{day} · {hour}',
+      showAll: 'Ver as {count}',
+      showLess: 'Ver menos',
+      status: { scheduled: 'marcada', held: 'feita', cancelled: 'desmarcada' },
     },
     quality: {
       title: 'Qualidade',

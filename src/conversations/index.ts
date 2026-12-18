@@ -57,6 +57,7 @@ export function createConversationsModule(deps: ConversationsModuleDeps) {
     actions: new AgentActionLog(deps.pool),
     compliance: deps.compliance ? { vault: deps.compliance, store: new ComplianceStore(deps.pool) } : null,
     keepAudio: deps.keepAudio,
+    calendar: deps.calendar,
     now: deps.now,
     timeZone: deps.timeZone,
   })
