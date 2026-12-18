@@ -68,6 +68,11 @@ export const openingDraftSchema = z.object({
     inclusionNotes: z.array(z.string().min(1)).min(1),
   }),
   assessment: assessmentSchema,
+  level: z.string().min(1).nullable().default(null),
+  affirmative: z.boolean().nullable().default(null),
+  affirmativeGroup: z.string().min(1).nullable().default(null),
+  urgency: z.string().min(1).nullable().default(null),
+  notes: z.string().min(1).nullable().default(null),
 })
 export type OpeningDraft = z.infer<typeof openingDraftSchema>
 
