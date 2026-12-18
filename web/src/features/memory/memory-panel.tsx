@@ -1,6 +1,7 @@
 import { Trash, WarningCircle } from '@phosphor-icons/react'
 import { type FormEvent, useId, useState } from 'react'
 import { interpolate } from '../../i18n/format.js'
+import { AiMark } from '../../ui/ai.js'
 import { Button } from '../../ui/button.js'
 import { Input } from '../../ui/input.js'
 import { Select } from '../../ui/select.js'
@@ -66,7 +67,7 @@ const groupKinds: readonly NoteKind[] = ['preference', 'profile', 'history']
 export function MemoryPanel({ memory, today }: { memory: Memory; today: string }) {
   const side: Side = memory.self ? 'self' : 'team'
   const [notes, setNotes] = useState(memory.notes)
-  const [removed, setRemoved] = useState<MemoryNote | null>(null)
+  const [removed, setRemoved] = useState<ReadonlySet<string>>(new Set())
   const [problem, setProblem] = useState<string | null>(null)
   const personId = memory.person.id
   const momentNotes = notes.filter((note) => note.kind === 'moment')
@@ -77,46 +78,51 @@ export function MemoryPanel({ memory, today }: { memory: Memory; today: string }
   const remove = (note: MemoryNote) => {
     setProblem(null)
     removeNote(personId, note.id).then(
-      () => {
-        setNotes(notes.filter((item) => item.id !== note.id))
-        setRemoved(note)
-      },
+      () => setRemoved(new Set([...removed, note.id])),
       () => setProblem(messages.errors.remove),
     )
   }
-  const undo = () => {
-    if (!removed) return
-    const note = removed
+  const undo = (note: MemoryNote) => {
+    setProblem(null)
     restoreNote(personId, note.id).then(
       (restored) => {
-        setRemoved(null)
-        setNotes(
-          [...notes, restored].sort(
-            (a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id),
-          ),
-        )
+        setRemoved(new Set([...removed].filter((id) => id !== note.id)))
+        setNotes(notes.map((item) => (item.id === note.id ? restored : item)))
       },
       () => setProblem(messages.errors.failed),
     )
   }
 
-  const noteRow = (note: MemoryNote) => (
-    <li key={note.id} className="mm-note">
-      <div className="mm-note-text">
-        <p>{note.text}</p>
-        <small>{noteSource(note, side)}</small>
-      </div>
-      <Button
-        size="sm"
-        variant="quiet"
-        aria-label={interpolate(messages.removeLabel[side], { text: note.text })}
-        onClick={() => remove(note)}
-      >
-        <Trash aria-hidden="true" />
-        {messages.remove[side]}
-      </Button>
-    </li>
-  )
+  const noteRow = (note: MemoryNote) =>
+    removed.has(note.id) ? (
+      <li key={note.id} className="mm-note is-removed">
+        <p className="mm-removed" role="status">
+          {messages.removed[side]}
+          <Button size="sm" variant="quiet" onClick={() => undo(note)}>
+            {messages.undo}
+          </Button>
+        </p>
+      </li>
+    ) : (
+      <li key={note.id} className="mm-note">
+        <div className="mm-note-text">
+          <p>{note.text}</p>
+          <small>
+            {note.source === 'agent' ? <AiMark className="mm-ai" /> : null}
+            {noteSource(note, side)}
+          </small>
+        </div>
+        <Button
+          size="sm"
+          variant="quiet"
+          aria-label={interpolate(messages.removeLabel[side], { text: note.text })}
+          onClick={() => remove(note)}
+        >
+          <Trash aria-hidden="true" />
+          {messages.remove[side]}
+        </Button>
+      </li>
+    )
 
   return (
     <div className="mm">
@@ -148,10 +154,7 @@ export function MemoryPanel({ memory, today }: { memory: Memory; today: string }
           personId={personId}
           side={side}
           name={memory.person.preferredName ?? memory.person.name.split(' ')[0] ?? memory.person.name}
-          onAdded={(note) => {
-            setRemoved(null)
-            setNotes([...notes, note])
-          }}
+          onAdded={(note) => setNotes([...notes, note])}
         />
       </div>
       {problem ? (
@@ -160,16 +163,6 @@ export function MemoryPanel({ memory, today }: { memory: Memory; today: string }
           {problem}
         </p>
       ) : null}
-      <div className="mm-live" role="status">
-        {removed ? (
-          <span className="mm-toast">
-            {messages.removed[side]}
-            <Button size="sm" variant="quiet" onClick={undo}>
-              {messages.undo}
-            </Button>
-          </span>
-        ) : null}
-      </div>
     </div>
   )
 }
