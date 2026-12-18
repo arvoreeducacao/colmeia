@@ -36,8 +36,8 @@ const render = (profile: Profile) =>
 describe('person page', () => {
   it('shows the name, position and team, with a path back to Pessoas', async () => {
     const html = render(await profileOf('lara', 'diego'))
-    expect(html).toContain('<h1 class="e-h1">Lara Seixas</h1>')
-    expect(html).toContain('<p class="pp-hero-meta">Engenheira de Software · Engenharia</p>')
+    expect(html).toContain('<p class="e-model-eyebrow">Base · Pessoa</p><h1 class="e-model-title">Lara Seixas</h1>')
+    expect(html).toContain('<p class="pp-hero-meta"><span>Engenheira de Software · Engenharia</span></p>')
     expect(html).toContain('href="/people" data-discover="true">Pessoas</a>')
     expect(html).toContain('<span aria-current="page">Lara Seixas</span>')
   })
@@ -60,9 +60,9 @@ describe('person page', () => {
 
   it('gives the leader the development history and marks the relation', async () => {
     const html = render(await profileOf('lara', 'igor'))
-    expect(html).toContain('<span class="e-chip">Você lidera</span>')
+    expect(html).toContain('<span class="pp-relation">Você lidera</span>')
     expect(html).toContain(
-      '1:1 com o Igor, com resultado e combinado<span class="e-chip e-chip-line">desenvolvimento</span>',
+      '1:1 com o Igor, com resultado e combinado<span class="pp-tier">desenvolvimento</span>',
     )
     expect(html).not.toContain('Dados pessoais')
   })
@@ -74,13 +74,15 @@ describe('person page', () => {
     expect(html).toContain('<dt>Nascimento</dt><dd>27 de janeiro de 1991</dd>')
     expect(html).toContain('<dt>Endereço</dt><dd><span class="e-muted">Não informado</span></dd>')
     expect(html).not.toContain('Salário')
-    expect(html).toContain('<span class="e-chip">Em afastamento</span>')
+    expect(html).toContain(
+      '<span class="pp-state"><span class="e-dot warn" aria-hidden="true"></span>Em afastamento</span>',
+    )
   })
 
   it('shows a person their own pay', async () => {
     const html = render(await profileOf('lara', 'lara'))
     expect(html).toContain('<dt>Salário</dt><dd>R$ 11.500,00</dd>')
-    expect(html).toContain('<span class="e-chip">Você</span>')
+    expect(html).toContain('<span class="pp-relation">Você</span>')
   })
 
   it('lists the leaders above and the team below with links', async () => {

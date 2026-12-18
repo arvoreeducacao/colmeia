@@ -1,10 +1,12 @@
 export const messages = {
   people: {
+    eyebrow: 'Base',
     title: 'Pessoas',
-    counts: {
-      active: { zero: 'nenhuma ativa', one: '{count} ativa', other: '{count} ativas' },
+    summary: {
+      active: { zero: 'Nenhuma pessoa ativa', one: '1 pessoa ativa', other: '{count} pessoas ativas' },
       on_leave: { zero: '', one: '{count} afastada', other: '{count} afastadas' },
       arriving: { zero: '', one: '{count} chegando', other: '{count} chegando' },
+      and: ' e ',
     },
     tabs: {
       label: 'Grupo',
@@ -118,6 +120,7 @@ export const messages = {
     },
   },
   person: {
+    eyebrow: 'Base · Pessoa',
     breadcrumb: 'Caminho',
     about: 'Sobre',
     facts: {

@@ -49,14 +49,7 @@ export function peopleColumns(extra: ExtraColumn) {
       sortFn: byText,
       sortUndefined: 'last',
       meta: { label: text.columns.level },
-      cell: ({ row }) =>
-        row.original.level ? (
-          <span className="pp-level" title={row.original.level}>
-            {row.original.level}
-          </span>
-        ) : (
-          <Muted />
-        ),
+      cell: ({ row }) => <Text value={row.original.level} />,
     }),
     column.accessor((row) => row.teamName ?? undefined, {
       id: 'team',

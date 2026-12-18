@@ -13,6 +13,7 @@ import { PageHeader } from '../../shell/page-header.js'
 import { EmptyState } from '../../ui/empty-state.js'
 import { FilterBar } from '../../ui/filter-bar.js'
 import { FilterTabs } from '../../ui/filter-tabs.js'
+import { ModelHead } from '../../ui/model-head.js'
 import { ResourceView } from '../../ui/resource-view.js'
 import { Select } from '../../ui/select.js'
 import { loadPeople } from './load.js'
@@ -65,16 +66,6 @@ export function parseGroup(value: string | null): PeopleGroup {
   return peopleGroups.find((group) => group === value) ?? 'active'
 }
 
-export function peopleMeta(counts: PeopleList['counts']): string {
-  return [
-    plural(counts.active, text.counts.active),
-    plural(counts.on_leave, text.counts.on_leave),
-    plural(counts.arriving, text.counts.arriving),
-  ]
-    .filter(Boolean)
-    .join(' · ')
-}
-
 export function filterRows(
   rows: readonly PeopleRow[],
   group: PeopleGroup,
@@ -91,6 +82,19 @@ export function filterRows(
         [row.name, row.preferredName ?? '', row.positionTitle ?? '', row.teamName ?? ''].some((field) =>
           normalize(field).includes(wanted),
         )),
+  )
+}
+
+export function PeopleSummary({ counts }: { counts: PeopleList['counts'] }) {
+  const rest = [
+    plural(counts.on_leave, text.summary.on_leave),
+    plural(counts.arriving, text.summary.arriving),
+  ].filter(Boolean)
+  return (
+    <>
+      <b>{plural(counts.active, text.summary.active)}</b>
+      {rest.length > 0 ? `, ${rest.join(text.summary.and)}.` : '.'}
+    </>
   )
 }
 
@@ -170,52 +174,58 @@ export function PeopleContent({
   const extra = dateColumn(group)
   return (
     <>
-      <PageHeader
-        title={text.title}
-        meta={peopleMeta(list.counts)}
-        actions={
-          <label className="pp-search">
-            <MagnifyingGlass aria-hidden="true" />
-            <span className="e-visually-hidden">{text.search}</span>
-            <input
-              type="search"
-              placeholder={text.search}
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-            />
-          </label>
-        }
-      />
+      <PageHeader title={text.title} />
       <div className="e-body pp-body">
-        <FilterTabs
-          label={text.tabs.label}
-          value={group}
-          onChange={onGroup}
-          tabs={peopleGroups.map((id) => ({ id, label: text.tabs[id], count: list.counts[id] }))}
-        />
-        {list.counts[group] > 0 ? (
-          <PeopleFilterBar
-            rows={list.rows}
-            group={group}
-            filters={filters}
-            onFilters={onFilters}
-            count={plural(rows.length, text.filters.count)}
+        <div className="e-model pp-model">
+          <ModelHead
+            eyebrow={text.eyebrow}
+            title={text.title}
+            summary={<PeopleSummary counts={list.counts} />}
+            actions={
+              <label className="pp-search">
+                <MagnifyingGlass aria-hidden="true" />
+                <span className="e-visually-hidden">{text.search}</span>
+                <input
+                  type="search"
+                  placeholder={text.search}
+                  value={query}
+                  onChange={(event) => setQuery(event.target.value)}
+                />
+              </label>
+            }
           />
-        ) : null}
-        <p className="e-visually-hidden" role="status">
-          {searching || filtering ? plural(rows.length, text.results) : ''}
-        </p>
-        {rows.length === 0 ? (
-          searching ? (
-            <p className="pp-note">{interpolate(text.noMatch, { query: query.trim() })}</p>
-          ) : filtering ? (
-            <p className="pp-note">{text.filters.noMatch}</p>
-          ) : (
-            <EmptyState icon={UsersThree} title={text.empty.title} text={text.empty.text} />
-          )
-        ) : (
-          <PeopleTable rows={rows} extra={extra} />
-        )}
+          <div className="pp-list">
+            <FilterTabs
+              label={text.tabs.label}
+              value={group}
+              onChange={onGroup}
+              tabs={peopleGroups.map((id) => ({ id, label: text.tabs[id], count: list.counts[id] }))}
+            />
+            {list.counts[group] > 0 ? (
+              <PeopleFilterBar
+                rows={list.rows}
+                group={group}
+                filters={filters}
+                onFilters={onFilters}
+                count={plural(rows.length, text.filters.count)}
+              />
+            ) : null}
+            <p className="e-visually-hidden" role="status">
+              {searching || filtering ? plural(rows.length, text.results) : ''}
+            </p>
+            {rows.length === 0 ? (
+              searching ? (
+                <p className="pp-note">{interpolate(text.noMatch, { query: query.trim() })}</p>
+              ) : filtering ? (
+                <p className="pp-note">{text.filters.noMatch}</p>
+              ) : (
+                <EmptyState icon={UsersThree} title={text.empty.title} text={text.empty.text} />
+              )
+            ) : (
+              <PeopleTable rows={rows} extra={extra} />
+            )}
+          </div>
+        </div>
       </div>
     </>
   )
