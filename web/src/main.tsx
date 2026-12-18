@@ -1,4 +1,7 @@
-import '@fontsource-variable/instrument-sans'
+import '@fontsource-variable/figtree'
+import '@fontsource-variable/jetbrains-mono'
+import './styles/cera-colors.css'
+import './styles/cera-theme.css'
 import './styles/colmeia.css'
 import './ui/ui.css'
 import './ui/form-controls.css'
