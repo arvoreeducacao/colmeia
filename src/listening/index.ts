@@ -3,6 +3,7 @@ import { ComplianceAudio, createAudioHooks } from '../compliance/audio.js'
 import type { AudioObjects } from '../compliance/audio-objects.js'
 import { ComplianceAudioStore } from '../compliance/audio-store.js'
 import { ComplianceStore } from '../compliance/store.js'
+import { ConductFindingStore } from '../conduct/store.js'
 import type { CoreStore } from '../core/store.js'
 import type { Pool } from '../db/pool.js'
 import { ReadAudit } from '../security/audit.js'
@@ -26,6 +27,7 @@ export type ListeningModuleDeps = {
   baseUrl: string
   now?: () => Date
   timeZone?: string
+  conductCutoff?: Date
   reporterCost?: { m: number; t: number; p: number }
   audio?: {
     objects: AudioObjects
@@ -47,6 +49,7 @@ export function createListeningModule(deps: ListeningModuleDeps) {
     reporterCost: deps.reporterCost,
   })
   const audit = new ReadAudit(deps.pool)
+  const cases = new ComplianceStore(deps.pool)
   const service = new ListeningService({
     store: new ListeningStore(deps.pool),
     e2e,
@@ -55,6 +58,9 @@ export function createListeningModule(deps: ListeningModuleDeps) {
     vault: deps.vault,
     audit,
     roles: deps.roles,
+    conduct: new ConductFindingStore(deps.pool),
+    cases,
+    conductCutoff: deps.conductCutoff,
     slack: deps.slack,
     baseUrl: deps.baseUrl,
     now: deps.now,
@@ -62,7 +68,6 @@ export function createListeningModule(deps: ListeningModuleDeps) {
   })
   const channel = new ListeningChannel(e2e, keys)
   const routes = createListeningApi(service, keys, channel)
-  const cases = new ComplianceStore(deps.pool)
   const audio = deps.audio
     ? new ComplianceAudio({
         store: new ComplianceAudioStore(deps.pool),

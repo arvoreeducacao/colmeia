@@ -6,7 +6,7 @@ import type { Session } from '../../session/session.js'
 import { admissionListExample, admissionViewExample } from '../admission/example-data.js'
 import { exampleSurveys } from '../climate/climate-example.js'
 import { exampleSignals } from '../climate/signals-example.js'
-import { conductAlertsExample, leadersExample } from '../leadership/example-data.js'
+import { leadersExample } from '../leadership/example-data.js'
 import { exampleReports } from '../listening/example-data.js'
 import { createMockRecruitingClient } from '../recruiting/api/mock.js'
 import { exampleList } from '../reviews/probation-example.js'
@@ -41,7 +41,7 @@ function examples(): Decision[] {
     ...leadershipDecisions(leadersExample('month').leaders),
     ...climateDecisions(exampleSurveys(peopleTeam)),
     ...timeOffDecisions(boardExample.pending),
-    ...listeningDecisions(exampleReports(), conductAlertsExample()),
+    ...listeningDecisions(exampleReports()),
   ]
 }
 
@@ -74,13 +74,7 @@ describe('decisions', () => {
       action: 'Mandar à folha',
     })
     expect(timeOffDecisions([], 0)).toEqual([])
-    const conduct = conductAlertsExample().map((alert, index) =>
-      index === 0 ? alert : { ...alert, seenAt: 'x' },
-    )
-    expect(listeningDecisions([], conduct)).toHaveLength(1)
-    const [first] = conductAlertsExample()
-    const repeated = [0, 1, 2].map((index) => ({ ...(first as NonNullable<typeof first>), id: `r${index}` }))
-    expect(listeningDecisions([], repeated)).toHaveLength(1)
+    expect(listeningDecisions([]).some((item) => 'conduct' in item)).toBe(false)
     expect(leadershipDecisions(leadersExample('month').leaders).some((item) => 'conduct' in item)).toBe(false)
   })
 

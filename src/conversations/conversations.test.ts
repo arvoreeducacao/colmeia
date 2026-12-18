@@ -364,6 +364,7 @@ describe.skipIf(!testDatabaseUrl)('conversation signals', () => {
           {
             at: 300,
             speaker: 'marcos@example.com',
+            speakerId: people.manager,
             target: 'caio@example.com',
             category: 'humiliation',
             quote: 'Caio, você precisa ser mais proativo.',
@@ -590,26 +591,18 @@ describe.skipIf(!testDatabaseUrl)('conversation signals', () => {
     )
   })
 
-  it('raises a conduct alert only to who receives the listening channel, with a pointer and no text', async () => {
-    expect((await call(people.manager, 'GET', '/api/conversations/alerts')).status).toBe(403)
-    expect((await call(people.peopleTeam, 'GET', '/api/conversations/alerts')).status).toBe(403)
-    const alerts = await call(people.admin, 'GET', '/api/conversations/alerts')
-    expect(alerts.body.alerts).toHaveLength(1)
-    expect(alerts.body.alerts[0]).toMatchObject({
-      kind: 'conduct',
-      atSecond: 300,
-      moments: [300],
-      link: 'https://recorder.example.org/meetings/3',
-      category: 'humiliation',
-      reason: 'Marcos expõe Caio diante do grupo com uma cobrança pessoal.',
-      sealed: null,
-      seenAt: null,
-    })
-    expect(JSON.stringify(alerts.body)).not.toContain('proativo')
-    const id = alerts.body.alerts[0].id
-    expect((await call(people.peopleTeam, 'POST', `/api/conversations/alerts/${id}/seen`)).status).toBe(403)
-    expect((await call(people.admin, 'POST', `/api/conversations/alerts/${id}/seen`)).status).toBe(200)
-    expect((await call(people.admin, 'POST', `/api/conversations/alerts/${id}/seen`)).status).toBe(404)
+  it('exposes no conduct alert on any route and keeps no alert table', async () => {
+    for (const person of [people.manager, people.peopleTeam, people.admin]) {
+      const headers = { cookie: cookies.get(person) ?? '' }
+      expect((await app.request('/api/conversations/alerts', { headers })).status).toBe(400)
+      const seen = await app.request('/api/conversations/alerts/00000000-0000-4000-8000-000000000001/seen', {
+        method: 'POST',
+        headers,
+      })
+      expect(seen.status).toBe(404)
+    }
+    const table = await pool.query("SELECT to_regclass('conversation_alerts') AS name")
+    expect(table.rows[0].name).toBeNull()
   })
 
   it('warns when someone goes longer than the minimum without a conversation', async () => {

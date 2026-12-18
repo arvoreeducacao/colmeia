@@ -61,11 +61,6 @@ export function createConversationsApi(service: ConversationsService): Hono<Auth
     return c.json(await service.leader(c.get('viewer'), id, period(c.req.query('period'))))
   })
   api.get('/mine', async (c) => c.json(await service.mine(c.get('viewer'), period(c.req.query('period')))))
-  api.get('/alerts', async (c) => c.json({ alerts: await service.alerts(c.get('viewer')) }))
-  api.post('/alerts/:id/seen', async (c) => {
-    await service.markAlertSeen(c.get('viewer'), idSchema.parse(c.req.param('id')))
-    return c.json({ ok: true })
-  })
   api.get('/notes', async (c) => {
     const personId = idSchema.parse(c.req.query('personId'))
     return c.json({ notes: await service.notes(c.get('viewer'), personId) })

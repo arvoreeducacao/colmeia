@@ -189,16 +189,29 @@ const openingsOf = (report: ExampleReport): ReportOpening[] => {
   const first = `${report.receivedOn}T13:00:00.000Z`
   const readers = report.messages
     .filter((message) => message.author === 'recipient' && message.person)
-    .map((message) => ({ person: message.person, purpose: 'listening_reply', allowed: true, at: message.at }))
+    .map((message) => ({
+      person: message.person,
+      about: null,
+      purpose: 'listening_reply',
+      allowed: true,
+      at: message.at,
+    }))
   const refused = (report.refused ?? []).map((attempt) => ({
     person: attempt.person,
+    about: null,
     purpose: 'listening_report',
     allowed: false,
     at: attempt.at,
   }))
   return [
-    { person: marta, purpose: 'listening_report', allowed: true, at: first },
-    { person: cecilia, purpose: 'listening_report', allowed: true, at: first.replace('T13', 'T16') },
+    { person: marta, about: null, purpose: 'listening_report', allowed: true, at: first },
+    {
+      person: cecilia,
+      about: null,
+      purpose: 'listening_report',
+      allowed: true,
+      at: first.replace('T13', 'T16'),
+    },
     ...readers,
     ...refused,
   ].sort((a, b) => b.at.localeCompare(a.at))
@@ -221,9 +234,15 @@ export function exampleReport(id: string): ReportDetail {
       id: `${report.id.slice(0, 24)}${String(index + 1).padStart(12, '0')}`,
       ...message,
     })),
+    involved: [],
     openings: openingsOf(report),
   }
 }
+
+export const examplePeopleChoices = (): PersonBrief[] =>
+  exampleOrg.people
+    .map((person) => ({ id: person.id, name: person.name }))
+    .sort((a, b) => a.name.localeCompare(b.name))
 
 export const exampleRecipientList = (): Recipients => ({
   recipients: exampleRecipients,

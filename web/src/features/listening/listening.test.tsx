@@ -4,8 +4,6 @@ import { describe, expect, it } from 'vitest'
 import { renderSignedIn } from '../../app/test-render.js'
 import { fixtureSession } from '../../session/fixture-session.js'
 import type { Session } from '../../session/session.js'
-import { groupConductAlerts } from '../leadership/api.js'
-import { conductAlertsExample } from '../leadership/example-data.js'
 import { feature as settingsFeature } from '../settings/feature.js'
 import {
   addRecipient,
@@ -18,10 +16,10 @@ import {
   reportSummarySchema,
   setReportStatus,
 } from './api.js'
-import { ConductAlerts, reasonOf, reasonState } from './conduct-alerts.js'
 import { exampleRecipientList, exampleReport, exampleReportRows, exampleReports } from './example-data.js'
 import { feature } from './feature.js'
 import { ReportsTable } from './inbox-page.js'
+import { listeningMessages } from './messages.js'
 import { type Candidate, candidatesFor, RecipientsBody, recipientSince } from './recipients-page.js'
 import { detailSituation, groupOpenings, ReportBody } from './report-page.js'
 import { countByFilter, daysSince, filterReports, needsAnswer, situationOf, sortReports } from './view.js'
@@ -40,118 +38,14 @@ const table = (filter: 'open' | 'closed' | 'all', query = '', reports = exampleR
 const protocols = (reports: ReturnType<typeof exampleReports>) => reports.map((report) => report.protocol)
 
 describe('listening inbox', () => {
-  it('shows only unseen conduct alerts to who receives the channel, with where they are and never what was said', () => {
-    const alerts = conductAlertsExample()
-    const html = renderToStaticMarkup(<ConductAlerts alerts={alerts} onSeen={() => {}} />)
-    expect(html).toContain('Rodrigo Saldanha e Otto Rezende')
-    expect(html).toContain('no minuto 22:05')
-    expect(html).toContain('Marcar como visto')
-    expect(html).toContain('Só quem recebe o canal de escuta vê')
-    const seen = alerts.map((alert) => ({ ...alert, seenAt: alert.raisedAt }))
-    expect(renderToStaticMarkup(<ConductAlerts alerts={seen} onSeen={() => {}} />)).toBe('')
-  })
-
-  it('shows the category and the reason of an alert that is not sealed end to end', () => {
-    const html = renderToStaticMarkup(<ConductAlerts alerts={conductAlertsExample()} onSeen={() => {}} />)
-    expect(html).toContain('Humilhação')
-    expect(html).toContain('Rodrigo ridiculariza Otto diante do grupo')
-    expect(html).not.toContain('Destrave para ver o motivo')
-  })
-
-  const sealedAlert = (keyId: string | null, envelope: string | null) => {
-    const [alert] = conductAlertsExample() as [ReturnType<typeof conductAlertsExample>[number]]
-    return {
-      ...alert,
-      category: null,
-      reason: null,
-      sealed: {
-        subject: { kind: 'case' as const, id: 'case-1', field: 'findings' },
-        ciphertext: 'e2e1.x',
-        keyId,
-        envelope,
-      },
-    }
-  }
-
-  it('asks to unlock before showing the reason of an alert sealed end to end', () => {
-    const html = renderToStaticMarkup(
-      <ConductAlerts alerts={[sealedAlert('key-1', 'wrapped')]} onSeen={() => {}} />,
+  it('has no conduct list, no conduct notice and no conduct wording on the listening screens', () => {
+    expect(listeningMessages).not.toHaveProperty('conduct')
+    const html = renderSignedIn('/listening', session(['listening_recipient']), [feature])
+    expect(html).not.toContain('Conduta para olhar')
+    expect(html).not.toContain('Marcar como visto')
+    expect(listeningMessages.inbox.help).toBe(
+      'A IA lê as reuniões e as conversas do Slack e guarda trancado o que parecer conduta. Ela não avisa ninguém. O que achou só aparece dentro de um relato que envolve a pessoa.',
     )
-    expect(html).toContain('O motivo fica trancado. Destrave o cofre para ler.')
-    expect(html).not.toContain('Humilhação')
-    expect(html).not.toContain('ridiculariza')
-  })
-
-  it('asks to create the key when the person has none yet', () => {
-    const html = renderToStaticMarkup(<ConductAlerts alerts={[sealedAlert(null, null)]} onSeen={() => {}} />)
-    expect(html).toContain('O motivo fica trancado. Crie a sua chave para ler.')
-    expect(html).not.toContain('Destrave o cofre')
-  })
-
-  it('says plainly when an alert has no reason', () => {
-    const [alert] = conductAlertsExample() as [ReturnType<typeof conductAlertsExample>[number]]
-    const html = renderToStaticMarkup(
-      <ConductAlerts alerts={[{ ...alert, category: null, reason: null }]} onSeen={() => {}} />,
-    )
-    expect(html).toContain('A IA não registrou o motivo.')
-  })
-
-  it('names the state of every reason', () => {
-    const plain = (conductAlertsExample() as [ReturnType<typeof conductAlertsExample>[number]])[0]
-    const opened = { category: 'threat', reason: 'Motivo.' }
-    expect(reasonState(plain, false, null)).toEqual({
-      kind: 'shown',
-      reason: { category: 'humiliation', reason: plain.reason },
-    })
-    expect(reasonState({ ...plain, reason: null }, false, null)).toEqual({ kind: 'missing' })
-    expect(reasonState(sealedAlert('key-1', 'wrapped'), false, null)).toEqual({ kind: 'locked' })
-    expect(reasonState(sealedAlert(null, null), true, null)).toEqual({ kind: 'no_key' })
-    expect(reasonState(sealedAlert('key-1', null), true, null)).toEqual({ kind: 'not_shared' })
-    expect(reasonState(sealedAlert('key-1', 'wrapped'), true, 'failed')).toEqual({ kind: 'unreadable' })
-    expect(reasonState(sealedAlert('key-1', 'wrapped'), true, opened)).toEqual({
-      kind: 'shown',
-      reason: opened,
-    })
-  })
-
-  it('shows one row for a conversation, with the first moment and how many moments it has', () => {
-    const [alert] = conductAlertsExample() as [ReturnType<typeof conductAlertsExample>[number]]
-    const alerts = [
-      { ...alert, id: 'a', atSecond: 900, moments: [900] },
-      { ...alert, id: 'b', atSecond: 300, moments: [300] },
-      { ...alert, id: 'c', atSecond: 600, moments: [600] },
-      { ...alert, id: 'd', conversationId: 'other', atSecond: 60, moments: [60] },
-    ]
-    const grouped = groupConductAlerts(alerts)
-    expect(grouped).toHaveLength(2)
-    expect(grouped[0]).toMatchObject({ atSecond: 300, moments: [300, 600, 900], ids: ['a', 'b', 'c'] })
-    const html = renderToStaticMarkup(<ConductAlerts alerts={alerts} onSeen={() => {}} />)
-    expect(html.match(/Rodrigo Saldanha e Otto Rezende/g)).toHaveLength(2)
-    expect(html).toContain('3 trechos')
-    expect(html).toContain('no minuto 05:00')
-    expect(html.match(/Marcar como visto/g)).toHaveLength(2)
-  })
-
-  it('counts a conversation once while any of its alerts is unseen', () => {
-    const [alert] = conductAlertsExample() as [ReturnType<typeof conductAlertsExample>[number]]
-    const grouped = groupConductAlerts([
-      { ...alert, id: 'a', seenAt: '2026-12-18T10:00:00Z' },
-      { ...alert, id: 'b', atSecond: 99, moments: [99] },
-    ])
-    expect(grouped).toHaveLength(1)
-    expect(grouped[0]).toMatchObject({ seenAt: null, ids: ['b'] })
-  })
-
-  it('reads the reason of the second the alert points at', () => {
-    const text = JSON.stringify({
-      findings: [
-        { at: 10, category: 'threat', reason: 'Primeiro.' },
-        { at: 20, category: 'humiliation', reason: 'Segundo.' },
-      ],
-    })
-    expect(reasonOf(text, 20)).toEqual({ category: 'humiliation', reason: 'Segundo.' })
-    expect(reasonOf(text, 99)).toEqual({ category: 'threat', reason: 'Primeiro.' })
-    expect(reasonOf('not json', 20)).toBeNull()
   })
 
   it('parses every example with the contract schema', () => {

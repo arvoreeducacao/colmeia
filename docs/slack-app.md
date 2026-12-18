@@ -12,7 +12,7 @@ People ask the people team for things in Slack. Colmeia answers through its own 
 - A promotion or change of position, team or leader (from a leader above the person) opens the promotion flow the same way. The person hears nothing from Colmeia before the leader's conversation.
 - Whoever a flow request waits for gets a direct message with the step and buttons to approve, send back with a reason, or mark as done. Payroll answers the new salary of a promotion by writing it in that message.
 - Other kinds of request (time off, payroll, benefits) get a short answer that sends the person to the people team for now.
-- The leader and the leader above get a direct message when someone on the team passes the minimum without a development conversation (30 days until the people team publishes a rubric), and the people team gets one for each severe conduct alert, with the date and a link, never the content.
+- The leader and the leader above get a direct message when someone on the team passes the minimum without a development conversation (30 days until the people team publishes a rubric). Severe conduct found by the AI sends no message to anyone.
 - A leader gets a direct message when someone on their team asks for time off, with the dates and a link to the requests of the team (`src/slack/time-off.ts`, called through `TimeModule.onTimeOffRequested`).
 - The person is found by the e-mail of their Slack profile. Someone who never signed in to Colmeia gets a link to sign in first.
 

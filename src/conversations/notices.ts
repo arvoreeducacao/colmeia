@@ -14,16 +14,10 @@ import { DEFAULT_NO_CONVERSATION_DAYS } from './rubric.js'
 import type { ConversationsService, LateContact } from './service.js'
 import type { ConversationStore, Notice } from './store.js'
 
-export type NoticeRoles = { holders(role: 'listening_recipient'): Promise<string[]> }
-
 export type ConversationNoticesDeps = {
-  store: Pick<
-    ConversationStore,
-    'alertsToNotify' | 'markAlertsNotified' | 'noticesOf' | 'recordNotices' | 'firstReceivedAt'
-  >
+  store: Pick<ConversationStore, 'noticesOf' | 'recordNotices' | 'firstReceivedAt'>
   service: Pick<ConversationsService, 'lateContacts'>
   core: Pick<CoreStore, 'listPeople'>
-  roles: NoticeRoles
   direct: SlackDirect
   baseUrl: string
   timeZone: string
@@ -34,7 +28,7 @@ export type ConversationNoticesDeps = {
   log?: (message: string) => void
 }
 
-export type NoticeRun = { late: number; calendar: number; conduct: number; unreachable: number }
+export type NoticeRun = { late: number; calendar: number; unreachable: number }
 
 const DAY = 24 * 60 * 60 * 1000
 
@@ -94,8 +88,6 @@ export const noticeText = {
         ...item.agenda.map((line) => `• ${line}`),
       ]),
     ].join('\n'),
-  conduct: (heldOn: string, url: string) =>
-    `Novo alerta de conduta grave numa conversa gravada em ${shortDate(heldOn)}. O conteúdo não vem para o Slack; quem participou e o ponto da gravação estão na Colmeia: <${url}|abrir os alertas>.`,
 }
 
 type Outgoing = { recipient: Person; text: string; notices: Notice[] }
@@ -115,12 +107,10 @@ export class ConversationNotices {
     const nudges = await this.nudgesOn()
     const late = await this.lateNotices(byId, nudges)
     const calendar = nudges ? await this.calendarNotices(byId) : { sent: 0, unreachable: 0 }
-    const conduct = await this.conductNotices(byId)
     return {
       late: late.sent,
       calendar: calendar.sent,
-      conduct: conduct.sent,
-      unreachable: late.unreachable + calendar.unreachable + conduct.unreachable,
+      unreachable: late.unreachable + calendar.unreachable,
     }
   }
 
@@ -359,32 +349,6 @@ export class ConversationNotices {
       )
     }
     return { sent: delivered, unreachable }
-  }
-
-  private async conductNotices(byId: Map<string, Person>) {
-    const alerts = await this.deps.store.alertsToNotify()
-    if (alerts.length === 0) return { sent: 0, unreachable: 0 }
-    const recipients = (await this.deps.roles.holders('listening_recipient'))
-      .map((id) => byId.get(id))
-      .filter((person): person is Person => this.reachable(person))
-    let sent = 0
-    let unreachable = 0
-    for (const alert of alerts) {
-      const text = noticeText.conduct(
-        localDate(new Date(alert.heldAt), this.deps.timeZone),
-        `${this.deps.baseUrl}/listening`,
-      )
-      let reachedAnyone = false
-      for (const person of recipients) {
-        const result = await this.send(person, text)
-        if (result === 'sent') {
-          reachedAnyone = true
-          sent++
-        } else if (result === 'unreachable') unreachable++
-      }
-      if (reachedAnyone) await this.deps.store.markAlertsNotified([alert.id])
-    }
-    return { sent, unreachable }
   }
 
   private async send(person: Person, text: string): Promise<'sent' | 'unreachable' | 'failed'> {

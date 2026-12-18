@@ -34,6 +34,7 @@ export type CaseSealing = {
 export type EvidenceFinding = {
   at: number
   speaker: string
+  speakerId?: string
   target: string
   category: string
   quote: string
@@ -141,7 +142,13 @@ async function sealEndToEnd(
     findings.length > 0
       ? await sealFor(
           JSON.stringify({
-            findings: findings.map(({ at, category, reason }) => ({ at, category, reason })),
+            findings: findings.map(({ at, speakerId, category, quote, reason }) => ({
+              at,
+              speakerId: speakerId ?? null,
+              category,
+              quote,
+              reason,
+            })),
           }),
           findingsSubject(id),
           sealing.holders,

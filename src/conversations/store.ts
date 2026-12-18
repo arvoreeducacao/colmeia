@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { insertConductFindings, type NewConductFinding } from '../conduct/store.js'
 import type { Pool } from '../db/pool.js'
 import type { RubricDefinition } from './rubric.js'
 
@@ -45,27 +46,6 @@ export type FeedbackRow = {
   givenAt: string
   content: string
   channel?: ConversationChannel
-}
-
-export type AlertRow = {
-  id: string
-  conversationId: string
-  kind: 'conduct'
-  atSecond: number
-  raisedAt: string
-  seenBy: string | null
-  seenAt: string | null
-  moments: number[]
-  caseId: string | null
-  detail: string | null
-}
-
-export type NewAlert = {
-  id: string
-  atSecond: number
-  moments: number[]
-  caseId: string | null
-  detail: string | null
 }
 
 export type NoticePair = { leaderId: string; personId: string; since: string }
@@ -291,7 +271,7 @@ export class ConversationStore {
     input: NewConversation,
     seal: (id: string) => Promise<string | null>,
     feedbacks: (id: string) => Promise<Omit<FeedbackRow, 'id' | 'conversationId'>[]>,
-    alerts: readonly NewAlert[],
+    findings: readonly NewConductFinding[],
     conductJudgeVersion: number | null = null,
   ): Promise<{ conversation: ConversationRow; created: boolean; feedbacks: FeedbackRow[] }> {
     const existing = await this.findConversation(input.source, input.externalId)
@@ -347,21 +327,7 @@ export class ConversationStore {
         )
         savedFeedbacks.push({ ...feedback, id: feedbackId, conversationId: stored.id })
       }
-      const alerted = existing
-        ? ((
-            await client.query('SELECT 1 FROM conversation_alerts WHERE conversation_id = $1 LIMIT 1', [
-              stored.id,
-            ])
-          ).rowCount ?? 0) > 0
-        : false
-      for (const alert of alerted ? [] : alerts) {
-        await client.query(
-          `INSERT INTO conversation_alerts (id, conversation_id, kind, at_second, moments, case_id, detail)
-           VALUES ($1, $2, 'conduct', $3, $4, $5, $6)
-           ON CONFLICT (conversation_id, kind) DO NOTHING`,
-          [alert.id, stored.id, alert.atSecond, alert.moments, alert.caseId, alert.detail],
-        )
-      }
+      await insertConductFindings(client, findings)
       await client.query('COMMIT')
       return { conversation: stored, created: !existing, feedbacks: savedFeedbacks }
     } catch (error) {
@@ -570,72 +536,6 @@ export class ConversationStore {
     return rows[0]?.first?.toISOString() ?? null
   }
 
-  async alerts(): Promise<(AlertRow & { conversation: ConversationRow })[]> {
-    const { rows } = await this.pool.query<
-      ConversationRowDb & {
-        alert_id: string
-        alert_kind: 'conduct'
-        at_second: number
-        raised_at: Date
-        seen_by: string | null
-        seen_at: Date | null
-        moments: number[]
-        case_id: string | null
-        detail: string | null
-      }
-    >(
-      `SELECT c.*, a.id AS alert_id, a.kind AS alert_kind, a.at_second, a.raised_at, a.seen_by, a.seen_at,
-         a.moments, a.case_id, a.detail
-       FROM conversation_alerts a JOIN conversations c ON c.id = a.conversation_id
-       ORDER BY a.seen_at IS NOT NULL, a.raised_at DESC LIMIT 200`,
-    )
-    return rows.map((row) => ({
-      id: row.alert_id,
-      conversationId: row.id,
-      kind: row.alert_kind,
-      atSecond: row.at_second,
-      raisedAt: row.raised_at.toISOString(),
-      seenBy: row.seen_by,
-      seenAt: row.seen_at?.toISOString() ?? null,
-      moments: row.moments,
-      caseId: row.case_id,
-      detail: row.detail,
-      conversation: conversationFromRow(row),
-    }))
-  }
-
-  async conversationsAlertedBefore(
-    cutoff: Date,
-  ): Promise<{ id: string; source: string; externalId: string }[]> {
-    const { rows } = await this.pool.query<{ id: string; source: string; external_id: string }>(
-      `SELECT DISTINCT c.id, c.source, c.external_id FROM conversation_alerts a
-       JOIN conversations c ON c.id = a.conversation_id WHERE c.held_at < $1`,
-      [cutoff.toISOString()],
-    )
-    return rows.map((row) => ({ id: row.id, source: row.source, externalId: row.external_id }))
-  }
-
-  async deleteAlertsOf(conversationIds: readonly string[]): Promise<number> {
-    if (conversationIds.length === 0) return 0
-    const result = await this.pool.query('DELETE FROM conversation_alerts WHERE conversation_id = ANY($1)', [
-      [...conversationIds],
-    ])
-    return result.rowCount ?? 0
-  }
-
-  async alertsToNotify(): Promise<{ id: string; heldAt: string }[]> {
-    const { rows } = await this.pool.query<{ id: string; held_at: Date }>(
-      `SELECT a.id, c.held_at FROM conversation_alerts a JOIN conversations c ON c.id = a.conversation_id
-       WHERE a.notified_at IS NULL AND a.seen_at IS NULL ORDER BY a.raised_at LIMIT 50`,
-    )
-    return rows.map((row) => ({ id: row.id, heldAt: row.held_at.toISOString() }))
-  }
-
-  async markAlertsNotified(ids: readonly string[]): Promise<void> {
-    if (ids.length === 0) return
-    await this.pool.query('UPDATE conversation_alerts SET notified_at = now() WHERE id = ANY($1)', [ids])
-  }
-
   async noticesOf(pairs: readonly NoticePair[]): Promise<Notice[]> {
     if (pairs.length === 0) return []
     const { rows } = await this.pool.query<{
@@ -675,13 +575,5 @@ export class ConversationStore {
         notices.map((notice) => notice.reached),
       ],
     )
-  }
-
-  async markAlertSeen(id: string, seenBy: string): Promise<boolean> {
-    const result = await this.pool.query(
-      'UPDATE conversation_alerts SET seen_by = $2, seen_at = now() WHERE id = $1 AND seen_at IS NULL',
-      [id, seenBy],
-    )
-    return (result.rowCount ?? 0) > 0
   }
 }

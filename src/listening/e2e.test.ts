@@ -922,9 +922,17 @@ describe.skipIf(!testDatabaseUrl)('the listening channel sealed end to end', () 
       rita.pair.privateKey,
     )
     expect(JSON.parse(findingsText)).toEqual({
-      findings: [{ at: 30, category: 'humiliation', reason: 'Motivo inventado do caso.' }],
+      findings: [
+        {
+          at: 30,
+          speakerId: null,
+          category: 'humiliation',
+          quote: 'Texto inventado',
+          reason: 'Motivo inventado do caso.',
+        },
+      ],
     })
-    expect(findingsText).not.toContain('Texto inventado')
+    expect(findingsText).not.toContain('Texto inventado do caso')
     const audit = await pool.query("SELECT viewer_id FROM read_audit WHERE subject_kind = 'case'")
     expect(audit.rows).toEqual([{ viewer_id: people.recipient }])
     const columns = await pool.query('SELECT * FROM compliance_cases')
@@ -943,87 +951,274 @@ describe.skipIf(!testDatabaseUrl)('the listening channel sealed end to end', () 
     expect((await call(renato, 'GET', `/api/listening/cases/${caseId}`)).status).toBe(404)
   })
 
-  it('keeps the reason of a conduct alert sealed to the recipients with keys and hides it from a participant', async () => {
+  describe('the conduct context of a report', () => {
+    const quote = 'vou acabar com você'
+    const reason = 'Ameaça direta durante a reunião.'
     const puts: string[] = []
+    let conversations: ReturnType<typeof createConversationsModule>
+    const ingest = (
+      externalId: string,
+      speaker: string,
+      link: string,
+      startedAt = '2027-03-05T14:00:00Z',
+    ) => {
+      gateway.answer('conversations_judge_conduct', {
+        findings: [{ at: 95, speaker, target: 'ana@example.com', category: 'threat', quote, reason }],
+      })
+      return conversations.service.ingest({
+        source: 'recorder',
+        externalId,
+        startedAt,
+        minutes: 20,
+        link,
+        participants: [speaker, 'ana@example.com'],
+        transcript: `[01:35] ${speaker}: ${quote}`,
+      })
+    }
     const gateway = createFakeGateway({
       conversations_read_meeting: { resultsMeeting: false, criteria: [], feedbacks: [], agreements: [] },
       conversations_read_climate: { sentiment: 3, themes: [] },
-      conversations_judge_conduct: {
-        findings: [
-          {
-            at: 95,
-            speaker: 'renato@example.com',
-            target: 'ana@example.com',
-            category: 'threat',
-            quote: 'vou acabar com você',
-            reason: 'Renato ameaça Ana diretamente durante a reunião.',
-          },
-        ],
-      },
+      conversations_judge_conduct: { findings: [] },
     })
-    const conversations = createConversationsModule({
-      pool,
-      core: coreStore,
-      vault: fieldVault,
-      gateway,
-      compliance: createComplianceVault({
-        config: { keyId: '', bucket: 'bucket', recipients: [] },
-        s3: {
-          async send(command: unknown) {
-            if (command instanceof PutObjectCommand) puts.push(command.input.Body as string)
-            return {}
-          },
-        },
-        endToEnd: { holders: (participants) => listening.keys.caseHolders(participants) },
-      }),
-      caseKeys: listening.keys,
-      timeZone: 'America/Sao_Paulo',
-    })
-    const withConversations = createApp({
-      config,
-      core: coreStore,
-      sessions,
-      listening,
-      conversations,
-    })
-    const asked = async (as: string) => {
-      const response = await withConversations.request('/api/conversations/alerts', {
-        headers: { cookie: `colmeia_session=${(await sessions.create(as)).token}` },
-      })
-      return { status: response.status, body: await response.json() }
+    const search = (as: string, reportId = identified.id) =>
+      call(as, 'POST', `/api/listening/reports/${reportId}/context`)
+    const involve = (as: string, personId: string, reportId = identified.id) =>
+      call(as, 'PUT', `/api/listening/reports/${reportId}/people/${personId}`)
+    type Context = {
+      searchedAt: string
+      searchedBy: { id: string } | null
+      days: number
+      results: {
+        person: { id: string }
+        findings: {
+          id: string
+          kind: string
+          heldAt: string
+          atSecond: number | null
+          link: string | null
+          sealed: { subject: SealSubject; ciphertext: string; keyId: string | null; envelope: string | null }
+        }[]
+      }[]
     }
-    const result = await conversations.service.ingest({
-      source: 'recorder',
-      externalId: 'alert-1',
-      startedAt: '2027-03-05T14:00:00Z',
-      minutes: 20,
-      participants: ['renato@example.com', 'ana@example.com'],
-      transcript: '[01:35] renato@example.com: vou acabar com você',
+    const read = async (browser: Browser, finding: Context['results'][number]['findings'][number]) =>
+      JSON.parse(
+        await openFor(
+          finding.sealed.ciphertext,
+          finding.sealed.envelope as string,
+          finding.sealed.subject,
+          browser.me,
+          browser.pair.privateKey,
+        ),
+      ) as {
+        findings: { at: number; speakerId: string | null; category: string; quote: string; reason: string }[]
+      }
+
+    beforeAll(() => {
+      conversations = createConversationsModule({
+        pool,
+        core: coreStore,
+        vault: fieldVault,
+        gateway,
+        compliance: createComplianceVault({
+          config: { keyId: '', bucket: 'bucket', recipients: [] },
+          s3: {
+            async send(command: unknown) {
+              if (command instanceof PutObjectCommand) puts.push(command.input.Body as string)
+              return {}
+            },
+          },
+          endToEnd: { holders: (participants) => listening.keys.caseHolders(participants) },
+        }),
+        timeZone: 'America/Sao_Paulo',
+      })
     })
-    expect(result.status).toBe('stored')
-    expect(puts).toHaveLength(1)
-    expect(puts[0]).not.toContain('ameaça')
-    const raw = await pool.query('SELECT detail, case_id FROM conversation_alerts')
-    expect(raw.rows).toEqual([{ detail: null, case_id: expect.any(String) }])
-    const asRita = await asked(people.recipient)
-    expect(asRita.status).toBe(200)
-    const [alert] = asRita.body.alerts
-    expect(alert).toMatchObject({ atSecond: 95, category: null, reason: null })
-    expect(JSON.stringify(alert)).not.toContain('ameaça')
-    expect(alert.sealed.subject).toEqual({ kind: 'case', id: raw.rows[0].case_id, field: 'findings' })
-    expect(alert.sealed.keyId).toBe(rita.me.id)
-    const opened = await openFor(
-      alert.sealed.ciphertext,
-      alert.sealed.envelope,
-      alert.sealed.subject,
-      rita.me,
-      rita.pair.privateKey,
-    )
-    expect(JSON.parse(opened)).toEqual({
-      findings: [{ at: 95, category: 'threat', reason: 'Renato ameaça Ana diretamente durante a reunião.' }],
+
+    it('keeps the finding sealed to the readers, tied to the speaker, with nothing readable on the server', async () => {
+      const first = await ingest('ctx-bruna', 'bruna@example.com', 'https://recorder.example.org/m/9')
+      expect(first.status).toBe('stored')
+      expect(
+        (await ingest('ctx-renato', 'renato@example.com', 'https://recorder.example.org/m/10')).status,
+      ).toBe('stored')
+      expect(puts).toHaveLength(2)
+      for (const body of puts) expect(body).not.toContain('ameaça')
+      const rows = await pool.query(
+        'SELECT speaker_person_id, kind, at_second, link FROM conduct_findings ORDER BY link DESC',
+      )
+      expect(rows.rows).toEqual([
+        {
+          speaker_person_id: people.analyst,
+          kind: 'meeting',
+          at_second: 95,
+          link: 'https://recorder.example.org/m/9',
+        },
+        {
+          speaker_person_id: renato,
+          kind: 'meeting',
+          at_second: 95,
+          link: 'https://recorder.example.org/m/10',
+        },
+      ])
+      const stored = await pool.query('SELECT * FROM conduct_findings')
+      expect(JSON.stringify(stored.rows)).not.toContain(quote)
     })
-    const asRenato = await asked(renato)
-    expect(asRenato.body.alerts[0].sealed.envelope).toBeNull()
+
+    it('shows no conduct alert, list or notice anywhere', async () => {
+      const notified = notices.length
+      expect(notices).toHaveLength(notified)
+    })
+
+    it('lets a recipient add the people a report involves and keeps the link', async () => {
+      expect((await call(people.recipient, 'GET', '/api/listening/people')).status).toBe(200)
+      expect((await call(people.analyst, 'GET', '/api/listening/people')).status).toBe(403)
+      const added = await involve(people.recipient, people.analyst)
+      expect(added.status).toBe(200)
+      expect(added.body.involved).toEqual([{ id: people.analyst, name: 'Bruna' }])
+      await involve(people.recipient, renato)
+      await involve(people.recipient, rui)
+      expect((await involve(people.recipient, people.analyst)).body.involved).toHaveLength(3)
+      expect((await involve(people.recipient, randomUUID())).status).toBe(404)
+      expect((await involve(people.analyst, rui)).status).toBe(403)
+      const detail = await rita.detail(identified.id)
+      expect(
+        (detail as unknown as { involved: { id: string }[] }).involved.map((item) => item.id).sort(),
+      ).toEqual([people.analyst, renato, rui].sort())
+    })
+
+    it('returns, for each involved person, only the findings where they are the speaker, sealed to the viewer', async () => {
+      const found = await search(people.recipient)
+      expect(found.status).toBe(200)
+      const context = found.body as Context
+      expect(context.days).toBe(90)
+      expect(context.searchedBy).toEqual({ id: people.recipient, name: 'Rita' })
+      const byPerson = new Map(context.results.map((result) => [result.person.id, result.findings]))
+      expect([...byPerson.keys()].sort()).toEqual([people.analyst, renato, rui].sort())
+      expect(byPerson.get(people.analyst)).toHaveLength(1)
+      expect(byPerson.get(renato)).toHaveLength(1)
+      expect(byPerson.get(rui)).toEqual([])
+      const [finding] = byPerson.get(people.analyst) ?? []
+      expect(finding).toMatchObject({
+        kind: 'meeting',
+        atSecond: 95,
+        link: 'https://recorder.example.org/m/9',
+      })
+      expect(JSON.stringify(finding)).not.toContain(quote)
+      expect(JSON.stringify(finding)).not.toContain('threat')
+      const opened = await read(rita, finding as NonNullable<typeof finding>)
+      expect(opened.findings).toEqual([
+        { at: 95, speakerId: people.analyst, category: 'threat', quote, reason },
+      ])
+    })
+
+    it('records one entry per searched person in the access history of the report', async () => {
+      const before = (await rita.detail(identified.id)).openings.length
+      await search(people.recipient)
+      const detail = (await rita.detail(identified.id)) as unknown as {
+        openings: {
+          person: { id: string } | null
+          about: { id: string } | null
+          purpose: string
+          at: string
+        }[]
+      }
+      const searches = detail.openings.filter((opening) => opening.purpose === 'listening_context')
+      expect(detail.openings.length).toBeGreaterThan(before)
+      expect(
+        searches.filter((opening) => opening.person?.id === people.recipient).length,
+      ).toBeGreaterThanOrEqual(6)
+      expect(
+        searches
+          .slice(0, 3)
+          .map((opening) => opening.about?.id)
+          .sort(),
+      ).toEqual([people.analyst, renato, rui].sort())
+      expect(searches.every((opening) => opening.person?.id === people.recipient)).toBe(true)
+    })
+
+    it('never shows an involved recipient the findings about themselves nor those of conversations they were in', async () => {
+      const asRenato = await search(renato)
+      expect(asRenato.status).toBe(200)
+      const byPerson = new Map(
+        (asRenato.body as Context).results.map((result) => [result.person.id, result.findings]),
+      )
+      expect(byPerson.get(renato)).toEqual([])
+      expect(byPerson.get(people.analyst)).toHaveLength(1)
+      const [finding] = byPerson.get(people.analyst) ?? []
+      expect((finding as NonNullable<typeof finding>).sealed.envelope).toEqual(expect.any(String))
+    })
+
+    it('refuses the search to a recipient left out of the report and to who is not a recipient', async () => {
+      expect((await search(people.analyst)).status).toBe(403)
+      expect(
+        (await call(people.analyst, 'DELETE', `/api/listening/reports/${identified.id}/people/${rui}`))
+          .status,
+      ).toBe(403)
+      const excluded = await listening.service.submit({
+        text: 'Relato que deixa Rita de fora.',
+        excluded: [people.recipient],
+        channel: 'web',
+        reporterId: null,
+      })
+      expect((await search(people.recipient, excluded.report.id)).status).toBe(403)
+      expect((await involve(people.recipient, rui, excluded.report.id)).status).toBe(403)
+      const denied = await pool.query(
+        "SELECT 1 FROM read_audit WHERE subject_id = $1 AND purpose = 'listening_context' AND allowed = false",
+        [excluded.report.id],
+      )
+      expect(denied.rowCount).toBe(1)
+    })
+
+    it('answers a report with nobody involved as not ready', async () => {
+      const empty = await listening.service.submit({
+        text: 'Relato sem ninguém apontado.',
+        excluded: [],
+        channel: 'web',
+        reporterId: null,
+      })
+      expect((await search(people.recipient, empty.report.id)).status).toBe(409)
+    })
+
+    it('stops at 90 days and never reaches before the cutoff', async () => {
+      const at = async (now: string) => {
+        const module = createListeningModule({
+          pool,
+          core: coreStore,
+          vault: fieldVault,
+          roles: sessions,
+          baseUrl: config.baseUrl,
+          now: () => new Date(now),
+          reporterCost: cost,
+        })
+        const context = await module.service.searchContext(
+          { personId: people.recipient, roles: ['listening_recipient'] },
+          identified.id,
+        )
+        return context.results.find((result) => result.person.id === people.analyst)?.findings.length
+      }
+      expect(await at('2027-06-01T12:00:00Z')).toBe(1)
+      expect(await at('2027-06-10T12:00:00Z')).toBe(0)
+      await pool.query("UPDATE conduct_findings SET held_at = '2026-12-17T20:00:00Z'")
+      expect(await at('2026-12-20T12:00:00Z')).toBe(0)
+      await pool.query("UPDATE conduct_findings SET held_at = '2026-12-18T04:00:00Z'")
+      expect(await at('2026-12-20T12:00:00Z')).toBe(1)
+    })
+
+    it('leaves out a finding whose case was discarded', async () => {
+      await pool.query('UPDATE compliance_cases SET discarded_at = now()')
+      const found = await search(people.recipient)
+      for (const result of (found.body as Context).results) expect(result.findings).toEqual([])
+    })
+
+    it('removes a person from the report', async () => {
+      const removed = await call(
+        people.recipient,
+        'DELETE',
+        `/api/listening/reports/${identified.id}/people/${rui}`,
+      )
+      expect(removed.status).toBe(200)
+      expect(removed.body.involved.map((item: { id: string }) => item.id).sort()).toEqual(
+        [people.analyst, renato].sort(),
+      )
+    })
   })
 
   it('falls back to the server key for a case when no recipient has a key', async () => {

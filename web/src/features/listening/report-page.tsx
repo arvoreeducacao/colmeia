@@ -22,6 +22,7 @@ import {
   replyToReport,
   setReportStatus,
 } from './api.js'
+import { InvolvedBox } from './context.js'
 import { sendSealedReply } from './e2e-api.js'
 import { listeningMessages } from './messages.js'
 import { legacyOpened, type Opened, openReport, type Piece } from './report-open.js'
@@ -377,9 +378,13 @@ function Details({ report, reporterName }: { report: ReportDetail; reporterName:
 
 export type OpeningGroup = { key: string; name: string; times: number; lastAt: string }
 
+export type ContextSearchEntry = { key: string; who: string; about: string; at: string }
+
+const isSearch = (opening: ReportOpening) => opening.allowed && opening.about !== null
+
 export function groupOpenings(openings: readonly ReportOpening[]) {
   const groups = new Map<string, OpeningGroup>()
-  for (const opening of openings.filter((row) => row.allowed)) {
+  for (const opening of openings.filter((row) => row.allowed && !isSearch(row))) {
     const key = opening.person?.id ?? 'unknown'
     const group = groups.get(key)
     if (group) {
@@ -392,18 +397,29 @@ export function groupOpenings(openings: readonly ReportOpening[]) {
   return {
     readers: [...groups.values()].sort((a, b) => b.lastAt.localeCompare(a.lastAt)),
     refused: openings.filter((row) => !row.allowed).sort((a, b) => b.at.localeCompare(a.at)),
+    searches: openings
+      .filter(isSearch)
+      .map(
+        (opening, index): ContextSearchEntry => ({
+          key: `${opening.person?.id ?? 'unknown'}-${opening.about?.id ?? index}-${opening.at}-${index}`,
+          who: opening.person?.name ?? text.unknownPerson,
+          about: opening.about?.name ?? text.unknownPerson,
+          at: opening.at,
+        }),
+      )
+      .sort((a, b) => b.at.localeCompare(a.at)),
   }
 }
 
 function Openings({ report }: { report: ReportDetail }) {
-  const { readers, refused } = groupOpenings(report.openings)
+  const { readers, refused, searches } = groupOpenings(report.openings)
   return (
     <section className="e-card ls-card ls-side-box" aria-labelledby="ls-openings-title">
       <h2 id="ls-openings-title" className="ls-side-title">
         {text.openingsTitle}
         <HelpTip label={text.openingsTitle} text={text.openingsHelp} align="end" />
       </h2>
-      {readers.length === 0 && refused.length === 0 ? (
+      {readers.length === 0 && refused.length === 0 && searches.length === 0 ? (
         <p className="ls-side-hint">{text.noOpenings}</p>
       ) : null}
       <ul className="ls-openings">
@@ -415,6 +431,14 @@ function Openings({ report }: { report: ReportDetail }) {
               <small>
                 {text.refused} · {relativeDay(attempt.at)}
               </small>
+            </span>
+          </li>
+        ))}
+        {searches.map((search) => (
+          <li key={search.key}>
+            <span>
+              <b>{interpolate(text.searchEntry, { who: search.who, about: search.about })}</b>
+              <small>{relativeDay(search.at)}</small>
             </span>
           </li>
         ))}
@@ -467,6 +491,7 @@ export function ReportBody({
       </div>
       <aside className="ls-side" aria-label={text.detailsTitle}>
         <SituationBox report={report} onSaved={onSaved} />
+        <InvolvedBox key={report.id} reportId={report.id} initial={report.involved} />
         <Details report={report} reporterName={reporterName} />
         <Openings report={report} />
       </aside>

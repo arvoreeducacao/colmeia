@@ -284,9 +284,5 @@ export const decideMessages = {
     anonymous: 'Anônimo',
     identified: 'Identificado',
     action: 'Responder',
-    conductTitle: 'Conduta para olhar numa conversa de {date}',
-    conductDetail: 'Só quem recebe o canal de escuta vê.',
-    conductMarked: 'A IA marcou um trecho',
-    conductAction: 'Ver o trecho',
   },
 } as const

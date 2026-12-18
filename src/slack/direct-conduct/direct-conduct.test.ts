@@ -3,6 +3,7 @@ import type { AgentAction } from '../../agents/actions.js'
 import { createFakeGateway } from '../../agents/fake-gateway.js'
 import type { ModelCall } from '../../agents/gateway.js'
 import type { ComplianceEvidence } from '../../compliance/vault.js'
+import type { NewConductFinding } from '../../conduct/store.js'
 import { createDirectReader, type DirectChannel, type DirectMessage, type DirectReader } from './client.js'
 import {
   DirectConduct,
@@ -69,6 +70,7 @@ function setup(options: Setup = {}) {
   const reads: string[] = []
   const attempts: string[] = []
   const contacts: unknown[] = []
+  const saved: NewConductFinding[] = []
   let clock = options.now ?? NOW
   const gateway = createFakeGateway({
     slack_direct_conduct: (call: ModelCall<unknown>) => ({
@@ -142,6 +144,13 @@ function setup(options: Setup = {}) {
                   id: `case-${sealed.length}`,
                   objectKey: `cases/${sealed.length}`,
                   recipients: ['lia'],
+                  endToEnd: {
+                    ciphertext: 'case',
+                    envelopes: [],
+                    findingsCiphertext: 'findings',
+                    findingsEnvelopes: [],
+                    participantsIndex: [],
+                  },
                 }
               },
             },
@@ -157,6 +166,12 @@ function setup(options: Setup = {}) {
               },
             },
           },
+    findings: {
+      async save(rows) {
+        saved.push(...rows)
+        return rows.length
+      },
+    },
     index: (field, value) => `${field}|${value}`,
     reader,
     onDay: options.onDay,
@@ -167,6 +182,7 @@ function setup(options: Setup = {}) {
   return {
     service: new DirectConduct(deps),
     sealed,
+    saved,
     records,
     reads,
     attempts,
@@ -342,6 +358,7 @@ describe('reading direct messages for conduct', () => {
           {
             at: Number(at('15:30:10')),
             speaker: 'bruno@example.com',
+            speakerId: 'p2',
             target: 'ana@example.com',
             category: 'humiliation',
             quote: 'you are useless, @ana@example.com',
@@ -354,6 +371,18 @@ describe('reading direct messages for conduct', () => {
     ])
     expect(judgeCalls(h.gateway)).toHaveLength(1)
     expect(judgeCalls(h.gateway)[0]).toMatchObject({ effort: 'high' })
+    expect(h.saved).toEqual([
+      {
+        dedupeKey: 'conduct_finding|slack_dm:D1:2026-12-17:p2',
+        caseId: 'case-1',
+        speakerPersonId: 'p2',
+        kind: 'direct',
+        heldAt: '2026-12-17T03:00:00.000Z',
+        atSecond: null,
+        link: null,
+      },
+    ])
+    expect(JSON.stringify(h.saved)).not.toContain('useless')
   })
 
   it('does not read the same day twice, and does not seal the same case twice', async () => {
@@ -364,6 +393,7 @@ describe('reading direct messages for conduct', () => {
     h.records.length = 0
     await h.service.runOnce()
     expect(h.sealed).toHaveLength(1)
+    expect(h.saved).toHaveLength(1)
   })
 
   it('seals nothing when the reader finds no conduct', async () => {
@@ -572,7 +602,7 @@ describe('the conduct judge on direct messages', () => {
     await h.service.runOnce()
     expect(h.sealed).toHaveLength(1)
     expect(h.sealed[0]?.findings).toEqual([
-      { ...valid, at: Number(at('15:30:10')), speaker: 'bruno@example.com' },
+      { ...valid, at: Number(at('15:30:10')), speaker: 'bruno@example.com', speakerId: 'p2' },
     ])
   })
 
