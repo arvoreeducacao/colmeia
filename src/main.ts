@@ -218,6 +218,13 @@ const admission = config.sessionSecret
       signatree: signatreeConfig
         ? { client: createSignatree(signatreeConfig), templates: signatreeConfig.templates }
         : undefined,
+      access: {
+        personAccess: (personId) => access.personAccess(personId),
+        openTasks: async (personId) => {
+          const person = await core.getPerson(personId)
+          if (person) await access.service.reconcile(person)
+        },
+      },
       documentsTemplate: process.env.ADMISSION_WHATSAPP_TEMPLATE || null,
       timeZone: process.env.TIME_ZONE || undefined,
     })

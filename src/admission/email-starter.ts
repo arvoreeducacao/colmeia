@@ -131,7 +131,7 @@ export function emailDocuments(contract: Contract) {
     {
       title: emailNames.workEmail,
       body: [
-        'Oi, {nome}! A sua conta da {empresa} é {email_trabalho}. A senha temporária chega em separado, pelo time de TI.',
+        'Oi, {nome}! A sua conta da {empresa} é {email_trabalho}. Para o primeiro acesso, entre no Google com esse e-mail, clique em "Esqueceu a senha?" e use o código que chega neste seu e-mail pessoal para criar a sua senha.',
         'No primeiro acesso, ative a verificação em duas etapas do Google em até 3 dias: [cole aqui o link do guia da verificação em duas etapas].',
         'No seu primeiro dia, {data_inicio}, a gente começa às 9h com a conversa do time de Gente. O convite já está na sua agenda.',
       ].join('\n\n'),
@@ -236,7 +236,7 @@ export function admissionEmailSteps(contract: Contract): FlowStepDefinition[] {
     outward({
       key: 'work_email_email',
       name: emailNames.workEmail,
-      detail: 'A senha temporária chega em separado, por Gente',
+      detail: 'O primeiro acesso é pelo "Esqueceu a senha?" do Google, com o código no e-mail pessoal',
       day: -1,
       until: false,
       action: JOURNEY_EMAIL,
