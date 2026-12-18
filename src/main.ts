@@ -83,6 +83,7 @@ import { currentAppStyle, setThemeStore } from './theme/index.js'
 import { ThemeStore } from './theme/store.js'
 import { localDate } from './time/clock.js'
 import { createTimeModule, loadTimeConfig } from './time/index.js'
+import { createTimeClockSlackHandler } from './time/own-clock/slack.js'
 
 const config = loadConfig()
 if (!config.databaseUrl) throw new Error('DATABASE_URL is required')
@@ -598,6 +599,7 @@ if (slackConfig) {
         promotionDoor.handler,
         flowSlack.handler(),
         ...policies.slackHandlers(),
+        createTimeClockSlackHandler(time.clock),
       ],
       signInUrl: config.baseUrl,
     })
