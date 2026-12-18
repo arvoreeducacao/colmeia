@@ -35,7 +35,7 @@ export type HandoffSpec = {
 export type HandoffDeps = {
   core: Pick<CoreStore, 'getPerson' | 'listPositions' | 'listTeams'>
   steps(requestId: string): Promise<FlowStep[]>
-  roles: { holders(role: 'payroll'): Promise<string[]> }
+  roles: { holders(role: 'payroll' | 'people_team'): Promise<string[]> }
   board?: RequestBoard
   itBoard: string | null
   direct?: SlackDirect
@@ -162,7 +162,7 @@ export const handoffSpecs: readonly HandoffSpec[] = [
     name: 'Tirar os acessos',
     kind: 'offboarding',
     target: 'people_team',
-    reminderDay: null,
+    reminderDay: 30,
     after: 'prepare_conversation',
     sends: false,
     readyNote:
@@ -174,7 +174,7 @@ export const handoffSpecs: readonly HandoffSpec[] = [
         `No fim do último dia: ${detail ?? 'tirar todos os acessos'}.`,
         'Excluir o Gmail 30 dias depois, com o Google Drive já transferido.',
       ].join('\n'),
-    reminder: () => '',
+    reminder: (f) => `Lembrete: hoje faz 30 dias da saída de ${f.name}. Pode excluir o Gmail.`,
   },
   {
     key: 'request_equipment_return',
@@ -351,7 +351,7 @@ export function createHandoffActions(deps: HandoffDeps, kind: FlowKind): FlowAct
 
   const receivers = async (ctx: ActionContext, target: HandoffTarget): Promise<string[]> => {
     if (target === 'payroll') return deps.roles.holders('payroll')
-    if (target === 'people_team') return []
+    if (target === 'people_team') return deps.roles.holders('people_team')
     const person = ctx.request.personId ? await deps.core.getPerson(ctx.request.personId) : undefined
     const leaderId = person ? await leaderOf(deps.core, person) : null
     return leaderId ? [leaderId] : []
@@ -379,7 +379,7 @@ export function createHandoffActions(deps: HandoffDeps, kind: FlowKind): FlowAct
           } else await dm(await receivers(ctx, spec.target), text)
           return {
             status: 'done',
-            note: `Lembrete mandado para ${targetLabel[spec.target]}.`,
+            note: `Lembrete mandado para ${spec.target === 'people_team' ? 'Gente, no Slack' : targetLabel[spec.target]}.`,
             output: { ...previous.data, remindedAt: ctx.now.toISOString() },
           }
         }

@@ -282,7 +282,7 @@ describe.skipIf(!testDatabaseUrl)('offboarding flow', () => {
     expect(payrollDms.map((dm) => dm.userId)).toEqual(['U-paula@example.com'])
     expect(payrollDms[0]?.text).toContain('cancelar Woba e Gympass')
     steps = await stepsOf(id)
-    expect(steps.revoke).toMatchObject({ status: 'done', note: 'Aprovado.' })
+    expect(steps.revoke).toMatchObject({ status: 'waiting', note: 'Aprovado. Lembro em 28/2.' })
     for (const key of ['documents', 'equipment']) {
       expect(steps[key]).toMatchObject({ status: 'waiting' })
       expect(
@@ -353,6 +353,11 @@ describe.skipIf(!testDatabaseUrl)('offboarding flow', () => {
     clock = new Date('2027-02-28T13:00:00Z')
     await flows.engine.tick()
     expect(board.cards).toHaveLength(0)
+    expect(payrollDms.at(-1)).toEqual({
+      userId: 'U-luana@example.com',
+      text: 'Lembrete: hoje faz 30 dias da saída de Lara. Pode excluir o Gmail.',
+    })
+    expect((await stepsOf(id)).revoke).toMatchObject({ status: 'done', note: 'Lembrete mandado para Gente, no Slack.' })
     expect(await flows.engine.requestOf(id)).toMatchObject({ status: 'done' })
     expect(
       await core.readField(viewer(people.peopleTeam, 'people_team'), people.analyst, 'exit_type', 'test'),
