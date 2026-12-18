@@ -5,6 +5,7 @@ export const messages = {
     flows: 'Modelos de fluxo',
     listening: 'Canal de escuta',
     agents: 'Agentes',
+    timeClock: 'Ponto',
   },
   agents: {
     heading: 'O que a IA faz sozinha',

@@ -3,7 +3,8 @@ import type { Viewer } from '../../../../src/core/types.js'
 import { type History, type HistoryPart, historySchema } from '../../../../src/profile/history.js'
 import { ApiError, fetchJsonOr } from '../../api/fetch-json.js'
 import type { Session } from '../../session/session.js'
-import { type MonthMirror, monthSchema } from '../time/api.js'
+import { type PersonMonth, personMonthSchema } from '../time/clock-api.js'
+import { todayIn } from '../time/format.js'
 
 const calendarDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/)
 
@@ -34,7 +35,8 @@ export type PersonTimeOff = z.infer<typeof personTimeOffSchema>
 
 export const personTimeOffPath = (personId: string) =>
   `/api/time/time-off/people/${encodeURIComponent(personId)}`
-export const personMonthPath = (personId: string) => `/api/time/people/${encodeURIComponent(personId)}/month`
+export const personMonthPath = (personId: string, month = todayIn().slice(0, 7)) =>
+  `/api/time/clock/people/${encodeURIComponent(personId)}/months/${month}`
 export const historyPath = (personId: string, part: HistoryPart) =>
   `/api/profile/people/${encodeURIComponent(personId)}/history/${part}`
 
@@ -64,18 +66,18 @@ function exampleTimeOff(personId: string, session: Session) {
 }
 
 function exampleMonth(personId: string, session: Session) {
-  return async (): Promise<MonthMirror> => {
-    const [{ canRead }, { timeClockTier }, { monthExample }, lines] = await Promise.all([
+  return async (): Promise<PersonMonth> => {
+    const [{ canRead }, { timeClockTier }, { personMonthExample }, lines] = await Promise.all([
       import('../../../../src/core/policy.js'),
       import('../../../../src/time/routes.js'),
-      import('../time/example-data.js'),
+      import('../time/clock-examples.js'),
       exampleLines(),
     ])
     if (!lines.has(personId)) throw new ApiError(404, personMonthPath(personId))
     if (!canRead(viewerOf(session), personId, timeClockTier, lines)) {
       throw new ApiError(403, personMonthPath(personId))
     }
-    return { ...monthExample, personId }
+    return { ...personMonthExample, personId }
   }
 }
 
@@ -104,7 +106,7 @@ export const loadPersonTimeOff = (personId: string, session: Session) => (signal
   })
 
 export const loadPersonMonth = (personId: string, session: Session) => (signal: AbortSignal) =>
-  fetchJsonOr(personMonthPath(personId), monthSchema, {
+  fetchJsonOr(personMonthPath(personId), personMonthSchema, {
     signal,
     fallback: import.meta.env.DEV ? exampleMonth(personId, session) : undefined,
   })
