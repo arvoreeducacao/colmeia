@@ -74,8 +74,8 @@ export async function loadAdmissionData(requestId: string, signal: AbortSignal):
 function Crumb({ name }: { name?: string }) {
   return (
     <header className="e-top">
-      <nav aria-label={messages.list.title} className="ad-crumb">
-        <Link className="ad-crumb-link" to="/admissions">
+      <nav aria-label={messages.list.title} className="adm-crumb">
+        <Link className="adm-crumb-link" to="/admissions">
           {text.crumb}
         </Link>
         {name ? (
@@ -121,26 +121,26 @@ function StepCard({
   const note = stepNote(step) ?? step.definition.prepares ?? step.definition.detail
   const look = blocked ? 'blocked' : tone === 'agent' ? 'working' : tone
   return (
-    <li className={`ad-step ad-${look}`}>
-      <span className="ad-step-date">{stepWhen(step)}</span>
-      <span className="ad-step-icon">
+    <li className={`adm-step adm-${look}`}>
+      <span className="adm-step-date">{stepWhen(step)}</span>
+      <span className="adm-step-icon">
         {tone === 'agent' ? (
           <AiMark state={step.status === 'running' ? 'working' : 'idle'} />
         ) : (
           <Icon aria-hidden="true" weight="bold" />
         )}
       </span>
-      <div className="ad-step-body">
+      <div className="adm-step-body">
         <b>{step.definition.name}</b>
         <span className="e-visually-hidden">
           : {blocked ? messages.step.blocked : messages.step.states[tone]}.
         </span>
         {note ? <small>{note}</small> : null}
-        {sent ? <small className={sent.fresh ? 'ad-sent e-fresh' : 'ad-sent'}>{sent.text}</small> : null}
+        {sent ? <small className={sent.fresh ? 'adm-sent e-fresh' : 'adm-sent'}>{sent.text}</small> : null}
         {handoff ? <HandoffText draft={handoff} /> : null}
-        <span className="ad-step-meta">
+        <span className="adm-step-meta">
           {step.approval && tone !== 'done' && tone !== 'skipped' ? (
-            <span className="ad-step-approval">{messages.step.approvalBy[step.approval]}</span>
+            <span className="adm-step-approval">{messages.step.approvalBy[step.approval]}</span>
           ) : null}
         </span>
         {draft ? (
@@ -171,10 +171,10 @@ function FirstWeek({ data, startDate }: { data: AdmissionData; startDate: string
         : messages.week.plannedNoDate
       : null
   return (
-    <aside className="ad-side" aria-labelledby={`${id}-title`}>
-      <div className="ad-side-head">
+    <aside className="adm-side" aria-labelledby={`${id}-title`}>
+      <div className="adm-side-head">
         <h2 id={`${id}-title`}>{messages.week.title}</h2>
-        <span className={booked ? 'e-muted ad-by-ai' : 'e-muted'}>
+        <span className={booked ? 'e-muted adm-by-ai' : 'e-muted'}>
           {booked ? messages.week.booked : planned}
         </span>
       </div>
@@ -182,7 +182,7 @@ function FirstWeek({ data, startDate }: { data: AdmissionData; startDate: string
       {groupByDay(items).map((group) => (
         <section
           key={group.date ?? 'unknown'}
-          className="ad-day"
+          className="adm-day"
           aria-label={group.date ? dayLabel(group.date) : undefined}
         >
           {group.date ? <h3>{dayLabel(group.date)}</h3> : null}
@@ -192,7 +192,7 @@ function FirstWeek({ data, startDate }: { data: AdmissionData; startDate: string
                 nameOf(data.directory.people, item.hostId) ??
                 (item.with === 'leader' ? messages.week.leader : messages.week.peopleTeam)
               return (
-                <li key={item.key} className={item.movedFrom ? 'ad-meet ad-moved' : 'ad-meet'}>
+                <li key={item.key} className={item.movedFrom ? 'adm-meet adm-moved' : 'adm-meet'}>
                   <time className="e-num">{item.time}</time>
                   <div>
                     <b>{item.title}</b>
@@ -201,7 +201,7 @@ function FirstWeek({ data, startDate }: { data: AdmissionData; startDate: string
                       {interpolate(messages.week.host, { name: host })}
                     </small>
                     {item.movedFrom ? (
-                      <small className="ad-meet-moved">
+                      <small className="adm-meet-moved">
                         <span className="e-dot warn" aria-hidden="true" />
                         {interpolate(messages.week.moved, { time: item.movedFrom })}
                       </small>
@@ -247,13 +247,13 @@ export function AdmissionView({
   return (
     <>
       <Crumb name={fullName(request, record)} />
-      <div className="ad">
-        <section className="ad-main">
-          <div className="ad-who">
-            <div className="ad-who-text">
+      <div className="adm">
+        <section className="adm-main">
+          <div className="adm-who">
+            <div className="adm-who-text">
               <h1 className="e-h1">{arrivalTitle(name, startDate, today)}</h1>
-              <p className="ad-who-meta">
-                <span className="ad-agent">
+              <p className="adm-who-meta">
+                <span className="adm-agent">
                   <AiMark />
                   {text.agent}
                 </span>
@@ -263,8 +263,8 @@ export function AdmissionView({
                 ) : null}
               </p>
             </div>
-            <p className="ad-count">
-              <span className="ad-count-number">
+            <p className="adm-count">
+              <span className="adm-count-number">
                 <b>{interpolate(text.progress, count)}</b>
                 <HelpTip
                   label={text.progressHelp.label}
@@ -272,7 +272,7 @@ export function AdmissionView({
                   align="end"
                 />
               </span>
-              <span className="ad-count-for">
+              <span className="adm-count-for">
                 {startDate
                   ? interpolate(text.progressFor, { date: formatCalendarDate(startDate) })
                   : text.progressNoDate}
@@ -280,7 +280,7 @@ export function AdmissionView({
             </p>
           </div>
           {open ? null : (
-            <p className="ad-closed" role="status">
+            <p className="adm-closed" role="status">
               {interpolate(text.closed, { status: messages.requestStatus[request.status] })}
             </p>
           )}
@@ -293,13 +293,13 @@ export function AdmissionView({
               onSaved={onChanged}
             />
           ) : null}
-          {followsOnly ? <p className="ad-follows">{text.followsOnly}</p> : null}
+          {followsOnly ? <p className="adm-follows">{text.followsOnly}</p> : null}
           {phases(view.steps).map((group) => (
-            <section key={group.phase} className="ad-group" aria-labelledby={`ad-phase-${group.phase}`}>
-              <h2 id={`ad-phase-${group.phase}`} className="ad-phase">
+            <section key={group.phase} className="adm-group" aria-labelledby={`adm-phase-${group.phase}`}>
+              <h2 id={`adm-phase-${group.phase}`} className="adm-phase">
                 {messages.phases[group.phase]}
               </h2>
-              <ul className="ad-steps">
+              <ul className="adm-steps">
                 {group.steps.map((step) => (
                   <StepCard
                     key={step.key}

@@ -65,17 +65,17 @@ export function RecordForm({
   const options = (list: readonly { id: string; label: string }[]) =>
     list.map((item) => ({ value: item.id, label: item.label }))
   return (
-    <form className="ad-record" aria-labelledby={`${id}-title`} onSubmit={(event) => void submit(event)}>
-      <div className="ad-record-head">
+    <form className="adm-record" aria-labelledby={`${id}-title`} onSubmit={(event) => void submit(event)}>
+      <div className="adm-record-head">
         <h2 id={`${id}-title`} className="e-h2">
           {text.title}
         </h2>
         <p className="e-muted">{text.lead}</p>
         {record.missing.length ? (
-          <p className="ad-record-missing">{interpolate(text.missing, { items: listPt(record.missing) })}</p>
+          <p className="adm-record-missing">{interpolate(text.missing, { items: listPt(record.missing) })}</p>
         ) : null}
       </div>
-      <div className="ad-record-grid">
+      <div className="adm-record-grid">
         <label className="e-field" htmlFor={`${id}-name`}>
           <span className="e-label">{text.name}</span>
           <Input
@@ -133,7 +133,7 @@ export function RecordForm({
           onChange={(value) => set('startDate', value)}
         />
       </div>
-      <div className="ad-record-foot">
+      <div className="adm-record-foot">
         <Button type="submit" disabled={!dirty || state === 'saving'}>
           {state === 'saving' ? text.saving : text.save}
         </Button>
@@ -143,7 +143,7 @@ export function RecordForm({
           </p>
         ) : null}
         {state === 'failed' ? (
-          <p className="ad-error" role="alert">
+          <p className="adm-error" role="alert">
             {text.failed}
           </p>
         ) : null}

@@ -55,7 +55,7 @@ export function StepActions({
     }
   }
   return (
-    <div className="ad-step-actions">
+    <div className="adm-step-actions">
       {commands.map((command) => (
         <Button
           key={command}
@@ -70,7 +70,7 @@ export function StepActions({
         </Button>
       ))}
       {failed ? (
-        <p className="ad-error" role="alert">
+        <p className="adm-error" role="alert">
           {text.failed}
         </p>
       ) : null}

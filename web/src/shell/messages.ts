@@ -86,4 +86,9 @@ export const messages = {
     text: 'Confira a conexão e tente de novo.',
     retry: 'Tentar de novo',
   },
+  pageError: {
+    title: 'Esta página não abriu',
+    text: 'Algo deu errado ao mostrar esta tela. Recarregue para tentar de novo.',
+    retry: 'Recarregar',
+  },
 } as const
