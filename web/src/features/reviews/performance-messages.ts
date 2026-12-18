@@ -75,7 +75,20 @@ export const performanceMessages = {
     },
     model: 'Critérios',
     modelHelp:
-      'O ciclo usa este modelo de exemplo, com dois critérios de desempenho e dois de cultura, até o time de Gente trazer o seu.',
+      'A liderança avalia cada pessoa em cada critério, e a IA escreve o rascunho com base neles. O ciclo novo começa com o modelo de exemplo. Os critérios mudam até o ciclo abrir.',
+    criteria: {
+      name: 'Nome do critério',
+      detail: 'O que se espera de quem atende o critério',
+      newName: 'Novo critério',
+      add: 'Adicionar critério de {axis}',
+      remove: 'Tirar {name}',
+      limits: 'De 2 a {max} critérios, com pelo menos um de desempenho e um de cultura.',
+      problems: {
+        empty: 'Dê um nome a cada critério.',
+        axis: 'Inclua pelo menos um critério de {axis}.',
+        count: 'O ciclo tem de 2 a 10 critérios.',
+      },
+    },
     save: 'Salvar ciclo',
     create: 'Criar ciclo',
     saving: 'Salvando',
