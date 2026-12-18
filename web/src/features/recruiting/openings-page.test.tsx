@@ -119,6 +119,8 @@ describe('openings list', () => {
     expect(filtered).not.toContain('SDR Júnior')
     expect(filtered).toMatch(/role="combobox"[^>]*><span class="e-select-value">Lucas Prado</)
     expect(render({ partner: 'nobody' })).toContain('Nenhuma vaga com essa pessoa de Gente')
+    expect(filtered).toContain('Limpar filtros')
+    expect(html).not.toContain('Limpar filtros')
   })
 
   it('searches by opening, team and manager, and counts what is shown', () => {
@@ -196,9 +198,7 @@ describe('openings loading', () => {
         <OpeningsLoading status="open" onStatusChange={() => {}} />
       </MemoryRouter>,
     )
-    expect(html).toContain('e-field e-select rc-select')
-    expect(html).toMatch(/<button(?=[^>]*disabled="")(?=[^>]*class="e-select-trigger)/)
-    expect(html).toContain('Todas as áreas')
+    expect(html).not.toContain('rc-select')
     expect(html).toContain('href="/openings/settings"')
     expect(html).toMatch(
       /<button type="button" class="e-btn e-btn-primary e-btn-sm"[^>]*disabled=""[^>]*>.*Nova vaga<\/button>/,
@@ -223,7 +223,7 @@ describe('openings loading', () => {
     const html = render({ status: 'draft', busy: true })
     expect(html).toMatch(/aria-checked="true"[^>]*>Rascunho<b class="e-num">1<\/b>/)
     expect(html).toContain(
-      '<div class="e-body e-busy" aria-busy="true"><div class="e-toolbar rc-openings-toolbar">',
+      '<div class="e-body e-busy" aria-busy="true"><fieldset class="e-toolbar rc-openings-toolbar">',
     )
     expect(html).toContain('<table class="e-tbl e-data rc-openings">')
     expect(html).toContain('SDR Júnior')
@@ -233,7 +233,7 @@ describe('openings loading', () => {
 
   it('drops the busy state once the tab has loaded', () => {
     const html = render()
-    expect(html).toContain('<div class="e-body e-busy"><div class="e-toolbar rc-openings-toolbar">')
+    expect(html).toContain('<div class="e-body e-busy"><fieldset class="e-toolbar rc-openings-toolbar">')
     expect(html).not.toContain('e-busy-bar')
   })
 })

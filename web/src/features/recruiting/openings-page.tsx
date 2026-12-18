@@ -9,6 +9,7 @@ import { Button, ButtonLink } from '../../ui/button.js'
 import { Chip } from '../../ui/chip.js'
 import { byNumber, byText, DataTable, dataColumns } from '../../ui/data-table.js'
 import { EmptyState } from '../../ui/empty-state.js'
+import { FilterBar } from '../../ui/filter-bar.js'
 import { FilterTabs } from '../../ui/filter-tabs.js'
 import { matches } from '../../ui/listbox.js'
 import { BusyBar } from '../../ui/resource-view.js'
@@ -178,7 +179,9 @@ export function openingColumns(now: Date) {
       cell: ({ row }) => (
         <span className="rc-person">
           <Avatar name={row.original.manager.name} personId={row.original.manager.id} size="sm" />
-          {row.original.manager.name}
+          <span className="rc-person-name" title={row.original.manager.name}>
+            {row.original.manager.name}
+          </span>
         </span>
       ),
     }),
@@ -194,7 +197,9 @@ export function openingColumns(now: Date) {
         return (
           <span className="rc-person">
             <Avatar name={partner.name} personId={partner.id} size="sm" />
-            {partner.name}
+            <span className="rc-person-name" title={partner.name}>
+              {partner.name}
+            </span>
           </span>
         )
       },
@@ -330,55 +335,9 @@ export function OpeningsTableBones() {
   )
 }
 
-function OpeningsActions({
-  teams,
-  team,
-  partners,
-  partner,
-  disabled = false,
-  onTeamChange,
-  onPartnerChange,
-}: {
-  teams: string[]
-  team: string | null
-  partners: { id: string; name: string }[]
-  partner: string | null
-  disabled?: boolean
-  onTeamChange: (team: string | null) => void
-  onPartnerChange: (partner: string | null) => void
-}) {
-  const teamSelectId = useId()
-  const partnerSelectId = useId()
+function OpeningsActions({ disabled = false }: { disabled?: boolean }) {
   return (
     <>
-      <Select
-        id={teamSelectId}
-        label={text.teamFilter}
-        hideLabel
-        size="sm"
-        className="rc-select"
-        disabled={disabled}
-        value={team ?? ''}
-        options={[
-          { value: '', label: text.allTeams },
-          ...teams.map((name) => ({ value: name, label: name })),
-        ]}
-        onChange={(next) => onTeamChange(next || null)}
-      />
-      <Select
-        id={partnerSelectId}
-        label={text.partnerFilter}
-        hideLabel
-        size="sm"
-        className="rc-select"
-        disabled={disabled}
-        value={partner ?? ''}
-        options={[
-          { value: '', label: text.allPartners },
-          ...partners.map((person) => ({ value: person.id, label: person.name })),
-        ]}
-        onChange={(next) => onPartnerChange(next || null)}
-      />
       <TalentPoolLink />
       <SettingsLink />
       {disabled ? (
@@ -396,6 +355,55 @@ function OpeningsActions({
   )
 }
 
+function OpeningsFilters({
+  teams,
+  team,
+  partners,
+  partner,
+  onTeamChange,
+  onPartnerChange,
+}: {
+  teams: string[]
+  team: string | null
+  partners: { id: string; name: string }[]
+  partner: string | null
+  onTeamChange: (team: string | null) => void
+  onPartnerChange: (partner: string | null) => void
+}) {
+  const teamSelectId = useId()
+  const partnerSelectId = useId()
+  return (
+    <>
+      <Select
+        id={teamSelectId}
+        label={text.teamFilter}
+        hideLabel
+        size="sm"
+        className="rc-select"
+        value={team ?? ''}
+        options={[
+          { value: '', label: text.allTeams },
+          ...teams.map((name) => ({ value: name, label: name })),
+        ]}
+        onChange={(next) => onTeamChange(next || null)}
+      />
+      <Select
+        id={partnerSelectId}
+        label={text.partnerFilter}
+        hideLabel
+        size="sm"
+        className="rc-select"
+        value={partner ?? ''}
+        options={[
+          { value: '', label: text.allPartners },
+          ...partners.map((person) => ({ value: person.id, label: person.name })),
+        ]}
+        onChange={(next) => onPartnerChange(next || null)}
+      />
+    </>
+  )
+}
+
 export function OpeningsLoading({
   status,
   onStatusChange,
@@ -405,21 +413,7 @@ export function OpeningsLoading({
 }) {
   return (
     <>
-      <PageHeader
-        title={text.title}
-        meta={<ExampleDataTag />}
-        actions={
-          <OpeningsActions
-            teams={[]}
-            team={null}
-            partners={[]}
-            partner={null}
-            disabled
-            onTeamChange={() => {}}
-            onPartnerChange={() => {}}
-          />
-        }
-      />
+      <PageHeader title={text.title} meta={<ExampleDataTag />} actions={<OpeningsActions disabled />} />
       <StatusTabs status={status} onChange={onStatusChange} />
       <div className="rc-kpis rc-kpis-loading" aria-hidden="true">
         {kpiSlots.map((slot) => (
@@ -471,25 +465,16 @@ export function OpeningsView({
   const shown = useMemo(() => searchOpenings(rows, query), [rows, query])
   const columns = useMemo(() => openingColumns(now), [now])
   const { metrics, counts } = list
-  const filtered = list.openings.length > 0 && (team || partner)
-  const empty = filtered ? (team ? text.empty.team : text.empty.partner) : text.empty[status]
+  const filtering = Boolean(team || partner)
+  const empty = team ? text.empty.team : text.empty.partner
+  const clearFilters = () => {
+    onTeamChange(null)
+    onPartnerChange(null)
+  }
 
   return (
     <>
-      <PageHeader
-        title={text.title}
-        meta={<ExampleDataTag />}
-        actions={
-          <OpeningsActions
-            teams={teams}
-            team={team}
-            partners={partners}
-            partner={partner}
-            onTeamChange={onTeamChange}
-            onPartnerChange={onPartnerChange}
-          />
-        }
-      />
+      <PageHeader title={text.title} meta={<ExampleDataTag />} actions={<OpeningsActions />} />
       <StatusTabs status={status} counts={counts} onChange={onStatusChange} />
       <dl className="rc-kpis">
         <div>
@@ -524,17 +509,30 @@ export function OpeningsView({
         </div>
       </dl>
       <div className="e-body e-busy" aria-busy={busy || undefined}>
-        {rows.length === 0 ? (
-          <EmptyState icon={Briefcase} title={empty.title} text={empty.text} />
+        {list.openings.length === 0 ? (
+          <EmptyState icon={Briefcase} title={text.empty[status].title} text={text.empty[status].text} />
         ) : (
           <>
-            <div className="e-toolbar rc-openings-toolbar">
+            <FilterBar
+              label={text.filters}
+              count={plural(shown.length, text.searchCount)}
+              filtering={filtering}
+              onClear={clearFilters}
+              className="rc-openings-toolbar"
+            >
               <SearchField label={text.search} value={query} onChange={setQuery} />
-              <span className="e-toolbar-count e-num" role="status">
-                {plural(shown.length, text.searchCount)}
-              </span>
-            </div>
-            {shown.length === 0 ? (
+              <OpeningsFilters
+                teams={teams}
+                team={team}
+                partners={partners}
+                partner={partner}
+                onTeamChange={onTeamChange}
+                onPartnerChange={onPartnerChange}
+              />
+            </FilterBar>
+            {rows.length === 0 ? (
+              <EmptyState icon={Briefcase} title={empty.title} text={empty.text} />
+            ) : shown.length === 0 ? (
               <p className="e-muted rc-openings-none">{text.searchNone}</p>
             ) : (
               <DataTable className="rc-openings" columns={columns} rows={shown} rowId={(row) => row.id} />

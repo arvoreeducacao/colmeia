@@ -130,6 +130,7 @@ export const messages = {
     teamFilter: 'Área',
     allTeams: 'Todas as áreas',
     partnerFilter: 'Pessoa de Gente',
+    filters: 'Filtros das vagas',
     allPartners: 'Todo o time de Gente',
     metrics: {
       open: { zero: 'vagas abertas', one: 'vaga aberta', other: 'vagas abertas' },
