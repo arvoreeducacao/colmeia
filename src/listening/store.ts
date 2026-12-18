@@ -85,6 +85,15 @@ const messageFromRecord = (row: MessageRecord): MessageRow => ({
   createdAt: row.created_at.toISOString(),
 })
 
+export type ReportLedgerRow = {
+  id: string
+  channel: ReportChannel
+  status: ReportStatus
+  receivedOn: string
+  messages: number
+  replies: number
+}
+
 export class ListeningStore {
   constructor(private readonly pool: Pool) {}
 
@@ -384,5 +393,29 @@ export class ListeningStore {
     } finally {
       client.release()
     }
+  }
+
+  async ledger(): Promise<ReportLedgerRow[]> {
+    const { rows } = await this.pool.query<{
+      id: string
+      channel: ReportChannel
+      status: ReportStatus
+      received_on: string
+      messages: string
+      replies: string
+    }>(
+      `SELECT r.id, r.channel, r.status, to_char(r.received_on, 'YYYY-MM-DD') AS received_on,
+         (SELECT count(*) FROM listening_messages m WHERE m.report_id = r.id) AS messages,
+         (SELECT count(*) FROM listening_messages m WHERE m.report_id = r.id AND m.author = 'recipient') AS replies
+       FROM listening_reports r ORDER BY r.received_on, r.id`,
+    )
+    return rows.map((row) => ({
+      id: row.id,
+      channel: row.channel,
+      status: row.status,
+      receivedOn: row.received_on,
+      messages: Number(row.messages),
+      replies: Number(row.replies),
+    }))
   }
 }

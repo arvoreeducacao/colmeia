@@ -8,6 +8,15 @@ export type CaseRecord = {
   ciphertext: string | null
 }
 
+export const AI_CASES_DROPPED_BEFORE = '2026-12-18T22:00:00Z'
+
+export type DroppedCases = {
+  cases: { id: string; objectKey: string }[]
+  findings: string[]
+  audio: { id: string; objectKey: string }[]
+  envelopes: number
+}
+
 export class ComplianceStore {
   constructor(private readonly pool: Pool) {}
 
@@ -116,5 +125,43 @@ export class ComplianceStore {
       [day],
     )
     return result.rowCount ?? 0
+  }
+
+  async dropCreatedBefore(at: string): Promise<DroppedCases> {
+    const client = await this.pool.connect()
+    try {
+      await client.query('BEGIN')
+      const { rows: cases } = await client.query<{ id: string; object_key: string }>(
+        'SELECT id, object_key FROM compliance_cases WHERE created_at < $1::timestamptz ORDER BY created_at, id FOR UPDATE',
+        [at],
+      )
+      const ids = cases.map((row) => row.id)
+      const { rows: findings } = await client.query<{ id: string }>(
+        'SELECT id FROM conduct_findings WHERE case_id = ANY($1::uuid[]) ORDER BY id',
+        [ids],
+      )
+      const { rows: audio } = await client.query<{ id: string; object_key: string }>(
+        'SELECT id, object_key FROM compliance_audio WHERE case_id = ANY($1::uuid[]) ORDER BY id',
+        [ids],
+      )
+      const envelopes = await client.query(
+        `DELETE FROM listening_envelopes
+         WHERE (subject_kind = 'case' AND subject_id = ANY($1::uuid[])) OR (subject_kind = 'audio' AND subject_id = ANY($2::uuid[]))`,
+        [ids, audio.map((row) => row.id)],
+      )
+      await client.query('DELETE FROM compliance_cases WHERE id = ANY($1::uuid[])', [ids])
+      await client.query('COMMIT')
+      return {
+        cases: cases.map((row) => ({ id: row.id, objectKey: row.object_key })),
+        findings: findings.map((row) => row.id),
+        audio: audio.map((row) => ({ id: row.id, objectKey: row.object_key })),
+        envelopes: envelopes.rowCount ?? 0,
+      }
+    } catch (error) {
+      await client.query('ROLLBACK')
+      throw error
+    } finally {
+      client.release()
+    }
   }
 }

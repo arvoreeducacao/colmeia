@@ -13,7 +13,6 @@ import { HelpTip } from '../../ui/help-tip.js'
 import { ResourceView } from '../../ui/resource-view.js'
 import { StatusDot } from '../../ui/status-dot.js'
 import { loadReports, type ReportSummary } from './api.js'
-import { CasesSection } from './cases.js'
 import type { Recovery } from './e2e-api.js'
 import { listeningMessages } from './messages.js'
 import { useVaultData } from './use-vault.js'
@@ -244,7 +243,6 @@ export function InboxPage() {
             <ResourceView resource={resource} loading={text.loading} shape="table" error={text.failure}>
               {(data) => <ReportsTable reports={data} filter={filter} query={query} locked={!session} />}
             </ResourceView>
-            <CasesSection unlocked={session !== null} />
           </>
         )}
       </div>
