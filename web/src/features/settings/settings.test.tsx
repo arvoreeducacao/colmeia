@@ -7,7 +7,16 @@ import { fixtureSession } from '../../session/fixture-session.js'
 import type { Session } from '../../session/session.js'
 import { AgentsBody, LaunchRow } from './agents-page.js'
 import { createTemplate, publishTemplate, SendError, saveDraft, testTemplate } from './api.js'
-import { addStep, changeStep, dayText, definitionProblems, removeStep, stepExtras } from './definition.js'
+import {
+  addStep,
+  changeStep,
+  dayText,
+  definitionProblems,
+  removeStep,
+  stepExtras,
+  stepPhases,
+  stepSummary,
+} from './definition.js'
 import {
   exampleTemplateIds,
   suggestionsExample,
@@ -28,7 +37,7 @@ import {
   type SlackChannels,
   slackChannelsSchema,
 } from './slack-channels-api.js'
-import { StepsTable } from './step-editor.js'
+import { StepList } from './step-editor.js'
 import { TemplateEditorView, TestResults } from './template-editor.js'
 
 const peopleTeam: Session = { ...fixtureSession, roles: ['employee', 'people_team'] }
@@ -56,7 +65,7 @@ describe('settings', () => {
     expect(html).toContain('Admissão')
     expect(html).toContain('aria-current="true"')
     expect(html).toContain('2 pedidos abertos')
-    expect(html).toContain('Nenhum modelo')
+    expect(html).toContain('>nenhum<')
   })
 
   it('says when each step happens counted from the anchor', () => {
@@ -71,8 +80,9 @@ describe('settings', () => {
     const definition = templateExample(exampleTemplateIds.clt).versions[0]?.definition
     if (!definition) throw new Error('missing definition')
     const html = renderToStaticMarkup(
-      <StepsTable
+      <StepList
         steps={definition.steps}
+        anchor={definition.anchor}
         actions={actions}
         open={null}
         onOpen={() => {}}
@@ -89,12 +99,67 @@ describe('settings', () => {
     expect(stepExtras({ collects: [], meetings: [] })).toEqual([])
   })
 
+  it('groups the steps by phase in the order they happen, like the page the template makes', () => {
+    const step = { owner: 'people_team' as const, approval: null }
+    const groups = stepPhases([
+      { ...step, key: 'late', day: 3 },
+      { ...step, key: 'blank', day: Number.NaN },
+      { ...step, key: 'far', day: -30 },
+      { ...step, key: 'start', day: 0 },
+      { ...step, key: 'near', day: -5 },
+    ])
+    expect(groups.map((group) => [group.phase, group.steps.map((item) => item.key)])).toEqual([
+      ['before', ['far', 'near']],
+      ['day_zero', ['start']],
+      ['after', ['late', 'blank']],
+    ])
+    const definition = templateExample(exampleTemplateIds.clt).versions[0]?.definition
+    if (!definition) throw new Error('missing definition')
+    const html = renderToStaticMarkup(
+      <StepList
+        steps={definition.steps}
+        anchor="start_date"
+        actions={actions}
+        open={null}
+        onOpen={() => {}}
+        onChange={() => {}}
+        onRemove={() => {}}
+        onAdd={() => {}}
+      />,
+    )
+    expect(html).toContain('Antes do primeiro dia')
+    expect(html).not.toContain('<table')
+    expect(stepSummary([{ ...step }, { owner: 'agent', approval: 'leader' }])).toEqual({
+      total: 2,
+      agent: 1,
+      approval: 1,
+    })
+  })
+
+  it('fills the area with one sentence and the next step when the template has no steps', () => {
+    const html = renderToStaticMarkup(
+      <StepList
+        steps={[]}
+        anchor="end_date"
+        actions={actions}
+        open={null}
+        onOpen={() => {}}
+        onChange={() => {}}
+        onRemove={() => {}}
+        onAdd={() => {}}
+      />,
+    )
+    expect(html).toContain(messages.steps.empty)
+    expect(html).toContain('Adicionar etapa')
+  })
+
   it('opens the step form with the shared controls', () => {
     const definition = templateExample(exampleTemplateIds.clt).versions[0]?.definition
     if (!definition) throw new Error('missing definition')
     const html = renderToStaticMarkup(
-      <StepsTable
+      <StepList
         steps={definition.steps}
+        anchor={definition.anchor}
         actions={actions}
         open="record"
         onOpen={() => {}}
@@ -133,7 +198,7 @@ describe('settings', () => {
       const html = inRouter(<TemplateEditorView template={template} actions={[]} onSaved={() => {}} />)
       expect(html).toContain(`<span class="e-select-value">${messages.rules.anchors[anchor]}</span>`)
     }
-    expect(messages.rules.anchors.end_date).toBe('do último dia')
+    expect(messages.rules.anchors.end_date).toBe('o último dia')
   })
 
   it('shows the version, the rules and the publish button of a template', () => {
@@ -144,12 +209,13 @@ describe('settings', () => {
         onSaved={() => {}}
       />,
     )
-    expect(html).toContain('rascunho v1')
+    expect(html).toContain('Rascunho v1, ainda não publicado')
     expect(html).toContain('A IA lê 2 documentos')
     expect(html).toContain('Testar nos últimos 4')
-    expect(html).toContain('Publicar')
-    expect(html).toContain('Começa com')
-    expect(html).toContain('Aprova o plano')
+    expect(html).toContain('>Publicar v1</button>')
+    expect(html).toContain('Começa quando chega')
+    expect(html).toContain('Quem aprova o plano')
+    expect(html).not.toContain('disabled=""')
     expect(html).toContain('value="Gente"')
     const published = inRouter(
       <TemplateEditorView
@@ -158,8 +224,10 @@ describe('settings', () => {
         onSaved={() => {}}
       />,
     )
-    expect(published).toContain('v2 publicada')
-    expect(published).toMatch(/<button[^>]*disabled=""[^>]*>Publicar<\/button>/)
+    expect(published).toContain('Publicada, v2')
+    expect(published).toContain('Mude uma etapa para criar um rascunho.')
+    expect(published).not.toContain('Publicar')
+    expect(published).not.toContain('disabled=""')
   })
 
   it('opens the documents for editing when a link points to one', () => {

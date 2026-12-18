@@ -113,10 +113,11 @@ export function TemplateNav({
     <ul className="sg-list">
       {list.kinds.map((group) => (
         <li key={group.kind}>
-          <h3 className="sg-group">{messages.kinds[group.kind]}</h3>
-          {group.templates.length === 0 ? (
-            <p className="sg-none">{messages.list.none}</p>
-          ) : (
+          <h3 className={group.templates.length === 0 ? 'sg-group is-empty' : 'sg-group'}>
+            {messages.kinds[group.kind]}
+            {group.templates.length === 0 ? <span className="sg-none">{messages.list.none}</span> : null}
+          </h3>
+          {group.templates.length === 0 ? null : (
             <ul>
               {group.templates.map((template) => (
                 <li key={template.id}>
