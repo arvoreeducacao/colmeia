@@ -50,6 +50,7 @@ export type ApplicationInput = {
   resumeDocx: string | null
   heardFrom: HeardFrom | null
   referredBy: string | null
+  referral?: string | null
   linkedinUrl: string | null
   answers: { questionId: string; answer: string }[]
   assessmentAnswer: string

@@ -134,6 +134,15 @@ describe.skipIf(!testDatabaseUrl)('a person of the company refers someone', () =
     expect(await h.recruiting.referrals.sweep()).toBe(0)
   })
 
+  it('shows who referred and why only to the people team and the leader of the opening', async () => {
+    const applicationId = await h.applicationIdOf('renata@example.com')
+    const path = `/referrals/applications/${applicationId}`
+    const expected = { referrerName: 'Davi', note: 'Trabalhamos juntas numa editora.', linkedinUrl: null }
+    expect((await h.call(people.peopleTeam, 'GET', path)).body.referral).toEqual(expected)
+    expect((await h.call(people.manager, 'GET', path)).body.referral).toEqual(expected)
+    expect((await h.call(people.analyst, 'GET', path)).status).toBe(404)
+  })
+
   it('tells the referrer each step, and only the step and the date when the person stops', async () => {
     const applicationId = await h.applicationIdOf('renata@example.com')
     const stages = await stageKeys()

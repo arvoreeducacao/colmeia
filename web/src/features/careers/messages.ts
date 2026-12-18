@@ -112,6 +112,9 @@ export const messages = {
         other: 'Outro lugar',
       },
       referredBy: 'Quem te indicou (opcional)',
+      invited: '{name} indicou você para esta vaga.',
+      invitedText:
+        '{first} vai saber em que etapa você está. Suas respostas, a prova e as entrevistas ficam só com o time de Gente e a liderança da vaga.',
       questions: 'Perguntas da vaga',
       optional: '{label} (opcional)',
       consent:

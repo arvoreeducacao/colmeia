@@ -213,6 +213,26 @@ export class ReferralService {
     }
   }
 
+  async ofApplication(
+    viewer: Viewer,
+    applicationId: string,
+  ): Promise<{ referrerName: string; note: string | null; linkedinUrl: string | null } | null> {
+    const application = await this.deps.store.getApplication(applicationId)
+    if (!application) throw new RecruitingError('not_found', 'application not found')
+    const opening = await this.deps.store.getOpening(application.openingId)
+    if (!opening) throw new RecruitingError('not_found', 'application not found')
+    if (!isPeopleTeam(viewer) && opening.hiringManagerId !== viewer.personId) {
+      throw new RecruitingError('not_found', 'application not found')
+    }
+    const referral = await this.deps.referrals.ofApplication(applicationId)
+    if (!referral) return null
+    const read = await this.deps.referrals.readNote(
+      { personId: viewer.personId, purpose: 'referral_review' },
+      referral.id,
+    )
+    return { referrerName: referral.referrerName, ...read }
+  }
+
   async invitation(token: string, slug: string): Promise<{ referrerName: string } | null> {
     const referral = await this.deps.referrals.byToken(token)
     if (!referral || referral.applicationId) return null

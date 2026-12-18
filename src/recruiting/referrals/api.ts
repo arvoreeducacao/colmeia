@@ -32,6 +32,9 @@ export function createReferralRoutes(referrals: ReferralService): Hono<AuthEnv> 
   })
   api.get('/', async (c) => c.json(await referrals.mine(c.get('viewer'))))
   api.get('/funnel', async (c) => c.json({ openings: await referrals.funnel(c.get('viewer')) }))
+  api.get('/applications/:applicationId', async (c) =>
+    c.json({ referral: await referrals.ofApplication(c.get('viewer'), c.req.param('applicationId')) }),
+  )
   api.post('/', async (c) => {
     const input = referralInputSchema.parse(await c.req.json())
     return c.json({ referral: await referrals.refer(c.get('viewer'), input) }, 201)
