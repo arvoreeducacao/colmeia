@@ -401,6 +401,17 @@ export const messages = {
       windowClosed:
         'Não deu para enviar. No WhatsApp, você só escreve depois que {name} mandar uma mensagem nas últimas 24 horas.',
     },
+    teamQuestions: {
+      title: {
+        zero: '',
+        one: '{name} deixou uma pergunta para Gente',
+        other: '{name} deixou {count} perguntas para Gente',
+      },
+      hint: 'A IA disse que Gente responde. Escreva a resposta e a IA repassa a {name}. Quem perguntar o mesmo depois já recebe a resposta.',
+      placeholder: 'Escreva a resposta…',
+      send: 'Responder',
+      sending: 'Respondendo…',
+    },
     closure: {
       byAgent: {
         atStage: 'A IA encerrou a candidatura em {stage}, em {date}',

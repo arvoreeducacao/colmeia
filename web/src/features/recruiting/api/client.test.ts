@@ -65,6 +65,15 @@ describe('http recruiting client', () => {
     expect(failure).toMatchObject({ status: 404, path: `/api/recruiting/openings/${exampleIds.sdrOpening}` })
   })
 
+  it('sends the answer to a question the AI left for the people team', async () => {
+    const fetchFn = vi.fn(async () => new Response(null, { status: 204 }))
+    await createHttpRecruitingClient(fetchFn, '/base').answerTeamQuestion('a/b', 'c', 'Uma por mês.')
+    const [path, init] = fetchFn.mock.calls[0] as unknown as [string, RequestInit]
+    expect(path).toBe('/base/applications/a%2Fb/team-questions/c/answer')
+    expect(init.method).toBe('POST')
+    expect(JSON.parse(String(init.body))).toEqual({ answer: 'Uma por mês.' })
+  })
+
   it('sends decisions and requests as json posts with encoded ids', async () => {
     const fetchFn = vi.fn(async () => new Response(null, { status: 204 }))
     const client = createHttpRecruitingClient(fetchFn, '/base')

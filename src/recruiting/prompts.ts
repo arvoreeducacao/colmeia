@@ -166,6 +166,9 @@ export function messageSystem(): string {
   ].join('\n\n')
 }
 
+export const teamQuestionRule =
+  'teamQuestion: when the candidate asks something the facts above do not answer, or raises a topic that a person must answer, do not guess and do not promise a date. Say in the reply that the people team will get back to them, and write in teamQuestion, in one short line in Portuguese, what the team must answer. Leave teamQuestion null when nothing is left for the team, including when the instructions from the people team already answer it.'
+
 export function messagePrompt(input: {
   draft: OpeningDraft
   stage: Stage

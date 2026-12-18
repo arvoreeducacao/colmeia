@@ -130,6 +130,7 @@ export type RecruitingClient = {
   getApplication(applicationId: string): Promise<Application>
   getInterviewTranscript(interviewId: string): Promise<TranscriptLine[]>
   askAboutApplication(applicationId: string, text: string): Promise<void>
+  answerTeamQuestion(applicationId: string, questionId: string, answer: string): Promise<void>
   approveForOffer(applicationId: string): Promise<void>
   rejectWithFeedback(applicationId: string): Promise<void>
   getConversationHold(openingId: string, applicationId: string): Promise<ConversationHold>
@@ -304,6 +305,8 @@ export function createHttpRecruitingClient(
       (await read(`/interviews/${id(interviewId)}/transcript`, interviewTranscriptSchema)).lines,
     askAboutApplication: (applicationId, text) =>
       send(`/applications/${id(applicationId)}/requests`, { text }),
+    answerTeamQuestion: (applicationId, questionId, answer) =>
+      send(`/applications/${id(applicationId)}/team-questions/${id(questionId)}/answer`, { answer }),
     approveForOffer: (applicationId) => send(`/applications/${id(applicationId)}/approve-for-offer`),
     rejectWithFeedback: (applicationId) =>
       send(`/applications/${id(applicationId)}/reject`, { feedback: true }),

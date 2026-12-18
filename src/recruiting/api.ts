@@ -104,6 +104,7 @@ const trialSchema = z.object({
   minScore: z.number().min(0).max(10).nullable().default(7),
 })
 const askSchema = z.object({ text: z.string().trim().min(3).max(2000) })
+const teamAnswerSchema = z.object({ answer: z.string().trim().min(2).max(1000) })
 const personMessageSchema = z.object({ text: z.string().trim().min(1).max(4000) })
 const holdView = (application: Application) => ({
   id: application.id,
@@ -568,6 +569,17 @@ export function createRecruitingApi({
     return c.json({
       application: { id: application.id, stage: application.stage, status: application.status },
     })
+  })
+
+  api.post('/applications/:id/team-questions/:questionId/answer', async (c) => {
+    const { answer } = teamAnswerSchema.parse(await c.req.json())
+    await services.conversation.answerTeamQuestion(
+      viewerOf(c),
+      c.req.param('id'),
+      c.req.param('questionId'),
+      answer,
+    )
+    return c.json({ ok: true })
   })
 
   api.post('/applications/:id/requests', async (c) => {

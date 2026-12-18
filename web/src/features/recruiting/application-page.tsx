@@ -27,6 +27,7 @@ import { Avatar } from '../../ui/avatar.js'
 import { Button, ButtonLink } from '../../ui/button.js'
 import { EmptyState } from '../../ui/empty-state.js'
 import { FilterTabs } from '../../ui/filter-tabs.js'
+import { Textarea } from '../../ui/input.js'
 import { type Status, StatusDot } from '../../ui/status-dot.js'
 import { interviewRecordingPath, type RecruitingClient } from './api/client.js'
 import type { Application, ConversationHold, Interview, LiveAttempt, TranscriptLine } from './api/schemas.js'
@@ -309,6 +310,90 @@ export function ClosureNotice({
           {text.closure.bringBack}
         </Button>
       ) : null}
+    </section>
+  )
+}
+
+type TeamQuestion = Application['teamQuestions'][number]
+
+function TeamQuestionItem({
+  question,
+  onAnswer,
+}: {
+  question: TeamQuestion
+  onAnswer: (questionId: string, answer: string) => Promise<void>
+}) {
+  const inputId = useId()
+  const [value, setValue] = useState('')
+  const [state, setState] = useState<'idle' | 'sending' | 'failed'>('idle')
+  const submit = (event: SyntheticEvent) => {
+    event.preventDefault()
+    const answer = value.trim()
+    if (answer.length < 2 || state === 'sending') return
+    setState('sending')
+    onAnswer(question.id, answer).then(
+      () => setState('idle'),
+      () => setState('failed'),
+    )
+  }
+  return (
+    <li className="rc-team-question">
+      <form className="rc-team-question-form" onSubmit={submit}>
+        <label htmlFor={inputId} className="rc-team-question-text">
+          {question.question}
+        </label>
+        <Textarea
+          id={inputId}
+          value={value}
+          rows={2}
+          maxLength={1000}
+          placeholder={text.teamQuestions.placeholder}
+          onChange={(event) => setValue(event.target.value)}
+        />
+        <div className="rc-team-question-foot">
+          {state === 'failed' ? (
+            <p className="rc-error" role="alert">
+              {messages.actionFailed}
+            </p>
+          ) : null}
+          <Button
+            type="submit"
+            variant="primary"
+            size="sm"
+            disabled={state === 'sending' || value.trim().length < 2}
+          >
+            {state === 'sending' ? text.teamQuestions.sending : text.teamQuestions.send}
+          </Button>
+        </div>
+      </form>
+    </li>
+  )
+}
+
+export function TeamQuestions({
+  questions,
+  name,
+  onAnswer,
+}: {
+  questions: readonly TeamQuestion[]
+  name: string
+  onAnswer?: (questionId: string, answer: string) => Promise<void>
+}) {
+  const titleId = useId()
+  const open = questions.filter((question) => question.answer === null)
+  if (open.length === 0 || !onAnswer) return null
+  return (
+    <section className="rc-team-questions" aria-labelledby={titleId}>
+      <h2 id={titleId} className="rc-team-questions-title">
+        <AgentMark />
+        {interpolate(plural(open.length, text.teamQuestions.title), { name })}
+      </h2>
+      <p className="rc-team-questions-hint">{interpolate(text.teamQuestions.hint, { name })}</p>
+      <ol className="rc-team-question-list">
+        {open.map((question) => (
+          <TeamQuestionItem key={question.id} question={question} onAnswer={onAnswer} />
+        ))}
+      </ol>
     </section>
   )
 }
@@ -963,6 +1048,7 @@ export function ApplicationView({
   onReject,
   onAsk,
   onBringBack,
+  onAnswerTeamQuestion,
 }: {
   live?: ReadonlyMap<string, LiveAttempt>
   planClient?: Pick<RecruitingClient, 'listChallenges' | 'setCodingPlan'>
@@ -977,6 +1063,7 @@ export function ApplicationView({
   onReject: () => void
   onAsk: (text: string) => Promise<void>
   onBringBack?: (undoId: string) => Promise<void>
+  onAnswerTeamQuestion?: (questionId: string, answer: string) => Promise<void>
 }) {
   const [confirming, setConfirming] = useState<Confirming>(null)
   const [reopened, setReopened] = useState<Date | null>(null)
@@ -1038,6 +1125,11 @@ export function ApplicationView({
           ) : reopened ? (
             <Reopened at={reopened} fresh={false} />
           ) : null}
+          <TeamQuestions
+            questions={application.teamQuestions}
+            name={firstName(candidate.name)}
+            onAnswer={onAnswerTeamQuestion}
+          />
           <ConversationPanel
             candidateName={candidate.name}
             talk={conversation.talk}
@@ -1300,6 +1392,18 @@ export function ApplicationPage() {
         ])
         replace({ application: next, hold: nextHold })
       }}
+      onAnswerTeamQuestion={
+        session.roles.includes('people_team')
+          ? async (questionId, answer) => {
+              await client.answerTeamQuestion(application.id, questionId, answer)
+              const [next, nextHold] = await Promise.all([
+                client.getApplication(application.id),
+                client.getConversationHold(openingId, application.id),
+              ])
+              replace({ application: next, hold: nextHold })
+            }
+          : undefined
+      }
     />
   )
 }

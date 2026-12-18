@@ -5,6 +5,7 @@ import { canAct, isPeopleTeam } from '../flows/policy.js'
 import { recruitingTemplate } from '../flows/recruiting.js'
 import type { Stage, StepOwner } from '../flows/types.js'
 import { firstName, RecruitingError, SUMMARY_MAX, shorten, viewerReader } from './context.js'
+import { teamQuestionsOf } from './conversation.js'
 import { isUndoable } from './funnel.js'
 import type { InterviewRecorder } from './recorder/service.js'
 import type { InterviewRecording, InterviewRecordingStore } from './recorder/store.js'
@@ -381,6 +382,7 @@ export class RecruitingViews {
     counts: StageCount[],
     pendingFeedback: number,
     prospectsWaiting = 0,
+    teamQuestions = 0,
   ): { kind: 'waiting_on_you' | 'agent'; summary: string } | null {
     if (opening.status === 'intake') {
       const open = opening.intake.questions.length - opening.intake.answers.length
@@ -399,6 +401,16 @@ export class RecruitingViews {
       return { kind: 'agent', summary: 'a IA está refazendo o rascunho' }
     }
     if (opening.status !== 'open') return null
+    if (isPeopleTeam(viewer) && teamQuestions > 0) {
+      return {
+        kind: 'waiting_on_you',
+        summary: plural(
+          teamQuestions,
+          '1 pergunta de candidato espera resposta',
+          `${teamQuestions} perguntas de candidatos esperam resposta`,
+        ),
+      }
+    }
     if (isPeopleTeam(viewer) && pendingFeedback > 0) {
       return {
         kind: 'waiting_on_you',
@@ -448,12 +460,15 @@ export class RecruitingViews {
     const offset = this.ctx.hours.utcOffsetMinutes * 60_000
     const local = new Date(now.getTime() + offset)
     const monthStart = new Date(Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), 1) - offset)
-    const [counts, pending, names, applicationsThisMonth, prospectCounts] = await Promise.all([
+    const [counts, pending, names, applicationsThisMonth, prospectCounts, questions] = await Promise.all([
       this.store.stageCounts(selected.map((opening) => opening.id)),
       this.store.pendingFeedbackCounts(selected.map((opening) => opening.id)),
       this.people(selected.map((opening) => opening.hiringManagerId)),
       this.store.countApplicationsSince(ids, monthStart),
       this.prospects?.counts(selected.map((opening) => opening.id)) ?? new Map(),
+      isPeopleTeam(viewer)
+        ? this.store.openTeamQuestionCounts(selected.map((opening) => opening.id))
+        : Promise.resolve(new Map<string, number>()),
     ])
     const tally = { open: 0, draft: 0, closed: 0 }
     for (const opening of all) tally[viewStatusOf(opening.status)]++
@@ -489,6 +504,7 @@ export class RecruitingViews {
             stageCounts,
             pending.get(opening.id) ?? 0,
             prospectCounts.get(opening.id)?.found ?? 0,
+            questions.get(opening.id) ?? 0,
           ),
         }
       }),
@@ -855,7 +871,9 @@ export class RecruitingViews {
         this.store.listTrials(id),
         this.store.applicationFormFacts(id),
         this.interviewsOf(viewer, application, opening),
-        application.status === 'active' ? Promise.resolve([]) : this.store.listEvents(id),
+        application.status !== 'active' || isPeopleTeam(viewer)
+          ? this.store.listEvents(id)
+          : Promise.resolve([]),
       ])
     const questionText = new Map(opening.applicationQuestions.map((question) => [question.id, question.text]))
     const writers = await this.people(messages.map((message) => message.sentBy))
@@ -1014,6 +1032,7 @@ export class RecruitingViews {
       },
       allowedActions: allowed,
       closure,
+      teamQuestions: isPeopleTeam(viewer) ? teamQuestionsOf(events) : [],
     }
   }
 

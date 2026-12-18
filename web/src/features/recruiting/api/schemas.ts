@@ -448,6 +448,16 @@ export const applicationSchema = z.object({
     })
     .nullable()
     .default(null),
+  teamQuestions: z
+    .array(
+      z.object({
+        id: z.uuid(),
+        question: z.string().min(1),
+        at: z.iso.datetime(),
+        answer: z.string().min(1).nullable(),
+      }),
+    )
+    .default([]),
 })
 export type Application = z.infer<typeof applicationSchema>
 
