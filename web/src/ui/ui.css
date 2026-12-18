@@ -68,6 +68,12 @@
   background: var(--line-2);
 }
 
+.e-btn-default.is-danger,
+.e-btn-default.is-danger:hover:not(:disabled) {
+  border-color: var(--st-risk-ink);
+  color: var(--st-risk-ink);
+}
+
 .e-btn-sm {
   height: 28px;
   padding: 0 10px;

@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { applicationSchema, openingsListSchema } from '../../web/src/features/recruiting/api/schemas.js'
 import { people } from '../core/fixtures.js'
 import { testDatabaseUrl } from '../db/test-database.js'
+import { answerLesson, parseAnswerLesson } from './candidate-answers.js'
 import { openTeamQuestions, teamQuestionsOf } from './conversation.js'
 import { teamQuestionRule } from './prompts.js'
 import { candidate, createHarness, type Harness } from './test-harness.js'
@@ -30,6 +31,15 @@ describe('team questions', () => {
       { id: 'q2', question: 'Tem vale-refeição?', at: '2026-12-17T12:00:00.000Z', answer: null },
     ])
     expect(openTeamQuestions(events).map((q) => q.id)).toEqual(['q2'])
+  })
+
+  it('reads back the question and the answer it saved for the next candidates', () => {
+    const lesson = answerLesson('Tem "vale" refeição?', 'Sim: R$ 30 por dia.')
+    expect(parseAnswerLesson(lesson)).toEqual({
+      question: 'Tem "vale" refeição?',
+      answer: 'Sim: R$ 30 por dia.',
+    })
+    expect(parseAnswerLesson('Write shorter messages.')).toBeNull()
   })
 })
 
@@ -116,5 +126,46 @@ describe.skipIf(!testDatabaseUrl)('a question the agent leaves for the people te
         )
       ).status,
     ).toBe(404)
+  })
+
+  it('lets the people team see, change and remove the answers saved for the opening', async () => {
+    const path = `/openings/${opening.id}/candidate-answers`
+    expect((await h.call(people.manager, 'GET', path)).status).toBe(403)
+    const listed = (await h.call(people.peopleTeam, 'GET', path)).body as {
+      answers: { id: string; question: string; answer: string }[]
+    }
+    expect(listed.answers).toEqual([
+      expect.objectContaining({
+        question: 'Quantas viagens por mês a vaga tem?',
+        answer: 'Uma viagem por mês, paga pela empresa.',
+        by: 'Thaliny',
+        edited: false,
+      }),
+    ])
+    const [saved] = listed.answers
+    const changed = await h.call(people.peopleTeam, 'PUT', `${path}/${saved?.id}`, {
+      answer: 'Duas viagens por mês, pagas pela empresa.',
+    })
+    expect(changed.status).toBe(200)
+    const [next] = (
+      changed.body as { answers: { id: string; answer: string; by: string; edited: boolean }[] }
+    ).answers
+    expect(next).toEqual(
+      expect.objectContaining({
+        answer: 'Duas viagens por mês, pagas pela empresa.',
+        by: 'Thaliny',
+        edited: true,
+      }),
+    )
+    await h.recruiting.conversation.receiveMessage(camila, { channel: 'whatsapp', body: 'E as viagens?' })
+    expect(conversationPrompts().at(-1)).toContain('the people team answers: Duas viagens por mês')
+    expect(conversationPrompts().at(-1)).not.toContain('the people team answers: Uma viagem por mês')
+    expect((await h.call(people.peopleTeam, 'PUT', `${path}/${saved?.id}`, { answer: 'Três.' })).status).toBe(
+      404,
+    )
+    const removed = await h.call(people.peopleTeam, 'DELETE', `${path}/${next?.id}`)
+    expect((removed.body as { answers: unknown[] }).answers).toEqual([])
+    await h.recruiting.conversation.receiveMessage(camila, { channel: 'whatsapp', body: 'Obrigada!' })
+    expect(conversationPrompts().at(-1)).not.toContain('the people team answers:')
   })
 })

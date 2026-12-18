@@ -11,6 +11,7 @@ import { canAct, isPeopleTeam } from '../flows/policy.js'
 import { recruitingTemplate } from '../flows/recruiting.js'
 import { trialKindSchema } from '../flows/types.js'
 import type { AssessmentsService } from './assessments.js'
+import type { CandidateAnswer } from './candidate-answers.js'
 import { inboundMessages, signatureIsValid, type WhatsAppConfig, WhatsAppError } from './channels/whatsapp.js'
 import { RecruitingError, viewerReader } from './context.js'
 import { guidanceInputSchema, type InclusionService } from './inclusion.js'
@@ -105,6 +106,9 @@ const trialSchema = z.object({
 })
 const askSchema = z.object({ text: z.string().trim().min(3).max(2000) })
 const teamAnswerSchema = z.object({ answer: z.string().trim().min(2).max(1000) })
+
+const publicAnswers = (answers: readonly CandidateAnswer[]): CandidateAnswer[] =>
+  answers.map(({ id, question, answer, at, by, edited }) => ({ id, question, answer, at, by, edited }))
 const personMessageSchema = z.object({ text: z.string().trim().min(1).max(4000) })
 const holdView = (application: Application) => ({
   id: application.id,
@@ -570,6 +574,35 @@ export function createRecruitingApi({
       application: { id: application.id, stage: application.stage, status: application.status },
     })
   })
+
+  api.get('/openings/:id/candidate-answers', async (c) =>
+    c.json({
+      answers: publicAnswers(await services.conversation.candidateAnswers(viewerOf(c), c.req.param('id'))),
+    }),
+  )
+
+  api.put('/openings/:id/candidate-answers/:answerId', async (c) => {
+    const { answer } = teamAnswerSchema.parse(await c.req.json())
+    const answers = await services.conversation.changeCandidateAnswer(
+      viewerOf(c),
+      c.req.param('id'),
+      c.req.param('answerId'),
+      answer,
+    )
+    return c.json({ answers: publicAnswers(answers) })
+  })
+
+  api.delete('/openings/:id/candidate-answers/:answerId', async (c) =>
+    c.json({
+      answers: publicAnswers(
+        await services.conversation.removeCandidateAnswer(
+          viewerOf(c),
+          c.req.param('id'),
+          c.req.param('answerId'),
+        ),
+      ),
+    }),
+  )
 
   api.post('/applications/:id/team-questions/:questionId/answer', async (c) => {
     const { answer } = teamAnswerSchema.parse(await c.req.json())

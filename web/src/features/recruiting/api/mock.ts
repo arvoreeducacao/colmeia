@@ -21,6 +21,7 @@ import { exampleInternalMatches, exampleTalentPool } from './example-internal.js
 import type { ExampleLiveSession } from './example-live.js'
 import {
   type Application,
+  type CandidateAnswers,
   type Challenge,
   type CodingAttempt,
   type ConversationHold,
@@ -415,6 +416,13 @@ export function createMockRecruitingClient(
       : null
   }
 
+  const savedAnswers: Record<string, CandidateAnswers['answers']> = {}
+  const answersOf = (openingId: string) => {
+    const key = opening(openingId).id
+    savedAnswers[key] ??= []
+    return savedAnswers[key]
+  }
+
   const openingGuidance = (openingId: string) => ({
     company: data.guidance.company,
     opening: data.guidance.openings[opening(openingId).id] ?? null,
@@ -688,6 +696,14 @@ export function createMockRecruitingClient(
       if (!found) throw new ApiError(404, path)
       if (found.answer !== null) throw new ApiError(409, path)
       found.answer = answer
+      answersOf(application(applicationId).opening.id).unshift({
+        id: crypto.randomUUID(),
+        question: found.question,
+        answer,
+        at: now().toISOString(),
+        by: examplePeople.recruiter.name,
+        edited: false,
+      })
     },
     async approveForOffer(applicationId) {
       closeApplication(applicationId, 'done')
@@ -962,6 +978,27 @@ export function createMockRecruitingClient(
     async setOpeningGuidance(openingId, body) {
       data.guidance.openings[opening(openingId).id] = guidanceEntry(body)
       return clone(openingGuidance(openingId))
+    },
+    async getCandidateAnswers(openingId) {
+      return clone({ answers: answersOf(openingId) })
+    },
+    async changeCandidateAnswer(openingId, answerId, answer) {
+      const found = answersOf(openingId).find((entry) => entry.id === answerId)
+      if (!found) throw new ApiError(404, `/openings/${openingId}/candidate-answers/${answerId}`)
+      Object.assign(found, {
+        answer,
+        at: now().toISOString(),
+        by: examplePeople.recruiter.name,
+        edited: true,
+      })
+      return clone({ answers: answersOf(openingId) })
+    },
+    async removeCandidateAnswer(openingId, answerId) {
+      const list = answersOf(openingId)
+      const at = list.findIndex((entry) => entry.id === answerId)
+      if (at < 0) throw new ApiError(404, `/openings/${openingId}/candidate-answers/${answerId}`)
+      list.splice(at, 1)
+      return clone({ answers: list })
     },
     async getRejections(openingId) {
       const found = opening(openingId)

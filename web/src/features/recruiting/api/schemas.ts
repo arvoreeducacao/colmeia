@@ -503,6 +503,20 @@ export type GuidanceEntry = z.infer<typeof guidanceEntrySchema>
 export const companyGuidanceSchema = z.object({ company: guidanceEntrySchema })
 export type CompanyGuidance = z.infer<typeof companyGuidanceSchema>
 export const openingGuidanceSchema = z.object({ company: guidanceEntrySchema, opening: guidanceEntrySchema })
+
+export const candidateAnswersSchema = z.object({
+  answers: z.array(
+    z.object({
+      id: z.uuid(),
+      question: z.string().min(1),
+      answer: z.string().min(1),
+      at: z.string(),
+      by: z.string().nullable().default(null),
+      edited: z.boolean().default(false),
+    }),
+  ),
+})
+export type CandidateAnswers = z.infer<typeof candidateAnswersSchema>
 export type OpeningGuidance = z.infer<typeof openingGuidanceSchema>
 
 export const rejectionRowSchema = z.object({
