@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { recruitingTemplate } from '../flows/recruiting.js'
 import { exampleDraft } from './fixtures.js'
-import { messagePrompt, messageSystem } from './prompts.js'
+import { messagePrompt, messageSystem, portugueseOutput } from './prompts.js'
 
 describe('conversation agent instructions', () => {
   it('takes a short "topo" after the pay and schedule question as a yes to both', () => {
@@ -28,5 +28,13 @@ describe('conversation agent instructions', () => {
       purpose: 'Answer the last message of the candidate.',
     })
     expect(prompt).toContain('candidate: topo')
+  })
+})
+
+describe('language of what people read', () => {
+  it('keeps neutral wording inside standard Portuguese, never with invented endings', () => {
+    expect(portugueseOutput).toContain('standard Brazilian Portuguese')
+    expect(portugueseOutput).toContain('never use invented endings such as -e, -x or @')
+    expect(messageSystem()).toContain(portugueseOutput)
   })
 })
