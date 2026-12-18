@@ -276,3 +276,9 @@ Every request to the people team (an opening, an admission, a promotion, time of
 - The e-mails of a track start only when a person of the people team starts them, and stop when that person pauses or finishes them. Each start is a row of `phishing_campaigns` with `track_id`; each e-mail to a person is a row of `phishing_sends` with the `step_id`, the `round` and the `kind` (`bait` or `plain`). Sending is off unless `PHISHING_SENDING_ENABLED` is `true`, and `PHISHING_SEND_ALLOWLIST` limits who receives.
 - `/public/phishing/:token` is the bait page without sign-in. It records `clicked`, `submitted` and `reported` in `phishing_outcomes`, and the screens show only totals, never a name.
 - The tables `learning_*` and `phishing_*` belong to learning. Every value is tier `general`.
+
+## What gupy offers
+
+- `POST /api/gupy/import` (`admin` only) starts the read-only import of the Gupy history and answers 202 with the run; 503 when `GUPY_API_TOKEN` is not set and 409 while another run is open. `GET /api/gupy` (`people_team` and `admin`) answers the counts of jobs, applications and candidates and the last run. The import pages every job, then every application of each job, and upserts by Gupy id, so it can run again.
+- The tables `gupy_jobs`, `gupy_applications` and `gupy_imports` belong to gupy. They are a history copy: nothing writes into `recruiting_*`. Of a candidate they keep the Gupy id, name and e-mail; no document, phone, address, birth date or resume.
+- A copy that runs the background loops repeats the import once a day.

@@ -17,6 +17,7 @@ import type { Person } from '../core/types.js'
 import type { DevelopmentModule } from '../development/index.js'
 import type { FeedbackModule } from '../feedback/index.js'
 import type { FlowsModule } from '../flows/index.js'
+import type { GupyModule } from '../gupy/index.js'
 import type { InsightsModule } from '../insights/index.js'
 import type { LaunchesModule } from '../launches/index.js'
 import type { LearningModule } from '../learning/index.js'
@@ -66,6 +67,7 @@ export type AppDeps = {
   pulse?: PulseModule
   listening?: ListeningModule
   insights?: InsightsModule
+  gupy?: GupyModule
   policies?: PoliciesModule
   launches?: LaunchesModule
   feedback?: FeedbackModule
@@ -96,6 +98,7 @@ function apiRoutes({
   pulse,
   listening,
   insights,
+  gupy,
   policies,
   launches,
   feedback,
@@ -133,6 +136,7 @@ function apiRoutes({
   if (pulse) api.route('/pulse', pulse.routes)
   if (listening) api.route('/listening', listening.routes)
   if (insights) api.route('/insights', insights.routes)
+  if (gupy) api.route('/gupy', gupy.routes)
   if (policies) api.route('/policies', policies.routes)
   if (launches) api.route('/launches', launches.routes)
   if (feedback) api.route('/feedback', feedback.routes)
