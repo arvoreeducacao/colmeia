@@ -1,3 +1,4 @@
+import { Readable } from 'node:stream'
 import { Hono } from 'hono'
 import type { ContentfulStatusCode } from 'hono/utils/http-status'
 import { z } from 'zod'
@@ -5,6 +6,7 @@ import type { AuthEnv } from '../auth/middleware.js'
 import type { Viewer } from '../core/types.js'
 import { ListeningError } from '../listening/errors.js'
 import type { ReadAudit } from '../security/audit.js'
+import type { ComplianceAudio } from './audio.js'
 import type { ComplianceStore } from './store.js'
 import { CASE_FIELD } from './vault.js'
 
@@ -20,6 +22,7 @@ export class ComplianceCaseService {
     private readonly store: ComplianceStore,
     private readonly access: CaseAccess,
     private readonly audit: ReadAudit,
+    readonly audio: ComplianceAudio | null = null,
   ) {}
 
   private async viewerOf(viewer: Viewer) {
@@ -56,6 +59,7 @@ export class ComplianceCaseService {
       ciphertext: item.ciphertext,
       keyId: access.keyId,
       envelope: envelope ?? null,
+      audio: (await this.audio?.summaryOf(id)) ?? null,
     }
   }
 }
@@ -69,5 +73,22 @@ export function createComplianceApi(service: ComplianceCaseService): Hono<AuthEn
   })
   api.get('/', async (c) => c.json(await service.list(c.get('viewer'))))
   api.get('/:id', async (c) => c.json(await service.open(c.get('viewer'), z.uuid().parse(c.req.param('id')))))
+  const audio = service.audio
+  if (audio) {
+    api.get('/:id/audio', async (c) =>
+      c.json(await audio.detail(c.get('viewer'), z.uuid().parse(c.req.param('id')))),
+    )
+    api.get('/:id/audio/ciphertext', async (c) => {
+      const { stream, audio: row } = await audio.download(c.get('viewer'), z.uuid().parse(c.req.param('id')))
+      return c.body(Readable.toWeb(stream) as ReadableStream, 200, {
+        'content-type': 'application/octet-stream',
+        'content-length': String(row.byteSize),
+        'cache-control': 'no-store',
+      })
+    })
+    api.post('/:id/audio/envelopes', async (c) =>
+      c.json(await audio.share(c.get('viewer'), z.uuid().parse(c.req.param('id')), await c.req.json())),
+    )
+  }
   return api
 }

@@ -1,10 +1,14 @@
 import { ComplianceCaseService, createComplianceApi } from '../compliance/api.js'
+import { ComplianceAudio, createAudioHooks } from '../compliance/audio.js'
+import type { AudioObjects } from '../compliance/audio-objects.js'
+import { ComplianceAudioStore } from '../compliance/audio-store.js'
 import { ComplianceStore } from '../compliance/store.js'
 import type { CoreStore } from '../core/store.js'
 import type { Pool } from '../db/pool.js'
 import { ReadAudit } from '../security/audit.js'
 import type { FieldVault } from '../security/vault.js'
 import { createListeningApi } from './api.js'
+import { ListeningChannel } from './channel.js'
 import { E2eStore } from './e2e-store.js'
 import { ListeningKeys } from './keys.js'
 import { createNotifier } from './notify.js'
@@ -23,6 +27,12 @@ export type ListeningModuleDeps = {
   now?: () => Date
   timeZone?: string
   reporterCost?: { m: number; t: number; p: number }
+  audio?: {
+    objects: AudioObjects
+    token: string | null
+    keepAudio: boolean
+    meetingKnown: (source: string, externalId: string) => Promise<boolean>
+  } | null
 }
 
 export function createListeningModule(deps: ListeningModuleDeps) {
@@ -50,14 +60,30 @@ export function createListeningModule(deps: ListeningModuleDeps) {
     now: deps.now,
     timeZone: deps.timeZone,
   })
-  const routes = createListeningApi(service, keys)
-  routes.route(
-    '/cases',
-    createComplianceApi(new ComplianceCaseService(new ComplianceStore(deps.pool), keys, audit)),
-  )
+  const channel = new ListeningChannel(e2e, keys)
+  const routes = createListeningApi(service, keys, channel)
+  const cases = new ComplianceStore(deps.pool)
+  const audio = deps.audio
+    ? new ComplianceAudio({
+        store: new ComplianceAudioStore(deps.pool),
+        cases,
+        e2e,
+        keys,
+        audit,
+        objects: deps.audio.objects,
+        index: (field, value) => deps.vault.index(field, value),
+        meetingKnown: deps.audio.meetingKnown,
+        keepAudio: deps.audio.keepAudio,
+        now: deps.now,
+      })
+    : null
+  routes.route('/cases', createComplianceApi(new ComplianceCaseService(cases, keys, audit, audio)))
   return {
     service,
     keys,
+    channel,
+    audio,
+    audioHooks: audio && deps.audio?.token ? createAudioHooks(audio, deps.audio.token) : null,
     routes,
     publicRoutes: createListeningPage(service),
     slackHandler: () => createListeningSlackHandler(service),

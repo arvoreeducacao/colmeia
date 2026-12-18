@@ -3,6 +3,7 @@ import { bodyLimit } from 'hono/body-limit'
 import type { ContentfulStatusCode } from 'hono/utils/http-status'
 import { z } from 'zod'
 import type { AuthEnv } from '../auth/middleware.js'
+import type { ListeningChannel } from './channel.js'
 import { ListeningError, type ListeningErrorCode } from './errors.js'
 import type { ListeningKeys } from './keys.js'
 import type { ListeningService } from './service.js'
@@ -26,7 +27,11 @@ function handleError(error: unknown): { status: ContentfulStatusCode; body: { er
 
 const idSchema = z.uuid()
 
-export function createListeningApi(service: ListeningService, keys: ListeningKeys): Hono<AuthEnv> {
+export function createListeningApi(
+  service: ListeningService,
+  keys: ListeningKeys,
+  channel: ListeningChannel,
+): Hono<AuthEnv> {
   const api = new Hono<AuthEnv>()
   api.use('*', bodyLimit({ maxSize: 256 * 1024 }))
   api.onError((error, c) => {
@@ -58,6 +63,10 @@ export function createListeningApi(service: ListeningService, keys: ListeningKey
   )
   api.delete('/keys/me/wraps/:wrapId', async (c) =>
     c.json(await keys.removeWrap(c.get('viewer'), id(c.req.param('wrapId')))),
+  )
+  api.get('/channel-key', async (c) => c.json(await channel.status(c.get('viewer'))))
+  api.put('/channel-key', async (c) =>
+    c.json(await channel.register(c.get('viewer'), await c.req.json()), 201),
   )
   api.get('/grants/pending', async (c) => c.json(await keys.pendingGrants(c.get('viewer'))))
   api.post('/grants', async (c) => c.json(await keys.postGrants(c.get('viewer'), await c.req.json())))

@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { envelopeSchema, keyWrapSchema, subjectSchema } from '../../../../src/e2e/index.js'
 import { ListeningRequestError, listeningApi } from './api.js'
 
-const holderKindSchema = z.enum(['recipient', 'recovery', 'reporter'])
+const holderKindSchema = z.enum(['recipient', 'recovery', 'reporter', 'channel'])
 const personBriefSchema = z.object({ id: z.string(), name: z.string() })
 
 const wrapViewSchema = keyWrapSchema.and(z.object({ id: z.string(), createdAt: z.string() }))
@@ -85,7 +85,50 @@ export const caseDetailSchema = z.object({
   ciphertext: z.string(),
   keyId: z.string().nullable(),
   envelope: z.string().nullable(),
+  audio: z.object({ id: z.string(), size: z.number(), contentType: z.string() }).nullable().optional(),
 })
+export type CaseDetail = z.infer<typeof caseDetailSchema>
+
+const channelHoldersSchema = z.object({
+  recipients: z.array(z.object({ keyId: z.string(), publicKey: z.string() })),
+  recovery: z.object({ id: z.string(), publicKey: z.string() }).nullable(),
+})
+
+export const channelKeySchema = z.object({
+  key: z
+    .object({
+      id: z.string(),
+      publicKey: z.string(),
+      fingerprint: z.string(),
+      createdAt: z.string(),
+      subject: subjectSchema,
+      ciphertext: z.string(),
+      envelope: z.string().nullable(),
+    })
+    .nullable(),
+  holders: channelHoldersSchema.nullable(),
+})
+export type ChannelKeyStatus = z.infer<typeof channelKeySchema>
+
+export const caseAudioSchema = z.object({
+  audioId: z.string(),
+  subject: subjectSchema,
+  size: z.number(),
+  contentType: z.string(),
+  keyId: z.string().nullable(),
+  envelope: z.string().nullable(),
+  channel: z
+    .object({
+      id: z.string(),
+      subject: subjectSchema,
+      ciphertext: z.string(),
+      envelope: z.string().nullable(),
+      audioEnvelope: z.string(),
+    })
+    .nullable(),
+  holders: channelHoldersSchema.nullable(),
+})
+export type CaseAudio = z.infer<typeof caseAudioSchema>
 
 export const sealedReplySchema = z.object({
   id: z.string(),
@@ -202,3 +245,44 @@ export const loadCase = (id: string, fetcher: typeof fetch = fetch) =>
 
 export const sendSealedReply = (reportId: string, reply: SealedReply, fetcher: typeof fetch = fetch) =>
   send('POST', `/reports/${encodeURIComponent(reportId)}/messages`, z.unknown(), reply, fetcher)
+
+export const loadChannelKey = (fetcher: typeof fetch = fetch) =>
+  send('GET', '/channel-key', channelKeySchema, undefined, fetcher)
+
+export const registerChannelKey = (
+  input: {
+    keyId: string
+    publicKey: string
+    ciphertext: string
+    envelopes: { holderKind: 'recipient' | 'recovery'; holderId: string; wrapped: string }[]
+  },
+  fetcher: typeof fetch = fetch,
+) => send('PUT', '/channel-key', channelKeySchema, input, fetcher)
+
+export const loadCaseAudio = (caseId: string, fetcher: typeof fetch = fetch) =>
+  send('GET', `/cases/${encodeURIComponent(caseId)}/audio`, caseAudioSchema, undefined, fetcher)
+
+export async function loadCaseAudioBytes(caseId: string, fetcher: typeof fetch = fetch): Promise<Uint8Array> {
+  const response = await fetcher(`${listeningApi}/cases/${encodeURIComponent(caseId)}/audio/ciphertext`, {
+    method: 'GET',
+    credentials: 'same-origin',
+  })
+  if (!response.ok) throw new ListeningRequestError(response.status, null)
+  return new Uint8Array(await response.arrayBuffer())
+}
+
+export const postAudioEnvelopes = (
+  caseId: string,
+  envelopes: {
+    target: { kind: 'recipient' | 'recovery'; id: string; publicKey: string }
+    wrapped: string
+  }[],
+  fetcher: typeof fetch = fetch,
+) =>
+  send(
+    'POST',
+    `/cases/${encodeURIComponent(caseId)}/audio/envelopes`,
+    grantResultSchema,
+    { envelopes },
+    fetcher,
+  )
