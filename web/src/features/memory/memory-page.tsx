@@ -1,9 +1,7 @@
-import { X } from '@phosphor-icons/react'
 import { useCallback } from 'react'
 import { useResource } from '../../api/use-resource.js'
 import { useSession } from '../../session/session-context.js'
 import { PageHeader } from '../../shell/page-header.js'
-import { HelpTip } from '../../ui/help-tip.js'
 import { ResourceView } from '../../ui/resource-view.js'
 import { localToday } from '../people/format.js'
 import { loadMemory } from './api.js'
@@ -16,10 +14,7 @@ export function NeverEnters() {
       <h2 id="mm-never">{messages.never.title}</h2>
       <ul>
         {messages.never.items.map((item) => (
-          <li key={item}>
-            <X aria-hidden="true" />
-            {item}
-          </li>
+          <li key={item}>{item}</li>
         ))}
       </ul>
     </aside>
@@ -65,8 +60,8 @@ export function PersonMemorySection({ personId }: { personId: string }) {
     <section className="pp-section" aria-labelledby="pp-memory">
       <h2 className="pp-h" id="pp-memory">
         {messages.section}
-        <HelpTip label={messages.whoSees} text={messages.help} />
       </h2>
+      <p className="mm-section-lead">{messages.sectionLead}</p>
       <ResourceView
         resource={resource}
         loading={messages.loading}
