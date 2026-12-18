@@ -1,10 +1,11 @@
+import { createHash } from 'node:crypto'
 import { z } from 'zod'
 import { runAgentStep } from '../agents/actions.js'
 import type { Viewer } from '../core/types.js'
 import type { Stage } from '../flows/types.js'
 import { currentTheme } from '../theme/index.js'
 import { answerLesson, type CandidateAnswer, parseAnswerLesson } from './candidate-answers.js'
-import { samePhone } from './channels/whatsapp.js'
+import { phoneDigits, samePhone } from './channels/whatsapp.js'
 import {
   AGENT,
   agentReader,
@@ -19,7 +20,7 @@ import {
 import { withoutEmoji } from './emoji.js'
 import type { FunnelService } from './funnel.js'
 import { ChannelUnavailableError, type TrialProvider } from './ports.js'
-import { messagePrompt, messageSystem, teamQuestionRule } from './prompts.js'
+import { messagePrompt, messageSystem, strangerSystem, teamQuestionRule } from './prompts.js'
 import { formatLocal, freeSlots } from './slots.js'
 import { TrialsService } from './trials/invites.js'
 import type {
@@ -37,6 +38,12 @@ const conversationOutputSchema = z.object({
   reason: z.string().min(1),
   teamQuestion: z.string().trim().min(1).max(400).nullable(),
 })
+
+const strangerOutputSchema = z.object({ reply: z.string().min(1) })
+
+const STRANGER_REPLIES_PER_DAY = 2
+
+export type HiredMessage = { body: string; externalId: string }
 
 const draftSchema = z.object({
   answer: z.string().min(1),
@@ -117,6 +124,7 @@ type Content = string | { text: string; closedWindow: Templated }
 
 export class ConversationService {
   readonly trials: TrialsService
+  private hiredHandler: ((applicationId: string, message: HiredMessage) => Promise<void>) | null = null
 
   constructor(
     private readonly ctx: RecruitingContext,
@@ -278,6 +286,10 @@ export class ConversationService {
     })
   }
 
+  onHiredMessage(handler: (applicationId: string, message: HiredMessage) => Promise<void>): void {
+    this.hiredHandler = handler
+  }
+
   async receiveFromCandidate(input: {
     channel: 'whatsapp' | 'email'
     from: string
@@ -294,9 +306,45 @@ export class ConversationService {
             (row) => row.phone !== null && samePhone(row.phone, input.from),
           )
     const target = found[0]
-    if (!target) return null
-    await this.receiveMessage(target.id, input)
-    return target.id
+    if (target) {
+      await this.receiveMessage(target.id, input)
+      return target.id
+    }
+    if (input.channel !== 'whatsapp') return null
+    const hired = (await store.activeApplicationIdsByContact(reader, { phone: input.from }, 'hired')).find(
+      (row) => row.phone !== null && samePhone(row.phone, input.from),
+    )
+    if (hired && this.hiredHandler) {
+      await this.hiredHandler(hired.id, { body: input.body, externalId: input.externalId })
+      return hired.id
+    }
+    await this.answerStranger(input.from, input.body)
+    return null
+  }
+
+  private async answerStranger(from: string, body: string): Promise<void> {
+    const { gateway, actions, messenger } = this.ctx.deps
+    const subjectRef = `whatsapp:${createHash('sha256').update(phoneDigits(from)).digest('hex').slice(0, 24)}`
+    const since = this.ctx.now().getTime() - WHATSAPP_WINDOW
+    const recent = (await actions.list(subjectRef, ['stranger_reply'])).filter(
+      (action) => action.error === null && Date.parse(action.occurredAt) > since,
+    )
+    if (recent.length >= STRANGER_REPLIES_PER_DAY) return
+    const output = await runAgentStep(gateway, actions, {
+      agent: AGENT,
+      action: 'stranger_reply',
+      subjectRef,
+      recordedInput: { length: body.length },
+      recordedOutput: () => ({ replied: true }),
+      call: {
+        feature: 'recruiting.stranger_reply',
+        system: strangerSystem((await currentTheme()).name),
+        prompt: `Message from the sender:\n${body.slice(0, 1000)}`,
+        schema: strangerOutputSchema,
+        effort: 'low',
+      },
+    })
+    await messenger.send({ channel: 'whatsapp', to: from, body: withoutEmoji(output.reply) })
   }
 
   async receiveMessage(

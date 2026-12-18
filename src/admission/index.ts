@@ -5,6 +5,7 @@ import type { FlowEngine } from '../flows/engine.js'
 import type { RecruitingHires } from '../recruiting/hires.js'
 import type { Calendar } from '../recruiting/ports.js'
 import { createAdmissionApi, createPublicAdmissionApi } from './api.js'
+import { AdmissionConversation } from './conversation.js'
 import { JourneyService } from './journey.js'
 import { type AccessState, AdmissionService, type DirectHire } from './service.js'
 import type { ContractKind, Signatree } from './signatree.js'
@@ -26,6 +27,7 @@ export type AdmissionModuleDeps = {
   documentsTemplate?: string | null
   now?: () => Date
   timeZone?: string
+  notify?: (personId: string, text: string) => Promise<boolean>
 }
 
 export function createAdmissionModule(deps: AdmissionModuleDeps) {
@@ -40,9 +42,20 @@ export function createAdmissionModule(deps: AdmissionModuleDeps) {
     baseUrl: deps.baseUrl,
   })
   deps.engine.addActions('admission', journey.actions())
+  const conversation = new AdmissionConversation({
+    hires: deps.hires,
+    engine: deps.engine,
+    core: deps.core,
+    gateway: deps.gateway,
+    actions: deps.actions,
+    baseUrl: deps.baseUrl,
+    notify: deps.notify,
+    documentsLink: (request, steps) => service.documentsLink(request, steps),
+  })
   return {
     service,
     journey,
+    conversation,
     routes: createAdmissionApi(service, journey),
     publicRoutes: createPublicAdmissionApi(service),
     listen: (events: CoreStore['events']) => service.listen(events),
