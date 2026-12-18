@@ -382,6 +382,7 @@ export const messages = {
       other: '{person} conversa com {name}',
       someone: 'Alguém do time de Gente',
       heldHint: 'A IA não escreve para {name} até a conversa voltar para ela.',
+      closedHint: 'A candidatura foi encerrada, e a IA não escreve mais para {name}.',
       since: 'Desde {time}.',
       takeOver: 'Assumir a conversa',
       handBack: 'Devolver para a IA',
@@ -399,6 +400,27 @@ export const messages = {
       unseen: { zero: '', one: '1 mensagem nova', other: '{count} mensagens novas' },
       windowClosed:
         'Não deu para enviar. No WhatsApp, você só escreve depois que {name} mandar uma mensagem nas últimas 24 horas.',
+    },
+    closure: {
+      byAgent: {
+        atStage: 'A IA encerrou a candidatura em {stage}, em {date}',
+        plain: 'A IA encerrou a candidatura em {date}',
+      },
+      byPerson: {
+        atStage: 'Candidatura encerrada em {stage}, em {date}',
+        plain: 'Candidatura encerrada em {date}',
+      },
+      hired: 'Contratação fechada com {name} em {date}',
+      withdrawn: '{name} saiu do processo em {date}',
+      cause: { profile: 'fora do perfil', score: 'nota {score} na prova, abaixo de {min}' },
+      feedbackPending: 'A devolutiva ainda não saiu.',
+      feedbackPendingUndo: 'A devolutiva ainda não saiu. Dá para trazer a candidatura de volta.',
+      feedbackSent: 'A devolutiva saiu em {date}.',
+      feedbackSentUndated: 'A devolutiva já saiu.',
+      bringBack: 'Trazer de volta',
+      reopened: 'Candidatura reaberta às {time}.',
+      reopening: 'Reabrindo…',
+      undo: 'Desfazer',
     },
     evidenceLabel: 'Provas',
     evidenceTabs: {

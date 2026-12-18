@@ -10,12 +10,15 @@ import {
   ApplicationView,
   type Confirming,
   type ConversationControls,
+  closureFeedback,
+  closureTitle,
   type EvidenceTab,
   evidenceTabs,
   httpsOnly,
   interviewStatus,
   lineAt,
   type Outcome,
+  Reopened,
   writeFailure,
 } from './application-page.js'
 import { isAtEnd, messageAuthor, nextUnseen, type Talk, whoTalks } from './conversation-panel.js'
@@ -55,6 +58,7 @@ const render = (
         onApprove={() => {}}
         onReject={() => {}}
         onAsk={async () => {}}
+        onBringBack={async () => {}}
       />
     </MemoryRouter>,
   )
@@ -260,6 +264,58 @@ describe('application page', () => {
     const html = render(igor)
     expect(html).not.toContain('rc-talk-thread')
     expect(html).toContain(`Nenhuma mensagem com ${igor.candidate.name.split(' ')[0]} ainda.`)
+  })
+
+  it('says who closed the application and why, and offers to bring back what the AI closed', () => {
+    const closure: NonNullable<Application['closure']> = {
+      status: 'rejected',
+      stage: 'Prova de IA',
+      at: '2026-12-17T15:00:00.000Z',
+      cause: 'score',
+      score: 6,
+      minScore: 7,
+      reason: 'Nota 6 na prova, abaixo do mínimo de 7. Não propôs próximo passo.',
+      byAgent: true,
+      feedback: 'pending',
+      feedbackAt: null,
+      undoId: '00000000-0000-4000-8000-000000000777',
+    }
+    const closed: Application = { ...marina, allowedActions: [], closure }
+    const html = render(closed, { conversation: { talk: { by: 'agent' } } })
+    expect(html).toMatch(
+      /<h2 id="[^"]+" class="rc-closure-title"><span class="e-dot risk" aria-hidden="true"><\/span><svg[^>]*e-ai-mark[\s\S]*?A IA encerrou a candidatura em Prova de IA, em 17\/dez: nota 6,0 na prova, abaixo de 7,0\.<\/h2>/,
+    )
+    expect(html).not.toContain('Não propôs próximo passo.')
+    expect(html).toContain('A devolutiva ainda não saiu. Dá para trazer a candidatura de volta.')
+    expect(html).toContain('>Trazer de volta</button>')
+    expect(html).toContain('A candidatura foi encerrada, e a IA não escreve mais para Marina.')
+    expect(html).not.toContain('Peça algo sobre')
+    expect(html).not.toContain(`>${messages.application.questions}</h3>`)
+    expect(html.indexOf('rc-closure')).toBeLessThan(html.indexOf('rc-talk'))
+    const sent = render({
+      ...closed,
+      closure: { ...closure, feedback: 'sent', feedbackAt: '2026-12-18T15:00:00.000Z', undoId: null },
+    })
+    expect(sent).not.toContain('Trazer de volta')
+    expect(sent).toContain('A devolutiva saiu em 18/dez.')
+    const byPerson = render({
+      ...closed,
+      closure: {
+        ...closure,
+        byAgent: false,
+        cause: 'stated',
+        reason: 'Joana decidiu não seguir.',
+        undoId: null,
+      },
+    })
+    expect(byPerson).toContain('Candidatura encerrada em Prova de IA, em 17/dez.</h2>')
+    expect(byPerson).toContain('<p class="rc-closure-reason">Joana decidiu não seguir.</p>')
+  })
+
+  it('keeps the closure notice away from an open application', () => {
+    const html = render(marina)
+    expect(html).not.toContain('rc-closure')
+    expect(html).toContain('Peça algo sobre')
   })
 
   it('shows the group session outcome and notes', () => {
@@ -496,5 +552,56 @@ describe('application loading', () => {
     const visible = body.replace(/<span class="e-visually-hidden">[^<]*<\/span>/, '').replace(/<[^>]+>/g, '')
     expect(visible).toBe('')
     expect(body).toContain(`<span class="e-visually-hidden">${messages.loading}</span>`)
+  })
+})
+
+describe('closure', () => {
+  it('shows the reopened line with an undo while the bring-back waits', () => {
+    const html = renderToStaticMarkup(<Reopened at={new Date(2026, 11, 17, 15, 4)} onUndo={() => {}} />)
+    expect(html).toContain('<p class="rc-reopened e-fresh" role="status">Candidatura reaberta às 15:04.')
+    expect(html).toContain('>Desfazer</button>')
+    expect(renderToStaticMarkup(<Reopened at={new Date(2026, 11, 17, 15, 4)} fresh={false} />)).not.toContain(
+      'Desfazer',
+    )
+  })
+
+  const base = {
+    status: 'rejected' as const,
+    stage: 'Triagem',
+    at: '2026-12-17T15:00:00.000Z',
+    cause: 'stated' as const,
+    score: null,
+    minScore: null,
+    reason: null,
+    byAgent: false,
+    feedback: null,
+    feedbackAt: null,
+    undoId: null,
+  }
+
+  it('names who closed, where, when and the short reason', () => {
+    expect(closureTitle({ ...base, byAgent: true, cause: 'profile' }, 'Rui')).toBe(
+      'A IA encerrou a candidatura em Triagem, em 17/dez: fora do perfil.',
+    )
+    expect(closureTitle(base, 'Rui')).toBe('Candidatura encerrada em Triagem, em 17/dez.')
+    expect(closureTitle({ ...base, stage: null }, 'Rui')).toBe('Candidatura encerrada em 17/dez.')
+    expect(closureTitle({ ...base, cause: 'score', score: 4.5 }, 'Rui')).toBe(
+      'Candidatura encerrada em Triagem, em 17/dez.',
+    )
+    expect(closureTitle({ ...base, status: 'hired' }, 'Rui')).toBe('Contratação fechada com Rui em 17/dez.')
+    expect(closureTitle({ ...base, status: 'withdrawn' }, 'Rui')).toBe('Rui saiu do processo em 17/dez.')
+  })
+
+  it('says where the feedback is', () => {
+    expect(closureFeedback(base)).toBeNull()
+    expect(closureFeedback({ ...base, feedback: 'pending' })).toBe('A devolutiva ainda não saiu.')
+    expect(
+      closureFeedback({ ...base, feedback: 'pending', undoId: '00000000-0000-4000-8000-000000000777' }),
+    ).toBe('A devolutiva ainda não saiu. Dá para trazer a candidatura de volta.')
+    expect(closureFeedback({ ...base, feedback: 'sent' })).toBe('A devolutiva já saiu.')
+    expect(closureFeedback({ ...base, feedback: 'sent', feedbackAt: '2026-12-18T15:00:00.000Z' })).toBe(
+      'A devolutiva saiu em 18/dez.',
+    )
+    expect(closureFeedback({ ...base, status: 'hired', feedback: 'pending' })).toBeNull()
   })
 })

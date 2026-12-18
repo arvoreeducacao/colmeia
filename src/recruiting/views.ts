@@ -73,6 +73,17 @@ const plural = (count: number, one: string, other: string) => (count === 1 ? one
 const clip = (text: string, max: number) =>
   text.length <= max ? text : `${text.slice(0, max - 1).trimEnd()}…`
 
+function closureCause(
+  application: Application,
+  byAgent: boolean,
+  assessmentStage: Stage | undefined,
+): 'profile' | 'score' | 'stated' {
+  if (byAgent && application.rejectedStage === 'screening') return 'profile'
+  if (byAgent && application.rejectedStage === assessmentStage?.key && application.score !== null)
+    return 'score'
+  return 'stated'
+}
+
 function positionOf(opening: Opening, stage: string, status: string): number {
   if (status === 'hired') return opening.stages.length - 1
   return Math.max(
@@ -829,21 +840,23 @@ export class RecruitingViews {
   async application(viewer: Viewer, id: string) {
     const { application, opening, candidate } = await this.ctx.requireApplication(viewer, id)
     const reader = viewerReader(viewer, 'application_page')
-    const [{ partner }, subject, messages, interviews, content, trials, facts, recorded] = await Promise.all([
-      this.cast(opening),
-      this.ctx.subjectOf(opening, viewer),
-      this.store.listMessages(reader, id),
-      this.store.listInterviews(id),
-      this.store.readApplicationContent(reader, id, [
-        'assessmentAnswer',
-        'linkedinUrl',
-        'answers',
-        'referredBy',
-      ]),
-      this.store.listTrials(id),
-      this.store.applicationFormFacts(id),
-      this.interviewsOf(viewer, application, opening),
-    ])
+    const [{ partner }, subject, messages, interviews, content, trials, facts, recorded, events] =
+      await Promise.all([
+        this.cast(opening),
+        this.ctx.subjectOf(opening, viewer),
+        this.store.listMessages(reader, id),
+        this.store.listInterviews(id),
+        this.store.readApplicationContent(reader, id, [
+          'assessmentAnswer',
+          'linkedinUrl',
+          'answers',
+          'referredBy',
+        ]),
+        this.store.listTrials(id),
+        this.store.applicationFormFacts(id),
+        this.interviewsOf(viewer, application, opening),
+        application.status === 'active' ? Promise.resolve([]) : this.store.listEvents(id),
+      ])
     const questionText = new Map(opening.applicationQuestions.map((question) => [question.id, question.text]))
     const writers = await this.people(messages.map((message) => message.sentBy))
     const trialOf = (stage: string) => trials.find((trial) => trial.stage === stage)
@@ -857,8 +870,10 @@ export class RecruitingViews {
       if (position > index) return 'pending' as const
       return application.status === 'active' ? ('current' as const) : ('failed' as const)
     }
+    const scored = (stage: Stage) => !stage.trial && stage.minScore !== null && application.score !== null
     const steps = opening.stages.map((stage, position) => {
-      const status = stepStatus(position)
+      const reached = stepStatus(position)
+      const status = reached === 'pending' && scored(stage) ? ('done' as const) : reached
       const interview = stage.schedulesInterview ? interviewAt(stage.key) : undefined
       const interviewer = interview?.interviewerIds[0]
         ? interviewers.get(interview.interviewerIds[0])
@@ -870,7 +885,7 @@ export class RecruitingViews {
       const trial = stage.trial ? trialOf(stage.key) : undefined
       if (stage.trial) {
         if (trial) result = trial.score !== null ? decimal(trial.score) : trialStatusLabels[trial.status]
-      } else if (stage.minScore !== null && application.score !== null && position <= index) {
+      } else if (stage.minScore !== null && application.score !== null && status !== 'pending') {
         result = decimal(application.score)
       }
       if (interviewer) result = firstName(interviewer.name)
@@ -896,6 +911,26 @@ export class RecruitingViews {
     }
     const assessmentStage = opening.stages.find((stage) => stage.minScore !== null && !stage.trial)
     const stageName = (key: string) => opening.stages.find((stage) => stage.key === key)?.name ?? key
+    const undo = isPeopleTeam(viewer) ? events.findLast((event) => isUndoable(event, application)) : undefined
+    const byAgent = application.status === 'rejected' && application.rejectedBy === null
+    const closedBy =
+      application.status === 'rejected' ? null : events.findLast((event) => event.type === application.status)
+    const closure =
+      application.status === 'active'
+        ? null
+        : {
+            status: application.status,
+            stage: application.rejectedStage ? stageName(application.rejectedStage) : null,
+            at: application.rejectedAt ?? closedBy?.occurredAt ?? application.updatedAt,
+            cause: closureCause(application, byAgent, assessmentStage),
+            score: application.score,
+            minScore: assessmentStage?.minScore ?? null,
+            reason: application.rejectionReason,
+            byAgent,
+            feedback: application.feedbackStatus,
+            feedbackAt: events.findLast((event) => event.type === 'feedback_sent')?.occurredAt ?? null,
+            undoId: undo?.id ?? null,
+          }
     const graded = trials.filter((trial) => trial.status === 'done' && trial.score !== null)
     return {
       id: application.id,
@@ -978,6 +1013,7 @@ export class RecruitingViews {
         interviews: recorded,
       },
       allowedActions: allowed,
+      closure,
     }
   }
 

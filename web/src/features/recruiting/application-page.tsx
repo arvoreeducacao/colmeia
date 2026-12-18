@@ -33,7 +33,14 @@ import type { Application, ConversationHold, Interview, LiveAttempt, TranscriptL
 import { codingAttemptsPath } from './coding.js'
 import { CodingPlanSection } from './coding-plan.js'
 import { ConversationPanel, conversationChannel, type Talk, whoTalks } from './conversation-panel.js'
-import { formatCriterionScore, formatDuration, formatRelativeTime, formatScore } from './format.js'
+import {
+  formatClock,
+  formatCriterionScore,
+  formatDay,
+  formatDuration,
+  formatRelativeTime,
+  formatScore,
+} from './format.js'
 import { liveByTrial, liveRoomPath } from './live.js'
 import { messages } from './messages.js'
 import { firstName } from './opening-page.js'
@@ -158,7 +165,155 @@ export function ApplicationActions({
   )
 }
 
-function Brief({ brief }: { brief: NonNullable<Application['brief']> }) {
+type Closure = NonNullable<Application['closure']>
+
+const leaveMs = 300
+const undoWindowMs = 5000
+
+function closureCause(closure: Closure): string | null {
+  if (closure.cause === 'profile') return text.closure.cause.profile
+  if (closure.cause === 'score' && closure.score !== null && closure.minScore !== null) {
+    return interpolate(text.closure.cause.score, {
+      score: formatScore(closure.score),
+      min: formatScore(closure.minScore),
+    })
+  }
+  return null
+}
+
+export function closureTitle(closure: Closure, name: string): string {
+  const date = formatDay(closure.at)
+  if (closure.status === 'hired') return `${interpolate(text.closure.hired, { name, date })}.`
+  if (closure.status === 'withdrawn') return `${interpolate(text.closure.withdrawn, { name, date })}.`
+  const by = closure.byAgent ? text.closure.byAgent : text.closure.byPerson
+  const head = closure.stage
+    ? interpolate(by.atStage, { stage: closure.stage, date })
+    : interpolate(by.plain, { date })
+  const cause = closureCause(closure)
+  return cause ? `${head}: ${cause}.` : `${head}.`
+}
+
+export function closureFeedback(closure: Closure): string | null {
+  if (closure.status !== 'rejected' || !closure.feedback) return null
+  if (closure.feedback === 'sent') {
+    return closure.feedbackAt
+      ? interpolate(text.closure.feedbackSent, { date: formatDay(closure.feedbackAt) })
+      : text.closure.feedbackSentUndated
+  }
+  return closure.undoId ? text.closure.feedbackPendingUndo : text.closure.feedbackPending
+}
+
+const closureDot: Record<Closure['status'], Status> = { rejected: 'risk', hired: 'ok', withdrawn: 'idle' }
+
+export function Reopened({
+  at,
+  onUndo,
+  busy = false,
+  fresh = true,
+}: {
+  at: Date
+  onUndo?: () => void
+  busy?: boolean
+  fresh?: boolean
+}) {
+  return (
+    <p className={fresh ? 'rc-reopened e-fresh' : 'rc-reopened'} role="status">
+      {interpolate(text.closure.reopened, { time: formatClock(at) })}
+      {onUndo ? (
+        <Button variant="quiet" size="sm" onClick={onUndo}>
+          {text.closure.undo}
+        </Button>
+      ) : null}
+      {busy ? <span className="rc-reopened-busy">{text.closure.reopening}</span> : null}
+    </p>
+  )
+}
+
+export function ClosureNotice({
+  closure,
+  name,
+  onBringBack,
+  onReopened,
+}: {
+  closure: Closure
+  name: string
+  onBringBack?: (undoId: string) => Promise<void>
+  onReopened?: (at: Date) => void
+}) {
+  const titleId = useId()
+  const [phase, setPhase] = useState<'idle' | 'leaving' | 'waiting' | 'busy' | 'failed'>('idle')
+  const [at, setAt] = useState<Date | null>(null)
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const pending = useRef<(() => void) | null>(null)
+  const feedback = closureFeedback(closure)
+  const { undoId } = closure
+  useEffect(
+    () => () => {
+      if (timer.current) clearTimeout(timer.current)
+      pending.current?.()
+    },
+    [],
+  )
+  const bringBack = () => {
+    if (!undoId || !onBringBack) return
+    const clicked = new Date()
+    const run = () => {
+      pending.current = null
+      timer.current = null
+      setPhase('busy')
+      onBringBack(undoId).then(
+        () => onReopened?.(clicked),
+        () => setPhase('failed'),
+      )
+    }
+    pending.current = run
+    setAt(clicked)
+    setPhase('leaving')
+    timer.current = setTimeout(() => {
+      setPhase('waiting')
+      timer.current = setTimeout(run, undoWindowMs)
+    }, leaveMs)
+  }
+  const undo = () => {
+    if (timer.current) clearTimeout(timer.current)
+    timer.current = null
+    pending.current = null
+    setPhase('idle')
+  }
+  if (at && (phase === 'waiting' || phase === 'busy')) {
+    return <Reopened at={at} onUndo={phase === 'waiting' ? undo : undefined} busy={phase === 'busy'} />
+  }
+  return (
+    <section
+      className={`rc-closure ${closure.status}${phase === 'leaving' ? ' leaving' : ''}`}
+      aria-labelledby={titleId}
+    >
+      <div className="rc-closure-text">
+        <h2 id={titleId} className="rc-closure-title">
+          <StatusDot status={closureDot[closure.status]} />
+          {closure.byAgent ? <AgentMark /> : null}
+          {closureTitle(closure, name)}
+        </h2>
+        {closure.cause === 'stated' && closure.reason ? (
+          <p className="rc-closure-reason">{closure.reason}</p>
+        ) : null}
+        {feedback ? <p className="rc-closure-feedback">{feedback}</p> : null}
+        {phase === 'failed' ? (
+          <p className="rc-error" role="alert">
+            {messages.actionFailed}
+          </p>
+        ) : null}
+      </div>
+      {undoId && onBringBack ? (
+        <Button disabled={phase === 'leaving'} onClick={bringBack}>
+          {text.closure.bringBack}
+        </Button>
+      ) : null}
+    </section>
+  )
+}
+
+function Brief({ brief, closed }: { brief: NonNullable<Application['brief']>; closed: boolean }) {
   const titleId = useId()
   const questionsId = useId()
   return (
@@ -187,7 +342,7 @@ function Brief({ brief }: { brief: NonNullable<Application['brief']> }) {
           ))}
         </dl>
       ) : null}
-      {brief.questions.length > 0 ? (
+      {brief.questions.length > 0 && !closed ? (
         <>
           <h3 id={questionsId} className="rc-brief-label">
             {text.questions}
@@ -807,6 +962,7 @@ export function ApplicationView({
   onApprove,
   onReject,
   onAsk,
+  onBringBack,
 }: {
   live?: ReadonlyMap<string, LiveAttempt>
   planClient?: Pick<RecruitingClient, 'listChallenges' | 'setCodingPlan'>
@@ -820,8 +976,10 @@ export function ApplicationView({
   onApprove: () => void
   onReject: () => void
   onAsk: (text: string) => Promise<void>
+  onBringBack?: (undoId: string) => Promise<void>
 }) {
   const [confirming, setConfirming] = useState<Confirming>(null)
+  const [reopened, setReopened] = useState<Date | null>(null)
   const { candidate, opening } = application
   const meta = [opening.title, candidate.headline, candidate.city].filter(Boolean).join(' · ')
 
@@ -870,12 +1028,23 @@ export function ApplicationView({
       </ol>
       <div className="e-body rc-application">
         <div className="rc-application-main">
+          {application.closure ? (
+            <ClosureNotice
+              closure={application.closure}
+              name={firstName(candidate.name)}
+              onBringBack={onBringBack}
+              onReopened={setReopened}
+            />
+          ) : reopened ? (
+            <Reopened at={reopened} fresh={false} />
+          ) : null}
           <ConversationPanel
             candidateName={candidate.name}
             talk={conversation.talk}
             canHold={conversation.canHold}
             channel={conversationChannel(application.evidence.messages)}
             history={application.evidence.messages}
+            closed={application.closure !== null}
             now={now}
             busy={conversation.busy ?? false}
             failed={conversation.failed ?? false}
@@ -885,7 +1054,7 @@ export function ApplicationView({
             onAsk={onAsk}
           />
           {application.brief ? (
-            <Brief brief={application.brief} />
+            <Brief brief={application.brief} closed={application.closure !== null} />
           ) : (
             <p className="e-muted">{text.briefEmpty}</p>
           )}
@@ -1123,6 +1292,14 @@ export function ApplicationPage() {
       onApprove={() => act(() => client.approveForOffer(application.id), 'approved')}
       onReject={() => act(() => client.rejectWithFeedback(application.id), 'rejected')}
       onAsk={(request) => client.askAboutApplication(application.id, request)}
+      onBringBack={async (undoId) => {
+        await client.undoActivity(undoId)
+        const [next, nextHold] = await Promise.all([
+          client.getApplication(application.id),
+          client.getConversationHold(openingId, application.id),
+        ])
+        replace({ application: next, hold: nextHold })
+      }}
     />
   )
 }

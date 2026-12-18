@@ -136,9 +136,32 @@ describe.skipIf(!testDatabaseUrl)('the funnel screens client against the API', (
     })
     expect(page.stages.find((s) => s.id === 'screening')?.count).toBe(0)
     expect((await detail(people.manager)).activity.find((a) => a.id === filtered?.id)?.undoable).toBe(false)
+    const candidatePage = async (viewer: string) =>
+      applicationSchema.parse((await h.call(viewer, 'GET', `/applications/${ids.rui}`)).body)
+    const closed = await candidatePage(people.peopleTeam)
+    expect(closed.closure).toEqual({
+      status: 'rejected',
+      stage: 'Triagem',
+      at: expect.any(String),
+      cause: 'profile',
+      score: 8.5,
+      minScore: expect.any(Number),
+      reason: expect.any(String),
+      byAgent: true,
+      feedback: 'pending',
+      feedbackAt: null,
+      undoId: filtered?.id,
+    })
+    expect(closed.steps.slice(0, 3).map((s) => [s.stageId, s.status, s.result])).toEqual([
+      ['screening', 'failed', 'fora do perfil'],
+      ['assessment', 'done', '8,5'],
+      ['conversation', 'pending', null],
+    ])
+    expect((await candidatePage(people.manager)).closure).toMatchObject({ byAgent: true, undoId: null })
     expect((await h.call(people.manager, 'POST', `/activities/${filtered?.id}/undo`)).status).toBe(403)
     const undone = await h.call(people.peopleTeam, 'POST', `/activities/${filtered?.id}/undo`)
     expect(undone.body.application).toMatchObject({ status: 'active', stage: 'conversation' })
+    expect((await candidatePage(people.peopleTeam)).closure).toBeNull()
     expect((await h.call(people.peopleTeam, 'POST', `/activities/${filtered?.id}/undo`)).status).toBe(409)
     expect((await detail(people.peopleTeam)).exits.total).toBe(0)
   })
@@ -200,6 +223,16 @@ describe.skipIf(!testDatabaseUrl)('the funnel screens client against the API', (
     expect(h.messenger.sent.length).toBe(before + 1)
     expect(h.messenger.sent.at(-1)?.body).toBe(batch?.preview?.body)
     expect((await detail(people.peopleTeam)).exits).toEqual({ total: 1, withFeedback: 1, feedbackWaiting: 0 })
+    const closed = applicationSchema.parse(
+      (await h.call(people.peopleTeam, 'GET', `/applications/${id}`)).body,
+    )
+    expect(closed.closure).toMatchObject({
+      byAgent: false,
+      cause: 'stated',
+      feedback: 'sent',
+      feedbackAt: expect.any(String),
+      undoId: null,
+    })
   })
 
   it('takes a request on a running opening as an instruction for the agent', async () => {

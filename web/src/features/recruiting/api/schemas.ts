@@ -432,6 +432,22 @@ export const applicationSchema = z.object({
   }),
   allowedActions: z.array(z.enum(['approve_for_offer', 'reject_with_feedback'])),
   codingTrial: codingTrialSchema.nullable().default(null),
+  closure: z
+    .object({
+      status: z.enum(['rejected', 'hired', 'withdrawn']),
+      stage: z.string().min(1).nullable(),
+      at: z.iso.datetime(),
+      cause: z.enum(['profile', 'score', 'stated']),
+      score: z.number().nullable(),
+      minScore: z.number().nullable(),
+      reason: z.string().min(1).nullable(),
+      byAgent: z.boolean(),
+      feedback: z.enum(['pending', 'sent']).nullable(),
+      feedbackAt: z.iso.datetime().nullable(),
+      undoId: z.uuid().nullable(),
+    })
+    .nullable()
+    .default(null),
 })
 export type Application = z.infer<typeof applicationSchema>
 
