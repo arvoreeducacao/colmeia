@@ -9,6 +9,11 @@ import { CheckinStore, WeeklyCheckin } from './checkin.js'
 import { PulseService, type PulseSlack } from './service.js'
 import { ClimateReadingStore, ClimateSignals } from './signals.js'
 import { createPulseSlackHandler } from './slack.js'
+import {
+  createSlackClimateClient,
+  PostgresSlackChannelStore,
+  PostgresSlackClimateStore,
+} from './slack-climate.js'
 import { PulseStore } from './store.js'
 
 export type PulseModuleDeps = {
@@ -20,6 +25,7 @@ export type PulseModuleDeps = {
   baseUrl: string
   launches?: Launches
   roles?: { holders(role: 'people_team'): Promise<string[]> }
+  slackClimate?: { botToken: string } | null
   now?: () => Date
   timeZone?: string
 }
@@ -57,6 +63,13 @@ export function createPulseModule(deps: PulseModuleDeps) {
         gateway: deps.gateway,
         actions: new AgentActionLog(deps.pool),
         direct: deps.slack?.direct ?? null,
+        slack: deps.slackClimate
+          ? {
+              client: createSlackClimateClient(deps.slackClimate.botToken),
+              channels: new PostgresSlackChannelStore(deps.pool),
+              climate: new PostgresSlackClimateStore(deps.pool),
+            }
+          : null,
         now: deps.now,
       })
     : null

@@ -20,6 +20,16 @@ import { exampleLaunches } from './launches-api.js'
 import { messages } from './messages.js'
 import { FlowTemplatesLoading, TemplateEditorLoading } from './settings-loading.js'
 import { firstTemplate, TemplateNav } from './settings-page.js'
+import { addCopy, LEAVE_MS, removeCopy, SlackChannelsView } from './slack-channels.js'
+import {
+  addSlackChannel,
+  exampleSlackChannels,
+  joinSlackChannels,
+  removeSlackChannel,
+  type SlackChannels,
+  slackChannelsSchema,
+  waitingChannels,
+} from './slack-channels-api.js'
 import { StepsTable } from './step-editor.js'
 import { TemplateEditorView, TestResults } from './template-editor.js'
 
@@ -246,5 +256,93 @@ describe('agent launches', () => {
     expect(html).toContain('Regras de Check-in semanal')
     expect(html).toContain('só para leitura')
     expect(html).not.toContain('o agente')
+  })
+})
+
+describe('slack channels of the climate reading', () => {
+  const same = async () => exampleSlackChannels()
+  const view = (data: SlackChannels, enabled: boolean) =>
+    renderToStaticMarkup(
+      <SlackChannelsView data={data} enabled={enabled} onAdd={same} onRemove={same} onChange={() => {}} />,
+    )
+
+  it('lists the channels Gente added, with a way to take each one out', () => {
+    const data = exampleSlackChannels()
+    expect(slackChannelsSchema.safeParse(data).success).toBe(true)
+    const html = view(data, false)
+    expect(html).toContain('Canais do Slack que a leitura lê')
+    expect(html).toContain('vendas')
+    expect(html).toContain('32 pessoas')
+    expect(html).toContain('aria-label="Tirar #vendas da leitura"')
+    expect(html).toContain('Adicionar canal')
+    expect(html).not.toContain('produto')
+  })
+
+  it('says a saved channel waits for the reading to be on, and only that one', () => {
+    const data = exampleSlackChannels()
+    const joined = {
+      ...data,
+      channels: data.channels.map((channel, index) => ({
+        ...channel,
+        joinedAt: index === 0 ? '2027-03-01T13:00:00.000Z' : null,
+      })),
+    }
+    expect(view(joined, true).match(/entra quando a leitura for ligada/g)).toHaveLength(1)
+    expect(waitingChannels(joined).map((channel) => channel.name)).toEqual(['atendimento'])
+  })
+
+  it('starts with no channel, says when the reading uses Slack and offers to add one right below', () => {
+    const html = view(
+      { available: true, enabled: false, channels: [], options: exampleSlackChannels().options },
+      false,
+    )
+    expect(html).toContain('Nenhum canal ainda. A leitura usa o Slack depois que Gente adicionar um canal.')
+    expect(html.indexOf('Nenhum canal ainda.')).toBeLessThan(html.indexOf('Adicionar canal'))
+  })
+
+  it('asks before adding: joining now with the reading on, saving only with it off', () => {
+    expect(addCopy('vendas', true)).toEqual({
+      title: 'Adicionar #vendas à leitura?',
+      text: 'Todo mundo em #vendas vai ver a mensagem "Colmeia entrou no canal".',
+      action: 'Adicionar e entrar',
+    })
+    const later = addCopy('vendas', false)
+    expect(later.action).toBe('Adicionar')
+    expect(later.text).toContain('quando a leitura for ligada')
+  })
+
+  it('asks before taking a channel out and lets the row leave in 300 ms', () => {
+    expect(removeCopy('vendas', true)).toEqual({
+      title: 'Tirar #vendas?',
+      text: 'A Colmeia sai do canal e todos veem a saída.',
+      action: 'Tirar',
+    })
+    expect(removeCopy('vendas', false).text).not.toContain('todos veem')
+    expect(LEAVE_MS).toBe(300)
+  })
+
+  it('lists the channels Colmeia will join when Gente turns the reading on', () => {
+    expect(messages.agents.turnOn.text).toContain('"Colmeia entrou no canal"')
+    expect(messages.agents.turnOn.yes).toBe('Ligar e entrar')
+  })
+
+  it('adds, takes out and joins channels through the reading', async () => {
+    const calls: { url: string; method: string; body?: string }[] = []
+    const fetcher = (async (url: string, init: RequestInit) => {
+      calls.push({ url, method: init.method ?? 'GET', body: init.body as string | undefined })
+      return Response.json({ available: true, enabled: true, channels: [], options: [] })
+    }) as unknown as typeof fetch
+    await addSlackChannel('C0EXAMPLE03', fetcher)
+    await removeSlackChannel('C0EXAMPLE03', fetcher)
+    await joinSlackChannels(fetcher)
+    expect(calls).toEqual([
+      {
+        url: '/api/pulse/signals/slack-channels',
+        method: 'POST',
+        body: JSON.stringify({ channelId: 'C0EXAMPLE03' }),
+      },
+      { url: '/api/pulse/signals/slack-channels/C0EXAMPLE03', method: 'DELETE', body: undefined },
+      { url: '/api/pulse/signals/slack-channels/join', method: 'POST', body: undefined },
+    ])
   })
 })

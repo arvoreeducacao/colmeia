@@ -358,6 +358,7 @@ const pulse = createPulseModule({
   baseUrl: config.baseUrl,
   launches: launches.store,
   roles: sessions,
+  slackClimate: slackConfig ? { botToken: slackConfig.botToken } : null,
   timeZone: process.env.TIME_ZONE || undefined,
 })
 const feedback = createFeedbackModule({

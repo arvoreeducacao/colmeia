@@ -963,7 +963,9 @@
 }
 
 .e-confirm .e-btn-primary.is-danger,
-.e-confirm .e-btn-primary.is-danger:hover:not(:disabled) {
+.e-alert .e-btn-primary.is-danger,
+.e-confirm .e-btn-primary.is-danger:hover:not(:disabled),
+.e-alert .e-btn-primary.is-danger:hover:not(:disabled) {
   border-color: var(--st-risk);
   background: var(--st-risk);
   color: #fff;
@@ -974,4 +976,23 @@
   justify-content: flex-end;
   gap: 8px;
   margin-top: 6px;
+}
+
+.e-alert {
+  --dialog-width: 420px;
+  gap: 8px;
+  padding: 18px 20px 16px;
+}
+
+.e-alert-title {
+  font-size: 14px;
+  font-weight: 560;
+  color: var(--ink);
+}
+
+.e-alert-text {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--ink-2);
 }
