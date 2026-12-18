@@ -679,4 +679,39 @@ describe.skipIf(!testDatabaseUrl)('admission agent', () => {
     expect(leaderDms).toHaveLength(leaderBefore)
     expect(await flows.engine.requestOf(id)).toMatchObject({ status: 'running' })
   })
+  it('sends the arrival notice to the leader Gente picks when the imported admission has no person', async () => {
+    const asPeopleTeam = { personId: people.peopleTeam, roles: ['employee', 'people_team'] as const }
+    const clt = (await flows.templates.publishedOfKind('admission')).find(
+      ({ template }) => template.name === 'CLT',
+    )
+    if (!clt) throw new Error('no CLT template')
+    const imported = await flows.engine.importRequest(asPeopleTeam, {
+      kind: 'admission',
+      templateId: clt.template.id,
+      ref: 'slack-list:onboarding:aurora-lins',
+      title: 'Admissão · Aurora Lins',
+      text: 'Importado da lista de onboarding do Slack.',
+      anchorDate: '2027-02-15',
+      personId: null,
+      steps: [{ key: 'leader_brief', done: [], open: ['Avisar a liderança'] }],
+    })
+    const brief = async () => (await stepsOf(imported.id)).leader_brief
+    expect(await brief()).toMatchObject({ status: 'waiting', output: { missing: 'leader' } })
+    expect(
+      (
+        await call(people.peopleTeam, 'PUT', `/api/admission/${imported.id}/gap`, {
+          positionId: people.manager,
+        })
+      ).status,
+    ).toBe(422)
+    const picked = await call(people.peopleTeam, 'PUT', `/api/admission/${imported.id}/gap`, {
+      leaderId: people.manager,
+    })
+    expect(picked.status).toBe(200)
+    expect(await brief()).toMatchObject({ status: 'awaiting_approval', output: { leaderId: people.manager } })
+    const before = leaderDms.length
+    await flows.engine.approveStep(asPeopleTeam, imported.id, 'leader_brief')
+    expect(leaderDms.slice(before).map((dm) => dm.userId)).toEqual(['U-marcos@example.com'])
+    expect(leaderDms.at(-1)?.text).toContain('Chegada de Aurora Lins')
+  })
 })
