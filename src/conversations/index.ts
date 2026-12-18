@@ -2,9 +2,12 @@ import { AgentActionLog } from '../agents/actions.js'
 import type { ModelGateway } from '../agents/gateway.js'
 import type { CoreStore } from '../core/store.js'
 import type { Pool } from '../db/pool.js'
+import type { Launches } from '../launches/store.js'
 import type { FieldVault } from '../security/vault.js'
 import type { SlackDirect } from '../slack/web-api.js'
+import type { AgendaSource } from './agenda.js'
 import { createConversationHooks, createConversationsApi } from './api.js'
+import { CalendarMeetingStore, type MeetingCalendar } from './calendar.js'
 import { ConversationNotices, type NoticeRoles } from './notices.js'
 import { ConversationsService } from './service.js'
 import { ConversationStore } from './store.js'
@@ -27,6 +30,9 @@ export type ConversationsModuleDeps = {
   slack?: { direct: SlackDirect } | null
   roles?: NoticeRoles
   baseUrl?: string
+  launches?: Launches
+  calendar?: MeetingCalendar | null
+  agenda?: AgendaSource
   now?: () => Date
   timeZone?: string
 }
@@ -52,6 +58,12 @@ export function createConversationsModule(deps: ConversationsModuleDeps) {
           direct: deps.slack.direct,
           baseUrl: deps.baseUrl,
           timeZone: service.timeZone,
+          launches: deps.launches,
+          calendar: deps.calendar
+            ? { source: deps.calendar, meetings: new CalendarMeetingStore(deps.pool) }
+            : null,
+          agenda: deps.agenda,
+          now: deps.now,
         })
       : null
   return {

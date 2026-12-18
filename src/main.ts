@@ -13,18 +13,22 @@ import { createPagesModule } from './careers/pages/index.js'
 import { createPostgresPagesRepository } from './careers/pages/postgres.js'
 import { createReviewAlerts } from './careers/reviews/index.js'
 import { loadConfig } from './config.js'
+import { agendaLines } from './conversations/agenda.js'
+import { createMeetingCalendar } from './conversations/calendar.js'
 import { createConversationsModule, loadConversationsToken } from './conversations/index.js'
 import { CoreStore } from './core/store.js'
 import { BACKGROUND_LOOPS_LOCK, connectLockSession, runAsLeader } from './db/leader.js'
 import { migrate } from './db/migrate.js'
 import { createPool } from './db/pool.js'
 import { createDevelopmentModule } from './development/index.js'
+import { createFeedbackModule } from './feedback/index.js'
 import { createMcpRequestBoard, loadRequestBoardConfig } from './flows/board.js'
 import { createHandoffActions } from './flows/handoff.js'
 import { createFlowsModule } from './flows/index.js'
 import { FlowSlack } from './flows/slack.js'
 import { createGoalsModule } from './goals/index.js'
 import { createInsightsModule } from './insights/index.js'
+import { createLaunchesModule } from './launches/index.js'
 import { loadLearningConfig } from './learning/config.js'
 import { createLearningModule } from './learning/index.js'
 import { createListeningModule } from './listening/index.js'
@@ -247,6 +251,7 @@ const promotion = createPromotionModule({
   actions: new AgentActionLog(pool),
   direct: slackConfig ? createSlackDirect(slackConfig.botToken) : undefined,
 })
+const launches = createLaunchesModule({ pool })
 const conversations = createConversationsModule({
   pool,
   core,
@@ -256,6 +261,25 @@ const conversations = createConversationsModule({
   slack: slackConfig ? { direct: createSlackDirect(slackConfig.botToken) } : null,
   roles: sessions,
   baseUrl: config.baseUrl,
+  launches: launches.store,
+  calendar: calendarConfig ? createMeetingCalendar(calendarConfig.key) : null,
+  agenda: {
+    async agendaOf(personId) {
+      const today = localDay(new Date(), process.env.TIME_ZONE || 'America/Sao_Paulo')
+      const [plan, personGoals, sharedFeedback] = await Promise.all([
+        development.activePlanOf(personId),
+        goals.service.goalEvidenceOf(personId, today, today),
+        feedback.service.sharedCount(personId),
+      ])
+      return agendaLines({
+        plan,
+        goals: personGoals
+          .filter((goal) => goal.status === 'active')
+          .map((goal) => ({ title: goal.title, progress: goal.progress, confidence: goal.confidence })),
+        sharedFeedback,
+      })
+    },
+  },
   timeZone: process.env.TIME_ZONE || undefined,
 })
 if (!conversations.hookRoutes)
@@ -322,7 +346,23 @@ const pulse = createPulseModule({
     ? { direct: createSlackDirect(slackConfig.botToken), threads: new SlackThreads(pool) }
     : null,
   baseUrl: config.baseUrl,
+  launches: launches.store,
+  roles: sessions,
   timeZone: process.env.TIME_ZONE || undefined,
+})
+const feedback = createFeedbackModule({
+  pool,
+  core,
+  vault,
+  gateway,
+  launches: launches.store,
+  slack: slackConfig
+    ? { direct: createSlackDirect(slackConfig.botToken), threads: new SlackThreads(pool) }
+    : null,
+  baseUrl: config.baseUrl,
+})
+conversations.service.onNote(async (personId) => {
+  await feedback.service.suggestAfterNote(personId)
 })
 const policies = createPoliciesModule({
   pool,
@@ -385,6 +425,7 @@ backgroundLoops.push(
   () => development.start(),
   () => goals.start(),
   () => pulse.start(),
+  () => feedback.start(),
   () => conversations.start(),
   () => insights.start(),
 )
@@ -443,6 +484,7 @@ if (slackConfig) {
         recruiting.slackHandler(config.baseUrl),
         reviews.slackHandler(),
         pulse.slackHandler(),
+        feedback.slackHandler(),
         listening.slackHandler(),
         offboardingDoor.handler,
         promotionDoor.handler,
@@ -483,6 +525,8 @@ const app = createApp({
   listening,
   insights,
   policies,
+  launches,
+  feedback,
   agentWork: createAgentWorkApi({ source: new AgentActionLog(pool) }),
 })
 if (!config.sessionSecret || !googleEnabled(config.google))

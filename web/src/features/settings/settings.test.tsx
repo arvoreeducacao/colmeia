@@ -5,6 +5,7 @@ import { flowDefinitionSchema } from '../../../../src/flows/model.js'
 import { renderSignedIn } from '../../app/test-render.js'
 import { fixtureSession } from '../../session/fixture-session.js'
 import type { Session } from '../../session/session.js'
+import { AgentsBody } from './agents-page.js'
 import { createTemplate, publishTemplate, SendError, saveDraft, testTemplate } from './api.js'
 import { addStep, changeStep, dayText, definitionProblems, removeStep, stepExtras } from './definition.js'
 import {
@@ -15,6 +16,7 @@ import {
   testExample,
 } from './example-data.js'
 import { feature } from './feature.js'
+import { exampleLaunches } from './launches-api.js'
 import { FlowTemplatesLoading, TemplateEditorLoading } from './settings-loading.js'
 import { firstTemplate, TemplateNav } from './settings-page.js'
 import { StepsTable } from './step-editor.js'
@@ -216,5 +218,18 @@ describe('settings client', () => {
     const failure = await publishTemplate('x', fetcher).catch((error: unknown) => error)
     expect(failure).toBeInstanceOf(SendError)
     expect((failure as SendError).code).toBe('unknown_action')
+  })
+})
+
+describe('agent launches', () => {
+  it('lists the three agents off by default, each with what it does and never does', () => {
+    const launches = exampleLaunches().map((launch) => ({ ...launch, enabled: false, changedAt: null }))
+    const html = renderToStaticMarkup(<AgentsBody launches={launches} onSaved={() => {}} />)
+    expect(html).toContain('Lembrete de 1:1 pela agenda')
+    expect(html).toContain('Feedback entre pessoas')
+    expect(html).toContain('Check-in semanal')
+    expect(html.match(/>Desligado</g)).toHaveLength(3)
+    expect(html).toContain('Regras de Check-in semanal')
+    expect(html).not.toContain('o agente')
   })
 })

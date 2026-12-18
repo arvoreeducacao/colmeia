@@ -254,6 +254,7 @@ function contactBaseline(lastAt: string | null, person: Person, first: string | 
 export class ConversationsService {
   private readonly now: () => Date
   readonly timeZone: string
+  private readonly noteListeners: ((personId: string) => Promise<void>)[] = []
 
   constructor(private readonly deps: ConversationsDeps) {
     this.now = deps.now ?? (() => new Date())
@@ -1146,7 +1147,16 @@ export class ConversationsService {
       content,
       writtenBy: viewer.personId,
     })
+    if (input.kind === 'conversation')
+      for (const listener of this.noteListeners)
+        listener(input.personId).catch((error: unknown) =>
+          console.error('note listener failed', error instanceof Error ? error.message : error),
+        )
     return this.noteView(viewer, note, input.text)
+  }
+
+  onNote(listener: (personId: string) => Promise<void>): void {
+    this.noteListeners.push(listener)
   }
 
   async notes(viewer: Viewer, personId: string) {

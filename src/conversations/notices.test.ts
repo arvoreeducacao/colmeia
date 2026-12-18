@@ -86,7 +86,7 @@ describe.skipIf(!testDatabaseUrl)('conversation notices in Slack', () => {
   })
 
   it('stays quiet before any conversation reaches Colmeia', async () => {
-    expect(await run()).toEqual({ late: 0, conduct: 0, unreachable: 0 })
+    expect(await run()).toEqual({ late: 0, calendar: 0, conduct: 0, unreachable: 0 })
     expect(slack.sent).toEqual([])
   })
 
