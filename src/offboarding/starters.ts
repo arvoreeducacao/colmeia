@@ -56,12 +56,12 @@ export const offboardingStarter: FlowDefinition = {
     }),
     step({
       key: 'revoke',
-      name: 'Pedido ao TI do fim dos acessos',
+      name: 'Fim dos acessos',
       detail:
         'suspender e encaminhar o e-mail, transferir o Google Drive e desativar Slack, TeamGuide e Feedz',
       day: -3,
       action: 'request_revoke',
-      prepares: 'O pedido ao TI com cada acesso, e o lembrete de excluir o Gmail 30 dias depois',
+      prepares: 'A lista de acessos para Gente tirar no fim do último dia',
       approval: 'people_team',
     }),
     step({

@@ -236,7 +236,7 @@ export function admissionEmailSteps(contract: Contract): FlowStepDefinition[] {
     outward({
       key: 'work_email_email',
       name: emailNames.workEmail,
-      detail: 'A senha temporária chega em separado, pelo TI',
+      detail: 'A senha temporária chega em separado, por Gente',
       day: -1,
       until: false,
       action: JOURNEY_EMAIL,

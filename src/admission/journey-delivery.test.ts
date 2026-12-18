@@ -66,12 +66,12 @@ describe('a journey message to the newcomer', () => {
     expect(result?.note).toBe('Aprovada. Mandada no Slack.')
   })
 
-  it('falls back to the personal e-mail when Slack does not find the person', async () => {
+  it('never writes to the personal e-mail when Slack does not find the person', async () => {
     const { action, emails, dms } = build(false)
     const result = await action?.approved?.(ctx)
     expect(dms).toEqual([])
-    expect(emails).toEqual([{ subject: expect.any(String), body: 'Bom dia, Aurora!' }])
-    expect(result?.note).toBe('Aprovada. Mandada por e-mail.')
-    expect(result?.output).toMatchObject({ sentAt: '2027-02-01T12:00:00.000Z' })
+    expect(emails).toEqual([])
+    expect(result?.status).toBe('waiting')
+    expect(result?.note).toContain('O Slack não achou a pessoa.')
   })
 })

@@ -6,7 +6,7 @@ import type { RequestBoard } from './board.js'
 import type { ActionContext, ActionResult, FlowAction } from './engine.js'
 import { addDays, type FlowKind, type FlowStep, parallelActions } from './model.js'
 
-export type HandoffTarget = 'it_board' | 'leader' | 'payroll'
+export type HandoffTarget = 'it_board' | 'leader' | 'payroll' | 'people_team'
 
 export type HandoffFacts = {
   name: string
@@ -55,7 +55,8 @@ export type HandoffOutput = z.infer<typeof outputSchema>
 const targetLabel: Record<HandoffTarget, string> = {
   it_board: 'o TI, no quadro de pedidos',
   leader: 'a liderança, no Slack',
-  payroll: 'o DP, no Slack',
+  payroll: 'o DP e a Adm, no Slack',
+  people_team: 'Gente',
 }
 
 export async function leaderOf(
@@ -91,10 +92,12 @@ const morning = (date: string, timeZone: string) => {
 export const handoffSpecs: readonly HandoffSpec[] = [
   {
     key: 'request_accounts',
-    name: 'Pedir as contas ao TI',
+    name: 'Criar as contas das ferramentas',
     kind: 'admission',
-    target: 'it_board',
-    reminderDay: -2,
+    target: 'people_team',
+    reminderDay: null,
+    sends: false,
+    readyNote: 'Lista pronta para Gente criar as contas do pacote do cargo e aprovar aqui quando terminar.',
     title: (f) => `Contas para ${f.name}, início em ${shortDate(f.date)}`,
     body: (f, detail) =>
       [
@@ -104,36 +107,38 @@ export const handoffSpecs: readonly HandoffSpec[] = [
           ? `E-mail de trabalho: ${f.workEmail}.`
           : 'O e-mail de trabalho ainda não está no cadastro.',
       ].join('\n'),
-    reminder: (f) => `Lembrete: ${f.name} começa em ${shortDate(f.date)}. As contas já estão prontas?`,
+    reminder: () => '',
   },
   {
     key: 'request_equipment',
-    name: 'Pedir o envio do equipamento',
+    name: 'Pedir ao DP e à Adm o envio do equipamento',
     kind: 'admission',
-    target: 'it_board',
+    target: 'payroll',
     reminderDay: -3,
     title: (f) => `Equipamento para ${f.name}, início em ${shortDate(f.date)}`,
     body: (f, detail) =>
       [
         `${f.name} começa em ${shortDate(f.date)}${f.position ? ` como ${f.position}` : ''}.`,
         `Enviar: ${detail ?? 'o equipamento do cargo'}, para chegar antes do primeiro dia.`,
-        'O endereço de entrega está no cadastro da pessoa; Gente confirma ao aprovar.',
+        'O endereço de entrega está no formulário de admissão.',
       ].join('\n'),
     reminder: (f) => `Lembrete: o equipamento de ${f.name} precisa chegar antes de ${shortDate(f.date)}.`,
   },
   {
     key: 'request_kit',
-    name: 'Pedir a entrega do kit',
+    name: 'Preparar o kit de onboarding',
     kind: 'admission',
-    target: 'it_board',
-    reminderDay: 4,
+    target: 'people_team',
+    reminderDay: null,
+    sends: false,
+    readyNote: 'Pronto para Gente preparar o kit de onboarding e aprovar aqui quando terminar.',
     title: (f) => `Kit de onboarding para ${f.name}`,
     body: (f, detail) =>
       [
         `${f.name} começa em ${shortDate(f.date)}.`,
         `Entregar: ${detail ?? 'o kit de onboarding'}, na primeira semana.`,
       ].join('\n'),
-    reminder: (f) => `Lembrete: o kit de ${f.name} deveria ter chegado nesta semana.`,
+    reminder: () => '',
   },
   {
     key: 'brief_leader',
@@ -154,25 +159,28 @@ export const handoffSpecs: readonly HandoffSpec[] = [
   },
   {
     key: 'request_revoke',
-    name: 'Pedir ao TI o fim dos acessos',
+    name: 'Tirar os acessos',
     kind: 'offboarding',
-    target: 'it_board',
-    reminderDay: 30,
+    target: 'people_team',
+    reminderDay: null,
     after: 'prepare_conversation',
+    sends: false,
+    readyNote:
+      'Lista pronta para Gente tirar os acessos no fim do último dia, em Acessos, e aprovar aqui quando terminar.',
     title: (f) => `Fim dos acessos de ${f.name}, último dia ${shortDate(f.date)}`,
     body: (f, detail) =>
       [
         `${f.name}${f.workEmail ? ` (${f.workEmail})` : ''} tem o último dia em ${shortDate(f.date)}.`,
-        `No fim do último dia: ${detail ?? 'revogar todos os acessos'}.`,
+        `No fim do último dia: ${detail ?? 'tirar todos os acessos'}.`,
         'Excluir o Gmail 30 dias depois, com o Google Drive já transferido.',
       ].join('\n'),
-    reminder: (f) => `Lembrete: hoje faz 30 dias da saída de ${f.name}. Pode excluir o Gmail.`,
+    reminder: () => '',
   },
   {
     key: 'request_equipment_return',
-    name: 'Pedir ao TI a devolução do equipamento',
+    name: 'Pedir ao DP e à Adm a devolução do equipamento',
     kind: 'offboarding',
-    target: 'it_board',
+    target: 'payroll',
     reminderDay: 3,
     after: 'prepare_conversation',
     title: (f) => `Devolução do equipamento de ${f.name}, último dia ${shortDate(f.date)}`,
@@ -180,7 +188,6 @@ export const handoffSpecs: readonly HandoffSpec[] = [
       [
         `${f.name}${f.workEmail ? ` (${f.workEmail})` : ''} tem o último dia em ${shortDate(f.date)}.`,
         `Recolher: ${detail ?? 'o computador e os equipamentos da Árvore'}.`,
-        'O endereço para a coleta está no cadastro da pessoa; Gente confirma ao aprovar.',
       ].join('\n'),
     reminder: (f) => `Lembrete: o equipamento de ${f.name} já voltou?`,
   },
@@ -344,6 +351,7 @@ export function createHandoffActions(deps: HandoffDeps, kind: FlowKind): FlowAct
 
   const receivers = async (ctx: ActionContext, target: HandoffTarget): Promise<string[]> => {
     if (target === 'payroll') return deps.roles.holders('payroll')
+    if (target === 'people_team') return []
     const person = ctx.request.personId ? await deps.core.getPerson(ctx.request.personId) : undefined
     const leaderId = person ? await leaderOf(deps.core, person) : null
     return leaderId ? [leaderId] : []

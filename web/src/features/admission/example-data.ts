@@ -235,7 +235,7 @@ export function admissionViewExample(requestId: string): RequestView {
       },
       accounts: {
         status: 'waiting',
-        note: 'Mandado para o TI, no quadro de pedidos. Lembro 2 dias antes.',
+        note: 'Aprovado.',
         output: {
           draft: { title: 'Contas para Aurora Lins', body: 'Criar e-mail e Slack.' },
           sentAt: isoAt(anchor, '09:00'),

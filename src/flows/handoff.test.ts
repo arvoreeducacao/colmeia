@@ -34,21 +34,20 @@ const actions = createHandoffActions(
   'admission',
 )
 
-describe('a handoff to the IT board before the board is connected', () => {
-  it('keeps the request text ready and says it goes alone once the board is connected', async () => {
+describe('the accounts of a newcomer', () => {
+  it('is a task Gente does from the admission form, never a card for IT', async () => {
     const accounts = actions.find((action) => action.key === 'request_accounts')
     const result = await accounts?.run(context as unknown as ActionContext)
-    expect(result?.status).toBe('waiting')
+    expect(result?.status).toBe('done')
     expect(result?.note).toBe(
-      'O pedido vai sozinho para o quadro do TI quando ele for ligado na Colmeia. Até lá, copie o texto abaixo, mande ao TI e marque como feito.',
+      'Lista pronta para Gente criar as contas do pacote do cargo e aprovar aqui quando terminar.',
     )
-    expect(result?.output).toEqual({
-      draft: {
-        title: 'Contas para Rafael Couto, início em 1/2',
-        body: expect.stringContaining('Criar: e-mail e Slack.'),
-      },
-      sentAt: null,
-    })
+    const approved = await accounts?.approved?.({
+      ...context,
+      step: { ...step, output: result?.output },
+    } as unknown as ActionContext)
+    expect(approved?.note).toBe('Aprovado.')
+    expect(approved?.output).toMatchObject({ refs: [] })
   })
 
   it('names the person of this admission from the approved record, not from the request title', async () => {
@@ -165,8 +164,9 @@ describe('the arrival notice to the leader', () => {
 })
 
 describe('the equipment return on offboarding', () => {
-  it('opens a card on the IT board once Gente approves', async () => {
-    const cards: { board: string; title: string }[] = []
+  it('goes to DP and Adm on Slack once Gente approves, never to the IT board', async () => {
+    const cards: unknown[] = []
+    const sent: { user: string; text: string }[] = []
     const offboarding = createHandoffActions(
       {
         core: {
@@ -175,7 +175,7 @@ describe('the equipment return on offboarding', () => {
           listTeams: async () => [],
         } as never,
         steps: async () => [],
-        roles: { holders: async () => [] },
+        roles: { holders: async () => [lead.id] },
         board: {
           open: async (card) => {
             cards.push(card)
@@ -185,62 +185,41 @@ describe('the equipment return on offboarding', () => {
           close: async () => undefined,
         },
         itBoard: 'ti',
+        direct: {
+          userByEmail: async (email: string) => email,
+          direct: async (user: string, message: { text: string }) => {
+            sent.push({ user, text: message.text })
+            return { channel: 'D1', ts: '1' }
+          },
+        } as never,
         timeZone: 'America/Sao_Paulo',
       },
       'offboarding',
     )
-    const action = offboarding.find((candidate) => candidate.key === 'request_equipment_return')
-    const ctx = {
-      ...context,
-      request: { ...request, personId: newcomer.id, anchorDate: '2027-01-29' },
-      step: {
-        ...step,
-        key: 'equipment',
-        definition: { action: 'request_equipment_return', name: 'Devolução', detail: null },
-      },
-    } as unknown as ActionContext
-    const ready = await action?.run(ctx)
-    expect(ready?.status).toBe('done')
-    const sent = await action?.approved?.({
-      ...ctx,
-      step: { ...ctx.step, output: ready?.output },
-    } as ActionContext)
-    expect(cards).toEqual([
+    for (const key of ['request_equipment_return', 'request_revoke']) {
+      const action = offboarding.find((candidate) => candidate.key === key)
+      const ctx = {
+        ...context,
+        request: { ...request, personId: newcomer.id, anchorDate: '2027-01-29' },
+        step: { ...step, key, definition: { action: key, name: key, detail: null } },
+      } as unknown as ActionContext
+      const ready = await action?.run(ctx)
+      expect(ready?.status).toBe('done')
+      await action?.approved?.({ ...ctx, step: { ...ctx.step, output: ready?.output } } as ActionContext)
+    }
+    expect(cards).toEqual([])
+    expect(sent).toEqual([
       {
-        board: 'ti',
-        title: 'Devolução do equipamento de Aurora Lins, último dia 29/1',
-        description: expect.stringContaining('Recolher:'),
+        user: 'aurora.lins@example.com',
+        text: expect.stringContaining('Devolução do equipamento de Aurora Lins'),
       },
     ])
-    expect(sent?.output).toMatchObject({ refs: ['TI-1'] })
-  })
-})
-
-describe('the ready note', () => {
-  it('reads "para o TI", not "a o TI"', async () => {
-    const ready = createHandoffActions(
-      {
-        core: { getPerson: async () => undefined, listPositions: async () => [], listTeams: async () => [] },
-        steps: async () => [],
-        roles: { holders: async () => [] },
-        board: {
-          open: async () => ({ id: 'TI-1' }),
-          note: async () => undefined,
-          close: async () => undefined,
-        },
-        itBoard: 'ti',
-        timeZone: 'America/Sao_Paulo',
-      },
-      'admission',
-    ).find((action) => action.key === 'request_accounts')
-    const result = await ready?.run(context as unknown as ActionContext)
-    expect(result?.note).toBe('Pronto para mandar para o TI, no quadro de pedidos.')
   })
 })
 
 describe('the note of a handoff waiting for approval', () => {
   it('comes from the current code, so old notes can be refreshed', () => {
-    expect(pendingReadyNote('request_revoke')).toBe('Pronto para mandar para o TI, no quadro de pedidos.')
+    expect(pendingReadyNote('request_equipment')).toBe('Pronto para mandar para o DP e a Adm, no Slack.')
     expect(pendingReadyNote('send_contract')).toBeNull()
   })
 })

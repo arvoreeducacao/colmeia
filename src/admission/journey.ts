@@ -126,8 +126,8 @@ const journeyActions: readonly string[] = [
 ]
 
 const PAY = '{remuneracao}'
-const PERSON_UNREACHABLE = 'Nem o Slack nem o e-mail acharam a pessoa.'
-const sentBy = { slack: 'Mandada no Slack.', email: 'Mandada por e-mail.' } as const
+const PERSON_UNREACHABLE = 'O Slack não achou a pessoa.'
+const sentBy = { slack: 'Mandada no Slack.' } as const
 const PAY_PURPOSE = 'admission_proposal_email'
 
 export type Company = 'Leitura' | 'Escrita'
@@ -239,10 +239,8 @@ export class JourneyService {
     }
   }
 
-  private async toPerson(ctx: ActionContext, draft: string): Promise<'slack' | 'email' | null> {
-    if (await this.dm(ctx.request.personId, draft)) return 'slack'
-    if (await this.deliver(ctx.request, ctx.step, draft)) return 'email'
-    return null
+  private async toPerson(ctx: ActionContext, draft: string): Promise<'slack' | null> {
+    return (await this.dm(ctx.request.personId, draft)) ? 'slack' : null
   }
 
   private documentFor(ctx: ActionContext, company?: Company) {
