@@ -1,22 +1,23 @@
 import { Plant, Plus, X } from '@phosphor-icons/react'
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router'
+import { useViewScope } from '../../app/team-scope.js'
 import { formatCalendarDate, interpolate, plural } from '../../i18n/format.js'
 import { useSession } from '../../session/session-context.js'
 import { PageHeader } from '../../shell/page-header.js'
+import { AiMark } from '../../ui/ai.js'
+import { Button } from '../../ui/button.js'
 import { byNumber, byText, DataTable, dataColumns } from '../../ui/data-table.js'
 import { EmptyState } from '../../ui/empty-state.js'
 import { FilterTabs } from '../../ui/filter-tabs.js'
-import { AiMark } from '../../ui/ai.js'
-import { Button } from '../../ui/button.js'
 import { HelpTip } from '../../ui/help-tip.js'
 import { matches } from '../../ui/listbox.js'
 import { ResourceView } from '../../ui/resource-view.js'
 import { SearchField } from '../../ui/search-field.js'
 import { type Status, StatusDot } from '../../ui/status-dot.js'
-import { loadPlans, type PlanSummary } from './api.js'
-import { developmentMessages } from './messages.js'
 import { useReloadable } from '../time/use-reloadable.js'
+import { loadPlans, type PlanSummary, plansBase } from './api.js'
+import { developmentMessages } from './messages.js'
 import { NewPlanDialog } from './new-plan.js'
 
 const text = developmentMessages.list
@@ -60,6 +61,18 @@ export const dotOf = (plan: PlanSummary): Status =>
           ? 'ok'
           : 'idle'
 
+function PlanLink({ plan }: { plan: PlanSummary }) {
+  const scope = useViewScope()
+  return (
+    <Link className="dv-list-link" to={`${plansBase(scope)}/plans/${plan.id}`}>
+      <b>{plan.person?.name}</b>
+      <span className="e-muted">
+        {[plan.person?.positionTitle, plan.person?.teamName].filter(Boolean).join(' · ')}
+      </span>
+    </Link>
+  )
+}
+
 const column = dataColumns<PlanSummary>()
 
 const planColumns = column.columns([
@@ -68,14 +81,7 @@ const planColumns = column.columns([
     header: text.columns.person,
     sortFn: byText,
     meta: { label: text.columns.person },
-    cell: ({ row }) => (
-      <Link className="dv-list-link" to={`/development/plans/${row.original.id}`}>
-        <b>{row.original.person?.name}</b>
-        <span className="e-muted">
-          {[row.original.person?.positionTitle, row.original.person?.teamName].filter(Boolean).join(' · ')}
-        </span>
-      </Link>
-    ),
+    cell: ({ row }) => <PlanLink plan={row.original} />,
   }),
   column.accessor((plan) => plan.leader?.name ?? '', {
     id: 'leader',
@@ -211,8 +217,12 @@ export function PlansTable({
 
 export function PlansPage() {
   const session = useSession()
+  const scope = useViewScope()
   const [drafting, setDrafting] = useState(false)
-  const { resource, reload } = useReloadable(() => loadPlans, drafting ? 10_000 : undefined)
+  const { resource, reload } = useReloadable(
+    () => (signal: AbortSignal) => loadPlans(signal, scope),
+    drafting ? 10_000 : undefined,
+  )
   const [open, setOpen] = useState(false)
   const [fresh, setFresh] = useState<string | null>(null)
   useEffect(() => {

@@ -378,8 +378,14 @@ export function LeaderBody({ view, self }: { view: LeaderView; self: boolean }) 
   )
 }
 
-export function LeaderPage() {
-  const { leaderId = '' } = useParams()
+export function MyLeadershipPage() {
+  const session = useSession()
+  return <LeaderPage leaderId={session.person.id} own />
+}
+
+export function LeaderPage({ leaderId: given, own = false }: { leaderId?: string; own?: boolean } = {}) {
+  const params = useParams()
+  const leaderId = given ?? params.leaderId ?? ''
   const session = useSession()
   const [period, setPeriod] = usePeriod()
   const load = useCallback(
@@ -387,14 +393,18 @@ export function LeaderPage() {
     [leaderId, period, session.person.id],
   )
   const resource = useResource(load)
-  const title = resource.status === 'ready' ? resource.data.summary.leader.name : t.crumb
+  const title = own ? t.own : resource.status === 'ready' ? resource.data.summary.leader.name : t.crumb
   const forbidden =
     resource.status === 'error' && resource.error instanceof ApiError && resource.error.status === 403
   return (
     <>
       <TopBar
         title={title}
-        crumb={{ label: t.crumb, to: period === '15d' ? '/leadership' : `/leadership?period=${period}` }}
+        crumb={
+          own
+            ? undefined
+            : { label: t.crumb, to: period === '15d' ? '/leadership' : `/leadership?period=${period}` }
+        }
         actions={<PeriodSwitch value={period} onChange={setPeriod} />}
       />
       <div className="e-body ld-body">

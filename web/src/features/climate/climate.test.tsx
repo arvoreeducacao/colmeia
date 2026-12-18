@@ -120,12 +120,14 @@ const group = (key: string, parentId: string | null, favorable: number[]): Resul
 })
 
 describe('climate screens', () => {
-  it('shows the climate entry to whoever manages surveys and a team entry to the others', () => {
+  it('shows the climate entry to whoever manages surveys and a team entry to whoever leads someone', () => {
     const slotsOf = (session: Session) => navItems(buildNav([feature], session)).map((item) => item.slot)
     expect(slotsOf(fixtureSession)).toContain('climate')
     expect(slotsOf(admin)).toContain('climate')
-    expect(slotsOf(fixtureSession)).not.toContain('team_climate')
+    expect(slotsOf({ ...fixtureSession, leads: false })).not.toContain('team_climate')
+    expect(slotsOf(fixtureSession)).toContain('team_climate')
     expect(slotsOf(leader)).toEqual(['team_climate'])
+    expect(slotsOf({ ...leader, leads: false })).toEqual([])
     expect(renderSignedIn('/climate', fixtureSession, [feature])).toContain('href="/climate"')
   })
 

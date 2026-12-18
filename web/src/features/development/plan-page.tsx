@@ -2,10 +2,11 @@ import { CaretRight } from '@phosphor-icons/react'
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { useResource } from '../../api/use-resource.js'
+import { useViewScope } from '../../app/team-scope.js'
 import { useSession } from '../../session/session-context.js'
 import { pageTitle } from '../../shell/page-header.js'
 import { ResourceView } from '../../ui/resource-view.js'
-import { loadPlan, type Plan } from './api.js'
+import { loadPlan, type Plan, plansBase } from './api.js'
 import { developmentMessages } from './messages.js'
 import { PlanView } from './plan-view.js'
 
@@ -14,6 +15,7 @@ const text = developmentMessages.plan
 export function PlanPage() {
   const { planId = '' } = useParams()
   const session = useSession()
+  const scope = useViewScope()
   const load = useCallback((signal: AbortSignal) => loadPlan(planId)(signal), [planId])
   const resource = useResource(load)
   const [changed, setChanged] = useState<Plan | null>(null)
@@ -28,7 +30,7 @@ export function PlanPage() {
     <>
       <header className="e-top">
         <nav aria-label={crumb} className="pp-crumb">
-          <Link className="pp-crumb-link" to="/development">
+          <Link className="pp-crumb-link" to={plansBase(scope)}>
             {crumb}
           </Link>
           {name ? (

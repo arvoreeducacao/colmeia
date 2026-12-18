@@ -6,6 +6,7 @@ import {
   planStatuses,
 } from '../../../../src/development/model.js'
 import { fetchJsonOr } from '../../api/fetch-json.js'
+import { type ViewScope, withScope } from '../../app/team-scope.js'
 
 const calendarDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/)
 const briefSchema = z.object({ id: z.string(), name: z.string(), preferredName: z.string().nullable() })
@@ -73,8 +74,11 @@ const planPath = (id: string) => `${developmentPath}/plans/${encodeURIComponent(
 const dev = import.meta.env.DEV
 const examples = () => import('./example.js')
 
-export const loadPlans = (signal: AbortSignal) =>
-  fetchJsonOr(`${developmentPath}/plans`, z.array(planSummarySchema), {
+export const teamPlansPath = '/me/team/development'
+export const plansBase = (scope: ViewScope) => (scope === 'team' ? teamPlansPath : '/development')
+
+export const loadPlans = (signal: AbortSignal, scope: ViewScope = 'all') =>
+  fetchJsonOr(withScope(`${developmentPath}/plans`, scope), z.array(planSummarySchema), {
     signal,
     fallback: dev ? async () => (await examples()).examplePlans() : undefined,
   })

@@ -1,6 +1,8 @@
 import { Plus } from '@phosphor-icons/react'
 import { useState } from 'react'
 import { interpolate, plural } from '../../i18n/format.js'
+import { leadsSomeone } from '../../session/session.js'
+import { useSession } from '../../session/session-context.js'
 import { PageHeader } from '../../shell/page-header.js'
 import { Button } from '../../ui/button.js'
 import { Chip } from '../../ui/chip.js'
@@ -137,6 +139,8 @@ export function MyTeam({ board, today, onDecided }: { board: Board; today?: stri
 }
 
 export function MyTimeOffPage() {
+  const session = useSession()
+  const leads = leadsSomeone(session)
   const [asking, setAsking] = useState(false)
   const mine = useReloadable(() => loadMine)
   const board = useReloadable(() => loadBoard({ scope: 'mine' }))
@@ -165,14 +169,16 @@ export function MyTimeOffPage() {
         >
           {(data) => <MyRequests mine={data} onChanged={refresh} />}
         </ResourceView>
-        <ResourceView
-          resource={board.resource}
-          loading={messages.loading}
-          shape="detail"
-          error={{ ...messages.failure, title: messages.timeOff.loadError }}
-        >
-          {(data) => <MyTeam board={data} today={today} onDecided={refresh} />}
-        </ResourceView>
+        {leads ? null : (
+          <ResourceView
+            resource={board.resource}
+            loading={messages.loading}
+            shape="detail"
+            error={{ ...messages.failure, title: messages.timeOff.loadError }}
+          >
+            {(data) => <MyTeam board={data} today={today} onDecided={refresh} />}
+          </ResourceView>
+        )}
       </div>
       <TimeOffDialog
         open={asking}
@@ -183,6 +189,26 @@ export function MyTimeOffPage() {
           refresh()
         }}
       />
+    </>
+  )
+}
+
+export function TeamTimeOffPage() {
+  const board = useReloadable(() => loadBoard({ scope: 'mine' }))
+  const today = todayIn()
+  return (
+    <>
+      <PageHeader title={messages.timeOff.teamTitle} />
+      <div className="e-body tm">
+        <ResourceView
+          resource={board.resource}
+          loading={messages.loading}
+          shape="detail"
+          error={{ ...messages.failure, title: messages.timeOff.loadError }}
+        >
+          {(data) => <MyTeam board={data} today={today} onDecided={board.reload} />}
+        </ResourceView>
+      </div>
     </>
   )
 }

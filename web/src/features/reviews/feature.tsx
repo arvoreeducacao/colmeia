@@ -1,9 +1,10 @@
 import { useCallback } from 'react'
 import { useResource } from '../../api/use-resource.js'
 import type { Feature } from '../../app/feature.js'
-import type { Session } from '../../session/session.js'
+import { TeamRedirect, TeamScope } from '../../app/team-scope.js'
+import { leadsSomeone, type Session } from '../../session/session.js'
 import { useSession } from '../../session/session-context.js'
-import { loadCycles } from './performance-api.js'
+import { teamCyclesPath } from './performance-api.js'
 import { CyclePage } from './performance-cycle-page.js'
 import { CycleFormPage, CyclesPage } from './performance-cycles-page.js'
 import { MyReviewsPage } from './performance-mine-page.js'
@@ -22,30 +23,50 @@ function useWaitingDecisionBadge(): number | undefined {
   return resource.data.filter((period) => period.waitingDecision).length
 }
 
-function useReviewsSomeoneInACycle(): boolean {
-  const resource = useResource(loadCycles)
-  return resource.status === 'ready' && resource.data.length > 0
-}
-
 export const feature: Feature = {
   id: 'reviews',
   routes: [
     { path: 'probation', element: <ProbationPage /> },
-    { path: 'reviews/cycles', element: <CyclesPage /> },
+    {
+      path: 'reviews/cycles',
+      element: (
+        <TeamRedirect stay={canFollowReviews} to={teamCyclesPath}>
+          <CyclesPage />
+        </TeamRedirect>
+      ),
+    },
     { path: 'reviews/cycles/new', element: <CycleFormPage /> },
-    { path: 'reviews/cycles/:cycleId', element: <CyclePage /> },
+    {
+      path: 'reviews/cycles/:cycleId',
+      element: (
+        <TeamRedirect stay={canFollowReviews} to={`${teamCyclesPath}/:cycleId`}>
+          <CyclePage />
+        </TeamRedirect>
+      ),
+    },
     { path: 'reviews/cycles/:cycleId/edit', element: <CycleFormPage /> },
     { path: 'me/reviews', element: <MyReviewsPage /> },
+    {
+      path: 'me/team/reviews',
+      element: (
+        <TeamScope>
+          <CyclesPage />
+        </TeamScope>
+      ),
+    },
+    {
+      path: 'me/team/reviews/:cycleId',
+      element: (
+        <TeamScope>
+          <CyclePage />
+        </TeamScope>
+      ),
+    },
   ],
   nav: [
     { slot: 'probation', to: '/probation', visible: canFollowReviews, useBadge: useWaitingDecisionBadge },
     { slot: 'performance', to: '/reviews/cycles', visible: canFollowReviews },
-    {
-      slot: 'team_reviews',
-      to: '/reviews/cycles',
-      visible: (session) => !canFollowReviews(session),
-      useVisible: useReviewsSomeoneInACycle,
-    },
+    { slot: 'team_reviews', to: teamCyclesPath, visible: leadsSomeone },
     { slot: 'my_reviews', to: '/me/reviews' },
   ],
 }

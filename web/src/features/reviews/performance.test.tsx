@@ -78,31 +78,34 @@ describe('performance review screens', () => {
     expect(employee).toContain('href="/me/reviews"')
   })
 
-  it('gives leaders outside the people team their own entry, shown only when they review someone in a cycle', () => {
+  it('puts the team reviews in Meu time for every leader, also one in the people team', () => {
     const slotsOf = (session: Session) => navItems(buildNav([feature], session)).map((item) => item.slot)
-    expect(slotsOf(asPerson('nina'))).toContain('team_reviews')
-    expect(slotsOf(fixtureSession)).not.toContain('team_reviews')
-    const entry = navItems(buildNav([feature], asPerson('nina'))).find((item) => item.slot === 'team_reviews')
-    if (!entry) throw new Error('missing entry')
-    const sidebar = (visible: boolean) =>
-      renderToStaticMarkup(
-        <MemoryRouter>
-          <Sidebar
-            id="nav"
-            nav={{
-              people_ops: [],
-              me: [{ id: 'me', label: null, items: [{ ...entry, useVisible: () => visible }] }],
-            }}
-            mode="me"
-            active={undefined}
-            session={asPerson('nina')}
-            onModeChange={() => undefined}
-            onSignOut={() => undefined}
-          />
-        </MemoryRouter>,
-      )
-    expect(sidebar(true)).toContain('Avaliações do meu time')
-    expect(sidebar(false)).not.toContain('Avaliações do meu time')
+    const nina = { ...asPerson('nina'), leads: true }
+    expect(slotsOf(nina)).toContain('team_reviews')
+    expect(slotsOf({ ...nina, leads: false })).not.toContain('team_reviews')
+    expect(slotsOf(fixtureSession)).toEqual(expect.arrayContaining(['performance', 'team_reviews']))
+    const entry = navItems(buildNav([feature], fixtureSession)).find((item) => item.slot === 'team_reviews')
+    expect(entry).toMatchObject({ to: '/me/team/reviews', group: 'my_team', label: 'Avaliações' })
+    const sidebar = renderToStaticMarkup(
+      <MemoryRouter>
+        <Sidebar
+          id="nav"
+          nav={buildNav([feature], nina)}
+          mode="me"
+          active={undefined}
+          session={nina}
+          onModeChange={() => undefined}
+          onSignOut={() => undefined}
+        />
+      </MemoryRouter>,
+    )
+    expect(sidebar).toContain('Meu time')
+    expect(sidebar).toContain('href="/me/team/reviews"')
+  })
+
+  it('shows the team cycles to a leader in the people team at Meu time', () => {
+    expect(renderSignedIn('/me/team/reviews', fixtureSession, [feature])).not.toContain('Novo ciclo')
+    expect(renderSignedIn('/reviews/cycles', fixtureSession, [feature])).toContain('Novo ciclo')
   })
 
   it('names the cycles after the leader team when the viewer is not in the people team', () => {

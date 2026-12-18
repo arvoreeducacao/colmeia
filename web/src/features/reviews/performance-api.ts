@@ -8,6 +8,7 @@ import {
   reviewModelSchema,
 } from '../../../../src/reviews/performance/model.js'
 import { fetchJsonOr } from '../../api/fetch-json.js'
+import { type ViewScope, withScope } from '../../app/team-scope.js'
 import type { Session } from '../../session/session.js'
 
 const calendarDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/)
@@ -222,8 +223,11 @@ const examples = () => import('./performance-example.js')
 
 export const followsAllCycles = (session: Session) => session.roles.includes('people_team')
 
-export const loadCycles = (signal: AbortSignal) =>
-  fetchJsonOr(`${performancePath}/cycles`, z.array(cycleSchema), {
+export const teamCyclesPath = '/me/team/reviews'
+export const cyclesBase = (scope: ViewScope) => (scope === 'team' ? teamCyclesPath : '/reviews/cycles')
+
+export const loadCycles = (signal: AbortSignal, scope: ViewScope = 'all') =>
+  fetchJsonOr(withScope(`${performancePath}/cycles`, scope), z.array(cycleSchema), {
     signal,
     fallback: dev ? async () => (await examples()).exampleCycles() : undefined,
   })
@@ -246,11 +250,13 @@ export const loadCalibration = (id: string) => (signal: AbortSignal) =>
     fallback: dev ? async () => (await examples()).exampleCalibration(id) : undefined,
   })
 
-export const loadCycle = (id: string, session: Session) => (signal: AbortSignal) =>
-  fetchJsonOr(cyclePath(id), cycleDetailSchema, {
-    signal,
-    fallback: dev ? async () => (await examples()).exampleCycle(id, session) : undefined,
-  })
+export const loadCycle =
+  (id: string, session: Session, scope: ViewScope = 'all') =>
+  (signal: AbortSignal) =>
+    fetchJsonOr(withScope(cyclePath(id), scope), cycleDetailSchema, {
+      signal,
+      fallback: dev ? async () => (await examples()).exampleCycle(id, session) : undefined,
+    })
 
 export const loadReview = (id: string, session: Session) => (signal: AbortSignal) =>
   fetchJsonOr(reviewPath(id), reviewSchema, {

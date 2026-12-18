@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { MIN_GROUP_SIZE } from '../../../../src/core/groups.js'
 import { useResource } from '../../api/use-resource.js'
+import { useViewScope } from '../../app/team-scope.js'
 import { formatCalendarDate, interpolate, plural } from '../../i18n/format.js'
 import { useSession } from '../../session/session-context.js'
 import { pageTitle } from '../../shell/page-header.js'
@@ -13,6 +14,7 @@ import { ResourceView } from '../../ui/resource-view.js'
 import { type Status, StatusDot } from '../../ui/status-dot.js'
 import {
   ClimateRequestError,
+  climateBase,
   closeSurvey,
   deleteSurvey,
   isForbidden,
@@ -222,9 +224,10 @@ function RereadThemes({ surveyId, again }: { surveyId: string; again: boolean })
 
 function Progress({ survey }: { survey: SurveyDetail }) {
   const session = useSession()
+  const scope = useViewScope()
   const load = useCallback(
-    (signal: AbortSignal) => loadResults(survey.id, session)(signal),
-    [survey.id, session],
+    (signal: AbortSignal) => loadResults(survey.id, session, scope)(signal),
+    [survey.id, session, scope],
   )
   const resource = useResource(load)
   const forbidden = resource.status === 'error' && isForbidden(resource.error)
@@ -286,6 +289,7 @@ export function SurveyView({
   onChanged: (next: SurveyDetail) => void
 }) {
   const session = useSession()
+  const scope = useViewScope()
   const crumb = managesClimate(session) ? climateMessages.crumb : climateMessages.leaderCrumb
   useEffect(() => {
     document.title = pageTitle(survey.name)
@@ -294,7 +298,7 @@ export function SurveyView({
     <>
       <header className="e-top cl-top">
         <nav aria-label={crumb} className="pp-crumb">
-          <Link className="pp-crumb-link" to="/climate">
+          <Link className="pp-crumb-link" to={climateBase(scope)}>
             {crumb}
           </Link>
           <CaretRight aria-hidden="true" />
@@ -314,15 +318,16 @@ export function SurveyView({
 export function ClimateSurveyPage() {
   const { surveyId = '' } = useParams()
   const session = useSession()
+  const scope = useViewScope()
   const load = useCallback(
     async (signal: AbortSignal) => {
       const [survey, teams] = await Promise.all([
-        loadSurvey(surveyId, session)(signal),
+        loadSurvey(surveyId, session, scope)(signal),
         managesClimate(session) ? loadTeams(signal).catch(() => [] as TeamOption[]) : [],
       ])
       return { survey, teams }
     },
-    [surveyId, session],
+    [surveyId, session, scope],
   )
   const resource = useResource(load)
   const [local, setLocal] = useState<SurveyDetail | null>(null)
@@ -337,7 +342,7 @@ export function ClimateSurveyPage() {
       <>
         <header className="e-top">
           <nav aria-label={crumb} className="pp-crumb">
-            <Link className="pp-crumb-link" to="/climate">
+            <Link className="pp-crumb-link" to={climateBase(scope)}>
               {crumb}
             </Link>
           </nav>
@@ -352,7 +357,7 @@ export function ClimateSurveyPage() {
     <>
       <header className="e-top">
         <nav aria-label={crumb} className="pp-crumb">
-          <Link className="pp-crumb-link" to="/climate">
+          <Link className="pp-crumb-link" to={climateBase(scope)}>
             {crumb}
           </Link>
         </nav>

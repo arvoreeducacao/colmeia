@@ -61,9 +61,19 @@ describe('buildNav', () => {
 
   it('shows an entry only to whom its visible rule allows', () => {
     expect(navItems(buildNav(features, leader), 'me').map((item) => item.label)).toEqual([
-      'Meu time',
+      'Pessoas',
       'Meus dados',
     ])
+  })
+
+  it('opens the Eu menu with the Meu time group for a leader', () => {
+    const nav = buildNav(features, leader)
+    expect(nav.me.map((group) => [group.id, group.label])).toEqual([
+      ['my_team', 'Meu time'],
+      ['me', 'Eu'],
+    ])
+    expect(buildNav(features, employee).me.map((group) => group.label)).toEqual([null])
+    expect(buildNav(features, employee).me.map((group) => group.id)).toEqual(['me'])
   })
 
   it('refuses two features in the same slot', () => {

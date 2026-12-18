@@ -2,6 +2,7 @@ import { CaretRight, Check, X } from '@phosphor-icons/react'
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router'
 import { useResource } from '../../api/use-resource.js'
+import { useViewScope } from '../../app/team-scope.js'
 import { formatCalendarDate, interpolate, plural } from '../../i18n/format.js'
 import { useSession } from '../../session/session-context.js'
 import { pageTitle } from '../../shell/page-header.js'
@@ -18,6 +19,7 @@ import { CalibrationPanel, LateLine } from './performance-agent.js'
 import {
   type CycleDetail,
   closeCycle,
+  cyclesBase,
   followsAllCycles,
   loadCycle,
   loadReview,
@@ -377,6 +379,7 @@ export function CycleView({
   onChanged: (cycle: CycleDetail) => void
 }) {
   const session = useSession()
+  const scope = useViewScope()
   const crumb = followsAllCycles(session) ? text.crumb : text.leaderCrumb
   const [params, setParams] = useSearchParams()
   const chosen = params.get('review')
@@ -407,7 +410,7 @@ export function CycleView({
     <>
       <header className="e-top pf-top">
         <nav aria-label={crumb} className="pp-crumb">
-          <Link className="pp-crumb-link" to="/reviews/cycles">
+          <Link className="pp-crumb-link" to={cyclesBase(scope)}>
             {crumb}
           </Link>
           <CaretRight aria-hidden="true" />
@@ -453,7 +456,11 @@ export function CycleView({
 export function CyclePage() {
   const { cycleId = '' } = useParams()
   const session = useSession()
-  const load = useCallback((signal: AbortSignal) => loadCycle(cycleId, session)(signal), [cycleId, session])
+  const scope = useViewScope()
+  const load = useCallback(
+    (signal: AbortSignal) => loadCycle(cycleId, session, scope)(signal),
+    [cycleId, session, scope],
+  )
   const resource = useResource(load)
   const [local, setLocal] = useState<CycleDetail | null>(null)
   const crumb = followsAllCycles(session) ? text.crumb : text.leaderCrumb
@@ -464,7 +471,7 @@ export function CyclePage() {
     <>
       <header className="e-top">
         <nav aria-label={crumb} className="pp-crumb">
-          <Link className="pp-crumb-link" to="/reviews/cycles">
+          <Link className="pp-crumb-link" to={cyclesBase(scope)}>
             {crumb}
           </Link>
         </nav>
