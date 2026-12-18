@@ -111,7 +111,7 @@ export const messages = {
     board: 'Card no quadro',
     boardNone: 'sem quadro',
     triggers: { request: 'um pedido', application_hired: 'a contratação' },
-    anchors: { request: 'do pedido', start_date: 'da data de início' },
+    anchors: { request: 'do pedido', start_date: 'da data de início', end_date: 'do último dia' },
     nobody: 'ninguém',
   },
   owners: {
