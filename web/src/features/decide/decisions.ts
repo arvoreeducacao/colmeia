@@ -36,7 +36,6 @@ import {
 } from '../reviews/performance-api.js'
 import { loadProbationList, type ProbationSummary } from '../reviews/probation-api.js'
 import { loadBoard, loadPayroll, type PendingCard } from '../time/api.js'
-import { loadPending, type PendingAdjustment } from '../time/clock-api.js'
 import { canSeeCompanyBoard } from '../time/people-time-off-page.js'
 import { loadWork, type Work } from './work-api.js'
 
@@ -48,7 +47,6 @@ export const decisionAreas = [
   'leadership',
   'climate',
   'time_off',
-  'time_clock',
   'listening',
   'indicators',
   'policies',
@@ -68,7 +66,6 @@ export type Decision =
   | { area: 'climate'; id: string; reading: GroupReading }
   | { area: 'time_off'; id: string; card: PendingCard }
   | { area: 'time_off'; id: string; toPayroll: number }
-  | { area: 'time_clock'; id: string; adjustment: PendingAdjustment }
   | { area: 'listening'; id: string; report: ReportSummary }
   | { area: 'listening'; id: string; conduct: ConductAlert }
   | { area: 'indicators'; id: string; finding: Finding }
@@ -164,10 +161,6 @@ export function timeOffDecisions(cards: readonly PendingCard[], toPayroll = 0): 
     .filter((card) => card.canDecide)
     .map((card) => ({ area: 'time_off', id: `time-off:${card.id}`, card }))
   return toPayroll > 0 ? [{ area: 'time_off', id: 'time-off:payroll', toPayroll }, ...decisions] : decisions
-}
-
-export function timeClockDecisions(items: readonly PendingAdjustment[]): Decision[] {
-  return items.map((adjustment) => ({ area: 'time_clock', id: `time-clock:${adjustment.id}`, adjustment }))
 }
 
 export function listeningDecisions(
@@ -339,11 +332,6 @@ export function decisionSources(session: Session, recruiting: RecruitingClient):
         ])
         return { decisions: timeOffDecisions(board.pending, payroll?.items.length ?? 0) }
       },
-    },
-    {
-      area: 'time_clock',
-      visible: (viewer) => viewer.roles.includes('people_team'),
-      load: async (signal) => ({ decisions: timeClockDecisions((await loadPending(signal)).items) }),
     },
     {
       area: 'listening',

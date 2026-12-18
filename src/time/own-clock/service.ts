@@ -78,7 +78,8 @@ export type Receipt = {
   code: string
 }
 
-export type PendingKind = 'adjustment_pending' | 'absence' | 'incomplete' | 'short_break' | 'time_off'
+export type PendingKind =
+  'adjustment_pending' | 'absence' | 'incomplete' | 'short_break' | 'overtime' | 'time_off'
 
 export type CompanyRow = {
   personId: string
@@ -553,9 +554,11 @@ export class OwnClockService {
               ? { kind: 'incomplete', date: firstDay((day) => day.flags.includes('incomplete')) }
               : totals.shortBreakDays > 0
                 ? { kind: 'short_break', date: firstDay((day) => day.flags.includes('short_break')) }
-                : timeOff
-                  ? { kind: 'time_off', date: timeOff }
-                  : null
+                : totals.overtimeMinutes > 0
+                  ? { kind: 'overtime', date: null }
+                  : timeOff
+                    ? { kind: 'time_off', date: timeOff }
+                    : null
       rows.push({
         personId: person.id,
         name: displayName(person),
