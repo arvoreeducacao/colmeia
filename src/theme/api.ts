@@ -26,6 +26,7 @@ export const themeInputSchema = z.object({
   name: z.string().trim().min(1).max(80),
   primary: hex,
   accent: hex.nullable(),
+  onPrimary: hex.nullable().default(null),
   neutral: z.enum(neutralTones),
   font: z.enum(fontIds),
   displayFont: z.enum(fontIds),
@@ -58,6 +59,8 @@ export function themeView(theme: OrgTheme, stored: boolean) {
     contrast: {
       primaryOnSurface: Math.round(contrast(theme.primary, surface) * 10) / 10,
       actionText: light['--brand-action-text'],
+      onAction: light['--brand-on-action'],
+      onPrimaryUsed: theme.onPrimary !== null && light['--brand-on-action'] === theme.onPrimary,
       adjusted: light['--brand-action-text'] !== theme.primary,
     },
     choices: { fonts: fontIds, neutrals: neutralTones, radii: radiusStyles },
