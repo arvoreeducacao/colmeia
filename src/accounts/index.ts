@@ -8,6 +8,7 @@ import type { AccountsConfig } from './config.js'
 import { createGitHubReader } from './github.js'
 import { createGoogleReader } from './google.js'
 import { createHubSpotReader } from './hubspot.js'
+import { createInternalUsersReader, internalUserSystems } from './internal-users.js'
 import { createMetabaseReader } from './metabase.js'
 import { createPhotoRoutes, type PhotoPeople } from './photos.js'
 import { createPostHogReader } from './posthog.js'
@@ -38,6 +39,10 @@ export function readersOf(config: AccountsConfig, fetcher: typeof fetch = fetch)
   if (config.sentry) readers.push(createSentryReader(config.sentry, fetcher))
   if (config.hubspot) readers.push(createHubSpotReader(config.hubspot, fetcher))
   if (config.cloudflare) readers.push(createCloudflareReader(config.cloudflare, fetcher))
+  for (const system of internalUserSystems) {
+    const internal = config.internal[system]
+    if (internal) readers.push(createInternalUsersReader(system, internal, fetcher))
+  }
   return readers
 }
 

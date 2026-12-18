@@ -99,6 +99,9 @@ const knownIcons: [RegExp, string][] = [
   [/crm|hubspot/, 'handshake'],
   [/chip|telefone|phone|whatsapp/, 'phone'],
   [/backoffice|admin/, 'sliders'],
+  [/polen/, 'flower'],
+  [/propolis|pedidos/, 'kanban'],
+  [/superautor/, 'pencil'],
 ]
 
 export function iconFor(name: string): string | null {

@@ -5,6 +5,12 @@ import { type CloudflareReaderConfig, cloudflareConfigOf } from './cloudflare.js
 import type { GitHubReaderConfig } from './github.js'
 import type { GoogleDirectoryConfig } from './google.js'
 import { type HubSpotReaderConfig, hubspotConfigOf } from './hubspot.js'
+import {
+  type InternalUserSystem,
+  type InternalUsersConfig,
+  internalUserSystems,
+  internalUsersConfigOf,
+} from './internal-users.js'
 import { type MetabaseReaderConfig, metabaseConfigOf } from './metabase.js'
 import { type PostHogReaderConfig, posthogConfigOf } from './posthog.js'
 import { type SentryReaderConfig, sentryConfigOf } from './sentry.js'
@@ -20,6 +26,7 @@ export type AccountsConfig = {
   sentry: SentryReaderConfig | null
   hubspot: HubSpotReaderConfig | null
   cloudflare: CloudflareReaderConfig | null
+  internal: Partial<Record<InternalUserSystem, InternalUsersConfig>>
   intervalMs: number
 }
 
@@ -53,6 +60,15 @@ function awsOf(env: NodeJS.ProcessEnv): AwsIdentityConfig | null {
   return { identityStoreId, region, roleArn: env.AWS_IDENTITY_READ_ROLE_ARN || null }
 }
 
+function internalOf(env: NodeJS.ProcessEnv): AccountsConfig['internal'] {
+  const internal: AccountsConfig['internal'] = {}
+  for (const system of internalUserSystems) {
+    const config = internalUsersConfigOf(system, env)
+    if (config) internal[system] = config
+  }
+  return internal
+}
+
 export function loadAccountsConfig(env: NodeJS.ProcessEnv = process.env): AccountsConfig {
   const minutes = Number(env.ACCOUNT_READ_MINUTES || 60)
   if (!Number.isFinite(minutes) || minutes < 5) throw new Error('ACCOUNT_READ_MINUTES must be 5 or more')
@@ -67,6 +83,7 @@ export function loadAccountsConfig(env: NodeJS.ProcessEnv = process.env): Accoun
     sentry: sentryConfigOf(env),
     hubspot: hubspotConfigOf(env),
     cloudflare: cloudflareConfigOf(env),
+    internal: internalOf(env),
     intervalMs: minutes * 60_000,
   }
 }
