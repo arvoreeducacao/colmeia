@@ -1761,3 +1761,13 @@
   font-size: var(--cera-text-14);
   font-weight: 500;
 }
+
+.ck-people th.e-num,
+.ck-people td.e-num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.ck-people th.e-num > button {
+  margin-inline-start: auto;
+}
