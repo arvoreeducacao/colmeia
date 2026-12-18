@@ -107,14 +107,36 @@ describe('leadership', () => {
     const view = leaderExample(otherLeader, '15d', viewerId)
     expect(view.content).toBeNull()
     const html = inRouter(<LeaderBody view={view} self={false} />)
-    expect(html).toContain('Na régua, no período')
+    expect(html).toContain('conversaram com a liderança em 15 dias')
+    expect(html).toContain('Cadência de conversa')
+    expect(html).toContain('Últimas 12 semanas')
+    expect(html).toContain('Na régua do 1:1')
+    expect(html).toContain('Qualidade do feedback')
     expect(html).toContain('Saiu com combinado e prazo')
     expect(html).toContain('1 de 4')
     expect(html).toContain('fica só com quem estava na conversa')
     expect(html).not.toContain('Reuniões na régua')
     expect(html).not.toContain('Feedbacks que você deu')
     expect(html).not.toContain('<q>')
-    expect(html).not.toContain('<table')
+  })
+
+  it('draws twelve weeks per person and waits for the rubric before showing quality', () => {
+    const view = leaderExample(otherLeader, '15d', viewerId)
+    const html = inRouter(<LeaderBody view={view} self={false} />)
+    const person = view.summary.contacts[0]
+    expect(person?.weeks).toHaveLength(12)
+    expect(html.match(/class="ld-week( ld-week-talked)?"/g)?.length).toBe(
+      view.summary.contacts.length * 12 + 2,
+    )
+    const unpublished = { ...view, rubric: null }
+    const people = inRouter(<LeaderBody view={unpublished} self={false} canPublish />)
+    expect(people).toContain('aparecem quando a régua for publicada')
+    expect(people).toContain('href="/leadership/rubric"')
+    expect(people).toContain('feedbacks em 15 dias')
+    expect(people).not.toContain('Na régua do 1:1')
+    const own = inRouter(<LeaderBody view={unpublished} self canPublish />)
+    expect(own).toContain('quando o time de Gente publicar a régua')
+    expect(own).not.toContain('href="/leadership/rubric"')
   })
 
   it('loads the leader page in its own shape: who leads, the contacts, the meetings and the feedbacks', () => {
@@ -128,8 +150,9 @@ describe('leadership', () => {
 
   it('shows the leader their own meetings on the rubric and the feedbacks they gave', () => {
     const view = leaderExample(viewerId, '15d', viewerId)
-    const html = inRouter(<LeaderBody view={view} self />)
-    expect(html).toContain('Com quem você falou')
+    const html = inRouter(<LeaderBody view={view} self own />)
+    expect(html).toContain('conversaram com você em 15 dias')
+    expect(html).not.toContain('ld-hero-name')
     expect(html).toContain('Reuniões na régua')
     expect(html).toMatch(
       /<section class="ld-tbl-wrap ld-meetings-wrap" aria-label="Pontos da régua cumpridos em cada reunião" tabindex="0">/,
@@ -139,7 +162,7 @@ describe('leadership', () => {
     expect(html).toContain('Feedbacks que você deu')
     expect(html).toContain('Você precisa se organizar melhor.')
     expect(html).toContain('Jeito melhor, pela IA:')
-    expect(html).not.toContain('Na régua, no período')
+    expect(html).toContain('Qualidade do feedback')
   })
 
   it('lists my conversations and opens one with its rubric, agreements and feedbacks', () => {
@@ -249,6 +272,7 @@ describe('leadership', () => {
       daysWithout: 0,
       late: false,
       inPeriod: false,
+      weeks: [],
     }
     expect(contactLine(silent)).toEqual({ text: 'sem conversa', late: false })
     expect(contactLine({ ...silent, daysWithout: 40, late: true })).toEqual({

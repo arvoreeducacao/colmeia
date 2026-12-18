@@ -136,6 +136,15 @@ const seeds: Seed[] = [
 
 const noConversationDays = 30
 
+export function weeksFor(ago: number | null): number[] {
+  const weeks = Array.from({ length: 12 }, () => 0)
+  if (ago === null) return weeks
+  for (let index = 11 - Math.floor(ago / 7); index >= 0; index -= 2) weeks[index] = 1
+  return weeks
+}
+
+const feedbackShare = [0.75, 0.4, 0.85, 0.9]
+
 function summaryOf(seed: Seed, period: PeriodKey): LeaderSummary {
   const days = periodDays[period]
   const contacts: Contact[] = seed.reports.map(({ who, days: ago, channel }) => {
@@ -148,6 +157,7 @@ function summaryOf(seed: Seed, period: PeriodKey): LeaderSummary {
       daysWithout,
       late: daysWithout > noConversationDays,
       inPeriod: ago !== null && ago <= days,
+      weeks: weeksFor(ago),
     }
   })
   const oneOnOne = starterRubric.parts.one_on_one.criteria
@@ -178,7 +188,17 @@ function summaryOf(seed: Seed, period: PeriodKey): LeaderSummary {
     score: seed.score,
     previousScore: seed.previousScore,
     meetings: { oneOnOnes: seed.oneOnOnes, resultsMeetings: seed.resultsMeetings },
-    feedbacks: { given: seed.feedbacks[0], withExample: seed.feedbacks[1] },
+    feedbacks: {
+      given: seed.feedbacks[0],
+      withExample: seed.feedbacks[1],
+      criteria: starterRubric.parts.feedback.criteria.map((criterion, index) => ({
+        key: criterion.key,
+        name: criterion.name,
+        met:
+          index === 0 ? seed.feedbacks[1] : Math.round(seed.feedbacks[0] * (feedbackShare[index % 4] ?? 0.5)),
+        total: seed.feedbacks[0],
+      })),
+    },
     agenda: { oneOnOnes: agenda?.total ?? 0, withAgenda: agenda?.met ?? 0 },
     criteria,
     alerts,

@@ -35,6 +35,7 @@ export const contactSchema = z.object({
   daysWithout: z.number().nullable(),
   late: z.boolean(),
   inPeriod: z.boolean(),
+  weeks: z.array(z.number()).default([]),
 })
 export type Contact = z.infer<typeof contactSchema>
 
@@ -61,7 +62,13 @@ export const leaderSummarySchema = z.object({
   score: z.number().nullable(),
   previousScore: z.number().nullable(),
   meetings: z.object({ oneOnOnes: z.number(), resultsMeetings: z.number() }),
-  feedbacks: z.object({ given: z.number(), withExample: z.number() }),
+  feedbacks: z.object({
+    given: z.number(),
+    withExample: z.number(),
+    criteria: z
+      .array(z.object({ key: z.string(), name: z.string(), met: z.number(), total: z.number() }))
+      .default([]),
+  }),
   agenda: z.object({ oneOnOnes: z.number(), withAgenda: z.number() }),
   criteria: z.array(criterionAggregateSchema),
   alerts: z.array(alertSchema),
