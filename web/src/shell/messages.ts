@@ -9,7 +9,7 @@ export const messages = {
     people_ops: 'Gente e DP',
     me: 'Eu',
   },
-  peopleOpsSuffix: 'Gente',
+  peopleOpsSuffix: { people_team: 'Gente', payroll: 'DP' },
   signOut: 'Sair',
   nav: {
     meWithTeam: 'Eu',

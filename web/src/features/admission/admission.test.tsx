@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { MemoryRouter } from 'react-router'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { OUTSIDE_IMPORT } from '../../../../src/flows/model.js'
 import { exampleOrg } from '../../../../src/org/fixtures.js'
 import { renderSignedIn } from '../../app/test-render.js'
@@ -12,6 +12,8 @@ import {
   answerCheckin,
   approveJourneyStep,
   bookedMeetings,
+  loadDocuments,
+  loadRecord,
   newLink,
   openDocument,
   runStep,
@@ -62,11 +64,16 @@ const reply = (status: number, body: unknown = {}, type = 'application/json') =>
     })) as unknown as typeof fetch
 
 describe('admission screen', () => {
-  it('shows the menu entry only to the people team and admins', () => {
+  it('shows the menu entry to the people team, payroll and admins only', () => {
     const peopleTeam: Session = { ...fixtureSession, roles: ['employee', 'people_team'] }
     expect(renderSignedIn('/admissions', peopleTeam, [feature])).toContain('href="/admissions"')
     const payroll: Session = { ...fixtureSession, roles: ['employee', 'payroll'] }
-    expect(renderSignedIn('/admissions', payroll, [feature])).not.toContain('href="/admissions"')
+    const payrollHtml = renderSignedIn('/admissions', payroll, [feature])
+    expect(payrollHtml).toContain('href="/admissions"')
+    expect(payrollHtml).toContain(' · DP</span>')
+    expect(renderSignedIn('/admissions', peopleTeam, [feature])).toContain(' · Gente</span>')
+    const employee: Session = { ...fixtureSession, roles: ['employee'] }
+    expect(renderSignedIn('/admissions', employee, [feature])).not.toContain('href="/admissions"')
   })
 
   it('lists open admissions first, with the start date and the state', () => {
@@ -133,6 +140,22 @@ describe('admission screen', () => {
     expect(html).not.toContain(OUTSIDE_IMPORT)
     expect(html).toContain('aria-label="Como o número é contado"')
     expect(html).toContain('1 etapa fora do plano aparece na lista, mas não entra no número.')
+  })
+
+  it('tells someone who only follows the admission that the record and documents stay with the people team', () => {
+    const data = dataOf(exampleRequestIds.arriving)
+    const follows = renderToStaticMarkup(
+      <MemoryRouter>
+        <AdmissionView
+          data={{ ...data, record: null, documents: null }}
+          today="2026-01-05"
+          onChanged={() => {}}
+          followsOnly
+        />
+      </MemoryRouter>,
+    )
+    expect(follows).toContain('A ficha e os documentos ficam com Gente.')
+    expect(render(data, '2026-01-05')).not.toContain('A ficha e os documentos ficam com Gente.')
   })
 
   it('groups the steps by phase and shows the note of each step', () => {
@@ -236,6 +259,16 @@ describe('admission client', () => {
     expect(await openDocument(requestId, 'cpf', reply(404), undefined)).toEqual({ status: 'missing' })
     const ok = await openDocument(requestId, 'cpf', reply(200, 'pdf', 'application/pdf'), undefined)
     expect(ok.status).toBe('ok')
+  })
+
+  it('hides the record and the documents from someone the API refuses', async () => {
+    vi.stubGlobal('fetch', reply(403))
+    try {
+      expect(await loadRecord(requestId, new AbortController().signal)).toBeNull()
+      expect(await loadDocuments(requestId, new AbortController().signal)).toBeNull()
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 
   it('uses the example file only when the dev server has no API', async () => {

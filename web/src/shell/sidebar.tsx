@@ -49,6 +49,12 @@ function GatedNavEntry({
   )
 }
 
+export function opsTeamOf(session: Pick<Session, 'roles'>): 'people_team' | 'payroll' {
+  return session.roles.includes('payroll') && !session.roles.includes('people_team')
+    ? 'payroll'
+    : 'people_team'
+}
+
 export function Sidebar({
   id,
   nav,
@@ -110,7 +116,7 @@ export function Sidebar({
         <Avatar name={session.person.name} size="sm" />
         <span className="sb-me-name">
           {mode === 'people_ops'
-            ? `${displayName(session)} · ${messages.peopleOpsSuffix}`
+            ? `${displayName(session)} · ${messages.peopleOpsSuffix[opsTeamOf(session)]}`
             : session.person.name}
         </span>
         <button

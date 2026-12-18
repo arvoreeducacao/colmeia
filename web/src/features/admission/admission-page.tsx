@@ -10,10 +10,12 @@ import {
 import { useId } from 'react'
 import { Link, useParams } from 'react-router'
 import { formatCalendarDate, interpolate, plural } from '../../i18n/format.js'
+import { useSession } from '../../session/session-context.js'
 import { AiMark } from '../../ui/ai.js'
 import { HelpTip } from '../../ui/help-tip.js'
 import { ResourceView } from '../../ui/resource-view.js'
 import { useReloadable } from '../time/use-reloadable.js'
+import { canRunAdmissions } from './access.js'
 import {
   bookedMeetings,
   type DocumentRow,
@@ -215,10 +217,12 @@ export function AdmissionView({
   data,
   today,
   onChanged,
+  followsOnly = false,
 }: {
   data: AdmissionData
   today: string
   onChanged: () => void
+  followsOnly?: boolean
 }) {
   const { view, record, documents, directory } = data
   const { request } = view
@@ -285,6 +289,7 @@ export function AdmissionView({
               onSaved={onChanged}
             />
           ) : null}
+          {followsOnly ? <p className="ad-follows">{text.followsOnly}</p> : null}
           {phases(view.steps).map((group) => (
             <section key={group.phase} className="ad-group" aria-labelledby={`ad-phase-${group.phase}`}>
               <h2 id={`ad-phase-${group.phase}`} className="ad-phase">
@@ -320,9 +325,17 @@ export function AdmissionView({
 
 export function AdmissionPage() {
   const { requestId = '' } = useParams()
+  const session = useSession()
   const { resource, reload } = useReloadable(() => (signal) => loadAdmissionData(requestId, signal))
   if (resource.status === 'ready') {
-    return <AdmissionView data={resource.data} today={localDate(new Date())} onChanged={reload} />
+    return (
+      <AdmissionView
+        data={resource.data}
+        today={localDate(new Date())}
+        onChanged={reload}
+        followsOnly={!canRunAdmissions(session)}
+      />
+    )
   }
   return (
     <>

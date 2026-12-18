@@ -61,6 +61,7 @@ export const messages = {
     progressFor: 'prontos para {date}',
     progressNoDate: 'etapas prontas',
     closed: 'Esta admissão está {status}.',
+    followsOnly: 'A ficha e os documentos ficam com Gente.',
   },
   phases: {
     before: 'Antes do primeiro dia',
