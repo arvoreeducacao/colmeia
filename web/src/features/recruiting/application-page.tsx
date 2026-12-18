@@ -54,9 +54,8 @@ type Step = Application['steps'][number]
 type Evidence = Application['evidence']
 type Call = Evidence['calls'][number]
 type CodingTrial = NonNullable<Evidence['coding']>[number]
-type Message = Evidence['messages'][number]
 
-export type EvidenceTab = 'calls' | 'coding' | 'assessment' | 'messages' | 'group' | 'interviews'
+export type EvidenceTab = 'calls' | 'coding' | 'assessment' | 'group' | 'interviews'
 export type Outcome = 'approved' | 'rejected'
 export type Confirming = 'approve' | 'reject' | null
 
@@ -72,25 +71,9 @@ export function evidenceTabs(evidence: Evidence): EvidenceTab[] {
   if (evidence.calls.length > 0) tabs.push('calls')
   if ((evidence.coding ?? []).length > 0) tabs.push('coding')
   if (evidence.assessment) tabs.push('assessment')
-  if (evidence.messages.length > 0) tabs.push('messages')
   if (evidence.groupSession) tabs.push('group')
   if ((evidence.interviews ?? []).length > 0) tabs.push('interviews')
   return tabs
-}
-
-export function evidenceTabLabel(tab: EvidenceTab, evidence: Evidence): string {
-  if (tab !== 'messages') return text.evidenceTabs[tab]
-  return evidence.messages.every((message) => message.channel === 'whatsapp')
-    ? text.evidenceTabs.whatsapp
-    : text.evidenceTabs.messages
-}
-
-export function messageAuthor(message: Message, candidateName: string): string {
-  if (message.from === 'candidate') return firstName(candidateName)
-  if (message.from === 'agent') {
-    return message.onBehalfOf ? interpolate(text.agentFor, { person: message.onBehalfOf }) : text.ai
-  }
-  return message.onBehalfOf ?? text.peopleTeam
 }
 
 function StepItem({ step }: { step: Step }) {
@@ -438,29 +421,6 @@ function AssessmentCard({
   )
 }
 
-const bubbleClass: Record<Message['from'], string> = {
-  candidate: 'rc-bubble',
-  agent: 'rc-bubble ours',
-  person: 'rc-bubble ours person',
-}
-
-function Conversation({ items, candidateName, now }: { items: Message[]; candidateName: string; now: Date }) {
-  return (
-    <ol className="rc-chat">
-      {items.map((message) => (
-        <li key={message.id} className={bubbleClass[message.from]}>
-          <span className="rc-bubble-meta">
-            {messageAuthor(message, candidateName)}
-            {' · '}
-            <time dateTime={message.at}>{formatRelativeTime(message.at, now)}</time>
-          </span>
-          {message.text}
-        </li>
-      ))}
-    </ol>
-  )
-}
-
 function GroupCard({ session }: { session: NonNullable<Evidence['groupSession']> }) {
   return (
     <article className="rc-card">
@@ -783,7 +743,7 @@ function EvidencePanel({
           {tabs.length > 1 ? (
             <FilterTabs
               label={text.evidenceLabel}
-              tabs={tabs.map((id) => ({ id, label: evidenceTabLabel(id, evidence) }))}
+              tabs={tabs.map((id) => ({ id, label: text.evidenceTabs[id] }))}
               value={tab}
               onChange={setChosen}
             />
@@ -814,9 +774,6 @@ function EvidencePanel({
             : null}
           {tab === 'assessment' && evidence.assessment ? (
             <AssessmentCard assessment={evidence.assessment} candidateName={application.candidate.name} />
-          ) : null}
-          {tab === 'messages' ? (
-            <Conversation items={evidence.messages} candidateName={application.candidate.name} now={now} />
           ) : null}
           {tab === 'group' && evidence.groupSession ? <GroupCard session={evidence.groupSession} /> : null}
         </>
@@ -918,6 +875,7 @@ export function ApplicationView({
             talk={conversation.talk}
             canHold={conversation.canHold}
             channel={conversationChannel(application.evidence.messages)}
+            history={application.evidence.messages}
             now={now}
             busy={conversation.busy ?? false}
             failed={conversation.failed ?? false}
@@ -1153,7 +1111,6 @@ export function ApplicationPage() {
       busy={busy}
       failed={failed}
       outcome={outcome}
-      initialEvidence={hold.takenOverBy === viewer.id ? 'messages' : undefined}
       conversation={{
         talk: whoTalks(hold, viewer, application.evidence.messages),
         canHold,

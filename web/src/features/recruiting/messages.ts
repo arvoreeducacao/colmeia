@@ -394,6 +394,9 @@ export const messages = {
         whatsapp: 'Sai no mesmo WhatsApp que a IA usa.',
         email: 'Sai na mesma conversa de e-mail que a IA usa.',
       },
+      thread: 'Conversa com {name}',
+      empty: 'Nenhuma mensagem com {name} ainda.',
+      unseen: { zero: '', one: '1 mensagem nova', other: '{count} mensagens novas' },
       windowClosed:
         'Não deu para enviar. No WhatsApp, você só escreve depois que {name} mandar uma mensagem nas últimas 24 horas.',
     },
@@ -402,8 +405,6 @@ export const messages = {
       calls: 'Ligação',
       coding: 'Desafio de código',
       assessment: 'Prova de IA',
-      whatsapp: 'WhatsApp',
-      messages: 'Mensagens',
       group: 'Dinâmica',
       interviews: 'Entrevistas',
     },

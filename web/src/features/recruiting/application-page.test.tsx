@@ -8,19 +8,17 @@ import {
   ApplicationActions,
   ApplicationLoading,
   ApplicationView,
-  type ConversationControls,
   type Confirming,
+  type ConversationControls,
   type EvidenceTab,
-  evidenceTabLabel,
   evidenceTabs,
   httpsOnly,
   interviewStatus,
   lineAt,
-  messageAuthor,
   type Outcome,
   writeFailure,
 } from './application-page.js'
-import { type Talk, whoTalks } from './conversation-panel.js'
+import { isAtEnd, messageAuthor, nextUnseen, type Talk, whoTalks } from './conversation-panel.js'
 import { messages } from './messages.js'
 
 const now = new Date(2026, 11, 15, 15, 0)
@@ -202,16 +200,66 @@ describe('application page', () => {
     expect(html).toContain('Mensagem para escola que sumiu')
     expect(html).toContain('Resposta final')
     expect(html).toContain('Oi, Sônia! Sei que o orçamento de 2027 ainda está fechando.')
-    expect(html.match(/class="rc-bubble ours"/g)).toHaveLength(2)
+    const evidence = html.slice(html.indexOf('class="rc-evidence'))
+    expect(evidence.match(/class="rc-bubble ours"/g)).toHaveLength(2)
   })
 
-  it('shows the conversation with who wrote each message and when', () => {
-    const html = render(marina, { initialEvidence: 'messages' })
-    expect(html).toMatch(/aria-checked="true"[^>]*>WhatsApp<\/button>/)
+  it('shows the conversation beside the composer, before the evidence, with who wrote each message and when', () => {
+    const html = render(marina)
+    expect(html).not.toMatch(/>WhatsApp<\/button>/)
+    expect(html).toContain('aria-label="Conversa com Marina"')
+    expect(html.indexOf('rc-talk-thread')).toBeGreaterThan(html.indexOf('rc-talk-head'))
+    expect(html.indexOf('rc-talk-thread')).toBeLessThan(html.indexOf('rc-evidence'))
     expect(html).toContain('IA, por Joana · <time')
     expect(html).toContain('Marina · <time')
     expect(html).toContain('>50 min</time>')
     expect(html).toContain('Funciona sim, aí fecha a conta.')
+  })
+
+  it('lets the conversation scroll from the keyboard and read new messages aloud', () => {
+    const html = render(marina)
+    expect(html).toMatch(/<ol class="rc-chat rc-talk-thread" role="log" aria-live="polite"[^>]*tabindex="0"/)
+    expect(html).not.toContain('rc-talk-new')
+  })
+
+  it('shows a message someone wrote after taking over with their name only and no AI wash', () => {
+    const written = {
+      ...marina,
+      evidence: {
+        ...marina.evidence,
+        messages: [
+          ...marina.evidence.messages,
+          {
+            id: '00000000-0000-4000-8000-0000000000ff',
+            channel: 'whatsapp' as const,
+            from: 'person' as const,
+            onBehalfOf: 'Joana Ribeiro',
+            text: 'Aqui é a Joana, do time de Gente.',
+            at: new Date().toISOString(),
+          },
+        ],
+      },
+    }
+    const thread = render(written).split('rc-talk-thread')[1] ?? ''
+    expect(thread).toMatch(
+      /<li class="rc-bubble ours person"><span class="rc-bubble-meta">Joana Ribeiro · <time[^<]*<\/time><\/span>Aqui é a Joana, do time de Gente\.<\/li>/,
+    )
+    expect(thread).toContain('<li class="rc-bubble ours"><span class="rc-bubble-meta">IA, por Joana · ')
+  })
+
+  it('follows new messages only while the reader is at the end of the conversation', () => {
+    expect(isAtEnd({ scrollHeight: 1000, scrollTop: 580, clientHeight: 420 })).toBe(true)
+    expect(isAtEnd({ scrollHeight: 1000, scrollTop: 300, clientHeight: 420 })).toBe(false)
+    expect(nextUnseen(true, 2, 1)).toBe(0)
+    expect(nextUnseen(false, 0, 1)).toBe(1)
+    expect(nextUnseen(false, 1, 2)).toBe(3)
+    expect(nextUnseen(false, 1, 0)).toBe(1)
+  })
+
+  it('says when nobody has talked to the candidate yet', () => {
+    const html = render(igor)
+    expect(html).not.toContain('rc-talk-thread')
+    expect(html).toContain(`Nenhuma mensagem com ${igor.candidate.name.split(' ')[0]} ainda.`)
   })
 
   it('shows the group session outcome and notes', () => {
@@ -300,26 +348,12 @@ describe('interviews tab', () => {
 
 describe('evidence tabs', () => {
   it('lists only the evidence there is, in stage order', () => {
-    expect(evidenceTabs(marina.evidence)).toEqual(['calls', 'assessment', 'messages', 'group', 'interviews'])
+    expect(evidenceTabs(marina.evidence)).toEqual(['calls', 'assessment', 'group', 'interviews'])
     expect(evidenceTabs(igor.evidence)).toEqual([])
-    expect(evidenceTabs({ ...igor.evidence, messages: marina.evidence.messages })).toEqual(['messages'])
   })
 
-  it('names the conversation after its channel', () => {
-    expect(evidenceTabLabel('messages', marina.evidence)).toBe('WhatsApp')
-    const mixed = {
-      ...marina.evidence,
-      messages: [
-        ...marina.evidence.messages,
-        {
-          ...(marina.evidence.messages[0] as Application['evidence']['messages'][number]),
-          id: '00000000-0000-4000-8000-000000000799',
-          channel: 'email' as const,
-        },
-      ],
-    }
-    expect(evidenceTabLabel('messages', mixed)).toBe('Mensagens')
-    expect(evidenceTabLabel('group', marina.evidence)).toBe('Dinâmica')
+  it('keeps the conversation out of the evidence tabs', () => {
+    expect(evidenceTabs({ ...igor.evidence, messages: marina.evidence.messages })).toEqual([])
   })
 
   it('names who wrote each message', () => {
@@ -403,7 +437,7 @@ describe('who talks to the candidate', () => {
         ],
       },
     }
-    const html = render(written, { initialEvidence: 'messages' })
+    const html = render(written)
     expect(html).toContain(
       'class="rc-bubble ours person"><span class="rc-bubble-meta">Marta Quintela · <time',
     )
