@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { MemoryRouter } from 'react-router'
 import { describe, expect, it } from 'vitest'
-import { decidedLine, SignalsView, signalLine } from './climate-signals.js'
+import { decidedLine, helpText, SignalsView, signalLine, sourcesLine } from './climate-signals.js'
 import { signalsSchema } from './signals-api.js'
 import { exampleDecision, exampleSignals } from './signals-example.js'
 
@@ -36,10 +36,20 @@ describe('climate reading by other signals', () => {
     expect(html).not.toContain('Aprovar e mandar')
   })
 
-  it('shows the sources that are not connected', () => {
+  it('lists only the connected sources and leaves the rest to the help', () => {
+    const { sources } = exampleSignals()
+    expect(sourcesLine(sources)).toBe('Com base em: pesquisa e check-in semanal')
+    expect(helpText(sources)).toContain('Conversas gravadas e Slack entram quando forem conectados.')
+    expect(helpText(sources)).toContain('3 semanas anteriores')
+    expect(sourcesLine(sources.map((item) => ({ ...item, connected: item.source === 'checkin' })))).toBe(
+      'Com base em: check-in semanal',
+    )
+    expect(sourcesLine(sources.map((item) => ({ ...item, connected: false })))).toBe(
+      'Nenhum sinal conectado ainda.',
+    )
     const html = render()
-    expect(html).toContain('Conversas gravadas: não conectado')
-    expect(html).toContain('Slack: não conectado')
+    expect(html).not.toContain('não conectado')
+    expect(html.match(/Escrita pela IA/g)).toHaveLength(1)
   })
 
   it('opens only the first proposal and keeps one primary action', () => {

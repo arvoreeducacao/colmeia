@@ -1036,9 +1036,9 @@
   gap: 10px;
   margin-bottom: 20px;
   padding: 16px 18px;
-  border: 1px solid var(--ai-line);
+  border: 1px solid var(--line);
   border-radius: var(--r-card);
-  background: var(--ai-wash);
+  background: var(--card);
 }
 
 .cs-card-head {
@@ -1060,20 +1060,9 @@
 }
 
 .cs-sources {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 16px;
   margin: 0;
-  padding: 0;
-  list-style: none;
   font-size: 13px;
   color: var(--ink-2);
-}
-
-.cs-sources li {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
 }
 
 .cs-muted {
@@ -1088,7 +1077,7 @@
   align-items: flex-start;
   gap: 6px;
   padding-top: 10px;
-  border-top: 1px solid var(--ai-line);
+  border-top: 1px solid var(--line);
 }
 
 .cs-off-title {
@@ -1112,7 +1101,7 @@
   align-items: start;
   max-height: 960px;
   padding: 12px 0;
-  border-top: 1px solid var(--ai-line);
+  border-top: 1px solid var(--line);
 }
 
 .cs-group > .e-dot {
@@ -1255,7 +1244,7 @@
 
 .cs-message.is-ai {
   border-color: var(--ai-line);
-  background: var(--ai-wash-2);
+  background: var(--ai-wash);
 }
 
 .cs-message:focus-visible {

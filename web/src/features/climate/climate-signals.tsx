@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useResource } from '../../api/use-resource.js'
 import { formatCalendarDate, interpolate, plural } from '../../i18n/format.js'
-import { AiMark, AiTag } from '../../ui/ai.js'
+import { AiMark } from '../../ui/ai.js'
 import { useAutoGrow } from '../../ui/auto-grow.js'
 import { Button, ButtonLink } from '../../ui/button.js'
 import { HelpTip } from '../../ui/help-tip.js'
@@ -57,17 +57,21 @@ type Row = { group: GroupReading; phase: Phase; fresh: boolean }
 export const firstProposed = (rows: readonly Row[]) =>
   rows.find((row) => row.phase === 'shown' && row.group.status === 'proposed')?.group.id ?? null
 
-function Sources({ sources }: { sources: ClimateSignals['sources'] }) {
-  return (
-    <ul className="cs-sources" aria-label={t.sources.label}>
-      {sources.map((item) => (
-        <li key={item.source}>
-          <StatusDot status={item.connected ? 'ok' : 'idle'} />
-          {item.connected ? t.sources[item.source] : `${t.sources[item.source]}: ${t.sources.off}`}
-        </li>
-      ))}
-    </ul>
-  )
+export function sourcesLine(sources: ClimateSignals['sources']): string {
+  const names = sources.filter((item) => item.connected).map((item) => t.sources[item.source])
+  if (names.length === 0) return t.sources.none
+  const list = names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} e ${names.at(-1)}`
+  return interpolate(t.sources.based, { list: list ?? '' })
+}
+
+export function helpText(sources: ClimateSignals['sources']): string {
+  const missing = sources.filter((item) => !item.connected).map((item) => t.sources[item.source])
+  if (missing.length === 0) return t.help
+  const list = missing.length === 1 ? missing[0] : `${missing.slice(0, -1).join(', ')} e ${missing.at(-1)}`
+  const sentence = interpolate(missing.length === 1 ? t.sources.missingOne : t.sources.missing, {
+    list: list ?? '',
+  })
+  return `${t.help} ${sentence.charAt(0).toUpperCase()}${sentence.slice(1)}`
 }
 
 function Message({
@@ -297,11 +301,10 @@ export function SignalsView({ data }: { data: ClimateSignals }) {
         <h2 className="cs-title" id="cs-title">
           <AiMark />
           {t.title}
-          <HelpTip label={t.title} text={t.help} />
+          <HelpTip label={t.title} text={helpText(data.sources)} />
         </h2>
-        {data.reading ? <AiTag>{t.tag}</AiTag> : null}
       </header>
-      <Sources sources={data.sources} />
+      <p className="cs-sources">{sourcesLine(data.sources)}</p>
       {!data.enabled ? (
         <div className="cs-off">
           <p className="cs-off-title">{t.off.title}</p>

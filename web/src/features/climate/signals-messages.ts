@@ -1,7 +1,7 @@
 export const signalsMessages = {
   title: 'Leitura da semana por outros sinais',
   tag: 'Escrita pela IA',
-  help: 'Toda segunda, a IA junta a pesquisa, o check-in semanal, as conversas gravadas e o Slack numa leitura por time. Ela vê só médias e temas de grupos com 5 pessoas ou mais, sem nomes e sem citar ninguém. Times menores entram na empresa toda. Só o time de Gente vê esta leitura.',
+  help: 'Notas de 1 a 5. O check-in compara a média da última semana com a média das 3 semanas anteriores. A pesquisa compara a média do time nas perguntas de 1 a 5 com a da empresa toda. A leitura diz piora ou melhora quando a diferença passa de 0,5. Só entram times com 5 pessoas ou mais que responderam, sem nomes e sem citar ninguém. Só o time de Gente vê esta leitura.',
   loading: 'Carregando a leitura',
   failure: {
     title: 'Não conseguimos carregar a leitura por outros sinais.',
@@ -16,12 +16,14 @@ export const signalsMessages = {
   waiting: 'A primeira leitura sai na próxima segunda.',
   week: 'Semana de {date}',
   sources: {
-    label: 'Sinais',
-    survey: 'Pesquisa',
-    checkin: 'Check-in semanal',
-    aveia: 'Conversas gravadas',
+    survey: 'pesquisa',
+    checkin: 'check-in semanal',
+    aveia: 'conversas gravadas',
     slack: 'Slack',
-    off: 'não conectado',
+    based: 'Com base em: {list}',
+    none: 'Nenhum sinal conectado ainda.',
+    missing: '{list} entram quando forem conectados.',
+    missingOne: '{list} entra quando for conectado.',
   },
   company: 'Empresa toda',
   people: { zero: 'nenhuma pessoa', one: '1 pessoa', other: '{count} pessoas' },
