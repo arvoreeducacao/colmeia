@@ -51,6 +51,11 @@ export const listeningText = {
   nowRecipient: (url: string) =>
     `Você passou a receber os relatos do canal de escuta. Cada relato novo chega aqui como aviso, sem o conteúdo: <${url}|abrir na Colmeia>.`,
   noLongerRecipient: 'Você deixou de receber os relatos do canal de escuta.',
+  passkeyRegistered:
+    'Uma chave de acesso foi registrada na sua conta para ler o canal de escuta. Se não foi você, avise o time de Gente agora.',
+  passkeyRemoved: 'Uma chave de acesso foi removida da sua conta no canal de escuta.',
+  passkeyChanged: (name: string, registered: boolean) =>
+    `${name} ${registered ? 'registrou' : 'removeu'} uma chave de acesso para ler o canal de escuta.`,
   recipientChanged: (name: string, added: boolean) =>
     `${name} ${added ? 'passou a receber' : 'deixou de receber'} os relatos do canal de escuta.`,
 }

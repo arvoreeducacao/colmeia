@@ -20,6 +20,7 @@ One Node 22 process, TypeScript, [Hono](https://hono.dev) for HTTP, React with V
 | Reviews | `src/reviews` | Probation check-ins, performance review cycles and AI drafts the leader signs |
 | Pulse | `src/pulse` | Climate surveys by conversation and short pulses |
 | Listening | `src/listening` | The listening channel for reports |
+| Passkeys | `src/passkeys` | WebAuthn step-up for who receives the listening channel |
 | MCP | `src/mcp` | MCP server for company assistants |
 | Org | `src/org` | Org chart and office map read models |
 | Profile | `src/profile` | The person page and the leader view of a person |

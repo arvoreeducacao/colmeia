@@ -3,8 +3,9 @@ import type { Role, Viewer } from '../core/types.js'
 import type { Pool } from '../db/pool.js'
 
 export const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000
+export const PASSKEY_STEP_UP_TTL_MS = 15 * 60 * 1000
 
-const hashOf = (token: string) => createHash('sha256').update(token).digest('base64url')
+export const hashOf = (token: string) => createHash('sha256').update(token).digest('base64url')
 
 export class SessionStore {
   constructor(
@@ -37,6 +38,25 @@ export class SessionStore {
     const row = rows[0]
     if (!row) return undefined
     return { personId: row.person_id, roles: ['employee', ...(row.roles ?? [])] }
+  }
+
+  async markPasskeyVerified(token: string | undefined): Promise<boolean> {
+    if (!token) return false
+    const result = await this.pool.query(
+      'UPDATE sessions SET passkey_verified_at = $2 WHERE token_hash = $1 AND expires_at > $2',
+      [hashOf(token), new Date(this.now())],
+    )
+    return (result.rowCount ?? 0) > 0
+  }
+
+  async hasFreshPasskey(token: string | undefined): Promise<boolean> {
+    if (!token) return false
+    const { rows } = await this.pool.query<{ fresh: boolean }>(
+      `SELECT passkey_verified_at IS NOT NULL AND passkey_verified_at > $2 AS fresh
+       FROM sessions WHERE token_hash = $1 AND expires_at > $3`,
+      [hashOf(token), new Date(this.now() - PASSKEY_STEP_UP_TTL_MS), new Date(this.now())],
+    )
+    return rows[0]?.fresh === true
   }
 
   async viewerOf(personId: string): Promise<Viewer | undefined> {

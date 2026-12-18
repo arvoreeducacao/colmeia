@@ -2,7 +2,7 @@ import { Ear, LockKey, MagnifyingGlass } from '@phosphor-icons/react'
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router'
 import { ApiError } from '../../api/fetch-json.js'
-import { type Resource, useResource } from '../../api/use-resource.js'
+import type { Resource } from '../../api/use-resource.js'
 import { formatCalendarDate, plural } from '../../i18n/format.js'
 import { PageHeader } from '../../shell/page-header.js'
 import { EmptyState } from '../../ui/empty-state.js'
@@ -10,9 +10,12 @@ import { FilterTabs } from '../../ui/filter-tabs.js'
 import { HelpTip } from '../../ui/help-tip.js'
 import { ResourceView } from '../../ui/resource-view.js'
 import { StatusDot } from '../../ui/status-dot.js'
+import { useReloadable } from '../time/use-reloadable.js'
 import { loadReports, type ReportSummary } from './api.js'
 import { RecipientConduct } from './conduct-alerts.js'
 import { listeningMessages } from './messages.js'
+import { isPasskeyRequired } from './passkey-api.js'
+import { PasskeyPrompt } from './passkey-prompt.js'
 import {
   countByFilter,
   daysSince,
@@ -114,11 +117,18 @@ export function ReportsTable({
   )
 }
 
+const locked = (resource: Resource<unknown>) =>
+  resource.status === 'error' && isPasskeyRequired(resource.error)
+
 const forbidden = (resource: Resource<unknown>) =>
-  resource.status === 'error' && resource.error instanceof ApiError && resource.error.status === 403
+  resource.status === 'error' &&
+  resource.error instanceof ApiError &&
+  resource.error.status === 403 &&
+  !locked(resource)
 
 export function InboxPage() {
-  const resource = useResource(loadReports)
+  const { resource, reload } = useReloadable(() => loadReports)
+  const [conductLocked, setConductLocked] = useState(false)
   const [filter, setFilter] = useState<ListFilter>('open')
   const [query, setQuery] = useState('')
   const reports = resource.status === 'ready' ? resource.data : null
@@ -137,7 +147,7 @@ export function InboxPage() {
           )
         }
         actions={
-          forbidden(resource) ? undefined : (
+          forbidden(resource) || locked(resource) ? undefined : (
             <label className="ls-search">
               <MagnifyingGlass aria-hidden="true" />
               <span className="e-visually-hidden">{text.search}</span>
@@ -156,9 +166,19 @@ export function InboxPage() {
       <div className="e-body ls-body">
         {forbidden(resource) ? (
           <EmptyState icon={LockKey} title={text.forbidden.title} text={text.forbidden.text} />
+        ) : locked(resource) ? (
+          <PasskeyPrompt onDone={reload} />
         ) : (
           <>
-            <RecipientConduct />
+            {conductLocked ? (
+              <PasskeyPrompt
+                onDone={() => {
+                  setConductLocked(false)
+                  reload()
+                }}
+              />
+            ) : null}
+            <RecipientConduct onLocked={() => setConductLocked(true)} />
             <FilterTabs
               label={text.filter.label}
               tabs={[

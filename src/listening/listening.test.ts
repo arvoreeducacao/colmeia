@@ -83,17 +83,19 @@ describe.skipIf(!testDatabaseUrl)('the listening channel', () => {
   let anonymous = { protocol: '', key: '' }
   let reportId = ''
 
-  const call = async (as: string, method: string, path: string, body?: unknown) => {
+  const request = async (as: string, method: string, path: string, body: unknown, passkey: boolean) => {
+    const { token } = await sessions.create(as)
+    if (passkey) await sessions.markPasskeyVerified(token)
     const response = await app.request(path, {
       method,
-      headers: {
-        cookie: `colmeia_session=${(await sessions.create(as)).token}`,
-        'content-type': 'application/json',
-      },
+      headers: { cookie: `colmeia_session=${token}`, 'content-type': 'application/json' },
       body: body === undefined ? undefined : JSON.stringify(body),
     })
     return { status: response.status, body: await response.json() }
   }
+
+  const call = (as: string, method: string, path: string, body?: unknown) =>
+    request(as, method, path, body, true)
 
   const form = async (path: string, fields: [string, string][]) => {
     const response = await app.request(path, {

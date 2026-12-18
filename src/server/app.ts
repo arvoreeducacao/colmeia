@@ -23,6 +23,7 @@ import type { ListeningModule } from '../listening/index.js'
 import { createMcpRoutes, type OAuthStore } from '../mcp/index.js'
 import type { OffboardingModule } from '../offboarding/index.js'
 import type { OrgModule } from '../org/module.js'
+import { type PasskeysModule, requireFreshPasskey } from '../passkeys/index.js'
 import type { PeopleImportRoutes } from '../people-import/routes.js'
 import type { PoliciesModule } from '../policies/index.js'
 import { createProfileApi } from '../profile/api.js'
@@ -62,6 +63,7 @@ export type AppDeps = {
   development?: DevelopmentModule
   pulse?: PulseModule
   listening?: ListeningModule
+  passkeys?: PasskeysModule
   insights?: InsightsModule
   policies?: PoliciesModule
   launches?: LaunchesModule
@@ -90,6 +92,7 @@ function apiRoutes({
   development,
   pulse,
   listening,
+  passkeys,
   insights,
   policies,
   launches,
@@ -98,6 +101,14 @@ function apiRoutes({
 }: AppDeps): Hono<AuthEnv> {
   const api = new Hono<AuthEnv>()
   api.use('*', requireViewer(sessions))
+  const freshPasskey = requireFreshPasskey(sessions)
+  for (const path of [
+    '/listening/reports',
+    '/listening/reports/*',
+    '/conversations/alerts',
+    '/conversations/alerts/*',
+  ])
+    api.use(path, freshPasskey)
   api.get('/me', async (c) => {
     const viewer = c.get('viewer')
     const [person, journey, reports] = await Promise.all([
@@ -125,6 +136,7 @@ function apiRoutes({
   if (development) api.route('/development', development.routes)
   if (pulse) api.route('/pulse', pulse.routes)
   if (listening) api.route('/listening', listening.routes)
+  if (passkeys) api.route('/passkeys', passkeys.routes)
   if (insights) api.route('/insights', insights.routes)
   if (policies) api.route('/policies', policies.routes)
   if (launches) api.route('/launches', launches.routes)

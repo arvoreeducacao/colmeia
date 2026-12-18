@@ -8,18 +8,29 @@ import { type ConductAlert, loadConductAlerts, markConductSeen } from '../leader
 import { clock } from '../leadership/view.js'
 import { useReloadable } from '../time/use-reloadable.js'
 import { listeningMessages } from './messages.js'
+import { isPasskeyRequired } from './passkey-api.js'
 
 const c = listeningMessages.conduct
 
-function ConductItem({ alert, onSeen }: { alert: ConductAlert; onSeen: () => void }) {
-  const [state, setState] = useState<'idle' | 'busy' | 'failed'>('idle')
+function ConductItem({
+  alert,
+  onSeen,
+  onLocked,
+}: {
+  alert: ConductAlert
+  onSeen: () => void
+  onLocked?: () => void
+}) {
+  const [state, setState] = useState<'idle' | 'busy' | 'failed' | 'locked'>('idle')
   const seen = async () => {
     setState('busy')
     try {
       await markConductSeen(alert.id)
       onSeen()
-    } catch {
-      setState('failed')
+    } catch (error) {
+      const needsPasskey = isPasskeyRequired(error)
+      setState(needsPasskey ? 'locked' : 'failed')
+      if (needsPasskey) onLocked?.()
     }
   }
   return (
@@ -35,9 +46,9 @@ function ConductItem({ alert, onSeen }: { alert: ConductAlert; onSeen: () => voi
           <AiMark />
           {c.marked}
         </AiTag>
-        {state === 'failed' ? (
+        {state === 'failed' || state === 'locked' ? (
           <span className="ls-conduct-problem" role="alert">
-            {c.failed}
+            {c[state]}
           </span>
         ) : null}
       </div>
@@ -58,7 +69,15 @@ function ConductItem({ alert, onSeen }: { alert: ConductAlert; onSeen: () => voi
   )
 }
 
-export function ConductAlerts({ alerts, onSeen }: { alerts: readonly ConductAlert[]; onSeen: () => void }) {
+export function ConductAlerts({
+  alerts,
+  onSeen,
+  onLocked,
+}: {
+  alerts: readonly ConductAlert[]
+  onSeen: () => void
+  onLocked?: () => void
+}) {
   const open = alerts.filter((alert) => alert.seenAt === null)
   if (open.length === 0) return null
   return (
@@ -69,15 +88,15 @@ export function ConductAlerts({ alerts, onSeen }: { alerts: readonly ConductAler
       </h2>
       <ul>
         {open.map((alert) => (
-          <ConductItem key={alert.id} alert={alert} onSeen={onSeen} />
+          <ConductItem key={alert.id} alert={alert} onSeen={onSeen} onLocked={onLocked} />
         ))}
       </ul>
     </section>
   )
 }
 
-export function RecipientConduct() {
+export function RecipientConduct({ onLocked }: { onLocked?: () => void }) {
   const { resource, reload } = useReloadable(() => loadConductAlerts)
   if (resource.status !== 'ready') return null
-  return <ConductAlerts alerts={resource.data} onSeen={reload} />
+  return <ConductAlerts alerts={resource.data} onSeen={reload} onLocked={onLocked} />
 }

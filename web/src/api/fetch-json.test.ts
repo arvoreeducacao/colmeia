@@ -23,6 +23,17 @@ describe('fetchJson', () => {
     expect((error as ApiError).status).toBe(403)
   })
 
+  it('keeps the error code the server sent, and none when the body has no code', async () => {
+    const coded = await fetchJson('/api/x', schema, {}, fakeFetch(403, { error: 'passkey_required' })).catch(
+      (caught: unknown) => caught,
+    )
+    expect((coded as ApiError).code).toBe('passkey_required')
+    const bare = await fetchJson('/api/x', schema, {}, fakeFetch(500, 'oops')).catch(
+      (caught: unknown) => caught,
+    )
+    expect((bare as ApiError).code).toBeNull()
+  })
+
   it('rejects a body that does not match the schema', async () => {
     await expect(fetchJson('/api/x', schema, {}, fakeFetch(200, { name: 3 }))).rejects.toThrow()
   })

@@ -4,7 +4,7 @@ import { ReadAudit } from '../security/audit.js'
 import type { FieldVault } from '../security/vault.js'
 import { createListeningApi } from './api.js'
 import { createListeningPage } from './page.js'
-import { ListeningService, type ListeningSlack, type RecipientRoles } from './service.js'
+import { type ListeningDeps, ListeningService, type ListeningSlack, type RecipientRoles } from './service.js'
 import { createListeningSlackHandler } from './slack.js'
 import { ListeningStore } from './store.js'
 
@@ -13,6 +13,7 @@ export type ListeningModuleDeps = {
   core: CoreStore
   vault: FieldVault
   roles: RecipientRoles
+  passkeys?: ListeningDeps['passkeys']
   slack?: ListeningSlack | null
   baseUrl: string
   now?: () => Date
@@ -26,6 +27,7 @@ export function createListeningModule(deps: ListeningModuleDeps) {
     vault: deps.vault,
     audit: new ReadAudit(deps.pool),
     roles: deps.roles,
+    passkeys: deps.passkeys,
     slack: deps.slack,
     baseUrl: deps.baseUrl,
     now: deps.now,

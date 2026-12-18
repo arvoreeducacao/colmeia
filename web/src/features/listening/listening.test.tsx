@@ -1,6 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { MemoryRouter } from 'react-router'
 import { describe, expect, it } from 'vitest'
+import { ApiError } from '../../api/fetch-json.js'
 import { renderSignedIn } from '../../app/test-render.js'
 import { fixtureSession } from '../../session/fixture-session.js'
 import type { Session } from '../../session/session.js'
@@ -21,6 +22,8 @@ import { ConductAlerts } from './conduct-alerts.js'
 import { exampleRecipientList, exampleReport, exampleReportRows, exampleReports } from './example-data.js'
 import { feature } from './feature.js'
 import { ReportsTable } from './inbox-page.js'
+import { isPasskeyRequired, type PasskeyMode, passkeyModeOf } from './passkey-api.js'
+import { PasskeyPromptView, type PromptState } from './passkey-prompt.js'
 import { type Candidate, candidatesFor, RecipientsBody, recipientSince } from './recipients-page.js'
 import { detailSituation, groupOpenings, ReportBody } from './report-page.js'
 import { countByFilter, daysSince, filterReports, needsAnswer, situationOf, sortReports } from './view.js'
@@ -296,5 +299,50 @@ describe('listening recipients', () => {
     await expect(addRecipient('gone', answer(404, { error: 'not_found' }))).rejects.toMatchObject({
       status: 404,
     })
+  })
+})
+
+describe('listening passkey prompt', () => {
+  const prompt = (mode: PasskeyMode, state: PromptState = 'idle') =>
+    renderToStaticMarkup(<PasskeyPromptView mode={mode} state={state} onStart={() => {}} />)
+
+  it('asks to create the first passkey, with one primary button', () => {
+    const html = prompt('create')
+    expect(html).toContain('Crie a chave de acesso deste aparelho')
+    expect(html).toContain('Criar a chave de acesso')
+    expect(html.match(/<button/g)).toHaveLength(1)
+    expect(html).toContain('e-btn-primary')
+  })
+
+  it('asks to confirm with the passkey when the person already has one', () => {
+    const html = prompt('confirm')
+    expect(html).toContain('Confirmar com a chave de acesso')
+    expect(html.match(/<button/g)).toHaveLength(1)
+  })
+
+  it('says the window closed and offers no button', () => {
+    const html = prompt('closed')
+    expect(html).toContain('O prazo para criar a chave de acesso acabou')
+    expect(html).not.toContain('<button')
+  })
+
+  it('disables the button while the device answers and explains a cancel or a failure', () => {
+    expect(prompt('confirm', 'busy')).toContain('disabled')
+    expect(prompt('confirm', 'cancelled')).toContain('Você cancelou')
+    expect(prompt('confirm', 'failed')).toContain('Não conseguimos confirmar')
+  })
+
+  it('picks the mode from the status the API gives', () => {
+    const base = { fresh: false, passkeys: [] }
+    expect(passkeyModeOf({ ...base, registered: true, canRegister: false })).toBe('confirm')
+    expect(passkeyModeOf({ ...base, registered: false, canRegister: true })).toBe('create')
+    expect(passkeyModeOf({ ...base, registered: false, canRegister: false })).toBe('closed')
+  })
+
+  it('tells the passkey requirement apart from any other refusal', () => {
+    expect(isPasskeyRequired(new ApiError(403, '/api/listening/reports', 'passkey_required'))).toBe(true)
+    expect(isPasskeyRequired(new ApiError(403, '/api/listening/reports', 'forbidden'))).toBe(false)
+    expect(isPasskeyRequired(new ListeningRequestError(403, 'passkey_required'))).toBe(true)
+    expect(isPasskeyRequired(new Error('boom'))).toBe(false)
   })
 })

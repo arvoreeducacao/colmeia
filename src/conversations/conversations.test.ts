@@ -475,6 +475,14 @@ describe.skipIf(!testDatabaseUrl)('conversation signals', () => {
   it('raises a conduct alert only to who receives the listening channel, with a pointer and no text', async () => {
     expect((await call(people.manager, 'GET', '/api/conversations/alerts')).status).toBe(403)
     expect((await call(people.peopleTeam, 'GET', '/api/conversations/alerts')).status).toBe(403)
+    expect(await call(people.admin, 'GET', '/api/conversations/alerts')).toEqual({
+      status: 403,
+      body: { error: 'passkey_required' },
+    })
+    expect(
+      await call(people.admin, 'POST', '/api/conversations/alerts/00000000-0000-4000-8000-000000000001/seen'),
+    ).toEqual({ status: 403, body: { error: 'passkey_required' } })
+    await sessions.markPasskeyVerified(cookies.get(people.admin)?.split('=')[1])
     const alerts = await call(people.admin, 'GET', '/api/conversations/alerts')
     expect(alerts.body.alerts).toHaveLength(1)
     expect(alerts.body.alerts[0]).toMatchObject({

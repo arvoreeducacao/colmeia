@@ -9,6 +9,28 @@ export const listeningMessages = {
     saving: 'Salvando',
     failed: 'Não deu para marcar. Tente de novo.',
     heldAt: 'conversa de {date}',
+    locked: 'Confirme com a chave de acesso e tente de novo.',
+  },
+  passkey: {
+    confirm: {
+      title: 'Confirme que é você',
+      text: 'Para ler o canal de escuta, confirme com a chave de acesso deste aparelho.',
+      action: 'Confirmar com a chave de acesso',
+    },
+    create: {
+      title: 'Crie a chave de acesso deste aparelho',
+      text: 'O canal de escuta só abre com uma chave de acesso que fica no seu aparelho. Você cria uma vez.',
+      action: 'Criar a chave de acesso',
+    },
+    closed: {
+      title: 'O prazo para criar a chave de acesso acabou',
+      text: 'O time de Gente precisa tirar você da lista de quem recebe os relatos e colocar de novo.',
+    },
+    busy: 'Aguardando o aparelho',
+    cancelled: 'Você cancelou. Tente de novo quando quiser.',
+    failed: 'Não conseguimos confirmar. Tente de novo.',
+    loading: 'Verificando a chave de acesso',
+    statusFailed: 'Não conseguimos verificar a chave de acesso. Tente de novo.',
   },
   inbox: {
     title: 'Canal de escuta',
@@ -127,6 +149,7 @@ export const listeningMessages = {
       reopen: 'Reabrir relato',
       busy: 'Salvando',
       failed: 'Não conseguimos mudar a situação. Tente de novo.',
+      locked: 'Confirme com a chave de acesso e tente de novo.',
     },
     detailsTitle: 'Detalhes',
     details: {

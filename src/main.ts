@@ -39,6 +39,7 @@ import { createPostgresOAuthStore } from './mcp/index.js'
 import { createOffboardingModule } from './offboarding/index.js'
 import { offboardingSlack } from './offboarding/slack.js'
 import { createOrgModule } from './org/module.js'
+import { createPasskeysModule, PasskeyStore } from './passkeys/index.js'
 import { createPeopleImportRoutes, localDay } from './people-import/routes.js'
 import { createPoliciesModule } from './policies/index.js'
 import { createPromotionModule } from './promotion/index.js'
@@ -433,11 +434,13 @@ backgroundLoops.push(
   () => insights.start(),
 )
 access.listen(core.events)
+const passkeyStore = new PasskeyStore(pool)
 const listening = createListeningModule({
   pool,
   core,
   vault,
   roles: sessions,
+  passkeys: passkeyStore,
   slack: slackConfig
     ? { direct: createSlackDirect(slackConfig.botToken), threads: new SlackThreads(pool) }
     : null,
@@ -445,6 +448,13 @@ const listening = createListeningModule({
   timeZone: process.env.TIME_ZONE || undefined,
 })
 backgroundLoops.push(() => listening.start())
+const passkeys = createPasskeysModule({
+  store: passkeyStore,
+  sessions,
+  people: core,
+  notify: (personId, change) => listening.service.passkeyChanged(personId, change),
+  baseUrl: config.baseUrl,
+})
 if (slackConfig) {
   const gateway = gatewayConfig ? createModelGateway(gatewayConfig) : createUnconfiguredGateway()
   const offboardingDoor = offboardingSlack({
@@ -525,6 +535,7 @@ const app = createApp({
   development,
   pulse,
   listening,
+  passkeys,
   insights,
   policies,
   launches,

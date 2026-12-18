@@ -56,6 +56,7 @@ export type ListeningDeps = {
   vault: FieldVault
   audit: ReadAudit
   roles: RecipientRoles
+  passkeys?: { removeAll(personId: string): Promise<number> }
   slack?: ListeningSlack | null
   baseUrl: string
   now?: () => Date
@@ -403,12 +404,24 @@ export class ListeningService {
         person,
         added ? listeningText.nowRecipient(`${this.base()}/listening`) : listeningText.noLongerRecipient,
       )
-      for (const other of await this.recipientPeople()) {
-        if (other.id !== personId)
-          await this.direct(other, listeningText.recipientChanged(displayName(person), added))
-      }
+      await this.tellOtherRecipients(person, listeningText.recipientChanged(displayName(person), added))
+      if (!added) await this.deps.passkeys?.removeAll(personId)
     }
     return this.recipients(viewer)
+  }
+
+  private async tellOtherRecipients(person: Person, text: string): Promise<void> {
+    for (const other of await this.recipientPeople()) {
+      if (other.id !== person.id) await this.direct(other, text)
+    }
+  }
+
+  async passkeyChanged(personId: string, change: 'registered' | 'removed'): Promise<void> {
+    const person = await this.deps.core.getPerson(personId)
+    if (!person) return
+    const registered = change === 'registered'
+    await this.direct(person, registered ? listeningText.passkeyRegistered : listeningText.passkeyRemoved)
+    await this.tellOtherRecipients(person, listeningText.passkeyChanged(displayName(person), registered))
   }
 
   addRecipient(viewer: Viewer, personId: string) {

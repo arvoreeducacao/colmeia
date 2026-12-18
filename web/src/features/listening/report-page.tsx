@@ -1,8 +1,7 @@
 import { CaretRight, LockKey, MagnifyingGlass, ShieldWarning, WarningCircle } from '@phosphor-icons/react'
-import { type FormEvent, useCallback, useEffect, useId, useState } from 'react'
+import { type FormEvent, useEffect, useId, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { ApiError } from '../../api/fetch-json.js'
-import { useResource } from '../../api/use-resource.js'
 import { formatCalendarDate, interpolate, plural } from '../../i18n/format.js'
 import { pageTitle } from '../../shell/page-header.js'
 import { Button, ButtonLink } from '../../ui/button.js'
@@ -10,6 +9,7 @@ import { EmptyState } from '../../ui/empty-state.js'
 import { HelpTip } from '../../ui/help-tip.js'
 import { ResourceView } from '../../ui/resource-view.js'
 import { StatusDot } from '../../ui/status-dot.js'
+import { useReloadable } from '../time/use-reloadable.js'
 import {
   ListeningRequestError,
   loadReport,
@@ -20,6 +20,8 @@ import {
   setReportStatus,
 } from './api.js'
 import { listeningMessages } from './messages.js'
+import { isPasskeyRequired } from './passkey-api.js'
+import { PasskeyPrompt } from './passkey-prompt.js'
 import { relativeDay, situationDot, situationOf, timeZone } from './view.js'
 
 const text = listeningMessages.report
@@ -104,9 +106,17 @@ function Conversation({ report }: { report: ReportDetail }) {
   )
 }
 
-type ReplyState = 'idle' | 'busy' | 'empty' | 'failed' | 'forbidden'
+type ReplyState = 'idle' | 'busy' | 'empty' | 'failed' | 'forbidden' | 'locked'
 
-function ReplyForm({ report, onSaved }: { report: ReportDetail; onSaved: (report: ReportDetail) => void }) {
+function ReplyForm({
+  report,
+  onSaved,
+  onLocked,
+}: {
+  report: ReportDetail
+  onSaved: (report: ReportDetail) => void
+  onLocked?: () => void
+}) {
   const id = useId()
   const [reply, setReply] = useState('')
   const [state, setState] = useState<ReplyState>('idle')
@@ -122,12 +132,18 @@ function ReplyForm({ report, onSaved }: { report: ReportDetail; onSaved: (report
       setReply('')
       setState('idle')
     } catch (error) {
-      setState(error instanceof ListeningRequestError && error.status === 403 ? 'forbidden' : 'failed')
+      if (isPasskeyRequired(error)) {
+        setState('locked')
+        onLocked?.()
+      } else setState(error instanceof ListeningRequestError && error.status === 403 ? 'forbidden' : 'failed')
     }
   }
   const hint = [report.identified ? text.reply.identified : text.reply.anonymous]
   if (report.status === 'closed') hint.push(text.reply.closed)
-  const problem = state === 'empty' || state === 'failed' || state === 'forbidden' ? text.reply[state] : null
+  const problem =
+    state === 'empty' || state === 'failed' || state === 'forbidden' || state === 'locked'
+      ? text.reply[state]
+      : null
   return (
     <form className="e-card ls-card ls-reply" onSubmit={(event) => void submit(event)} noValidate>
       <label className="ls-reply-label" htmlFor={`${id}-text`}>
@@ -173,19 +189,23 @@ function ReplyForm({ report, onSaved }: { report: ReportDetail; onSaved: (report
 function SituationBox({
   report,
   onSaved,
+  onLocked,
 }: {
   report: ReportDetail
   onSaved: (report: ReportDetail) => void
+  onLocked?: () => void
 }) {
-  const [state, setState] = useState<'idle' | 'busy' | 'failed'>('idle')
+  const [state, setState] = useState<'idle' | 'busy' | 'failed' | 'locked'>('idle')
   const situation = detailSituation(report)
   const change = async (status: 'in_review' | 'closed') => {
     setState('busy')
     try {
       onSaved(await setReportStatus(report.id, status))
       setState('idle')
-    } catch {
-      setState('failed')
+    } catch (error) {
+      const needsPasskey = isPasskeyRequired(error)
+      setState(needsPasskey ? 'locked' : 'failed')
+      if (needsPasskey) onLocked?.()
     }
   }
   const hint =
@@ -218,10 +238,10 @@ function SituationBox({
           </Button>
         )}
       </div>
-      {state === 'failed' ? (
+      {state === 'failed' || state === 'locked' ? (
         <p className="ls-problem" role="alert">
           <WarningCircle aria-hidden="true" />
-          {text.actions.failed}
+          {text.actions[state]}
         </p>
       ) : null}
     </section>
@@ -310,19 +330,21 @@ function Openings({ report }: { report: ReportDetail }) {
 export function ReportBody({
   report,
   onSaved,
+  onLocked,
 }: {
   report: ReportDetail
   onSaved: (report: ReportDetail) => void
+  onLocked?: () => void
 }) {
   return (
     <div className="ls-report-layout">
       <div className="ls-main">
         <ReportCard report={report} />
         <Conversation report={report} />
-        <ReplyForm report={report} onSaved={onSaved} />
+        <ReplyForm report={report} onSaved={onSaved} onLocked={onLocked} />
       </div>
       <aside className="ls-side" aria-label={text.detailsTitle}>
-        <SituationBox report={report} onSaved={onSaved} />
+        <SituationBox report={report} onSaved={onSaved} onLocked={onLocked} />
         <Details report={report} />
         <Openings report={report} />
       </aside>
@@ -334,16 +356,27 @@ const errorStatus = (error: unknown) => (error instanceof ApiError ? error.statu
 
 export function ReportPage() {
   const { reportId = '' } = useParams()
-  const load = useCallback((signal: AbortSignal) => loadReport(reportId)(signal), [reportId])
-  const resource = useResource(load)
+  return <ReportView key={reportId} reportId={reportId} />
+}
+
+function ReportView({ reportId }: { reportId: string }) {
+  const { resource, reload } = useReloadable(() => loadReport(reportId))
   const [saved, setSaved] = useState<ReportDetail | null>(null)
+  const [actionLocked, setActionLocked] = useState(false)
   const report = saved?.id === reportId ? saved : resource.status === 'ready' ? resource.data : null
-  const status = resource.status === 'error' ? errorStatus(resource.error) : null
+  const loadLocked = resource.status === 'error' && isPasskeyRequired(resource.error)
+  const locked = loadLocked || actionLocked
+  const status = resource.status === 'error' && !loadLocked ? errorStatus(resource.error) : null
   const title = report ? interpolate(text.title, { protocol: report.protocol }) : text.untitled
+  const unlock = () => {
+    setActionLocked(false)
+    reload()
+  }
   return (
     <>
       <TopBar title={title} />
       <div className="e-body ls-body">
+        {locked ? <PasskeyPrompt onDone={unlock} /> : null}
         {status === 403 ? (
           <EmptyState icon={LockKey} title={text.forbidden.title} text={text.forbidden.text} />
         ) : status === 404 ? (
@@ -353,11 +386,11 @@ export function ReportPage() {
             text={text.notFound.text}
             action={<ButtonLink to="/listening">{text.back}</ButtonLink>}
           />
-        ) : report ? (
-          <ReportBody report={report} onSaved={setSaved} />
+        ) : loadLocked ? null : report ? (
+          <ReportBody report={report} onSaved={setSaved} onLocked={() => setActionLocked(true)} />
         ) : (
           <ResourceView resource={resource} loading={text.loading} shape="thread" error={text.failure}>
-            {(data) => <ReportBody report={data} onSaved={setSaved} />}
+            {(data) => <ReportBody report={data} onSaved={setSaved} onLocked={() => setActionLocked(true)} />}
           </ResourceView>
         )}
       </div>

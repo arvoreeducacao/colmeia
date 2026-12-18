@@ -7,7 +7,7 @@ Every setting comes from an environment variable. Secrets never go in the reposi
 | `PORT` | no | `3000` | HTTP port |
 | `DATABASE_URL` | yes | none | PostgreSQL connection string; migrations run at start |
 | `TEST_DATABASE_URL` | no | none | PostgreSQL for tests; each test file creates and drops its own schema |
-| `BASE_URL` | yes in production | `http://localhost:3000` | Public address; the Google callback is built from it |
+| `BASE_URL` | yes in production | `http://localhost:3000` | Public address; the Google callback is built from it, and the passkey relying party id (its host name) and expected origin come from it, so changing the host invalidates registered passkeys |
 | `SESSION_SECRET` | yes for sign-in | none | At least 32 characters; signs the sign-in state |
 | `GOOGLE_CLIENT_ID` | yes for sign-in | none | OAuth client of the company Google workspace |
 | `GOOGLE_CLIENT_SECRET` | yes for sign-in | none | Secret of that client |

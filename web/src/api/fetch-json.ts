@@ -5,8 +5,19 @@ export class ApiError extends Error {
   constructor(
     readonly status: number,
     readonly path: string,
+    readonly code: string | null = null,
   ) {
     super(`request to ${path} failed with ${status}`)
+  }
+}
+
+async function errorCodeOf(response: Response): Promise<string | null> {
+  try {
+    const body: unknown = await response.json()
+    const code = typeof body === 'object' && body !== null && 'error' in body ? body.error : null
+    return typeof code === 'string' ? code : null
+  } catch {
+    return null
   }
 }
 
@@ -22,7 +33,7 @@ export async function fetchJson<Schema extends z.ZodType>(
     headers: { accept: 'application/json', ...init.headers },
   })
   noteServerBuild(response.headers?.get?.(BUILD_HEADER) ?? null)
-  if (!response.ok) throw new ApiError(response.status, path)
+  if (!response.ok) throw new ApiError(response.status, path, await errorCodeOf(response))
   return schema.parse(await response.json())
 }
 
