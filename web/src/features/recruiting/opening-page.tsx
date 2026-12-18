@@ -2,6 +2,7 @@ import {
   ArrowSquareOut,
   CaretRight,
   Check,
+  CheckCircle,
   MagnifyingGlass,
   ProhibitInset,
   SlidersHorizontal,
@@ -809,6 +810,63 @@ export function OpeningView({
   ].filter(Boolean)
   const emptySlots = Math.max(0, goal.target - goal.candidates.length)
 
+  const nothingWaiting = decisions.length === 0 && !sending && sent === 0
+  const withYou = (
+    <section
+      className={nothingWaiting ? 'rc-with-you is-empty' : 'rc-with-you'}
+      aria-labelledby="rc-with-you"
+    >
+      <h2 id="rc-with-you" className="rc-h">
+        {text.withYou}
+        {nothingWaiting ? null : ' '}
+        {nothingWaiting ? null : (
+          <span className="rc-h-count e-muted e-num">
+            <RollNumber value={decisions.length}>{String(decisions.length)}</RollNumber>
+          </span>
+        )}
+      </h2>
+      {sending ? (
+        <p className="rc-outcome rc-sent" role="status">
+          {plural(
+            sending.count,
+            sending.kind === 'outreach' ? text.preview.outreachSending : text.preview.sending,
+          )}
+          <button type="button" className="rc-undo" onClick={onCancelSend}>
+            {text.undo}
+          </button>
+        </p>
+      ) : null}
+      {sent > 0 ? (
+        <p className="rc-outcome rc-sent" role="status">
+          <Check aria-hidden="true" />
+          {plural(sent, sentKind === 'outreach' ? text.preview.outreachSent : text.preview.sent)}
+        </p>
+      ) : null}
+      {decisions.length === 0 ? (
+        <div className="rc-with-you-empty">
+          <CheckCircle aria-hidden="true" />
+          <p>
+            <b>{text.withYouEmpty}</b>
+            <span className="e-muted">{text.withYouEmptyText}</span>
+          </p>
+        </div>
+      ) : (
+        decisions.map((decision, index) => (
+          <DecisionCard
+            key={decision.id}
+            decision={decision}
+            busy={busy}
+            lead={index === 0}
+            fresh={fresh.includes(decision.id)}
+            outreach={outreach}
+            leader={leader}
+            onDecide={onDecide}
+          />
+        ))
+      )}
+    </section>
+  )
+
   return (
     <>
       <header className="e-top">
@@ -893,48 +951,7 @@ export function OpeningView({
             </p>
           </div>
           <div className="e-body rc-opening">
-            <section className="rc-with-you" aria-labelledby="rc-with-you">
-              <h2 id="rc-with-you" className="rc-h">
-                {text.withYou}{' '}
-                <span className="rc-h-count e-muted e-num">
-                  <RollNumber value={decisions.length}>{String(decisions.length)}</RollNumber>
-                </span>
-              </h2>
-              {sending ? (
-                <p className="rc-outcome rc-sent" role="status">
-                  {plural(
-                    sending.count,
-                    sending.kind === 'outreach' ? text.preview.outreachSending : text.preview.sending,
-                  )}
-                  <button type="button" className="rc-undo" onClick={onCancelSend}>
-                    {text.undo}
-                  </button>
-                </p>
-              ) : null}
-              {sent > 0 ? (
-                <p className="rc-outcome rc-sent" role="status">
-                  <Check aria-hidden="true" />
-                  {plural(sent, sentKind === 'outreach' ? text.preview.outreachSent : text.preview.sent)}
-                </p>
-              ) : null}
-              {decisions.length === 0 ? (
-                <p className="e-muted">{text.withYouEmpty}</p>
-              ) : (
-                decisions.map((decision, index) => (
-                  <DecisionCard
-                    key={decision.id}
-                    decision={decision}
-                    busy={busy}
-                    lead={index === 0}
-                    fresh={fresh.includes(decision.id)}
-                    outreach={outreach}
-                    leader={leader}
-                    onDecide={onDecide}
-                  />
-                ))
-              )}
-            </section>
-            {internal}
+            {nothingWaiting ? null : withYou}
             {notice}
             <ol
               className="rc-stages"
@@ -953,6 +970,8 @@ export function OpeningView({
                 </span>
               ))}
             </p>
+            {internal}
+            {nothingWaiting ? withYou : null}
             {failed ? (
               <p className="rc-error" role="alert">
                 {messages.actionFailed}

@@ -141,7 +141,7 @@ export function AgentsBody({
 }) {
   const order: LaunchKey[] = ['one_on_one_nudges', 'peer_feedback', 'weekly_checkin', 'climate_signals']
   return (
-    <section className="e-card sg-agents" aria-labelledby="sg-agents-title">
+    <section className="sg-agents" aria-labelledby="sg-agents-title">
       <header>
         <h2 id="sg-agents-title" className="sg-agents-heading">
           {t.heading}
@@ -176,7 +176,7 @@ export function AgentsPage() {
       <PageHeader title={messages.title} />
       <SettingsTabs />
       <div className="e-body sg-agents-body">
-        <ResourceView resource={resource} loading={t.loading} shape="form" rows={3} error={t.failure}>
+        <ResourceView resource={resource} loading={t.loading} shape="switches" rows={4} error={t.failure}>
           {(launches) => <AgentsBody launches={saved ?? launches} onSaved={setSaved} />}
         </ResourceView>
         <EvidenceSources scope="company" />

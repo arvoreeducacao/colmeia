@@ -1,4 +1,4 @@
-import { Check, LockSimple, WarningCircle, X } from '@phosphor-icons/react'
+import { CalendarBlank, Check, LockSimple, Ruler, WarningCircle, X } from '@phosphor-icons/react'
 import { useCallback, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { ApiError } from '../../api/fetch-json.js'
@@ -411,13 +411,19 @@ export function Quality({
         <HelpTip label={q.title} text={t.criteriaHelp} />
       </h2>
       {view.rubric === null ? (
-        <div className="e-card ld-quality-empty">
-          <p>{self ? q.noRubricSelf : q.noRubric}</p>
-          {publish ? (
-            <ButtonLink variant="primary" size="sm" to="/leadership/rubric">
-              {q.publish}
-            </ButtonLink>
-          ) : null}
+        <div className="ld-empty">
+          <Ruler aria-hidden="true" />
+          <div className="ld-empty-text">
+            <p>
+              <b>{q.noRubricTitle}</b>
+              <span className="e-muted">{self ? q.noRubricSelf : q.noRubric}</span>
+            </p>
+            {publish ? (
+              <ButtonLink variant="primary" size="sm" to="/leadership/rubric">
+                {q.publish}
+              </ButtonLink>
+            ) : null}
+          </div>
         </div>
       ) : feedback.length === 0 && oneOnOne.length === 0 && results.length === 0 ? (
         <p className="e-muted">{t.noCriteria}</p>
@@ -506,10 +512,22 @@ export function OneOnOneCalendar({
         </h2>
         <p className="e-muted">{c.source}</p>
       </div>
-      <div className="ld-calendar">
-        <CalendarColumn title={c.next} empty={c.noNext} items={next} ahead />
-        <CalendarColumn title={c.history} empty={c.noHistory} items={past} />
-      </div>
+      {items.length === 0 ? (
+        <div className="ld-empty">
+          <CalendarBlank aria-hidden="true" />
+          <div className="ld-empty-text">
+            <p>
+              <b>{c.emptyTitle}</b>
+              <span className="e-muted">{c.emptyText}</span>
+            </p>
+          </div>
+        </div>
+      ) : (
+        <div className="ld-calendar">
+          <CalendarColumn title={c.next} empty={c.noNext} items={next} ahead />
+          <CalendarColumn title={c.history} empty={c.noHistory} items={past} />
+        </div>
+      )}
     </section>
   )
 }
@@ -532,7 +550,7 @@ function CalendarColumn({
     <div className="ld-calendar-col">
       <h3 className="ld-calendar-head">
         {title}
-        <span className="e-muted">{plural(items.length, c.count)}</span>
+        {items.length > 0 ? <span className="e-muted">{plural(items.length, c.count)}</span> : null}
       </h3>
       {items.length === 0 ? <p className="e-muted">{empty}</p> : <CalendarRows items={shown} ahead={ahead} />}
       {items.length > CALENDAR_ROWS ? (

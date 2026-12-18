@@ -15,6 +15,8 @@ export const skeletonShapes = [
   'thread',
   'panels',
   'split',
+  'groups',
+  'switches',
 ] as const
 
 export type SkeletonShape = (typeof skeletonShapes)[number]
@@ -158,6 +160,47 @@ function SplitBones({ rows }: { rows: number }) {
         <Lines count={4} />
         <Lines count={3} start={3} />
       </span>
+    </span>
+  )
+}
+
+function GroupsBones({ count }: { count: number }) {
+  return (
+    <span className="sk-groups">
+      {slots(count, 'group').map((groupKey, index) => (
+        <span key={groupKey} className="sk-group">
+          <Bone width="180px" height={14} />
+          <Bone width={lineWidths[(index + 1) % lineWidths.length]} height={8} />
+          <span className="sk-group-rows">
+            {slots(index === 0 ? 3 : 2, 'row').map((rowKey, row) => (
+              <span key={rowKey} className="sk-group-row">
+                <Bone width={lineWidths[(index + row) % lineWidths.length]} />
+              </span>
+            ))}
+          </span>
+        </span>
+      ))}
+    </span>
+  )
+}
+
+function SwitchesBones({ rows }: { rows: number }) {
+  return (
+    <span className="sk-switches">
+      <span className="sk-lines sk-switches-head">
+        <Bone width="200px" height={14} />
+        <Bone width="48%" height={8} />
+      </span>
+      {slots(rows, 'row').map((rowKey, index) => (
+        <span key={rowKey} className="sk-switch-row">
+          <span className="sk-lines">
+            <Bone width="220px" height={12} />
+            <Bone width={lineWidths[index % lineWidths.length]} />
+            <Bone width="58%" />
+          </span>
+          <span className="sk-switch" />
+        </span>
+      ))}
     </span>
   )
 }
@@ -352,6 +395,8 @@ function shapeBones(shape: SkeletonShape, rows: number): ReactNode {
   if (shape === 'thread') return <ThreadBones />
   if (shape === 'panels') return <PanelsBones />
   if (shape === 'split') return <SplitBones rows={rows} />
+  if (shape === 'groups') return <GroupsBones count={rows} />
+  if (shape === 'switches') return <SwitchesBones rows={rows} />
   return <DetailBones />
 }
 

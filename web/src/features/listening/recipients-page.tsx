@@ -264,7 +264,7 @@ export function RecoveryBlock({
   onChanged: (recovery: Recovery) => void
 }) {
   return (
-    <section className="e-card ls-card ls-settings-card" aria-labelledby="ls-recovery-title">
+    <section className="ls-settings-card" aria-labelledby="ls-recovery-title">
       <header>
         <h2 id="ls-recovery-title" className="ls-card-title">
           {text.recovery.title}
@@ -313,7 +313,7 @@ export function RecoveryBlock({
 
 function History({ changes }: { changes: readonly RecipientChange[] }) {
   return (
-    <section className="e-card ls-card ls-settings-card" aria-labelledby="ls-history-title">
+    <section className="ls-settings-card" aria-labelledby="ls-history-title">
       <h2 id="ls-history-title" className="ls-card-title">
         {text.historyTitle}
       </h2>
@@ -364,7 +364,7 @@ export function RecipientsBody({
   const people = list.recipients.flatMap((person) => (person ? [person] : []))
   return (
     <div className="ls-settings">
-      <section className="e-card ls-card ls-settings-card" aria-labelledby="ls-recipients-title">
+      <section className="ls-settings-card" aria-labelledby="ls-recipients-title">
         <header>
           <h2 id="ls-recipients-title" className="ls-card-title">
             {text.title}
@@ -452,7 +452,7 @@ export function RecipientsPage() {
           <ResourceView
             resource={resource}
             loading={text.loading}
-            shape="table"
+            shape="groups"
             rows={3}
             error={text.failure}
           >
