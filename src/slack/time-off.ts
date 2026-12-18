@@ -8,6 +8,8 @@ export type TimeOffRequested = {
   kind: 'vacation' | 'day_off'
   startDate: string
   endDate: string
+  sellDays?: boolean | null
+  thirteenthAdvance?: boolean | null
 }
 
 export type TimeOffDecided = TimeOffRequested & {
@@ -32,6 +34,13 @@ const periodOf = (request: Pick<TimeOffRequested, 'kind' | 'startDate' | 'endDat
     return `${request.kind === 'vacation' ? 'férias' : 'uma folga'} em ${shortDate(request.startDate)}`
   }
   return `${what} de ${shortDate(request.startDate)} a ${shortDate(request.endDate)}`
+}
+
+const answersOf = (request: Pick<TimeOffRequested, 'kind' | 'sellDays' | 'thirteenthAdvance'>) => {
+  if (request.kind !== 'vacation' || request.sellDays == null) return ''
+  const sell = request.sellDays ? 'Quer vender dias de férias' : 'Não vai vender dias de férias'
+  const advance = request.thirteenthAdvance ? ' e quer o adiantamento do 13º' : ''
+  return ` ${sell}${advance}.`
 }
 
 const datesOf = (range: { startDate: string; endDate: string }) =>
@@ -61,7 +70,7 @@ export const timeOffText = {
   declined: (decision: TimeOffDecided, url: string) =>
     `Seu pedido de ${requestedOf(decision)} não foi aprovado. Converse com a sua liderança e peça outras datas em <${url}|Férias e folgas>.`,
   payroll: (person: string, decision: TimeOffDecided, url: string) =>
-    `Aprovado para ${person}: ${periodOf(decision)}. O pedido já está na fila da folha: <${url}|férias e ausências>.`,
+    `Aprovado para ${person}: ${periodOf(decision)}.${answersOf(decision)} O pedido já está na fila da folha: <${url}|férias e ausências>.`,
 }
 
 async function sendTo(

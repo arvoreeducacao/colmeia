@@ -9,6 +9,7 @@ import { boardExample, emptyBoardExample, mineExample } from './example-data.js'
 import { feature } from './feature.js'
 import { MyRequests, MyTeam, teamStatus } from './my-time-off-page.js'
 import { boardQuery, canExport, canSeeCompanyBoard, teamOptions } from './people-time-off-page.js'
+import { TimeOffForm } from './time-off-form.js'
 
 const employee: Session = { ...fixtureSession, roles: ['employee'] }
 const peopleTeam: Session = { ...fixtureSession, roles: ['employee', 'people_team'] }
@@ -156,5 +157,19 @@ describe('time pages', () => {
     )
     expect(boardQuery(null)).toEqual({ scope: 'company' })
     expect(boardQuery('team-1')).toEqual({ scope: 'team', teamId: 'team-1' })
+  })
+})
+
+describe('time off form', () => {
+  it('asks about selling days and the 13th advance and keeps the notice before vacation', () => {
+    const html = renderToStaticMarkup(<TimeOffForm today="2026-12-18" noticeDays={15} onSent={() => {}} />)
+    expect(html).toContain('Vai vender dias de férias?')
+    expect(html).toContain('Quero receber o adiantamento do 13º junto com as férias')
+    expect(html).toContain('Férias começam pelo menos 15 dias depois do pedido.')
+  })
+
+  it('leaves the vacation questions out without notice to keep', () => {
+    const html = renderToStaticMarkup(<TimeOffForm today="2026-12-18" onSent={() => {}} />)
+    expect(html).not.toContain('dias depois do pedido')
   })
 })

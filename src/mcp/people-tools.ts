@@ -81,11 +81,16 @@ export const peopleTools = [
     name: 'request_time_off',
     title: 'Request time off',
     description:
-      'Asks for vacation or a day off for the signed-in person. The leader approves it in Colmeia. Colmeia refuses dates in the past, overlaps with another request and vacation that breaks the labor rules, and answers with the reason.',
+      'Asks for vacation or a day off for the signed-in person. The leader approves it in Colmeia. For vacation, ask the person whether they sell vacation days (yes or no) and whether they want the 13th salary advance before calling. Colmeia refuses dates in the past, vacation sooner than the notice of the company, overlaps with another request and vacation that breaks the labor rules, and answers with the reason.',
     input: z.object({
       kind: z.enum(['vacation', 'day_off']),
       startDate: calendarDate,
       endDate: calendarDate,
+      sellDays: z.boolean().optional().describe('Vacation only: whether the person sells vacation days'),
+      thirteenthAdvance: z
+        .boolean()
+        .optional()
+        .describe('Vacation only: whether the person wants the 13th salary advance'),
     }),
     readOnly: false,
     async run({ api }, input) {

@@ -23,6 +23,8 @@ const request = (id: string, overrides: Partial<TimeOff> = {}): TimeOff => ({
   requestedAt: '2026-12-15T12:00:00.000Z',
   decidedBy: null,
   decidedAt: null,
+  sellDays: true,
+  thirteenthAdvance: false,
   ...overrides,
 })
 

@@ -277,4 +277,5 @@ export const mineExample: MyTimeOff = {
     },
   ],
   imported: false,
+  vacationNoticeDays: 15,
 }

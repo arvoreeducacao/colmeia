@@ -21,12 +21,21 @@ import {
   suggestShift,
   type TimeOff,
   type TimeOffKind,
+  type VacationAnswers,
   type VacationPeriod,
   vacationPeriods,
 } from './rules.js'
 
 export type TimeOffErrorCode =
-  'not_found' | 'forbidden' | 'invalid_dates' | 'in_the_past' | 'overlap' | 'not_pending' | 'clt_rules'
+  | 'not_found'
+  | 'forbidden'
+  | 'invalid_dates'
+  | 'in_the_past'
+  | 'overlap'
+  | 'not_pending'
+  | 'clt_rules'
+  | 'short_notice'
+  | 'missing_answers'
 
 export class TimeOffError extends Error {
   constructor(
@@ -44,6 +53,7 @@ export type TimeOffDeps = {
   timeline: TimelineWriter
   timeZone: string
   extraDaysOff: readonly string[]
+  vacationNoticeDays?: number
   now?: () => Date
   newId?: () => string
   onRequested?: (request: TimeOffRequested) => Promise<void>
@@ -56,6 +66,8 @@ export type TimeOffRequested = {
   kind: TimeOffKind
   startDate: string
   endDate: string
+  sellDays: boolean | null
+  thirteenthAdvance: boolean | null
 }
 
 export type TimeOffDecided = TimeOffRequested & {
@@ -153,6 +165,8 @@ export type PayrollItem = {
   endDate: string
   days: number
   decidedAt: string | null
+  sellDays: boolean | null
+  thirteenthAdvance: boolean | null
 }
 
 export class TimeOffService {
@@ -191,9 +205,21 @@ export class TimeOffService {
     if (clash) throw new TimeOffError('overlap')
   }
 
-  async request(viewer: Viewer, input: { kind: TimeOffKind } & DateRange): Promise<TimeOff> {
+  get vacationNoticeDays(): number {
+    return this.deps.vacationNoticeDays ?? 0
+  }
+
+  async request(
+    viewer: Viewer,
+    input: { kind: TimeOffKind } & DateRange & Partial<VacationAnswers>,
+  ): Promise<TimeOff> {
     const range = { startDate: input.startDate, endDate: input.endDate }
     if (range.startDate < this.today()) throw new TimeOffError('in_the_past')
+    const vacation = input.kind === 'vacation'
+    if (vacation && input.sellDays === undefined) throw new TimeOffError('missing_answers')
+    if (vacation && range.startDate < addDays(this.today(), this.vacationNoticeDays)) {
+      throw new TimeOffError('short_notice')
+    }
     await this.validate(input.kind, range)
     await this.ensureNoOverlap(viewer.personId, range)
     const timeOff: TimeOff = {
@@ -208,6 +234,8 @@ export class TimeOffService {
       requestedAt: this.now().toISOString(),
       decidedBy: null,
       decidedAt: null,
+      sellDays: vacation ? (input.sellDays ?? false) : null,
+      thirteenthAdvance: vacation ? (input.thirteenthAdvance ?? false) : null,
     }
     await this.deps.repository.save(timeOff)
     await this.deps
@@ -217,6 +245,8 @@ export class TimeOffService {
         kind: timeOff.kind,
         startDate: timeOff.startDate,
         endDate: timeOff.endDate,
+        sellDays: timeOff.sellDays ?? null,
+        thirteenthAdvance: timeOff.thirteenthAdvance ?? null,
       })
       .catch(() => undefined)
     return timeOff
@@ -276,6 +306,8 @@ export class TimeOffService {
         requestedStartDate: timeOff.requestedStartDate,
         requestedEndDate: timeOff.requestedEndDate,
         decidedBy: timeOff.decidedBy ?? '',
+        sellDays: timeOff.sellDays ?? null,
+        thirteenthAdvance: timeOff.thirteenthAdvance ?? null,
       })
       .catch(() => undefined)
   }
@@ -531,8 +563,10 @@ export class TimeOffService {
     }
   }
 
-  async mine(viewer: Viewer): Promise<{ requests: TimeOff[]; periods: VacationPeriod[] }> {
-    return this.summary(viewer.personId)
+  async mine(
+    viewer: Viewer,
+  ): Promise<{ requests: TimeOff[]; periods: VacationPeriod[]; vacationNoticeDays: number }> {
+    return { ...(await this.summary(viewer.personId)), vacationNoticeDays: this.vacationNoticeDays }
   }
 
   async ofPerson(viewer: Viewer, personId: string): Promise<PersonTimeOff> {
@@ -587,12 +621,24 @@ export class TimeOffService {
       endDate: timeOff.endDate,
       days: calendarDays(timeOff),
       decidedAt: timeOff.decidedAt,
+      sellDays: timeOff.sellDays ?? null,
+      thirteenthAdvance: timeOff.thirteenthAdvance ?? null,
     }))
   }
 
   async payrollCsv(viewer: Viewer): Promise<string> {
     const items = await this.payroll(viewer)
-    const header = ['pessoa', 'email', 'tipo', 'inicio', 'fim', 'dias', 'aprovado_em']
+    const header = [
+      'pessoa',
+      'email',
+      'tipo',
+      'inicio',
+      'fim',
+      'dias',
+      'aprovado_em',
+      'vende_dias',
+      'adiantamento_13',
+    ]
     const rows = items.map((item) => [
       item.person.name,
       item.workEmail,
@@ -601,6 +647,8 @@ export class TimeOffService {
       item.endDate,
       String(item.days),
       item.decidedAt ?? '',
+      answer(item.sellDays),
+      answer(item.thirteenthAdvance),
     ])
     return `${[header, ...rows].map((row) => row.map(csvField).join(',')).join('\n')}\n`
   }
@@ -629,6 +677,11 @@ export class TimeOffService {
     const header = ['pessoa', 'email', 'tipo', 'inicio', 'fim', 'dias', 'aprovado_em']
     return `${[header, ...rows].map((row) => row.map(csvField).join(',')).join('\n')}\n`
   }
+}
+
+function answer(value: boolean | null): string {
+  if (value === null) return ''
+  return value ? 'sim' : 'não'
 }
 
 function csvField(value: string): string {

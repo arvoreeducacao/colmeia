@@ -132,6 +132,14 @@ describe('time off notice', () => {
     ])
   })
 
+  it('tells payroll whether the person sells days and wants the 13th advance', async () => {
+    const { direct, decided } = setup({ roles: true })
+    await decided({ ...decision(), sellDays: true, thirteenthAdvance: true })
+    expect(direct.sent[1]?.text).toBe(
+      'Aprovado para Bruna: férias de 05/01 a 19/01. Quer vender dias de férias e quer o adiantamento do 13º. O pedido já está na fila da folha: <https://people.example.com/time-off|férias e ausências>.',
+    )
+  })
+
   it('says when the dates changed, tells only the person of a decline and skips who decided', async () => {
     const { direct, decided } = setup({ roles: true })
     await decided(decision({ startDate: '2027-01-06', endDate: '2027-01-20', decidedBy: 'gente' }))

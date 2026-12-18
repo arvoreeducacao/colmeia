@@ -1771,3 +1771,9 @@
 .ck-people th.e-num > button {
   margin-inline-start: auto;
 }
+
+.tf-hint {
+  margin: -8px 0 0;
+  font-size: var(--cera-text-13);
+  color: var(--muted);
+}

@@ -39,7 +39,7 @@ describe('time off routes', () => {
     const carla = asViewer(routes, { personId: people.manager, roles: ['employee'] })
     const created = await davi.request(
       '/requests',
-      json('POST', { kind: 'vacation', startDate: '2027-01-04', endDate: '2027-01-08' }),
+      json('POST', { kind: 'vacation', sellDays: false, startDate: '2027-01-04', endDate: '2027-01-08' }),
     )
     expect(created.status).toBe(201)
     const { id } = await created.json()
@@ -65,7 +65,7 @@ describe('time off routes', () => {
     const app = asViewer(createTimeOffRoutes(service()), { personId: people.analyst, roles: ['employee'] })
     const response = await app.request(
       '/requests',
-      json('POST', { kind: 'vacation', startDate: '2027-01-08', endDate: '2027-01-10' }),
+      json('POST', { kind: 'vacation', sellDays: false, startDate: '2027-01-08', endDate: '2027-01-10' }),
     )
     expect(response.status).toBe(422)
     expect(await response.json()).toEqual({ error: 'clt_rules', issues: ['too_short', 'starts_before_rest'] })
