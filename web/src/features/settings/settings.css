@@ -1363,7 +1363,7 @@
   border-bottom: 0;
 }
 
-@container (max-width: 600px) {
+@container (max-width: 520px) {
   .pp-preview-pages {
     grid-template-columns: minmax(0, 1fr);
   }

@@ -16,6 +16,7 @@ const sample = (): BrandView => ({
     mark: null,
     primary: '#5CDDCF',
     accent: '#FFD23F',
+    onPrimary: null,
     neutral: 'cool',
     font: 'figtree',
     displayFont: 'fraunces',
@@ -63,6 +64,7 @@ describe('public page form', () => {
       name: 'Acme',
       primary: '#26326B',
       accent: '#FFD23F',
+      onPrimary: null,
       neutral: 'cool',
       font: 'figtree',
       displayFont: 'fraunces',
@@ -95,6 +97,26 @@ describe('public page screen', () => {
     expect(feature.routes.map((route) => route.path)).toContain('settings/public-page')
   })
 
+  it('keeps the button text colour the brand sets, and says when it falls back', () => {
+    const draft = draftOf(sample().theme)
+    expect(inputOf({ ...draft, onPrimary: '053b4b' })?.onPrimary).toBe('#053B4B')
+    expect(inputOf(draft)?.onPrimary).toBeNull()
+    expect(brandProblems({ ...draft, onPrimary: 'blue' })).toEqual({ onPrimary: 'hex' })
+    const kept = previewOf({ ...draft, onPrimary: '#053B4B' }, sample().theme)
+    expect(kept).toMatchObject({ onAction: '#053B4B', onPrimaryIgnored: false })
+    const ignored = previewOf({ ...draft, onPrimary: '#5CDDCF' }, sample().theme)
+    expect(ignored.onPrimaryIgnored).toBe(true)
+    const view = sample()
+    view.theme.onPrimary = '#5CDDCF'
+    expect(render(<PublicPageBody view={view} canEdit />)).toContain(
+      'Esse tom não dá leitura no botão, então a Colmeia usa ',
+    )
+    view.theme.onPrimary = '#053B4B'
+    const html = render(<PublicPageBody view={view} canEdit />)
+    expect(html).not.toContain('Vazio, a Colmeia')
+    expect(html).not.toContain('Esse tom não dá leitura')
+  })
+
   it('shows the fields, the contrast notice and only the public pages in the preview', () => {
     const html = render(<PublicPageBody view={sample()} canEdit />)
     expect(html).toContain('Como a sua empresa aparece para quem se candidata e para quem está entrando.')
@@ -103,7 +125,8 @@ describe('public page screen', () => {
     expect(html).toContain('opcional')
     expect(html).toContain('Para dar leitura, links e textos usam um tom mais escuro: ')
     expect(html).toMatch(/pp-colour-value.*#357F77/)
-    expect(html).not.toContain('Texto dos botões')
+    expect(html).toContain('Texto dos botões')
+    expect(html).toContain('Vazio, a Colmeia usa o tom que dá leitura no botão: ')
     expect(html).toContain('Tom dos cinzas')
     expect(html).toContain('Letra dos títulos')
     expect(html).toContain('Cantos')
