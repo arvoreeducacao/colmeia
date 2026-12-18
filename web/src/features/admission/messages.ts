@@ -51,6 +51,13 @@ export const messages = {
       unknown: '{name} ainda sem data de início',
     },
     progress: '{done} de {total}',
+    progressHelp: {
+      label: 'Como o número é contado',
+      zero: 'Conta as etapas do plano desta admissão.',
+      one: 'Conta as etapas do plano desta admissão. 1 etapa fora do plano aparece na lista, mas não entra no número.',
+      other:
+        'Conta as etapas do plano desta admissão. {count} etapas fora do plano aparecem na lista, mas não entram no número.',
+    },
     progressFor: 'prontos para {date}',
     progressNoDate: 'etapas prontas',
     closed: 'Esta admissão está {status}.',
@@ -61,6 +68,7 @@ export const messages = {
     after: 'Depois',
   },
   step: {
+    outsidePlan: 'Fora do plano desta admissão.',
     due: 'Até {date}',
     on: 'Em {date}',
     states: {

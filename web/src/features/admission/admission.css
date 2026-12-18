@@ -74,14 +74,20 @@
   white-space: nowrap;
 }
 
+.ad-count-number {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+}
+
 .ad-count b {
-  display: block;
   font-size: 22px;
   font-weight: 600;
   letter-spacing: -0.02em;
 }
 
-.ad-count span {
+.ad-count-for {
+  display: block;
   font-size: 12px;
   color: var(--muted);
 }
@@ -483,6 +489,10 @@
   .ad-count {
     margin-left: 0;
     text-align: left;
+  }
+
+  .ad-count-number {
+    justify-content: flex-start;
   }
 
   .ad-record-grid {
