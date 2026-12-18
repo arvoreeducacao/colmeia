@@ -367,7 +367,7 @@ describe.skipIf(!testDatabaseUrl)('admission agent', () => {
     await upload(link, 'medical_exam', pdf)
     steps = await stepsOf(id)
     expect(steps.documents).toMatchObject({ status: 'awaiting_approval' })
-    expect(steps.documents?.note).toBe('Documentos, 5 de 7')
+    expect(steps.documents?.note).toBe('5 de 7 documentos.')
     expect((await upload(link, 'pis', png)).headers.get('location')).toContain('error=locked')
 
     const listed = await call(people.peopleTeam, 'GET', `/api/admission/${id}/documents`)

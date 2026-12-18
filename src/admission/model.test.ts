@@ -13,6 +13,7 @@ import {
 } from './documents.js'
 import { renderLinkPage } from './page.js'
 import { applyFix, missingOf, positionFor, workEmailFor } from './record.js'
+import { documentReference } from './service.js'
 import { admissionStarters } from './starters.js'
 import { dayLabel, zonedTime } from './time.js'
 
@@ -197,6 +198,15 @@ describe('admission starters and time', () => {
     expect(
       clt?.steps.find((step) => step.key === 'documents')?.collects.find((d) => d.tier === 'health')?.key,
     ).toBe('medical_exam')
+  })
+
+  it('names a document in a sentence with its article', () => {
+    expect(documentReference('Comprovante de endereço dos últimos 3 meses')).toBe(
+      'o comprovante de endereço dos últimos 3 meses',
+    )
+    expect(documentReference('Carteira de trabalho digital')).toBe('a carteira de trabalho digital')
+    expect(documentReference('RG ou CNH')).toBe('o RG ou CNH')
+    expect(documentReference('CPF')).toBe('o CPF')
   })
 
   it('turns a local time into the instant of the time zone', () => {

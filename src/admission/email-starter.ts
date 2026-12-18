@@ -249,7 +249,7 @@ export function journeyExtraSteps(): FlowStepDefinition[] {
     task({
       key: 'arriving_activity',
       name: 'Liberar a atividade "Como você chega?"',
-      detail: `Atividade ${ARRIVING_ACTIVITY}, pelo acesso do comitê de letramento racial na Leitura`,
+      detail: 'A atividade na Leitura, pelo acesso do comitê de letramento racial',
       day: 0,
       until: false,
     }),
@@ -319,7 +319,7 @@ export function journeyExtraSteps(): FlowStepDefinition[] {
     task({
       key: 'leaving_activity',
       name: 'Liberar a atividade "Como você sai?"',
-      detail: `Atividade ${LEAVING_ACTIVITY}, pelo acesso do comitê de letramento racial na Leitura`,
+      detail: 'A atividade na Leitura, pelo acesso do comitê de letramento racial',
       day: 28,
       until: false,
     }),

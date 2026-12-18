@@ -150,7 +150,7 @@ export function admissionViewExample(requestId: string): RequestView {
         first_week: { status: 'done', note: '4 reuniões marcadas.', output: { meetings: meetings(arrival) } },
         accounts: { status: 'done', note: 'Contas criadas.' },
         equipment: { status: 'done', note: 'Notebook entregue.' },
-        documents: { status: 'done', note: 'Documentos, 7 de 7.' },
+        documents: { status: 'done', note: '7 de 7 documentos.' },
         signature: { status: 'done', note: 'Contrato assinado.' },
         leader_brief: { status: 'done', note: 'Ícaro recebeu o resumo da chegada.' },
         welcome: { status: 'done', note: 'E-mail de boas-vindas enviado.' },
@@ -214,7 +214,7 @@ export function admissionViewExample(requestId: string): RequestView {
       },
       documents: {
         status: 'waiting',
-        note: 'Documentos, 6 de 7; falta Comprovante de endereço dos últimos 3 meses',
+        note: '6 de 7 documentos. Falta o comprovante de endereço dos últimos 3 meses.',
       },
       welcome: { status: 'pending', note: null },
       access: { status: 'pending', note: null },

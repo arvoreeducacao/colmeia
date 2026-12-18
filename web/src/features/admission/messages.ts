@@ -61,8 +61,8 @@ export const messages = {
     after: 'Depois',
   },
   step: {
-    due: 'até {date}',
-    on: 'em {date}',
+    due: 'Até {date}',
+    on: 'Em {date}',
     states: {
       done: 'feito',
       skipped: 'fora do plano',
@@ -86,8 +86,8 @@ export const messages = {
     blocked: 'parado, espera alguém completar o texto',
     approvalBy: {
       people_team: 'Gente aprova',
-      leader: 'a liderança aprova',
-      payroll: 'o DP aprova',
+      leader: 'A liderança aprova',
+      payroll: 'O DP aprova',
     },
   },
   record: {
@@ -182,6 +182,9 @@ export const messages = {
     personMessage: 'Mensagem para a pessoa',
     leaderMessage: 'Mensagem para a liderança',
     personEmail: 'E-mail para a pessoa',
+    writtenByAi: 'Escrita pela IA',
+    approveAndSend: 'Aprovar e mandar',
+    sent: 'Mandou para {name} às {time}',
     payHint: 'O valor sai do cadastro na hora do envio e não fica guardado no texto.',
     missing: 'Troque o trecho entre colchetes antes de aprovar.',
     completeTemplate: 'Completar o modelo',

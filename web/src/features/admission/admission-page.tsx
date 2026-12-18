@@ -25,7 +25,7 @@ import {
 } from './api.js'
 import { type Directory, loadDirectory, nameOf, titleOf } from './directory.js'
 import { DocumentsPanel } from './documents-panel.js'
-import { JourneyApproval, journeyDraft } from './journey-step.js'
+import { JourneyApproval, journeyDraft, sentLine, unfinished } from './journey-step.js'
 import { messages } from './messages.js'
 import { RecordForm } from './record-form.js'
 import { StepActions } from './step-actions.js'
@@ -83,6 +83,8 @@ function Crumb({ name }: { name?: string }) {
   )
 }
 
+const firstOf = (name: string) => name.trim().split(/\s+/)[0] ?? name
+
 const toneIcons = {
   done: Check,
   skipped: Minus,
@@ -96,15 +98,18 @@ function StepCard({
   templateId,
   step,
   onChanged,
+  recipients,
 }: {
   requestId: string
   templateId: string | null
   step: StepView
   onChanged: () => void
+  recipients: { person: string; leader: string | null }
 }) {
   const tone: StepTone = toneOf(step)
   const draft = journeyDraft(step)
-  const blocked = draft?.needsText === true
+  const blocked = draft ? draft.needsText || unfinished(draft.draft) : false
+  const sent = sentLine(step, recipients)
   const Icon = blocked ? Warning : toneIcons[tone]
   const note = step.note ?? step.definition.prepares ?? step.definition.detail
   const look = blocked ? 'blocked' : tone === 'agent' ? 'working' : tone
@@ -124,6 +129,7 @@ function StepCard({
           : {blocked ? messages.step.blocked : messages.step.states[tone]}.
         </span>
         {note ? <small>{note}</small> : null}
+        {sent ? <small className={sent.fresh ? 'ad-sent e-fresh' : 'ad-sent'}>{sent.text}</small> : null}
         <span className="ad-step-meta">
           {step.approval && tone !== 'done' && tone !== 'skipped' ? (
             <span className="ad-step-approval">{messages.step.approvalBy[step.approval]}</span>
@@ -283,6 +289,7 @@ export function AdmissionView({
                     templateId={view.template?.id ?? null}
                     step={step}
                     onChanged={onChanged}
+                    recipients={{ person: firstOf(name), leader: leader ? firstOf(leader) : null }}
                   />
                 ))}
               </ul>

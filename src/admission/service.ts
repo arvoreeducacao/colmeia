@@ -119,21 +119,29 @@ const byAction = (steps: readonly FlowStep[], action: string) =>
 
 const feedbackKeysSchema = z.object({ keys: z.array(z.string()) })
 
+export function documentReference(name: string): string {
+  const [first = '', ...rest] = name.trim().split(/\s+/)
+  const acronym = first.length > 1 && first === first.toUpperCase()
+  const word = acronym ? first : first.charAt(0).toLowerCase() + first.slice(1)
+  const article = !acronym && /a$/i.test(first) ? 'a' : 'o'
+  return [article, word, ...rest].join(' ')
+}
+
 export function documentsProgress(output: DocumentsOutput, documents: readonly CollectedDocument[]): string {
   const done = documents.filter((document) => satisfied(output.documents[document.key])).length
   const missing = documents
     .filter((document) => document.required && !satisfied(output.documents[document.key]))
-    .map((document) => document.name)
+    .map((document) => documentReference(document.name))
   const unchecked = documents.filter(
     (document) => output.documents[document.key]?.status === 'unchecked',
   ).length
   return [
-    `Documentos, ${done} de ${documents.length}`,
-    missing.length ? `falta ${listPt(missing)}` : null,
-    unchecked ? `${unchecked} sem a conferência da IA` : null,
+    `${done} de ${documents.length} documentos.`,
+    missing.length ? `${missing.length === 1 ? 'Falta' : 'Faltam'} ${listPt(missing)}.` : null,
+    unchecked ? `${unchecked} ${unchecked === 1 ? 'está' : 'estão'} sem a conferência da IA.` : null,
   ]
     .filter(Boolean)
-    .join('; ')
+    .join(' ')
 }
 
 export const requiredDone = (output: DocumentsOutput, documents: readonly CollectedDocument[]) =>

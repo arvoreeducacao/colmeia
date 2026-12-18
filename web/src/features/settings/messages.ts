@@ -123,8 +123,8 @@ export const messages = {
   },
   approvals: {
     people_team: 'Gente aprova',
-    leader: 'a liderança aprova',
-    payroll: 'o DP aprova',
+    leader: 'A liderança aprova',
+    payroll: 'O DP aprova',
   },
   approvers: {
     people_team: 'Gente',
