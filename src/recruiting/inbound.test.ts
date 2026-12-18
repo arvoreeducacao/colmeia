@@ -31,6 +31,7 @@ const webhookBody = (id: string, from: string, text: string, phoneNumberId = '11
 
 describe.skipIf(!testDatabaseUrl)('candidate replies arriving from the real channels', () => {
   let h: Harness
+  let openingId: string
   const ids: Record<string, string> = {}
 
   const post = (body: string, secret = 'test-secret') =>
@@ -46,6 +47,7 @@ describe.skipIf(!testDatabaseUrl)('candidate replies arriving from the real chan
   beforeAll(async () => {
     h = await createHarness({}, { whatsapp })
     const opening = await h.openOpening()
+    openingId = opening.id
     for (const [key, body] of Object.entries({
       camila: candidate('Camila Souza', 'camila@example.com'),
       leo: candidate('Leo Reis', 'leo@example.com', { phone: null }),
@@ -141,12 +143,51 @@ describe.skipIf(!testDatabaseUrl)('candidate replies arriving from the real chan
     const before = h.messenger.sent.length
     await h.recruiting.conversation.syncInterviewTimes()
     await h.recruiting.conversation.syncInterviewTimes()
-    const sent = h.messenger.sent.slice(before)
+    const sent = h.messenger.sent.slice(before).filter((m) => m.body.includes('mudou de horário'))
     expect(sent).toHaveLength(1)
     expect(sent[0]?.body).toContain('mudou de horário: agora é')
     const [moved] = await h.recruiting.store.listInterviews(ids.camila)
     expect(moved?.startsAt).toBe(startsAt)
     const record = await h.call(people.peopleTeam, 'GET', `/applications/${ids.camila}/record`)
     expect(record.body.events.map((e: { type: string }) => e.type)).toContain('interview_rescheduled')
+  })
+
+  it('reminds the candidate once on the day before the interview', async () => {
+    const [interview] = await h.recruiting.store.listInterviews(ids.nina)
+    if (!interview) throw new Error('no interview')
+    const now = h.recruiting.context.now().getTime()
+    const startsAt = new Date(now + 3 * 3600_000).toISOString()
+    const endsAt = new Date(now + 4 * 3600_000).toISOString()
+    h.calendar.move(interview.calendarEventId, startsAt, endsAt)
+    await h.recruiting.conversation.syncInterviewTimes()
+    await h.recruiting.conversation.syncInterviewTimes()
+    const record = await h.call(people.peopleTeam, 'GET', `/applications/${ids.nina}/record`)
+    expect(record.body.events.filter((e: { type: string }) => e.type === 'interview_reminded')).toHaveLength(
+      1,
+    )
+  })
+
+  it('notices an interview cancelled in the calendar and asks who interviews to book it again', async () => {
+    const [interview] = await h.recruiting.store.listInterviews(ids.camila)
+    if (!interview) throw new Error('no interview')
+    h.calendar.cancel(interview.calendarEventId)
+    await h.recruiting.conversation.syncInterviewTimes()
+    const [after] = await h.recruiting.store.listInterviews(ids.camila)
+    expect(after?.status).toBe('cancelled')
+    const detail = await h.call(people.peopleTeam, 'GET', `/openings/${openingId}`)
+    const book = detail.body.decisions.find((d: { title: string }) => d.title === 'Marcar Dinâmica de Camila')
+    expect(book).toBeDefined()
+    const leader = await h.call(people.manager, 'GET', `/openings/${openingId}`)
+    expect(leader.body.decisions.some((d: { title: string }) => d.title.startsWith('Marcar Dinâmica'))).toBe(
+      false,
+    )
+    const decided = await h.call(people.peopleTeam, 'POST', `/decisions/${book.id}`, { optionId: 'book' })
+    expect(decided.status).toBeLessThan(300)
+    const interviews = await h.recruiting.store.listInterviews(ids.camila)
+    expect(interviews.filter((i) => i.status === 'scheduled')).toHaveLength(1)
+    const again = await h.call(people.peopleTeam, 'GET', `/openings/${openingId}`)
+    expect(again.body.decisions.some((d: { title: string }) => d.title === 'Marcar Dinâmica de Camila')).toBe(
+      false,
+    )
   })
 })

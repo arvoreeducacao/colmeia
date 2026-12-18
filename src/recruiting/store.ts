@@ -1032,6 +1032,10 @@ export class RecruitingStore {
     ])
   }
 
+  async cancelInterview(id: string): Promise<void> {
+    await this.pool.query(`UPDATE recruiting_interviews SET status = 'cancelled' WHERE id = $1`, [id])
+  }
+
   async listInterviews(applicationId: string): Promise<Interview[]> {
     const { rows } = await this.pool.query<{
       id: string
