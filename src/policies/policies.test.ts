@@ -172,6 +172,84 @@ describe('policies service', () => {
     })
   })
 
+  it('drafts an answer to a candidate only from policies everyone reads, and records no employee doubt', async () => {
+    const { service, gente, calls } = setup({
+      'policies-candidate-draft': {
+        coverage: 'full',
+        answer: 'A empresa paga hotel de até R$ 400 por noite.',
+        gap: '',
+        citations: [{ policy: 'politica-de-viagens', section: 'Hospedagem' }],
+      },
+    })
+    expect(await service.draftForCandidate('Como é a hospedagem nas viagens?')).toBeNull()
+    expect(calls).toHaveLength(0)
+    const travelPolicy = await service.create(gente, {
+      title: 'Política de viagens',
+      audience: 'everyone',
+      body: travel,
+    })
+    const leaders = await service.create(gente, {
+      title: 'Guia de lideranças',
+      audience: 'leaders',
+      body: '## Desligamento\n\nConverse com Gente antes.',
+    })
+    await service.publish(gente, travelPolicy.id)
+    await service.publish(gente, leaders.id)
+    expect(await service.draftForCandidate('Como é a hospedagem nas viagens?')).toEqual({
+      answer: 'A empresa paga hotel de até R$ 400 por noite.',
+      gap: null,
+      sources: [{ policyId: travelPolicy.id, title: 'Política de viagens', section: 'Hospedagem' }],
+    })
+    const prompt = calls.find((call) => call.feature === 'policies-candidate-draft')?.prompt ?? ''
+    expect(prompt).toContain('Hotel de até R$ 400 por noite.')
+    expect(prompt).not.toContain('Converse com Gente antes.')
+    expect((await service.board(gente)).suggestions).toEqual([])
+  })
+
+  it('drafts nothing for a candidate when the cited section does not exist', async () => {
+    const { service, gente } = setup({
+      'policies-candidate-draft': {
+        coverage: 'full',
+        answer: 'Você recebe R$ 500.',
+        gap: '',
+        citations: [{ policy: 'politica-de-viagens', section: 'Auxílio creche' }],
+      },
+    })
+    const created = await service.create(gente, {
+      title: 'Política de viagens',
+      audience: 'everyone',
+      body: travel,
+    })
+    await service.publish(gente, created.id)
+    expect(await service.draftForCandidate('Tem auxílio creche?')).toBeNull()
+  })
+
+  it('tells the people team what the policies leave out when they answer only part of the question', async () => {
+    const { service, gente, calls } = setup({
+      'policies-candidate-draft': {
+        coverage: 'partial',
+        answer: 'A empresa paga hotel de até R$ 400 por noite.',
+        gap: ' A política não fala de passagem aérea. ',
+        citations: [{ policy: 'politica-de-viagens', section: 'Hospedagem' }],
+      },
+    })
+    const created = await service.create(gente, {
+      title: 'Política de viagens',
+      audience: 'everyone',
+      body: travel,
+    })
+    await service.publish(gente, created.id)
+    expect(await service.draftForCandidate('Como são hotel e passagem?')).toEqual(
+      expect.objectContaining({
+        answer: 'A empresa paga hotel de até R$ 400 por noite.',
+        gap: 'A política não fala de passagem aérea.',
+      }),
+    )
+    const system = calls.find((call) => call.feature === 'policies-candidate-draft')?.system ?? ''
+    expect(system).toContain('addressed to the candidate')
+    expect(system).toContain('never mention policies')
+  })
+
   it('says it does not know when the citation does not exist and tells the people team', async () => {
     const { service, gente, asMember, asLeader } = setup({
       ...answered,

@@ -614,10 +614,19 @@ describe('team questions', () => {
     question: 'Quantas viagens por mês a vaga tem?',
     at: now.toISOString(),
     answer: null,
+    draft: null as {
+      answer: string
+      gap: string | null
+      sources: { policyId: string; title: string; section: string }[]
+    } | null,
   }
   const answered = { ...open, id: '00000000-0000-4000-8000-000000000882', answer: 'Uma por mês.' }
   const show = (questions: (typeof open | typeof answered)[], onAnswer?: () => Promise<void>) =>
-    renderToStaticMarkup(<TeamQuestions questions={questions} name="Marina" onAnswer={onAnswer} />)
+    renderToStaticMarkup(
+      <MemoryRouter>
+        <TeamQuestions questions={questions} name="Marina" onAnswer={onAnswer} />
+      </MemoryRouter>,
+    )
 
   it('asks the people team to answer what the AI left open', () => {
     const html = show([open, answered], async () => {})
@@ -639,6 +648,49 @@ describe('team questions', () => {
     )
     expect(html).toContain('Você respondeu às 14:32. A IA mandou para Marina.')
     expect(html).toContain('e-fresh')
+  })
+
+  it('brings the answer the AI found in a published policy for the people team to approve', () => {
+    const drafted = {
+      ...open,
+      draft: {
+        answer: 'A empresa paga as viagens a trabalho.',
+        gap: null,
+        sources: [{ policyId: 'policy-1', title: 'Política de viagens', section: 'Reembolso' }],
+      },
+    }
+    const html = show([drafted], async () => {})
+    expect(html).toContain('Rascunho da IA com base em:')
+    expect(html).toContain(
+      'href="/me/policies?policy=policy-1&amp;section=Reembolso" data-discover="true">Política de viagens · Reembolso</a>',
+    )
+    expect(html).toContain('rc-team-question-draft e-ai-draft"')
+    expect(html).toMatch(
+      /<textarea[^>]*class="[^"]*e-ai-wash"[^>]*>A empresa paga as viagens a trabalho.<\/textarea>/,
+    )
+    expect(html).toContain('>Aprovar e mandar</button>')
+    expect(html).not.toContain('Confira antes de mandar.')
+    expect(show([open], async () => {})).not.toContain('rc-team-question-draft')
+  })
+
+  it('warns the people team about what the policy leaves out before they approve', () => {
+    const html = show(
+      [
+        {
+          ...open,
+          draft: {
+            answer: 'Quem trabalha remoto recebe R$ 800 uma vez para montar o posto de trabalho.',
+            gap: 'A política não fala de cadeira e monitor.',
+            sources: [{ policyId: 'policy-1', title: 'Benefícios', section: 'Home office' }],
+          },
+        },
+      ],
+      async () => {},
+    )
+    expect(html).toContain(
+      '<p class="rc-team-question-gap">A política não fala de cadeira e monitor. Confira antes de mandar.</p>',
+    )
+    expect(html.indexOf('rc-team-question-gap')).toBeLessThan(html.indexOf('<textarea'))
   })
 
   it('stays out of the way when nothing is open or the viewer cannot answer', () => {

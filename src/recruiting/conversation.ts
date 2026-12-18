@@ -11,6 +11,7 @@ import {
   firstName,
   type LoadedApplication,
   logFailure,
+  type PolicyDraft,
   type RecruitingContext,
   RecruitingError,
 } from './context.js'
@@ -35,6 +36,17 @@ const conversationOutputSchema = z.object({
   teamQuestion: z.string().trim().min(1).max(400).nullable(),
 })
 
+const draftSchema = z.object({
+  answer: z.string().min(1),
+  gap: z.string().min(1).nullable().catch(null),
+  sources: z.array(z.object({ policyId: z.string(), title: z.string(), section: z.string() })).min(1),
+})
+
+const draftOf = (value: unknown): PolicyDraft | null => {
+  const parsed = draftSchema.safeParse(value)
+  return parsed.success ? parsed.data : null
+}
+
 export function teamQuestionsOf(events: readonly ApplicationEvent[]) {
   const answers = new Map(
     events
@@ -48,6 +60,7 @@ export function teamQuestionsOf(events: readonly ApplicationEvent[]) {
       question: String(event.data.question),
       at: event.occurredAt,
       answer: answers.get(event.id) ?? null,
+      draft: draftOf(event.data.draft),
     }))
 }
 
@@ -438,13 +451,26 @@ export class ConversationService {
     await this.deliver(loaded, history, output.reply)
     const question = output.teamQuestion
     if (question && !waiting.some((open) => open.question === question)) {
-      await this.ctx.event(application.id, null, 'team_question', `Pergunta para Gente: ${question}`, {
-        question,
-      })
+      const draft = await this.policyDraft(question)
+      await this.ctx.event(
+        application.id,
+        null,
+        'team_question',
+        `Pergunta para Gente: ${question}`,
+        draft ? { question, draft } : { question },
+      )
     }
     if (stage.owner !== 'agent' || stage.trial || output.decision === 'continue') return
     if (output.decision === 'reject') return this.rejectAt(loaded, stage, output.reason)
     await this.advanceFrom(loaded, stage, output.reason)
+  }
+
+  private async policyDraft(question: string): Promise<PolicyDraft | null> {
+    try {
+      return (await this.ctx.deps.policies?.draftForCandidate(question)) ?? null
+    } catch {
+      return null
+    }
   }
 
   async answerTeamQuestion(viewer: Viewer, id: string, questionId: string, answer: string): Promise<void> {

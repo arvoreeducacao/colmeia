@@ -85,3 +85,6 @@ export function anchorOf(policyId: string, heading: string): string {
     .replace(/^-+|-+$/g, '')
   return `policy-${policyId}-${slug}`
 }
+
+export const sectionPath = (policyId: string, heading: string) =>
+  `/me/policies?policy=${encodeURIComponent(policyId)}&section=${encodeURIComponent(heading)}`

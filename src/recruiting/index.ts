@@ -16,7 +16,7 @@ import { createTerminalRelay, type ViewerOf } from './coding/relay.js'
 import type { SandboxDriver } from './coding/sandbox.js'
 import { CodingService } from './coding/service.js'
 import { CodingStore } from './coding/store.js'
-import { logFailure, RecruitingContext } from './context.js'
+import { logFailure, type PolicyLookup, RecruitingContext } from './context.js'
 import { ConversationService } from './conversation.js'
 import { createRecruitingEvidence } from './evidence.js'
 import { FunnelService } from './funnel.js'
@@ -69,6 +69,7 @@ export type RecruitingModuleDeps = {
   recorder?: InterviewRecorderConfig | null
   linkedIn?: LinkedInConfig | null
   fetch?: typeof fetch
+  policies?: PolicyLookup | null
 }
 
 export type InterviewRecorderConfig = {
@@ -113,6 +114,7 @@ export function createRecruitingModule(deps: RecruitingModuleDeps) {
     calendar: deps.calendar,
     now: deps.now,
     recording: deps.recorder ? { guestEmail: deps.recorder.guestEmail } : null,
+    policies: deps.policies ?? null,
   })
   const hiredListeners: ((applicationId: string, hiredBy: string) => Promise<void>)[] = []
   const funnel = new FunnelService(context, {

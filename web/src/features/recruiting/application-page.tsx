@@ -29,6 +29,7 @@ import { EmptyState } from '../../ui/empty-state.js'
 import { FilterTabs } from '../../ui/filter-tabs.js'
 import { Textarea } from '../../ui/input.js'
 import { type Status, StatusDot } from '../../ui/status-dot.js'
+import { sectionPath } from '../policies/view.js'
 import { interviewRecordingPath, type RecruitingClient } from './api/client.js'
 import type { Application, ConversationHold, Interview, LiveAttempt, TranscriptLine } from './api/schemas.js'
 import { codingAttemptsPath } from './coding.js'
@@ -327,8 +328,10 @@ function TeamQuestionItem({
 }) {
   const inputId = useId()
   const problemId = useId()
-  const [value, setValue] = useState('')
+  const draft = question.draft
+  const [value, setValue] = useState(draft?.answer ?? '')
   const [state, setState] = useState<'idle' | 'short' | 'sending' | 'failed'>('idle')
+  const approving = draft !== null && value.trim() === draft.answer
   const submit = (event: SyntheticEvent) => {
     event.preventDefault()
     const answer = value.trim()
@@ -342,25 +345,56 @@ function TeamQuestionItem({
   }
   const problem =
     state === 'failed' ? messages.actionFailed : state === 'short' ? text.teamQuestions.empty : null
+  const field = (
+    <Textarea
+      id={inputId}
+      className={draft ? 'e-ai-wash' : undefined}
+      value={value}
+      rows={2}
+      maxLength={1000}
+      placeholder={text.teamQuestions.placeholder}
+      aria-invalid={state === 'short'}
+      aria-describedby={problem ? problemId : undefined}
+      onChange={(event) => {
+        setValue(event.target.value)
+        if (state === 'short') setState('idle')
+      }}
+    />
+  )
   return (
     <li className="rc-team-question">
       <form className="rc-team-question-form" onSubmit={submit}>
         <label htmlFor={inputId} className="rc-team-question-text">
           {question.question}
         </label>
-        <Textarea
-          id={inputId}
-          value={value}
-          rows={2}
-          maxLength={1000}
-          placeholder={text.teamQuestions.placeholder}
-          aria-invalid={state === 'short'}
-          aria-describedby={problem ? problemId : undefined}
-          onChange={(event) => {
-            setValue(event.target.value)
-            if (state === 'short') setState('idle')
-          }}
-        />
+        {draft ? (
+          <div
+            className={
+              approving ? 'rc-team-question-draft e-ai-draft' : 'rc-team-question-draft e-ai-draft is-owned'
+            }
+          >
+            <p className="rc-team-question-source">
+              <AgentMark />
+              <span>{text.teamQuestions.draftFrom}</span>
+              {draft.sources.map((source, index) => (
+                <span key={`${source.policyId}:${source.section}`}>
+                  {index > 0 ? '; ' : null}
+                  <Link to={sectionPath(source.policyId, source.section)}>
+                    {source.title} · {source.section}
+                  </Link>
+                </span>
+              ))}
+            </p>
+            {draft.gap ? (
+              <p className="rc-team-question-gap">
+                {interpolate(text.teamQuestions.draftGap, { gap: draft.gap })}
+              </p>
+            ) : null}
+            {field}
+          </div>
+        ) : (
+          field
+        )}
         {problem ? (
           <p id={problemId} className="rc-team-question-problem" role="alert">
             {problem}
@@ -368,7 +402,11 @@ function TeamQuestionItem({
         ) : null}
         <div className="rc-team-question-foot">
           <Button type="submit" variant="primary" size="sm" disabled={state === 'sending'}>
-            {state === 'sending' ? text.teamQuestions.sending : text.teamQuestions.send}
+            {state === 'sending'
+              ? text.teamQuestions.sending
+              : approving
+                ? text.teamQuestions.approve
+                : text.teamQuestions.send}
           </Button>
         </div>
       </form>
