@@ -27,7 +27,7 @@ export const messages = {
   results: {
     connected: {
       title: 'Slack conectado.',
-      text: 'A Colmeia passa a ler os canais públicos em que você está e as conversas diretas em que todas as pessoas conectaram.',
+      text: 'A Colmeia passa a ler os canais públicos em que você está e as conversas diretas em que todas as pessoas conectaram, e anota o feedback que a liderança dá nas mensagens diretas.',
     },
     other_account: {
       title: 'Essa conta do Slack não é a sua conta de trabalho.',
@@ -63,6 +63,10 @@ export const messages = {
           text: 'Só temas que juntam 5 pessoas ou mais, sem nome e sem citação.',
         },
         {
+          title: 'Feedback da liderança',
+          text: 'Quando a liderança dá feedback numa mensagem direta com alguém do time dela, a IA guarda só esse trecho como evidência de feedback e avaliação. Só as duas pessoas leem o trecho.',
+        },
+        {
           title: 'Caso de conduta grave, como assédio',
           text: 'Vai em sigilo só para quem recebe o canal de escuta, com a conversa como prova. Nenhuma outra conversa é guardada.',
         },
@@ -71,7 +75,8 @@ export const messages = {
     never: {
       title: 'O que nunca aparece',
       items: [
-        'Suas mensagens para Gente, a liderança ou quem administra a Colmeia',
+        'Suas mensagens para Gente ou quem administra a Colmeia',
+        'O que você escreve à sua liderança. Da conversa com ela, só o feedback que ela dá a você',
         'Conversa com alguém que não conectou o Slack',
         'Canais privados',
       ],

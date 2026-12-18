@@ -206,7 +206,7 @@ describe('the window of a local day', () => {
 })
 
 describe('a direct conversation between a leader and their person', () => {
-  it('counts as a chat contact on the day both wrote, with no text', async () => {
+  it('counts as a chat contact on the day both wrote, with the lines of that day for the feedback reading', async () => {
     const h = setup(oneOnOne)
     await h.service.runOnce()
     expect(h.contacts).toEqual([
@@ -216,8 +216,10 @@ describe('a direct conversation between a leader and their person', () => {
         channel: 'chat',
         startedAt: new Date(Number(at('15:30:10')) * 1000).toISOString(),
         participants: ['ana@example.com', 'bruno@example.com'],
+        transcript: expect.stringMatching(/ana@example\.com: .+\n.*bruno@example\.com: /),
       },
     ])
+    expect((h.contacts[0] as { transcript: string }).transcript).not.toContain('[earlier day]')
   })
 
   it('does not count a day only one of them wrote', async () => {

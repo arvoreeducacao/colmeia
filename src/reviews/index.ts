@@ -25,6 +25,7 @@ export type ReviewsModuleDeps = {
   gateway: ModelGateway
   hiring: HiringSource
   activity: ActivitySource & ReviewEvidenceSource
+  evidence?: ReviewEvidenceSource
   slack?: ProbationSlack | null
   baseUrl: string
   now?: () => Date
@@ -53,7 +54,7 @@ export function createReviewsModule(deps: ReviewsModuleDeps) {
     vault: deps.vault,
     gateway: deps.gateway,
     actions: new AgentActionLog(deps.pool),
-    evidence: deps.activity,
+    evidence: deps.evidence ?? deps.activity,
     hiring: deps.hiring,
     inProbation,
     slack: deps.slack ? { direct: deps.slack.direct } : null,

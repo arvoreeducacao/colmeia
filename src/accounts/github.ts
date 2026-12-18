@@ -2,7 +2,7 @@ import { createSign } from 'node:crypto'
 import { z } from 'zod'
 import { type AccountReader, type ExternalAccount, readerError } from './types.js'
 
-const API = 'https://api.github.com'
+export const GITHUB_API = 'https://api.github.com'
 
 export type GitHubReaderConfig = {
   org: string
@@ -37,7 +37,7 @@ const pageSchema = z.object({
   }),
 })
 
-const headers = (token: string, scheme: 'Bearer' | 'token' = 'Bearer') => ({
+export const githubHeaders = (token: string, scheme: 'Bearer' | 'token' = 'Bearer') => ({
   authorization: `${scheme} ${token}`,
   accept: 'application/vnd.github+json',
   'x-github-api-version': '2022-11-28',
@@ -51,23 +51,24 @@ export function appJwt(appId: string, privateKey: string, now: number): string {
   return `${unsigned}.${createSign('RSA-SHA256').update(unsigned).sign(privateKey, 'base64url')}`
 }
 
-async function installationToken(
+export async function installationToken(
   config: Extract<GitHubReaderConfig['auth'], { kind: 'app' }>,
   org: string,
   fetcher: typeof fetch,
   now: () => number,
+  permissions: Record<string, 'read'> = { members: 'read' },
 ): Promise<string> {
   const jwt = appJwt(config.appId, config.privateKey, now())
-  const found = await fetcher(`${API}/orgs/${encodeURIComponent(org)}/installation`, {
-    headers: headers(jwt),
+  const found = await fetcher(`${GITHUB_API}/orgs/${encodeURIComponent(org)}/installation`, {
+    headers: githubHeaders(jwt),
     signal: AbortSignal.timeout(15_000),
   })
   if (!found.ok) throw readerError('github', 'installation', found.status)
   const { id } = z.object({ id: z.number() }).parse(await found.json())
-  const created = await fetcher(`${API}/app/installations/${id}/access_tokens`, {
+  const created = await fetcher(`${GITHUB_API}/app/installations/${id}/access_tokens`, {
     method: 'POST',
-    headers: headers(jwt),
-    body: JSON.stringify({ permissions: { members: 'read' } }),
+    headers: githubHeaders(jwt),
+    body: JSON.stringify({ permissions }),
     signal: AbortSignal.timeout(15_000),
   })
   if (!created.ok) throw readerError('github', 'access token', created.status)
@@ -89,9 +90,9 @@ export function createGitHubReader(
       const accounts: ExternalAccount[] = []
       let after: string | null = null
       do {
-        const response = await fetcher(`${API}/graphql`, {
+        const response = await fetcher(`${GITHUB_API}/graphql`, {
           method: 'POST',
-          headers: { ...headers(token), 'content-type': 'application/json' },
+          headers: { ...githubHeaders(token), 'content-type': 'application/json' },
           body: JSON.stringify({ query: QUERY, variables: { org: config.org, after } }),
           signal: AbortSignal.timeout(20_000),
         })

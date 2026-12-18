@@ -29,6 +29,7 @@ import { BACKGROUND_LOOPS_LOCK, connectLockSession, runAsLeader } from './db/lea
 import { migrate } from './db/migrate.js'
 import { createPool } from './db/pool.js'
 import { createDevelopmentModule } from './development/index.js'
+import { createEvidenceModule } from './evidence/index.js'
 import { createFeedbackModule } from './feedback/index.js'
 import { createMcpRequestBoard, loadRequestBoardConfig } from './flows/board.js'
 import { createHandoffActions, handoffSpecs, pendingReadyNote } from './flows/handoff.js'
@@ -238,7 +239,8 @@ const time = createTimeModule({
   timeline: core,
   storage: { pool, vault },
 })
-const accounts = createAccountsModule({ config: loadAccountsConfig() })
+const accountsConfig = loadAccountsConfig()
+const accounts = createAccountsModule({ config: accountsConfig })
 if (accounts.readings.configured.length === 0)
   console.warn('no account reader is configured: Acessos shows only what the people team marks')
 accounts.start()
@@ -354,6 +356,14 @@ if (!complianceConfig)
 if (!conversations.hookRoutes)
   console.warn('CONVERSATIONS_INBOUND_TOKEN is not set: meeting recorders cannot send conversations')
 if (!conversations.notices) console.warn('SLACK_BOT_TOKEN is not set: conversation alerts stay on the screen')
+const evidence = createEvidenceModule({
+  pool,
+  core,
+  accounts: accountsConfig,
+  readings: accounts.readings,
+  slackAvailable: () => slackConnections.available,
+  conversations: conversations.service,
+})
 const reviews = createReviewsModule({
   pool,
   core,
@@ -369,6 +379,7 @@ const reviews = createReviewsModule({
     partnerOf: (applicationId) => recruiting.evidence.partnerOf(applicationId),
   },
   activity: conversations.service,
+  evidence: evidence.evidence,
   slack: slackConfig
     ? { direct: createSlackDirect(slackConfig.botToken), threads: new SlackThreads(pool) }
     : null,
@@ -381,7 +392,7 @@ const development = createDevelopmentModule({
   core,
   vault,
   gateway,
-  evidence: conversations.service,
+  evidence: evidence.evidence,
   tracks: learning.service,
   slack: slackConfig ? { direct: createSlackDirect(slackConfig.botToken) } : null,
   baseUrl: config.baseUrl,
@@ -661,6 +672,7 @@ const app = createApp(
     policies,
     launches,
     feedback,
+    evidenceSources: evidence.routes,
     agentWork: createAgentWorkApi({ source: new AgentActionLog(pool) }),
     slackConnections,
     theme: {
