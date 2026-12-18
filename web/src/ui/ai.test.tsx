@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
-import { AiMark, AiTag, AiWork, elapsedSeconds, RollNumber, StreamText, wordsOf } from './ai.js'
+import { AiMark, AiTag, AiWork, elapsedSeconds, RollNumber, StreamText, wordsOf, wordsShown } from './ai.js'
 
 describe('AiMark', () => {
   it('draws five hidden dots and adds the state class', () => {
@@ -67,6 +67,13 @@ describe('StreamText', () => {
   it('keeps the full text for screen readers', () => {
     const html = renderToStaticMarkup(<StreamText text="Uma vaga de dados" />)
     expect(html).toContain('<span class="e-visually-hidden">Uma vaga de dados</span>')
+  })
+
+  it('follows the clock, so a slowed timer catches up instead of dragging the text out', () => {
+    expect(wordsShown(150, 30, 0)).toBe(1)
+    expect(wordsShown(150, 30, 1000)).toBe(30)
+    expect(wordsShown(150, 30, 5000)).toBe(150)
+    expect(wordsShown(150, 30, 60_000)).toBe(150)
   })
 })
 

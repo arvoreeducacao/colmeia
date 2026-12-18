@@ -230,7 +230,28 @@ describe('request page', () => {
       </MemoryRouter>,
     )
     expect(html).toContain('A vaga está pronta')
+    expect(html).toContain('Ela já foi para o time de Gente, que confere e publica.')
     expect(html).toContain(`href="/openings/${drafted.id}"`)
     expect(html).toContain('Pedir outra vaga')
+  })
+
+  it('tells the people team that the next step is theirs', () => {
+    const html = renderToStaticMarkup(
+      <MemoryRouter>
+        <ReadyCard opening={drafted} onAnother={() => {}} approves />
+      </MemoryRouter>,
+    )
+    expect(html).toContain('Falta você conferir o texto e abrir a vaga.')
+    expect(html).toMatch(new RegExp(`href="/openings/${drafted.id}"[^>]*>Conferir e abrir</a>`))
+    expect(html).not.toContain('Ela já foi para o time de Gente')
+  })
+
+  it('heads the sent draft with who acts next', () => {
+    const card = (approves: boolean) =>
+      renderToStaticMarkup(
+        <DraftCard opening={drafted} asking={null} preview={null} flashed={null} sent approves={approves} />,
+      )
+    expect(card(true)).toContain('Esperando você conferir · agora')
+    expect(card(false)).toContain('Enviada para aprovação · agora')
   })
 })

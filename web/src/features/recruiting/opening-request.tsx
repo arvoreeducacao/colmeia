@@ -4,6 +4,7 @@ import { type FormEvent, type ReactNode, useEffect, useId, useRef, useState } fr
 import { Link } from 'react-router'
 import { ApiError } from '../../api/fetch-json.js'
 import { interpolate, plural } from '../../i18n/format.js'
+import { useMaybeSession } from '../../session/session-context.js'
 import { pageTitle } from '../../shell/page-header.js'
 import { AiMark, AiTag, AiWork, prefersReducedMotion, StreamText } from '../../ui/ai.js'
 import { Button, ButtonLink } from '../../ui/button.js'
@@ -217,6 +218,7 @@ export function DraftCard({
   flashed,
   pieces = {},
   sent,
+  approves = false,
   onAboutDone,
 }: {
   opening: RequestedOpening | null
@@ -224,6 +226,7 @@ export function DraftCard({
   preview: { questionId: string; value: string } | null
   flashed: string | null
   sent: boolean
+  approves?: boolean
   onAboutDone?: () => void
 }) {
   const draft: Partial<OpeningDraft> = opening?.draft ?? pieces
@@ -286,7 +289,13 @@ export function DraftCard({
       <header className="orq-draft-head e-ai-wash">
         <p className="orq-draft-tag">
           {sent ? <CheckCircle aria-hidden="true" /> : <AiMark state={complete ? 'idle' : 'working'} />}
-          {sent ? text.draft.sent : complete ? text.draft.complete : text.draft.label}
+          {sent
+            ? approves
+              ? text.draft.waitingYou
+              : text.draft.sent
+            : complete
+              ? text.draft.complete
+              : text.draft.label}
         </p>
         <h2 className="orq-draft-title">
           {title ? (
@@ -487,7 +496,15 @@ export function QuestionCard({
   )
 }
 
-export function ReadyCard({ opening, onAnother }: { opening: RequestedOpening; onAnother: () => void }) {
+export function ReadyCard({
+  opening,
+  onAnother,
+  approves = false,
+}: {
+  opening: RequestedOpening
+  onAnother: () => void
+  approves?: boolean
+}) {
   const heading = useRef<HTMLHeadingElement>(null)
   const headingId = useId()
   useEffect(() => {
@@ -501,10 +518,10 @@ export function ReadyCard({ opening, onAnother }: { opening: RequestedOpening; o
         </span>
         {text.ready.title}
       </h3>
-      <p>{text.ready.body}</p>
+      <p>{approves ? text.ready.yourBody : text.ready.body}</p>
       <div className="orq-ready-actions">
         <ButtonLink to={`/openings/${opening.id}`} variant="primary">
-          {text.ready.see}
+          {approves ? text.ready.yourSee : text.ready.see}
         </ButtonLink>
         <Button variant="quiet" onClick={onAnother}>
           {text.ready.another}
@@ -516,6 +533,8 @@ export function ReadyCard({ opening, onAnother }: { opening: RequestedOpening; o
 
 export function OpeningRequestPage() {
   const { client } = useRecruiting()
+  const session = useMaybeSession()
+  const approves = session?.roles.some((role) => role === 'people_team' || role === 'admin') ?? false
   const [value, setValue] = useState('')
   const [phase, setPhase] = useState<Phase>('compose')
   const [opening, setOpening] = useState<RequestedOpening | null>(null)
@@ -676,7 +695,9 @@ export function OpeningRequestPage() {
               onPreview={(next) => setPreview(next ? { questionId: current.id, value: next } : null)}
             />
           ) : null}
-          {phase === 'ready' && opening ? <ReadyCard opening={opening} onAnother={reset} /> : null}
+          {phase === 'ready' && opening ? (
+            <ReadyCard opening={opening} onAnother={reset} approves={approves} />
+          ) : null}
         </section>
         <section className="orq-right">
           {sent ? (
@@ -687,6 +708,7 @@ export function OpeningRequestPage() {
               flashed={flashed}
               pieces={pieces}
               sent={phase === 'ready'}
+              approves={approves}
               onAboutDone={() => setAboutDone(true)}
             />
           ) : (
@@ -696,7 +718,7 @@ export function OpeningRequestPage() {
       </div>
       {toast ? (
         <div className="e-toast" role="status">
-          {text.ready.toast}
+          {approves ? text.ready.yourToast : text.ready.toast}
         </div>
       ) : null}
     </>
