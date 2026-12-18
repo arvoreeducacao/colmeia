@@ -1000,7 +1000,9 @@
 }
 
 .pp-image-caption {
+  min-height: calc(2 * 1.4 * 12px);
   font-size: 12px;
+  line-height: 1.4;
   color: var(--ink-2);
 }
 
