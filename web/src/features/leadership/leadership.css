@@ -437,6 +437,17 @@
   line-height: 1.6;
 }
 
+.ld-calendar-title {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ld-calendar-title p {
+  margin: 0;
+  font-size: 12px;
+}
+
 .ld-calendar {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

@@ -156,7 +156,8 @@ export const messages = {
     },
     calendar: {
       title: 'Agenda de 1:1',
-      help: 'Vem da agenda Google da liderança: conta a reunião só entre a liderança e uma pessoa do time. Desmarcada é a que foi cancelada ou recusada por uma das duas.',
+      source: 'Vem da agenda Google da liderança.',
+      help: 'Conta a reunião só entre a liderança e uma pessoa do time, nas próximas 4 semanas e nas últimas 12. Desmarcada é a que foi cancelada ou recusada por uma das duas.',
       next: 'Próximas',
       history: 'Histórico',
       count: { zero: 'nenhuma', one: '1 reunião', other: '{count} reuniões' },

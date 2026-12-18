@@ -440,7 +440,7 @@ export function Quality({
   )
 }
 
-const HISTORY_ROWS = 6
+const CALENDAR_ROWS = 6
 
 const calendarTone: Record<CalendarItem['status'], Status> = {
   scheduled: 'idle',
@@ -448,7 +448,7 @@ const calendarTone: Record<CalendarItem['status'], Status> = {
   cancelled: 'warn',
 }
 
-function CalendarRows({ items }: { items: readonly CalendarItem[] }) {
+function CalendarRows({ items, ahead = false }: { items: readonly CalendarItem[]; ahead?: boolean }) {
   const c = t.calendar
   return (
     <ul className="ld-calendar-list">
@@ -459,10 +459,12 @@ function CalendarRows({ items }: { items: readonly CalendarItem[] }) {
           <span className="ld-calendar-when e-muted">
             {interpolate(c.when, { day: longDay(item.startsAt), hour: hourOf(item.startsAt) })}
           </span>
-          <span className="ld-calendar-status">
-            <StatusDot status={calendarTone[item.status]} />
-            {c.status[item.status]}
-          </span>
+          {ahead && item.status === 'scheduled' ? null : (
+            <span className="ld-calendar-status">
+              <StatusDot status={calendarTone[item.status]} />
+              {c.status[item.status]}
+            </span>
+          )}
         </li>
       ))}
     </ul>
@@ -477,40 +479,54 @@ export function OneOnOneCalendar({
   now?: Date
 }) {
   const c = t.calendar
-  const [all, setAll] = useState(false)
   const at = now.toISOString()
   const ahead = (item: CalendarItem) => item.status === 'scheduled' || item.startsAt >= at
   const next = items.filter(ahead)
   const past = items.filter((item) => !ahead(item)).reverse()
-  const shown = all ? past : past.slice(0, HISTORY_ROWS)
   return (
     <section className="ld-section" aria-labelledby="ld-calendar-title">
-      <h2 id="ld-calendar-title" className="ld-section-title">
-        {c.title}
-        <HelpTip label={c.title} text={c.help} />
-      </h2>
+      <div className="ld-calendar-title">
+        <h2 id="ld-calendar-title" className="ld-section-title">
+          {c.title}
+          <HelpTip label={c.title} text={c.help} />
+        </h2>
+        <p className="e-muted">{c.source}</p>
+      </div>
       <div className="ld-calendar">
-        <div className="ld-calendar-col">
-          <h3 className="ld-calendar-head">
-            {c.next}
-            <span className="e-muted">{plural(next.length, c.count)}</span>
-          </h3>
-          {next.length === 0 ? <p className="e-muted">{c.noNext}</p> : <CalendarRows items={next} />}
-        </div>
-        <div className="ld-calendar-col">
-          <h3 className="ld-calendar-head">
-            {c.history}
-            <span className="e-muted">{plural(past.length, c.count)}</span>
-          </h3>
-          {past.length === 0 ? <p className="e-muted">{c.noHistory}</p> : <CalendarRows items={shown} />}
-          {past.length > HISTORY_ROWS ? (
-            <Button variant="quiet" size="sm" className="ld-calendar-more" onClick={() => setAll(!all)}>
-              {all ? c.showLess : interpolate(c.showAll, { count: past.length })}
-            </Button>
-          ) : null}
-        </div>
+        <CalendarColumn title={c.next} empty={c.noNext} items={next} ahead />
+        <CalendarColumn title={c.history} empty={c.noHistory} items={past} />
       </div>
     </section>
+  )
+}
+
+function CalendarColumn({
+  title,
+  empty,
+  items,
+  ahead = false,
+}: {
+  title: string
+  empty: string
+  items: readonly CalendarItem[]
+  ahead?: boolean
+}) {
+  const c = t.calendar
+  const [all, setAll] = useState(false)
+  const shown = all ? items : items.slice(0, CALENDAR_ROWS)
+  return (
+    <div className="ld-calendar-col">
+      <h3 className="ld-calendar-head">
+        {title}
+        <span className="e-muted">{plural(items.length, c.count)}</span>
+      </h3>
+      {items.length === 0 ? <p className="e-muted">{empty}</p> : <CalendarRows items={shown} ahead={ahead} />}
+      {items.length > CALENDAR_ROWS ? (
+        <Button variant="quiet" size="sm" className="ld-calendar-more" onClick={() => setAll(!all)}>
+          {all ? c.showLess : interpolate(c.showAll, { count: items.length })}
+        </Button>
+      ) : null}
+    </div>
   )
 }
 

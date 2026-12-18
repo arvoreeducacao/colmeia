@@ -320,11 +320,24 @@ describe('the 1:1 agenda of a leader', () => {
     expect(next).toContain('Próximas')
     expect(next).toContain('1 reunião')
     expect(next).toContain('qua, 17 de mar · 10:00')
-    expect(next).toContain('marcada')
+    expect(next).not.toContain('>marcada')
     expect(history).toContain('2 reuniões')
     expect(history).toContain('desmarcada')
     expect(history?.indexOf('Caio Reis')).toBeLessThan(history?.indexOf('Bruna Lima') ?? 0)
     expect(html).not.toContain('Ver as')
+  })
+
+  it('shows six 1:1s in each list and marks only the cancelled ones ahead', () => {
+    const ahead = Array.from({ length: 8 }, (_, index) => ({
+      person: who('Bruna Lima'),
+      startsAt: `2027-03-${String(11 + index).padStart(2, '0')}T13:00:00.000Z`,
+      status: index === 1 ? ('cancelled' as const) : ('scheduled' as const),
+    }))
+    const html = inRouter(<OneOnOneCalendar now={now} items={ahead} />)
+    expect(html.match(/ld-calendar-row/g)).toHaveLength(6)
+    expect(html).toContain('Ver as 8')
+    expect(html).toContain('desmarcada')
+    expect(html).not.toContain('>marcada')
   })
 
   it('says when there is nothing on the calendar and shows the section only when the calendar is read', () => {
