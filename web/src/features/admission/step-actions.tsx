@@ -29,14 +29,19 @@ function label(step: StepView, command: StepCommand): string {
   return text.approve
 }
 
+export const leadsDecision = (step: StepView) =>
+  commandsOf(step).some((command) => command === 'approve' || (command === 'complete' && handoffDraft(step)))
+
 export function StepActions({
   requestId,
   step,
   onChanged,
+  lead = false,
 }: {
   requestId: string
   step: StepView
   onChanged: () => void
+  lead?: boolean
 }) {
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState(false)
@@ -61,7 +66,9 @@ export function StepActions({
           key={command}
           size="sm"
           variant={
-            command === 'approve' || (command === 'complete' && handoffDraft(step)) ? 'primary' : 'default'
+            lead && (command === 'approve' || (command === 'complete' && handoffDraft(step)))
+              ? 'primary'
+              : 'default'
           }
           disabled={busy}
           onClick={() => void run(command)}

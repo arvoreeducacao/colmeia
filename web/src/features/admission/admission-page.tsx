@@ -33,7 +33,7 @@ import { HandoffText } from './handoff-text.js'
 import { JourneyApproval, journeyDraft, sentLine, unfinished } from './journey-step.js'
 import { messages } from './messages.js'
 import { RecordForm } from './record-form.js'
-import { StepActions } from './step-actions.js'
+import { leadsDecision, StepActions } from './step-actions.js'
 import {
   arrivalTitle,
   byAction,
@@ -108,6 +108,7 @@ function StepCard({
   onChanged,
   recipients,
   directory,
+  lead,
 }: {
   requestId: string
   templateId: string | null
@@ -115,6 +116,7 @@ function StepCard({
   onChanged: () => void
   recipients: { person: string; leader: string | null }
   directory: Directory
+  lead: boolean
 }) {
   const tone: StepTone = toneOf(step)
   const draft = journeyDraft(step)
@@ -143,7 +145,9 @@ function StepCard({
         {note ? <small>{note}</small> : null}
         {sent ? <small className={sent.fresh ? 'adm-sent e-fresh' : 'adm-sent'}>{sent.text}</small> : null}
         {handoff ? <HandoffText draft={handoff} /> : null}
-        {gap ? <GapFill requestId={requestId} gap={gap} directory={directory} onChanged={onChanged} /> : null}
+        {gap ? (
+          <GapFill requestId={requestId} gap={gap} directory={directory} onChanged={onChanged} lead={lead} />
+        ) : null}
         <span className="adm-step-meta">
           {step.approval && tone !== 'done' && tone !== 'skipped' ? (
             <span className="adm-step-approval">{messages.step.approvalBy[step.approval]}</span>
@@ -156,9 +160,10 @@ function StepCard({
             draft={draft}
             templateId={templateId}
             onChanged={onChanged}
+            lead={lead}
           />
         ) : (
-          <StepActions requestId={requestId} step={step} onChanged={onChanged} />
+          <StepActions requestId={requestId} step={step} onChanged={onChanged} lead={lead && !gap} />
         )}
       </div>
     </li>
@@ -250,6 +255,10 @@ export function AdmissionView({
     leader ? interpolate(messages.record.summary.leader, { name: leader }) : null,
   ].filter(Boolean)
   const open = request.status === 'running' || request.status === 'planning'
+  const leadKey =
+    phases(view.steps)
+      .flatMap((group) => group.steps)
+      .find((step) => leadsDecision(step) || (step.canDecide && recordGap(step) !== null))?.key ?? null
   return (
     <>
       <Crumb name={fullName(request, record)} />
@@ -257,7 +266,8 @@ export function AdmissionView({
         <section className="adm-main">
           <div className="adm-who">
             <div className="adm-who-text">
-              <h1 className="e-h1">{arrivalTitle(name, startDate, today)}</h1>
+              <p className="e-model-eyebrow">{text.eyebrow}</p>
+              <h1 className="e-model-title">{arrivalTitle(name, startDate, today)}</h1>
               <p className="adm-who-meta">
                 <span className="adm-agent">
                   <AiMark />
@@ -315,6 +325,7 @@ export function AdmissionView({
                     onChanged={onChanged}
                     recipients={{ person: firstOf(name), leader: leader ? firstOf(leader) : null }}
                     directory={data.directory}
+                    lead={step.key === leadKey}
                   />
                 ))}
               </ul>

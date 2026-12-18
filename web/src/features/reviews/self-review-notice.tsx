@@ -26,7 +26,7 @@ export function SelfReviewNoticeView({ pending }: { pending: readonly SelfReview
         <StatusDot status="warn" />
         {selfReviewNoticeText(pending)}
       </span>
-      <ButtonLink variant="primary" size="sm" to="/me/reviews">
+      <ButtonLink size="sm" to="/me/reviews">
         {text.action}
       </ButtonLink>
     </NoticeBar>

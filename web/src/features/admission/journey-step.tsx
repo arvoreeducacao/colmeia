@@ -127,6 +127,7 @@ export function JourneyApproval({
   draft,
   templateId,
   onChanged,
+  lead = false,
   fetcher = fetch,
 }: {
   requestId: string
@@ -134,6 +135,7 @@ export function JourneyApproval({
   draft: JourneyDraft
   templateId: string | null
   onChanged: () => void
+  lead?: boolean
   fetcher?: typeof fetch
 }) {
   const [open, setOpen] = useState(draft.needsText)
@@ -191,7 +193,12 @@ export function JourneyApproval({
       ) : null}
       <div className="adm-step-actions">
         {step.canDecide ? (
-          <Button size="sm" variant="primary" disabled={busy} onClick={() => void approve()}>
+          <Button
+            size="sm"
+            variant={lead ? 'primary' : 'default'}
+            disabled={busy}
+            onClick={() => void approve()}
+          >
             {busy ? messages.step.working : text.approveAndSend}
           </Button>
         ) : null}

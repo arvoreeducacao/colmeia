@@ -14,11 +14,13 @@ export function GapFill({
   gap,
   directory,
   onChanged,
+  lead = false,
 }: {
   requestId: string
   gap: RecordGap
   directory: Directory
   onChanged: () => void
+  lead?: boolean
 }) {
   const [value, setValue] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -62,7 +64,7 @@ export function GapFill({
         value={value}
         onChange={(next) => setValue(next)}
       />
-      <Button size="sm" variant="primary" disabled={busy} onClick={() => void save()}>
+      <Button size="sm" variant={lead ? 'primary' : 'default'} disabled={busy} onClick={() => void save()}>
         {busy ? text.saving : text.save}
       </Button>
       {failed ? (

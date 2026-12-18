@@ -31,8 +31,10 @@
   position: relative;
   display: flex;
   flex-direction: column;
-  gap: 16px;
-  padding: 20px 24px 32px;
+  gap: var(--cera-space-8);
+  width: 100%;
+  max-width: 960px;
+  padding: var(--cera-space-10) var(--cera-space-6) var(--cera-space-14);
   min-width: 0;
 }
 
@@ -46,8 +48,9 @@
   min-width: 0;
 }
 
-.adm-who h1 {
-  font-size: 22px;
+.adm-who-text {
+  display: grid;
+  gap: var(--cera-space-2);
 }
 
 .adm-who-meta {
@@ -55,8 +58,7 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 4px 12px;
-  margin-top: 4px;
-  font-size: 13px;
+  font-size: var(--cera-text-16);
   color: var(--muted);
 }
 
@@ -115,7 +117,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 11.5px;
+  font-size: var(--cera-text-13);
   font-weight: 550;
   color: var(--muted);
 }
@@ -132,9 +134,6 @@
   flex-direction: column;
   margin: 0;
   padding: 0;
-  border: 1px solid var(--line);
-  border-radius: var(--r-card);
-  background: var(--card);
   list-style: none;
 }
 
@@ -143,7 +142,7 @@
   grid-template-columns: 96px 20px minmax(0, 1fr);
   align-items: start;
   gap: 12px;
-  padding: 10px 14px;
+  padding: var(--cera-space-4) 0;
 }
 
 .adm-step + .adm-step {
@@ -204,12 +203,12 @@
 }
 
 .adm-step-body b {
-  font-size: 13px;
-  font-weight: 550;
+  font-size: var(--cera-text-16);
+  font-weight: 600;
 }
 
 .adm-step-body small {
-  font-size: 12px;
+  font-size: var(--cera-text-14);
   line-height: 1.4;
   color: var(--muted);
 }
