@@ -149,7 +149,7 @@ describe('admission starters and time', () => {
     expect(clt?.steps.slice(0, 20).map((step) => step.action)).toEqual([
       'draft_record',
       'draft_email',
-      null,
+      'send_contract',
       'request_accounts',
       'request_equipment',
       'draft_email',

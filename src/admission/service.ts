@@ -34,6 +34,7 @@ import {
   validNationalId,
   validPis,
 } from './documents.js'
+import { companyFacts, companyOf } from './journey.js'
 import {
   type AdmissionRecord,
   accessOutputSchema,
@@ -59,6 +60,7 @@ import {
   recordPrompt,
   recordSystem,
 } from './record.js'
+import { type ContractKind, type Signatree, SignatreeError } from './signatree.js'
 import { admissionStarters } from './starters.js'
 import { dayLabel, localClock, zonedTime } from './time.js'
 
@@ -77,6 +79,7 @@ export type AdmissionDeps = {
   baseUrl: string
   emailDomain: string | null
   access?: AccessState
+  signatree?: { client: Signatree; templates: Partial<Record<ContractKind, string>> }
   now?: () => Date
   timeZone?: string
 }
@@ -103,6 +106,12 @@ export type LinkPage = {
 }
 
 const AGENT = 'admission'
+const contractOutputSchema = z.object({
+  manual: z.boolean(),
+  templateId: z.string().optional(),
+  envelopeId: z.string().optional(),
+  sentAt: z.string().optional(),
+})
 const HOUR = 60 * 60 * 1000
 const DAY = 24 * HOUR
 const contractLabels: Record<NonNullable<Hire['contract']>, string> = {
@@ -200,6 +209,12 @@ export class AdmissionService {
           name: 'Montar a assinatura de e-mail',
           run: (ctx) => this.draftSignature(ctx),
         },
+        {
+          key: 'send_contract',
+          name: 'Mandar o contrato pelo Signatree',
+          run: (ctx) => (ctx.step.approval ? this.draftContract(ctx) : this.followContract(ctx)),
+          approved: (ctx) => this.sendContract(ctx),
+        },
         { key: 'prepare_access', name: 'Acompanhar os acessos', run: (ctx) => this.followAccess(ctx) },
         { key: 'complete_admission', name: 'Concluir a admissão', run: (ctx) => this.complete(ctx) },
       ],
@@ -251,6 +266,135 @@ export class AdmissionService {
     const hire = await this.deps.hires.hire(applicationId)
     if (!hire) throw new Error('the hired application is gone')
     return hire
+  }
+
+  private contractTemplate(hire: Hire): string | null {
+    const signatree = this.deps.signatree
+    if (!signatree || !hire.contract) return null
+    return signatree.templates[hire.contract] ?? null
+  }
+
+  private async contractFacts(request: FlowRequest) {
+    const hire = await this.requireHire(request)
+    const person = await this.requirePerson(request)
+    const [positions, teams] = await Promise.all([this.deps.core.listPositions(), this.deps.core.listTeams()])
+    return {
+      hire,
+      person,
+      position: positions.find((item) => item.id === person.positionId)?.title ?? hire.openingTitle,
+      team: teams.find((item) => item.id === person.teamId)?.name ?? null,
+      company: companyOf(person.workEmail),
+    }
+  }
+
+  private async draftContract(ctx: ActionContext): Promise<ActionResult> {
+    const { hire, person, position, company } = await this.contractFacts(ctx.request)
+    const templateId = this.contractTemplate(hire)
+    if (!templateId || !hire.email) {
+      return {
+        status: 'done',
+        note: !this.deps.signatree
+          ? 'O Signatree ainda não está ligado na Colmeia. Mande o contrato pelo Signatree e aprove esta etapa quando a pessoa assinar.'
+          : !templateId
+            ? 'Não há modelo de contrato no Signatree para este tipo de contratação. Mande o contrato pelo Signatree e aprove esta etapa quando a pessoa assinar.'
+            : 'A candidatura não tem e-mail para receber o contrato. Mande o contrato pelo Signatree e aprove esta etapa quando a pessoa assinar.',
+        output: { manual: true },
+      }
+    }
+    const start = ctx.request.anchorDate ? dayLabel(ctx.request.anchorDate, this.timeZone) : 'data a definir'
+    return {
+      status: 'done',
+      note: [
+        `Contrato pronto para ir pelo Signatree: ${contractLabels[hire.contract as ContractKind]}, ${companyFacts[company].name}, ${position}, início ${start}.`,
+        `Quem assina: ${person.name}, no e-mail ${hire.email}.`,
+        'O salário entra só no envio, lido do cadastro. Ao aprovar, a Colmeia manda o contrato e acompanha a assinatura.',
+      ].join('\n'),
+      output: { manual: false, templateId },
+    }
+  }
+
+  private async sendContract(ctx: ActionContext): Promise<Partial<ActionResult> | undefined> {
+    const signatree = this.deps.signatree
+    const draft = parseOutput(contractOutputSchema, ctx.step.output)
+    if (!signatree || !draft || draft.manual || !draft.templateId) return undefined
+    if (draft.envelopeId) return { status: 'waiting', wakeAt: ctx.now, output: draft }
+    const { hire, person, position, team, company } = await this.contractFacts(ctx.request)
+    if (!hire.email || !hire.contract)
+      throw new FlowError('invalid_state', 'the hire has no e-mail or contract type')
+    const salary = await this.deps.core.readFieldAsAgent(AGENT, person.id, 'salary', 'admission_contract')
+    if (!salary) throw new FlowError('invalid_state', 'the salary is missing from the record')
+    const reference = `admission:${ctx.request.id}`
+    try {
+      const created = await signatree.client.create(
+        {
+          title: `Contrato de trabalho de ${person.name}`,
+          templateId: draft.templateId,
+          signer: { name: person.name, email: hire.email },
+          externalReference: reference,
+          variables: {
+            name: person.name,
+            email: hire.email,
+            work_email: person.workEmail,
+            position,
+            team: team ?? '',
+            start_date: ctx.request.anchorDate ?? '',
+            contract_type: hire.contract,
+            company: companyFacts[company].name,
+            company_tax_id: companyFacts[company].taxId,
+            salary,
+          },
+        },
+        `${reference}:create`,
+      )
+      const sent = await signatree.client.send(created.id, `${reference}:send`)
+      return {
+        status: 'waiting',
+        wakeAt: new Date(ctx.now.getTime() + HOUR),
+        note: 'Contrato mandado pelo Signatree. Esperando a assinatura.',
+        output: { ...draft, envelopeId: sent.id, sentAt: ctx.now.toISOString() },
+      }
+    } catch (error) {
+      if (error instanceof SignatreeError)
+        throw new FlowError(
+          'invalid_state',
+          `the contract could not be sent (${error.step}, ${error.status})`,
+        )
+      throw error
+    }
+  }
+
+  private async followContract(ctx: ActionContext): Promise<ActionResult> {
+    const signatree = this.deps.signatree
+    const draft = parseOutput(contractOutputSchema, ctx.step.output)
+    if (!signatree || !draft?.envelopeId) {
+      return {
+        status: 'waiting',
+        wakeAt: null,
+        note: 'Esperando Gente confirmar que o contrato foi assinado.',
+      }
+    }
+    const envelope = await signatree.client.get(draft.envelopeId)
+    if (envelope.state === 'completed') {
+      const at = envelope.completedAt ? dayLabel(envelope.completedAt.slice(0, 10), this.timeZone) : 'agora'
+      return { status: 'done', note: `Contrato assinado no Signatree (${at}).`, output: draft }
+    }
+    if (envelope.state === 'declined' || envelope.state === 'voided' || envelope.state === 'expired') {
+      const why = { declined: 'foi recusado', voided: 'foi cancelado', expired: 'venceu sem assinatura' }[
+        envelope.state
+      ]
+      return {
+        status: 'waiting',
+        wakeAt: null,
+        note: `O contrato ${why} no Signatree. Gente resolve no Signatree e conclui esta etapa quando a pessoa assinar.`,
+        output: draft,
+      }
+    }
+    return {
+      status: 'waiting',
+      wakeAt: new Date(ctx.now.getTime() + HOUR),
+      note: 'Contrato no Signatree. Esperando a assinatura.',
+      output: draft,
+    }
   }
 
   private async requirePerson(request: FlowRequest) {

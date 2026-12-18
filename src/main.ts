@@ -4,6 +4,7 @@ import { serve } from '@hono/node-server'
 import { createAccessModule } from './access/index.js'
 import { createAccountsModule, loadAccountsConfig } from './accounts/index.js'
 import { createAdmissionModule } from './admission/index.js'
+import { createSignatree, loadSignatreeConfig } from './admission/signatree.js'
 import { AgentActionLog } from './agents/actions.js'
 import { createModelGateway, createUnconfiguredGateway, loadGatewayConfig } from './agents/gateway.js'
 import { createAgentWorkApi } from './agents/work.js'
@@ -178,6 +179,8 @@ for (const [name, configured] of Object.entries({
 })) {
   if (!configured) console.warn(`recruiting ${name} channel is not configured`)
 }
+const signatreeConfig = loadSignatreeConfig()
+if (!signatreeConfig) console.warn('signatree is not configured: admission contracts go by hand')
 const admission = config.sessionSecret
   ? createAdmissionModule({
       engine: flows.engine,
@@ -189,6 +192,9 @@ const admission = config.sessionSecret
       linkSecret: config.sessionSecret,
       baseUrl: config.baseUrl,
       emailDomain: allowedDomains[0] ?? null,
+      signatree: signatreeConfig
+        ? { client: createSignatree(signatreeConfig), templates: signatreeConfig.templates }
+        : undefined,
       timeZone: process.env.TIME_ZONE || undefined,
     })
   : undefined

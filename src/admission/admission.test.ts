@@ -18,6 +18,7 @@ import { ReadAudit } from '../security/audit.js'
 import { createTestVault } from '../security/testing.js'
 import { createApp } from '../server/app.js'
 import { type AdmissionModule, createAdmissionModule } from './index.js'
+import type { Envelope, EnvelopeState, NewEnvelope, Signatree } from './signatree.js'
 
 const config: Config = {
   port: 3000,
@@ -69,6 +70,32 @@ const hire: Hire = {
 }
 
 let clock = new Date('2027-01-11T12:00:00Z')
+const envelopes: { input: NewEnvelope; keys: string[]; state: EnvelopeState }[] = []
+const envelopeOf = (id: string): Envelope => {
+  const envelope = envelopes[Number(id)]
+  if (!envelope) throw new Error(`unknown envelope ${id}`)
+  return {
+    id,
+    state: envelope.state,
+    completedAt: envelope.state === 'completed' ? '2027-01-20T15:00:00Z' : null,
+  }
+}
+const fakeSignatree: Signatree = {
+  async create(input, key) {
+    envelopes.push({ input, keys: [key], state: 'draft' })
+    return envelopeOf(String(envelopes.length - 1))
+  },
+  async send(id, key) {
+    const envelope = envelopes[Number(id)]
+    if (!envelope) throw new Error(`unknown envelope ${id}`)
+    envelope.keys.push(key)
+    envelope.state = 'sent'
+    return envelopeOf(id)
+  },
+  async get(id) {
+    return envelopeOf(id)
+  },
+}
 const sent: HireMessage[] = []
 const fakeHires: RecruitingHires = {
   async hire(id) {
@@ -172,6 +199,7 @@ describe.skipIf(!testDatabaseUrl)('admission agent', () => {
       linkSecret: config.sessionSecret as string,
       baseUrl: config.baseUrl,
       emailDomain: 'example.com',
+      signatree: { client: fakeSignatree, templates: { clt: 'template-clt' } },
       now: () => clock,
       timeZone: 'America/Sao_Paulo',
     })
@@ -278,7 +306,13 @@ describe.skipIf(!testDatabaseUrl)('admission agent', () => {
     )
 
     let steps = await stepsOf(id)
-    expect(steps.contract?.status).toBe('waiting')
+    expect(steps.contract).toMatchObject({
+      status: 'awaiting_approval',
+      approval: 'people_team',
+      output: { manual: false, templateId: 'template-clt' },
+    })
+    expect(steps.contract?.note).toContain('Contrato pronto para ir pelo Signatree: CLT')
+    expect(steps.contract?.note).toContain('rafael.pessoal@example.org')
     expect(steps.proposal_email).toMatchObject({
       status: 'awaiting_approval',
       output: { needsText: true, sentAt: null },
@@ -447,8 +481,28 @@ describe.skipIf(!testDatabaseUrl)('admission agent', () => {
     await new Promise((resolve) => setTimeout(resolve, 50))
     expect((await stepsOf(id)).access?.note).toBe('1 acesso liberado até agora.')
 
-    await call(people.peopleTeam, 'POST', `/api/flows/requests/${id}/steps/contract/complete`, { note: null })
+    expect(
+      (await call(people.peopleTeam, 'POST', `/api/flows/requests/${id}/steps/contract/approve`)).status,
+    ).toBe(200)
+    expect(envelopes).toHaveLength(1)
+    expect(envelopes[0]?.keys).toEqual([`admission:${id}:create`, `admission:${id}:send`])
+    expect(envelopes[0]?.input).toMatchObject({
+      templateId: 'template-clt',
+      signer: { name: 'Rafael Couto', email: 'rafael.pessoal@example.org' },
+      variables: { salary: '7500', contract_type: 'clt', start_date: '2027-02-01' },
+    })
     steps = await stepsOf(id)
+    expect(steps.contract).toMatchObject({ status: 'waiting', output: { envelopeId: '0' } })
+    expect(JSON.stringify(steps.contract)).not.toContain('7500')
+    const contractAudit = await new ReadAudit(pool).listForSubject({ kind: 'person', id: personId })
+    expect(contractAudit.some((entry) => entry.purpose === 'admission_contract')).toBe(true)
+    await flows.engine.tick()
+    expect((await stepsOf(id)).contract?.status).toBe('waiting')
+    if (envelopes[0]) envelopes[0].state = 'completed'
+    await flows.engine.wake(id, 'contract')
+    steps = await stepsOf(id)
+    expect(steps.contract?.status).toBe('done')
+    expect(steps.contract?.note).toContain('Contrato assinado no Signatree')
     for (const key of [
       'accounts',
       'equipment',
