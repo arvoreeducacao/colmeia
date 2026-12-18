@@ -117,11 +117,19 @@ export const leaderContentSchema = z.object({
 })
 export type LeaderContent = z.infer<typeof leaderContentSchema>
 
+export const calendarItemSchema = z.object({
+  person: personBriefSchema,
+  startsAt: z.string(),
+  status: z.enum(['scheduled', 'held', 'cancelled']),
+})
+export type CalendarItem = z.infer<typeof calendarItemSchema>
+
 export const leaderSchema = z.object({
   period: periodSchema,
   rubric: rubricRefSchema,
   summary: leaderSummarySchema,
   content: leaderContentSchema.nullable(),
+  calendar: z.array(calendarItemSchema).nullable().default(null),
 })
 export type LeaderView = z.infer<typeof leaderSchema>
 

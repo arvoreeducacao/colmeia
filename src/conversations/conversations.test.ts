@@ -12,6 +12,7 @@ import { openTestDatabase, testDatabaseUrl } from '../db/test-database.js'
 import { ReadAudit } from '../security/audit.js'
 import { createTestVault } from '../security/testing.js'
 import { createApp } from '../server/app.js'
+import type { CalendarOneOnOne } from './calendar.js'
 import { type ConversationsModule, createConversationsModule } from './index.js'
 import { meetingRubric } from './service.js'
 import type { RubricVersion } from './store.js'
@@ -76,6 +77,7 @@ describe.skipIf(!testDatabaseUrl)('conversation signals', () => {
   let app: ReturnType<typeof createApp>
   let clock = new Date('2027-03-01T12:00:00Z')
   let sessions: SessionStore
+  let calendarItems: CalendarOneOnOne[] = []
   const sealed: ComplianceEvidence[] = []
   const cookies = new Map<string, string>()
   const signIn = async (...ids: string[]) => {
@@ -139,6 +141,10 @@ describe.skipIf(!testDatabaseUrl)('conversation signals', () => {
           sealed.push(evidence)
           return { id: randomUUID(), objectKey: `cases/${sealed.length}/evidence.json`, recipients: ['lia'] }
         },
+      },
+      calendar: {
+        lastMeetings: async () => new Map(),
+        oneOnOnes: async () => calendarItems,
       },
       now: () => clock,
       timeZone: 'America/Sao_Paulo',
@@ -468,6 +474,50 @@ describe.skipIf(!testDatabaseUrl)('conversation signals', () => {
         suggestion: 'Cite a reunião de segunda em que ele esperou o cliente ligar.',
       }),
     )
+  })
+
+  it('reads the 1:1s on the leader calendar into the cadence and lists the next ones', async () => {
+    const path = `/api/conversations/leaders/${people.manager}`
+    const caioOf = (body: { summary: { contacts: { person: { name: string } }[] } }) =>
+      body.summary.contacts.find((contact) => contact.person.name === 'Caio') as unknown as {
+        lastAt: string
+        channel: string
+        kind: string
+        daysWithout: number
+        weeks: number[]
+      }
+    const sum = (weeks: number[]) => weeks.reduce((total, count) => total + count, 0)
+    clock = new Date('2027-03-07T12:00:00Z')
+    const before = caioOf((await call(people.manager, 'GET', path)).body)
+    calendarItems = [
+      { email: 'bruna@example.com', startsAt: '2027-03-05T10:00:00.000Z', status: 'cancelled' },
+      { email: 'caio@example.com', startsAt: '2027-03-07T10:00:00.000Z', status: 'held' },
+      { email: 'bruna@example.com', startsAt: '2027-03-12T10:00:00.000Z', status: 'scheduled' },
+      { email: 'someone@example.com', startsAt: '2027-03-13T10:00:00.000Z', status: 'scheduled' },
+    ]
+    clock = new Date('2027-03-07T12:30:00Z')
+    const page = await call(people.manager, 'GET', path)
+    expect(
+      page.body.calendar.map((item: { person: { name: string }; startsAt: string; status: string }) => [
+        item.person.name,
+        item.startsAt,
+        item.status,
+      ]),
+    ).toEqual([
+      ['Bruna', '2027-03-05T10:00:00.000Z', 'cancelled'],
+      ['Caio', '2027-03-07T10:00:00.000Z', 'held'],
+      ['Bruna', '2027-03-12T10:00:00.000Z', 'scheduled'],
+    ])
+    const caio = caioOf(page.body)
+    expect(caio).toMatchObject({
+      lastAt: '2027-03-07T10:00:00.000Z',
+      channel: 'meeting',
+      kind: 'one_on_one',
+      daysWithout: 0,
+    })
+    expect(sum(caio.weeks)).toBe(sum(before.weeks) + 1)
+    calendarItems = []
+    clock = new Date('2027-03-07T13:00:00Z')
   })
 
   it('lets only the two people read a one-on-one', async () => {

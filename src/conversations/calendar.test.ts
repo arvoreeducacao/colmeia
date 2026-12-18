@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { agendaLines } from './agenda.js'
-import { lastMeetingsOf } from './calendar.js'
+import { lastMeetingsOf, oneOnOnesOf } from './calendar.js'
 
 const event = (end: string, emails: string[], extra: Record<string, unknown> = {}) => ({
   start: { dateTime: '2027-03-01T14:00:00Z' },
@@ -49,6 +49,45 @@ describe('one-on-one meetings from the calendar', () => {
       '2027-03-10T00:00:00.000Z',
     )
     expect(found.size).toBe(0)
+  })
+})
+
+describe('the one-on-ones on the leader calendar', () => {
+  it('marks each 1:1 as held, scheduled or cancelled, borrowing the people of a cancelled instance from its series', () => {
+    const at = (day: string) => ({
+      start: { dateTime: `2027-03-${day}T14:00:00Z` },
+      end: { dateTime: `2027-03-${day}T14:30:00Z` },
+    })
+    const pair = [
+      { email: 'Marcos@example.com', responseStatus: 'accepted' },
+      { email: 'bruna@example.com', responseStatus: 'accepted' },
+    ]
+    const found = oneOnOnesOf(
+      [
+        { ...at('12'), recurringEventId: 'weekly', attendees: pair },
+        { ...at('01'), recurringEventId: 'weekly', attendees: pair },
+        {
+          status: 'cancelled',
+          recurringEventId: 'weekly',
+          originalStartTime: { dateTime: '2027-03-05T14:00:00Z' },
+        },
+        {
+          ...at('08'),
+          attendees: [pair[0], { email: 'bruna@example.com', responseStatus: 'declined' }],
+        },
+        { ...at('09'), attendees: [...pair, { email: 'caio@example.com' }, { email: 'x@example.com' }] },
+        { ...at('03'), attendees: [{ email: 'caio@example.com' }, { email: 'bruna@example.com' }] },
+      ],
+      'marcos@example.com',
+      ['bruna@example.com'],
+      '2027-03-10T00:00:00.000Z',
+    )
+    expect(found).toEqual([
+      { email: 'bruna@example.com', startsAt: '2027-03-01T14:00:00.000Z', status: 'held' },
+      { email: 'bruna@example.com', startsAt: '2027-03-05T14:00:00.000Z', status: 'cancelled' },
+      { email: 'bruna@example.com', startsAt: '2027-03-08T14:00:00.000Z', status: 'cancelled' },
+      { email: 'bruna@example.com', startsAt: '2027-03-12T14:00:00.000Z', status: 'scheduled' },
+    ])
   })
 })
 

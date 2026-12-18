@@ -1,6 +1,7 @@
 import { starterRubric } from '../../../../src/conversations/rubric.js'
 import { fixtureSession } from '../../session/fixture-session.js'
 import type {
+  CalendarItem,
   ConductAlert,
   Contact,
   Conversation,
@@ -342,7 +343,19 @@ export function leaderExample(leaderId: string, period: PeriodKey, viewer: strin
     rubric: { version: 1 },
     summary: summaryOf(seed, period),
     content: seed.leader.id === viewer ? contentIn(periodDays[period]) : null,
+    calendar: calendarOf(seed),
   }
+}
+
+function calendarOf(seed: Seed): CalendarItem[] {
+  const items = seed.reports.slice(0, 4).flatMap(({ who }, index) =>
+    [-14, -7, 0, 7, 14].map((offset): CalendarItem => {
+      const back = 3 - index - offset
+      const status = back <= 0 ? 'scheduled' : index === 2 && offset === -7 ? 'cancelled' : 'held'
+      return { person: who, startsAt: daysAgo(back, 10 + index), status }
+    }),
+  )
+  return items.sort((a, b) => a.startsAt.localeCompare(b.startsAt))
 }
 
 export function mineExample(period: PeriodKey = '15d'): Mine {

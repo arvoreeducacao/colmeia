@@ -432,6 +432,97 @@
   line-height: 1.6;
 }
 
+.ld-calendar-title {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ld-calendar-title p {
+  margin: 0;
+  font-size: 12px;
+}
+
+.ld-calendar {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px 24px;
+}
+
+.ld-calendar-col {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.ld-calendar-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.ld-calendar-head .e-muted {
+  font-weight: 450;
+}
+
+.ld-calendar-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--line);
+}
+
+.ld-calendar-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas:
+    "face who status"
+    "face when status";
+  align-items: center;
+  gap: 0 10px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+  line-height: 1.4;
+}
+
+.ld-calendar-row > :first-child {
+  grid-area: face;
+}
+
+.ld-calendar-who {
+  grid-area: who;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ld-calendar-when {
+  grid-area: when;
+  font-size: 12px;
+}
+
+.ld-calendar-status {
+  grid-area: status;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--ink-2);
+}
+
+.ld-calendar-more {
+  align-self: flex-start;
+}
+
+@media (max-width: 640px) {
+  .ld-calendar {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 @media (max-width: 1280px) {
   .ld-grid {
     grid-template-columns: minmax(0, 1fr);

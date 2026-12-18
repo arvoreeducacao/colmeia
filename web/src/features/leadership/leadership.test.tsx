@@ -15,7 +15,7 @@ import {
   mineExample,
 } from './example-data.js'
 import { feature } from './feature.js'
-import { LeaderBody, LeaderLoading } from './leader-page.js'
+import { LeaderBody, LeaderLoading, OneOnOneCalendar } from './leader-page.js'
 import { filterLeaders, LeadersKpis, LeadersTable, teamsOfLeaders } from './leaders-page.js'
 import { addCriterion, changeCriterion, keyFor, removeCriterion, rubricProblems } from './rubric-edit.js'
 import { RubricEditor, rubricBlueprint, rubricStatus } from './rubric-page.js'
@@ -307,5 +307,56 @@ describe('rubricBlueprint', () => {
     expect(rubricBlueprint(0)).toHaveLength(2)
     expect(rubricBlueprint(12)).toHaveLength(9)
     expect(rubricBlueprint(2)[1]?.blocks).toEqual([{ kind: 'head', control: 240 }])
+  })
+})
+
+describe('the 1:1 agenda of a leader', () => {
+  const who = (name: string) => ({ id: name, name, preferredName: null })
+  const now = new Date('2027-03-10T15:00:00Z')
+
+  it('splits the next 1:1s from the history and marks each one', () => {
+    const html = inRouter(
+      <OneOnOneCalendar
+        now={now}
+        items={[
+          { person: who('Bruna Lima'), startsAt: '2027-03-03T13:00:00.000Z', status: 'held' },
+          { person: who('Caio Reis'), startsAt: '2027-03-05T13:00:00.000Z', status: 'cancelled' },
+          { person: who('Bruna Lima'), startsAt: '2027-03-17T13:00:00.000Z', status: 'scheduled' },
+        ]}
+      />,
+    )
+    const [next, history] = html.split('Histórico')
+    expect(next).toContain('Próximas')
+    expect(next).toContain('1 reunião')
+    expect(next).toContain('qua, 17 de mar · 10:00')
+    expect(next).not.toContain('>marcada')
+    expect(history).toContain('2 reuniões')
+    expect(history).toContain('desmarcada')
+    expect(history?.indexOf('Caio Reis')).toBeLessThan(history?.indexOf('Bruna Lima') ?? 0)
+    expect(html).not.toContain('Ver as')
+  })
+
+  it('shows six 1:1s in each list and marks only the cancelled ones ahead', () => {
+    const ahead = Array.from({ length: 8 }, (_, index) => ({
+      person: who('Bruna Lima'),
+      startsAt: `2027-03-${String(11 + index).padStart(2, '0')}T13:00:00.000Z`,
+      status: index === 1 ? ('cancelled' as const) : ('scheduled' as const),
+    }))
+    const html = inRouter(<OneOnOneCalendar now={now} items={ahead} />)
+    expect(html.match(/ld-calendar-row/g)).toHaveLength(6)
+    expect(html).toContain('Ver as 8')
+    expect(html).toContain('desmarcada')
+    expect(html).not.toContain('>marcada')
+  })
+
+  it('says when there is nothing on the calendar and shows the section only when the calendar is read', () => {
+    const html = inRouter(<OneOnOneCalendar now={now} items={[]} />)
+    expect(html).toContain('Nenhuma 1:1 marcada nas próximas 4 semanas.')
+    expect(html).toContain('Nenhuma 1:1 na agenda nas últimas 12 semanas.')
+    const view = leaderExample(otherLeader, '15d', viewerId)
+    expect(inRouter(<LeaderBody view={{ ...view, calendar: null }} self={false} />)).not.toContain(
+      'Agenda de 1:1',
+    )
+    expect(inRouter(<LeaderBody view={view} self={false} />)).toContain('Agenda de 1:1')
   })
 })

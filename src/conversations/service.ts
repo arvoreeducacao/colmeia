@@ -11,6 +11,12 @@ import type { Person, Viewer } from '../core/types.js'
 import { localDate } from '../flows/engine.js'
 import type { Reader } from '../security/audit.js'
 import type { FieldVault, SealedRef } from '../security/vault.js'
+import {
+  CALENDAR_AHEAD_DAYS,
+  type CalendarOneOnOne,
+  type MeetingCalendar,
+  type OneOnOneStatus,
+} from './calendar.js'
 import { conversationTeam, readMeetingClimate } from './climate.js'
 import { MAX_LINES, MAX_TRANSCRIPT_CHARS, renderLines, transcriptLineSchema } from './lines.js'
 import { AGENT, draftRubric, type MeetingReading, readMeeting } from './reader.js'
@@ -227,9 +233,15 @@ export type ConversationsDeps = {
   actions: AgentActionLog
   compliance?: ComplianceCases | null
   keepAudio?: boolean
+  calendar?: MeetingCalendar | null
   now?: () => Date
   timeZone?: string
 }
+
+export type CalendarItemView = { person: PersonBrief; startsAt: string; status: OneOnOneStatus }
+
+const CALENDAR_CACHE_MS = 10 * 60 * 1000
+const CALENDAR_BATCH = 10
 
 export function stableUuid(seed: string): string {
   const hex = createHash('sha256').update(seed).digest('hex')
@@ -284,6 +296,7 @@ export class ConversationsService {
   private readonly now: () => Date
   readonly timeZone: string
   private readonly noteListeners: ((personId: string) => Promise<void>)[] = []
+  private readonly calendarCache = new Map<string, { at: number; items: CalendarOneOnOne[] }>()
 
   constructor(private readonly deps: ConversationsDeps) {
     this.now = deps.now ?? (() => new Date())
@@ -724,6 +737,46 @@ export class ConversationsService {
       .sort((a, b) => a.name.localeCompare(b.name))
   }
 
+  private async calendarOf(leader: Person, reports: readonly Person[]): Promise<CalendarOneOnOne[] | null> {
+    const source = this.deps.calendar
+    if (!source?.oneOnOnes || reports.length === 0) return null
+    const now = this.now()
+    const cached = this.calendarCache.get(leader.id)
+    if (cached && now.getTime() - cached.at < CALENDAR_CACHE_MS) return cached.items
+    try {
+      const items = await source.oneOnOnes(
+        leader.workEmail,
+        reports.map((person) => person.workEmail),
+        new Date(now.getTime() - CADENCE_WEEKS * WEEK).toISOString(),
+        new Date(now.getTime() + CALENDAR_AHEAD_DAYS * DAY).toISOString(),
+        now.toISOString(),
+      )
+      this.calendarCache.set(leader.id, { at: now.getTime(), items })
+      return items
+    } catch (error) {
+      console.error(
+        `calendar of a leader not read: ${error instanceof Error ? error.message : 'unknown error'}`,
+      )
+      return null
+    }
+  }
+
+  private async calendarsOf(leaders: readonly Person[], ctx: Context) {
+    const calendars = new Map<string, CalendarOneOnOne[]>()
+    if (!this.deps.calendar?.oneOnOnes) return calendars
+    for (let index = 0; index < leaders.length; index += CALENDAR_BATCH) {
+      const batch = leaders.slice(index, index + CALENDAR_BATCH)
+      const read = await Promise.all(
+        batch.map((leader) => this.calendarOf(leader, this.reportsOf(leader.id, ctx))),
+      )
+      batch.forEach((leader, position) => {
+        const items = read[position]
+        if (items) calendars.set(leader.id, items)
+      })
+    }
+    return calendars
+  }
+
   private async summaries(
     leaders: readonly Person[],
     ctx: Context,
@@ -733,24 +786,39 @@ export class ConversationsService {
     const ids = leaders.map((leader) => leader.id)
     const now = new Date(window.to).getTime()
     const cadenceFrom = new Date(now - CADENCE_WEEKS * WEEK).toISOString()
-    const [meetings, previous, feedbacks, contacts, first, moments] = await Promise.all([
+    const [meetings, previous, feedbacks, contacts, first, moments, calendars] = await Promise.all([
       this.deps.store.ledBy(ids, window.from, window.to),
       this.deps.store.ledBy(ids, window.previousFrom, window.from),
       this.deps.store.feedbacksGivenBy(ids, window.from, window.to),
       this.deps.store.lastContacts(ids, window.to),
       this.deps.store.firstReceivedAt(),
       this.deps.store.contactsBetween(ids, cadenceFrom, window.to),
+      this.calendarsOf(leaders, ctx),
     ])
     const reader: Reader = { agent: AGENT, purpose }
     const signals = await this.openSignals(reader, [...meetings, ...previous])
     const contents = await this.openFeedbacks(reader, feedbacks)
     const definition = ctx.current?.definition ?? null
     const noConversationDays = definition?.minimum.noConversationDays ?? DEFAULT_NO_CONVERSATION_DAYS
-    const weeksOf = (leaderId: string, personId: string) => {
+    const heldOnCalendar = (leaderId: string, person: Person) =>
+      (calendars.get(leaderId) ?? [])
+        .filter(
+          (item) =>
+            item.status === 'held' &&
+            item.email === person.workEmail.toLowerCase() &&
+            item.startsAt <= window.to,
+        )
+        .map((item) => item.startsAt)
+    const weeksOf = (leaderId: string, person: Person) => {
       const weeks: number[] = Array.from({ length: CADENCE_WEEKS }, () => 0)
-      for (const moment of moments) {
-        if (moment.leaderId !== leaderId || moment.personId !== personId) continue
-        const back = Math.floor((now - new Date(moment.heldAt).getTime()) / WEEK)
+      const held = [
+        ...moments
+          .filter((moment) => moment.leaderId === leaderId && moment.personId === person.id)
+          .map((moment) => moment.heldAt),
+        ...heldOnCalendar(leaderId, person),
+      ]
+      for (const at of held) {
+        const back = Math.floor((now - new Date(at).getTime()) / WEEK)
         const index = CADENCE_WEEKS - 1 - back
         if (index >= 0 && index < CADENCE_WEEKS) weeks[index] = (weeks[index] ?? 0) + 1
       }
@@ -760,7 +828,12 @@ export class ConversationsService {
     const rows = leaders.map((leader): LeaderSummary => {
       const reports = this.reportsOf(leader.id, ctx)
       const contactViews = reports.map((person): ContactView => {
-        const contact = contacts.find((item) => item.leaderId === leader.id && item.personId === person.id)
+        const recorded = contacts.find((item) => item.leaderId === leader.id && item.personId === person.id)
+        const onCalendar = heldOnCalendar(leader.id, person).at(-1)
+        const contact =
+          onCalendar && (!recorded || recorded.heldAt < onCalendar)
+            ? { heldAt: onCalendar, channel: 'meeting' as const, kind: 'one_on_one' as const }
+            : recorded
         const baseline = contactBaseline(contact?.heldAt ?? null, person, first)
         const daysWithout = baseline
           ? Math.max(0, Math.floor((now - new Date(baseline).getTime()) / DAY))
@@ -773,7 +846,7 @@ export class ConversationsService {
           daysWithout,
           late: daysWithout !== null && daysWithout > noConversationDays,
           inPeriod: contact !== undefined && contact.heldAt >= window.from,
-          weeks: weeksOf(leader.id, person.id),
+          weeks: weeksOf(leader.id, person),
         }
       })
       const own = meetings.filter((meeting) => meeting.leaderId === leader.id)
@@ -924,11 +997,20 @@ export class ConversationsService {
     const { rows } = await this.summaries([leader], ctx, window, 'leader_page')
     const content =
       viewer.personId === leaderId ? await this.leaderContent(viewer, leader, ctx, window) : null
+    const reports = this.reportsOf(leader.id, ctx)
+    const items = await this.calendarOf(leader, reports)
+    const calendar: CalendarItemView[] | null = items
+      ? items.flatMap((item) => {
+          const person = reports.find((report) => report.workEmail.toLowerCase() === item.email)
+          return person ? [{ person: brief(person), startsAt: item.startsAt, status: item.status }] : []
+        })
+      : null
     return {
       period: this.periodView(window),
       rubric: ctx.current ? { version: ctx.current.version } : null,
       summary: rows[0] as LeaderSummary,
       content,
+      calendar,
     }
   }
 
