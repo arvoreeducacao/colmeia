@@ -8,6 +8,9 @@ import './admission.css'
 export const canRunAdmissions = (session: Session) =>
   session.roles.some((role) => role === 'people_team' || role === 'admin')
 
+export const canFollowAdmissions = (session: Session) =>
+  canRunAdmissions(session) || session.roles.includes('payroll')
+
 export const onJourney = (session: Session) => session.journey === true
 
 export const feature: Feature = {
@@ -18,7 +21,7 @@ export const feature: Feature = {
     { path: 'me/integration', element: <JourneyPage /> },
   ],
   nav: [
-    { slot: 'admissions', to: '/admissions', visible: canRunAdmissions },
+    { slot: 'admissions', to: '/admissions', visible: canFollowAdmissions },
     { slot: 'my_integration', to: '/me/integration', visible: onJourney },
   ],
 }

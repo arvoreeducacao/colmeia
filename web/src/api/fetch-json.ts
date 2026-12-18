@@ -38,8 +38,8 @@ export async function fetchJsonOr<Schema extends z.ZodType>(
   try {
     return await fetchJson(path, schema, { signal: options.signal }, options.fetcher)
   } catch (error) {
-    const unauthorized = error instanceof ApiError && error.status === 401
-    if (options.fallback && !unauthorized && !options.signal?.aborted) return options.fallback()
+    const refused = error instanceof ApiError && (error.status === 401 || error.status === 403)
+    if (options.fallback && !refused && !options.signal?.aborted) return options.fallback()
     throw error
   }
 }

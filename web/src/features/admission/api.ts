@@ -41,6 +41,7 @@ export const requestViewSchema = z.object({
   request: admissionRequestSchema,
   template: z.object({ id: z.string(), name: z.string(), version: z.number() }).nullable(),
   steps: z.array(stepViewSchema),
+  canDecidePlan: z.boolean().optional(),
 })
 export type RequestView = z.infer<typeof requestViewSchema>
 
@@ -104,6 +105,8 @@ export const loadAdmission = (requestId: string, signal: AbortSignal) =>
     fallback: dev ? async () => (await examples()).admissionViewExample(requestId) : undefined,
   })
 
+const hidden = new Set([403, 404])
+
 export async function loadRecord(requestId: string, signal: AbortSignal): Promise<RecordView | null> {
   try {
     return await fetchJsonOr(`${admissionPath(requestId)}/record`, recordViewSchema, {
@@ -111,7 +114,7 @@ export async function loadRecord(requestId: string, signal: AbortSignal): Promis
       fallback: dev ? async () => (await examples()).recordExample(requestId) : undefined,
     })
   } catch (error) {
-    if (error instanceof ApiError && error.status === 404) return null
+    if (error instanceof ApiError && hidden.has(error.status)) return null
     throw error
   }
 }
@@ -124,7 +127,7 @@ export async function loadDocuments(requestId: string, signal: AbortSignal): Pro
     })
     return list.documents
   } catch (error) {
-    if (error instanceof ApiError && error.status === 404) return null
+    if (error instanceof ApiError && hidden.has(error.status)) return null
     throw error
   }
 }

@@ -51,6 +51,12 @@ describe('fetchJsonOr', () => {
     ).rejects.toBeInstanceOf(ApiError)
   })
 
+  it('never hides a refused viewer behind the fallback', async () => {
+    await expect(
+      fetchJsonOr('/api/x', schema, { fallback, fetcher: fakeFetch(403, {}) }),
+    ).rejects.toBeInstanceOf(ApiError)
+  })
+
   it('fails without a fallback', async () => {
     await expect(fetchJsonOr('/api/x', schema, { fetcher: fakeFetch(502, {}) })).rejects.toBeInstanceOf(
       ApiError,

@@ -132,6 +132,14 @@ describe('decisions', () => {
     }
   })
 
+  it('leaves a plan approval out for someone who cannot approve the plan', () => {
+    const [first] = admissionListExample().requests
+    if (!first) throw new Error('no admission in the example')
+    const proposed = { ...first, status: 'awaiting_plan_approval' } as const
+    expect(admissionDecision(proposed, null)).toMatchObject({ step: null })
+    expect(admissionDecision(proposed, null, false)).toBeNull()
+  })
+
   it('counts by area', () => {
     const decisions = examples()
     const counts = countByArea(decisions)
@@ -144,7 +152,7 @@ describe('decisions', () => {
     const visible = decisionSources(payroll, recruiting)
       .filter((source) => source.visible(payroll))
       .map((source) => source.area)
-    expect(visible).toEqual(['openings', 'time_off'])
+    expect(visible).toEqual(['openings', 'enter_and_leave', 'time_off'])
     const failing = { ...recruiting, listOpenings: () => Promise.reject(new Error('down')) }
     const result = await loadDecisions(session([]), failing, new AbortController().signal)
     expect(result.failed).toEqual(['openings'])

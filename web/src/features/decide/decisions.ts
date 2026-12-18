@@ -1,6 +1,6 @@
 import type { Session } from '../../session/session.js'
 import { type AdmissionRequest, loadAdmission, loadAdmissions, type StepView } from '../admission/api.js'
-import { canRunAdmissions } from '../admission/feature.js'
+import { canFollowAdmissions } from '../admission/feature.js'
 import { loadSurveys, managesClimate, type SurveySummary } from '../climate/climate-api.js'
 import { type GroupReading, loadSignals } from '../climate/signals-api.js'
 import { type Finding, loadInsights, readsIndicators } from '../indicators/api.js'
@@ -104,9 +104,12 @@ export function pendingStep(steps: readonly StepView[]): StepView | null {
 export function admissionDecision(
   request: AdmissionRequest,
   steps: readonly StepView[] | null,
+  canDecidePlan = true,
 ): Decision | null {
   if (request.status === 'awaiting_plan_approval') {
-    return { area: 'enter_and_leave', id: `admission:${request.id}`, request, step: null }
+    return canDecidePlan
+      ? { area: 'enter_and_leave', id: `admission:${request.id}`, request, step: null }
+      : null
   }
   const step = steps ? pendingStep(steps) : null
   return step ? { area: 'enter_and_leave', id: `admission:${request.id}`, request, step } : null
@@ -213,9 +216,8 @@ async function admissionsDecisions(signal: AbortSignal): Promise<Loaded> {
   const caring = open.filter((request) => request.status !== 'awaiting_plan_approval').length
   const decisions = await Promise.all(
     open.map(async (request) => {
-      if (request.status === 'awaiting_plan_approval') return admissionDecision(request, null)
       const view = await loadAdmission(request.id, signal)
-      return admissionDecision(request, view.steps)
+      return admissionDecision(request, view.steps, view.canDecidePlan ?? true)
     }),
   )
   return { decisions: decisions.filter((decision): decision is Decision => decision !== null), caring }
@@ -237,7 +239,7 @@ export function decisionSources(session: Session, recruiting: RecruitingClient):
         }
       },
     },
-    { area: 'enter_and_leave', visible: canRunAdmissions, load: admissionsDecisions },
+    { area: 'enter_and_leave', visible: canFollowAdmissions, load: admissionsDecisions },
     {
       area: 'probation',
       visible: canFollowReviews,
