@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { AgentActionLog } from '../agents/actions.js'
 import { createFakeGateway, type FakeGateway } from '../agents/fake-gateway.js'
 import type { ModelCall } from '../agents/gateway.js'
@@ -485,8 +485,13 @@ describe.skipIf(!testDatabaseUrl)('admission agent', () => {
       summary: 'Acesso ao Slack liberado',
       ref: null,
     })
-    await new Promise((resolve) => setTimeout(resolve, 50))
-    expect((await stepsOf(id)).access?.note).toBe('1 acesso liberado até agora.')
+    await vi.waitFor(
+      async () => expect((await stepsOf(id)).access?.note).toBe('1 acesso liberado até agora.'),
+      {
+        timeout: 5000,
+        interval: 20,
+      },
+    )
 
     expect(
       (await call(people.peopleTeam, 'POST', `/api/flows/requests/${id}/steps/contract/approve`)).status,
