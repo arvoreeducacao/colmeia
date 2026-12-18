@@ -310,14 +310,6 @@
   letter-spacing: -0.02em;
 }
 
-.rc-hero-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px 24px;
-}
-
 .rc-hero-meta {
   display: flex;
   align-items: center;
@@ -331,38 +323,9 @@
   min-width: 0;
 }
 
-.rc-target {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  font-size: 13px;
-  color: var(--muted);
-}
-
-.rc-target p {
-  text-align: right;
-  font-size: 12px;
-  line-height: 1.35;
-}
-
-.rc-target-progress {
-  display: block;
+.rc-hero-goal {
   color: var(--ink);
-  font-size: 13px;
   font-weight: 550;
-}
-
-.rc-slots {
-  display: flex;
-  gap: 5px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.rc-slot-link {
-  display: block;
-  border-radius: 50%;
 }
 
 .rc-opening {
@@ -377,8 +340,8 @@
   margin: 0;
   padding: 0;
   list-style: none;
-  border: 1px solid var(--line);
-  border-radius: 12px;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
   overflow: hidden;
 }
 
@@ -392,10 +355,6 @@
   border-left: 1px solid var(--line);
   margin-top: -1px;
   margin-left: -1px;
-}
-
-.rc-stage.person {
-  background: #fafaf8;
 }
 
 .rc-stage-name {
@@ -433,7 +392,6 @@
 .rc-stage-rule {
   margin-top: auto;
   padding-top: 6px;
-  border-top: 1px dashed var(--line);
   font-size: 11.5px;
   color: var(--muted);
 }
@@ -511,9 +469,6 @@
     font-size: var(--cera-text-22);
   }
 
-  .rc-decision-lead {
-    padding: 18px 16px;
-  }
 }
 
 .rc-rail {
@@ -665,11 +620,9 @@
 
 .rc-decision-lead {
   gap: 12px;
-  margin-bottom: 8px;
-  padding: 24px 28px;
-  border: 1px solid var(--line);
-  border-radius: var(--cera-radius);
-  background: var(--canvas);
+  padding: 0 0 24px;
+  border-top: none;
+  border-bottom: 1px solid var(--line);
 }
 
 .rc-decision-lead + .rc-decision {
@@ -1471,11 +1424,6 @@
 
   .rc-hero {
     padding: 16px;
-  }
-
-  .rc-target {
-    margin-left: 0;
-    width: 100%;
   }
 
   .rc-stages {
@@ -3684,10 +3632,7 @@
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 12px 14px;
-  border: 1px solid var(--line);
-  border-radius: var(--r-card);
-  background: var(--card);
+  margin-bottom: var(--cera-space-8);
 }
 
 .rc-mailbox-prompt-icon {

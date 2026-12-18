@@ -108,10 +108,7 @@ describe('opening page', () => {
     expect(html).toContain('Pedro Almeida · Novos Negócios · R$ 2.000 + comissão · aberta há 6 dias')
     expect(html).toContain('Entrega até sex, 18/dez')
     expect(html).toContain('2 de 3 na agenda de Pedro')
-    expect(html).toContain(
-      `href="/openings/${exampleIds.sdrOpening}/applications/${exampleIds.marinaApplication}"`,
-    )
-    expect(html).not.toContain('rc-slot-empty')
+    expect(html).not.toContain('rc-slot')
   })
 
   it('balances the stage rows so no stage sits alone on the last one', () => {

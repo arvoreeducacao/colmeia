@@ -30,7 +30,15 @@ export function personLine(person: NonNullable<InternalMatch['person']>): string
 }
 
 export function shownEvidence(match: InternalMatch): InternalMatch['evidence'] {
-  return match.evidence.filter((item) => item.kind !== 'tenure')
+  return match.evidence
+    .filter((item) => item.kind === 'review' || item.kind === 'development')
+    .map((item) => ({ ...item, text: evidenceText(item.kind, item.text) }))
+}
+
+function evidenceText(kind: InternalMatch['evidence'][number]['kind'], value: string): string {
+  const label = text.evidence[kind]
+  const bare = value.trim().startsWith(`${label} `) ? value.trim().slice(label.length + 1) : value.trim()
+  return bare.replace(/^["“'](.*)["”']$/s, '$1')
 }
 
 export function doneLine(match: InternalMatch): string {

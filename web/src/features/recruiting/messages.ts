@@ -204,7 +204,6 @@ export const messages = {
     goalProgress: '{reached} de {target} na agenda de {owner}',
     stagesLabel: 'Etapas da vaga',
     passRulePrefix: 'Para passar:',
-    goalLabel: 'Entrega',
     exits: {
       allWithFeedback: {
         zero: 'Ninguém saiu ainda',

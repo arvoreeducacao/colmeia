@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest'
 import { exampleInternalMatches, exampleTalentPool } from './api/example-internal.js'
 import { createMockRecruitingClient } from './api/mock.js'
 import { internalMatchesSchema, talentPoolSchema } from './api/schemas.js'
-import { doneLine, InternalMatchesView, personLine } from './internal-matches.js'
+import { doneLine, InternalMatchesView, personLine, shownEvidence } from './internal-matches.js'
 import { filterPool, keptLine, TalentPoolView } from './talent-pool-page.js'
 
 const now = new Date(2026, 11, 16, 15, 0)
@@ -29,6 +29,21 @@ const renderMatches = (props: Partial<Parameters<typeof InternalMatchesView>[0]>
   )
 
 describe('internal matches', () => {
+  it('shows only review and plan evidence, without the label repeated or wrapping quotes', () => {
+    const match = exampleInternalMatches(new Date()).matches[0]
+    if (!match) throw new Error('missing example')
+    const shown = shownEvidence({
+      ...match,
+      evidence: [
+        { kind: 'team', text: 'Time "Vendas"' },
+        { kind: 'position', text: '"Analista"' },
+        { kind: 'review', text: 'Avaliação "acima do esperado"' },
+        { kind: 'development', text: '"Conduzir conversas"' },
+      ],
+    })
+    expect(shown.map((item) => item.text)).toEqual(['acima do esperado', 'Conduzir conversas'])
+  })
+
   it('lists the people as full-width rows on hairlines, not cards', () => {
     const css = readFileSync(new URL('./recruiting.css', import.meta.url), 'utf8')
     const section = css.slice(css.indexOf('.rc-internal {'), css.indexOf('.rc-int-lead {'))
