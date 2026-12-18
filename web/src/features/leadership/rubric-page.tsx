@@ -4,6 +4,7 @@ import { useSearchParams } from 'react-router'
 import { formatCalendarDate, interpolate } from '../../i18n/format.js'
 import { useSession } from '../../session/session-context.js'
 import { AiMark } from '../../ui/ai.js'
+import { AiBuilding, type AiBuildingSection } from '../../ui/ai-building.js'
 import { fitHeight, useAutoGrow } from '../../ui/auto-grow.js'
 import { Button } from '../../ui/button.js'
 import { Textarea } from '../../ui/input.js'
@@ -319,7 +320,25 @@ export function Visibility() {
   )
 }
 
-function AiDraft({ onDone }: { onDone: (saved: boolean) => void }) {
+export function rubricBlueprint(criteria: number): AiBuildingSection[] {
+  return [
+    { key: 'title', blocks: [{ kind: 'heading', width: 30 }] },
+    ...Array.from({ length: Math.max(1, Math.min(criteria, 8)) }, (_, index) => ({
+      key: `criterion-${String(index)}`,
+      blocks: [{ kind: 'head', control: 240 }] as const,
+    })),
+  ]
+}
+
+function AiDraft({
+  criteria,
+  onBusy,
+  onDone,
+}: {
+  criteria: number
+  onBusy: (busy: boolean) => void
+  onDone: (saved: boolean) => void
+}) {
   const id = useId()
   const [material, setMaterial] = useState('')
   const [state, setState] = useState<'idle' | 'busy' | 'short' | 'unavailable' | 'failed'>('idle')
@@ -327,10 +346,13 @@ function AiDraft({ onDone }: { onDone: (saved: boolean) => void }) {
     event.preventDefault()
     if (material.trim().length < 20) return setState('short')
     setState('busy')
+    onBusy(true)
     try {
       await draftRubricWithAi(material.trim())
+      onBusy(false)
       onDone(true)
     } catch (error) {
+      onBusy(false)
       setState(error instanceof SendError && error.status === 503 ? 'unavailable' : 'failed')
     }
   }
@@ -342,6 +364,7 @@ function AiDraft({ onDone }: { onDone: (saved: boolean) => void }) {
         : state === 'failed'
           ? t.failed
           : null
+  if (state === 'busy') return <AiBuilding label={t.ai.working} sections={rubricBlueprint(criteria)} />
   return (
     <form
       className="e-card ld-note ld-ai-draft"
@@ -401,6 +424,7 @@ export function RubricEditor({
     'idle' | 'saving' | 'publishing' | 'published' | 'failed' | 'invalid' | 'noDraft'
   >('idle')
   const [drafting, setDrafting] = useState(false)
+  const [building, setBuilding] = useState(false)
   useEffect(() => {
     setDefinition(base?.definition ?? null)
   }, [base])
@@ -519,13 +543,19 @@ export function RubricEditor({
         ) : null}
         {drafting ? (
           <AiDraft
+            criteria={
+              definition && section !== 'minimum' && section !== 'visibility'
+                ? definition.parts[section].criteria.length
+                : 4
+            }
+            onBusy={setBuilding}
             onDone={(saved) => {
               setDrafting(false)
               if (saved) onSaved()
             }}
           />
         ) : null}
-        {section === 'minimum' ? (
+        {building ? null : section === 'minimum' ? (
           <Minimum definition={definition} editable={editable} onChange={setDefinition} />
         ) : section === 'visibility' ? (
           <Visibility />

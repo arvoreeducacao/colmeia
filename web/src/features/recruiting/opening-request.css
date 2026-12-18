@@ -366,6 +366,10 @@
   height: 10px;
 }
 
+.orq-draft .sk-bone {
+  animation: e-ai-build-wait 2.4s ease-in-out infinite;
+}
+
 .orq-bone {
   width: 110px;
 }
@@ -457,4 +461,10 @@
   outline: none;
   border-color: var(--focus);
   box-shadow: 0 0 0 3px var(--focus-ring);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .orq-draft .sk-bone {
+    animation: none;
+  }
 }
