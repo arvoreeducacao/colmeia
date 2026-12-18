@@ -613,6 +613,37 @@ export class ProbationService {
     }
   }
 
+  async candidates(viewer: Viewer) {
+    this.requirePeopleTeam(viewer)
+    const today = this.today()
+    const [ctx, periods] = await Promise.all([this.people(), this.deps.store.periods()])
+    const followed = new Set(periods.map((period) => period.personId))
+    return [...ctx.byId.values()]
+      .flatMap((person) => {
+        const startDate = person.startDate
+        if (!startDate || startDate > today || followed.has(person.id)) return []
+        if (person.status !== 'active' && person.status !== 'onboarding') return []
+        const plan = schedule(startDate, DEFAULT_CHECKPOINTS, today)
+        const next = plan.find((checkpoint) => checkpoint.status !== 'missed')
+        if (!next) return []
+        const leader = person.leaderId ? ctx.byId.get(person.leaderId) : undefined
+        return [
+          {
+            person: {
+              ...brief(person),
+              positionTitle: person.positionId ? (ctx.positions.get(person.positionId) ?? null) : null,
+              teamName: person.teamId ? (ctx.teams.get(person.teamId) ?? null) : null,
+            },
+            leader: brief(leader),
+            startDate,
+            day: dayOf(startDate, today),
+            nextCheckpoint: { day: next.day, dueOn: next.dueOn },
+          },
+        ]
+      })
+      .sort((a, b) => b.startDate.localeCompare(a.startDate) || a.person.name.localeCompare(b.person.name))
+  }
+
   async start(viewer: Viewer, raw: unknown) {
     this.requirePeopleTeam(viewer)
     const input = startInputSchema.parse(raw)

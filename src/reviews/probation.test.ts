@@ -443,6 +443,17 @@ describe.skipIf(!testDatabaseUrl)('probation check-ins', () => {
 
   it('lets the people team open one by hand, refuses a duplicate or a finished period, and ends it on the decision', async () => {
     clock = new Date('2027-01-20T15:00:00Z')
+    expect((await call(people.manager, 'GET', '/api/reviews/probation/candidates')).status).toBe(403)
+    const candidates = await call(people.peopleTeam, 'GET', '/api/reviews/probation/candidates')
+    expect(candidates.body).toEqual([
+      {
+        person: expect.objectContaining({ id: people.peer, name: 'Caio' }),
+        leader: expect.objectContaining({ id: people.manager }),
+        startDate: '2027-01-11',
+        day: 10,
+        nextCheckpoint: { day: 45, dueOn: '2027-02-24' },
+      },
+    ])
     expect(
       (await call(people.manager, 'POST', '/api/reviews/probation', { personId: people.peer })).status,
     ).toBe(403)
@@ -465,6 +476,7 @@ describe.skipIf(!testDatabaseUrl)('probation check-ins', () => {
     expect(
       (await call(people.peopleTeam, 'POST', '/api/reviews/probation', { personId: people.peer })).status,
     ).toBe(409)
+    expect((await call(people.peopleTeam, 'GET', '/api/reviews/probation/candidates')).body).toEqual([])
     gateway.answer('probation_reading', () => {
       throw new ModelGatewayError('not_configured', 'probation_reading: AI_GATEWAY_API_KEY is not set')
     })
