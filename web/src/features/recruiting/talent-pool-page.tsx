@@ -310,7 +310,7 @@ function Header({ help }: { help?: string }) {
         <span aria-current="page">{text.title}</span>
         {help ? <HelpTip label={text.title} text={help} side="below" /> : null}
       </nav>
-      <ExampleDataTag />
+      <ExampleDataTag help={false} />
     </header>
   )
 }
