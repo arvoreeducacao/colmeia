@@ -44,6 +44,7 @@ export const messages = {
   add: 'Anotar',
   adding: 'Anotando…',
   errors: {
+    empty: 'Escreva a nota antes de anotar.',
     memory_refused:
       'Esta nota não foi guardada: a memória não leva saúde, salário, canal de escuta, respostas de pesquisa nem conversa de 1:1.',
     refusedHint: ' Anote só o que muda o jeito de falar com a pessoa, como "volta em janeiro".',

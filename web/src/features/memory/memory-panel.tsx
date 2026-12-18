@@ -186,7 +186,11 @@ function Composer({
   const submit = (event: FormEvent) => {
     event.preventDefault()
     const value = text.trim()
-    if (value.length < 2 || busy) return
+    if (busy) return
+    if (value.length < 2) {
+      setError(messages.errors.empty)
+      return
+    }
     setBusy(true)
     setError(null)
     addNote(personId, kind, value).then(
@@ -235,7 +239,7 @@ function Composer({
           </p>
         ) : null}
       </div>
-      <Button type="submit" disabled={busy || text.trim().length < 2}>
+      <Button type="submit" disabled={busy}>
         {busy ? messages.adding : messages.add}
       </Button>
     </form>
