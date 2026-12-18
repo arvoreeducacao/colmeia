@@ -141,6 +141,18 @@ export const messages = {
       onTime: 'vagas no prazo',
       unknown: 'sem dado',
     },
+    eyebrow: 'Contratar',
+    summary: {
+      open: { zero: 'Nenhuma vaga aberta', one: '{count} vaga aberta', other: '{count} vagas abertas' },
+      onTime: { zero: ', nenhuma no prazo.', one: ', {count} no prazo.', other: ', {count} no prazo.' },
+      applications: {
+        zero: ' Nenhuma candidatura no mês',
+        one: ' {count} candidatura no mês',
+        other: ' {count} candidaturas no mês',
+      },
+      days: ' e {days} dias da abertura à proposta, em média.',
+      noDays: '.',
+    },
     columns: {
       opening: 'Vaga',
       manager: 'Gestor',

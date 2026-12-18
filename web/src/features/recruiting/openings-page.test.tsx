@@ -53,15 +53,15 @@ const render = (
   )
 
 describe('openings list', () => {
-  it('shows the status tabs with counts and the four numbers', () => {
+  it('shows the status tabs with counts and the numbers as one sentence', () => {
     const html = render()
     expect(html).toContain('<h1>Vagas</h1>')
     expect(html).toMatch(/aria-checked="true"[^>]*>Abertas<b class="e-num">4<\/b>/)
     expect(html).toContain('Fechadas<b class="e-num">23</b>')
-    expect(html).toContain('vagas abertas</dt><dd class="rc-kpi-value e-num">4</dd>')
-    expect(html).toContain('18 <small class="rc-kpi-unit">dias</small>')
-    expect(html).toContain('<dd class="rc-kpi-value e-num">1.240</dd>')
-    expect(html).toContain('3 <small class="rc-kpi-unit">de 4</small>')
+    expect(html).toContain('<h2 class="rc-head-title">Vagas</h2>')
+    expect(html).toContain(
+      '<p class="rc-head-summary"><b>4 vagas abertas</b>, 3 no prazo. 1.240 candidaturas no mês e 18 dias da abertura à proposta, em média.</p>',
+    )
   })
 
   it('links each opening to its page and shows manager, funnel, goal and now', () => {
@@ -184,7 +184,7 @@ describe('openings loading', () => {
     expect(html).toContain('>Abertas<i class="sk-bone e-choice-count-bone" aria-hidden="true"></i></button>')
     expect(html).toContain('>Fechadas<i class="sk-bone e-choice-count-bone" aria-hidden="true"></i></button>')
     expect(html.match(/e-choice-count-bone/g)).toHaveLength(openingStatuses.length)
-    expect(html.match(/rc-kpi-value-bone/g)).toHaveLength(4)
+    expect(html).toContain('<i class="sk-bone rc-head-title-bone"></i>')
     expect(html).toContain('<div class="rc-openings-loading" role="status" aria-busy="true">')
     expect(html).toContain('<table class="e-tbl rc-openings" aria-hidden="true">')
     expect(html).toContain('<th scope="col">Funil</th>')
@@ -205,16 +205,13 @@ describe('openings loading', () => {
     )
   })
 
-  it('draws the four numbers and the table cells with the same structure as the loaded list', () => {
+  it('draws the head and the table cells with the same structure as the loaded list', () => {
     const html = renderToStaticMarkup(
       <MemoryRouter>
         <OpeningsLoading status="open" onStatusChange={() => {}} />
       </MemoryRouter>,
     )
-    expect(html).toContain('<div class="rc-kpis rc-kpis-loading" aria-hidden="true">')
-    expect(
-      html.match(/<span class="rc-kpi-value"><i class="sk-bone rc-kpi-value-bone"><\/i><\/span>/g),
-    ).toHaveLength(4)
+    expect(html).toContain('<div class="rc-head rc-head-loading" aria-hidden="true">')
     expect(html.match(/<td data-label="Gestor">/g)).toHaveLength(4)
     expect(html.match(/<td data-label="Agora">/g)).toHaveLength(4)
   })

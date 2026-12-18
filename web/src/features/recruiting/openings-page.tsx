@@ -6,7 +6,6 @@ import { PageHeader } from '../../shell/page-header.js'
 import { AiMark } from '../../ui/ai.js'
 import { Avatar } from '../../ui/avatar.js'
 import { Button, ButtonLink } from '../../ui/button.js'
-import { Chip } from '../../ui/chip.js'
 import { byNumber, byText, DataTable, dataColumns } from '../../ui/data-table.js'
 import { EmptyState } from '../../ui/empty-state.js'
 import { FilterBar } from '../../ui/filter-bar.js'
@@ -165,7 +164,7 @@ export function openingColumns(now: Date) {
             <span className="rc-job-meta">
               {row.original.team}
               {headcount ? ` · ${headcount}` : ''}
-              {row.original.badge ? <Chip>{row.original.badge}</Chip> : null}
+              {row.original.badge ? ` · ${row.original.badge}` : ''}
             </span>
           </>
         )
@@ -237,6 +236,40 @@ export function openingColumns(now: Date) {
   ])
 }
 
+export function OpeningsHead({
+  counts,
+  metrics,
+}: {
+  counts: OpeningsList['counts']
+  metrics: OpeningsList['metrics']
+}) {
+  const summary = text.summary
+  return (
+    <header className="rc-head">
+      <p className="rc-head-eyebrow">{text.eyebrow}</p>
+      <h2 className="rc-head-title">{text.title}</h2>
+      <p className="rc-head-summary">
+        <b>{plural(counts.open, summary.open)}</b>
+        {counts.open > 0 ? plural(metrics.onTime, summary.onTime) : '.'}
+        {plural(metrics.applicationsThisMonth, summary.applications)}
+        {metrics.averageDaysToOffer === null
+          ? summary.noDays
+          : interpolate(summary.days, { days: formatNumber(metrics.averageDaysToOffer) })}
+      </p>
+    </header>
+  )
+}
+
+export function OpeningsHeadBones() {
+  return (
+    <div className="rc-head rc-head-loading" aria-hidden="true">
+      <i className="sk-bone rc-head-eyebrow-bone" />
+      <i className="sk-bone rc-head-title-bone" />
+      <i className="sk-bone rc-head-summary-bone" />
+    </div>
+  )
+}
+
 function StatusTabs({
   status,
   counts,
@@ -260,7 +293,6 @@ function StatusTabs({
   )
 }
 
-const kpiSlots = ['open', 'days', 'applications', 'on-time'] as const
 const loadingColumns = ['opening', 'manager', 'partner', 'funnel', 'goal', 'due', 'now'] as const
 const boneRows = ['first', 'second', 'third', 'fourth'] as const
 const funnelBones = [
@@ -414,19 +446,8 @@ export function OpeningsLoading({
   return (
     <>
       <PageHeader title={text.title} meta={<ExampleDataTag />} actions={<OpeningsActions disabled />} />
+      <OpeningsHeadBones />
       <StatusTabs status={status} onChange={onStatusChange} />
-      <div className="rc-kpis rc-kpis-loading" aria-hidden="true">
-        {kpiSlots.map((slot) => (
-          <div key={slot}>
-            <span className="rc-kpi-label">
-              <i className="sk-bone rc-kpi-label-bone" />
-            </span>
-            <span className="rc-kpi-value">
-              <i className="sk-bone rc-kpi-value-bone" />
-            </span>
-          </div>
-        ))}
-      </div>
       <div className="e-body">
         <SearchFieldBone />
         <OpeningsTableBones />
@@ -475,39 +496,8 @@ export function OpeningsView({
   return (
     <>
       <PageHeader title={text.title} meta={<ExampleDataTag />} actions={<OpeningsActions />} />
+      <OpeningsHead counts={counts} metrics={metrics} />
       <StatusTabs status={status} counts={counts} onChange={onStatusChange} />
-      <dl className="rc-kpis">
-        <div>
-          <dt className="rc-kpi-label">{plural(counts.open, text.metrics.open)}</dt>
-          <dd className="rc-kpi-value e-num">{formatNumber(counts.open)}</dd>
-        </div>
-        <div>
-          <dt className="rc-kpi-label">{text.metrics.averageDaysToOffer}</dt>
-          <dd className="rc-kpi-value e-num">
-            {metrics.averageDaysToOffer === null ? (
-              <span className="rc-kpi-unknown">{text.metrics.unknown}</span>
-            ) : (
-              <>
-                {formatNumber(metrics.averageDaysToOffer)}{' '}
-                <small className="rc-kpi-unit">{text.metrics.days}</small>
-              </>
-            )}
-          </dd>
-        </div>
-        <div>
-          <dt className="rc-kpi-label">{text.metrics.applicationsThisMonth}</dt>
-          <dd className="rc-kpi-value e-num">{formatNumber(metrics.applicationsThisMonth)}</dd>
-        </div>
-        <div>
-          <dt className="rc-kpi-label">{text.metrics.onTime}</dt>
-          <dd className="rc-kpi-value e-num">
-            {formatNumber(metrics.onTime)}{' '}
-            <small className="rc-kpi-unit">
-              {interpolate(text.metrics.onTimeOf, { total: formatNumber(counts.open) })}
-            </small>
-          </dd>
-        </div>
-      </dl>
       <div className="e-body e-busy" aria-busy={busy || undefined}>
         {list.openings.length === 0 ? (
           <EmptyState icon={Briefcase} title={text.empty[status].title} text={text.empty[status].text} />

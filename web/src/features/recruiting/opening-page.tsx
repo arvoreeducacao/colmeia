@@ -368,6 +368,7 @@ function AdjustHint() {
 function DecisionCard({
   decision,
   busy,
+  lead = false,
   fresh = false,
   outreach,
   leader,
@@ -375,6 +376,7 @@ function DecisionCard({
 }: {
   decision: Decision
   busy: boolean
+  lead?: boolean
   fresh?: boolean
   outreach?: OutreachHandlers
   leader?: LeaderHandlers
@@ -403,7 +405,12 @@ function DecisionCard({
     )
   }
   return (
-    <article className={fresh ? 'rc-decision e-enter e-fresh' : 'rc-decision'} aria-labelledby={titleId}>
+    <article
+      className={['rc-decision', lead ? 'rc-decision-lead' : '', fresh ? 'e-enter e-fresh' : '']
+        .filter(Boolean)
+        .join(' ')}
+      aria-labelledby={titleId}
+    >
       <h3 id={titleId} className="rc-decision-title">
         {decision.title}
       </h3>
@@ -425,7 +432,7 @@ function DecisionCard({
           <Button
             key={option.id}
             size="sm"
-            variant={option.primary ? 'primary' : 'default'}
+            variant={option.primary && lead ? 'primary' : 'default'}
             disabled={busy}
             onClick={() => {
               if (preview && option.primary) setPreviewing(true)
@@ -913,11 +920,12 @@ export function OpeningView({
               {decisions.length === 0 ? (
                 <p className="e-muted">{text.withYouEmpty}</p>
               ) : (
-                decisions.map((decision) => (
+                decisions.map((decision, index) => (
                   <DecisionCard
                     key={decision.id}
                     decision={decision}
                     busy={busy}
+                    lead={index === 0}
                     fresh={fresh.includes(decision.id)}
                     outreach={outreach}
                     leader={leader}
