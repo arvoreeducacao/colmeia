@@ -1,4 +1,4 @@
-import { addDays } from '../../../../src/flows/model.js'
+import { addDays, OUTSIDE_IMPORT } from '../../../../src/flows/model.js'
 import { formatCalendarDate, interpolate } from '../../i18n/format.js'
 import type { AdmissionRequest, BookedMeeting, RecordView, StepView } from './api.js'
 import { messages } from './messages.js'
@@ -30,11 +30,22 @@ export function toneOf(step: Pick<StepView, 'status' | 'owner'>): StepTone {
   return 'next'
 }
 
-export function progress(steps: readonly Pick<StepView, 'status'>[]): { done: number; total: number } {
+export function progress(steps: readonly Pick<StepView, 'status'>[]): {
+  done: number
+  total: number
+  skipped: number
+} {
+  const planned = steps.filter((step) => step.status !== 'skipped')
   return {
-    done: steps.filter((step) => step.status === 'done' || step.status === 'skipped').length,
-    total: steps.length,
+    done: planned.filter((step) => step.status === 'done').length,
+    total: planned.length,
+    skipped: steps.length - planned.length,
   }
+}
+
+export function stepNote(step: Pick<StepView, 'status' | 'note'>): string | null {
+  if (step.status === 'skipped' && step.note === OUTSIDE_IMPORT) return messages.step.outsidePlan
+  return step.note
 }
 
 export const byAction = <T extends Pick<StepView, 'definition'>>(steps: readonly T[], action: string) =>

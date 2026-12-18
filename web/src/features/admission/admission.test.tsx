@@ -1,6 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { MemoryRouter } from 'react-router'
 import { describe, expect, it } from 'vitest'
+import { OUTSIDE_IMPORT } from '../../../../src/flows/model.js'
 import { exampleOrg } from '../../../../src/org/fixtures.js'
 import { renderSignedIn } from '../../app/test-render.js'
 import { fixtureSession } from '../../session/fixture-session.js'
@@ -31,7 +32,7 @@ import { completeValues, JourneyScreen } from './journey-page.js'
 import { journeyDraft, markedParts, sentLine, templateLink, unfinished } from './journey-step.js'
 import { changedFields } from './record-form.js'
 import { commandsOf } from './step-actions.js'
-import { arrivalTitle, groupByDay, phases, progress, toneOf, weekItems } from './view.js'
+import { arrivalTitle, groupByDay, phases, progress, stepNote, toneOf, weekItems } from './view.js'
 
 const directory: Directory = {
   people: exampleOrg.people.map((person) => ({ id: person.id, name: person.name })),
@@ -114,10 +115,30 @@ describe('admission screen', () => {
     expect(arrivalTitle('Aurora', null, start)).toBe('Aurora ainda sem data de início')
   })
 
+  it('counts only the steps in the plan, so a step left out of the plan is not ready', () => {
+    expect(
+      progress([{ status: 'done' }, { status: 'skipped' }, { status: 'skipped' }, { status: 'pending' }]),
+    ).toEqual({ done: 1, total: 2, skipped: 2 })
+  })
+
+  it('says a step left out by the import is outside the plan of this admission, and explains the count', () => {
+    const data = dataOf(exampleRequestIds.arriving)
+    const [first, ...rest] = data.view.steps
+    if (!first) throw new Error('no step in the example')
+    const outside = { ...first, status: 'skipped', note: OUTSIDE_IMPORT } as const
+    expect(stepNote(outside)).toBe('Fora do plano desta admissão.')
+    expect(stepNote({ status: 'skipped', note: 'Sem mudança de salário.' })).toBe('Sem mudança de salário.')
+    const html = render({ ...data, view: { ...data.view, steps: [outside, ...rest] } }, '2026-01-05')
+    expect(html).toContain('Fora do plano desta admissão.')
+    expect(html).not.toContain(OUTSIDE_IMPORT)
+    expect(html).toContain('aria-label="Como o número é contado"')
+    expect(html).toContain('1 etapa fora do plano aparece na lista, mas não entra no número.')
+  })
+
   it('groups the steps by phase and shows the note of each step', () => {
     const data = dataOf(exampleRequestIds.arriving)
     expect(phases(data.view.steps).map((group) => group.phase)).toEqual(['before', 'first_day', 'after'])
-    expect(progress(data.view.steps)).toEqual({ done: 4, total: 40 })
+    expect(progress(data.view.steps)).toMatchObject({ done: 4, total: 40 })
     const html = render(data, '2026-01-05')
     expect(html).toContain('Antes do primeiro dia')
     expect(html).toContain('6 de 7 documentos. Falta o comprovante de endereço dos últimos 3 meses.')

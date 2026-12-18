@@ -9,8 +9,9 @@ import {
 } from '@phosphor-icons/react'
 import { useId } from 'react'
 import { Link, useParams } from 'react-router'
-import { formatCalendarDate, interpolate } from '../../i18n/format.js'
+import { formatCalendarDate, interpolate, plural } from '../../i18n/format.js'
 import { AiMark } from '../../ui/ai.js'
+import { HelpTip } from '../../ui/help-tip.js'
 import { ResourceView } from '../../ui/resource-view.js'
 import { useReloadable } from '../time/use-reloadable.js'
 import {
@@ -41,6 +42,7 @@ import {
   progress,
   type StepTone,
   startDateOf,
+  stepNote,
   stepWhen,
   toneOf,
   weekItems,
@@ -111,7 +113,7 @@ function StepCard({
   const blocked = draft ? draft.needsText || unfinished(draft.draft) : false
   const sent = sentLine(step, recipients)
   const Icon = blocked ? Warning : toneIcons[tone]
-  const note = step.note ?? step.definition.prepares ?? step.definition.detail
+  const note = stepNote(step) ?? step.definition.prepares ?? step.definition.detail
   const look = blocked ? 'blocked' : tone === 'agent' ? 'working' : tone
   return (
     <li className={`ad-step ad-${look}`}>
@@ -254,8 +256,15 @@ export function AdmissionView({
               </p>
             </div>
             <p className="ad-count">
-              <b>{interpolate(text.progress, count)}</b>
-              <span>
+              <span className="ad-count-number">
+                <b>{interpolate(text.progress, count)}</b>
+                <HelpTip
+                  label={text.progressHelp.label}
+                  text={plural(count.skipped, text.progressHelp)}
+                  align="end"
+                />
+              </span>
+              <span className="ad-count-for">
                 {startDate
                   ? interpolate(text.progressFor, { date: formatCalendarDate(startDate) })
                   : text.progressNoDate}
