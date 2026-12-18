@@ -65,6 +65,7 @@ describe.skipIf(!testDatabaseUrl)('slack connections table', () => {
     expect(rows[0]?.revoked_at).toBeInstanceOf(Date)
     expect(rows[1]).toMatchObject({ revoked_at: null, token_cipher: 'sealed-2' })
     expect((await store.listSealed()).map((row) => row.tokenCipher).sort()).toEqual(['sealed-2', 'sealed-3'])
+    expect((await store.listSealed()).map((row) => row.slackUserId)).toEqual(['U1', 'U1'])
   })
 
   it('revokes by wiping the token', async () => {

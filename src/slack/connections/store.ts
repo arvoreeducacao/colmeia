@@ -17,12 +17,14 @@ export type NewSlackConnection = {
   tokenCipher: string
 }
 
+export type SealedSlackConnection = { personId: string; slackUserId: string; tokenCipher: string }
+
 export type SlackConnectionStore = {
   active(personId: string): Promise<SlackConnection | undefined>
   sealedToken(personId: string): Promise<string | undefined>
   replace(connection: NewSlackConnection): Promise<void>
   revoke(personId: string): Promise<boolean>
-  listSealed(): Promise<{ personId: string; tokenCipher: string }[]>
+  listSealed(): Promise<SealedSlackConnection[]>
 }
 
 type ConnectionRow = {
@@ -100,12 +102,20 @@ export class PostgresSlackConnectionStore implements SlackConnectionStore {
     return (rowCount ?? 0) > 0
   }
 
-  async listSealed(): Promise<{ personId: string; tokenCipher: string }[]> {
-    const { rows } = await this.pool.query<{ person_id: string; token_cipher: string }>(
-      `SELECT c.person_id, c.token_cipher FROM slack_connections c
+  async listSealed(): Promise<SealedSlackConnection[]> {
+    const { rows } = await this.pool.query<{
+      person_id: string
+      slack_user_id: string
+      token_cipher: string
+    }>(
+      `SELECT c.person_id, c.slack_user_id, c.token_cipher FROM slack_connections c
        JOIN people p ON p.id = c.person_id AND p.status <> 'offboarded'
        WHERE c.revoked_at IS NULL ORDER BY c.connected_at`,
     )
-    return rows.map((row) => ({ personId: row.person_id, tokenCipher: row.token_cipher }))
+    return rows.map((row) => ({
+      personId: row.person_id,
+      slackUserId: row.slack_user_id,
+      tokenCipher: row.token_cipher,
+    }))
   }
 }

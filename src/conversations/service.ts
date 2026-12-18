@@ -2,8 +2,8 @@ import { createHash, randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import type { AgentActionLog } from '../agents/actions.js'
 import type { ModelGateway } from '../agents/gateway.js'
-import type { ComplianceStore } from '../compliance/store.js'
-import type { ComplianceEvidence, ComplianceVault } from '../compliance/vault.js'
+import { type ComplianceCases, sealCaseOnce } from '../compliance/case.js'
+import type { ComplianceEvidence } from '../compliance/vault.js'
 import { directReports, type ReportingLines } from '../core/org.js'
 import { canReadConversation, canReadDevelopmentSummary } from '../core/policy.js'
 import type { CoreStore } from '../core/store.js'
@@ -223,7 +223,7 @@ export type ConversationsDeps = {
   vault: FieldVault
   gateway: ModelGateway
   actions: AgentActionLog
-  compliance?: { vault: ComplianceVault; store: ComplianceStore } | null
+  compliance?: ComplianceCases | null
   now?: () => Date
   timeZone?: string
 }
@@ -587,16 +587,7 @@ export class ConversationsService {
   private async sealCase(evidence: ComplianceEvidence): Promise<void> {
     const compliance = this.deps.compliance
     if (!compliance) return
-    const dedupeKey = this.deps.vault.index('compliance_case', `${evidence.source}:${evidence.externalId}`)
-    if (await compliance.store.has(dedupeKey)) return
-    const sealed = await compliance.vault.seal(evidence)
-    if (!sealed) return
-    await compliance.store.record({
-      id: sealed.id,
-      dedupeKey,
-      openedOn: evidence.heldOn,
-      objectKey: sealed.objectKey,
-    })
+    await sealCaseOnce(compliance, (field, value) => this.deps.vault.index(field, value), evidence)
   }
 
   private findingsOf(reading: MeetingReading): Findings {

@@ -69,7 +69,16 @@ Each person can connect their own Slack account, so the climate reading can lear
 Every Monday the climate reading reads the last 7 days of the public channels inside the weekly job (`src/pulse/slack-climate.ts`).
 
 - Public channels: only the channels the people team adds in Configurações → Agentes, stored in `climate_slack_channels`. The list starts empty. The bot joins a channel only after a confirmation that everyone in the channel will see it join: when the people team adds it with the reading on, or, for channels saved while the reading was off, when the people team turns the reading on (`POST /api/pulse/signals/slack-channels/join`, `joined_at`). Only joined channels are read. Removing a channel asks first, and the bot leaves it if it had joined.
-- Direct and group messages are not read. Each source of messages implements `SlackMessageSource`; the channel list is the only one today, and a second source plugs into `extractSlackClimate` under the same rules.
+- The climate reading does not read direct and group messages. Each source of messages implements `SlackMessageSource`; the channel list is the only one today, and a second source plugs into `extractSlackClimate` under the same rules.
 - Messages stay in memory. Names and e-mails are replaced before the model call, themes pass the same guard as the meeting climate, and only the sentiment, themes and author count of groups with 5 authors or more are stored in `slack_climate`. No message, channel or per-person value is stored.
 - Each week is read once. Slack rate limits are retried with backoff, and each conversation is capped at 400 messages of the window.
 
+
+## Direct message conduct reading
+
+Once a day Colmeia reads the direct messages (one-to-one and group) of the previous closed local day (`TIME_ZONE`, default `America/Sao_Paulo`) and looks for harassment, threats, discrimination and humiliation. It runs only when the personal connection, the AI gateway and the compliance vault are all configured; without the vault it does nothing.
+
+- A conversation is read only when every member of it is a connected person, checked on each run. A conversation with a person who is not connected, with a bot or with Slackbot is not read, and a person who disconnects leaves the reading from the next run. A conversation seen by several connected members is read once, with one member's token.
+- It is read only: the user tokens call `conversations.list`, `conversations.members`, `conversations.history`, `conversations.replies` and `auth.test`, and never post, react or join. A `429` waits for `Retry-After`.
+- The only output is a case in the compliance vault, through the same blind-index dedupe as meetings, with source `slack_dm` and external id `<channel id>:<day>`. The case holds the work e-mails of the members, the unix seconds of the flagged messages and the transcript of the day. Nothing is shown in the app.
+- No message text, summary or per-conversation data is stored elsewhere. The only record is one `agent_actions` row per day (agent `slack_direct_conduct`) with counts, which says the day was read. A day with a failed conversation is tried again on the next hourly pass, up to three times.

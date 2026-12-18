@@ -143,7 +143,9 @@ describe('connecting a personal Slack account', () => {
     expect(body).toMatchObject({ available: true, connected: true, scopes: [...SLACK_USER_SCOPES] })
     expect(typeof body.connectedAt).toBe('string')
     expect(JSON.stringify(body)).not.toContain('xoxp')
-    expect(await h.module.listConnected()).toEqual([{ personId: ana, token: 'xoxp-secret' }])
+    expect(await h.module.listConnected()).toEqual([
+      { personId: ana, slackUserId: 'U1', token: 'xoxp-secret' },
+    ])
   })
 
   it('refuses a Slack account whose e-mail is not the work e-mail, and revokes the token it got', async () => {
