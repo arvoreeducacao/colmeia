@@ -56,6 +56,7 @@ describe('metabase reader', () => {
     expect(metabaseConfigOf({ METABASE_URL: 'https://bi.example.com/', METABASE_API_KEY: 'k' })).toEqual({
       baseUrl: 'https://bi.example.com',
       apiKey: 'k',
+      accessHeaders: {},
     })
   })
 })

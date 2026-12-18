@@ -26,6 +26,20 @@ describe('internal users reader', () => {
     expect(headerOf(calls[0], 'x-api-key')).toBe('key-1')
   })
 
+  it('passes the Access service token when it is set', async () => {
+    const { fetcher, calls } = fakeFetch({ 'https://crm.example.com': [{ users: [] }] })
+    const withAccess = internalUsersConfigOf('crm', {
+      CRM_COLMEIA_URL: 'https://crm.example.com/api',
+      CRM_COLMEIA_KEY: 'key-1',
+      INTERNAL_ACCESS_CLIENT_ID: 'id-1.access',
+      INTERNAL_ACCESS_CLIENT_SECRET: 'secret-1',
+    })
+    await createInternalUsersReader('crm', withAccess ?? config, fetcher).read()
+    expect(headerOf(calls[0], 'cf-access-client-id')).toBe('id-1.access')
+    expect(headerOf(calls[0], 'cf-access-client-secret')).toBe('secret-1')
+    expect(headerOf(calls[0], 'x-api-key')).toBe('key-1')
+  })
+
   it('fails with the system and the status only', async () => {
     const { fetcher } = fakeFetch({
       'https://crm.example.com': [{ status: 401, body: { secret: 'key-1' } }],
@@ -50,7 +64,7 @@ describe('internal users reader', () => {
         POLEN_COLMEIA_URL: 'https://polen.example.com/',
         POLEN_COLMEIA_KEY: 'k',
       }),
-    ).toEqual({ baseUrl: 'https://polen.example.com', apiKey: 'k' })
+    ).toEqual({ baseUrl: 'https://polen.example.com', apiKey: 'k', accessHeaders: {} })
     expect(() =>
       internalUsersConfigOf('superautor', {
         SUPERAUTOR_COLMEIA_URL: 'http://superautor.example.com',
