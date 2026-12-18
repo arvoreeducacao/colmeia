@@ -10,7 +10,7 @@ import { rejectStep, runStep, type StepView } from '../admission/api.js'
 import { formatClock } from '../recruiting/format.js'
 import { correctExit, type ExitPatch, exitTypes, type Notice, type OffboardingDetails } from './api.js'
 import { messages } from './messages.js'
-import { firstName, noticeLabel, payByWhen } from './view.js'
+import { firstName, noticeLabel, noticeTotal, payByWhen, splitHint } from './view.js'
 
 const t = messages.severance
 
@@ -97,7 +97,7 @@ function FixForm({
   const known = exitTypes.find((type) => type === details.exitType) ?? exitTypes[0]
   const [exitType, setExitType] = useState<(typeof exitTypes)[number]>(known)
   const [kind, setKind] = useState<Notice['kind']>(details.notice?.kind ?? 'paid')
-  const [days, setDays] = useState(String(details.notice?.days ?? 30))
+  const [days, setDays] = useState(String(details.notice ? noticeTotal(details.notice) : 30))
   const [lastDay, setLastDay] = useState(details.lastDay ?? '')
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState(false)
@@ -149,7 +149,13 @@ function FixForm({
             value={kind === 'none' ? '0' : days}
             disabled={kind === 'none'}
             onChange={(event) => setDays(event.target.value)}
+            aria-describedby={kind === 'worked' ? `${id}-split` : undefined}
           />
+          {kind === 'worked' ? (
+            <span id={`${id}-split`} className="of-hint" aria-live="polite">
+              {splitHint(Number.parseInt(days, 10) || 0, details.maxWorkedNotice)}
+            </span>
+          ) : null}
         </label>
         <DatePicker
           label={f.lastDay}

@@ -3,8 +3,12 @@ import { fetchJsonOr } from '../../api/fetch-json.js'
 
 export const offboardingApi = '/api/offboarding'
 
-const noticeSchema = z.object({ kind: z.enum(['worked', 'paid', 'none']), days: z.number().int() })
-export type Notice = z.infer<typeof noticeSchema>
+const noticeSchema = z.object({
+  kind: z.enum(['worked', 'paid', 'none']),
+  days: z.number().int(),
+  paidDays: z.number().int().default(0),
+})
+export type Notice = z.input<typeof noticeSchema>
 
 export const detailsSchema = z.object({
   requestId: z.string(),
@@ -16,6 +20,7 @@ export const detailsSchema = z.object({
   payBy: z.string().nullable(),
   severance: z.array(z.string()),
   adjust: z.string().nullable().default(null),
+  maxWorkedNotice: z.number().int().default(30),
 })
 export type OffboardingDetails = z.infer<typeof detailsSchema>
 
