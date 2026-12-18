@@ -3,7 +3,7 @@ import type { Person } from '../core/types.js'
 import { createTimeModule, loadTimeConfig } from '../time/index.js'
 import { asViewer, memoryPeople, memoryTimeline } from '../time/testing.js'
 import { createFakeSlackDirect } from './testing.js'
-import { createTimeOffNotice } from './time-off.js'
+import { createTimeOffDecisionNotice, createTimeOffNotice, type TimeOffDecided } from './time-off.js'
 
 const person = (id: string, name: string, leaderId: string | null, status: Person['status'] = 'active') =>
   ({
@@ -27,18 +27,36 @@ const people = new Map(
     person('alone', 'Caio Lima', null),
     person('orphan', 'Davi Melo', 'gone'),
     person('gone', 'Elisa Rocha', null, 'offboarded'),
+    person('gente', 'Gabriela Souza', null),
+    person('dp', 'Thalita Dias', null),
   ].map((entry) => [entry.id, entry]),
 )
 
-const setup = () => {
+const holders: Record<string, string[]> = { people_team: ['gente', 'alone'], payroll: ['dp', 'gente'] }
+
+const setup = (options: { roles?: boolean } = {}) => {
   const direct = createFakeSlackDirect()
-  const notify = createTimeOffNotice({
-    core: { getPerson: async (id) => people.get(id) },
+  const deps = {
+    core: { getPerson: async (id: string) => people.get(id) },
     direct,
     baseUrl: 'https://people.example.com',
-  })
-  return { direct, notify }
+    roles: options.roles ? { holders: async (role: string) => holders[role] ?? [] } : undefined,
+  }
+  return { direct, notify: createTimeOffNotice(deps), decided: createTimeOffDecisionNotice(deps) }
 }
+
+const decision = (overrides: Partial<TimeOffDecided> = {}): TimeOffDecided => ({
+  id: 'request-1',
+  personId: 'analyst',
+  kind: 'vacation',
+  status: 'approved',
+  startDate: '2027-01-05',
+  endDate: '2027-01-19',
+  requestedStartDate: '2027-01-05',
+  requestedEndDate: '2027-01-19',
+  decidedBy: 'leader',
+  ...overrides,
+})
 
 describe('time off notice', () => {
   it('tells the direct leader in Slack, with the dates and the link, and nobody else', async () => {
@@ -82,6 +100,63 @@ describe('time off notice', () => {
     expect(direct.sent).toEqual([])
   })
 
+  it('sends the request to the people team when there is no leader who can receive it', async () => {
+    const { direct, notify } = setup({ roles: true })
+    const request = { id: 'r', kind: 'vacation', startDate: '2027-02-08', endDate: '2027-02-19' } as const
+    expect(await notify({ ...request, personId: 'alone' })).toBe('sent_to_people_team')
+    expect(direct.sent).toEqual([
+      {
+        userId: 'U-gabriela@example.com',
+        email: 'gabriela@example.com',
+        text: 'Caio pediu férias de 08/02 a 19/02 e não tem liderança que receba o pedido. Aprove ou ajuste na Colmeia: <https://people.example.com/time-off|férias e ausências>.',
+      },
+    ])
+    direct.unknown.add('marcos@example.com')
+    expect(await notify({ ...request, personId: 'analyst' })).toBe('sent_to_people_team')
+    expect(await notify({ ...request, personId: 'orphan' })).toBe('sent_to_people_team')
+  })
+
+  it('tells the person the decision and payroll the approval', async () => {
+    const { direct, decided } = setup({ roles: true })
+    expect(await decided(decision())).toEqual({ person: true, payroll: 2 })
+    expect(direct.sent.map((item) => [item.email, item.text])).toEqual([
+      [
+        'bruna@example.com',
+        'Seu pedido de férias de 05/01 a 19/01 foi aprovado. Veja em <https://people.example.com/me/time-off|Férias e folgas>.',
+      ],
+      [
+        'thalita@example.com',
+        'Aprovado para Bruna: férias de 05/01 a 19/01. O pedido já está na fila da folha: <https://people.example.com/time-off|férias e ausências>.',
+      ],
+      ['gabriela@example.com', expect.stringContaining('Aprovado para Bruna')],
+    ])
+  })
+
+  it('says when the dates changed, tells only the person of a decline and skips who decided', async () => {
+    const { direct, decided } = setup({ roles: true })
+    await decided(decision({ startDate: '2027-01-06', endDate: '2027-01-20', decidedBy: 'gente' }))
+    expect(direct.sent.map((item) => item.email)).toEqual(['bruna@example.com', 'thalita@example.com'])
+    expect(direct.sent[0]?.text).toBe(
+      'Seu pedido de férias de 05/01 a 19/01 foi aprovado com outras datas: de 06/01 a 20/01. Veja em <https://people.example.com/me/time-off|Férias e folgas>.',
+    )
+    direct.sent.length = 0
+    expect(
+      await decided(
+        decision({
+          status: 'declined',
+          kind: 'day_off',
+          startDate: '2027-01-05',
+          endDate: '2027-01-05',
+          requestedStartDate: '2027-01-05',
+          requestedEndDate: '2027-01-05',
+        }),
+      ),
+    ).toEqual({ person: true, payroll: 0 })
+    expect(direct.sent.map((item) => item.text)).toEqual([
+      'Seu pedido de uma folga em 05/01 não foi aprovado. Converse com a sua liderança e peça outras datas em <https://people.example.com/me/time-off|Férias e folgas>.',
+    ])
+  })
+
   it('goes out when someone asks the time module for time off', async () => {
     const { direct, notify } = setup()
     const time = createTimeModule({
@@ -106,5 +181,32 @@ describe('time off notice', () => {
         text: expect.stringContaining('Bruna pediu uma folga em 04/03.'),
       }),
     ])
+  })
+
+  it('goes out when the leader decides in the time module', async () => {
+    const { direct, notify, decided } = setup({ roles: true })
+    const time = createTimeModule({
+      config: loadTimeConfig({}),
+      people: memoryPeople([...people.values()]),
+      timeline: memoryTimeline(),
+      log: () => {},
+    })
+    time.onTimeOffRequested(async (request) => {
+      await notify(request)
+    })
+    time.onTimeOffDecided(async (decision) => {
+      await decided(decision)
+    })
+    const bruna = asViewer(time.routes, { personId: 'analyst', roles: ['employee'] })
+    const created = await bruna.request('/time-off/requests', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ kind: 'day_off', startDate: '2099-03-04', endDate: '2099-03-04' }),
+    })
+    const { id } = (await created.json()) as { id: string }
+    const marcos = asViewer(time.routes, { personId: 'leader', roles: ['employee'] })
+    const response = await marcos.request(`/time-off/requests/${id}/decline`, { method: 'POST' })
+    expect(response.status).toBe(200)
+    expect(direct.sent.map((item) => item.email)).toEqual(['marcos@example.com', 'bruna@example.com'])
   })
 })

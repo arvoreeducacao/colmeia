@@ -47,6 +47,7 @@ export type TimeOffDeps = {
   now?: () => Date
   newId?: () => string
   onRequested?: (request: TimeOffRequested) => Promise<void>
+  onDecided?: (decision: TimeOffDecided) => Promise<void>
 }
 
 export type TimeOffRequested = {
@@ -55,6 +56,13 @@ export type TimeOffRequested = {
   kind: TimeOffKind
   startDate: string
   endDate: string
+}
+
+export type TimeOffDecided = TimeOffRequested & {
+  status: 'approved' | 'declined'
+  requestedStartDate: string
+  requestedEndDate: string
+  decidedBy: string
 }
 
 export type BoardScope = 'mine' | 'team' | 'company'
@@ -234,6 +242,7 @@ export class TimeOffService {
     if (!decision.approve) {
       decided.status = 'declined'
       await this.deps.repository.save(decided)
+      await this.tellDecided(decided)
       return decided
     }
     if (decision.startDate || decision.endDate) {
@@ -250,7 +259,25 @@ export class TimeOffService {
     decided.status = 'approved'
     await this.deps.repository.save(decided)
     await this.appendApproved(decided)
+    await this.tellDecided(decided)
     return decided
+  }
+
+  private async tellDecided(timeOff: TimeOff) {
+    if (timeOff.status !== 'approved' && timeOff.status !== 'declined') return
+    await this.deps
+      .onDecided?.({
+        id: timeOff.id,
+        personId: timeOff.personId,
+        kind: timeOff.kind,
+        status: timeOff.status,
+        startDate: timeOff.startDate,
+        endDate: timeOff.endDate,
+        requestedStartDate: timeOff.requestedStartDate,
+        requestedEndDate: timeOff.requestedEndDate,
+        decidedBy: timeOff.decidedBy ?? '',
+      })
+      .catch(() => undefined)
   }
 
   async cancel(viewer: Viewer, id: string): Promise<TimeOff> {

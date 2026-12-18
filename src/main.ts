@@ -76,7 +76,7 @@ import {
 import { DirectConduct } from './slack/direct-conduct/index.js'
 import { createSlackModule, loadSlackConfig, slackSocketConfig } from './slack/index.js'
 import { SlackThreads } from './slack/threads.js'
-import { createTimeOffNotice } from './slack/time-off.js'
+import { createTimeOffDecisionNotice, createTimeOffNotice, type RoleHolders } from './slack/time-off.js'
 import { createSlackDirect } from './slack/web-api.js'
 import { createPublicThemeRoutes, createThemeApi } from './theme/api.js'
 import { currentAppStyle, setThemeStore } from './theme/index.js'
@@ -267,13 +267,19 @@ const offboarding = createOffboardingModule({
 const learning = createLearningModule({ people: core, timeline: core, pool, config: loadLearningConfig() })
 const slackConfig = loadSlackConfig()
 if (slackConfig) {
-  const notifyTimeOff = createTimeOffNotice({
+  const timeOffNotices = {
     core,
     direct: createSlackDirect(slackConfig.botToken),
     baseUrl: config.baseUrl,
-  })
+    roles: { holders: (role) => sessions.holders(role) } satisfies RoleHolders,
+  }
+  const notifyTimeOff = createTimeOffNotice(timeOffNotices)
+  const notifyTimeOffDecision = createTimeOffDecisionNotice(timeOffNotices)
   time.onTimeOffRequested(async (request) => {
     await notifyTimeOff(request)
+  })
+  time.onTimeOffDecided(async (decision) => {
+    await notifyTimeOffDecision(decision)
   })
 }
 const sessions = new SessionStore(pool)
