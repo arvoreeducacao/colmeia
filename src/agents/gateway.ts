@@ -11,8 +11,12 @@ export type FileMediaType = (typeof fileMediaTypes)[number]
 
 export type ModelFile = { mediaType: FileMediaType; data: string }
 
+export const tiers = ['light', 'standard', 'deep'] as const
+export type Tier = (typeof tiers)[number]
+
 export type ModelCall<T> = {
   feature: string
+  tier?: Tier
   system: string
   prompt: string
   files?: readonly ModelFile[]
@@ -54,6 +58,8 @@ const gatewayConfigSchema = z.object({
   apiKey: z.string().min(1),
   baseUrl: z.url().default('https://ai-gateway.vercel.sh'),
   model: z.string().min(1).default('anthropic/claude-opus-5.5'),
+  standardModel: z.string().min(1).default('anthropic/claude-sonnet-5.5'),
+  lightModel: z.string().min(1).default('anthropic/claude-haiku-5.5'),
   voiceModel: z.string().min(1).default('anthropic/claude-haiku-5.5'),
 })
 
@@ -65,14 +71,92 @@ export function loadGatewayConfig(env: NodeJS.ProcessEnv = process.env): Gateway
     apiKey: env.AI_GATEWAY_API_KEY,
     baseUrl: env.AI_GATEWAY_BASE_URL || undefined,
     model: env.AI_MODEL || undefined,
+    standardModel: env.AI_STANDARD_MODEL || undefined,
+    lightModel: env.AI_LIGHT_MODEL || undefined,
     voiceModel: env.AI_VOICE_MODEL || undefined,
   })
 }
 
+const featureTiers: Record<string, Tier> = {
+  'slack.request_kind': 'light',
+  'feedback.intent': 'light',
+  flow_slack_person: 'light',
+  'pulse.read_reply': 'light',
+  'pulse.read_themes': 'light',
+  'pulse.slack_climate': 'light',
+  'pulse.climate_signals': 'light',
+  conversations_read_climate: 'light',
+  onboarding_checkin_reading: 'light',
+  conduct_screen: 'light',
+  flow_plan: 'standard',
+  flow_template_suggestions: 'standard',
+  conversations_read_meeting: 'standard',
+  conversations_draft_rubric: 'standard',
+  'feedback.shape_sbi': 'standard',
+  'pulse.write_question': 'standard',
+  'pulse.propose_survey': 'standard',
+  'policies-notice': 'standard',
+  'policies-section': 'standard',
+  'policies-answer': 'standard',
+  offboarding_conversation: 'standard',
+  offboarding_exit: 'standard',
+  admission_record: 'standard',
+  admission_documents_feedback: 'standard',
+  admission_document_check: 'standard',
+  probation_reading: 'standard',
+  'recruiting.conversation': 'standard',
+  'recruiting.opening_request': 'standard',
+  'recruiting.opening_intake': 'standard',
+  'recruiting.sourcing_reply': 'standard',
+  'recruiting.sourcing_outreach': 'standard',
+  'recruiting.rejection_feedback': 'standard',
+  'recruiting.exercise_reply': 'standard',
+}
+
+export function tierOf(call: Pick<ModelCall<unknown>, 'feature' | 'tier'>): Tier {
+  return call.tier ?? featureTiers[call.feature] ?? 'deep'
+}
+
+export function modelOf(config: GatewayConfig, tier: Tier): string {
+  if (tier === 'light') return config.lightModel
+  if (tier === 'standard') return config.standardModel
+  return config.model
+}
+
+export type ModelUsage = {
+  feature: string
+  model: string
+  inputTokens: number
+  cacheReadTokens: number
+  cacheWriteTokens: number
+  outputTokens: number
+}
+
+type UsageLike = {
+  input_tokens?: number | null
+  output_tokens?: number | null
+  cache_read_input_tokens?: number | null
+  cache_creation_input_tokens?: number | null
+}
+
+const logUsage = (usage: ModelUsage) => console.info(JSON.stringify({ event: 'model_usage', ...usage }))
+
 export function createModelGateway(
   config: GatewayConfig,
-  options: { fetch?: typeof fetch } = {},
+  options: { fetch?: typeof fetch; onUsage?: (usage: ModelUsage) => void } = {},
 ): ModelGateway {
+  const onUsage = options.onUsage ?? logUsage
+  const report = (feature: string, model: string, usage: UsageLike | undefined) => {
+    if (!usage) return
+    onUsage({
+      feature,
+      model,
+      inputTokens: usage.input_tokens ?? 0,
+      cacheReadTokens: usage.cache_read_input_tokens ?? 0,
+      cacheWriteTokens: usage.cache_creation_input_tokens ?? 0,
+      outputTokens: usage.output_tokens ?? 0,
+    })
+  }
   const client = new Anthropic({
     apiKey: null,
     authToken: config.apiKey,
@@ -81,9 +165,9 @@ export function createModelGateway(
     maxRetries: 2,
   })
   const request = <T>(call: ModelCall<T>) => ({
-    model: config.model,
+    model: modelOf(config, tierOf(call)),
     max_tokens: call.maxTokens ?? 16000,
-    system: call.system,
+    system: [{ type: 'text' as const, text: call.system, cache_control: { type: 'ephemeral' as const } }],
     messages: [{ role: 'user' as const, content: userContent(call) }],
     output_config: { effort: call.effort ?? 'medium', format: zodOutputFormat(call.schema) },
     ...(call.webSearches
@@ -96,7 +180,9 @@ export function createModelGateway(
   })
   return {
     async generate<T>(call: ModelCall<T>): Promise<T> {
-      const response = await client.messages.create(request(call))
+      const body = request(call)
+      const response = await client.messages.create(body)
+      report(call.feature, body.model, response.usage)
       return finish(call, response)
     },
     async generateEntries<T>(call: ModelCall<T>, onEntry: EntryListener): Promise<T> {
@@ -117,6 +203,7 @@ export function createModelGateway(
         for (const [key, value] of entries.slice(sent)) onEntry(key, value)
         sent = Math.max(sent, entries.length)
       }
+      report(call.feature, base.model, (await stream.finalMessage()).usage)
       const output = finish(call, { stop_reason: stopReason, content: [{ type: 'text', text }] })
       const entries = Object.entries(output as Record<string, unknown>)
       for (const [key, value] of entries.slice(sent)) onEntry(key, value)

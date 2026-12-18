@@ -10,7 +10,10 @@ export type FakeGateway = ModelGateway & {
 }
 
 export function createFakeGateway(answers: Record<string, FakeAnswer> = {}): FakeGateway {
-  const table = new Map(Object.entries(answers))
+  const table = new Map<string, FakeAnswer>([
+    ['conduct_screen', { suspect: true }],
+    ...Object.entries(answers),
+  ])
   const calls: ModelCall<unknown>[] = []
   const streams: StreamCall[] = []
   const replies = new Map<string, string | ((call: StreamCall) => string)>()

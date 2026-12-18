@@ -12,6 +12,9 @@ import {
   dayWindow,
 } from './index.js'
 
+const judgeCalls = (gateway: { calls: { feature: string }[] }) =>
+  gateway.calls.filter((call) => call.feature !== 'conduct_screen')
+
 const judged = (call: ModelCall<unknown>, line: number) => {
   const participants = [...call.prompt.matchAll(/^- (\S+)/gm)].map((match) => match[1] as string)
   const row = call.prompt.split('\n').find((item) => item.startsWith(`[${line}] `))
@@ -332,8 +335,8 @@ describe('reading direct messages for conduct', () => {
           '09:00 ana@example.com: bom dia\n12:30 bruno@example.com: you are useless, @ana@example.com',
       },
     ])
-    expect(h.gateway.calls).toHaveLength(1)
-    expect(h.gateway.calls[0]).toMatchObject({ effort: 'high' })
+    expect(judgeCalls(h.gateway)).toHaveLength(1)
+    expect(judgeCalls(h.gateway)[0]).toMatchObject({ effort: 'high' })
   })
 
   it('does not read the same day twice, and does not seal the same case twice', async () => {
@@ -415,7 +418,7 @@ describe('reading direct messages for conduct', () => {
     const h = setup({ ...oneOnOne, flagged: [1], compliance: false })
     expect(statuses(await h.service.runOnce())).toEqual(['off'])
     expect(h.reads).toEqual([])
-    expect(h.gateway.calls).toEqual([])
+    expect(judgeCalls(h.gateway)).toEqual([])
     expect(h.records).toEqual([])
   })
 
@@ -501,9 +504,9 @@ describe('reading direct messages for conduct', () => {
     expect(h.sealed[0]?.conduct).toEqual([Number(reply.ts)])
     expect(h.sealed[0]?.transcript).toContain('[earlier day]')
     expect(h.sealed[0]?.transcript.split('\n')[1]).not.toContain('[earlier day]')
-    const prompt = h.gateway.calls[0]?.prompt ?? ''
+    const prompt = judgeCalls(h.gateway)[0]?.prompt ?? ''
     expect(prompt).toContain('[earlier day]')
-    expect(h.gateway.calls[0]?.system).toContain('context only')
+    expect(judgeCalls(h.gateway)[0]?.system).toContain('context only')
   })
 })
 
@@ -559,7 +562,7 @@ describe('the conduct judge on direct messages', () => {
   it('asks for the exclusions and for nothing when in doubt', async () => {
     const h = setup(oneOnOne)
     await h.service.runOnce()
-    const system = h.gateway.calls[0]?.system ?? ''
+    const system = judgeCalls(h.gateway)[0]?.system ?? ''
     expect(system).toContain('self-deprecation')
     expect(system).toContain('reported or hypothetical speech')
     expect(system).toContain('When in doubt, return nothing')
@@ -583,7 +586,7 @@ describe('the conduct judge on direct messages', () => {
     const h = setup({ ...oneOnOne, flagged: [1], cutoff: new Date('2026-12-18T00:00:00-03:00') })
     const runs = await h.service.runOnce()
     expect(dayOf(runs, '2026-12-17')).toMatchObject({ status: 'read', cases: 0 })
-    expect(h.gateway.calls).toHaveLength(0)
+    expect(judgeCalls(h.gateway)).toHaveLength(0)
     expect(h.sealed).toEqual([])
     expect(h.contacts).toHaveLength(1)
   })
@@ -596,7 +599,7 @@ describe('the conduct judge on direct messages', () => {
     })
     const runs = await h.service.runOnce()
     expect(dayOf(runs, '2026-12-17')).toMatchObject({ status: 'read', cases: 1 })
-    expect(h.gateway.calls).toHaveLength(1)
+    expect(judgeCalls(h.gateway)).toHaveLength(1)
   })
 
   it('never reads the past again once a day has a case', async () => {
@@ -604,7 +607,7 @@ describe('the conduct judge on direct messages', () => {
     oldWeek(h)
     h.known.add(keyOf('2026-12-17'))
     await h.service.runOnce()
-    expect(h.gateway.calls).toHaveLength(0)
+    expect(judgeCalls(h.gateway)).toHaveLength(0)
     expect(h.attempts).toEqual([])
     expect(h.known.has(keyOf('2026-12-17'))).toBe(true)
   })
@@ -613,9 +616,9 @@ describe('the conduct judge on direct messages', () => {
     const h = setup({ ...oneOnOne, flagged: [1] })
     await h.service.runOnce()
     expect(h.sealed).toHaveLength(1)
-    expect(h.gateway.calls).toHaveLength(1)
+    expect(judgeCalls(h.gateway)).toHaveLength(1)
     await h.service.runOnce()
-    expect(h.gateway.calls).toHaveLength(1)
+    expect(judgeCalls(h.gateway)).toHaveLength(1)
   })
 })
 
