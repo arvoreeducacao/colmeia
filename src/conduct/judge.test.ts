@@ -100,9 +100,22 @@ describe('the judge', () => {
       validAt: context.validAt,
     })
     expect(found).toEqual([finding])
-    expect(gateway.calls[0]).toMatchObject({ feature: 'conversations_judge_conduct', effort: 'high' })
-    expect(gateway.calls[0]?.prompt).toContain('- marcos@example.com (Marcos)')
-    expect(gateway.calls[0]?.prompt).toContain(transcript)
+    expect(gateway.calls[0]).toMatchObject({ feature: 'conduct_screen', tier: 'light' })
+    expect(gateway.calls[1]).toMatchObject({ feature: 'conversations_judge_conduct', effort: 'high' })
+    expect(gateway.calls[1]?.prompt).toContain('- marcos@example.com (Marcos)')
+    expect(gateway.calls[1]?.prompt).toContain(transcript)
+  })
+
+  it('skips the judge when the screen sees nothing close to conduct', async () => {
+    const gateway = createFakeGateway({ conduct_screen: { suspect: false } })
+    const found = await judgeConduct(gateway, {
+      setting: 'direct',
+      participants,
+      transcript,
+      validAt: context.validAt,
+    })
+    expect(found).toEqual([])
+    expect(gateway.calls.map((call) => call.feature)).toEqual(['conduct_screen'])
   })
 
   it('lists what is not conduct and asks for nothing when in doubt', () => {

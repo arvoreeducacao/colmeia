@@ -6,6 +6,8 @@ import {
   createUnconfiguredGateway,
   loadGatewayConfig,
   ModelGatewayError,
+  type ModelUsage,
+  tierOf,
 } from './gateway.js'
 
 const schema = z.object({ verdict: z.enum(['yes', 'no']), reasons: z.array(z.string()) })
@@ -74,7 +76,14 @@ function streamFetch(texts: string[], stopReason = 'end_turn') {
   return { fetcher, bodies }
 }
 
-const config = { apiKey: 'test-key', baseUrl: 'https://gateway.example.com', model: 'anthropic/test-model' }
+const config = {
+  apiKey: 'test-key',
+  baseUrl: 'https://gateway.example.com',
+  model: 'anthropic/test-model',
+  standardModel: 'anthropic/test-standard',
+  lightModel: 'anthropic/test-light',
+  voiceModel: 'anthropic/test-voice',
+}
 
 describe('model gateway', () => {
   it('streams the voice reply without thinking so short replies are never empty', async () => {
@@ -152,10 +161,35 @@ describe('model gateway', () => {
     expect(request?.headers.get('authorization')).toBe('Bearer test-key')
     expect(request?.body).toMatchObject({
       model: 'anthropic/test-model',
-      system: 'You judge things.',
+      system: [{ type: 'text', text: 'You judge things.', cache_control: { type: 'ephemeral' } }],
       messages: [{ role: 'user', content: 'Judge this.' }],
       output_config: { effort: 'low', format: { type: 'json_schema' } },
     })
+  })
+
+  it('picks the model by tier, keeps the deep model for unknown features and reports the usage', async () => {
+    const { fetcher, requests } = messagesFetch(JSON.stringify({ verdict: 'yes', reasons: [] }))
+    const usage: ModelUsage[] = []
+    const gateway = createModelGateway(config, { fetch: fetcher, onUsage: (entry) => usage.push(entry) })
+    await gateway.generate({ feature: 'slack.request_kind', system: 's', prompt: 'p', schema })
+    await gateway.generate({ feature: 'flow_plan', system: 's', prompt: 'p', schema })
+    await gateway.generate({ feature: 'something.new', system: 's', prompt: 'p', schema })
+    await gateway.generate({ feature: 'flow_plan', tier: 'deep', system: 's', prompt: 'p', schema })
+    expect(requests.map((request) => request.body.model)).toEqual([
+      'anthropic/test-light',
+      'anthropic/test-standard',
+      'anthropic/test-model',
+      'anthropic/test-model',
+    ])
+    expect(usage[0]).toEqual({
+      feature: 'slack.request_kind',
+      model: 'anthropic/test-light',
+      inputTokens: 10,
+      cacheReadTokens: 0,
+      cacheWriteTokens: 0,
+      outputTokens: 5,
+    })
+    expect(tierOf({ feature: 'conversations_judge_conduct' })).toBe('deep')
   })
 
   it('sends files before the prompt, a PDF as a document and a photo as an image', async () => {
@@ -212,6 +246,8 @@ describe('model gateway', () => {
       apiKey: 'k',
       baseUrl: 'https://ai-gateway.vercel.sh',
       model: 'anthropic/claude-opus-5.5',
+      standardModel: 'anthropic/claude-sonnet-5.5',
+      lightModel: 'anthropic/claude-haiku-5.5',
       voiceModel: 'anthropic/claude-haiku-5.5',
     })
     expect(loadGatewayConfig({ AI_GATEWAY_API_KEY: 'k', AI_MODEL: 'anthropic/other' })?.model).toBe(
