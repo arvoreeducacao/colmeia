@@ -30,10 +30,7 @@ const facts: ContractFacts = {
     city: 'São Paulo',
     state: 'SP',
   },
-  witnesses: [
-    { name: 'Luana Reis' },
-    { name: 'Thaliny Costa' },
-  ],
+  witnesses: [{ name: 'Luana Reis' }, { name: 'Thaliny Costa' }],
 }
 
 describe('salaryCents', () => {

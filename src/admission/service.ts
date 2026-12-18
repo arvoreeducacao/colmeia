@@ -437,7 +437,6 @@ export class AdmissionService {
     return people.slice(0, 2).map((item) => ({ name: item.name }))
   }
 
-
   private async draftContract(ctx: ActionContext): Promise<ActionResult> {
     const signatree = this.deps.signatree
     const { hire, person, position, team, company } = await this.contractFacts(ctx.request)
