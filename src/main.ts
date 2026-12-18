@@ -58,6 +58,12 @@ import { createReviewsModule } from './reviews/index.js'
 import { createKeyProvider, loadKeyConfig } from './security/keys.js'
 import { FieldVault } from './security/vault.js'
 import { createApp } from './server/app.js'
+import {
+  createSlackConnections,
+  createUnavailableSlackConnections,
+  loadSlackConnectionsConfig,
+  PostgresSlackConnectionStore,
+} from './slack/connections/index.js'
 import { createSlackModule, loadSlackConfig, slackSocketConfig } from './slack/index.js'
 import { SlackThreads } from './slack/threads.js'
 import { createTimeOffNotice } from './slack/time-off.js'
@@ -500,6 +506,25 @@ if (slackConfig) {
   } else
     console.warn('SLACK_APP_TOKEN is not set: requests from Slack are off, outgoing messages still go out')
 } else console.warn('SLACK_BOT_TOKEN is not set: Slack is off')
+const slackConnectionsConfig = loadSlackConnectionsConfig()
+const slackTokenKey = process.env.SLACK_TOKEN_KEY || tokenKey
+const slackConnections =
+  slackConnectionsConfig && slackConfig && config.sessionSecret && slackTokenKey
+    ? createSlackConnections({
+        config: slackConnectionsConfig,
+        botToken: slackConfig.botToken,
+        baseUrl: config.baseUrl,
+        stateSecret: config.sessionSecret,
+        cipher: createTokenCipher(slackTokenKey),
+        store: new PostgresSlackConnectionStore(pool),
+        people: core,
+        sessions,
+      })
+    : createUnavailableSlackConnections()
+if (!slackConnections.available)
+  console.warn(
+    'personal Slack connections are off: set SLACK_CLIENT_ID, SLACK_CLIENT_SECRET, SLACK_BOT_TOKEN, SESSION_SECRET and SLACK_TOKEN_KEY (or RECRUITING_TOKEN_KEY)',
+  )
 const app = createApp({
   config,
   core,
@@ -530,6 +555,7 @@ const app = createApp({
   launches,
   feedback,
   agentWork: createAgentWorkApi({ source: new AgentActionLog(pool) }),
+  slackConnections,
 })
 if (!config.sessionSecret || !googleEnabled(config.google))
   console.warn('Google sign-in is not configured: MCP is off')

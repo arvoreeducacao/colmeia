@@ -30,6 +30,7 @@ import type { PromotionModule } from '../promotion/index.js'
 import type { PulseModule } from '../pulse/index.js'
 import type { RecruitingModule } from '../recruiting/index.js'
 import type { ReviewsModule } from '../reviews/index.js'
+import type { SlackConnectionsModule } from '../slack/connections/index.js'
 import type { TimeModule } from '../time/index.js'
 import { mountWeb } from './web.js'
 
@@ -67,6 +68,7 @@ export type AppDeps = {
   launches?: LaunchesModule
   feedback?: FeedbackModule
   agentWork?: Hono<AuthEnv>
+  slackConnections?: SlackConnectionsModule
   fetch?: typeof fetch
   now?: () => number
 }
@@ -95,6 +97,7 @@ function apiRoutes({
   launches,
   feedback,
   agentWork,
+  slackConnections,
 }: AppDeps): Hono<AuthEnv> {
   const api = new Hono<AuthEnv>()
   api.use('*', requireViewer(sessions))
@@ -130,6 +133,7 @@ function apiRoutes({
   if (launches) api.route('/launches', launches.routes)
   if (feedback) api.route('/feedback', feedback.routes)
   if (agentWork) api.route('/agents/work', agentWork)
+  if (slackConnections) api.route('/slack', slackConnections.api)
   return api
 }
 
@@ -149,6 +153,7 @@ export function createApp(deps?: AppDeps): Hono {
     })
   if (deps) {
     app.route('/', authRoutes(deps))
+    if (deps.slackConnections) app.route('/auth/slack', deps.slackConnections.authRoutes)
     if (deps.recruiting) {
       app.route('/public/recruiting', deps.recruiting.publicRoutes)
       app.route('/hooks', deps.recruiting.hookRoutes)
