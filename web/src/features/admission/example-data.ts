@@ -37,7 +37,13 @@ const at = (date: string, time: string) => `${date}T${time}:00-03:00`
 
 const isoAt = (date: string, time: string) => new Date(at(date, time)).toISOString()
 
-function request(id: string, title: string, anchorDate: string | null): AdmissionRequest {
+function request(
+  id: string,
+  title: string,
+  anchorDate: string | null,
+  waitingOn: AdmissionRequest['waitingOn'] = [],
+  waitingSteps: AdmissionRequest['waitingSteps'] = [],
+): AdmissionRequest {
   return {
     id,
     kind: 'admission',
@@ -48,13 +54,24 @@ function request(id: string, title: string, anchorDate: string | null): Admissio
     error: null,
     createdAt: isoAt(addDays(today(), -12), '10:00'),
     closedAt: null,
+    waitingOn,
+    waitingSteps,
   }
 }
 
 export function admissionListExample(): { requests: AdmissionRequest[] } {
   return {
     requests: [
-      request(exampleRequestIds.arriving, 'Admissão · Aurora Lins', startDate()),
+      request(
+        exampleRequestIds.arriving,
+        'Admissão · Aurora Lins',
+        startDate(),
+        ['payroll', 'people_team'],
+        [
+          { owner: 'people_team', name: 'Mensagem de boas-vindas', dueDate: addDays(startDate(), -5) },
+          { owner: 'payroll', name: 'Exame admissional', dueDate: addDays(startDate(), -5) },
+        ],
+      ),
       request(exampleRequestIds.proposed, 'Admissão · Benício Prado', null),
     ],
   }

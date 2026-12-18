@@ -530,6 +530,9 @@ describe.skipIf(!testDatabaseUrl)('admission agent', () => {
     expect(accountantDraft).toContain('Dados a confirmar com DP.')
     expect(welcome?.body).toContain('Se quiser incluir dependentes no plano de saúde')
     const asPayroll = { personId: people.payroll, roles: ['employee', 'payroll'] as const }
+    const inList = async () =>
+      (await flows.engine.list(asPayroll, { kind: 'admission' })).find((request) => request.id === id)
+    expect((await inList())?.waitingOn).toEqual(expect.arrayContaining(['people_team', 'payroll']))
     for (const key of ['medical_exam', 'health_plan', 'accountant']) {
       await flows.engine.approveStep(asPayroll, id, key)
     }
