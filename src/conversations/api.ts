@@ -101,6 +101,13 @@ export function createConversationHooks(service: ConversationsService, token: st
   })
   hooks.use('*', bodyLimit({ maxSize: HOOK_BODY_LIMIT }))
   hooks.onError((error, c) => {
+    if (error instanceof z.ZodError) {
+      const issues = error.issues
+        .slice(0, 10)
+        .map((issue) => ({ path: issue.path.join('.'), code: issue.code }))
+      console.warn('conversation ingest refused', JSON.stringify(issues))
+      return c.json({ error: 'invalid_input', issues }, 400)
+    }
     const { status, body } = handleError(error)
     return c.json(body, status)
   })
