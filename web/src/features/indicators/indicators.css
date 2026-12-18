@@ -309,6 +309,14 @@
   display: none;
 }
 
+.in-tbl .in-owner {
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--muted);
+}
+
 .in-kpis {
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }

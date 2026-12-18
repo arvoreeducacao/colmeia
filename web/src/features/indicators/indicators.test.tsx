@@ -7,6 +7,7 @@ import { present } from '../decide/view.js'
 import { decideFinding, type Finding, readsIndicators } from './api.js'
 import { exampleDecision, exampleInsights } from './example.js'
 import {
+  Bar,
   IndicatorsView,
   initialRows,
   Kpis,
@@ -38,7 +39,7 @@ describe('people indicators', () => {
     expect(changeText(152, 147, 90)).toBe('+5 em 90 dias')
     expect(changeText(10, 12, 90)).toBe('−2 em 90 dias')
     expect(changeText(10, 10, 90)).toBe('igual há 90 dias')
-    const stage = { key: 'b', name: 'B', reached: 6, now: 2, medianDays: 3, stuck: 0 }
+    const stage = { key: 'b', name: 'B', owner: null, reached: 6, now: 2, medianDays: 3, stuck: 0 }
     expect(conversion(stage, { ...stage, key: 'a', reached: 8 })).toBe('75%')
     expect(conversion(stage, undefined)).toBeNull()
   })
@@ -64,10 +65,18 @@ describe('people indicators', () => {
     expect(renderToStaticMarkup(<WeeklyNote note={null} />)).toContain('A IA escreve a primeira leitura')
   })
 
+  it('draws only the empty track for zero', () => {
+    expect(renderToStaticMarkup(<Bar value={0} max={8} />)).toBe(
+      '<span class="in-bar" aria-hidden="true"></span>',
+    )
+    expect(renderToStaticMarkup(<Bar value={1} max={100} />)).toContain('width:2%')
+  })
+
   it('shows the funnel of each open opening', () => {
     const html = renderToStaticMarkup(<Recruiting indicators={insights.indicators} />)
     expect(html).toContain('SDR Júnior')
     expect(html).toContain('Conversão')
+    expect(html).toContain('Conversa com líder<span class="in-owner">com a liderança</span>')
     const empty = { ...insights.indicators, recruiting: { openings: [] } }
     expect(renderToStaticMarkup(<Recruiting indicators={empty} />)).toContain('Nenhuma vaga aberta agora.')
   })

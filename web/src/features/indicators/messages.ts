@@ -102,7 +102,8 @@ export const indicatorsMessages = {
   },
   recruiting: {
     title: 'Recrutamento',
-    help: 'Para cada vaga aberta: quantas candidaturas chegaram a cada etapa, a conversão da etapa anterior, a mediana de dias em cada etapa e quantas estão paradas há mais de 7 dias.',
+    help: 'Para cada vaga aberta: quantas candidaturas chegaram a cada etapa, com quem a etapa espera, a conversão da etapa anterior, a mediana de dias em cada etapa e quantas estão paradas há mais de 7 dias.',
+    owners: { agent: 'com a IA', people_team: 'com Gente', leader: 'com a liderança' },
     none: 'Nenhuma vaga aberta agora.',
     summary: '{applications} · {active} em andamento · {hired}',
     applications: { zero: 'Nenhuma candidatura', one: '1 candidatura', other: '{count} candidaturas' },
