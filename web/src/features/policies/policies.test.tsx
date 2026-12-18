@@ -103,12 +103,13 @@ describe('policies screens', () => {
     const html = render(<PolicyEditor initial={withGap} policyId="example-quality" />)
     expect(html.match(/class="po-gap"/g)).toHaveLength(2)
     expect(html).toContain('Preencha 2 valores antes de publicar.')
-    expect(html).toMatch(/<button type="submit" class="e-btn e-btn-primary"[^>]*disabled/)
+    expect(html).not.toMatch(/<button[^>]*disabled/)
   })
 
   it('shows the ask box and every policy the person can read', () => {
     const html = render(<MinePoliciesView policies={exampleReadable()} focus={null} />)
     expect(html).toContain('Perguntar')
+    expect(html).not.toMatch(/<button[^>]*disabled/)
     expect(html).toContain('Como trabalhamos')
     expect(html).not.toContain('Guia de lideranças')
   })

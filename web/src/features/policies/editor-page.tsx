@@ -135,6 +135,7 @@ export function PolicyEditor({ initial, policyId }: { initial: Editable | null; 
   const [busy, setBusy] = useState<'save' | 'publish' | null>(null)
   const [error, setError] = useState(false)
   const [line, setLine] = useState<string | null>(null)
+  const [blocked, setBlocked] = useState<{ reason: string; at: string } | null>(null)
   const [draftOpen, setDraftOpen] = useState(initial ? initial.summary.draft !== null : true)
   const body = joinBody(parts.intro, parts.sections)
   const dirty =
@@ -164,6 +165,10 @@ export function PolicyEditor({ initial, policyId }: { initial: Editable | null; 
     return policyId
   }
   const run = async (kind: 'save' | 'publish') => {
+    if (busy !== null) return
+    const reason = blockedReason(kind)
+    setBlocked(reason === null ? null : { reason, at: snapshot })
+    if (reason !== null) return
     setBusy(kind)
     setError(false)
     try {
@@ -189,6 +194,14 @@ export function PolicyEditor({ initial, policyId }: { initial: Editable | null; 
     }))
   const gaps = gapsOf(`${title}\n${body}`).length
   const canPublish = ready && gaps === 0 && (dirty || draftOpen)
+  const blockedReason = (kind: 'save' | 'publish'): string | null => {
+    if (!ready) return t.editor.notReady
+    if (kind === 'save') return !dirty && policyId !== null ? t.editor.unchanged : null
+    if (gaps > 0) return plural(gaps, t.editor.gaps)
+    return canPublish ? null : t.editor.nothingToPublish
+  }
+  const snapshot = `${title}\u0000${audience}\u0000${body}`
+  const shownBlock = blocked?.at === snapshot ? blocked.reason : null
   return (
     <form
       className="po-editor"
@@ -275,6 +288,10 @@ export function PolicyEditor({ initial, policyId }: { initial: Editable | null; 
           <p className="e-field-error" role="alert">
             {t.editor.failure}
           </p>
+        ) : shownBlock ? (
+          <p className="e-field-error" role="alert">
+            {shownBlock}
+          </p>
         ) : line ? (
           <p className="po-line e-fresh" role="status">
             {line}
@@ -288,13 +305,10 @@ export function PolicyEditor({ initial, policyId }: { initial: Editable | null; 
           <p className="po-line">{t.editor.nothingToPublish}</p>
         ) : null}
         <div className="po-editor-actions">
-          <Button
-            disabled={busy !== null || !ready || (!dirty && policyId !== null)}
-            onClick={() => void run('save')}
-          >
+          <Button aria-busy={busy === 'save'} onClick={() => void run('save')}>
             {busy === 'save' ? t.editor.saving : t.editor.save}
           </Button>
-          <Button type="submit" variant="primary" disabled={busy !== null || !canPublish}>
+          <Button type="submit" variant="primary" aria-busy={busy === 'publish'}>
             {busy === 'publish' ? t.editor.publishing : t.editor.publish}
           </Button>
         </div>
