@@ -5,7 +5,7 @@ import { isPeopleTeam } from '../flows/policy.js'
 import { recruitingTemplate } from '../flows/recruiting.js'
 import type { TrialKind } from '../flows/types.js'
 import { AGENT, FLOW, type RecruitingContext, RecruitingError } from './context.js'
-import { draftPrompt, draftSystem, intakePrompt, intakeSystem } from './prompts.js'
+import { draftPrompt, draftSystem, intakePrompt, intakeSystem, type LeaderChoice } from './prompts.js'
 import { trialNames } from './trials/invites.js'
 import {
   type IntakeAnswer,
@@ -20,6 +20,7 @@ const intakeOutputSchema = z.object({
   title: z.string().min(1),
   teamName: z.string().min(1).nullable(),
   previousOpeningId: z.string().nullable(),
+  hiringManagerId: z.string().nullable(),
   questions: z
     .array(
       intakeQuestionSchema.extend({
@@ -87,19 +88,21 @@ export class OpeningsService {
     listen?: DraftListener,
   ): Promise<Opening> {
     const { core, store, gateway, actions } = this.ctx.deps
-    const managerId = input.hiringManagerId ?? viewer.personId
-    const manager = await core.getPerson(managerId)
-    if (!manager || manager.status === 'offboarded') {
+    const askedManagerId = input.hiringManagerId ?? viewer.personId
+    const asked = await core.getPerson(askedManagerId)
+    if (!asked || asked.status === 'offboarded') {
       throw new RecruitingError('invalid_input', 'unknown hiring manager')
     }
     if (!isPeopleTeam(viewer)) {
       const allowed =
-        managerId === viewer.personId
+        askedManagerId === viewer.personId
           ? (await core.directReports(viewer.personId)).length > 0
-          : await core.isLeaderOf(viewer.personId, managerId)
+          : await core.isLeaderOf(viewer.personId, askedManagerId)
       if (!allowed)
         throw new RecruitingError('forbidden', 'only leaders and the people team ask for openings')
     }
+    const leaders =
+      input.hiringManagerId === undefined && isPeopleTeam(viewer) ? await this.leaderChoices() : []
     const requester = await core.getPerson(viewer.personId)
     const earlier = (await store.listOpenings()).filter((o) => o.draft !== null).slice(0, 30)
     const intake = await runAgentStep(gateway, actions, {
@@ -120,6 +123,7 @@ export class OpeningsService {
             teamName: o.teamName,
             status: o.status,
           })),
+          leaders,
         }),
         schema: intakeOutputSchema,
         effort: 'low',
@@ -127,11 +131,13 @@ export class OpeningsService {
       onEntry: previewEntries(listen, ['title', 'teamName']),
     })
     const previous = earlier.find((o) => o.id === intake.previousOpeningId) ?? null
+    const named = leaders.find((leader) => leader.id === intake.hiringManagerId)
+    const manager = (named ? await core.getPerson(named.id) : null) ?? asked
     const created = await store.createOpening({
       title: intake.title,
       teamId: input.teamId ?? manager.teamId,
       teamName: intake.teamName ?? previous?.teamName ?? null,
-      hiringManagerId: managerId,
+      hiringManagerId: manager.id,
       requestedBy: viewer.personId,
       previousOpeningId: previous?.id ?? null,
       requestText: input.text,
@@ -150,6 +156,20 @@ export class OpeningsService {
       intake: { questions, answers: [] },
     })
     return intake.questions.length > 0 ? opening : this.draft(opening, null, listen)
+  }
+
+  private async leaderChoices(): Promise<LeaderChoice[]> {
+    const { core } = this.ctx.deps
+    const [people, teams] = await Promise.all([core.listPeople({ status: 'active' }), core.listTeams()])
+    const leading = new Set(people.flatMap((person) => (person.leaderId ? [person.leaderId] : [])))
+    for (const team of teams) if (team.leadId) leading.add(team.leadId)
+    return people
+      .filter((person) => leading.has(person.id))
+      .map((person) => ({
+        id: person.id,
+        name: person.preferredName ?? person.name,
+        teams: teams.filter((team) => team.leadId === person.id).map((team) => team.name),
+      }))
   }
 
   async answerIntake(

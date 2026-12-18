@@ -123,6 +123,7 @@ export const recruitingAnswers: Record<string, FakeAnswer> = {
     title: 'SDR Júnior',
     teamName: 'Novos Negócios',
     previousOpeningId: null,
+    hiringManagerId: null,
     questions: [
       {
         id: 'onsite',

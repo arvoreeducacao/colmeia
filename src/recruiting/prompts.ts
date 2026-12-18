@@ -27,22 +27,38 @@ export function intakeSystem(): string {
     'Ask at most three questions. Ask only what changes the description, the pay, the profile or where to search (for example: keep the profile of the earlier opening or change it, days at the office, start date, seniority). Give two to four short options for each question; the leader may also answer in free text.',
     'For each question, set field to the short label (one to three words) of the opening detail it fills, for example the label for the English level. When the question fills where the person works, the contract type or the pay range, set field to exactly "Onde trabalha", "Contrato" or "Faixa", because the draft card shows those rows under these labels. Set suggestion to the index of the option you recommend and a short reason grounded in the request or the earlier openings, or null when you have no basis.',
     'If the request already answers everything, return no questions.',
+    'When the prompt lists leaders, someone from the people team is asking on behalf of a leader. Set hiringManagerId to the id of the leader who will lead the new hire, taken from that list, when the request names that leader or a team that only one listed leader leads. Otherwise, and whenever no leaders are listed, set hiringManagerId to null. Never pick the person who wrote the request just because they wrote it.',
     portugueseOutput,
   ].join('\n\n')
 }
+
+export type LeaderChoice = { id: string; name: string; teams: string[] }
 
 export function intakePrompt(input: {
   requestText: string
   requesterName: string
   teamName: string | null
   earlierOpenings: { id: string; title: string; teamName: string | null; status: string }[]
+  leaders?: readonly LeaderChoice[]
 }): string {
+  const leaders = input.leaders ?? []
   return [
     `Request from ${input.requesterName}${input.teamName ? ` (team ${input.teamName})` : ''}:`,
     `"""${input.requestText}"""`,
     'Earlier openings (id, title, team, status):',
     list(input.earlierOpenings.map((o) => `${o.id} | ${o.title} | ${o.teamName ?? 'no team'} | ${o.status}`)),
     'Return previousOpeningId only with an id from this list, or null.',
+    ...(leaders.length > 0
+      ? [
+          'Leaders (id | name | teams they lead):',
+          list(
+            leaders.map(
+              (leader) => `${leader.id} | ${leader.name} | ${leader.teams.join(', ') || 'no team'}`,
+            ),
+          ),
+          'Return hiringManagerId only with an id from this list, or null.',
+        ]
+      : []),
   ].join('\n\n')
 }
 
