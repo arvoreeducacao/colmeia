@@ -127,6 +127,7 @@ function NoticeRow({
   const { notice } = item
   const [shown, setShown] = useState(false)
   const [text, setText] = useState(notice.message)
+  const [blank, setBlank] = useState(false)
   if (notice.status === 'sent')
     return (
       <li className={`po-item is-quiet${item.fresh ? ' e-fresh' : ''}`}>
@@ -150,7 +151,21 @@ function NoticeRow({
         >
           {shown ? t.notice.hideMessage : t.notice.showMessage}
         </button>
-        {shown ? <NoticeMessage notice={notice} value={text} onChange={setText} /> : null}
+        {shown ? (
+          <NoticeMessage
+            notice={notice}
+            value={text}
+            onChange={(value) => {
+              setText(value)
+              setBlank(false)
+            }}
+          />
+        ) : null}
+        {blank ? (
+          <p className="e-field-error" role="alert">
+            {t.notice.empty}
+          </p>
+        ) : null}
         {error ? (
           <p className="e-field-error" role="alert">
             {t.note.failure}
@@ -161,14 +176,24 @@ function NoticeRow({
         <Button
           variant={primary ? 'primary' : 'default'}
           size="sm"
-          disabled={busy || text.trim() === ''}
-          onClick={() => onMove('approve', edited ? text : undefined)}
+          aria-busy={busy}
+          onClick={() => {
+            if (busy) return
+            if (text.trim() === '') {
+              setShown(true)
+              return setBlank(true)
+            }
+            setBlank(false)
+            onMove('approve', edited ? text : undefined)
+          }}
         >
           {busy ? t.notice.sending : t.notice.approve}
         </Button>
-        <Button variant="quiet" size="sm" disabled={busy} onClick={() => onMove('dismiss')}>
-          {t.notice.dismiss}
-        </Button>
+        {busy ? null : (
+          <Button variant="quiet" size="sm" onClick={() => onMove('dismiss')}>
+            {t.notice.dismiss}
+          </Button>
+        )}
       </div>
     </li>
   )
@@ -229,19 +254,16 @@ function SuggestionRow({
           </p>
         ) : null}
       </div>
-      <div className="po-item-actions">
-        <Button
-          variant={primary ? 'primary' : 'default'}
-          size="sm"
-          disabled={busy}
-          onClick={() => onMove('draft')}
-        >
-          {working ? t.note.drafting : t.note.draft}
-        </Button>
-        <Button variant="quiet" size="sm" disabled={busy} onClick={() => onMove('dismiss')}>
-          {t.note.dismiss}
-        </Button>
-      </div>
+      {working || busy ? null : (
+        <div className="po-item-actions">
+          <Button variant={primary ? 'primary' : 'default'} size="sm" onClick={() => onMove('draft')}>
+            {t.note.draft}
+          </Button>
+          <Button variant="quiet" size="sm" onClick={() => onMove('dismiss')}>
+            {t.note.dismiss}
+          </Button>
+        </div>
+      )}
     </li>
   )
 }
@@ -335,8 +357,9 @@ export function DoubtsNote({ board }: { board: Board }) {
                       <button
                         type="button"
                         className="po-text-link"
-                        disabled={busy === item.id}
-                        onClick={() => undo(item)}
+                        onClick={() => {
+                          if (busy !== item.id) undo(item)
+                        }}
                       >
                         {t.note.undo}
                       </button>

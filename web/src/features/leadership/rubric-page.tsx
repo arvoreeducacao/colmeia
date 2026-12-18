@@ -179,12 +179,11 @@ function PartEditor({
                 }}
               />
             </label>
-            {editable ? (
+            {editable && criteria.length > 1 ? (
               <Button
                 size="sm"
                 variant="quiet"
                 aria-label={interpolate(t.remove, { name: criterion.name || t.name })}
-                disabled={criteria.length <= 1}
                 onClick={() => onChange(removeCriterion(definition, part, index))}
               >
                 <Trash aria-hidden="true" />
@@ -394,10 +393,10 @@ function AiDraft({
         </p>
       ) : null}
       <div className="ld-actions">
-        <Button type="submit" variant="primary" size="sm" disabled={state === 'busy'}>
-          {state === 'busy' ? t.ai.working : t.ai.submit}
+        <Button type="submit" variant="primary" size="sm">
+          {t.ai.submit}
         </Button>
-        <Button size="sm" variant="quiet" onClick={() => onDone(false)} disabled={state === 'busy'}>
+        <Button size="sm" variant="quiet" onClick={() => onDone(false)}>
           {t.ai.cancel}
         </Button>
       </div>
@@ -421,7 +420,7 @@ export function RubricEditor({
   const base = rubric.draft ?? rubric.current ?? rubric.versions[0] ?? null
   const [definition, setDefinition] = useState<RubricDefinition | null>(base?.definition ?? null)
   const [state, setState] = useState<
-    'idle' | 'saving' | 'publishing' | 'published' | 'failed' | 'invalid' | 'noDraft'
+    'idle' | 'saving' | 'publishing' | 'published' | 'failed' | 'invalid' | 'noDraft' | 'unchanged'
   >('idle')
   const [drafting, setDrafting] = useState(false)
   const [building, setBuilding] = useState(false)
@@ -434,6 +433,9 @@ export function RubricEditor({
   const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date())
 
   const save = async () => {
+    if (state === 'saving' || state === 'publishing') return
+    if (problems.length > 0) return setState('invalid')
+    if (!dirty) return setState('unchanged')
     setState('saving')
     try {
       await saveRubricDraft(definition)
@@ -444,6 +446,9 @@ export function RubricEditor({
     }
   }
   const publish = async () => {
+    if (state === 'saving' || state === 'publishing') return
+    if (problems.length > 0) return setState('invalid')
+    if (!dirty && rubric.draft === null) return setState('noDraft')
     setState('publishing')
     try {
       if (dirty) await saveRubricDraft(definition)
@@ -469,9 +474,10 @@ export function RubricEditor({
           ? t.invalid
           : state === 'noDraft'
             ? t.noDraft
-            : null
+            : state === 'unchanged'
+              ? t.unchanged
+              : null
   const busy = state === 'saving' || state === 'publishing'
-  const canPublish = problems.length === 0 && (dirty || rubric.draft !== null)
 
   return (
     <div className="ld-rubric">
@@ -502,25 +508,27 @@ export function RubricEditor({
             {rubricStatus(rubric, today)}
             {dirty && editable ? ` · ${t.unsaved}` : ''}
           </p>
-          {editable ? (
+          {editable && !drafting ? (
             <div className="ld-actions">
-              <Button size="sm" onClick={() => setDrafting(true)} disabled={drafting || busy}>
-                <AiMark />
-                {t.ai.open}
-              </Button>
-              <Button size="sm" onClick={() => void save()} disabled={!dirty || busy || problems.length > 0}>
+              {busy ? null : (
+                <Button size="sm" onClick={() => setDrafting(true)}>
+                  <AiMark />
+                  {t.ai.open}
+                </Button>
+              )}
+              <Button size="sm" onClick={() => void save()} aria-busy={state === 'saving'}>
                 {state === 'saving' ? t.saving : t.save}
               </Button>
               <Button
                 size="sm"
                 variant="primary"
                 onClick={() => void publish()}
-                disabled={!canPublish || busy}
+                aria-busy={state === 'publishing'}
               >
                 {state === 'publishing' ? t.publishing : t.publish}
               </Button>
             </div>
-          ) : (
+          ) : editable ? null : (
             <p className="e-muted">{t.readOnly}</p>
           )}
         </div>

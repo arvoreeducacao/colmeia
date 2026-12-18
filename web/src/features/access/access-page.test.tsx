@@ -147,6 +147,13 @@ describe('access page', () => {
     const css = readFileSync(new URL('./access.css', import.meta.url), 'utf8')
     const remove = css.slice(css.indexOf('.ac-pill.is-remove {'), css.indexOf('.ac-task {'))
     expect(remove).not.toContain('st-risk-ink')
+    expect(css).not.toMatch(/color: var\(--st-(risk|warn|ok)-ink\)/)
+    const failedReading = css.slice(
+      css.indexOf('.ac-reading-state.is-failed {'),
+      css.indexOf('.ac-reading-strays {'),
+    )
+    expect(failedReading).toContain('color: var(--ink-2)')
+    expect(failedReading).toContain('background: var(--st-warn)')
     expect(remove).toContain('.ac-pill.is-remove svg {\n  color: var(--st-risk);')
     expect(html).not.toContain('<b>Lia Fontes</b>')
     expect(html).toContain('3 pessoas</span>')

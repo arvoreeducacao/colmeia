@@ -133,6 +133,9 @@ describe('EmptyState', () => {
     expect(rule).toContain('width: 100%')
     expect(rule).toContain('justify-content: center')
     expect(rule).not.toContain('max-width')
+    expect(css).toContain('.e-body:has(> .e-empty:last-child) {')
+    const fill = css.slice(css.indexOf('.e-body > .e-empty:last-child {'))
+    expect(fill.slice(0, fill.indexOf('}'))).toContain('flex: 1')
   })
 })
 

@@ -283,7 +283,8 @@ export const messages = {
     },
     failed: 'Não deu para salvar. Tente de novo.',
     invalid: 'A régua tem um problema. Confira os pesos e os nomes.',
-    noDraft: 'Não há rascunho para publicar.',
+    noDraft: 'Nada mudou desde a versão publicada. Mude um ponto para publicar.',
+    unchanged: 'Nada mudou desde o último rascunho.',
     who: {
       caption: 'Quem vê o quê nas conversas',
       columns: { who: 'Quem', score: 'Nota', excerpt: 'Trecho e feedback', conversation: 'Conversa' },

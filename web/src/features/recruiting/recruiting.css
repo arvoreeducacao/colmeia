@@ -5729,9 +5729,10 @@
   align-items: flex-start;
   gap: 8px;
   padding: 7px 10px;
+  border: 1px solid var(--line);
   border-radius: var(--r-control);
-  background: var(--ai-wash-2);
-  color: var(--ai);
+  background: var(--card);
+  color: var(--ink);
 }
 
 .rc-req-mark {
@@ -6355,7 +6356,8 @@
 .rc-int-text {
   width: 100%;
   padding: 9px 11px;
-  border: 1px solid var(--ai-line);
+  border: 1px solid var(--line);
+  background: var(--card);
   border-radius: 8px;
   color: var(--ink);
   font: 400 13px var(--font);
@@ -6376,7 +6378,7 @@
   align-items: center;
   gap: 6px;
   font-size: 12px;
-  color: var(--ai);
+  color: var(--muted);
 }
 
 .rc-int-tell {

@@ -228,6 +228,7 @@ describe('leadership', () => {
     const props = { rubric, section: 'one_on_one' as const, onSection: () => {}, onSaved: () => {} }
     const editable = inRouter(<RubricEditor {...props} editable />)
     expect(editable).toContain('Publicar e valer amanhã')
+    expect(editable).not.toMatch(/<button[^>]*disabled/)
     expect(editable).toContain('Rascunho pela IA')
     expect(editable).toContain('Os pesos somam 100')
     expect(editable).toMatch(/<textarea[^>]*class="ld-input ld-input-detail"[^>]*rows="1"/)
