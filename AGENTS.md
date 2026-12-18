@@ -12,7 +12,7 @@ Two maintainers build Colmeia, each with their own coding agents. The agents of 
 
 `.github/CODEOWNERS` is the source of truth. In short:
 
-- **Architecture and AI** (`@Joao208`): `src/core`, `src/db`, `src/security`, `src/auth`, `src/flows`, `src/agents`, `src/recruiting`, `src/admission`, `src/conversations`, `src/reviews`, `src/pulse`, `src/listening`, `src/mcp`, `docs/`, and `candidate/` (the pages a candidate opens from a trial link: the simulated call and the code editor).
+- **Architecture and AI** (`@Joao208`): `src/core`, `src/db`, `src/security`, `src/auth`, `src/flows`, `src/agents`, `src/recruiting`, `src/admission`, `src/conversations`, `src/reviews`, `src/pulse`, `src/memory`, `src/listening`, `src/mcp`, `docs/`, and `candidate/` (the pages a candidate opens from a trial link: the simulated call and the code editor).
 - **People records and surfaces** (`@guilhermebsantiago`): `src/org`, `src/profile`, `src/time`, `src/access`, `src/learning`, `src/careers`, `web/`.
 
 Change only the folders of your maintainer. If you need something from the other side, ask (see below) and do not edit their folder.

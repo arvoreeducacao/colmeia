@@ -15,6 +15,7 @@ import { Chip } from '../../ui/chip.js'
 import { EmptyState } from '../../ui/empty-state.js'
 import { HelpTip } from '../../ui/help-tip.js'
 import { ResourceView } from '../../ui/resource-view.js'
+import { PersonMemorySection } from '../memory/memory-page.js'
 import { loadProbationOf } from '../reviews/probation-api.js'
 import { ProbationSection } from '../reviews/probation-panel.js'
 import { formatPhone, localToday, tenure } from './format.js'
@@ -101,11 +102,13 @@ export function PersonContent({
   today,
   leaderParts,
   journey,
+  memory,
 }: {
   profile: Profile
   today: string
   leaderParts?: ReactNode
   journey?: ReactNode
+  memory?: ReactNode
 }) {
   const { person } = profile
   useEffect(() => {
@@ -172,6 +175,8 @@ export function PersonContent({
               ) : null}
             </dl>
           </section>
+
+          {memory}
 
           {leaderParts}
 
@@ -278,6 +283,11 @@ export function PersonPage() {
         today={localToday()}
         leaderParts={leads ? <LeaderParts personId={profile.data.person.id} session={session} /> : undefined}
         journey={reads ? <ProbationSection resource={probation} /> : undefined}
+        memory={
+          session.roles.includes('people_team') ? (
+            <PersonMemorySection personId={profile.data.person.id} />
+          ) : undefined
+        }
       />
     )
   }

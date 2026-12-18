@@ -23,6 +23,7 @@ import type { LaunchesModule } from '../launches/index.js'
 import type { LearningModule } from '../learning/index.js'
 import type { ListeningModule } from '../listening/index.js'
 import { createMcpRoutes, type OAuthStore } from '../mcp/index.js'
+import type { MemoryModule } from '../memory/index.js'
 import type { OffboardingModule } from '../offboarding/index.js'
 import type { OrgModule } from '../org/module.js'
 import type { PeopleImportRoutes } from '../people-import/routes.js'
@@ -74,6 +75,7 @@ export type AppDeps = {
   development?: DevelopmentModule
   pulse?: PulseModule
   listening?: ListeningModule
+  memory?: MemoryModule
   insights?: InsightsModule
   gupy?: GupyModule
   policies?: PoliciesModule
@@ -107,6 +109,7 @@ function apiRoutes({
   development,
   pulse,
   listening,
+  memory,
   insights,
   gupy,
   policies,
@@ -147,6 +150,7 @@ function apiRoutes({
   if (development) api.route('/development', development.routes)
   if (pulse) api.route('/pulse', pulse.routes)
   if (listening) api.route('/listening', listening.routes)
+  if (memory) api.route('/memory', memory.routes)
   if (insights) api.route('/insights', insights.routes)
   if (gupy) api.route('/gupy', gupy.routes)
   if (policies) api.route('/policies', policies.routes)

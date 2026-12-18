@@ -19,6 +19,7 @@ One Node 22 process, TypeScript, [Hono](https://hono.dev) for HTTP, React with V
 | Conversations | `src/conversations` | Signals from meeting recorders and chat, per rubric |
 | Reviews | `src/reviews` | Probation check-ins, performance review cycles and AI drafts the leader signs |
 | Pulse | `src/pulse` | Climate surveys by conversation and short pulses |
+| Memory | `src/memory` | What agents know about each person to talk to them in their own way |
 | Listening | `src/listening` | The listening channel for reports |
 | MCP | `src/mcp` | MCP server for company assistants |
 | Org | `src/org` | Org chart and office map read models |
