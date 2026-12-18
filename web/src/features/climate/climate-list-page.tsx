@@ -240,7 +240,19 @@ export function ClimatePage() {
           error={climateMessages.failure}
         >
           {({ surveys, teams }) => (
-            <SurveyList surveys={surveys} leader={!manager} teams={teams} action={create} />
+            <SurveyList
+              surveys={surveys}
+              leader={!manager}
+              teams={teams}
+              action={
+                manager ? (
+                  <ButtonLink size="sm" to="/climate/surveys/new">
+                    <Plus aria-hidden="true" />
+                    {text.newSurvey}
+                  </ButtonLink>
+                ) : undefined
+              }
+            />
           )}
         </ResourceView>
       </div>
