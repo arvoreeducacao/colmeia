@@ -1,5 +1,5 @@
 import type { Pool } from 'pg'
-import type { FontId, NeutralTone, RadiusStyle } from './index.js'
+import type { CeraPairKey, FontId, RadiusStyle } from './index.js'
 
 export const imageSlots = ['logo_light', 'logo_dark', 'mark'] as const
 export type ImageSlot = (typeof imageSlots)[number]
@@ -9,9 +9,7 @@ export const IMAGE_LIMIT = 262144
 
 export type StoredTheme = {
   name: string
-  primary: string
-  accent: string | null
-  neutral: NeutralTone
+  pair: CeraPairKey
   font: FontId
   displayFont: FontId
   radius: RadiusStyle
@@ -21,9 +19,7 @@ export type StoredTheme = {
 
 type ThemeRow = {
   name: string
-  primary_color: string
-  accent_color: string | null
-  neutral: NeutralTone
+  pair: CeraPairKey
   font: FontId
   display_font: FontId
   radius: RadiusStyle
@@ -46,9 +42,7 @@ export class ThemeStore {
     )
     return {
       name: row.name,
-      primary: row.primary_color,
-      accent: row.accent_color,
-      neutral: row.neutral,
+      pair: row.pair,
       font: row.font,
       displayFont: row.display_font,
       radius: row.radius,
@@ -59,21 +53,11 @@ export class ThemeStore {
 
   async save(theme: Omit<StoredTheme, 'updatedAt' | 'images'>, by: string | null): Promise<void> {
     await this.pool.query(
-      `INSERT INTO org_themes (key, name, primary_color, accent_color, neutral, font, display_font, radius, updated_by, updated_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, now())
-       ON CONFLICT (key) DO UPDATE SET name = $2, primary_color = $3, accent_color = $4, neutral = $5,
-         font = $6, display_font = $7, radius = $8, updated_by = $9, updated_at = now()`,
-      [
-        this.key,
-        theme.name,
-        theme.primary,
-        theme.accent,
-        theme.neutral,
-        theme.font,
-        theme.displayFont,
-        theme.radius,
-        by,
-      ],
+      `INSERT INTO org_themes (key, name, pair, font, display_font, radius, updated_by, updated_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, now())
+       ON CONFLICT (key) DO UPDATE SET name = $2, pair = $3, font = $4, display_font = $5, radius = $6,
+         updated_by = $7, updated_at = now()`,
+      [this.key, theme.name, theme.pair, theme.font, theme.displayFont, theme.radius, by],
     )
   }
 

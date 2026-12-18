@@ -17,9 +17,7 @@ const employee: Viewer = { personId: people.manager, roles: ['employee'] }
 const png = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 0])
 const brand = {
   name: 'Empresa Exemplo',
-  primary: '45d0c1',
-  accent: '#FFD23F',
-  neutral: 'warm',
+  pair: 'petrol',
   font: 'figtree',
   displayFont: 'fraunces',
   radius: 'soft',
@@ -80,17 +78,19 @@ describe.skipIf(!testDatabaseUrl)('the organisation theme', () => {
     expect(await currentAppStyle()).toBeNull()
   })
 
-  it('lets only People save the brand and derives a readable action colour', async () => {
+  it('lets only People save the brand, with a Cera pair for colour', async () => {
     expect((await json(employee, 'PUT', '/theme', brand)).status).toBe(403)
-    expect((await json(gente, 'PUT', '/theme', { ...brand, neutral: 'neon' })).status).toBe(400)
+    expect((await json(gente, 'PUT', '/theme', { ...brand, pair: 'teal' })).status).toBe(400)
     const saved = await json(gente, 'PUT', '/theme', brand)
     expect(saved.status).toBe(200)
     const view = await saved.json()
-    expect(view.theme).toMatchObject({ name: 'Empresa Exemplo', primary: '#45D0C1', neutral: 'warm' })
-    expect(view.contrast.adjusted).toBe(true)
+    expect(view.theme).toMatchObject({ name: 'Empresa Exemplo', pair: 'petrol' })
+    expect(view.choices.pairs).toHaveLength(11)
+    expect(view.choices.pairs.find((pair: { key: string }) => pair.key === 'honey').reservedFor).toBe('Pólen')
+    expect(view.choices.pairs.find((pair: { key: string }) => pair.key === 'petrol').reservedFor).toBeNull()
     expect((await currentTheme()).name).toBe('Empresa Exemplo')
     const style = await currentAppStyle()
-    expect(style).toContain('html[data-cera-palette] { --cera-action: #45D0C1;')
+    expect(style).toContain('html[data-cera-palette] { --cera-action: #05585F;')
     expect(style).toContain('url("/assets/fonts/fraunces.woff2")')
   })
 
