@@ -86,6 +86,20 @@ describe.skipIf(!testDatabaseUrl)('person fields sealed per tier', () => {
     expect(latest).toMatchObject({ viewerId: people.manager, field: 'salary', tier: 'pay', allowed: false })
   })
 
+  it('reads one field of many people in one go, with the same policy and audit', async () => {
+    const values = await store.readFieldOfMany(
+      as(people.manager),
+      [people.analyst, people.manager, people.ceo],
+      'phone',
+      'person_page',
+    )
+    expect(values.get(people.analyst)).toBe('+55 21 98888-7777')
+    expect(values.get(people.manager)).toBeNull()
+    expect(values.get(people.ceo)).toBeNull()
+    const [latest] = await audit.listForSubject({ kind: 'person', id: people.ceo })
+    expect(latest).toMatchObject({ viewerId: people.manager, field: 'phone', allowed: false })
+  })
+
   it('lets only the listed agent read the listed field, and records who read it', async () => {
     expect(await store.readFieldAsAgent('admission', people.analyst, 'salary', 'admission_contract')).toBe(
       '7500.00',

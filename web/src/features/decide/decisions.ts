@@ -1,12 +1,6 @@
 import type { Session } from '../../session/session.js'
 import { canFollowAdmissions } from '../admission/access.js'
-import {
-  type AdmissionRequest,
-  loadAdmission,
-  loadAdmissions,
-  loadOffboardings,
-  type StepView,
-} from '../admission/api.js'
+import { type AdmissionRequest, loadOpenRequests, type StepView } from '../admission/api.js'
 import { loadSurveys, managesClimate, type SurveySummary } from '../climate/climate-api.js'
 import { type GroupReading, loadSignals } from '../climate/signals-api.js'
 import { type Finding, loadInsights, readsIndicators } from '../indicators/api.js'
@@ -219,16 +213,10 @@ type Source = {
 }
 
 async function admissionsDecisions(signal: AbortSignal): Promise<Loaded> {
-  const [admissions, offboardings] = await Promise.all([loadAdmissions(signal), loadOffboardings(signal)])
-  const requests = [...admissions.requests, ...offboardings.requests]
+  const { requests } = await loadOpenRequests(signal)
   const open = requests.filter((request) => openRequestStatuses.includes(request.status))
   const caring = open.filter((request) => request.status !== 'awaiting_plan_approval').length
-  const decisions = await Promise.all(
-    open.map(async (request) => {
-      const view = await loadAdmission(request.id, signal)
-      return admissionDecision(request, view.steps, view.canDecidePlan ?? true)
-    }),
-  )
+  const decisions = open.map((request) => admissionDecision(request, request.steps, request.canDecidePlan))
   return { decisions: decisions.filter((decision): decision is Decision => decision !== null), caring }
 }
 

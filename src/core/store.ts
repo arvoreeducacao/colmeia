@@ -250,6 +250,45 @@ export class CoreStore {
     return rows[0] ? vault.readOne(reader, { ...ref, sealed: rows[0].ciphertext }) : null
   }
 
+  async readFieldOfMany(
+    viewer: Viewer,
+    personIds: readonly string[],
+    field: string,
+    purpose: string,
+  ): Promise<Map<string, string | null>> {
+    const values = new Map<string, string | null>()
+    if (personIds.length === 0) return values
+    const vault = this.requireVault()
+    const reader = { personId: viewer.personId, purpose }
+    const lines = await this.reportingLines()
+    const allowed: string[] = []
+    for (const personId of personIds) {
+      const ref = this.fieldRef(personId, field)
+      if (canRead(viewer, personId, ref.tier, lines)) allowed.push(personId)
+      else {
+        await vault.denied(reader, ref)
+        values.set(personId, null)
+      }
+    }
+    if (allowed.length === 0) return values
+    const { rows } = await this.pool.query<{ person_id: string; ciphertext: Buffer }>(
+      'SELECT person_id, ciphertext FROM person_fields WHERE person_id = ANY($1::uuid[]) AND field = $2',
+      [allowed, field],
+    )
+    const sealed = new Map(rows.map((row) => [row.person_id, row.ciphertext]))
+    const opened = await vault.read(
+      reader,
+      allowed.map((personId) => ({
+        ...this.fieldRef(personId, field),
+        sealed: sealed.get(personId) ?? null,
+      })),
+    )
+    allowed.forEach((personId, index) => {
+      values.set(personId, opened[index] ?? null)
+    })
+    return values
+  }
+
   async readFieldAsAgent(
     agent: string,
     personId: string,

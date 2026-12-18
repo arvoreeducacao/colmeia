@@ -273,7 +273,7 @@ describe('insights service', () => {
         core: {
           listPeople: async () => data.people,
           listTeams: async () => data.teams,
-          readField: async () => null,
+          readFieldOfMany: async () => new Map(),
         },
         store: createMemoryInsightStore(now),
         sources,
@@ -301,6 +301,43 @@ describe('insights service', () => {
     const result = await insights.current(peopleTeam)
     expect(result.indicators.headcount.now).toBe(13)
     expect(result.note).toBeNull()
+  })
+
+  it('reuses the indicators for a minute instead of reading every source again', async () => {
+    const { service: insights, sources } = service(null)
+    await insights.current(peopleTeam)
+    await insights.current(peopleTeam)
+    expect(sources.surveys).toHaveBeenCalledTimes(1)
+  })
+
+  it('reads the exit type of everyone who left in one call', async () => {
+    const data = company()
+    const left = Array.from({ length: 6 }, (_, index) =>
+      person({ teamId: data.sales.id, status: 'offboarded', endDate: `2026-11-1${index}` }),
+    )
+    const readFieldOfMany = vi.fn(
+      async (_viewer: Viewer, ids: readonly string[]) => new Map(ids.map((id) => [id, null])),
+    )
+    const insights = new InsightsService({
+      core: {
+        listPeople: async () => [...data.people, ...left],
+        listTeams: async () => data.teams,
+        readFieldOfMany,
+      },
+      store: createMemoryInsightStore(() => new Date('2026-12-17T12:00:00.000Z')),
+      sources: {
+        funnel: async () => [],
+        lateContacts: async () => [],
+        surveys: async () => [],
+        balances: async () => [],
+      },
+      slack: null,
+      baseUrl: 'https://colmeia.example.com',
+      now: () => new Date('2026-12-17T12:00:00.000Z'),
+    })
+    await insights.current(peopleTeam)
+    expect(readFieldOfMany).toHaveBeenCalledTimes(1)
+    expect(readFieldOfMany.mock.calls[0]?.[1]).toEqual(expect.arrayContaining(left.map((item) => item.id)))
   })
 
   it('writes the weekly note once and sends nothing until the people team approves', async () => {

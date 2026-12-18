@@ -109,6 +109,31 @@ export const loadOffboardings = (signal: AbortSignal) =>
     fallback: dev ? async () => ({ requests: [] }) : undefined,
   })
 
+export const openRequestSchema = admissionRequestSchema.extend({
+  steps: z.array(stepViewSchema),
+  canDecidePlan: z.boolean(),
+})
+export type OpenRequest = z.infer<typeof openRequestSchema>
+
+export const loadOpenRequests = (signal: AbortSignal) =>
+  fetchJsonOr(`${flowsApi}/requests/open`, z.object({ requests: z.array(openRequestSchema) }), {
+    signal,
+    fallback: dev
+      ? async () => {
+          const data = await examples()
+          return {
+            requests: data
+              .admissionListExample()
+              .requests.filter((request) => request.closedAt === null)
+              .map((request) => {
+                const view = data.admissionViewExample(request.id)
+                return { ...request, steps: view.steps, canDecidePlan: view.canDecidePlan ?? true }
+              }),
+          }
+        }
+      : undefined,
+  })
+
 export const loadAdmission = (requestId: string, signal: AbortSignal) =>
   fetchJsonOr(requestPath(requestId), requestViewSchema, {
     signal,
