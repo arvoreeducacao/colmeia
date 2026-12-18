@@ -11,10 +11,10 @@ import { useSession } from '../../session/session-context.js'
 import { pageTitle } from '../../shell/page-header.js'
 import { Avatar } from '../../ui/avatar.js'
 import { ButtonLink } from '../../ui/button.js'
-import { Chip } from '../../ui/chip.js'
 import { EmptyState } from '../../ui/empty-state.js'
 import { HelpTip } from '../../ui/help-tip.js'
 import { ResourceView } from '../../ui/resource-view.js'
+import { type Status, StatusDot } from '../../ui/status-dot.js'
 import { PersonMemorySection } from '../memory/memory-page.js'
 import { loadProbationOf } from '../reviews/probation-api.js'
 import { ProbationSection } from '../reviews/probation-panel.js'
@@ -78,6 +78,15 @@ export function statusChips(profile: Profile): string[] {
   return chips
 }
 
+export function stateTone(profile: Profile): Status | null {
+  const { person } = profile
+  if (person.arriving) return 'person'
+  if (person.status === 'on_leave') return 'warn'
+  if (person.status === 'onboarding') return 'ok'
+  if (person.status === 'offboarded' && person.endDate) return 'idle'
+  return null
+}
+
 export function fieldValue(field: Field): string | null {
   if (field.value && field.field === 'birth_date') return formatCalendarDate(field.value, 'long')
   if (field.value && field.field === 'phone') return formatPhone(field.value)
@@ -116,6 +125,8 @@ export function PersonContent({
   }, [person.name])
   const meta = [person.positionTitle, person.teamName].filter(Boolean).join(' · ')
   const chips = statusChips(profile)
+  const tone = stateTone(profile)
+  const [state, ...relation] = tone ? chips : [null, ...chips]
   const tiers = tierOrder
     .map((tier) => ({ tier, fields: profile.fields.filter((field) => field.tier === tier) }))
     .filter((group) => group.fields.length > 0)
@@ -128,16 +139,25 @@ export function PersonContent({
           <div className="pp-hero">
             <Avatar name={person.name} personId={person.id} size="lg" />
             <div className="pp-hero-text">
-              <h1 className="e-h1">{person.name}</h1>
-              {meta ? <p className="pp-hero-meta">{meta}</p> : null}
+              <p className="e-model-eyebrow">{text.eyebrow}</p>
+              <h1 className="e-model-title">{person.name}</h1>
+              {meta || chips.length > 0 ? (
+                <p className="pp-hero-meta">
+                  {meta ? <span>{meta}</span> : null}
+                  {state && tone ? (
+                    <span className="pp-state">
+                      <StatusDot status={tone} />
+                      {state}
+                    </span>
+                  ) : null}
+                  {relation.map((item) => (
+                    <span key={item} className="pp-relation">
+                      {item}
+                    </span>
+                  ))}
+                </p>
+              ) : null}
             </div>
-            {chips.length > 0 ? (
-              <div className="pp-chips">
-                {chips.map((chip) => (
-                  <Chip key={chip}>{chip}</Chip>
-                ))}
-              </div>
-            ) : null}
           </div>
 
           {journey}
@@ -211,7 +231,9 @@ export function PersonContent({
                     </time>
                     <p>
                       {event.summary}
-                      {event.tier === 'general' ? null : <Chip outlined>{text.eventTiers[event.tier]}</Chip>}
+                      {event.tier === 'general' ? null : (
+                        <span className="pp-tier">{text.eventTiers[event.tier]}</span>
+                      )}
                     </p>
                   </li>
                 ))}

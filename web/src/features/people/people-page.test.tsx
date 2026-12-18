@@ -15,7 +15,6 @@ import {
   type PeopleFilters,
   parseFilters,
   parseGroup,
-  peopleMeta,
 } from './people-page.js'
 
 const list = buildPeopleList({ ...exampleOrg, today: '2026-12-15' })
@@ -30,8 +29,9 @@ const render = (group: PeopleGroup = 'active', data: PeopleList = list, filters:
 
 describe('people page', () => {
   it('sums the groups in the header', () => {
-    expect(peopleMeta(list.counts)).toBe('27 ativas · 1 afastada · 2 chegando')
-    expect(peopleMeta({ active: 3, on_leave: 0, left: 4, arriving: 0 })).toBe('3 ativas')
+    expect(render()).toContain('<b>27 pessoas ativas</b>, 1 afastada e 2 chegando.')
+    const quiet = { ...list, counts: { active: 3, on_leave: 0, left: 4, arriving: 0 } }
+    expect(render('active', quiet)).toContain('<b>3 pessoas ativas</b>.')
   })
 
   it('shows a tab per group with its count', () => {
@@ -46,7 +46,7 @@ describe('people page', () => {
     const html = render()
     expect(html).toContain(`href="/people/${id('lara')}"`)
     expect(html).toContain('<b>Lara Seixas</b>')
-    expect(html).toContain('<span class="pp-level" title="Pleno">Pleno</span>')
+    expect(html).toContain('<span title="Pleno">Pleno</span>')
     expect(html).toContain(`title="Lara Seixas" href="/people/${id('lara')}"`)
     expect(html).toContain(`href="/people/${id('igor')}" data-discover="true">Igor Pacheco</a>`)
     expect(html).not.toContain('Fábio Lopes')
