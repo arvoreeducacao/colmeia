@@ -223,7 +223,7 @@
 
 .e-command-input:focus-visible {
   outline: none;
-  border-color: var(--focus-edge);
+  border-color: var(--focus);
   box-shadow: 0 0 0 3px var(--focus-ring);
 }
 
@@ -737,7 +737,7 @@
 }
 
 .e-composer:focus-within {
-  border-color: var(--focus-edge);
+  border-color: var(--focus);
   box-shadow:
     var(--sh-xs),
     0 0 0 3px var(--focus-ring);
@@ -819,7 +819,7 @@
   outline: none;
   box-shadow:
     0 0 0 3px var(--focus-ring),
-    0 0 0 1px var(--focus-edge);
+    0 0 0 1px var(--focus);
 }
 
 .e-composer-send svg {
@@ -927,7 +927,7 @@
   border-radius: var(--r-tag);
   box-shadow:
     0 0 0 3px var(--focus-ring),
-    0 0 0 1px var(--focus-edge);
+    0 0 0 1px var(--focus);
 }
 
 .e-step-decision {
