@@ -22,7 +22,7 @@ describe('pending request cards', () => {
     expect(decline).toMatchObject({ type: 'decline', label: 'Recusar' })
     expect(cardLines(shortCard)).toEqual([
       { tone: 'warn', text: 'De 28 a 30/dez o time fica com 2 pessoas. O mínimo é 3.' },
-      { tone: 'agent', text: 'De 4 a 10/jan não falta ninguém.' },
+      { tone: 'info', text: 'De 4 a 10/jan não falta ninguém.' },
     ])
   })
 
