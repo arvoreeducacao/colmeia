@@ -1,3 +1,4 @@
+import { WarningCircle } from '@phosphor-icons/react'
 import { useId, useState } from 'react'
 import {
   type Level,
@@ -6,7 +7,7 @@ import {
   type ReviewModel,
 } from '../../../../src/reviews/performance/model.js'
 import { formatCalendarDate, interpolate, plural } from '../../i18n/format.js'
-import { AiMark } from '../../ui/ai.js'
+import { AiMark, prefersReducedMotion } from '../../ui/ai.js'
 import { useAutoGrow } from '../../ui/auto-grow.js'
 import { Avatar } from '../../ui/avatar.js'
 import { Button } from '../../ui/button.js'
@@ -65,8 +66,50 @@ export function aiWrote(
     : suggested.text !== '' && current.text === suggested.text
 }
 
+export const examplesAsked = (draft: Draft | null, key: string) => {
+  const suggested = draft?.criteria.find((criterion) => criterion.key === key)
+  return suggested !== undefined && suggested.level === null && suggested.evidence.length === 0
+}
+
+export const draftWithoutEvidence = (draft: Draft | null) =>
+  draft !== null &&
+  draft.criteria.length > 0 &&
+  draft.criteria.every((criterion) => criterion.level === null && criterion.evidence.length === 0)
+
+export function AskExamples({ children }: { children: string }) {
+  return (
+    <p className="pf-ask-examples">
+      <AiMark />
+      {children}
+    </p>
+  )
+}
+
 export const missingLevels = (content: ReviewContent) =>
   content.criteria.filter((criterion) => criterion.level === null).length
+
+export function firstMissingLevel(keys: readonly string[], content: ReviewContent): string | null {
+  return (
+    keys.find((key) => content.criteria.find((criterion) => criterion.key === key)?.level == null) ?? null
+  )
+}
+
+export const criterionAnchor = (reviewId: string, key: string) => `pf-criterion-${reviewId}-${key}`
+
+export function showMissingLevel(reviewId: string, key: string) {
+  const target = document.getElementById(criterionAnchor(reviewId, key))
+  target?.scrollIntoView({ block: 'center', behavior: prefersReducedMotion() ? 'auto' : 'smooth' })
+  target?.querySelector<HTMLElement>('input, button')?.focus({ preventScroll: true })
+}
+
+export function LevelMissing() {
+  return (
+    <p className="e-field-error pf-level-missing" role="alert">
+      <WarningCircle weight="fill" aria-hidden="true" />
+      {text.pickLevel}
+    </p>
+  )
+}
 
 export function requestError(error: unknown): string {
   if (error instanceof PerformanceRequestError && error.code && error.code in text.failure) {
@@ -120,6 +163,8 @@ export function LevelPicker({
   )
 }
 
+const firstNameOf = (name: string) => name.trim().split(/\s+/)[0] ?? ''
+
 export function TextArea({
   label,
   value,
@@ -129,6 +174,7 @@ export function TextArea({
   max,
   hideLabel,
   ai = null,
+  placeholder,
 }: {
   label: string
   value: string
@@ -138,6 +184,7 @@ export function TextArea({
   max: number
   hideLabel?: boolean
   ai?: boolean | null
+  placeholder?: string
 }) {
   const id = useId()
   const grow = useAutoGrow(value)
@@ -157,6 +204,7 @@ export function TextArea({
       rows={rows}
       maxLength={max}
       value={value}
+      placeholder={placeholder}
       aria-describedby={ai ? `${id}-ai` : undefined}
       onChange={(event) => onChange(event.target.value)}
     />
@@ -275,8 +323,19 @@ export function ReviewPanel({
   const [error, setError] = useState<string | null>(null)
   const [saved, setSaved] = useState(false)
   const [asking, setAsking] = useState(false)
+  const [flagged, setFlagged] = useState<string | null>(null)
   const { touch, aiField } = useDraftFields(review.suggestion, content)
   const self = review.selfReview?.content ?? null
+  const askToSign = (open: boolean) => {
+    if (!open) return setAsking(false)
+    const key = firstMissingLevel(
+      model.criteria.map((criterion) => criterion.key),
+      content,
+    )
+    if (key === null) return setAsking(true)
+    setFlagged(key)
+    showMissingLevel(review.id, key)
+  }
 
   const run = async (action: () => Promise<Review>) => {
     setBusy(true)
@@ -327,6 +386,7 @@ export function ReviewPanel({
 
   const missing = missingLevels(content)
   const readOnly = !review.canEdit
+  const bare = draftWithoutEvidence(review.suggestion)
 
   if (review.status === 'excluded') {
     return (
@@ -364,6 +424,7 @@ export function ReviewPanel({
       <div className="pf-review">
         <Person review={review} today={today} />
         {review.suggestion ? null : <p className="pp-note">{text.noDraft}</p>}
+        {!readOnly && bare ? <AskExamples>{text.noEvidence}</AskExamples> : null}
         {review.selfStatus === 'drafting' || review.selfStatus === 'to_sign' ? (
           <p className="pp-note">{text.selfPending[review.selfStatus]}</p>
         ) : null}
@@ -376,7 +437,7 @@ export function ReviewPanel({
             const aiLevel = aiField(`${criterion.key}:level`) === true
             const evidence = suggested?.evidence ?? []
             return (
-              <li key={criterion.key} className="pf-criterion">
+              <li key={criterion.key} id={criterionAnchor(review.id, criterion.key)} className="pf-criterion">
                 <div className="pf-criterion-head">
                   <div>
                     <h4 className="pf-criterion-name">
@@ -411,9 +472,17 @@ export function ReviewPanel({
                     ) : null}
                   </div>
                 </div>
+                {flagged === criterion.key && !value?.level ? <LevelMissing /> : null}
+                {!readOnly && !bare && examplesAsked(review.suggestion, criterion.key) ? (
+                  <AskExamples>{text.askExamples}</AskExamples>
+                ) : null}
                 <TextArea
                   label={interpolate(text.text, { criterion: criterion.name })}
                   hideLabel
+                  placeholder={interpolate(text.placeholder, {
+                    name: firstNameOf(review.person?.name ?? ''),
+                    criterion: criterion.name.toLowerCase(),
+                  })}
                   value={value?.text ?? ''}
                   readOnly={readOnly}
                   max={1000}
@@ -469,9 +538,9 @@ export function ReviewPanel({
             {review.canSign ? (
               <ConfirmPopover
                 open={asking}
-                onOpenChange={setAsking}
+                onOpenChange={askToSign}
                 trigger={
-                  <Button variant="primary" disabled={busy || missing > 0}>
+                  <Button variant="primary" disabled={busy}>
                     {busy ? text.working : text.sign}
                   </Button>
                 }

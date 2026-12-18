@@ -157,6 +157,10 @@ export const performanceMessages = {
     drafting: 'A IA ainda está escrevendo o rascunho desta avaliação.',
     excluded: 'Esta pessoa ficou fora do ciclo: {reason}.',
     noDraft: 'Sem rascunho da IA. Escreva a avaliação a partir dos critérios.',
+    noEvidence:
+      'A IA não achou conversas, feedbacks nem notas desta pessoa no período, então os níveis ficam com você. Conte um ou dois exemplos em cada critério.',
+    askExamples:
+      'A IA não achou registro deste critério no período, então o nível fica com você. Conte um ou dois exemplos do que a pessoa fez.',
     criteria: 'Critérios',
     level: 'Nível em {criterion}',
     aiSuggested: 'a IA sugeriu {level}',
@@ -171,6 +175,8 @@ export const performanceMessages = {
       to_sign: 'A autoavaliação ainda não foi assinada. Ela aparece aqui quando for.',
     },
     text: 'O que você viu em {criterion}',
+    placeholder: 'Um exemplo do que {name} fez em {criterion}',
+    pickLevel: 'Escolha um nível.',
     evidence: { zero: 'nenhuma evidência', one: '{count} evidência', other: '{count} evidências' },
     evidenceTitle: 'Evidências de {criterion}',
     strongest: 'Mais forte',
@@ -284,7 +290,12 @@ export const performanceMessages = {
     tag: 'Rascunho da IA',
     intro:
       'A IA escreveu este rascunho com as suas conversas e feedbacks do período. Mude o que quiser e assine até {date}. Depois de assinar, sua liderança lê ao lado da avaliação dela.',
+    introNoEvidence:
+      'A IA não achou conversas, feedbacks nem notas suas no período, então os níveis e os exemplos ficam com você. Assine até {date}. Depois de assinar, sua liderança lê ao lado da avaliação dela.',
+    askExamples:
+      'A IA não achou registro deste critério no período, então o nível fica com você. Conte um ou dois exemplos do que você fez.',
     text: 'Como você vê {criterion}',
+    placeholder: 'Um exemplo do que você fez em {criterion}',
     sign: 'Assinar a autoavaliação',
     untouched: 'Você não mudou nada no rascunho da IA. Assinar assim?',
     untouchedText: 'Depois de assinar, o texto não muda mais e sua liderança lê do jeito que está.',

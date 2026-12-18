@@ -15,8 +15,15 @@ import {
 import { performanceMessages } from './performance-messages.js'
 import { EvidenceList } from './performance-parts.js'
 import {
+  AskExamples,
+  criterionAnchor,
+  draftWithoutEvidence,
+  examplesAsked,
+  firstMissingLevel,
+  LevelMissing,
   LevelPicker,
   missingLevels,
+  showMissingLevel,
   startingContent,
   TextArea,
   useDraftFields,
@@ -108,13 +115,25 @@ export function SelfReviewCard({
   }
 
   const missing = missingLevels(content)
+  const bare = draftWithoutEvidence(review.suggestion)
+  const [flagged, setFlagged] = useState<string | null>(null)
+  const ready = () => {
+    const key = firstMissingLevel(
+      model.criteria.map((criterion) => criterion.key),
+      content,
+    )
+    if (key === null) return true
+    setFlagged(key)
+    showMissingLevel(review.id, key)
+    return false
+  }
   return (
     <article className="pf-mine pf-self" aria-labelledby={`pf-self-${review.id}`}>
       <header className="pf-mine-head">
         <h2 id={`pf-self-${review.id}`}>
           {text.title} · {review.cycle.name}
         </h2>
-        {review.suggestion && review.status === 'to_sign' ? (
+        {review.suggestion && !bare && review.status === 'to_sign' ? (
           <AiTag>
             <AiMark />
             {text.tag}
@@ -124,7 +143,9 @@ export function SelfReviewCard({
       <p className="pp-note">
         {review.status === 'signed' && review.signedAt
           ? interpolate(text.signed, { date: formatCalendarDate(review.signedAt.slice(0, 10)) })
-          : interpolate(text.intro, { date: formatCalendarDate(review.cycle.signBy, 'long') })}
+          : interpolate(bare ? text.introNoEvidence : text.intro, {
+              date: formatCalendarDate(review.cycle.signBy, 'long'),
+            })}
       </p>
       <ol className="pf-criteria">
         {model.criteria.map((criterion) => {
@@ -132,7 +153,7 @@ export function SelfReviewCard({
           const evidence =
             review.suggestion?.criteria.find((candidate) => candidate.key === criterion.key)?.evidence ?? []
           return (
-            <li key={criterion.key} className="pf-criterion">
+            <li key={criterion.key} id={criterionAnchor(review.id, criterion.key)} className="pf-criterion">
               <div className="pf-criterion-head">
                 <div>
                   <h3 className="pf-criterion-name">
@@ -163,9 +184,14 @@ export function SelfReviewCard({
                   )}
                 </div>
               </div>
+              {flagged === criterion.key && !value?.level ? <LevelMissing /> : null}
+              {!readOnly && !bare && examplesAsked(review.suggestion, criterion.key) ? (
+                <AskExamples>{text.askExamples}</AskExamples>
+              ) : null}
               <TextArea
                 label={interpolate(text.text, { criterion: criterion.name.toLowerCase() })}
                 hideLabel
+                placeholder={interpolate(text.placeholder, { criterion: criterion.name.toLowerCase() })}
                 value={value?.text ?? ''}
                 readOnly={readOnly}
                 max={1000}
@@ -218,9 +244,9 @@ export function SelfReviewCard({
           {untouched ? (
             <ConfirmPopover
               open={asking}
-              onOpenChange={setAsking}
+              onOpenChange={(open) => setAsking(open && ready())}
               trigger={
-                <Button variant="primary" disabled={busy || missing > 0}>
+                <Button variant="primary" disabled={busy}>
                   {busy ? reviewText.working : text.sign}
                 </Button>
               }
@@ -233,7 +259,7 @@ export function SelfReviewCard({
               onConfirm={() => void sign().then(() => setAsking(false))}
             />
           ) : (
-            <Button variant="primary" disabled={busy || missing > 0} onClick={sign}>
+            <Button variant="primary" disabled={busy} onClick={() => ready() && void sign()}>
               {busy ? reviewText.working : text.sign}
             </Button>
           )}

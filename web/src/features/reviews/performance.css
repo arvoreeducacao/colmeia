@@ -1093,6 +1093,21 @@
   visibility: hidden;
 }
 
+.pf-ask-examples {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--ai);
+}
+
+.pf-ask-examples svg {
+  flex: none;
+  margin-top: 2px;
+}
+
 .pf-ai-chosen {
   display: inline-flex;
   align-items: center;
@@ -1114,4 +1129,17 @@
   .pf-ai-field .pf-textarea.e-ai-wash {
     transition: none;
   }
+}
+
+.pf-level-missing {
+  margin: 6px 0 0;
+  color: var(--ink);
+}
+
+.pf-level-missing svg {
+  color: var(--st-risk);
+}
+
+.pf-textarea::placeholder {
+  color: var(--faint);
 }
