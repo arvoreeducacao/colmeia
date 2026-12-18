@@ -103,3 +103,74 @@ describe('the accounts step of an admission', () => {
     })
   })
 })
+
+describe('the first week of an admission', () => {
+  const applicationId = '11111111-1111-4111-8111-111111111111'
+
+  function setupWeek(granted: AccessItem[]) {
+    const events: { attendeePersonIds: string[]; guestEmails: string[]; startsAt: string }[] = []
+    const service = new AdmissionService({
+      engine: { stepsOf: async () => [] } as unknown as FlowEngine,
+      core: {
+        getPerson: async (id: string) => (id === 'p1' ? person : { ...person, id, name: 'Vera Lima' }),
+      } as unknown as CoreStore,
+      hires: {
+        hire: async () => ({ applicationId, email: 'bianca@example.org', candidateName: 'Bianca Prado' }),
+      },
+      calendar: {
+        busy: async () => [],
+        createEvent: async (event: (typeof events)[number]) => {
+          events.push(event)
+          return { eventId: `e${events.length}`, meetingUrl: null }
+        },
+      },
+      access: { personAccess: async () => ({ pending: [], granted }) },
+    } as unknown as ConstructorParameters<typeof AdmissionService>[0])
+    const action = service.agent().actions.find((item) => item.key === 'schedule_meetings')
+    if (!action) throw new Error('no meetings action')
+    const ctx = {
+      request: {
+        id: 'r1',
+        personId: 'p1',
+        anchorDate: '2027-04-05',
+        subjectRef: `application:${applicationId}`,
+        requestedBy: '99999999-9999-4999-8999-999999999999',
+      } as FlowRequest,
+      step: {
+        attempts: 0,
+        output: null,
+        definition: {
+          meetings: [
+            { key: 'welcome', title: 'Boas-vindas', day: 0, time: '09:00', minutes: 60, with: 'people_team' },
+          ],
+        },
+      } as unknown as FlowStep,
+      now: new Date('2027-03-30T12:00:00Z'),
+    } as ActionContext
+    return {
+      run: (output?: unknown) => action.run({ ...ctx, step: { ...ctx.step, output } as FlowStep }),
+      events,
+    }
+  }
+
+  it('waits for the Google account so the invites land on the work calendar', async () => {
+    const { run, events } = setupWeek([slack])
+    expect(await run()).toMatchObject({ status: 'waiting' })
+    expect(events).toEqual([])
+  })
+
+  it('invites the new person by the work account, in São Paulo time, once per meeting', async () => {
+    const { run, events } = setupWeek([google])
+    const first = await run()
+    expect(first).toMatchObject({ status: 'done', note: '1 reunião marcada.' })
+    expect(events).toEqual([
+      expect.objectContaining({
+        attendeePersonIds: ['99999999-9999-4999-8999-999999999999', 'p1'],
+        guestEmails: [],
+        startsAt: '2027-04-05T12:00:00.000Z',
+      }),
+    ])
+    await run(first.output)
+    expect(events).toHaveLength(1)
+  })
+})

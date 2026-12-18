@@ -298,7 +298,7 @@ export class AdmissionService {
   private async accessChanged(personId: string): Promise<void> {
     for (const request of await this.deps.engine.openOfPerson('admission', personId)) {
       const steps = await this.deps.engine.stepsOf(request.id)
-      for (const action of ['request_accounts', 'prepare_access']) {
+      for (const action of ['request_accounts', 'prepare_access', 'schedule_meetings']) {
         const step = byAction(steps, action)
         if (step?.status === 'waiting') await this.deps.engine.wake(request.id, step.key)
       }
@@ -1055,6 +1055,12 @@ export class AdmissionService {
     }
   }
 
+  private async workCalendarReady(personId: string): Promise<boolean | null> {
+    if (!this.deps.access) return null
+    const { granted } = await this.deps.access.personAccess(personId)
+    return granted.some(isGoogle)
+  }
+
   private async scheduleMeetings(ctx: ActionContext): Promise<ActionResult> {
     const { core, engine, calendar } = this.deps
     const anchor = ctx.request.anchorDate
@@ -1064,6 +1070,15 @@ export class AdmissionService {
     const recordStep = byAction(await engine.stepsOf(ctx.request.id), 'draft_record')
     const record = recordStep ? parseOutput(recordOutputSchema, recordStep.output) : undefined
     const output = parseOutput(meetingsOutputSchema, ctx.step.output) ?? { meetings: [] }
+    const workCalendar = await this.workCalendarReady(person.id)
+    if (workCalendar === false) {
+      return {
+        status: 'waiting',
+        note: 'Marca a primeira semana quando a conta do Google da pessoa estiver pronta, para os convites irem à agenda dela.',
+        output,
+        wakeAt: new Date(ctx.now.getTime() + HOUR),
+      }
+    }
     const booked = new Set(output.meetings.map((meeting) => meeting.key))
     const notes: string[] = []
     const who = person.preferredName ?? person.name
@@ -1084,8 +1099,8 @@ export class AdmissionService {
           startsAt: slot.start.toISOString(),
           endsAt: slot.end.toISOString(),
           organizerPersonId: hostId,
-          attendeePersonIds: [hostId],
-          guestEmails: hire.email ? [hire.email] : [],
+          attendeePersonIds: workCalendar ? [hostId, person.id] : [hostId],
+          guestEmails: workCalendar || !hire.email ? [] : [hire.email],
         })
         const entry: BookedMeeting = {
           key: meeting.key,
