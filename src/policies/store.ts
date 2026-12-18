@@ -121,10 +121,9 @@ export function createPostgresPolicyStore(pool: Pool): PolicyStore {
       const id = randomUUID()
       const { rows } = await pool.query<{ slug: string; created_at: Date }>(
         `INSERT INTO policies (id, slug, created_by)
-         VALUES ($1, (SELECT CASE WHEN EXISTS (SELECT 1 FROM policies WHERE slug = $2)
-                       THEN $2 || '-' || substr($1::text, 1, 6) ELSE $2 END), $3)
+         VALUES ($1, (SELECT CASE WHEN EXISTS (SELECT 1 FROM policies WHERE slug = $2) THEN $4 ELSE $2 END), $3)
          RETURNING slug, created_at`,
-        [id, slug, createdBy],
+        [id, slug, createdBy, `${slug}-${id.slice(0, 6)}`],
       )
       const row = rows[0] as { slug: string; created_at: Date }
       return { id, slug: row.slug, createdAt: row.created_at.toISOString(), versions: [] }
