@@ -47,7 +47,7 @@ function ChannelPicker({
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Content
-          align="start"
+          align="end"
           sideOffset={4}
           collisionPadding={8}
           className="e-pop e-listbox-pop e-command-pop"

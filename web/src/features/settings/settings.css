@@ -760,6 +760,7 @@
 
 .sg-slack-actions {
   display: flex;
+  justify-content: flex-end;
 }
 
 .sg-slack-anchor {
