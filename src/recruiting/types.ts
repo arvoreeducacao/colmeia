@@ -110,6 +110,7 @@ export const openingSchema = z.object({
   listed: z.boolean(),
   outreachApproval: z.boolean(),
   applicationQuestions: z.array(applicationQuestionSchema),
+  writingAssessmentId: z.uuid().nullable(),
   publishedAt: z.string().nullable(),
   closedAt: z.string().nullable(),
   createdAt: z.string(),

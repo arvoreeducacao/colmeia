@@ -5,6 +5,7 @@ import { type RecruitingContext, RecruitingError } from './context.js'
 import type { RecruitingStore } from './store.js'
 import type { Application, ApplicationQuestion, FeedbackChannel, Opening } from './types.js'
 import type { RecruitingViews } from './views.js'
+import type { WritingAssessmentsService } from './writing/service.js'
 
 const count = z.number().int().nonnegative()
 
@@ -42,6 +43,7 @@ export class OpeningSetupService {
     private readonly ctx: RecruitingContext,
     private readonly store: RecruitingStore,
     private readonly views: RecruitingViews,
+    private readonly writing: WritingAssessmentsService | null = null,
   ) {}
 
   private async draftOf(openingId: string): Promise<SetupDraft> {
@@ -145,6 +147,17 @@ export class OpeningSetupService {
   async setOutreachApproval(viewer: Viewer, openingId: string, required: boolean): Promise<SetupView> {
     const opening = await this.editable(viewer, openingId)
     if (opening.outreachApproval !== required) await this.store.setOutreachApproval(openingId, required)
+    return this.view(viewer, openingId)
+  }
+
+  async setWritingAssessment(
+    viewer: Viewer,
+    openingId: string,
+    assessmentId: string | null,
+  ): Promise<SetupView> {
+    const opening = await this.editable(viewer, openingId)
+    if (!this.writing) throw new RecruitingError('invalid_state', 'the assessment library is not available')
+    await this.writing.applyToOpening(opening, assessmentId)
     return this.view(viewer, openingId)
   }
 

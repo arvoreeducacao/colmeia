@@ -51,6 +51,9 @@ import { CallsService } from './trials/calls.js'
 import { TrialStore } from './trials/store.js'
 import type { VoiceClient, VoiceConfig } from './trials/voice.js'
 import { RecruitingViews } from './views.js'
+import { createWritingAssessmentRoutes } from './writing/api.js'
+import { WritingAssessmentsService } from './writing/service.js'
+import { WritingAssessmentStore } from './writing/store.js'
 
 export type RecruitingModuleDeps = {
   pool: Pool
@@ -203,7 +206,9 @@ export function createRecruitingModule(deps: RecruitingModuleDeps) {
     store: recordings,
     recorder: interviewRecorder,
   })
-  const assessments = new AssessmentsService(context)
+  const writingStore = new WritingAssessmentStore(deps.pool)
+  const assessments = new AssessmentsService(context, writingStore)
+  const writing = new WritingAssessmentsService(context, writingStore)
   let screening: Promise<number> | null = null
   const screenSoon = () => {
     if (screening) return
@@ -224,12 +229,13 @@ export function createRecruitingModule(deps: RecruitingModuleDeps) {
     approvalSlack: (slack: Omit<OpeningApprovalDeps, 'services' | 'core'>) =>
       new OpeningApprovalSlack({ ...slack, services, core: deps.core }),
     assessments,
+    writing,
     routes: createRecruitingApi({
       services,
       store,
       core: deps.core,
       views,
-      setup: new OpeningSetupService(context, store, views),
+      setup: new OpeningSetupService(context, store, views, writing),
       assessments,
       inclusion: new InclusionService(context),
     })
@@ -238,6 +244,7 @@ export function createRecruitingModule(deps: RecruitingModuleDeps) {
       .route('/mailbox', mailboxes?.routes() ?? unavailableMailboxRoutes())
       .route('/interviews', createInterviewRecordingRoutes(interviewRecorder))
       .route('/sales-call', createTrialPeopleRoutes(calls, trialStore))
+      .route('/writing-assessments', createWritingAssessmentRoutes(writing))
       .route('/coding', createCodingPeopleRoutes(coding, codingStore)),
     publicRoutes: createPublicRecruitingApi({
       services,

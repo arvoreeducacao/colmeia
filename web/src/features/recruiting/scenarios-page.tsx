@@ -392,7 +392,7 @@ function ScenariosHeader() {
 
 export function ScenariosLink() {
   return (
-    <ButtonLink to={scenariosPath} size="sm">
+    <ButtonLink to={scenariosPath} size="sm" variant="tertiary">
       <Phone aria-hidden="true" />
       {text.action}
     </ButtonLink>

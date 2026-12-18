@@ -159,6 +159,7 @@ type OpeningRow = {
   listed: boolean
   outreach_approval: boolean
   application_questions: ApplicationQuestion[]
+  writing_assessment_id: string | null
   published_at: Date | null
   closed_at: Date | null
   created_at: Date
@@ -212,6 +213,7 @@ const openingFromRow = (row: OpeningRow): Opening => ({
   listed: row.listed,
   outreachApproval: row.outreach_approval,
   applicationQuestions: row.application_questions ?? [],
+  writingAssessmentId: row.writing_assessment_id ?? null,
   publishedAt: iso(row.published_at),
   closedAt: iso(row.closed_at),
   createdAt: row.created_at.toISOString(),

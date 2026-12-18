@@ -19,6 +19,7 @@ import { ScenariosPage } from './scenarios-page.js'
 import { SetupPage } from './setup-page.js'
 import { TalentPoolPage } from './talent-pool-page.js'
 import { useLoader } from './use-loader.js'
+import { WritingLibraryPage } from './writing-library-page.js'
 
 function useOpenOpeningsBadge(): number | undefined {
   const { client } = useRecruiting()
@@ -48,6 +49,7 @@ export const feature: Feature = {
     },
     { path: 'assessments', element: <AssessmentsPage /> },
     { path: 'assessments/sales-call', element: <ScenariosPage /> },
+    { path: 'assessments/writing', element: <WritingLibraryPage /> },
     { path: 'assessments/coding', element: <ChallengesPage /> },
     { path: 'assessments/coding/live/:sessionId', element: <LiveRoomPage /> },
     { path: 'assessments/coding/prep', element: <PrepKitPage /> },
