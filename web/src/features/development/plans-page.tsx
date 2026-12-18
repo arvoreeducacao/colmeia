@@ -1,20 +1,27 @@
-import { Plant, Plus, X } from '@phosphor-icons/react'
-import { useEffect, useMemo, useState } from 'react'
+import { Plus, X } from '@phosphor-icons/react'
+import { type ReactNode, useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router'
-import { useViewScope } from '../../app/team-scope.js'
+import { useResource } from '../../api/use-resource.js'
+import { useViewScope, type ViewScope } from '../../app/team-scope.js'
 import { formatCalendarDate, interpolate, plural } from '../../i18n/format.js'
 import { useSession } from '../../session/session-context.js'
 import { PageHeader } from '../../shell/page-header.js'
 import { AiMark } from '../../ui/ai.js'
-import { Button } from '../../ui/button.js'
-import { byNumber, byText, DataTable, dataColumns } from '../../ui/data-table.js'
-import { EmptyState } from '../../ui/empty-state.js'
+import { Button, ButtonLink } from '../../ui/button.js'
+import { byNumber, byText, DataTable, dataColumns, TableEmpty } from '../../ui/data-table.js'
 import { FilterTabs } from '../../ui/filter-tabs.js'
 import { HelpTip } from '../../ui/help-tip.js'
 import { matches } from '../../ui/listbox.js'
 import { ResourceView } from '../../ui/resource-view.js'
 import { SearchField } from '../../ui/search-field.js'
 import { type Status, StatusDot } from '../../ui/status-dot.js'
+import {
+  type Cycle,
+  type CycleDetail,
+  cyclesBase,
+  loadCycle,
+  loadCycles,
+} from '../reviews/performance-api.js'
 import { useReloadable } from '../time/use-reloadable.js'
 import { loadPlans, type PlanSummary, plansBase } from './api.js'
 import { developmentMessages } from './messages.js'
@@ -129,14 +136,56 @@ const planColumns = column.columns([
   }),
 ])
 
+export function openCycleOf(cycles: readonly Cycle[]): Cycle | null {
+  return cycles.find((cycle) => cycle.status === 'open') ?? null
+}
+
+export function OpenCycleLine({ cycle, scope }: { cycle: CycleDetail; scope: ViewScope }) {
+  const t = text.cycle
+  return (
+    <aside className="e-card dv-cycle" aria-label={t.label}>
+      <p>
+        <StatusDot status={cycle.counts.signed < cycle.counts.inCycle ? 'warn' : 'ok'} />
+        <b>{cycle.name}</b>
+        <span className="e-muted">
+          {[
+            interpolate(t.signed, { signed: cycle.counts.signed, total: cycle.counts.inCycle }),
+            interpolate(t.signBy, { date: formatCalendarDate(cycle.signBy) }),
+          ].join(' · ')}
+        </span>
+      </p>
+      <ButtonLink size="sm" to={`${cyclesBase(scope)}/${cycle.id}`}>
+        {t.open}
+      </ButtonLink>
+    </aside>
+  )
+}
+
+function OpenCycle() {
+  const session = useSession()
+  const scope = useViewScope()
+  const load = useCallback(
+    async (signal: AbortSignal) => {
+      const cycle = openCycleOf(await loadCycles(signal, scope))
+      return cycle ? loadCycle(cycle.id, session, scope)(signal) : null
+    },
+    [session, scope],
+  )
+  const resource = useResource(load)
+  if (resource.status !== 'ready' || !resource.data) return null
+  return <OpenCycleLine cycle={resource.data} scope={scope} />
+}
+
 export function PlansTable({
   plans,
   fresh = null,
   onCreate,
+  next,
 }: {
   plans: readonly PlanSummary[]
   fresh?: string | null
   onCreate?: () => void
+  next?: ReactNode
 }) {
   const created = fresh ? plans.find((plan) => plan.id === fresh) : undefined
   const [state, setState] = useState<PlanState>(() =>
@@ -152,19 +201,28 @@ export function PlansTable({
   )
   if (plans.length === 0)
     return (
-      <EmptyState
-        icon={Plant}
-        title={text.empty.title}
-        text={text.empty.text}
-        action={
-          onCreate ? (
-            <Button onClick={onCreate}>
-              <Plus aria-hidden="true" />
-              {text.create.open}
-            </Button>
-          ) : undefined
-        }
-      />
+      <section className="dv-list" aria-label={text.caption}>
+        <DataTable
+          columns={planColumns}
+          rows={[]}
+          rowId={(plan) => plan.id}
+          empty={
+            <TableEmpty
+              title={text.empty.title}
+              text={text.empty.text}
+              action={
+                onCreate ? (
+                  <Button size="sm" onClick={onCreate}>
+                    <Plus aria-hidden="true" />
+                    {text.create.open}
+                  </Button>
+                ) : undefined
+              }
+            />
+          }
+        />
+        {next}
+      </section>
     )
   const f = text.filters
   const filtering = query.trim() !== '' || state !== firstState(plans)
@@ -249,7 +307,9 @@ export function PlansPage() {
           shape="list"
           error={developmentMessages.failure}
         >
-          {(plans) => <PlansTable plans={plans} fresh={fresh} onCreate={() => setOpen(true)} />}
+          {(plans) => (
+            <PlansTable plans={plans} fresh={fresh} onCreate={() => setOpen(true)} next={<OpenCycle />} />
+          )}
         </ResourceView>
       </div>
       <NewPlanDialog

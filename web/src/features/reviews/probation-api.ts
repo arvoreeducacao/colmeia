@@ -112,6 +112,15 @@ export const probationDetailSchema = probationSummarySchema.extend({
 })
 export type ProbationDetail = z.infer<typeof probationDetailSchema>
 
+export const probationCandidateSchema = z.object({
+  person: briefSchema.extend({ positionTitle: z.string().nullable(), teamName: z.string().nullable() }),
+  leader: briefSchema.nullable(),
+  startDate: calendarDate,
+  day: z.number().int(),
+  nextCheckpoint: z.object({ day: z.number().int(), dueOn: calendarDate }),
+})
+export type ProbationCandidate = z.infer<typeof probationCandidateSchema>
+
 export type ListFilter = 'open' | 'all'
 
 export const probationPath = '/api/reviews/probation'
@@ -126,6 +135,12 @@ export const loadProbationList = (status: ListFilter, session: Session) => (sign
   fetchJsonOr(listPath(status), listSchema, {
     signal,
     fallback: dev ? async () => (await examples()).exampleList(status, session) : undefined,
+  })
+
+export const loadProbationCandidates = (session: Session) => (signal: AbortSignal) =>
+  fetchJsonOr(`${probationPath}/candidates`, z.array(probationCandidateSchema), {
+    signal,
+    fallback: dev ? async () => (await examples()).exampleCandidates(session) : undefined,
   })
 
 export const loadProbationDetail = (id: string, session: Session) => (signal: AbortSignal) =>
@@ -180,6 +195,9 @@ export const decideCheckpoint = (
   input: { decision: Decision; note?: string },
   fetcher: typeof fetch = fetch,
 ) => send(`${detailPath(id)}/checkpoints/${day}/decision`, input, fetcher)
+
+export const startProbation = (personId: string, fetcher: typeof fetch = fetch) =>
+  send(probationPath, { personId }, fetcher)
 
 export const cancelProbation = (id: string, reason: string, fetcher: typeof fetch = fetch) =>
   send(`${detailPath(id)}/cancel`, { reason }, fetcher)

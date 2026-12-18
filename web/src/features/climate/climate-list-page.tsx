@@ -1,5 +1,5 @@
-import { Plus, Thermometer } from '@phosphor-icons/react'
-import { useCallback } from 'react'
+import { Plus } from '@phosphor-icons/react'
+import { type ReactNode, useCallback, useMemo, useState } from 'react'
 import { Link } from 'react-router'
 import { useResource } from '../../api/use-resource.js'
 import { useViewScope } from '../../app/team-scope.js'
@@ -7,19 +7,24 @@ import { formatCalendarDate, interpolate, plural } from '../../i18n/format.js'
 import { useSession } from '../../session/session-context.js'
 import { PageHeader } from '../../shell/page-header.js'
 import { ButtonLink } from '../../ui/button.js'
-import { EmptyState } from '../../ui/empty-state.js'
+import { byNumber, byText, DataTable, dataColumns, TableEmpty } from '../../ui/data-table.js'
+import { FilterTabs } from '../../ui/filter-tabs.js'
 import { HelpTip } from '../../ui/help-tip.js'
 import { ResourceView } from '../../ui/resource-view.js'
 import { type Status, StatusDot } from '../../ui/status-dot.js'
 import {
   climateBase,
   loadSurveys,
+  loadTeams,
   managesClimate,
   type SurveyStatus,
   type SurveySummary,
+  type TeamOption,
 } from './climate-api.js'
 import { climateMessages } from './climate-messages.js'
+import { dayOf } from './climate-progress.js'
 import { ClimateSignalsSection } from './climate-signals.js'
+import { audienceNames } from './climate-survey-page.js'
 
 const text = climateMessages.list
 const groups: SurveyStatus[] = ['open', 'draft', 'closed']
@@ -46,42 +51,6 @@ export function audienceLabel(teamIds: readonly string[] | null): string {
     : climateMessages.everyone
 }
 
-function describe(survey: SurveySummary): string {
-  return [
-    climateMessages.kind[survey.kind],
-    plural(survey.questionCount, climateMessages.questions),
-    audienceLabel(survey.teamIds),
-  ].join(' · ')
-}
-
-function OpenSurvey({ survey }: { survey: SurveySummary }) {
-  const scope = useViewScope()
-  const { answered, invited } = survey.counts
-  const share = shareOf(answered, invited)
-  return (
-    <li>
-      <Link className="cl-open" to={`${climateBase(scope)}/surveys/${survey.id}`}>
-        <span className="cl-open-head">
-          <span className="cl-name">
-            <StatusDot status="agent" />
-            <b>{survey.name}</b>
-          </span>
-          <span className="e-muted">
-            {interpolate(text.closesOn, { date: formatCalendarDate(survey.closesOn) })}
-          </span>
-        </span>
-        <span className="e-muted cl-meta">{describe(survey)}</span>
-        <span className="cl-progress" aria-hidden="true">
-          <i style={{ width: `${share}%` }} />
-        </span>
-        <span className="cl-progress-label">
-          {interpolate(text.answered, { answered, invited })} ({share}%)
-        </span>
-      </Link>
-    </li>
-  )
-}
-
 export function listDate(value: string, thisYear = new Date().getFullYear()): string {
   const year = Number(value.slice(0, 4))
   return year === thisYear ? formatCalendarDate(value) : `${formatCalendarDate(value)} de ${year}`
@@ -97,60 +66,139 @@ export function listPeriod(opensOn: string, closesOn: string, thisYear = new Dat
   })
 }
 
-function SurveyRow({ survey }: { survey: SurveySummary }) {
+const tabOrder: SurveyStatus[] = ['open', 'closed', 'draft']
+
+export function firstTab(surveys: readonly SurveySummary[]): SurveyStatus {
+  return tabOrder.find((status) => surveys.some((survey) => survey.status === status)) ?? 'open'
+}
+
+export function situationOf(survey: SurveySummary): string {
+  const t = text.situation
+  if (survey.status === 'draft') return interpolate(t.draft, { date: listDate(survey.opensOn) })
+  if (survey.status === 'open') return interpolate(t.open, { date: listDate(survey.closesOn) })
+  return interpolate(t.closed, { date: listDate(survey.closedAt ? dayOf(survey.closedAt) : survey.closesOn) })
+}
+
+function SurveyName({ survey }: { survey: SurveySummary }) {
   const scope = useViewScope()
-  const period = listPeriod(survey.opensOn, survey.closesOn)
   return (
-    <li>
-      <Link className="cl-row" to={`${climateBase(scope)}/surveys/${survey.id}`}>
-        <span className="cl-name">
-          <StatusDot status={dot[survey.status]} />
-          <b>{survey.name}</b>
-        </span>
-        <span className="e-muted">{describe(survey)}</span>
-        <span className="e-muted cl-row-end">
-          {survey.status === 'draft'
-            ? interpolate(text.opensOn, { date: listDate(survey.opensOn) })
-            : `${period} · ${interpolate(text.share, { percent: shareOf(survey.counts.answered, survey.counts.invited) })}`}
-        </span>
-      </Link>
-    </li>
+    <Link className="cl-table-name" to={`${climateBase(scope)}/surveys/${survey.id}`}>
+      {survey.name}
+    </Link>
   )
+}
+
+function ParticipationCell({ survey }: { survey: SurveySummary }) {
+  if (survey.status === 'draft') return <span className="e-muted">{text.notOpen}</span>
+  const { answered, invited } = survey.counts
+  const percent = shareOf(answered, invited)
+  return (
+    <span className="cl-table-part">
+      <span className="cl-progress" aria-hidden="true">
+        <i style={{ width: `${percent}%` }} />
+      </span>
+      <span className="e-num">{interpolate(text.participation, { answered, invited, percent })}</span>
+    </span>
+  )
+}
+
+const column = dataColumns<SurveySummary>()
+
+function surveyColumns(audience: (survey: SurveySummary) => string) {
+  const c = text.columns
+  return column.columns([
+    column.accessor('name', {
+      id: 'name',
+      header: c.name,
+      sortFn: byText,
+      meta: { label: c.name },
+      cell: ({ row }) => <SurveyName survey={row.original} />,
+    }),
+    column.accessor(
+      (survey) =>
+        `${climateMessages.kind[survey.kind]} · ${plural(survey.questionCount, climateMessages.questions)}`,
+      { id: 'kind', header: c.kind, sortFn: byText, meta: { label: c.kind } },
+    ),
+    column.accessor(audience, {
+      id: 'audience',
+      header: c.audience,
+      sortFn: byText,
+      meta: { label: c.audience },
+    }),
+    column.accessor('opensOn', {
+      id: 'period',
+      header: c.period,
+      sortFn: byText,
+      meta: { label: c.period },
+      cell: ({ row }) => (
+        <span className="cl-nowrap">{listPeriod(row.original.opensOn, row.original.closesOn)}</span>
+      ),
+    }),
+    column.accessor((survey) => shareOf(survey.counts.answered, survey.counts.invited), {
+      id: 'participation',
+      header: c.participation,
+      sortFn: byNumber,
+      meta: { label: c.participation, help: { label: c.participation, text: text.answeredHelp } },
+      cell: ({ row }) => <ParticipationCell survey={row.original} />,
+    }),
+    column.accessor((survey) => survey.closedAt ?? survey.closesOn, {
+      id: 'situation',
+      header: c.situation,
+      sortFn: byText,
+      meta: { label: c.situation },
+      cell: ({ row }) => (
+        <span className="cl-name cl-nowrap">
+          <StatusDot status={dot[row.original.status]} />
+          {situationOf(row.original)}
+        </span>
+      ),
+    }),
+  ])
 }
 
 export function SurveyList({
   surveys,
   leader = false,
+  teams = [],
+  action,
 }: {
   surveys: readonly SurveySummary[]
   leader?: boolean
+  teams?: readonly TeamOption[]
+  action?: ReactNode
 }) {
-  if (surveys.length === 0) {
-    const empty = leader ? text.leaderEmpty : text.empty
-    return <EmptyState look="card" icon={Thermometer} title={empty.title} text={empty.text} />
-  }
+  const [tab, setTab] = useState<SurveyStatus>(() => firstTab(surveys))
+  const columns = useMemo(
+    () =>
+      surveyColumns((survey) =>
+        teams.length > 0 ? audienceNames(survey.teamIds, teams) : audienceLabel(survey.teamIds),
+      ),
+    [teams],
+  )
+  const tabs = tabOrder.filter((status) => !leader || status !== 'draft')
+  const grouped = groupSurveys(surveys)
+  const shown = grouped.find((group) => group.status === tab)?.surveys ?? []
+  const empty = surveys.length === 0 ? (leader ? text.leaderEmpty : text.empty) : text.tabEmpty[tab]
   return (
-    <div className="cl-groups">
-      {groupSurveys(surveys).map((group) => (
-        <section key={group.status} aria-labelledby={`cl-group-${group.status}`}>
-          <h2 className="cl-group-h" id={`cl-group-${group.status}`}>
-            {text.groups[group.status]}
-            {group.status === 'draft' ? null : (
-              <HelpTip label={text.groups[group.status]} text={text.answeredHelp} />
-            )}
-          </h2>
-          <ul className={group.status === 'open' ? 'cl-open-list' : 'cl-list'}>
-            {group.surveys.map((survey) =>
-              group.status === 'open' ? (
-                <OpenSurvey key={survey.id} survey={survey} />
-              ) : (
-                <SurveyRow key={survey.id} survey={survey} />
-              ),
-            )}
-          </ul>
-        </section>
-      ))}
-    </div>
+    <section className="cl-table" aria-label={text.title}>
+      <FilterTabs
+        label={text.tabs}
+        value={tab}
+        onChange={setTab}
+        tabs={tabs.map((status) => ({
+          id: status,
+          label: text.groups[status],
+          count: surveys.filter((survey) => survey.status === status).length,
+        }))}
+      />
+      <DataTable
+        columns={columns}
+        rows={shown}
+        rowId={(survey) => survey.id}
+        pageSize={50}
+        empty={<TableEmpty title={empty.title} text={empty.text} action={leader ? undefined : action} />}
+      />
+    </section>
   )
 }
 
@@ -158,27 +206,54 @@ export function ClimatePage() {
   const session = useSession()
   const manager = managesClimate(session)
   const scope = useViewScope()
-  const load = useCallback((signal: AbortSignal) => loadSurveys(session, scope)(signal), [session, scope])
+  const load = useCallback(
+    async (signal: AbortSignal) => {
+      const [surveys, teams] = await Promise.all([
+        loadSurveys(session, scope)(signal),
+        manager ? loadTeams(signal).catch(() => [] as TeamOption[]) : [],
+      ])
+      return { surveys, teams }
+    },
+    [session, scope, manager],
+  )
   const resource = useResource(load)
   const title = manager ? text.title : text.leaderTitle
+  const create = manager ? (
+    <ButtonLink variant="primary" size="sm" to="/climate/surveys/new">
+      <Plus aria-hidden="true" />
+      {text.newSurvey}
+    </ButtonLink>
+  ) : undefined
   return (
     <>
       <PageHeader
         title={title}
         meta={<HelpTip label={title} text={manager ? text.help : text.leaderHelp} side="below" />}
-        actions={
-          manager ? (
-            <ButtonLink to="/climate/surveys/new">
-              <Plus aria-hidden="true" />
-              {text.newSurvey}
-            </ButtonLink>
-          ) : undefined
-        }
+        actions={create}
       />
       <div className="e-body">
         {manager ? <ClimateSignalsSection /> : null}
-        <ResourceView resource={resource} loading={text.loading} shape="list" error={climateMessages.failure}>
-          {(surveys) => <SurveyList surveys={surveys} leader={!manager} />}
+        <ResourceView
+          resource={resource}
+          loading={text.loading}
+          shape="table"
+          error={climateMessages.failure}
+        >
+          {({ surveys, teams }) => (
+            <SurveyList
+              surveys={surveys}
+              leader={!manager}
+              teams={teams}
+              action={
+                manager ? (
+                  <ButtonLink size="sm" to="/climate/surveys/new">
+                    <Plus aria-hidden="true" />
+                    {text.newSurvey}
+                  </ButtonLink>
+                ) : undefined
+              }
+            />
+          )}
         </ResourceView>
       </div>
     </>

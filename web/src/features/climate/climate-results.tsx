@@ -3,6 +3,7 @@ import { type ReactNode, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { formatCalendarDate, interpolate, plural } from '../../i18n/format.js'
 import { Button } from '../../ui/button.js'
+import { TableEmpty } from '../../ui/data-table.js'
 import { HelpTip } from '../../ui/help-tip.js'
 import { Select } from '../../ui/select.js'
 import { type Status, StatusDot } from '../../ui/status-dot.js'
@@ -403,9 +404,11 @@ export function GroupResult({
 export function SurveyResultsView({
   results,
   rereadThemes,
+  action,
 }: {
   results: SurveyResults
   rereadThemes?: (again: boolean) => ReactNode
+  action?: ReactNode
 }) {
   const [params, setParams] = useSearchParams()
   const min = results.minGroupSize
@@ -433,9 +436,15 @@ export function SurveyResultsView({
     ) : null
   if (!group) {
     return (
-      <p className="e-muted cl-results-empty">
-        {interpolate(results.survey.status === 'open' ? text.nothing.open : text.nothing.closed, { min })}
-      </p>
+      <div className="e-card cl-results-empty">
+        <TableEmpty
+          title={interpolate(text.nothing.title, { min })}
+          text={interpolate(results.survey.status === 'open' ? text.nothing.open : text.nothing.closed, {
+            min,
+          })}
+          action={action}
+        />
+      </div>
     )
   }
   return (

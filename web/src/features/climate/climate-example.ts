@@ -56,7 +56,7 @@ const pulseQuestions: Question[] = [
 ]
 
 type Example = {
-  summary: SurveySummary
+  summary: Omit<SurveySummary, 'closedAt'>
   questions: Question[]
   createdAt: string
   openedAt: string | null
@@ -214,10 +214,12 @@ function ledTeams(session: Session): Set<string> {
   return found
 }
 
+const summaryOf = (example: Example): SurveySummary => ({ ...example.summary, closedAt: example.closedAt })
+
 export function exampleSurveys(session: Session): SurveySummary[] {
-  if (managesClimate(session)) return examples.map((example) => example.summary)
+  if (managesClimate(session)) return examples.map(summaryOf)
   if (ledTeams(session).size === 0) return []
-  return examples.filter((example) => example.summary.status !== 'draft').map((example) => example.summary)
+  return examples.filter((example) => example.summary.status !== 'draft').map(summaryOf)
 }
 
 export function exampleModel(kind: SurveyKind): SurveyModel {
@@ -231,13 +233,12 @@ export function exampleSurvey(id: string, session: Session): SurveyDetail {
     throw new ApiError(403, `/api/pulse/surveys/${id}`)
   const marta = exampleOrg.people.find((person) => person.id === examplePeopleIds.marta)
   return {
-    ...example.summary,
+    ...summaryOf(example),
     questions: example.questions,
     plan: example.plan,
     createdBy: marta ? { id: marta.id, name: marta.name } : null,
     createdAt: example.createdAt,
     openedAt: example.openedAt,
-    closedAt: example.closedAt,
     canEdit: manager && example.summary.status === 'draft',
     canOpen: manager && example.summary.status === 'draft',
     canClose: manager && example.summary.status === 'open',
@@ -504,7 +505,7 @@ export function exampleResults(id: string, session: Session): SurveyResults {
     (key) => key !== 'company' && allowed(key) && membersOf(key).length > 0 && !shown.includes(key),
   ).length
   return {
-    survey: survey.summary,
+    survey: summaryOf(survey),
     minGroupSize: MIN,
     groups,
     participation,

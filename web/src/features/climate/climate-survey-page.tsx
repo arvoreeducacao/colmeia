@@ -1,4 +1,4 @@
-import { CaretRight, LockSimple } from '@phosphor-icons/react'
+import { CaretRight, LockSimple, Plus } from '@phosphor-icons/react'
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { MIN_GROUP_SIZE } from '../../../../src/core/groups.js'
@@ -265,6 +265,14 @@ function Progress({ survey }: { survey: SurveyDetail }) {
             {(loaded) => (
               <SurveyResultsView
                 results={loaded}
+                action={
+                  survey.status === 'closed' && managesClimate(session) && scope === 'all' ? (
+                    <ButtonLink to="/climate/surveys/new">
+                      <Plus aria-hidden="true" />
+                      {climateMessages.list.newSurvey}
+                    </ButtonLink>
+                  ) : undefined
+                }
                 rereadThemes={
                   readsIdentified(session)
                     ? (again) => <RereadThemes surveyId={survey.id} again={again} />

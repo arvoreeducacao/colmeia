@@ -4,6 +4,32 @@
   gap: 14px;
 }
 
+.pb-candidates {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.pb-section-h {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.pb-section-count {
+  font-size: 13px;
+  font-weight: 400;
+}
+
+.pb-action {
+  text-align: right;
+}
+
 .pb-meta {
   display: inline-flex;
   align-items: center;

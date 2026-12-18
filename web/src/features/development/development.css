@@ -26,6 +26,26 @@
   gap: 6px;
 }
 
+.dv-cycle {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 24px;
+  margin-top: 24px;
+  padding: 14px 16px;
+}
+
+.dv-cycle p {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin: 0;
+  font-size: 13px;
+}
+
 .dv-list-none {
   padding: 16px 4px;
 }

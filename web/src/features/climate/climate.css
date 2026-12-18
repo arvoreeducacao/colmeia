@@ -10,12 +10,6 @@
   gap: 8px;
 }
 
-.cl-groups {
-  display: flex;
-  flex-direction: column;
-  gap: 22px;
-}
-
 .cl-group-h {
   display: flex;
   align-items: center;
@@ -46,8 +40,6 @@
   font-weight: 550;
 }
 
-.cl-open-list,
-.cl-list,
 .cl-result-list,
 .cl-theme-list,
 .cl-named,
@@ -55,48 +47,6 @@
   margin: 0;
   padding: 0;
   list-style: none;
-}
-
-.cl-open-list {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
-  gap: 10px;
-}
-
-.cl-open {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 14px 16px;
-  border: 1px solid var(--line);
-  border-radius: var(--r-card);
-  background: var(--card);
-  color: inherit;
-  text-decoration: none;
-}
-
-.cl-open {
-  transition:
-    background-color 120ms var(--ease-out),
-    border-color 120ms var(--ease-out);
-}
-
-.cl-open:hover {
-  border-color: var(--faint);
-  background: var(--canvas);
-}
-
-.cl-open-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  font-size: 14px;
-}
-
-.cl-open-head .e-muted {
-  font-size: 12px;
-  white-space: nowrap;
 }
 
 .cl-meta,
@@ -120,47 +70,42 @@
   background: var(--st-ok);
 }
 
-.cl-progress-label {
-  font-size: 12.5px;
-  font-variant-numeric: tabular-nums;
+.cl-table {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
 }
 
-.cl-list {
-  border-top: 1px solid var(--line-2);
-}
-
-.cl-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 280px;
-  align-items: center;
-  gap: 4px 20px;
-  padding: 11px 4px;
-  border-bottom: 1px solid var(--line-2);
-  color: inherit;
-  font-size: 13px;
+.cl-table-name {
+  color: var(--ink);
+  font-weight: 550;
   text-decoration: none;
 }
 
-.cl-row {
-  transition: background-color 120ms var(--ease-out);
+.cl-table-name:hover {
+  text-decoration: underline;
 }
 
-.cl-row:hover {
-  background: var(--sel);
+.cl-table-name:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+  border-radius: 4px;
 }
 
-.cl-open:focus-visible,
-.cl-row:focus-visible {
-  outline: none;
-  box-shadow:
-    inset 0 0 0 1px var(--focus),
-    inset 0 0 0 4px var(--focus-ring);
+.cl-nowrap {
+  white-space: nowrap;
 }
 
-.cl-row-end {
-  font-size: 12px;
-  text-align: right;
-  font-variant-numeric: tabular-nums;
+.cl-table-part {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  white-space: nowrap;
+}
+
+.cl-table-part .cl-progress {
+  width: 96px;
+  margin-top: 0;
 }
 
 .cl-form {
@@ -288,10 +233,6 @@
   gap: 18px;
 }
 
-.cl-survey > * {
-  max-width: 1160px;
-}
-
 .cl-summary {
   display: flex;
   flex-direction: column;
@@ -301,7 +242,7 @@
 
 .cl-overview {
   display: grid;
-  grid-template-columns: minmax(0, 1.45fr) minmax(280px, 1fr);
+  grid-template-columns: minmax(0, 2fr) minmax(300px, 1fr);
   align-items: start;
   gap: 16px;
 }
@@ -562,7 +503,7 @@
 
 .cl-results {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 264px;
+  grid-template-columns: minmax(0, 1fr) 320px;
   align-items: start;
   gap: 28px;
 }
@@ -590,9 +531,7 @@
 }
 
 .cl-results-empty {
-  max-width: 640px;
-  margin: 0;
-  font-size: 13px;
+  padding: 20px 24px;
 }
 
 .cl-group-select {
@@ -966,10 +905,6 @@
 }
 
 @media (max-width: 720px) {
-  .cl-row {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
   .cl-part-count {
     grid-template-columns: auto;
   }
@@ -978,11 +913,6 @@
     display: none;
   }
 
-  .cl-row-end {
-    text-align: left;
-  }
-
-  .cl-open-list,
   .cl-theme-list {
     grid-template-columns: minmax(0, 1fr);
   }

@@ -15,8 +15,8 @@ import {
   ProbationRequestError,
   probationDetailSchema,
 } from './probation-api.js'
-import { exampleDetail, exampleList, probationExamples } from './probation-example.js'
-import { ProbationTable, sortPeriods } from './probation-page.js'
+import { exampleCandidates, exampleDetail, exampleList, probationExamples } from './probation-example.js'
+import { CandidatesTable, ProbationTable, sortPeriods } from './probation-page.js'
 import { awaitsDecision, defaultCheckpoint, ProbationCard, situationOf } from './probation-panel.js'
 
 const { diego, nina, pedro } = probationExamples
@@ -75,7 +75,22 @@ describe('probation screens', () => {
     expect(html).toContain(`href="/people/${diego.person?.id}"`)
     expect(html).toContain('dia 82 de 90')
     expect(html).toContain('90 dias · até 24 de dez')
+    expect(html).toContain('Lívia Moraes')
     expect(html).not.toContain(pedro.person?.name)
+  })
+
+  it('lists who arrived without a probation, with the next checkpoint and a follow button', () => {
+    const candidates = exampleCandidates(fixtureSession)
+    const html = renderToStaticMarkup(
+      <MemoryRouter>
+        <CandidatesTable candidates={candidates} onStarted={() => {}} />
+      </MemoryRouter>,
+    )
+    expect(html).toContain('Entraram nos últimos 90 dias, sem experiência aberta')
+    expect(html).toContain('2 pessoas')
+    expect(html).toContain('45 dias · até 14 de jan')
+    expect(html).toContain('Acompanhar')
+    expect(() => exampleCandidates({ ...fixtureSession, roles: ['employee'] })).toThrow()
   })
 
   it('shows an empty state for each filter', () => {
@@ -84,7 +99,9 @@ describe('probation screens', () => {
         <ProbationTable periods={[]} filter="all" />
       </MemoryRouter>,
     )
-    expect(html).toContain('Nenhum período de experiência')
+    expect(html).toContain('Nenhum período de experiência.')
+    expect(html).toContain('A experiência abre quando uma admissão termina na Colmeia.')
+    expect(html).toContain('<th')
   })
 
   it('shows the hiring column beside what the agent sees today, with a signal per row', () => {
