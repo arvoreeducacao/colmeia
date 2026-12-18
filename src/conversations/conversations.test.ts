@@ -90,6 +90,7 @@ describe.skipIf(!testDatabaseUrl)('conversation signals', () => {
     await core.upsertPerson(person(people.admin, 'Otto', people.ceo))
     await sessions.grantRole(people.peopleTeam, 'people_team')
     await sessions.grantRole(people.admin, 'admin')
+    await sessions.grantRole(people.admin, 'listening_recipient')
     await signIn(
       people.director,
       people.manager,
@@ -429,9 +430,10 @@ describe.skipIf(!testDatabaseUrl)('conversation signals', () => {
     )
   })
 
-  it('raises a conduct alert to the people team with a pointer and no text', async () => {
+  it('raises a conduct alert only to who receives the listening channel, with a pointer and no text', async () => {
     expect((await call(people.manager, 'GET', '/api/conversations/alerts')).status).toBe(403)
-    const alerts = await call(people.peopleTeam, 'GET', '/api/conversations/alerts')
+    expect((await call(people.peopleTeam, 'GET', '/api/conversations/alerts')).status).toBe(403)
+    const alerts = await call(people.admin, 'GET', '/api/conversations/alerts')
     expect(alerts.body.alerts).toHaveLength(1)
     expect(alerts.body.alerts[0]).toMatchObject({
       kind: 'conduct',
@@ -441,8 +443,9 @@ describe.skipIf(!testDatabaseUrl)('conversation signals', () => {
     })
     expect(JSON.stringify(alerts.body)).not.toContain('proativo')
     const id = alerts.body.alerts[0].id
-    expect((await call(people.peopleTeam, 'POST', `/api/conversations/alerts/${id}/seen`)).status).toBe(200)
-    expect((await call(people.peopleTeam, 'POST', `/api/conversations/alerts/${id}/seen`)).status).toBe(404)
+    expect((await call(people.peopleTeam, 'POST', `/api/conversations/alerts/${id}/seen`)).status).toBe(403)
+    expect((await call(people.admin, 'POST', `/api/conversations/alerts/${id}/seen`)).status).toBe(200)
+    expect((await call(people.admin, 'POST', `/api/conversations/alerts/${id}/seen`)).status).toBe(404)
   })
 
   it('warns when someone goes longer than the minimum without a conversation', async () => {

@@ -34,10 +34,10 @@ const peopleTeam = session(['people_team'])
 function examples(): Decision[] {
   return [
     ...probationDecisions(exampleList('open', peopleTeam)),
-    ...leadershipDecisions(leadersExample('month').leaders, conductAlertsExample()),
+    ...leadershipDecisions(leadersExample('month').leaders),
     ...climateDecisions(exampleSurveys(peopleTeam)),
     ...timeOffDecisions(boardExample.pending),
-    ...listeningDecisions(exampleReports()),
+    ...listeningDecisions(exampleReports(), conductAlertsExample()),
   ]
 }
 
@@ -62,7 +62,8 @@ describe('decisions', () => {
     const conduct = conductAlertsExample().map((alert, index) =>
       index === 0 ? alert : { ...alert, seenAt: 'x' },
     )
-    expect(leadershipDecisions([], conduct)).toHaveLength(1)
+    expect(listeningDecisions([], conduct)).toHaveLength(1)
+    expect(leadershipDecisions(leadersExample('month').leaders).some((item) => 'conduct' in item)).toBe(false)
   })
 
   it('lists an opening once when it waits on the team', () => {

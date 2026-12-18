@@ -8,7 +8,6 @@ import type { Session } from '../../session/session.js'
 import { type Contact, publishRubric, SendError, saveRubricDraft } from './api.js'
 import { ConversationBody, ConversationsTable } from './conversations-page.js'
 import {
-  conductAlertsExample,
   conversationExample,
   exampleConversationIds,
   leaderExample,
@@ -17,7 +16,7 @@ import {
 } from './example-data.js'
 import { feature } from './feature.js'
 import { LeaderBody, LeaderLoading } from './leader-page.js'
-import { ConductAlerts, filterLeaders, LeadersKpis, LeadersTable, teamsOfLeaders } from './leaders-page.js'
+import { filterLeaders, LeadersKpis, LeadersTable, teamsOfLeaders } from './leaders-page.js'
 import { addCriterion, changeCriterion, keyFor, removeCriterion, rubricProblems } from './rubric-edit.js'
 import { RubricEditor, rubricStatus } from './rubric-page.js'
 import { alertText, clock, contactLine, percent, relativeDay, scoreText } from './view.js'
@@ -162,16 +161,6 @@ describe('leadership', () => {
     expect(html).toContain('A conversa terminou sem combinado.')
     expect(html).toContain('seu, para Caetano Brandão')
     expect(html).toContain('você e Caetano')
-  })
-
-  it('shows only unseen conduct alerts, with where they are and never what was said', () => {
-    const alerts = conductAlertsExample()
-    const html = inRouter(<ConductAlerts alerts={alerts} onSeen={() => {}} />)
-    expect(html).toContain('Rodrigo Saldanha e Otto Rezende')
-    expect(html).toContain('no minuto 22:05')
-    expect(html).toContain('Marcar como visto')
-    const seen = alerts.map((alert) => ({ ...alert, seenAt: alert.raisedAt }))
-    expect(inRouter(<ConductAlerts alerts={seen} onSeen={() => {}} />)).toBe('')
   })
 
   it('edits the rubric parts and blocks a publish while the weights do not add up to 100', () => {

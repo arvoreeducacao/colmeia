@@ -11,6 +11,7 @@ import { HelpTip } from '../../ui/help-tip.js'
 import { ResourceView } from '../../ui/resource-view.js'
 import { StatusDot } from '../../ui/status-dot.js'
 import { loadReports, type ReportSummary } from './api.js'
+import { RecipientConduct } from './conduct-alerts.js'
 import { listeningMessages } from './messages.js'
 import {
   countByFilter,
@@ -157,6 +158,7 @@ export function InboxPage() {
           <EmptyState icon={LockKey} title={text.forbidden.title} text={text.forbidden.text} />
         ) : (
           <>
+            <RecipientConduct />
             <FilterTabs
               label={text.filter.label}
               tabs={[

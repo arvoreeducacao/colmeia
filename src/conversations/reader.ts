@@ -78,7 +78,6 @@ export async function readMeeting(
       criteria: output.criteria.length,
       feedbacks: output.feedbacks.length,
       agreements: output.agreements.length,
-      conduct: output.conduct.length,
     }),
     call: {
       feature: 'conversations_read_meeting',

@@ -2,9 +2,8 @@ import { ChatsCircle, NotePencil, Ruler, X } from '@phosphor-icons/react'
 import { useCallback, useMemo, useState } from 'react'
 import { Link } from 'react-router'
 import { useResource } from '../../api/use-resource.js'
-import { formatCalendarDate, interpolate, plural } from '../../i18n/format.js'
+import { interpolate, plural } from '../../i18n/format.js'
 import { useSession } from '../../session/session-context.js'
-import { AiMark, AiTag } from '../../ui/ai.js'
 import { Button, ButtonLink } from '../../ui/button.js'
 import { byNumber, byText, compareText, DataTable, dataColumns } from '../../ui/data-table.js'
 import { EmptyState } from '../../ui/empty-state.js'
@@ -14,20 +13,11 @@ import { ResourceView } from '../../ui/resource-view.js'
 import { SearchField } from '../../ui/search-field.js'
 import { Select } from '../../ui/select.js'
 import { StatusDot } from '../../ui/status-dot.js'
-import { useReloadable } from '../time/use-reloadable.js'
-import {
-  type ConductAlert,
-  type LeaderSummary,
-  type Leaders,
-  loadConductAlerts,
-  loadLeaders,
-  markConductSeen,
-  type PeriodKey,
-} from './api.js'
+import { type LeaderSummary, type Leaders, loadLeaders, type PeriodKey } from './api.js'
 import { messages } from './messages.js'
 import { NoteForm } from './note-form.js'
 import { ContactSquares, PeriodSwitch, ScoreBar, TopBar, usePeriod } from './parts.js'
-import { alertsByWeight, alertText, alertTone, clock, percent, scoreText } from './view.js'
+import { alertsByWeight, alertText, alertTone, percent, scoreText } from './view.js'
 
 const t = messages.list
 
@@ -300,78 +290,6 @@ export function LeadersTable({
   )
 }
 
-function ConductItem({ alert, onSeen }: { alert: ConductAlert; onSeen: () => void }) {
-  const [state, setState] = useState<'idle' | 'busy' | 'failed'>('idle')
-  const c = messages.conduct
-  const seen = async () => {
-    setState('busy')
-    try {
-      await markConductSeen(alert.id)
-      onSeen()
-    } catch {
-      setState('failed')
-    }
-  }
-  return (
-    <li className="ld-conduct-item">
-      <StatusDot status="risk" />
-      <div className="ld-conduct-body">
-        <b>{alert.participants.map((person) => person.name).join(' e ')}</b>
-        <span className="e-muted">
-          {interpolate(c.heldAt, { date: formatCalendarDate(alert.heldAt.slice(0, 10)) })}
-          {alert.atSecond === null ? '' : ` · ${interpolate(c.at, { time: clock(alert.atSecond) })}`}
-        </span>
-        <AiTag>
-          <AiMark />
-          {c.marked}
-        </AiTag>
-        {state === 'failed' ? (
-          <span className="ld-problem" role="alert">
-            {c.failed}
-          </span>
-        ) : null}
-      </div>
-      {alert.link ? (
-        <a
-          className="e-btn e-btn-default e-btn-sm"
-          href={alert.link}
-          target="_blank"
-          rel="noreferrer noopener"
-        >
-          {c.open}
-        </a>
-      ) : null}
-      <Button size="sm" onClick={() => void seen()} disabled={state === 'busy'}>
-        {state === 'busy' ? c.saving : c.seen}
-      </Button>
-    </li>
-  )
-}
-
-export function ConductAlerts({ alerts, onSeen }: { alerts: readonly ConductAlert[]; onSeen: () => void }) {
-  const open = alerts.filter((alert) => alert.seenAt === null)
-  if (open.length === 0) return null
-  return (
-    <section className="e-card ld-conduct" aria-labelledby="ld-conduct-title">
-      <h2 id="ld-conduct-title" className="e-h2 ld-th-help">
-        {messages.conduct.title}
-        <HelpTip label={messages.conduct.title} text={messages.conduct.help} />
-      </h2>
-      <ul>
-        {open.map((alert) => (
-          <ConductItem key={alert.id} alert={alert} onSeen={onSeen} />
-        ))}
-      </ul>
-    </section>
-  )
-}
-
-function PeopleTeamConduct() {
-  const { resource, reload } = useReloadable(() => loadConductAlerts)
-  if (resource.status !== 'ready') return null
-  return <ConductAlerts alerts={resource.data} onSeen={reload} />
-}
-
 export function LeadersPage() {
   const session = useSession()
   const isPeopleTeam = session.roles.includes('people_team')
@@ -430,7 +348,6 @@ export function LeadersPage() {
                 </p>
               ) : null}
               <LeadersKpis data={data} />
-              {isPeopleTeam ? <PeopleTeamConduct /> : null}
               <LeadersTable data={data} period={period} />
               {data.leaders.length > 0 ? (
                 <div className="ld-foot">

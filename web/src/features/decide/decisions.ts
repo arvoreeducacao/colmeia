@@ -55,10 +55,10 @@ export type Decision =
   | { area: 'performance'; id: string; proposal: Proposal }
   | { area: 'performance'; id: string; cycle: Cycle; suggestions: number }
   | { area: 'leadership'; id: string; leader: LeaderSummary; people: number; days: number }
-  | { area: 'leadership'; id: string; conduct: ConductAlert }
   | { area: 'climate'; id: string; survey: SurveySummary }
   | { area: 'time_off'; id: string; card: PendingCard }
   | { area: 'listening'; id: string; report: ReportSummary }
+  | { area: 'listening'; id: string; conduct: ConductAlert }
   | { area: 'indicators'; id: string; finding: Finding }
   | { area: 'policies'; id: string; notice: Notice }
   | { area: 'policies'; id: string; suggestion: Suggestion }
@@ -115,14 +115,8 @@ export function probationDecisions(periods: readonly ProbationSummary[]): Decisi
     .map((period) => ({ area: 'probation', id: `probation:${period.id}`, period }))
 }
 
-export function leadershipDecisions(
-  leaders: readonly LeaderSummary[],
-  conduct: readonly ConductAlert[],
-): Decision[] {
-  const unseen: Decision[] = conduct
-    .filter((alert) => alert.seenAt === null)
-    .map((alert) => ({ area: 'leadership', id: `conduct:${alert.id}`, conduct: alert }))
-  const quiet: Decision[] = leaders.flatMap((leader) =>
+export function leadershipDecisions(leaders: readonly LeaderSummary[]): Decision[] {
+  return leaders.flatMap((leader) =>
     leader.alerts.flatMap((alert) =>
       alert.kind === 'no_conversation' && alert.people > 0
         ? [
@@ -137,7 +131,6 @@ export function leadershipDecisions(
         : [],
     ),
   )
-  return [...unseen, ...quiet]
 }
 
 export function climateDecisions(surveys: readonly SurveySummary[]): Decision[] {
@@ -152,10 +145,17 @@ export function timeOffDecisions(cards: readonly PendingCard[]): Decision[] {
     .map((card) => ({ area: 'time_off', id: `time-off:${card.id}`, card }))
 }
 
-export function listeningDecisions(reports: readonly ReportSummary[]): Decision[] {
-  return reports
+export function listeningDecisions(
+  reports: readonly ReportSummary[],
+  conduct: readonly ConductAlert[] = [],
+): Decision[] {
+  const unseen: Decision[] = conduct
+    .filter((alert) => alert.seenAt === null)
+    .map((alert) => ({ area: 'listening', id: `conduct:${alert.id}`, conduct: alert }))
+  const waiting: Decision[] = reports
     .filter(needsAnswer)
     .map((report) => ({ area: 'listening', id: `report:${report.id}`, report }))
+  return [...unseen, ...waiting]
 }
 
 export function performanceDecisions(
@@ -260,11 +260,8 @@ export function decisionSources(session: Session, recruiting: RecruitingClient):
       area: 'leadership',
       visible: followsLeaders,
       load: async (signal) => {
-        const [leaders, conduct] = await Promise.all([
-          loadLeaders('month', signal),
-          loadConductAlerts(signal),
-        ])
-        return { decisions: leadershipDecisions(leaders.leaders, conduct) }
+        const leaders = await loadLeaders('month', signal)
+        return { decisions: leadershipDecisions(leaders.leaders) }
       },
     },
     {
@@ -288,7 +285,10 @@ export function decisionSources(session: Session, recruiting: RecruitingClient):
     {
       area: 'listening',
       visible: receivesReports,
-      load: async (signal) => ({ decisions: listeningDecisions(await loadReports(signal)) }),
+      load: async (signal) => {
+        const [reports, conduct] = await Promise.all([loadReports(signal), loadConductAlerts(signal)])
+        return { decisions: listeningDecisions(reports, conduct) }
+      },
     },
     {
       area: 'indicators',

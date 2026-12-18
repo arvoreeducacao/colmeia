@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { renderSignedIn } from '../../app/test-render.js'
 import { fixtureSession } from '../../session/fixture-session.js'
 import type { Session } from '../../session/session.js'
+import { conductAlertsExample } from '../leadership/example-data.js'
 import { feature as settingsFeature } from '../settings/feature.js'
 import {
   addRecipient,
@@ -16,6 +17,7 @@ import {
   reportSummarySchema,
   setReportStatus,
 } from './api.js'
+import { ConductAlerts } from './conduct-alerts.js'
 import { exampleRecipientList, exampleReport, exampleReportRows, exampleReports } from './example-data.js'
 import { feature } from './feature.js'
 import { ReportsTable } from './inbox-page.js'
@@ -37,6 +39,17 @@ const table = (filter: 'open' | 'closed' | 'all', query = '', reports = exampleR
 const protocols = (reports: ReturnType<typeof exampleReports>) => reports.map((report) => report.protocol)
 
 describe('listening inbox', () => {
+  it('shows only unseen conduct alerts to who receives the channel, with where they are and never what was said', () => {
+    const alerts = conductAlertsExample()
+    const html = renderToStaticMarkup(<ConductAlerts alerts={alerts} onSeen={() => {}} />)
+    expect(html).toContain('Rodrigo Saldanha e Otto Rezende')
+    expect(html).toContain('no minuto 22:05')
+    expect(html).toContain('Marcar como visto')
+    expect(html).toContain('Só quem recebe o canal de escuta vê')
+    const seen = alerts.map((alert) => ({ ...alert, seenAt: alert.raisedAt }))
+    expect(renderToStaticMarkup(<ConductAlerts alerts={seen} onSeen={() => {}} />)).toBe('')
+  })
+
   it('parses every example with the contract schema', () => {
     for (const report of exampleReports()) expect(reportSummarySchema.parse(report)).toEqual(report)
   })

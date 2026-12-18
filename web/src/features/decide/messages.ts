@@ -231,10 +231,6 @@ export const decideMessages = {
       other: '{count} pessoas sem conversa',
     },
     quietAction: 'Ver a liderança',
-    conductTitle: 'Conduta para olhar numa conversa de {date}',
-    conductDetail: 'Só quem é de Gente vê.',
-    conductMarked: 'A IA marcou um trecho',
-    conductAction: 'Ver o trecho',
   },
   climate: {
     title: 'Pesquisa {name} em rascunho',
@@ -258,5 +254,9 @@ export const decideMessages = {
     anonymous: 'Anônimo',
     identified: 'Identificado',
     action: 'Responder',
+    conductTitle: 'Conduta para olhar numa conversa de {date}',
+    conductDetail: 'Só quem recebe o canal de escuta vê.',
+    conductMarked: 'A IA marcou um trecho',
+    conductAction: 'Ver o trecho',
   },
 } as const
