@@ -191,6 +191,9 @@ describe('admission starters and time', () => {
       )
       expect(starter.definition.documents.every((document) => !/senha:/i.test(document.body))).toBe(true)
     }
+    for (const starter of admissionStarters) {
+      expect(starter.definition.steps.find((step) => step.key === 'proposal_email')?.approval).toBe('payroll')
+    }
     const pj = admissionStarters[1]?.definition
     expect(
       pj?.steps.some((step) => step.key === 'medical_exam_email' || step.key === 'bank_account_email'),
