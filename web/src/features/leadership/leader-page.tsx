@@ -454,7 +454,7 @@ function CalendarRows({ items, ahead = false }: { items: readonly CalendarItem[]
     <ul className="ld-calendar-list">
       {items.map((item) => (
         <li key={`${item.person.id}-${item.startsAt}`} className="ld-calendar-row">
-          <Avatar name={item.person.name} size="sm" />
+          <Avatar name={item.person.name} personId={item.person.id} size="sm" />
           <span className="ld-calendar-who">{item.person.name}</span>
           <span className="ld-calendar-when e-muted">
             {interpolate(c.when, { day: longDay(item.startsAt), hour: hourOf(item.startsAt) })}
