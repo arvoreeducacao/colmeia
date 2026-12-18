@@ -961,3 +961,19 @@
 .e-search input::placeholder {
   color: var(--muted);
 }
+
+.e-all-saved {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: var(--cera-text-13);
+  color: var(--muted);
+}
+
+.e-all-saved > svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  color: var(--cera-ok);
+}

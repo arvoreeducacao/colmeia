@@ -29,6 +29,7 @@ import { ApiError } from '../../api/fetch-json.js'
 import { formatCalendarDate, interpolate } from '../../i18n/format.js'
 import { PageHeader } from '../../shell/page-header.js'
 import { Button } from '../../ui/button.js'
+import { AllSaved } from '../../ui/all-saved.js'
 import { EmptyState } from '../../ui/empty-state.js'
 import { acceptsFile } from '../../ui/file-drop.js'
 import { HelpTip } from '../../ui/help-tip.js'
@@ -589,9 +590,13 @@ export function PageEditor({
               </div>
             )}
             <div className="pg-editor-foot" aria-live="polite">
-              <Button disabled={busy || !dirty} onClick={onSave}>
-                {text.save}
-              </Button>
+              {dirty || busy ? (
+                <Button disabled={busy} onClick={onSave}>
+                  {text.save}
+                </Button>
+              ) : (
+                <AllSaved />
+              )}
               {syntaxError ? <p className="pg-error">{text.syntaxError}</p> : null}
               {removed.length > 0 && dirty ? (
                 <div className="pg-removed">

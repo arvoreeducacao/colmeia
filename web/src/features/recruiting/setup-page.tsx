@@ -23,6 +23,7 @@ import { interpolate, plural } from '../../i18n/format.js'
 import { useSession } from '../../session/session-context.js'
 import { pageTitle } from '../../shell/page-header.js'
 import { Button, ButtonLink } from '../../ui/button.js'
+import { AllSaved } from '../../ui/all-saved.js'
 import { Checkbox } from '../../ui/checkbox.js'
 import { ChoiceGroup } from '../../ui/choice-group.js'
 import { EmptyState } from '../../ui/empty-state.js'
@@ -537,9 +538,13 @@ function QuestionsEditor({
           <Plus aria-hidden="true" />
           {text.questions.add}
         </Button>
-        <Button variant="primary" disabled={busy || !changed} onClick={() => onSave(next)}>
-          {text.questions.save}
-        </Button>
+        {changed || busy ? (
+          <Button variant="primary" disabled={busy} onClick={() => onSave(next)}>
+            {text.questions.save}
+          </Button>
+        ) : (
+          <AllSaved />
+        )}
       </div>
     </section>
   )

@@ -1,4 +1,4 @@
-import { CheckCircle, WarningCircle } from '@phosphor-icons/react'
+import { WarningCircle } from '@phosphor-icons/react'
 import { useRef, useState } from 'react'
 import { useResource } from '../../api/use-resource.js'
 import { interpolate } from '../../i18n/format.js'
@@ -6,6 +6,7 @@ import type { Session } from '../../session/session.js'
 import { useSession } from '../../session/session-context.js'
 import { PageHeader } from '../../shell/page-header.js'
 import { Button } from '../../ui/button.js'
+import { AllSaved } from '../../ui/all-saved.js'
 import { ChoiceGroup } from '../../ui/choice-group.js'
 import { Input } from '../../ui/input.js'
 import { ModelHead } from '../../ui/model-head.js'
@@ -447,31 +448,31 @@ export function PublicPageBody({
         {canEdit ? <PagesCodeSection /> : null}
         {canEdit ? (
           <div className="pp-actions">
-            {state === 'saved' ? (
-              <p className="pp-done" role="status">
-                <CheckCircle weight="fill" aria-hidden="true" />
-                {t.saved}
-              </p>
-            ) : null}
             {state === 'failed' ? (
               <p className="pp-problem" role="alert">
                 <WarningCircle aria-hidden="true" />
                 {t.failed}
               </p>
             ) : null}
-            <Button
-              disabled={busy || !dirty}
-              onClick={() => {
-                setDraft(saved)
-                setTouched(false)
-                setState('idle')
-              }}
-            >
-              {t.discard}
-            </Button>
-            <Button variant="primary" disabled={busy || !dirty} onClick={() => void save()}>
-              {busy ? t.saving : t.save}
-            </Button>
+            {dirty || busy ? (
+              <>
+                <Button
+                  disabled={busy}
+                  onClick={() => {
+                    setDraft(saved)
+                    setTouched(false)
+                    setState('idle')
+                  }}
+                >
+                  {t.discard}
+                </Button>
+                <Button variant="primary" disabled={busy} onClick={() => void save()}>
+                  {busy ? t.saving : t.save}
+                </Button>
+              </>
+            ) : (
+              <AllSaved />
+            )}
           </div>
         ) : null}
       </div>

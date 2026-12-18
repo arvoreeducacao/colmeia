@@ -132,8 +132,8 @@ describe('public page screen', () => {
     expect(html).toContain('Cantos')
     expect(html).toContain('Página da vaga')
     expect(html).toContain('Documentos no celular')
-    expect(html).toContain('>Salvar<')
-    expect(html).toContain('Descartar mudanças')
+    expect(html).toContain('Tudo salvo')
+    expect(html).not.toContain('Descartar mudanças')
     expect(html).not.toMatch(/por dentro|interface|aplicativo/i)
   })
 
