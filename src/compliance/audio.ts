@@ -105,6 +105,8 @@ export type ComplianceAudioDeps = {
 }
 
 export class ComplianceAudio {
+  private sweeper: ReturnType<typeof setInterval> | null = null
+
   constructor(private readonly deps: ComplianceAudioDeps) {}
 
   private now(): Date {
@@ -122,11 +124,29 @@ export class ComplianceAudio {
     }
   }
 
-  private async purgeStale(): Promise<void> {
-    for (const audio of await this.deps.store.stalePending(new Date(this.now().getTime() - 60 * 60 * 1000))) {
-      await this.deps.objects.remove(audio.objectKey).catch(() => undefined)
+  async purge(): Promise<number> {
+    const stale = await this.deps.store.stalePending(new Date(this.now().getTime() - 60 * 60 * 1000))
+    const discarded = await this.deps.store.ofDiscardedCases()
+    for (const audio of [...stale, ...discarded]) {
+      await this.deps.objects.remove(audio.objectKey)
       await this.deps.store.drop(audio.id)
     }
+    return stale.length + discarded.length
+  }
+
+  startCleanup(intervalMs = 60 * 60 * 1000): void {
+    if (this.sweeper) return
+    this.sweeper = setInterval(() => {
+      this.purge().catch((error: unknown) =>
+        console.error('audio cleanup failed', error instanceof Error ? error.name : 'unknown'),
+      )
+    }, intervalMs)
+    this.sweeper.unref()
+  }
+
+  stopCleanup(): void {
+    if (this.sweeper) clearInterval(this.sweeper)
+    this.sweeper = null
   }
 
   async start(body: unknown) {
@@ -148,7 +168,7 @@ export class ComplianceAudio {
     if (!channel) throw new AudioError('no_channel_key', 'no recipient has created the channel key yet')
     if (channel.id !== input.keyId)
       throw new AudioError('wrong_key', 'the key id is not the current channel key')
-    await this.purgeStale()
+    await this.purge().catch(() => undefined)
     const objectKey = audioObjectKeyOf(found.id, input.audioId)
     const expiresAt = new Date(this.now().getTime() + UPLOAD_TTL_SECONDS * 1000)
     const envelope: EnvelopeRow = {
@@ -293,14 +313,6 @@ export class ComplianceAudio {
     }
     const created = await this.deps.e2e.insertEnvelopes(rows)
     return { created, skipped: envelopes.length - created }
-  }
-
-  async discardCase(caseId: string): Promise<boolean> {
-    const removed = await this.deps.store.discardCase(caseId)
-    if (!removed) return false
-    if (removed.audioObjectKey) await this.deps.objects.remove(removed.audioObjectKey)
-    await this.deps.objects.remove(removed.caseObjectKey)
-    return true
   }
 }
 

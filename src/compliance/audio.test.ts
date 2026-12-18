@@ -732,7 +732,7 @@ describe.skipIf(!testDatabaseUrl)('the audio of a compliance case sealed to the 
     ])
   })
 
-  it('deletes the audio object, the envelopes and the case when a case is discarded', async () => {
+  it('deletes the audio object and its envelopes once the case is discarded', async () => {
     const audio = new ComplianceAudio({
       store: new ComplianceAudioStore(pool),
       cases: new ComplianceStore(pool),
@@ -746,23 +746,31 @@ describe.skipIf(!testDatabaseUrl)('the audio of a compliance case sealed to the 
     })
     const key = `audio/${caseId.value}/${audioId.value}.bin`
     s3.put(key, Buffer.from('ciphertext'))
-    expect(await audio.discardCase(caseId.value)).toBe(true)
+    expect(await audio.purge()).toBe(0)
+    expect(await new ComplianceStore(pool).discard(blind('compliance_case', 'recorder:meeting-1'))).toBe(
+      caseId.value,
+    )
+    expect((await call(people.recipient, 'GET', `/api/listening/cases/${caseId.value}/audio`)).status).toBe(
+      404,
+    )
+    expect(await audio.purge()).toBe(1)
     expect(s3.removed).toContain(key)
     expect(s3.stored.has(key)).toBe(false)
-    expect((await pool.query('SELECT 1 FROM compliance_cases WHERE id = $1', [caseId.value])).rowCount).toBe(
-      0,
-    )
     expect(
       (await pool.query('SELECT 1 FROM compliance_audio WHERE case_id = $1', [caseId.value])).rowCount,
     ).toBe(0)
     expect(
       (
         await pool.query(
-          "SELECT 1 FROM listening_envelopes WHERE subject_kind IN ('audio', 'case') AND subject_id IN ($1, $2)",
-          [audioId.value, caseId.value],
+          "SELECT 1 FROM listening_envelopes WHERE subject_kind = 'audio' AND subject_id = $1",
+          [audioId.value],
         )
       ).rowCount,
     ).toBe(0)
-    expect(await audio.discardCase(caseId.value)).toBe(false)
+    expect((await pool.query('SELECT 1 FROM listening_channel_key')).rowCount).toBe(1)
+    const again = await hook('POST', '/uploads', (await startBody()).body)
+    expect(again.status).toBe(409)
+    expect(again.body).toEqual({ error: 'not_kept' })
+    expect(await audio.purge()).toBe(0)
   })
 })

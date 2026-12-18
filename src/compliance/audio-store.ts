@@ -49,7 +49,7 @@ export class ComplianceAudioStore {
 
   async caseByDedupe(dedupeKey: string): Promise<AudioCase | undefined> {
     const { rows } = await this.pool.query<{ id: string; has_ciphertext: boolean }>(
-      'SELECT id, ciphertext IS NOT NULL AS has_ciphertext FROM compliance_cases WHERE dedupe_key = $1',
+      'SELECT id, ciphertext IS NOT NULL AS has_ciphertext FROM compliance_cases WHERE dedupe_key = $1 AND discarded_at IS NULL',
       [dedupeKey],
     )
     return rows[0] ? { id: rows[0].id, hasCiphertext: rows[0].has_ciphertext } : undefined
@@ -70,7 +70,7 @@ export class ComplianceAudioStore {
 
   async participantsOf(caseId: string): Promise<string[] | undefined> {
     const { rows } = await this.pool.query<{ participants_index: string[] }>(
-      'SELECT participants_index FROM compliance_cases WHERE id = $1 AND ciphertext IS NOT NULL',
+      'SELECT participants_index FROM compliance_cases WHERE id = $1 AND ciphertext IS NOT NULL AND discarded_at IS NULL',
       [caseId],
     )
     return rows[0]?.participants_index
@@ -162,41 +162,13 @@ export class ComplianceAudioStore {
     )
   }
 
-  async discardCase(
-    caseId: string,
-  ): Promise<{ audioObjectKey: string | null; caseObjectKey: string } | undefined> {
-    const client = await this.pool.connect()
-    try {
-      await client.query('BEGIN')
-      const found = await client.query<{ object_key: string }>(
-        'SELECT object_key FROM compliance_cases WHERE id = $1 FOR UPDATE',
-        [caseId],
-      )
-      if (!found.rows[0]) {
-        await client.query('ROLLBACK')
-        return undefined
-      }
-      const audio = await client.query<{ id: string; object_key: string }>(
-        'SELECT id, object_key FROM compliance_audio WHERE case_id = $1',
-        [caseId],
-      )
-      for (const row of audio.rows)
-        await client.query(
-          "DELETE FROM listening_envelopes WHERE subject_kind = 'audio' AND subject_id = $1",
-          [row.id],
-        )
-      await client.query("DELETE FROM listening_envelopes WHERE subject_kind = 'case' AND subject_id = $1", [
-        caseId,
-      ])
-      await client.query('DELETE FROM compliance_cases WHERE id = $1', [caseId])
-      await client.query('COMMIT')
-      return { audioObjectKey: audio.rows[0]?.object_key ?? null, caseObjectKey: found.rows[0].object_key }
-    } catch (error) {
-      await client.query('ROLLBACK')
-      throw error
-    } finally {
-      client.release()
-    }
+  async ofDiscardedCases(): Promise<AudioRow[]> {
+    const { rows } = await this.pool.query<Db>(
+      `SELECT a.* FROM compliance_audio a
+       JOIN compliance_cases c ON c.id = a.case_id
+       WHERE c.discarded_at IS NOT NULL ORDER BY c.discarded_at LIMIT 50`,
+    )
+    return rows.map(audioFrom)
   }
 }
 

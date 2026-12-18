@@ -90,6 +90,7 @@ export function createListeningModule(deps: ListeningModuleDeps) {
     start: () => {
       service.startCleaner()
       service.startConverter()
+      audio?.startCleanup()
     },
   }
 }
