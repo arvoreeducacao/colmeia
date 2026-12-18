@@ -2,6 +2,7 @@ import type { Session } from '../../session/session.js'
 import { type AdmissionRequest, loadAdmission, loadAdmissions, type StepView } from '../admission/api.js'
 import { canRunAdmissions } from '../admission/feature.js'
 import { loadSurveys, managesClimate, type SurveySummary } from '../climate/climate-api.js'
+import { type GroupReading, loadSignals } from '../climate/signals-api.js'
 import { type Finding, loadInsights, readsIndicators } from '../indicators/api.js'
 import { pendingFindings } from '../indicators/view.js'
 import { type ConductAlert, type LeaderSummary, loadConductAlerts, loadLeaders } from '../leadership/api.js'
@@ -56,6 +57,7 @@ export type Decision =
   | { area: 'performance'; id: string; cycle: Cycle; suggestions: number }
   | { area: 'leadership'; id: string; leader: LeaderSummary; people: number; days: number }
   | { area: 'climate'; id: string; survey: SurveySummary }
+  | { area: 'climate'; id: string; reading: GroupReading }
   | { area: 'time_off'; id: string; card: PendingCard }
   | { area: 'listening'; id: string; report: ReportSummary }
   | { area: 'listening'; id: string; conduct: ConductAlert }
@@ -168,6 +170,12 @@ export function performanceDecisions(
   return proposal ? [{ area: 'performance', id: 'performance:proposal', proposal }, ...open] : open
 }
 
+export function climateReadingDecisions(groups: readonly GroupReading[]): Decision[] {
+  return groups
+    .filter((reading) => reading.status === 'proposed')
+    .map((reading) => ({ area: 'climate', id: `climate-reading:${reading.id}`, reading }))
+}
+
 export function indicatorDecisions(findings: readonly Finding[]): Decision[] {
   return findings.map((finding) => ({ area: 'indicators', id: `insight:${finding.id}`, finding }))
 }
@@ -268,9 +276,14 @@ export function decisionSources(session: Session, recruiting: RecruitingClient):
       area: 'climate',
       visible: managesClimate,
       load: async (signal) => {
-        const surveys = await loadSurveys(session)(signal)
+        const [surveys, readings] = await Promise.all([
+          loadSurveys(session)(signal),
+          loadSignals(signal)
+            .then((signals) => signals.reading?.groups ?? [])
+            .catch(() => []),
+        ])
         return {
-          decisions: climateDecisions(surveys),
+          decisions: [...climateReadingDecisions(readings), ...climateDecisions(surveys)],
           caring: surveys.filter((survey) => survey.status === 'open').length,
         }
       },
