@@ -1,6 +1,18 @@
 import { describe, expect, it } from 'vitest'
 import { holidaysBetween } from '../holidays.js'
-import { addYears, checkCoverage, cltIssues, presentByDate, suggestShift, vacationPeriods } from './rules.js'
+import {
+  type AccrualPeriod,
+  addMonths,
+  addYears,
+  availableDays,
+  checkCoverage,
+  cltIssues,
+  payrollVacationPeriods,
+  periodToTake,
+  presentByDate,
+  suggestShift,
+  vacationPeriods,
+} from './rules.js'
 
 const holidays = holidaysBetween('2026-01-01', '2027-12-31')
 const range = (startDate: string, endDate: string) => ({ startDate, endDate })
@@ -89,5 +101,75 @@ describe('vacation balance', () => {
 
   it('keeps the last day of february in leap years', () => {
     expect(addYears('2024-02-29', 1)).toBe('2025-02-28')
+  })
+})
+
+const accrual = (overrides: Partial<AccrualPeriod>): AccrualPeriod => ({
+  id: 'p1',
+  personId: 'person',
+  startDate: '2024-03-04',
+  endDate: '2025-03-03',
+  entitledDays: 30,
+  payrollTakenDays: 0,
+  concessionDeadline: '2026-03-03',
+  baseDate: null,
+  ...overrides,
+})
+
+describe('vacation balance from payroll periods', () => {
+  const periods = [
+    accrual({ id: 'p1', payrollTakenDays: 20, baseDate: '2026-10-31' }),
+    accrual({
+      id: 'p2',
+      startDate: '2025-03-04',
+      endDate: '2026-03-03',
+      concessionDeadline: '2027-03-03',
+      baseDate: '2026-10-31',
+    }),
+    accrual({ id: 'p3', startDate: '2026-03-04', endDate: '2027-03-03', concessionDeadline: null }),
+  ]
+
+  it('starts from the days payroll already counted and marks the period still being acquired', () => {
+    const result = payrollVacationPeriods(periods, '2026-12-15', [])
+    expect(
+      result.map((p) => [p.id, p.takenDays, p.remainingDays, p.inProgress, p.deadline, p.preferredBy]),
+    ).toEqual([
+      ['p1', 20, 10, false, '2026-03-03', '2026-01-03'],
+      ['p2', 0, 30, false, '2027-03-03', '2027-01-03'],
+      ['p3', 0, 30, true, '2028-03-03', '2028-01-03'],
+    ])
+  })
+
+  it('skips vacations payroll already counted and takes the rest, sold days included, from the linked period', () => {
+    const result = payrollVacationPeriods(periods, '2026-12-15', [
+      { startDate: '2026-07-06', endDate: '2026-07-15', accrualPeriodId: 'p1' },
+      { startDate: '2026-11-09', endDate: '2026-11-23', accrualPeriodId: 'p2', soldDays: 10 },
+      { startDate: '2027-01-11', endDate: '2027-01-20' },
+    ])
+    expect(result.map((p) => [p.id, p.remainingDays])).toEqual([
+      ['p1', 0],
+      ['p2', 5],
+      ['p3', 30],
+    ])
+  })
+
+  it('lets a vacation borrow from the period still being acquired and counts what is free on a date', () => {
+    const result = payrollVacationPeriods(periods, '2026-12-15', [
+      { startDate: '2026-11-09', endDate: '2026-12-08', accrualPeriodId: 'p2' },
+      { startDate: '2027-01-11', endDate: '2027-01-30' },
+    ])
+    expect(result.map((p) => [p.id, p.remainingDays])).toEqual([
+      ['p1', 0],
+      ['p2', 0],
+      ['p3', 20],
+    ])
+    expect(availableDays(payrollVacationPeriods(periods, '2026-12-15', []), '2026-01-10')).toBe(40)
+    expect(periodToTake(payrollVacationPeriods(periods, '2026-12-15', []), '2027-01-11')?.id).toBe('p1')
+  })
+
+  it('adds months and keeps the day inside the month', () => {
+    expect(addMonths('2025-03-31', 10)).toBe('2026-01-31')
+    expect(addMonths('2025-04-30', 10)).toBe('2026-02-28')
+    expect(addMonths('2025-12-15', 1)).toBe('2026-01-15')
   })
 })

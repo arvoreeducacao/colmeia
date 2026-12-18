@@ -134,6 +134,8 @@ export const mineSchema = z.object({
       acquiredFrom: calendarDate,
       acquiredTo: calendarDate,
       deadline: calendarDate,
+      preferredBy: calendarDate.optional(),
+      inProgress: z.boolean().default(false),
       entitledDays: z.number(),
       takenDays: z.number(),
       remainingDays: z.number(),

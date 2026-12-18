@@ -26,6 +26,8 @@ const request = (id: string, overrides: Partial<TimeOff> = {}): TimeOff => ({
   decidedAt: null,
   sellDays: true,
   thirteenthAdvance: false,
+  accrualPeriodId: null,
+  soldDays: null,
   ...overrides,
 })
 
@@ -117,6 +119,32 @@ describe.skipIf(!testDatabaseUrl)('postgres time off repository', () => {
       [imported.id],
     )
     expect((await repository.listUnsentToPayroll()).map((item) => item.id)).not.toContain(imported.id)
+  })
+
+  it('reads the payroll periods of a person and keeps the period a request was tied to', async () => {
+    const period = '00000000-0000-4000-9300-000000000001'
+    await pool.query(
+      `INSERT INTO time_off_accrual_periods (id, person_id, start_date, end_date, entitled_days, payroll_taken_days,
+         concession_deadline, origin, base_date)
+       VALUES ($1, $2, '2025-02-10', '2026-02-09', 30, 12.5, '2027-02-09', 'payroll', '2026-11-30')`,
+      [period, people.analyst],
+    )
+    expect(await repository.listAccrualPeriods([people.analyst, 'not-a-person'])).toEqual([
+      {
+        id: period,
+        personId: people.analyst,
+        startDate: '2025-02-10',
+        endDate: '2026-02-09',
+        entitledDays: 30,
+        payrollTakenDays: 12.5,
+        concessionDeadline: '2027-02-09',
+        baseDate: '2026-11-30',
+      },
+    ])
+    const tied = request('34', { startDate: '2027-05-03', endDate: '2027-05-12', accrualPeriodId: period })
+    await repository.save(tied)
+    await repository.save({ ...tied, status: 'approved', accrualPeriodId: null })
+    expect((await repository.get(tied.id))?.accrualPeriodId).toBe(period)
   })
 
   it('sets, changes and clears the team minimum', async () => {

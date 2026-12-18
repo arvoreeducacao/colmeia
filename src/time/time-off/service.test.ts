@@ -395,6 +395,79 @@ describe('my time off', () => {
   })
 })
 
+describe('vacation balance from payroll periods', () => {
+  const withPeriods = () => {
+    const context = setup()
+    context.repository.accruals.push(
+      {
+        id: '00000000-0000-4000-8300-000000000001',
+        personId: people.analyst,
+        startDate: '2025-02-10',
+        endDate: '2026-02-09',
+        entitledDays: 30,
+        payrollTakenDays: 22,
+        concessionDeadline: '2027-02-09',
+        baseDate: '2026-11-30',
+      },
+      {
+        id: '00000000-0000-4000-8300-000000000002',
+        personId: people.analyst,
+        startDate: '2026-02-10',
+        endDate: '2027-02-09',
+        entitledDays: 30,
+        payrollTakenDays: 0,
+        concessionDeadline: null,
+        baseDate: '2026-11-30',
+      },
+    )
+    return context
+  }
+
+  it('shows the person the payroll balance and the period still being acquired, and the leader only the first', async () => {
+    const { service } = withPeriods()
+    expect((await service.mine(analyst)).periods).toEqual([
+      expect.objectContaining({ remainingDays: 8, inProgress: false, preferredBy: '2026-12-09' }),
+      expect.objectContaining({ remainingDays: 30, inProgress: true }),
+    ])
+    expect((await service.ofPerson(manager, people.analyst)).periods).toEqual([
+      expect.objectContaining({ remainingDays: 8, inProgress: false }),
+    ])
+    const board = await service.board(peopleTeam, { scope: 'company' })
+    expect(board.balancesDue).toContainEqual(
+      expect.objectContaining({ name: 'Davi Teste', remainingDays: 8, deadline: '2027-02-09' }),
+    )
+  })
+
+  it('ties a request to the oldest period with balance and refuses more days than the balance', async () => {
+    const { service } = withPeriods()
+    const first = await service.request(analyst, {
+      kind: 'vacation',
+      sellDays: false,
+      startDate: '2027-01-04',
+      endDate: '2027-01-08',
+    })
+    expect(first.accrualPeriodId).toBe('00000000-0000-4000-8300-000000000001')
+    const second = await service.request(analyst, {
+      kind: 'vacation',
+      sellDays: false,
+      startDate: '2027-02-01',
+      endDate: '2027-02-10',
+    })
+    expect(second.accrualPeriodId).toBe('00000000-0000-4000-8300-000000000001')
+    expect(
+      await code(
+        service.request(analyst, {
+          kind: 'vacation',
+          sellDays: false,
+          startDate: '2027-03-01',
+          endDate: '2027-03-30',
+        }),
+      ),
+    ).toBe('no_balance')
+    expect((await service.mine(analyst)).periods.map((period) => period.remainingDays)).toEqual([8, 30])
+  })
+})
+
 describe('time off of one person', () => {
   it('shows a leader above the pending and approved time off of the person and the open periods', async () => {
     const { service } = setup()

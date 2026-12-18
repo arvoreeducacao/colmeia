@@ -42,6 +42,8 @@ export type VacationImportReport = {
   tables: Record<TableName, TableReport>
 }
 
+const recordVersion = 2
+
 const noonOf = (date: string) => `${date}T12:00:00.000Z`
 
 export async function importVacations(deps: VacationImportDeps): Promise<VacationImportReport> {
@@ -89,7 +91,7 @@ export async function importVacations(deps: VacationImportDeps): Promise<Vacatio
     record: unknown,
     save: () => Promise<void>,
   ): Promise<boolean> => {
-    const fingerprint = deps.fingerprint(JSON.stringify([kind, record]))
+    const fingerprint = deps.fingerprint(JSON.stringify([kind, recordVersion, record]))
     if (known.get(importKey(kind, recordId)) === fingerprint) {
       tables[table].unchanged++
       return false

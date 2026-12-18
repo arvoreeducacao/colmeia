@@ -1,4 +1,4 @@
-import type { TimeOff } from './rules.js'
+import type { AccrualPeriod, TimeOff } from './rules.js'
 
 export type TimeOffRepository = {
   save(timeOff: TimeOff): Promise<void>
@@ -8,6 +8,7 @@ export type TimeOffRepository = {
   getTeamMinimum(teamId: string): Promise<number | null>
   setTeamMinimum(teamId: string, minimum: number | null): Promise<void>
   listHolidays(): Promise<string[]>
+  listAccrualPeriods(personIds: readonly string[]): Promise<AccrualPeriod[]>
   listUnsentToPayroll(): Promise<TimeOff[]>
   markSentToPayroll(ids: readonly string[], by: string, at: string): Promise<number>
 }
@@ -17,6 +18,7 @@ export class InMemoryTimeOffRepository implements TimeOffRepository {
   private readonly minimums = new Map<string, number>()
   readonly sent = new Map<string, { at: string; by: string }>()
   readonly holidays = new Set<string>()
+  readonly accruals: AccrualPeriod[] = []
 
   async save(timeOff: TimeOff): Promise<void> {
     this.items.set(timeOff.id, { ...timeOff })
@@ -53,6 +55,14 @@ export class InMemoryTimeOffRepository implements TimeOffRepository {
 
   async listHolidays(): Promise<string[]> {
     return [...this.holidays].sort()
+  }
+
+  async listAccrualPeriods(personIds: readonly string[]): Promise<AccrualPeriod[]> {
+    const ids = new Set(personIds)
+    return this.accruals
+      .filter((accrual) => ids.has(accrual.personId))
+      .map((accrual) => ({ ...accrual }))
+      .sort((a, b) => a.startDate.localeCompare(b.startDate))
   }
 
   async listUnsentToPayroll(): Promise<TimeOff[]> {

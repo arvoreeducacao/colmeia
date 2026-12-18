@@ -23,7 +23,17 @@ import { useReloadable } from './use-reloadable.js'
 
 const t = messages.mine
 
+type Period = MyTimeOff['periods'][number]
+
+function periodNote(period: Period, today: string): string {
+  if (period.inProgress) return interpolate(t.acquiring, { date: dayMonth(period.acquiredTo) })
+  const deadline = interpolate(t.toTake, { date: dayMonth(period.deadline) })
+  if (period.remainingDays === 0 || !period.preferredBy || period.preferredBy >= today) return deadline
+  return `${deadline} · ${interpolate(t.preferred, { date: dayMonth(period.preferredBy) })}`
+}
+
 function MyBalance({ mine }: { mine: MyTimeOff }) {
+  const today = todayIn()
   return (
     <section className="tm-zone" aria-labelledby="tm-balance">
       <div className="tm-label">
@@ -37,7 +47,7 @@ function MyBalance({ mine }: { mine: MyTimeOff }) {
           {mine.periods.map((period) => (
             <li key={period.acquiredFrom}>
               <b className="tm-big e-num">{plural(period.remainingDays, messages.timeOff.remaining)}</b>
-              <span className="e-muted">{interpolate(t.toTake, { date: dayMonth(period.deadline) })}</span>
+              <span className="e-muted">{periodNote(period, today)}</span>
             </li>
           ))}
         </ul>
