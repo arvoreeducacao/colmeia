@@ -41,9 +41,9 @@ export const messages = {
       },
       climate_signals: {
         title: 'Leitura do clima por outros sinais',
-        does: 'Toda segunda, a IA junta pesquisa, check-in, conversas gravadas e Slack numa leitura por time e propõe uma ação, que o time de Gente aprova.',
+        does: 'Toda segunda, a IA junta pesquisa, check-in, conversas e Slack numa leitura por time e propõe uma ação, que o time de Gente aprova.',
         rules:
-          'Espera o ok do João, porque a IA lê as respostas com o papel de Gente. Ela vê só médias e temas de grupos com 5 pessoas ou mais, sem nomes e sem citar ninguém. No Slack, só canais públicos em que a Colmeia está, nunca mensagens diretas.',
+          'A IA lê as respostas com o papel de Gente, só para leitura. Ela vê só médias e temas de grupos com 5 pessoas ou mais, sem nomes e sem citar ninguém. No Slack, só canais públicos em que a Colmeia está, nunca mensagens diretas.',
       },
     },
   },

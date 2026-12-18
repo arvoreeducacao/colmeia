@@ -264,7 +264,7 @@ describe.skipIf(!testDatabaseUrl)('the weekly climate reading', () => {
     expect(view.sources).toEqual([
       { source: 'survey', connected: false },
       { source: 'checkin', connected: true },
-      { source: 'aveia', connected: false },
+      { source: 'conversations', connected: false },
       { source: 'slack', connected: false },
     ])
   })

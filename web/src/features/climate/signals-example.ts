@@ -71,7 +71,7 @@ export const exampleSignals = (): ClimateSignals => ({
   sources: [
     { source: 'survey', connected: true },
     { source: 'checkin', connected: true },
-    { source: 'aveia', connected: false },
+    { source: 'conversations', connected: false },
     { source: 'slack', connected: false },
   ],
   reading: { id: 'r-1', week: '2027-03-01', groups },

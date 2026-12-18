@@ -39,7 +39,7 @@ describe('climate reading by other signals', () => {
   it('lists only the connected sources and leaves the rest to the help', () => {
     const { sources } = exampleSignals()
     expect(sourcesLine(sources)).toBe('Com base em: pesquisa e check-in semanal')
-    expect(helpText(sources)).toContain('Conversas gravadas e Slack entram quando forem conectados.')
+    expect(helpText(sources)).toContain('Conversas e Slack entram quando forem conectados.')
     expect(helpText(sources)).toContain('3 semanas anteriores')
     expect(sourcesLine(sources.map((item) => ({ ...item, connected: item.source === 'checkin' })))).toBe(
       'Com base em: check-in semanal',

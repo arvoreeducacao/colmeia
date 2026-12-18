@@ -10,7 +10,7 @@ export const signalsMessages = {
   },
   off: {
     title: 'A leitura começa quando o time de Gente ligar.',
-    text: 'Ela espera o ok do João, porque a IA lê as respostas com o papel de Gente.',
+    text: 'A IA lê as respostas com o papel de Gente, só para leitura, e mostra só times com 5 pessoas ou mais.',
     link: 'Abrir Agentes em Configurações',
   },
   waiting: 'A primeira leitura sai na próxima segunda.',
@@ -18,7 +18,7 @@ export const signalsMessages = {
   sources: {
     survey: 'pesquisa',
     checkin: 'check-in semanal',
-    aveia: 'conversas gravadas',
+    conversations: 'conversas',
     slack: 'Slack',
     based: 'Com base em: {list}',
     none: 'Nenhum sinal conectado ainda.',

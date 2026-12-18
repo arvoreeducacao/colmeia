@@ -5,7 +5,7 @@ const dev = import.meta.env.DEV
 
 export const signalsPath = '/api/pulse/signals'
 
-export const signalSources = ['survey', 'checkin', 'aveia', 'slack'] as const
+export const signalSources = ['survey', 'checkin', 'conversations', 'slack'] as const
 export type SignalSource = (typeof signalSources)[number]
 
 const signalSchema = z.object({

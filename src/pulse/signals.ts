@@ -15,7 +15,7 @@ import { AGENT } from './reader.js'
 export const SIGNAL_SHIFT = 0.5
 export const PURPOSE = 'climate_signals'
 
-export const signalSources = ['survey', 'checkin', 'aveia', 'slack'] as const
+export const signalSources = ['survey', 'checkin', 'conversations', 'slack'] as const
 export type SignalSource = (typeof signalSources)[number]
 export const directions = ['better', 'steady', 'worse'] as const
 export type Direction = (typeof directions)[number]
@@ -465,7 +465,7 @@ export class ClimateSignals {
     const sources: SourceState[] = [
       { source: 'survey', connected: survey !== null },
       { source: 'checkin', connected: checkins.length > 0 },
-      { source: 'aveia', connected: false },
+      { source: 'conversations', connected: false },
       { source: 'slack', connected: false },
     ]
     return { enabled: launch.enabled, sources, reading }

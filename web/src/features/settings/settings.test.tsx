@@ -244,7 +244,7 @@ describe('agent launches', () => {
     expect(html).toContain('Leitura do clima por outros sinais')
     expect(html.match(/>Desligado</g)).toHaveLength(4)
     expect(html).toContain('Regras de Check-in semanal')
-    expect(html).toContain('Espera o ok do João')
+    expect(html).toContain('só para leitura')
     expect(html).not.toContain('o agente')
   })
 })
