@@ -154,3 +154,14 @@ export function partScore(
 export function criterionName(definition: RubricDefinition, part: RubricPart, key: string): string {
   return definition.parts[part].criteria.find((criterion) => criterion.key === key)?.name ?? key
 }
+
+export function criterionLabel(
+  definition: RubricDefinition | null,
+  part: RubricPart,
+  key: string,
+): { name: string; detail: string | null } {
+  const found =
+    definition?.parts[part].criteria.find((criterion) => criterion.key === key) ??
+    starterRubric.parts[part].criteria.find((criterion) => criterion.key === key)
+  return { name: found?.name ?? key, detail: found?.detail || null }
+}

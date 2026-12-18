@@ -6,12 +6,11 @@ import { useResource } from '../../api/use-resource.js'
 import { interpolate, plural } from '../../i18n/format.js'
 import { useSession } from '../../session/session-context.js'
 import { AiMark } from '../../ui/ai.js'
-import { Chip } from '../../ui/chip.js'
 import { EmptyState } from '../../ui/empty-state.js'
 import { ResourceView } from '../../ui/resource-view.js'
 import { type Conversation, loadConversation, loadLeaders, loadMine, type Mine } from './api.js'
 import { messages } from './messages.js'
-import { PeriodSwitch, TopBar, usePeriod } from './parts.js'
+import { CriterionChip, PeriodSwitch, TopBar, usePeriod } from './parts.js'
 import {
   clock,
   conversationTitle,
@@ -172,13 +171,7 @@ export function ConversationBody({
                     <q>{feedback.quote}</q>
                     <span className="ld-feedback-chips">
                       {feedback.criteria.map((criterion) => (
-                        <Chip key={criterion.key} outlined={!criterion.met}>
-                          {criterion.met
-                            ? criterion.name
-                            : interpolate(messages.leader.without, {
-                                name: criterion.name.toLocaleLowerCase('pt-BR'),
-                              })}
-                        </Chip>
+                        <CriterionChip key={criterion.key} criterion={criterion} />
                       ))}
                     </span>
                   </div>

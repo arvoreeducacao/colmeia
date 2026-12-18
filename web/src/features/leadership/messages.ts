@@ -107,7 +107,6 @@ export const messages = {
     meeting: 'Reunião',
     scoreColumn: 'Nota',
     notApplicable: 'não vale',
-    without: 'sem {name}',
     met: 'cumpriu',
     missed: 'não cumpriu',
     noMeetings: 'Nenhuma reunião gravada no período.',
@@ -116,6 +115,11 @@ export const messages = {
     noFeedbacks: 'Nenhum feedback no período.',
     feedbackTo: 'para {name} · {when}',
     suggestion: 'Jeito melhor, pela IA:',
+    criterionTip: {
+      met: 'Cumpriu. {detail}.',
+      missed: 'Faltou. {detail}.',
+      missedLabel: 'Faltou: ',
+    },
     criteriaTitle: 'Na régua, no período',
     criteriaHelp:
       'Quantas reuniões do período cumpriram cada ponto da régua. O que foi dito em cada reunião fica só com quem estava nela.',
@@ -136,11 +140,21 @@ export const messages = {
       withExample: 'feedbacks com exemplo concreto',
       given: 'feedbacks {period}',
       late: 'pessoas passaram do prazo sem conversa',
+      talkedHelp:
+        'Pessoas do time com pelo menos uma conversa com a liderança no período. Conta 1:1 feita na agenda Google, reunião gravada pelo Zum-Zum, conversa direta no Slack e nota de Gente.',
+      scoreHelp:
+        'Média de 0 a 10 das reuniões gravadas pelo Zum-Zum que a liderança conduziu no período: 1:1 e reunião de resultado. A IA confere na transcrição cada ponto da régua, e a nota é a soma dos pesos dos pontos cumpridos. “Antes” é a média do período anterior, do mesmo tamanho.',
+      givenHelp:
+        'Feedbacks que a liderança deu ao time no período. A IA acha o feedback na transcrição das reuniões gravadas pelo Zum-Zum e nas conversas diretas no Slack com cada pessoa do time.',
+      withExampleHelp:
+        'Dos feedbacks que a liderança deu no período, quantos trazem uma situação real, na leitura da IA pela régua. O feedback vem das reuniões gravadas pelo Zum-Zum e das conversas diretas no Slack.',
+      lateHelp:
+        'Pessoas do time sem nenhuma conversa com a liderança há mais dias do que o prazo da régua. Conta 1:1 feita na agenda Google, reunião gravada pelo Zum-Zum, conversa direta no Slack e nota de Gente.',
     },
     cadence: {
       title: 'Cadência de conversa',
       meta: '{count} de {total} com conversa {period}',
-      help: 'Cada quadrado é uma semana, da mais antiga à mais recente. Conta 1:1 feita na agenda Google, reunião gravada, conversa no Slack e nota de Gente entre a pessoa e a liderança.',
+      help: 'Cada quadrado é uma semana, da mais antiga à mais recente, e fica cheio quando a pessoa teve pelo menos uma conversa com a liderança. Conta 1:1 feita na agenda Google, reunião gravada pelo Zum-Zum, conversa direta no Slack e nota de Gente.',
       caption: 'Conversas de cada pessoa com a liderança nas últimas 12 semanas',
       person: 'Pessoa',
       weeks: 'Últimas 12 semanas',
