@@ -15,7 +15,7 @@ import { loadOrgChart } from '../org/load-org-chart.js'
 import { exportHref, loadBoard, loadPayroll } from './api.js'
 import { messages } from './messages.js'
 import { PayrollPanel } from './payroll-panel.js'
-import { TimeOffBoard } from './time-off-board.js'
+import { BoardHead, TimeOffBoard } from './time-off-board.js'
 import { useReloadable } from './use-reloadable.js'
 
 const t = messages.timeOff
@@ -87,6 +87,21 @@ function CompanyBoard({ session }: { session: Session }) {
     setParams(updated, { replace: true })
   }
   const board = resource.status === 'ready' ? resource.data : undefined
+  const filters = (
+    <>
+      <label className="tf-search">
+        <MagnifyingGlass aria-hidden="true" />
+        <span className="e-visually-hidden">{t.search}</span>
+        <input
+          type="search"
+          placeholder={t.search}
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+        />
+      </label>
+      {teams.length > 0 ? <TeamFilter teams={teams} teamId={teamId} onTeam={onTeam} /> : null}
+    </>
+  )
   const payroll = useReloadable(() => (signal: AbortSignal) => loadPayroll(signal))
   return (
     <>
@@ -94,17 +109,6 @@ function CompanyBoard({ session }: { session: Session }) {
         title={t.peopleTitle}
         actions={
           <>
-            <label className="tf-search">
-              <MagnifyingGlass aria-hidden="true" />
-              <span className="e-visually-hidden">{t.search}</span>
-              <input
-                type="search"
-                placeholder={t.search}
-                value={query}
-                onChange={(event) => setQuery(event.target.value)}
-              />
-            </label>
-            {teams.length > 0 ? <TeamFilter teams={teams} teamId={teamId} onTeam={onTeam} /> : null}
             {board && canExport(session) ? (
               <a className="e-btn e-btn-default" href={exportHref(board.from, board.to)} download>
                 <Export aria-hidden="true" />
@@ -114,10 +118,12 @@ function CompanyBoard({ session }: { session: Session }) {
           </>
         }
       />
-      <div className="e-body">
+      <div className="e-body tf-body">
+        <BoardHead board={board} loading={resource.status === 'loading'} />
         {payroll.resource.status === 'ready' ? (
           <PayrollPanel list={payroll.resource.data} onMarked={payroll.reload} />
         ) : null}
+        <div className="tf-filters">{filters}</div>
         <ResourceView
           resource={resource}
           loading={messages.loading}

@@ -39,41 +39,29 @@ function barText(item: BoardItem): string {
   return interpolate(t.calendar.vacation, { days })
 }
 
-export function BoardKpis({ board }: { board: Board }) {
+export function BoardSummary({ board }: { board: Board }) {
   const { stats } = board
+  const summary = t.summary
   return (
-    <div className="e-kpis tf-kpis">
-      <div>
-        <b>{stats.approvedInWindow}</b>
-        <span>
-          {interpolate(plural(stats.approvedInWindow, t.kpis.approved), { date: dayMonth(board.to) })}
-        </span>
-      </div>
-      <div>
-        <b>{stats.pendingToDecide}</b>
-        <span>{plural(stats.pendingToDecide, t.kpis.pending)}</span>
-      </div>
-      <div>
-        <b>{stats.balancesDueSoon}</b>
-        <span>{plural(stats.balancesDueSoon, t.kpis.balances)}</span>
-      </div>
-      <div>
-        {board.minimum === null ? (
-          <>
-            <b>{stats.teamSize}</b>
-            <span>{plural(stats.teamSize, t.kpis.people)}</span>
-          </>
-        ) : (
-          <>
-            <b>
-              {board.minimum}{' '}
-              <small className="tf-of">{interpolate(t.kpis.minimumOf, { count: stats.teamSize })}</small>
-            </b>
-            <span>{t.kpis.minimum}</span>
-          </>
-        )}
-      </div>
-    </div>
+    <p className="tf-head-summary">
+      <b>{plural(stats.pendingToDecide, summary.pending)}</b>
+      {interpolate(plural(stats.approvedInWindow, summary.approved), { date: dayMonth(board.to) })}
+      {plural(stats.balancesDueSoon, summary.balances)}
+      {board.minimum === null
+        ? plural(stats.teamSize, summary.people)
+        : interpolate(summary.minimum, { minimum: board.minimum, count: stats.teamSize })}
+    </p>
+  )
+}
+
+export function BoardHead({ board, loading = false }: { board?: Board; loading?: boolean }) {
+  return (
+    <header className="tf-head">
+      <p className="tf-head-eyebrow">{t.eyebrow}</p>
+      <h2 className="tf-head-title">{t.peopleTitle}</h2>
+      {board ? <BoardSummary board={board} /> : null}
+      {!board && loading ? <span className="tf-head-bone" aria-hidden="true" /> : null}
+    </header>
   )
 }
 
@@ -283,7 +271,15 @@ export function SourceNote({ board }: { board: Board }) {
   )
 }
 
-export function PendingRequest({ card, onDecided }: { card: PendingCard; onDecided: () => void }) {
+export function PendingRequest({
+  card,
+  onDecided,
+  lead,
+}: {
+  card: PendingCard
+  onDecided: () => void
+  lead?: boolean
+}) {
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState(false)
   const decide = async (decision: Decision) => {
@@ -301,7 +297,7 @@ export function PendingRequest({ card, onDecided }: { card: PendingCard; onDecid
   }
   const choices = decisions(card)
   return (
-    <article className="tf-req" aria-labelledby={`tf-req-${card.id}`}>
+    <article className={lead ? 'tf-req is-lead' : 'tf-req'} aria-labelledby={`tf-req-${card.id}`}>
       <div className="e-who">
         <Avatar name={card.name} personId={card.personId} />
         <div>
@@ -324,7 +320,7 @@ export function PendingRequest({ card, onDecided }: { card: PendingCard; onDecid
               key={choice.label}
               size="sm"
               variant={
-                choice.primary
+                choice.primary && lead !== false
                   ? 'primary'
                   : choice.type === 'decline' && choices.length > 2
                     ? 'quiet'
@@ -349,6 +345,7 @@ export function PendingRequest({ card, onDecided }: { card: PendingCard; onDecid
 
 export function PendingList({ board, onDecided }: { board: Board; onDecided: () => void }) {
   const waitingForViewer = board.pending.some((card) => card.canDecide)
+  const leadIndex = board.pending.findIndex((card) => card.canDecide)
   return (
     <section aria-labelledby="tf-pending" className="tf-group">
       <h2 className="tf-side-h" id="tf-pending">
@@ -356,8 +353,8 @@ export function PendingList({ board, onDecided }: { board: Board; onDecided: () 
         <span className="e-num tf-count">{board.pending.length}</span>
       </h2>
       {board.pending.length === 0 ? <p className="e-muted">{t.noPending}</p> : null}
-      {board.pending.map((card) => (
-        <PendingRequest key={card.id} card={card} onDecided={onDecided} />
+      {board.pending.map((card, index) => (
+        <PendingRequest key={card.id} card={card} onDecided={onDecided} lead={index === leadIndex} />
       ))}
     </section>
   )
@@ -556,7 +553,6 @@ export function TimeOffBoard({
   return (
     <div className="tf">
       <section className="tf-main" aria-label={t.calendarLabel}>
-        <BoardKpis board={board} />
         <BoardPanel board={board} query={query} initialView={initialView} today={today} />
       </section>
       <aside className="tf-side" aria-label={t.sideLabel}>

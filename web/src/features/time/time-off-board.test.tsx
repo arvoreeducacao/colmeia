@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { boardExample, emptyBoardExample } from './example-data.js'
 import {
   BalancesTable,
+  BoardHead,
   type BoardView,
   balancesPageSize,
   matchesName,
@@ -21,11 +22,13 @@ const render = (board = boardExample, options: { query?: string; view?: BoardVie
   )
 
 describe('time off board', () => {
-  it('shows the numbers of the window', () => {
-    const html = render()
-    expect(html).toContain('<b>1</b><span>férias aprovadas até 10/jan</span>')
-    expect(html).toContain('<b>2</b><span>pedidos para aprovar</span>')
-    expect(html).toContain('<b>3 <small class="tf-of">de 4</small></b><span>mínimo de pessoas por dia</span>')
+  it('shows the numbers of the window as one sentence', () => {
+    const html = renderToStaticMarkup(<BoardHead board={boardExample} />)
+    expect(html).toContain('<h2 class="tf-head-title">Férias e ausências</h2>')
+    expect(html).toContain(
+      '<p class="tf-head-summary"><b>2 pedidos para aprovar</b>, 1 férias aprovadas até 10/jan e 2 saldos vencendo em 90 dias. O mínimo é de 3 de 4 pessoas por dia.</p>',
+    )
+    expect(renderToStaticMarkup(<BoardHead loading />)).toContain('tf-head-bone')
   })
 
   it('draws the calendar as a table with every day headed and spanning bars', () => {
@@ -143,7 +146,16 @@ describe('time off board', () => {
     })
     expect(html).toContain('Pedidos do time')
     expect(html).toContain('Nenhum pedido esperando.')
-    expect(html).toContain('<b>4</b><span>pessoas no calendário</span>')
+    expect(
+      renderToStaticMarkup(
+        <BoardHead
+          board={{ ...boardExample, minimum: null, stats: { ...boardExample.stats, pendingToDecide: 0 } }}
+        />,
+      ),
+    ).toContain('<b>Nenhum pedido para aprovar</b>')
+    expect(renderToStaticMarkup(<BoardHead board={{ ...boardExample, minimum: null }} />)).toContain(
+      ' 4 pessoas no calendário.',
+    )
     expect(html).not.toContain('tf-lo')
     expect(render({ ...boardExample, people: [] })).toContain('Ninguém no time ainda.')
     expect(render({ ...boardExample, balancesDue: [] }, { view: 'balances' })).toContain(

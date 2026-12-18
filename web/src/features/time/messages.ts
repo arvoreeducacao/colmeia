@@ -117,6 +117,30 @@ export const messages = {
       deadline: 'Vence em',
       scheduled: 'Férias marcadas',
     },
+    eyebrow: 'Jornada',
+    summary: {
+      pending: {
+        zero: 'Nenhum pedido para aprovar',
+        one: '{count} pedido para aprovar',
+        other: '{count} pedidos para aprovar',
+      },
+      approved: {
+        zero: ', nenhuma férias aprovada até {date}',
+        one: ', {count} férias aprovadas até {date}',
+        other: ', {count} férias aprovadas até {date}',
+      },
+      balances: {
+        zero: ' e nenhum saldo vencendo em 90 dias.',
+        one: ' e {count} saldo vencendo em 90 dias.',
+        other: ' e {count} saldos vencendo em 90 dias.',
+      },
+      minimum: ' O mínimo é de {minimum} de {count} pessoas por dia.',
+      people: {
+        zero: ' Ninguém no calendário.',
+        one: ' {count} pessoa no calendário.',
+        other: ' {count} pessoas no calendário.',
+      },
+    },
     kpis: {
       approved: {
         zero: 'férias aprovadas até {date}',
