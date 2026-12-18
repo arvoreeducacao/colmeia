@@ -333,6 +333,35 @@ describe('admission screen', () => {
     expect(html).toContain('Exame admissional (ASO)</b><span class="e-chip adm-chip">saúde</span>')
     expect(html).toContain('Gerar novo link')
   })
+
+  it('shows the documents table and the new link by the state of the documents step', () => {
+    const data = dataOf(exampleRequestIds.arriving)
+    const withDocuments = (status: string, received = true) =>
+      ({
+        ...data,
+        documents: received
+          ? data.documents
+          : data.documents?.map((document) => ({ ...document, status: 'requested', issue: null })),
+        view: {
+          ...data.view,
+          steps: data.view.steps.map((step) =>
+            step.definition.action === 'request_documents' ? { ...step, status } : step,
+          ),
+        },
+      }) as AdmissionData
+    const waiting = render(withDocuments('waiting'), '2026-01-05')
+    expect(waiting).toContain('Documentos da pessoa')
+    expect(waiting).toContain('Gerar novo link')
+    const done = render(withDocuments('done'), '2026-01-05')
+    expect(done).toContain('Documentos da pessoa')
+    expect(done).not.toContain('Gerar novo link')
+    const skippedWithFiles = render(withDocuments('skipped'), '2026-01-05')
+    expect(skippedWithFiles).toContain('Documentos da pessoa')
+    expect(skippedWithFiles).not.toContain('Gerar novo link')
+    const skipped = render(withDocuments('skipped', false), '2026-01-05')
+    expect(skipped).not.toContain('Documentos da pessoa')
+    expect(skipped).not.toContain('Gerar novo link')
+  })
 })
 
 describe('admission client', () => {

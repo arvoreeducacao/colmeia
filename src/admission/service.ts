@@ -829,6 +829,8 @@ export class AdmissionService {
     const step = byAction(steps, 'request_documents')
     if (!step) throw new AdmissionError('not_found', 'the admission does not collect documents')
     if (request.status !== 'running') throw new AdmissionError('invalid_state', 'the admission is closed')
+    if (step.status !== 'waiting' || !request.personId)
+      throw new AdmissionError('invalid_state', 'the admission is not asking for documents')
     let version = 1
     await this.deps.engine.patchStep(request.id, step.key, (current) => {
       const output = this.documentsOf(current)
