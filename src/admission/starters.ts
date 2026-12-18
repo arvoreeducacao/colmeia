@@ -48,9 +48,11 @@ const definition = (collects: CollectedDocument[], payroll: boolean): FlowDefini
       step({
         key: 'contract',
         name: 'Contrato assinado no Signatree',
-        detail: 'Gente manda o contrato e marca quando a pessoa assinar',
+        detail: 'O agente prepara o contrato, Gente aprova o envio e o passo fecha quando a pessoa assina',
         day: -10,
-        owner: 'people_team',
+        action: 'send_contract',
+        prepares: 'O contrato no Signatree com o modelo do tipo de contratação',
+        approval: 'people_team',
       }),
       step({
         key: 'accounts',

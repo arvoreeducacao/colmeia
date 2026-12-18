@@ -7,6 +7,7 @@ import type { Calendar } from '../recruiting/ports.js'
 import { createAdmissionApi, createPublicAdmissionApi } from './api.js'
 import { JourneyService } from './journey.js'
 import { type AccessState, AdmissionService } from './service.js'
+import type { ContractKind, Signatree } from './signatree.js'
 
 export type AdmissionModuleDeps = {
   engine: FlowEngine
@@ -19,6 +20,7 @@ export type AdmissionModuleDeps = {
   baseUrl: string
   emailDomain: string | null
   access?: AccessState
+  signatree?: { client: Signatree; templates: Partial<Record<ContractKind, string>> }
   now?: () => Date
   timeZone?: string
 }
