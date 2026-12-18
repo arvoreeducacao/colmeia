@@ -28,6 +28,7 @@ function SignedOut({ features }: { features: readonly Feature[] }) {
 export function App({ features, loadSession }: { features: readonly Feature[]; loadSession: SessionLoader }) {
   const session = useResource(loadSession)
   if (session.status === 'loading') {
+    if (isPublicPath(window.location.pathname)) return null
     return <Skeleton shape="shell" label={messages.loading} />
   }
   if (session.status === 'error') {
@@ -44,4 +45,8 @@ export function App({ features, loadSession }: { features: readonly Feature[]; l
   }
   if (!session.data) return <SignedOut features={features} />
   return <SignedIn session={session.data} features={features} />
+}
+
+export function isPublicPath(path: string): boolean {
+  return path === '/careers' || path.startsWith('/careers/')
 }
