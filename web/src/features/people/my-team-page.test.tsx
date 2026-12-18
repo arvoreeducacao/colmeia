@@ -7,16 +7,18 @@ import { renderSignedIn } from '../../app/test-render.js'
 import { fixtureSession } from '../../session/fixture-session.js'
 import { leadsSomeone } from '../../session/session.js'
 import { feature } from './feature.js'
-import { MyTeamContent, memberDetails } from './my-team-page.js'
+import { MyTeamContent, memberActionLines, memberDetails } from './my-team-page.js'
+import { buildTeamActions, type MemberActions, type TeamActions } from './team-actions.js'
+import { examplePending, examplePeriods, exampleReviews } from './team-actions-example.js'
 
 const today = '2026-12-15'
 const id = (key: string) => examplePeopleIds[key] as string
 const teamOf = (key: string) => buildMyTeam({ ...exampleOrg, viewerId: id(key), today })
 
-const render = (team: MyTeam, viewerId: string) =>
+const render = (team: MyTeam, viewerId: string, actions?: TeamActions) =>
   renderToStaticMarkup(
     <MemoryRouter>
-      <MyTeamContent team={team} viewerId={viewerId} today={today} />
+      <MyTeamContent team={team} viewerId={viewerId} today={today} actions={actions} />
     </MemoryRouter>,
   )
 
@@ -80,5 +82,97 @@ describe('my team page', () => {
   it('is in the Eu menu at Meu time', () => {
     expect(feature.nav).toContainEqual({ slot: 'my_team', to: '/me/team', visible: leadsSomeone })
     expect(renderSignedIn('/me/team', fixtureSession, [feature])).toContain('Carregando o seu time')
+  })
+
+  it('shows what waits for the leader on each member, with a link to where they act', () => {
+    const actions = buildTeamActions({
+      pending: examplePending(),
+      reviews: exampleReviews(),
+      periods: examplePeriods(),
+    })
+    const html = render(teamOf('marta'), id('marta'), actions)
+    expect(html).toContain('Pedido de férias ou folga para aprovar')
+    expect(html).toContain('href="/me/team/time-off"')
+    expect(html).toContain('Avaliação para assinar')
+    expect(html).toContain(
+      'href="/me/team/reviews/5b2d8f4a-6c1e-4a3b-9d7f-1e3c5a7b9d01?review=a0b1c2d3-4e5f-4a6b-8c7d-9e0f1a2b3c4d"',
+    )
+    expect(html).toContain('Decisão da experiência até 24 de dez')
+    expect(html).toContain(`href="/people/${id('caetano')}"`)
+  })
+
+  it('keeps the card as it was for a member with nothing waiting', () => {
+    const html = render(teamOf('marta'), id('marta'), {})
+    expect(html).not.toContain('mt-actions')
+  })
+
+  it('writes one line per pending item, in the order the leader meets them', () => {
+    const actions: MemberActions = {
+      timeOff: 2,
+      review: { cycleId: 'cycle-1', reviewId: 'review-1' },
+      probation: { state: 'overdue', date: '2026-12-10' },
+    }
+    expect(memberActionLines(member({}), actions)).toEqual([
+      {
+        key: 'time-off',
+        status: 'warn',
+        text: '2 pedidos de férias ou folga para aprovar',
+        to: '/me/team/time-off',
+      },
+      {
+        key: 'review',
+        status: 'warn',
+        text: 'Avaliação para assinar',
+        to: '/me/team/reviews/cycle-1?review=review-1',
+      },
+      {
+        key: 'probation',
+        status: 'risk',
+        text: 'Decisão da experiência atrasada, era até 10 de dez',
+        to: `/people/${id('lara')}`,
+      },
+    ])
+    expect(memberActionLines(member({}), undefined)).toEqual([])
+    expect(memberActionLines(member({}), { timeOff: 0, review: null, probation: null })).toEqual([])
+  })
+})
+
+describe('team actions', () => {
+  const personId = id('lara')
+  const card = { ...examplePending()[0], personId } as ReturnType<typeof examplePending>[number]
+
+  it('counts only the time off requests the leader can decide', () => {
+    const actions = buildTeamActions({
+      pending: [card, card, { ...card, canDecide: false }],
+      reviews: [],
+      periods: [],
+    })
+    expect(actions[personId]?.timeOff).toBe(2)
+  })
+
+  it('keeps only reviews waiting for the leader signature', () => {
+    const [{ row, cycleId }] = exampleReviews() as [ReturnType<typeof exampleReviews>[number]]
+    const actions = buildTeamActions({
+      pending: [],
+      reviews: [
+        { cycleId, row: { ...row, status: 'signed' } },
+        { cycleId, row },
+      ],
+      periods: [],
+    })
+    const caetano = actions[id('caetano')]
+    expect(caetano?.review).toEqual({ cycleId, reviewId: row.id })
+  })
+
+  it('tells overdue, waiting and running probation apart and uses the decision date', () => {
+    const [period] = examplePeriods() as [ReturnType<typeof examplePeriods>[number]]
+    const state = (change: Partial<typeof period>) =>
+      buildTeamActions({ pending: [], reviews: [], periods: [{ ...period, ...change }] })[id('caetano')]
+        ?.probation
+    expect(state({})).toEqual({ state: 'waiting', date: '2026-12-24' })
+    expect(state({ waitingDecision: false })).toEqual({ state: 'running', date: '2026-12-24' })
+    expect(state({ overdue: true })).toEqual({ state: 'overdue', date: '2026-12-24' })
+    expect(state({ current: null, waitingDecision: false })).toEqual({ state: 'running', date: '2026-12-24' })
+    expect(state({ status: 'ended' })).toBeUndefined()
   })
 })

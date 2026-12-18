@@ -298,6 +298,11 @@ export const performanceMessages = {
       generic: 'Não conseguimos salvar. Tente de novo.',
     },
   },
+  selfNotice: {
+    one: 'Falta a sua autoavaliação em {cycle}. O prazo é {date}.',
+    other: 'Faltam {count} autoavaliações suas.',
+    action: 'Fazer a autoavaliação',
+  },
   mine: {
     title: 'Minhas avaliações',
     loading: 'Carregando as suas avaliações',

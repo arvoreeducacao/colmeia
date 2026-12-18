@@ -10,6 +10,8 @@ import { CycleFormPage, CyclesPage } from './performance-cycles-page.js'
 import { MyReviewsPage } from './performance-mine-page.js'
 import { loadProbationList } from './probation-api.js'
 import { ProbationPage } from './probation-page.js'
+import { SelfReviewNotice } from './self-review-notice.js'
+import { useSelfReviewBadge } from './self-review-pending.js'
 import './performance.css'
 import './reviews.css'
 
@@ -25,6 +27,7 @@ function useWaitingDecisionBadge(): number | undefined {
 
 export const feature: Feature = {
   id: 'reviews',
+  homeNotice: SelfReviewNotice,
   routes: [
     { path: 'probation', element: <ProbationPage /> },
     {
@@ -67,6 +70,6 @@ export const feature: Feature = {
     { slot: 'probation', to: '/probation', visible: canFollowReviews, useBadge: useWaitingDecisionBadge },
     { slot: 'performance', to: '/reviews/cycles', visible: canFollowReviews },
     { slot: 'team_reviews', to: teamCyclesPath, visible: leadsSomeone },
-    { slot: 'my_reviews', to: '/me/reviews' },
+    { slot: 'my_reviews', to: '/me/reviews', useBadge: useSelfReviewBadge },
   ],
 }

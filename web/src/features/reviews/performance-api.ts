@@ -215,7 +215,7 @@ export const calibrationSuggestionSchema = z.discriminatedUnion('kind', [
 export type CalibrationSuggestion = z.infer<typeof calibrationSuggestionSchema>
 
 export const performancePath = '/api/reviews/performance'
-const cyclePath = (id: string) => `${performancePath}/cycles/${encodeURIComponent(id)}`
+export const cyclePath = (id: string) => `${performancePath}/cycles/${encodeURIComponent(id)}`
 const reviewPath = (id: string) => `${performancePath}/${encodeURIComponent(id)}`
 
 const dev = import.meta.env.DEV
