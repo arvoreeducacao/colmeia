@@ -12,8 +12,9 @@ import { EmptyState } from '../../ui/empty-state.js'
 import { ResourceView } from '../../ui/resource-view.js'
 import { Select } from '../../ui/select.js'
 import { loadOrgChart } from '../org/load-org-chart.js'
-import { exportHref, loadBoard } from './api.js'
+import { exportHref, loadBoard, loadPayroll } from './api.js'
 import { messages } from './messages.js'
+import { PayrollPanel } from './payroll-panel.js'
 import { TimeOffBoard } from './time-off-board.js'
 import { useReloadable } from './use-reloadable.js'
 
@@ -86,6 +87,7 @@ function CompanyBoard({ session }: { session: Session }) {
     setParams(updated, { replace: true })
   }
   const board = resource.status === 'ready' ? resource.data : undefined
+  const payroll = useReloadable(() => (signal: AbortSignal) => loadPayroll(signal))
   return (
     <>
       <PageHeader
@@ -113,6 +115,9 @@ function CompanyBoard({ session }: { session: Session }) {
         }
       />
       <div className="e-body">
+        {payroll.resource.status === 'ready' ? (
+          <PayrollPanel list={payroll.resource.data} onMarked={payroll.reload} />
+        ) : null}
         <ResourceView
           resource={resource}
           loading={messages.loading}

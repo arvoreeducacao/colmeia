@@ -91,6 +91,26 @@ export function createPostgresTimeOffRepository(pool: Pool): TimeOffRepository {
       return rows.map(toTimeOff)
     },
 
+    async listUnsentToPayroll() {
+      const { rows } = await pool.query<TimeOffRow>(
+        `SELECT * FROM time_off_requests
+         WHERE status = 'approved' AND sent_to_payroll_at IS NULL
+         ORDER BY start_date, requested_at`,
+      )
+      return rows.map(toTimeOff)
+    },
+
+    async markSentToPayroll(ids, by, at) {
+      const valid = ids.filter((id) => uuidPattern.test(id))
+      if (valid.length === 0) return 0
+      const { rowCount } = await pool.query(
+        `UPDATE time_off_requests SET sent_to_payroll_at = $3, sent_to_payroll_by = $2
+         WHERE id = ANY($1::uuid[]) AND status = 'approved' AND sent_to_payroll_at IS NULL`,
+        [valid, by, at],
+      )
+      return rowCount ?? 0
+    },
+
     async getTeamMinimum(teamId) {
       if (!uuidPattern.test(teamId)) return null
       const { rows } = await pool.query<{ minimum: number }>(

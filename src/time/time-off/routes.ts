@@ -17,6 +17,7 @@ const boardQuery = z.object({
 })
 const exportQuery = z.object({ from: calendarDate, to: calendarDate })
 const minimumBody = z.object({ minimum: z.number().int().min(0).nullable() })
+const payrollSentBody = z.object({ ids: z.array(z.uuid()).min(1).max(500) })
 
 const statusByCode: Record<TimeOffErrorCode, 403 | 404 | 409 | 422> = {
   not_found: 404,
@@ -95,6 +96,22 @@ export function createTimeOffRoutes(
     if (!input) return c.json({ error: 'invalid_body' }, 400)
     await service.setTeamMinimum(c.get('viewer'), c.req.param('teamId'), input.minimum)
     return c.json({ teamId: c.req.param('teamId'), minimum: input.minimum })
+  })
+
+  app.get('/payroll', async (c) => c.json({ items: await service.payroll(c.get('viewer')) }))
+
+  app.get('/payroll.csv', async (c) => {
+    const csv = await service.payrollCsv(c.get('viewer'))
+    c.header('Content-Type', 'text/csv; charset=utf-8')
+    c.header('Content-Disposition', 'attachment; filename="time-off-payroll.csv"')
+    c.header('Cache-Control', 'no-store')
+    return c.body(csv)
+  })
+
+  app.post('/payroll/sent', async (c) => {
+    const input = await body(c, payrollSentBody)
+    if (!input) return c.json({ error: 'invalid_body' }, 400)
+    return c.json(await service.markSentToPayroll(c.get('viewer'), input.ids))
   })
 
   app.get('/export.csv', async (c) => {

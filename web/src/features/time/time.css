@@ -977,3 +977,63 @@
     align-items: flex-start;
   }
 }
+
+.tf-payroll {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 16px;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+  background: var(--card);
+}
+
+.tf-payroll-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.tf-payroll-hint {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.tf-payroll-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+}
+
+.tf-payroll-list li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.tf-payroll-name {
+  font-weight: 550;
+}
+
+.tf-payroll-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.tf-payroll-done {
+  margin: 0 0 16px;
+  font-size: 12.5px;
+  color: var(--muted);
+}

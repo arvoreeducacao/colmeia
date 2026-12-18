@@ -76,6 +76,28 @@ describe.skipIf(!testDatabaseUrl)('postgres time off repository', () => {
     expect(await repository.listApprovedBetween('2027-01-21', '2027-01-31')).toEqual([])
   })
 
+  it('lists approved requests until they are marked as sent to payroll, and marks each once', async () => {
+    const waiting = request('31', {
+      status: 'approved',
+      personId: people.peer,
+      startDate: '2027-03-01',
+      endDate: '2027-03-10',
+    })
+    const pending = request('32', { personId: people.peer, startDate: '2027-03-02', endDate: '2027-03-03' })
+    await repository.save(waiting)
+    await repository.save(pending)
+    const unsent = (await repository.listUnsentToPayroll()).map((item) => item.id)
+    expect(unsent).toContain(waiting.id)
+    expect(unsent).not.toContain(pending.id)
+    expect(
+      await repository.markSentToPayroll([waiting.id, pending.id], people.manager, '2026-12-18T12:00:00Z'),
+    ).toBe(1)
+    expect(await repository.markSentToPayroll([waiting.id], people.manager, '2026-12-18T13:00:00Z')).toBe(0)
+    expect((await repository.listUnsentToPayroll()).map((item) => item.id)).not.toContain(waiting.id)
+    await repository.save({ ...waiting })
+    expect((await repository.listUnsentToPayroll()).map((item) => item.id)).not.toContain(waiting.id)
+  })
+
   it('sets, changes and clears the team minimum', async () => {
     expect(await repository.getTeamMinimum(team)).toBeNull()
     await repository.setTeamMinimum(team, 2)

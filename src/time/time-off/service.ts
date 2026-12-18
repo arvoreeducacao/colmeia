@@ -136,6 +136,17 @@ export function approvalSummary(timeOff: Pick<TimeOff, 'kind' | 'startDate' | 'e
   return `Folga aprovada de ${brDate(timeOff.startDate)} a ${brDate(timeOff.endDate)}`
 }
 
+export type PayrollItem = {
+  id: string
+  person: { id: string; name: string }
+  workEmail: string
+  kind: TimeOff['kind']
+  startDate: string
+  endDate: string
+  days: number
+  decidedAt: string | null
+}
+
 export class TimeOffService {
   private readonly now: () => Date
   private readonly newId: () => string
@@ -535,6 +546,42 @@ export class TimeOffService {
         ? vacationPeriods(person.startDate, today, taken).filter((period) => period.deadline >= today)
         : [],
     }
+  }
+
+  async payroll(viewer: Viewer): Promise<PayrollItem[]> {
+    if (!hasRole(viewer, backOfficeRoles)) throw new TimeOffError('forbidden')
+    const people = new Map((await this.deps.people.listPeople()).map((person) => [person.id, person]))
+    return (await this.deps.repository.listUnsentToPayroll()).map((timeOff) => ({
+      id: timeOff.id,
+      person: { id: timeOff.personId, name: people.get(timeOff.personId)?.name ?? '' },
+      workEmail: people.get(timeOff.personId)?.workEmail ?? '',
+      kind: timeOff.kind,
+      startDate: timeOff.startDate,
+      endDate: timeOff.endDate,
+      days: calendarDays(timeOff),
+      decidedAt: timeOff.decidedAt,
+    }))
+  }
+
+  async payrollCsv(viewer: Viewer): Promise<string> {
+    const items = await this.payroll(viewer)
+    const header = ['pessoa', 'email', 'tipo', 'inicio', 'fim', 'dias', 'aprovado_em']
+    const rows = items.map((item) => [
+      item.person.name,
+      item.workEmail,
+      item.kind === 'vacation' ? 'férias' : 'folga',
+      item.startDate,
+      item.endDate,
+      String(item.days),
+      item.decidedAt ?? '',
+    ])
+    return `${[header, ...rows].map((row) => row.map(csvField).join(',')).join('\n')}\n`
+  }
+
+  async markSentToPayroll(viewer: Viewer, ids: readonly string[]): Promise<{ sent: number }> {
+    if (!hasRole(viewer, backOfficeRoles)) throw new TimeOffError('forbidden')
+    const sent = await this.deps.repository.markSentToPayroll(ids, viewer.personId, this.now().toISOString())
+    return { sent }
   }
 
   async exportApproved(viewer: Viewer, from: string, to: string): Promise<string> {

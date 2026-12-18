@@ -1,0 +1,81 @@
+import { Export } from '@phosphor-icons/react'
+import { useState } from 'react'
+import { formatCalendarDate, interpolate, plural } from '../../i18n/format.js'
+import { Button } from '../../ui/button.js'
+import { StatusDot } from '../../ui/status-dot.js'
+import { markSentToPayroll, type PayrollList, payrollCsvHref } from './api.js'
+import { messages } from './messages.js'
+
+const t = messages.timeOff.payroll
+const kinds = { vacation: 'férias', day_off: 'folga' } as const
+
+const clock = (date: Date) => date.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
+
+export function PayrollPanel({
+  list,
+  onMarked,
+  mark = markSentToPayroll,
+}: {
+  list: PayrollList
+  onMarked: () => void
+  mark?: (ids: readonly string[]) => Promise<{ sent: number }>
+}) {
+  const [busy, setBusy] = useState(false)
+  const [failed, setFailed] = useState(false)
+  const [marked, setMarked] = useState<{ count: number; at: Date } | null>(null)
+  const { items } = list
+  if (items.length === 0) {
+    return marked ? (
+      <p className="tf-payroll-done e-fresh" role="status">
+        {interpolate(plural(marked.count, t.marked), { time: clock(marked.at) })}
+      </p>
+    ) : null
+  }
+  const send = async () => {
+    setBusy(true)
+    setFailed(false)
+    try {
+      const { sent } = await mark(items.map((item) => item.id))
+      setMarked({ count: sent, at: new Date() })
+      onMarked()
+    } catch {
+      setFailed(true)
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <section className="tf-payroll" aria-labelledby="tf-payroll-title">
+      <h2 id="tf-payroll-title" className="tf-payroll-title">
+        <StatusDot status="warn" />
+        {plural(items.length, t.title)}
+      </h2>
+      <p className="tf-payroll-hint">{t.hint}</p>
+      <ul className="tf-payroll-list">
+        {items.map((item) => (
+          <li key={item.id}>
+            <span className="tf-payroll-name">{item.person.name}</span>
+            <span className="e-muted">
+              {kinds[item.kind]} · {formatCalendarDate(item.startDate)} a {formatCalendarDate(item.endDate)} ·{' '}
+              {plural(item.days, messages.timeOff.payrollDays)}
+            </span>
+          </li>
+        ))}
+      </ul>
+      <div className="tf-payroll-actions">
+        <a className="e-btn e-btn-default e-btn-sm" href={payrollCsvHref} download>
+          <Export aria-hidden="true" />
+          {t.download}
+        </a>
+        <Button variant="primary" size="sm" disabled={busy} onClick={() => void send()}>
+          {busy ? t.marking : plural(items.length, t.mark)}
+        </Button>
+        {failed ? (
+          <span className="e-field-error" role="alert">
+            {t.failed}
+          </span>
+        ) : null}
+      </div>
+    </section>
+  )
+}

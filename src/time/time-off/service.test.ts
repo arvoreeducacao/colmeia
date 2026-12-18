@@ -416,3 +416,37 @@ describe('payroll export', () => {
     )
   })
 })
+
+describe('time off to payroll', () => {
+  it('lists approved time off until the back office marks it as sent to payroll', async () => {
+    const { service } = setup()
+    const taken = await service.record(peopleTeam, {
+      personId: people.analyst,
+      kind: 'vacation',
+      startDate: '2026-12-21',
+      endDate: '2026-12-30',
+    })
+    await service.request(analyst, { kind: 'day_off', startDate: '2026-12-31', endDate: '2026-12-31' })
+    expect(await code(service.payroll(manager))).toBe('forbidden')
+    expect(await code(service.markSentToPayroll(analyst, [taken.id]))).toBe('forbidden')
+    expect(await service.payroll(payroll)).toEqual([
+      {
+        id: taken.id,
+        person: { id: people.analyst, name: 'Davi Teste' },
+        workEmail: 'davi.teste@example.com',
+        kind: 'vacation',
+        startDate: '2026-12-21',
+        endDate: '2026-12-30',
+        days: 10,
+        decidedAt: '2026-12-15T15:00:00.000Z',
+      },
+    ])
+    const csv = await service.payrollCsv(payroll)
+    expect(csv.split('\n')[1]).toBe(
+      'Davi Teste,davi.teste@example.com,férias,2026-12-21,2026-12-30,10,2026-12-15T15:00:00.000Z',
+    )
+    expect(await service.markSentToPayroll(payroll, [taken.id])).toEqual({ sent: 1 })
+    expect(await service.payroll(payroll)).toEqual([])
+    expect(await service.markSentToPayroll(payroll, [taken.id])).toEqual({ sent: 0 })
+  })
+})

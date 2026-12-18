@@ -191,6 +191,16 @@ export function present(decision: Decision): DecisionView {
       }
     }
     case 'time_off': {
+      if ('toPayroll' in decision) {
+        return {
+          icon,
+          title: plural(decision.toPayroll, t.timeOff.payrollTitle),
+          detail: t.timeOff.payrollDetail,
+          facts: [],
+          to: '/time-off',
+          action: t.timeOff.payrollAction,
+        }
+      }
       const { card } = decision
       const facts: DecisionFact[] = [{ text: plural(card.days, t.timeOff.days) }]
       if (card.check.shortDays.length > 0) facts.push({ text: t.timeOff.short, tone: 'risk' })
