@@ -1,5 +1,5 @@
 import { CaretRight, GearSix, Scales } from '@phosphor-icons/react'
-import { type FormEvent, useCallback, useEffect, useId, useState } from 'react'
+import { type FormEvent, type ReactNode, useCallback, useEffect, useId, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { interpolate } from '../../i18n/format.js'
 import type { Session } from '../../session/session.js'
@@ -30,20 +30,20 @@ export function lastChangeLine(entry: NonNullable<GuidanceEntry>, now: Date): st
     : interpolate(text.lastChangeUnknown, { when })
 }
 
-function EmptyGuidance({ canWrite }: { canWrite: boolean }) {
+function EmptyGuidance() {
   return (
     <div className="rc-guidance-empty">
       <Scales aria-hidden="true" />
       <p>
         <b>{text.empty.title}</b>
-        <span>{canWrite ? text.empty.writer : text.empty.reader}</span>
+        <span>{text.empty.reader}</span>
       </p>
     </div>
   )
 }
 
 export function GuidanceReader({ entry, now }: { entry: GuidanceEntry; now: Date }) {
-  if (!entry) return <EmptyGuidance canWrite={false} />
+  if (!entry) return <EmptyGuidance />
   return (
     <div className="rc-guidance-read">
       <p className="rc-guidance-body">{entry.body}</p>
@@ -87,7 +87,6 @@ export function GuidanceEditor({
 
   return (
     <form className="rc-guidance-form" onSubmit={submit}>
-      {entry ? null : <EmptyGuidance canWrite />}
       <label htmlFor={inputId} className={hideLabel ? 'e-visually-hidden' : 'rc-guidance-label'}>
         {label}
       </label>
@@ -116,9 +115,24 @@ export function GuidanceEditor({
         </span>
       </p>
       <div className="rc-guidance-actions">
-        <Button type="submit" variant="primary" size="sm" disabled={!changed || state === 'saving'}>
-          {text.save}
-        </Button>
+        {changed ? (
+          <>
+            <Button type="submit" variant="primary" size="sm" disabled={state === 'saving'}>
+              {text.save}
+            </Button>
+            <Button
+              size="sm"
+              variant="quiet"
+              disabled={state === 'saving'}
+              onClick={() => {
+                setValue(saved)
+                setState('idle')
+              }}
+            >
+              {text.discard}
+            </Button>
+          </>
+        ) : null}
         <p className={state === 'failed' ? 'rc-error' : 'rc-box-note'} role="status">
           {state === 'saved'
             ? text.saved
@@ -138,7 +152,6 @@ function EditorBones() {
     <span className="rc-guidance-bones" aria-hidden="true">
       <i className="sk-bone rc-bone-textarea" />
       <i className="sk-bone rc-bone-hint" />
-      <i className="sk-bone rc-bone-button" />
     </span>
   )
 }
@@ -154,14 +167,40 @@ function ReaderBones() {
   )
 }
 
+function SettingsSection({
+  title,
+  titleId,
+  lead,
+  children,
+}: {
+  title: string
+  titleId?: string
+  lead: ReactNode
+  children: ReactNode
+}) {
+  return (
+    <section className="rc-settings-row" aria-labelledby={titleId}>
+      <div className="rc-settings-lead">
+        <h2 id={titleId}>{title}</h2>
+        {lead}
+      </div>
+      <div className="rc-settings-content">{children}</div>
+    </section>
+  )
+}
+
+function GuidanceLead() {
+  return (
+    <>
+      <p>{text.companySub}</p>
+      <p className="rc-settings-rule">{text.rule}</p>
+    </>
+  )
+}
+
 export function CompanyGuidanceLoading() {
   return (
-    <section className="rc-setup-section rc-guidance">
-      <header className="rc-setup-head">
-        <h2>{text.title}</h2>
-        <p className="rc-setup-sub">{text.companySub}</p>
-      </header>
-      <p className="rc-box-note">{text.rule}</p>
+    <SettingsSection title={text.title} lead={<GuidanceLead />}>
       <div className="rc-guidance-form" role="status" aria-busy="true">
         <span className="e-visually-hidden">{messages.loading}</span>
         <span className="rc-guidance-label" aria-hidden="true">
@@ -169,7 +208,7 @@ export function CompanyGuidanceLoading() {
         </span>
         <EditorBones />
       </div>
-    </section>
+    </SettingsSection>
   )
 }
 
@@ -209,12 +248,7 @@ export function CompanyGuidanceView({
 }) {
   const titleId = useId()
   return (
-    <section className="rc-setup-section rc-guidance" aria-labelledby={titleId}>
-      <header className="rc-setup-head">
-        <h2 id={titleId}>{text.title}</h2>
-        <p className="rc-setup-sub">{text.companySub}</p>
-      </header>
-      <p className="rc-box-note">{text.rule}</p>
+    <SettingsSection title={text.title} titleId={titleId} lead={<GuidanceLead />}>
       {canWrite ? (
         <GuidanceEditor label={text.label} entry={entry} now={now} onSave={onSave} />
       ) : (
@@ -223,7 +257,23 @@ export function CompanyGuidanceView({
           <p className="rc-box-note">{text.readOnly}</p>
         </>
       )}
-    </section>
+    </SettingsSection>
+  )
+}
+
+function AccountsSection() {
+  const titleId = useId()
+  return (
+    <SettingsSection
+      title={messages.settings.accounts}
+      titleId={titleId}
+      lead={<p>{messages.settings.accountsSub}</p>}
+    >
+      <div className="rc-accounts">
+        <MailboxSettings />
+        <LinkedInSettings />
+      </div>
+    </SettingsSection>
   )
 }
 
@@ -258,22 +308,18 @@ export function SettingsPage() {
       <h1 className="e-visually-hidden">{messages.settings.title}</h1>
       <div className="e-body rc-settings">
         <MailboxNotice />
-        <MailboxSettings />
-        <LinkedInSettings />
+        <AccountsSection />
         {state.status === 'loading' ? (
           <CompanyGuidanceLoading />
         ) : state.status === 'error' ? (
-          <section className="rc-setup-section">
-            <header className="rc-setup-head">
-              <h2>{text.title}</h2>
-            </header>
+          <SettingsSection title={text.title} lead={<GuidanceLead />}>
             <p className="rc-error" role="alert">
               {messages.loadError.title}{' '}
               <Button size="sm" variant="quiet" onClick={reload}>
                 {messages.loadError.retry}
               </Button>
             </p>
-          </section>
+          </SettingsSection>
         ) : (
           <CompanyGuidanceView
             entry={state.data.company}

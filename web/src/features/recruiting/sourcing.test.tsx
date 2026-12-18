@@ -253,13 +253,26 @@ describe('LinkedIn of who leads the opening', () => {
     )
 
   it('offers the connection, waits for the login and shows the caps once connected', () => {
-    expect(card(null)).toContain('Conectar LinkedIn')
+    expect(card(null)).toContain('>Conectar</button>')
     expect(card('connecting')).toContain('Gerar outro link')
+    expect(card('connecting')).toContain('Esperando você entrar no LinkedIn')
     expect(card('disconnected')).toContain('Conectar de novo')
     const active = card('active')
-    expect(active).toContain('Conectado')
+    expect(active).toContain('Conectado desde agora')
     expect(active).toContain('no máximo 20 convites por dia')
-    expect(active).not.toContain('Conectar')
+    expect(active).not.toContain('<button')
+  })
+
+  it('says until when the login link it just opened is valid', () => {
+    const html = renderToStaticMarkup(
+      <LinkedInCardView
+        linkedIn={{ available: true, status: 'connecting', connectedAt: null }}
+        now={now}
+        waitingUntil={new Date(2026, 11, 15, 15, 20)}
+        onConnect={async () => {}}
+      />,
+    )
+    expect(html).toContain('Esperando você entrar na aba do LinkedIn · o link vale até 15:20')
   })
 
   it('sends people with a LinkedIn invite in the batch and shows the note and the message after it', () => {

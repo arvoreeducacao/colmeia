@@ -146,6 +146,17 @@ describe.skipIf(!testDatabaseUrl)('active sourcing through LinkedIn', () => {
     expect((await h.call(people.manager, 'GET', '/linkedin')).body.status).toBe('active')
   })
 
+  it('forgets a login that never finished once the link has expired', async () => {
+    await h.call(people.manager, 'POST', '/linkedin/connect')
+    await h.pool.query(`UPDATE recruiting_linkedin_accounts SET requested_at = now() - interval '21 minutes'`)
+    expect((await h.call(people.manager, 'GET', '/linkedin')).body.status).toBeNull()
+    await connectManager()
+    await h.pool.query(`UPDATE recruiting_linkedin_accounts SET status = 'disconnected'`)
+    await h.call(people.manager, 'POST', '/linkedin/connect')
+    await h.pool.query(`UPDATE recruiting_linkedin_accounts SET requested_at = now() - interval '21 minutes'`)
+    expect((await h.call(people.manager, 'GET', '/linkedin')).body.status).toBe('disconnected')
+  })
+
   it('sends an invite from the leader account after the people team approves, then the message once accepted', async () => {
     await h.call(people.peopleTeam, 'POST', `/openings/${opening.id}/prospects/search`)
     const before = (await h.call(people.peopleTeam, 'GET', `/openings/${opening.id}/prospects`)).body

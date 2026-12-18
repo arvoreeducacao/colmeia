@@ -59,7 +59,7 @@ describe('company guidance', () => {
     expect(html).toMatch(/<label[^>]*>Texto da orientação<\/label><textarea[^>]*maxLength="4000"/)
     expect(html).toContain('Leia a trajetória pelo que a pessoa fez')
     expect(html).toContain('Joana Ribeiro, 3/dez')
-    expect(html).toContain('disabled="">Salvar</button>')
+    expect(html).not.toContain('Salvar')
     expect(html).toContain('nunca soma nem tira ponto')
   })
 
@@ -70,8 +70,10 @@ describe('company guidance', () => {
     expect(html).toContain('Só o time de Gente muda este texto.')
   })
 
-  it('has an empty state for writers and readers', () => {
-    expect(renderCompany(null, true)).toContain('Escreva o que a triagem deve levar em conta')
+  it('gives writers only the field with an example and readers an empty state', () => {
+    const writer = renderCompany(null, true)
+    expect(writer).not.toContain('Nenhuma orientação ainda')
+    expect(writer).toContain('placeholder="Ex.: leia a trajetória')
     const reader = renderCompany(null, false)
     expect(reader).toContain('Nenhuma orientação ainda')
     expect(reader).toContain('O time de Gente ainda não escreveu uma orientação.')
@@ -116,10 +118,10 @@ describe('guidance routes', () => {
 
   it('draws the settings skeleton with the section headers and a form shaped like the page', () => {
     const html = renderSignedIn('/openings/settings', fixtureSession, [feature])
-    expect(html).toContain('<p class="rc-setup-sub">A IA escreve e lê os e-mails')
-    expect(html).toContain('<p class="rc-setup-sub">A triagem lê este texto em todas as vagas.</p>')
+    expect(html).toContain('<p class="rc-account-what">Por onde a IA escreve e lê os e-mails')
+    expect(html).toContain('<p>A triagem lê este texto em todas as vagas.</p>')
     expect(html.match(/class="sk-bone rc-bone-textarea"/g)).toHaveLength(1)
-    expect(html.match(/class="sk-bone rc-bone-button"/g)).toHaveLength(2)
+    expect(html.match(/class="sk-bone rc-bone-button"/g)).toHaveLength(1)
     expect(html).not.toContain('sk-form')
   })
 })

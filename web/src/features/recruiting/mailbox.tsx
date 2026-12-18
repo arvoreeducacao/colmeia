@@ -1,9 +1,10 @@
 import { CheckCircle, EnvelopeSimple, WarningCircle, X } from '@phosphor-icons/react'
-import { useCallback, useEffect, useId, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { interpolate } from '../../i18n/format.js'
 import { useSession } from '../../session/session-context.js'
 import { Button } from '../../ui/button.js'
+import { AccountRow, AccountRowLoading } from './account-row.js'
 import type { RecruitingClient } from './api/client.js'
 import { type Mailbox, type MailboxResult, mailboxResults, type OpeningDetail } from './api/schemas.js'
 import { formatRelativeTime } from './format.js'
@@ -109,11 +110,9 @@ export function MailboxCardView({
   onConnect: () => void
   onDisconnect: () => Promise<void>
 }) {
-  const titleId = useId()
   const [confirming, setConfirming] = useState(false)
   const [state, setState] = useState<'idle' | 'busy' | 'failed'>('idle')
   const email = mailbox.email ?? ''
-  const connected = mailbox.connected && !mailbox.needsReconnect
 
   const disconnect = () => {
     setState('busy')
@@ -126,87 +125,73 @@ export function MailboxCardView({
     )
   }
 
+  const row = mailbox.needsReconnect
+    ? {
+        dot: 'warn' as const,
+        state: text.needsReconnect,
+        action: (
+          <Button size="sm" variant="primary" onClick={onConnect}>
+            {text.reconnect}
+          </Button>
+        ),
+      }
+    : mailbox.connected
+      ? {
+          dot: 'ok' as const,
+          state: mailbox.connectedAt
+            ? interpolate(text.connectedAs, { email, when: formatRelativeTime(mailbox.connectedAt, now) })
+            : interpolate(text.connectedAsNow, { email }),
+          action: (
+            <Button size="sm" onClick={() => setConfirming(true)}>
+              {text.disconnect}
+            </Button>
+          ),
+        }
+      : {
+          dot: 'idle' as const,
+          state: text.notConnected,
+          action: (
+            <Button size="sm" variant="primary" onClick={onConnect}>
+              {text.connectAccount}
+            </Button>
+          ),
+        }
+
   return (
-    <section className="rc-setup-section" aria-labelledby={titleId}>
-      <header className="rc-setup-head">
-        <h2 id={titleId}>{text.title}</h2>
-        <p className="rc-setup-sub">{text.sub}</p>
-      </header>
-      <div className="rc-box rc-mailbox">
-        <p className="rc-mailbox-line">
-          <EnvelopeSimple className="rc-mailbox-icon" aria-hidden="true" />
-          {mailbox.connected ? (
-            <span>
-              <b>{interpolate(text.connectedAs, { email })}</b>
-              {mailbox.connectedAt ? (
-                <span className="e-muted">
-                  {' · '}
-                  {interpolate(text.connectedSince, { when: formatRelativeTime(mailbox.connectedAt, now) })}
-                </span>
-              ) : null}
-            </span>
-          ) : (
-            <span>{text.notConnected}</span>
-          )}
+    <AccountRow
+      icon={<EnvelopeSimple />}
+      title={text.title}
+      what={text.what}
+      status={row.dot}
+      state={row.state}
+      actions={confirming ? null : row.action}
+    >
+      {confirming ? (
+        <fieldset className="rc-confirm rc-account-confirm">
+          <legend className="rc-confirm-text">{interpolate(text.confirmDisconnect, { email })}</legend>
+          <Button size="sm" variant="primary" disabled={state === 'busy'} onClick={disconnect}>
+            {text.confirm}
+          </Button>
+          <Button size="sm" disabled={state === 'busy'} onClick={() => setConfirming(false)}>
+            {text.cancel}
+          </Button>
+        </fieldset>
+      ) : null}
+      {state === 'failed' ? (
+        <p className="rc-error" role="alert">
+          {messages.actionFailed}
         </p>
-        {mailbox.needsReconnect ? (
-          <p className="rc-mailbox-warn">
-            <WarningCircle className="rc-mailbox-icon warn" weight="fill" aria-hidden="true" />
-            {text.needsReconnect}
-          </p>
-        ) : null}
-        {confirming ? (
-          <fieldset className="rc-confirm rc-mailbox-confirm">
-            <legend className="rc-confirm-text">{interpolate(text.confirmDisconnect, { email })}</legend>
-            <Button size="sm" variant="primary" disabled={state === 'busy'} onClick={disconnect}>
-              {text.confirm}
-            </Button>
-            <Button size="sm" disabled={state === 'busy'} onClick={() => setConfirming(false)}>
-              {text.cancel}
-            </Button>
-          </fieldset>
-        ) : (
-          <div className="rc-mailbox-actions">
-            {connected ? null : (
-              <Button size="sm" variant="primary" onClick={onConnect}>
-                {mailbox.needsReconnect ? text.reconnect : text.connect}
-              </Button>
-            )}
-            {mailbox.connected ? (
-              <Button size="sm" onClick={() => setConfirming(true)}>
-                {text.disconnect}
-              </Button>
-            ) : null}
-          </div>
-        )}
-        {state === 'failed' ? (
-          <p className="rc-error" role="alert">
-            {messages.actionFailed}
-          </p>
-        ) : null}
-      </div>
-    </section>
+      ) : null}
+    </AccountRow>
   )
 }
 
 export function MailboxCardLoading() {
   return (
-    <section className="rc-setup-section">
-      <header className="rc-setup-head">
-        <h2>{text.title}</h2>
-        <p className="rc-setup-sub">{text.sub}</p>
-      </header>
-      <div className="rc-box rc-mailbox" role="status" aria-busy="true">
-        <span className="e-visually-hidden">{messages.loading}</span>
-        <span className="rc-mailbox-line" aria-hidden="true">
-          <EnvelopeSimple className="rc-mailbox-icon" />
-          <i className="sk-bone rc-bone-mailbox" />
-        </span>
-        <span className="rc-mailbox-actions" aria-hidden="true">
-          <i className="sk-bone rc-bone-button" />
-        </span>
-      </div>
-    </section>
+    <div role="status" aria-busy="true">
+      <span className="e-visually-hidden">{messages.loading}</span>
+      <AccountRowLoading icon={<EnvelopeSimple />} title={text.title} what={text.what} />
+    </div>
   )
 }
 
@@ -219,17 +204,12 @@ export function MailboxSettings() {
   if (state.status === 'loading') return <MailboxCardLoading />
   if (state.status === 'error') {
     return (
-      <section className="rc-setup-section">
-        <header className="rc-setup-head">
-          <h2>{text.title}</h2>
-        </header>
-        <p className="rc-error" role="alert">
-          {messages.loadError.title}{' '}
-          <Button size="sm" variant="quiet" onClick={reload}>
-            {messages.loadError.retry}
-          </Button>
-        </p>
-      </section>
+      <p className="rc-error rc-account-error" role="alert">
+        {messages.loadError.title}{' '}
+        <Button size="sm" variant="quiet" onClick={reload}>
+          {messages.loadError.retry}
+        </Button>
+      </p>
     )
   }
   if (!state.data.available) return null
