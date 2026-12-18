@@ -14,6 +14,7 @@ import {
 } from './context.js'
 import { teamQuestionsOf } from './conversation.js'
 import { isUndoable } from './funnel.js'
+import type { InsiderService } from './internal/applicant.js'
 import type { InterviewRecorder } from './recorder/service.js'
 import type { InterviewRecording, InterviewRecordingStore } from './recorder/store.js'
 import type { OpeningRequest } from './requests.js'
@@ -105,6 +106,19 @@ export async function waitingVerdicts(
   }
   return waiting
 }
+
+type InsiderWait = {
+  application: Application & { candidate: { name: string } }
+  suggestion: 'advance' | 'reject' | 'unsure'
+  reason: string
+  at: string
+}
+
+const insiderLead = {
+  advance: 'Já trabalha na empresa. A IA leu a jornada e sugere seguir',
+  reject: 'Já trabalha na empresa. A IA leu a jornada e sugere não seguir',
+  unsure: 'Já trabalha na empresa. A IA leu a jornada e não tem certeza',
+} as const
 
 const verdictLead = {
   advance: 'A IA leu a entrevista e sugere seguir',
@@ -345,7 +359,31 @@ export class RecruitingViews {
     private readonly prospects?: ProspectStore,
     private readonly sourcing?: SourcingService | null,
     private readonly recordings?: { store: InterviewRecordingStore; recorder: InterviewRecorder | null },
+    private readonly insiders?: InsiderService,
   ) {}
+
+  private async insiderWaits(
+    viewer: Viewer,
+    opening: Opening,
+    applications: (Application & { candidate: { name: string } })[],
+  ): Promise<InsiderWait[]> {
+    if (!this.insiders || !isPeopleTeam(viewer) || opening.status !== 'open') return []
+    const awaiting = applications.filter((application) => awaitsScreening(opening, application))
+    const rows = await this.insiders.rows(awaiting.map((application) => application.id))
+    const waits: InsiderWait[] = []
+    for (const application of awaiting) {
+      const row = rows.get(application.id)
+      if (!row) continue
+      const reading = await this.insiders.readingFor(viewer, row)
+      waits.push({
+        application,
+        suggestion: reading?.suggestion ?? 'unsure',
+        reason: reading?.reason ?? 'A IA ainda não leu a jornada desta pessoa na empresa.',
+        at: row.readAt ?? application.updatedAt,
+      })
+    }
+    return waits
+  }
 
   private async interviewsOf(viewer: Viewer, application: Application, opening: Opening) {
     const interviews = (await this.store.listInterviews(application.id)).filter(
@@ -420,8 +458,35 @@ export class RecruitingViews {
       opening,
       await this.store.listApplications({ openingId: opening.id, status: 'active' }),
     )
-    const leader = waits.length > 0 ? await this.ctx.nameOf(opening.hiringManagerId) : ''
-    return Promise.all(
+    const insiders = await this.insiderWaits(
+      viewer,
+      opening,
+      await this.store.listApplications({
+        openingId: opening.id,
+        stage: opening.stages[0]?.key,
+        status: 'active',
+      }),
+    )
+    const leader =
+      waits.length > 0 || insiders.length > 0 ? await this.ctx.nameOf(opening.hiringManagerId) : ''
+    const next = this.ctx.stageAfterScreening(opening)
+    const insiderRows = insiders.map((wait) => ({
+      id: decisionId(`screening:${wait.application.id}`),
+      applicationId: wait.application.id,
+      name: wait.application.candidate.name,
+      stage: opening.stages[0]?.name ?? 'Triagem',
+      next: next.name,
+      nextLeader: next.owner === 'leader' ? leader : null,
+      suggestion: wait.suggestion,
+      reason: wait.reason,
+      at: wait.at,
+      startsAt: null,
+      durationSeconds: null,
+      met: null,
+      total: null,
+      insider: true,
+    }))
+    const interviewRows = await Promise.all(
       waits.map(async (wait) => {
         const found = await this.readingFor(viewer, wait.application.id, wait.stage.key, 'decide_page')
         return {
@@ -438,9 +503,11 @@ export class RecruitingViews {
           durationSeconds: found?.durationSeconds ?? null,
           met: found ? found.met : null,
           total: found ? found.total : null,
+          insider: false,
         }
       }),
     )
+    return [...interviewRows, ...insiderRows]
   }
 
   private async people(ids: (string | null)[]): Promise<Map<string, PersonRef>> {
@@ -645,7 +712,9 @@ export class RecruitingViews {
     samePeople: SamePerson[] = [],
     unbooked: { application: Application & { candidate: { name: string } }; stage: Stage }[] = [],
     verdicts: InterviewVerdictWait[] = [],
+    insiders: InsiderWait[] = [],
   ) {
+    const insiderOf = new Map(insiders.map((wait) => [wait.application.id, wait]))
     const decisions: {
       id: string
       title: string
@@ -784,15 +853,21 @@ export class RecruitingViews {
     if (opening.status === 'open' && isPeopleTeam(viewer)) {
       const next = this.ctx.stageAfterScreening(opening)
       for (const application of awaiting) {
+        const insider = insiderOf.get(application.id)
         decisions.push({
           id: decisionId(`screening:${application.id}`),
           title: `Decidir a triagem de ${firstName(application.candidate.name)}`,
-          detail:
-            'A IA não decidiu porque o texto dela citava um atributo protegido. Leia a candidatura e decida pelo que a pessoa sabe fazer.',
+          detail: insider
+            ? `${insiderLead[insider.suggestion]}: ${insider.reason}`
+            : 'A IA não decidiu porque o texto dela citava um atributo protegido. Leia a candidatura e decida pelo que a pessoa sabe fazer.',
           people: [{ name: application.candidate.name }],
           options: [
-            { id: 'advance', label: `Passar para ${next.name}`, primary: true },
-            { id: 'reject', label: 'Reprovar', primary: false },
+            {
+              id: 'advance',
+              label: `Passar para ${next.name}`,
+              primary: insider?.suggestion !== 'reject',
+            },
+            { id: 'reject', label: 'Não seguir', primary: insider?.suggestion === 'reject' },
           ],
         })
       }
@@ -927,6 +1002,7 @@ export class RecruitingViews {
         samePeople,
         await this.unbooked(viewer, opening, applications),
         await this.verdicts(viewer, opening, applications),
+        await this.insiderWaits(viewer, opening, applications),
       ),
       activity: [...sourcingActivity(opening.id, prospects, this.ctx.hours.utcOffsetMinutes), ...events]
         .sort((a, b) => b.occurredAt.localeCompare(a.occurredAt))
@@ -1147,17 +1223,32 @@ export class RecruitingViews {
       canAct(viewer, stage.owner, subject),
     )
     const leader = await this.ctx.nameOf(opening.hiringManagerId)
-    const stageDecision = verdict
+    const [insider] = verdict
+      ? []
+      : await this.insiderWaits(viewer, opening, [{ ...application, candidate: { name: candidate.name } }])
+    const afterScreening = this.ctx.stageAfterScreening(opening)
+    const stageDecision = insider
       ? {
-          id: decisionId(`verdict:${application.id}:${verdict.stage.key}`),
-          stage: verdict.stage.name,
-          next: verdict.next.name,
-          nextLeader: verdict.next.owner === 'leader' ? leader : null,
-          suggestion: verdict.suggestion,
-          reason: verdict.reason,
-          at: verdict.at,
+          id: decisionId(`screening:${application.id}`),
+          stage: opening.stages[0]?.name ?? 'Triagem',
+          next: afterScreening.name,
+          nextLeader: afterScreening.owner === 'leader' ? leader : null,
+          suggestion: insider.suggestion,
+          reason: insider.reason,
+          at: insider.at,
+          insider: true,
         }
-      : null
+      : verdict
+        ? {
+            id: decisionId(`verdict:${application.id}:${verdict.stage.key}`),
+            stage: verdict.stage.name,
+            next: verdict.next.name,
+            nextLeader: verdict.next.owner === 'leader' ? leader : null,
+            suggestion: verdict.suggestion,
+            reason: verdict.reason,
+            at: verdict.at,
+          }
+        : null
     return {
       id: application.id,
       opening: {

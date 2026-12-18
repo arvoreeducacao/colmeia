@@ -1,4 +1,5 @@
-import type { InternalMatch, InternalMatches, TalentPoolEntry } from './schemas.js'
+import { exampleIds } from './example-data.js'
+import type { Insider, InternalMatch, InternalMatches, TalentPoolEntry } from './schemas.js'
 
 const days = (now: Date, count: number) => new Date(now.getTime() - count * 86_400_000).toISOString()
 
@@ -111,4 +112,52 @@ export function exampleTalentPool(now: Date): TalentPoolEntry[] {
       at: days(now, 300),
     },
   ]
+}
+
+export function exampleInsiders(now: Date): Record<string, Insider> {
+  return {
+    [exampleIds.ritaApplication]: {
+      personId: '00000000-0000-4000-8000-000000000a01',
+      name: 'Rita Moraes',
+      markedBy: null,
+      readAt: days(now, 1),
+      reading: {
+        suggestion: 'advance',
+        reason: 'Dois anos de casa, experiência confirmada e avaliação acima do esperado.',
+        rows: [
+          {
+            kind: 'tenure',
+            value: '2 anos e 3 meses',
+            detail: 'Desenvolvedora no time de Leitura.',
+            tone: 'for',
+          },
+          { kind: 'probation', value: 'Confirmada', detail: 'Fechada no prazo, sem pendência.', tone: 'for' },
+          {
+            kind: 'review',
+            value: 'Acima do esperado',
+            detail: 'Ciclo do 1º semestre, com destaque em entrega e autonomia.',
+            tone: 'for',
+          },
+          {
+            kind: 'feedback',
+            value: '4 no último ano',
+            detail: 'Elogios em parceria com o time de produto; um pedido para documentar mais as decisões.',
+            tone: 'watch',
+          },
+          {
+            kind: 'development',
+            value: 'Liderança técnica',
+            detail: 'O PDI aponta para a vaga.',
+            tone: 'for',
+          },
+          {
+            kind: 'requirements',
+            value: '4 de 5',
+            detail: 'Falta experiência com filas e mensageria.',
+            tone: 'watch',
+          },
+        ],
+      },
+    },
+  }
 }

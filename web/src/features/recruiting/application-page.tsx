@@ -52,6 +52,7 @@ import {
   formatRelativeTime,
   formatScore,
 } from './format.js'
+import { InsiderBadge, InsiderJourney, MarkInsider, useInsider } from './insider.js'
 import { StageDecisionCard, Timeline } from './journey.js'
 import { liveByTrial, liveRoomPath } from './live.js'
 import { messages } from './messages.js'
@@ -1199,7 +1200,9 @@ export function ApplicationView({
   mine = false,
   stage = { busy: false, failed: false },
   onDecideStage,
+  onInsiderMarked,
 }: {
+  onInsiderMarked?: () => void
   mine?: boolean
   stage?: { busy: boolean; failed: boolean }
   onDecideStage?: (optionId: 'advance' | 'reject') => void
@@ -1224,6 +1227,7 @@ export function ApplicationView({
   const [answered, setAnswered] = useState<Date | null>(null)
   const [request, setRequest] = useState<{ tab: EvidenceTab; at: number } | null>(null)
   const { candidate, opening } = application
+  const insider = useInsider(application.id)
   const meta = [opening.title, candidate.headline, candidate.city].filter(Boolean).join(' · ')
   const openingsPath = mine ? '/me/openings' : '/openings'
   const reveal = (elementId: string) => {
@@ -1269,7 +1273,10 @@ export function ApplicationView({
       <div className="rc-hero rc-hero-person">
         <Avatar name={candidate.name} size="lg" />
         <div className="rc-hero-main">
-          <h1 className="e-h1">{candidate.name}</h1>
+          <h1 className={insider.insider ? 'e-h1 rc-insider-name' : 'e-h1'}>
+            {candidate.name}
+            <InsiderBadge insider={insider.insider} />
+          </h1>
           <p className="rc-hero-meta">{meta}</p>
         </div>
         <ApplicationActions
@@ -1313,6 +1320,7 @@ export function ApplicationView({
           ) : reopened ? (
             <Reopened at={reopened} messageAt={firstAgentMessageAfter(application, reopened)} />
           ) : null}
+          {insider.people && insider.insider ? <InsiderJourney insider={insider.insider} /> : null}
           <TeamQuestions
             questions={application.teamQuestions}
             name={firstName(candidate.name)}
@@ -1355,6 +1363,15 @@ export function ApplicationView({
               key={application.codingTrial.id}
               trial={application.codingTrial}
               client={planClient}
+            />
+          ) : null}
+          {insider.people && insider.ready && !insider.insider && !application.closure ? (
+            <MarkInsider
+              applicationId={application.id}
+              onMarked={(marked) => {
+                insider.setMarked(marked)
+                onInsiderMarked?.()
+              }}
             />
           ) : null}
         </div>
@@ -1590,6 +1607,9 @@ export function ApplicationPage({ mine = false }: { mine?: boolean }) {
       mine={mine}
       stage={stage}
       onDecideStage={decideStage}
+      onInsiderMarked={() => {
+        client.getApplication(application.id).then((next) => replace({ application: next, hold }), reload)
+      }}
       live={live}
       planClient={session.roles.includes('people_team') ? client : undefined}
       now={new Date()}

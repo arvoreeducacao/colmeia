@@ -43,7 +43,9 @@ import {
   conversationHoldSchema,
   conversationsSchema,
   type FeedbackChannel,
+  type Insider,
   type InternalMatches,
+  insiderResponseSchema,
   internalMatchesSchema,
   interviewTranscriptSchema,
   type LeaderOpening,
@@ -150,6 +152,8 @@ export type RecruitingClient = {
   askAgent(openingId: string, text: string): Promise<OpeningRequest | null>
   retryRequest(openingId: string, requestId: string): Promise<OpeningRequest | null>
   getApplication(applicationId: string): Promise<Application>
+  getApplicationInsider(applicationId: string): Promise<Insider | null>
+  markApplicationInsider(applicationId: string, personId: string): Promise<Insider | null>
   listConversations(): Promise<Conversations>
   listMine(): Promise<LeaderOpenings>
   getMine(openingId: string): Promise<LeaderOpening>
@@ -342,6 +346,11 @@ export function createHttpRecruitingClient(
       (await write(`/openings/${id(openingId)}/requests/${id(requestId)}/retry`, askedSchema)).request ??
       null,
     getApplication: (applicationId) => read(`/applications/${id(applicationId)}`, applicationSchema),
+    getApplicationInsider: async (applicationId) =>
+      (await read(`/applications/${id(applicationId)}/insider`, insiderResponseSchema)).insider,
+    markApplicationInsider: async (applicationId, personId) =>
+      (await write(`/applications/${id(applicationId)}/insider`, insiderResponseSchema, { personId }))
+        .insider,
     listConversations: () => read('/conversations', conversationsSchema),
     listMine: () => read('/mine', leaderOpeningsSchema),
     getMine: (openingId) => read(`/mine/${id(openingId)}`, leaderOpeningSchema),

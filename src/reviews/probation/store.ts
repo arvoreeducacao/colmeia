@@ -210,6 +210,14 @@ export class ProbationStore {
     return rows[0] ? periodFromRow(rows[0]) : undefined
   }
 
+  async latestOfPerson(personId: string): Promise<PeriodRow | undefined> {
+    const { rows } = await this.pool.query<PeriodDb>(
+      `SELECT * FROM probation_periods WHERE person_id = $1 ORDER BY created_at DESC LIMIT 1`,
+      [personId],
+    )
+    return rows[0] ? periodFromRow(rows[0]) : undefined
+  }
+
   async periods(filter: { open?: boolean } = {}): Promise<PeriodRow[]> {
     const { rows } = await this.pool.query<PeriodDb>(
       `SELECT * FROM probation_periods WHERE ($1::boolean IS NULL OR (status = 'open') = $1)

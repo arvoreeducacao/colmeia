@@ -51,6 +51,18 @@ describe('http recruiting client', () => {
     )
   })
 
+  it('reads and marks the insider of an application', async () => {
+    const insider = { personId: 'p-1', name: 'Rita', markedBy: 'Thaliny', readAt: null, reading: null }
+    const fetchFn = vi.fn(async () => jsonResponse({ insider }))
+    const client = createHttpRecruitingClient(fetchFn)
+    expect(await client.getApplicationInsider('app-1')).toEqual(insider)
+    expect(await client.markApplicationInsider('app-1', 'p-1')).toEqual(insider)
+    expect(fetchFn).toHaveBeenLastCalledWith(
+      '/api/recruiting/applications/app-1/insider',
+      expect.objectContaining({ method: 'POST', body: JSON.stringify({ personId: 'p-1' }) }),
+    )
+  })
+
   it('keeps the bring-back request alive when the page closes', async () => {
     const fetchFn = vi.fn(async () => jsonResponse({}))
     await createHttpRecruitingClient(fetchFn).undoActivity('activity-1')

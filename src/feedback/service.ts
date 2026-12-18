@@ -534,6 +534,14 @@ export class FeedbackService {
     return this.deps.store.eraseDiscarded(new Date(this.now().getTime() - ERASE_DISCARDED_AFTER_MS))
   }
 
+  async sharedNotes(personId: string, reader: Reader, sinceDays = 365): Promise<Sbi[]> {
+    const since = this.now().getTime() - sinceDays * DAY
+    const rows = (await this.deps.store.sharedOf([personId])).filter(
+      (row) => row.deliveredAt !== null && Date.parse(row.deliveredAt) >= since,
+    )
+    return (await this.openSbi(reader, rows)).filter((sbi): sbi is Sbi => sbi !== null)
+  }
+
   async sharedCount(personId: string): Promise<number> {
     const since = new Date(this.now().getTime() - AGENDA_FEEDBACK_DAYS * DAY).toISOString()
     return this.deps.store.countShared(personId, since)

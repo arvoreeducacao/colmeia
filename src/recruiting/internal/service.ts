@@ -108,6 +108,10 @@ export class InternalMatchService {
     this.direct = deps.direct ?? null
   }
 
+  currentSignals(): InternalSignals {
+    return this.signals
+  }
+
   connect(input: { signals?: InternalSignals; direct?: SlackDirect | null }): void {
     if (input.signals) this.signals = input.signals
     if (input.direct !== undefined) this.direct = input.direct
