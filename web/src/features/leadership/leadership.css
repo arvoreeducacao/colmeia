@@ -847,7 +847,7 @@
 .ld-input:focus-visible {
   outline: none;
   box-shadow:
-    0 0 0 1px var(--focus-edge),
+    0 0 0 1px var(--focus),
     0 0 0 3px var(--focus-ring);
 }
 

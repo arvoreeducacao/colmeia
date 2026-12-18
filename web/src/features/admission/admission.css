@@ -715,7 +715,7 @@
 .jr-scale .e-pill:focus-visible {
   outline: 0;
   box-shadow: 0 0 0 3px var(--focus-ring);
-  border-color: var(--focus-edge);
+  border-color: var(--focus);
 }
 
 .jr-scale .e-pill.is-on:focus-visible {

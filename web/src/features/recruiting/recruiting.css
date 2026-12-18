@@ -5289,7 +5289,7 @@
 }
 
 .rc-outreach-pick:focus-visible {
-  outline: 2px solid var(--focus-edge);
+  outline: 2px solid var(--focus);
   outline-offset: 2px;
   border-radius: 4px;
 }
@@ -5425,7 +5425,7 @@
 .rc-outreach-field input:focus-visible,
 .rc-outreach-field textarea:focus-visible {
   outline: none;
-  border-color: var(--focus-edge);
+  border-color: var(--focus);
   box-shadow: 0 0 0 3px var(--focus-ring);
 }
 

@@ -41,7 +41,7 @@
 .pb-person:focus-visible {
   outline: none;
   box-shadow:
-    0 0 0 1px var(--focus-edge),
+    0 0 0 1px var(--focus),
     0 0 0 4px var(--focus-ring);
   border-radius: var(--r-tag);
 }
@@ -320,7 +320,7 @@
 .pb-textarea:focus-visible {
   outline: none;
   box-shadow:
-    0 0 0 1px var(--focus-edge),
+    0 0 0 1px var(--focus),
     0 0 0 3px var(--focus-ring);
 }
 
