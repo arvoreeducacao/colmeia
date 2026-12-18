@@ -245,9 +245,9 @@ export const messages = {
     balance: 'Seu saldo',
     balanceHelpLabel: 'Como o saldo é contado',
     balanceHelp:
-      'Dias de cada período aquisitivo menos os dias já tirados ou vendidos e as férias aprovadas. O ideal é tirar até 10 meses depois do fim do período. O que não for tirado até a data limite é pago em dobro.',
+      'Dias de cada período aquisitivo menos os dias já tirados ou vendidos e as férias aprovadas. O ideal é tirar até 10 meses depois do fim do período, e dá para adiantar dias do período em aquisição. O que não for tirado até a data limite é pago em dobro.',
     toTake: 'para tirar até {date}',
-    acquiring: 'em aquisição até {date}, dá para adiantar',
+    acquiring: 'em aquisição até {date}',
     preferred: 'o ideal era tirar até {date}',
     noBalance: 'Sem saldo de férias a vencer.',
     notImported: 'Conta só as férias pedidas na Colmeia.',

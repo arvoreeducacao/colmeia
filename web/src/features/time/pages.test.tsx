@@ -111,7 +111,7 @@ describe('time pages', () => {
     expect(html).toContain('aria-label="Como o saldo é contado"')
     expect(html).toContain('para tirar até 5/mar')
     expect(html).toContain('Conta só as férias pedidas na Colmeia.')
-    expect(html).toContain('em aquisição até 5/mar, dá para adiantar')
+    expect(html).toContain('em aquisição até 5/mar')
     expect(html).not.toContain('o ideal era')
     const late = {
       ...mineExample,
