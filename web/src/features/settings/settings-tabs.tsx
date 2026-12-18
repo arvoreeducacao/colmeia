@@ -1,4 +1,4 @@
-import { Ear, FlowArrow, Sparkle } from '@phosphor-icons/react'
+import { Clock, Ear, FlowArrow, Sparkle } from '@phosphor-icons/react'
 import { NavLink } from 'react-router'
 import { messages } from './messages.js'
 
@@ -18,6 +18,10 @@ export function SettingsTabs() {
       <NavLink to="/settings/agents" className={tabClass}>
         <Sparkle aria-hidden="true" />
         {messages.tabs.agents}
+      </NavLink>
+      <NavLink to="/settings/time-clock" className={tabClass}>
+        <Clock aria-hidden="true" />
+        {messages.tabs.timeClock}
       </NavLink>
     </nav>
   )

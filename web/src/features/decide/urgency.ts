@@ -31,6 +31,12 @@ function addDays(value: string, days: number): string {
   return date.toISOString().slice(0, 10)
 }
 
+function monthEnd(value: string): string {
+  const date = new Date(`${value.slice(0, 7)}-01T00:00:00Z`)
+  date.setUTCMonth(date.getUTCMonth() + 1, 0)
+  return date.toISOString().slice(0, 10)
+}
+
 export function dueOf(decision: Decision): string | null {
   switch (decision.area) {
     case 'enter_and_leave':
@@ -43,6 +49,8 @@ export function dueOf(decision: Decision): string | null {
       return 'survey' in decision ? decision.survey.opensOn : null
     case 'time_off':
       return 'card' in decision ? decision.card.startDate : null
+    case 'time_clock':
+      return monthEnd(decision.adjustment.date)
     case 'listening':
       return 'report' in decision ? day(decision.report.receivedOn) : day(decision.conduct.heldAt)
     default:
