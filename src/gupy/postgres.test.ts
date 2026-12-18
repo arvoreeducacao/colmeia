@@ -61,6 +61,7 @@ describe.skipIf(!testDatabaseUrl)('gupy history on PostgreSQL', () => {
   })
 
   it('lets a new run start when the open one stopped beating', async () => {
+    await pool.query("UPDATE gupy_imports SET status = 'failed' WHERE status = 'running'")
     const store = createPostgresGupyStore(pool)
     const run = await store.begin(null, 60_000)
     expect(await store.begin(null, 60_000)).toBeNull()
@@ -72,6 +73,7 @@ describe.skipIf(!testDatabaseUrl)('gupy history on PostgreSQL', () => {
   })
 
   it('keeps a run open while it reports progress', async () => {
+    await pool.query("UPDATE gupy_imports SET status = 'failed' WHERE status = 'running'")
     const store = createPostgresGupyStore(pool)
     const run = await store.begin(null, 60_000)
     await pool.query(
