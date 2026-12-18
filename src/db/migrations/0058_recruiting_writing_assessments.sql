@@ -13,4 +13,5 @@ CREATE TABLE recruiting_writing_assessments (
 );
 
 ALTER TABLE recruiting_openings
-  ADD COLUMN writing_assessment_id uuid REFERENCES recruiting_writing_assessments (id);
+  ADD COLUMN writing_assessment_id uuid REFERENCES recruiting_writing_assessments (id),
+  ADD COLUMN agent_assessment jsonb;
