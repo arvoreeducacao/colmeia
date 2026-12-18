@@ -68,6 +68,18 @@
   background: var(--line-2);
 }
 
+.e-btn-tertiary {
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+  color: var(--ink);
+}
+
+.e-btn-tertiary:hover:not(:disabled) {
+  border-color: transparent;
+  background: var(--canvas);
+}
+
 .e-btn-default.is-danger,
 .e-btn-default.is-danger:hover:not(:disabled) {
   border-color: var(--st-risk-ink);

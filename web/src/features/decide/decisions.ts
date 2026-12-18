@@ -1,6 +1,6 @@
 import type { Session } from '../../session/session.js'
 import { canFollowAdmissions } from '../admission/access.js'
-import { type AdmissionRequest, loadOpenRequests, type StepView } from '../admission/api.js'
+import { type AdmissionRequest, loadOpenRequests, type OpenRequest, type StepView } from '../admission/api.js'
 import { loadSurveys, managesClimate, type SurveySummary } from '../climate/climate-api.js'
 import { type GroupReading, loadSignals } from '../climate/signals-api.js'
 import { type Finding, loadInsights, readsIndicators } from '../indicators/api.js'
@@ -76,11 +76,15 @@ export const caringAreas = ['openings', 'enter_and_leave', 'probation', 'climate
 export type CaringArea = (typeof caringAreas)[number]
 export type Caring = Partial<Record<CaringArea, number>>
 
+export type LiveStep = { key: string; name: string; state: 'done' | 'current' | 'next' }
+export type LiveRun = { id: string; title: string; to: string; steps: LiveStep[] }
+
 export type DecisionsResult = {
   decisions: Decision[]
   failed: DecisionArea[]
   caring: Caring
   work: Work | null
+  live?: LiveRun[]
 }
 
 const openRequestStatuses: readonly AdmissionRequest['status'][] = [
@@ -210,7 +214,27 @@ export function countByArea(decisions: readonly Decision[]): Record<DecisionArea
   return counts
 }
 
-type Loaded = { decisions: Decision[]; caring?: number }
+type Loaded = { decisions: Decision[]; caring?: number; live?: LiveRun[] }
+
+const doneSteps: readonly StepView['status'][] = ['done', 'skipped']
+
+export function liveRun(request: OpenRequest): LiveRun | null {
+  if (request.status !== 'running') return null
+  const steps = [...request.steps].sort((left, right) => left.position - right.position)
+  const current = steps.findIndex((step) => step.status === 'running' && step.owner === 'agent')
+  if (current < 0) return null
+  const leaving = request.kind === 'offboarding'
+  return {
+    id: request.id,
+    title: request.title,
+    to: `${leaving ? '/offboardings' : '/admissions'}/${request.id}`,
+    steps: steps.map((step, index) => ({
+      key: step.key,
+      name: step.definition.name,
+      state: index === current ? 'current' : doneSteps.includes(step.status) ? 'done' : 'next',
+    })),
+  }
+}
 
 type Source = {
   area: DecisionArea
@@ -223,7 +247,11 @@ async function admissionsDecisions(signal: AbortSignal): Promise<Loaded> {
   const open = requests.filter((request) => openRequestStatuses.includes(request.status))
   const caring = open.filter((request) => request.status !== 'awaiting_plan_approval').length
   const decisions = open.map((request) => admissionDecision(request, request.steps, request.canDecidePlan))
-  return { decisions: decisions.filter((decision): decision is Decision => decision !== null), caring }
+  const live = open.flatMap((request) => {
+    const run = liveRun(request)
+    return run ? [run] : []
+  })
+  return { decisions: decisions.filter((decision): decision is Decision => decision !== null), caring, live }
 }
 
 export function decisionSources(session: Session, recruiting: RecruitingClient): Source[] {
@@ -341,6 +369,7 @@ export async function loadDecisions(
   const decisions: Decision[] = []
   const failed: DecisionArea[] = []
   const caring: Caring = {}
+  const live: LiveRun[] = []
   settled.forEach((result, index) => {
     const source = sources[index]
     if (!source) return
@@ -349,10 +378,11 @@ export async function loadDecisions(
       return
     }
     decisions.push(...result.value.decisions)
+    if (result.value.live) live.push(...result.value.live)
     const area = source.area as CaringArea
     if (result.value.caring !== undefined && caringAreas.includes(area)) caring[area] = result.value.caring
   })
-  return { decisions, failed, caring, work }
+  return { decisions, failed, caring, work, live }
 }
 
 let inflight: { session: Session; recruiting: RecruitingClient; promise: Promise<DecisionsResult> } | null =

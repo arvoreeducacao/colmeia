@@ -76,7 +76,7 @@ Every setting comes from an environment variable. Secrets never go in the reposi
 | `GOOGLE_DIRECTORY_ADMIN` | yes for the Google reader | none | Work e-mail of a Google Workspace admin that `GOOGLE_SERVICE_ACCOUNT_KEY` acts as to list the users. The service account needs the domain-wide delegation scope `https://www.googleapis.com/auth/admin.directory.user.readonly` |
 | `GOOGLE_DIRECTORY_CUSTOMER` | no | `my_customer` | Customer of the Google directory to read |
 | `GITHUB_READER_ORG` | yes for the GitHub reader | none | GitHub organization whose members Acessos reads |
-| `GITHUB_READER_APP_ID`, `GITHUB_READER_PRIVATE_KEY` | with the org | none | GitHub App installed on the organization with the read-only `Members` permission. The key may come with `\n` for line breaks |
+| `GITHUB_READER_APP_ID`, `GITHUB_READER_PRIVATE_KEY` | with the org | none | GitHub App installed on the organization with the read-only `Members` permission. For the GitHub evidence source it also needs read-only `Pull requests` and `Contents` on all repositories; without them the source shows as not linked. The key may come with `\n` for line breaks |
 | `GITHUB_READER_TOKEN` | instead of the app | none | Token with read access to the organization members, used only when the app settings are missing |
 | `AWS_IDENTITY_STORE_ID` | yes for the AWS reader | none | Identity store of IAM Identity Center whose users Acessos reads |
 | `AWS_IDENTITY_REGION` | no | `AWS_REGION` | Region of IAM Identity Center |
@@ -98,7 +98,7 @@ Every setting comes from an environment variable. Secrets never go in the reposi
 | `POLEN_COLMEIA_URL` | yes for the Pólen reader | none | HTTPS base address of Pólen. Set it with `POLEN_COLMEIA_KEY`, or neither. Acessos reads `GET /internal/colmeia/users`, read only |
 | `POLEN_COLMEIA_KEY` | with `POLEN_COLMEIA_URL` | none | Service key of Pólen sent in the `x-api-key` header. It only reads the list of people with an account |
 | `PROPOLIS_COLMEIA_URL` | yes for the Própolis reader | none | HTTPS base address of Própolis. Set it with `PROPOLIS_COLMEIA_KEY`, or neither. Acessos reads `GET /internal/colmeia/users`, read only |
-| `PROPOLIS_COLMEIA_KEY` | with `PROPOLIS_COLMEIA_URL` | none | Service key of Própolis sent in the `x-api-key` header. It only reads the list of people with an account |
+| `PROPOLIS_COLMEIA_KEY` | with `PROPOLIS_COLMEIA_URL` | none | Service key of Própolis sent in the `x-api-key` header. It reads the list of people with an account and, for the Própolis evidence source, `GET /internal/colmeia/work` with what one person finished in a period |
 | `SUPERAUTOR_COLMEIA_URL` | yes for the SuperAutor reader | none | HTTPS base address of SuperAutor. Set it with `SUPERAUTOR_COLMEIA_KEY`, or neither. Acessos reads `GET /internal/colmeia/users`, read only |
 | `SUPERAUTOR_COLMEIA_KEY` | with `SUPERAUTOR_COLMEIA_URL` | none | Service key of SuperAutor sent in the `x-api-key` header. It only reads the list of people with an account |
 | `INTERNAL_ACCESS_CLIENT_ID` | no | none | Client id of the Cloudflare Access service token of Colmeia. Set it with `INTERNAL_ACCESS_CLIENT_SECRET`. Sent as `cf-access-client-id` to Metabase and the internal users routes, which sit behind Access |

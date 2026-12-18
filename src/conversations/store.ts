@@ -44,6 +44,7 @@ export type FeedbackRow = {
   receiverId: string
   givenAt: string
   content: string
+  channel?: ConversationChannel
 }
 
 export type AlertRow = {
@@ -161,6 +162,7 @@ type FeedbackRowDb = {
   receiver_id: string
   given_at: Date
   content: string
+  channel?: ConversationChannel
 }
 
 const rubricFromRow = (row: RubricRowDb): RubricVersion => ({
@@ -199,6 +201,7 @@ const feedbackFromRow = (row: FeedbackRowDb): FeedbackRow => ({
   receiverId: row.receiver_id,
   givenAt: row.given_at.toISOString(),
   content: row.content,
+  ...(row.channel ? { channel: row.channel } : {}),
 })
 
 export type NewConversation = Omit<ConversationRow, 'id' | 'signals'> & { receivedAt?: string }
@@ -427,8 +430,9 @@ export class ConversationStore {
 
   async feedbacksReceivedBy(receiverId: string, from: string, to: string): Promise<FeedbackRow[]> {
     const { rows } = await this.pool.query<FeedbackRowDb>(
-      `SELECT * FROM conversation_feedbacks WHERE receiver_id = $1 AND given_at >= $2 AND given_at < $3
-       ORDER BY given_at DESC, position`,
+      `SELECT f.*, c.channel FROM conversation_feedbacks f JOIN conversations c ON c.id = f.conversation_id
+       WHERE f.receiver_id = $1 AND f.given_at >= $2 AND f.given_at < $3
+       ORDER BY f.given_at DESC, f.position`,
       [receiverId, from, to],
     )
     return rows.map(feedbackFromRow)

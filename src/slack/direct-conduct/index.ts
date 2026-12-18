@@ -17,6 +17,7 @@ const CATCH_UP_DAYS = 7
 const MISSED_ERROR = 'the day left the catch-up window without a read'
 const EARLIER_DAY = '[earlier day]'
 const CHUNK_CHARACTERS = 60_000
+const CHAT_FEEDBACK_CHARACTERS = 60_000
 
 export type DirectDayLine = { conversation: string; user: string; text: string; ts: string }
 
@@ -389,12 +390,17 @@ export class DirectConduct {
     const own = messages.filter((message) => !message.earlier)
     if (!ids.every((id) => own.some((message) => message.user === id))) return
     const last = Math.max(...own.map((message) => Number(message.ts)))
+    const transcript = this.linesOf(members, own)
+      .map((line) => line.text)
+      .join('\n')
+      .slice(0, CHAT_FEEDBACK_CHARACTERS)
     await contacts.ingest({
       source: DIRECT_CONDUCT_SOURCE,
       externalId: `${channelId}:${day}`,
       channel: 'chat',
       startedAt: new Date(last * 1000).toISOString(),
       participants: [a.email, b.email],
+      ...(transcript ? { transcript } : {}),
     })
   }
 

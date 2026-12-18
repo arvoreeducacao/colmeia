@@ -26,6 +26,7 @@ const shortType: Record<string, string> = {
   'Pedido de demissão': 'pedido da pessoa',
   'Fim de contrato': 'fim de contrato',
   'Acordo entre as partes': 'acordo',
+  'Demissão por justa causa': 'justa causa',
 }
 
 const exitOutput = z.object({ lastDay: z.string() })

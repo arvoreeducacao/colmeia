@@ -30,6 +30,7 @@ export const exitTypes = [
   'Pedido de demissão',
   'Fim de contrato',
   'Acordo entre as partes',
+  'Demissão por justa causa',
 ] as const
 
 export type ExitPatch = Partial<{

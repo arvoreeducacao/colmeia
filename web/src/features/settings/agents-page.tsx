@@ -7,6 +7,7 @@ import { PageHeader } from '../../shell/page-header.js'
 import { ChoiceGroup } from '../../ui/choice-group.js'
 import { HelpTip } from '../../ui/help-tip.js'
 import { ResourceView } from '../../ui/resource-view.js'
+import { EvidenceSources } from '../evidence/evidence-sources.js'
 import { type Launch, type LaunchKey, loadLaunches, setLaunch } from './launches-api.js'
 import { messages } from './messages.js'
 import { SettingsTabs } from './settings-tabs.js'
@@ -178,6 +179,7 @@ export function AgentsPage() {
         <ResourceView resource={resource} loading={t.loading} shape="form" rows={3} error={t.failure}>
           {(launches) => <AgentsBody launches={saved ?? launches} onSaved={setSaved} />}
         </ResourceView>
+        <EvidenceSources scope="company" />
       </div>
     </>
   )

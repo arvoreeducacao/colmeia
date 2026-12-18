@@ -86,6 +86,7 @@ const featureTiers: Record<string, Tier> = {
   'pulse.slack_climate': 'light',
   'pulse.climate_signals': 'light',
   conversations_read_climate: 'light',
+  conversations_read_chat_feedback: 'light',
   onboarding_checkin_reading: 'light',
   conduct_screen: 'light',
   flow_plan: 'standard',

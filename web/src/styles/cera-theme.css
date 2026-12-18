@@ -6,8 +6,11 @@
   --cera-text-13: 13px;
   --cera-text-14: 14px;
   --cera-text-15: 15px;
+  --cera-text-16: 16px;
   --cera-text-18: 18px;
+  --cera-text-20: 20px;
   --cera-text-22: 22px;
+  --cera-text-32: 32px;
 
   --cera-space-1: 4px;
   --cera-space-2: 8px;
@@ -15,6 +18,8 @@
   --cera-space-4: 16px;
   --cera-space-6: 24px;
   --cera-space-8: 32px;
+  --cera-space-10: 40px;
+  --cera-space-14: 56px;
 
   --cera-radius-small: 6px;
   --cera-radius: 12px;

@@ -22,6 +22,7 @@ import {
   joinDecisions,
   leadershipDecisions,
   listeningDecisions,
+  liveRun,
   loadDecisions,
   openingDecisions,
   probationDecisions,
@@ -47,7 +48,10 @@ function examples(): Decision[] {
 const box = (decisions: Decision[], failed: Parameters<typeof DecideBox>[0]['result']['failed'] = []) =>
   renderToStaticMarkup(
     <MemoryRouter>
-      <DecideBox result={{ decisions, failed, caring: {}, work: null }} />
+      <DecideBox
+        result={{ decisions, failed, caring: {}, work: null }}
+        now={new Date('2026-12-18T15:00:00Z')}
+      />
     </MemoryRouter>,
   )
 
@@ -214,19 +218,23 @@ describe('decisions', () => {
 })
 
 describe('DecideBox', () => {
-  it('shows the empty state when nothing waits', () => {
+  it('shows the empty state that fills the area when nothing waits', () => {
     const html = box([])
-    expect(html).toContain('Nada esperando você')
-    expect(html).not.toContain('role="tablist"')
+    expect(html).toContain('Nada para decidir hoje')
+    expect(html).toContain('dc-empty-area')
+    expect(html).not.toContain('dc-hero')
   })
 
-  it('shows one primary action and a tab per area with items', () => {
+  it('leads with one hero that carries the only primary and gives every other row a tertiary action', () => {
     const decisions = examples()
     expect(decisions.length).toBeGreaterThan(2)
     const html = box(decisions)
     expect(html.match(/e-btn-primary/g)).toHaveLength(1)
-    expect(html).toContain('Tudo')
-    expect(html).toContain(`>${decisions.length}<`)
+    expect(html.match(/class="dc-hero"/g)).toHaveLength(1)
+    expect(html.match(/e-btn-tertiary/g)).toHaveLength(decisions.length - 1)
+    expect(html).not.toContain('e-btn-default')
+    expect(html).toContain(`, ${decisions.length} no total.`)
+    expect(html).toContain('Sexta, 18 de dezembro')
     for (const decision of decisions) expect(html).toContain(present(decision).action)
   })
 
@@ -286,7 +294,7 @@ describe('AI work', () => {
       </MemoryRouter>,
     )
     expect(html).toContain('2 coisas')
-    expect(html).toContain('Feito pela IA desde ontem')
+    expect(html).toContain('Feito desde ontem')
     expect(html).toContain('Fez a triagem de 14 candidaturas.')
   })
 
@@ -313,5 +321,31 @@ describe('AI work', () => {
     const previous = new Map(rest.map((item) => [`${item.agent}-${item.action}`, item.lastAt]))
     expect(freshKeys(null, items).size).toBe(0)
     expect([...freshKeys(previous, items)]).toEqual([`${first.agent}-${first.action}`])
+  })
+})
+
+describe('A IA agora', () => {
+  it('shows the steps of a running agent step as done, current and next', () => {
+    const view = admissionViewExample()
+    const steps = view.steps.map((step, index) => ({
+      ...step,
+      owner: index === 2 ? ('agent' as const) : step.owner,
+      status: index < 2 ? ('done' as const) : index === 2 ? ('running' as const) : ('pending' as const),
+    }))
+    const request = { ...view.request, status: 'running' as const, steps, canDecidePlan: true }
+    const run = liveRun(request)
+    expect(run?.steps.slice(0, 4).map((step) => step.state)).toEqual(['done', 'done', 'current', 'next'])
+    expect(
+      liveRun({ ...request, steps: steps.map((step) => ({ ...step, status: 'pending' as const })) }),
+    ).toBeNull()
+    const html = renderToStaticMarkup(
+      <MemoryRouter>
+        <DecideBox
+          result={{ decisions: [], failed: [], caring: {}, work: null, live: run ? [run, run] : [] }}
+        />
+      </MemoryRouter>,
+    )
+    expect(html).toContain('dc-live-step is-current')
+    expect(html).toContain('Mais 1 em andamento')
   })
 })
