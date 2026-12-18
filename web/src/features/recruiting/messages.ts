@@ -189,6 +189,11 @@ export const messages = {
         one: '{count} saiu, com devolutiva',
         other: '{count} saíram, todas com devolutiva',
       },
+      noneWithFeedback: {
+        zero: 'Ninguém saiu ainda',
+        one: '{count} saiu, sem devolutiva',
+        other: '{count} saíram, nenhuma com devolutiva',
+      },
       someWithFeedback: '{total} saíram, {withFeedback} com devolutiva',
       waiting: {
         zero: '',

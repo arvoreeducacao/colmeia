@@ -129,10 +129,12 @@ export function exitsLine(exits: OpeningDetail['exits']): string[] {
   const left =
     exits.withFeedback >= exits.total
       ? plural(exits.total, text.exits.allWithFeedback)
-      : interpolate(text.exits.someWithFeedback, {
-          total: formatNumber(exits.total),
-          withFeedback: formatNumber(exits.withFeedback),
-        })
+      : exits.withFeedback === 0
+        ? plural(exits.total, text.exits.noneWithFeedback)
+        : interpolate(text.exits.someWithFeedback, {
+            total: formatNumber(exits.total),
+            withFeedback: formatNumber(exits.withFeedback),
+          })
   const right = plural(exits.feedbackWaiting, text.exits.waiting)
   return right ? [left, right] : [left]
 }
