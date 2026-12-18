@@ -1,13 +1,25 @@
 import { randomUUID } from 'node:crypto'
+import { z } from 'zod'
 import { canRead } from '../core/policy.js'
 import type { CoreStore } from '../core/store.js'
 import type { Person, Role, Viewer } from '../core/types.js'
+import {
+  envelopeSchema,
+  isSealedText,
+  openFor,
+  type SealSubject,
+  sealFor,
+  toBase64Url,
+} from '../e2e/index.js'
 import { localDate } from '../flows/engine.js'
 import type { ReadAudit, Reader } from '../security/audit.js'
 import type { FieldVault, SealedRef } from '../security/vault.js'
 import type { HandlerResult } from '../slack/door.js'
 import type { SlackThreads } from '../slack/threads.js'
 import type { SlackDirect } from '../slack/web-api.js'
+import { type E2eStore, type EnvelopeRow, envelopeRows, subjectKey } from './e2e-store.js'
+import { ListeningError } from './errors.js'
+import { type HolderSet, holdersOf, type ListeningKeys, wrappedText } from './keys.js'
 import {
   accessHash,
   findCodes,
@@ -24,21 +36,11 @@ import {
   sameHash,
   statusInputSchema,
 } from './model.js'
+import { createNotifier, type Notifier } from './notify.js'
 import { type FollowView, followMessage, intakeMessage, LISTENING_PREFIX, listeningText } from './slack.js'
-import type { ListeningStore, ReportRow } from './store.js'
+import type { ListeningStore, MessageRow, ReportRow } from './store.js'
 
-export type ListeningErrorCode =
-  'not_found' | 'forbidden' | 'invalid_state' | 'invalid_input' | 'no_recipients'
-
-export class ListeningError extends Error {
-  constructor(
-    readonly code: ListeningErrorCode,
-    message: string,
-  ) {
-    super(message)
-    this.name = 'ListeningError'
-  }
-}
+export { ListeningError, type ListeningErrorCode } from './errors.js'
 
 type RecipientRole = Extract<Role, 'listening_recipient'>
 
@@ -52,6 +54,8 @@ export type ListeningSlack = { direct: SlackDirect; threads: Pick<SlackThreads, 
 
 export type ListeningDeps = {
   store: ListeningStore
+  e2e: E2eStore
+  keys: ListeningKeys
   core: CoreStore
   vault: FieldVault
   audit: ReadAudit
@@ -61,6 +65,15 @@ export type ListeningDeps = {
   now?: () => Date
   timeZone?: string
 }
+
+const MAX_SEALED_MESSAGE_LENGTH = 40_000
+
+const sealedReplySchema = z.object({
+  id: z.uuid(),
+  sealed: z.string().max(MAX_SEALED_MESSAGE_LENGTH),
+  envelopes: z.array(envelopeSchema).min(1).max(100),
+  reporterPersonId: z.uuid().optional(),
+})
 
 const ROLE: RecipientRole = 'listening_recipient'
 const CONTENT_FIELD = 'listening_report'
@@ -85,10 +98,26 @@ export class ListeningService {
   private readonly now: () => Date
   private readonly timeZone: string
   private cleaner: NodeJS.Timeout | null = null
+  private converter: NodeJS.Timeout | null = null
+  private converting = false
+  private readonly notify: Notifier
 
   constructor(private readonly deps: ListeningDeps) {
     this.now = deps.now ?? (() => new Date())
     this.timeZone = deps.timeZone ?? 'America/Sao_Paulo'
+    this.notify = createNotifier(deps.slack?.direct)
+  }
+
+  private reportSubject(reportId: string): SealSubject {
+    return { kind: 'report', id: reportId, field: 'content' }
+  }
+
+  private identitySubject(reportId: string): SealSubject {
+    return { kind: 'report', id: reportId, field: 'reporter' }
+  }
+
+  private messageSubject(messageId: string): SealSubject {
+    return { kind: 'message', id: messageId, field: 'text' }
   }
 
   private contentRef(reportId: string): SealedRef {
@@ -150,15 +179,8 @@ export class ListeningService {
     return (await this.recipientPeople()).map((person) => ({ id: person.id, name: displayName(person) }))
   }
 
-  private async direct(person: Person | undefined, text: string): Promise<void> {
-    const { slack } = this.deps
-    if (!slack || !person || person.status === 'offboarded') return
-    try {
-      const userId = await slack.direct.userByEmail(person.workEmail.toLowerCase())
-      if (userId) await slack.direct.direct(userId, { text })
-    } catch (error) {
-      console.error('listening notice not sent', shortError(error))
-    }
+  private direct(person: Person | undefined, text: string): Promise<void> {
+    return this.notify(person, text)
   }
 
   private async tellRecipients(report: ReportRow, text: string, except?: string): Promise<void> {
@@ -177,24 +199,57 @@ export class ListeningService {
     if (excluded.length >= recipients.length)
       throw new ListeningError('invalid_input', 'at least one recipient must read the report')
     const id = randomUUID()
-    const content = await this.deps.vault.seal(this.contentRef(id), text)
-    const reporter = input.reporterId
-      ? await this.deps.vault.seal(this.reporterRef(id), input.reporterId)
-      : null
+    const excludedIndexes = excluded.map((personId) => this.excludedIndex(personId))
+    const holderSet = await this.deps.keys.holderSet({
+      id,
+      excluded: excludedIndexes,
+      reporterPublicKey: null,
+    })
+    const sealedEnd = holderSet.recipients.length > 0
+    const legacyContent = sealedEnd ? null : await this.deps.vault.seal(this.contentRef(id), text)
+    const legacyReporter =
+      !sealedEnd && input.reporterId
+        ? await this.deps.vault.seal(this.reporterRef(id), input.reporterId)
+        : null
     for (let attempt = 0; attempt < 5; attempt++) {
       const protocol = newProtocol()
       const key = newKey()
-      const report = await this.deps.store.createReport({
-        id,
-        protocol,
-        accessHash: accessHash(protocol, key),
-        channel: input.channel,
-        identified: reporter !== null,
-        reporter,
-        content,
-        excluded: excluded.map((personId) => this.excludedIndex(personId)),
-        receivedOn: localDate(this.now(), this.timeZone),
-      })
+      let content = legacyContent
+      let reporter = legacyReporter
+      let reporterPublicKey: string | null = null
+      let envelopes: EnvelopeRow[] = []
+      if (sealedEnd) {
+        const pair = await this.deps.keys.reporterKeyPair({ protocol, key })
+        reporterPublicKey = toBase64Url(pair.publicKey)
+        const set = { ...holderSet, reporter: { id, publicKey: reporterPublicKey } }
+        const sealedContent = await sealFor(text, this.reportSubject(id), holdersOf(set, { reporter: true }))
+        content = sealedContent.ciphertext
+        envelopes = envelopeRows(this.reportSubject(id), sealedContent.envelopes)
+        if (input.reporterId) {
+          const sealedReporter = await sealFor(
+            input.reporterId,
+            this.identitySubject(id),
+            holdersOf(set, { reporter: false }),
+          )
+          reporter = sealedReporter.ciphertext
+          envelopes = [...envelopes, ...envelopeRows(this.identitySubject(id), sealedReporter.envelopes)]
+        }
+      }
+      const report = await this.deps.store.createReport(
+        {
+          id,
+          protocol,
+          accessHash: accessHash(protocol, key),
+          channel: input.channel,
+          identified: reporter !== null,
+          reporter,
+          reporterPublicKey,
+          content: content as string,
+          excluded: excludedIndexes,
+          receivedOn: localDate(this.now(), this.timeZone),
+        },
+        envelopes,
+      )
       if (!report) continue
       await this.tellRecipients(report, listeningText.newReport(report.protocol, this.reportUrl(report.id)))
       return { report, key }
@@ -202,20 +257,64 @@ export class ListeningService {
     throw new Error('no free protocol for the report')
   }
 
-  private async view(report: ReportRow, reader: Reader): Promise<FollowView> {
+  private async followView(
+    report: ReportRow,
+    access: { protocol: string; key: string },
+  ): Promise<FollowView> {
+    const reader = agentReader('reporter_follow_up')
     const messages = await this.deps.store.messages(report.id)
-    const [content, ...texts] = await this.deps.vault.read(reader, [
-      { ...this.contentRef(report.id), sealed: report.content },
-      ...messages.map((message) => ({ ...this.messageRef(report.id, message.id), sealed: message.content })),
-    ])
+    const subjects = [
+      this.reportSubject(report.id),
+      ...messages.map((message) => this.messageSubject(message.id)),
+    ]
+    const values = [report.content, ...messages.map((message) => message.content)]
+    let privateKey: Uint8Array | null = null
+    let envelopes = new Map<string, string>()
+    const needsKey =
+      values.some((value) => isSealedText(value)) ||
+      (!report.reporterPublicKey && (await this.deps.keys.recipientKeys()).length > 0)
+    if (needsKey) {
+      const pair = await this.deps.keys.reporterKeyPair(access)
+      const encoded = toBase64Url(pair.publicKey)
+      const stored =
+        report.reporterPublicKey ??
+        ((await this.deps.store.setReporterPublicKey(report.id, encoded)) ? encoded : null)
+      if (stored === encoded) {
+        privateKey = pair.privateKey
+        envelopes = await this.deps.e2e.envelopesFor('reporter', report.id, subjects)
+      }
+    }
+    const legacy = await this.deps.vault.read(
+      reader,
+      values.map((value, index) => {
+        const ref =
+          index === 0
+            ? this.contentRef(report.id)
+            : this.messageRef(report.id, (messages[index - 1] as { id: string }).id)
+        return { ...ref, sealed: isSealedText(value) ? null : value }
+      }),
+    )
+    const texts = await Promise.all(
+      values.map(async (value, index) => {
+        if (!isSealedText(value)) return legacy[index] ?? ''
+        const subject = subjects[index] as SealSubject
+        const envelope = envelopes.get(subjectKey(subject))
+        if (!envelope || !privateKey) return listeningText.preparing
+        try {
+          return await openFor(value, envelope, subject, { kind: 'reporter', id: report.id }, privateKey)
+        } catch {
+          return listeningText.preparing
+        }
+      }),
+    )
     return {
       protocol: report.protocol,
       status: report.status,
       receivedOn: report.receivedOn,
-      content: content ?? '',
+      content: texts[0] ?? '',
       messages: messages.map((message, index) => ({
         author: message.author,
-        text: texts[index] ?? '',
+        text: texts[index + 1] ?? '',
         at: message.createdAt,
       })),
     }
@@ -224,28 +323,39 @@ export class ListeningService {
   async follow(protocol: string, key: string): Promise<{ report: ReportRow; view: FollowView } | undefined> {
     const report = await this.deps.store.byProtocol(protocol)
     if (!report || !sameHash(report.accessHash, protocol, key)) return undefined
-    return { report, view: await this.view(report, agentReader('reporter_follow_up')) }
+    return { report, view: await this.followView(report, { protocol, key }) }
   }
 
-  private async isReporter(viewer: Viewer, report: ReportRow): Promise<boolean> {
-    if (!report.reporter) return false
-    const reporter = await this.deps.vault.readOne(agentReader('reporter_check'), {
-      ...this.reporterRef(report.id),
-      sealed: report.reporter,
-    })
-    return reporter === viewer.personId
-  }
-
-  async addReporterMessage(report: ReportRow, text: string): Promise<void> {
+  async addReporterMessage(
+    report: ReportRow,
+    text: string,
+    access: { protocol: string; key: string },
+  ): Promise<void> {
     const parsed = messageInputSchema.parse({ text: text.trim().slice(0, MAX_MESSAGE_LENGTH) })
     const id = randomUUID()
-    await this.deps.store.addMessage({
-      id,
-      reportId: report.id,
-      author: 'reporter',
-      authorId: null,
-      content: await this.deps.vault.seal(this.messageRef(report.id, id), parsed.text),
-    })
+    let reporterPublicKey = report.reporterPublicKey
+    let set = await this.deps.keys.holderSet(report)
+    if (set.recipients.length > 0 && !reporterPublicKey) {
+      reporterPublicKey = toBase64Url((await this.deps.keys.reporterKeyPair(access)).publicKey)
+      await this.deps.store.setReporterPublicKey(report.id, reporterPublicKey)
+      set = { ...set, reporter: { id: report.id, publicKey: reporterPublicKey } }
+    }
+    if (set.recipients.length > 0) {
+      const subject = this.messageSubject(id)
+      const sealed = await sealFor(parsed.text, subject, holdersOf(set, { reporter: true }))
+      await this.deps.store.addMessage(
+        { id, reportId: report.id, author: 'reporter', authorId: null, content: sealed.ciphertext },
+        envelopeRows(subject, sealed.envelopes),
+      )
+    } else {
+      await this.deps.store.addMessage({
+        id,
+        reportId: report.id,
+        author: 'reporter',
+        authorId: null,
+        content: await this.deps.vault.seal(this.messageRef(report.id, id), parsed.text),
+      })
+    }
     await this.deps.store.setStatus(report.id, 'in_review', ['closed'])
     await this.tellRecipients(report, listeningText.newMessage(report.protocol, this.reportUrl(report.id)))
   }
@@ -293,13 +403,40 @@ export class ListeningService {
     const report = await this.requireReport(viewer, id, 'listening_report')
     const reader: Reader = { personId: viewer.personId, purpose: 'listening_report' }
     const messages = await this.deps.store.messages(report.id)
+    const legacyOnly = (value: string | null) => (value !== null && isSealedText(value) ? null : value)
     const [content, reporterId, ...texts] = await this.deps.vault.read(reader, [
-      { ...this.contentRef(report.id), sealed: report.content },
-      { ...this.reporterRef(report.id), sealed: report.reporter },
-      ...messages.map((message) => ({ ...this.messageRef(report.id, message.id), sealed: message.content })),
+      { ...this.contentRef(report.id), sealed: legacyOnly(report.content) },
+      { ...this.reporterRef(report.id), sealed: legacyOnly(report.reporter) },
+      ...messages.map((message) => ({
+        ...this.messageRef(report.id, message.id),
+        sealed: legacyOnly(message.content),
+      })),
     ])
-    const people = new Map((await this.deps.core.listPeople()).map((person) => [person.id, person]))
-    const openings = await this.deps.audit.listForSubject({ kind: 'report', id: report.id })
+    const key = await this.deps.e2e.keyOf(viewer.personId)
+    const subjects = [
+      this.reportSubject(report.id),
+      this.identitySubject(report.id),
+      ...messages.map((message) => this.messageSubject(message.id)),
+    ]
+    const envelopes = key
+      ? await this.deps.e2e.envelopesFor('recipient', key.id, subjects)
+      : new Map<string, string>()
+    const envelopeOf = (subject: SealSubject) => envelopes.get(subjectKey(subject)) ?? null
+    if (isSealedText(report.content))
+      await this.deps.audit.record([
+        {
+          reader,
+          subject: { kind: 'report', id: report.id },
+          field: CONTENT_FIELD,
+          tier: 'listening',
+          allowed: true,
+        },
+      ])
+    const [people, openings, set] = await Promise.all([
+      this.deps.core.listPeople().then((list) => new Map(list.map((person) => [person.id, person]))),
+      this.deps.audit.listForSubject({ kind: 'report', id: report.id }),
+      this.deps.keys.holderSet(report),
+    ])
     return {
       id: report.id,
       protocol: report.protocol,
@@ -310,12 +447,24 @@ export class ListeningService {
       closedAt: report.closedAt,
       reporter: reporterId ? brief(people.get(reporterId)) : null,
       content: content ?? '',
+      sealed: {
+        content: isSealedText(report.content)
+          ? { ciphertext: report.content, envelope: envelopeOf(this.reportSubject(report.id)) }
+          : null,
+        reporter:
+          report.reporter && isSealedText(report.reporter)
+            ? { ciphertext: report.reporter, envelope: envelopeOf(this.identitySubject(report.id)) }
+            : null,
+      },
+      holders: { keyId: key?.id ?? null, ...set },
       messages: messages.map((message, index) => ({
         id: message.id,
         author: message.author,
         person: message.authorId ? brief(people.get(message.authorId)) : null,
         text: texts[index] ?? '',
         at: message.createdAt,
+        sealed: isSealedText(message.content) ? message.content : null,
+        envelope: isSealedText(message.content) ? envelopeOf(this.messageSubject(message.id)) : null,
       })),
       openings: openings
         .filter((row) => row.viewerId !== null)
@@ -330,6 +479,8 @@ export class ListeningService {
 
   async reply(viewer: Viewer, id: string, body: unknown) {
     const report = await this.requireReport(viewer, id, 'listening_reply')
+    const set = await this.deps.keys.holderSet(report)
+    if (set.recipients.length > 0) return this.replySealed(viewer, report, set, body)
     const { text } = messageInputSchema.parse(body)
     const messageId = randomUUID()
     await this.deps.store.addMessage({
@@ -340,7 +491,7 @@ export class ListeningService {
       content: await this.deps.vault.seal(this.messageRef(report.id, messageId), text),
     })
     await this.deps.store.setStatus(report.id, 'in_review', ['received', 'closed'])
-    if (report.reporter) {
+    if (report.reporter && !isSealedText(report.reporter)) {
       const reporterId = await this.deps.vault.readOne(agentReader('reporter_notice'), {
         ...this.reporterRef(report.id),
         sealed: report.reporter,
@@ -349,6 +500,45 @@ export class ListeningService {
         await this.direct(await this.deps.core.getPerson(reporterId), listeningText.answered(report.protocol))
     }
     return this.detail(viewer, id)
+  }
+
+  private async replySealed(viewer: Viewer, report: ReportRow, set: HolderSet, body: unknown) {
+    const parsed = sealedReplySchema.safeParse(body)
+    if (!parsed.success)
+      throw new ListeningError('sealed_required', 'the reply must be sealed in the browser')
+    const input = parsed.data
+    if (!(await this.deps.e2e.keyOf(viewer.personId)))
+      throw new ListeningError('no_key', 'register a key first')
+    if (!isSealedText(input.sealed)) throw new ListeningError('invalid_input', 'the reply is not sealed')
+    const expected = new Set(
+      holdersOf(set, { reporter: true }).map((holder) => `${holder.kind}:${holder.id}`),
+    )
+    const given = new Set(input.envelopes.map((envelope) => `${envelope.holderKind}:${envelope.holderId}`))
+    if (
+      given.size !== input.envelopes.length ||
+      given.size !== expected.size ||
+      [...given].some((holder) => !expected.has(holder))
+    )
+      throw new ListeningError('holders_changed', 'the readers of this report changed, load it again')
+    for (const envelope of input.envelopes) wrappedText.parse(envelope.wrapped)
+    if (await this.deps.store.message(input.id)) throw new ListeningError('invalid_input', 'message id taken')
+    await this.deps.store.addMessage(
+      {
+        id: input.id,
+        reportId: report.id,
+        author: 'recipient',
+        authorId: viewer.personId,
+        content: input.sealed,
+      },
+      envelopeRows(this.messageSubject(input.id), input.envelopes),
+    )
+    await this.deps.store.setStatus(report.id, 'in_review', ['received', 'closed'])
+    if (report.identified && input.reporterPersonId)
+      await this.direct(
+        await this.deps.core.getPerson(input.reporterPersonId),
+        listeningText.answered(report.protocol),
+      )
+    return this.detail(viewer, report.id)
   }
 
   async setStatus(viewer: Viewer, id: string, body: unknown) {
@@ -367,14 +557,25 @@ export class ListeningService {
     const manager = viewer.roles.some((role) => role === 'people_team' || role === 'admin')
     if (!manager && !viewer.roles.includes(ROLE))
       throw new ListeningError('forbidden', 'the viewer does not follow the listening channel')
-    const [recipients, changes, people] = await Promise.all([
+    const [recipients, changes, people, keys] = await Promise.all([
       this.recipientPeople(),
       this.deps.store.recipientChanges(),
       this.deps.core.listPeople(),
+      this.deps.e2e.keys(),
     ])
     const byId = new Map(people.map((person) => [person.id, person]))
+    const keyOf = new Map(keys.map((key) => [key.personId, key]))
     return {
-      recipients: recipients.map((person) => brief(person)),
+      recipients: recipients.map((person) => ({
+        ...brief(person),
+        key: keyOf.has(person.id)
+          ? {
+              fingerprint: this.deps.keys.keyFingerprint(
+                (keyOf.get(person.id) as { publicKey: string }).publicKey,
+              ),
+            }
+          : null,
+      })),
       changes: changes.map((change) => ({
         person: brief(byId.get(change.personId)),
         change: change.change,
@@ -393,6 +594,7 @@ export class ListeningService {
       ? await this.deps.roles.grantRole(personId, ROLE)
       : await this.deps.roles.revokeRole(personId, ROLE)
     if (changed) {
+      if (!added) await this.deps.keys.dropRecipient(personId)
       await this.deps.store.recordRecipientChange({
         id: randomUUID(),
         personId,
@@ -436,22 +638,18 @@ export class ListeningService {
     else await this.deps.store.updateIntake(intakeId, sealed)
   }
 
-  async slackStart(viewer: Viewer, text: string): Promise<HandlerResult & { subjectRef: string }> {
+  async slackStart(_viewer: Viewer, text: string): Promise<HandlerResult & { subjectRef: string }> {
     const subjectRef = `${LISTENING_PREFIX}follow`
     const codes = findCodes(text)
     if (codes.protocol) {
       const report = await this.deps.store.byProtocol(codes.protocol)
-      const allowed =
-        report &&
-        (codes.key
-          ? sameHash(report.accessHash, codes.protocol, codes.key)
-          : await this.isReporter(viewer, report))
-      if (!report || !allowed)
+      if (!report || !codes.key || !sameHash(report.accessHash, codes.protocol, codes.key))
         return { subjectRef, status: 'follow', forget: true, messages: [{ text: listeningText.notFound }] }
+      const access = { protocol: codes.protocol, key: codes.key }
       const added = codes.rest.replace(/[^\p{L}\p{N}]/gu, '').length >= 12
-      if (added) await this.addReporterMessage(report, codes.rest)
+      if (added) await this.addReporterMessage(report, codes.rest, access)
       const fresh = (await this.deps.store.report(report.id)) ?? report
-      const view = await this.view(fresh, agentReader('reporter_follow_up'))
+      const view = await this.followView(fresh, access)
       return { subjectRef, status: 'follow', forget: true, messages: [followMessage(view, added)] }
     }
     const recipients = await this.recipientChoices()
@@ -553,5 +751,92 @@ export class ListeningService {
   stopCleaner(): void {
     if (this.cleaner) clearInterval(this.cleaner)
     this.cleaner = null
+    if (this.converter) clearInterval(this.converter)
+    this.converter = null
+  }
+
+  startConverter(intervalMs = 60 * 1000): void {
+    if (this.converter) return
+    const run = () =>
+      this.convertLegacy().catch((error: unknown) =>
+        console.error('listening conversion failed', shortError(error)),
+      )
+    void run()
+    this.converter = setInterval(run, intervalMs)
+    this.converter.unref()
+  }
+
+  async convertLegacy(batch = 25): Promise<number> {
+    if (this.converting) return 0
+    this.converting = true
+    try {
+      if ((await this.deps.keys.recipientKeys()).length === 0) return 0
+      let converted = 0
+      for (const report of await this.deps.store.legacyReports(batch)) {
+        if (await this.convertReport(report)) converted++
+      }
+      for (const message of await this.deps.store.legacyMessages(batch)) {
+        if (await this.convertMessage(message)) converted++
+      }
+      return converted
+    } finally {
+      this.converting = false
+    }
+  }
+
+  private async convertReport(report: ReportRow): Promise<boolean> {
+    const set = await this.deps.keys.holderSet(report)
+    if (set.recipients.length === 0) return false
+    const reader = agentReader('listening_e2e_conversion')
+    const contentLegacy = !isSealedText(report.content)
+    const reporterLegacy = report.reporter !== null && !isSealedText(report.reporter)
+    const [content, reporterId] = await this.deps.vault.read(reader, [
+      { ...this.contentRef(report.id), sealed: contentLegacy ? report.content : null },
+      { ...this.reporterRef(report.id), sealed: reporterLegacy ? report.reporter : null },
+    ])
+    let nextContent = report.content
+    let nextReporter = report.reporter
+    let envelopes: EnvelopeRow[] = []
+    if (contentLegacy && content !== null) {
+      const sealed = await sealFor(content, this.reportSubject(report.id), holdersOf(set, { reporter: true }))
+      nextContent = sealed.ciphertext
+      envelopes = envelopeRows(this.reportSubject(report.id), sealed.envelopes)
+    }
+    if (reporterLegacy && reporterId !== null) {
+      const sealed = await sealFor(
+        reporterId,
+        this.identitySubject(report.id),
+        holdersOf(set, { reporter: false }),
+      )
+      nextReporter = sealed.ciphertext
+      envelopes = [...envelopes, ...envelopeRows(this.identitySubject(report.id), sealed.envelopes)]
+    }
+    if (nextContent === report.content && nextReporter === report.reporter) return false
+    return this.deps.store.convertReport(
+      report.id,
+      { content: report.content, reporter: report.reporter },
+      { content: nextContent, reporter: nextReporter },
+      envelopes,
+    )
+  }
+
+  private async convertMessage(message: MessageRow): Promise<boolean> {
+    const report = await this.deps.store.report(message.reportId)
+    if (!report) return false
+    const set = await this.deps.keys.holderSet(report)
+    if (set.recipients.length === 0) return false
+    const text = await this.deps.vault.readOne(agentReader('listening_e2e_conversion'), {
+      ...this.messageRef(report.id, message.id),
+      sealed: message.content,
+    })
+    if (text === null) return false
+    const subject = this.messageSubject(message.id)
+    const sealed = await sealFor(text, subject, holdersOf(set, { reporter: true }))
+    return this.deps.store.convertMessage(
+      message.id,
+      message.content,
+      sealed.ciphertext,
+      envelopeRows(subject, sealed.envelopes),
+    )
   }
 }

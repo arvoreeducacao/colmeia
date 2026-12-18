@@ -93,7 +93,23 @@ describe('compliance vault', () => {
 
   it('reads the configuration all or nothing', () => {
     expect(loadComplianceConfig({})).toBeNull()
-    expect(() => loadComplianceConfig({ COMPLIANCE_BUCKET: 'b' })).toThrow(/COMPLIANCE_KMS_KEY_ARN/)
+    expect(() => loadComplianceConfig({ COMPLIANCE_KMS_KEY_ARN: 'k', AWS_REGION: 'us-east-1' })).toThrow(
+      /COMPLIANCE_BUCKET/,
+    )
+    expect(() =>
+      loadComplianceConfig({
+        COMPLIANCE_BUCKET: 'b',
+        COMPLIANCE_RECIPIENTS: 'lia=lia@example.com',
+        AWS_REGION: 'us-east-1',
+      }),
+    ).toThrow(/COMPLIANCE_KMS_KEY_ARN/)
+    expect(() => loadComplianceConfig({ COMPLIANCE_BUCKET: 'b' })).toThrow(/AWS_REGION/)
+    expect(loadComplianceConfig({ COMPLIANCE_BUCKET: 'b', AWS_REGION: 'us-east-1' })).toEqual({
+      region: 'us-east-1',
+      keyId: '',
+      bucket: 'b',
+      recipients: [],
+    })
     expect(
       loadComplianceConfig({
         COMPLIANCE_KMS_KEY_ARN: 'k',

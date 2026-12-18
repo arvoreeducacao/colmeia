@@ -1,4 +1,12 @@
 import type { Pool } from '../db/pool.js'
+import { type EnvelopeRow, insertEnvelopes } from '../listening/e2e-store.js'
+
+export type CaseRecord = {
+  id: string
+  openedOn: string
+  source: string | null
+  ciphertext: string | null
+}
 
 export class ComplianceStore {
   constructor(private readonly pool: Pool) {}
@@ -8,11 +16,74 @@ export class ComplianceStore {
     return (result.rowCount ?? 0) > 0
   }
 
-  async record(row: { id: string; dedupeKey: string; openedOn: string; objectKey: string }): Promise<void> {
-    await this.pool.query(
-      `INSERT INTO compliance_cases (id, dedupe_key, opened_on, object_key) VALUES ($1, $2, $3, $4)
-       ON CONFLICT (dedupe_key) DO NOTHING`,
-      [row.id, row.dedupeKey, row.openedOn, row.objectKey],
+  async record(
+    row: {
+      id: string
+      dedupeKey: string
+      openedOn: string
+      objectKey: string
+      source?: string | null
+      ciphertext?: string | null
+      participantsIndex?: string[]
+    },
+    envelopes: readonly EnvelopeRow[] = [],
+  ): Promise<void> {
+    const client = await this.pool.connect()
+    try {
+      await client.query('BEGIN')
+      const result = await client.query(
+        `INSERT INTO compliance_cases (id, dedupe_key, opened_on, object_key, source, ciphertext, participants_index)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)
+         ON CONFLICT (dedupe_key) DO NOTHING`,
+        [
+          row.id,
+          row.dedupeKey,
+          row.openedOn,
+          row.objectKey,
+          row.source ?? null,
+          row.ciphertext ?? null,
+          row.participantsIndex ?? [],
+        ],
+      )
+      if ((result.rowCount ?? 0) > 0) await insertEnvelopes(client, envelopes)
+      await client.query('COMMIT')
+    } catch (error) {
+      await client.query('ROLLBACK')
+      throw error
+    } finally {
+      client.release()
+    }
+  }
+
+  async list(excludedIndex: string): Promise<CaseRecord[]> {
+    const { rows } = await this.pool.query<{
+      id: string
+      opened_on: string
+      source: string | null
+      ciphertext: string | null
+    }>(
+      `SELECT id, opened_on, source, ciphertext FROM compliance_cases
+       WHERE ciphertext IS NOT NULL AND NOT (participants_index @> ARRAY[$1]::text[])
+       ORDER BY opened_on DESC, created_at DESC, id`,
+      [excludedIndex],
     )
+    return rows.map((row) => ({ id: row.id, openedOn: row.opened_on, source: row.source, ciphertext: null }))
+  }
+
+  async open(id: string, excludedIndex: string): Promise<CaseRecord | undefined> {
+    const { rows } = await this.pool.query<{
+      id: string
+      opened_on: string
+      source: string | null
+      ciphertext: string | null
+    }>(
+      `SELECT id, opened_on, source, ciphertext FROM compliance_cases
+       WHERE id = $1 AND ciphertext IS NOT NULL AND NOT (participants_index @> ARRAY[$2]::text[])`,
+      [id, excludedIndex],
+    )
+    const row = rows[0]
+    return row
+      ? { id: row.id, openedOn: row.opened_on, source: row.source, ciphertext: row.ciphertext }
+      : undefined
   }
 }

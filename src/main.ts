@@ -277,12 +277,25 @@ const promotion = createPromotionModule({
   direct: slackConfig ? createSlackDirect(slackConfig.botToken) : undefined,
 })
 const launches = createLaunchesModule({ pool })
+const listening = createListeningModule({
+  pool,
+  core,
+  vault,
+  roles: sessions,
+  slack: slackConfig
+    ? { direct: createSlackDirect(slackConfig.botToken), threads: new SlackThreads(pool) }
+    : null,
+  baseUrl: config.baseUrl,
+  timeZone: process.env.TIME_ZONE || undefined,
+})
+backgroundLoops.push(() => listening.start())
 const complianceConfig = loadComplianceConfig()
 const complianceVault = complianceConfig
   ? createComplianceVault({
       config: complianceConfig,
-      kms: new KMSClient({ region: complianceConfig.region }),
+      kms: complianceConfig.keyId ? new KMSClient({ region: complianceConfig.region }) : undefined,
       s3: createS3Client(complianceConfig.region),
+      endToEnd: { holders: (participants) => listening.keys.caseHolders(participants) },
     })
   : null
 const conversations = createConversationsModule({
@@ -453,18 +466,6 @@ backgroundLoops.push(
   () => insights.start(),
 )
 access.listen(core.events)
-const listening = createListeningModule({
-  pool,
-  core,
-  vault,
-  roles: sessions,
-  slack: slackConfig
-    ? { direct: createSlackDirect(slackConfig.botToken), threads: new SlackThreads(pool) }
-    : null,
-  baseUrl: config.baseUrl,
-  timeZone: process.env.TIME_ZONE || undefined,
-})
-backgroundLoops.push(() => listening.start())
 if (slackConfig) {
   const gateway = gatewayConfig ? createModelGateway(gatewayConfig) : createUnconfiguredGateway()
   const offboardingDoor = offboardingSlack({

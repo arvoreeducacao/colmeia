@@ -222,7 +222,7 @@ export function createListeningPage(service: ListeningService): Hono {
     const found = protocol && key ? await service.follow(protocol, key) : undefined
     if (!found) return c.html(followForm(pageText.notFound), 404)
     if (!text) return c.html(followPage(found.view, protocol, key))
-    await service.addReporterMessage(found.report, text)
+    await service.addReporterMessage(found.report, text, { protocol, key })
     const fresh = await service.follow(protocol, key)
     return c.html(followPage(fresh?.view ?? found.view, protocol, key, pageText.added))
   })
