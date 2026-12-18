@@ -4,7 +4,7 @@ import { Link, useNavigate, useParams } from 'react-router'
 import type { CycleInput, ReviewModel } from '../../../../src/reviews/performance/model.js'
 import { useResource } from '../../api/use-resource.js'
 import { useViewScope } from '../../app/team-scope.js'
-import { formatCalendarDate, interpolate } from '../../i18n/format.js'
+import { formatCalendarDate, interpolate, plural } from '../../i18n/format.js'
 import { useSession } from '../../session/session-context.js'
 import { PageHeader } from '../../shell/page-header.js'
 import { Button, ButtonLink } from '../../ui/button.js'
@@ -24,8 +24,10 @@ import {
   followsAllCycles,
   loadCycle,
   loadCycles,
+  loadReviewsToSign,
   loadStarterModel,
   PerformanceRequestError,
+  type ReviewToSign,
   updateCycle,
 } from './performance-api.js'
 import { performanceMessages } from './performance-messages.js'
@@ -47,14 +49,26 @@ export function groupCycles(cycles: readonly Cycle[]) {
     .filter((group) => group.cycles.length > 0)
 }
 
+export function pendingByCycle(rows: readonly ReviewToSign[]): Map<string, { count: number; first: string }> {
+  const pending = new Map<string, { count: number; first: string }>()
+  for (const { cycleId, row } of rows) {
+    const found = pending.get(cycleId)
+    if (found) found.count += 1
+    else pending.set(cycleId, { count: 1, first: row.id })
+  }
+  return pending
+}
+
 export function CycleList({
   cycles,
   leader = false,
   base = '/reviews/cycles',
+  toSign,
 }: {
   cycles: readonly Cycle[]
   leader?: boolean
   base?: string
+  toSign?: ReadonlyMap<string, { count: number; first: string }>
 }) {
   if (cycles.length === 0) {
     const empty = leader ? text.leaderEmpty : text.empty
@@ -68,29 +82,43 @@ export function CycleList({
             {text.groups[group.status]}
           </h2>
           <ul className="pf-cycle-list">
-            {group.cycles.map((cycle) => (
-              <li key={cycle.id}>
-                <Link className="pf-cycle" to={`${base}/${cycle.id}`}>
-                  <span className="pf-cycle-name">
-                    <StatusDot status={groupDot[cycle.status]} />
-                    <b>{cycle.name}</b>
-                  </span>
-                  <span className="e-num e-muted pf-cycle-period">
-                    {interpolate(text.period, {
-                      start: formatCalendarDate(cycle.periodStart, 'long'),
-                      end: formatCalendarDate(cycle.periodEnd, 'long'),
-                    })}
-                  </span>
-                  <span className="e-num e-muted pf-cycle-dates">
-                    {interpolate(text.dates, {
-                      sign: formatCalendarDate(cycle.signBy),
-                      calibration: formatCalendarDate(cycle.calibrationOn),
-                      conversations: formatCalendarDate(cycle.conversationsBy),
-                    })}
-                  </span>
-                </Link>
-              </li>
-            ))}
+            {group.cycles.map((cycle) => {
+              const pending = cycle.status === 'open' ? toSign?.get(cycle.id) : undefined
+              return (
+                <li key={cycle.id}>
+                  <Link
+                    className="pf-cycle"
+                    to={pending ? `${base}/${cycle.id}?review=${pending.first}` : `${base}/${cycle.id}`}
+                  >
+                    <span className="pf-cycle-head">
+                      <span className="pf-cycle-name">
+                        <StatusDot status={groupDot[cycle.status]} />
+                        <b>{cycle.name}</b>
+                      </span>
+                      {pending ? (
+                        <span className="pf-cycle-pending">
+                          <StatusDot status="warn" />
+                          {plural(pending.count, text.toSign)}
+                        </span>
+                      ) : null}
+                    </span>
+                    <span className="e-num e-muted pf-cycle-period">
+                      {interpolate(text.period, {
+                        start: formatCalendarDate(cycle.periodStart, 'long'),
+                        end: formatCalendarDate(cycle.periodEnd, 'long'),
+                      })}
+                    </span>
+                    <span className="e-num e-muted pf-cycle-dates">
+                      {interpolate(text.dates, {
+                        sign: formatCalendarDate(cycle.signBy),
+                        calibration: formatCalendarDate(cycle.calibrationOn),
+                        conversations: formatCalendarDate(cycle.conversationsBy),
+                      })}
+                    </span>
+                  </Link>
+                </li>
+              )
+            })}
           </ul>
         </section>
       ))}
@@ -104,6 +132,12 @@ export function CyclesPage() {
   const load = useCallback((signal: AbortSignal) => loadCycles(signal, scope), [scope])
   const resource = useResource(load)
   const peopleTeam = followsAllCycles(session)
+  const loadToSign = useCallback(
+    (signal: AbortSignal) => (scope === 'team' ? loadReviewsToSign(signal) : Promise.resolve([])),
+    [scope],
+  )
+  const toSign = useResource(loadToSign)
+  const pending = toSign.status === 'ready' ? pendingByCycle(toSign.data) : undefined
   const title = peopleTeam ? text.title : text.leaderTitle
   return (
     <>
@@ -127,7 +161,9 @@ export function CyclesPage() {
           shape="list"
           error={performanceMessages.failure}
         >
-          {(cycles) => <CycleList cycles={cycles} leader={!peopleTeam} base={cyclesBase(scope)} />}
+          {(cycles) => (
+            <CycleList cycles={cycles} leader={!peopleTeam} base={cyclesBase(scope)} toSign={pending} />
+          )}
         </ResourceView>
       </div>
     </>

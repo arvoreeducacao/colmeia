@@ -37,6 +37,7 @@ export const performanceMessages = {
     groups: { open: 'Abertos', draft: 'Rascunhos', closed: 'Fechados' },
     period: '{start} a {end}',
     dates: 'assinar até {sign} · calibração em {calibration} · conversas até {conversations}',
+    toSign: { zero: '', one: '{count} avaliação para assinar', other: '{count} avaliações para assinar' },
     open: 'Abrir',
     empty: {
       title: 'Nenhum ciclo de avaliação',

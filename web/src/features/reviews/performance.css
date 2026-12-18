@@ -603,6 +603,21 @@
     inset 0 0 0 4px var(--focus-ring);
 }
 
+.pf-cycle-head {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.pf-cycle-pending {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ink-2);
+  font-size: 12px;
+}
+
 .pf-cycle-name {
   display: inline-flex;
   align-items: center;
