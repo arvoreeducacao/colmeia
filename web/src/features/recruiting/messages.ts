@@ -495,7 +495,7 @@ export const messages = {
     answer: 'Resposta final',
     conversation: 'Conversa com a IA',
     ai: 'IA',
-    agentFor: 'IA, por {person}',
+    agentFor: 'IA, em nome de {person}',
     peopleTeam: 'Gente',
     group: {
       approved: '{name} aprovou',
