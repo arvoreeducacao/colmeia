@@ -7160,7 +7160,7 @@ button.rc-journey-row:hover .rc-journey-name.is-link,
 
 @media (max-width: 1360px) {
   .ib-open {
-    grid-template-columns: minmax(0, 1fr);
+    display: block;
   }
 
   .ib-context {

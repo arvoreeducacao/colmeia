@@ -187,9 +187,9 @@ function stepLabel(status: string): string {
 }
 
 function stepDot(status: string): Status {
-  if (status === 'done' || status === 'skipped') return 'ok'
+  if (status === 'done') return 'ok'
   if (status === 'failed') return 'risk'
-  if (status === 'pending') return 'idle'
+  if (status === 'pending' || status === 'skipped') return 'idle'
   return 'warn'
 }
 
