@@ -808,7 +808,6 @@ export function OpeningView({
     opening.pay ? formatPay(opening.pay) : null,
     plural(daysSince(opening.openedAt, now), text.openedAgo),
   ].filter(Boolean)
-  const emptySlots = Math.max(0, goal.target - goal.candidates.length)
 
   const nothingWaiting = decisions.length === 0 && !sending && sent === 0
   const withYou = (
@@ -920,29 +919,22 @@ export function OpeningView({
                     })}
                   </b>
                 </p>
-                <ul className="rc-slots">
-                  {goal.candidates.map((candidate) => (
-                    <li key={candidate.applicationId}>
-                      <Link
-                        to={`/openings/${opening.id}/applications/${candidate.applicationId}`}
-                        title={candidate.name}
-                        className="rc-slot-link"
-                      >
-                        <Avatar name={candidate.name} />
-                        <span className="e-visually-hidden">{candidate.name}</span>
-                      </Link>
-                    </li>
-                  ))}
-                  {Array.from({ length: emptySlots }, (_, index) => {
-                    const position = goal.candidates.length + index + 1
-                    return (
-                      <li key={`slot-${position}`} className="rc-slot-empty">
-                        <span aria-hidden="true">{position}</span>
-                        <span className="e-visually-hidden">{interpolate(text.emptySlot, { position })}</span>
+                {goal.candidates.length > 0 ? (
+                  <ul className="rc-slots">
+                    {goal.candidates.map((candidate) => (
+                      <li key={candidate.applicationId}>
+                        <Link
+                          to={`/openings/${opening.id}/applications/${candidate.applicationId}`}
+                          title={candidate.name}
+                          className="rc-slot-link"
+                        >
+                          <Avatar name={candidate.name} />
+                          <span className="e-visually-hidden">{candidate.name}</span>
+                        </Link>
                       </li>
-                    )
-                  })}
-                </ul>
+                    ))}
+                  </ul>
+                ) : null}
               </section>
             </div>
             <p className="rc-hero-meta">

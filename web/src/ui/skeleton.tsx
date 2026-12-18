@@ -17,6 +17,7 @@ export const skeletonShapes = [
   'split',
   'groups',
   'switches',
+  'editor',
 ] as const
 
 export type SkeletonShape = (typeof skeletonShapes)[number]
@@ -180,6 +181,18 @@ function GroupsBones({ count }: { count: number }) {
           </span>
         </span>
       ))}
+    </span>
+  )
+}
+
+function EditorBones({ count }: { count: number }) {
+  return (
+    <span className="sk-editor">
+      <GroupsBones count={count} />
+      <span className="sk-editor-preview">
+        <Bone width="40%" height={12} />
+        <span className="sk-editor-page" />
+      </span>
     </span>
   )
 }
@@ -397,6 +410,7 @@ function shapeBones(shape: SkeletonShape, rows: number): ReactNode {
   if (shape === 'split') return <SplitBones rows={rows} />
   if (shape === 'groups') return <GroupsBones count={rows} />
   if (shape === 'switches') return <SwitchesBones rows={rows} />
+  if (shape === 'editor') return <EditorBones count={rows} />
   return <DetailBones />
 }
 
