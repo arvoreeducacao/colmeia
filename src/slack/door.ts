@@ -269,7 +269,9 @@ export class SlackDoor {
       return
     }
     try {
-      await this.settle(channel, root, subjectRef, await handler.reply(viewer, subjectRef, text))
+      const result = await handler.reply(viewer, subjectRef, text)
+      if (result.replace && root) await this.deps.api.update(channel, root, result.replace)
+      await this.settle(channel, root, subjectRef, result)
     } catch (error) {
       await this.fail(handler, channel, root, error)
     }
@@ -320,6 +322,7 @@ export class SlackDoor {
           const result = await handler.update(thread.subjectRef, thread.notifiedStatus)
           if (!result || result.status === thread.notifiedStatus) continue
           if (!(await this.deps.threads.markNotified(thread.subjectRef, result.status))) continue
+          if (result.replace) await this.deps.api.update(thread.channel, thread.threadTs, result.replace)
           const root = isDirectChannel(thread.channel) ? null : thread.threadTs
           await this.postAll(thread.channel, root, result.messages)
           posted += result.messages.length

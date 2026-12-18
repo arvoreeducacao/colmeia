@@ -8,6 +8,7 @@ import { pageTitle } from '../../shell/page-header.js'
 import { Button, ButtonLink } from '../../ui/button.js'
 import { Textarea } from '../../ui/input.js'
 import { type GuidanceEntry, guidanceMaxLength } from './api/schemas.js'
+import { ApprovalDeliverySettings } from './approval-delivery.js'
 import { formatClock, formatNumber, formatRelativeTime } from './format.js'
 import { LinkedInSettings } from './linkedin.js'
 import { MailboxNotice, MailboxSettings } from './mailbox.js'
@@ -285,6 +286,19 @@ function AccountsSection() {
   )
 }
 
+function ApprovalSection() {
+  const titleId = useId()
+  return (
+    <SettingsSection
+      title={messages.settings.approval.title}
+      titleId={titleId}
+      lead={<p>{messages.settings.approval.lead}</p>}
+    >
+      <ApprovalDeliverySettings />
+    </SettingsSection>
+  )
+}
+
 function SettingsHeader() {
   return (
     <header className="e-top">
@@ -317,6 +331,7 @@ export function SettingsPage() {
       <div className="e-body rc-settings">
         <MailboxNotice />
         <AccountsSection />
+        {canWriteGuidance(session.roles) ? <ApprovalSection /> : null}
         {state.status === 'loading' ? (
           <CompanyGuidanceLoading />
         ) : state.status === 'error' ? (

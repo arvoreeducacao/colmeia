@@ -34,18 +34,18 @@ function fakeSlack() {
     async direct(user, message) {
       const ts = `5${directs.length}.000`
       directs.push({ user, message, ts })
-      return { channel: `D-${user}`, ts }
+      return { channel: user.startsWith('C') ? user : `D-${user}`, ts }
     },
   }
   return { api, direct, posted, updated, directs }
 }
 
-const click = (ts: string, value: string) => ({
+const click = (ts: string, value: string, channel = 'D-U_PEOPLE') => ({
   type: 'interactive',
   payload: {
     type: 'block_actions',
     user: { id: 'U_PEOPLE' },
-    channel: { id: 'D-U_PEOPLE' },
+    channel: { id: channel },
     message: { ts },
     actions: [{ value }],
   },
@@ -85,6 +85,7 @@ describe.skipIf(!testDatabaseUrl)('People approves an opening from Slack', () =>
       roles: sessions,
       baseUrl: 'https://people.example.com',
     })
+    await h.pool.query("DELETE FROM recruiting_settings WHERE key = 'opening_approval_delivery'")
     door = new SlackDoor({
       api: slack.api,
       threads,
@@ -147,6 +148,116 @@ describe.skipIf(!testDatabaseUrl)('People approves an opening from Slack', () =>
     expect(opened.body.opening.status).toBe('open')
     await door.handle(click(card?.ts ?? '', buttonsOf(card?.message)[0]?.value ?? ''))
     expect(slack.posted.at(-1)?.message.text).not.toContain('Você aprovou')
+  })
+})
+
+describe.skipIf(!testDatabaseUrl)('People approves an opening from a Slack channel', () => {
+  let h: Harness
+  let slack: ReturnType<typeof fakeSlack>
+  let door: SlackDoor
+  let approval: OpeningApprovalSlack
+  let openingId = ''
+  const channel = 'C0GENTE01'
+
+  const draft = async () => {
+    const requested = await h.call(people.manager, 'POST', '/requests', { text: 'Preciso de um SDR júnior.' })
+    const id = requested.body.opening.id as string
+    await h.call(people.manager, 'POST', `/openings/${id}/answers`, {
+      answers: [{ questionId: 'onsite', answer: '3' }],
+    })
+    return id
+  }
+
+  const threadMessage = (ts: string, text: string, user = 'U_PEOPLE') => ({
+    type: 'events_api',
+    payload: {
+      event: { type: 'message', channel_type: 'channel', channel, user, ts, thread_ts: '50.000', text },
+    },
+  })
+
+  beforeAll(async () => {
+    h = await createHarness()
+    slack = fakeSlack()
+    const sessions = new SessionStore(h.pool)
+    const threads = new SlackThreads(h.pool)
+    approval = h.recruiting.approvalSlack({
+      direct: slack.direct,
+      threads,
+      roles: sessions,
+      baseUrl: 'https://people.example.com',
+    })
+    door = new SlackDoor({
+      api: slack.api,
+      threads,
+      gateway: h.gateway,
+      actions: new AgentActionLog(h.pool),
+      viewerByEmail: async (email) =>
+        email === 'thaliny@example.com' ? sessions.viewerOf(people.peopleTeam) : undefined,
+      handlers: [approval.handler()],
+      signInUrl: 'https://people.example.com',
+    })
+    openingId = await draft()
+  }, 30_000)
+
+  afterAll(async () => {
+    await h.call(people.peopleTeam, 'PUT', '/settings/approval-delivery', { mode: 'direct', channel: null })
+    await h.close()
+  })
+
+  it('keeps the cards in direct messages until People picks a channel, and only People changes it', async () => {
+    const current = await h.call(people.peopleTeam, 'GET', '/settings/approval-delivery')
+    expect(current.body.delivery).toEqual({ mode: 'direct', channel: null })
+    expect((await h.call(people.manager, 'GET', '/settings/approval-delivery')).status).toBe(403)
+    const missing = await h.call(people.peopleTeam, 'PUT', '/settings/approval-delivery', {
+      mode: 'channel',
+      channel: null,
+    })
+    expect(missing.status).toBe(400)
+    const saved = await h.call(people.peopleTeam, 'PUT', '/settings/approval-delivery', {
+      mode: 'channel',
+      channel: { id: channel, name: 'gente' },
+    })
+    expect(saved.body.delivery).toEqual({ mode: 'channel', channel: { id: channel, name: 'gente' } })
+  })
+
+  it('posts one card in the channel and none in direct messages', async () => {
+    expect(await approval.announce()).toBe(1)
+    expect(await approval.announce()).toBe(0)
+    expect(slack.directs).toHaveLength(1)
+    const card = slack.directs[0]
+    expect(card?.user).toBe(channel)
+    expect(card?.message.text).toContain('pronto para o time de Gente aprovar')
+    expect(JSON.stringify(card?.message.blocks)).toContain('Quem for cuidar da vaga avisa aqui na conversa.')
+  })
+
+  it('ignores chat in the thread and takes the reason only from who asked for changes', async () => {
+    const card = slack.directs[0]
+    await door.handle(threadMessage('51.000', 'Eu pego essa vaga.'))
+    expect(slack.posted).toHaveLength(0)
+    await door.handle(click(card?.ts ?? '', buttonsOf(card?.message)[1]?.value ?? '', channel))
+    expect(slack.posted.at(-1)).toMatchObject({ channel, threadTs: card?.ts })
+    expect(slack.posted.at(-1)?.message.text).toContain('escreva aqui na conversa')
+    await door.handle(threadMessage('52.000', 'Deixe a faixa igual à da vaga anterior.'))
+    expect(slack.updated.at(-1)).toMatchObject({
+      channel,
+      ts: card?.ts,
+      message: { text: expect.stringContaining('pediu ajuste') },
+    })
+    const after = await h.call(people.peopleTeam, 'GET', `/openings/${openingId}/draft`)
+    expect(after.body.opening.status).toBe('awaiting_approval')
+  })
+
+  it('updates the channel card when the opening is approved on the site', async () => {
+    expect(await approval.announce()).toBe(1)
+    const card = slack.directs.at(-1)
+    expect(card?.user).toBe(channel)
+    await h.call(people.peopleTeam, 'POST', `/openings/${openingId}/decision`, { decision: 'approve' })
+    await door.notify()
+    expect(slack.updated.at(-1)).toMatchObject({
+      channel,
+      ts: card?.ts,
+      message: { text: expect.stringContaining('Aprovada na Colmeia') },
+    })
   })
 })
 

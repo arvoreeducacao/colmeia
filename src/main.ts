@@ -81,7 +81,7 @@ import { createSlackModule, loadSlackConfig, slackSocketConfig } from './slack/i
 import { createOpeningLeaderNotice } from './slack/opening-leader.js'
 import { SlackThreads } from './slack/threads.js'
 import { createTimeOffDecisionNotice, createTimeOffNotice, type RoleHolders } from './slack/time-off.js'
-import { createSlackDirect } from './slack/web-api.js'
+import { createSlackChannelList, createSlackDirect } from './slack/web-api.js'
 import { createPublicThemeRoutes, createThemeApi } from './theme/api.js'
 import { setThemeStore } from './theme/index.js'
 import { ThemeStore } from './theme/store.js'
@@ -619,6 +619,7 @@ if (slackConfig) {
   backgroundLoops.push(() => flowSlack.start())
   const openingApproval = recruiting.approvalSlack({
     direct: createSlackDirect(slackConfig.botToken),
+    channels: createSlackChannelList(slackConfig.botToken),
     threads: new SlackThreads(pool),
     roles: sessions,
     baseUrl: config.baseUrl,
