@@ -76,7 +76,7 @@ const opening = (managerId: string): FunnelOpening => ({
   hiringManagerId: managerId,
   stages: [
     { key: 'screening', name: 'Triagem IA' },
-    { key: 'leader', name: 'Conversa com líder' },
+    { key: 'leader', name: 'Conversa com líder', owner: 'leader' },
     { key: 'offer', name: 'Proposta' },
   ],
   applications: [
@@ -180,8 +180,8 @@ describe('people indicators', () => {
   it('measures each stage of an opening', () => {
     const [screening, leader, offer] = stageFunnels(opening(randomUUID()), today)
     expect(screening).toMatchObject({ reached: 4, now: 0, medianDays: 2 })
-    expect(leader).toMatchObject({ reached: 3, now: 2, stuck: 2, medianDays: 6 })
-    expect(offer).toMatchObject({ reached: 1, now: 0 })
+    expect(leader).toMatchObject({ owner: 'leader', reached: 3, now: 2, stuck: 2, medianDays: 6 })
+    expect(offer).toMatchObject({ owner: null, reached: 1, now: 0 })
   })
 
   it('counts vacation balances and leaders without a conversation', () => {

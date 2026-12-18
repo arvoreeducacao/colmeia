@@ -29,6 +29,7 @@ const teamMovementSchema = z.object({
 export const stageFunnelSchema = z.object({
   key: z.string(),
   name: z.string(),
+  owner: z.enum(['agent', 'people_team', 'leader']).nullable().default(null),
   reached: z.number().int(),
   now: z.number().int(),
   medianDays: z.number().nullable(),
@@ -143,7 +144,7 @@ export type FunnelOpening = {
   team: string | null
   status: string
   hiringManagerId: string
-  stages: { key: string; name: string }[]
+  stages: { key: string; name: string; owner?: 'agent' | 'people_team' | 'leader' | null }[]
   applications: FunnelApplication[]
 }
 
@@ -328,7 +329,15 @@ export function stageFunnels(opening: FunnelOpening, today: string): StageFunnel
         if (daysBetween(since.slice(0, 10), today) > STUCK_DAYS) stuck += 1
       }
     }
-    return { key: stage.key, name: stage.name, reached, now, medianDays: median(durations), stuck }
+    return {
+      key: stage.key,
+      name: stage.name,
+      owner: stage.owner ?? null,
+      reached,
+      now,
+      medianDays: median(durations),
+      stuck,
+    }
   })
 }
 

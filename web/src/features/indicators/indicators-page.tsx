@@ -552,6 +552,7 @@ function OpeningFunnelTable({ opening }: { opening: OpeningFunnel }) {
               <tr key={stage.key}>
                 <th scope="row">
                   {stage.name}
+                  {stage.owner ? <span className="in-owner">{t.recruiting.owners[stage.owner]}</span> : null}
                   <span className="in-narrow">
                     {interpolate(t.recruiting.narrow, {
                       days: stageDays(stage),

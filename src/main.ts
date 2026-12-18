@@ -423,7 +423,7 @@ const insights = createInsightsModule({
         team: opening.teamName,
         status: opening.status,
         hiringManagerId: opening.hiringManagerId,
-        stages: opening.stages.map((stage) => ({ key: stage.key, name: stage.name })),
+        stages: opening.stages.map((stage) => ({ key: stage.key, name: stage.name, owner: stage.owner })),
         applications: facts.filter((fact) => fact.openingId === opening.id),
       }))
     },
