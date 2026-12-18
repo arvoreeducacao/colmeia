@@ -625,6 +625,11 @@
   border-bottom: 1px solid var(--line);
 }
 
+.rc-decision-lead:last-child {
+  padding-bottom: 0;
+  border-bottom: none;
+}
+
 .rc-decision-lead + .rc-decision {
   border-top: none;
 }
