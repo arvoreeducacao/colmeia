@@ -149,6 +149,12 @@ describe('Minhas vagas', () => {
     expect(markup).toContain('Híbrida em São Paulo')
   })
 
+  it('starts the summary with a capital letter when there is no new interview', () => {
+    const quiet = { ...opening, newReadings: [], withYou: [] }
+    const markup = html(<MyOpeningView opening={quiet} now={now} viewerId={ids.person} />)
+    expect(markup).toContain('Ninguém esperando a conversa com você.')
+  })
+
   it('opens from Meu time only for people who lead someone', () => {
     const leader = { ...fixtureSession, leads: true }
     const items = navItems(buildNav([feature], leader), 'me').map((item) => item.to)

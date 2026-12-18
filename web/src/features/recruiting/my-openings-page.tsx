@@ -407,7 +407,9 @@ export function MyOpeningView({
               <b>{plural(opening.newReadings.length, o.summaryReadings)}</b>,{' '}
             </>
           ) : null}
-          {plural(opening.withYou.length, o.summaryWithYou)}
+          {opening.newReadings.length > 0
+            ? plural(opening.withYou.length, o.summaryWithYou)
+            : sentenceStart(plural(opening.withYou.length, o.summaryWithYou))}
         </p>
       </header>
       <div className="mo-main">
@@ -529,4 +531,8 @@ export function MyOpeningPage() {
       </div>
     </>
   )
+}
+
+function sentenceStart(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1)
 }
