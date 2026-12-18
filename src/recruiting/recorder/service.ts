@@ -33,6 +33,13 @@ import {
   readingCorrection,
   readingTexts,
 } from './reading.js'
+
+const suggestionText = {
+  advance: 'A IA sugere seguir',
+  reject: 'A IA sugere reprovar',
+  unsure: 'A IA não tem certeza',
+} as const
+
 import type { InterviewRecording, InterviewRecordingStore } from './store.js'
 import type { AudioTranscriber } from './transcriber.js'
 
@@ -225,7 +232,11 @@ export class InterviewRecorder {
           lines: lines.length,
           retried: Boolean(correction),
         },
-        recordedOutput: (reading) => ({ signals: reading.signals.length, criteria: reading.criteria.length }),
+        recordedOutput: (reading) => ({
+          signals: reading.signals.length,
+          criteria: reading.criteria.length,
+          suggestion: reading.verdict.suggestion,
+        }),
         call: {
           feature: 'recruiting.interview_reading',
           system: interviewReadingSystem(),
@@ -241,6 +252,18 @@ export class InterviewRecorder {
       if (protectedTermsIn(readingTexts(reading)).length) return
       await this.deps.store.saveReading(recording, reading)
       recording.hasReading = true
+      await this.ctx.event(
+        recording.applicationId,
+        null,
+        'interview_verdict',
+        `${suggestionText[reading.verdict.suggestion]} depois de ${stage?.name ?? recording.stage}: ${reading.verdict.reason}`,
+        {
+          interviewId: recording.interviewId,
+          stage: recording.stage,
+          suggestion: reading.verdict.suggestion,
+          reason: reading.verdict.reason,
+        },
+      )
     } catch (error) {
       if (error instanceof ModelGatewayError && error.code === 'not_configured') return
       throw error

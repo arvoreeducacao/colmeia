@@ -46,6 +46,7 @@ const reading = {
   criteria: [
     { criterion: 'Vendas por telefone', evidence: 'shown', note: 'Dois anos com meta.', atSeconds: 12 },
   ],
+  verdict: { suggestion: 'advance', reason: 'Mostrou vendas por telefone com meta batida.' },
 }
 
 describe.skipIf(!testDatabaseUrl)('the recorder joins the interviews Colmeia books', () => {
@@ -55,6 +56,7 @@ describe.skipIf(!testDatabaseUrl)('the recorder joins the interviews Colmeia boo
   const objects = createMemoryRecordingObjects()
   let applicationId = ''
   let interviewId = ''
+  let openingId = ''
 
   beforeAll(async () => {
     h = await createHarness(
@@ -69,6 +71,7 @@ describe.skipIf(!testDatabaseUrl)('the recorder joins the interviews Colmeia boo
       },
     )
     const opening = await h.openOpening()
+    openingId = opening.id
     const body = candidate('Camila Souza', 'camila@example.com')
     await h.apply(opening.slug, body)
     applicationId = await h.applicationIdOf(body.email)
@@ -147,6 +150,31 @@ describe.skipIf(!testDatabaseUrl)('the recorder joins the interviews Colmeia boo
     expect(team.body.evidence.interviews[0]).toMatchObject({ transcript: true, video: true })
     const record = await h.call(people.peopleTeam, 'GET', `/applications/${applicationId}/record`)
     expect(record.body.events.map((e: { type: string }) => e.type)).toContain('interview_recorded')
+  })
+
+  it('asks whoever runs the interview to decide, with the suggestion from the reading', async () => {
+    const page = await h.call(people.peopleTeam, 'GET', `/openings/${openingId}`)
+    const decision = page.body.decisions.find((d: { title: string }) => d.title.startsWith('Decidir'))
+    expect(decision).toMatchObject({
+      title: expect.stringContaining('de Camila'),
+      detail: 'A IA leu a entrevista e sugere seguir: Mostrou vendas por telefone com meta batida.',
+      options: [
+        expect.objectContaining({ id: 'advance', primary: true }),
+        expect.objectContaining({ id: 'reject', primary: false }),
+      ],
+    })
+    const peer = await h.call(people.peer, 'GET', `/openings/${openingId}`)
+    expect(peer.body.decisions ?? []).not.toContainEqual(expect.objectContaining({ id: decision.id }))
+    const before = await h.call(people.peopleTeam, 'GET', `/applications/${applicationId}/record`)
+    const stage = before.body.application.stage
+    const decided = await h.call(people.peopleTeam, 'POST', `/decisions/${decision.id}`, {
+      optionId: 'advance',
+    })
+    expect(decided.status).toBeLessThan(300)
+    const after = await h.call(people.peopleTeam, 'GET', `/applications/${applicationId}/record`)
+    expect(after.body.application.stage).not.toBe(stage)
+    const again = await h.call(people.peopleTeam, 'GET', `/openings/${openingId}`)
+    expect(again.body.decisions.map((d: { id: string }) => d.id)).not.toContain(decision.id)
   })
 
   it('opens the transcript and the video only to the people team and the interviewers', async () => {

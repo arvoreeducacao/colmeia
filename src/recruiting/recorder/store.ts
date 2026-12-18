@@ -2,7 +2,7 @@ import type { Pool } from '../../db/pool.js'
 import type { Reader } from '../../security/audit.js'
 import type { FieldVault, SealedRef } from '../../security/vault.js'
 import type { TranscriptLine } from './client.js'
-import { type InterviewReading, interviewReadingSchema } from './reading.js'
+import { type InterviewReading, storedReadingSchema } from './reading.js'
 
 export const recordingStatuses = ['waiting', 'recording', 'saving', 'done', 'failed'] as const
 export type RecordingStatus = (typeof recordingStatuses)[number]
@@ -291,7 +291,7 @@ export class InterviewRecordingStore {
 
   async readReading(reader: Reader, recording: InterviewRecording): Promise<InterviewReading | null> {
     const value = await this.sealedValue(reader, recording, 'interview_reading', 'reading')
-    return value === null ? null : interviewReadingSchema.parse(JSON.parse(value))
+    return value === null ? null : storedReadingSchema.parse(JSON.parse(value))
   }
 
   async readFileKey(reader: Reader, recording: InterviewRecording): Promise<Buffer | null> {
