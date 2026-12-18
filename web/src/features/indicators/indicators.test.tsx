@@ -157,4 +157,19 @@ describe('people indicators', () => {
     expect(kpis).toContain('14 · 9')
     expect(kpis).toContain('entraram · saíram')
   })
+
+  it('opens a company-wide finding with a capital letter and no team name', () => {
+    const finding = exampleInsights().note?.findings[0] as Finding
+    const company = {
+      ...finding,
+      params: { team: 'a empresa', scope: 'company', exits: 19, before: 9, days: 90 },
+    }
+    expect(findingTitle(company)).toBe('A empresa teve 19 saídas em 90 dias')
+  })
+
+  it('tells apart areas with the same name in the teams table', () => {
+    const html = renderToStaticMarkup(<Teams indicators={insights.indicators} />)
+    expect(html).toContain('Institucional · Operação')
+    expect(html).toContain('Institucional · Corporativo')
+  })
 })

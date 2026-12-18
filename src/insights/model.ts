@@ -240,9 +240,41 @@ function groupOf(teams: readonly Team[], level: readonly Team[]): Map<string, st
   return group
 }
 
+export function teamLabels(
+  level: readonly Team[],
+  teams: readonly Team[],
+  people: readonly Pick<Person, 'id' | 'name' | 'preferredName'>[],
+): Map<string, string> {
+  const byId = new Map(teams.map((team) => [team.id, team]))
+  const personName = new Map(people.map((person) => [person.id, person.preferredName ?? person.name]))
+  const parentName = (team: Team) => (team.parentId ? (byId.get(team.parentId)?.name ?? null) : null)
+  const leaderName = (team: Team) => (team.leadId ? (personName.get(team.leadId) ?? null) : null)
+  const distinct = (values: (string | null)[]) =>
+    values.every((value) => value !== null) && new Set(values).size === values.length
+  const labels = new Map(level.map((team) => [team.id, team.name]))
+  const byName = new Map<string, Team[]>()
+  for (const team of level) byName.set(team.name, [...(byName.get(team.name) ?? []), team])
+  for (const [name, same] of byName) {
+    if (same.length < 2) continue
+    const parents = same.map(parentName)
+    const leaders = same.map(leaderName)
+    same.forEach((team, index) => {
+      const extra = distinct(parents)
+        ? parents[index]
+        : distinct(leaders)
+          ? leaders[index]
+          : String(index + 1)
+      labels.set(team.id, `${name} · ${extra}`)
+    })
+  }
+  return labels
+}
+
 function teamMovement(input: IndicatorInput, before: string, earlier: string) {
   const level = teamLevel(input.teams)
   const group = groupOf(input.teams, level)
+  const labels = teamLabels(level, input.teams, input.people)
+  const company = level.length === 1 && !level[0]?.parentId
   const members = new Map<string | null, number>()
   for (const person of input.people) {
     if (!employedOn(person, input.today)) continue
@@ -255,7 +287,8 @@ function teamMovement(input: IndicatorInput, before: string, earlier: string) {
       const people = input.people.filter((person) => person.teamId && group.get(person.teamId) === team.id)
       return {
         id: team.id,
-        name: team.name,
+        name: labels.get(team.id) ?? team.name,
+        company,
         now: people.filter((person) => employedOn(person, input.today)).length,
         before: people.filter((person) => employedOn(person, before)).length,
         admissions: people.filter((person) => inWindow(person.startDate, before, input.today)).length,
@@ -399,6 +432,19 @@ export function computeIndicators(input: IndicatorInput): Indicators {
   }
 }
 
+const exitsParams = (team: { name: string; company: boolean; exits: number; previousExits: number }) => ({
+  team: team.company ? COMPANY_SUBJECT : team.name,
+  scope: team.company ? 'company' : 'team',
+  exits: team.exits,
+  before: team.previousExits,
+  days: WINDOW_DAYS,
+})
+
+export const COMPANY_SUBJECT = 'a empresa'
+
+export const exitsRising = (team: { exits: number; previousExits: number }) =>
+  team.exits >= 2 && team.exits > team.previousExits
+
 type Candidate = Omit<Finding, 'status' | 'decidedBy' | 'decidedAt' | 'sent'> & { weight: number }
 
 const nameOf = (person: Pick<Person, 'name' | 'preferredName'>) => person.preferredName ?? person.name
@@ -413,12 +459,12 @@ export function findFindings(input: IndicatorInput, indicators: Indicators): Fin
   const earlier = addDays(before, -WINDOW_DAYS)
   const candidates: Candidate[] = []
   for (const team of teamMovement(input, before, earlier).rows) {
-    if (team.exits < 2 || team.exits <= team.previousExits) continue
+    if (!exitsRising(team)) continue
     const leader = leaderRef(team.leadId)
     candidates.push({
       id: `exits_up:${team.id}`,
       kind: 'exits_up',
-      params: { team: team.name, exits: team.exits, before: team.previousExits, days: WINDOW_DAYS },
+      params: exitsParams(team),
       action: leader ? { kind: 'nudge_leader', leader } : null,
       weight: 50 + team.exits,
     })
@@ -509,7 +555,7 @@ export function nudgeText(finding: Finding, url: string): string | null {
   const p = finding.params
   switch (finding.kind) {
     case 'exits_up':
-      return `Oi! O time de Gente notou ${p.exits} saídas no ${p.team} nos últimos ${p.days} dias, mais que no período anterior. Podemos marcar 30 minutos para entender o que está acontecendo? <${url}|Ver na Colmeia>`
+      return `Oi! O time de Gente notou ${p.exits} saídas ${p.scope === 'company' ? 'na empresa' : `no ${p.team}`} nos últimos ${p.days} dias, mais que no período anterior. Podemos marcar 30 minutos para entender o que está acontecendo? <${url}|Ver na Colmeia>`
     case 'opening_stuck':
       return `Oi! ${p.count} candidaturas da vaga ${p.opening} estão paradas em ${p.stage} há mais de ${p.days} dias. Consegue dar um retorno a elas nesta semana? <${url}|Abrir a vaga na Colmeia>`
     case 'vacation_due':
@@ -517,4 +563,31 @@ export function nudgeText(finding: Finding, url: string): string | null {
     default:
       return null
   }
+}
+
+const openStatuses = new Set<FindingStatus>(['proposed', 'informed'])
+
+export function reconcileNote(
+  note: Note,
+  indicators: Indicators,
+  teams: readonly { id: string; name: string; company: boolean; exits: number; previousExits: number }[],
+  message: (finding: Finding) => string | null,
+): Note {
+  const byId = new Map(teams.map((team) => [team.id, team]))
+  const findings = note.findings.flatMap((finding): Finding[] => {
+    if (finding.kind !== 'exits_up' || !openStatuses.has(finding.status)) return [finding]
+    const team = byId.get(finding.id.slice('exits_up:'.length))
+    if (!team || !exitsRising(team)) return []
+    const params = { ...exitsParams(team), days: indicators.windowDays }
+    const same = Object.entries(params).every(([key, value]) => finding.params[key] === value)
+    if (same) return [finding]
+    const updated = { ...finding, params }
+    return [{ ...updated, message: updated.action ? message(updated) : null }]
+  })
+  return { ...note, findings }
+}
+
+export function movementTeams(input: IndicatorInput) {
+  const before = addDays(input.today, -WINDOW_DAYS)
+  return teamMovement(input, before, addDays(before, -WINDOW_DAYS)).rows
 }

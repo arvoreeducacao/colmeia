@@ -9,8 +9,13 @@ import {
   type FunnelOpening,
   findFindings,
   type IndicatorInput,
+  movementTeams,
+  type Note,
   noteDue,
+  nudgeText,
+  reconcileNote,
   stageFunnels,
+  teamLabels,
   teamLevel,
   weekOf,
 } from './model.js'
@@ -390,5 +395,119 @@ describe('insights service', () => {
     })
     expect(await approved.json()).toMatchObject({ status: 'approved', sent: true, message: 'Texto editado' })
     expect(slack.direct.mock.calls[0]?.[1].text).toBe('Texto editado')
+  })
+})
+
+describe('team names on screen', () => {
+  it('tells apart two areas with the same name by parent, then leader, then order', () => {
+    const lead = (name: string) => person({ teamId: null, name })
+    const ana = lead('Ana Prado')
+    const bia = lead('Bia Lopes')
+    const root = team('Empresa')
+    const ops = team('Operação', root.id)
+    const corp = team('Corporativo', root.id)
+    const first = team('Institucional', ops.id)
+    const second = team('Institucional', corp.id)
+    expect([...teamLabels([first, second], [root, ops, corp, first, second], []).values()]).toEqual([
+      'Institucional · Operação',
+      'Institucional · Corporativo',
+    ])
+    const byLeader = [team('Institucional', root.id, ana.id), team('Institucional', root.id, bia.id)]
+    expect([...teamLabels(byLeader, [root, ...byLeader], [ana, bia]).values()]).toEqual([
+      'Institucional · Ana Prado',
+      'Institucional · Bia Lopes',
+    ])
+    const plain = [team('Institucional', root.id), team('Institucional', root.id), team('Vendas', root.id)]
+    expect([...teamLabels(plain, [root, ...plain], []).values()]).toEqual([
+      'Institucional · 1',
+      'Institucional · 2',
+      'Vendas',
+    ])
+  })
+
+  it('shows the disambiguated name in the teams table', () => {
+    const root = team('Empresa')
+    const first = team('Institucional', root.id)
+    const second = team('Institucional', root.id)
+    const people = [
+      ...Array.from({ length: 6 }, () => person({ teamId: first.id })),
+      ...Array.from({ length: 5 }, () => person({ teamId: second.id })),
+    ]
+    const indicators = computeIndicators(input({ teams: [root, first, second], people }))
+    expect(indicators.headcount.teams.map((item) => item.name)).toEqual([
+      'Institucional · 1',
+      'Institucional · 2',
+    ])
+  })
+})
+
+describe('the weekly note against the current numbers', () => {
+  it('names the company as the company, never by its root team', () => {
+    const root = team('Árvore')
+    const people = [
+      ...Array.from({ length: 8 }, () => person({ teamId: root.id })),
+      ...Array.from({ length: 3 }, () =>
+        person({ teamId: root.id, status: 'offboarded', endDate: '2026-11-20' }),
+      ),
+    ]
+    const data = input({ teams: [root], people, funnel: [] })
+    const [finding] = findFindings(data, computeIndicators(data))
+    expect(finding?.params).toMatchObject({ team: 'a empresa', scope: 'company', exits: 3 })
+    expect(nudgeText(finding as NonNullable<typeof finding>, 'https://x')).toContain('3 saídas na empresa')
+  })
+
+  it('drops a finding about a team the page no longer shows and refreshes changed figures', () => {
+    const data = input()
+    const indicators = computeIndicators(data)
+    const teams = movementTeams(data)
+    const sales = teams.find((item) => item.name === 'Vendas') as (typeof teams)[number]
+    const base = {
+      action: null,
+      decidedBy: null,
+      decidedAt: null,
+      sent: null,
+      message: null,
+    }
+    const note: Note = {
+      id: 'note',
+      week: '2026-12-14',
+      createdAt: '2026-12-14T12:00:00.000Z',
+      findings: [
+        {
+          ...base,
+          id: 'exits_up:old-root',
+          kind: 'exits_up',
+          params: { team: 'Árvore', exits: 17, before: 9, days: 90 },
+          status: 'informed',
+        },
+        {
+          ...base,
+          id: `exits_up:${sales.id}`,
+          kind: 'exits_up',
+          params: { team: 'Vendas', exits: 2, before: 0, days: 90 },
+          action: { kind: 'nudge_leader', leader: { id: 'l', name: 'Lia Moura' } },
+          message: 'texto antigo com 2 saídas',
+          status: 'proposed',
+        },
+        {
+          ...base,
+          id: 'exits_up:sent-before',
+          kind: 'exits_up',
+          params: { team: 'Antigo', exits: 4, before: 1, days: 90 },
+          status: 'approved',
+          message: 'mandado',
+        },
+      ],
+    }
+    const result = reconcileNote(note, indicators, teams, (finding) => `novo ${finding.params.exits}`)
+    expect(result.findings.map((finding) => finding.id)).toEqual([
+      `exits_up:${sales.id}`,
+      'exits_up:sent-before',
+    ])
+    expect(result.findings[0]).toMatchObject({
+      params: { team: 'Vendas', scope: 'team', exits: 3, before: 0 },
+      message: 'novo 3',
+    })
+    expect(result.findings[1]?.message).toBe('mandado')
   })
 })
