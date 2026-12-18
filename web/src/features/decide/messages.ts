@@ -18,6 +18,7 @@ export const decideMessages = {
     total: { zero: '', one: ', 1 no total.', other: ', {count} no total.' },
   },
   urgent: 'Mais urgente',
+  due: { late: 'Prazo era {date}', today: 'Prazo hoje', on: 'Prazo {date}' },
   groups: { today: 'Hoje', week: 'Esta semana', later: 'Pode esperar' },
   live: {
     title: 'A IA agora',

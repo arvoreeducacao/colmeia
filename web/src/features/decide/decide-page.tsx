@@ -24,7 +24,7 @@ import {
 } from './decisions.js'
 import { decideMessages as t } from './messages.js'
 import { calendarDay, groupByUrgency, type Ranked, rank } from './urgency.js'
-import { type DecisionView, present } from './view.js'
+import { type DecisionView, dayMonth, present } from './view.js'
 import type { Work } from './work-api.js'
 import { caringLine, caringPaths, workPath, workText, workTime } from './work-view.js'
 
@@ -115,9 +115,17 @@ function Facts({ facts }: { facts: DecisionView['facts'] }) {
   )
 }
 
-function DecisionRow({ shown }: { shown: Shown }) {
+function dueFact(ranked: Ranked | undefined, today: string): DecisionView['facts'] {
+  if (!ranked?.due || ranked.decision.area === 'probation') return []
+  if (ranked.overdue) return [{ text: interpolate(t.due.late, { date: dayMonth(ranked.due) }), tone: 'risk' }]
+  if (ranked.due === today) return [{ text: t.due.today }]
+  return []
+}
+
+function DecisionRow({ shown, ranked, today }: { shown: Shown; ranked?: Ranked; today: string }) {
   const { decision, state } = shown
-  const view = present(decision)
+  const base = present(decision)
+  const view = { ...base, facts: [...dueFact(ranked, today), ...base.facts] }
   return (
     <li className={rowClass[state]} aria-hidden={state === 'leaving' ? true : undefined}>
       <div className="dc-text">
@@ -133,9 +141,10 @@ function DecisionRow({ shown }: { shown: Shown }) {
   )
 }
 
-function Hero({ ranked }: { ranked: Ranked }) {
+function Hero({ ranked, today }: { ranked: Ranked; today: string }) {
   const { decision, overdue } = ranked
-  const view = present(decision)
+  const base = present(decision)
+  const view = { ...base, facts: [...dueFact(ranked, today), ...base.facts] }
   return (
     <section className="dc-hero" aria-labelledby="dc-hero-title">
       <p className="dc-hero-eyebrow">
@@ -370,7 +379,7 @@ export function DecideBox({
         </div>
       ) : (
         <>
-          {grouped.hero ? <Hero ranked={grouped.hero} /> : null}
+          {grouped.hero ? <Hero ranked={grouped.hero} today={today} /> : null}
           <div className="dc-groups">
             {grouped.groups.map((group) => (
               <section key={group.urgency} className="dc-group" aria-labelledby={`dc-group-${group.urgency}`}>
@@ -381,7 +390,9 @@ export function DecideBox({
                 <ul className="dc-list">
                   {group.items.flatMap((ranked) => {
                     const item = shownById.get(ranked.decision.id)
-                    return item ? [<DecisionRow key={item.decision.id} shown={item} />] : []
+                    return item
+                      ? [<DecisionRow key={item.decision.id} shown={item} ranked={ranked} today={today} />]
+                      : []
                   })}
                 </ul>
               </section>
