@@ -29,8 +29,10 @@ Create an app from this manifest, install it in the workspace, then set `SLACK_A
   },
   "oauth_config": {
     "scopes": {
-      "bot": ["app_mentions:read", "chat:write", "im:history", "users:read", "users:read.email"]
-    }
+      "bot": ["app_mentions:read", "chat:write", "im:history", "users:read", "users:read.email"],
+      "user": ["im:history", "im:read", "mpim:history", "mpim:read"]
+    },
+    "redirect_urls": ["https://<your Colmeia address>/auth/slack/callback"]
   },
   "settings": {
     "event_subscriptions": { "bot_events": ["app_mention", "message.im"] },
@@ -43,3 +45,12 @@ Create an app from this manifest, install it in the workspace, then set `SLACK_A
 ```
 
 A Slack app delivers each event to one listener only, so the tokens of this app go to one Colmeia deployment.
+
+## Personal connection
+
+Each person can connect their own Slack account, so the climate reading can learn from their direct and group messages as aggregated themes. It is read only: Colmeia asks for the user scopes `im:history`, `im:read`, `mpim:history` and `mpim:read` and never for a write scope or a bot scope.
+
+- Set `SLACK_CLIENT_ID` and `SLACK_CLIENT_SECRET` (see `docs/configuration.md`) and add the redirect URL `BASE_URL` + `/auth/slack/callback` to the app.
+- The person starts at `/auth/slack/connect` while signed in. Slack sends them back to `/auth/slack/callback`, which accepts the connection only when the Slack e-mail (read with the bot token) is the work e-mail of the signed-in person. Any other account is refused and its token is revoked at once.
+- `GET /api/slack/connection` tells the person whether they are connected; `DELETE /api/slack/connection` revokes the token at Slack (`auth.revoke`) and wipes it. The API never returns the token.
+- The token is sealed in `slack_connections` and opened only inside the server, by `listConnected()` in `src/slack/connections`.
