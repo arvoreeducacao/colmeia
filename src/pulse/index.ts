@@ -10,9 +10,12 @@ import { PulseService, type PulseSlack } from './service.js'
 import { ClimateReadingStore, ClimateSignals } from './signals.js'
 import { createPulseSlackHandler } from './slack.js'
 import {
+  type ConnectedReader,
   createSlackClimateClient,
-  PostgresSlackChannelStore,
+  createSlackMemberClient,
   PostgresSlackClimateStore,
+  PostgresSlackDirectClimateStore,
+  PostgresSlackExcludedChannelStore,
 } from './slack-climate.js'
 import { PulseStore } from './store.js'
 
@@ -24,8 +27,8 @@ export type PulseModuleDeps = {
   slack?: PulseSlack | null
   baseUrl: string
   launches?: Launches
-  roles?: { holders(role: 'people_team'): Promise<string[]> }
-  slackClimate?: { botToken: string } | null
+  roles?: { holders(role: 'people_team' | 'admin'): Promise<string[]> }
+  slackClimate?: { botToken: string; connected?: () => Promise<readonly ConnectedReader[]> } | null
   now?: () => Date
   timeZone?: string
 }
@@ -66,8 +69,13 @@ export function createPulseModule(deps: PulseModuleDeps) {
         slack: deps.slackClimate
           ? {
               client: createSlackClimateClient(deps.slackClimate.botToken),
-              channels: new PostgresSlackChannelStore(deps.pool),
+              excluded: new PostgresSlackExcludedChannelStore(deps.pool),
               climate: new PostgresSlackClimateStore(deps.pool),
+              members: deps.slackClimate.connected
+                ? { client: createSlackMemberClient(), connected: deps.slackClimate.connected }
+                : undefined,
+              direct: new PostgresSlackDirectClimateStore(deps.pool),
+              roles: deps.roles,
             }
           : null,
         now: deps.now,

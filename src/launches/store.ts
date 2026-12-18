@@ -1,7 +1,15 @@
 import type { Pool } from '../db/pool.js'
 
-export const launchKeys = ['one_on_one_nudges', 'peer_feedback', 'weekly_checkin', 'climate_signals'] as const
+export const launchKeys = [
+  'one_on_one_nudges',
+  'peer_feedback',
+  'weekly_checkin',
+  'climate_signals',
+  'slack_direct_climate',
+] as const
 export type LaunchKey = (typeof launchKeys)[number]
+
+export const onByDefault: ReadonlySet<LaunchKey> = new Set(['slack_direct_climate'])
 
 export type Launch = {
   key: LaunchKey
@@ -25,7 +33,7 @@ export class LaunchStore implements Launches {
       const row = rows.find((item) => item.key === key)
       return row
         ? { key, enabled: row.enabled, changedBy: row.changed_by, changedAt: row.changed_at.toISOString() }
-        : { key, enabled: false, changedBy: null, changedAt: null }
+        : { key, enabled: onByDefault.has(key), changedBy: null, changedAt: null }
     })
   }
 
@@ -47,7 +55,7 @@ export function fixedLaunches(enabled: Partial<Record<LaunchKey, Partial<Launch>
   return {
     async get(key) {
       const value = enabled[key]
-      return { key, enabled: false, changedBy: null, changedAt: null, ...value }
+      return { key, enabled: onByDefault.has(key), changedBy: null, changedAt: null, ...value }
     },
   }
 }

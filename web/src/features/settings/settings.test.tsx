@@ -5,7 +5,7 @@ import { flowAnchors, flowDefinitionSchema } from '../../../../src/flows/model.j
 import { renderSignedIn } from '../../app/test-render.js'
 import { fixtureSession } from '../../session/fixture-session.js'
 import type { Session } from '../../session/session.js'
-import { AgentsBody } from './agents-page.js'
+import { AgentsBody, LaunchRow } from './agents-page.js'
 import { createTemplate, publishTemplate, SendError, saveDraft, testTemplate } from './api.js'
 import { addStep, changeStep, dayText, definitionProblems, removeStep, stepExtras } from './definition.js'
 import {
@@ -20,15 +20,13 @@ import { exampleLaunches } from './launches-api.js'
 import { messages } from './messages.js'
 import { FlowTemplatesLoading, TemplateEditorLoading } from './settings-loading.js'
 import { firstTemplate, TemplateNav } from './settings-page.js'
-import { addCopy, LEAVE_MS, removeCopy, SlackChannelsView } from './slack-channels.js'
+import { LEAVE_MS, SlackChannelsView } from './slack-channels.js'
 import {
   addSlackChannel,
   exampleSlackChannels,
-  joinSlackChannels,
   removeSlackChannel,
   type SlackChannels,
   slackChannelsSchema,
-  waitingChannels,
 } from './slack-channels-api.js'
 import { StepsTable } from './step-editor.js'
 import { TemplateEditorView, TestResults } from './template-editor.js'
@@ -245,96 +243,79 @@ describe('settings client', () => {
 })
 
 describe('agent launches', () => {
-  it('lists the four agents off by default, each with what it does and never does', () => {
-    const launches = exampleLaunches().map((launch) => ({ ...launch, enabled: false, changedAt: null }))
-    const html = renderToStaticMarkup(<AgentsBody launches={launches} onSaved={() => {}} />)
+  it('lists every agent with what it does and never does, the direct messages switch last and on', () => {
+    const launches = exampleLaunches().map((launch) => ({
+      ...launch,
+      enabled: launch.key === 'slack_direct_climate',
+      changedAt: null,
+    }))
+    const html = inRouter(<AgentsBody launches={launches} onSaved={() => {}} />)
     expect(html).toContain('Lembrete de 1:1 pela agenda')
     expect(html).toContain('Feedback entre pessoas')
     expect(html).toContain('Check-in semanal')
     expect(html).toContain('Leitura do clima por outros sinais')
-    expect(html.match(/>Desligado</g)).toHaveLength(4)
+    expect(html.indexOf('Leitura do clima por outros sinais')).toBeLessThan(
+      html.indexOf('Mensagens diretas no clima'),
+    )
+    expect(html).toContain('Regras de Mensagens diretas no clima')
+    expect(html.match(/aria-checked="true"[^>]*>Ligado</g)).toHaveLength(1)
+    expect(exampleLaunches().find((launch) => launch.key === 'slack_direct_climate')?.enabled).toBe(true)
     expect(html).toContain('Regras de Check-in semanal')
-    expect(html).toContain('só para leitura')
+    expect(html).toContain('Nunca guarda nome')
     expect(html).not.toContain('o agente')
   })
 })
 
-describe('slack channels of the climate reading', () => {
+describe('slack channels taken out of the climate', () => {
   const same = async () => exampleSlackChannels()
-  const view = (data: SlackChannels, enabled: boolean) =>
-    renderToStaticMarkup(
-      <SlackChannelsView data={data} enabled={enabled} onAdd={same} onRemove={same} onChange={() => {}} />,
-    )
+  const view = (data: SlackChannels) =>
+    renderToStaticMarkup(<SlackChannelsView data={data} onAdd={same} onRemove={same} onChange={() => {}} />)
 
-  it('lists the channels Gente added, with a way to take each one out', () => {
+  it('lists the channels Gente took out, with a way to read each one again', () => {
     const data = exampleSlackChannels()
     expect(slackChannelsSchema.safeParse(data).success).toBe(true)
-    const html = view(data, false)
-    expect(html).toContain('Canais do Slack que a leitura lê')
-    expect(html).toContain('vendas')
-    expect(html).toContain('32 pessoas')
-    expect(html).toContain('aria-label="Tirar #vendas da leitura"')
-    expect(html).toContain('Adicionar canal')
+    const html = view(data)
+    expect(html).toContain('Canais que não entram no clima')
+    expect(html).toContain('sem a Colmeia entrar em nenhum')
+    expect(html).toContain('financeiro')
+    expect(html).toContain('9 pessoas')
+    expect(html).toContain('aria-label="Voltar a ler #financeiro"')
+    expect(html).toContain('Tirar um canal')
     expect(html).not.toContain('produto')
-  })
-
-  it('says a saved channel waits for the reading to be on, and only that one', () => {
-    const data = exampleSlackChannels()
-    const joined = {
-      ...data,
-      channels: data.channels.map((channel, index) => ({
-        ...channel,
-        joinedAt: index === 0 ? '2027-03-01T13:00:00.000Z' : null,
-      })),
-    }
-    expect(view(joined, true).match(/entra quando a leitura for ligada/g)).toHaveLength(1)
-    expect(waitingChannels(joined).map((channel) => channel.name)).toEqual(['atendimento'])
-  })
-
-  it('starts with no channel, says when the reading uses Slack and offers to add one right below', () => {
-    const html = view(
-      { available: true, enabled: false, channels: [], options: exampleSlackChannels().options },
-      false,
-    )
-    expect(html).toContain('Nenhum canal ainda. A leitura usa o Slack depois que Gente adicionar um canal.')
-    expect(html.indexOf('Nenhum canal ainda.')).toBeLessThan(html.indexOf('Adicionar canal'))
-  })
-
-  it('asks before adding: joining now with the reading on, saving only with it off', () => {
-    expect(addCopy('vendas', true)).toEqual({
-      title: 'Adicionar #vendas à leitura?',
-      text: 'Todo mundo em #vendas vai ver a mensagem "Colmeia entrou no canal".',
-      action: 'Adicionar e entrar',
-    })
-    const later = addCopy('vendas', false)
-    expect(later.action).toBe('Adicionar')
-    expect(later.text).toContain('quando a leitura for ligada')
-  })
-
-  it('asks before taking a channel out and lets the row leave in 300 ms', () => {
-    expect(removeCopy('vendas', true)).toEqual({
-      title: 'Tirar #vendas?',
-      text: 'A Colmeia sai do canal e todos veem a saída.',
-      action: 'Tirar',
-    })
-    expect(removeCopy('vendas', false).text).not.toContain('todos veem')
+    expect(html).not.toContain('role="alertdialog"')
     expect(LEAVE_MS).toBe(300)
   })
 
-  it('lists the channels Colmeia will join when Gente turns the reading on', () => {
-    expect(messages.agents.turnOn.text).toContain('"Colmeia entrou no canal"')
-    expect(messages.agents.turnOn.yes).toBe('Ligar e entrar')
+  it('starts empty, saying every public channel of who connected comes in', () => {
+    const html = view({ available: true, channels: [], options: exampleSlackChannels().options })
+    expect(html).toContain('Nenhum canal fora. Todos os canais públicos de quem conectou entram na leitura.')
+    expect(html.indexOf('Nenhum canal fora.')).toBeLessThan(html.indexOf('Tirar um canal'))
   })
 
-  it('adds, takes out and joins channels through the reading', async () => {
+  it('says in the row what the reading reads and never reads, with a link to Meu Slack', () => {
+    const climate = messages.agents.items.climate_signals
+    expect(climate).not.toHaveProperty('rules')
+    expect(climate.reads).toContain('os canais públicos de quem conectou o Slack')
+    expect(climate.never).toContain('Nunca guarda nome, citação, mensagem ou canal')
+    const html = inRouter(
+      <LaunchRow
+        launch={{ key: 'climate_signals', enabled: false, changedBy: null, changedAt: null }}
+        onSaved={() => {}}
+      />,
+    )
+    expect(html).toContain(climate.reads)
+    expect(html).toContain('href="/me/slack" data-discover="true">Ver o que a Colmeia lê</a>')
+    expect(html).not.toContain('Regras de Leitura do clima')
+  })
+
+  it('takes out and puts back channels through the reading, with no join', async () => {
     const calls: { url: string; method: string; body?: string }[] = []
     const fetcher = (async (url: string, init: RequestInit) => {
       calls.push({ url, method: init.method ?? 'GET', body: init.body as string | undefined })
-      return Response.json({ available: true, enabled: true, channels: [], options: [] })
+      return Response.json({ available: true, channels: [], options: [] })
     }) as unknown as typeof fetch
     await addSlackChannel('C0EXAMPLE03', fetcher)
     await removeSlackChannel('C0EXAMPLE03', fetcher)
-    await joinSlackChannels(fetcher)
     expect(calls).toEqual([
       {
         url: '/api/pulse/signals/slack-channels',
@@ -342,7 +323,6 @@ describe('slack channels of the climate reading', () => {
         body: JSON.stringify({ channelId: 'C0EXAMPLE03' }),
       },
       { url: '/api/pulse/signals/slack-channels/C0EXAMPLE03', method: 'DELETE', body: undefined },
-      { url: '/api/pulse/signals/slack-channels/join', method: 'POST', body: undefined },
     ])
   })
 })

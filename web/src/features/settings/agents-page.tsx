@@ -1,9 +1,9 @@
 import { WarningCircle } from '@phosphor-icons/react'
 import { type ReactNode, useState } from 'react'
+import { Link } from 'react-router'
 import { useResource } from '../../api/use-resource.js'
 import { formatCalendarDate, interpolate } from '../../i18n/format.js'
 import { PageHeader } from '../../shell/page-header.js'
-import { AlertDialog } from '../../ui/alert-dialog.js'
 import { ChoiceGroup } from '../../ui/choice-group.js'
 import { HelpTip } from '../../ui/help-tip.js'
 import { ResourceView } from '../../ui/resource-view.js'
@@ -13,11 +13,9 @@ import { SettingsTabs } from './settings-tabs.js'
 import { SlackChannelsView } from './slack-channels.js'
 import {
   addSlackChannel,
-  joinSlackChannels,
   loadSlackChannels,
   removeSlackChannel,
   type SlackChannels,
-  waitingChannels,
 } from './slack-channels-api.js'
 
 const t = messages.agents
@@ -28,25 +26,18 @@ const dayOf = (iso: string) =>
 export function LaunchRow({
   launch,
   onSaved,
-  joinOnEnable = [],
-  onEnabled,
   children,
 }: {
   launch: Launch
   onSaved: (launches: Launch[]) => void
-  joinOnEnable?: readonly string[]
-  onEnabled?: () => Promise<void>
   children?: ReactNode
 }) {
   const [state, setState] = useState<'idle' | 'busy' | 'failed'>('idle')
-  const [asking, setAsking] = useState(false)
   const copy = t.items[launch.key]
   const change = async (enabled: boolean) => {
     setState('busy')
     try {
       onSaved(await setLaunch(launch.key, enabled))
-      if (enabled && onEnabled) await onEnabled()
-      setAsking(false)
       setState('idle')
     } catch {
       setState('failed')
@@ -57,10 +48,19 @@ export function LaunchRow({
       <div className="sg-agent-text">
         <h3 className="sg-agent-title" id={`sg-agent-${launch.key}`}>
           {copy.title}
-          <HelpTip label={interpolate(t.rulesOf, { name: copy.title })} text={copy.rules} />
+          {'rules' in copy ? (
+            <HelpTip label={interpolate(t.rulesOf, { name: copy.title })} text={copy.rules} />
+          ) : null}
         </h3>
         <p>{copy.does}</p>
-        {state === 'failed' && !asking ? (
+        {'reads' in copy ? (
+          <p className="sg-agent-reads">
+            {copy.reads}
+            <br />
+            {copy.never} <Link to="/me/slack">{copy.link}</Link>
+          </p>
+        ) : null}
+        {state === 'failed' ? (
           <p className="sg-agent-problem" role="alert">
             <WarningCircle aria-hidden="true" />
             {t.failed}
@@ -78,8 +78,7 @@ export function LaunchRow({
           onChange={(value) => {
             const enabled = value === 'on'
             if (state === 'busy' || enabled === launch.enabled) return
-            if (enabled && joinOnEnable.length > 0) setAsking(true)
-            else void change(enabled)
+            void change(enabled)
           }}
         />
         {launch.enabled && launch.changedAt ? (
@@ -89,30 +88,6 @@ export function LaunchRow({
         ) : null}
       </div>
       {children ? <div className="sg-agent-extra">{children}</div> : null}
-      {asking ? (
-        <AlertDialog
-          open
-          onOpenChange={(next) => {
-            if (!next) {
-              setAsking(false)
-              setState('idle')
-            }
-          }}
-          title={t.turnOn.title}
-          text={t.turnOn.text}
-          confirmLabel={t.turnOn.yes}
-          cancelLabel={t.turnOn.no}
-          busy={state === 'busy'}
-          error={state === 'failed' ? t.failed : null}
-          onConfirm={() => void change(true)}
-        >
-          <ul className="sg-join-list">
-            {joinOnEnable.map((name) => (
-              <li key={name}>#{name}</li>
-            ))}
-          </ul>
-        </AlertDialog>
-      ) : null}
     </li>
   )
 }
@@ -123,16 +98,10 @@ function ClimateRow({ launch, onSaved }: { launch: Launch; onSaved: (launches: L
   const slack = saved ?? (resource.status === 'ready' ? resource.data : null)
   const shown = slack?.available ? slack : null
   return (
-    <LaunchRow
-      launch={launch}
-      onSaved={onSaved}
-      joinOnEnable={shown ? waitingChannels(shown).map((channel) => channel.name) : []}
-      onEnabled={shown ? async () => setSaved(await joinSlackChannels()) : undefined}
-    >
+    <LaunchRow launch={launch} onSaved={onSaved}>
       {shown ? (
         <SlackChannelsView
           data={shown}
-          enabled={launch.enabled}
           onAdd={addSlackChannel}
           onRemove={removeSlackChannel}
           onChange={setSaved}
@@ -149,7 +118,13 @@ export function AgentsBody({
   launches: Launch[]
   onSaved: (launches: Launch[]) => void
 }) {
-  const order: LaunchKey[] = ['one_on_one_nudges', 'peer_feedback', 'weekly_checkin', 'climate_signals']
+  const order: LaunchKey[] = [
+    'one_on_one_nudges',
+    'peer_feedback',
+    'weekly_checkin',
+    'climate_signals',
+    'slack_direct_climate',
+  ]
   return (
     <section className="e-card sg-agents" aria-labelledby="sg-agents-title">
       <header>

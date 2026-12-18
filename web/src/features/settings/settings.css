@@ -780,30 +780,10 @@
   }
 }
 
-.sg-slack-waiting {
-  margin-left: 8px;
-  font-size: 12px;
-  font-weight: 400;
-  color: var(--muted);
-}
-
-.sg-slack-aside {
+.sg-slack-failed {
   margin: 0;
-  font-size: 12.5px;
-  line-height: 1.45;
-  color: var(--muted);
-}
-
-.sg-join-list {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
   font-size: 13px;
-  font-weight: 520;
-  color: var(--ink);
+  color: var(--st-risk-ink);
 }
 
 @media (max-width: 720px) {
@@ -819,4 +799,10 @@
   .sg-agent-switch {
     align-items: flex-start;
   }
+}
+
+.sg-agent-reads a {
+  color: var(--cera-action);
+  text-decoration: underline;
+  white-space: nowrap;
 }

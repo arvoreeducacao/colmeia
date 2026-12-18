@@ -10,6 +10,14 @@ import { SLACK_CALLBACK_PATH, SLACK_USER_SCOPES, type SlackConnectionsConfig } f
 import { signConnectState, verifyConnectState } from './state.js'
 import type { SlackConnectionStore } from './store.js'
 
+export {
+  CLIMATE_NOTICE_FLAG,
+  climateNotice,
+  climateNoticeEnabled,
+  PostgresSlackClimateNotices,
+  type SlackClimateNotices,
+  sendClimateNotice,
+} from './climate-notice.js'
 export { loadSlackConnectionsConfig, SLACK_CALLBACK_PATH, SLACK_USER_SCOPES } from './config.js'
 export { PostgresSlackConnectionStore } from './store.js'
 

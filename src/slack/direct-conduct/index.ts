@@ -17,6 +17,12 @@ const MISSED_ERROR = 'the day left the catch-up window without a read'
 const EARLIER_DAY = '[earlier day]'
 const CHUNK_CHARACTERS = 60_000
 
+export type DirectDayLine = { conversation: string; user: string; text: string; ts: string }
+
+export type DirectDayConversation = { id: string; participants: string[] }
+
+export type DirectDay = { day: string; conversations: DirectDayConversation[]; lines: DirectDayLine[] }
+
 export type DirectConductDeps = {
   connections: {
     listConnected(): Promise<{ personId: string; slackUserId: string; token: string }[]>
@@ -41,6 +47,7 @@ export type DirectConductDeps = {
   compliance: ComplianceCases | null
   index: CaseIndex
   reader?: DirectReader
+  onDay?: (day: DirectDay) => Promise<void>
   timeZone?: string
   now?: () => Date
 }
@@ -212,10 +219,21 @@ export class DirectConduct {
   private async readDay(compliance: ComplianceCases, survey: Survey, day: string): Promise<DirectConductRun> {
     const totals = { conversations: survey.eligible.length, read: 0, cases: 0, failed: survey.failed }
     const window = dayWindow(day, this.timeZone)
+    const lines: DirectDayLine[] = []
+    const conversations: DirectDayConversation[] = []
     for (const channel of survey.eligible) {
       try {
         const messages = await this.reader.messages(channel.token, channel.id, window.from, window.until)
         if (messages.length === 0) continue
+        conversations.push({ id: channel.id, participants: [...channel.ids] })
+        for (const message of messages)
+          if (!message.earlier && survey.members.has(message.user))
+            lines.push({
+              conversation: channel.id,
+              user: message.user,
+              text: decode(message.text),
+              ts: message.ts,
+            })
         totals.read += 1
         const sealed = await this.readChannel(
           compliance,
@@ -240,6 +258,14 @@ export class DirectConduct {
       output: totals,
       error: totals.failed > 0 ? `${totals.failed} conversations were not read` : null,
     })
+    if (totals.failed === 0 && this.deps.onDay) {
+      try {
+        await this.deps.onDay({ day, conversations, lines })
+      } catch (error) {
+        this.logFailure('day hook', error)
+      }
+    }
+    lines.length = 0
     return { status: totals.failed > 0 ? 'failed' : 'read', day, ...totals }
   }
 

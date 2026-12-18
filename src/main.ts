@@ -60,10 +60,13 @@ import { createKeyProvider, loadKeyConfig } from './security/keys.js'
 import { FieldVault } from './security/vault.js'
 import { createApp } from './server/app.js'
 import {
+  climateNoticeEnabled,
   createSlackConnections,
   createUnavailableSlackConnections,
   loadSlackConnectionsConfig,
+  PostgresSlackClimateNotices,
   PostgresSlackConnectionStore,
+  sendClimateNotice,
 } from './slack/connections/index.js'
 import { DirectConduct } from './slack/direct-conduct/index.js'
 import { createSlackModule, loadSlackConfig, slackSocketConfig } from './slack/index.js'
@@ -363,7 +366,9 @@ const pulse = createPulseModule({
   baseUrl: config.baseUrl,
   launches: launches.store,
   roles: sessions,
-  slackClimate: slackConfig ? { botToken: slackConfig.botToken } : null,
+  slackClimate: slackConfig
+    ? { botToken: slackConfig.botToken, connected: () => slackConnections.listConnected() }
+    : null,
   timeZone: process.env.TIME_ZONE || undefined,
 })
 const feedback = createFeedbackModule({
@@ -529,11 +534,25 @@ const slackConnections =
         sessions,
       })
     : createUnavailableSlackConnections()
+if (slackConnections.available && slackConfig && climateNoticeEnabled(process.env)) {
+  const connectionStore = new PostgresSlackConnectionStore(pool)
+  void sendClimateNotice({
+    connected: async () => connectionStore.listSealed(),
+    notices: new PostgresSlackClimateNotices(pool),
+    direct: createSlackDirect(slackConfig.botToken),
+    people: core,
+    baseUrl: config.baseUrl,
+  }).then(
+    (totals) => console.log(`slack climate notice: ${totals.sent} sent, ${totals.failed} failed`),
+    () => console.error('slack climate notice failed'),
+  )
+}
 if (!slackConnections.available)
   console.warn(
     'personal Slack connections are off: set SLACK_CLIENT_ID, SLACK_CLIENT_SECRET, SLACK_BOT_TOKEN, SESSION_SECRET and SLACK_TOKEN_KEY (or RECRUITING_TOKEN_KEY)',
   )
 if (complianceVault && slackConnections.available && gatewayConfig) {
+  const climateSignals = pulse.signals
   const directConduct = new DirectConduct({
     connections: slackConnections,
     people: core,
@@ -542,6 +561,7 @@ if (complianceVault && slackConnections.available && gatewayConfig) {
     actions: new AgentActionLog(pool),
     compliance: { vault: complianceVault, store: new ComplianceStore(pool) },
     index: (field, value) => vault.index(field, value),
+    onDay: climateSignals ? (day) => climateSignals.readDirectDay(day) : undefined,
     timeZone: process.env.TIME_ZONE || undefined,
   })
   backgroundLoops.push(() => directConduct.start())

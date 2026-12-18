@@ -3,7 +3,13 @@ import { fetchJson, fetchJsonOr } from '../../api/fetch-json.js'
 
 export const launchesApi = '/api/launches'
 
-export const launchKeys = ['one_on_one_nudges', 'peer_feedback', 'weekly_checkin', 'climate_signals'] as const
+export const launchKeys = [
+  'one_on_one_nudges',
+  'peer_feedback',
+  'weekly_checkin',
+  'climate_signals',
+  'slack_direct_climate',
+] as const
 export type LaunchKey = (typeof launchKeys)[number]
 
 const launchSchema = z.object({
@@ -23,6 +29,7 @@ export const exampleLaunches = (): Launch[] => [
   { key: 'peer_feedback', enabled: false, changedBy: null, changedAt: null },
   { key: 'weekly_checkin', enabled: false, changedBy: null, changedAt: null },
   { key: 'climate_signals', enabled: false, changedBy: null, changedAt: null },
+  { key: 'slack_direct_climate', enabled: true, changedBy: null, changedAt: null },
 ]
 
 export async function loadLaunches(signal: AbortSignal): Promise<Launch[]> {
