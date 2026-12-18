@@ -41,6 +41,7 @@ import { daysSince, formatClockOrDay, formatDueDate, formatNumber, formatPay, lo
 import { InternalMatchesSection } from './internal-matches.js'
 import { MailboxNotice, MailboxPrompt } from './mailbox.js'
 import { messages } from './messages.js'
+import { workplaceOf } from './opening-request.js'
 import { OutreachReview } from './outreach-review.js'
 import { AgentMark, ExampleDataTag, LoadError, Loading, useRecruiting } from './recruiting-context.js'
 import { canReviewRejections, rejectionsPath } from './rejections-page.js'
@@ -277,6 +278,42 @@ function OutreachStep({
   )
 }
 
+const LONG_BRIEF = 280
+
+export function DecisionBrief({ brief }: { brief: NonNullable<Decision['brief']> }) {
+  const textId = useId()
+  const [open, setOpen] = useState(false)
+  const long = brief.summary.length > LONG_BRIEF
+  const facts = [
+    workplaceOf(brief.workplace),
+    brief.contract ? messages.openingRequest.contract[brief.contract] : null,
+  ]
+    .filter(Boolean)
+    .join(' · ')
+  return (
+    <div className="rc-decision-brief">
+      <p className="rc-decision-facts">{facts}</p>
+      <p
+        id={textId}
+        className={long && !open ? 'rc-decision-brief-text is-clamped' : 'rc-decision-brief-text'}
+      >
+        {brief.summary}
+      </p>
+      {long ? (
+        <button
+          type="button"
+          className="rc-decision-brief-more"
+          aria-expanded={open}
+          aria-controls={textId}
+          onClick={() => setOpen(!open)}
+        >
+          {open ? text.brief.less : text.brief.more}
+        </button>
+      ) : null}
+    </div>
+  )
+}
+
 function DecisionCard({
   decision,
   busy,
@@ -322,9 +359,11 @@ function DecisionCard({
           ))}
           {decision.detail}
         </p>
-      ) : decision.detail ? (
+      ) : decision.detail && !decision.brief ? (
         <p className="rc-decision-detail">{decision.detail}</p>
       ) : null}
+      {decision.brief ? <DecisionBrief brief={decision.brief} /> : null}
+      {decision.brief && decision.detail ? <p className="rc-decision-detail">{decision.detail}</p> : null}
       <div className="rc-decision-actions">
         {decision.options.map((option) => (
           <Button

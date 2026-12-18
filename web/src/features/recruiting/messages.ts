@@ -197,6 +197,7 @@ export const messages = {
     },
     withYou: 'Com você',
     withYouEmpty: 'Nada esperando você nesta vaga.',
+    brief: { more: 'Ler o texto todo', less: 'Mostrar menos' },
     agentFeed: 'A IA nesta vaga',
     agentFeedEmpty: 'A IA ainda não fez nada nesta vaga.',
     preview: {

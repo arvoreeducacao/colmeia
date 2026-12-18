@@ -79,6 +79,11 @@ describe.skipIf(!testDatabaseUrl)('the funnel screens client against the API', (
   it('lets the people team ask for changes in the box and open the opening from its decision', async () => {
     const [approval] = (await detail(people.peopleTeam)).decisions
     expect(approval?.options).toEqual([{ id: 'approve', label: 'Abrir a vaga', primary: true }])
+    expect(approval?.brief).toEqual({
+      summary: 'Você abre conversas com escolas e marca a primeira reunião do time comercial.',
+      workplace: { mode: 'hybrid', city: 'Rio de Janeiro', onsiteDays: 3 },
+      contract: 'clt',
+    })
     const asked = await h.call(people.peopleTeam, 'POST', `/openings/${openingId}/requests`, {
       text: 'Faixa acima do que o time paga hoje',
     })
