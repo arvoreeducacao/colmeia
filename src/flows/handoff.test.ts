@@ -161,6 +161,26 @@ describe('the arrival notice to the leader', () => {
     expect(result?.note).toContain('o aviso sai sozinho')
     expect(result?.wakeAt).toBeInstanceOf(Date)
   })
+
+  it('goes to the leader Gente chose when the admission has no person yet', async () => {
+    const { brief, sent } = leaderActions(null)
+    const chosen = {
+      ...briefContext,
+      request: { ...request, personId: null },
+      step: { ...briefContext.step, output: { missing: 'leader', leaderId: lead.id } },
+    } as ActionContext
+    const ready = await brief?.run(chosen)
+    expect(ready?.status).toBe('done')
+    expect(ready?.output).toMatchObject({ leaderId: lead.id })
+    const approved = await brief?.approved?.({
+      ...chosen,
+      step: { ...chosen.step, output: ready?.output },
+    } as ActionContext)
+    expect(approved?.output).toMatchObject({ leaderId: lead.id })
+    expect(sent).toEqual([
+      { user: 'caio.prado@example.com', text: expect.stringContaining('Chegada de Rafael Couto') },
+    ])
+  })
 })
 
 describe('the equipment return on offboarding', () => {

@@ -49,7 +49,9 @@ const outputSchema = z.object({
   sentAt: z.string().nullable().optional(),
   refs: z.array(z.string()).optional(),
   remindedAt: z.string().nullable().optional(),
+  leaderId: z.uuid().optional(),
 })
+const chosenLeader = z.object({ leaderId: z.uuid() })
 export type HandoffOutput = z.infer<typeof outputSchema>
 
 const targetLabel: Record<HandoffTarget, string> = {
@@ -354,7 +356,9 @@ export function createHandoffActions(deps: HandoffDeps, kind: FlowKind): FlowAct
     if (target === 'people_team') return deps.roles.holders('people_team')
     const person = ctx.request.personId ? await deps.core.getPerson(ctx.request.personId) : undefined
     const leaderId = person ? await leaderOf(deps.core, person) : null
-    return leaderId ? [leaderId] : []
+    if (leaderId) return [leaderId]
+    const chosen = chosenLeader.safeParse(ctx.step.output)
+    return chosen.success ? [chosen.data.leaderId] : []
   }
 
   const reminderAt = (spec: HandoffSpec, ctx: ActionContext): Date | null => {
@@ -422,10 +426,11 @@ export function createHandoffActions(deps: HandoffDeps, kind: FlowKind): FlowAct
             output: { draft, sentAt: null },
           }
         }
+        const chosen = chosenLeader.safeParse(ctx.step.output)
         return {
           status: 'done',
           note: readyNoteOf(spec),
-          output: { draft, sentAt: null },
+          output: { draft, sentAt: null, ...(chosen.success ? { leaderId: chosen.data.leaderId } : {}) },
         }
       },
       async approved(ctx): Promise<Partial<ActionResult> | undefined> {
@@ -445,7 +450,12 @@ export function createHandoffActions(deps: HandoffDeps, kind: FlowKind): FlowAct
         } else {
           refs = await dm(await receivers(ctx, spec.target), `*${draft.title}*\n${draft.body}`)
         }
-        const output: HandoffOutput = { draft, sentAt: ctx.now.toISOString(), refs }
+        const output: HandoffOutput = {
+          draft,
+          sentAt: ctx.now.toISOString(),
+          refs,
+          ...(parsed.data.leaderId ? { leaderId: parsed.data.leaderId } : {}),
+        }
         const wakeAt = reminderAt(spec, ctx)
         const sent = spec.sends === false ? 'Aprovado.' : `Mandado para ${targetLabel[spec.target]}.`
         if (!wakeAt) return { note: sent, output }
