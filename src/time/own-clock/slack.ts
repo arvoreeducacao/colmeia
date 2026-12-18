@@ -49,6 +49,30 @@ export const timeClockText = {
   statusChanged: 'Seu ponto mudou desde esta mensagem. Me escreva de novo para ver a próxima batida.',
   tooSoon: 'Você acabou de bater o ponto. Espere um minuto para bater de novo.',
   monthClosed: 'Este mês já foi fechado para a folha. Para corrigir, fale com o time de Gente.',
+  external: 'O ponto é batido no sistema de ponto da empresa, não pela Colmeia.',
+  openExternal: 'Abrir o sistema de ponto',
+}
+
+function externalMessage(text: string, punchUrl: string | null): SlackMessage {
+  if (!punchUrl) return { text }
+  return {
+    text,
+    blocks: [
+      { type: 'section', text: { type: 'mrkdwn', text } },
+      {
+        type: 'actions',
+        block_id: 'time_clock_external',
+        elements: [
+          {
+            type: 'button',
+            action_id: 'time_clock_external',
+            text: { type: 'plain_text', text: timeClockText.openExternal },
+            url: punchUrl,
+          },
+        ],
+      },
+    ],
+  }
 }
 
 function askMessage(ref: string, status: Status, punches: number, worked: string | null): SlackMessage {
@@ -94,6 +118,10 @@ export function createTimeClockSlackHandler(
       const { today } = me
       const worked =
         today.punches.length > 0 ? timeClockText.worked(today.workedMinutes, today.expectedMinutes) : null
+      if (me.source !== 'colmeia') {
+        const text = [worked, timeClockText.external].filter(Boolean).join(' ')
+        return { subjectRef, status: 'done', forget: true, messages: [externalMessage(text, me.punchUrl)] }
+      }
       const status = statuses.includes(today.status) ? today.status : 'not_started'
       return {
         subjectRef,
@@ -121,6 +149,7 @@ export function createTimeClockSlackHandler(
       if (error.code === 'month_closed') return { text: timeClockText.monthClosed }
       if (error.code === 'not_required') return { text: timeClockText.notRequired }
       if (error.code === 'clock_off') return { text: timeClockText.off }
+      if (error.code === 'external_clock') return { text: timeClockText.external }
       return null
     },
   }

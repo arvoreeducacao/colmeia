@@ -4,7 +4,6 @@ import type { Feature } from '../../app/feature.js'
 import { leadsSomeone } from '../../session/session.js'
 import { AdjustmentsPage } from './adjustments-page.js'
 import { loadBoard } from './api.js'
-import { loadPending } from './clock-api.js'
 import { ClockSettingsPage } from './clock-settings-page.js'
 import { CompanyClockPage, seesCompanyClock } from './company-clock-page.js'
 import { MonthMirrorPage } from './month-mirror.js'
@@ -12,12 +11,6 @@ import { MyTimeOffPage, TeamTimeOffPage } from './my-time-off-page.js'
 import { canSeeCompanyBoard, PeopleTimeOffPage } from './people-time-off-page.js'
 import { TimeClockPage } from './time-clock-page.js'
 import './time.css'
-
-function usePendingAdjustmentsBadge(): number | undefined {
-  const resource = useResource(loadPending)
-  if (resource.status !== 'ready') return undefined
-  return resource.data.items.length || undefined
-}
 
 function useTeamTimeOffBadge(): number | undefined {
   const load = useCallback((signal: AbortSignal) => loadBoard({ scope: 'mine' })(signal), [])
@@ -49,12 +42,6 @@ export const feature: Feature = {
       to: '/me/team/time-off',
       visible: leadsSomeone,
       useBadge: useTeamTimeOffBadge,
-    },
-    {
-      slot: 'team_time_clock',
-      to: '/time-clock/adjustments',
-      visible: leadsSomeone,
-      useBadge: usePendingAdjustmentsBadge,
     },
   ],
 }

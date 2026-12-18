@@ -349,86 +349,88 @@ export function ClockSettingsForm({
         />
       </Section>
 
-      <Section title={r.title} text={r.text}>
-        {draft.employers.map((item, index) => (
-          <div className="ck-employer" key={`${id}-employer-${employerKeys[index] ?? index}`}>
-            <label className="e-field" htmlFor={`${id}-employer-${index}`}>
-              <span className="e-label">{r.employer}</span>
-              <Input
-                id={`${id}-employer-${index}`}
-                value={item.name}
-                maxLength={120}
-                onChange={(event) =>
+      {view.source === 'colmeia' ? (
+        <Section title={r.title} text={r.text}>
+          {draft.employers.map((item, index) => (
+            <div className="ck-employer" key={`${id}-employer-${employerKeys[index] ?? index}`}>
+              <label className="e-field" htmlFor={`${id}-employer-${index}`}>
+                <span className="e-label">{r.employer}</span>
+                <Input
+                  id={`${id}-employer-${index}`}
+                  value={item.name}
+                  maxLength={120}
+                  onChange={(event) =>
+                    set(
+                      'employers',
+                      draft.employers.map((current, at) =>
+                        at === index ? { ...current, name: event.target.value } : current,
+                      ),
+                    )
+                  }
+                />
+              </label>
+              <label className="e-field" htmlFor={`${id}-tax-${index}`}>
+                <span className="e-label">{r.taxId}</span>
+                <Input
+                  id={`${id}-tax-${index}`}
+                  className="e-num"
+                  value={item.taxId}
+                  maxLength={40}
+                  onChange={(event) =>
+                    set(
+                      'employers',
+                      draft.employers.map((current, at) =>
+                        at === index ? { ...current, taxId: event.target.value } : current,
+                      ),
+                    )
+                  }
+                />
+              </label>
+              <Button
+                variant="tertiary"
+                size="sm"
+                aria-label={interpolate(r.remove, { name: item.name || r.employer })}
+                title={interpolate(r.remove, { name: item.name || r.employer })}
+                onClick={() => {
                   set(
                     'employers',
-                    draft.employers.map((current, at) =>
-                      at === index ? { ...current, name: event.target.value } : current,
-                    ),
+                    draft.employers.filter((_, at) => at !== index),
                   )
-                }
-              />
-            </label>
-            <label className="e-field" htmlFor={`${id}-tax-${index}`}>
-              <span className="e-label">{r.taxId}</span>
-              <Input
-                id={`${id}-tax-${index}`}
-                className="e-num"
-                value={item.taxId}
-                maxLength={40}
-                onChange={(event) =>
-                  set(
-                    'employers',
-                    draft.employers.map((current, at) =>
-                      at === index ? { ...current, taxId: event.target.value } : current,
-                    ),
-                  )
-                }
-              />
-            </label>
-            <Button
-              variant="tertiary"
-              size="sm"
-              aria-label={interpolate(r.remove, { name: item.name || r.employer })}
-              title={interpolate(r.remove, { name: item.name || r.employer })}
-              onClick={() => {
-                set(
-                  'employers',
-                  draft.employers.filter((_, at) => at !== index),
-                )
-                setEmployerKeys((current) => current.filter((_, at) => at !== index))
-              }}
-            >
-              <X weight="bold" aria-hidden="true" />
-            </Button>
-          </div>
-        ))}
-        {errors.employers ? <p className="e-field-error">{errors.employers}</p> : null}
-        <Button
-          size="sm"
-          onClick={() => {
-            set('employers', [...draft.employers, { name: '', taxId: '' }])
-            const key = nextEmployer.current
-            nextEmployer.current += 1
-            setEmployerKeys((current) => [...current, key])
-          }}
-        >
-          <Plus weight="bold" aria-hidden="true" />
-          {r.add}
-        </Button>
-        <label className="e-field" htmlFor={`${id}-registration`}>
-          <span className="e-label">{r.registration}</span>
-          <Input
-            id={`${id}-registration`}
-            value={draft.softwareRegistration}
-            maxLength={60}
-            aria-describedby={`${id}-registration-hint`}
-            onChange={(event) => set('softwareRegistration', event.target.value)}
-          />
-          <span id={`${id}-registration-hint`} className="e-field-hint">
-            {r.registrationHint}
-          </span>
-        </label>
-      </Section>
+                  setEmployerKeys((current) => current.filter((_, at) => at !== index))
+                }}
+              >
+                <X weight="bold" aria-hidden="true" />
+              </Button>
+            </div>
+          ))}
+          {errors.employers ? <p className="e-field-error">{errors.employers}</p> : null}
+          <Button
+            size="sm"
+            onClick={() => {
+              set('employers', [...draft.employers, { name: '', taxId: '' }])
+              const key = nextEmployer.current
+              nextEmployer.current += 1
+              setEmployerKeys((current) => [...current, key])
+            }}
+          >
+            <Plus weight="bold" aria-hidden="true" />
+            {r.add}
+          </Button>
+          <label className="e-field" htmlFor={`${id}-registration`}>
+            <span className="e-label">{r.registration}</span>
+            <Input
+              id={`${id}-registration`}
+              value={draft.softwareRegistration}
+              maxLength={60}
+              aria-describedby={`${id}-registration-hint`}
+              onChange={(event) => set('softwareRegistration', event.target.value)}
+            />
+            <span id={`${id}-registration-hint`} className="e-field-hint">
+              {r.registrationHint}
+            </span>
+          </label>
+        </Section>
+      ) : null}
 
       <div className="ck-save">
         {state === 'failed' ? (

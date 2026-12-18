@@ -429,26 +429,35 @@ export function CompanyView({
         overtime: formatDuration(data.totals.overtimeMinutes),
         short: formatDuration(data.totals.shortMinutes),
       })
-    : interpolate(t.lead, {
-        people: plural(data.totals.people, t.people),
-        absences: plural(data.totals.absences, t.absences),
-        overtime: formatDuration(data.totals.overtimeMinutes),
-        pending: plural(data.totals.pendingAdjustments, t.pending),
-      })
+    : data.source === 'external'
+      ? interpolate(t.leadExternal, {
+          people: plural(data.totals.people, t.people),
+          absences: plural(data.totals.absences, t.absences),
+          overtime: formatDuration(data.totals.overtimeMinutes),
+        })
+      : interpolate(t.lead, {
+          people: plural(data.totals.people, t.people),
+          absences: plural(data.totals.absences, t.absences),
+          overtime: formatDuration(data.totals.overtimeMinutes),
+          pending: plural(data.totals.pendingAdjustments, t.pending),
+        })
   const tabs = companyFilters
-    .filter((id) => !(closed && id === 'adjustment'))
+    .filter((id) => !((closed || data.source === 'external') && id === 'adjustment'))
     .map((id) => ({ id, label: t.filters[id], count: data.rows.filter(matches[id]).length }))
   return (
     <div className="ck-company">
       <div className="ck-company-head">
         <div>
-          <p className="ck-state">
-            <StatusDot status={closed ? 'ok' : 'idle'} />
-            {closed && data.closing
-              ? interpolate(t.closed, { date: dayAndMonth(data.closing.closedAt.slice(0, 10)) })
-              : interpolate(t.open, { date: dayAndMonth(lastDayOfMonth(data.month)) })}
-          </p>
+          {data.source === 'external' ? null : (
+            <p className="ck-state">
+              <StatusDot status={closed ? 'ok' : 'idle'} />
+              {closed && data.closing
+                ? interpolate(t.closed, { date: dayAndMonth(data.closing.closedAt.slice(0, 10)) })
+                : interpolate(t.open, { date: dayAndMonth(lastDayOfMonth(data.month)) })}
+            </p>
+          )}
           <p className="ck-lead">{lead}</p>
+          {data.source === 'external' ? <p className="ck-muted">{t.externalNote}</p> : null}
         </div>
         <div className="ck-company-actions">
           {closed ? (

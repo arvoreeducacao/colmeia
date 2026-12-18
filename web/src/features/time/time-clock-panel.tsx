@@ -1,4 +1,4 @@
-import { CaretRight, CheckCircle, Clock, Receipt as ReceiptIcon } from '@phosphor-icons/react'
+import { ArrowSquareOut, CaretRight, CheckCircle, Clock, Receipt as ReceiptIcon } from '@phosphor-icons/react'
 import { useState } from 'react'
 import { Link } from 'react-router'
 import { interpolate } from '../../i18n/format.js'
@@ -27,7 +27,9 @@ export function ClockOff({ me }: { me: Me }) {
       <EmptyState
         icon={Clock}
         title={starts ? interpolate(t.off.startsTitle, { date: dayAndMonth(starts) }) : t.off.offTitle}
-        text={starts ? t.off.startsText : t.off.offText}
+        text={
+          starts ? (me.source === 'external' ? t.off.startsTextExternal : t.off.startsText) : t.off.offText
+        }
       />
     </div>
   )
@@ -130,10 +132,29 @@ export function TimeClockPanel({ me, worker, onChanged }: { me: Me; worker: stri
           <span className="e-num ck-big-num">{formatDuration(today.workedMinutes)}</span>
           <span className="ck-big-note">{t.workedToday}</span>
         </p>
-        <div className="ck-punch-actions">
-          {button(actions.primary, true)}
-          {button(actions.secondary, actions.primary === null)}
-        </div>
+        {me.source === 'external' ? (
+          <>
+            {me.punchUrl ? (
+              <div className="ck-punch-actions">
+                <a
+                  className="e-btn e-btn-primary e-btn-lg ck-punch-btn"
+                  href={me.punchUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  {t.external.open}
+                  <ArrowSquareOut weight="bold" aria-hidden="true" />
+                </a>
+              </div>
+            ) : null}
+            <p className="ck-muted">{t.external.note}</p>
+          </>
+        ) : (
+          <div className="ck-punch-actions">
+            {button(actions.primary, true)}
+            {button(actions.secondary, actions.primary === null)}
+          </div>
+        )}
         <div role="status" className="ck-done">
           {done ? (
             <>

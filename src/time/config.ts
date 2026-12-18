@@ -8,6 +8,7 @@ const timeConfigSchema = z.object({
   syncIntervalMinutes: z.coerce.number().int().positive().default(15),
   extraDaysOff: z.array(calendarDate).default([]),
   punchUrl: z.url().optional(),
+  clockSource: z.enum(['colmeia', 'external']).default('external'),
   pontotel: z
     .object({
       baseUrl: z.url(),
@@ -67,6 +68,7 @@ export function loadTimeConfig(env: NodeJS.ProcessEnv = process.env): TimeConfig
     syncIntervalMinutes: env.TIME_CLOCK_SYNC_MINUTES || undefined,
     extraDaysOff: list(env.TIME_EXTRA_DAYS_OFF),
     punchUrl: env.PONTOTEL_PUNCH_URL || undefined,
+    clockSource: env.TIME_CLOCK_SOURCE === 'colmeia' ? 'colmeia' : 'external',
     pontotel: hasCredentials
       ? {
           baseUrl: env.PONTOTEL_BASE_URL || defaultPontoTelBaseUrl,

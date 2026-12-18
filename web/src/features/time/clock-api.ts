@@ -31,7 +31,13 @@ const mirrorPunch = z.object({
   channel: channel.nullable(),
 })
 
+const sourceFields = {
+  source: z.enum(['colmeia', 'external']).default('colmeia'),
+  punchUrl: z.string().nullable().default(null),
+}
+
 export const meSchema = z.object({
+  ...sourceFields,
   date: calendarDate,
   enabled: z.boolean(),
   required: z.boolean(),
@@ -122,6 +128,7 @@ export const totalsSchema = z.object({
 })
 
 export const personMonthSchema = z.object({
+  ...sourceFields,
   personId: z.string(),
   month: z.string(),
   required: z.boolean(),
@@ -173,6 +180,7 @@ export const companyRowSchema = z.object({
 export type CompanyRow = z.infer<typeof companyRowSchema>
 
 export const companySchema = z.object({
+  ...sourceFields,
   month: z.string(),
   enabled: z.boolean(),
   startsOn: calendarDate.nullable(),
@@ -208,6 +216,7 @@ export const clockSettingsSchema = z.object({
 export type ClockSettings = z.infer<typeof clockSettingsSchema>
 
 export const settingsViewSchema = z.object({
+  source: sourceFields.source,
   settings: clockSettingsSchema,
   contractTypes: z.array(z.object({ name: z.string(), count: z.number() })),
   withoutContractCount: z.number(),

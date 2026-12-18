@@ -89,7 +89,7 @@ describe('hour balance part', () => {
     )
     expect(html).toContain('<b class="pp-stat-value e-num">−5 h 48</b>')
     expect(html).toContain('saldo de dezembro de 2026')
-    expect(html).toContain('1 dia com batida faltando')
+    expect(html).toContain('2 dias com batida faltando')
     expect(html).toContain('href="/time-clock/people/person-1?month=2026-12"')
   })
 

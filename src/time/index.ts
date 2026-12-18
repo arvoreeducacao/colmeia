@@ -150,6 +150,8 @@ export function createTimeModule(deps: TimeModuleDeps): TimeModule {
         : (value) => createHash('sha256').update(value).digest('base64url')),
     timeZone: deps.config.timeZone,
     extraDaysOff: deps.config.extraDaysOff,
+    source: deps.config.clockSource,
+    punchUrl: deps.config.punchUrl ?? null,
   })
   routes.route('/clock', createOwnClockRoutes(clock))
   return {

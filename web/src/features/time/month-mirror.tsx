@@ -292,6 +292,7 @@ export function MirrorView({
         })}
       </p>
       <MirrorFacts data={data} />
+      {data.source === 'external' ? <p className="ck-muted">{t.externalNote}</p> : null}
       <MirrorTable data={data} onAsk={self ? setAsking : undefined} />
       <AdjustmentList data={data} self={self} onChanged={onChanged} />
       <AdjustmentDialog day={asking} onClose={() => setAsking(null)} onSent={onChanged} />

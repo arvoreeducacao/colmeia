@@ -54,7 +54,6 @@ export const messages = {
       team_reviews: 'Avaliações',
       team_development: 'PDIs',
       team_time_off: 'Férias',
-      team_time_clock: 'Ajustes de ponto',
       team_climate: 'Clima',
       my_listening: 'Canal de escuta',
       my_conversations: 'Minhas conversas',

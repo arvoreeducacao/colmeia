@@ -15,7 +15,10 @@ const punchOf = (id: string, time: string, index: number, recordNumber: number |
   channel: recordNumber === null ? null : ('web' as const),
 })
 
+const external = { source: 'external' as const, punchUrl: 'https://ponto.example.com' }
+
 export const meExample: Me = {
+  ...external,
   date: '2026-12-18',
   enabled: true,
   required: true,
@@ -26,23 +29,12 @@ export const meExample: Me = {
     status: 'working',
     workedMinutes: 221,
     expectedMinutes: 480,
-    punches: [
-      {
-        ...punchOf('p-1', '09:02', 0, 184),
-        receipt: {
-          recordNumber: 184,
-          date: '2026-12-18',
-          time: '09:02',
-          channel: 'web',
-          code: '9F3A 1C2B 77D0 E415',
-        },
-      },
-    ],
+    punches: [{ ...punchOf('p-1', '09:02', 0), receipt: null }],
   },
   weekBalanceMinutes: 31,
   monthBalanceMinutes: -348,
   monthAbsences: 1,
-  monthIncomplete: 1,
+  monthIncomplete: 2,
 }
 
 const fullDay = ['09:00', '12:00', '13:00', '18:02']
@@ -106,6 +98,7 @@ function exampleDays(): MirrorDay[] {
 }
 
 export const personMonthExample: PersonMonth = {
+  ...external,
   personId: 'person-1',
   month: '2026-12',
   required: true,
@@ -118,26 +111,12 @@ export const personMonthExample: PersonMonth = {
     shortMinutes: 300,
     absenceMinutes: 480,
     absences: 1,
-    incompleteDays: 1,
+    incompleteDays: 2,
     shortBreakDays: 1,
   },
-  adjustments: [
-    {
-      id: 'adj-1',
-      personId: 'person-1',
-      date: '2026-12-10',
-      kind: 'missing_punch',
-      time: '09:00',
-      reason: 'Esqueci de bater ao chegar, o crachá ficou em casa.',
-      status: 'pending',
-      requestedAt: '2026-12-10T15:00:00.000Z',
-      decidedBy: null,
-      decidedAt: null,
-      punchId: null,
-    },
-  ],
+  adjustments: [],
   closing: null,
-  canRequest: true,
+  canRequest: false,
   canDecide: false,
 }
 
@@ -190,21 +169,22 @@ const rowInputs: RowInput[] = [
   ['Caio Prado', 6602, 362, 0, 0, null],
   ['Helena Duarte', 5280, 0, 65, 2, { kind: 'absence', date: '2026-12-04' }],
   ['Joana Martins', 6220, 0, 40, 0, null],
-  ['Lúcia Ferraz', 5892, 101, 0, 1, { kind: 'adjustment_pending', date: '2026-12-10' }],
+  ['Lúcia Ferraz', 5892, 101, 0, 1, { kind: 'absence', date: '2026-12-04' }],
   ['Marina Souza', 5760, 0, 0, 1, { kind: 'absence', date: '2026-12-11' }],
-  ['Otávio Reis', 6065, 0, 175, 0, { kind: 'adjustment_pending', date: '2026-12-08' }],
+  ['Otávio Reis', 6065, 0, 175, 0, { kind: 'incomplete', date: '2026-12-08' }],
   ['Pedro Antunes', 4815, 15, 0, 0, { kind: 'time_off', date: '2026-12-22' }],
   ['Rafael Lima', 6510, 270, 0, 0, null],
   ['Tiago Moreira', 5970, 0, 270, 0, { kind: 'short_break', date: '2026-12-03' }],
 ]
 
 export const companyExample: CompanyMonth = {
+  ...external,
   month: '2026-12',
   enabled: true,
   startsOn: '2026-12-01',
   overtime: 'payroll',
   closing: null,
-  canClose: true,
+  canClose: false,
   totals: {
     people: rowInputs.length,
     absences: 4,
@@ -212,7 +192,7 @@ export const companyExample: CompanyMonth = {
     shortMinutes: 550,
     incompleteDays: 1,
     shortBreakDays: 1,
-    pendingAdjustments: 2,
+    pendingAdjustments: 0,
   },
   rows: rowInputs.map(([name, worked, overtime, short, absences, pending], index) => ({
     personId: `person-${index + 1}`,
@@ -231,6 +211,7 @@ export const companyExample: CompanyMonth = {
 }
 
 export const settingsExample: SettingsView = {
+  source: 'external',
   settings: {
     startsOn: '2027-01-04',
     contractTypes: ['CLT', 'Estágio'],

@@ -31,6 +31,10 @@ export const clockText = {
       out: 'Saída registrada às {time}.',
     },
     seeReceipt: 'Ver comprovante',
+    external: {
+      open: 'Abrir o sistema de ponto',
+      note: 'Você bate o ponto no sistema de ponto da empresa. As batidas aparecem aqui alguns minutos depois.',
+    },
     errors: {
       status_changed: 'O seu ponto mudou em outra tela. Atualizamos o estado, confira e registre de novo.',
       too_soon: 'Você registrou uma batida há menos de 1 minuto.',
@@ -60,6 +64,7 @@ export const clockText = {
     off: {
       startsTitle: 'O ponto começa em {date}',
       startsText: 'A partir desse dia você registra a entrada e a saída aqui ou pelo Slack.',
+      startsTextExternal: 'A partir desse dia as suas batidas aparecem aqui.',
       offTitle: 'O ponto ainda não começou',
       offText: 'Gente avisa quando o ponto começar.',
       notRequiredTitle: 'Você não bate ponto',
@@ -95,6 +100,7 @@ export const clockText = {
       overtime: '{value} a mais',
       closed: 'Mês fechado para a folha',
     },
+    externalNote: 'Para corrigir uma batida, peça o ajuste no sistema de ponto.',
     caption: 'Dias de {month}',
     columns: {
       day: 'Dia',
@@ -210,6 +216,8 @@ export const clockText = {
     open: 'Aberto até {date}',
     closed: 'Fechado em {date}',
     lead: '{people} batem ponto. Até hoje, {absences}, {overtime} a mais e {pending} esperando decisão.',
+    leadExternal: '{people} batem ponto. Até hoje, {absences} e {overtime} a mais.',
+    externalNote: 'As batidas vêm do sistema de ponto. Ajustes e o fechamento da folha são feitos lá.',
     leadClosed:
       '{people} no mês. {absences}, {overtime} a mais e {short} a menos foram para o arquivo da folha.',
     people: { zero: 'Ninguém', one: '1 pessoa', other: '{count} pessoas' },

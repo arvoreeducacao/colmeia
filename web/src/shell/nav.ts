@@ -68,7 +68,6 @@ const slotDefinitions = {
   team_reviews: { group: 'my_team', icon: Target },
   team_development: { group: 'my_team', icon: Plant },
   team_time_off: { group: 'my_team', icon: SunHorizon },
-  team_time_clock: { group: 'my_team', icon: Clock },
   team_climate: { group: 'my_team', icon: Thermometer },
   my_integration: { group: 'me', icon: Handshake },
   time_clock: { group: 'me', icon: Clock },

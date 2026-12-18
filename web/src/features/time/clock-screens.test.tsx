@@ -7,6 +7,7 @@ import { fixtureSession } from '../../session/fixture-session.js'
 import type { Session } from '../../session/session.js'
 import { checkDraft } from './adjustment-dialog.js'
 import { adjustmentDetail, PendingList } from './adjustments-page.js'
+import type { CompanyMonth, Me, PersonMonth } from './clock-api.js'
 import {
   companyExample,
   meExample,
@@ -28,6 +29,67 @@ const peopleTeam: Session = { ...fixtureSession, roles: ['employee', 'people_tea
 const inRouter = (node: ReactNode) => renderToStaticMarkup(<MemoryRouter>{node}</MemoryRouter>)
 const noop = () => undefined
 
+const ownReceipt = {
+  recordNumber: 184,
+  date: '2026-12-18',
+  time: '09:02',
+  channel: 'web' as const,
+  code: '9F3A 1C2B 77D0 E415',
+}
+const ownMe: Me = {
+  ...meExample,
+  source: 'colmeia',
+  punchUrl: null,
+  today: meExample.today
+    ? {
+        ...meExample.today,
+        punches: meExample.today.punches.map((item) => ({
+          ...item,
+          recordNumber: 184,
+          channel: 'web' as const,
+          receipt: ownReceipt,
+        })),
+      }
+    : null,
+}
+const ownMonth: PersonMonth = {
+  ...personMonthExample,
+  source: 'colmeia',
+  punchUrl: null,
+  canRequest: true,
+  adjustments: [
+    {
+      id: 'adj-1',
+      personId: 'person-1',
+      date: '2026-12-10',
+      kind: 'missing_punch',
+      time: '09:00',
+      reason: 'Esqueci de bater ao chegar, o crachá ficou em casa.',
+      status: 'pending',
+      requestedAt: '2026-12-10T15:00:00.000Z',
+      decidedBy: null,
+      decidedAt: null,
+      punchId: null,
+    },
+  ],
+}
+const ownCompany: CompanyMonth = {
+  ...companyExample,
+  source: 'colmeia',
+  punchUrl: null,
+  canClose: true,
+  totals: { ...companyExample.totals, pendingAdjustments: 1 },
+  rows: companyExample.rows.map((row) =>
+    row.name === 'Lúcia Ferraz'
+      ? {
+          ...row,
+          pendingAdjustments: 1,
+          pending: { kind: 'adjustment_pending' as const, date: '2026-12-10' },
+        }
+      : row,
+  ),
+}
+
 describe('own time clock for the person', () => {
   it('offers the next punch for each moment of the day', () => {
     expect(punchActions('not_started', 0)).toEqual({ primary: 'start', secondary: null })
@@ -47,7 +109,7 @@ describe('own time clock for the person', () => {
 
   it('writes the balance as one sentence with what is left to fix', () => {
     expect(balanceSentence(meExample)).toBe(
-      'Nesta semana você está 31 min acima do previsto. No mês, 5 h 48 min abaixo, com 1 falta e 1 dia incompleto para acertar.',
+      'Nesta semana você está 31 min acima do previsto. No mês, 5 h 48 min abaixo, com 1 falta e 2 dias incompletos para acertar.',
     )
     expect(
       balanceSentence({
@@ -60,7 +122,7 @@ describe('own time clock for the person', () => {
   })
 
   it('shows the worked time, the punch buttons, the receipts and the balance', () => {
-    const html = inRouter(<TimeClockPanel me={meExample} worker="Lúcia Ferraz" onChanged={noop} />)
+    const html = inRouter(<TimeClockPanel me={ownMe} worker="Lúcia Ferraz" onChanged={noop} />)
     expect(html).toContain('Sexta, 18 de dezembro')
     expect(html).toContain('3 h 41')
     expect(html).toContain('Sair para o intervalo')
@@ -88,7 +150,7 @@ describe('own time clock for the person', () => {
   })
 
   it('prints the receipt with the employer, the record number and the check code', () => {
-    const receipt = meExample.today?.punches[0]?.receipt
+    const receipt = ownMe.today?.punches[0]?.receipt
     if (!receipt) throw new Error('example receipt missing')
     const html = renderToStaticMarkup(
       <ReceiptBody receipt={receipt} employer={meExample.employer} worker="Lúcia Ferraz" />,
@@ -118,7 +180,7 @@ describe('month mirror and adjustments', () => {
   })
 
   it('keeps a negative balance in ink and asks for an adjustment with a tertiary button', () => {
-    const html = inRouter(<MirrorView data={personMonthExample} self onChanged={noop} />)
+    const html = inRouter(<MirrorView data={ownMonth} self onChanged={noop} />)
     expect(html).toContain('Você trabalhou 98 h 12 min de 104 h previstas até hoje.')
     expect(html).toContain('−8 h')
     expect(html).not.toContain('class="e-num ck-r neg"')
@@ -130,11 +192,7 @@ describe('month mirror and adjustments', () => {
 
   it('lets whoever decides approve from the mirror of someone else, never a request to themself', () => {
     const html = inRouter(
-      <MirrorView
-        data={{ ...personMonthExample, canRequest: false, canDecide: true }}
-        self={false}
-        onChanged={noop}
-      />,
+      <MirrorView data={{ ...ownMonth, canRequest: false, canDecide: true }} self={false} onChanged={noop} />,
     )
     expect(html).toContain('>Aprovar<')
     expect(html).not.toContain('Pedir ajuste')
@@ -177,7 +235,7 @@ describe('time clock of the company', () => {
       'Marina Souza',
     ])
     expect(filterRows(companyExample.rows, 'all', 'lucia').map((row) => row.name)).toEqual(['Lúcia Ferraz'])
-    expect(filterRows(companyExample.rows, 'adjustment', '')).toHaveLength(2)
+    expect(filterRows(ownCompany.rows, 'adjustment', '')).toHaveLength(1)
   })
 
   it('makes closing the month the main action only from the last working day on', () => {
@@ -189,9 +247,7 @@ describe('time clock of the company', () => {
   })
 
   it('shows the month with the close button, the filters and no overtime as a pending item', () => {
-    const html = inRouter(
-      <CompanyView data={companyExample} canConfigure onChanged={noop} today="2026-12-18" />,
-    )
+    const html = inRouter(<CompanyView data={ownCompany} canConfigure onChanged={noop} today="2026-12-18" />)
     expect(html).toContain('Aberto até 31 de dezembro')
     expect(html).toContain('10 pessoas batem ponto.')
     expect(html).toContain('e-btn e-btn-default">')
@@ -204,7 +260,7 @@ describe('time clock of the company', () => {
 
   it('offers the payroll file and the reopen once the month is closed', () => {
     const closed = {
-      ...companyExample,
+      ...ownCompany,
       closing: {
         month: '2026-12',
         status: 'closed' as const,
@@ -243,6 +299,35 @@ describe('time clock of the company', () => {
   })
 })
 
+describe('external time clock', () => {
+  it('shows the day read from the provider with a link to punch there and no punch buttons', () => {
+    const html = inRouter(<TimeClockPanel me={meExample} worker="Lúcia Ferraz" onChanged={noop} />)
+    expect(html).toContain('3 h 41')
+    expect(html).toContain('href="https://ponto.example.com"')
+    expect(html).toContain('Abrir o sistema de ponto')
+    expect(html).toContain('As batidas aparecem aqui alguns minutos depois.')
+    expect(html).not.toContain('Sair para o intervalo')
+    expect(html).not.toContain('Comprovante')
+  })
+
+  it('reads the mirror without asking adjustments in the Colmeia', () => {
+    const html = inRouter(<MirrorView data={personMonthExample} self onChanged={noop} />)
+    expect(html).toContain('Para corrigir uma batida, peça o ajuste no sistema de ponto.')
+    expect(html).not.toContain('Pedir ajuste')
+  })
+
+  it('shows the month of everyone without closing it in the Colmeia', () => {
+    const html = inRouter(
+      <CompanyView data={companyExample} canConfigure onChanged={noop} today="2026-12-31" />,
+    )
+    expect(html).toContain('10 pessoas batem ponto. Até hoje, 4 faltas e 12 h 48 a mais.')
+    expect(html).toContain('Ajustes e o fechamento da folha são feitos lá.')
+    expect(html).not.toContain('Fechar dezembro')
+    expect(html).not.toContain('Aberto até')
+    expect(html).not.toContain('Ajuste esperando')
+  })
+})
+
 describe('time clock settings', () => {
   it('turns the form back into settings and refuses minutes out of range', () => {
     const draft = draftOf(settingsExample.settings)
@@ -264,15 +349,12 @@ describe('time clock settings', () => {
 })
 
 describe('time clock routes and menu', () => {
-  it('puts the company clock in the Gente e DP menu and the adjustments under the team', () => {
+  it('puts the company clock in the Gente e DP menu and no adjustments item under the team', () => {
     const html = renderSignedIn('/time-clock', peopleTeam, [feature])
     expect(html).toContain('<h1>Ponto</h1>')
     expect(html).toContain('href="/time-clock"')
     const leader = renderSignedIn('/me/time-clock', { ...employee, leads: true }, [feature])
-    expect(leader).toContain('href="/time-clock/adjustments"')
-    expect(renderSignedIn('/me/time-clock', { ...employee, leads: false }, [feature])).not.toContain(
-      'href="/time-clock/adjustments"',
-    )
+    expect(leader).not.toContain('href="/time-clock/adjustments"')
   })
 
   it('keeps the company clock to the people team and payroll', () => {
