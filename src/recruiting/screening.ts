@@ -20,7 +20,13 @@ import {
   screeningResultSchema,
 } from './types.js'
 
+export type ReferralLinks = {
+  resolve: (token: string, openingId: string) => Promise<{ id: string; referrerName: string } | null>
+  link: (referralId: string, applicationId: string, stage: string) => Promise<void>
+}
+
 export type ScreeningHooks = {
+  referrals?: ReferralLinks
   onPassed?: (loaded: LoadedApplication) => Promise<void>
   onApplied?: (
     openingId: string,
@@ -73,6 +79,10 @@ export class ScreeningService {
         throw new RecruitingError('invalid_input', 'the answer is not one of the options')
       }
     }
+    const referral =
+      input.referral && this.hooks.referrals
+        ? await this.hooks.referrals.resolve(input.referral, opening.id)
+        : null
     const candidate = await store.upsertCandidate({
       name: input.name,
       email: input.email,
@@ -82,17 +92,22 @@ export class ScreeningService {
     const application = await store.createApplication({
       openingId: opening.id,
       candidateId: candidate.id,
-      source: input.source,
+      source: referral ? 'referral' : input.source,
       resumeText,
       assessmentAnswer: input.assessmentAnswer,
       resumeFile: input.resumePdf,
-      heardFrom: input.heardFrom,
-      referredBy: input.referredBy,
+      heardFrom: referral ? 'referral' : input.heardFrom,
+      referredBy: referral ? referral.referrerName : input.referredBy,
       linkedinUrl: input.linkedinUrl,
       answers: answers.length > 0 ? JSON.stringify(answers) : null,
       stage: (opening.stages[0] as Stage).key,
     })
     if (!application) throw new RecruitingError('duplicate', 'already applied to this opening')
+    if (referral) {
+      await this.hooks.referrals
+        ?.link(referral.id, application.id, application.stage)
+        .catch(logFailure('referral link', application.id))
+    }
     await this.ctx.event(
       application.id,
       null,

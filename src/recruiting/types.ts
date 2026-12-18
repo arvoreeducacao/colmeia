@@ -288,6 +288,7 @@ export const applicationInputSchema = z
     linkedinUrl: linkedinUrlSchema.nullable().default(null),
     answers: z.array(applicationAnswerSchema).max(10).default([]),
     assessmentAnswer: z.string().trim().min(1),
+    referral: z.string().trim().min(16).max(64).nullable().default(null),
   })
   .refine((input) => input.resumeText.length > 0 || input.resumePdf !== null || input.resumeDocx !== null, {
     path: ['resumeText'],

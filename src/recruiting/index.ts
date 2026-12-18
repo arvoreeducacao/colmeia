@@ -43,6 +43,9 @@ import type { RecordingObjects } from './recorder/objects.js'
 import { InterviewRecorder } from './recorder/service.js'
 import { InterviewRecordingStore } from './recorder/store.js'
 import type { AudioTranscriber } from './recorder/transcriber.js'
+import { createPublicReferralRoutes, createReferralRoutes } from './referrals/api.js'
+import { type ReferralNewsListener, ReferralService } from './referrals/service.js'
+import { ReferralStore } from './referrals/store.js'
 import { OpeningRequests } from './requests.js'
 import { ScreeningService } from './screening.js'
 import type { RecruitingServices } from './services.js'
@@ -83,6 +86,7 @@ export type RecruitingModuleDeps = {
   fetch?: typeof fetch
   policies?: PolicyLookup | null
   admissionOf?: AdmissionLookup
+  baseUrl?: string
 }
 
 export type InterviewRecorderConfig = {
@@ -128,6 +132,14 @@ export function createRecruitingModule(deps: RecruitingModuleDeps) {
     now: deps.now,
     recording: deps.recorder ? { guestEmail: deps.recorder.guestEmail } : null,
     policies: deps.policies ?? null,
+  })
+  const referrals = new ReferralService({
+    referrals: new ReferralStore(deps.pool, deps.vault),
+    store,
+    core: deps.core,
+    messenger,
+    baseUrl: deps.baseUrl ?? '',
+    now: () => context.now(),
   })
   const hiredListeners: ((applicationId: string, hiredBy: string) => Promise<void>)[] = []
   const leaderListeners: LeaderNewsListener[] = []
@@ -202,6 +214,10 @@ export function createRecruitingModule(deps: RecruitingModuleDeps) {
       },
     }),
     screening: new ScreeningService(context, {
+      referrals: {
+        resolve: (token, openingId) => referrals.resolve(token, openingId),
+        link: (referralId, applicationId, stage) => referrals.link(referralId, applicationId, stage),
+      },
       onPassed: (loaded) => conversation.start(loaded),
       onApplied: async (openingId, applicant, applicationId) => {
         await sourcing?.claim(openingId, applicant, applicationId)
@@ -242,6 +258,7 @@ export function createRecruitingModule(deps: RecruitingModuleDeps) {
   return {
     ...services,
     store,
+    referrals,
     hires: createRecruitingHires({ store, messenger, now: deps.now }),
     evidence: createRecruitingEvidence({ store, coding: codingStore }),
     onHired(listener: (applicationId: string, hiredBy: string) => Promise<void>) {
@@ -249,6 +266,25 @@ export function createRecruitingModule(deps: RecruitingModuleDeps) {
     },
     onLeaderNews(listener: LeaderNewsListener) {
       leaderListeners.push(listener)
+    },
+    onReferralNews(listener: ReferralNewsListener) {
+      referrals.onNews(listener)
+    },
+    startReferrals(intervalMs = 5 * 60_000) {
+      let running = false
+      const tick = () => {
+        if (running) return
+        running = true
+        referrals
+          .sweep()
+          .catch(logFailure('referrals', 'sweep'))
+          .finally(() => {
+            running = false
+          })
+      }
+      const timer = setInterval(tick, intervalMs)
+      timer.unref()
+      return () => clearInterval(timer)
     },
     openingsSource: createRecruitingOpeningsSource(store, deps.core),
     slackHandler: (baseUrl: string) => createOpeningSlackHandler({ services, views, baseUrl }),
@@ -275,6 +311,7 @@ export function createRecruitingModule(deps: RecruitingModuleDeps) {
       .route('/', createInternalRoutes(internal))
       .route('/mailbox', mailboxes?.routes() ?? unavailableMailboxRoutes())
       .route('/interviews', createInterviewRecordingRoutes(interviewRecorder))
+      .route('/referrals', createReferralRoutes(referrals))
       .route('/mine', createLeaderOpeningRoutes(new LeaderOpenings(context, store, deps.core, views)))
       .route('/sales-call', createTrialPeopleRoutes(calls, trialStore))
       .route('/writing-assessments', createWritingAssessmentRoutes(writing))
@@ -289,6 +326,7 @@ export function createRecruitingModule(deps: RecruitingModuleDeps) {
       onApplied: deps.screenOnApply === false ? undefined : screenSoon,
     })
       .route('/trials', createTrialPublicRoutes(calls))
+      .route('/referrals', createPublicReferralRoutes(referrals))
       .route('/opt-out', sourcing ? createOptOutRoutes(sourcing) : new Hono())
       .route(
         '/linkedin',

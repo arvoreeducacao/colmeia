@@ -79,6 +79,7 @@ import {
 import { DirectConduct } from './slack/direct-conduct/index.js'
 import { createSlackModule, loadSlackConfig, slackSocketConfig } from './slack/index.js'
 import { createOpeningLeaderNotice } from './slack/opening-leader.js'
+import { createReferralNotice } from './slack/referral-notice.js'
 import { SlackThreads } from './slack/threads.js'
 import { createTimeOffDecisionNotice, createTimeOffNotice, type RoleHolders } from './slack/time-off.js'
 import { createSlackChannelList, createSlackDirect } from './slack/web-api.js'
@@ -143,6 +144,7 @@ const recruiting = createRecruitingModule({
   vault,
   gateway,
   policies: { draftForCandidate: (question) => policies.service.draftForCandidate(question) },
+  baseUrl: config.baseUrl,
   messenger: createChannelMessenger({ whatsapp: whatsapp ? createWhatsAppMessenger(whatsapp) : undefined }),
   calendar,
   voice: voice ? { client: createVoiceClient(voice.apiKey), config: voice } : null,
@@ -195,6 +197,7 @@ const recruiting = createRecruitingModule({
         }
       : null,
 })
+backgroundLoops.push(() => recruiting.startReferrals())
 if (recorderConfig) backgroundLoops.push(() => recruiting.startRecorder())
 if (calendarConfig) backgroundLoops.push(() => recruiting.startInterviewTimes())
 if (gatewayConfig) {
@@ -325,6 +328,8 @@ if (slackConfig) {
   recruiting.onLeaderNews(async (news) => {
     await notifyOpeningLeader(news)
   })
+  const notifyReferrer = createReferralNotice(timeOffNotices)
+  recruiting.onReferralNews((news) => notifyReferrer(news))
 }
 const sessions = new SessionStore(pool)
 const handoff = {
