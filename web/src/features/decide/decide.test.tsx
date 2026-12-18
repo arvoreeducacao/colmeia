@@ -324,6 +324,15 @@ describe('AI work', () => {
   })
 })
 
+describe('deadline', () => {
+  it('says when the deadline was on an overdue item, so the hero explains why it leads', () => {
+    const [first] = timeOffDecisions(boardExample.pending)
+    if (first?.area !== 'time_off' || !('card' in first)) throw new Error('time off example is empty')
+    const late: Decision = { ...first, card: { ...first.card, startDate: '2026-12-10' } }
+    expect(box([late])).toContain('Prazo era 10 de dezembro')
+  })
+})
+
 describe('A IA agora', () => {
   it('shows the steps of a running agent step as done, current and next', () => {
     const view = admissionViewExample()
