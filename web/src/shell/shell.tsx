@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Outlet, useLocation, useNavigate } from 'react-router'
 import { useStaleBuild } from '../app/build.js'
 import type { Feature } from '../app/feature.js'
+import { reloadForNewVersion } from '../app/reload-record.js'
 import { signOut } from '../session/session.js'
 import { useSession } from '../session/session-context.js'
 import { Button } from '../ui/button.js'
@@ -104,7 +105,7 @@ export function NewVersionBar() {
   return (
     <div className="app-new-version" role="status">
       <span>{messages.newVersion.text}</span>
-      <Button variant="primary" size="sm" onClick={() => window.location.reload()}>
+      <Button variant="primary" size="sm" onClick={() => reloadForNewVersion()}>
         {messages.newVersion.reload}
       </Button>
     </div>
