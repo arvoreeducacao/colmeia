@@ -10,6 +10,7 @@ export const exitTypes = [
   'Pedido de demissão',
   'Fim de contrato',
   'Acordo entre as partes',
+  'Demissão por justa causa',
 ] as const
 export const exitTypeSchema = z.enum(exitTypes)
 export type ExitType = z.infer<typeof exitTypeSchema>
@@ -31,6 +32,7 @@ export const exitOutputSchema = z.object({
   notice: noticeSchema,
   fields: z.array(z.enum(['exit_type', 'exit_reason'])),
   approvedBy: z.uuid().nullable(),
+  immediate: z.boolean().default(false),
 })
 export type ExitOutput = z.infer<typeof exitOutputSchema>
 
@@ -88,8 +90,12 @@ export function fullYears(startDate: string | null, today: string): number {
   return Math.max(0, years)
 }
 
+export const JUST_CAUSE: ExitType = 'Demissão por justa causa'
+
+export const endsAtApproval = (exitType: ExitType | string | null) => exitType === JUST_CAUSE
+
 export function noticeDays(exitType: ExitType, startDate: string | null, today: string): number {
-  if (exitType === 'Fim de contrato') return 0
+  if (exitType === 'Fim de contrato' || exitType === JUST_CAUSE) return 0
   if (exitType === 'Pedido de demissão') return 30
   return Math.min(90, 30 + 3 * fullYears(startDate, today))
 }
@@ -149,6 +155,12 @@ export function severanceItems(exitType: ExitType, notice: Notice): string[] {
       ]
     case 'Fim de contrato':
       return [...base, 'Guia de saque do FGTS']
+    case 'Demissão por justa causa':
+      return [
+        'Saldo de salário',
+        'Férias vencidas, com um terço',
+        'Sem 13º proporcional, aviso prévio, multa ou saque do FGTS',
+      ]
     case 'Pedido de demissão':
       return [
         ...base,
