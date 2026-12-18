@@ -36,10 +36,17 @@ export function handoffDraft(step: Pick<StepView, 'status' | 'output'>): Handoff
   return parsed.data.draft
 }
 
-const missingSchema = z.object({ missing: z.string().min(1) })
+const missingSchema = z.object({ missing: z.enum(['leader', 'position']) })
 
-export const missingRecord = (step: Pick<StepView, 'status' | 'output'>): boolean =>
-  step.status === 'waiting' && missingSchema.safeParse(step.output ?? {}).success
+export type RecordGap = z.infer<typeof missingSchema>['missing']
+
+export function recordGap(
+  step: Pick<StepView, 'status'> & Partial<Pick<StepView, 'output'>>,
+): RecordGap | null {
+  if (step.status !== 'waiting') return null
+  const parsed = missingSchema.safeParse(step.output ?? {})
+  return parsed.success ? parsed.data.missing : null
+}
 
 export function toneOf(
   step: Pick<StepView, 'status' | 'owner'> & Partial<Pick<StepView, 'output'>>,
@@ -48,7 +55,7 @@ export function toneOf(
   if (step.status === 'skipped') return 'skipped'
   if (step.status === 'awaiting_approval' || step.status === 'failed') return 'attention'
   if (step.status === 'waiting')
-    return step.owner === 'agent' && !handoffDraft(step) && !missingRecord(step) ? 'agent' : 'attention'
+    return step.owner === 'agent' && !handoffDraft(step) && !recordGap(step) ? 'agent' : 'attention'
   if (step.status === 'running') return 'agent'
   return 'next'
 }

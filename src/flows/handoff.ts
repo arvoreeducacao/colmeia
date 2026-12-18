@@ -263,7 +263,7 @@ export const handoffActionKeys = parallelActions
 const payrollNote = 'Dados a confirmar com DP.'
 
 const LEADER_MISSING =
-  'Falta a liderança: nem o cadastro da pessoa nem o time dela têm. Preencha em Pessoas, e o aviso sai sozinho para a liderança.'
+  'Falta a liderança: nem o cadastro da pessoa nem o time dela têm. Escolha aqui, e o aviso sai sozinho para a liderança.'
 
 export function createHandoffActions(deps: HandoffDeps, kind: FlowKind): FlowAction[] {
   const facts = async (ctx: ActionContext): Promise<HandoffFacts> => {

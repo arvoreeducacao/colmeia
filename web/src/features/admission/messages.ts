@@ -95,6 +95,15 @@ export const messages = {
     working: 'Enviando',
     failed: 'Não deu certo. Tente de novo.',
     blocked: 'parado, espera alguém completar o texto',
+    gap: {
+      leader: 'Liderança',
+      position: 'Cargo',
+      choose: 'Escolha',
+      save: 'Salvar',
+      saving: 'Salvando',
+      pick: 'Escolha antes de salvar.',
+      failed: 'Não deu para salvar. Tente de novo.',
+    },
     handoff: {
       label: 'Texto pronto para mandar',
       copy: 'Copiar texto',

@@ -41,6 +41,7 @@ import {
   handoffDraft,
   phases,
   progress,
+  recordGap,
   stepNote,
   toneOf,
   weekItems,
@@ -161,6 +162,23 @@ describe('admission screen', () => {
     expect(nothing).toContain(
       'Nenhuma admissão esperando o DP agora. As outras estão em <button type="button" class="adm-list-switch">Todas</button>.',
     )
+  })
+
+  it('asks Gente for the missing leader right in the step, without text to copy', () => {
+    const data = dataOf(exampleRequestIds.arriving)
+    const step = data.view.steps.find((candidate) => candidate.key === 'leader_brief')
+    if (!step) throw new Error('missing step')
+    expect(recordGap(step)).toBe('leader')
+    expect(recordGap({ ...step, status: 'done' })).toBeNull()
+    expect(handoffDraft(step)).toBeNull()
+    expect(toneOf({ ...step, owner: 'agent' })).toBe('attention')
+    const html = renderToStaticMarkup(
+      <MemoryRouter>
+        <AdmissionView data={data} today="2027-01-20" onChanged={() => {}} />
+      </MemoryRouter>,
+    )
+    expect(html).toContain('Escolha aqui, e o aviso sai sozinho para a liderança.')
+    expect(html).toContain('class="adm-gap"')
   })
 
   it('shows the IT request text the AI prepared, with a copy button, until someone marks it done', () => {

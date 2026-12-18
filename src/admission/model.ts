@@ -15,6 +15,11 @@ export type AdmissionRecord = z.infer<typeof recordSchema>
 
 export const recordPatchSchema = recordSchema.partial().strict()
 
+export const recordGapSchema = z.union([
+  z.object({ leaderId: z.uuid() }).strict(),
+  z.object({ positionId: z.uuid() }).strict(),
+])
+
 export const recordOutputSchema = z.object({
   applicationId: z.uuid(),
   record: recordSchema,

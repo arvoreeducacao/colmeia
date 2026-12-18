@@ -244,7 +244,7 @@ export function admissionViewExample(requestId: string): RequestView {
       },
       leader_brief: {
         status: 'waiting',
-        note: 'Falta a liderança: nem o cadastro da pessoa nem o time dela têm. Preencha em Pessoas, e o aviso sai sozinho para a liderança.',
+        note: 'Falta a liderança: nem o cadastro da pessoa nem o time dela têm. Escolha aqui, e o aviso sai sozinho para a liderança.',
         output: { missing: 'leader' },
       },
       welcome: { status: 'pending', note: null },
