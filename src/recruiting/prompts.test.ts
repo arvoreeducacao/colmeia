@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { recruitingTemplate } from '../flows/recruiting.js'
 import { exampleDraft } from './fixtures.js'
-import { messagePrompt, messageSystem, portugueseOutput } from './prompts.js'
+import { intakeSystem, messagePrompt, messageSystem, portugueseOutput } from './prompts.js'
 
 describe('conversation agent instructions', () => {
   it('takes a short "topo" after the pay and schedule question as a yes to both', () => {
@@ -38,5 +38,13 @@ describe('language of what people read', () => {
     expect(portugueseOutput).toContain('never with "Obrigado" or "Obrigada"')
     expect(portugueseOutput).toContain('Never use emojis.')
     expect(messageSystem()).toContain(portugueseOutput)
+  })
+})
+
+describe('opening intake instructions', () => {
+  it('leaves the leader empty when the name could be more than one leader', () => {
+    expect(intakeSystem()).toContain(
+      'When the name in the request could be more than one listed leader, set hiringManagerId to null.',
+    )
   })
 })

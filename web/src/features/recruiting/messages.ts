@@ -103,6 +103,7 @@ export const messages = {
       about: 'Sobre a vaga',
       missing: 'Falta responder',
       fromRequest: 'do pedido',
+      aboutBy: 'Escrita pela IA',
       yours: 'sua resposta',
       suggested: 'a IA sugeriu',
       fromProcess: 'do processo',
