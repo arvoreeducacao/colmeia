@@ -682,6 +682,13 @@ export function createMockRecruitingClient(
       application(applicationId)
       applicationRequests.push({ applicationId, text })
     },
+    async answerTeamQuestion(applicationId, questionId, answer) {
+      const path = `/applications/${applicationId}/team-questions/${questionId}/answer`
+      const found = application(applicationId).teamQuestions.find((question) => question.id === questionId)
+      if (!found) throw new ApiError(404, path)
+      if (found.answer !== null) throw new ApiError(409, path)
+      found.answer = answer
+    },
     async approveForOffer(applicationId) {
       closeApplication(applicationId, 'done')
     },

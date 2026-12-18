@@ -821,6 +821,26 @@ export class RecruitingStore {
     })
   }
 
+  async openTeamQuestionCounts(
+    openingIds: string[],
+  ): Promise<Map<string, { count: number; applicationId: string }>> {
+    const { rows } = await this.pool.query<{ opening_id: string; count: string; application_id: string }>(
+      `SELECT a.opening_id, count(*), (array_agg(q.application_id ORDER BY q.occurred_at))[1] AS application_id
+       FROM recruiting_application_events q
+       JOIN recruiting_applications a ON a.id = q.application_id
+       WHERE a.opening_id = ANY($1::uuid[]) AND a.status = 'active' AND q.type = 'team_question'
+         AND NOT EXISTS (
+           SELECT 1 FROM recruiting_application_events r
+           WHERE r.application_id = q.application_id AND r.type = 'team_answer' AND r.data->>'questionId' = q.id::text
+         )
+       GROUP BY a.opening_id`,
+      [openingIds],
+    )
+    return new Map(
+      rows.map((row) => [row.opening_id, { count: Number(row.count), applicationId: row.application_id }]),
+    )
+  }
+
   async pendingFeedbackCounts(openingIds: string[]): Promise<Map<string, number>> {
     const { rows } = await this.pool.query<{ opening_id: string; count: string }>(
       `SELECT opening_id, count(*) FROM recruiting_applications

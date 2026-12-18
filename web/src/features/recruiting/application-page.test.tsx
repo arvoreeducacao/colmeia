@@ -19,6 +19,7 @@ import {
   lineAt,
   type Outcome,
   Reopened,
+  TeamQuestions,
   writeFailure,
 } from './application-page.js'
 import { isAtEnd, messageAuthor, nextUnseen, type Talk, whoTalks } from './conversation-panel.js'
@@ -59,6 +60,7 @@ const render = (
         onReject={() => {}}
         onAsk={async () => {}}
         onBringBack={async () => {}}
+        onAnswerTeamQuestion={async () => {}}
       />
     </MemoryRouter>,
   )
@@ -603,5 +605,56 @@ describe('closure', () => {
       'A devolutiva saiu em 18/dez.',
     )
     expect(closureFeedback({ ...base, status: 'hired', feedback: 'pending' })).toBeNull()
+  })
+})
+
+describe('team questions', () => {
+  const open = {
+    id: '00000000-0000-4000-8000-000000000881',
+    question: 'Quantas viagens por mês a vaga tem?',
+    at: now.toISOString(),
+    answer: null,
+  }
+  const answered = { ...open, id: '00000000-0000-4000-8000-000000000882', answer: 'Uma por mês.' }
+  const show = (questions: (typeof open | typeof answered)[], onAnswer?: () => Promise<void>) =>
+    renderToStaticMarkup(<TeamQuestions questions={questions} name="Marina" onAnswer={onAnswer} />)
+
+  it('asks the people team to answer what the AI left open', () => {
+    const html = show([open, answered], async () => {})
+    expect(html).toContain('Marina deixou uma pergunta para Gente')
+    expect(html).toContain('Quantas viagens por mês a vaga tem?</label>')
+    expect(html).toContain(
+      'A IA repassa sua resposta a Marina e responde igual quem perguntar o mesmo depois.',
+    )
+    expect(html).toContain('e-dot warn')
+    expect(html).not.toContain('e-ai')
+    expect(html).toMatch(/<button[^>]*type="submit"(?![^>]*disabled)[^>]*>Responder<\/button>/)
+    expect(html).not.toContain(answered.id)
+  })
+
+  it('says when the answer went out once nothing is left open', () => {
+    const at = new Date(2026, 11, 18, 14, 32)
+    const html = renderToStaticMarkup(
+      <TeamQuestions questions={[answered]} name="Marina" onAnswer={async () => {}} answeredAt={at} />,
+    )
+    expect(html).toContain('Você respondeu às 14:32. A IA mandou para Marina.')
+    expect(html).toContain('e-fresh')
+  })
+
+  it('stays out of the way when nothing is open or the viewer cannot answer', () => {
+    expect(show([answered], async () => {})).toBe('')
+    expect(show([open])).toBe('')
+  })
+
+  it('puts the open question first in the page, before the conversation', () => {
+    const html = render({ ...marina, teamQuestions: [open] })
+    expect(html.indexOf('rc-team-questions')).toBeGreaterThan(-1)
+    expect(html.indexOf('rc-team-questions')).toBeLessThan(html.indexOf('rc-talk'))
+  })
+
+  it('counts more than one question', () => {
+    expect(show([open, { ...open, id: '00000000-0000-4000-8000-000000000883' }], async () => {})).toContain(
+      'Marina deixou 2 perguntas para Gente',
+    )
   })
 })

@@ -190,6 +190,7 @@ export const decideMessages = {
     title: '{title} · {team}',
     manager: 'Liderança: {name}',
     action: 'Decidir na vaga',
+    answer: 'Responder na candidatura',
   },
   admission: {
     plan: 'Plano de {title}',

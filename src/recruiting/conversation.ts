@@ -6,6 +6,7 @@ import { samePhone } from './channels/whatsapp.js'
 import {
   AGENT,
   agentReader,
+  FLOW,
   firstName,
   type LoadedApplication,
   logFailure,
@@ -14,16 +15,44 @@ import {
 } from './context.js'
 import type { FunnelService } from './funnel.js'
 import { ChannelUnavailableError, type TrialProvider } from './ports.js'
-import { messagePrompt, messageSystem } from './prompts.js'
+import { messagePrompt, messageSystem, teamQuestionRule } from './prompts.js'
 import { formatLocal, freeSlots } from './slots.js'
 import { TrialsService } from './trials/invites.js'
-import type { Application, CandidateMessage, Interview, Opening, OpeningDraft } from './types.js'
+import type {
+  Application,
+  ApplicationEvent,
+  CandidateMessage,
+  Interview,
+  Opening,
+  OpeningDraft,
+} from './types.js'
 
 const conversationOutputSchema = z.object({
   reply: z.string().min(1),
   decision: z.enum(['continue', 'advance', 'reject']),
   reason: z.string().min(1),
+  teamQuestion: z.string().trim().min(1).max(400).nullable(),
 })
+
+export function teamQuestionsOf(events: readonly ApplicationEvent[]) {
+  const answers = new Map(
+    events
+      .filter((event) => event.type === 'team_answer')
+      .map((event) => [String(event.data.questionId), String(event.data.answer)]),
+  )
+  return events
+    .filter((event) => event.type === 'team_question')
+    .map((event) => ({
+      id: event.id,
+      question: String(event.data.question),
+      at: event.occurredAt,
+      answer: answers.get(event.id) ?? null,
+    }))
+}
+
+export function openTeamQuestions(events: readonly ApplicationEvent[]) {
+  return teamQuestionsOf(events).filter((question) => question.answer === null)
+}
 
 const interviewMinutes: Record<string, number> = { people_interview: 60, leader_interview: 45 }
 
@@ -364,6 +393,7 @@ export class ConversationService {
     const channel = candidate.hasPhone ? 'whatsapp' : 'email'
     const history = await store.listMessages(agentReader('conversation'), application.id)
     const lessons = await this.ctx.lessons(opening, 'conversation')
+    const waiting = openTeamQuestions(await store.listEvents(application.id))
     const output = await runAgentStep(gateway, actions, {
       agent: AGENT,
       action: 'conversation',
@@ -373,7 +403,7 @@ export class ConversationService {
         stage: stage.key,
         messageIds: history.map((m) => m.id),
       },
-      recordedOutput: ({ decision, reason }) => ({ decision, reason }),
+      recordedOutput: ({ decision, reason, teamQuestion }) => ({ decision, reason, teamQuestion }),
       call: {
         feature: 'recruiting.conversation',
         system: messageSystem(),
@@ -390,6 +420,10 @@ export class ConversationService {
             })),
             purpose,
           }),
+          teamQuestionRule,
+          waiting.length
+            ? `Already left for the people team and still without an answer, so never write them again in teamQuestion:\n${waiting.map((q) => `- ${q.question}`).join('\n')}`
+            : '',
           lessons.length
             ? `Instructions from the people team for this opening:\n${lessons.map((l) => `- ${l}`).join('\n')}`
             : '',
@@ -401,9 +435,45 @@ export class ConversationService {
       },
     })
     await this.deliver(loaded, history, output.reply)
+    const question = output.teamQuestion
+    if (question && !waiting.some((open) => open.question === question)) {
+      await this.ctx.event(application.id, null, 'team_question', `Pergunta para Gente: ${question}`, {
+        question,
+      })
+    }
     if (stage.owner !== 'agent' || stage.trial || output.decision === 'continue') return
     if (output.decision === 'reject') return this.rejectAt(loaded, stage, output.reason)
     await this.advanceFrom(loaded, stage, output.reason)
+  }
+
+  async answerTeamQuestion(viewer: Viewer, id: string, questionId: string, answer: string): Promise<void> {
+    this.ctx.requirePeopleTeam(viewer)
+    const loaded = await this.ctx.requireApplication(viewer, id)
+    const events = await this.ctx.deps.store.listEvents(id)
+    const asked = events.find((event) => event.id === questionId && event.type === 'team_question')
+    if (!asked) throw new RecruitingError('not_found', 'question not found')
+    if (events.some((event) => event.type === 'team_answer' && event.data.questionId === questionId)) {
+      throw new RecruitingError('invalid_state', 'the question already has an answer')
+    }
+    const question = String(asked.data.question)
+    const who = await this.ctx.nameOf(viewer.personId)
+    await this.ctx.event(id, viewer.personId, 'team_answer', `${who} respondeu: ${answer}`, {
+      questionId,
+      answer,
+    })
+    await this.ctx.deps.flows.addLesson({
+      flow: FLOW,
+      step: 'conversation',
+      scopeRef: `opening:${loaded.opening.id}`,
+      kind: 'instruction',
+      lesson: `When a candidate asks "${question}", the people team answers: ${answer}`,
+      authorId: viewer.personId,
+    })
+    if (loaded.application.status !== 'active') return
+    await this.converse(
+      loaded,
+      `The people team answered the question the candidate left for them ("${question}"): ${answer} Pass on only what the people team said, in your own words, without adding any fact they did not write, and go on with the stage.`,
+    )
   }
 
   private async rejectAt(loaded: LoadedApplication, stage: Stage, reason: string): Promise<void> {

@@ -50,7 +50,7 @@ export type DecisionArea = (typeof decisionAreas)[number]
 export type DecisionFact = { text: string; tone?: 'ai' | 'risk' }
 
 export type Decision =
-  | { area: 'openings'; id: string; opening: OpeningRow; summary: string }
+  | { area: 'openings'; id: string; opening: OpeningRow; summary: string; applicationId?: string }
   | { area: 'enter_and_leave'; id: string; request: AdmissionRequest; step: StepView | null }
   | { area: 'probation'; id: string; period: ProbationSummary }
   | { area: 'performance'; id: string; proposal: Proposal }
@@ -87,7 +87,8 @@ export function openingDecisions(rows: readonly OpeningRow[]): Decision[] {
   return rows.flatMap((opening) => {
     if (opening.now?.kind !== 'waiting_on_you' || seen.has(opening.id)) return []
     seen.add(opening.id)
-    return [{ area: 'openings', id: `opening:${opening.id}`, opening, summary: opening.now.summary }]
+    const { summary, applicationId } = opening.now
+    return [{ area: 'openings', id: `opening:${opening.id}`, opening, summary, applicationId }]
   })
 }
 

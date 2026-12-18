@@ -62,8 +62,10 @@ export function present(decision: Decision): DecisionView {
         title: interpolate(t.openings.title, { title: opening.title, team: opening.team }),
         detail: sentence(decision.summary),
         facts: [{ text: interpolate(t.openings.manager, { name: opening.manager.name }) }],
-        to: `/openings/${opening.id}`,
-        action: t.openings.action,
+        to: decision.applicationId
+          ? `/openings/${opening.id}/applications/${decision.applicationId}`
+          : `/openings/${opening.id}`,
+        action: decision.applicationId ? t.openings.answer : t.openings.action,
       }
     }
     case 'enter_and_leave': {

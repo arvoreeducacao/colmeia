@@ -73,6 +73,7 @@ export function conversationAnswer(call: ModelCall<unknown>) {
       reply: 'Ótimo! Vou marcar a próxima etapa.',
       decision: 'advance',
       reason: 'Faixa e horário batem.',
+      teamQuestion: null,
     }
   }
   if (call.prompt.includes('candidate: Só posso remoto')) {
@@ -80,6 +81,18 @@ export function conversationAnswer(call: ModelCall<unknown>) {
       reply: 'Entendi, agradecemos a sinceridade.',
       decision: 'reject',
       reason: 'Só pode trabalhar remoto.',
+      teamQuestion: null,
+    }
+  }
+  if (
+    call.prompt.includes('candidate: Quantas viagens') &&
+    !call.prompt.includes('Quantas viagens por mês a vaga tem?')
+  ) {
+    return {
+      reply: 'Boa pergunta! Vou confirmar com o time de Gente e te retorno.',
+      decision: 'continue',
+      reason: 'Perguntou das viagens, que a vaga não diz.',
+      teamQuestion: 'Quantas viagens por mês a vaga tem?',
     }
   }
   return {
@@ -87,6 +100,7 @@ export function conversationAnswer(call: ModelCall<unknown>) {
       'Oi! Vi sua inscrição. A faixa é de R$ 2.000 a 2.600 e são três dias no escritório. Funciona para você?',
     decision: 'continue',
     reason: 'Ainda não sei se a faixa serve.',
+    teamQuestion: null,
   }
 }
 
