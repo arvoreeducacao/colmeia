@@ -1,6 +1,6 @@
 import { Briefcase, CurrencyCircleDollar, MagnifyingGlass, MapPin } from '@phosphor-icons/react'
 import { useCallback, useEffect } from 'react'
-import { Link, useParams } from 'react-router'
+import { Link, useLocation, useParams } from 'react-router'
 import type { CareersPage } from '../../../../src/careers/types.js'
 import { ApiError } from '../../api/fetch-json.js'
 import { plural } from '../../i18n/format.js'
@@ -15,6 +15,7 @@ import { workplaceLabel } from './format.js'
 import { messages } from './messages.js'
 import { CustomPublicPage } from './page-frame.js'
 import { openingTemplateData, renderPageDocument } from './page-templates.js'
+import { referralToken } from './referral-invitation.js'
 
 const text = messages.opening
 
@@ -134,6 +135,10 @@ export function NotFoundOpening({ companyName, example }: { companyName: string 
 
 export function PublicOpeningPage() {
   const { slug = '' } = useParams()
+  const { search } = useLocation()
+  useEffect(() => {
+    referralToken(slug, search)
+  }, [slug, search])
   const { client, example } = useCareers()
   const load = useCallback(
     () =>

@@ -7,8 +7,17 @@ import {
   PaperPlaneTilt,
   WarningCircle,
 } from '@phosphor-icons/react'
-import { type FormEvent, type ReactNode, useCallback, useEffect, useId, useRef, useState } from 'react'
-import { Link, useParams } from 'react-router'
+import {
+  type FormEvent,
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
+import { Link, useLocation, useParams } from 'react-router'
 import { z } from 'zod'
 import type { PublishedOpening } from '../../../../src/careers/types.js'
 import { ApiError } from '../../api/fetch-json.js'
@@ -31,6 +40,7 @@ import { PublicFrame, PublicLoadError, PublicLoading, useCareers } from './caree
 import { workplaceLabel } from './format.js'
 import { messages } from './messages.js'
 import { NotFoundOpening } from './public-opening-page.js'
+import { type Invitation, loadInvitation, referralToken } from './referral-invitation.js'
 
 const text = messages.applyPage
 
@@ -218,6 +228,28 @@ function Steps({ step, responseDays }: { step: ApplyStep; responseDays: number |
   )
 }
 
+function InvitationNote({ invitation }: { invitation: Invitation }) {
+  const first = invitation.referrerName.trim().split(/\s+/)[0] ?? invitation.referrerName
+  return (
+    <div className="cp-invitation">
+      <span className="cp-invitation-avatar" aria-hidden="true">
+        {initials(invitation.referrerName)}
+      </span>
+      <div>
+        <p className="cp-invitation-title">
+          {interpolate(text.details.invited, { name: invitation.referrerName })}
+        </p>
+        <p className="cp-invitation-text">{interpolate(text.details.invitedText, { first })}</p>
+      </div>
+    </div>
+  )
+}
+
+function initials(name: string): string {
+  const parts = name.trim().split(/\s+/)
+  return `${parts[0]?.[0] ?? ''}${parts.length > 1 ? (parts.at(-1)?.[0] ?? '') : ''}`.toUpperCase()
+}
+
 function Field({
   label,
   hint,
@@ -265,6 +297,7 @@ export function ApplyView({
   initialAnswer = '',
   initialErrors = {},
   initialFailure = null,
+  invitation = null,
   onSubmit,
 }: {
   opening: PublishedOpening
@@ -277,10 +310,15 @@ export function ApplyView({
   initialAnswer?: string
   initialErrors?: DetailErrors
   initialFailure?: string | null
+  invitation?: Invitation | null
   onSubmit: (input: ApplicationInput) => Promise<void>
 }) {
   const [step, setStep] = useState<ApplyStep>(initialStep)
-  const [details, setDetails] = useState<Details>(initialDetails)
+  const [details, setDetails] = useState<Details>(() =>
+    invitation && initialDetails.heardFrom === null
+      ? { ...initialDetails, heardFrom: 'referral', referredBy: invitation.referrerName }
+      : initialDetails,
+  )
   const [errors, setErrors] = useState<DetailErrors>(initialErrors)
   const [answer, setAnswer] = useState(initialAnswer)
   const [answerMissing, setAnswerMissing] = useState(false)
@@ -349,7 +387,10 @@ export function ApplyView({
     setAnswerMissing(false)
     setBusy(true)
     setFailure(null)
-    onSubmit(toApplication(details, answer, assessment.questions)).then(
+    onSubmit({
+      ...toApplication(details, answer, assessment.questions),
+      referral: invitation?.token ?? null,
+    }).then(
       () => {
         setBusy(false)
         setStep('done')
@@ -403,6 +444,7 @@ export function ApplyView({
               <h1 id="cp-apply-heading" ref={focusHeading} tabIndex={-1} className="cp-apply-heading">
                 {text.details.title}
               </h1>
+              {invitation ? <InvitationNote invitation={invitation} /> : null}
               <Field label={text.details.name} error={errors.name}>
                 {(props) => (
                   <Input
@@ -654,10 +696,18 @@ export function ApplyView({
 
 export function ApplyPage() {
   const { slug = '' } = useParams()
+  const { search } = useLocation()
   const { client, example } = useCareers()
+  const token = useMemo(() => referralToken(slug, search), [slug, search])
   const load = useCallback(
-    () => Promise.all([client.getOpening(slug), client.getAssessment(slug), client.getPage()] as const),
-    [client, slug],
+    () =>
+      Promise.all([
+        client.getOpening(slug),
+        client.getAssessment(slug),
+        client.getPage(),
+        loadInvitation(token, slug, example),
+      ] as const),
+    [client, slug, token, example],
   )
   const { state, reload } = useLoader(load)
   const title =
@@ -686,9 +736,10 @@ export function ApplyPage() {
       </PublicFrame>
     )
   }
-  const [data, assessment, page] = state.data
+  const [data, assessment, page, invitation] = state.data
   return (
     <ApplyView
+      invitation={invitation}
       opening={data.opening}
       companyName={data.companyName}
       assessment={assessment}

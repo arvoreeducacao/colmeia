@@ -8,6 +8,7 @@ import { Button } from '../../ui/button.js'
 import { HelpTip } from '../../ui/help-tip.js'
 import { ResourceView } from '../../ui/resource-view.js'
 import { StatusDot } from '../../ui/status-dot.js'
+import { ReferralFunnelCard } from '../referrals/referral-funnel.js'
 import {
   decideFinding,
   type Finding,
@@ -612,6 +613,7 @@ export function IndicatorsView({ data }: { data: Awaited<ReturnType<typeof loadI
       <div className="in-grid">
         <Teams indicators={data.indicators} />
         <Recruiting indicators={data.indicators} />
+        <ReferralFunnelCard />
       </div>
     </>
   )

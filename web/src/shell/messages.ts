@@ -63,6 +63,7 @@ export const messages = {
       my_tracks: 'Trilhas',
       my_reviews: 'Minhas avaliações',
       my_development: 'Meu PDI',
+      my_referrals: 'Minhas indicações',
       my_policies: 'Regras e políticas',
       my_data: 'Meus dados',
       my_memory: 'O que a Colmeia sabe',

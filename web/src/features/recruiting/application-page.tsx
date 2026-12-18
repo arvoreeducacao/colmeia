@@ -31,6 +31,7 @@ import { FilterTabs } from '../../ui/filter-tabs.js'
 import { Textarea } from '../../ui/input.js'
 import { type Status, StatusDot } from '../../ui/status-dot.js'
 import { sectionPath } from '../policies/view.js'
+import { ApplicationReferralNote } from '../referrals/application-referral.js'
 import { interviewRecordingPath, type RecruitingClient } from './api/client.js'
 import type {
   Application,
@@ -1366,6 +1367,7 @@ export function ApplicationView({
             live={live}
             request={request}
           />
+          <ApplicationReferralNote applicationId={application.id} />
           <Timeline items={application.timeline ?? []} now={now} onOpen={openRecord} />
         </div>
       </div>

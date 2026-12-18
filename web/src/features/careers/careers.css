@@ -764,3 +764,37 @@
 .cp-brand:has(.cp-logo) {
   align-items: center;
 }
+
+.cp-invitation {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr);
+  gap: 14px;
+  padding: 16px 18px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+  background: var(--canvas);
+}
+
+.cp-invitation-avatar {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 999px;
+  background: var(--line-2);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-2);
+}
+
+.cp-invitation-title {
+  margin: 0;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.cp-invitation-text {
+  margin: 4px 0 0;
+  line-height: 1.5;
+  color: var(--muted);
+}
