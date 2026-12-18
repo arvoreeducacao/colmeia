@@ -6,7 +6,9 @@ import { allowOwnFonts, themedPages, withThemeStyle } from './page.js'
 describe('themed pages', () => {
   it('puts the organisation style right before the head closes', () => {
     const html = withThemeStyle('<html><head><style>p{}</style></head><body></body></html>', arvoreTheme)
-    expect(html).toMatch(/<style>p\{\}<\/style><style id="org-theme">[\s\S]*--brand-action: #45D0C1;[\s\S]*<\/style><\/head>/)
+    expect(html).toMatch(
+      /<style>p\{\}<\/style><style id="org-theme">[\s\S]*--brand-action: #05585F;[\s\S]*<\/style><\/head>/,
+    )
     expect(html).not.toContain('prefers-color-scheme')
   })
 
@@ -24,7 +26,10 @@ describe('themed pages', () => {
 
   it('themes html answers and keeps their headers', async () => {
     const app = new Hono()
-    app.use('/public/page/*', themedPages(async () => colmeiaTheme))
+    app.use(
+      '/public/page/*',
+      themedPages(async () => colmeiaTheme),
+    )
     app.get('/public/page/form', (c) => {
       c.header('content-security-policy', "default-src 'none'; style-src 'unsafe-inline'")
       return c.html('<html><head></head><body>oi</body></html>', 201)
