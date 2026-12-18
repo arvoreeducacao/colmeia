@@ -42,6 +42,7 @@ export type HandoffDeps = {
 }
 
 const draftSchema = z.object({ title: z.string(), body: z.string() })
+const recordName = z.object({ record: z.object({ name: z.string().trim().min(1) }) })
 const outputSchema = z.object({
   draft: draftSchema,
   sentAt: z.string().nullable().optional(),
@@ -242,12 +243,19 @@ export function createHandoffActions(deps: HandoffDeps, kind: FlowKind): FlowAct
       deps.core.listTeams(),
       deps.steps(ctx.request.id),
     ])
+    const drafted = recordName.safeParse(
+      steps.find((step) => step.definition.action === 'draft_record')?.output,
+    )
     const week = steps.find((step) => step.definition.action === 'schedule_meetings')
     const papers = steps.find((step) => step.definition.action === 'request_documents')
     const received = receivedSchema.safeParse(papers?.output)
     const meetings = meetingLines.safeParse(week?.output)
     return {
-      name: person?.name ?? ctx.request.title.split(' · ').at(-1) ?? ctx.request.title,
+      name:
+        person?.name ??
+        (drafted.success ? drafted.data.record.name : null) ??
+        ctx.request.title.split(' · ').at(-1) ??
+        ctx.request.title,
       workEmail: person?.workEmail ?? null,
       position: positions.find((p) => p.id === person?.positionId)?.title ?? null,
       team: teams.find((t) => t.id === person?.teamId)?.name ?? null,

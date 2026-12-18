@@ -28,7 +28,7 @@ export function HandoffText({ draft }: { draft: HandoffDraft }) {
       )
   }
   return (
-    <section className="ad-handoff e-ai-wash" aria-labelledby={id}>
+    <section className="ad-handoff" aria-labelledby={id}>
       <p className="ad-handoff-label" id={id}>
         <AiMark />
         {text.label}

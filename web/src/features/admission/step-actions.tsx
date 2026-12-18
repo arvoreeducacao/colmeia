@@ -60,7 +60,9 @@ export function StepActions({
         <Button
           key={command}
           size="sm"
-          variant={command === 'approve' ? 'primary' : 'default'}
+          variant={
+            command === 'approve' || (command === 'complete' && handoffDraft(step)) ? 'primary' : 'default'
+          }
           disabled={busy}
           onClick={() => void run(command)}
         >

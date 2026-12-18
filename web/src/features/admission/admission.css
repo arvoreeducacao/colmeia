@@ -233,6 +233,7 @@
   margin-top: 6px;
   padding: 10px 12px;
   border-radius: var(--r-card);
+  background: var(--ai-wash);
   max-width: 64ch;
 }
 

@@ -50,4 +50,36 @@ describe('a handoff to the IT board before the board is connected', () => {
       sentAt: null,
     })
   })
+
+  it('names the person of this admission from the approved record, not from the request title', async () => {
+    const recordStep = {
+      ...step,
+      key: 'record',
+      status: 'done',
+      definition: { action: 'draft_record', name: 'Cadastro da pessoa' },
+      output: { record: { name: 'Aurora Lins', preferredName: null } },
+    } as unknown as FlowStep
+    const named = createHandoffActions(
+      {
+        core: { getPerson: async () => undefined, listPositions: async () => [], listTeams: async () => [] },
+        steps: async () => [recordStep],
+        roles: { holders: async () => [] },
+        itBoard: null,
+        timeZone: 'America/Sao_Paulo',
+      },
+      'admission',
+    )
+    for (const key of ['request_accounts', 'request_equipment']) {
+      const action = named.find((candidate) => candidate.key === key)
+      const result = await action?.run({
+        ...context,
+        step: { ...step, definition: { ...step.definition, action: key } },
+      } as unknown as ActionContext)
+      if (!result) throw new Error(`no result for ${key}`)
+      const { draft } = result.output as { draft: { title: string; body: string } }
+      expect(draft.title).toContain('Aurora Lins')
+      expect(draft.body).toContain('Aurora Lins começa em 1/2')
+      expect(`${draft.title} ${draft.body}`).not.toContain('Rafael Couto')
+    }
+  })
 })
