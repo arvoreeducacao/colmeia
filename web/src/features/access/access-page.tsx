@@ -1,5 +1,6 @@
 import {
   CheckCircle,
+  CircleNotch,
   GearSix,
   type Icon,
   MagnifyingGlass,
@@ -7,6 +8,7 @@ import {
   Plug,
   PlusCircle,
   SquaresFour,
+  WarningCircle,
 } from '@phosphor-icons/react'
 import { type ReactNode, useCallback, useMemo, useState } from 'react'
 import { useResource } from '../../api/use-resource.js'
@@ -365,11 +367,29 @@ function TaskButton({
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState(false)
   const taskId = row.tasks[system.id]
-  const ButtonIcon = state === 'add' ? PlusCircle : MinusCircle
-  const label = interpolate(state === 'add' ? messages.table.markGranted : messages.table.markRevoked, {
-    system: system.name,
-    name: row.name,
-  })
+  const taskState = row.taskStates[system.id]
+  const running = busy || taskState?.state === 'running'
+  const errored = taskState?.state === 'error'
+  const ButtonIcon = running
+    ? CircleNotch
+    : errored
+      ? WarningCircle
+      : state === 'add'
+        ? PlusCircle
+        : MinusCircle
+  const params = { system: system.name, name: row.name }
+  const label = interpolate(
+    running
+      ? messages.table.running
+      : errored
+        ? state === 'add'
+          ? messages.table.retryGranted
+          : messages.table.retryRevoked
+        : state === 'add'
+          ? messages.table.markGranted
+          : messages.table.markRevoked,
+    params,
+  )
   if (!taskId)
     return (
       <span className={`ac-pill is-${state}`}>
@@ -382,29 +402,30 @@ function TaskButton({
     setFailed(false)
     try {
       await completeTask(taskId)
-      onDone()
     } catch {
       setFailed(true)
     } finally {
       setBusy(false)
+      onDone()
     }
   }
+  const reason = errored ? (taskState?.error ?? null) : null
   return (
     <>
       <button
         type="button"
-        className={`ac-pill ac-task is-${state}`}
+        className={`ac-pill ac-task is-${state}${running ? ' is-running' : ''}${errored ? ' is-error' : ''}`}
         title={label}
         aria-label={label}
-        disabled={busy}
+        disabled={running}
         onClick={() => void done()}
       >
         <ButtonIcon aria-hidden="true" weight="fill" />
         {system.name}
       </button>
-      {failed ? (
+      {reason || failed ? (
         <span className="ac-error" role="alert">
-          {messages.table.failed}
+          {reason ?? messages.table.failed}
         </span>
       ) : null}
     </>

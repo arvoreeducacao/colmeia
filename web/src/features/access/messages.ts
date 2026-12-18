@@ -116,6 +116,9 @@ export const messages = {
     nothing: 'Nada registrado',
     markGranted: 'Marcar {system} de {name} como liberado',
     markRevoked: 'Marcar {system} de {name} como retirado',
+    running: 'Executando {system} de {name}',
+    retryGranted: 'Tentar liberar {system} de {name} de novo',
+    retryRevoked: 'Tentar retirar {system} de {name} de novo',
     failed: 'Não deu para salvar. Tente de novo.',
   },
   note: {

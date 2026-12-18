@@ -3,18 +3,28 @@ import type { AuthEnv } from '../auth/middleware.js'
 import type { Pool } from '../db/pool.js'
 import type { PersonAccess } from './model.js'
 
-export type { PersonAccess, PersonAccessItem } from './model.js'
+export type { PendingAccessItem, PersonAccess, PersonAccessItem } from './model.js'
+export type { AccessExecutor } from './ports.js'
+export { ExecutorFailure } from './ports.js'
 
-import type { AccessPeopleSource, AccountReadingSource, PersonChanges, TimelineWriter } from './ports.js'
+import type { AccessTask } from './model.js'
+import type {
+  AccessExecutor,
+  AccessPeopleSource,
+  AccountReadingSource,
+  PersonChanges,
+  TimelineWriter,
+} from './ports.js'
 import { createPostgresAccessRepository } from './postgres.js'
 import { type AccessRepository, InMemoryAccessRepository } from './repository.js'
 import { createAccessRoutes } from './routes.js'
-import { AccessService } from './service.js'
+import { AccessService, type RevocationRun } from './service.js'
 
 export type AccessModuleDeps = {
   people: AccessPeopleSource
   timeline: TimelineWriter
   readings?: AccountReadingSource
+  executors?: readonly AccessExecutor[]
   pool?: Pool
   repository?: AccessRepository
   now?: () => Date
@@ -26,6 +36,8 @@ export type AccessModule = {
   service: AccessService
   reconcileAll(): Promise<number>
   personAccess(personId: string): Promise<PersonAccess>
+  approveRevocations(personId: string, approvedBy: string): Promise<RevocationRun>
+  openTasksFor(personId: string): Promise<AccessTask[]>
   listen(changes: PersonChanges): void
 }
 
@@ -37,6 +49,7 @@ export function createAccessModule(deps: AccessModuleDeps): AccessModule {
     people: deps.people,
     timeline: deps.timeline,
     readings: deps.readings,
+    executors: deps.executors,
     now: deps.now,
   })
   const log = deps.log ?? ((message: string, error?: unknown) => console.error(message, error))
@@ -45,6 +58,8 @@ export function createAccessModule(deps: AccessModuleDeps): AccessModule {
     service,
     reconcileAll: () => service.reconcileAll(),
     personAccess: (personId) => service.personAccess(personId),
+    approveRevocations: (personId, approvedBy) => service.approveRevocations(personId, approvedBy),
+    openTasksFor: (personId) => service.openTasksFor(personId),
     listen(changes) {
       const onChange = (person: Parameters<AccessService['reconcile']>[0]) => {
         service.reconcile(person).catch((error: unknown) => log('access reconcile failed', error))

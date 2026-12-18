@@ -17,6 +17,12 @@ const note = z.discriminatedUnion('kind', [
 ])
 export type PersonNote = z.infer<typeof note>
 
+const taskState = z.object({
+  state: z.enum(['open', 'running', 'done', 'error']),
+  error: z.string().nullable(),
+})
+export type TaskState = z.infer<typeof taskState>
+
 const reading = z.object({
   id: z.string(),
   name: z.string(),
@@ -48,6 +54,7 @@ export const boardSchema = z.object({
       note: note.nullable(),
       cells: z.record(z.string(), cell),
       tasks: z.record(z.string(), z.string()),
+      taskStates: z.record(z.string(), taskState).default({}),
     }),
   ),
   leftovers: z.object({

@@ -1,5 +1,5 @@
 import type { Pool } from '../db/pool.js'
-import type { AccessPackage, AccessSystem, AccessTask, Grant } from './model.js'
+import type { AccessPackage, AccessSystem, AccessTask, Grant, RevocationApproval } from './model.js'
 import type { AccessRepository } from './repository.js'
 
 type GrantRow = {
@@ -12,6 +12,7 @@ type GrantRow = {
   status: Grant['status']
   granted_at: Date
   revoked_at: Date | null
+  account_ref: string | null
 }
 
 type TaskRow = {
@@ -23,10 +24,20 @@ type TaskRow = {
   scope: string | null
   from_position_id: string | null
   status: AccessTask['status']
+  state: AccessTask['state']
+  error: string | null
   created_at: Date
   closed_at: Date | null
   closed_by: string | null
 }
+
+type ApprovalRow = { person_id: string; approved_by: string; approved_at: Date }
+
+const toApproval = (row: ApprovalRow): RevocationApproval => ({
+  personId: row.person_id,
+  approvedBy: row.approved_by,
+  approvedAt: row.approved_at.toISOString(),
+})
 
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -40,6 +51,7 @@ const toGrant = (row: GrantRow): Grant => ({
   status: row.status,
   grantedAt: row.granted_at.toISOString(),
   revokedAt: row.revoked_at?.toISOString() ?? null,
+  accountRef: row.account_ref,
 })
 
 const toTask = (row: TaskRow): AccessTask => ({
@@ -51,6 +63,8 @@ const toTask = (row: TaskRow): AccessTask => ({
   scope: row.scope,
   fromPositionId: row.from_position_id,
   status: row.status,
+  state: row.state,
+  error: row.error,
   createdAt: row.created_at.toISOString(),
   closedAt: row.closed_at?.toISOString() ?? null,
   closedBy: row.closed_by,
@@ -133,12 +147,13 @@ export function createPostgresAccessRepository(pool: Pool): AccessRepository {
 
     async saveGrant(grant) {
       await pool.query(
-        `INSERT INTO access_grants (id, person_id, system_id, scope, source, position_id, status, granted_at, revoked_at)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+        `INSERT INTO access_grants (id, person_id, system_id, scope, source, position_id, status, granted_at, revoked_at, account_ref)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
          ON CONFLICT (id) DO UPDATE
          SET person_id = EXCLUDED.person_id, system_id = EXCLUDED.system_id, scope = EXCLUDED.scope,
              source = EXCLUDED.source, position_id = EXCLUDED.position_id, status = EXCLUDED.status,
-             granted_at = EXCLUDED.granted_at, revoked_at = EXCLUDED.revoked_at`,
+             granted_at = EXCLUDED.granted_at, revoked_at = EXCLUDED.revoked_at,
+             account_ref = EXCLUDED.account_ref`,
         [
           grant.id,
           grant.personId,
@@ -149,6 +164,7 @@ export function createPostgresAccessRepository(pool: Pool): AccessRepository {
           grant.status,
           grant.grantedAt,
           grant.revokedAt,
+          grant.accountRef,
         ],
       )
     },
@@ -173,13 +189,13 @@ export function createPostgresAccessRepository(pool: Pool): AccessRepository {
     async saveTask(task) {
       await pool.query(
         `INSERT INTO access_tasks (id, person_id, system_id, action, reason, scope, from_position_id, status,
-           created_at, closed_at, closed_by)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+           state, error, created_at, closed_at, closed_by)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
          ON CONFLICT (id) DO UPDATE
          SET person_id = EXCLUDED.person_id, system_id = EXCLUDED.system_id, action = EXCLUDED.action,
              reason = EXCLUDED.reason, scope = EXCLUDED.scope, from_position_id = EXCLUDED.from_position_id,
-             status = EXCLUDED.status, created_at = EXCLUDED.created_at, closed_at = EXCLUDED.closed_at,
-             closed_by = EXCLUDED.closed_by`,
+             status = EXCLUDED.status, state = EXCLUDED.state, error = EXCLUDED.error,
+             created_at = EXCLUDED.created_at, closed_at = EXCLUDED.closed_at, closed_by = EXCLUDED.closed_by`,
         [
           task.id,
           task.personId,
@@ -189,11 +205,35 @@ export function createPostgresAccessRepository(pool: Pool): AccessRepository {
           task.scope,
           task.fromPositionId,
           task.status,
+          task.state,
+          task.error,
           task.createdAt,
           task.closedAt,
           task.closedBy,
         ],
       )
+    },
+
+    async getRevocationApproval(personId) {
+      if (!uuidPattern.test(personId)) return undefined
+      const { rows } = await pool.query<ApprovalRow>(
+        'SELECT person_id, approved_by, approved_at FROM access_revocation_approvals WHERE person_id = $1',
+        [personId],
+      )
+      return rows[0] ? toApproval(rows[0]) : undefined
+    },
+
+    async saveRevocationApproval(approval) {
+      await pool.query(
+        `INSERT INTO access_revocation_approvals (person_id, approved_by, approved_at)
+         VALUES ($1, $2, $3) ON CONFLICT (person_id) DO NOTHING`,
+        [approval.personId, approval.approvedBy, approval.approvedAt],
+      )
+      const { rows } = await pool.query<ApprovalRow>(
+        'SELECT person_id, approved_by, approved_at FROM access_revocation_approvals WHERE person_id = $1',
+        [approval.personId],
+      )
+      return rows[0] ? toApproval(rows[0]) : approval
     },
   }
 }

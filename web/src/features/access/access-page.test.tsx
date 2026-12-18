@@ -91,6 +91,28 @@ describe('access page', () => {
     expect(html).not.toContain('A Colmeia ainda não lê as contas dos sistemas')
   })
 
+  it('shows a running task with a spinner and a failed task with its reason', () => {
+    const board: AccessBoard = {
+      ...boardExample,
+      people: boardExample.people.map((row) =>
+        row.id === 'p-tomas'
+          ? {
+              ...row,
+              taskStates: {
+                github: { state: 'running', error: null },
+                aws: { state: 'error', error: 'A plataforma recusou a chave de escrita da Colmeia.' },
+              },
+            }
+          : row,
+      ),
+    }
+    const html = render(board)
+    expect(html).toContain('Executando GitHub de Tomás Ribas')
+    expect(html).toContain('is-running')
+    expect(html).toContain('Tentar retirar AWS de Tomás Ribas de novo')
+    expect(html).toContain('A plataforma recusou a chave de escrita da Colmeia.')
+  })
+
   it('lists who left with a read account and lets the next reading clear it', () => {
     const board: AccessBoard = {
       ...settled,

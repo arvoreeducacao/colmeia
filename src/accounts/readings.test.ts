@@ -119,6 +119,7 @@ describe('account readings', () => {
         github: null,
         aws: null,
         arvore: null,
+        arvoreExecutor: null,
         metabase: null,
         posthog: null,
         sentry: null,

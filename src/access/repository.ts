@@ -1,4 +1,4 @@
-import type { AccessPackage, AccessSystem, AccessTask, Grant } from './model.js'
+import type { AccessPackage, AccessSystem, AccessTask, Grant, RevocationApproval } from './model.js'
 
 export type AccessRepository = {
   listSystems(): Promise<AccessSystem[]>
@@ -10,6 +10,8 @@ export type AccessRepository = {
   listTasks(filter?: { personId?: string; status?: AccessTask['status'] }): Promise<AccessTask[]>
   getTask(id: string): Promise<AccessTask | undefined>
   saveTask(task: AccessTask): Promise<void>
+  getRevocationApproval(personId: string): Promise<RevocationApproval | undefined>
+  saveRevocationApproval(approval: RevocationApproval): Promise<RevocationApproval>
 }
 
 export class InMemoryAccessRepository implements AccessRepository {
@@ -17,6 +19,7 @@ export class InMemoryAccessRepository implements AccessRepository {
   private readonly packages = new Map<string, AccessPackage>()
   private readonly grants = new Map<string, Grant>()
   private readonly tasks = new Map<string, AccessTask>()
+  private readonly approvals = new Map<string, RevocationApproval>()
 
   async listSystems() {
     return [...this.systems.values()]
@@ -57,5 +60,17 @@ export class InMemoryAccessRepository implements AccessRepository {
 
   async saveTask(task: AccessTask) {
     this.tasks.set(task.id, { ...task })
+  }
+
+  async getRevocationApproval(personId: string) {
+    const approval = this.approvals.get(personId)
+    return approval ? { ...approval } : undefined
+  }
+
+  async saveRevocationApproval(approval: RevocationApproval) {
+    const existing = this.approvals.get(approval.personId)
+    if (existing) return { ...existing }
+    this.approvals.set(approval.personId, { ...approval })
+    return { ...approval }
   }
 }

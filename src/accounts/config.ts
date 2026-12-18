@@ -1,5 +1,6 @@
 import type { ServiceAccountKey } from '../recruiting/channels/google.js'
 import { type ArvoreReaderConfig, arvoreConfigOf } from './arvore.js'
+import { type ArvoreExecutorConfig, arvoreExecutorConfigOf } from './arvore-executor.js'
 import type { AwsIdentityConfig } from './aws.js'
 import { type CloudflareReaderConfig, cloudflareConfigOf } from './cloudflare.js'
 import type { GitHubReaderConfig } from './github.js'
@@ -21,6 +22,7 @@ export type AccountsConfig = {
   github: GitHubReaderConfig | null
   aws: AwsIdentityConfig | null
   arvore: ArvoreReaderConfig | null
+  arvoreExecutor: ArvoreExecutorConfig | null
   metabase: MetabaseReaderConfig | null
   posthog: PostHogReaderConfig | null
   sentry: SentryReaderConfig | null
@@ -78,6 +80,7 @@ export function loadAccountsConfig(env: NodeJS.ProcessEnv = process.env): Accoun
     github: githubOf(env),
     aws: awsOf(env),
     arvore: arvoreConfigOf(env),
+    arvoreExecutor: arvoreExecutorConfigOf(env),
     metabase: metabaseConfigOf(env),
     posthog: posthogConfigOf(env),
     sentry: sentryConfigOf(env),
