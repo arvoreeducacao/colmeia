@@ -82,7 +82,6 @@
   flex-direction: column;
   gap: 14px;
   overflow: auto;
-  max-width: 920px;
 }
 
 .lr-units-head {
