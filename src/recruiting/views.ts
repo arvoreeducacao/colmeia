@@ -21,6 +21,7 @@ import {
   type ApplicationEvent,
   answersOf,
   type Opening,
+  type OpeningDraft,
   type OpeningStatus,
   type TrialStatus,
 } from './types.js'
@@ -547,6 +548,7 @@ export class RecruitingViews {
         channel: Opening['feedbackChannel']
         kind: 'feedback' | 'outreach'
       }
+      brief?: Pick<OpeningDraft, 'summary' | 'workplace' | 'contract'> & { listed: boolean }
     }[] = []
     if (opening.status === 'intake' && this.canAnswerIntake(viewer, opening)) {
       const answered = new Set(opening.intake.answers.map((answer) => answer.questionId))
@@ -572,6 +574,12 @@ export class RecruitingViews {
         detail: 'Para pedir ajuste no rascunho, escreva o pedido nesta vaga.',
         people: [],
         options: [{ id: 'approve', label: 'Abrir a vaga', primary: true }],
+        brief: {
+          summary: opening.draft.summary,
+          workplace: opening.draft.workplace,
+          contract: opening.draft.contract,
+          listed: opening.listed,
+        },
       })
     }
     if (opening.status === 'open' && pendingFeedback > 0 && isPeopleTeam(viewer)) {

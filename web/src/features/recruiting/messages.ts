@@ -197,6 +197,18 @@ export const messages = {
     },
     withYou: 'Com você',
     withYouEmpty: 'Nada esperando você nesta vaga.',
+    brief: {
+      more: 'Ler o texto todo',
+      less: 'Mostrar menos',
+      byAi: 'Escrita pela IA',
+      adjustBefore: 'Para pedir ajuste no rascunho, ',
+      adjustLink: 'escreva o pedido',
+      adjustAfter: ' nesta vaga.',
+      confirmTitle: 'Abrir a vaga?',
+      confirmListed: 'Ela aparece na página de carreiras e a IA começa a triar quem se candidatar.',
+      confirmUnlisted: 'A IA começa a triar quem se candidatar. A vaga não aparece na página de carreiras.',
+      cancel: 'Cancelar',
+    },
     agentFeed: 'A IA nesta vaga',
     agentFeedEmpty: 'A IA ainda não fez nada nesta vaga.',
     preview: {

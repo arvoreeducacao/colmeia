@@ -618,6 +618,70 @@
   gap: 8px;
 }
 
+.rc-decision-brief {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 10px 12px;
+  border-radius: var(--r-control);
+  background: var(--ai-wash);
+}
+
+.rc-decision-facts {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.rc-decision-brief-text {
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--ink-2);
+  white-space: pre-line;
+}
+
+.rc-decision-brief-text.is-clamped {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  line-clamp: 4;
+}
+
+.rc-decision-brief-more {
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--ink);
+  font-size: 12.5px;
+  text-decoration: underline;
+  text-decoration-color: var(--line-hover);
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.rc-decision-adjust {
+  color: var(--ink);
+  text-decoration: underline;
+  text-decoration-color: var(--line-hover);
+  text-underline-offset: 2px;
+}
+
+.rc-decision-brief-more:hover,
+.rc-decision-adjust:hover {
+  text-decoration-color: currentColor;
+}
+
+.rc-decision-ai {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.rc-decision-brief .e-ai-tag {
+  margin-top: 2px;
+}
+
 .rc-undo {
   margin-left: 6px;
   padding: 0;

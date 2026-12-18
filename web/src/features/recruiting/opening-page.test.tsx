@@ -6,6 +6,7 @@ import type { OpeningDetail } from './api/schemas.js'
 import {
   AgentRail,
   changedStages,
+  DecisionBrief,
   exitsLine,
   FeedbackPreview,
   feedOf,
@@ -13,7 +14,9 @@ import {
   freshActivity,
   isWorking,
   liveStages,
+  OPENING_ASK_ID,
   OpeningView,
+  openingConfirmText,
   retrying,
   splitByDay,
   withoutActivity,
@@ -39,6 +42,55 @@ const render = (detail: OpeningDetail = opening, failed = false, showRejections 
       />
     </MemoryRouter>,
   )
+
+describe('opening approval', () => {
+  const approval = {
+    id: '00000000-0000-4000-8000-000000000771',
+    title: 'Abrir a vaga Consultor(a) de Implementação Júnior',
+    detail: 'Para pedir ajuste no rascunho, escreva o pedido nesta vaga.',
+    people: [],
+    options: [{ id: 'approve', label: 'Abrir a vaga', primary: true }],
+    preview: null,
+    brief: {
+      summary: 'Você acompanha escolas na implantação. '.repeat(12).trim(),
+      workplace: { mode: 'remote' as const, city: null, onsiteDays: null },
+      contract: 'clt' as const,
+      listed: true,
+    },
+  }
+
+  it('shows the opening text the people team is about to open, before the button', () => {
+    const html = render({ ...opening, decisions: [approval] })
+    expect(html).toContain('<p class="rc-decision-facts">Remoto · CLT</p>')
+    expect(html).toContain('rc-decision-brief-text is-clamped')
+    expect(html).toContain('Você acompanha escolas na implantação.')
+    expect(html).toMatch(/aria-expanded="false"[^>]*>Ler o texto todo<\/button>/)
+    expect(html.indexOf('rc-decision-brief')).toBeLessThan(html.indexOf('>Abrir a vaga</button>'))
+    expect(html.indexOf('rc-decision-brief')).toBeLessThan(html.indexOf('Para pedir ajuste no rascunho'))
+    expect(html).toContain('Escrita pela IA')
+    expect(html).toContain(
+      `Para pedir ajuste no rascunho, <a class="rc-decision-adjust" href="#${OPENING_ASK_ID}">escreva o pedido</a> nesta vaga.`,
+    )
+    expect(html).toContain(`id="${OPENING_ASK_ID}"`)
+  })
+
+  it('asks before opening, saying what opening does', () => {
+    expect(openingConfirmText(true)).toBe(
+      'Ela aparece na página de carreiras e a IA começa a triar quem se candidatar.',
+    )
+    expect(openingConfirmText(false)).toBe(
+      'A IA começa a triar quem se candidatar. A vaga não aparece na página de carreiras.',
+    )
+  })
+
+  it('shows a short text whole, with nothing to expand', () => {
+    const html = renderToStaticMarkup(
+      <DecisionBrief brief={{ ...approval.brief, summary: 'Você acompanha escolas na implantação.' }} />,
+    )
+    expect(html).not.toContain('is-clamped')
+    expect(html).not.toContain('Ler o texto todo')
+  })
+})
 
 describe('opening page', () => {
   it('shows the breadcrumb, the public page and the setup link', () => {

@@ -133,6 +133,11 @@ export const decisionSchema = z.object({
     })
     .nullable()
     .default(null),
+  brief: openingDraftSchema
+    .pick({ summary: true, workplace: true, contract: true })
+    .extend({ listed: z.boolean().default(true) })
+    .nullable()
+    .default(null),
 })
 export type Decision = z.infer<typeof decisionSchema>
 
