@@ -41,7 +41,11 @@ export function createMemorySlackConnectionStore(now: () => Date = () => new Dat
     async listSealed() {
       return rows
         .filter((row) => !row.revokedAt)
-        .map((row) => ({ personId: row.personId, tokenCipher: row.tokenCipher }))
+        .map((row) => ({
+          personId: row.personId,
+          slackUserId: row.slackUserId,
+          tokenCipher: row.tokenCipher,
+        }))
     },
   }
 }

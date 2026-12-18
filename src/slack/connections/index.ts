@@ -40,7 +40,7 @@ export type SlackConnectionsDeps = {
   now?: () => number
 }
 
-export type ConnectedSlackToken = { personId: string; token: string }
+export type ConnectedSlackToken = { personId: string; slackUserId: string; token: string }
 
 export type SlackConnectionsModule = {
   available: boolean
@@ -190,9 +190,9 @@ export function createSlackConnections(deps: SlackConnectionsDeps): SlackConnect
     authRoutes,
     async listConnected() {
       const connected: ConnectedSlackToken[] = []
-      for (const { personId, tokenCipher } of await store.listSealed()) {
+      for (const { personId, slackUserId, tokenCipher } of await store.listSealed()) {
         try {
-          connected.push({ personId, token: cipher.decrypt(tokenCipher) })
+          connected.push({ personId, slackUserId, token: cipher.decrypt(tokenCipher) })
         } catch {
           console.error('a slack connection token could not be opened')
         }

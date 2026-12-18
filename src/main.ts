@@ -15,6 +15,7 @@ import { createPublicCareers } from './careers/index.js'
 import { createPagesModule } from './careers/pages/index.js'
 import { createPostgresPagesRepository } from './careers/pages/postgres.js'
 import { createReviewAlerts } from './careers/reviews/index.js'
+import { ComplianceStore } from './compliance/store.js'
 import { createComplianceVault, loadComplianceConfig } from './compliance/vault.js'
 import { loadConfig } from './config.js'
 import { agendaLines } from './conversations/agenda.js'
@@ -64,6 +65,7 @@ import {
   loadSlackConnectionsConfig,
   PostgresSlackConnectionStore,
 } from './slack/connections/index.js'
+import { DirectConduct } from './slack/direct-conduct/index.js'
 import { createSlackModule, loadSlackConfig, slackSocketConfig } from './slack/index.js'
 import { SlackThreads } from './slack/threads.js'
 import { createTimeOffNotice } from './slack/time-off.js'
@@ -271,6 +273,13 @@ const promotion = createPromotionModule({
 })
 const launches = createLaunchesModule({ pool })
 const complianceConfig = loadComplianceConfig()
+const complianceVault = complianceConfig
+  ? createComplianceVault({
+      config: complianceConfig,
+      kms: new KMSClient({ region: complianceConfig.region }),
+      s3: createS3Client(complianceConfig.region),
+    })
+  : null
 const conversations = createConversationsModule({
   pool,
   core,
@@ -291,13 +300,7 @@ const conversations = createConversationsModule({
       return agendaLines({ plan, sharedFeedback })
     },
   },
-  compliance: complianceConfig
-    ? createComplianceVault({
-        config: complianceConfig,
-        kms: new KMSClient({ region: complianceConfig.region }),
-        s3: createS3Client(complianceConfig.region),
-      })
-    : null,
+  compliance: complianceVault,
   timeZone: process.env.TIME_ZONE || undefined,
 })
 if (!complianceConfig)
@@ -528,6 +531,18 @@ if (!slackConnections.available)
   console.warn(
     'personal Slack connections are off: set SLACK_CLIENT_ID, SLACK_CLIENT_SECRET, SLACK_BOT_TOKEN, SESSION_SECRET and SLACK_TOKEN_KEY (or RECRUITING_TOKEN_KEY)',
   )
+if (complianceVault && slackConnections.available && gatewayConfig) {
+  const directConduct = new DirectConduct({
+    connections: slackConnections,
+    people: core,
+    gateway,
+    actions: new AgentActionLog(pool),
+    compliance: { vault: complianceVault, store: new ComplianceStore(pool) },
+    index: (field, value) => vault.index(field, value),
+    timeZone: process.env.TIME_ZONE || undefined,
+  })
+  backgroundLoops.push(() => directConduct.start())
+}
 const app = createApp({
   config,
   core,
