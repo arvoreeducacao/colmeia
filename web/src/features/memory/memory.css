@@ -120,23 +120,18 @@
   margin-top: 3px;
 }
 
-.mm-live:empty {
-  display: none;
-}
-
-.mm-toast {
-  display: inline-flex;
+.mm-removed {
+  margin: 0;
+  display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 6px 8px 6px 16px;
-  border-radius: var(--r-card);
-  background: var(--ink);
-  color: var(--card);
+  gap: 8px;
+  font-size: 13px;
+  color: var(--muted);
 }
 
-.mm-toast .e-btn {
-  color: var(--card);
-  font-weight: 600;
+.mm-ai {
+  margin-right: 4px;
+  vertical-align: -2px;
 }
 
 .mm-never {
