@@ -1,0 +1,235 @@
+import type { CoreStore } from '../core/store.js'
+import type { HandlerResult, SlackRequestHandler } from '../slack/door.js'
+import type { SlackThreads } from '../slack/threads.js'
+import type { SlackBlock, SlackDirect, SlackMessage } from '../slack/web-api.js'
+import { RecruitingError } from './context.js'
+import type { RecruitingServices } from './services.js'
+import type { Opening } from './types.js'
+
+const PREFIX = 'opening-approval:'
+const WAITING = ['awaiting_approval', 'changes_requested']
+
+const escapeText = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+const money = (value: number) => `R$ ${value.toLocaleString('pt-BR')}`
+const workplaceNames = { remote: 'remoto', hybrid: 'híbrido', onsite: 'presencial' } as const
+
+export const approvalText = {
+  intro: (requester: string) =>
+    `${escapeText(requester)} pediu uma vaga e o rascunho está pronto para você aprovar.`,
+  approve: 'Aprovar',
+  changes: 'Pedir ajuste',
+  seeOpening: 'Ver o rascunho na Colmeia',
+  approved: 'Você aprovou. A vaga está aberta, e a IA começou a triagem e a busca de pessoas.',
+  askReason: 'Escreva aqui, numa mensagem só, o que ajustar no rascunho.',
+  changesSent: 'Pedi o ajuste. A IA refaz o rascunho e um cartão novo chega aqui.',
+  useButtons: 'Use os botões do cartão para aprovar ou pedir ajuste.',
+  openedElsewhere: (title: string) => `A vaga *${escapeText(title)}* foi aprovada na Colmeia.`,
+  changedElsewhere: (title: string) =>
+    `Pediram ajuste no rascunho de *${escapeText(title)}*. Um cartão novo chega quando a IA refizer.`,
+  decided: 'Essa vaga já foi decidida.',
+  onlyPeople: 'Só o time de Gente aprova vaga.',
+}
+
+type Ref = { openingId: string; personId: string; round: number }
+
+const refOf = (ref: Ref) => `${PREFIX}${ref.openingId}:${ref.personId}:${ref.round}`
+
+function parseRef(subjectRef: string): Ref | null {
+  const [openingId, personId, round] = subjectRef.slice(PREFIX.length).split(':')
+  if (!openingId || !personId || !round || !/^\d+$/.test(round)) return null
+  return { openingId, personId, round: Number(round) }
+}
+
+export type OpeningApprovalDeps = {
+  services: RecruitingServices
+  core: Pick<CoreStore, 'listPeople' | 'getPerson'>
+  direct: SlackDirect
+  threads: SlackThreads
+  roles: { holders(role: 'people_team'): Promise<string[]> }
+  baseUrl: string
+}
+
+export class OpeningApprovalSlack {
+  private timer: NodeJS.Timeout | null = null
+  private running = false
+
+  constructor(private readonly deps: OpeningApprovalDeps) {}
+
+  private get store() {
+    return this.deps.services.context.deps.store
+  }
+
+  private async round(openingId: string): Promise<number> {
+    const approvals = await this.deps.services.context.deps.flows.listApprovals(`opening:${openingId}`)
+    return approvals.filter((approval) => approval.decision === 'rejected').length
+  }
+
+  private link(opening: Opening) {
+    return `<${this.deps.baseUrl.replace(/\/$/, '')}/openings/${opening.id}|${approvalText.seeOpening}>`
+  }
+
+  async card(opening: Opening, subjectRef: string): Promise<SlackMessage> {
+    const requester = await this.deps.core.getPerson(opening.hiringManagerId)
+    const lines = [`*${escapeText(opening.title)}*`]
+    const draft = opening.draft
+    if (draft?.pay) {
+      const range = draft.pay.max ? `${money(draft.pay.min)} a ${money(draft.pay.max)}` : money(draft.pay.min)
+      lines.push(`Faixa: ${range}${draft.pay.commission ? ' mais comissão' : ''}`)
+    }
+    if (draft) {
+      const where = [workplaceNames[draft.workplace.mode], draft.workplace.city].filter(Boolean).join(' em ')
+      lines.push(`Onde: ${where}`)
+    }
+    const intro = approvalText.intro(requester?.name ?? 'A liderança')
+    const blocks: SlackBlock[] = [
+      { type: 'section', text: { type: 'mrkdwn', text: `${intro}\n\n${lines.join('\n')}` } },
+      {
+        type: 'actions',
+        block_id: 'opening_approval',
+        elements: [
+          {
+            type: 'button',
+            action_id: 'approve',
+            style: 'primary',
+            text: { type: 'plain_text', text: approvalText.approve },
+            value: JSON.stringify({ ref: subjectRef, choice: 'approve' }),
+          },
+          {
+            type: 'button',
+            action_id: 'changes',
+            text: { type: 'plain_text', text: approvalText.changes },
+            value: JSON.stringify({ ref: subjectRef, choice: 'changes' }),
+          },
+        ],
+      },
+      { type: 'context', elements: [{ type: 'mrkdwn', text: this.link(opening) }] },
+    ]
+    return { text: `${intro}\n${lines.join('\n')}`, blocks }
+  }
+
+  async announce(): Promise<number> {
+    const openings = await this.store.listOpenings({ status: 'awaiting_approval' })
+    if (openings.length === 0) return 0
+    const holders = new Set(await this.deps.roles.holders('people_team'))
+    const people = (await this.deps.core.listPeople()).filter(
+      (person) => holders.has(person.id) && person.status !== 'offboarded' && person.workEmail,
+    )
+    let sent = 0
+    for (const opening of openings) {
+      const round = await this.round(opening.id)
+      for (const person of people) {
+        const subjectRef = refOf({ openingId: opening.id, personId: person.id, round })
+        if (await this.deps.threads.bySubject(subjectRef)) continue
+        const slackUser = await this.deps.direct.userByEmail(person.workEmail.toLowerCase())
+        if (!slackUser) continue
+        const claimed = await this.deps.threads.claim({
+          subjectRef,
+          slackUser,
+          personId: person.id,
+          notifiedStatus: 'card',
+        })
+        if (!claimed) continue
+        try {
+          const posted = await this.deps.direct.direct(slackUser, await this.card(opening, subjectRef))
+          await this.deps.threads.place(subjectRef, posted.channel, posted.ts)
+          sent += 1
+        } catch (error) {
+          await this.deps.threads.unlink(subjectRef)
+          throw error
+        }
+      }
+    }
+    return sent
+  }
+
+  start(intervalMs = 60 * 1000): void {
+    if (this.timer) return
+    const run = () => {
+      if (this.running) return
+      this.running = true
+      this.announce()
+        .catch((error: unknown) =>
+          console.error('opening approval cards failed', error instanceof Error ? error.message : error),
+        )
+        .finally(() => {
+          this.running = false
+        })
+    }
+    this.timer = setInterval(run, intervalMs)
+    this.timer.unref()
+    run()
+  }
+
+  stop(): void {
+    if (this.timer) clearInterval(this.timer)
+    this.timer = null
+  }
+
+  handler(): SlackRequestHandler {
+    const closed = (text: string | null, replace?: SlackMessage): HandlerResult => ({
+      status: 'closed',
+      messages: text ? [{ text }] : [],
+      ...(replace ? { replace } : {}),
+    })
+    const stillWaiting = async (ref: Ref) => {
+      const opening = await this.store.getOpening(ref.openingId)
+      if (!opening || !WAITING.includes(opening.status)) return null
+      return (await this.round(ref.openingId)) === ref.round ? opening : null
+    }
+    return {
+      kind: null,
+      prefix: PREFIX,
+      start: async () => {
+        throw new Error('opening approval cards start from Colmeia')
+      },
+      choose: async (viewer, subjectRef, choice) => {
+        const ref = parseRef(subjectRef)
+        if (!ref || ref.personId !== viewer.personId) return { status: 'card', messages: [] }
+        const opening = await stillWaiting(ref)
+        if (!opening) return closed(approvalText.decided)
+        const done = (line: string): SlackMessage => ({ text: `*${escapeText(opening.title)}*\n${line}` })
+        if (choice === 'approve') {
+          await this.deps.services.openings.decideOpening(viewer, opening.id, { decision: 'approve' })
+          return closed(null, done(approvalText.approved))
+        }
+        if (choice === 'changes') return { status: 'reason', messages: [{ text: approvalText.askReason }] }
+        return { status: 'card', messages: [] }
+      },
+      reply: async (viewer, subjectRef, text) => {
+        const ref = parseRef(subjectRef)
+        const thread = await this.deps.threads.bySubject(subjectRef)
+        const status = thread?.notifiedStatus ?? 'card'
+        if (!ref || ref.personId !== viewer.personId) return { status, messages: [] }
+        if (status !== 'reason') return { status, messages: [{ text: approvalText.useButtons }] }
+        const opening = await stillWaiting(ref)
+        if (!opening) return closed(approvalText.decided)
+        await this.deps.services.openings.decideOpening(viewer, opening.id, {
+          decision: 'request_changes',
+          reason: text,
+        })
+        return closed(approvalText.changesSent)
+      },
+      update: async (subjectRef, notified) => {
+        if (notified === 'closed') return null
+        const ref = parseRef(subjectRef)
+        if (!ref) return closed(null)
+        if (await stillWaiting(ref)) return null
+        const opening = await this.store.getOpening(ref.openingId)
+        if (opening?.status === 'open') return closed(approvalText.openedElsewhere(opening.title))
+        if (opening && WAITING.includes(opening.status))
+          return closed(approvalText.changedElsewhere(opening.title))
+        return closed(null)
+      },
+      awaitingReply: async (subjectRef) => {
+        const thread = await this.deps.threads.bySubject(subjectRef)
+        return thread?.notifiedStatus === 'reason'
+      },
+      failure: (error) => {
+        if (!(error instanceof RecruitingError)) return null
+        if (error.code === 'forbidden') return { text: approvalText.onlyPeople }
+        if (error.code === 'invalid_state') return { text: approvalText.decided }
+        return null
+      },
+    }
+  }
+}
