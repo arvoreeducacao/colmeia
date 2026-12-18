@@ -19,6 +19,10 @@ export const readSystemLabels: Record<ReadSystemId, { name: string; icon: string
   sentry: { name: 'Sentry', icon: 'bug' },
   hubspot: { name: 'HubSpot', icon: 'handshake' },
   cloudflare: { name: 'Cloudflare', icon: 'shield-check' },
+  crm: { name: 'CRM', icon: 'handshake' },
+  polen: { name: 'Pólen', icon: 'flower' },
+  propolis: { name: 'Própolis', icon: 'kanban' },
+  superautor: { name: 'SuperAutor', icon: 'pencil' },
 }
 
 export type Stray = { label: string; name: string | null }

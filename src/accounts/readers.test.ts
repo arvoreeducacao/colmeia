@@ -283,6 +283,10 @@ describe('accounts config', () => {
       HUBSPOT_ACCESS_TOKEN: 'k',
       CLOUDFLARE_ACCOUNT_ID: 'a',
       CLOUDFLARE_API_TOKEN: 'k',
+      CRM_COLMEIA_URL: 'https://crm.example.com',
+      CRM_COLMEIA_KEY: 'k',
+      PROPOLIS_COLMEIA_URL: 'https://board.example.com',
+      POLEN_COLMEIA_KEY: 'k',
     })
     expect(readersOf(config).map((reader) => reader.systemId)).toEqual([
       'arvore',
@@ -291,6 +295,7 @@ describe('accounts config', () => {
       'sentry',
       'hubspot',
       'cloudflare',
+      'crm',
     ])
   })
 

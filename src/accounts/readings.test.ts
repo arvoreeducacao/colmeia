@@ -48,6 +48,10 @@ describe('account readings', () => {
       ['sentry', 'off'],
       ['hubspot', 'off'],
       ['cloudflare', 'off'],
+      ['crm', 'off'],
+      ['polen', 'off'],
+      ['propolis', 'off'],
+      ['superautor', 'off'],
     ])
     await readings.refresh()
     const [google] = readings.view(people)
@@ -120,6 +124,7 @@ describe('account readings', () => {
         sentry: null,
         hubspot: null,
         cloudflare: null,
+        internal: {},
         intervalMs: 3_600_000,
       },
     })

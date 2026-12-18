@@ -9,6 +9,10 @@ export const readSystemIds = [
   'sentry',
   'hubspot',
   'cloudflare',
+  'crm',
+  'polen',
+  'propolis',
+  'superautor',
 ] as const
 
 export type ReadSystemId = (typeof readSystemIds)[number]

@@ -92,3 +92,11 @@ Every setting comes from an environment variable. Secrets never go in the reposi
 | `HUBSPOT_ACCESS_TOKEN` | yes for the HubSpot reader | none | Private app token (Bearer) that can read users (`settings.users.read`). Acessos reads `GET /settings/v3/users/`, read only |
 | `CLOUDFLARE_ACCOUNT_ID` | yes for the Cloudflare reader | none | Id of the Cloudflare account whose members Acessos reads. Set it with `CLOUDFLARE_API_TOKEN`, or neither |
 | `CLOUDFLARE_API_TOKEN` | with `CLOUDFLARE_ACCOUNT_ID` | none | API token (Bearer) with the read-only `Account Settings` permission. Only members with the `accepted` status count as active |
+| `CRM_COLMEIA_URL` | yes for the CRM reader | none | HTTPS base address of the CRM. Set it with `CRM_COLMEIA_KEY`, or neither. Acessos reads `GET /internal/colmeia/users`, read only |
+| `CRM_COLMEIA_KEY` | with `CRM_COLMEIA_URL` | none | Service key of the CRM sent in the `x-api-key` header. It only reads the list of people with an account |
+| `POLEN_COLMEIA_URL` | yes for the Pólen reader | none | HTTPS base address of Pólen. Set it with `POLEN_COLMEIA_KEY`, or neither. Acessos reads `GET /internal/colmeia/users`, read only |
+| `POLEN_COLMEIA_KEY` | with `POLEN_COLMEIA_URL` | none | Service key of Pólen sent in the `x-api-key` header. It only reads the list of people with an account |
+| `PROPOLIS_COLMEIA_URL` | yes for the Própolis reader | none | HTTPS base address of Própolis. Set it with `PROPOLIS_COLMEIA_KEY`, or neither. Acessos reads `GET /internal/colmeia/users`, read only |
+| `PROPOLIS_COLMEIA_KEY` | with `PROPOLIS_COLMEIA_URL` | none | Service key of Própolis sent in the `x-api-key` header. It only reads the list of people with an account |
+| `SUPERAUTOR_COLMEIA_URL` | yes for the SuperAutor reader | none | HTTPS base address of SuperAutor. Set it with `SUPERAUTOR_COLMEIA_KEY`, or neither. Acessos reads `GET /internal/colmeia/users`, read only |
+| `SUPERAUTOR_COLMEIA_KEY` | with `SUPERAUTOR_COLMEIA_URL` | none | Service key of SuperAutor sent in the `x-api-key` header. It only reads the list of people with an account |
