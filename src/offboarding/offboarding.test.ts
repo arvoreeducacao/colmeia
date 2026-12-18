@@ -20,6 +20,7 @@ import { createApp } from '../server/app.js'
 import { SlackThreads } from '../slack/threads.js'
 import type { SlackMessage } from '../slack/web-api.js'
 import { createOffboardingModule, type OffboardingModule } from './index.js'
+import type { AccessTaskState } from './service.js'
 import { offboardingSlack } from './slack.js'
 
 const config: Config = {
@@ -56,7 +57,12 @@ const person = (
 const viewer = (personId: string, ...roles: Role[]): Viewer => ({ personId, roles: ['employee', ...roles] })
 
 let clock = new Date('2027-01-11T12:00:00Z')
-let granted: { name: string }[] = [{ name: 'Repositório de código' }]
+let granted: { systemId: string; name: string }[] = [
+  { systemId: 'github', name: 'Repositório de código' },
+  { systemId: 'reading', name: 'Plataforma da Árvore' },
+]
+let revokeTasks: AccessTaskState[] = []
+const revocationApprovals: { personId: string; approvedBy: string }[] = []
 
 describe.skipIf(!testDatabaseUrl)('offboarding flow', () => {
   let pool: Pool
@@ -139,28 +145,37 @@ describe.skipIf(!testDatabaseUrl)('offboarding flow', () => {
       gateway,
       actions,
       calendar,
-      access: { personAccess: async () => ({ pending: [], granted }) },
+      access: {
+        personAccess: async () => ({ pending: [], granted }),
+        openTasksFor: async () => revokeTasks,
+        approveRevocations: async (personId, approvedBy) => {
+          revocationApprovals.push({ personId, approvedBy })
+          return { done: 0, failed: 0 }
+        },
+      },
       timeZone: 'America/Sao_Paulo',
     })
     flows.engine.addActions(
       'offboarding',
-      createHandoffActions(
-        {
-          core,
-          steps: (requestId) => flows.engine.stepsOf(requestId),
-          roles: sessions,
-          board,
-          itBoard: 'it',
-          direct: {
-            userByEmail: async (email) => `U-${email}`,
-            direct: async (userId, message) => {
-              payrollDms.push({ userId, text: message.text })
-              return { channel: `D-${userId}`, ts: `${payrollDms.length}.0` }
+      offboarding.service.withRevocationApproval(
+        createHandoffActions(
+          {
+            core,
+            steps: (requestId) => flows.engine.stepsOf(requestId),
+            roles: sessions,
+            board,
+            itBoard: 'it',
+            direct: {
+              userByEmail: async (email) => `U-${email}`,
+              direct: async (userId, message) => {
+                payrollDms.push({ userId, text: message.text })
+                return { channel: `D-${userId}`, ts: `${payrollDms.length}.0` }
+              },
             },
+            timeZone: 'America/Sao_Paulo',
           },
-          timeZone: 'America/Sao_Paulo',
-        },
-        'offboarding',
+          'offboarding',
+        ),
       ),
     )
     app = createApp({ config, core, sessions, flows, offboarding })
@@ -301,7 +316,9 @@ describe.skipIf(!testDatabaseUrl)('offboarding flow', () => {
     expect(board.cards).toHaveLength(0)
     expect(payrollDms).toHaveLength(0)
     const payrollViewer = viewer(people.peopleTeam, 'people_team')
+    expect(revocationApprovals).toHaveLength(0)
     await flows.engine.approveStep(payrollViewer, id, 'revoke')
+    expect(revocationApprovals).toEqual([{ personId: people.analyst, approvedBy: people.peopleTeam }])
     await flows.engine.approveStep(payrollViewer, id, 'benefits')
     await flows.engine.approveStep(payrollViewer, id, 'leitura_exit')
     expect(board.cards).toHaveLength(0)
@@ -321,6 +338,10 @@ describe.skipIf(!testDatabaseUrl)('offboarding flow', () => {
     expect((await stepsOf(id)).end).toMatchObject({ status: 'waiting' })
     expect((await core.getPerson(people.analyst))?.status).toBe('active')
 
+    revokeTasks = [
+      { systemId: 'github', action: 'revoke', state: 'open', error: null },
+      { systemId: 'reading', action: 'revoke', state: 'error', error: 'A plataforma recusou a conta' },
+    ]
     clock = new Date('2027-01-29T21:30:00Z')
     await flows.engine.tick()
     expect(await core.getPerson(people.analyst)).toMatchObject({
@@ -332,12 +353,19 @@ describe.skipIf(!testDatabaseUrl)('offboarding flow', () => {
     steps = await stepsOf(id)
     expect(steps.end).toMatchObject({
       status: 'waiting',
-      note: 'Vínculo encerrado. Falta revogar: Repositório de código.',
+      note: 'Vínculo encerrado. Falta revogar: Repositório de código, Plataforma da Árvore (A plataforma recusou a conta).',
     })
     expect(steps.severance).toMatchObject({ status: 'awaiting_approval', output: { payBy: '2027-02-08' } })
 
     granted = []
-    clock = new Date('2027-01-29T23:00:00Z')
+    clock = new Date('2027-01-29T22:30:00Z')
+    await flows.engine.tick()
+    expect((await stepsOf(id)).end).toMatchObject({
+      status: 'waiting',
+      note: 'Vínculo encerrado. Falta fechar a revogação em Acessos.',
+    })
+    revokeTasks = []
+    clock = new Date('2027-01-29T23:30:00Z')
     await flows.engine.tick()
     expect((await stepsOf(id)).end).toMatchObject({ status: 'done' })
     expect(
