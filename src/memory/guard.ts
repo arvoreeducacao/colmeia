@@ -45,7 +45,6 @@ export async function checkNote(
       recordedOutput: (result) => ({ reason: result.reason }),
       call: {
         feature: 'memory.check_note',
-        tier: 'light',
         system: checkSystem,
         prompt: `<note kind="${input.kind}">\n${input.text.slice(0, MAX_NOTE_LENGTH).replaceAll('<', '‹')}\n</note>`,
         schema: checkSchema,
@@ -90,7 +89,6 @@ export async function readPreference(
     recordedOutput: (result) => ({ noted: result.note !== null, reason: result.reason }),
     call: {
       feature: 'memory.read_preference',
-      tier: 'light',
       system: preferenceSystem,
       prompt: `<message>\n${input.text.slice(0, 1500).replaceAll('<', '‹')}\n</message>`,
       schema: preferenceSchema,

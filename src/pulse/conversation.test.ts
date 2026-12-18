@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createFakeGateway } from '../agents/fake-gateway.js'
-import { ModelGatewayError } from '../agents/gateway.js'
+import { ModelGatewayError, tierOf } from '../agents/gateway.js'
 import { SessionStore } from '../auth/sessions.js'
 import type { Config } from '../config.js'
 import { people } from '../core/fixtures.js'
@@ -216,7 +216,7 @@ describe.skipIf(!testDatabaseUrl)('survey conversation over Slack', () => {
       messages: [{ text: 'Que bom! E o que mais ajudaria você agora?' }],
     })
     const read = conversationCalls().at(-1)
-    expect(read?.tier).toBe('light')
+    expect(read && tierOf(read)).toBe('light')
     const prompt = String(read?.prompt)
     expect(prompt).toContain(
       '<asked>Para começar: como você está no trabalho nestas últimas semanas?</asked>',
