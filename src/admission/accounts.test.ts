@@ -20,6 +20,7 @@ const person: Person = {
 
 function setup(options: {
   contract: FlowStep['status'] | null
+  manualContract?: boolean
   pending: AccessItem[]
   granted: AccessItem[]
   positionId?: string | null
@@ -27,7 +28,13 @@ function setup(options: {
 }) {
   const opened: string[] = []
   const steps = options.contract
-    ? [{ key: 'contract', status: options.contract, definition: { action: 'send_contract' } }]
+    ? [
+        {
+          key: 'contract',
+          status: options.contract,
+          definition: { action: options.manualContract ? null : 'send_contract' },
+        },
+      ]
     : []
   const service = new AdmissionService({
     engine: { stepsOf: async () => steps } as unknown as FlowEngine,
@@ -70,6 +77,11 @@ describe('the accounts step of an admission', () => {
       note: 'Abre quando o contrato for assinado.',
     })
     expect(unsigned.opened).toEqual([])
+    const unsignedByHand = setup({ contract: 'waiting', manualContract: true, pending: [], granted: [] })
+    expect(await unsignedByHand.run()).toMatchObject({
+      status: 'waiting',
+      note: 'Abre quando o contrato for assinado.',
+    })
   })
 
   it('asks for the role when the record has none', async () => {

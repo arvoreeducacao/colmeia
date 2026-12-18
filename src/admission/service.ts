@@ -1281,7 +1281,8 @@ export class AdmissionService {
       wakeAt: new Date(ctx.now.getTime() + HOUR),
     })
     if (!ctx.request.personId) return wait('Abre quando Gente aprovar o cadastro.')
-    const contract = byAction(await this.deps.engine.stepsOf(ctx.request.id), 'send_contract')
+    const steps = await this.deps.engine.stepsOf(ctx.request.id)
+    const contract = byAction(steps, 'send_contract') ?? steps.find((step) => step.key === 'contract')
     if (contract && !['done', 'skipped'].includes(contract.status)) {
       return wait('Abre quando o contrato for assinado.')
     }
