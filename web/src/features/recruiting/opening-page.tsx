@@ -21,7 +21,8 @@ import { ApiError } from '../../api/fetch-json.js'
 import { interpolate, plural } from '../../i18n/format.js'
 import { useSession } from '../../session/session-context.js'
 import { pageTitle } from '../../shell/page-header.js'
-import { AiMark, RollNumber, StreamText, useElapsed } from '../../ui/ai.js'
+import { AiMark, AiTag, RollNumber, StreamText, useElapsed } from '../../ui/ai.js'
+import { AlertDialog } from '../../ui/alert-dialog.js'
 import { Avatar } from '../../ui/avatar.js'
 import { Button, ButtonLink } from '../../ui/button.js'
 import { EmptyState } from '../../ui/empty-state.js'
@@ -279,6 +280,23 @@ function OutreachStep({
 }
 
 const LONG_BRIEF = 280
+export const OPENING_ASK_ID = 'opening-ask'
+
+export const openingConfirmText = (listed: boolean) =>
+  listed ? text.brief.confirmListed : text.brief.confirmUnlisted
+
+export function focusOpeningAsk() {
+  const input = document.getElementById(OPENING_ASK_ID)
+  if (!(input instanceof HTMLInputElement)) return
+  const box = input.closest('form') ?? input
+  const smooth = !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+  box.scrollIntoView({ behavior: smooth ? 'smooth' : 'auto', block: 'center' })
+  input.focus({ preventScroll: true })
+  box.classList.remove('e-flash')
+  void (box as HTMLElement).offsetWidth
+  box.classList.add('e-flash')
+  box.addEventListener('animationend', () => box.classList.remove('e-flash'), { once: true })
+}
 
 export function DecisionBrief({ brief }: { brief: NonNullable<Decision['brief']> }) {
   const textId = useId()
@@ -310,7 +328,32 @@ export function DecisionBrief({ brief }: { brief: NonNullable<Decision['brief']>
           {open ? text.brief.less : text.brief.more}
         </button>
       ) : null}
+      <AiTag>
+        <span className="rc-decision-ai">
+          <AiMark />
+          {text.brief.byAi}
+        </span>
+      </AiTag>
     </div>
+  )
+}
+
+function AdjustHint() {
+  return (
+    <p className="rc-decision-detail">
+      {text.brief.adjustBefore}
+      <a
+        className="rc-decision-adjust"
+        href={`#${OPENING_ASK_ID}`}
+        onClick={(event) => {
+          event.preventDefault()
+          focusOpeningAsk()
+        }}
+      >
+        {text.brief.adjustLink}
+      </a>
+      {text.brief.adjustAfter}
+    </p>
   )
 }
 
@@ -329,7 +372,9 @@ function DecisionCard({
 }) {
   const titleId = useId()
   const [previewing, setPreviewing] = useState(false)
+  const [confirming, setConfirming] = useState(false)
   const preview = decision.preview
+  const brief = decision.brief
   const primary = decision.options.find((option) => option.primary)
   if (preview?.kind === 'outreach' && previewing && outreach) {
     return (
@@ -359,11 +404,11 @@ function DecisionCard({
           ))}
           {decision.detail}
         </p>
-      ) : decision.detail && !decision.brief ? (
+      ) : decision.detail && !brief ? (
         <p className="rc-decision-detail">{decision.detail}</p>
       ) : null}
-      {decision.brief ? <DecisionBrief brief={decision.brief} /> : null}
-      {decision.brief && decision.detail ? <p className="rc-decision-detail">{decision.detail}</p> : null}
+      {brief ? <DecisionBrief brief={brief} /> : null}
+      {brief ? <AdjustHint /> : null}
       <div className="rc-decision-actions">
         {decision.options.map((option) => (
           <Button
@@ -371,12 +416,31 @@ function DecisionCard({
             size="sm"
             variant={option.primary ? 'primary' : 'default'}
             disabled={busy}
-            onClick={() => (preview && option.primary ? setPreviewing(true) : onDecide(decision, option.id))}
+            onClick={() => {
+              if (preview && option.primary) setPreviewing(true)
+              else if (brief && option.primary) setConfirming(true)
+              else onDecide(decision, option.id)
+            }}
           >
             {option.label}
           </Button>
         ))}
       </div>
+      {brief && primary ? (
+        <AlertDialog
+          open={confirming}
+          onOpenChange={setConfirming}
+          title={text.brief.confirmTitle}
+          text={openingConfirmText(brief.listed)}
+          confirmLabel={primary.label}
+          cancelLabel={text.brief.cancel}
+          busy={busy}
+          onConfirm={() => {
+            setConfirming(false)
+            onDecide(decision, primary.id)
+          }}
+        />
+      ) : null}
     </article>
   )
 }
@@ -659,6 +723,7 @@ export function AgentRail({
           placeholder={text.askPlaceholder}
           sent={text.askSent}
           sentForMs={2_000}
+          inputId={OPENING_ASK_ID}
           onAsk={onAsk}
         />
       </div>

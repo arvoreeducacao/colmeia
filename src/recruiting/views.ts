@@ -548,7 +548,7 @@ export class RecruitingViews {
         channel: Opening['feedbackChannel']
         kind: 'feedback' | 'outreach'
       }
-      brief?: Pick<OpeningDraft, 'summary' | 'workplace' | 'contract'>
+      brief?: Pick<OpeningDraft, 'summary' | 'workplace' | 'contract'> & { listed: boolean }
     }[] = []
     if (opening.status === 'intake' && this.canAnswerIntake(viewer, opening)) {
       const answered = new Set(opening.intake.answers.map((answer) => answer.questionId))
@@ -578,6 +578,7 @@ export class RecruitingViews {
           summary: opening.draft.summary,
           workplace: opening.draft.workplace,
           contract: opening.draft.contract,
+          listed: opening.listed,
         },
       })
     }

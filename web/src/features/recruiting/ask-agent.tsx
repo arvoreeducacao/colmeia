@@ -8,15 +8,18 @@ export function AskAgent({
   placeholder,
   sent,
   sentForMs,
+  inputId: givenId,
   onAsk,
 }: {
   label: string
   placeholder: string
   sent: string
   sentForMs?: number
+  inputId?: string
   onAsk: (text: string) => Promise<void>
 }) {
-  const inputId = useId()
+  const generatedId = useId()
+  const inputId = givenId ?? generatedId
   const [value, setValue] = useState('')
   const [state, setState] = useState<'idle' | 'sending' | 'sent' | 'failed'>('idle')
   useEffect(() => {

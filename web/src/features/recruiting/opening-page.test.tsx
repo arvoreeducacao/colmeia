@@ -14,7 +14,9 @@ import {
   freshActivity,
   isWorking,
   liveStages,
+  OPENING_ASK_ID,
   OpeningView,
+  openingConfirmText,
   retrying,
   splitByDay,
   withoutActivity,
@@ -53,6 +55,7 @@ describe('opening approval', () => {
       summary: 'Você acompanha escolas na implantação. '.repeat(12).trim(),
       workplace: { mode: 'remote' as const, city: null, onsiteDays: null },
       contract: 'clt' as const,
+      listed: true,
     },
   }
 
@@ -64,6 +67,20 @@ describe('opening approval', () => {
     expect(html).toMatch(/aria-expanded="false"[^>]*>Ler o texto todo<\/button>/)
     expect(html.indexOf('rc-decision-brief')).toBeLessThan(html.indexOf('>Abrir a vaga</button>'))
     expect(html.indexOf('rc-decision-brief')).toBeLessThan(html.indexOf('Para pedir ajuste no rascunho'))
+    expect(html).toContain('Escrita pela IA')
+    expect(html).toContain(
+      `Para pedir ajuste no rascunho, <a class="rc-decision-adjust" href="#${OPENING_ASK_ID}">escreva o pedido</a> nesta vaga.`,
+    )
+    expect(html).toContain(`id="${OPENING_ASK_ID}"`)
+  })
+
+  it('asks before opening, saying what opening does', () => {
+    expect(openingConfirmText(true)).toBe(
+      'Ela aparece na página de carreiras e a IA começa a triar quem se candidatar.',
+    )
+    expect(openingConfirmText(false)).toBe(
+      'A IA começa a triar quem se candidatar. A vaga não aparece na página de carreiras.',
+    )
   })
 
   it('shows a short text whole, with nothing to expand', () => {

@@ -83,6 +83,7 @@ describe.skipIf(!testDatabaseUrl)('the funnel screens client against the API', (
       summary: 'Você abre conversas com escolas e marca a primeira reunião do time comercial.',
       workplace: { mode: 'hybrid', city: 'Rio de Janeiro', onsiteDays: 3 },
       contract: 'clt',
+      listed: expect.any(Boolean),
     })
     const asked = await h.call(people.peopleTeam, 'POST', `/openings/${openingId}/requests`, {
       text: 'Faixa acima do que o time paga hoje',

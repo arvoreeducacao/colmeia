@@ -660,8 +660,26 @@
   cursor: pointer;
 }
 
-.rc-decision-brief-more:hover {
+.rc-decision-adjust {
+  color: var(--ink);
+  text-decoration: underline;
+  text-decoration-color: var(--line-hover);
+  text-underline-offset: 2px;
+}
+
+.rc-decision-brief-more:hover,
+.rc-decision-adjust:hover {
   text-decoration-color: currentColor;
+}
+
+.rc-decision-ai {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.rc-decision-brief .e-ai-tag {
+  margin-top: 2px;
 }
 
 .rc-undo {
