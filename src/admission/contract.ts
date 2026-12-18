@@ -10,7 +10,7 @@ export type CompanyRegistration = {
   state: string
 }
 
-export type Witness = { name: string; cpf: string }
+export type Witness = { name: string }
 
 export type ContractFacts = {
   personName: string
@@ -230,8 +230,6 @@ export function contractVariables(kind: 'clt' | 'pj', facts: ContractFacts): Con
     focal_point: facts.leaderName,
     contract_date: facts.today,
     first_witness_name: first.name,
-    first_witness_cpf: digits(first.cpf),
     second_witness_name: second.name,
-    second_witness_cpf: digits(second.cpf),
   }
 }

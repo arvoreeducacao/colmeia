@@ -434,13 +434,9 @@ export class AdmissionService {
 
   private async witnessesForContract(): Promise<Witness[]> {
     const people = await this.peopleByEmail(this.deps.signatree?.witnesses ?? [])
-    const witnesses: Witness[] = []
-    for (const item of people.slice(0, 2)) {
-      const cpf = await this.readForContract(item.id, 'cpf')
-      if (cpf) witnesses.push({ name: item.name, cpf })
-    }
-    return witnesses
+    return people.slice(0, 2).map((item) => ({ name: item.name }))
   }
+
 
   private async draftContract(ctx: ActionContext): Promise<ActionResult> {
     const signatree = this.deps.signatree

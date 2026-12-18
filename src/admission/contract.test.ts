@@ -31,8 +31,8 @@ const facts: ContractFacts = {
     state: 'SP',
   },
   witnesses: [
-    { name: 'Luana Reis', cpf: '111.444.777-35' },
-    { name: 'Thaliny Costa', cpf: '98765432100' },
+    { name: 'Luana Reis' },
+    { name: 'Thaliny Costa' },
   ],
 }
 
@@ -119,9 +119,11 @@ describe('contractVariables', () => {
       fee_in_words: 'oito mil e quinhentos reais',
       focal_point: 'Marcos Lima',
       first_witness_name: 'Luana Reis',
-      first_witness_cpf: '11144477735',
       second_witness_name: 'Thaliny Costa',
     })
+    expect(Object.keys(contractVariables('pj', facts)).filter((key) => key.endsWith('_cpf'))).toEqual([
+      'representative_cpf',
+    ])
   })
 
   it('says what is still missing before the contract can be drafted', () => {
