@@ -10,8 +10,10 @@ const paramsOf = (finding: Finding) =>
     ]),
   )
 
+const sentenceCase = (text: string) => text.charAt(0).toLocaleUpperCase('pt-BR') + text.slice(1)
+
 export function findingTitle(finding: Finding): string {
-  return interpolate(t.note.findings[finding.kind].title, paramsOf(finding))
+  return sentenceCase(interpolate(t.note.findings[finding.kind].title, paramsOf(finding)))
 }
 
 export function findingWhy(finding: Finding): string {

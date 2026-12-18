@@ -14,9 +14,11 @@ import {
   type IndicatorInput,
   type Insights,
   type LateContactFact,
+  movementTeams,
   type Note,
   noteDue,
   nudgeText,
+  reconcileNote,
   type SurveyFact,
   WINDOW_DAYS,
   weekOf,
@@ -125,7 +127,20 @@ export class InsightsService {
     if (!managesInsights(viewer))
       throw new InsightsError('forbidden', 'only the people team reads indicators')
     const input = await this.input(viewer)
-    return { indicators: computeIndicators(input), note: await this.deps.store.latest() }
+    const indicators = computeIndicators(input)
+    return { indicators, note: await this.reconciled(input, indicators) }
+  }
+
+  private async reconciled(
+    input: IndicatorInput,
+    indicators = computeIndicators(input),
+  ): Promise<Note | null> {
+    const note = await this.deps.store.latest()
+    return note
+      ? reconcileNote(note, indicators, movementTeams(input), (finding) =>
+          nudgeText(finding, `${this.deps.baseUrl}${this.pathOf(finding)}`),
+        )
+      : null
   }
 
   async writeNote(): Promise<Note | null> {
@@ -150,7 +165,7 @@ export class InsightsService {
 
   private async findingOf(viewer: Viewer, findingId: string) {
     if (!managesInsights(viewer)) throw new InsightsError('forbidden', 'only the people team decides')
-    const note = await this.deps.store.latest()
+    const note = await this.reconciled(await this.input(null))
     const finding = note?.findings.find((item) => item.id === findingId)
     if (!note || !finding) throw new InsightsError('not_found', 'the finding is not in the latest note')
     return { note, finding }
