@@ -409,7 +409,7 @@ export function createHandoffActions(deps: HandoffDeps, kind: FlowKind): FlowAct
             spec.readyNote ??
             (spec.sends === false
               ? 'Pronto para o DP conferir e aprovar.'
-              : `Pronto para mandar a ${targetLabel[spec.target]}.`),
+              : `Pronto para mandar para ${targetLabel[spec.target]}.`),
           output: { draft, sentAt: null },
         }
       },

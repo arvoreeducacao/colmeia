@@ -215,3 +215,25 @@ describe('the equipment return on offboarding', () => {
     expect(sent?.output).toMatchObject({ refs: ['TI-1'] })
   })
 })
+
+describe('the ready note', () => {
+  it('reads "para o TI", not "a o TI"', async () => {
+    const ready = createHandoffActions(
+      {
+        core: { getPerson: async () => undefined, listPositions: async () => [], listTeams: async () => [] },
+        steps: async () => [],
+        roles: { holders: async () => [] },
+        board: {
+          open: async () => ({ id: 'TI-1' }),
+          note: async () => undefined,
+          close: async () => undefined,
+        },
+        itBoard: 'ti',
+        timeZone: 'America/Sao_Paulo',
+      },
+      'admission',
+    ).find((action) => action.key === 'request_accounts')
+    const result = await ready?.run(context as unknown as ActionContext)
+    expect(result?.note).toBe('Pronto para mandar para o TI, no quadro de pedidos.')
+  })
+})
