@@ -33,6 +33,7 @@ export type ConversationRow = {
   link: string | null
   rubricVersion: number | null
   signals: string | null
+  conductJudgeVersion: number | null
 }
 
 export type FeedbackRow = {
@@ -53,6 +54,16 @@ export type AlertRow = {
   raisedAt: string
   seenBy: string | null
   seenAt: string | null
+  caseId: string | null
+  detail: string | null
+}
+
+export type NewAlert = {
+  id: string
+  atSecond: number
+  caseId: string | null
+  detail: string | null
+  carry?: string | null
 }
 
 export type NoticePair = { leaderId: string; personId: string; since: string }
@@ -138,6 +149,7 @@ type ConversationRowDb = {
   link: string | null
   rubric_version: number | null
   signals: string | null
+  conduct_judge_version: number | null
 }
 
 type FeedbackRowDb = {
@@ -175,6 +187,7 @@ const conversationFromRow = (row: ConversationRowDb): ConversationRow => ({
   link: row.link,
   rubricVersion: row.rubric_version,
   signals: row.signals,
+  conductJudgeVersion: row.conduct_judge_version,
 })
 
 const feedbackFromRow = (row: FeedbackRowDb): FeedbackRow => ({
@@ -274,7 +287,8 @@ export class ConversationStore {
     input: NewConversation,
     seal: (id: string) => Promise<string | null>,
     feedbacks: (id: string) => Promise<Omit<FeedbackRow, 'id' | 'conversationId'>[]>,
-    conduct: readonly number[],
+    alerts: readonly NewAlert[],
+    conductJudgeVersion: number | null = null,
   ): Promise<{ conversation: ConversationRow; created: boolean; feedbacks: FeedbackRow[] }> {
     const existing = await this.findConversation(input.source, input.externalId)
     const id = existing?.id ?? randomUUID()
@@ -285,10 +299,11 @@ export class ConversationStore {
       await client.query('BEGIN')
       const { rows } = await client.query<ConversationRowDb>(
         `INSERT INTO conversations (id, source, external_id, channel, kind, leader_id, person_id, participant_ids,
-           held_at, minutes, link, rubric_version, signals, received_at)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, COALESCE($14::timestamptz, now()))
+           held_at, minutes, link, rubric_version, signals, received_at, conduct_judge_version)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, COALESCE($14::timestamptz, now()), $15)
          ON CONFLICT (source, external_id) DO UPDATE SET channel = $4, kind = $5, leader_id = $6, person_id = $7,
-           participant_ids = $8, held_at = $9, minutes = $10, link = $11, rubric_version = $12, signals = $13
+           participant_ids = $8, held_at = $9, minutes = $10, link = $11, rubric_version = $12, signals = $13,
+           conduct_judge_version = COALESCE($15, conversations.conduct_judge_version)
          RETURNING *`,
         [
           id,
@@ -305,6 +320,7 @@ export class ConversationStore {
           input.rubricVersion,
           signals,
           input.receivedAt ?? null,
+          conductJudgeVersion,
         ],
       )
       const stored = conversationFromRow(rows[0] as ConversationRowDb)
@@ -334,11 +350,12 @@ export class ConversationStore {
             ])
           ).rowCount ?? 0) > 0
         : false
-      for (const second of alerted ? [] : conduct) {
+      for (const alert of alerted ? [] : alerts) {
         await client.query(
-          `INSERT INTO conversation_alerts (id, conversation_id, kind, at_second) VALUES ($1, $2, 'conduct', $3)
+          `INSERT INTO conversation_alerts (id, conversation_id, kind, at_second, case_id, detail)
+           VALUES ($1, $2, 'conduct', $3, $4, $5)
            ON CONFLICT (conversation_id, kind, at_second) DO NOTHING`,
-          [randomUUID(), stored.id, second],
+          [alert.id, stored.id, alert.atSecond, alert.caseId, alert.detail],
         )
       }
       await client.query('COMMIT')
@@ -557,9 +574,12 @@ export class ConversationStore {
         raised_at: Date
         seen_by: string | null
         seen_at: Date | null
+        case_id: string | null
+        detail: string | null
       }
     >(
-      `SELECT c.*, a.id AS alert_id, a.kind AS alert_kind, a.at_second, a.raised_at, a.seen_by, a.seen_at
+      `SELECT c.*, a.id AS alert_id, a.kind AS alert_kind, a.at_second, a.raised_at, a.seen_by, a.seen_at,
+         a.case_id, a.detail
        FROM conversation_alerts a JOIN conversations c ON c.id = a.conversation_id
        ORDER BY a.seen_at IS NOT NULL, a.raised_at DESC LIMIT 200`,
     )
@@ -571,8 +591,71 @@ export class ConversationStore {
       raisedAt: row.raised_at.toISOString(),
       seenBy: row.seen_by,
       seenAt: row.seen_at?.toISOString() ?? null,
+      caseId: row.case_id,
+      detail: row.detail,
       conversation: conversationFromRow(row),
     }))
+  }
+
+  async alertsOf(conversationId: string): Promise<{ id: string; atSecond: number }[]> {
+    const { rows } = await this.pool.query<{ id: string; at_second: number }>(
+      'SELECT id, at_second FROM conversation_alerts WHERE conversation_id = $1 ORDER BY at_second',
+      [conversationId],
+    )
+    return rows.map((row) => ({ id: row.id, atSecond: row.at_second }))
+  }
+
+  async replaceAlerts(
+    conversationId: string,
+    alerts: readonly NewAlert[],
+    conductJudgeVersion: number,
+  ): Promise<void> {
+    const client = await this.pool.connect()
+    try {
+      await client.query('BEGIN')
+      const { rows } = await client.query<{
+        id: string
+        raised_at: Date
+        seen_by: string | null
+        seen_at: Date | null
+        notified_at: Date | null
+      }>(
+        `DELETE FROM conversation_alerts WHERE conversation_id = $1
+         RETURNING id, raised_at, seen_by, seen_at, notified_at`,
+        [conversationId],
+      )
+      const before = new Map(rows.map((row) => [row.id, row]))
+      for (const alert of alerts) {
+        const carried = alert.carry ? before.get(alert.carry) : undefined
+        await client.query(
+          `INSERT INTO conversation_alerts
+             (id, conversation_id, kind, at_second, case_id, detail, raised_at, seen_by, seen_at, notified_at)
+           VALUES ($1, $2, 'conduct', $3, $4, $5, COALESCE($6::timestamptz, now()), $7, $8, $9)
+           ON CONFLICT (conversation_id, kind, at_second) DO NOTHING`,
+          [
+            alert.id,
+            conversationId,
+            alert.atSecond,
+            alert.caseId,
+            alert.detail,
+            carried?.raised_at ?? null,
+            carried?.seen_by ?? null,
+            carried?.seen_at ?? null,
+            carried?.notified_at ?? null,
+          ],
+        )
+      }
+      await client.query('UPDATE conversations SET conduct_judge_version = $2 WHERE id = $1', [
+        conversationId,
+        conductJudgeVersion,
+      ])
+      await client.query('COMMIT')
+    } catch (error) {
+      await client.query('ROLLBACK')
+      throw error
+    } finally {
+      client.release()
+    }
   }
 
   async alertsToNotify(): Promise<{ id: string; heldAt: string }[]> {

@@ -11,7 +11,7 @@ import type { AgendaSource } from './agenda.js'
 import { createConversationHooks, createConversationsApi } from './api.js'
 import { CalendarMeetingStore, type MeetingCalendar } from './calendar.js'
 import { ConversationNotices, type NoticeRoles } from './notices.js'
-import { ConversationsService } from './service.js'
+import { type ConversationsDeps, ConversationsService } from './service.js'
 import { ConversationStore } from './store.js'
 
 export const conversationsTokenVariable = 'CONVERSATIONS_INBOUND_TOKEN'
@@ -42,6 +42,7 @@ export type ConversationsModuleDeps = {
   calendar?: MeetingCalendar | null
   agenda?: AgendaSource
   compliance?: ComplianceVault | null
+  caseKeys?: ConversationsDeps['caseKeys']
   keepAudio?: boolean
   now?: () => Date
   timeZone?: string
@@ -56,6 +57,7 @@ export function createConversationsModule(deps: ConversationsModuleDeps) {
     gateway: deps.gateway,
     actions: new AgentActionLog(deps.pool),
     compliance: deps.compliance ? { vault: deps.compliance, store: new ComplianceStore(deps.pool) } : null,
+    caseKeys: deps.caseKeys,
     keepAudio: deps.keepAudio,
     calendar: deps.calendar,
     now: deps.now,

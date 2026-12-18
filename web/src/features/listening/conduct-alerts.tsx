@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { openFor } from '../../../../src/e2e/index.js'
 import { formatCalendarDate, interpolate } from '../../i18n/format.js'
 import { AiMark, AiTag } from '../../ui/ai.js'
 import { Button } from '../../ui/button.js'
@@ -8,11 +9,57 @@ import { type ConductAlert, loadConductAlerts, markConductSeen } from '../leader
 import { clock } from '../leadership/view.js'
 import { useReloadable } from '../time/use-reloadable.js'
 import { listeningMessages } from './messages.js'
+import { useVaultSession } from './vault-session.js'
 
 const c = listeningMessages.conduct
 
+type Reason = { category: string; reason: string }
+
+export const reasonOf = (text: string, atSecond: number | null): Reason | null => {
+  try {
+    const parsed = JSON.parse(text) as { findings?: { at: number; category: string; reason: string }[] }
+    const found = parsed.findings?.find((item) => item.at === atSecond) ?? parsed.findings?.[0]
+    return found ? { category: found.category, reason: found.reason } : null
+  } catch {
+    return null
+  }
+}
+
+function useReason(alert: ConductAlert): { reason: Reason | null; locked: boolean } {
+  const session = useVaultSession()
+  const [opened, setOpened] = useState<Reason | null>(null)
+  const sealed = alert.sealed
+  useEffect(() => {
+    setOpened(null)
+    if (!sealed?.envelope || !session) return
+    let current = true
+    openFor(
+      sealed.ciphertext,
+      sealed.envelope,
+      sealed.subject,
+      { kind: 'recipient', id: session.keyId },
+      session.privateKey,
+    )
+      .then((text) => {
+        if (current) setOpened(reasonOf(text, alert.atSecond))
+      })
+      .catch(() => {})
+    return () => {
+      current = false
+    }
+  }, [sealed, session, alert.atSecond])
+  if (!sealed) {
+    return {
+      reason: alert.reason && alert.category ? { category: alert.category, reason: alert.reason } : null,
+      locked: false,
+    }
+  }
+  return { reason: opened, locked: !session && sealed.envelope !== null }
+}
+
 function ConductItem({ alert, onSeen }: { alert: ConductAlert; onSeen: () => void }) {
   const [state, setState] = useState<'idle' | 'busy' | 'failed'>('idle')
+  const { reason, locked } = useReason(alert)
   const seen = async () => {
     setState('busy')
     try {
@@ -35,6 +82,12 @@ function ConductItem({ alert, onSeen }: { alert: ConductAlert; onSeen: () => voi
           <AiMark />
           {c.marked}
         </AiTag>
+        {reason ? (
+          <p className="ls-conduct-reason">
+            <b>{c.categories[reason.category] ?? reason.category}</b> {reason.reason}
+          </p>
+        ) : null}
+        {locked ? <span className="e-muted ls-conduct-reason">{c.reasonLocked}</span> : null}
         {state === 'failed' ? (
           <span className="ls-conduct-problem" role="alert">
             {c.failed}

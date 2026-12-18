@@ -1,11 +1,13 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { PutObjectCommand } from '@aws-sdk/client-s3'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { createFakeGateway } from '../agents/fake-gateway.js'
 import { SessionStore } from '../auth/sessions.js'
 import { sealCaseOnce } from '../compliance/case.js'
 import { ComplianceStore } from '../compliance/store.js'
 import { createComplianceVault } from '../compliance/vault.js'
 import type { Config } from '../config.js'
+import { createConversationsModule } from '../conversations/index.js'
 import { people } from '../core/fixtures.js'
 import { CoreStore } from '../core/store.js'
 import type { Person } from '../core/types.js'
@@ -84,6 +86,8 @@ describe.skipIf(!testDatabaseUrl)('the listening channel sealed end to end', () 
   let app: ReturnType<typeof createApp>
   let listening: ListeningModule
   let sessions: SessionStore
+  let coreStore: CoreStore
+  let fieldVault: Awaited<ReturnType<typeof createTestVault>>
   const notices: { userId: string; text: string }[] = []
 
   const call = async (as: string, method: string, path: string, body?: unknown) => {
@@ -282,6 +286,8 @@ describe.skipIf(!testDatabaseUrl)('the listening channel sealed end to end', () 
     close = db.close
     const vault = await createTestVault(pool)
     const core = new CoreStore(pool, vault)
+    coreStore = core
+    fieldVault = vault
     sessions = new SessionStore(pool)
     await core.upsertPerson(person(people.ceo, 'Ana', null))
     await core.upsertPerson(person(people.analyst, 'Bruna', people.ceo))
@@ -864,10 +870,23 @@ describe.skipIf(!testDatabaseUrl)('the listening channel sealed end to end', () 
       heldOn: '2027-03-05',
       participants: ['Renato@example.com', 'ana@example.com'],
       conduct: [30],
+      findings: [
+        {
+          at: 30,
+          speaker: 'renato@example.com',
+          target: 'ana@example.com',
+          category: 'humiliation',
+          quote: 'Texto inventado',
+          reason: 'Motivo inventado do caso.',
+        },
+      ],
       transcript: 'Texto inventado do caso.',
     }
-    expect(await sealCaseOnce({ vault, store }, blind, evidence)).toBe(true)
-    expect(await sealCaseOnce({ vault, store }, blind, evidence)).toBe(false)
+    expect(await sealCaseOnce({ vault, store }, blind, evidence)).toMatchObject({
+      endToEnd: true,
+      findingsEndToEnd: true,
+    })
+    expect(await sealCaseOnce({ vault, store }, blind, evidence)).toBeNull()
     expect(puts).toHaveLength(1)
     const object = JSON.parse(puts[0]?.body as string)
     expect(object).toMatchObject({ version: 2, suite: 'HPKE-Base-X25519-HKDF-SHA256-AES-256-GCM' })
@@ -893,6 +912,19 @@ describe.skipIf(!testDatabaseUrl)('the listening channel sealed end to end', () 
       rita.pair.privateKey,
     )
     expect(JSON.parse(text)).toMatchObject({ transcript: 'Texto inventado do caso.', conduct: [30] })
+    const findingsCiphertext = (await store.findings([caseId])).get(caseId) as string
+    const findingsEnvelope = (await listening.keys.caseFindingsEnvelopes([caseId], rita.me.id)).get(caseId)
+    const findingsText = await openFor(
+      findingsCiphertext,
+      findingsEnvelope as string,
+      { kind: 'case', id: caseId, field: 'findings' },
+      rita.me,
+      rita.pair.privateKey,
+    )
+    expect(JSON.parse(findingsText)).toEqual({
+      findings: [{ at: 30, category: 'humiliation', reason: 'Motivo inventado do caso.' }],
+    })
+    expect(findingsText).not.toContain('Texto inventado')
     const audit = await pool.query("SELECT viewer_id FROM read_audit WHERE subject_kind = 'case'")
     expect(audit.rows).toEqual([{ viewer_id: people.recipient }])
     const columns = await pool.query('SELECT * FROM compliance_cases')
@@ -909,6 +941,89 @@ describe.skipIf(!testDatabaseUrl)('the listening channel sealed end to end', () 
     const renatoKey = (await call(renato, 'GET', '/api/listening/keys/me')).body.key.id
     expect(caseHolders.rows.map((row) => row.holder_id)).not.toContain(renatoKey)
     expect((await call(renato, 'GET', `/api/listening/cases/${caseId}`)).status).toBe(404)
+  })
+
+  it('keeps the reason of a conduct alert sealed to the recipients with keys and hides it from a participant', async () => {
+    const puts: string[] = []
+    const gateway = createFakeGateway({
+      conversations_read_meeting: { resultsMeeting: false, criteria: [], feedbacks: [], agreements: [] },
+      conversations_read_climate: { sentiment: 3, themes: [] },
+      conversations_judge_conduct: {
+        findings: [
+          {
+            at: 95,
+            speaker: 'renato@example.com',
+            target: 'ana@example.com',
+            category: 'threat',
+            quote: 'vou acabar com você',
+            reason: 'Renato ameaça Ana diretamente durante a reunião.',
+          },
+        ],
+      },
+    })
+    const conversations = createConversationsModule({
+      pool,
+      core: coreStore,
+      vault: fieldVault,
+      gateway,
+      compliance: createComplianceVault({
+        config: { keyId: '', bucket: 'bucket', recipients: [] },
+        s3: {
+          async send(command: unknown) {
+            if (command instanceof PutObjectCommand) puts.push(command.input.Body as string)
+            return {}
+          },
+        },
+        endToEnd: { holders: (participants) => listening.keys.caseHolders(participants) },
+      }),
+      caseKeys: listening.keys,
+      timeZone: 'America/Sao_Paulo',
+    })
+    const withConversations = createApp({
+      config,
+      core: coreStore,
+      sessions,
+      listening,
+      conversations,
+    })
+    const asked = async (as: string) => {
+      const response = await withConversations.request('/api/conversations/alerts', {
+        headers: { cookie: `colmeia_session=${(await sessions.create(as)).token}` },
+      })
+      return { status: response.status, body: await response.json() }
+    }
+    const result = await conversations.service.ingest({
+      source: 'recorder',
+      externalId: 'alert-1',
+      startedAt: '2027-03-05T14:00:00Z',
+      minutes: 20,
+      participants: ['renato@example.com', 'ana@example.com'],
+      transcript: '[01:35] renato@example.com: vou acabar com você',
+    })
+    expect(result.status).toBe('stored')
+    expect(puts).toHaveLength(1)
+    expect(puts[0]).not.toContain('ameaça')
+    const raw = await pool.query('SELECT detail, case_id FROM conversation_alerts')
+    expect(raw.rows).toEqual([{ detail: null, case_id: expect.any(String) }])
+    const asRita = await asked(people.recipient)
+    expect(asRita.status).toBe(200)
+    const [alert] = asRita.body.alerts
+    expect(alert).toMatchObject({ atSecond: 95, category: null, reason: null })
+    expect(JSON.stringify(alert)).not.toContain('ameaça')
+    expect(alert.sealed.subject).toEqual({ kind: 'case', id: raw.rows[0].case_id, field: 'findings' })
+    expect(alert.sealed.keyId).toBe(rita.me.id)
+    const opened = await openFor(
+      alert.sealed.ciphertext,
+      alert.sealed.envelope,
+      alert.sealed.subject,
+      rita.me,
+      rita.pair.privateKey,
+    )
+    expect(JSON.parse(opened)).toEqual({
+      findings: [{ at: 95, category: 'threat', reason: 'Renato ameaça Ana diretamente durante a reunião.' }],
+    })
+    const asRenato = await asked(renato)
+    expect(asRenato.body.alerts[0].sealed.envelope).toBeNull()
   })
 
   it('falls back to the server key for a case when no recipient has a key', async () => {

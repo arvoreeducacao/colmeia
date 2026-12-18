@@ -684,6 +684,11 @@
   gap: 4px;
 }
 
+.ls-conduct-reason {
+  flex-basis: 100%;
+  margin: 0;
+}
+
 .ls-conduct-problem {
   color: var(--st-risk-ink);
   font-size: 12.5px;

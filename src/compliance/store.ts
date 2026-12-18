@@ -24,6 +24,7 @@ export class ComplianceStore {
       objectKey: string
       source?: string | null
       ciphertext?: string | null
+      findingsCiphertext?: string | null
       participantsIndex?: string[]
     },
     envelopes: readonly EnvelopeRow[] = [],
@@ -32,8 +33,9 @@ export class ComplianceStore {
     try {
       await client.query('BEGIN')
       const result = await client.query(
-        `INSERT INTO compliance_cases (id, dedupe_key, opened_on, object_key, source, ciphertext, participants_index)
-         VALUES ($1, $2, $3, $4, $5, $6, $7)
+        `INSERT INTO compliance_cases
+           (id, dedupe_key, opened_on, object_key, source, ciphertext, findings_ciphertext, participants_index)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
          ON CONFLICT (dedupe_key) DO NOTHING`,
         [
           row.id,
@@ -42,6 +44,7 @@ export class ComplianceStore {
           row.objectKey,
           row.source ?? null,
           row.ciphertext ?? null,
+          row.findingsCiphertext ?? null,
           row.participantsIndex ?? [],
         ],
       )
@@ -63,7 +66,7 @@ export class ComplianceStore {
       ciphertext: string | null
     }>(
       `SELECT id, opened_on, source, ciphertext FROM compliance_cases
-       WHERE ciphertext IS NOT NULL AND NOT (participants_index @> ARRAY[$1]::text[])
+       WHERE ciphertext IS NOT NULL AND discarded_at IS NULL AND NOT (participants_index @> ARRAY[$1]::text[])
        ORDER BY opened_on DESC, created_at DESC, id`,
       [excludedIndex],
     )
@@ -78,12 +81,31 @@ export class ComplianceStore {
       ciphertext: string | null
     }>(
       `SELECT id, opened_on, source, ciphertext FROM compliance_cases
-       WHERE id = $1 AND ciphertext IS NOT NULL AND NOT (participants_index @> ARRAY[$2]::text[])`,
+       WHERE id = $1 AND ciphertext IS NOT NULL AND discarded_at IS NULL AND NOT (participants_index @> ARRAY[$2]::text[])`,
       [id, excludedIndex],
     )
     const row = rows[0]
     return row
       ? { id: row.id, openedOn: row.opened_on, source: row.source, ciphertext: row.ciphertext }
       : undefined
+  }
+
+  async discard(dedupeKey: string): Promise<string | null> {
+    const { rows } = await this.pool.query<{ id: string }>(
+      `UPDATE compliance_cases SET discarded_at = now(), dedupe_key = dedupe_key || ':discarded:' || id::text
+       WHERE dedupe_key = $1 AND discarded_at IS NULL RETURNING id`,
+      [dedupeKey],
+    )
+    return rows[0]?.id ?? null
+  }
+
+  async findings(ids: readonly string[]): Promise<Map<string, string>> {
+    if (ids.length === 0) return new Map()
+    const { rows } = await this.pool.query<{ id: string; findings_ciphertext: string }>(
+      `SELECT id, findings_ciphertext FROM compliance_cases
+       WHERE id = ANY($1::uuid[]) AND findings_ciphertext IS NOT NULL AND discarded_at IS NULL`,
+      [[...ids]],
+    )
+    return new Map(rows.map((row) => [row.id, row.findings_ciphertext]))
   }
 }

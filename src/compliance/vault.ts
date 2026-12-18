@@ -15,12 +15,29 @@ export type ComplianceConfig = {
 export const CASE_FIELD = 'evidence'
 export const CASE_SUITE = 'HPKE-Base-X25519-HKDF-SHA256-AES-256-GCM'
 
+export const FINDINGS_FIELD = 'findings'
+
 export const caseSubject = (caseId: string): SealSubject => ({ kind: 'case', id: caseId, field: CASE_FIELD })
+
+export const findingsSubject = (caseId: string): SealSubject => ({
+  kind: 'case',
+  id: caseId,
+  field: FINDINGS_FIELD,
+})
 
 export type CaseSealing = {
   holders(
     participants: readonly string[],
   ): Promise<{ holders: HolderKey[]; participantsIndex: string[] } | null>
+}
+
+export type EvidenceFinding = {
+  at: number
+  speaker: string
+  target: string
+  category: string
+  quote: string
+  reason: string
 }
 
 export type ComplianceEvidence = {
@@ -29,6 +46,7 @@ export type ComplianceEvidence = {
   heldOn: string
   participants: string[]
   conduct: number[]
+  findings?: EvidenceFinding[]
   transcript: string
 }
 
@@ -36,7 +54,13 @@ export type SealedCase = {
   id: string
   objectKey: string
   recipients: string[]
-  endToEnd?: { ciphertext: string; envelopes: Envelope[]; participantsIndex: string[] }
+  endToEnd?: {
+    ciphertext: string
+    envelopes: Envelope[]
+    findingsCiphertext: string | null
+    findingsEnvelopes: Envelope[]
+    participantsIndex: string[]
+  }
 }
 
 export type ComplianceVault = {
@@ -99,6 +123,7 @@ const evidencePlaintext = (evidence: ComplianceEvidence, participants: readonly 
     heldOn: evidence.heldOn,
     participants: [...participants].sort(),
     conduct: evidence.conduct,
+    findings: evidence.findings ?? [],
     transcript: evidence.transcript,
     transcriptSha256: sha256(evidence.transcript),
   })
@@ -111,6 +136,17 @@ async function sealEndToEnd(
   const id = randomUUID()
   const inCase = new Set(evidence.participants.map((email) => email.toLowerCase()))
   const sealed = await sealFor(evidencePlaintext(evidence, [...inCase]), caseSubject(id), sealing.holders)
+  const findings = evidence.findings ?? []
+  const sealedFindings =
+    findings.length > 0
+      ? await sealFor(
+          JSON.stringify({
+            findings: findings.map(({ at, category, reason }) => ({ at, category, reason })),
+          }),
+          findingsSubject(id),
+          sealing.holders,
+        )
+      : null
   const objectKey = `cases/${id}/evidence.json`
   await deps.s3.send(
     new PutObjectCommand({
@@ -135,6 +171,8 @@ async function sealEndToEnd(
     endToEnd: {
       ciphertext: sealed.ciphertext,
       envelopes: sealed.envelopes,
+      findingsCiphertext: sealedFindings?.ciphertext ?? null,
+      findingsEnvelopes: sealedFindings?.envelopes ?? [],
       participantsIndex: sealing.participantsIndex,
     },
   }

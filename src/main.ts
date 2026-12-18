@@ -319,6 +319,7 @@ const conversations = createConversationsModule({
     },
   },
   compliance: complianceVault,
+  caseKeys: listening.keys,
   keepAudio: loadKeepAudio(),
   timeZone: process.env.TIME_ZONE || undefined,
 })
