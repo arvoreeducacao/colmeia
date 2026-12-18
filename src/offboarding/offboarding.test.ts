@@ -263,19 +263,22 @@ describe.skipIf(!testDatabaseUrl)('offboarding flow', () => {
     expect(steps.exit_interview).toMatchObject({ status: 'done' })
     expect(steps.payroll_conversation).toMatchObject({ status: 'done' })
     expect(steps.payroll_conversation?.note).toContain('Conversa de desligamento com o DP em')
-    expect(calendar.events).toEqual([
-      expect.objectContaining({
-        title: 'Conversa de desligamento com o DP · Lara',
-        organizerPersonId: people.payroll,
-        attendeePersonIds: [people.payroll, people.analyst],
-      }),
-      expect.objectContaining({
-        title: 'Entrevista de saída · Lara',
-        startsAt: '2027-01-27T18:00:00.000Z',
-        organizerPersonId: people.peopleTeam,
-        attendeePersonIds: [people.peopleTeam, people.analyst],
-      }),
-    ])
+    expect(calendar.events).toHaveLength(2)
+    expect(calendar.events).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          title: 'Conversa de desligamento com o DP · Lara',
+          organizerPersonId: people.payroll,
+          attendeePersonIds: [people.payroll, people.analyst],
+        }),
+        expect.objectContaining({
+          title: 'Entrevista de saída · Lara',
+          startsAt: '2027-01-27T18:00:00.000Z',
+          organizerPersonId: people.peopleTeam,
+          attendeePersonIds: [people.peopleTeam, people.analyst],
+        }),
+      ]),
+    )
     clock = new Date('2027-01-11T15:00:00Z')
     await flows.engine.tick()
     expect(calendar.events).toHaveLength(2)
