@@ -51,6 +51,15 @@ describe('http recruiting client', () => {
     )
   })
 
+  it('keeps the bring-back request alive when the page closes', async () => {
+    const fetchFn = vi.fn(async () => jsonResponse({}))
+    await createHttpRecruitingClient(fetchFn).undoActivity('activity-1')
+    expect(fetchFn).toHaveBeenCalledWith(
+      '/api/recruiting/activities/activity-1/undo',
+      expect.objectContaining({ method: 'POST', keepalive: true }),
+    )
+  })
+
   it('rejects a response that breaks the schema', async () => {
     const fetchFn = vi.fn(async () => jsonResponse({ counts: {}, openings: 'nope' }))
     await expect(createHttpRecruitingClient(fetchFn).listOpenings('open')).rejects.toThrow()

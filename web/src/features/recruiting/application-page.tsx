@@ -23,6 +23,7 @@ import { ApiError } from '../../api/fetch-json.js'
 import { interpolate, plural } from '../../i18n/format.js'
 import { useSession } from '../../session/session-context.js'
 import { pageTitle } from '../../shell/page-header.js'
+import { AiMark } from '../../ui/ai.js'
 import { Avatar } from '../../ui/avatar.js'
 import { Button, ButtonLink } from '../../ui/button.js'
 import { EmptyState } from '../../ui/empty-state.js'
@@ -207,26 +208,54 @@ export function closureFeedback(closure: Closure): string | null {
 
 const closureDot: Record<Closure['status'], Status> = { rejected: 'risk', hired: 'ok', withdrawn: 'idle' }
 
+export function flushOnLeave(
+  target: Pick<EventTarget, 'addEventListener' | 'removeEventListener'>,
+  flush: () => void,
+) {
+  target.addEventListener('pagehide', flush)
+  return () => {
+    target.removeEventListener('pagehide', flush)
+    flush()
+  }
+}
+
+export function firstAgentMessageAfter(application: Application, after: Date): Date | null {
+  const sent = application.evidence.messages
+    .filter((message) => message.from === 'agent' && new Date(message.at).getTime() >= after.getTime() - 1000)
+    .map((message) => new Date(message.at))
+    .sort((a, b) => a.getTime() - b.getTime())
+  return sent[0] ?? null
+}
+
 export function Reopened({
   at,
   onUndo,
   busy = false,
   fresh = true,
+  messageAt = null,
 }: {
   at: Date
   onUndo?: () => void
   busy?: boolean
   fresh?: boolean
+  messageAt?: Date | null
 }) {
   return (
     <p className={fresh ? 'rc-reopened e-fresh' : 'rc-reopened'} role="status">
-      {interpolate(text.closure.reopened, { time: formatClock(at) })}
+      {messageAt
+        ? interpolate(text.closure.reopenedWithMessage, { time: formatClock(messageAt) })
+        : interpolate(text.closure.reopened, { time: formatClock(at) })}
       {onUndo ? (
         <Button variant="quiet" size="sm" onClick={onUndo}>
           {text.closure.undo}
         </Button>
       ) : null}
-      {busy ? <span className="rc-reopened-busy">{text.closure.reopening}</span> : null}
+      {busy ? (
+        <span className="rc-reopened-busy">
+          <AiMark state="working" />
+          {text.closure.reopening}
+        </span>
+      ) : null}
     </p>
   )
 }
@@ -250,10 +279,12 @@ export function ClosureNotice({
   const feedback = closureFeedback(closure)
   const { undoId } = closure
   useEffect(
-    () => () => {
-      if (timer.current) clearTimeout(timer.current)
-      pending.current?.()
-    },
+    () =>
+      flushOnLeave(window, () => {
+        if (timer.current) clearTimeout(timer.current)
+        timer.current = null
+        pending.current?.()
+      }),
     [],
   )
   const bringBack = () => {
@@ -1207,7 +1238,7 @@ export function ApplicationView({
               onReopened={setReopened}
             />
           ) : reopened ? (
-            <Reopened at={reopened} fresh={false} />
+            <Reopened at={reopened} messageAt={firstAgentMessageAfter(application, reopened)} />
           ) : null}
           <TeamQuestions
             questions={application.teamQuestions}

@@ -451,6 +451,7 @@ export const messages = {
       feedbackSentUndated: 'A devolutiva já saiu.',
       bringBack: 'Trazer de volta',
       reopened: 'Candidatura reaberta às {time}.',
+      reopenedWithMessage: 'Candidatura reaberta. A IA mandou a primeira mensagem às {time}.',
       reopening: 'Reabrindo…',
       undo: 'Desfazer',
     },

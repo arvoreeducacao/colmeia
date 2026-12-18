@@ -239,10 +239,12 @@ export function createHttpRecruitingClient(
     path: string,
     body: unknown = {},
     method: 'POST' | 'DELETE' = 'POST',
+    keepalive = false,
   ): Promise<void> => {
     const response = await fetcher(`${basePath}${path}`, {
       method,
       credentials: 'same-origin',
+      keepalive,
       headers:
         method === 'POST'
           ? { accept: 'application/json', 'content-type': 'application/json' }
@@ -299,7 +301,7 @@ export function createHttpRecruitingClient(
     getOpening: (openingId) => read(`/openings/${id(openingId)}`, openingDetailSchema),
     getOpeningSetup: (openingId) => read(setupPath(openingId), openingSetupSchema),
     decide: (decisionId, optionId) => send(`/decisions/${id(decisionId)}`, { optionId }),
-    undoActivity: (activityId) => send(`/activities/${id(activityId)}/undo`),
+    undoActivity: (activityId) => send(`/activities/${id(activityId)}/undo`, {}, 'POST', true),
     askAgent: async (openingId, text) =>
       (await write(`/openings/${id(openingId)}/requests`, askedSchema, { text })).request ?? null,
     retryRequest: async (openingId, requestId) =>
