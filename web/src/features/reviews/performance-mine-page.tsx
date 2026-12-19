@@ -2,9 +2,10 @@ import { Target } from '@phosphor-icons/react'
 import { useState } from 'react'
 import { useResource } from '../../api/use-resource.js'
 import { formatCalendarDate, interpolate } from '../../i18n/format.js'
+import { messages as shellMessages } from '../../shell/messages.js'
 import { PageHeader } from '../../shell/page-header.js'
 import { EmptyState } from '../../ui/empty-state.js'
-import { HelpTip } from '../../ui/help-tip.js'
+import { ModelHead } from '../../ui/model-head.js'
 import { ResourceView } from '../../ui/resource-view.js'
 import { loadMine, loadSelfReviews, type MyReview, type SelfReview } from './performance-api.js'
 import { performanceMessages } from './performance-messages.js'
@@ -79,8 +80,9 @@ export function MyReviewsPage() {
   const resource = useResource(loadEverything)
   return (
     <>
-      <PageHeader title={text.title} meta={<HelpTip label={text.title} text={text.help} side="below" />} />
+      <PageHeader title={text.title} />
       <div className="e-body pf-mine-list">
+        <ModelHead eyebrow={shellMessages.modes.me} title={text.title} summary={text.help} />
         <ResourceView
           resource={resource}
           loading={text.loading}

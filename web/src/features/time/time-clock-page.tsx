@@ -1,7 +1,9 @@
 import { CalendarBlank } from '@phosphor-icons/react'
 import { useSession } from '../../session/session-context.js'
+import { messages as shellMessages } from '../../shell/messages.js'
 import { PageHeader } from '../../shell/page-header.js'
 import { ButtonLink } from '../../ui/button.js'
+import { ModelHead } from '../../ui/model-head.js'
 import { ResourceView } from '../../ui/resource-view.js'
 import { loadMe } from './clock-api.js'
 import { clockText } from './clock-messages.js'
@@ -27,6 +29,7 @@ export function TimeClockPage() {
         }
       />
       <div className="e-body tc-page">
+        <ModelHead eyebrow={shellMessages.modes.me} title={t.pageTitle} />
         <div className="tc-main">
           <ResourceView
             resource={resource}

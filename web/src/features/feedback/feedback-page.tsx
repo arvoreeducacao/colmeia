@@ -3,6 +3,7 @@ import { type FormEvent, useEffect, useId, useMemo, useRef, useState } from 'rea
 import { useSearchParams } from 'react-router'
 import { useResource } from '../../api/use-resource.js'
 import { formatCalendarDate, interpolate } from '../../i18n/format.js'
+import { messages as shellMessages } from '../../shell/messages.js'
 import { PageHeader } from '../../shell/page-header.js'
 import { AiMark, AiTag, prefersReducedMotion } from '../../ui/ai.js'
 import { Avatar } from '../../ui/avatar.js'
@@ -10,6 +11,7 @@ import { Button } from '../../ui/button.js'
 import { Checkbox } from '../../ui/checkbox.js'
 import { EmptyState } from '../../ui/empty-state.js'
 import { Input, Textarea } from '../../ui/input.js'
+import { ModelHead } from '../../ui/model-head.js'
 import { ResourceView } from '../../ui/resource-view.js'
 import { Select } from '../../ui/select.js'
 import { StatusDot } from '../../ui/status-dot.js'
@@ -543,6 +545,7 @@ export function FeedbackPage() {
     <>
       <PageHeader title={t.title} />
       <div className="e-body fb-body">
+        <ModelHead eyebrow={shellMessages.modes.me} title={t.title} />
         <ResourceView resource={resource} loading={t.loading} shape="cards" rows={3} error={t.failure}>
           {(data) => (
             <FeedbackBody data={saved ?? data} onSaved={setSaved} reviewing={params.get('review')} />

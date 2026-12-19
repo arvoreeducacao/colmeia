@@ -4,8 +4,10 @@ import { useSearchParams } from 'react-router'
 import { useResource } from '../../api/use-resource.js'
 import { interpolate } from '../../i18n/format.js'
 import { useSession } from '../../session/session-context.js'
+import { messages as shellMessages } from '../../shell/messages.js'
 import { PageHeader } from '../../shell/page-header.js'
 import { Button } from '../../ui/button.js'
+import { ModelHead } from '../../ui/model-head.js'
 import { ResourceView } from '../../ui/resource-view.js'
 import {
   disconnectSlack,
@@ -261,6 +263,7 @@ export function SlackPage() {
     <>
       <PageHeader title={messages.title} />
       <div className="e-body">
+        <ModelHead eyebrow={shellMessages.modes.me} title={messages.title} />
         <div className="sl-page">
           {result ? <SlackResultNotice result={result} onClose={closeResult} /> : null}
           <ResourceView

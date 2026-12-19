@@ -62,7 +62,8 @@ describe('data table', () => {
     expect(html).toContain('Fruta 3')
     expect(html).not.toContain('Fruta 4')
     expect(html).toContain('1 a 3 de 7')
-    expect(html).toMatch(/disabled=""[^>]*aria-label="Página anterior"/)
+    expect(html).not.toContain('Página anterior')
+    expect(html).not.toContain('disabled=""')
     expect(html).not.toMatch(/disabled=""[^>]*aria-label="Próxima página"/)
   })
 

@@ -5,11 +5,13 @@ import type { MyTeam, TeamMember, TeamSection } from '../../../../src/profile/te
 import { useResource } from '../../api/use-resource.js'
 import { formatCalendarDate, interpolate, plural } from '../../i18n/format.js'
 import { useSession } from '../../session/session-context.js'
+import { messages as shellMessages } from '../../shell/messages.js'
 import { PageHeader } from '../../shell/page-header.js'
 import { Avatar } from '../../ui/avatar.js'
 import { Button, ButtonLink } from '../../ui/button.js'
 import { EmptyState } from '../../ui/empty-state.js'
 import { HelpTip } from '../../ui/help-tip.js'
+import { ModelHead } from '../../ui/model-head.js'
 import { ResourceView } from '../../ui/resource-view.js'
 import { type Status, StatusDot } from '../../ui/status-dot.js'
 import { localToday, tenure } from './format.js'
@@ -269,7 +271,6 @@ export function MyTeamPage() {
     <>
       <PageHeader
         title={text.title}
-        meta={meta}
         actions={
           canPick && !chosen ? (
             <Button
@@ -285,6 +286,7 @@ export function MyTeamPage() {
         }
       />
       <div className="e-body">
+        <ModelHead eyebrow={shellMessages.nav.groups.my_team} title={text.title} summary={meta} />
         {outcome
           ? outcomeLines(outcome).map((line) => (
               <p key={line} className="mt-offboard-sent e-fresh" role="status">

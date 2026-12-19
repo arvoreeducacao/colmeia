@@ -1244,3 +1244,7 @@
 .ld-bone-cell {
   width: 100%;
 }
+
+.ld-tbl-wrap .ld-num {
+  text-align: end;
+}
