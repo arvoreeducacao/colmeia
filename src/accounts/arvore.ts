@@ -2,6 +2,8 @@ import { z } from 'zod'
 import { fullName, getJson, httpsBase } from './http.js'
 import type { AccountReader, ExternalAccount } from './types.js'
 
+export const ARVORE_READ_TIMEOUT_MS = 90_000
+
 export type ArvoreReaderConfig = { baseUrl: string; apiKey: string }
 
 const answerSchema = z.object({
@@ -25,6 +27,7 @@ export function createArvoreReader(config: ArvoreReaderConfig, fetcher: typeof f
         headers: { 'x-api-key': config.apiKey },
         schema: answerSchema,
         fetcher,
+        timeoutMs: ARVORE_READ_TIMEOUT_MS,
       })
       return data.admins.map(
         (admin): ExternalAccount => ({

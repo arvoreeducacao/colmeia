@@ -1,6 +1,7 @@
-import { describe, expect, it } from 'vitest'
-import { arvoreConfigOf, createArvoreReader } from './arvore.js'
+import { describe, expect, it, vi } from 'vitest'
+import { ARVORE_READ_TIMEOUT_MS, arvoreConfigOf, createArvoreReader } from './arvore.js'
 import { fakeFetch, headerOf } from './fake-fetch.js'
+import { READ_TIMEOUT_MS } from './http.js'
 
 const config = { baseUrl: 'https://platform.example.com/api', apiKey: 'key-1' }
 
@@ -24,6 +25,17 @@ describe('arvore reader', () => {
     expect(calls[0]?.init?.method).toBe('GET')
     expect(calls[0]?.init?.redirect).toBe('manual')
     expect(headerOf(calls[0], 'x-api-key')).toBe('key-1')
+  })
+
+  it('waits longer than the other readers, since the platform scans every user', async () => {
+    const timeout = vi.spyOn(AbortSignal, 'timeout')
+    const { fetcher } = fakeFetch({
+      'https://platform.example.com/api/internal/colmeia/admins': [{ admins: [] }],
+    })
+    await createArvoreReader(config, fetcher).read()
+    expect(timeout).toHaveBeenCalledWith(ARVORE_READ_TIMEOUT_MS)
+    expect(ARVORE_READ_TIMEOUT_MS).toBeGreaterThan(READ_TIMEOUT_MS)
+    timeout.mockRestore()
   })
 
   it('fails with the system and the status only', async () => {
