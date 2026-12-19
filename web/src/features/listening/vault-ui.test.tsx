@@ -12,7 +12,7 @@ import { compactCode, groupCode, RecoverySetupView, RequestCardView } from './re
 import { openReport } from './report-open.js'
 import { ReportBody } from './report-page.js'
 import { KeyMismatchError } from './vault.js'
-import { digitsOnly, UnlockCardView, unlockProblemOf } from './vault-ui.js'
+import { digitsOnly, holderAsideOf, holderNoticeOf, UnlockCardView, unlockProblemOf } from './vault-ui.js'
 
 const now = new Date('2026-12-16T15:00:00.000Z')
 const noop = () => {}
@@ -331,5 +331,27 @@ describe('the recipients settings', () => {
     expect(html).toContain('Gerado em 16 de dezembro de 2026')
     expect(html).toContain('Usado 2 vezes')
     expect(html).toContain('Trocar quem guarda')
+  })
+})
+
+describe('the key setup promise about the recovery code', () => {
+  const holder = { id: 'p5', name: 'Rita Guarda' }
+
+  it('promises the way back only after the holder made the code', () => {
+    expect(holderNoticeOf(holder, true)).toContain('Rita Guarda guarda o código de recuperação e devolve')
+    expect(holderAsideOf(holder, true)).toBe('Se esquecer o PIN, Rita Guarda devolve o seu acesso.')
+  })
+
+  it('says the code does not exist yet while the holder has not made it', () => {
+    for (const line of [holderNoticeOf(holder, false), holderAsideOf(holder, false)]) {
+      expect(line).toContain('Rita Guarda')
+      expect(line).toContain('ainda não')
+      expect(line).not.toContain('devolve')
+    }
+  })
+
+  it('says nobody keeps the code when there is no holder', () => {
+    expect(holderNoticeOf(null, true)).toContain('Ninguém guarda o código de recuperação')
+    expect(holderAsideOf(null, false)).toBe('Ninguém guarda o código de recuperação ainda.')
   })
 })

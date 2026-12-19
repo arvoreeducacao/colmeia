@@ -260,10 +260,17 @@ export type SetupProblem =
   | 'deviceFailed'
   | null
 
-const holderNoticeOf = (holder: PersonBrief | null) =>
-  holder ? interpolate(text.setup.holderNotice, { name: holder.name }) : text.setup.noHolderNotice
+export const holderNoticeOf = (holder: PersonBrief | null, ready: boolean) => {
+  if (!holder) return text.setup.noHolderNotice
+  return interpolate(ready ? text.setup.holderNotice : text.setup.holderPendingNotice, { name: holder.name })
+}
 
-function SetupAside({ holder }: { holder: PersonBrief | null }) {
+export const holderAsideOf = (holder: PersonBrief | null, ready: boolean) => {
+  if (!holder) return text.setup.asideNoHolder
+  return interpolate(ready ? text.setup.asideHolder : text.setup.asideHolderPending, { name: holder.name })
+}
+
+function SetupAside({ holder, ready }: { holder: PersonBrief | null; ready: boolean }) {
   return (
     <aside className="vt-aside" aria-labelledby="vt-aside-title">
       <h3 id="vt-aside-title" className="vt-aside-title">
@@ -280,9 +287,7 @@ function SetupAside({ holder }: { holder: PersonBrief | null }) {
         </li>
         <li>
           <Key aria-hidden="true" />
-          <span>
-            {holder ? interpolate(text.setup.asideHolder, { name: holder.name }) : text.setup.asideNoHolder}
-          </span>
+          <span>{holderAsideOf(holder, ready)}</span>
         </li>
       </ul>
     </aside>
@@ -292,12 +297,14 @@ function SetupAside({ holder }: { holder: PersonBrief | null }) {
 export function KeySetupCard({
   purpose,
   holder,
+  recoveryReady = true,
   person,
   onDone,
   onBack,
 }: {
   purpose: 'create' | 'recover'
   holder: PersonBrief | null
+  recoveryReady?: boolean
   person: { id: string; name: string }
   onDone: () => void
   onBack?: () => void
@@ -487,7 +494,7 @@ export function KeySetupCard({
               </Button>
             </div>
           </form>
-          {recover ? null : <Notice>{holderNoticeOf(holder)}</Notice>}
+          {recover ? null : <Notice>{holderNoticeOf(holder, recoveryReady)}</Notice>}
         </CardContent>
       </Card>
     )
@@ -582,7 +589,7 @@ export function KeySetupCard({
               </button>
             ) : null}
           </div>
-          {recover ? null : <SetupAside holder={holder} />}
+          {recover ? null : <SetupAside holder={holder} ready={recoveryReady} />}
         </div>
       </CardContent>
     </Card>
@@ -648,11 +655,13 @@ export function PendingRecoveryCard({
 export function VaultGate({
   status,
   holder,
+  recoveryReady = true,
   person,
   onChanged,
 }: {
   status: KeyStatus
   holder: PersonBrief | null
+  recoveryReady?: boolean
   person: { id: string; name: string }
   onChanged: () => void
 }) {
@@ -660,7 +669,16 @@ export function VaultGate({
   const [recovering, setRecovering] = useState(false)
   if (session) return null
   if (status.request) return <PendingRecoveryCard status={status} holder={holder} onChanged={onChanged} />
-  if (!status.key) return <KeySetupCard purpose="create" holder={holder} person={person} onDone={onChanged} />
+  if (!status.key)
+    return (
+      <KeySetupCard
+        purpose="create"
+        holder={holder}
+        recoveryReady={recoveryReady}
+        person={person}
+        onDone={onChanged}
+      />
+    )
   if (recovering)
     return (
       <KeySetupCard

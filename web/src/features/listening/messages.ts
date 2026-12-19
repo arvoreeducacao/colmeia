@@ -210,6 +210,8 @@ export const listeningMessages = {
       failed: 'Não conseguimos criar a chave. Tente de novo.',
       holderNotice:
         'Se você esquecer o PIN ou perder o aparelho, {name} guarda o código de recuperação e devolve o seu acesso.',
+      holderPendingNotice:
+        '{name} vai guardar o código de recuperação, mas ainda não o gerou. Até lá, quem esquecer o PIN ou perder o aparelho perde o acesso aos relatos.',
       noHolderNotice:
         'Ninguém guarda o código de recuperação ainda. Sem ele, quem esquecer o PIN perde o acesso aos relatos.',
       unsupportedTitle: 'Este navegador não guarda a chave do aparelho',
@@ -230,6 +232,8 @@ export const listeningMessages = {
       asideOnlyYou: 'Só você destrava os relatos, com este aparelho e o seu PIN.',
       asideNobody: 'A Colmeia e quem a administra não conseguem ler.',
       asideHolder: 'Se esquecer o PIN, {name} devolve o seu acesso.',
+      asideHolderPending:
+        '{name} ainda não gerou o código de recuperação. Até lá, esquecer o PIN tira o seu acesso.',
       asideNoHolder: 'Ninguém guarda o código de recuperação ainda.',
     },
     unlock: {
