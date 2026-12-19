@@ -7,7 +7,6 @@ import type { Viewer } from '../core/types.js'
 import type { RequestBoard } from './board.js'
 import { handoffActionKeys } from './handoff.js'
 import {
-  addDays,
   canStart,
   type FlowApprover,
   type FlowDefinition,
@@ -126,6 +125,7 @@ export type FlowEngineDeps = {
   gateway: ModelGateway
   actions: AgentActionLog
   board?: RequestBoard
+  daysOff?: () => Promise<string[]>
   now?: () => Date
   timeZone?: string
 }
@@ -182,6 +182,7 @@ const shortError = (error: unknown) => (error instanceof Error ? error.message :
 export class FlowEngine {
   private readonly agents = new Map<FlowKind, KindAgent>()
   private readonly queues = new Map<string, Promise<unknown>>()
+  private readonly finishedSeen = new Map<string, number>()
   private ticker: NodeJS.Timeout | null = null
   private ticking = false
   readonly now: () => Date
@@ -425,6 +426,7 @@ export class FlowEngine {
     plan: FlowPlan,
   ): Promise<PlannedStep[]> {
     const anchor = this.anchorOf(request, definition)
+    const daysOff = await this.daysOff()
     const skipped = new Map(plan.skipped.map((skip) => [skip.key, skip.reason]))
     return Promise.all(
       definition.steps.map(async (step) => {
@@ -434,7 +436,7 @@ export class FlowEngine {
           assigneeId: await this.assigneeOf(request, step.owner),
           status: reason ? ('skipped' as const) : ('pending' as const),
           note: reason ?? null,
-          ...stepDates(step, anchor),
+          ...stepDates(step, anchor, daysOff),
         }
       }),
     )
@@ -534,6 +536,39 @@ export class FlowEngine {
   }
 
   private async advanceNow(requestId: string): Promise<void> {
+    for (let pass = 0; pass < 10; pass++) {
+      await this.startReady(requestId)
+      if (!(await this.wakeAfterFinish(requestId))) return
+    }
+  }
+
+  private async wakeAfterFinish(requestId: string): Promise<boolean> {
+    const request = await this.deps.requests.get(requestId)
+    if (request?.status !== 'running') {
+      this.finishedSeen.delete(requestId)
+      return false
+    }
+    const steps = await this.deps.requests.steps(requestId)
+    const finished = steps.filter((step) => finishedStep(step.status)).length
+    const seen = this.finishedSeen.get(requestId)
+    this.finishedSeen.set(requestId, finished)
+    if (seen === undefined || finished <= seen) return false
+    const now = this.now().getTime()
+    const sleeping = steps.filter(
+      (step) =>
+        step.status === 'waiting' &&
+        step.owner === 'agent' &&
+        step.wakeAt !== null &&
+        Date.parse(step.wakeAt) > now &&
+        !(step.output as { sentAt?: unknown } | null)?.sentAt,
+    )
+    if (sleeping.length === 0) return false
+    const definition = await this.definitionOf(request)
+    for (const step of sleeping) await this.startStep(request, definition, step, ['waiting'])
+    return true
+  }
+
+  private async startReady(requestId: string): Promise<void> {
     for (let round = 0; round < 100; round++) {
       const request = await this.deps.requests.get(requestId)
       if (request?.status !== 'running') return
@@ -663,10 +698,31 @@ export class FlowEngine {
   private async setAnchor(requestId: string, definition: FlowDefinition, anchorDate: string | null) {
     await this.deps.requests.update(requestId, { anchorDate })
     if (definition.anchor === 'request') return
+    const daysOff = await this.daysOff()
     for (const step of await this.deps.requests.steps(requestId)) {
       if (finishedStep(step.status)) continue
-      await this.deps.requests.updateStep(step.id, stepDates(step.definition, anchorDate))
+      await this.deps.requests.updateStep(step.id, stepDates(step.definition, anchorDate, daysOff))
     }
+  }
+
+  async refreshDueDates(): Promise<number> {
+    const daysOff = await this.daysOff()
+    let refreshed = 0
+    for (const request of await this.deps.requests.listRunning()) {
+      const anchor = this.anchorOf(request, await this.definitionOf(request))
+      for (const step of await this.deps.requests.steps(request.id)) {
+        if (finishedStep(step.status)) continue
+        const dates = stepDates(step.definition, anchor, daysOff)
+        if (dates.dueDate === step.dueDate) continue
+        await this.deps.requests.updateStep(step.id, { dueDate: dates.dueDate })
+        refreshed++
+      }
+    }
+    return refreshed
+  }
+
+  private async daysOff(): Promise<ReadonlySet<string>> {
+    return new Set((await this.deps.daysOff?.()) ?? [])
   }
 
   requestOf(requestId: string): Promise<FlowRequest | undefined> {
@@ -1211,6 +1267,7 @@ export class FlowEngine {
       .slice(0, limit)
     const lessons = await this.lessons(template.kind, 'plan', [template.id])
     const tests: DraftTest[] = []
+    const daysOff = await this.daysOff()
     for (const request of recent) {
       let choice: PlanChoice
       try {
@@ -1241,7 +1298,7 @@ export class FlowEngine {
           name: step.name,
           owner: step.owner,
           approval: step.approval,
-          dueDate: anchor ? addDays(anchor, step.day) : null,
+          dueDate: stepDates(step, anchor, daysOff).dueDate,
           skipped: skipped.has(step.key),
         })),
       })

@@ -70,8 +70,9 @@ const offboarding: FlowDefinition = {
   ],
 }
 
-let clock = new Date('2027-01-11T12:00:00Z')
+const clock = new Date('2027-01-11T12:00:00Z')
 const seen: { feedback: string | null; lessons: string[] }[] = []
+let outsideAnswered = false
 
 const testAgent: KindAgent = {
   kind: 'offboarding',
@@ -89,7 +90,7 @@ const testAgent: KindAgent = {
       key: 'wait_outside',
       name: 'Espera a resposta',
       async run(ctx: ActionContext) {
-        if (ctx.step.attempts === 1) {
+        if (!outsideAnswered) {
           return {
             status: 'waiting',
             note: 'Esperando a resposta',
@@ -247,12 +248,11 @@ describe.skipIf(!testDatabaseUrl)('flow engine', () => {
       (asLeader.body.steps as { key: string; canAct: boolean }[]).find((s) => s.key === 'talk')?.canAct,
     ).toBe(true)
     expect((await call(people.analyst, 'POST', `/requests/${id}/steps/talk/complete`, {})).status).toBe(403)
+    outsideAnswered = true
     expect(
       (await call(people.manager, 'POST', `/requests/${id}/steps/talk/complete`, { note: 'Feita' })).status,
     ).toBe(200)
 
-    clock = new Date(clock.getTime() + 2 * 3600_000)
-    await flows.engine.tick()
     const closed = await call(people.peopleTeam, 'GET', `/requests/${id}`)
     expect(closed.body.request).toMatchObject({ status: 'done' })
     expect(board.cards[0]?.closed).toBe('resolved')

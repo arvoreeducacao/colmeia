@@ -14,6 +14,7 @@ export type FlowsModuleDeps = {
   core: CoreStore
   gateway: ModelGateway
   board?: RequestBoard
+  daysOff?: () => Promise<string[]>
   now?: () => Date
   timeZone?: string
 }
@@ -28,6 +29,7 @@ export function createFlowsModule(deps: FlowsModuleDeps) {
     gateway: deps.gateway,
     actions: new AgentActionLog(deps.pool),
     board: deps.board,
+    daysOff: deps.daysOff,
     now: deps.now,
     timeZone: deps.timeZone,
   })
