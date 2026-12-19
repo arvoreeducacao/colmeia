@@ -1,9 +1,8 @@
-import { CaretRight } from '@phosphor-icons/react'
+import { CaretRight, Check, Minus } from '@phosphor-icons/react'
 import { type ReactNode, useEffect, useId, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { interpolate } from '../../i18n/format.js'
 import { pageTitle } from '../../shell/page-header.js'
-import { StatusDot } from '../../ui/status-dot.js'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../ui/tooltip.js'
 import type { Contact, FeedbackCriterion, PeriodKey } from './api.js'
 import { periodKeys } from './api.js'
@@ -124,11 +123,15 @@ export function CriterionChip({ criterion }: { criterion: FeedbackCriterion }) {
     <Tooltip open={open} onOpenChange={setOpen}>
       <TooltipTrigger
         type="button"
-        className={criterion.met ? 'e-chip ld-criterion-chip' : 'e-chip e-chip-line ld-criterion-chip'}
+        className={criterion.met ? 'ld-criterion is-met' : 'ld-criterion is-missed'}
         aria-describedby={id}
         onClick={() => setOpen((current) => !current)}
       >
-        {criterion.met ? null : <StatusDot status="warn" />}
+        {criterion.met ? (
+          <Check aria-hidden="true" weight="bold" className="ld-criterion-mark" />
+        ) : (
+          <Minus aria-hidden="true" weight="bold" className="ld-criterion-mark" />
+        )}
         {criterion.met ? null : <span className="e-visually-hidden">{c.missedLabel}</span>}
         {criterion.name}
         <span id={id} className="e-visually-hidden">

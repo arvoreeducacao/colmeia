@@ -46,14 +46,41 @@
   letter-spacing: 0;
 }
 
-.ld-criterion-chip {
-  border: 1px solid transparent;
-  font-family: inherit;
+.ld-criterion {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink-2);
+  font: inherit;
+  font-size: 13px;
+  white-space: nowrap;
   cursor: default;
 }
 
-.ld-criterion-chip.e-chip-line {
-  border-color: var(--line);
+.ld-criterion.is-missed {
+  color: var(--muted);
+}
+
+.ld-criterion-mark {
+  flex: none;
+  font-size: 12px;
+}
+
+.ld-criterion.is-met .ld-criterion-mark {
+  color: var(--st-ok);
+}
+
+.ld-criterion.is-missed .ld-criterion-mark {
+  color: var(--st-warn);
+}
+
+.ld-criterion:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+  border-radius: var(--r-tag);
 }
 
 .ld-kpi-help,
@@ -311,10 +338,6 @@
 }
 
 .ld-hero-chips .e-chip,
-.ld-feedback-chips .e-chip {
-  gap: 6px;
-}
-
 .ld-section {
   display: flex;
   flex-direction: column;
@@ -633,7 +656,7 @@
 .ld-feedback-chips {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 6px 14px;
 }
 
 .ld-feedback-meta {
