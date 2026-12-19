@@ -25,6 +25,11 @@ export const signalsMessages = {
   },
   company: 'Empresa toda',
   ledBy: 'time de {leader}',
+  showSteady: {
+    zero: '',
+    one: 'Mostrar o 1 estável ou melhorando',
+    other: 'Mostrar os {count} estáveis ou melhorando',
+  },
   people: { zero: 'nenhuma pessoa', one: '1 pessoa', other: '{count} pessoas' },
   direction: { better: 'melhora', steady: 'estável', worse: 'piora' },
   signal: {

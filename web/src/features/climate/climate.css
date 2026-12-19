@@ -1139,6 +1139,16 @@
   color: var(--muted);
 }
 
+.cs-fold {
+  padding: 12px 0 0 8px;
+}
+
+@media (pointer: coarse) {
+  .cs-fold .e-btn {
+    min-height: 44px;
+  }
+}
+
 .cs-link {
   align-self: flex-start;
   padding: 0;
