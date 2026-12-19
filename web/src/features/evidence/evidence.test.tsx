@@ -23,15 +23,16 @@ describe('the evidence sources card', () => {
   it('locks the company choice for someone outside the people team', () => {
     const view = exampleEvidenceSources()
     const html = render('company', { ...view, company: { ...view.company, editable: false } })
-    expect(html.match(/disabled=""/g)).toHaveLength(4)
+    expect(html).not.toContain('role="checkbox"')
+    expect(html.match(/class="ev-source-name"/g)).toHaveLength(view.company.sources.length)
   })
 
   it('shows the team using the company choice until the leader picks its own', () => {
     const view = exampleEvidenceSources()
     const inheriting = render('team', { ...view, company: { sources: ['zumzum'], editable: false } })
     expect(inheriting).toContain('Usar a da empresa')
-    expect(inheriting.match(/role="checkbox" aria-checked="true"/g)).toHaveLength(1)
-    expect(inheriting.match(/disabled=""/g)).toHaveLength(4)
+    expect(inheriting).not.toContain('role="checkbox"')
+    expect(inheriting.match(/class="ev-source-name"/g)).toHaveLength(1)
     const own = render('team', { ...view, team: { sources: ['slack', 'github'], editable: true } })
     expect(own.match(/role="checkbox" aria-checked="true"/g)).toHaveLength(2)
     expect(own).not.toContain('disabled=""')

@@ -126,7 +126,7 @@ export function CardListBones({ eyebrow, title }: { eyebrow: string; title: stri
       <ModelHead
         eyebrow={eyebrow}
         title={title}
-        summary={<i className="sk-bone rc-bone-summary" aria-hidden="true" />}
+        pending
       />
       <div className="rc-card-list-loading" role="status" aria-busy="true">
         <span className="e-visually-hidden">{messages.loading}</span>

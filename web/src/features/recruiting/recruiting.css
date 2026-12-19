@@ -7332,10 +7332,3 @@ button.rc-journey-row:hover .rc-journey-name.is-link,
     grid-column: 1;
   }
 }
-
-.rc-bone-summary {
-  display: block;
-  width: min(420px, 70%);
-  height: 18px;
-  margin-top: 4px;
-}
