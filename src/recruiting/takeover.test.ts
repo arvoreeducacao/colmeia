@@ -111,4 +111,25 @@ describe.skipIf(!testDatabaseUrl)('the people team takes over a candidate conver
     )
     expect((await h.call(people.peopleTeam, 'POST', `/applications/${ana}/handback`)).status).toBe(409)
   })
+
+  it('hands back a hired person to the admission agent instead of failing', async () => {
+    await h.apply(slug, candidate('Bia Nunes', 'bia@example.org'))
+    const bia = await h.applicationIdOf('bia@example.org')
+    await h.recruiting.store.updateApplication(bia, {
+      status: 'hired',
+      stage: 'hired',
+      takenOverBy: people.peopleTeam,
+      takenOverAt: new Date().toISOString(),
+    })
+    const resumed: string[] = []
+    h.recruiting.conversation.onHiredHandBack(async (id) => {
+      resumed.push(id)
+    })
+    const calls = conversationCalls()
+    const back = await h.call(people.peopleTeam, 'POST', `/applications/${bia}/handback`)
+    expect(back.status).toBe(200)
+    expect(back.body.application).toMatchObject({ takenOverBy: null, status: 'hired' })
+    expect(resumed).toEqual([bia])
+    expect(conversationCalls()).toBe(calls)
+  })
 })

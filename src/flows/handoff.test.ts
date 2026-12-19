@@ -237,6 +237,75 @@ describe('the equipment return on offboarding', () => {
   })
 })
 
+describe('a handoff that reaches nobody on Slack', () => {
+  const equipmentFor = (holders: string[], userByEmail: (email: string) => Promise<string | null>) => {
+    const sent: string[] = []
+    const built = createHandoffActions(
+      {
+        core: {
+          getPerson: async (id: string) => [newcomer, lead].find((person) => person.id === id),
+          listPositions: async () => [],
+          listTeams: async () => [],
+        } as never,
+        steps: async () => [],
+        roles: { holders: async () => holders },
+        itBoard: null,
+        direct: {
+          userByEmail,
+          direct: async (user: string) => {
+            sent.push(user)
+            return { channel: 'D1', ts: '1' }
+          },
+        } as never,
+        timeZone: 'America/Sao_Paulo',
+      },
+      'admission',
+    )
+    const ctx = {
+      ...context,
+      request: { ...request, personId: newcomer.id, anchorDate: '2027-01-29' },
+      step: {
+        ...step,
+        key: 'equipment',
+        definition: { action: 'request_equipment', name: 'Envio do equipamento', detail: null },
+      },
+    } as unknown as ActionContext
+    return { action: built.find((candidate) => candidate.key === 'request_equipment'), ctx, sent }
+  }
+
+  it('offers the text to send by hand when nobody holds the payroll role', async () => {
+    const { action, ctx } = equipmentFor([], async (email) => email)
+    const result = await action?.run(ctx)
+    expect(result?.status).toBe('waiting')
+    expect(result?.note).toContain('Ninguém tem o papel de DP')
+    expect(result?.output).toMatchObject({ sentAt: null })
+  })
+
+  it('does not say it was sent when no holder is found on Slack', async () => {
+    const { action, ctx, sent } = equipmentFor([lead.id], async () => null)
+    const ready = await action?.run(ctx)
+    expect(ready?.status).toBe('done')
+    const approved = await action?.approved?.({
+      ...ctx,
+      step: { ...ctx.step, output: ready?.output },
+    } as ActionContext)
+    expect(sent).toEqual([])
+    expect(approved?.status).toBe('waiting')
+    expect(approved?.note).toContain('não chegou a ninguém')
+    expect(approved?.output).toMatchObject({ sentAt: null })
+  })
+
+  it('does not say a reminder was sent when nobody got it', async () => {
+    const { action, ctx } = equipmentFor([lead.id], async () => null)
+    const ready = await action?.run(ctx)
+    const reminded = await action?.run({
+      ...ctx,
+      step: { ...ctx.step, output: { ...(ready?.output as object), sentAt: '2027-01-19T12:00:00.000Z' } },
+    } as ActionContext)
+    expect(reminded?.note).toBe('O lembrete não chegou a ninguém no Slack.')
+  })
+})
+
 describe('the note of a handoff waiting for approval', () => {
   it('comes from the current code, so old notes can be refreshed', () => {
     expect(pendingReadyNote('request_equipment')).toBe('Pronto para mandar para o DP e a Adm, no Slack.')

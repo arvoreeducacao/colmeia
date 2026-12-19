@@ -147,6 +147,25 @@ describe('the admission agent on WhatsApp', () => {
     expect(notices[0]?.text).toContain('"Oi?"')
   })
 
+  it('says nothing on hand back when the last message is already ours', async () => {
+    const { conversation, gateway, replies } = setup()
+    await conversation.resume('app-1')
+    expect(gateway.calls).toEqual([])
+    expect(replies).toEqual([])
+  })
+
+  it('answers the last message of the person after the hand back', async () => {
+    const held = setup({ heldBy: 'people-2' })
+    await held.conversation.receive('app-1', { body: 'Alguém aí?', externalId: 'wamid.5' })
+    expect(held.replies).toEqual([])
+    const back = setup()
+    const lines = await back.conversation['deps'].hires.conversation('app-1')
+    lines.push({ direction: 'inbound', body: 'Alguém aí?', byPerson: false, at: '' })
+    await back.conversation.resume('app-1')
+    expect(back.replies).toEqual(['Oi, Marina! Falta só mandar os documentos pelo link.'])
+    expect(back.gateway.calls[0]?.prompt).toContain('person: Alguém aí?')
+  })
+
   it('ignores a message it already received', async () => {
     const { conversation, gateway, replies } = setup({ duplicate: true })
     await conversation.receive('app-1', { body: 'Oi?', externalId: 'wamid.1' })

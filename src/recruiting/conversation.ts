@@ -125,6 +125,7 @@ type Content = string | { text: string; closedWindow: Templated }
 export class ConversationService {
   readonly trials: TrialsService
   private hiredHandler: ((applicationId: string, message: HiredMessage) => Promise<void>) | null = null
+  private hiredHandBack: ((applicationId: string) => Promise<void>) | null = null
 
   constructor(
     private readonly ctx: RecruitingContext,
@@ -208,9 +209,14 @@ export class ConversationService {
       'handed_back',
       `${await this.ctx.nameOf(viewer.personId)} devolveu a conversa para a IA.`,
     )
+    if (application.status === 'hired') {
+      if (this.hiredHandBack) await this.hiredHandBack(id)
+      return (await this.ctx.deps.store.getApplication(id)) as Application
+    }
+    if (application.status !== 'active') return application
     const back = { ...loaded, application }
     const stage = this.ctx.stageOf(back.opening, application.stage)
-    if (application.status !== 'active' || stage.owner !== 'agent') return application
+    if (stage.owner !== 'agent') return application
     const history = await this.ctx.deps.store.listMessages(agentReader('conversation'), id)
     if (history.at(-1)?.direction === 'inbound') {
       await this.converse(
@@ -288,6 +294,10 @@ export class ConversationService {
 
   onHiredMessage(handler: (applicationId: string, message: HiredMessage) => Promise<void>): void {
     this.hiredHandler = handler
+  }
+
+  onHiredHandBack(handler: (applicationId: string) => Promise<void>): void {
+    this.hiredHandBack = handler
   }
 
   async receiveFromCandidate(input: {
