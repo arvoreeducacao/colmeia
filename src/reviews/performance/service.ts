@@ -96,7 +96,7 @@ const firstName = (person: Person) =>
 export class PerformanceService {
   private readonly now: () => Date
   private readonly timeZone: string
-  private ticking = false
+  private ticking: Promise<void> | null = null
   private swept = false
   private ticker: NodeJS.Timeout | null = null
 
@@ -240,6 +240,7 @@ export class PerformanceService {
     if (!(await this.deps.store.openCycle(id, await this.participants(cycle)))) {
       throw new PerformanceError('invalid_state', 'the cycle is already open')
     }
+    this.tickSoon()
     return this.cycle(viewer, id)
   }
 
@@ -711,33 +712,43 @@ export class PerformanceService {
     return suggestCalibration(rows)
   }
 
-  async tick(): Promise<void> {
-    if (this.ticking) return
-    this.ticking = true
-    try {
-      if (!this.swept) {
-        this.swept = true
-        await this.requeueUnsupportedDrafts().catch((error: unknown) =>
-          console.error('performance redraft sweep failed', shortError(error)),
-        )
-      }
-      for (const review of await this.deps.store.drafting(20)) {
-        await this.draft(review).catch((error: unknown) =>
-          console.error(`performance draft ${review.id} failed`, shortError(error)),
-        )
-      }
-      for (const review of await this.deps.store.selfDrafting(20)) {
-        await this.draftSelf(review).catch((error: unknown) =>
-          console.error(`performance self draft ${review.id} failed`, shortError(error)),
-        )
-      }
-      await this.notifyReviewers()
-      await this.chaseReviewers()
-      await this.notifyPeople()
-      await this.chasePeople()
-    } finally {
-      this.ticking = false
+  tick(): Promise<void> {
+    if (!this.ticking)
+      this.ticking = this.runTick().finally(() => {
+        this.ticking = null
+      })
+    return this.ticking
+  }
+
+  private async runTick(): Promise<void> {
+    if (!this.swept) {
+      this.swept = true
+      await this.requeueUnsupportedDrafts().catch((error: unknown) =>
+        console.error('performance redraft sweep failed', shortError(error)),
+      )
     }
+    for (const review of await this.deps.store.drafting(20)) {
+      await this.draft(review).catch((error: unknown) =>
+        console.error(`performance draft ${review.id} failed`, shortError(error)),
+      )
+    }
+    for (const review of await this.deps.store.selfDrafting(20)) {
+      await this.draftSelf(review).catch((error: unknown) =>
+        console.error(`performance self draft ${review.id} failed`, shortError(error)),
+      )
+    }
+    await this.notifyReviewers()
+    await this.chaseReviewers()
+    await this.notifyPeople()
+    await this.chasePeople()
+  }
+
+  private tickSoon(): void {
+    const running = this.ticking
+    setImmediate(() => {
+      const next = running ? running.then(() => this.tick()) : this.tick()
+      next.catch((error: unknown) => console.error('performance tick failed', shortError(error)))
+    })
   }
 
   startTicker(intervalMs = 5 * 60 * 1000): void {

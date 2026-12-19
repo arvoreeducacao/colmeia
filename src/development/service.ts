@@ -78,7 +78,7 @@ const plural = (count: number, one: string, many: string) => (count === 1 ? `1 $
 export class DevelopmentService {
   private readonly now: () => Date
   readonly timeZone: string
-  private ticking = false
+  private ticking: Promise<void> | null = null
   private ticker: NodeJS.Timeout | null = null
 
   constructor(private readonly deps: DevelopmentDeps) {
@@ -213,6 +213,7 @@ export class DevelopmentService {
       createdBy: viewer.personId,
     })
     if (!plan) throw new DevelopmentError('invalid_state', 'the person already has an open plan')
+    this.draftSoon()
     return this.plan(viewer, plan.id)
   }
 
@@ -395,26 +396,36 @@ export class DevelopmentService {
     return this.plan(viewer, id)
   }
 
-  async tick(): Promise<void> {
-    if (this.ticking) return
-    this.ticking = true
-    try {
-      for (const plan of await this.deps.store.drafting(20)) {
-        await this.draft(plan).catch((error: unknown) =>
-          console.error(`development plan draft ${plan.id} failed`, shortError(error)),
-        )
-      }
-      for (const plan of await this.deps.store.toNotify()) {
-        if (await this.deps.store.markLeaderNotified(plan.id)) await this.tellLeaderDraft(plan)
-      }
-      const today = this.today()
-      for (const plan of await this.deps.store.dueForCheckIn(today)) {
-        if (await this.deps.store.checkedIn(plan.id, addDays(today, CHECK_IN_DAYS), plan.nextCheckInOn))
-          await this.checkIn(plan, today)
-      }
-    } finally {
-      this.ticking = false
+  tick(): Promise<void> {
+    if (!this.ticking)
+      this.ticking = this.runTick().finally(() => {
+        this.ticking = null
+      })
+    return this.ticking
+  }
+
+  private async runTick(): Promise<void> {
+    for (const plan of await this.deps.store.drafting(20)) {
+      await this.draft(plan).catch((error: unknown) =>
+        console.error(`development plan draft ${plan.id} failed`, shortError(error)),
+      )
     }
+    for (const plan of await this.deps.store.toNotify()) {
+      if (await this.deps.store.markLeaderNotified(plan.id)) await this.tellLeaderDraft(plan)
+    }
+    const today = this.today()
+    for (const plan of await this.deps.store.dueForCheckIn(today)) {
+      if (await this.deps.store.checkedIn(plan.id, addDays(today, CHECK_IN_DAYS), plan.nextCheckInOn))
+        await this.checkIn(plan, today)
+    }
+  }
+
+  private draftSoon(): void {
+    const running = this.ticking
+    setImmediate(() => {
+      const next = running ? running.then(() => this.tick()) : this.tick()
+      next.catch((error: unknown) => console.error('development tick failed', shortError(error)))
+    })
   }
 
   startTicker(intervalMs = 5 * 60 * 1000): void {

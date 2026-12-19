@@ -9,10 +9,10 @@ import {
 import { formatCalendarDate, interpolate, plural } from '../../i18n/format.js'
 import { AiMark, prefersReducedMotion } from '../../ui/ai.js'
 import { AiBuilding, type AiBuildingSection, AiBuildingSections } from '../../ui/ai-building.js'
+import { AllSaved } from '../../ui/all-saved.js'
 import { useAutoGrow } from '../../ui/auto-grow.js'
 import { Avatar } from '../../ui/avatar.js'
 import { Button } from '../../ui/button.js'
-import { AllSaved } from '../../ui/all-saved.js'
 import { ChoiceGroup } from '../../ui/choice-group.js'
 import { ConfirmPopover } from '../../ui/confirm-popover.js'
 import { HelpTip } from '../../ui/help-tip.js'
@@ -226,7 +226,7 @@ export function TextArea({
     return (
       <div className="pf-read">
         <span className={hideLabel ? 'e-visually-hidden' : 'pf-label'}>{label}</span>
-        <p>{value || <span className="e-muted">{text.noLevel}</span>}</p>
+        <p>{value || <span className="e-muted">{text.noText}</span>}</p>
       </div>
     )
   }

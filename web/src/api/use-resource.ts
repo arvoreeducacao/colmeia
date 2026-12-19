@@ -11,10 +11,25 @@ export function startLoading<T>(current: Resource<T>): Resource<T> {
     : { status: 'loading' }
 }
 
-export function useResource<T>(load: (signal: AbortSignal) => Promise<T>): Resource<T> {
+const changed = 'colmeia:changed'
+
+export function announceChange(): void {
+  if (typeof window !== 'undefined') window.dispatchEvent(new Event(changed))
+}
+
+export function useResource<T>(
+  load: (signal: AbortSignal) => Promise<T>,
+  options: { live?: boolean } = {},
+): Resource<T> {
   const [resource, setResource] = useState<Resource<T>>({ status: 'loading' })
   const [round, setRound] = useState(0)
   const retry = useCallback(() => setRound((current) => current + 1), [])
+  const live = options.live === true
+  useEffect(() => {
+    if (!live) return
+    window.addEventListener(changed, retry)
+    return () => window.removeEventListener(changed, retry)
+  }, [live, retry])
   useEffect(() => {
     void round
     const controller = new AbortController()

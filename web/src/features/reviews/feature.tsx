@@ -26,7 +26,7 @@ function useWaitingDecisionBadge(): number | undefined {
 }
 
 function useReviewsToSignBadge(): number | undefined {
-  const resource = useResource(loadReviewsToSign)
+  const resource = useResource(loadReviewsToSign, { live: true })
   if (resource.status !== 'ready') return undefined
   return resource.data.length
 }

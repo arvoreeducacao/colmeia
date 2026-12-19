@@ -253,6 +253,17 @@ describe.skipIf(!testDatabaseUrl)('performance reviews', () => {
   })
 
   it('opens the cycle with everyone in it, leaving out who is new, in probation or without a leader', async () => {
+    gateway.answer('performance_review_draft', (modelCall: ModelCall<unknown>) => ({
+      criteria: [
+        { key: 'result', level: 'above', text: 'Bateu as metas combinadas no ano.', evidence: [1, 2] },
+        { key: 'autonomy', level: 'meets', text: 'Resolve o que é dela.', evidence: [] },
+        { key: 'collaboration', level: 'above', text: 'Ajuda quem chega.', evidence: [3, 99] },
+        { key: 'communication', level: 'meets', text: 'Combina e cumpre.', evidence: [1] },
+        { key: 'invented', level: 'above', text: 'x', evidence: [] },
+      ],
+      strongest: String(modelCall.prompt).includes(quote) ? 'Fecha sem desconto.' : 'Entrega com constância.',
+      toDevelop: 'Negociar com rede grande.',
+    }))
     const opened = await call(people.peopleTeam, 'POST', `/api/reviews/performance/cycles/${cycleId}/open`)
     expect(opened.status).toBe(200)
     const byPerson = new Map(
@@ -301,17 +312,6 @@ describe.skipIf(!testDatabaseUrl)('performance reviews', () => {
   })
 
   it('drafts each review from the year of evidence and tells each leader once', async () => {
-    gateway.answer('performance_review_draft', (modelCall: ModelCall<unknown>) => ({
-      criteria: [
-        { key: 'result', level: 'above', text: 'Bateu as metas combinadas no ano.', evidence: [1, 2] },
-        { key: 'autonomy', level: 'meets', text: 'Resolve o que é dela.', evidence: [] },
-        { key: 'collaboration', level: 'above', text: 'Ajuda quem chega.', evidence: [3, 99] },
-        { key: 'communication', level: 'meets', text: 'Combina e cumpre.', evidence: [1] },
-        { key: 'invented', level: 'above', text: 'x', evidence: [] },
-      ],
-      strongest: String(modelCall.prompt).includes(quote) ? 'Fecha sem desconto.' : 'Entrega com constância.',
-      toDevelop: 'Negociar com rede grande.',
-    }))
     await reviews.performance.tick()
     const prompt = String(gateway.calls.find((modelCall) => String(modelCall.prompt).includes(quote))?.prompt)
     expect(prompt).toContain('one_on_one on 2026-10-14 with the leader. Criteria met:')

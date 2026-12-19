@@ -8,7 +8,7 @@ export function pendingSelfReviews(reviews: readonly SelfReview[]): SelfReview[]
 }
 
 export function usePendingSelfReviews(): SelfReview[] | undefined {
-  const resource = useResource(loadSelfReviews)
+  const resource = useResource(loadSelfReviews, { live: true })
   return resource.status === 'ready' ? pendingSelfReviews(resource.data) : undefined
 }
 
