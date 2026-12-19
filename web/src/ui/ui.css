@@ -977,3 +977,46 @@
   height: 16px;
   color: var(--cera-ok);
 }
+
+@media (max-width: 640px) {
+  .e-stack thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .e-stack,
+  .e-stack tbody,
+  .e-stack tr,
+  .e-stack td {
+    display: block;
+    width: 100%;
+  }
+
+  .e-stack tr {
+    padding: 10px 0;
+    border-bottom: 1px solid var(--line-2);
+  }
+
+  .e-stack td {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 3px 0;
+    border-bottom: none;
+    text-align: left;
+  }
+
+  .e-stack td::before {
+    content: attr(data-label);
+    font-size: 12px;
+    font-weight: 550;
+    color: var(--muted);
+  }
+
+  .e-stack td:first-child::before {
+    content: none;
+  }
+}

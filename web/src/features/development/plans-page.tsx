@@ -274,6 +274,7 @@ export function PlansTable({
         <p className="e-muted dv-list-none">{f.none}</p>
       ) : (
         <DataTable
+          className="e-stack"
           columns={planColumns}
           rows={shown}
           rowId={(plan) => plan.id}

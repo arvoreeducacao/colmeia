@@ -193,6 +193,7 @@ export function SurveyList({
         }))}
       />
       <DataTable
+        className="e-stack"
         columns={columns}
         rows={shown}
         rowId={(survey) => survey.id}
