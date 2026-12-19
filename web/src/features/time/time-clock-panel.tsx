@@ -22,9 +22,17 @@ const t = clockText.me
 
 export function ClockOff({ me }: { me: Me }) {
   if (me.enabled && !me.required) {
+    const external = me.source === 'external'
+    const waiting = external && !me.sourceRead
     return (
       <div className="ck-empty">
-        <EmptyState icon={Clock} title={t.off.notRequiredTitle} text={t.off.notRequiredText} />
+        <EmptyState
+          icon={Clock}
+          title={waiting ? t.off.waitingTitle : t.off.notRequiredTitle}
+          text={
+            waiting ? t.off.waitingText : external ? t.off.notRequiredTextExternal : t.off.notRequiredText
+          }
+        />
       </div>
     )
   }

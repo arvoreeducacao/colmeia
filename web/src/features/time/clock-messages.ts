@@ -72,6 +72,9 @@ export const clockText = {
       offText: 'Gente avisa quando o ponto começar.',
       notRequiredTitle: 'Você não bate ponto',
       notRequiredText: 'O seu contrato não pede registro de jornada. Se isso mudou, fale com Gente.',
+      notRequiredTextExternal: 'Você não está ativo no sistema de ponto. Se isso mudou, fale com Gente.',
+      waitingTitle: 'Suas batidas ainda não chegaram',
+      waitingText: 'Elas aparecem aqui quando a Colmeia ler o sistema de ponto.',
     },
   },
   receipt: {
@@ -140,6 +143,11 @@ export const clockText = {
     notRequired: {
       title: 'Esta pessoa não bate ponto',
       text: 'O contrato dela não pede registro de jornada. Gente muda isso nas configurações do ponto.',
+      textExternal: 'Ela não está ativa no sistema de ponto.',
+    },
+    waiting: {
+      title: 'As batidas ainda não chegaram',
+      text: 'Elas aparecem aqui quando a Colmeia ler o sistema de ponto.',
     },
     adjustments: {
       title: 'Ajustes do mês',
@@ -269,6 +277,11 @@ export const clockText = {
       text: 'Escolha quem bate ponto nas configurações.',
       action: 'Configurar o ponto',
     },
+    nobodyExternal: {
+      title: 'Nenhuma batida chegou ainda',
+      text: 'As batidas aparecem aqui quando a Colmeia lê o sistema de ponto. Veja a conexão nas configurações.',
+      action: 'Ver a conexão',
+    },
     notStarted: {
       title: 'O ponto ainda não começou',
       startsTitle: 'O ponto começa em {date}',
@@ -314,6 +327,7 @@ export const clockText = {
       text: 'O ponto é batido no sistema de ponto da empresa. A Colmeia lê as batidas e mostra a cada pessoa, à liderança e a Gente.',
       status: 'Situação',
       connected: 'Conectado',
+      waiting: 'Esperando a primeira leitura',
       off: 'Sem conexão',
       offText: 'Falta a credencial da API do sistema de ponto no servidor da Colmeia.',
       failed: 'A última leitura falhou',

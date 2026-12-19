@@ -21,7 +21,7 @@ import {
   rowCells,
   weekdayInitial,
 } from './calendar.js'
-import { dayMonth, dayNumber, listJoin, rangeLabel, shortDate, todayIn } from './format.js'
+import { dayMonth, dayNumber, listJoin, numericDate, rangeLabel, shortDate, todayIn } from './format.js'
 import { messages } from './messages.js'
 import { cardLines, type Decision, decisions } from './pending.js'
 
@@ -352,6 +352,11 @@ export function PendingList({ board, onDecided }: { board: Board; onDecided: () 
 
 type Balance = Board['balancesDue'][number]
 
+const isOverdue = (deadline: string) => deadline < todayIn()
+
+const deadlineLabel = (deadline: string) =>
+  isOverdue(deadline) ? interpolate(t.overdue, { date: numericDate(deadline) }) : dayMonth(deadline)
+
 const balanceColumn = dataColumns<Balance>()
 
 export const balanceColumns = balanceColumn.columns([
@@ -383,7 +388,7 @@ export const balanceColumns = balanceColumn.columns([
       numeric: true,
       help: { label: t.balancesHelpLabel, text: t.balancesHelp },
     },
-    cell: ({ row }) => dayMonth(row.original.deadline),
+    cell: ({ row }) => deadlineLabel(row.original.deadline),
   }),
   balanceColumn.accessor((row) => row.scheduled?.startDate, {
     id: 'scheduled',
@@ -447,10 +452,12 @@ export function BalancesDue({
           {due.slice(0, shownDue).map((balance) => (
             <span key={`${balance.personId}:${balance.deadline}`} className="tf-line">
               <StatusDot status="warn" />
-              {interpolate(t.due.line, {
+              {interpolate(isOverdue(balance.deadline) ? t.due.overdueLine : t.due.line, {
                 name: balance.name,
                 days: plural(balance.remainingDays, t.remaining),
-                date: dayMonth(balance.deadline),
+                date: isOverdue(balance.deadline)
+                  ? numericDate(balance.deadline)
+                  : dayMonth(balance.deadline),
               })}
             </span>
           ))}

@@ -473,10 +473,12 @@ export class TimeOffService {
       person.teamId ? teammates.filter((m) => m.teamId === person.teamId).map((m) => m.id) : [person.id]
     const minimumOf = (person: Person) => (person.teamId ? (minimums.get(person.teamId) ?? null) : null)
 
+    const ownOnlyElsewhere = options.scope === 'mine'
     const pending: PendingCard[] = []
     for (const item of items) {
       const person = byId.get(item.personId)
       if (item.status !== 'pending' || !person || !shown.some((p) => p.id === person.id)) continue
+      if (ownOnlyElsewhere && person.id === viewer.personId) continue
       const members = membersOf(person)
       const teamMinimum = minimumOf(person)
       pending.push({
@@ -487,7 +489,9 @@ export class TimeOffService {
         startDate: item.startDate,
         endDate: item.endDate,
         days: calendarDays(item),
-        check: checkCoverage(person.id, item, members, away, teamMinimum, holidays),
+        check: person.teamId
+          ? checkCoverage(person.id, item, members, away, teamMinimum, holidays)
+          : { minimum: null, lowestPresent: null, shortDays: [] },
         cltIssues: cltIssues(item.kind, item, holidays),
         suggestion: suggestShift(item.kind, person.id, item, members, away, teamMinimum, holidays, today),
         canDecide: this.canDecide(viewer, person.id, lines),
@@ -546,6 +550,7 @@ export class TimeOffService {
     const accruals = await this.deps.repository.listAccrualPeriods(shown.map((person) => person.id))
     for (const person of shown) {
       if (!canSeePersonTimeOff(viewer, person.id, lines)) continue
+      if (ownOnlyElsewhere && person.id === viewer.personId) continue
       const vacations = items.filter((item) => item.personId === person.id && item.kind === 'vacation')
       const taken = vacations.filter((item) => item.status === 'approved')
       const upcoming = vacations
@@ -556,7 +561,7 @@ export class TimeOffService {
       const own = accruals.filter((accrual) => accrual.personId === person.id)
       for (const period of this.periodsOf(person, own, taken, today)) {
         if (period.inProgress || period.remainingDays === 0) continue
-        if (period.deadline < today || period.deadline > horizon) continue
+        if (period.deadline > horizon || (period.deadline < today && !period.id)) continue
         balancesDue.push({
           personId: person.id,
           name: displayName(person),
@@ -635,7 +640,9 @@ export class TimeOffService {
       requests: requests
         .filter((item) => item.status === 'pending' || item.endDate >= addDays(today, -365))
         .sort((a, b) => b.startDate.localeCompare(a.startDate)),
-      periods: this.periodsOf(person, accruals, taken, today).filter((period) => period.deadline >= today),
+      periods: this.periodsOf(person, accruals, taken, today).filter(
+        (period) => period.deadline >= today || (Boolean(period.id) && period.remainingDays > 0),
+      ),
     }
   }
 

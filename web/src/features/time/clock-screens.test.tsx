@@ -150,6 +150,16 @@ describe('own time clock for the person', () => {
       <TimeClockPanel me={{ ...meExample, required: false, today: null }} worker="" onChanged={noop} />,
     )
     expect(none).toContain('Você não bate ponto')
+    expect(none).toContain('Você não está ativo no sistema de ponto')
+    const unread = inRouter(
+      <TimeClockPanel
+        me={{ ...meExample, required: false, sourceRead: false, today: null }}
+        worker=""
+        onChanged={noop}
+      />,
+    )
+    expect(unread).toContain('Suas batidas ainda não chegaram')
+    expect(unread).not.toContain('Você não bate ponto')
   })
 
   it('prints the receipt with the employer, the record number and the check code', () => {
@@ -292,6 +302,14 @@ describe('time clock of the company', () => {
     expect(html).toContain('href="/settings/time-clock"')
   })
 
+  it('says the punches have not arrived when the external clock is on but sent nobody', () => {
+    const html = inRouter(
+      <CompanyView data={{ ...companyExample, enabled: true, rows: [] }} canConfigure onChanged={noop} />,
+    )
+    expect(html).toContain('Nenhuma batida chegou ainda')
+    expect(html).not.toContain('Ninguém bate ponto ainda')
+  })
+
   it('formats hours the same way across the screens', () => {
     expect(formatDuration(221)).toBe('3 h 41')
     expect(formatDuration(480)).toBe('8 h')
@@ -351,6 +369,13 @@ describe('time clock settings', () => {
     expect(off).toContain('A última leitura falhou')
     expect(off).toContain('boom')
     expect(off).toContain('Ainda não leu')
+    const first = renderToStaticMarkup(
+      <ExternalConnection
+        view={{ ...settingsExample, connection: { configured: true, lastReadAt: null, error: null } }}
+      />,
+    )
+    expect(first).toContain('Esperando a primeira leitura')
+    expect(first).not.toContain('Conectado')
   })
 
   it('turns the form back into settings and refuses minutes out of range', () => {

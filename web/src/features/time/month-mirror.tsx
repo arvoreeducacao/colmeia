@@ -286,7 +286,17 @@ export function MirrorView({
   if (!data.required && data.days.every((day) => day.punches.length === 0)) {
     return (
       <div className="ck-empty">
-        <EmptyState icon={Clock} title={t.notRequired.title} text={t.notRequired.text} />
+        <EmptyState
+          icon={Clock}
+          title={data.source === 'external' && !data.sourceRead ? t.waiting.title : t.notRequired.title}
+          text={
+            data.source === 'external'
+              ? data.sourceRead
+                ? t.notRequired.textExternal
+                : t.waiting.text
+              : t.notRequired.text
+          }
+        />
       </div>
     )
   }
