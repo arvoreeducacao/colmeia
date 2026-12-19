@@ -72,6 +72,8 @@ export async function leaderOf(
   return team?.leadId && team.leadId !== person.id ? team.leadId : null
 }
 
+export const UNOWNED_OFFBOARDING_SYSTEMS = ['Bitwarden', 'ZumZum', 'Notion', 'Claude', 'Cursor', 'N8N']
+
 export const LEITURA_OFFBOARDING_URL = 'https://livros.arvore.com.br/app-v2/backoffice-v2/offboarding'
 
 const shortDate = (date: string | null) =>
@@ -175,6 +177,7 @@ export const handoffSpecs: readonly HandoffSpec[] = [
       [
         `${f.name}${f.workEmail ? ` (${f.workEmail})` : ''} tem o último dia em ${shortDate(f.date)}.`,
         `No fim do último dia: ${detail ?? 'tirar todos os acessos'}.`,
+        `Sem remoção automática ainda, tirar também: ${UNOWNED_OFFBOARDING_SYSTEMS.join(', ')}.`,
         'Excluir o Gmail 30 dias depois, com o Google Drive já transferido.',
       ].join('\n'),
     reminder: (f) => `Lembrete: hoje faz 30 dias da saída de ${f.name}. Pode excluir o Gmail.`,
