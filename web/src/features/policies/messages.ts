@@ -1,5 +1,11 @@
 export const policiesMessages = {
   board: {
+    eyebrow: 'Base',
+    summary: {
+      line: '{published}, {total} no total.',
+      published: { zero: 'Nenhuma política publicada', one: '1 publicada', other: '{count} publicadas' },
+      total: { zero: '0', one: '1', other: '{count}' },
+    },
     title: 'Políticas',
     help: 'Os textos que o time consulta: como trabalhamos, benefícios, viagens. A IA responde às dúvidas no Slack e em "Eu" só com o que está publicado aqui.',
     loading: 'Carregando as políticas',

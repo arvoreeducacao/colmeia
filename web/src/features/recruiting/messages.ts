@@ -553,6 +553,11 @@ export const messages = {
   },
   assessments: {
     title: 'Provas',
+    summary: {
+      line: '{total}, {taken} nos últimos 30 dias.',
+      total: { zero: 'Nenhuma prova', one: '1 prova', other: '{count} provas' },
+      taken: { zero: 'nenhuma feita', one: '1 feita', other: '{count} feitas' },
+    },
     columns: {
       assessment: 'Prova',
       openings: 'Vagas',
@@ -777,6 +782,7 @@ export const messages = {
   },
   settings: {
     title: 'Configurações do recrutamento',
+    summary: 'As suas contas e as regras que valem para todas as vagas.',
     action: 'Configurações',
     accounts: 'Suas contas',
     accountsSub: 'Valem para as vagas que você abriu ou lidera. Cada pessoa conecta as próprias.',
@@ -928,6 +934,7 @@ export const messages = {
     title: 'Cenários da ligação simulada',
     action: 'Cenários da ligação',
     intro: 'Cada cenário é um cliente que a IA interpreta ao telefone. Use só escolas e pessoas inventadas.',
+    summary: { zero: 'Nenhum cenário', one: '1 cenário', other: '{count} cenários' },
     kinds: { cold_call: 'Primeiro contato', objection: 'Objeção', callback: 'Retorno' },
     difficulties: { easy: 'Fácil', medium: 'Média', hard: 'Difícil' },
     minutes: { zero: '', one: '{count} min', other: '{count} min' },
@@ -1434,6 +1441,7 @@ export const messages = {
   },
   challenges: {
     title: 'Desafios de código',
+    summary: { zero: 'Nenhum desafio', one: '1 desafio', other: '{count} desafios' },
     action: 'Desafios de código',
     intro:
       'Cada desafio é um projeto pequeno que a pessoa resolve com um agente de IA. Os testes escondidos rodam na entrega.',
@@ -1738,6 +1746,8 @@ export const messages = {
     },
   },
   talentPool: {
+    eyebrow: 'Vagas',
+    summary: { zero: 'Ninguém no banco', one: '1 pessoa no banco', other: '{count} pessoas no banco' },
     title: 'Banco de talentos',
     action: 'Banco de talentos',
     help: 'Aqui entra quem aceitou ser chamado para outras vagas, se candidatou nos últimos {months} meses, não foi contratado e foi longe no processo ou tirou nota {score} ou mais na triagem. Quando abre uma vaga parecida, a IA sugere essas pessoas.',

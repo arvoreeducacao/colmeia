@@ -35,6 +35,7 @@ export function EvidenceSourcesCard({
   const inherits = scope === 'team' && team?.sources === null
   const chosen = scope === 'team' ? (team?.sources ?? view.company.sources) : view.company.sources
   const editable = scope === 'company' ? view.company.editable : team !== null
+  const locked = !editable || inherits
   const save = async (sources: EvidenceSourceId[] | null) => {
     setState('busy')
     try {
@@ -74,27 +75,32 @@ export function EvidenceSourcesCard({
         </div>
       ) : null}
       <ul className="ev-sources-list">
-        {evidenceSources.map((source) => (
-          <li key={source} className="ev-source">
-            <Checkbox
-              checked={chosen.includes(source)}
-              disabled={!editable || inherits || state === 'busy'}
-              onChange={(on) => toggle(source, on)}
-              aria-describedby={`${titleId}-${source}`}
-            >
-              {t.sources[source].name}
-            </Checkbox>
-            <span id={`${titleId}-${source}`} className="ev-source-text e-muted">
-              {t.sources[source].text}
-            </span>
-            {view.available[source] ? null : (
-              <span className="ev-source-state">
-                <StatusDot status="idle" />
-                {t.notLinked}
+        {evidenceSources
+          .filter((source) => !locked || chosen.includes(source))
+          .map((source) => (
+            <li key={source} className="ev-source">
+              {locked ? (
+                <span className="ev-source-name">{t.sources[source].name}</span>
+              ) : (
+                <Checkbox
+                  checked={chosen.includes(source)}
+                  onChange={(on) => toggle(source, on)}
+                  aria-describedby={`${titleId}-${source}`}
+                >
+                  {t.sources[source].name}
+                </Checkbox>
+              )}
+              <span id={`${titleId}-${source}`} className="ev-source-text e-muted">
+                {t.sources[source].text}
               </span>
-            )}
-          </li>
-        ))}
+              {view.available[source] ? null : (
+                <span className="ev-source-state">
+                  <StatusDot status="idle" />
+                  {t.notLinked}
+                </span>
+              )}
+            </li>
+          ))}
       </ul>
       {state === 'failed' ? (
         <p className="ev-sources-problem" role="alert">

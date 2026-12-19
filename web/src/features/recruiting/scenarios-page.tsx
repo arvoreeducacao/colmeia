@@ -9,6 +9,7 @@ import { Chip } from '../../ui/chip.js'
 import { EmptyState } from '../../ui/empty-state.js'
 import { FieldLabel, FieldNotes, useFieldIds } from '../../ui/field.js'
 import { Input, Textarea } from '../../ui/input.js'
+import { ModelHead } from '../../ui/model-head.js'
 import { RadioGroup } from '../../ui/radio-group.js'
 import { Select } from '../../ui/select.js'
 import {
@@ -252,7 +253,7 @@ export function ScenarioCard({
       <p className="rc-scenario-tags">
         <Chip>{text.kinds[scenario.kind]}</Chip>
         <Chip outlined>{text.difficulties[scenario.difficulty]}</Chip>
-        <span className="e-num">{plural(scenario.estimatedMinutes, text.minutes)}</span>
+        <Chip>{plural(scenario.estimatedMinutes, text.minutes)}</Chip>
       </p>
       <p className="rc-scenario-persona">
         {interpolate(text.persona, {
@@ -331,15 +332,19 @@ export function ScenariosView({
   const [notice, setNotice] = useState('')
   return (
     <div className="e-body rc-scenarios">
-      <div className="rc-scenarios-head">
-        <p className="rc-box-note">{text.intro}</p>
-        {adding ? null : (
-          <Button variant="primary" size="sm" onClick={() => setAdding(true)}>
-            <Plus aria-hidden="true" />
-            {text.add}
-          </Button>
-        )}
-      </div>
+      <ModelHead
+        eyebrow={messages.writingLibrary.eyebrow}
+        title={text.title}
+        summary={`${plural(scenarios.length, text.summary)}. ${text.intro}`}
+        actions={
+          adding ? null : (
+            <Button variant="primary" onClick={() => setAdding(true)}>
+              <Plus aria-hidden="true" />
+              {text.add}
+            </Button>
+          )
+        }
+      />
       <p className="e-visually-hidden" role="status">
         {notice}
       </p>
@@ -409,7 +414,7 @@ export function ScenariosPage() {
   }, [])
 
   const body = () => {
-    if (state.status === 'loading') return <CardListBones intro={text.intro} action={text.add} />
+    if (state.status === 'loading') return <CardListBones eyebrow={messages.writingLibrary.eyebrow} title={text.title} />
     if (state.status === 'error') {
       if (state.error instanceof ApiError && state.error.status === 403) {
         return (

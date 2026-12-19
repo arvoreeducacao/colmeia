@@ -434,7 +434,7 @@ export function WritingLibraryPage() {
   }, [])
 
   const body = () => {
-    if (state.status === 'loading') return <CardListBones intro={text.intro} action={text.add} />
+    if (state.status === 'loading') return <CardListBones eyebrow={messages.writingLibrary.eyebrow} title={text.title} />
     if (state.status === 'error') return <LoadError onRetry={reload} />
     const entries = state.data
     return (

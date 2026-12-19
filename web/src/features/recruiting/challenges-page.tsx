@@ -10,6 +10,7 @@ import { EmptyState } from '../../ui/empty-state.js'
 import { FieldLabel, FieldNotes, useFieldIds } from '../../ui/field.js'
 import { HelpTip } from '../../ui/help-tip.js'
 import { Input, Textarea } from '../../ui/input.js'
+import { ModelHead } from '../../ui/model-head.js'
 import { StatusDot } from '../../ui/status-dot.js'
 import { type Challenge, type ChallengeInput, codingLimits, type LiveAttempt } from './api/schemas.js'
 import { ChallengeImportsView, useChallengePolling, useImportActions } from './challenge-imports.js'
@@ -389,9 +390,8 @@ export function ChallengeCard({
       <p className="rc-scenario-tags">
         <Chip>{plural(challenge.durationMinutes, text.minutes)}</Chip>
         <Chip outlined>{interpolate(text.budget, { value: formatDollars(challenge.budgetUsd) })}</Chip>
-        <span className="e-num">
-          {plural(challenge.starterFiles.length, text.files)} · {plural(challenge.checks.length, text.checks)}
-        </span>
+        <Chip>{plural(challenge.starterFiles.length, text.files)}</Chip>
+        <Chip>{plural(challenge.checks.length, text.checks)}</Chip>
       </p>
       <p className="rc-scenario-objective rc-coding-brief">{challenge.brief}</p>
       {open ? (
@@ -506,21 +506,25 @@ export function ChallengesView({
   const [notice, setNotice] = useState('')
   return (
     <div className="e-body rc-scenarios">
-      <div className="rc-scenarios-head">
-        <p className="rc-box-note">{text.intro}</p>
-        <span className="rc-scenarios-actions">
-          <ButtonLink to={prepPath} size="sm">
-            <BookOpenText aria-hidden="true" />
-            {messages.prep.action}
-          </ButtonLink>
-          {adding ? null : (
-            <Button variant="primary" size="sm" onClick={() => setAdding(true)}>
-              <Plus aria-hidden="true" />
-              {text.add}
-            </Button>
-          )}
-        </span>
-      </div>
+      <ModelHead
+        eyebrow={messages.writingLibrary.eyebrow}
+        title={text.title}
+        summary={`${plural(challenges.length, text.summary)}. ${text.intro}`}
+        actions={
+          <>
+            <ButtonLink to={prepPath}>
+              <BookOpenText aria-hidden="true" />
+              {messages.prep.action}
+            </ButtonLink>
+            {adding ? null : (
+              <Button variant="primary" onClick={() => setAdding(true)}>
+                <Plus aria-hidden="true" />
+                {text.add}
+              </Button>
+            )}
+          </>
+        }
+      />
       {live}
       {imports}
       <p className="e-visually-hidden" role="status">
@@ -777,7 +781,7 @@ export function ChallengesPage() {
   }, [client, replace])
 
   const body = () => {
-    if (state.status === 'loading') return <CardListBones intro={text.intro} action={text.add} />
+    if (state.status === 'loading') return <CardListBones eyebrow={messages.writingLibrary.eyebrow} title={text.title} />
     if (state.status === 'error') {
       if (state.error instanceof ApiError && state.error.status === 403) {
         return (

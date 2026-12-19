@@ -31,6 +31,13 @@ export const performanceMessages = {
     retry: 'Tentar de novo',
   },
   cycles: {
+    eyebrow: 'Jornada',
+    leaderEyebrow: 'Meu time',
+    summary: {
+      line: '{open}, {total} no total.',
+      open: { zero: 'Nenhum ciclo aberto', one: '1 ciclo aberto', other: '{count} ciclos abertos' },
+      total: { zero: '0', one: '1', other: '{count}' },
+    },
     title: 'Desempenho',
     leaderTitle: 'Avaliações do meu time',
     loading: 'Carregando os ciclos',

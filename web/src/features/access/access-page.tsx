@@ -21,6 +21,7 @@ import { Dialog } from '../../ui/dialog.js'
 import { FilterBar } from '../../ui/filter-bar.js'
 import { FilterTabs } from '../../ui/filter-tabs.js'
 import { HelpTip } from '../../ui/help-tip.js'
+import { ModelHead } from '../../ui/model-head.js'
 import { ResourceView } from '../../ui/resource-view.js'
 import { Select } from '../../ui/select.js'
 import {
@@ -766,14 +767,29 @@ export function AccessPage() {
             {board && board.systems.length > 0 ? (
               <PeopleSearch query={filter.query} onQuery={(query) => setFilter({ ...filter, query })} />
             ) : null}
-            <Button onClick={() => setSetup({ tab: 'systems' })} disabled={!board}>
-              <GearSix aria-hidden="true" />
-              {messages.setup.open}
-            </Button>
+            {board ? (
+              <Button onClick={() => setSetup({ tab: 'systems' })}>
+                <GearSix aria-hidden="true" />
+                {messages.setup.open}
+              </Button>
+            ) : null}
           </>
         }
       />
       <div className="e-body ac">
+        <ModelHead
+          eyebrow={messages.eyebrow}
+          title={messages.title}
+          pending={resource.status === 'loading'}
+          summary={
+            board
+              ? interpolate(messages.summary.line, {
+                  todo: plural(todos(board).length, messages.summary.todo),
+                  people: plural(board.people.length, messages.summary.people),
+                })
+              : undefined
+          }
+        />
         <ResourceView resource={resource} loading={messages.loading} shape="table" error={messages.failure}>
           {(loaded) => (
             <AccessBoardView

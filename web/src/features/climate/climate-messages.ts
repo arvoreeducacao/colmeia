@@ -15,6 +15,13 @@ export const climateMessages = {
   period: '{start} a {end}',
   questions: { zero: 'nenhuma pergunta', one: '1 pergunta', other: '{count} perguntas' },
   list: {
+    eyebrow: 'Jornada',
+    leaderEyebrow: 'Meu time',
+    summary: {
+      line: '{open}, {total} no total.',
+      open: { zero: 'Nenhuma pesquisa aberta', one: '1 pesquisa aberta', other: '{count} pesquisas abertas' },
+      total: { zero: '0', one: '1', other: '{count}' },
+    },
     title: 'Clima',
     leaderTitle: 'Clima do meu time',
     help: 'O time de Gente faz uma pesquisa longa duas vezes por ano e pulsos curtos. O agente pergunta a cada pessoa no Slack, e o resultado só mostra grupos com 5 respostas ou mais.',

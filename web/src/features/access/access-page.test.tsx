@@ -48,7 +48,8 @@ describe('access page', () => {
     const html = renderSignedIn('/access', peopleTeam, [feature])
     expect(html).toContain('<h1>Acessos</h1>')
     expect(html).toContain('href="/access"')
-    expect(html).toContain('Sistemas e pacotes')
+    expect(html).not.toContain('Sistemas e pacotes')
+    expect(html).not.toContain('disabled=""')
     const employee: Session = { ...fixtureSession, roles: ['employee'] }
     expect(renderSignedIn('/access', employee, [feature])).not.toContain('href="/access"')
   })

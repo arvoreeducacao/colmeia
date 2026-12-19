@@ -1,9 +1,10 @@
-import { CaretRight, Plus, WarningCircle } from '@phosphor-icons/react'
+import { CaretRight, WarningCircle } from '@phosphor-icons/react'
 import { createContext, Fragment, type ReactNode, useContext } from 'react'
 import { AiMark } from '../../ui/ai.js'
 import { Button } from '../../ui/button.js'
 import { EmptyState } from '../../ui/empty-state.js'
 import { HelpTip } from '../../ui/help-tip.js'
+import { ModelHead } from '../../ui/model-head.js'
 import { Skeleton, type SkeletonShape } from '../../ui/skeleton.js'
 import { createHttpRecruitingClient, type RecruitingClient } from './api/client.js'
 import { createMockRecruitingClient } from './api/mock.js'
@@ -119,16 +120,14 @@ export function Loading({ shape, rows }: { shape: SkeletonShape; rows?: number }
 const cardBones = ['first', 'second', 'third'] as const
 const tagBones = ['kind', 'level', 'size'] as const
 
-export function CardListBones({ intro, action }: { intro: string; action: string }) {
+export function CardListBones({ eyebrow, title }: { eyebrow: string; title: string }) {
   return (
     <div className="e-body rc-scenarios">
-      <div className="rc-scenarios-head">
-        <p className="rc-box-note">{intro}</p>
-        <Button variant="primary" size="sm" disabled>
-          <Plus aria-hidden="true" />
-          {action}
-        </Button>
-      </div>
+      <ModelHead
+        eyebrow={eyebrow}
+        title={title}
+        pending
+      />
       <div className="rc-card-list-loading" role="status" aria-busy="true">
         <span className="e-visually-hidden">{messages.loading}</span>
         <ul className="rc-scenario-list" aria-hidden="true">

@@ -6,6 +6,7 @@ import { AiMark, AiTag } from '../../ui/ai.js'
 import { useAutoGrow } from '../../ui/auto-grow.js'
 import { Button } from '../../ui/button.js'
 import { HelpTip } from '../../ui/help-tip.js'
+import { ModelHead } from '../../ui/model-head.js'
 import { ResourceView } from '../../ui/resource-view.js'
 import { StatusDot } from '../../ui/status-dot.js'
 import { ReferralFunnelCard } from '../referrals/referral-funnel.js'
@@ -295,17 +296,15 @@ export function WeeklyNote({ note }: { note: Note | null }) {
       <h2 className="in-note-title" id="in-note-title">
         {t.note.title}
       </h2>
-      {note ? (
+      {note && note.findings.length > 0 ? (
         <>
           <p className="in-note-text">
             {interpolate(t.note.week, { date: formatCalendarDate(note.week, 'long') })}
           </p>
-          {note.findings.length > 0 ? (
-            <FindingList findings={note.findings} />
-          ) : (
-            <p className="in-note-text">{t.note.empty}</p>
-          )}
+          <FindingList findings={note.findings} />
         </>
+      ) : note ? (
+        <p className="in-note-text">{interpolate(t.note.empty, { date: formatCalendarDate(note.week, 'long') })}</p>
       ) : (
         <p className="in-note-text">{t.note.none}</p>
       )}
@@ -624,20 +623,24 @@ export function IndicatorsPage() {
   const resource = useResource(load)
   return (
     <>
-      <PageHeader
-        title={t.title}
-        meta={
-          <>
-            <HelpTip label={t.title} text={t.help} side="below" />
-            {resource.status === 'ready' ? (
-              <span className="in-asof">
-                {interpolate(t.asOf, { date: formatCalendarDate(resource.data.indicators.asOf, 'long') })}
-              </span>
-            ) : null}
-          </>
-        }
-      />
+      <PageHeader title={t.title} meta={<HelpTip label={t.title} text={t.help} side="below" />} />
       <div className="e-body in-body">
+        <ModelHead
+          eyebrow={t.eyebrow}
+          title={t.title}
+          pending={resource.status === 'loading'}
+          summary={
+            resource.status === 'ready'
+              ? interpolate(t.summary, {
+                  people: resource.data.indicators.headcount.now.toLocaleString('pt-BR'),
+                  admissions: resource.data.indicators.movement.admissions.toLocaleString('pt-BR'),
+                  exits: resource.data.indicators.movement.exits.toLocaleString('pt-BR'),
+                  days: resource.data.indicators.windowDays,
+                  date: formatCalendarDate(resource.data.indicators.asOf, 'long'),
+                })
+              : undefined
+          }
+        />
         <ResourceView resource={resource} loading={t.loading} shape="list" error={t.failure}>
           {(data) => <IndicatorsView data={data} />}
         </ResourceView>

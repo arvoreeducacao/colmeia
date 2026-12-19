@@ -698,3 +698,61 @@
 .pp-table th.e-num {
   text-align: right;
 }
+
+.mt-grid {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0;
+  border-top: 1px solid var(--line);
+}
+
+.mt-card {
+  flex-direction: row;
+  align-items: center;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  background: none;
+}
+
+.mt-card-main,
+.mt-card-main:last-child {
+  flex: 1;
+  min-width: 0;
+  padding: 12px 0;
+  border-radius: 0;
+}
+
+.mt-card-main:hover {
+  background: none;
+}
+
+.mt-card-main:hover .mt-card-name {
+  text-decoration: underline;
+}
+
+.mt-actions {
+  flex: none;
+  border-top: 0;
+}
+
+.mt-action,
+.mt-actions li:last-child .mt-action {
+  padding: 8px 0 8px 12px;
+  border-radius: var(--r-control);
+}
+
+.mt-action:hover {
+  background: none;
+}
+
+@media (max-width: 640px) {
+  .mt-card {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .mt-action,
+  .mt-actions li:last-child .mt-action {
+    padding: 0 0 12px;
+  }
+}

@@ -50,7 +50,7 @@
 }
 
 .ac-todo > .ac-card-h {
-  padding: 0 18px 6px;
+  padding: 0 0 6px;
 }
 
 .ac-todo-list {
@@ -64,7 +64,7 @@
   grid-template-columns: 28px minmax(0, 1fr) auto;
   align-items: start;
   gap: 12px;
-  padding: 14px 18px;
+  padding: 14px 0;
 }
 
 .ac-todo-row + .ac-todo-row {

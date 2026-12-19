@@ -11,6 +11,7 @@ export const messages = {
   },
   cases: { zero: '0 casos', one: '1 caso', other: '{count} casos' },
   overview: {
+    eyebrow: 'Jornada',
     title: 'Trilhas',
     loadError: 'Não conseguimos carregar as trilhas.',
     count: { zero: 'Nenhuma trilha', one: '1 trilha', other: '{count} trilhas' },

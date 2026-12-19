@@ -37,6 +37,7 @@ export const feedbackMessages = {
   },
   received: {
     heading: 'Recebidos',
+    emptyTitle: 'Nenhum feedback recebido ainda',
     empty: 'Quando alguém entregar um feedback para você, ele aparece aqui. Só você lê.',
     from: 'De {name}',
     shaped: 'Organizado pela IA, aprovado por {name}',

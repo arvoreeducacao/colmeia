@@ -35,7 +35,13 @@
       style="max-width: 420px; margin: 20vh auto; padding: 0 24px; font: 15px/1.5 system-ui, sans-serif; color: #1c1d22"
     >
       <p>Saiu uma versão nova da Colmeia. Recarregue a página para continuar.</p>
-      <button type="button" onclick="sessionStorage.setItem('colmeia-reload-reason', 'chunk_recovery'); location.reload()">Recarregar</button>
+      <button
+        type="button"
+        style="height: 36px; padding: 0 14px; border: 0; border-radius: 6px; background: #26326b; color: #fff; font: 500 14px system-ui, sans-serif; cursor: pointer"
+        onclick="sessionStorage.setItem('colmeia-reload-reason', 'chunk_recovery'); location.reload()"
+      >
+        Recarregar
+      </button>
     </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
