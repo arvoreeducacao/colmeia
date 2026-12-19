@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { ModelCall } from '../../agents/gateway.js'
 import { people } from '../../core/fixtures.js'
+import { CoreStore } from '../../core/store.js'
 import { testDatabaseUrl } from '../../db/test-database.js'
 import { candidate, createHarness, type Harness } from '../test-harness.js'
 import { journeyPrompt } from './applicant.js'
@@ -131,6 +132,30 @@ describe.skipIf(!testDatabaseUrl)('a person who works here applies by themselves
     expect(marked.status).toBe(200)
     expect(marked.body.insider).toMatchObject({ personId: people.analyst, markedBy: 'Thaliny' })
     expect(marked.body.insider.reading).toEqual(reading)
+  })
+
+  it('finds the person by the personal e-mail or the phone the admission stored', async () => {
+    const core = new CoreStore(h.pool, h.vault)
+    await core.writeField(people.director, 'personal_email', 'bruno.casa@mail.example')
+    await core.writeField(people.ceo, 'phone', '(11) 98888-7777')
+    await h.apply(opening.slug, candidate('Bruno Reis', 'Bruno.Casa@mail.example'))
+    await h.apply(
+      opening.slug,
+      candidate('Ana Prado', 'ana.prado@mail.example', { phone: '+55 11 98888-7777' }),
+    )
+    await h.apply(opening.slug, candidate('Lia Nunes', 'lia.nunes@mail.example'))
+    await h.recruiting.screening.screenPending()
+    const insiderOf = async (email: string) =>
+      (await h.call(people.peopleTeam, 'GET', `/applications/${await h.applicationIdOf(email)}/insider`)).body
+        .insider
+    expect(await insiderOf('bruno.casa@mail.example')).toMatchObject({ personId: people.director })
+    expect(await insiderOf('ana.prado@mail.example')).toMatchObject({ personId: people.ceo })
+    expect(await insiderOf('lia.nunes@mail.example')).toBeNull()
+    const { rows } = await h.pool.query<{ stage: string; status: string }>(
+      'SELECT stage, status FROM recruiting_applications WHERE id = $1',
+      [await h.applicationIdOf('bruno.casa@mail.example')],
+    )
+    expect(rows[0]).toMatchObject({ stage: 'screening', status: 'active' })
   })
 })
 

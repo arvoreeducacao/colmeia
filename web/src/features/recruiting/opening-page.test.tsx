@@ -111,6 +111,12 @@ describe('opening page', () => {
     expect(html).not.toContain('rc-slot')
   })
 
+  it('tells a draft apart from an open opening by the day it was asked for', () => {
+    const html = render({ ...opening, status: 'draft', openedAt: '2026-12-16T15:00:00.000Z' })
+    expect(html).toContain('Rascunho pedido em 16/dez')
+    expect(html).not.toContain('aberta hoje')
+  })
+
   it('balances the stage rows so no stage sits alone on the last one', () => {
     expect([1, 4, 5, 6, 7, 8, 10, 11].map(stageColumns)).toEqual([1, 4, 5, 3, 4, 4, 5, 4])
     expect(stageColumns(0)).toBe(1)

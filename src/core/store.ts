@@ -309,6 +309,34 @@ export class CoreStore {
     return rows[0] ? vault.readOne(reader, { ...ref, sealed: rows[0].ciphertext }) : null
   }
 
+  async readFieldOfManyAsAgent(
+    agent: string,
+    personIds: readonly string[],
+    field: string,
+    purpose: string,
+  ): Promise<Map<string, string | null>> {
+    const values = new Map<string, string | null>()
+    if (personIds.length === 0) return values
+    const vault = this.requireVault()
+    const reader = { agent, purpose }
+    if (!canAgentRead(agent, field)) {
+      await vault.denied(reader, this.fieldRef(personIds[0] as string, field))
+      throw new FieldReadDenied(field)
+    }
+    const { rows } = await this.pool.query<{ person_id: string; ciphertext: Buffer }>(
+      'SELECT person_id, ciphertext FROM person_fields WHERE person_id = ANY($1::uuid[]) AND field = $2',
+      [personIds, field],
+    )
+    const opened = await vault.read(
+      reader,
+      rows.map((row) => ({ ...this.fieldRef(row.person_id, field), sealed: row.ciphertext })),
+    )
+    rows.forEach((row, index) => {
+      values.set(row.person_id, opened[index] ?? null)
+    })
+    return values
+  }
+
   private fieldRef(personId: string, field: string): SealedRef {
     const tier = personFieldTier(field)
     if (!tier) throw new UnknownField(field)
