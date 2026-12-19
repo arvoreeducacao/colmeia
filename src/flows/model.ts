@@ -322,6 +322,15 @@ export function importedStep(
   return { definition: manual, status, note: note || null, ...dates }
 }
 
+const beforeDocumentsActions: ReadonlySet<string> = new Set([
+  'send_contract',
+  'request_accounts',
+  'request_equipment',
+  'draft_email',
+  'schedule_meetings',
+  'follow_medical_exam',
+])
+
 export function canStart(
   steps: readonly Pick<FlowStep, 'position' | 'status' | 'approval' | 'runsOn' | 'definition'>[],
   step: Pick<FlowStep, 'position' | 'status' | 'runsOn' | 'definition'>,
@@ -336,6 +345,12 @@ export function canStart(
     .every((earlier) => {
       if (finishedStep(earlier.status)) return true
       if (earlier.status !== 'pending' && parallelActions.has(earlier.definition.action ?? '')) return true
+      if (
+        earlier.status !== 'pending' &&
+        earlier.definition.action === 'request_documents' &&
+        beforeDocumentsActions.has(step.definition.action ?? '')
+      )
+        return true
       if (earlier.status === 'pending' || earlier.status === 'running' || earlier.status === 'failed')
         return false
       return earlier.approval === null

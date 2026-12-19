@@ -46,6 +46,15 @@ const definition = (collects: CollectedDocument[], payroll: boolean): FlowDefini
       }),
       ...email('proposal_email'),
       step({
+        key: 'documents',
+        name: 'Documentos',
+        day: -10,
+        action: 'request_documents',
+        prepares: 'Pede cada documento à pessoa, confere e guarda',
+        approval: 'people_team',
+        collects,
+      }),
+      step({
         key: 'contract',
         name: 'Contrato assinado no Signatree',
         detail: 'O agente prepara o contrato, Gente aprova o envio e o passo fecha quando a pessoa assina',
@@ -154,15 +163,6 @@ const definition = (collects: CollectedDocument[], payroll: boolean): FlowDefini
             ...email('medical_exam_email'),
           ]
         : []),
-      step({
-        key: 'documents',
-        name: 'Documentos',
-        day: -10,
-        action: 'request_documents',
-        prepares: 'Pede cada documento à pessoa, confere e guarda',
-        approval: 'people_team',
-        collects,
-      }),
       ...email('bank_account_email'),
       ...(payroll
         ? [

@@ -107,6 +107,20 @@ describe('when a step starts', () => {
     expect(canStart(failed, failed[1] as never, '2027-01-01', true)).toBe(false)
   })
 
+  it('lets the contract and the work before the first day go on while the documents come in', () => {
+    const documents = step(0, 'waiting', { approval: 'people_team', action: 'request_documents' })
+    const contract = step(1, 'pending', { action: 'send_contract' })
+    const meetings = step(2, 'pending', { action: 'schedule_meetings' })
+    const welcome = step(3, 'pending', { action: 'send_welcome' })
+    expect(canStart([documents, contract], contract as never, '2027-01-01', true)).toBe(true)
+    const started = [documents, { ...contract, status: 'waiting' as const }, meetings, welcome]
+    expect(canStart(started, meetings as never, '2027-01-01', true)).toBe(true)
+    const met = [documents, started[1], { ...meetings, status: 'done' as const }, welcome]
+    expect(canStart(met, welcome as never, '2027-01-01', true)).toBe(false)
+    const notAsked = [{ ...documents, status: 'pending' as const }, contract]
+    expect(canStart(notAsked, contract as never, '2027-01-01', true)).toBe(false)
+  })
+
   it('waits for its day and for the anchor date when it runs on a given day', () => {
     const later = { ...step(0, 'pending', { until: false }), runsOn: '2027-01-10' }
     expect(canStart([later], later as never, '2027-01-09', true)).toBe(false)
