@@ -169,6 +169,7 @@ export const performanceMessages = {
     aiWrote: 'Escrita pela IA',
     aiChose: 'Nível sugerido pela IA',
     noLevel: 'Sem nível',
+    noText: 'Nada escrito',
     selfSaid: 'Na autoavaliação: {level}',
     selfTitle: 'Autoavaliação de {name}',
     selfSignedOn: 'Assinada em {date}',

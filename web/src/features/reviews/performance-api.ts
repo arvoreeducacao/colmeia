@@ -8,6 +8,7 @@ import {
   reviewModelSchema,
 } from '../../../../src/reviews/performance/model.js'
 import { ApiError, fetchJson, fetchJsonOr } from '../../api/fetch-json.js'
+import { announceChange } from '../../api/use-resource.js'
 import { type ViewScope, withScope } from '../../app/team-scope.js'
 import type { Session } from '../../session/session.js'
 
@@ -346,8 +347,11 @@ export const closeCycle = (id: string, fetcher: typeof fetch = fetch) =>
 export const saveReview = (id: string, content: ReviewContent, fetcher: typeof fetch = fetch) =>
   send('PUT', reviewPath(id), reviewSchema, content, fetcher)
 
-export const signReview = (id: string, fetcher: typeof fetch = fetch) =>
-  send('POST', `${reviewPath(id)}/sign`, reviewSchema, {}, fetcher)
+export const signReview = async (id: string, fetcher: typeof fetch = fetch) => {
+  const review = await send('POST', `${reviewPath(id)}/sign`, reviewSchema, {}, fetcher)
+  announceChange()
+  return review
+}
 
 export const calibrateReview = (id: string, cell: Cell, fetcher: typeof fetch = fetch) =>
   send('PUT', `${reviewPath(id)}/placement`, reviewSchema, cell, fetcher)
@@ -363,5 +367,8 @@ const selfPath = (id: string) => `${performancePath}/self/${encodeURIComponent(i
 export const saveSelfReview = (id: string, content: ReviewContent, fetcher: typeof fetch = fetch) =>
   send('PUT', selfPath(id), selfReviewSchema, content, fetcher)
 
-export const signSelfReview = (id: string, fetcher: typeof fetch = fetch) =>
-  send('POST', `${selfPath(id)}/sign`, selfReviewSchema, {}, fetcher)
+export const signSelfReview = async (id: string, fetcher: typeof fetch = fetch) => {
+  const review = await send('POST', `${selfPath(id)}/sign`, selfReviewSchema, {}, fetcher)
+  announceChange()
+  return review
+}

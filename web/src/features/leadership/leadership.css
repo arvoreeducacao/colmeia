@@ -46,6 +46,16 @@
   letter-spacing: 0;
 }
 
+.ld-criterion-chip {
+  border: 1px solid transparent;
+  font-family: inherit;
+  cursor: default;
+}
+
+.ld-criterion-chip.e-chip-line {
+  border-color: var(--line);
+}
+
 .ld-kpi-help,
 .ld-th-help {
   display: inline-flex;
