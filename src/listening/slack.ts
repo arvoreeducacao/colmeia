@@ -54,17 +54,17 @@ export const listeningText = {
   keyReplaced: (name: string, fingerprint: string) =>
     `${name} trocou a chave de leitura do canal de escuta. Impressão digital nova: ${fingerprint}. Se não foi essa pessoa, avise o time de Gente.`,
   recoveryHolderChanged: (name: string) =>
-    `${name} passou a guardar a chave de recuperação do canal de escuta. A chave anterior deixou de valer.`,
+    `${name} passou a guardar o código de recuperação do canal de escuta. O código anterior deixou de valer.`,
   nowRecoveryHolder: (url: string) =>
-    `Você passou a guardar a chave de recuperação do canal de escuta. Gere a chave na Colmeia: <${url}|abrir na Colmeia>.`,
+    `Você passou a guardar o código de recuperação do canal de escuta. Gere o código na Colmeia: <${url}|abrir na Colmeia>.`,
   recoveryKeyChanged: (name: string, fingerprint: string) =>
-    `${name} registrou a chave de recuperação do canal de escuta. Impressão digital: ${fingerprint}.`,
+    `${name} gerou o código de recuperação do canal de escuta. Impressão digital: ${fingerprint}.`,
   recoveryRequested: (name: string, fingerprint: string) =>
-    `${name} pediu a recuperação do acesso ao canal de escuta. Impressão digital da chave nova: ${fingerprint}. Quem guarda a chave de recuperação deve confirmar o pedido com a pessoa antes de liberar.`,
+    `${name} pediu a recuperação do acesso ao canal de escuta. Impressão digital da chave nova: ${fingerprint}. Quem guarda o código de recuperação deve confirmar o pedido com a pessoa antes de liberar.`,
   recoveryDeclined: (holder: string) =>
     `${holder} recusou o seu pedido de recuperação do acesso ao canal de escuta. Fale com ${holder} e, se for o caso, faça um pedido novo.`,
   recoveryUsed: (name: string, holder: string, fingerprint: string) =>
-    `A chave de recuperação do canal de escuta foi usada por ${holder} para devolver o acesso a ${name}. Impressão digital da chave nova: ${fingerprint}. Se isso não era esperado, avise o time de Gente.`,
+    `O código de recuperação do canal de escuta foi usado por ${holder} para devolver o acesso a ${name}. Impressão digital da chave nova: ${fingerprint}. Se isso não era esperado, avise o time de Gente.`,
   nowRecipient: (url: string) =>
     `Você passou a receber os relatos do canal de escuta. Cada relato novo chega aqui como aviso, sem o conteúdo: <${url}|abrir na Colmeia>.`,
   noLongerRecipient: 'Você deixou de receber os relatos do canal de escuta.',

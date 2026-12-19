@@ -583,7 +583,7 @@ describe.skipIf(!testDatabaseUrl)('the listening channel sealed end to end', () 
     })
     expect(set.status).toBe(200)
     expect(set.body).toMatchObject({ holder: { id: people.recipient }, canManage: true, key: null })
-    expect(noticesTo('renato').at(-1)?.text).toContain('Rita passou a guardar a chave de recuperação')
+    expect(noticesTo('renato').at(-1)?.text).toContain('Rita passou a guardar o código de recuperação')
     expect((await call(people.recipient, 'GET', '/api/listening/recovery')).body).toMatchObject({
       isHolder: true,
       canManage: false,
@@ -694,7 +694,7 @@ describe.skipIf(!testDatabaseUrl)('the listening channel sealed end to end', () 
     expect(done.status).toBe(200)
     expect(done.body.key.uses).toBe(1)
     expect(noticesTo('rosa').at(-1)?.text).toContain(
-      'A chave de recuperação do canal de escuta foi usada por Rita',
+      'O código de recuperação do canal de escuta foi usado por Rita',
     )
     expect(noticesTo('renato').at(-1)?.text).toContain('Renato')
     expect((await call(renato, 'GET', '/api/listening/keys/me')).body.key.id).toBe(lost.keyId)
@@ -749,7 +749,7 @@ describe.skipIf(!testDatabaseUrl)('the listening channel sealed end to end', () 
       "SELECT count(*)::int AS n FROM listening_envelopes WHERE holder_kind = 'recovery'",
     )
     expect(left.rows[0].n).toBe(0)
-    expect(noticesTo('rita').at(-1)?.text).toContain('Lia passou a guardar a chave de recuperação')
+    expect(noticesTo('rita').at(-1)?.text).toContain('Lia passou a guardar o código de recuperação')
     const fresh = deriveRecoveryKeyPair(generateRecoveryCode())
     const registered = await call(people.peopleTeam, 'PUT', '/api/listening/recovery/key', {
       publicKey: toBase64Url(fresh.publicKey),

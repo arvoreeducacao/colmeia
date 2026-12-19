@@ -15,6 +15,7 @@ import { SlackThreads } from '../slack/threads.js'
 import type { SlackMessage, SlackWebApi } from '../slack/web-api.js'
 import { createListeningModule, type ListeningModule } from './index.js'
 import { findCodes } from './model.js'
+import { pageText } from './page.js'
 
 const config: Config = {
   port: 3000,
@@ -219,6 +220,11 @@ describe.skipIf(!testDatabaseUrl)('the listening channel', () => {
     expect(seen.body).toMatchObject({ canManage: false })
     expect(seen.body.changes).toHaveLength(2)
     expect(seen.body.changes[0]).toMatchObject({ change: 'added', changedBy: { id: people.peopleTeam } })
+  })
+
+  it('agrees the verb of the page intro with how many people receive', () => {
+    expect(pageText.intro('Lia', 1)).toContain('Só Lia lê os relatos')
+    expect(pageText.intro('Lia e Rita', 2)).toContain('Só Lia e Rita leem os relatos')
   })
 
   it('takes an anonymous report on the page without sign-in and gives a protocol and a key once', async () => {
