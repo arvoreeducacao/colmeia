@@ -77,6 +77,9 @@ describe.skipIf(!testDatabaseUrl)('an opening that goes out and finds people', (
     const lia = response.body.prospects.find((p: { name: string }) => p.name === 'Lia Prado')
     expect(lia.hasEmail).toBe(false)
     expect(h.messenger.sent).toHaveLength(0)
+    const outreach = h.gateway.calls.find((call) => call.feature === 'recruiting.sourcing_outreach')
+    expect(outreach?.prompt).toMatch(/^Company: \S/m)
+    expect(outreach?.system).toContain('name only the company in the Company line')
 
     const view = await detail()
     const batch = view.decisions.find((decision) => decision.title.startsWith('Abordar'))
