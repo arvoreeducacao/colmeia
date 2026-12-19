@@ -13,6 +13,7 @@ import { Button, ButtonLink } from '../../ui/button.js'
 import { byText, DataTable, dataColumns } from '../../ui/data-table.js'
 import { EmptyState } from '../../ui/empty-state.js'
 import { HelpTip } from '../../ui/help-tip.js'
+import { ModelHead } from '../../ui/model-head.js'
 import { SearchField } from '../../ui/search-field.js'
 import { searchFilter } from '../../ui/select.js'
 import { Skeleton } from '../../ui/skeleton.js'
@@ -332,14 +333,18 @@ export function TalentPoolView({
   return (
     <>
       <Header help={interpolate(text.help, { months: pool.windowMonths, score: pool.minScore })} />
-      <h1 className="e-visually-hidden">{text.title}</h1>
       {pool.entries.length === 0 ? (
         <div className="e-body">
+          <ModelHead eyebrow={text.eyebrow} title={text.title} summary={text.sub} />
           <EmptyState icon={UsersThree} title={text.empty.title} text={text.empty.text} />
         </div>
       ) : (
         <div className="e-body rc-tp-page">
-          <p className="rc-tp-sub e-muted">{text.sub}</p>
+          <ModelHead
+            eyebrow={text.eyebrow}
+            title={text.title}
+            summary={`${plural(pool.entries.length, text.summary)}. ${text.sub}`}
+          />
           <section className="rc-rj-list" aria-label={text.title}>
             <fieldset className="e-toolbar">
               <legend className="e-visually-hidden">{text.search}</legend>
@@ -385,6 +390,7 @@ export function TalentPoolPage() {
       <>
         <Header />
         <div className="e-body">
+          <ModelHead eyebrow={text.eyebrow} title={text.title} pending />
           <Skeleton shape="table" label={messages.loading} rows={4} />
         </div>
       </>

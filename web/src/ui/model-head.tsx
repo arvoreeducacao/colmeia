@@ -5,19 +5,22 @@ export function ModelHead({
   title,
   summary,
   actions,
+  pending = false,
 }: {
   eyebrow?: ReactNode
   title: ReactNode
   summary?: ReactNode
   actions?: ReactNode
+  pending?: boolean
 }) {
+  const line = pending ? <i className="sk-bone e-model-summary-bone" aria-hidden="true" /> : summary
   return (
     <header className="e-model-head">
       {eyebrow ? <p className="e-model-eyebrow">{eyebrow}</p> : null}
       <h2 className="e-model-title">{title}</h2>
-      {summary || actions ? (
+      {line || actions ? (
         <div className="e-model-row">
-          {summary ? <p className="e-model-summary">{summary}</p> : <span />}
+          {line ? <p className="e-model-summary">{line}</p> : <span />}
           {actions ? <div className="e-model-actions">{actions}</div> : null}
         </div>
       ) : null}

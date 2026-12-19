@@ -148,9 +148,10 @@ kbd,
 }
 
 .e-card {
-  background: var(--card);
-  border: 1px solid var(--line);
-  border-radius: var(--r-card);
+  background: none;
+  border: 0;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
 }
 
 .e-row {
@@ -172,8 +173,8 @@ kbd,
 
 .e-kpis {
   display: grid;
-  border: 1px solid var(--line);
-  border-radius: var(--r-card);
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
   overflow: hidden;
 }
 
@@ -183,6 +184,7 @@ kbd,
 }
 
 .e-kpis > div:first-child {
+  padding-left: 0;
   border-left: none;
 }
 
@@ -309,6 +311,17 @@ kbd,
   margin: 0;
   font-size: var(--cera-text-16);
   color: var(--muted);
+}
+
+.e-model-summary-bone {
+  display: block;
+  width: min(420px, 70vw);
+  height: 18px;
+  margin: 3px 0;
+}
+
+.e-body > .e-model-head {
+  margin-bottom: var(--cera-space-8);
 }
 
 .e-model-summary b {

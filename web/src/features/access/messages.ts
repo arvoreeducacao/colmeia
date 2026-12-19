@@ -1,5 +1,11 @@
 export const messages = {
   title: 'Acessos',
+  eyebrow: 'Base',
+  summary: {
+    line: '{todo}, {people} com conta lida.',
+    todo: { zero: 'Nada para fazer', one: '1 coisa para fazer', other: '{count} coisas para fazer' },
+    people: { zero: 'ninguém', one: '1 pessoa', other: '{count} pessoas' },
+  },
   loading: 'Carregando',
   failure: {
     title: 'Não conseguimos carregar os acessos.',

@@ -7,6 +7,7 @@ import { PageHeader } from '../../shell/page-header.js'
 import { ButtonLink } from '../../ui/button.js'
 import { EmptyState } from '../../ui/empty-state.js'
 import { HelpTip } from '../../ui/help-tip.js'
+import { ModelHead } from '../../ui/model-head.js'
 import { ResourceView } from '../../ui/resource-view.js'
 import { loadOverview, type OverviewStep, type TrackOverview } from './api.js'
 import { emailMessages } from './email-messages.js'
@@ -214,7 +215,6 @@ export function TracksPage() {
     <>
       <PageHeader
         title={messages.overview.title}
-        meta={meta}
         actions={
           <ButtonLink to={newTrackRoute}>
             <Plus aria-hidden="true" />
@@ -223,6 +223,12 @@ export function TracksPage() {
         }
       />
       <div className="e-body lr-body">
+        <ModelHead
+          eyebrow={messages.overview.eyebrow}
+          title={messages.overview.title}
+          pending={resource.status === 'loading'}
+          summary={meta}
+        />
         <ResourceView
           resource={resource}
           loading={messages.loading}

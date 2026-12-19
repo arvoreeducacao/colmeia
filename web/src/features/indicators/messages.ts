@@ -1,5 +1,7 @@
 export const indicatorsMessages = {
   title: 'Indicadores',
+  eyebrow: 'Gente e DP',
+  summary: '{people} pessoas hoje, {admissions} entraram e {exits} saíram em {days} dias. Atualizado em {date}.',
   help: 'Os números de Gente num lugar só, calculados na hora com o que já está na Colmeia. Times com menos de 5 pessoas não aparecem sozinhos.',
   loading: 'Calculando os indicadores',
   failure: {
@@ -12,7 +14,7 @@ export const indicatorsMessages = {
     tag: 'Leitura da semana',
     title: 'O que mudou e o que vale fazer',
     week: 'A IA leu os números na semana de {date}. Nada sai para ninguém até você aprovar.',
-    empty: 'A IA leu os números e não achou nada que peça ação nesta semana.',
+    empty: 'A IA leu os números da semana de {date} e não achou nada que peça ação.',
     none: 'A IA escreve a primeira leitura nesta semana e depois toda segunda.',
     approve: 'Aprovar e mandar',
     pending: { zero: 'Nada para aprovar', one: '1 para aprovar', other: '{count} para aprovar' },

@@ -12,6 +12,7 @@ import { Checkbox } from '../../ui/checkbox.js'
 import { DatePicker } from '../../ui/date-picker.js'
 import { EmptyState } from '../../ui/empty-state.js'
 import { HelpTip } from '../../ui/help-tip.js'
+import { ModelHead } from '../../ui/model-head.js'
 import { ResourceView } from '../../ui/resource-view.js'
 import { type Status, StatusDot } from '../../ui/status-dot.js'
 import { localToday } from '../people/format.js'
@@ -47,6 +48,14 @@ export function groupCycles(cycles: readonly Cycle[]) {
         .sort((a, b) => b.periodStart.localeCompare(a.periodStart)),
     }))
     .filter((group) => group.cycles.length > 0)
+}
+
+function cyclesSummary(cycles: readonly Cycle[]): string {
+  const open = cycles.filter((cycle) => cycle.status === 'open').length
+  return interpolate(text.summary.line, {
+    open: plural(open, text.summary.open),
+    total: plural(cycles.length, text.summary.total),
+  })
 }
 
 export function pendingByCycle(rows: readonly ReviewToSign[]): Map<string, { count: number; first: string }> {
@@ -154,6 +163,12 @@ export function CyclesPage() {
         }
       />
       <div className="e-body">
+        <ModelHead
+          eyebrow={peopleTeam ? text.eyebrow : text.leaderEyebrow}
+          title={title}
+          pending={resource.status === 'loading'}
+          summary={resource.status === 'ready' ? cyclesSummary(resource.data) : undefined}
+        />
         {peopleTeam ? <ProposalSlot today={localToday()} /> : null}
         <ResourceView
           resource={resource}

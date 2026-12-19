@@ -1,7 +1,7 @@
 import { ChartBar, Exam, NotePencil, Phone, Question, TerminalWindow, Wrench } from '@phosphor-icons/react'
 import { type ComponentType, useCallback, useMemo, useState } from 'react'
 import { ApiError } from '../../api/fetch-json.js'
-import { plural } from '../../i18n/format.js'
+import { interpolate, plural } from '../../i18n/format.js'
 import { useSession } from '../../session/session-context.js'
 import { PageHeader } from '../../shell/page-header.js'
 import { AiMarkIcon } from '../../ui/ai.js'
@@ -9,6 +9,7 @@ import { byNumber, byText, DataTable, dataColumns } from '../../ui/data-table.js
 import { EmptyState } from '../../ui/empty-state.js'
 import { FilterBar } from '../../ui/filter-bar.js'
 import { matches } from '../../ui/listbox.js'
+import { ModelHead } from '../../ui/model-head.js'
 import { SearchField, SearchFieldBone } from '../../ui/search-field.js'
 import { Select } from '../../ui/select.js'
 import { type Status, StatusDot } from '../../ui/status-dot.js'
@@ -198,6 +199,7 @@ const assessmentBoneRows = ['first', 'second', 'third', 'fourth'] as const
 export function AssessmentsTableBones() {
   return (
     <div className="e-body">
+      <ModelHead eyebrow={messages.writingLibrary.eyebrow} title={text.title} pending />
       <SearchFieldBone />
       <div className="rc-assessments-loading" role="status" aria-busy="true">
         <span className="e-visually-hidden">{messages.loading}</span>
@@ -287,6 +289,17 @@ export function AssessmentsView({
         actions={canManageScenarios ? <ManageLinks /> : null}
       />
       <div className="e-body">
+        <ModelHead
+          eyebrow={messages.writingLibrary.eyebrow}
+          title={text.title}
+          summary={interpolate(text.summary.line, {
+            total: plural(rows.length, text.summary.total),
+            taken: plural(
+              rows.reduce((sum, row) => sum + row.takenLast30Days, 0),
+              text.summary.taken,
+            ),
+          })}
+        />
         {rows.length === 0 ? (
           <EmptyState icon={Exam} title={text.empty.title} text={text.empty.text} />
         ) : (

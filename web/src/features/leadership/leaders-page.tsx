@@ -9,6 +9,7 @@ import { byNumber, byText, compareText, DataTable, dataColumns } from '../../ui/
 import { EmptyState } from '../../ui/empty-state.js'
 import { HelpTip } from '../../ui/help-tip.js'
 import { matches } from '../../ui/listbox.js'
+import { ModelHead } from '../../ui/model-head.js'
 import { ResourceView } from '../../ui/resource-view.js'
 import { SearchField } from '../../ui/search-field.js'
 import { Select } from '../../ui/select.js'
@@ -311,7 +312,6 @@ export function LeadersPage() {
                   setNoting(true)
                   setSaved(false)
                 }}
-                disabled={noting}
               >
                 <NotePencil aria-hidden="true" />
                 {t.note}
@@ -322,6 +322,19 @@ export function LeadersPage() {
         }
       />
       <div className="e-body ld-body">
+        <ModelHead
+          eyebrow={t.eyebrow}
+          title={t.title}
+          pending={resource.status === 'loading'}
+          summary={
+            resource.status === 'ready'
+              ? interpolate(t.summary, {
+                  talked: resource.data.totals.talkedWithEveryone.toLocaleString('pt-BR'),
+                  total: plural(resource.data.totals.leaders, t.summaryLeaders),
+                })
+              : undefined
+          }
+        />
         {noting ? (
           <NoteForm
             onDone={(done) => {

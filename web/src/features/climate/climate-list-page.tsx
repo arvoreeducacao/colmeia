@@ -10,6 +10,7 @@ import { ButtonLink } from '../../ui/button.js'
 import { byNumber, byText, DataTable, dataColumns, TableEmpty } from '../../ui/data-table.js'
 import { FilterTabs } from '../../ui/filter-tabs.js'
 import { HelpTip } from '../../ui/help-tip.js'
+import { ModelHead } from '../../ui/model-head.js'
 import { ResourceView } from '../../ui/resource-view.js'
 import { type Status, StatusDot } from '../../ui/status-dot.js'
 import {
@@ -202,6 +203,14 @@ export function SurveyList({
   )
 }
 
+function surveysSummary(surveys: readonly SurveySummary[]): string {
+  const open = surveys.filter((survey) => survey.status === 'open').length
+  return interpolate(text.summary.line, {
+    open: plural(open, text.summary.open),
+    total: plural(surveys.length, text.summary.total),
+  })
+}
+
 export function ClimatePage() {
   const session = useSession()
   const manager = managesClimate(session)
@@ -232,6 +241,12 @@ export function ClimatePage() {
         actions={create}
       />
       <div className="e-body">
+        <ModelHead
+          eyebrow={manager ? text.eyebrow : text.leaderEyebrow}
+          title={title}
+          pending={resource.status === 'loading'}
+          summary={resource.status === 'ready' ? surveysSummary(resource.data.surveys) : undefined}
+        />
         {manager ? <ClimateSignalsSection /> : null}
         <ResourceView
           resource={resource}

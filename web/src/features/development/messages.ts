@@ -17,7 +17,14 @@ export const developmentMessages = {
     retry: 'Tentar de novo',
   },
   list: {
+    eyebrow: 'Jornada',
+    leaderEyebrow: 'Meu time',
     title: 'Desenvolvimento',
+    summary: {
+      total: { zero: 'Nenhum PDI', one: '1 PDI', other: '{count} PDIs' },
+      stalled: { zero: '', one: '1 parado', other: '{count} parados' },
+      none: '{total}, nenhum parado.',
+    },
     leaderTitle: 'PDIs do time',
     help: 'A IA rascunha o PDI depois de cada avaliação assinada, a liderança ajusta e aprova, e todo mês a IA passa na pessoa para ver as ações. Parado é PDI com ação atrasada ou rascunho sem aprovação há mais de 14 dias.',
     leaderHelp:

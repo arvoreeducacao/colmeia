@@ -12,6 +12,7 @@ import { byNumber, byText, DataTable, dataColumns, TableEmpty } from '../../ui/d
 import { FilterTabs } from '../../ui/filter-tabs.js'
 import { HelpTip } from '../../ui/help-tip.js'
 import { matches } from '../../ui/listbox.js'
+import { ModelHead } from '../../ui/model-head.js'
 import { ResourceView } from '../../ui/resource-view.js'
 import { SearchField } from '../../ui/search-field.js'
 import { type Status, StatusDot } from '../../ui/status-dot.js'
@@ -30,6 +31,17 @@ import { NewPlanDialog } from './new-plan.js'
 const text = developmentMessages.list
 
 export const states = ['stalled', 'to_approve', 'active', 'all'] as const
+
+function plansSummary(plans: readonly PlanSummary[]): ReactNode {
+  const stalled = plans.filter((plan) => plan.stalled !== null).length
+  const total = plural(plans.length, text.summary.total)
+  if (stalled === 0) return interpolate(text.summary.none, { total })
+  return (
+    <>
+      <b>{plural(stalled, text.summary.stalled)}</b>, {total}.
+    </>
+  )
+}
 export type PlanState = (typeof states)[number]
 
 export function inState(plan: PlanSummary, state: PlanState): boolean {
@@ -301,6 +313,12 @@ export function PlansPage() {
         }
       />
       <div className="e-body">
+        <ModelHead
+          eyebrow={peopleTeam ? text.eyebrow : text.leaderEyebrow}
+          title={title}
+          pending={resource.status === 'loading'}
+          summary={resource.status === 'ready' ? plansSummary(resource.data) : undefined}
+        />
         <ResourceView
           resource={resource}
           loading={text.loading}

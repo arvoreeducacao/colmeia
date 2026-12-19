@@ -7,6 +7,7 @@ import { useSession } from '../../session/session-context.js'
 import { pageTitle } from '../../shell/page-header.js'
 import { Button, ButtonLink } from '../../ui/button.js'
 import { Textarea } from '../../ui/input.js'
+import { ModelHead } from '../../ui/model-head.js'
 import { type GuidanceEntry, guidanceMaxLength } from './api/schemas.js'
 import { ApprovalDeliverySettings } from './approval-delivery.js'
 import { formatClock, formatNumber, formatRelativeTime } from './format.js'
@@ -327,8 +328,12 @@ export function SettingsPage() {
   return (
     <>
       <SettingsHeader />
-      <h1 className="e-visually-hidden">{messages.settings.title}</h1>
       <div className="e-body rc-settings">
+        <ModelHead
+          eyebrow={messages.talentPool.eyebrow}
+          title={messages.settings.title}
+          summary={messages.settings.summary}
+        />
         <MailboxNotice />
         <AccountsSection />
         {canWriteGuidance(session.roles) ? <ApprovalSection /> : null}

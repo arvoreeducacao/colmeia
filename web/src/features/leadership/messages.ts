@@ -27,6 +27,9 @@ export const messages = {
     feedback: 'Feedback',
   },
   list: {
+    eyebrow: 'Jornada',
+    summary: '{talked} de {total} falaram com todo o time no período.',
+    summaryLeaders: { zero: '0 lideranças', one: '1 liderança', other: '{count} lideranças' },
     title: 'Lideranças',
     help: 'Aparece toda liderança com pelo menos uma pessoa no time. Gente e as lideranças acima veem só os números de cada liderança, nunca o que foi dito nas conversas.',
     loading: 'Carregando as lideranças',

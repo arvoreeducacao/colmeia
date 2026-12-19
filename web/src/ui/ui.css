@@ -102,19 +102,20 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  height: 22px;
-  padding: 0 8px;
-  border-radius: var(--r-tag);
-  font-size: 12px;
-  font-weight: 500;
-  background: var(--canvas);
+  font-size: 13px;
+  font-weight: 400;
   color: var(--ink-2);
   white-space: nowrap;
 }
 
+.e-chip + .e-chip::before {
+  content: "·";
+  margin-right: 2px;
+  color: var(--ink-3);
+}
+
 .e-chip-line {
-  background: var(--card);
-  border: 1px solid var(--line);
+  color: var(--ink-2);
 }
 
 .e-dot {
@@ -246,10 +247,11 @@
   flex-direction: column;
   gap: 12px;
   min-width: 0;
-  padding: 16px;
-  border: 1px solid var(--line);
-  border-radius: var(--r-card);
-  background: var(--card);
+  padding: 16px 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+  background: none;
 }
 
 .e-card-header {
@@ -346,9 +348,10 @@
   width: 100%;
   min-height: clamp(220px, 38vh, 380px);
   padding: 32px 24px;
-  border: 1px solid var(--line);
-  border-radius: var(--r-card);
-  background: var(--card);
+  border: 0;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+  background: none;
   text-align: center;
 }
 
@@ -379,15 +382,12 @@
   place-items: center;
   width: 36px;
   height: 36px;
-  margin-bottom: 6px;
-  border-radius: var(--r-tag);
-  background: var(--line-2);
-  color: var(--ink-2);
-  font-size: 18px;
+  margin-bottom: 2px;
+  color: var(--ink-3);
+  font-size: 22px;
 }
 
 .e-error-icon {
-  background: color-mix(in srgb, var(--st-risk) 10%, var(--card));
   color: var(--st-risk);
 }
 

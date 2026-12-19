@@ -10,6 +10,7 @@ import { useAutoGrow } from '../../ui/auto-grow.js'
 import { Button, ButtonLink } from '../../ui/button.js'
 import { EmptyState } from '../../ui/empty-state.js'
 import { HelpTip } from '../../ui/help-tip.js'
+import { ModelHead } from '../../ui/model-head.js'
 import { ResourceView } from '../../ui/resource-view.js'
 import { StatusDot } from '../../ui/status-dot.js'
 import {
@@ -479,6 +480,22 @@ export function PoliciesBoardPage() {
         actions={<ButtonLink to="/policies/new">{t.board.create}</ButtonLink>}
       />
       <div className="e-body po-body">
+        <ModelHead
+          eyebrow={t.board.eyebrow}
+          title={t.board.title}
+          pending={resource.status === 'loading'}
+          summary={
+            resource.status === 'ready'
+              ? interpolate(t.board.summary.line, {
+                  published: plural(
+                    resource.data.policies.filter((policy) => policy.published !== null).length,
+                    t.board.summary.published,
+                  ),
+                  total: plural(resource.data.policies.length, t.board.summary.total),
+                })
+              : undefined
+          }
+        />
         <ResourceView resource={resource} loading={t.board.loading} shape="list" error={t.board.failure}>
           {(board) => <BoardView board={board} />}
         </ResourceView>
