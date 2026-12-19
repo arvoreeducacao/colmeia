@@ -225,6 +225,10 @@ describe('the equipment return on offboarding', () => {
       } as unknown as ActionContext
       const ready = await action?.run(ctx)
       expect(ready?.status).toBe('done')
+      if (key === 'request_revoke')
+        expect(JSON.stringify(ready?.output)).toContain(
+          'Sem remoção automática ainda, tirar também: Bitwarden, ZumZum, Notion, Claude, Cursor, N8N.',
+        )
       await action?.approved?.({ ...ctx, step: { ...ctx.step, output: ready?.output } } as ActionContext)
     }
     expect(cards).toEqual([])
