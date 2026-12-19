@@ -199,6 +199,7 @@ export const messages = {
     breadcrumb: 'Caminho',
     publicPage: 'Página da vaga',
     howItRuns: 'Como esta vaga roda',
+    draftAsked: 'Rascunho pedido em {date}',
     openedAgo: { zero: 'aberta hoje', one: 'aberta há {count} dia', other: 'aberta há {count} dias' },
     goalDue: 'Entrega até {date}',
     goalNoDue: 'Entrega sem prazo',

@@ -41,7 +41,15 @@ import type {
 } from './api/schemas.js'
 import { AskAgent } from './ask-agent.js'
 import { DraftLeader, type LeaderHandlers } from './draft-leader.js'
-import { daysSince, formatClockOrDay, formatDueDate, formatNumber, formatPay, localDate } from './format.js'
+import {
+  daysSince,
+  formatClockOrDay,
+  formatDay,
+  formatDueDate,
+  formatNumber,
+  formatPay,
+  localDate,
+} from './format.js'
 import { InternalMatchesSection } from './internal-matches.js'
 import { MailboxNotice, MailboxPrompt } from './mailbox.js'
 import { messages } from './messages.js'
@@ -806,7 +814,9 @@ export function OpeningView({
     opening.manager.name,
     opening.team,
     opening.pay ? formatPay(opening.pay) : null,
-    plural(daysSince(opening.openedAt, now), text.openedAgo),
+    opening.status === 'draft'
+      ? interpolate(text.draftAsked, { date: formatDay(opening.openedAt) })
+      : plural(daysSince(opening.openedAt, now), text.openedAgo),
   ].filter(Boolean)
 
   const nothingWaiting = decisions.length === 0 && !sending && sent === 0

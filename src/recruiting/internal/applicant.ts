@@ -5,6 +5,7 @@ import type { Pool } from '../../db/pool.js'
 import { isPeopleTeam } from '../../flows/policy.js'
 import type { Reader } from '../../security/audit.js'
 import type { FieldVault, SealedRef } from '../../security/vault.js'
+import { samePhone } from '../channels/whatsapp.js'
 import { AGENT, agentReader, type RecruitingContext, RecruitingError, viewerReader } from '../context.js'
 import { protectedTermsIn } from '../inclusion.js'
 import { fairnessRules, portugueseOutput } from '../prompts.js'
@@ -231,17 +232,45 @@ export class InsiderService {
   async find(application: Application): Promise<InsiderRow | null> {
     const known = await this.store.get(application.id)
     if (known) return known
-    const email = await this.ctx.deps.store.readCandidateContact(
-      agentReader('internal_applicant'),
-      application.candidateId,
-      'email',
-    )
-    if (!email) return null
-    const wanted = email.trim().toLowerCase()
-    const person = (await this.ctx.deps.core.listPeople()).find(
-      (someone) => someone.status === 'active' && someone.workEmail.trim().toLowerCase() === wanted,
-    )
+    const reader = agentReader('internal_applicant')
+    const { store, core } = this.ctx.deps
+    const email = (await store.readCandidateContact(reader, application.candidateId, 'email'))
+      ?.trim()
+      .toLowerCase()
+    const phone = await store.readCandidateContact(reader, application.candidateId, 'phone')
+    if (!email && !phone) return null
+    const active = (await core.listPeople()).filter((someone) => someone.status === 'active')
+    const byWorkEmail = email
+      ? active.find((someone) => someone.workEmail.trim().toLowerCase() === email)
+      : undefined
+    const person = byWorkEmail ?? (await this.matchPersonal(active, email ?? null, phone))
     return person ? this.store.mark(application.id, person.id, null) : null
+  }
+
+  private async matchPersonal(
+    active: readonly Person[],
+    email: string | null,
+    phone: string | null,
+  ): Promise<Person | undefined> {
+    const ids = active.map((someone) => someone.id)
+    const { core } = this.ctx.deps
+    if (email) {
+      const emails = await core.readFieldOfManyAsAgent(
+        AGENT,
+        ids,
+        'personal_email',
+        'internal_applicant_match',
+      )
+      const found = active.find((someone) => emails.get(someone.id)?.trim().toLowerCase() === email)
+      if (found) return found
+    }
+    if (!phone) return undefined
+    const phones = await core.readFieldOfManyAsAgent(AGENT, ids, 'phone', 'internal_applicant_match')
+    const matches = active.filter((someone) => {
+      const known = phones.get(someone.id)
+      return known ? samePhone(known, phone) : false
+    })
+    return matches.length === 1 ? matches[0] : undefined
   }
 
   async read(
