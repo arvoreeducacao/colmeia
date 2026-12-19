@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { nationalHolidays } from '../time/holidays.js'
 
 export const flowKinds = ['hiring', 'admission', 'position_change', 'time_off', 'offboarding'] as const
 export const flowKindSchema = z.enum(flowKinds)
@@ -240,12 +241,25 @@ export function addDays(date: string, days: number): string {
   return value.toISOString().slice(0, 10)
 }
 
+export function workingDayOnOrBefore(date: string, daysOff: ReadonlySet<string>): string {
+  let day = date
+  for (let guard = 0; guard < 30; guard++) {
+    const weekday = new Date(`${day}T00:00:00Z`).getUTCDay()
+    const holidays = nationalHolidays(Number(day.slice(0, 4)))
+    if (weekday !== 0 && weekday !== 6 && !daysOff.has(day) && !holidays.includes(day)) return day
+    day = addDays(day, -1)
+  }
+  return day
+}
+
 export function stepDates(
-  step: Pick<FlowStepDefinition, 'day' | 'until'>,
+  step: Pick<FlowStepDefinition, 'day' | 'until' | 'collects'>,
   anchorDate: string | null,
+  daysOff: ReadonlySet<string> = new Set(),
 ): { dueDate: string | null; runsOn: string | null } {
   if (!anchorDate) return { dueDate: null, runsOn: null }
-  const dueDate = addDays(anchorDate, step.day)
+  const date = addDays(anchorDate, step.day)
+  const dueDate = step.until && step.collects.length > 0 ? workingDayOnOrBefore(date, daysOff) : date
   return { dueDate, runsOn: step.until ? null : dueDate }
 }
 

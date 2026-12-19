@@ -130,6 +130,8 @@ const flows = createFlowsModule({
   core,
   gateway,
   board: requestBoard,
+  daysOff: async () =>
+    (await pool.query<{ date: string }>('SELECT date FROM time_off_holidays')).rows.map((row) => row.date),
   timeZone: process.env.TIME_ZONE || undefined,
 })
 if (!boardConfig)
@@ -586,6 +588,12 @@ backgroundLoops.push(
         if (refreshed) console.log(`flow notes refreshed after boot: ${refreshed}`)
       })
       .catch((error: unknown) => console.error('flow note refresh after boot failed', error))
+    flows.engine
+      .refreshDueDates()
+      .then((refreshed) => {
+        if (refreshed) console.log(`flow deadlines moved to working days after boot: ${refreshed}`)
+      })
+      .catch((error: unknown) => console.error('flow deadline refresh after boot failed', error))
   },
   () => {
     new ComplianceStore(pool)

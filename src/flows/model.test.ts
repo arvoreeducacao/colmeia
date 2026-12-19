@@ -86,12 +86,26 @@ describe('flow template definition', () => {
   })
 
   it('counts the due date from the anchor and runs a step on its day unless it says "by that day"', () => {
-    expect(stepDates({ day: -3, until: true }, '2027-01-11')).toEqual({ dueDate: '2027-01-08', runsOn: null })
-    expect(stepDates({ day: 45, until: false }, '2027-01-11')).toEqual({
+    expect(stepDates({ day: -3, until: true, collects: [] }, '2027-01-11')).toEqual({
+      dueDate: '2027-01-08',
+      runsOn: null,
+    })
+    expect(stepDates({ day: 45, until: false, collects: [] }, '2027-01-11')).toEqual({
       dueDate: '2027-02-25',
       runsOn: '2027-02-25',
     })
-    expect(stepDates({ day: 1, until: false }, null)).toEqual({ dueDate: null, runsOn: null })
+    expect(stepDates({ day: 1, until: false, collects: [] }, null)).toEqual({ dueDate: null, runsOn: null })
+  })
+
+  it('moves a document deadline that falls on a weekend or a holiday to the working day before', () => {
+    const collects = [{ key: 'id', name: 'RG', required: true }] as never
+    expect(stepDates({ day: -10, until: true, collects }, '2027-01-04').dueDate).toBe('2026-12-24')
+    expect(stepDates({ day: -10, until: true, collects }, '2027-01-11').dueDate).toBe('2026-12-31')
+    expect(stepDates({ day: -2, until: true, collects }, '2027-01-11').dueDate).toBe('2027-01-08')
+    expect(stepDates({ day: -3, until: true, collects }, '2027-01-11', new Set(['2027-01-08'])).dueDate).toBe(
+      '2027-01-07',
+    )
+    expect(stepDates({ day: -10, until: true, collects: [] }, '2027-01-04').dueDate).toBe('2026-12-25')
   })
 })
 
