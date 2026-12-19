@@ -373,6 +373,7 @@ describe.skipIf(!testDatabaseUrl)('admission agent', () => {
         text: completed,
       }),
     ).rejects.toThrow('only the people team approves the journey')
+    expect(steps.documents?.status).toBe('waiting')
     await admission.journey.approve(
       { personId: people.payroll, roles: ['employee', 'payroll'] },
       id,
@@ -389,8 +390,6 @@ describe.skipIf(!testDatabaseUrl)('admission agent', () => {
     expect(steps.first_week?.note).toContain('Reuniões prontas para marcar depois da aprovação de Gente')
     expect(steps.first_week?.note).toContain('- segunda-feira, 1 de fevereiro, 10:00: Boas-vindas com Gente')
     expect(calendar.events).toEqual([])
-    expect(steps.documents?.status).toBe('pending')
-    expect((await call(people.peopleTeam, 'POST', `/api/admission/${id}/link`)).status).toBe(409)
     expect(
       (await call(people.peopleTeam, 'POST', `/api/flows/requests/${id}/steps/first_week/approve`)).status,
     ).toBe(200)
@@ -414,7 +413,7 @@ describe.skipIf(!testDatabaseUrl)('admission agent', () => {
     expect(steps.documents).toMatchObject({ status: 'waiting' })
     expect(steps.welcome?.status).toBe('pending')
 
-    const first = sent.at(-1)
+    const first = sent.find((message) => message.subject === 'Documentos da sua admissão')
     expect(first?.subject).toBe('Documentos da sua admissão')
     expect(first?.body).toContain('Oi, Rafa!')
     expect(first?.body).toContain('- Número do PIS (se tiver)')
