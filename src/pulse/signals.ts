@@ -300,6 +300,58 @@ export function gatherGroups(input: {
   return [...groups.values()].filter((group) => group.people >= MIN_GROUP_SIZE && group.signals.length > 0)
 }
 
+export function companyRoot(teams: readonly GroupTeam[]): string | null {
+  const known = new Set(teams.map((team) => team.id))
+  const roots = teams.filter((team) => !team.parentId || !known.has(team.parentId))
+  const [root] = roots
+  if (roots.length !== 1 || !root) return null
+  return teams.some((team) => team.parentId === root.id) ? root.id : null
+}
+
+export function withoutCompanyRoot<T extends GroupTeam>(teams: readonly T[]): T[] {
+  const root = companyRoot(teams)
+  return root ? teams.filter((team) => team.id !== root) : [...teams]
+}
+
+const signalPrint = (signals: readonly Signal[]) =>
+  signals
+    .map(
+      (signal) =>
+        `${signal.source}:${signal.topic}:${signal.current.toFixed(2)}:${signal.previous?.toFixed(2) ?? '-'}`,
+    )
+    .sort()
+    .join('|')
+
+export function withoutRepeats<T extends { key: string; people: number; signals: readonly Signal[] }>(
+  groups: readonly T[],
+  teams: readonly GroupTeam[],
+): T[] {
+  const root = companyRoot(teams)
+  const byKey = new Map(groups.map((group) => [group.key, group]))
+  const teamById = new Map(teams.map((team) => [team.id, team]))
+  const nearestShown = (key: string): T | undefined => {
+    const seen = new Set<string>([key])
+    let parentId = teamById.get(key)?.parentId ?? null
+    while (parentId && !seen.has(parentId)) {
+      seen.add(parentId)
+      const found = parentId === root ? undefined : byKey.get(parentId)
+      if (found) return found
+      parentId = teamById.get(parentId)?.parentId ?? null
+    }
+    return byKey.get(COMPANY_GROUP)
+  }
+  return groups.filter((group) => {
+    if (group.key === COMPANY_GROUP) return true
+    if (group.key === root && byKey.has(COMPANY_GROUP)) return false
+    const above = nearestShown(group.key)
+    return !(
+      above &&
+      above.people === group.people &&
+      signalPrint(above.signals) === signalPrint(group.signals)
+    )
+  })
+}
+
 const writingSchema = z.object({
   groups: z.array(
     z.object({
@@ -613,7 +665,7 @@ export class ClimateSignals {
           week,
           today: this.deps.pulse.today(),
           people: people.filter((person) => person.status === 'active' || person.status === 'onboarding'),
-          teams,
+          teams: withoutCompanyRoot(teams),
         },
       )
     } catch (error) {
@@ -636,7 +688,7 @@ export class ClimateSignals {
       {
         day,
         people: people.filter((person) => person.status === 'active' || person.status === 'onboarding'),
-        teams,
+        teams: withoutCompanyRoot(teams),
         sensitive: new Set([...gente, ...admins]),
       },
     )
@@ -670,11 +722,12 @@ export class ClimateSignals {
     )
     const survey = await this.deps.store.latestSurvey()
     const today = this.deps.pulse.today()
-    const [records, teams] = await Promise.all([
+    const [records, allTeams] = await Promise.all([
       this.deps.store.conversationClimate(addDays(today, -(2 * CONVERSATION_WINDOW_DAYS - 1))),
       this.deps.core.listTeams(),
     ])
-    return gatherGroups({
+    const teams = withoutCompanyRoot(allTeams)
+    const groups = gatherGroups({
       conversations: conversationGroups({ teams, records, today }),
       slack: slackGroups({ teams, rows: await this.slackRows(week), week }),
       checkin: current ? { current, earlier } : null,
@@ -687,6 +740,7 @@ export class ClimateSignals {
           }
         : null,
     })
+    return withoutRepeats(groups, allTeams)
   }
 
   private async write(week: string, groups: readonly GroupInput[]): Promise<Writing | null> {
@@ -716,7 +770,7 @@ export class ClimateSignals {
   async view(viewer: Viewer) {
     if (!managesSignals(viewer)) throw new ClimateSignalsError('forbidden', 'only the people team reads it')
     const week = mondayOf(this.deps.pulse.today())
-    const [launch, reading, checkins, survey, conversations, slackRows] = await Promise.all([
+    const [launch, stored, checkins, survey, conversations, slackRows, teams] = await Promise.all([
       this.deps.launches.get('climate_signals'),
       this.deps.store.latest(),
       this.deps.store.latestCheckins(1),
@@ -725,7 +779,9 @@ export class ClimateSignals {
         addDays(this.deps.pulse.today(), -(2 * CONVERSATION_WINDOW_DAYS - 1)),
       ),
       this.slackRows(week),
+      this.deps.core.listTeams(),
     ])
+    const reading = stored ? { ...stored, groups: withoutRepeats(stored.groups, teams) } : null
     const sources: SourceState[] = [
       { source: 'survey', connected: survey !== null },
       { source: 'checkin', connected: checkins.length > 0 },

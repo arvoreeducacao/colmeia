@@ -1,7 +1,14 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { MemoryRouter } from 'react-router'
 import { describe, expect, it } from 'vitest'
-import { decidedLine, SignalsView, signalLine, sourcesLine } from './climate-signals.js'
+import {
+  byAttention,
+  decidedLine,
+  repeatedNames,
+  SignalsView,
+  signalLine,
+  sourcesLine,
+} from './climate-signals.js'
 import { signalsSchema } from './signals-api.js'
 import { exampleDecision, exampleSignals } from './signals-example.js'
 import { signalsMessages as t } from './signals-messages.js'
@@ -40,6 +47,29 @@ describe('climate reading by other signals', () => {
     expect(signalLine({ source: 'slack', topic: 'Slack', current: 3, previous: null, answers: 7 })).toBe(
       'Slack · clima 3,0',
     )
+  })
+
+  it('opens with the company, then what asks for attention, and names the leader when two teams share a name', () => {
+    const [sales, care, company] = exampleSignals().reading?.groups ?? []
+    if (!sales || !care || !company) throw new Error('example changed')
+    const careInner = {
+      ...care,
+      id: 'g-care-inner',
+      key: 'care-inner',
+      direction: 'steady' as const,
+      leader: { id: 'p-lia', name: 'Lia Prado' },
+      signals: [{ source: 'slack' as const, topic: 'Slack', current: 2, previous: null, answers: 6 }],
+    }
+    const ordered = byAttention([care, careInner, sales, company])
+    expect(ordered.map((group) => group.id)).toEqual([company.id, sales.id, careInner.id, care.id])
+    expect([...repeatedNames(ordered)]).toEqual(['Atendimento'])
+    const html = render({
+      ...exampleSignals(),
+      reading: { id: 'r', week: '2026-12-14', groups: [care, careInner, sales, company] },
+    })
+    expect(html).toContain('time de Lia Prado · estável')
+    expect(html).not.toContain('time de Ícaro Nogueira')
+    expect(html.indexOf('Vendas')).toBeLessThan(html.indexOf('Atendimento'))
   })
 
   it('waits for Gente to switch it on', () => {

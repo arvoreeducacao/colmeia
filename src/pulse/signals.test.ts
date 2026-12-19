@@ -14,6 +14,7 @@ import {
   ClimateReadingStore,
   ClimateSignals,
   type ConversationRecord,
+  companyRoot,
   composeReadings,
   conversationGroups,
   directionOf,
@@ -22,6 +23,8 @@ import {
   gatherGroups,
   isSafeText,
   nameTokens,
+  withoutCompanyRoot,
+  withoutRepeats,
 } from './signals.js'
 
 const sales = '00000000-0000-4000-8000-0000000000a1'
@@ -163,6 +166,61 @@ describe('what meetings add to the climate reading', () => {
       'checkin',
       'conversations',
     ])
+  })
+})
+
+describe('groups the reading would repeat', () => {
+  const root = { id: 'root', parentId: null }
+  const careTeam = { id: 'care', parentId: 'root' }
+  const careInner = { id: 'care-inner', parentId: 'care' }
+  const careCore = { id: 'care-core', parentId: 'care-inner' }
+  const ops = { id: 'ops', parentId: 'root' }
+  const teams = [root, careTeam, careInner, careCore, ops]
+  const signal = (current: number, previous: number | null = null) => ({
+    source: 'conversations' as const,
+    topic: 'Conversas',
+    current,
+    previous,
+    answers: 6,
+  })
+  const group = (key: string, people: number, signals = [signal(3)]) => ({ key, people, signals })
+
+  it('treats a single top team with teams below it as the company itself', () => {
+    expect(companyRoot(teams)).toBe('root')
+    expect(companyRoot([root, { id: 'other', parentId: null }])).toBeNull()
+    expect(companyRoot([root])).toBeNull()
+    expect(withoutCompanyRoot(teams).map((team) => team.id)).toEqual([
+      'care',
+      'care-inner',
+      'care-core',
+      'ops',
+    ])
+  })
+
+  it('drops the top team that repeats the company and a team with the same people and numbers as the one above', () => {
+    const groups = [
+      group('company', 20, [signal(3.1, 3.1), signal(4)]),
+      group('root', 20, [signal(3.1, 3.1), signal(3)]),
+      group('care', 12, [signal(3.5)]),
+      group('care-inner', 7, [signal(3.7)]),
+      group('care-core', 7, [signal(3.7)]),
+      group('ops', 8, [signal(2.9)]),
+    ]
+    expect(withoutRepeats(groups, teams).map((item) => item.key)).toEqual([
+      'company',
+      'care',
+      'care-inner',
+      'ops',
+    ])
+  })
+
+  it('keeps a team with the same size as the one above when its numbers differ', () => {
+    const groups = [
+      group('company', 12),
+      group('care', 7, [signal(3.5)]),
+      group('care-inner', 7, [signal(3.1)]),
+    ]
+    expect(withoutRepeats(groups, teams).map((item) => item.key)).toEqual(['company', 'care', 'care-inner'])
   })
 })
 

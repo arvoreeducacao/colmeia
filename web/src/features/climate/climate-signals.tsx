@@ -55,6 +55,34 @@ export function decidedLine(group: GroupReading): string {
   return interpolate(group.sent ? t.sent : t.notSent, { leader, time })
 }
 
+const directionRank: Record<GroupReading['direction'], number> = { worse: 0, steady: 1, better: 2 }
+
+const lowest = (group: GroupReading) => Math.min(...group.signals.map((signal) => signal.current), 5)
+
+export function byAttention(groups: readonly GroupReading[]): GroupReading[] {
+  const rank = (group: GroupReading) => [
+    group.teamName === null ? 0 : 1,
+    group.status === 'proposed' ? 0 : 1,
+    directionRank[group.direction],
+    lowest(group),
+  ]
+  return [...groups].sort((a, b) => {
+    const left = rank(a)
+    const right = rank(b)
+    const index = left.findIndex((value, position) => value !== right[position])
+    if (index >= 0) return (left[index] ?? 0) - (right[index] ?? 0)
+    return (a.teamName ?? '').localeCompare(b.teamName ?? '', 'pt-BR')
+  })
+}
+
+export function repeatedNames(groups: readonly GroupReading[]): Set<string> {
+  const seen = new Map<string, number>()
+  for (const group of groups) {
+    if (group.teamName) seen.set(group.teamName, (seen.get(group.teamName) ?? 0) + 1)
+  }
+  return new Set([...seen].filter(([, count]) => count > 1).map(([name]) => name))
+}
+
 type Phase = 'shown' | 'leaving' | 'undo' | 'gone'
 type Row = { group: GroupReading; phase: Phase; fresh: boolean }
 
@@ -157,12 +185,14 @@ function Proposal({
 
 function GroupRow({
   row,
+  repeated,
   primary,
   busy,
   error,
   onMove,
 }: {
   row: Row
+  repeated: boolean
   primary: boolean
   busy: boolean
   error: boolean
@@ -189,6 +219,7 @@ function GroupRow({
         <p className="cs-head">
           <b>{name}</b>
           <span className="cs-meta">
+            {repeated && group.leader ? `${interpolate(t.ledBy, { leader: group.leader.name })} · ` : ''}
             {t.direction[group.direction]} · {plural(group.people, t.people)}
           </span>
         </p>
@@ -230,7 +261,11 @@ function GroupRow({
 
 export function GroupList({ groups }: { groups: readonly GroupReading[] }) {
   const [rows, setRows] = useState<Row[]>(() =>
-    groups.map((group) => ({ group, phase: group.status === 'dismissed' ? 'gone' : 'shown', fresh: false })),
+    byAttention(groups).map((group) => ({
+      group,
+      phase: group.status === 'dismissed' ? 'gone' : 'shown',
+      fresh: false,
+    })),
   )
   const [busy, setBusy] = useState<string | null>(null)
   const [failed, setFailed] = useState<string | null>(null)
@@ -272,12 +307,14 @@ export function GroupList({ groups }: { groups: readonly GroupReading[] }) {
     }
   }
   const primary = firstProposed(rows)
+  const repeated = repeatedNames(rows.map((row) => row.group))
   return (
     <ul className="cs-groups">
       {rows.map((row) => (
         <GroupRow
           key={row.group.id}
           row={row}
+          repeated={row.group.teamName !== null && repeated.has(row.group.teamName)}
           primary={row.group.id === primary}
           busy={busy === row.group.id}
           error={failed === row.group.id}
