@@ -300,6 +300,34 @@ export function gatherGroups(input: {
   return [...groups.values()].filter((group) => group.people >= MIN_GROUP_SIZE && group.signals.length > 0)
 }
 
+export function teamLeaders(
+  people: readonly Pick<Person, 'id' | 'name' | 'preferredName' | 'status'>[],
+  teams: readonly { id: string; leadId: string | null }[],
+): Map<string, { id: string; name: string }> {
+  const byId = new Map(people.map((person) => [person.id, person]))
+  const leaders = new Map<string, { id: string; name: string }>()
+  for (const team of teams) {
+    const lead = team.leadId ? byId.get(team.leadId) : undefined
+    if (lead && (lead.status === 'active' || lead.status === 'onboarding'))
+      leaders.set(team.id, { id: lead.id, name: lead.preferredName ?? lead.name })
+  }
+  return leaders
+}
+
+export function leadersOnRepeatedNames<
+  T extends { key: string; teamName: string | null; leader: { id: string; name: string } | null },
+>(groups: readonly T[], leaders: ReadonlyMap<string, { id: string; name: string }>): T[] {
+  const counts = new Map<string, number>()
+  for (const group of groups) {
+    if (group.teamName) counts.set(group.teamName, (counts.get(group.teamName) ?? 0) + 1)
+  }
+  return groups.map((group) =>
+    group.teamName && (counts.get(group.teamName) ?? 0) > 1 && !group.leader
+      ? { ...group, leader: leaders.get(group.key) ?? null }
+      : group,
+  )
+}
+
 export function companyRoot(teams: readonly GroupTeam[]): string | null {
   const known = new Set(teams.map((team) => team.id))
   const roots = teams.filter((team) => !team.parentId || !known.has(team.parentId))
@@ -629,13 +657,7 @@ export class ClimateSignals {
     const groups = await this.gather(week)
     if (groups.length === 0) return null
     const [people, teams] = await Promise.all([this.deps.core.listPeople(), this.deps.core.listTeams()])
-    const byId = new Map(people.map((person) => [person.id, person]))
-    const leaders = new Map<string, { id: string; name: string }>()
-    for (const team of teams) {
-      const lead = team.leadId ? byId.get(team.leadId) : undefined
-      if (lead && (lead.status === 'active' || lead.status === 'onboarding'))
-        leaders.set(team.id, { id: lead.id, name: lead.preferredName ?? lead.name })
-    }
+    const leaders = teamLeaders(people, teams)
     const writing = await this.write(week, groups)
     return this.deps.store.save(week, composeReadings({ groups, writing, people, leaders }))
   }
@@ -770,7 +792,7 @@ export class ClimateSignals {
   async view(viewer: Viewer) {
     if (!managesSignals(viewer)) throw new ClimateSignalsError('forbidden', 'only the people team reads it')
     const week = mondayOf(this.deps.pulse.today())
-    const [launch, stored, checkins, survey, conversations, slackRows, teams] = await Promise.all([
+    const [launch, stored, checkins, survey, conversations, slackRows, teams, people] = await Promise.all([
       this.deps.launches.get('climate_signals'),
       this.deps.store.latest(),
       this.deps.store.latestCheckins(1),
@@ -780,8 +802,14 @@ export class ClimateSignals {
       ),
       this.slackRows(week),
       this.deps.core.listTeams(),
+      this.deps.core.listPeople(),
     ])
-    const reading = stored ? { ...stored, groups: withoutRepeats(stored.groups, teams) } : null
+    const reading = stored
+      ? {
+          ...stored,
+          groups: leadersOnRepeatedNames(withoutRepeats(stored.groups, teams), teamLeaders(people, teams)),
+        }
+      : null
     const sources: SourceState[] = [
       { source: 'survey', connected: survey !== null },
       { source: 'checkin', connected: checkins.length > 0 },

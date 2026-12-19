@@ -22,7 +22,9 @@ import {
   type GroupMeans,
   gatherGroups,
   isSafeText,
+  leadersOnRepeatedNames,
   nameTokens,
+  teamLeaders,
   withoutCompanyRoot,
   withoutRepeats,
 } from './signals.js'
@@ -212,6 +214,31 @@ describe('groups the reading would repeat', () => {
       'care-inner',
       'ops',
     ])
+  })
+
+  it('names the leader only where two groups share a team name', () => {
+    const leaders = teamLeaders(
+      [
+        { id: 'p-lia', name: 'Lia Prado', preferredName: null, status: 'active' },
+        { id: 'p-davi', name: 'Davi Rocha', preferredName: 'Davi', status: 'active' },
+        { id: 'p-gone', name: 'Rui Teles', preferredName: null, status: 'offboarded' },
+      ],
+      [
+        { id: 'care', leadId: 'p-lia' },
+        { id: 'care-inner', leadId: 'p-davi' },
+        { id: 'ops', leadId: 'p-gone' },
+      ],
+    )
+    expect(leaders.get('ops')).toBeUndefined()
+    const named = leadersOnRepeatedNames(
+      [
+        { key: 'care', teamName: 'Atendimento', leader: null },
+        { key: 'care-inner', teamName: 'Atendimento', leader: null },
+        { key: 'ops', teamName: 'Operações', leader: null },
+      ],
+      new Map([...leaders, ['ops', { id: 'p-x', name: 'Someone' }]]),
+    )
+    expect(named.map((group) => group.leader?.name ?? null)).toEqual(['Lia Prado', 'Davi', null])
   })
 
   it('keeps a team with the same size as the one above when its numbers differ', () => {
