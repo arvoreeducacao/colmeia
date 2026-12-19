@@ -359,6 +359,8 @@ export function createHandoffActions(deps: HandoffDeps, kind: FlowKind): FlowAct
       return 'O quadro de pedidos do TI não está ligado na Colmeia.'
     if (target !== 'it_board' && !deps.direct) return 'O Slack não está ligado na Colmeia.'
     if (target === 'leader' && (await receivers(ctx, 'leader')).length === 0) return LEADER_MISSING
+    if ((target === 'payroll' || target === 'people_team') && (await receivers(ctx, target)).length === 0)
+      return `Ninguém tem o papel de ${target === 'payroll' ? 'DP' : 'Gente'} na Colmeia para receber no Slack.`
     return null
   }
 
@@ -402,13 +404,16 @@ export function createHandoffActions(deps: HandoffDeps, kind: FlowKind): FlowAct
         if (previous.success && previous.data.sentAt) {
           const f = await facts(ctx)
           const text = spec.reminder(f)
+          let reached = true
           if (spec.target === 'it_board') {
             const card = previous.data.refs?.[0]
             if (card && deps.board) await deps.board.note(card, text)
-          } else await dm(await receivers(ctx, spec.target), text)
+          } else reached = (await dm(await receivers(ctx, spec.target), text)).length > 0
           return {
             status: 'done',
-            note: `Lembrete mandado para ${spec.target === 'people_team' ? 'Gente, no Slack' : targetLabel[spec.target]}.`,
+            note: reached
+              ? `Lembrete mandado para ${spec.target === 'people_team' ? 'Gente, no Slack' : targetLabel[spec.target]}.`
+              : 'O lembrete não chegou a ninguém no Slack.',
             output: { ...previous.data, remindedAt: ctx.now.toISOString() },
           }
         }
@@ -475,6 +480,14 @@ export function createHandoffActions(deps: HandoffDeps, kind: FlowKind): FlowAct
           refs = [card.id]
         } else {
           refs = await dm(await receivers(ctx, spec.target), `*${draft.title}*\n${draft.body}`)
+          if (refs.length === 0) {
+            return {
+              status: 'waiting',
+              note: 'A mensagem não chegou a ninguém no Slack. Copie o texto abaixo, mande à mão e marque como feito.',
+              output: { draft, sentAt: null },
+              wakeAt: null,
+            }
+          }
         }
         const output: HandoffOutput = {
           draft,

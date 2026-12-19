@@ -320,11 +320,13 @@ export class AdmissionService {
           key: 'follow_medical_exam',
           name: 'Acompanhar o exame admissional',
           run: (ctx) => this.followMedicalExam(ctx),
+          approved: async () => ({ note: 'O DP conferiu e aprovou o ASO.' }),
         },
         {
           key: 'draft_signature',
           name: 'Montar a assinatura de e-mail',
           run: (ctx) => this.draftSignature(ctx),
+          approved: async () => ({ note: 'Assinatura aprovada por Gente.' }),
         },
         {
           key: 'send_contract',
@@ -570,7 +572,8 @@ export class AdmissionService {
   private async sendContract(ctx: ActionContext): Promise<Partial<ActionResult> | undefined> {
     const signatree = this.deps.signatree
     const draft = parseOutput(contractOutputSchema, ctx.step.output)
-    if (!signatree || !draft || draft.manual || !draft.envelopeId) return undefined
+    if (!signatree || !draft || draft.manual || !draft.envelopeId)
+      return { note: 'Gente confirmou que a pessoa assinou o contrato.' }
     if (draft.sentAt) return { status: 'waiting', wakeAt: ctx.now, output: draft }
     try {
       const sent = await signatree.client.send(draft.envelopeId, `admission:${ctx.request.id}:send`)

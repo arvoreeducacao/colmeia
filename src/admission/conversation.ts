@@ -70,8 +70,18 @@ export class AdmissionConversation {
   constructor(private readonly deps: AdmissionConversationDeps) {}
 
   async receive(applicationId: string, message: { body: string; externalId: string }): Promise<void> {
+    if (!(await this.deps.hires.receive(applicationId, message))) return
+    await this.respond(applicationId, message.body)
+  }
+
+  async resume(applicationId: string): Promise<void> {
+    const last = (await this.deps.hires.conversation(applicationId)).at(-1)
+    if (last?.direction !== 'inbound') return
+    await this.respond(applicationId, last.body)
+  }
+
+  private async respond(applicationId: string, body: string): Promise<void> {
     const { hires, engine } = this.deps
-    if (!(await hires.receive(applicationId, message))) return
     const hire = await hires.hire(applicationId)
     if (!hire) return
     const request = await engine.findOpen('admission', `application:${applicationId}`)
@@ -80,7 +90,7 @@ export class AdmissionConversation {
     if (holder) {
       await this.tell(
         holder,
-        `*${hire.candidateName}* escreveu no WhatsApp: "${message.body.slice(0, 300)}"`,
+        `*${hire.candidateName}* escreveu no WhatsApp: "${body.slice(0, 300)}"`,
         request,
       )
       return
@@ -98,7 +108,7 @@ export class AdmissionConversation {
     )
     await this.tell(
       owner,
-      `A IA passou para você a conversa de WhatsApp com *${hire.candidateName}*, que está em admissão. ${output.reason}\nÚltima mensagem: "${message.body.slice(0, 300)}"`,
+      `A IA passou para você a conversa de WhatsApp com *${hire.candidateName}*, que está em admissão. ${output.reason}\nÚltima mensagem: "${body.slice(0, 300)}"`,
       request,
     )
   }

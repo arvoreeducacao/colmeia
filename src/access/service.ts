@@ -140,6 +140,18 @@ export class AccessService {
     return [...saved, ...read]
   }
 
+  private async keepReadSystems(systemIds: readonly string[]): Promise<boolean> {
+    const saved = await this.deps.repository.listSystems()
+    const known = await this.systemsWithReadings()
+    for (const id of new Set(systemIds)) {
+      if (saved.some((system) => system.id === id)) continue
+      const read = known.find((system) => system.id === id)
+      if (!read) return false
+      await this.deps.repository.saveSystem(read)
+    }
+    return true
+  }
+
   private async packageMap() {
     return new Map((await this.deps.repository.listPackages()).map((item) => [item.positionId, item]))
   }
@@ -499,9 +511,7 @@ export class AccessService {
   ): Promise<AccessTask> {
     this.guard(viewer)
     const { repository } = this.deps
-    if (!(await this.systemsWithReadings()).some((system) => system.id === input.systemId)) {
-      throw new AccessError('unknown_system')
-    }
+    if (!(await this.keepReadSystems([input.systemId]))) throw new AccessError('unknown_system')
     if (!(await this.deps.people.listPeople()).some((person) => person.id === input.personId)) {
       throw new AccessError('unknown_person')
     }
@@ -549,8 +559,8 @@ export class AccessService {
     items: readonly PackageItem[],
   ): Promise<AccessPackage> {
     this.guard(viewer)
-    const systems = new Set((await this.systemsWithReadings()).map((system) => system.id))
-    if (items.some((item) => !systems.has(item.systemId))) throw new AccessError('unknown_system')
+    if (!(await this.keepReadSystems(items.map((item) => item.systemId))))
+      throw new AccessError('unknown_system')
     const unique = [...new Map(items.map((item) => [item.systemId, item])).values()]
     const saved: AccessPackage = { positionId, items: unique }
     await this.deps.repository.savePackage(saved)

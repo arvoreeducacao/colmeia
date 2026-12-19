@@ -68,6 +68,22 @@ describe('access board with account readings', () => {
     expect(board.reading[0]).not.toHaveProperty('holders')
   })
 
+  it('registers a system it only reads when Gente puts it in a package or asks to remove an account', async () => {
+    const { service, repository } = setup(() => [
+      reading('slack', 'Slack', [ids.bruno]),
+      reading('google', 'Google Workspace', [ids.bruno, ids.ana]),
+    ])
+    await service.savePackage(peopleTeam, ids.data, [{ systemId: 'slack', scope: null }])
+    await service.request(peopleTeam, { personId: ids.ana, systemId: 'google', action: 'revoke' })
+    expect((await repository.listSystems()).map((system) => [system.id, system.name, system.icon])).toEqual([
+      ['slack', 'Slack', 'slack-logo'],
+      ['google', 'Google Workspace', 'google-logo'],
+    ])
+    await expect(
+      service.savePackage(peopleTeam, ids.data, [{ systemId: 'nope', scope: null }]),
+    ).rejects.toMatchObject({ code: 'unknown_system' })
+  })
+
   it('keeps someone who left out of the board once the account is gone', async () => {
     const { service } = setup(() => [reading('google', 'Google Workspace', [ids.bruno])])
     const board = await service.board(peopleTeam)
