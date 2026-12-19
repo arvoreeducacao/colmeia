@@ -47,8 +47,8 @@ function layout(title: string, body: string): string {
 
 export const pageText = {
   title: 'Canal de escuta',
-  intro: (names: string) =>
-    `Conte uma situação que você viveu ou viu no trabalho. Só ${names} leem os relatos. A liderança e quem administra a Colmeia não leem.`,
+  intro: (names: string, count: number) =>
+    `Conte uma situação que você viveu ou viu no trabalho. Só ${names} ${count === 1 ? 'lê' : 'leem'} os relatos. A liderança e quem administra a Colmeia não leem.`,
   anonymous:
     'Esta página não pede login e não guarda quem você é. Se quiser se identificar, escreva o seu nome no relato.',
   noRecipients: 'O canal de escuta ainda não tem quem receba os relatos. Procure o time de Gente.',
@@ -94,7 +94,7 @@ function formPage(recipients: readonly { id: string; name: string }[], error?: s
   return layout(
     pageText.title,
     `<h1>${pageText.title}</h1>
-<p>${escapeHtml(pageText.intro(joinNames(recipients.map((recipient) => recipient.name))))}</p>
+<p>${escapeHtml(pageText.intro(joinNames(recipients.map((recipient) => recipient.name)), recipients.length))}</p>
 <p class="muted">${pageText.anonymous}</p>
 ${error ? `<p class="error" role="alert">${error}</p>` : ''}
 <form method="post" action="/public/listening">
