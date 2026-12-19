@@ -285,7 +285,7 @@ const time = createTimeModule({
   storage: { pool, vault },
 })
 const accountsConfig = loadAccountsConfig()
-const accounts = createAccountsModule({ config: accountsConfig })
+const accounts = createAccountsModule({ config: accountsConfig, people: core })
 if (accounts.readings.configured.length === 0)
   console.warn('no account reader is configured: Acessos shows only what the people team marks')
 accounts.start()

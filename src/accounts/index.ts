@@ -16,6 +16,8 @@ import { createPhotoRoutes, type PhotoPeople } from './photos.js'
 import { createPostHogReader } from './posthog.js'
 import { AccountReadings } from './readings.js'
 import { createSentryReader } from './sentry.js'
+import { awsRemover, cloudflareRemover, githubRemover, googleRemover, hubspotRemover } from './removers.js'
+import { type AccountRemover, createAccountRevoker, type RevokerPeople } from './revoker.js'
 import { createSlackReader } from './slack.js'
 import type { AccountReader } from './types.js'
 
@@ -49,14 +51,43 @@ export function readersOf(config: AccountsConfig, fetcher: typeof fetch = fetch)
   return readers
 }
 
-export function executorsOf(config: AccountsConfig, fetcher: typeof fetch = fetch): AccessExecutor[] {
+export function removersOf(config: AccountsConfig, fetcher: typeof fetch = fetch): AccountRemover[] {
+  const removers: AccountRemover[] = []
+  const { systems, awsRoleArn, cloudflareToken } = config.revoke
+  for (const system of systems) {
+    if (system === 'google' && config.google) removers.push(googleRemover(config.google, fetcher))
+    if (system === 'github' && config.github) removers.push(githubRemover(config.github, fetcher))
+    if (system === 'aws' && config.aws && awsRoleArn)
+      removers.push(
+        awsRemover({
+          identityStoreId: config.aws.identityStoreId,
+          region: config.aws.region,
+          roleArn: awsRoleArn,
+          readRoleArn: config.aws.roleArn,
+        }),
+      )
+    if (system === 'cloudflare' && config.cloudflare && cloudflareToken)
+      removers.push(cloudflareRemover(config.cloudflare, cloudflareToken, fetcher))
+    if (system === 'hubspot' && config.hubspot) removers.push(hubspotRemover(config.hubspot, fetcher))
+  }
+  return removers
+}
+
+export function executorsOf(
+  config: AccountsConfig,
+  people: RevokerPeople | null,
+  fetcher: typeof fetch = fetch,
+): AccessExecutor[] {
   const executors: AccessExecutor[] = []
   if (config.arvoreExecutor) executors.push(createArvoreExecutor(config.arvoreExecutor, fetcher))
+  if (people)
+    for (const remover of removersOf(config, fetcher)) executors.push(createAccountRevoker(remover, people))
   return executors
 }
 
 export function createAccountsModule(deps: {
   config: AccountsConfig
+  people?: RevokerPeople
   readers?: AccountReader[]
   executors?: AccessExecutor[]
   log?: (message: string, error?: unknown) => void
@@ -65,7 +96,7 @@ export function createAccountsModule(deps: {
   const readings = new AccountReadings({ readers: deps.readers ?? readersOf(deps.config), log })
   return {
     readings,
-    executors: deps.executors ?? executorsOf(deps.config),
+    executors: deps.executors ?? executorsOf(deps.config, deps.people ?? null),
     photoRoutes: (people) => createPhotoRoutes({ people, photos: readings }),
     start() {
       if (readings.configured.length === 0) return undefined

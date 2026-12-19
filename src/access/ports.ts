@@ -36,7 +36,7 @@ export type AccountReadingSource = {
 
 export type AccessExecutor = {
   systemId: string
-  grant(
+  grant?(
     person: Person,
     options: { groups?: string[] },
   ): Promise<{ outcome: 'created' | 'existing'; accountRef: string }>

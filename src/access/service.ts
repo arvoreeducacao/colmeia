@@ -384,13 +384,14 @@ export class AccessService {
     const at = this.now().toISOString()
     const grants = await repository.listGrants(task.personId)
     const current = grants.find((grant) => grant.systemId === task.systemId && grant.status === 'active')
-    const executor = this.executorFor(task.systemId)
+    const found = this.executorFor(task.systemId)
+    const executor = task.action === 'revoke' || found?.grant ? found : undefined
     let accountRef = current?.accountRef ?? null
     if (executor) {
       if (!person) throw new AccessError('unknown_person')
       await repository.saveTask({ ...task, state: 'running', error: null })
       try {
-        if (task.action === 'grant') {
+        if (task.action === 'grant' && executor.grant) {
           const result = await executor.grant(person, { groups: task.scope ? [task.scope] : undefined })
           accountRef = result.accountRef
         } else {

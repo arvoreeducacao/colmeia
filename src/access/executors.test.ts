@@ -185,6 +185,26 @@ describe('access executors', () => {
     ])
   })
 
+  it('leaves the grant to the people team and runs the revoke for an executor that only removes', async () => {
+    const removed: string[] = []
+    const slack: AccessExecutor = {
+      systemId: 'slack',
+      async revoke(target) {
+        removed.push(target.id)
+        return { outcome: 'removed' }
+      },
+    }
+    const local = await setup([arvore.executor, slack])
+    const granted = await local.service.completeTask(peopleTeam, await taskOf(local, 'slack'))
+    expect(granted).toMatchObject({ status: 'done', state: 'done' })
+    expect(removed).toEqual([])
+    await local.service.completeTask(peopleTeam, await taskOf(local, 'arvore'))
+    await leave(local)
+    expect(await local.service.approveRevocations(ids.bruno, ids.peopleLead)).toEqual({ done: 2, failed: 0 })
+    expect(removed).toEqual([ids.bruno])
+    expect(await local.service.openTasksFor(ids.bruno)).toEqual([])
+  })
+
   it('waits on the board for the approval, then runs the revokes when it comes', async () => {
     await ctx.service.completeTask(peopleTeam, await taskOf(ctx, 'arvore'))
     await ctx.service.completeTask(peopleTeam, await taskOf(ctx, 'slack'))
