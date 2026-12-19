@@ -1248,6 +1248,11 @@
   place-items: center;
 }
 
+.tc-main .ck-empty {
+  min-height: 0;
+  place-items: stretch;
+}
+
 .ck-receipt {
   display: grid;
   margin: 0;

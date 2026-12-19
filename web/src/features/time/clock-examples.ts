@@ -15,7 +15,12 @@ const punchOf = (id: string, time: string, index: number, recordNumber: number |
   channel: recordNumber === null ? null : ('web' as const),
 })
 
-const external = { source: 'external' as const, punchUrl: 'https://ponto.example.com', balance: false }
+const external = {
+  source: 'external' as const,
+  punchUrl: 'https://ponto.example.com',
+  balance: false,
+  sourceRead: true,
+}
 
 export const meExample: Me = {
   ...external,

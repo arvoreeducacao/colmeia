@@ -35,6 +35,7 @@ const sourceFields = {
   source: z.enum(['colmeia', 'external']).default('colmeia'),
   punchUrl: z.string().nullable().default(null),
   balance: z.boolean().default(true),
+  sourceRead: z.boolean().default(true),
 }
 
 export const meSchema = z.object({

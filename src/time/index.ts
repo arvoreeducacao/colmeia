@@ -197,13 +197,13 @@ export function createTimeModule(deps: TimeModuleDeps): TimeModule {
     startSync: () => {
       const loops: SyncLoop[] = []
       if (source) {
-        loops.push(
-          startSyncLoop({
-            intervalMs: deps.config.syncIntervalMinutes * 60_000,
-            run: syncOnce,
-            onError: (error) => log(`time clock import failed: ${errorMessage(error)}`),
-          }),
-        )
+        const loop = startSyncLoop({
+          intervalMs: deps.config.syncIntervalMinutes * 60_000,
+          run: syncOnce,
+          onError: (error) => log(`time clock import failed: ${errorMessage(error)}`),
+        })
+        void loop.runNow()
+        loops.push(loop)
       } else log('time clock import disabled: TIME_CLOCK_SOURCE is not pontotel')
       if (vacationImport && vacationSource) {
         const loop = startSyncLoop({

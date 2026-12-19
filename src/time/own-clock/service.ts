@@ -179,7 +179,12 @@ export class OwnClockService {
   }
 
   private sourceView() {
-    return { source: this.source, punchUrl: this.deps.punchUrl ?? null, balance: this.source === 'colmeia' }
+    return {
+      source: this.source,
+      punchUrl: this.deps.punchUrl ?? null,
+      balance: this.source === 'colmeia',
+      sourceRead: this.source === 'colmeia' || (this.deps.external?.activePeople() ?? null) !== null,
+    }
   }
 
   private async externalEnabled(): Promise<boolean> {

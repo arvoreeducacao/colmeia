@@ -422,16 +422,17 @@ export function CompanyView({
   const shown = useMemo(() => filterRows(data.rows, filter, query), [data.rows, filter, query])
   if (!data.enabled && data.rows.length === 0) return <NotStarted data={data} canConfigure={canConfigure} />
   if (data.rows.length === 0) {
+    const empty = data.source === 'external' ? t.nobodyExternal : t.nobody
     return (
       <div className="ck-empty">
         <EmptyState
           icon={Clock}
-          title={t.nobody.title}
-          text={t.nobody.text}
+          title={empty.title}
+          text={empty.text}
           action={
             canConfigure ? (
               <ButtonLink variant="primary" to="/settings/time-clock">
-                {t.nobody.action}
+                {empty.action}
               </ButtonLink>
             ) : null
           }

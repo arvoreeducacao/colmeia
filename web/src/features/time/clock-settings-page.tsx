@@ -460,7 +460,13 @@ function readAt(iso: string): string {
 export function ExternalConnection({ view }: { view: SettingsView }) {
   const c = t.connection
   const connection = view.connection
-  const status = !connection?.configured ? 'off' : connection.error ? 'failed' : 'connected'
+  const status = !connection?.configured
+    ? 'off'
+    : connection.error
+      ? 'failed'
+      : connection.lastReadAt
+        ? 'connected'
+        : 'waiting'
   return (
     <div className="ck-settings">
       <Section title={c.title} text={c.text}>

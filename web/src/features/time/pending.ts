@@ -43,6 +43,8 @@ export function cardLines(card: PendingCard): CardLine[] {
           ? interpolate(t.shortOne, { date: dayMonth(first.date), people, minimum })
           : interpolate(t.short, { ...rangeEnds(first.date, last.date), people, minimum }),
     })
+  } else if (lowestPresent === 0) {
+    lines.push({ tone: 'info', text: t.nobodyLeft })
   } else if (lowestPresent !== null) {
     lines.push({
       tone: 'ok',

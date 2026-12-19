@@ -9,7 +9,7 @@ import { Chip } from '../../ui/chip.js'
 import { HelpTip } from '../../ui/help-tip.js'
 import { ResourceView } from '../../ui/resource-view.js'
 import { type Board, cancelTimeOff, loadBoard, loadMine, type MyTimeOff } from './api.js'
-import { dayMonth, rangeLabel, todayIn } from './format.js'
+import { dayMonth, numericDate, rangeLabel, todayIn } from './format.js'
 import { messages } from './messages.js'
 import {
   BalancesDue,
@@ -27,6 +27,7 @@ type Period = MyTimeOff['periods'][number]
 
 function periodNote(period: Period, today: string): string {
   if (period.inProgress) return interpolate(t.acquiring, { date: dayMonth(period.acquiredTo) })
+  if (period.deadline < today) return interpolate(t.overdue, { date: numericDate(period.deadline) })
   const deadline = interpolate(t.toTake, { date: dayMonth(period.deadline) })
   if (period.remainingDays === 0 || !period.preferredBy || period.preferredBy >= today) return deadline
   return `${deadline} · ${interpolate(t.preferred, { date: dayMonth(period.preferredBy) })}`
@@ -104,7 +105,7 @@ export function MyRequests({ mine, onChanged }: { mine: MyTimeOff; onChanged: ()
   )
 }
 
-export function teamStatus(board: Board): string {
+export function teamStatus(board: Board, leads = true): string {
   const waiting = board.pending.filter((card) => card.canDecide).length
   const due = unscheduledBalances(board).length
   if (due > 0) {
@@ -113,10 +114,21 @@ export function teamStatus(board: Board): string {
     return interpolate(t.requestsAndDue, { requests, due: plural(due, t.dueShort) })
   }
   if (waiting > 0) return plural(waiting, t.waiting)
-  return board.pending.length > 0 ? plural(board.pending.length, t.teamPending) : plural(0, t.waiting)
+  if (board.pending.length > 0) return plural(board.pending.length, t.teamPending)
+  return plural(0, leads ? t.waiting : t.teamPending)
 }
 
-export function MyTeam({ board, today, onDecided }: { board: Board; today?: string; onDecided: () => void }) {
+export function MyTeam({
+  board,
+  today,
+  leads = true,
+  onDecided,
+}: {
+  board: Board
+  today?: string
+  leads?: boolean
+  onDecided: () => void
+}) {
   const [view, setView] = useState<BoardView>('calendar')
   const waiting = board.pending.some((card) => card.canDecide)
   const due = unscheduledBalances(board).length > 0
@@ -130,7 +142,7 @@ export function MyTeam({ board, today, onDecided }: { board: Board; today?: stri
         <h2 className="e-h2" id="tm-team">
           {t.team}
         </h2>
-        <span className="e-muted">{teamStatus(board)}</span>
+        <span className="e-muted">{teamStatus(board, leads)}</span>
       </div>
       {board.pending.length > 0 || due ? (
         <div className="tm-decisions">
@@ -185,7 +197,7 @@ export function MyTimeOffPage() {
             shape="detail"
             error={{ ...messages.failure, title: messages.timeOff.loadError }}
           >
-            {(data) => <MyTeam board={data} today={today} onDecided={refresh} />}
+            {(data) => <MyTeam board={data} today={today} leads={false} onDecided={refresh} />}
           </ResourceView>
         )}
       </div>

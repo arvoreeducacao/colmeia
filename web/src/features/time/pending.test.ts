@@ -44,6 +44,9 @@ describe('pending request cards', () => {
     expect(cardLines({ ...fittingCard, check: { minimum: null, lowestPresent: 5, shortDays: [] } })).toEqual([
       { tone: 'ok', text: 'O time fica com pelo menos 5 pessoas nesses dias.' },
     ])
+    expect(cardLines({ ...fittingCard, check: { minimum: null, lowestPresent: 0, shortDays: [] } })).toEqual([
+      { tone: 'info', text: 'Ninguém do time fica trabalhando nesses dias.' },
+    ])
   })
 
   it('turns api failures into text for the person', () => {

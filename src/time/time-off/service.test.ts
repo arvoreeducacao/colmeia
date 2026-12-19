@@ -466,6 +466,49 @@ describe('vacation balance from payroll periods', () => {
     ).toBe('no_balance')
     expect((await service.mine(analyst)).periods.map((period) => period.remainingDays)).toEqual([8, 30])
   })
+
+  it('keeps showing payroll days whose deadline passed, first to be taken', async () => {
+    const { service, repository } = withPeriods()
+    repository.accruals.push({
+      id: '00000000-0000-4000-8300-000000000003',
+      personId: people.analyst,
+      startDate: '2023-02-10',
+      endDate: '2024-02-09',
+      entitledDays: 30,
+      payrollTakenDays: 18,
+      concessionDeadline: '2025-02-09',
+      baseDate: '2026-11-30',
+    })
+    expect((await service.mine(analyst)).periods.map((period) => period.remainingDays)).toEqual([12, 8, 30])
+    const board = await service.board(peopleTeam, { scope: 'company' })
+    expect(board.balancesDue).toContainEqual(
+      expect.objectContaining({ name: 'Davi Teste', remainingDays: 12, deadline: '2025-02-09' }),
+    )
+    const request = await service.request(analyst, {
+      kind: 'vacation',
+      sellDays: false,
+      startDate: '2027-01-04',
+      endDate: '2027-01-15',
+    })
+    expect(request.accrualPeriodId).toBe('00000000-0000-4000-8300-000000000003')
+    await service.decide(manager, request.id, { approve: true })
+    expect((await service.mine(analyst)).periods.map((period) => period.remainingDays)).toEqual([8, 30])
+  })
+
+  it('leaves the own request and balance out of the team panel of the person', async () => {
+    const { service } = withPeriods()
+    await service.request(analyst, {
+      kind: 'vacation',
+      sellDays: false,
+      startDate: '2027-01-04',
+      endDate: '2027-01-08',
+    })
+    const team = await service.board(analyst, { scope: 'mine' })
+    expect(team.pending.map((card) => card.personId)).not.toContain(people.analyst)
+    expect(team.balancesDue.map((balance) => balance.personId)).not.toContain(people.analyst)
+    const company = await service.board(peopleTeam, { scope: 'company' })
+    expect(company.pending.map((card) => card.personId)).toContain(people.analyst)
+  })
 })
 
 describe('time off of one person', () => {
