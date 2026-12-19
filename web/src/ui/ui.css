@@ -1020,3 +1020,25 @@
     content: none;
   }
 }
+
+@media (max-width: 640px) {
+  .e-btn,
+  .e-control,
+  .e-control-sm,
+  .e-control-md,
+  .e-tabs button,
+  .e-seg button {
+    height: auto;
+    min-height: 44px;
+  }
+
+  .e-btn {
+    min-width: 44px;
+  }
+
+  .e-check,
+  .e-radio,
+  .e-toggle {
+    min-height: 44px;
+  }
+}

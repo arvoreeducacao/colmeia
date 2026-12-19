@@ -1,7 +1,9 @@
 import { useCallback } from 'react'
 import { useResource } from '../../api/use-resource.js'
 import { useSession } from '../../session/session-context.js'
+import { messages as shellMessages } from '../../shell/messages.js'
 import { PageHeader } from '../../shell/page-header.js'
+import { ModelHead } from '../../ui/model-head.js'
 import { ResourceView } from '../../ui/resource-view.js'
 import { localToday } from '../people/format.js'
 import { loadMemory } from './api.js'
@@ -29,9 +31,9 @@ export function MemoryPage() {
     <>
       <PageHeader title={messages.title} />
       <div className="e-body">
+        <ModelHead eyebrow={shellMessages.modes.me} title={messages.title} summary={messages.lead} />
         <div className="mm-page">
           <div className="mm-main">
-            <p className="mm-lead">{messages.lead}</p>
             <ResourceView
               resource={resource}
               loading={messages.loading}

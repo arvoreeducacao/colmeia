@@ -95,26 +95,28 @@ export function Pager({
       <span className="e-pager-range e-num">
         {interpolate(plural(total, messages.table.pager.range), { first, last })}
       </span>
-      <button
-        type="button"
-        className="e-btn e-btn-sm e-btn-quiet"
-        disabled={pageIndex === 0}
-        aria-label={messages.table.pager.previous}
-        title={messages.table.pager.previous}
-        onClick={onPrevious}
-      >
-        <CaretLeft aria-hidden="true" />
-      </button>
-      <button
-        type="button"
-        className="e-btn e-btn-sm e-btn-quiet"
-        disabled={last >= total}
-        aria-label={messages.table.pager.next}
-        title={messages.table.pager.next}
-        onClick={onNext}
-      >
-        <CaretRight aria-hidden="true" />
-      </button>
+      {pageIndex > 0 ? (
+        <button
+          type="button"
+          className="e-btn e-btn-sm e-btn-quiet"
+          aria-label={messages.table.pager.previous}
+          title={messages.table.pager.previous}
+          onClick={onPrevious}
+        >
+          <CaretLeft aria-hidden="true" />
+        </button>
+      ) : null}
+      {last < total ? (
+        <button
+          type="button"
+          className="e-btn e-btn-sm e-btn-quiet"
+          aria-label={messages.table.pager.next}
+          title={messages.table.pager.next}
+          onClick={onNext}
+        >
+          <CaretRight aria-hidden="true" />
+        </button>
+      ) : null}
     </nav>
   )
 }

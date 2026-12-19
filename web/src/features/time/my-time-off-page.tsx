@@ -3,10 +3,12 @@ import { useState } from 'react'
 import { interpolate, plural } from '../../i18n/format.js'
 import { leadsSomeone } from '../../session/session.js'
 import { useSession } from '../../session/session-context.js'
+import { messages as shellMessages } from '../../shell/messages.js'
 import { PageHeader } from '../../shell/page-header.js'
 import { Button } from '../../ui/button.js'
 import { Chip } from '../../ui/chip.js'
 import { HelpTip } from '../../ui/help-tip.js'
+import { ModelHead } from '../../ui/model-head.js'
 import { ResourceView } from '../../ui/resource-view.js'
 import { type Board, cancelTimeOff, loadBoard, loadMine, type MyTimeOff } from './api.js'
 import { dayMonth, numericDate, rangeLabel, todayIn } from './format.js'
@@ -182,6 +184,7 @@ export function MyTimeOffPage() {
         }
       />
       <div className="e-body tm">
+        <ModelHead eyebrow={shellMessages.modes.me} title={messages.timeOff.title} />
         <ResourceView
           resource={mine.resource}
           loading={messages.loading}
@@ -222,6 +225,7 @@ export function TeamTimeOffPage() {
     <>
       <PageHeader title={messages.timeOff.teamTitle} />
       <div className="e-body tm">
+        <ModelHead eyebrow={shellMessages.nav.groups.my_team} title={messages.timeOff.teamTitle} />
         <ResourceView
           resource={board.resource}
           loading={messages.loading}

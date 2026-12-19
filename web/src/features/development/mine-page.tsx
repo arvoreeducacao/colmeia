@@ -1,9 +1,10 @@
 import { Plant } from '@phosphor-icons/react'
 import { useState } from 'react'
 import { useResource } from '../../api/use-resource.js'
+import { messages as shellMessages } from '../../shell/messages.js'
 import { PageHeader } from '../../shell/page-header.js'
 import { EmptyState } from '../../ui/empty-state.js'
-import { HelpTip } from '../../ui/help-tip.js'
+import { ModelHead } from '../../ui/model-head.js'
 import { ResourceView } from '../../ui/resource-view.js'
 import { loadMine, type Plan } from './api.js'
 import { developmentMessages } from './messages.js'
@@ -34,8 +35,9 @@ export function MyPlanPage() {
   const resource = useResource(loadMine)
   return (
     <>
-      <PageHeader title={text.title} meta={<HelpTip label={text.title} text={text.help} side="below" />} />
+      <PageHeader title={text.title} />
       <div className="e-body dv-page">
+        <ModelHead eyebrow={shellMessages.modes.me} title={text.title} summary={text.help} />
         <ResourceView
           resource={resource}
           loading={text.loading}

@@ -5,8 +5,10 @@ import { ApiError } from '../../api/fetch-json.js'
 import { useResource } from '../../api/use-resource.js'
 import { interpolate, plural } from '../../i18n/format.js'
 import { useSession } from '../../session/session-context.js'
+import { messages as shellMessages } from '../../shell/messages.js'
 import { AiMark } from '../../ui/ai.js'
 import { EmptyState } from '../../ui/empty-state.js'
+import { ModelHead } from '../../ui/model-head.js'
 import { ResourceView } from '../../ui/resource-view.js'
 import { type Conversation, loadConversation, loadLeaders, loadMine, type Mine } from './api.js'
 import { messages } from './messages.js'
@@ -37,8 +39,12 @@ export function ConversationsTable({ data }: { data: Mine }) {
           <tr>
             <th scope="col">{m.columns.conversation}</th>
             <th scope="col">{m.columns.when}</th>
-            <th scope="col">{m.columns.minutes}</th>
-            <th scope="col">{m.columns.score}</th>
+            <th scope="col" className="ld-num">
+              {m.columns.minutes}
+            </th>
+            <th scope="col" className="ld-num">
+              {m.columns.score}
+            </th>
           </tr>
         </thead>
         <tbody>
@@ -51,10 +57,10 @@ export function ConversationsTable({ data }: { data: Mine }) {
                 {item.role === 'led' ? <span className="e-muted"> · {m.led}</span> : null}
               </td>
               <td className="e-num">{`${relativeDay(item.heldAt)} · ${hourOf(item.heldAt)}`}</td>
-              <td className="e-num">
+              <td className="e-num ld-num">
                 {item.minutes === null ? '—' : interpolate(m.minutes, { count: item.minutes })}
               </td>
-              <td className="e-num">
+              <td className="e-num ld-num">
                 {scoreText(item.score) ?? <span className="e-muted">{m.noScore}</span>}
               </td>
             </tr>
@@ -95,17 +101,9 @@ export function MyConversationsPage() {
   const resource = useResource(load)
   return (
     <>
-      <TopBar
-        title={m.title}
-        meta={
-          <span className="ld-lock">
-            <LockSimple aria-hidden="true" />
-            {m.sealed}
-          </span>
-        }
-        actions={<PeriodSwitch value={period} onChange={setPeriod} />}
-      />
+      <TopBar title={m.title} actions={<PeriodSwitch value={period} onChange={setPeriod} />} />
       <div className="e-body ld-body">
+        <ModelHead eyebrow={shellMessages.modes.me} title={m.title} summary={m.sealed} />
         <FollowedLeaders />
         <ResourceView resource={resource} loading={m.loading} shape="table" error={messages.failure}>
           {(data) => <ConversationsTable data={data} />}

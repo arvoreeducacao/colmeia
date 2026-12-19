@@ -4,12 +4,13 @@ import { useSearchParams } from 'react-router'
 import { sectionsOf } from '../../../../src/policies/model.js'
 import { useResource } from '../../api/use-resource.js'
 import { formatCalendarDate, interpolate } from '../../i18n/format.js'
+import { messages as shellMessages } from '../../shell/messages.js'
 import { PageHeader } from '../../shell/page-header.js'
 import { AiMark, AiTag } from '../../ui/ai.js'
 import { useAutoGrow } from '../../ui/auto-grow.js'
 import { Button } from '../../ui/button.js'
 import { EmptyState } from '../../ui/empty-state.js'
-import { HelpTip } from '../../ui/help-tip.js'
+import { ModelHead } from '../../ui/model-head.js'
 import { ResourceView } from '../../ui/resource-view.js'
 import { type Answer, askPolicies, loadReadable, type ReadablePolicy } from './api.js'
 import { policiesMessages as t } from './messages.js'
@@ -200,11 +201,9 @@ export function MyPoliciesPage() {
   const resource = useResource(load)
   return (
     <>
-      <PageHeader
-        title={t.mine.title}
-        meta={<HelpTip label={t.mine.title} text={t.mine.help} side="below" />}
-      />
+      <PageHeader title={t.mine.title} />
       <div className="e-body po-body">
+        <ModelHead eyebrow={shellMessages.modes.me} title={t.mine.title} summary={t.mine.help} />
         <ResourceView resource={resource} loading={t.mine.loading} shape="list" error={t.board.failure}>
           {(policies) => (
             <MinePoliciesView

@@ -367,3 +367,9 @@
     padding: 10px 16px;
   }
 }
+
+@media (max-width: 640px) {
+  .sb-nav a {
+    min-height: 44px;
+  }
+}
