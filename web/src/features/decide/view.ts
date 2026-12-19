@@ -17,6 +17,7 @@ import { findingTitle, findingWhy } from '../indicators/view.js'
 import { policiesMessages } from '../policies/messages.js'
 import { noticeWhy, suggestionTitle } from '../policies/view.js'
 import type { VerdictRow } from '../recruiting/api/schemas.js'
+import { stageInSentence } from '../recruiting/format.js'
 import { adjustmentDetail } from '../time/adjustments-page.js'
 import type { Decision, DecisionArea, DecisionFact } from './decisions.js'
 import { decideMessages as t } from './messages.js'
@@ -65,7 +66,7 @@ function minutesOf(seconds: number | null): string | null {
 export function verdictView(verdict: VerdictRow, openingId: string, icon: Icon): DecisionView {
   const next = verdict.nextLeader
     ? interpolate(t.verdict.withLeader, { name: verdict.nextLeader })
-    : verdict.next.toLocaleLowerCase('pt-BR')
+    : stageInSentence(verdict.next)
   const facts: DecisionFact[] = [{ text: t.verdict.suggestion[verdict.suggestion], tone: 'ai' }]
   if (verdict.insider) facts.push({ text: t.verdict.insider })
   if (verdict.total !== null && verdict.met !== null && verdict.total > 0) {

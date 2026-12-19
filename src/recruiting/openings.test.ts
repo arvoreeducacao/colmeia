@@ -55,6 +55,13 @@ describe.skipIf(!testDatabaseUrl)('openings from a request', () => {
     })
     expect(requested.body.opening.stages[0]).toEqual({ key: 'screening', name: 'Triagem', owner: 'agent' })
     openingId = requested.body.opening.id
+    const resumed = await h.call(people.manager, 'GET', `/openings/${openingId}/request`)
+    expect(resumed.body.opening).toMatchObject({
+      id: openingId,
+      status: 'intake',
+      questions: [{ id: 'onsite' }],
+    })
+    expect((await h.call(people.analyst, 'GET', `/openings/${openingId}/request`)).status).toBe(404)
     expect((await h.call(people.manager, 'POST', '/description-base', { items: [] })).status).toBe(403)
     await h.call(people.peopleTeam, 'POST', '/description-base', {
       items: [

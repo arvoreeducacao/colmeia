@@ -143,6 +143,7 @@ export type RecruitingClient = {
   listOpenings(status: OpeningStatus): Promise<OpeningsList>
   requestOpening(text: string, onDraft?: DraftListener): Promise<RequestedOpening>
   answerIntake(openingId: string, answers: IntakeAnswer[], onDraft?: DraftListener): Promise<RequestedOpening>
+  getRequestedOpening(openingId: string): Promise<RequestedOpening>
   getOpening(openingId: string): Promise<OpeningDetail>
   getOpeningSetup(openingId: string): Promise<OpeningSetup>
   listLeaders(): Promise<Leader[]>
@@ -331,6 +332,8 @@ export function createHttpRecruitingClient(
   return {
     listOpenings: (status) => read(`/openings?status=${status}`, openingsListSchema),
     requestOpening: (text, onDraft) => writeDraft('/requests', { text }, onDraft),
+    getRequestedOpening: async (openingId) =>
+      (await read(`/openings/${id(openingId)}/request`, requestedOpeningSchema)).opening,
     answerIntake: (openingId, answers, onDraft) =>
       writeDraft(`/openings/${id(openingId)}/answers`, { answers }, onDraft),
     getOpening: (openingId) => read(`/openings/${id(openingId)}`, openingDetailSchema),

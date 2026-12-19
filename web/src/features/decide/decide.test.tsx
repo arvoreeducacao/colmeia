@@ -156,6 +156,16 @@ describe('decisions', () => {
       '4 de 5 requisitos',
       'Dinâmica · 18 de dezembro · 42 min',
     ])
+    const insider = openingDecisions([
+      {
+        ...row,
+        now: null,
+        verdicts: [{ ...verdict, stage: 'Triagem', next: 'WhatsApp', nextLeader: null, insider: true }],
+      },
+    ])
+    const insiderView = present(insider[0] as Decision)
+    expect(insiderView.title).toBe('Passar Rita Exemplo para WhatsApp?')
+    expect(insiderView.facts.map((fact) => fact.text)).toContain('Da casa')
   })
 
   it('asks for the admission step the person can act on', () => {

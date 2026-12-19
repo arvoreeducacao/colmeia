@@ -177,7 +177,7 @@ function LatestReading({ reading, now }: { reading: LeaderReading; now: Date }) 
 function OpeningRowItem({ row, now }: { row: LeaderOpeningRow; now: Date }) {
   const eyebrow =
     row.group === 'with_people_team'
-      ? interpolate(text.requested, { date: formatRelativeTime(row.createdAt, now) })
+      ? interpolate(text.requested, { date: formatDay(row.createdAt) })
       : row.group === 'open'
         ? [
             row.team,
@@ -188,7 +188,7 @@ function OpeningRowItem({ row, now }: { row: LeaderOpeningRow; now: Date }) {
             .filter(Boolean)
             .join(' · ')
         : row.team
-  const to = row.group === 'with_people_team' ? `/openings/${row.id}` : `${base}/${row.id}`
+  const to = `${base}/${row.id}`
   return (
     <li className="mo-row">
       <div className="mo-text">
@@ -242,7 +242,7 @@ export function MyOpeningsView({ data, now }: { data: LeaderOpenings; now: Date 
                 {text.readingsTail}
               </>
             ) : null}
-            {plural(open, text.open)}
+            {data.newReadings > 0 ? plural(open, text.open) : sentenceStart(plural(open, text.open))}
           </p>
           {ask}
         </div>
@@ -390,6 +390,7 @@ export function MyOpeningView({
   ]
     .filter(Boolean)
     .join(' · ')
+  const waiting = text.status[opening.status] ? `${text.status[opening.status]}.` : null
   const facts: [string, string | null][] = [
     [o.requestedBy, opening.requestedBy.id === viewerId ? o.you : opening.requestedBy.name],
     [o.peoplePartner, opening.peoplePartner?.name ?? null],
@@ -407,10 +408,19 @@ export function MyOpeningView({
               <b>{plural(opening.newReadings.length, o.summaryReadings)}</b>,{' '}
             </>
           ) : null}
-          {opening.newReadings.length > 0
-            ? plural(opening.withYou.length, o.summaryWithYou)
-            : sentenceStart(plural(opening.withYou.length, o.summaryWithYou))}
+          {waiting
+            ? waiting
+            : opening.newReadings.length > 0
+              ? plural(opening.withYou.length, o.summaryWithYou)
+              : sentenceStart(plural(opening.withYou.length, o.summaryWithYou))}
         </p>
+        {opening.status === 'intake' ? (
+          <div className="mo-answer">
+            <ButtonLink to={`/me/openings/new?opening=${opening.id}`} variant="primary">
+              {text.answer}
+            </ButtonLink>
+          </div>
+        ) : null}
       </header>
       <div className="mo-main">
         <Funnel stages={opening.stages} />
@@ -463,7 +473,7 @@ export function MyOpeningView({
                       ]
                     : []),
                   ...(person.enteredAt
-                    ? [{ text: interpolate(o.movedOn, { date: formatRelativeTime(person.enteredAt, now) }) }]
+                    ? [{ text: interpolate(o.movedOn, { date: formatDay(person.enteredAt) }) }]
                     : []),
                 ]}
                 action={

@@ -1,7 +1,7 @@
 import './opening-request.css'
 import { CaretRight, Check, CheckCircle, PencilSimple, UsersThree } from '@phosphor-icons/react'
 import { type FormEvent, type ReactNode, useEffect, useId, useRef, useState } from 'react'
-import { Link } from 'react-router'
+import { Link, useSearchParams } from 'react-router'
 import { ApiError } from '../../api/fetch-json.js'
 import { interpolate, plural } from '../../i18n/format.js'
 import { useMaybeSession } from '../../session/session-context.js'
@@ -519,10 +519,12 @@ export function ReadyCard({
   opening,
   onAnother,
   approves = false,
+  base = '/openings',
 }: {
   opening: RequestedOpening
   onAnother: () => void
   approves?: boolean
+  base?: string
 }) {
   const heading = useRef<HTMLHeadingElement>(null)
   const headingId = useId()
@@ -539,7 +541,7 @@ export function ReadyCard({
       </h3>
       <p>{approves ? text.ready.yourBody : text.ready.body}</p>
       <div className="orq-ready-actions">
-        <ButtonLink to={`/openings/${opening.id}`} variant="primary">
+        <ButtonLink to={`${base}/${opening.id}`} variant="primary">
           {approves ? text.ready.yourSee : text.ready.see}
         </ButtonLink>
         <Button variant="quiet" onClick={onAnother}>
@@ -572,6 +574,26 @@ export function OpeningRequestPage({ back = '/openings' }: { back?: string }) {
   useEffect(() => {
     document.title = pageTitle(text.title)
   }, [])
+
+  const [resumed, setResumed] = useState(false)
+  const [search] = useSearchParams()
+  const resumeId = search.get('opening')
+  useEffect(() => {
+    if (!resumeId) return
+    let live = true
+    client.getRequestedOpening(resumeId).then(
+      (found) => {
+        if (!live || found.status !== 'intake') return
+        setResumed(true)
+        setOpening(found)
+        setPhase('asking')
+      },
+      () => undefined,
+    )
+    return () => {
+      live = false
+    }
+  }, [client, resumeId])
 
   useEffect(() => {
     if (phase !== 'revealing' || !aboutDone || !opening?.draft) return
@@ -655,6 +677,7 @@ export function OpeningRequestPage({ back = '/openings' }: { back?: string }) {
     setFlashed(null)
     setPieces({})
     setAboutDone(false)
+    setResumed(false)
     setPhase('compose')
   }
 
@@ -672,22 +695,28 @@ export function OpeningRequestPage({ back = '/openings' }: { back?: string }) {
         <section className="orq-left">
           <div>
             <h1 className="orq-title">{text.title}</h1>
-            <p className="orq-lead">{text.lead}</p>
+            <p className="orq-lead">
+              {resumed && opening && !opening.draft
+                ? interpolate(text.resumeLead, { title: opening.title })
+                : text.lead}
+            </p>
           </div>
-          <Composer
-            value={value}
-            onChange={setValue}
-            onSubmit={send}
-            label={text.label}
-            sendLabel={text.send}
-            placeholder={text.placeholder}
-            hint={text.sendHint}
-            minLength={openingRequestMinLength}
-            maxLength={openingRequestMaxLength}
-            busy={phase === 'reading'}
-            locked={sent}
-            autoFocus
-          />
+          {resumed ? null : (
+            <Composer
+              value={value}
+              onChange={setValue}
+              onSubmit={send}
+              label={text.label}
+              sendLabel={text.send}
+              placeholder={text.placeholder}
+              hint={text.sendHint}
+              minLength={openingRequestMinLength}
+              maxLength={openingRequestMaxLength}
+              busy={phase === 'reading'}
+              locked={sent}
+              autoFocus
+            />
+          )}
           {!sent && value.trim() === '' ? <Examples onPick={setValue} /> : null}
           <p className={failure ? 'orq-error' : 'e-visually-hidden'} role="status">
             {failure ? text.failed[failure] : ''}
@@ -715,7 +744,7 @@ export function OpeningRequestPage({ back = '/openings' }: { back?: string }) {
             />
           ) : null}
           {phase === 'ready' && opening ? (
-            <ReadyCard opening={opening} onAnother={reset} approves={approves} />
+            <ReadyCard opening={opening} onAnother={reset} approves={approves} base={back} />
           ) : null}
         </section>
         <section className="orq-right">

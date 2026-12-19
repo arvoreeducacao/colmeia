@@ -702,6 +702,11 @@ export function createMockRecruitingClient(
       await wait(0.3)
       return requested
     },
+    async getRequestedOpening(openingId) {
+      const found = intakes.get(openingId)
+      if (!found) throw new ApiError(404, `/openings/${openingId}/request`)
+      return clone(found)
+    },
     async answerIntake(openingId, answers, onDraft) {
       const answered = answerIntake(openingId, answers)
       if (answered.draft) {

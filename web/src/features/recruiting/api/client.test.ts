@@ -636,6 +636,19 @@ describe('opening requests', () => {
     )
   })
 
+  it('reads a request back so the leader answers what is left', async () => {
+    const fetchFn = vi.fn(async () => jsonResponse({ opening: requested }))
+    const back = await createHttpRecruitingClient(fetchFn).getRequestedOpening(requested.id)
+    expect(back.id).toBe(requested.id)
+    expect(fetchFn).toHaveBeenCalledWith(
+      `/api/recruiting/openings/${requested.id}/request`,
+      expect.objectContaining({ credentials: 'same-origin' }),
+    )
+    const mock = createMockRecruitingClient({ now: () => now })
+    const asked = await mock.requestOpening('Preciso de mais um SDR júnior no time comercial.')
+    expect((await mock.getRequestedOpening(asked.id)).questions).toEqual(asked.questions)
+  })
+
   const sseResponse = (blocks: string[]) =>
     new Response(blocks.join(''), { status: 200, headers: { 'content-type': 'text/event-stream' } })
   const sse = (event: string, data: unknown) => `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`
