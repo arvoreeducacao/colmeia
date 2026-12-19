@@ -115,7 +115,15 @@ describe.skipIf(!testDatabaseUrl)('active sourcing through LinkedIn', () => {
 
   afterAll(() => h.close())
 
+  it('does not search LinkedIn while the leader has no connected account', async () => {
+    const response = await h.call(people.peopleTeam, 'POST', `/openings/${opening.id}/prospects/search`)
+    expect(response.body.found).toBe(0)
+    expect(calls.map((call) => call.path)).not.toContain('/tools/search_people')
+  })
+
   it('finds people in the LinkedIn search and keeps only who fits, with the profile address', async () => {
+    await connectManager()
+    calls.length = 0
     const response = await h.call(people.peopleTeam, 'POST', `/openings/${opening.id}/prospects/search`)
     expect(response.body.found).toBe(2)
     const names = response.body.prospects.map((p: { name: string; foundVia: string; profileUrl: string }) => [
@@ -127,7 +135,11 @@ describe.skipIf(!testDatabaseUrl)('active sourcing through LinkedIn', () => {
       ['Rui Matos', 'linkedin_search', 'https://www.linkedin.com/in/rui-matos/'],
       ['Iara Lima', 'linkedin_search', 'https://www.linkedin.com/in/iara-lima/'],
     ])
-    expect(calls[0]?.body).toMatchObject({ keywords: expect.any(String), limit: 25 })
+    expect(calls[0]?.body).toMatchObject({
+      account: 'colmeia-otavio',
+      keywords: expect.any(String),
+      limit: 25,
+    })
     expect(calls[0]?.gate).toBe('gate-id')
   })
 
@@ -171,11 +183,8 @@ describe.skipIf(!testDatabaseUrl)('active sourcing through LinkedIn', () => {
   })
 
   it('sends an invite from the leader account after the people team approves, then the message once accepted', async () => {
-    await h.call(people.peopleTeam, 'POST', `/openings/${opening.id}/prospects/search`)
-    const before = (await h.call(people.peopleTeam, 'GET', `/openings/${opening.id}/prospects`)).body
-      .prospects
-    expect(before[0].linkedIn).toBeNull()
     await connectManager()
+    await h.call(people.peopleTeam, 'POST', `/openings/${opening.id}/prospects/search`)
     const listed = (await h.call(people.peopleTeam, 'GET', `/openings/${opening.id}/prospects`)).body
       .prospects
     const rui = listed.find((p: { name: string }) => p.name === 'Rui Matos')
@@ -228,8 +237,8 @@ describe.skipIf(!testDatabaseUrl)('active sourcing through LinkedIn', () => {
   })
 
   it('takes a reply only from the account that sent the invite', async () => {
-    await h.call(people.peopleTeam, 'POST', `/openings/${opening.id}/prospects/search`)
     await connectManager()
+    await h.call(people.peopleTeam, 'POST', `/openings/${opening.id}/prospects/search`)
     const listed = (await h.call(people.peopleTeam, 'GET', `/openings/${opening.id}/prospects`)).body
       .prospects
     const rui = listed.find((p: { name: string }) => p.name === 'Rui Matos')
@@ -249,8 +258,8 @@ describe.skipIf(!testDatabaseUrl)('active sourcing through LinkedIn', () => {
   })
 
   it('stops at the daily cap of the account and keeps the rest approved for the next day', async () => {
-    await h.call(people.peopleTeam, 'POST', `/openings/${opening.id}/prospects/search`)
     await connectManager()
+    await h.call(people.peopleTeam, 'POST', `/openings/${opening.id}/prospects/search`)
     answers.set('/tools/send_connection_invite', {
       status: 429,
       body: { error: 'cap', scope: 'invites_day', retryAt: NOW.toISOString() },
@@ -266,9 +275,12 @@ describe.skipIf(!testDatabaseUrl)('active sourcing through LinkedIn', () => {
   })
 
   it('leaves people found on LinkedIn for the manual approach when the leader has no account', async () => {
+    await connectManager()
     await h.call(people.peopleTeam, 'POST', `/openings/${opening.id}/prospects/search`)
+    await h.call(people.manager, 'POST', '/linkedin/disconnect')
     const listed = (await h.call(people.peopleTeam, 'GET', `/openings/${opening.id}/prospects`)).body
       .prospects
+    expect(listed.map((p: { linkedIn: unknown }) => p.linkedIn)).toEqual([null, null])
     const approved = await h.call(people.peopleTeam, 'POST', `/openings/${opening.id}/prospects/approve`, {
       prospectIds: listed.map((p: { id: string }) => p.id),
     })

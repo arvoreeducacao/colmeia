@@ -2,6 +2,7 @@ import { createHmac, timingSafeEqual } from 'node:crypto'
 import { runAgentStep } from '../../agents/actions.js'
 import type { Viewer } from '../../core/types.js'
 import { isPeopleTeam } from '../../flows/policy.js'
+import { currentTheme } from '../../theme/index.js'
 import {
   AGENT,
   agentReader,
@@ -176,7 +177,8 @@ export class SourcingService {
 
   private async searchLinkedIn(opening: Opening & { draft: OpeningDraft }): Promise<Prospect[]> {
     const linkedIn = this.config.linkedIn
-    if (!linkedIn) return []
+    const sender = await this.linkedInSender(opening)
+    if (!linkedIn || !sender) return []
     const draft = opening.draft
     const location = draft.workplace.mode === 'remote' ? undefined : (draft.workplace.city ?? undefined)
     const known = new Set(
@@ -185,7 +187,12 @@ export class SourcingService {
       ),
     )
     const hits = (
-      await linkedIn.client.searchPeople({ keywords: linkedInKeywords(draft), location, limit: 25 })
+      await linkedIn.client.searchPeople({
+        account: sender.account,
+        keywords: linkedInKeywords(draft),
+        location,
+        limit: 25,
+      })
     ).filter((hit) => !known.has(hit.profileUrl))
     if (hits.length === 0) return []
     const { gateway, actions } = this.ctx.deps
@@ -366,6 +373,7 @@ export class SourcingService {
         system: outreachSystem(),
         prompt: outreachPrompt({
           draft: opening.draft,
+          company: (await currentTheme()).name,
           sender: await this.ctx.nameOf(opening.requestedBy),
           person,
           reach,

@@ -137,7 +137,12 @@ export class LinkedInClient {
     return { url: result.url, expiresAt: result.expiresAt ?? null }
   }
 
-  async searchPeople(input: { keywords: string; location?: string; limit: number }): Promise<LinkedInHit[]> {
+  async searchPeople(input: {
+    account: string
+    keywords: string
+    location?: string
+    limit: number
+  }): Promise<LinkedInHit[]> {
     const hits = z.array(hitSchema).parse(await this.call('/tools/search_people', input))
     return hits.flatMap((hit) => {
       const profileUrl = hit.url ? profilePath(hit.url) : null
