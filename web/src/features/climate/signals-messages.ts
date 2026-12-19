@@ -24,6 +24,7 @@ export const signalsMessages = {
     none: 'Nenhum sinal conectado ainda.',
   },
   company: 'Empresa toda',
+  ledBy: 'time de {leader}',
   people: { zero: 'nenhuma pessoa', one: '1 pessoa', other: '{count} pessoas' },
   direction: { better: 'melhora', steady: 'estável', worse: 'piora' },
   signal: {
