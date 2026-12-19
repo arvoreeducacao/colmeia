@@ -149,6 +149,31 @@ describe('Minhas vagas', () => {
     expect(markup).toContain('Híbrida em São Paulo')
   })
 
+  it('keeps every opening of the leader in Eu, drafts included, with the day it was asked for', () => {
+    const markup = html(<MyOpeningsView data={mine} now={now} />)
+    expect(markup).toContain(`href="/me/openings/${ids.draft}"`)
+    expect(markup).not.toContain(`href="/openings/${ids.draft}"`)
+    expect(markup).toContain('Pedida em 17/dez')
+    const quiet = html(<MyOpeningsView data={{ ...mine, newReadings: 0, latest: null }} now={now} />)
+    expect(quiet).toContain('1 vaga aberta.')
+    const none = html(
+      <MyOpeningsView data={{ ...mine, openings: [], newReadings: 0, latest: null }} now={now} />,
+    )
+    expect(none).toContain('Nenhuma vaga aberta.')
+  })
+
+  it('tells the leader a draft waits and lets them answer the questions left', () => {
+    const draft = { ...opening, status: 'intake' as const, newReadings: [], withYou: [] }
+    const asking = html(<MyOpeningView opening={draft} now={now} viewerId={ids.person} />)
+    expect(asking).toContain('A IA espera as suas respostas.')
+    expect(asking).toContain(`href="/me/openings/new?opening=${ids.opening}"`)
+    const waiting = html(
+      <MyOpeningView opening={{ ...draft, status: 'awaiting_approval' }} now={now} viewerId={ids.person} />,
+    )
+    expect(waiting).toContain('Rascunho esperando aprovação.')
+    expect(waiting).not.toContain('Responder as perguntas')
+  })
+
   it('starts the summary with a capital letter when there is no new interview', () => {
     const quiet = { ...opening, newReadings: [], withYou: [] }
     const markup = html(<MyOpeningView opening={quiet} now={now} viewerId={ids.person} />)

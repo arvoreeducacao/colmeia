@@ -36,6 +36,7 @@ export const messages = {
     current: 'Nova vaga',
     title: 'Pedir uma vaga',
     lead: 'Conte do que você precisa. A IA monta a vaga e pergunta só o que faltar.',
+    resumeLead: 'Faltam algumas respostas para a IA montar a vaga de {title}.',
     empty: 'A vaga aparece aqui, campo a campo, quando você mandar o pedido.',
     label: 'Do que você precisa?',
     placeholder: 'Ex.: preciso de mais um SDR júnior no time, começando em janeiro.',
@@ -1808,6 +1809,7 @@ export const messages = {
     },
     seeOpening: 'Ver a vaga',
     seeRequest: 'Ver o pedido',
+    answer: 'Responder as perguntas',
     empty: {
       title: 'Você ainda não pediu vaga pela Colmeia',
       text: 'Conte quem você precisa contratar. A IA faz as perguntas, escreve o rascunho e o time de Gente aprova.',

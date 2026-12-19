@@ -345,6 +345,12 @@ export function createRecruitingApi({
 
   api.get('/openings/:id', async (c) => c.json(await views.detail(viewerOf(c), c.req.param('id'))))
 
+  api.get('/openings/:id/request', async (c) => {
+    const viewer = viewerOf(c)
+    const opening = await services.context.requireOpening(viewer, c.req.param('id'))
+    return c.json({ opening: await openingView(viewer, opening) })
+  })
+
   api.get('/openings/:id/setup', async (c) => c.json(await setup.view(viewerOf(c), c.req.param('id'))))
 
   api.post('/openings/:id/setup/stages/:stageId/pass-rule', async (c) => {

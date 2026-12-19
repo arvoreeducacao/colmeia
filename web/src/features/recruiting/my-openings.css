@@ -39,6 +39,10 @@
   color: var(--muted);
 }
 
+.mo-answer {
+  margin-top: var(--cera-space-4);
+}
+
 .mo-summary b {
   font-weight: 600;
   color: var(--ink);
