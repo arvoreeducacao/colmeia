@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest'
 import {
   byAttention,
   decidedLine,
+  foldable,
   repeatedNames,
   SignalsView,
   signalLine,
@@ -67,9 +68,15 @@ describe('climate reading by other signals', () => {
       ...exampleSignals(),
       reading: { id: 'r', week: '2026-12-14', groups: [care, careInner, sales, company] },
     })
-    expect(html).toContain('time de Lia Prado · estável')
+    expect(html).toContain('Mostrar os 2 estáveis ou melhorando')
+    expect(html).not.toContain('time de Lia Prado')
     expect(html).not.toContain('time de Ícaro Nogueira')
-    expect(html.indexOf('Vendas')).toBeLessThan(html.indexOf('Atendimento'))
+    expect(html).toContain('Vendas')
+    expect(html).not.toContain('Atendimento')
+    expect([care, careInner, sales, company].filter(foldable).map((group) => group.id)).toEqual([
+      care.id,
+      careInner.id,
+    ])
   })
 
   it('waits for Gente to switch it on', () => {
@@ -109,7 +116,7 @@ describe('climate reading by other signals', () => {
     const html = render()
     expect(html.match(/e-btn-primary/g)).toHaveLength(1)
     expect(html).toContain('Mensagem para Ícaro Nogueira')
-    expect(html).toContain('Sugestão: Gente conta à liderança o que melhorou')
+    expect(html).toContain('Sugestão: Nenhuma ação nesta semana')
   })
 
   it('says when the message went out', () => {

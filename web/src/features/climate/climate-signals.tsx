@@ -259,7 +259,12 @@ function GroupRow({
   )
 }
 
+export const foldable = (group: GroupReading) =>
+  group.teamName !== null && group.status !== 'proposed' && group.direction !== 'worse'
+
 export function GroupList({ groups }: { groups: readonly GroupReading[] }) {
+  const [folded] = useState(() => new Set(groups.filter(foldable).map((group) => group.id)))
+  const [open, setOpen] = useState(false)
   const [rows, setRows] = useState<Row[]>(() =>
     byAttention(groups).map((group) => ({
       group,
@@ -308,9 +313,11 @@ export function GroupList({ groups }: { groups: readonly GroupReading[] }) {
   }
   const primary = firstProposed(rows)
   const repeated = repeatedNames(rows.map((row) => row.group))
+  const hidden = rows.filter((row) => folded.has(row.group.id) && row.phase !== 'gone').length
+  const visible = open ? rows : rows.filter((row) => !folded.has(row.group.id))
   return (
     <ul className="cs-groups">
-      {rows.map((row) => (
+      {visible.map((row) => (
         <GroupRow
           key={row.group.id}
           row={row}
@@ -321,6 +328,13 @@ export function GroupList({ groups }: { groups: readonly GroupReading[] }) {
           onMove={(kind, message) => void move(row.group.id, kind, message)}
         />
       ))}
+      {!open && hidden > 0 ? (
+        <li className="cs-fold">
+          <Button variant="tertiary" size="sm" onClick={() => setOpen(true)}>
+            {plural(hidden, t.showSteady)}
+          </Button>
+        </li>
+      ) : null}
     </ul>
   )
 }
