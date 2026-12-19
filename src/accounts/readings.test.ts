@@ -126,6 +126,7 @@ describe('account readings', () => {
         hubspot: null,
         cloudflare: null,
         internal: {},
+        revoke: { systems: [], awsRoleArn: null, cloudflareToken: null },
         intervalMs: 3_600_000,
       },
     })

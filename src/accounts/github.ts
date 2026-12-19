@@ -56,7 +56,7 @@ export async function installationToken(
   org: string,
   fetcher: typeof fetch,
   now: () => number,
-  permissions: Record<string, 'read'> = { members: 'read' },
+  permissions: Record<string, 'read' | 'write'> = { members: 'read' },
 ): Promise<string> {
   const jwt = appJwt(config.appId, config.privateKey, now())
   const found = await fetcher(`${GITHUB_API}/orgs/${encodeURIComponent(org)}/installation`, {
