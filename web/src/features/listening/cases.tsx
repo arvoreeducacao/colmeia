@@ -244,6 +244,7 @@ function CaseScreen({ caseId }: { caseId: string }) {
             <VaultGate
               status={data.status}
               holder={data.recovery?.holder ?? null}
+              recoveryReady={Boolean(data.recovery?.key)}
               person={{ id: person.id, name: person.name }}
               onChanged={reload}
             />
