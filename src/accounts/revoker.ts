@@ -36,15 +36,21 @@ export function createAccountRevoker(remover: AccountRemover, people: RevokerPeo
           'still_here',
           'Esta pessoa continua na empresa, então a Colmeia não remove a conta dela.',
         )
+      const leaver = latest ?? person
       const known = latest ? everyone : [...everyone, person]
-      const workEmail = (latest ?? person).workEmail.toLowerCase()
-      const hasWorkEmail = (account: ExternalAccount) =>
-        account.emails.some((email) => email.toLowerCase() === workEmail)
-      const held = matchAccounts(known, accounts).holders.get(person.id) ?? []
-      const sure = held.filter((account) => account.emails.length === 0 || hasWorkEmail(account))
-      const doubtful = accounts.some(
+      const workEmail = leaver.workEmail.toLowerCase()
+      const otherEmails = new Set(
+        known.filter((item) => item.id !== leaver.id).map((item) => item.workEmail.toLowerCase()),
+      )
+      const emailsOf = (account: ExternalAccount) => account.emails.map((email) => email.toLowerCase())
+      const held = matchAccounts(known, accounts).holders.get(leaver.id) ?? []
+      const sure = held.filter((account) => emailsOf(account)[0] === workEmail)
+      const alike = matchAccounts([leaver], accounts).holders.get(leaver.id) ?? []
+      const doubtful = alike.some(
         (account) =>
-          account.active && !sure.includes(account) && (held.includes(account) || hasWorkEmail(account)),
+          !sure.includes(account) &&
+          (emailsOf(account).includes(workEmail) ||
+            !emailsOf(account).some((email) => otherEmails.has(email))),
       )
       let removed = false
       for (const account of sure) {
@@ -53,7 +59,7 @@ export function createAccountRevoker(remover: AccountRemover, people: RevokerPeo
       if (doubtful)
         throw new ExecutorFailure(
           'check_by_hand',
-          `Há uma conta no ${name} que pode ser desta pessoa ou de alguém com o mesmo nome. Confira e remova à mão.`,
+          `Uma conta de ${name} pode ser desta pessoa ou de outra com o mesmo nome. Confira e remova à mão.`,
         )
       return { outcome: removed ? 'removed' : 'absent' }
     },

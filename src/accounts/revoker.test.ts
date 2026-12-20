@@ -59,7 +59,7 @@ describe('account revoker', () => {
         reader: readerOf([
           account('a1', [ana.workEmail]),
           account('b1', [bia.workEmail]),
-          account('a2', [], { name: 'Ana Prado' }),
+          account('a2', [ana.workEmail, 'ana@example.com']),
           account('x1', ['someone@example.com']),
           account('a3', [ana.workEmail], { active: false }),
         ]),
@@ -90,7 +90,8 @@ describe('account revoker', () => {
       },
       { listPeople: async () => [ana, twin] },
     )
-    expect(await executor.revoke(ana, grant)).toEqual({ outcome: 'absent' })
+    const failure = await executor.revoke(ana, grant).catch((error: unknown) => error)
+    expect((failure as ExecutorFailure).code).toBe('check_by_hand')
     expect(removed).toEqual([])
   })
 
@@ -130,6 +131,51 @@ describe('account revoker', () => {
     const failure = await executor.revoke(ana, grant).catch((error: unknown) => error)
     expect((failure as ExecutorFailure).code).toBe('check_by_hand')
     expect(removed).toEqual(['a1'])
+  })
+
+  it.each([
+    ['a name without an e-mail', account('n1', [], { name: 'Ana Prado' })],
+    ['a login without an e-mail', account('n1', [], { login: 'ana-prado' })],
+    ['an alias on an account with another main e-mail', account('n1', ['team@example.com', ana.workEmail])],
+  ])('leaves %s to a person, with or without a current namesake', async (_case, found) => {
+    const twin = person('00000000-0000-4000-8000-000000000009', 'Ana Prado', {
+      workEmail: 'ana.p@example.com',
+    })
+    const removed: string[] = []
+    for (const listed of [
+      [ana, bia],
+      [ana, bia, twin],
+    ]) {
+      const executor = createAccountRevoker(
+        {
+          reader: readerOf(
+            [found, account('t1', [twin.workEmail], { name: 'Ana Prado' })].slice(0, listed.length - 1),
+          ),
+          remove: async (item) => {
+            removed.push(item.id)
+            return 'removed'
+          },
+        },
+        { listPeople: async () => listed },
+      )
+      const failure = await executor.revoke(ana, grant).catch((error: unknown) => error)
+      expect((failure as ExecutorFailure).code).toBe('check_by_hand')
+    }
+    expect(removed).toEqual([])
+  })
+
+  it('closes as absent when the only match by name has the work e-mail of a current namesake', async () => {
+    const twin = person('00000000-0000-4000-8000-000000000009', 'Ana Prado', {
+      workEmail: 'ana.p@example.com',
+    })
+    const executor = createAccountRevoker(
+      {
+        reader: readerOf([account('t1', [twin.workEmail], { name: 'Ana Prado' })]),
+        remove: async () => 'removed',
+      },
+      { listPeople: async () => [ana, twin] },
+    )
+    expect(await executor.revoke(ana, grant)).toEqual({ outcome: 'absent' })
   })
 
   it('does not call a live account absent when a current namesake takes the match', async () => {
