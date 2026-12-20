@@ -3,6 +3,7 @@ import { type CSSProperties, useState } from 'react'
 import { interpolate, normalize, plural } from '../../i18n/format.js'
 import { Avatar } from '../../ui/avatar.js'
 import { Button } from '../../ui/button.js'
+import { Chip } from '../../ui/chip.js'
 import { byNumber, byText, DataTable, dataColumns } from '../../ui/data-table.js'
 import { FilterTabs } from '../../ui/filter-tabs.js'
 import { HelpTip } from '../../ui/help-tip.js'
@@ -376,8 +377,17 @@ export const balanceColumns = balanceColumn.columns([
     id: 'remaining',
     header: t.columns.remaining,
     sortFn: byNumber,
-    meta: { label: t.columns.remaining, numeric: true },
-    cell: ({ row }) => plural(row.original.remainingDays, t.remaining),
+    meta: {
+      label: t.columns.remaining,
+      numeric: true,
+      help: { label: t.estimatedHelpLabel, text: t.estimatedHelp },
+    },
+    cell: ({ row }) => (
+      <span className="tf-estimated">
+        {row.original.estimated ? <Chip outlined>{t.estimated}</Chip> : null}
+        {plural(row.original.remainingDays, t.remaining)}
+      </span>
+    ),
   }),
   balanceColumn.accessor('deadline', {
     id: 'deadline',
@@ -410,7 +420,7 @@ export const balancesPageSize = 50
 export function BalancesTable({ balances }: { balances: Balance[] }) {
   return (
     <DataTable
-      className="tf-balances"
+      className="tf-balances e-stack"
       columns={balanceColumns}
       rows={balances}
       rowId={(row) => `${row.personId}:${row.deadline}`}
@@ -454,7 +464,9 @@ export function BalancesDue({
               <StatusDot status="warn" />
               {interpolate(isOverdue(balance.deadline) ? t.due.overdueLine : t.due.line, {
                 name: balance.name,
-                days: plural(balance.remainingDays, t.remaining),
+                days: balance.estimated
+                  ? interpolate(t.estimatedLine, { days: plural(balance.remainingDays, t.remaining) })
+                  : plural(balance.remainingDays, t.remaining),
                 date: isOverdue(balance.deadline)
                   ? numericDate(balance.deadline)
                   : dayMonth(balance.deadline),

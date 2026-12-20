@@ -159,7 +159,7 @@ export type SurveyFact = {
   answered: number
 }
 
-export type BalanceFact = { personId: string; deadline: string; scheduled: boolean }
+export type BalanceFact = { personId: string; deadline: string; scheduled: boolean; estimated?: boolean }
 
 export type IndicatorInput = {
   today: string
@@ -505,7 +505,13 @@ export function findFindings(input: IndicatorInput, indicators: Indicators): Fin
     candidates.push({
       id: `vacation_due:${leaderId}`,
       kind: 'vacation_due',
-      params: { leader: leader.name, count: balances.length, first, days: VACATION_NUDGE_DAYS },
+      params: {
+        leader: leader.name,
+        count: balances.length,
+        first,
+        days: VACATION_NUDGE_DAYS,
+        estimated: balances.filter((balance) => balance.estimated).length,
+      },
       action: { kind: 'nudge_leader', leader },
       weight: 30 + balances.length,
     })
@@ -560,6 +566,13 @@ export function noteDue(latest: Pick<Note, 'createdAt'> | null, now: Date): bool
   return !latest || now.getTime() - Date.parse(latest.createdAt) >= NOTE_EVERY_DAYS * DAY
 }
 
+const estimatedNote = (count: number) =>
+  count === 0
+    ? ''
+    : count === 1
+      ? ' Um desses saldos é estimado: não veio da folha e pode mudar.'
+      : ` ${count} desses saldos são estimados: não vieram da folha e podem mudar.`
+
 export function nudgeText(finding: Finding, url: string): string | null {
   const p = finding.params
   switch (finding.kind) {
@@ -568,7 +581,7 @@ export function nudgeText(finding: Finding, url: string): string | null {
     case 'opening_stuck':
       return `Oi! ${p.count} candidaturas da vaga ${p.opening} estão paradas em ${p.stage} há mais de ${p.days} dias. Consegue dar um retorno a elas nesta semana? <${url}|Abrir a vaga na Colmeia>`
     case 'vacation_due':
-      return `Oi! ${p.count} pessoas do seu time têm férias vencendo nos próximos ${p.days} dias e ainda sem data marcada. Vale combinar as datas com elas nesta semana. <${url}|Ver férias na Colmeia>`
+      return `Oi! ${p.count} pessoas do seu time têm férias vencendo nos próximos ${p.days} dias e ainda sem data marcada.${estimatedNote(Number(p.estimated ?? 0))} Vale combinar as datas com elas nesta semana. <${url}|Ver férias na Colmeia>`
     default:
       return null
   }

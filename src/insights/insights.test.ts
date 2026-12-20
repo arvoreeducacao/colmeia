@@ -222,6 +222,37 @@ describe('weekly findings', () => {
       action: { kind: 'nudge_leader', leader: { id: data.leader.id, name: 'Lia Moura' } },
       params: { team: 'Vendas', exits: 3, before: 0 },
     })
+    expect(findings[2]?.params).toMatchObject({ count: 3, estimated: 0 })
+    expect(nudgeText(findings[2] as NonNullable<(typeof findings)[2]>, 'https://x')).not.toContain('estimado')
+  })
+
+  it('tells the leader how many of the balances due are estimated', () => {
+    const data = company()
+    const balances = data.salesPeople.slice(0, 3).map((item, index) => ({
+      personId: item.id,
+      deadline: '2027-01-20',
+      scheduled: false,
+      estimated: index < 2,
+    }))
+    const data2 = input({ ...data, balances, funnel: [] })
+    const due = findFindings(data2, computeIndicators(data2)).find(
+      (finding) => finding.kind === 'vacation_due',
+    )
+    expect(due?.params).toMatchObject({ count: 3, estimated: 2 })
+    expect(nudgeText(due as NonNullable<typeof due>, 'https://x')).toContain(
+      '2 desses saldos são estimados: não vieram da folha e podem mudar.',
+    )
+    const one = input({
+      ...data,
+      balances: balances.map((item, index) => ({ ...item, estimated: index === 0 })),
+      funnel: [],
+    })
+    const single = findFindings(one, computeIndicators(one)).find(
+      (finding) => finding.kind === 'vacation_due',
+    )
+    expect(nudgeText(single as NonNullable<typeof single>, 'https://x')).toContain(
+      'Um desses saldos é estimado',
+    )
   })
 
   it('only informs when there is nothing to approve', () => {

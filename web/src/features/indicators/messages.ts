@@ -1,7 +1,8 @@
 export const indicatorsMessages = {
   title: 'Indicadores',
   eyebrow: 'Gente e DP',
-  summary: '{people} pessoas hoje, {admissions} entraram e {exits} saíram em {days} dias. Atualizado em {date}.',
+  summary:
+    '{people} pessoas hoje, {admissions} entraram e {exits} saíram em {days} dias. Atualizado em {date}.',
   help: 'Os números de Gente num lugar só, calculados na hora com o que já está na Colmeia. Times com menos de 5 pessoas não aparecem sozinhos.',
   loading: 'Calculando os indicadores',
   failure: {
@@ -41,6 +42,11 @@ export const indicatorsMessages = {
       vacation_due: {
         title: 'Férias vencendo no time de {leader}',
         why: '{count} pessoas têm saldo vencendo nos próximos {days} dias, a primeira em {first}, e ainda sem data.',
+        estimated: {
+          zero: '',
+          one: ' Um desses saldos é estimado: não veio da folha e pode mudar.',
+          other: ' {count} desses saldos são estimados: não vieram da folha e podem mudar.',
+        },
       },
       pulse_low: {
         title: 'Pouca resposta em {survey}',

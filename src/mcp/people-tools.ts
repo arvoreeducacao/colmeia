@@ -70,7 +70,7 @@ export const peopleTools = [
     name: 'get_my_time_off',
     title: 'My time off',
     description:
-      'Lists the time off of the signed-in person: vacation and day-off requests with their status, and the vacation periods with the days earned, taken and left.',
+      'Lists the time off of the signed-in person: vacation and day-off requests with their status, and the vacation periods with the days earned, taken and left. A period marked estimated did not come from payroll, so its balance may change. A period without a deadline belongs to a contractor, for whom the labor deadlines do not apply.',
     input: z.object({}),
     readOnly: true,
     async run({ api }) {

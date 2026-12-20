@@ -578,6 +578,7 @@ const insights = createInsightsModule({
         personId: balance.personId,
         deadline: balance.deadline,
         scheduled: balance.scheduled !== null,
+        estimated: balance.estimated,
       }))
     },
   },

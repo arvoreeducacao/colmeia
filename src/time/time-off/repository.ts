@@ -9,6 +9,7 @@ export type TimeOffRepository = {
   setTeamMinimum(teamId: string, minimum: number | null): Promise<void>
   listHolidays(): Promise<string[]>
   listAccrualPeriods(personIds: readonly string[]): Promise<AccrualPeriod[]>
+  listContractTypes(personIds: readonly string[]): Promise<Map<string, string | null>>
   listUnsentToPayroll(): Promise<TimeOff[]>
   markSentToPayroll(ids: readonly string[], by: string, at: string): Promise<number>
 }
@@ -19,6 +20,7 @@ export class InMemoryTimeOffRepository implements TimeOffRepository {
   readonly sent = new Map<string, { at: string; by: string }>()
   readonly holidays = new Set<string>()
   readonly accruals: AccrualPeriod[] = []
+  readonly contractTypes = new Map<string, string | null>()
 
   async save(timeOff: TimeOff): Promise<void> {
     this.items.set(timeOff.id, { ...timeOff })
@@ -63,6 +65,14 @@ export class InMemoryTimeOffRepository implements TimeOffRepository {
       .filter((accrual) => ids.has(accrual.personId))
       .map((accrual) => ({ ...accrual }))
       .sort((a, b) => a.startDate.localeCompare(b.startDate))
+  }
+
+  async listContractTypes(personIds: readonly string[]): Promise<Map<string, string | null>> {
+    return new Map(
+      personIds.flatMap((id) =>
+        this.contractTypes.has(id) ? [[id, this.contractTypes.get(id) ?? null]] : [],
+      ),
+    )
   }
 
   async listUnsentToPayroll(): Promise<TimeOff[]> {

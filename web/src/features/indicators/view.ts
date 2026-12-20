@@ -1,4 +1,4 @@
-import { formatCalendarDate, interpolate } from '../../i18n/format.js'
+import { formatCalendarDate, interpolate, plural } from '../../i18n/format.js'
 import type { Finding, OpeningFunnel } from './api.js'
 import { indicatorsMessages as t } from './messages.js'
 
@@ -17,7 +17,9 @@ export function findingTitle(finding: Finding): string {
 }
 
 export function findingWhy(finding: Finding): string {
-  return interpolate(t.note.findings[finding.kind].why, paramsOf(finding))
+  const why = interpolate(t.note.findings[finding.kind].why, paramsOf(finding))
+  if (finding.kind !== 'vacation_due') return why
+  return why + plural(Number(finding.params.estimated ?? 0), t.note.findings.vacation_due.estimated)
 }
 
 export function changeText(now: number, before: number, days: number): string {

@@ -53,6 +53,7 @@ export function cardLines(card: PendingCard): CardLine[] {
       }),
     })
   }
+  if (card.estimatedBalance) lines.push({ tone: 'info', text: t.estimatedCard })
   if (card.suggestion && shortDays.length > 0) {
     lines.push({
       tone: 'info',
