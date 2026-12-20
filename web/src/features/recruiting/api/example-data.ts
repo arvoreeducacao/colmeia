@@ -801,7 +801,7 @@ export function buildExampleData(now: Date): ExampleData {
       messages: [
         {
           id: uuid(0x711),
-          channel: 'whatsapp',
+          channel: 'email',
           from: 'agent',
           onBehalfOf: examplePeople.recruiter.name,
           text: `Oi, Lívia! Que bom ter você com a gente. Para a sua admissão, mande estes documentos pelo link abaixo até sexta-feira:\n\n- RG ou CNH\n- CPF\n- Comprovante de endereço dos últimos 3 meses\n- Carteira de trabalho digital\n- Comprovante da conta bancária\n- Exame admissional (ASO)\n\n${exampleOrigin()}/public/admission/00000000-0000-4000-8000-000000000999.example-token\n\nO link é só seu: não compartilhe. Cada documento pode ser uma foto nítida ou um PDF.`,
@@ -809,7 +809,7 @@ export function buildExampleData(now: Date): ExampleData {
         },
         {
           id: uuid(0x712),
-          channel: 'whatsapp',
+          channel: 'email',
           from: 'candidate',
           onBehalfOf: null,
           text: 'Oi! Mandei o RG e o CPF. O comprovante de endereço pode ser a conta de luz no nome da minha mãe?',
@@ -817,7 +817,7 @@ export function buildExampleData(now: Date): ExampleData {
         },
         {
           id: uuid(0x713),
-          channel: 'whatsapp',
+          channel: 'email',
           from: 'agent',
           onBehalfOf: examplePeople.recruiter.name,
           text: 'Pode, sim. Junto com a conta, mande uma declaração simples dizendo que você mora no endereço.',

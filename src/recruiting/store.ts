@@ -110,6 +110,8 @@ export type ConversationRow = {
   unanswered: number
 }
 
+export type EmailThread = { applicationId: string; externalId: string; hired: boolean }
+
 export type Mailbox = {
   personId: string
   email: string
@@ -684,16 +686,20 @@ export class RecruitingStore {
     )
   }
 
-  async openEmailThreads(since: Date): Promise<{ applicationId: string; externalId: string }[]> {
-    const { rows } = await this.pool.query<{ application_id: string; external_id: string }>(
-      `SELECT DISTINCT ON (m.application_id) m.application_id, m.external_id
+  async openEmailThreads(since: Date): Promise<EmailThread[]> {
+    const { rows } = await this.pool.query<{ application_id: string; external_id: string; status: string }>(
+      `SELECT DISTINCT ON (m.application_id) m.application_id, m.external_id, a.status
        FROM recruiting_messages m JOIN recruiting_applications a ON a.id = m.application_id
        WHERE m.channel = 'email' AND m.direction = 'outbound' AND m.external_id LIKE 'gmail:%'
-         AND m.sent_at >= $1 AND a.status = 'active'
+         AND m.sent_at >= $1 AND a.status IN ('active', 'hired')
        ORDER BY m.application_id, m.sent_at DESC`,
       [since],
     )
-    return rows.map((row) => ({ applicationId: row.application_id, externalId: row.external_id }))
+    return rows.map((row) => ({
+      applicationId: row.application_id,
+      externalId: row.external_id,
+      hired: row.status === 'hired',
+    }))
   }
 
   async hasMessage(externalId: string): Promise<boolean> {

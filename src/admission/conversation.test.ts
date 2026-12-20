@@ -41,9 +41,12 @@ const steps = [
   },
 ] as unknown as FlowStep[]
 
-function setup(options: { heldBy?: string | null; handoff?: boolean; duplicate?: boolean } = {}) {
+function setup(
+  options: { heldBy?: string | null; handoff?: boolean; duplicate?: boolean; open?: boolean } = {},
+) {
   const lines: HireConversationLine[] = [
     {
+      channel: 'email',
       direction: 'outbound',
       body: 'Oi, Marina! Mande os seus documentos por este link.',
       byPerson: false,
@@ -51,6 +54,8 @@ function setup(options: { heldBy?: string | null; handoff?: boolean; duplicate?:
     },
   ]
   const replies: string[] = []
+  const replyChannels: (string | undefined)[] = []
+  const received: { channel?: string; externalId: string }[] = []
   const handed: { personId: string; summary: string }[] = []
   const notices: { personId: string; text: string }[] = []
   let holder = options.heldBy ?? null
@@ -59,13 +64,21 @@ function setup(options: { heldBy?: string | null; handoff?: boolean; duplicate?:
     message: async () => ({ channel: 'email' }),
     receive: async (_id, message) => {
       if (options.duplicate) return false
-      lines.push({ direction: 'inbound', body: message.body, byPerson: false, at: '' })
+      received.push({ channel: message.channel, externalId: message.externalId })
+      lines.push({
+        channel: message.channel ?? 'whatsapp',
+        direction: 'inbound',
+        body: message.body,
+        byPerson: false,
+        at: '',
+      })
       return true
     },
     conversation: async () => lines,
     heldBy: async () => holder,
-    reply: async (_id, text) => {
+    reply: async (_id, text, channel) => {
       replies.push(text)
+      replyChannels.push(channel)
     },
     handTo: async (_id, personId, summary) => {
       holder = personId
@@ -86,7 +99,7 @@ function setup(options: { heldBy?: string | null; handoff?: boolean; duplicate?:
   const conversation = new AdmissionConversation({
     hires,
     engine: {
-      findOpen: async () => request,
+      findOpen: async () => (options.open === false ? undefined : request),
       stepsOf: async () => steps,
     },
     core: {
@@ -96,20 +109,23 @@ function setup(options: { heldBy?: string | null; handoff?: boolean; duplicate?:
     gateway,
     actions: { record: async () => ({}) } as unknown as AgentActionLog,
     baseUrl: 'https://colmeia.example.com/',
+    now: () => new Date('2027-01-02T12:00:00Z'),
     notify: async (personId, text) => {
       notices.push({ personId, text })
       return true
     },
     documentsLink: () => 'https://colmeia.example.com/public/admission/abc',
   })
-  return { conversation, gateway, replies, handed, notices }
+  return { conversation, gateway, replies, replyChannels, received, handed, notices }
 }
 
 describe('the admission agent on WhatsApp', () => {
   it('answers in the context of the admission, with the steps and the documents link', async () => {
-    const { conversation, gateway, replies, handed, notices } = setup()
+    const { conversation, gateway, replies, replyChannels, handed, notices } = setup()
     await conversation.receive('app-1', { body: 'O que falta?', externalId: 'wamid.1' })
     expect(replies).toEqual(['Oi, Marina! Falta só mandar os documentos pelo link.'])
+    expect(replyChannels).toEqual(['whatsapp'])
+    expect(gateway.calls[0]?.system).toContain('answering by WhatsApp')
     const prompt = gateway.calls[0]?.prompt ?? ''
     expect(prompt).toContain('Role: Analista de Dados')
     expect(prompt).toContain('- Pedir os documentos: waiting')
@@ -136,6 +152,7 @@ describe('the admission agent on WhatsApp', () => {
     expect(notices[0]?.personId).toBe('people-2')
     expect(notices[0]?.text).toContain('*Marina Oliveira Santos*')
     expect(notices[0]?.text).toContain('https://colmeia.example.com/admissions/request-1')
+    expect(notices[0]?.text).toContain('conversa no WhatsApp')
   })
 
   it('stays quiet while a person holds the conversation and only tells that person', async () => {
@@ -160,7 +177,7 @@ describe('the admission agent on WhatsApp', () => {
     expect(held.replies).toEqual([])
     const back = setup()
     const lines = await back.conversation['deps'].hires.conversation('app-1')
-    lines.push({ direction: 'inbound', body: 'Alguém aí?', byPerson: false, at: '' })
+    lines.push({ channel: 'whatsapp', direction: 'inbound', body: 'Alguém aí?', byPerson: false, at: '' })
     await back.conversation.resume('app-1')
     expect(back.replies).toEqual(['Oi, Marina! Falta só mandar os documentos pelo link.'])
     expect(back.gateway.calls[0]?.prompt).toContain('person: Alguém aí?')
@@ -171,5 +188,116 @@ describe('the admission agent on WhatsApp', () => {
     await conversation.receive('app-1', { body: 'Oi?', externalId: 'wamid.1' })
     expect(gateway.calls).toEqual([])
     expect(replies).toEqual([])
+  })
+})
+
+describe('the admission agent by e-mail', () => {
+  const email = (
+    body: string,
+    extra: { sentAt?: string; automatic?: boolean; from?: string; sameDomain?: boolean } = {},
+  ) => ({
+    body,
+    from: extra.from ?? 'Marina@Example.com',
+    sameDomain: extra.sameDomain ?? false,
+    externalId: `gmail:leader-1:t1:${body.length}`,
+    channel: 'email' as const,
+    sentAt: extra.sentAt ?? '2027-01-02T11:00:00Z',
+    automatic: extra.automatic ?? false,
+  })
+
+  it('answers by e-mail, with the e-mail wording, in the same thread', async () => {
+    const { conversation, gateway, replies, replyChannels, received } = setup()
+    await conversation.receive('app-1', email('Recebi o link, obrigada.'))
+    expect(received).toEqual([{ channel: 'email', externalId: 'gmail:leader-1:t1:24' }])
+    expect(replies).toHaveLength(1)
+    expect(replyChannels).toEqual(['email'])
+    expect(gateway.calls[0]?.system).toContain('answering by e-mail')
+    expect(gateway.calls[0]?.system).not.toContain('WhatsApp')
+  })
+
+  it('hands over and tells the person in Slack that the message came by e-mail', async () => {
+    const { conversation, replyChannels, handed, notices } = setup({ handoff: true })
+    await conversation.receive('app-1', email('Posso mudar a data de início?'))
+    expect(replyChannels).toEqual(['email'])
+    expect(handed.map((h) => h.personId)).toEqual(['people-2'])
+    expect(notices[0]?.text).toContain('A IA passou para você a conversa por e-mail')
+    expect(notices[0]?.text).not.toContain('WhatsApp')
+  })
+
+  it('only tells the person who holds the conversation, saying it came by e-mail', async () => {
+    const { conversation, gateway, replies, notices } = setup({ heldBy: 'people-2' })
+    await conversation.receive('app-1', email('Oi?'))
+    expect(gateway.calls).toEqual([])
+    expect(replies).toEqual([])
+    expect(notices[0]?.text).toContain('escreveu por e-mail')
+  })
+
+  it('records an e-mail older than a day without answering it', async () => {
+    const { conversation, gateway, replies, received } = setup()
+    await conversation.receive('app-1', email('Mensagem antiga', { sentAt: '2026-12-31T09:00:00Z' }))
+    expect(received).toHaveLength(1)
+    expect(gateway.calls).toEqual([])
+    expect(replies).toEqual([])
+  })
+
+  it('records an automatic reply without answering it', async () => {
+    const { conversation, gateway, replies, received } = setup()
+    await conversation.receive('app-1', email('Estou de férias até dia 10.', { automatic: true }))
+    expect(received).toHaveLength(1)
+    expect(gateway.calls).toEqual([])
+    expect(replies).toEqual([])
+  })
+
+  it('follows the e-mail only while the admission is open', async () => {
+    expect(await setup().conversation.isOpen('app-1')).toBe(true)
+    expect(await setup({ open: false }).conversation.isOpen('app-1')).toBe(false)
+  })
+
+  it('does not answer an e-mail on hand back, since it may be automatic, old or from another address', async () => {
+    const held = setup({ heldBy: 'people-2' })
+    await held.conversation.receive('app-1', email('Estou de férias até dia 10.', { automatic: true }))
+    const back = setup()
+    const lines = await back.conversation['deps'].hires.conversation('app-1')
+    lines.push({
+      channel: 'email',
+      direction: 'inbound',
+      body: 'Estou de férias até dia 10.',
+      byPerson: false,
+      at: '',
+    })
+    await back.conversation.resume('app-1')
+    expect(back.gateway.calls).toEqual([])
+    expect(back.replies).toEqual([])
+  })
+
+  it('records a reply from another address and only warns who runs the admission', async () => {
+    const { conversation, gateway, replies, received, notices } = setup()
+    await conversation.receive(
+      'app-1',
+      email('Sou eu, de outro e-mail.', { from: 'marina.pessoal@example.org' }),
+    )
+    expect(received).toHaveLength(1)
+    expect(gateway.calls).toEqual([])
+    expect(replies).toEqual([])
+    expect(notices.map((n) => n.personId)).toEqual(['people-2'])
+    expect(notices[0]?.text).toContain('não é o cadastrado')
+  })
+
+  it('leaves out a colleague of the mailbox domain who answers all, without a reply', async () => {
+    const { conversation, gateway, replies, received, notices } = setup()
+    await conversation.receive(
+      'app-1',
+      email('Marina, o exame é na quinta.', { from: 'dp@colmeia.example.com', sameDomain: true }),
+    )
+    expect(received).toEqual([])
+    expect(gateway.calls).toEqual([])
+    expect(replies).toEqual([])
+    expect(notices).toEqual([])
+  })
+
+  it('treats the registered address as the person even on the mailbox domain', async () => {
+    const { conversation, replies } = setup()
+    await conversation.receive('app-1', email('Recebi.', { sameDomain: true }))
+    expect(replies).toHaveLength(1)
   })
 })

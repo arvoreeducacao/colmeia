@@ -43,7 +43,15 @@ const strangerOutputSchema = z.object({ reply: z.string().min(1) })
 
 const STRANGER_REPLIES_PER_DAY = 2
 
-export type HiredMessage = { body: string; externalId: string }
+export type HiredMessage = {
+  body: string
+  externalId: string
+  channel: 'whatsapp' | 'email'
+  sentAt?: string | null
+  automatic?: boolean
+  from?: string
+  sameDomain?: boolean
+}
 
 const draftSchema = z.object({
   answer: z.string().min(1),
@@ -126,6 +134,7 @@ export class ConversationService {
   readonly trials: TrialsService
   private hiredHandler: ((applicationId: string, message: HiredMessage) => Promise<void>) | null = null
   private hiredHandBack: ((applicationId: string) => Promise<void>) | null = null
+  private hiredOpen: ((applicationId: string) => Promise<boolean>) | null = null
 
   constructor(
     private readonly ctx: RecruitingContext,
@@ -241,6 +250,7 @@ export class ConversationService {
   async recordPersonMessage(
     applicationId: string,
     input: { channel: 'whatsapp' | 'email'; body: string; externalId: string; personId: string },
+    options: { hold?: boolean } = {},
   ): Promise<void> {
     const { store } = this.ctx.deps
     if (await store.hasMessage(input.externalId)) return
@@ -252,6 +262,7 @@ export class ConversationService {
       externalId: input.externalId,
       sentBy: input.personId,
     })
+    if (options.hold === false) return
     const application = await store.getApplication(applicationId)
     if (application && !application.takenOverBy) await this.hold(applicationId, input.personId)
   }
@@ -300,6 +311,20 @@ export class ConversationService {
     this.hiredHandBack = handler
   }
 
+  onHiredOpen(check: (applicationId: string) => Promise<boolean>): void {
+    this.hiredOpen = check
+  }
+
+  async followsHired(applicationId: string): Promise<boolean> {
+    if (!this.hiredHandler || !this.hiredOpen) return false
+    return this.hiredOpen(applicationId)
+  }
+
+  async receiveHired(applicationId: string, message: HiredMessage): Promise<void> {
+    if (!this.hiredHandler || (await this.ctx.deps.store.hasMessage(message.externalId))) return
+    await this.hiredHandler(applicationId, message)
+  }
+
   async receiveFromCandidate(input: {
     channel: 'whatsapp' | 'email'
     from: string
@@ -325,7 +350,11 @@ export class ConversationService {
       (row) => row.phone !== null && samePhone(row.phone, input.from),
     )
     if (hired && this.hiredHandler) {
-      await this.hiredHandler(hired.id, { body: input.body, externalId: input.externalId })
+      await this.hiredHandler(hired.id, {
+        body: input.body,
+        externalId: input.externalId,
+        channel: 'whatsapp',
+      })
       return hired.id
     }
     await this.answerStranger(input.from, input.body)

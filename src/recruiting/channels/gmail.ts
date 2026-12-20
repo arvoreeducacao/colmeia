@@ -7,7 +7,15 @@ export type GmailCredentials = {
   mailbox: string
 }
 
-export type ThreadMessage = { id: string; from: string; text: string; sentAt: string | null }
+export type ThreadMessage = {
+  id: string
+  from: string
+  text: string
+  sentAt: string | null
+  subject: string | null
+  messageId: string | null
+  automatic: boolean
+}
 
 export class GmailAuthError extends Error {
   constructor(readonly status: number) {
@@ -59,6 +67,22 @@ export function replyText(text: string): string {
     (line) => line.startsWith('>') || /^(On|Em) .+(wrote|escreveu):$/.test(line.trim()),
   )
   return (quoteStart === -1 ? lines : lines.slice(0, quoteStart)).join('\n').trim()
+}
+
+const AUTOMATIC_SENDER = /^(mailer-daemon|postmaster|no-?reply|do-?not-?reply)@/
+
+export function isAutomatic(headers: { name: string; value: string }[], from: string): boolean {
+  const value = (name: string) =>
+    headers
+      .find((h) => h.name.toLowerCase() === name)
+      ?.value.trim()
+      .toLowerCase() ?? null
+  const submitted = value('auto-submitted')
+  if (submitted && submitted !== 'no') return true
+  if (value('x-autoreply') || value('x-autorespond') || value('x-auto-response-suppress')) return true
+  if (['bulk', 'auto_reply', 'junk', 'list'].includes(value('precedence') ?? '')) return true
+  if ((value('content-type') ?? '').startsWith('multipart/report')) return true
+  return AUTOMATIC_SENDER.test(from)
 }
 
 export function addressOf(header: string): string {
@@ -115,11 +139,25 @@ export function createGmail(
         `/threads/${encodeURIComponent(threadId)}?format=full`,
       )
       return (thread.messages ?? []).flatMap((message) => {
-        const from = message.payload?.headers?.find((h) => h.name.toLowerCase() === 'from')?.value
+        const headers = message.payload?.headers ?? []
+        const header = (name: string) => headers.find((h) => h.name.toLowerCase() === name)?.value ?? null
+        const from = header('from')
         const text = replyText(plainText(message.payload) ?? '')
         const at = Number(message.internalDate)
         const sentAt = Number.isFinite(at) && at > 0 ? new Date(at).toISOString() : null
-        return from && text ? [{ id: message.id, from: addressOf(from), text, sentAt }] : []
+        if (!from || !text) return []
+        const address = addressOf(from)
+        return [
+          {
+            id: message.id,
+            from: address,
+            text,
+            sentAt,
+            subject: header('subject'),
+            messageId: header('message-id'),
+            automatic: isAutomatic(headers, address),
+          },
+        ]
       })
     },
   }
