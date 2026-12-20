@@ -51,7 +51,7 @@ export const messages = {
       slack_direct_climate: {
         title: 'Mensagens diretas no clima',
         does: 'As conversas diretas em que todas as pessoas conectaram o Slack também viram temas de clima do time, sem nome e sem citação.',
-        note: 'Ficam de fora as conversas com Gente, com quem administra a Colmeia ou com alguém da liderança da pessoa. A leitura de conduta grave não depende desta chave.',
+        note: 'Ficam de fora as conversas com Gente, com quem administra a Colmeia ou com alguém da liderança da pessoa.',
         rules: 'A IA lê só grupos de 5 pessoas ou mais.',
       },
     },

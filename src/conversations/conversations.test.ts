@@ -165,6 +165,7 @@ describe.skipIf(!testDatabaseUrl)('conversation signals', () => {
       vault: await createTestVault(pool),
       gateway,
       inboundToken: token,
+      conductJudge: true,
       compliance: {
         async seal(evidence) {
           sealed.push(evidence)

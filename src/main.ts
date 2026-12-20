@@ -18,7 +18,7 @@ import { createReviewAlerts } from './careers/reviews/index.js'
 import { createS3AudioObjects } from './compliance/audio-objects.js'
 import { AI_CASES_DROPPED_BEFORE, ComplianceStore } from './compliance/store.js'
 import { createComplianceVault, loadComplianceConfig } from './compliance/vault.js'
-import { CONDUCT_JUDGE_CUTOFF } from './conduct/judge.js'
+import { CONDUCT_JUDGE_CUTOFF, loadConductJudge } from './conduct/judge.js'
 import { ConductFindingStore } from './conduct/store.js'
 import { loadConfig } from './config.js'
 import { agendaLines } from './conversations/agenda.js'
@@ -430,6 +430,7 @@ const conversations = createConversationsModule({
     },
   },
   compliance: complianceVault,
+  conductJudge: loadConductJudge(),
   keepAudio: loadKeepAudio(),
   timeZone: process.env.TIME_ZONE || undefined,
 })
@@ -745,6 +746,7 @@ if (complianceVault && slackConnections.available && gatewayConfig) {
     gateway,
     actions: new AgentActionLog(pool),
     compliance: { vault: complianceVault, store: new ComplianceStore(pool) },
+    judge: loadConductJudge(),
     findings: new ConductFindingStore(pool),
     index: (field, value) => vault.index(field, value),
     onDay: climateSignals ? (day) => climateSignals.readDirectDay(day) : undefined,

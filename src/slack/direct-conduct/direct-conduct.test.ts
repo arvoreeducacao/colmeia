@@ -49,6 +49,7 @@ const people = {
 }
 
 type Setup = {
+  judge?: boolean
   connected?: (keyof typeof people)[]
   channels?: Record<string, DirectChannel[]>
   members?: Record<string, string[]>
@@ -175,6 +176,7 @@ function setup(options: Setup = {}) {
     index: (field, value) => `${field}|${value}`,
     reader,
     onDay: options.onDay,
+    judge: options.judge ?? true,
     timeZone: 'America/Sao_Paulo',
     now: () => clock,
     cutoff: options.cutoff ?? new Date(0),
@@ -554,6 +556,40 @@ describe('reading direct messages for conduct', () => {
     const prompt = judgeCalls(h.gateway)[0]?.prompt ?? ''
     expect(prompt).toContain('[earlier day]')
     expect(judgeCalls(h.gateway)[0]?.system).toContain('context only')
+  })
+})
+
+describe('direct messages with the conduct judge off', () => {
+  it('judges nothing, seals nothing and keeps no finding, even on a day the judge would flag', async () => {
+    const h = setup({ ...oneOnOne, flagged: [1], judge: false })
+    await h.service.runOnce()
+    expect(h.gateway.calls).toEqual([])
+    expect(h.sealed).toEqual([])
+    expect(h.saved).toEqual([])
+  })
+
+  it('still counts the chat contact with the lines of the day for the feedback reading', async () => {
+    const h = setup({ ...oneOnOne, flagged: [1], judge: false })
+    await h.service.runOnce()
+    expect(h.contacts).toEqual([
+      expect.objectContaining({
+        externalId: 'D1:2026-12-17',
+        transcript: expect.stringMatching(/ana@example\.com: .+\n.*bruno@example\.com: /),
+      }),
+    ])
+  })
+
+  it('still hands the day read to the climate', async () => {
+    const days: DirectDay[] = []
+    const h = setup({
+      ...oneOnOne,
+      judge: false,
+      onDay: async (day) => {
+        days.push({ day: day.day, conversations: [...day.conversations], lines: [...day.lines] })
+      },
+    })
+    await h.service.runOnce()
+    expect(days.find((day) => day.day === '2026-12-17')?.lines.length).toBeGreaterThan(0)
   })
 })
 
