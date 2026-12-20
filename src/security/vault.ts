@@ -4,6 +4,7 @@ import type { Pool } from '../db/pool.js'
 import { type AuditEntry, ReadAudit, type Reader, type Subject } from './audit.js'
 import { decodeEnvelope, FieldCipher, type FieldCipherOptions } from './cipher.js'
 import type { KeyProvider } from './keys.js'
+import type { RecentReads } from './recent-reads.js'
 
 export type SealedRef = { subject: Subject; field: string; tier: SealedTier; scope?: string }
 
@@ -64,13 +65,14 @@ export class FieldVault {
     return value === null ? null : this.seal(ref, value)
   }
 
-  async read(reader: Reader, items: readonly SealedRead[]): Promise<(string | null)[]> {
+  async read(reader: Reader, items: readonly SealedRead[], recent?: RecentReads): Promise<(string | null)[]> {
     const values = await Promise.all(
       items.map((item) => (item.sealed === null ? null : this.openOne(item, item.sealed))),
     )
     const entries = new Map<string, AuditEntry>()
     items.forEach((item, index) => {
       if (values[index] === null) return
+      if (recent && !recent.firstTime(reader, item)) return
       const key = `${item.subject.kind}:${item.subject.id}:${item.field}`
       if (!entries.has(key)) {
         entries.set(key, { reader, subject: item.subject, field: item.field, tier: item.tier, allowed: true })

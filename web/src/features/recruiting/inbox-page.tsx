@@ -421,7 +421,7 @@ export function InboxPage() {
 export function useWaitingConversationsBadge(): number | undefined {
   const { client } = useRecruiting()
   const session = useSession()
-  const load = useCallback(() => client.listConversations(), [client])
+  const load = useCallback(() => client.listConversations({ summary: true }), [client])
   const { state } = useLoader(load)
   if (state.status !== 'ready') return undefined
   const waiting = waitingOnViewer(state.data.conversations, session.person.id)
