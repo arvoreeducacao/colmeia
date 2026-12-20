@@ -256,15 +256,7 @@ const admission = config.sessionSecret
       documentsWhatsApp: process.env.ADMISSION_WHATSAPP === 'on',
       documentsTemplate: process.env.ADMISSION_WHATSAPP_TEMPLATE || null,
       timeZone: process.env.TIME_ZONE || undefined,
-      notify: async (personId, text) => {
-        const person = await core.getPerson(personId)
-        if (!slackConfig || !person || person.status === 'offboarded') return false
-        const direct = createSlackDirect(slackConfig.botToken)
-        const userId = await direct.userByEmail(person.workEmail.toLowerCase())
-        if (!userId) return false
-        await direct.direct(userId, { text })
-        return true
-      },
+      notify: notifyPerson,
     })
   : undefined
 if (admission) {
@@ -328,6 +320,16 @@ const offboarding = createOffboardingModule({
 })
 const learning = createLearningModule({ people: core, timeline: core, pool, config: loadLearningConfig() })
 const slackConfig = loadSlackConfig()
+async function notifyPerson(personId: string, text: string): Promise<boolean> {
+  const person = await core.getPerson(personId)
+  if (!slackConfig || !person || person.status === 'offboarded') return false
+  const direct = createSlackDirect(slackConfig.botToken)
+  const userId = await direct.userByEmail(person.workEmail.toLowerCase())
+  if (!userId) return false
+  await direct.direct(userId, { text })
+  return true
+}
+recruiting.conversation.onCandidateNotice(notifyPerson)
 if (slackConfig) {
   const timeOffNotices = {
     core,
