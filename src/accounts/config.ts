@@ -5,6 +5,7 @@ import type { AwsIdentityConfig } from './aws.js'
 import { type CloudflareReaderConfig, cloudflareConfigOf } from './cloudflare.js'
 import type { GitHubReaderConfig } from './github.js'
 import type { GoogleDirectoryConfig } from './google.js'
+import type { GoogleFederationConfig } from './google-federation.js'
 import { type HubSpotReaderConfig, hubspotConfigOf } from './hubspot.js'
 import {
   type InternalUserSystem,
@@ -30,7 +31,12 @@ export type AccountsConfig = {
   hubspot: HubSpotReaderConfig | null
   cloudflare: CloudflareReaderConfig | null
   internal: Partial<Record<InternalUserSystem, InternalUsersConfig>>
-  revoke: { systems: RevokeSystem[]; awsDisableFunctionArn: string | null; cloudflareToken: string | null }
+  revoke: {
+    systems: RevokeSystem[]
+    google: GoogleFederationConfig | null
+    awsDisableFunctionArn: string | null
+    cloudflareToken: string | null
+  }
   intervalMs: number
 }
 

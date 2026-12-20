@@ -1,3 +1,5 @@
+import { googleFederationOf } from './google-federation.js'
+
 export const revokeSystems = ['google', 'github', 'aws', 'cloudflare', 'hubspot'] as const
 
 export type RevokeSystem = (typeof revokeSystems)[number]
@@ -16,6 +18,7 @@ export function revokeConfigOf(env: NodeJS.ProcessEnv) {
   }
   return {
     systems,
+    google: googleFederationOf(env),
     awsDisableFunctionArn: env.AWS_IDENTITY_DISABLE_FUNCTION_ARN || null,
     cloudflareToken: env.CLOUDFLARE_MEMBERS_WRITE_TOKEN || null,
   }

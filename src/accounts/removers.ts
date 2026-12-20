@@ -1,7 +1,6 @@
 import type { IdentitystoreClient } from '@aws-sdk/client-identitystore'
 import { InvokeCommand, LambdaClient } from '@aws-sdk/client-lambda'
 import { ExecutorFailure } from '../access/ports.js'
-import { serviceAccountTokens } from '../recruiting/channels/google.js'
 import { createAwsReader } from './aws.js'
 import { type CloudflareReaderConfig, createCloudflareReader } from './cloudflare.js'
 import {
@@ -12,13 +11,18 @@ import {
   installationToken,
 } from './github.js'
 import { createGoogleReader, type GoogleDirectoryConfig } from './google.js'
+import { federatedGoogleToken, type GoogleFederationConfig } from './google-federation.js'
 import { createHubSpotReader, type HubSpotReaderConfig } from './hubspot.js'
 import { type AccountRemover, sendRemoval } from './revoker.js'
 
-export const GOOGLE_WRITE_SCOPE = 'https://www.googleapis.com/auth/admin.directory.user'
+const GOOGLE_WRITE_SCOPE = 'https://www.googleapis.com/auth/admin.directory.user'
 
-export function googleRemover(config: GoogleDirectoryConfig, fetcher: typeof fetch = fetch): AccountRemover {
-  const tokens = serviceAccountTokens(config.key, fetcher)
+export function googleRemover(
+  config: GoogleDirectoryConfig,
+  federation: GoogleFederationConfig,
+  fetcher: typeof fetch = fetch,
+  writeToken: () => Promise<string> = federatedGoogleToken(federation, GOOGLE_WRITE_SCOPE, fetcher),
+): AccountRemover {
   const admin = config.admin.toLowerCase()
   return {
     reader: createGoogleReader(config, fetcher),
@@ -30,9 +34,12 @@ export function googleRemover(config: GoogleDirectoryConfig, fetcher: typeof fet
         )
       let token: string
       try {
-        token = await tokens(config.admin, GOOGLE_WRITE_SCOPE)
+        token = await writeToken()
       } catch {
-        throw new ExecutorFailure('key_refused', 'O Google recusou a permissão de escrita da Colmeia.')
+        throw new ExecutorFailure(
+          'write_access_failed',
+          'A Colmeia não conseguiu a permissão de escrita no Google. Tente de novo.',
+        )
       }
       return sendRemoval(
         'google',

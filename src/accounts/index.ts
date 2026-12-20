@@ -53,9 +53,10 @@ export function readersOf(config: AccountsConfig, fetcher: typeof fetch = fetch)
 
 export function removersOf(config: AccountsConfig, fetcher: typeof fetch = fetch): AccountRemover[] {
   const removers: AccountRemover[] = []
-  const { systems, awsDisableFunctionArn, cloudflareToken } = config.revoke
+  const { systems, google, awsDisableFunctionArn, cloudflareToken } = config.revoke
   for (const system of systems) {
-    if (system === 'google' && config.google) removers.push(googleRemover(config.google, fetcher))
+    if (system === 'google' && config.google && google)
+      removers.push(googleRemover(config.google, google, fetcher))
     if (system === 'github' && config.github) removers.push(githubRemover(config.github, fetcher))
     if (system === 'aws' && config.aws && awsDisableFunctionArn)
       removers.push(
