@@ -11,7 +11,7 @@ import { exampleReports } from '../listening/example-data.js'
 import { createMockRecruitingClient } from '../recruiting/api/mock.js'
 import { exampleList } from '../reviews/probation-example.js'
 import { boardExample } from '../time/example-data.js'
-import { DecideBox, DecideLoading, freshKeys, lastHadHero, nextShown, rememberHero } from './decide-page.js'
+import { DecideBox, DecideLoading, freshKeys, hasHero, lastHadHero, nextShown, rememberHero } from './decide-page.js'
 import {
   admissionDecision,
   climateDecisions,
@@ -426,5 +426,16 @@ describe('the highlight place while loading', () => {
     } finally {
       Object.defineProperty(globalThis, 'localStorage', { value: previous, configurable: true })
     }
+  })
+})
+
+describe('the highlight remembered for the next visit', () => {
+  const today = '2026-12-20'
+  it('comes from the whole list, whatever area filter was on when the person left', () => {
+    const timeOff = timeOffDecisions(boardExample.pending)
+    const probation = probationDecisions(exampleList('open', peopleTeam))
+    expect(hasHero([...timeOff, ...probation], today)).toBe(true)
+    expect(hasHero(timeOff, today)).toBe(true)
+    expect(hasHero([], today)).toBe(false)
   })
 })

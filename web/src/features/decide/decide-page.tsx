@@ -141,6 +141,10 @@ function DecisionRow({ shown, ranked, today }: { shown: Shown; ranked?: Ranked; 
   )
 }
 
+export function hasHero(decisions: readonly Decision[], today: string): boolean {
+  return decisions.length > 0 && Boolean(groupByUrgency(decisions, today).hero)
+}
+
 function HeroMemory({ shown }: { shown: boolean }) {
   useEffect(() => rememberHero(shown), [shown])
   return null
@@ -378,7 +382,7 @@ export function DecideBox({
           />
         </div>
       ) : null}
-      <HeroMemory shown={total > 0 && Boolean(grouped.hero)} />
+      <HeroMemory shown={hasHero(result.decisions, today)} />
       {total === 0 ? (
         <div className="dc-empty-area">
           <EmptyState icon={Checks} title={t.empty.title} text={t.empty.text} />
