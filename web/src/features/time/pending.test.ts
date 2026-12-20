@@ -49,6 +49,16 @@ describe('pending request cards', () => {
     ])
   })
 
+  it('tells the leader when the balance of the person is estimated', () => {
+    expect(cardLines({ ...fittingCard, estimatedBalance: true })).toContainEqual({
+      tone: 'info',
+      text: 'O saldo de férias desta pessoa é estimado e ainda não veio da folha.',
+    })
+    expect(cardLines(fittingCard).map((line) => line.text)).not.toContain(
+      'O saldo de férias desta pessoa é estimado e ainda não veio da folha.',
+    )
+  })
+
   it('turns api failures into text for the person', () => {
     expect(failureMessage({ error: 'overlap' })).toBe('Você já tem um pedido nessas datas.')
     expect(failureMessage({ error: 'clt_rules', issues: ['starts_on_rest'] })).toBe(

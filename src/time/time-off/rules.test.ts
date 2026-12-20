@@ -7,11 +7,13 @@ import {
   availableDays,
   checkCoverage,
   cltIssues,
+  isContractor,
   payrollVacationPeriods,
   periodToTake,
   presentByDate,
   suggestShift,
   vacationPeriods,
+  withoutLaborDeadlines,
 } from './rules.js'
 
 const holidays = holidaysBetween('2026-01-01', '2027-12-31')
@@ -113,6 +115,7 @@ const accrual = (overrides: Partial<AccrualPeriod>): AccrualPeriod => ({
   payrollTakenDays: 0,
   concessionDeadline: '2026-03-03',
   baseDate: null,
+  origin: 'payroll',
   ...overrides,
 })
 
@@ -165,6 +168,35 @@ describe('vacation balance from payroll periods', () => {
     ])
     expect(availableDays(payrollVacationPeriods(periods, '2026-12-15', []), '2026-01-10')).toBe(40)
     expect(periodToTake(payrollVacationPeriods(periods, '2026-12-15', []), '2027-01-11')?.id).toBe('p1')
+  })
+
+  it('marks the periods payroll did not send as estimated', () => {
+    const result = payrollVacationPeriods(
+      [
+        accrual({ id: 'p1' }),
+        accrual({ id: 'p2', startDate: '2025-03-04', endDate: '2026-03-03', origin: 'calculated' }),
+      ],
+      '2026-12-15',
+      [],
+    )
+    expect(result.map((p) => [p.id, p.estimated])).toEqual([
+      ['p1', false],
+      ['p2', true],
+    ])
+    expect(vacationPeriods('2024-01-10', '2026-12-15', []).every((p) => p.estimated)).toBe(true)
+  })
+
+  it('tells a contractor apart from an employee and drops the labor deadlines', () => {
+    expect(['PJ', ' pj ', 'Contractor', 'Autônomo'].map(isContractor)).toEqual([true, true, true, true])
+    expect(['CLT', 'Estagiário', 'Aprendiz', null, ''].map(isContractor)).toEqual([
+      false,
+      false,
+      false,
+      false,
+      false,
+    ])
+    const [period] = withoutLaborDeadlines(payrollVacationPeriods([accrual({})], '2026-12-15', []))
+    expect(period).toMatchObject({ deadline: null, preferredBy: null, remainingDays: 30 })
   })
 
   it('adds months and keeps the day inside the month', () => {

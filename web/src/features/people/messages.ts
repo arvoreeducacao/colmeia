@@ -202,6 +202,12 @@ export const messages = {
       empty: 'Sem férias nem folgas nos últimos 12 meses.',
       balance: 'Saldo de férias',
       balanceLine: '{days} até {date}',
+      periodLine: '{days} do período até {date}',
+      estimated: 'estimado',
+      balanceHelpNoDeadline:
+        'Dias de cada período menos os dias já tirados ou vendidos e as férias aprovadas.',
+      balanceHelpEstimated:
+        'Estimado é o saldo de um período que não veio da folha. A Colmeia calculou pela data de admissão, e o número pode mudar quando Gente conferir com a folha.',
       noBalance: 'Sem saldo de férias a vencer.',
       balanceHelpLabel: 'Como o saldo vence',
       balanceHelp: 'Férias não tiradas até o fim do período de concessão são pagas em dobro.',

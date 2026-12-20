@@ -105,6 +105,7 @@ export const boardSchema = z.object({
       cltIssues: z.array(cltIssue),
       suggestion: range.nullable(),
       canDecide: z.boolean(),
+      estimatedBalance: z.boolean().default(false),
     }),
   ),
   balancesDue: z.array(
@@ -113,6 +114,7 @@ export const boardSchema = z.object({
       name: z.string(),
       remainingDays: z.number(),
       deadline: calendarDate,
+      estimated: z.boolean().default(false),
       scheduled: range.nullable(),
     }),
   ),
@@ -133,9 +135,10 @@ export const mineSchema = z.object({
     z.object({
       acquiredFrom: calendarDate,
       acquiredTo: calendarDate,
-      deadline: calendarDate,
-      preferredBy: calendarDate.optional(),
+      deadline: calendarDate.nullable(),
+      preferredBy: calendarDate.nullish(),
       inProgress: z.boolean().default(false),
+      estimated: z.boolean().default(false),
       entitledDays: z.number(),
       takenDays: z.number(),
       remainingDays: z.number(),

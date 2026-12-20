@@ -215,6 +215,12 @@ export const messages = {
     noBalances: 'Nenhum saldo vence nos próximos 90 dias.',
     balancesHelp: 'Férias não tiradas até o fim do período de concessão são pagas em dobro.',
     balancesHelpLabel: 'Como os saldos vencem',
+    estimated: 'estimado',
+    estimatedLine: '{days} (estimado)',
+    estimatedHelpLabel: 'O que é saldo estimado',
+    estimatedHelp:
+      'Estimado é o saldo de um período que não veio da folha. A Colmeia calculou pela data de admissão, e o número pode mudar quando Gente conferir com a folha.',
+    estimatedCard: 'O saldo de férias desta pessoa é estimado e ainda não veio da folha.',
     due: {
       title: {
         zero: 'Ninguém com férias vencendo sem data',
@@ -251,6 +257,10 @@ export const messages = {
     acquiring: 'em aquisição até {date}',
     overdue: 'o prazo para tirar venceu em {date}',
     preferred: 'o ideal era tirar até {date}',
+    period: 'período de {from} a {to}',
+    balanceHelpEstimated:
+      'Estimado é o saldo de um período que não veio da folha. A Colmeia calculou pela data de admissão, e o número pode mudar quando Gente conferir com a folha.',
+    balanceHelpNoDeadline: 'Dias de cada período menos os dias já tirados ou vendidos e as férias aprovadas.',
     noBalance: 'Sem saldo de férias a vencer.',
     team: 'Seu time',
     waiting: {
@@ -287,6 +297,7 @@ export const messages = {
     start: 'Início',
     end: 'Fim',
     noticeHint: 'Férias começam pelo menos {days} dias depois do pedido.',
+    estimatedHint: 'Seu saldo é estimado e pode mudar quando Gente conferir com a folha.',
     sellDays: 'Vai vender dias de férias?',
     sellYes: 'Sim',
     sellNo: 'Não',

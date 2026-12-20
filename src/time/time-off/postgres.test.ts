@@ -139,8 +139,16 @@ describe.skipIf(!testDatabaseUrl)('postgres time off repository', () => {
         payrollTakenDays: 12.5,
         concessionDeadline: '2027-02-09',
         baseDate: '2026-11-30',
+        origin: 'payroll',
       },
     ])
+    await pool.query(
+      `INSERT INTO time_off_people (person_id, contract_type, active) VALUES ($1, 'PJ', true)`,
+      [people.analyst],
+    )
+    expect(await repository.listContractTypes([people.analyst, people.peer, 'not-a-person'])).toEqual(
+      new Map([[people.analyst, 'PJ']]),
+    )
     const tied = request('34', { startDate: '2027-05-03', endDate: '2027-05-12', accrualPeriodId: period })
     await repository.save(tied)
     await repository.save({ ...tied, status: 'approved', accrualPeriodId: null })

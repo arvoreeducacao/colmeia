@@ -105,6 +105,14 @@ describe('time off board', () => {
     )
   })
 
+  it('marks an estimated balance in the table and in the warning', () => {
+    const [first, second] = boardExample.balancesDue
+    const balances = [first, { ...second, estimated: true }]
+    const html = renderToStaticMarkup(<BalancesTable balances={balances} />)
+    expect(html.match(/e-chip-line">estimado/g)).toHaveLength(1)
+    expect(html).toMatch(/aria-label="O que é saldo estimado"/)
+  })
+
   it('pages the balances 50 at a time when the team is large', () => {
     const one = boardExample.balancesDue[0]
     const many = Array.from({ length: balancesPageSize + 3 }, (_, index) => ({

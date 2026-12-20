@@ -126,6 +126,7 @@ export const shortCard: PendingCard = {
   cltIssues: [],
   suggestion: { startDate: '2027-01-04', endDate: '2027-01-10' },
   canDecide: true,
+  estimatedBalance: false,
 }
 
 export const fittingCard: PendingCard = {
@@ -140,6 +141,7 @@ export const fittingCard: PendingCard = {
   cltIssues: [],
   suggestion: null,
   canDecide: true,
+  estimatedBalance: false,
 }
 
 const dates = boardDates('2026-12-14', 28, ['2026-12-25', '2027-01-01'])
@@ -213,6 +215,7 @@ export const boardExample: Board = {
       name: 'Lia Fontes',
       remainingDays: 30,
       deadline: '2027-02-15',
+      estimated: false,
       scheduled: { startDate: '2027-01-12', endDate: '2027-02-10' },
     },
     {
@@ -220,6 +223,7 @@ export const boardExample: Board = {
       name: 'Davi Serrano',
       remainingDays: 18,
       deadline: '2027-03-03',
+      estimated: false,
       scheduled: null,
     },
   ],
@@ -276,6 +280,7 @@ export const mineExample: MyTimeOff = {
       entitledDays: 30,
       takenDays: 10,
       remainingDays: 20,
+      estimated: false,
     },
     {
       acquiredFrom: '2026-03-06',
@@ -286,6 +291,7 @@ export const mineExample: MyTimeOff = {
       entitledDays: 30,
       takenDays: 0,
       remainingDays: 30,
+      estimated: false,
     },
   ],
   imported: false,
