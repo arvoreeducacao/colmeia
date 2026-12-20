@@ -1,3 +1,4 @@
+import { keepsAccessOf } from '../access/model.js'
 import { type AccessExecutor, ExecutorFailure } from '../access/ports.js'
 import type { Person } from '../core/types.js'
 import { matchAccounts } from './match.js'
@@ -20,6 +21,7 @@ export function createAccountRevoker(remover: AccountRemover, people: RevokerPeo
   const name = systemName(systemId)
   return {
     systemId,
+    removesWholeAccount: true,
     async revoke(person) {
       let accounts: ExternalAccount[]
       try {
@@ -28,12 +30,31 @@ export function createAccountRevoker(remover: AccountRemover, people: RevokerPeo
         throw new ExecutorFailure('lookup_failed', `Não deu para ler as contas do ${name}.`)
       }
       const everyone = await people.listPeople()
-      const known = everyone.some((item) => item.id === person.id) ? everyone : [...everyone, person]
-      const mine = matchAccounts(known, accounts).holders.get(person.id) ?? []
+      const latest = everyone.find((item) => item.id === person.id)
+      if (keepsAccessOf(latest ?? person))
+        throw new ExecutorFailure(
+          'still_here',
+          'Esta pessoa continua na empresa, então a Colmeia não remove a conta dela.',
+        )
+      const known = latest ? everyone : [...everyone, person]
+      const workEmail = (latest ?? person).workEmail.toLowerCase()
+      const hasWorkEmail = (account: ExternalAccount) =>
+        account.emails.some((email) => email.toLowerCase() === workEmail)
+      const held = matchAccounts(known, accounts).holders.get(person.id) ?? []
+      const sure = held.filter((account) => account.emails.length === 0 || hasWorkEmail(account))
+      const doubtful = accounts.some(
+        (account) =>
+          account.active && !sure.includes(account) && (held.includes(account) || hasWorkEmail(account)),
+      )
       let removed = false
-      for (const account of mine) {
+      for (const account of sure) {
         if ((await remover.remove(account)) === 'removed') removed = true
       }
+      if (doubtful)
+        throw new ExecutorFailure(
+          'check_by_hand',
+          `Há uma conta no ${name} que pode ser desta pessoa ou de alguém com o mesmo nome. Confira e remova à mão.`,
+        )
       return { outcome: removed ? 'removed' : 'absent' }
     },
   }
