@@ -70,6 +70,24 @@ export const exampleIds = {
   ritaApplication: uuid(0x308),
 }
 
+function exampleOrigin(): string {
+  return typeof window === 'undefined' ? 'https://colmeia.example' : window.location.origin
+}
+
+export const exampleAdmission = {
+  applicationId: exampleIds.liviaApplication,
+  requestId: '00000000-0000-4000-8000-000000000998',
+  steps: [
+    { key: 'record', name: 'Cadastro da pessoa', status: 'done' },
+    { key: 'documents', name: 'Documentos', status: 'waiting' },
+    { key: 'contract', name: 'Contrato assinado', status: 'pending' },
+    { key: 'accounts', name: 'Pedido das contas ao TI', status: 'pending' },
+    { key: 'equipment', name: 'Envio do equipamento', status: 'skipped' },
+    { key: 'health_plan', name: 'Inclusão no plano de saúde', status: 'skipped' },
+    { key: 'signature', name: 'Assinatura de e-mail', status: 'skipped' },
+  ],
+}
+
 const minutesAgo = (now: Date, minutes: number) => new Date(now.getTime() - minutes * 60_000).toISOString()
 const dayOffset = (now: Date, days: number) => {
   const date = new Date(now.getTime() + days * 86_400_000)
@@ -780,7 +798,40 @@ export function buildExampleData(now: Date): ExampleData {
         },
       ],
       assessment: null,
-      messages: [],
+      messages: [
+        {
+          id: uuid(0x711),
+          channel: 'whatsapp',
+          from: 'agent',
+          onBehalfOf: examplePeople.recruiter.name,
+          text: `Oi, Lívia! Que bom ter você com a gente. Para a sua admissão, mande estes documentos pelo link abaixo até sexta-feira:\n\n- RG ou CNH\n- CPF\n- Comprovante de endereço dos últimos 3 meses\n- Carteira de trabalho digital\n- Comprovante da conta bancária\n- Exame admissional (ASO)\n\n${exampleOrigin()}/public/admission/00000000-0000-4000-8000-000000000999.example-token\n\nO link é só seu: não compartilhe. Cada documento pode ser uma foto nítida ou um PDF.`,
+          at: minutesAgo(now, 26 * 60),
+        },
+        {
+          id: uuid(0x712),
+          channel: 'whatsapp',
+          from: 'candidate',
+          onBehalfOf: null,
+          text: 'Oi! Mandei o RG e o CPF. O comprovante de endereço pode ser a conta de luz no nome da minha mãe?',
+          at: minutesAgo(now, 4 * 60),
+        },
+        {
+          id: uuid(0x713),
+          channel: 'whatsapp',
+          from: 'agent',
+          onBehalfOf: examplePeople.recruiter.name,
+          text: 'Pode, sim. Junto com a conta, mande uma declaração simples dizendo que você mora no endereço.',
+          at: minutesAgo(now, 3 * 60 + 58),
+        },
+        {
+          id: uuid(0x714),
+          channel: 'whatsapp',
+          from: 'agent',
+          onBehalfOf: examplePeople.recruiter.name,
+          text: 'Ainda faltam a carteira de trabalho digital, o comprovante da conta e o exame admissional. É só mandar pelo mesmo link. Dúvidas sobre o exame vão para a Joana, do time de Gente: https://calendar.example.com/joana',
+          at: minutesAgo(now, 3 * 60 + 57),
+        },
+      ],
       groupSession: null,
     },
     allowedActions: ['reject_with_feedback'],

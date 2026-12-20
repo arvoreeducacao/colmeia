@@ -22,7 +22,7 @@ export const skeletonShapes = [
 
 export type SkeletonShape = (typeof skeletonShapes)[number]
 
-function Bone({ width, height, round }: { width?: string; height?: number; round?: boolean }) {
+export function Bone({ width, height, round }: { width?: string; height?: number; round?: boolean }) {
   const style: CSSProperties = {}
   if (width) style.width = width
   if (height) style.height = `${height}px`

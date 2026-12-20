@@ -1725,6 +1725,13 @@ export const messages = {
       openAdmission: 'Abrir a admissão',
       openApplication: 'Abrir a candidatura',
       stage: 'Etapa atual',
+      progress: 'Admissão · {done} de {total} etapas',
+      skipped: { zero: '', one: '1 etapa pulada', other: '{count} etapas puladas' },
+    },
+    links: {
+      admission: 'Link para enviar os documentos',
+      colmeia: 'Link da Colmeia',
+      newTab: '(abre em outra aba)',
     },
     stepStatus: {
       pending: 'A fazer',

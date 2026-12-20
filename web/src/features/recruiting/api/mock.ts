@@ -13,6 +13,7 @@ import { buildExamplePrepKit, exampleRecording } from './example-coding.js'
 import {
   buildExampleData,
   type ExampleData,
+  exampleAdmission,
   exampleInterviewId,
   exampleLeaders,
   examplePeople,
@@ -904,7 +905,7 @@ export function createMockRecruitingClient(
               item.steps.find((step) => step.status === 'current')?.stageId ??
               item.steps[0]?.stageId ??
               'start',
-            status: 'active' as const,
+            status: item.id === exampleAdmission.applicationId ? ('hired' as const) : ('active' as const),
             hold: held.takenOverBy ? { by: holder, at: held.takenOverAt } : null,
             last: {
               body: last.text,
@@ -914,7 +915,10 @@ export function createMockRecruitingClient(
               at: last.at,
             },
             unanswered: item.evidence.messages.length - 1 - lastOut,
-            admission: null,
+            admission:
+              item.id === exampleAdmission.applicationId
+                ? { requestId: exampleAdmission.requestId, steps: exampleAdmission.steps }
+                : null,
           },
         ]
       })
