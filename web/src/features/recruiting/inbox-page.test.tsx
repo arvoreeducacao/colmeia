@@ -3,7 +3,8 @@ import { MemoryRouter } from 'react-router'
 import { describe, expect, it } from 'vitest'
 import { renderSignedIn } from '../../app/test-render.js'
 import { fixtureSession } from '../../session/fixture-session.js'
-import type { ConversationRow, Conversations } from './api/schemas.js'
+import type { Application, ConversationRow, Conversations } from './api/schemas.js'
+import type { PendingHold } from './inbox-page.js'
 import { feature } from './feature.js'
 import {
   filterConversations,
@@ -12,6 +13,7 @@ import {
   panelName,
   preview,
   rowState,
+  holdChange,
   keptPending,
   shownHold,
   waitingOnViewer,
@@ -75,7 +77,7 @@ const render = (selectedId: string | null = null, conversations = data) =>
         viewer={{ id: me, name: 'Marta Quintela' }}
         canHold
         selectedId={selectedId}
-        onChanged={() => {}}
+        onChanged={() => undefined}
         now={now}
       />
     </MemoryRouter>,
@@ -162,39 +164,60 @@ describe('the hold the open conversation shows', () => {
   const withAgent = { ...lucas, hold: null }
   const withPaula = { ...lucas, hold: { by: paula, at: null } }
   const withMe = { ...lucas, hold: { by: viewer, at: null } }
-  const tookOver = { hold: { id: lucas.applicationId, takenOverBy: me, takenOverAt: null }, listHolder: null }
+  const answer = (takenOverBy: string | null) => ({ id: lucas.applicationId, takenOverBy, takenOverAt: null })
+  const shown = (row: typeof withAgent, pending: PendingHold | null, listSeq: number) => {
+    const hold = shownHold(row, keptPending(pending, listSeq))
+    const head = rowState(liveRow(row, hold, viewer), me).status
+    return { holder: hold.takenOverBy, head }
+  }
 
-  it('shows my take over from the server answer until the list catches up', () => {
-    expect(shownHold(withAgent, tookOver).takenOverBy).toBe(me)
-    expect(shownHold(withMe, tookOver).takenOverBy).toBe(me)
+  it('shows my take over until the first list asked after it, then only what the server says', () => {
+    const pending = { hold: answer(me), until: 3 }
+    expect(shown(withAgent, pending, 2).holder).toBe(me)
+    expect(shown(withAgent, pending, 2).head).not.toBe('agent')
+    expect(shown(withMe, pending, 3).holder).toBe(me)
+    expect(shown(withAgent, pending, 4)).toEqual({ holder: null, head: 'agent' })
   })
 
-  it('follows the list when a colleague takes over while the conversation is open', () => {
-    const hold = shownHold(withPaula, null)
-    expect(hold.takenOverBy).toBe(paula.id)
-    expect(rowState(liveRow(withPaula, hold, viewer), me).status).not.toBe('agent')
-    expect(shownHold(withPaula, tookOver).takenOverBy).toBe(paula.id)
+  it('shows my hand back until the next list, then whoever the server says took it', () => {
+    const pending = { hold: answer(null), until: 5 }
+    expect(shown(withMe, pending, 4).holder).toBeNull()
+    expect(shown(withMe, pending, 5).holder).toBe(me)
   })
 
-  it('follows the list when a colleague hands back while the conversation is open', () => {
-    expect(shownHold(withAgent, null).takenOverBy).toBeNull()
-    expect(rowState(liveRow(withAgent, shownHold(withAgent, null), viewer), me).status).toBe('agent')
+  it('ignores a list that was already on its way before my click', () => {
+    expect(shown(withAgent, { hold: answer(me), until: 7 }, 6).holder).toBe(me)
   })
 
-  it('forgets my answer once the list moves, so a later hand back shows the agent', () => {
-    let pending: typeof tookOver | null = tookOver
-    const shown = (row: typeof withAgent) => {
-      pending = keptPending(pending, row)
-      return shownHold(row, pending).takenOverBy
-    }
-    expect(shown(withAgent)).toBe(me)
-    expect(shown(withMe)).toBe(me)
-    expect(shown(withPaula)).toBe(paula.id)
-    expect(shown(withAgent)).toBeNull()
+  it('follows the list when a colleague takes over or hands back', () => {
+    expect(shown(withPaula, null, 1).holder).toBe(paula.id)
+    expect(shown(withPaula, null, 1).head).not.toBe('agent')
+    expect(shown(withAgent, null, 2)).toEqual({ holder: null, head: 'agent' })
   })
 
   it('keeps what the list says when the server refuses my action', () => {
-    expect(shownHold(withAgent, null).takenOverBy).toBeNull()
-    expect(shownHold(withPaula, null).takenOverBy).toBe(paula.id)
+    expect(shown(withAgent, null, 0).holder).toBeNull()
+    expect(shown(withPaula, null, 0).holder).toBe(paula.id)
+  })
+})
+
+describe('a take over the server refuses', () => {
+  it('changes nothing and reports the failure, without reading the conversation again', async () => {
+    let fetched = 0
+    const result = await holdChange(
+      () => Promise.reject(new Error('refused')),
+      async () => {
+        fetched += 1
+        return {} as Application
+      },
+    )
+    expect(result).toEqual({ ok: false })
+    expect(fetched).toBe(0)
+  })
+
+  it('returns the server answer and the fresh conversation when it succeeds', async () => {
+    const application = {} as Application
+    const hold = { id: lucas.applicationId, takenOverBy: me, takenOverAt: null }
+    expect(await holdChange(async () => hold, async () => application)).toEqual({ ok: true, application, hold })
   })
 })
