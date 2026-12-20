@@ -251,20 +251,11 @@ export function payrollVacationPeriods(
 const contractorForms = new Set([
   'pj',
   'pessoa juridica',
-  'pj pessoa juridica',
-  'pessoa juridica pj',
-  'prestador de servico',
-  'prestador de servicos',
-  'prestacao de servico',
-  'prestacao de servicos',
-  'pj prestador de servico',
   'pj prestador de servicos',
-  'pj prestacao de servico',
-  'pj prestacao de servicos',
+  'prestador de servicos',
+  'prestacao de servicos',
   'autonomo',
   'contractor',
-  'independent contractor',
-  'freelancer',
 ])
 
 export function isContractor(contractType: string | null | undefined): boolean {

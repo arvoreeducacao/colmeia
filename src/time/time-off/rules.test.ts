@@ -190,13 +190,15 @@ describe('vacation balance from payroll periods', () => {
     const contractors = [
       'PJ',
       ' pj ',
-      'Contractor',
-      'Autônomo',
       'Pessoa Jurídica',
       'PESSOA JURIDICA',
       'PJ - Prestador de Serviços',
-      'Prestação de serviços',
-      'prestador de servico',
+      'pj prestador de servicos',
+      'Prestador de Serviços',
+      'Prestação de Serviços',
+      'prestacao de servicos.',
+      'Autônomo',
+      'Contractor',
     ]
     expect(contractors.filter((type) => !isContractor(type))).toEqual([])
     const employees = [
