@@ -253,12 +253,21 @@ describe('the admission agent by e-mail', () => {
     expect(await setup({ open: false }).conversation.isOpen('app-1')).toBe(false)
   })
 
-  it('answers the hand back on the channel of the last message', async () => {
+  it('does not answer an e-mail on hand back, since it may be automatic, old or from another address', async () => {
+    const held = setup({ heldBy: 'people-2' })
+    await held.conversation.receive('app-1', email('Estou de férias até dia 10.', { automatic: true }))
     const back = setup()
     const lines = await back.conversation['deps'].hires.conversation('app-1')
-    lines.push({ channel: 'email', direction: 'inbound', body: 'Alguém aí?', byPerson: false, at: '' })
+    lines.push({
+      channel: 'email',
+      direction: 'inbound',
+      body: 'Estou de férias até dia 10.',
+      byPerson: false,
+      at: '',
+    })
     await back.conversation.resume('app-1')
-    expect(back.replyChannels).toEqual(['email'])
+    expect(back.gateway.calls).toEqual([])
+    expect(back.replies).toEqual([])
   })
 
   it('records a reply from another address and only warns who runs the admission', async () => {

@@ -129,7 +129,7 @@ export class AdmissionConversation {
 
   async resume(applicationId: string): Promise<void> {
     const last = (await this.deps.hires.conversation(applicationId)).at(-1)
-    if (last?.direction !== 'inbound') return
+    if (last?.direction !== 'inbound' || last.channel === 'email') return
     await this.respond(applicationId, last.body, channelOf(last.channel))
   }
 
