@@ -240,4 +240,15 @@ describe.skipIf(!testDatabaseUrl)('replies by e-mail from a hire in admission', 
     )
     expect(raw).toContain('In-Reply-To: <reply-1@example.com>')
   })
+
+  it('reads again the facts of one message for the hand back', async () => {
+    const id = (message: string) => `gmail:${people.manager}:thread-hire:${message}`
+    expect(await h.recruiting.hires.emailFacts?.(id('auto-1'))).toMatchObject({ automatic: true })
+    expect(await h.recruiting.hires.emailFacts?.(id('elsewhere-1'))).toMatchObject({
+      from: 'caio.nunes@other.example.org',
+      automatic: false,
+      sameDomain: false,
+    })
+    expect(await h.recruiting.hires.emailFacts?.(id('missing'))).toBeNull()
+  })
 })

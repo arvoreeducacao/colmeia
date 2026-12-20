@@ -6,6 +6,7 @@ import type { FlowEngine } from '../flows/engine.js'
 import type { FlowRequest, FlowStep } from '../flows/model.js'
 import { withoutEmoji } from '../recruiting/emoji.js'
 import type { Hire, HireChannel, HireConversationLine, RecruitingHires } from '../recruiting/hires.js'
+import { ChannelUnavailableError } from '../recruiting/ports.js'
 import { currentTheme } from '../theme/index.js'
 
 const AGENT = 'admission'
@@ -105,7 +106,7 @@ export class AdmissionConversation {
 
   private async senderOf(
     applicationId: string,
-    message: AdmissionMessage,
+    message: { from?: string; sameDomain?: boolean },
   ): Promise<'hire' | 'colleague' | 'elsewhere'> {
     const email = (await this.deps.hires.hire(applicationId))?.email?.trim().toLowerCase()
     if (email && email === message.from?.trim().toLowerCase()) return 'hire'
@@ -129,8 +130,15 @@ export class AdmissionConversation {
 
   async resume(applicationId: string): Promise<void> {
     const last = (await this.deps.hires.conversation(applicationId)).at(-1)
-    if (last?.direction !== 'inbound' || last.channel === 'email') return
+    if (last?.direction !== 'inbound') return
+    if (last.channel === 'email' && !(await this.answerable(applicationId, last.externalId))) return
     await this.respond(applicationId, last.body, channelOf(last.channel))
+  }
+
+  private async answerable(applicationId: string, externalId: string | null | undefined): Promise<boolean> {
+    const facts = externalId ? await this.deps.hires.emailFacts?.(externalId).catch(() => null) : null
+    if (!facts || facts.automatic || this.stale(facts.sentAt)) return false
+    return (await this.senderOf(applicationId, facts)) === 'hire'
   }
 
   async isOpen(applicationId: string): Promise<boolean> {
@@ -160,7 +168,19 @@ export class AdmissionConversation {
       return
     }
     const output = await this.answer(applicationId, hire, request, steps, channel)
-    await hires.reply(applicationId, withoutEmoji(output.reply), channel)
+    try {
+      await hires.reply(applicationId, withoutEmoji(output.reply), channel)
+    } catch (error) {
+      if (!(error instanceof ChannelUnavailableError)) throw error
+      const owner = await this.ownerOf(hire, request, steps)
+      if (owner)
+        await this.tell(
+          owner,
+          `*${hire.candidateName}* escreveu ${channelPhrase[channel]}, e a IA não conseguiu responder: a caixa de e-mail de quem começou a conversa não está conectada na Colmeia. Última mensagem: "${body.slice(0, 300)}"`,
+          request,
+        )
+      return
+    }
     if (!output.handoff) return
     const owner = await this.ownerOf(hire, request, steps)
     if (!owner) return

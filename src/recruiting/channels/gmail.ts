@@ -79,7 +79,7 @@ export function isAutomatic(headers: { name: string; value: string }[], from: st
       .toLowerCase() ?? null
   const submitted = value('auto-submitted')
   if (submitted && submitted !== 'no') return true
-  if (value('x-autoreply') || value('x-autorespond') || value('x-auto-response-suppress')) return true
+  if (value('x-autoreply') || value('x-autorespond')) return true
   if (['bulk', 'auto_reply', 'junk', 'list'].includes(value('precedence') ?? '')) return true
   if ((value('content-type') ?? '').startsWith('multipart/report')) return true
   return AUTOMATIC_SENDER.test(from)

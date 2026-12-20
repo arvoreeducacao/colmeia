@@ -273,7 +273,12 @@ export function createRecruitingModule(deps: RecruitingModuleDeps) {
     store,
     referrals,
     insiders,
-    hires: createRecruitingHires({ store, messenger, now: deps.now }),
+    hires: createRecruitingHires({
+      store,
+      messenger,
+      now: deps.now,
+      emailFacts: mailboxes ? (externalId) => mailboxes.emailFacts(externalId) : undefined,
+    }),
     evidence: createRecruitingEvidence({ store, coding: codingStore }),
     onHired(listener: (applicationId: string, hiredBy: string) => Promise<void>) {
       hiredListeners.push(listener)
