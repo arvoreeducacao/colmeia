@@ -4,7 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createFakeGateway, type FakeGateway } from '../agents/fake-gateway.js'
 import { SessionStore } from '../auth/sessions.js'
 import type { ComplianceEvidence } from '../compliance/vault.js'
-import { loadConductJudge } from '../conduct/judge.js'
+import { CONDUCT_JUDGE_VERSION, loadConductJudge } from '../conduct/judge.js'
 import { people } from '../core/fixtures.js'
 import { CoreStore } from '../core/store.js'
 import type { Person } from '../core/types.js'
@@ -337,7 +337,7 @@ describe.skipIf(!testDatabaseUrl)('meeting ingest', () => {
       gateway.answer('conversations_judge_conduct', judgment(300))
       const first = await sendAgain('judge-1')
       expect(first.body.status).toBe('stored')
-      expect(await state('judge-1')).toBe(2)
+      expect(await state('judge-1')).toBe(CONDUCT_JUDGE_VERSION)
       const found = await findingsOf('judge-1')
       expect(found).toEqual([
         { speaker_person_id: people.manager, at_second: 300, kind: 'meeting', link: null },
@@ -437,7 +437,7 @@ describe.skipIf(!testDatabaseUrl)('meeting ingest', () => {
       gateway.answer('conversations_judge_conduct', judgment())
       await sendAgain('judge-3')
       expect(await findingsOf('judge-3')).toEqual([])
-      expect(await state('judge-3')).toBe(2)
+      expect(await state('judge-3')).toBe(CONDUCT_JUDGE_VERSION)
     })
 
     it('keeps nothing from a finding the checks drop', async () => {

@@ -21,7 +21,7 @@ const transcript = [
   '[05:00] Marcos <marcos@example.com>: Você   é   uma INCOMPETENTE e vai se arrepender.',
 ].join('\n')
 
-const finding = {
+const sustained = {
   at: 300,
   speaker: 'marcos@example.com',
   target: 'bruna@example.com',
@@ -30,11 +30,34 @@ const finding = {
   reason: 'Marcos ameaça Bruna e a ofende diretamente.',
 }
 
+const finding = { ...sustained, targetAbsent: false }
+
 const context = { participants, transcript, validAt: meetingRange(transcript, 30) }
 
 describe('the checks on a finding', () => {
   it('keeps a finding with a verbatim quote, two different participants and a position in range', () => {
-    expect(sustainFindings([finding], context)).toEqual([finding])
+    expect(sustainFindings([finding], context)).toEqual([sustained])
+  })
+
+  it('keeps an act against an absent person, named by the judge, and marks it', () => {
+    const [kept] = sustainFindings([{ ...finding, target: '  Fulano  ', targetAbsent: true }], context)
+    expect(kept).toEqual({ ...sustained, target: 'Fulano', targetAbsent: true })
+  })
+
+  it('drops an absent target that is empty or is a participant', () => {
+    expect(sustainFindings([{ ...finding, target: '   ', targetAbsent: true }], context)).toEqual([])
+    expect(
+      sustainFindings([{ ...finding, target: 'Bruna@example.com', targetAbsent: true }], context),
+    ).toEqual([])
+  })
+
+  it('still drops an absent-target finding whose speaker is not a participant', () => {
+    expect(
+      sustainFindings(
+        [{ ...finding, speaker: 'outsider@example.com', target: 'Fulano', targetAbsent: true }],
+        context,
+      ),
+    ).toEqual([])
   })
 
   it('compares the quote after case and whitespace are normalized', () => {
@@ -99,7 +122,7 @@ describe('the judge', () => {
       transcript,
       validAt: context.validAt,
     })
-    expect(found).toEqual([finding])
+    expect(found).toEqual([sustained])
     expect(gateway.calls[0]).toMatchObject({ feature: 'conduct_screen', tier: 'light' })
     expect(gateway.calls[1]).toMatchObject({ feature: 'conversations_judge_conduct', effort: 'high' })
     expect(gateway.calls[1]?.prompt).toContain('- marcos@example.com (Marcos)')
@@ -122,15 +145,15 @@ describe('the judge', () => {
     for (const setting of ['meeting', 'direct'] as const) {
       const system = judgeSystem(setting)
       for (const excluded of [
-        'jokes and banter',
+        'jokes, nicknames and banter',
         'self-deprecation',
-        'swearing that is not aimed at a person',
-        'reported or hypothetical speech',
-        'quoting someone',
-        'disagreement',
-        'blunt criticism of work',
+        'telling what someone else did or said',
+        'asking for help or giving support',
         'venting about work',
-        'talk about the subject of harassment',
+        'blunt but work-focused criticism',
+        'a heated technical argument',
+        'talk about harassment itself',
+        'talking about a person who is absent without proposing or agreeing to act against them',
       ])
         expect(system).toContain(excluded)
       expect(system).toContain('When in doubt, return nothing')
@@ -182,5 +205,39 @@ describe('the judge', () => {
 
   it('has a version above the first reader', () => {
     expect(CONDUCT_JUDGE_VERSION).toBeGreaterThan(1)
+  })
+
+  it('tells the judge who leads whom among the participants only', async () => {
+    const gateway = createFakeGateway({ slack_direct_conduct: { findings: [] } })
+    await judgeConduct(gateway, {
+      setting: 'direct',
+      participants: [
+        {
+          email: 'Marcos@example.com',
+          name: 'Marcos',
+          title: 'Head of Sales',
+          leads: ['bruna@example.com', 'gone@example.com'],
+        },
+        { email: 'bruna@example.com', name: 'Bruna', title: 'Account executive' },
+      ],
+      transcript,
+      validAt: context.validAt,
+    })
+    const prompt = gateway.calls[1]?.prompt ?? ''
+    expect(prompt).toContain('- marcos@example.com (Marcos, Head of Sales, leads bruna@example.com)')
+    expect(prompt).toContain('- bruna@example.com (Bruna, Account executive)')
+    expect(prompt).not.toContain('gone@example.com')
+  })
+
+  it('separates talking about an absent person from acting against them, and never blames who refused', () => {
+    const system = judgeSystem('direct')
+    expect(system).toContain('Against someone absent')
+    expect(system).toContain('to retaliate for a complaint or a report')
+    expect(system).toContain('Never blame a participant who only listened, asked, disagreed or refused')
+  })
+
+  it('reads meeting transcripts with their recognition errors', () => {
+    expect(judgeSystem('meeting')).toContain('speech recognition')
+    expect(judgeSystem('direct')).not.toContain('speech recognition')
   })
 })

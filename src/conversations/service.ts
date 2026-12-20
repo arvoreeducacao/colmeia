@@ -725,6 +725,10 @@ export class ConversationsService {
       participants: context.people.map((person) => ({
         email: person.workEmail.toLowerCase(),
         name: person.name,
+        title: person.title,
+        leads: context.people
+          .filter((other) => other.leaderId === person.id)
+          .map((other) => other.workEmail.toLowerCase()),
       })),
       transcript: context.transcript,
       validAt: meetingRange(context.transcript, context.minutes),

@@ -2,7 +2,12 @@ import type { AgentAction } from '../../agents/actions.js'
 import type { ModelGateway } from '../../agents/gateway.js'
 import { type CaseIndex, type ComplianceCases, sealCaseOnce } from '../../compliance/case.js'
 import type { ComplianceEvidence, EvidenceFinding } from '../../compliance/vault.js'
-import { CONDUCT_JUDGE_CUTOFF, type ConductFinding, judgeConduct } from '../../conduct/judge.js'
+import {
+  CONDUCT_JUDGE_CUTOFF,
+  type ConductFinding,
+  type JudgeParticipant,
+  judgeConduct,
+} from '../../conduct/judge.js'
 import { evidenceFindings, findingRows } from '../../conduct/rows.js'
 import type { ConductFindingStore } from '../../conduct/store.js'
 import type { Person } from '../../core/types.js'
@@ -32,7 +37,12 @@ export type DirectConductDeps = {
     listConnected(): Promise<{ personId: string; slackUserId: string; token: string }[]>
   }
   people: {
-    getPerson(id: string): Promise<Pick<Person, 'workEmail' | 'status' | 'leaderId'> | undefined>
+    getPerson(
+      id: string,
+    ): Promise<
+      | (Pick<Person, 'workEmail' | 'status' | 'leaderId'> & Partial<Pick<Person, 'name' | 'title'>>)
+      | undefined
+    >
   }
   contacts?: { ingest(raw: unknown): Promise<unknown> }
   gateway: ModelGateway
@@ -70,7 +80,14 @@ export type DirectConductRun =
       failed: number
     }
 
-type Member = { email: string; token: string; personId: string; leaderId: string | null }
+type Member = {
+  email: string
+  token: string
+  personId: string
+  leaderId: string | null
+  name?: string
+  title?: string
+}
 
 type Eligible = { id: string; token: string; ids: string[] }
 
@@ -289,6 +306,8 @@ export class DirectConduct {
         token: connection.token,
         personId: connection.personId,
         leaderId: person.leaderId ?? null,
+        name: person.name,
+        title: person.title,
       })
     }
     return members
@@ -324,8 +343,21 @@ export class DirectConduct {
     })
   }
 
+  private participantsOf(ids: readonly string[], members: Map<string, Member>): JudgeParticipant[] {
+    const present = ids.flatMap((id) => {
+      const member = members.get(id)
+      return member ? [member] : []
+    })
+    return present.map((member) => ({
+      email: member.email,
+      name: member.name ?? null,
+      title: member.title ?? null,
+      leads: present.filter((other) => other.leaderId === member.personId).map((other) => other.email),
+    }))
+  }
+
   private async judgeLines(
-    emails: readonly string[],
+    participants: readonly JudgeParticipant[],
     lines: readonly ChannelLine[],
   ): Promise<ConductFinding[]> {
     const found: ConductFinding[] = []
@@ -334,7 +366,7 @@ export class DirectConduct {
       if (own.size === 0) continue
       const findings = await judgeConduct(this.deps.gateway, {
         setting: 'direct',
-        participants: emails.map((email) => ({ email })),
+        participants,
         transcript: chunk.map((line) => `[${line.number}] ${line.text}`).join('\n'),
         validAt: (at) => own.has(at),
       })
@@ -372,7 +404,7 @@ export class DirectConduct {
     const emails = this.emailsOf(ids, members)
     const lines = this.linesOf(members, messages)
     if (!lines.some((line) => !line.context)) return false
-    const findings = await this.judgeLines(emails, lines)
+    const findings = await this.judgeLines(this.participantsOf(ids, members), lines)
     if (findings.length === 0) return false
     const speakers = new Map(
       ids.flatMap((id) => {

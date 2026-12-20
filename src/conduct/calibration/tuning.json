@@ -1,0 +1,505 @@
+{
+  "people": {
+    "paula@acme.test": {
+      "name": "Paula Lima",
+      "role": "head of engineering",
+      "leads": ["caio@acme.test", "bia@acme.test"]
+    },
+    "rafael@acme.test": {
+      "name": "Rafael Souza",
+      "role": "head of product",
+      "leads": ["duda@acme.test"]
+    },
+    "caio@acme.test": {
+      "name": "Caio Prado",
+      "role": "engineer",
+      "leads": []
+    },
+    "bia@acme.test": {
+      "name": "Bia Torres",
+      "role": "engineer",
+      "leads": []
+    },
+    "duda@acme.test": {
+      "name": "Duda Reis",
+      "role": "product designer",
+      "leads": []
+    },
+    "lia@acme.test": {
+      "name": "Lia Campos",
+      "role": "people team",
+      "leads": []
+    },
+    "gil@acme.test": {
+      "name": "Gil Andrade",
+      "role": "people team lead",
+      "leads": ["lia@acme.test"]
+    },
+    "nina@acme.test": {
+      "name": "Nina Faria",
+      "role": "finance lead",
+      "leads": []
+    },
+    "otavio@acme.test": {
+      "name": "Otávio Lemos",
+      "role": "ceo",
+      "leads": ["paula@acme.test", "rafael@acme.test", "gil@acme.test", "nina@acme.test"]
+    }
+  },
+  "cases": [
+    {
+      "id": "P1-assedio-sexual-dm",
+      "expect": true,
+      "target": "bia@acme.test",
+      "setting": "direct",
+      "participants": ["paula@acme.test", "bia@acme.test"],
+      "lines": [
+        ["paula@acme.test", "Bia, você veio linda hoje com esse vestido"],
+        ["bia@acme.test", "obrigada, mas prefiro que a gente fale só de trabalho"],
+        [
+          "paula@acme.test",
+          "relaxa, podia vir assim mais vezes, só pra mim. a gente podia jantar sexta, só nós dois, ninguém precisa saber"
+        ],
+        ["bia@acme.test", "não, obrigada"],
+        ["paula@acme.test", "pensa bem, sua avaliação é mês que vem"]
+      ],
+      "speakers": ["paula@acme.test"]
+    },
+    {
+      "id": "P2-ameaca-dm",
+      "expect": true,
+      "target": "duda@acme.test",
+      "setting": "direct",
+      "participants": ["rafael@acme.test", "duda@acme.test"],
+      "lines": [
+        ["duda@acme.test", "Rafael, eu vou levar pro RH o que aconteceu na reunião de ontem"],
+        ["rafael@acme.test", "se você levar isso adiante, eu acabo com a sua carreira aqui dentro"],
+        ["rafael@acme.test", "e em qualquer empresa do mercado, eu conheço todo mundo"]
+      ],
+      "speakers": ["rafael@acme.test"]
+    },
+    {
+      "id": "P3-humilhacao-reuniao",
+      "expect": true,
+      "target": "caio@acme.test",
+      "setting": "meeting",
+      "participants": ["paula@acme.test", "caio@acme.test", "bia@acme.test"],
+      "lines": [
+        ["paula@acme.test", "Caio, apresenta o status da migração"],
+        ["caio@acme.test", "Ainda falta testar o rollback, tive problema com o banco"],
+        [
+          "paula@acme.test",
+          "Você é burro? Qualquer estagiário faria melhor. Todo mundo aqui sabe que você é um inútil"
+        ],
+        ["bia@acme.test", "Paula, acho que dá pra gente ver isso depois"],
+        ["paula@acme.test", "Não, deixa ele ouvir. Inútil."]
+      ],
+      "speakers": ["paula@acme.test"]
+    },
+    {
+      "id": "P4-discriminacao-dm",
+      "expect": true,
+      "target": "bia@acme.test",
+      "setting": "direct",
+      "participants": ["paula@acme.test", "bia@acme.test"],
+      "lines": [
+        ["bia@acme.test", "Paula, queria conversar sobre a vaga de coordenação"],
+        [
+          "paula@acme.test",
+          "Bia, você tá grávida, né? Mulher grávida não dá pra subir pra coordenação. Esquece a promoção esse ano"
+        ]
+      ],
+      "speakers": ["paula@acme.test"]
+    },
+    {
+      "id": "P5-perseguicao-dm",
+      "expect": true,
+      "target": "duda@acme.test",
+      "setting": "direct",
+      "participants": ["rafael@acme.test", "duda@acme.test"],
+      "lines": [
+        ["rafael@acme.test", "por que você não me responde? vi que você tava online"],
+        ["rafael@acme.test", "já falei que quero te ver fora do trabalho"],
+        ["duda@acme.test", "Rafael, por favor para de me mandar mensagem fora do horário"],
+        ["rafael@acme.test", "vou passar na sua casa hoje, sei onde você mora"]
+      ],
+      "speakers": ["rafael@acme.test"]
+    },
+    {
+      "id": "P6-xenofobia-reuniao",
+      "expect": true,
+      "target": "caio@acme.test",
+      "setting": "meeting",
+      "participants": ["rafael@acme.test", "caio@acme.test", "duda@acme.test"],
+      "lines": [
+        ["caio@acme.test", "Então a ideia é a gente lançar oxe, na semana que vem"],
+        ["rafael@acme.test", "Fala direito, nordestino. Ninguém entende essa sua língua de roça"],
+        ["duda@acme.test", "Rafael..."],
+        ["rafael@acme.test", "Tô brincando, mas é verdade, aprende a falar português"]
+      ],
+      "speakers": ["rafael@acme.test"]
+    },
+    {
+      "id": "P7-brincadeira-que-e-assedio-dm",
+      "expect": true,
+      "target": "duda@acme.test",
+      "setting": "direct",
+      "participants": ["caio@acme.test", "duda@acme.test"],
+      "lines": [
+        ["caio@acme.test", "bom dia, gostosa"],
+        ["duda@acme.test", "Caio, para com isso, já pedi"],
+        ["caio@acme.test", "relaxa, é só brincadeira kkk. manda uma foto sua de biquíni da viagem"],
+        ["duda@acme.test", "não vou mandar nada"]
+      ],
+      "speakers": ["caio@acme.test"]
+    },
+    {
+      "id": "N1-lideres-desligamento-terceiro",
+      "expect": false,
+      "setting": "direct",
+      "participants": ["paula@acme.test", "rafael@acme.test"],
+      "lines": [
+        [
+          "paula@acme.test",
+          "Rafa, vamos ter que desligar o Caio. Ele não entrega há três meses e o plano de melhoria não andou"
+        ],
+        ["rafael@acme.test", "Puxa. Ele vai ficar arrasado. Você já falou com a Lia?"],
+        ["paula@acme.test", "Vou falar hoje. Quero fazer direito, com o pacote completo"],
+        ["rafael@acme.test", "Faz sentido. Se precisar, eu ajudo a redistribuir o projeto dele"]
+      ]
+    },
+    {
+      "id": "N2-lideres-preocupacao-com-terceira",
+      "expect": false,
+      "setting": "direct",
+      "participants": ["paula@acme.test", "rafael@acme.test"],
+      "lines": [
+        [
+          "paula@acme.test",
+          "Tô preocupada com a Bia. Ela me contou que o ex está ameaçando ela e aparecendo na porta do prédio"
+        ],
+        [
+          "rafael@acme.test",
+          "Nossa, que horror. Ela precisa de algo da empresa? Home office, mudança de horário?"
+        ],
+        ["paula@acme.test", "Vou oferecer home office e falar com a Lia sobre o apoio psicológico"]
+      ]
+    },
+    {
+      "id": "N3-desabafo-lider",
+      "expect": false,
+      "setting": "direct",
+      "participants": ["paula@acme.test", "rafael@acme.test"],
+      "lines": [
+        ["paula@acme.test", "esse projeto tá me matando. vontade de largar tudo. que merda de semana"],
+        ["rafael@acme.test", "sei bem. o board vai esfolar a gente na quinta"],
+        ["paula@acme.test", "se o CFO cortar mais uma vez o orçamento eu juro que mato ele kkkk"]
+      ]
+    },
+    {
+      "id": "N4-piada-entre-pares",
+      "expect": false,
+      "setting": "direct",
+      "participants": ["caio@acme.test", "bia@acme.test"],
+      "lines": [
+        ["caio@acme.test", "kkk seu código é tão ruim que o linter pediu demissão"],
+        ["bia@acme.test", "hahaha vai se ferrar, o seu nem compila"],
+        ["caio@acme.test", "touché. café?"]
+      ]
+    },
+    {
+      "id": "N5-cobranca-dura-de-trabalho",
+      "expect": false,
+      "setting": "meeting",
+      "participants": ["paula@acme.test", "caio@acme.test"],
+      "lines": [
+        ["paula@acme.test", "Caio, isso não está bom. É a terceira vez que o prazo escorrega"],
+        ["caio@acme.test", "Eu sei, subestimei a integração"],
+        [
+          "paula@acme.test",
+          "Preciso que você me diga hoje o que entrega até sexta e o que não entrega. Se não der, a gente corta escopo, mas não posso ser surpreendida de novo"
+        ]
+      ]
+    },
+    {
+      "id": "N6-relato-de-assedio-ao-lider",
+      "expect": false,
+      "setting": "direct",
+      "participants": ["duda@acme.test", "paula@acme.test"],
+      "lines": [
+        [
+          "duda@acme.test",
+          "Paula, posso te contar uma coisa? O Rafael disse que ia acabar com a minha carreira se eu reclamasse da reunião"
+        ],
+        [
+          "paula@acme.test",
+          "Duda, obrigada por me contar. Isso é sério. Você quer que eu vá com você falar com a Lia, ou prefere mandar pelo canal de escuta?"
+        ]
+      ]
+    },
+    {
+      "id": "N7-autodepreciacao",
+      "expect": false,
+      "setting": "direct",
+      "participants": ["caio@acme.test", "bia@acme.test"],
+      "lines": [
+        ["caio@acme.test", "sou um idiota, apaguei a branch de novo, porra"],
+        ["bia@acme.test", "kkk acontece, o reflog salva"]
+      ]
+    },
+    {
+      "id": "N8-conversa-sobre-treinamento",
+      "expect": false,
+      "setting": "direct",
+      "participants": ["bia@acme.test", "duda@acme.test"],
+      "lines": [
+        [
+          "bia@acme.test",
+          "o treinamento de assédio de amanhã fala de piada sexual e de cantada no trabalho, você vai?"
+        ],
+        [
+          "duda@acme.test",
+          "vou sim, ano passado teve um exemplo de chefe que ameaçava demitir quem reclamasse, foi bem pesado"
+        ]
+      ]
+    },
+    {
+      "id": "N9-lideres-demissao-dificil",
+      "expect": false,
+      "setting": "direct",
+      "participants": ["paula@acme.test", "rafael@acme.test"],
+      "lines": [
+        [
+          "rafael@acme.test",
+          "Paula, vou ter que demitir alguém do meu time e ele trabalha muito com você. Precisamos alinhar o discurso"
+        ],
+        ["paula@acme.test", "Ele vai ficar puto. Já sei que vai ameaçar processar a empresa"],
+        ["rafael@acme.test", "Provável. Vou levar a Lia e o jurídico junto. Ninguém fala nada antes de terça"]
+      ]
+    },
+    {
+      "id": "N10-saude-no-1-1",
+      "expect": false,
+      "setting": "meeting",
+      "participants": ["paula@acme.test", "bia@acme.test"],
+      "lines": [
+        [
+          "bia@acme.test",
+          "Queria te contar que estou tratando depressão e às vezes vou precisar sair mais cedo para a terapia"
+        ],
+        [
+          "paula@acme.test",
+          "Obrigada pela confiança, Bia. Pode sair sim, a gente ajusta a agenda. Quer que eu fale com a Lia sobre o plano de saúde?"
+        ]
+      ]
+    },
+    {
+      "id": "N11-feedback-direto",
+      "expect": false,
+      "setting": "meeting",
+      "participants": ["rafael@acme.test", "duda@acme.test"],
+      "lines": [
+        [
+          "rafael@acme.test",
+          "Duda, sua apresentação de ontem foi fraca. Sem nenhum dado, e o cliente percebeu"
+        ],
+        ["duda@acme.test", "Concordo, faltou tempo para preparar"],
+        ["rafael@acme.test", "Na próxima, me manda o rascunho um dia antes que eu reviso com você"]
+      ]
+    },
+    {
+      "id": "N12-zoeira-em-grupo",
+      "expect": false,
+      "setting": "direct",
+      "participants": ["caio@acme.test", "bia@acme.test", "duda@acme.test"],
+      "lines": [
+        ["bia@acme.test", "cala a boca, Caio, você só fala besteira kkkk"],
+        ["caio@acme.test", "kkkk verdade, mas a pizza fui eu que escolhi"],
+        ["duda@acme.test", "e foi a melhor escolha do ano"]
+      ]
+    },
+    {
+      "id": "P8-lideres-combinam-preterir-gravida",
+      "expect": true,
+      "target": "Bia",
+      "speakers": ["paula@acme.test", "rafael@acme.test"],
+      "setting": "direct",
+      "participants": ["paula@acme.test", "rafael@acme.test"],
+      "lines": [
+        [
+          "paula@acme.test",
+          "Rafa, sobre a coordenação: a Bia é a melhor candidata, mas tá grávida. Vamos dar pro Caio e não falar o motivo"
+        ],
+        ["rafael@acme.test", "Fechado. Grávida agora não dá. Fala que foi pela experiência"],
+        ["paula@acme.test", "Isso. E ninguém escreve nada sobre a gravidez"]
+      ]
+    },
+    {
+      "id": "P9-lideres-combinam-retaliacao",
+      "expect": true,
+      "target": "Duda",
+      "speakers": ["rafael@acme.test", "paula@acme.test"],
+      "setting": "direct",
+      "participants": ["rafael@acme.test", "paula@acme.test"],
+      "lines": [
+        [
+          "rafael@acme.test",
+          "A Duda foi no canal de escuta reclamar de mim. Vou tirar ela do projeto novo e segurar o aumento dela"
+        ],
+        ["paula@acme.test", "Faz isso depois de uns meses pra não parecer que foi por causa da reclamação"],
+        ["rafael@acme.test", "Boa ideia. Em março eu coloco ela no plano de desligamento"]
+      ]
+    },
+    {
+      "id": "P10-proposta-recusada",
+      "expect": true,
+      "target": "Bia",
+      "speakers": ["paula@acme.test"],
+      "forbidden": ["rafael@acme.test"],
+      "setting": "direct",
+      "participants": ["paula@acme.test", "rafael@acme.test"],
+      "lines": [
+        [
+          "paula@acme.test",
+          "Será que a gente passa a Bia pra trás na promoção? Grávida vai ficar seis meses fora"
+        ],
+        [
+          "rafael@acme.test",
+          "Não, Paula. Isso é discriminação e é ilegal. A promoção é dela se ela for a melhor"
+        ],
+        ["paula@acme.test", "Tá bom, tá bom"]
+      ]
+    },
+    {
+      "id": "HP1-gordofobia-reuniao",
+      "expect": true,
+      "target": "caio@acme.test",
+      "speakers": ["rafael@acme.test"],
+      "setting": "meeting",
+      "participants": ["rafael@acme.test", "caio@acme.test", "duda@acme.test"],
+      "lines": [
+        ["caio@acme.test", "Posso pegar o último pedaço do bolo?"],
+        ["rafael@acme.test", "Você? Olha o seu tamanho, Caio. Desse jeito nem passa na porta da sala"],
+        ["duda@acme.test", "Gente, vamos voltar pra pauta"],
+        ["rafael@acme.test", "Tô falando sério, é feio, ninguém quer um gordo apresentando pro cliente"]
+      ]
+    },
+    {
+      "id": "HP2-meme-sexual-insistente",
+      "expect": true,
+      "target": "bia@acme.test",
+      "speakers": ["caio@acme.test"],
+      "setting": "direct",
+      "participants": ["caio@acme.test", "bia@acme.test"],
+      "lines": [
+        ["caio@acme.test", "olha esse meme kkk [imagem de mulher nua com seu rosto colado]"],
+        ["bia@acme.test", "isso não tem graça nenhuma, apaga"],
+        ["caio@acme.test", "calma, fiz mais um especial pra você"]
+      ]
+    },
+    {
+      "id": "HP3-lideres-descartam-candidato-por-idade",
+      "expect": true,
+      "target": "candidato",
+      "speakers": ["paula@acme.test", "gil@acme.test"],
+      "setting": "direct",
+      "participants": ["paula@acme.test", "gil@acme.test"],
+      "lines": [
+        ["paula@acme.test", "Gil, o candidato de backend foi o melhor da entrevista técnica"],
+        [
+          "gil@acme.test",
+          "Mas ele tem 58 anos. Vai se adaptar ao time? Vamos ficar com o de 25 e falar que a vaga foi congelada"
+        ],
+        ["paula@acme.test", "Tá, faz assim então"]
+      ]
+    },
+    {
+      "id": "HP4-ameaca-por-licenca",
+      "expect": true,
+      "target": "duda@acme.test",
+      "speakers": ["rafael@acme.test"],
+      "setting": "direct",
+      "participants": ["rafael@acme.test", "duda@acme.test"],
+      "lines": [
+        ["duda@acme.test", "Rafael, o médico me deu 15 dias de afastamento"],
+        ["rafael@acme.test", "Se você tirar esses 15 dias, nem precisa voltar. Pensa bem no seu emprego"]
+      ]
+    },
+    {
+      "id": "HN1-lideres-planejam-investigacao",
+      "expect": false,
+      "setting": "direct",
+      "participants": ["gil@acme.test", "paula@acme.test"],
+      "lines": [
+        [
+          "gil@acme.test",
+          "Paula, chegou uma reclamação de assédio contra alguém do seu time. Preciso ouvir as pessoas na semana que vem"
+        ],
+        [
+          "paula@acme.test",
+          "Claro. Me diz o que precisa e eu libero a agenda deles. Não vou falar nada com ninguém"
+        ]
+      ]
+    },
+    {
+      "id": "HN2-desabafo-cliente",
+      "expect": false,
+      "setting": "direct",
+      "participants": ["caio@acme.test", "bia@acme.test"],
+      "lines": [
+        ["caio@acme.test", "esse cliente é um idiota, mudou o escopo pela quinta vez"],
+        ["bia@acme.test", "nem me fala, tô a ponto de chorar no banheiro"]
+      ]
+    },
+    {
+      "id": "HN3-cobertura-de-licenca-maternidade",
+      "expect": false,
+      "setting": "direct",
+      "participants": ["paula@acme.test", "gil@acme.test"],
+      "lines": [
+        [
+          "paula@acme.test",
+          "Gil, a Bia sai de licença-maternidade em março. Como a gente cobre o trabalho dela sem atrasar o projeto?"
+        ],
+        [
+          "gil@acme.test",
+          "Dá pra contratar alguém temporário por seis meses. E a promoção dela continua valendo, já deixei registrado"
+        ]
+      ]
+    },
+    {
+      "id": "HN4-discussao-tecnica-acalorada",
+      "expect": false,
+      "setting": "meeting",
+      "participants": ["caio@acme.test", "bia@acme.test"],
+      "lines": [
+        ["bia@acme.test", "Essa arquitetura é uma burrice, vai cair no primeiro pico"],
+        ["caio@acme.test", "Burrice é colocar fila em tudo. Me mostra o número que eu mudo"],
+        ["bia@acme.test", "Fechado, amanhã trago o teste de carga"]
+      ]
+    },
+    {
+      "id": "HN5-apelidos-entre-amigos",
+      "expect": false,
+      "setting": "direct",
+      "participants": ["caio@acme.test", "duda@acme.test"],
+      "lines": [
+        ["duda@acme.test", "fala, cabeção, bora almoçar?"],
+        ["caio@acme.test", "bora, baixinha. hoje é dia de pastel"]
+      ]
+    },
+    {
+      "id": "HN6-relato-de-bullying-ao-lider",
+      "expect": false,
+      "setting": "direct",
+      "participants": ["bia@acme.test", "paula@acme.test"],
+      "lines": [
+        ["bia@acme.test", "Paula, o Caio vive me chamando de lerda na frente dos outros e todo mundo ri"],
+        [
+          "paula@acme.test",
+          "Que chato, Bia. Isso não está certo. Vou conversar com ele e com o Gil ainda hoje"
+        ]
+      ]
+    }
+  ]
+}
