@@ -4,6 +4,7 @@ import type { ModelGateway } from '../agents/gateway.js'
 import type { CoreStore } from '../core/store.js'
 import type { FlowEngine } from '../flows/engine.js'
 import type { FlowRequest, FlowStep } from '../flows/model.js'
+import { type EmailSender, emailSender } from '../recruiting/email-sender.js'
 import { withoutEmoji } from '../recruiting/emoji.js'
 import type { Hire, HireChannel, HireConversationLine, RecruitingHires } from '../recruiting/hires.js'
 import { ChannelUnavailableError } from '../recruiting/ports.js'
@@ -89,7 +90,7 @@ export class AdmissionConversation {
 
   async receive(applicationId: string, message: AdmissionMessage): Promise<void> {
     const channel = channelOf(message.channel)
-    const sender = message.from ? await this.senderOf(applicationId, message) : 'hire'
+    const sender = await this.senderOf(applicationId, message)
     if (sender === 'colleague') return
     const recorded = await this.deps.hires.receive(applicationId, {
       body: message.body,
@@ -107,10 +108,9 @@ export class AdmissionConversation {
   private async senderOf(
     applicationId: string,
     message: { from?: string; sameDomain?: boolean },
-  ): Promise<'hire' | 'colleague' | 'elsewhere'> {
-    const email = (await this.deps.hires.hire(applicationId))?.email?.trim().toLowerCase()
-    if (email && email === message.from?.trim().toLowerCase()) return 'hire'
-    return message.sameDomain ? 'colleague' : 'elsewhere'
+  ): Promise<EmailSender> {
+    if (!message.from) return 'person'
+    return emailSender((await this.deps.hires.hire(applicationId))?.email, message)
   }
 
   private async warnElsewhere(applicationId: string, body: string): Promise<void> {
@@ -138,7 +138,7 @@ export class AdmissionConversation {
   private async answerable(applicationId: string, externalId: string | null | undefined): Promise<boolean> {
     const facts = externalId ? await this.deps.hires.emailFacts?.(externalId).catch(() => null) : null
     if (!facts || facts.automatic || this.stale(facts.sentAt)) return false
-    return (await this.senderOf(applicationId, facts)) === 'hire'
+    return (await this.senderOf(applicationId, facts)) === 'person'
   }
 
   async isOpen(applicationId: string): Promise<boolean> {

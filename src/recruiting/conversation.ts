@@ -17,8 +17,10 @@ import {
   type RecruitingContext,
   RecruitingError,
 } from './context.js'
+import { emailSender } from './email-sender.js'
 import { withoutEmoji } from './emoji.js'
 import type { FunnelService } from './funnel.js'
+import type { EmailFacts, EmailReply } from './mailboxes.js'
 import { ChannelUnavailableError, type TrialProvider } from './ports.js'
 import { messagePrompt, messageSystem, strangerSystem, teamQuestionRule } from './prompts.js'
 import { formatLocal, freeSlots } from './slots.js'
@@ -135,6 +137,8 @@ export class ConversationService {
   private hiredHandler: ((applicationId: string, message: HiredMessage) => Promise<void>) | null = null
   private hiredHandBack: ((applicationId: string) => Promise<void>) | null = null
   private hiredOpen: ((applicationId: string) => Promise<boolean>) | null = null
+  private emailFacts: ((externalId: string) => Promise<EmailFacts | null>) | null = null
+  private candidateNotice: ((personId: string, text: string) => Promise<unknown>) | null = null
 
   constructor(
     private readonly ctx: RecruitingContext,
@@ -227,7 +231,9 @@ export class ConversationService {
     const stage = this.ctx.stageOf(back.opening, application.stage)
     if (stage.owner !== 'agent') return application
     const history = await this.ctx.deps.store.listMessages(agentReader('conversation'), id)
-    if (history.at(-1)?.direction === 'inbound') {
+    const last = history.at(-1)
+    if (last?.direction === 'inbound') {
+      if (!(await this.answerableEmail(back, last))) return application
       await this.converse(
         back,
         'A person from the people team talked to the candidate and handed the conversation back to you. Keep what the person agreed with the candidate and answer the last message of the candidate.',
@@ -309,6 +315,67 @@ export class ConversationService {
 
   onHiredHandBack(handler: (applicationId: string) => Promise<void>): void {
     this.hiredHandBack = handler
+  }
+
+  readEmailFactsWith(read: (externalId: string) => Promise<EmailFacts | null>): void {
+    this.emailFacts = read
+  }
+
+  onCandidateNotice(send: (personId: string, text: string) => Promise<unknown>): void {
+    this.candidateNotice = send
+  }
+
+  async receiveEmail(applicationId: string, reply: EmailReply): Promise<void> {
+    const { store } = this.ctx.deps
+    const loaded = await this.ctx.loadApplication(applicationId)
+    if (!loaded) return
+    const registered = await store.readCandidateContact(
+      agentReader('inbound_match'),
+      loaded.candidate.id,
+      'email',
+    )
+    const sender = emailSender(registered, reply)
+    if (sender === 'colleague') return
+    if (sender === 'person' && !reply.automatic) {
+      await this.receiveMessage(applicationId, {
+        channel: 'email',
+        body: reply.body,
+        externalId: reply.externalId,
+      })
+      return
+    }
+    await store.addMessage({
+      applicationId,
+      channel: 'email',
+      direction: 'inbound',
+      body: reply.body,
+      externalId: reply.externalId,
+    })
+    if (sender === 'elsewhere') await this.warnElsewhere(loaded, reply.body)
+  }
+
+  private async warnElsewhere({ application, opening, candidate }: LoadedApplication, body: string) {
+    const owner = application.takenOverBy ?? opening.peoplePartnerId ?? opening.requestedBy
+    if (!this.candidateNotice || !owner) return
+    await this.candidateNotice(
+      owner,
+      `*${candidate.name}* escreveu por e-mail na vaga ${opening.title}, de um endereço que não é o cadastrado, e a IA não respondeu: "${body.slice(0, 300)}"`,
+    ).catch(logFailure('candidate notice', application.id))
+  }
+
+  private async answerableEmail(
+    { candidate }: LoadedApplication,
+    message: CandidateMessage,
+  ): Promise<boolean> {
+    if (message.channel !== 'email' || !message.externalId?.startsWith('gmail:')) return true
+    const facts = this.emailFacts ? await this.emailFacts(message.externalId).catch(() => null) : null
+    if (!facts || facts.automatic) return false
+    const registered = await this.ctx.deps.store.readCandidateContact(
+      agentReader('inbound_match'),
+      candidate.id,
+      'email',
+    )
+    return emailSender(registered, facts) === 'person'
   }
 
   onHiredOpen(check: (applicationId: string) => Promise<boolean>): void {

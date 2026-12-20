@@ -188,6 +188,7 @@ export function createRecruitingModule(deps: RecruitingModuleDeps) {
     funnel,
     deps.trials ?? calls.provider(coding.provider(unavailableTrials)),
   )
+  if (mailboxes) conversation.readEmailFactsWith((externalId) => mailboxes.emailFacts(externalId))
   const prospects = new ProspectStore(deps.pool, deps.vault)
   const linkedInService = deps.linkedIn ? new LinkedInClient(deps.linkedIn, deps.fetch) : null
   const sourcing = deps.sourcing
@@ -395,11 +396,7 @@ export function createRecruitingModule(deps: RecruitingModuleDeps) {
         (applicationId, reply, thread) =>
           (thread.hired
             ? services.conversation.receiveHired(applicationId, { channel: 'email', ...reply })
-            : services.conversation.receiveMessage(applicationId, {
-                channel: 'email',
-                body: reply.body,
-                externalId: reply.externalId,
-              })
+            : services.conversation.receiveEmail(applicationId, reply)
           ).catch(logFailure('e-mail reply', reply.externalId)),
         new Date(),
         (applicationId, message, thread) =>
