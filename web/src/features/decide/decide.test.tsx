@@ -11,7 +11,7 @@ import { exampleReports } from '../listening/example-data.js'
 import { createMockRecruitingClient } from '../recruiting/api/mock.js'
 import { exampleList } from '../reviews/probation-example.js'
 import { boardExample } from '../time/example-data.js'
-import { DecideBox, freshKeys, nextShown } from './decide-page.js'
+import { DecideBox, DecideLoading, freshKeys, lastHadHero, nextShown, rememberHero } from './decide-page.js'
 import {
   admissionDecision,
   climateDecisions,
@@ -388,5 +388,43 @@ describe('A IA agora', () => {
     )
     expect(html).toContain('dc-live-step is-current')
     expect(html).toContain('Mais 1 em andamento')
+  })
+})
+
+describe('the highlight place while loading', () => {
+  it('keeps the place of the highlight unless the last visit had none', () => {
+    const html = renderToStaticMarkup(
+      <MemoryRouter>
+        <DecideLoading hero />
+      </MemoryRouter>,
+    )
+    expect(html).toContain('dc-hero dc-hero-bones')
+    const none = renderToStaticMarkup(
+      <MemoryRouter>
+        <DecideLoading hero={false} />
+      </MemoryRouter>,
+    )
+    expect(none).not.toContain('dc-hero-bones')
+  })
+
+  it('remembers only whether there was a highlight', () => {
+    const store = new Map<string, string>()
+    const storage = {
+      getItem: (key: string) => store.get(key) ?? null,
+      setItem: (key: string, value: string) => store.set(key, value),
+      removeItem: (key: string) => store.delete(key),
+    }
+    const previous = globalThis.localStorage
+    Object.defineProperty(globalThis, 'localStorage', { value: storage, configurable: true })
+    try {
+      expect(lastHadHero()).toBe(true)
+      rememberHero(false)
+      expect([...store.values()]).toEqual(['none'])
+      expect(lastHadHero()).toBe(false)
+      rememberHero(true)
+      expect(store.size).toBe(0)
+    } finally {
+      Object.defineProperty(globalThis, 'localStorage', { value: previous, configurable: true })
+    }
   })
 })

@@ -61,7 +61,12 @@ export function BoardHead({ board, loading = false }: { board?: Board; loading?:
       <p className="tf-head-eyebrow">{t.eyebrow}</p>
       <h2 className="tf-head-title">{t.peopleTitle}</h2>
       {board ? <BoardSummary board={board} /> : null}
-      {!board && loading ? <span className="tf-head-bone" aria-hidden="true" /> : null}
+      {!board && loading ? (
+        <span className="tf-head-bones" aria-hidden="true">
+          <span className="tf-head-bone" />
+          <span className="tf-head-bone tf-head-bone-short" />
+        </span>
+      ) : null}
     </header>
   )
 }

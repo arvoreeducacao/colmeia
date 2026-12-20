@@ -14,6 +14,7 @@ import { ResourceView } from '../../ui/resource-view.js'
 import { Select } from '../../ui/select.js'
 import { type Status, StatusDot } from '../../ui/status-dot.js'
 import { formatDay, stageInSentence } from '../recruiting/format.js'
+import { MineLoading } from '../recruiting/my-openings-page.js'
 import {
   loadMyReferrals,
   type MyReferrals,
@@ -450,40 +451,44 @@ export function MyReferralsPage() {
         </span>
       </header>
       <div className="e-body">
-        <ResourceView resource={resource} loading={t.loading} shape="groups" error={t.failure}>
-          {(data) => (
-            <>
-              <MyReferralsView
-                data={data}
-                notice={notice}
-                onResent={(referral) => {
-                  setNotice(interpolate(t.resent, { name: firstName(referral.name) }))
-                  setRound((current) => current + 1)
-                }}
-              />
-              <Dialog
-                open={asking}
-                onClose={close}
-                title={t.form.title}
-                description={t.form.description}
-                side="right"
-                className="ref-sheet"
-              >
-                <ReferralForm
-                  key={params.get('opening') ?? 'any'}
-                  openings={data.openings}
-                  openingId={params.get('opening')}
-                  onCancel={close}
-                  onSent={(referral) => {
-                    setNotice(interpolate(t.form.sent, { name: firstName(referral.name) }))
+        {resource.status === 'loading' ? (
+          <MineLoading eyebrow={t.eyebrow} title={t.title} label={t.loading} />
+        ) : (
+          <ResourceView resource={resource} loading={t.loading} shape="groups" error={t.failure}>
+            {(data) => (
+              <>
+                <MyReferralsView
+                  data={data}
+                  notice={notice}
+                  onResent={(referral) => {
+                    setNotice(interpolate(t.resent, { name: firstName(referral.name) }))
                     setRound((current) => current + 1)
-                    close()
                   }}
                 />
-              </Dialog>
-            </>
-          )}
-        </ResourceView>
+                <Dialog
+                  open={asking}
+                  onClose={close}
+                  title={t.form.title}
+                  description={t.form.description}
+                  side="right"
+                  className="ref-sheet"
+                >
+                  <ReferralForm
+                    key={params.get('opening') ?? 'any'}
+                    openings={data.openings}
+                    openingId={params.get('opening')}
+                    onCancel={close}
+                    onSent={(referral) => {
+                      setNotice(interpolate(t.form.sent, { name: firstName(referral.name) }))
+                      setRound((current) => current + 1)
+                      close()
+                    }}
+                  />
+                </Dialog>
+              </>
+            )}
+          </ResourceView>
+        )}
       </div>
     </>
   )

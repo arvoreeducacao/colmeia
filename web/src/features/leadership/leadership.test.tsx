@@ -143,9 +143,15 @@ describe('leadership', () => {
     const html = renderToStaticMarkup(<LeaderLoading />)
     expect(html).toMatch(/role="status"[^>]*><span class="e-visually-hidden">Carregando a liderança<\/span>/)
     expect(html).toContain('<div class="ld-loading-bones" aria-hidden="true">')
-    expect(html.match(/class="ld-contact"/g)).toHaveLength(4)
+    expect(html.match(/class="ld-bone-row ld-bone-person"/g)).toHaveLength(4)
     expect(html.match(/class="ld-bone-row"/g)).toHaveLength(3)
-    expect(html.match(/class="e-card ld-feedback ld-bone-lines"/g)).toHaveLength(2)
+    expect(html.match(/class="ld-bone-row ld-bone-lines"/g)).toHaveLength(2)
+    expect(html.match(/class="ld-bone-kpi"/g)).toHaveLength(4)
+    expect(html).toContain('class="ld-hero"')
+    expect(html).not.toContain('e-card')
+    const own = renderToStaticMarkup(<LeaderLoading own />)
+    expect(own).not.toContain('class="ld-hero"')
+    expect(own).toContain('class="ld-grid"')
   })
 
   it('shows the leader their own meetings on the rubric and the feedbacks they gave', () => {

@@ -890,7 +890,7 @@
   white-space: nowrap;
 }
 
-.pp-body {
+.pp-page-body {
   display: flex;
   flex-direction: column;
   padding: 0;
@@ -1380,7 +1380,7 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .pp-body {
+  .pp-page-body {
     overflow-y: auto;
   }
 

@@ -182,7 +182,7 @@ describe('openings loading', () => {
     expect(html).toContain('>Abertas<i class="sk-bone e-choice-count-bone" aria-hidden="true"></i></button>')
     expect(html).toContain('>Fechadas<i class="sk-bone e-choice-count-bone" aria-hidden="true"></i></button>')
     expect(html.match(/e-choice-count-bone/g)).toHaveLength(openingStatuses.length)
-    expect(html).toContain('<i class="sk-bone rc-head-title-bone"></i>')
+    expect(html).toContain('<h2 class="rc-head-title">Vagas</h2>')
     expect(html).toContain('<div class="rc-openings-loading" role="status" aria-busy="true">')
     expect(html).toContain('<table class="e-tbl rc-openings" aria-hidden="true">')
     expect(html).toContain('<th scope="col">Funil</th>')
@@ -190,17 +190,17 @@ describe('openings loading', () => {
     expect(html.match(/class="rc-bone-funnel"/g)).toHaveLength(4)
   })
 
-  it('keeps the header actions of the loaded list, disabled, so nothing moves when the data arrives', () => {
+  it('keeps the header actions of the loaded list live, so nothing moves when the data arrives', () => {
     const html = renderToStaticMarkup(
       <MemoryRouter>
         <OpeningsLoading status="open" onStatusChange={() => {}} />
       </MemoryRouter>,
     )
-    expect(html).not.toContain('rc-select')
+    expect(html).toContain('<input type="search" placeholder="Buscar vaga, área ou gestor" value=""/>')
+    expect(html).not.toContain('e-search-bone')
     expect(html).toContain('href="/openings/settings"')
-    expect(html).toMatch(
-      /<button type="button" class="e-btn e-btn-primary e-btn-sm"[^>]*disabled=""[^>]*>.*Nova vaga<\/button>/,
-    )
+    expect(html).toContain('href="/openings/new"')
+    expect(html).not.toContain('disabled=""')
   })
 
   it('draws the head and the table cells with the same structure as the loaded list', () => {
@@ -209,7 +209,8 @@ describe('openings loading', () => {
         <OpeningsLoading status="open" onStatusChange={() => {}} />
       </MemoryRouter>,
     )
-    expect(html).toContain('<div class="rc-head rc-head-loading" aria-hidden="true">')
+    expect(html).toContain('<p class="rc-head-eyebrow">Contratar</p><h2 class="rc-head-title">Vagas</h2>')
+    expect(html).toContain('<i class="sk-bone rc-head-summary-bone" aria-hidden="true"></i>')
     expect(html.match(/<td data-label="Gestor">/g)).toHaveLength(4)
     expect(html.match(/<td data-label="Agora">/g)).toHaveLength(4)
   })

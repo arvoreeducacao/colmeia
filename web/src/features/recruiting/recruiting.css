@@ -60,17 +60,16 @@
 
 .rc-head-loading .rc-head-eyebrow-bone {
   width: 64px;
-  height: 10px;
+  height: 12px;
+  margin: 3px 0;
 }
 
-.rc-head-loading .rc-head-title-bone {
-  width: 140px;
-  height: 30px;
-}
-
-.rc-head-loading .rc-head-summary-bone {
+.rc-head-loading .rc-head-summary-bone,
+.sk-bone.rc-head-summary-bone {
+  display: block;
   width: min(520px, 80%);
-  height: 14px;
+  height: 16px;
+  margin: 4px 0;
 }
 
 @media (max-width: 720px) {
@@ -7743,4 +7742,23 @@ ol.rc-msg-list {
 
 .ib-conversation.docked .ib-head-where {
   display: none;
+}
+
+.sk-bone.rc-select-bone {
+  display: block;
+  width: 170px;
+  height: 32px;
+  border-radius: var(--r-control);
+}
+
+@media (max-width: 900px) {
+  .sk-bone.rc-select-bone {
+    width: auto;
+  }
+}
+
+@media (max-width: 640px) {
+  .sk-bone.rc-select-bone {
+    height: 44px;
+  }
 }

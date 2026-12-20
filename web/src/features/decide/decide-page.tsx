@@ -9,7 +9,7 @@ import { AiMark, RollNumber } from '../../ui/ai.js'
 import { ButtonLink } from '../../ui/button.js'
 import { EmptyState, ErrorState } from '../../ui/empty-state.js'
 import { Select } from '../../ui/select.js'
-import { Skeleton } from '../../ui/skeleton.js'
+import { Bone } from '../../ui/skeleton.js'
 import { StatusDot } from '../../ui/status-dot.js'
 import { useRecruiting } from '../recruiting/recruiting-context.js'
 import {
@@ -139,6 +139,11 @@ function DecisionRow({ shown, ranked, today }: { shown: Shown; ranked?: Ranked; 
       </ButtonLink>
     </li>
   )
+}
+
+function HeroMemory({ shown }: { shown: boolean }) {
+  useEffect(() => rememberHero(shown), [shown])
+  return null
 }
 
 function Hero({ ranked, today }: { ranked: Ranked; today: string }) {
@@ -373,6 +378,7 @@ export function DecideBox({
           />
         </div>
       ) : null}
+      <HeroMemory shown={total > 0 && Boolean(grouped.hero)} />
       {total === 0 ? (
         <div className="dc-empty-area">
           <EmptyState icon={Checks} title={t.empty.title} text={t.empty.text} />
@@ -412,13 +418,96 @@ export function DecideBox({
   )
 }
 
+const heroKey = 'colmeia.decide.hero'
+
+export function lastHadHero(): boolean {
+  try {
+    return globalThis.localStorage?.getItem(heroKey) !== 'none'
+  } catch {
+    return true
+  }
+}
+
+export function rememberHero(shown: boolean) {
+  try {
+    if (shown) globalThis.localStorage?.removeItem(heroKey)
+    else globalThis.localStorage?.setItem(heroKey, 'none')
+  } catch {}
+}
+
+function HeroBones() {
+  return (
+    <div className="dc-hero dc-hero-bones" aria-hidden="true">
+      <i className="sk-bone dc-bone-eyebrow" />
+      <span className="dc-bone-title">
+        <i className="sk-bone" />
+        <i className="sk-bone dc-bone-title-wrap" />
+      </span>
+      <i className="sk-bone dc-bone-detail" />
+      <i className="sk-bone dc-bone-facts" />
+      <i className="sk-bone dc-bone-action" />
+    </div>
+  )
+}
+
+export function DecideLoading({ now = new Date(), hero = lastHadHero() }: { now?: Date; hero?: boolean }) {
+  return (
+    <div className="dc" aria-busy="true">
+      <header className="dc-head">
+        <p className="dc-date">{dateLine(now)}</p>
+        <h2 className="dc-h1">{t.title}</h2>
+        <div className="dc-summary-row">
+          <i className="sk-bone dc-bone-summary" aria-hidden="true" />
+          <i className="sk-bone dc-bone-filter" aria-hidden="true" />
+        </div>
+      </header>
+      {hero ? <HeroBones /> : null}
+      <div className="dc-groups" role="status" aria-label={t.loading}>
+        <section className="dc-group" aria-hidden="true">
+          <span className="dc-group-title">
+            <Bone width="72px" height={14} />
+          </span>
+          {['a', 'b', 'c'].map((key, index) => (
+            <span key={key} className="dc-bone-row">
+              <Bone width="88px" height={8} />
+              <Bone width={index === 1 ? '54%' : '68%'} height={14} />
+              <Bone width="40%" />
+            </span>
+          ))}
+        </section>
+      </div>
+      <aside className="dc-side" aria-hidden="true">
+        <h3 className="dc-side-title">
+          {t.live.title}
+          <AiMark />
+        </h3>
+        <span className="dc-bone-lines">
+          <Bone width="92%" />
+          <Bone width="60%" />
+          <Bone width="70%" />
+          <Bone width="56%" />
+        </span>
+        <span className="dc-bone-done">
+          <Bone width="120px" height={12} />
+          {['a', 'b', 'c', 'd'].map((key, index) => (
+            <span key={key} className="dc-bone-done-row">
+              <Bone width="36px" />
+              <Bone width={index % 2 ? '58%' : '72%'} />
+            </span>
+          ))}
+        </span>
+      </aside>
+    </div>
+  )
+}
+
 export function DecidePage() {
   const { resource, retry } = useDecisionsLoad()
   return (
     <>
       <PageHeader title={t.title} />
       <div className="e-body">
-        {resource.status === 'loading' ? <Skeleton shape="list" label={t.loading} /> : null}
+        {resource.status === 'loading' ? <DecideLoading /> : null}
         {resource.status === 'error' ? (
           <ErrorState title={t.failedAll} text={t.failedAllText} retry={t.retry} onRetry={retry} />
         ) : null}

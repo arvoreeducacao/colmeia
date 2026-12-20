@@ -497,7 +497,7 @@ export function PublicPagePage() {
     <>
       <PageHeader title={messages.title} />
       <SettingsTabs />
-      <div className="e-body pp-body">
+      <div className="e-body pp-page-body">
         <ResourceView resource={resource} loading={t.loading} shape="editor" rows={3} error={t.failure}>
           {(view) => <PublicPageBody view={view} canEdit={canEditPublicPage(session)} />}
         </ResourceView>

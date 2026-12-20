@@ -5,6 +5,7 @@ import { AiMark } from '../../ui/ai.js'
 import { useAutoGrow } from '../../ui/auto-grow.js'
 import { Button, ButtonLink } from '../../ui/button.js'
 import { HelpTip } from '../../ui/help-tip.js'
+import { Bone } from '../../ui/skeleton.js'
 import { ResourceView } from '../../ui/resource-view.js'
 import { type Status, StatusDot } from '../../ui/status-dot.js'
 import {
@@ -374,8 +375,41 @@ export function SignalsView({ data }: { data: ClimateSignals }) {
   )
 }
 
+function SignalsBones() {
+  return (
+    <section className="cs-card" aria-labelledby="cs-title" aria-busy="true">
+      <header className="cs-card-head">
+        <h2 className="cs-title" id="cs-title">
+          <AiMark />
+          {t.title}
+        </h2>
+      </header>
+      <span className="cs-bones sk" role="status" aria-label={t.loading}>
+        <Bone width="46%" />
+        <Bone width="28%" />
+        <span className="cs-bone-row">
+          <Bone width="34%" height={12} />
+          <Bone width="72%" />
+        </span>
+        <span className="cs-bone-row">
+          <Bone width="30%" height={12} />
+          <Bone width="64%" />
+        </span>
+        <Bone width="22%" height={12} />
+      </span>
+    </section>
+  )
+}
+
 export function ClimateSignalsSection() {
   const resource = useResource(loadSignals)
+  if (resource.status === 'loading') {
+    return (
+      <div className="cs-wrap">
+        <SignalsBones />
+      </div>
+    )
+  }
   return (
     <div className="cs-wrap">
       <ResourceView resource={resource} loading={t.loading} shape="list" rows={3} error={t.failure}>

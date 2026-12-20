@@ -9,6 +9,7 @@ import { pageTitle } from '../../shell/page-header.js'
 import { ButtonLink } from '../../ui/button.js'
 import { EmptyState } from '../../ui/empty-state.js'
 import { ResourceView } from '../../ui/resource-view.js'
+import { Skeleton } from '../../ui/skeleton.js'
 import { type Status, StatusDot } from '../../ui/status-dot.js'
 import type {
   LeaderActivity,
@@ -221,16 +222,21 @@ function Group({ title, count, children }: { title: string; count: number; child
 
 const groups = ['open', 'with_people_team', 'closed'] as const
 
-export function MyOpeningsView({ data, now }: { data: LeaderOpenings; now: Date }) {
-  const open = data.openings.filter((row) => row.group === 'open').length
-  const ask = (
+function AskButton() {
+  return (
     <ButtonLink to={`${base}/new`} variant="primary">
       <Plus aria-hidden="true" />
       {text.ask}
     </ButtonLink>
   )
+}
+
+export function MyOpeningsView({ data, now }: { data: LeaderOpenings; now: Date }) {
+  const open = data.openings.filter((row) => row.group === 'open').length
+  const ask = <AskButton />
   return (
     <div className="mo">
+      <ReadingMemory shown={data.openings.length > 0 && data.latest !== null && data.latest !== undefined} />
       <header className="mo-head">
         <p className="mo-eyebrow">{text.eyebrow}</p>
         <h2 className="mo-h1">{text.title}</h2>
@@ -282,11 +288,94 @@ export function MyOpeningsPage() {
     <>
       <MyCrumbs />
       <div className="e-body">
-        <ResourceView resource={resource} loading={text.loading} shape="groups" error={text.failure}>
-          {(data) => <MyOpeningsView data={data} now={new Date()} />}
-        </ResourceView>
+        {resource.status === 'loading' ? (
+          <MineLoading
+            eyebrow={text.eyebrow}
+            title={text.title}
+            label={text.loading}
+            action={<AskButton />}
+            hero={lastHadReading()}
+          />
+        ) : (
+          <ResourceView resource={resource} loading={text.loading} shape="groups" error={text.failure}>
+            {(data) => <MyOpeningsView data={data} now={new Date()} />}
+          </ResourceView>
+        )}
       </div>
     </>
+  )
+}
+
+const heroKey = 'colmeia.my-openings.hero'
+
+export function lastHadReading(): boolean {
+  try {
+    return globalThis.localStorage?.getItem(heroKey) !== 'none'
+  } catch {
+    return true
+  }
+}
+
+function rememberReading(shown: boolean) {
+  try {
+    if (shown) globalThis.localStorage?.removeItem(heroKey)
+    else globalThis.localStorage?.setItem(heroKey, 'none')
+  } catch {}
+}
+
+function ReadingMemory({ shown }: { shown: boolean }) {
+  useEffect(() => rememberReading(shown), [shown])
+  return null
+}
+
+function ReadingBones() {
+  return (
+    <div className="mo-hero mo-hero-bones" aria-hidden="true">
+      <i className="sk-bone mo-bone-eyebrow" />
+      <span className="mo-bone-block mo-bone-title">
+        <i className="sk-bone" />
+        <i className="sk-bone mo-bone-narrow" />
+      </span>
+      <span className="mo-bone-block mo-bone-detail">
+        <i className="sk-bone" />
+        <i className="sk-bone" />
+        <i className="sk-bone mo-bone-narrow" />
+        <i className="sk-bone mo-bone-narrow" />
+      </span>
+      <i className="sk-bone mo-bone-facts" />
+      <i className="sk-bone mo-bone-action" />
+    </div>
+  )
+}
+
+export function MineLoading({
+  eyebrow,
+  title,
+  label,
+  action = null,
+  hero = false,
+}: {
+  eyebrow: string
+  title: string
+  label: string
+  action?: ReactNode
+  hero?: boolean
+}) {
+  return (
+    <div className="mo" aria-busy="true">
+      <header className="mo-head">
+        <p className="mo-eyebrow">{eyebrow}</p>
+        <h2 className="mo-h1">{title}</h2>
+        <div className="mo-summary-row">
+          <i className="sk-bone mo-summary-bone" aria-hidden="true" />
+          {action}
+        </div>
+      </header>
+      <div className="mo-main">
+        {hero ? <ReadingBones /> : null}
+        <Skeleton shape="groups" label={label} rows={hero ? 1 : 2} />
+      </div>
+    </div>
   )
 }
 

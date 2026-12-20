@@ -5,14 +5,14 @@ import { interpolate, plural } from '../../i18n/format.js'
 import { PageHeader } from '../../shell/page-header.js'
 import { AiMark } from '../../ui/ai.js'
 import { Avatar } from '../../ui/avatar.js'
-import { Button, ButtonLink } from '../../ui/button.js'
+import { ButtonLink } from '../../ui/button.js'
 import { byNumber, byText, DataTable, dataColumns } from '../../ui/data-table.js'
 import { EmptyState } from '../../ui/empty-state.js'
 import { FilterBar } from '../../ui/filter-bar.js'
 import { FilterTabs } from '../../ui/filter-tabs.js'
 import { matches } from '../../ui/listbox.js'
 import { BusyBar } from '../../ui/resource-view.js'
-import { SearchField, SearchFieldBone } from '../../ui/search-field.js'
+import { SearchField } from '../../ui/search-field.js'
 import { Select } from '../../ui/select.js'
 import { StatusDot } from '../../ui/status-dot.js'
 import type { OpeningRow, OpeningStatus, OpeningsList } from './api/schemas.js'
@@ -262,11 +262,13 @@ export function OpeningsHead({
 
 export function OpeningsHeadBones() {
   return (
-    <div className="rc-head rc-head-loading" aria-hidden="true">
-      <i className="sk-bone rc-head-eyebrow-bone" />
-      <i className="sk-bone rc-head-title-bone" />
-      <i className="sk-bone rc-head-summary-bone" />
-    </div>
+    <header className="rc-head">
+      <p className="rc-head-eyebrow">{text.eyebrow}</p>
+      <h2 className="rc-head-title">{text.title}</h2>
+      <p className="rc-head-summary">
+        <i className="sk-bone rc-head-summary-bone" aria-hidden="true" />
+      </p>
+    </header>
   )
 }
 
@@ -367,22 +369,15 @@ export function OpeningsTableBones() {
   )
 }
 
-function OpeningsActions({ disabled = false }: { disabled?: boolean }) {
+function OpeningsActions() {
   return (
     <>
       <TalentPoolLink />
       <SettingsLink />
-      {disabled ? (
-        <Button variant="primary" size="sm" disabled>
-          <Plus aria-hidden="true" />
-          {messages.openingRequest.open}
-        </Button>
-      ) : (
-        <ButtonLink to="/openings/new" variant="primary" size="sm">
-          <Plus aria-hidden="true" />
-          {messages.openingRequest.open}
-        </ButtonLink>
-      )}
+      <ButtonLink to="/openings/new" variant="primary" size="sm">
+        <Plus aria-hidden="true" />
+        {messages.openingRequest.open}
+      </ButtonLink>
     </>
   )
 }
@@ -439,17 +434,31 @@ function OpeningsFilters({
 export function OpeningsLoading({
   status,
   onStatusChange,
+  query = '',
+  onQuery = () => {},
 }: {
   status: OpeningStatus
   onStatusChange: (status: OpeningStatus) => void
+  query?: string
+  onQuery?: (query: string) => void
 }) {
   return (
     <>
-      <PageHeader title={text.title} meta={<ExampleDataTag />} actions={<OpeningsActions disabled />} />
+      <PageHeader title={text.title} meta={<ExampleDataTag />} actions={<OpeningsActions />} />
       <OpeningsHeadBones />
       <StatusTabs status={status} onChange={onStatusChange} />
       <div className="e-body">
-        <SearchFieldBone />
+        <FilterBar
+          label={text.filters}
+          count=""
+          filtering={false}
+          onClear={() => {}}
+          className="rc-openings-toolbar"
+        >
+          <SearchField label={text.search} value={query} onChange={onQuery} />
+          <i className="sk-bone rc-select rc-select-bone" aria-hidden="true" />
+          <i className="sk-bone rc-select rc-select-bone" aria-hidden="true" />
+        </FilterBar>
         <OpeningsTableBones />
       </div>
     </>
@@ -467,6 +476,8 @@ export function OpeningsView({
   onTeamChange,
   onPartnerChange = () => {},
   initialQuery = '',
+  query: controlledQuery,
+  onQuery,
 }: {
   list: OpeningsList
   status: OpeningStatus
@@ -478,11 +489,15 @@ export function OpeningsView({
   onTeamChange: (team: string | null) => void
   onPartnerChange?: (partner: string | null) => void
   initialQuery?: string
+  query?: string
+  onQuery?: (query: string) => void
 }) {
   const teams = teamsOf(list.openings)
   const partners = partnersOf(list.openings)
   const rows = filterOpenings(list.openings, team, partner)
-  const [query, setQuery] = useState(initialQuery)
+  const [ownQuery, setOwnQuery] = useState(initialQuery)
+  const query = controlledQuery ?? ownQuery
+  const setQuery = onQuery ?? setOwnQuery
   const shown = useMemo(() => searchOpenings(rows, query), [rows, query])
   const columns = useMemo(() => openingColumns(now), [now])
   const { metrics, counts } = list
@@ -543,6 +558,7 @@ export function OpeningsPage() {
   const status = parseStatus(params.get('status'))
   const [team, setTeam] = useState<string | null>(null)
   const [partner, setPartner] = useState<string | null>(null)
+  const [query, setQuery] = useState('')
   const load = useCallback(() => client.listOpenings(status), [client, status])
   const { state, reload, replace } = useLoader(load)
   const ready = state.status === 'ready'
@@ -575,7 +591,7 @@ export function OpeningsPage() {
   }
 
   if (state.status === 'loading') {
-    return <OpeningsLoading status={status} onStatusChange={changeStatus} />
+    return <OpeningsLoading status={status} onStatusChange={changeStatus} query={query} onQuery={setQuery} />
   }
   if (state.status === 'error') {
     return (
@@ -596,6 +612,8 @@ export function OpeningsPage() {
       onStatusChange={changeStatus}
       onTeamChange={setTeam}
       onPartnerChange={setPartner}
+      query={query}
+      onQuery={setQuery}
     />
   )
 }

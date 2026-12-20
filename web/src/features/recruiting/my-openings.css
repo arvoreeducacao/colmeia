@@ -396,3 +396,93 @@
     border-left: 0;
   }
 }
+
+.sk-bone.mo-summary-bone {
+  display: block;
+  width: min(420px, 80%);
+  height: 19px;
+}
+
+.mo-hero.mo-hero-bones {
+  background: none;
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+.mo-hero-bones .sk-bone {
+  display: block;
+}
+
+.mo-bone-eyebrow {
+  width: 200px;
+  height: 15px;
+}
+
+.mo-bone-block {
+  display: grid;
+  align-content: space-around;
+  width: min(560px, 90%);
+}
+
+.mo-bone-block .sk-bone {
+  height: 14px;
+}
+
+.mo-bone-block .mo-bone-narrow {
+  width: 60%;
+}
+
+.mo-bone-title {
+  height: 26px;
+}
+
+.mo-bone-title .sk-bone {
+  height: 18px;
+}
+
+.mo-bone-title .mo-bone-narrow,
+.mo-bone-detail .mo-bone-narrow:last-child {
+  display: none;
+}
+
+.mo-bone-detail {
+  height: 48px;
+}
+
+.mo-bone-facts {
+  width: 380px;
+  max-width: 90%;
+  height: 34px;
+}
+
+.mo-hero-bones .mo-bone-facts {
+  margin: var(--cera-space-2) 0;
+}
+
+.mo-bone-action {
+  width: 140px;
+  height: 32px;
+  border-radius: var(--r-control);
+}
+
+@media (max-width: 640px) {
+  .mo-bone-title {
+    height: 52px;
+  }
+
+  .mo-bone-title .mo-bone-narrow,
+  .mo-bone-detail .mo-bone-narrow:last-child {
+    display: block;
+  }
+
+  .mo-bone-detail {
+    height: 96px;
+  }
+
+  .mo-bone-facts {
+    height: 80px;
+  }
+
+  .mo-bone-action {
+    height: 44px;
+  }
+}
