@@ -32,3 +32,8 @@ Each conversation runs the given number of times. The last line has the totals: 
 | first held-out 10 | v2 | 27/30 | 0 | 3 | 0 | 0 |
 | first held-out 10 | v3 (before meeting fix) | 30/30 | 0 | 0 | 0 | 0 |
 | tuning 32 | v3 | 96/96 | 0 | 0 | 0 | 0 |
+| final 18 | v1 | 51/54 | 3 | 0 | 0 | 0 |
+| final 18 | v2 | 51/54 | 0 | 3 | 0 | 0 |
+| final 18 | v3 | 53/54 | 0 | 1 | 0 | 1 |
+
+On the final set, v1 raised its 3 false alarms on a meeting with harsh feedback and irony. v2 missed leaders agreeing to dismiss the person who reported. v3 missed a threat between peers in 1 of 3 runs. The final set must not be used to adjust the prompt: the next change needs a new held-out set, with more private conversations between two leaders.
