@@ -27,7 +27,7 @@ export const messages = {
   results: {
     connected: {
       title: 'Slack conectado.',
-      text: 'A Colmeia passa a ler os canais públicos em que você está e as conversas diretas em que todas as pessoas conectaram, só para o clima do time.',
+      text: 'A Colmeia passa a ler os canais públicos em que você está e as conversas diretas em que todas as pessoas conectaram, para o clima do time e para contar que você e a sua liderança conversaram. O texto dessa conversa não é guardado.',
     },
     other_account: {
       title: 'Essa conta do Slack não é a sua conta de trabalho.',
@@ -62,13 +62,17 @@ export const messages = {
           title: 'Temas de clima do time',
           text: 'Só temas que juntam 5 pessoas ou mais, sem nome e sem citação.',
         },
+        {
+          title: 'Contato com a liderança',
+          text: 'Só a data em que vocês conversaram, sem o que foi escrito.',
+        },
       ],
     },
     never: {
       title: 'O que nunca aparece',
       items: [
         'Suas mensagens para Gente ou quem administra a Colmeia',
-        'O que você e a sua liderança escrevem um ao outro',
+        'O que você e a sua liderança escrevem um ao outro, fora o feedback guardado antes desta mudança',
         'Conversa inteira',
         'Conversa com alguém que não conectou o Slack',
         'Canais privados',

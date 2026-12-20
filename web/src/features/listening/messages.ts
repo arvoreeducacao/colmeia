@@ -1,7 +1,7 @@
 export const listeningMessages = {
   involved: {
     title: 'Quem está envolvido',
-    help: 'Adicione as pessoas que o relato cita. A IA não lê reuniões nem conversas procurando conduta, então a busca só mostra o que ficou guardado antes disso.',
+    help: 'Adicione as pessoas que o relato cita. A IA não lê mais reuniões nem conversas procurando conduta, então a busca só mostra trechos guardados quando ela ainda lia.',
     none: 'Ninguém foi adicionado ainda.',
     addLabel: 'Adicionar pessoa',
     addPlaceholder: 'Adicionar pessoa',
@@ -31,7 +31,7 @@ export const listeningMessages = {
     footerAnonymous: 'Busca feita em {date}, registrada no histórico de acesso.',
     empty: {
       title: 'Nada nos últimos {days} dias',
-      text: 'A IA não guardou nenhum trecho dessa pessoa. Ela não lê reuniões nem conversas procurando conduta, e isso não desmente o relato.',
+      text: 'A IA não guardou nenhum trecho dessa pessoa. Ela não lê reuniões nem conversas procurando conduta. Não achar nada não desmente o relato.',
       another: 'Buscar outra pessoa',
     },
     locked: 'O motivo fica trancado. Destrave o cofre para ler.',

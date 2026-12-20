@@ -114,7 +114,7 @@ describe('result notice', () => {
     expect(html).toContain('sl-notice ok')
     expect(html).toContain('role="status"')
     expect(html).toContain(
-      '<b>Slack conectado.</b> A Colmeia passa a ler os canais públicos em que você está e as conversas diretas em que todas as pessoas conectaram, só para o clima do time.',
+      '<b>Slack conectado.</b> A Colmeia passa a ler os canais públicos em que você está e as conversas diretas em que todas as pessoas conectaram, para o clima do time e para contar que você e a sua liderança conversaram. O texto dessa conversa não é guardado.',
     )
     expect(html).toContain('aria-label="Fechar aviso"')
   })
@@ -211,9 +211,11 @@ describe('what is read', () => {
       'O que sai dessa leitura',
       'Temas de clima do time',
       'Só temas que juntam 5 pessoas ou mais, sem nome e sem citação.',
+      'Contato com a liderança',
+      'Só a data em que vocês conversaram, sem o que foi escrito.',
       'O que nunca aparece',
       'Suas mensagens para Gente ou quem administra a Colmeia',
-      'O que você e a sua liderança escrevem um ao outro',
+      'O que você e a sua liderança escrevem um ao outro, fora o feedback guardado antes desta mudança',
       'Conversa inteira',
       'Conversa com alguém que não conectou o Slack',
       'Canais privados',
