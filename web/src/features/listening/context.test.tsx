@@ -113,7 +113,7 @@ describe('the context found for a person', () => {
     const html = render(search([]))
     expect(html).toContain('Nada nos últimos 90 dias')
     expect(html).toContain(
-      'A IA não guardou nenhum trecho dessa pessoa. A leitura de conduta está pausada enquanto ela é ajustada, e não achar nada não desmente o relato.',
+      'A IA não guardou nenhum trecho dessa pessoa. A leitura de conduta está pausada para ajustes. Não achar nada não desmente o relato.',
     )
     expect(html).toContain('Buscar outra pessoa')
     expect(html).toContain('Busca feita por Rita Fictícia')

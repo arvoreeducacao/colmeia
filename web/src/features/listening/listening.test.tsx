@@ -44,7 +44,7 @@ describe('listening inbox', () => {
     expect(html).not.toContain('Conduta para olhar')
     expect(html).not.toContain('Marcar como visto')
     expect(listeningMessages.inbox.help).toBe(
-      'Chegam aqui os relatos que as pessoas enviam. A leitura de conduta da IA está pausada enquanto ela é ajustada.',
+      'Chegam aqui os relatos que as pessoas enviam. A IA está com a leitura de conduta pausada, para ajustes.',
     )
   })
 
