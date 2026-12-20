@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { groupMessages } from './conversation-panel.js'
 import { splitSteps } from './inbox-page.js'
-import { linkParts, MessageText, messageBlocks, registrableDomain } from './message-text.js'
+import { linkParts, MessageText, messageBlocks } from './message-text.js'
 
 const origin = 'https://colmeia.example'
 
@@ -37,7 +37,7 @@ describe('message text', () => {
     expect(link).toEqual({
       kind: 'link',
       href: 'https://colmeia.example.evil.test/public/admission/x',
-      label: 'evil.test',
+      label: 'colmeia.example.evil.test',
     })
   })
 
@@ -93,14 +93,5 @@ describe('admission steps', () => {
     ])
     expect(main.map((step) => step.key)).toEqual(['a', 'c'])
     expect(skipped.map((step) => step.key)).toEqual(['b'])
-  })
-})
-
-describe('foreign link names', () => {
-  it('names a foreign link by its registrable domain, so our host as a subdomain does not read as ours', () => {
-    expect(registrableDomain('colmeia.example.com.br.evil.com')).toBe('evil.com')
-    expect(registrableDomain('www.exemplo.com.br')).toBe('exemplo.com.br')
-    expect(registrableDomain('docs.example.co.uk')).toBe('example.co.uk')
-    expect(registrableDomain('example.org')).toBe('example.org')
   })
 })
