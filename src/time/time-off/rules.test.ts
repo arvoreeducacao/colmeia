@@ -187,14 +187,31 @@ describe('vacation balance from payroll periods', () => {
   })
 
   it('tells a contractor apart from an employee and drops the labor deadlines', () => {
-    expect(['PJ', ' pj ', 'Contractor', 'Autônomo'].map(isContractor)).toEqual([true, true, true, true])
-    expect(['CLT', 'Estagiário', 'Aprendiz', null, ''].map(isContractor)).toEqual([
-      false,
-      false,
-      false,
-      false,
-      false,
-    ])
+    const contractors = [
+      'PJ',
+      ' pj ',
+      'Contractor',
+      'Autônomo',
+      'Pessoa Jurídica',
+      'PESSOA JURIDICA',
+      'PJ - Prestador de Serviços',
+      'Prestação de serviços',
+      'prestador de servico',
+    ]
+    expect(contractors.filter((type) => !isContractor(type))).toEqual([])
+    const employees = [
+      'CLT',
+      'clt',
+      'CLT (ex-PJ)',
+      'Empregado CLT',
+      'Estagiário',
+      'Aprendiz',
+      'Projeto',
+      null,
+      undefined,
+      '',
+    ]
+    expect(employees.filter((type) => isContractor(type))).toEqual([])
     const [period] = withoutLaborDeadlines(payrollVacationPeriods([accrual({})], '2026-12-15', []))
     expect(period).toMatchObject({ deadline: null, preferredBy: null, remainingDays: 30 })
   })

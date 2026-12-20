@@ -219,7 +219,7 @@ export const messages = {
     estimatedLine: '{days} (estimado)',
     estimatedHelpLabel: 'O que é saldo estimado',
     estimatedHelp:
-      'Estimado é o saldo de um período que não veio da folha. A Colmeia calculou pela data de admissão, e o número pode mudar quando Gente conferir com a folha.',
+      'Estimado é o saldo de um período que não veio da folha. O número pode mudar quando Gente conferir com a folha.',
     estimatedCard: 'O saldo de férias desta pessoa é estimado e ainda não veio da folha.',
     due: {
       title: {
@@ -259,7 +259,7 @@ export const messages = {
     preferred: 'o ideal era tirar até {date}',
     period: 'período de {from} a {to}',
     balanceHelpEstimated:
-      'Estimado é o saldo de um período que não veio da folha. A Colmeia calculou pela data de admissão, e o número pode mudar quando Gente conferir com a folha.',
+      'Estimado é o saldo de um período que não veio da folha. O número pode mudar quando Gente conferir com a folha.',
     balanceHelpNoDeadline: 'Dias de cada período menos os dias já tirados ou vendidos e as férias aprovadas.',
     noBalance: 'Sem saldo de férias a vencer.',
     team: 'Seu time',

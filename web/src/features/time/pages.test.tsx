@@ -7,7 +7,7 @@ import { fixtureSession } from '../../session/fixture-session.js'
 import type { Session } from '../../session/session.js'
 import { boardExample, emptyBoardExample, mineExample } from './example-data.js'
 import { feature } from './feature.js'
-import { MyRequests, MyTeam, teamStatus } from './my-time-off-page.js'
+import { hasEstimatedDays, MyRequests, MyTeam, teamStatus } from './my-time-off-page.js'
 import { boardQuery, canExport, canSeeCompanyBoard, teamOptions } from './people-time-off-page.js'
 import { TimeOffForm } from './time-off-form.js'
 
@@ -137,6 +137,13 @@ describe('time pages', () => {
     expect(html.match(/e-chip-line">estimado/g)).toHaveLength(1)
     const known = renderToStaticMarkup(<MyRequests mine={mineExample} onChanged={() => {}} />)
     expect(known).not.toContain('estimado')
+  })
+
+  it('warns on the request only when an estimated period still has days', () => {
+    const [first, current] = mineExample.periods
+    expect(hasEstimatedDays(mineExample.periods)).toBe(false)
+    expect(hasEstimatedDays([{ ...first, estimated: true, remainingDays: 0 }, current])).toBe(false)
+    expect(hasEstimatedDays([first, { ...current, estimated: true }])).toBe(true)
   })
 
   it('shows a contractor the balance without deadlines or labor warnings', () => {

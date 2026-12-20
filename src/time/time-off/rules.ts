@@ -248,22 +248,24 @@ export function payrollVacationPeriods(
   return periods
 }
 
-const contractorTypes = new Set([
-  'pj',
-  'contractor',
-  'prestador de servicos',
-  'prestador de servico',
-  'autonomo',
-])
+const contractorWords = ['pj', 'contractor', 'autonomo', 'freelancer']
+const contractorPhrases = ['pessoa juridica', 'prestador de servico', 'prestacao de servico']
+const employeeWords = ['clt', 'empregado', 'employee']
 
 export function isContractor(contractType: string | null | undefined): boolean {
   if (!contractType) return false
   const key = contractType
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
-    .trim()
     .toLowerCase()
-  return contractorTypes.has(key)
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim()
+  const words = key.split(' ')
+  if (employeeWords.some((word) => words.includes(word))) return false
+  return (
+    contractorWords.some((word) => words.includes(word)) ||
+    contractorPhrases.some((phrase) => key.includes(phrase))
+  )
 }
 
 export function withoutLaborDeadlines(periods: readonly VacationPeriod[]): VacationPeriod[] {

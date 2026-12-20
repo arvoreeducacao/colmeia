@@ -41,6 +41,9 @@ function periodNote(period: Period, today: string): string {
   return `${deadline} · ${interpolate(t.preferred, { date: dayMonth(period.preferredBy) })}`
 }
 
+export const hasEstimatedDays = (periods: readonly Period[]) =>
+  periods.some((period) => period.estimated && period.remainingDays > 0)
+
 export function balanceHelp(periods: readonly Period[]): string {
   const base = periods.some((period) => period.deadline !== null) ? t.balanceHelp : t.balanceHelpNoDeadline
   return periods.some((period) => period.estimated) ? `${base} ${t.balanceHelpEstimated}` : base
@@ -220,9 +223,7 @@ export function MyTimeOffPage() {
         open={asking}
         today={today}
         noticeDays={mine.resource.status === 'ready' ? mine.resource.data.vacationNoticeDays : 0}
-        estimatedBalance={
-          mine.resource.status === 'ready' && mine.resource.data.periods.some((period) => period.estimated)
-        }
+        estimatedBalance={mine.resource.status === 'ready' && hasEstimatedDays(mine.resource.data.periods)}
         onClose={() => setAsking(false)}
         onSent={() => {
           setAsking(false)
