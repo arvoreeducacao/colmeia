@@ -4,8 +4,19 @@ import { describe, expect, it } from 'vitest'
 import { renderSignedIn } from '../../app/test-render.js'
 import { fixtureSession } from '../../session/fixture-session.js'
 import type { ConversationRow, Conversations } from './api/schemas.js'
+import type { PendingHold } from './inbox-page.js'
 import { feature } from './feature.js'
-import { filterConversations, InboxView, preview, rowState, waitingOnViewer } from './inbox-page.js'
+import {
+  filterConversations,
+  InboxView,
+  liveRow,
+  panelName,
+  preview,
+  rowState,
+  keptPending,
+  shownHold,
+  waitingOnViewer,
+} from './inbox-page.js'
 
 const me = fixtureSession.person.id
 const paula = { id: '2b1f6a52-3c8e-4b6a-9f2d-1a2b3c4d5e61', name: 'Paula Mendes' }
@@ -65,7 +76,7 @@ const render = (selectedId: string | null = null, conversations = data) =>
         viewer={{ id: me, name: 'Marta Quintela' }}
         canHold
         selectedId={selectedId}
-        onChanged={() => {}}
+        onChanged={() => undefined}
         now={now}
       />
     </MemoryRouter>,
@@ -118,5 +129,73 @@ describe('the conversations inbox', () => {
 
   it('adds Conversas to the people team menu', () => {
     expect(renderSignedIn('/conversations', fixtureSession, [feature])).toContain('href="/conversations"')
+  })
+})
+
+describe('the hold shown in the head', () => {
+  const viewer = { id: me, name: 'Marta Quintela' }
+  it('follows the thread right after taking over, before the list refreshes', () => {
+    const taken = liveRow(marina, { id: marina.applicationId, takenOverBy: me, takenOverAt: null }, viewer)
+    expect(taken.hold?.by.id).toBe(me)
+    expect(rowState(taken, me).status).not.toBe('agent')
+  })
+  it('goes back to the agent right after handing back', () => {
+    expect(
+      liveRow(caio, { id: caio.applicationId, takenOverBy: null, takenOverAt: null }, viewer).hold,
+    ).toBeNull()
+  })
+  it('keeps the row as it is when the thread agrees with it', () => {
+    expect(
+      liveRow(lucas, { id: lucas.applicationId, takenOverBy: paula.id, takenOverAt: null }, viewer),
+    ).toBe(lucas)
+  })
+})
+
+describe('the steps toggle name', () => {
+  it('does not repeat the label on a row with no admission', () => {
+    expect(panelName(row({ applicationId: '0a1f6a52-3c8e-4b6a-9f2d-1a2b3c4d5e79' }))).not.toContain(' · ')
+    expect(panelName(marina)).toMatch(/^Etapas 0\/1 · /)
+  })
+})
+
+describe('the hold the open conversation shows', () => {
+  const viewer = { id: me, name: 'Marta Quintela' }
+  const withAgent = { ...lucas, hold: null }
+  const withPaula = { ...lucas, hold: { by: paula, at: null } }
+  const withMe = { ...lucas, hold: { by: viewer, at: null } }
+  const answer = (takenOverBy: string | null) => ({ id: lucas.applicationId, takenOverBy, takenOverAt: null })
+  const shown = (row: typeof withAgent, pending: PendingHold | null, listSeq: number) => {
+    const hold = shownHold(row, keptPending(pending, listSeq))
+    const head = rowState(liveRow(row, hold, viewer), me).status
+    return { holder: hold.takenOverBy, head }
+  }
+
+  it('shows my take over until the first list asked after it, then only what the server says', () => {
+    const pending = { hold: answer(me), until: 3 }
+    expect(shown(withAgent, pending, 2).holder).toBe(me)
+    expect(shown(withAgent, pending, 2).head).not.toBe('agent')
+    expect(shown(withMe, pending, 3).holder).toBe(me)
+    expect(shown(withAgent, pending, 4)).toEqual({ holder: null, head: 'agent' })
+  })
+
+  it('shows my hand back until the next list, then whoever the server says took it', () => {
+    const pending = { hold: answer(null), until: 5 }
+    expect(shown(withMe, pending, 4).holder).toBeNull()
+    expect(shown(withMe, pending, 5).holder).toBe(me)
+  })
+
+  it('ignores a list that was already on its way before my click', () => {
+    expect(shown(withAgent, { hold: answer(me), until: 7 }, 6).holder).toBe(me)
+  })
+
+  it('follows the list when a colleague takes over or hands back', () => {
+    expect(shown(withPaula, null, 1).holder).toBe(paula.id)
+    expect(shown(withPaula, null, 1).head).not.toBe('agent')
+    expect(shown(withAgent, null, 2)).toEqual({ holder: null, head: 'agent' })
+  })
+
+  it('keeps what the list says when the server refuses my action', () => {
+    expect(shown(withAgent, null, 0).holder).toBeNull()
+    expect(shown(withPaula, null, 0).holder).toBe(paula.id)
   })
 })
