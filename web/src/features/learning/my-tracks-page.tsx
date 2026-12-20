@@ -182,6 +182,45 @@ export function MyTracksView({ mine, requestedId }: { mine: MyLearning; requeste
   )
 }
 
+const pathBones = [
+  { key: 'first', offset: 0 },
+  { key: 'second', offset: -48 },
+  { key: 'third', offset: 0 },
+  { key: 'fourth', offset: 48 },
+  { key: 'fifth', offset: 0 },
+] as const
+
+export function MyTracksLoading() {
+  return (
+    <div className="lr-mine" role="status" aria-live="polite" aria-busy="true">
+      <span className="e-visually-hidden">{messages.loading}</span>
+      <div className="lr-path-area" aria-hidden="true">
+        <i className="sk-bone lr-band-bone" />
+        <ol className="lr-path">
+          {pathBones.map((bone) => (
+            <li key={bone.key} className="lr-step" style={shift(bone.offset)}>
+              <i className="sk-bone lr-node-bone" />
+            </li>
+          ))}
+        </ol>
+      </div>
+      <aside className="lr-side" aria-hidden="true">
+        <div className="lr-side-sticky">
+          <div className="lr-box">
+            <h2 className="lr-box-title">{messages.mine.streak}</h2>
+            <i className="sk-bone lr-big-bone" />
+          </div>
+          <div className="lr-box">
+            <h2 className="lr-box-title">{messages.mine.yours}</h2>
+            <i className="sk-bone lr-line-bone" />
+            <i className="sk-bone lr-line-bone" />
+          </div>
+        </div>
+      </aside>
+    </div>
+  )
+}
+
 export function MyTracksPage() {
   const resource = useResource(loadMine)
   const [params] = useSearchParams()
@@ -190,14 +229,18 @@ export function MyTracksPage() {
   }, [])
   return (
     <div className="e-body lr-body lr-mine-body">
-      <ResourceView
-        resource={resource}
-        loading={messages.loading}
-        shape="cards"
-        error={{ title: messages.mine.loadError, ...messages.failure }}
-      >
-        {(mine) => <MyTracksView mine={mine} requestedId={params.get('track')} />}
-      </ResourceView>
+      {resource.status === 'loading' ? (
+        <MyTracksLoading />
+      ) : (
+        <ResourceView
+          resource={resource}
+          loading={messages.loading}
+          shape="cards"
+          error={{ title: messages.mine.loadError, ...messages.failure }}
+        >
+          {(mine) => <MyTracksView mine={mine} requestedId={params.get('track')} />}
+        </ResourceView>
+      )}
     </div>
   )
 }

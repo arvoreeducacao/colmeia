@@ -1,5 +1,5 @@
 import { CalendarBlank, Check, LockSimple, Ruler, WarningCircle, X } from '@phosphor-icons/react'
-import { useCallback, useState } from 'react'
+import { type ReactNode, useCallback, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { ApiError } from '../../api/fetch-json.js'
 import { useResource } from '../../api/use-resource.js'
@@ -590,40 +590,70 @@ function Alerts({ summary }: { summary: LeaderSummary }) {
 }
 
 const contactBones = ['first', 'second', 'third', 'fourth'] as const
+const kpiBones = ['first', 'second', 'third', 'fourth'] as const
+const sideBones = ['first', 'second'] as const
 const meetingBones = ['first', 'second', 'third'] as const
 const feedbackBones = ['first', 'second'] as const
 
-export function LeaderLoading() {
+function BoneSection({ children }: { children: ReactNode }) {
+  return (
+    <div className="ld-section">
+      <i className="sk-bone ld-bone-title" />
+      {children}
+    </div>
+  )
+}
+
+export function LeaderLoading({ own = false }: { own?: boolean } = {}) {
   return (
     <div className="ld-loading" role="status" aria-live="polite" aria-busy="true">
       <span className="e-visually-hidden">{t.loading}</span>
       <div className="ld-loading-bones" aria-hidden="true">
-        <div className="ld-hero">
-          <i className="sk-bone ld-bone-avatar" />
-          <div className="ld-hero-who ld-bone-lines">
-            <i className="sk-bone ld-bone-name" />
-            <i className="sk-bone ld-bone-meta" />
+        {own ? null : (
+          <div className="ld-hero">
+            <i className="sk-bone ld-bone-avatar" />
+            <div className="ld-hero-who ld-bone-lines">
+              <i className="sk-bone ld-bone-name" />
+              <i className="sk-bone ld-bone-meta" />
+            </div>
           </div>
-          <div className="ld-hero-chips">
-            <i className="sk-bone ld-bone-chip" />
-          </div>
+        )}
+        <div className="e-kpis ld-kpis">
+          {kpiBones.map((bone) => (
+            <div key={bone} className="ld-bone-kpi">
+              <i className="sk-bone ld-bone-kpi-value" />
+              <i className="sk-bone ld-bone-kpi-label" />
+            </div>
+          ))}
         </div>
-        <div className="ld-section">
-          <i className="sk-bone ld-bone-title" />
-          <ul className="ld-contacts">
-            {contactBones.map((bone) => (
-              <li key={bone} className="ld-contact">
-                <i className="sk-bone sk-round" />
+        <div className="ld-grid">
+          <div className="ld-grid-main">
+            <BoneSection>
+              <ul className="ld-contacts">
+                {contactBones.map((bone) => (
+                  <li key={bone} className="ld-contact">
+                    <i className="sk-bone sk-round" />
+                    <div className="ld-bone-lines">
+                      <i className="sk-bone ld-bone-short" />
+                      <i className="sk-bone ld-bone-shorter" />
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </BoneSection>
+          </div>
+          <div className="ld-grid-side">
+            {sideBones.map((bone) => (
+              <BoneSection key={bone}>
                 <div className="ld-bone-lines">
                   <i className="sk-bone ld-bone-short" />
                   <i className="sk-bone ld-bone-shorter" />
                 </div>
-              </li>
+              </BoneSection>
             ))}
-          </ul>
+          </div>
         </div>
-        <div className="ld-section">
-          <i className="sk-bone ld-bone-title" />
+        <BoneSection>
           <div className="ld-bone-table">
             {meetingBones.map((bone) => (
               <div key={bone} className="ld-bone-row">
@@ -631,18 +661,17 @@ export function LeaderLoading() {
               </div>
             ))}
           </div>
-        </div>
-        <div className="ld-section">
-          <i className="sk-bone ld-bone-title" />
-          <ul className="ld-feedbacks">
+        </BoneSection>
+        <BoneSection>
+          <div className="ld-bone-table">
             {feedbackBones.map((bone) => (
-              <li key={bone} className="e-card ld-feedback ld-bone-lines">
+              <div key={bone} className="ld-bone-row ld-bone-lines">
                 <i className="sk-bone ld-bone-quote" />
                 <i className="sk-bone ld-bone-shorter" />
-              </li>
+              </div>
             ))}
-          </ul>
-        </div>
+          </div>
+        </BoneSection>
       </div>
     </div>
   )
@@ -716,7 +745,7 @@ export function LeaderPage({ leaderId: given, own = false }: { leaderId?: string
         {forbidden ? (
           <EmptyState icon={WarningCircle} title={messages.forbidden.title} text={messages.forbidden.text} />
         ) : resource.status === 'loading' ? (
-          <LeaderLoading />
+          <LeaderLoading own={own} />
         ) : (
           <ResourceView resource={resource} loading={t.loading} shape="person" error={messages.failure}>
             {(view) => (

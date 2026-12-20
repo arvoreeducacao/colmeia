@@ -9,6 +9,7 @@ import { pageTitle } from '../../shell/page-header.js'
 import { ButtonLink } from '../../ui/button.js'
 import { EmptyState } from '../../ui/empty-state.js'
 import { ResourceView } from '../../ui/resource-view.js'
+import { Skeleton } from '../../ui/skeleton.js'
 import { type Status, StatusDot } from '../../ui/status-dot.js'
 import type {
   LeaderActivity,
@@ -282,11 +283,32 @@ export function MyOpeningsPage() {
     <>
       <MyCrumbs />
       <div className="e-body">
-        <ResourceView resource={resource} loading={text.loading} shape="groups" error={text.failure}>
-          {(data) => <MyOpeningsView data={data} now={new Date()} />}
-        </ResourceView>
+        {resource.status === 'loading' ? (
+          <MineLoading eyebrow={text.eyebrow} title={text.title} label={text.loading} />
+        ) : (
+          <ResourceView resource={resource} loading={text.loading} shape="groups" error={text.failure}>
+            {(data) => <MyOpeningsView data={data} now={new Date()} />}
+          </ResourceView>
+        )}
       </div>
     </>
+  )
+}
+
+export function MineLoading({ eyebrow, title, label }: { eyebrow: string; title: string; label: string }) {
+  return (
+    <div className="mo" aria-busy="true">
+      <header className="mo-head">
+        <p className="mo-eyebrow">{eyebrow}</p>
+        <h2 className="mo-h1">{title}</h2>
+        <div className="mo-summary-row">
+          <i className="sk-bone mo-summary-bone" aria-hidden="true" />
+        </div>
+      </header>
+      <div className="mo-main">
+        <Skeleton shape="groups" label={label} rows={2} />
+      </div>
+    </div>
   )
 }
 

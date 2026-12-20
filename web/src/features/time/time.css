@@ -211,12 +211,22 @@
   color: var(--ink);
 }
 
+.tf-head-bones {
+  display: grid;
+  gap: 6px;
+  padding: 3px 0;
+}
+
 .tf-head-bone {
   display: block;
-  width: min(520px, 80%);
+  width: min(720px, 90%);
   height: 18px;
   border-radius: var(--r-tag);
   background: var(--line-2);
+}
+
+.tf-head-bone-short {
+  width: min(360px, 50%);
 }
 
 .tf-filters {

@@ -60,17 +60,20 @@
 
 .rc-head-loading .rc-head-eyebrow-bone {
   width: 64px;
-  height: 10px;
+  height: 12px;
+  margin: 3px 0;
 }
 
 .rc-head-loading .rc-head-title-bone {
   width: 140px;
-  height: 30px;
+  height: 32px;
+  margin: 4px 0;
 }
 
 .rc-head-loading .rc-head-summary-bone {
   width: min(520px, 80%);
-  height: 14px;
+  height: 16px;
+  margin: 4px 0;
 }
 
 @media (max-width: 720px) {

@@ -251,10 +251,15 @@ export function PeoplePage() {
   return (
     <>
       <PageHeader title={text.title} />
-      <div className="e-body">
-        <ResourceView resource={list} loading={text.loading} shape="table" error={text.error}>
-          {() => null}
-        </ResourceView>
+      <div className="e-body pp-body">
+        <div className="e-model pp-model">
+          <ModelHead eyebrow={text.eyebrow} title={text.title} pending={list.status === 'loading'} />
+          <div className="pp-list">
+            <ResourceView resource={list} loading={text.loading} shape="table" error={text.error}>
+              {() => null}
+            </ResourceView>
+          </div>
+        </div>
       </div>
     </>
   )

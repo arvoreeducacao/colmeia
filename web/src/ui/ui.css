@@ -935,7 +935,8 @@
   color: var(--muted);
 }
 
-.e-search-bone {
+.e-search-bone,
+.sk-bone.e-search-bone {
   display: block;
   height: 32px;
   width: min(260px, 100%);

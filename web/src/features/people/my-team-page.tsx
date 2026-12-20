@@ -286,7 +286,12 @@ export function MyTeamPage() {
         }
       />
       <div className="e-body">
-        <ModelHead eyebrow={shellMessages.nav.groups.my_team} title={text.title} summary={meta} />
+        <ModelHead
+          eyebrow={shellMessages.nav.groups.my_team}
+          title={text.title}
+          summary={meta}
+          pending={team.status === 'loading'}
+        />
         {outcome
           ? outcomeLines(outcome).map((line) => (
               <p key={line} className="mt-offboard-sent e-fresh" role="status">

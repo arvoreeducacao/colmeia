@@ -1923,3 +1923,25 @@
     min-width: 0;
   }
 }
+
+.sk-bone.lr-band-bone {
+  width: 100%;
+  height: 58px;
+  border-radius: var(--r-card);
+}
+
+.sk-bone.lr-node-bone {
+  width: 68px;
+  height: 62px;
+  border-radius: 50%;
+}
+
+.sk-bone.lr-big-bone {
+  width: 96px;
+  height: 24px;
+}
+
+.sk-bone.lr-line-bone {
+  width: 100%;
+  height: 14px;
+}

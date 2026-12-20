@@ -396,3 +396,10 @@
     border-left: 0;
   }
 }
+
+.sk-bone.mo-summary-bone {
+  display: block;
+  width: min(420px, 80%);
+  height: 16px;
+  margin: 4px 0;
+}

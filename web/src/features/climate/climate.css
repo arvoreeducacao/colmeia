@@ -1199,3 +1199,15 @@
 .cs-wrap .cs-card {
   margin-bottom: 0;
 }
+
+.cs-bones {
+  display: grid;
+  gap: 12px;
+}
+
+.cs-bone-row {
+  display: grid;
+  gap: 8px;
+  padding: 14px 0;
+  border-top: 1px solid var(--line);
+}

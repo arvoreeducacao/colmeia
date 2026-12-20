@@ -1248,3 +1248,19 @@
 .ld-tbl-wrap .ld-num {
   text-align: end;
 }
+
+.ld-bone-kpi {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.sk-bone.ld-bone-kpi-value {
+  width: 64px;
+  height: 26px;
+}
+
+.sk-bone.ld-bone-kpi-label {
+  width: 70%;
+  height: 12px;
+}

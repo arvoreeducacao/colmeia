@@ -9,7 +9,7 @@ import { AiMark, RollNumber } from '../../ui/ai.js'
 import { ButtonLink } from '../../ui/button.js'
 import { EmptyState, ErrorState } from '../../ui/empty-state.js'
 import { Select } from '../../ui/select.js'
-import { Skeleton } from '../../ui/skeleton.js'
+import { Bone } from '../../ui/skeleton.js'
 import { StatusDot } from '../../ui/status-dot.js'
 import { useRecruiting } from '../recruiting/recruiting-context.js'
 import {
@@ -412,13 +412,59 @@ export function DecideBox({
   )
 }
 
+export function DecideLoading({ now = new Date() }: { now?: Date }) {
+  return (
+    <div className="dc" aria-busy="true">
+      <header className="dc-head">
+        <p className="dc-date">{dateLine(now)}</p>
+        <h2 className="dc-h1">{t.title}</h2>
+        <div className="dc-summary-row">
+          <i className="sk-bone dc-bone-summary" aria-hidden="true" />
+        </div>
+      </header>
+      <div className="dc-hero dc-hero-bones" role="status" aria-label={t.loading}>
+        <Bone width="160px" />
+        <Bone width="72%" height={20} />
+        <Bone width="48%" />
+        <span className="dc-bone-button" />
+      </div>
+      <div className="dc-groups" aria-hidden="true">
+        <section className="dc-group">
+          <span className="dc-group-title">
+            <Bone width="72px" height={14} />
+          </span>
+          {['a', 'b', 'c'].map((key, index) => (
+            <span key={key} className="dc-bone-row">
+              <Bone width="88px" height={8} />
+              <Bone width={index === 1 ? '54%' : '68%'} height={14} />
+              <Bone width="40%" />
+            </span>
+          ))}
+        </section>
+      </div>
+      <aside className="dc-side" aria-hidden="true">
+        <h3 className="dc-side-title">
+          {t.live.title}
+          <AiMark />
+        </h3>
+        <span className="dc-bone-lines">
+          <Bone width="92%" />
+          <Bone width="60%" />
+          <Bone width="70%" />
+          <Bone width="56%" />
+        </span>
+      </aside>
+    </div>
+  )
+}
+
 export function DecidePage() {
   const { resource, retry } = useDecisionsLoad()
   return (
     <>
       <PageHeader title={t.title} />
       <div className="e-body">
-        {resource.status === 'loading' ? <Skeleton shape="list" label={t.loading} /> : null}
+        {resource.status === 'loading' ? <DecideLoading /> : null}
         {resource.status === 'error' ? (
           <ErrorState title={t.failedAll} text={t.failedAllText} retry={t.retry} onRetry={retry} />
         ) : null}

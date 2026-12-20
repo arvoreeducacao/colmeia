@@ -503,3 +503,34 @@
     width: 100%;
   }
 }
+
+.sk-bone.dc-bone-summary {
+  width: min(280px, 70%);
+  height: 16px;
+  margin: 4px 0;
+}
+
+.dc-hero-bones {
+  width: 100%;
+}
+
+.dc-bone-button {
+  display: block;
+  width: 140px;
+  height: 36px;
+  margin-top: var(--cera-space-3);
+  border-radius: var(--r-control);
+  background: var(--line-2);
+}
+
+.dc-bone-row {
+  display: grid;
+  gap: var(--cera-space-2);
+  padding: var(--cera-space-4) 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.dc-bone-lines {
+  display: grid;
+  gap: var(--cera-space-3);
+}
