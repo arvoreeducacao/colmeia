@@ -94,7 +94,7 @@ describe('time off board', () => {
     expect(render()).toContain('Saldos que vencem<b class="e-num">2</b>')
     const html = render(boardExample, { view: 'balances' })
     expect(html).not.toContain('class="tf-cal"')
-    expect(html).toContain('<table class="e-tbl e-data tf-balances">')
+    expect(html).toContain('<table class="e-tbl e-data tf-balances e-stack">')
     expect(html).toContain('aria-sort="ascending"><button type="button" class="e-sort"')
     expect(html).toContain('12/jan a 10/fev')
     expect(html).toContain('ainda sem data')
@@ -103,6 +103,16 @@ describe('time off board', () => {
     expect(html).toMatch(
       /<span class="e-help"><button [^>]*class="e-help-button" aria-label="Como os saldos vencem"/,
     )
+  })
+
+  it('marks an estimated balance in the table and in the warning', () => {
+    const [first, second] = boardExample.balancesDue
+    const balances = [first, { ...second, estimated: true }]
+    const html = renderToStaticMarkup(<BalancesTable balances={balances} />)
+    expect(html.match(/e-chip-line">estimado/g)).toHaveLength(1)
+    expect(html).toMatch(/aria-label="O que é saldo estimado"/)
+    expect(html).toContain('class="e-tbl e-data tf-balances e-stack"')
+    expect(html).toContain('data-label="Férias marcadas"')
   })
 
   it('pages the balances 50 at a time when the team is large', () => {

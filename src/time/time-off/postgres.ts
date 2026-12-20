@@ -30,6 +30,7 @@ type AccrualRow = {
   payroll_taken_days: string
   concession_deadline: string | null
   base_date: string | null
+  origin: 'payroll' | 'calculated'
 }
 
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -120,7 +121,7 @@ export function createPostgresTimeOffRepository(pool: Pool): TimeOffRepository {
       const ids = personIds.filter((id) => uuidPattern.test(id))
       if (ids.length === 0) return []
       const { rows } = await pool.query<AccrualRow>(
-        `SELECT id, person_id, start_date, end_date, entitled_days, payroll_taken_days, concession_deadline, base_date
+        `SELECT id, person_id, start_date, end_date, entitled_days, payroll_taken_days, concession_deadline, base_date, origin
          FROM time_off_accrual_periods WHERE person_id = ANY($1::uuid[]) ORDER BY start_date`,
         [ids],
       )
@@ -134,8 +135,19 @@ export function createPostgresTimeOffRepository(pool: Pool): TimeOffRepository {
           payrollTakenDays: Number(row.payroll_taken_days),
           concessionDeadline: row.concession_deadline,
           baseDate: row.base_date,
+          origin: row.origin,
         }),
       )
+    },
+
+    async listContractTypes(personIds) {
+      const ids = personIds.filter((id) => uuidPattern.test(id))
+      if (ids.length === 0) return new Map()
+      const { rows } = await pool.query<{ person_id: string; contract_type: string | null }>(
+        'SELECT person_id, contract_type FROM time_off_people WHERE person_id = ANY($1::uuid[])',
+        [ids],
+      )
+      return new Map(rows.map((row) => [row.person_id, row.contract_type]))
     },
 
     async listUnsentToPayroll() {

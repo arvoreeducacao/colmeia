@@ -33,6 +33,17 @@ describe('people indicators', () => {
     expect(findingTitle(exits)).toBe('Novos Negócios teve 3 saídas em 90 dias')
     expect(findingWhy(exits)).toContain('No período anterior foram 1.')
     expect(findingTitle(stuck)).toBe('4 candidaturas paradas em Conversa com líder')
+    const due = {
+      ...exits,
+      id: 'vacation_due:x',
+      kind: 'vacation_due' as const,
+      params: { leader: 'Lia', count: 3, first: '2027-01-20', days: 30, estimated: 2 },
+    }
+    expect(findingWhy(due)).toContain('2 desses saldos são estimados: não vieram da folha e podem mudar.')
+    expect(findingWhy({ ...due, params: { ...due.params, estimated: 0 } })).not.toContain('estimado')
+    expect(
+      findingWhy({ ...due, params: { leader: 'Lia', count: 3, first: '2027-01-20', days: 30 } }),
+    ).not.toContain('estimado')
   })
 
   it('counts the change and the conversion', () => {

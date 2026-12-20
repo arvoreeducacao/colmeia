@@ -29,10 +29,24 @@ type Period = MyTimeOff['periods'][number]
 
 function periodNote(period: Period, today: string): string {
   if (period.inProgress) return interpolate(t.acquiring, { date: dayMonth(period.acquiredTo) })
+  if (period.deadline === null) {
+    return interpolate(t.period, {
+      from: numericDate(period.acquiredFrom),
+      to: numericDate(period.acquiredTo),
+    })
+  }
   if (period.deadline < today) return interpolate(t.overdue, { date: numericDate(period.deadline) })
   const deadline = interpolate(t.toTake, { date: dayMonth(period.deadline) })
   if (period.remainingDays === 0 || !period.preferredBy || period.preferredBy >= today) return deadline
   return `${deadline} · ${interpolate(t.preferred, { date: dayMonth(period.preferredBy) })}`
+}
+
+export const hasEstimatedDays = (periods: readonly Period[]) =>
+  periods.some((period) => period.estimated && period.remainingDays > 0)
+
+export function balanceHelp(periods: readonly Period[]): string {
+  const base = periods.some((period) => period.deadline !== null) ? t.balanceHelp : t.balanceHelpNoDeadline
+  return periods.some((period) => period.estimated) ? `${base} ${t.balanceHelpEstimated}` : base
 }
 
 function MyBalance({ mine }: { mine: MyTimeOff }) {
@@ -41,7 +55,7 @@ function MyBalance({ mine }: { mine: MyTimeOff }) {
     <section className="tm-zone" aria-labelledby="tm-balance">
       <div className="tm-label">
         <h2 id="tm-balance">{t.balance}</h2>
-        <HelpTip label={t.balanceHelpLabel} text={t.balanceHelp} side="below" />
+        <HelpTip label={t.balanceHelpLabel} text={balanceHelp(mine.periods)} side="below" />
       </div>
       {mine.periods.length === 0 ? (
         <p className="e-muted">{t.noBalance}</p>
@@ -50,6 +64,7 @@ function MyBalance({ mine }: { mine: MyTimeOff }) {
           {mine.periods.map((period) => (
             <li key={period.acquiredFrom}>
               <b className="tm-big e-num">{plural(period.remainingDays, messages.timeOff.remaining)}</b>
+              {period.estimated ? <Chip outlined>{messages.timeOff.estimated}</Chip> : null}
               <span className="e-muted">{periodNote(period, today)}</span>
             </li>
           ))}
@@ -208,6 +223,7 @@ export function MyTimeOffPage() {
         open={asking}
         today={today}
         noticeDays={mine.resource.status === 'ready' ? mine.resource.data.vacationNoticeDays : 0}
+        estimatedBalance={mine.resource.status === 'ready' && hasEstimatedDays(mine.resource.data.periods)}
         onClose={() => setAsking(false)}
         onSent={() => {
           setAsking(false)

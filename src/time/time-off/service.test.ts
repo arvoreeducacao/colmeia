@@ -395,34 +395,36 @@ describe('my time off', () => {
   })
 })
 
-describe('vacation balance from payroll periods', () => {
-  const withPeriods = () => {
-    const context = setup()
-    context.repository.accruals.push(
-      {
-        id: '00000000-0000-4000-8300-000000000001',
-        personId: people.analyst,
-        startDate: '2025-02-10',
-        endDate: '2026-02-09',
-        entitledDays: 30,
-        payrollTakenDays: 22,
-        concessionDeadline: '2027-02-09',
-        baseDate: '2026-11-30',
-      },
-      {
-        id: '00000000-0000-4000-8300-000000000002',
-        personId: people.analyst,
-        startDate: '2026-02-10',
-        endDate: '2027-02-09',
-        entitledDays: 30,
-        payrollTakenDays: 0,
-        concessionDeadline: null,
-        baseDate: '2026-11-30',
-      },
-    )
-    return context
-  }
+const withPeriods = () => {
+  const context = setup()
+  context.repository.accruals.push(
+    {
+      id: '00000000-0000-4000-8300-000000000001',
+      personId: people.analyst,
+      startDate: '2025-02-10',
+      endDate: '2026-02-09',
+      entitledDays: 30,
+      payrollTakenDays: 22,
+      concessionDeadline: '2027-02-09',
+      baseDate: '2026-11-30',
+      origin: 'payroll',
+    },
+    {
+      id: '00000000-0000-4000-8300-000000000002',
+      personId: people.analyst,
+      startDate: '2026-02-10',
+      endDate: '2027-02-09',
+      entitledDays: 30,
+      payrollTakenDays: 0,
+      concessionDeadline: null,
+      baseDate: '2026-11-30',
+      origin: 'payroll',
+    },
+  )
+  return context
+}
 
+describe('vacation balance from payroll periods', () => {
   it('shows the person the payroll balance and the period still being acquired, and the leader only the first', async () => {
     const { service } = withPeriods()
     expect((await service.mine(analyst)).periods).toEqual([
@@ -478,6 +480,7 @@ describe('vacation balance from payroll periods', () => {
       payrollTakenDays: 18,
       concessionDeadline: '2025-02-09',
       baseDate: '2026-11-30',
+      origin: 'payroll',
     })
     expect((await service.mine(analyst)).periods.map((period) => period.remainingDays)).toEqual([12, 8, 30])
     const board = await service.board(peopleTeam, { scope: 'company' })
@@ -508,6 +511,88 @@ describe('vacation balance from payroll periods', () => {
     expect(team.balancesDue.map((balance) => balance.personId)).not.toContain(people.analyst)
     const company = await service.board(peopleTeam, { scope: 'company' })
     expect(company.pending.map((card) => card.personId)).toContain(people.analyst)
+  })
+})
+
+describe('estimated vacation periods and contractors', () => {
+  const overdueEstimate = {
+    id: '00000000-0000-4000-8300-000000000009',
+    personId: people.analyst,
+    startDate: '2024-12-05',
+    endDate: '2025-12-04',
+    entitledDays: 30,
+    payrollTakenDays: 0,
+    concessionDeadline: '2026-12-04',
+    baseDate: '2026-11-30',
+    origin: 'calculated' as const,
+  }
+
+  it('marks payroll periods as known and keeps their deadline', async () => {
+    const { service } = withPeriods()
+    const periods = (await service.mine(analyst)).periods
+    expect(periods.map((period) => [period.estimated, period.deadline])).toEqual([
+      [false, '2027-02-09'],
+      [false, '2028-02-09'],
+    ])
+    await service.request(analyst, {
+      kind: 'vacation',
+      sellDays: false,
+      startDate: '2027-01-04',
+      endDate: '2027-01-08',
+    })
+    const board = await service.board(manager, { scope: 'mine' })
+    expect(board.pending.map((card) => card.estimatedBalance)).toEqual([false])
+  })
+
+  it('marks an estimated period of an employee and keeps its deadline and the warning', async () => {
+    const { service, repository } = setup()
+    repository.accruals.push(overdueEstimate)
+    repository.contractTypes.set(people.analyst, 'CLT')
+    expect((await service.mine(analyst)).periods).toEqual([
+      expect.objectContaining({ estimated: true, deadline: '2026-12-04', remainingDays: 30 }),
+    ])
+    const board = await service.board(peopleTeam, { scope: 'company' })
+    expect(board.balancesDue).toContainEqual(
+      expect.objectContaining({ personId: people.analyst, deadline: '2026-12-04', remainingDays: 30 }),
+    )
+    await service.request(analyst, {
+      kind: 'vacation',
+      sellDays: false,
+      startDate: '2027-01-04',
+      endDate: '2027-01-08',
+    })
+    const team = await service.board(manager, { scope: 'mine' })
+    expect(team.pending.map((card) => card.estimatedBalance)).toEqual([true])
+  })
+
+  it('estimates the periods from the start date when payroll sent none', async () => {
+    const { service } = setup()
+    expect((await service.mine(manager)).periods).toEqual([
+      expect.objectContaining({ estimated: true, deadline: '2027-01-05' }),
+    ])
+  })
+
+  it('keeps the balance of a contractor but drops the labor deadlines and the warnings', async () => {
+    const { service, repository } = setup()
+    repository.accruals.push(overdueEstimate)
+    repository.contractTypes.set(people.analyst, 'PJ')
+    expect((await service.mine(analyst)).periods).toEqual([
+      expect.objectContaining({ estimated: true, deadline: null, preferredBy: null, remainingDays: 30 }),
+    ])
+    expect((await service.ofPerson(manager, people.analyst)).periods).toEqual([
+      expect.objectContaining({ deadline: null, remainingDays: 30 }),
+    ])
+    const board = await service.board(peopleTeam, { scope: 'company' })
+    expect(board.balancesDue.map((balance) => balance.personId)).not.toContain(people.analyst)
+    const request = await service.request(analyst, {
+      kind: 'vacation',
+      sellDays: false,
+      startDate: '2027-01-04',
+      endDate: '2027-01-08',
+    })
+    expect(request.accrualPeriodId).toBe(overdueEstimate.id)
+    const team = await service.board(manager, { scope: 'mine' })
+    expect(team.pending.map((card) => card.estimatedBalance)).toEqual([true])
   })
 })
 

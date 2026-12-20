@@ -4,6 +4,7 @@ import { Button } from '../../ui/button.js'
 import { Checkbox } from '../../ui/checkbox.js'
 import { DateRangePicker } from '../../ui/date-picker.js'
 import { Dialog } from '../../ui/dialog.js'
+import { HelpTip } from '../../ui/help-tip.js'
 import { RadioGroup } from '../../ui/radio-group.js'
 import { askTimeOff, type TimeOffKind, TimeOffRequestError } from './api.js'
 import { messages } from './messages.js'
@@ -17,10 +18,12 @@ const shiftDays = (date: string, days: number) =>
 export function TimeOffForm({
   today,
   noticeDays = 0,
+  estimatedBalance = false,
   onSent,
 }: {
   today: string
   noticeDays?: number
+  estimatedBalance?: boolean
   onSent: () => void
 }) {
   const [kind, setKind] = useState<TimeOffKind>('vacation')
@@ -94,6 +97,12 @@ export function TimeOffForm({
       {vacation && noticeDays > 0 ? (
         <p className="tf-hint">{interpolate(t.noticeHint, { days: String(noticeDays) })}</p>
       ) : null}
+      {vacation && estimatedBalance ? (
+        <p className="tf-hint tf-hint-help">
+          {t.estimatedHint}
+          <HelpTip label={messages.timeOff.estimatedHelpLabel} text={messages.timeOff.estimatedHelp} />
+        </p>
+      ) : null}
       {vacation ? (
         <>
           <RadioGroup
@@ -135,18 +144,25 @@ export function TimeOffDialog({
   open,
   today,
   noticeDays,
+  estimatedBalance,
   onClose,
   onSent,
 }: {
   open: boolean
   today: string
   noticeDays?: number
+  estimatedBalance?: boolean
   onClose: () => void
   onSent: () => void
 }) {
   return (
     <Dialog open={open} onClose={onClose} title={t.title} description={t.description} className="tf-ask">
-      <TimeOffForm today={today} noticeDays={noticeDays} onSent={onSent} />
+      <TimeOffForm
+        today={today}
+        noticeDays={noticeDays}
+        estimatedBalance={estimatedBalance}
+        onSent={onSent}
+      />
     </Dialog>
   )
 }

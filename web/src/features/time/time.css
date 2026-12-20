@@ -1748,3 +1748,17 @@
   font-size: var(--cera-text-13);
   color: var(--muted);
 }
+
+.tf-hint-help {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.tf-estimated {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  white-space: nowrap;
+}

@@ -82,6 +82,33 @@ describe.skipIf(!testDatabaseUrl)('the people team sees every WhatsApp conversat
     })
   })
 
+  it('records a read of each message once, however often the inbox refreshes, and none for the menu count', async () => {
+    const reads = async () =>
+      (
+        await h.pool.query<{ n: number }>(
+          "SELECT count(*)::int AS n FROM read_audit WHERE purpose = 'conversations_inbox' AND viewer_id = $1",
+          [people.peopleTeam],
+        )
+      ).rows[0]?.n ?? 0
+    await inbox()
+    const before = await reads()
+    await inbox()
+    await inbox()
+    expect(await reads()).toBe(before)
+
+    const summary = conversationsSchema.parse(
+      (await h.call(people.peopleTeam, 'GET', '/conversations?summary=1')).body,
+    )
+    expect(summary.conversations.every((row) => row.last.body === '')).toBe(true)
+    expect(summary.conversations.find((row) => row.applicationId === ana)?.unanswered).toBe(1)
+    expect(await reads()).toBe(before)
+
+    await h.recruiting.conversation.receiveMessage(ana, { channel: 'whatsapp', body: 'alguém aí?' })
+    const after = await inbox()
+    expect(after.conversations.find((row) => row.applicationId === ana)?.last.body).toBe('alguém aí?')
+    expect(await reads()).toBe(before + 1)
+  })
+
   it('leaves out closed applications', async () => {
     await h.recruiting.store.updateApplication(ana, { status: 'withdrawn' })
     expect((await inbox()).conversations.map((row) => row.applicationId)).not.toContain(ana)

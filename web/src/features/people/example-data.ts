@@ -36,6 +36,7 @@ export const examplePersonTimeOff: PersonTimeOff = {
       entitledDays: 30,
       takenDays: 15,
       remainingDays: 15,
+      estimated: false,
     },
   ],
 }

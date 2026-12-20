@@ -24,10 +24,11 @@ export const personTimeOffSchema = z.object({
     z.object({
       acquiredFrom: calendarDate,
       acquiredTo: calendarDate,
-      deadline: calendarDate,
+      deadline: calendarDate.nullable(),
       entitledDays: z.number(),
       takenDays: z.number(),
       remainingDays: z.number(),
+      estimated: z.boolean().default(false),
     }),
   ),
 })

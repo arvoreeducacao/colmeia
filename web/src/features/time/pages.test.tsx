@@ -7,7 +7,7 @@ import { fixtureSession } from '../../session/fixture-session.js'
 import type { Session } from '../../session/session.js'
 import { boardExample, emptyBoardExample, mineExample } from './example-data.js'
 import { feature } from './feature.js'
-import { MyRequests, MyTeam, teamStatus } from './my-time-off-page.js'
+import { hasEstimatedDays, MyRequests, MyTeam, teamStatus } from './my-time-off-page.js'
 import { boardQuery, canExport, canSeeCompanyBoard, teamOptions } from './people-time-off-page.js'
 import { TimeOffForm } from './time-off-form.js'
 
@@ -90,6 +90,7 @@ describe('time pages', () => {
               entitledDays: 30,
               takenDays: 10,
               remainingDays: 20,
+              estimated: false,
             },
           ],
         }}
@@ -125,6 +126,38 @@ describe('time pages', () => {
     expect(
       renderToStaticMarkup(<MyRequests mine={{ ...mineExample, requests: [] }} onChanged={() => {}} />),
     ).toContain('Nenhum pedido ainda.')
+  })
+
+  it('marks an estimated balance and keeps the labor deadline of an employee', () => {
+    const [first, current] = mineExample.periods
+    const estimated = { ...mineExample, periods: [{ ...first, estimated: true }, current] }
+    const html = renderToStaticMarkup(<MyRequests mine={estimated} onChanged={() => {}} />)
+    expect(html).toContain('<span class="e-chip e-chip-line">estimado</span>')
+    expect(html).toContain('para tirar até 5/mar')
+    expect(html.match(/e-chip-line">estimado/g)).toHaveLength(1)
+    const known = renderToStaticMarkup(<MyRequests mine={mineExample} onChanged={() => {}} />)
+    expect(known).not.toContain('estimado')
+  })
+
+  it('warns on the request only when an estimated period still has days', () => {
+    const [first, current] = mineExample.periods
+    expect(hasEstimatedDays(mineExample.periods)).toBe(false)
+    expect(hasEstimatedDays([{ ...first, estimated: true, remainingDays: 0 }, current])).toBe(false)
+    expect(hasEstimatedDays([first, { ...current, estimated: true }])).toBe(true)
+  })
+
+  it('shows a contractor the balance without deadlines or labor warnings', () => {
+    const [first] = mineExample.periods
+    const contractor = {
+      ...mineExample,
+      periods: [{ ...first, deadline: null, preferredBy: null, estimated: true }],
+    }
+    const html = renderToStaticMarkup(<MyRequests mine={contractor} onChanged={() => {}} />)
+    expect(html).toContain('20 dias')
+    expect(html).toContain('período de 06/03/2025 a 05/03/2026')
+    expect(html).not.toContain('para tirar até')
+    expect(html).not.toContain('venceu')
+    expect(html).not.toContain('o ideal era')
   })
 
   it('shows the team with the decisions on top and no side panel', () => {
@@ -174,6 +207,14 @@ describe('time off form', () => {
     expect(html).toContain('Vai vender dias de férias?')
     expect(html).toContain('Quero receber o adiantamento do 13º junto com as férias')
     expect(html).toContain('Férias começam pelo menos 15 dias depois do pedido.')
+  })
+
+  it('says on the request that an estimated balance may change', () => {
+    const hint = 'Seu saldo é estimado e pode mudar quando Gente conferir com a folha.'
+    expect(
+      renderToStaticMarkup(<TimeOffForm today="2026-12-18" estimatedBalance onSent={() => {}} />),
+    ).toContain(hint)
+    expect(renderToStaticMarkup(<TimeOffForm today="2026-12-18" onSent={() => {}} />)).not.toContain(hint)
   })
 
   it('leaves the vacation questions out without notice to keep', () => {

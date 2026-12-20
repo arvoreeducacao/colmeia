@@ -13,7 +13,7 @@ import { ResourceView } from '../../ui/resource-view.js'
 import type { SkeletonShape } from '../../ui/skeleton.js'
 import { StatusDot } from '../../ui/status-dot.js'
 import type { PersonMonth } from '../time/clock-api.js'
-import { formatDuration, formatSignedDuration, monthLabel } from '../time/format.js'
+import { formatDuration, formatSignedDuration, monthLabel, numericDate } from '../time/format.js'
 import { dateRange } from './format.js'
 import {
   isForbidden,
@@ -71,6 +71,12 @@ export function Part<T>({
   )
 }
 
+function balanceHelp(periods: PersonTimeOff['periods']): string {
+  const t = text.timeOff
+  const base = periods.some((period) => period.deadline !== null) ? t.balanceHelp : t.balanceHelpNoDeadline
+  return periods.some((period) => period.estimated) ? `${base} ${t.balanceHelpEstimated}` : base
+}
+
 export function TimeOffContent({ data }: { data: PersonTimeOff }) {
   const t = text.timeOff
   const pending = data.requests.some((request) => request.status === 'pending')
@@ -95,7 +101,7 @@ export function TimeOffContent({ data }: { data: PersonTimeOff }) {
         <div className="pp-fact">
           <dt className="pp-dt-help">
             {t.balance}
-            <HelpTip label={t.balanceHelpLabel} text={t.balanceHelp} />
+            <HelpTip label={t.balanceHelpLabel} text={balanceHelp(data.periods)} />
           </dt>
           <dd>
             {data.periods.length === 0 ? (
@@ -103,10 +109,16 @@ export function TimeOffContent({ data }: { data: PersonTimeOff }) {
             ) : (
               data.periods.map((period) => (
                 <span key={period.acquiredFrom} className="pp-balance-line e-num">
-                  {interpolate(t.balanceLine, {
-                    days: plural(period.remainingDays, t.days),
-                    date: formatCalendarDate(period.deadline, 'long'),
-                  })}
+                  {period.deadline === null
+                    ? interpolate(t.periodLine, {
+                        days: plural(period.remainingDays, t.days),
+                        date: numericDate(period.acquiredTo),
+                      })
+                    : interpolate(t.balanceLine, {
+                        days: plural(period.remainingDays, t.days),
+                        date: formatCalendarDate(period.deadline, 'long'),
+                      })}
+                  {period.estimated ? <Chip outlined>{t.estimated}</Chip> : null}
                 </span>
               ))
             )}

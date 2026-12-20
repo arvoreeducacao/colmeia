@@ -72,6 +72,24 @@ describe('time off part', () => {
     expect(html).toContain('href="/me/time-off"')
   })
 
+  it('marks an estimated balance and drops the deadline of a contractor', () => {
+    const [period] = examplePersonTimeOff.periods
+    const estimated = inRouter(
+      <TimeOffContent data={{ ...examplePersonTimeOff, periods: [{ ...period, estimated: true }] }} />,
+    )
+    expect(estimated).toContain(
+      '15 dias até 1 de maio de 2027<span class="e-chip e-chip-line">estimado</span>',
+    )
+    const contractor = inRouter(
+      <TimeOffContent
+        data={{ ...examplePersonTimeOff, periods: [{ ...period, deadline: null, estimated: true }] }}
+      />,
+    )
+    expect(contractor).toContain('15 dias do período até 01/05/2026')
+    expect(contractor).not.toContain('até 1 de maio')
+    expect(contractor).not.toContain('pagas em dobro')
+  })
+
   it('says when there is no time off and no balance, without the decide link', () => {
     const html = inRouter(<TimeOffContent data={{ personId: 'x', requests: [], periods: [] }} />)
     expect(html).toContain('Sem férias nem folgas nos últimos 12 meses.')

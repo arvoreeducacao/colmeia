@@ -140,9 +140,10 @@ export type VacationPeriod = {
   id?: string
   acquiredFrom: string
   acquiredTo: string
-  deadline: string
-  preferredBy: string
+  deadline: string | null
+  preferredBy: string | null
   inProgress: boolean
+  estimated: boolean
   entitledDays: number
   takenDays: number
   remainingDays: number
@@ -157,6 +158,7 @@ export type AccrualPeriod = {
   payrollTakenDays: number
   concessionDeadline: string | null
   baseDate: string | null
+  origin: 'payroll' | 'calculated'
 }
 
 export type TakenVacation = DateRange & { accrualPeriodId?: string | null; soldDays?: number | null }
@@ -182,6 +184,7 @@ export function vacationPeriods(
       deadline: addDays(addYears(startDate, i + 2), -1),
       preferredBy: preferredDate(acquiredTo),
       inProgress: false,
+      estimated: true,
       entitledDays: daysPerPeriod,
       takenDays: 0,
       remainingDays: daysPerPeriod,
@@ -216,6 +219,7 @@ export function payrollVacationPeriods(
     deadline: accrual.concessionDeadline ?? addDays(addYears(accrual.startDate, 2), -1),
     preferredBy: preferredDate(accrual.endDate),
     inProgress: accrual.endDate >= today,
+    estimated: accrual.origin !== 'payroll',
     entitledDays: accrual.entitledDays,
     takenDays: Math.min(accrual.payrollTakenDays, accrual.entitledDays),
     remainingDays: Math.max(accrual.entitledDays - accrual.payrollTakenDays, 0),
@@ -242,6 +246,31 @@ export function payrollVacationPeriods(
     }
   }
   return periods
+}
+
+const contractorForms = new Set([
+  'pj',
+  'pessoa juridica',
+  'pj prestador de servicos',
+  'prestador de servicos',
+  'prestacao de servicos',
+  'autonomo',
+  'contractor',
+])
+
+export function isContractor(contractType: string | null | undefined): boolean {
+  if (!contractType) return false
+  const key = contractType
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim()
+  return contractorForms.has(key)
+}
+
+export function withoutLaborDeadlines(periods: readonly VacationPeriod[]): VacationPeriod[] {
+  return periods.map((period) => ({ ...period, deadline: null, preferredBy: null }))
 }
 
 export function periodToTake(
