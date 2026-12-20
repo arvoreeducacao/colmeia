@@ -485,7 +485,10 @@ function CalendarRows({ items, ahead = false }: { items: readonly CalendarItem[]
           <Avatar name={item.person.name} personId={item.person.id} size="sm" />
           <span className="ld-calendar-who">{item.person.name}</span>
           <span className="ld-calendar-when e-muted">
-            {interpolate(c.when, { day: longDay(item.startsAt), hour: hourOf(item.startsAt) })}
+            {interpolate(item.onCalendar ? c.when : c.offCalendar, {
+              day: longDay(item.startsAt),
+              hour: hourOf(item.startsAt),
+            })}
           </span>
           {ahead && item.status === 'scheduled' ? null : (
             <span className="ld-calendar-status">

@@ -126,6 +126,7 @@ export const calendarItemSchema = z.object({
   person: personBriefSchema,
   startsAt: z.string(),
   status: z.enum(['scheduled', 'held', 'cancelled']),
+  onCalendar: z.boolean().default(true),
 })
 export type CalendarItem = z.infer<typeof calendarItemSchema>
 

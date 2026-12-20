@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { agendaLines } from './agenda.js'
-import { lastMeetingsOf, oneOnOnesOf } from './calendar.js'
+import { lastMeetingsOf, oneOnOnesOf, withRecordings } from './calendar.js'
 
 const event = (end: string, emails: string[], extra: Record<string, unknown> = {}) => ({
   start: { dateTime: '2027-03-01T14:00:00Z' },
@@ -110,5 +110,82 @@ describe('the suggested agenda', () => {
       'PDI: ainda não há um plano ativo; vale combinar os próximos passos',
       'Como está a carga de trabalho e o que pode ajudar',
     ])
+  })
+})
+
+describe('recorded one-on-ones beside the calendar', () => {
+  const bruna = 'bruna@example.com'
+  const caio = 'caio@example.com'
+  const held = { email: bruna, startsAt: '2027-03-01T14:00:00.000Z', status: 'held' as const }
+
+  it('adds the recording that has no calendar event, in order', () => {
+    expect(
+      withRecordings(
+        [held],
+        [
+          { email: 'Caio@example.com', heldAt: '2027-03-01T14:00:00.000Z', minutes: 25 },
+          { email: bruna, heldAt: '2027-02-20T14:00:00.000Z', minutes: 25 },
+        ],
+      ),
+    ).toEqual([
+      { email: bruna, startsAt: '2027-02-20T14:00:00.000Z', status: 'held', onCalendar: false },
+      { ...held, onCalendar: true },
+      { email: caio, startsAt: '2027-03-01T14:00:00.000Z', status: 'held', onCalendar: false },
+    ])
+  })
+
+  it('counts the recording of a calendar event once, even when it starts late', () => {
+    expect(
+      withRecordings([held], [{ email: bruna, heldAt: '2027-03-01T14:12:00.000Z', minutes: 25 }]),
+    ).toEqual([{ ...held, onCalendar: true }])
+  })
+
+  it('counts two recordings of the same conversation once', () => {
+    expect(
+      withRecordings(
+        [],
+        [
+          { email: bruna, heldAt: '2027-03-01T14:30:00.000Z', minutes: 25 },
+          { email: bruna, heldAt: '2027-03-01T14:00:00.000Z', minutes: 25 },
+        ],
+      ),
+    ).toEqual([{ ...held, onCalendar: false }])
+  })
+
+  it('keeps two conversations of the same day apart', () => {
+    const found = withRecordings(
+      [held],
+      [
+        { email: bruna, heldAt: '2027-03-01T14:02:00.000Z', minutes: 25 },
+        { email: bruna, heldAt: '2027-03-01T15:30:00.000Z', minutes: 25 },
+        { email: caio, heldAt: '2027-03-01T10:00:00.000Z', minutes: null },
+        { email: caio, heldAt: '2027-03-01T11:30:00.000Z', minutes: null },
+      ],
+    )
+    expect(found.map((item) => [item.email, item.startsAt, item.onCalendar])).toEqual([
+      [caio, '2027-03-01T10:00:00.000Z', false],
+      [caio, '2027-03-01T11:30:00.000Z', false],
+      [bruna, '2027-03-01T14:00:00.000Z', true],
+      [bruna, '2027-03-01T15:30:00.000Z', false],
+    ])
+  })
+
+  it('marks as held the cancelled event closest to the recording', () => {
+    const early = { email: bruna, startsAt: '2027-03-01T13:30:00.000Z', status: 'cancelled' as const }
+    const near = { ...early, startsAt: '2027-03-01T14:00:00.000Z' }
+    expect(
+      withRecordings([early, near], [{ email: bruna, heldAt: '2027-03-01T14:05:00.000Z', minutes: 25 }]).map(
+        (item) => item.status,
+      ),
+    ).toEqual(['cancelled', 'held'])
+  })
+
+  it('turns a cancelled event that was recorded into a held one', () => {
+    expect(
+      withRecordings(
+        [{ ...held, status: 'cancelled' }],
+        [{ email: bruna, heldAt: '2027-03-01T14:05:00.000Z', minutes: 25 }],
+      ),
+    ).toEqual([{ ...held, onCalendar: true }])
   })
 })
