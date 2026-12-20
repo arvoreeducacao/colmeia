@@ -1,5 +1,5 @@
 import { ArrowLeft, ChatsCircle, SidebarSimple } from '@phosphor-icons/react'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { interpolate, plural } from '../../i18n/format.js'
 import { useSession } from '../../session/session-context.js'
@@ -223,6 +223,10 @@ export function panelShort(row: ConversationRow): string {
   return count ? interpolate(text.panel.short, count) : text.panel.opening
 }
 
+export function panelName(row: ConversationRow): string {
+  return stepCount(row) ? `${panelShort(row)} · ${panelSummary(row)}` : panelSummary(row)
+}
+
 const panelKey = 'colmeia.inbox.panel'
 const widePanel = '(min-width: 1400px)'
 
@@ -297,7 +301,7 @@ function ConversationHead({
         size="sm"
         className="ib-panel-toggle"
         aria-expanded={panelOpen}
-        aria-label={panelSummary(row)}
+        aria-label={panelName(row)}
         onClick={onPanel}
       >
         <SidebarSimple aria-hidden="true" />
@@ -306,10 +310,15 @@ function ConversationHead({
       {hold ? (
         <Button
           size="sm"
-          className="ib-hold"
-          disabled={hold.busy}
+          className="ib-hold e-busy"
+          aria-busy={hold.busy}
+          aria-disabled={hold.busy}
           aria-label={hold.mine ? messages.application.talk.handBack : messages.application.talk.takeOver}
-          onClick={hold.mine ? hold.onHandBack : hold.onTakeOver}
+          onClick={() => {
+            if (hold.busy) return
+            if (hold.mine) hold.onHandBack()
+            else hold.onTakeOver()
+          }}
         >
           <span className="ib-hold-label" aria-hidden="true">
             {hold.mine ? messages.application.talk.handBack : messages.application.talk.takeOver}
@@ -359,7 +368,31 @@ function stepDot(status: string): Status {
   return 'warn'
 }
 
-type Thread = { application: Application; hold: ConversationHold }
+export type PendingHold = { hold: ConversationHold; listHolder: string | null }
+
+export function keptPending(pending: PendingHold | null, row: ConversationRow): PendingHold | null {
+  if (!pending) return null
+  return pending.listHolder === (row.hold?.by.id ?? null) ? pending : null
+}
+
+export function shownHold(row: ConversationRow, pending: PendingHold | null): ConversationHold {
+  const listHolder = row.hold?.by.id ?? null
+  if (pending && pending.listHolder === listHolder) return pending.hold
+  return { id: row.applicationId, takenOverBy: listHolder, takenOverAt: row.hold?.at ?? null }
+}
+
+export function liveRow(
+  row: ConversationRow,
+  hold: ConversationHold,
+  viewer: { id: string; name: string },
+): ConversationRow {
+  if (!hold.takenOverBy) return { ...row, hold: null }
+  if (hold.takenOverBy === row.hold?.by.id) return row
+  if (hold.takenOverBy === viewer.id) {
+    return { ...row, hold: { by: { id: viewer.id, name: viewer.name }, at: hold.takenOverAt } }
+  }
+  return row
+}
 
 function ConversationView({
   row,
@@ -373,21 +406,17 @@ function ConversationView({
   onChanged: () => void
 }) {
   const { client } = useRecruiting()
-  const hold = useMemo<ConversationHold>(
-    () => ({
-      id: row.applicationId,
-      takenOverBy: row.hold?.by.id ?? null,
-      takenOverAt: row.hold?.at ?? null,
-    }),
-    [row.applicationId, row.hold?.by.id, row.hold?.at],
-  )
-  const load = useCallback(
-    async (): Promise<Thread> => ({ application: await client.getApplication(row.applicationId), hold }),
-    [client, row.applicationId, hold],
-  )
+  const load = useCallback(() => client.getApplication(row.applicationId), [client, row.applicationId])
   const { state, reload, replace } = useLoader(load)
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState(false)
+  const [changed, setChanged] = useState(false)
+  const [pending, setPending] = useState<PendingHold | null>(null)
+  useEffect(() => {
+    if (pending && keptPending(pending, row) === null) setPending(null)
+  }, [pending, row])
+  const hold = shownHold(row, pending)
+  const live = liveRow(row, hold, viewer)
   const wide = useMatches(widePanel)
   const [docked, setDocked] = useState(readPanel)
   const [sheet, setSheet] = useState(false)
@@ -402,17 +431,21 @@ function ConversationView({
       return !open
     })
   }
-  const application = state.status === 'ready' ? state.data.application : null
+  const application = state.status === 'ready' ? state.data : null
 
   const changeHold = (send: () => Promise<ConversationHold>) => {
+    if (busy) return
+    const listHolder = row.hold?.by.id ?? null
     setBusy(true)
     setFailed(false)
     send()
       .then(async (next) => ({ application: await client.getApplication(row.applicationId), hold: next }))
       .then(
         (next) => {
-          replace(next)
+          replace(next.application)
+          setPending({ hold: next.hold, listHolder })
           setBusy(false)
+          setChanged(true)
           onChanged()
         },
         () => {
@@ -440,14 +473,14 @@ function ConversationView({
     <div className={`ib-conversation${wide && docked ? ' docked' : ''}`}>
       <div className="ib-main">
         <ConversationHead
-          row={row}
+          row={live}
           viewerId={viewer.id}
           panelOpen={panelOpen}
           onPanel={togglePanel}
           hold={
             canHold
               ? {
-                  mine: row.hold?.by.id === viewer.id,
+                  mine: live.hold?.by.id === viewer.id,
                   busy,
                   onTakeOver: () => changeHold(() => client.takeOverConversation(row.applicationId)),
                   onHandBack: () => changeHold(() => client.handBackConversation(row.applicationId)),
@@ -455,6 +488,9 @@ function ConversationView({
               : null
           }
         />
+        <span className="e-visually-hidden" role="status">
+          {changed ? rowState(live, viewer.id).label : ''}
+        </span>
         {failed ? (
           <p className="rc-error ib-hold-error" role="alert">
             {messages.actionFailed}
@@ -467,11 +503,11 @@ function ConversationView({
             <LoadError onRetry={reload} />
           ) : (
             <ConversationPanel
-              candidateName={state.data.application.candidate.name}
-              talk={whoTalks(state.data.hold, viewer, state.data.application.evidence.messages)}
+              candidateName={state.data.candidate.name}
+              talk={whoTalks(hold, viewer, state.data.evidence.messages)}
               canHold={canHold}
-              channel={conversationChannel(state.data.application.evidence.messages)}
-              history={state.data.application.evidence.messages}
+              channel={conversationChannel(state.data.evidence.messages)}
+              history={state.data.evidence.messages}
               now={new Date()}
               busy={busy}
               failed={false}
@@ -706,7 +742,7 @@ export function InboxView({
       {selected ? (
         <div className="ib-open">
           <ConversationView
-            key={`${selected.applicationId}:${selected.hold?.by.id ?? ''}`}
+            key={selected.applicationId}
             row={selected}
             viewer={viewer}
             canHold={canHold}
