@@ -61,7 +61,18 @@ export function linkLabel(url: URL, origin: string | null): string {
     if (url.pathname.startsWith('/public/admission/')) return text.admission
     return text.colmeia
   }
-  return url.hostname.replace(/^www\./, '')
+  return registrableDomain(url.hostname)
+}
+
+const secondLevel = new Set(['com', 'net', 'org', 'gov', 'edu', 'co', 'ac'])
+
+export function registrableDomain(hostname: string): string {
+  const labels = hostname.toLowerCase().split('.').filter(Boolean)
+  if (labels.length <= 2 || /^[\d.]+$/.test(hostname)) return labels.join('.')
+  const tld = labels[labels.length - 1] ?? ''
+  const sld = labels[labels.length - 2] ?? ''
+  const take = tld.length === 2 && secondLevel.has(sld) ? 3 : 2
+  return labels.slice(-take).join('.')
 }
 
 export function linkParts(value: string, origin: string | null): LinkPart[] {

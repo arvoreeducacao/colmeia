@@ -297,7 +297,7 @@ function ConversationHead({
         size="sm"
         className="ib-panel-toggle"
         aria-expanded={panelOpen}
-        aria-label={panelSummary(row)}
+        aria-label={`${panelShort(row)} · ${panelSummary(row)}`}
         onClick={onPanel}
       >
         <SidebarSimple aria-hidden="true" />
