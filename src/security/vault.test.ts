@@ -1,7 +1,8 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import type { Pool } from '../db/pool.js'
 import { openTestDatabase, testDatabaseUrl } from '../db/test-database.js'
-import { ReadAudit } from './audit.js'
+import { type AuditEntry, ReadAudit } from './audit.js'
+import { RecentReads } from './recent-reads.js'
 import { createTestVault, testKeys } from './testing.js'
 import type { FieldVault } from './vault.js'
 
@@ -82,5 +83,62 @@ describe.skipIf(!testDatabaseUrl)('field vault on PostgreSQL', () => {
     )
     const [latest] = await new ReadAudit(pool).listForSubject(subject)
     expect(latest).toMatchObject({ field: 'email', allowed: false })
+  })
+
+  it('shows nothing when the audit write fails, and records on the next try', async () => {
+    const own = { kind: 'candidate' as const, id: '00000000-0000-4000-8000-0000000000c2' }
+    const reader = { personId: viewerId, purpose: 'conversations_inbox' }
+    const ref = { subject: own, field: 'message', tier: 'personal' as const, scope: 'm1' }
+    const sealed = await vault.seal(ref, 'Posso começar em janeiro.')
+    const recent = new RecentReads()
+    const record = vi.spyOn(ReadAudit.prototype, 'record').mockRejectedValueOnce(new Error('database down'))
+    try {
+      await expect(vault.read(reader, [{ ...ref, sealed }], recent)).rejects.toThrow('database down')
+      expect(await new ReadAudit(pool).listForSubject(own)).toHaveLength(0)
+      expect(await vault.read(reader, [{ ...ref, sealed }], recent)).toEqual(['Posso começar em janeiro.'])
+      expect(await new ReadAudit(pool).listForSubject(own)).toHaveLength(1)
+      expect(await vault.read(reader, [{ ...ref, sealed }], recent)).toEqual(['Posso começar em janeiro.'])
+      expect(await new ReadAudit(pool).listForSubject(own)).toHaveLength(1)
+    } finally {
+      record.mockRestore()
+    }
+  })
+
+  it('lets each of two reads at the same time write its own audit row, so a failing one hides nothing', async () => {
+    const own = { kind: 'candidate' as const, id: '00000000-0000-4000-8000-0000000000c3' }
+    const reader = { personId: viewerId, purpose: 'conversations_inbox' }
+    const ref = { subject: own, field: 'message', tier: 'personal' as const, scope: 'm1' }
+    const sealed = await vault.seal(ref, 'Meu salário hoje é R$ 3.000.')
+    const recent = new RecentReads()
+    const original = ReadAudit.prototype.record
+    let fail: (error: Error) => void = () => {}
+    let started: () => void = () => {}
+    const firstStarted = new Promise<void>((resolve) => {
+      started = resolve
+    })
+    const record = vi
+      .spyOn(ReadAudit.prototype, 'record')
+      .mockImplementationOnce(() => {
+        started()
+        return new Promise<void>((_, reject) => {
+          fail = reject
+        })
+      })
+      .mockImplementation(function (this: ReadAudit, entries: readonly AuditEntry[]) {
+        return original.call(this, entries)
+      })
+    try {
+      const first = vault.read(reader, [{ ...ref, sealed }], recent)
+      await firstStarted
+      const second = await vault.read(reader, [{ ...ref, sealed }], recent)
+      expect(second).toEqual(['Meu salário hoje é R$ 3.000.'])
+      expect(record).toHaveBeenCalledTimes(2)
+      expect(record.mock.calls[1]?.[0]).toHaveLength(1)
+      fail(new Error('database down'))
+      await expect(first).rejects.toThrow('database down')
+      expect(await new ReadAudit(pool).listForSubject(own)).toHaveLength(1)
+    } finally {
+      record.mockRestore()
+    }
   })
 })

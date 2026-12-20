@@ -70,15 +70,21 @@ export class FieldVault {
       items.map((item) => (item.sealed === null ? null : this.openOne(item, item.sealed))),
     )
     const entries = new Map<string, AuditEntry>()
+    const fresh: string[] = []
     items.forEach((item, index) => {
       if (values[index] === null) return
-      if (recent && !recent.firstTime(reader, item)) return
+      if (recent) {
+        const unseen = recent.unseen(reader, item)
+        if (unseen === null) return
+        fresh.push(unseen)
+      }
       const key = `${item.subject.kind}:${item.subject.id}:${item.field}`
       if (!entries.has(key)) {
         entries.set(key, { reader, subject: item.subject, field: item.field, tier: item.tier, allowed: true })
       }
     })
     await this.audit.record([...entries.values()])
+    recent?.remember(fresh)
     return values
   }
 
