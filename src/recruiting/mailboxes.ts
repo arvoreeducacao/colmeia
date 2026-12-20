@@ -5,8 +5,8 @@ import { newNonce, sameNonce, signState, verifyState } from '../auth/state.js'
 import type { CoreStore } from '../core/store.js'
 import { createGmail, type Gmail, GmailAuthError, type ThreadMessage } from './channels/gmail.js'
 import type { TokenCipher } from './channels/token-cipher.js'
-import { type CandidateMessenger, ChannelUnavailableError } from './ports.js'
-import type { Mailbox, RecruitingStore } from './store.js'
+import { type CandidateMessenger, ChannelUnavailableError, type OutboundMessage } from './ports.js'
+import type { EmailThread, Mailbox, RecruitingStore } from './store.js'
 
 export type MailboxConfig = {
   clientId: string
@@ -23,6 +23,8 @@ export const CALLBACK_PATH = '/api/recruiting/mailbox/callback'
 const STATE_COOKIE = 'colmeia_mailbox_state'
 const OWNER_SETTLE_MS = 2 * 60 * 1000
 const THREAD_DAYS = 30
+
+export type EmailReply = { body: string; externalId: string; sentAt: string | null; automatic: boolean }
 
 export function parseGmailId(externalId: string | null | undefined) {
   const [kind, personId, threadId, messageId] = (externalId ?? '').split(':')
@@ -100,9 +102,28 @@ export class Mailboxes {
         if (!mailbox) throw new ChannelUnavailableError('email')
         const previous = parseGmailId(message.thread)
         const threadId = previous?.personId === mailbox.personId ? previous.threadId : undefined
-        const sent = await this.guard(mailbox, () => this.gmailOf(mailbox).send(message, threadId))
+        const outgoing =
+          threadId && !message.subject ? await this.answering(mailbox, threadId, message) : message
+        const sent = await this.guard(mailbox, () => this.gmailOf(mailbox).send(outgoing, threadId))
         return { externalId: gmailId(mailbox.personId, sent.threadId, sent.id) }
       },
+    }
+  }
+
+  private async answering(mailbox: Mailbox, threadId: string, message: OutboundMessage) {
+    const messages = await this.guard(mailbox, () => this.gmailOf(mailbox).thread(threadId))
+    const subject = messages.find((m) => m.subject)?.subject ?? ''
+    const last = messages.findLast((m) => m.messageId)?.messageId
+    return {
+      ...message,
+      subject: subject && !/^re:/i.test(subject) ? `Re: ${subject}` : subject,
+      headers: last
+        ? [
+            ...(message.headers ?? []),
+            { name: 'In-Reply-To', value: last },
+            { name: 'References', value: last },
+          ]
+        : message.headers,
     }
   }
 
@@ -121,19 +142,23 @@ export class Mailboxes {
   }
 
   async readReplies(
-    receive: (applicationId: string, reply: { body: string; externalId: string }) => Promise<unknown>,
+    receive: (applicationId: string, reply: EmailReply, thread: EmailThread) => Promise<unknown>,
     now: Date = new Date(),
     byOwner?: (
       applicationId: string,
       message: { body: string; externalId: string; personId: string },
+      thread: EmailThread,
     ) => Promise<unknown>,
+    follows: (thread: EmailThread) => Promise<boolean> = async (thread) => !thread.hired,
   ): Promise<number> {
     let received = 0
     const threads = await this.store.openEmailThreads(new Date(now.getTime() - THREAD_DAYS * 86_400_000))
-    for (const { applicationId, externalId } of threads) {
+    for (const thread of threads) {
+      const { applicationId, externalId } = thread
       const parsed = parseGmailId(externalId)
       const mailbox = parsed ? await this.store.getMailbox(parsed.personId) : undefined
       if (!parsed || !mailbox || mailbox.lastError) continue
+      if (!(await follows(thread))) continue
       const messages = await this.guard(mailbox, () => this.gmailOf(mailbox).thread(parsed.threadId))
       for (const message of messages) {
         const id = gmailId(parsed.personId, parsed.threadId, message.id)
@@ -141,10 +166,18 @@ export class Mailboxes {
         if (message.from === mailbox.email) {
           const settled = message.sentAt && now.getTime() - Date.parse(message.sentAt) > OWNER_SETTLE_MS
           if (byOwner && settled)
-            await byOwner(applicationId, { body: message.text, externalId: id, personId: parsed.personId })
+            await byOwner(
+              applicationId,
+              { body: message.text, externalId: id, personId: parsed.personId },
+              thread,
+            )
           continue
         }
-        await receive(applicationId, { body: message.text, externalId: id })
+        await receive(
+          applicationId,
+          { body: message.text, externalId: id, sentAt: message.sentAt, automatic: message.automatic },
+          thread,
+        )
         received++
       }
     }

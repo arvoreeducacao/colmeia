@@ -249,7 +249,7 @@ describe('application page', () => {
     }
     const thread = render(written).split('rc-talk-thread')[1] ?? ''
     expect(thread).toMatch(
-      /<li class="rc-group person">.*<span class="rc-group-author">Joana<\/span><time[^<]*<\/time><\/span><div class="rc-msg-bubble">.*Aqui é a Joana, do time de Gente\./,
+      /<li class="rc-group person">.*<span class="rc-group-author">Joana<\/span><time[^<]*<\/time><span>por WhatsApp<\/span><\/span><div class="rc-msg-bubble">.*Aqui é a Joana, do time de Gente\./,
     )
     expect(thread).not.toMatch(/rc-group person">[\s\S]*IA, em nome/)
     expect(thread).toContain('<li class="rc-group agent">')

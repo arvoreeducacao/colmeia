@@ -82,6 +82,17 @@ describe('conversation grouping', () => {
       ['IA, em nome de Joana', ['d']],
     ])
   })
+
+  it('starts a new group when the same voice changes channel, so each group says its channel', () => {
+    const groups = groupMessages(
+      [message('a', 'candidate', 0), { ...message('b', 'candidate', 1), channel: 'email' as const }],
+      'Lívia Azevedo',
+    )
+    expect(groups.map((group) => [group.channel, group.items.map((item) => item.id)])).toEqual([
+      ['whatsapp', ['a']],
+      ['email', ['b']],
+    ])
+  })
 })
 
 describe('admission steps', () => {

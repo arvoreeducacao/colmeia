@@ -26,7 +26,10 @@ export type HireMessage = {
 
 export type HireDelivery = { channel: 'email' | 'whatsapp'; whatsapp?: boolean }
 
+export type HireChannel = 'email' | 'whatsapp'
+
 export type HireConversationLine = {
+  channel: HireChannel
   direction: 'inbound' | 'outbound'
   body: string
   byPerson: boolean
@@ -36,10 +39,13 @@ export type HireConversationLine = {
 export type RecruitingHires = {
   hire(applicationId: string): Promise<Hire | undefined>
   message(applicationId: string, message: HireMessage): Promise<HireDelivery>
-  receive(applicationId: string, message: { body: string; externalId: string }): Promise<boolean>
+  receive(
+    applicationId: string,
+    message: { body: string; externalId: string; channel?: HireChannel },
+  ): Promise<boolean>
   conversation(applicationId: string): Promise<HireConversationLine[]>
   heldBy(applicationId: string): Promise<string | null>
-  reply(applicationId: string, text: string): Promise<void>
+  reply(applicationId: string, text: string, channel?: HireChannel): Promise<void>
   handTo(applicationId: string, personId: string, summary: string): Promise<void>
 }
 
@@ -75,7 +81,7 @@ export function createRecruitingHires(deps: {
       if (await store.hasMessage(message.externalId)) return false
       await store.addMessage({
         applicationId,
-        channel: 'whatsapp',
+        channel: message.channel ?? 'whatsapp',
         direction: 'inbound',
         body: message.body,
         externalId: message.externalId,
@@ -85,6 +91,7 @@ export function createRecruitingHires(deps: {
     async conversation(applicationId) {
       const history = await store.listMessages(reader('admission_conversation'), applicationId)
       return history.map((m) => ({
+        channel: m.channel,
         direction: m.direction,
         body: m.body,
         byPerson: m.sentBy !== null,
@@ -94,9 +101,31 @@ export function createRecruitingHires(deps: {
     async heldBy(applicationId) {
       return (await store.getApplication(applicationId))?.takenOverBy ?? null
     },
-    async reply(applicationId, text) {
+    async reply(applicationId, text, channel = 'whatsapp') {
       const loaded = await load(applicationId)
-      if (!loaded?.candidate.hasPhone) throw new HireUnreachableError(applicationId)
+      if (!loaded) throw new HireUnreachableError(applicationId)
+      if (channel === 'email') {
+        const history = await store.listMessages(reader('admission_message'), applicationId)
+        const thread = history.findLast((m) => m.channel === 'email' && m.externalId?.startsWith('gmail:'))
+        const to = await store.readCandidateContact(reader('admission_message'), loaded.candidate.id, 'email')
+        if (!thread || !to) throw new HireUnreachableError(applicationId)
+        const { externalId } = await messenger.send({
+          channel: 'email',
+          to,
+          body: text,
+          senderId: loaded.opening.requestedBy,
+          thread: thread.externalId,
+        })
+        await store.addMessage({
+          applicationId,
+          channel: 'email',
+          direction: 'outbound',
+          body: text,
+          externalId,
+        })
+        return
+      }
+      if (!loaded.candidate.hasPhone) throw new HireUnreachableError(applicationId)
       const to = await store.readCandidateContact(reader('admission_message'), loaded.candidate.id, 'phone')
       if (!to) throw new HireUnreachableError(applicationId)
       const { externalId } = await messenger.send({ channel: 'whatsapp', to, body: text })

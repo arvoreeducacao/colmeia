@@ -441,6 +441,7 @@ export const messages = {
       you: 'Você conversa com {name}',
       other: '{person} conversa com {name}',
       someone: 'Alguém do time de Gente',
+      via: { email: 'por e-mail', whatsapp: 'por WhatsApp' },
       heldHint: 'A IA não escreve para {name} até a conversa voltar para ela.',
       closedHint: 'A candidatura foi encerrada, e a IA não escreve mais para {name}.',
       since: 'Desde {time}.',

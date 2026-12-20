@@ -387,15 +387,22 @@ export function createRecruitingModule(deps: RecruitingModuleDeps) {
     async readReplies(): Promise<number> {
       if (!mailboxes) return 0
       return mailboxes.readReplies(
-        (applicationId, reply) =>
-          services.conversation
-            .receiveMessage(applicationId, { channel: 'email', ...reply })
-            .catch(logFailure('e-mail reply', reply.externalId)),
+        (applicationId, reply, thread) =>
+          (thread.hired
+            ? services.conversation.receiveHired(applicationId, { channel: 'email', ...reply })
+            : services.conversation.receiveMessage(applicationId, {
+                channel: 'email',
+                body: reply.body,
+                externalId: reply.externalId,
+              })
+          ).catch(logFailure('e-mail reply', reply.externalId)),
         new Date(),
         (applicationId, message) =>
           services.conversation
             .recordPersonMessage(applicationId, { channel: 'email', ...message })
             .catch(logFailure('e-mail by a person', message.externalId)),
+        (thread) =>
+          thread.hired ? services.conversation.followsHired(thread.applicationId) : Promise.resolve(true),
       )
     },
     startReplies(intervalMs = 60_000) {

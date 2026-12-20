@@ -1,13 +1,18 @@
 import { describe, expect, it } from 'vitest'
-import { createRecruitingHires } from './hires.js'
+import { createRecruitingHires, HireUnreachableError } from './hires.js'
 import { createFakeMessenger } from './ports.js'
 import type { RecruitingStore } from './store.js'
 import type { CandidateMessage } from './types.js'
 
 const now = new Date('2027-03-01T12:00:00Z')
 
-function setup(options: { phone: boolean; inbound?: string; failEmail?: boolean }) {
-  const added: { channel: string; body: string }[] = []
+function setup(options: {
+  phone: boolean
+  inbound?: string
+  failEmail?: boolean
+  history?: Partial<CandidateMessage>[]
+}) {
+  const added: { channel: string; body: string; direction?: string }[] = []
   const store = {
     getApplication: async () => ({ id: 'app', openingId: 'op', candidateId: 'cand', status: 'hired' }),
     getOpening: async () => ({
@@ -21,7 +26,9 @@ function setup(options: { phone: boolean; inbound?: string; failEmail?: boolean 
     readCandidateContact: async (_reader: unknown, _id: string, field: string) =>
       field === 'email' ? 'bianca@example.org' : '+55 11 98888-7777',
     listMessages: async (): Promise<Partial<CandidateMessage>[]> =>
-      options.inbound ? [{ channel: 'whatsapp', direction: 'inbound', sentAt: options.inbound }] : [],
+      options.history ??
+      (options.inbound ? [{ channel: 'whatsapp', direction: 'inbound', sentAt: options.inbound }] : []),
+    hasMessage: async () => false,
     addMessage: async (input: { channel: string; body: string }) => {
       added.push(input)
     },
@@ -89,5 +96,60 @@ describe('messages to a hire', () => {
       positionId: 'pos',
       startDate: '2027-04-05',
     })
+  })
+
+  it('keeps the channel of a reply that came by e-mail', async () => {
+    const { hires, added } = setup({ phone: true })
+    expect(
+      await hires.receive('app', { body: 'Recebi, obrigada.', externalId: 'gmail:p:t:m2', channel: 'email' }),
+    ).toBe(true)
+    expect(await hires.receive('app', { body: 'Oi', externalId: 'wamid.1' })).toBe(true)
+    expect(added.map((m) => [m.channel, m.direction])).toEqual([
+      ['email', 'inbound'],
+      ['whatsapp', 'inbound'],
+    ])
+  })
+
+  it('answers by e-mail in the same thread, from the mailbox of whoever opened the opening', async () => {
+    const { hires, sent, added } = setup({
+      phone: true,
+      history: [
+        {
+          channel: 'email',
+          direction: 'outbound',
+          externalId: 'gmail:gente:t1:m1',
+          sentAt: '2027-02-28T10:00:00Z',
+        },
+        {
+          channel: 'email',
+          direction: 'inbound',
+          externalId: 'gmail:gente:t1:m2',
+          sentAt: '2027-03-01T10:00:00Z',
+        },
+      ],
+    })
+    await hires.reply('app', 'Oi, Bianca! Falta só o comprovante.', 'email')
+    expect(sent).toEqual([
+      expect.objectContaining({
+        channel: 'email',
+        to: 'bianca@example.org',
+        senderId: 'gente',
+        thread: 'gmail:gente:t1:m2',
+        body: 'Oi, Bianca! Falta só o comprovante.',
+      }),
+    ])
+    expect(added.at(-1)).toMatchObject({ channel: 'email', direction: 'outbound' })
+  })
+
+  it('does not start a new e-mail when there is no thread to answer', async () => {
+    const { hires, sent } = setup({ phone: false })
+    await expect(hires.reply('app', 'Oi', 'email')).rejects.toBeInstanceOf(HireUnreachableError)
+    expect(sent).toEqual([])
+  })
+
+  it('still answers on WhatsApp by default', async () => {
+    const { hires, sent } = setup({ phone: true })
+    await hires.reply('app', 'Oi, Bianca!')
+    expect(sent.map((m) => [m.channel, m.to])).toEqual([['whatsapp', '+55 11 98888-7777']])
   })
 })

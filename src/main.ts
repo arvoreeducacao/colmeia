@@ -272,6 +272,7 @@ if (admission) {
     admission.conversation.receive(applicationId, message),
   )
   recruiting.conversation.onHiredHandBack((applicationId) => admission.conversation.resume(applicationId))
+  recruiting.conversation.onHiredOpen((applicationId) => admission.conversation.isOpen(applicationId))
   recruiting.onHired(admission.onHired)
   admission.listen(core.events)
 } else console.warn('SESSION_SECRET is not set: admissions are off')

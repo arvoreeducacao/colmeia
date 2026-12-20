@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { addressOf, createGmail, GmailAuthError, mimeMessage, replyText } from './gmail.js'
+import { addressOf, createGmail, GmailAuthError, isAutomatic, mimeMessage, replyText } from './gmail.js'
 
 const config = {
   clientId: 'id',
@@ -63,7 +63,15 @@ describe('gmail channel', () => {
     ).toEqual({ id: 'sent-1', threadId: 'thread-1' })
     expect(JSON.parse(calls[1]?.body ?? '{}').threadId).toBe('thread-1')
     expect(await gmail.thread('thread-1')).toEqual([
-      { id: 'in-1', from: 'camila@example.com', text: 'Topo a faixa.', sentAt: null },
+      {
+        id: 'in-1',
+        from: 'camila@example.com',
+        text: 'Topo a faixa.',
+        sentAt: null,
+        subject: null,
+        messageId: null,
+        automatic: false,
+      },
     ])
     expect(calls.filter((c) => c.url.includes('oauth2'))).toHaveLength(1)
   })
@@ -72,5 +80,18 @@ describe('gmail channel', () => {
     const fetcher = (async () =>
       new Response(JSON.stringify({ error: 'invalid_grant' }), { status: 400 })) as unknown as typeof fetch
     await expect(createGmail(config, fetcher).thread('thread-1')).rejects.toBeInstanceOf(GmailAuthError)
+  })
+
+  it('tells an automatic reply from a person writing', () => {
+    const h = (name: string, value: string) => [{ name, value }]
+    expect(isAutomatic(h('Auto-Submitted', 'auto-replied'), 'caio@example.com')).toBe(true)
+    expect(isAutomatic(h('Auto-Submitted', 'no'), 'caio@example.com')).toBe(false)
+    expect(isAutomatic(h('X-Autoreply', 'yes'), 'caio@example.com')).toBe(true)
+    expect(isAutomatic(h('Precedence', 'auto_reply'), 'caio@example.com')).toBe(true)
+    expect(
+      isAutomatic(h('Content-Type', 'multipart/report; report-type=delivery-status'), 'x@example.com'),
+    ).toBe(true)
+    expect(isAutomatic([], 'mailer-daemon@googlemail.com')).toBe(true)
+    expect(isAutomatic([], 'caio@example.com')).toBe(false)
   })
 })

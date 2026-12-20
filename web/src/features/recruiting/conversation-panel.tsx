@@ -50,6 +50,7 @@ const groupGapMs = 30 * 60_000
 export type MessageGroup = {
   key: string
   from: Message['from']
+  channel: Message['channel']
   author: string
   at: string
   items: Message[]
@@ -64,6 +65,7 @@ export function groupMessages(items: readonly Message[], candidateName: string):
       last &&
       previous &&
       last.from === message.from &&
+      last.channel === message.channel &&
       previous.onBehalfOf === message.onBehalfOf &&
       Date.parse(message.at) - Date.parse(previous.at) <= groupGapMs
     if (joins) last.items.push(message)
@@ -71,6 +73,7 @@ export function groupMessages(items: readonly Message[], candidateName: string):
       groups.push({
         key: message.id,
         from: message.from,
+        channel: message.channel,
         author: messageAuthor(message, candidateName),
         at: message.at,
         items: [message],
@@ -143,6 +146,7 @@ function Thread({
               <GroupMark group={group} />
               <span className="rc-group-author">{group.author}</span>
               <time dateTime={group.at}>{formatRelativeTime(group.at, now)}</time>
+              <span>{text.via[group.channel]}</span>
             </span>
             {group.items.map((message) => (
               <div key={message.id} className="rc-msg-bubble">
