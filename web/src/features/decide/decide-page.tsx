@@ -141,6 +141,11 @@ function DecisionRow({ shown, ranked, today }: { shown: Shown; ranked?: Ranked; 
   )
 }
 
+function HeroMemory({ shown }: { shown: boolean }) {
+  useEffect(() => rememberHero(shown), [shown])
+  return null
+}
+
 function Hero({ ranked, today }: { ranked: Ranked; today: string }) {
   const { decision, overdue } = ranked
   const base = present(decision)
@@ -373,6 +378,7 @@ export function DecideBox({
           />
         </div>
       ) : null}
+      <HeroMemory shown={total > 0 && Boolean(grouped.hero)} />
       {total === 0 ? (
         <div className="dc-empty-area">
           <EmptyState icon={Checks} title={t.empty.title} text={t.empty.text} />
@@ -412,18 +418,52 @@ export function DecideBox({
   )
 }
 
-export function DecideLoading({ now = new Date() }: { now?: Date }) {
+const heroKey = 'colmeia.decide.hero'
+
+export function lastHadHero(): boolean {
+  try {
+    return globalThis.localStorage?.getItem(heroKey) !== 'none'
+  } catch {
+    return true
+  }
+}
+
+export function rememberHero(shown: boolean) {
+  try {
+    if (shown) globalThis.localStorage?.removeItem(heroKey)
+    else globalThis.localStorage?.setItem(heroKey, 'none')
+  } catch {}
+}
+
+function HeroBones() {
   return (
-    <div className="dc" role="status" aria-busy="true" aria-label={t.loading}>
+    <div className="dc-hero dc-hero-bones" aria-hidden="true">
+      <i className="sk-bone dc-bone-eyebrow" />
+      <span className="dc-bone-title">
+        <i className="sk-bone" />
+        <i className="sk-bone dc-bone-title-wrap" />
+      </span>
+      <i className="sk-bone dc-bone-detail" />
+      <i className="sk-bone dc-bone-facts" />
+      <i className="sk-bone dc-bone-action" />
+    </div>
+  )
+}
+
+export function DecideLoading({ now = new Date(), hero = lastHadHero() }: { now?: Date; hero?: boolean }) {
+  return (
+    <div className="dc" aria-busy="true">
       <header className="dc-head">
         <p className="dc-date">{dateLine(now)}</p>
         <h2 className="dc-h1">{t.title}</h2>
         <div className="dc-summary-row">
           <i className="sk-bone dc-bone-summary" aria-hidden="true" />
+          <i className="sk-bone dc-bone-filter" aria-hidden="true" />
         </div>
       </header>
-      <div className="dc-groups" aria-hidden="true">
-        <section className="dc-group">
+      {hero ? <HeroBones /> : null}
+      <div className="dc-groups" role="status" aria-label={t.loading}>
+        <section className="dc-group" aria-hidden="true">
           <span className="dc-group-title">
             <Bone width="72px" height={14} />
           </span>
@@ -446,6 +486,15 @@ export function DecideLoading({ now = new Date() }: { now?: Date }) {
           <Bone width="60%" />
           <Bone width="70%" />
           <Bone width="56%" />
+        </span>
+        <span className="dc-bone-done">
+          <Bone width="120px" height={12} />
+          {['a', 'b', 'c', 'd'].map((key, index) => (
+            <span key={key} className="dc-bone-done-row">
+              <Bone width="36px" />
+              <Bone width={index % 2 ? '58%' : '72%'} />
+            </span>
+          ))}
         </span>
       </aside>
     </div>

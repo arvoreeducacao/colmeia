@@ -214,7 +214,7 @@ export function PeopleContent({
               />
             ) : null}
             <p className="e-visually-hidden" role="status">
-              {searching || filtering ? plural(rows.length, text.results) : ''}
+              {list && (searching || filtering) ? plural(rows.length, text.results) : ''}
             </p>
             {!list ? (
               <Skeleton shape="table" label={text.loading} />

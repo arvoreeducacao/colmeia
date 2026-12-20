@@ -7743,3 +7743,22 @@ ol.rc-msg-list {
 .ib-conversation.docked .ib-head-where {
   display: none;
 }
+
+.sk-bone.rc-select-bone {
+  display: block;
+  width: 170px;
+  height: 32px;
+  border-radius: var(--r-control);
+}
+
+@media (max-width: 900px) {
+  .sk-bone.rc-select-bone {
+    width: auto;
+  }
+}
+
+@media (max-width: 640px) {
+  .sk-bone.rc-select-bone {
+    height: 44px;
+  }
+}

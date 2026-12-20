@@ -456,14 +456,8 @@ export function OpeningsLoading({
           className="rc-openings-toolbar"
         >
           <SearchField label={text.search} value={query} onChange={onQuery} />
-          <OpeningsFilters
-            teams={[]}
-            team={null}
-            partners={[]}
-            partner={null}
-            onTeamChange={() => {}}
-            onPartnerChange={() => {}}
-          />
+          <i className="sk-bone rc-select rc-select-bone" aria-hidden="true" />
+          <i className="sk-bone rc-select rc-select-bone" aria-hidden="true" />
         </FilterBar>
         <OpeningsTableBones />
       </div>
