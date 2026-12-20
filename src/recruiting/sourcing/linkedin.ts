@@ -178,6 +178,18 @@ export class LinkedInClient {
     return sendSchema.parse(await this.call('/tools/send_message', input)).status
   }
 
+  async sessionStatus(account: string): Promise<LinkedInSession> {
+    const status = sessionSchema.parse(await this.call('/tools/get_session_status', { account }, 5_000))
+    const profileUrl = status.profile ? profilePath(status.profile.url) : null
+    return {
+      state: status.state,
+      lastOkAt: status.lastOkAt,
+      lastFailedAt: status.lastFailedAt,
+      failingSince: status.failingSince ?? null,
+      profile: status.profile && profileUrl ? { name: status.profile.name, url: profileUrl } : null,
+    }
+  }
+
   async inviteRoom(account: string): Promise<number> {
     const budget = budgetSchema.parse(await this.call('/tools/get_send_budget', { account }, 15_000))
     return Math.min(budget.invitesRemainingToday, budget.invitesRemainingThisWeek)
@@ -189,6 +201,25 @@ export class LinkedInClient {
     const given = Buffer.from(signature)
     return expected.length === given.length && timingSafeEqual(expected, given)
   }
+}
+
+const sessionSchema = z.object({
+  state: z.enum(['ok', 'down', 'unknown']),
+  lastOkAt: z.string().nullable(),
+  lastFailedAt: z.string().nullable(),
+  failingSince: z.string().nullable().optional(),
+  profile: z
+    .object({ name: z.string().min(1), url: z.string() })
+    .nullable()
+    .optional(),
+})
+
+export type LinkedInSession = {
+  state: 'ok' | 'down' | 'unknown'
+  lastOkAt: string | null
+  lastFailedAt: string | null
+  failingSince: string | null
+  profile: { name: string; url: string } | null
 }
 
 export type LinkedInAccountStatus = 'connecting' | 'active' | 'disconnected'

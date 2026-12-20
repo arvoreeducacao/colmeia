@@ -1314,11 +1314,19 @@ export function createMockRecruitingClient(
     async connectLinkedIn() {
       linkedIn.status = 'active'
       linkedIn.connectedAt = now().toISOString()
+      linkedIn.session = {
+        state: 'ok',
+        lastOkAt: now().toISOString(),
+        lastFailedAt: null,
+        failingSince: null,
+        profile: { name: 'Joana Prado', url: 'https://www.linkedin.com/in/joana-prado-exemplo/' },
+      }
       return 'https://example.org/linkedin-login'
     },
     async disconnectLinkedIn() {
       linkedIn.status = null
       linkedIn.connectedAt = null
+      linkedIn.session = null
       return true
     },
     async getMailbox(): Promise<Mailbox> {

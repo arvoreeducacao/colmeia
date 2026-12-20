@@ -4,7 +4,12 @@ import { describe, expect, it, vi } from 'vitest'
 import { createHttpRecruitingClient } from './api/client.js'
 import { buildExampleData, exampleProspects } from './api/example-data.js'
 import { createMockRecruitingClient } from './api/mock.js'
-import { type OpeningDetail, type OpeningSetup, prospectSchema } from './api/schemas.js'
+import {
+  type LinkedInConnection,
+  type OpeningDetail,
+  type OpeningSetup,
+  prospectSchema,
+} from './api/schemas.js'
 import { LinkedInCardView } from './linkedin.js'
 import { AgentRail, canSearch, type SearchState } from './opening-page.js'
 import { fixedPart, leftForTomorrow, OutreachReview, waitingOutreach } from './outreach-review.js'
@@ -263,6 +268,49 @@ describe('LinkedIn of who leads the opening', () => {
     expect(active).toContain('no máximo 20 convites por dia')
     expect(active).toContain('>Desconectar</button>')
     expect(active).not.toContain('>Conectar</button>')
+  })
+
+  it('shows the session the service last saw, offers to reconnect when it fell and names the profile', () => {
+    const yesterday = new Date(2026, 11, 14, 15, 0).toISOString()
+    const view = (session: NonNullable<LinkedInConnection['session']>) =>
+      renderToStaticMarkup(
+        <LinkedInCardView
+          linkedIn={{ available: true, status: 'active', connectedAt: yesterday, session }}
+          now={now}
+          onConnect={async () => {}}
+          onDisconnect={async () => {}}
+        />,
+      )
+    const profile = { name: 'Joana Prado', url: 'https://www.linkedin.com/in/joana-prado-exemplo/' }
+    const down = view({
+      state: 'down',
+      lastOkAt: yesterday,
+      lastFailedAt: now.toISOString(),
+      failingSince: new Date(2026, 11, 14, 18, 0).toISOString(),
+      profile,
+    })
+    expect(down).toContain('A sessão de Joana Prado caiu')
+    expect(down).toContain('a IA parou de mandar convites')
+    expect(down).toContain('>Reconectar</button>')
+    expect(down).not.toContain('Conectado')
+    const ok = view({
+      state: 'ok',
+      lastOkAt: now.toISOString(),
+      lastFailedAt: null,
+      failingSince: null,
+      profile,
+    })
+    expect(ok).toContain('Conectado como Joana Prado desde')
+    expect(ok).toContain('>Desconectar</button>')
+    const unknown = view({
+      state: 'unknown',
+      lastOkAt: null,
+      lastFailedAt: null,
+      failingSince: null,
+      profile: null,
+    })
+    expect(unknown).toContain('não deu para conferir agora se a sessão está de pé')
+    expect(unknown).not.toContain('Conectado desde ontem · no máximo')
   })
 
   it('says until when the login link it just opened is valid', () => {

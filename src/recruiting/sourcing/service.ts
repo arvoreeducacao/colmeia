@@ -19,6 +19,7 @@ import {
   type LinkedInEvent,
   LinkedInLimitError,
   LinkedInNotConnectedError,
+  type LinkedInSession,
   LinkedInSessionError,
   linkedInProfile,
 } from './linkedin.js'
@@ -499,13 +500,26 @@ export class SourcingService {
 
   async linkedInStatus(viewer: Viewer) {
     const linkedIn = this.config.linkedIn
-    if (!linkedIn) return { available: false, status: null, connectedAt: null }
+    if (!linkedIn) return { available: false, status: null, connectedAt: null, session: null }
     const account = await linkedIn.accounts.get(viewer.personId)
     const released = account?.status === 'disconnected' && !account.connectedAt
+    const session =
+      account?.status === 'active' && account.account
+        ? await linkedIn.client.sessionStatus(account.account).catch(
+            (): LinkedInSession => ({
+              state: 'unknown',
+              lastOkAt: null,
+              lastFailedAt: null,
+              failingSince: null,
+              profile: null,
+            }),
+          )
+        : null
     return {
       available: true,
       status: released ? null : (account?.status ?? null),
       connectedAt: account?.connectedAt ?? null,
+      session,
     }
   }
 

@@ -1264,6 +1264,16 @@ export const linkedInConnectionSchema = z.object({
   available: z.boolean(),
   status: z.enum(['connecting', 'active', 'disconnected']).nullable(),
   connectedAt: z.iso.datetime({ offset: true }).nullable(),
+  session: z
+    .object({
+      state: z.enum(['ok', 'down', 'unknown']),
+      lastOkAt: z.string().nullable(),
+      lastFailedAt: z.string().nullable(),
+      failingSince: z.string().nullable(),
+      profile: z.object({ name: z.string(), url: z.string() }).nullable(),
+    })
+    .nullable()
+    .optional(),
 })
 export type LinkedInConnection = z.infer<typeof linkedInConnectionSchema>
 export const linkedInLinkSchema = z.object({ url: z.url(), expiresAt: z.string().nullable() })

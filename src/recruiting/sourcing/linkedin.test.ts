@@ -163,6 +163,54 @@ describe.skipIf(!testDatabaseUrl)('active sourcing through LinkedIn', () => {
     expect((await h.call(people.manager, 'GET', '/linkedin')).body.status).toBe('active')
   })
 
+  it('shows the state of the session the service last saw, not only that the login once finished', async () => {
+    await h.call(people.manager, 'POST', '/linkedin/disconnect')
+    calls.length = 0
+    expect((await h.call(people.manager, 'GET', '/linkedin')).body.session).toBeNull()
+    expect(calls.some((call) => call.path === '/tools/get_session_status')).toBe(false)
+
+    await connectManager()
+    answers.set('/tools/get_session_status', {
+      status: 200,
+      body: {
+        data: {
+          account: 'colmeia-otavio',
+          sharedSession: true,
+          state: 'down',
+          lastOkAt: '2026-12-19T14:00:00.000Z',
+          lastFailedAt: '2026-12-20T15:41:00.000Z',
+          failingSince: '2026-12-19T21:01:00.000Z',
+          failure: 'signed_out',
+          profile: { name: 'Otávio Reis', url: 'https://www.linkedin.com/in/otavio-reis-exemplo/?trk=x' },
+        },
+      },
+    })
+    const down = await h.call(people.manager, 'GET', '/linkedin')
+    expect(down.body.status).toBe('active')
+    expect(down.body.session).toEqual({
+      state: 'down',
+      lastOkAt: '2026-12-19T14:00:00.000Z',
+      lastFailedAt: '2026-12-20T15:41:00.000Z',
+      failingSince: '2026-12-19T21:01:00.000Z',
+      profile: { name: 'Otávio Reis', url: 'https://www.linkedin.com/in/otavio-reis-exemplo/' },
+    })
+    expect(calls.at(-1)).toEqual({
+      path: '/tools/get_session_status',
+      body: { account: 'colmeia-otavio' },
+      gate: 'gate-id',
+    })
+
+    answers.set('/tools/get_session_status', { status: 500, body: { error: 'down' } })
+    expect((await h.call(people.manager, 'GET', '/linkedin')).body.session).toEqual({
+      state: 'unknown',
+      lastOkAt: null,
+      lastFailedAt: null,
+      failingSince: null,
+      profile: null,
+    })
+    answers.delete('/tools/get_session_status')
+  })
+
   it('lets the leader disconnect, which stops the invites from that account', async () => {
     await connectManager()
     const done = await h.call(people.manager, 'POST', '/linkedin/disconnect')
