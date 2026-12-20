@@ -4,7 +4,7 @@ import { interpolate } from '../../i18n/format.js'
 import { Button } from '../../ui/button.js'
 import { AccountRow } from './account-row.js'
 import type { LinkedInConnection } from './api/schemas.js'
-import { formatClock, formatRelativeTime } from './format.js'
+import { formatClock, formatClockOrDay, formatRelativeTime, formatWhen } from './format.js'
 import { messages } from './messages.js'
 import { useRecruiting } from './recruiting-context.js'
 import { useLoader } from './use-loader.js'
@@ -12,6 +12,60 @@ import { useLoader } from './use-loader.js'
 const text = messages.linkedIn
 
 export const linkedInLinkMinutes = 20
+
+type LinkedInLine = {
+  dot: 'ok' | 'warn' | 'risk' | 'idle'
+  state: string
+  action: 'disconnect' | 'reconnectNow' | 'unchecked' | 'again' | 'reconnect' | 'connect'
+}
+
+export function linkedInLine(
+  linkedIn: LinkedInConnection,
+  now: Date,
+  waitingUntil: Date | null,
+): LinkedInLine {
+  const since = linkedIn.connectedAt ? formatRelativeTime(linkedIn.connectedAt, now) : null
+  const session = linkedIn.session ?? null
+  if (linkedIn.status === 'active' && session?.state === 'down') {
+    const when = formatWhen(session.failingSince ?? session.lastFailedAt ?? now.toISOString(), now)
+    return {
+      dot: 'risk',
+      state: interpolate(session.profile ? text.downAs : text.down, {
+        name: session.profile?.name ?? '',
+        when,
+      }),
+      action: 'reconnectNow',
+    }
+  }
+  if (linkedIn.status === 'active' && (!session || session.state === 'unknown')) {
+    return {
+      dot: 'warn',
+      state: session?.lastOkAt
+        ? interpolate(text.unchecked, { when: formatClockOrDay(session.lastOkAt, now) })
+        : text.uncheckedNow,
+      action: 'unchecked',
+    }
+  }
+  if (linkedIn.status === 'active') {
+    const name = session?.profile?.name
+    const state = name
+      ? interpolate(since ? text.connectedAs : text.connectedAsNow, { name, when: since ?? '' })
+      : since
+        ? interpolate(text.connected, { when: since })
+        : text.connectedNow
+    return { dot: 'ok', state, action: 'disconnect' }
+  }
+  if (linkedIn.status === 'connecting') {
+    return {
+      dot: 'warn',
+      state: waitingUntil ? interpolate(text.opened, { time: formatClock(waitingUntil) }) : text.connecting,
+      action: 'again',
+    }
+  }
+  if (linkedIn.status === 'disconnected')
+    return { dot: 'warn', state: text.disconnected, action: 'reconnect' }
+  return { dot: 'idle', state: text.notConnected, action: 'connect' }
+}
 
 export function LinkedInCardView({
   linkedIn,
@@ -45,36 +99,32 @@ export function LinkedInCardView({
       () => setState('disconnect-failed'),
     )
   }
-  const status = linkedIn.status
-  const action = (label: string) => (
-    <Button size="sm" disabled={state === 'busy'} onClick={connect}>
+  const action = (label: string, primary = false) => (
+    <Button size="sm" variant={primary ? 'primary' : undefined} disabled={state === 'busy'} onClick={connect}>
       {label}
     </Button>
   )
-  const row =
-    status === 'active'
-      ? {
-          dot: 'ok' as const,
-          state: linkedIn.connectedAt
-            ? interpolate(text.connected, { when: formatRelativeTime(linkedIn.connectedAt, now) })
-            : text.connectedNow,
-          actions: (
-            <Button size="sm" onClick={() => setConfirming(true)}>
-              {text.disconnect}
-            </Button>
-          ),
-        }
-      : status === 'connecting'
-        ? {
-            dot: 'warn' as const,
-            state: waitingUntil
-              ? interpolate(text.opened, { time: formatClock(waitingUntil) })
-              : text.connecting,
-            actions: action(text.again),
-          }
-        : status === 'disconnected'
-          ? { dot: 'warn' as const, state: text.disconnected, actions: action(text.reconnect) }
-          : { dot: 'idle' as const, state: text.notConnected, actions: action(text.connect) }
+  const disconnectAction = (
+    <Button size="sm" onClick={() => setConfirming(true)}>
+      {text.disconnect}
+    </Button>
+  )
+  const line = linkedInLine(linkedIn, now, waitingUntil)
+  const row = {
+    dot: line.dot,
+    state: line.state,
+    actions:
+      line.action === 'disconnect' ? (
+        disconnectAction
+      ) : line.action === 'unchecked' ? (
+        <>
+          {action(text.reconnectNow)}
+          {disconnectAction}
+        </>
+      ) : (
+        action(text[line.action], line.action === 'reconnectNow')
+      ),
+  }
   return (
     <AccountRow
       icon={<LinkedinLogo />}
@@ -151,7 +201,8 @@ export function LinkedInSettings() {
           if (tab) tab.location.href = url
           else window.open(url, '_blank', 'noopener,noreferrer')
           setWaitingUntil(new Date(Date.now() + linkedInLinkMinutes * 60_000))
-          replace({ ...state.data, status: state.data.status === 'active' ? 'active' : 'connecting' })
+          const keepsWorking = state.data.status === 'active' && state.data.session?.state !== 'down'
+          replace({ ...state.data, status: keepsWorking ? 'active' : 'connecting' })
         } catch (error) {
           tab?.close()
           throw error
@@ -160,7 +211,7 @@ export function LinkedInSettings() {
       onDisconnect={async () => {
         await client.disconnectLinkedIn()
         setWaitingUntil(null)
-        replace({ ...state.data, status: null, connectedAt: null })
+        replace({ ...state.data, status: null, connectedAt: null, session: null })
       }}
     />
   )
