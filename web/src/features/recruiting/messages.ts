@@ -438,7 +438,6 @@ export const messages = {
       label: 'Quem conversa com {name}',
       agent: 'A IA conversa com {name}',
       agentHint: 'Ela responde {name} e marca as próximas etapas.',
-      agentHelpLabel: 'O que a IA faz nesta conversa',
       you: 'Você conversa com {name}',
       other: '{person} conversa com {name}',
       someone: 'Alguém do time de Gente',
@@ -1720,6 +1719,9 @@ export const messages = {
     unanswered: { zero: '', one: '1 mensagem sem resposta', other: '{count} mensagens sem resposta' },
     admissionHint: 'Responde {name} sobre a admissão.',
     admissionHelp: 'A IA responde {name} sobre a admissão e passa para Gente o que for de Gente.',
+    talkHelp: 'Quem conversa com {name}',
+    takeOverShort: 'Assumir',
+    handBackShort: 'Devolver',
     panel: {
       admission: 'Admissão',
       opening: 'Vaga',

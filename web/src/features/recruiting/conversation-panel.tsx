@@ -3,7 +3,6 @@ import { type FormEvent, type KeyboardEvent, useEffect, useId, useRef, useState 
 import { interpolate, plural } from '../../i18n/format.js'
 import { Avatar } from '../../ui/avatar.js'
 import { Button } from '../../ui/button.js'
-import { HelpTip } from '../../ui/help-tip.js'
 import { Textarea } from '../../ui/input.js'
 import type { Application, ConversationHold } from './api/schemas.js'
 import { AskAgent } from './ask-agent.js'
@@ -181,13 +180,13 @@ export function conversationChannel(history: readonly Message[]): Message['chann
   return history.at(-1)?.channel ?? null
 }
 
-function talkTitle(talk: Talk, name: string): string {
+export function talkTitle(talk: Talk, name: string): string {
   if (talk.by === 'agent') return interpolate(text.agent, { name })
   if (talk.by === 'viewer') return interpolate(text.you, { name })
   return interpolate(text.other, { person: talk.name ? firstName(talk.name) : text.someone, name })
 }
 
-function talkHint(talk: Talk, name: string, now: Date, closed: boolean, agentHint: string): string {
+export function talkHint(talk: Talk, name: string, now: Date, closed: boolean, agentHint: string): string {
   if (talk.by === 'agent') return interpolate(closed ? text.closedHint : agentHint, { name })
   const held = interpolate(text.heldHint, { name })
   return talk.since ? `${held} ${interpolate(text.since, { time: formatClockOrDay(talk.since, now) })}` : held
@@ -307,7 +306,7 @@ export function ConversationPanel({
   onWrite,
   onAsk,
   agentHint = text.agentHint,
-  agentHelp,
+  head = true,
 }: {
   candidateName: string
   talk: Talk
@@ -323,35 +322,38 @@ export function ConversationPanel({
   onWrite: (text: string) => Promise<string | null>
   onAsk?: (text: string) => Promise<void>
   agentHint?: string
-  agentHelp?: string
+  head?: boolean
 }) {
   const titleId = useId()
   const name = firstName(candidateName)
   return (
-    <section className={`rc-talk ${talk.by}`} aria-labelledby={titleId}>
-      <div className="rc-talk-head">
-        <TalkMark talk={talk} />
-        <div className="rc-talk-text" aria-live="polite">
-          <h2 id={titleId} className="rc-talk-title">
-            {talkTitle(talk, name)}
-            {agentHelp && talk.by === 'agent' && !closed ? (
-              <HelpTip label={text.agentHelpLabel} text={interpolate(agentHelp, { name })} side="below" />
-            ) : null}
-          </h2>
-          <p className="rc-talk-hint">{talkHint(talk, name, now, closed, agentHint)}</p>
+    <section
+      className={`rc-talk ${talk.by}`}
+      aria-labelledby={head ? titleId : undefined}
+      aria-label={head ? undefined : talkTitle(talk, name)}
+    >
+      {head ? (
+        <div className="rc-talk-head">
+          <TalkMark talk={talk} />
+          <div className="rc-talk-text" aria-live="polite">
+            <h2 id={titleId} className="rc-talk-title">
+              {talkTitle(talk, name)}
+            </h2>
+            <p className="rc-talk-hint">{talkHint(talk, name, now, closed, agentHint)}</p>
+          </div>
+          {canHold ? (
+            talk.by === 'viewer' ? (
+              <Button size="sm" disabled={busy} onClick={onHandBack}>
+                {text.handBack}
+              </Button>
+            ) : (
+              <Button size="sm" disabled={busy} onClick={onTakeOver}>
+                {text.takeOver}
+              </Button>
+            )
+          ) : null}
         </div>
-        {canHold ? (
-          talk.by === 'viewer' ? (
-            <Button size="sm" disabled={busy} onClick={onHandBack}>
-              {text.handBack}
-            </Button>
-          ) : (
-            <Button size="sm" disabled={busy} onClick={onTakeOver}>
-              {text.takeOver}
-            </Button>
-          )
-        ) : null}
-      </div>
+      ) : null}
       {failed ? (
         <p className="rc-error" role="alert">
           {messages.actionFailed}

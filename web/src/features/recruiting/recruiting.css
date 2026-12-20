@@ -7062,8 +7062,7 @@ button.rc-journey-row:hover .rc-journey-name.is-link,
   min-height: 0;
 }
 
-.ib-head-back,
-.ib-panel-short {
+.ib-head-back {
   display: none;
 }
 
@@ -7090,7 +7089,7 @@ button.rc-journey-row:hover .rc-journey-name.is-link,
   flex: none;
   align-items: center;
   gap: 12px;
-  min-height: 64px;
+  min-height: 65px;
   padding: 12px 24px;
   border-bottom: 1px solid var(--line);
 }
@@ -7110,12 +7109,54 @@ button.rc-journey-row:hover .rc-journey-name.is-link,
 }
 
 .ib-head-context {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
   margin: 2px 0 0;
-  overflow: hidden;
   color: var(--muted);
   font-size: 13px;
-  text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.ib-head-state {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  color: var(--ink-2);
+}
+
+.ib-head-where {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ib-head-where::before {
+  content: "·";
+  padding-right: 6px;
+}
+
+.ib-hold {
+  flex: none;
+  white-space: nowrap;
+}
+
+.ib-hold-short {
+  display: none;
+}
+
+.ib-hold-error {
+  flex: none;
+  margin: 0;
+  padding: 8px 24px;
+  border-bottom: 1px solid var(--line);
+}
+
+.sk-bone.ib-tab-count-bone {
+  display: inline-block;
+  flex: none;
 }
 
 .ib-panel-toggle {
@@ -7142,30 +7183,6 @@ button.rc-journey-row:hover .rc-journey-name.is-link,
   border: 0;
   border-radius: 0;
   background: transparent;
-}
-
-.ib-thread .rc-talk-head {
-  flex: none;
-  padding: 10px 24px;
-  border-bottom: 1px solid var(--line);
-}
-
-.ib-thread .rc-talk-title {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  font-size: 13px;
-}
-
-.ib-thread .rc-talk-hint {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.ib-thread .rc-talk-head .e-btn {
-  flex: none;
-  white-space: nowrap;
 }
 
 .ib-thread .rc-talk-log {
@@ -7331,7 +7348,7 @@ button.rc-journey-row:hover .rc-journey-name.is-link,
 }
 
 .ib-bones-toggle {
-  width: 190px;
+  width: 96px;
 }
 
 .ib-bones-button {
@@ -7342,21 +7359,6 @@ button.rc-journey-row:hover .rc-journey-name.is-link,
 .ib-thread-bones {
   display: flex;
   flex-direction: column;
-}
-
-.ib-bones-tabs {
-  display: flex;
-  align-items: center;
-  gap: 24px;
-  height: 31px;
-  margin: 16px 16px 12px;
-}
-
-.ib-bones-search {
-  height: 32px;
-  margin: 0 16px 12px;
-  border-radius: var(--r-control);
-  background: var(--line-2);
 }
 
 .ib-bones-row {
@@ -7380,15 +7382,6 @@ button.rc-journey-row:hover .rc-journey-name.is-link,
   display: flex;
 }
 
-.ib-bones-strip {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-height: 57px;
-  padding: 10px 24px;
-  border-bottom: 1px solid var(--line);
-}
-
 .ib-bones-log {
   display: flex;
   flex-direction: column;
@@ -7397,13 +7390,10 @@ button.rc-journey-row:hover .rc-journey-name.is-link,
 }
 
 .ib-bones-bubble {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
+  display: block;
   width: min(68%, 480px);
-  padding: 12px 14px;
   border-radius: var(--cera-radius);
-  background: var(--canvas);
+  background: var(--line-2);
 }
 
 .ib-bones-bubble.end {
@@ -7416,7 +7406,7 @@ button.rc-journey-row:hover .rc-journey-name.is-link,
   }
 
   .ib-head,
-  .ib-thread .rc-talk-head,
+  .ib-hold-error,
   .ib-thread .rc-talk-thread,
   .ib-thread .rc-error,
   .ib-thread .rc-ask,
@@ -7479,47 +7469,35 @@ button.rc-journey-row:hover .rc-journey-name.is-link,
     padding: 0 10px;
   }
 
-  .ib-panel-label {
+
+  .ib-head .e-ini,
+  .ib-head-bones .sk-round {
     display: none;
   }
 
-  .ib-panel-short {
+  .ib-hold {
+    min-height: 44px;
+  }
+
+  .ib-hold-label,
+  .ib-head-where {
+    display: none;
+  }
+
+  .ib-hold-short {
     display: inline;
   }
 
-  .ib-thread .rc-talk-head {
-    flex-wrap: nowrap;
-    min-height: 56px;
-    padding-top: 6px;
-    padding-bottom: 6px;
-  }
-
-  .ib-thread .rc-talk-head .e-btn {
-    width: auto;
-    margin-left: 0;
-  }
-
-  .ib-thread .rc-talk-hint,
-  .sk-bone.ib-bones-hint {
-    display: none;
-  }
-
-  .ib-bones-strip {
-    padding: 6px 16px;
-  }
-
-  .ib-bones-tabs {
-    height: 44px;
-    margin-top: 12px;
+  .ib-hold-error {
+    padding: 8px 16px;
   }
 
   .ib-bones-button {
-    width: 150px;
+    width: 84px;
     height: 44px;
   }
 
   .ib-bones-toggle {
-    width: 96px;
     height: 44px;
   }
 
@@ -7761,4 +7739,8 @@ ol.rc-msg-list {
 
 .ib-head-bones .sk-bone {
   max-width: 100%;
+}
+
+.ib-conversation.docked .ib-head-where {
+  display: none;
 }

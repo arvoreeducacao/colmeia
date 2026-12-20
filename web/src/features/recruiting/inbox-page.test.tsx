@@ -106,6 +106,9 @@ describe('the conversations inbox', () => {
     const opened = render(data.conversations[0]?.applicationId ?? null)
     expect(opened).toContain('class="ib open"')
     expect(opened).toContain('ib-head-back')
+    expect(opened.match(/<header class="ib-head">/g)).toHaveLength(1)
+    expect(opened).toContain('aria-label="Devolver para a IA"')
+    expect(opened).not.toContain('rc-talk-head')
   })
 
   it('shows a full empty state when nobody wrote yet', () => {
