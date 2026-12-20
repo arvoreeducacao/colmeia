@@ -4,6 +4,7 @@ import {
   ChartLineUp,
   ChatCircleText,
   ChatsCircle,
+  ChatText,
   Clock,
   DoorOpen,
   Ear,
@@ -30,7 +31,6 @@ import {
   UserPlus,
   Users,
   UsersThree,
-  WhatsappLogo,
 } from '@phosphor-icons/react'
 import type { Feature, NavEntry } from '../app/feature.js'
 import { hasPeopleOpsAccess, type Session } from '../session/session.js'
@@ -42,7 +42,7 @@ export type NavGroupId =
 
 const slotDefinitions = {
   decide: { group: 'inbox', icon: Tray },
-  conversations: { group: 'inbox', icon: WhatsappLogo },
+  conversations: { group: 'inbox', icon: ChatText },
   indicators: { group: 'inbox', icon: ChartLineUp },
   openings: { group: 'hire', icon: Briefcase },
   assessments: { group: 'hire', icon: Exam },
