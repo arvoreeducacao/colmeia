@@ -1,7 +1,7 @@
 export const listeningMessages = {
   involved: {
     title: 'Quem está envolvido',
-    help: 'Adicione as pessoas que o relato cita. A busca mostra o que a IA guardou sobre cada uma nas reuniões e conversas que leu.',
+    help: 'Adicione as pessoas que o relato cita. A IA não lê reuniões nem conversas procurando conduta, então a busca só mostra o que ficou guardado antes disso.',
     none: 'Ninguém foi adicionado ainda.',
     addLabel: 'Adicionar pessoa',
     addPlaceholder: 'Adicionar pessoa',
@@ -31,7 +31,7 @@ export const listeningMessages = {
     footerAnonymous: 'Busca feita em {date}, registrada no histórico de acesso.',
     empty: {
       title: 'Nada nos últimos {days} dias',
-      text: 'A IA não guardou nenhum trecho dessa pessoa nas reuniões e conversas que leu. Isso não desmente o relato: muita conduta acontece fora do que é gravado.',
+      text: 'A IA não guardou nenhum trecho dessa pessoa. Ela não lê reuniões nem conversas procurando conduta, e isso não desmente o relato.',
       another: 'Buscar outra pessoa',
     },
     locked: 'O motivo fica trancado. Destrave o cofre para ler.',
@@ -49,7 +49,7 @@ export const listeningMessages = {
   },
   inbox: {
     title: 'Canal de escuta',
-    help: 'A IA lê as reuniões e as conversas do Slack e guarda trancado o que parecer conduta. Ela não avisa ninguém. O que achou só aparece dentro de um relato que envolve a pessoa.',
+    help: 'Só chegam aqui os relatos que as pessoas enviam. A IA não lê reuniões nem conversas do Slack procurando conduta.',
     waiting: {
       zero: 'Nenhum relato espera resposta',
       one: '1 relato espera resposta',

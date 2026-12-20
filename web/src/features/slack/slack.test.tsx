@@ -193,9 +193,7 @@ describe('connection box', () => {
 
   it('words the confirmation without any climate promise', () => {
     expect(messages.confirm.title).toBe('Desconectar o Slack?')
-    expect(messages.confirm.text).toBe(
-      'A Colmeia apaga o acesso agora e para de ler as suas conversas. Um caso de conduta já aberto continua com quem recebe o canal de escuta.',
-    )
+    expect(messages.confirm.text).toBe('A Colmeia apaga o acesso agora e para de ler as suas conversas.')
   })
 })
 
@@ -215,12 +213,10 @@ describe('what is read', () => {
       'Só temas que juntam 5 pessoas ou mais, sem nome e sem citação.',
       'Feedback da liderança',
       'a IA guarda só esse trecho como evidência de feedback e avaliação. Só as duas pessoas leem o trecho.',
-      'Caso de conduta grave, como assédio',
-      'Vai em sigilo só para quem recebe o canal de escuta, com a conversa como prova.',
-      'O que nunca aparece, fora caso de conduta grave',
+      'O que nunca aparece',
       'Suas mensagens para Gente ou quem administra a Colmeia',
       'O que você escreve à sua liderança. Da conversa com ela, só fica o feedback que ela dá a você',
-      'Conversa inteira, fora a prova de um caso de conduta',
+      'Conversa inteira',
       'Conversa com alguém que não conectou o Slack',
       'Canais privados',
     ]

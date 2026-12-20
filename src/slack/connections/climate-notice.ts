@@ -53,7 +53,7 @@ export function climateNotice(baseUrl: string, person?: NamedPerson): SlackMessa
   const link = `${baseUrl.replace(/\/$/, '')}/me/slack`
   const name = firstName(person)
   const text = [
-    `${name ? `Oi, ${name}.` : 'Oi.'} Você conectou o seu Slack à Colmeia para a leitura de conduta grave, e isso continua igual.`,
+    `${name ? `Oi, ${name}.` : 'Oi.'} Você conectou o seu Slack à Colmeia.`,
     'Agora as suas conversas diretas e os canais públicos em que você está também viram temas de clima do seu time. Os temas juntam 5 pessoas ou mais, sem nome e sem citação, e as conversas com Gente, com a liderança ou com quem administra a Colmeia ficam de fora.',
     `O que a Colmeia lê e o que nunca aparece está no Meu Slack: ${link}`,
   ].join('\n\n')

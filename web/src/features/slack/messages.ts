@@ -18,7 +18,7 @@ export const messages = {
   },
   confirm: {
     title: 'Desconectar o Slack?',
-    text: 'A Colmeia apaga o acesso agora e para de ler as suas conversas. Um caso de conduta já aberto continua com quem recebe o canal de escuta.',
+    text: 'A Colmeia apaga o acesso agora e para de ler as suas conversas.',
     confirm: 'Confirmar',
     cancel: 'Cancelar',
     failed: 'Não foi possível desconectar o Slack. Tente de novo.',
@@ -66,18 +66,14 @@ export const messages = {
           title: 'Feedback da liderança',
           text: 'Quando a liderança dá feedback numa mensagem direta com alguém do time dela, a IA guarda só esse trecho como evidência de feedback e avaliação. Só as duas pessoas leem o trecho.',
         },
-        {
-          title: 'Caso de conduta grave, como assédio',
-          text: 'Vai em sigilo só para quem recebe o canal de escuta, com a conversa como prova.',
-        },
       ],
     },
     never: {
-      title: 'O que nunca aparece, fora caso de conduta grave',
+      title: 'O que nunca aparece',
       items: [
         'Suas mensagens para Gente ou quem administra a Colmeia',
         'O que você escreve à sua liderança. Da conversa com ela, só fica o feedback que ela dá a você',
-        'Conversa inteira, fora a prova de um caso de conduta',
+        'Conversa inteira',
         'Conversa com alguém que não conectou o Slack',
         'Canais privados',
       ],

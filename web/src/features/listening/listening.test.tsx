@@ -44,7 +44,7 @@ describe('listening inbox', () => {
     expect(html).not.toContain('Conduta para olhar')
     expect(html).not.toContain('Marcar como visto')
     expect(listeningMessages.inbox.help).toBe(
-      'A IA lê as reuniões e as conversas do Slack e guarda trancado o que parecer conduta. Ela não avisa ninguém. O que achou só aparece dentro de um relato que envolve a pessoa.',
+      'Só chegam aqui os relatos que as pessoas enviam. A IA não lê reuniões nem conversas do Slack procurando conduta.',
     )
   })
 
