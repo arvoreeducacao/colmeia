@@ -1,5 +1,5 @@
 import { ArrowLeft, ChatsCircle, SidebarSimple } from '@phosphor-icons/react'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { interpolate, plural } from '../../i18n/format.js'
 import { useSession } from '../../session/session-context.js'
@@ -368,17 +368,29 @@ function stepDot(status: string): Status {
   return 'warn'
 }
 
-export type PendingHold = { hold: ConversationHold; listHolder: string | null }
+export type PendingHold = { hold: ConversationHold; until: number }
 
-export function keptPending(pending: PendingHold | null, row: ConversationRow): PendingHold | null {
-  if (!pending) return null
-  return pending.listHolder === (row.hold?.by.id ?? null) ? pending : null
+export function keptPending(pending: PendingHold | null, listSeq: number): PendingHold | null {
+  return pending && listSeq < pending.until ? pending : null
+}
+
+export type HoldChange = { ok: true; application: Application; hold: ConversationHold } | { ok: false }
+
+export async function holdChange(
+  send: () => Promise<ConversationHold>,
+  fetchApplication: () => Promise<Application>,
+): Promise<HoldChange> {
+  try {
+    const hold = await send()
+    return { ok: true, application: await fetchApplication(), hold }
+  } catch {
+    return { ok: false }
+  }
 }
 
 export function shownHold(row: ConversationRow, pending: PendingHold | null): ConversationHold {
-  const listHolder = row.hold?.by.id ?? null
-  if (pending && pending.listHolder === listHolder) return pending.hold
-  return { id: row.applicationId, takenOverBy: listHolder, takenOverAt: row.hold?.at ?? null }
+  if (pending) return pending.hold
+  return { id: row.applicationId, takenOverBy: row.hold?.by.id ?? null, takenOverAt: row.hold?.at ?? null }
 }
 
 export function liveRow(
@@ -399,11 +411,13 @@ function ConversationView({
   viewer,
   canHold,
   onChanged,
+  listSeq,
 }: {
   row: ConversationRow
   viewer: { id: string; name: string }
   canHold: boolean
-  onChanged: () => void
+  onChanged: () => number | undefined
+  listSeq: number
 }) {
   const { client } = useRecruiting()
   const load = useCallback(() => client.getApplication(row.applicationId), [client, row.applicationId])
@@ -412,10 +426,11 @@ function ConversationView({
   const [failed, setFailed] = useState(false)
   const [changed, setChanged] = useState(false)
   const [pending, setPending] = useState<PendingHold | null>(null)
+  const kept = keptPending(pending, listSeq)
   useEffect(() => {
-    if (pending && keptPending(pending, row) === null) setPending(null)
-  }, [pending, row])
-  const hold = shownHold(row, pending)
+    if (pending && !kept) setPending(null)
+  }, [pending, kept])
+  const hold = shownHold(row, kept)
   const live = liveRow(row, hold, viewer)
   const wide = useMatches(widePanel)
   const [docked, setDocked] = useState(readPanel)
@@ -435,24 +450,18 @@ function ConversationView({
 
   const changeHold = (send: () => Promise<ConversationHold>) => {
     if (busy) return
-    const listHolder = row.hold?.by.id ?? null
     setBusy(true)
     setFailed(false)
-    send()
-      .then(async (next) => ({ application: await client.getApplication(row.applicationId), hold: next }))
-      .then(
-        (next) => {
-          replace(next.application)
-          setPending({ hold: next.hold, listHolder })
-          setBusy(false)
-          setChanged(true)
-          onChanged()
-        },
-        () => {
-          setFailed(true)
-          setBusy(false)
-        },
-      )
+    holdChange(send, () => client.getApplication(row.applicationId)).then((result) => {
+      setBusy(false)
+      if (!result.ok) {
+        setFailed(true)
+        return
+      }
+      replace(result.application)
+      setChanged(true)
+      setPending({ hold: result.hold, until: onChanged() ?? listSeq + 1 })
+    })
   }
   const write = async (body: string): Promise<string | null> => {
     if (!application) return null
@@ -685,6 +694,7 @@ export function InboxView({
   canHold,
   selectedId,
   onChanged,
+  listSeq = 0,
   now,
   controls,
 }: {
@@ -692,7 +702,8 @@ export function InboxView({
   viewer: { id: string; name: string }
   canHold: boolean
   selectedId: string | null
-  onChanged: () => void
+  onChanged: () => number | undefined
+  listSeq?: number
   now: Date
   controls?: ListControls
 }) {
@@ -747,6 +758,7 @@ export function InboxView({
             viewer={viewer}
             canHold={canHold}
             onChanged={onChanged}
+            listSeq={listSeq}
           />
         </div>
       ) : (
@@ -766,8 +778,22 @@ export function InboxPage() {
   const controls: ListControls = { tab, onTab: setTab, query, onQuery: setQuery }
   const load = useCallback(() => client.listConversations(), [client])
   const { state, reload, replace } = useLoader(load)
+  const asked = useRef(0)
+  const applied = useRef(0)
+  const [listSeq, setListSeq] = useState(0)
   const refresh = useCallback(() => {
-    client.listConversations().then(replace, () => {})
+    asked.current += 1
+    const seq = asked.current
+    client.listConversations().then(
+      (data) => {
+        if (seq < applied.current) return
+        applied.current = seq
+        replace(data)
+        setListSeq(seq)
+      },
+      () => {},
+    )
+    return seq
   }, [client, replace])
 
   useEffect(() => {
@@ -789,6 +815,7 @@ export function InboxPage() {
           canHold={canHold}
           selectedId={params.get('c')}
           onChanged={refresh}
+          listSeq={listSeq}
           now={new Date()}
           controls={controls}
         />
