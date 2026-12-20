@@ -984,7 +984,9 @@ export class ConversationsService {
     )
     return rows.flatMap((row) => {
       const person = reports.find((report) => report.id === row.personId)
-      return row.kind === 'one_on_one' && person ? [{ email: person.workEmail, heldAt: row.heldAt }] : []
+      return row.kind === 'one_on_one' && person
+        ? [{ email: person.workEmail, heldAt: row.heldAt, minutes: row.minutes }]
+        : []
     })
   }
 

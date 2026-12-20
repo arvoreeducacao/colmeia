@@ -24,30 +24,43 @@ export type CalendarOneOnOne = { email: string; startsAt: string; status: OneOnO
 
 export type ListedOneOnOne = CalendarOneOnOne & { onCalendar: boolean }
 
-export const RECORDING_MATCH_MS = 2 * 60 * 60 * 1000
+export type RecordedOneOnOne = { email: string; heldAt: string; minutes: number | null }
+
+const MINUTE = 60 * 1000
+export const CALENDAR_MATCH_MS = 60 * MINUTE
+export const SPLIT_GAP_MS = 15 * MINUTE
+const UNKNOWN_LENGTH_MINUTES = 30
+
+function joinSplits(recordings: readonly RecordedOneOnOne[]): { email: string; heldAt: string }[] {
+  const joined: { email: string; heldAt: string; endsAt: number }[] = []
+  for (const recording of [...recordings].sort((a, b) => a.heldAt.localeCompare(b.heldAt))) {
+    const email = recording.email.toLowerCase()
+    const startsAt = Date.parse(recording.heldAt)
+    const endsAt = startsAt + (recording.minutes ?? UNKNOWN_LENGTH_MINUTES) * MINUTE
+    const previous = joined.findLast((item) => item.email === email)
+    if (previous && startsAt - previous.endsAt <= SPLIT_GAP_MS)
+      previous.endsAt = Math.max(previous.endsAt, endsAt)
+    else joined.push({ email, heldAt: recording.heldAt, endsAt })
+  }
+  return joined
+}
 
 export function withRecordings(
   items: readonly CalendarOneOnOne[],
-  recordings: readonly { email: string; heldAt: string }[],
+  recordings: readonly RecordedOneOnOne[],
 ): ListedOneOnOne[] {
-  const listed: ListedOneOnOne[] = items.map((item) => ({ ...item, onCalendar: true }))
-  const near = (item: ListedOneOnOne, recording: { email: string; heldAt: string }) =>
-    item.email === recording.email.toLowerCase() &&
-    Math.abs(Date.parse(item.startsAt) - Date.parse(recording.heldAt)) <= RECORDING_MATCH_MS
-  for (const recording of [...recordings].sort((a, b) => a.heldAt.localeCompare(b.heldAt))) {
-    const matches = listed.filter((item) => near(item, recording))
-    if (matches.some((item) => item.status !== 'cancelled')) continue
-    const cancelled = matches[0]
-    if (cancelled) cancelled.status = 'held'
-    else
-      listed.push({
-        email: recording.email.toLowerCase(),
-        startsAt: recording.heldAt,
-        status: 'held',
-        onCalendar: false,
-      })
+  const onCalendar: ListedOneOnOne[] = items.map((item) => ({ ...item, onCalendar: true }))
+  const offCalendar: ListedOneOnOne[] = []
+  for (const { email, heldAt } of joinSplits(recordings)) {
+    const distance = (item: ListedOneOnOne) => Math.abs(Date.parse(item.startsAt) - Date.parse(heldAt))
+    const near = onCalendar
+      .filter((item) => item.email === email && distance(item) <= CALENDAR_MATCH_MS)
+      .sort((a, b) => distance(a) - distance(b))
+    if (near.some((item) => item.status !== 'cancelled')) continue
+    if (near[0]) near[0].status = 'held'
+    else offCalendar.push({ email, startsAt: heldAt, status: 'held', onCalendar: false })
   }
-  return listed.sort((a, b) => a.startsAt.localeCompare(b.startsAt))
+  return [...onCalendar, ...offCalendar].sort((a, b) => a.startsAt.localeCompare(b.startsAt))
 }
 
 export type MeetingCalendar = {

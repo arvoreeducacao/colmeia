@@ -176,7 +176,7 @@ export const messages = {
     calendar: {
       title: 'Agenda de 1:1',
       source: 'Vem da agenda Google da liderança e das reuniões gravadas pelo Zum-Zum.',
-      help: 'Conta a reunião só entre a liderança e uma pessoa do time, nas próximas 4 semanas e nas últimas 12. Desmarcada é a que foi cancelada ou recusada por uma das duas. Fora da agenda é a que o Zum-Zum gravou sem um evento no Google.',
+      help: 'Conta a reunião só entre a liderança e uma pessoa do time, nas próximas 4 semanas e nas últimas 12. Desmarcada é a que foi cancelada ou recusada por uma das duas e que o Zum-Zum não gravou. Fora da agenda é a que o Zum-Zum gravou sem um evento no Google.',
       next: 'Próximas',
       history: 'Histórico',
       count: { zero: 'nenhuma', one: '1 reunião', other: '{count} reuniões' },
@@ -184,7 +184,7 @@ export const messages = {
       noHistory: 'Nenhuma 1:1 nas últimas 12 semanas.',
       emptyTitle: 'Nenhuma 1:1 nesse período',
       emptyText:
-        'Nem nas últimas 12 semanas nem nas próximas 4. Quando a liderança marcar uma reunião só com uma pessoa do time, ela aparece aqui.',
+        'Nem nas últimas 12 semanas nem nas próximas 4. Quando a liderança marcar ou gravar uma reunião só com uma pessoa do time, ela aparece aqui.',
       when: '{day} · {hour}',
       offCalendar: '{day} · {hour} · fora da agenda',
       showAll: 'Ver as {count}',
