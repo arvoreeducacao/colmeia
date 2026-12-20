@@ -420,7 +420,7 @@ export const balancesPageSize = 50
 export function BalancesTable({ balances }: { balances: Balance[] }) {
   return (
     <DataTable
-      className="tf-balances"
+      className="tf-balances e-stack"
       columns={balanceColumns}
       rows={balances}
       rowId={(row) => `${row.personId}:${row.deadline}`}
