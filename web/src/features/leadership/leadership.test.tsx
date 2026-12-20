@@ -334,9 +334,24 @@ describe('the 1:1 agenda of a leader', () => {
       <OneOnOneCalendar
         now={now}
         items={[
-          { person: who('Bruna Lima'), startsAt: '2027-03-03T13:00:00.000Z', status: 'held' },
-          { person: who('Caio Reis'), startsAt: '2027-03-05T13:00:00.000Z', status: 'cancelled' },
-          { person: who('Bruna Lima'), startsAt: '2027-03-17T13:00:00.000Z', status: 'scheduled' },
+          {
+            person: who('Bruna Lima'),
+            startsAt: '2027-03-03T13:00:00.000Z',
+            status: 'held',
+            onCalendar: true,
+          },
+          {
+            person: who('Caio Reis'),
+            startsAt: '2027-03-05T13:00:00.000Z',
+            status: 'cancelled',
+            onCalendar: true,
+          },
+          {
+            person: who('Bruna Lima'),
+            startsAt: '2027-03-17T13:00:00.000Z',
+            status: 'scheduled',
+            onCalendar: true,
+          },
         ]}
       />,
     )
@@ -351,11 +366,36 @@ describe('the 1:1 agenda of a leader', () => {
     expect(html).not.toContain('Ver as')
   })
 
+  it('says which 1:1 was recorded outside the calendar', () => {
+    const html = inRouter(
+      <OneOnOneCalendar
+        now={now}
+        items={[
+          {
+            person: who('Bruna Lima'),
+            startsAt: '2027-03-03T13:00:00.000Z',
+            status: 'held',
+            onCalendar: false,
+          },
+          {
+            person: who('Caio Reis'),
+            startsAt: '2027-03-05T13:00:00.000Z',
+            status: 'held',
+            onCalendar: true,
+          },
+        ]}
+      />,
+    )
+    expect(html).toContain('qua, 3 de mar · 10:00 · fora da agenda')
+    expect(html.match(/· fora da agenda/g)).toHaveLength(1)
+  })
+
   it('shows six 1:1s in each list and marks only the cancelled ones ahead', () => {
     const ahead = Array.from({ length: 8 }, (_, index) => ({
       person: who('Bruna Lima'),
       startsAt: `2027-03-${String(11 + index).padStart(2, '0')}T13:00:00.000Z`,
       status: index === 1 ? ('cancelled' as const) : ('scheduled' as const),
+      onCalendar: true,
     }))
     const html = inRouter(<OneOnOneCalendar now={now} items={ahead} />)
     expect(html.match(/ld-calendar-row/g)).toHaveLength(6)
@@ -366,7 +406,7 @@ describe('the 1:1 agenda of a leader', () => {
 
   it('says when there is nothing on the calendar and shows the section only when the calendar is read', () => {
     const html = inRouter(<OneOnOneCalendar now={now} items={[]} />)
-    expect(html).toContain('Nenhuma 1:1 na agenda')
+    expect(html).toContain('Nenhuma 1:1 nesse período')
     expect(html).toContain('Nem nas últimas 12 semanas nem nas próximas 4.')
     expect(html).not.toContain('nenhuma</span>')
     const view = leaderExample(otherLeader, '15d', viewerId)

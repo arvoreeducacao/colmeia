@@ -371,7 +371,12 @@ function calendarOf(seed: Seed): CalendarItem[] {
     [-14, -7, 0, 7, 14].map((offset): CalendarItem => {
       const back = 3 - index - offset
       const status = back <= 0 ? 'scheduled' : index === 2 && offset === -7 ? 'cancelled' : 'held'
-      return { person: who, startsAt: daysAgo(back, 10 + index), status }
+      return {
+        person: who,
+        startsAt: daysAgo(back, 10 + index),
+        status,
+        onCalendar: !(index === 1 && offset === -14),
+      }
     }),
   )
   return items.sort((a, b) => a.startsAt.localeCompare(b.startsAt))

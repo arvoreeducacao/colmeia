@@ -22,6 +22,34 @@ export type OneOnOneStatus = 'scheduled' | 'held' | 'cancelled'
 
 export type CalendarOneOnOne = { email: string; startsAt: string; status: OneOnOneStatus }
 
+export type ListedOneOnOne = CalendarOneOnOne & { onCalendar: boolean }
+
+export const RECORDING_MATCH_MS = 2 * 60 * 60 * 1000
+
+export function withRecordings(
+  items: readonly CalendarOneOnOne[],
+  recordings: readonly { email: string; heldAt: string }[],
+): ListedOneOnOne[] {
+  const listed: ListedOneOnOne[] = items.map((item) => ({ ...item, onCalendar: true }))
+  const near = (item: ListedOneOnOne, recording: { email: string; heldAt: string }) =>
+    item.email === recording.email.toLowerCase() &&
+    Math.abs(Date.parse(item.startsAt) - Date.parse(recording.heldAt)) <= RECORDING_MATCH_MS
+  for (const recording of [...recordings].sort((a, b) => a.heldAt.localeCompare(b.heldAt))) {
+    const matches = listed.filter((item) => near(item, recording))
+    if (matches.some((item) => item.status !== 'cancelled')) continue
+    const cancelled = matches[0]
+    if (cancelled) cancelled.status = 'held'
+    else
+      listed.push({
+        email: recording.email.toLowerCase(),
+        startsAt: recording.heldAt,
+        status: 'held',
+        onCalendar: false,
+      })
+  }
+  return listed.sort((a, b) => a.startsAt.localeCompare(b.startsAt))
+}
+
 export type MeetingCalendar = {
   lastMeetings(
     leaderEmail: string,

@@ -29,6 +29,7 @@ import {
   type CalendarOneOnOne,
   type MeetingCalendar,
   type OneOnOneStatus,
+  withRecordings,
 } from './calendar.js'
 import { conversationTeam, readMeetingClimate } from './climate.js'
 import { MAX_LINES, MAX_TRANSCRIPT_CHARS, renderLines, transcriptLineSchema } from './lines.js'
@@ -262,7 +263,12 @@ export type ConversationsDeps = {
   timeZone?: string
 }
 
-export type CalendarItemView = { person: PersonBrief; startsAt: string; status: OneOnOneStatus }
+export type CalendarItemView = {
+  person: PersonBrief
+  startsAt: string
+  status: OneOnOneStatus
+  onCalendar: boolean
+}
 
 export const CALENDAR_CACHE_MS = 10 * 60 * 1000
 const CALENDAR_BATCH = 10
@@ -969,6 +975,19 @@ export class ConversationsService {
     }
   }
 
+  private async recordedOneOnOnes(leader: Person, reports: readonly Person[]) {
+    const now = this.now()
+    const rows = await this.deps.store.ledBy(
+      [leader.id],
+      new Date(now.getTime() - CADENCE_WEEKS * WEEK).toISOString(),
+      now.toISOString(),
+    )
+    return rows.flatMap((row) => {
+      const person = reports.find((report) => report.id === row.personId)
+      return row.kind === 'one_on_one' && person ? [{ email: person.workEmail, heldAt: row.heldAt }] : []
+    })
+  }
+
   async warmCalendars(): Promise<void> {
     const source = this.deps.calendar
     if (!source?.oneOnOnes) return
@@ -1223,10 +1242,20 @@ export class ConversationsService {
       viewer.personId === leaderId ? await this.leaderContent(viewer, leader, ctx, window) : null
     const reports = this.reportsOf(leader.id, ctx)
     const items = await this.calendarOf(leader, reports)
+    const recordings = items ? await this.recordedOneOnOnes(leader, reports) : []
     const calendar: CalendarItemView[] | null = items
-      ? items.flatMap((item) => {
+      ? withRecordings(items, recordings).flatMap((item) => {
           const person = reports.find((report) => report.workEmail.toLowerCase() === item.email)
-          return person ? [{ person: brief(person), startsAt: item.startsAt, status: item.status }] : []
+          return person
+            ? [
+                {
+                  person: brief(person),
+                  startsAt: item.startsAt,
+                  status: item.status,
+                  onCalendar: item.onCalendar,
+                },
+              ]
+            : []
         })
       : null
     return {

@@ -563,7 +563,7 @@ describe.skipIf(!testDatabaseUrl)('conversation signals', () => {
     )
   })
 
-  it('reads the 1:1s on the leader calendar into the cadence and lists the next ones', async () => {
+  it('lists the 1:1s of the leader calendar with the recorded ones that were not on it', async () => {
     const path = `/api/conversations/leaders/${people.manager}`
     const caioOf = (body: { summary: { contacts: { person: { name: string } }[] } }) =>
       body.summary.contacts.find((contact) => contact.person.name === 'Caio') as unknown as {
@@ -586,15 +586,20 @@ describe.skipIf(!testDatabaseUrl)('conversation signals', () => {
     await conversations.service.warmCalendars()
     const page = await call(people.manager, 'GET', path)
     expect(
-      page.body.calendar.map((item: { person: { name: string }; startsAt: string; status: string }) => [
-        item.person.name,
-        item.startsAt,
-        item.status,
-      ]),
+      page.body.calendar.map(
+        (item: { person: { name: string }; startsAt: string; status: string; onCalendar: boolean }) => [
+          item.person.name,
+          item.startsAt,
+          item.status,
+          item.onCalendar,
+        ],
+      ),
     ).toEqual([
-      ['Bruna', '2027-03-05T10:00:00.000Z', 'cancelled'],
-      ['Caio', '2027-03-07T10:00:00.000Z', 'held'],
-      ['Bruna', '2027-03-12T10:00:00.000Z', 'scheduled'],
+      ['Bruna', '2027-03-02T14:00:00.000Z', 'held', false],
+      ['Bruna', '2027-03-05T10:00:00.000Z', 'cancelled', true],
+      ['Caio', '2027-03-05T13:00:00.000Z', 'held', false],
+      ['Caio', '2027-03-07T10:00:00.000Z', 'held', true],
+      ['Bruna', '2027-03-12T10:00:00.000Z', 'scheduled', true],
     ])
     const caio = caioOf(page.body)
     expect(caio).toMatchObject({
