@@ -7,6 +7,7 @@ import { Textarea } from '../../ui/input.js'
 import type { Application, ConversationHold } from './api/schemas.js'
 import { AskAgent } from './ask-agent.js'
 import { formatClockOrDay, formatRelativeTime } from './format.js'
+import { MessageText } from './message-text.js'
 import { messages } from './messages.js'
 import { firstName } from './opening-page.js'
 import { AgentMark } from './recruiting-context.js'
@@ -24,18 +25,12 @@ const nameWindowMs = 2 * 60_000
 
 const app = messages.application
 
-const bubbleClass: Record<Message['from'], string> = {
-  candidate: 'rc-bubble',
-  agent: 'rc-bubble ours',
-  person: 'rc-bubble ours person',
-}
-
 export function messageAuthor(message: Message, candidateName: string): string {
   if (message.from === 'candidate') return firstName(candidateName)
   if (message.from === 'agent') {
-    return message.onBehalfOf ? interpolate(app.agentFor, { person: message.onBehalfOf }) : app.ai
+    return message.onBehalfOf ? interpolate(app.agentFor, { person: firstName(message.onBehalfOf) }) : app.ai
   }
-  return message.onBehalfOf ?? app.peopleTeam
+  return message.onBehalfOf ? firstName(message.onBehalfOf) : app.peopleTeam
 }
 
 type Scroll = { scrollHeight: number; scrollTop: number; clientHeight: number }
@@ -48,6 +43,52 @@ export function isAtEnd(node: Scroll): boolean {
 
 export function nextUnseen(atEnd: boolean, unseen: number, added: number): number {
   return atEnd ? 0 : unseen + Math.max(added, 0)
+}
+
+const groupGapMs = 30 * 60_000
+
+export type MessageGroup = {
+  key: string
+  from: Message['from']
+  author: string
+  at: string
+  items: Message[]
+}
+
+export function groupMessages(items: readonly Message[], candidateName: string): MessageGroup[] {
+  const groups: MessageGroup[] = []
+  for (const message of items) {
+    const last = groups.at(-1)
+    const previous = last?.items.at(-1)
+    const joins =
+      last &&
+      previous &&
+      last.from === message.from &&
+      previous.onBehalfOf === message.onBehalfOf &&
+      Date.parse(message.at) - Date.parse(previous.at) <= groupGapMs
+    if (joins) last.items.push(message)
+    else
+      groups.push({
+        key: message.id,
+        from: message.from,
+        author: messageAuthor(message, candidateName),
+        at: message.at,
+        items: [message],
+      })
+  }
+  return groups
+}
+
+function GroupMark({ group }: { group: MessageGroup }) {
+  if (group.from === 'agent') {
+    return (
+      <span className="rc-group-mark">
+        <AgentMark />
+      </span>
+    )
+  }
+  if (group.from === 'person') return <Avatar name={group.items[0]?.onBehalfOf ?? app.peopleTeam} />
+  return null
 }
 
 function Thread({
@@ -88,7 +129,7 @@ function Thread({
     <div className="rc-talk-log">
       <ol
         ref={list}
-        className="rc-chat rc-talk-thread"
+        className="rc-talk-thread"
         role="log"
         aria-live="polite"
         aria-label={interpolate(text.thread, { name: firstName(candidateName) })}
@@ -96,14 +137,18 @@ function Thread({
         tabIndex={0}
         onScroll={onScroll}
       >
-        {items.map((message) => (
-          <li key={message.id} className={bubbleClass[message.from]}>
-            <span className="rc-bubble-meta">
-              {messageAuthor(message, candidateName)}
-              {' · '}
-              <time dateTime={message.at}>{formatRelativeTime(message.at, now)}</time>
+        {groupMessages(items, candidateName).map((group) => (
+          <li key={group.key} className={`rc-group ${group.from}`}>
+            <span className="rc-group-meta">
+              <GroupMark group={group} />
+              <span className="rc-group-author">{group.author}</span>
+              <time dateTime={group.at}>{formatRelativeTime(group.at, now)}</time>
             </span>
-            {message.text}
+            {group.items.map((message) => (
+              <div key={message.id} className="rc-msg-bubble">
+                <MessageText value={message.text} />
+              </div>
+            ))}
           </li>
         ))}
       </ol>
@@ -135,13 +180,13 @@ export function conversationChannel(history: readonly Message[]): Message['chann
   return history.at(-1)?.channel ?? null
 }
 
-function talkTitle(talk: Talk, name: string): string {
+export function talkTitle(talk: Talk, name: string): string {
   if (talk.by === 'agent') return interpolate(text.agent, { name })
   if (talk.by === 'viewer') return interpolate(text.you, { name })
   return interpolate(text.other, { person: talk.name ? firstName(talk.name) : text.someone, name })
 }
 
-function talkHint(talk: Talk, name: string, now: Date, closed: boolean, agentHint: string): string {
+export function talkHint(talk: Talk, name: string, now: Date, closed: boolean, agentHint: string): string {
   if (talk.by === 'agent') return interpolate(closed ? text.closedHint : agentHint, { name })
   const held = interpolate(text.heldHint, { name })
   return talk.since ? `${held} ${interpolate(text.since, { time: formatClockOrDay(talk.since, now) })}` : held
@@ -261,6 +306,7 @@ export function ConversationPanel({
   onWrite,
   onAsk,
   agentHint = text.agentHint,
+  head = true,
 }: {
   candidateName: string
   talk: Talk
@@ -276,31 +322,38 @@ export function ConversationPanel({
   onWrite: (text: string) => Promise<string | null>
   onAsk?: (text: string) => Promise<void>
   agentHint?: string
+  head?: boolean
 }) {
   const titleId = useId()
   const name = firstName(candidateName)
   return (
-    <section className={`rc-talk ${talk.by}`} aria-labelledby={titleId}>
-      <div className="rc-talk-head">
-        <TalkMark talk={talk} />
-        <div className="rc-talk-text" aria-live="polite">
-          <h2 id={titleId} className="rc-talk-title">
-            {talkTitle(talk, name)}
-          </h2>
-          <p className="rc-talk-hint">{talkHint(talk, name, now, closed, agentHint)}</p>
+    <section
+      className={`rc-talk ${talk.by}`}
+      aria-labelledby={head ? titleId : undefined}
+      aria-label={head ? undefined : talkTitle(talk, name)}
+    >
+      {head ? (
+        <div className="rc-talk-head">
+          <TalkMark talk={talk} />
+          <div className="rc-talk-text" aria-live="polite">
+            <h2 id={titleId} className="rc-talk-title">
+              {talkTitle(talk, name)}
+            </h2>
+            <p className="rc-talk-hint">{talkHint(talk, name, now, closed, agentHint)}</p>
+          </div>
+          {canHold ? (
+            talk.by === 'viewer' ? (
+              <Button size="sm" disabled={busy} onClick={onHandBack}>
+                {text.handBack}
+              </Button>
+            ) : (
+              <Button size="sm" disabled={busy} onClick={onTakeOver}>
+                {text.takeOver}
+              </Button>
+            )
+          ) : null}
         </div>
-        {canHold ? (
-          talk.by === 'viewer' ? (
-            <Button size="sm" disabled={busy} onClick={onHandBack}>
-              {text.handBack}
-            </Button>
-          ) : (
-            <Button size="sm" disabled={busy} onClick={onTakeOver}>
-              {text.takeOver}
-            </Button>
-          )
-        ) : null}
-      </div>
+      ) : null}
       {failed ? (
         <p className="rc-error" role="alert">
           {messages.actionFailed}

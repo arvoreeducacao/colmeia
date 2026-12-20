@@ -217,15 +217,15 @@ describe('application page', () => {
     expect(html).toContain('aria-label="Conversa com Marina"')
     expect(html.indexOf('rc-talk-thread')).toBeGreaterThan(html.indexOf('rc-talk-head'))
     expect(html.indexOf('rc-talk-thread')).toBeLessThan(html.indexOf('rc-evidence'))
-    expect(html).toContain('IA, em nome de Joana · <time')
-    expect(html).toContain('Marina · <time')
+    expect(html).toContain('<span class="rc-group-author">IA, em nome de Joana</span><time')
+    expect(html).toContain('<span class="rc-group-author">Marina</span><time')
     expect(html).toContain('>50 min</time>')
     expect(html).toContain('Funciona sim, aí fecha a conta.')
   })
 
   it('lets the conversation scroll from the keyboard and read new messages aloud', () => {
     const html = render(marina)
-    expect(html).toMatch(/<ol class="rc-chat rc-talk-thread" role="log" aria-live="polite"[^>]*tabindex="0"/)
+    expect(html).toMatch(/<ol class="rc-talk-thread" role="log" aria-live="polite"[^>]*tabindex="0"/)
     expect(html).not.toContain('rc-talk-new')
   })
 
@@ -249,11 +249,10 @@ describe('application page', () => {
     }
     const thread = render(written).split('rc-talk-thread')[1] ?? ''
     expect(thread).toMatch(
-      /<li class="rc-bubble ours person"><span class="rc-bubble-meta">Joana Ribeiro · <time[^<]*<\/time><\/span>Aqui é a Joana, do time de Gente\.<\/li>/,
+      /<li class="rc-group person">.*<span class="rc-group-author">Joana<\/span><time[^<]*<\/time><\/span><div class="rc-msg-bubble">.*Aqui é a Joana, do time de Gente\./,
     )
-    expect(thread).toContain(
-      '<li class="rc-bubble ours"><span class="rc-bubble-meta">IA, em nome de Joana · ',
-    )
+    expect(thread).not.toMatch(/rc-group person">[\s\S]*IA, em nome/)
+    expect(thread).toContain('<li class="rc-group agent">')
   })
 
   it('follows new messages only while the reader is at the end of the conversation', () => {
@@ -499,9 +498,7 @@ describe('who talks to the candidate', () => {
       },
     }
     const html = render(written)
-    expect(html).toContain(
-      'class="rc-bubble ours person"><span class="rc-bubble-meta">Marta Quintela · <time',
-    )
+    expect(html).toMatch(/class="rc-group person">.*<span class="rc-group-author">Marta<\/span><time/)
   })
 
   it('reads who holds the conversation from the hold and the thread', () => {

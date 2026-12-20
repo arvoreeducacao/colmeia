@@ -22,11 +22,22 @@ export const skeletonShapes = [
 
 export type SkeletonShape = (typeof skeletonShapes)[number]
 
-function Bone({ width, height, round }: { width?: string; height?: number; round?: boolean }) {
+export function Bone({
+  width,
+  height,
+  round,
+  className,
+}: {
+  width?: string
+  height?: number
+  round?: boolean
+  className?: string
+}) {
   const style: CSSProperties = {}
   if (width) style.width = width
   if (height) style.height = `${height}px`
-  return <i className={round ? 'sk-bone sk-round' : 'sk-bone'} style={style} />
+  const base = round ? 'sk-bone sk-round' : 'sk-bone'
+  return <i className={className ? `${base} ${className}` : base} style={style} />
 }
 
 const lineWidths = ['92%', '78%', '86%', '64%', '88%', '72%']
