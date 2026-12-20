@@ -49,6 +49,8 @@ export type HiredMessage = {
   channel: 'whatsapp' | 'email'
   sentAt?: string | null
   automatic?: boolean
+  from?: string
+  sameDomain?: boolean
 }
 
 const draftSchema = z.object({
@@ -248,6 +250,7 @@ export class ConversationService {
   async recordPersonMessage(
     applicationId: string,
     input: { channel: 'whatsapp' | 'email'; body: string; externalId: string; personId: string },
+    options: { hold?: boolean } = {},
   ): Promise<void> {
     const { store } = this.ctx.deps
     if (await store.hasMessage(input.externalId)) return
@@ -259,6 +262,7 @@ export class ConversationService {
       externalId: input.externalId,
       sentBy: input.personId,
     })
+    if (options.hold === false) return
     const application = await store.getApplication(applicationId)
     if (application && !application.takenOverBy) await this.hold(applicationId, input.personId)
   }

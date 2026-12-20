@@ -397,9 +397,9 @@ export function createRecruitingModule(deps: RecruitingModuleDeps) {
               })
           ).catch(logFailure('e-mail reply', reply.externalId)),
         new Date(),
-        (applicationId, message) =>
+        (applicationId, message, thread) =>
           services.conversation
-            .recordPersonMessage(applicationId, { channel: 'email', ...message })
+            .recordPersonMessage(applicationId, { channel: 'email', ...message }, { hold: !thread.hired })
             .catch(logFailure('e-mail by a person', message.externalId)),
         (thread) =>
           thread.hired ? services.conversation.followsHired(thread.applicationId) : Promise.resolve(true),

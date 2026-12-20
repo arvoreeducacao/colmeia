@@ -17,6 +17,8 @@ export type AdmissionMessage = {
   channel?: HireChannel
   sentAt?: string | null
   automatic?: boolean
+  from?: string
+  sameDomain?: boolean
 }
 
 const channelName: Record<HireChannel, string> = { whatsapp: 'WhatsApp', email: 'e-mail' }
@@ -86,13 +88,43 @@ export class AdmissionConversation {
 
   async receive(applicationId: string, message: AdmissionMessage): Promise<void> {
     const channel = channelOf(message.channel)
+    const sender = message.from ? await this.senderOf(applicationId, message) : 'hire'
+    if (sender === 'colleague') return
     const recorded = await this.deps.hires.receive(applicationId, {
       body: message.body,
       externalId: message.externalId,
       channel,
     })
     if (!recorded || message.automatic || this.stale(message.sentAt)) return
+    if (sender === 'elsewhere') {
+      await this.warnElsewhere(applicationId, message.body)
+      return
+    }
     await this.respond(applicationId, message.body, channel)
+  }
+
+  private async senderOf(
+    applicationId: string,
+    message: AdmissionMessage,
+  ): Promise<'hire' | 'colleague' | 'elsewhere'> {
+    const email = (await this.deps.hires.hire(applicationId))?.email?.trim().toLowerCase()
+    if (email && email === message.from?.trim().toLowerCase()) return 'hire'
+    return message.sameDomain ? 'colleague' : 'elsewhere'
+  }
+
+  private async warnElsewhere(applicationId: string, body: string): Promise<void> {
+    const { hires, engine } = this.deps
+    const hire = await hires.hire(applicationId)
+    if (!hire) return
+    const request = await engine.findOpen('admission', `application:${applicationId}`)
+    const steps = request ? await engine.stepsOf(request.id) : []
+    const owner = (await hires.heldBy(applicationId)) ?? (await this.ownerOf(hire, request, steps))
+    if (!owner) return
+    await this.tell(
+      owner,
+      `*${hire.candidateName}* escreveu por e-mail, de um endereço que não é o cadastrado, e a IA não respondeu: "${body.slice(0, 300)}"`,
+      request,
+    )
   }
 
   async resume(applicationId: string): Promise<void> {

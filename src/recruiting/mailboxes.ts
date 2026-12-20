@@ -24,7 +24,16 @@ const STATE_COOKIE = 'colmeia_mailbox_state'
 const OWNER_SETTLE_MS = 2 * 60 * 1000
 const THREAD_DAYS = 30
 
-export type EmailReply = { body: string; externalId: string; sentAt: string | null; automatic: boolean }
+export type EmailReply = {
+  body: string
+  externalId: string
+  sentAt: string | null
+  automatic: boolean
+  from: string
+  sameDomain: boolean
+}
+
+const domainOf = (address: string) => address.slice(address.lastIndexOf('@') + 1).toLowerCase()
 
 export function parseGmailId(externalId: string | null | undefined) {
   const [kind, personId, threadId, messageId] = (externalId ?? '').split(':')
@@ -175,7 +184,14 @@ export class Mailboxes {
         }
         await receive(
           applicationId,
-          { body: message.text, externalId: id, sentAt: message.sentAt, automatic: message.automatic },
+          {
+            body: message.text,
+            externalId: id,
+            sentAt: message.sentAt,
+            automatic: message.automatic,
+            from: message.from,
+            sameDomain: domainOf(message.from) === domainOf(mailbox.email),
+          },
           thread,
         )
         received++

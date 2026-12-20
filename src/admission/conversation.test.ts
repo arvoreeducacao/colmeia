@@ -192,8 +192,13 @@ describe('the admission agent on WhatsApp', () => {
 })
 
 describe('the admission agent by e-mail', () => {
-  const email = (body: string, extra: { sentAt?: string; automatic?: boolean } = {}) => ({
+  const email = (
+    body: string,
+    extra: { sentAt?: string; automatic?: boolean; from?: string; sameDomain?: boolean } = {},
+  ) => ({
     body,
+    from: extra.from ?? 'Marina@Example.com',
+    sameDomain: extra.sameDomain ?? false,
     externalId: `gmail:leader-1:t1:${body.length}`,
     channel: 'email' as const,
     sentAt: extra.sentAt ?? '2027-01-02T11:00:00Z',
@@ -254,5 +259,36 @@ describe('the admission agent by e-mail', () => {
     lines.push({ channel: 'email', direction: 'inbound', body: 'Alguém aí?', byPerson: false, at: '' })
     await back.conversation.resume('app-1')
     expect(back.replyChannels).toEqual(['email'])
+  })
+
+  it('records a reply from another address and only warns who runs the admission', async () => {
+    const { conversation, gateway, replies, received, notices } = setup()
+    await conversation.receive(
+      'app-1',
+      email('Sou eu, de outro e-mail.', { from: 'marina.pessoal@example.org' }),
+    )
+    expect(received).toHaveLength(1)
+    expect(gateway.calls).toEqual([])
+    expect(replies).toEqual([])
+    expect(notices.map((n) => n.personId)).toEqual(['people-2'])
+    expect(notices[0]?.text).toContain('não é o cadastrado')
+  })
+
+  it('leaves out a colleague of the mailbox domain who answers all, without a reply', async () => {
+    const { conversation, gateway, replies, received, notices } = setup()
+    await conversation.receive(
+      'app-1',
+      email('Marina, o exame é na quinta.', { from: 'dp@colmeia.example.com', sameDomain: true }),
+    )
+    expect(received).toEqual([])
+    expect(gateway.calls).toEqual([])
+    expect(replies).toEqual([])
+    expect(notices).toEqual([])
+  })
+
+  it('treats the registered address as the person even on the mailbox domain', async () => {
+    const { conversation, replies } = setup()
+    await conversation.receive('app-1', email('Recebi.', { sameDomain: true }))
+    expect(replies).toHaveLength(1)
   })
 })

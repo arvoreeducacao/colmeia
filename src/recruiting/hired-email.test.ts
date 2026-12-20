@@ -57,6 +57,24 @@ function googleFake() {
         },
       },
       {
+        id: 'colleague-1',
+        internalDate: hoursAgo(1),
+        payload: {
+          headers: [{ name: 'From', value: 'DP <dp@example.com>' }],
+          mimeType: 'text/plain',
+          body: { data: text('Caio, o exame é na quinta.') },
+        },
+      },
+      {
+        id: 'elsewhere-1',
+        internalDate: hoursAgo(1),
+        payload: {
+          headers: [{ name: 'From', value: 'Caio <caio.nunes@other.example.org>' }],
+          mimeType: 'text/plain',
+          body: { data: text('Respondo daqui também.') },
+        },
+      },
+      {
         id: 'by-hand-1',
         internalDate: hoursAgo(2),
         payload: {
@@ -139,6 +157,7 @@ describe.skipIf(!testDatabaseUrl)('replies by e-mail from a hire in admission', 
     })
     h.recruiting.conversation.onHiredMessage(async (applicationId, message) => {
       handed.push({ applicationId, message })
+      if (message.sameDomain && message.from !== 'caio@example.com') return
       await h.recruiting.hires.receive(applicationId, message)
     })
     h.recruiting.conversation.onHiredOpen(async () => open)
@@ -158,27 +177,31 @@ describe.skipIf(!testDatabaseUrl)('replies by e-mail from a hire in admission', 
   })
 
   it('hands the new part of each reply to the admission, by e-mail, marking automatic replies', async () => {
-    expect(await read()).toBe(2)
+    expect(await read()).toBe(4)
     expect(
       handed.map(({ applicationId, message }) => [
         applicationId,
         message.channel,
         message.body,
         message.automatic,
+        message.from,
+        message.sameDomain,
       ]),
     ).toEqual([
-      [caio, 'email', 'Mandei o RG.', false],
-      [caio, 'email', 'Estou fora até segunda.', true],
+      [caio, 'email', 'Mandei o RG.', false, 'caio@example.com', true],
+      [caio, 'email', 'Estou fora até segunda.', true, 'caio@example.com', true],
+      [caio, 'email', 'Caio, o exame é na quinta.', false, 'dp@example.com', true],
+      [caio, 'email', 'Respondo daqui também.', false, 'caio.nunes@other.example.org', false],
     ])
     expect(handed[0]?.message.sentAt).toMatch(/^\d{4}-/)
   })
 
   it('reads the same message only once', async () => {
-    expect(await read()).toBe(0)
-    expect(handed).toEqual([])
+    expect(await read()).toBe(1)
+    expect(handed.map(({ message }) => message.from)).toEqual(['dp@example.com'])
   })
 
-  it('records what the owner of the mailbox wrote by hand as hers and takes the conversation', async () => {
+  it('records what the owner of the mailbox wrote by hand as theirs and leaves the conversation with the AI', async () => {
     const record = await h.call(people.peopleTeam, 'GET', `/applications/${caio}/record`)
     const messages = record.body.messages as {
       channel: string
@@ -189,13 +212,20 @@ describe.skipIf(!testDatabaseUrl)('replies by e-mail from a hire in admission', 
     expect(messages.filter((m) => m.direction === 'inbound').map((m) => [m.channel, m.body])).toEqual([
       ['email', 'Mandei o RG.'],
       ['email', 'Estou fora até segunda.'],
+      ['email', 'Respondo daqui também.'],
     ])
+    expect(messages.find((m) => m.body === 'Caio, o exame é na quinta.')).toBeUndefined()
     expect(messages.find((m) => m.body === 'Caio, te ligo amanhã.')).toMatchObject({
       channel: 'email',
       direction: 'outbound',
       sentBy: people.manager,
     })
-    expect(record.body.application.takenOverBy).toBe(people.manager)
+    expect(record.body.application.takenOverBy).toBeNull()
+    expect(await h.recruiting.hires.heldBy(caio)).toBeNull()
+    expect((await h.recruiting.hires.conversation(caio)).find((line) => line.byPerson)).toMatchObject({
+      body: 'Caio, te ligo amanhã.',
+      direction: 'outbound',
+    })
   })
 
   it('answers in the same Gmail thread, as a reply to the last message', async () => {
