@@ -200,6 +200,20 @@ describe.skipIf(!testDatabaseUrl)('active sourcing through LinkedIn', () => {
       gate: 'gate-id',
     })
 
+    const okAt = (lastOkAt: string) =>
+      answers.set('/tools/get_session_status', {
+        status: 200,
+        body: {
+          data: { state: 'ok', lastOkAt, lastFailedAt: null, failingSince: null, profile: null },
+        },
+      })
+    okAt('2026-12-16T12:30:00.000Z')
+    expect((await h.call(people.manager, 'GET', '/linkedin')).body.session.state).toBe('ok')
+    okAt('2026-12-15T20:00:00.000Z')
+    const stale = (await h.call(people.manager, 'GET', '/linkedin')).body.session
+    expect(stale.state).toBe('unknown')
+    expect(stale.lastOkAt).toBe('2026-12-15T20:00:00.000Z')
+
     answers.set('/tools/get_session_status', { status: 500, body: { error: 'down' } })
     expect((await h.call(people.manager, 'GET', '/linkedin')).body.session).toEqual({
       state: 'unknown',
@@ -209,6 +223,13 @@ describe.skipIf(!testDatabaseUrl)('active sourcing through LinkedIn', () => {
       profile: null,
     })
     answers.delete('/tools/get_session_status')
+
+    await h.pool.query('UPDATE recruiting_linkedin_accounts SET account = NULL')
+    calls.length = 0
+    const orphan = await h.call(people.manager, 'GET', '/linkedin')
+    expect(orphan.body.status).toBe('active')
+    expect(orphan.body.session?.state).toBe('unknown')
+    expect(calls.some((call) => call.path === '/tools/get_session_status')).toBe(false)
   })
 
   it('lets the leader disconnect, which stops the invites from that account', async () => {

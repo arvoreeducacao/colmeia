@@ -14,6 +14,7 @@ import {
 import { ChannelUnavailableError } from '../ports.js'
 import type { Opening, OpeningDraft } from '../types.js'
 import {
+  confirmedSession,
   type LinkedInAccountStore,
   type LinkedInClient,
   type LinkedInEvent,
@@ -503,18 +504,22 @@ export class SourcingService {
     if (!linkedIn) return { available: false, status: null, connectedAt: null, session: null }
     const account = await linkedIn.accounts.get(viewer.personId)
     const released = account?.status === 'disconnected' && !account.connectedAt
+    const unchecked: LinkedInSession = {
+      state: 'unknown',
+      lastOkAt: null,
+      lastFailedAt: null,
+      failingSince: null,
+      profile: null,
+    }
     const session =
-      account?.status === 'active' && account.account
-        ? await linkedIn.client.sessionStatus(account.account).catch(
-            (): LinkedInSession => ({
-              state: 'unknown',
-              lastOkAt: null,
-              lastFailedAt: null,
-              failingSince: null,
-              profile: null,
-            }),
-          )
-        : null
+      account?.status !== 'active'
+        ? null
+        : account.account
+          ? confirmedSession(
+              await linkedIn.client.sessionStatus(account.account).catch(() => unchecked),
+              this.ctx.now(),
+            )
+          : unchecked
     return {
       available: true,
       status: released ? null : (account?.status ?? null),

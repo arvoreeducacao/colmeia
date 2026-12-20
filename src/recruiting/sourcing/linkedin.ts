@@ -214,6 +214,34 @@ const sessionSchema = z.object({
     .optional(),
 })
 
+const WATCH_TIME_ZONE = 'America/Sao_Paulo'
+const WATCH_START_HOUR = 8
+const WATCH_END_HOUR = 20
+const WATCH_STEP_MINUTES = 10
+const MAX_UNWATCHED_MINUTES = 120
+const watchHour = new Intl.DateTimeFormat('en-US', {
+  timeZone: WATCH_TIME_ZONE,
+  hour: 'numeric',
+  hourCycle: 'h23',
+})
+
+export function watchedMinutesSince(since: Date, now: Date): number {
+  const step = WATCH_STEP_MINUTES * 60_000
+  let watched = 0
+  for (let at = since.getTime(); at < now.getTime() && watched <= MAX_UNWATCHED_MINUTES; at += step) {
+    const hour = Number(watchHour.format(new Date(at)))
+    if (hour >= WATCH_START_HOUR && hour < WATCH_END_HOUR) watched += WATCH_STEP_MINUTES
+  }
+  return watched
+}
+
+export function confirmedSession(session: LinkedInSession, now: Date): LinkedInSession {
+  if (session.state !== 'ok') return session
+  const lastOk = session.lastOkAt ? new Date(session.lastOkAt) : null
+  if (!lastOk || Number.isNaN(lastOk.getTime())) return { ...session, state: 'unknown' }
+  return watchedMinutesSince(lastOk, now) > MAX_UNWATCHED_MINUTES ? { ...session, state: 'unknown' } : session
+}
+
 export type LinkedInSession = {
   state: 'ok' | 'down' | 'unknown'
   lastOkAt: string | null

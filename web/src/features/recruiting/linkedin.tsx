@@ -4,7 +4,7 @@ import { interpolate } from '../../i18n/format.js'
 import { Button } from '../../ui/button.js'
 import { AccountRow } from './account-row.js'
 import type { LinkedInConnection } from './api/schemas.js'
-import { formatClock, formatRelativeTime } from './format.js'
+import { formatClock, formatClockOrDay, formatRelativeTime, formatWhen } from './format.js'
 import { messages } from './messages.js'
 import { useRecruiting } from './recruiting-context.js'
 import { useLoader } from './use-loader.js'
@@ -16,7 +16,7 @@ export const linkedInLinkMinutes = 20
 type LinkedInLine = {
   dot: 'ok' | 'warn' | 'risk' | 'idle'
   state: string
-  action: 'disconnect' | 'reconnectNow' | 'again' | 'reconnect' | 'connect'
+  action: 'disconnect' | 'reconnectNow' | 'unchecked' | 'again' | 'reconnect' | 'connect'
 }
 
 export function linkedInLine(
@@ -27,7 +27,7 @@ export function linkedInLine(
   const since = linkedIn.connectedAt ? formatRelativeTime(linkedIn.connectedAt, now) : null
   const session = linkedIn.session ?? null
   if (linkedIn.status === 'active' && session?.state === 'down') {
-    const when = formatRelativeTime(session.failingSince ?? session.lastFailedAt ?? now.toISOString(), now)
+    const when = formatWhen(session.failingSince ?? session.lastFailedAt ?? now.toISOString(), now)
     return {
       dot: 'risk',
       state: interpolate(session.profile ? text.downAs : text.down, {
@@ -37,11 +37,13 @@ export function linkedInLine(
       action: 'reconnectNow',
     }
   }
-  if (linkedIn.status === 'active' && session?.state === 'unknown') {
+  if (linkedIn.status === 'active' && (!session || session.state === 'unknown')) {
     return {
       dot: 'warn',
-      state: since ? interpolate(text.unchecked, { when: since }) : text.uncheckedNow,
-      action: 'disconnect',
+      state: session?.lastOkAt
+        ? interpolate(text.unchecked, { when: formatClockOrDay(session.lastOkAt, now) })
+        : text.uncheckedNow,
+      action: 'unchecked',
     }
   }
   if (linkedIn.status === 'active') {
@@ -112,9 +114,16 @@ export function LinkedInCardView({
     dot: line.dot,
     state: line.state,
     actions:
-      line.action === 'disconnect'
-        ? disconnectAction
-        : action(text[line.action], line.action === 'reconnectNow'),
+      line.action === 'disconnect' ? (
+        disconnectAction
+      ) : line.action === 'unchecked' ? (
+        <>
+          {action(text.reconnectNow)}
+          {disconnectAction}
+        </>
+      ) : (
+        action(text[line.action], line.action === 'reconnectNow')
+      ),
   }
   return (
     <AccountRow
