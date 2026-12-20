@@ -5,7 +5,7 @@ import { renderSignedIn } from '../../app/test-render.js'
 import { fixtureSession } from '../../session/fixture-session.js'
 import type { ConversationRow, Conversations } from './api/schemas.js'
 import { feature } from './feature.js'
-import { filterConversations, InboxView, preview, rowState, waitingOnViewer } from './inbox-page.js'
+import { filterConversations, InboxView, liveRow, preview, rowState, waitingOnViewer } from './inbox-page.js'
 
 const me = fixtureSession.person.id
 const paula = { id: '2b1f6a52-3c8e-4b6a-9f2d-1a2b3c4d5e61', name: 'Paula Mendes' }
@@ -118,5 +118,20 @@ describe('the conversations inbox', () => {
 
   it('adds Conversas to the people team menu', () => {
     expect(renderSignedIn('/conversations', fixtureSession, [feature])).toContain('href="/conversations"')
+  })
+})
+
+describe('the hold shown in the head', () => {
+  const viewer = { id: me, name: 'Marta Quintela' }
+  it('follows the thread right after taking over, before the list refreshes', () => {
+    const taken = liveRow(marina, { id: marina.applicationId, takenOverBy: me, takenOverAt: null }, viewer)
+    expect(taken.hold?.by.id).toBe(me)
+    expect(rowState(taken, me).status).not.toBe('agent')
+  })
+  it('goes back to the agent right after handing back', () => {
+    expect(liveRow(caio, { id: caio.applicationId, takenOverBy: null, takenOverAt: null }, viewer).hold).toBeNull()
+  })
+  it('keeps the row as it is when the thread agrees with it', () => {
+    expect(liveRow(lucas, { id: lucas.applicationId, takenOverBy: paula.id, takenOverAt: null }, viewer)).toBe(lucas)
   })
 })

@@ -1,5 +1,5 @@
 import { ArrowLeft, ChatsCircle, SidebarSimple } from '@phosphor-icons/react'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { interpolate, plural } from '../../i18n/format.js'
 import { useSession } from '../../session/session-context.js'
@@ -361,6 +361,19 @@ function stepDot(status: string): Status {
 
 type Thread = { application: Application; hold: ConversationHold }
 
+export function liveRow(
+  row: ConversationRow,
+  hold: ConversationHold,
+  viewer: { id: string; name: string },
+): ConversationRow {
+  if (!hold.takenOverBy) return { ...row, hold: null }
+  if (hold.takenOverBy === row.hold?.by.id) return row
+  if (hold.takenOverBy === viewer.id) {
+    return { ...row, hold: { by: { id: viewer.id, name: viewer.name }, at: hold.takenOverAt } }
+  }
+  return row
+}
+
 function ConversationView({
   row,
   viewer,
@@ -373,21 +386,20 @@ function ConversationView({
   onChanged: () => void
 }) {
   const { client } = useRecruiting()
-  const hold = useMemo<ConversationHold>(
-    () => ({
-      id: row.applicationId,
-      takenOverBy: row.hold?.by.id ?? null,
-      takenOverAt: row.hold?.at ?? null,
-    }),
-    [row.applicationId, row.hold?.by.id, row.hold?.at],
-  )
+  const opened = useRef<ConversationHold>({
+    id: row.applicationId,
+    takenOverBy: row.hold?.by.id ?? null,
+    takenOverAt: row.hold?.at ?? null,
+  })
   const load = useCallback(
-    async (): Promise<Thread> => ({ application: await client.getApplication(row.applicationId), hold }),
-    [client, row.applicationId, hold],
+    async (): Promise<Thread> => ({ application: await client.getApplication(row.applicationId), hold: opened.current }),
+    [client, row.applicationId],
   )
   const { state, reload, replace } = useLoader(load)
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState(false)
+  const [changed, setChanged] = useState(false)
+  const live = state.status === 'ready' ? liveRow(row, state.data.hold, viewer) : row
   const wide = useMatches(widePanel)
   const [docked, setDocked] = useState(readPanel)
   const [sheet, setSheet] = useState(false)
@@ -413,6 +425,7 @@ function ConversationView({
         (next) => {
           replace(next)
           setBusy(false)
+          setChanged(true)
           onChanged()
         },
         () => {
@@ -440,14 +453,14 @@ function ConversationView({
     <div className={`ib-conversation${wide && docked ? ' docked' : ''}`}>
       <div className="ib-main">
         <ConversationHead
-          row={row}
+          row={live}
           viewerId={viewer.id}
           panelOpen={panelOpen}
           onPanel={togglePanel}
           hold={
             canHold
               ? {
-                  mine: row.hold?.by.id === viewer.id,
+                  mine: live.hold?.by.id === viewer.id,
                   busy,
                   onTakeOver: () => changeHold(() => client.takeOverConversation(row.applicationId)),
                   onHandBack: () => changeHold(() => client.handBackConversation(row.applicationId)),
@@ -455,6 +468,9 @@ function ConversationView({
               : null
           }
         />
+        <span className="e-visually-hidden" role="status">
+          {changed ? rowState(live, viewer.id).label : ''}
+        </span>
         {failed ? (
           <p className="rc-error ib-hold-error" role="alert">
             {messages.actionFailed}
@@ -706,7 +722,7 @@ export function InboxView({
       {selected ? (
         <div className="ib-open">
           <ConversationView
-            key={`${selected.applicationId}:${selected.hold?.by.id ?? ''}`}
+            key={selected.applicationId}
             row={selected}
             viewer={viewer}
             canHold={canHold}
