@@ -438,6 +438,7 @@ export const messages = {
       label: 'Quem conversa com {name}',
       agent: 'A IA conversa com {name}',
       agentHint: 'Ela responde {name} e marca as próximas etapas.',
+      agentHelpLabel: 'O que a IA faz nesta conversa',
       you: 'Você conversa com {name}',
       other: '{person} conversa com {name}',
       someone: 'Alguém do time de Gente',
@@ -1717,7 +1718,8 @@ export const messages = {
     },
     prefix: { agent: 'IA: ', mine: 'Você: ', other: '{person}: ' },
     unanswered: { zero: '', one: '1 mensagem sem resposta', other: '{count} mensagens sem resposta' },
-    admissionHint: 'Ela responde {name} sobre a admissão e passa para Gente o que for de Gente.',
+    admissionHint: 'Responde {name} sobre a admissão.',
+    admissionHelp: 'A IA responde {name} sobre a admissão e passa para Gente o que for de Gente.',
     panel: {
       admission: 'Admissão',
       opening: 'Vaga',
@@ -1726,6 +1728,7 @@ export const messages = {
       openApplication: 'Abrir a candidatura',
       stage: 'Etapa atual',
       progress: 'Admissão · {done} de {total} etapas',
+      short: 'Etapas {done}/{total}',
       skipped: { zero: '', one: '1 etapa pulada', other: '{count} etapas puladas' },
     },
     links: {
@@ -1745,6 +1748,10 @@ export const messages = {
     back: 'Voltar para as conversas',
     pick: 'Escolha uma conversa',
     pickHint: 'A conversa abre aqui, com o que a IA já respondeu.',
+    pickCounts: {
+      waiting: { zero: '', one: '1 esperando você', other: '{count} esperando você' },
+      agent: { zero: '', one: '1 com a IA', other: '{count} com a IA' },
+    },
     empty: {
       mine: 'Nenhuma conversa com você',
       agent: 'Nenhuma conversa com a IA',

@@ -206,16 +206,24 @@ function ContextPanel({ row, application }: { row: ConversationRow; application:
   )
 }
 
-export function panelSummary(row: ConversationRow): string {
-  if (!row.admission) return text.panel.opening
+function stepCount(row: ConversationRow): { done: string; total: string } | null {
+  if (!row.admission) return null
   const { main } = splitSteps(row.admission.steps)
-  const done = main.filter((step) => step.status === 'done').length
-  return interpolate(text.panel.progress, { done: String(done), total: String(main.length) })
+  return { done: String(main.filter((step) => step.status === 'done').length), total: String(main.length) }
+}
+
+export function panelSummary(row: ConversationRow): string {
+  const count = stepCount(row)
+  return count ? interpolate(text.panel.progress, count) : text.panel.opening
+}
+
+export function panelShort(row: ConversationRow): string {
+  const count = stepCount(row)
+  return count ? interpolate(text.panel.short, count) : text.panel.opening
 }
 
 const panelKey = 'colmeia.inbox.panel'
 const widePanel = '(min-width: 1280px)'
-const twoColumns = '(min-width: 721px)'
 
 function matches(query: string): boolean {
   return typeof window !== 'undefined' && window.matchMedia?.(query).matches === true
@@ -259,6 +267,9 @@ function ConversationHead({
 }) {
   return (
     <header className="ib-head">
+      <Link className="ib-head-back" to={inboxPath} aria-label={text.back}>
+        <ArrowLeft aria-hidden="true" />
+      </Link>
       <Avatar name={row.candidateName} />
       <div className="ib-head-text">
         <h2 className="ib-head-name">{row.candidateName}</h2>
@@ -269,24 +280,31 @@ function ConversationHead({
         size="sm"
         className="ib-panel-toggle"
         aria-expanded={panelOpen}
+        aria-label={panelSummary(row)}
         onClick={onPanel}
       >
         <SidebarSimple aria-hidden="true" />
-        <span className="ib-panel-label">{panelSummary(row)}</span>
+        <span className="ib-panel-label" aria-hidden="true">
+          {panelSummary(row)}
+        </span>
+        <span className="ib-panel-short" aria-hidden="true">
+          {panelShort(row)}
+        </span>
       </Button>
     </header>
   )
 }
 
-function ThreadBones() {
+function ThreadBones({ canHold }: { canHold: boolean }) {
   return (
     <div className="ib-thread-bones sk" role="status" aria-busy="true" aria-label={messages.loading}>
       <div className="ib-bones-strip">
-        <Bone round />
+        <Bone className="ib-bones-mark" round />
         <span className="ib-bones-lines">
           <Bone width="38%" height={12} />
-          <Bone width="62%" height={10} />
+          <Bone className="ib-bones-hint" width="62%" height={10} />
         </span>
+        {canHold ? <span className="ib-bones-button" /> : null}
       </div>
       <div className="ib-bones-log">
         <span className="ib-bones-bubble">
@@ -411,7 +429,7 @@ function ConversationView({
         <ConversationHead row={row} panelOpen={panelOpen} onPanel={togglePanel} />
         <div className="ib-thread">
           {state.status === 'loading' ? (
-            <ThreadBones />
+            <ThreadBones canHold={canHold} />
           ) : state.status === 'error' ? (
             <LoadError onRetry={reload} />
           ) : (
@@ -425,6 +443,7 @@ function ConversationView({
               busy={busy}
               failed={failed}
               agentHint={row.status === 'hired' ? text.admissionHint : undefined}
+              agentHelp={row.status === 'hired' ? text.admissionHelp : undefined}
               onTakeOver={() => changeHold(() => client.takeOverConversation(state.data.application.id))}
               onHandBack={() => changeHold(() => client.handBackConversation(state.data.application.id))}
               onWrite={write}
@@ -467,28 +486,78 @@ function ListBones() {
   )
 }
 
-function InboxLoading() {
+function ContextBones() {
   return (
-    <div className="ib open-wide" aria-busy="true">
+    <aside className="ib-context ib-context-bones sk" aria-hidden="true">
+      <Bone width="64px" height={10} />
+      <Bone width="70%" height={14} />
+      {['a', 'b', 'c', 'd'].map((key) => (
+        <span key={key} className="ib-bones-step">
+          <Bone width="60%" height={10} />
+        </span>
+      ))}
+    </aside>
+  )
+}
+
+function PickState({ counts }: { counts: string | null }) {
+  return (
+    <div className="ib-pick">
+      <EmptyState
+        icon={ChatsCircle}
+        title={text.pick}
+        text={text.pickHint}
+        action={
+          counts === null ? (
+            <Bone className="ib-pick-counts-bone" width="160px" height={12} />
+          ) : counts ? (
+            <p className="ib-pick-counts">{counts}</p>
+          ) : null
+        }
+      />
+    </div>
+  )
+}
+
+function pickCounts(data: Conversations): string {
+  const waiting = waitingOnViewer(data.conversations, data.viewerId)
+  const agent = filterConversations(data.conversations, 'agent', data.viewerId, '').length
+  return [plural(waiting, text.pickCounts.waiting), plural(agent, text.pickCounts.agent)]
+    .filter(Boolean)
+    .join(' · ')
+}
+
+function InboxLoading({ conversation, canHold }: { conversation: boolean; canHold: boolean }) {
+  const wide = useMatches(widePanel)
+  const docked = wide && readPanel()
+  return (
+    <div className={`ib${conversation ? ' open' : ''}`} aria-busy="true">
       <section className="ib-list">
         <ListBones />
       </section>
-      <div className="ib-open ib-open-bones">
-        <div className="ib-conversation">
-          <div className="ib-main">
-            <div className="ib-head ib-head-bones sk" aria-hidden="true">
-              <Bone round />
-              <span className="ib-bones-lines">
-                <Bone width="180px" height={14} />
-                <Bone width="240px" height={10} />
-              </span>
+      {conversation ? (
+        <div className="ib-open ib-open-bones">
+          <div className={`ib-conversation${docked ? ' docked' : ''}`}>
+            <div className="ib-main">
+              <div className="ib-head ib-head-bones sk" aria-hidden="true">
+                <span className="ib-head-back ib-head-back-bone" />
+                <Bone round />
+                <span className="ib-bones-lines">
+                  <Bone width="180px" height={14} />
+                  <Bone width="240px" height={10} />
+                </span>
+                <span className="ib-bones-toggle" />
+              </div>
+              <div className="ib-thread">
+                <ThreadBones canHold={canHold} />
+              </div>
             </div>
-            <div className="ib-thread">
-              <ThreadBones />
-            </div>
+            {docked ? <ContextBones /> : null}
           </div>
         </div>
-      </div>
+      ) : (
+        <PickState counts={null} />
+      )}
     </div>
   )
 }
@@ -513,9 +582,7 @@ export function InboxView({
   )
   const [query, setQuery] = useState('')
   const rows = filterConversations(data.conversations, tab, data.viewerId, query)
-  const twoUp = useMatches(twoColumns)
-  const chosen = data.conversations.find((row) => row.applicationId === selectedId) ?? null
-  const selected = chosen ?? (twoUp ? (rows[0] ?? null) : null)
+  const selected = data.conversations.find((row) => row.applicationId === selectedId) ?? null
   const count = (which: InboxTab) => filterConversations(data.conversations, which, data.viewerId, '').length
 
   if (data.conversations.length === 0) {
@@ -527,7 +594,7 @@ export function InboxView({
   }
 
   return (
-    <div className={`ib${chosen ? ' open' : ''}`}>
+    <div className={`ib${selected ? ' open' : ''}`}>
       <section className="ib-list" aria-label={text.list}>
         <Tabs value={tab} onValueChange={(value) => setTab(value as InboxTab)}>
           <TabsList className="ib-tabs">
@@ -559,10 +626,6 @@ export function InboxView({
       </section>
       {selected ? (
         <div className="ib-open">
-          <Link className="ib-back" to={inboxPath}>
-            <ArrowLeft aria-hidden="true" />
-            {text.back}
-          </Link>
           <ConversationView
             key={`${selected.applicationId}:${selected.hold?.by.id ?? ''}`}
             row={selected}
@@ -572,9 +635,7 @@ export function InboxView({
           />
         </div>
       ) : (
-        <div className="ib-pick">
-          <EmptyState icon={ChatsCircle} title={text.pick} text={text.pickHint} />
-        </div>
+        <PickState counts={pickCounts(data)} />
       )}
     </div>
   )
@@ -584,6 +645,7 @@ export function InboxPage() {
   const { client } = useRecruiting()
   const session = useSession()
   const [params] = useSearchParams()
+  const canHold = session.roles.includes('people_team') || session.roles.includes('admin')
   const load = useCallback(() => client.listConversations(), [client])
   const { state, reload, replace } = useLoader(load)
   const refresh = useCallback(() => {
@@ -599,14 +661,14 @@ export function InboxPage() {
     <>
       <PageHeader title={text.title} />
       {state.status === 'loading' ? (
-        <InboxLoading />
+        <InboxLoading conversation={Boolean(params.get('c'))} canHold={canHold} />
       ) : state.status === 'error' ? (
         <LoadError onRetry={reload} />
       ) : (
         <InboxView
           data={state.data}
           viewer={{ id: session.person.id, name: session.person.name }}
-          canHold={session.roles.includes('people_team') || session.roles.includes('admin')}
+          canHold={canHold}
           selectedId={params.get('c')}
           onChanged={refresh}
           now={new Date()}

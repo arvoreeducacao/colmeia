@@ -3,6 +3,7 @@ import { type FormEvent, type KeyboardEvent, useEffect, useId, useRef, useState 
 import { interpolate, plural } from '../../i18n/format.js'
 import { Avatar } from '../../ui/avatar.js'
 import { Button } from '../../ui/button.js'
+import { HelpTip } from '../../ui/help-tip.js'
 import { Textarea } from '../../ui/input.js'
 import type { Application, ConversationHold } from './api/schemas.js'
 import { AskAgent } from './ask-agent.js'
@@ -306,6 +307,7 @@ export function ConversationPanel({
   onWrite,
   onAsk,
   agentHint = text.agentHint,
+  agentHelp,
 }: {
   candidateName: string
   talk: Talk
@@ -321,6 +323,7 @@ export function ConversationPanel({
   onWrite: (text: string) => Promise<string | null>
   onAsk?: (text: string) => Promise<void>
   agentHint?: string
+  agentHelp?: string
 }) {
   const titleId = useId()
   const name = firstName(candidateName)
@@ -331,6 +334,9 @@ export function ConversationPanel({
         <div className="rc-talk-text" aria-live="polite">
           <h2 id={titleId} className="rc-talk-title">
             {talkTitle(talk, name)}
+            {agentHelp && talk.by === 'agent' && !closed ? (
+              <HelpTip label={text.agentHelpLabel} text={interpolate(agentHelp, { name })} side="below" />
+            ) : null}
           </h2>
           <p className="rc-talk-hint">{talkHint(talk, name, now, closed, agentHint)}</p>
         </div>

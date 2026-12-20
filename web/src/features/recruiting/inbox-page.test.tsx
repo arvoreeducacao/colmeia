@@ -98,6 +98,16 @@ describe('the conversations inbox', () => {
     expect(html).toContain('1 mensagem sem resposta')
   })
 
+  it('opens no conversation until the viewer picks one, and says what waits in the empty side', () => {
+    const html = render()
+    expect(html).not.toContain('ib-conversation')
+    expect(html).not.toContain('class="ib open"')
+    expect(html).toContain('<p class="ib-pick-counts">1 esperando você · 1 com a IA</p>')
+    const opened = render(data.conversations[0]?.applicationId ?? null)
+    expect(opened).toContain('class="ib open"')
+    expect(opened).toContain('ib-head-back')
+  })
+
   it('shows a full empty state when nobody wrote yet', () => {
     const html = render(null, { viewerId: me, conversations: [] })
     expect(html).toContain('Nenhuma conversa no WhatsApp ainda')
