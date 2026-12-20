@@ -30,7 +30,7 @@ export function googleRemover(config: GoogleDirectoryConfig, fetcher: typeof fet
         )
       let token: string
       try {
-        token = await tokens(config.admin, GOOGLE_WRITE_SCOPE)
+        token = await tokens(null, GOOGLE_WRITE_SCOPE)
       } catch {
         throw new ExecutorFailure('key_refused', 'O Google recusou a permissão de escrita da Colmeia.')
       }
