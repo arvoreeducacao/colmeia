@@ -64,13 +64,9 @@
   margin: 3px 0;
 }
 
-.rc-head-loading .rc-head-title-bone {
-  width: 140px;
-  height: 32px;
-  margin: 4px 0;
-}
-
-.rc-head-loading .rc-head-summary-bone {
+.rc-head-loading .rc-head-summary-bone,
+.sk-bone.rc-head-summary-bone {
+  display: block;
   width: min(520px, 80%);
   height: 16px;
   margin: 4px 0;

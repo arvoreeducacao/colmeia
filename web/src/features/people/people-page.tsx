@@ -15,6 +15,7 @@ import { FilterBar } from '../../ui/filter-bar.js'
 import { FilterTabs } from '../../ui/filter-tabs.js'
 import { ModelHead } from '../../ui/model-head.js'
 import { ResourceView } from '../../ui/resource-view.js'
+import { Skeleton } from '../../ui/skeleton.js'
 import { Select } from '../../ui/select.js'
 import { loadPeople } from './load.js'
 import { messages } from './messages.js'
@@ -161,14 +162,14 @@ export function PeopleContent({
   filters = noFilters,
   onFilters = () => undefined,
 }: {
-  list: PeopleList
+  list: PeopleList | null
   group: PeopleGroup
   onGroup: (group: PeopleGroup) => void
   filters?: PeopleFilters
   onFilters?: (filters: PeopleFilters) => void
 }) {
   const [query, setQuery] = useState('')
-  const rows = filterRows(list.rows, group, query, filters)
+  const rows = list ? filterRows(list.rows, group, query, filters) : []
   const searching = query.trim().length > 0
   const filtering = Boolean(filters.team || filters.level)
   const extra = dateColumn(group)
@@ -180,7 +181,8 @@ export function PeopleContent({
           <ModelHead
             eyebrow={text.eyebrow}
             title={text.title}
-            summary={<PeopleSummary counts={list.counts} />}
+            summary={list ? <PeopleSummary counts={list.counts} /> : null}
+            pending={!list}
             actions={
               <label className="pp-search">
                 <MagnifyingGlass aria-hidden="true" />
@@ -199,21 +201,24 @@ export function PeopleContent({
               label={text.tabs.label}
               value={group}
               onChange={onGroup}
-              tabs={peopleGroups.map((id) => ({ id, label: text.tabs[id], count: list.counts[id] }))}
+              tabs={peopleGroups.map((id) => ({ id, label: text.tabs[id], count: list?.counts[id] ?? 0 }))}
+              countsLoading={!list}
             />
-            {list.counts[group] > 0 ? (
+            {!list || list.counts[group] > 0 ? (
               <PeopleFilterBar
-                rows={list.rows}
+                rows={list?.rows ?? []}
                 group={group}
                 filters={filters}
                 onFilters={onFilters}
-                count={plural(rows.length, text.filters.count)}
+                count={list ? plural(rows.length, text.filters.count) : ''}
               />
             ) : null}
             <p className="e-visually-hidden" role="status">
               {searching || filtering ? plural(rows.length, text.results) : ''}
             </p>
-            {rows.length === 0 ? (
+            {!list ? (
+              <Skeleton shape="table" label={text.loading} />
+            ) : rows.length === 0 ? (
               searching ? (
                 <p className="pp-note">{interpolate(text.noMatch, { query: query.trim() })}</p>
               ) : filtering ? (
@@ -238,29 +243,29 @@ export function PeoplePage() {
   const filters = parseFilters(params)
   const onGroup = (next: PeopleGroup) => setParams(filterParams(next, filters), { replace: true })
   const onFilters = (next: PeopleFilters) => setParams(filterParams(group, next), { replace: true })
-  if (list.status === 'ready')
+  if (list.status === 'error')
     return (
-      <PeopleContent
-        list={list.data}
-        group={group}
-        onGroup={onGroup}
-        filters={filters}
-        onFilters={onFilters}
-      />
-    )
-  return (
-    <>
-      <PageHeader title={text.title} />
-      <div className="e-body pp-body">
-        <div className="e-model pp-model">
-          <ModelHead eyebrow={text.eyebrow} title={text.title} pending={list.status === 'loading'} />
-          <div className="pp-list">
-            <ResourceView resource={list} loading={text.loading} shape="table" error={text.error}>
-              {() => null}
-            </ResourceView>
+      <>
+        <PageHeader title={text.title} />
+        <div className="e-body pp-body">
+          <div className="e-model pp-model">
+            <ModelHead eyebrow={text.eyebrow} title={text.title} />
+            <div className="pp-list">
+              <ResourceView resource={list} loading={text.loading} shape="table" error={text.error}>
+                {() => null}
+              </ResourceView>
+            </div>
           </div>
         </div>
-      </div>
-    </>
+      </>
+    )
+  return (
+    <PeopleContent
+      list={list.status === 'ready' ? list.data : null}
+      group={group}
+      onGroup={onGroup}
+      filters={filters}
+      onFilters={onFilters}
+    />
   )
 }

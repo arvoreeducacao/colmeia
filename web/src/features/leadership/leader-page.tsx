@@ -629,17 +629,14 @@ export function LeaderLoading({ own = false }: { own?: boolean } = {}) {
         <div className="ld-grid">
           <div className="ld-grid-main">
             <BoneSection>
-              <ul className="ld-contacts">
+              <div className="ld-bone-table">
                 {contactBones.map((bone) => (
-                  <li key={bone} className="ld-contact">
+                  <div key={bone} className="ld-bone-row ld-bone-person">
                     <i className="sk-bone sk-round" />
-                    <div className="ld-bone-lines">
-                      <i className="sk-bone ld-bone-short" />
-                      <i className="sk-bone ld-bone-shorter" />
-                    </div>
-                  </li>
+                    <i className="sk-bone ld-bone-short" />
+                  </div>
                 ))}
-              </ul>
+              </div>
             </BoneSection>
           </div>
           <div className="ld-grid-side">

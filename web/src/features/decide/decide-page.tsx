@@ -414,7 +414,7 @@ export function DecideBox({
 
 export function DecideLoading({ now = new Date() }: { now?: Date }) {
   return (
-    <div className="dc" aria-busy="true">
+    <div className="dc" role="status" aria-busy="true" aria-label={t.loading}>
       <header className="dc-head">
         <p className="dc-date">{dateLine(now)}</p>
         <h2 className="dc-h1">{t.title}</h2>
@@ -422,12 +422,6 @@ export function DecideLoading({ now = new Date() }: { now?: Date }) {
           <i className="sk-bone dc-bone-summary" aria-hidden="true" />
         </div>
       </header>
-      <div className="dc-hero dc-hero-bones" role="status" aria-label={t.loading}>
-        <Bone width="160px" />
-        <Bone width="72%" height={20} />
-        <Bone width="48%" />
-        <span className="dc-bone-button" />
-      </div>
       <div className="dc-groups" aria-hidden="true">
         <section className="dc-group">
           <span className="dc-group-title">

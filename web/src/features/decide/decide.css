@@ -510,19 +510,6 @@
   margin: 4px 0;
 }
 
-.dc-hero-bones {
-  width: 100%;
-}
-
-.dc-bone-button {
-  display: block;
-  width: 140px;
-  height: 36px;
-  margin-top: var(--cera-space-3);
-  border-radius: var(--r-control);
-  background: var(--line-2);
-}
-
 .dc-bone-row {
   display: grid;
   gap: var(--cera-space-2);

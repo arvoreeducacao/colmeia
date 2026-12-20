@@ -313,7 +313,8 @@ kbd,
   color: var(--muted);
 }
 
-.e-model-summary-bone {
+.e-model-summary-bone,
+.sk-bone.e-model-summary-bone {
   display: block;
   width: min(420px, 70vw);
   height: 18px;
