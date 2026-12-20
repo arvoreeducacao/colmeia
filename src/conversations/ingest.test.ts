@@ -4,6 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createFakeGateway, type FakeGateway } from '../agents/fake-gateway.js'
 import { SessionStore } from '../auth/sessions.js'
 import type { ComplianceEvidence } from '../compliance/vault.js'
+import { loadConductJudge } from '../conduct/judge.js'
 import { people } from '../core/fixtures.js'
 import { CoreStore } from '../core/store.js'
 import type { Person } from '../core/types.js'
@@ -78,6 +79,14 @@ const hooksOf = (conversations: ConversationsModule) => {
   }
 }
 
+describe('conduct judge switch', () => {
+  it('is on only when the variable says on', () => {
+    expect(loadConductJudge({})).toBe(false)
+    expect(loadConductJudge({ CONDUCT_JUDGE: 'off' })).toBe(false)
+    expect(loadConductJudge({ CONDUCT_JUDGE: ' ON ' })).toBe(true)
+  })
+})
+
 describe('keep audio switch', () => {
   it('is on only when the variable says on', () => {
     expect(loadKeepAudio({})).toBe(false)
@@ -96,6 +105,7 @@ describe.skipIf(!testDatabaseUrl)('meeting ingest', () => {
   let sessions: SessionStore
   let conversations: ConversationsModule
   let withAudio: ConversationsModule
+  let judgeOff: ConversationsModule
   let post: ReturnType<typeof hooksOf>
   let postWithAudio: ReturnType<typeof hooksOf>
   let clock = new Date('2027-03-01T12:00:00Z')
@@ -135,6 +145,7 @@ describe.skipIf(!testDatabaseUrl)('meeting ingest', () => {
       slack: { direct: slack },
       roles: sessions,
       baseUrl: 'https://people.example.com',
+      conductJudge: true,
       compliance: {
         async seal(evidence: ComplianceEvidence) {
           sealed.push(evidence)
@@ -157,6 +168,7 @@ describe.skipIf(!testDatabaseUrl)('meeting ingest', () => {
     }
     conversations = createConversationsModule(base)
     withAudio = createConversationsModule({ ...base, keepAudio: true })
+    judgeOff = createConversationsModule({ ...base, conductJudge: false })
     post = hooksOf(conversations)
     postWithAudio = hooksOf(withAudio)
     await conversations.seedStarter()
@@ -236,6 +248,21 @@ describe.skipIf(!testDatabaseUrl)('meeting ingest', () => {
       error: 'invalid_input',
       issues: [{ path: 'lines.0.text', code: 'too_big' }],
     })
+  })
+
+  it('reads no meeting for conduct while the judge is off, and still stores it with its climate', async () => {
+    gateway.answer('conversations_judge_conduct', judgment(40))
+    const before = gateway.calls.length
+    const sealedBefore = sealed.length
+    const climateBefore = await count('conversation_climate')
+    const response = await hooksOf(judgeOff)(meeting('judge-off', { transcript: 'Marcos: oi' }))
+    expect(response.body).toMatchObject({ status: 'stored' })
+    expect(response.body).not.toHaveProperty('keepAudio')
+    const calls = gateway.calls.slice(before).map((call) => call.feature)
+    expect(calls.filter((feature) => feature.includes('conduct'))).toEqual([])
+    expect(calls).toContain('conversations_read_climate')
+    expect(sealed).toHaveLength(sealedBefore)
+    expect(await count('conversation_climate')).toBe(climateBefore + 1)
   })
 
   it('leaves keepAudio out while the switch is off and for meetings without a case', async () => {

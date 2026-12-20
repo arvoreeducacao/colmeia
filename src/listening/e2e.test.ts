@@ -1019,6 +1019,7 @@ describe.skipIf(!testDatabaseUrl)('the listening channel sealed end to end', () 
         core: coreStore,
         vault: fieldVault,
         gateway,
+        conductJudge: true,
         compliance: createComplianceVault({
           config: { keyId: '', bucket: 'bucket', recipients: [] },
           s3: {

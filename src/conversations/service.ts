@@ -254,6 +254,7 @@ export type ConversationsDeps = {
   gateway: ModelGateway
   actions: AgentActionLog
   compliance?: ComplianceCases | null
+  conductJudge?: boolean
   keepAudio?: boolean
   conductCutoff?: Date
   calendar?: MeetingCalendar | null
@@ -479,7 +480,11 @@ export class ConversationsService {
       : (input.transcript ?? null)
     const meeting = input.channel === 'meeting'
     const judging: JudgingContext | null =
-      meeting && transcript && !known && heldAfterCutoff(new Date(heldAt), this.cutoff)
+      this.deps.conductJudge === true &&
+      meeting &&
+      transcript &&
+      !known &&
+      heldAfterCutoff(new Date(heldAt), this.cutoff)
         ? {
             source: input.source,
             externalId: input.externalId,

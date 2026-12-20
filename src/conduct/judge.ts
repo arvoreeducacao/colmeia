@@ -3,6 +3,11 @@ import type { ModelCall, ModelGateway } from '../agents/gateway.js'
 
 export const CONDUCT_JUDGE_VERSION = 2
 
+export const conductJudgeVariable = 'CONDUCT_JUDGE'
+
+export const loadConductJudge = (env: NodeJS.ProcessEnv = process.env) =>
+  env[conductJudgeVariable]?.trim().toLowerCase() === 'on'
+
 export const CONDUCT_JUDGE_CUTOFF = new Date('2026-12-18T00:00:00-03:00')
 
 export const heldAfterCutoff = (heldAt: Date, cutoff: Date = CONDUCT_JUDGE_CUTOFF) =>
