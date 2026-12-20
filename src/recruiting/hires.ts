@@ -1,4 +1,5 @@
 import type { Reader } from '../security/audit.js'
+import { type EmailFacts, parseGmailId } from './mailboxes.js'
 import type { CandidateMessenger, MessageTemplate } from './ports.js'
 import { DIRECT_HIRE_TEMPLATE, type RecruitingStore } from './store.js'
 
@@ -29,6 +30,7 @@ export type HireDelivery = { channel: 'email' | 'whatsapp'; whatsapp?: boolean }
 export type HireChannel = 'email' | 'whatsapp'
 
 export type HireConversationLine = {
+  externalId?: string | null
   channel: HireChannel
   direction: 'inbound' | 'outbound'
   body: string
@@ -46,6 +48,7 @@ export type RecruitingHires = {
   conversation(applicationId: string): Promise<HireConversationLine[]>
   heldBy(applicationId: string): Promise<string | null>
   reply(applicationId: string, text: string, channel?: HireChannel): Promise<void>
+  emailFacts?(externalId: string): Promise<EmailFacts | null>
   handTo(applicationId: string, personId: string, summary: string): Promise<void>
 }
 
@@ -63,6 +66,7 @@ export function createRecruitingHires(deps: {
   store: RecruitingStore
   messenger: CandidateMessenger
   now?: () => Date
+  emailFacts?: (externalId: string) => Promise<EmailFacts | null>
 }): RecruitingHires {
   const { store, messenger } = deps
   const now = deps.now ?? (() => new Date())
@@ -77,6 +81,7 @@ export function createRecruitingHires(deps: {
     return { application, opening, candidate }
   }
   return {
+    emailFacts: deps.emailFacts,
     async receive(applicationId, message) {
       if (await store.hasMessage(message.externalId)) return false
       await store.addMessage({
@@ -91,6 +96,7 @@ export function createRecruitingHires(deps: {
     async conversation(applicationId) {
       const history = await store.listMessages(reader('admission_conversation'), applicationId)
       return history.map((m) => ({
+        externalId: m.externalId,
         channel: m.channel,
         direction: m.direction,
         body: m.body,
@@ -113,7 +119,7 @@ export function createRecruitingHires(deps: {
           channel: 'email',
           to,
           body: text,
-          senderId: loaded.opening.requestedBy,
+          senderId: parseGmailId(thread.externalId)?.personId ?? loaded.opening.requestedBy,
           thread: thread.externalId,
         })
         await store.addMessage({

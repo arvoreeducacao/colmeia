@@ -33,6 +33,8 @@ export type EmailReply = {
   sameDomain: boolean
 }
 
+export type EmailFacts = { from: string; sentAt: string | null; automatic: boolean; sameDomain: boolean }
+
 const domainOf = (address: string) => address.slice(address.lastIndexOf('@') + 1).toLowerCase()
 
 export function parseGmailId(externalId: string | null | undefined) {
@@ -147,6 +149,20 @@ export class Mailboxes {
         ...message,
         id: gmailId(parsed.personId, parsed.threadId, message.id),
       })),
+    }
+  }
+
+  async emailFacts(externalId: string): Promise<EmailFacts | null> {
+    const parsed = parseGmailId(externalId)
+    if (!parsed) return null
+    const { mailbox, messages } = await this.thread(externalId)
+    const message = messages.find((m) => m.id === externalId)
+    if (!message) return null
+    return {
+      from: message.from,
+      sentAt: message.sentAt,
+      automatic: message.automatic,
+      sameDomain: domainOf(message.from) === domainOf(mailbox),
     }
   }
 

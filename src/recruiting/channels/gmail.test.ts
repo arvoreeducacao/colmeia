@@ -93,5 +93,6 @@ describe('gmail channel', () => {
     ).toBe(true)
     expect(isAutomatic([], 'mailer-daemon@googlemail.com')).toBe(true)
     expect(isAutomatic([], 'caio@example.com')).toBe(false)
+    expect(isAutomatic(h('X-Auto-Response-Suppress', 'All'), 'caio@example.com')).toBe(false)
   })
 })

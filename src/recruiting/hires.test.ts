@@ -110,20 +110,20 @@ describe('messages to a hire', () => {
     ])
   })
 
-  it('answers by e-mail in the same thread, from the mailbox of whoever opened the opening', async () => {
+  it('answers by e-mail in the same thread, from the mailbox that owns the thread', async () => {
     const { hires, sent, added } = setup({
       phone: true,
       history: [
         {
           channel: 'email',
           direction: 'outbound',
-          externalId: 'gmail:gente:t1:m1',
+          externalId: 'gmail:outra-dona:t1:m1',
           sentAt: '2027-02-28T10:00:00Z',
         },
         {
           channel: 'email',
           direction: 'inbound',
-          externalId: 'gmail:gente:t1:m2',
+          externalId: 'gmail:outra-dona:t1:m2',
           sentAt: '2027-03-01T10:00:00Z',
         },
       ],
@@ -133,8 +133,8 @@ describe('messages to a hire', () => {
       expect.objectContaining({
         channel: 'email',
         to: 'bianca@example.org',
-        senderId: 'gente',
-        thread: 'gmail:gente:t1:m2',
+        senderId: 'outra-dona',
+        thread: 'gmail:outra-dona:t1:m2',
         body: 'Oi, Bianca! Falta só o comprovante.',
       }),
     ])
