@@ -205,6 +205,44 @@ describe('access executors', () => {
     expect(await local.service.openTasksFor(ids.bruno)).toEqual([])
   })
 
+  it.each(['position_changed', 'requested'] as const)(
+    'closes a %s revoke by hand when the executor removes the whole account and the person stays',
+    async (reason) => {
+      const whole = fakeExecutor('slack')
+      const local = await setup([arvore.executor, { ...whole.executor, removesWholeAccount: true }])
+      await local.service.completeTask(peopleTeam, await taskOf(local, 'slack'))
+      const bruno = local.people.people.find((item) => item.id === ids.bruno)
+      if (!bruno) throw new Error('missing person')
+      if (reason === 'requested') {
+        await local.service.request(peopleTeam, {
+          personId: ids.bruno,
+          systemId: 'slack',
+          action: 'revoke',
+        })
+      } else {
+        bruno.positionId = ids.support
+        await local.service.reconcile(bruno)
+      }
+      const revoke = (await local.service.openTasksFor(ids.bruno)).find((task) => task.action === 'revoke')
+      expect(revoke).toMatchObject({ systemId: 'slack', reason })
+      if (reason === 'requested') await local.service.completeTask(peopleTeam, revoke?.id ?? '')
+      else expect(await local.service.completeLeftovers(peopleTeam)).toBe(1)
+      expect(whole.calls.revoke).toEqual([])
+      expect(await local.repository.listGrants(ids.bruno)).toEqual([
+        expect.objectContaining({ systemId: 'slack', status: 'revoked' }),
+      ])
+    },
+  )
+
+  it('removes the whole account once the person has left', async () => {
+    const whole = fakeExecutor('slack')
+    const local = await setup([arvore.executor, { ...whole.executor, removesWholeAccount: true }])
+    await local.service.completeTask(peopleTeam, await taskOf(local, 'slack'))
+    await leave(local)
+    expect(await local.service.approveRevocations(ids.bruno, ids.peopleLead)).toEqual({ done: 1, failed: 0 })
+    expect(whole.calls.revoke).toHaveLength(1)
+  })
+
   it('waits on the board for the approval, then runs the revokes when it comes', async () => {
     await ctx.service.completeTask(peopleTeam, await taskOf(ctx, 'arvore'))
     await ctx.service.completeTask(peopleTeam, await taskOf(ctx, 'slack'))

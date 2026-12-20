@@ -397,7 +397,11 @@ export class AccessService {
     const grants = await repository.listGrants(task.personId)
     const current = grants.find((grant) => grant.systemId === task.systemId && grant.status === 'active')
     const found = this.executorFor(task.systemId)
-    const executor = task.action === 'revoke' || found?.grant ? found : undefined
+    const byHand =
+      task.action === 'grant'
+        ? !found?.grant
+        : found?.removesWholeAccount === true && person !== undefined && keepsAccessOf(person)
+    const executor = byHand ? undefined : found
     let accountRef = current?.accountRef ?? null
     if (executor) {
       if (!person) throw new AccessError('unknown_person')
