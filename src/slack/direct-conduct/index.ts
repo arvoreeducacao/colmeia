@@ -252,7 +252,7 @@ export class DirectConduct {
           window.from >= this.cutoff.getTime() &&
           (await this.readChannel(compliance, channel.id, day, channel.ids, survey.members, messages))
         if (sealed) totals.cases += 1
-        await this.recordContact(channel.id, day, channel.ids, survey.members, messages, judged && !sealed)
+        await this.recordContact(channel.id, day, channel.ids, survey.members, messages, !sealed)
       } catch (error) {
         totals.failed += 1
         this.logFailure('reading', error)

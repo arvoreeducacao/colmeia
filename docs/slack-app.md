@@ -77,7 +77,7 @@ The climate reading has two Slack sources, both in `src/pulse/slack-climate.ts`:
 
 ## Direct message conduct reading
 
-Colmeia reads the direct messages (one-to-one and group) of each closed local day (`TIME_ZONE`, default `America/Sao_Paulo`) and looks for harassment, threats, discrimination and humiliation. It runs only when the personal connection, the AI gateway and the compliance vault are all configured. The conduct judge reads the day only when `CONDUCT_JUDGE=on` (decision 42); off, the default, the day is still read for the climate and the chat contact, never for conduct, and no case is kept.
+Colmeia reads the direct messages (one-to-one and group) of each closed local day (`TIME_ZONE`, default `America/Sao_Paulo`) and looks for harassment, threats, discrimination and humiliation. It runs only when the personal connection, the AI gateway and the compliance vault are all configured. The conduct judge reads the day only when `CONDUCT_JUDGE=on` (decision 42, paused until it is calibrated); off, the default, the day is still read for the climate and the chat contact with its feedback, and no case is kept.
 
 - A conversation is read only when every member of it is a connected person, checked on each run. A conversation with a person who is not connected, with a bot or with Slackbot is not read, and a person who disconnects leaves the reading from the next run. A conversation seen by several connected members is read once, with one member's token.
 - It is read only: the user tokens call `conversations.list`, `conversations.members`, `conversations.history`, `conversations.replies` and `auth.test`, and never post, react or join. A `429` waits for `Retry-After`.

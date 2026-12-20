@@ -568,17 +568,14 @@ describe('direct messages with the conduct judge off', () => {
     expect(h.saved).toEqual([])
   })
 
-  it('still counts the chat contact, without the lines for the feedback reading', async () => {
-    const h = setup({ ...oneOnOne, judge: false })
+  it('still counts the chat contact with the lines of the day for the feedback reading', async () => {
+    const h = setup({ ...oneOnOne, flagged: [1], judge: false })
     await h.service.runOnce()
     expect(h.contacts).toEqual([
-      {
-        source: 'slack_dm',
+      expect.objectContaining({
         externalId: 'D1:2026-12-17',
-        channel: 'chat',
-        startedAt: new Date(Number(at('15:30:10')) * 1000).toISOString(),
-        participants: ['ana@example.com', 'bruno@example.com'],
-      },
+        transcript: expect.stringMatching(/ana@example\.com: .+\n.*bruno@example\.com: /),
+      }),
     ])
   })
 
