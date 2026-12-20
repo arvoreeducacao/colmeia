@@ -43,14 +43,14 @@ export function serviceAccountTokens(
   now: () => number = Date.now,
 ) {
   const cache = new Map<string, { token: string; expiresAt: number }>()
-  return async (subject: string | null, scope: string): Promise<string> => {
-    const cacheKey = `${subject ?? ''} ${scope}`
+  return async (subject: string, scope: string): Promise<string> => {
+    const cacheKey = `${subject} ${scope}`
     const cached = cache.get(cacheKey)
     if (cached && cached.expiresAt > now() + 60_000) return cached.token
     const issuedAt = Math.floor(now() / 1000)
     const unsigned = `${base64url({ alg: 'RS256', typ: 'JWT' })}.${base64url({
       iss: key.client_email,
-      ...(subject ? { sub: subject } : {}),
+      sub: subject,
       scope,
       aud: TOKEN_URL,
       iat: issuedAt,

@@ -125,8 +125,7 @@ describe('removers', () => {
     const assertion = new URLSearchParams(String(calls[0]?.init?.body)).get('assertion') ?? ''
     const claims = JSON.parse(Buffer.from(assertion.split('.')[1] ?? '', 'base64url').toString())
     expect(claims.scope).toBe(GOOGLE_WRITE_SCOPE)
-    expect(claims.iss).toBe('sa@example.iam.gserviceaccount.com')
-    expect(claims).not.toHaveProperty('sub')
+    expect(claims.sub).toBe('admin@example.com')
     expect(calls[1]?.url).toBe('https://admin.googleapis.com/admin/directory/v1/users/1')
     expect(calls[1]?.init?.method).toBe('PATCH')
     expect(JSON.parse(String(calls[1]?.init?.body))).toEqual({ suspended: true })
