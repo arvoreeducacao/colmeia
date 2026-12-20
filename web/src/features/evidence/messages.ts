@@ -12,7 +12,10 @@ export const messages = {
   },
   sources: {
     zumzum: { name: 'Zum-Zum', text: 'Reuniões gravadas e o feedback dito nelas' },
-    slack: { name: 'Slack', text: 'Feedback que a liderança dá em mensagem direta' },
+    slack: {
+      name: 'Slack',
+      text: 'Feedback já guardado de mensagens diretas. A Colmeia não lê mais feedback novo nelas',
+    },
     github: { name: 'GitHub', text: 'PRs mesclados e revisões de PR' },
     propolis: { name: 'Própolis', text: 'Tarefas de iniciativa e pedidos entregues' },
   },

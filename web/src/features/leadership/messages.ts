@@ -150,9 +150,9 @@ export const messages = {
       scoreHelp:
         'Média de 0 a 10 das reuniões gravadas pelo Zum-Zum que a liderança conduziu no período: 1:1 e reunião de resultado. A IA confere na transcrição cada ponto da régua, e a nota é a soma dos pesos dos pontos cumpridos. “Antes” é a média do período anterior, do mesmo tamanho.',
       givenHelp:
-        'Feedbacks que a liderança deu ao time no período. A IA acha o feedback na transcrição das reuniões gravadas pelo Zum-Zum e nas conversas diretas no Slack com cada pessoa do time.',
+        'Feedbacks que a liderança deu ao time no período. A IA acha o feedback na transcrição das reuniões gravadas pelo Zum-Zum. O feedback em conversa direta no Slack só aparece em períodos antigos: a Colmeia não lê mais essas conversas atrás de feedback.',
       withExampleHelp:
-        'Dos feedbacks que a liderança deu no período, quantos trazem uma situação real, na leitura da IA pela régua. O feedback vem das reuniões gravadas pelo Zum-Zum e das conversas diretas no Slack.',
+        'Dos feedbacks que a liderança deu no período, quantos trazem uma situação real, na leitura da IA pela régua. O feedback vem das reuniões gravadas pelo Zum-Zum. Em períodos antigos, vem também das conversas diretas no Slack.',
       lateHelp:
         'Pessoas do time sem nenhuma conversa com a liderança há mais dias do que o prazo da régua. Conta 1:1 feita na agenda Google, reunião gravada pelo Zum-Zum, conversa direta no Slack e nota de Gente.',
     },

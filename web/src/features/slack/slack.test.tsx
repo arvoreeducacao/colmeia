@@ -114,7 +114,7 @@ describe('result notice', () => {
     expect(html).toContain('sl-notice ok')
     expect(html).toContain('role="status"')
     expect(html).toContain(
-      '<b>Slack conectado.</b> A Colmeia passa a ler os canais públicos em que você está e as conversas diretas em que todas as pessoas conectaram, e anota o feedback que a liderança dá nas mensagens diretas.',
+      '<b>Slack conectado.</b> A Colmeia passa a ler os canais públicos em que você está e as conversas diretas em que todas as pessoas conectaram, só para o clima do time.',
     )
     expect(html).toContain('aria-label="Fechar aviso"')
   })
@@ -211,11 +211,9 @@ describe('what is read', () => {
       'O que sai dessa leitura',
       'Temas de clima do time',
       'Só temas que juntam 5 pessoas ou mais, sem nome e sem citação.',
-      'Feedback da liderança',
-      'a IA guarda só esse trecho como evidência de feedback e avaliação. Só as duas pessoas leem o trecho.',
       'O que nunca aparece',
       'Suas mensagens para Gente ou quem administra a Colmeia',
-      'O que você escreve à sua liderança. Da conversa com ela, só fica o feedback que ela dá a você',
+      'O que você e a sua liderança escrevem um ao outro',
       'Conversa inteira',
       'Conversa com alguém que não conectou o Slack',
       'Canais privados',
