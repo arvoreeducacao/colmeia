@@ -155,7 +155,7 @@ export type RecruitingClient = {
   getApplication(applicationId: string): Promise<Application>
   getApplicationInsider(applicationId: string): Promise<Insider | null>
   markApplicationInsider(applicationId: string, personId: string): Promise<Insider | null>
-  listConversations(): Promise<Conversations>
+  listConversations(options?: { summary?: boolean }): Promise<Conversations>
   listMine(): Promise<LeaderOpenings>
   getMine(openingId: string): Promise<LeaderOpening>
   getInterviewTranscript(interviewId: string): Promise<TranscriptLine[]>
@@ -354,7 +354,8 @@ export function createHttpRecruitingClient(
     markApplicationInsider: async (applicationId, personId) =>
       (await write(`/applications/${id(applicationId)}/insider`, insiderResponseSchema, { personId }))
         .insider,
-    listConversations: () => read('/conversations', conversationsSchema),
+    listConversations: (options) =>
+      read(options?.summary ? '/conversations?summary=1' : '/conversations', conversationsSchema),
     listMine: () => read('/mine', leaderOpeningsSchema),
     getMine: (openingId) => read(`/mine/${id(openingId)}`, leaderOpeningSchema),
     getInterviewTranscript: async (interviewId) =>

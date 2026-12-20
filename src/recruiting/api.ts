@@ -512,7 +512,9 @@ export function createRecruitingApi({
   api.get('/conversations', async (c) => {
     const viewer = viewerOf(c)
     if (!isPeopleTeam(viewer)) return c.json({ error: 'forbidden' }, 403)
-    const rows = await store.conversationRows(viewerReader(viewer, 'conversations_inbox'))
+    const rows = await store.conversationRows(viewerReader(viewer, 'conversations_inbox'), {
+      bodies: c.req.query('summary') !== '1',
+    })
     const [names, admissions] = await Promise.all([
       people(rows.flatMap((row) => [row.takenOverBy, row.last.sentBy])),
       Promise.all(

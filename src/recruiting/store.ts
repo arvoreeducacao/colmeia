@@ -3,6 +3,7 @@ import type { ContractType } from '../careers/types.js'
 import type { Pool } from '../db/pool.js'
 import type { Stage, TrialKind } from '../flows/types.js'
 import type { Reader } from '../security/audit.js'
+import { RecentReads } from '../security/recent-reads.js'
 import type { FieldVault, SealedRef } from '../security/vault.js'
 import type {
   Application,
@@ -415,6 +416,8 @@ const prefixed = (alias: string) =>
 export type GuidanceEntry = { body: string; updatedBy: string; updatedAt: string }
 
 export class RecruitingStore {
+  private readonly inboxReads = new RecentReads()
+
   constructor(
     private readonly pool: Pool,
     private readonly vault: FieldVault,
@@ -1091,7 +1094,10 @@ export class RecruitingStore {
     }))
   }
 
-  async conversationRows(reader: Reader, limit = 200): Promise<ConversationRow[]> {
+  async conversationRows(
+    reader: Reader,
+    { bodies = true, limit = 200 }: { bodies?: boolean; limit?: number } = {},
+  ): Promise<ConversationRow[]> {
     const { rows } = await this.pool.query<{
       application_id: string
       opening_id: string
@@ -1130,13 +1136,16 @@ export class RecruitingStore {
        LIMIT $1`,
       [limit],
     )
-    const bodies = await this.vault.read(
-      reader,
-      rows.map((row) => ({
-        ...candidateField(row.candidate_id, 'message', row.last_id),
-        sealed: row.last_body,
-      })),
-    )
+    const texts = bodies
+      ? await this.vault.read(
+          reader,
+          rows.map((row) => ({
+            ...candidateField(row.candidate_id, 'message', row.last_id),
+            sealed: row.last_body,
+          })),
+          this.inboxReads,
+        )
+      : []
     return rows.map((row, index) => ({
       applicationId: row.application_id,
       openingId: row.opening_id,
@@ -1147,7 +1156,7 @@ export class RecruitingStore {
       takenOverBy: row.taken_over_by,
       takenOverAt: row.taken_over_at?.toISOString() ?? null,
       last: {
-        body: bodies[index] ?? '',
+        body: texts[index] ?? '',
         direction: row.last_direction,
         channel: row.last_channel,
         sentBy: row.last_sent_by,
