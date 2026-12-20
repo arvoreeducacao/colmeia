@@ -3,6 +3,8 @@ import type { AgentActionLog } from '../agents/actions.js'
 import { createFakeGateway } from '../agents/fake-gateway.js'
 import type { FlowRequest, FlowStep } from '../flows/model.js'
 import type { Hire, HireConversationLine, RecruitingHires } from '../recruiting/hires.js'
+import type { EmailFacts } from '../recruiting/mailboxes.js'
+import { ChannelUnavailableError } from '../recruiting/ports.js'
 import { AdmissionConversation } from './conversation.js'
 
 const hire: Hire = {
@@ -42,7 +44,14 @@ const steps = [
 ] as unknown as FlowStep[]
 
 function setup(
-  options: { heldBy?: string | null; handoff?: boolean; duplicate?: boolean; open?: boolean } = {},
+  options: {
+    heldBy?: string | null
+    handoff?: boolean
+    duplicate?: boolean
+    open?: boolean
+    facts?: Record<string, EmailFacts>
+    mailboxOff?: boolean
+  } = {},
 ) {
   const lines: HireConversationLine[] = [
     {
@@ -76,7 +85,9 @@ function setup(
     },
     conversation: async () => lines,
     heldBy: async () => holder,
+    emailFacts: async (externalId) => options.facts?.[externalId] ?? null,
     reply: async (_id, text, channel) => {
+      if (options.mailboxOff && channel === 'email') throw new ChannelUnavailableError('email')
       replies.push(text)
       replyChannels.push(channel)
     },
@@ -253,21 +264,58 @@ describe('the admission agent by e-mail', () => {
     expect(await setup({ open: false }).conversation.isOpen('app-1')).toBe(false)
   })
 
-  it('does not answer an e-mail on hand back, since it may be automatic, old or from another address', async () => {
-    const held = setup({ heldBy: 'people-2' })
-    await held.conversation.receive('app-1', email('Estou de férias até dia 10.', { automatic: true }))
-    const back = setup()
+  const handBack = async (facts: Partial<EmailFacts> | null) => {
+    const back = setup({
+      facts: facts
+        ? {
+            'gmail:leader-1:t1:9': {
+              from: 'marina@example.com',
+              sentAt: '2027-01-02T11:00:00Z',
+              automatic: false,
+              sameDomain: false,
+              ...facts,
+            },
+          }
+        : {},
+    })
     const lines = await back.conversation['deps'].hires.conversation('app-1')
     lines.push({
+      externalId: 'gmail:leader-1:t1:9',
       channel: 'email',
       direction: 'inbound',
-      body: 'Estou de férias até dia 10.',
+      body: 'Mensagem que chegou enquanto alguém estava com a conversa.',
       byPerson: false,
       at: '',
     })
     await back.conversation.resume('app-1')
-    expect(back.gateway.calls).toEqual([])
-    expect(back.replies).toEqual([])
+    return back
+  }
+
+  it('answers an e-mail from the person on hand back, in the same thread', async () => {
+    const back = await handBack({})
+    expect(back.replyChannels).toEqual(['email'])
+  })
+
+  it('does not answer on hand back an out-of-office, an old e-mail or another address', async () => {
+    for (const facts of [
+      { automatic: true },
+      { sentAt: '2026-12-31T09:00:00Z' },
+      { from: 'marina.pessoal@example.org' },
+      { from: 'dp@colmeia.example.com', sameDomain: true },
+      null,
+    ]) {
+      const back = await handBack(facts)
+      expect(back.gateway.calls).toEqual([])
+      expect(back.replies).toEqual([])
+    }
+  })
+
+  it('warns who runs the admission when the mailbox of the thread is not connected', async () => {
+    const { conversation, replies, notices } = setup({ mailboxOff: true })
+    await conversation.receive('app-1', email('Recebi o link.'))
+    expect(replies).toEqual([])
+    expect(notices.map((n) => n.personId)).toEqual(['people-2'])
+    expect(notices[0]?.text).toContain('não está conectada')
   })
 
   it('records a reply from another address and only warns who runs the admission', async () => {
