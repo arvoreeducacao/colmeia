@@ -222,6 +222,49 @@ describe('access board with account readings', () => {
     expect(removed).toEqual([])
   })
 
+  it('stops listing a kept account as still to revoke for the departure checklist', async () => {
+    const { service } = setup(() => [
+      reading('google', 'Google Workspace', [ids.ana]),
+      reading('hubspot', 'HubSpot', [ids.ana]),
+    ])
+    const task = await service.request(peopleTeam, {
+      personId: ids.ana,
+      systemId: 'google',
+      action: 'revoke',
+    })
+    await service.dismissTask(peopleTeam, task.id)
+    expect((await service.personAccess(ids.ana)).granted.map((item) => item.systemId)).toEqual(['hubspot'])
+    await service.request(peopleTeam, { personId: ids.ana, systemId: 'google', action: 'revoke' })
+    expect((await service.personAccess(ids.ana)).granted.map((item) => item.systemId).sort()).toEqual([
+      'google',
+      'hubspot',
+    ])
+  })
+
+  it('does not reopen the removal of a kept account when the person is reconciled again', async () => {
+    const { service, repository, people } = setup(() => [reading('google', 'Google Workspace', [ids.ana])])
+    await repository.saveGrant({
+      id: 'ana-google',
+      personId: ids.ana,
+      systemId: 'google',
+      scope: null,
+      source: 'manual',
+      positionId: null,
+      status: 'active',
+      grantedAt: '2025-01-01T10:00:00.000Z',
+      revokedAt: null,
+      accountRef: null,
+    })
+    const ana = people.people.find((item) => item.id === ids.ana)
+    if (!ana) throw new Error('missing person')
+    await service.reconcile(ana)
+    const [opened] = await repository.listTasks({ personId: ids.ana, status: 'open' })
+    await service.dismissTask(peopleTeam, opened?.id ?? '')
+    await service.reconcile(ana)
+    expect(await repository.listTasks({ personId: ids.ana, status: 'open' })).toEqual([])
+    expect((await service.personAccess(ids.ana)).granted).toEqual([])
+  })
+
   it('offers the removal again when the person came back and left after the account was kept', async () => {
     const { service, people } = setup(() => [reading('google', 'Google Workspace', [ids.ana])])
     const task = await service.request(peopleTeam, {

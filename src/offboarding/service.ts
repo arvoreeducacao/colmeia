@@ -551,7 +551,7 @@ export class OffboardingService {
       if (botWaits) return waiting('Vínculo encerrado e os acessos da Colmeia revogados.', [])
       return {
         status: 'done',
-        note: `Vínculo encerrado e todos os acessos revogados.${botNote}`,
+        note: `Vínculo encerrado e nenhuma revogação pendente.${botNote}`,
         output: endOutputSchema.parse({ offboardedOn, pending: [], ...botOutput }),
       }
     }

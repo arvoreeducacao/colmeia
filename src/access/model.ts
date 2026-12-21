@@ -64,6 +64,7 @@ export function planReconcile(input: {
   packages: ReadonlyMap<string, AccessPackage>
   grants: readonly Grant[]
   openTasks: readonly AccessTask[]
+  kept?: ReadonlySet<string>
 }): ReconcilePlan {
   const { person, grants, openTasks } = input
   const leaving = !keepsAccess.has(person.status)
@@ -100,6 +101,7 @@ export function planReconcile(input: {
   for (const grant of active) {
     if (openFor('revoke', grant.systemId)) continue
     if (leaving) {
+      if (input.kept?.has(grant.systemId)) continue
       plan.open.push(revokeDraft(grant, 'offboarded'))
       continue
     }
