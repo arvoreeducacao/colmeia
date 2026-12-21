@@ -92,6 +92,20 @@ export type JourneyDeps = {
   gateway?: ModelGateway
   actions?: AgentActionLog
   baseUrl: string
+  slackSignupUrl?: string | null
+}
+
+export function slackSignupUrlOf(env: NodeJS.ProcessEnv): string | null {
+  const value = env.SLACK_SIGNUP_URL?.trim()
+  if (!value) return null
+  let url: URL
+  try {
+    url = new URL(value)
+  } catch {
+    throw new Error('SLACK_SIGNUP_URL is not a valid URL')
+  }
+  if (url.protocol !== 'https:') throw new Error('SLACK_SIGNUP_URL must be an https URL')
+  return url.toString()
 }
 
 export class JourneyError extends Error {
@@ -167,6 +181,7 @@ export type TemplateValues = {
   company?: Company
   workEmail?: string | null
   startDate?: string | null
+  slackSignupUrl?: string | null
 }
 
 export function fillTemplate(body: string, values: TemplateValues): string {
@@ -179,6 +194,7 @@ export function fillTemplate(body: string, values: TemplateValues): string {
     .replaceAll('{dia_pagamento}', company.payday)
     .replaceAll('{email_trabalho}', values.workEmail ?? '[cole aqui o e-mail de trabalho]')
     .replaceAll('{data_inicio}', shortDay(values.startDate ?? null))
+    .replaceAll('{slack_cadastro}', values.slackSignupUrl ?? '[cole aqui o link de cadastro do Slack]')
     .trim()
 }
 
@@ -291,8 +307,9 @@ export class JourneyService {
       company,
       workEmail: person?.workEmail ?? null,
       startDate: ctx.request.anchorDate,
+      slackSignupUrl: this.deps.slackSignupUrl ?? null,
     })
-    if (PLACEHOLDER.test(document.body)) {
+    if (PLACEHOLDER.test(document.body) || PLACEHOLDER.test(draft)) {
       if (ctx.step.approval) {
         return {
           status: 'done',

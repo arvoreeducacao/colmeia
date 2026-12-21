@@ -1,0 +1,391 @@
+import { describe, expect, it, vi } from 'vitest'
+import { ExecutorFailure } from '../access/ports.js'
+import { ids, person } from '../access/testing.js'
+import type { Person } from '../core/types.js'
+import { sha256Hex } from './caller-identity.js'
+import { loadAccountsConfig } from './config.js'
+import {
+  createExecutorServiceClient,
+  createServiceExecutor,
+  type ExecutorServiceClient,
+  executorServiceConfigOf,
+  mergeExecutors,
+  type ServiceOrder,
+  type ServiceOutcome,
+  type ServiceSystem,
+  serviceExecutorsOf,
+} from './executor-service.js'
+import { fakeFetch, headerOf } from './fake-fetch.js'
+import { accessSystemOf, createAccountsModule, executorsOf } from './index.js'
+
+const base = 'https://executor.example.com'
+const env = {
+  ACCESS_EXECUTOR_URL: `${base}/`,
+  INTERNAL_ACCESS_CLIENT_ID: 'client-id.access',
+  INTERNAL_ACCESS_CLIENT_SECRET: 'client-value',
+}
+const config = {
+  baseUrl: base,
+  accessHeaders: { 'cf-access-client-id': 'id', 'cf-access-client-secret': 'value' },
+}
+const credentials = async () => ({
+  accessKeyId: 'task-id',
+  secretAccessKey: 'task-value',
+  sessionToken: 'task-token',
+})
+const at = new Date('2026-12-15T15:00:00.000Z')
+
+const leaver = person(ids.bruno, 'Bruno Tavares', { status: 'offboarded', endDate: '2026-12-15' })
+const arriving = person(ids.ana, 'Ana Lima', { status: 'candidate_hired' })
+
+type Signed = { headers: { key: string; value: string }[] }
+const identityOf = (value: string | null) => JSON.parse(decodeURIComponent(value ?? '')) as Signed
+
+const system = (id: string, flags: Partial<ServiceSystem> = {}): ServiceSystem => ({
+  id,
+  name: id === 'github' ? 'GitHub' : 'Dokploy',
+  grant: true,
+  revoke: true,
+  ...flags,
+})
+
+function scripted(answers: ServiceOutcome[]) {
+  const orders: ServiceOrder[] = []
+  const client: ExecutorServiceClient = {
+    systems: async () => [],
+    order: async (order) => {
+      orders.push(order)
+      const next = answers.shift()
+      if (!next) throw new Error('no scripted answer')
+      return next
+    },
+  }
+  return { client, orders }
+}
+
+const peopleOf = (people: Person[]) => ({ listPeople: async () => people })
+
+describe('executor service config', () => {
+  it('is off by default', () => {
+    expect(executorServiceConfigOf({})).toBeNull()
+    expect(loadAccountsConfig({})).toMatchObject({ executorService: null, arrivalGrants: false })
+  })
+
+  it('needs the service token and an https address', () => {
+    expect(executorServiceConfigOf(env)).toEqual({
+      baseUrl: base,
+      accessHeaders: { 'cf-access-client-id': 'client-id.access', 'cf-access-client-secret': 'client-value' },
+    })
+    expect(() => executorServiceConfigOf({ ACCESS_EXECUTOR_URL: base })).toThrow('INTERNAL_ACCESS_CLIENT_ID')
+    expect(() =>
+      executorServiceConfigOf({ ...env, ACCESS_EXECUTOR_URL: 'http://executor.example.com' }),
+    ).toThrow('https')
+    expect(loadAccountsConfig({ ...env, ACCESS_ARRIVAL_GRANTS: 'on' }).arrivalGrants).toBe(true)
+  })
+})
+
+describe('executor service client', () => {
+  it('signs each order with the body hash and sends the service token', async () => {
+    const { fetcher, calls } = fakeFetch({ [`${base}/internal/colmeia/access`]: [{ outcome: 'done' }] })
+    const client = createExecutorServiceClient(config, { fetcher, credentials, now: () => at })
+    const order: ServiceOrder = {
+      action: 'revoke',
+      system: 'dokploy',
+      email: 'bruno.tavares@example.com',
+      name: 'Bruno Tavares',
+      scope: null,
+      githubLogin: null,
+    }
+    expect(await client.order(order)).toEqual({ outcome: 'done', detail: null })
+    const [call] = calls
+    expect(call?.init?.method).toBe('POST')
+    expect(call?.init?.body).toBe(JSON.stringify(order))
+    expect(headerOf(call, 'cf-access-client-id')).toBe('id')
+    expect(headerOf(call, 'cf-access-client-secret')).toBe('value')
+    const bodyHash = sha256Hex(JSON.stringify(order))
+    expect(headerOf(call, 'x-colmeia-body-sha256')).toBe(bodyHash)
+    const identity = identityOf(headerOf(call, 'x-colmeia-identity'))
+    expect(identity.headers.find((item) => item.key === 'x-colmeia-body-sha256')?.value).toBe(bodyHash)
+    expect(identity.headers.find((item) => item.key === 'x-amz-security-token')?.value).toBe('task-token')
+    expect(JSON.stringify(call?.init?.headers)).not.toContain('task-value')
+  })
+
+  it('lists the systems with a signed empty body', async () => {
+    const { fetcher, calls } = fakeFetch({
+      [`${base}/internal/colmeia/systems`]: [
+        { systems: [{ id: 'dokploy', name: 'Dokploy', grant: true, revoke: true }] },
+      ],
+    })
+    const client = createExecutorServiceClient(config, { fetcher, credentials, now: () => at })
+    expect(await client.systems()).toEqual([{ id: 'dokploy', name: 'Dokploy', grant: true, revoke: true }])
+    expect(calls[0]?.init?.method).toBe('GET')
+    expect(calls[0]?.init?.body).toBeUndefined()
+    const identity = identityOf(headerOf(calls[0], 'x-colmeia-identity'))
+    expect(identity.headers.find((item) => item.key === 'x-colmeia-body-sha256')?.value).toBe(sha256Hex(''))
+  })
+
+  it('refuses a systems answer it does not understand', async () => {
+    const { fetcher } = fakeFetch({
+      [`${base}/internal/colmeia/systems`]: [
+        { systems: [{ id: 'Bad Id', name: 'x', grant: 1, revoke: true }] },
+      ],
+    })
+    const client = createExecutorServiceClient(config, { fetcher, credentials })
+    await expect(client.systems()).rejects.toThrow('unexpected answer')
+  })
+
+  it('turns every failure into a reason the people team can read, without secrets', async () => {
+    const order: ServiceOrder = {
+      action: 'grant',
+      system: 'github',
+      email: 'ana.lima@example.com',
+      name: 'Ana Lima',
+      scope: 'devs',
+      githubLogin: null,
+    }
+    const cases: [unknown, string][] = [
+      [{ status: 403 }, 'O serviço de acessos recusou a identidade da Colmeia.'],
+      [{ status: 502 }, 'O serviço de acessos respondeu com erro (502).'],
+      [{ outcome: 'maybe' }, 'O serviço de acessos respondeu de um jeito inesperado.'],
+    ]
+    for (const [answer, reason] of cases) {
+      const { fetcher } = fakeFetch({ [`${base}/internal/colmeia/access`]: [answer] })
+      const client = createExecutorServiceClient(config, { fetcher, credentials })
+      await expect(client.order(order)).rejects.toMatchObject({ message: reason })
+    }
+    const offline = createExecutorServiceClient(config, {
+      fetcher: (async () => {
+        throw new Error('connect ECONNREFUSED with internal detail')
+      }) as typeof fetch,
+      credentials,
+    })
+    await expect(offline.order(order)).rejects.toMatchObject({
+      code: 'service_unreachable',
+      message: 'Não deu para falar com o serviço de acessos.',
+    })
+    const anonymous = createExecutorServiceClient(config, {
+      fetcher: fakeFetch({}).fetcher,
+      credentials: async () => {
+        throw new Error('no container credentials')
+      },
+    })
+    await expect(anonymous.order(order)).rejects.toMatchObject({ code: 'identity_missing' })
+  })
+
+  it('keeps the detail short and on one line', async () => {
+    const long = `Precisa\nde alguém   ${'x'.repeat(400)}`
+    const { fetcher } = fakeFetch({
+      [`${base}/internal/colmeia/access`]: [{ outcome: 'needs_person', detail: long }],
+    })
+    const client = createExecutorServiceClient(config, { fetcher, credentials })
+    const answer = await client.order({
+      action: 'revoke',
+      system: 'dokploy',
+      email: 'a@example.com',
+      name: 'A',
+      scope: null,
+      githubLogin: null,
+    })
+    expect(answer.detail?.startsWith('Precisa de alguém x')).toBe(true)
+    expect(answer.detail).toHaveLength(300)
+  })
+})
+
+describe('service executor', () => {
+  it('removes the account of a person who left and reports what the service found', async () => {
+    const { client, orders } = scripted([
+      { outcome: 'done', detail: null },
+      { outcome: 'absent', detail: null },
+    ])
+    const executor = createServiceExecutor(system('github'), client, {
+      people: peopleOf([leaver]),
+      githubLogin: async () => 'bruno-gh',
+    })
+    expect(executor).toMatchObject({ systemId: 'github', removesWholeAccount: true, findsAccount: true })
+    const grant = {
+      id: 'g',
+      personId: leaver.id,
+      systemId: 'github',
+      scope: null,
+      source: 'manual' as const,
+      positionId: null,
+      status: 'active' as const,
+      grantedAt: '',
+      revokedAt: null,
+      accountRef: null,
+    }
+    expect(await executor.revoke(leaver, grant)).toEqual({ outcome: 'removed' })
+    expect(await executor.revoke(leaver, grant)).toEqual({ outcome: 'absent' })
+    expect(orders[0]).toEqual({
+      action: 'revoke',
+      system: 'github',
+      email: 'bruno.tavares@example.com',
+      name: 'Bruno Tavares',
+      scope: null,
+      githubLogin: 'bruno-gh',
+    })
+  })
+
+  it('never orders a removal for a person who is still in the company', async () => {
+    const { client, orders } = scripted([])
+    const stale = { ...leaver }
+    const executor = createServiceExecutor(system('dokploy'), client, {
+      people: peopleOf([{ ...leaver, status: 'active', endDate: null }]),
+    })
+    await expect(executor.revoke(stale, {} as never)).rejects.toMatchObject({ code: 'still_here' })
+    expect(orders).toEqual([])
+  })
+
+  it('keeps the task open with the service detail when a person must act first', async () => {
+    const { client } = scripted([
+      { outcome: 'needs_person', detail: 'Há um app do GitHub instalado pela conta desta pessoa.' },
+      { outcome: 'needs_person', detail: null },
+    ])
+    const executor = createServiceExecutor(system('github'), client, { people: peopleOf([leaver]) })
+    await expect(executor.revoke(leaver, {} as never)).rejects.toEqual(
+      new ExecutorFailure('needs_person', 'Há um app do GitHub instalado pela conta desta pessoa.'),
+    )
+    await expect(executor.revoke(leaver, {} as never)).rejects.toMatchObject({
+      message: 'O GitHub precisa de alguém da engenharia antes.',
+    })
+  })
+
+  it('grants with the package scope and keeps the work e-mail as the account', async () => {
+    const { client, orders } = scripted([
+      { outcome: 'done', detail: null },
+      { outcome: 'existing', detail: null },
+      { outcome: 'absent', detail: null },
+    ])
+    const executor = createServiceExecutor(system('github'), client, { people: peopleOf([arriving]) })
+    expect(await executor.grant?.(arriving, { groups: ['devs'] })).toEqual({
+      outcome: 'created',
+      accountRef: 'ana.lima@example.com',
+    })
+    expect(orders[0]).toMatchObject({ action: 'grant', scope: 'devs', email: 'ana.lima@example.com' })
+    expect(await executor.grant?.(arriving, {})).toMatchObject({ outcome: 'existing' })
+    expect(orders[1]?.scope).toBeNull()
+    await expect(executor.grant?.(arriving, {})).rejects.toMatchObject({ code: 'unexpected_answer' })
+  })
+
+  it('has no grant when the service only removes, and needs a work e-mail', async () => {
+    const { client } = scripted([])
+    const removeOnly = createServiceExecutor(system('dokploy', { grant: false }), client, {
+      people: peopleOf([]),
+    })
+    expect(removeOnly.grant).toBeUndefined()
+    const noEmail = { ...leaver, workEmail: ' ' }
+    const executor = createServiceExecutor(system('dokploy'), client, { people: peopleOf([noEmail]) })
+    await expect(executor.revoke(noEmail, {} as never)).rejects.toMatchObject({ code: 'no_work_email' })
+  })
+
+  it('keeps AWS, Google and the platform with their own executors and skips systems it cannot remove from', () => {
+    const { client } = scripted([])
+    const executors = serviceExecutorsOf(
+      [
+        system('aws'),
+        system('google'),
+        system('arvore'),
+        system('github'),
+        system('cloudflare-login', { revoke: false }),
+      ],
+      client,
+      { people: peopleOf([]) },
+    )
+    expect(executors.map((executor) => executor.systemId)).toEqual(['github'])
+    const own = [
+      { systemId: 'aws', revoke: async () => ({ outcome: 'absent' as const }) },
+      { systemId: 'github', revoke: async () => ({ outcome: 'absent' as const }) },
+    ]
+    const merged = mergeExecutors(own, executors)
+    expect(merged.map((executor) => executor.systemId)).toEqual(['aws', 'github'])
+    expect(merged[1]).toBe(executors[0])
+  })
+})
+
+describe('accounts module with the executor service', () => {
+  const services = (systems: ServiceSystem[]): ExecutorServiceClient => ({
+    systems: async () => systems,
+    order: async () => ({ outcome: 'done', detail: null }),
+  })
+  const base = loadAccountsConfig({})
+
+  it('marks its own executors as finding the account only when the service is on', () => {
+    const hubspot = { ACCESS_REVOKE_SYSTEMS: 'hubspot', HUBSPOT_ACCESS_TOKEN: 'hs' }
+    const on = executorsOf(loadAccountsConfig({ ...env, ...hubspot }), peopleOf([]))
+    expect(on.map((executor) => [executor.systemId, executor.findsAccount])).toEqual([['hubspot', true]])
+    const off = executorsOf(loadAccountsConfig(hubspot), peopleOf([]))
+    expect(off.map((executor) => executor.findsAccount)).toEqual([undefined])
+  })
+
+  it('loads the systems, keeps the same executor list and tells the listeners', async () => {
+    const own = [{ systemId: 'aws', revoke: async () => ({ outcome: 'absent' as const }) }]
+    const module = createAccountsModule({
+      config: base,
+      people: peopleOf([leaver]),
+      readers: [],
+      executors: own,
+      executorService: services([
+        system('github', { name: 'GitHub' }),
+        { id: 'pritunl', name: 'VPN', grant: false, revoke: true },
+        { id: 'cloudflare-login', name: 'Cloudflare login', grant: false, revoke: false },
+      ]),
+      log: () => undefined,
+    })
+    const list = module.executors
+    expect(list.map((executor) => executor.systemId)).toEqual(['aws'])
+    const heard: string[][] = []
+    module.afterRead(async (systems) => {
+      heard.push(systems.map((item) => `${item.id}:${item.name}`))
+    })
+    const loop = module.start()
+    expect(loop).toBeDefined()
+    loop?.stop()
+    await vi.waitFor(() => expect(heard).toHaveLength(1))
+    expect(module.executors).toBe(list)
+    expect(list.map((executor) => executor.systemId)).toEqual(['aws', 'github', 'pritunl'])
+    expect(heard.at(-1)).toEqual(['github:GitHub', 'pritunl:VPN'])
+  })
+
+  it('keeps the last executors and still calls the listeners when the service is down', async () => {
+    const logs: string[] = []
+    let down = false
+    const module = createAccountsModule({
+      config: base,
+      people: peopleOf([]),
+      readers: [],
+      executors: [],
+      executorService: {
+        systems: async () => {
+          if (down) throw new Error('down')
+          return [system('dokploy')]
+        },
+        order: async () => ({ outcome: 'done', detail: null }),
+      },
+      log: (message) => logs.push(message),
+    })
+    const heard: number[] = []
+    module.afterRead(async (systems) => {
+      heard.push(systems.length)
+    })
+    await module.refreshExecutors()
+    down = true
+    module.start()?.stop()
+    await vi.waitFor(() => expect(heard).toHaveLength(1))
+    expect(module.executors.map((executor) => executor.systemId)).toEqual(['dokploy'])
+    expect(logs).toContain('access executor systems failed')
+    expect(heard.at(-1)).toBe(0)
+  })
+
+  it('names a known system with its reading label', () => {
+    expect(accessSystemOf(system('github', { name: 'github' }))).toEqual({
+      id: 'github',
+      name: 'GitHub',
+      icon: 'github-logo',
+    })
+    expect(accessSystemOf({ id: 'pritunl', name: 'VPN', grant: true, revoke: true })).toEqual({
+      id: 'pritunl',
+      name: 'VPN',
+      icon: null,
+    })
+  })
+})

@@ -7,6 +7,8 @@ import type { Calendar } from '../recruiting/ports.js'
 import { createAdmissionApi, createPublicAdmissionApi } from './api.js'
 import { AdmissionConversation } from './conversation.js'
 import { JourneyService } from './journey.js'
+
+export { slackSignupUrlOf } from './journey.js'
 import { type AccessState, AdmissionService, type DirectHire } from './service.js'
 import type { ContractKind, Signatree } from './signatree.js'
 
@@ -22,6 +24,7 @@ export type AdmissionModuleDeps = {
   baseUrl: string
   emailDomain: string | null
   access?: AccessState
+  slackSignupUrl?: string | null
   signatree?: { client: Signatree; templates: Partial<Record<ContractKind, string>> }
   documentsWhatsApp?: boolean
   documentsTemplate?: string | null
@@ -40,6 +43,7 @@ export function createAdmissionModule(deps: AdmissionModuleDeps) {
     gateway: deps.gateway,
     actions: deps.actions,
     baseUrl: deps.baseUrl,
+    slackSignupUrl: deps.slackSignupUrl,
   })
   deps.engine.addActions('admission', journey.actions())
   const conversation = new AdmissionConversation({

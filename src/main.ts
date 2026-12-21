@@ -2,8 +2,8 @@ import { ECSClient } from '@aws-sdk/client-ecs'
 import { KMSClient } from '@aws-sdk/client-kms'
 import { serve } from '@hono/node-server'
 import { createAccessModule } from './access/index.js'
-import { createAccountsModule, loadAccountsConfig } from './accounts/index.js'
-import { createAdmissionModule } from './admission/index.js'
+import { createAccountsModule, loadAccountsConfig, SIGN_UP_SYSTEMS } from './accounts/index.js'
+import { createAdmissionModule, slackSignupUrlOf } from './admission/index.js'
 import { createSignatree, loadSignatreeConfig } from './admission/signatree.js'
 import { AgentActionLog } from './agents/actions.js'
 import { createModelGateway, createUnconfiguredGateway, loadGatewayConfig } from './agents/gateway.js'
@@ -222,6 +222,7 @@ for (const [name, configured] of Object.entries({
 })) {
   if (!configured) console.warn(`recruiting ${name} channel is not configured`)
 }
+const accountsConfig = loadAccountsConfig()
 const signatreeConfig = loadSignatreeConfig()
 if (!signatreeConfig) console.warn('signatree is not configured: admission contracts go by hand')
 const admission = config.sessionSecret
@@ -252,7 +253,14 @@ const admission = config.sessionSecret
           if (person) await access.service.reconcile(person)
         },
         openTasksFor: (personId) => access.openTasksFor(personId),
+        ...(accountsConfig.arrivalGrants
+          ? {
+              runGrants: (personId: string) => access.runArrivalGrants(personId),
+              signUpSystems: SIGN_UP_SYSTEMS,
+            }
+          : {}),
       },
+      slackSignupUrl: slackSignupUrlOf(process.env),
       documentsWhatsApp: process.env.ADMISSION_WHATSAPP === 'on',
       documentsTemplate: process.env.ADMISSION_WHATSAPP_TEMPLATE || null,
       timeZone: process.env.TIME_ZONE || undefined,
@@ -281,11 +289,9 @@ const time = createTimeModule({
   timeline: core,
   storage: { pool, vault },
 })
-const accountsConfig = loadAccountsConfig()
 const accounts = createAccountsModule({ config: accountsConfig, people: core })
 if (accounts.readings.configured.length === 0)
   console.warn('no account reader is configured: Acessos shows only what the people team marks')
-accounts.start()
 const access = createAccessModule({
   people: core,
   timeline: core,
@@ -293,7 +299,16 @@ const access = createAccessModule({
   readings: accounts.readings,
   executors: accounts.executors,
 })
-const techBotConfig = loadTechBotConfig()
+accounts.afterRead(async (systems) => {
+  await access.registerSystems(systems)
+  if (accountsConfig.arrivalGrants) await access.closeSignedUp(SIGN_UP_SYSTEMS)
+})
+accounts.start()
+if (!accountsConfig.executorService)
+  console.warn(
+    'ACCESS_EXECUTOR_URL is not set: the approval removes only from the systems the Colmeia reaches',
+  )
+const techBotConfig = accountsConfig.executorService ? undefined : loadTechBotConfig()
 const offboarding = createOffboardingModule({
   roles: { holders: (role) => sessions.holders(role) },
   engine: flows.engine,
@@ -303,17 +318,7 @@ const offboarding = createOffboardingModule({
   calendar,
   access,
   techBot: techBotConfig
-    ? {
-        bot: createSlackTechBot(techBotConfig),
-        async githubLogin(person) {
-          const everyone = await core.listPeople()
-          const people = everyone.some((item) => item.id === person.id) ? everyone : [...everyone, person]
-          const logins = accounts.readings
-            .accountsOf('github', people, person.id)
-            .flatMap((account) => (account.login ? [account.login] : []))
-          return logins.length === 1 ? (logins[0] ?? null) : null
-        },
-      }
+    ? { bot: createSlackTechBot(techBotConfig), githubLogin: (person) => accounts.githubLogin(person) }
     : undefined,
   timeZone: process.env.TIME_ZONE || undefined,
   maxWorkedNoticeDays: Number(process.env.OFFBOARDING_MAX_WORKED_NOTICE_DAYS) || undefined,

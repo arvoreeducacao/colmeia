@@ -3,6 +3,7 @@ import { type ArvoreReaderConfig, arvoreConfigOf } from './arvore.js'
 import { type ArvoreExecutorConfig, arvoreExecutorConfigOf } from './arvore-executor.js'
 import type { AwsIdentityConfig } from './aws.js'
 import { type CloudflareReaderConfig, cloudflareConfigOf } from './cloudflare.js'
+import { type ExecutorServiceConfig, executorServiceConfigOf } from './executor-service.js'
 import type { GitHubReaderConfig } from './github.js'
 import type { GoogleDirectoryConfig } from './google.js'
 import type { GoogleFederationConfig } from './google-federation.js'
@@ -37,6 +38,8 @@ export type AccountsConfig = {
     awsDisableFunctionArn: string | null
     cloudflareToken: string | null
   }
+  executorService: ExecutorServiceConfig | null
+  arrivalGrants: boolean
   intervalMs: number
 }
 
@@ -96,6 +99,8 @@ export function loadAccountsConfig(env: NodeJS.ProcessEnv = process.env): Accoun
     cloudflare: cloudflareConfigOf(env),
     internal: internalOf(env),
     revoke: revokeConfigOf(env),
+    executorService: executorServiceConfigOf(env),
+    arrivalGrants: env.ACCESS_ARRIVAL_GRANTS === 'on',
     intervalMs: minutes * 60_000,
   }
 }

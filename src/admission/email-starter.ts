@@ -133,6 +133,7 @@ export function emailDocuments(contract: Contract) {
       body: [
         'Oi, {nome}! A sua conta da {empresa} é {email_trabalho}. Para o primeiro acesso, entre no Google com esse e-mail, clique em "Esqueceu a senha?" e use o código que chega neste seu e-mail pessoal para criar a sua senha.',
         'No primeiro acesso, ative a verificação em duas etapas do Google em até 3 dias: [cole aqui o link do guia da verificação em duas etapas].',
+        'Depois de entrar no Google, crie a sua conta no Slack com o mesmo e-mail por este link: {slack_cadastro}',
         'No seu primeiro dia, {data_inicio}, a gente começa às 9h com a conversa do time de Gente. O convite já está na sua agenda.',
       ].join('\n\n'),
     },
@@ -240,7 +241,8 @@ export function admissionEmailSteps(contract: Contract): FlowStepDefinition[] {
       day: -1,
       until: false,
       action: JOURNEY_EMAIL,
-      prepares: 'O e-mail com a conta, a verificação em duas etapas e o horário do primeiro dia',
+      prepares:
+        'O e-mail com a conta, o link do Slack, a verificação em duas etapas e o horário do primeiro dia',
     }),
   ]
 }

@@ -90,6 +90,8 @@ export type AccessState = {
   personAccess(personId: string): Promise<{ pending: PendingAccess[]; granted: AccessItem[] }>
   openTasks?(personId: string): Promise<void>
   openTasksFor?(personId: string): Promise<{ action: 'grant' | 'revoke' }[]>
+  runGrants?(personId: string): Promise<unknown>
+  signUpSystems?: readonly string[]
 }
 
 const isGoogle = (item: AccessItem) => /google/i.test(`${item.systemId} ${item.name}`)
@@ -1528,6 +1530,7 @@ export class AdmissionService {
     }
     const access = this.deps.access as AccessState
     await access.openTasks?.(person.id)
+    await access.runGrants?.(person.id)
     const [state, tasks] = await Promise.all([
       access.personAccess(person.id),
       access.openTasksFor?.(person.id),
@@ -1556,7 +1559,10 @@ export class AdmissionService {
       }
     }
     const names = (items: readonly PendingAccess[]) => listPt(items.map((item) => item.name))
-    const waiting = pending.filter((item) => !item.state || item.state === 'open' || item.state === 'done')
+    const signUp = new Set(access.signUpSystems ?? [])
+    const idle = pending.filter((item) => !item.state || item.state === 'open' || item.state === 'done')
+    const signingUp = idle.filter((item) => signUp.has(item.systemId))
+    const waiting = idle.filter((item) => !signUp.has(item.systemId))
     const running = pending.filter((item) => item.state === 'running')
     const failed = pending.filter((item) => item.state === 'error')
     return wait(
@@ -1566,6 +1572,9 @@ export class AdmissionService {
           ? `Com erro: ${failed.map((item) => `${item.name} (${item.error ?? 'falhou sem motivo'})`).join('; ')}.`
           : null,
         running.length ? `Criando agora: ${names(running)}.` : null,
+        signingUp.length
+          ? `Esperando a pessoa criar a conta pelo link do e-mail de boas-vindas: ${names(signingUp)}.`
+          : null,
         waiting.length ? `Esperando Gente aprovar em Acessos: ${names(waiting)}.` : null,
         ready,
       ]

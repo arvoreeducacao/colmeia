@@ -1,0 +1,215 @@
+import { z } from 'zod'
+import { keepsAccessOf } from '../access/model.js'
+import { type AccessExecutor, ExecutorFailure } from '../access/ports.js'
+import type { Person } from '../core/types.js'
+import { type AwsCredentials, sha256Hex, signedCallerIdentity, taskCredentials } from './caller-identity.js'
+import { accessHeadersOf, httpsBase, READ_TIMEOUT_MS } from './http.js'
+import type { RevokerPeople } from './revoker.js'
+
+export type ExecutorServiceConfig = { baseUrl: string; accessHeaders: Record<string, string> }
+
+export type ServiceSystem = { id: string; name: string; grant: boolean; revoke: boolean }
+
+export type ServiceOrder = {
+  action: 'grant' | 'revoke'
+  system: string
+  email: string
+  name: string
+  scope: string | null
+  githubLogin: string | null
+}
+
+export type ServiceOutcome = {
+  outcome: 'done' | 'absent' | 'existing' | 'needs_person'
+  detail: string | null
+}
+
+export const IDENTITY_HEADER = 'x-colmeia-identity'
+export const BODY_HASH_HEADER = 'x-colmeia-body-sha256'
+
+export const SELF_MANAGED_SYSTEMS: ReadonlySet<string> = new Set(['aws', 'google', 'arvore'])
+
+const SERVICE = 'o serviço de acessos'
+const SERVICE_TITLE = 'O serviço de acessos'
+const MAX_DETAIL = 300
+
+const systemsSchema = z.object({
+  systems: z
+    .array(
+      z.object({
+        id: z.string().regex(/^[a-z0-9-]{1,80}$/),
+        name: z.string().trim().min(1).max(60),
+        grant: z.boolean(),
+        revoke: z.boolean(),
+      }),
+    )
+    .max(100),
+})
+
+const outcomeSchema = z.object({
+  outcome: z.enum(['done', 'absent', 'existing', 'needs_person']),
+  detail: z.string().nullish(),
+})
+
+export function executorServiceConfigOf(env: NodeJS.ProcessEnv): ExecutorServiceConfig | null {
+  const url = env.ACCESS_EXECUTOR_URL?.trim()
+  if (!url) return null
+  const accessHeaders = accessHeadersOf(env)
+  if (Object.keys(accessHeaders).length === 0)
+    throw new Error('ACCESS_EXECUTOR_URL needs INTERNAL_ACCESS_CLIENT_ID and INTERNAL_ACCESS_CLIENT_SECRET')
+  return { baseUrl: httpsBase(url, 'ACCESS_EXECUTOR_URL'), accessHeaders }
+}
+
+const cleanDetail = (value: string | null | undefined) => {
+  const text = value?.replace(/\s+/g, ' ').trim()
+  if (!text) return null
+  return text.length > MAX_DETAIL ? `${text.slice(0, MAX_DETAIL - 1)}…` : text
+}
+
+export type ExecutorServiceClient = {
+  systems(): Promise<ServiceSystem[]>
+  order(order: ServiceOrder): Promise<ServiceOutcome>
+}
+
+export function createExecutorServiceClient(
+  config: ExecutorServiceConfig,
+  deps: {
+    fetcher?: typeof fetch
+    credentials?: () => Promise<AwsCredentials>
+    now?: () => Date
+  } = {},
+): ExecutorServiceClient {
+  const fetcher = deps.fetcher ?? fetch
+  const credentials = deps.credentials ?? taskCredentials
+  const now = deps.now ?? (() => new Date())
+
+  const send = async (method: 'GET' | 'POST', path: string, body: string) => {
+    let identity: AwsCredentials
+    try {
+      identity = await credentials()
+    } catch {
+      throw new ExecutorFailure('identity_missing', `A Colmeia não conseguiu se identificar para ${SERVICE}.`)
+    }
+    const bodyHash = sha256Hex(body)
+    try {
+      return await fetcher(`${config.baseUrl}${path}`, {
+        method,
+        headers: {
+          accept: 'application/json',
+          ...(method === 'POST' ? { 'content-type': 'application/json' } : {}),
+          ...config.accessHeaders,
+          [BODY_HASH_HEADER]: bodyHash,
+          [IDENTITY_HEADER]: signedCallerIdentity(identity, [[BODY_HASH_HEADER, bodyHash]], now()),
+        },
+        ...(method === 'POST' ? { body } : {}),
+        redirect: 'manual',
+        signal: AbortSignal.timeout(READ_TIMEOUT_MS),
+      })
+    } catch {
+      throw new ExecutorFailure('service_unreachable', `Não deu para falar com ${SERVICE}.`)
+    }
+  }
+
+  return {
+    async systems() {
+      const response = await send('GET', '/internal/colmeia/systems', '')
+      if (!response.ok) throw new Error(`access executor systems failed with status ${response.status}`)
+      const parsed = systemsSchema.safeParse(await response.json().catch(() => undefined))
+      if (!parsed.success) throw new Error('access executor systems returned an unexpected answer')
+      return parsed.data.systems
+    },
+
+    async order(order) {
+      const response = await send('POST', '/internal/colmeia/access', JSON.stringify(order))
+      if (response.status === 401 || response.status === 403)
+        throw new ExecutorFailure('identity_refused', `${SERVICE_TITLE} recusou a identidade da Colmeia.`)
+      if (!response.ok)
+        throw new ExecutorFailure(
+          'service_error',
+          `${SERVICE_TITLE} respondeu com erro (${response.status}).`,
+        )
+      const parsed = outcomeSchema.safeParse(await response.json().catch(() => undefined))
+      if (!parsed.success)
+        throw new ExecutorFailure('unexpected_answer', `${SERVICE_TITLE} respondeu de um jeito inesperado.`)
+      return { outcome: parsed.data.outcome, detail: cleanDetail(parsed.data.detail) }
+    },
+  }
+}
+
+export type ServiceExecutorDeps = {
+  people: RevokerPeople
+  githubLogin?: (person: Person) => Promise<string | null>
+}
+
+export function createServiceExecutor(
+  system: ServiceSystem,
+  client: ExecutorServiceClient,
+  deps: ServiceExecutorDeps,
+): AccessExecutor {
+  const waitsForPerson = (detail: string | null) =>
+    new ExecutorFailure('needs_person', detail ?? `O ${system.name} precisa de alguém da engenharia antes.`)
+  const unexpected = () =>
+    new ExecutorFailure('unexpected_answer', `${SERVICE_TITLE} respondeu de um jeito inesperado.`)
+
+  const orderFor = async (action: ServiceOrder['action'], person: Person, scope: string | null) => {
+    const email = person.workEmail?.trim().toLowerCase()
+    if (!email) throw new ExecutorFailure('no_work_email', 'A pessoa não tem e-mail de trabalho no cadastro.')
+    return client.order({
+      action,
+      system: system.id,
+      email,
+      name: person.name,
+      scope,
+      githubLogin: (await deps.githubLogin?.(person)) ?? null,
+    })
+  }
+
+  return {
+    systemId: system.id,
+    removesWholeAccount: true,
+    findsAccount: true,
+    ...(system.grant
+      ? {
+          async grant(person: Person, options: { groups?: string[] }) {
+            const result = await orderFor('grant', person, options.groups?.[0] ?? null)
+            if (result.outcome === 'needs_person') throw waitsForPerson(result.detail)
+            if (result.outcome === 'absent') throw unexpected()
+            return {
+              outcome: result.outcome === 'existing' ? ('existing' as const) : ('created' as const),
+              accountRef: person.workEmail.trim().toLowerCase(),
+            }
+          },
+        }
+      : {}),
+    async revoke(person) {
+      const latest = (await deps.people.listPeople()).find((item) => item.id === person.id)
+      if (keepsAccessOf(latest ?? person))
+        throw new ExecutorFailure(
+          'still_here',
+          'Esta pessoa continua na empresa, então a Colmeia não remove a conta dela.',
+        )
+      const result = await orderFor('revoke', latest ?? person, null)
+      if (result.outcome === 'needs_person') throw waitsForPerson(result.detail)
+      if (result.outcome === 'existing') throw unexpected()
+      return { outcome: result.outcome === 'done' ? 'removed' : 'absent' }
+    },
+  }
+}
+
+export function serviceExecutorsOf(
+  systems: readonly ServiceSystem[],
+  client: ExecutorServiceClient,
+  deps: ServiceExecutorDeps,
+): AccessExecutor[] {
+  return systems
+    .filter((system) => system.revoke && !SELF_MANAGED_SYSTEMS.has(system.id))
+    .map((system) => createServiceExecutor(system, client, deps))
+}
+
+export function mergeExecutors(
+  own: readonly AccessExecutor[],
+  service: readonly AccessExecutor[],
+): AccessExecutor[] {
+  const taken = new Set(service.map((executor) => executor.systemId))
+  return [...own.filter((executor) => !taken.has(executor.systemId)), ...service]
+}

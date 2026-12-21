@@ -127,6 +127,8 @@ describe('account readings', () => {
         cloudflare: null,
         internal: {},
         revoke: { systems: [], awsDisableFunctionArn: null, cloudflareToken: null },
+        executorService: null,
+        arrivalGrants: false,
         intervalMs: 3_600_000,
       },
     })

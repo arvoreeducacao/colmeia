@@ -26,8 +26,10 @@ function setup(options: {
   tasks?: { action: 'grant' | 'revoke' }[]
   positionId?: string | null
   personId?: string | null
+  arrival?: { signUpSystems: string[] }
 }) {
   const opened: string[] = []
+  const granted: string[] = []
   const steps = options.contract
     ? [
         {
@@ -51,6 +53,14 @@ function setup(options: {
         opened.push(personId)
       },
       ...(options.tasks ? { openTasksFor: async () => options.tasks } : {}),
+      ...(options.arrival
+        ? {
+            runGrants: async (personId: string) => {
+              granted.push(`${opened.length}:${personId}`)
+            },
+            signUpSystems: options.arrival.signUpSystems,
+          }
+        : {}),
     },
   } as unknown as ConstructorParameters<typeof AdmissionService>[0])
   const action = service.agent().actions.find((item) => item.key === 'request_accounts')
@@ -59,7 +69,7 @@ function setup(options: {
     request: { id: 'r1', personId: options.personId === undefined ? 'p1' : options.personId } as FlowRequest,
     now: new Date('2027-03-20T12:00:00Z'),
   } as ActionContext
-  return { run: () => action.run(ctx), opened }
+  return { run: () => action.run(ctx), opened, granted }
 }
 
 const google = { systemId: 'google', name: 'Google Workspace' }
@@ -131,6 +141,27 @@ describe('the accounts step of an admission', () => {
         ],
       },
     })
+  })
+
+  it('orders the package grants right after opening them, once the contract is signed', async () => {
+    const waiting = setup({ contract: 'waiting', pending: [], granted: [], arrival: { signUpSystems: [] } })
+    await waiting.run()
+    expect(waiting.granted).toEqual([])
+    const { run, granted } = setup({
+      contract: 'done',
+      pending: [
+        { ...slack, state: 'open' },
+        { ...github, state: 'error', error: 'Falta o login do GitHub.' },
+      ],
+      granted: [google],
+      tasks: [{ action: 'grant' }, { action: 'grant' }],
+      arrival: { signUpSystems: ['slack'] },
+    })
+    expect(await run()).toMatchObject({
+      status: 'waiting',
+      note: 'E-mail de trabalho: bianca.prado@example.com. Com erro: GitHub (Falta o login do GitHub.). Esperando a pessoa criar a conta pelo link do e-mail de boas-vindas: Slack. Prontas: Google Workspace.',
+    })
+    expect(granted).toEqual(['1:p1'])
   })
 
   it('closes when no grant task is open, even with a revoke task left', async () => {

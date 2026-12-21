@@ -194,7 +194,7 @@ export class AccessService {
   }
 
   openTasksFor(personId: string): Promise<AccessTask[]> {
-    return this.deps.repository.listTasks({ personId, status: 'open' })
+    return this.serial(personId, () => this.deps.repository.listTasks({ personId, status: 'open' }))
   }
 
   approveRevocations(personId: string, approvedBy: string): Promise<RevocationRun> {
@@ -228,8 +228,44 @@ export class AccessService {
     await this.deps.repository.deleteRevocationApproval(person.id)
   }
 
+  private async openFoundRevokes(person: Person) {
+    const finders = (this.deps.executors ?? []).filter((executor) => executor.findsAccount)
+    if (finders.length === 0) return
+    const { repository } = this.deps
+    const known = new Set((await this.systemsWithReadings()).map((system) => system.id))
+    const since = person.startDate ?? ''
+    const tasks = await repository.listTasks({ personId: person.id })
+    const covered = (systemId: string) =>
+      tasks.some(
+        (task) =>
+          task.systemId === systemId &&
+          task.action === 'revoke' &&
+          (task.status === 'open' || (task.reason === 'offboarded' && task.createdAt.slice(0, 10) >= since)),
+      )
+    const at = this.now().toISOString()
+    for (const executor of finders) {
+      if (!known.has(executor.systemId) || covered(executor.systemId)) continue
+      await repository.saveTask({
+        id: this.newId(),
+        personId: person.id,
+        systemId: executor.systemId,
+        action: 'revoke',
+        reason: 'offboarded',
+        scope: null,
+        fromPositionId: person.positionId,
+        status: 'open',
+        state: 'open',
+        error: null,
+        createdAt: at,
+        closedAt: null,
+        closedBy: null,
+      })
+    }
+  }
+
   private async runRevocations(person: Person, approvedBy: string, retryFailed: boolean) {
     const run: RevocationRun = { done: 0, failed: 0 }
+    await this.openFoundRevokes(person)
     const tasks = await this.deps.repository.listTasks({ personId: person.id, status: 'open' })
     for (const task of tasks) {
       if (task.action !== 'revoke' || task.reason !== 'offboarded') continue
@@ -248,6 +284,57 @@ export class AccessService {
 
   private executorFor(systemId: string): AccessExecutor | undefined {
     return this.deps.executors?.find((executor) => executor.systemId === systemId)
+  }
+
+  runArrivalGrants(personId: string): Promise<RevocationRun> {
+    return this.serial(personId, async () => {
+      const run: RevocationRun = { done: 0, failed: 0 }
+      const tasks = await this.deps.repository.listTasks({ personId, status: 'open' })
+      for (const task of tasks) {
+        if (task.action !== 'grant' || task.reason !== 'joined' || task.state !== 'open') continue
+        if (!this.executorFor(task.systemId)?.grant) continue
+        try {
+          await this.close(null, task.id)
+          run.done += 1
+        } catch (error) {
+          if (!(error instanceof AccessError) || error.code !== 'executor_failed') throw error
+          run.failed += 1
+        }
+      }
+      return run
+    })
+  }
+
+  async closeSignedUp(systemIds: readonly string[]): Promise<number> {
+    const waiting = (await this.deps.repository.listTasks({ status: 'open' })).filter(
+      (task) => task.action === 'grant' && task.state !== 'running' && systemIds.includes(task.systemId),
+    )
+    if (waiting.length === 0) return 0
+    const live = this.liveReadings(await this.deps.people.listPeople()).live
+    let closed = 0
+    for (const task of waiting) {
+      const reading = live.find((item) => item.id === task.systemId)
+      if (!reading?.holders.has(task.personId)) continue
+      await this.serial(task.personId, async () => {
+        const current = await this.deps.repository.getTask(task.id)
+        if (current?.status !== 'open') return
+        await this.close(null, task.id)
+        closed += 1
+      })
+    }
+    return closed
+  }
+
+  async registerSystems(systems: readonly AccessSystem[]): Promise<number> {
+    const saved = new Set((await this.deps.repository.listSystems()).map((system) => system.id))
+    let added = 0
+    for (const system of systems) {
+      if (saved.has(system.id)) continue
+      await this.deps.repository.saveSystem(system)
+      saved.add(system.id)
+      added += 1
+    }
+    return added
   }
 
   async reconcileAll(): Promise<number> {
@@ -385,7 +472,7 @@ export class AccessService {
     return this.serial(task.personId, () => this.close(viewer.personId, taskId))
   }
 
-  private async close(closedBy: string, taskId: string): Promise<AccessTask> {
+  private async close(closedBy: string | null, taskId: string): Promise<AccessTask> {
     const { repository, timeline } = this.deps
     const task = await repository.getTask(taskId)
     if (!task) throw new AccessError('not_found')
@@ -396,13 +483,14 @@ export class AccessService {
     const at = this.now().toISOString()
     const grants = await repository.listGrants(task.personId)
     const current = grants.find((grant) => grant.systemId === task.systemId && grant.status === 'active')
-    const found = this.executorFor(task.systemId)
+    const available = this.executorFor(task.systemId)
     const byHand =
       task.action === 'grant'
-        ? !found?.grant
-        : found?.removesWholeAccount === true && person !== undefined && keepsAccessOf(person)
-    const executor = byHand ? undefined : found
+        ? !available?.grant
+        : available?.removesWholeAccount === true && person !== undefined && keepsAccessOf(person)
+    const executor = byHand ? undefined : available
     let accountRef = current?.accountRef ?? null
+    let hadAccount = true
     if (executor) {
       if (!person) throw new AccessError('unknown_person')
       await repository.saveTask({ ...task, state: 'running', error: null })
@@ -411,7 +499,8 @@ export class AccessService {
           const result = await executor.grant(person, { groups: task.scope ? [task.scope] : undefined })
           accountRef = result.accountRef
         } else {
-          await executor.revoke(person, current ?? this.grantOf(task, person.positionId, at))
+          const result = await executor.revoke(person, current ?? this.grantOf(task, person.positionId, at))
+          hadAccount = current !== undefined || result.outcome === 'removed'
         }
       } catch (error) {
         const reason = error instanceof ExecutorFailure ? error.message : genericFailure
@@ -445,16 +534,17 @@ export class AccessService {
       closedBy,
     }
     await repository.saveTask(closed)
-    await timeline.appendEvent({
-      id: task.id,
-      personId: task.personId,
-      type: task.action === 'grant' ? 'access_granted' : 'access_revoked',
-      occurredAt: at,
-      source: 'access',
-      tier: 'general',
-      summary: systemSummary(task.action, system.name),
-      ref: `access:grant:${grantId}`,
-    })
+    if (hadAccount)
+      await timeline.appendEvent({
+        id: task.id,
+        personId: task.personId,
+        type: task.action === 'grant' ? 'access_granted' : 'access_revoked',
+        occurredAt: at,
+        source: 'access',
+        tier: 'general',
+        summary: systemSummary(task.action, system.name),
+        ref: `access:grant:${grantId}`,
+      })
     if (person && task.action === 'revoke') await this.settleApproval(person)
     return closed
   }

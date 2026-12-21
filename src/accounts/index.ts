@@ -1,12 +1,21 @@
 import type { Hono } from 'hono'
+import type { AccessSystem } from '../access/model.js'
 import type { AccessExecutor } from '../access/ports.js'
 import type { AuthEnv } from '../auth/middleware.js'
+import type { Person } from '../core/types.js'
 import { type SyncLoop, startSyncLoop } from '../time/sync-loop.js'
 import { createArvoreReader } from './arvore.js'
 import { createArvoreExecutor } from './arvore-executor.js'
 import { createAwsReader } from './aws.js'
 import { createCloudflareReader } from './cloudflare.js'
 import type { AccountsConfig } from './config.js'
+import {
+  createExecutorServiceClient,
+  type ExecutorServiceClient,
+  mergeExecutors,
+  type ServiceSystem,
+  serviceExecutorsOf,
+} from './executor-service.js'
 import { createGitHubReader } from './github.js'
 import { createGoogleReader } from './google.js'
 import { createHubSpotReader } from './hubspot.js'
@@ -14,20 +23,27 @@ import { createInternalUsersReader, internalUserSystems } from './internal-users
 import { createMetabaseReader } from './metabase.js'
 import { createPhotoRoutes, type PhotoPeople } from './photos.js'
 import { createPostHogReader } from './posthog.js'
-import { AccountReadings } from './readings.js'
+import { AccountReadings, readSystemLabels } from './readings.js'
 import { awsRemover, cloudflareRemover, githubRemover, googleRemover, hubspotRemover } from './removers.js'
 import { type AccountRemover, createAccountRevoker, type RevokerPeople } from './revoker.js'
 import { createSentryReader } from './sentry.js'
 import { createSlackReader } from './slack.js'
-import type { AccountReader } from './types.js'
+import { type AccountReader, type ReadSystemId, readSystemIds } from './types.js'
 
 export { loadAccountsConfig } from './config.js'
 export type { ReadSystemView, Stray } from './readings.js'
 export { AccountReadings } from './readings.js'
 
+export const SIGN_UP_SYSTEMS: readonly string[] = ['slack']
+
+export type ReadListener = (systems: AccessSystem[]) => Promise<void>
+
 export type AccountsModule = {
   readings: AccountReadings
   executors: AccessExecutor[]
+  githubLogin(person: Person): Promise<string | null>
+  refreshExecutors(): Promise<AccessSystem[]>
+  afterRead(listener: ReadListener): void
   photoRoutes(people: PhotoPeople): Hono<AuthEnv>
   start(): SyncLoop | undefined
 }
@@ -83,7 +99,26 @@ export function executorsOf(
   if (config.arvoreExecutor) executors.push(createArvoreExecutor(config.arvoreExecutor, fetcher))
   if (people)
     for (const remover of removersOf(config, fetcher)) executors.push(createAccountRevoker(remover, people))
-  return executors
+  if (!config.executorService) return executors
+  return executors.map((executor) => ({ ...executor, findsAccount: true }))
+}
+
+const isReadSystem = (id: string): id is ReadSystemId => (readSystemIds as readonly string[]).includes(id)
+
+export function accessSystemOf(system: ServiceSystem): AccessSystem {
+  if (isReadSystem(system.id)) return { id: system.id, ...readSystemLabels[system.id] }
+  return { id: system.id, name: system.name, icon: null }
+}
+
+export function githubLoginFrom(readings: AccountReadings, people: RevokerPeople) {
+  return async (person: Person): Promise<string | null> => {
+    const everyone = await people.listPeople()
+    const known = everyone.some((item) => item.id === person.id) ? everyone : [...everyone, person]
+    const logins = readings
+      .accountsOf('github', known, person.id)
+      .flatMap((account) => (account.login ? [account.login] : []))
+    return logins.length === 1 ? (logins[0] ?? null) : null
+  }
 }
 
 export function createAccountsModule(deps: {
@@ -91,19 +126,56 @@ export function createAccountsModule(deps: {
   people?: RevokerPeople
   readers?: AccountReader[]
   executors?: AccessExecutor[]
+  executorService?: ExecutorServiceClient
   log?: (message: string, error?: unknown) => void
 }): AccountsModule {
   const log = deps.log ?? ((message: string, error?: unknown) => console.error(message, error))
   const readings = new AccountReadings({ readers: deps.readers ?? readersOf(deps.config), log })
+  const own = deps.executors ?? executorsOf(deps.config, deps.people ?? null)
+  const executors = [...own]
+  const service =
+    deps.executorService ??
+    (deps.config.executorService ? createExecutorServiceClient(deps.config.executorService) : undefined)
+  const people = deps.people
+  const githubLogin = people ? githubLoginFrom(readings, people) : async () => null
+  const listeners: ReadListener[] = []
+
+  const refreshExecutors = async (): Promise<AccessSystem[]> => {
+    if (!service || !people) return []
+    const systems = await service.systems()
+    executors.splice(
+      0,
+      executors.length,
+      ...mergeExecutors(own, serviceExecutorsOf(systems, service, { people, githubLogin })),
+    )
+    return systems.filter((system) => system.grant || system.revoke).map(accessSystemOf)
+  }
+
+  const readAll = async () => {
+    await readings.refresh()
+    let systems: AccessSystem[] = []
+    try {
+      systems = await refreshExecutors()
+    } catch (error) {
+      log('access executor systems failed', error)
+    }
+    for (const listener of listeners) await listener(systems)
+  }
+
   return {
     readings,
-    executors: deps.executors ?? executorsOf(deps.config, deps.people ?? null),
+    executors,
+    githubLogin,
+    refreshExecutors,
+    afterRead: (listener) => {
+      listeners.push(listener)
+    },
     photoRoutes: (people) => createPhotoRoutes({ people, photos: readings }),
     start() {
-      if (readings.configured.length === 0) return undefined
+      if (readings.configured.length === 0 && !(service && people)) return undefined
       const loop = startSyncLoop({
         intervalMs: deps.config.intervalMs,
-        run: () => readings.refresh(),
+        run: readAll,
         onError: (error) => log('account reading failed', error),
       })
       void loop.runNow()
