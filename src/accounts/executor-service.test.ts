@@ -103,7 +103,7 @@ describe('executor service client', () => {
     expect(headerOf(call, 'cf-access-client-id')).toBe('id')
     expect(headerOf(call, 'cf-access-client-secret')).toBe('value')
     const bodyHash = sha256Hex(JSON.stringify(order))
-    expect(headerOf(call, 'x-colmeia-body-sha256')).toBe(bodyHash)
+    expect(headerOf(call, 'x-colmeia-body-sha256')).toBeNull()
     const identity = identityOf(headerOf(call, 'x-colmeia-identity'))
     expect(identity.headers.find((item) => item.key === 'x-colmeia-body-sha256')?.value).toBe(bodyHash)
     expect(identity.headers.find((item) => item.key === 'x-amz-security-token')?.value).toBe('task-token')
@@ -147,6 +147,15 @@ describe('executor service client', () => {
       [{ status: 403 }, 'O serviço de acessos recusou a identidade da Colmeia.'],
       [{ status: 502 }, 'O serviço de acessos respondeu com erro (502).'],
       [{ outcome: 'maybe' }, 'O serviço de acessos respondeu de um jeito inesperado.'],
+      [
+        { status: 409, body: { error: 'not_enabled', detail: 'Remoção do Dokploy desligada.' } },
+        'Remoção do Dokploy desligada.',
+      ],
+      [
+        { status: 502, body: { error: 'failed', detail: 'O Dokploy não respondeu.' } },
+        'O Dokploy não respondeu.',
+      ],
+      [{ status: 500, body: { error: 'failed' } }, 'O serviço de acessos respondeu com erro (500).'],
     ]
     for (const [answer, reason] of cases) {
       const { fetcher } = fakeFetch({ [`${base}/internal/colmeia/access`]: [answer] })
