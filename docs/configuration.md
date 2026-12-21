@@ -100,7 +100,7 @@ Every setting comes from an environment variable. Secrets never go in the reposi
 | `POSTHOG_PERSONAL_API_KEY` | with `POSTHOG_HOST` | none | Personal API key (Bearer) with read access to the organization members |
 | `GLITCHTIP_URL` | yes for the GlitchTip reader | none | HTTPS address of the GlitchTip installation. The reader uses its Sentry-compatible members API |
 | `GLITCHTIP_ORG` | with `GLITCHTIP_URL` | none | Slug of the GlitchTip organization |
-| `GLITCHTIP_TOKEN` | with `GLITCHTIP_URL` | none | API token (Bearer) with `org:read` and `member:read`. Without the three variables the reader is off. Pending invites count as not active |
+| `GLITCHTIP_TOKEN` | with `GLITCHTIP_URL` | none | API token (Bearer) with `org:read` and `member:read`. Without the three variables the reader is off. Pending invites count as not active. When `INTERNAL_ACCESS_CLIENT_ID` and `INTERNAL_ACCESS_CLIENT_SECRET` are set, the reader also sends them, for an installation behind Cloudflare Access |
 | `HUBSPOT_ACCESS_TOKEN` | yes for the HubSpot reader | none | Private app token (Bearer) that can read users (`settings.users.read`). Acessos reads `GET /settings/v3/users/`, read only |
 | `CLOUDFLARE_ACCOUNT_ID` | yes for the Cloudflare reader | none | Id of the Cloudflare account whose members Acessos reads. Set it with `CLOUDFLARE_API_TOKEN`, or neither |
 | `CLOUDFLARE_API_TOKEN` | with `CLOUDFLARE_ACCOUNT_ID` | none | API token (Bearer) with the read-only `Account Settings` permission. Only members with the `accepted` status count as active |
@@ -112,5 +112,5 @@ Every setting comes from an environment variable. Secrets never go in the reposi
 | `PROPOLIS_COLMEIA_KEY` | with `PROPOLIS_COLMEIA_URL` | none | Service key of Própolis sent in the `x-api-key` header. It reads the list of people with an account and, for the Própolis evidence source, `GET /internal/colmeia/work` with what one person finished in a period |
 | `SUPERAUTOR_COLMEIA_URL` | yes for the SuperAutor reader | none | HTTPS base address of SuperAutor. Set it with `SUPERAUTOR_COLMEIA_KEY`, or neither. Acessos reads `GET /internal/colmeia/users`, read only |
 | `SUPERAUTOR_COLMEIA_KEY` | with `SUPERAUTOR_COLMEIA_URL` | none | Service key of SuperAutor sent in the `x-api-key` header. It only reads the list of people with an account |
-| `INTERNAL_ACCESS_CLIENT_ID` | no | none | Client id of the Cloudflare Access service token of Colmeia. Set it with `INTERNAL_ACCESS_CLIENT_SECRET`. Sent as `cf-access-client-id` to Metabase, the internal users routes and the access executor service, which sit behind Access |
+| `INTERNAL_ACCESS_CLIENT_ID` | no | none | Client id of the Cloudflare Access service token of Colmeia. Set it with `INTERNAL_ACCESS_CLIENT_SECRET`. Sent as `cf-access-client-id` to Metabase, GlitchTip, the internal users routes and the access executor service, which sit behind Access |
 | `INTERNAL_ACCESS_CLIENT_SECRET` | with `INTERNAL_ACCESS_CLIENT_ID` | none | Client secret of that service token, sent as `cf-access-client-secret` |

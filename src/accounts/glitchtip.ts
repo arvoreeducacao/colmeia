@@ -1,8 +1,13 @@
 import { z } from 'zod'
-import { getJson, httpsBase, MAX_PAGES, tooManyPages } from './http.js'
+import { accessHeadersOf, getJson, httpsBase, MAX_PAGES, tooManyPages } from './http.js'
 import type { AccountReader, ExternalAccount } from './types.js'
 
-export type GlitchtipReaderConfig = { baseUrl: string; org: string; token: string }
+export type GlitchtipReaderConfig = {
+  baseUrl: string
+  org: string
+  token: string
+  accessHeaders?: Record<string, string>
+}
 
 const idSchema = z.union([z.string(), z.number()]).transform(String).optional()
 
@@ -30,6 +35,7 @@ export function glitchtipConfigOf(env: NodeJS.ProcessEnv): GlitchtipReaderConfig
     baseUrl: httpsBase(GLITCHTIP_URL, 'GLITCHTIP_URL'),
     org: GLITCHTIP_ORG,
     token: GLITCHTIP_TOKEN,
+    accessHeaders: accessHeadersOf(env),
   }
 }
 
@@ -58,7 +64,7 @@ export function createGlitchtipReader(
           system: 'glitchtip',
           step: 'members',
           url: `${config.baseUrl}/api/0/organizations/${encodeURIComponent(config.org)}/members/?${query}`,
-          headers: { authorization: `Bearer ${config.token}` },
+          headers: { ...config.accessHeaders, authorization: `Bearer ${config.token}` },
           schema: pageSchema,
           fetcher,
         })
