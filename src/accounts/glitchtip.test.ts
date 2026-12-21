@@ -78,7 +78,7 @@ describe('glitchtip reader', () => {
         GLITCHTIP_ORG: 'acme',
         GLITCHTIP_TOKEN: 't',
       }),
-    ).toEqual({ baseUrl: 'https://glitchtip.example.com', org: 'acme', token: 't' })
+    ).toEqual({ baseUrl: 'https://glitchtip.example.com', org: 'acme', token: 't', accessHeaders: {} })
   })
 
   it('refuses an address that is not https', () => {
@@ -89,5 +89,24 @@ describe('glitchtip reader', () => {
         GLITCHTIP_TOKEN: 't',
       }),
     ).toThrow('GLITCHTIP_URL must be an https URL')
+  })
+
+  it('sends the Access service token with the bearer token when the address sits behind Access', async () => {
+    const env = {
+      GLITCHTIP_URL: 'https://glitchtip.example.com',
+      GLITCHTIP_ORG: 'acme',
+      GLITCHTIP_TOKEN: 'glitchtip_test',
+      INTERNAL_ACCESS_CLIENT_ID: 'access-id',
+      INTERNAL_ACCESS_CLIENT_SECRET: 'access-value',
+    }
+    const behindAccess = glitchtipConfigOf(env)
+    if (!behindAccess) throw new Error('config expected')
+    const { fetcher, calls } = fakeFetch({
+      'https://glitchtip.example.com/api/0/organizations/acme/members/': [{ status: 200, body: [] }],
+    })
+    expect(await createGlitchtipReader(behindAccess, fetcher).read()).toEqual([])
+    expect(headerOf(calls[0], 'cf-access-client-id')).toBe('access-id')
+    expect(headerOf(calls[0], 'cf-access-client-secret')).toBe('access-value')
+    expect(headerOf(calls[0], 'authorization')).toBe('Bearer glitchtip_test')
   })
 })
