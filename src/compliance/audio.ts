@@ -21,7 +21,7 @@ import { ListeningError } from '../listening/errors.js'
 import type { ListeningKeys } from '../listening/keys.js'
 import { wrappedText } from '../listening/keys.js'
 import type { ReadAudit } from '../security/audit.js'
-import type { AudioObjects } from './audio-objects.js'
+import { type AudioObjects, UPLOAD_CHECKSUM_HEADER, uploadChecksumOf } from './audio-objects.js'
 import { type AudioRow, audioObjectKeyOf, type ComplianceAudioStore } from './audio-store.js'
 import type { ComplianceStore } from './store.js'
 
@@ -204,7 +204,11 @@ export class ComplianceAudio {
       upload: {
         method: 'PUT' as const,
         url,
-        headers: { 'content-type': 'application/octet-stream', 'content-length': String(input.byteSize) },
+        headers: {
+          'content-type': 'application/octet-stream',
+          'content-length': String(input.byteSize),
+          [UPLOAD_CHECKSUM_HEADER]: uploadChecksumOf(input.sha256),
+        },
         expiresAt: expiresAt.toISOString(),
       },
     }

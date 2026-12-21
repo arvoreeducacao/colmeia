@@ -9,6 +9,7 @@ import {
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner'
 
 export const UPLOAD_CONTENT_TYPE = 'application/octet-stream'
+export const UPLOAD_CHECKSUM_HEADER = 'x-amz-checksum-sha256'
 
 export type AudioObjects = {
   presignPut(key: string, upload: { size: number; sha256: string; expiresIn: number }): Promise<string>
@@ -17,7 +18,7 @@ export type AudioObjects = {
   remove(key: string): Promise<void>
 }
 
-const base64Of = (hex: string) => Buffer.from(hex, 'hex').toString('base64')
+export const uploadChecksumOf = (hex: string) => Buffer.from(hex, 'hex').toString('base64')
 const hexOf = (base64: string) => Buffer.from(base64, 'base64').toString('hex')
 
 export function createS3AudioObjects(bucket: string, client: S3Client): AudioObjects {
@@ -30,9 +31,13 @@ export function createS3AudioObjects(bucket: string, client: S3Client): AudioObj
           Key: key,
           ContentLength: upload.size,
           ContentType: UPLOAD_CONTENT_TYPE,
-          ChecksumSHA256: base64Of(upload.sha256),
+          ChecksumSHA256: uploadChecksumOf(upload.sha256),
         }),
-        { expiresIn: upload.expiresIn, signableHeaders: new Set(['content-length', 'content-type']) },
+        {
+          expiresIn: upload.expiresIn,
+          signableHeaders: new Set(['content-length', 'content-type']),
+          unhoistableHeaders: new Set([UPLOAD_CHECKSUM_HEADER]),
+        },
       ),
     async head(key) {
       try {

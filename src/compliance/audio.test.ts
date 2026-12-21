@@ -526,7 +526,11 @@ describe.skipIf(!testDatabaseUrl)('the audio of a compliance case sealed to the 
     expect(started.status).toBe(201)
     expect(started.body.upload).toMatchObject({
       method: 'PUT',
-      headers: { 'content-type': 'application/octet-stream', 'content-length': String(body.byteSize) },
+      headers: {
+        'content-type': 'application/octet-stream',
+        'content-length': String(body.byteSize),
+        'x-amz-checksum-sha256': Buffer.from(body.sha256, 'hex').toString('base64'),
+      },
     })
     expect(started.body.upload.url).toContain(`audio/${caseId.value}/${body.audioId}.bin`)
     expect(s3.presigned.at(-1)).toMatchObject({ size: body.byteSize, sha256: body.sha256, expiresIn: 900 })
