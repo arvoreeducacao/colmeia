@@ -3,11 +3,13 @@ import { type AccountReader, type ExternalAccount, executorReadSystemIds } from 
 
 const consoleUser = /^sql-console:([^:\s]+@[^:\s]+)$/
 
+const emailShape = /^[^@\s:]+@[^@\s:]+\.[^@\s:]+$/
+
 const withConsoleEmail = (account: ExternalAccount): ExternalAccount => {
   const email = account.login?.match(consoleUser)?.[1]?.toLowerCase()
-  return email && !account.emails.includes(email)
-    ? { ...account, emails: [...account.emails, email] }
-    : account
+  const emails = account.emails.filter((item) => emailShape.test(item))
+  const login = account.login ?? account.emails.find((item) => !emailShape.test(item)) ?? null
+  return { ...account, login, emails: email && !emails.includes(email) ? [...emails, email] : emails }
 }
 
 export function executorReadersOf(client: ExecutorServiceClient): AccountReader[] {

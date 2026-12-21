@@ -755,12 +755,14 @@ describe('executor readers', () => {
       accounts: async () => [
         { id: 'c1', emails: [], name: null, login: 'sql-console:Pat@Example.com', active: true },
         { id: 'c2', emails: [], name: null, login: 'pipe:1:pat@example.com', active: true },
+        { id: 'c3', emails: ['pipe:2:pat@example.com'], name: null, login: null, active: true },
       ],
       systems: async () => [],
       order: async () => ({ outcome: 'done', detail: null }),
     }
     const reader = executorReadersOf(client).find((item) => item.systemId === 'clickhouse')
     const accounts = await reader?.read()
-    expect(accounts?.map((item) => item.emails)).toEqual([['pat@example.com'], []])
+    expect(accounts?.map((item) => item.emails)).toEqual([['pat@example.com'], [], []])
+    expect(accounts?.[2]?.login).toBe('pipe:2:pat@example.com')
   })
 })
