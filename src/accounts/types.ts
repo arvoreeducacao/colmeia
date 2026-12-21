@@ -36,6 +36,7 @@ export const executorReadSystemIds = [
   'app-store-connect',
   'google-play',
   'pipedrive',
+  'posthog',
 ] as const satisfies readonly (typeof readSystemIds)[number][]
 
 export type ReadSystemId = (typeof readSystemIds)[number]

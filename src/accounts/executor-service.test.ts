@@ -538,6 +538,61 @@ describe('executor readers in the accounts module', () => {
   })
 })
 
+describe('why a system is not read', () => {
+  const client: ExecutorServiceClient = {
+    accounts: async () => [],
+    systems: async () => [],
+    order: async () => ({ outcome: 'done', detail: null }),
+  }
+
+  it('reads PostHog through the service only when the Colmeia has no key of its own', async () => {
+    const asked: string[] = []
+    const counting: ExecutorServiceClient = {
+      ...client,
+      accounts: async (system) => {
+        asked.push(system)
+        return []
+      },
+    }
+    const config = { ...loadAccountsConfig({}), executorMode: 'read' as const }
+    const through = createAccountsModule({ config, executors: [], executorService: counting })
+    expect(through.readings.configured).toContain('posthog')
+    await through.readings.refresh()
+    expect(asked).toContain('posthog')
+    asked.length = 0
+    vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ results: [] }), { status: 200 }))
+    const own = createAccountsModule({
+      config: {
+        ...loadAccountsConfig({ POSTHOG_HOST: 'https://posthog.example.com', POSTHOG_PERSONAL_API_KEY: 'k' }),
+        executorMode: 'read',
+      },
+      executors: [],
+      executorService: counting,
+    })
+    expect(own.readings.configured.filter((id) => id === 'posthog')).toEqual(['posthog'])
+    await own.readings.refresh()
+    expect(asked).not.toContain('posthog')
+    vi.unstubAllGlobals()
+  })
+
+  it('says why each system without a reader is not read', () => {
+    const reasonOf = (module: ReturnType<typeof createAccountsModule>, id: string) =>
+      module.readings.view([]).find((item) => item.id === id)?.reason
+    const off = createAccountsModule({ config: loadAccountsConfig({}), executors: [] })
+    expect(reasonOf(off, 'superautor')).toBe('A Colmeia não tem a credencial para ler SuperAutor.')
+    expect(reasonOf(off, 'pritunl')).toBe(
+      'A Colmeia lê Pritunl pelo serviço de acessos, e essa leitura está desligada.',
+    )
+    const on = createAccountsModule({
+      config: { ...loadAccountsConfig({}), executorMode: 'read' },
+      executors: [],
+      executorService: client,
+    })
+    expect(reasonOf(on, 'pritunl')).toBeNull()
+    expect(reasonOf(on, 'superautor')).toBe('A Colmeia não tem a credencial para ler SuperAutor.')
+  })
+})
+
 describe('accounts module with the executor service', () => {
   const services = (systems: ServiceSystem[]): ExecutorServiceClient => ({
     accounts: async () => [],

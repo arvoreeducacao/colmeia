@@ -31,7 +31,7 @@ import { AccountReadings, readSystemLabels } from './readings.js'
 import { awsRemover, cloudflareRemover, githubRemover, googleRemover, hubspotRemover } from './removers.js'
 import { type AccountRemover, createAccountRevoker, type RevokerPeople } from './revoker.js'
 import { createSlackReader } from './slack.js'
-import { type AccountReader, type ReadSystemId, readSystemIds } from './types.js'
+import { type AccountReader, executorReadSystemIds, type ReadSystemId, readSystemIds } from './types.js'
 
 export { loadAccountsConfig } from './config.js'
 export { SIGN_UP_SYSTEMS } from './executor-service.js'
@@ -148,11 +148,21 @@ export function createAccountsModule(deps: {
     deps.executorService ??
     (deps.config.executorService ? createExecutorServiceClient(deps.config.executorService) : undefined)
   const mode = service ? deps.config.executorMode : 'off'
+  const local = readersOf(deps.config)
   const readers = deps.readers ?? [
-    ...readersOf(deps.config),
-    ...(service && mode !== 'off' ? executorReadersOf(service) : []),
+    ...local,
+    ...(service && mode !== 'off'
+      ? executorReadersOf(service).filter((reader) => !local.some((own) => own.systemId === reader.systemId))
+      : []),
   ]
-  const readings = new AccountReadings({ readers, log })
+  const readings = new AccountReadings({
+    readers,
+    log,
+    offReason: (systemId, name) =>
+      (executorReadSystemIds as readonly string[]).includes(systemId) && mode === 'off'
+        ? `A Colmeia lê ${name} pelo serviço de acessos, e essa leitura está desligada.`
+        : null,
+  })
   const own = deps.executors ?? executorsOf(deps.config, deps.people ?? null, fetch, deps.recoveryEmail)
   const executors = [...own]
   const people = deps.people
