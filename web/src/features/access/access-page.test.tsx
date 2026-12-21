@@ -122,6 +122,8 @@ describe('access page', () => {
     expect(html).toContain('Só pelo nome')
     expect(html.indexOf('Renata Albuquerque')).toBeLessThan(html.indexOf('Tomás Ribas'))
     expect(html).not.toContain('ac-people')
+    expect(html).toContain('Tirar 7 acessos que sobraram')
+    expect(html).toMatch(/e-btn-default[^>]*>Já tirei os 3<\/button>/)
   })
 
   it('keeps the other work below, smaller, and the reading in one line with a link to the systems', () => {

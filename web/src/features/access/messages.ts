@@ -189,6 +189,7 @@ export const messages = {
     reading: 'Lendo',
     readBusy: 'Já tem uma leitura em andamento. Confira em alguns minutos.',
     readFailed: 'Não deu para ler agora. Tente de novo.',
+    readOff: 'A leitura das contas não está ligada nesta Colmeia.',
     search: 'Buscar sistema',
     filterLabel: 'Mostrar sistemas',
     filters: { all: 'Todos', strays: 'Com conta sem pessoa', problem: 'Com problema' },
@@ -197,7 +198,7 @@ export const messages = {
     columns: {
       system: 'Sistema',
       accounts: 'Contas',
-      withPerson: 'Com pessoa',
+      withPerson: 'Pessoas',
       withoutPerson: 'Sem pessoa',
       reading: 'Leitura',
     },

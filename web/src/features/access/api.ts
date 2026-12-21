@@ -132,7 +132,8 @@ async function postJson<T extends z.ZodType>(path: string, schema: T): Promise<z
 
 export const removeLeftovers = () => postJson('/tasks/leftovers/remove', removalSchema)
 
-export const readNow = async () => (await postJson('/readings/refresh', z.object({ read: z.boolean() }))).read
+export const readNow = async () =>
+  (await postJson('/readings/refresh', z.object({ state: z.enum(['read', 'busy', 'off']) }))).state
 
 export type SystemInput = { id: string; name: string; icon: string | null }
 

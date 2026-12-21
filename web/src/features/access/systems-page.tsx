@@ -198,7 +198,7 @@ function ProblemDetail({ row, onRead }: { row: SystemRow; onRead: () => void }) 
   )
 }
 
-type ReadState = 'idle' | 'busy' | 'already' | 'failed'
+type ReadState = 'idle' | 'busy' | 'already' | 'off' | 'failed'
 
 export function SystemsView({
   board,
@@ -239,9 +239,9 @@ export function SystemsView({
         />
         {latest ? <span className="e-muted ac-sys-latest">{latestLine(latest)}</span> : null}
       </div>
-      {readState === 'already' || readState === 'failed' ? (
+      {readState === 'already' || readState === 'off' || readState === 'failed' ? (
         <p className={readState === 'failed' ? 'ac-error' : 'e-muted'} role="status">
-          {readState === 'failed' ? t.readFailed : t.readBusy}
+          {readState === 'failed' ? t.readFailed : readState === 'off' ? t.readOff : t.readBusy}
         </p>
       ) : null}
       <DataTable
@@ -296,8 +296,8 @@ export function SystemsPage() {
   const read = async () => {
     setReadState('busy')
     try {
-      const done = await readNow()
-      setReadState(done ? 'idle' : 'already')
+      const state = await readNow()
+      setReadState(state === 'read' ? 'idle' : state === 'busy' ? 'already' : 'off')
       reload()
     } catch {
       setReadState('failed')

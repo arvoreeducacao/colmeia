@@ -146,7 +146,7 @@ export function DecisionView({
 }) {
   const list = todos(board)
   const hasHero = board.leftovers.accounts.length > 0
-  const others = hasHero ? list.filter((todo) => todo.kind !== 'leftovers') : list
+  const others = hasHero ? list.filter((todo) => todo.kind !== 'leftovers' || todo.marked > 0) : list
   return (
     <>
       {hasHero ? <LeftoversHero board={board} onLane={onLane} /> : null}

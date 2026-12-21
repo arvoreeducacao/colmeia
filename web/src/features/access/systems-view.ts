@@ -18,6 +18,12 @@ export type SystemRow = {
 
 export const hasProblem = (row: Pick<SystemRow, 'state' | 'read'>) => row.state !== 'ok' || !row.read
 
+const holdersOf = (board: AccessBoard, systemId: string) =>
+  board.people.filter((row) => {
+    const cell = row.cells[systemId] ?? 'none'
+    return cell === 'has' || cell === 'remove'
+  }).length
+
 export function systemRows(board: AccessBoard): SystemRow[] {
   return board.reading
     .map((reading): SystemRow => {
@@ -32,7 +38,7 @@ export function systemRows(board: AccessBoard): SystemRow[] {
         readAt: reading.readAt,
         reason: reading.reason,
         accounts: read ? reading.accounts : 0,
-        withPerson: read ? Math.max(0, reading.accounts - withoutPerson) : 0,
+        withPerson: read ? holdersOf(board, reading.id) : 0,
         withoutPerson,
       }
     })

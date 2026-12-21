@@ -53,7 +53,7 @@ function setup(
     now,
     newId: () => `00000000-0000-4000-9000-${String(++counter).padStart(12, '0')}`,
   })
-  return { service, repository }
+  return { service, repository, people }
 }
 
 describe('access board with account readings', () => {
@@ -190,6 +190,35 @@ describe('access board with account readings', () => {
     expect(open.map((task) => [task.systemId, task.action, task.reason])).toEqual([
       ['hubspot', 'revoke', 'offboarded'],
     ])
+    expect((await repository.listSystems()).map((system) => system.id).sort()).toEqual(['google', 'hubspot'])
+    expect(await service.removeLeftovers(peopleTeam)).toEqual({ done: 0, byHand: 0, failed: 0 })
+    expect(removed).toEqual([ids.ana])
+    expect((await repository.listTasks({ status: 'open' })).length).toBe(1)
+  })
+
+  it('leaves alone a person who came back before the removal ran', async () => {
+    const removed: string[] = []
+    const google: AccessExecutor = {
+      systemId: 'google',
+      async revoke(person) {
+        removed.push(person.id)
+        return { outcome: 'removed' }
+      },
+    }
+    const { service, people } = setup(() => [reading('google', 'Google Workspace', [ids.ana])], {
+      executors: [google],
+    })
+    const listed = people.listPeople
+    let calls = 0
+    people.listPeople = async () => {
+      calls += 1
+      const list = await listed()
+      return calls === 1
+        ? list
+        : list.map((entry) => (entry.id === ids.ana ? { ...entry, status: 'active' } : entry))
+    }
+    expect(await service.removeLeftovers(peopleTeam)).toEqual({ done: 0, byHand: 0, failed: 0 })
+    expect(removed).toEqual([])
   })
 
   it('counts a removal that the system refused and keeps the task open', async () => {
@@ -214,10 +243,12 @@ describe('access board with account readings', () => {
         return true
       },
     })
-    expect(await service.readNow(peopleTeam)).toBe(true)
+    expect(await service.readNow(peopleTeam)).toBe('read')
     expect(reads).toBe(1)
     await expect(service.readNow(employee)).rejects.toThrow('forbidden')
     const { service: without } = setup(() => [])
-    expect(await without.readNow(peopleTeam)).toBe(false)
+    expect(await without.readNow(peopleTeam)).toBe('off')
+    const { service: busy } = setup(() => [], { readNow: async () => false })
+    expect(await busy.readNow(peopleTeam)).toBe('busy')
   })
 })

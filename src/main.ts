@@ -311,7 +311,8 @@ const access = createAccessModule({
   readings: accounts.readings,
   executors: accounts.executors,
   executorsReady: () => accounts.executorsReady(),
-  readNow: async () => (readLoop ? readLoop.runNow() : false),
+  readNow:
+    accounts.readings.configured.length > 0 ? async () => (readLoop ? readLoop.runNow() : false) : undefined,
 })
 let executorsWereReady = accounts.executorsReady()
 accounts.afterRead(async (systems) => {
