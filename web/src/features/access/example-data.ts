@@ -204,7 +204,7 @@ export const boardExample: AccessBoard = {
       icon: 'cloud',
       state: 'off',
       readAt: null,
-      reason: null,
+      reason: 'A Colmeia não tem a credencial para ler AWS.',
       accounts: 0,
       strays: [],
     },

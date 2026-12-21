@@ -62,6 +62,7 @@ export class AccountReadings {
   constructor(
     private readonly deps: {
       readers: readonly AccountReader[]
+      offReason?: (systemId: ReadSystemId, name: string) => string
       now?: () => Date
       log?: (message: string, error?: unknown) => void
     },
@@ -69,6 +70,11 @@ export class AccountReadings {
 
   private now() {
     return (this.deps.now ?? (() => new Date()))()
+  }
+
+  private offReason(systemId: ReadSystemId): string {
+    const { name } = readSystemLabels[systemId]
+    return this.deps.offReason?.(systemId, name) ?? `A Colmeia não tem a credencial para ler ${name}.`
   }
 
   get configured(): ReadSystemId[] {
@@ -142,6 +148,7 @@ export class AccountReadings {
           readAt: null,
           failedAt: null,
           accounts: null,
+          reason: this.configured.includes(systemId) ? null : this.offReason(systemId),
         },
     )
   }
