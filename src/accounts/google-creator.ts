@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto'
 import { z } from 'zod'
+import { keepsAccessOf } from '../access/model.js'
 import { type AccessExecutor, ExecutorFailure } from '../access/ports.js'
 import type { Person } from '../core/types.js'
 import { federatedGoogleToken, type GoogleFederationConfig } from './google-federation.js'
@@ -8,6 +9,10 @@ import { READ_TIMEOUT_MS } from './http.js'
 export const GOOGLE_USERS_SCOPE = 'https://www.googleapis.com/auth/admin.directory.user'
 const USERS_URL = 'https://admin.googleapis.com/admin/directory/v1/users'
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+
+const domainOf = (email: string) => email.slice(email.lastIndexOf('@') + 1)
+
+const describe = (error: unknown) => (error instanceof Error ? error.message : 'unknown')
 
 export type RecoveryEmail = (personId: string) => Promise<string | null>
 
@@ -35,30 +40,59 @@ export function googleCreator(
   const writeToken = deps.writeToken ?? federatedGoogleToken(federation, GOOGLE_USERS_SCOPE, fetcher)
   const password = deps.password ?? (() => randomBytes(24).toString('base64url'))
 
-  return async (person: Person) => {
-    const primaryEmail = person.workEmail?.trim().toLowerCase()
-    if (!primaryEmail)
-      throw new ExecutorFailure('no_work_email', 'A pessoa não tem e-mail de trabalho no cadastro.')
-    let recovery: string | null
+  const tokenOrFail = async () => {
     try {
-      recovery = (await deps.recoveryEmail(person.id))?.trim().toLowerCase() || null
-    } catch {
-      throw new ExecutorFailure('recovery_unreadable', 'Não deu para ler o e-mail pessoal da pessoa.')
-    }
-    if (!recovery || !EMAIL.test(recovery) || recovery === primaryEmail)
-      throw new ExecutorFailure(
-        'needs_person',
-        'Falta o e-mail pessoal no cadastro. Sem ele, a pessoa não consegue criar a senha do Google.',
-      )
-    let token: string
-    try {
-      token = await writeToken()
-    } catch {
+      return await writeToken()
+    } catch (error) {
+      console.error('google create token failed', describe(error))
       throw new ExecutorFailure(
         'write_access_failed',
         'A Colmeia não conseguiu a permissão de escrita no Google. Tente de novo e, se repetir, confira a configuração do Google.',
       )
     }
+  }
+
+  const exists = async (primaryEmail: string): Promise<boolean> => {
+    const token = await tokenOrFail()
+    let response: Response
+    try {
+      response = await fetcher(`${USERS_URL}/${encodeURIComponent(primaryEmail)}`, {
+        headers: { authorization: `Bearer ${token}` },
+        redirect: 'manual',
+        signal: AbortSignal.timeout(READ_TIMEOUT_MS),
+      })
+    } catch {
+      throw new ExecutorFailure('system_unreachable', 'Não deu para falar com o Google.')
+    }
+    if (response.ok) return true
+    if (response.status === 404) return false
+    throw new ExecutorFailure('lookup_failed', `O Google respondeu com erro (${response.status}).`)
+  }
+
+  return async (person: Person) => {
+    if (!keepsAccessOf(person))
+      throw new ExecutorFailure(
+        'left',
+        'Esta pessoa não está mais na empresa, então a Colmeia não cria a conta.',
+      )
+    const primaryEmail = person.workEmail?.trim().toLowerCase()
+    if (!primaryEmail || !EMAIL.test(primaryEmail))
+      throw new ExecutorFailure('no_work_email', 'A pessoa não tem e-mail de trabalho no cadastro.')
+    let recovery: string | null
+    try {
+      recovery = (await deps.recoveryEmail(person.id))?.trim().toLowerCase() || null
+    } catch (error) {
+      console.error('google create recovery read failed', describe(error))
+      throw new ExecutorFailure('recovery_unreadable', 'Não deu para ler o e-mail pessoal da pessoa.')
+    }
+    if (!recovery || !EMAIL.test(recovery) || domainOf(recovery) === domainOf(primaryEmail)) {
+      if (await exists(primaryEmail)) return { outcome: 'existing', accountRef: primaryEmail }
+      throw new ExecutorFailure(
+        'needs_person',
+        'Falta o e-mail pessoal no cadastro. Sem ele, a pessoa não consegue criar a senha do Google.',
+      )
+    }
+    const token = await tokenOrFail()
     let response: Response
     try {
       response = await fetcher(USERS_URL, {

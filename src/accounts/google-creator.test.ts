@@ -52,11 +52,27 @@ describe('google account creation on arrival', () => {
   })
 
   it('asks for the personal e-mail instead of creating an account nobody can open', async () => {
-    for (const recovery of [null, ' ', 'not-an-email', 'ana.lima.souza@example.com']) {
-      const { grant, calls } = creator([], recovery)
+    for (const recovery of [null, ' ', 'not-an-email', 'ana.lima.souza@example.com', 'ana@example.com']) {
+      const { grant, calls } = creator([{ status: 404 }], recovery)
       await expect(grant(arriving, {})).rejects.toMatchObject({ code: 'needs_person' })
-      expect(calls).toEqual([])
+      expect(calls.map((call) => call.init?.method ?? 'GET')).toEqual(['GET'])
     }
+  })
+
+  it('closes a task without personal e-mail when the account already exists', async () => {
+    const { grant, calls } = creator([{ id: '9' }], null)
+    expect(await grant(arriving, {})).toEqual({
+      outcome: 'existing',
+      accountRef: 'ana.lima.souza@example.com',
+    })
+    expect(calls[0]?.url).toBe(`${users}/ana.lima.souza%40example.com`)
+  })
+
+  it('never creates an account for a person who left', async () => {
+    const { grant, calls, read } = creator([{ id: '1' }])
+    await expect(grant({ ...arriving, status: 'offboarded' }, {})).rejects.toMatchObject({ code: 'left' })
+    expect(calls).toEqual([])
+    expect(read).toEqual([])
   })
 
   it('turns every failure into a reason without the password or the personal e-mail', async () => {
