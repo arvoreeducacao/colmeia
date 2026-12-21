@@ -276,6 +276,7 @@
   flex-direction: column;
   gap: 12px;
   min-width: 0;
+  scroll-margin-top: 16px;
 }
 
 .ac-people-bar {
@@ -715,4 +716,10 @@
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
+}
+
+@media (max-width: 900px) {
+  .ac-people {
+    scroll-margin-top: 68px;
+  }
 }

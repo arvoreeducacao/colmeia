@@ -1,13 +1,32 @@
-import { formatCalendarDate, interpolate, normalize, plural } from '../../i18n/format.js'
+import { formatCalendarDate, interpolate, normalize, type PluralForms, plural } from '../../i18n/format.js'
 import type { AccessBoard, AccessRow, Cell, Reading } from './api.js'
 import { messages } from './messages.js'
 
 const firstName = (name: string) => name.trim().split(/\s+/)[0] ?? name
 
-export function leftoversReasons(board: AccessBoard): string {
-  return board.leftovers.people
-    .map((person) => interpolate(messages.leftovers.reasons[person.reason], { name: firstName(person.name) }))
+const namedUpTo = 3
+
+function reasonLine<Reason extends string>(
+  items: readonly { reason: Reason; named: string }[],
+  counts: Record<Reason, PluralForms>,
+): string {
+  if (items.length <= namedUpTo) return items.map((item) => item.named).join(', ')
+  const tally = new Map<Reason, number>()
+  for (const item of items) tally.set(item.reason, (tally.get(item.reason) ?? 0) + 1)
+  return [...tally]
+    .sort((a, b) => b[1] - a[1])
+    .map(([reason, count]) => plural(count, counts[reason]))
     .join(', ')
+}
+
+export function leftoversReasons(board: AccessBoard): string {
+  return reasonLine(
+    board.leftovers.people.map((person) => ({
+      reason: person.reason,
+      named: interpolate(messages.leftovers.reasons[person.reason], { name: firstName(person.name) }),
+    })),
+    messages.leftovers.counts,
+  )
 }
 
 export function positionTitle(board: AccessBoard, positionId: string | null): string | null {
@@ -262,17 +281,25 @@ export function grantPeople(board: AccessBoard): PersonSystems[] {
   )
 }
 
+type GrantReason = 'joining' | 'moved' | 'asked'
+
 export function grantReasons(board: AccessBoard): string {
-  return board.people
-    .filter((row) => hasState(row, 'add'))
-    .map((row) => {
-      const name = firstName(row.name)
-      if (row.note?.kind === 'joining')
-        return interpolate(messages.todo.grants.joining, { name, date: formatCalendarDate(row.note.date) })
-      if (row.note?.kind === 'moved') return interpolate(messages.todo.grants.moved, { name })
-      return interpolate(messages.todo.grants.asked, { name })
-    })
-    .join(', ')
+  const t = messages.todo.grants
+  return reasonLine(
+    board.people
+      .filter((row) => hasState(row, 'add'))
+      .map((row): { reason: GrantReason; named: string } => {
+        const name = firstName(row.name)
+        if (row.note?.kind === 'joining')
+          return {
+            reason: 'joining',
+            named: interpolate(t.joining, { name, date: formatCalendarDate(row.note.date) }),
+          }
+        if (row.note?.kind === 'moved') return { reason: 'moved', named: interpolate(t.moved, { name }) }
+        return { reason: 'asked', named: interpolate(t.asked, { name }) }
+      }),
+    t.counts,
+  )
 }
 
 export type Todo =

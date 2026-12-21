@@ -18,6 +18,19 @@ export const messages = {
       position_changed: '{name} mudou de cargo',
       package_changed: 'o pacote de {name} mudou',
     },
+    counts: {
+      offboarded: { zero: '', one: '1 pessoa saiu', other: '{count} pessoas saíram' },
+      position_changed: {
+        zero: '',
+        one: '1 pessoa mudou de cargo',
+        other: '{count} pessoas mudaram de cargo',
+      },
+      package_changed: {
+        zero: '',
+        one: '1 pessoa teve o pacote mudado',
+        other: '{count} pessoas tiveram o pacote mudado',
+      },
+    },
   },
   todo: {
     title: 'Para fazer',
@@ -38,6 +51,11 @@ export const messages = {
       joining: '{name} chega {date}',
       moved: '{name} mudou de cargo',
       asked: '{name} pediu',
+      counts: {
+        joining: { zero: '', one: '1 pessoa chegando', other: '{count} pessoas chegando' },
+        moved: { zero: '', one: '1 pessoa mudou de cargo', other: '{count} pessoas mudaram de cargo' },
+        asked: { zero: '', one: '1 pedido', other: '{count} pedidos' },
+      },
       action: 'Ver quem',
     },
     systems: {
