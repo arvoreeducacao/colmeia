@@ -80,7 +80,6 @@ export type AppDeps = {
   agentWork?: Hono<AuthEnv>
   slackConnections?: SlackConnectionsModule
   evidenceSources?: Hono<AuthEnv>
-  directoryLookup?: Hono
   theme?: { api: Hono<AuthEnv>; publicRoutes: Hono }
   fetch?: typeof fetch
   now?: () => number
@@ -196,7 +195,6 @@ export function createApp(deps?: AppDeps, ready: () => boolean = () => true): Ho
     if (deps.listening) app.route('/public/listening', deps.listening.publicRoutes)
     if (deps.listening?.audioHooks) app.route('/hooks/compliance/audio', deps.listening.audioHooks)
     if (deps.conversations?.hookRoutes) app.route('/hooks/conversations', deps.conversations.hookRoutes)
-    if (deps.directoryLookup) app.route('/internal/polen', deps.directoryLookup)
     const api = apiRoutes(deps)
     const secret = deps.config.sessionSecret
     if (deps.mcp && secret && googleEnabled(deps.config.google))

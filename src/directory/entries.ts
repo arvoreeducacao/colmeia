@@ -45,18 +45,3 @@ export function directoryEntryOf(
 export function directoryEntries(people: readonly Person[], teams: readonly Team[]): DirectoryEntry[] {
   return people.filter(present).map((person) => directoryEntryOf(person, people, teams))
 }
-
-export function lookupEntry(
-  email: string,
-  people: readonly Person[],
-  teams: readonly Team[],
-): { person: DirectoryEntry | null; reports: string[] } {
-  const wanted = email.trim().toLowerCase()
-  const person = people.find((candidate) => present(candidate) && emailOf(candidate) === wanted)
-  if (!person) return { person: null, reports: [] }
-  const reports = people
-    .filter((candidate) => present(candidate) && candidate.leaderId === person.id)
-    .map(emailOf)
-    .sort()
-  return { person: directoryEntryOf(person, people, teams), reports }
-}

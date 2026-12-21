@@ -2,7 +2,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fakeFetch, headerOf } from '../accounts/fake-fetch.js'
 import { CoreEventBus } from '../core/events.js'
 import { person, sourceOf, team } from './fixtures.js'
-import { DirectoryPusher, directoryPushConfigOf, PUSH_DELAY_MS, pushDirectory } from './push.js'
+import {
+  DirectoryPusher,
+  directoryPushConfigOf,
+  PUSH_DELAY_MS,
+  PUSH_INTERVAL_MS,
+  pushDirectory,
+} from './push.js'
 
 const sales = team('Sales')
 const lead = person('lead@example.com', { team: sales })
@@ -94,6 +100,23 @@ describe('DirectoryPusher', () => {
     new DirectoryPusher({ config, source, fetcher, log: quiet }).listen(new CoreEventBus())
     await vi.advanceTimersByTimeAsync(PUSH_DELAY_MS * 10)
     expect(calls).toHaveLength(0)
+  })
+
+  it('sends the whole list at start and again every hour', async () => {
+    const { fetcher, calls } = fakeFetch({ 'https://polen.example.com': [{}, {}, {}] })
+    const pusher = new DirectoryPusher({ config, source, fetcher, log: quiet })
+    pusher.start()
+    await pusher.idle()
+    expect(calls).toHaveLength(1)
+    await vi.advanceTimersByTimeAsync(PUSH_INTERVAL_MS - 1000)
+    await pusher.idle()
+    expect(calls).toHaveLength(1)
+    await vi.advanceTimersByTimeAsync(1000)
+    await pusher.idle()
+    expect(calls).toHaveLength(2)
+    await vi.advanceTimersByTimeAsync(PUSH_INTERVAL_MS)
+    await pusher.idle()
+    expect(calls).toHaveLength(3)
   })
 
   it('logs a failure without values and keeps listening', async () => {

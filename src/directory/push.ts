@@ -4,6 +4,7 @@ import { type DirectorySource, directoryEntries } from './entries.js'
 
 export const PUSH_DELAY_MS = 120_000
 export const PUSH_TIMEOUT_MS = 20_000
+export const PUSH_INTERVAL_MS = 3_600_000
 
 export type DirectoryPushConfig = { baseUrl: string; apiKey: string; accessHeaders: Record<string, string> }
 
@@ -57,6 +58,14 @@ export class DirectoryPusher {
     events.on('person.updated', schedule)
     events.on('person.offboarded', schedule)
     events.on('team.updated', schedule)
+  }
+
+  start(intervalMs = PUSH_INTERVAL_MS): void {
+    const resend = () => {
+      this.running = this.running.then(() => this.send())
+    }
+    resend()
+    setInterval(resend, intervalMs).unref?.()
   }
 
   schedule(): void {
