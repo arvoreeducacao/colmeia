@@ -64,6 +64,7 @@ import { createChannelMessenger, createUnavailableCalendar } from './recruiting/
 import { createMeetingRecorder, loadRecorderConfig } from './recruiting/recorder/client.js'
 import { createS3Client, createS3RecordingObjects } from './recruiting/recorder/objects.js'
 import { createElevenLabsTranscriber } from './recruiting/recorder/transcriber.js'
+import { profileLockOf } from './recruiting/sourcing/profile-lock.js'
 import { createVoiceClient, loadVoiceConfig } from './recruiting/trials/voice.js'
 import { createReviewsModule } from './reviews/index.js'
 import { createKeyProvider, loadKeyConfig } from './security/keys.js'
@@ -178,7 +179,13 @@ const recruiting = createRecruitingModule({
       steps: steps.map((step) => ({ key: step.key, name: step.definition.name, status: step.status })),
     }
   },
-  sourcing: config.sessionSecret ? { baseUrl: config.baseUrl, secret: config.sessionSecret } : null,
+  sourcing: config.sessionSecret
+    ? {
+        baseUrl: config.baseUrl,
+        secret: config.sessionSecret,
+        onlyProfiles: profileLockOf(process.env.SOURCING_ONLY_PROFILES),
+      }
+    : null,
   recorder: recorderConfig
     ? {
         client: createMeetingRecorder(recorderConfig),

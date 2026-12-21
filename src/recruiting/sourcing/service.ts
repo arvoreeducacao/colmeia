@@ -18,12 +18,14 @@ import {
   type LinkedInAccountStore,
   type LinkedInClient,
   type LinkedInEvent,
+  type LinkedInHit,
   LinkedInLimitError,
   LinkedInNotConnectedError,
   type LinkedInSession,
   LinkedInSessionError,
   linkedInProfile,
 } from './linkedin.js'
+import type { ProfileLock } from './profile-lock.js'
 import {
   linkedInKeywords,
   linkedInPickPrompt,
@@ -67,6 +69,7 @@ export type SourcingConfig = {
   remindAfterDays?: number
   keepDays?: number
   searchOnOpen?: boolean
+  onlyProfiles?: ProfileLock | null
   linkedIn?: { client: LinkedInClient; accounts: LinkedInAccountStore } | null
 }
 
@@ -167,7 +170,59 @@ export class SourcingService {
     return found
   }
 
+  get locked(): boolean {
+    return !!this.config.onlyProfiles
+  }
+
+  private allowed(profileUrl: string | null): boolean {
+    return !this.config.onlyProfiles || this.config.onlyProfiles.allows(profileUrl)
+  }
+
+  private async searchLocked(
+    opening: Opening & { draft: OpeningDraft },
+    lock: ProfileLock,
+  ): Promise<Prospect[]> {
+    const client = this.config.linkedIn?.client
+    let sender = await this.linkedInSender(opening)
+    const known = await this.prospects.known(
+      opening.id,
+      lock.profiles.map((profile) => profile.profileUrl),
+      [],
+    )
+    const created: Prospect[] = []
+    for (const { name, profileUrl } of lock.profiles) {
+      if (known.has(profileUrl)) continue
+      let hit: LinkedInHit | undefined
+      if (client && sender) {
+        try {
+          const hits = await client.searchPeople({ account: sender.account, keywords: name, limit: 25 })
+          hit = hits.find((item) => item.profileUrl.toLowerCase() === profileUrl.toLowerCase())
+        } catch (error) {
+          logFailure('sourcing locked search', opening.id)(error)
+          sender = null
+        }
+      }
+      const prospect = await this.add(
+        opening,
+        {
+          name: hit?.name ?? name,
+          city: hit?.location ?? null,
+          headline: hit?.headline ?? 'Perfil no LinkedIn',
+          profileUrl,
+          foundWhere: 'LinkedIn',
+          why: hit?.headline ? `No LinkedIn: ${hit.headline}` : 'Perfil no LinkedIn',
+          publicEmail: null,
+        },
+        'linkedin_search',
+        null,
+      )
+      if (prospect) created.push(prospect)
+    }
+    return created
+  }
+
   private async searchFor(opening: Opening & { draft: OpeningDraft }): Promise<Prospect[]> {
+    if (this.config.onlyProfiles) return this.searchLocked(opening, this.config.onlyProfiles)
     const fromLinkedIn = await this.searchLinkedIn(opening).catch((error) => {
       logFailure('sourcing linkedin search', opening.id)(error)
       return [] as Prospect[]
@@ -268,6 +323,8 @@ export class SourcingService {
   async addManual(viewer: Viewer, openingId: string, input: ManualProspect): Promise<Prospect> {
     const opening = await this.requireOpenOpening(viewer, openingId)
     this.requireLeadOrPeople(viewer, opening)
+    if (!this.allowed(input.profileUrl))
+      throw new RecruitingError('invalid_state', 'the search is locked to the profiles of the test')
     const prospect = await this.add(
       opening,
       {
@@ -327,6 +384,7 @@ export class SourcingService {
     addedBy: string | null,
     profileUrl: string | null = person.profileUrl,
   ): Promise<Prospect | undefined> {
+    if (!this.allowed(profileUrl)) return undefined
     const email = isLinkedIn(profileUrl) && foundVia !== 'manual' ? null : person.publicEmail
     const index = email ? this.prospects.emailIndex(email) : null
     if (index) {
@@ -432,7 +490,9 @@ export class SourcingService {
     this.ctx.requirePeopleTeam(viewer)
     const opening = await this.requireOpenOpening(viewer, openingId)
     const found = await this.prospects.list({ openingId: opening.id, statuses: ['found'] })
-    const chosen = prospectIds ? found.filter((prospect) => prospectIds.includes(prospect.id)) : found
+    const chosen = found.filter(
+      (prospect) => this.allowed(prospect.profileUrl) && (!prospectIds || prospectIds.includes(prospect.id)),
+    )
     if (chosen.length === 0) throw new RecruitingError('invalid_state', 'no person is waiting for approval')
     const approved = await this.release(opening, chosen, viewer.personId)
     await this.send(opening)
@@ -442,7 +502,7 @@ export class SourcingService {
   async contactOnItsOwn(opening: Opening): Promise<number> {
     if (opening.outreachApproval || opening.status !== 'open') return 0
     const found = (await this.prospects.list({ openingId: opening.id, statuses: ['found'] })).filter(
-      (prospect) => prospect.foundVia !== 'past_candidate',
+      (prospect) => prospect.foundVia !== 'past_candidate' && this.allowed(prospect.profileUrl),
     )
     if (found.length === 0) return 0
     return this.release(opening, found, null)
@@ -675,7 +735,7 @@ export class SourcingService {
     const linkedIn = this.config.linkedIn
     if (!linkedIn || opening.status !== 'open') return 0
     const approved = (await this.prospects.list({ openingId: opening.id, statuses: ['approved'] })).filter(
-      (prospect) => prospect.channel === 'linkedin',
+      (prospect) => prospect.channel === 'linkedin' && this.allowed(prospect.profileUrl),
     )
     if (approved.length === 0) return 0
     const sender = await this.linkedInSender(opening)
@@ -719,6 +779,7 @@ export class SourcingService {
     const waiting = (await this.prospects.list({ statuses: ['contacted'] })).filter(
       (prospect) =>
         prospect.channel === 'linkedin' &&
+        this.allowed(prospect.profileUrl) &&
         !prospect.messagedAt &&
         !prospect.repliedAt &&
         now - Date.parse(prospect.updatedAt) >= RETRY_MESSAGE_MS,
@@ -759,7 +820,7 @@ export class SourcingService {
 
   private async sendEmail(opening: Opening): Promise<number> {
     const approved = (await this.prospects.list({ openingId: opening.id, statuses: ['approved'] })).filter(
-      (prospect) => prospect.hasEmail && prospect.channel !== 'linkedin',
+      (prospect) => prospect.hasEmail && prospect.channel !== 'linkedin' && this.allowed(prospect.profileUrl),
     )
     const room = this.dailyLimit - (await this.prospects.contactedSince(opening.id, this.startOfDay()))
     if (approved.length === 0 || room <= 0 || opening.status !== 'open') return 0
@@ -937,7 +998,7 @@ export class SourcingService {
           ? 'interested'
           : prospect.status
     await this.prospects.update(prospect.id, { status })
-    if (answeredByPerson || opening.status !== 'open') return 1
+    if (answeredByPerson || opening.status !== 'open' || !this.allowed(prospect.profileUrl)) return 1
     const to = await this.prospects.readEmail(reader, prospect)
     if (!to) return 1
     const link = output.intent === 'not_now' ? '' : `\n\n${this.applyUrl(opening)}`
@@ -971,6 +1032,7 @@ export class SourcingService {
         continue
       }
       if (now - Date.parse(prospect.contactedAt) <= wait || !prospect.thread) continue
+      if (!this.allowed(prospect.profileUrl)) continue
       const opening = await this.ctx.deps.store.getOpening(prospect.openingId)
       if (opening?.status !== 'open') continue
       const to = await this.prospects.readEmail(agentReader('outreach_reminder'), prospect)
