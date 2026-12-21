@@ -278,8 +278,11 @@ function bySystems(
 
 const looseMatch = new Set(['name', 'login'])
 
+const onlyLoose = (held: readonly { by: string }[]) =>
+  held.length > 0 && held.every((item) => looseMatch.has(item.by))
+
 export function unsureLeftovers(board: AccessBoard): number {
-  return board.leftovers.accounts.filter((item) => item.held.some((held) => looseMatch.has(held.by))).length
+  return board.leftovers.accounts.filter((item) => onlyLoose(item.held)).length
 }
 
 export function leftoverPeople(board: AccessBoard): PersonSystems[] {
@@ -296,7 +299,7 @@ export function leftoverPeople(board: AccessBoard): PersonSystems[] {
         .map((system) => ({
           row,
           system,
-          unsure: read.get(`${row.id} ${system.id}`)?.held.some((held) => looseMatch.has(held.by)) ?? false,
+          unsure: onlyLoose(read.get(`${row.id} ${system.id}`)?.held ?? []),
         })),
     ),
   )
