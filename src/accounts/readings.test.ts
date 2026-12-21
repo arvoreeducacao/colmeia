@@ -71,9 +71,32 @@ describe('account readings', () => {
       state: 'ok',
       readAt: '2026-12-15T15:00:00.000Z',
       accounts: 2,
-      strays: [{ label: 'contato@example.com', name: 'Contato' }],
+      strays: [{ label: 'contato@example.com', name: 'Contato', kind: 'company' }],
     })
     expect([...(google?.holders ?? [])]).toEqual(['p1'])
+    expect([...(google?.heldAs ?? [])]).toEqual([['p1', [{ account: expect.any(String), by: 'email' }]]])
+  })
+
+  it('tells an account of the company from one outside it and from a service login', async () => {
+    const readings = new AccountReadings({
+      readers: [
+        {
+          systemId: 'mysql',
+          read: async () => [
+            { id: 'a', emails: ['caixa@example.com'], name: null, login: null, active: true },
+            { id: 'b', emails: ['cliente@school.test'], name: null, login: null, active: true },
+            { id: 'c', emails: [], name: null, login: 'etl_reader', active: true },
+          ],
+        },
+      ],
+    })
+    await readings.refresh()
+    const mysql = readings.view(people).find((item) => item.id === 'mysql')
+    expect(mysql?.strays.map((stray) => [stray.label, stray.kind])).toEqual([
+      ['caixa@example.com', 'company'],
+      ['cliente@school.test', 'outside'],
+      ['etl_reader', 'service'],
+    ])
   })
 
   it('keeps the last good accounts and says the last reading failed', async () => {

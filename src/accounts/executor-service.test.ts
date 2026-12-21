@@ -4,6 +4,7 @@ import { ids, person } from '../access/testing.js'
 import type { Person } from '../core/types.js'
 import { sha256Hex } from './caller-identity.js'
 import { loadAccountsConfig } from './config.js'
+import { executorReadersOf } from './executor-readers.js'
 import {
   createExecutorServiceClient,
   createServiceExecutor,
@@ -745,5 +746,21 @@ describe('accounts module with the executor service', () => {
       name: 'Design',
       icon: null,
     })
+  })
+})
+
+describe('executor readers', () => {
+  it('reads the e-mail of a SQL console user as its e-mail', async () => {
+    const client: ExecutorServiceClient = {
+      accounts: async () => [
+        { id: 'c1', emails: [], name: null, login: 'sql-console:Pat@Example.com', active: true },
+        { id: 'c2', emails: [], name: null, login: 'pipe:1:pat@example.com', active: true },
+      ],
+      systems: async () => [],
+      order: async () => ({ outcome: 'done', detail: null }),
+    }
+    const reader = executorReadersOf(client).find((item) => item.systemId === 'clickhouse')
+    const accounts = await reader?.read()
+    expect(accounts?.map((item) => item.emails)).toEqual([['pat@example.com'], []])
   })
 })

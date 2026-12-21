@@ -45,7 +45,8 @@ export function createAccountRevoker(remover: AccountRemover, people: RevokerPeo
       const emailsOf = (account: ExternalAccount) => account.emails.map((email) => email.toLowerCase())
       const held = matchAccounts(known, accounts).holders.get(leaver.id) ?? []
       const sure = held.filter((account) => emailsOf(account)[0] === workEmail)
-      const alike = matchAccounts([leaver], accounts).holders.get(leaver.id) ?? []
+      const alike =
+        matchAccounts([leaver], accounts, { namesOverOwnEmails: true }).holders.get(leaver.id) ?? []
       const doubtful = alike.some(
         (account) =>
           !sure.includes(account) &&

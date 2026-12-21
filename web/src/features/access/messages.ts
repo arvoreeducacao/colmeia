@@ -42,6 +42,13 @@ export const messages = {
       },
       action: { zero: 'Já tirei', one: 'Já tirei', other: 'Já tirei os {count}' },
       read: 'Some daqui quando a próxima leitura não achar mais a conta.',
+      byName: '{system} pelo nome',
+      unsure: {
+        zero: '',
+        one: '1 conta casou só pelo nome, sem o e-mail de trabalho. Confira se é a mesma pessoa antes de tirar.',
+        other:
+          '{count} contas casaram só pelo nome, sem o e-mail de trabalho. Confira se são as mesmas pessoas antes de tirar.',
+      },
       see: 'Ver quem',
       busy: 'Salvando',
       failed: 'Não deu para salvar. Tente de novo.',
@@ -100,9 +107,16 @@ export const messages = {
     readToday: 'lida às {time}',
     readBefore: 'lida em {date}',
     strays: {
-      zero: 'Toda conta tem pessoa na Colmeia',
-      one: '1 conta sem pessoa na Colmeia',
-      other: '{count} contas sem pessoa na Colmeia',
+      title: 'Contas sem pessoa na Colmeia',
+      helpLabel: 'O que são as contas sem pessoa',
+      help: 'Contas que a leitura achou e que não casam com ninguém da Colmeia. As de fora da empresa são de clientes, parceiros ou e-mail pessoal. As de serviço não têm e-mail: são robôs e integrações. As da empresa valem conferir: costumam ser caixas compartilhadas ou gente que não está na Colmeia.',
+      none: 'Toda conta lida tem pessoa na Colmeia.',
+      kinds: {
+        company: { zero: '', one: '1 da empresa', other: '{count} da empresa' },
+        outside: { zero: '', one: '1 de fora da empresa', other: '{count} de fora da empresa' },
+        service: { zero: '', one: '1 de serviço', other: '{count} de serviço' },
+      },
+      see: { zero: '', one: 'Ver a da empresa', other: 'Ver as {count} da empresa' },
     },
     next: 'Próximo passo: ligar a leitura do Google, que mostra quem tem conta e quem saiu ainda com ela.',
     waiting: 'Espera aprovação',

@@ -84,4 +84,47 @@ describe('matchAccounts', () => {
     const result = matchAccounts(records, [account({ emails: ['rita@example.com'] })])
     expect([...result.holders.keys()]).toEqual(['old'])
   })
+
+  it('matches a company e-mail alias by the words of the name, and says how', () => {
+    const records = [
+      { id: 'lu', name: 'Luiza Barros Tavares', preferredName: null, workEmail: 'luiza.tavares@example.com' },
+      ...people,
+    ]
+    const alias = account({ emails: ['luiza.barros@example.com'], name: 'luiza.barros' })
+    const result = matchAccounts(records, [alias])
+    expect([...result.holders.keys()]).toEqual(['lu'])
+    expect(result.how.get(alias)).toBe('alias')
+  })
+
+  it('does not give a company e-mail of somebody else to a person only because the name is the same', () => {
+    const records = [
+      {
+        id: 'gone',
+        name: 'Rosa Lima',
+        preferredName: null,
+        workEmail: 'rosa.lima@example.com',
+        status: 'offboarded' as const,
+      },
+      {
+        id: 'here',
+        name: 'Rosa Prado Lima',
+        preferredName: null,
+        workEmail: 'rosa.prado@example.com',
+        status: 'active' as const,
+      },
+    ]
+    const result = matchAccounts(records, [account({ emails: ['rosa.lima@example.org'], name: 'Rosa Lima' })])
+    expect([...result.holders.keys()]).toEqual(['gone'])
+    const sameDomain = account({ emails: ['rosa.lima2@example.com'], name: 'Rosa Lima' })
+    const unsure = matchAccounts(records, [sameDomain])
+    expect(unsure.holders.size).toBe(0)
+    expect(unsure.strays).toEqual([sameDomain])
+  })
+
+  it('still matches by name an account whose e-mail is outside the company', () => {
+    const personal = account({ emails: ['bt1990@mail.test'], name: 'Bruno Tavares' })
+    const result = matchAccounts(people, [personal])
+    expect([...result.holders.keys()]).toEqual(['p1'])
+    expect(result.how.get(personal)).toBe('name')
+  })
 })

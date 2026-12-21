@@ -28,7 +28,8 @@ export type ReadSystem = {
   reason?: string | null
   accounts: number
   holders: ReadonlySet<string>
-  strays: { label: string; name: string | null }[]
+  heldAs?: ReadonlyMap<string, { account: string; by: 'email' | 'alias' | 'name' | 'login' }[]>
+  strays: { label: string; name: string | null; kind: 'company' | 'outside' | 'service' }[]
 }
 
 export type AccountReadingSource = {
