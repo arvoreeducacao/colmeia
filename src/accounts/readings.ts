@@ -62,7 +62,7 @@ export class AccountReadings {
   constructor(
     private readonly deps: {
       readers: readonly AccountReader[]
-      offReason?: (systemId: ReadSystemId, name: string) => string
+      offReason?: (systemId: ReadSystemId, name: string) => string | null
       now?: () => Date
       log?: (message: string, error?: unknown) => void
     },

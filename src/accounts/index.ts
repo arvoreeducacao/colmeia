@@ -161,7 +161,7 @@ export function createAccountsModule(deps: {
     offReason: (systemId, name) =>
       (executorReadSystemIds as readonly string[]).includes(systemId) && mode === 'off'
         ? `A Colmeia lê ${name} pelo serviço de acessos, e essa leitura está desligada.`
-        : `A Colmeia não tem a credencial para ler ${name}.`,
+        : null,
   })
   const own = deps.executors ?? executorsOf(deps.config, deps.people ?? null, fetch, deps.recoveryEmail)
   const executors = [...own]
