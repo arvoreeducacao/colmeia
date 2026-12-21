@@ -27,7 +27,7 @@ export function createElevenLabsTranscriber(apiKey: string, fetcher: typeof fetc
   return {
     async transcribe(recordingUrl) {
       const form = new FormData()
-      form.append('model_id', 'scribe_v2')
+      form.append('model_id', 'scribe_v3')
       form.append('cloud_storage_url', recordingUrl)
       form.append('language_code', 'pt')
       form.append('diarize', 'true')
