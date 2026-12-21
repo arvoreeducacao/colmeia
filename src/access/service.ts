@@ -43,6 +43,8 @@ const genericFailure = 'Não deu para concluir no sistema. Tente de novo.'
 
 export type RevocationRun = { done: number; failed: number }
 
+export type LeftoverRemoval = { done: number; byHand: number; failed: number }
+
 export type PersonNote =
   | { kind: 'left'; date: string | null }
   | { kind: 'joining'; date: string }
@@ -104,10 +106,16 @@ export class AccessService {
       readings?: AccountReadingSource
       executors?: readonly AccessExecutor[]
       executorsReady?: () => boolean
+      readNow?: () => Promise<boolean>
       now?: () => Date
       newId?: () => string
     },
   ) {}
+
+  async readNow(viewer: Viewer): Promise<boolean> {
+    this.guard(viewer)
+    return this.deps.readNow ? this.deps.readNow() : false
+  }
 
   private now() {
     return (this.deps.now ?? (() => new Date()))()
@@ -593,6 +601,47 @@ export class AccessService {
       }
     }
     return done
+  }
+
+  async removeLeftovers(viewer: Viewer): Promise<LeftoverRemoval> {
+    const board = await this.board(viewer)
+    const run: LeftoverRemoval = { done: 0, byHand: 0, failed: 0 }
+    const chosen = board.leftovers.accounts.filter((item) => item.held.some((held) => held.by === 'email'))
+    for (const item of chosen) {
+      const outcome = await this.serial(item.personId, async () => {
+        const open = await this.deps.repository.listTasks({ personId: item.personId, status: 'open' })
+        const existing = open.find((task) => task.systemId === item.systemId && task.action === 'revoke')
+        const taskId = existing?.id ?? this.newId()
+        if (!existing) {
+          const person = (await this.deps.people.listPeople()).find((entry) => entry.id === item.personId)
+          await this.deps.repository.saveTask({
+            id: taskId,
+            personId: item.personId,
+            systemId: item.systemId,
+            action: 'revoke',
+            reason: 'offboarded',
+            scope: null,
+            fromPositionId: person?.positionId ?? null,
+            status: 'open',
+            state: 'open',
+            error: null,
+            createdAt: this.now().toISOString(),
+            closedAt: null,
+            closedBy: null,
+          })
+        }
+        if (!this.executorFor(item.systemId)) return 'byHand' as const
+        try {
+          await this.close(viewer.personId, taskId)
+          return 'done' as const
+        } catch (error) {
+          if (!(error instanceof AccessError) || error.code !== 'executor_failed') throw error
+          return 'failed' as const
+        }
+      })
+      run[outcome] += 1
+    }
+    return run
   }
 
   async dismissTask(viewer: Viewer, taskId: string): Promise<AccessTask> {

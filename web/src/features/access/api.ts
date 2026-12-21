@@ -91,7 +91,7 @@ export type AccessBoard = z.infer<typeof boardSchema>
 export type AccessRow = AccessBoard['people'][number]
 
 async function example(): Promise<AccessBoard> {
-  return (await import('./example-data.js')).boardExample
+  return (await import('./example-data.js')).boardWithLeavers
 }
 
 export const loadBoard = (signal: AbortSignal) =>
@@ -115,6 +115,24 @@ const post = (path: string, payload: unknown = {}) => send('POST', path, payload
 export const completeTask = (taskId: string) => post(`/tasks/${encodeURIComponent(taskId)}/done`)
 
 export const completeLeftovers = (taskIds: readonly string[]) => post('/tasks/leftovers/done', { taskIds })
+
+const removalSchema = z.object({ done: z.number(), byHand: z.number(), failed: z.number() })
+export type LeftoverRemoval = z.infer<typeof removalSchema>
+
+async function postJson<T extends z.ZodType>(path: string, schema: T): Promise<z.infer<T>> {
+  const response = await fetch(`${accessApi}${path}`, {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: { accept: 'application/json', 'content-type': 'application/json' },
+    body: '{}',
+  })
+  if (!response.ok) throw new Error(`access request failed with ${response.status}`)
+  return schema.parse(await response.json())
+}
+
+export const removeLeftovers = () => postJson('/tasks/leftovers/remove', removalSchema)
+
+export const readNow = async () => (await postJson('/readings/refresh', z.object({ read: z.boolean() }))).read
 
 export type SystemInput = { id: string; name: string; icon: string | null }
 

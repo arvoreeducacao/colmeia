@@ -45,6 +45,7 @@ export const messages = {
       org_chart: 'Organograma',
       office: 'Escritório e salas',
       access: 'Acessos',
+      access_systems: 'Sistemas',
       policies: 'Políticas',
       settings: 'Configurações',
       my_integration: 'Minha integração',

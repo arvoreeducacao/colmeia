@@ -66,6 +66,10 @@ export function createAccessRoutes(service: AccessService): Hono<AuthEnv> {
     return c.json({ done: await service.completeLeftovers(c.get('viewer'), input.taskIds) })
   })
 
+  app.post('/tasks/leftovers/remove', async (c) => c.json(await service.removeLeftovers(c.get('viewer'))))
+
+  app.post('/readings/refresh', async (c) => c.json({ read: await service.readNow(c.get('viewer')) }))
+
   app.post('/tasks/:taskId/done', async (c) =>
     c.json(await service.completeTask(c.get('viewer'), c.req.param('taskId'))),
   )
