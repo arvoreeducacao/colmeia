@@ -375,14 +375,20 @@ export class AccessService {
   async board(viewer: Viewer): Promise<AccessBoard> {
     this.guard(viewer)
     const { repository, people } = this.deps
-    const [everyone, positions, systems, packages, grants, openTasks] = await Promise.all([
+    const [everyone, positions, systems, packages, grants, openTasks, dismissedTasks] = await Promise.all([
       people.listPeople(),
       people.listPositions(),
       repository.listSystems(),
       repository.listPackages(),
       repository.listGrants(),
       repository.listTasks({ status: 'open' }),
+      repository.listTasks({ status: 'dismissed' }),
     ])
+    const kept = new Set(
+      dismissedTasks
+        .filter((task) => task.action === 'revoke' && task.closedBy !== null)
+        .map((task) => `${task.personId}:${task.systemId}`),
+    )
     const readings = this.liveReadings(everyone)
     const live = new Map(readings.live.map((reading) => [reading.id, reading]))
     const readSystems = readings.live
@@ -436,7 +442,12 @@ export class AccessService {
     )
     const accountLeftovers = rows.flatMap((row) =>
       readings.live
-        .filter((reading) => row.cells[reading.id] === 'remove' && !row.tasks[reading.id])
+        .filter(
+          (reading) =>
+            row.cells[reading.id] === 'remove' &&
+            !row.tasks[reading.id] &&
+            !kept.has(`${row.id}:${reading.id}`),
+        )
         .map((reading) => ({
           personId: row.id,
           systemId: reading.id,

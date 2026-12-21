@@ -196,6 +196,53 @@ describe('access board with account readings', () => {
     expect((await repository.listTasks({ status: 'open' })).length).toBe(1)
   })
 
+  it('stops offering the removal of an account Gente decided to keep', async () => {
+    const removed: string[] = []
+    const google: AccessExecutor = {
+      systemId: 'google',
+      async revoke(person) {
+        removed.push(person.id)
+        return { outcome: 'removed' }
+      },
+    }
+    const { service } = setup(
+      () => [reading('google', 'Google Workspace', [ids.ana]), reading('hubspot', 'HubSpot', [ids.ana])],
+      { executors: [google] },
+    )
+    const task = await service.request(peopleTeam, {
+      personId: ids.ana,
+      systemId: 'google',
+      action: 'revoke',
+    })
+    await service.dismissTask(peopleTeam, task.id)
+    const board = await service.board(peopleTeam)
+    expect(board.leftovers.accounts.map((item) => item.systemId)).toEqual(['hubspot'])
+    expect(board.people.find((row) => row.id === ids.ana)?.cells.google).toBe('remove')
+    expect(await service.removeLeftovers(peopleTeam)).toEqual({ done: 0, byHand: 1, failed: 0 })
+    expect(removed).toEqual([])
+  })
+
+  it('still offers the removal when the task was dropped by a package change and not by a person', async () => {
+    const { service, repository } = setup(() => [reading('google', 'Google Workspace', [ids.ana])])
+    await repository.saveTask({
+      id: 'auto-dropped',
+      personId: ids.ana,
+      systemId: 'google',
+      action: 'revoke',
+      reason: 'position_changed',
+      scope: null,
+      fromPositionId: null,
+      status: 'dismissed',
+      state: 'open',
+      error: null,
+      createdAt: '2026-11-01T10:00:00.000Z',
+      closedAt: '2026-11-02T10:00:00.000Z',
+      closedBy: null,
+    })
+    const board = await service.board(peopleTeam)
+    expect(board.leftovers.accounts.map((item) => item.systemId)).toEqual(['google'])
+  })
+
   it('leaves alone a person who came back before the removal ran', async () => {
     const removed: string[] = []
     const google: AccessExecutor = {
