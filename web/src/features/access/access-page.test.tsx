@@ -57,9 +57,10 @@ describe('access page', () => {
   it('puts the leftovers first with the main action, then the grants and the missing packages', () => {
     const html = render()
     expect(html).toContain('Para fazer')
-    expect(html).toContain('Tirar 3 acessos que sobraram')
+    expect(html).toContain('Tirar 4 acessos que sobraram')
     expect(html).toContain('Nina mudou de cargo, Tomás saiu')
-    expect(html).toContain('Tomás: GitHub, AWS')
+    expect(html).toContain('Tomás: GitHub, AWS, Metabase pelo nome')
+    expect(html).toContain('1 conta casou só pelo nome')
     expect(html).toContain('Nina: Backoffice')
     expect(html).toMatch(/e-btn-primary[^>]*>Já tirei os 3<\/button>/)
     expect(html).toContain('Liberar 5 acessos')
@@ -88,8 +89,13 @@ describe('access page', () => {
     expect(html).toContain('O serviço de acessos não tem a credencial do App Store Connect.')
     expect(html).toContain('5 contas')
     expect(html).toContain('a última leitura falhou')
-    expect(html).toContain('1 conta sem pessoa na Colmeia')
+    expect(html).toContain('Contas sem pessoa na Colmeia')
+    expect(html).toContain('4 da empresa')
+    expect(html).toContain('6 de fora da empresa')
+    expect(html).toContain('4 de serviço')
+    expect(html).toContain('Ver as 4 da empresa')
     expect(html).toContain('contato@exemplo.com.br')
+    expect(html).not.toContain('coordenacao@escola-um.test')
     expect(html).not.toContain('Próximo passo')
     expect(html).toContain('sem mudar nada nele')
     expect(html).not.toContain('A Colmeia ainda não lê as contas dos sistemas')
@@ -126,7 +132,7 @@ describe('access page', () => {
       leftovers: {
         taskIds: [],
         people: [{ id: 'p-tomas', name: 'Tomás Ribas', reason: 'offboarded' }],
-        accounts: [{ personId: 'p-tomas', systemId: 'google' }],
+        accounts: [{ personId: 'p-tomas', systemId: 'google', held: [] }],
       },
     }
     const html = render(board)

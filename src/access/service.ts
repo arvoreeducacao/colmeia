@@ -60,7 +60,7 @@ export type AccessBoardRow = {
   taskStates: Record<string, { state: TaskState; error: string | null }>
 }
 
-export type BoardReading = Omit<ReadSystem, 'holders'>
+export type BoardReading = Omit<ReadSystem, 'holders' | 'heldAs'>
 
 export type AccessBoard = {
   systems: AccessSystem[]
@@ -75,7 +75,11 @@ export type AccessBoard = {
       name: string
       reason: Extract<TaskReason, 'offboarded' | 'position_changed' | 'package_changed'>
     }[]
-    accounts: { personId: string; systemId: string }[]
+    accounts: {
+      personId: string
+      systemId: string
+      held: { account: string; by: 'email' | 'alias' | 'name' | 'login' }[]
+    }[]
   }
   pendingGrants: number
 }
@@ -424,7 +428,11 @@ export class AccessService {
     const accountLeftovers = rows.flatMap((row) =>
       readings.live
         .filter((reading) => row.cells[reading.id] === 'remove' && !row.tasks[reading.id])
-        .map((reading) => ({ personId: row.id, systemId: reading.id })),
+        .map((reading) => ({
+          personId: row.id,
+          systemId: reading.id,
+          held: [...(reading.heldAs?.get(row.id) ?? [])],
+        })),
     )
     const leftoverPeople = new Map<string, AccessBoard['leftovers']['people'][number]>()
     for (const { personId } of accountLeftovers) {
@@ -452,7 +460,7 @@ export class AccessService {
     }
     return {
       systems: sortedSystems,
-      reading: readings.all.map(({ holders: _holders, ...reading }) => reading),
+      reading: readings.all.map(({ holders: _holders, heldAs: _heldAs, ...reading }) => reading),
       positions: positions.map((position) => ({ id: position.id, title: position.title })),
       packages,
       people: rows,

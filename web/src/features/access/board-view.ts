@@ -248,19 +248,46 @@ export function positionsWithoutPackage(board: AccessBoard): PositionGap[] {
 
 export type PersonSystems = { id: string; name: string; systems: string[] }
 
-function bySystems(board: AccessBoard, picked: { row: AccessRow; system: System }[]): PersonSystems[] {
+const firstAndLast = (name: string) => {
+  const words = name.trim().split(/\s+/)
+  return words.length > 1 ? `${words[0]} ${words[words.length - 1]}` : name.trim()
+}
+
+function bySystems(
+  board: AccessBoard,
+  picked: { row: AccessRow; system: System; unsure?: boolean }[],
+): PersonSystems[] {
+  const first = new Map<string, Set<string>>()
+  for (const { row } of picked)
+    first.set(firstName(row.name), (first.get(firstName(row.name)) ?? new Set()).add(row.id))
   const people = new Map<string, PersonSystems>()
-  for (const { row, system } of picked) {
-    const entry = people.get(row.id) ?? { id: row.id, name: firstName(row.name), systems: [] }
-    entry.systems.push(system.name)
+  for (const { row, system, unsure } of picked) {
+    const shared = (first.get(firstName(row.name))?.size ?? 0) > 1
+    const entry = people.get(row.id) ?? {
+      id: row.id,
+      name: shared ? firstAndLast(row.name) : firstName(row.name),
+      systems: [],
+    }
+    entry.systems.push(
+      unsure ? interpolate(messages.todo.leftovers.byName, { system: system.name }) : system.name,
+    )
     people.set(row.id, entry)
   }
   return board.people.flatMap((row) => people.get(row.id) ?? [])
 }
 
+const looseMatch = new Set(['name', 'login'])
+
+const onlyLoose = (held: readonly { by: string }[]) =>
+  held.length > 0 && held.every((item) => looseMatch.has(item.by))
+
+export function unsureLeftovers(board: AccessBoard): number {
+  return board.leftovers.accounts.filter((item) => onlyLoose(item.held)).length
+}
+
 export function leftoverPeople(board: AccessBoard): PersonSystems[] {
   const wanted = new Set(board.leftovers.taskIds)
-  const read = new Set(board.leftovers.accounts.map((item) => `${item.personId} ${item.systemId}`))
+  const read = new Map(board.leftovers.accounts.map((item) => [`${item.personId} ${item.systemId}`, item]))
   return bySystems(
     board,
     board.people.flatMap((row) =>
@@ -269,7 +296,11 @@ export function leftoverPeople(board: AccessBoard): PersonSystems[] {
           const task = row.tasks[system.id]
           return (task !== undefined && wanted.has(task)) || read.has(`${row.id} ${system.id}`)
         })
-        .map((system) => ({ row, system })),
+        .map((system) => ({
+          row,
+          system,
+          unsure: onlyLoose(read.get(`${row.id} ${system.id}`)?.held ?? []),
+        })),
     ),
   )
 }
@@ -303,7 +334,14 @@ export function grantReasons(board: AccessBoard): string {
 }
 
 export type Todo =
-  | { kind: 'leftovers'; count: number; marked: number; reasons: string; people: PersonSystems[] }
+  | {
+      kind: 'leftovers'
+      count: number
+      marked: number
+      reasons: string
+      people: PersonSystems[]
+      unsure: number
+    }
   | { kind: 'grants'; count: number; reasons: string; people: PersonSystems[] }
   | { kind: 'systems'; people: number }
   | { kind: 'packages'; positions: PositionGap[] }
@@ -318,6 +356,7 @@ export function todos(board: AccessBoard): Todo[] {
       marked: board.leftovers.taskIds.length,
       reasons: leftoversReasons(board),
       people: leftoverPeople(board),
+      unsure: unsureLeftovers(board),
     })
   const grants = grantPeople(board)
   if (grants.length > 0)

@@ -67,7 +67,7 @@ export const boardExample: AccessBoard = {
         crm: 'none',
         github: 'remove',
         aws: 'remove',
-        metabase: 'none',
+        metabase: 'remove',
         backoffice: 'none',
       },
       tasks: { github: 't-1', aws: 't-2' },
@@ -175,7 +175,9 @@ export const boardExample: AccessBoard = {
       { id: 'p-nina', name: 'Nina Arruda', reason: 'position_changed' },
       { id: 'p-tomas', name: 'Tomás Ribas', reason: 'offboarded' },
     ],
-    accounts: [],
+    accounts: [
+      { personId: 'p-tomas', systemId: 'metabase', held: [{ account: 'tomas.r@mail.test', by: 'name' }] },
+    ],
   },
   reading: [
     {
@@ -186,7 +188,11 @@ export const boardExample: AccessBoard = {
       readAt: '2026-12-15T14:05:00.000Z',
       reason: null,
       accounts: 7,
-      strays: [{ label: 'contato@exemplo.com.br', name: 'Contato' }],
+      strays: [
+        { label: 'contato@exemplo.com.br', name: 'Contato', kind: 'company' },
+        { label: 'financeiro@exemplo.com.br', name: 'Financeiro', kind: 'company' },
+        { label: 'lara.m@exemplo.com.br', name: 'Lara Moura', kind: 'company' },
+      ],
     },
     {
       id: 'github',
@@ -216,7 +222,40 @@ export const boardExample: AccessBoard = {
       readAt: '2026-12-15T13:05:00.000Z',
       reason: null,
       accounts: 6,
-      strays: [],
+      strays: [
+        { label: 'parceira@agencia.test', name: 'Parceira da agência', kind: 'outside' },
+        { label: 'consultor@mail.test', name: 'Consultor externo', kind: 'outside' },
+      ],
+    },
+    {
+      id: 'metabase',
+      name: 'Metabase',
+      icon: 'chart-bar',
+      state: 'ok',
+      readAt: '2026-12-15T14:05:00.000Z',
+      reason: null,
+      accounts: 9,
+      strays: [
+        { label: 'coordenacao@escola-um.test', name: 'Coordenação', kind: 'outside' },
+        { label: 'diretoria@escola-um.test', name: 'Diretoria', kind: 'outside' },
+        { label: 'secretaria@rede-dois.test', name: 'Secretaria', kind: 'outside' },
+        { label: 'leitura@rede-dois.test', name: 'Leitura', kind: 'outside' },
+        { label: 'relatorios@exemplo.com.br', name: 'Relatórios', kind: 'company' },
+      ],
+    },
+    {
+      id: 'mysql',
+      name: 'Banco de dados',
+      icon: 'database',
+      state: 'ok',
+      readAt: '2026-12-15T14:05:00.000Z',
+      reason: null,
+      accounts: 5,
+      strays: [
+        { label: 'api_service', name: null, kind: 'service' },
+        { label: 'etl_reader', name: null, kind: 'service' },
+        { label: 'metabase_reader', name: null, kind: 'service' },
+      ],
     },
     {
       id: 'glitchtip',
@@ -236,7 +275,7 @@ export const boardExample: AccessBoard = {
       readAt: '2026-12-15T14:05:00.000Z',
       reason: null,
       accounts: 5,
-      strays: [],
+      strays: [{ label: 'vpn.parceiro', name: null, kind: 'service' }],
     },
     {
       id: 'app-store-connect',

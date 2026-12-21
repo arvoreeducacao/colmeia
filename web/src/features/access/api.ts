@@ -31,7 +31,13 @@ const reading = z.object({
   readAt: z.string().nullable(),
   reason: z.string().nullable().default(null),
   accounts: z.number(),
-  strays: z.array(z.object({ label: z.string(), name: z.string().nullable() })),
+  strays: z.array(
+    z.object({
+      label: z.string(),
+      name: z.string().nullable(),
+      kind: z.enum(['company', 'outside', 'service']).default('company'),
+    }),
+  ),
 })
 export type Reading = z.infer<typeof reading>
 
@@ -67,7 +73,17 @@ export const boardSchema = z.object({
         reason: z.enum(['offboarded', 'position_changed', 'package_changed']),
       }),
     ),
-    accounts: z.array(z.object({ personId: z.string(), systemId: z.string() })).default([]),
+    accounts: z
+      .array(
+        z.object({
+          personId: z.string(),
+          systemId: z.string(),
+          held: z
+            .array(z.object({ account: z.string(), by: z.enum(['email', 'alias', 'name', 'login']) }))
+            .default([]),
+        }),
+      )
+      .default([]),
   }),
   pendingGrants: z.number(),
 })

@@ -160,6 +160,7 @@ function LeftoversRow({
       }
     >
       <PeopleFacts people={todo.people} />
+      {todo.unsure > 0 ? <p className="ac-todo-detail is-warn">{plural(todo.unsure, t.unsure)}</p> : null}
       {todo.count > todo.marked ? <p className="ac-todo-detail">{t.read}</p> : null}
       {failed ? (
         <p className="ac-error" role="alert">
@@ -313,22 +314,48 @@ export const readSystems: Reading[] = [
   { id: 'pipedrive', name: 'Pipedrive', icon: 'handshake' },
 ].map((system): Reading => ({ ...system, state: 'off', readAt: null, reason: null, accounts: 0, strays: [] }))
 
-function Strays({ reading }: { reading: Reading }) {
-  if (!isRead(reading) || reading.strays.length === 0) return null
+const strayKinds = ['company', 'outside', 'service'] as const
+
+function Strays({ list }: { list: readonly Reading[] }) {
+  const t = messages.reading.strays
+  const read = list.filter(isRead)
+  if (read.length === 0) return null
+  const all = read.flatMap((reading) => reading.strays.map((stray) => ({ ...stray, system: reading.name })))
+  const company = all.filter((stray) => stray.kind === 'company')
   return (
-    <details className="ac-reading-strays">
-      <summary>{plural(reading.strays.length, messages.reading.strays)}</summary>
-      <ul>
-        {reading.strays.map((stray) => (
-          <li key={stray.label}>
-            <span className="ac-stray-label">{stray.label}</span>
-            {stray.name && stray.name !== stray.label ? (
-              <span className="ac-stray-name">{stray.name}</span>
-            ) : null}
-          </li>
-        ))}
-      </ul>
-    </details>
+    <div className="ac-reading-strays">
+      <p className="ac-reading-strays-title">
+        {t.title}
+        <HelpTip label={t.helpLabel} text={t.help} align="end" />
+      </p>
+      {all.length === 0 ? (
+        <p className="ac-reading-strays-none">{t.none}</p>
+      ) : (
+        <ul className="ac-facts">
+          {strayKinds.map((kind) => {
+            const count = all.filter((stray) => stray.kind === kind).length
+            return count > 0 ? (
+              <li key={kind} className="ac-fact">
+                {plural(count, t.kinds[kind])}
+              </li>
+            ) : null
+          })}
+        </ul>
+      )}
+      {company.length > 0 ? (
+        <details>
+          <summary>{plural(company.length, t.see)}</summary>
+          <ul className="ac-strays-list">
+            {company.map((stray) => (
+              <li key={`${stray.system} ${stray.label}`}>
+                <span className="ac-stray-label">{stray.label}</span>
+                <span className="ac-stray-name">{stray.system}</span>
+              </li>
+            ))}
+          </ul>
+        </details>
+      ) : null}
+    </div>
   )
 }
 
@@ -356,10 +383,10 @@ export function AccountReading({ board }: { board?: AccessBoard }) {
             {reading.state === 'off' && reading.reason ? (
               <p className="ac-reading-reason">{reading.reason}</p>
             ) : null}
-            <Strays reading={reading} />
           </li>
         ))}
       </ul>
+      <Strays list={list} />
       {anyRead ? null : (
         <p className="ac-reading-next">
           {t.next}

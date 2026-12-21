@@ -30,7 +30,11 @@ const row = (id: string) => {
 
 describe('access board view', () => {
   it('counts an account left to remove as one the person still has', () => {
-    expect(systemsHeld(boardExample, row('p-tomas')).map((system) => system.id)).toEqual(['github', 'aws'])
+    expect(systemsHeld(boardExample, row('p-tomas')).map((system) => system.id)).toEqual([
+      'github',
+      'aws',
+      'metabase',
+    ])
   })
 
   it('says why accesses are left over, by first name', () => {
@@ -166,10 +170,11 @@ describe('access board view', () => {
     const list = todos(boardExample)
     expect(list.map((todo) => todo.kind)).toEqual(['leftovers', 'grants', 'packages'])
     expect(list[0]).toMatchObject({
-      count: 3,
+      count: 4,
+      unsure: 1,
       reasons: 'Nina mudou de cargo, Tomás saiu',
       people: [
-        { name: 'Tomás', systems: ['GitHub', 'AWS'] },
+        { name: 'Tomás', systems: ['GitHub', 'AWS', 'Metabase pelo nome'] },
         { name: 'Nina', systems: ['Backoffice'] },
       ],
     })

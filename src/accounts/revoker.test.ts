@@ -130,6 +130,24 @@ describe('account revoker', () => {
     expect(removed).toEqual(['a1'])
   })
 
+  it('asks for a check by hand when a company account carries only the same name', async () => {
+    const domain = ana.workEmail.split('@')[1]
+    const removed: string[] = []
+    const executor = createAccountRevoker(
+      {
+        reader: readerOf([account('n1', [`prado.ana@${domain}`], { name: 'Ana Prado' })]),
+        remove: async (item) => {
+          removed.push(item.id)
+          return 'removed'
+        },
+      },
+      people,
+    )
+    const failure = await executor.revoke(ana, grant).catch((error: unknown) => error)
+    expect((failure as ExecutorFailure).code).toBe('check_by_hand')
+    expect(removed).toEqual([])
+  })
+
   it.each([
     ['a name without an e-mail', account('n1', [], { name: 'Ana Prado' })],
     ['a login without an e-mail', account('n1', [], { login: 'ana-prado' })],

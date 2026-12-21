@@ -21,7 +21,10 @@ function reading(
     readAt: '2026-12-15T14:00:00.000Z',
     accounts: holders.length + 1,
     holders: new Set(holders),
-    strays: [{ label: 'contato@example.com', name: null }],
+    heldAs: new Map(
+      holders.map((holder) => [holder, [{ account: `${holder}@example.com`, by: 'email' as const }]]),
+    ),
+    strays: [{ label: 'contato@example.com', name: null, kind: 'company' as const }],
     ...overrides,
   }
 }
@@ -59,7 +62,14 @@ describe('access board with account readings', () => {
     expect(board.systems.map((system) => system.id)).toEqual(['google'])
     const cells = Object.fromEntries(board.people.map((row) => [row.name, row.cells.google]))
     expect(cells).toEqual({ 'Ana Prado': 'remove', 'Bruno Tavares': 'has', 'Rafael Couto': 'none' })
-    expect(board.leftovers.accounts).toEqual([{ personId: ids.ana, systemId: 'google' }])
+    expect(board.leftovers.accounts).toEqual([
+      {
+        personId: ids.ana,
+        systemId: 'google',
+        held: [{ account: `${ids.ana}@example.com`, by: 'email' }],
+      },
+    ])
+    expect(board.reading.some((item) => 'heldAs' in item)).toBe(false)
     expect(board.leftovers.people).toEqual([{ id: ids.ana, name: 'Ana Prado', reason: 'offboarded' }])
     expect(board.reading.map((item) => [item.id, item.state, item.strays.length])).toEqual([
       ['google', 'ok', 1],

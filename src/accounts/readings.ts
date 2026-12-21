@@ -1,4 +1,4 @@
-import { type MatchedPerson, matchAccounts } from './match.js'
+import { type MatchedPerson, type MatchKind, matchAccounts } from './match.js'
 import {
   type AccountReader,
   type ExternalAccount,
@@ -36,7 +36,9 @@ export const readSystemLabels: Record<ReadSystemId, { name: string; icon: string
   pipedrive: { name: 'Pipedrive', icon: 'handshake' },
 }
 
-export type Stray = { label: string; name: string | null }
+export type StrayKind = 'company' | 'outside' | 'service'
+
+export type Stray = { label: string; name: string | null; kind: StrayKind }
 
 export type ReadSystemView = {
   id: ReadSystemId
@@ -47,13 +49,27 @@ export type ReadSystemView = {
   reason: string | null
   accounts: number
   holders: ReadonlySet<string>
+  heldAs: ReadonlyMap<string, HeldAccount[]>
   strays: Stray[]
 }
 
-const strayOf = (account: ExternalAccount): Stray => ({
-  label: account.emails[0] ?? account.login ?? account.name ?? account.id,
-  name: account.name,
-})
+export type HeldAccount = { account: string; by: MatchKind }
+
+const labelOf = (account: ExternalAccount) => account.emails[0] ?? account.login ?? account.name ?? account.id
+
+const domainOf = (email: string) => email.toLowerCase().split('@')[1] ?? ''
+
+const strayOf =
+  (ownDomains: ReadonlySet<string>) =>
+  (account: ExternalAccount): Stray => ({
+    label: labelOf(account),
+    name: account.name,
+    kind: account.emails.some((email) => ownDomains.has(domainOf(email)))
+      ? 'company'
+      : account.emails.length > 0
+        ? 'outside'
+        : 'service',
+  })
 
 export class AccountReadings {
   private readonly readings = new Map<ReadSystemId, SystemReading>()
@@ -154,6 +170,7 @@ export class AccountReadings {
   }
 
   view(people: readonly MatchedPerson[]): ReadSystemView[] {
+    const ownDomains = new Set(people.map((person) => domainOf(person.workEmail)).filter(Boolean))
     return this.current().map((reading) => {
       const labels = readSystemLabels[reading.systemId]
       const base = {
@@ -163,13 +180,20 @@ export class AccountReadings {
         readAt: reading.readAt,
         reason: reading.reason ?? null,
       }
-      if (!reading.accounts) return { ...base, accounts: 0, holders: new Set<string>(), strays: [] }
-      const { holders, strays } = matchAccounts(people, reading.accounts)
+      if (!reading.accounts)
+        return { ...base, accounts: 0, holders: new Set<string>(), heldAs: new Map(), strays: [] }
+      const { holders, strays, how } = matchAccounts(people, reading.accounts)
       return {
         ...base,
         accounts: reading.accounts.filter((account) => account.active).length,
         holders: new Set(holders.keys()),
-        strays: strays.map(strayOf).sort((a, b) => a.label.localeCompare(b.label, 'pt-BR')),
+        heldAs: new Map(
+          [...holders].map(([personId, accounts]) => [
+            personId,
+            accounts.map((account) => ({ account: labelOf(account), by: how.get(account) ?? 'email' })),
+          ]),
+        ),
+        strays: strays.map(strayOf(ownDomains)).sort((a, b) => a.label.localeCompare(b.label, 'pt-BR')),
       }
     })
   }
