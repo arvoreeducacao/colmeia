@@ -118,7 +118,11 @@ Answer 201:
   "upload": {
     "method": "PUT",
     "url": "https://<bucket>.s3.<region>.amazonaws.com/audio/<case>/<audioId>.bin?X-Amz-...",
-    "headers": { "content-type": "application/octet-stream", "content-length": "123456" },
+    "headers": {
+      "content-type": "application/octet-stream",
+      "content-length": "123456",
+      "x-amz-checksum-sha256": "<sha256 of the ciphertext object in base64>"
+    },
     "expiresAt": "2027-03-05T12:15:00.000Z"
   }
 }
@@ -148,11 +152,12 @@ Send the ciphertext object with the method, the address and the headers of the a
 PUT <url>
 content-type: application/octet-stream
 content-length: <byteSize>
+x-amz-checksum-sha256: <sha256 in base64>
 
 <ciphertext object>
 ```
 
-The storage service rejects a body whose size or SHA-256 differs from the one you declared.
+The storage service rejects a body whose size or SHA-256 differs from the one you declared. The bucket keeps every object under a retention lock, so the storage service also refuses an upload without the checksum header.
 
 ## 5. Complete
 

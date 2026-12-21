@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { createS3AudioObjects } from './audio-objects.js'
 
 describe('the audio objects of the compliance bucket', () => {
-  it('presigns a PUT that fixes the size, the type and the checksum of the ciphertext', async () => {
+  it('presigns a PUT that signs the size, the type and the checksum of the ciphertext as headers', async () => {
     const client = new S3Client({
       region: 'us-east-1',
       credentials: { accessKeyId: 'AKIAEXAMPLE', secretAccessKey: 'secret' },
@@ -14,7 +14,9 @@ describe('the audio objects of the compliance bucket', () => {
     expect(url.hostname).toMatch(/^compliance-bucket\.s3\./)
     expect(url.pathname).toBe('/audio/case/a.bin')
     expect(url.searchParams.get('X-Amz-Expires')).toBe('900')
-    expect(url.searchParams.get('X-Amz-SignedHeaders')).toBe('content-length;content-type;host')
-    expect(url.searchParams.get('x-amz-checksum-sha256')).toBe(Buffer.from(sha256, 'hex').toString('base64'))
+    expect(url.searchParams.get('X-Amz-SignedHeaders')).toBe(
+      'content-length;content-type;host;x-amz-checksum-sha256',
+    )
+    expect(url.searchParams.has('x-amz-checksum-sha256')).toBe(false)
   })
 })
