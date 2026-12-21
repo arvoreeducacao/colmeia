@@ -266,6 +266,6 @@ describe('access page', () => {
     }))
     const html = render({ ...boardExample, leftovers: { ...boardExample.leftovers, people: many } })
     expect(html).toContain('28 pessoas saíram, 2 pessoas mudaram de cargo')
-    expect(html).not.toContain('Pessoa 0 saiu')
+    expect(html).not.toContain('Pessoa saiu')
   })
 })

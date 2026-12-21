@@ -14,6 +14,7 @@ import { type ReactNode, useCallback, useMemo, useState } from 'react'
 import { useResource } from '../../api/use-resource.js'
 import { interpolate, plural } from '../../i18n/format.js'
 import { PageHeader } from '../../shell/page-header.js'
+import { prefersReducedMotion } from '../../ui/ai.js'
 import { Avatar } from '../../ui/avatar.js'
 import { Button } from '../../ui/button.js'
 import { byNumber, byText, DataTable, dataColumns, TableEmpty } from '../../ui/data-table.js'
@@ -739,7 +740,10 @@ export function showPeople(
   find: (id: string) => Scrollable | null | undefined = (id) => globalThis.document?.getElementById(id),
 ) {
   onFilter({ ...filter, lane })
-  find(peopleSectionId)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  find(peopleSectionId)?.scrollIntoView({
+    behavior: prefersReducedMotion() ? 'auto' : 'smooth',
+    block: 'start',
+  })
 }
 
 export function AccessBoardView({
