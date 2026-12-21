@@ -375,14 +375,28 @@ export class AccessService {
   async board(viewer: Viewer): Promise<AccessBoard> {
     this.guard(viewer)
     const { repository, people } = this.deps
-    const [everyone, positions, systems, packages, grants, openTasks] = await Promise.all([
+    const [everyone, positions, systems, packages, grants, openTasks, dismissedTasks] = await Promise.all([
       people.listPeople(),
       people.listPositions(),
       repository.listSystems(),
       repository.listPackages(),
       repository.listGrants(),
       repository.listTasks({ status: 'open' }),
+      repository.listTasks({ status: 'dismissed' }),
     ])
+    const kept = new Set(
+      dismissedTasks
+        .filter((task) => {
+          if (task.action !== 'revoke' || task.closedBy === null || !task.closedAt) return false
+          const person = everyone.find((item) => item.id === task.personId)
+          return (
+            person !== undefined &&
+            task.reason === 'offboarded' &&
+            task.closedAt.slice(0, 10) >= (person.startDate ?? '')
+          )
+        })
+        .map((task) => `${task.personId}:${task.systemId}`),
+    )
     const readings = this.liveReadings(everyone)
     const live = new Map(readings.live.map((reading) => [reading.id, reading]))
     const readSystems = readings.live
@@ -409,7 +423,11 @@ export class AccessService {
           const state = reading
             ? readCellState(person, reading, tasks)
             : cellState(person.id, system.id, grants, tasks)
-          cells[system.id] = state
+          const keptHere =
+            state === 'remove' &&
+            kept.has(`${person.id}:${system.id}`) &&
+            !tasks.some((item) => item.systemId === system.id && item.action === 'revoke')
+          cells[system.id] = keptHere ? 'has' : state
           const task = tasks.find((item) => item.systemId === system.id)
           const shown = !reading || (task?.action === 'grant' ? state === 'add' : state === 'remove')
           if (task && shown) {
@@ -664,15 +682,17 @@ export class AccessService {
     const task = await this.deps.repository.getTask(taskId)
     if (!task) throw new AccessError('not_found')
     if (task.status !== 'open') throw new AccessError('not_open')
+    const owner = (await this.deps.people.listPeople()).find((item) => item.id === task.personId)
+    const leaving = owner !== undefined && (!keepsAccessOf(owner) || Boolean(owner.endDate))
     const dismissed: AccessTask = {
       ...task,
+      reason: dismissedReason(task, leaving),
       status: 'dismissed',
       closedAt: this.now().toISOString(),
       closedBy: viewer.personId,
     }
     await this.deps.repository.saveTask(dismissed)
-    const person = (await this.deps.people.listPeople()).find((item) => item.id === task.personId)
-    if (person && task.action === 'revoke') await this.settleApproval(person)
+    if (owner && task.action === 'revoke') await this.settleApproval(owner)
     return dismissed
   }
 
@@ -696,7 +716,7 @@ export class AccessService {
           ...existing,
           status: 'dismissed',
           closedAt: at,
-          closedBy: viewer.personId,
+          closedBy: null,
         })
       const task: AccessTask = {
         id: this.newId(),
@@ -758,4 +778,10 @@ function noteFor(person: Person, tasks: readonly AccessTask[], today: string): P
   const moved = tasks.find((task) => task.reason === 'position_changed' && task.action === 'revoke')
   if (moved) return { kind: 'moved', fromPositionId: moved.fromPositionId, toPositionId: person.positionId }
   return null
+}
+
+function dismissedReason(task: AccessTask, leaving: boolean): AccessTask['reason'] {
+  if (task.action !== 'revoke') return task.reason
+  if (leaving) return 'offboarded'
+  return task.reason === 'offboarded' ? 'requested' : task.reason
 }
