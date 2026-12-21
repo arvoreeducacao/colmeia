@@ -26,6 +26,7 @@ import {
   formatZipCode,
   missingForContract,
   salaryCents,
+  signingCompany,
   validCnpj,
   type Witness,
 } from './contract.js'
@@ -466,11 +467,12 @@ export class AdmissionService {
       return this.manualContract(
         'A candidatura não tem e-mail para receber o contrato. Mande o contrato pelo Signatree e aprove esta etapa quando a pessoa assinar.',
       )
-    const signerEmail = signatree.companySigners?.[company]
+    const signedFor = signingCompany(kind, company)
+    const signerEmail = signatree.companySigners?.[signedFor]
     const [signer] = await this.peopleByEmail(signerEmail ? [signerEmail] : [])
     if (!signer)
       return this.manualContract(
-        `Falta dizer na Colmeia quem assina o contrato pela ${companyFacts[company].name}. Mande o contrato pelo Signatree e aprove esta etapa quando a pessoa assinar.`,
+        `Falta dizer na Colmeia quem assina o contrato pela ${companyFacts[signedFor].name}. Mande o contrato pelo Signatree e aprove esta etapa quando a pessoa assinar.`,
       )
     const [cpf, address, salary, documents, leader, witnesses] = await Promise.all([
       this.readForContract(person.id, 'cpf'),
@@ -541,7 +543,7 @@ export class AdmissionService {
         status: 'done',
         note: [
           `Contrato ${contractLabels[kind]} pronto no Signatree: ${position}, início ${start}.`,
-          `Quem assina: ${person.name} (${hire.email}), depois ${signer.name} pela ${companyFacts[company].name}${witnessPeople.length > 0 ? `, com ${witnessPeople.map((item) => item.name).join(' e ')} de testemunhas` : ''}.`,
+          `Quem assina: ${person.name} (${hire.email}), depois ${signer.name} pela ${companyFacts[signedFor].name}${witnessPeople.length > 0 ? `, com ${witnessPeople.map((item) => item.name).join(' e ')} de testemunhas` : ''}.`,
           `Confira o texto preenchido antes de aprovar: ${signatree.client.panelUrl(created.id)}`,
           ...(kind === 'clt' && facts.equipment === EQUIPMENT_TO_CONFIRM
             ? ['O equipamento ficou "a definir pelo DP": corrija no Signatree antes de aprovar.']

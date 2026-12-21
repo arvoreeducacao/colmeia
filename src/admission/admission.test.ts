@@ -240,10 +240,10 @@ describe.skipIf(!testDatabaseUrl)('admission agent', () => {
       documentsWhatsApp: true,
       signatree: {
         client: fakeSignatree,
-        templates: { clt: 'template-clt' },
+        templates: { clt: 'template-clt', pj: 'template-pj' },
         areaId: 'area-people',
         companySigners: { Leitura: 'ana@example.com', Escrita: 'marcos@example.com' },
-        witnesses: [],
+        witnesses: ['luana@example.com', 'paula@example.com'],
       },
       now: () => clock,
       timeZone: 'America/Sao_Paulo',
@@ -862,5 +862,65 @@ describe.skipIf(!testDatabaseUrl)('admission agent', () => {
       subjectRef: `application:${directApplicationId}`,
       title: 'Admissão · Bianca Prado',
     })
+  })
+
+  it('drafts the PJ contract of a SuperAutor person with the Árvore signer and the two witnesses', async () => {
+    const started = await call(people.peopleTeam, 'POST', '/api/admission/direct', {
+      name: 'Bianca Prado',
+      email: 'bianca.prado@example.org',
+      phone: '+55 11 98888-7777',
+      title: 'Analista de Dados',
+      positionId,
+      contract: 'pj',
+      startDate: '2027-04-05',
+      leaderId: people.manager,
+    })
+    const id = started.body.requestId as string
+    const edited = await call(people.peopleTeam, 'PUT', `/api/admission/${id}/record`, {
+      workEmail: 'bianca.prado@superautor.com.br',
+      teamId,
+      startDate: '2027-04-05',
+    })
+    expect(edited.body).toMatchObject({ missing: [] })
+    expect(
+      (await call(people.peopleTeam, 'POST', `/api/flows/requests/${id}/steps/record/approve`)).status,
+    ).toBe(200)
+    const personId = (await flows.engine.requestOf(id))?.personId as string
+    expect(await core.getPerson(personId)).toMatchObject({ workEmail: 'bianca.prado@superautor.com.br' })
+    await core.writeField(personId, 'cpf', '52998224725')
+    await core.writeField(personId, 'salary', '9000')
+    await flows.engine.patchStep(id, 'documents', (current) => ({
+      output: {
+        linkVersion: 1,
+        sentAt: null,
+        remindedAt: null,
+        answered: null,
+        documents: {},
+        ...(current.output as object | null),
+        company: {
+          legalName: 'Bianca Prado Consultoria Ltda.',
+          cnpj: '11222333000181',
+          street: 'Rua das Acácias, 120',
+          zipCode: '04101-000',
+          city: 'São Paulo',
+          state: 'SP',
+        },
+      },
+    }))
+    const before = envelopes.length
+    await flows.engine.wake(id, 'contract')
+    const contract = (await stepsOf(id)).contract
+    expect(contract).toMatchObject({ status: 'awaiting_approval', output: { manual: false } })
+    expect(contract?.note).toContain('depois Ana pela Árvore, com Luana e Paula de testemunhas')
+    expect(envelopes).toHaveLength(before + 1)
+    expect(envelopes.at(-1)).toMatchObject({ state: 'draft', input: { templateId: 'template-pj' } })
+    expect(
+      envelopes.at(-1)?.input.recipients.map(({ email, templateRole }) => [templateRole, email]),
+    ).toEqual([
+      ['contractor', 'bianca.prado@example.org'],
+      ['company', 'ana@example.com'],
+      ['first_witness', 'luana@example.com'],
+      ['second_witness', 'paula@example.com'],
+    ])
   })
 })

@@ -1,3 +1,5 @@
+import type { Company } from './journey.js'
+
 export const EXPERIENCE_DAYS = 45
 export const EQUIPMENT_TO_CONFIRM = 'a definir pelo DP'
 
@@ -28,6 +30,9 @@ export type ContractFacts = {
 }
 
 export type ContractVariables = Record<string, string | number>
+
+export const signingCompany = (kind: 'clt' | 'pj', company: Company): Company =>
+  kind === 'pj' ? 'Leitura' : company
 
 const digits = (value: string) => value.replace(/\D/g, '')
 

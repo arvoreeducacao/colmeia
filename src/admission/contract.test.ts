@@ -7,6 +7,7 @@ import {
   missingForContract,
   moneyInWords,
   salaryCents,
+  signingCompany,
   splitAddress,
   validCnpj,
 } from './contract.js'
@@ -32,6 +33,15 @@ const facts: ContractFacts = {
   },
   witnesses: [{ name: 'Luana Reis' }, { name: 'Thaliny Costa' }],
 }
+
+describe('signingCompany', () => {
+  it('has Árvore sign every PJ contract and the company of the person sign the CLT one', () => {
+    expect(signingCompany('pj', 'Leitura')).toBe('Leitura')
+    expect(signingCompany('pj', 'Escrita')).toBe('Leitura')
+    expect(signingCompany('clt', 'Leitura')).toBe('Leitura')
+    expect(signingCompany('clt', 'Escrita')).toBe('Escrita')
+  })
+})
 
 describe('salaryCents', () => {
   it('reads the ways a salary is written in the record', () => {
