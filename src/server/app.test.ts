@@ -5,6 +5,7 @@ import type { SessionStore } from '../auth/sessions.js'
 import type { Config } from '../config.js'
 import type { CoreStore } from '../core/store.js'
 import type { TimelineEvent } from '../core/types.js'
+import { createDirectoryLookupRoutes } from '../directory/routes.js'
 import { createLearningModule } from '../learning/index.js'
 import { createInMemoryOAuthStore } from '../mcp/index.js'
 import { createTimeModule, loadTimeConfig } from '../time/index.js'
@@ -23,7 +24,7 @@ const config: Config = {
   roleGrants: {},
 }
 
-function mountedApp(overrides: Partial<Config> = {}) {
+function mountedApp(overrides: Partial<Config> = {}, directoryKey: string | null = null) {
   const people = {
     listPeople: async () => [],
     listPositions: async () => [],
@@ -45,6 +46,11 @@ function mountedApp(overrides: Partial<Config> = {}) {
       photos: { photoUrlOf: () => null },
     }),
     learning: createLearningModule({ people, timeline }),
+    directoryLookup: createDirectoryLookupRoutes({
+      source: { listPeople: async () => [], listTeams: async () => [] },
+      apiKey: directoryKey,
+      log: { log: () => undefined },
+    }),
   })
 }
 
@@ -97,5 +103,17 @@ describe('web build', () => {
       'DNGQk5MA',
     )
     expect(webBuildOf('<script type="module" src="/src/main.tsx"></script>')).toBe(null)
+  })
+})
+
+describe('directory lookup', () => {
+  it('serves the lookup with its key and no session', async () => {
+    const app = mountedApp({}, 'read-1')
+    const lookup = await app.request('/internal/polen/people?email=nobody@example.com', {
+      headers: { 'x-api-key': 'read-1' },
+    })
+    expect(lookup.status).toBe(200)
+    expect(await lookup.json()).toEqual({ person: null, reports: [] })
+    expect((await app.request('/internal/polen/people?email=nobody@example.com')).status).toBe(401)
   })
 })
