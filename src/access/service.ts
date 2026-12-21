@@ -389,7 +389,10 @@ export class AccessService {
         .filter((task) => {
           if (task.action !== 'revoke' || task.closedBy === null || !task.closedAt) return false
           const person = everyone.find((item) => item.id === task.personId)
-          return person !== undefined && task.closedAt.slice(0, 10) >= (person.startDate ?? '')
+          if (!person) return false
+          const day = task.closedAt.slice(0, 10)
+          if (day < (person.startDate ?? '')) return false
+          return task.reason === 'offboarded' || (Boolean(person.endDate) && day >= (person.endDate ?? ''))
         })
         .map((task) => `${task.personId}:${task.systemId}`),
     )

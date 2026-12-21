@@ -237,6 +237,30 @@ describe('access board with account readings', () => {
   })
 
   it('keeps the account when Gente decided during the notice period', async () => {
+    const { service, repository, people } = setup(() => [reading('google', 'Google Workspace', [ids.ana])])
+    const ana = people.people.find((item) => item.id === ids.ana)
+    if (ana) Object.assign(ana, { startDate: '2025-03-01', endDate: '2027-01-15' })
+    await repository.saveTask({
+      id: 'notice-revoke',
+      personId: ids.ana,
+      systemId: 'google',
+      action: 'revoke',
+      reason: 'offboarded',
+      scope: null,
+      fromPositionId: null,
+      status: 'open',
+      state: 'open',
+      error: null,
+      createdAt: '2026-12-10T10:00:00.000Z',
+      closedAt: null,
+      closedBy: null,
+    })
+    await service.dismissTask(peopleTeam, 'notice-revoke')
+    const board = await service.board(peopleTeam)
+    expect(board.leftovers.accounts).toEqual([])
+  })
+
+  it('offers the removal when the revoke was dismissed while the person still worked here', async () => {
     const { service, people } = setup(() => [reading('google', 'Google Workspace', [ids.ana])])
     const ana = people.people.find((item) => item.id === ids.ana)
     if (ana) Object.assign(ana, { startDate: '2025-03-01', endDate: '2027-01-15' })
@@ -247,7 +271,7 @@ describe('access board with account readings', () => {
     })
     await service.dismissTask(peopleTeam, task.id)
     const board = await service.board(peopleTeam)
-    expect(board.leftovers.accounts).toEqual([])
+    expect(board.leftovers.accounts.map((item) => item.systemId)).toEqual(['google'])
   })
 
   it('shows the account to remove again when someone asks to revoke it after keeping it', async () => {
