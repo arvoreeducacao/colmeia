@@ -35,6 +35,7 @@ export type AccountsConfig = {
   revoke: {
     systems: RevokeSystem[]
     google: GoogleFederationConfig | null
+    googleCreate: boolean
     awsDisableFunctionArn: string | null
     cloudflareToken: string | null
   }

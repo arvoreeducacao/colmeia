@@ -289,7 +289,12 @@ const time = createTimeModule({
   timeline: core,
   storage: { pool, vault },
 })
-const accounts = createAccountsModule({ config: accountsConfig, people: core })
+const accounts = createAccountsModule({
+  config: accountsConfig,
+  people: core,
+  recoveryEmail: (personId) =>
+    core.readFieldAsAgent('access', personId, 'personal_email', 'google_account_recovery'),
+})
 if (accounts.readings.configured.length === 0)
   console.warn('no account reader is configured: Acessos shows only what the people team marks')
 const access = createAccessModule({

@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest'
+import { googleCreator } from '../accounts/google-creator.js'
+import type { GoogleFederationConfig } from '../accounts/google-federation.js'
 import type { Person } from '../core/types.js'
 import { createAccessModule } from './index.js'
 import type { AccessExecutor, AccountReadingSource, ReadSystem } from './ports.js'
@@ -276,6 +278,41 @@ describe('grants on arrival', () => {
     await ctx.service.request(peopleTeam, { personId: ids.bruno, systemId: 'github', action: 'grant' })
     expect(await ctx.service.runArrivalGrants(ids.bruno)).toEqual({ done: 0, failed: 0 })
     expect(github.calls.grant).toEqual([])
+  })
+
+  it('creates the Google account on arrival and keeps the task open when the personal e-mail is missing', async () => {
+    const posts: unknown[] = []
+    const fetcher = (async (_url: string, init?: RequestInit) => {
+      if (init?.method === 'POST') {
+        posts.push(JSON.parse(String(init.body)))
+        return new Response(JSON.stringify({ id: 'g-1' }), { status: 200 })
+      }
+      return new Response('{}', { status: 404 })
+    }) as typeof fetch
+    let recovery: string | null = null
+    const google: AccessExecutor = {
+      systemId: 'google',
+      async revoke() {
+        return { outcome: 'absent' }
+      },
+      grant: googleCreator({} as GoogleFederationConfig, {
+        recoveryEmail: async () => recovery,
+        fetcher,
+        writeToken: async () => 'token',
+      }),
+    }
+    const ctx = await setup([google])
+    await ctx.service.saveSystem(peopleTeam, { id: 'google', name: 'Google', icon: null })
+    await ctx.service.savePackage(peopleTeam, ids.sdr, [{ systemId: 'google', scope: null }])
+    expect(await ctx.service.runArrivalGrants(ids.bruno)).toEqual({ done: 0, failed: 1 })
+    expect(posts).toEqual([])
+    recovery = 'bruno.pessoal@example.org'
+    const [task] = await ctx.service.openTasksFor(ids.bruno)
+    await ctx.service.completeTask(peopleTeam, task?.id as string)
+    expect(posts).toEqual([expect.objectContaining({ recoveryEmail: 'bruno.pessoal@example.org' })])
+    expect(await ctx.repository.listGrants(ids.bruno)).toEqual([
+      expect.objectContaining({ systemId: 'google', accountRef: 'g-1' }),
+    ])
   })
 })
 

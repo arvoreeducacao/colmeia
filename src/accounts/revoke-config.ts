@@ -16,9 +16,16 @@ export function revokeConfigOf(env: NodeJS.ProcessEnv) {
       throw new Error(`ACCESS_REVOKE_SYSTEMS has ${value}, which the Colmeia cannot revoke`)
     if (!systems.includes(value)) systems.push(value)
   }
+  const google = googleFederationOf(env)
+  const googleCreate = env.ACCESS_GOOGLE_CREATE === 'on'
+  if (googleCreate && (!google || !systems.includes('google')))
+    throw new Error(
+      'ACCESS_GOOGLE_CREATE needs google in ACCESS_REVOKE_SYSTEMS and the GOOGLE_OFFBOARDING_* federation',
+    )
   return {
     systems,
-    google: googleFederationOf(env),
+    google,
+    googleCreate,
     awsDisableFunctionArn: env.AWS_IDENTITY_DISABLE_FUNCTION_ARN || null,
     cloudflareToken: env.CLOUDFLARE_MEMBERS_WRITE_TOKEN || null,
   }

@@ -18,6 +18,7 @@ import {
 } from './executor-service.js'
 import { createGitHubReader } from './github.js'
 import { createGoogleReader } from './google.js'
+import { googleCreator, type RecoveryEmail } from './google-creator.js'
 import { createHubSpotReader } from './hubspot.js'
 import { createInternalUsersReader, internalUserSystems } from './internal-users.js'
 import { createMetabaseReader } from './metabase.js'
@@ -95,11 +96,18 @@ export function executorsOf(
   config: AccountsConfig,
   people: RevokerPeople | null,
   fetcher: typeof fetch = fetch,
+  recoveryEmail?: RecoveryEmail,
 ): AccessExecutor[] {
   const executors: AccessExecutor[] = []
   if (config.arvoreExecutor) executors.push(createArvoreExecutor(config.arvoreExecutor, fetcher))
+  const { google, googleCreate } = config.revoke
+  const creator =
+    googleCreate && google && recoveryEmail ? googleCreator(google, { recoveryEmail, fetcher }) : null
   if (people)
-    for (const remover of removersOf(config, fetcher)) executors.push(createAccountRevoker(remover, people))
+    for (const remover of removersOf(config, fetcher)) {
+      const executor = createAccountRevoker(remover, people)
+      executors.push(executor.systemId === 'google' && creator ? { ...executor, grant: creator } : executor)
+    }
   if (!config.executorService) return executors
   return executors.map((executor) => ({ ...executor, findsAccount: true }))
 }
@@ -128,11 +136,12 @@ export function createAccountsModule(deps: {
   readers?: AccountReader[]
   executors?: AccessExecutor[]
   executorService?: ExecutorServiceClient
+  recoveryEmail?: RecoveryEmail
   log?: (message: string, error?: unknown) => void
 }): AccountsModule {
   const log = deps.log ?? ((message: string, error?: unknown) => console.error(message, error))
   const readings = new AccountReadings({ readers: deps.readers ?? readersOf(deps.config), log })
-  const own = deps.executors ?? executorsOf(deps.config, deps.people ?? null)
+  const own = deps.executors ?? executorsOf(deps.config, deps.people ?? null, fetch, deps.recoveryEmail)
   const executors = [...own]
   const service =
     deps.executorService ??

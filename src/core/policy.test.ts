@@ -146,4 +146,10 @@ describe('canAgentRead', () => {
     expect(canAgentRead('admission', 'phone')).toBe(false)
     expect(canAgentRead('recruiting', 'salary')).toBe(false)
   })
+
+  it('lets the access agent read only the personal e-mail', () => {
+    expect(canAgentRead('access', 'personal_email')).toBe(true)
+    for (const field of ['phone', 'cpf', 'address', 'salary', 'birth_date'])
+      expect(canAgentRead('access', field)).toBe(false)
+  })
 })
