@@ -503,7 +503,7 @@ describe('executor service account lists', () => {
 describe('executor readers in the accounts module', () => {
   const client: ExecutorServiceClient = {
     accounts: async (system) => {
-      if (system === 'pipedrive') throw new ReadingUnavailable('O Pipedrive não está ligado.')
+      if (system === 'google-play') throw new ReadingUnavailable('O Google Play não está ligado.')
       return [{ id: `${system}-1`, emails: ['ana.lima@example.com'], name: null, login: null, active: true }]
     },
     systems: async () => [],
@@ -526,9 +526,9 @@ describe('executor readers in the accounts module', () => {
       accounts: 1,
       reason: null,
     })
-    expect(view.find((item) => item.id === 'pipedrive')).toMatchObject({
+    expect(view.find((item) => item.id === 'google-play')).toMatchObject({
       state: 'off',
-      reason: 'O Pipedrive não está ligado.',
+      reason: 'O Google Play não está ligado.',
     })
     const off = createAccountsModule({
       config: { ...config, executorMode: 'off' },
