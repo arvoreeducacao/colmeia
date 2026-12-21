@@ -442,6 +442,38 @@ describe('executor service account lists', () => {
     expect((error as ReadingUnavailable).reason).toBe('O serviço de acessos não tem a credencial do Pritunl.')
   })
 
+  it('uses a plain reason when the refusal has none, and fails when the refusal is not one it knows', async () => {
+    const bare = listed({ error: 'not_listable' }, 409)
+    const error = await createExecutorServiceClient(config, {
+      fetcher: bare.fetcher,
+      credentials,
+      now: () => at,
+    })
+      .accounts('pritunl')
+      .catch((caught: unknown) => caught)
+    expect((error as ReadingUnavailable).reason).toBe(
+      'O serviço de acessos não lista as contas desse sistema.',
+    )
+    const odd = listed({ error: 'busy' }, 409)
+    await expect(
+      createExecutorServiceClient(config, { fetcher: odd.fetcher, credentials, now: () => at }).accounts(
+        'pritunl',
+      ),
+    ).rejects.toMatchObject({ code: 'busy' })
+  })
+
+  it('cuts a long name instead of dropping the whole list', async () => {
+    const { fetcher } = listed({
+      accounts: [{ id: 'u1', emails: [], name: 'x'.repeat(500), login: null, active: true }],
+    })
+    const [account] = await createExecutorServiceClient(config, {
+      fetcher,
+      credentials,
+      now: () => at,
+    }).accounts('pritunl')
+    expect(account?.name).toHaveLength(200)
+  })
+
   it('fails with the service detail, a refused identity or an answer it does not understand', async () => {
     const failing = listed(
       { error: 'failed', detail: 'Não consegui ler as contas do Pritunl: erro 503.' },

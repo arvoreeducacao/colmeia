@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { createAccountsModule } from './index.js'
 import { AccountReadings } from './readings.js'
 import type { AccountReader, ExternalAccount } from './types.js'
+import { ReadingUnavailable } from './types.js'
 
 const people = [{ id: 'p1', name: 'Ana Prado', preferredName: null, workEmail: 'ana@example.com' }]
 
@@ -149,5 +150,35 @@ describe('account readings', () => {
       },
     })
     expect(module.start()).toBeUndefined()
+  })
+
+  it('drops the accounts of the last reading when the system can no longer be listed, so nothing is left to remove', async () => {
+    let available = true
+    const readings = new AccountReadings({
+      readers: [
+        {
+          systemId: 'pritunl',
+          read: async () => {
+            if (!available) throw new ReadingUnavailable('O Pritunl saiu do serviço de acessos.')
+            return [{ id: 'o1/u1', emails: ['ana@example.com'], name: null, login: null, active: true }]
+          },
+        },
+      ],
+      now: () => new Date('2026-12-15T15:00:00.000Z'),
+    })
+    await readings.refresh()
+    expect(readings.view([]).find((item) => item.id === 'pritunl')).toMatchObject({
+      state: 'ok',
+      accounts: 1,
+    })
+    available = false
+    await readings.refresh()
+    expect(readings.view([]).find((item) => item.id === 'pritunl')).toMatchObject({
+      state: 'off',
+      readAt: null,
+      reason: 'O Pritunl saiu do serviço de acessos.',
+      accounts: 0,
+      strays: [],
+    })
   })
 })

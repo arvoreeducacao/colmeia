@@ -59,8 +59,14 @@ const accountsSchema = z.object({
       z.object({
         id: z.string().min(1).max(300),
         emails: z.array(z.string().max(320)).max(20),
-        name: z.string().max(200).nullable(),
-        login: z.string().max(200).nullable(),
+        name: z
+          .string()
+          .nullable()
+          .transform((value) => value?.slice(0, 200) ?? null),
+        login: z
+          .string()
+          .nullable()
+          .transform((value) => value?.slice(0, 200) ?? null),
         active: z.boolean(),
       }),
     )
