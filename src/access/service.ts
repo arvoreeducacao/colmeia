@@ -384,14 +384,12 @@ export class AccessService {
       repository.listTasks({ status: 'open' }),
       repository.listTasks({ status: 'dismissed' }),
     ])
-    const keptSince = (person: { endDate?: string | null; startDate?: string | null }) =>
-      person.endDate ?? person.startDate ?? ''
     const kept = new Set(
       dismissedTasks
         .filter((task) => {
           if (task.action !== 'revoke' || task.closedBy === null || !task.closedAt) return false
           const person = everyone.find((item) => item.id === task.personId)
-          return person !== undefined && task.closedAt.slice(0, 10) >= keptSince(person)
+          return person !== undefined && task.closedAt.slice(0, 10) >= (person.startDate ?? '')
         })
         .map((task) => `${task.personId}:${task.systemId}`),
     )
@@ -421,7 +419,11 @@ export class AccessService {
           const state = reading
             ? readCellState(person, reading, tasks)
             : cellState(person.id, system.id, grants, tasks)
-          cells[system.id] = state === 'remove' && kept.has(`${person.id}:${system.id}`) ? 'has' : state
+          const keptHere =
+            state === 'remove' &&
+            kept.has(`${person.id}:${system.id}`) &&
+            !tasks.some((item) => item.systemId === system.id && item.action === 'revoke')
+          cells[system.id] = keptHere ? 'has' : state
           const task = tasks.find((item) => item.systemId === system.id)
           const shown = !reading || (task?.action === 'grant' ? state === 'add' : state === 'remove')
           if (task && shown) {

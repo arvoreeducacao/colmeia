@@ -236,6 +236,39 @@ describe('access board with account readings', () => {
     expect(board.leftovers.accounts.map((item) => item.systemId)).toEqual(['google'])
   })
 
+  it('keeps the account when Gente decided during the notice period', async () => {
+    const { service, people } = setup(() => [reading('google', 'Google Workspace', [ids.ana])])
+    const ana = people.people.find((item) => item.id === ids.ana)
+    if (ana) Object.assign(ana, { startDate: '2025-03-01', endDate: '2027-01-15' })
+    const task = await service.request(peopleTeam, {
+      personId: ids.ana,
+      systemId: 'google',
+      action: 'revoke',
+    })
+    await service.dismissTask(peopleTeam, task.id)
+    const board = await service.board(peopleTeam)
+    expect(board.leftovers.accounts).toEqual([])
+  })
+
+  it('shows the account to remove again when someone asks to revoke it after keeping it', async () => {
+    const { service } = setup(() => [reading('google', 'Google Workspace', [ids.ana])])
+    const kept = await service.request(peopleTeam, {
+      personId: ids.ana,
+      systemId: 'google',
+      action: 'revoke',
+    })
+    await service.dismissTask(peopleTeam, kept.id)
+    const again = await service.request(peopleTeam, {
+      personId: ids.ana,
+      systemId: 'google',
+      action: 'revoke',
+    })
+    const board = await service.board(peopleTeam)
+    const row = board.people.find((item) => item.id === ids.ana)
+    expect(row?.cells.google).toBe('remove')
+    expect(row?.tasks.google).toBe(again.id)
+  })
+
   it('does not read a revoke replaced by another request as a decision to keep', async () => {
     const { service } = setup(() => [reading('google', 'Google Workspace', [ids.ana])])
     await service.request(peopleTeam, { personId: ids.ana, systemId: 'google', action: 'revoke' })
