@@ -181,6 +181,52 @@ describe('executor service client', () => {
     await expect(anonymous.order(order)).rejects.toMatchObject({ code: 'identity_missing' })
   })
 
+  it('uses the refusal code and falls back when the body is not the executor answer', async () => {
+    const order: ServiceOrder = {
+      action: 'revoke',
+      system: 'nope',
+      email: 'a@example.com',
+      name: 'A',
+      scope: null,
+      githubLogin: null,
+    }
+    const cases: [unknown, string, string][] = [
+      [
+        { status: 404, body: { error: 'unknown_system', detail: 'Sistema desconhecido.' } },
+        'unknown_system',
+        'Sistema desconhecido.',
+      ],
+      [
+        { status: 502, body: { error: 'Bad Code!', detail: 'x' } },
+        'service_error',
+        'O serviço de acessos respondeu com erro (502).',
+      ],
+      [
+        { status: 409, body: { error: 'not_enabled', detail: '   ' } },
+        'not_enabled',
+        'O serviço de acessos respondeu com erro (409).',
+      ],
+    ]
+    for (const [answer, code, message] of cases) {
+      const { fetcher } = fakeFetch({ [`${base}/internal/colmeia/access`]: [answer] })
+      const client = createExecutorServiceClient(config, { fetcher, credentials })
+      await expect(client.order(order)).rejects.toMatchObject({ code, message })
+    }
+    const html = createExecutorServiceClient(config, {
+      fetcher: (async () => new Response('<html>blocked</html>', { status: 403 })) as typeof fetch,
+      credentials,
+    })
+    await expect(html.order(order)).rejects.toMatchObject({ code: 'identity_refused' })
+    const gateway = createExecutorServiceClient(config, {
+      fetcher: (async () => new Response('<html>bad gateway</html>', { status: 502 })) as typeof fetch,
+      credentials,
+    })
+    await expect(gateway.order(order)).rejects.toMatchObject({
+      code: 'service_error',
+      message: 'O serviço de acessos respondeu com erro (502).',
+    })
+  })
+
   it('keeps the detail short and on one line', async () => {
     const long = `Precisa\nde alguém   ${'x'.repeat(400)}`
     const { fetcher } = fakeFetch({
