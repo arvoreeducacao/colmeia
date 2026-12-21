@@ -334,6 +334,7 @@
 
 .cp-summary {
   max-width: 62ch;
+  white-space: pre-line;
   margin: 26px 0 0;
   font-size: 15px;
   line-height: 1.6;

@@ -4,6 +4,7 @@ import {
   Check,
   CheckCircle,
   MagnifyingGlass,
+  PencilSimple,
   ProhibitInset,
   SlidersHorizontal,
 } from '@phosphor-icons/react'
@@ -54,6 +55,7 @@ import { InternalMatchesSection } from './internal-matches.js'
 import { MailboxNotice, MailboxPrompt } from './mailbox.js'
 import { messages } from './messages.js'
 import { workplaceOf } from './opening-request.js'
+import { openingTextPath } from './opening-text-page.js'
 import { OutreachReview } from './outreach-review.js'
 import { AgentMark, ExampleDataTag, LoadError, Loading, useRecruiting } from './recruiting-context.js'
 import { canReviewRejections, rejectionsPath } from './rejections-page.js'
@@ -381,6 +383,7 @@ function DecisionCard({
   fresh = false,
   outreach,
   leader,
+  textPath,
   onDecide,
 }: {
   decision: Decision
@@ -389,6 +392,7 @@ function DecisionCard({
   fresh?: boolean
   outreach?: OutreachHandlers
   leader?: LeaderHandlers
+  textPath?: string
   onDecide: (decision: Decision, optionId: string) => void
 }) {
   const titleId = useId()
@@ -452,6 +456,11 @@ function DecisionCard({
             {option.label}
           </Button>
         ))}
+        {brief && textPath ? (
+          <ButtonLink size="sm" to={textPath}>
+            {text.editText}
+          </ButtonLink>
+        ) : null}
       </div>
       {brief && primary ? (
         <AlertDialog
@@ -769,6 +778,7 @@ export function OpeningView({
   busy = false,
   failed = false,
   showRejections = false,
+  canEditText = false,
   notice,
   sent = 0,
   sending = null,
@@ -793,6 +803,7 @@ export function OpeningView({
   busy?: boolean
   failed?: boolean
   showRejections?: boolean
+  canEditText?: boolean
   notice?: ReactNode
   sent?: number
   sentKind?: Sending['kind']
@@ -869,6 +880,7 @@ export function OpeningView({
             fresh={fresh.includes(decision.id)}
             outreach={outreach}
             leader={leader}
+            textPath={canEditText ? openingTextPath(opening.id) : undefined}
             onDecide={onDecide}
           />
         ))
@@ -898,6 +910,12 @@ export function OpeningView({
               <ArrowSquareOut aria-hidden="true" />
               {text.publicPage}
             </a>
+          ) : null}
+          {canEditText && opening.status === 'open' ? (
+            <ButtonLink to={openingTextPath(opening.id)}>
+              <PencilSimple aria-hidden="true" />
+              {text.editText}
+            </ButtonLink>
           ) : null}
           {showRejections ? (
             <ButtonLink to={rejectionsPath(opening.id)}>
@@ -1113,6 +1131,7 @@ export function OpeningPage() {
       busy={busy}
       failed={failed}
       showRejections={canReviewRejections(session.roles)}
+      canEditText={canReviewRejections(session.roles)}
       internal={
         canReviewRejections(session.roles) && opening.status === 'open' ? (
           <InternalMatchesSection openingId={opening.id} />

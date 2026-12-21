@@ -47,6 +47,8 @@ import {
   type OpeningRequest,
   type OpeningRow,
   type OpeningSetup,
+  type OpeningText,
+  type OpeningTextDetail,
   openingRequestMaxLength,
   openingRequestMinLength,
   type PersonRef,
@@ -253,6 +255,46 @@ export const exampleRequestedOpening: {
   ],
 }
 
+const exampleApprovalId = '00000000-0000-4000-8000-000000000772'
+
+const exampleTexts: Record<'open' | 'waiting', NonNullable<OpeningTextDetail['draft']>> = {
+  open: {
+    title: 'SDR Júnior',
+    teamName: 'Novos Negócios',
+    workplace: { mode: 'hybrid', city: 'São Paulo', onsiteDays: 2 },
+    contract: 'clt',
+    pay: { currency: 'BRL', min: 2000, max: null, commission: true },
+    summary:
+      'Você abre a conversa com escolas que ainda não conhecem a gente. Liga, escreve, entende o momento de cada uma e marca a primeira reunião com quem vende.\n\nNão precisa ter trabalhado com educação. Precisa gostar de conversar e ter paciência para ouvir um não.',
+    responsibilities: [
+      'Ligar e escrever para escolas todos os dias, com uma lista que a IA prepara',
+      'Entender o que a escola precisa antes de falar do produto',
+      'Marcar reuniões para o time de vendas e contar a ele o que ouviu',
+      'Anotar cada conversa no CRM no mesmo dia',
+    ],
+    requirements: [
+      'Escrever bem e falar com clareza ao telefone',
+      'Organizar a própria semana sem alguém lembrar',
+      'Morar em São Paulo ou perto, para dois dias por semana no escritório',
+    ],
+  },
+  waiting: {
+    title: 'Analista de Dados',
+    teamName: 'Tecnologia',
+    workplace: { mode: 'remote', city: null, onsiteDays: null },
+    contract: 'clt',
+    pay: { currency: 'BRL', min: 6000, max: 8000, commission: false },
+    summary:
+      'Você transforma dados de uso em resposta para quem decide o produto. Trabalha com as pessoas de produto e de atendimento, e escolhe com elas o que vale medir.',
+    responsibilities: [
+      'Responder perguntas do time com consultas e gráficos simples de ler',
+      'Cuidar da qualidade das tabelas que todo mundo usa',
+      'Mostrar o que mudou no uso a cada semana',
+    ],
+    requirements: ['Escrever SQL sem ajuda', 'Explicar um número para quem não é da área'],
+  },
+}
+
 const exampleRequestAnswer =
   'Nos dados de exemplo, a IA não responde de verdade. Com a vaga ligada, a resposta aparece aqui.'
 
@@ -306,8 +348,44 @@ export function createMockRecruitingClient(
     const row = allRows.find((r) => r.id === openingId)
     if (!row) throw new ApiError(404, `/openings/${openingId}`)
     const detail = detailFromRow(row, new Date(now().getTime() - 7 * 86_400_000).toISOString())
+    if (data.draftRows.includes(row)) {
+      const { summary, workplace, contract } = exampleTexts.waiting
+      detail.status = 'draft'
+      detail.decisions = [
+        {
+          id: exampleApprovalId,
+          title: `Abrir a vaga ${row.title}`,
+          detail: null,
+          people: [],
+          options: [{ id: 'approve', label: 'Abrir a vaga', primary: true }],
+          preview: null,
+          brief: { summary, workplace, contract, listed: true },
+        },
+      ]
+    }
     data.openings.push(detail)
     return detail
+  }
+
+  const texts = new Map<string, OpeningTextDetail>()
+  const openingText = (openingId: string): OpeningTextDetail => {
+    const existing = texts.get(openingId)
+    if (existing) return existing
+    const detail = opening(openingId)
+    const waiting = detail.status === 'draft'
+    const created: OpeningTextDetail = {
+      id: openingId,
+      title: detail.title,
+      status: waiting ? 'awaiting_approval' : 'open',
+      slug: detail.publicSlug,
+      draft: {
+        ...clone(waiting ? exampleTexts.waiting : exampleTexts.open),
+        title: detail.title,
+        teamName: detail.team,
+      },
+    }
+    texts.set(openingId, created)
+    return created
   }
 
   const setup = (openingId: string): OpeningSetup => {
@@ -732,6 +810,27 @@ export function createMockRecruitingClient(
       if (!leader) throw new ApiError(400, `/openings/${openingId}/manager`)
       detail.manager = { id: leader.id, name: leader.name }
       return clone(detail)
+    },
+    async getOpeningText(openingId) {
+      return clone(openingText(openingId))
+    },
+    async saveOpeningText(openingId, text: OpeningText) {
+      const path = `/openings/${openingId}/text`
+      const found = openingText(openingId)
+      if (!found.draft) throw new ApiError(409, path)
+      if (!text.title || !text.summary || !text.responsibilities.length || !text.requirements.length) {
+        throw new ApiError(400, path)
+      }
+      found.title = text.title
+      found.draft = { ...found.draft, ...clone(text) }
+      const detail = opening(openingId)
+      detail.title = text.title
+      for (const decision of detail.decisions) {
+        if (!decision.brief) continue
+        decision.brief.summary = text.summary
+        decision.title = `Abrir a vaga ${text.title}`
+      }
+      return clone(found)
     },
     async decide(decisionId, optionId) {
       const owner = data.openings.find((o) => o.decisions.some((d) => d.id === decisionId))

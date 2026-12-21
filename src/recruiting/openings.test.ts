@@ -149,10 +149,46 @@ describe.skipIf(!testDatabaseUrl)('openings from a request', () => {
     expect((await h.call(people.peer, 'GET', '/flow')).body.stages[0].name).toBe('Triagem')
   })
 
+  it('publishes a corrected text at the same address and keeps the criteria', async () => {
+    const path = `/openings/${openingId}/text`
+    const before = (await h.call(people.peopleTeam, 'GET', `/openings/${openingId}/draft`)).body.opening
+    const text = {
+      title: '  SDR Júnior Nordeste ',
+      summary: 'Você conversa com escolas do Nordeste.',
+      responsibilities: ['Marcar a primeira reunião'],
+      requirements: ['Gostar de conversar'],
+    }
+    expect((await h.call(people.manager, 'PUT', path, text)).status).toBe(403)
+    expect((await h.call(people.peopleTeam, 'PUT', path, { ...text, summary: ' ' })).status).toBe(400)
+    expect((await h.call(people.peopleTeam, 'PUT', path, { ...text, responsibilities: [] })).status).toBe(400)
+    expect((await h.call(people.peopleTeam, 'PUT', path, { ...text, profile: {} })).status).toBe(400)
+    const saved = await h.call(people.peopleTeam, 'PUT', path, text)
+    expect(saved.status).toBe(200)
+    expect(saved.body.opening).toMatchObject({
+      status: 'open',
+      slug: 'sdr-junior',
+      title: 'SDR Júnior Nordeste',
+    })
+    expect(saved.body.opening.draft).toEqual({ ...before.draft, ...text, title: 'SDR Júnior Nordeste' })
+    expect(await h.recruiting.openingsSource.getPublished('sdr-junior')).toMatchObject({
+      title: 'SDR Júnior Nordeste',
+      summary: text.summary,
+      responsibilities: text.responsibilities,
+      requirements: text.requirements,
+    })
+  })
+
   it('closes the opening and takes it off the careers page', async () => {
     expect((await h.call(people.manager, 'POST', `/openings/${openingId}/close`)).status).toBe(403)
     await h.call(people.peopleTeam, 'POST', `/openings/${openingId}/close`)
     expect(await h.recruiting.openingsSource.listPublished()).toEqual([])
+    const late = await h.call(people.peopleTeam, 'PUT', `/openings/${openingId}/text`, {
+      title: 'SDR',
+      summary: 'Texto',
+      responsibilities: ['Um'],
+      requirements: ['Dois'],
+    })
+    expect(late.status).toBe(409)
   })
 
   it('drops a suggestion that points past the options', async () => {

@@ -195,10 +195,68 @@ export const messages = {
       },
     },
   },
+  openingText: {
+    title: 'Texto da vaga',
+    fields: { title: 'Título da vaga', summary: 'Sobre a vaga' },
+    lists: {
+      responsibilities: {
+        heading: 'O que você vai fazer',
+        item: 'O que você vai fazer, item {number}',
+        remove: 'Remover o item {number} de O que você vai fazer',
+      },
+      requirements: {
+        heading: 'O que procuramos',
+        item: 'O que procuramos, item {number}',
+        remove: 'Remover o item {number} de O que procuramos',
+      },
+    },
+    add: 'Adicionar item',
+    removed: 'Item removido.',
+    unsaved: 'Alterações não salvas',
+    invalid: 'Falta corrigir um campo.',
+    waiting: {
+      save: 'Salvar',
+      saving: 'Salvando',
+      saved: 'Salvo',
+      failed: 'Não deu para salvar. O que você escreveu continua aqui.',
+    },
+    live: {
+      save: 'Publicar',
+      saving: 'Publicando',
+      saved: 'Publicado',
+      failed: 'Não deu para publicar. O texto anterior continua no ar.',
+    },
+    errors: {
+      title: { empty: 'Escreva o título da vaga.', long: 'O título passa de 120 letras.' },
+      summary: { empty: 'Escreva sobre a vaga.', long: 'O texto passa de 5.000 letras.' },
+      responsibilities: {
+        empty: 'Escreva pelo menos um item.',
+        long: 'Use até 30 itens, com até 600 letras cada um.',
+      },
+      requirements: {
+        empty: 'Escreva pelo menos um item.',
+        long: 'Use até 30 itens, com até 600 letras cada um.',
+      },
+    },
+    leave: {
+      title: 'Sair sem salvar?',
+      waiting: 'As alterações no texto da vaga se perdem.',
+      live: 'As alterações se perdem, e o texto anterior continua no ar.',
+      confirm: 'Sair sem salvar',
+      cancel: 'Continuar editando',
+    },
+    closed: {
+      title: 'O texto desta vaga não pode ser editado',
+      text: 'Dá para editar enquanto a vaga espera aprovação ou está aberta.',
+    },
+    forbidden: { title: 'Só o time de Gente edita este texto', text: 'Peça a mudança a quem cuida da vaga.' },
+    back: 'Voltar para a vaga',
+  },
   opening: {
     breadcrumb: 'Caminho',
     publicPage: 'Página da vaga',
     howItRuns: 'Como esta vaga roda',
+    editText: 'Editar o texto',
     draftAsked: 'Rascunho pedido em {date}',
     openedAgo: { zero: 'aberta hoje', one: 'aberta há {count} dia', other: 'aberta há {count} dias' },
     goalDue: 'Entrega até {date}',

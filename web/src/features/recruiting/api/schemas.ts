@@ -140,6 +140,27 @@ export const requestedOpeningSchema = z.object({
 })
 export type RequestedOpening = z.infer<typeof requestedOpeningSchema>['opening']
 
+export const openingTextSchema = z.object({
+  title: z.string().min(1),
+  summary: z.string().min(1),
+  responsibilities: z.array(z.string().min(1)),
+  requirements: z.array(z.string().min(1)),
+})
+export type OpeningText = z.infer<typeof openingTextSchema>
+
+export const openingTextDetailSchema = z.object({
+  opening: z.object({
+    id: z.uuid(),
+    title: z.string().min(1),
+    status: z.enum(requestedOpeningStatuses),
+    slug: z.string().min(1).nullable(),
+    draft: openingTextSchema
+      .extend(openingDraftSchema.pick({ teamName: true, workplace: true, contract: true, pay: true }).shape)
+      .nullable(),
+  }),
+})
+export type OpeningTextDetail = z.infer<typeof openingTextDetailSchema>['opening']
+
 export const decisionSchema = z.object({
   id: z.uuid(),
   title: z.string().min(1),

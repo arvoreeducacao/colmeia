@@ -75,6 +75,28 @@ describe('opening approval', () => {
     expect(html).toContain(`id="${OPENING_ASK_ID}"`)
   })
 
+  it('lets the people team edit the text from the approval and from an open opening', () => {
+    const page = (detail: OpeningDetail, canEditText: boolean) =>
+      renderToStaticMarkup(
+        <MemoryRouter>
+          <OpeningView
+            opening={detail}
+            now={now}
+            canEditText={canEditText}
+            onDecide={() => {}}
+            onUndo={() => {}}
+            onAsk={async () => {}}
+          />
+        </MemoryRouter>,
+      )
+    const waiting = { ...opening, status: 'draft' as const, decisions: [approval] }
+    const link = `href="/openings/${opening.id}/text"`
+    expect(page(waiting, true).split(link)).toHaveLength(2)
+    expect(page({ ...opening, decisions: [] }, true).split(link)).toHaveLength(2)
+    expect(page(waiting, false)).not.toContain(link)
+    expect(page(opening, false)).not.toContain(link)
+  })
+
   it('asks before opening, saying what opening does', () => {
     expect(openingConfirmText(true)).toBe(
       'Ela aparece na página de carreiras e a IA começa a triar quem se candidatar.',
