@@ -35,7 +35,7 @@ export function resultLabel(result: CheckResult): string {
     return result.detail ? `${base} ${result.detail}` : base
   }
   const known = t.refusal[result.error as keyof typeof t.refusal]
-  return known ?? result.detail ?? t.refusal.failed
+  return result.detail ?? known ?? t.refusal.failed
 }
 
 export function ExecutorPanel({

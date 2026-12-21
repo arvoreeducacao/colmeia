@@ -175,6 +175,7 @@ export const messages = {
       not_a_check_address: 'Use um e-mail que comece com teste-colmeia, no domínio da empresa.',
       belongs_to_a_person: 'Esse e-mail é de uma pessoa cadastrada na Colmeia. Use um e-mail de teste.',
       unknown_system: 'O serviço não lista esse sistema.',
+      not_enabled: 'Esse sistema não faz isso no serviço agora.',
       forbidden: 'Só quem administra a Colmeia pode testar.',
       failed: 'Não deu certo. Tente de novo.',
     },

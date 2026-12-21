@@ -16,7 +16,7 @@ const readStatus: ExecutorStatus = {
   mode: 'read',
   readAt: '2026-12-20T12:00:00.000Z',
   error: null,
-  systems: [metabase],
+  systems: [metabase, { id: 'pritunl', name: 'Pritunl', grant: false, revoke: true }],
 }
 const person = { id: 'p1', workEmail: 'ana.souza@example.com' } as Person
 
@@ -135,6 +135,7 @@ describe('executor check', () => {
       [{ ...grant, system: 'Metabase!' }, 400, 'invalid_body'],
       [{ ...grant, action: 'delete' }, 400, 'invalid_body'],
       [{ ...grant, system: 'github' }, 422, 'unknown_system'],
+      [{ ...grant, system: 'pritunl' }, 422, 'not_enabled'],
     ]
     for (const [body, status, error] of cases) {
       const { check, orders } = setup()

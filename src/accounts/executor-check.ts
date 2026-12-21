@@ -66,8 +66,9 @@ export function createExecutorCheckRoutes(deps: {
     const people = await deps.people.listPeople()
     if (people.some((person) => person.workEmail?.trim().toLowerCase() === email))
       return c.json({ error: 'belongs_to_a_person' }, 422)
-    if (!deps.status().systems.some((item) => item.id === system))
-      return c.json({ error: 'unknown_system' }, 422)
+    const listed = deps.status().systems.find((item) => item.id === system)
+    if (!listed) return c.json({ error: 'unknown_system' }, 422)
+    if (!listed[action]) return c.json({ error: 'not_enabled' }, 422)
     const entry = { by: viewer.personId, action, system, email }
     try {
       const result = await deps.client.order({
