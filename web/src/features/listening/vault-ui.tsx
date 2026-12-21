@@ -9,6 +9,7 @@ import { Input } from '../../ui/input.js'
 import { StatusDot } from '../../ui/status-dot.js'
 import { Steps } from '../../ui/steps.js'
 import type { PersonBrief } from './api.js'
+import { type ChannelFingerprint, channelFingerprint } from './audio.js'
 import { cancelRecoveryRequest, type KeyStatus } from './e2e-api.js'
 import { listeningMessages } from './messages.js'
 import {
@@ -89,32 +90,67 @@ function Notice({ children, risk = false }: { children: ReactNode; risk?: boolea
   )
 }
 
-export function UnlockedBar({ session }: { session: VaultSession }) {
+export function ChannelFingerprintLine({ channel }: { channel: ChannelFingerprint | null }) {
+  if (!channel) return null
+  if (channel.kind === 'mismatch')
+    return (
+      <p className="vt-fingerprint vt-fingerprint-risk" role="alert">
+        <ShieldWarning aria-hidden="true" />
+        <span>{text.bar.channelMismatch}</span>
+      </p>
+    )
+  return (
+    <p className="vt-fingerprint">
+      <span>{text.bar.channelFingerprint}</span>
+      <code>{channel.fingerprint}</code>
+    </p>
+  )
+}
+
+export function UnlockedBar({
+  session,
+  showChannel = false,
+}: {
+  session: VaultSession
+  showChannel?: boolean
+}) {
   const [shared, setShared] = useState(0)
+  const [channel, setChannel] = useState<ChannelFingerprint | null>(null)
   useEffect(() => {
     let current = true
-    syncVault(session).then(
-      (count) => {
-        if (current) setShared(count)
-      },
-      () => undefined,
-    )
+    syncVault(session)
+      .then(
+        (count) => {
+          if (current) setShared(count)
+        },
+        () => undefined,
+      )
+      .then(() => (showChannel ? channelFingerprint(session) : null))
+      .then(
+        (found) => {
+          if (current) setChannel(found)
+        },
+        () => undefined,
+      )
     return () => {
       current = false
     }
-  }, [session])
+  }, [session, showChannel])
   return (
-    <div className="vt-bar" role="status">
-      <span className="vt-bar-state">
-        <StatusDot status="ok" />
-        <span>{text.bar.unlocked}</span>
-        {shared > 0 ? <small>{plural(shared, text.unlock.shared)}</small> : null}
-      </span>
-      <Button size="sm" onClick={lockSession}>
-        <LockKey aria-hidden="true" />
-        {text.bar.lockNow}
-      </Button>
-    </div>
+    <>
+      <div className="vt-bar" role="status">
+        <span className="vt-bar-state">
+          <StatusDot status="ok" />
+          <span>{text.bar.unlocked}</span>
+          {shared > 0 ? <small>{plural(shared, text.unlock.shared)}</small> : null}
+        </span>
+        <Button size="sm" onClick={lockSession}>
+          <LockKey aria-hidden="true" />
+          {text.bar.lockNow}
+        </Button>
+      </div>
+      <ChannelFingerprintLine channel={channel} />
+    </>
   )
 }
 
