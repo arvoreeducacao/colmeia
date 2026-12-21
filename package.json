@@ -12,6 +12,7 @@
   "scripts": {
     "dev": "tsx watch src/main.ts",
     "start": "tsx src/main.ts",
+    "directory:push": "tsx src/directory/push-now.ts",
     "web:dev": "vite",
     "build": "vite build && vite build --config vite.candidate.config.ts",
     "lint": "biome lint src web candidate sandbox",
