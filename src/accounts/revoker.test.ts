@@ -6,13 +6,7 @@ import { person } from '../access/testing.js'
 import { loadAccountsConfig } from './config.js'
 import { fakeFetch, headerOf } from './fake-fetch.js'
 import { executorsOf } from './index.js'
-import {
-  awsRemover,
-  cloudflareRemover,
-  githubRemover,
-  googleRemover,
-  hubspotRemover,
-} from './removers.js'
+import { awsRemover, cloudflareRemover, githubRemover, googleRemover, hubspotRemover } from './removers.js'
 import { createAccountRevoker } from './revoker.js'
 import type { AccountReader, ExternalAccount } from './types.js'
 
