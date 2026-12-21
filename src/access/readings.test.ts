@@ -222,6 +222,25 @@ describe('access board with account readings', () => {
     expect(removed).toEqual([])
   })
 
+  it('stops listing a kept account as still to revoke for the departure checklist', async () => {
+    const { service } = setup(() => [
+      reading('google', 'Google Workspace', [ids.ana]),
+      reading('hubspot', 'HubSpot', [ids.ana]),
+    ])
+    const task = await service.request(peopleTeam, {
+      personId: ids.ana,
+      systemId: 'google',
+      action: 'revoke',
+    })
+    await service.dismissTask(peopleTeam, task.id)
+    expect((await service.personAccess(ids.ana)).granted.map((item) => item.systemId)).toEqual(['hubspot'])
+    await service.request(peopleTeam, { personId: ids.ana, systemId: 'google', action: 'revoke' })
+    expect((await service.personAccess(ids.ana)).granted.map((item) => item.systemId).sort()).toEqual([
+      'google',
+      'hubspot',
+    ])
+  })
+
   it('offers the removal again when the person came back and left after the account was kept', async () => {
     const { service, people } = setup(() => [reading('google', 'Google Workspace', [ids.ana])])
     const task = await service.request(peopleTeam, {

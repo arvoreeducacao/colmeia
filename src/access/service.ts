@@ -363,13 +363,24 @@ export class AccessService {
 
   async personAccess(personId: string): Promise<PersonAccess> {
     const { repository } = this.deps
-    const [systems, grants, openTasks, everyone] = await Promise.all([
+    const [systems, grants, openTasks, dismissedTasks, everyone] = await Promise.all([
       repository.listSystems(),
       repository.listGrants(personId),
       repository.listTasks({ personId, status: 'open' }),
-      this.deps.readings ? this.deps.people.listPeople() : Promise.resolve([]),
+      repository.listTasks({ personId, status: 'dismissed' }),
+      this.deps.people.listPeople(),
     ])
-    return personAccessOf(personId, systems, grants, openTasks, this.liveReadings(everyone).live)
+    const access = personAccessOf(personId, systems, grants, openTasks, this.liveReadings(everyone).live)
+    const kept = keptPairs(dismissedTasks, everyone)
+    const revoking = new Set(
+      openTasks.filter((task) => task.action === 'revoke').map((task) => task.systemId),
+    )
+    return {
+      ...access,
+      granted: access.granted.filter(
+        (item) => revoking.has(item.systemId) || !kept.has(`${personId}:${item.systemId}`),
+      ),
+    }
   }
 
   async board(viewer: Viewer): Promise<AccessBoard> {
@@ -384,19 +395,7 @@ export class AccessService {
       repository.listTasks({ status: 'open' }),
       repository.listTasks({ status: 'dismissed' }),
     ])
-    const kept = new Set(
-      dismissedTasks
-        .filter((task) => {
-          if (task.action !== 'revoke' || task.closedBy === null || !task.closedAt) return false
-          const person = everyone.find((item) => item.id === task.personId)
-          return (
-            person !== undefined &&
-            task.reason === 'offboarded' &&
-            task.closedAt.slice(0, 10) >= (person.startDate ?? '')
-          )
-        })
-        .map((task) => `${task.personId}:${task.systemId}`),
-    )
+    const kept = keptPairs(dismissedTasks, everyone)
     const readings = this.liveReadings(everyone)
     const live = new Map(readings.live.map((reading) => [reading.id, reading]))
     const readSystems = readings.live
@@ -784,4 +783,20 @@ function dismissedReason(task: AccessTask, leaving: boolean): AccessTask['reason
   if (task.action !== 'revoke') return task.reason
   if (leaving) return 'offboarded'
   return task.reason === 'offboarded' ? 'requested' : task.reason
+}
+
+function keptPairs(dismissed: readonly AccessTask[], everyone: readonly Person[]): Set<string> {
+  return new Set(
+    dismissed
+      .filter((task) => {
+        if (task.action !== 'revoke' || task.closedBy === null || !task.closedAt) return false
+        const person = everyone.find((item) => item.id === task.personId)
+        return (
+          person !== undefined &&
+          task.reason === 'offboarded' &&
+          task.closedAt.slice(0, 10) >= (person.startDate ?? '')
+        )
+      })
+      .map((task) => `${task.personId}:${task.systemId}`),
+  )
 }
