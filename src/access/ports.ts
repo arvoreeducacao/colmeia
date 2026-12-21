@@ -37,6 +37,7 @@ export type AccountReadingSource = {
 export type AccessExecutor = {
   systemId: string
   removesWholeAccount?: boolean
+  findsAccount?: boolean
   grant?(
     person: Person,
     options: { groups?: string[] },

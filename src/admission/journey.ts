@@ -92,6 +92,20 @@ export type JourneyDeps = {
   gateway?: ModelGateway
   actions?: AgentActionLog
   baseUrl: string
+  slackSignupUrl?: string | null
+}
+
+export function slackSignupUrlOf(env: NodeJS.ProcessEnv): string | null {
+  const value = env.SLACK_SIGNUP_URL?.trim()
+  if (!value) return null
+  let url: URL
+  try {
+    url = new URL(value)
+  } catch {
+    throw new Error('SLACK_SIGNUP_URL is not a valid URL')
+  }
+  if (url.protocol !== 'https:') throw new Error('SLACK_SIGNUP_URL must be an https URL')
+  return url.toString()
 }
 
 export class JourneyError extends Error {
@@ -167,11 +181,25 @@ export type TemplateValues = {
   company?: Company
   workEmail?: string | null
   startDate?: string | null
+  slackSignupUrl?: string | null
 }
+
+const SLACK_SIGNUP = '{slack_cadastro}'
+
+const withoutSlackSignup = (body: string) =>
+  !body.includes(SLACK_SIGNUP)
+    ? body
+    : body
+        .split('\n')
+        .filter((line) => !line.includes(SLACK_SIGNUP))
+        .join('\n')
+        .replace(/\n{3,}/g, '\n\n')
 
 export function fillTemplate(body: string, values: TemplateValues): string {
   const company = companyFacts[values.company ?? 'Leitura']
-  return body
+  return (
+    values.slackSignupUrl ? body.replaceAll(SLACK_SIGNUP, values.slackSignupUrl) : withoutSlackSignup(body)
+  )
     .replaceAll('{nome}', values.name)
     .replaceAll('{lideranca}', values.leader ?? 'sua liderança')
     .replaceAll('{empresa}', company.name)
@@ -291,6 +319,7 @@ export class JourneyService {
       company,
       workEmail: person?.workEmail ?? null,
       startDate: ctx.request.anchorDate,
+      slackSignupUrl: this.deps.slackSignupUrl ?? null,
     })
     if (PLACEHOLDER.test(document.body)) {
       if (ctx.step.approval) {
