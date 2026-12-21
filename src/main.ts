@@ -311,6 +311,8 @@ const access = createAccessModule({
   readings: accounts.readings,
   executors: accounts.executors,
   executorsReady: () => accounts.executorsReady(),
+  readNow:
+    accounts.readings.configured.length > 0 ? async () => (readLoop ? readLoop.runNow() : false) : undefined,
 })
 let executorsWereReady = accounts.executorsReady()
 accounts.afterRead(async (systems) => {
@@ -321,7 +323,7 @@ accounts.afterRead(async (systems) => {
   }
   if (accountsConfig.arrivalGrants) await access.closeSignedUp(SIGN_UP_SYSTEMS)
 })
-accounts.start()
+const readLoop = accounts.start()
 if (accountsConfig.executorMode !== 'on')
   console.warn(
     'ACCESS_EXECUTOR_MODE is not on: the approval removes only from the systems the Colmeia reaches',

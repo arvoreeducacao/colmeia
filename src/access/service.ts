@@ -43,6 +43,8 @@ const genericFailure = 'Não deu para concluir no sistema. Tente de novo.'
 
 export type RevocationRun = { done: number; failed: number }
 
+export type LeftoverRemoval = { done: number; byHand: number; failed: number }
+
 export type PersonNote =
   | { kind: 'left'; date: string | null }
   | { kind: 'joining'; date: string }
@@ -104,10 +106,17 @@ export class AccessService {
       readings?: AccountReadingSource
       executors?: readonly AccessExecutor[]
       executorsReady?: () => boolean
+      readNow?: () => Promise<boolean>
       now?: () => Date
       newId?: () => string
     },
   ) {}
+
+  async readNow(viewer: Viewer): Promise<'read' | 'busy' | 'off'> {
+    this.guard(viewer)
+    if (!this.deps.readNow) return 'off'
+    return (await this.deps.readNow()) ? 'read' : 'busy'
+  }
 
   private now() {
     return (this.deps.now ?? (() => new Date()))()
@@ -593,6 +602,61 @@ export class AccessService {
       }
     }
     return done
+  }
+
+  async removeLeftovers(viewer: Viewer): Promise<LeftoverRemoval> {
+    const board = await this.board(viewer)
+    const readAt = new Map(board.reading.map((reading) => [reading.id, reading.readAt ?? '']))
+    const run: LeftoverRemoval = { done: 0, byHand: 0, failed: 0 }
+    const chosen = board.leftovers.accounts.filter((item) => item.held.some((held) => held.by === 'email'))
+    for (const item of chosen) {
+      const outcome = await this.serial(item.personId, () =>
+        this.removeLeftover(viewer, item.personId, item.systemId, readAt.get(item.systemId) ?? ''),
+      )
+      if (outcome) run[outcome] += 1
+    }
+    return run
+  }
+
+  private async removeLeftover(
+    viewer: Viewer,
+    personId: string,
+    systemId: string,
+    readAt: string,
+  ): Promise<keyof LeftoverRemoval | null> {
+    const { repository } = this.deps
+    try {
+      const person = (await this.deps.people.listPeople()).find((entry) => entry.id === personId)
+      if (!person || keepsAccessOf(person)) return null
+      const tasks = await repository.listTasks({ personId })
+      const revokes = tasks.filter((task) => task.systemId === systemId && task.action === 'revoke')
+      if (revokes.some((task) => task.status === 'done' && (task.closedAt ?? '') > readAt)) return null
+      if (!(await this.keepReadSystems([systemId]))) return 'failed'
+      const existing = revokes.find((task) => task.status === 'open')
+      const taskId = existing?.id ?? this.newId()
+      if (!existing)
+        await repository.saveTask({
+          id: taskId,
+          personId,
+          systemId,
+          action: 'revoke',
+          reason: 'offboarded',
+          scope: null,
+          fromPositionId: person.positionId,
+          status: 'open',
+          state: 'open',
+          error: null,
+          createdAt: this.now().toISOString(),
+          closedAt: null,
+          closedBy: null,
+        })
+      if (!this.executorFor(systemId)) return 'byHand'
+      await this.close(viewer.personId, taskId)
+      return 'done'
+    } catch (error) {
+      console.error('leftover removal failed', { personId, systemId }, error)
+      return 'failed'
+    }
   }
 
   async dismissTask(viewer: Viewer, taskId: string): Promise<AccessTask> {

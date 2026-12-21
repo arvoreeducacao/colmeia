@@ -5,12 +5,12 @@ import {
   type Icon,
   MagnifyingGlass,
   MinusCircle,
-  Plug,
   PlusCircle,
   SquaresFour,
   WarningCircle,
 } from '@phosphor-icons/react'
 import { type ReactNode, useCallback, useMemo, useState } from 'react'
+import { useSearchParams } from 'react-router'
 import { useResource } from '../../api/use-resource.js'
 import { interpolate, plural } from '../../i18n/format.js'
 import { PageHeader } from '../../shell/page-header.js'
@@ -21,7 +21,6 @@ import { byNumber, byText, DataTable, dataColumns, TableEmpty } from '../../ui/d
 import { Dialog } from '../../ui/dialog.js'
 import { FilterBar } from '../../ui/filter-bar.js'
 import { FilterTabs } from '../../ui/filter-tabs.js'
-import { HelpTip } from '../../ui/help-tip.js'
 import { ModelHead } from '../../ui/model-head.js'
 import { ResourceView } from '../../ui/resource-view.js'
 import { Select } from '../../ui/select.js'
@@ -32,7 +31,6 @@ import {
   completeTask,
   loadBoard,
   loadExecutor,
-  type Reading,
 } from './api.js'
 import {
   filterPeople,
@@ -45,7 +43,6 @@ import {
   type PeopleFilter,
   type PersonSystems,
   packagePositions,
-  readLabel,
   staffedPositions,
   subtitle,
   systemSummaries,
@@ -54,6 +51,7 @@ import {
   type Todo,
   todos,
 } from './board-view.js'
+import { DecisionView, ReviewLeftovers } from './decision.js'
 import { ExecutorPanel } from './executor-panel.js'
 import { SystemIcon } from './icons.js'
 import { messages } from './messages.js'
@@ -240,159 +238,6 @@ function TodoItem({
         </Button>
       }
     />
-  )
-}
-
-export function TodoList({
-  board,
-  onDone,
-  onLane,
-  onSetup,
-}: {
-  board: AccessBoard
-  onDone: () => void
-  onLane: (lane: Lane) => void
-  onSetup: (start: SetupStart) => void
-}) {
-  const list = todos(board)
-  return (
-    <section className="e-card ac-todo" aria-labelledby="ac-todo-title">
-      <h2 className="ac-card-h" id="ac-todo-title">
-        {messages.todo.title}
-        {list.length > 0 ? <span className="ac-count e-num">{list.length}</span> : null}
-      </h2>
-      <ul className="ac-todo-list">
-        {list.length === 0 ? (
-          <TodoRow
-            icon={CheckCircle}
-            tone="done"
-            title={messages.todo.done.title}
-            detail={messages.todo.done.detail}
-          />
-        ) : (
-          list.map((todo, index) => (
-            <TodoItem
-              key={todo.kind}
-              todo={todo}
-              primary={index === 0}
-              board={board}
-              onDone={onDone}
-              onLane={onLane}
-              onSetup={onSetup}
-            />
-          ))
-        )}
-      </ul>
-    </section>
-  )
-}
-
-export const readSystems: Reading[] = [
-  { id: 'google', name: 'Google Workspace', icon: 'google-logo' },
-  { id: 'github', name: 'GitHub', icon: 'github-logo' },
-  { id: 'aws', name: 'AWS', icon: 'cloud' },
-  { id: 'slack', name: 'Slack', icon: 'slack-logo' },
-  { id: 'arvore', name: 'Plataforma Árvore', icon: 'tree' },
-  { id: 'metabase', name: 'Metabase', icon: 'chart-bar' },
-  { id: 'posthog', name: 'PostHog', icon: 'chart-line-up' },
-  { id: 'glitchtip', name: 'GlitchTip', icon: 'bug' },
-  { id: 'hubspot', name: 'HubSpot', icon: 'handshake' },
-  { id: 'cloudflare', name: 'Cloudflare', icon: 'shield-check' },
-  { id: 'crm', name: 'CRM', icon: 'handshake' },
-  { id: 'polen', name: 'Pólen', icon: 'flower' },
-  { id: 'propolis', name: 'Própolis', icon: 'kanban' },
-  { id: 'superautor', name: 'SuperAutor', icon: 'pencil' },
-  { id: 'dokploy', name: 'Dokploy', icon: 'rocket' },
-  { id: 'clickhouse', name: 'ClickHouse', icon: 'database' },
-  { id: 'cloudflare-zero-trust', name: 'Cloudflare Zero Trust', icon: 'shield-check' },
-  { id: 'pritunl', name: 'Pritunl', icon: 'lock' },
-  { id: 'signoz', name: 'SigNoz', icon: 'pulse' },
-  { id: 'mysql', name: 'Banco de dados', icon: 'database' },
-  { id: 'onepassword', name: '1Password', icon: 'key' },
-  { id: 'app-store-connect', name: 'App Store Connect', icon: 'app-store' },
-  { id: 'google-play', name: 'Google Play Console', icon: 'google-play' },
-].map((system): Reading => ({ ...system, state: 'off', readAt: null, reason: null, accounts: 0, strays: [] }))
-
-const strayKinds = ['company', 'outside', 'service'] as const
-
-function Strays({ list }: { list: readonly Reading[] }) {
-  const t = messages.reading.strays
-  const read = list.filter(isRead)
-  if (read.length === 0) return null
-  const all = read.flatMap((reading) => reading.strays.map((stray) => ({ ...stray, system: reading.name })))
-  const company = all.filter((stray) => stray.kind === 'company')
-  return (
-    <div className="ac-reading-strays">
-      <p className="ac-reading-strays-title">
-        {t.title}
-        <HelpTip label={t.helpLabel} text={t.help} align="end" />
-      </p>
-      {all.length === 0 ? (
-        <p className="ac-reading-strays-none">{t.none}</p>
-      ) : (
-        <ul className="ac-facts">
-          {strayKinds.map((kind) => {
-            const count = all.filter((stray) => stray.kind === kind).length
-            return count > 0 ? (
-              <li key={kind} className="ac-fact">
-                {plural(count, t.kinds[kind])}
-              </li>
-            ) : null
-          })}
-        </ul>
-      )}
-      {company.length > 0 ? (
-        <details>
-          <summary>{plural(company.length, t.see)}</summary>
-          <ul className="ac-strays-list">
-            {company.map((stray) => (
-              <li key={`${stray.system} ${stray.label}`}>
-                <span className="ac-stray-label">{stray.label}</span>
-                <span className="ac-stray-name">{stray.system}</span>
-              </li>
-            ))}
-          </ul>
-        </details>
-      ) : null}
-    </div>
-  )
-}
-
-export function AccountReading({ board }: { board?: AccessBoard }) {
-  const t = messages.reading
-  const list = board && board.reading.length > 0 ? board.reading : readSystems
-  const anyRead = list.some(isRead)
-  return (
-    <section className="e-card ac-reading" aria-labelledby="ac-reading-title">
-      <h2 className="ac-card-h" id="ac-reading-title">
-        <Plug aria-hidden="true" className="ac-card-icon" />
-        {t.title}
-        <HelpTip label={t.helpLabel} text={anyRead ? t.helpOn : t.help} align="end" />
-      </h2>
-      <ul className="ac-reading-list">
-        {list.map((reading) => (
-          <li key={reading.id}>
-            <div className="ac-reading-row">
-              <SystemIcon icon={reading.icon} />
-              <span className="ac-reading-name">{reading.name}</span>
-              <span className={`ac-reading-state${reading.state === 'failed' ? ' is-failed' : ''}`}>
-                {readLabel(reading)}
-              </span>
-            </div>
-            {reading.state === 'off' && reading.reason ? (
-              <p className="ac-reading-reason">{reading.reason}</p>
-            ) : null}
-          </li>
-        ))}
-      </ul>
-      <Strays list={list} />
-      {anyRead ? null : (
-        <p className="ac-reading-next">
-          {t.next}
-          <span className="ac-reading-wait">{t.waiting}</span>
-        </p>
-      )}
-    </section>
   )
 }
 
@@ -785,6 +630,19 @@ export function showPeople(
   })
 }
 
+function DoneRow() {
+  return (
+    <ul className="ac-todo-list">
+      <TodoRow
+        icon={CheckCircle}
+        tone="done"
+        title={messages.todo.done.title}
+        detail={messages.todo.done.detail}
+      />
+    </ul>
+  )
+}
+
 export function AccessBoardView({
   board,
   filter = noFilter,
@@ -798,13 +656,38 @@ export function AccessBoardView({
   onChanged: () => void
   onSetup?: (start: SetupStart) => void
 }) {
-  const showLane = (lane: Lane) => showPeople(lane, filter, onFilter)
+  const showLane = (lane: Lane) => onFilter({ ...filter, lane })
+  if (!filter.lane)
+    return (
+      <DecisionView
+        board={board}
+        onLane={showLane}
+        empty={<DoneRow />}
+        renderTodo={(todo, primary) => (
+          <TodoItem
+            key={todo.kind}
+            todo={todo}
+            primary={primary}
+            board={board}
+            onDone={onChanged}
+            onLane={(lane) => showPeople(lane, filter, onFilter)}
+            onSetup={onSetup}
+          />
+        )}
+      />
+    )
   return (
     <>
-      <div className="ac-top">
-        <TodoList board={board} onDone={onChanged} onLane={showLane} onSetup={onSetup} />
-        <AccountReading board={board} />
-      </div>
+      <nav className="ac-crumb" aria-label={messages.decision.review.crumb}>
+        <Button variant="tertiary" size="sm" onClick={() => onFilter({ ...filter, lane: null })}>
+          {messages.title}
+        </Button>
+        <span aria-hidden="true">/</span>
+        <span>{filter.lane === 'remove' ? messages.decision.review.crumb : messages.table.title}</span>
+      </nav>
+      {filter.lane === 'remove' && board.leftovers.accounts.length > 0 ? (
+        <ReviewLeftovers board={board} onChanged={onChanged} />
+      ) : null}
       {board.systems.length > 0 ? (
         <PeopleSection board={board} filter={filter} onFilter={onFilter} onChanged={onChanged} />
       ) : null}
@@ -812,8 +695,18 @@ export function AccessBoardView({
   )
 }
 
+const laneParam = (value: string | null): Lane | null =>
+  value === 'todo' || value === 'add' || value === 'remove' || value === 'all' ? value : null
+
 export function AccessPage() {
-  const [filter, setFilter] = useState<PeopleFilter>(noFilter)
+  const [params, setParams] = useSearchParams()
+  const [rest, setRest] = useState<Omit<PeopleFilter, 'lane'>>(noFilter)
+  const filter: PeopleFilter = { ...rest, lane: laneParam(params.get('lane')) }
+  const setFilter = (next: PeopleFilter) => {
+    const { lane, ...others } = next
+    setRest(others)
+    if (lane !== filter.lane) setParams(lane ? { lane } : {})
+  }
   const [setup, setSetup] = useState<SetupStart | null>(null)
   const [load, setLoad] = useState(() => loadBoard)
   const resource = useResource(load)
@@ -825,7 +718,7 @@ export function AccessPage() {
         title={messages.title}
         actions={
           <>
-            {board && board.systems.length > 0 ? (
+            {board && board.systems.length > 0 && filter.lane ? (
               <PeopleSearch query={filter.query} onQuery={(query) => setFilter({ ...filter, query })} />
             ) : null}
             {board ? (
@@ -838,19 +731,14 @@ export function AccessPage() {
         }
       />
       <div className="e-body ac">
-        <ModelHead
-          eyebrow={messages.eyebrow}
-          title={messages.title}
-          pending={resource.status === 'loading'}
-          summary={
-            board
-              ? interpolate(messages.summary.line, {
-                  todo: plural(todos(board).length, messages.summary.todo),
-                  people: plural(board.people.length, messages.summary.people),
-                })
-              : undefined
-          }
-        />
+        {filter.lane ? null : (
+          <ModelHead
+            eyebrow={messages.eyebrow}
+            title={messages.title}
+            pending={resource.status === 'loading'}
+            summary={board ? plural(todos(board).length, messages.summary.todo) : undefined}
+          />
+        )}
         <ResourceView resource={resource} loading={messages.loading} shape="table" error={messages.failure}>
           {(loaded) => (
             <AccessBoardView

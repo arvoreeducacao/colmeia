@@ -302,3 +302,58 @@ export const executorExample: ExecutorStatus = {
   ],
   canCheck: true,
 }
+
+const leaver = (
+  id: string,
+  name: string,
+  positionId: string,
+  date: string,
+  systems: readonly string[],
+): AccessBoard['people'][number] => ({
+  id,
+  name,
+  positionId,
+  teamId: null,
+  status: 'offboarded',
+  note: { kind: 'left', date },
+  cells: Object.fromEntries(
+    boardExample.systems.map((system) => [system.id, systems.includes(system.id) ? 'remove' : 'none']),
+  ),
+  tasks: {},
+  taskStates: {},
+})
+
+export const boardWithLeavers: AccessBoard = {
+  ...boardExample,
+  people: [
+    ...boardExample.people,
+    leaver('p-renata', 'Renata Albuquerque', position.support, '2026-12-14', ['google', 'crm']),
+    leaver('p-hugo', 'Hugo Matarazzo', position.sdr, '2025-11-09', ['slack']),
+  ],
+  leftovers: {
+    ...boardExample.leftovers,
+    people: [
+      ...boardExample.leftovers.people,
+      { id: 'p-renata', name: 'Renata Albuquerque', reason: 'offboarded' },
+      { id: 'p-hugo', name: 'Hugo Matarazzo', reason: 'offboarded' },
+    ],
+    accounts: [
+      ...boardExample.leftovers.accounts,
+      {
+        personId: 'p-renata',
+        systemId: 'google',
+        held: [{ account: 'renata.albuquerque@exemplo.com.br', by: 'email' }],
+      },
+      {
+        personId: 'p-renata',
+        systemId: 'crm',
+        held: [{ account: 'renata.albuquerque@exemplo.com.br', by: 'email' }],
+      },
+      {
+        personId: 'p-hugo',
+        systemId: 'slack',
+        held: [{ account: 'hugo.matarazzo@exemplo.com.br', by: 'email' }],
+      },
+    ],
+  },
+}

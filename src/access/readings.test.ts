@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import type { Person } from '../core/types.js'
-import type { ReadSystem } from './ports.js'
+import { type AccessExecutor, ExecutorFailure, type ReadSystem } from './ports.js'
 import { InMemoryAccessRepository } from './repository.js'
 import { AccessService } from './service.js'
-import { ids, memoryPeople, memoryTimeline, peopleTeam, person } from './testing.js'
+import { employee, ids, memoryPeople, memoryTimeline, peopleTeam, person } from './testing.js'
 
 const now = () => new Date('2026-12-15T15:00:00.000Z')
 
@@ -29,7 +29,10 @@ function reading(
   }
 }
 
-function setup(readings: (people: readonly Person[]) => ReadSystem[]) {
+function setup(
+  readings: (people: readonly Person[]) => ReadSystem[],
+  extra: { executors?: AccessExecutor[]; readNow?: () => Promise<boolean> } = {},
+) {
   const repository = new InMemoryAccessRepository()
   const people = memoryPeople([
     person(ids.bruno, 'Bruno Tavares', { positionId: ids.sdr }),
@@ -46,10 +49,11 @@ function setup(readings: (people: readonly Person[]) => ReadSystem[]) {
     people,
     timeline: memoryTimeline(),
     readings: { view: readings },
+    ...extra,
     now,
     newId: () => `00000000-0000-4000-9000-${String(++counter).padStart(12, '0')}`,
   })
-  return { service, repository }
+  return { service, repository, people }
 }
 
 describe('access board with account readings', () => {
@@ -159,5 +163,92 @@ describe('access board with account readings', () => {
     const { service } = setup(() => [reading('google', 'Google Workspace', [ids.ana], { state: 'failed' })])
     const board = await service.board(peopleTeam)
     expect(board.people.find((row) => row.id === ids.ana)?.cells.google).toBe('remove')
+  })
+
+  it('removes by e-mail where the Colmeia reaches and leaves the rest as tasks by hand', async () => {
+    const removed: string[] = []
+    const google: AccessExecutor = {
+      systemId: 'google',
+      async revoke(person) {
+        removed.push(person.id)
+        return { outcome: 'removed' }
+      },
+    }
+    const { service, repository } = setup(
+      () => [
+        reading('google', 'Google Workspace', [ids.bruno, ids.ana]),
+        reading('hubspot', 'HubSpot', [ids.ana]),
+        reading('slack', 'Slack', [ids.ana], {
+          heldAs: new Map([[ids.ana, [{ account: 'ana@example.org', by: 'name' as const }]]]),
+        }),
+      ],
+      { executors: [google] },
+    )
+    expect(await service.removeLeftovers(peopleTeam)).toEqual({ done: 1, byHand: 1, failed: 0 })
+    expect(removed).toEqual([ids.ana])
+    const open = await repository.listTasks({ status: 'open' })
+    expect(open.map((task) => [task.systemId, task.action, task.reason])).toEqual([
+      ['hubspot', 'revoke', 'offboarded'],
+    ])
+    expect((await repository.listSystems()).map((system) => system.id).sort()).toEqual(['google', 'hubspot'])
+    expect(await service.removeLeftovers(peopleTeam)).toEqual({ done: 0, byHand: 0, failed: 0 })
+    expect(removed).toEqual([ids.ana])
+    expect((await repository.listTasks({ status: 'open' })).length).toBe(1)
+  })
+
+  it('leaves alone a person who came back before the removal ran', async () => {
+    const removed: string[] = []
+    const google: AccessExecutor = {
+      systemId: 'google',
+      async revoke(person) {
+        removed.push(person.id)
+        return { outcome: 'removed' }
+      },
+    }
+    const { service, people } = setup(() => [reading('google', 'Google Workspace', [ids.ana])], {
+      executors: [google],
+    })
+    const listed = people.listPeople
+    let calls = 0
+    people.listPeople = async () => {
+      calls += 1
+      const list = await listed()
+      return calls === 1
+        ? list
+        : list.map((entry) => (entry.id === ids.ana ? { ...entry, status: 'active' } : entry))
+    }
+    expect(await service.removeLeftovers(peopleTeam)).toEqual({ done: 0, byHand: 0, failed: 0 })
+    expect(removed).toEqual([])
+  })
+
+  it('counts a removal that the system refused and keeps the task open', async () => {
+    const google: AccessExecutor = {
+      systemId: 'google',
+      async revoke() {
+        throw new ExecutorFailure('down', 'fora do ar')
+      },
+    }
+    const { service, repository } = setup(() => [reading('google', 'Google Workspace', [ids.ana])], {
+      executors: [google],
+    })
+    expect(await service.removeLeftovers(peopleTeam)).toEqual({ done: 0, byHand: 0, failed: 1 })
+    expect((await repository.listTasks({ status: 'open' }))[0]?.state).toBe('error')
+  })
+
+  it('reads now only for the people team and only when a reader loop exists', async () => {
+    let reads = 0
+    const { service } = setup(() => [], {
+      readNow: async () => {
+        reads += 1
+        return true
+      },
+    })
+    expect(await service.readNow(peopleTeam)).toBe('read')
+    expect(reads).toBe(1)
+    await expect(service.readNow(employee)).rejects.toThrow('forbidden')
+    const { service: without } = setup(() => [])
+    expect(await without.readNow(peopleTeam)).toBe('off')
+    const { service: busy } = setup(() => [], { readNow: async () => false })
+    expect(await busy.readNow(peopleTeam)).toBe('busy')
   })
 })
