@@ -547,7 +547,7 @@ export function PeopleSection({
   const filtering = isFiltering(filter)
   const t = messages.filters
   return (
-    <section className="ac-people" aria-labelledby="ac-people-title">
+    <section className="ac-people" id={peopleSectionId} aria-labelledby="ac-people-title">
       <h2 className="e-visually-hidden" id="ac-people-title">
         {messages.table.title}
       </h2>
@@ -728,6 +728,20 @@ export function SetupPanels({
   )
 }
 
+export const peopleSectionId = 'ac-people'
+
+type Scrollable = { scrollIntoView(options: ScrollIntoViewOptions): void }
+
+export function showPeople(
+  lane: Lane,
+  filter: PeopleFilter,
+  onFilter: (filter: PeopleFilter) => void,
+  find: (id: string) => Scrollable | null | undefined = (id) => globalThis.document?.getElementById(id),
+) {
+  onFilter({ ...filter, lane })
+  find(peopleSectionId)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+}
+
 export function AccessBoardView({
   board,
   filter = noFilter,
@@ -741,10 +755,7 @@ export function AccessBoardView({
   onChanged: () => void
   onSetup?: (start: SetupStart) => void
 }) {
-  const showLane = (lane: Lane) => {
-    onFilter({ ...filter, lane })
-    globalThis.document?.getElementById('ac-people-title')?.scrollIntoView({ behavior: 'smooth' })
-  }
+  const showLane = (lane: Lane) => showPeople(lane, filter, onFilter)
   return (
     <>
       <div className="ac-top">

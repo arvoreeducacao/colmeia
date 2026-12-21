@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   filterPeople,
+  grantReasons,
   iconFor,
   isChanging,
   isFiltering,
@@ -34,6 +35,31 @@ describe('access board view', () => {
 
   it('says why accesses are left over, by first name', () => {
     expect(leftoversReasons(boardExample)).toBe('Nina mudou de cargo, Tomás saiu')
+  })
+
+  it('counts the reasons instead of naming everyone when more than three people are listed', () => {
+    const people = [
+      { id: 'a', name: 'Ana Lima', reason: 'offboarded' as const },
+      { id: 'b', name: 'Bia Reis', reason: 'offboarded' as const },
+      { id: 'c', name: 'Caio Dias', reason: 'package_changed' as const },
+      { id: 'd', name: 'Davi Melo', reason: 'offboarded' as const },
+    ]
+    const board = { ...boardExample, leftovers: { ...boardExample.leftovers, people } }
+    expect(leftoversReasons(board)).toBe('3 pessoas saíram, 1 pessoa teve o pacote mudado')
+    expect(
+      leftoversReasons({ ...board, leftovers: { ...board.leftovers, people: people.slice(0, 3) } }),
+    ).toBe('Ana saiu, Bia saiu, o pacote de Caio mudou')
+  })
+
+  it('counts the reasons for grants the same way', () => {
+    expect(grantReasons(boardExample)).toBe('Nina mudou de cargo, Otto chega 4 de jan')
+    const asking = boardExample.people.map((row, index) => ({
+      ...row,
+      id: `x-${index}`,
+      note: null,
+      cells: { ...row.cells, crm: 'add' as const },
+    }))
+    expect(grantReasons({ ...boardExample, people: asking })).toBe(`${asking.length} pedidos`)
   })
 
   it('writes the line under each name', () => {

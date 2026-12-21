@@ -1,10 +1,10 @@
 import { readFileSync } from 'node:fs'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { renderSignedIn } from '../../app/test-render.js'
 import { fixtureSession } from '../../session/fixture-session.js'
 import type { Session } from '../../session/session.js'
-import { AccessBoardView, SetupPanels, type SetupStart } from './access-page.js'
+import { AccessBoardView, peopleSectionId, SetupPanels, type SetupStart, showPeople } from './access-page.js'
 import type { AccessBoard } from './api.js'
 import { noFilter, type PeopleFilter } from './board-view.js'
 import { boardExample } from './example-data.js'
@@ -245,5 +245,27 @@ describe('access page', () => {
       />,
     )
     expect(none).toContain('Adicione os sistemas antes de montar um pacote.')
+  })
+
+  it('shows the people of a lane by switching the table and scrolling to it, not to its hidden title', () => {
+    const scrollIntoView = vi.fn()
+    const onFilter = vi.fn()
+    const find = vi.fn(() => ({ scrollIntoView }))
+    showPeople('remove', { ...noFilter, query: 'nina' }, onFilter, find)
+    expect(onFilter).toHaveBeenCalledWith({ ...noFilter, query: 'nina', lane: 'remove' })
+    expect(find).toHaveBeenCalledWith(peopleSectionId)
+    expect(scrollIntoView).toHaveBeenCalledWith({ behavior: 'smooth', block: 'start' })
+    expect(render()).toContain(`<section class="ac-people" id="${peopleSectionId}"`)
+  })
+
+  it('keeps a long list of leftovers to one line of counts and three people', () => {
+    const many = Array.from({ length: 30 }, (_, index) => ({
+      id: `p-${index}`,
+      name: `Pessoa ${index}`,
+      reason: index < 28 ? ('offboarded' as const) : ('position_changed' as const),
+    }))
+    const html = render({ ...boardExample, leftovers: { ...boardExample.leftovers, people: many } })
+    expect(html).toContain('28 pessoas saíram, 2 pessoas mudaram de cargo')
+    expect(html).not.toContain('Pessoa 0 saiu')
   })
 })
