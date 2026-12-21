@@ -33,6 +33,7 @@ function setup(
   const orders: ServiceOrder[] = []
   const entries: ExecutorCheckEntry[] = []
   const client: ExecutorServiceClient = {
+    accounts: async () => [],
     systems: async () => [metabase],
     order: async (order) => {
       orders.push(order)
@@ -147,7 +148,11 @@ describe('executor check', () => {
     const owned = { id: 'p2', workEmail: 'teste-colmeia-metabase@example.com' } as Person
     const routes = createExecutorCheckRoutes({
       status: () => readStatus,
-      client: { systems: async () => [], order: async () => ({ outcome: 'done', detail: null }) },
+      client: {
+        accounts: async () => [],
+        systems: async () => [],
+        order: async () => ({ outcome: 'done', detail: null }),
+      },
       people: { listPeople: async () => [owned] },
       domains: ['example.com'],
       audit: () => undefined,

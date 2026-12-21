@@ -25,6 +25,7 @@ export type ReadSystem = {
   icon: string
   state: 'off' | 'ok' | 'failed'
   readAt: string | null
+  reason?: string | null
   accounts: number
   holders: ReadonlySet<string>
   strays: { label: string; name: string | null }[]

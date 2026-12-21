@@ -301,7 +301,17 @@ export const readSystems: Reading[] = [
   { id: 'polen', name: 'Pólen', icon: 'flower' },
   { id: 'propolis', name: 'Própolis', icon: 'kanban' },
   { id: 'superautor', name: 'SuperAutor', icon: 'pencil' },
-].map((system): Reading => ({ ...system, state: 'off', readAt: null, accounts: 0, strays: [] }))
+  { id: 'dokploy', name: 'Dokploy', icon: 'rocket' },
+  { id: 'clickhouse', name: 'ClickHouse', icon: 'database' },
+  { id: 'cloudflare-zero-trust', name: 'Cloudflare Zero Trust', icon: 'shield-check' },
+  { id: 'pritunl', name: 'Pritunl', icon: 'lock' },
+  { id: 'signoz', name: 'SigNoz', icon: 'pulse' },
+  { id: 'mysql', name: 'Banco de dados', icon: 'database' },
+  { id: 'onepassword', name: '1Password', icon: 'key' },
+  { id: 'app-store-connect', name: 'App Store Connect', icon: 'app-store' },
+  { id: 'google-play', name: 'Google Play Console', icon: 'google-play' },
+  { id: 'pipedrive', name: 'Pipedrive', icon: 'handshake' },
+].map((system): Reading => ({ ...system, state: 'off', readAt: null, reason: null, accounts: 0, strays: [] }))
 
 function Strays({ reading }: { reading: Reading }) {
   if (!isRead(reading) || reading.strays.length === 0) return null
@@ -343,6 +353,9 @@ export function AccountReading({ board }: { board?: AccessBoard }) {
                 {readLabel(reading)}
               </span>
             </div>
+            {reading.state === 'off' && reading.reason ? (
+              <p className="ac-reading-reason">{reading.reason}</p>
+            ) : null}
             <Strays reading={reading} />
           </li>
         ))}

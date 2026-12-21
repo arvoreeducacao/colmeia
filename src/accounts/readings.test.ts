@@ -52,6 +52,16 @@ describe('account readings', () => {
       ['polen', 'off'],
       ['propolis', 'off'],
       ['superautor', 'off'],
+      ['dokploy', 'off'],
+      ['clickhouse', 'off'],
+      ['cloudflare-zero-trust', 'off'],
+      ['pritunl', 'off'],
+      ['signoz', 'off'],
+      ['mysql', 'off'],
+      ['onepassword', 'off'],
+      ['app-store-connect', 'off'],
+      ['google-play', 'off'],
+      ['pipedrive', 'off'],
     ])
     await readings.refresh()
     const [google] = readings.view(people)

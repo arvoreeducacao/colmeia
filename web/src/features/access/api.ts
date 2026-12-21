@@ -29,6 +29,7 @@ const reading = z.object({
   icon: z.string(),
   state: z.enum(['off', 'ok', 'failed']),
   readAt: z.string().nullable(),
+  reason: z.string().nullable().default(null),
   accounts: z.number(),
   strays: z.array(z.object({ label: z.string(), name: z.string().nullable() })),
 })
