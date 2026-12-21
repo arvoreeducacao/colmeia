@@ -71,6 +71,7 @@ describe('the Slack sign-up link on arrival', () => {
     const filled = fillTemplate(workEmail?.body ?? '', { name: 'Aurora', leader: null })
     expect(filled).not.toContain('Slack')
     expect(filled).not.toMatch(/\n{3}/)
+    expect(fillTemplate('Oi!\n\n\nTchau.', { name: 'Aurora', leader: null })).toBe('Oi!\n\n\nTchau.')
   })
 
   it('reads an https link only', () => {

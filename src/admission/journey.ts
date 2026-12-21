@@ -187,11 +187,13 @@ export type TemplateValues = {
 const SLACK_SIGNUP = '{slack_cadastro}'
 
 const withoutSlackSignup = (body: string) =>
-  body
-    .split('\n')
-    .filter((line) => !line.includes(SLACK_SIGNUP))
-    .join('\n')
-    .replace(/\n{3,}/g, '\n\n')
+  !body.includes(SLACK_SIGNUP)
+    ? body
+    : body
+        .split('\n')
+        .filter((line) => !line.includes(SLACK_SIGNUP))
+        .join('\n')
+        .replace(/\n{3,}/g, '\n\n')
 
 export function fillTemplate(body: string, values: TemplateValues): string {
   const company = companyFacts[values.company ?? 'Leitura']
