@@ -59,8 +59,13 @@ describe('google account creation on arrival', () => {
     }
   })
 
+  it('does not take an alias of another account as the account of the person', async () => {
+    const { grant } = creator([{ id: '9', primaryEmail: 'someone.else@example.com' }], null)
+    await expect(grant(arriving, {})).rejects.toMatchObject({ code: 'needs_person' })
+  })
+
   it('closes a task without personal e-mail when the account already exists', async () => {
-    const { grant, calls } = creator([{ id: '9' }], null)
+    const { grant, calls } = creator([{ id: '9', primaryEmail: 'Ana.Lima.Souza@example.com' }], null)
     expect(await grant(arriving, {})).toEqual({
       outcome: 'existing',
       accountRef: 'ana.lima.souza@example.com',

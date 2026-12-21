@@ -12,13 +12,14 @@ const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 const domainOf = (email: string) => email.slice(email.lastIndexOf('@') + 1)
 
-const describe = (error: unknown) => (error instanceof Error ? error.message : 'unknown')
+const messageOf = (error: unknown) => (error instanceof Error ? error.message : 'unknown')
 
 export type RecoveryEmail = (personId: string) => Promise<string | null>
 
 type Grant = NonNullable<AccessExecutor['grant']>
 
 const createdSchema = z.object({ id: z.string().min(1) })
+const foundSchema = z.object({ primaryEmail: z.string() })
 
 export function splitName(name: string): { givenName: string; familyName: string } {
   const parts = name.trim().split(/\s+/).filter(Boolean)
@@ -44,7 +45,7 @@ export function googleCreator(
     try {
       return await writeToken()
     } catch (error) {
-      console.error('google create token failed', describe(error))
+      console.error('google create token failed', messageOf(error))
       throw new ExecutorFailure(
         'write_access_failed',
         'A Colmeia não conseguiu a permissão de escrita no Google. Tente de novo e, se repetir, confira a configuração do Google.',
@@ -64,8 +65,11 @@ export function googleCreator(
     } catch {
       throw new ExecutorFailure('system_unreachable', 'Não deu para falar com o Google.')
     }
-    if (response.ok) return true
     if (response.status === 404) return false
+    if (response.ok) {
+      const found = foundSchema.safeParse(await response.json().catch(() => null))
+      return found.success && found.data.primaryEmail.toLowerCase() === primaryEmail
+    }
     throw new ExecutorFailure('lookup_failed', `O Google respondeu com erro (${response.status}).`)
   }
 
@@ -82,7 +86,7 @@ export function googleCreator(
     try {
       recovery = (await deps.recoveryEmail(person.id))?.trim().toLowerCase() || null
     } catch (error) {
-      console.error('google create recovery read failed', describe(error))
+      console.error('google create recovery read failed', messageOf(error))
       throw new ExecutorFailure('recovery_unreadable', 'Não deu para ler o e-mail pessoal da pessoa.')
     }
     if (!recovery || !EMAIL.test(recovery) || domainOf(recovery) === domainOf(primaryEmail)) {
