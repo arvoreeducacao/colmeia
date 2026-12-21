@@ -315,11 +315,11 @@ accounts.afterRead(async (systems) => {
   if (accountsConfig.arrivalGrants) await access.closeSignedUp(SIGN_UP_SYSTEMS)
 })
 accounts.start()
-if (!accountsConfig.executorService)
+if (accountsConfig.executorMode !== 'on')
   console.warn(
-    'ACCESS_EXECUTOR_URL is not set: the approval removes only from the systems the Colmeia reaches',
+    'ACCESS_EXECUTOR_MODE is not on: the approval removes only from the systems the Colmeia reaches',
   )
-const techBotConfig = accountsConfig.executorService ? undefined : loadTechBotConfig()
+const techBotConfig = accountsConfig.executorMode === 'on' ? undefined : loadTechBotConfig()
 const offboarding = createOffboardingModule({
   roles: { holders: (role) => sessions.holders(role) },
   engine: flows.engine,
@@ -794,6 +794,7 @@ const app = createApp(
     time,
     access,
     photos: accounts.photoRoutes(core),
+    accessExecutor: accounts.executorRoutes({ people: core, domains: allowedDomains }),
     learning,
     peopleImport: createPeopleImportRoutes({
       core,

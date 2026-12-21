@@ -30,6 +30,7 @@ import {
   completeLeftovers,
   completeTask,
   loadBoard,
+  loadExecutor,
   type Reading,
 } from './api.js'
 import {
@@ -52,12 +53,13 @@ import {
   type Todo,
   todos,
 } from './board-view.js'
+import { ExecutorPanel } from './executor-panel.js'
 import { SystemIcon } from './icons.js'
 import { messages } from './messages.js'
 import { NewSystemForm } from './new-system-form.js'
 import { PackageEditor } from './package-editor.js'
 
-export type SetupTab = 'systems' | 'packages'
+export type SetupTab = 'systems' | 'packages' | 'executor'
 
 export type SetupStart = { tab: SetupTab; positionId?: string; editing?: boolean }
 
@@ -699,6 +701,8 @@ export function SetupPanels({
   onChanged: () => void
 }) {
   const [tab, setTab] = useState<SetupTab>(start.tab)
+  const executor = useResource(loadExecutor)
+  const service = executor.status === 'ready' && executor.data.mode !== 'off' ? executor.data : null
   const withPackage = board.packages.filter((item) => item.items.length > 0).length
   const t = messages.setup
   return (
@@ -708,11 +712,14 @@ export function SetupPanels({
         tabs={[
           { id: 'systems', label: t.systems, count: board.systems.length },
           { id: 'packages', label: t.packages, count: withPackage },
+          ...(service ? [{ id: 'executor' as const, label: t.executor, count: service.systems.length }] : []),
         ]}
         value={tab}
         onChange={setTab}
       />
-      {tab === 'systems' ? (
+      {tab === 'executor' && service ? (
+        <ExecutorPanel status={service} />
+      ) : tab === 'systems' || tab === 'executor' ? (
         <SystemsPanel board={board} onChanged={onChanged} />
       ) : (
         <PackagesPanel board={board} start={tab === start.tab ? start : { tab }} onChanged={onChanged} />

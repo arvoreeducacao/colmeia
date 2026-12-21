@@ -1,6 +1,6 @@
 import type { Hono } from 'hono'
 import type { AccessSystem } from '../access/model.js'
-import type { AccessExecutor } from '../access/ports.js'
+import { type AccessExecutor, ExecutorFailure } from '../access/ports.js'
 import type { AuthEnv } from '../auth/middleware.js'
 import type { Person } from '../core/types.js'
 import { type SyncLoop, startSyncLoop } from '../time/sync-loop.js'
@@ -9,6 +9,7 @@ import { createArvoreExecutor } from './arvore-executor.js'
 import { createAwsReader } from './aws.js'
 import { createCloudflareReader } from './cloudflare.js'
 import type { AccountsConfig } from './config.js'
+import { createExecutorCheckRoutes, type ExecutorStatus } from './executor-check.js'
 import {
   createExecutorServiceClient,
   type ExecutorServiceClient,
@@ -32,10 +33,9 @@ import { createSlackReader } from './slack.js'
 import { type AccountReader, type ReadSystemId, readSystemIds } from './types.js'
 
 export { loadAccountsConfig } from './config.js'
+export { SIGN_UP_SYSTEMS } from './executor-service.js'
 export type { ReadSystemView, Stray } from './readings.js'
 export { AccountReadings } from './readings.js'
-
-export { SIGN_UP_SYSTEMS } from './executor-service.js'
 
 export type ReadListener = (systems: AccessSystem[]) => Promise<void>
 
@@ -47,6 +47,8 @@ export type AccountsModule = {
   executorsReady(): boolean
   afterRead(listener: ReadListener): void
   photoRoutes(people: PhotoPeople): Hono<AuthEnv>
+  executorStatus(): ExecutorStatus
+  executorRoutes(deps: { people: RevokerPeople; domains: readonly string[] }): Hono<AuthEnv>
   start(): SyncLoop | undefined
 }
 
@@ -108,7 +110,7 @@ export function executorsOf(
       const executor = createAccountRevoker(remover, people)
       executors.push(executor.systemId === 'google' && creator ? { ...executor, grant: creator } : executor)
     }
-  if (!config.executorService) return executors
+  if (config.executorMode !== 'on') return executors
   return executors.map((executor) => ({ ...executor, findsAccount: true }))
 }
 
@@ -138,6 +140,7 @@ export function createAccountsModule(deps: {
   executorService?: ExecutorServiceClient
   recoveryEmail?: RecoveryEmail
   log?: (message: string, error?: unknown) => void
+  now?: () => Date
 }): AccountsModule {
   const log = deps.log ?? ((message: string, error?: unknown) => console.error(message, error))
   const readings = new AccountReadings({ readers: deps.readers ?? readersOf(deps.config), log })
@@ -149,11 +152,31 @@ export function createAccountsModule(deps: {
   const people = deps.people
   const githubLogin = people ? githubLoginFrom(readings, people) : async () => null
   const listeners: ReadListener[] = []
-  let ready = !service || !people
+  const mode = service ? deps.config.executorMode : 'off'
+  const now = deps.now ?? (() => new Date())
+  let ready = mode !== 'on' || !people
+  let status: ExecutorStatus = { mode, readAt: null, error: null, systems: [] }
+
+  const readSystems = async (): Promise<ServiceSystem[]> => {
+    if (!service || mode === 'off') return []
+    try {
+      const systems = await service.systems()
+      status = { mode, readAt: now().toISOString(), error: null, systems }
+      return systems
+    } catch (error) {
+      status = {
+        ...status,
+        readAt: now().toISOString(),
+        error: error instanceof ExecutorFailure ? error.message : 'Não deu para ler o serviço de acessos.',
+      }
+      throw error
+    }
+  }
 
   const refreshExecutors = async (): Promise<AccessSystem[]> => {
-    if (!service || !people) return []
-    const systems = await service.systems()
+    if (!service || mode === 'off') return []
+    const systems = await readSystems()
+    if (mode !== 'on' || !people) return []
     executors.splice(
       0,
       executors.length,
@@ -184,8 +207,16 @@ export function createAccountsModule(deps: {
       listeners.push(listener)
     },
     photoRoutes: (people) => createPhotoRoutes({ people, photos: readings }),
+    executorStatus: () => status,
+    executorRoutes: (routeDeps) =>
+      createExecutorCheckRoutes({
+        status: () => status,
+        client: service,
+        people: routeDeps.people,
+        domains: routeDeps.domains,
+      }),
     start() {
-      if (readings.configured.length === 0 && !(service && people)) return undefined
+      if (readings.configured.length === 0 && mode === 'off') return undefined
       const loop = startSyncLoop({
         intervalMs: deps.config.intervalMs,
         run: readAll,

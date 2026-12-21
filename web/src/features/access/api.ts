@@ -108,3 +108,55 @@ export const saveSystem = ({ id, name, icon }: SystemInput) =>
 
 export const savePackage = (positionId: string, items: readonly PackageItemInput[]) =>
   send('PUT', `/packages/${encodeURIComponent(positionId)}`, { items })
+
+export const executorSchema = z.object({
+  mode: z.enum(['off', 'read', 'on']),
+  readAt: z.string().nullable(),
+  error: z.string().nullable(),
+  systems: z.array(z.object({ id: z.string(), name: z.string(), grant: z.boolean(), revoke: z.boolean() })),
+  canCheck: z.boolean(),
+})
+export type ExecutorStatus = z.infer<typeof executorSchema>
+
+const executorOff: ExecutorStatus = { mode: 'off', readAt: null, error: null, systems: [], canCheck: false }
+
+async function executorExample(): Promise<ExecutorStatus> {
+  return (await import('./example-data.js')).executorExample
+}
+
+export const loadExecutor = (signal: AbortSignal) =>
+  fetchJsonOr(`${accessApi}/executor`, executorSchema, {
+    signal,
+    fallback: import.meta.env.DEV ? executorExample : () => executorOff,
+  })
+
+export type CheckAction = 'grant' | 'revoke'
+
+export type CheckResult =
+  | { ok: true; outcome: 'done' | 'absent' | 'existing' | 'needs_person'; detail: string | null }
+  | { ok: false; error: string; detail: string | null }
+
+const checkAnswer = z.union([
+  z.object({
+    outcome: z.enum(['done', 'absent', 'existing', 'needs_person']),
+    detail: z.string().nullable().default(null),
+  }),
+  z.object({ error: z.string(), detail: z.string().nullable().default(null) }),
+])
+
+export async function orderCheck(input: {
+  action: CheckAction
+  system: string
+  email: string
+}): Promise<CheckResult> {
+  const response = await fetch(`${accessApi}/executor/check`, {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: { accept: 'application/json', 'content-type': 'application/json' },
+    body: JSON.stringify(input),
+  })
+  const parsed = checkAnswer.safeParse(await response.json().catch(() => undefined))
+  if (!parsed.success) return { ok: false, error: 'failed', detail: null }
+  if ('outcome' in parsed.data) return { ok: true, ...parsed.data }
+  return { ok: false, ...parsed.data }
+}

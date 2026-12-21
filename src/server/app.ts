@@ -62,6 +62,7 @@ export type AppDeps = {
   time?: TimeModule
   access?: AccessModule
   photos?: Hono<AuthEnv>
+  accessExecutor?: Hono<AuthEnv>
   learning?: LearningModule
   peopleImport?: PeopleImportRoutes
   conversations?: ConversationsModule
@@ -97,6 +98,7 @@ function apiRoutes({
   time,
   access,
   photos,
+  accessExecutor,
   learning,
   peopleImport,
   conversations,
@@ -136,6 +138,7 @@ function apiRoutes({
   if (org) api.route('/org', org.routes)
   if (careers?.pages) api.route('/careers/pages', careers.pages.routes)
   if (time) api.route('/time', time.routes)
+  if (accessExecutor) api.route('/access/executor', accessExecutor)
   if (access) api.route('/access', access.routes)
   if (photos) api.route('/people', photos)
   if (learning) api.route('/learning', learning.routes)

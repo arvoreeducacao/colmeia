@@ -3,7 +3,12 @@ import { type ArvoreReaderConfig, arvoreConfigOf } from './arvore.js'
 import { type ArvoreExecutorConfig, arvoreExecutorConfigOf } from './arvore-executor.js'
 import type { AwsIdentityConfig } from './aws.js'
 import { type CloudflareReaderConfig, cloudflareConfigOf } from './cloudflare.js'
-import { type ExecutorServiceConfig, executorServiceConfigOf } from './executor-service.js'
+import {
+  type ExecutorMode,
+  type ExecutorServiceConfig,
+  executorModeOf,
+  executorServiceConfigOf,
+} from './executor-service.js'
 import type { GitHubReaderConfig } from './github.js'
 import type { GoogleDirectoryConfig } from './google.js'
 import type { GoogleFederationConfig } from './google-federation.js'
@@ -39,6 +44,7 @@ export type AccountsConfig = {
     awsDisableFunctionArn: string | null
     cloudflareToken: string | null
   }
+  executorMode: ExecutorMode
   executorService: ExecutorServiceConfig | null
   arrivalGrants: boolean
   intervalMs: number
@@ -86,6 +92,7 @@ function internalOf(env: NodeJS.ProcessEnv): AccountsConfig['internal'] {
 export function loadAccountsConfig(env: NodeJS.ProcessEnv = process.env): AccountsConfig {
   const minutes = Number(env.ACCOUNT_READ_MINUTES || 60)
   if (!Number.isFinite(minutes) || minutes < 5) throw new Error('ACCOUNT_READ_MINUTES must be 5 or more')
+  const executorMode = executorModeOf(env)
   return {
     google: googleOf(env),
     slack: env.SLACK_BOT_TOKEN ? { botToken: env.SLACK_BOT_TOKEN } : null,
@@ -100,7 +107,8 @@ export function loadAccountsConfig(env: NodeJS.ProcessEnv = process.env): Accoun
     cloudflare: cloudflareConfigOf(env),
     internal: internalOf(env),
     revoke: revokeConfigOf(env),
-    executorService: executorServiceConfigOf(env),
+    executorMode,
+    executorService: executorMode === 'off' ? null : executorServiceConfigOf(env),
     arrivalGrants: env.ACCESS_ARRIVAL_GRANTS === 'on',
     intervalMs: minutes * 60_000,
   }
