@@ -275,6 +275,31 @@ describe('access board with account readings', () => {
     expect(board.leftovers.accounts.map((item) => item.systemId)).toEqual(['google'])
   })
 
+  it('offers the removal when an old departure revoke was dismissed after a rehire', async () => {
+    const { service, repository, people } = setup(() => [reading('google', 'Google Workspace', [ids.ana])])
+    const ana = people.people.find((item) => item.id === ids.ana)
+    if (ana) Object.assign(ana, { status: 'active', startDate: '2026-11-01', endDate: null })
+    await repository.saveTask({
+      id: 'old-departure',
+      personId: ids.ana,
+      systemId: 'google',
+      action: 'revoke',
+      reason: 'offboarded',
+      scope: null,
+      fromPositionId: null,
+      status: 'open',
+      state: 'open',
+      error: null,
+      createdAt: '2026-06-01T10:00:00.000Z',
+      closedAt: null,
+      closedBy: null,
+    })
+    await service.dismissTask(peopleTeam, 'old-departure')
+    if (ana) Object.assign(ana, { status: 'offboarded', endDate: '2027-01-15' })
+    const board = await service.board(peopleTeam)
+    expect(board.leftovers.accounts.map((item) => item.systemId)).toEqual(['google'])
+  })
+
   it('keeps the account when a requested revoke is dismissed during the notice period', async () => {
     const { service, people } = setup(() => [reading('google', 'Google Workspace', [ids.ana])])
     const ana = people.people.find((item) => item.id === ids.ana)

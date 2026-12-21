@@ -686,7 +686,7 @@ export class AccessService {
     const leaving = owner !== undefined && (!keepsAccessOf(owner) || Boolean(owner.endDate))
     const dismissed: AccessTask = {
       ...task,
-      reason: task.action === 'revoke' && leaving ? 'offboarded' : task.reason,
+      reason: dismissedReason(task, leaving),
       status: 'dismissed',
       closedAt: this.now().toISOString(),
       closedBy: viewer.personId,
@@ -778,4 +778,10 @@ function noteFor(person: Person, tasks: readonly AccessTask[], today: string): P
   const moved = tasks.find((task) => task.reason === 'position_changed' && task.action === 'revoke')
   if (moved) return { kind: 'moved', fromPositionId: moved.fromPositionId, toPositionId: person.positionId }
   return null
+}
+
+function dismissedReason(task: AccessTask, leaving: boolean): AccessTask['reason'] {
+  if (task.action !== 'revoke') return task.reason
+  if (leaving) return 'offboarded'
+  return task.reason === 'offboarded' ? 'requested' : task.reason
 }
