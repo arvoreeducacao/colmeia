@@ -217,9 +217,36 @@ describe('access board with account readings', () => {
     await service.dismissTask(peopleTeam, task.id)
     const board = await service.board(peopleTeam)
     expect(board.leftovers.accounts.map((item) => item.systemId)).toEqual(['hubspot'])
-    expect(board.people.find((row) => row.id === ids.ana)?.cells.google).toBe('remove')
+    expect(board.people.find((row) => row.id === ids.ana)?.cells.google).toBe('has')
     expect(await service.removeLeftovers(peopleTeam)).toEqual({ done: 0, byHand: 1, failed: 0 })
     expect(removed).toEqual([])
+  })
+
+  it('offers the removal again when the person came back and left after the account was kept', async () => {
+    const { service, people } = setup(() => [reading('google', 'Google Workspace', [ids.ana])])
+    const task = await service.request(peopleTeam, {
+      personId: ids.ana,
+      systemId: 'google',
+      action: 'revoke',
+    })
+    await service.dismissTask(peopleTeam, task.id)
+    const ana = people.people.find((item) => item.id === ids.ana)
+    if (ana) Object.assign(ana, { startDate: '2027-01-04', endDate: '2027-02-01' })
+    const board = await service.board(peopleTeam)
+    expect(board.leftovers.accounts.map((item) => item.systemId)).toEqual(['google'])
+  })
+
+  it('does not read a revoke replaced by another request as a decision to keep', async () => {
+    const { service } = setup(() => [reading('google', 'Google Workspace', [ids.ana])])
+    await service.request(peopleTeam, { personId: ids.ana, systemId: 'google', action: 'revoke' })
+    const grant = await service.request(peopleTeam, {
+      personId: ids.ana,
+      systemId: 'google',
+      action: 'grant',
+    })
+    await service.dismissTask(peopleTeam, grant.id)
+    const board = await service.board(peopleTeam)
+    expect(board.leftovers.accounts.map((item) => item.systemId)).toEqual(['google'])
   })
 
   it('still offers the removal when the task was dropped by a package change and not by a person', async () => {

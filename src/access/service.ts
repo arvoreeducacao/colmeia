@@ -384,9 +384,15 @@ export class AccessService {
       repository.listTasks({ status: 'open' }),
       repository.listTasks({ status: 'dismissed' }),
     ])
+    const keptSince = (person: { endDate?: string | null; startDate?: string | null }) =>
+      person.endDate ?? person.startDate ?? ''
     const kept = new Set(
       dismissedTasks
-        .filter((task) => task.action === 'revoke' && task.closedBy !== null)
+        .filter((task) => {
+          if (task.action !== 'revoke' || task.closedBy === null || !task.closedAt) return false
+          const person = everyone.find((item) => item.id === task.personId)
+          return person !== undefined && task.closedAt.slice(0, 10) >= keptSince(person)
+        })
         .map((task) => `${task.personId}:${task.systemId}`),
     )
     const readings = this.liveReadings(everyone)
@@ -415,7 +421,7 @@ export class AccessService {
           const state = reading
             ? readCellState(person, reading, tasks)
             : cellState(person.id, system.id, grants, tasks)
-          cells[system.id] = state
+          cells[system.id] = state === 'remove' && kept.has(`${person.id}:${system.id}`) ? 'has' : state
           const task = tasks.find((item) => item.systemId === system.id)
           const shown = !reading || (task?.action === 'grant' ? state === 'add' : state === 'remove')
           if (task && shown) {
@@ -442,12 +448,7 @@ export class AccessService {
     )
     const accountLeftovers = rows.flatMap((row) =>
       readings.live
-        .filter(
-          (reading) =>
-            row.cells[reading.id] === 'remove' &&
-            !row.tasks[reading.id] &&
-            !kept.has(`${row.id}:${reading.id}`),
-        )
+        .filter((reading) => row.cells[reading.id] === 'remove' && !row.tasks[reading.id])
         .map((reading) => ({
           personId: row.id,
           systemId: reading.id,
@@ -707,7 +708,7 @@ export class AccessService {
           ...existing,
           status: 'dismissed',
           closedAt: at,
-          closedBy: viewer.personId,
+          closedBy: null,
         })
       const task: AccessTask = {
         id: this.newId(),
