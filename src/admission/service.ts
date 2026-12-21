@@ -47,7 +47,7 @@ import {
   validNationalId,
   validPis,
 } from './documents.js'
-import { companyFacts, companyOf } from './journey.js'
+import { type Company, companyFacts, companyOf } from './journey.js'
 import {
   type AdmissionRecord,
   accessOutputSchema,
@@ -145,7 +145,7 @@ export type AdmissionDeps = {
     client: Signatree
     templates: Partial<Record<ContractKind, string>>
     areaId?: string | null
-    companySigner?: string | null
+    companySigners?: Partial<Record<Company, string>>
     witnesses?: string[]
   }
   documentsWhatsApp?: boolean
@@ -466,10 +466,11 @@ export class AdmissionService {
       return this.manualContract(
         'A candidatura não tem e-mail para receber o contrato. Mande o contrato pelo Signatree e aprove esta etapa quando a pessoa assinar.',
       )
-    const [signer] = await this.peopleByEmail(signatree.companySigner ? [signatree.companySigner] : [])
+    const signerEmail = signatree.companySigners?.[company]
+    const [signer] = await this.peopleByEmail(signerEmail ? [signerEmail] : [])
     if (!signer)
       return this.manualContract(
-        'Falta dizer na Colmeia quem assina o contrato pela empresa. Mande o contrato pelo Signatree e aprove esta etapa quando a pessoa assinar.',
+        `Falta dizer na Colmeia quem assina o contrato pela ${companyFacts[company].name}. Mande o contrato pelo Signatree e aprove esta etapa quando a pessoa assinar.`,
       )
     const [cpf, address, salary, documents, leader, witnesses] = await Promise.all([
       this.readForContract(person.id, 'cpf'),
@@ -540,7 +541,7 @@ export class AdmissionService {
         status: 'done',
         note: [
           `Contrato ${contractLabels[kind]} pronto no Signatree: ${position}, início ${start}.`,
-          `Quem assina: ${person.name} (${hire.email}), depois ${signer.name} pela empresa${witnessPeople.length > 0 ? `, com ${witnessPeople.map((item) => item.name).join(' e ')} de testemunhas` : ''}.`,
+          `Quem assina: ${person.name} (${hire.email}), depois ${signer.name} pela ${companyFacts[company].name}${witnessPeople.length > 0 ? `, com ${witnessPeople.map((item) => item.name).join(' e ')} de testemunhas` : ''}.`,
           `Confira o texto preenchido antes de aprovar: ${signatree.client.panelUrl(created.id)}`,
           ...(kind === 'clt' && facts.equipment === EQUIPMENT_TO_CONFIRM
             ? ['O equipamento ficou "a definir pelo DP": corrija no Signatree antes de aprovar.']

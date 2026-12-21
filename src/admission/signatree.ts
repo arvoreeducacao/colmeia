@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import type { Company } from './journey.js'
 
 export type SignatreeConfig = {
   baseUrl: string
@@ -6,7 +7,7 @@ export type SignatreeConfig = {
   access: { clientId: string; clientSecret: string } | null
   templates: Partial<Record<ContractKind, string>>
   areaId: string | null
-  companySigner: string | null
+  companySigners: Partial<Record<Company, string>>
   witnesses: string[]
 }
 
@@ -86,13 +87,18 @@ export function loadSignatreeConfig(env: NodeJS.ProcessEnv = process.env): Signa
       .split(',')
       .map((item) => item.trim().toLowerCase())
       .filter(Boolean)
+  const companySigners: SignatreeConfig['companySigners'] = {}
+  const arvoreSigner = emails(env.SIGNATREE_COMPANY_SIGNER_ARVORE)[0]
+  const superautorSigner = emails(env.SIGNATREE_COMPANY_SIGNER_SUPERAUTOR)[0]
+  if (arvoreSigner) companySigners.Leitura = arvoreSigner
+  if (superautorSigner) companySigners.Escrita = superautorSigner
   return {
     baseUrl: SIGNATREE_BASE_URL.replace(/\/+$/, ''),
     apiKey: SIGNATREE_API_KEY,
     access: id && secret ? { clientId: id, clientSecret: secret } : null,
     templates,
     areaId: env.SIGNATREE_AREA_ID || null,
-    companySigner: emails(env.SIGNATREE_COMPANY_SIGNER)[0] ?? null,
+    companySigners,
     witnesses: emails(env.SIGNATREE_WITNESSES),
   }
 }

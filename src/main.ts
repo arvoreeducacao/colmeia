@@ -242,7 +242,7 @@ const admission = config.sessionSecret
             client: createSignatree(signatreeConfig),
             templates: signatreeConfig.templates,
             areaId: signatreeConfig.areaId,
-            companySigner: signatreeConfig.companySigner,
+            companySigners: signatreeConfig.companySigners,
             witnesses: signatreeConfig.witnesses,
           }
         : undefined,
