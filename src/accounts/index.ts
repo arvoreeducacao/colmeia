@@ -18,6 +18,7 @@ import {
   serviceExecutorsOf,
 } from './executor-service.js'
 import { createGitHubReader } from './github.js'
+import { createGlitchtipReader } from './glitchtip.js'
 import { createGoogleReader } from './google.js'
 import { googleCreator, type RecoveryEmail } from './google-creator.js'
 import { createHubSpotReader } from './hubspot.js'
@@ -28,7 +29,6 @@ import { createPostHogReader } from './posthog.js'
 import { AccountReadings, readSystemLabels } from './readings.js'
 import { awsRemover, cloudflareRemover, githubRemover, googleRemover, hubspotRemover } from './removers.js'
 import { type AccountRemover, createAccountRevoker, type RevokerPeople } from './revoker.js'
-import { createSentryReader } from './sentry.js'
 import { createSlackReader } from './slack.js'
 import { type AccountReader, type ReadSystemId, readSystemIds } from './types.js'
 
@@ -61,7 +61,7 @@ export function readersOf(config: AccountsConfig, fetcher: typeof fetch = fetch)
   if (config.arvore) readers.push(createArvoreReader(config.arvore, fetcher))
   if (config.metabase) readers.push(createMetabaseReader(config.metabase, fetcher))
   if (config.posthog) readers.push(createPostHogReader(config.posthog, fetcher))
-  if (config.sentry) readers.push(createSentryReader(config.sentry, fetcher))
+  if (config.glitchtip) readers.push(createGlitchtipReader(config.glitchtip, fetcher))
   if (config.hubspot) readers.push(createHubSpotReader(config.hubspot, fetcher))
   if (config.cloudflare) readers.push(createCloudflareReader(config.cloudflare, fetcher))
   for (const system of internalUserSystems) {

@@ -98,9 +98,9 @@ Every setting comes from an environment variable. Secrets never go in the reposi
 | `METABASE_API_KEY` | with `METABASE_URL` | none | Metabase API key of its own group with no data access and no admin, sent in the `x-api-key` header |
 | `POSTHOG_HOST` | yes for the PostHog reader | none | HTTPS address of the PostHog instance, with no default. Set it with `POSTHOG_PERSONAL_API_KEY`, or neither. Acessos reads `GET /api/organizations/@current/members/`, read only |
 | `POSTHOG_PERSONAL_API_KEY` | with `POSTHOG_HOST` | none | Personal API key (Bearer) with read access to the organization members |
-| `SENTRY_ORG` | yes for the Sentry reader | none | Slug of the Sentry organization. Set it with `SENTRY_AUTH_TOKEN`, or neither |
-| `SENTRY_AUTH_TOKEN` | with `SENTRY_ORG` | none | Auth token (Bearer) with `member:read`. Pending invites count as not active |
-| `SENTRY_URL` | no | `https://sentry.io` | HTTPS address of Sentry, for a regional or self-hosted installation |
+| `GLITCHTIP_URL` | yes for the GlitchTip reader | none | HTTPS address of the GlitchTip installation. The reader uses its Sentry-compatible members API |
+| `GLITCHTIP_ORG` | with `GLITCHTIP_URL` | none | Slug of the GlitchTip organization |
+| `GLITCHTIP_TOKEN` | with `GLITCHTIP_URL` | none | API token (Bearer) with `org:read` and `member:read`. Without the three variables the reader is off. Pending invites count as not active |
 | `HUBSPOT_ACCESS_TOKEN` | yes for the HubSpot reader | none | Private app token (Bearer) that can read users (`settings.users.read`). Acessos reads `GET /settings/v3/users/`, read only |
 | `CLOUDFLARE_ACCOUNT_ID` | yes for the Cloudflare reader | none | Id of the Cloudflare account whose members Acessos reads. Set it with `CLOUDFLARE_API_TOKEN`, or neither |
 | `CLOUDFLARE_API_TOKEN` | with `CLOUDFLARE_ACCOUNT_ID` | none | API token (Bearer) with the read-only `Account Settings` permission. Only members with the `accepted` status count as active |

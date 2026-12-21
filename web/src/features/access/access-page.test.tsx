@@ -83,7 +83,8 @@ describe('access page', () => {
   it('shows what each reader found, when, and the accounts nobody in Colmeia owns', () => {
     const html = render()
     expect(html).toMatch(/7 contas · lida (às|em) /)
-    expect(html.match(/não lida/g)).toHaveLength(2)
+    expect(html.match(/não lida/g)).toHaveLength(3)
+    expect(html).toContain('GlitchTip')
     expect(html).toContain('a última leitura falhou')
     expect(html).toContain('1 conta sem pessoa na Colmeia')
     expect(html).toContain('contato@exemplo.com.br')
