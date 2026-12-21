@@ -74,6 +74,7 @@ describe('access board view', () => {
     expect(iconFor('Cloudflare')).toBe('shield-check')
     expect(iconFor('PostHog')).toBe('chart-line-up')
     expect(iconFor('Sentry')).toBe('bug')
+    expect(iconFor('GlitchTip')).toBe('bug')
     expect(iconFor('Notion')).toBeNull()
   })
 

@@ -2,19 +2,19 @@ import { z } from 'zod'
 import { getJson, httpsBase, MAX_PAGES, tooManyPages } from './http.js'
 import type { AccountReader, ExternalAccount } from './types.js'
 
-export type SentryReaderConfig = { baseUrl: string; org: string; token: string }
+export type GlitchtipReaderConfig = { baseUrl: string; org: string; token: string }
 
-const DEFAULT_URL = 'https://sentry.io'
+const idSchema = z.union([z.string(), z.number()]).transform(String).optional()
 
 const pageSchema = z.array(
   z.object({
-    id: z.string().optional(),
+    id: idSchema,
     email: z.string().nullish(),
     name: z.string().nullish(),
     pending: z.boolean().optional(),
     user: z
       .object({
-        id: z.string().optional(),
+        id: idSchema,
         email: z.string().nullish(),
         name: z.string().nullish(),
         isActive: z.boolean().optional(),
@@ -23,13 +23,13 @@ const pageSchema = z.array(
   }),
 )
 
-export function sentryConfigOf(env: NodeJS.ProcessEnv): SentryReaderConfig | null {
-  const { SENTRY_ORG, SENTRY_AUTH_TOKEN } = env
-  if (!SENTRY_ORG || !SENTRY_AUTH_TOKEN) return null
+export function glitchtipConfigOf(env: NodeJS.ProcessEnv): GlitchtipReaderConfig | null {
+  const { GLITCHTIP_URL, GLITCHTIP_ORG, GLITCHTIP_TOKEN } = env
+  if (!GLITCHTIP_URL || !GLITCHTIP_ORG || !GLITCHTIP_TOKEN) return null
   return {
-    baseUrl: httpsBase(env.SENTRY_URL || DEFAULT_URL, 'SENTRY_URL'),
-    org: SENTRY_ORG,
-    token: SENTRY_AUTH_TOKEN,
+    baseUrl: httpsBase(GLITCHTIP_URL, 'GLITCHTIP_URL'),
+    org: GLITCHTIP_ORG,
+    token: GLITCHTIP_TOKEN,
   }
 }
 
@@ -42,9 +42,12 @@ export function nextCursor(link: string | null): string | null {
   return null
 }
 
-export function createSentryReader(config: SentryReaderConfig, fetcher: typeof fetch = fetch): AccountReader {
+export function createGlitchtipReader(
+  config: GlitchtipReaderConfig,
+  fetcher: typeof fetch = fetch,
+): AccountReader {
   return {
-    systemId: 'sentry',
+    systemId: 'glitchtip',
     async read() {
       const accounts: ExternalAccount[] = []
       let cursor: string | null = null
@@ -52,7 +55,7 @@ export function createSentryReader(config: SentryReaderConfig, fetcher: typeof f
         const query = new URLSearchParams()
         if (cursor) query.set('cursor', cursor)
         const { data, headers } = await getJson({
-          system: 'sentry',
+          system: 'glitchtip',
           step: 'members',
           url: `${config.baseUrl}/api/0/organizations/${encodeURIComponent(config.org)}/members/?${query}`,
           headers: { authorization: `Bearer ${config.token}` },
@@ -75,7 +78,7 @@ export function createSentryReader(config: SentryReaderConfig, fetcher: typeof f
         if (!next || next === cursor) return accounts
         cursor = next
       }
-      throw tooManyPages('sentry', 'members')
+      throw tooManyPages('glitchtip', 'members')
     },
   }
 }

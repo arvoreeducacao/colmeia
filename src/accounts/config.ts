@@ -10,6 +10,7 @@ import {
   executorServiceConfigOf,
 } from './executor-service.js'
 import type { GitHubReaderConfig } from './github.js'
+import { type GlitchtipReaderConfig, glitchtipConfigOf } from './glitchtip.js'
 import type { GoogleDirectoryConfig } from './google.js'
 import type { GoogleFederationConfig } from './google-federation.js'
 import { type HubSpotReaderConfig, hubspotConfigOf } from './hubspot.js'
@@ -22,7 +23,6 @@ import {
 import { type MetabaseReaderConfig, metabaseConfigOf } from './metabase.js'
 import { type PostHogReaderConfig, posthogConfigOf } from './posthog.js'
 import { type RevokeSystem, revokeConfigOf } from './revoke-config.js'
-import { type SentryReaderConfig, sentryConfigOf } from './sentry.js'
 
 export type AccountsConfig = {
   google: GoogleDirectoryConfig | null
@@ -33,7 +33,7 @@ export type AccountsConfig = {
   arvoreExecutor: ArvoreExecutorConfig | null
   metabase: MetabaseReaderConfig | null
   posthog: PostHogReaderConfig | null
-  sentry: SentryReaderConfig | null
+  glitchtip: GlitchtipReaderConfig | null
   hubspot: HubSpotReaderConfig | null
   cloudflare: CloudflareReaderConfig | null
   internal: Partial<Record<InternalUserSystem, InternalUsersConfig>>
@@ -102,7 +102,7 @@ export function loadAccountsConfig(env: NodeJS.ProcessEnv = process.env): Accoun
     arvoreExecutor: arvoreExecutorConfigOf(env),
     metabase: metabaseConfigOf(env),
     posthog: posthogConfigOf(env),
-    sentry: sentryConfigOf(env),
+    glitchtip: glitchtipConfigOf(env),
     hubspot: hubspotConfigOf(env),
     cloudflare: cloudflareConfigOf(env),
     internal: internalOf(env),

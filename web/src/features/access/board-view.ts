@@ -94,7 +94,7 @@ const knownIcons: [RegExp, string][] = [
   [/cloudflare/, 'shield-check'],
   [/aws|amazon|cloud/, 'cloud'],
   [/posthog/, 'chart-line-up'],
-  [/sentry/, 'bug'],
+  [/sentry|glitchtip/, 'bug'],
   [/metabase|dados|analytics|bi$/, 'chart-bar'],
   [/crm|hubspot/, 'handshake'],
   [/chip|telefone|phone|whatsapp/, 'phone'],

@@ -6,7 +6,7 @@ export const readSystemIds = [
   'arvore',
   'metabase',
   'posthog',
-  'sentry',
+  'glitchtip',
   'hubspot',
   'cloudflare',
   'crm',

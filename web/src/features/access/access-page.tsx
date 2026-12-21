@@ -293,7 +293,7 @@ export const readSystems: Reading[] = [
   { id: 'arvore', name: 'Plataforma Árvore', icon: 'tree' },
   { id: 'metabase', name: 'Metabase', icon: 'chart-bar' },
   { id: 'posthog', name: 'PostHog', icon: 'chart-line-up' },
-  { id: 'sentry', name: 'Sentry', icon: 'bug' },
+  { id: 'glitchtip', name: 'GlitchTip', icon: 'bug' },
   { id: 'hubspot', name: 'HubSpot', icon: 'handshake' },
   { id: 'cloudflare', name: 'Cloudflare', icon: 'shield-check' },
   { id: 'crm', name: 'CRM', icon: 'handshake' },

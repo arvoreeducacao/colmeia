@@ -16,7 +16,7 @@ export const readSystemLabels: Record<ReadSystemId, { name: string; icon: string
   arvore: { name: 'Plataforma Árvore', icon: 'tree' },
   metabase: { name: 'Metabase', icon: 'chart-bar' },
   posthog: { name: 'PostHog', icon: 'chart-line-up' },
-  sentry: { name: 'Sentry', icon: 'bug' },
+  glitchtip: { name: 'GlitchTip', icon: 'bug' },
   hubspot: { name: 'HubSpot', icon: 'handshake' },
   cloudflare: { name: 'Cloudflare', icon: 'shield-check' },
   crm: { name: 'CRM', icon: 'handshake' },
