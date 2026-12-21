@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { areaOf, directoryEntries, lookupEntry } from './entries.js'
+import { areaOf, directoryEntries } from './entries.js'
 import { person, team } from './fixtures.js'
 
 const company = team('Board')
@@ -48,25 +48,5 @@ describe('directoryEntries', () => {
       { email: 'ana@example.com', area: 'Sales', managerEmail: 'lead@example.com' },
       { email: 'bia@example.com', area: null, managerEmail: null },
     ])
-  })
-})
-
-describe('lookupEntry', () => {
-  const lead = person('lead@example.com', { team: sales })
-  const ana = person('ana@example.com', { team: closers, leader: lead })
-  const caio = person('caio@example.com', { team: closers, leader: lead, status: 'offboarded' })
-  const bia = person('bia@example.com', { team: closers, leader: lead })
-  const people = [lead, ana, caio, bia]
-
-  it('answers the person with the people who report to them', () => {
-    expect(lookupEntry(' LEAD@example.com ', people, teams)).toEqual({
-      person: { email: 'lead@example.com', area: 'Sales', managerEmail: null },
-      reports: ['ana@example.com', 'bia@example.com'],
-    })
-  })
-
-  it('answers nothing for an unknown or offboarded person', () => {
-    expect(lookupEntry('nobody@example.com', people, teams)).toEqual({ person: null, reports: [] })
-    expect(lookupEntry('caio@example.com', people, teams)).toEqual({ person: null, reports: [] })
   })
 })

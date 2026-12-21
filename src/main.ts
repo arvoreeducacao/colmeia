@@ -29,9 +29,8 @@ import { CoreStore } from './core/store.js'
 import { BACKGROUND_LOOPS_LOCK, connectLockSession, runAsLeader } from './db/leader.js'
 import { migrate } from './db/migrate.js'
 import { createPool } from './db/pool.js'
-import { DirectoryPusher, directoryPushConfigOf } from './directory/push.js'
-import { createDirectoryLookupRoutes } from './directory/routes.js'
 import { createDevelopmentModule } from './development/index.js'
+import { DirectoryPusher, directoryPushConfigOf } from './directory/push.js'
 import { createEvidenceModule } from './evidence/index.js'
 import { createFeedbackModule } from './feedback/index.js'
 import { createMcpRequestBoard, loadRequestBoardConfig } from './flows/board.js'
@@ -108,9 +107,11 @@ if (!keyConfig)
 const vault = await FieldVault.create(pool, createKeyProvider(keyConfig))
 const core = new CoreStore(pool, vault)
 const directoryPushConfig = directoryPushConfigOf(process.env)
-if (directoryPushConfig)
-  new DirectoryPusher({ config: directoryPushConfig, source: core }).listen(core.events)
-else console.warn('POLEN_DIRECTORY_KEY or POLEN_COLMEIA_URL is not set: the directory push is off')
+if (directoryPushConfig) {
+  const directoryPusher = new DirectoryPusher({ config: directoryPushConfig, source: core })
+  directoryPusher.listen(core.events)
+  backgroundLoops.push(() => directoryPusher.start())
+} else console.warn('POLEN_DIRECTORY_KEY or POLEN_COLMEIA_URL is not set: the directory push is off')
 const gatewayConfig = loadGatewayConfig()
 const whatsapp = loadWhatsAppConfig()
 const calendarConfig = loadGoogleCalendarConfig()
@@ -822,10 +823,6 @@ const app = createApp(
     evidenceSources: evidence.routes,
     agentWork: createAgentWorkApi({ source: new AgentActionLog(pool) }),
     slackConnections,
-    directoryLookup: createDirectoryLookupRoutes({
-      source: core,
-      apiKey: process.env.POLEN_LOOKUP_KEY || null,
-    }),
     theme: {
       api: createThemeApi(themeStore),
       publicRoutes: createPublicThemeRoutes(themeStore),
