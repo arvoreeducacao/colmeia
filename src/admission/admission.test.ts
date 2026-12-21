@@ -242,7 +242,7 @@ describe.skipIf(!testDatabaseUrl)('admission agent', () => {
         client: fakeSignatree,
         templates: { clt: 'template-clt' },
         areaId: 'area-people',
-        companySigner: 'ana@example.com',
+        companySigners: { Leitura: 'ana@example.com', Escrita: 'marcos@example.com' },
         witnesses: [],
       },
       now: () => clock,
@@ -481,7 +481,7 @@ describe.skipIf(!testDatabaseUrl)('admission agent', () => {
       output: { manual: false, templateId: 'template-clt', envelopeId: '0' },
     })
     expect(drafted.contract?.note).toContain('Contrato CLT pronto no Signatree: Analista de Dados')
-    expect(drafted.contract?.note).toContain('depois Ana pela empresa')
+    expect(drafted.contract?.note).toContain('depois Ana pela Árvore')
     expect(drafted.contract?.note).toContain('https://sign.example.com/documentos/0')
     expect(JSON.stringify(drafted.contract)).not.toMatch(/52998224725|7500|Rua das Flores/)
     expect(envelopes).toHaveLength(1)

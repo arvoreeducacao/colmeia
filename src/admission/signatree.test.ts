@@ -7,7 +7,7 @@ const config = {
   access: { clientId: 'access-id', clientSecret: 'access-secret' },
   templates: { clt: 'template-clt' },
   areaId: 'area-people',
-  companySigner: 'thiago@example.com',
+  companySigners: { Leitura: 'leal@example.com', Escrita: 'thiago@example.com' },
   witnesses: [],
 }
 
@@ -43,8 +43,9 @@ describe('loadSignatreeConfig', () => {
         SIGNATREE_TEMPLATE_CLT: 'tpl-clt',
         SIGNATREE_TEMPLATE_INTERNSHIP: 'tpl-intern',
         SIGNATREE_AREA_ID: 'area-people',
-        SIGNATREE_COMPANY_SIGNER: ' Thiago@Example.com ',
-        SIGNATREE_WITNESSES: 'luana@example.com, thaliny@example.com,',
+        SIGNATREE_COMPANY_SIGNER_ARVORE: ' Leal@Example.com ',
+        SIGNATREE_COMPANY_SIGNER_SUPERAUTOR: 'thiago@example.com',
+        SIGNATREE_WITNESSES: 'luana@example.com, morales@example.com,',
       }),
     ).toEqual({
       baseUrl: 'https://sign.example.com',
@@ -52,8 +53,8 @@ describe('loadSignatreeConfig', () => {
       access: { clientId: 'id', clientSecret: 'secret' },
       templates: { clt: 'tpl-clt', internship: 'tpl-intern' },
       areaId: 'area-people',
-      companySigner: 'thiago@example.com',
-      witnesses: ['luana@example.com', 'thaliny@example.com'],
+      companySigners: { Leitura: 'leal@example.com', Escrita: 'thiago@example.com' },
+      witnesses: ['luana@example.com', 'morales@example.com'],
     })
   })
 
