@@ -33,7 +33,6 @@ export const readSystemLabels: Record<ReadSystemId, { name: string; icon: string
   onepassword: { name: '1Password', icon: 'key' },
   'app-store-connect': { name: 'App Store Connect', icon: 'app-store' },
   'google-play': { name: 'Google Play Console', icon: 'google-play' },
-  pipedrive: { name: 'Pipedrive', icon: 'handshake' },
 }
 
 export type StrayKind = 'company' | 'outside' | 'service'

@@ -62,7 +62,6 @@ describe('account readings', () => {
       ['onepassword', 'off'],
       ['app-store-connect', 'off'],
       ['google-play', 'off'],
-      ['pipedrive', 'off'],
     ])
     await readings.refresh()
     const [google] = readings.view(people)

@@ -22,7 +22,6 @@ export const readSystemIds = [
   'onepassword',
   'app-store-connect',
   'google-play',
-  'pipedrive',
 ] as const
 
 export const executorReadSystemIds = [
@@ -35,7 +34,6 @@ export const executorReadSystemIds = [
   'onepassword',
   'app-store-connect',
   'google-play',
-  'pipedrive',
   'posthog',
 ] as const satisfies readonly (typeof readSystemIds)[number][]
 

@@ -311,7 +311,6 @@ export const readSystems: Reading[] = [
   { id: 'onepassword', name: '1Password', icon: 'key' },
   { id: 'app-store-connect', name: 'App Store Connect', icon: 'app-store' },
   { id: 'google-play', name: 'Google Play Console', icon: 'google-play' },
-  { id: 'pipedrive', name: 'Pipedrive', icon: 'handshake' },
 ].map((system): Reading => ({ ...system, state: 'off', readAt: null, reason: null, accounts: 0, strays: [] }))
 
 const strayKinds = ['company', 'outside', 'service'] as const
