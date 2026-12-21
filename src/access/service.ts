@@ -389,10 +389,11 @@ export class AccessService {
         .filter((task) => {
           if (task.action !== 'revoke' || task.closedBy === null || !task.closedAt) return false
           const person = everyone.find((item) => item.id === task.personId)
-          if (!person) return false
-          const day = task.closedAt.slice(0, 10)
-          if (day < (person.startDate ?? '')) return false
-          return task.reason === 'offboarded' || (Boolean(person.endDate) && day >= (person.endDate ?? ''))
+          return (
+            person !== undefined &&
+            task.reason === 'offboarded' &&
+            task.closedAt.slice(0, 10) >= (person.startDate ?? '')
+          )
         })
         .map((task) => `${task.personId}:${task.systemId}`),
     )
@@ -681,15 +682,17 @@ export class AccessService {
     const task = await this.deps.repository.getTask(taskId)
     if (!task) throw new AccessError('not_found')
     if (task.status !== 'open') throw new AccessError('not_open')
+    const owner = (await this.deps.people.listPeople()).find((item) => item.id === task.personId)
+    const leaving = owner !== undefined && (!keepsAccessOf(owner) || Boolean(owner.endDate))
     const dismissed: AccessTask = {
       ...task,
+      reason: task.action === 'revoke' && leaving ? 'offboarded' : task.reason,
       status: 'dismissed',
       closedAt: this.now().toISOString(),
       closedBy: viewer.personId,
     }
     await this.deps.repository.saveTask(dismissed)
-    const person = (await this.deps.people.listPeople()).find((item) => item.id === task.personId)
-    if (person && task.action === 'revoke') await this.settleApproval(person)
+    if (owner && task.action === 'revoke') await this.settleApproval(owner)
     return dismissed
   }
 
