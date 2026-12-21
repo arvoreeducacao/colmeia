@@ -340,7 +340,7 @@ export class InternalMatchService {
     for (const opening of await this.ctx.deps.store.listOpenings({ status: 'open' })) {
       const checks = await this.deps.store.checks(opening.id)
       if (!checks.matchedAt) await this.matchOpening(opening).catch(logFailure('internal match', opening.id))
-      if (!checks.pooledAt && this.deps.sourcing)
+      if (!checks.pooledAt && this.deps.sourcing && !this.deps.sourcing.locked)
         await this.poolOpening(opening).catch(logFailure('talent pool', opening.id))
     }
   }
