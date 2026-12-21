@@ -625,12 +625,12 @@ export class AccessService {
     readAt: string,
   ): Promise<keyof LeftoverRemoval | null> {
     const { repository } = this.deps
-    const person = (await this.deps.people.listPeople()).find((entry) => entry.id === personId)
-    if (!person || keepsAccessOf(person)) return null
-    const tasks = await repository.listTasks({ personId })
-    const revokes = tasks.filter((task) => task.systemId === systemId && task.action === 'revoke')
-    if (revokes.some((task) => task.status === 'done' && (task.closedAt ?? '') > readAt)) return null
     try {
+      const person = (await this.deps.people.listPeople()).find((entry) => entry.id === personId)
+      if (!person || keepsAccessOf(person)) return null
+      const tasks = await repository.listTasks({ personId })
+      const revokes = tasks.filter((task) => task.systemId === systemId && task.action === 'revoke')
+      if (revokes.some((task) => task.status === 'done' && (task.closedAt ?? '') > readAt)) return null
       if (!(await this.keepReadSystems([systemId]))) return 'failed'
       const existing = revokes.find((task) => task.status === 'open')
       const taskId = existing?.id ?? this.newId()
@@ -653,7 +653,8 @@ export class AccessService {
       if (!this.executorFor(systemId)) return 'byHand'
       await this.close(viewer.personId, taskId)
       return 'done'
-    } catch {
+    } catch (error) {
+      console.error('leftover removal failed', { personId, systemId }, error)
       return 'failed'
     }
   }
