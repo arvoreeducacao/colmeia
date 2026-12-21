@@ -6,14 +6,7 @@ import { person } from '../access/testing.js'
 import { loadAccountsConfig } from './config.js'
 import { fakeFetch, headerOf } from './fake-fetch.js'
 import { executorsOf } from './index.js'
-import {
-  awsRemover,
-  cloudflareRemover,
-  GOOGLE_WRITE_SCOPE,
-  githubRemover,
-  googleRemover,
-  hubspotRemover,
-} from './removers.js'
+import { awsRemover, cloudflareRemover, githubRemover, googleRemover, hubspotRemover } from './removers.js'
 import { createAccountRevoker } from './revoker.js'
 import type { AccountReader, ExternalAccount } from './types.js'
 
@@ -22,6 +15,10 @@ const pem = privateKey.export({ type: 'pkcs8', format: 'pem' }).toString()
 
 const ana = person('00000000-0000-4000-8000-000000000002', 'Ana Prado', { status: 'offboarded' })
 const bia = person('00000000-0000-4000-8000-000000000003', 'Bia Lima')
+const federation = {
+  provider: 'projects/1/locations/global/workloadIdentityPools/pool/providers/aws',
+  serviceAccount: 'offboarding@example.iam.gserviceaccount.com',
+}
 const people = { listPeople: async () => [ana, bia] }
 const grant = {
   id: 'g1',
@@ -214,28 +211,33 @@ describe('account revoker', () => {
 describe('removers', () => {
   it('suspends the google user with the write scope and never the admin it acts as', async () => {
     const { fetcher, calls } = fakeFetch({
-      'https://oauth2.googleapis.com/token': [{ access_token: 'ya29', expires_in: 3600 }],
       'https://admin.googleapis.com/admin/directory/v1/users/': [{ id: '1', suspended: true }],
     })
+    let fail = false
     const remover = googleRemover(
       {
         key: { client_email: 'sa@example.iam.gserviceaccount.com', private_key: pem },
         admin: 'admin@example.com',
         customer: 'my_customer',
       },
+      federation,
       fetcher,
+      async () => {
+        if (fail) throw new Error('refused')
+        return 'ya29'
+      },
     )
     expect(await remover.remove(account('1', [ana.workEmail]))).toBe('removed')
-    const assertion = new URLSearchParams(String(calls[0]?.init?.body)).get('assertion') ?? ''
-    const claims = JSON.parse(Buffer.from(assertion.split('.')[1] ?? '', 'base64url').toString())
-    expect(claims.scope).toBe(GOOGLE_WRITE_SCOPE)
-    expect(claims.sub).toBe('admin@example.com')
-    expect(calls[1]?.url).toBe('https://admin.googleapis.com/admin/directory/v1/users/1')
-    expect(calls[1]?.init?.method).toBe('PATCH')
-    expect(JSON.parse(String(calls[1]?.init?.body))).toEqual({ suspended: true })
+    expect(headerOf(calls[0], 'authorization')).toBe('Bearer ya29')
+    expect(calls[0]?.url).toBe('https://admin.googleapis.com/admin/directory/v1/users/1')
+    expect(calls[0]?.init?.method).toBe('PATCH')
+    expect(JSON.parse(String(calls[0]?.init?.body))).toEqual({ suspended: true })
     const failure = await remover.remove(account('2', ['Admin@example.com'])).catch((error: unknown) => error)
     expect((failure as ExecutorFailure).code).toBe('protected_account')
-    expect(calls).toHaveLength(2)
+    fail = true
+    const refused = await remover.remove(account('1', [ana.workEmail])).catch((error: unknown) => error)
+    expect((refused as ExecutorFailure).code).toBe('write_access_failed')
+    expect(calls).toHaveLength(1)
   })
 
   it('removes the github member with a members write token', async () => {
@@ -303,7 +305,9 @@ describe('removers', () => {
     expect(calls[0]?.init?.redirect).toBe('manual')
     expect(headerOf(calls[0], 'authorization')).toBe('Bearer write-1')
     const failure = await remover.remove(account('m2', [])).catch((error: unknown) => error)
-    expect((failure as ExecutorFailure).message).toBe('O Cloudflare recusou a chave de escrita da Colmeia.')
+    expect((failure as ExecutorFailure).message).toBe(
+      'O Cloudflare recusou a permissão de escrita da Colmeia.',
+    )
   })
 
   it('removes the hubspot user and treats a missing one as absent', async () => {
@@ -326,6 +330,8 @@ describe('revoke config', () => {
       ACCESS_REVOKE_SYSTEMS: 'google, github,aws,cloudflare,hubspot',
       GOOGLE_SERVICE_ACCOUNT_KEY: JSON.stringify({ client_email: 'sa@example.com', private_key: pem }),
       GOOGLE_DIRECTORY_ADMIN: 'admin@example.com',
+      GOOGLE_OFFBOARDING_PROVIDER: federation.provider,
+      GOOGLE_OFFBOARDING_SERVICE_ACCOUNT: federation.serviceAccount,
       GITHUB_READER_ORG: 'acme',
       GITHUB_READER_TOKEN: 'ghp',
       AWS_IDENTITY_STORE_ID: 'd-1',
@@ -340,6 +346,15 @@ describe('revoke config', () => {
       'hubspot',
     ])
     expect(executorsOf(config, null)).toEqual([])
+    const sharedKeyOnly = loadAccountsConfig({
+      ACCESS_REVOKE_SYSTEMS: 'google',
+      GOOGLE_SERVICE_ACCOUNT_KEY: JSON.stringify({ client_email: 'sa@example.com', private_key: pem }),
+      GOOGLE_DIRECTORY_ADMIN: 'admin@example.com',
+    })
+    expect(executorsOf(sharedKeyOnly, people)).toEqual([])
+    expect(() => loadAccountsConfig({ GOOGLE_OFFBOARDING_PROVIDER: federation.provider })).toThrow(
+      'go together',
+    )
     const full = loadAccountsConfig({
       ACCESS_REVOKE_SYSTEMS: 'aws,cloudflare',
       AWS_IDENTITY_STORE_ID: 'd-1',
