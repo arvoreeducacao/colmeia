@@ -20,7 +20,9 @@ const secret = 'a'.repeat(32)
 const NOW = 1_800_000_000_000
 const allScopes = SLACK_USER_SCOPES.join(',')
 
-function setup(options: { slackEmail?: string | null; scope?: string; accessOk?: boolean } = {}) {
+function setup(
+  options: { slackEmail?: string | null; scope?: string; accessOk?: boolean; authTestOk?: boolean } = {},
+) {
   const cipher = createTokenCipher(randomBytes(32).toString('base64'))
   const store = createMemorySlackConnectionStore()
   const calls: { method: string; auth: string | null; body: URLSearchParams }[] = []
@@ -44,7 +46,11 @@ function setup(options: { slackEmail?: string | null; scope?: string; accessOk?:
           : { ok: false, error: 'invalid_code' }
         : method === 'users.info'
           ? { ok: true, user: { id: 'U1', profile: slack.email ? { email: slack.email } : {} } }
-          : { ok: true, revoked: true }
+          : method === 'auth.test'
+            ? options.authTestOk === false
+              ? { ok: false, error: 'invalid_auth' }
+              : { ok: true, team_id: 'T1', user_id: 'UBOT' }
+            : { ok: true, revoked: true }
     return new Response(JSON.stringify(json), { status: 200 })
   }) as unknown as typeof fetch
   const module = createSlackConnections({
@@ -111,6 +117,7 @@ describe('connecting a personal Slack account', () => {
     )
     expect(url.searchParams.has('scope')).toBe(false)
     expect(url.searchParams.get('redirect_uri')).toBe('https://people.example.com/auth/slack/callback')
+    expect(url.searchParams.get('team')).toBe('T1')
     const nonce = /colmeia_slack_state=([^;]+)/.exec(response.headers.get('set-cookie') ?? '')?.[1]
     expect(nonce).toBeTruthy()
     const next = await callback(
@@ -119,6 +126,21 @@ describe('connecting a personal Slack account', () => {
       { cookie: cookie('session-ana', nonce) },
     )
     expect(next.headers.get('location')).toBe('/me/slack?slack=connected')
+  })
+
+  it('looks the workspace up once and keeps the sign-in going when the lookup fails', async () => {
+    await h.app.request('/auth/slack/connect', { headers: { cookie: cookie('session-ana') } })
+    await h.app.request('/auth/slack/connect', { headers: { cookie: cookie('session-ana') } })
+    expect(h.calls.filter((call) => call.method === 'auth.test')).toHaveLength(1)
+    expect(h.calls.find((call) => call.method === 'auth.test')?.auth).toBe('Bearer xoxb-bot')
+
+    const broken = setup({ authTestOk: false })
+    const response = await broken.app.request('/auth/slack/connect', {
+      headers: { cookie: cookie('session-ana') },
+    })
+    const url = new URL(response.headers.get('location') as string)
+    expect(url.searchParams.has('team')).toBe(false)
+    expect(url.searchParams.get('client_id')).toBe('client-1')
   })
 
   it('asks for the sign-in first when there is no session', async () => {
