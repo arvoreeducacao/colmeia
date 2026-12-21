@@ -305,7 +305,9 @@ describe('removers', () => {
     expect(calls[0]?.init?.redirect).toBe('manual')
     expect(headerOf(calls[0], 'authorization')).toBe('Bearer write-1')
     const failure = await remover.remove(account('m2', [])).catch((error: unknown) => error)
-    expect((failure as ExecutorFailure).message).toBe('O Cloudflare recusou a chave de escrita da Colmeia.')
+    expect((failure as ExecutorFailure).message).toBe(
+      'O Cloudflare recusou a permissão de escrita da Colmeia.',
+    )
   })
 
   it('removes the hubspot user and treats a missing one as absent', async () => {

@@ -23,7 +23,7 @@ describe('google federation', () => {
     expect(header('x-amz-date')).toBe('20261215T150000Z')
     expect(header('x-goog-cloud-target-resource')).toBe(audience)
     expect(header('Authorization')).toMatch(
-      /^AWS4-HMAC-SHA256 Credential=example-id\/20261215\/us-east-1\/sts\/aws4_request, SignedHeaders=host;x-amz-date;x-amz-security-token;x-goog-cloud-target-resource, Signature=[0-9a-f]{64}$/,
+      /^AWS4-HMAC-SHA256 Credential=example-id\/20261215\/us-east-1\/sts\/aws4_request, SignedHeaders=host;x-amz-date;x-amz-security-token;x-goog-cloud-target-resource, Signature=e8bfd1c5cc7ef608fa69f13ab135f7c488d47cc143b7337e7d433172d3e24285$/,
     )
     expect(text).not.toContain(credentials.secretAccessKey)
   })

@@ -86,6 +86,6 @@ export async function sendRemoval(
   if (response.status === 404) return 'absent'
   if (response.ok) return 'removed'
   if (response.status === 401 || response.status === 403)
-    throw new ExecutorFailure('key_refused', `O ${name} recusou a chave de escrita da Colmeia.`)
+    throw new ExecutorFailure('key_refused', `O ${name} recusou a permissão de escrita da Colmeia.`)
   throw new ExecutorFailure('remove_failed', `O ${name} respondeu com erro (${response.status}).`)
 }

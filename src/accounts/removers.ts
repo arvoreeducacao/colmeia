@@ -35,10 +35,11 @@ export function googleRemover(
       let token: string
       try {
         token = await writeToken()
-      } catch {
+      } catch (error) {
+        console.error('google write token failed', error instanceof Error ? error.message : 'unknown')
         throw new ExecutorFailure(
           'write_access_failed',
-          'A Colmeia não conseguiu a permissão de escrita no Google. Tente de novo.',
+          'A Colmeia não conseguiu a permissão de escrita no Google. Tente de novo e, se repetir, confira a configuração do Google.',
         )
       }
       return sendRemoval(
