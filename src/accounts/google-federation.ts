@@ -1,18 +1,15 @@
-import { createHash, createHmac } from 'node:crypto'
-import { STSClient } from '@aws-sdk/client-sts'
+import {
+  type AwsCredentials,
+  signedCallerIdentity as signedWith,
+  taskCredentials,
+} from './caller-identity.js'
+
+export type { AwsCredentials } from './caller-identity.js'
 
 export type GoogleFederationConfig = { provider: string; serviceAccount: string }
 
-export type AwsCredentials = { accessKeyId: string; secretAccessKey: string; sessionToken?: string }
-
-const CALLER_REGION = 'us-east-1'
-const CALLER_HOST = `sts.${CALLER_REGION}.amazonaws.com`
-const CALLER_QUERY = 'Action=GetCallerIdentity&Version=2011-06-15'
 const EXCHANGE_URL = 'https://sts.googleapis.com/v1/token'
 const TIMEOUT_MS = 20_000
-
-const sha256 = (value: string) => createHash('sha256').update(value).digest('hex')
-const hmac = (key: string | Buffer, value: string) => createHmac('sha256', key).update(value).digest()
 
 export function googleFederationOf(env: NodeJS.ProcessEnv): GoogleFederationConfig | null {
   const { GOOGLE_OFFBOARDING_PROVIDER, GOOGLE_OFFBOARDING_SERVICE_ACCOUNT } = env
@@ -28,47 +25,8 @@ export function googleFederationOf(env: NodeJS.ProcessEnv): GoogleFederationConf
   return { provider: GOOGLE_OFFBOARDING_PROVIDER, serviceAccount: GOOGLE_OFFBOARDING_SERVICE_ACCOUNT }
 }
 
-export function signedCallerIdentity(credentials: AwsCredentials, audience: string, at: Date): string {
-  const stamp = at.toISOString().replace(/[-:]|\.\d{3}/g, '')
-  const day = stamp.slice(0, 8)
-  const headers: [string, string][] = [
-    ['host', CALLER_HOST],
-    ['x-amz-date', stamp],
-    ...(credentials.sessionToken
-      ? [['x-amz-security-token', credentials.sessionToken] as [string, string]]
-      : []),
-    ['x-goog-cloud-target-resource', audience],
-  ]
-  const names = headers.map(([name]) => name).join(';')
-  const canonical = [
-    'POST',
-    '/',
-    CALLER_QUERY,
-    ...headers.map(([name, value]) => `${name}:${value}`),
-    '',
-    names,
-    sha256(''),
-  ].join('\n')
-  const scope = `${day}/${CALLER_REGION}/sts/aws4_request`
-  const signingKey = [CALLER_REGION, 'sts', 'aws4_request'].reduce<Buffer>(
-    (key, part) => hmac(key, part),
-    hmac(`AWS4${credentials.secretAccessKey}`, day),
-  )
-  const signature = hmac(
-    signingKey,
-    ['AWS4-HMAC-SHA256', stamp, scope, sha256(canonical)].join('\n'),
-  ).toString('hex')
-  const authorization = `AWS4-HMAC-SHA256 Credential=${credentials.accessKeyId}/${scope}, SignedHeaders=${names}, Signature=${signature}`
-  return encodeURIComponent(
-    JSON.stringify({
-      url: `https://${CALLER_HOST}?${CALLER_QUERY}`,
-      method: 'POST',
-      headers: [...headers, ['Authorization', authorization]].map(([key, value]) => ({ key, value })),
-    }),
-  )
-}
-
-const taskCredentials = () => new STSClient({ region: CALLER_REGION }).config.credentials()
+export const signedCallerIdentity = (credentials: AwsCredentials, audience: string, at: Date): string =>
+  signedWith(credentials, [['x-goog-cloud-target-resource', audience]], at)
 
 export function federatedGoogleToken(
   config: GoogleFederationConfig,

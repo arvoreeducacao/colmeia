@@ -126,7 +126,7 @@ describe('account readings', () => {
         hubspot: null,
         cloudflare: null,
         internal: {},
-        revoke: { systems: [], awsDisableFunctionArn: null, cloudflareToken: null },
+        revoke: { systems: [], google: null, awsDisableFunctionArn: null, cloudflareToken: null },
         executorService: null,
         arrivalGrants: false,
         intervalMs: 3_600_000,
