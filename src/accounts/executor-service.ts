@@ -48,6 +48,11 @@ const systemsSchema = z.object({
     .max(100),
 })
 
+const refusalSchema = z.object({
+  error: z.string().regex(/^[a-z_]{1,40}$/),
+  detail: z.string().nullish(),
+})
+
 const outcomeSchema = z.object({
   outcome: z.enum(['done', 'absent', 'existing', 'needs_person']),
   detail: z.string().nullish(),
@@ -100,7 +105,6 @@ export function createExecutorServiceClient(
           accept: 'application/json',
           ...(method === 'POST' ? { 'content-type': 'application/json' } : {}),
           ...config.accessHeaders,
-          [BODY_HASH_HEADER]: bodyHash,
           [IDENTITY_HEADER]: signedCallerIdentity(identity, [[BODY_HASH_HEADER, bodyHash]], now()),
         },
         ...(method === 'POST' ? { body } : {}),
@@ -125,11 +129,14 @@ export function createExecutorServiceClient(
       const response = await send('POST', '/internal/colmeia/access', JSON.stringify(order))
       if (response.status === 401 || response.status === 403)
         throw new ExecutorFailure('identity_refused', `${SERVICE_TITLE} recusou a identidade da Colmeia.`)
-      if (!response.ok)
+      if (!response.ok) {
+        const refusal = refusalSchema.safeParse(await response.json().catch(() => undefined))
+        const detail = refusal.success ? cleanDetail(refusal.data.detail) : null
         throw new ExecutorFailure(
-          'service_error',
-          `${SERVICE_TITLE} respondeu com erro (${response.status}).`,
+          refusal.success ? refusal.data.error : 'service_error',
+          detail ?? `${SERVICE_TITLE} respondeu com erro (${response.status}).`,
         )
+      }
       const parsed = outcomeSchema.safeParse(await response.json().catch(() => undefined))
       if (!parsed.success)
         throw new ExecutorFailure('unexpected_answer', `${SERVICE_TITLE} respondeu de um jeito inesperado.`)
