@@ -1,12 +1,15 @@
 import {
   audioSubject,
   channelSubject,
+  equalBytes,
+  fingerprint,
   fromBase64Url,
   generateKeyPair,
   type HolderKey,
   openAudio,
   openAudioContentKey,
   openContent,
+  publicKeyOf,
   sealFor,
   toBase64Url,
   unwrapContentKey,
@@ -70,6 +73,31 @@ export async function ensureChannelKey(
     throw error
   } finally {
     pair.privateKey.fill(0)
+  }
+}
+
+export type ChannelFingerprint = { kind: 'verified'; fingerprint: string } | { kind: 'mismatch' }
+
+export async function channelFingerprint(
+  session: VaultSession,
+  load: () => Promise<ChannelKeyStatus> = () => loadChannelKey(),
+): Promise<ChannelFingerprint | null> {
+  const key = (await load()).key
+  if (!key?.envelope) return null
+  const sealingKey = await unwrapContentKey(
+    key.envelope,
+    key.subject,
+    { kind: 'recipient', id: session.keyId },
+    session.privateKey,
+  )
+  const channelPrivate = await openContent(key.ciphertext, sealingKey, key.subject)
+  sealingKey.fill(0)
+  try {
+    const publicKey = fromBase64Url(key.publicKey)
+    if (!equalBytes(publicKeyOf(channelPrivate), publicKey)) return { kind: 'mismatch' }
+    return { kind: 'verified', fingerprint: fingerprint(publicKey) }
+  } finally {
+    channelPrivate.fill(0)
   }
 }
 

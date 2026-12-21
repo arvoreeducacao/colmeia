@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest'
 import {
   audioSubject,
   channelSubject,
+  fingerprint,
   fromBase64Url,
   generateKeyPair,
   openContent,
@@ -14,7 +15,7 @@ import {
   unwrapContentKey,
 } from '../../../../src/e2e/index.js'
 import { ListeningRequestError } from './api.js'
-import { type AudioApi, ensureChannelKey, openCaseAudio } from './audio.js'
+import { type AudioApi, channelFingerprint, ensureChannelKey, openCaseAudio } from './audio.js'
 import { CaseAudio } from './cases.js'
 import type { CaseAudio as CaseAudioDetail, ChannelKeyStatus, registerChannelKey } from './e2e-api.js'
 
@@ -280,5 +281,55 @@ describe('the audio card of a case', () => {
     expect(html.match(/<button/g)).toHaveLength(1)
     expect(html).toContain('e-btn-primary')
     expect(html).not.toContain('disabled')
+  })
+})
+
+describe('showing the channel key fingerprint to an unlocked recipient', () => {
+  const me = generateKeyPair()
+  const session = { keyId: randomUUID(), privateKey: me.privateKey }
+  const keyId = randomUUID()
+  const subject = channelSubject(keyId)
+
+  async function statusFor(sealed: Uint8Array, published: Uint8Array): Promise<ChannelKeyStatus> {
+    const result = await sealFor(sealed, subject, [
+      { kind: 'recipient', id: session.keyId, publicKey: me.publicKey },
+    ])
+    const envelope = result.envelopes.find((item) => item.holderId === session.keyId)?.wrapped ?? null
+    return {
+      key: {
+        id: keyId,
+        publicKey: toBase64Url(published),
+        fingerprint: 'from-the-server',
+        createdAt: new Date().toISOString(),
+        subject,
+        ciphertext: result.ciphertext,
+        envelope,
+      },
+      holders: null,
+    }
+  }
+
+  it('computes the fingerprint in the browser after opening the channel key', async () => {
+    const channel = generateKeyPair()
+    const status = await statusFor(channel.privateKey, channel.publicKey)
+    expect(await channelFingerprint(session, async () => status)).toEqual({
+      kind: 'verified',
+      fingerprint: fingerprint(channel.publicKey),
+    })
+  })
+
+  it('flags a public key that does not match the private key the recipient holds', async () => {
+    const channel = generateKeyPair()
+    const swapped = generateKeyPair()
+    const status = await statusFor(channel.privateKey, swapped.publicKey)
+    expect(await channelFingerprint(session, async () => status)).toEqual({ kind: 'mismatch' })
+  })
+
+  it('shows nothing before the key exists or before the recipient holds it', async () => {
+    expect(await channelFingerprint(session, async () => ({ key: null, holders: null }))).toBeNull()
+    const channel = generateKeyPair()
+    const status = await statusFor(channel.privateKey, channel.publicKey)
+    const unheld = { ...status, key: status.key ? { ...status.key, envelope: null } : null }
+    expect(await channelFingerprint(session, async () => unheld)).toBeNull()
   })
 })

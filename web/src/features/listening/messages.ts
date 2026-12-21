@@ -265,6 +265,9 @@ export const listeningMessages = {
     bar: {
       unlocked: 'Destravado nesta aba · trava sozinho após 15 min sem uso',
       lockNow: 'Travar agora',
+      channelFingerprint: 'Impressão digital da chave do áudio das reuniões:',
+      channelMismatch:
+        'A chave do áudio das reuniões não confere com a que você guarda. Não confirme a impressão digital a ninguém e avise quem administra a Colmeia.',
     },
     pending: {
       title: 'Pedido de recuperação enviado',
