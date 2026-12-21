@@ -13,6 +13,7 @@ import { mailboxHomeRedirect } from './mailbox.js'
 import { MyOpeningPage, MyOpeningsPage } from './my-openings-page.js'
 import { OpeningPage } from './opening-page.js'
 import { OpeningRequestPage } from './opening-request.js'
+import { OpeningTextPage } from './opening-text-page.js'
 import { OpeningsPage } from './openings-page.js'
 import { PrepKitPage } from './prep-kit-page.js'
 import { useRecruiting } from './recruiting-context.js'
@@ -50,6 +51,7 @@ export const feature: Feature = {
     { path: 'openings/settings', element: <SettingsPage /> },
     { path: 'openings/talent-pool', element: <TalentPoolPage /> },
     { path: 'openings/:openingId', element: <OpeningPage /> },
+    { path: 'openings/:openingId/text', element: <OpeningTextPage /> },
     { path: 'openings/:openingId/setup', element: <SetupPage /> },
     { path: 'openings/:openingId/rejections', element: <RejectionsPage /> },
     { path: 'openings/:openingId/applications/:applicationId', element: <ApplicationPage /> },

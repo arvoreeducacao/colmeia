@@ -13,6 +13,7 @@ import {
   intakeSuggestionSchema,
   type Opening,
   type OpeningDraft,
+  type OpeningText,
   openingDraftSchema,
 } from './types.js'
 
@@ -292,6 +293,21 @@ export class OpeningsService {
       title: parsed.data.title,
       teamName: parsed.data.teamName,
       headcount: parsed.data.headcount,
+    })
+  }
+
+  async editText(viewer: Viewer, id: string, text: OpeningText): Promise<Opening> {
+    this.ctx.requirePeopleTeam(viewer)
+    const opening = await this.ctx.requireOpening(viewer, id)
+    if (!opening.draft || !['awaiting_approval', 'changes_requested', 'open'].includes(opening.status)) {
+      throw new RecruitingError(
+        'invalid_state',
+        'the text changes while the opening waits for approval or is open',
+      )
+    }
+    return this.ctx.deps.store.updateOpening(id, {
+      draft: { ...opening.draft, ...text },
+      title: text.title,
     })
   }
 

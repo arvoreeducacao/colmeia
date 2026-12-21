@@ -76,6 +76,15 @@ export const openingDraftSchema = z.object({
 })
 export type OpeningDraft = z.infer<typeof openingDraftSchema>
 
+const textItemsSchema = z.array(z.string().trim().min(1).max(600)).min(1).max(30)
+export const openingTextSchema = z.strictObject({
+  title: z.string().trim().min(1).max(120),
+  summary: z.string().trim().min(1).max(5000),
+  responsibilities: textItemsSchema,
+  requirements: textItemsSchema,
+})
+export type OpeningText = z.infer<typeof openingTextSchema>
+
 export const feedbackChannels = ['email', 'whatsapp_and_email', 'whatsapp_or_email'] as const
 export const feedbackChannelSchema = z.enum(feedbackChannels)
 export type FeedbackChannel = z.infer<typeof feedbackChannelSchema>

@@ -29,6 +29,7 @@ import {
   intakeAnswerSchema,
   type Opening,
   openingDraftSchema,
+  openingTextSchema,
   RESUME_FILE_BYTES,
 } from './types.js'
 import { type RecruitingViews, viewStatuses } from './views.js'
@@ -459,6 +460,12 @@ export function createRecruitingApi({
   api.patch('/openings/:id/draft', async (c) => {
     const changes = openingDraftSchema.partial().parse(await c.req.json())
     const opening = await services.openings.editDraft(viewerOf(c), c.req.param('id'), changes)
+    return c.json({ opening: await openingView(viewerOf(c), opening) })
+  })
+
+  api.put('/openings/:id/text', async (c) => {
+    const text = openingTextSchema.parse(await c.req.json())
+    const opening = await services.openings.editText(viewerOf(c), c.req.param('id'), text)
     return c.json({ opening: await openingView(viewerOf(c), opening) })
   })
 

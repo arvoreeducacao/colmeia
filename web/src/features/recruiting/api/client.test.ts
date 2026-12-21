@@ -51,6 +51,35 @@ describe('http recruiting client', () => {
     )
   })
 
+  it('reads the opening text and saves only the text', async () => {
+    const text = {
+      title: 'SDR Júnior',
+      summary: 'Você conversa com escolas.',
+      responsibilities: ['Ligar'],
+      requirements: ['Ouvir'],
+    }
+    const workplace = { mode: 'remote', city: null, onsiteDays: null }
+    const opening = {
+      id: exampleIds.sdrOpening,
+      title: text.title,
+      status: 'open',
+      slug: 'sdr-junior',
+      draft: { ...text, teamName: null, workplace, contract: null, pay: null },
+    }
+    const fetchFn = vi.fn(async () => jsonResponse({ opening }))
+    const client = createHttpRecruitingClient(fetchFn)
+    expect(await client.getOpeningText(opening.id)).toEqual(opening)
+    expect(fetchFn).toHaveBeenLastCalledWith(
+      `/api/recruiting/openings/${opening.id}/draft`,
+      expect.objectContaining({ credentials: 'same-origin' }),
+    )
+    expect(await client.saveOpeningText(opening.id, text)).toEqual(opening)
+    expect(fetchFn).toHaveBeenLastCalledWith(
+      `/api/recruiting/openings/${opening.id}/text`,
+      expect.objectContaining({ method: 'PUT', body: JSON.stringify(text) }),
+    )
+  })
+
   it('reads and marks the insider of an application', async () => {
     const insider = { personId: 'p-1', name: 'Rita', markedBy: 'Thaliny', readAt: null, reading: null }
     const fetchFn = vi.fn(async () => jsonResponse({ insider }))
