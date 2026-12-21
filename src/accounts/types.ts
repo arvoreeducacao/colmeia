@@ -13,7 +13,30 @@ export const readSystemIds = [
   'polen',
   'propolis',
   'superautor',
+  'dokploy',
+  'clickhouse',
+  'cloudflare-zero-trust',
+  'pritunl',
+  'signoz',
+  'mysql',
+  'onepassword',
+  'app-store-connect',
+  'google-play',
+  'pipedrive',
 ] as const
+
+export const executorReadSystemIds = [
+  'dokploy',
+  'clickhouse',
+  'cloudflare-zero-trust',
+  'pritunl',
+  'signoz',
+  'mysql',
+  'onepassword',
+  'app-store-connect',
+  'google-play',
+  'pipedrive',
+] as const satisfies readonly (typeof readSystemIds)[number][]
 
 export type ReadSystemId = (typeof readSystemIds)[number]
 
@@ -39,6 +62,14 @@ export type SystemReading = {
   readAt: string | null
   failedAt: string | null
   accounts: ExternalAccount[] | null
+  reason?: string | null
+}
+
+export class ReadingUnavailable extends Error {
+  constructor(readonly reason: string) {
+    super(reason)
+    this.name = 'ReadingUnavailable'
+  }
 }
 
 export type ReaderError = Error & { status?: number }

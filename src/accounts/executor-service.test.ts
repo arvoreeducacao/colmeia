@@ -17,6 +17,7 @@ import {
 } from './executor-service.js'
 import { fakeFetch, headerOf } from './fake-fetch.js'
 import { accessSystemOf, createAccountsModule, executorsOf } from './index.js'
+import { executorReadSystemIds, ReadingUnavailable } from './types.js'
 
 const base = 'https://executor.example.com'
 const env = {
@@ -52,6 +53,7 @@ const system = (id: string, flags: Partial<ServiceSystem> = {}): ServiceSystem =
 function scripted(answers: ServiceOutcome[]) {
   const orders: ServiceOrder[] = []
   const client: ExecutorServiceClient = {
+    accounts: async () => [],
     systems: async () => [],
     order: async (order) => {
       orders.push(order)
@@ -392,8 +394,153 @@ describe('service executor', () => {
   })
 })
 
+describe('executor service account lists', () => {
+  const listed = (body: unknown, status = 200) =>
+    fakeFetch({ [`${base}/internal/colmeia/accounts?system=pritunl`]: [{ status, body }] })
+
+  it('reads the accounts of a system with a signed empty body', async () => {
+    const { fetcher, calls } = listed({
+      accounts: [
+        { id: 'o1/u1', emails: [' Ana@Example.com '], name: 'Ana', login: 'ana', active: true },
+        { id: 'o1/u2', emails: [], name: null, login: null, active: false },
+      ],
+    })
+    const client = createExecutorServiceClient(config, { fetcher, credentials, now: () => at })
+    expect(await client.accounts('pritunl')).toEqual([
+      { id: 'o1/u1', emails: ['ana@example.com'], name: 'Ana', login: 'ana', active: true },
+      { id: 'o1/u2', emails: [], name: null, login: null, active: false },
+    ])
+    const [call] = calls
+    expect(call?.init?.method).toBe('GET')
+    const identity = identityOf(headerOf(call, 'x-colmeia-identity'))
+    expect(identity.headers.find((item) => item.key === 'x-colmeia-body-sha256')?.value).toBe(sha256Hex(''))
+  })
+
+  it('signs each call in its own second, so the service does not take two reads as a replay', async () => {
+    const { fetcher, calls } = fakeFetch({
+      [`${base}/internal/colmeia/accounts?system=pritunl`]: [{ accounts: [] }, { accounts: [] }],
+      [`${base}/internal/colmeia/systems`]: [{ systems: [] }],
+    })
+    const client = createExecutorServiceClient(config, { fetcher, credentials, now: () => at })
+    await Promise.all([client.accounts('pritunl'), client.accounts('pritunl'), client.systems()])
+    const stamps = calls.map(
+      (call) =>
+        identityOf(headerOf(call, 'x-colmeia-identity')).headers.find((item) => item.key === 'x-amz-date')
+          ?.value,
+    )
+    expect(new Set(stamps).size).toBe(3)
+  })
+
+  it('turns a system the service cannot list into a reading with the reason', async () => {
+    const { fetcher } = listed(
+      { error: 'not_listable', reason: 'O serviço de acessos não tem a credencial do Pritunl.' },
+      409,
+    )
+    const client = createExecutorServiceClient(config, { fetcher, credentials, now: () => at })
+    const error = await client.accounts('pritunl').catch((caught: unknown) => caught)
+    expect(error).toBeInstanceOf(ReadingUnavailable)
+    expect((error as ReadingUnavailable).reason).toBe('O serviço de acessos não tem a credencial do Pritunl.')
+  })
+
+  it('uses a plain reason when the refusal has none, and fails when the refusal is not one it knows', async () => {
+    const bare = listed({ error: 'not_listable' }, 409)
+    const error = await createExecutorServiceClient(config, {
+      fetcher: bare.fetcher,
+      credentials,
+      now: () => at,
+    })
+      .accounts('pritunl')
+      .catch((caught: unknown) => caught)
+    expect((error as ReadingUnavailable).reason).toBe(
+      'O serviço de acessos não lista as contas desse sistema.',
+    )
+    const odd = listed({ error: 'busy' }, 409)
+    await expect(
+      createExecutorServiceClient(config, { fetcher: odd.fetcher, credentials, now: () => at }).accounts(
+        'pritunl',
+      ),
+    ).rejects.toMatchObject({ code: 'busy' })
+  })
+
+  it('cuts a long name instead of dropping the whole list', async () => {
+    const { fetcher } = listed({
+      accounts: [{ id: 'u1', emails: [], name: 'x'.repeat(500), login: null, active: true }],
+    })
+    const [account] = await createExecutorServiceClient(config, {
+      fetcher,
+      credentials,
+      now: () => at,
+    }).accounts('pritunl')
+    expect(account?.name).toHaveLength(200)
+  })
+
+  it('fails with the service detail, a refused identity or an answer it does not understand', async () => {
+    const failing = listed(
+      { error: 'failed', detail: 'Não consegui ler as contas do Pritunl: erro 503.' },
+      502,
+    )
+    await expect(
+      createExecutorServiceClient(config, { fetcher: failing.fetcher, credentials, now: () => at }).accounts(
+        'pritunl',
+      ),
+    ).rejects.toMatchObject({ code: 'failed', message: 'Não consegui ler as contas do Pritunl: erro 503.' })
+    const refused = listed({ error: 'unauthorized' }, 401)
+    await expect(
+      createExecutorServiceClient(config, { fetcher: refused.fetcher, credentials, now: () => at }).accounts(
+        'pritunl',
+      ),
+    ).rejects.toMatchObject({ code: 'identity_refused' })
+    const odd = listed({ accounts: [{ id: '', emails: 'x' }] })
+    await expect(
+      createExecutorServiceClient(config, { fetcher: odd.fetcher, credentials, now: () => at }).accounts(
+        'pritunl',
+      ),
+    ).rejects.toMatchObject({ code: 'unexpected_answer' })
+  })
+})
+
+describe('executor readers in the accounts module', () => {
+  const client: ExecutorServiceClient = {
+    accounts: async (system) => {
+      if (system === 'pipedrive') throw new ReadingUnavailable('O Pipedrive não está ligado.')
+      return [{ id: `${system}-1`, emails: ['ana.lima@example.com'], name: null, login: null, active: true }]
+    },
+    systems: async () => [],
+    order: async () => ({ outcome: 'done', detail: null }),
+  }
+
+  it('reads the systems the Colmeia does not read itself through the service, once it is not off', async () => {
+    const config = { ...loadAccountsConfig({}), executorMode: 'read' as const }
+    const module = createAccountsModule({
+      config,
+      executors: [],
+      executorService: client,
+      log: () => undefined,
+    })
+    expect(module.readings.configured).toEqual([...executorReadSystemIds])
+    await module.readings.refresh()
+    const view = module.readings.view([])
+    expect(view.find((item) => item.id === 'pritunl')).toMatchObject({
+      state: 'ok',
+      accounts: 1,
+      reason: null,
+    })
+    expect(view.find((item) => item.id === 'pipedrive')).toMatchObject({
+      state: 'off',
+      reason: 'O Pipedrive não está ligado.',
+    })
+    const off = createAccountsModule({
+      config: { ...config, executorMode: 'off' },
+      executors: [],
+      executorService: client,
+    })
+    expect(off.readings.configured).toEqual([])
+  })
+})
+
 describe('accounts module with the executor service', () => {
   const services = (systems: ServiceSystem[]): ExecutorServiceClient => ({
+    accounts: async () => [],
     systems: async () => systems,
     order: async () => ({ outcome: 'done', detail: null }),
   })
@@ -424,7 +571,7 @@ describe('accounts module with the executor service', () => {
       executors: own,
       executorService: services([
         system('github', { name: 'GitHub' }),
-        { id: 'pritunl', name: 'VPN', grant: false, revoke: true },
+        { id: 'figma', name: 'Design', grant: false, revoke: true },
         { id: 'cloudflare-login', name: 'Cloudflare login', grant: false, revoke: false },
       ]),
       log: () => undefined,
@@ -441,9 +588,9 @@ describe('accounts module with the executor service', () => {
     loop?.stop()
     await vi.waitFor(() => expect(heard).toHaveLength(1))
     expect(module.executors).toBe(list)
-    expect(list.map((executor) => executor.systemId)).toEqual(['aws', 'github', 'pritunl'])
+    expect(list.map((executor) => executor.systemId)).toEqual(['aws', 'github', 'figma'])
     expect(module.executorsReady()).toBe(true)
-    expect(heard.at(-1)).toEqual(['github:GitHub', 'pritunl:VPN'])
+    expect(heard.at(-1)).toEqual(['github:GitHub', 'figma:Design'])
   })
 
   it('keeps the last executors and still calls the listeners when the service is down', async () => {
@@ -455,6 +602,7 @@ describe('accounts module with the executor service', () => {
       readers: [],
       executors: [],
       executorService: {
+        accounts: async () => [],
         systems: async () => {
           if (down) throw new Error('down')
           return [system('dokploy')]
@@ -485,6 +633,7 @@ describe('accounts module with the executor service', () => {
       readers: [],
       executors: own,
       executorService: {
+        accounts: async () => [],
         systems: async () => {
           if (fail)
             throw new ExecutorFailure(
@@ -536,9 +685,9 @@ describe('accounts module with the executor service', () => {
       name: 'GitHub',
       icon: 'github-logo',
     })
-    expect(accessSystemOf({ id: 'pritunl', name: 'VPN', grant: true, revoke: true })).toEqual({
-      id: 'pritunl',
-      name: 'VPN',
+    expect(accessSystemOf({ id: 'figma', name: 'Design', grant: true, revoke: true })).toEqual({
+      id: 'figma',
+      name: 'Design',
       icon: null,
     })
   })

@@ -2,6 +2,7 @@ import { type MatchedPerson, matchAccounts } from './match.js'
 import {
   type AccountReader,
   type ExternalAccount,
+  ReadingUnavailable,
   type ReadState,
   type ReadSystemId,
   readSystemIds,
@@ -23,6 +24,16 @@ export const readSystemLabels: Record<ReadSystemId, { name: string; icon: string
   polen: { name: 'Pólen', icon: 'flower' },
   propolis: { name: 'Própolis', icon: 'kanban' },
   superautor: { name: 'SuperAutor', icon: 'pencil' },
+  dokploy: { name: 'Dokploy', icon: 'rocket' },
+  clickhouse: { name: 'ClickHouse', icon: 'database' },
+  'cloudflare-zero-trust': { name: 'Cloudflare Zero Trust', icon: 'shield-check' },
+  pritunl: { name: 'Pritunl', icon: 'lock' },
+  signoz: { name: 'SigNoz', icon: 'pulse' },
+  mysql: { name: 'Banco de dados', icon: 'database' },
+  onepassword: { name: '1Password', icon: 'key' },
+  'app-store-connect': { name: 'App Store Connect', icon: 'app-store' },
+  'google-play': { name: 'Google Play Console', icon: 'google-play' },
+  pipedrive: { name: 'Pipedrive', icon: 'handshake' },
 }
 
 export type Stray = { label: string; name: string | null }
@@ -33,6 +44,7 @@ export type ReadSystemView = {
   icon: string
   state: ReadState
   readAt: string | null
+  reason: string | null
   accounts: number
   holders: ReadonlySet<string>
   strays: Stray[]
@@ -77,6 +89,17 @@ export class AccountReadings {
             accounts,
           })
         } catch (error) {
+          if (error instanceof ReadingUnavailable) {
+            this.readings.set(reader.systemId, {
+              systemId: reader.systemId,
+              state: 'off',
+              readAt: null,
+              failedAt: null,
+              accounts: null,
+              reason: error.reason,
+            })
+            return
+          }
           this.deps.log?.(`account reading of ${reader.systemId} failed`, error)
           this.readings.set(reader.systemId, {
             systemId: reader.systemId,
@@ -126,7 +149,13 @@ export class AccountReadings {
   view(people: readonly MatchedPerson[]): ReadSystemView[] {
     return this.current().map((reading) => {
       const labels = readSystemLabels[reading.systemId]
-      const base = { id: reading.systemId, ...labels, state: reading.state, readAt: reading.readAt }
+      const base = {
+        id: reading.systemId,
+        ...labels,
+        state: reading.state,
+        readAt: reading.readAt,
+        reason: reading.reason ?? null,
+      }
       if (!reading.accounts) return { ...base, accounts: 0, holders: new Set<string>(), strays: [] }
       const { holders, strays } = matchAccounts(people, reading.accounts)
       return {

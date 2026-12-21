@@ -10,6 +10,7 @@ import { createAwsReader } from './aws.js'
 import { createCloudflareReader } from './cloudflare.js'
 import type { AccountsConfig } from './config.js'
 import { createExecutorCheckRoutes, type ExecutorStatus } from './executor-check.js'
+import { executorReadersOf } from './executor-readers.js'
 import {
   createExecutorServiceClient,
   type ExecutorServiceClient,
@@ -143,16 +144,20 @@ export function createAccountsModule(deps: {
   now?: () => Date
 }): AccountsModule {
   const log = deps.log ?? ((message: string, error?: unknown) => console.error(message, error))
-  const readings = new AccountReadings({ readers: deps.readers ?? readersOf(deps.config), log })
-  const own = deps.executors ?? executorsOf(deps.config, deps.people ?? null, fetch, deps.recoveryEmail)
-  const executors = [...own]
   const service =
     deps.executorService ??
     (deps.config.executorService ? createExecutorServiceClient(deps.config.executorService) : undefined)
+  const mode = service ? deps.config.executorMode : 'off'
+  const readers = deps.readers ?? [
+    ...readersOf(deps.config),
+    ...(service && mode !== 'off' ? executorReadersOf(service) : []),
+  ]
+  const readings = new AccountReadings({ readers, log })
+  const own = deps.executors ?? executorsOf(deps.config, deps.people ?? null, fetch, deps.recoveryEmail)
+  const executors = [...own]
   const people = deps.people
   const githubLogin = people ? githubLoginFrom(readings, people) : async () => null
   const listeners: ReadListener[] = []
-  const mode = service ? deps.config.executorMode : 'off'
   const now = deps.now ?? (() => new Date())
   let ready = mode !== 'on' || !people
   let status: ExecutorStatus = { mode, readAt: null, error: null, systems: [] }

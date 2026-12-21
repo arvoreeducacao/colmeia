@@ -5,6 +5,7 @@ import type { Person } from '../core/types.js'
 import { type AwsCredentials, sha256Hex, signedCallerIdentity, taskCredentials } from './caller-identity.js'
 import { accessHeadersOf, httpsBase, READ_TIMEOUT_MS } from './http.js'
 import type { RevokerPeople } from './revoker.js'
+import { type ExternalAccount, ReadingUnavailable } from './types.js'
 
 export type ExecutorServiceConfig = { baseUrl: string; accessHeaders: Record<string, string> }
 
@@ -50,6 +51,30 @@ const systemsSchema = z.object({
     .max(100),
 })
 
+const MAX_ACCOUNTS = 20_000
+
+const accountsSchema = z.object({
+  accounts: z
+    .array(
+      z.object({
+        id: z.string().min(1).max(300),
+        emails: z.array(z.string().max(320)).max(20),
+        name: z
+          .string()
+          .nullable()
+          .transform((value) => value?.slice(0, 200) ?? null),
+        login: z
+          .string()
+          .nullable()
+          .transform((value) => value?.slice(0, 200) ?? null),
+        active: z.boolean(),
+      }),
+    )
+    .max(MAX_ACCOUNTS),
+})
+
+const notListableSchema = z.object({ error: z.literal('not_listable'), reason: z.string().nullish() })
+
 const refusalSchema = z.object({
   error: z.string().regex(/^[a-z_]{1,40}$/),
   detail: z.string().nullish(),
@@ -87,6 +112,7 @@ const cleanDetail = (value: string | null | undefined) => {
 export type ExecutorServiceClient = {
   systems(): Promise<ServiceSystem[]>
   order(order: ServiceOrder): Promise<ServiceOutcome>
+  accounts(system: string): Promise<ExternalAccount[]>
 }
 
 export function createExecutorServiceClient(
@@ -100,6 +126,12 @@ export function createExecutorServiceClient(
   const fetcher = deps.fetcher ?? fetch
   const credentials = deps.credentials ?? taskCredentials
   const now = deps.now ?? (() => new Date())
+  let lastSignedSecond = 0
+  const signingTime = () => {
+    const second = Math.max(Math.floor(now().getTime() / 1000), lastSignedSecond + 1)
+    lastSignedSecond = second
+    return new Date(second * 1000)
+  }
 
   const send = async (method: 'GET' | 'POST', path: string, body: string) => {
     let identity: AwsCredentials
@@ -116,7 +148,7 @@ export function createExecutorServiceClient(
           accept: 'application/json',
           ...(method === 'POST' ? { 'content-type': 'application/json' } : {}),
           ...config.accessHeaders,
-          [IDENTITY_HEADER]: signedCallerIdentity(identity, [[BODY_HASH_HEADER, bodyHash]], now()),
+          [IDENTITY_HEADER]: signedCallerIdentity(identity, [[BODY_HASH_HEADER, bodyHash]], signingTime()),
         },
         ...(method === 'POST' ? { body } : {}),
         redirect: 'manual',
@@ -144,6 +176,41 @@ export function createExecutorServiceClient(
           `${SERVICE_TITLE} respondeu uma lista que a Colmeia não entende.`,
         )
       return parsed.data.systems
+    },
+
+    async accounts(system) {
+      const response = await send('GET', `/internal/colmeia/accounts?${new URLSearchParams({ system })}`, '')
+      if (response.status === 401 || response.status === 403)
+        throw new ExecutorFailure('identity_refused', `${SERVICE_TITLE} recusou a identidade da Colmeia.`)
+      const body = await response.json().catch(() => undefined)
+      if (response.status === 409) {
+        const refusal = notListableSchema.safeParse(body)
+        if (refusal.success)
+          throw new ReadingUnavailable(
+            cleanDetail(refusal.data.reason) ?? `${SERVICE_TITLE} não lista as contas desse sistema.`,
+          )
+      }
+      if (!response.ok) {
+        const refusal = refusalSchema.safeParse(body)
+        const detail = refusal.success ? cleanDetail(refusal.data.detail) : null
+        throw new ExecutorFailure(
+          refusal.success ? refusal.data.error : 'service_error',
+          detail ?? `${SERVICE_TITLE} respondeu com erro (${response.status}).`,
+        )
+      }
+      const parsed = accountsSchema.safeParse(body)
+      if (!parsed.success)
+        throw new ExecutorFailure(
+          'unexpected_answer',
+          `${SERVICE_TITLE} respondeu uma lista de contas que a Colmeia não entende.`,
+        )
+      return parsed.data.accounts.map((account) => ({
+        id: account.id,
+        emails: account.emails.map((email) => email.trim().toLowerCase()).filter(Boolean),
+        name: account.name,
+        login: account.login,
+        active: account.active,
+      }))
     },
 
     async order(order) {
