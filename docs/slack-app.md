@@ -60,7 +60,7 @@ A Slack app delivers each event to one listener only, so the tokens of this app 
 Each person connects their own Slack account. Their token reads their direct and group messages and the public channels they are in, so the climate reading (and the conduct reading, when `CONDUCT_JUDGE=on`) does not need the bot in any channel. It is read only: Colmeia asks for the user scopes `channels:history`, `channels:read`, `im:history`, `im:read`, `mpim:history` and `mpim:read` and never for a write scope or a bot scope. Private channels are never read.
 
 - Set `SLACK_CLIENT_ID` and `SLACK_CLIENT_SECRET` (see `docs/configuration.md`) and add the redirect URL `BASE_URL` + `/auth/slack/callback` to the app.
-- The person starts at `/auth/slack/connect` while signed in. Slack sends them back to `/auth/slack/callback`, which accepts the connection only when the Slack e-mail (read with the bot token) is the work e-mail of the signed-in person. Any other account is refused and its token is revoked at once.
+- The person starts at `/auth/slack/connect` while signed in. The sign-in names the workspace of the bot token (`auth.test`, looked up once), so Slack never offers another workspace the browser remembers. Slack sends them back to `/auth/slack/callback`, which accepts the connection only when the Slack e-mail (read with the bot token) is the work e-mail of the signed-in person. Any other account is refused and its token is revoked at once.
 - `GET /api/slack/connection` tells the person whether they are connected; `DELETE /api/slack/connection` revokes the token at Slack (`auth.revoke`) and wipes it. The API never returns the token.
 - The token is sealed in `slack_connections` and opened only inside the server, by `listConnected()` in `src/slack/connections`.
 

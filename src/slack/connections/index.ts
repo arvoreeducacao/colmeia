@@ -84,6 +84,18 @@ export function createSlackConnections(deps: SlackConnectionsDeps): SlackConnect
   const secure = baseUrl.startsWith('https://')
   const workspace = createSlackWebApi(botToken, request)
   const done = (result: string) => `${SLACK_RETURN_PATH}?slack=${encodeURIComponent(result)}`
+  let workspaceTeam: string | undefined
+
+  const workspaceTeamId = async () => {
+    if (workspaceTeam) return workspaceTeam
+    try {
+      const result = await callSlack(request, botToken, 'auth.test', new URLSearchParams())
+      workspaceTeam = typeof result.team_id === 'string' ? result.team_id : undefined
+    } catch (error) {
+      console.error('slack team lookup failed', error instanceof SlackApiError ? error.code : 'unknown error')
+    }
+    return workspaceTeam
+  }
 
   const revokeAtSlack = async (token: string) => {
     try {
@@ -129,6 +141,8 @@ export function createSlackConnections(deps: SlackConnectionsDeps): SlackConnect
     url.searchParams.set('user_scope', SLACK_USER_SCOPES.join(','))
     url.searchParams.set('redirect_uri', redirectUri)
     url.searchParams.set('state', signConnectState(stateSecret, viewer.personId, nonce, now()))
+    const team = await workspaceTeamId()
+    if (team) url.searchParams.set('team', team)
     return c.redirect(url.toString())
   })
 
