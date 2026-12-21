@@ -178,6 +178,11 @@ export class AccessService {
         packages: await this.packageMap(),
         grants: await repository.listGrants(person.id),
         openTasks: await repository.listTasks({ personId: person.id, status: 'open' }),
+        kept: new Set(
+          [
+            ...keptPairs(await repository.listTasks({ personId: person.id, status: 'dismissed' }), [person]),
+          ].map((pair) => pair.slice(person.id.length + 1)),
+        ),
       })
       const at = this.now().toISOString()
       for (const id of plan.dismiss) {
