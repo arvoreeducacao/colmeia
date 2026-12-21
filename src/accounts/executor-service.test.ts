@@ -66,9 +66,24 @@ function scripted(answers: ServiceOutcome[]) {
 const peopleOf = (people: Person[]) => ({ listPeople: async () => people })
 
 describe('executor service config', () => {
-  it('is off by default', () => {
+  it('is off by default, even with the address set', () => {
     expect(executorServiceConfigOf({})).toBeNull()
-    expect(loadAccountsConfig({})).toMatchObject({ executorService: null, arrivalGrants: false })
+    expect(loadAccountsConfig({})).toMatchObject({
+      executorMode: 'off',
+      executorService: null,
+      arrivalGrants: false,
+    })
+    expect(loadAccountsConfig(env)).toMatchObject({ executorMode: 'off', executorService: null })
+  })
+
+  it('reads the mode and refuses a mode it does not know or one without the address', () => {
+    expect(loadAccountsConfig({ ...env, ACCESS_EXECUTOR_MODE: 'read' })).toMatchObject({
+      executorMode: 'read',
+      executorService: { baseUrl: base },
+    })
+    expect(loadAccountsConfig({ ...env, ACCESS_EXECUTOR_MODE: 'on' }).executorMode).toBe('on')
+    expect(() => loadAccountsConfig({ ...env, ACCESS_EXECUTOR_MODE: 'yes' })).toThrow('off, read or on')
+    expect(() => loadAccountsConfig({ ACCESS_EXECUTOR_MODE: 'read' })).toThrow('ACCESS_EXECUTOR_URL')
   })
 
   it('needs the service token and an https address', () => {
@@ -131,7 +146,22 @@ describe('executor service client', () => {
       ],
     })
     const client = createExecutorServiceClient(config, { fetcher, credentials })
-    await expect(client.systems()).rejects.toThrow('unexpected answer')
+    await expect(client.systems()).rejects.toMatchObject({ code: 'unexpected_answer' })
+  })
+
+  it('reads a refused or failed systems answer as a reason the people team can read', async () => {
+    const { fetcher } = fakeFetch({
+      [`${base}/internal/colmeia/systems`]: [
+        { status: 403, body: {} },
+        { status: 500, body: {} },
+      ],
+    })
+    const client = createExecutorServiceClient(config, { fetcher, credentials })
+    await expect(client.systems()).rejects.toMatchObject({ code: 'identity_refused' })
+    await expect(client.systems()).rejects.toMatchObject({
+      code: 'service_error',
+      message: 'O serviço de acessos respondeu com erro (500).',
+    })
   })
 
   it('turns every failure into a reason the people team can read, without secrets', async () => {
@@ -367,14 +397,22 @@ describe('accounts module with the executor service', () => {
     systems: async () => systems,
     order: async () => ({ outcome: 'done', detail: null }),
   })
-  const base = loadAccountsConfig({})
+  const base = { ...loadAccountsConfig({}), executorMode: 'on' as const }
 
   it('marks its own executors as finding the account only when the service is on', () => {
     const hubspot = { ACCESS_REVOKE_SYSTEMS: 'hubspot', HUBSPOT_ACCESS_TOKEN: 'hs' }
-    const on = executorsOf(loadAccountsConfig({ ...env, ...hubspot }), peopleOf([]))
+    const on = executorsOf(
+      loadAccountsConfig({ ...env, ...hubspot, ACCESS_EXECUTOR_MODE: 'on' }),
+      peopleOf([]),
+    )
     expect(on.map((executor) => [executor.systemId, executor.findsAccount])).toEqual([['hubspot', true]])
-    const off = executorsOf(loadAccountsConfig(hubspot), peopleOf([]))
-    expect(off.map((executor) => executor.findsAccount)).toEqual([undefined])
+    for (const mode of ['read', 'off']) {
+      const other = executorsOf(
+        loadAccountsConfig({ ...env, ...hubspot, ACCESS_EXECUTOR_MODE: mode }),
+        peopleOf([]),
+      )
+      expect(other.map((executor) => executor.findsAccount)).toEqual([undefined])
+    }
   })
 
   it('loads the systems, keeps the same executor list and tells the listeners', async () => {
@@ -436,6 +474,60 @@ describe('accounts module with the executor service', () => {
     expect(module.executors.map((executor) => executor.systemId)).toEqual(['dokploy'])
     expect(logs).toContain('access executor systems failed')
     expect(heard.at(-1)).toBe(0)
+  })
+
+  it('only reads and shows the systems in read mode, without ordering anything', async () => {
+    const own = [{ systemId: 'aws', revoke: async () => ({ outcome: 'absent' as const }) }]
+    let fail = false
+    const module = createAccountsModule({
+      config: { ...base, executorMode: 'read' },
+      people: peopleOf([leaver]),
+      readers: [],
+      executors: own,
+      executorService: {
+        systems: async () => {
+          if (fail)
+            throw new ExecutorFailure(
+              'identity_refused',
+              'O serviço de acessos recusou a identidade da Colmeia.',
+            )
+          return [system('github', { name: 'GitHub' })]
+        },
+        order: async () => {
+          throw new Error('must not order')
+        },
+      },
+      log: () => undefined,
+      now: () => at,
+    })
+    expect(module.executorsReady()).toBe(true)
+    expect(await module.refreshExecutors()).toEqual([])
+    expect(module.executors.map((executor) => executor.systemId)).toEqual(['aws'])
+    expect(module.executorStatus()).toEqual({
+      mode: 'read',
+      readAt: at.toISOString(),
+      error: null,
+      systems: [system('github', { name: 'GitHub' })],
+    })
+    fail = true
+    await expect(module.refreshExecutors()).rejects.toThrow()
+    expect(module.executorStatus()).toMatchObject({
+      error: 'O serviço de acessos recusou a identidade da Colmeia.',
+      systems: [system('github', { name: 'GitHub' })],
+    })
+  })
+
+  it('reads nothing when the mode is off', async () => {
+    const module = createAccountsModule({
+      config: loadAccountsConfig({}),
+      people: peopleOf([]),
+      readers: [],
+      executors: [],
+      executorService: services([system('github')]),
+      log: () => undefined,
+    })
+    expect(module.start()).toBeUndefined()
+    expect(module.executorStatus()).toEqual({ mode: 'off', readAt: null, error: null, systems: [] })
   })
 
   it('names a known system with its reading label', () => {

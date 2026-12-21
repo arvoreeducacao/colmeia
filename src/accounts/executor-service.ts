@@ -8,6 +8,8 @@ import type { RevokerPeople } from './revoker.js'
 
 export type ExecutorServiceConfig = { baseUrl: string; accessHeaders: Record<string, string> }
 
+export type ExecutorMode = 'off' | 'read' | 'on'
+
 export type ServiceSystem = { id: string; name: string; grant: boolean; revoke: boolean }
 
 export type ServiceOrder = {
@@ -57,6 +59,15 @@ const outcomeSchema = z.object({
   outcome: z.enum(['done', 'absent', 'existing', 'needs_person']),
   detail: z.string().nullish(),
 })
+
+export function executorModeOf(env: NodeJS.ProcessEnv): ExecutorMode {
+  const mode = env.ACCESS_EXECUTOR_MODE?.trim() || 'off'
+  if (mode !== 'off' && mode !== 'read' && mode !== 'on')
+    throw new Error('ACCESS_EXECUTOR_MODE must be off, read or on')
+  if (mode !== 'off' && !env.ACCESS_EXECUTOR_URL?.trim())
+    throw new Error('ACCESS_EXECUTOR_MODE needs ACCESS_EXECUTOR_URL')
+  return mode
+}
 
 export function executorServiceConfigOf(env: NodeJS.ProcessEnv): ExecutorServiceConfig | null {
   const url = env.ACCESS_EXECUTOR_URL?.trim()
@@ -119,9 +130,19 @@ export function createExecutorServiceClient(
   return {
     async systems() {
       const response = await send('GET', '/internal/colmeia/systems', '')
-      if (!response.ok) throw new Error(`access executor systems failed with status ${response.status}`)
+      if (response.status === 401 || response.status === 403)
+        throw new ExecutorFailure('identity_refused', `${SERVICE_TITLE} recusou a identidade da Colmeia.`)
+      if (!response.ok)
+        throw new ExecutorFailure(
+          'service_error',
+          `${SERVICE_TITLE} respondeu com erro (${response.status}).`,
+        )
       const parsed = systemsSchema.safeParse(await response.json().catch(() => undefined))
-      if (!parsed.success) throw new Error('access executor systems returned an unexpected answer')
+      if (!parsed.success)
+        throw new ExecutorFailure(
+          'unexpected_answer',
+          `${SERVICE_TITLE} respondeu uma lista que a Colmeia não entende.`,
+        )
       return parsed.data.systems
     },
 

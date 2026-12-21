@@ -1,4 +1,4 @@
-import type { AccessBoard } from './api.js'
+import type { AccessBoard, ExecutorStatus } from './api.js'
 
 const position = {
   sdr: 'position-sdr',
@@ -208,4 +208,16 @@ export const boardExample: AccessBoard = {
     },
   ],
   pendingGrants: 5,
+}
+
+export const executorExample: ExecutorStatus = {
+  mode: 'read',
+  readAt: '2026-12-15T14:00:00.000Z',
+  error: null,
+  systems: [
+    { id: 'github', name: 'GitHub', grant: false, revoke: false },
+    { id: 'metabase', name: 'Metabase', grant: true, revoke: true },
+    { id: 'pritunl', name: 'Pritunl', grant: false, revoke: true },
+  ],
+  canCheck: true,
 }
