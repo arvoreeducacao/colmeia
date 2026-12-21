@@ -1,0 +1,88 @@
+import { randomBytes } from 'node:crypto'
+import { z } from 'zod'
+import { type AccessExecutor, ExecutorFailure } from '../access/ports.js'
+import type { Person } from '../core/types.js'
+import { federatedGoogleToken, type GoogleFederationConfig } from './google-federation.js'
+import { READ_TIMEOUT_MS } from './http.js'
+
+export const GOOGLE_USERS_SCOPE = 'https://www.googleapis.com/auth/admin.directory.user'
+const USERS_URL = 'https://admin.googleapis.com/admin/directory/v1/users'
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+
+export type RecoveryEmail = (personId: string) => Promise<string | null>
+
+type Grant = NonNullable<AccessExecutor['grant']>
+
+const createdSchema = z.object({ id: z.string().min(1) })
+
+export function splitName(name: string): { givenName: string; familyName: string } {
+  const parts = name.trim().split(/\s+/).filter(Boolean)
+  const givenName = parts[0] ?? name.trim()
+  const familyName = parts.slice(1).join(' ') || givenName
+  return { givenName: givenName.slice(0, 60), familyName: familyName.slice(0, 60) }
+}
+
+export function googleCreator(
+  federation: GoogleFederationConfig,
+  deps: {
+    recoveryEmail: RecoveryEmail
+    fetcher?: typeof fetch
+    writeToken?: () => Promise<string>
+    password?: () => string
+  },
+): Grant {
+  const fetcher = deps.fetcher ?? fetch
+  const writeToken = deps.writeToken ?? federatedGoogleToken(federation, GOOGLE_USERS_SCOPE, fetcher)
+  const password = deps.password ?? (() => randomBytes(24).toString('base64url'))
+
+  return async (person: Person) => {
+    const primaryEmail = person.workEmail?.trim().toLowerCase()
+    if (!primaryEmail)
+      throw new ExecutorFailure('no_work_email', 'A pessoa não tem e-mail de trabalho no cadastro.')
+    let recovery: string | null
+    try {
+      recovery = (await deps.recoveryEmail(person.id))?.trim().toLowerCase() || null
+    } catch {
+      throw new ExecutorFailure('recovery_unreadable', 'Não deu para ler o e-mail pessoal da pessoa.')
+    }
+    if (!recovery || !EMAIL.test(recovery) || recovery === primaryEmail)
+      throw new ExecutorFailure(
+        'needs_person',
+        'Falta o e-mail pessoal no cadastro. Sem ele, a pessoa não consegue criar a senha do Google.',
+      )
+    let token: string
+    try {
+      token = await writeToken()
+    } catch {
+      throw new ExecutorFailure(
+        'write_access_failed',
+        'A Colmeia não conseguiu a permissão de escrita no Google. Tente de novo e, se repetir, confira a configuração do Google.',
+      )
+    }
+    let response: Response
+    try {
+      response = await fetcher(USERS_URL, {
+        method: 'POST',
+        headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+        body: JSON.stringify({
+          primaryEmail,
+          name: splitName(person.name),
+          password: password(),
+          changePasswordAtNextLogin: true,
+          recoveryEmail: recovery,
+        }),
+        redirect: 'manual',
+        signal: AbortSignal.timeout(READ_TIMEOUT_MS),
+      })
+    } catch {
+      throw new ExecutorFailure('system_unreachable', 'Não deu para falar com o Google.')
+    }
+    if (response.status === 409) return { outcome: 'existing', accountRef: primaryEmail }
+    if (response.status === 401 || response.status === 403)
+      throw new ExecutorFailure('key_refused', 'O Google recusou a permissão de criar contas da Colmeia.')
+    if (!response.ok)
+      throw new ExecutorFailure('create_failed', `O Google respondeu com erro (${response.status}).`)
+    const created = createdSchema.safeParse(await response.json().catch(() => undefined))
+    return { outcome: 'created', accountRef: created.success ? created.data.id : primaryEmail }
+  }
+}
