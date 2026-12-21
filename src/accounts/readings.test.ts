@@ -70,7 +70,7 @@ describe('account readings', () => {
       state: 'ok',
       readAt: '2026-12-15T15:00:00.000Z',
       accounts: 2,
-      strays: [{ label: 'contato@example.com', name: 'Contato', kind: 'company' }],
+      strays: [{ label: 'contato@example.com', name: 'Contato', kind: 'service' }],
     })
     expect([...(google?.holders ?? [])]).toEqual(['p1'])
     expect([...(google?.heldAs ?? [])]).toEqual([['p1', [{ account: expect.any(String), by: 'email' }]]])
@@ -83,6 +83,8 @@ describe('account readings', () => {
           systemId: 'mysql',
           read: async () => [
             { id: 'a', emails: ['caixa@example.com'], name: null, login: null, active: true },
+            { id: 'd', emails: ['lia.moura@example.com'], name: 'Lia Moura', login: null, active: true },
+            { id: 'e', emails: ['sre-bot@example.com'], name: null, login: null, active: true },
             { id: 'b', emails: ['cliente@school.test'], name: null, login: null, active: true },
             { id: 'c', emails: [], name: null, login: 'etl_reader', active: true },
           ],
@@ -92,9 +94,11 @@ describe('account readings', () => {
     await readings.refresh()
     const mysql = readings.view(people).find((item) => item.id === 'mysql')
     expect(mysql?.strays.map((stray) => [stray.label, stray.kind])).toEqual([
-      ['caixa@example.com', 'company'],
+      ['caixa@example.com', 'service'],
       ['cliente@school.test', 'outside'],
       ['etl_reader', 'service'],
+      ['lia.moura@example.com', 'company'],
+      ['sre-bot@example.com', 'service'],
     ])
   })
 

@@ -63,12 +63,28 @@ const strayOf =
   (account: ExternalAccount): Stray => ({
     label: labelOf(account),
     name: account.name,
-    kind: account.emails.some((email) => ownDomains.has(domainOf(email)))
-      ? 'company'
-      : account.emails.length > 0
-        ? 'outside'
-        : 'service',
+    kind: kindOf(account, ownDomains),
   })
+
+const nameWordsOf = (value: string) =>
+  value
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter(Boolean)
+
+const looksLikePerson = (email: string, name: string | null) => {
+  const local = nameWordsOf(email.split('@')[0] ?? '')
+  const named = name ? nameWordsOf(name) : []
+  return local.length >= 2 && named.length >= 2 && named[0] === local[0]
+}
+
+function kindOf(account: ExternalAccount, ownDomains: ReadonlySet<string>): StrayKind {
+  const own = account.emails.filter((email) => ownDomains.has(domainOf(email)))
+  if (own.length > 0) return own.some((email) => looksLikePerson(email, account.name)) ? 'company' : 'service'
+  return account.emails.length > 0 ? 'outside' : 'service'
+}
 
 export class AccountReadings {
   private readonly readings = new Map<ReadSystemId, SystemReading>()
