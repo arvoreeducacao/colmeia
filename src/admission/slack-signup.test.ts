@@ -63,11 +63,14 @@ describe('the Slack sign-up link on arrival', () => {
     })
   })
 
-  it('asks Gente to paste the link when the setting is off', async () => {
-    expect(await run(null)).toMatchObject({
+  it('leaves the Slack paragraph out when the setting is off', async () => {
+    expect(await run(null, 'Oi!\n\nEntre no Slack: {slack_cadastro}\n\nAté logo.')).toMatchObject({
       status: 'done',
-      output: { draft: 'Entre no Slack: [cole aqui o link de cadastro do Slack]', needsText: true },
+      output: { draft: 'Oi!\n\nAté logo.', sentAt: null },
     })
+    const filled = fillTemplate(workEmail?.body ?? '', { name: 'Aurora', leader: null })
+    expect(filled).not.toContain('Slack')
+    expect(filled).not.toMatch(/\n{3}/)
   })
 
   it('reads an https link only', () => {

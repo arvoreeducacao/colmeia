@@ -99,6 +99,7 @@ export class AccessService {
       timeline: TimelineWriter
       readings?: AccountReadingSource
       executors?: readonly AccessExecutor[]
+      executorsReady?: () => boolean
       now?: () => Date
       newId?: () => string
     },
@@ -223,6 +224,7 @@ export class AccessService {
 
   private async settleApproval(person: Person) {
     if (keepsAccessOf(person)) return
+    if (this.deps.executorsReady && !this.deps.executorsReady()) return
     const open = await this.deps.repository.listTasks({ personId: person.id, status: 'open' })
     if (open.some((task) => task.action === 'revoke' && task.reason === 'offboarded')) return
     await this.deps.repository.deleteRevocationApproval(person.id)
@@ -240,7 +242,8 @@ export class AccessService {
         (task) =>
           task.systemId === systemId &&
           task.action === 'revoke' &&
-          (task.status === 'open' || (task.reason === 'offboarded' && task.createdAt.slice(0, 10) >= since)),
+          task.reason === 'offboarded' &&
+          (task.status === 'open' || task.createdAt.slice(0, 10) >= since),
       )
     const at = this.now().toISOString()
     for (const executor of finders) {
@@ -318,7 +321,7 @@ export class AccessService {
       await this.serial(task.personId, async () => {
         const current = await this.deps.repository.getTask(task.id)
         if (current?.status !== 'open') return
-        await this.close(null, task.id)
+        await this.close(null, task.id, true)
         closed += 1
       })
     }
@@ -472,7 +475,7 @@ export class AccessService {
     return this.serial(task.personId, () => this.close(viewer.personId, taskId))
   }
 
-  private async close(closedBy: string | null, taskId: string): Promise<AccessTask> {
+  private async close(closedBy: string | null, taskId: string, byHandOnly = false): Promise<AccessTask> {
     const { repository, timeline } = this.deps
     const task = await repository.getTask(taskId)
     if (!task) throw new AccessError('not_found')
@@ -485,9 +488,10 @@ export class AccessService {
     const current = grants.find((grant) => grant.systemId === task.systemId && grant.status === 'active')
     const available = this.executorFor(task.systemId)
     const byHand =
-      task.action === 'grant'
+      byHandOnly ||
+      (task.action === 'grant'
         ? !available?.grant
-        : available?.removesWholeAccount === true && person !== undefined && keepsAccessOf(person)
+        : available?.removesWholeAccount === true && person !== undefined && keepsAccessOf(person))
     const executor = byHand ? undefined : available
     let accountRef = current?.accountRef ?? null
     let hadAccount = true
@@ -500,7 +504,7 @@ export class AccessService {
           accountRef = result.accountRef
         } else {
           const result = await executor.revoke(person, current ?? this.grantOf(task, person.positionId, at))
-          hadAccount = current !== undefined || result.outcome === 'removed'
+          hadAccount = current !== undefined || result.outcome === 'removed' || !executor.findsAccount
         }
       } catch (error) {
         const reason = error instanceof ExecutorFailure ? error.message : genericFailure

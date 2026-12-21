@@ -34,7 +34,7 @@ export { loadAccountsConfig } from './config.js'
 export type { ReadSystemView, Stray } from './readings.js'
 export { AccountReadings } from './readings.js'
 
-export const SIGN_UP_SYSTEMS: readonly string[] = ['slack']
+export { SIGN_UP_SYSTEMS } from './executor-service.js'
 
 export type ReadListener = (systems: AccessSystem[]) => Promise<void>
 
@@ -43,6 +43,7 @@ export type AccountsModule = {
   executors: AccessExecutor[]
   githubLogin(person: Person): Promise<string | null>
   refreshExecutors(): Promise<AccessSystem[]>
+  executorsReady(): boolean
   afterRead(listener: ReadListener): void
   photoRoutes(people: PhotoPeople): Hono<AuthEnv>
   start(): SyncLoop | undefined
@@ -139,6 +140,7 @@ export function createAccountsModule(deps: {
   const people = deps.people
   const githubLogin = people ? githubLoginFrom(readings, people) : async () => null
   const listeners: ReadListener[] = []
+  let ready = !service || !people
 
   const refreshExecutors = async (): Promise<AccessSystem[]> => {
     if (!service || !people) return []
@@ -148,6 +150,7 @@ export function createAccountsModule(deps: {
       executors.length,
       ...mergeExecutors(own, serviceExecutorsOf(systems, service, { people, githubLogin })),
     )
+    ready = true
     return systems.filter((system) => system.grant || system.revoke).map(accessSystemOf)
   }
 
@@ -167,6 +170,7 @@ export function createAccountsModule(deps: {
     executors,
     githubLogin,
     refreshExecutors,
+    executorsReady: () => ready,
     afterRead: (listener) => {
       listeners.push(listener)
     },

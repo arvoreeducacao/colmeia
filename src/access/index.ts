@@ -25,6 +25,7 @@ export type AccessModuleDeps = {
   timeline: TimelineWriter
   readings?: AccountReadingSource
   executors?: readonly AccessExecutor[]
+  executorsReady?: () => boolean
   pool?: Pool
   repository?: AccessRepository
   now?: () => Date
@@ -53,6 +54,7 @@ export function createAccessModule(deps: AccessModuleDeps): AccessModule {
     timeline: deps.timeline,
     readings: deps.readings,
     executors: deps.executors,
+    executorsReady: deps.executorsReady,
     now: deps.now,
   })
   const log = deps.log ?? ((message: string, error?: unknown) => console.error(message, error))

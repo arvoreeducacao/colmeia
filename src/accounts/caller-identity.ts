@@ -54,5 +54,9 @@ export function signedCallerIdentity(
   )
 }
 
-export const taskCredentials = (): Promise<AwsCredentials> =>
-  new STSClient({ region: CALLER_REGION }).config.credentials()
+let stsClient: STSClient | undefined
+
+export const taskCredentials = (): Promise<AwsCredentials> => {
+  stsClient ??= new STSClient({ region: CALLER_REGION })
+  return stsClient.config.credentials()
+}

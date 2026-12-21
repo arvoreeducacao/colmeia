@@ -29,6 +29,8 @@ export const BODY_HASH_HEADER = 'x-colmeia-body-sha256'
 
 export const SELF_MANAGED_SYSTEMS: ReadonlySet<string> = new Set(['aws', 'google', 'arvore'])
 
+export const SIGN_UP_SYSTEMS: readonly string[] = ['slack']
+
 const SERVICE = 'o serviço de acessos'
 const SERVICE_TITLE = 'O serviço de acessos'
 const MAX_DETAIL = 300
@@ -168,7 +170,7 @@ export function createServiceExecutor(
     systemId: system.id,
     removesWholeAccount: true,
     findsAccount: true,
-    ...(system.grant
+    ...(system.grant && !SIGN_UP_SYSTEMS.includes(system.id)
       ? {
           async grant(person: Person, options: { groups?: string[] }) {
             const result = await orderFor('grant', person, options.groups?.[0] ?? null)

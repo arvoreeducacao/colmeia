@@ -184,9 +184,20 @@ export type TemplateValues = {
   slackSignupUrl?: string | null
 }
 
+const SLACK_SIGNUP = '{slack_cadastro}'
+
+const withoutSlackSignup = (body: string) =>
+  body
+    .split('\n')
+    .filter((line) => !line.includes(SLACK_SIGNUP))
+    .join('\n')
+    .replace(/\n{3,}/g, '\n\n')
+
 export function fillTemplate(body: string, values: TemplateValues): string {
   const company = companyFacts[values.company ?? 'Leitura']
-  return body
+  return (
+    values.slackSignupUrl ? body.replaceAll(SLACK_SIGNUP, values.slackSignupUrl) : withoutSlackSignup(body)
+  )
     .replaceAll('{nome}', values.name)
     .replaceAll('{lideranca}', values.leader ?? 'sua liderança')
     .replaceAll('{empresa}', company.name)
@@ -194,7 +205,6 @@ export function fillTemplate(body: string, values: TemplateValues): string {
     .replaceAll('{dia_pagamento}', company.payday)
     .replaceAll('{email_trabalho}', values.workEmail ?? '[cole aqui o e-mail de trabalho]')
     .replaceAll('{data_inicio}', shortDay(values.startDate ?? null))
-    .replaceAll('{slack_cadastro}', values.slackSignupUrl ?? '[cole aqui o link de cadastro do Slack]')
     .trim()
 }
 
@@ -309,7 +319,7 @@ export class JourneyService {
       startDate: ctx.request.anchorDate,
       slackSignupUrl: this.deps.slackSignupUrl ?? null,
     })
-    if (PLACEHOLDER.test(document.body) || PLACEHOLDER.test(draft)) {
+    if (PLACEHOLDER.test(document.body)) {
       if (ctx.step.approval) {
         return {
           status: 'done',

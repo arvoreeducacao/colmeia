@@ -267,6 +267,11 @@ describe('service executor', () => {
     await expect(executor.grant?.(arriving, {})).rejects.toMatchObject({ code: 'unexpected_answer' })
   })
 
+  it('leaves the Slack grant to the sign-up link', () => {
+    const { client } = scripted([])
+    expect(createServiceExecutor(system('slack'), client, { people: peopleOf([]) }).grant).toBeUndefined()
+  })
+
   it('has no grant when the service only removes, and needs a work e-mail', async () => {
     const { client } = scripted([])
     const removeOnly = createServiceExecutor(system('dokploy', { grant: false }), client, {
@@ -333,6 +338,7 @@ describe('accounts module with the executor service', () => {
     })
     const list = module.executors
     expect(list.map((executor) => executor.systemId)).toEqual(['aws'])
+    expect(module.executorsReady()).toBe(false)
     const heard: string[][] = []
     module.afterRead(async (systems) => {
       heard.push(systems.map((item) => `${item.id}:${item.name}`))
@@ -343,6 +349,7 @@ describe('accounts module with the executor service', () => {
     await vi.waitFor(() => expect(heard).toHaveLength(1))
     expect(module.executors).toBe(list)
     expect(list.map((executor) => executor.systemId)).toEqual(['aws', 'github', 'pritunl'])
+    expect(module.executorsReady()).toBe(true)
     expect(heard.at(-1)).toEqual(['github:GitHub', 'pritunl:VPN'])
   })
 

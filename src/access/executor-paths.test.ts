@@ -50,7 +50,7 @@ function readings(holders: Record<string, string[]>): AccountReadingSource & { h
   }
 }
 
-async function setup(executors: AccessExecutor[], reading = readings({})) {
+async function setup(executors: AccessExecutor[], reading = readings({}), executorsReady?: () => boolean) {
   const repository = new InMemoryAccessRepository()
   const people = memoryPeople([
     person(ids.peopleLead, 'Lia Fontes'),
@@ -64,6 +64,7 @@ async function setup(executors: AccessExecutor[], reading = readings({})) {
     timeline,
     executors,
     readings: reading,
+    executorsReady,
     now,
     newId: () => `00000000-0000-4000-9000-${String(++counter).padStart(12, '0')}`,
   })
@@ -121,6 +122,43 @@ describe('revokes the approval orders in every system that finds the account', (
     expect(await ctx.service.openTasksFor(ids.bruno)).toEqual([
       expect.objectContaining({ systemId: 'dokploy', state: 'error', error: 'Há um app preso na conta.' }),
     ])
+  })
+
+  it('keeps the approval until the executor systems are known, then runs on the next reconcile', async () => {
+    const dokploy = finder('dokploy', { revoke: 'removed' })
+    let ready = false
+    const executors: AccessExecutor[] = []
+    const ctx = await setup(executors, readings({}), () => ready)
+    await ctx.leave()
+    expect(await ctx.service.approveRevocations(ids.bruno, ids.peopleLead)).toEqual({ done: 0, failed: 0 })
+    expect(await ctx.repository.getRevocationApproval(ids.bruno)).toBeDefined()
+    executors.push(dokploy.executor)
+    ready = true
+    await ctx.service.reconcileAll()
+    expect(dokploy.calls.revoke).toHaveLength(1)
+    expect(await ctx.repository.getRevocationApproval(ids.bruno)).toBeUndefined()
+  })
+
+  it('still writes the timeline for an executor that does not look the account up', async () => {
+    const plain = finder('dokploy')
+    const ctx = await setup([{ ...plain.executor, findsAccount: false }])
+    await ctx.leave()
+    const task = await ctx.service.request(peopleTeam, {
+      personId: ids.bruno,
+      systemId: 'dokploy',
+      action: 'revoke',
+    })
+    await ctx.service.completeTask(peopleTeam, task.id)
+    expect(ctx.timeline.events.map((event) => event.summary)).toEqual(['Acesso ao Dokploy retirado'])
+  })
+
+  it('does not let a revoke asked by hand hide the system from the approval', async () => {
+    const dokploy = finder('dokploy', { revoke: 'removed' })
+    const ctx = await setup([dokploy.executor])
+    await ctx.service.request(peopleTeam, { personId: ids.bruno, systemId: 'dokploy', action: 'revoke' })
+    await ctx.leave()
+    await ctx.service.approveRevocations(ids.bruno, ids.peopleLead)
+    expect(dokploy.calls.revoke).toHaveLength(1)
   })
 
   it('never opens them without an approval', async () => {
@@ -258,6 +296,15 @@ describe('sign-up systems', () => {
       expect.objectContaining({ type: 'access_granted', summary: 'Acesso ao Slack liberado' }),
     ])
     expect(await ctx.service.closeSignedUp(['slack'])).toBe(0)
+  })
+
+  it('closes the sign-up grant by hand even when an executor could grant it', async () => {
+    const slack = finder('slack', { grant: 'fail' })
+    const reading = readings({ slack: [ids.bruno] })
+    const ctx = await setup([slack.executor], reading)
+    await ctx.service.savePackage(peopleTeam, ids.sdr, [{ systemId: 'slack', scope: null }])
+    expect(await ctx.service.closeSignedUp(['slack'])).toBe(1)
+    expect(slack.calls.grant).toEqual([])
   })
 
   it('leaves other systems alone even when the reading shows the account', async () => {

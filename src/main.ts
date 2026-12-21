@@ -298,9 +298,15 @@ const access = createAccessModule({
   pool,
   readings: accounts.readings,
   executors: accounts.executors,
+  executorsReady: () => accounts.executorsReady(),
 })
+let executorsWereReady = accounts.executorsReady()
 accounts.afterRead(async (systems) => {
   await access.registerSystems(systems)
+  if (!executorsWereReady && accounts.executorsReady()) {
+    executorsWereReady = true
+    await access.reconcileAll()
+  }
   if (accountsConfig.arrivalGrants) await access.closeSignedUp(SIGN_UP_SYSTEMS)
 })
 accounts.start()
