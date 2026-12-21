@@ -206,6 +206,7 @@ export const boardExample: AccessBoard = {
       accounts: 6,
       strays: [],
     },
+    { id: 'glitchtip', name: 'GlitchTip', icon: 'bug', state: 'off', readAt: null, accounts: 0, strays: [] },
   ],
   pendingGrants: 5,
 }
