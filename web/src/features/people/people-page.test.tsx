@@ -42,6 +42,19 @@ describe('people page', () => {
     expect(html).toContain('Chegando<b class="e-num">2</b>')
   })
 
+  it('leaves no trace of the leave group when the server names nobody in it', () => {
+    const rows = list.rows.map((row) =>
+      row.group === 'on_leave' ? { ...row, group: 'active' as const, status: 'active' as const } : row,
+    )
+    const data = { rows, counts: { ...list.counts, active: 28, on_leave: 0 } }
+    for (const group of ['active', 'on_leave'] as const) {
+      const html = render(group, data)
+      expect(html.toLowerCase()).not.toContain('afastada')
+      expect(html).toMatch(/aria-checked="true"[^>]*>Ativas<b class="e-num">28<\/b><\/button>/)
+      expect(html).toContain('Hugo Valença')
+    }
+  })
+
   it('lists each person with position, level, team and leader, linking to their pages', () => {
     const html = render()
     expect(html).toContain(`href="/people/${id('lara')}"`)
@@ -117,7 +130,7 @@ describe('people page', () => {
 
   it('says so when a group is empty', () => {
     const empty: PeopleList = { rows: [], counts: { active: 0, on_leave: 0, left: 0, arriving: 0 } }
-    const html = render('on_leave', empty)
+    const html = render('arriving', empty)
     expect(html).toContain('Ninguém neste grupo')
     expect(html).not.toContain('e-toolbar')
   })

@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { asSeenBy } from '../core/leave.js'
 import { isLeaderOf } from '../core/org.js'
 import { canRead } from '../core/policy.js'
 import { seniorityOf } from '../core/positions.js'
@@ -164,14 +165,16 @@ export async function loadProfile(input: {
   today: string
 }): Promise<Profile | undefined> {
   const { source, viewer, personId, today } = input
-  const person = await source.getPerson(personId)
-  if (!person) return undefined
-  const [people, teams, positions, events] = await Promise.all([
+  if (!(await source.getPerson(personId))) return undefined
+  const [everyone, teams, positions, events] = await Promise.all([
     source.listPeople(),
     source.listTeams(),
     source.listPositions(),
     source.listEvents(viewer, personId),
   ])
+  const people = asSeenBy(viewer, everyone)
+  const person = people.find((candidate) => candidate.id === personId)
+  if (!person) return undefined
   const dir = directory(people, teams, positions)
   const lines = reportingLines(people)
   const position = person.positionId ? dir.positions.get(person.positionId) : undefined

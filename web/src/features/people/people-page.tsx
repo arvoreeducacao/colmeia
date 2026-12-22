@@ -67,6 +67,9 @@ export function parseGroup(value: string | null): PeopleGroup {
   return peopleGroups.find((group) => group === value) ?? 'active'
 }
 
+const isGroupShown = (group: PeopleGroup, counts: PeopleList['counts'] | undefined) =>
+  group !== 'on_leave' || (counts?.on_leave ?? 0) > 0
+
 export function filterRows(
   rows: readonly PeopleRow[],
   group: PeopleGroup,
@@ -157,7 +160,7 @@ function PeopleFilterBar({
 
 export function PeopleContent({
   list,
-  group,
+  group: wantedGroup,
   onGroup,
   filters = noFilters,
   onFilters = () => undefined,
@@ -169,6 +172,7 @@ export function PeopleContent({
   onFilters?: (filters: PeopleFilters) => void
 }) {
   const [query, setQuery] = useState('')
+  const group = !list || isGroupShown(wantedGroup, list.counts) ? wantedGroup : 'active'
   const rows = list ? filterRows(list.rows, group, query, filters) : []
   const searching = query.trim().length > 0
   const filtering = Boolean(filters.team || filters.level)
@@ -201,7 +205,9 @@ export function PeopleContent({
               label={text.tabs.label}
               value={group}
               onChange={onGroup}
-              tabs={peopleGroups.map((id) => ({ id, label: text.tabs[id], count: list?.counts[id] ?? 0 }))}
+              tabs={peopleGroups
+                .filter((id) => isGroupShown(id, list?.counts))
+                .map((id) => ({ id, label: text.tabs[id], count: list?.counts[id] ?? 0 }))}
               countsLoading={!list}
             />
             {!list || list.counts[group] > 0 ? (

@@ -1,3 +1,4 @@
+import { asSeenBy } from '../core/leave.js'
 import { isSelectable, positionLabel } from '../core/positions.js'
 import type { Person, Viewer } from '../core/types.js'
 import {
@@ -576,6 +577,7 @@ export class AccessService {
       repository.listTasks({ status: 'open' }),
       repository.listTasks({ status: 'dismissed' }),
     ])
+    const statuses = new Map(asSeenBy(viewer, everyone).map((person) => [person.id, person.status]))
     const kept = keptPairs(dismissedTasks, everyone)
     const readings = this.liveReadings(everyone)
     const live = new Map(readings.live.map((reading) => [reading.id, reading]))
@@ -620,7 +622,7 @@ export class AccessService {
           name: person.preferredName ?? person.name,
           positionId: person.positionId,
           teamId: person.teamId,
-          status: person.status,
+          status: statuses.get(person.id) ?? person.status,
           note: noteFor(person, tasks, today),
           cells,
           tasks: taskIds,
