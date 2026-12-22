@@ -203,8 +203,8 @@ describe('admission starters and time', () => {
       'prepare_accountant_package',
       'draft_signature',
       'brief_leader',
-      'send_welcome',
       'prepare_access',
+      'draft_email',
       'draft_email',
       'complete_admission',
       'request_kit',
@@ -227,9 +227,10 @@ describe('admission starters and time', () => {
           continue
         expect(titles.some((title) => title === step.name || title.startsWith(`${step.name} (`))).toBe(true)
       }
-      expect(starter.definition.documents.some((document) => /primeiro dia/i.test(document.title))).toBe(
-        false,
+      const firstDay = starter.definition.documents.find(
+        (document) => document.title === 'Como será o primeiro dia',
       )
+      expect(firstDay?.body).toContain('{agenda_primeiro_dia}')
       expect(starter.definition.documents.every((document) => !/senha:/i.test(document.body))).toBe(true)
     }
     for (const starter of admissionStarters) {

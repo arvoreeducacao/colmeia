@@ -8,6 +8,7 @@ import { linksIn } from '../quick-links/own-links.js'
 import { canFollowAdmissions } from './access.js'
 import { AdmissionPage } from './admission-page.js'
 import { AdmissionsPage } from './admissions-page.js'
+import { EmailPage } from './email-page.js'
 import { JourneyPage } from './journey-page.js'
 import './admission.css'
 
@@ -24,6 +25,7 @@ export const feature: Feature = {
   routes: [
     { path: 'admissions', element: <AdmissionsPage /> },
     { path: 'admissions/:requestId', element: <AdmissionPage /> },
+    { path: 'admissions/:requestId/emails/:stepKey', element: <EmailPage /> },
     { path: 'me/journey', element: <JourneyPage /> },
     { path: 'me/integration', element: <Navigate to="/me/journey" replace /> },
   ],

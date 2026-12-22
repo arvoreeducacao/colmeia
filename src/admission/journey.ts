@@ -12,12 +12,14 @@ import {
   requestRef,
 } from '../flows/engine.js'
 import { leaderOf } from '../flows/handoff.js'
-import type { FlowRequest, FlowStep } from '../flows/model.js'
+import { type FlowRequest, type FlowStep, scheduledEmail } from '../flows/model.js'
 import { isPeopleTeam } from '../flows/policy.js'
 import { salaryText } from '../promotion/model.js'
 import type { RecruitingHires } from '../recruiting/hires.js'
+import type { Calendar } from '../recruiting/ports.js'
 import type { SlackDirect } from '../slack/web-api.js'
 import { emailSubject } from './email-starter.js'
+import { firstDayAgenda, sendMoment, sendMomentText } from './first-day.js'
 import {
   checkinQuestions,
   JOURNEY_CHECKIN,
@@ -28,7 +30,8 @@ import {
   JOURNEY_REVIEW,
   PLACEHOLDER,
 } from './journey-starter.js'
-import { applicationOf } from './model.js'
+import { applicationOf, type BookedMeeting, meetingsOutputSchema } from './model.js'
+import { dayLabel } from './time.js'
 
 export {
   checkinQuestions,
@@ -82,6 +85,8 @@ export const journeyOutputSchema = z.object({
   noAnswer: z.boolean().optional(),
   reading: readingSchema.nullable().optional(),
   needsText: z.boolean().optional(),
+  approvedAt: z.string().nullable().optional(),
+  agenda: z.string().nullable().optional(),
 })
 export type JourneyOutput = z.infer<typeof journeyOutputSchema>
 
@@ -93,6 +98,8 @@ export type JourneyDeps = {
   actions?: AgentActionLog
   baseUrl: string
   slackSignupUrl?: string | null
+  calendar?: Pick<Calendar, 'eventTime'>
+  timeZone?: string
 }
 
 export function slackSignupUrlOf(env: NodeJS.ProcessEnv): string | null {
@@ -123,6 +130,11 @@ const parseOutput = (value: unknown): JourneyOutput | null => {
   return parsed.success ? parsed.data : null
 }
 
+function scheduledFor(step: Pick<FlowStep, 'definition' | 'output'>): boolean {
+  const output = parseOutput(step.output)
+  return step.definition.action === JOURNEY_EMAIL && Boolean(output?.approvedAt) && !output?.sentAt
+}
+
 function unfinished(text: string): void {
   if (PLACEHOLDER.test(text)) {
     throw new FlowError('invalid_input', 'the message still has a part to complete')
@@ -140,6 +152,7 @@ const journeyActions: readonly string[] = [
 ]
 
 const PAY = '{remuneracao}'
+const FIRST_DAY_AGENDA = '{agenda_primeiro_dia}'
 const PERSON_UNREACHABLE = 'O Slack não achou a pessoa.'
 const sentBy = { slack: 'Mandada no Slack.' } as const
 const PAY_PURPOSE = 'admission_proposal_email'
@@ -182,6 +195,8 @@ export type TemplateValues = {
   workEmail?: string | null
   startDate?: string | null
   slackSignupUrl?: string | null
+  startLabel?: string | null
+  agenda?: string | null
 }
 
 const SLACK_SIGNUP = '{slack_cadastro}'
@@ -207,6 +222,8 @@ export function fillTemplate(body: string, values: TemplateValues): string {
     .replaceAll('{dia_pagamento}', company.payday)
     .replaceAll('{email_trabalho}', values.workEmail ?? '[cole aqui o e-mail de trabalho]')
     .replaceAll('{data_inicio}', shortDay(values.startDate ?? null))
+    .replaceAll('{dia_inicio}', values.startLabel ?? '[cole aqui a data de início]')
+    .replaceAll(FIRST_DAY_AGENDA, values.agenda ?? '[cole aqui a agenda do primeiro dia]')
     .trim()
 }
 
@@ -240,6 +257,40 @@ export class JourneyService {
   private direct: SlackDirect | undefined
 
   constructor(private readonly deps: JourneyDeps) {}
+
+  private get timeZone(): string {
+    return this.deps.timeZone ?? 'America/Sao_Paulo'
+  }
+
+  private async firstDayMeetings(request: FlowRequest): Promise<BookedMeeting[] | 'not_booked'> {
+    const step = (await this.deps.engine.stepsOf(request.id)).find(
+      (candidate) => candidate.definition.action === 'schedule_meetings',
+    )
+    if (!step || step.status === 'skipped') return []
+    if (step.status !== 'done') return 'not_booked'
+    const booked = meetingsOutputSchema.safeParse(step.output)
+    if (!booked.success) return []
+    const current = await Promise.all(
+      booked.data.meetings.map(async (meeting) => {
+        const time = await this.deps.calendar?.eventTime(meeting.hostId, meeting.eventId).catch(() => null)
+        if (time?.cancelled) return null
+        return time ? { ...meeting, startsAt: time.startsAt, endsAt: time.endsAt } : meeting
+      }),
+    )
+    return current.filter((meeting) => meeting !== null)
+  }
+
+  private async withCurrentAgenda(
+    request: FlowRequest,
+    output: JourneyOutput,
+  ): Promise<JourneyOutput | null> {
+    if (!output.agenda || !output.draft?.includes(output.agenda)) return output
+    const meetings = await this.firstDayMeetings(request)
+    const agenda =
+      meetings === 'not_booked' ? null : firstDayAgenda(meetings, request.anchorDate, this.timeZone)
+    if (!agenda) return null
+    return { ...output, agenda, draft: output.draft.replace(output.agenda, () => agenda) }
+  }
 
   connectSlack(direct: SlackDirect): void {
     this.direct = direct
@@ -301,6 +352,7 @@ export class JourneyService {
   private async messageRun(ctx: ActionContext): Promise<ActionResult> {
     const previous = parseOutput(ctx.step.output)
     if (previous?.sentAt) return { status: 'done', note: this.sentNote(ctx), output: previous }
+    if (previous?.approvedAt) return this.sendScheduled(ctx, previous)
     const { name, leader, person } = await this.names(ctx.request)
     if (!name)
       return {
@@ -313,15 +365,26 @@ export class JourneyService {
     if (!document) {
       return { status: 'skipped', note: 'O modelo não tem o texto desta mensagem.' }
     }
+    const meetings = document.body.includes(FIRST_DAY_AGENDA) ? await this.firstDayMeetings(ctx.request) : []
+    if (meetings === 'not_booked') {
+      return {
+        status: 'waiting',
+        note: 'Espera as reuniões da primeira semana na agenda.',
+        wakeAt: new Date(ctx.now.getTime() + DAY),
+      }
+    }
+    const agenda = firstDayAgenda(meetings, ctx.request.anchorDate, this.timeZone)
     const draft = fillTemplate(document.body, {
       name,
       leader,
       company,
+      agenda,
+      startLabel: ctx.request.anchorDate ? dayLabel(ctx.request.anchorDate, this.timeZone) : null,
       workEmail: person?.workEmail ?? null,
       startDate: ctx.request.anchorDate,
       slackSignupUrl: this.deps.slackSignupUrl ?? null,
     })
-    if (PLACEHOLDER.test(document.body)) {
+    if (PLACEHOLDER.test(draft)) {
       if (ctx.step.approval) {
         return {
           status: 'done',
@@ -336,7 +399,7 @@ export class JourneyService {
       }
     }
     if (ctx.step.approval) {
-      return { status: 'done', note: this.readyNote(ctx), output: { draft, sentAt: null } }
+      return { status: 'done', note: this.readyNote(ctx), output: { draft, sentAt: null, agenda } }
     }
     if (ctx.step.definition.action !== JOURNEY_MESSAGE) {
       return {
@@ -367,18 +430,41 @@ export class JourneyService {
     if (!previous?.draft) return undefined
     if (previous.sentAt) return { note: 'Aprovado e mandado por e-mail.', output: previous }
     unfinished(previous.draft)
-    if (!previous.draft.includes(PAY) && (await this.deliver(ctx.request, ctx.step, previous.draft))) {
+    if (previous.draft.includes(PAY)) {
+      return this.manual(
+        previous.draft,
+        'Não há canal com a pessoa. O valor da proposta está no cadastro, com acesso de remuneração.',
+      )
+    }
+    const approved = { ...previous, approvedAt: ctx.now.toISOString() }
+    return this.sendScheduled(ctx, approved)
+  }
+
+  private async sendScheduled(ctx: ActionContext, approved: JourneyOutput): Promise<ActionResult> {
+    const moment = scheduledEmail(ctx.step.definition) ? sendMoment(ctx.step.dueDate, this.timeZone) : null
+    if (moment && moment > ctx.now) {
       return {
-        note: 'Aprovado e mandado por e-mail.',
-        output: { ...previous, sentAt: ctx.now.toISOString() },
+        status: 'waiting',
+        note: `Aprovado. Sai em ${sendMomentText(moment, this.timeZone)}.`,
+        output: approved,
+        wakeAt: moment,
       }
     }
-    return this.manual(
-      previous.draft,
-      previous.draft.includes(PAY)
-        ? 'Não há canal com a pessoa. O valor da proposta está no cadastro, com acesso de remuneração.'
-        : 'Não há canal com a pessoa.',
-    )
+    const current = await this.withCurrentAgenda(ctx.request, approved)
+    if (!current?.draft) {
+      return this.manual(
+        approved.draft ?? '',
+        'A agenda do primeiro dia ficou sem reunião, e o e-mail não saiu.',
+      )
+    }
+    if (!(await this.deliver(ctx.request, ctx.step, current.draft))) {
+      return this.manual(current.draft, 'Não há canal com a pessoa.')
+    }
+    return {
+      status: 'done',
+      note: 'Aprovado e mandado por e-mail.',
+      output: { ...current, sentAt: ctx.now.toISOString() },
+    }
   }
 
   private async leaderApproved(ctx: ActionContext): Promise<Partial<ActionResult> | undefined> {
@@ -702,12 +788,16 @@ export class JourneyService {
     if (!step || !journeyActions.includes(step.definition.action ?? '')) {
       throw new JourneyError('not_found', 'step not found')
     }
-    const payrollStep = step.approval === 'payroll' && viewer.roles.includes('payroll')
+    const payrollStep = step.definition.approval === 'payroll' && viewer.roles.includes('payroll')
     if (!isPeopleTeam(viewer) && !payrollStep)
       throw new JourneyError('forbidden', 'only the people team approves the journey')
+    const text = parsed.data.text
+    if (step.status === 'waiting' && text !== null && scheduledFor(step)) {
+      await this.editScheduled(requestId, key, text)
+      return
+    }
     if (step.status !== 'awaiting_approval')
       throw new JourneyError('invalid_state', 'the step is not waiting')
-    const text = parsed.data.text
     if (text !== null) {
       if (PLACEHOLDER.test(text))
         throw new JourneyError('invalid_input', 'the message still has a part to complete')
@@ -738,6 +828,19 @@ export class JourneyService {
       }
     }
     await this.deps.engine.approveStep(viewer, requestId, key)
+  }
+
+  private async editScheduled(requestId: string, key: string, text: string): Promise<void> {
+    if (PLACEHOLDER.test(text))
+      throw new JourneyError('invalid_input', 'the message still has a part to complete')
+    let changed = false
+    await this.deps.engine.patchStep(requestId, key, (current) => {
+      const output = parseOutput(current.output)
+      if (current.status !== 'waiting' || !output || !scheduledFor(current)) return undefined
+      changed = true
+      return { output: { ...output, draft: text } }
+    })
+    if (!changed) throw new JourneyError('invalid_state', 'the e-mail already went out')
   }
 
   async answer(viewer: Viewer, requestId: string, key: string, body: unknown, now: Date): Promise<void> {

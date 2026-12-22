@@ -14,7 +14,6 @@ export const journeyActions: readonly string[] = [
   'send_journey_message',
   'send_checkin',
   'read_checkin',
-  'draft_email',
   'nudge_leader',
 ]
 
@@ -79,7 +78,7 @@ export function markedParts(value: string): { text: string; mark: boolean; start
     })
 }
 
-function Editor({
+export function Editor({
   label,
   value,
   edited,
@@ -145,11 +144,7 @@ export function JourneyApproval({
   const edited = value !== draft.draft
   const missing = unfinished(value)
   const empty = value.trim() === ''
-  const label = leaderActions.includes(step.definition.action)
-    ? text.leaderMessage
-    : step.definition.action === 'draft_email'
-      ? text.personEmail
-      : text.personMessage
+  const label = leaderActions.includes(step.definition.action) ? text.leaderMessage : text.personMessage
   const [tried, setTried] = useState(false)
   const approve = async () => {
     if (!open) {

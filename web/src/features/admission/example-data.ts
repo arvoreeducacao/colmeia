@@ -1,6 +1,6 @@
 import { checkinQuestions } from '../../../../src/admission/journey-starter.js'
 import { admissionStarters } from '../../../../src/admission/starters.js'
-import { addDays, type FlowStepDefinition } from '../../../../src/flows/model.js'
+import { addDays, type FlowStepDefinition, stepDates } from '../../../../src/flows/model.js'
 import { exampleOrg, examplePeopleIds, exampleTeamIds } from '../../../../src/org/fixtures.js'
 import type {
   AdmissionRequest,
@@ -68,7 +68,7 @@ export function admissionListExample(): { requests: AdmissionRequest[] } {
         startDate(),
         ['payroll', 'people_team'],
         [
-          { owner: 'people_team', name: 'Mensagem de boas-vindas', dueDate: addDays(startDate(), -5) },
+          { owner: 'people_team', name: 'Como será o primeiro dia', dueDate: addDays(startDate(), -3) },
           { owner: 'payroll', name: 'Exame admissional', dueDate: addDays(startDate(), -5) },
         ],
       ),
@@ -93,12 +93,22 @@ function steps(anchor: string | null, states: Record<string, StepState>): StepVi
       status: state.status,
       note: state.note,
       output: state.output ?? null,
-      dueDate: anchor ? addDays(anchor, definition.day) : null,
+      dueDate: stepDates(definition, anchor).dueDate,
       canAct: true,
       canDecide: definition.approval !== null,
     }
   })
 }
+
+const longDay = (date: string) =>
+  new Intl.DateTimeFormat('pt-BR', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+    timeZone: 'UTC',
+  }).format(new Date(`${date}T12:00:00Z`))
+
+const firstDayLines = '9h: Boas-vindas com Gente\n10h: DP e benefícios\n11h30: Café com a liderança'
 
 function meetings(anchor: string): BookedMeeting[] {
   const people = examplePeopleIds
@@ -170,7 +180,26 @@ export function admissionViewExample(requestId: string): RequestView {
         documents: { status: 'done', note: '7 de 7 documentos.' },
         signature: { status: 'done', note: 'Contrato assinado.' },
         leader_brief: { status: 'done', note: 'Ícaro recebeu o resumo da chegada.' },
-        welcome: { status: 'done', note: 'E-mail de boas-vindas enviado.' },
+        ...Object.fromEntries(
+          [
+            'proposal_email',
+            'medical_exam_email',
+            'bank_account_email',
+            'equipment_email',
+            'first_day_email',
+            'work_email_email',
+          ].map((key, index) => [
+            key,
+            {
+              status: 'done' as const,
+              note: 'Aprovado e mandado por e-mail.',
+              output: {
+                draft: 'Oi, Aurora! Está tudo certo para a sua chegada.',
+                sentAt: isoAt(addDays(arrival, index * 2 - 14), '09:00'),
+              },
+            },
+          ]),
+        ),
         access: { status: 'done', note: '3 acessos liberados.' },
         first_day: { status: 'done', note: 'Aurora começou. A IA abriu o período de experiência.' },
         kit: { status: 'done', note: 'Kit entregue.' },
@@ -209,7 +238,34 @@ export function admissionViewExample(requestId: string): RequestView {
         note: '4 reuniões marcadas. Café com a liderança passou para 11:30 porque Ícaro tinha outra reunião.',
         output: { meetings: meetings(anchor) },
       },
-      proposal_email: { status: 'done', note: 'Aprovado e mandado por e-mail.' },
+      proposal_email: {
+        status: 'done',
+        note: 'Aprovado e mandado por e-mail.',
+        output: {
+          draft:
+            'Oi, Aurora! Que bom que você topou vir para a Árvore. Seguem os detalhes da proposta que combinamos na conversa:\n\nContratação: CLT\nSalário: {remuneracao}\n\nQualquer dúvida, é só responder este e-mail.',
+          sentAt: isoAt(addDays(today(), -11), '15:20'),
+        },
+      },
+      first_day_email: {
+        status: 'awaiting_approval',
+        note: 'E-mail pronto para Gente aprovar.',
+        output: {
+          draft: `Oi, Aurora! Falta pouco para você chegar. O seu primeiro dia é ${longDay(anchor)}, e a agenda está assim:\n\n${firstDayLines}\n\nO convite de cada conversa chega na sua agenda do Google.\n\nResponda este e-mail com uma foto sua, de rosto e com fundo claro. Ela vai para a sua assinatura de e-mail e para o Slack.\n\nQualquer dúvida, é só responder este e-mail. Até lá!`,
+          sentAt: null,
+          agenda: firstDayLines,
+        },
+      },
+      work_email_email: {
+        status: 'waiting',
+        note: 'Aprovado. Sai na véspera, às 9h.',
+        output: {
+          draft:
+            'Oi, Aurora! A sua conta da Árvore é aurora.lins@example.com. Para o primeiro acesso, entre no Google com esse e-mail, clique em "Esqueceu a senha?" e use o código que chega neste seu e-mail pessoal para criar a sua senha.\n\nNo primeiro acesso, ative a verificação em duas etapas do Google em até 3 dias: https://example.com/verificacao.',
+          sentAt: null,
+          approvedAt: isoAt(today(), '08:30'),
+        },
+      },
       equipment_email: {
         status: 'awaiting_approval',
         note: 'E-mail pronto para Gente aprovar.',
@@ -247,7 +303,6 @@ export function admissionViewExample(requestId: string): RequestView {
         note: 'Falta a liderança: nem o cadastro da pessoa nem o time dela têm. Escolha aqui, e o aviso sai sozinho para a liderança.',
         output: { missing: 'leader' },
       },
-      welcome: { status: 'pending', note: null },
       access: { status: 'pending', note: null },
     }),
   }

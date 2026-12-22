@@ -192,7 +192,7 @@ const definition = (collects: CollectedDocument[], payroll: boolean): FlowDefini
         detail: 'Foto e assinatura seguem o guia de assets.arvore.dev, que Gente divide com Comunicação',
         day: -5,
         action: 'draft_signature',
-        prepares: 'A assinatura a partir do cadastro; a foto chega na resposta das boas-vindas',
+        prepares: 'A assinatura a partir do cadastro; a foto chega na resposta do e-mail do primeiro dia',
         approval: 'people_team',
       }),
       step({
@@ -205,20 +205,13 @@ const definition = (collects: CollectedDocument[], payroll: boolean): FlowDefini
         approval: 'people_team',
       }),
       step({
-        key: 'welcome',
-        name: 'Mensagem de boas-vindas',
-        day: -2,
-        action: 'send_welcome',
-        prepares: 'Data, como chegar e a agenda da primeira semana',
-        approval: 'people_team',
-      }),
-      step({
         key: 'access',
         name: 'Acessos do pacote do cargo',
         day: -1,
         action: 'prepare_access',
         prepares: 'Acompanha os pedidos em Acessos até ficarem prontos',
       }),
+      ...email('first_day_email'),
       ...email('work_email_email'),
       step({
         key: 'first_day',

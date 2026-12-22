@@ -411,7 +411,6 @@ describe.skipIf(!testDatabaseUrl)('admission agent', () => {
     ])
     expect(calendar.events[0]?.guestEmails).toEqual(['rafael.pessoal@example.org'])
     expect(steps.documents).toMatchObject({ status: 'waiting' })
-    expect(steps.welcome?.status).toBe('pending')
 
     const first = sent.find((message) => message.subject === 'Documentos da sua admissão')
     expect(first?.subject).toBe('Documentos da sua admissão')
@@ -538,21 +537,7 @@ describe.skipIf(!testDatabaseUrl)('admission agent', () => {
     ).toBe(200)
 
     steps = await stepsOf(id)
-    expect(steps.welcome?.status).toBe('awaiting_approval')
-    expect(steps.welcome?.note).toContain('Boas-vindas pronta para Gente aprovar')
-    expect(steps.welcome?.note).toContain('- segunda-feira, 1 de fevereiro, 10:00: Boas-vindas com Gente')
-    expect(sent.at(-1)?.subject).not.toBe('Seu primeiro dia')
-    expect(steps.access?.status).toBe('pending')
-    expect(
-      (await call(people.peopleTeam, 'POST', `/api/flows/requests/${id}/steps/welcome/approve`)).status,
-    ).toBe(200)
-    steps = await stepsOf(id)
-    expect(steps.welcome?.status).toBe('done')
-    expect(steps.welcome?.note).toBe('Boas-vindas mandada por e-mail.')
-    const welcome = sent.at(-1)
-    expect(welcome?.subject).toBe('Seu primeiro dia')
-    expect(welcome?.body).toContain('segunda-feira, 1 de fevereiro')
-    expect(welcome?.body).toContain('- segunda-feira, 1 de fevereiro, 10:00: Boas-vindas com Gente')
+    expect(steps.first_day_email?.status).toBe('pending')
     expect(steps.access).toMatchObject({
       status: 'waiting',
       note: 'Pedidos abertos em Acessos para o pacote do cargo.',
@@ -637,7 +622,6 @@ describe.skipIf(!testDatabaseUrl)('admission agent', () => {
     expect(accountantDraft).toContain('Documentos na Colmeia: RG ou CNH, Comprovante de endereço')
     expect(accountantDraft).not.toContain('Exame admissional')
     expect(accountantDraft).toContain('Dados a confirmar com DP.')
-    expect(welcome?.body).toContain('Se quiser incluir dependentes no plano de saúde')
     const asPayroll = { personId: people.payroll, roles: ['employee', 'payroll'] as const }
     const inList = async () =>
       (await flows.engine.list(asPayroll, { kind: 'admission' })).find((request) => request.id === id)
@@ -659,7 +643,6 @@ describe.skipIf(!testDatabaseUrl)('admission agent', () => {
     expect(steps.signature?.output).toEqual({
       signature: 'Rafa\nAnalista de Dados\nTime Dados\nrafa.couto@example.com',
     })
-    expect(welcome?.body).toContain('Responda esta mensagem com uma foto sua')
     for (const key of ['accounts', 'equipment', 'signature', 'leader_brief']) {
       await flows.engine.approveStep(asPeopleTeam, id, key)
     }
@@ -674,6 +657,48 @@ describe.skipIf(!testDatabaseUrl)('admission agent', () => {
     expect(leaderDms[1]?.text).toContain(
       'Para preparar: mesa, acessos do time e a primeira tarefa da pessoa.',
     )
+
+    clock = new Date('2027-01-25T12:00:00Z')
+    await flows.engine.tick()
+    const firstDay = (await stepsOf(id)).first_day_email
+    expect(firstDay).toMatchObject({ status: 'awaiting_approval', dueDate: '2027-01-29' })
+    const firstDayDraft = (firstDay?.output as { draft?: string } | undefined)?.draft ?? ''
+    expect(firstDayDraft).toContain('O seu primeiro dia é segunda-feira, 1 de fevereiro')
+    expect(firstDayDraft).toContain(
+      '10h: Boas-vindas com Gente\n11h: DP e benefícios\n11h: Café com a liderança',
+    )
+    expect(firstDayDraft).not.toContain('Onboarding com o CEO')
+    expect(firstDayDraft).toContain('dependentes no plano de saúde')
+    const beforeEmails = sent.length
+    await admission.journey.approve(asPeopleTeam, id, 'first_day_email', { text: null })
+    expect(sent).toHaveLength(beforeEmails)
+    expect((await stepsOf(id)).first_day_email).toMatchObject({
+      status: 'waiting',
+      note: 'Aprovado. Sai em sexta-feira, 29 de janeiro, às 9h.',
+      wakeAt: '2027-01-29T12:00:00.000Z',
+    })
+    await admission.journey.approve(asPeopleTeam, id, 'first_day_email', {
+      text: `${firstDayDraft}\n\nTime de Gente`,
+    })
+    clock = new Date('2027-01-28T12:00:00Z')
+    await flows.engine.tick()
+    await flows.engine.wake(id, 'first_day_email')
+    expect(sent).toHaveLength(beforeEmails)
+    const coffee = calendar.events.find((event) => event.title.startsWith('Café com a liderança'))
+    calendar.move(coffee?.eventId as string, '2027-02-01T18:30:00.000Z', '2027-02-01T19:00:00.000Z')
+    clock = new Date('2027-01-29T12:00:00Z')
+    await flows.engine.tick()
+    expect(sent.slice(beforeEmails).map((message) => message.subject)).toEqual([
+      'Como será o seu primeiro dia',
+    ])
+    expect(sent.at(-1)?.body).toContain('11h: DP e benefícios\n15h30: Café com a liderança')
+    expect(sent.at(-1)?.body).toContain('Time de Gente')
+    expect((await stepsOf(id)).first_day_email?.status).toBe('done')
+    await flows.engine.tick()
+    expect(sent).toHaveLength(beforeEmails + 1)
+    await expect(
+      admission.journey.approve(asPeopleTeam, id, 'first_day_email', { text: 'Oi de novo' }),
+    ).rejects.toThrow('the step is not waiting')
 
     clock = new Date('2027-01-31T12:00:00Z')
     await flows.engine.tick()

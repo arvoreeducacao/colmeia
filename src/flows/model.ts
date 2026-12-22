@@ -252,13 +252,22 @@ export function workingDayOnOrBefore(date: string, daysOff: ReadonlySet<string>)
   return day
 }
 
+export const EMAIL_LEAD_DAYS = 5
+
+export const scheduledEmail = (step: Pick<FlowStepDefinition, 'until'> & { action?: string | null }) =>
+  step.action === 'draft_email' && !step.until
+
 export function stepDates(
-  step: Pick<FlowStepDefinition, 'day' | 'until' | 'collects'>,
+  step: Pick<FlowStepDefinition, 'day' | 'until' | 'collects'> & { action?: string | null },
   anchorDate: string | null,
   daysOff: ReadonlySet<string> = new Set(),
 ): { dueDate: string | null; runsOn: string | null } {
   if (!anchorDate) return { dueDate: null, runsOn: null }
   const date = addDays(anchorDate, step.day)
+  if (scheduledEmail(step)) {
+    const dueDate = workingDayOnOrBefore(date, daysOff)
+    return { dueDate, runsOn: addDays(dueDate, -EMAIL_LEAD_DAYS) }
+  }
   const dueDate = step.until && step.collects.length > 0 ? workingDayOnOrBefore(date, daysOff) : date
   return { dueDate, runsOn: step.until ? null : dueDate }
 }

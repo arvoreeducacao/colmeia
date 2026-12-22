@@ -1511,7 +1511,7 @@ export class AdmissionService {
       .join('\n')
     return {
       status: 'done',
-      note: 'Assinatura pronta para Gente aprovar. A foto chega na resposta das boas-vindas, e o guia de foto e assinatura está em https://assets.arvore.dev.',
+      note: 'Assinatura pronta para Gente aprovar. A foto chega na resposta do e-mail do primeiro dia, e o guia de foto e assinatura está em https://assets.arvore.dev.',
       output: { signature },
     }
   }
