@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import type { AgentActionLog } from '../../agents/actions.js'
 import { type ModelGateway, ModelGatewayError } from '../../agents/gateway.js'
 import type { PersonActivity, PersonEvidence } from '../../conversations/service.js'
+import { isLeaderOf } from '../../core/org.js'
 import { canReadAssessment } from '../../core/policy.js'
 import type { CoreStore } from '../../core/store.js'
 import type { Person, Viewer } from '../../core/types.js'
@@ -531,10 +532,12 @@ export class ProbationService {
     }
   }
 
-  async list(viewer: Viewer, filter: { status: 'open' | 'all' }) {
+  async list(viewer: Viewer, filter: { status: 'open' | 'all'; scope?: 'all' | 'team' }) {
     const lines = await this.deps.core.reportingLines()
     const periods = (await this.deps.store.periods(filter.status === 'open' ? { open: true } : {})).filter(
-      (period) => canReadAssessment(viewer, period.personId, lines),
+      (period) =>
+        canReadAssessment(viewer, period.personId, lines) &&
+        (filter.scope !== 'team' || isLeaderOf(viewer.personId, period.personId, lines)),
     )
     const [checkpoints, ctx] = await Promise.all([
       this.deps.store.checkpoints(periods.map((period) => period.id)),

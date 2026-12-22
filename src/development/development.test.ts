@@ -5,7 +5,7 @@ import type { Config } from '../config.js'
 import { createConversationsModule } from '../conversations/index.js'
 import { people } from '../core/fixtures.js'
 import { CoreStore } from '../core/store.js'
-import type { Person } from '../core/types.js'
+import type { Person, Viewer } from '../core/types.js'
 import type { Pool } from '../db/pool.js'
 import { openTestDatabase, testDatabaseUrl } from '../db/test-database.js'
 import { createTestVault } from '../security/testing.js'
@@ -212,6 +212,13 @@ describe.skipIf(!testDatabaseUrl)('development plans', () => {
     expect(await names(people.manager)).toEqual(['Bruna', 'Caio'])
     expect(await names(people.peer)).toEqual([])
     expect(await names(people.peopleTeam)).toEqual(['Ana', 'Bruna', 'Caio', 'Diana', 'Marcos'])
+    const inTeam = async (personId: string, ...roles: Viewer['roles'][number][]) =>
+      (await development.service.requestable({ personId, roles: ['employee', ...roles] }, 'team')).map(
+        (p) => p.name,
+      )
+    expect(await inTeam(people.manager)).toEqual(['Bruna', 'Caio'])
+    expect(await inTeam(people.manager, 'people_team')).toEqual(['Bruna', 'Caio'])
+    expect(await inTeam(people.peopleTeam, 'people_team')).toEqual([])
   })
 
   it('lets only the leaders or the people team ask for a plan', async () => {

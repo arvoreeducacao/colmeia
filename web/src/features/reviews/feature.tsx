@@ -74,7 +74,7 @@ export const feature: Feature = {
   ],
   nav: [
     { slot: 'probation', to: '/probation', visible: canFollowReviews, useBadge: useWaitingDecisionBadge },
-    { slot: 'performance', to: '/reviews/cycles', visible: canFollowReviews },
+    { slot: 'performance', to: '/reviews/cycles', also: ['/reviews/history'], visible: canFollowReviews },
     { slot: 'team_reviews', to: teamCyclesPath, visible: leadsSomeone, useBadge: useReviewsToSignBadge },
     { slot: 'my_reviews', to: '/me/reviews', useBadge: useSelfReviewBadge },
   ],

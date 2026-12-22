@@ -63,7 +63,7 @@ async function orExample<T>(load: () => Promise<T[]>, example: () => Promise<T[]
 const orEmpty = <T>(load: Promise<T[]>): Promise<T[]> => load.catch(() => [])
 
 function loadPeriods(signal: AbortSignal): Promise<ProbationSummary[]> {
-  return fetchJson(`${probationPath}?status=open`, z.array(probationSummarySchema), { signal })
+  return fetchJson(`${probationPath}?status=open&scope=team`, z.array(probationSummarySchema), { signal })
 }
 
 export async function loadTeamActions(signal: AbortSignal): Promise<TeamActions> {

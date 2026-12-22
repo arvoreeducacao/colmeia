@@ -1,6 +1,7 @@
 import { WarningCircle } from '@phosphor-icons/react'
-import { useState } from 'react'
+import { useCallback, useState } from 'react'
 import { useResource } from '../../api/use-resource.js'
+import { useViewScope } from '../../app/team-scope.js'
 import { Button } from '../../ui/button.js'
 import { Dialog } from '../../ui/dialog.js'
 import { Select } from '../../ui/select.js'
@@ -81,7 +82,9 @@ export function NewPlanForm({
 }
 
 function NewPlanBody({ onCreated, onCancel }: { onCreated: (planId: string) => void; onCancel: () => void }) {
-  const resource = useResource(loadCandidates)
+  const scope = useViewScope()
+  const load = useCallback((signal: AbortSignal) => loadCandidates(signal, scope), [scope])
+  const resource = useResource(load)
   if (resource.status === 'loading') return <p className="e-muted">{text.loading}</p>
   if (resource.status === 'error') return <p className="e-field-error">{text.failure}</p>
   return <NewPlanForm candidates={resource.data} onCreated={onCreated} onCancel={onCancel} />

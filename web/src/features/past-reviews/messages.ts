@@ -36,6 +36,7 @@ export const messages = {
     person: 'Pessoa',
     cycle: 'Ciclo',
     state: 'Situação',
+    feedback: 'Feedback',
     from: 'De',
     to: 'Para',
     kind: 'Tipo',
@@ -57,16 +58,29 @@ export const messages = {
     mean: 'Média',
     noAuthor: 'Autoria não registrada',
   },
-  feedback: { title: 'Feedback de {giver} para {receiver}', noText: 'O texto não veio do sistema anterior.' },
+  feedback: {
+    title: 'Feedback de {giver} para {receiver}',
+    received: 'Recebido de {name}',
+    given: 'Dado para {name}',
+    noText: 'O texto não veio do sistema anterior.',
+  },
   survey: {
     open: 'Resposta escrita, só com o total',
     hidden: 'Oculta para proteger quem respondeu',
     few: 'Menos de {min} respostas',
   },
   empty: {
-    nothing: {
+    all: {
       title: 'Nada por aqui',
       text: 'As avaliações, os feedbacks e as pesquisas do sistema anterior aparecem aqui.',
+    },
+    mine: {
+      title: 'Nada por aqui',
+      text: 'As suas avaliações e os feedbacks que você recebeu ou deu no sistema anterior aparecem aqui.',
+    },
+    team: {
+      title: 'Nada por aqui',
+      text: 'As avaliações do seu time no sistema anterior aparecem aqui.',
     },
     noMatch: { title: 'Nada encontrado', text: 'Mude a busca ou os filtros.' },
   },

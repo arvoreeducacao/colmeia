@@ -6,6 +6,7 @@ import type { NavSlot } from '../shell/nav.js'
 export type NavEntry = {
   slot: NavSlot
   to: string
+  also?: readonly string[]
   visible?: (session: Session) => boolean
   useBadge?: () => number | undefined
   strongBadge?: boolean

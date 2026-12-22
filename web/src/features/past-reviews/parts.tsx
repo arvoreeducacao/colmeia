@@ -1,44 +1,60 @@
 import { CaretRight, ClockCounterClockwise } from '@phosphor-icons/react'
-import { type ReactNode, useEffect } from 'react'
+import { type ReactNode, useEffect, useMemo } from 'react'
 import { Link } from 'react-router'
 import { ApiError } from '../../api/fetch-json.js'
 import { type Resource, useResource } from '../../api/use-resource.js'
 import { formatCalendarDate, interpolate } from '../../i18n/format.js'
+import { messages as shellMessages } from '../../shell/messages.js'
 import { pageTitle } from '../../shell/page-header.js'
 import { ButtonLink } from '../../ui/button.js'
 import { EmptyState, ErrorState } from '../../ui/empty-state.js'
 import { Skeleton } from '../../ui/skeleton.js'
-import { loadOverview, type PastOverview, type PastReview } from './api.js'
+import { loadOverview, type PastArea, type PastOverview, type PastReview } from './api.js'
 import { messages } from './messages.js'
 
-export const pastReviewsPath = '/reviews/history'
+const slots = shellMessages.nav.slots
+
+export const areas: Record<PastArea, { path: string; parent: { path: string; title: string } }> = {
+  all: { path: '/reviews/history', parent: { path: '/reviews/cycles', title: slots.performance } },
+  mine: { path: '/me/reviews/history', parent: { path: '/me/reviews', title: slots.my_reviews } },
+  team: { path: '/me/team/reviews/history', parent: { path: '/me/team/reviews', title: slots.team_reviews } },
+}
 
 export const isEmpty = (overview: PastOverview) =>
   overview.reviews.length === 0 && overview.feedbacks.length === 0 && !overview.surveys?.length
 
-export function PastReviewsLink() {
-  const resource = useResource(loadOverview)
+export function useOverview(area: PastArea) {
+  return useResource(useMemo(() => loadOverview(area), [area]))
+}
+
+export function PastReviewsLink({ area }: { area: PastArea }) {
+  const resource = useOverview(area)
   if (resource.status !== 'ready' || isEmpty(resource.data)) return null
   return (
-    <ButtonLink to={pastReviewsPath}>
+    <ButtonLink to={areas[area].path}>
       <ClockCounterClockwise aria-hidden="true" />
       {messages.title}
     </ButtonLink>
   )
 }
 
-export function PastHeader({ current }: { current?: string }) {
+export function PastHeader({ area, current }: { area: PastArea; current?: string }) {
+  const { path, parent } = areas[area]
   useEffect(() => {
     document.title = pageTitle(current ?? messages.title)
   }, [current])
   return (
     <header className="e-top">
       <nav aria-label={messages.breadcrumb} className="rc-crumb">
+        <Link className="rc-crumb-link" to={parent.path}>
+          {parent.title}
+        </Link>
+        <CaretRight aria-hidden="true" />
         {current === undefined ? (
           <span aria-current="page">{messages.title}</span>
         ) : (
           <>
-            <Link className="rc-crumb-link" to={pastReviewsPath}>
+            <Link className="rc-crumb-link" to={path}>
               {messages.title}
             </Link>
             <CaretRight aria-hidden="true" />
@@ -51,10 +67,12 @@ export function PastHeader({ current }: { current?: string }) {
 }
 
 export function PastDetail<T>({
+  area,
   resource,
   title,
   children,
 }: {
+  area: PastArea
   resource: Resource<T>
   title: (data: T) => string
   children: (data: T) => ReactNode
@@ -63,7 +81,7 @@ export function PastDetail<T>({
     resource.status === 'error' && resource.error instanceof ApiError && resource.error.status === 404
   return (
     <>
-      <PastHeader current={resource.status === 'ready' ? title(resource.data) : ''} />
+      <PastHeader area={area} current={resource.status === 'ready' ? title(resource.data) : ''} />
       <div className="e-body">
         {resource.status === 'ready' ? (
           children(resource.data)
@@ -74,7 +92,7 @@ export function PastDetail<T>({
             icon={ClockCounterClockwise}
             {...messages.missing}
             action={
-              <ButtonLink to={pastReviewsPath} size="sm">
+              <ButtonLink to={areas[area].path} size="sm">
                 {messages.back}
               </ButtonLink>
             }

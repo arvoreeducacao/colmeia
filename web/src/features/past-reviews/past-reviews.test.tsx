@@ -1,12 +1,13 @@
 import type { ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { MemoryRouter } from 'react-router'
-import { describe, expect, it } from 'vitest'
-import type { PastReview } from './api.js'
+import { describe, expect, it, vi } from 'vitest'
+import { fixtureSession } from '../../session/fixture-session.js'
+import { loadOverview, loadReview, type PastArea } from './api.js'
 import { ReviewCriteria, reviewSummary, SurveyQuestions } from './detail-pages.js'
-import { exampleOverview, exampleReview, exampleReviews, exampleSurvey } from './example.js'
+import { exampleOverview, exampleOverviews, exampleReview, exampleReviews, exampleSurvey } from './example.js'
 import { FeedbacksTab, ReviewsTab, SurveysTab, tabsOf } from './history-page.js'
-import { formatRange, isEmpty, reviewState, withYears } from './parts.js'
+import { formatRange, isEmpty, PastHeader, reviewState, withYears } from './parts.js'
 
 const render = (children: ReactNode) => renderToStaticMarkup(<MemoryRouter>{children}</MemoryRouter>)
 
@@ -52,25 +53,75 @@ describe('past reviews lists', () => {
   })
 
   it('lists people and filters for the people team', () => {
-    const html = render(<ReviewsTab reviews={exampleReviews} />)
+    const html = render(<ReviewsTab reviews={exampleReviews} area="all" />)
     expect(html).toContain('Buscar pessoa')
     expect(html).toContain('href="/reviews/history/reviews/1"')
   })
 
-  it('lists only the cycles when every review is of who reads', () => {
-    const own = exampleReviews.map((review): PastReview => ({ ...review, own: true }))
-    const html = render(<ReviewsTab reviews={own} />)
+  it('lists only the cycles in the own area', () => {
+    const html = render(<ReviewsTab reviews={exampleOverviews.mine.reviews} area="mine" />)
     expect(html).not.toContain('Buscar pessoa')
-    expect(html).not.toContain('Rafaela Monteiro')
+    expect(html).not.toContain('Pessoa')
+    expect(html).not.toContain('Marta')
     expect(html).toContain('Avaliação 2026')
+    expect(html).toContain('href="/me/reviews/history/reviews/11"')
+  })
+
+  it('says in the own area if the feedback was received or given, without the person columns', () => {
+    const html = render(
+      <FeedbacksTab
+        feedbacks={exampleOverviews.mine.feedbacks}
+        area="mine"
+        readerId={fixtureSession.person.id}
+      />,
+    )
+    expect(html).toContain('Recebido de Ícaro Bastos')
+    expect(html).toContain('Dado para Rafaela Monteiro')
+    expect(html).toContain('href="/me/reviews/history/feedbacks/11"')
+    expect(html).not.toContain('Buscar pessoa')
+    expect(html).not.toContain('>Para<')
+  })
+
+  it('keeps the team list inside the team area', () => {
+    const html = render(<ReviewsTab reviews={exampleOverviews.team.reviews} area="team" />)
+    expect(html).toContain('Buscar pessoa')
+    expect(html).toContain('href="/me/team/reviews/history/reviews/1"')
+    expect(html).not.toContain('href="/reviews/history')
+  })
+
+  it('leads each area back to where it started', () => {
+    const header = (area: PastArea) => render(<PastHeader area={area} current="Avaliação" />)
+    expect(header('mine')).toContain('href="/me/reviews/history"')
+    expect(header('mine')).toMatch(/href="\/me\/reviews"[^>]*>Minhas avaliações</)
+    expect(header('team')).toContain('href="/me/team/reviews/history"')
+    expect(header('team')).toMatch(/href="\/me\/team\/reviews"[^>]*>Avaliações</)
+    expect(header('all')).toContain('href="/reviews/history"')
+    expect(header('all')).toMatch(/href="\/reviews\/cycles"[^>]*>Desempenho</)
+  })
+
+  it('asks the server only for what the area shows', async () => {
+    const fetchMock = vi.fn(async (_: string) => Response.json(exampleOverviews.mine))
+    vi.stubGlobal('fetch', fetchMock)
+    const { signal } = new AbortController()
+    for (const area of ['mine', 'team', 'all'] as const) await loadOverview(area)(signal)
+    await loadReview('1', 'team')(signal).catch(() => undefined)
+    vi.unstubAllGlobals()
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
+      '/api/past-reviews?scope=mine',
+      '/api/past-reviews?scope=team',
+      '/api/past-reviews',
+      '/api/past-reviews/reviews/1?scope=team',
+    ])
   })
 
   it('links only the feedback that has a text and names an anonymous giver as such', () => {
-    const html = render(<FeedbacksTab feedbacks={exampleOverview.feedbacks} />)
+    const html = render(<FeedbacksTab feedbacks={exampleOverview.feedbacks} area="all" readerId="" />)
     expect(html).toContain('/feedbacks/1"')
     expect(html).not.toContain('/feedbacks/2"')
     const [first] = exampleOverview.feedbacks
-    expect(render(<FeedbacksTab feedbacks={first ? [{ ...first, giver: null }] : []} />)).toContain('Anônimo')
+    expect(
+      render(<FeedbacksTab feedbacks={first ? [{ ...first, giver: null }] : []} area="all" readerId="" />),
+    ).toContain('Anônimo')
   })
 
   it('lists the surveys', () => {

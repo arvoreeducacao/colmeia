@@ -242,6 +242,11 @@ describe.skipIf(!testDatabaseUrl)('probation check-ins', () => {
       expect((await call(id, 'GET', `/api/reviews/probation/${periodId}`)).status).toBe(403)
       expect((await call(id, 'GET', '/api/reviews/probation')).body).toEqual([])
     }
+    const inTeam = '/api/reviews/probation?status=open&scope=team'
+    for (const id of [people.manager, people.director])
+      expect((await call(id, 'GET', inTeam)).body).toHaveLength(1)
+    for (const id of [people.peopleTeam, people.analyst, people.peer])
+      expect((await call(id, 'GET', inTeam)).body).toEqual([])
     const { rows } = await pool.query(
       "SELECT viewer_id FROM read_audit WHERE field = 'probation_reading' AND allowed = false",
     )

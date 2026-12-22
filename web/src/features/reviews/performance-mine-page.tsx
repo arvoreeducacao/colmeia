@@ -81,7 +81,7 @@ export function MyReviewsPage() {
   const resource = useResource(loadEverything)
   return (
     <>
-      <PageHeader title={text.title} actions={<PastReviewsLink />} />
+      <PageHeader title={text.title} actions={<PastReviewsLink area="mine" />} />
       <div className="e-body pf-mine-list">
         <ModelHead eyebrow={shellMessages.modes.me} title={text.title} summary={text.help} />
         <ResourceView

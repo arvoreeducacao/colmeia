@@ -96,6 +96,15 @@ describe('activeNavItem', () => {
     expect(activeNavItem(nav, '/people/123')?.slot).toBe('people')
   })
 
+  it('lights the entry that also covers a path outside its own', () => {
+    const nav = buildNav(
+      [{ id: 'reviews', routes: [], nav: [{ slot: 'performance', to: '/cycles', also: ['/history'] }] }],
+      peopleTeam,
+    )
+    expect(activeNavItem(nav, '/history/reviews/1')?.mode).toBe('people_ops')
+    expect(activeNavItem(nav, '/histories')).toBeUndefined()
+  })
+
   it('finds nothing outside the menu', () => {
     expect(activeNavItem(buildNav(features, peopleTeam), '/nowhere')).toBeUndefined()
   })

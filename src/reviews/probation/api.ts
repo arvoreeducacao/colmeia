@@ -21,6 +21,7 @@ function handleError(error: unknown): { status: ContentfulStatusCode; body: { er
 const idSchema = z.uuid()
 const daySchema = z.coerce.number().int().min(1).max(365)
 const statusSchema = z.enum(['open', 'all']).default('open')
+const scopeSchema = z.enum(['all', 'team']).default('all')
 
 export function createProbationApi(service: ProbationService): Hono<AuthEnv> {
   const api = new Hono<AuthEnv>()
@@ -31,7 +32,12 @@ export function createProbationApi(service: ProbationService): Hono<AuthEnv> {
   })
 
   api.get('/', async (c) =>
-    c.json(await service.list(c.get('viewer'), { status: statusSchema.parse(c.req.query('status')) })),
+    c.json(
+      await service.list(c.get('viewer'), {
+        status: statusSchema.parse(c.req.query('status')),
+        scope: scopeSchema.parse(c.req.query('scope')),
+      }),
+    ),
   )
   api.post('/', async (c) => c.json(await service.start(c.get('viewer'), await c.req.json()), 201))
   api.get('/candidates', async (c) => c.json(await service.candidates(c.get('viewer'))))
