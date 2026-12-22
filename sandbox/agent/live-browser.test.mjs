@@ -3,7 +3,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import http from 'node:http'
 import os from 'node:os'
 import path from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { WebSocketServer } from 'ws'
 import { addressOf, listeningPorts, targetUrl } from './address.mjs'
 import { createLiveBrowser, parseCommand, pickPage } from './live-browser.mjs'
@@ -161,7 +161,10 @@ describe('the live sandbox browser', () => {
     const watcher = client()
     browser.attach(candidate)
     browser.attach(watcher, { watch: true })
-    await wait(100)
+    await vi.waitFor(
+      () => expect(candidate.received).toContainEqual(expect.objectContaining({ type: 'page' })),
+      { timeout: 4_000 },
+    )
     expect(candidate.received).toContainEqual({ type: 'status', ports: [3000], agent: null })
     expect(candidate.received).toContainEqual({
       type: 'page',
@@ -180,13 +183,54 @@ describe('the live sandbox browser', () => {
     candidate.emit('message', JSON.stringify({ type: 'open', port: 3000, path: '/books' }))
     candidate.emit('message', JSON.stringify({ type: 'open', port: 7681, path: '/' }))
     watcher.emit('message', JSON.stringify({ type: 'text', text: 'should not reach the page' }))
-    await wait(100)
+    await vi.waitFor(
+      () => {
+        expect(watcher.received).toContainEqual(expect.objectContaining({ type: 'frame' }))
+        expect(chromium.calls.map(([method]) => method)).toContain('Page.screencastFrameAck')
+        expect(chromium.calls.map(([method]) => method)).toContain('Page.navigate')
+      },
+      { timeout: 4_000 },
+    )
     expect(watcher.received).toContainEqual({ type: 'frame', image: 'anBn', width: 800, height: 600 })
     expect(candidate.received).toContainEqual({ type: 'refused' })
     const methods = chromium.calls.map(([method]) => method)
     expect(methods).toContain('Page.screencastFrameAck')
     expect(methods).not.toContain('Input.insertText')
     expect(chromium.calls).toContainEqual(['Page.navigate', { url: 'http://localhost:3000/books' }])
+  })
+
+  it('survives a browser that refuses the connection or goes away while connecting', async () => {
+    const server = http.createServer((_req, res) => {
+      const { port } = server.address()
+      res.end(
+        JSON.stringify([
+          { type: 'page', url: 'about:blank', title: '', webSocketDebuggerUrl: `ws://127.0.0.1:${port}/1` },
+        ]),
+      )
+    })
+    let refused = 0
+    server.on('upgrade', (_req, socket) => {
+      refused += 1
+      socket.destroy()
+    })
+    const port = await listen(server)
+    closing.push(async () => {
+      server.closeAllConnections()
+      await new Promise((resolve) => server.close(resolve))
+    })
+    const browser = createLiveBrowser({
+      agentPort: 7681,
+      filesPort: () => 40_000,
+      chromium: async () => `http://127.0.0.1:${port}`,
+      agentCdpUrl: 'http://127.0.0.1:1',
+      ports: async () => '',
+    })
+    closing.push(async () => browser.close())
+    const candidate = client()
+    browser.attach(candidate)
+    await vi.waitFor(() => expect(refused).toBeGreaterThan(0), { timeout: 4_000 })
+    await wait(50)
+    expect(candidate.received).toContainEqual({ type: 'status', ports: [], agent: null })
   })
 
   it('serves the files of the workspace to its own browser only inside the folder', async () => {

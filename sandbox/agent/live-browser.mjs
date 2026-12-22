@@ -155,11 +155,12 @@ function connectPage(url, { onFrame, onPage, onDialog, onClose }) {
     onClose()
   }
   socket.addEventListener('close', closed)
-  socket.addEventListener('error', () => socket.close())
+  socket.addEventListener('error', closed)
   return {
     opened: new Promise((resolve) => {
       socket.addEventListener('open', () => resolve(true))
       socket.addEventListener('close', () => resolve(false))
+      socket.addEventListener('error', () => resolve(false))
     }),
     send,
     report,
