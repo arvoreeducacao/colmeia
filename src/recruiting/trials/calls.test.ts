@@ -88,6 +88,7 @@ const transcriptOf = (lines: number) =>
 function createFakeVoice() {
   const conversations = new Map<string, ProviderConversation>()
   const created: Record<string, unknown>[] = []
+  const deleted: string[] = []
   const client: VoiceClient = {
     async ensureSecret() {
       return 'secret-1'
@@ -111,8 +112,12 @@ function createFakeVoice() {
         ? new Response('audio-bytes', { headers: { 'content-type': 'audio/mpeg' } })
         : null
     },
+    async deleteConversation(id) {
+      deleted.push(id)
+      conversations.delete(id)
+    },
   }
-  return { client, conversations, created }
+  return { client, conversations, created, deleted }
 }
 
 const finished = (callId: string, lines: number, agentId = 'agent-1'): ProviderConversation => ({
@@ -465,5 +470,35 @@ describe.skipIf(!testDatabaseUrl)('the simulated sales call inside Colmeia', () 
     expect(exercise.body.exercise.tests[0].content).toBe(
       'Peça o contato de quem decide e siga com essa pessoa.',
     )
+  })
+
+  it('erases everything the candidate left when they ask', async () => {
+    expect((await h.app.request('/public/recruiting/trials/wrong-token/data', { method: 'DELETE' })).status).toBe(404)
+    expect(await (await open('/data')).json()).toEqual({ stored: true })
+    expect((await open('/data', 'DELETE')).status).toBe(200)
+    expect([...voice.deleted].sort()).toEqual(['conv-1', 'conv-2'])
+    const { rows } = await h.pool.query(
+      `SELECT t.status, t.score, t.result, t.consent_at,
+         (SELECT count(*)::int FROM recruiting_trial_calls WHERE trial_id = t.id) AS calls,
+         (SELECT count(*)::int FROM recruiting_trial_exercise_tests WHERE trial_id = t.id) AS tests
+       FROM recruiting_trials t WHERE t.id = $1`,
+      [trialId],
+    )
+    expect(rows[0]).toEqual({
+      status: 'failed',
+      score: null,
+      result: null,
+      consent_at: null,
+      calls: 0,
+      tests: 0,
+    })
+    const events = await h.pool.query<{ type: string; summary: string; data: object }>(
+      `SELECT type, summary, data FROM recruiting_application_events
+       WHERE application_id = $1 AND type IN ('trial_done', 'trial_erased') ORDER BY type`,
+      [applicationId],
+    )
+    expect(events.rows.map((row) => row.type)).toEqual(['trial_done', 'trial_erased'])
+    expect(JSON.stringify(events.rows)).not.toMatch(/Nota 9|"score"/)
+    expect(await (await open('/data')).json()).toEqual({ stored: false })
   })
 })

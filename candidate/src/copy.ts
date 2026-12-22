@@ -38,6 +38,22 @@ export const startFailures: Record<string, string> = {
   connection: 'A ligação não conectou. Confira a internet e tente de novo.',
 }
 
+export const eraseCopy = {
+  link: 'Apagar meus dados desta etapa',
+  title: 'Apagar os dados desta etapa?',
+  text: 'Vamos apagar a gravação, a transcrição, os testes do exercício e a nota. Não dá para desfazer nem refazer a etapa por este link. A sua candidatura continua, e o time de Gente fica sabendo que você apagou.',
+  confirm: 'Apagar meus dados',
+  busy: 'Apagando…',
+  cancel: 'Voltar',
+  doneTitle: 'Os dados desta etapa foram apagados',
+  doneText: 'Para seguir no processo, responda à mensagem que trouxe o link.',
+}
+
+export const eraseFailure = (code: string | null) =>
+  code === 'invalid_state'
+    ? 'Há uma ligação em andamento. Desligue e tente de novo.'
+    : 'Não conseguimos apagar agora. Tente de novo em alguns minutos.'
+
 export const remaining = (deadlineIso: string, now: number) => {
   const seconds = Math.max(0, Math.floor((Date.parse(deadlineIso) - now) / 1000))
   const hours = Math.floor(seconds / 3600)
