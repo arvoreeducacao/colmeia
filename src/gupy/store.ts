@@ -152,15 +152,16 @@ export function createPostgresGupyStore(pool: Pool, vault: FieldVault): GupyStor
       await pool.query(
         `INSERT INTO gupy_jobs (id, code, name, status, type, num_vacancies, department_name, role_name,
            branch_name, publication_type, created_at, updated_at, published_at, closed_at, description,
-           responsibilities, prerequisites, additional_information, imported_at)
+           responsibilities, prerequisites, additional_information, workplace_type, last_frozen_at, imported_at)
          SELECT id, code, name, status, type, num_vacancies, department_name, role_name,
            branch_name, publication_type, created_at, updated_at, published_at, closed_at, description,
-           responsibilities, prerequisites, additional_information, now()
+           responsibilities, prerequisites, additional_information, workplace_type, last_frozen_at, now()
          FROM jsonb_to_recordset($1::jsonb) AS j(
            id bigint, code text, name text, status text, type text, num_vacancies integer,
            department_name text, role_name text, branch_name text, publication_type text,
            created_at timestamptz, updated_at timestamptz, published_at timestamptz, closed_at timestamptz,
-           description text, responsibilities text, prerequisites text, additional_information text)
+           description text, responsibilities text, prerequisites text, additional_information text,
+           workplace_type text, last_frozen_at timestamptz)
          ON CONFLICT (id) DO UPDATE SET
            code = EXCLUDED.code, name = EXCLUDED.name, status = EXCLUDED.status, type = EXCLUDED.type,
            num_vacancies = EXCLUDED.num_vacancies, department_name = EXCLUDED.department_name,
@@ -169,7 +170,9 @@ export function createPostgresGupyStore(pool: Pool, vault: FieldVault): GupyStor
            updated_at = EXCLUDED.updated_at, published_at = EXCLUDED.published_at,
            closed_at = EXCLUDED.closed_at, description = EXCLUDED.description,
            responsibilities = EXCLUDED.responsibilities, prerequisites = EXCLUDED.prerequisites,
-           additional_information = EXCLUDED.additional_information, imported_at = now()`,
+           additional_information = EXCLUDED.additional_information,
+           workplace_type = EXCLUDED.workplace_type, last_frozen_at = EXCLUDED.last_frozen_at,
+           imported_at = now()`,
         [
           JSON.stringify(
             jobs.map((job) => ({
@@ -191,6 +194,8 @@ export function createPostgresGupyStore(pool: Pool, vault: FieldVault): GupyStor
               responsibilities: job.responsibilities,
               prerequisites: job.prerequisites,
               additional_information: job.additionalInformation,
+              workplace_type: job.workplaceType,
+              last_frozen_at: job.lastFrozenAt,
             })),
           ),
         ],

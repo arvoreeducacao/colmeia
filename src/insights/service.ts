@@ -12,6 +12,7 @@ import {
   type Finding,
   type FunnelOpening,
   findFindings,
+  type HiringPaceFacts,
   type IndicatorInput,
   type Insights,
   movementTeams,
@@ -37,6 +38,7 @@ export class InsightsError extends Error {
 
 export type InsightSources = {
   funnel(): Promise<FunnelOpening[]>
+  hiringPace(): Promise<HiringPaceFacts>
   overdueContacts(): Promise<OverdueContacts>
   surveys(viewer: Viewer): Promise<SurveyFact[]>
   balances(viewer: Viewer): Promise<BalanceFact[]>
@@ -100,10 +102,11 @@ export class InsightsService {
   private async input(viewer: Viewer | null, readExitTypes = true): Promise<IndicatorInput> {
     const today = this.today()
     const { sources } = this.deps
-    const [people, teams, funnel, overdue, surveys, balances] = await Promise.all([
+    const [people, teams, funnel, pace, overdue, surveys, balances] = await Promise.all([
       this.deps.core.listPeople(),
       this.deps.core.listTeams(),
       settle(() => sources.funnel(), [], 'the recruiting funnel'),
+      settle<HiringPaceFacts | null>(() => sources.hiringPace(), null, 'the hiring history'),
       settle(() => sources.overdueContacts(), null, 'the leaders'),
       viewer ? settle(() => sources.surveys(viewer), [], 'the climate surveys') : [],
       viewer ? settle(() => sources.balances(viewer), [], 'the vacation balances') : [],
@@ -119,6 +122,7 @@ export class InsightsService {
           ? await this.exitTypes(viewer, people, today)
           : null,
       funnel,
+      pace,
       leaders,
       overdue,
       surveys,

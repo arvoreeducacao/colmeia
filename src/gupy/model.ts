@@ -14,12 +14,14 @@ export const gupyJobSchema = z.object({
   departmentName: optionalText,
   roleName: optionalText,
   branchName: optionalText,
+  workplaceType: optionalText,
   publicationType: optionalText,
   createdAt: optionalDate,
   updatedAt: optionalDate,
   publishedAt: optionalDate,
   closedAt: optionalDate,
   cancelAt: optionalDate,
+  lastFreezeDate: optionalDate,
   description: optionalText,
   responsibilities: optionalText,
   prerequisites: optionalText,
@@ -69,11 +71,13 @@ export type JobRecord = {
   departmentName: string | null
   roleName: string | null
   branchName: string | null
+  workplaceType: string | null
   publicationType: string | null
   createdAt: string | null
   updatedAt: string | null
   publishedAt: string | null
   closedAt: string | null
+  lastFrozenAt: string | null
   description: string | null
   responsibilities: string | null
   prerequisites: string | null
@@ -119,11 +123,13 @@ export function toJobRecord(job: GupyJob): JobRecord {
     departmentName: clean(job.departmentName),
     roleName: clean(job.roleName),
     branchName: clean(job.branchName),
+    workplaceType: clean(job.workplaceType),
     publicationType: clean(job.publicationType),
     createdAt: validDate(job.createdAt),
     updatedAt: validDate(job.updatedAt),
     publishedAt: validDate(job.publishedAt),
     closedAt: validDate(job.closedAt) ?? validDate(job.cancelAt),
+    lastFrozenAt: validDate(job.lastFreezeDate),
     description: htmlToText(job.description),
     responsibilities: htmlToText(job.responsibilities),
     prerequisites: htmlToText(job.prerequisites),

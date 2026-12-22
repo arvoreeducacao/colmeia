@@ -118,6 +118,73 @@ export function exampleInsights(): Insights {
             ],
           },
         ],
+        pace: {
+          since: '2022-02-02T12:00:00.000Z',
+          openings: 87,
+          medianDays: 33,
+          minimum: 5,
+          cuts: [
+            {
+              key: 'area',
+              groups: [
+                { name: 'Tecnologia', openings: 11, medianDays: 52 },
+                { name: 'Gente', openings: 6, medianDays: 44.4 },
+                { name: 'Implementação', openings: 9, medianDays: 38 },
+                { name: 'Novos Negócios', openings: 24, medianDays: 31 },
+                { name: 'Setor Público', openings: 18, medianDays: 29 },
+                { name: 'Finanças', openings: 13, medianDays: 21 },
+                { name: 'Administrativo', openings: 3, medianDays: null },
+                { name: 'CX', openings: 2, medianDays: null },
+                { name: 'Marketing', openings: 1, medianDays: null },
+              ],
+            },
+            {
+              key: 'seniority',
+              groups: [
+                { name: 'Analista Sênior', openings: 21, medianDays: 45 },
+                { name: 'Analista Pleno', openings: 26, medianDays: 34 },
+                { name: 'Analista Júnior', openings: 29, medianDays: 30 },
+                { name: 'Estagiário(a)', openings: 9, medianDays: 22 },
+                { name: 'Gerente', openings: 2, medianDays: null },
+              ],
+            },
+            {
+              key: 'workplace',
+              groups: [
+                { name: 'hybrid', openings: 40, medianDays: 36 },
+                { name: 'remote', openings: 30, medianDays: 32 },
+                { name: 'on-site', openings: 17, medianDays: 24 },
+              ],
+            },
+          ],
+          slowest: [
+            {
+              id: '1',
+              title: 'Tech Lead de Plataforma',
+              area: 'Tecnologia',
+              closedAt: '2023-03-14T12:00:00.000Z',
+              days: 128.4,
+              paused: true,
+            },
+            {
+              id: '2',
+              title: 'Gerente de Contas',
+              area: 'Novos Negócios',
+              closedAt: '2024-08-02T12:00:00.000Z',
+              days: 97,
+              paused: false,
+            },
+            {
+              id: '3',
+              title: 'Analista de Dados Sênior',
+              area: 'Tecnologia',
+              closedAt: '2026-05-20T12:00:00.000Z',
+              days: 90,
+              paused: false,
+            },
+          ],
+          reply: { applications: 1240, medianDays: 15, slowDays: 40.1 },
+        },
       },
       leadership: { leaders: 31, leadersLate: 5, peopleLate: 9, limitDays: 30 },
       climate: {

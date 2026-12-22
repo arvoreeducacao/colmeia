@@ -18,6 +18,8 @@ import {
   type Note,
   type OpeningFunnel,
 } from './api.js'
+import { Bar } from './bar.js'
+import { HiringPaceCard } from './hiring-pace.js'
 import { indicatorsMessages as t } from './messages.js'
 import { changeText, conversion, findingTitle, findingWhy } from './view.js'
 
@@ -304,7 +306,9 @@ export function WeeklyNote({ note }: { note: Note | null }) {
           <FindingList findings={note.findings} />
         </>
       ) : note ? (
-        <p className="in-note-text">{interpolate(t.note.empty, { date: formatCalendarDate(note.week, 'long') })}</p>
+        <p className="in-note-text">
+          {interpolate(t.note.empty, { date: formatCalendarDate(note.week, 'long') })}
+        </p>
       ) : (
         <p className="in-note-text">{t.note.none}</p>
       )}
@@ -396,15 +400,6 @@ export function Kpis({ indicators }: { indicators: Indicators }) {
         }
       />
     </section>
-  )
-}
-
-export function Bar({ value, max }: { value: number; max: number }) {
-  const width = max === 0 || value === 0 ? 0 : Math.max(2, Math.round((value / max) * 100))
-  return (
-    <span className="in-bar" aria-hidden="true">
-      {width > 0 ? <span style={{ width: `${width}%` }} /> : null}
-    </span>
   )
 }
 
@@ -612,6 +607,7 @@ export function IndicatorsView({ data }: { data: Awaited<ReturnType<typeof loadI
       <div className="in-grid">
         <Teams indicators={data.indicators} />
         <Recruiting indicators={data.indicators} />
+        {data.indicators.recruiting.pace ? <HiringPaceCard pace={data.indicators.recruiting.pace} /> : null}
         <ReferralFunnelCard />
       </div>
     </>
