@@ -1922,7 +1922,8 @@ describe.skipIf(!testDatabaseUrl)('the coding interview inside Colmeia', () => {
     expect(await (await call('/setup')).json()).toEqual({
       skills: [],
       claudeMd: null,
-      bring: { skills: true, claudeMd: true },
+      mcpServers: [],
+      bring: { skills: true, claudeMd: true, mcpServers: true },
       locked: false,
     })
     const zip = buildZip([
@@ -1944,12 +1945,27 @@ describe.skipIf(!testDatabaseUrl)('the coding interview inside Colmeia', () => {
     ])
     expect((await call('/setup/skills/extra', 'DELETE')).status).toBe(200)
     expect((await call('/setup/claude-md', 'PUT', json({ content: '- plan first' }))).status).toBe(200)
+    const mcp = (servers: unknown) =>
+      call('/setup/mcp', 'POST', json({ content: json({ mcpServers: servers }) }))
+    expect(
+      (
+        await mcp({
+          docs: { command: 'npx', args: ['docs-mcp'] },
+          spare: { command: 'uvx', args: ['spare'] },
+        })
+      ).status,
+    ).toBe(200)
+    expect((await (await call('/setup/mcp/spare', 'DELETE')).json()).mcpServers).toEqual([
+      { name: 'docs', detail: 'npx -y docs-mcp' },
+    ])
+    const remote = await mcp({ away: { type: 'http', url: 'https://mcp.example.com' } })
+    expect([remote.status, await remote.json()]).toEqual([422, { error: 'mcp_remote', item: 'away' }])
     const { rows } = await h.pool.query<{ setup: string }>('SELECT setup FROM recruiting_coding_setups')
     expect(rows).toHaveLength(1)
     expect(rows[0]?.setup).not.toContain('secret way')
 
     const kit = (await h.call(people.peopleTeam, 'GET', '/coding/prep')).body.kit
-    const bring = { skills: true, claudeMd: false }
+    const bring = { skills: true, claudeMd: false, mcpServers: true }
     await h.call(people.peopleTeam, 'PUT', '/coding/prep', { ...kit, bring })
     expect((await call('/setup/claude-md', 'PUT', json({ content: 'x' }))).status).toBe(422)
 
@@ -1964,7 +1980,13 @@ describe.skipIf(!testDatabaseUrl)('the coding interview inside Colmeia', () => {
     const { setup } = agents.agentAt('10.0.7.1')
     expect(setup?.skills.map((skill) => skill.name)).toEqual(['review', 'tests-first'])
     expect(setup?.claudeMd).toBeNull()
-    const installed = { skills: ['review', 'tests-first'], claudeMd: false, failed: false }
+    expect(setup?.mcpServers).toMatchObject([{ name: 'docs', command: 'npx', args: ['-y', 'docs-mcp'] }])
+    const installed = {
+      skills: ['review', 'tests-first'],
+      claudeMd: false,
+      mcpServers: ['docs'],
+      failed: false,
+    }
     expect((await (await call('')).json()).installed).toMatchObject(installed)
 
     const { attempts } = (await h.call(people.peopleTeam, 'GET', '/coding/live')).body as {

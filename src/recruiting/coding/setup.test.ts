@@ -53,7 +53,7 @@ describe('what the candidate brings', () => {
   })
 
   it('replaces a skill of the same name and keeps the limits', () => {
-    const first = withSkills({ skills: [], claudeMd: null }, [
+    const first = withSkills({ skills: [], claudeMd: null, mcpServers: [] }, [
       pastedSkill('one', 'a'),
       pastedSkill('two', 'b'),
     ])
@@ -65,11 +65,13 @@ describe('what the candidate brings', () => {
     const many = Array.from({ length: SETUP_LIMITS.skills + 1 }, (_, i) => pastedSkill('x', `s${i}`))
     expect(codeOf(() => withSkills(first, many))).toBe('too_many_skills')
     const heavy = Array.from({ length: 5 }, (_, i) => pastedSkill('x'.repeat(500 * 1024), `s${i}`))
-    expect(codeOf(() => checkSetup({ skills: heavy, claudeMd: null }))).toBe('setup_too_large')
+    expect(codeOf(() => checkSetup({ skills: heavy, claudeMd: null, mcpServers: [] }))).toBe(
+      'setup_too_large',
+    )
   })
 
   it('shows names, descriptions and sizes, and drops what the team turned off', () => {
-    const setup = { skills: [pastedSkill(SKILL, null)], claudeMd: 'hi' }
+    const setup = { skills: [pastedSkill(SKILL, null)], claudeMd: 'hi', mcpServers: [] }
     expect(setupView(setup)).toEqual({
       skills: [
         {
@@ -79,8 +81,13 @@ describe('what the candidate brings', () => {
         },
       ],
       claudeMd: 'hi',
+      mcpServers: [],
     })
-    expect(allowedSetup(setup, { skills: false, claudeMd: true })).toEqual({ skills: [], claudeMd: 'hi' })
+    expect(allowedSetup(setup, { skills: false, claudeMd: true, mcpServers: true })).toEqual({
+      skills: [],
+      claudeMd: 'hi',
+      mcpServers: [],
+    })
   })
 })
 

@@ -24,6 +24,11 @@ export function InstalledButton({ installed }: { installed: InstalledSetup }) {
                   <code>{name}</code>
                 </li>
               ))}
+              {installed.mcpServers.map((name) => (
+                <li key={`mcp-${name}`}>
+                  <code>{name}</code> (MCP)
+                </li>
+              ))}
               {installed.claudeMd ? (
                 <li>
                   <code>CLAUDE.md</code>

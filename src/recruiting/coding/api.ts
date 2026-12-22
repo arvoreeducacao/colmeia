@@ -29,6 +29,7 @@ import {
 import { CHALLENGE_ZIP_BYTES, ChallengeZipError, challengeZipErrorCodes } from './challenge-zip.js'
 import { type CodingInvites, MAX_INVITES } from './invites.js'
 import { codingLocaleSchema } from './locale.js'
+import { mcpNameSchema, pastedMcpServers } from './mcp-servers.js'
 import { DEFAULT_PREP_KIT, prepKitSchema, prepMarks } from './prep.js'
 import { SandboxUnavailableError } from './sandbox.js'
 import { type CodingService, LONG_PASTE_CHARS } from './service.js'
@@ -40,6 +41,7 @@ import {
   SetupError,
   setupErrorCodes,
   skillNameSchema,
+  withMcpServers,
   withSkills,
 } from './setup.js'
 import type { CodingStore } from './store.js'
@@ -276,6 +278,25 @@ export function createCodingPublicRoutes(coding: CodingService): Hono {
         'claudeMd',
         (before) => ({ ...before, claudeMd }),
         claudeMd !== null,
+      ),
+    )
+  })
+  api.post('/:token/setup/mcp', async (c) => {
+    const servers = pastedMcpServers(fileSchema.parse(await c.req.json()).content)
+    return c.json(
+      await coding.changeSetup(c.req.param('token'), 'mcpServers', (before) =>
+        withMcpServers(before, servers),
+      ),
+    )
+  })
+  api.delete('/:token/setup/mcp/:name', async (c) => {
+    const name = mcpNameSchema.parse(c.req.param('name'))
+    return c.json(
+      await coding.changeSetup(
+        c.req.param('token'),
+        'mcpServers',
+        (before) => ({ ...before, mcpServers: before.mcpServers.filter((server) => server.name !== name) }),
+        false,
       ),
     )
   })

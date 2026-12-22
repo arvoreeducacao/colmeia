@@ -1,5 +1,15 @@
 import { z } from 'zod'
 import { type Inflate, readZip, type ZipEntry, ZipError } from '../../careers/pages/zip.js'
+import {
+  MCP_LIMITS,
+  type McpServer,
+  type McpServerView,
+  mcpServerSchema,
+  mcpServerView,
+} from './mcp-servers.js'
+import { SetupError } from './setup-errors.js'
+
+export { SetupError, type SetupErrorCode, setupErrorCodes } from './setup-errors.js'
 
 export const SETUP_LIMITS = {
   totalBytes: 2 * 1024 * 1024,
@@ -12,58 +22,24 @@ export const SETUP_LIMITS = {
   depth: 8,
 } as const
 
-export const setupErrorCodes = [
-  'zip_too_large',
-  'zip_invalid',
-  'zip_encrypted',
-  'zip_unsafe',
-  'zip_too_many',
-  'zip_no_skill',
-  'zip_nested_skill',
-  'zip_same_name',
-  'skill_empty',
-  'skill_no_name',
-  'skill_bad_name',
-  'file_bad_name',
-  'file_too_large',
-  'file_not_text',
-  'claude_md_too_large',
-  'too_many_skills',
-  'too_many_files',
-  'setup_too_large',
-  'turned_off',
-] as const
-export type SetupErrorCode = (typeof setupErrorCodes)[number]
-
-export class SetupError extends Error {
-  constructor(
-    readonly code: SetupErrorCode,
-    readonly item: string | null = null,
-  ) {
-    super(`candidate setup: ${code}`)
-  }
-
-  get files(): string[] {
-    return this.item === null ? [] : [this.item]
-  }
-}
-
 export const skillNameSchema = z.string().regex(/^[a-z0-9][a-z0-9-]{0,63}$/)
 
 export type SkillFile = { path: string; content: string }
 export type Skill = { name: string; files: SkillFile[] }
-export type CandidateSetup = { skills: Skill[]; claudeMd: string | null }
+export type CandidateSetup = { skills: Skill[]; claudeMd: string | null; mcpServers: McpServer[] }
 
 export const setupSchema = z.object({
   skills: z.array(
     z.object({ name: skillNameSchema, files: z.array(z.object({ path: z.string(), content: z.string() })) }),
   ),
   claudeMd: z.string().nullable(),
+  mcpServers: z.array(mcpServerSchema).default([]),
 })
 
 export const bringSchema = z.object({
   skills: z.boolean().default(true),
   claudeMd: z.boolean().default(true),
+  mcpServers: z.boolean().default(true),
 })
 export type BringPolicy = z.infer<typeof bringSchema>
 
@@ -71,6 +47,7 @@ export const setupInstallSchema = z.object({
   at: z.iso.datetime(),
   skills: z.array(z.string()),
   claudeMd: z.boolean(),
+  mcpServers: z.array(z.string()).default([]),
   failed: z.boolean(),
 })
 export type SetupInstall = z.infer<typeof setupInstallSchema>
@@ -81,9 +58,10 @@ export type Skipped = { path: string; reason: SkipReason }
 export type SetupView = {
   skills: { name: string; description: string | null; files: { path: string; size: number }[] }[]
   claudeMd: string | null
+  mcpServers: McpServerView[]
 }
 
-export const EMPTY_SETUP: CandidateSetup = { skills: [], claudeMd: null }
+export const EMPTY_SETUP: CandidateSetup = { skills: [], claudeMd: null, mcpServers: [] }
 
 const SKILL_FILE = 'SKILL.md'
 const SEGMENT = /^[\p{L}\p{N}_([@+][\p{L}\p{M}\p{N}._ ()[\]@+,'&~=-]{0,127}$/u
@@ -158,6 +136,7 @@ export function checkClaudeMd(content: string): string | null {
 
 export function checkSetup(setup: CandidateSetup): CandidateSetup {
   if (setup.skills.length > SETUP_LIMITS.skills) throw new SetupError('too_many_skills')
+  if (setup.mcpServers.length > MCP_LIMITS.servers) throw new SetupError('too_many_mcp')
   const files = setup.skills.flatMap((skill) => skill.files)
   if (files.length + (setup.claudeMd ? 1 : 0) > SETUP_LIMITS.files) throw new SetupError('too_many_files')
   const bytes =
@@ -175,12 +154,22 @@ export const withSkills = (setup: CandidateSetup, added: Skill[]): CandidateSetu
   })
 }
 
+export const withMcpServers = (setup: CandidateSetup, added: McpServer[]): CandidateSetup => {
+  const names = new Set(added.map((server) => server.name))
+  return checkSetup({
+    ...setup,
+    mcpServers: [...setup.mcpServers.filter((server) => !names.has(server.name)), ...added],
+  })
+}
+
 export const allowedSetup = (setup: CandidateSetup, bring: BringPolicy): CandidateSetup => ({
   skills: bring.skills ? setup.skills : [],
   claudeMd: bring.claudeMd ? setup.claudeMd : null,
+  mcpServers: bring.mcpServers ? setup.mcpServers : [],
 })
 
-export const isEmptySetup = (setup: CandidateSetup) => !setup.skills.length && !setup.claudeMd
+export const isEmptySetup = (setup: CandidateSetup) =>
+  !setup.skills.length && !setup.claudeMd && !setup.mcpServers.length
 
 export const setupView = (setup: CandidateSetup): SetupView => ({
   skills: setup.skills.map((skill) => ({
@@ -193,6 +182,7 @@ export const setupView = (setup: CandidateSetup): SetupView => ({
     files: skill.files.map((file) => ({ path: file.path, size: bytesOf(file.content) })),
   })),
   claudeMd: setup.claudeMd,
+  mcpServers: setup.mcpServers.map(mcpServerView),
 })
 
 function hiddenPart(path: string): string | null {
