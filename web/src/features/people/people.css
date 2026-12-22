@@ -929,8 +929,8 @@
 }
 
 .mt-card .mt-card-pick {
-  margin-left: auto;
-  align-self: flex-start;
+  flex: none;
+  width: 16px;
   pointer-events: none;
 }
 
@@ -1024,6 +1024,18 @@
   background: none;
 }
 
+.mt-card.is-picking {
+  padding-inline: 12px;
+}
+
+.mt-card.is-pickable:hover:not(.is-picked) {
+  background: color-mix(in srgb, var(--sel) 45%, transparent);
+}
+
+.mt-card.is-picking .mt-card-main:hover .mt-card-name {
+  text-decoration: none;
+}
+
 @media (max-width: 640px) {
   .mt-card {
     flex-direction: column;
@@ -1033,5 +1045,9 @@
   .mt-action,
   .mt-actions li:last-child .mt-action {
     padding: 0 0 12px;
+  }
+
+  .mt-card.is-picking .mt-action {
+    padding-left: 68px;
   }
 }

@@ -117,15 +117,10 @@ function MemberCard({
     const content = (
       <>
         <span className="mt-card-main">
+          <span className={picked ? 'e-check is-on mt-card-pick' : 'e-check mt-card-pick'} aria-hidden="true">
+            {pickable ? <span className="e-check-box">{picked ? <Check weight="bold" /> : null}</span> : null}
+          </span>
           {body}
-          {pickable ? (
-            <span
-              className={picked ? 'e-check is-on mt-card-pick' : 'e-check mt-card-pick'}
-              aria-hidden="true"
-            >
-              <span className="e-check-box">{picked ? <Check weight="bold" /> : null}</span>
-            </span>
-          ) : null}
         </span>
         {lines.length > 0 ? (
           <span className="mt-actions">
@@ -138,7 +133,7 @@ function MemberCard({
         ) : null}
       </>
     )
-    if (!pickable) return <div className="mt-card is-locked">{content}</div>
+    if (!pickable) return <div className="mt-card is-picking is-locked">{content}</div>
     return (
       // biome-ignore lint/a11y/useSemanticElements: web/AGENTS.md forbids the native checkbox; the whole card follows the WAI-ARIA checkbox pattern
       <button
@@ -146,7 +141,7 @@ function MemberCard({
         role="checkbox"
         aria-checked={picked}
         aria-label={interpolate(text.offboard.select, { name: member.name })}
-        className={picked ? 'mt-card is-pickable is-picked' : 'mt-card is-pickable'}
+        className={picked ? 'mt-card is-picking is-pickable is-picked' : 'mt-card is-picking is-pickable'}
         onClick={() => picking.toggle(member.id)}
       >
         {content}
