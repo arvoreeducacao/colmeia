@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { type AgentActionLog, runAgentStep } from '../agents/actions.js'
 import type { ModelGateway } from '../agents/gateway.js'
+import { escapeSlack } from '../careers/reviews/slack.js'
 import type { CoreStore } from '../core/store.js'
 import type { FlowEngine } from '../flows/engine.js'
 import type { FlowRequest, FlowStep } from '../flows/model.js'
@@ -123,7 +124,7 @@ export class AdmissionConversation {
     if (!owner) return
     await this.tell(
       owner,
-      `*${hire.candidateName}* escreveu por e-mail, de um endereço que não é o cadastrado, e a IA não respondeu: "${body.slice(0, 300)}"`,
+      `*${escapeSlack(hire.candidateName)}* escreveu por e-mail, de um endereço que não é o cadastrado, e a IA não respondeu: "${escapeSlack(body.slice(0, 300))}"`,
       request,
     )
   }
@@ -162,7 +163,7 @@ export class AdmissionConversation {
     if (holder) {
       await this.tell(
         holder,
-        `*${hire.candidateName}* escreveu ${channelPhrase[channel]}: "${body.slice(0, 300)}"`,
+        `*${escapeSlack(hire.candidateName)}* escreveu ${channelPhrase[channel]}: "${escapeSlack(body.slice(0, 300))}"`,
         request,
       )
       return
@@ -176,7 +177,7 @@ export class AdmissionConversation {
       if (owner)
         await this.tell(
           owner,
-          `*${hire.candidateName}* escreveu ${channelPhrase[channel]}, e a IA não conseguiu responder: a caixa de e-mail de quem começou a conversa não está conectada na Colmeia. Última mensagem: "${body.slice(0, 300)}"`,
+          `*${escapeSlack(hire.candidateName)}* escreveu ${channelPhrase[channel]}, e a IA não conseguiu responder: a caixa de e-mail de quem começou a conversa não está conectada na Colmeia. Última mensagem: "${escapeSlack(body.slice(0, 300))}"`,
           request,
         )
       return
@@ -192,7 +193,7 @@ export class AdmissionConversation {
     )
     await this.tell(
       owner,
-      `A IA passou para você a conversa ${channelPhrase[channel]} com *${hire.candidateName}*, que está em admissão. ${output.reason}\nÚltima mensagem: "${body.slice(0, 300)}"`,
+      `A IA passou para você a conversa ${channelPhrase[channel]} com *${escapeSlack(hire.candidateName)}*, que está em admissão. ${escapeSlack(output.reason)}\nÚltima mensagem: "${escapeSlack(body.slice(0, 300))}"`,
       request,
     )
   }
