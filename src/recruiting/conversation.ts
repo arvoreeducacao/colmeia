@@ -299,6 +299,41 @@ export class ConversationService {
     )
   }
 
+  private async callLinkReach(loaded: LoadedApplication) {
+    const history = await this.ctx.deps.store.listMessages(
+      agentReader('message_candidate'),
+      loaded.application.id,
+    )
+    const waitsReply = loaded.candidate.hasPhone && !whatsappOpen(history)
+    if (waitsReply && loaded.application.takenOverBy)
+      throw new RecruitingError('invalid_state', 'the WhatsApp window is closed and a person holds the talk')
+    return { history, waitsReply }
+  }
+
+  async previewCallLink(viewer: Viewer, id: string, until: string) {
+    this.ctx.requirePeopleTeam(viewer)
+    const loaded = await this.ctx.requireApplication(viewer, id)
+    const text = await this.trials.previewCallLink(loaded, until)
+    const { waitsReply } = await this.callLinkReach(loaded)
+    return { text: waitsReply ? null : text, waitsReply }
+  }
+
+  async renewCallLink(viewer: Viewer, id: string, until: string): Promise<{ sent: boolean }> {
+    this.ctx.requirePeopleTeam(viewer)
+    const loaded = await this.ctx.requireApplication(viewer, id)
+    const { history, waitsReply } = await this.callLinkReach(loaded)
+    const sent = await this.trials.renewCallLink(
+      loaded,
+      { personId: viewer.personId, name: await this.ctx.nameOf(viewer.personId) },
+      waitsReply ? null : until,
+      async (text) =>
+        waitsReply
+          ? this.deliver(loaded, history, text)
+          : Boolean(await this.deliver(loaded, history, text, viewer.personId)),
+    )
+    return { sent }
+  }
+
   async recordPersonMessage(
     applicationId: string,
     input: { channel: 'whatsapp' | 'email'; body: string; externalId: string; personId: string },

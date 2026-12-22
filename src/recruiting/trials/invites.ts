@@ -16,6 +16,9 @@ export const trialNames: Record<TrialKind, string> = {
   coding: 'Entrevista de código',
 }
 
+const DAY_MS = 86_400_000
+export const MAX_CALL_LINK_DAYS = 30
+
 export type PreviewedTrial = Pick<Trial, 'locale' | 'format' | 'scheduledAt' | 'expiresAt'>
 
 export type TrialSteps = {
@@ -63,7 +66,12 @@ export class TrialsService {
     return true
   }
 
-  private async renew(loaded: LoadedApplication, stage: Stage, kind: TrialKind, plan?: TrialPlan) {
+  private async renew(
+    loaded: LoadedApplication,
+    stage: Stage,
+    kind: TrialKind,
+    { plan, expiresAt }: { plan?: TrialPlan; expiresAt?: string } = {},
+  ) {
     const { application, opening, candidate } = loaded
     const { store } = this.ctx.deps
     const reader = agentReader('trial_invite')
@@ -85,7 +93,7 @@ export class TrialsService {
       stage: stage.key,
       kind,
       externalId: invite.externalId,
-      expiresAt: invite.expiresAt,
+      expiresAt: expiresAt ?? invite.expiresAt,
       at: this.ctx.now(),
       plan,
     })
@@ -156,6 +164,57 @@ export class TrialsService {
     )
   }
 
+  private async renewableCall(loaded: LoadedApplication): Promise<{ stage: Stage; trial: Trial }> {
+    const { application, opening } = loaded
+    const { store } = this.ctx.deps
+    const stage = this.ctx.stageOf(opening, application.stage)
+    const trial =
+      stage.trial === 'sales_call' && application.status === 'active'
+        ? await store.getTrial(application.id, stage.key)
+        : undefined
+    if (!trial || trial.status === 'done')
+      throw new RecruitingError('invalid_state', 'no sales call is open for the candidate')
+    if (await store.inTrialCall(trial.id))
+      throw new RecruitingError('invalid_state', 'the candidate is in a call right now')
+    return { stage, trial }
+  }
+
+  private untilEndOf(day: string): string {
+    const end = Date.parse(`${day}T23:59:00Z`) - this.ctx.hours.utcOffsetMinutes * 60_000
+    const ahead = end - this.ctx.now().getTime()
+    if (!(ahead > 0 && ahead <= (MAX_CALL_LINK_DAYS + 1) * DAY_MS))
+      throw new RecruitingError('invalid_input', 'the link can last up to 30 days')
+    return new Date(end).toISOString()
+  }
+
+  async previewCallLink(loaded: LoadedApplication, until: string): Promise<string> {
+    const { stage, trial } = await this.renewableCall(loaded)
+    return this.textFor(loaded, stage, { ...trial, expiresAt: this.untilEndOf(until) }, '…')
+  }
+
+  async renewCallLink(
+    loaded: LoadedApplication,
+    by: { personId: string; name: string },
+    until: string | null,
+    send: (text: string) => Promise<boolean>,
+  ): Promise<boolean> {
+    const { stage, trial } = await this.renewableCall(loaded)
+    const expiresAt = until ? this.untilEndOf(until) : undefined
+    const fresh = await this.renew(loaded, stage, trial.kind, { expiresAt })
+    const delivered = await send(this.textFor(loaded, stage, fresh.trial, fresh.link))
+    if (delivered) await this.ctx.deps.store.markTrialLinkSent(fresh.trial.id)
+    await this.ctx.event(
+      loaded.application.id,
+      by.personId,
+      'trial_invited',
+      delivered
+        ? `${by.name} mandou um link novo da ${stage.name}`
+        : `${by.name} abriu um link novo da ${stage.name}; ele vai quando a pessoa candidata responder`,
+      { stage: stage.key },
+    )
+    return delivered
+  }
+
   private async sendInvite(
     loaded: LoadedApplication,
     stage: Stage,
@@ -164,7 +223,7 @@ export class TrialsService {
   ): Promise<Trial> {
     const { application } = loaded
     const { store } = this.ctx.deps
-    const { trial, link } = await this.renew(loaded, stage, kind, plan)
+    const { trial, link } = await this.renew(loaded, stage, kind, { plan })
     const text = this.textFor(loaded, stage, trial, link)
     const delivered = await this.steps.send(loaded, text)
     if (delivered) await store.markTrialLinkSent(trial.id)

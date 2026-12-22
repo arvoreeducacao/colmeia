@@ -3,6 +3,7 @@ import { sourceLabels } from '../sources.js'
 import type { ApplicationStatus } from '../types.js'
 import type { Scenario } from './call-prompts.js'
 import { stepsOf } from './calls.js'
+import { INVITE_DAYS } from './plan.js'
 import type { TestStatus, TrialCall, TrialPlan, TrialStore } from './store.js'
 
 export type CallBoardState = 'invited' | 'in_progress' | 'done' | 'expired' | 'failed'
@@ -28,6 +29,7 @@ export type CallBoardSource = {
   consented: boolean
   plan: TrialPlan
   tests: { status: TestStatus; score: number | null; delivered: boolean }[]
+  inviteDays: number
 }
 
 export type CallBoardRow = {
@@ -50,6 +52,7 @@ export type CallBoardRow = {
   rank: number | null
   ranked: number
   decision: CallBoardDecision
+  inviteDays: number
 }
 
 export function decisionOf(
@@ -74,7 +77,7 @@ export function callBoardRow(
   calls: TrialCall[],
   now: Date,
 ): Omit<CallBoardRow, 'rank' | 'ranked'> {
-  const steps = stepsOf([...scenarios], calls)
+  const steps = stepsOf([...scenarios], calls, source.invitedAt)
   const delivered = source.tests.find((test) => test.delivered)
   const exercise = source.plan.exerciseId
     ? { score: delivered?.score ?? null, delivered: delivered !== undefined }
@@ -101,6 +104,7 @@ export function callBoardRow(
     steps: steps.length + (exercise ? 1 : 0),
     score: source.status === 'done' ? source.score : null,
     decision: decisionOf(source),
+    inviteDays: source.inviteDays,
   }
 }
 
@@ -133,11 +137,13 @@ async function readSources(pool: Pool): Promise<CallBoardSource[]> {
             a.stage AS "applicationStage", t.stage, o.id AS "openingId", o.title AS "openingTitle", o.stages,
             coalesce(a.contact_name, c.name) AS "candidateName", a.source, t.status, t.score::float AS score,
             t.invited_at AS "invitedAt", t.expires_at AS "expiresAt", t.completed_at AS "completedAt",
-            t.consent_at IS NOT NULL AS consented, t.plan, coalesce(s.tests, '[]') AS tests
+            t.consent_at IS NOT NULL AS consented, t.plan, coalesce(s.tests, '[]') AS tests,
+            coalesce(p.invite_days, $1)::int AS "inviteDays"
      FROM recruiting_trials t
      JOIN recruiting_applications a ON a.id = t.application_id
      JOIN recruiting_candidates c ON c.id = a.candidate_id
      JOIN recruiting_openings o ON o.id = a.opening_id
+     LEFT JOIN recruiting_call_plans p ON p.opening_id = o.id
      LEFT JOIN LATERAL (
        SELECT jsonb_agg(jsonb_build_object(
          'status', e.status, 'score', e.score, 'delivered', e.delivered_at IS NOT NULL
@@ -147,6 +153,7 @@ async function readSources(pool: Pool): Promise<CallBoardSource[]> {
      WHERE t.kind = 'sales_call'
      ORDER BY t.invited_at DESC, t.id
      LIMIT 1000`,
+    [INVITE_DAYS],
   )
   return rows.map(({ stages, ...row }) => ({
     ...row,

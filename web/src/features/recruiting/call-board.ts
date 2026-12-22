@@ -38,6 +38,8 @@ export function callStateLabel(row: CallBoardRow): string {
   })
 }
 
+export const canRenewLink = (row: CallBoardRow) => row.state !== 'done' && row.decision === 'open'
+
 export function callColumnTitles(rows: readonly CallBoardRow[]): string[] {
   const count = Math.max(0, ...rows.map((row) => row.calls.length))
   return Array.from({ length: count }, (_, index) => {

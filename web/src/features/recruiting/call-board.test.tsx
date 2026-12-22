@@ -1,11 +1,19 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { MemoryRouter } from 'react-router'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { buildExampleData } from './api/example-data.js'
 import { buildExampleCallBoard, exampleSalesCallIds, exampleTrialExercise } from './api/example-sales-call.js'
 import type { Application, CallBoardRow, TrialCalls } from './api/schemas.js'
-import { callColumnTitles, callRowPath, callStateLabel, openingsOf, rowsOfOpening } from './call-board.js'
+import {
+  callColumnTitles,
+  callRowPath,
+  callStateLabel,
+  canRenewLink,
+  openingsOf,
+  rowsOfOpening,
+} from './call-board.js'
 import { CallBoardView } from './call-board-page.js'
+import { dayAhead } from './call-link.js'
 import { lineDiff } from './line-diff.js'
 import { talkShare } from './sales-call.js'
 import { SalesCallView } from './sales-call-page.js'
@@ -16,10 +24,21 @@ const data = buildExampleData(now)
 const review = data.trialCalls[exampleSalesCallIds.discountTrial] as TrialCalls
 const [first] = rows as [CallBoardRow]
 
+const linkClient = {
+  previewCallLink: vi.fn(async () => ({ text: 'Oi, Bruno! Faça por este link: …', waitsReply: false })),
+  renewCallLink: vi.fn(async () => ({ sent: true })),
+}
+
 const board = (list: CallBoardRow[], openingId = '') =>
   renderToStaticMarkup(
     <MemoryRouter>
-      <CallBoardView rows={list} openingId={openingId} onOpening={() => undefined} />
+      <CallBoardView
+        rows={list}
+        openingId={openingId}
+        onOpening={() => undefined}
+        client={linkClient}
+        onRenewed={() => undefined}
+      />
     </MemoryRouter>,
   )
 
@@ -65,6 +84,22 @@ describe('call board', () => {
     expect(callRowPath(first)).toContain(`/calls/${first.trialId}`)
     expect(callRowPath(rows[3] as CallBoardRow)).not.toContain('/calls/')
     expect(callStateLabel(rows[2] as CallBoardRow)).toMatch(/^Fez 1 de 3, vale até /)
+  })
+
+  it('offers a new link only to who still has the calls open', () => {
+    expect(rows.filter(canRenewLink).map((row) => row.candidateName)).toEqual([
+      'Caio Prado',
+      'Helena Dias',
+      'Bruno Reis',
+    ])
+    const html = board(rows)
+    expect(html).toContain('Mandar o convite de novo para Bruno Reis')
+    expect(html).not.toContain('Mandar o convite de novo para Marina Alves')
+    expect(board([first])).not.toContain('Mandar de novo')
+  })
+
+  it('counts the days of the deadline in the local calendar', () => {
+    expect(dayAhead(7, new Date(2026, 11, 28, 23, 30))).toBe('2027-01-04')
   })
 
   it('shows the figures, the scores and the decision', () => {

@@ -1,8 +1,9 @@
 import { LockKey, Phone } from '@phosphor-icons/react'
-import { useCallback, useEffect, useMemo } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { ApiError } from '../../api/fetch-json.js'
 import { interpolate, plural } from '../../i18n/format.js'
 import { pageTitle } from '../../shell/page-header.js'
+import { Button } from '../../ui/button.js'
 import { byNumber, byText, DataTable, dataColumns } from '../../ui/data-table.js'
 import { EmptyState } from '../../ui/empty-state.js'
 import { ListLink, useUrlFilters } from '../../ui/list-link.js'
@@ -15,9 +16,11 @@ import {
   callRowPath,
   callStateDots,
   callStateLabel,
+  canRenewLink,
   openingsOf,
   rowsOfOpening,
 } from './call-board.js'
+import { type CallLinkClient, CallLinkDialog } from './call-link.js'
 import { CallHeader, CallNav } from './call-nav.js'
 import { Figure } from './coding-overview-page.js'
 import { formatDay, formatScore } from './format.js'
@@ -40,7 +43,7 @@ function Score({ value, strong = false }: { value: number | null | undefined; st
   return strong ? <b>{formatScore(value)}</b> : formatScore(value)
 }
 
-function columnsFor(rows: readonly CallBoardRow[]) {
+function columnsFor(rows: readonly CallBoardRow[], onLink: (row: CallBoardRow) => void) {
   const scoreColumn = (
     id: string,
     header: string,
@@ -101,6 +104,25 @@ function columnsFor(rows: readonly CallBoardRow[]) {
           text.decisions[row.original.decision]
         ),
     }),
+    ...(rows.some(canRenewLink)
+      ? [
+          column.display({
+            id: 'link',
+            header: text.link.column,
+            meta: { label: text.link.column },
+            cell: ({ row }) =>
+              canRenewLink(row.original) ? (
+                <Button
+                  size="sm"
+                  aria-label={interpolate(text.link.openFor, { name: row.original.candidateName })}
+                  onClick={() => onLink(row.original)}
+                >
+                  {text.link.open}
+                </Button>
+              ) : null,
+          }),
+        ]
+      : []),
   ])
 }
 
@@ -141,15 +163,21 @@ export function CallBoardView({
   rows,
   openingId,
   onOpening,
+  client,
+  onRenewed,
 }: {
   rows: readonly CallBoardRow[]
   openingId: string
   onOpening: (id: string) => void
+  client: CallLinkClient
+  onRenewed: () => void
 }) {
+  const [linking, setLinking] = useState<CallBoardRow | null>(null)
+  const [said, setSaid] = useState('')
   const openings = openingsOf(rows)
   const chosen = openings.find((opening) => opening.id === openingId) ?? openings[0]
   const shown = useMemo(() => (chosen ? rowsOfOpening(rows, chosen.id) : []), [rows, chosen])
-  const columns = useMemo(() => columnsFor(shown), [shown])
+  const columns = useMemo(() => columnsFor(shown, setLinking), [shown])
   return (
     <div className="e-body rc-board">
       <ModelHead
@@ -172,6 +200,9 @@ export function CallBoardView({
       {chosen ? (
         <>
           <Figures rows={shown} />
+          <p className="rc-plan-status" role="status">
+            {said}
+          </p>
           <DataTable
             className="e-stack"
             columns={columns}
@@ -179,6 +210,19 @@ export function CallBoardView({
             rowId={(row) => row.trialId}
             pageSize={PAGE_SIZE}
           />
+          {linking ? (
+            <CallLinkDialog
+              key={linking.trialId}
+              row={linking}
+              client={client}
+              onClose={() => setLinking(null)}
+              onSent={(message) => {
+                setLinking(null)
+                setSaid(message)
+                onRenewed()
+              }}
+            />
+          ) : null}
         </>
       ) : (
         <EmptyState icon={Phone} title={text.empty.title} text={text.empty.text} />
@@ -190,7 +234,10 @@ export function CallBoardView({
 export function CallBoardPage() {
   const { client } = useRecruiting()
   const load = useCallback(() => client.getCallBoard(), [client])
-  const { state, reload } = useLoader(load)
+  const { state, reload, replace } = useLoader(load)
+  const refresh = useCallback(() => {
+    load().then(replace, reload)
+  }, [load, replace, reload])
   const [filters, change] = useUrlFilters({ opening: '' })
 
   useEffect(() => {
@@ -206,6 +253,8 @@ export function CallBoardPage() {
           rows={state.data}
           openingId={filters.opening}
           onOpening={(opening) => change({ opening })}
+          client={client}
+          onRenewed={refresh}
         />
       )
     if (state.error instanceof ApiError && state.error.status === 403)

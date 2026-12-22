@@ -781,6 +781,21 @@ export function createRecruitingApi({
     return c.json({ ok: true }, 201)
   })
 
+  api.get('/applications/:id/call-link', async (c) =>
+    c.json(
+      await services.conversation.previewCallLink(
+        viewerOf(c),
+        c.req.param('id'),
+        z.iso.date().parse(c.req.query('until')),
+      ),
+    ),
+  )
+
+  api.post('/applications/:id/call-link', async (c) => {
+    const { until } = z.object({ until: z.iso.date() }).parse(await c.req.json())
+    return c.json(await services.conversation.renewCallLink(viewerOf(c), c.req.param('id'), until), 201)
+  })
+
   api.post('/applications/:id/reply/approve', async (c) => {
     const input = z
       .object({ draftId: z.uuid(), text: approvedTextSchema.shape.text })
