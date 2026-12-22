@@ -1,6 +1,9 @@
 import {
   CheckCircle,
+  Diamond,
   Fire,
+  Heart,
+  HeartBreak,
   LockSimple,
   ShieldCheck,
   ShieldWarning,
@@ -39,8 +42,10 @@ import {
   firstTryPercent,
   hasSelection,
   isFinished,
+  isOutOfLives,
   judge,
   type LessonFlow,
+  pickByDigit,
   select,
   startFlow,
 } from './lesson-flow.js'
@@ -72,10 +77,12 @@ function Feedback({
   question,
   correct,
   framing,
+  lives,
 }: {
   question: Question
   correct: boolean
   framing: Framing
+  lives: number | null
 }) {
   const Icon = correct ? CheckCircle : XCircle
   const answer = correct ? null : rightAnswerText(question)
@@ -86,7 +93,11 @@ function Feedback({
         <p className="lr-verdict-title">{feedbackTitle(question, correct, framing)}</p>
         {answer ? <p className="lr-verdict-answer">{answer}</p> : null}
         <ClueList question={question} />
-        {correct ? null : <p className="lr-verdict-text">{messages.lesson.comesBack}</p>}
+        {correct ? null : (
+          <p className="lr-verdict-text">
+            {lives === 0 ? messages.lesson.lastLife : messages.lesson.comesBack}
+          </p>
+        )}
       </div>
     </div>
   )
@@ -131,11 +142,20 @@ function JudgeButtons({
 function Finished({ view, done, flow }: { view: LessonView; done: LessonDone; flow: LessonFlow }) {
   const trophy = view.lesson.kind === 'trophy' || done.trackCompleted
   const text = done.trackCompleted
-    ? interpolate(messages.lesson.done.trackDone, { title: view.track.title })
+    ? [
+        interpolate(messages.lesson.done.trackDone, { title: view.track.title }),
+        ...(done.points ? [messages.lesson.done.surprise] : []),
+      ].join(' ')
     : endText(done.track, view.lesson.id)
   const reviewed = view.lesson.questions
     .map((question) => flow.revealed[question.id])
     .filter((question): question is Question => question !== undefined && (question.clues?.length ?? 0) > 0)
+  const tiles =
+    view.lesson.questions.length === 0
+      ? 'lr-tiles lr-tiles-one'
+      : done.points
+        ? 'lr-tiles lr-tiles-three'
+        : 'lr-tiles'
   return (
     <div className="lr-finished">
       <span className={trophy ? 'lr-finished-mark lr-finished-trophy' : 'lr-finished-mark'}>
@@ -153,7 +173,16 @@ function Finished({ view, done, flow }: { view: LessonView; done: LessonDone; fl
             : messages.lesson.done.title}
       </h1>
       {text ? <p className="lr-finished-text">{text}</p> : null}
-      <dl className={view.lesson.questions.length === 0 ? 'lr-tiles lr-tiles-one' : 'lr-tiles'}>
+      <dl className={tiles}>
+        {done.points ? (
+          <div className="lr-tile">
+            <dt>
+              <Diamond weight="fill" aria-hidden="true" />
+              {messages.lesson.done.pointsLabel}
+            </dt>
+            <dd>{interpolate(messages.lesson.done.pointsGained, { points: done.points.gained })}</dd>
+          </div>
+        ) : null}
         {view.lesson.questions.length === 0 ? null : (
           <div className="lr-tile">
             <dt>
@@ -201,8 +230,40 @@ function Finished({ view, done, flow }: { view: LessonView; done: LessonDone; fl
   )
 }
 
+function OutOfLives({ backTo, onRetry }: { backTo: string; onRetry: () => void }) {
+  const title = useRef<HTMLHeadingElement>(null)
+  useEffect(() => title.current?.focus(), [])
+  return (
+    <div className="lr-finished">
+      <span className="lr-finished-mark lr-finished-out">
+        <HeartBreak weight="fill" aria-hidden="true" />
+      </span>
+      <h1 className="lr-finished-title" ref={title} tabIndex={-1}>
+        {messages.lesson.out.title}
+      </h1>
+      <p className="lr-finished-text">{messages.lesson.out.text}</p>
+      <div className="lr-finished-actions">
+        <Button variant="primary" size="lg" onClick={onRetry}>
+          {messages.lesson.out.retry}
+        </Button>
+        <ButtonLink size="lg" to={backTo}>
+          {messages.lesson.out.back}
+        </ButtonLink>
+      </div>
+    </div>
+  )
+}
+
+const ownKeys = 'a, summary, input, textarea, .lr-top, .lr-stage button:not([role="radio"])'
+
 type Saving =
   { status: 'idle' } | { status: 'saving' } | { status: 'failed' } | { status: 'done'; done: LessonDone }
+
+const fresh = (view: LessonView) =>
+  startFlow(
+    view.lesson.questions.map((item) => item.id),
+    view.lives,
+  )
 
 export function LessonRunner({
   view,
@@ -213,7 +274,7 @@ export function LessonRunner({
   initial?: LessonFlow
   initialSaving?: Saving
 }) {
-  const [flow, setFlow] = useState(() => initial ?? startFlow(view.lesson.questions.map((item) => item.id)))
+  const [flow, setFlow] = useState(() => initial ?? fresh(view))
   const [busy, setBusy] = useState(false)
   const [checkFailed, setCheckFailed] = useState(false)
   const [saving, setSaving] = useState<Saving>(initialSaving)
@@ -235,7 +296,7 @@ export function LessonRunner({
 
   const save = (answers: Record<string, Answer>, values = survey) => {
     setSaving({ status: 'saving' })
-    completeLesson(view.track.id, view.lesson.id, answers, confirmed, values).then(
+    completeLesson(view.track.id, view.lesson.id, answers, confirmed, values, flow.firstTry.length).then(
       (done) => setSaving({ status: 'done', done }),
       () => setSaving({ status: 'failed' }),
     )
@@ -244,7 +305,7 @@ export function LessonRunner({
   const onSelect = (selection: Answer) => setFlow((current) => select(current, selection))
 
   const onCheck = () => {
-    if (!asked || !hasSelection(asked, flow.selection)) return
+    if (busy || !asked || !hasSelection(asked, flow.selection)) return
     setBusy(true)
     setCheckFailed(false)
     checkAnswer(view.track.id, view.lesson.id, asked.id, flow.selection)
@@ -260,6 +321,35 @@ export function LessonRunner({
     setFlow(next)
     setTurn((current) => current + 1)
     if (isFinished(next)) save(next.answers)
+  }
+
+  const out = isOutOfLives(flow)
+  const keys = useRef<(event: KeyboardEvent) => void>(() => {})
+  keys.current = (event) => {
+    if (event.defaultPrevented || event.repeat || event.metaKey || event.ctrlKey || event.altKey) return
+    if (saving.status !== 'idle' || out || !asked) return
+    const target = event.target instanceof Element ? event.target : null
+    if (event.key === 'Enter') {
+      if (target?.closest(ownKeys)) return
+      event.preventDefault()
+      if (checked) onNext()
+      else onCheck()
+      return
+    }
+    if (checked || target?.closest('input, textarea')) return
+    const picked = pickByDigit(asked, flow.selection, Number(event.key))
+    if (picked) onSelect(picked)
+  }
+
+  useEffect(() => {
+    const listen = (event: KeyboardEvent) => keys.current(event)
+    window.addEventListener('keydown', listen)
+    return () => window.removeEventListener('keydown', listen)
+  }, [])
+
+  const onRetry = () => {
+    setFlow(fresh(view))
+    setTurn((current) => current + 1)
   }
 
   if (saving.status === 'done') return <Finished view={view} done={saving.done} flow={flow} />
@@ -321,6 +411,8 @@ export function LessonRunner({
     )
   }
 
+  if (out) return <OutOfLives backTo={trackRoute(view.track.id)} onRetry={onRetry} />
+
   const answered = answeredCount(flow)
   const correct = flow.verdict?.correct ?? false
   const footLook = checked ? (correct ? 'lr-foot lr-foot-right' : 'lr-foot lr-foot-wrong') : 'lr-foot'
@@ -343,6 +435,12 @@ export function LessonRunner({
         <span className="lr-count">
           {interpolate(messages.lesson.progress, { done: answered, total: flow.total })}
         </span>
+        {flow.lives === null ? null : (
+          <span className="lr-lives" role="img" aria-label={plural(flow.lives, messages.lesson.lives)}>
+            <Heart weight="fill" aria-hidden="true" />
+            {flow.lives}
+          </span>
+        )}
       </div>
       <div className="lr-stage" ref={stage} key={turn}>
         <QuestionView
@@ -357,7 +455,9 @@ export function LessonRunner({
       <div className={footLook}>
         <div className="lr-foot-inner">
           <div aria-live="polite">
-            {checked ? <Feedback question={question} correct={correct} framing={framing} /> : null}
+            {checked ? (
+              <Feedback question={question} correct={correct} framing={framing} lives={flow.lives} />
+            ) : null}
           </div>
           {!checked && question.kind === 'judge' ? (
             <JudgeButtons selection={flow.selection} framing={framing} onSelect={onSelect} />

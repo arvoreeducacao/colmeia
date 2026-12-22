@@ -36,7 +36,12 @@ export type TrackEmailSummary = {
   funnel: EmailFunnel
 }
 
+export type OwnBaitResult = 'clicked' | 'submitted' | 'reported'
+
+export type OwnBait = { theme: string; result: OwnBaitResult; at: string }
+
 export type TrackEmailsPort = {
+  ownBaits(personId: string): Promise<OwnBait[]>
   summary(trackId: string): Promise<TrackEmailSummary>
   locked(trackId: string): Promise<boolean>
 }

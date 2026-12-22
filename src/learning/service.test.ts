@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { EmailStep, Track } from './content.js'
+import type { OwnBait } from './ports.js'
 import { InMemoryLearningRepository } from './repository.js'
 import { LearningError, LearningService } from './service.js'
 import {
@@ -25,6 +26,7 @@ function setup(tracks: Track[] = [sampleTrack()]) {
   const repository = new InMemoryLearningRepository(tracks)
   let next = 0
   let locked = false
+  let baits: OwnBait[] = []
   const service = new LearningService({
     repository,
     people,
@@ -41,6 +43,7 @@ function setup(tracks: Track[] = [sampleTrack()]) {
         funnel: { planned: 0, sent: 0, clicked: 0, submitted: 0, reported: 0 },
       }),
       locked: async () => locked,
+      ownBaits: async (personId) => (personId === ids.ana ? baits : []),
     },
     now: () => now,
     newId: () => `00000000-0000-4000-8000-00000000f00${next++}`,
@@ -56,6 +59,9 @@ function setup(tracks: Track[] = [sampleTrack()]) {
     at,
     lock: (value: boolean) => {
       locked = value
+    },
+    baits: (value: OwnBait[]) => {
+      baits = value
     },
   }
 }
@@ -118,6 +124,47 @@ describe('track types', () => {
     expect(await reason(service.saveSettings(peopleTeam, 'basics', { ...input, type: 'nope' }))).toBe(
       'unknown_type',
     )
+  })
+})
+
+describe('security numbers', () => {
+  it('counts the best first tries and the reported baits, only on the security track', async () => {
+    const { service, baits } = setup([sampleTrack({ id: 'security' }), sampleTrack({ id: 'other' })])
+    const ana = { personId: ids.ana, roles: ['employee' as const] }
+    baits([
+      { theme: 'Boleto', result: 'reported', at: '2026-12-14T12:00:00.000Z' },
+      { theme: 'Contrato', result: 'clicked', at: '2026-12-13T12:00:00.000Z' },
+    ])
+    expect((await service.lesson(ana, 'security', 'one')).lives).toBe(5)
+    expect((await service.lesson(ana, 'other', 'one')).lives).toBeNull()
+    expect((await service.complete(ana, 'security', 'one', right, [], {}, 1)).points).toEqual({
+      gained: 10,
+      total: 60,
+    })
+    expect((await service.complete(ana, 'security', 'one', right, [], {}, 90)).points).toEqual({
+      gained: 20,
+      total: 70,
+    })
+    expect((await service.complete(ana, 'security', 'one', right)).points).toEqual({ gained: 0, total: 70 })
+    expect((await service.complete(ana, 'other', 'one', right, [], {}, 2)).points).toBeNull()
+    expect((await service.mine(ana)).security).toMatchObject({
+      trackId: 'security',
+      points: 70,
+      reported: 1,
+      bitten: 1,
+      baits: [{ theme: 'Boleto' }, { theme: 'Contrato' }],
+    })
+    expect((await service.mine(employee)).security).toEqual({
+      trackId: 'security',
+      points: 0,
+      reported: 0,
+      bitten: 0,
+      baits: [],
+    })
+  })
+
+  it('has no security numbers for who does not have the security track', async () => {
+    expect((await setup().service.mine(employee)).security).toBeNull()
   })
 })
 

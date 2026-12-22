@@ -8,7 +8,9 @@ import {
   firstTryPercent,
   hasSelection,
   isFinished,
+  isOutOfLives,
   judge,
+  pickByDigit,
   select,
   startFlow,
   toggleItem,
@@ -25,6 +27,30 @@ const wrong = (id: string) => ({ correct: false, question: question(id) })
 const risky: Answer = { ...emptyAnswer, verdict: 'risky' }
 
 describe('lesson flow', () => {
+  it('loses a life per wrong answer and stops after the last one', () => {
+    let flow = startFlow(['fake-invoice', 'team-agenda'], 2)
+    flow = judge(select(flow, risky), wrong('fake-invoice'))
+    expect(flow.lives).toBe(1)
+    flow = advance(flow)
+    expect(isOutOfLives(flow)).toBe(false)
+    flow = judge(select(flow, risky), wrong('team-agenda'))
+    expect(flow.lives).toBe(0)
+    expect(isOutOfLives(flow)).toBe(false)
+    expect(isOutOfLives(advance(flow))).toBe(true)
+    let free = startFlow(['fake-invoice'])
+    free = advance(judge(select(free, risky), wrong('fake-invoice')))
+    expect(free.lives).toBeNull()
+    expect(isOutOfLives(free)).toBe(false)
+  })
+
+  it('answers with the number keys', () => {
+    const ask = question('fake-invoice')
+    expect(pickByDigit(ask, emptyAnswer, 1)?.verdict).toBe('safe')
+    expect(pickByDigit(ask, emptyAnswer, 2)?.verdict).toBe('risky')
+    expect(pickByDigit(ask, emptyAnswer, 3)).toBeNull()
+    expect(pickByDigit(ask, emptyAnswer, Number.NaN)).toBeNull()
+  })
+
   it('moves on after a right answer and keeps it for the completion', () => {
     let flow = startFlow(['fake-invoice', 'team-agenda'])
     expect(currentQuestion(flow)).toBe('fake-invoice')

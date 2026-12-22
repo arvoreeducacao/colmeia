@@ -40,6 +40,7 @@ export const trackPath = z.object({
         z.object({
           id: z.string(),
           title: z.string(),
+          tip: z.string().nullable().default(null),
           kind: lessonKind,
           cases: z.number(),
           minutes: z.number().nullable().default(null),
@@ -66,7 +67,20 @@ export const mineSchema = z.object({
   current: pointer.nullable(),
   types: z.array(trackTypeSchema),
   tracks: z.array(trackPath),
+  security: z
+    .object({
+      trackId: z.string(),
+      points: z.number(),
+      reported: z.number(),
+      bitten: z.number(),
+      baits: z.array(
+        z.object({ theme: z.string(), result: z.enum(['clicked', 'submitted', 'reported']), at: z.string() }),
+      ),
+    })
+    .nullable()
+    .default(null),
 })
+export type SecurityNumbers = NonNullable<z.infer<typeof mineSchema>['security']>
 export type MyLearning = z.infer<typeof mineSchema>
 
 const trainingStage = z.enum(['done', 'in_progress', 'not_started'])
@@ -268,6 +282,7 @@ export const lessonSchema = z.object({
       .default(null),
   }),
   done: z.boolean().default(false),
+  lives: z.number().nullable().default(null),
   contacts: z.object({ report: z.string().nullable(), privacy: z.string().nullable() }),
 })
 export type LessonView = z.infer<typeof lessonSchema>
@@ -288,6 +303,7 @@ export const lessonDoneSchema = z.object({
   track: trackPath,
   trackCompleted: z.boolean(),
   streakDays: z.number(),
+  points: z.object({ gained: z.number(), total: z.number() }).nullable().default(null),
   next: pointer.nullable(),
 })
 export type LessonDone = z.infer<typeof lessonDoneSchema>
@@ -400,11 +416,12 @@ export const completeLesson = (
   answers: Record<string, Answer>,
   confirmed: string[] = [],
   survey: SurveyValues = {},
+  firstTry = 0,
 ) =>
   post(
     `${lessonPath(trackId, lessonId)}/complete`,
     lessonDoneSchema,
-    { answers, confirmed, survey },
+    { answers, confirmed, survey, firstTry },
     devOnly(async () => (await examples()).doneExample),
   )
 

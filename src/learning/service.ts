@@ -38,13 +38,17 @@ import {
   isRequired,
   type LessonCompletion,
   leaderIds,
+  lessonLives,
   lessonOpensOn,
+  lessonPoints,
   lessonsOf,
   linkedTrackIds,
   localDate,
   type PathLesson,
   type PathMoment,
   type PublicLesson,
+  pointsPerAnswer,
+  pointsPerReport,
   privacyLessonIds,
   publicLesson,
   reaches,
@@ -63,6 +67,7 @@ import { scenarioByKey } from './phishing/scenarios.js'
 import type {
   LearningPeopleSource,
   LessonFiles,
+  OwnBait,
   TimelineWriter,
   TrackEmailSummary,
   TrackEmailsPort,
@@ -112,6 +117,17 @@ export type MyLearning = {
   current: LessonPointer | null
   types: TrackType[]
   tracks: (TrackPath & { completedOn: string | null })[]
+  security: SecurityNumbers | null
+}
+
+const shownBaits = 8
+
+export type SecurityNumbers = {
+  trackId: string
+  points: number
+  reported: number
+  bitten: number
+  baits: OwnBait[]
 }
 
 export type Contacts = { report: string | null; privacy: string | null }
@@ -122,6 +138,7 @@ export type LessonView = {
   lesson: PublicLesson
   contacts: Contacts
   done: boolean
+  lives: number | null
 }
 
 export type SurveyAudience = {
@@ -150,6 +167,7 @@ export type LessonDone = {
   track: TrackPath
   trackCompleted: boolean
   streakDays: number
+  points: { gained: number; total: number } | null
   next: LessonPointer | null
 }
 
@@ -467,12 +485,30 @@ export class LearningService {
     const paths = tracks.map((track) => trackPath(track, doneLessons(completions, track.id), moment))
     const open = paths.filter((path) => !path.completed)
     const first = open.find((path) => path.required) ?? open[0]
+    const security = tracks.find((track) => track.id === this.deps.securityTrackId)
     return {
       streakDays: this.streak(completions),
       waiting: open.filter((path) => path.required).length,
       current: first ? nowLesson(first) : null,
       types: await this.types(),
       tracks: paths.map((path) => ({ ...path, completedOn: this.completedOn(path, completions) })),
+      security: security ? await this.securityNumbers(viewer.personId, security.id, completions) : null,
+    }
+  }
+
+  private async securityNumbers(
+    personId: string,
+    trackId: string,
+    completions: readonly LessonCompletion[],
+  ): Promise<SecurityNumbers> {
+    const baits = (await this.deps.emails?.ownBaits(personId)) ?? []
+    const reported = baits.filter((bait) => bait.result === 'reported').length
+    return {
+      trackId,
+      points: lessonPoints(completions, trackId) + reported * pointsPerReport,
+      reported,
+      bitten: baits.length - reported,
+      baits: baits.slice(0, shownBaits),
     }
   }
 
@@ -598,6 +634,7 @@ export class LearningService {
       lesson: publicLesson(lesson),
       contacts: this.deps.contacts ?? { report: null, privacy: null },
       done,
+      lives: track.id === this.deps.securityTrackId && lesson.questions.length > 0 ? lessonLives : null,
     }
   }
 
@@ -638,6 +675,7 @@ export class LearningService {
     answers: Record<string, Answer>,
     confirmed: readonly string[] = [],
     survey: SurveyValues = {},
+    firstTry = 0,
   ): Promise<LessonDone> {
     return this.serial(viewer.personId, async () => {
       const { track, lesson, completions, tracks, moment } = await this.openLesson(viewer, trackId, lessonId)
@@ -650,6 +688,7 @@ export class LearningService {
         trackId: track.id,
         lessonId: lesson.id,
         completedAt: this.now().toISOString(),
+        firstTry: Math.min(firstTry, lesson.questions.length),
       }
       await this.saveSurvey(lesson, completion, survey, completions)
       await repository.addLessonCompletion(completion)
@@ -681,6 +720,13 @@ export class LearningService {
         track: path,
         trackCompleted: path.completed && !wasCompleted,
         streakDays: this.streak(all),
+        points:
+          track.id === this.deps.securityTrackId && lesson.questions.length > 0
+            ? {
+                gained: (completion.firstTry ?? 0) * pointsPerAnswer,
+                total: (await this.securityNumbers(viewer.personId, track.id, all)).points,
+              }
+            : null,
         next: nowLesson(path),
       }
     })
