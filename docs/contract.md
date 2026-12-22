@@ -264,7 +264,7 @@ Every request to the people team (an opening, an admission, a promotion, time of
 - `/api/careers/pages/*` runs behind `requireViewer` and only `people_team` and `admin` use it: list, versions, save, publish and a cleanup preview of the page templates.
 - `PagesService.messageTemplate(page)` hands the published template of `feedback`, `offer` and `invite` to whoever sends those messages. Every stored template already passed the HTML and CSS cleanup.
 - The tables `careers_pages` and `careers_page_versions` belong to careers. Templates are company text, tier `general`; they hold no people data.
-- `POST /hooks/careers/reviews/inbound` takes a Glassdoor alert e-mail with the bearer token `CAREERS_REVIEW_INBOUND_TOKEN` and posts one message per new review to `CAREERS_REVIEW_ALERT_WEBHOOK_URL`. The e-mail is not stored.
+- `POST /hooks/careers/reviews/inbound` takes a Glassdoor alert e-mail with the bearer token `CAREERS_REVIEW_INBOUND_TOKEN`. Employer brand keeps the review and tells the channel once. The e-mail is not stored.
 
 ## What time offers
 
@@ -308,3 +308,12 @@ Every request to the people team (an opening, an admission, a promotion, time of
 - `POST /api/gupy/import` (`admin` only) starts the read-only import of the Gupy history and answers 202 with the run; 503 when `GUPY_API_TOKEN` is not set and 409 while another run is open. `GET /api/gupy` (`people_team` and `admin`) answers the counts of jobs, applications and candidates and the last run. The import pages every job, then every application of each job, and upserts by Gupy id, so it can run again.
 - The tables `gupy_jobs`, `gupy_applications` and `gupy_imports` belong to gupy. They are a history copy: nothing writes into `recruiting_*`. Of a candidate they keep the Gupy id, name and e-mail; no document, phone, address, birth date or resume.
 - A copy that runs the background loops repeats the import once a day.
+
+## What employer brand offers
+
+- `GET /api/employer-brand` (`people_team` and `admin`) answers the reviews, the public mentions, the themes, the search terms and the state of each source. `PUT /api/employer-brand/terms` replaces the terms, `POST /api/employer-brand/search` starts a search (409 while one runs), and `POST /api/employer-brand/reviews/:id/read`, `/mentions/:id/dismiss` and `/themes/:id/dismiss` take a boolean, so each one can be undone.
+- Reviews come only from the alert e-mail of the employer account. Glassdoor pages are never read.
+- Mentions come from a web search once a day. A mention is kept only when its address is among the results the search reported; its date comes from the result or from the public id of the post, or stays empty. LinkedIn is never opened, signed in or not (decision 28).
+- A theme needs three or more different texts and lists them. A theme the people team removed does not come back. Nothing tries to tell who wrote a review: no position, city or tenure is kept.
+- Slack: a new review at once and, on Monday from 9h, the publications found since the last notice.
+- The tables `employer_brand_reviews`, `employer_brand_mentions`, `employer_brand_themes`, `employer_brand_terms` and `employer_brand_runs` belong to employer brand.

@@ -14,6 +14,8 @@ export type ModelFile = { mediaType: FileMediaType; data: string }
 export const tiers = ['light', 'standard', 'deep'] as const
 export type Tier = (typeof tiers)[number]
 
+export type WebResult = { url: string; title: string; age: string | null }
+
 export type ModelCall<T> = {
   feature: string
   tier?: Tier
@@ -24,6 +26,7 @@ export type ModelCall<T> = {
   effort?: Effort
   maxTokens?: number
   webSearches?: number
+  onWebResults?: (results: WebResult[]) => void
 }
 
 export type ChatTurn = { role: 'user' | 'assistant'; content: string }
@@ -92,6 +95,8 @@ const featureTiers: Record<string, Tier> = {
   conversations_suggest_feedback: 'light',
   onboarding_checkin_reading: 'light',
   conduct_screen: 'light',
+  employer_brand_search: 'standard',
+  employer_brand_themes: 'standard',
   flow_plan: 'standard',
   flow_template_suggestions: 'standard',
   conversations_read_meeting: 'standard',
@@ -189,6 +194,7 @@ export function createModelGateway(
       const body = request(call)
       const response = await client.messages.create(body)
       report(call.feature, body.model, response.usage)
+      call.onWebResults?.(webResults(response.content))
       return finish(call, response)
     },
     async generateEntries<T>(call: ModelCall<T>, onEntry: EntryListener): Promise<T> {
@@ -243,6 +249,25 @@ export function createModelGateway(
       }
     },
   }
+}
+
+const webResultSchema = z.object({
+  type: z.literal('web_search_result'),
+  url: z.string(),
+  title: z.string(),
+  page_age: z.string().nullish(),
+})
+
+function webResults(content: readonly { type: string; content?: unknown }[]): WebResult[] {
+  return content.flatMap((block) => {
+    if (block.type !== 'web_search_tool_result' || !Array.isArray(block.content)) return []
+    return block.content.flatMap((entry) => {
+      const result = webResultSchema.safeParse(entry)
+      return result.success
+        ? [{ url: result.data.url, title: result.data.title, age: result.data.page_age ?? null }]
+        : []
+    })
+  })
 }
 
 function finish<T>(

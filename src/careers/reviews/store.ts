@@ -1,19 +1,24 @@
 import type { EmployerReviewAlert } from './types.js'
 
 export type ReviewAlertStore = {
-  has(key: string): Promise<boolean>
-  add(alert: EmployerReviewAlert): Promise<void>
+  add(alert: EmployerReviewAlert): Promise<{ alerted: boolean }>
+  markAlerted(key: string): Promise<void>
+}
+
+export type InMemoryReviewAlertStore = ReviewAlertStore & {
   recent(limit: number): Promise<EmployerReviewAlert[]>
 }
 
-export function createInMemoryReviewAlertStore(): ReviewAlertStore {
+export function createInMemoryReviewAlertStore(): InMemoryReviewAlertStore {
   const alerts = new Map<string, EmployerReviewAlert>()
+  const alerted = new Set<string>()
   return {
-    async has(key) {
-      return alerts.has(key)
-    },
     async add(alert) {
-      alerts.set(alert.key, alert)
+      if (!alerts.has(alert.key)) alerts.set(alert.key, alert)
+      return { alerted: alerted.has(alert.key) }
+    },
+    async markAlerted(key) {
+      alerted.add(key)
     },
     async recent(limit) {
       return [...alerts.values()].sort((a, b) => b.receivedAt.localeCompare(a.receivedAt)).slice(0, limit)
