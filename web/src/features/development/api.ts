@@ -91,11 +91,13 @@ export const loadCandidates = (signal: AbortSignal, scope: ViewScope = 'all') =>
     fallback: dev ? async () => (await examples()).exampleCandidates() : undefined,
   })
 
-export const loadPlan = (id: string) => (signal: AbortSignal) =>
-  fetchJsonOr(planPath(id), planSchema, {
-    signal,
-    fallback: dev ? async () => (await examples()).examplePlan(id) : undefined,
-  })
+export const loadPlan =
+  (id: string, scope: ViewScope = 'all') =>
+  (signal: AbortSignal) =>
+    fetchJsonOr(withScope(planPath(id), scope), planSchema, {
+      signal,
+      fallback: dev ? async () => (await examples()).examplePlan(id) : undefined,
+    })
 
 export const loadMine = (signal: AbortSignal) =>
   fetchJsonOr(`${developmentPath}/mine`, z.array(planSchema), {

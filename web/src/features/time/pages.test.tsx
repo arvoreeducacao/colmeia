@@ -7,7 +7,7 @@ import { fixtureSession } from '../../session/fixture-session.js'
 import type { Session } from '../../session/session.js'
 import { boardExample, emptyBoardExample, mineExample } from './example-data.js'
 import { feature } from './feature.js'
-import { hasEstimatedDays, MyRequests, MyTeam, teamStatus } from './my-time-off-page.js'
+import { hasEstimatedDays, MyRequests, MyTeam, teamStatus, timeOffOutsideTeam } from './my-time-off-page.js'
 import { boardQuery, canExport, canSeeCompanyBoard, teamOptions } from './people-time-off-page.js'
 import { TimeOffForm } from './time-off-form.js'
 
@@ -187,6 +187,17 @@ describe('time pages', () => {
     expect(teamStatus({ ...boardExample, balancesDue: [] })).toBe('2 pedidos esperando você')
   })
 
+  it('shows a colleague only the vacation calendar of the team', () => {
+    const colleague = { ...emptyBoardExample, minimum: null }
+    const html = renderToStaticMarkup(
+      <MyTeam board={colleague} today="2026-12-17" leads={false} onDecided={() => {}} />,
+    )
+    expect(html).toContain('Ninguém do time de férias até')
+    expect(html).not.toContain('de folga')
+    expect(html).not.toContain('Saldos que vencem')
+    expect(html).not.toContain('Nenhum pedido')
+  })
+
   it('filters the company board by a team that has people, asking the server for that team', () => {
     const chart = buildOrgChart({ ...exampleOrg, today: '2026-12-15' })
     const options = teamOptions(chart)
@@ -198,6 +209,18 @@ describe('time pages', () => {
     )
     expect(boardQuery(null)).toEqual({ scope: 'company' })
     expect(boardQuery('team-1')).toEqual({ scope: 'team', teamId: 'team-1' })
+  })
+})
+
+describe('team time off by direct link', () => {
+  const page = (session: Session) => renderSignedIn('/me/team/time-off', session, [feature])
+  it('opens only for who leads someone and sends the others to their own area', () => {
+    const employee: Session = { ...fixtureSession, roles: ['employee'], leads: false }
+    const peopleTeam: Session = { ...employee, roles: ['employee', 'people_team'] }
+    expect(page({ ...peopleTeam, leads: true })).toContain('Férias e folgas do time')
+    expect(page(peopleTeam)).not.toContain('Férias e folgas do time')
+    expect(timeOffOutsideTeam(peopleTeam)).toBe('/time-off')
+    expect(timeOffOutsideTeam(employee)).toBe('/me/time-off')
   })
 })
 

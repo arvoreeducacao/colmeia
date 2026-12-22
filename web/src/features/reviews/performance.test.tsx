@@ -22,6 +22,7 @@ import {
   signReview,
 } from './performance-api.js'
 import {
+  asksOutside,
   CycleView,
   defaultReview,
   filterReviews,
@@ -217,6 +218,9 @@ describe('performance review screens', () => {
 
   it('lists reviews to sign first and leaves the excluded out of the cycle with the reason', () => {
     const cycle = exampleCycle(openCycle.id, fixtureSession)
+    expect(asksOutside(cycle.reviews, 'someone-else')).toBe(true)
+    expect(asksOutside(cycle.reviews, cycle.reviews[0]?.id ?? '')).toBe(false)
+    expect(asksOutside(cycle.reviews, null)).toBe(false)
     expect(sortRows(cycle.reviews).map((row) => row.status)).toEqual([
       'to_sign',
       'drafting',

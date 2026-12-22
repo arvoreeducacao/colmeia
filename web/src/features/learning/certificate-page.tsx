@@ -27,10 +27,12 @@ export function CertificateArticle({ certificate }: { certificate: Certificate }
       <p className="lr-cert-kicker">{text.kicker}</p>
       <h1 className="lr-cert-name">{certificate.person.name}</h1>
       <p className="lr-cert-text">
-        {interpolate(text.text, {
-          track: certificate.track.title,
-          units: plural(certificate.units.length, text.units),
-        })}
+        {certificate.units.length === 0
+          ? interpolate(text.whole, { track: certificate.track.title })
+          : interpolate(text.text, {
+              track: certificate.track.title,
+              units: plural(certificate.units.length, text.units),
+            })}
       </p>
       <ol className="lr-cert-units">
         {certificate.units.map((unit, index) => (

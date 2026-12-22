@@ -2,9 +2,11 @@ import { useResource } from '../../api/use-resource.js'
 import type { Feature } from '../../app/feature.js'
 import type { Session } from '../../session/session.js'
 import { loadMine } from './api.js'
+import { BuildPage } from './build-page.js'
 import { CertificatePage } from './certificate-page.js'
 import { LessonPage } from './lesson-page.js'
 import { MyTracksPage } from './my-tracks-page.js'
+import { PreviewLessonPage, PreviewPage } from './preview-page.js'
 import { TrackEditorPage } from './track-editor-page.js'
 import { TrackPage, TracksPage } from './tracks-page.js'
 import { TrainingPage } from './training-page.js'
@@ -25,6 +27,9 @@ export const feature: Feature = {
     { path: 'tracks/new', element: <TrackEditorPage /> },
     { path: 'tracks/:trackId', element: <TrackPage /> },
     { path: 'tracks/:trackId/edit', element: <TrackEditorPage /> },
+    { path: 'tracks/:trackId/build', element: <BuildPage /> },
+    { path: 'tracks/:trackId/preview', element: <PreviewPage /> },
+    { path: 'tracks/:trackId/preview/lessons/:lessonId', element: <PreviewLessonPage /> },
     { path: 'tracks/:trackId/people', element: <TrainingPage /> },
     { path: 'tracks/:trackId/people/:personId/certificate', element: <CertificatePage /> },
     { path: 'me/tracks/:trackId/team', element: <TrainingPage scope="team" /> },

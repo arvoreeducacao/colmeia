@@ -51,6 +51,20 @@ describe.skipIf(!testDatabaseUrl)('postgres learning repository', () => {
     ])
   })
 
+  it('deletes a draft and keeps a published track', async () => {
+    const draft = trackSchema.parse(sampleTrack({ id: 'draft', status: 'draft', units: [] }))
+    await repository.saveTrack(draft)
+    await repository.deleteDraft('extra')
+    expect((await repository.listTracks()).map((track) => track.id)).toEqual([
+      'basics',
+      'security',
+      'extra',
+      'draft',
+    ])
+    await repository.deleteDraft('draft')
+    expect((await repository.listTracks()).map((track) => track.id)).toEqual(['basics', 'security', 'extra'])
+  })
+
   it('keeps the first completion of a lesson and lists them per person', async () => {
     await repository.addLessonCompletion(completion(ids.ana, 'one', '2026-12-10T12:00:00.000Z'))
     await repository.addLessonCompletion(completion(ids.ana, 'one', '2026-12-11T12:00:00.000Z'))

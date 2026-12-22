@@ -9,6 +9,7 @@ import {
   ConversationsError,
   type ConversationsErrorCode,
   type ConversationsService,
+  leadersScopes,
   periodSchema,
 } from './service.js'
 
@@ -30,6 +31,7 @@ function handleError(error: unknown): { status: ContentfulStatusCode; body: { er
 export const HOOK_BODY_LIMIT = 1024 * 1024
 
 const idSchema = z.uuid()
+const scopeSchema = z.enum(leadersScopes).default('all')
 const draftSchema = z.object({ definition: z.unknown() })
 const materialSchema = z.object({ material: z.string().trim().min(20).max(60_000) })
 
@@ -54,7 +56,13 @@ export function createConversationsApi(service: ConversationsService): Hono<Auth
   api.post('/rubric/publish', async (c) => c.json(await service.publish(c.get('viewer'))))
 
   api.get('/leaders', async (c) =>
-    c.json(await service.leaders(c.get('viewer'), period(c.req.query('period')))),
+    c.json(
+      await service.leaders(
+        c.get('viewer'),
+        period(c.req.query('period')),
+        scopeSchema.parse(c.req.query('scope')),
+      ),
+    ),
   )
   api.get('/leaders/:id', async (c) => {
     const id = idSchema.parse(c.req.param('id'))

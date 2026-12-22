@@ -6,6 +6,7 @@ import { useResource } from '../../api/use-resource.js'
 import { formatCalendarDate, interpolate, plural } from '../../i18n/format.js'
 import { useSession } from '../../session/session-context.js'
 import { messages as shellMessages } from '../../shell/messages.js'
+import { useOpensInPeopleOps } from '../../shell/nav-context.js'
 import { PageHeader } from '../../shell/page-header.js'
 import { Avatar } from '../../ui/avatar.js'
 import { Button, ButtonLink } from '../../ui/button.js'
@@ -46,7 +47,7 @@ export function togglePick(chosen: readonly string[], personId: string): string[
   return chosen.length >= MAX_OFFBOARDINGS ? [...chosen] : [...chosen, personId]
 }
 
-export type ActionLine = { key: string; status: Status; text: string; to: string }
+export type ActionLine = { key: string; status: Status; text: string; to: string; person?: true }
 
 export function memberActionLines(member: TeamMember, actions: MemberActions | undefined): ActionLine[] {
   if (!hasActions(actions)) return []
@@ -74,6 +75,7 @@ export function memberActionLines(member: TeamMember, actions: MemberActions | u
       status: state === 'overdue' ? 'risk' : state === 'waiting' ? 'warn' : 'idle',
       text: interpolate(text.actions.probation[state], { date: formatCalendarDate(date) }),
       to: `/people/${member.id}`,
+      person: true,
     })
   }
   return lines
@@ -91,6 +93,7 @@ function MemberCard({
   picking?: Picking
 }) {
   const lines = memberActionLines(member, actions)
+  const away = useOpensInPeopleOps(`/people/${member.id}`)
   const pickable = picking !== undefined && member.group !== 'arriving'
   const picked = pickable && picking.chosen.includes(member.id)
   const body = (
@@ -104,13 +107,17 @@ function MemberCard({
             {detail}
           </small>
         ))}
+        {away && !picking ? <small className="mt-away">{shellMessages.seeInPeopleOps}</small> : null}
       </span>
     </>
   )
   const lineContent = (line: ActionLine) => (
     <>
       <StatusDot status={line.status} />
-      <span className="mt-action-text">{line.text}</span>
+      <span className="mt-action-text">
+        {line.text}
+        {away && line.person ? <small className="mt-away">{shellMessages.seeInPeopleOps}</small> : null}
+      </span>
     </>
   )
   if (picking) {
@@ -200,13 +207,11 @@ function Section({
 
 export function MyTeamContent({
   team,
-  viewerId,
   today,
   actions,
   picking,
 }: {
   team: MyTeam
-  viewerId: string
   today: string
   actions?: TeamActions
   picking?: Picking
@@ -217,7 +222,7 @@ export function MyTeamContent({
         icon={Users}
         title={text.empty.title}
         text={text.empty.text}
-        action={<ButtonLink to={`/people/${viewerId}`}>{text.empty.action}</ButtonLink>}
+        action={<ButtonLink to="/me/data">{text.empty.action}</ButtonLink>}
       />
     )
   }
@@ -298,7 +303,6 @@ export function MyTeamPage() {
           {(data) => (
             <MyTeamContent
               team={data}
-              viewerId={session.person.id}
               today={localToday()}
               actions={actions.status === 'ready' ? actions.data : undefined}
               picking={picking}

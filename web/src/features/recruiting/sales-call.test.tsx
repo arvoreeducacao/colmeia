@@ -58,6 +58,7 @@ describe('call tabs', () => {
 
   it('builds the page address', () => {
     expect(trialCallsPath('o', 'a', 't')).toBe('/openings/o/applications/a/calls/t')
+    expect(trialCallsPath('o', 'a', 't', '/me/openings')).toBe('/me/openings/o/applications/a/calls/t')
   })
 })
 

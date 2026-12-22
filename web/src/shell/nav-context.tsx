@@ -1,5 +1,5 @@
 import { createContext, type ReactNode, useContext } from 'react'
-import type { Nav } from './nav.js'
+import { activeNavItem, type Nav } from './nav.js'
 
 const NavContext = createContext<Nav | null>(null)
 
@@ -11,4 +11,9 @@ export function useNav(): Nav {
   const nav = useContext(NavContext)
   if (!nav) throw new Error('useNav must be used inside NavProvider')
   return nav
+}
+
+export function useOpensInPeopleOps(to: string): boolean {
+  const nav = useContext(NavContext)
+  return nav !== null && activeNavItem(nav, to)?.mode === 'people_ops'
 }

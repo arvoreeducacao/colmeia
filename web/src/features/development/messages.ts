@@ -79,6 +79,11 @@ export const developmentMessages = {
   },
   plan: {
     loading: 'Carregando o PDI',
+    missing: {
+      title: 'Não achamos este PDI no seu time',
+      text: 'Aqui aparecem só os PDIs de quem você lidera.',
+    },
+    backToPlans: 'Voltar para os PDIs',
     back: 'PDIs',
     drafting: 'A IA está escrevendo o PDI a partir da avaliação e das conversas do último ano.',
     draftedBy: 'Rascunho da IA',

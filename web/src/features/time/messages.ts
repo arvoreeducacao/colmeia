@@ -179,6 +179,7 @@ export const messages = {
       days: { zero: '0 dias', one: '{count} dia', other: '{count} dias' },
       empty: 'Ninguém no time ainda.',
       nobodyAway: 'Ninguém do time de férias ou de folga até {date}',
+      nobodyOnVacation: 'Ninguém do time de férias até {date}',
       holidays: 'Feriados no período: {dates}.',
       noHolidays: 'Nenhum feriado no período.',
     },

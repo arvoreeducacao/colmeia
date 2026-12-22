@@ -1,9 +1,11 @@
 import './my-openings.css'
-import { Briefcase, CaretRight, Plus } from '@phosphor-icons/react'
+import { Briefcase, CaretRight, MagnifyingGlass, Plus } from '@phosphor-icons/react'
 import { type ReactNode, useCallback, useEffect } from 'react'
 import { Link, useParams } from 'react-router'
 import { useResource } from '../../api/use-resource.js'
+import { isMissing, OutsideTeam } from '../../app/team-scope.js'
 import { interpolate, plural } from '../../i18n/format.js'
+import { followsHiring } from '../../session/session.js'
 import { useMaybeSession } from '../../session/session-context.js'
 import { pageTitle } from '../../shell/page-header.js'
 import { ButtonLink } from '../../ui/button.js'
@@ -624,9 +626,21 @@ export function MyOpeningPage() {
     <>
       <MyCrumbs opening={resource.status === 'ready' ? resource.data : { title: text.crumb }} />
       <div className="e-body">
-        <ResourceView resource={resource} loading={o.loading} shape="groups" error={o.failure}>
-          {(data) => <MyOpeningView opening={data} now={new Date()} viewerId={session?.person.id ?? null} />}
-        </ResourceView>
+        {isMissing(resource) ? (
+          <OutsideTeam follows={followsHiring} to={`/openings/${encodeURIComponent(openingId)}`}>
+            <EmptyState
+              icon={MagnifyingGlass}
+              {...messages.opening.notFound}
+              action={<ButtonLink to={base}>{messages.opening.backToOpenings}</ButtonLink>}
+            />
+          </OutsideTeam>
+        ) : (
+          <ResourceView resource={resource} loading={o.loading} shape="groups" error={o.failure}>
+            {(data) => (
+              <MyOpeningView opening={data} now={new Date()} viewerId={session?.person.id ?? null} />
+            )}
+          </ResourceView>
+        )}
       </div>
     </>
   )

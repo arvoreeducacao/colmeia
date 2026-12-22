@@ -214,6 +214,7 @@ export class LeaderOpenings {
 
   async opening(viewer: Viewer, id: string) {
     const opening = await this.ctx.requireOpening(viewer, id)
+    await this.ctx.requireInTeam(viewer, opening)
     const [counts, applications, events] = await Promise.all([
       this.store.stageCounts([id]),
       this.store.listApplications({ openingId: id }),

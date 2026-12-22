@@ -1,7 +1,8 @@
 import { Plus } from '@phosphor-icons/react'
 import { useState } from 'react'
+import { Navigate } from 'react-router'
 import { interpolate, plural } from '../../i18n/format.js'
-import { leadsSomeone } from '../../session/session.js'
+import { leadsSomeone, type Session } from '../../session/session.js'
 import { useSession } from '../../session/session-context.js'
 import { messages as shellMessages } from '../../shell/messages.js'
 import { PageHeader } from '../../shell/page-header.js'
@@ -13,6 +14,7 @@ import { ResourceView } from '../../ui/resource-view.js'
 import { type Board, cancelTimeOff, loadBoard, loadMine, type MyTimeOff } from './api.js'
 import { dayMonth, numericDate, rangeLabel, todayIn } from './format.js'
 import { messages } from './messages.js'
+import { canSeeCompanyBoard } from './people-time-off-page.js'
 import {
   BalancesDue,
   BoardPanel,
@@ -122,7 +124,7 @@ export function MyRequests({ mine, onChanged }: { mine: MyTimeOff; onChanged: ()
   )
 }
 
-export function teamStatus(board: Board, leads = true): string {
+export function teamStatus(board: Board): string {
   const waiting = board.pending.filter((card) => card.canDecide).length
   const due = unscheduledBalances(board).length
   if (due > 0) {
@@ -132,7 +134,7 @@ export function teamStatus(board: Board, leads = true): string {
   }
   if (waiting > 0) return plural(waiting, t.waiting)
   if (board.pending.length > 0) return plural(board.pending.length, t.teamPending)
-  return plural(0, leads ? t.waiting : t.teamPending)
+  return plural(0, t.waiting)
 }
 
 export function MyTeam({
@@ -159,7 +161,7 @@ export function MyTeam({
         <h2 className="e-h2" id="tm-team">
           {t.team}
         </h2>
-        <span className="e-muted">{teamStatus(board, leads)}</span>
+        {leads ? <span className="e-muted">{teamStatus(board)}</span> : null}
       </div>
       {board.pending.length > 0 || due ? (
         <div className="tm-decisions">
@@ -170,7 +172,7 @@ export function MyTeam({
         </div>
       ) : null}
       <div id="tm-board">
-        <BoardPanel board={board} today={today} view={view} onView={setView} />
+        <BoardPanel board={board} today={today} view={view} onView={setView} vacationOnly={!leads} />
       </div>
     </section>
   )
@@ -234,7 +236,16 @@ export function MyTimeOffPage() {
   )
 }
 
+export const timeOffOutsideTeam = (session: Session) =>
+  canSeeCompanyBoard(session) ? '/time-off' : '/me/time-off'
+
 export function TeamTimeOffPage() {
+  const session = useSession()
+  if (!leadsSomeone(session)) return <Navigate to={timeOffOutsideTeam(session)} replace />
+  return <LedTimeOff />
+}
+
+function LedTimeOff() {
   const board = useReloadable(() => loadBoard({ scope: 'mine' }))
   const today = todayIn()
   return (

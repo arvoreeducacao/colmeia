@@ -45,7 +45,11 @@ export function createDevelopmentApi(service: DevelopmentService): Hono<AuthEnv>
   )
   api.post('/plans', async (c) => c.json(await service.request(c.get('viewer'), await c.req.json()), 201))
   api.get('/mine', async (c) => c.json(await service.mine(c.get('viewer'))))
-  api.get('/plans/:id', async (c) => c.json(await service.plan(c.get('viewer'), id(c.req.param('id')))))
+  api.get('/plans/:id', async (c) =>
+    c.json(
+      await service.plan(c.get('viewer'), id(c.req.param('id')), scopeSchema.parse(c.req.query('scope'))),
+    ),
+  )
   api.put('/plans/:id', async (c) =>
     c.json(await service.edit(c.get('viewer'), id(c.req.param('id')), await c.req.json())),
   )

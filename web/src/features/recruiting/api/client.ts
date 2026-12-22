@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { readEvents } from '../../../api/event-stream.js'
 import { ApiError, fetchJson } from '../../../api/fetch-json.js'
+import { type ViewScope, withScope } from '../../../app/team-scope.js'
 import type { BrowserState } from '../live-browser.js'
 import {
   type Application,
@@ -171,7 +172,7 @@ export type RecruitingClient = {
   listOpenings(status: OpeningStatus): Promise<OpeningsList>
   requestOpening(text: string, onDraft?: DraftListener): Promise<RequestedOpening>
   answerIntake(openingId: string, answers: IntakeAnswer[], onDraft?: DraftListener): Promise<RequestedOpening>
-  getRequestedOpening(openingId: string): Promise<RequestedOpening>
+  getRequestedOpening(openingId: string, scope?: ViewScope): Promise<RequestedOpening>
   getOpening(openingId: string): Promise<OpeningDetail>
   getOpeningSetup(openingId: string): Promise<OpeningSetup>
   listLeaders(): Promise<Leader[]>
@@ -184,7 +185,7 @@ export type RecruitingClient = {
   settleContact(applicationId: string, decision: ContactDecision): Promise<void>
   askAgent(openingId: string, text: string): Promise<OpeningRequest | null>
   retryRequest(openingId: string, requestId: string): Promise<OpeningRequest | null>
-  getApplication(applicationId: string): Promise<Application>
+  getApplication(applicationId: string, scope?: ViewScope): Promise<Application>
   getApplicationInsider(applicationId: string): Promise<Insider | null>
   markApplicationInsider(applicationId: string, personId: string): Promise<Insider | null>
   listConversations(options?: { summary?: boolean }): Promise<Conversations>
@@ -391,8 +392,8 @@ export function createHttpRecruitingClient(
   return {
     listOpenings: (status) => read(`/openings?status=${status}`, openingsListSchema),
     requestOpening: (text, onDraft) => writeDraft('/requests', { text }, onDraft),
-    getRequestedOpening: async (openingId) =>
-      (await read(`/openings/${id(openingId)}/request`, requestedOpeningSchema)).opening,
+    getRequestedOpening: async (openingId, scope = 'all') =>
+      (await read(withScope(`/openings/${id(openingId)}/request`, scope), requestedOpeningSchema)).opening,
     answerIntake: (openingId, answers, onDraft) =>
       writeDraft(`/openings/${id(openingId)}/answers`, { answers }, onDraft),
     getOpening: (openingId) => read(`/openings/${id(openingId)}`, openingDetailSchema),
@@ -412,7 +413,8 @@ export function createHttpRecruitingClient(
     retryRequest: async (openingId, requestId) =>
       (await write(`/openings/${id(openingId)}/requests/${id(requestId)}/retry`, askedSchema)).request ??
       null,
-    getApplication: (applicationId) => read(`/applications/${id(applicationId)}`, applicationSchema),
+    getApplication: (applicationId, scope = 'all') =>
+      read(withScope(`/applications/${id(applicationId)}`, scope), applicationSchema),
     getApplicationInsider: async (applicationId) =>
       (await read(`/applications/${id(applicationId)}/insider`, insiderResponseSchema)).insider,
     markApplicationInsider: async (applicationId, personId) =>

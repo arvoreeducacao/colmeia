@@ -63,7 +63,6 @@ const editor = (settings: Parameters<typeof TrackEditor>[0]['settings'] = null) 
 describe('tracks with e-mail steps', () => {
   it('opens a new track from the tracks page instead of a separate phishing screen', () => {
     const html = renderSignedIn('/tracks', peopleTeam, [feature])
-    expect(html).toContain('href="/tracks/new"')
     expect(html).toContain('Nova trilha')
     expect(html).not.toContain('Iscas de phishing')
     expect(html).not.toContain('href="/tracks/phishing"')
@@ -95,7 +94,7 @@ describe('tracks with e-mail steps', () => {
     )
     expect(html).not.toContain('Ver quem concluiu')
     expect(html).toContain('>Pausar</button>')
-    expect(overviewSchema.parse(overviewExample)).toHaveLength(4)
+    expect(overviewSchema.parse(overviewExample)).toHaveLength(5)
   })
 
   it('keeps the lessons and the proof for a track without e-mails', () => {

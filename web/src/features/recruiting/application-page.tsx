@@ -20,7 +20,9 @@ import {
 import { type SyntheticEvent, useCallback, useEffect, useId, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { ApiError } from '../../api/fetch-json.js'
+import { isMissing, OutsideTeam } from '../../app/team-scope.js'
 import { interpolate, plural } from '../../i18n/format.js'
+import { followsHiring } from '../../session/session.js'
 import { useSession } from '../../session/session-context.js'
 import { pageTitle } from '../../shell/page-header.js'
 import { AiMark } from '../../ui/ai.js'
@@ -1090,7 +1092,9 @@ function EvidencePanel({
   initialTab,
   live,
   request,
+  base,
 }: {
+  base: string
   application: Application
   now: Date
   initialTab?: EvidenceTab
@@ -1154,7 +1158,7 @@ function EvidencePanel({
                 <CallCard
                   key={call.id}
                   call={call}
-                  href={trialCallsPath(application.opening.id, application.id, call.id)}
+                  href={trialCallsPath(application.opening.id, application.id, call.id, base)}
                 />
               ))
             : null}
@@ -1164,7 +1168,7 @@ function EvidencePanel({
                   key={trial.id}
                   trial={trial}
                   live={live.get(trial.id)}
-                  href={codingAttemptsPath(application.opening.id, application.id, trial.id)}
+                  href={codingAttemptsPath(application.opening.id, application.id, trial.id, base)}
                 />
               ))
             : null}
@@ -1403,6 +1407,7 @@ export function ApplicationView({
           <EvidencePanel
             key={initialEvidence ?? 'first'}
             application={application}
+            base={openingsPath}
             now={now}
             initialTab={initialEvidence}
             live={live}
@@ -1496,7 +1501,7 @@ export function ApplicationLoading() {
   )
 }
 
-function NotFoundApplication({ openingId }: { openingId: string }) {
+function NotFoundApplication({ openingId, base }: { openingId: string; base: string }) {
   return (
     <div className="e-body">
       <EmptyState
@@ -1504,7 +1509,7 @@ function NotFoundApplication({ openingId }: { openingId: string }) {
         title={text.notFound.title}
         text={text.notFound.text}
         action={
-          <ButtonLink to={openingId ? `/openings/${openingId}` : '/openings'}>
+          <ButtonLink to={openingId ? `${base}/${openingId}` : base}>
             {messages.opening.backToOpenings}
           </ButtonLink>
         }
@@ -1528,11 +1533,11 @@ export function ApplicationPage({ mine = false }: { mine?: boolean }) {
   const session = useSession()
   const load = useCallback(async (): Promise<Loaded> => {
     const [application, hold] = await Promise.all([
-      client.getApplication(applicationId),
+      client.getApplication(applicationId, mine ? 'team' : 'all'),
       client.getConversationHold(openingId, applicationId),
     ])
     return { application, hold }
-  }, [client, openingId, applicationId])
+  }, [client, openingId, applicationId, mine])
   const { state, reload, replace } = useLoader(load)
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState(false)
@@ -1551,8 +1556,15 @@ export function ApplicationPage({ mine = false }: { mine?: boolean }) {
 
   if (state.status === 'loading') return <ApplicationLoading />
   if (state.status === 'error') {
-    if (state.error instanceof ApiError && state.error.status === 404) {
-      return <NotFoundApplication openingId={openingId} />
+    if (isMissing(state)) {
+      return (
+        <OutsideTeam
+          follows={(viewer) => mine && followsHiring(viewer)}
+          to={`/openings/${encodeURIComponent(openingId)}/applications/${encodeURIComponent(applicationId)}`}
+        >
+          <NotFoundApplication openingId={openingId} base={mine ? '/me/openings' : '/openings'} />
+        </OutsideTeam>
+      )
     }
     return <LoadError onRetry={reload} />
   }

@@ -4,8 +4,10 @@ import { Link, useParams } from 'react-router'
 import { ApiError } from '../../api/fetch-json.js'
 import { useResource } from '../../api/use-resource.js'
 import { interpolate, plural } from '../../i18n/format.js'
+import { leadsSomeone } from '../../session/session.js'
 import { useSession } from '../../session/session-context.js'
 import { messages as shellMessages } from '../../shell/messages.js'
+import { useOpensInPeopleOps } from '../../shell/nav-context.js'
 import { AiMark } from '../../ui/ai.js'
 import { EmptyState } from '../../ui/empty-state.js'
 import { ModelHead } from '../../ui/model-head.js'
@@ -73,24 +75,34 @@ export function ConversationsTable({ data }: { data: Mine }) {
 
 function FollowedLeaders() {
   const session = useSession()
-  const load = useCallback((signal: AbortSignal) => loadLeaders('15d', signal), [])
+  const load = useCallback((signal: AbortSignal) => loadLeaders('15d', signal, 'team'), [])
   const resource = useResource(load)
-  if (resource.status !== 'ready' || resource.data.leaders.length === 0) return null
-  const leaders = resource.data.leaders
-  const self = leaders.find((row) => row.leader.id === session.person.id)
-  const others = leaders.filter((row) => row.leader.id !== session.person.id)
+  const away = useOpensInPeopleOps('/leadership')
+  const count = resource.status === 'ready' ? resource.data.leaders.length : 0
+  return <LeadersLinks leads={leadsSomeone(session)} count={count} away={away} />
+}
+
+export function LeadersLinks({ leads, count, away }: { leads: boolean; count: number; away: boolean }) {
+  if (!leads && count === 0) return null
   return (
     <p className="ld-follow">
-      {self ? (
-        <Link className="ld-foot-link" to={`/leadership/${self.leader.id}`}>
+      {leads ? (
+        <Link className="ld-foot-link" to="/me/leadership">
           {m.leaders.self}
         </Link>
       ) : null}
-      {others.length > 0 ? (
+      {count === 0 ? null : away ? (
+        <span>
+          {plural(count, m.leaders.followed)}{' '}
+          <Link className="ld-foot-link" to="/leadership">
+            {shellMessages.seeInPeopleOps}
+          </Link>
+        </span>
+      ) : (
         <Link className="ld-foot-link" to="/leadership">
-          {plural(others.length, m.leaders.others)}
+          {plural(count, m.leaders.others)}
         </Link>
-      ) : null}
+      )}
     </p>
   )
 }

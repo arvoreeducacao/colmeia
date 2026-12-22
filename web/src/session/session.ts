@@ -19,6 +19,9 @@ export function hasPeopleOpsAccess(session: Session): boolean {
   return session.roles.some((role) => peopleOpsRoles.includes(role))
 }
 
+export const followsHiring = (session: Session) =>
+  session.roles.includes('people_team') || session.roles.includes('admin')
+
 export const leadsSomeone = (session: Session) => session.leads === true
 
 export function displayName(session: Session): string {

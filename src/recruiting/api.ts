@@ -362,6 +362,7 @@ export function createRecruitingApi({
   api.get('/openings/:id/request', async (c) => {
     const viewer = viewerOf(c)
     const opening = await services.context.requireOpening(viewer, c.req.param('id'))
+    if (c.req.query('scope') === 'team') await services.context.requireInTeam(viewer, opening)
     return c.json({ opening: await openingView(viewer, opening) })
   })
 
@@ -595,6 +596,10 @@ export function createRecruitingApi({
 
   api.get('/applications/:id', async (c) => {
     const viewer = viewerOf(c)
+    if (c.req.query('scope') === 'team') {
+      const { opening } = await services.context.requireApplication(viewer, c.req.param('id'))
+      await services.context.requireInTeam(viewer, opening)
+    }
     const application = await views.application(viewer, c.req.param('id'))
     const codingTrial = isPeopleTeam(viewer) ? await codingTrialOf(c.req.param('id')) : null
     return c.json({ ...application, codingTrial })

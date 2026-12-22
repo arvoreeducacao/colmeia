@@ -1,4 +1,4 @@
-import type { ReportingLines } from './org.js'
+import { isLeaderOf, type ReportingLines } from './org.js'
 import { canRead, canReadDevelopmentSummary } from './policy.js'
 import type { TimelineEvent, Viewer } from './types.js'
 
@@ -16,6 +16,15 @@ function canReadFeedbackLine(
   )
 }
 
+function canReadTimeOffLine(viewer: Viewer, personId: string, lines: ReportingLines): boolean {
+  return (
+    viewer.personId === personId ||
+    viewer.roles.includes('people_team') ||
+    viewer.roles.includes('payroll') ||
+    isLeaderOf(viewer.personId, personId, lines)
+  )
+}
+
 function canReadEvent(
   viewer: Viewer,
   event: TimelineEvent,
@@ -23,6 +32,7 @@ function canReadEvent(
   givenRefs: ReadonlySet<string>,
 ): boolean {
   if (event.type === 'feedback_given' && !canReadFeedbackLine(viewer, event, lines, givenRefs)) return false
+  if (event.type === 'time_off_approved' && !canReadTimeOffLine(viewer, event.personId, lines)) return false
   if (event.tier === 'development') return canReadDevelopmentSummary(viewer, event.personId, lines)
   return canRead(viewer, event.personId, event.tier, lines)
 }

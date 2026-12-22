@@ -476,7 +476,8 @@ export class TimeOffService {
     const minimums = new Map<string, number | null>()
     for (const id of teamIds) minimums.set(id, await this.deps.repository.getTeamMinimum(id))
     const singleTeam = teamIds.size === 1 ? [...teamIds][0] : undefined
-    const minimum = singleTeam ? (minimums.get(singleTeam) ?? null) : null
+    const seesEveryone = shown.every((person) => canSeePersonTimeOff(viewer, person.id, lines))
+    const minimum = singleTeam && seesEveryone ? (minimums.get(singleTeam) ?? null) : null
 
     const membersOf = (person: Person) =>
       person.teamId ? teammates.filter((m) => m.teamId === person.teamId).map((m) => m.id) : [person.id]
@@ -501,6 +502,9 @@ export class TimeOffService {
       const person = byId.get(item.personId)
       if (item.status !== 'pending' || !person || !shown.some((p) => p.id === person.id)) continue
       if (ownOnlyElsewhere && person.id === viewer.personId) continue
+      if (!canSeePersonTimeOff(viewer, person.id, lines)) continue
+      const canDecide = this.canDecide(viewer, person.id, lines)
+      const seesTeam = canDecide || seesEveryone
       const members = membersOf(person)
       const teamMinimum = minimumOf(person)
       pending.push({
@@ -511,12 +515,15 @@ export class TimeOffService {
         startDate: item.startDate,
         endDate: item.endDate,
         days: calendarDays(item),
-        check: person.teamId
-          ? checkCoverage(person.id, item, members, away, teamMinimum, holidays)
-          : { minimum: null, lowestPresent: null, shortDays: [] },
+        check:
+          person.teamId && seesTeam
+            ? checkCoverage(person.id, item, members, away, teamMinimum, holidays)
+            : { minimum: null, lowestPresent: null, shortDays: [] },
         cltIssues: cltIssues(item.kind, item, holidays),
-        suggestion: suggestShift(item.kind, person.id, item, members, away, teamMinimum, holidays, today),
-        canDecide: this.canDecide(viewer, person.id, lines),
+        suggestion: seesTeam
+          ? suggestShift(item.kind, person.id, item, members, away, teamMinimum, holidays, today)
+          : null,
+        canDecide,
         estimatedBalance:
           item.kind === 'vacation' &&
           periodsFor(person).some((period) => period.estimated && period.acquiredFrom <= item.startDate),
@@ -525,10 +532,12 @@ export class TimeOffService {
     const pendingShort = new Map(pending.map((card) => [card.id, card.check.shortDays.length > 0]))
 
     const people = shown.map((person) => {
+      const seesAll = canSeePersonTimeOff(viewer, person.id, lines)
       const own = items.filter(
         (item) =>
           item.personId === person.id &&
           (item.status === 'approved' || item.status === 'pending') &&
+          (seesAll || (item.status === 'approved' && item.kind === 'vacation')) &&
           overlaps(item, { startDate: from, endDate: to }),
       )
       const boardItems: BoardItem[] = own.map((item) => ({
@@ -603,7 +612,7 @@ export class TimeOffService {
       to,
       dates: dates.map((date) => ({ date, rest: isRestDay(date, holidays), holiday: holidays.has(date) })),
       people,
-      coverage: dates.map((date) => ({ date, present: present.get(date) ?? null })),
+      coverage: dates.map((date) => ({ date, present: seesEveryone ? (present.get(date) ?? null) : null })),
       minimum,
       pending: pending.sort(
         (a, b) => Number(b.canDecide) - Number(a.canDecide) || a.startDate.localeCompare(b.startDate),

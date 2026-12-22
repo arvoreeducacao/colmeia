@@ -121,6 +121,7 @@ describe('attempt helpers', () => {
     expect(elapsedClock(done.startedAt, done.aiCalls[0]?.createdAt ?? '')).toBe('4:00')
     expect(formatDollars(2.14)).toBe('US$ 2,14')
     expect(codingAttemptsPath('o', 'a', 't')).toBe('/openings/o/applications/a/coding/t')
+    expect(codingAttemptsPath('o', 'a', 't', '/me/openings')).toBe('/me/openings/o/applications/a/coding/t')
   })
 })
 

@@ -881,6 +881,15 @@
   border-radius: 0 0 var(--r-card) var(--r-card);
 }
 
+.mt-away,
+.pp-away {
+  display: block;
+  font-size: 12px;
+  color: var(--muted);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
 .mt-card-text {
   min-width: 0;
   display: flex;

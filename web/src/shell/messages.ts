@@ -9,6 +9,7 @@ export const messages = {
     people_ops: 'Gente e DP',
     me: 'Eu',
   },
+  seeInPeopleOps: 'Ver em Gente e DP',
   peopleOpsSuffix: { people_team: 'Gente', payroll: 'DP' },
   signOut: 'Sair',
   nav: {

@@ -196,6 +196,19 @@ describe.skipIf(!testDatabaseUrl)('the leader follows the opening in Eu', () => 
     expect((await h.call(people.peer, 'GET', `/mine/${openingId}`)).status).toBe(404)
   })
 
+  it('opens inside the team only for who leads it, and in the company area for the people team', async () => {
+    const paths = [`/openings/${openingId}/request`, `/applications/${applicationId}`]
+    expect((await h.call(people.peopleTeam, 'GET', `/mine/${openingId}`)).status).toBe(404)
+    expect((await h.call(people.peopleTeam, 'GET', `/openings/${openingId}`)).status).toBe(200)
+    expect((await h.call(people.director, 'GET', `/mine/${openingId}`)).status).toBe(200)
+    for (const path of paths) {
+      expect((await h.call(people.peopleTeam, 'GET', `${path}?scope=team`)).status).toBe(404)
+      expect((await h.call(people.peopleTeam, 'GET', path)).status).toBe(200)
+      expect((await h.call(people.manager, 'GET', `${path}?scope=team`)).status).toBe(200)
+      expect((await h.call(people.director, 'GET', `${path}?scope=team`)).status).toBe(200)
+    }
+  })
+
   it('gives the people team one decision per candidate and the whole journey on the page', async () => {
     const list = await h.call(people.peopleTeam, 'GET', '/openings?status=open')
     openingsListSchema.parse(list.body)

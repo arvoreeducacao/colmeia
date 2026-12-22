@@ -1,14 +1,15 @@
 import { CaretRight, ClockCounterClockwise } from '@phosphor-icons/react'
 import { type ReactNode, useEffect, useMemo } from 'react'
-import { Link } from 'react-router'
-import { ApiError } from '../../api/fetch-json.js'
+import { Link, useParams } from 'react-router'
 import { type Resource, useResource } from '../../api/use-resource.js'
+import { isMissing, OutsideTeam } from '../../app/team-scope.js'
 import { formatCalendarDate, interpolate } from '../../i18n/format.js'
 import { messages as shellMessages } from '../../shell/messages.js'
 import { pageTitle } from '../../shell/page-header.js'
 import { ButtonLink } from '../../ui/button.js'
 import { EmptyState, ErrorState } from '../../ui/empty-state.js'
 import { Skeleton } from '../../ui/skeleton.js'
+import { followsAllCycles } from '../reviews/performance-api.js'
 import { loadOverview, type PastArea, type PastOverview, type PastReview } from './api.js'
 import { messages } from './messages.js'
 
@@ -77,8 +78,7 @@ export function PastDetail<T>({
   title: (data: T) => string
   children: (data: T) => ReactNode
 }) {
-  const missing =
-    resource.status === 'error' && resource.error instanceof ApiError && resource.error.status === 404
+  const { id = '' } = useParams()
   return (
     <>
       <PastHeader area={area} current={resource.status === 'ready' ? title(resource.data) : ''} />
@@ -87,16 +87,21 @@ export function PastDetail<T>({
           children(resource.data)
         ) : resource.status === 'loading' ? (
           <Skeleton shape="detail" label={messages.loading} />
-        ) : missing ? (
-          <EmptyState
-            icon={ClockCounterClockwise}
-            {...messages.missing}
-            action={
-              <ButtonLink to={areas[area].path} size="sm">
-                {messages.back}
-              </ButtonLink>
-            }
-          />
+        ) : isMissing(resource) ? (
+          <OutsideTeam
+            follows={(viewer) => area === 'team' && followsAllCycles(viewer)}
+            to={`${areas.all.path}/reviews/${encodeURIComponent(id)}`}
+          >
+            <EmptyState
+              icon={ClockCounterClockwise}
+              {...messages.missing}
+              action={
+                <ButtonLink to={areas[area].path} size="sm">
+                  {messages.back}
+                </ButtonLink>
+              }
+            />
+          </OutsideTeam>
         ) : (
           <ErrorState {...messages.error} onRetry={resource.retry} />
         )}

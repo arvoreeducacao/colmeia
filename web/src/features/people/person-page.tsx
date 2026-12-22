@@ -8,6 +8,8 @@ import { announceChange, useResource } from '../../api/use-resource.js'
 import { formatCalendarDate, interpolate, plural } from '../../i18n/format.js'
 import type { Session } from '../../session/session.js'
 import { useSession } from '../../session/session-context.js'
+import { messages as shellMessages } from '../../shell/messages.js'
+import { useOpensInPeopleOps } from '../../shell/nav-context.js'
 import { pageTitle } from '../../shell/page-header.js'
 import { Avatar } from '../../ui/avatar.js'
 import { ButtonLink } from '../../ui/button.js'
@@ -73,13 +75,18 @@ function Crumb({ name, mine = false }: { name?: string; mine?: boolean }) {
   )
 }
 
-function PersonLink({ person }: { person: PersonRef }) {
+function AwayNote({ to }: { to: string }) {
+  return useOpensInPeopleOps(to) ? <small className="pp-away">{shellMessages.seeInPeopleOps}</small> : null
+}
+
+function PersonLink({ person, mine }: { person: PersonRef; mine: boolean }) {
   return (
     <Link className="pp-person" to={`/people/${person.id}`}>
       <Avatar name={person.name} personId={person.id} size="sm" />
       <span className="pp-person-text">
         <b>{person.name}</b>
         {person.positionTitle ? <small>{person.positionTitle}</small> : null}
+        {mine ? <AwayNote to={`/people/${person.id}`} /> : null}
       </span>
     </Link>
   )
@@ -159,7 +166,17 @@ function Hero({ profile, mine }: { profile: Profile; mine: boolean }) {
   )
 }
 
-function About({ profile, today, correct }: { profile: Profile; today: string; correct?: ReactNode }) {
+function About({
+  profile,
+  today,
+  mine,
+  correct,
+}: {
+  profile: Profile
+  today: string
+  mine: boolean
+  correct?: ReactNode
+}) {
   const { person } = profile
   return (
     <section className="pp-section" aria-labelledby="pp-about">
@@ -177,6 +194,7 @@ function About({ profile, today, correct }: { profile: Profile; today: string; c
           {profile.leader ? (
             <Link className="pp-link" to={`/people/${profile.leader.id}`}>
               {profile.leader.name}
+              {mine ? <AwayNote to={`/people/${profile.leader.id}`} /> : null}
             </Link>
           ) : (
             <span className="e-muted">{text.noLeader}</span>
@@ -262,7 +280,7 @@ export function PersonContent({
   }, [mine, person.name])
   const tabs = tabsOf(profile)
   const current = tab && tabs.includes(tab) ? tab : 'summary'
-  const about = <About profile={profile} today={today} correct={panels.correct} />
+  const about = <About profile={profile} today={today} mine={mine} correct={panels.correct} />
   const content: Record<PersonTab, ReactNode> = {
     summary: (
       <>
@@ -322,7 +340,7 @@ export function PersonContent({
               <ol className="pp-people">
                 {profile.chain.map((leader) => (
                   <li key={leader.id}>
-                    <PersonLink person={leader} />
+                    <PersonLink person={leader} mine={mine} />
                   </li>
                 ))}
               </ol>
@@ -337,7 +355,7 @@ export function PersonContent({
               <ul className="pp-people">
                 {profile.reports.map((report) => (
                   <li key={report.id}>
-                    <PersonLink person={report} />
+                    <PersonLink person={report} mine={mine} />
                   </li>
                 ))}
               </ul>

@@ -1,9 +1,11 @@
 import { CaretRight, EnvelopeSimple, Fish, Path, PencilSimple, Plus, UsersThree } from '@phosphor-icons/react'
-import { Link, Navigate, useParams, useSearchParams } from 'react-router'
+import { useState } from 'react'
+import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router'
 import { useResource } from '../../api/use-resource.js'
 import { interpolate, normalize, plural } from '../../i18n/format.js'
 import { PageHeader } from '../../shell/page-header.js'
-import { ButtonLink } from '../../ui/button.js'
+import { Button, ButtonLink } from '../../ui/button.js'
+import { Dialog } from '../../ui/dialog.js'
 import { EmptyState } from '../../ui/empty-state.js'
 import { FilterTabs } from '../../ui/filter-tabs.js'
 import { HelpTip } from '../../ui/help-tip.js'
@@ -13,16 +15,20 @@ import { ResourceView } from '../../ui/resource-view.js'
 import { SearchField } from '../../ui/search-field.js'
 import { useReloadable } from '../time/use-reloadable.js'
 import { loadOverview, loadTrackTypes, type OverviewStep, type TrackOverview, type TrackType } from './api.js'
+import { createDraft, onboardingType } from './build-api.js'
+import { buildMessages } from './build-messages.js'
+import { buildRoute } from './build-page.js'
+import { ContentList } from './content-list.js'
 import { emailMessages } from './email-messages.js'
 import { type EmailBoard, loadEmailBoard } from './emails-api.js'
 import { KindIcon, UnitIcon } from './icons.js'
 import { messages } from './messages.js'
 import { EmailsPanel, emailStepTitle, emailTiming } from './track-emails.js'
+import { TrackForm } from './track-form.js'
 import { audienceLabel, audienceName, groupByType } from './track-view.js'
 import { peopleRoute } from './training-page.js'
 import '../recruiting/my-openings.css'
 
-export const newTrackRoute = '/tracks/new'
 export const editTrackRoute = (trackId: string) => `/tracks/${encodeURIComponent(trackId)}/edit`
 export const tracksRoute = '/tracks'
 export const trackPageRoute = (trackId: string) => `${tracksRoute}/${encodeURIComponent(trackId)}`
@@ -123,19 +129,21 @@ function Units({ track, board }: { track: TrackOverview; board: EmailBoard | nul
 }
 
 function contentsOf(track: TrackOverview): string {
-  if (!track.hasLessons) {
+  if (!track.hasLessons && !track.draft) {
     return track.emails
       ? plural(track.emails.steps, emailMessages.editor.emails)
       : messages.overview.withoutLessons
   }
   const lessons = plural(
     track.units.reduce((sum, unit) => sum + unit.lessons.length, 0),
-    messages.lessons,
+    track.order === 'free' ? buildMessages.contents : messages.lessons,
   )
+  if (track.draft) return interpolate(buildMessages.draftRow, { contents: lessons.toLowerCase() })
   return track.required ? `${messages.requiredTrack} · ${lessons}` : lessons
 }
 
 function Progress({ track }: { track: TrackOverview }) {
+  if (track.draft) return <span className="lr-row-progress">{buildMessages.notPublished}</span>
   if (!track.hasLessons) {
     return (
       <span className="lr-row-progress">
@@ -168,7 +176,10 @@ function TrackRow({ track }: { track: TrackOverview }) {
     <li className="mo-row lr-row">
       <div className="mo-text">
         <h4 className="mo-title">
-          <ListLink className="mo-title-link" to={trackPageRoute(track.id)}>
+          <ListLink
+            className="mo-title-link"
+            to={track.draft ? buildRoute(track.id) : trackPageRoute(track.id)}
+          >
             {track.title}
           </ListLink>
         </h4>
@@ -248,7 +259,7 @@ export function TracksOverview({
 }
 
 export function overviewSummary(tracks: readonly TrackOverview[]): string {
-  const required = tracks.filter((track) => track.required).length
+  const required = tracks.filter((track) => track.required && !track.draft).length
   const count = plural(tracks.length, messages.overview.count)
   return required > 0 ? `${count}, ${plural(required, messages.overview.requiredCount)}.` : `${count}.`
 }
@@ -258,9 +269,41 @@ const loadTracks = async (signal: AbortSignal) => {
   return { tracks, types }
 }
 
+const loadChoices = async (signal: AbortSignal) => {
+  const [types, board] = await Promise.all([loadTrackTypes(signal), loadEmailBoard(signal)])
+  return { types, board }
+}
+
+function NewTrack({ onClose }: { onClose: () => void }) {
+  const navigate = useNavigate()
+  const resource = useResource(loadChoices)
+  return (
+    <ResourceView
+      resource={resource}
+      loading={messages.loading}
+      shape="list"
+      error={{ title: buildMessages.loadError, ...messages.failure }}
+    >
+      {({ types, board }) => (
+        <TrackForm
+          initial={null}
+          types={types}
+          board={board}
+          save={async (details) => {
+            const { id } = await createDraft(details)
+            navigate(buildRoute(id))
+          }}
+          onClose={onClose}
+        />
+      )}
+    </ResourceView>
+  )
+}
+
 export function TracksPage() {
   const [params] = useSearchParams()
   const resource = useResource(loadTracks)
+  const [creating, setCreating] = useState(false)
   const requested = params.get('track')
   if (requested) return <Navigate to={trackPageRoute(requested)} replace />
   return (
@@ -268,10 +311,10 @@ export function TracksPage() {
       <PageHeader
         title={messages.overview.title}
         actions={
-          <ButtonLink to={newTrackRoute}>
+          <Button onClick={() => setCreating(true)}>
             <Plus aria-hidden="true" />
             {emailMessages.newTrack}
-          </ButtonLink>
+          </Button>
         }
       />
       <div className="e-body">
@@ -290,9 +333,25 @@ export function TracksPage() {
           {({ tracks, types }) => <TracksOverview tracks={tracks} types={types} />}
         </ResourceView>
       </div>
+      <Dialog
+        open={creating}
+        onClose={() => setCreating(false)}
+        title={buildMessages.form.newTitle}
+        className="lr-dialog"
+      >
+        {creating ? <NewTrack onClose={() => setCreating(false)} /> : null}
+      </Dialog>
     </>
   )
 }
+
+const contentsIn = (track: TrackOverview) =>
+  track.units.flatMap((unit) => unit.steps).flatMap((step) => (step.kind === 'email' ? [] : [step]))
+
+const contentDay = (track: TrackOverview) => (item: { day: number | null }) =>
+  track.type === onboardingType ? (
+    <span className="mo-muted">{interpolate(buildMessages.day, { day: item.day ?? 1 })}</span>
+  ) : null
 
 export function TrackView({
   track,
@@ -321,7 +380,7 @@ export function TrackView({
           )
         }
         actions={
-          <ButtonLink to={editTrackRoute(track.id)}>
+          <ButtonLink to={track.order === 'free' ? buildRoute(track.id) : editTrackRoute(track.id)}>
             <PencilSimple aria-hidden="true" />
             {emailMessages.editTrack}
           </ButtonLink>
@@ -338,7 +397,11 @@ export function TrackView({
             onChanged={onChanged}
           />
         ) : null}
-        <Units track={track} board={board} />
+        {track.order === 'free' ? (
+          <ContentList type={track.type} items={contentsIn(track)} aside={contentDay(track)} />
+        ) : (
+          <Units track={track} board={board} />
+        )}
       </div>
     </>
   )
@@ -364,6 +427,7 @@ export function TrackPage() {
         >
           {({ tracks, types }) => {
             const track = tracks.find((item) => item.id === trackId)
+            if (track?.draft) return <Navigate to={buildRoute(track.id)} replace />
             return track ? (
               <TrackView
                 key={track.id}
