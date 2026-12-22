@@ -2,7 +2,8 @@ import { ArrowLeft, DownloadSimple, MagnifyingGlass, UsersThree } from '@phospho
 import { useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { useResource } from '../../api/use-resource.js'
-import { interpolate, normalize, plural } from '../../i18n/format.js'
+import { formatCalendarDate, interpolate, normalize, plural } from '../../i18n/format.js'
+import { useSession } from '../../session/session-context.js'
 import { PageHeader } from '../../shell/page-header.js'
 import { Avatar } from '../../ui/avatar.js'
 import { Button } from '../../ui/button.js'
@@ -10,10 +11,25 @@ import { EmptyState } from '../../ui/empty-state.js'
 import { FilterTabs } from '../../ui/filter-tabs.js'
 import { HelpTip } from '../../ui/help-tip.js'
 import { ResourceView } from '../../ui/resource-view.js'
+import { StatusDot } from '../../ui/status-dot.js'
 import { loadTrackPeople, type TrackPeople, type TrainingRecord, type TrainingStage } from './api.js'
 import { messages } from './messages.js'
+import { RemindButton } from './remind-button.js'
 import { progressPercent } from './track-view.js'
 import { downloadText, trainingCsv } from './training-csv.js'
+import {
+  loadTrackWatch,
+  type PersonWatch,
+  personViewsRoute,
+  remindTrack,
+  type TrackReminders,
+  type TrackWatch,
+} from './visits-api.js'
+import { visitsMessages } from './visits-messages.js'
+import { moment, situation, timeText } from './visits-view.js'
+import './visits.css'
+
+const v = visitsMessages
 
 export type ProofFilter = 'all' | TrainingStage
 
@@ -86,15 +102,51 @@ function Summary({ people }: { people: readonly TrainingRecord[] }) {
   )
 }
 
+function WatchCells({
+  person,
+  watch,
+  now,
+}: {
+  person: TrainingRecord
+  watch: PersonWatch | undefined
+  now: Date
+}) {
+  const state = situation(person, watch)
+  return (
+    <>
+      <td data-label={v.columns.time} className="vw-time-cell">
+        {watch?.seconds == null ? (
+          <span className="e-muted">{timeText(person, watch)}</span>
+        ) : (
+          timeText(person, watch)
+        )}
+      </td>
+      <td data-label={v.columns.last} className="vw-time-cell">
+        <span className="e-muted">{watch?.lastAt ? moment(watch.lastAt, now) : v.never}</span>
+      </td>
+      <td data-label={v.columns.situation}>
+        <span className="vw-situation">
+          <StatusDot status={state.status} />
+          {state.label}
+        </span>
+      </td>
+    </>
+  )
+}
+
 function Row({
   trackId,
   person,
   hasPrivacy,
   scope,
+  watch,
+  now,
 }: {
   trackId: string
   person: TrainingRecord
   hasPrivacy: boolean
+  watch: PersonWatch | null | undefined
+  now: Date
   scope: TrackPeople['scope']
 }) {
   const { columns } = messages.proof
@@ -104,7 +156,17 @@ function Row({
         <span className="lr-proof-who">
           <Avatar name={person.name} personId={person.personId} size="sm" />
           <span className="lr-proof-name">
-            <b>{person.name}</b>
+            {watch === null ? (
+              <b>{person.name}</b>
+            ) : (
+              <Link
+                className="vw-person-link"
+                to={personViewsRoute(trackId, person.personId)}
+                aria-label={interpolate(v.openPerson, { name: person.name })}
+              >
+                {person.name}
+              </Link>
+            )}
             <span className="e-muted">{person.email}</span>
           </span>
         </span>
@@ -119,6 +181,7 @@ function Row({
           </span>
         </span>
       </td>
+      {watch === null ? null : <WatchCells person={person} watch={watch} now={now} />}
       {hasPrivacy ? (
         <td data-label={columns.privacy} className="e-num">
           <Day value={person.privacyDoneOn} />
@@ -146,10 +209,16 @@ function Row({
 
 export function TrainingProof({
   data,
+  watch = null,
+  now = new Date(),
+  onRemind,
   initialFilter = 'all',
   initialQuery = '',
 }: {
   data: TrackPeople
+  watch?: TrackWatch | null
+  now?: Date
+  onRemind?: () => Promise<TrackReminders>
   initialFilter?: ProofFilter
   initialQuery?: string
 }) {
@@ -160,10 +229,15 @@ export function TrainingProof({
   const rows = filterPeople(people, filter, query)
   const searching = query.trim().length > 0
   const { columns } = messages.proof
+  const watches = new Map(watch?.people.map((item) => [item.personId, item]))
+  const today = now.toLocaleDateString('en-CA')
+  const waiting = people.filter(
+    (person) => person.stage !== 'done' && watches.get(person.personId)?.remindedOn !== today,
+  ).length
   const download = () =>
     downloadText(
       interpolate(messages.proof.csvName, { track: track.id }),
-      trainingCsv(people, track.hasPrivacy),
+      trainingCsv(people, track.hasPrivacy, watch),
       'text/csv;charset=utf-8',
     )
   return (
@@ -182,10 +256,23 @@ export function TrainingProof({
                 onChange={(event) => setQuery(event.target.value)}
               />
             </label>
-            <Button variant="primary" size="sm" onClick={download} disabled={people.length === 0}>
+            <Button
+              variant={watch && onRemind ? 'default' : 'primary'}
+              size="sm"
+              onClick={download}
+              disabled={people.length === 0}
+            >
               <DownloadSimple aria-hidden="true" />
               {messages.proof.csv}
             </Button>
+            {watch && onRemind && waiting > 0 ? (
+              <RemindButton
+                label={v.remindAll}
+                text={plural(waiting, v.remindText)}
+                variant="primary"
+                onRemind={onRemind}
+              />
+            ) : null}
           </>
         }
       />
@@ -226,6 +313,28 @@ export function TrainingProof({
               <tr>
                 <th scope="col">{columns.person}</th>
                 <th scope="col">{columns.lessons}</th>
+                {watch ? (
+                  <>
+                    <th scope="col">
+                      <span className="lr-proof-th">
+                        {v.columns.time}
+                        <HelpTip
+                          label={v.helpLabel}
+                          text={interpolate(v.tableHelp, {
+                            date: formatCalendarDate(watch.countedSince, 'long'),
+                          })}
+                        />
+                      </span>
+                    </th>
+                    <th scope="col">{v.columns.last}</th>
+                    <th scope="col">
+                      <span className="lr-proof-th">
+                        {v.columns.situation}
+                        <HelpTip label={v.situationHelpLabel} text={v.situationHelp} />
+                      </span>
+                    </th>
+                  </>
+                ) : null}
                 {track.hasPrivacy ? (
                   <th scope="col">
                     <span className="lr-proof-th">
@@ -246,6 +355,8 @@ export function TrainingProof({
                   person={person}
                   hasPrivacy={track.hasPrivacy}
                   scope={scope}
+                  watch={watch ? watches.get(person.personId) : null}
+                  now={now}
                 />
               ))}
             </tbody>
@@ -258,9 +369,24 @@ export function TrainingProof({
 
 export function TrainingPage({ scope = 'everyone' }: { scope?: TrackPeople['scope'] }) {
   const { trackId = '' } = useParams()
-  const load = useMemo(() => loadTrackPeople(trackId, scope), [trackId, scope])
+  const watches = useSession().roles.includes('people_team') && scope === 'everyone'
+  const load = useMemo(() => {
+    const people = loadTrackPeople(trackId, scope)
+    const watch = loadTrackWatch(trackId)
+    return async (signal: AbortSignal) => {
+      const [data, seen] = await Promise.all([people(signal), watches ? watch(signal) : null])
+      return { data, watch: seen }
+    }
+  }, [trackId, scope, watches])
   const resource = useResource(load)
-  if (resource.status === 'ready') return <TrainingProof data={resource.data} />
+  if (resource.status === 'ready')
+    return (
+      <TrainingProof
+        data={resource.data.data}
+        watch={resource.data.watch}
+        onRemind={() => remindTrack(trackId)}
+      />
+    )
   return (
     <>
       <PageHeader title={messages.proof.title} />

@@ -51,6 +51,7 @@ import { ReadingLesson } from './reading-lesson.js'
 import { Pin } from './rich-text.js'
 import { SurveyAnswered, SurveyLesson } from './survey-lesson.js'
 import { surveyMessages } from './survey-messages.js'
+import { useVisit } from './use-visit.js'
 import { VideoLesson } from './video-lesson.js'
 
 function ClueList({ question }: { question: Question }) {
@@ -225,6 +226,8 @@ export function LessonRunner({
   const question = flow.verdict?.question ?? asked
   const checked = flow.verdict !== null
   const framing = view.unit.framing
+
+  useVisit(view.track.id, view.lesson.id, saving.status === 'idle')
 
   useEffect(() => {
     if (turn > 0) stage.current?.querySelector<HTMLElement>('.lr-prompt')?.focus()

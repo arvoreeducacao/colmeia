@@ -702,6 +702,7 @@ backgroundLoops.push(
   },
   () => time.startSync(),
   () => learning.startDispatch(),
+  () => learning.startReminders(),
   () => reviews.start(),
   () => development.start(),
   () => pulse.start(),
