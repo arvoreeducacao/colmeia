@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
-import type { Pool } from '../../db/pool.js'
-import type { ExtraQuestions } from './model.js'
+import type { Pool, PoolClient } from '../../db/pool.js'
+import type { ExtraQuestions, QuestionPart } from './model.js'
 
 export const periodStatuses = ['open', 'confirmed', 'ended', 'cancelled'] as const
 export type PeriodStatus = (typeof periodStatuses)[number]
@@ -56,6 +56,8 @@ export type CheckinRow = {
   answer: string | null
   answeredAt: string | null
 }
+
+export type StoredQuestionPart = { questions: string[]; approved: boolean; approvedAt: string | null }
 
 type PeriodDb = {
   id: string
@@ -358,50 +360,73 @@ export class ProbationStore {
     return { person: of('person'), leader: of('leader') }
   }
 
-  async questionDraft(): Promise<(ExtraQuestions & { approved: boolean }) | undefined> {
-    const { rows } = await this.pool.query<{ person: string[]; leader: string[]; approved: boolean }>(
-      'SELECT person, leader, approved_at IS NOT NULL AS approved FROM probation_question_drafts',
+  async questionParts(): Promise<Map<Respondent, StoredQuestionPart>> {
+    const { rows } = await this.pool.query<{
+      respondent: Respondent
+      questions: string[]
+      approved: boolean
+      last_approved_at: Date | null
+    }>(
+      `SELECT respondent, questions, approved_at IS NOT NULL AS approved, last_approved_at
+       FROM probation_question_parts`,
     )
-    return rows[0]
+    return new Map(
+      rows.map((row) => [
+        row.respondent,
+        {
+          questions: row.questions,
+          approved: row.approved,
+          approvedAt: row.last_approved_at?.toISOString() ?? null,
+        },
+      ]),
+    )
   }
 
-  async questionsApprovedAt(): Promise<string | null> {
-    const { rows } = await this.pool.query<{ at: Date | null }>(
-      'SELECT last_approved_at AS at FROM probation_question_drafts',
-    )
-    return rows[0]?.at?.toISOString() ?? null
-  }
-
-  async saveQuestionDraft(questions: ExtraQuestions, updatedBy: string): Promise<void> {
+  async saveQuestionDraft({ respondent, questions }: QuestionPart, updatedBy: string): Promise<void> {
     await this.pool.query(
-      `INSERT INTO probation_question_drafts (person, leader, updated_by) VALUES ($1, $2, $3)
-       ON CONFLICT (only_row) DO UPDATE SET person = excluded.person, leader = excluded.leader,
+      `INSERT INTO probation_question_parts (respondent, questions, updated_by) VALUES ($1, $2, $3)
+       ON CONFLICT (respondent) DO UPDATE SET questions = excluded.questions,
          updated_by = excluded.updated_by, updated_at = now(), approved_at = NULL`,
-      [questions.person, questions.leader, updatedBy],
+      [respondent, questions, updatedBy],
     )
   }
 
-  async saveExtraQuestions(questions: ExtraQuestions, updatedBy: string): Promise<void> {
+  async approveQuestions({ respondent, questions }: QuestionPart, updatedBy: string): Promise<void> {
+    await this.replaceQuestions(respondent, questions, updatedBy, (client) =>
+      client.query(
+        `INSERT INTO probation_question_parts (respondent, questions, updated_by, approved_at, last_approved_at)
+         VALUES ($1, $2, $3, now(), now())
+         ON CONFLICT (respondent) DO UPDATE SET questions = excluded.questions,
+           updated_by = excluded.updated_by, updated_at = now(), approved_at = now(), last_approved_at = now()`,
+        [respondent, questions, updatedBy],
+      ),
+    )
+  }
+
+  async removeLeaderQuestions(updatedBy: string): Promise<void> {
+    await this.replaceQuestions('leader', [], updatedBy, (client) =>
+      client.query("DELETE FROM probation_question_parts WHERE respondent = 'leader'"),
+    )
+  }
+
+  private async replaceQuestions(
+    respondent: Respondent,
+    questions: readonly string[],
+    updatedBy: string,
+    record: (client: PoolClient) => Promise<unknown>,
+  ): Promise<void> {
     const client = await this.pool.connect()
     try {
       await client.query('BEGIN')
-      await client.query('DELETE FROM probation_questions')
-      for (const respondent of respondents) {
-        for (const [position, text] of questions[respondent].entries()) {
-          await client.query(
-            `INSERT INTO probation_questions (id, respondent, position, text, updated_by)
-             VALUES ($1, $2, $3, $4, $5)`,
-            [randomUUID(), respondent, position, text, updatedBy],
-          )
-        }
+      await client.query('DELETE FROM probation_questions WHERE respondent = $1', [respondent])
+      for (const [position, text] of questions.entries()) {
+        await client.query(
+          `INSERT INTO probation_questions (id, respondent, position, text, updated_by)
+           VALUES ($1, $2, $3, $4, $5)`,
+          [randomUUID(), respondent, position, text, updatedBy],
+        )
       }
-      await client.query(
-        `INSERT INTO probation_question_drafts (person, leader, updated_by, approved_at, last_approved_at)
-         VALUES ($1, $2, $3, now(), now())
-         ON CONFLICT (only_row) DO UPDATE SET person = excluded.person, leader = excluded.leader,
-           updated_by = excluded.updated_by, updated_at = now(), approved_at = now(), last_approved_at = now()`,
-        [questions.person, questions.leader, updatedBy],
-      )
+      await record(client)
       await client.query('COMMIT')
     } catch (error) {
       await client.query('ROLLBACK')

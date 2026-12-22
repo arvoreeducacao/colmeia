@@ -67,29 +67,41 @@ export const probationMessages = {
   },
   questions: {
     title: 'Perguntas dos 90 dias',
+    summary: 'Elas vão no fim da conversa dos 90 dias, no Slack.',
     review: 'Revisar',
     state: {
       held: 'Falta aprovar. As conversas dos 45 e dos 90 dias estão paradas.',
+      suggested: 'Sugestão, falta aprovar',
       draft: 'Rascunho, falta aprovar',
       approved: 'Aprovadas em {date}',
+      off: 'Desligada',
     },
     note: {
-      first: 'As conversas dos 45 e dos 90 dias ficam paradas até lá.',
       again: 'Até lá, seguem as perguntas aprovadas em {date}.',
       approved: 'Se você editar, elas voltam para rascunho e estas seguem saindo até a nova aprovação.',
     },
     groups: {
       person: {
         title: 'O que a pessoa responde',
-        text: 'Vai pelo Slack 10 dias antes dos 90 dias. A liderança e o time de Gente leem.',
+        text: 'Sai 10 dias antes dos 90 dias. A liderança e o time de Gente leem.',
+        first: 'As conversas dos 45 e dos 90 dias ficam paradas até lá.',
         empty: 'Nenhuma pergunta a mais para a pessoa.',
       },
       leader: {
         title: 'O que a liderança responde',
-        optional: 'opcional',
-        text: 'Vai pelo Slack no mesmo dia. A liderança e o time de Gente leem; a pessoa não lê.',
+        text: 'Sai no mesmo dia. A liderança e o time de Gente leem; a pessoa não lê.',
+        first: 'A liderança não recebe nada até lá.',
         empty: 'Nenhuma pergunta a mais para a liderança.',
       },
+    },
+    leaderOff: 'A liderança não recebe perguntas aos 45 nem aos 90 dias.',
+    include: 'Incluir a liderança',
+    remove: {
+      open: 'Tirar a liderança',
+      title: 'Tirar a liderança?',
+      text: 'Ela não recebe as conversas dos 45 e dos 90 dias, e as perguntas desta parte se perdem.',
+      confirm: 'Tirar',
+      cancel: 'Manter',
     },
     problem: 'Escreva pelo menos 3 letras em cada pergunta ou remova a linha.',
     failed: 'Não conseguimos salvar. Tente de novo.',
@@ -99,9 +111,16 @@ export const probationMessages = {
     approve: 'Aprovar',
     approving: 'Aprovando',
     confirm: {
-      title: 'Aprovar as perguntas?',
-      first:
-        'As conversas dos 45 e dos 90 dias passam a sair no Slack, para a pessoa e para a liderança. As perguntas vão no fim da conversa dos 90 dias.',
+      person: {
+        title: 'Aprovar as perguntas da pessoa?',
+        first:
+          'As conversas dos 45 e dos 90 dias passam a sair no Slack para a pessoa. As perguntas vão no fim da conversa dos 90 dias.',
+      },
+      leader: {
+        title: 'Aprovar as perguntas da liderança?',
+        first:
+          'A liderança passa a receber no Slack as conversas dos 45 e dos 90 dias. As perguntas vão no fim da conversa dos 90 dias.',
+      },
       again: 'Elas passam a ir no fim da conversa dos 90 dias, no lugar das atuais.',
       confirm: 'Aprovar',
       cancel: 'Ainda não',

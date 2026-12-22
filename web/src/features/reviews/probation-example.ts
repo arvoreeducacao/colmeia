@@ -308,22 +308,30 @@ export function exampleCandidates(session: Session): ProbationCandidate[] {
 export const probationExamples = { diego, nina, pedro }
 
 export const exampleQuestions = (): QuestionsState => ({
-  person: [],
-  leader: [],
-  approvedAt: null,
-  draft: {
-    suggested: true,
-    person: [
-      'O trabalho do dia a dia é o que você esperava quando entrou? O que está diferente?',
-      'Você sabe o que se espera de você e como o seu trabalho é avaliado?',
-      'Como está a sua relação com o time?',
-      'O que você quer aprender ou assumir nos próximos três meses?',
-    ],
-    leader: [
-      'O que a pessoa já faz sem ajuda e em que ainda precisa de apoio?',
-      'O que vocês combinaram na chegada aconteceu? O que ficou para trás?',
-      'Como a pessoa recebe feedback e trabalha com o time?',
-      'Você recomenda que a pessoa continue depois dos 90 dias? Por quê?',
-    ],
+  person: {
+    questions: [],
+    approvedAt: null,
+    draft: {
+      suggested: true,
+      questions: [
+        'O trabalho do dia a dia é o que você esperava quando entrou? O que está diferente?',
+        'Você sabe o que se espera de você e como o seu trabalho é avaliado?',
+        'Como está a sua relação com o time?',
+        'O que você quer aprender ou assumir nos próximos três meses?',
+      ],
+    },
+  },
+  leader: {
+    questions: [],
+    approvedAt: null,
+    draft: {
+      suggested: true,
+      questions: [
+        'O que a pessoa já faz sem ajuda e em que ainda precisa de apoio?',
+        'O que vocês combinaram na chegada aconteceu? O que ficou para trás?',
+        'Como a pessoa recebe feedback e trabalha com o time?',
+        'Você recomenda que a pessoa continue depois dos 90 dias? Por quê?',
+      ],
+    },
   },
 })

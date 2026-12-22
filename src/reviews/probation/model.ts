@@ -24,13 +24,20 @@ export const maxExtraQuestions = 10
 
 const extraQuestions = z.array(z.string().trim().min(3).max(200)).max(maxExtraQuestions)
 
-export const extraQuestionsSchema = z.object({ person: extraQuestions, leader: extraQuestions })
-export type ExtraQuestions = z.infer<typeof extraQuestionsSchema>
+export type ExtraQuestions = { person: string[]; leader: string[] }
 
-export type QuestionsState = ExtraQuestions & {
+export const questionPartSchema = z.object({
+  respondent: z.enum(['person', 'leader']),
+  questions: extraQuestions,
+})
+export type QuestionPart = z.infer<typeof questionPartSchema>
+
+export type QuestionPartState = {
+  questions: string[]
   approvedAt: string | null
-  draft: (ExtraQuestions & { suggested: boolean }) | null
+  draft: { questions: string[]; suggested: boolean } | null
 }
+export type QuestionsState = Record<QuestionPart['respondent'], QuestionPartState>
 
 export const suggestedQuestions: ExtraQuestions = {
   person: [
