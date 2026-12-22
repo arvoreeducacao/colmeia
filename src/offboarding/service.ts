@@ -18,6 +18,7 @@ import {
 import { addDays, type FlowRequest, type FlowStep, finishedStep } from '../flows/model.js'
 import type { Calendar } from '../recruiting/ports.js'
 import type { CutoffAccess, CutoffRunner } from './cutoff.js'
+import type { LeaverFilesDesk } from './files.js'
 import type { MailRoutes } from './mail-route.js'
 import {
   type Cutoff,
@@ -34,6 +35,7 @@ import {
   exitNote,
   exitOutputSchema,
   exitTypeSchema,
+  filesAreSettled,
   MAX_WORKED_NOTICE_DAYS,
   type ManyRequest,
   mailIsRouted,
@@ -170,6 +172,7 @@ export class OffboardingService {
   private readonly maxWorkedNotice: number
   private cutoff: CutoffRunner | null = null
   private mail: MailRoutes | null = null
+  private files: LeaverFilesDesk | null = null
 
   constructor(private readonly deps: OffboardingDeps) {
     this.timeZone = deps.timeZone ?? 'America/Sao_Paulo'
@@ -178,6 +181,10 @@ export class OffboardingService {
 
   attachCutoff(cutoff: CutoffRunner): void {
     this.cutoff = cutoff
+  }
+
+  attachFiles(files: LeaverFilesDesk): void {
+    this.files = files
   }
 
   attachMail(mail: MailRoutes): void {
@@ -475,7 +482,7 @@ export class OffboardingService {
     }
   }
 
-  private async cutoffOf(requestId: string): Promise<Cutoff | null> {
+  async cutoffOf(requestId: string): Promise<Cutoff | null> {
     const step = byAction(await this.deps.engine.stepsOf(requestId), 'prepare_conversation')
     return conversationOutputSchema.safeParse(step?.output).data?.cutoff ?? null
   }
@@ -650,6 +657,14 @@ export class OffboardingService {
       if (mail && !mailIsRouted(mail))
         return waiting(
           `Vínculo encerrado e acessos revogados. Falta passar os e-mails de ${firstName(person)} para ${mail.toName}.`,
+          [],
+        )
+      const files = await this.files?.of(ctx.request.id)
+      if (files && !filesAreSettled(files))
+        return waiting(
+          files.chosenAt
+            ? `Vínculo encerrado e acessos revogados. Falta guardar os arquivos escolhidos do Drive de ${firstName(person)}.`
+            : `Vínculo encerrado e acessos revogados. Falta a liderança escolher os arquivos do Drive de ${firstName(person)}.`,
           [],
         )
       if (botWaits) return waiting('Vínculo encerrado e os acessos da Colmeia revogados.', [])

@@ -108,6 +108,7 @@ const featureTiers: Record<string, Tier> = {
   'policies-answer': 'standard',
   offboarding_conversation: 'standard',
   offboarding_exit: 'standard',
+  offboarding_files: 'light',
   admission_record: 'standard',
   admission_documents_feedback: 'standard',
   admission_document_check: 'standard',

@@ -316,3 +316,60 @@ describe('the note of a handoff waiting for approval', () => {
     expect(pendingReadyNote('send_contract')).toBeNull()
   })
 })
+
+describe('the reminder to delete the account of who left', () => {
+  const reminder = (open: string[]) => {
+    const sent: string[] = []
+    const revoke = createHandoffActions(
+      {
+        core: {
+          getPerson: async () => newcomer as never,
+          listPositions: async () => [],
+          listTeams: async () => [],
+        },
+        steps: async () => [],
+        roles: { holders: async () => [newcomer.id] },
+        itBoard: null,
+        direct: {
+          userByEmail: async () => 'U1',
+          direct: async (_user, message) => {
+            sent.push(message.text)
+            return { channel: 'D1', ts: '1.0' }
+          },
+        },
+        timeZone: 'America/Sao_Paulo',
+        openBeforeDeletion: async () => open,
+        linkTo: (id) => `https://people.example.com/offboardings/${id}`,
+      },
+      'offboarding',
+    ).find((action) => action.key === 'request_revoke')
+    const run = revoke?.run({
+      ...context,
+      request: { ...request, personId: newcomer.id },
+      now: new Date('2027-03-03T12:00:00Z'),
+      step: { ...step, output: { draft: { title: 'a', body: 'b' }, sentAt: '2027-02-01T12:00:00Z' } },
+    } as unknown as ActionContext)
+    return { sent, run }
+  }
+
+  it('asks to keep the account while something is open, and comes back in three days', async () => {
+    const { sent, run } = reminder([
+      'dizer quem recebe os e-mails',
+      'escolher os arquivos do Drive que ficam',
+    ])
+    const result = await run
+    expect(result).toMatchObject({ status: 'waiting', output: { sentAt: '2027-02-01T12:00:00Z' } })
+    expect(result?.wakeAt?.toISOString().slice(0, 10)).toBe('2027-03-06')
+    expect(sent).toEqual([
+      '*Não exclua ainda a conta do Google de Aurora Lins*\nJá faz 30 dias da saída, e falta dizer quem recebe os e-mails e escolher os arquivos do Drive que ficam.\n<https://people.example.com/offboardings/request-1|Abrir o desligamento>',
+    ])
+  })
+
+  it('says the account can go when nothing is open', async () => {
+    const { sent, run } = reminder([])
+    expect(await run).toMatchObject({ status: 'done' })
+    expect(sent).toEqual([
+      'Lembrete: já faz 30 dias da saída de Aurora Lins. Pode excluir a conta do Google.',
+    ])
+  })
+})

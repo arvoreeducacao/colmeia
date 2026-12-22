@@ -40,6 +40,8 @@ export type HandoffDeps = {
   itBoard: string | null
   direct?: SlackDirect
   timeZone: string
+  openBeforeDeletion?: (requestId: string) => Promise<string[]>
+  linkTo?: (requestId: string) => string
 }
 
 const draftSchema = z.object({ title: z.string(), body: z.string() })
@@ -178,9 +180,9 @@ export const handoffSpecs: readonly HandoffSpec[] = [
         `${f.name}${f.workEmail ? ` (${f.workEmail})` : ''} tem o último dia em ${shortDate(f.date)}.`,
         `No fim do último dia: ${detail ?? 'tirar todos os acessos'}.`,
         `Sem remoção automática ainda, tirar também: ${UNOWNED_OFFBOARDING_SYSTEMS.join(', ')}.`,
-        'Excluir o Gmail 30 dias depois, com o Google Drive já transferido.',
+        'Excluir a conta do Google 30 dias depois, com os e-mails e os arquivos do Drive já resolvidos.',
       ].join('\n'),
-    reminder: (f) => `Lembrete: hoje faz 30 dias da saída de ${f.name}. Pode excluir o Gmail.`,
+    reminder: (f) => `Lembrete: já faz 30 dias da saída de ${f.name}. Pode excluir a conta do Google.`,
   },
   {
     key: 'request_equipment_return',
@@ -307,6 +309,14 @@ export const handoffActionKeys = parallelActions
 
 const payrollNote = 'Dados a confirmar com DP.'
 
+const ASK_AGAIN_DAYS = 3
+
+const inWords = (items: readonly string[]) =>
+  new Intl.ListFormat('pt-BR', { type: 'conjunction' }).format(items)
+
+const keepAccount = (name: string, open: readonly string[]) =>
+  `*Não exclua ainda a conta do Google de ${name}*\nJá faz 30 dias da saída, e falta ${inWords(open)}.`
+
 const LEADER_MISSING =
   'Falta a liderança: nem o cadastro da pessoa nem o time dela têm. Escolha aqui, e o aviso sai sozinho para a liderança.'
 
@@ -406,6 +416,21 @@ export function createHandoffActions(deps: HandoffDeps, kind: FlowKind): FlowAct
         const previous = outputSchema.safeParse(ctx.step.output)
         if (previous.success && previous.data.sentAt) {
           const f = await facts(ctx)
+          const open =
+            spec.key === 'request_revoke' ? ((await deps.openBeforeDeletion?.(ctx.request.id)) ?? []) : []
+          if (open.length > 0) {
+            const link = deps.linkTo?.(ctx.request.id)
+            await dm(
+              await receivers(ctx, spec.target),
+              `${keepAccount(f.name, open)}${link ? `\n<${link}|Abrir o desligamento>` : ''}`,
+            )
+            return {
+              status: 'waiting',
+              note: `Ainda não exclua a conta do Google. Falta ${inWords(open)}.`,
+              output: previous.data,
+              wakeAt: morning(addDays(ctx.now.toISOString().slice(0, 10), ASK_AGAIN_DAYS), deps.timeZone),
+            }
+          }
           const text = spec.reminder(f)
           let reached = true
           if (spec.target === 'it_board') {
