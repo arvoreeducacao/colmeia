@@ -299,6 +299,7 @@ export class CallsService {
         estimatedMinutes: step.scenario.estimatedMinutes,
         status: step.status,
         triesLeft: step.best ? 0 : MAX_TRIES - step.calls.filter((call) => call.status === 'failed').length,
+        durationSeconds: step.best?.durationSeconds ?? step.calls.at(-1)?.durationSeconds ?? null,
       })),
     }
   }

@@ -19,7 +19,7 @@ export function useCall({
 }: {
   token: string
   step: number
-  onFinished: () => void
+  onFinished: () => Promise<void>
 }) {
   const [phase, setPhase] = useState<CallPhase>('idle')
   const [failure, setFailure] = useState<string | null>(null)
@@ -58,7 +58,7 @@ export function useCall({
     await live?.endSession().catch(() => undefined)
     try {
       await report()
-      finishedRef.current()
+      await finishedRef.current()
       setPhase('idle')
     } catch {
       setFailure('connection')

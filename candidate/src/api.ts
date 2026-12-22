@@ -13,6 +13,7 @@ export type CallStep = {
   estimatedMinutes: number
   status: StepStatus
   triesLeft: number
+  durationSeconds: number | null
 }
 
 export type ExerciseCase = {
@@ -46,6 +47,7 @@ export type ExerciseTest = {
       outcome: string
       outcomeLabel: string
       reasons: string[]
+      reply: string | null
     }[]
   } | null
 }
@@ -65,6 +67,7 @@ export type Exercise = {
 export type Overview = {
   firstName: string
   openingTitle: string
+  pitch: string | null
   expiresAt: string
   consented: boolean
   maxCallSeconds: number
