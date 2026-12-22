@@ -107,7 +107,7 @@ const planSchema = z.object({
   scheduledAt: z.iso.datetime().nullable().default(null),
   format: z.enum(CODING_FORMATS).default('home'),
   model: z.enum(CODING_MODELS).nullable().default(null),
-  budgetUsd: z.number().min(0.5).max(50).multipleOf(0.01).nullable().default(null),
+  budgetUsd: z.number().min(0.5).max(100).multipleOf(0.01).nullable().default(null),
 })
 const invitePreviewSchema = z.object({ applicationId: z.uuid(), plan: planSchema })
 const invitesSchema = z.object({

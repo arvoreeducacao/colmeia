@@ -5,7 +5,7 @@ import { testDatabaseUrl } from '../../db/test-database.js'
 import { agentReader } from '../context.js'
 import { candidate, createHarness, type Harness, NOW } from '../test-harness.js'
 import type { AgentClient, ExecResult, SandboxFile } from './agent.js'
-import { costOf, filterBetas, keyHash, lastUserText, outputAllowance } from './gateway.js'
+import { boundReasoning, costOf, filterBetas, keyHash, lastUserText, outputAllowance } from './gateway.js'
 import { checksScore, evaluationPrompt, finalScore } from './grading.js'
 import { RELAY_LIMITS, type RelayCall, RelayError } from './mcp-relay.js'
 import type { RemoteMcpServer } from './mcp-servers.js'
@@ -295,6 +295,22 @@ describe('coding interview helpers', () => {
       '<candidate_prompts>\n1. fix the stock\n2. [urgent] check the negative balance\n</candidate_prompts>',
     )
     expect(prompt).toContain('Bash: 1, Write: 1')
+  })
+
+  it('keeps the reasoning of the AI inside the answer it can still pay for', () => {
+    const asked = { thinking: { type: 'enabled', budget_tokens: 10_000 }, output_config: { effort: 'low' } }
+    expect(boundReasoning(asked, 32_000)).toEqual(asked)
+    expect(
+      boundReasoning(
+        { thinking: { type: 'enabled', budget_tokens: 31_999 }, output_config: { effort: 'max' } },
+        32_000,
+      ),
+    ).toEqual({ thinking: { type: 'enabled', budget_tokens: 16_000 }, output_config: { effort: 'high' } })
+    expect(boundReasoning(asked, 4_000).thinking).toEqual({ type: 'enabled', budget_tokens: 3_999 })
+    expect(boundReasoning(asked, 1_024).thinking).toBeUndefined()
+    expect(boundReasoning({ thinking: { type: 'adaptive' } }, 1_024)).toEqual({
+      thinking: { type: 'adaptive' },
+    })
   })
 
   it('reads the sandbox config only when every variable is set', () => {
@@ -1246,7 +1262,7 @@ describe.skipIf(!testDatabaseUrl)('the coding interview inside Colmeia', () => {
     expect((await plan({ challengeIds: ids, minutes: 30, locale: 'fr' })).status).toBe(400)
     const model = 'anthropic/claude-opus-5.5'
     expect((await plan({ challengeIds: ids, minutes: 30, model: 'other/model' })).status).toBe(400)
-    expect((await plan({ challengeIds: ids, minutes: 30, budgetUsd: 80 })).status).toBe(400)
+    expect((await plan({ challengeIds: ids, minutes: 30, budgetUsd: 101 })).status).toBe(400)
     const terms = { format: 'home', model: null, budgetUsd: null }
     const base = { challengeIds: ids, minutes: 30, locale: 'pt', scheduledAt: null }
     expect((await plan({ challengeIds: ids, minutes: 30 })).body.plan).toEqual({ ...base, ...terms })
