@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { loadSurveys } from '../features/climate/climate-api.js'
-import { loadPlans } from '../features/development/api.js'
+import { loadCandidates, loadPlans } from '../features/development/api.js'
 import { loadCycle, loadCycles } from '../features/reviews/performance-api.js'
 import { fixtureSession } from '../session/fixture-session.js'
 import type { Session } from '../session/session.js'
@@ -79,12 +79,14 @@ describe('team scope', () => {
     const signal = new AbortController().signal
     await loadCycles(signal, 'team')
     await loadPlans(signal, 'team')
+    await loadCandidates(signal, 'team')
     await loadSurveys(leader, 'team')(signal)
     await loadCycles(signal)
     await loadCycle('c-1', leader, 'team')(signal).catch(() => undefined)
     expect(fetchMock.mock.calls.map((call) => (call as unknown[])[0])).toEqual([
       '/api/reviews/performance/cycles?scope=team',
       '/api/development/plans?scope=team',
+      '/api/development/candidates?scope=team',
       '/api/pulse/surveys?scope=team',
       '/api/reviews/performance/cycles',
       '/api/reviews/performance/cycles/c-1?scope=team',

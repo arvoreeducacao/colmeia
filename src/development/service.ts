@@ -171,17 +171,17 @@ export class DevelopmentService {
       .map((plan) => this.summary(plan, ctx, today))
   }
 
-  async requestable(viewer: Viewer) {
+  async requestable(viewer: Viewer, scope: PlanScope = 'all') {
     const [ctx, plans] = await Promise.all([this.context(), this.deps.store.plans()])
     const open = new Set(plans.filter((plan) => plan.status !== 'closed').map((plan) => plan.personId))
-    const peopleTeam = this.isPeopleTeam(viewer)
+    const everyone = scope === 'all' && this.isPeopleTeam(viewer)
     return [...ctx.byId.values()]
       .filter(
         (person) =>
           person.id !== viewer.personId &&
           workingStatuses.has(person.status) &&
           !open.has(person.id) &&
-          (peopleTeam || isLeaderOf(viewer.personId, person.id, ctx.lines)),
+          (everyone || isLeaderOf(viewer.personId, person.id, ctx.lines)),
       )
       .map((person) => this.personView(person, ctx))
       .filter((person) => person !== null)

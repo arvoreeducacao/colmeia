@@ -85,8 +85,8 @@ export const loadPlans = (signal: AbortSignal, scope: ViewScope = 'all') =>
 
 export type PlanCandidate = z.infer<typeof personSchema>
 
-export const loadCandidates = (signal: AbortSignal) =>
-  fetchJsonOr(`${developmentPath}/candidates`, z.array(personSchema), {
+export const loadCandidates = (signal: AbortSignal, scope: ViewScope = 'all') =>
+  fetchJsonOr(withScope(`${developmentPath}/candidates`, scope), z.array(personSchema), {
     signal,
     fallback: dev ? async () => (await examples()).exampleCandidates() : undefined,
   })
