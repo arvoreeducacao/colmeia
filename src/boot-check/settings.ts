@@ -32,6 +32,7 @@ export function fictionalSettings(databaseUrl: string, port: number): Record<str
     GOOGLE_CLIENT_ID: 'fictional',
     GOOGLE_CLIENT_SECRET: 'fictional',
     GOOGLE_ALLOWED_DOMAINS: 'fictional.example',
+    GOOGLE_APP_CLIENT_IDS: 'fictional-app',
     GOOGLE_SERVICE_ACCOUNT_KEY: serviceAccount,
     GOOGLE_DIRECTORY_ADMIN: 'admin@fictional.example',
     SLACK_BOT_TOKEN: 'xoxb-fictional',
