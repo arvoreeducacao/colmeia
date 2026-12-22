@@ -11,8 +11,15 @@ const wordsOf = (text: string) => text.split(/[\s()[\]{}.,;:/|–—-]+/).filter
 
 const familyOf = (word: string) => families.find((family) => family.includes(plainName(word)))
 
-const familiesIn = (text: string | null) =>
-  families.filter((family) => wordsOf(text ?? '').some((word) => familyOf(word) === family))
+const isSeniority = (part: string) => {
+  const words = wordsOf(part)
+  return words.length > 0 && words.every((word) => familyOf(word))
+}
+
+const familiesIn = (text: string | null) => {
+  const words = (text ?? '').split(/\s+/).filter(isSeniority).flatMap(wordsOf)
+  return families.filter((family) => words.some((word) => familyOf(word) === family))
+}
 
 const inFamily = (family: readonly string[], seniorities: readonly Seniority[]) =>
   seniorities.find((item) => !item.archived && family.includes(plainName(item.name))) ?? null
@@ -45,10 +52,7 @@ export const suggestSeniority = (
 export function titleWithoutSeniority(title: string): string {
   const kept = title
     .split(/(\s+)/)
-    .filter((part) => {
-      const words = wordsOf(part)
-      return words.length === 0 || !words.every((word) => familyOf(word))
-    })
+    .filter((part) => !isSeniority(part))
     .join('')
     .replace(/\s+/g, ' ')
     .replace(/[\s\-–—,|/]+$/, '')

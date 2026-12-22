@@ -97,7 +97,7 @@ export function trackOptions(
     }))
 }
 
-export const previewKey = (preview: Omit<MergePreview, 'key'>, uses: PositionUses): string =>
+export const previewKey = (preview: Omit<MergePreview, 'key' | 'requests'>, uses: PositionUses): string =>
   effectsKey({
     members: preview.members.map((member) => ({
       id: member.id,

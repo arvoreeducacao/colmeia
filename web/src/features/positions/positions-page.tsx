@@ -1,7 +1,8 @@
-import { useMemo, useState } from 'react'
+import { createContext, useContext, useMemo, useState } from 'react'
 import { interpolate, normalize, plural } from '../../i18n/format.js'
 import { PageHeader } from '../../shell/page-header.js'
 import { Button, ButtonLink } from '../../ui/button.js'
+import { Card, CardAction, CardDescription, CardHeader, CardTitle } from '../../ui/card.js'
 import { Checkbox } from '../../ui/checkbox.js'
 import { ConfirmPopover } from '../../ui/confirm-popover.js'
 import { byNumber, byText, DataTable, dataColumns, TableEmpty } from '../../ui/data-table.js'
@@ -17,9 +18,11 @@ import { useReloadable } from '../time/use-reloadable.js'
 import {
   archiveEntry,
   type Catalog,
+  type CleanupGroup,
   createEntry,
   type EntryKind,
   loadCatalog,
+  loadCleanup,
   loadMerges,
   type MergeRecord,
   orderSeniorities,
@@ -27,6 +30,7 @@ import {
   renameEntry,
   type SeniorityEntry,
 } from './api.js'
+import { mixedNames } from './cleanup-words.js'
 import { memberLabel } from './merge-words.js'
 import { MergedList } from './merged-list.js'
 import { positionsMessages } from './messages.js'
@@ -157,54 +161,109 @@ export type CatalogActions = {
   order: (ids: string[]) => void
 }
 
-export type Picking = { ids: ReadonlySet<string>; toggle: (id: string, on: boolean) => void }
-
 export const mergeLink = (ids: Iterable<string>) =>
   `/settings/positions/merge?${new URLSearchParams([...ids].map((id) => ['id', id]))}`
 
+type List = {
+  tab: CatalogTab
+  order: readonly string[]
+  busy: boolean
+  picked: ReadonlySet<string>
+  pick: (id: string, on: boolean) => void
+  actions: CatalogActions
+}
+
+const ListContext = createContext<List | null>(null)
+const useList = () => useContext(ListContext) as List
+
+function NameCell({ row }: { row: Row }) {
+  const { tab, picked, pick } = useList()
+  const name = (
+    <span className="pos-name">
+      <b>{row.name}</b>
+      {row.level ? <span className="e-muted"> {interpolate(t.level, { level: row.level })}</span> : null}
+      {row.uses ? <small className="pos-uses">{row.uses}</small> : null}
+    </span>
+  )
+  if (tab !== 'positions') return name
+  return (
+    <Checkbox
+      aria-label={interpolate(t.actions.pickNamed, {
+        name: memberLabel({ title: row.name, level: row.level }),
+      })}
+      checked={picked.has(row.id)}
+      onChange={(on) => pick(row.id, on)}
+    >
+      {name}
+    </Checkbox>
+  )
+}
+
+function RowActions({ row }: { row: Row }) {
+  const { tab, order, busy, actions } = useList()
+  const named = (template: string) => interpolate(template, { name: row.name })
+  return tab === 'archived' ? (
+    <span className="pos-actions">
+      <Button
+        size="sm"
+        variant="tertiary"
+        disabled={busy}
+        aria-label={named(t.actions.restoreNamed)}
+        onClick={() => void actions.archive(row, false)}
+      >
+        {t.actions.restore}
+      </Button>
+    </span>
+  ) : (
+    <span className="pos-actions">
+      {tab === 'seniorities' ? (
+        <>
+          <Button
+            size="sm"
+            variant="tertiary"
+            disabled={busy || order[0] === row.id}
+            aria-label={named(t.actions.upNamed)}
+            onClick={() => actions.order(moved(order, row.id, -1))}
+          >
+            {t.actions.up}
+          </Button>
+          <Button
+            size="sm"
+            variant="tertiary"
+            disabled={busy || order.at(-1) === row.id}
+            aria-label={named(t.actions.downNamed)}
+            onClick={() => actions.order(moved(order, row.id, 1))}
+          >
+            {t.actions.down}
+          </Button>
+        </>
+      ) : null}
+      <Button
+        size="sm"
+        variant="tertiary"
+        disabled={busy}
+        aria-label={named(t.actions.renameNamed)}
+        onClick={() => actions.rename(row)}
+      >
+        {t.actions.rename}
+      </Button>
+      <ArchiveButton row={row} busy={busy} onArchive={() => actions.archive(row, true)} />
+    </span>
+  )
+}
+
 const column = dataColumns<Row>()
 
-function columnsOf(
-  tab: CatalogTab,
-  rows: readonly Row[],
-  busy: boolean,
-  actions: CatalogActions,
-  picking: Picking,
-) {
+function columnsOf(tab: CatalogTab) {
   const nameLabel =
     tab === 'positions' ? t.columns.position : tab === 'seniorities' ? t.columns.seniority : t.columns.name
-  const ids = rows.map((row) => row.id)
-  const named = (template: string, row: Row) => interpolate(template, { name: row.name })
   return column.columns([
     column.accessor((row) => `${row.name} ${row.level ?? ''}`, {
       id: 'name',
       header: nameLabel,
       sortFn: byText,
       meta: { label: nameLabel },
-      cell: ({ row: { original: row } }) => {
-        const name = (
-          <span className="pos-name">
-            <b>{row.name}</b>
-            {row.level ? (
-              <span className="e-muted"> {interpolate(t.level, { level: row.level })}</span>
-            ) : null}
-            {row.uses ? <small className="pos-uses">{row.uses}</small> : null}
-          </span>
-        )
-        return tab === 'positions' ? (
-          <Checkbox
-            aria-label={interpolate(t.actions.pickNamed, {
-              name: memberLabel({ title: row.name, level: row.level }),
-            })}
-            checked={picking.ids.has(row.id)}
-            onChange={(on) => picking.toggle(row.id, on)}
-          >
-            {name}
-          </Checkbox>
-        ) : (
-          name
-        )
-      },
+      cell: ({ row }) => <NameCell row={row.original} />,
     }),
     ...(tab === 'archived'
       ? [
@@ -226,61 +285,30 @@ function columnsOf(
       id: 'actions',
       header: t.columns.actions,
       meta: { label: t.columns.actions },
-      cell: ({ row: { original: row } }) =>
-        tab === 'archived' ? (
-          <span className="pos-actions">
-            <Button
-              size="sm"
-              variant="tertiary"
-              disabled={busy}
-              aria-label={named(t.actions.restoreNamed, row)}
-              onClick={() => void actions.archive(row, false)}
-            >
-              {t.actions.restore}
-            </Button>
-          </span>
-        ) : (
-          <span className="pos-actions">
-            {tab === 'seniorities' ? (
-              <>
-                <Button
-                  size="sm"
-                  variant="tertiary"
-                  disabled={busy || ids[0] === row.id}
-                  aria-label={named(t.actions.upNamed, row)}
-                  onClick={() => actions.order(moved(ids, row.id, -1))}
-                >
-                  {t.actions.up}
-                </Button>
-                <Button
-                  size="sm"
-                  variant="tertiary"
-                  disabled={busy || ids.at(-1) === row.id}
-                  aria-label={named(t.actions.downNamed, row)}
-                  onClick={() => actions.order(moved(ids, row.id, 1))}
-                >
-                  {t.actions.down}
-                </Button>
-              </>
-            ) : null}
-            <Button
-              size="sm"
-              variant="tertiary"
-              disabled={busy}
-              aria-label={named(t.actions.renameNamed, row)}
-              onClick={() => actions.rename(row)}
-            >
-              {t.actions.rename}
-            </Button>
-            <ArchiveButton row={row} busy={busy} onArchive={() => actions.archive(row, true)} />
-          </span>
-        ),
+      cell: ({ row }) => <RowActions row={row.original} />,
     }),
   ])
 }
 
+function CleanupCard({ groups }: { groups: readonly CleanupGroup[] }) {
+  const { count, names, more } = mixedNames(groups)
+  if (count === 0) return null
+  return (
+    <Card className="pos-cleanup-card">
+      <CardHeader>
+        <CardTitle>{plural(count, t.cleanup.mixed)}</CardTitle>
+        <CardDescription>{interpolate(plural(more, t.cleanup.more), { names })}</CardDescription>
+        <CardAction>
+          <ButtonLink to="/settings/positions/cleanup">{t.cleanup.review}</ButtonLink>
+        </CardAction>
+      </CardHeader>
+    </Card>
+  )
+}
+
 export function CatalogView({
   catalog,
+  cleanup = [],
   merges = [],
   busy = false,
   failed = false,
@@ -289,6 +317,7 @@ export function CatalogView({
   actions,
 }: {
   catalog: Catalog
+  cleanup?: CleanupGroup[]
   merges?: MergeRecord[]
   busy?: boolean
   failed?: boolean
@@ -310,6 +339,7 @@ export function CatalogView({
       return next
     })
   const rows = useMemo(() => (searchable ? searchRows(all, query) : all), [all, query, searchable])
+  const columns = useMemo(() => columnsOf(tab), [tab])
   const kind: EntryKind = tab === 'seniorities' ? 'seniority' : 'position'
   return (
     <div className="pos">
@@ -324,6 +354,7 @@ export function CatalogView({
           )
         }
       />
+      {tab === 'positions' ? <CleanupCard groups={cleanup} /> : null}
       <FilterTabs
         label={t.tabs.label}
         tabs={catalogTabs.map((id) => ({
@@ -367,19 +398,25 @@ export function CatalogView({
       {tab === 'merged' ? (
         <MergedList merges={merges} onUndone={onUndone} />
       ) : (
-        <DataTable
-          key={tab}
-          className="pos-table e-stack"
-          columns={columnsOf(tab, all, busy, actions, { ids: picked, toggle })}
-          rows={rows}
-          rowId={(row) => row.id}
-          rowClassName={(row) => (picked.has(row.id) ? 'pos-on' : undefined)}
-          initialSorting={tab === 'seniorities' ? [] : [{ id: 'name', desc: false }]}
-          pageSize={50}
-          empty={
-            <TableEmpty title={searchable && query ? interpolate(t.empty.search, { query }) : t.empty[tab]} />
-          }
-        />
+        <ListContext.Provider
+          value={{ tab, order: all.map((row) => row.id), busy, picked, pick: toggle, actions }}
+        >
+          <DataTable
+            key={tab}
+            className="pos-table e-stack"
+            columns={columns}
+            rows={rows}
+            rowId={(row) => row.id}
+            rowClassName={(row) => (picked.has(row.id) ? 'pos-on' : undefined)}
+            initialSorting={tab === 'seniorities' ? [] : [{ id: 'name', desc: false }]}
+            pageSize={50}
+            empty={
+              <TableEmpty
+                title={searchable && query ? interpolate(t.empty.search, { query }) : t.empty[tab]}
+              />
+            }
+          />
+        </ListContext.Provider>
       )}
     </div>
   )
@@ -389,7 +426,8 @@ type Editing = { kind: EntryKind; row: Row | null }
 
 export function PositionsPage() {
   const { resource, reload } = useReloadable(
-    () => (signal: AbortSignal) => Promise.all([loadCatalog(signal), loadMerges(signal)]),
+    () => (signal: AbortSignal) =>
+      Promise.all([loadCatalog(signal), loadMerges(signal), loadCleanup(signal)]),
   )
   const [editing, setEditing] = useState<Editing | null>(null)
   const [busy, setBusy] = useState(false)
@@ -414,9 +452,10 @@ export function PositionsPage() {
       <SettingsTabs />
       <div className="e-body">
         <ResourceView resource={resource} loading={t.loading} shape="table" error={t.failure}>
-          {([catalog, merges]) => (
+          {([catalog, merges, cleanup]) => (
             <CatalogView
               catalog={catalog}
+              cleanup={cleanup}
               merges={merges}
               onUndone={reload}
               busy={busy}

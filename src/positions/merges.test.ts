@@ -10,9 +10,10 @@ import type { Person, Viewer } from '../core/types.js'
 import type { Pool } from '../db/pool.js'
 import { openTestDatabase, testDatabaseUrl } from '../db/test-database.js'
 import { writeTrackPositions } from '../learning/postgres.js'
+import { groupsToSeparate } from './cleanup.js'
 import { createPositionsModule } from './index.js'
 import { linesOf, packageOptions, trackOptions } from './merge.js'
-import type { Catalog, MergeInput, MergePreview, MergeRecord, UndoPreview } from './model.js'
+import type { Catalog, CleanupGroup, MergeInput, MergePreview, MergeRecord, UndoPreview } from './model.js'
 import { readSeniority, titleWithoutSeniority } from './seniority-words.js'
 
 const id = (tail: string) => `00000000-0000-4000-8000-${tail.padStart(12, '0')}`
@@ -42,6 +43,7 @@ describe('the seniority inside a title', () => {
     expect(read('Designer', 'Analista Júnior')).toEqual(['Júnior', true, false])
     expect(read('Pedagogia', 'Especialista')).toEqual(['Especialista', true, false])
     expect(read('Diplomata')).toEqual([null, false, false])
+    expect(read('Desenvolvimento PL/SQL')).toEqual([null, false, false])
   })
 
   it('leaves to the person what it cannot tell', () => {
@@ -56,6 +58,58 @@ describe('the seniority inside a title', () => {
     expect(titleWithoutSeniority('Consultoria (Jr.)')).toBe('Consultoria')
     expect(titleWithoutSeniority('Vendas - Sênior')).toBe('Vendas')
     expect(titleWithoutSeniority('Pleno')).toBe('Pleno')
+  })
+})
+
+describe('the positions with a seniority to separate', () => {
+  const position = (tail: string, title: string, level: string | null = null, extra = {}) => ({
+    id: id(tail),
+    title,
+    level,
+    track: 'individual' as const,
+    ...extra,
+  })
+  const groups = (positions: ReturnType<typeof position>[], holders: Record<string, number> = {}) =>
+    groupsToSeparate(positions, seniorities, (item) => holders[item] ?? 0)
+
+  it('groups by the name without the seniority and keeps the one that already has it', () => {
+    const found = groups(
+      [
+        position('1', 'Analista de Suporte Pleno'),
+        position('2', 'analista de suporte'),
+        position('3', 'Analista de Suporte (Jr)'),
+        position('4', 'Diplomata'),
+      ],
+      { [id('1')]: 9 },
+    )
+    expect(found).toHaveLength(1)
+    expect(found[0]).toMatchObject({ positionId: id('2'), title: 'analista de suporte', unclear: false })
+    expect(found[0]?.positionIds).toEqual([id('1'), id('2'), id('3')])
+    expect([...(found[0]?.marked ?? [])]).toEqual([id('1'), id('3')])
+  })
+
+  it('keeps the one with more people when none has the plain name', () => {
+    const [found] = groups([position('1', 'Design Pleno'), position('2', 'Design Jr')], { [id('2')]: 3 })
+    expect(found).toMatchObject({ positionId: id('2'), title: 'Design' })
+  })
+
+  it('leaves out what is archived or already merged, and repeated names without a seniority', () => {
+    expect(
+      groups([
+        position('1', 'Design Pleno', null, { archived: true }),
+        position('2', 'Vendas Jr', null, { mergedInto: id('9') }),
+        position('3', 'Dados'),
+        position('4', 'dados'),
+      ]),
+    ).toEqual([])
+  })
+
+  it('asks when the title and the level disagree, or when nothing is left of the name', () => {
+    expect(groups([position('1', 'Design Pleno', 'Analista Júnior')])[0]?.unclear).toBe(true)
+    expect(groups([position('1', 'Pleno')])[0]?.unclear).toBe(true)
+    expect(groups([position('1', 'Design Pleno'), position('2', 'Design', 'Liderança')])[0]?.unclear).toBe(
+      true,
+    )
   })
 })
 
@@ -469,6 +523,53 @@ describe.skipIf(!testDatabaseUrl)('merging positions', () => {
       title: 'Atendimento',
       level: 'Pleno',
     })
+  })
+
+  it('suggests what to separate, and applies each suggestion as one merge with its own undo', async () => {
+    const cleanup = async () =>
+      ((await call('GET', '/cleanup')).body as { groups: CleanupGroup[] }).groups.map((group) => [
+        group.title,
+        group.choice,
+        group.members.map((member) => [member.id, member.seniorityId, member.people, member.receiving]),
+      ])
+    expect(await cleanup()).toEqual([
+      [
+        'Analista de Suporte',
+        'package',
+        [
+          [support, null, 1, 1],
+          [supportJr, byName.Júnior, 2, 1],
+        ],
+      ],
+      ['Atendimento', null, [[supportFull, byName.Pleno, 0, 0]]],
+    ])
+    await writePackageItems(pool(), { positionId: supportJr, items: [{ systemId: 'crm', scope: null }] })
+    expect((await cleanup())[0]?.[1]).toBe('tracks')
+    await writeTrackPositions(pool(), 'sales', [support, supportJr])
+    const { groups } = (await call('GET', '/cleanup')).body as { groups: CleanupGroup[] }
+    expect(groups.map((group) => group.choice)).toEqual([null, null])
+    for (const group of groups) {
+      const answer = await call('POST', '/merges', {
+        key: group.key,
+        positionId: group.positionId,
+        title: group.title,
+        members: group.members.map((member) => ({ positionId: member.id, seniorityId: member.seniorityId })),
+        packageFrom: null,
+        tracks: [],
+      } satisfies MergeInput)
+      expect(answer.status).toBe(201)
+    }
+    expect(await cleanup()).toEqual([])
+    expect(await place(ana)).toEqual([support, 'Júnior'])
+    expect(await place(bia)).toEqual([support, 'Pleno'])
+    expect((await packages()).get(support)).toEqual(['crm'])
+    const { merges } = (await call('GET', '/merges')).body as { merges: MergeRecord[] }
+    expect(merges).toHaveLength(2)
+    const single = merges.find((item) => item.title === 'Atendimento') as MergeRecord
+    const { key } = await undoPreview(single.id)
+    expect((await call('POST', `/merges/${single.id}/undo`, { key })).status).toBe(200)
+    expect((await cleanup()).map(([title]) => title)).toEqual(['Atendimento'])
+    expect((await call('GET', '/cleanup', undefined, ['employee'])).status).toBe(403)
   })
 
   it('separates the seniority of a single position', async () => {

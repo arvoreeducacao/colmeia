@@ -96,6 +96,8 @@ export function createPositionsApi({
     return c.json({ ok: true })
   })
 
+  api.get('/cleanup', async (c) => c.json({ groups: await merges.cleanup() }))
+
   api.get('/merges', async (c) => c.json({ merges: await merges.records() }))
 
   api.get('/merges/preview', async (c) => {

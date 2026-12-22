@@ -9,6 +9,7 @@ import {
 } from '../core/position-merges.js'
 import type { CoreStore } from '../core/store.js'
 import type { Person, Position, Seniority } from '../core/types.js'
+import { groupsToSeparate } from './cleanup.js'
 import { accessOf, effectsKey, type PositionUses } from './effects.js'
 import {
   changesOf,
@@ -23,7 +24,15 @@ import {
   sameIds,
   trackOptions,
 } from './merge.js'
-import type { AccessItem, MergeInput, MergePreview, MergeRecord, TrackItem, UndoPreview } from './model.js'
+import type {
+  AccessItem,
+  CleanupGroup,
+  MergeInput,
+  MergePreview,
+  MergeRecord,
+  TrackItem,
+  UndoPreview,
+} from './model.js'
 import { suggestSeniority } from './seniority-words.js'
 
 export type MergeDeps = {
@@ -56,6 +65,36 @@ export class MergeService {
 
   async preview(positionIds: readonly string[]): Promise<MergePreview> {
     return this.previewOf(await this.facts(), positionIds)
+  }
+
+  async cleanup(): Promise<CleanupGroup[]> {
+    const facts = await this.facts()
+    const holders = (positionId: string) =>
+      facts.people.filter((person) => works(person) && person.positionId === positionId).length
+    return groupsToSeparate(facts.positions, facts.seniorities, holders).map((group) => {
+      const { key, members, packages, tracks } = this.look(facts, group.positionIds)
+      return {
+        key,
+        positionId: group.positionId,
+        title: group.title,
+        members: members.map(({ id, title, level, seniorityId, people }) => ({
+          id,
+          title,
+          level,
+          marked: group.marked.has(id),
+          seniorityId,
+          people: people.length,
+          receiving: people.filter((person) => person.seniority === null).length,
+        })),
+        choice: group.unclear
+          ? 'seniority'
+          : packages.length > 0
+            ? 'package'
+            : tracks.length > 0
+              ? 'tracks'
+              : null,
+      }
+    })
   }
 
   async merge(input: MergeInput, by: string): Promise<string> {
@@ -130,6 +169,12 @@ export class MergeService {
   }
 
   private async previewOf(facts: Facts, positionIds: readonly string[]): Promise<MergePreview> {
+    const seen = this.look(facts, positionIds)
+    const ids = seen.members.map((member) => member.id)
+    return { ...seen, requests: ids.length > 0 ? await this.deps.openRequests(ids) : 0 }
+  }
+
+  private look(facts: Facts, positionIds: readonly string[]): Omit<MergePreview, 'requests'> {
     const ids = [...new Set(positionIds)]
     const byId = new Map(facts.positions.map((position) => [position.id, position]))
     const members = ids.map((id) => {
@@ -159,7 +204,6 @@ export class MergeService {
       members,
       packages: packageOptions(ids, holders, facts.uses.access),
       tracks: trackOptions(counted, facts.uses.tracks),
-      requests: ids.length > 0 ? await this.deps.openRequests(ids) : 0,
     }
     return { ...preview, key: previewKey(preview, facts.uses) }
   }

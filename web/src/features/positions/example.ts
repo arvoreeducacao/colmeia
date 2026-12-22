@@ -1,4 +1,4 @@
-import type { Catalog, CatalogOptions, MergePreview, MergeRecord, UndoPreview } from './api.js'
+import type { Catalog, CatalogOptions, CleanupGroup, MergePreview, MergeRecord, UndoPreview } from './api.js'
 
 const id = (group: string, index: number) =>
   `00000000-0000-4000-8000-000000${group}${String(index).padStart(4, '0')}`
@@ -109,6 +109,54 @@ export function exampleMergePreview(): MergePreview {
     tracks: [{ id: 'customer', title: 'Conhecendo o cliente', positionIds: [kept], starts: 3, stops: 8 }],
     requests: 1,
   }
+}
+
+export function exampleCleanup(): CleanupGroup[] {
+  const member = (
+    index: number,
+    title: string,
+    level: string | null,
+    seniority: number | null,
+    people: number,
+    receiving = people,
+  ) => ({
+    id: id('0a', index),
+    title,
+    level,
+    marked: true,
+    seniorityId: seniority === null ? null : id('0b', seniority),
+    people,
+    receiving,
+  })
+  return [
+    {
+      key: 'support',
+      positionId: id('0a', 3),
+      title: 'Analista de Suporte',
+      members: [member(3, 'Analista de Suporte Pleno', null, 2, 4, 3)],
+      choice: null,
+    },
+    {
+      key: 'sales',
+      positionId: id('0a', 20),
+      title: 'Analista de Vendas',
+      members: [
+        member(20, 'Analista de Vendas Pleno', null, 2, 6),
+        member(21, 'Analista de Vendas Jr', null, 1, 2),
+      ],
+      choice: 'package',
+    },
+    {
+      key: 'design',
+      positionId: id('0a', 4),
+      title: 'Designer',
+      members: [
+        member(4, 'Designer', 'Analista Júnior', 1, 2),
+        member(5, 'Designer', 'Analista Pleno', 2, 1),
+      ],
+      choice: null,
+    },
+  ]
 }
 
 export function exampleMerges(): MergeRecord[] {
