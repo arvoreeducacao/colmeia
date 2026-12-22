@@ -56,7 +56,7 @@ Every route under `/api` runs behind `requireViewer` (`src/auth/middleware.ts`) 
 
 The person page reads no sensitive field when it opens. `GET /api/profile/people/:id` returns the general data, the history the viewer can read and `readable`, the sensitive tiers the viewer may ask for on this person. Each tier has its own route, read only when its tab opens:
 
-- `GET /api/profile/people/:id/personal` (`personal`): contact and education. `POST`, `PUT` and `DELETE /api/profile/people/:id/education[/:entryId]` change the education, for the person and the people team.
+- `GET /api/profile/people/:id/personal` (`personal`): contact and education. `POST`, `PUT` and `DELETE /api/profile/people/:id/education[/:entryId]` change the education, for the person and the people team. `PUT /api/profile/people/:id/contact` takes the fields that changed (`phone`, `birth_date`, `address`, `emergency_contact`), only from the person. A wrong value refuses the whole request with 422 and its `field`, and only the emergency contact may be empty. Each changed field writes `contact_updated` on the timeline with `ref` `person_field:<field>` and never the value, and the read answers it as `changedAt`, so payroll sees what changed and when.
 - `GET /api/profile/people/:id/pay` (`pay`): the current salary and the salary history. `POST /api/profile/people/:id/pay` and `DELETE /api/profile/people/:id/pay/:entryId` are for payroll only, and payroll never changes their own salary. A second salary on the same date answers 409 `same_date`.
 - `GET` and `PUT /api/profile/people/:id/self-declaration` (`self_declared`): race or color, gender identity and disability, all optional, only for the person. No agent, no assistant and no other role reads them.
 
@@ -74,6 +74,7 @@ Modules write history only through `appendEvent`. The profile shows it. A new ty
 | `team_changed`                     | promotion, people import   | `general`     |
 | `leader_changed`                   | promotion                  | `general`     |
 | `salary_changed`                   | promotion                  | `pay`         |
+| `contact_updated`                  | profile                    | `personal`    |
 | `time_off_approved`                | time                       | `general`     |
 | `leave_started`, `leave_ended`     | time                       | `health`      |
 | `feedback_given`                   | conversations              | `development` |

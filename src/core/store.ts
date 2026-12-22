@@ -222,6 +222,13 @@ export class CoreStore {
     await this.storeField(this.pool, this.fieldRef(personId, field), personId, value)
   }
 
+  async fieldsChangedByPerson(): Promise<Set<string>> {
+    const { rows } = await this.pool.query<{ person_id: string; ref: string }>(
+      "SELECT DISTINCT person_id, ref FROM timeline_events WHERE type = 'contact_updated' AND ref LIKE 'person_field:%'",
+    )
+    return new Set(rows.map((row) => `${row.person_id}:${row.ref.slice('person_field:'.length)}`))
+  }
+
   async readField(viewer: Viewer, personId: string, field: string, purpose: string): Promise<string | null> {
     const ref = this.fieldRef(personId, field)
     const vault = this.requireVault()

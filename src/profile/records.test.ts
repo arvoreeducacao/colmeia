@@ -16,7 +16,11 @@ const today = '2026-12-15'
 let source: ProfileSource
 
 beforeEach(() => {
-  source = inMemoryProfileSource({ ...exampleProfileData, fields: [...exampleProfileData.fields] })
+  source = inMemoryProfileSource({
+    ...exampleProfileData,
+    fields: [...exampleProfileData.fields],
+    events: [...exampleProfileData.events],
+  })
 })
 
 async function call(as: string, roles: Role[], method: string, path: string, body?: unknown) {
@@ -132,6 +136,56 @@ describe('salary history', () => {
       ]),
     ).toMatchObject([{ effectiveDate: '2025-05-02', reason: 'promotion' }])
     expect(historyBefore(null, [])).toEqual([])
+  })
+})
+
+describe('contact', () => {
+  const contact = (person: string) => `${id(person)}/contact`
+  const read = async (as: string, roles: Role[] = []) =>
+    personalSchema.parse((await call(as, roles, 'GET', `${id('lara')}/personal`)).body)
+
+  it('is changed by the person, and payroll sees what changed and when', async () => {
+    const body = { phone: ' (11) 98888-0001 ', emergency_contact: 'Nina, irmã, (11) 90000-0209' }
+    expect((await read('lara')).canEditContact).toBe(true)
+    expect((await call('lara', [], 'PUT', contact('lara'), body)).status).toBe(204)
+    const seen = await read('joana', ['payroll'])
+    const of = (field: string) => seen.fields.find((item) => item.field === field)
+    expect(seen.canEditContact).toBe(false)
+    expect(of('phone')).toMatchObject({ value: '(11) 98888-0001', changedAt: expect.any(String) })
+    expect(of('emergency_contact')?.changedAt).not.toBeNull()
+    expect(of('address')).toMatchObject({ value: 'Rua do Favo, 25, Campinas', changedAt: null })
+  })
+
+  it('keeps no record of a value that stayed the same', async () => {
+    const same = { address: 'Rua do Favo, 25, Campinas' }
+    expect((await call('lara', [], 'PUT', contact('lara'), same)).status).toBe(204)
+    expect((await read('lara')).fields.every((field) => field.changedAt === null)).toBe(true)
+  })
+
+  it('is closed to everyone else, whatever the role', async () => {
+    for (const [who, roles] of [
+      ['igor', []],
+      ['marta', ['people_team', 'admin']],
+      ['joana', ['payroll']],
+    ] as const) {
+      const body = { phone: '(11) 98888-0001' }
+      expect((await call(who, [...roles], 'PUT', contact('lara'), body)).status).toBe(403)
+    }
+  })
+
+  it('refuses a wrong value whole and only the emergency contact may be empty', async () => {
+    const send = (body: object) => call('lara', [], 'PUT', contact('lara'), body)
+    expect(await send({ address: 'Rua Nova, 10, Campinas', phone: '123' })).toEqual({
+      status: 422,
+      body: { error: 'invalid', field: 'phone' },
+    })
+    expect((await send({ birth_date: '2026-12-15' })).status).toBe(422)
+    expect((await send({ birth_date: '1990-02-31' })).status).toBe(422)
+    expect((await send({ address: '  ' })).status).toBe(422)
+    expect((await send({ cpf: '000' })).status).toBe(422)
+    expect((await send({})).status).toBe(422)
+    expect((await read('lara')).fields.find((field) => field.field === 'address')?.changedAt).toBeNull()
+    expect((await send({ emergency_contact: '' })).status).toBe(204)
   })
 })
 

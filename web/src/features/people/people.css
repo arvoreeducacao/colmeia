@@ -469,6 +469,27 @@
   gap: 6px;
 }
 
+.pp-field-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  align-items: start;
+  gap: var(--cera-space-4);
+}
+
+.e-textarea.pp-address {
+  min-height: 60px;
+  resize: none;
+}
+
+.e-dialog-center.pp-contact-dialog {
+  --dialog-width: 520px;
+}
+
+.pp-fact .pp-fact-when {
+  font-size: 13px;
+  color: var(--muted);
+}
+
 .pp-form-actions {
   display: flex;
   justify-content: flex-end;
@@ -680,6 +701,10 @@
   .pp-record-actions .e-btn,
   .pp-form-actions .e-btn,
   .pp-declaration-actions .e-btn,
+  .pp-field-pair {
+    grid-template-columns: 1fr;
+  }
+
   .pp-h-row .e-btn,
   .pp-pay-action .e-btn {
     min-height: 44px;

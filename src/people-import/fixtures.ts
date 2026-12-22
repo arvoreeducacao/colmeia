@@ -166,6 +166,10 @@ export class InMemoryCore implements CoreWriter {
     else this.fields.set(`${personId}:${field}`, value)
   }
 
+  async fieldsChangedByPerson() {
+    return new Set<string>()
+  }
+
   async appendEvent(input: Omit<TimelineEvent, 'id'> & { id?: string }) {
     const event = { ...input, id: input.id ?? String(this.timeline.size) }
     if (!this.timeline.has(event.id)) {

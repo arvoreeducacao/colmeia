@@ -140,9 +140,6 @@ export const messages = {
       months: { zero: '', one: '{count} mês', other: '{count} meses' },
       lessThanAMonth: 'menos de 1 mês',
     },
-    tiers: {
-      personal: { whoSees: 'Só a pessoa, Gente e DP e a folha veem estes dados.' },
-    },
     whoSees: 'Quem vê',
     fields: {
       phone: 'Telefone',

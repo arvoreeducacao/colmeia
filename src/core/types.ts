@@ -67,6 +67,7 @@ export const timelineEventTypes = [
   'team_changed',
   'leader_changed',
   'salary_changed',
+  'contact_updated',
   'time_off_approved',
   'leave_started',
   'leave_ended',
