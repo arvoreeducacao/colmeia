@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { AgentActionLog } from '../agents/actions.js'
 import { createFakeGateway, type FakeGateway } from '../agents/fake-gateway.js'
@@ -10,9 +11,11 @@ import type { Person, Role, Viewer } from '../core/types.js'
 import type { Pool } from '../db/pool.js'
 import { openTestDatabase, testDatabaseUrl } from '../db/test-database.js'
 import { createFlowsModule, type FlowsModule } from '../flows/index.js'
+import { FlowSlack } from '../flows/slack.js'
 import { createFakeCalendar } from '../recruiting/ports.js'
 import { createTestVault } from '../security/testing.js'
 import { createApp } from '../server/app.js'
+import { SlackThreads } from '../slack/threads.js'
 import { createOffboardingModule, type OffboardingModule } from './index.js'
 import type { ExitReason, ExitRegistration, OwnExit } from './register-model.js'
 import type { OffboardingDetails } from './service.js'
@@ -55,6 +58,7 @@ describe.skipIf(!testDatabaseUrl)('the exit register', () => {
   let pool: Pool
   let close: () => Promise<void>
   let core: CoreStore
+  let sessions: SessionStore
   let gateway: FakeGateway
   let flows: FlowsModule
   let offboarding: OffboardingModule
@@ -91,13 +95,32 @@ describe.skipIf(!testDatabaseUrl)('the exit register', () => {
     (await call(people.peopleTeam, 'GET', `/api/offboarding/${id}`)).body as OffboardingDetails &
       ExitRegistration
 
+  const messages = async () => {
+    const sent: { to: string; text: string }[] = []
+    await new FlowSlack({
+      engine: flows.engine,
+      core,
+      direct: {
+        userByEmail: async (email) => email,
+        direct: async (to, message) => {
+          sent.push({ to, text: JSON.stringify(message) })
+          return { channel: `D-${to}`, ts: randomUUID() }
+        },
+      },
+      threads: new SlackThreads(pool),
+      roles: sessions,
+      kinds: [slack.kind],
+    }).dispatch()
+    return sent
+  }
+
   beforeAll(async () => {
     const db = await openTestDatabase()
     pool = db.pool
     close = db.close
     const vault = await createTestVault(pool)
     core = new CoreStore(pool, vault)
-    const sessions = new SessionStore(pool, () => clock.getTime())
+    sessions = new SessionStore(pool, () => clock.getTime())
     await core.upsertPerson(person(people.ceo, 'Ana', null))
     await core.upsertPerson(person(people.director, 'Diana', people.ceo))
     await core.upsertPerson(person(people.manager, 'Marcos', people.director))
@@ -261,6 +284,9 @@ describe.skipIf(!testDatabaseUrl)('the exit register', () => {
     const about = reasons.find((reason) => reason.name === 'Relação com a liderança')
     expect((await ask({ reasonId: about?.id })).status).toBe(201)
     const id = (await openRequest())?.id as string
+    const first = await messages()
+    expect(first.map((item) => item.to)).toEqual(['luana@example.com'])
+    expect(first[0]?.text).toContain('Só o time de Gente e o DP sabem')
     await flows.engine.approvePlan(luana, id)
     const draft = (await flows.engine.stepsOf(id)).find((step) => step.definition.action === 'draft_exit')
     await flows.engine.rejectStep(luana, id, draft?.key as string, 'A saída é pela Relação com a liderança.')
@@ -282,6 +308,12 @@ describe.skipIf(!testDatabaseUrl)('the exit register', () => {
     expect(view.status).toBe(200)
     expect(view.body.request.anchorDate).toBe('2027-01-20')
     expect((await call(people.manager, 'GET', `/api/offboarding/${id}`)).status).toBe(403)
+
+    const sent = await messages()
+    expect(sent.map((item) => item.to)).toContain('marcos@example.com')
+    const toLeader = JSON.stringify(sent.filter((item) => item.to === 'marcos@example.com'))
+    expect(toLeader).not.toContain('Relação com a liderança')
+    expect(toLeader).not.toContain(SECRET)
     const team = await call(people.peopleTeam, 'GET', `/api/flows/requests/${id}`)
     expect(JSON.stringify(team.body.approvals)).toContain('Relação com a liderança')
   })
