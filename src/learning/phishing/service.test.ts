@@ -287,6 +287,31 @@ describe('track e-mails', () => {
     expect(await service.report('missing-token-000000')).toBe(false)
   })
 
+  it('shows a person only the baits sent to that person, without the test ones', async () => {
+    const { service, repository, begin, later, provider } = setup()
+    await service.sendTest(peopleTeam, 'document-to-sign')
+    await service.landing(provider.sent[0]?.html.match(/phishing\/([\w-]+)/)?.[1] ?? '')
+    expect(await service.ownBaits(ids.peopleLead)).toEqual([])
+    await begin(emailTrack())
+    later(60)
+    await service.dispatchDue()
+    const sent = (await repository.listSends()).filter((send) => send.state === 'sent' && !send.test)
+    const own = sent.find((send) => send.personId === ids.ana)
+    const other = sent.find((send) => send.personId === ids.bruno)
+    await service.landing(own?.token ?? '')
+    await service.report(own?.token ?? '')
+    await service.submit(own?.token ?? '')
+    await service.landing(other?.token ?? '')
+    expect((await service.ownBaits(ids.ana)).map((bait) => bait.result).sort()).toEqual([
+      'reported',
+      'submitted',
+    ])
+    expect(await service.ownBaits(ids.bruno)).toMatchObject([
+      { result: 'clicked', theme: expect.any(String) },
+    ])
+    expect(await service.ownBaits(ids.caio)).toEqual([])
+  })
+
   it('counts each outcome once per bait in the funnel of the track', async () => {
     const { service, provider, later, begin } = setup()
     await begin(emailTrack())

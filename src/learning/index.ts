@@ -122,6 +122,7 @@ export function createLearningModule(deps: LearningModuleDeps): LearningModule {
     emails: {
       summary: (trackId) => phishing.summary(trackId),
       locked: (trackId) => phishing.locked(trackId),
+      ownBaits: (personId) => phishing.ownBaits(personId),
     },
     now: deps.now,
   })

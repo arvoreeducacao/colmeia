@@ -47,15 +47,19 @@ export function focusUnit(track: TrackPath): { unit: PathUnit; number: number } 
 }
 
 export type PathStep =
-  | { kind: 'unit'; unit: PathUnit; number: number }
+  | { kind: 'unit'; unit: PathUnit; number: number; opened: boolean }
   | { kind: 'lesson'; lesson: PathLesson; offset: number }
   | { kind: 'trophy'; offset: number; reached: boolean }
 
 export function pathSteps(track: TrackPath): PathStep[] {
   const steps: PathStep[] = []
+  const focus = focusUnit(track)
   let position = 0
   track.units.forEach((unit, index) => {
-    if (index > 0) steps.push({ kind: 'unit', unit, number: index + 1 })
+    if (index > 0 || (focus && focus.number > 1)) {
+      const opened = unit.lessons.some((lesson) => lesson.state !== 'locked') && focus?.unit.id !== unit.id
+      steps.push({ kind: 'unit', unit, number: index + 1, opened })
+    }
     for (const lesson of unit.lessons) {
       steps.push({ kind: 'lesson', lesson, offset: nodeOffset(position) })
       position += 1
@@ -63,6 +67,12 @@ export function pathSteps(track: TrackPath): PathStep[] {
   })
   steps.push({ kind: 'trophy', offset: nodeOffset(position), reached: track.completed })
   return steps
+}
+
+export function unitTips(unit: PathUnit): { id: string; title: string; tip: string }[] {
+  return unit.lessons.flatMap(({ id, title, tip, kind }) =>
+    tip && kind !== 'trophy' && kind !== 'challenge' ? [{ id, title, tip }] : [],
+  )
 }
 
 export function progressPercent(track: Pick<TrackPath, 'done' | 'total'>): number {

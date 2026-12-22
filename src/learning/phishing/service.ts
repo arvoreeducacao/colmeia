@@ -10,7 +10,7 @@ import {
   type Track,
 } from '../content.js'
 import { type AudienceContext, hasLessons, leaderIds, matchesAudience } from '../model.js'
-import type { LearningPeopleSource, TrackEmailStatus, TrackEmailSummary } from '../ports.js'
+import type { LearningPeopleSource, OwnBait, TrackEmailStatus, TrackEmailSummary } from '../ports.js'
 import type { LearningRepository } from '../repository.js'
 import { canManageLearning } from '../service.js'
 import type { PhishingConfig } from './config.js'
@@ -635,6 +635,31 @@ export class PhishingService {
       retrainUrl: this.retrainUrl(scenario),
       reported: outcomes.some((item) => item.kind === 'reported'),
     }
+  }
+
+  async ownBaits(personId: string): Promise<OwnBait[]> {
+    const sends = (await this.deps.repository.listSends({ personId })).filter(
+      (send) => send.kind === 'bait' && send.state === 'sent' && !send.test,
+    )
+    if (sends.length === 0) return []
+    const outcomes = await this.deps.repository.listOutcomes(sends.map((send) => send.id))
+    return sends
+      .flatMap((send): OwnBait[] => {
+        const own = outcomes.filter((item) => item.sendId === send.id)
+        const theme = (send.scenarioKey ? scenarioByKey(send.scenarioKey)?.label : undefined) ?? 'E-mail'
+        const at = (kind: OutcomeKind) => own.find((item) => item.kind === kind)?.at
+        const bite = at('submitted')
+          ? { result: 'submitted' as const, at: at('submitted') as string }
+          : at('clicked')
+            ? { result: 'clicked' as const, at: at('clicked') as string }
+            : null
+        const report = at('reported')
+        return [
+          ...(report ? [{ theme, result: 'reported' as const, at: report }] : []),
+          ...(bite ? [{ theme, ...bite }] : []),
+        ]
+      })
+      .sort((left, right) => right.at.localeCompare(left.at))
   }
 
   async report(token: string): Promise<boolean> {

@@ -78,6 +78,15 @@ describe.skipIf(!testDatabaseUrl)('postgres learning repository', () => {
     expect(await repository.listLessonCompletions('not-a-person')).toEqual([])
   })
 
+  it('keeps the best first try of a lesson done again', async () => {
+    const at = '2026-12-10T12:00:00.000Z'
+    for (const firstTry of [1, 3, 2]) {
+      await repository.addLessonCompletion({ ...completion(ids.ana, 'three', at), firstTry })
+    }
+    const own = await repository.listLessonCompletions(ids.ana)
+    expect(own.find((item) => item.lessonId === 'three')).toMatchObject({ completedAt: at, firstTry: 3 })
+  })
+
   it('keeps one track type per name, whatever the case', async () => {
     const first = { id: 'march', name: 'Ação de março' }
     expect(await repository.addTrackType(first, ids.ana)).toEqual(first)

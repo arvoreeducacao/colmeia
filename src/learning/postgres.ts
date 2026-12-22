@@ -3,7 +3,13 @@ import { type Track, type TrackType, trackSchema } from './content.js'
 import type { LessonCompletion } from './model.js'
 import type { LearningRepository, TrackCompletion } from './repository.js'
 
-type LessonRow = { person_id: string; track_id: string; lesson_id: string; completed_at: Date }
+type LessonRow = {
+  person_id: string
+  track_id: string
+  lesson_id: string
+  completed_at: Date
+  first_try: number | null
+}
 
 type TrackCompletionRow = { id: string; person_id: string; track_id: string; completed_at: Date }
 
@@ -14,6 +20,7 @@ const toLesson = (row: LessonRow): LessonCompletion => ({
   trackId: row.track_id,
   lessonId: row.lesson_id,
   completedAt: row.completed_at.toISOString(),
+  ...(row.first_try === null ? {} : { firstTry: row.first_try }),
 })
 
 const toTrackCompletion = (row: TrackCompletionRow): TrackCompletion => ({
@@ -101,9 +108,17 @@ export function createPostgresLearningRepository(
 
     async addLessonCompletion(completion) {
       await pool.query(
-        `INSERT INTO learning_lesson_completions (person_id, track_id, lesson_id, completed_at)
-         VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING`,
-        [completion.personId, completion.trackId, completion.lessonId, completion.completedAt],
+        `INSERT INTO learning_lesson_completions (person_id, track_id, lesson_id, completed_at, first_try)
+         VALUES ($1, $2, $3, $4, $5)
+         ON CONFLICT (person_id, track_id, lesson_id) DO UPDATE
+           SET first_try = GREATEST(learning_lesson_completions.first_try, EXCLUDED.first_try)`,
+        [
+          completion.personId,
+          completion.trackId,
+          completion.lessonId,
+          completion.completedAt,
+          completion.firstTry ?? null,
+        ],
       )
     },
 

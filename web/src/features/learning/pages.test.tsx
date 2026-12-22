@@ -128,7 +128,12 @@ describe('learning pages', () => {
     expect(html).toContain('href="/me/tracks/security/lessons/email-link"')
     expect(html).toContain('<span class="lr-node-label">Link e login falso</span>')
     expect(html).toContain('role="img" aria-label="Anexo perigoso, lição bloqueada"')
-    expect(html).toContain('<p class="lr-big">6 dias</p>')
+    expect(html).toContain('<b>6</b><span>dias seguidos</span>')
+    expect(html).toContain('<b>120</b><span>pontos</span>')
+    expect(html).toContain('<b>1</b><span>isca mordida</span>')
+    expect(html).toContain('Reportou · +50 pontos')
+    expect(html).toContain('2 de 6 feitas')
+    expect(html).toContain('<b>Link e login falso.</b> Antes de clicar, veja para onde o link leva.')
     expect(html).toContain('aria-label="1 de 2 lições"')
     expect(html).toContain('href="/me/tracks?track=leading-conversations"')
     expect(html).toContain('aria-current="true"')
@@ -148,11 +153,26 @@ describe('learning pages', () => {
       ],
     }
     const done = inRouter(<MyTracksView mine={finished} requestedId="leading-conversations" />)
+    expect(done).toContain('<p class="lr-big">6 dias</p>')
+    expect(done).not.toContain('Suas iscas')
     expect(done).toContain('<p class="lr-band-unit">Trilha concluída</p>')
     expect(done).toContain('lr-node lr-node-trophy lr-node-reached')
     expect(inRouter(<MyTracksView mine={{ ...mineExample, tracks: [] }} requestedId={null} />)).toContain(
       'Nenhuma trilha para você agora',
     )
+  })
+
+  it('shows the five hearts, warns on the last one and offers to start over', () => {
+    expect(inRouter(<LessonRunner view={lessonExample} />)).toContain('role="img" aria-label="5 corações"')
+    expect(inRouter(<LessonRunner view={{ ...lessonExample, lives: null }} />)).not.toContain('lr-lives')
+    const wrong = judge(startFlow(order, 1), { ...checkExample('fake-invoice', emptyAnswer), correct: false })
+    const last = inRouter(<LessonRunner view={lessonExample} initial={wrong} />)
+    expect(last).toContain('Esse era o último coração.')
+    expect(last).not.toContain('Esta pergunta volta no fim da lição.')
+    const out = inRouter(<LessonRunner view={lessonExample} initial={advance(wrong)} />)
+    expect(out).toContain('Acabaram os corações')
+    expect(out).toContain('Refazer a lição</button>')
+    expect(out).toContain('href="/me/tracks?track=security"')
   })
 
   it('asks scam or safe about an e-mail and shows the clues after the answer', () => {

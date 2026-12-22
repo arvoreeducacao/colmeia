@@ -17,10 +17,16 @@ import { buildExample, freeTrackExample } from './build-example.js'
 
 type Row = [id: string, title: string, kind: PathLesson['kind'], cases: number]
 
+const tips: Record<string, string> = {
+  'email-sender': 'Leia o endereço depois do @. O nome em cima qualquer um escreve.',
+  'email-link': 'Antes de clicar, veja para onde o link leva.',
+}
+
 const lessons = (items: Row[], states: PathLesson['state'][]): PathLesson[] =>
   items.map(([id, title, kind, cases], index) => ({
     id,
     title,
+    tip: kind === 'trophy' || kind === 'challenge' ? null : (tips[id] ?? null),
     kind,
     cases,
     minutes: null,
@@ -162,6 +168,16 @@ export const mineExample: MyLearning = {
   current: { trackId: security.id, unitId: 'email', lessonId: 'email-link' },
   types: trackTypesExample,
   tracks: [security, leading, freeTrackExample],
+  security: {
+    trackId: security.id,
+    points: 120,
+    reported: 1,
+    bitten: 1,
+    baits: [
+      { theme: 'Boleto vencido', result: 'reported', at: '2026-12-14T13:00:00.000Z' },
+      { theme: 'Documento para assinar', result: 'clicked', at: '2026-12-02T13:00:00.000Z' },
+    ],
+  },
 }
 
 const overviewUnits = (path: TrackPath, progress: number[]): TrackOverview['units'] =>
@@ -447,6 +463,8 @@ export const lessonExample: LessonView = {
     linkedTrackId: null,
   },
   contacts: { report: `seguranca@${domain}`, privacy: `privacidade@${domain}` },
+  done: false,
+  lives: 5,
 }
 
 const sameSet = (left: readonly string[], right: readonly string[]) =>
@@ -495,6 +513,7 @@ export const doneExample: LessonDone = {
   },
   trackCompleted: false,
   streakDays: 7,
+  points: { gained: 30, total: 150 },
   next: { trackId: security.id, unitId: 'email', lessonId: 'email-attachment' },
 }
 

@@ -23,6 +23,7 @@ const completeBody = z.object({
   answers: z.record(key, answerSchema),
   confirmed: z.array(key).max(5).default([]),
   survey: surveyValuesSchema.default({}),
+  firstTry: z.number().int().min(0).max(100).default(0),
 })
 const visitBody = z.object({ visitId: z.uuid(), seconds: z.number().int().min(0).max(maxVisitSeconds) })
 const remindBody = z.object({ personId: z.uuid().optional() })
@@ -294,6 +295,7 @@ export function createLearningRoutes(
         input.answers,
         input.confirmed,
         input.survey,
+        input.firstTry,
       ),
     )
   })

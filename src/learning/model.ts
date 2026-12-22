@@ -16,13 +16,33 @@ import {
   type Unit,
 } from './content.js'
 
-export type LessonCompletion = { personId: string; trackId: string; lessonId: string; completedAt: string }
+export type LessonCompletion = {
+  personId: string
+  trackId: string
+  lessonId: string
+  completedAt: string
+  firstTry?: number | null
+}
+
+export const pointsPerAnswer = 10
+export const pointsPerReport = 50
+export const lessonLives = 5
+
+export function lessonPoints(completions: readonly LessonCompletion[], trackId: string): number {
+  const best = new Map<string, number>()
+  for (const item of completions) {
+    if (item.trackId !== trackId) continue
+    best.set(item.lessonId, Math.max(best.get(item.lessonId) ?? 0, item.firstTry ?? 0))
+  }
+  return [...best.values()].reduce((sum, count) => sum + count * pointsPerAnswer, 0)
+}
 
 export type LessonState = 'done' | 'now' | 'open' | 'locked'
 
 export type PathLesson = {
   id: string
   title: string
+  tip: string | null
   kind: LessonKind
   cases: number
   minutes: number | null
@@ -154,6 +174,7 @@ export function trackPath(track: Track, doneLessonIds: ReadonlySet<string>, mome
         (lesson): PathLesson => ({
           id: lesson.id,
           title: lesson.title,
+          tip: lesson.tip ?? null,
           kind: lesson.kind,
           cases: lesson.questions.length,
           minutes: lesson.video?.minutes ?? null,

@@ -9,9 +9,10 @@ export type LessonFlow = {
   total: number
   attempted: string[]
   firstTry: string[]
+  lives: number | null
 }
 
-export function startFlow(questionIds: readonly string[]): LessonFlow {
+export function startFlow(questionIds: readonly string[], lives: number | null = null): LessonFlow {
   return {
     queue: [...questionIds],
     answers: {},
@@ -21,6 +22,7 @@ export function startFlow(questionIds: readonly string[]): LessonFlow {
     total: questionIds.length,
     attempted: [],
     firstTry: [],
+    lives,
   }
 }
 
@@ -58,6 +60,7 @@ export function judge(flow: LessonFlow, verdict: Verdict): LessonFlow {
     revealed: { ...flow.revealed, [questionId]: verdict.question },
     attempted: firstAttempt ? [...flow.attempted, questionId] : flow.attempted,
     firstTry: verdict.correct && firstAttempt ? [...flow.firstTry, questionId] : flow.firstTry,
+    lives: flow.lives === null || verdict.correct ? flow.lives : Math.max(0, flow.lives - 1),
   }
 }
 
@@ -74,6 +77,20 @@ export function answeredCount(flow: LessonFlow): number {
 
 export function isFinished(flow: LessonFlow): boolean {
   return flow.queue.length === 0
+}
+
+export function isOutOfLives(flow: LessonFlow): boolean {
+  return flow.lives === 0 && flow.verdict === null && flow.queue.length > 0
+}
+
+export function pickByDigit(question: Question, selection: Answer, digit: number): Answer | null {
+  if (question.kind === 'judge' && (digit === 1 || digit === 2)) {
+    return { ...selection, verdict: digit === 1 ? 'safe' : 'risky' }
+  }
+  if ((question.kind === 'choice' || question.kind === 'chat') && digit >= 1) {
+    return digit <= question.options.length ? { ...selection, option: digit - 1 } : null
+  }
+  return null
 }
 
 export function firstTryPercent(flow: LessonFlow): number {

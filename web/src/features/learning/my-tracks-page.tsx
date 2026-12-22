@@ -1,14 +1,21 @@
 import {
   ArrowLeft,
+  BookOpen,
   CaretRight,
   Check,
+  Clock,
+  Diamond,
+  Fire,
+  FishSimple,
+  Flag,
+  Lightning,
   LockSimple,
   Path,
   Play,
   SealCheck,
   Trophy,
 } from '@phosphor-icons/react'
-import { type CSSProperties, useEffect } from 'react'
+import { type CSSProperties, useEffect, useId, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { type Resource, useResource } from '../../api/use-resource.js'
 import { interpolate, plural } from '../../i18n/format.js'
@@ -24,6 +31,8 @@ import {
   loadTeam,
   type MyLearning,
   type PathLesson,
+  type PathUnit,
+  type SecurityNumbers,
   type TeamTrack,
   type TrackPath,
 } from './api.js'
@@ -31,7 +40,15 @@ import { buildMessages } from './build-messages.js'
 import { FreeTrack, freeSummary } from './free-track.js'
 import { UnitIcon } from './icons.js'
 import { messages } from './messages.js'
-import { focusUnit, groupByType, type PathStep, pathSteps, pickTrack, progressPercent } from './track-view.js'
+import {
+  focusUnit,
+  groupByType,
+  type PathStep,
+  pathSteps,
+  pickTrack,
+  progressPercent,
+  unitTips,
+} from './track-view.js'
 import { teamRoute } from './training-page.js'
 import { myViewsRoute } from './visits-api.js'
 import { visitsMessages } from './visits-messages.js'
@@ -84,6 +101,23 @@ export function MyTrackCrumb({ track, page }: { track: { id: string; title: stri
 
 const shift = (offset: number) => ({ '--x': `${offset}px` }) as CSSProperties
 
+const lockedIcons: Partial<Record<PathLesson['kind'], typeof LockSimple>> = {
+  trophy: Trophy,
+  challenge: Lightning,
+}
+
+function Tips({ unit }: { unit: PathUnit }) {
+  return (
+    <ul className="lr-tips">
+      {unitTips(unit).map((item) => (
+        <li key={item.id}>
+          <b>{item.title}.</b> {item.tip}
+        </li>
+      ))}
+    </ul>
+  )
+}
+
 function LessonNode({ track, lesson }: { track: TrackPath; lesson: PathLesson }) {
   const to = lessonRoute(track.id, lesson.id)
   if (lesson.state === 'now') {
@@ -111,22 +145,36 @@ function LessonNode({ track, lesson }: { track: TrackPath; lesson: PathLesson })
       </Link>
     )
   }
+  const LockedIcon = lockedIcons[lesson.kind] ?? LockSimple
   return (
     <span
       className="lr-node lr-node-locked"
       role="img"
       aria-label={interpolate(messages.mine.lessonLocked, { title: lesson.title })}
     >
-      <LockSimple weight="fill" aria-hidden="true" />
+      <LockedIcon weight="fill" aria-hidden="true" />
     </span>
   )
 }
 
 function Step({ track, step }: { track: TrackPath; step: PathStep }) {
   if (step.kind === 'unit') {
+    const title = interpolate(messages.mine.unit, { number: step.number, title: step.unit.title })
+    if (!step.opened || unitTips(step.unit).length === 0) return <li className="lr-step-unit">{title}</li>
     return (
-      <li className="lr-step-unit">
-        {interpolate(messages.mine.unit, { number: step.number, title: step.unit.title })}
+      <li className="lr-step-opened">
+        <details>
+          <summary className="lr-step-unit">
+            <span className="lr-step-summary">
+              {title}
+              <span className="lr-step-tips">
+                <BookOpen aria-hidden="true" />
+                {messages.mine.tips.unit}
+              </span>
+            </span>
+          </summary>
+          <Tips unit={step.unit} />
+        </details>
       </li>
     )
   }
@@ -152,15 +200,22 @@ function Step({ track, step }: { track: TrackPath; step: PathStep }) {
 
 function Band({ track }: { track: TrackPath }) {
   const focus = focusUnit(track)
+  const [open, setOpen] = useState(false)
+  const tipsId = useId()
+  const hasTips = !track.completed && focus !== undefined && unitTips(focus.unit).length > 0
+  const doneInUnit = focus?.unit.lessons.filter((lesson) => lesson.state === 'done').length ?? 0
   return (
-    <div className="lr-band">
+    <div className={open ? 'lr-band lr-band-open' : 'lr-band'}>
       <UnitIcon icon={focus?.unit.icon ?? null} className="lr-band-icon" />
       <div>
         <h1 className="lr-band-title">{track.title}</h1>
         <p className="lr-band-unit">
           {track.completed || !focus
             ? messages.mine.done
-            : interpolate(messages.mine.unit, { number: focus.number, title: focus.unit.title })}
+            : [
+                interpolate(messages.mine.unit, { number: focus.number, title: focus.unit.title }),
+                interpolate(messages.mine.unitDone, { done: doneInUnit, total: focus.unit.lessons.length }),
+              ].join(' · ')}
         </p>
       </div>
       {track.completed ? (
@@ -168,6 +223,23 @@ function Band({ track }: { track: TrackPath }) {
           <SealCheck weight="fill" aria-hidden="true" />
           {messages.certificate.open}
         </Link>
+      ) : null}
+      {hasTips ? (
+        <button
+          type="button"
+          className="lr-band-link lr-band-tips"
+          aria-expanded={open}
+          aria-controls={tipsId}
+          onClick={() => setOpen((current) => !current)}
+        >
+          <BookOpen aria-hidden="true" />
+          {messages.mine.tips.band}
+        </button>
+      ) : null}
+      {hasTips && focus ? (
+        <div id={tipsId} className="lr-band-body" hidden={!open}>
+          <Tips unit={focus.unit} />
+        </div>
       ) : null}
     </div>
   )
@@ -301,6 +373,82 @@ function StreakBox({ days }: { days: number }) {
   )
 }
 
+const baitDay = new Intl.DateTimeFormat('pt-BR', {
+  day: 'numeric',
+  month: 'short',
+  timeZone: 'America/Sao_Paulo',
+})
+
+const reportPoints = 50
+
+function NumbersBox({ days, numbers }: { days: number; numbers: SecurityNumbers }) {
+  const words = messages.mine.numbers
+  const rows = [
+    { key: 'streak', Icon: Fire, value: days, forms: words.streak },
+    { key: 'points', Icon: Diamond, value: numbers.points, forms: words.points },
+    { key: 'reported', Icon: Flag, value: numbers.reported, forms: words.reported },
+    { key: 'bitten', Icon: FishSimple, value: numbers.bitten, forms: words.bitten },
+  ]
+  return (
+    <div className="lr-box">
+      <h2 className="lr-box-title">
+        {words.title}
+        <HelpTip label={words.helpLabel} text={words.help} />
+      </h2>
+      <ul className="lr-numbers">
+        {rows.map(({ key, Icon, value, forms }) => (
+          <li key={key} className={`lr-number lr-number-${key}`}>
+            <Icon weight="fill" aria-hidden="true" />
+            <b>{value}</b>
+            <span>{plural(value, forms)}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
+}
+
+function SurpriseBox() {
+  return (
+    <div className="lr-box">
+      <h2 className="lr-box-title">
+        <Clock aria-hidden="true" />
+        {messages.mine.surprise.title}
+      </h2>
+      <p className="lr-box-text">{messages.mine.surprise.text}</p>
+    </div>
+  )
+}
+
+function BaitsBox({ baits }: { baits: SecurityNumbers['baits'] }) {
+  const words = messages.mine.baits
+  return (
+    <div className="lr-box">
+      <h2 className="lr-box-title">{words.title}</h2>
+      {baits.length === 0 ? (
+        <p className="lr-box-text">{words.empty}</p>
+      ) : (
+        <ul className="lr-baits">
+          {baits.map((bait) => (
+            <li key={`${bait.at}-${bait.result}`}>
+              <b>{bait.theme}</b>
+              <span>
+                {[
+                  baitDay.format(new Date(bait.at)),
+                  words[bait.result],
+                  ...(bait.result === 'reported'
+                    ? [interpolate(words.gained, { points: reportPoints })]
+                    : []),
+                ].join(' · ')}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  )
+}
+
 export function MyTracksView({
   mine,
   requestedId,
@@ -311,6 +459,14 @@ export function MyTracksView({
   team?: readonly TeamTrack[]
 }) {
   const track = pickTrack(mine, requestedId)
+  const path = useRef<HTMLOListElement>(null)
+  const openId = track?.id
+  useEffect(() => {
+    if (!openId) return
+    const now = path.current?.querySelector('.lr-node-link')
+    if (now && now.getBoundingClientRect().bottom > window.innerHeight)
+      now.scrollIntoView({ block: 'center' })
+  }, [openId])
   if (!track) {
     return (
       <>
@@ -349,6 +505,7 @@ export function MyTracksView({
       </div>
     )
   }
+  const security = mine.security?.trackId === track.id ? mine.security : null
   return (
     <div className="lr-mine">
       <section
@@ -360,7 +517,7 @@ export function MyTracksView({
           {messages.mine.all}
         </Link>
         <Band track={track} />
-        <ol className="lr-path">
+        <ol className="lr-path" ref={path}>
           {pathSteps(track).map((step) => (
             <Step
               key={
@@ -375,10 +532,27 @@ export function MyTracksView({
             />
           ))}
         </ol>
+        {security && track.completed ? (
+          <div className="lr-path-note">
+            <SealCheck weight="fill" aria-hidden="true" />
+            <div>
+              <b>{messages.mine.finished.title}</b>
+              <p>{messages.mine.finished.text}</p>
+            </div>
+          </div>
+        ) : null}
       </section>
       <aside className="lr-side">
         <div className="lr-side-sticky">
-          <StreakBox days={mine.streakDays} />
+          {security ? (
+            <>
+              <NumbersBox days={mine.streakDays} numbers={security} />
+              <SurpriseBox />
+              <BaitsBox baits={security.baits} />
+            </>
+          ) : (
+            <StreakBox days={mine.streakDays} />
+          )}
           <div className="lr-box lr-time-box">
             <p>{visitsMessages.mine.notice}</p>
             <ButtonLink to={myViewsRoute(track.id)}>{visitsMessages.mine.open}</ButtonLink>
