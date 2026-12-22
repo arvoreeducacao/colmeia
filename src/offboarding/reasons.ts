@@ -1,4 +1,5 @@
 import type { Pool } from '../db/pool.js'
+import type { ReasonName } from './numbers-model.js'
 import type { DecidedBy, ExitReason, NewReason, ReasonPatch } from './register-model.js'
 
 export class DuplicateReason extends Error {
@@ -31,6 +32,13 @@ export class ExitReasons {
 
   async open(decidedBy: DecidedBy): Promise<ExitReason[]> {
     return (await this.list()).filter((reason) => reason.decidedBy === decidedBy && !reason.archived)
+  }
+
+  async names(): Promise<ReasonName[]> {
+    const { rows } = await this.pool.query<{ decided_by: DecidedBy; name: string; former_names: string[] }>(
+      'SELECT decided_by, name, former_names FROM exit_reasons',
+    )
+    return rows.map((row) => ({ decidedBy: row.decided_by, name: row.name, formerNames: row.former_names }))
   }
 
   async create({ decidedBy, name }: NewReason, by: string): Promise<ExitReason> {

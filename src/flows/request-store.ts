@@ -287,6 +287,23 @@ export class FlowRequestStore {
     return byRequest
   }
 
+  async stepsWithAction(
+    kind: FlowKind,
+    action: string,
+    personIds: readonly string[],
+  ): Promise<Map<string, { requestId: string; status: StepStatus }>> {
+    if (personIds.length === 0) return new Map()
+    const { rows } = await this.pool.query<{ person_id: string; request_id: string; status: StepStatus }>(
+      `SELECT DISTINCT ON (r.person_id) r.person_id, s.request_id, s.status
+       FROM flow_requests r JOIN flow_steps s ON s.request_id = r.id
+       WHERE r.kind = $1 AND s.definition->>'action' = $2 AND r.person_id = ANY($3::uuid[])
+         AND r.status <> 'cancelled'
+       ORDER BY r.person_id, r.created_at DESC, r.id`,
+      [kind, action, personIds],
+    )
+    return new Map(rows.map((row) => [row.person_id, { requestId: row.request_id, status: row.status }]))
+  }
+
   async replaceSteps(requestId: string, steps: readonly PlannedStep[]): Promise<FlowStep[]> {
     const client = await this.pool.connect()
     try {

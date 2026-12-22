@@ -9,6 +9,8 @@ import type { ExitDesk } from './exit-desk.js'
 import type { LeaverFilesDesk } from './files.js'
 import type { MailRoutes } from './mail-route.js'
 import { cutSystemSchema, exitPatchSchema, filesChoiceSchema, manyRequestSchema } from './model.js'
+import type { NumbersDesk } from './numbers.js'
+import { LAST_12_MONTHS, periodSchema } from './numbers-model.js'
 import { DuplicateReason } from './reasons.js'
 import { type ExitRegister, RegisterError } from './register.js'
 import {
@@ -62,6 +64,7 @@ export function createOffboardingApi({
   register,
   emails,
   talks,
+  numbers,
   mail,
   files,
   exits,
@@ -70,6 +73,7 @@ export function createOffboardingApi({
   register: ExitRegister
   emails: ExitEmails
   talks: TalkDesk
+  numbers: NumbersDesk
   mail: MailRoutes
   files: LeaverFilesDesk | null
   exits: ExitDesk | null
@@ -106,6 +110,10 @@ export function createOffboardingApi({
   api.put('/settings', async (c) => {
     const input = exitSettingsSchema.parse(await c.req.json().catch(() => null))
     return c.json(await register.changeSettings(c.get('viewer'), input))
+  })
+  api.get('/numbers', async (c) => {
+    const period = periodSchema.parse(c.req.query('period') ?? LAST_12_MONTHS)
+    return c.json(await numbers.of(c.get('viewer'), period))
   })
   api.use('/reasons/*', async (c, next) => {
     if (!isPeopleTeam(c.get('viewer'))) return c.json({ error: 'forbidden' }, 403)

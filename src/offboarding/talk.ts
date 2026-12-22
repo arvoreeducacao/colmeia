@@ -111,6 +111,19 @@ export class ExitTalks {
     return words
   }
 
+  async reasonsOf(reader: Reader, requestIds: readonly string[]): Promise<Map<string, string | null>> {
+    if (requestIds.length === 0) return new Map()
+    const { rows } = await this.pool.query<Pick<TalkRow, 'request_id' | 'person_id' | 'reason'>>(
+      'SELECT request_id, person_id, reason FROM exit_talks WHERE request_id = ANY($1::uuid[])',
+      [requestIds],
+    )
+    const opened = await this.vault.read(
+      reader,
+      rows.map((row) => ({ ...talkRef('reason', row.person_id, row.request_id), sealed: row.reason })),
+    )
+    return new Map(rows.map((row, index) => [row.request_id, opened[index] ?? null]))
+  }
+
   async save(
     input: TalkInput & { requestId: string; personId: string; by: string; at: Date },
   ): Promise<void> {
