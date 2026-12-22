@@ -37,6 +37,7 @@ This repository is public.
 - No code comments.
 - Text that people read on screen is Brazilian Portuguese and lives in the web i18n files.
 - Every pull request has tests for the behavior it adds. Run `pnpm lint` and `pnpm test` before you push.
+- The CI starts the real server with fictional settings and no network (`pnpm boot:check`, needs `TEST_DATABASE_URL`). A new integration gets its fictional setting in `src/boot-check/settings.ts`.
 - Small pull requests. Merge when CI and the review bot are green. Do not wait for the other maintainer unless the change touches the contract.
 
 ## Talking to the other side
