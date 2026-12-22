@@ -7,6 +7,7 @@ import { ModelGatewayError } from '../agents/gateway.js'
 import type { AuthEnv } from '../auth/middleware.js'
 import type { CoreStore } from '../core/store.js'
 import type { Viewer } from '../core/types.js'
+import { FileReaderBusy } from '../files/isolated.js'
 import { canAct, isPeopleTeam } from '../flows/policy.js'
 import { recruitingTemplate } from '../flows/recruiting.js'
 import { trialKindSchema } from '../flows/types.js'
@@ -74,6 +75,7 @@ export function handleError(error: unknown) {
     error instanceof WhatsAppError
   )
     return { status: 503 as const, body: { error: 'channel_unavailable' } }
+  if (error instanceof FileReaderBusy) return { status: 503 as const, body: { error: 'busy' } }
   if (error instanceof ModelGatewayError)
     return { status: 503 as const, body: { error: 'agent_unavailable' } }
   if (error instanceof z.ZodError) return { status: 400 as const, body: { error: 'invalid_input' } }
