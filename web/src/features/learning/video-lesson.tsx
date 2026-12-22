@@ -5,8 +5,11 @@ import { interpolate, plural } from '../../i18n/format.js'
 import { Button } from '../../ui/button.js'
 import { Checkbox } from '../../ui/checkbox.js'
 import { type LessonVideo, type LessonView, lessonFile } from './api.js'
+import { buildMessages } from './build-messages.js'
+import { embedUrl } from './embed.js'
 import { messages } from './messages.js'
 import { trackRoute } from './my-tracks-page.js'
+import { OutsideLink } from './reading-lesson.js'
 
 const text = messages.lesson.video
 const saveEverySeconds = 5
@@ -92,24 +95,59 @@ function Player({ view, video }: { view: LessonView; video: LessonVideo }) {
   )
 }
 
+function LinkedVideo({ title, url }: { title: string; url: string }) {
+  const embed = embedUrl(url)
+  if (!embed) {
+    return (
+      <div className="lr-reading">
+        <p className="lr-video-tip">{buildMessages.lesson.outside}</p>
+        <OutsideLink url={url} label={buildMessages.lesson.openVideo} />
+      </div>
+    )
+  }
+  return (
+    <>
+      <div className="lr-video-box">
+        <iframe
+          className="lr-video lr-video-frame"
+          src={embed}
+          title={interpolate(text.label, { title })}
+          allow="fullscreen; encrypted-media; picture-in-picture"
+          allowFullScreen
+          referrerPolicy="strict-origin-when-cross-origin"
+        />
+      </div>
+      <p className="lr-video-trouble">
+        {buildMessages.lesson.trouble}{' '}
+        <a href={url} target="_blank" rel="noreferrer">
+          {buildMessages.lesson.openVideo}
+          <span className="e-visually-hidden">, {text.opensTab}</span>
+        </a>
+      </p>
+    </>
+  )
+}
+
 export function VideoLesson({
   view,
   video,
   confirmed,
   onConfirm,
   onFinish,
+  backTo = trackRoute(view.track.id),
 }: {
   view: LessonView
   video: LessonVideo
   confirmed: string[]
   onConfirm: (confirmed: string[]) => void
-  onFinish: () => void
+  onFinish?: () => void
+  backTo?: string
 }) {
   const ready = video.confirmations.every((item) => confirmed.includes(item.id))
   return (
     <div className="lr-run">
       <div className="lr-top">
-        <Link to={trackRoute(view.track.id)} className="lr-close" aria-label={messages.lesson.close}>
+        <Link to={backTo} className="lr-close" aria-label={messages.lesson.close}>
           <X aria-hidden="true" />
         </Link>
       </div>
@@ -120,7 +158,11 @@ export function VideoLesson({
         </p>
         <h1 className="lr-prompt">{view.lesson.title}</h1>
         {view.lesson.tip ? <p className="lr-video-tip">{view.lesson.tip}</p> : null}
-        <Player view={view} video={video} />
+        {video.url ? (
+          <LinkedVideo title={view.lesson.title} url={video.url} />
+        ) : (
+          <Player view={view} video={video} />
+        )}
         {video.materials.length > 0 ? (
           <section className="lr-video-section" aria-labelledby="lr-materials">
             <h2 id="lr-materials">{text.materials}</h2>
@@ -146,40 +188,44 @@ export function VideoLesson({
             </ul>
           </section>
         ) : null}
-        <fieldset className="lr-video-section lr-confirm">
-          <legend>{text.confirm}</legend>
-          {video.confirmations.map((item) => (
-            <Checkbox
-              key={item.id}
-              checked={confirmed.includes(item.id)}
-              onChange={(on) =>
-                onConfirm(on ? [...confirmed, item.id] : confirmed.filter((id) => id !== item.id))
-              }
-            >
-              <span>{item.text}</span>
-            </Checkbox>
-          ))}
-        </fieldset>
+        {video.confirmations.length > 0 ? (
+          <fieldset className="lr-video-section lr-confirm">
+            <legend>{text.confirm}</legend>
+            {video.confirmations.map((item) => (
+              <Checkbox
+                key={item.id}
+                checked={confirmed.includes(item.id)}
+                onChange={(on) =>
+                  onConfirm(on ? [...confirmed, item.id] : confirmed.filter((id) => id !== item.id))
+                }
+              >
+                <span>{item.text}</span>
+              </Checkbox>
+            ))}
+          </fieldset>
+        ) : null}
       </div>
-      <div className="lr-foot">
-        <div className="lr-foot-inner">
-          {ready ? null : (
-            <p id="lr-confirm-pending" className="lr-instruction">
-              {text.pending}
-            </p>
-          )}
+      {onFinish ? (
+        <div className="lr-foot">
+          <div className="lr-foot-inner">
+            {ready ? null : (
+              <p id="lr-confirm-pending" className="lr-instruction">
+                {text.pending}
+              </p>
+            )}
+          </div>
+          <Button
+            variant="primary"
+            size="lg"
+            className="lr-foot-button"
+            disabled={!ready}
+            aria-describedby={ready ? undefined : 'lr-confirm-pending'}
+            onClick={onFinish}
+          >
+            {text.finish}
+          </Button>
         </div>
-        <Button
-          variant="primary"
-          size="lg"
-          className="lr-foot-button"
-          disabled={!ready}
-          aria-describedby={ready ? undefined : 'lr-confirm-pending'}
-          onClick={onFinish}
-        >
-          {text.finish}
-        </Button>
-      </div>
+      ) : null}
     </div>
   )
 }

@@ -106,6 +106,7 @@ export const emailMessages = {
     required: 'Pedir que todo o público faça',
     audience: {
       everyone: 'Todo mundo',
+      newcomers: 'Quem chega à empresa',
       leaders: 'Lideranças',
       teams: 'Times',
       positions: 'Cargos',

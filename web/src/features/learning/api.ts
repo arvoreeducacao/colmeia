@@ -4,17 +4,28 @@ import { trackEmailsSchema } from './emails-api.js'
 
 export const learningApi = '/api/learning'
 
-const lessonKind = z.enum(['judge', 'spot', 'choice', 'chat', 'challenge', 'trophy', 'video'])
+export const lessonKind = z.enum([
+  'judge',
+  'spot',
+  'choice',
+  'chat',
+  'challenge',
+  'trophy',
+  'video',
+  'material',
+  'track',
+])
 export type LessonKind = z.infer<typeof lessonKind>
 
 export const trackTypeSchema = z.object({ id: z.string(), name: z.string() })
 export type TrackType = z.infer<typeof trackTypeSchema>
 
-const trackPath = z.object({
+export const trackPath = z.object({
   id: z.string(),
   title: z.string(),
   type: z.string(),
   required: z.boolean(),
+  order: z.enum(['path', 'free']).default('path'),
   done: z.number(),
   total: z.number(),
   completed: z.boolean(),
@@ -30,7 +41,12 @@ const trackPath = z.object({
           title: z.string(),
           kind: lessonKind,
           cases: z.number(),
-          state: z.enum(['done', 'now', 'locked']),
+          minutes: z.number().nullable().default(null),
+          day: z.number().nullable().default(null),
+          required: z.boolean().default(true),
+          linkedTrackId: z.string().nullable().default(null),
+          opensOn: z.string().nullable().default(null),
+          state: z.enum(['done', 'now', 'open', 'locked']),
         }),
       ),
     }),
@@ -66,7 +82,17 @@ export const overviewSchema = z.array(
     title: z.string(),
     type: z.string(),
     required: z.boolean(),
-    audience: z.enum(['everyone', 'positions', 'teams', 'leaders', 'people', 'security_trained']),
+    order: z.enum(['path', 'free']).default('path'),
+    draft: z.boolean().default(false),
+    audience: z.enum([
+      'everyone',
+      'positions',
+      'teams',
+      'leaders',
+      'people',
+      'security_trained',
+      'newcomers',
+    ]),
     people: z.number(),
     progress: z.number(),
     stages: z.object({ done: z.number(), in_progress: z.number(), not_started: z.number() }),
@@ -87,6 +113,8 @@ export const overviewSchema = z.array(
               kind: lessonKind,
               cases: z.number(),
               minutes: z.number().nullable().default(null),
+              day: z.number().nullable().default(null),
+              required: z.boolean().default(true),
             }),
             z.object({ id: z.string(), title: z.string(), kind: z.literal('email'), email: emailSummary }),
           ]),
@@ -202,6 +230,7 @@ const lessonVideo = z.object({
     }),
   ),
   confirmations: z.array(z.object({ id: z.string(), text: z.string() })),
+  url: z.string().nullable().default(null),
 })
 export type LessonVideo = z.infer<typeof lessonVideo>
 
@@ -222,6 +251,8 @@ export const lessonSchema = z.object({
     tip: z.string().nullable(),
     questions: z.array(question),
     video: lessonVideo.nullable().default(null),
+    material: z.object({ url: z.string() }).nullable().default(null),
+    linkedTrackId: z.string().nullable().default(null),
   }),
   contacts: z.object({ report: z.string().nullable(), privacy: z.string().nullable() }),
 })

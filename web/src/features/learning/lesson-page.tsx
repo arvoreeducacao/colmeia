@@ -10,7 +10,7 @@ import {
   XCircle,
 } from '@phosphor-icons/react'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Link, useParams } from 'react-router'
+import { Link, Navigate, useParams } from 'react-router'
 import { ApiError } from '../../api/fetch-json.js'
 import { useResource } from '../../api/use-resource.js'
 import { interpolate, plural } from '../../i18n/format.js'
@@ -46,6 +46,7 @@ import {
 import { messages } from './messages.js'
 import { lessonRoute, trackRoute } from './my-tracks-page.js'
 import { markedText, QuestionView } from './question-view.js'
+import { ReadingLesson } from './reading-lesson.js'
 import { Pin } from './rich-text.js'
 import { VideoLesson } from './video-lesson.js'
 
@@ -262,6 +263,16 @@ export function LessonRunner({
       />
     )
   }
+  if (saving.status === 'idle' && view.lesson.material) {
+    return (
+      <ReadingLesson
+        view={view}
+        url={view.lesson.material.url}
+        backTo={trackRoute(view.track.id)}
+        onFinish={() => save({})}
+      />
+    )
+  }
   if (saving.status !== 'idle' || !question) {
     return (
       <div className="lr-finished">
@@ -384,7 +395,13 @@ export function LessonPage() {
           shape="detail"
           error={{ title: messages.lesson.loadError, ...messages.failure }}
         >
-          {(view) => <LessonRunner key={`${view.track.id}/${view.lesson.id}`} view={view} />}
+          {(view) =>
+            view.lesson.linkedTrackId ? (
+              <Navigate to={trackRoute(view.lesson.linkedTrackId)} replace />
+            ) : (
+              <LessonRunner key={`${view.track.id}/${view.lesson.id}`} view={view} />
+            )
+          }
         </ResourceView>
       )}
     </div>

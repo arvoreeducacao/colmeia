@@ -8,6 +8,7 @@ export type LearningRepository = {
   listTrackTypes(): Promise<TrackType[]>
   addTrackType(type: TrackType, createdBy: string): Promise<TrackType>
   saveTrack(track: Track): Promise<void>
+  deleteDraft(trackId: string): Promise<void>
   listLessonCompletions(personId?: string): Promise<LessonCompletion[]>
   addLessonCompletion(completion: LessonCompletion): Promise<void>
   addTrackCompletion(completion: TrackCompletion): Promise<TrackCompletion>
@@ -41,6 +42,10 @@ export class InMemoryLearningRepository implements LearningRepository {
 
   async saveTrack(track: Track) {
     this.tracks.set(track.id, structuredClone(track))
+  }
+
+  async deleteDraft(trackId: string) {
+    if (this.tracks.get(trackId)?.status === 'draft') this.tracks.delete(trackId)
   }
 
   async listLessonCompletions(personId?: string) {

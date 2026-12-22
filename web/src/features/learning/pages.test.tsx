@@ -51,7 +51,7 @@ describe('learning pages', () => {
     expect(html).toContain('38 de 142 concluíram')
     expect(html).toContain('Todo mundo')
     expect(html).toContain('Envios rodando')
-    expect(overviewSummary(overviewExample)).toBe('4 trilhas, 1 obrigatória.')
+    expect(overviewSummary(overviewExample)).toBe('5 trilhas, 1 obrigatória.')
     expect(inRouter(<TracksOverview tracks={[]} types={trackTypesExample} />)).toContain(
       'Nenhuma trilha ainda',
     )
@@ -93,7 +93,8 @@ describe('learning pages', () => {
     expect(html).toContain('href="/me/tracks/security/lessons/email-link"')
     expect(html).toContain('>Continuar</a>')
     expect(html).toContain('id="lr-mine-development"')
-    expect(html).not.toContain('id="lr-mine-onboarding"')
+    expect(html).toContain('id="lr-mine-onboarding"')
+    expect(html).not.toContain('id="lr-mine-r3_meetings"')
     expect(html).toContain('Em andamento')
     expect(html).toContain('6 dias')
     expect(html).toContain('Seu time')

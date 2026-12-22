@@ -69,6 +69,12 @@ export function createPostgresLearningRepository(
       )
     },
 
+    async deleteDraft(trackId) {
+      await pool.query("DELETE FROM learning_tracks WHERE id = $1 AND content->>'status' = 'draft'", [
+        trackId,
+      ])
+    },
+
     async listLessonCompletions(personId) {
       if (personId !== undefined && !uuidPattern.test(personId)) return []
       const { rows } = await pool.query<LessonRow>(

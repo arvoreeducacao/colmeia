@@ -7,6 +7,7 @@ import {
   defaultTrackTypeId,
   emailPlanSchema,
   emailStepSchema,
+  itemSchema,
   trackSchema,
 } from './content.js'
 import { LearningError, type LearningErrorCode, type LearningService } from './service.js'
@@ -36,6 +37,13 @@ const settingsBody = z.object({
     .min(1)
     .max(30),
 })
+const detailsBody = z.object({
+  title: name,
+  type: key.default(defaultTrackTypeId),
+  required: z.boolean().default(false),
+  audience: audienceSchema,
+})
+const moveBody = z.object({ by: z.union([z.literal(-1), z.literal(1)]) })
 const newTrackBody = z.object({
   title: name,
   type: key.default(defaultTrackTypeId),
@@ -58,6 +66,8 @@ const statusByCode: Record<LearningErrorCode, 403 | 404 | 409 | 422> = {
   unknown_type: 422,
   unknown_scenario: 422,
   emails_running: 409,
+  empty_track: 422,
+  linked_track: 422,
 }
 
 async function body<T extends z.ZodType>(c: Context<AuthEnv>, schema: T): Promise<z.infer<T> | undefined> {
@@ -101,6 +111,64 @@ export function createLearningRoutes(service: LearningService): Hono<AuthEnv> {
     if (!input) return c.json({ error: 'invalid_body' }, 400)
     return c.json(await service.createTrack(c.get('viewer'), input), 201)
   })
+
+  app.post('/tracks/drafts', async (c) => {
+    const input = await body(c, detailsBody)
+    if (!input) return c.json({ error: 'invalid_body' }, 400)
+    return c.json(await service.createDraft(c.get('viewer'), input), 201)
+  })
+
+  app.delete('/tracks/drafts/:trackId', async (c) => {
+    await service.discardDraft(c.get('viewer'), c.req.param('trackId'))
+    return c.json({ ok: true })
+  })
+
+  app.get('/tracks/:trackId/build', async (c) =>
+    c.json(await service.build(c.get('viewer'), c.req.param('trackId'))),
+  )
+
+  app.put('/tracks/:trackId/build', async (c) => {
+    const input = await body(c, detailsBody)
+    if (!input) return c.json({ error: 'invalid_body' }, 400)
+    return c.json(await service.saveDetails(c.get('viewer'), c.req.param('trackId'), input))
+  })
+
+  app.post('/tracks/:trackId/build/publish', async (c) =>
+    c.json(await service.publish(c.get('viewer'), c.req.param('trackId'))),
+  )
+
+  app.post('/tracks/:trackId/build/items', async (c) => {
+    const input = await body(c, itemSchema)
+    if (!input) return c.json({ error: 'invalid_body' }, 400)
+    return c.json(await service.addItem(c.get('viewer'), c.req.param('trackId'), input), 201)
+  })
+
+  app.put('/tracks/:trackId/build/items/:itemId', async (c) => {
+    const input = await body(c, itemSchema)
+    if (!input) return c.json({ error: 'invalid_body' }, 400)
+    const { trackId, itemId } = c.req.param()
+    return c.json(await service.editItem(c.get('viewer'), trackId, itemId, input))
+  })
+
+  app.post('/tracks/:trackId/build/items/:itemId/move', async (c) => {
+    const input = await body(c, moveBody)
+    if (!input) return c.json({ error: 'invalid_body' }, 400)
+    const { trackId, itemId } = c.req.param()
+    return c.json(await service.moveItem(c.get('viewer'), trackId, itemId, input.by))
+  })
+
+  app.delete('/tracks/:trackId/build/items/:itemId', async (c) => {
+    const { trackId, itemId } = c.req.param()
+    return c.json(await service.removeItem(c.get('viewer'), trackId, itemId))
+  })
+
+  app.get('/tracks/:trackId/preview', async (c) =>
+    c.json(await service.preview(c.get('viewer'), c.req.param('trackId'))),
+  )
+
+  app.get('/tracks/:trackId/preview/lessons/:lessonId', async (c) =>
+    c.json(await service.previewLesson(c.get('viewer'), c.req.param('trackId'), c.req.param('lessonId'))),
+  )
 
   app.get('/tracks/:trackId/settings', async (c) =>
     c.json(await service.settings(c.get('viewer'), c.req.param('trackId'))),

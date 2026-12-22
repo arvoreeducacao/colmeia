@@ -148,13 +148,25 @@ export const questionSchema = z
 export type Question = z.infer<typeof questionSchema>
 export type QuestionKind = Question['kind']
 
-export const lessonKinds = ['judge', 'spot', 'choice', 'chat', 'challenge', 'trophy', 'video'] as const
+export const lessonKinds = [
+  'judge',
+  'spot',
+  'choice',
+  'chat',
+  'challenge',
+  'trophy',
+  'video',
+  'material',
+  'track',
+] as const
 export type LessonKind = (typeof lessonKinds)[number]
 
 const storedFile = z
   .string()
   .max(200)
   .regex(/^[a-z0-9][a-z0-9_-]*(?:[./][a-z0-9_-]+)*$/)
+
+const webUrl = z.url({ protocol: /^https$/ }).max(500)
 
 const materialUrl = z
   .string()
@@ -174,31 +186,48 @@ export type Material = z.infer<typeof materialSchema>
 export const videoFileName = 'video'
 export const captionsFileName = 'captions'
 
-export const videoSchema = z.object({
-  file: storedFile,
-  captions: storedFile.optional(),
-  minutes: z.number().int().min(1).max(600),
-  materials: z
-    .array(materialSchema)
-    .max(10)
-    .refine(
-      (materials) => {
-        const names = materials.map((material) => material.id)
-        return (
-          new Set(names).size === names.length &&
-          !names.includes(videoFileName) &&
-          !names.includes(captionsFileName)
-        )
-      },
-      { message: 'repeated or reserved material id' },
-    )
-    .default([]),
-  confirmations: z
-    .array(z.object({ id, text: title(300) }))
-    .min(1)
-    .max(5),
-})
+export const videoSchema = z
+  .object({
+    file: storedFile.optional(),
+    url: webUrl.optional(),
+    captions: storedFile.optional(),
+    minutes: z.number().int().min(1).max(600),
+    materials: z
+      .array(materialSchema)
+      .max(10)
+      .refine(
+        (materials) => {
+          const names = materials.map((material) => material.id)
+          return (
+            new Set(names).size === names.length &&
+            !names.includes(videoFileName) &&
+            !names.includes(captionsFileName)
+          )
+        },
+        { message: 'repeated or reserved material id' },
+      )
+      .default([]),
+    confirmations: z
+      .array(z.object({ id, text: title(300) }))
+      .max(5)
+      .default([]),
+  })
+  .refine((video) => (video.file === undefined) !== (video.url === undefined), {
+    message: 'a video is either a stored file or a link',
+    path: ['url'],
+  })
+  .refine((video) => video.file === undefined || video.confirmations.length > 0, {
+    message: 'a stored video has at least one confirmation',
+    path: ['confirmations'],
+  })
 export type LessonVideo = z.infer<typeof videoSchema>
+
+export const readingSchema = z.object({ url: materialUrl })
+
+const payloadKinds = ['video', 'material', 'track'] as const
+const hasPayload = (kind: LessonKind) => (payloadKinds as readonly string[]).includes(kind)
+
+export const lastDay = 120
 
 export const lessonSchema = z
   .object({
@@ -208,13 +237,25 @@ export const lessonSchema = z
     tip: title(300).nullable().default(null),
     questions: z.array(questionSchema).max(30).default([]),
     video: videoSchema.optional(),
+    material: readingSchema.optional(),
+    linkedTrackId: id.optional(),
+    day: z.number().int().min(1).max(lastDay).optional(),
+    required: z.boolean().optional(),
   })
   .refine((lesson) => (lesson.kind === 'video') === (lesson.video !== undefined), {
     message: 'only a video lesson has a video',
     path: ['video'],
   })
-  .refine((lesson) => (lesson.kind === 'video') === (lesson.questions.length === 0), {
-    message: 'a video lesson has no questions and every other lesson has at least one',
+  .refine((lesson) => (lesson.kind === 'material') === (lesson.material !== undefined), {
+    message: 'only a material lesson has a material',
+    path: ['material'],
+  })
+  .refine((lesson) => (lesson.kind === 'track') === (lesson.linkedTrackId !== undefined), {
+    message: 'only a track lesson points to a track',
+    path: ['linkedTrackId'],
+  })
+  .refine((lesson) => hasPayload(lesson.kind) === (lesson.questions.length === 0), {
+    message: 'a video, a material and a track have no questions and every other lesson has at least one',
     path: ['questions'],
   })
   .refine(
@@ -257,6 +298,31 @@ const legacyUnit = (value: unknown) => {
   return { ...rest, steps: lessons }
 }
 
+const itemBase = {
+  required: z.boolean().default(true),
+  day: z.number().int().min(1).max(lastDay).optional(),
+}
+
+export const itemSchema = z.discriminatedUnion('kind', [
+  z.object({
+    ...itemBase,
+    kind: z.literal('video'),
+    title: title(120),
+    detail: title(300).optional(),
+    url: webUrl,
+    minutes: z.number().int().min(1).max(600),
+  }),
+  z.object({
+    ...itemBase,
+    kind: z.literal('material'),
+    title: title(120),
+    detail: title(300).optional(),
+    url: webUrl,
+  }),
+  z.object({ ...itemBase, kind: z.literal('track'), trackId: id }),
+])
+export type ItemInput = z.infer<typeof itemSchema>
+
 export const unitSchema = z.preprocess(
   legacyUnit,
   z.object({
@@ -279,6 +345,7 @@ export const audienceSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('leaders') }),
   z.object({ kind: z.literal('people'), personIds: z.array(z.uuid()).min(1).max(500) }),
   z.object({ kind: z.literal('security_trained') }),
+  z.object({ kind: z.literal('newcomers'), since: z.iso.date() }),
 ])
 export type Audience = z.infer<typeof audienceSchema>
 
@@ -320,9 +387,10 @@ export type EmailPlan = z.infer<typeof emailPlanSchema>
 export type TrackType = { id: string; name: string }
 
 export const defaultTrackTypeId = 'development'
+export const onboardingTypeId = 'onboarding'
 
 export const builtInTrackTypes: readonly TrackType[] = [
-  { id: 'onboarding', name: 'Onboarding' },
+  { id: onboardingTypeId, name: 'Onboarding' },
   { id: defaultTrackTypeId, name: 'Desenvolvimento' },
   { id: 'year_opening', name: 'Abertura do ano' },
   { id: 'r3_meetings', name: 'Reuniões de R3' },
@@ -336,7 +404,13 @@ export const trackSchema = z
     required: z.boolean().default(false),
     audience: audienceSchema,
     emailPlan: emailPlanSchema.default(defaultEmailPlan),
-    units: z.array(unitSchema).min(1).max(30),
+    order: z.enum(['path', 'free']).optional(),
+    status: z.enum(['draft', 'published']).optional(),
+    units: z.array(unitSchema).max(30),
+  })
+  .refine((track) => track.status === 'draft' || track.units.length > 0, {
+    message: 'a published track has content',
+    path: ['units'],
   })
   .refine(
     (track) => {
@@ -356,6 +430,9 @@ export type Track = z.infer<typeof trackSchema>
 export type Unit = Track['units'][number]
 export type Step = Unit['steps'][number]
 export type Lesson = Exclude<Step, EmailStep>
+
+export const isDraft = (track: Pick<Track, 'status'>) => track.status === 'draft'
+export const isFree = (track: Pick<Track, 'order'>) => track.order === 'free'
 
 export const isLesson = (step: Step): step is Lesson => step.kind !== 'email'
 export const isEmailStep = (step: Step): step is EmailStep => step.kind === 'email'
