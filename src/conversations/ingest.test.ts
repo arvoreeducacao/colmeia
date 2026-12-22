@@ -113,6 +113,7 @@ describe.skipIf(!testDatabaseUrl)('meeting ingest', () => {
     await sessions.grantRole(people.peopleTeam, 'listening_recipient')
     gateway = createFakeGateway({
       conversations_read_meeting: reading(),
+      conversations_check_feedback: { act: 'given' },
       conversations_read_climate: { sentiment: 3, themes: ['carga de trabalho'] },
     })
     slack = createFakeSlackDirect()

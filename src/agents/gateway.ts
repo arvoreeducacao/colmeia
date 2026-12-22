@@ -99,6 +99,7 @@ const featureTiers: Record<string, Tier> = {
   flow_plan: 'standard',
   flow_template_suggestions: 'standard',
   conversations_read_meeting: 'standard',
+  conversations_check_feedback: 'standard',
   conversations_draft_rubric: 'standard',
   'feedback.shape_sbi': 'standard',
   'pulse.write_question': 'standard',
