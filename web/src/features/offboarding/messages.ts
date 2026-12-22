@@ -166,7 +166,7 @@ export const messages = {
     waiting: 'Falta o ok do time de Gente',
     waitingText: {
       people:
-        'O pedido está no canal do time no Slack e espera um ✅ de alguém do time. Depois, a Colmeia encerra o Slack, passa os e-mails e lê quais arquivos o time usa.',
+        'O pedido de ok foi enviado ao canal do time no Slack. Depois do ok, a Colmeia encerra o Slack, passa os e-mails e lê quais arquivos o time usa.',
       leader: 'O time de Gente recebeu o pedido no Slack.',
     },
     refused: 'O time de Gente não deu o ok',
