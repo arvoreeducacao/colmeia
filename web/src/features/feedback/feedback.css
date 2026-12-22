@@ -35,7 +35,9 @@
   border-top: 1px solid var(--line);
 }
 
-.fb-list > li:first-child {
+.fb-list > li:first-child,
+.fb-rows > .fb-outcome:first-child,
+.fb-body > .e-empty {
   border-top: 0;
 }
 
@@ -422,12 +424,14 @@
   }
 
   .fb-bar-find {
+    flex-direction: column;
+    align-items: stretch;
     width: 100%;
   }
 
   .fb-bar-find .e-search {
-    flex: 1;
     width: auto;
+    min-height: 44px;
   }
 
   .fb-row {

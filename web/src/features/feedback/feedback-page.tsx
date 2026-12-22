@@ -166,9 +166,13 @@ function Row({ item, tab }: { item: FeedbackItem; tab: Tab }) {
         <Avatar name={shown.name} personId={shown.id} size="sm" />
         <span className="fb-row-who">
           <b>{shown.name}</b>
-          {tab === 'team' ? <small>
-{item.giver.id === session.person.id ? t.fromYou : interpolate(t.from, { name: item.giver.name })}
-</small> : null}
+          {tab === 'team' ? (
+            <small>
+              {item.giver.id === session.person.id
+                ? t.fromYou
+                : interpolate(t.from, { name: item.giver.name })}
+            </small>
+          ) : null}
         </span>
         <span className="fb-row-text">{excerpt(item)}</span>
         <span className="fb-row-when">{whenText(item)}</span>

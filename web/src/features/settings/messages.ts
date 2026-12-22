@@ -11,7 +11,7 @@ export const messages = {
   },
   agents: {
     heading: 'O que a IA faz sozinha',
-    lead: 'A IA só escreve primeiro para as pessoas nas partes que o time de Gente liga aqui.',
+    lead: 'A IA só manda mensagem sozinha nas partes que o time de Gente deixa ligadas aqui.',
     loading: 'Carregando os agentes',
     failure: {
       title: 'Não conseguimos carregar os agentes.',

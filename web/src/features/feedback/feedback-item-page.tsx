@@ -162,12 +162,12 @@ export function ReviewItem({
   )
 }
 
-export function ReadItem({ item, role }: { item: FeedbackItem; role: Tab }) {
-  const shown = role === 'received' ? item.giver : item.receiver
+export function ReadItem({ item, tab }: { item: FeedbackItem; tab: Tab }) {
+  const shown = tab === 'received' ? item.giver : item.receiver
   const title =
-    role === 'received'
+    tab === 'received'
       ? interpolate(t.crumbFrom, { name: item.giver.name })
-      : role === 'given'
+      : tab === 'given'
         ? interpolate(t.crumbTo, { name: item.receiver.name })
         : interpolate(t.pair, { giver: item.giver.name, receiver: item.receiver.name })
   return (
@@ -191,7 +191,7 @@ export function ReadItem({ item, role }: { item: FeedbackItem; role: Tab }) {
       ) : (
         <p className="fb-read-text">{excerpt(item)}</p>
       )}
-      <footer>{readByText(item, role)}</footer>
+      <footer>{readByText(item, tab)}</footer>
     </article>
   )
 }
@@ -238,7 +238,7 @@ export function FeedbackItemPage() {
                 }}
               />
             ) : (
-              <ReadItem item={found.item} role={found.role} />
+              <ReadItem item={found.item} tab={found.role} />
             )
           }
         </ResourceView>

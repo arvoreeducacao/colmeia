@@ -616,7 +616,10 @@ describe.skipIf(!testDatabaseUrl)('conversation signals', () => {
       at: 252,
       note: 'Falou da meta do mês',
     })
-    expect(detail.body.feedbacks[0].criteria).toEqual([
+    expect(detail.body.feedbacks[0].criteria).toEqual([])
+    const given = await call(people.manager, 'GET', `/api/conversations/${id}`)
+    expect(given.status).toBe(200)
+    expect(given.body.feedbacks[0].criteria).toEqual([
       {
         key: 'example',
         name: 'Exemplo concreto',
@@ -630,7 +633,6 @@ describe.skipIf(!testDatabaseUrl)('conversation signals', () => {
         met: true,
       },
     ])
-    expect((await call(people.manager, 'GET', `/api/conversations/${id}`)).status).toBe(200)
     for (const outsider of [people.peopleTeam, people.director, people.peer]) {
       expect((await call(outsider, 'GET', `/api/conversations/${id}`)).status).toBe(403)
     }

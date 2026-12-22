@@ -88,11 +88,11 @@ describe('feedback in Eu', () => {
   })
 
   it('tells who reads a feedback, for each side', () => {
-    const received = render(<ReadItem item={written} role="received" />)
+    const received = render(<ReadItem item={written} tab="received" />)
     expect(received).toContain('De Caio Prado')
     expect(received).toContain('Situação')
     expect(received).toContain('Você e a sua liderança direta leem este feedback.')
-    const team = render(<ReadItem item={exampleMine().team[0] as FeedbackItem} role="team" />)
+    const team = render(<ReadItem item={exampleMine().team[0] as FeedbackItem} tab="team" />)
     expect(team).toContain('De Téo Lins para Lucas Andrade')
     expect(team).toContain('Você lê porque é a liderança direta de Lucas Andrade.')
     expect(team).not.toContain('Ver a conversa')
