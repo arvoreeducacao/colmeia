@@ -304,4 +304,13 @@ export class EmployerBrandStore implements ReviewAlertStore {
     )
     return rows[0] ? toRun(rows[0]) : null
   }
+
+  async firstDone(kind: RunKind): Promise<Run | null> {
+    const { rows } = await this.pool.query<RunRow>(
+      `SELECT * FROM employer_brand_runs WHERE kind = $1 AND status = 'done'
+       ORDER BY started_at LIMIT 1`,
+      [kind],
+    )
+    return rows[0] ? toRun(rows[0]) : null
+  }
 }

@@ -196,6 +196,16 @@ describe.skipIf(!testDatabaseUrl)('employer brand', () => {
     expect(brand.post.mock.calls[0]?.[2].text).toContain('2 publicações novas')
   })
 
+  it('leaves old publications out of the Monday message', async () => {
+    const brand = build([mention(1)], [result(1)])
+    await brand.service.seedTerms()
+    await brand.service.search()
+    now = new Date('2027-02-01T13:00:00Z')
+    expect(await brand.service.digest()).toBe(0)
+    expect(brand.post).not.toHaveBeenCalled()
+    expect((await brand.service.current(people)).mentions).toHaveLength(1)
+  })
+
   it('keeps a theme only with three texts, and a removed one stays removed', async () => {
     const brand = build([mention(1), mention(2), mention(3)], [result(1), result(2), result(3)])
     brand.gateway.answer('employer_brand_themes', (call: ModelCall<unknown>) => {

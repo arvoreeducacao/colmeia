@@ -8,6 +8,7 @@ import {
   type Brand,
   canonicalUrl,
   ignored,
+  isNews,
   type Mention,
   MIN_THEME_EVIDENCE,
   publishedOn,
@@ -345,11 +346,16 @@ export class EmployerBrandService {
     if (!post || !monday || hour < DIGEST_HOUR) return null
     const last = await store.lastDone('digest')
     if (last && localDate(new Date(last.startedAt), this.timeZone) === day) return null
-    const [mentions, terms] = await Promise.all([
+    const [mentions, terms, firstSearch] = await Promise.all([
       store.mentionsFoundSince(last?.startedAt ?? new Date(0).toISOString()),
       store.terms(),
+      store.firstDone('search'),
     ])
-    const news = mentions.filter((mention) => !ignored(`${mention.title} ${mention.excerpt}`, terms.ignore))
+    const news = mentions.filter(
+      (mention) =>
+        !ignored(`${mention.title} ${mention.excerpt}`, terms.ignore) &&
+        isNews(mention, firstSearch?.finishedAt ?? null, this.now()),
+    )
     if (news.length) await post({ text: digestText(news, `${baseUrl}/employer-brand`) })
     const id = await store.startRun('digest', this.now())
     await store.finishRun(id, { status: 'done', found: news.length }, this.now())

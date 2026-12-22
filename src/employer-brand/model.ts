@@ -91,6 +91,18 @@ export function ignored(text: string, ignore: readonly string[]): boolean {
   return ignore.some((term) => folded.includes(fold(term)))
 }
 
+export const NEWS_DAYS = 30
+
+export function isNews(
+  mention: Pick<Mention, 'publishedOn' | 'foundAt'>,
+  firstSearchAt: string | null,
+  now: Date,
+): boolean {
+  if (mention.publishedOn)
+    return Date.parse(mention.publishedOn) >= now.getTime() - NEWS_DAYS * 24 * 60 * 60 * 1000
+  return firstSearchAt !== null && Date.parse(mention.foundAt) > Date.parse(firstSearchAt)
+}
+
 const trackingParameter = /^(utm_\w+|trk|trackingid|refid|lipi|rcm|fbclid|gclid)$/i
 
 export function canonicalUrl(raw: string): string | null {
