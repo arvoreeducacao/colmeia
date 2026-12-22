@@ -152,6 +152,15 @@ export const messages = {
     },
     notInformed: 'Não informado',
     history: 'Histórico',
+    past: {
+      title: 'Avaliações e feedbacks anteriores',
+      review: 'Avaliação: {cycle}',
+      feedback: 'Feedback recebido',
+      feedbackOf: 'Feedback de {name}',
+      noDate: 'Sem data',
+      all: 'Mostrar todos os {count}',
+      error: 'Não deu para carregar as avaliações e os feedbacks anteriores',
+    },
     historyEmpty: 'Nada registrado ainda.',
     eventTiers: {
       general: '',
