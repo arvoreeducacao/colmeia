@@ -404,6 +404,10 @@
   color: var(--muted);
 }
 
+.rc-closed-people {
+  margin-top: 32px;
+}
+
 .rc-opening-grid {
   flex: 1;
   min-height: 0;

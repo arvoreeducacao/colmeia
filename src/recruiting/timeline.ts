@@ -48,6 +48,8 @@ function dayOf(at: string, offsetMinutes: number): string {
   return new Date(Date.parse(at) + offsetMinutes * 60_000).toISOString().slice(0, 10)
 }
 
+export const IMPORTED_SOURCE = 'import'
+
 export function timelineOf(input: {
   opening: Opening
   application: Application
@@ -63,15 +65,15 @@ export function timelineOf(input: {
   const stageName = (key: unknown) =>
     opening.stages.find((stage: Stage) => stage.key === key)?.name ?? (typeof key === 'string' ? key : null)
   const assessment = opening.stages.find((stage) => stage.minScore !== null && !stage.trial)
-  const items: TimelineItem[] = [
-    {
+  const items: TimelineItem[] = []
+  if (application.source !== IMPORTED_SOURCE)
+    items.push({
       ...blank,
       id: `applied:${application.id}`,
       kind: 'applied',
       at: application.createdAt,
       target: { tab: 'form', id: null },
-    },
-  ]
+    })
   for (const event of input.events) {
     if (event.type === 'screened') {
       const passed = typeof event.data.passed === 'boolean' ? event.data.passed : null

@@ -6,12 +6,11 @@ import {
   type Position,
   personStatusSchema,
   type Team,
-  tierSchema,
   timelineEventSchema,
   type Viewer,
 } from '../core/types.js'
 import { isArriving } from '../org/chart.js'
-import { profileFieldNames, profileFields, profilePurpose } from './fields.js'
+import { pageTiers } from './fields.js'
 import { type ProfileSource, reportingLines } from './source.js'
 
 const calendarDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/)
@@ -75,9 +74,7 @@ export const profileSchema = z.object({
   reports: z.array(personRefSchema),
   teamSize: z.number().int().nonnegative(),
   relation: z.enum(profileRelations),
-  fields: z.array(
-    z.object({ field: z.enum(profileFieldNames), tier: tierSchema, value: z.string().nullable() }),
-  ),
+  readable: z.array(z.enum(pageTiers)),
   events: z.array(timelineEventSchema),
 })
 export type Profile = z.infer<typeof profileSchema>
@@ -192,14 +189,6 @@ export async function loadProfile(input: {
   const teamSize = people.filter(
     (candidate) => notGone(candidate) && isLeaderOf(person.id, candidate.id, lines),
   ).length
-  const readable = profileFields.filter((entry) => canRead(viewer, person.id, entry.tier, lines))
-  const fields = await Promise.all(
-    readable.map(async (entry) => ({
-      field: entry.field,
-      tier: entry.tier,
-      value: await source.readField(viewer, person.id, entry.field, profilePurpose),
-    })),
-  )
   return {
     person: {
       id: person.id,
@@ -224,7 +213,7 @@ export async function loadProfile(input: {
         : isLeaderOf(viewer.personId, person.id, lines)
           ? 'leader'
           : 'other',
-    fields,
+    readable: pageTiers.filter((tier) => canRead(viewer, person.id, tier, lines)),
     events,
   }
 }

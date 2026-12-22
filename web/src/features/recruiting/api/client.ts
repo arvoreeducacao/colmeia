@@ -72,6 +72,7 @@ import {
   messageApprovalSavedSchema,
   type NewTrial,
   type OpeningDetail,
+  type OpeningPerson,
   type OpeningDraft,
   type OpeningGuidance,
   type OpeningRequest,
@@ -97,6 +98,7 @@ import {
   prospectUpdatedSchema,
   type RejectionsReview,
   type RequestedOpening,
+  openingPeopleSchema,
   rejectionsReviewSchema,
   requestedOpeningSchema,
   type Scenario,
@@ -225,6 +227,7 @@ export type RecruitingClient = {
   changeCandidateAnswer(openingId: string, answerId: string, answer: string): Promise<CandidateAnswers>
   removeCandidateAnswer(openingId: string, answerId: string): Promise<CandidateAnswers>
   getRejections(openingId: string): Promise<RejectionsReview>
+  listOpeningPeople(openingId: string): Promise<OpeningPerson[]>
   addTrial(openingId: string, trial: NewTrial): Promise<OpeningSetup>
   removeTrial(openingId: string, kind: TrialKind): Promise<OpeningSetup>
   listScenarios(): Promise<Scenario[]>
@@ -482,6 +485,8 @@ export function createHttpRecruitingClient(
       return read(`/openings/${id(openingId)}/candidate-answers`, candidateAnswersSchema)
     },
     getRejections: (openingId) => read(`/openings/${id(openingId)}/rejections`, rejectionsReviewSchema),
+    listOpeningPeople: async (openingId) =>
+      (await read(`/openings/${id(openingId)}/applications`, openingPeopleSchema)).applications,
     addTrial: async (openingId, trial) => {
       await send(`/openings/${id(openingId)}/trials`, trial)
       return read(setupPath(openingId), openingSetupSchema)

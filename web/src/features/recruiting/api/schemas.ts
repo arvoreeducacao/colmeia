@@ -851,6 +851,17 @@ export const rejectionRowSchema = z.object({
   citesProtected: z.boolean(),
 })
 export type RejectionRow = z.infer<typeof rejectionRowSchema>
+export const openingPersonSchema = z.object({
+  id: z.uuid(),
+  candidate: z.object({ name: z.string().min(1) }),
+  stage: z.string().min(1),
+  status: z.enum(['active', 'rejected', 'hired', 'withdrawn']),
+  score: score.nullable(),
+  createdAt: z.iso.datetime({ offset: true }),
+})
+export type OpeningPerson = z.infer<typeof openingPersonSchema>
+export const openingPeopleSchema = z.object({ applications: z.array(openingPersonSchema) })
+
 export const rejectionsReviewSchema = z.object({
   rejections: z.array(rejectionRowSchema),
   byStage: z.array(z.object({ stage: z.string().min(1), byAgent: count, byPerson: count })),
