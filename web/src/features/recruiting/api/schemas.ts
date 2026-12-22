@@ -1413,6 +1413,7 @@ export const setupInstallSchema = z.object({
   at: z.iso.datetime({ offset: true }),
   skills: z.array(z.string()),
   claudeMd: z.boolean(),
+  mcpServers: z.array(z.string()).default([]),
   failed: z.boolean(),
 })
 export type SetupInstall = z.infer<typeof setupInstallSchema>
@@ -1425,6 +1426,7 @@ export const broughtSetupSchema = z.object({
     }),
   ),
   claudeMd: z.string().nullable(),
+  mcpServers: z.array(z.object({ name: z.string(), detail: z.string() })).default([]),
 })
 export type BroughtSetup = z.infer<typeof broughtSetupSchema>
 export const broughtSetupResultSchema = z.object({ setup: broughtSetupSchema })
@@ -1662,6 +1664,7 @@ export const prepPracticeSchema = z.object({
 export const prepBringSchema = z.object({
   skills: z.boolean().default(true),
   claudeMd: z.boolean().default(true),
+  mcpServers: z.boolean().default(true),
 })
 export const prepKitSchema = z.object({
   howWeWork: z.string().default(''),
@@ -1673,7 +1676,7 @@ export const prepKitSchema = z.object({
     minutes: 20,
     budgetUsd: 1,
   }),
-  bring: prepBringSchema.default({ skills: true, claudeMd: true }),
+  bring: prepBringSchema.default({ skills: true, claudeMd: true, mcpServers: true }),
   monthlyAiUsd: z.number().default(200),
   opensDaysBefore: z.number().nullable().default(null),
 })

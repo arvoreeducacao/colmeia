@@ -34,6 +34,9 @@ const CDP_URL = `http://127.0.0.1:${AGENT_CDP_PORT}`
 const MAIN = 'main'
 const AGENT_KEY = /^agent-\d{1,3}$/
 const SKILL_NAME = /^[a-z0-9][a-z0-9-]{0,63}$/
+const MCP_NAME = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/
+const MCP_COMMANDS = new Set(['npx', 'uvx'])
+const BROUGHT_MCP = 'brought-mcp.json'
 const AGENT_HEADER = 'x-colmeia-agent'
 const LAUNCH = 'claude\r'
 const RESET = '\u001bc'
@@ -137,9 +140,17 @@ async function clearDir(root) {
   for (const entry of await readdir(root)) await rm(path.join(root, entry), { recursive: true, force: true })
 }
 
-async function installSetup(home, { skills = [], claudeMd = null }) {
+const validMcpServer = (server) =>
+  MCP_NAME.test(server?.name) &&
+  MCP_COMMANDS.has(server.command) &&
+  Array.isArray(server.args) &&
+  server.args.every((arg) => typeof arg === 'string')
+
+async function installSetup(home, { skills = [], claudeMd = null, mcpServers = [] }) {
   const valid =
     Array.isArray(skills) &&
+    Array.isArray(mcpServers) &&
+    mcpServers.every(validMcpServer) &&
     (claudeMd === null || typeof claudeMd === 'string') &&
     skills.every(
       (skill) =>
@@ -161,6 +172,10 @@ async function installSetup(home, { skills = [], claudeMd = null }) {
     }
   }
   if (claudeMd) await writeFile(path.join(base, 'CLAUDE.md'), claudeMd)
+  const servers = Object.fromEntries(
+    mcpServers.map(({ name, command, args }) => [name, { type: 'stdio', command, args, env: {} }]),
+  )
+  await writeFile(path.join(base, BROUGHT_MCP), JSON.stringify(servers), { mode: 0o600 })
 }
 
 const isDirectory = async (target) => (await stat(target).catch(() => null))?.isDirectory() ?? false

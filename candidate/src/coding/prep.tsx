@@ -137,8 +137,8 @@ function Welcome({ overview, steps }: { overview: CodingOverview; steps: PrepSte
             `${sections.length} short readings, one at a time.`,
           ),
     setup: say(
-      'Opcional. As skills e o CLAUDE.md que você já usa.',
-      'Optional. The skills and the CLAUDE.md you already use.',
+      'Opcional. As skills, o CLAUDE.md e os servidores MCP que você já usa.',
+      'Optional. The skills, the CLAUDE.md and the MCP servers you already use.',
     ),
     practice: say(
       `Opcional. Um treino de ${practice?.minutes ?? 0} minutos com o Claude Code, sem avaliação.`,
@@ -549,12 +549,12 @@ export function Prep({
             <p className="k-lead">
               {overview.prep.practice
                 ? say(
-                    'Se você já trabalha com skills ou com um CLAUDE.md, adicione aqui. Eles já vêm instalados no treino e na entrevista, e o time vê o que você trouxe. Não trazer nada também está ótimo.',
-                    'If you already work with skills or a CLAUDE.md, add them here. They come installed in the practice and in the interview, and the team sees what you brought. Bringing nothing is fine too.',
+                    'Se você já trabalha com skills, com um CLAUDE.md ou com servidores MCP, adicione aqui. Eles já vêm instalados no treino e na entrevista, e o time vê o que você trouxe. Não trazer nada também está ótimo.',
+                    'If you already work with skills, a CLAUDE.md or MCP servers, add them here. They come installed in the practice and in the interview, and the team sees what you brought. Bringing nothing is fine too.',
                   )
                 : say(
-                    'Se você já trabalha com skills ou com um CLAUDE.md, adicione aqui. Eles já vêm instalados na entrevista, e o time vê o que você trouxe. Não trazer nada também está ótimo.',
-                    'If you already work with skills or a CLAUDE.md, add them here. They come installed in the interview, and the team sees what you brought. Bringing nothing is fine too.',
+                    'Se você já trabalha com skills, com um CLAUDE.md ou com servidores MCP, adicione aqui. Eles já vêm instalados na entrevista, e o time vê o que você trouxe. Não trazer nada também está ótimo.',
+                    'If you already work with skills, a CLAUDE.md or MCP servers, add them here. They come installed in the interview, and the team sees what you brought. Bringing nothing is fine too.',
                   )}
             </p>
             <BringSetup token={token} state={setup} flush={flush} />

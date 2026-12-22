@@ -941,6 +941,7 @@ export class CodingService {
       at: this.deps.now().toISOString(),
       skills: chosen.skills.map((skill) => skill.name),
       claudeMd: chosen.claudeMd !== null,
+      mcpServers: chosen.mcpServers.map((server) => server.name),
       failed,
     })
   }

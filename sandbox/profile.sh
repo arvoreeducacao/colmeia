@@ -25,12 +25,14 @@ for (const folder of ["/workspace", ...(here.startsWith("/agents/") ? [here] : [
   project.projectOnboardingSeenCount = Math.max(1, project.projectOnboardingSeenCount || 0);
   config.projects[folder] = project;
 }
-config.mcpServers = config.mcpServers || {};
+let brought = {};
+try { brought = JSON.parse(fs.readFileSync(process.env.HOME + "/.claude/brought-mcp.json", "utf8")); } catch {}
+config.mcpServers = { ...brought, ...config.mcpServers };
 config.mcpServers.playwright = { type: "stdio", command: "node", args: ["/opt/sandbox/browser.mjs"], env: {} };
 save(file, config);
 const settingsFile = process.env.HOME + "/.claude/settings.json";
 let settings = {};
 try { settings = JSON.parse(fs.readFileSync(settingsFile, "utf8")); } catch {}
-settings.permissions = { defaultMode: "acceptEdits", disableAutoMode: "disable", allow: ["mcp__playwright", "Bash", "WebFetch", "WebSearch"], ...settings.permissions };
+settings.permissions = { defaultMode: "acceptEdits", disableAutoMode: "disable", allow: ["mcp__playwright", "Bash", "WebFetch", "WebSearch", ...Object.keys(brought).map((name) => "mcp__" + name)], ...settings.permissions };
 save(settingsFile, settings);
 ' 2>/dev/null || true

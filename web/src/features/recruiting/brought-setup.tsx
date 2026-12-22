@@ -12,16 +12,20 @@ const text = messages.broughtSetup
 
 export type SetupClient = Pick<RecruitingClient, 'getBroughtSetup'>
 
+const listed = new Intl.ListFormat('pt-BR', { type: 'conjunction' })
+
 export const broughtSummary = (setup: SetupInstall): string =>
-  [
-    setup.skills.length ? plural(setup.skills.length, text.skillCount) : null,
-    setup.claudeMd ? 'CLAUDE.md' : null,
-  ]
-    .filter(Boolean)
-    .join(' e ')
+  listed.format(
+    [
+      setup.skills.length ? plural(setup.skills.length, text.skillCount) : '',
+      setup.claudeMd ? 'CLAUDE.md' : '',
+      setup.mcpServers.length ? plural(setup.mcpServers.length, text.mcpCount) : '',
+    ].filter(Boolean),
+  )
 
 export function BroughtDetails({ setup, installed }: { setup: BroughtSetup; installed: SetupInstall }) {
   const names = new Set(installed.skills)
+  const servers = new Set(installed.mcpServers)
   return (
     <div className="rc-brought">
       {installed.failed ? <p className="rc-error">{text.failed}</p> : null}
@@ -47,6 +51,23 @@ export function BroughtDetails({ setup, installed }: { setup: BroughtSetup; inst
         <section>
           <h3>{installed.claudeMd ? 'CLAUDE.md' : text.claudeMdLeftOut}</h3>
           <pre>{setup.claudeMd}</pre>
+        </section>
+      ) : null}
+      {setup.mcpServers.length ? (
+        <section>
+          <h3>{text.mcpServers}</h3>
+          <ul>
+            {setup.mcpServers.map((server) => (
+              <li key={server.name}>
+                <b>{server.name}</b>
+                <span>
+                  {[server.detail, servers.has(server.name) ? null : text.mcpLeftOut]
+                    .filter(Boolean)
+                    .join(' · ')}
+                </span>
+              </li>
+            ))}
+          </ul>
         </section>
       ) : null}
     </div>

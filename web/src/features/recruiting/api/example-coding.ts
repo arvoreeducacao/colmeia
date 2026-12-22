@@ -390,6 +390,7 @@ export function buildExampleCodingAttempts(
           at: minutesAfter(secondStart, 1),
           skills: ['revisar-mudanca', 'testes-primeiro'],
           claudeMd: true,
+          mcpServers: ['context7'],
           failed: false,
         },
         aiCalls: [
@@ -639,7 +640,7 @@ export function buildExamplePrepKit(): PrepKit {
       minutes: 20,
       budgetUsd: 1,
     },
-    bring: { skills: true, claudeMd: true },
+    bring: { skills: true, claudeMd: true, mcpServers: true },
     monthlyAiUsd: 200,
     opensDaysBefore: null,
   }

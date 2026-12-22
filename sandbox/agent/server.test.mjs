@@ -258,6 +258,13 @@ describe('sandbox agent server', () => {
     expect((await put({ skills: [skill('../x', 'SKILL.md')] })).status).toBe(400)
     expect((await put({ skills: [skill('review', '../../settings.json')] })).status).toBe(400)
     expect((await put({ skills: 'all' })).status).toBe(400)
+    const mcpServers = [{ name: 'docs', kind: 'package', command: 'npx', args: ['-y', 'docs-mcp'] }]
+    expect((await put({ mcpServers })).status).toBe(200)
+    expect(JSON.parse(await readFile(path.join(claude, 'brought-mcp.json'), 'utf8'))).toEqual({
+      docs: { type: 'stdio', command: 'npx', args: ['-y', 'docs-mcp'], env: {} },
+    })
+    expect((await put({ mcpServers: [{ ...mcpServers[0], command: 'bash' }] })).status).toBe(400)
+    expect((await put({ mcpServers: [{ ...mcpServers[0], name: '../x' }] })).status).toBe(400)
   })
 
   it('clears the workspace before a batch when asked', async () => {

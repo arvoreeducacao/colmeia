@@ -14,6 +14,7 @@ RUN apt-get update \
 
 RUN npm install -g @anthropic-ai/claude-code@2 && npm cache clean --force
 RUN PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm install -g @playwright/mcp@0.0.87 && npm cache clean --force
+RUN pip3 install --no-cache-dir --break-system-packages uv
 RUN git config --system --add safe.directory "*" \
  && git config --system user.name "Candidate" \
  && git config --system user.email "candidate@sandbox.invalid" \
@@ -36,6 +37,8 @@ ENV DISABLE_AUTOUPDATER=1 \
     CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1 \
     NPM_CONFIG_UPDATE_NOTIFIER=false \
     PYTHONDONTWRITEBYTECODE=1 \
+    UV_PYTHON_DOWNLOADS=never \
+    MCP_TIMEOUT=90000 \
     HOME=/home/candidate \
     AGENT_PORT=7681 \
     AGENT_ROOT=/workspace \
