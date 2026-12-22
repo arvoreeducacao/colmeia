@@ -46,6 +46,20 @@ describe('challenge zip', () => {
     )
   })
 
+  it('takes a data file of up to 3 MB and names a bigger one', async () => {
+    const zip = (size: number) => [
+      { name: 'README.md', data: '# Relatório\n\nAche o que está preso.' },
+      { name: 'data/loans.json', data: 'a'.repeat(size) },
+      { name: 'hidden-tests/report.test.js', data: '' },
+    ]
+    const imported = await read(zip(2_900_000))
+    expect(imported.input.starterFiles[0]?.content).toHaveLength(2_900_000)
+    await expect(read(zip(3_100_000))).rejects.toMatchObject({
+      code: 'file_too_large',
+      files: ['data/loans.json'],
+    })
+  })
+
   it('takes the title from the brief and a default rubric and node checks without a manifest', async () => {
     const imported = await read([
       { name: 'challenge.md', data: '# Fila de pedidos\n\nTexto.' },

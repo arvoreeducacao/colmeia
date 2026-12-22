@@ -369,7 +369,10 @@ describe.skipIf(!testDatabaseUrl)('the coding interview inside Colmeia', () => {
     })
     expect(bad.status).toBe(400)
     expect((await h.call(people.peopleTeam, 'POST', '/coding/challenges', challengeInput)).status).toBe(201)
-    expect((await h.call(people.peopleTeam, 'GET', '/coding/challenges')).body.challenges).toHaveLength(1)
+    const { challenges } = (await h.call(people.peopleTeam, 'GET', '/coding/challenges')).body
+    expect(challenges).toHaveLength(1)
+    expect(challenges[0].starterFiles).toEqual(challengeInput.starterFiles.map(({ path }) => ({ path })))
+    expect(challenges[0].hiddenFiles).toEqual(challengeInput.hiddenFiles.map(({ path }) => ({ path })))
   })
 
   it('sends the candidate a link and shows the brief without the hidden checks', async () => {

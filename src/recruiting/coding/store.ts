@@ -2,7 +2,13 @@ import { randomUUID } from 'node:crypto'
 import type { Pool } from '../../db/pool.js'
 import type { Reader } from '../../security/audit.js'
 import type { FieldVault, SealedRef } from '../../security/vault.js'
-import type { Challenge, ChallengeCheckReport, ChallengeInput, ChallengeStatus } from './challenge.js'
+import type {
+  Challenge,
+  ChallengeCheckReport,
+  ChallengeInput,
+  ChallengeStatus,
+  ListedChallenge,
+} from './challenge.js'
 import type { Defense } from './defense.js'
 import { DEFAULT_PREP_KIT, type PrepKit, prepKitSchema } from './prep.js'
 
@@ -235,6 +241,10 @@ const SESSION_SELECT = `SELECT s.*, a.candidate_id
   JOIN recruiting_trials t ON t.id = s.trial_id
   JOIN recruiting_applications a ON a.id = t.application_id`
 
+const filePaths = (column: 'starter_files' | 'hidden_files') =>
+  `(SELECT coalesce(jsonb_agg(jsonb_build_object('path', file->'path') ORDER BY place), '[]')
+     FROM jsonb_array_elements(${column}) WITH ORDINALITY AS listed(file, place)) AS ${column}`
+
 export type SessionPatch = Partial<{
   status: SessionStatus
   taskArn: string | null
@@ -294,12 +304,22 @@ export class CodingStore {
     return challengeFromRow(rows[0] as ChallengeRow)
   }
 
-  async listChallenges(statuses: ChallengeStatus[] = ['active']): Promise<Challenge[]> {
+  async listChallenges(statuses: ChallengeStatus[] = ['active']): Promise<ListedChallenge[]> {
     const { rows } = await this.pool.query<ChallengeRow>(
-      'SELECT * FROM recruiting_coding_challenges WHERE status = ANY($1) ORDER BY created_at, id',
+      `SELECT id, title, brief, setup_command, checks, rubric, model, duration_minutes, budget_usd, traps,
+         check_report, check_task_arn, status, created_at, '[]'::jsonb AS reference_files,
+         ${filePaths('starter_files')}, ${filePaths('hidden_files')}
+       FROM recruiting_coding_challenges WHERE status = ANY($1) ORDER BY created_at, id`,
       [statuses],
     )
     return rows.map(challengeFromRow)
+  }
+
+  async firstActiveChallenge(): Promise<Challenge | undefined> {
+    const { rows } = await this.pool.query<ChallengeRow>(
+      "SELECT * FROM recruiting_coding_challenges WHERE status = 'active' ORDER BY created_at, id LIMIT 1",
+    )
+    return rows[0] ? challengeFromRow(rows[0]) : undefined
   }
 
   async challenge(id: string): Promise<Challenge | undefined> {
