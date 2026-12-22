@@ -32,6 +32,7 @@ import {
   canFollowRequest,
   canManageTemplates,
   type RequestSubject,
+  readsPeopleNotes,
   requestShownTo,
 } from './permissions.js'
 import { type PlanCandidate, type PlanChoice, suggestChanges, wholePlan, writePlan } from './planner.js'
@@ -945,10 +946,15 @@ export class FlowEngine {
           : null,
       steps: steps.map((step) => ({
         ...step,
+        feedback: readsPeopleNotes(viewer, subject) ? step.feedback : null,
         canAct: canDoStep(viewer, step.owner, subject, step.assigneeId),
         canDecide: step.approval ? canDecide(viewer, step.approval, subject) : false,
       })),
-      approvals: await this.deps.flows.listApprovals(requestRef(id)),
+      approvals: (await this.deps.flows.listApprovals(requestRef(id))).map((approval) =>
+        readsPeopleNotes(viewer, subject) || approval.decidedBy === viewer.personId
+          ? approval
+          : { ...approval, reason: null },
+      ),
       canDecidePlan: this.canDecidePlan(viewer, request, definition, subject),
     }
   }
@@ -1004,6 +1010,7 @@ export class FlowEngine {
           ...request,
           steps: steps.map((step) => ({
             ...step,
+            feedback: readsPeopleNotes(viewer, subject) ? step.feedback : null,
             canAct: canDoStep(viewer, step.owner, subject, step.assigneeId),
             canDecide: step.approval ? canDecide(viewer, step.approval, subject) : false,
           })),

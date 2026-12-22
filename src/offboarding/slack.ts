@@ -49,8 +49,9 @@ const pageLink = (ownPage?: string) =>
 export const offboardingSlackText = {
   askOnPage: (ownPage?: string) =>
     `Ainda não enviei nada. Para pedir a saída, abra ${pageLink(ownPage)}.\nO time de Gente e o DP leem o pedido na hora. A sua liderança só fica sabendo depois que o time de Gente aceitar.`,
+  askPeople: 'Não enviei nada. Para falar da sua saída, procure o time de Gente.',
   alreadyAsked: (ownPage?: string) =>
-    `O seu pedido de saída já está com o time de Gente. Para acompanhar ou cancelar, abra ${pageLink(ownPage)}.`,
+    `O seu pedido de saída já está com o time de Gente e o DP. Para acompanhar ou cancelar, abra ${pageLink(ownPage)}.`,
   opened: (name: string) =>
     `Abri o pedido de desligamento de ${name}. A IA propõe o último dia e o aviso, Gente confere antes de qualquer passo, e eu aviso aqui a cada etapa. ${name} não fica sabendo pela Colmeia antes da sua conversa.`,
   ownRequest: (name: string) =>
@@ -204,9 +205,9 @@ export function offboardingSlack(deps: OffboardingSlackDeps) {
     open: (viewer, person, text) => deps.service.openInSlack(viewer, person.id, text),
     instead: async (viewer, person) => {
       if (viewer.personId !== person.id) return null
-      return (await deps.service.hasOwnAsk(person.id))
-        ? offboardingSlackText.alreadyAsked(deps.ownPage)
-        : offboardingSlackText.askOnPage(deps.ownPage)
+      const door = await deps.service.ownDoor(person.id)
+      if (door.asked) return offboardingSlackText.alreadyAsked(deps.ownPage)
+      return door.open ? offboardingSlackText.askOnPage(deps.ownPage) : offboardingSlackText.askPeople
     },
     opened: (_request, person) => offboardingSlackText.opened(firstName(person)),
     progress: offboardingProgress,

@@ -4,7 +4,14 @@ import { type FlowEngine, FlowError, localDate } from '../flows/engine.js'
 import { addDays, type FlowRequest, type RequestSource } from '../flows/model.js'
 import { type AskWords, type ExitAsk, type ExitAsks, isOwn } from './asks.js'
 import type { ExitReasons } from './reasons.js'
-import type { ExitRegistration, OwnAskInput, OwnExit, RegisterErrorCode } from './register-model.js'
+import type {
+  ExitRegistration,
+  ExitSettings,
+  OwnAskInput,
+  OwnDoor,
+  OwnExit,
+  RegisterErrorCode,
+} from './register-model.js'
 import { reminderIsDue } from './reminder.js'
 
 const PURPOSE = 'offboarding'
@@ -106,23 +113,40 @@ export class ExitRegister {
     return { request, joined }
   }
 
-  async hasOwnAsk(personId: string): Promise<boolean> {
-    return (await this.ownFlow(personId)) !== null
+  async door(personId: string): Promise<OwnDoor> {
+    const [open, own] = await Promise.all([this.deps.asks.ownAsksOpen(), this.ownFlow(personId)])
+    return { open, asked: own !== null }
+  }
+
+  async settings(viewer: Viewer): Promise<ExitSettings> {
+    return {
+      ownAsks: await this.deps.asks.ownAsksOpen(),
+      canChange: viewer.roles.includes('people_team'),
+    }
+  }
+
+  async changeSettings(viewer: Viewer, { ownAsks }: Pick<ExitSettings, 'ownAsks'>): Promise<ExitSettings> {
+    if (!viewer.roles.includes('people_team'))
+      throw new FlowError('forbidden', 'only the people team opens the request of the person')
+    await this.deps.asks.openOwnAsks(ownAsks, viewer.personId)
+    return this.settings(viewer)
   }
 
   async mine(viewer: Viewer): Promise<OwnExit> {
     const { core, reasons, asks } = this.deps
     const today = this.today()
-    const [open, email, own] = await Promise.all([
+    const [open, list, email, own] = await Promise.all([
+      asks.ownAsksOpen(),
       reasons.open('person'),
       core.readField(viewer, viewer.personId, 'personal_email', PURPOSE),
       this.ownFlow(viewer.personId),
     ])
     const base = {
+      open,
       today,
       suggestedLastDay: addDays(today, NOTICE_DAYS),
       latestLastDay: addDays(today, MAX_DAYS_AHEAD),
-      reasons: open.map(({ id, name }) => ({ id, name })),
+      reasons: list.map(({ id, name }) => ({ id, name })),
       email,
     }
     if (!own) return { ...base, ask: null }
@@ -153,6 +177,7 @@ export class ExitRegister {
     const person = await core.getPerson(personId)
     if (!person) throw new FlowError('not_found', 'person not found')
     if (await this.ownFlow(personId)) throw new RegisterError('already_asked')
+    if (!(await asks.ownAsksOpen())) throw new RegisterError('closed')
     if (input.lastDay > addDays(this.today(), MAX_DAYS_AHEAD))
       throw new FlowError('invalid_input', 'the last day is too far ahead')
     this.requirePersonalEmail(person, input.email)

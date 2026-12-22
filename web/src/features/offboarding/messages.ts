@@ -62,9 +62,22 @@ export const messages = {
     },
   },
   reasons: {
-    open: 'Motivos de saída',
-    title: 'Motivos de saída',
-    summary: 'A lista que aparece para quem pede para sair e para o time de Gente.',
+    open: 'Configurar saídas',
+    title: 'Configurar saídas',
+    summary: 'O pedido feito pela própria pessoa e os motivos de saída.',
+    own: {
+      title: 'Pedido feito pela pessoa',
+      on: 'Ligado para todas as pessoas',
+      off: 'Desligado: só a liderança e o time de Gente registram saídas',
+      turnOn: 'Ligar para todos',
+      turnOff: 'Desligar',
+      onTitle: 'Ligar o pedido de saída para todos?',
+      onText:
+        'Todas as pessoas que usam a Colmeia passam a ver o link "Pedir para sair da empresa" em Pedidos e benefícios. O time de Gente e o DP leem o pedido na hora. A liderança só fica sabendo depois que o time de Gente aceitar.',
+      offTitle: 'Desligar o pedido de saída?',
+      offText: 'O link some para todos. Quem já pediu continua vendo o próprio pedido e pode cancelar.',
+      saving: 'Salvando',
+    },
     add: 'Adicionar motivo',
     loading: 'Carregando os motivos',
     failure: {

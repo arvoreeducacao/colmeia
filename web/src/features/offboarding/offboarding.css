@@ -638,6 +638,17 @@
   color: var(--ink);
 }
 
+.of-own-asks .of-reason-name {
+  display: flex;
+  align-items: baseline;
+  gap: var(--cera-space-2);
+}
+
+.of-own-asks .e-dot,
+.of-own-asks .e-btn {
+  flex: none;
+}
+
 .of-reason-buttons {
   display: flex;
   flex: none;

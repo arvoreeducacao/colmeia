@@ -52,6 +52,10 @@ export function canFollowRequest(
   return steps.some((step) => step.assigneeId === viewer.personId)
 }
 
+export function readsPeopleNotes(viewer: Viewer, subject: Pick<RequestSubject, 'confidential'>): boolean {
+  return !subject.confidential || isPeopleTeam(viewer) || viewer.roles.includes('payroll')
+}
+
 export function requestShownTo(
   viewer: Viewer,
   request: FlowRequest,

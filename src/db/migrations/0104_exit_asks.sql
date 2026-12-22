@@ -43,6 +43,13 @@ CREATE TABLE exit_asks (
 
 CREATE INDEX exit_asks_person_idx ON exit_asks (person_id, asked_at DESC);
 
+CREATE TABLE exit_settings (
+  id boolean PRIMARY KEY DEFAULT true CHECK (id),
+  own_asks boolean NOT NULL,
+  updated_by uuid REFERENCES people (id) ON DELETE SET NULL,
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
 CREATE TABLE exit_contacts (
   request_id uuid PRIMARY KEY REFERENCES flow_requests (id) ON DELETE CASCADE,
   person_id uuid NOT NULL REFERENCES people (id) ON DELETE CASCADE,

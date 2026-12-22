@@ -1,6 +1,7 @@
 import { Plus, WarningCircle } from '@phosphor-icons/react'
-import { type FormEvent, useState } from 'react'
+import { type FormEvent, type ReactNode, useState } from 'react'
 import { interpolate } from '../../i18n/format.js'
+import { AlertDialog } from '../../ui/alert-dialog.js'
 import { Button } from '../../ui/button.js'
 import { ConfirmPopover } from '../../ui/confirm-popover.js'
 import { Dialog } from '../../ui/dialog.js'
@@ -9,6 +10,7 @@ import { Input } from '../../ui/input.js'
 import { ModelHead } from '../../ui/model-head.js'
 import { RadioGroup } from '../../ui/radio-group.js'
 import { ResourceView } from '../../ui/resource-view.js'
+import { StatusDot } from '../../ui/status-dot.js'
 import { useReloadable } from '../time/use-reloadable.js'
 import {
   changeReason,
@@ -16,7 +18,10 @@ import {
   type DecidedBy,
   DuplicateReason,
   type ExitReason,
+  type ExitSettings,
+  loadExitSettings,
   loadReasons,
+  openOwnAsks,
 } from './api.js'
 import { messages } from './messages.js'
 import { Crumb } from './offboarding-page.js'
@@ -183,10 +188,64 @@ function RestoreReason({ reason, archive }: { reason: ExitReason; archive: Reaso
   )
 }
 
+export function OwnAsksSwitch({
+  settings,
+  change,
+}: {
+  settings: ExitSettings
+  change: (open: boolean) => Promise<void>
+}) {
+  const o = t.own
+  const on = settings.ownAsks
+  const [asking, setAsking] = useState(false)
+  const [state, setState] = useState<'idle' | 'busy' | 'failed'>('idle')
+  const run = async () => {
+    setState('busy')
+    try {
+      await change(!on)
+      setAsking(false)
+      setState('idle')
+    } catch {
+      setState('failed')
+    }
+  }
+  return (
+    <section aria-labelledby="of-own-asks">
+      <h3 className="of-reasons-title" id="of-own-asks">
+        {o.title}
+      </h3>
+      <div className="of-reason of-own-asks">
+        <span className="of-reason-name">
+          <StatusDot status={on ? 'ok' : 'idle'} /> {on ? o.on : o.off}
+        </span>
+        {settings.canChange ? (
+          <Button onClick={() => setAsking(true)}>{on ? o.turnOff : o.turnOn}</Button>
+        ) : null}
+      </div>
+      <AlertDialog
+        open={asking}
+        onOpenChange={(open) => {
+          setAsking(open)
+          if (!open) setState('idle')
+        }}
+        title={on ? o.offTitle : o.onTitle}
+        text={on ? o.offText : o.onText}
+        confirmLabel={state === 'busy' ? o.saving : on ? o.turnOff : o.turnOn}
+        cancelLabel={t.form.cancel}
+        busy={state === 'busy'}
+        error={state === 'failed' ? t.failed : null}
+        onConfirm={() => void run()}
+      />
+    </section>
+  )
+}
+
 export function ReasonsView({
   reasons,
   actions,
+  own = null,
 }: {
+  own?: ReactNode
   reasons: readonly ExitReason[]
   actions: ReasonActions
 }) {
@@ -210,6 +269,7 @@ export function ReasonsView({
           </Button>
         }
       />
+      {own}
       {groups.map((group) => (
         <section key={group.id} aria-labelledby={`of-reasons-${group.id}`}>
           <h3 className="of-reasons-title" id={`of-reasons-${group.id}`}>
@@ -247,7 +307,10 @@ export function ReasonsView({
 }
 
 export function ExitReasonsPage() {
-  const { resource, reload } = useReloadable(() => loadReasons)
+  const { resource, reload } = useReloadable(() => async (signal) => {
+    const [reasons, settings] = await Promise.all([loadReasons(signal), loadExitSettings(signal)])
+    return { reasons, settings }
+  })
   const [editing, setEditing] = useState<ExitReason | 'new' | null>(null)
   const reason = editing === 'new' ? null : editing
   return (
@@ -255,8 +318,17 @@ export function ExitReasonsPage() {
       <Crumb name={t.title} />
       <div className="e-body">
         <ResourceView resource={resource} loading={t.loading} shape="groups" error={t.failure}>
-          {(reasons) => (
+          {({ reasons, settings }) => (
             <ReasonsView
+              own={
+                <OwnAsksSwitch
+                  settings={settings}
+                  change={async (open) => {
+                    await openOwnAsks(open)
+                    reload()
+                  }}
+                />
+              }
               reasons={reasons}
               actions={{
                 add: () => setEditing('new'),

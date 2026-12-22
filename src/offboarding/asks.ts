@@ -70,6 +70,20 @@ export class ExitAsks {
     private readonly vault: FieldVault,
   ) {}
 
+  async ownAsksOpen(): Promise<boolean> {
+    const { rows } = await this.pool.query<{ own_asks: boolean }>('SELECT own_asks FROM exit_settings')
+    return rows[0]?.own_asks ?? false
+  }
+
+  async openOwnAsks(open: boolean, by: string): Promise<void> {
+    await this.pool.query(
+      `INSERT INTO exit_settings (own_asks, updated_by) VALUES ($1, $2)
+       ON CONFLICT (id) DO UPDATE
+       SET own_asks = EXCLUDED.own_asks, updated_by = EXCLUDED.updated_by, updated_at = now()`,
+      [open, by],
+    )
+  }
+
   async add(input: NewAsk): Promise<string> {
     const id = randomUUID()
     const { personId, askedBy, lastDay, askedAt } = input

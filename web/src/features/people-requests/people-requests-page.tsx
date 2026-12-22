@@ -7,6 +7,7 @@ import { pageTitle } from '../../shell/page-header.js'
 import { EmptyState } from '../../ui/empty-state.js'
 import { ResourceView } from '../../ui/resource-view.js'
 import { StatusDot } from '../../ui/status-dot.js'
+import { loadOwnDoor } from '../own-exit/api.js'
 import { ownExitMessages } from '../own-exit/messages.js'
 import { loadOwnLinks, type OwnLinks } from '../quick-links/api.js'
 import { linksIn, OwnLinksGroup } from '../quick-links/own-links.js'
@@ -90,9 +91,11 @@ function OwnExitLink() {
 export function PeopleRequestsView({
   data,
   links = null,
+  exit = false,
 }: {
   data: PeopleRequests
   links?: OwnLinks | null
+  exit?: boolean
 }) {
   const { board, requests } = data
   const benefits = linksIn(links, 'benefits').length > 0
@@ -116,14 +119,14 @@ export function PeopleRequestsView({
       {board && requests.length === 0 && !benefits ? (
         <div className="mo-empty">
           <EmptyState icon={Tray} title={t.empty} action={<AskLink url={board.newRequestUrl} />} />
-          <OwnExitLink />
+          {exit ? <OwnExitLink /> : null}
         </div>
       ) : (
         <div className="mo-main">
           <OwnLinksGroup own={links} place="benefits" />
           <Group title={t.groups.waiting} requests={waiting} />
           <Group title={t.groups.people} requests={requests.filter((request) => !request.waitingOnYou)} />
-          <OwnExitLink />
+          {exit ? <OwnExitLink /> : null}
         </div>
       )}
       {board?.description ? (
@@ -147,6 +150,7 @@ export function PeopleRequestsPage() {
   )
   const resource = useResource(load)
   const links = useResource(loadOwnLinks)
+  const door = useResource(loadOwnDoor)
 
   useEffect(() => {
     document.title = pageTitle(t.title)
@@ -170,7 +174,11 @@ export function PeopleRequestsPage() {
         ) : (
           <ResourceView resource={resource} loading={t.loading} shape="groups" error={t.failure}>
             {(data) => (
-              <PeopleRequestsView data={data} links={links.status === 'ready' ? links.data : null} />
+              <PeopleRequestsView
+                data={data}
+                links={links.status === 'ready' ? links.data : null}
+                exit={door.status === 'ready' && (door.data.open || door.data.asked)}
+              />
             )}
           </ResourceView>
         )}

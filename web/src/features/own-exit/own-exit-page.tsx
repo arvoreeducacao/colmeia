@@ -1,11 +1,12 @@
-import { CaretRight } from '@phosphor-icons/react'
+import { CaretRight, SignOut } from '@phosphor-icons/react'
 import { type FormEvent, useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import { formatCalendarDate, interpolate } from '../../i18n/format.js'
 import { pageTitle } from '../../shell/page-header.js'
 import { AlertDialog } from '../../ui/alert-dialog.js'
-import { Button } from '../../ui/button.js'
+import { Button, ButtonLink } from '../../ui/button.js'
 import { DatePicker } from '../../ui/date-picker.js'
+import { EmptyState } from '../../ui/empty-state.js'
 import { FieldLabel, FieldNotes, useFieldIds } from '../../ui/field.js'
 import { Input, Textarea } from '../../ui/input.js'
 import { ModelHead } from '../../ui/model-head.js'
@@ -71,7 +72,7 @@ export function OwnExitForm({
   const [draft, setDraft] = useState(() => draftOf(exit))
   const [problems, setProblems] = useState<Problems>({})
   const [asking, setAsking] = useState(false)
-  const [state, setState] = useState<'idle' | 'busy' | 'failed'>('idle')
+  const [state, setState] = useState<'idle' | 'busy' | 'failed' | 'closed'>('idle')
   const f = t.form
   const commentIds = useFieldIds({ label: f.comment, hint: f.commentHint })
   const emailIds = useFieldIds({ label: f.email, hint: f.emailHint, error: problems.email })
@@ -113,7 +114,7 @@ export function OwnExitForm({
         setProblems(found)
         setState('idle')
         setAsking(false)
-      } else setState('failed')
+      } else setState(code === 'closed' ? 'closed' : 'failed')
     }
   }
   return (
@@ -185,7 +186,7 @@ export function OwnExitForm({
         confirmLabel={state === 'busy' ? t.confirm.sending : t.confirm.yes}
         cancelLabel={t.confirm.no}
         busy={state === 'busy'}
-        error={state === 'failed' ? f.errors.failed : null}
+        error={state === 'closed' ? f.errors.closed : state === 'failed' ? f.errors.failed : null}
         onConfirm={() => void confirm()}
       >
         <dl className="oe-facts is-compact">
@@ -285,6 +286,17 @@ export function OwnExitSent({
   )
 }
 
+export function OwnExitClosed({ cancelled = false }: { cancelled?: boolean }) {
+  return (
+    <EmptyState
+      icon={SignOut}
+      title={cancelled ? t.closed.cancelled : t.closed.title}
+      text={t.closed.text}
+      action={<ButtonLink to="/me/requests">{t.closed.back}</ButtonLink>}
+    />
+  )
+}
+
 export function OwnExitPage() {
   const { resource, reload } = useReloadable(() => loadOwnExit)
   const [cancelled, setCancelled] = useState(false)
@@ -314,6 +326,8 @@ export function OwnExitPage() {
                   reload()
                 }}
               />
+            ) : !exit.open ? (
+              <OwnExitClosed cancelled={cancelled} />
             ) : (
               <OwnExitForm
                 exit={exit}

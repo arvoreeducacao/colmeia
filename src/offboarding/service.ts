@@ -74,7 +74,7 @@ import {
   planIsWaiting,
   RegisterError,
 } from './register.js'
-import type { ExitRegistration } from './register-model.js'
+import type { ExitRegistration, OwnDoor } from './register-model.js'
 import { offboardingStarters } from './starters.js'
 import type { TechBot, TechBotSystem } from './tech-bot.js'
 
@@ -344,8 +344,8 @@ export class OffboardingService {
     })
   }
 
-  hasOwnAsk(personId: string): Promise<boolean> {
-    return this.asks.hasOwnAsk(personId)
+  ownDoor(personId: string): Promise<OwnDoor> {
+    return this.asks.door(personId)
   }
 
   async subjectFor(viewer: Viewer, personId: string | null): Promise<string> {

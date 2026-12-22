@@ -12,6 +12,7 @@ import { DuplicateReason } from './reasons.js'
 import { type ExitRegister, RegisterError } from './register.js'
 import {
   contactSchema,
+  exitSettingsSchema,
   newReasonSchema,
   ownAskSchema,
   type RegisterErrorCode,
@@ -35,6 +36,7 @@ const registerStatus: Record<RegisterErrorCode, ContentfulStatusCode> = {
   unknown_reason: 422,
   already_asked: 409,
   handled: 409,
+  closed: 409,
 }
 
 export function createOffboardingApi(
@@ -58,12 +60,22 @@ export function createOffboardingApi(
     const input = manyRequestSchema.parse(await c.req.json().catch(() => null))
     return c.json(await service.requestMany(c.get('viewer'), input), 201)
   })
+  api.get('/mine/door', async (c) => c.json(await register.door(c.get('viewer').personId)))
   api.get('/mine', async (c) => c.json(await register.mine(c.get('viewer'))))
   api.post('/mine', async (c) => {
     const input = ownAskSchema.parse(await c.req.json().catch(() => null))
     return c.json(await register.ask(c.get('viewer'), input), 201)
   })
   api.post('/mine/cancel', async (c) => c.json(await register.cancel(c.get('viewer'))))
+  api.use('/settings', async (c, next) => {
+    if (!isPeopleTeam(c.get('viewer'))) return c.json({ error: 'forbidden' }, 403)
+    return next()
+  })
+  api.get('/settings', async (c) => c.json(await register.settings(c.get('viewer'))))
+  api.put('/settings', async (c) => {
+    const input = exitSettingsSchema.parse(await c.req.json().catch(() => null))
+    return c.json(await register.changeSettings(c.get('viewer'), input))
+  })
   api.use('/reasons/*', async (c, next) => {
     if (!isPeopleTeam(c.get('viewer'))) return c.json({ error: 'forbidden' }, 403)
     return next()

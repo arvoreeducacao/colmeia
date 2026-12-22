@@ -3,6 +3,7 @@ import type { OwnExit } from './api.js'
 const id = (last: number) => `00000000-0000-4000-8000-00000000000${last}`
 
 export const exampleOwnExit = (ask: OwnExit['ask'] = null): OwnExit => ({
+  open: true,
   today: '2027-01-11',
   suggestedLastDay: '2027-02-10',
   latestLastDay: '2028-01-11',

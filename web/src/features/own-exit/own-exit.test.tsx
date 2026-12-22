@@ -1,8 +1,16 @@
 import { renderToStaticMarkup } from 'react-dom/server'
+import { MemoryRouter } from 'react-router'
 import { describe, expect, it, vi } from 'vitest'
 import { OwnExitError, sendOwnExit } from './api.js'
 import { exampleAsk, exampleOwnExit } from './example.js'
-import { draftOf, OwnExitForm, OwnExitSent, problemsFrom, problemsOf } from './own-exit-page.js'
+import {
+  draftOf,
+  OwnExitClosed,
+  OwnExitForm,
+  OwnExitSent,
+  problemsFrom,
+  problemsOf,
+} from './own-exit-page.js'
 
 const nothing = async () => undefined
 
@@ -20,6 +28,16 @@ describe('the page of who wants to leave', () => {
     expect(html).toContain('A sua liderança só fica sabendo depois que o time de Gente aceitar.')
     expect(html).toContain('value="10/02/2027"')
     expect(html).toContain('Só o time de Gente e o DP leem.')
+  })
+
+  it('sends the person to the people team while the request is closed', () => {
+    const html = renderToStaticMarkup(
+      <MemoryRouter>
+        <OwnExitClosed />
+      </MemoryRouter>,
+    )
+    expect(html).toContain('procure o time de Gente')
+    expect(html).not.toContain('<form')
   })
 
   it('points at what is missing before asking to confirm', () => {

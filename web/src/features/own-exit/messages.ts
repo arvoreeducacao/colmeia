@@ -8,6 +8,12 @@ export const ownExitMessages = {
     retry: 'Tentar de novo',
   },
   link: 'Pedir para sair da empresa',
+  closed: {
+    title: 'O pedido de saída ainda não é feito pela Colmeia',
+    cancelled: 'Pedido cancelado',
+    text: 'Para falar da sua saída, procure o time de Gente.',
+    back: 'Ver pedidos e benefícios',
+  },
   form: {
     title: 'Pedir para sair da empresa',
     summary:
@@ -20,13 +26,14 @@ export const ownExitMessages = {
     commentHint: 'Só o time de Gente e o DP leem.',
     email: 'Seu e-mail pessoal',
     emailHint: 'É por ele que falamos com você depois que o e-mail da Árvore for encerrado.',
-    send: 'Enviar para o time de Gente',
+    send: 'Enviar para o time de Gente e o DP',
     errors: {
       lastDay: 'Escolha o último dia.',
       reason: 'Escolha um motivo.',
       email: 'Escreva um e-mail válido.',
       workEmail: 'Use um e-mail pessoal. O da Árvore é encerrado quando você sair.',
       unknownReason: 'Este motivo saiu da lista. Escolha outro.',
+      closed: 'O time de Gente fechou os pedidos pela Colmeia. Fale direto com o time.',
       failed: 'Não conseguimos enviar. Tente de novo.',
     },
   },
@@ -38,7 +45,7 @@ export const ownExitMessages = {
     sending: 'Enviando',
   },
   waiting: {
-    title: 'O seu pedido está com o time de Gente',
+    title: 'O seu pedido está com o time de Gente e o DP',
     summary: 'Enviado em {date}. Alguém do time vai falar com você. A sua liderança ainda não sabe.',
     cancel: 'Cancelar o pedido',
     question: 'Cancelar o pedido de saída?',

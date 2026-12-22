@@ -1,13 +1,15 @@
 import {
   type OwnAskInput,
+  type OwnDoor,
   type OwnExit,
+  ownDoorSchema,
   ownExitSchema,
   type RegisterErrorCode,
   registerErrorCodes,
 } from '../../../../src/offboarding/register-model.js'
 import { fetchJsonOr } from '../../api/fetch-json.js'
 
-export type { OwnAskInput, OwnExit }
+export type { OwnAskInput, OwnDoor, OwnExit }
 
 export const ownExitPath = '/api/offboarding/mine'
 
@@ -24,6 +26,12 @@ export const loadOwnExit = (signal: AbortSignal): Promise<OwnExit> =>
   fetchJsonOr(ownExitPath, ownExitSchema, {
     signal,
     fallback: import.meta.env.DEV ? async () => (await import('./example.js')).exampleOwnExit() : undefined,
+  })
+
+export const loadOwnDoor = (signal: AbortSignal): Promise<OwnDoor> =>
+  fetchJsonOr(`${ownExitPath}/door`, ownDoorSchema, {
+    signal,
+    fallback: import.meta.env.DEV ? async () => ({ open: true, asked: false }) : undefined,
   })
 
 async function post(path: string, body: unknown, fetcher: typeof fetch): Promise<OwnExit> {

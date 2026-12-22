@@ -2,7 +2,9 @@ import { z } from 'zod'
 import {
   type DecidedBy,
   type ExitReason,
+  type ExitSettings,
   exitReasonSchema,
+  exitSettingsViewSchema,
   type ReasonPatch,
   type RegisteredAsk,
   type RegisteredContact,
@@ -11,7 +13,7 @@ import {
 } from '../../../../src/offboarding/register-model.js'
 import { ApiError, fetchJsonOr } from '../../api/fetch-json.js'
 
-export type { DecidedBy, ExitReason, RegisteredAsk, RegisteredContact }
+export type { DecidedBy, ExitReason, ExitSettings, RegisteredAsk, RegisteredContact }
 
 export const offboardingApi = '/api/offboarding'
 
@@ -112,6 +114,24 @@ export const loadReasons = async (signal: AbortSignal): Promise<ExitReason[]> =>
         : undefined,
     })
   ).reasons
+
+const settingsPath = `${offboardingApi}/settings`
+
+export const loadExitSettings = (signal: AbortSignal): Promise<ExitSettings> =>
+  fetchJsonOr(settingsPath, exitSettingsViewSchema, {
+    signal,
+    fallback: import.meta.env.DEV ? async () => ({ ownAsks: false, canChange: true }) : undefined,
+  })
+
+export async function openOwnAsks(ownAsks: boolean, fetcher: typeof fetch = fetch): Promise<void> {
+  const response = await fetcher(settingsPath, {
+    method: 'PUT',
+    credentials: 'same-origin',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ ownAsks }),
+  })
+  if (!response.ok) throw new ApiError(response.status, settingsPath)
+}
 
 export class DuplicateReason extends Error {
   constructor(readonly archived: boolean) {

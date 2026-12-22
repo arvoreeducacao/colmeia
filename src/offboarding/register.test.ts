@@ -160,6 +160,7 @@ describe.skipIf(!testDatabaseUrl)('the exit register', () => {
     const { reasons } = (await call(people.peopleTeam, 'GET', '/api/offboarding/reasons')).body as {
       reasons: ExitReason[]
     }
+    await call(people.peopleTeam, 'PUT', '/api/offboarding/settings', { ownAsks: true })
     reasonId = reasons.find((reason) => reason.name === 'Outra oportunidade de trabalho')?.id ?? ''
   })
 
@@ -251,6 +252,63 @@ describe.skipIf(!testDatabaseUrl)('the exit register', () => {
       (await call(people.analyst, 'POST', `/api/flows/requests/${id}/cancel`, { reason: 'Mudei de ideia' }))
         .status,
     ).toBe(409)
+  })
+
+  it('shows the leader the exit and the date, never the reason, the comment or the notes of the people team', async () => {
+    const { reasons } = (await call(people.peopleTeam, 'GET', '/api/offboarding/reasons')).body as {
+      reasons: ExitReason[]
+    }
+    const about = reasons.find((reason) => reason.name === 'Relação com a liderança')
+    expect((await ask({ reasonId: about?.id })).status).toBe(201)
+    const id = (await openRequest())?.id as string
+    await flows.engine.approvePlan(luana, id)
+    const draft = (await flows.engine.stepsOf(id)).find((step) => step.definition.action === 'draft_exit')
+    await flows.engine.rejectStep(luana, id, draft?.key as string, 'A saída é pela Relação com a liderança.')
+    const again = (await flows.engine.stepsOf(id)).find((step) => step.key === draft?.key)
+    if (again?.status === 'awaiting_approval') await flows.engine.approveStep(luana, id, again.key)
+
+    const pages = [
+      `/api/flows/requests/${id}`,
+      '/api/flows/requests?kind=offboarding',
+      '/api/flows/requests/open',
+      `/api/people/${people.analyst}`,
+    ]
+    for (const path of pages) {
+      const seen = JSON.stringify((await call(people.manager, 'GET', path)).body)
+      expect(seen).not.toContain('Relação com a liderança')
+      expect(seen).not.toContain(SECRET)
+    }
+    const view = await call(people.manager, 'GET', `/api/flows/requests/${id}`)
+    expect(view.status).toBe(200)
+    expect(view.body.request.anchorDate).toBe('2027-01-20')
+    expect((await call(people.manager, 'GET', `/api/offboarding/${id}`)).status).toBe(403)
+    const team = await call(people.peopleTeam, 'GET', `/api/flows/requests/${id}`)
+    expect(JSON.stringify(team.body.approvals)).toContain('Relação com a liderança')
+  })
+
+  it('starts closed, and only the people team opens it', async () => {
+    const settings = (as: string, body?: unknown) =>
+      call(as, body ? 'PUT' : 'GET', '/api/offboarding/settings', body)
+    const door = async () => (await call(people.analyst, 'GET', '/api/offboarding/mine/door')).body
+    await pool.query('DELETE FROM exit_settings')
+    expect(await door()).toEqual({ open: false, asked: false })
+    expect(await ask()).toMatchObject({ status: 409, body: { error: 'closed' } })
+    expect(await openRequest()).toBeUndefined()
+    const said = await slack.handler.start(viewer(people.analyst), 'Quero pedir demissão.')
+    expect(said.messages[0]?.text).toContain('procure o time de Gente')
+    expect((await settings(people.manager)).status).toBe(403)
+    expect((await settings(people.manager, { ownAsks: true })).status).toBe(403)
+    await expect(
+      offboarding.register.changeSettings(viewer(people.ceo, 'admin'), { ownAsks: true }),
+    ).rejects.toThrow()
+    expect((await settings(people.peopleTeam)).body).toEqual({ ownAsks: false, canChange: true })
+
+    expect((await settings(people.peopleTeam, { ownAsks: true })).body.ownAsks).toBe(true)
+    expect((await ask()).status).toBe(201)
+    await settings(people.peopleTeam, { ownAsks: false })
+    expect(await door()).toEqual({ open: false, asked: true })
+    expect((await call(people.analyst, 'POST', '/api/offboarding/mine/cancel')).status).toBe(200)
+    await settings(people.peopleTeam, { ownAsks: true })
   })
 
   it('keeps nothing in the clear', async () => {

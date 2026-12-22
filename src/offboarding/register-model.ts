@@ -44,10 +44,19 @@ export const registerErrorCodes = [
   'unknown_reason',
   'already_asked',
   'handled',
+  'closed',
 ] as const
 export type RegisterErrorCode = (typeof registerErrorCodes)[number]
 
+export const ownDoorSchema = z.object({ open: z.boolean(), asked: z.boolean() })
+export type OwnDoor = z.infer<typeof ownDoorSchema>
+
+export const exitSettingsSchema = z.object({ ownAsks: z.boolean() }).strict()
+export const exitSettingsViewSchema = z.object({ ownAsks: z.boolean(), canChange: z.boolean() })
+export type ExitSettings = z.infer<typeof exitSettingsViewSchema>
+
 export const ownExitSchema = z.object({
+  open: z.boolean(),
   today: z.string(),
   suggestedLastDay: z.string(),
   latestLastDay: z.string(),
