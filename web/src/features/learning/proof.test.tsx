@@ -60,6 +60,9 @@ describe('proof of training', () => {
       />,
     )
     expect(noPrivacy).not.toContain('LGPD concluída em')
+    expect(html).not.toContain('Prazo:')
+    const due = { ...trackPeopleExample, track: { ...trackPeopleExample.track, dueOn: '2027-01-08' } }
+    expect(inRouter(<TrainingProof data={due} />)).toContain('Prazo: 8 de janeiro de 2027')
     const searched = inRouter(<TrainingProof data={trackPeopleExample} initialQuery="ninguém" />)
     expect(searched).toContain('Ninguém encontrado para &quot;ninguém&quot;.')
     expect(searched).toContain('role="status">Nenhuma pessoa encontrada</p>')

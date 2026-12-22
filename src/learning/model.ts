@@ -58,6 +58,7 @@ export type TrackPath = {
   title: string
   type: string
   required: boolean
+  dueOn: string | null
   order: 'path' | 'free'
   done: number
   total: number
@@ -192,6 +193,7 @@ export function trackPath(track: Track, doneLessonIds: ReadonlySet<string>, mome
     title: track.title,
     type: track.type,
     required: track.required,
+    dueOn: track.dueOn ?? null,
     order: free ? 'free' : 'path',
     done,
     total: counted.length,
@@ -368,6 +370,7 @@ export type TrackOverview = {
   title: string
   type: string
   required: boolean
+  dueOn: string | null
   order: 'path' | 'free'
   draft: boolean
   audience: Audience['kind']
@@ -409,6 +412,7 @@ export function trackOverview(
     title: track.title,
     type: track.type,
     required: track.required,
+    dueOn: track.dueOn ?? null,
     order: isFree(track) ? 'free' : 'path',
     draft: isDraft(track),
     audience: track.audience.kind,

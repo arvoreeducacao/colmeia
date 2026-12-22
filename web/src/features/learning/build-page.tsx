@@ -388,6 +388,7 @@ function Builder({
               title: build.title,
               type: build.type,
               required: build.required,
+              dueOn: build.dueOn,
               audience: build.audience,
             }}
             types={typeList}

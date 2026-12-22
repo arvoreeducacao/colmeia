@@ -51,6 +51,7 @@ import {
   pickTrack,
   progressPercent,
   unitTips,
+  withDue,
 } from './track-view.js'
 import { teamRoute } from './training-page.js'
 import { myViewsRoute } from './visits-api.js'
@@ -215,10 +216,13 @@ function Band({ track }: { track: TrackPath }) {
         <p className="lr-band-unit">
           {track.completed || !focus
             ? messages.mine.done
-            : [
-                interpolate(messages.mine.unit, { number: focus.number, title: focus.unit.title }),
-                interpolate(messages.mine.unitDone, { done: doneInUnit, total: focus.unit.lessons.length }),
-              ].join(' · ')}
+            : withDue(
+                [
+                  interpolate(messages.mine.unit, { number: focus.number, title: focus.unit.title }),
+                  interpolate(messages.mine.unitDone, { done: doneInUnit, total: focus.unit.lessons.length }),
+                ].join(' · '),
+                track.dueOn,
+              )}
         </p>
       </div>
       {track.completed ? (
@@ -316,7 +320,12 @@ function MyTrackRow({ track }: { track: TrackPath }) {
             {track.title}
           </Link>
         </h4>
-        <p className="mo-muted">{track.required ? `${messages.requiredTrack} · ${lessons}` : lessons}</p>
+        <p className="mo-muted">
+          {withDue(
+            track.required ? `${messages.requiredTrack} · ${lessons}` : lessons,
+            track.completed ? null : track.dueOn,
+          )}
+        </p>
       </div>
       <span className="mo-fact is-strong">
         <StatusDot status={rowDots[state]} />

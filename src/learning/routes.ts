@@ -36,6 +36,7 @@ const settingsBody = z.object({
   title: name,
   type: key.optional(),
   required: z.boolean().default(false),
+  dueOn: z.iso.date().nullable().optional(),
   audience: audienceSchema,
   emailPlan: emailPlanSchema,
   units: z
@@ -52,6 +53,7 @@ const detailsBody = z.object({
   title: name,
   type: key.default(defaultTrackTypeId),
   required: z.boolean().default(false),
+  dueOn: z.iso.date().nullable().optional(),
   audience: audienceSchema,
 })
 const moveBody = z.object({ by: z.union([z.literal(-1), z.literal(1)]) })

@@ -107,6 +107,17 @@ describe('building a track', () => {
     expect(listed).toMatchObject({ draft: true, order: 'free', people: 0 })
   })
 
+  it('takes a due date when it is created and changes it later', async () => {
+    const context = setup()
+    const { id } = await context.service.createDraft(peopleTeam, { ...details, dueOn: '2027-01-08' })
+    expect((await context.service.build(peopleTeam, id)).dueOn).toBe('2027-01-08')
+    expect((await context.service.saveDetails(peopleTeam, id, details)).dueOn).toBe('2027-01-08')
+    expect((await context.service.saveDetails(peopleTeam, id, { ...details, dueOn: null })).dueOn).toBeNull()
+    expect(await code(context.service.saveDetails(peopleTeam, id, { ...details, dueOn: '08/01/2027' }))).toBe(
+      'invalid_steps',
+    )
+  })
+
   it.each(builtInTrackTypes.map((type) => type.id))(
     'creates a draft of the built-in type %s',
     async (type) => {

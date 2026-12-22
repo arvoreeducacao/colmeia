@@ -26,6 +26,7 @@ export const trackPath = z.object({
   title: z.string(),
   type: z.string(),
   required: z.boolean(),
+  dueOn: z.string().nullable().default(null),
   order: z.enum(['path', 'free']).default('path'),
   done: z.number(),
   total: z.number(),
@@ -97,6 +98,7 @@ export const overviewSchema = z.array(
     title: z.string(),
     type: z.string(),
     required: z.boolean(),
+    dueOn: z.string().nullable().default(null),
     order: z.enum(['path', 'free']).default('path'),
     draft: z.boolean().default(false),
     audience: z.enum([
@@ -315,7 +317,13 @@ export type TeamTrack = z.infer<typeof teamSchema>[number]
 
 export const trackPeopleSchema = z.object({
   scope: z.enum(['everyone', 'team']).default('everyone'),
-  track: z.object({ id: z.string(), title: z.string(), required: z.boolean(), hasPrivacy: z.boolean() }),
+  track: z.object({
+    id: z.string(),
+    title: z.string(),
+    required: z.boolean(),
+    dueOn: z.string().nullable().default(null),
+    hasPrivacy: z.boolean(),
+  }),
   people: z.array(
     z.object({
       personId: z.string(),

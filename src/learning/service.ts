@@ -189,7 +189,7 @@ export type TrackContent = {
 
 export type TrackPeople = {
   scope: 'everyone' | 'team'
-  track: { id: string; title: string; required: boolean; hasPrivacy: boolean }
+  track: { id: string; title: string; required: boolean; dueOn: string | null; hasPrivacy: boolean }
   people: TrainingRecord[]
 }
 
@@ -218,6 +218,7 @@ export type TrackSettings = {
   title: string
   type: string
   required: boolean
+  dueOn: string | null
   audience: Audience
   emailPlan: EmailPlan
   hasLessons: boolean
@@ -229,6 +230,7 @@ export type TrackDetails = {
   title: string
   type: string
   required: boolean
+  dueOn?: string | null
   audience: Audience
 }
 
@@ -248,6 +250,7 @@ export type BuildItem = {
 
 export type TrackBuild = TrackDetails & {
   id: string
+  dueOn: string | null
   draft: boolean
   uploads: boolean
   people: number
@@ -259,6 +262,7 @@ export type SettingsInput = {
   title: string
   type?: string
   required: boolean
+  dueOn?: string | null
   audience: Audience
   emailPlan: EmailPlan
   units: { id: string; steps: ({ kind: 'lesson'; id: string } | EmailStep)[] }[]
@@ -938,6 +942,7 @@ export class LearningService {
       title: track.title,
       type: track.type,
       required: track.required,
+      dueOn: track.dueOn ?? null,
       audience: track.audience,
       emailPlan: track.emailPlan,
       hasLessons: hasLessons(track),
@@ -1014,6 +1019,7 @@ export class LearningService {
       title: input.title,
       type: input.type ?? track.type,
       required: hasLessons(track) ? input.required : false,
+      dueOn: input.dueOn === undefined ? track.dueOn : input.dueOn,
       audience: input.audience,
       emailPlan: input.emailPlan,
       units,
@@ -1072,6 +1078,7 @@ export class LearningService {
       title: track.title,
       type: track.type,
       required: track.required,
+      dueOn: track.dueOn ?? null,
       audience: track.audience,
       draft: isDraft(track),
       uploads: this.deps.videos !== undefined && viewer.roles.includes('people_team'),
@@ -1283,6 +1290,7 @@ export class LearningService {
         id: track.id,
         title: track.title,
         required: track.required,
+        dueOn: track.dueOn ?? null,
         hasPrivacy: privacyLessonIds(track).length > 0,
       },
       people: records,
