@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import type { AccountCut, RevocationHold } from '../access/index.js'
+import type { AccountCut, RevocationHold, RevocationRetry } from '../access/index.js'
 import { ExecutorFailure } from '../access/ports.js'
 import { AgentActionLog } from '../agents/actions.js'
 import { createFakeGateway, type FakeGateway } from '../agents/fake-gateway.js'
@@ -77,6 +77,9 @@ let cutAnswer: (systemId: string) => AccountCut = () => ({ outcome: 'removed' })
 let hold: RevocationHold = async () => false
 const peopleNotices: { personId: string; text: string }[] = []
 let driveFiles: UsedFile[] | Error = []
+let approvalStands = true
+const retries: { personId: string; skip: readonly string[] }[] = []
+let retryAnswer: () => RevocationRetry = () => ({ done: [], failed: [], byHand: [] })
 const revocationApprovals: { personId: string; approvedBy: string }[] = []
 
 describe.skipIf(!testDatabaseUrl)('offboarding flow', () => {
@@ -204,6 +207,16 @@ describe.skipIf(!testDatabaseUrl)('offboarding flow', () => {
         approveRevocations: async (personId, approvedBy) => {
           revocationApprovals.push({ personId, approvedBy })
           return { done: 0, failed: 0 }
+        },
+        failedRevocations: async () => ({
+          approved: approvalStands,
+          failed: revokeTasks
+            .filter((task) => task.state === 'error')
+            .map((task) => ({ systemId: task.systemId, name: task.systemId, reason: task.error ?? '' })),
+        }),
+        retryFailedRevocations: async (personId, skip) => {
+          retries.push({ personId, skip })
+          return retryAnswer()
         },
       },
       techBot: {
@@ -464,7 +477,7 @@ describe.skipIf(!testDatabaseUrl)('offboarding flow', () => {
     steps = await stepsOf(id)
     expect(steps.end).toMatchObject({
       status: 'waiting',
-      note: 'Vínculo encerrado. Falta revogar: Repositório de código, Plataforma da Árvore (A plataforma recusou a conta). No bot de saída da engenharia, falta revogar: GitHub. A aprovação é no #offboarding-tech. O bot não conseguiu conferir: Pritunl.',
+      note: 'Vínculo encerrado. Falta revogar: Repositório de código, Plataforma da Árvore (A plataforma recusou a conta). A Colmeia tenta de novo às 19:30. No bot de saída da engenharia, falta revogar: GitHub. A aprovação é no #offboarding-tech. O bot não conseguiu conferir: Pritunl.',
     })
     expect(techBotAsks).toEqual([{ email: 'lara@example.com', githubLogin: 'lara-dev' }])
     expect(steps.severance).toMatchObject({ status: 'awaiting_approval', output: { payBy: '2027-02-08' } })
@@ -474,7 +487,7 @@ describe.skipIf(!testDatabaseUrl)('offboarding flow', () => {
     await flows.engine.tick()
     expect((await stepsOf(id)).end).toMatchObject({
       status: 'waiting',
-      note: 'Vínculo encerrado. Falta fechar a revogação em Acessos. No bot de saída da engenharia, falta revogar: GitHub. A aprovação é no #offboarding-tech. O bot não conseguiu conferir: Pritunl.',
+      note: 'Vínculo encerrado. Falta revogar: reading (A plataforma recusou a conta). A Colmeia tenta de novo às 20:30. No bot de saída da engenharia, falta revogar: GitHub. A aprovação é no #offboarding-tech. O bot não conseguiu conferir: Pritunl.',
     })
     revokeTasks = []
     clock = new Date('2027-01-29T23:30:00Z')
@@ -1003,6 +1016,129 @@ describe.skipIf(!testDatabaseUrl)('offboarding flow', () => {
     expect((await put(people.manager, [], null)).status).toBe(409)
     expect(await offboarding.openBeforeDeletion(id)).toEqual(['dizer quem recebe os e-mails'])
     await flows.engine.cancel(viewer(people.peopleTeam, 'people_team'), id, 'Teste dos arquivos')
+  })
+
+  describe('accesses that stay open after the last day', () => {
+    const luana = viewer(people.peopleTeam, 'people_team')
+    const refused = (systemId: string): AccessTaskState => ({
+      systemId,
+      action: 'revoke',
+      state: 'error',
+      error: `${systemId} recusou.`,
+    })
+    const aboutAccess = () => peopleNotices.filter((notice) => notice.text.includes('Ainda há acessos'))
+    const at = async (time: string) => {
+      clock = new Date(time)
+      await flows.engine.tick()
+    }
+
+    const leftOpen = async (id: string, name: string, tasks: AccessTaskState[]) => {
+      clock = new Date('2027-02-10T12:00:00Z')
+      for (const as of [people.peopleTeam, people.manager, people.payroll])
+        cookies.set(as, `colmeia_session=${(await sessions.create(as)).token}`)
+      granted = []
+      revokeTasks = []
+      techBotSystems = []
+      approvalStands = true
+      retryAnswer = () => ({ done: [], failed: revokeTasks.map((task) => task.systemId), byHand: [] })
+      cutAnswer = () => ({ outcome: 'removed' })
+      const requestId = await confirmedExit(id, name, 'paid', '2027-02-17')
+      await at('2027-02-10T13:00:00Z')
+      await offboarding.cutoff?.tick()
+      revokeTasks = tasks
+      peopleNotices.length = 0
+      retries.length = 0
+      await at('2027-02-17T21:30:00Z')
+      return requestId
+    }
+
+    it('tells the people team once per exit, with every system, and tries again each hour', async () => {
+      const leaving = '00000000-0000-4000-8000-0000000000f1'
+      const id = await leftOpen(leaving, 'Zilda', [refused('google'), refused('github')])
+      expect(aboutAccess()).toHaveLength(1)
+      expect(aboutAccess()[0]).toMatchObject({ personId: people.peopleTeam })
+      const text = aboutAccess()[0]?.text ?? ''
+      expect(text).toContain('Ainda há acessos abertos de Zilda')
+      expect(text).toContain('• google: google recusou.\n• github: github recusou.')
+      expect(text).toContain('Remova a conta à mão')
+      expect(text).toContain('tenta de novo às 19:30')
+      expect(text).toContain(`https://people.example.com/offboardings/${id}`)
+      expect(retries).toEqual([])
+      expect((await stepsOf(id)).end?.note).toContain('Falta revogar: google (google recusou.)')
+
+      await flows.engine.wake(id, 'end')
+      expect(retries).toEqual([])
+      await at('2027-02-17T22:30:00Z')
+      expect(retries).toEqual([{ personId: leaving, skip: ['slack'] }])
+      retryAnswer = () => {
+        revokeTasks = []
+        return { done: ['google', 'github'], failed: [], byHand: [] }
+      }
+      await at('2027-02-17T23:30:00Z')
+      expect(retries).toHaveLength(2)
+      expect(aboutAccess()).toHaveLength(1)
+      expect((await stepsOf(id)).end?.note).not.toContain('Falta revogar')
+      await at('2027-02-18T00:30:00Z')
+      expect(retries).toHaveLength(2)
+      await flows.engine.cancel(luana, id, 'Teste de acesso aberto')
+    })
+
+    it('stops when the offboarding is cancelled', async () => {
+      const id = await leftOpen('00000000-0000-4000-8000-0000000000f2', 'Zulmira', [refused('google')])
+      await flows.engine.cancel(luana, id, 'A pessoa fica')
+      await at('2027-02-17T22:30:00Z')
+      await at('2027-02-17T23:30:00Z')
+      expect(retries).toEqual([])
+      expect(aboutAccess()).toHaveLength(1)
+    })
+
+    it('stops while the last day is moved to the future', async () => {
+      const id = await leftOpen('00000000-0000-4000-8000-0000000000f3', 'Zoraide', [refused('google')])
+      const asked = await call(people.payroll, 'POST', `/api/flows/requests/${id}/steps/severance/reject`, {
+        reason: 'O último dia mudou.',
+      })
+      expect(asked.status).toBe(200)
+      const moved = await call(people.peopleTeam, 'PUT', `/api/offboarding/${id}/exit`, {
+        lastDay: '2027-02-26',
+      })
+      expect(moved.status).toBe(200)
+      await at('2027-02-17T22:30:00Z')
+      await at('2027-02-19T12:00:00Z')
+      expect(retries).toEqual([])
+      await at('2027-02-26T21:30:00Z')
+      expect(retries).toHaveLength(1)
+      expect(aboutAccess()).toHaveLength(1)
+      await flows.engine.cancel(luana, id, 'Teste da data')
+    })
+
+    it('stops when someone finishes it by hand', async () => {
+      const id = await leftOpen('00000000-0000-4000-8000-0000000000f4', 'Zuleica', [refused('google')])
+      revokeTasks = []
+      await at('2027-02-17T22:30:00Z')
+      expect(retries).toEqual([])
+      expect(aboutAccess()).toHaveLength(1)
+      await flows.engine.cancel(luana, id, 'Teste de feito à mão')
+    })
+
+    it('does not try without a standing approval, and asks for a new one', async () => {
+      const id = await leftOpen('00000000-0000-4000-8000-0000000000f5', 'Zenilda', [refused('google')])
+      approvalStands = false
+      await at('2027-02-17T22:30:00Z')
+      expect(retries).toEqual([])
+      expect((await stepsOf(id)).end?.note).toContain('A aprovação das revogações não vale mais')
+      await flows.engine.cancel(luana, id, 'Teste do ok')
+    })
+
+    it('leaves alone what needs a person', async () => {
+      const id = await leftOpen('00000000-0000-4000-8000-0000000000f6', 'Zacarias', [refused('google')])
+      retryAnswer = () => ({ done: [], failed: [], byHand: ['google'] })
+      await at('2027-02-17T22:30:00Z')
+      expect((await stepsOf(id)).end?.note).toContain('não tenta de novo sozinha')
+      await at('2027-02-17T23:30:00Z')
+      expect(retries.at(-1)?.skip).toContain('google')
+      expect(aboutAccess()).toHaveLength(1)
+      await flows.engine.cancel(luana, id, 'Teste à mão')
+    })
   })
 
   it('marks by use when the model fails, and waits when Google does not answer', async () => {

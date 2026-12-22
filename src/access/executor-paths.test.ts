@@ -398,3 +398,75 @@ describe('system registration', () => {
     expect(await access.registerSystems([{ id: 'pritunl', name: 'VPN', icon: null }])).toBe(0)
   })
 })
+
+describe('retry of the removals that failed after the last day', () => {
+  const failing = async () => {
+    const google: Behavior = { revoke: 'fail' }
+    const broken = finder('dokploy', google)
+    const github = finder('github', { revoke: 'removed' })
+    const chat = finder('slack', { revoke: 'fail' })
+    const ctx = await setup(
+      [broken.executor, github.executor, chat.executor],
+      readings({ slack: [ids.bruno] }),
+    )
+    await ctx.leave()
+    await ctx.service.approveRevocations(ids.bruno, ids.peopleLead)
+    for (const item of [broken, github, chat]) item.calls.revoke.length = 0
+    return { ctx, google, broken, github, chat }
+  }
+  const failedIn = async (ctx: Awaited<ReturnType<typeof setup>>) =>
+    (await ctx.service.failedRevocations(ids.bruno)).failed.map((item) => item.systemId).sort()
+
+  it('tries only what was approved and failed, and never what it is told to skip', async () => {
+    const { ctx, google, broken, github, chat } = await failing()
+    expect(await failedIn(ctx)).toEqual(['dokploy', 'slack'])
+    expect(await ctx.service.retryFailedRevocations(ids.bruno, ['slack'])).toEqual({
+      done: [],
+      failed: [],
+      byHand: ['dokploy'],
+    })
+    google.revoke = 'removed'
+    expect(await ctx.service.retryFailedRevocations(ids.bruno, ['slack'])).toMatchObject({
+      done: ['dokploy'],
+    })
+    expect(broken.calls.revoke).toHaveLength(2)
+    expect(github.calls.revoke).toEqual([])
+    expect(chat.calls.revoke).toEqual([])
+    expect(await failedIn(ctx)).toEqual(['slack'])
+  })
+
+  it('closes the task when the account is already gone in the system', async () => {
+    const { ctx, google } = await failing()
+    google.revoke = 'absent'
+    expect(await ctx.service.retryFailedRevocations(ids.bruno, ['slack'])).toMatchObject({
+      done: ['dokploy'],
+    })
+    expect(await failedIn(ctx)).toEqual(['slack'])
+  })
+
+  it('does nothing without the approval, for who stays, or after someone finished by hand', async () => {
+    const { ctx, broken } = await failing()
+    const none = { done: [], failed: [], byHand: [] }
+    Object.assign(ctx.bruno(), { status: 'active', endDate: null })
+    expect(await ctx.service.retryFailedRevocations(ids.bruno, [])).toEqual(none)
+    Object.assign(ctx.bruno(), { status: 'offboarded', endDate: '2026-12-15' })
+    await ctx.repository.deleteRevocationApproval(ids.bruno)
+    expect((await ctx.service.failedRevocations(ids.bruno)).approved).toBe(false)
+    expect(await ctx.service.retryFailedRevocations(ids.bruno, [])).toEqual(none)
+    await ctx.repository.saveRevocationApproval({
+      personId: ids.bruno,
+      approvedBy: ids.peopleLead,
+      approvedAt: now().toISOString(),
+    })
+    await ctx.service.settleCut(ids.bruno, 'dokploy', ids.peopleLead)
+    expect(await ctx.service.retryFailedRevocations(ids.bruno, ['slack'])).toEqual(none)
+    expect(broken.calls.revoke).toEqual([])
+  })
+
+  it('leaves the daily limit to its own hourly retry', async () => {
+    const { ctx, google } = await failing()
+    google.revoke = 'limit'
+    await ctx.service.retryFailedRevocations(ids.bruno, ['slack'])
+    expect(await failedIn(ctx)).toEqual(['slack'])
+  })
+})
