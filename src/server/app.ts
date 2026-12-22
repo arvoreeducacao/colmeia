@@ -191,8 +191,8 @@ export function createApp(deps?: AppDeps, ready: () => boolean = () => true): Ho
       app.route('/hooks/recruiting/sandbox', deps.recruiting.sandboxGateway)
     }
     if (deps.careers?.pages) app.route('/public/careers/pages', deps.careers.pages.publicRoutes)
+    if (deps.careers?.reviewAlerts) app.route('/public/careers/reviews', deps.careers.reviewAlerts)
     if (deps.careers?.page) app.route('/public/careers', deps.careers.page)
-    if (deps.careers?.reviewAlerts) app.route('/hooks/careers/reviews', deps.careers.reviewAlerts)
     if (deps.learning) app.route('/public/phishing', deps.learning.publicRoutes)
     if (deps.theme) app.route('/public/theme', deps.theme.publicRoutes)
     if (deps.admission) app.route('/public/admission', deps.admission.publicRoutes)
