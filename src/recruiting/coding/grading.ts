@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { withoutTags } from '../../agents/outside-text.js'
 import type { Challenge } from './challenge.js'
 import type { AiCall, CheckResult, Evaluation } from './store.js'
 
@@ -51,6 +52,18 @@ export function clip(text: string, limit: number): string {
     : `${text.slice(0, limit)}\n[... ${text.length - limit} more characters cut]`
 }
 
+const candidateText = (text: string) =>
+  withoutTags(text, [
+    'challenge',
+    'rubric',
+    'hidden_checks',
+    'check',
+    'session',
+    'agent_tools',
+    'candidate_prompts',
+    'final_diff',
+  ])
+
 export function evaluationPrompt(input: {
   challenge: Pick<Challenge, 'title' | 'brief' | 'rubric'>
   diff: string
@@ -62,7 +75,7 @@ export function evaluationPrompt(input: {
   const prompts = input.aiCalls
     .filter((call) => call.prompt && !call.prompt.startsWith('['))
     .slice(-MAX_AI_CALLS)
-    .map((call, index) => `${index + 1}. ${clip(call.prompt ?? '', 800)}`)
+    .map((call, index) => `${index + 1}. ${candidateText(clip(call.prompt ?? '', 800))}`)
   const tools = input.aiCalls.flatMap((call) => call.tools)
   const toolCounts = Object.entries(
     tools.reduce<Record<string, number>>((all, tool) => {
@@ -83,7 +96,7 @@ export function evaluationPrompt(input: {
     `<hidden_checks passed="${input.checks.filter((c) => c.passed).length}" total="${input.checks.length}">`,
     ...input.checks.map(
       (check) =>
-        `<check name="${check.name.replaceAll('"', "'")}" passed="${check.passed}">\n${clip(check.output, MAX_CHECK_OUTPUT)}\n</check>`,
+        `<check name="${check.name.replaceAll('"', "'")}" passed="${check.passed}">\n${candidateText(clip(check.output, MAX_CHECK_OUTPUT))}\n</check>`,
     ),
     '</hidden_checks>',
     `<session minutes_used="${input.minutesUsed}" ai_calls="${input.aiCalls.length}" ai_spend_usd="${input.spentUsd.toFixed(2)}">`,
@@ -93,7 +106,7 @@ export function evaluationPrompt(input: {
     '</candidate_prompts>',
     '</session>',
     '<final_diff>',
-    input.diff.trim() ? clip(input.diff, MAX_PROMPT_DIFF) : '(no change to the starter files)',
+    input.diff.trim() ? candidateText(clip(input.diff, MAX_PROMPT_DIFF)) : '(no change to the starter files)',
     '</final_diff>',
   ].join('\n')
 }

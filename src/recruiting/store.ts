@@ -929,12 +929,12 @@ export class RecruitingStore {
     }))
   }
 
-  async listUnscreened(limit = 20): Promise<Application[]> {
+  async listUnscreened(limit = 20, except: readonly string[] = []): Promise<Application[]> {
     const { rows } = await this.pool.query<ApplicationRow>(
       `SELECT ${applicationColumnsWithoutContent} FROM recruiting_applications
-       WHERE screened_at IS NULL AND status = 'active'
+       WHERE screened_at IS NULL AND status = 'active' AND id <> ALL($2::uuid[])
        ORDER BY created_at, id LIMIT $1`,
-      [limit],
+      [limit, except],
     )
     return rows.map(applicationFromRow)
   }

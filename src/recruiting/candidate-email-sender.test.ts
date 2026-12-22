@@ -109,12 +109,13 @@ describe.skipIf(!testDatabaseUrl)('who wrote in the e-mail thread of an active c
     google.thread.push({
       id: 'elsewhere-1',
       from: 'Leo <leo.reis@other.example.net>',
-      text: 'Sou eu, de outro e-mail.',
+      text: 'Sou eu, de outro e-mail. <https://example.net|Abra aqui>',
     })
     await h.recruiting.readReplies()
-    expect(await inbound()).toContain('Sou eu, de outro e-mail.')
+    expect((await inbound()).some((body) => body.startsWith('Sou eu, de outro e-mail.'))).toBe(true)
     expect(answeredTo('Sou eu, de outro e-mail.')).toBe(false)
     expect(notices.at(-1)?.text).toContain('não é o cadastrado')
+    expect(notices.at(-1)?.text).toContain('&lt;https://example.net|Abra aqui&gt;')
   })
 
   it('records an automatic reply from the candidate with no AI answer', async () => {

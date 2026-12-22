@@ -48,10 +48,16 @@ const contactNames: Record<CandidateContact, string> = { name: 'nome', phone: 't
 const keptContactText = (fields: readonly CandidateContact[]) =>
   `Esta inscrição veio com outro ${fields.map((field) => contactNames[field]).join(' e outro ')}. Como a pessoa já está em um processo, a Colmeia mantém o contato de antes. Confirme a mudança pelo e-mail dela.`
 
+const FIRST_RETRY_MS = 45_000
+const LONGEST_RETRY_MS = 60 * 60_000
+
+export const retryDelay = (times: number) => Math.min(FIRST_RETRY_MS * 2 ** (times - 1), LONGEST_RETRY_MS)
+
 const decimal = (value: number) => String(value).replace('.', ',')
 
 export class ScreeningService {
   private readonly inclusion: InclusionService
+  private readonly failures = new Map<string, { times: number; retryAt: number }>()
 
   constructor(
     private readonly ctx: RecruitingContext,
@@ -144,13 +150,18 @@ export class ScreeningService {
   }
 
   async screenPending(limit = 10): Promise<number> {
-    const pending = await this.ctx.deps.store.listUnscreened(limit)
+    const now = this.ctx.now().getTime()
+    const waiting = [...this.failures].filter(([, failure]) => failure.retryAt > now).map(([id]) => id)
+    const pending = await this.ctx.deps.store.listUnscreened(limit, waiting)
     let screened = 0
     for (const application of pending) {
       try {
         await this.screen(application.id)
+        this.failures.delete(application.id)
         screened++
       } catch (error) {
+        const times = (this.failures.get(application.id)?.times ?? 0) + 1
+        this.failures.set(application.id, { times, retryAt: now + retryDelay(times) })
         logFailure('screening', application.id)(error)
       }
     }

@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { z } from 'zod'
 import { runAgentStep } from '../agents/actions.js'
+import { escapeSlack } from '../careers/reviews/slack.js'
 import type { Viewer } from '../core/types.js'
 import { isPeopleTeam } from '../flows/policy.js'
 import type { Stage } from '../flows/types.js'
@@ -27,6 +28,7 @@ import { ChannelUnavailableError, type TrialProvider } from './ports.js'
 import { messagePrompt, messageSystem, strangerSystem, teamQuestionRule } from './prompts.js'
 import { formatLocal, freeSlots } from './slots.js'
 import { TrialsService } from './trials/invites.js'
+import { FixedWindowLimiter } from './trials/rate-limit.js'
 import type {
   Application,
   ApplicationEvent,
@@ -47,6 +49,7 @@ const conversationOutputSchema = z.object({
 const strangerOutputSchema = z.object({ reply: z.string().min(1) })
 
 const STRANGER_REPLIES_PER_DAY = 2
+export const ALL_STRANGER_REPLIES_PER_DAY = 200
 
 export type HiredMessage = {
   body: string
@@ -151,6 +154,7 @@ type Outgoing = {
 
 export class ConversationService {
   readonly trials: TrialsService
+  private readonly strangerReplies = new FixedWindowLimiter(ALL_STRANGER_REPLIES_PER_DAY, WHATSAPP_WINDOW)
   private hiredHandler: ((applicationId: string, message: HiredMessage) => Promise<void>) | null = null
   private hiredHandBack: ((applicationId: string) => Promise<void>) | null = null
   private hiredOpen: ((applicationId: string) => Promise<boolean>) | null = null
@@ -377,7 +381,7 @@ export class ConversationService {
     if (!this.candidateNotice || !owner) return
     await this.candidateNotice(
       owner,
-      `*${candidate.name}* escreveu por e-mail na vaga ${opening.title}, de um endereço que não é o cadastrado, e a IA não respondeu: "${body.slice(0, 300)}"`,
+      `*${escapeSlack(candidate.name)}* escreveu por e-mail na vaga ${escapeSlack(opening.title)}, de um endereço que não é o cadastrado, e a IA não respondeu: "${escapeSlack(body.slice(0, 300))}"`,
     ).catch(logFailure('candidate notice', application.id))
   }
 
@@ -454,6 +458,7 @@ export class ConversationService {
       (action) => action.error === null && Date.parse(action.occurredAt) > since,
     )
     if (recent.length >= STRANGER_REPLIES_PER_DAY) return
+    if (this.strangerReplies.hit('all', this.ctx.now().getTime()) > 0) return
     const output = await runAgentStep(gateway, actions, {
       agent: AGENT,
       action: 'stranger_reply',
@@ -709,7 +714,7 @@ export class ConversationService {
     const link = baseUrl ? `\n${baseUrl}/conversations?c=${application.id}` : ''
     await this.candidateNotice(
       opening.peoplePartnerId,
-      `A resposta da IA para *${candidate.name}*, na vaga ${opening.title}, espera seu ok.${link}`,
+      `A resposta da IA para *${escapeSlack(candidate.name)}*, na vaga ${escapeSlack(opening.title)}, espera seu ok.${link}`,
     ).catch(logFailure('reply notice', application.id))
   }
 

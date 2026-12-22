@@ -107,5 +107,7 @@ describe.skipIf(!testDatabaseUrl)('applications with the AI assessment and scree
     expect(h.gateway.calls.length).toBeGreaterThan(screening)
     const id = await h.applicationIdOf('nina@example.com')
     expect((await h.recruiting.store.getApplication(id))?.screenedAt).toBeNull()
+    expect((await h.recruiting.store.listUnscreened()).map((row) => row.id)).toEqual([id])
+    expect(await h.recruiting.store.listUnscreened(10, [id])).toEqual([])
   })
 })

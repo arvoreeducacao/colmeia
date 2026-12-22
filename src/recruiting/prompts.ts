@@ -1,3 +1,4 @@
+import { withoutTags } from '../agents/outside-text.js'
 import type { Stage } from '../flows/types.js'
 import type { PastRejection } from './history.js'
 import type { Opening, OpeningDraft, PastDescription } from './types.js'
@@ -136,6 +137,9 @@ export function screeningSystem(): string {
   ].join('\n\n')
 }
 
+const candidateText = (text: string) =>
+  withoutTags(text, ['resume', 'application_questions', 'assessment_answer', 'answer'])
+
 export function screeningPrompt(input: {
   draft: OpeningDraft
   minScore: number
@@ -166,12 +170,12 @@ export function screeningPrompt(input: {
     guidance.length ? `Inclusion guidance from the people team:\n${guidance.join('\n\n')}` : '',
     `Candidate city: ${input.city ?? 'not given'}`,
     input.resumeAttached ? 'The resume is the attached PDF.' : '',
-    input.resumeText ? `<resume>\n${input.resumeText}\n</resume>` : '',
+    input.resumeText ? `<resume>\n${candidateText(input.resumeText)}\n</resume>` : '',
     input.linkedinUrl ? `LinkedIn profile given by the candidate (not opened): ${input.linkedinUrl}` : '',
     input.questions?.length
-      ? `<application_questions>\n${list(input.questions.map((q) => `${q.question} -> ${q.answer}`))}\n</application_questions>`
+      ? `<application_questions>\n${list(input.questions.map((q) => `${q.question} -> ${candidateText(q.answer)}`))}\n</application_questions>`
       : '',
-    `<assessment_answer>\n${input.answer}\n</assessment_answer>`,
+    `<assessment_answer>\n${candidateText(input.answer)}\n</assessment_answer>`,
   ]
     .filter(Boolean)
     .join('\n\n')
@@ -364,6 +368,6 @@ export function writingGradePrompt(entry: WritingCase, passMark: number, answer:
   return [
     `Assessment case: """${entry.case}"""`,
     `Rubric (pass mark ${passMark}):\n${list(entry.rubric)}`,
-    `<answer>\n${answer}\n</answer>`,
+    `<answer>\n${candidateText(answer)}\n</answer>`,
   ].join('\n\n')
 }
