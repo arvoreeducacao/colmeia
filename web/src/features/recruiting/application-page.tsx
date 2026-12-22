@@ -1092,7 +1092,9 @@ function EvidencePanel({
   initialTab,
   live,
   request,
+  base,
 }: {
+  base: string
   application: Application
   now: Date
   initialTab?: EvidenceTab
@@ -1156,7 +1158,7 @@ function EvidencePanel({
                 <CallCard
                   key={call.id}
                   call={call}
-                  href={trialCallsPath(application.opening.id, application.id, call.id)}
+                  href={trialCallsPath(application.opening.id, application.id, call.id, base)}
                 />
               ))
             : null}
@@ -1166,7 +1168,7 @@ function EvidencePanel({
                   key={trial.id}
                   trial={trial}
                   live={live.get(trial.id)}
-                  href={codingAttemptsPath(application.opening.id, application.id, trial.id)}
+                  href={codingAttemptsPath(application.opening.id, application.id, trial.id, base)}
                 />
               ))
             : null}
@@ -1405,6 +1407,7 @@ export function ApplicationView({
           <EvidencePanel
             key={initialEvidence ?? 'first'}
             application={application}
+            base={openingsPath}
             now={now}
             initialTab={initialEvidence}
             live={live}

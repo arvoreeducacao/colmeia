@@ -201,6 +201,11 @@ export function formatDollars(value: number): string {
   return dollars.format(value).replace(/ /g, ' ')
 }
 
-export function codingAttemptsPath(openingId: string, applicationId: string, trialId: string): string {
-  return `/openings/${openingId}/applications/${applicationId}/coding/${trialId}`
+export function codingAttemptsPath(
+  openingId: string,
+  applicationId: string,
+  trialId: string,
+  base = '/openings',
+): string {
+  return `${base}/${openingId}/applications/${applicationId}/coding/${trialId}`
 }

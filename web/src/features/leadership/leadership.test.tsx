@@ -6,7 +6,7 @@ import { renderSignedIn } from '../../app/test-render.js'
 import { fixtureSession } from '../../session/fixture-session.js'
 import type { Session } from '../../session/session.js'
 import { type Contact, publishRubric, SendError, saveRubricDraft } from './api.js'
-import { ConversationBody, ConversationsTable } from './conversations-page.js'
+import { ConversationBody, ConversationsTable, LeadersLinks } from './conversations-page.js'
 import {
   conversationExample,
   exampleConversationIds,
@@ -48,6 +48,17 @@ describe('leadership', () => {
     expect(renderSignedIn('/leadership', employee, [feature])).not.toContain('href="/leadership"')
     expect(renderSignedIn('/leadership', admin, [feature])).not.toContain('href="/leadership"')
     expect(renderSignedIn('/me/conversations', employee, [feature])).toContain('href="/me/conversations"')
+  })
+
+  it('counts the leaders the person leads and says when the link opens the people area', () => {
+    const inside = inRouter(<LeadersLinks leads count={3} away={false} />)
+    expect(inside).toContain('href="/me/leadership"')
+    expect(inside).toContain('Ver as 3 lideranças que você acompanha')
+    const away = inRouter(<LeadersLinks leads count={3} away />)
+    expect(away).toContain('Você acompanha 3 lideranças.')
+    expect(away).toMatch(/href="\/leadership"[^>]*>Ver em Gente e DP</)
+    expect(inRouter(<LeadersLinks leads count={0} away />)).not.toContain('Ver em Gente e DP')
+    expect(inRouter(<LeadersLinks leads={false} count={0} away />)).toBe('')
   })
 
   it('sums the period in four numbers and lists each leader with contacts, score, feedbacks and alerts', () => {

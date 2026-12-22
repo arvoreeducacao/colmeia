@@ -497,6 +497,14 @@ describe.skipIf(!testDatabaseUrl)('conversation signals', () => {
     expect((await call(people.admin, 'GET', `/api/conversations/leaders/${people.manager}`)).status).toBe(403)
     const own = await call(people.analyst, 'GET', '/api/conversations/leaders')
     expect(own.body.leaders).toEqual([])
+    const leadersOf = async (viewer: string, query: string) =>
+      (await call(viewer, 'GET', `/api/conversations/leaders${query}`)).body.leaders.map(
+        (row: { leader: { id: string } }) => row.leader.id,
+      )
+    expect(await leadersOf(people.peopleTeam, '')).toContain(people.manager)
+    expect(await leadersOf(people.peopleTeam, '?scope=team')).toEqual([])
+    expect(await leadersOf(people.director, '?scope=team')).toEqual([people.manager])
+    expect((await call(people.director, 'GET', '/api/conversations/leaders?scope=other')).status).toBe(400)
     const audits = await Promise.all(
       [people.manager, people.analyst, people.peer].map((id) =>
         new ReadAudit(pool).listForSubject({ kind: 'person', id }),

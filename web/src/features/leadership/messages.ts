@@ -222,6 +222,11 @@ export const messages = {
     },
     leaders: {
       self: 'Ver a sua liderança na régua',
+      followed: {
+        zero: '',
+        one: 'Você acompanha 1 liderança.',
+        other: 'Você acompanha {count} lideranças.',
+      },
       others: {
         zero: '',
         one: 'Ver a liderança que você acompanha',

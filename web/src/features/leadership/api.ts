@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { rubricDefinitionSchema } from '../../../../src/conversations/rubric.js'
 import { fetchJsonOr } from '../../api/fetch-json.js'
+import { type ViewScope, withScope } from '../../app/team-scope.js'
 
 export const conversationsApi = '/api/conversations'
 
@@ -216,8 +217,8 @@ const dev = import.meta.env.DEV
 const examples = () => import('./example-data.js')
 const withPeriod = (path: string, period: PeriodKey) => `${path}?period=${encodeURIComponent(period)}`
 
-export const loadLeaders = (period: PeriodKey, signal: AbortSignal) =>
-  fetchJsonOr(withPeriod(`${conversationsApi}/leaders`, period), leadersSchema, {
+export const loadLeaders = (period: PeriodKey, signal: AbortSignal, scope: ViewScope = 'all') =>
+  fetchJsonOr(withScope(withPeriod(`${conversationsApi}/leaders`, period), scope), leadersSchema, {
     signal,
     fallback: dev ? async () => (await examples()).leadersExample(period) : undefined,
   })
