@@ -75,6 +75,26 @@ describe('time configuration', () => {
     ).toEqual({ source: { kind: 'file', path: '/data/export.xlsx' }, intervalMinutes: 30, write: true })
   })
 
+  it('reads the sheet without a stored key when told to, even with the key still set', () => {
+    const federation = {
+      provider: 'projects/1/locations/global/workloadIdentityPools/pool/providers/aws',
+      serviceAccount: 'calendar@example.iam.gserviceaccount.com',
+    }
+    const env = {
+      VACATION_SHEET_ID: 'sheet-1',
+      VACATION_SHEET_SERVICE_ACCOUNT_KEY: '{"client_email":"a","private_key":"b"}',
+      VACATION_SHEET_FEDERATED: 'on',
+    }
+    expect(() => loadTimeConfig(env)).toThrow('needs GOOGLE_CALENDAR_*')
+    expect(
+      loadTimeConfig({
+        ...env,
+        GOOGLE_CALENDAR_PROVIDER: federation.provider,
+        GOOGLE_CALENDAR_SERVICE_ACCOUNT: federation.serviceAccount,
+      }).vacationImport?.source,
+    ).toEqual({ kind: 'sheets-federated', spreadsheetId: 'sheet-1', federation })
+  })
+
   it('refuses a vacation source set halfway or twice', () => {
     expect(() => loadTimeConfig({ VACATION_SHEET_ID: 'sheet-1' })).toThrow('go together')
     expect(() => loadTimeConfig({ VACATION_SHEET_SERVICE_ACCOUNT_KEY: '{}' })).toThrow('go together')

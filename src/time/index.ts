@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import type { Hono } from 'hono'
+import { federatedGoogleToken } from '../accounts/google-federation.js'
 import type { AuthEnv } from '../auth/middleware.js'
 import type { Pool } from '../db/pool.js'
 import type { FieldVault } from '../security/vault.js'
@@ -24,7 +25,7 @@ import {
   createPostgresVacationImportStore,
   createVacationImportFingerprint,
 } from './vacation-import/postgres.js'
-import { createSheetsVacationSource } from './vacation-import/sheets-source.js'
+import { createSheetsVacationSource, SHEETS_READ_SCOPE } from './vacation-import/sheets-source.js'
 import { createFileVacationSource, type VacationSource } from './vacation-import/source.js'
 
 export { loadTimeConfig } from './config.js'
@@ -57,7 +58,14 @@ function vacationSourceOf(config: TimeConfig, fetcher?: typeof fetch): VacationS
   const source = config.vacationImport?.source
   if (!source) return undefined
   if (source.kind === 'file') return createFileVacationSource(source.path)
-  return createSheetsVacationSource({ spreadsheetId: source.spreadsheetId, key: source.key, fetch: fetcher })
+  const { spreadsheetId } = source
+  if (source.kind === 'sheets')
+    return createSheetsVacationSource({ spreadsheetId, key: source.key, fetch: fetcher })
+  return createSheetsVacationSource({
+    spreadsheetId,
+    token: federatedGoogleToken(source.federation, SHEETS_READ_SCOPE, fetcher),
+    fetch: fetcher,
+  })
 }
 
 const receiptField = 'time_clock_receipt'

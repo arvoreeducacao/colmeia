@@ -52,6 +52,18 @@ function fakeGoogle(options: { valuesStatus?: number } = {}) {
 }
 
 describe('google sheets source', () => {
+  it('reads with a token of a keyless identity, asked once for each read', async () => {
+    const google = fakeGoogle()
+    let asked = 0
+    const source = createSheetsVacationSource({
+      spreadsheetId,
+      fetch: google.fetcher,
+      token: async () => `keyless-${++asked}`,
+    })
+    expect(await source.read()).toHaveLength(3)
+    expect(google.calls.map((call) => call.authorization)).toEqual(['Bearer keyless-1', 'Bearer keyless-1'])
+  })
+
   it('signs in as the service account with read-only scope and reads every tab unformatted', async () => {
     const google = fakeGoogle()
     const source = createSheetsVacationSource({
