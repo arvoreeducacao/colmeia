@@ -43,7 +43,7 @@ import type {
   TranscriptLine,
 } from './api/schemas.js'
 import { codingAttemptsPath } from './coding.js'
-import { CodingPlanSection } from './coding-plan.js'
+import { CodingPlanSection, type PlanClient } from './coding-plan.js'
 import { ContactOfferNotice } from './contact-offer.js'
 import {
   ConversationPanel,
@@ -1219,7 +1219,7 @@ export function ApplicationView({
   stage?: { busy: boolean; failed: boolean }
   onDecideStage?: (optionId: 'advance' | 'reject') => void
   live?: ReadonlyMap<string, LiveAttempt>
-  planClient?: Pick<RecruitingClient, 'listChallenges' | 'setCodingPlan'>
+  planClient?: PlanClient
   application: Application
   now: Date
   busy?: boolean
@@ -1384,6 +1384,7 @@ export function ApplicationView({
           {planClient && application.codingTrial ? (
             <CodingPlanSection
               key={application.codingTrial.id}
+              applicationId={application.id}
               trial={application.codingTrial}
               client={planClient}
             />

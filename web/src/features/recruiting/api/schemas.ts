@@ -474,9 +474,19 @@ export const codingPlanSchema = z.object({
   challengeIds: z.array(z.uuid()).min(1).max(maxPlannedChallenges),
   minutes: z.number().int().min(planMinutes.min).max(planMinutes.max),
   locale: z.enum(['pt', 'en']).default('pt'),
+  scheduledAt: z.iso.datetime().nullable().default(null),
 })
 export type CodingPlan = z.infer<typeof codingPlanSchema>
 export const codingPlanResultSchema = z.object({ plan: codingPlanSchema })
+export const maxScheduleDays = 120
+export const recentPlanSchema = codingPlanSchema
+  .omit({ scheduledAt: true })
+  .extend({ trialId: z.uuid(), openingTitle: z.string().min(1) })
+export type RecentPlan = z.infer<typeof recentPlanSchema>
+export const recentPlansSchema = z.object({ plans: z.array(recentPlanSchema) })
+export const codingNoticeSchema = z.object({ text: z.string().min(1), locale: z.enum(['pt', 'en']) })
+export const codingNoticeSentSchema = z.object({ ok: z.literal(true) })
+export type CodingNotice = z.infer<typeof codingNoticeSchema>
 export const codingTrialSchema = z.object({
   id: z.uuid(),
   status: z.enum(codingTrialStatuses),

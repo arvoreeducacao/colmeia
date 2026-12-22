@@ -23,6 +23,7 @@ describe('invite text', () => {
   it('gives the date of the interview', () => {
     const body = text({ scheduledAt: '2026-12-28T17:30:00.000Z', link: null })
     expect(body).toContain('está marcada para 28/12 às 14h30, no horário de Brasília.')
+    expect(body).toContain('Nesse horário, abra o link que já enviamos. Até lá, ele mostra o preparo.')
     expect(body).not.toContain('29/12')
   })
 

@@ -37,9 +37,9 @@ function englishInvite(facts: InviteFacts, hours: WorkingHours): string {
       : `The next step for ${facts.openingTitle} is the coding interview.`,
     'You solve a coding problem in the browser, working with AI agents.',
     when
-      ? 'Open the link at that time. Before that, the same link has your prep space.'
-      : `Do it by ${formatEnglish(facts.expiresAt, hours)}.`,
-    facts.link ? `Link: ${facts.link}` : 'The link is the one we already sent you.',
+      ? `At that time, open ${facts.link ? 'the link below' : 'the link we already sent you'}. Until then, it has your prep space.`
+      : `Do it by ${formatEnglish(facts.expiresAt, hours)}${facts.link ? '.' : ', with the link we already sent you.'}`,
+    ...(facts.link ? [`Link: ${facts.link}`] : []),
   ].join(' ')
 }
 
@@ -51,8 +51,8 @@ export function inviteText(facts: InviteFacts, hours: WorkingHours): string {
       greeting,
       `A etapa ${facts.stageName} da vaga ${facts.openingTitle} está marcada para ${formatLocal(facts.scheduledAt, hours)}, no horário de Brasília.`,
       hints[facts.kind],
-      'Abra o link nesse horário. Antes disso, ele já mostra o preparo.',
-      facts.link ? `Link: ${facts.link}` : 'O link é o mesmo que já enviamos.',
+      `Nesse horário, abra o link ${facts.link ? 'abaixo' : 'que já enviamos'}. Até lá, ele mostra o preparo.`,
+      ...(facts.link ? [`Link: ${facts.link}`] : []),
     ].join(' ')
   }
   const deadline = `Faça até ${formatLocal(facts.expiresAt, hours)}`

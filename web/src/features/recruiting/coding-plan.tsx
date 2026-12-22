@@ -15,8 +15,10 @@ import { ApiError } from '../../api/fetch-json.js'
 import { interpolate } from '../../i18n/format.js'
 import { Button } from '../../ui/button.js'
 import { ChoiceGroup } from '../../ui/choice-group.js'
+import { DatePicker } from '../../ui/date-picker.js'
 import { Input } from '../../ui/input.js'
 import { Select } from '../../ui/select.js'
+import { TimeInput } from '../../ui/time-input.js'
 import type { RecruitingClient } from './api/client.js'
 import {
   type Challenge,
@@ -24,12 +26,33 @@ import {
   type CodingPlan,
   type CodingTrial,
   maxPlannedChallenges,
+  maxScheduleDays,
   planMinutes,
+  type RecentPlan,
 } from './api/schemas.js'
+import { CodingNoticeButton } from './coding-notice.js'
 import { messages } from './messages.js'
+import { draftOf, formatSchedule, scheduleBounds, scheduleOf } from './plan-schedule.js'
 import { useLoader } from './use-loader.js'
 
 const text = messages.coding.plan
+
+export type PlanClient = Pick<
+  RecruitingClient,
+  'listChallenges' | 'setCodingPlan' | 'listRecentPlans' | 'previewCodingNotice' | 'sendCodingNotice'
+>
+
+export function repeatable(
+  plans: readonly RecentPlan[],
+  challenges: readonly Challenge[],
+  trialId: string,
+): RecentPlan[] {
+  return plans.filter(
+    (plan) =>
+      plan.trialId !== trialId &&
+      plan.challengeIds.every((id) => challenges.some((challenge) => challenge.id === id)),
+  )
+}
 
 export type ChallengeGroup = { position: number; title: string | null; attempts: CodingAttempt[] }
 
@@ -205,35 +228,47 @@ function LockedPlan({
       </ol>
       <p className="rc-plan-total e-num">{interpolate(text.totalLocked, { minutes: plan.minutes })}</p>
       <p className="rc-plan-hint">{interpolate(text.localeLocked, { locale: text.locales[plan.locale] })}</p>
+      {plan.scheduledAt ? (
+        <p className="rc-plan-hint">
+          {interpolate(text.scheduleLocked, { when: formatSchedule(plan.scheduledAt) })}
+        </p>
+      ) : null}
     </>
   )
 }
 
 export function CodingPlanSection({
+  applicationId,
   trial,
   client,
   onSaved,
 }: {
+  applicationId: string
   trial: CodingTrial
-  client: Pick<RecruitingClient, 'listChallenges' | 'setCodingPlan'>
+  client: PlanClient
   onSaved?: (plan: CodingPlan) => void
 }) {
   const titleId = useId()
   const minutesId = useId()
-  const fetchChallenges = useCallback(() => client.listChallenges('active'), [client])
+  const fetchChallenges = useCallback(
+    () => Promise.all([client.listChallenges('active'), client.listRecentPlans().catch(() => [])]),
+    [client],
+  )
   const { state, reload } = useLoader(fetchChallenges)
   const [saved, setSaved] = useState<CodingPlan | null>(trial.plan)
   const [ids, setIds] = useState<string[]>(trial.plan?.challengeIds ?? [])
   const [minutes, setMinutes] = useState(trial.plan ? String(trial.plan.minutes) : '')
   const [minutesTouched, setMinutesTouched] = useState(trial.plan !== null)
   const [locale, setLocale] = useState(trial.plan?.locale ?? 'pt')
+  const [when, setWhen] = useState(() => draftOf(trial.plan?.scheduledAt ?? null))
   const [save, setSave] = useState<SaveState>('idle')
   const [startedMeanwhile, setStartedMeanwhile] = useState(false)
   const [notice, setNotice] = useState('')
   const [focus, setFocus] = useState<{ id: string; action: 'up' | 'down' | 'remove' } | 'add' | null>(null)
   const box = useRef<HTMLElement>(null)
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }))
-  const challenges = state.status === 'ready' ? state.data : []
+  const [challenges, plans] = state.status === 'ready' ? state.data : [[], []]
+  const setups = repeatable(plans, challenges, trial.id)
   const locked = planLocked(trial) || startedMeanwhile
 
   const announcements: Announcements = {
@@ -247,6 +282,16 @@ export function CodingPlanSection({
     setIds(next)
     setSave('idle')
     if (!minutesTouched) setMinutes(next.length ? String(suggestedMinutes(next, challenges)) : '')
+  }
+  const repeat = (trialId: string) => {
+    const plan = setups.find((item) => item.trialId === trialId)
+    if (!plan) return
+    setIds(plan.challengeIds)
+    setMinutes(String(plan.minutes))
+    setMinutesTouched(true)
+    setLocale(plan.locale)
+    setSave('idle')
+    setNotice(text.repeated)
   }
   const move = (from: number, to: number, refocus = true) => {
     if (to < 0 || to >= ids.length) return
@@ -298,14 +343,23 @@ export function CodingPlanSection({
   }
 
   const parsedMinutes = parseMinutes(minutes)
+  const schedule = scheduleOf(when, saved?.scheduledAt ?? null, Date.now())
   const minutesError = minutesTouched && minutes !== '' && parsedMinutes === null
   const unchanged =
     saved !== null &&
     saved.minutes === parsedMinutes &&
     saved.locale === locale &&
+    saved.scheduledAt === schedule.at &&
     saved.challengeIds.length === ids.length &&
     saved.challengeIds.every((id, index) => ids[index] === id)
-  const canSave = !locked && ids.length > 0 && parsedMinutes !== null && !unchanged && save !== 'saving'
+  const dirty = saved ? !unchanged : ids.length > 0 || Boolean(when.date || when.time)
+  const canSave =
+    !locked &&
+    ids.length > 0 &&
+    parsedMinutes !== null &&
+    schedule.problem === null &&
+    !unchanged &&
+    save !== 'saving'
   const sum = ids.reduce(
     (all, id) => all + (challenges.find((challenge) => challenge.id === id)?.durationMinutes ?? 0),
     0,
@@ -315,21 +369,28 @@ export function CodingPlanSection({
   const submit = () => {
     if (!canSave || parsedMinutes === null) return
     setSave('saving')
-    client.setCodingPlan(trial.id, { challengeIds: ids, minutes: parsedMinutes, locale }).then(
-      (plan) => {
-        setSaved(plan)
-        setSave('saved')
-        onSaved?.(plan)
-      },
-      (error: unknown) => {
-        if (error instanceof ApiError && error.status === 409) {
-          setStartedMeanwhile(true)
-          setSave('started')
-          return
-        }
-        setSave(error instanceof ApiError && error.status === 422 ? 'unpublished' : 'failed')
-      },
-    )
+    client
+      .setCodingPlan(trial.id, {
+        challengeIds: ids,
+        minutes: parsedMinutes,
+        locale,
+        scheduledAt: schedule.at,
+      })
+      .then(
+        (plan) => {
+          setSaved(plan)
+          setSave('saved')
+          onSaved?.(plan)
+        },
+        (error: unknown) => {
+          if (error instanceof ApiError && error.status === 409) {
+            setStartedMeanwhile(true)
+            setSave('started')
+            return
+          }
+          setSave(error instanceof ApiError && error.status === 422 ? 'unpublished' : 'failed')
+        },
+      )
   }
 
   return (
@@ -377,6 +438,27 @@ export function CodingPlanSection({
             submit()
           }}
         >
+          {setups.length > 0 ? (
+            <div className="rc-plan-minutes">
+              <Select
+                className="rc-plan-add"
+                label={text.repeat}
+                placeholder={text.repeatPlaceholder}
+                options={setups.map((plan) => ({
+                  value: plan.trialId,
+                  label: interpolate(text.repeatOption, {
+                    opening: plan.openingTitle,
+                    titles: plan.challengeIds.map((id) => titleOf(id, challenges)).join(', '),
+                    minutes: plan.minutes,
+                    locale: text.locales[plan.locale],
+                  }),
+                }))}
+                value={null}
+                onChange={repeat}
+              />
+              <p className="rc-plan-hint">{text.repeatHint}</p>
+            </div>
+          ) : null}
           {ids.length === 0 ? <p className="rc-plan-note">{text.defaultNote}</p> : null}
           {ids.length > 1 ? (
             <p id={`${titleId}-hint`} className="rc-plan-hint">
@@ -474,10 +556,48 @@ export function CodingPlanSection({
             />
             <p className="rc-plan-hint">{text.localeHint}</p>
           </div>
+          <fieldset className="rc-plan-when">
+            <legend className="rc-plan-label">{text.schedule}</legend>
+            <div className="rc-plan-when-fields">
+              <DatePicker
+                label={text.date}
+                hideLabel
+                value={when.date}
+                {...scheduleBounds(Date.now())}
+                onChange={(date) => {
+                  setWhen((current) => ({ ...current, date }))
+                  setSave('idle')
+                }}
+              />
+              <TimeInput
+                label={text.time}
+                hideLabel
+                value={when.time}
+                onChange={(time) => {
+                  setWhen((current) => ({ ...current, time }))
+                  setSave('idle')
+                }}
+              />
+            </div>
+            <p className={schedule.problem ? 'rc-plan-hint rc-error' : 'rc-plan-hint'}>
+              {schedule.problem === 'half'
+                ? text.scheduleHalf
+                : schedule.problem === 'range'
+                  ? interpolate(text.scheduleRange, { days: maxScheduleDays })
+                  : text.scheduleHint}
+            </p>
+          </fieldset>
           <div className="rc-plan-foot">
             <Button type="submit" variant="primary" disabled={!canSave}>
               {save === 'saving' ? text.saving : text.save}
             </Button>
+            <CodingNoticeButton
+              applicationId={applicationId}
+              client={client}
+              label={text.notify}
+              disabled={dirty || save === 'saving'}
+            />
+            {dirty && ids.length > 0 ? <span className="rc-plan-status">{text.notifySave}</span> : null}
             <span className="rc-plan-status" role="status">
               {save === 'saved' ? text.saved : null}
             </span>
