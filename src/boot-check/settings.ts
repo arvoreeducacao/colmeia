@@ -93,6 +93,7 @@ export function fictionalSettings(databaseUrl: string, port: number): Record<str
     POLEN_DIRECTORY_KEY: 'fictional',
     PROPOLIS_COLMEIA_URL: 'https://board.fictional.example',
     PROPOLIS_COLMEIA_KEY: 'fictional',
+    PROPOLIS_PEOPLE_BOARD: 'fictional',
     REQUEST_BOARD_MCP_URL: 'https://requests.fictional.example/mcp',
     REQUEST_BOARD_TOKEN: fakeKey(),
     IT_REQUEST_BOARD: 'fictional',
