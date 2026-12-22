@@ -329,7 +329,7 @@ Every request to the people team (an opening, an admission, a promotion, time of
 - `/api/careers/pages/*` runs behind `requireViewer` and only `people_team` and `admin` use it: list, versions, save, publish and a cleanup preview of the page templates.
 - `PagesService.messageTemplate(page)` hands the published template of `feedback`, `offer` and `invite` to whoever sends those messages. Every stored template already passed the HTML and CSS cleanup.
 - The tables `careers_pages` and `careers_page_versions` belong to careers. Templates are company text, tier `general`; they hold no people data.
-- `POST /public/careers/reviews/inbound` takes a Glassdoor alert e-mail with the bearer token `CAREERS_REVIEW_INBOUND_TOKEN`. Employer brand keeps the review and tells the channel once. The e-mail is not stored.
+- `POST /public/careers/reviews/inbound` takes a Glassdoor alert e-mail with the Google identity token of the mailbox in `CAREERS_REVIEW_SENDER_EMAIL`, or with the bearer token `CAREERS_REVIEW_INBOUND_TOKEN`. Employer brand keeps the review and tells the channel once. The e-mail is not stored.
 
 ## What time offers
 

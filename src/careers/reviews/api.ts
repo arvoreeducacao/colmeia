@@ -1,16 +1,29 @@
+import { createHash, timingSafeEqual } from 'node:crypto'
 import { Hono } from 'hono'
 import { bearerAuth } from 'hono/bearer-auth'
 import { bodyLimit } from 'hono/body-limit'
 import type { ReviewAlertService } from './alerts.js'
 import { inboundEmailSchema } from './types.js'
 
-export function createReviewAlertsApi(deps: { service: ReviewAlertService; inboundToken: string }): Hono {
+export type SenderIdentity = (token: string) => Promise<boolean>
+
+const digest = (value: string) => createHash('sha256').update(value).digest()
+
+export function createReviewAlertsApi(deps: {
+  service: ReviewAlertService
+  inboundToken: string
+  identity?: SenderIdentity | null
+}): Hono {
   if (deps.inboundToken.length < 32) throw new Error('the inbound token must have at least 32 characters')
+  const expected = digest(deps.inboundToken)
   const app = new Hono()
 
   app.post(
     '/inbound',
-    bearerAuth({ token: deps.inboundToken }),
+    bearerAuth({
+      verifyToken: async (token) =>
+        timingSafeEqual(digest(token), expected) || ((await deps.identity?.(token)) ?? false),
+    }),
     bodyLimit({ maxSize: 1024 * 1024, onError: (c) => c.json({ error: 'too_large' }, 413) }),
     async (c) => {
       const body = await c.req.json().catch(() => null)
