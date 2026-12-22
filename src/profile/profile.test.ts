@@ -93,7 +93,6 @@ describe('loadProfile', () => {
       'admission_completed',
       'hired',
       'position_changed',
-      'time_off_approved',
     ])
     expect(profile?.events.every((event) => event.tier === 'general')).toBe(true)
     expect(reads).toEqual([])

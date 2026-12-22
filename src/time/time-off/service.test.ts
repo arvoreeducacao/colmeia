@@ -376,6 +376,84 @@ describe('time off board', () => {
   })
 })
 
+describe('what a colleague sees of the time off of the team', () => {
+  async function teamAway() {
+    const context = setup()
+    const { service, leaves } = context
+    await service.setTeamMinimum(peopleTeam, sales, 4)
+    const ask = (viewer: Viewer, kind: 'vacation' | 'day_off', startDate: string, endDate: string) =>
+      service.request(viewer, {
+        kind,
+        startDate,
+        endDate,
+        ...(kind === 'vacation' ? { sellDays: true } : {}),
+      })
+    const approved = await ask(peer, 'vacation', '2027-01-04', '2027-01-08')
+    await service.decide(manager, approved.id, { approve: true })
+    await ask(peer, 'vacation', '2027-01-18', '2027-01-22')
+    const declined = await ask(peer, 'vacation', '2027-01-25', '2027-01-29')
+    await service.decide(manager, declined.id, { approve: false })
+    const dayOff = await ask(as(extra1), 'day_off', '2027-01-05', '2027-01-05')
+    await service.decide(manager, dayOff.id, { approve: true })
+    await leaves.saveLeave({
+      id: 'leave-2',
+      personId: extra2,
+      startDate: '2027-01-06',
+      endDate: '2027-01-07',
+      reason: 'reservado',
+      source: 'pontotel',
+      externalId: '2',
+    })
+    await ask(analyst, 'vacation', '2027-01-04', '2027-01-08')
+    return context
+  }
+  const january = { from: '2027-01-04', days: 28 }
+  const itemsOf = (board: Awaited<ReturnType<TimeOffService['board']>>, personId: string) =>
+    board.people.find((person) => person.id === personId)?.items.map((item) => [item.kind, item.status])
+
+  for (const options of [
+    { scope: 'mine', ...january },
+    { scope: 'team', teamId: sales, ...january },
+  ] as const) {
+    it(`shows only approved vacation of a colleague, with scope ${options.scope}`, async () => {
+      const { service } = await teamAway()
+      const board = await service.board(analyst, options)
+      expect(itemsOf(board, people.peer)).toEqual([['vacation', 'approved']])
+      expect(board.people.find((person) => person.id === people.peer)?.items[0]).toMatchObject({
+        startDate: '2027-01-04',
+        endDate: '2027-01-08',
+      })
+      expect(itemsOf(board, extra1)).toEqual([])
+      expect(itemsOf(board, extra2)).toEqual([])
+      expect(itemsOf(board, people.analyst)).toEqual([['vacation', 'pending']])
+      expect(board.pending.filter((card) => card.personId !== people.analyst)).toEqual([])
+      expect(board.balancesDue.filter((due) => due.personId !== people.analyst)).toEqual([])
+      expect(board.minimum).toBeNull()
+      expect(board.coverage.every((day) => day.present === null)).toBe(true)
+      for (const card of board.pending) {
+        expect(card.check).toEqual({ minimum: null, lowestPresent: null, shortDays: [] })
+        expect(card.suggestion).toBeNull()
+      }
+    })
+  }
+
+  it('keeps the whole picture for the leader, the people team and payroll', async () => {
+    const { service } = await teamAway()
+    for (const viewer of [manager, peopleTeam, payroll]) {
+      const board = await service.board(viewer, { scope: 'team', teamId: sales, ...january })
+      expect(itemsOf(board, people.peer)).toEqual([
+        ['vacation', 'approved'],
+        ['vacation', 'pending'],
+      ])
+      expect(itemsOf(board, extra1)).toEqual([['day_off', 'approved']])
+      expect(board.pending.map((card) => card.personId).sort()).toEqual([people.analyst, people.peer].sort())
+      expect(board.minimum).toBe(4)
+      expect(board.coverage[1]?.present).toBe(3)
+      expect(board.pending.find((card) => card.personId === people.analyst)?.check.minimum).toBe(4)
+    }
+  })
+})
+
 describe('my time off', () => {
   it('lists my requests, newest first, and the vacation periods still open', async () => {
     const { service } = setup()

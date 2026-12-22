@@ -59,7 +59,8 @@ describe('person page', () => {
     expect(html).not.toContain('Dados pessoais')
     expect(html).not.toContain('Remuneração')
     expect(html).not.toContain('desenvolvimento')
-    expect(html).toContain('Folga de 1 dia aprovada')
+    expect(html).toContain('Admissão concluída')
+    expect(html).not.toContain('Folga de 1 dia aprovada')
   })
 
   it('gives each viewer the tabs they can open', async () => {

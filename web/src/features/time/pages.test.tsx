@@ -187,6 +187,17 @@ describe('time pages', () => {
     expect(teamStatus({ ...boardExample, balancesDue: [] })).toBe('2 pedidos esperando você')
   })
 
+  it('shows a colleague only the vacation calendar of the team', () => {
+    const colleague = { ...emptyBoardExample, minimum: null }
+    const html = renderToStaticMarkup(
+      <MyTeam board={colleague} today="2026-12-17" leads={false} onDecided={() => {}} />,
+    )
+    expect(html).toContain('Ninguém do time de férias até')
+    expect(html).not.toContain('de folga')
+    expect(html).not.toContain('Saldos que vencem')
+    expect(html).not.toContain('Nenhum pedido')
+  })
+
   it('filters the company board by a team that has people, asking the server for that team', () => {
     const chart = buildOrgChart({ ...exampleOrg, today: '2026-12-15' })
     const options = teamOptions(chart)
