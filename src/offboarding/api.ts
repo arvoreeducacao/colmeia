@@ -3,8 +3,9 @@ import type { ContentfulStatusCode } from 'hono/utils/http-status'
 import { z } from 'zod'
 import type { AuthEnv } from '../auth/middleware.js'
 import { FlowError } from '../flows/engine.js'
+import type { LeaverFilesDesk } from './files.js'
 import type { MailRoutes } from './mail-route.js'
-import { cutSystemSchema, exitPatchSchema, manyRequestSchema } from './model.js'
+import { cutSystemSchema, exitPatchSchema, filesChoiceSchema, manyRequestSchema } from './model.js'
 import { OffboardingError, type OffboardingService } from './service.js'
 
 const statusOf: Record<OffboardingError['code'] | FlowError['code'], ContentfulStatusCode> = {
@@ -17,7 +18,11 @@ const statusOf: Record<OffboardingError['code'] | FlowError['code'], ContentfulS
   agents_off: 503,
 }
 
-export function createOffboardingApi(service: OffboardingService, mail: MailRoutes): Hono<AuthEnv> {
+export function createOffboardingApi(
+  service: OffboardingService,
+  mail: MailRoutes,
+  files: LeaverFilesDesk | null,
+): Hono<AuthEnv> {
   const api = new Hono<AuthEnv>()
   api.onError((error, c) => {
     if (error instanceof OffboardingError) return c.json({ error: error.code }, statusOf[error.code])
@@ -56,5 +61,21 @@ export function createOffboardingApi(service: OffboardingService, mail: MailRout
   api.post('/:requestId/mail/done', async (c) =>
     c.json(await mail.markDone(c.get('viewer'), c.req.param('requestId'))),
   )
+  const desk = () => {
+    if (!files) throw new FlowError('not_found', 'the files of who left are off')
+    return files
+  }
+  api.get('/:requestId/files', async (c) =>
+    c.json(await desk().view(c.get('viewer'), c.req.param('requestId'))),
+  )
+  api.put('/:requestId/files', async (c) => {
+    const choice = filesChoiceSchema.parse(await c.req.json().catch(() => null))
+    await desk().choose(c.get('viewer'), c.req.param('requestId'), choice)
+    return c.json({ ok: true })
+  })
+  api.post('/:requestId/files/saved', async (c) => {
+    await desk().markSaved(c.get('viewer'), c.req.param('requestId'))
+    return c.json({ ok: true })
+  })
   return api
 }

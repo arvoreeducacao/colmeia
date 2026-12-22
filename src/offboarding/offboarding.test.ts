@@ -20,6 +20,7 @@ import { createTestVault } from '../security/testing.js'
 import { createApp } from '../server/app.js'
 import { SlackThreads } from '../slack/threads.js'
 import type { SlackMessage } from '../slack/web-api.js'
+import type { UsedFile } from './files.js'
 import { createOffboardingModule, type OffboardingModule } from './index.js'
 import type { AccessTaskState } from './service.js'
 import { offboardingSlack } from './slack.js'
@@ -71,6 +72,7 @@ const settled: Cut[] = []
 let cutAnswer: (systemId: string) => AccountCut = () => ({ outcome: 'removed' })
 let hold: RevocationHold = async () => false
 const peopleNotices: { personId: string; text: string }[] = []
+let driveFiles: UsedFile[] | Error = []
 const revocationApprovals: { personId: string; approvedBy: string }[] = []
 
 describe.skipIf(!testDatabaseUrl)('offboarding flow', () => {
@@ -209,6 +211,12 @@ describe.skipIf(!testDatabaseUrl)('offboarding flow', () => {
           result: async () => ({ audited: true, systems: techBotSystems, manual: [] }),
         },
         githubLogin: async () => 'lara-dev',
+      },
+      files: {
+        read: async () => {
+          if (driveFiles instanceof Error) throw driveFiles
+          return driveFiles
+        },
       },
       timeZone: 'America/Sao_Paulo',
       now: () => clock,
@@ -523,7 +531,7 @@ describe.skipIf(!testDatabaseUrl)('offboarding flow', () => {
     expect(board.cards).toHaveLength(0)
     expect(payrollDms.at(-1)).toEqual({
       userId: 'U-luana@example.com',
-      text: 'Lembrete: hoje faz 30 dias da saída de Lara. Pode excluir o Gmail.',
+      text: 'Lembrete: já faz 30 dias da saída de Lara. Pode excluir a conta do Google.',
     })
     expect((await stepsOf(id)).revoke).toMatchObject({
       status: 'done',
@@ -924,5 +932,111 @@ describe.skipIf(!testDatabaseUrl)('offboarding flow', () => {
       text: expect.stringContaining('Confirme quem recebe os e-mails de Gael'),
     })
     await flows.engine.cancel(viewer(people.peopleTeam, 'people_team'), id, 'Teste do aviso')
+  })
+
+  it('keeps only the files the leader chose, and nothing is deleted before that', async () => {
+    clock = new Date('2027-02-09T13:00:00Z')
+    peopleNotices.length = 0
+    const leaving = '00000000-0000-4000-8000-0000000000d6'
+    const file = (id: string, title: string, users: string[], lastUsedAt = '2027-02-08T10:00:00.000Z') => ({
+      id,
+      title,
+      type: 'document',
+      lastUsedAt,
+      people: users.map((email) => ({ email, uses: 1 })),
+    })
+    driveFiles = [
+      file('plan', 'Plano do ano', ['pedro@example.com', 'marcos@example.com', 'diana@example.com']),
+      file('old', 'Rascunho antigo', ['pedro@example.com'], '2026-09-09T10:00:00.000Z'),
+      file('guest', 'Só gente de fora usou', ['someone@elsewhere.com']),
+    ]
+    gateway.answer('offboarding_files', { keep: [1, 9] })
+    const id = await confirmedExit(leaving, 'Hugo', 'paid', '2027-02-17')
+    const folder = 'https://drive.google.com/drive/folders/1AbCdEfGhIjKlMn'
+    const get = (as: string) => call(as, 'GET', `/api/offboarding/${id}/files`)
+    const put = (as: string, keep: string[], link: string | null) =>
+      call(as, 'PUT', `/api/offboarding/${id}/files`, { keep, folder: link })
+    expect((await get(people.manager)).status).toBe(409)
+    await offboarding.cutoff?.run(id)
+    peopleNotices.length = 0
+    await offboarding.files?.tick()
+    await offboarding.files?.tick()
+    expect(peopleNotices.filter((notice) => notice.text.includes('Hugo'))).toEqual([
+      { personId: people.manager, text: expect.stringContaining('Outras pessoas usaram 2 arquivos') },
+    ])
+    expect(await offboarding.openBeforeDeletion(id)).toEqual([
+      'dizer quem recebe os e-mails',
+      'escolher os arquivos do Drive que ficam',
+    ])
+    const seen = await get(people.manager)
+    expect(seen.body).toMatchObject({
+      name: 'Hugo',
+      deletesFrom: '2027-03-19',
+      suggestedBy: 'ai',
+      canChange: true,
+      rows: [
+        { id: 'plan', people: ['Pedro', 'Marcos'], others: 1, suggested: true, kept: false },
+        { id: 'old', people: ['Pedro'], others: 0, suggested: false },
+      ],
+    })
+    expect((await get(people.peer)).status).not.toBe(200)
+    expect((await get(people.payroll)).status).not.toBe(200)
+    expect((await put(people.manager, ['guest'], folder)).status).toBe(422)
+    expect((await put(people.manager, ['plan'], 'https://example.com/folder')).status).toBe(422)
+    expect((await put(people.manager, ['plan'], null)).status).toBe(422)
+    peopleNotices.length = 0
+    expect((await put(people.manager, ['plan'], folder)).status).toBe(200)
+    expect(peopleNotices).toEqual([
+      { personId: people.peopleTeam, text: expect.stringContaining('Guarde 1 arquivo de Hugo') },
+    ])
+    const stored = JSON.stringify((await stepsOf(id)).conversation?.output)
+    expect(stored).toContain('Plano do ano')
+    expect(stored).not.toContain('Rascunho antigo')
+    const saved = (as: string) => call(as, 'POST', `/api/offboarding/${id}/files/saved`)
+    expect((await saved(people.manager)).status).toBe(403)
+    expect((await saved(people.peopleTeam)).status).toBe(200)
+    expect((await saved(people.peopleTeam)).status).toBe(409)
+    expect((await put(people.manager, [], null)).status).toBe(409)
+    expect(await offboarding.openBeforeDeletion(id)).toEqual(['dizer quem recebe os e-mails'])
+    await flows.engine.cancel(viewer(people.peopleTeam, 'people_team'), id, 'Teste dos arquivos')
+  })
+
+  it('marks by use when the model fails, and waits when Google does not answer', async () => {
+    clock = new Date('2027-02-09T14:00:00Z')
+    const leaving = '00000000-0000-4000-8000-0000000000d7'
+    const id = await confirmedExit(leaving, 'Iara', 'paid', '2027-02-18')
+    await offboarding.cutoff?.run(id)
+    driveFiles = new Error('google drive activity failed with status 403')
+    await offboarding.files?.tick()
+    expect(await offboarding.files?.of(id)).toBeNull()
+    driveFiles = [
+      {
+        id: 'goals',
+        title: 'Metas',
+        type: 'spreadsheet',
+        lastUsedAt: '2027-02-08T10:00:00.000Z',
+        people: [
+          { email: 'pedro@example.com', uses: 3 },
+          { email: 'marcos@example.com', uses: 1 },
+        ],
+      },
+    ]
+    await offboarding.files?.tick()
+    expect(await offboarding.files?.of(id)).toBeNull()
+    clock = new Date('2027-02-09T14:31:00Z')
+    gateway.answer('offboarding_files', () => {
+      throw new Error('model off')
+    })
+    await offboarding.files?.tick()
+    expect(await offboarding.files?.of(id)).toMatchObject({ suggested: ['goals'], suggestedBy: 'usage' })
+    clock = new Date('2027-02-09T14:45:00Z')
+    driveFiles = new Error('google drive activity failed with status 500')
+    expect((await call(people.manager, 'GET', `/api/offboarding/${id}/files`)).status).toBe(503)
+    expect(
+      (await call(people.manager, 'PUT', `/api/offboarding/${id}/files`, { keep: [], folder: null })).status,
+    ).toBe(200)
+    expect(await offboarding.openBeforeDeletion(id)).toEqual(['dizer quem recebe os e-mails'])
+    driveFiles = []
+    await flows.engine.cancel(viewer(people.peopleTeam, 'people_team'), id, 'Teste dos arquivos')
   })
 })

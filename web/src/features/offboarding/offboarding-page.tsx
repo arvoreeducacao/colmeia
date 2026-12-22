@@ -30,10 +30,12 @@ import {
   cutoffMoves,
   cutoffOf,
   cutPlanOf,
+  filesOf,
   informNote,
   mailOf,
   messageToApprove,
 } from './cutoff.js'
+import { LeaverFilesLine } from './files-line.js'
 import { ChooseReceiver, MailRouteLine } from './mail-route.js'
 import { messages } from './messages.js'
 import { type SeveranceActions, SeverancePanel, severanceActions } from './severance-panel.js'
@@ -51,7 +53,7 @@ export async function loadOffboardingData(requestId: string, signal: AbortSignal
   return { view, details }
 }
 
-function Crumb({ name }: { name?: string }) {
+export function Crumb({ name, inside }: { name?: string; inside?: { to: string; label: string } }) {
   return (
     <header className="e-top">
       <nav aria-label={messages.list.title} className="adm-crumb">
@@ -61,7 +63,17 @@ function Crumb({ name }: { name?: string }) {
         {name ? (
           <>
             <CaretRight aria-hidden="true" />
-            <span aria-current="page">{name}</span>
+            {inside ? (
+              <>
+                <Link className="adm-crumb-link" to={inside.to}>
+                  {name}
+                </Link>
+                <CaretRight aria-hidden="true" />
+                <span aria-current="page">{inside.label}</span>
+              </>
+            ) : (
+              <span aria-current="page">{name}</span>
+            )}
           </>
         ) : null}
       </nav>
@@ -117,11 +129,12 @@ type Leaving = {
   plan: CutPlan | null
   cutoff: ReturnType<typeof cutoffOf>
   mail: ReturnType<typeof mailOf>
+  files: ReturnType<typeof filesOf>
   open: boolean
   accessStep: boolean
 }
 
-function MailRouting({
+function AfterTheTalk({
   requestId,
   step,
   leaving,
@@ -143,14 +156,29 @@ function MailRouting({
   if (home === 'prepare_conversation' && !step.canAct) return null
   const name = firstName(leaving.name)
   const shared = { requestId, name, leaverId: leaving.id, viewerId, peopleTeam, onChanged }
-  if (!mail && !peopleTeam) return <ChooseReceiver {...shared} current={null} />
   return (
-    <MailRouteLine
-      {...shared}
-      route={mail}
-      leader={cutoff.confirmedByName}
-      approved={action !== 'request_revoke' || step.status === 'done' || step.status === 'skipped'}
-    />
+    <>
+      {!mail && !peopleTeam ? (
+        <ChooseReceiver {...shared} current={null} />
+      ) : (
+        <MailRouteLine
+          {...shared}
+          route={mail}
+          leader={cutoff.confirmedByName}
+          approved={action !== 'request_revoke' || step.status === 'done' || step.status === 'skipped'}
+        />
+      )}
+      {leaving.files ? (
+        <LeaverFilesLine
+          requestId={requestId}
+          name={name}
+          left={leaving.files}
+          leader={cutoff.confirmedByName}
+          peopleTeam={peopleTeam}
+          onChanged={onChanged}
+        />
+      ) : null}
+    </>
   )
 }
 
@@ -220,7 +248,7 @@ function StepRow({
             onChanged={onChanged}
           />
         ) : null}
-        <MailRouting
+        <AfterTheTalk
           requestId={requestId}
           step={step}
           leaving={leaving}
@@ -291,6 +319,7 @@ export function OffboardingView({
     plan: cutPlanOf(view.steps, name, today),
     cutoff: cutoffOf(view.steps),
     mail: mailOf(view.steps),
+    files: filesOf(view.steps),
     open,
     accessStep: byAction(view.steps, 'request_revoke') !== undefined,
   }

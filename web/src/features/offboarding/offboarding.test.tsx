@@ -2,11 +2,12 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { MemoryRouter } from 'react-router'
 import { describe, expect, it, vi } from 'vitest'
 import { OUTSIDE_IMPORT } from '../../../../src/flows/model.js'
-import type { CutLine, MailRoute } from '../../../../src/offboarding/model.js'
+import type { CutLine, LeaverFiles, MailRoute } from '../../../../src/offboarding/model.js'
 import type { RequestView, StepView } from '../admission/api.js'
-import type { OffboardingDetails } from './api.js'
+import type { FilesOfLeaver, OffboardingDetails } from './api.js'
 import { ConfirmConversation, cutoffMoves, cutoffOf, cutPlanOf, informNote, lineText } from './cutoff.js'
 import { feature } from './feature.js'
+import { LeaverFilesView, startsMarked, whenUsed, whoUses } from './files-page.js'
 import { ChooseReceiver, receiverOptions } from './mail-route.js'
 import { type OffboardingData, OffboardingView } from './offboarding-page.js'
 import { type SeveranceActions, SeverancePanel } from './severance-panel.js'
@@ -235,8 +236,12 @@ describe('offboarding page', () => {
     expect(other).not.toContain('pelo bot de saída')
   })
 
-  it('registers both routes and the nav slot', () => {
-    expect(feature.routes.map((route) => route.path)).toEqual(['offboardings', 'offboardings/:requestId'])
+  it('registers the routes and the nav slot', () => {
+    expect(feature.routes.map((route) => route.path)).toEqual([
+      'offboardings',
+      'offboardings/:requestId',
+      'offboardings/:requestId/files',
+    ])
     expect(feature.nav?.[0]?.slot).toBe('offboardings')
   })
 })
@@ -268,6 +273,7 @@ function departure(options: {
   extra?: StepView[]
   canAct?: boolean
   mail?: MailRoute
+  files?: LeaverFiles
 }): OffboardingData {
   const lastDay = options.lastDay ?? today
   const exit = stepOf('draft_exit', {
@@ -296,6 +302,7 @@ function departure(options: {
           }
         : null,
       mail: options.mail ?? null,
+      files: options.files ?? null,
     },
   })
   const base = data(exit)
@@ -492,5 +499,121 @@ describe('who gets the mail of who left', () => {
       />,
     )
     expect(html).toContain('Quem recebe')
+  })
+})
+
+describe('what stays of the files of who left', () => {
+  const now = new Date('2027-01-12T15:00:00Z')
+  const row = (id: string, patch: Partial<FilesOfLeaver['rows'][number]> = {}) => ({
+    id,
+    title: `Arquivo ${id}`,
+    type: 'document',
+    lastUsedAt: '2027-01-12T12:00:00Z',
+    people: ['Téo Lins', 'Ana Reis'],
+    others: 0,
+    suggested: false,
+    kept: false,
+    ...patch,
+  })
+  const files = (patch: Partial<FilesOfLeaver> = {}): FilesOfLeaver => ({
+    name: 'Lucas Andrade',
+    deletesFrom: '2027-02-11',
+    suggestedBy: 'ai',
+    rows: [row('a', { suggested: true }), row('b', { others: 6 }), row('c', { suggested: true })],
+    folder: null,
+    chosenAt: null,
+    chosenByName: null,
+    savedAt: null,
+    canChange: true,
+    ...patch,
+  })
+  const screen = (data: FilesOfLeaver) =>
+    renderToStaticMarkup(
+      <MemoryRouter>
+        <LeaverFilesView data={data} now={now} onSave={async () => {}} />
+      </MemoryRouter>,
+    )
+
+  it('starts from what the AI marked and says what happens to the rest', () => {
+    const html = screen(files())
+    expect(html).toContain('Outras pessoas usaram 3 arquivos nos últimos 6 meses. A IA marcou 2 para ficar.')
+    expect(html).toContain('2 arquivos ficam com o time')
+    expect(html).toContain('Os outros são apagados com a conta, a partir de 11 de fev')
+    expect(html).toContain('Guardar 2 arquivos')
+    expect(html).toContain('Nenhum precisa')
+  })
+
+  it('starts from the choice once it was made, and locks when the files are saved', () => {
+    const chosen = files({
+      rows: [row('a', { suggested: true }), row('b', { kept: true })],
+      chosenAt: '2027-01-12T13:00:00Z',
+      chosenByName: 'Renata Prado',
+      folder: 'https://drive.google.com/drive/folders/1AbCdEfGhIjKlMn',
+    })
+    expect([...startsMarked(chosen)]).toEqual(['b'])
+    expect(screen(chosen)).toContain('Escolha de Renata Prado')
+    const saved = screen({ ...chosen, savedAt: '2027-01-12T14:00:00Z', canChange: false })
+    expect(saved).toContain('1 arquivo está na pasta do time')
+    expect(saved).toContain('Abrir a pasta')
+    expect(saved).not.toContain('Guardar 1 arquivo')
+  })
+
+  it('says who uses each file and when', () => {
+    expect(whoUses(row('a'))).toBe('Téo Lins e Ana Reis')
+    expect(whoUses(row('a', { others: 1 }))).toBe('Téo Lins, Ana Reis e mais 1 pessoa')
+    expect(whoUses(row('a', { people: ['Téo Lins'] }))).toBe('Téo Lins')
+    expect(whenUsed('2027-01-12T12:00:00Z', now)).toBe('usado hoje')
+    expect(whenUsed('2027-01-11T12:00:00Z', now)).toBe('usado ontem')
+    expect(whenUsed('2026-12-19T12:00:00Z', now)).toBe('usado em 19 de dez')
+  })
+
+  it('asks for a confirmation when nobody uses the files', () => {
+    const html = screen(files({ rows: [] }))
+    expect(html).toContain('Ninguém mais usou os arquivos de Lucas nos últimos 6 meses')
+    expect(html).toContain('Nenhum precisa ficar')
+  })
+
+  const left = (patch: Partial<LeaverFiles> = {}): LeaverFiles => ({
+    readAt: talkedAt.toISOString(),
+    count: 14,
+    suggested: ['a'],
+    suggestedBy: 'ai',
+    kept: [],
+    folder: null,
+    chosenAt: null,
+    chosenBy: null,
+    chosenByName: null,
+    savedAt: null,
+    savedBy: null,
+    ...patch,
+  })
+  const onPage = (leftFiles: LeaverFiles, people = false) =>
+    page(
+      departure({
+        lines: [line('google', 'done'), line('slack', 'done')],
+        files: leftFiles,
+        canAct: true,
+        extra: [stepOf('request_revoke', { status: 'done', approval: 'people_team' })],
+      }),
+      people,
+    )
+
+  it('leads the leader to the list and tells the people team what to do by hand', () => {
+    expect(onPage(left())).toContain('Outras pessoas usam 14 arquivos de Lucas')
+    expect(onPage(left())).toContain('Escolher os arquivos')
+    expect(onPage(left(), true)).toContain('Renata Prado ainda não escolheu os arquivos de Lucas')
+    const chosen = left({
+      kept: [{ id: 'a', title: 'Plano', type: 'document' }],
+      folder: 'https://drive.google.com/drive/folders/1AbCdEfGhIjKlMn',
+      chosenAt: talkedAt.toISOString(),
+      chosenByName: 'Renata Prado',
+    })
+    expect(onPage(chosen)).toContain('1 arquivo de Lucas fica com o time')
+    expect(onPage(chosen)).toContain('Mudar')
+    expect(onPage(chosen, true)).toContain('Guarde 1 arquivo de Lucas na pasta do time')
+    expect(onPage(chosen, true)).toContain('Já guardei')
+    expect(onPage({ ...chosen, savedAt: talkedAt.toISOString() }, true)).toContain(
+      '1 arquivo está na pasta do time',
+    )
   })
 })

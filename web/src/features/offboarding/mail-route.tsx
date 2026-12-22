@@ -28,7 +28,7 @@ export function receiverOptions(people: MailPeople, leaverId: string | null, vie
   ]
 }
 
-function useAction(onChanged: () => void) {
+export function useAction(onChanged: () => void) {
   const [busy, setBusy] = useState<string | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
   const run = async (key: string, action: () => Promise<void>): Promise<boolean> => {
@@ -50,7 +50,7 @@ function useAction(onChanged: () => void) {
   return { busy, problem, run }
 }
 
-function Problem({ children }: { children: string | null }) {
+export function Problem({ children }: { children: string | null }) {
   return children ? (
     <p className="adm-error" role="alert">
       {children}
