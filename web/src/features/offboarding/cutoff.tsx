@@ -84,6 +84,9 @@ function useMinute(): Date {
   return now
 }
 
+const slackWaits = (approval: ExitApproval) =>
+  approval.status === 'waiting_ok' || (approval.status === 'expired' && !approval.stoppedAt)
+
 export function lineText(line: CutLine, now: Date, approval: ExitApproval | null = null): string {
   const lines = text.lines
   const at = new Date(line.at)
@@ -97,7 +100,7 @@ export function lineText(line: CutLine, now: Date, approval: ExitApproval | null
     return day === localDate(now) ? done : interpolate(lines.doneOn, { done, date: formatCalendarDate(day) })
   }
   const left = at.getTime() - now.getTime()
-  if (left <= 0 && line.system === 'slack' && approval?.status === 'waiting_ok') return lines.slackWaits
+  if (left <= 0 && line.system === 'slack' && approval && slackWaits(approval)) return lines.slackWaits
   if (left <= 0) return line.system === 'google' ? lines.googlePending : lines.slackPending
   if (left > HOUR) return interpolate(line.system === 'google' ? lines.googleLater : lines.slackLater, values)
   if (line.system === 'google') return interpolate(lines.googleLater, values)
@@ -197,6 +200,13 @@ function CutRow({
   )
 }
 
+function approvalText(approval: ExitApproval, peopleTeam: boolean): string {
+  const words = messages.approval
+  if (approval.status === 'waiting_ok') return words.waitingText[peopleTeam ? 'people' : 'leader']
+  if (approval.status === 'refused') return words.closedText
+  return approval.stoppedAt ? words.stoppedText : words.expiredText
+}
+
 function ApprovalRow({
   requestId,
   approval,
@@ -230,7 +240,7 @@ function ApprovalRow({
       <CheckCircle aria-hidden="true" />
       <div>
         <b>{words[approval.status === 'waiting_ok' ? 'waiting' : approval.status]}</b>
-        <p>{closed ? words.closedText : words.waitingText[peopleTeam ? 'people' : 'leader']}</p>
+        <p>{approvalText(approval, peopleTeam)}</p>
         {closed && peopleTeam ? (
           <div className="of-actions">
             <Button size="sm" disabled={busy} onClick={() => void again()}>

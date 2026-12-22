@@ -46,7 +46,17 @@ export function createOffboardingModule(deps: OffboardingModuleDeps) {
   })
   service.attachMail(mail)
   const exits = deps.exits
-    ? new ExitDesk({ engine: deps.engine, core: deps.core, exits: deps.exits, mail, now: deps.now })
+    ? new ExitDesk({
+        engine: deps.engine,
+        core: deps.core,
+        exits: deps.exits,
+        mail,
+        timeZone: service.timeZone,
+        peopleTeam,
+        notify: deps.notify,
+        linkTo,
+        now: deps.now,
+      })
     : null
   if (exits) service.attachExits(exits)
   const usage = deps.files ?? exits?.usage()
