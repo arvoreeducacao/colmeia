@@ -348,6 +348,7 @@ export function buildExampleCallBoard(now: Date): CallBoardRow[] {
     rank: null,
     ranked: 2,
     decision: 'open',
+    inviteDays: 7,
     ...fields,
   })
   const calls = (first: number, second: number | null) => [

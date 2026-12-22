@@ -1961,6 +1961,31 @@ export const messages = {
       text: 'Peça ao time de Gente se precisar de um resultado.',
     },
     missing: 'sem nota',
+    link: {
+      column: 'Convite',
+      open: 'Mandar de novo',
+      openFor: 'Mandar o convite de novo para {name}',
+      title: 'Mandar o convite de novo',
+      description: 'Para {name}, na mesma conversa. O link novo substitui o anterior.',
+      keeps: {
+        zero: '',
+        one: 'A etapa que a pessoa já fez continua valendo.',
+        other: 'As {count} etapas que a pessoa já fez continuam valendo.',
+      },
+      until: 'O link vale até',
+      loading: 'Montando a mensagem',
+      waits:
+        'A pessoa não escreveu no WhatsApp nas últimas 24 horas. A Colmeia manda o primeiro contato agora, e o link novo vai quando ela responder.',
+      send: 'Enviar',
+      sending: 'Enviando',
+      cancel: 'Cancelar',
+      sent: 'Link novo enviado para {name}.',
+      waiting: 'Primeiro contato enviado para {name}. O link vai quando ela responder.',
+      failed: 'Não deu para enviar. Tente de novo.',
+      loadFailed: 'Não deu para montar a mensagem. Feche e tente de novo.',
+      refused:
+        'Não dá para mandar agora: a pessoa está numa ligação, já terminou, saiu desta etapa ou espera resposta de alguém do time.',
+    },
   },
   callPlan: {
     title: 'Montar por vaga',

@@ -1608,9 +1608,9 @@ export class RecruitingStore {
     plan?: TrialPlan
   }): Promise<Trial> {
     const { rows } = await this.pool.query<TrialRow>(
-      `INSERT INTO recruiting_trials (id, application_id, stage, kind, external_id, status, expires_at, plan)
+      `INSERT INTO recruiting_trials (id, application_id, stage, kind, external_id, status, expires_at, plan, invited_at)
        VALUES ($1, $2, $3, $4, $5, 'invited', GREATEST($6::timestamptz, ($8::jsonb->>'scheduledAt')::timestamptz + interval '1 day'),
-         COALESCE($8::jsonb, '{}'))
+         COALESCE($8::jsonb, '{}'), $7)
        ON CONFLICT (application_id, stage) DO UPDATE SET external_id = EXCLUDED.external_id,
          expires_at = CASE WHEN $8::jsonb IS NOT NULL THEN EXCLUDED.expires_at
            WHEN (recruiting_trials.plan->>'scheduledAt')::timestamptz > $7
@@ -1620,7 +1620,7 @@ export class RecruitingStore {
            WHEN (recruiting_trials.plan->>'scheduledAt')::timestamptz > $7
            THEN recruiting_trials.plan ELSE recruiting_trials.plan - 'scheduledAt' END,
          status = 'invited', score = NULL, result = NULL,
-         completed_at = NULL, link_sent_at = NULL, invited_at = now(), updated_at = now()
+         completed_at = NULL, link_sent_at = NULL, invited_at = EXCLUDED.invited_at, updated_at = now()
        RETURNING *`,
       [
         randomUUID(),
@@ -1658,6 +1658,14 @@ export class RecruitingStore {
       [limit],
     )
     return rows.map(trialFromRow)
+  }
+
+  async inTrialCall(trialId: string): Promise<boolean> {
+    const { rowCount } = await this.pool.query(
+      `SELECT 1 FROM recruiting_trial_calls WHERE trial_id = $1 AND status IN ('running', 'grading') LIMIT 1`,
+      [trialId],
+    )
+    return (rowCount ?? 0) > 0
   }
 
   async markTrialLinkSent(id: string): Promise<void> {

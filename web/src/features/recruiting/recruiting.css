@@ -6449,6 +6449,12 @@
   overflow-wrap: anywhere;
 }
 
+.rc-call-link {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
 .rc-plan-message-foot {
   display: flex;
   justify-content: flex-end;

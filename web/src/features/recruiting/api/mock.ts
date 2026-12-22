@@ -1560,6 +1560,19 @@ export function createMockRecruitingClient(
       if (index < 0) throw new ApiError(404, `/sales-call/exercises/${exerciseId}`)
       callExercises.splice(index, 1)
     },
+    async previewCallLink(applicationId, until) {
+      const row = buildExampleCallBoard(now()).find((item) => item.applicationId === applicationId)
+      if (!row || row.state === 'done') throw new ApiError(409, `/applications/${applicationId}/call-link`)
+      const day = until.split('-').reverse().slice(0, 2).join('/')
+      return {
+        waitsReply: false,
+        text: `Oi, ${row.candidateName.split(' ')[0]}! A próxima etapa da vaga ${row.openingTitle} é a Ligação simulada. Faça até ${day} às 23h59 por este link: …`,
+      }
+    },
+    async renewCallLink(applicationId, until) {
+      await this.previewCallLink(applicationId, until)
+      return { sent: true }
+    },
     async getCallBoard() {
       return clone(buildExampleCallBoard(now()))
     },

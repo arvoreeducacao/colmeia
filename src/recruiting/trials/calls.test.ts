@@ -158,6 +158,13 @@ describe('sales call rules', () => {
     })
   })
 
+  it('gives new tries after a new link and keeps what was already done', () => {
+    const calls = [call({}), call({ id: 'd' }), call({ id: 'e', step: 2, status: 'done', score: 7 })]
+    const steps = stepsOf([scenario, { ...scenario, id: 's2' }], calls, '2026-12-17T13:00:00Z')
+    expect(steps.map((step) => step.status)).toEqual(['pending', 'done'])
+    expect(outcomeOf(steps)).toEqual({ status: 'pending' })
+  })
+
   it('keeps the best graded call of a step and averages the steps', () => {
     const outcome = outcomeOf(
       stepsOf(
@@ -360,6 +367,13 @@ describe.skipIf(!testDatabaseUrl)('the simulated sales call inside Colmeia', () 
     })
     expect(voice.created).toHaveLength(1)
     expect((await open('/calls/1/start', 'POST')).status).toBe(409)
+    expect(
+      (
+        await h.call(people.peopleTeam, 'POST', `/applications/${applicationId}/call-link`, {
+          until: '2026-12-20',
+        })
+      ).status,
+    ).toBe(409)
 
     const body = {
       stream: true,
