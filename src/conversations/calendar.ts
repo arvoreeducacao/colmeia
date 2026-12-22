@@ -1,12 +1,11 @@
 import type { Pool } from '../db/pool.js'
-import { type ServiceAccountKey, serviceAccountTokens } from '../recruiting/channels/google.js'
+import { calendarTokens, type GoogleCalendarConfig } from '../recruiting/channels/google.js'
 
 export const CALENDAR_LOOKBACK_DAYS = 90
 export const CALENDAR_RECHECK_HOURS = 20
 export const ONE_ON_ONE_MAX_ATTENDEES = 3
 export const CALENDAR_AHEAD_DAYS = 28
 
-const CALENDAR_SCOPE = 'https://www.googleapis.com/auth/calendar'
 const API = 'https://www.googleapis.com/calendar/v3'
 
 export type CalendarEvent = {
@@ -159,10 +158,10 @@ export function lastMeetingsOf(
 }
 
 export function createMeetingCalendar(
-  key: ServiceAccountKey,
+  config: GoogleCalendarConfig,
   fetcher: typeof fetch = fetch,
 ): MeetingCalendar {
-  const token = serviceAccountTokens(key, fetcher)
+  const token = calendarTokens(config, fetcher)
   const listEvents = async (leaderEmail: string, from: string, to: string, showDeleted: boolean) => {
     const events: CalendarEvent[] = []
     let pageToken: string | undefined
@@ -178,7 +177,7 @@ export function createMeetingCalendar(
         ...(pageToken ? { pageToken } : {}),
       })
       const response = await fetcher(`${API}/calendars/primary/events?${query}`, {
-        headers: { authorization: `Bearer ${await token(leaderEmail, CALENDAR_SCOPE)}` },
+        headers: { authorization: `Bearer ${await token(leaderEmail, 'events')}` },
       })
       if (!response.ok) throw new Error(`google calendar events failed with status ${response.status}`)
       const body = (await response.json()) as { items?: CalendarEvent[]; nextPageToken?: string }

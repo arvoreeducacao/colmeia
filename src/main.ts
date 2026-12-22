@@ -460,7 +460,7 @@ const conversations = createConversationsModule({
   slack: slackConfig ? { direct: createSlackDirect(slackConfig.botToken) } : null,
   baseUrl: config.baseUrl,
   launches: launches.store,
-  calendar: calendarConfig ? createMeetingCalendar(calendarConfig.key) : null,
+  calendar: calendarConfig ? createMeetingCalendar(calendarConfig) : null,
   agenda: {
     async agendaOf(personId) {
       const [plan, recentFeedback] = await Promise.all([

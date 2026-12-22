@@ -295,6 +295,26 @@ describe('accounts config', () => {
     expect(config.google?.customer).toBe('my_customer')
   })
 
+  it('reads the Google directory without the stored key when its own identity is on', () => {
+    const env = {
+      GOOGLE_DIRECTORY_FEDERATED: 'on',
+      GOOGLE_DIRECTORY_ADMIN: 'admin@example.com',
+      GOOGLE_SERVICE_ACCOUNT_KEY: JSON.stringify({ client_email: 'a@b', private_key: 'k' }),
+    }
+    const federation = {
+      provider: 'projects/1/locations/global/workloadIdentityPools/pool/providers/aws',
+      serviceAccount: 'offboarding@example.iam.gserviceaccount.com',
+    }
+    expect(
+      loadAccountsConfig({
+        ...env,
+        GOOGLE_OFFBOARDING_PROVIDER: federation.provider,
+        GOOGLE_OFFBOARDING_SERVICE_ACCOUNT: federation.serviceAccount,
+      }).google,
+    ).toEqual({ federation, admin: 'admin@example.com', customer: 'my_customer' })
+    expect(() => loadAccountsConfig(env)).toThrow('GOOGLE_DIRECTORY_FEDERATED needs')
+  })
+
   it('turns on each added reader only with its own settings', () => {
     expect(readersOf(loadAccountsConfig({})).map((reader) => reader.systemId)).toEqual([])
     const config = loadAccountsConfig({
