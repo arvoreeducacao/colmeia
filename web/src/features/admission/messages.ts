@@ -224,10 +224,10 @@ export const messages = {
     peopleTeam: 'Gente',
   },
   journey: {
-    title: 'Minha integração',
-    loading: 'Carregando a sua integração',
+    title: 'Minha jornada',
+    loading: 'Carregando a sua jornada',
     failure: {
-      title: 'Não conseguimos carregar a sua integração.',
+      title: 'Não conseguimos carregar a sua jornada.',
       text: 'Confira a conexão e tente de novo.',
       retry: 'Tentar de novo',
     },

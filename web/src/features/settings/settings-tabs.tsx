@@ -1,4 +1,4 @@
-import { Browser, Clock, Ear, FlowArrow, Medal, Sparkle } from '@phosphor-icons/react'
+import { Browser, Clock, Ear, FlowArrow, LinkSimple, Medal, Sparkle } from '@phosphor-icons/react'
 import { NavLink } from 'react-router'
 import { useSession } from '../../session/session-context.js'
 import { readsStandout } from '../standout/api.js'
@@ -31,6 +31,10 @@ export function SettingsTabs() {
       <NavLink to="/settings/time-clock" className={tabClass}>
         <Clock aria-hidden="true" />
         {messages.tabs.timeClock}
+      </NavLink>
+      <NavLink to="/settings/links" className={tabClass}>
+        <LinkSimple aria-hidden="true" />
+        {messages.tabs.links}
       </NavLink>
       <NavLink to="/settings/public-page" className={tabClass}>
         <Browser aria-hidden="true" />

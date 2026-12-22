@@ -281,7 +281,7 @@ export class JourneyService {
   }
 
   checkinUrl(): string {
-    return `${this.deps.baseUrl.replace(/\/$/, '')}/me/integration`
+    return `${this.deps.baseUrl.replace(/\/$/, '')}/me/journey`
   }
 
   private manual(draft: string, note: string): ActionResult {

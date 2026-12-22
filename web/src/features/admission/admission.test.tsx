@@ -6,6 +6,7 @@ import { exampleOrg } from '../../../../src/org/fixtures.js'
 import { renderSignedIn } from '../../app/test-render.js'
 import { fixtureSession } from '../../session/fixture-session.js'
 import type { Session } from '../../session/session.js'
+import { exampleOwnLinks } from '../quick-links/example.js'
 import { type AdmissionData, AdmissionView } from './admission-page.js'
 import { AdmissionsTable, filterAdmissions, payrollFilter, sortAdmissions } from './admissions-page.js'
 import {
@@ -556,15 +557,31 @@ describe('integration journey screen', () => {
     ])
   })
 
-  it('shows Minha integração under Eu only while the person is on the journey', () => {
+  it('knows who is on the journey and keeps the old address working', () => {
+    expect(onJourney({ ...fixtureSession, journey: true })).toBe(true)
+    expect(onJourney({ ...fixtureSession, journey: false })).toBe(false)
+    expect(onJourney({ ...fixtureSession, journey: undefined })).toBe(false)
     const onIt: Session = { ...fixtureSession, roles: ['employee'], journey: true }
-    const after: Session = { ...fixtureSession, roles: ['employee'], journey: false }
-    const unknown: Session = { ...fixtureSession, roles: ['employee'] }
-    expect(onJourney(onIt)).toBe(true)
-    expect(onJourney(after)).toBe(false)
-    expect(onJourney(unknown)).toBe(false)
-    expect(renderSignedIn('/me/integration', onIt, [feature])).toContain('href="/me/integration"')
-    expect(renderSignedIn('/me/integration', after, [feature])).not.toContain('href="/me/integration"')
+    const after: Session = { ...onIt, journey: false }
+    expect(renderSignedIn('/me/journey', onIt, [feature])).toContain('href="/me/journey"')
+    expect(renderSignedIn('/me/journey', after, [feature])).not.toContain('href="/me/journey"')
+    expect(feature.routes.some((route) => route.path === 'me/integration')).toBe(true)
+  })
+
+  it('keeps the links at hand after the journey ends', () => {
+    const html = renderToStaticMarkup(
+      <MemoryRouter>
+        <JourneyScreen
+          journey={{ ...journeyExample(), messages: [], checkins: [] }}
+          links={exampleOwnLinks()}
+          onChanged={() => {}}
+        />
+      </MemoryRouter>,
+    )
+    expect(html).toContain('Sempre à mão')
+    expect(html).toContain('Foto e assinatura de e-mail')
+    expect(html).not.toContain('Qualidade de Vida no Trabalho')
+    expect(html).not.toContain('Nada por aqui ainda')
   })
 
   it('tells who reads the check-in answers', () => {

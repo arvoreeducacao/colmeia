@@ -49,7 +49,7 @@ export const messages = {
       access_systems: 'Sistemas',
       policies: 'Políticas',
       settings: 'Configurações',
-      my_integration: 'Minha integração',
+      my_journey: 'Minha jornada',
       time_clock: 'Ponto e escritório',
       my_team: 'Pessoas',
       team_leadership: '1:1 e feedback',

@@ -51,6 +51,7 @@ import { createPoliciesModule } from './policies/index.js'
 import { createPromotionModule } from './promotion/index.js'
 import { promotionSlack } from './promotion/slack.js'
 import { createPulseModule } from './pulse/index.js'
+import { createPostgresQuickLinkStore, createQuickLinksApi } from './quick-links/index.js'
 import { createGoogleCalendar, loadGoogleCalendarConfig } from './recruiting/channels/google.js'
 import { createTokenCipher } from './recruiting/channels/token-cipher.js'
 import { createWhatsAppMessenger, loadWhatsAppConfig } from './recruiting/channels/whatsapp.js'
@@ -845,6 +846,10 @@ const app = createApp(
     peopleRequests: createPeopleRequestsApi({
       people: core,
       reader: peopleRequestsReaderOf(accountsConfig.internal.propolis),
+    }),
+    quickLinks: createQuickLinksApi({
+      store: createPostgresQuickLinkStore(pool),
+      contracts: time.contracts,
     }),
     agentWork: createAgentWorkApi({ source: new AgentActionLog(pool) }),
     slackConnections,

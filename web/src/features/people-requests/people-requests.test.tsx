@@ -2,8 +2,9 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { fixtureSession } from '../../session/fixture-session.js'
 import { buildNav, navItems } from '../../shell/nav.js'
+import { exampleOwnLinks } from '../quick-links/example.js'
 import { examplePeopleRequests } from './example.js'
-import { feature, showsRequests } from './feature.js'
+import { feature, showsBenefits, showsRequests } from './feature.js'
 import { PeopleRequestsView } from './people-requests-page.js'
 
 const data = examplePeopleRequests()
@@ -51,5 +52,23 @@ describe('requests to the people team', () => {
     expect(showsRequests({ status: 'error', error: new Error('down') })).toBe(true)
     expect(showsRequests({ status: 'ready', data: { board: null, requests: [] } })).toBe(false)
     expect(showsRequests({ status: 'loading' })).toBe(false)
+  })
+
+  it('puts the benefits of the contract above the requests', () => {
+    const html = renderToStaticMarkup(<PeopleRequestsView data={data} links={exampleOwnLinks()} />)
+    expect(html).toContain('Os seus benefícios')
+    expect(html).toContain('para quem é CLT')
+    expect(html).toContain('href="https://docs.example.com/clt"')
+    expect(html).not.toContain('Foto e assinatura de e-mail')
+    expect(html.indexOf('Os seus benefícios')).toBeLessThan(html.indexOf('Esperam a sua resposta'))
+  })
+
+  it('shows the benefits even when the board is off', () => {
+    const off = { board: null, requests: [] }
+    const html = renderToStaticMarkup(<PeopleRequestsView data={off} links={exampleOwnLinks()} />)
+    expect(html).toContain('Árvore para Minha Família')
+    expect(html).not.toContain('Fazer um pedido')
+    expect(showsBenefits({ status: 'ready', data: exampleOwnLinks() })).toBe(true)
+    expect(showsBenefits({ status: 'ready', data: { contract: null, links: [] } })).toBe(false)
   })
 })
