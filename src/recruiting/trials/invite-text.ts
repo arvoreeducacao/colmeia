@@ -10,6 +10,7 @@ export type InviteFacts = {
   openingTitle: string
   stageName: string
   locale: InviteLocale
+  format: 'live' | 'home'
   scheduledAt: string | null
   expiresAt: string
   link: string | null
@@ -38,7 +39,10 @@ function englishInvite(facts: InviteFacts, hours: WorkingHours): string {
     'You solve a coding problem in the browser, working with AI agents.',
     when
       ? `At that time, open ${facts.link ? 'the link below' : 'the link we already sent you'}. Until then, it has your prep space.`
-      : `Do it by ${formatEnglish(facts.expiresAt, hours)}${facts.link ? '.' : ', with the link we already sent you.'}`,
+      : facts.format === 'live'
+        ? `We will be on a call with you. Agree on a time with us by ${formatEnglish(facts.expiresAt, hours)} and open ${facts.link ? 'the link below' : 'the link we already sent you'} when the call starts. Until then, it has your prep space.`
+        : `Do it by ${formatEnglish(facts.expiresAt, hours)}${facts.link ? '.' : ', with the link we already sent you.'}`,
+    ...(when && facts.format === 'live' ? ['We will be on a call with you.'] : []),
     ...(facts.link ? [`Link: ${facts.link}`] : []),
   ].join(' ')
 }
@@ -51,7 +55,18 @@ export function inviteText(facts: InviteFacts, hours: WorkingHours): string {
       greeting,
       `A etapa ${facts.stageName} da vaga ${facts.openingTitle} está marcada para ${formatLocal(facts.scheduledAt, hours)}, no horário de Brasília.`,
       hints[facts.kind],
+      ...(facts.format === 'live' ? ['Vamos estar com você numa chamada.'] : []),
       `Nesse horário, abra o link ${facts.link ? 'abaixo' : 'que já enviamos'}. Até lá, ele mostra o preparo.`,
+      ...(facts.link ? [`Link: ${facts.link}`] : []),
+    ].join(' ')
+  }
+  if (facts.format === 'live') {
+    return [
+      greeting,
+      `A próxima etapa da vaga ${facts.openingTitle} é a ${facts.stageName}.`,
+      hints[facts.kind],
+      'Vamos estar com você numa chamada.',
+      `Combine um horário com a gente até ${formatLocal(facts.expiresAt, hours)} e abra o link ${facts.link ? 'abaixo' : 'que já enviamos'} quando a chamada começar. Até lá, ele mostra o preparo.`,
       ...(facts.link ? [`Link: ${facts.link}`] : []),
     ].join(' ')
   }

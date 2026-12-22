@@ -52,6 +52,8 @@ const renderAttempts = (application: Application, list: CodingAttempt[], initial
     </MemoryRouter>,
   )
 
+const terms = { format: 'home' as const, model: null, budgetUsd: null }
+
 describe('coding plan rules', () => {
   it('groups attempts by challenge in the planned order', () => {
     const groups = challengeGroups([...attempts].reverse())
@@ -69,6 +71,7 @@ describe('coding plan rules', () => {
       minutes: 90,
       locale: 'pt' as const,
       scheduledAt: null,
+      ...terms,
     }
     expect(plannedTotal(attempts, plan)).toBe(3)
     expect(trialScore(attempts, 3)).toEqual({ score: 4.7, done: 2 })
@@ -201,6 +204,7 @@ describe('coding plan data', () => {
         minutes: 60,
         locale: 'pt' as const,
         scheduledAt: null,
+        ...terms,
       }),
     ).rejects.toMatchObject({ status: 400 })
     await expect(
@@ -209,6 +213,7 @@ describe('coding plan data', () => {
         minutes: 700,
         locale: 'pt' as const,
         scheduledAt: null,
+        ...terms,
       }),
     ).rejects.toMatchObject({
       status: 400,
@@ -220,15 +225,23 @@ describe('coding plan data', () => {
         minutes: 60,
         locale: 'pt' as const,
         scheduledAt: null,
+        ...terms,
       }),
     ).rejects.toMatchObject({ status: 422 })
     expect(
-      await mock.setCodingPlan(trial, { challengeIds: ids, minutes: 120, locale: 'en', scheduledAt: null }),
+      await mock.setCodingPlan(trial, {
+        challengeIds: ids,
+        minutes: 120,
+        locale: 'en',
+        scheduledAt: null,
+        ...terms,
+      }),
     ).toEqual({
       challengeIds: ids,
       minutes: 120,
       locale: 'en',
       scheduledAt: null,
+      ...terms,
     })
     expect((await mock.getApplication(exampleIds.ritaApplication)).codingTrial?.plan?.challengeIds).toEqual(
       ids,
@@ -239,6 +252,7 @@ describe('coding plan data', () => {
         minutes: 60,
         locale: 'pt' as const,
         scheduledAt: null,
+        ...terms,
       }),
     ).rejects.toMatchObject({ status: 409 })
   })
@@ -249,6 +263,7 @@ describe('coding plan data', () => {
       minutes: 60,
       locale: 'pt' as const,
       scheduledAt: null,
+      ...terms,
     }
     const fetcher = vi.fn(async () => Response.json({ plan }))
     const http = createHttpRecruitingClient(fetcher)
