@@ -131,6 +131,7 @@ export const trialApi = {
 export type CodingAttempt = {
   status: 'starting' | 'running' | 'grading' | 'done' | 'failed'
   startedAt: string
+  restartedAt: string | null
   deadlineAt: string
   submittedAt: string | null
   budgetUsd: number

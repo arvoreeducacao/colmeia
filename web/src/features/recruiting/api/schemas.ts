@@ -1292,6 +1292,7 @@ export const codingEventSchema = z.object({
     'agent_rename',
     'agent_merge',
     'agent_close',
+    'restart',
   ]),
   actorId: z.string().nullable(),
   data: z.record(z.string(), z.unknown()),

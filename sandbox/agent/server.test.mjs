@@ -296,6 +296,53 @@ describe('sandbox agent server', () => {
     expect(tree.files.map((f) => f.path)).toEqual(['answer.txt'])
   })
 
+  it('saves the project, the copies and the recordings, and brings them back in another environment', async () => {
+    const other = await mkdtemp(path.join(os.tmpdir(), 'agent-other-'))
+    const [from, to] = [path.join(other, 'a'), path.join(other, 'b')]
+    for (const base of [from, to])
+      for (const name of ['workspace', 'agents']) await mkdir(path.join(base, name), { recursive: true })
+    await mkdir(path.join(from, 'workspace', 'node_modules', 'left'), { recursive: true })
+    await mkdir(path.join(from, 'agents', 'agent-2'))
+    await writeFile(path.join(from, 'workspace', 'answer.txt'), '42')
+    await writeFile(path.join(from, 'workspace', 'node_modules', 'left', 'index.js'), 'x')
+    await writeFile(path.join(from, 'agents', 'agent-2', 'copy.txt'), 'copy')
+    await writeFile(path.join(to, 'workspace', 'stale.txt'), 'x')
+    const recording = new Recording()
+    recording.start({ cols: 80, rows: 24 })
+    recording.output('before the stop')
+    const listen = async (base, tape) => {
+      const agent = createAgent({
+        token: TOKEN,
+        root: path.join(base, 'workspace'),
+        worktrees: path.join(base, 'agents'),
+        env: { HOME: base, PATH: process.env.PATH },
+        recording: tape,
+        loadPty: fakePty().loadPty,
+      })
+      await new Promise((resolve) => agent.listen(0, '127.0.0.1', resolve))
+      const ask = (route, init) =>
+        fetch(`http://127.0.0.1:${agent.address().port}${route}`, {
+          ...init,
+          headers: { authorization: `Bearer ${TOKEN}` },
+        })
+      return { agent, ask }
+    }
+    const source = await listen(from, recording)
+    const target = await listen(to, new Recording())
+    const snapshot = Buffer.from(await (await source.ask('/snapshot')).arrayBuffer())
+    expect((await target.ask('/snapshot', { method: 'PUT', body: snapshot })).status).toBe(200)
+    const tree = await (await target.ask('/files')).json()
+    expect(tree.files.map((f) => f.path)).toEqual(['answer.txt'])
+    expect(await readFile(path.join(to, 'agents', 'agent-2', 'copy.txt'), 'utf8')).toBe('copy')
+    await expect(stat(path.join(to, 'workspace', 'node_modules'))).rejects.toThrow()
+    expect(await (await target.ask('/recording')).text()).toContain('before the stop')
+    expect((await target.ask('/snapshot', { method: 'PUT', body: 'broken' })).status).toBe(500)
+    expect(await readFile(path.join(to, 'workspace', 'answer.txt'), 'utf8')).toBe('42')
+    source.agent.close()
+    target.agent.close()
+    await rm(other, { recursive: true, force: true })
+  })
+
   it('proxies a preview to the local port the candidate app listens on', async () => {
     const app = http.createServer((req, res) => res.end(`app saw ${req.url}`))
     await new Promise((resolve) => app.listen(0, '127.0.0.1', resolve))

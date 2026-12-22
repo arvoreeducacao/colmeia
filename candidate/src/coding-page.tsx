@@ -240,6 +240,8 @@ export function CodingPage({ token }: { token: string }) {
   const status = overview?.attempt?.status
   const practiceStatus = overview?.practice?.status
   const waiting = status === 'starting' || status === 'grading' || practiceStatus === 'starting'
+  const opening = status ? overview?.attempt : overview?.practice
+  const restarting = opening?.status === 'starting' && opening.restartedAt !== null
   const live = status === 'running' || practiceStatus === 'running'
   useEffect(() => {
     if (!waiting && !live) return
@@ -343,6 +345,16 @@ export function CodingPage({ token }: { token: string }) {
             {say(
               'Estamos rodando os testes e avaliando. Pode fechar esta página: o time te avisa do próximo passo.',
               'We are running the tests and reviewing it. You can close this page: the team will tell you the next step.',
+            )}
+          </p>
+        </section>
+      ) : restarting ? (
+        <section className="c-card">
+          <h2>{say('O seu ambiente está reiniciando', 'Your environment is restarting')}</h2>
+          <p className="c-muted" aria-live="polite" aria-busy="true">
+            {say(
+              'Os seus arquivos estão salvos. Isso leva até dois minutos, e o seu tempo fica parado até o ambiente abrir.',
+              'Your files are safe. This takes up to two minutes, and your time stops until the environment opens.',
             )}
           </p>
         </section>

@@ -11,6 +11,7 @@ export const replyLimits = {
   terminals: 256 * 1024,
   recording: 32 * MB,
   workspace: 512 * MB,
+  snapshot: 24 * MB,
 }
 
 export type ExecResult = { exitCode: number; output: string; timedOut: boolean }
@@ -40,6 +41,8 @@ export type AgentClient = {
   writeFile(path: string, content: string): Promise<void>
   exportWorkspace(): Promise<ReadableStream<Uint8Array>>
   importWorkspace(tarball: ReadableStream<Uint8Array>): Promise<void>
+  snapshot(): Promise<Uint8Array | null>
+  restore(snapshot: Uint8Array): Promise<void>
   browser(): Promise<BrowserShot | null>
   terminals(): Promise<TerminalActivity[]>
   endTerminal(agent: string): Promise<void>
@@ -158,6 +161,18 @@ export function createAgentClient(
           timeoutMs: 10 * 60_000,
         } as RequestInit & { timeoutMs: number }),
         'import workspace',
+      )
+    },
+    async snapshot() {
+      const response = await call('/snapshot', { timeoutMs: 20_000 })
+      if (response.status === 404) return null
+      await ok(response, 'snapshot')
+      return new Uint8Array(await cappedReply(response, limits.snapshot).arrayBuffer())
+    },
+    async restore(snapshot) {
+      await ok(
+        await call('/snapshot', { method: 'PUT', body: Buffer.from(snapshot), timeoutMs: 60_000 }),
+        'restore',
       )
     },
     async browser() {

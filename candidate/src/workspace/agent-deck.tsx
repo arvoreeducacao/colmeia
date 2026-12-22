@@ -41,6 +41,7 @@ export function AgentDeck({
   token,
   model,
   aiCut,
+  restartedAt,
   agents,
   active,
   onSelect,
@@ -48,10 +49,12 @@ export function AgentDeck({
   token: string
   model: string | null
   aiCut: boolean
+  restartedAt: string | null
   agents: Agents
   active: string
   onSelect: (key: string) => void
 }) {
+  const [seenRestart, setSeenRestart] = useState<string | null>(null)
   const [creating, setCreating] = useState(false)
   const [failure, setFailure] = useState<string | null>(null)
   const [renaming, setRenaming] = useState<string | null>(null)
@@ -193,6 +196,25 @@ export function AgentDeck({
           <div className="w-band" role="alert">
             <i className="e-dot warn" />
             <p>{failure}</p>
+          </div>
+        ) : null}
+        {restartedAt && restartedAt !== seenRestart ? (
+          <div className="w-band" role="status">
+            <i className="e-dot warn" />
+            <p>
+              {say(
+                'O ambiente reiniciou. Os seus arquivos estão salvos, e a conversa com o Claude começou de novo.',
+                'The environment restarted. Your files are safe, and the conversation with Claude started over.',
+              )}
+            </p>
+            <button
+              type="button"
+              className="w-icon"
+              aria-label={say('Fechar o aviso', 'Close the notice')}
+              onClick={() => setSeenRestart(restartedAt)}
+            >
+              <X size={12} weight="bold" />
+            </button>
           </div>
         ) : null}
         {list.map((agent) => (

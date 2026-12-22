@@ -1,8 +1,9 @@
 import { spawn } from 'node:child_process'
 import { timingSafeEqual } from 'node:crypto'
-import { mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import http from 'node:http'
 import net from 'node:net'
+import os from 'node:os'
 import path from 'node:path'
 import { AGENT_CDP_PORT } from './chromium.mjs'
 import { createLiveBrowser } from './live-browser.mjs'
@@ -17,6 +18,18 @@ const MAX_BATCH = 20_000_000
 const MAX_TREE = 3_000
 const MAX_EXEC_MS = 15 * 60_000
 const TAR_EXCLUDES = ['./.cache', './.npm']
+const SNAPSHOT_EXCLUDES = [
+  'node_modules',
+  '.venv',
+  'venv',
+  '__pycache__',
+  '.pytest_cache',
+  '.next',
+  '.cache',
+  '.npm',
+]
+const MAX_SNAPSHOT = 32_000_000
+const RECORDINGS = 'recordings'
 const CDP_URL = `http://127.0.0.1:${AGENT_CDP_PORT}`
 const MAIN = 'main'
 const AGENT_KEY = /^agent-\d{1,3}$/
@@ -150,6 +163,64 @@ async function installSetup(home, { skills = [], claudeMd = null }) {
   if (claudeMd) await writeFile(path.join(base, 'CLAUDE.md'), claudeMd)
 }
 
+const isDirectory = async (target) => (await stat(target).catch(() => null))?.isDirectory() ?? false
+
+const tarStep = (args) =>
+  new Promise((resolve, reject) => {
+    const tar = spawn('tar', args, { stdio: 'ignore' })
+    tar.on('error', reject)
+    tar.on('close', (code) => (code === 0 ? resolve() : reject(new Error('tar'))))
+  })
+
+async function sendSnapshot(res, { root, worktrees, tapes }) {
+  const temporary = await mkdtemp(path.join(os.tmpdir(), 'snapshot-'))
+  try {
+    await mkdir(path.join(temporary, RECORDINGS))
+    for (const { agent, text } of tapes)
+      if (text) await writeFile(path.join(temporary, RECORDINGS, `${agent}.cast`), text)
+    const folders = [path.join(temporary, RECORDINGS), root]
+    if (await isDirectory(worktrees)) folders.push(worktrees)
+    const tar = spawn('tar', [
+      '-czf',
+      '-',
+      ...SNAPSHOT_EXCLUDES.map((name) => `--exclude=${name}`),
+      ...folders.flatMap((folder) => ['-C', path.dirname(folder), path.basename(folder)]),
+    ])
+    tar.stderr.resume()
+    res.writeHead(200, { 'content-type': 'application/gzip', 'cache-control': 'no-store' })
+    tar.stdout.pipe(res, { end: false })
+    res.on('close', () => tar.kill('SIGKILL'))
+    const code = await new Promise((resolve) => {
+      tar.on('error', () => resolve(-1))
+      tar.on('close', resolve)
+    })
+    if (code === 0 || code === 1) res.end()
+    else res.destroy()
+  } finally {
+    await rm(temporary, { recursive: true, force: true })
+  }
+}
+
+async function restoreSnapshot(body, { root, worktrees, terminals }) {
+  const temporary = await mkdtemp(path.join(os.tmpdir(), 'snapshot-'))
+  try {
+    const file = path.join(temporary, 'snapshot.tgz')
+    await writeFile(file, body)
+    const extract = (folder, name) => tarStep(['-xzf', file, '--no-same-owner', '-C', folder, name])
+    await extract(temporary, RECORDINGS)
+    await clearDir(root)
+    await extract(path.dirname(root), path.basename(root))
+    if (await isDirectory(worktrees)) await extract(path.dirname(worktrees), path.basename(worktrees))
+    for (const name of await readdir(path.join(temporary, RECORDINGS)))
+      await terminals.resume(
+        name.replace(/\.cast$/, ''),
+        await readFile(path.join(temporary, RECORDINGS, name), 'utf8'),
+      )
+  } finally {
+    await rm(temporary, { recursive: true, force: true })
+  }
+}
+
 function createTerminal({ root, env, loadPty, recording, quietMs = QUIET_MS }) {
   const replay = new Replay()
   const clients = new Set()
@@ -252,6 +323,10 @@ function createTerminal({ root, env, loadPty, recording, quietMs = QUIET_MS }) {
     clients: () => clients.size,
     lastOutputAt: () => lastOutputAt,
     recording: () => recording.text(),
+    resume(text) {
+      recording.resume(text)
+      recording.output(RESET)
+    },
   }
 }
 
@@ -273,14 +348,19 @@ function createTerminals({ root, worktrees, env, loadPty, recording, quietMs }) 
     return terminal
   }
   open(MAIN, root, recording)
+  const of = async (key) => {
+    if (key === MAIN) return terminals.get(MAIN)
+    if (!AGENT_KEY.test(key)) return null
+    const cwd = path.join(worktrees, key)
+    if (!(await isDirectory(cwd))) return null
+    return terminals.get(key) ?? open(key, cwd, new Recording({ limit: AGENT_RECORDING_BYTES }))
+  }
   return {
-    async of(key) {
-      if (key === MAIN) return terminals.get(MAIN)
-      if (!AGENT_KEY.test(key)) return null
-      const cwd = path.join(worktrees, key)
-      if (!(await stat(cwd).catch(() => null))?.isDirectory()) return null
-      return terminals.get(key) ?? open(key, cwd, new Recording({ limit: AGENT_RECORDING_BYTES }))
+    of,
+    async resume(key, text) {
+      ;(await of(key))?.resume(text)
     },
+    tapes: () => [...terminals].map(([agent, terminal]) => ({ agent, text: terminal.recording() })),
     known: (key) => terminals.get(key) ?? null,
     list: () => [...terminals].map(([agent, terminal]) => ({ agent, lastOutputAt: terminal.lastOutputAt() })),
     clients: () => [...terminals.values()].reduce((total, terminal) => total + terminal.clients(), 0),
@@ -439,6 +519,11 @@ export function createAgent({
     }
     if (route === 'PUT /setup') {
       await installSetup(home, await readJson(req, MAX_BATCH))
+      return send(res, 200, { ok: true })
+    }
+    if (route === 'GET /snapshot') return sendSnapshot(res, { root, worktrees, tapes: terminals.tapes() })
+    if (route === 'PUT /snapshot') {
+      await restoreSnapshot(await readBody(req, MAX_SNAPSHOT), { root, worktrees, terminals })
       return send(res, 200, { ok: true })
     }
     if (route === 'GET /workspace') {
