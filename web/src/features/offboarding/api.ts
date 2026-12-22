@@ -15,15 +15,7 @@ import { type TalkInput, type TalkPage, talkPageSchema } from '../../../../src/o
 import { ApiError, fetchJsonOr } from '../../api/fetch-json.js'
 import { flowsApi } from '../admission/api.js'
 
-export type {
-  DecidedBy,
-  ExitReason,
-  ExitSettings,
-  RegisteredAsk,
-  RegisteredContact,
-  TalkInput,
-  TalkPage,
-}
+export type { DecidedBy, ExitReason, ExitSettings, RegisteredAsk, RegisteredContact, TalkInput, TalkPage }
 
 export const offboardingApi = '/api/offboarding'
 
