@@ -1,0 +1,79 @@
+.ql {
+  display: grid;
+  gap: var(--cera-space-10);
+  margin-bottom: var(--cera-space-14);
+}
+
+.ql-title {
+  font-size: var(--cera-text-20);
+  letter-spacing: -0.01em;
+}
+
+.ql-for {
+  font-size: var(--cera-text-13);
+  font-weight: 400;
+  letter-spacing: 0;
+  color: var(--muted);
+}
+
+.ql-admin-row {
+  grid-template-columns: minmax(0, 1fr) 140px 140px auto;
+}
+
+.ql-cell {
+  font-size: var(--cera-text-13);
+  color: var(--ink);
+}
+
+.e-dialog-center.ql-dialog {
+  --dialog-width: 480px;
+}
+
+.ql-form {
+  display: grid;
+  gap: var(--cera-space-6);
+}
+
+.ql-field {
+  display: grid;
+  gap: var(--cera-space-1);
+}
+
+.ql-who {
+  display: grid;
+  gap: var(--cera-space-2);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.ql-who legend {
+  padding: 0;
+}
+
+.ql-checks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--cera-space-2) var(--cera-space-6);
+  margin-top: var(--cera-space-2);
+}
+
+.ql-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--cera-space-2);
+}
+
+.ql-form .ql-remove {
+  margin-right: auto;
+  color: var(--risk);
+}
+
+@media (max-width: 720px) {
+  .ql-admin-row {
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: start;
+  }
+}

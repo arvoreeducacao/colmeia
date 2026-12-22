@@ -736,7 +736,7 @@ describe.skipIf(!testDatabaseUrl)('admission agent', () => {
     })
     expect((await stepsOf(id)).journey_week_checkin).toMatchObject({ status: 'waiting', approval: null })
     expect(journeyDms.at(-1)?.text).toContain('Como foi a primeira semana? Responde aqui:')
-    expect(journeyDms.at(-1)?.text).toContain('https://people.example.com/me/integration')
+    expect(journeyDms.at(-1)?.text).toContain('https://people.example.com/me/journey')
 
     const viewer = { personId, roles: [] }
     const mine = await admission.journey.mine(viewer)

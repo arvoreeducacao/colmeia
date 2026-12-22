@@ -1,5 +1,6 @@
 import { Handshake } from '@phosphor-icons/react'
 import { type FormEvent, useId, useState } from 'react'
+import { useResource } from '../../api/use-resource.js'
 import { formatCalendarDate } from '../../i18n/format.js'
 import { PageHeader } from '../../shell/page-header.js'
 import { Button } from '../../ui/button.js'
@@ -7,6 +8,8 @@ import { EmptyState } from '../../ui/empty-state.js'
 import { Textarea } from '../../ui/input.js'
 import { RadioGroup } from '../../ui/radio-group.js'
 import { ResourceView } from '../../ui/resource-view.js'
+import { loadOwnLinks, type OwnLinks } from '../quick-links/api.js'
+import { linksIn, OwnLinksGroup } from '../quick-links/own-links.js'
 import { useReloadable } from '../time/use-reloadable.js'
 import { answerCheckin, type JourneyView, loadJourney } from './api.js'
 import { messages } from './messages.js'
@@ -107,16 +110,19 @@ function CheckinForm({
 
 export function JourneyScreen({
   journey,
+  links = null,
   onChanged,
   sent = false,
   fetcher,
 }: {
   journey: JourneyView
+  links?: OwnLinks | null
   onChanged: () => void
   sent?: boolean
   fetcher?: typeof fetch
 }) {
-  if (journey.checkins.length === 0 && journey.messages.length === 0) {
+  const hasLinks = linksIn(links, 'journey').length > 0
+  if (journey.checkins.length === 0 && journey.messages.length === 0 && !hasLinks) {
     return <EmptyState icon={Handshake} title={text.empty.title} text={text.empty.text} />
   }
   return (
@@ -135,6 +141,7 @@ export function JourneyScreen({
           fetcher={fetcher}
         />
       ))}
+      <OwnLinksGroup own={links} place="journey" />
       {journey.messages.length > 0 ? (
         <section aria-labelledby="jr-messages" className="jr-messages">
           <h2 className="jr-h" id="jr-messages">
@@ -161,6 +168,7 @@ export function JourneyScreen({
 
 export function JourneyPage() {
   const { resource, reload } = useReloadable(() => loadJourney)
+  const links = useResource(loadOwnLinks)
   const [sent, setSent] = useState(false)
   return (
     <>
@@ -170,6 +178,7 @@ export function JourneyPage() {
           {(journey) => (
             <JourneyScreen
               journey={journey}
+              links={links.status === 'ready' ? links.data : null}
               sent={sent}
               onChanged={() => {
                 setSent(true)

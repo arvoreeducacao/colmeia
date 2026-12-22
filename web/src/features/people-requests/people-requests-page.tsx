@@ -6,6 +6,8 @@ import { pageTitle } from '../../shell/page-header.js'
 import { EmptyState } from '../../ui/empty-state.js'
 import { ResourceView } from '../../ui/resource-view.js'
 import { StatusDot } from '../../ui/status-dot.js'
+import { loadOwnLinks, type OwnLinks } from '../quick-links/api.js'
+import { linksIn, OwnLinksGroup } from '../quick-links/own-links.js'
 import { formatDay } from '../recruiting/format.js'
 import { MineLoading } from '../recruiting/my-openings-page.js'
 import { loadPeopleRequests, type OwnRequest, type PeopleRequests } from './api.js'
@@ -60,7 +62,7 @@ function Group({ title, requests }: { title: string; requests: readonly OwnReque
   if (requests.length === 0) return null
   return (
     <section className="mo-group">
-      <h3 className="mo-group-title">
+      <h3 className="mo-group-title ql-title">
         {title}
         <span className="e-num">{requests.length}</span>
       </h3>
@@ -73,16 +75,23 @@ function Group({ title, requests }: { title: string; requests: readonly OwnReque
   )
 }
 
-export function PeopleRequestsView({ data }: { data: PeopleRequests }) {
+export function PeopleRequestsView({
+  data,
+  links = null,
+}: {
+  data: PeopleRequests
+  links?: OwnLinks | null
+}) {
   const { board, requests } = data
-  if (!board) return <EmptyState icon={Tray} title={t.off} />
+  const benefits = linksIn(links, 'benefits').length > 0
+  if (!board && !benefits) return <EmptyState icon={Tray} title={t.off} />
   const waiting = waitingOnYou(requests)
   return (
     <div className="mo">
       <header className="mo-head">
         <p className="mo-eyebrow">{t.eyebrow}</p>
         <h2 className="mo-h1">{t.title}</h2>
-        {requests.length > 0 ? (
+        {board && (benefits || requests.length > 0) ? (
           <div className="mo-summary-row">
             <p className="mo-summary">
               <b>{plural(requests.length, t.open)}</b>
@@ -92,17 +101,18 @@ export function PeopleRequestsView({ data }: { data: PeopleRequests }) {
           </div>
         ) : null}
       </header>
-      {requests.length === 0 ? (
+      {board && requests.length === 0 && !benefits ? (
         <div className="mo-empty">
           <EmptyState icon={Tray} title={t.empty} action={<AskLink url={board.newRequestUrl} />} />
         </div>
       ) : (
         <div className="mo-main">
+          <OwnLinksGroup own={links} place="benefits" />
           <Group title={t.groups.waiting} requests={waiting} />
           <Group title={t.groups.people} requests={requests.filter((request) => !request.waitingOnYou)} />
         </div>
       )}
-      {board.description ? (
+      {board?.description ? (
         <aside className="mo-side" aria-label={t.what}>
           <h3 className="mo-side-title">{t.what}</h3>
           <p className="pr-what">{board.description}</p>
@@ -122,6 +132,7 @@ export function PeopleRequestsPage() {
     [round],
   )
   const resource = useResource(load)
+  const links = useResource(loadOwnLinks)
 
   useEffect(() => {
     document.title = pageTitle(t.title)
@@ -144,7 +155,9 @@ export function PeopleRequestsPage() {
           <MineLoading eyebrow={t.eyebrow} title={t.title} label={t.loading} />
         ) : (
           <ResourceView resource={resource} loading={t.loading} shape="groups" error={t.failure}>
-            {(data) => <PeopleRequestsView data={data} />}
+            {(data) => (
+              <PeopleRequestsView data={data} links={links.status === 'ready' ? links.data : null} />
+            )}
           </ResourceView>
         )}
       </div>

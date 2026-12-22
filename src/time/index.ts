@@ -51,6 +51,7 @@ export type TimeModule = {
   onTimeOffRequested(listener: (request: TimeOffRequested) => Promise<void>): void
   onTimeOffDecided(listener: (decision: TimeOffDecided) => Promise<void>): void
   timeOff: TimeOffService
+  contracts: Pick<TimeOffRepository, 'listContractTypes'>
   clock: OwnClockService
 }
 
@@ -193,6 +194,7 @@ export function createTimeModule(deps: TimeModuleDeps): TimeModule {
   return {
     routes,
     timeOff,
+    contracts: timeOffRepository,
     clock,
     syncOnce,
     importVacationsOnce,

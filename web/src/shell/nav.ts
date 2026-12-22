@@ -76,7 +76,7 @@ const slotDefinitions = {
   team_development: { group: 'my_team', icon: Plant },
   team_time_off: { group: 'my_team', icon: SunHorizon },
   team_climate: { group: 'my_team', icon: Thermometer },
-  my_integration: { group: 'me', icon: Handshake },
+  my_journey: { group: 'me', icon: Handshake },
   time_clock: { group: 'me', icon: Clock },
   my_listening: { group: 'me', icon: Ear },
   my_conversations: { group: 'me', icon: ChatsCircle },
