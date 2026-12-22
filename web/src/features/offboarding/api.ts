@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { type ExitNumbers, exitNumbersSchema } from '../../../../src/offboarding/numbers-model.js'
 import {
   type DecidedBy,
   type ExitReason,
@@ -181,6 +182,9 @@ export const leaveTalkOut = (
     { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ reason }) },
     fetcher,
   )
+
+export const loadNumbers = (period: string, signal: AbortSignal): Promise<ExitNumbers> =>
+  fetchJsonOr(`${offboardingApi}/numbers?period=${encodeURIComponent(period)}`, exitNumbersSchema, { signal })
 
 const reasonsPath = `${offboardingApi}/reasons`
 
