@@ -1,4 +1,5 @@
 import { ECSClient } from '@aws-sdk/client-ecs'
+import { S3Client } from '@aws-sdk/client-s3'
 import { serve } from '@hono/node-server'
 import { createAccessModule } from './access/index.js'
 import { createAccountsModule, loadAccountsConfig, SIGN_UP_SYSTEMS } from './accounts/index.js'
@@ -62,6 +63,7 @@ import { createElevenLabsTranscriber } from './recruiting/recorder/transcriber.j
 import { profileLockOf } from './recruiting/sourcing/profile-lock.js'
 import { createVoiceClient, loadVoiceConfig } from './recruiting/trials/voice.js'
 import { createReviewsModule } from './reviews/index.js'
+import { AuditCopy, auditCopyConfigOf, createS3AuditStorage, pauseAuditCopy } from './security/audit-copy.js'
 import { createKeyProvider, loadKeyConfig } from './security/keys.js'
 import { FieldVault } from './security/vault.js'
 import { createApp } from './server/app.js'
@@ -854,6 +856,19 @@ const app = createApp(
 )
 if (!config.sessionSecret || !googleEnabled(config.google))
   console.warn('Google sign-in is not configured: MCP is off')
+const auditCopyConfig = auditCopyConfigOf(process.env)
+if (auditCopyConfig) {
+  const auditCopy = new AuditCopy({
+    pool,
+    storage: createS3AuditStorage(auditCopyConfig.bucket, new S3Client({ region: auditCopyConfig.region })),
+  })
+  backgroundLoops.push(() => auditCopy.start())
+} else {
+  console.warn('AUDIT_COPY_BUCKET is not set: the audit stays only in the database')
+  backgroundLoops.push(() => {
+    pauseAuditCopy(pool).catch((error: unknown) => console.error('audit copy pause failed', error))
+  })
+}
 const server = serve({ fetch: app.fetch, port: config.port }, (info) => {
   console.log(`colmeia listening on ${info.port}`)
 })
