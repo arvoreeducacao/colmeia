@@ -19,6 +19,7 @@ import { canPublish } from './challenge.js'
 import type { Defense } from './defense.js'
 import { freePractice } from './free-practice.js'
 import { type CodingLocale, codingLocaleOf } from './locale.js'
+import { hasRemote, withoutKeys } from './mcp-servers.js'
 import { DEFAULT_PREP_KIT, type PrepKit, prepKitSchema } from './prep.js'
 import {
   type CandidateSetup,
@@ -291,6 +292,8 @@ const diffRef = (candidateId: string, sessionId: string): SealedRef => ({
   tier: 'personal',
   scope: sessionId,
 })
+
+const NEXT_CHALLENGE_MS = 30_000
 
 const setupRef = (candidateId: string, trialId: string): SealedRef => ({
   subject: { kind: 'candidate', id: candidateId },
@@ -776,8 +779,8 @@ export class CodingStore {
       const text = await this.vault.readOne(reader, { ...ref, sealed: rows[0]?.setup ?? null })
       const next = change(text ? setupSchema.parse(JSON.parse(text)) : EMPTY_SETUP)
       await client.query(
-        'UPDATE recruiting_coding_setups SET setup = $2, updated_at = now() WHERE trial_id = $1',
-        [trial.id, await this.vault.seal(ref, JSON.stringify(next))],
+        'UPDATE recruiting_coding_setups SET setup = $2, has_keys = $3, updated_at = now() WHERE trial_id = $1',
+        [trial.id, await this.vault.seal(ref, JSON.stringify(next)), hasRemote(next.mcpServers)],
       )
       await client.query('COMMIT')
       return next
@@ -786,6 +789,48 @@ export class CodingStore {
       throw error
     } finally {
       client.release()
+    }
+  }
+
+  async clearKeys(reader: Reader, now: Date): Promise<void> {
+    const { rows } = await this.pool.query<{ id: string; candidateId: string }>(
+      `SELECT t.id, a.candidate_id AS "candidateId"
+       FROM recruiting_coding_setups u
+       JOIN recruiting_trials t ON t.id = u.trial_id
+       JOIN recruiting_applications a ON a.id = t.application_id
+       WHERE u.has_keys
+         AND NOT EXISTS (
+           SELECT 1 FROM recruiting_coding_sessions s
+           WHERE s.trial_id = t.id AND s.status IN ('starting', 'running')
+         )
+         AND (
+           t.status <> 'invited' OR t.expires_at <= $1
+           OR (
+             EXISTS (SELECT 1 FROM recruiting_coding_sessions s WHERE s.trial_id = t.id AND NOT s.practice)
+             AND NOT EXISTS (
+               SELECT 1 FROM recruiting_coding_sessions s
+               WHERE s.trial_id = t.id AND NOT s.practice
+                 AND ((s.status = 'failed' AND s.deadline_at > $1) OR s.submitted_at > $2)
+             )
+           )
+         )`,
+      [now, new Date(now.getTime() - NEXT_CHALLENGE_MS)],
+    )
+    for (const { id, candidateId } of rows) {
+      const ref = setupRef(candidateId, id)
+      const { rows: found } = await this.pool.query<{ setup: string }>(
+        'SELECT setup FROM recruiting_coding_setups WHERE trial_id = $1',
+        [id],
+      )
+      const text = await this.vault.readOne(reader, { ...ref, sealed: found[0]?.setup ?? null })
+      const setup = text ? setupSchema.parse(JSON.parse(text)) : EMPTY_SETUP
+      await this.pool.query(
+        'UPDATE recruiting_coding_setups SET setup = $2, has_keys = false WHERE trial_id = $1',
+        [
+          id,
+          await this.vault.seal(ref, JSON.stringify({ ...setup, mcpServers: withoutKeys(setup.mcpServers) })),
+        ],
+      )
     }
   }
 
