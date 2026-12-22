@@ -67,9 +67,13 @@ function Loaded({
   )
   if (state.status === 'loading')
     return (
-      <p className="e-muted" role="status">
-        {messages.loading}
-      </p>
+      <div className="rc-brought" role="status" aria-busy="true">
+        <span className="e-visually-hidden">{messages.loading}</span>
+        {installed.skills.map((name) => (
+          <i key={name} className="sk-bone rc-bone-line" />
+        ))}
+        {installed.claudeMd ? <i className="sk-bone rc-bone-textarea" /> : null}
+      </div>
     )
   if (state.status === 'error')
     return (
