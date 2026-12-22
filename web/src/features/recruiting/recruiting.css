@@ -5489,6 +5489,12 @@
   grid-column: 1 / -1;
 }
 
+.rc-prep-practice .e-seg {
+  align-self: flex-start;
+  max-width: 100%;
+  overflow-x: auto;
+}
+
 .rc-prep-spent {
   margin: 0;
   font-size: 13px;

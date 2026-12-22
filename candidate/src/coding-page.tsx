@@ -44,7 +44,7 @@ function Prep({
       <h2>Prepare-se</h2>
       {prep.howWeWork ? <Brief text={prep.howWeWork} /> : null}
       {prep.sections.map((section) => (
-        <div key={section.title}>
+        <div key={section.title} className="c-prep-section">
           <h3>{section.title}</h3>
           {section.body ? <Brief text={section.body} /> : null}
           {section.links.length ? (
