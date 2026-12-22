@@ -17,6 +17,7 @@ export const exampleRequestIds = {
   arriving: '00000000-0000-4000-8000-dddd00000001',
   proposed: '00000000-0000-4000-8000-dddd00000002',
   arrived: '00000000-0000-4000-8000-dddd00000003',
+  firstDays: '00000000-0000-4000-8000-dddd00000004',
 }
 
 const positionId = (title: string) =>
@@ -32,6 +33,11 @@ function nextMonday(from: string): string {
 }
 
 const startDate = () => nextMonday(today())
+
+const mondayOf = (date: string) => addDays(date, -((new Date(`${date}T12:00:00Z`).getUTCDay() + 6) % 7))
+
+export const startedOn = (requestId: string) =>
+  requestId === exampleRequestIds.firstDays ? mondayOf(today()) : addDays(startDate(), -21)
 
 const at = (date: string, time: string) => `${date}T${time}:00-03:00`
 
@@ -152,7 +158,89 @@ function meetings(anchor: string): BookedMeeting[] {
   })
 }
 
+const arrivedNames: Record<string, string> = {
+  [exampleRequestIds.firstDays]: 'Caio Prado',
+  [exampleRequestIds.arrived]: 'Téo Lins',
+}
+
+const firstWord = (name: string) => name.split(' ')[0] ?? name
+
+function renamed<T>(value: T, from: string, to: string): T {
+  return JSON.parse(JSON.stringify(value).replaceAll(from, to)) as T
+}
+
 export function admissionViewExample(requestId: string): RequestView {
+  const name = arrivedNames[requestId]
+  if (name) {
+    const view = arrivedExample(requestId)
+    return renamed(renamed(view, 'Aurora Lins', name), 'Aurora', firstWord(name))
+  }
+  return beforeExample(requestId)
+}
+
+function arrivedExample(requestId: string): RequestView {
+  const template = { id: '00000000-0000-4000-8000-ffff00000001', name: 'CLT', version: 3 }
+  const arrival = startedOn(requestId)
+  return {
+    request: request(requestId, 'Admissão · Aurora Lins', arrival),
+    template,
+    steps: steps(arrival, {
+      record: { status: 'done', note: 'Cadastro criado.' },
+      contract: { status: 'done', note: 'Assinado no Signatree.' },
+      first_week: { status: 'done', note: '4 reuniões marcadas.', output: { meetings: meetings(arrival) } },
+      accounts: { status: 'done', note: 'Contas criadas.' },
+      equipment: { status: 'done', note: 'Notebook entregue.' },
+      documents: { status: 'done', note: '7 de 7 documentos.' },
+      signature: { status: 'done', note: 'Contrato assinado.' },
+      leader_brief: { status: 'done', note: 'Ícaro recebeu o resumo da chegada.' },
+      ...Object.fromEntries(
+        [
+          'proposal_email',
+          'medical_exam_email',
+          'bank_account_email',
+          'equipment_email',
+          'first_day_email',
+          'work_email_email',
+        ].map((key, index) => [
+          key,
+          {
+            status: 'done' as const,
+            note: 'Aprovado e mandado por e-mail.',
+            output: {
+              draft: 'Oi, Aurora! Está tudo certo para a sua chegada.',
+              sentAt: isoAt(addDays(arrival, index * 2 - 14), '09:00'),
+            },
+          },
+        ]),
+      ),
+      access: { status: 'done', note: '3 acessos liberados.' },
+      first_day: { status: 'done', note: 'Aurora começou. A IA abriu o período de experiência.' },
+      kit: { status: 'done', note: 'Kit entregue.' },
+      journey_day_one: { status: 'done', note: 'Mensagem enviada no Slack.' },
+      journey_videos: {
+        status: 'awaiting_approval',
+        note: 'O texto do modelo tem um trecho para completar. Complete aqui na mensagem ou no modelo.',
+        output: {
+          draft:
+            'Oi, Aurora! Hoje é dia de conhecer a Árvore pelos vídeos de onboarding: [cole aqui o link dos vídeos]. Eles contam a nossa história, como trabalhamos e quem é quem.',
+          sentAt: null,
+          needsText: true,
+        },
+      },
+      journey_racial_literacy: { status: 'done', note: 'Mensagem enviada no Slack.' },
+      journey_week_checkin: {
+        status: 'awaiting_approval',
+        note: 'Convite pronto. Aprove para a IA mandar no Slack.',
+        output: {
+          draft:
+            'Oi, Aurora! Como foi a primeira semana? São 4 perguntas rápidas. O time de Gente lê as respostas e, se algo precisar de atenção, combina um próximo passo com Ícaro.',
+        },
+      },
+    }),
+  }
+}
+
+function beforeExample(requestId: string): RequestView {
   const template = { id: '00000000-0000-4000-8000-ffff00000001', name: 'CLT', version: 2 }
   if (requestId === exampleRequestIds.proposed) {
     return {
@@ -162,66 +250,6 @@ export function admissionViewExample(requestId: string): RequestView {
         record: {
           status: 'awaiting_approval',
           note: 'Cadastro proposto. Falta o cargo e a data de início.',
-        },
-      }),
-    }
-  }
-  if (requestId === exampleRequestIds.arrived) {
-    const arrival = addDays(startDate(), -21)
-    return {
-      request: request(requestId, 'Admissão · Aurora Lins', arrival),
-      template: { ...template, version: 3 },
-      steps: steps(arrival, {
-        record: { status: 'done', note: 'Cadastro criado.' },
-        contract: { status: 'done', note: 'Assinado no Signatree.' },
-        first_week: { status: 'done', note: '4 reuniões marcadas.', output: { meetings: meetings(arrival) } },
-        accounts: { status: 'done', note: 'Contas criadas.' },
-        equipment: { status: 'done', note: 'Notebook entregue.' },
-        documents: { status: 'done', note: '7 de 7 documentos.' },
-        signature: { status: 'done', note: 'Contrato assinado.' },
-        leader_brief: { status: 'done', note: 'Ícaro recebeu o resumo da chegada.' },
-        ...Object.fromEntries(
-          [
-            'proposal_email',
-            'medical_exam_email',
-            'bank_account_email',
-            'equipment_email',
-            'first_day_email',
-            'work_email_email',
-          ].map((key, index) => [
-            key,
-            {
-              status: 'done' as const,
-              note: 'Aprovado e mandado por e-mail.',
-              output: {
-                draft: 'Oi, Aurora! Está tudo certo para a sua chegada.',
-                sentAt: isoAt(addDays(arrival, index * 2 - 14), '09:00'),
-              },
-            },
-          ]),
-        ),
-        access: { status: 'done', note: '3 acessos liberados.' },
-        first_day: { status: 'done', note: 'Aurora começou. A IA abriu o período de experiência.' },
-        kit: { status: 'done', note: 'Kit entregue.' },
-        journey_day_one: { status: 'done', note: 'Mensagem enviada no Slack.' },
-        journey_videos: {
-          status: 'awaiting_approval',
-          note: 'O texto do modelo tem um trecho para completar. Complete aqui na mensagem ou no modelo.',
-          output: {
-            draft:
-              'Oi, Aurora! Hoje é dia de conhecer a Árvore pelos vídeos de onboarding: [cole aqui o link dos vídeos]. Eles contam a nossa história, como trabalhamos e quem é quem.',
-            sentAt: null,
-            needsText: true,
-          },
-        },
-        journey_racial_literacy: { status: 'done', note: 'Mensagem enviada no Slack.' },
-        journey_week_checkin: {
-          status: 'awaiting_approval',
-          note: 'Convite pronto. Aprove para a IA mandar no Slack.',
-          output: {
-            draft:
-              'Oi, Aurora! Como foi a primeira semana? São 4 perguntas rápidas. O time de Gente lê as respostas e, se algo precisar de atenção, combina um próximo passo com Ícaro.',
-          },
         },
       }),
     }
@@ -309,6 +337,20 @@ export function admissionViewExample(requestId: string): RequestView {
 }
 
 export function recordExample(requestId: string = exampleRequestIds.arriving): RecordView {
+  const arrivedName = arrivedNames[requestId]
+  if (arrivedName) {
+    const view = recordExample(exampleRequestIds.arriving)
+    return {
+      ...view,
+      record: {
+        ...view.record,
+        name: arrivedName,
+        preferredName: firstWord(arrivedName),
+        workEmail: 'pessoa.nova@example.com',
+        startDate: startedOn(requestId),
+      },
+    }
+  }
   if (requestId === exampleRequestIds.proposed) {
     return {
       status: 'awaiting_approval',

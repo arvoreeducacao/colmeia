@@ -554,6 +554,40 @@ export class ProbationService {
     )
   }
 
+  async datesOf(personIds: readonly string[]) {
+    const wanted = new Set(personIds)
+    const latest = new Map<string, PeriodRow>()
+    if (wanted.size > 0) {
+      for (const period of await this.deps.store.periods()) {
+        if (!wanted.has(period.personId) || period.status === 'cancelled') continue
+        const known = latest.get(period.personId)
+        if (!known || period.createdAt > known.createdAt) latest.set(period.personId, period)
+      }
+    }
+    const checkpoints = await this.deps.store.checkpoints([...latest.values()].map((period) => period.id))
+    const checkins = await this.deps.store.checkins(checkpoints.map((checkpoint) => checkpoint.id))
+    const answered = new Set(
+      checkins.filter((item) => item.answeredAt).map((item) => `${item.checkpointId}:${item.respondent}`),
+    )
+    return new Map(
+      [...latest].map(([personId, period]) => [
+        personId,
+        {
+          id: period.id,
+          conversations: checkpoints
+            .filter((checkpoint) => checkpoint.periodId === period.id)
+            .map(({ id, day, dueOn: due, status }) => ({
+              day,
+              dueOn: due,
+              status,
+              personAnswered: answered.has(`${id}:person`),
+              leaderAnswered: answered.has(`${id}:leader`),
+            })),
+        },
+      ]),
+    )
+  }
+
   async detail(viewer: Viewer, id: string) {
     const period = await this.requirePeriod(viewer, id, 'probation_detail')
     const reader: Reader = { personId: viewer.personId, purpose: 'probation_detail' }

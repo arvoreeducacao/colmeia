@@ -16,6 +16,7 @@ import {
   isLesson,
   type Lesson,
   type LessonKind,
+  onboardingTypeId,
   type Track,
   type TrackType,
   trackSchema,
@@ -30,6 +31,7 @@ import {
   type CheckResult,
   canOpen,
   checkAnswer,
+  firstDoneAt,
   hasLessons,
   isRequired,
   type LessonCompletion,
@@ -37,6 +39,7 @@ import {
   lessonsOf,
   linkedTrackIds,
   localDate,
+  type PathLesson,
   type PathMoment,
   type PublicLesson,
   privacyLessonIds,
@@ -87,6 +90,11 @@ export class LearningError extends Error {
 }
 
 export type LessonPointer = { trackId: string; unitId: string; lessonId: string }
+
+export type OnboardingContent = Pick<
+  PathLesson,
+  'title' | 'kind' | 'minutes' | 'day' | 'required' | 'opensOn' | 'state'
+> & { trackId: string; trackTitle: string; lessonId: string; completedOn: string | null }
 
 export type MyLearning = {
   streakDays: number
@@ -423,6 +431,50 @@ export class LearningService {
       .sort()
       .at(-1)
     return last ? localDate(new Date(last), this.deps.timeZone) : null
+  }
+
+  async onboardingOf(personIds: readonly string[]): Promise<Map<string, OnboardingContent[]>> {
+    if (personIds.length === 0) return new Map()
+    const people = await this.deps.people.listPeople()
+    const [context, all] = await Promise.all([this.audienceContext(people), this.listTracks()])
+    const tracks = all.filter((track) => track.type === onboardingTypeId && hasLessons(track))
+    if (tracks.length === 0) return new Map()
+    const completions = await this.completions(all, personIds.length === 1 ? personIds[0] : undefined)
+    const { timeZone } = this.deps
+    const today = localDate(this.now(), timeZone)
+    const wanted = new Set(personIds)
+    return new Map(
+      people
+        .filter((person) => wanted.has(person.id))
+        .map((person) => {
+          const own = completions.filter((item) => item.personId === person.id)
+          const contents = tracks
+            .filter((track) => reaches(person, track, all, context))
+            .flatMap((track) => {
+              const done = firstDoneAt(own.filter((item) => item.trackId === track.id))
+              const path = trackPath(track, new Set(done.keys()), { today, startDate: person.startDate })
+              return path.units
+                .flatMap((unit) => unit.lessons)
+                .map((lesson): OnboardingContent => {
+                  const at = done.get(lesson.id)
+                  return {
+                    trackId: track.id,
+                    trackTitle: track.title,
+                    lessonId: lesson.id,
+                    title: lesson.title,
+                    kind: lesson.kind,
+                    minutes: lesson.minutes,
+                    day: lesson.day,
+                    required: lesson.required,
+                    opensOn: lesson.opensOn,
+                    state: lesson.state,
+                    completedOn: at ? localDate(new Date(at), timeZone) : null,
+                  }
+                })
+            })
+          return [person.id, contents] as const
+        }),
+    )
   }
 
   private async types(): Promise<TrackType[]> {

@@ -280,6 +280,11 @@ export class JourneyService {
     return current.filter((meeting) => meeting !== null)
   }
 
+  async meetingsOf(request: FlowRequest): Promise<BookedMeeting[]> {
+    const meetings = await this.firstDayMeetings(request)
+    return meetings === 'not_booked' ? [] : meetings
+  }
+
   private async withCurrentAgenda(
     request: FlowRequest,
     output: JourneyOutput,
