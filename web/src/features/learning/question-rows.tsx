@@ -1,0 +1,99 @@
+import { Plus, X } from '@phosphor-icons/react'
+import { useId } from 'react'
+import { interpolate } from '../../i18n/format.js'
+import { Button } from '../../ui/button.js'
+import { FieldNotes, useFieldIds } from '../../ui/field.js'
+import { HelpTip } from '../../ui/help-tip.js'
+import { Input } from '../../ui/input.js'
+import { Select } from '../../ui/select.js'
+import { surveyMessages } from './survey-messages.js'
+import './question-rows.css'
+
+const t = surveyMessages.form
+
+export type QuestionKind = 'score' | 'text'
+export type QuestionRow = { key: string; text: string; kind: QuestionKind }
+
+let created = 0
+export const newRow = (kind: QuestionKind = 'text', text = ''): QuestionRow => {
+  created += 1
+  return { key: `new-${created}`, text, kind }
+}
+
+export function QuestionRows({
+  legend = t.legend,
+  rows,
+  max,
+  withKind = false,
+  help,
+  error,
+  onChange,
+}: {
+  legend?: string
+  rows: readonly QuestionRow[]
+  max: number
+  withKind?: boolean
+  help?: string
+  error?: string
+  onChange: (rows: QuestionRow[]) => void
+}) {
+  const legendId = useId()
+  const ids = useFieldIds({ label: legend, error })
+  const change = (key: string, patch: Partial<QuestionRow>) =>
+    onChange(rows.map((row) => (row.key === key ? { ...row, ...patch } : row)))
+  return (
+    <fieldset className="qr" aria-labelledby={legendId} aria-describedby={ids.describedBy}>
+      <p className="qr-legend" id={legendId}>
+        {legend}
+        {help ? <HelpTip label={t.keepHelpLabel} text={help} /> : null}
+      </p>
+      {rows.length > 0 ? (
+        <ol className="qr-list">
+          {rows.map((row, index) => (
+            <li key={row.key} className={withKind ? 'qr-row has-kind' : 'qr-row'}>
+              <Input
+                aria-label={interpolate(t.question, { number: index + 1 })}
+                value={row.text}
+                maxLength={200}
+                autoComplete="off"
+                onChange={(event) => change(row.key, { text: event.target.value })}
+              />
+              {withKind ? (
+                <Select
+                  label={interpolate(t.kindOf, { number: index + 1 })}
+                  hideLabel
+                  value={row.kind}
+                  options={(['score', 'text'] as const).map((kind) => ({
+                    value: kind,
+                    label: t.kinds[kind],
+                  }))}
+                  onChange={(kind) => change(row.key, { kind: kind as QuestionKind })}
+                />
+              ) : null}
+              <Button
+                variant="quiet"
+                size="sm"
+                aria-label={interpolate(t.remove, { number: index + 1 })}
+                onClick={() => onChange(rows.filter((item) => item.key !== row.key))}
+              >
+                <X aria-hidden="true" />
+              </Button>
+            </li>
+          ))}
+        </ol>
+      ) : null}
+      <FieldNotes ids={ids} error={error} />
+      {rows.length < max ? (
+        <Button
+          variant="tertiary"
+          size="sm"
+          className="qr-add"
+          onClick={() => onChange([...rows, newRow(withKind ? 'score' : 'text')])}
+        >
+          <Plus aria-hidden="true" />
+          {t.add}
+        </Button>
+      ) : null}
+    </fieldset>
+  )
+}

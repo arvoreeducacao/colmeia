@@ -194,6 +194,18 @@ describe.skipIf(!testDatabaseUrl)('probation check-ins', () => {
     await close()
   })
 
+  it('keeps the extra questions of the 90 days, only for the people team', async () => {
+    const path = '/api/reviews/probation/questions'
+    expect((await call(people.admin, 'GET', path)).status).toBe(403)
+    expect((await call(people.manager, 'PUT', path, { person: [], leader: [] })).status).toBe(403)
+    expect((await call(people.peopleTeam, 'GET', path)).body).toEqual({ person: [], leader: [] })
+    expect((await call(people.peopleTeam, 'PUT', path, { person: ['?'], leader: [] })).status).toBe(400)
+    await call(people.peopleTeam, 'PUT', path, { person: ['Primeira pergunta'], leader: [] })
+    const questions = { person: ['O que falta aprender?', 'O que mudou?'], leader: ['A pessoa fica?'] }
+    expect((await call(people.peopleTeam, 'PUT', path, questions)).body).toEqual(questions)
+    expect((await call(people.peopleTeam, 'GET', path)).body).toEqual(questions)
+  })
+
   it('schedules the checkpoints at 45 and 90 days, asking ten days before each', () => {
     expect(schedule('2027-01-04', [45, 90], '2027-01-20')).toEqual([
       { day: 45, askOn: '2027-02-07', readOn: '2027-02-12', dueOn: '2027-02-17', status: 'scheduled' },
@@ -264,6 +276,7 @@ describe.skipIf(!testDatabaseUrl)('probation check-ins', () => {
     expect(sentTo('bruna')[0]?.text).toContain('A sua liderança e o time de Gente leem')
     expect(sentTo('marcos')[0]?.text).toContain('Bruna chega aos 45 dias de experiência em 17/2')
     expect(sentTo('marcos')[0]?.text).toContain('Bruna não lê')
+    expect(sentTo('bruna')[0]?.text).not.toContain('O que falta aprender?')
     await reviews.probation.tick()
     expect(sent).toHaveLength(2)
   })
@@ -459,6 +472,8 @@ describe.skipIf(!testDatabaseUrl)('probation check-ins', () => {
     clock = new Date('2027-03-24T12:00:00Z')
     await reviews.probation.tick()
     expect(sentTo('bruna').at(-1)?.text).toContain('90 dias')
+    expect(sentTo('bruna').at(-1)?.text).toContain('• O que falta aprender?\n• O que mudou?')
+    expect(sentTo('marcos').at(-1)?.text).toContain('• A pessoa fica?')
     clock = new Date('2027-03-30T12:00:00Z')
     await reviews.probation.tick()
     const prompt = String(gateway.calls.at(-1)?.prompt)

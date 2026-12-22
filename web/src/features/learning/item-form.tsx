@@ -4,10 +4,19 @@ import { Button } from '../../ui/button.js'
 import { Checkbox } from '../../ui/checkbox.js'
 import { ConfirmPopover } from '../../ui/confirm-popover.js'
 import { Select } from '../../ui/select.js'
-import { BuildError, type BuildItem, type ItemInput, type ItemKind, lastDay } from './build-api.js'
+import {
+  BuildError,
+  type BuildItem,
+  type ItemInput,
+  type ItemKind,
+  lastDay,
+  maxSurveyQuestions,
+} from './build-api.js'
 import { buildMessages } from './build-messages.js'
 import { embedUrl } from './embed.js'
 import { TextField } from './form-field.js'
+import { newRow, type QuestionRow, QuestionRows } from './question-rows.js'
+import { surveyMessages } from './survey-messages.js'
 
 const t = buildMessages.item
 
@@ -20,20 +29,29 @@ export type ItemDraft = {
   day: string
   minutes: string
   required: boolean
+  questions: QuestionRow[]
+}
+
+const { starter } = surveyMessages
+
+const questionsOf = (kind: ItemKind, item: BuildItem | null): QuestionRow[] => {
+  if (item) return item.questions.map(({ id, text, kind: answer }) => ({ key: id, text, kind: answer }))
+  return kind === 'survey' ? starter.questions.map((question) => newRow(question.kind, question.text)) : []
 }
 
 export const draftOf = (kind: ItemKind, item: BuildItem | null): ItemDraft => ({
   kind,
   url: item?.url ?? '',
-  title: item?.title ?? '',
+  title: item?.title ?? (kind === 'survey' ? starter.title : ''),
   detail: item?.detail ?? '',
   trackId: item?.linkedTrackId ?? null,
-  day: String(item?.day ?? 1),
+  day: String(item?.day ?? (kind === 'survey' ? 5 : 1)),
   minutes: item?.minutes ? String(item.minutes) : '',
   required: item?.required ?? kind !== 'material',
+  questions: questionsOf(kind, item),
 })
 
-type Problems = Partial<Record<'url' | 'title' | 'minutes' | 'day' | 'track', string>>
+type Problems = Partial<Record<'url' | 'title' | 'minutes' | 'day' | 'track' | 'questions', string>>
 
 const whole = (value: string, max: number) => {
   const number = /^\d{1,3}$/.test(value.trim()) ? Number(value) : 0
@@ -52,15 +70,29 @@ export function readItem(draft: ItemDraft, dated: boolean): { input: ItemInput }
   if (draft.kind === 'track') {
     if (!draft.trackId) problems.track = t.problems.track
   } else {
-    if (!secure(url)) problems.url = t.problems.url
+    if (draft.kind !== 'survey' && !secure(url)) problems.url = t.problems.url
     if (!title) problems.title = t.problems.title
   }
+  if (
+    draft.kind === 'survey' &&
+    (draft.questions.length === 0 || draft.questions.some((question) => !question.text.trim()))
+  )
+    problems.questions = surveyMessages.form.problem
   if (draft.kind === 'video' && minutes === null) problems.minutes = t.problems.minutes
   if (Object.keys(problems).length > 0) return { problems }
   const base = { required: draft.required, ...(dated && day ? { day } : {}) }
   if (draft.kind === 'track') return { input: { ...base, kind: 'track', trackId: draft.trackId ?? '' } }
   const detail = draft.detail.trim()
-  const named = { ...base, title, url, ...(detail ? { detail } : {}) }
+  const titled = { ...base, title, ...(detail ? { detail } : {}) }
+  if (draft.kind === 'survey') {
+    const questions = draft.questions.map(({ key, text, kind }) => ({
+      ...(key.startsWith('new-') ? {} : { id: key }),
+      text: text.trim(),
+      kind,
+    }))
+    return { input: { ...titled, kind: 'survey', questions } }
+  }
+  const named = { ...titled, url }
   if (draft.kind === 'material') return { input: { ...named, kind: 'material' } }
   return { input: { ...named, kind: 'video', minutes: minutes ?? 1 } }
 }
@@ -135,15 +167,17 @@ export function ItemForm({
         />
       ) : (
         <>
-          <TextField
-            label={kind === 'video' ? t.videoUrl : t.materialUrl}
-            type="url"
-            hint={kind === 'video' ? videoHint(draft.url) : t.materialHint}
-            maxLength={500}
-            value={draft.url}
-            error={problems.url}
-            onChange={(url) => set({ url })}
-          />
+          {kind === 'survey' ? null : (
+            <TextField
+              label={kind === 'video' ? t.videoUrl : t.materialUrl}
+              type="url"
+              hint={kind === 'video' ? videoHint(draft.url) : t.materialHint}
+              maxLength={500}
+              value={draft.url}
+              error={problems.url}
+              onChange={(url) => set({ url })}
+            />
+          )}
           <TextField
             label={t.title}
             maxLength={120}
@@ -157,6 +191,16 @@ export function ItemForm({
             value={draft.detail}
             onChange={(detail) => set({ detail })}
           />
+          {kind === 'survey' ? (
+            <QuestionRows
+              withKind
+              rows={draft.questions}
+              max={maxSurveyQuestions}
+              help={item ? surveyMessages.form.keepHelp : undefined}
+              error={problems.questions}
+              onChange={(questions) => set({ questions })}
+            />
+          ) : null}
         </>
       )}
       {dated || kind === 'video' ? (
