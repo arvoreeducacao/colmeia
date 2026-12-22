@@ -13,6 +13,7 @@ import type {
   TrackType,
   Verdict,
 } from './api.js'
+import { buildExample, freeTrackExample } from './build-example.js'
 
 type Row = [id: string, title: string, kind: PathLesson['kind'], cases: number]
 
@@ -22,6 +23,11 @@ const lessons = (items: Row[], states: PathLesson['state'][]): PathLesson[] =>
     title,
     kind,
     cases,
+    minutes: null,
+    day: null,
+    required: true,
+    linkedTrackId: null,
+    opensOn: null,
     state: states[index] ?? 'locked',
   }))
 
@@ -37,6 +43,7 @@ const security: TrackPath = {
   title: 'Segurança',
   type: 'development',
   required: true,
+  order: 'path',
   done: 2,
   total: 28,
   completed: false,
@@ -128,6 +135,7 @@ const leading: TrackPath = {
   title: 'Liderar conversas',
   type: 'development',
   required: false,
+  order: 'path',
   done: 1,
   total: 2,
   completed: false,
@@ -153,7 +161,7 @@ export const mineExample: MyLearning = {
   waiting: 1,
   current: { trackId: security.id, unitId: 'email', lessonId: 'email-link' },
   types: trackTypesExample,
-  tracks: [security, leading],
+  tracks: [security, leading, freeTrackExample],
 }
 
 const overviewUnits = (path: TrackPath, progress: number[]): TrackOverview['units'] =>
@@ -163,7 +171,15 @@ const overviewUnits = (path: TrackPath, progress: number[]): TrackOverview['unit
     icon: unit.icon,
     progress: progress[index] ?? 0,
     lessons: unit.lessons.map(({ id, title, kind, cases }) => ({ id, title, kind, cases })),
-    steps: unit.lessons.map(({ id, title, kind, cases }) => ({ id, title, kind, cases, minutes: null })),
+    steps: unit.lessons.map(({ id, title, kind, cases }) => ({
+      id,
+      title,
+      kind,
+      cases,
+      minutes: null,
+      day: null,
+      required: true,
+    })),
   }))
 
 const examplePlan = {
@@ -182,6 +198,8 @@ export const overviewExample: TrackOverview[] = [
     title: security.title,
     type: security.type,
     required: true,
+    order: 'path',
+    draft: false,
     audience: 'everyone',
     people: 142,
     progress: 64,
@@ -195,6 +213,8 @@ export const overviewExample: TrackOverview[] = [
     title: leading.title,
     type: leading.type,
     required: false,
+    order: 'path',
+    draft: false,
     audience: 'leaders',
     people: 12,
     progress: 44,
@@ -208,6 +228,8 @@ export const overviewExample: TrackOverview[] = [
     title: 'Boas-vindas',
     type: 'onboarding',
     required: false,
+    order: 'path',
+    draft: false,
     audience: 'everyone',
     people: 142,
     progress: 0,
@@ -221,6 +243,8 @@ export const overviewExample: TrackOverview[] = [
     title: 'Piloto de janeiro',
     type: 'development',
     required: false,
+    order: 'path',
+    draft: false,
     audience: 'security_trained',
     people: 38,
     progress: 0,
@@ -265,6 +289,21 @@ export const overviewExample: TrackOverview[] = [
       steps: 3,
       plan: examplePlan,
     },
+  },
+  {
+    id: buildExample.id,
+    title: buildExample.title,
+    type: buildExample.type,
+    required: true,
+    order: 'free',
+    draft: true,
+    audience: 'newcomers',
+    people: 0,
+    progress: 0,
+    stages: { done: 0, in_progress: 0, not_started: 0 },
+    units: overviewUnits(freeTrackExample, [0]),
+    hasLessons: true,
+    emails: null,
   },
 ]
 
@@ -404,6 +443,8 @@ export const lessonExample: LessonView = {
     tip: 'Antes de clicar, veja para onde o link leva.',
     questions: revealed.map((question) => hide(question) as Question),
     video: null,
+    material: null,
+    linkedTrackId: null,
   },
   contacts: { report: `seguranca@${domain}`, privacy: `privacidade@${domain}` },
 }

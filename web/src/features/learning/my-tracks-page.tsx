@@ -18,6 +18,8 @@ import {
   type TeamTrack,
   type TrackPath,
 } from './api.js'
+import { buildMessages } from './build-messages.js'
+import { FreeTrack, freeSummary } from './free-track.js'
 import { UnitIcon } from './icons.js'
 import { messages } from './messages.js'
 import { focusUnit, groupByType, type PathStep, pathSteps, pickTrack, progressPercent } from './track-view.js'
@@ -179,7 +181,9 @@ function Resume({ mine }: { mine: MyLearning }) {
     <section className="lr-resume" aria-labelledby="lr-resume-title">
       <div className="mo-text">
         <p className="mo-muted">
-          {interpolate(messages.mine.resume, { track: track.title, done: track.done, total: track.total })}
+          {track.order === 'free'
+            ? `${track.title}, ${freeSummary(track)}`
+            : interpolate(messages.mine.resume, { track: track.title, done: track.done, total: track.total })}
         </p>
         <h3 className="mo-hero-title" id="lr-resume-title">
           {lesson.title}
@@ -194,7 +198,8 @@ function Resume({ mine }: { mine: MyLearning }) {
 
 function MyTrackRow({ track }: { track: TrackPath }) {
   const state = rowState(track)
-  const lessons = plural(track.total, messages.lessons)
+  const count = track.units.reduce((sum, unit) => sum + unit.lessons.length, 0)
+  const lessons = plural(count, track.order === 'free' ? buildMessages.contents : messages.lessons)
   return (
     <li className="mo-row lr-my-row">
       <div className="mo-text">
@@ -279,6 +284,30 @@ export function MyTracksView({
         <EmptyState icon={Path} title={messages.mine.empty.title} text={messages.mine.empty.text} />
         <TeamBox team={team} />
       </>
+    )
+  }
+  if (track.order === 'free') {
+    return (
+      <div className="lr-free">
+        <Link className="lr-proof-back" to={myTracksRoute}>
+          <ArrowLeft aria-hidden="true" />
+          {messages.mine.all}
+        </Link>
+        <FreeTrack
+          track={track}
+          eyebrow={mine.types.find((type) => type.id === track.type)?.name}
+          actions={
+            track.completed ? (
+              <ButtonLink to={`/me/tracks/${encodeURIComponent(track.id)}/certificate`}>
+                {messages.certificate.open}
+              </ButtonLink>
+            ) : null
+          }
+          hrefOf={(lesson) =>
+            lesson.linkedTrackId ? trackRoute(lesson.linkedTrackId) : lessonRoute(track.id, lesson.id)
+          }
+        />
+      </div>
     )
   }
   return (

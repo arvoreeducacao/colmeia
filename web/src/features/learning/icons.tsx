@@ -4,6 +4,7 @@ import {
   ChatsCircle,
   Ear,
   EnvelopeSimple,
+  FileText,
   HandHeart,
   type Icon,
   Lightning,
@@ -26,6 +27,8 @@ const kindIcons: Record<LessonKind, Icon> = {
   challenge: Lightning,
   trophy: Trophy,
   video: MonitorPlay,
+  material: FileText,
+  track: Path,
 }
 
 const unitIcons: Record<string, Icon> = {

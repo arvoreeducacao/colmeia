@@ -22,6 +22,7 @@ export const audienceSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('positions'), positionIds: z.array(z.string()) }),
   z.object({ kind: z.literal('people'), personIds: z.array(z.string()) }),
   z.object({ kind: z.literal('security_trained') }),
+  z.object({ kind: z.literal('newcomers'), since: z.string() }),
 ])
 export type TrackAudience = z.infer<typeof audienceSchema>
 
@@ -101,7 +102,17 @@ const settingsLesson = z.object({
   kind: z.literal('lesson'),
   id: z.string(),
   title: z.string(),
-  lessonKind: z.enum(['judge', 'spot', 'choice', 'chat', 'challenge', 'trophy', 'video']),
+  lessonKind: z.enum([
+    'judge',
+    'spot',
+    'choice',
+    'chat',
+    'challenge',
+    'trophy',
+    'video',
+    'material',
+    'track',
+  ]),
   cases: z.number(),
 })
 export type SettingsLesson = z.infer<typeof settingsLesson>

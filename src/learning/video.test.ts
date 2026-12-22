@@ -97,6 +97,7 @@ describe('video lessons', () => {
     expect(body.lesson.video).toEqual({
       minutes: 28,
       captions: true,
+      url: null,
       materials: [
         { id: 'support', title: 'Material', detail: null, url: null },
         { id: 'channel', title: 'Canal', detail: null, url: '/public/listening' },

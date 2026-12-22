@@ -191,12 +191,12 @@ function AudienceField({
 }) {
   const kinds: TrackAudience['kind'][] = ['everyone', 'leaders', 'teams', 'positions']
   if (trackId !== securityTrackId) kinds.splice(2, 0, 'security_trained')
-  if (initial.kind === 'people') kinds.push('people')
+  if (initial.kind === 'people' || initial.kind === 'newcomers') kinds.push(initial.kind)
   const choose = (kind: TrackAudience['kind']) => {
     if (kind === 'teams') onChange({ kind, teamIds: audience.kind === 'teams' ? audience.teamIds : [] })
     else if (kind === 'positions') {
       onChange({ kind, positionIds: audience.kind === 'positions' ? audience.positionIds : [] })
-    } else if (kind === 'people') onChange(initial)
+    } else if (kind === 'people' || kind === 'newcomers') onChange(initial)
     else onChange({ kind })
   }
   const options =
