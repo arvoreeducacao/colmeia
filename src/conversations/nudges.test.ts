@@ -135,7 +135,7 @@ describe.skipIf(!testDatabaseUrl)('one-on-one nudges from the calendar', () => {
       startedAt: '2027-04-30T14:00:00Z',
       minutes: 30,
       participants: ['marcos@example.com', 'bruna@example.com'],
-      findings: { conduct: [] },
+      findings: {},
     })
     expect(await run()).toMatchObject({ calendar: 0 })
   })

@@ -248,20 +248,6 @@ export class ListeningKeys {
     return this.store.envelopeOf({ kind: 'case', id: caseId, field: 'evidence' }, 'recipient', keyId)
   }
 
-  async caseFindingsEnvelopes(caseIds: readonly string[], keyId: string): Promise<Map<string, string>> {
-    const found = await this.store.envelopesFor(
-      'recipient',
-      keyId,
-      caseIds.map((id) => ({ kind: 'case' as const, id, field: 'findings' })),
-    )
-    return new Map(
-      caseIds.flatMap((id) => {
-        const wrapped = found.get(`case:${id}:findings`)
-        return wrapped ? [[id, wrapped] as const] : []
-      }),
-    )
-  }
-
   async tellRecipients(text: string, also: readonly (Person | undefined)[] = []): Promise<void> {
     const ids = await this.currentRecipientIds()
     const people = await this.deps.core.listPeople()

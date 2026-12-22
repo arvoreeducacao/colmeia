@@ -38,14 +38,13 @@ const table = (filter: 'open' | 'closed' | 'all', query = '', reports = exampleR
 const protocols = (reports: ReturnType<typeof exampleReports>) => reports.map((report) => report.protocol)
 
 describe('listening inbox', () => {
-  it('has no conduct list, no conduct notice and no conduct wording on the listening screens', () => {
+  it('says on the listening screens that a case comes only from a person who reports', () => {
     expect(listeningMessages).not.toHaveProperty('conduct')
     const html = renderSignedIn('/listening', session(['listening_recipient']), [feature])
     expect(html).not.toContain('Conduta para olhar')
     expect(html).not.toContain('Marcar como visto')
-    expect(listeningMessages.inbox.help).toBe(
-      'Chegam aqui os relatos que as pessoas enviam. A IA está com a leitura de conduta pausada, para ajustes.',
-    )
+    expect(listeningMessages.inbox.help).toBe('Chegam aqui os relatos que as pessoas enviam.')
+    expect(JSON.stringify(listeningMessages)).not.toMatch(/\bIA\b/)
   })
 
   it('parses every example with the contract schema', () => {

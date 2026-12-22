@@ -1,8 +1,5 @@
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
-import type { ComplianceStore } from '../compliance/store.js'
-import { CONDUCT_JUDGE_CUTOFF } from '../conduct/judge.js'
-import type { ConductFindingStore } from '../conduct/store.js'
 import { canRead } from '../core/policy.js'
 import type { CoreStore } from '../core/store.js'
 import type { Person, Role, Viewer } from '../core/types.js'
@@ -63,9 +60,6 @@ export type ListeningDeps = {
   vault: FieldVault
   audit: ReadAudit
   roles: RecipientRoles
-  conduct?: Pick<ConductFindingStore, 'about'> | null
-  cases?: Pick<ComplianceStore, 'findings'> | null
-  conductCutoff?: Date
   slack?: ListeningSlack | null
   baseUrl: string
   now?: () => Date
@@ -73,9 +67,7 @@ export type ListeningDeps = {
 }
 
 const MAX_SEALED_MESSAGE_LENGTH = 40_000
-const CONTEXT_DAYS = 90
 const CONTEXT_FIELD_PREFIX = 'involved:'
-const CONTEXT_PURPOSE = 'listening_context'
 
 const sealedReplySchema = z.object({
   id: z.uuid(),
@@ -106,7 +98,6 @@ export type Submission = {
 export class ListeningService {
   private readonly now: () => Date
   private readonly timeZone: string
-  private readonly cutoff: Date
   private cleaner: NodeJS.Timeout | null = null
   private converter: NodeJS.Timeout | null = null
   private converting = false
@@ -115,7 +106,6 @@ export class ListeningService {
   constructor(private readonly deps: ListeningDeps) {
     this.now = deps.now ?? (() => new Date())
     this.timeZone = deps.timeZone ?? 'America/Sao_Paulo'
-    this.cutoff = deps.conductCutoff ?? CONDUCT_JUDGE_CUTOFF
     this.notify = createNotifier(deps.slack?.direct)
   }
 
@@ -524,67 +514,6 @@ export class ListeningService {
     const report = await this.requireReport(viewer, reportId, 'listening_involved')
     await this.deps.store.removeInvolved(report.id, personId)
     return { involved: await this.involvedOf(report.id) }
-  }
-
-  async searchContext(viewer: Viewer, reportId: string) {
-    const report = await this.requireReport(viewer, reportId, CONTEXT_PURPOSE)
-    const keys = this.deps.keys
-    const access = await keys.caseViewer(viewer)
-    if (!access) throw new ListeningError('forbidden', 'only recipients search the context')
-    const now = this.now()
-    const since = new Date(
-      Math.max(this.cutoff.getTime(), now.getTime() - CONTEXT_DAYS * 24 * 60 * 60 * 1000),
-    )
-    const involved = await this.involvedOf(report.id)
-    if (involved.length === 0) throw new ListeningError('invalid_state', 'the report involves no one yet')
-    await this.deps.audit.record(
-      involved.map((person) => ({
-        reader: { personId: viewer.personId, purpose: CONTEXT_PURPOSE },
-        subject: { kind: 'report' as const, id: report.id },
-        field: `${CONTEXT_FIELD_PREFIX}${person.id}`,
-        tier: 'listening' as const,
-        allowed: true,
-      })),
-    )
-    const searched = involved.filter((person) => person.id !== viewer.personId)
-    const refs = await (this.deps.conduct?.about(
-      searched.map((person) => person.id),
-      { since, excludedIndex: access.excludedIndex },
-    ) ?? Promise.resolve([]))
-    const caseIds = [...new Set(refs.map((ref) => ref.caseId))]
-    const ciphertexts = this.deps.cases ? await this.deps.cases.findings(caseIds) : new Map<string, string>()
-    const envelopes =
-      access.keyId && caseIds.length > 0
-        ? await keys.caseFindingsEnvelopes(caseIds, access.keyId)
-        : new Map<string, string>()
-    const person = await this.deps.core.getPerson(viewer.personId)
-    return {
-      searchedAt: now.toISOString(),
-      searchedBy: person ? { id: person.id, name: displayName(person) } : null,
-      days: CONTEXT_DAYS,
-      results: involved.map((target) => ({
-        person: target,
-        findings: refs.flatMap((ref) => {
-          const ciphertext = ciphertexts.get(ref.caseId)
-          if (ref.speakerPersonId !== target.id || !ciphertext) return []
-          return [
-            {
-              id: ref.id,
-              kind: ref.kind,
-              heldAt: ref.heldAt,
-              atSecond: ref.atSecond,
-              link: ref.link,
-              sealed: {
-                subject: { kind: 'case' as const, id: ref.caseId, field: 'findings' as const },
-                ciphertext,
-                keyId: access.keyId,
-                envelope: envelopes.get(ref.caseId) ?? null,
-              },
-            },
-          ]
-        }),
-      })),
-    }
   }
 
   async reply(viewer: Viewer, id: string, body: unknown) {

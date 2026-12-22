@@ -1,5 +1,4 @@
 import { ECSClient } from '@aws-sdk/client-ecs'
-import { KMSClient } from '@aws-sdk/client-kms'
 import { serve } from '@hono/node-server'
 import { createAccessModule } from './access/index.js'
 import { createAccountsModule, loadAccountsConfig, SIGN_UP_SYSTEMS } from './accounts/index.js'
@@ -15,10 +14,8 @@ import { createPublicCareers } from './careers/index.js'
 import { createPagesModule } from './careers/pages/index.js'
 import { createPostgresPagesRepository } from './careers/pages/postgres.js'
 import { createS3AudioObjects } from './compliance/audio-objects.js'
-import { AI_CASES_DROPPED_BEFORE, ComplianceStore } from './compliance/store.js'
-import { createComplianceVault, loadComplianceConfig } from './compliance/vault.js'
-import { CONDUCT_JUDGE_CUTOFF, loadConductJudge } from './conduct/judge.js'
-import { ConductFindingStore } from './conduct/store.js'
+import { ComplianceStore } from './compliance/store.js'
+import { loadComplianceConfig } from './compliance/vault.js'
 import { loadConfig } from './config.js'
 import { agendaLines } from './conversations/agenda.js'
 import { createMeetingCalendar } from './conversations/calendar.js'
@@ -79,7 +76,7 @@ import {
   PostgresSlackConnectionStore,
   sendClimateNotice,
 } from './slack/connections/index.js'
-import { DirectConduct } from './slack/direct-conduct/index.js'
+import { DirectMessages } from './slack/direct-messages/index.js'
 import { createSlackModule, loadSlackConfig, slackSocketConfig } from './slack/index.js'
 import { createOpeningLeaderNotice } from './slack/opening-leader.js'
 import { createReferralNotice } from './slack/referral-notice.js'
@@ -89,7 +86,6 @@ import { createSlackChannelList, createSlackDirect } from './slack/web-api.js'
 import { createPublicThemeRoutes, createThemeApi } from './theme/api.js'
 import { setThemeStore } from './theme/index.js'
 import { ThemeStore } from './theme/store.js'
-import { localDate } from './time/clock.js'
 import { createTimeModule, loadTimeConfig } from './time/index.js'
 import { createTimeClockSlackHandler } from './time/own-clock/slack.js'
 
@@ -449,15 +445,6 @@ const listening = createListeningModule({
       : null,
 })
 backgroundLoops.push(() => listening.start())
-const complianceVault =
-  complianceConfig && complianceS3
-    ? createComplianceVault({
-        config: complianceConfig,
-        kms: complianceConfig.keyId ? new KMSClient({ region: complianceConfig.region }) : undefined,
-        s3: complianceS3,
-        endToEnd: { holders: (participants) => listening.keys.caseHolders(participants) },
-      })
-    : null
 const conversations = createConversationsModule({
   pool,
   core,
@@ -477,13 +464,11 @@ const conversations = createConversationsModule({
       return agendaLines({ plan, sharedFeedback })
     },
   },
-  compliance: complianceVault,
-  conductJudge: loadConductJudge(),
+  cases: complianceConfig ? new ComplianceStore(pool) : null,
   keepAudio: loadKeepAudio(),
   timeZone: process.env.TIME_ZONE || undefined,
 })
-if (!complianceConfig)
-  console.warn('the compliance vault is not configured: conduct cases are not kept as evidence')
+if (!complianceConfig) console.warn('the compliance vault is not configured: the audio of a case is not kept')
 if (!conversations.hookRoutes)
   console.warn('CONVERSATIONS_INBOUND_TOKEN is not set: meeting recorders cannot send conversations')
 if (!conversations.notices) console.warn('SLACK_BOT_TOKEN is not set: conversation reminders are off')
@@ -659,20 +644,10 @@ backgroundLoops.push(
       .catch((error: unknown) => console.error('flow deadline refresh after boot failed', error))
   },
   () => {
-    new ComplianceStore(pool)
-      .discardOpenedBefore(localDate(CONDUCT_JUDGE_CUTOFF, process.env.TIME_ZONE || 'America/Sao_Paulo'))
-      .then((count) => console.log(`conduct cases before the cutoff discarded: ${count}`))
-      .catch((error: unknown) => console.error('conduct case discard failed', error))
-  },
-  () => {
     new ListeningStore(pool)
       .ledger()
       .then((rows) => console.log(`listening reports by people: ${JSON.stringify(rows)}`))
       .catch((error: unknown) => console.error('listening report ledger failed', error))
-    new ComplianceStore(pool)
-      .dropCreatedBefore(AI_CASES_DROPPED_BEFORE)
-      .then((dropped) => console.log(`conduct cases raised by the AI dropped: ${JSON.stringify(dropped)}`))
-      .catch((error: unknown) => console.error('conduct case drop failed', error))
   },
   () => time.startSync(),
   () => learning.startDispatch(),
@@ -783,22 +758,17 @@ if (!slackConnections.available)
   console.warn(
     'personal Slack connections are off: set SLACK_CLIENT_ID, SLACK_CLIENT_SECRET, SLACK_BOT_TOKEN, SESSION_SECRET and SLACK_TOKEN_KEY (or RECRUITING_TOKEN_KEY)',
   )
-if (complianceVault && slackConnections.available && gatewayConfig) {
+if (slackConnections.available && gatewayConfig) {
   const climateSignals = pulse.signals
-  const directConduct = new DirectConduct({
+  const directMessages = new DirectMessages({
     connections: slackConnections,
     people: core,
     contacts: conversations.service,
-    gateway,
     actions: new AgentActionLog(pool),
-    compliance: { vault: complianceVault, store: new ComplianceStore(pool) },
-    judge: loadConductJudge(),
-    findings: new ConductFindingStore(pool),
-    index: (field, value) => vault.index(field, value),
     onDay: climateSignals ? (day) => climateSignals.readDirectDay(day) : undefined,
     timeZone: process.env.TIME_ZONE || undefined,
   })
-  backgroundLoops.push(() => directConduct.start())
+  backgroundLoops.push(() => directMessages.start())
 }
 const WARM_LIMIT_MS = 60_000
 const bootedAt = Date.now()

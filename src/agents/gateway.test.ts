@@ -189,7 +189,7 @@ describe('model gateway', () => {
       cacheWriteTokens: 0,
       outputTokens: 5,
     })
-    expect(tierOf({ feature: 'conversations_judge_conduct' })).toBe('deep')
+    expect(tierOf({ feature: 'feature_without_a_tier' })).toBe('deep')
   })
 
   it('sends files before the prompt, a PDF as a document and a photo as an image', async () => {
