@@ -97,6 +97,7 @@ export type LearningErrorCode =
   | 'linked_track'
   | 'invalid_survey'
   | 'already_answered'
+  | 'too_many_questions'
 
 export class LearningError extends Error {
   constructor(readonly code: LearningErrorCode) {

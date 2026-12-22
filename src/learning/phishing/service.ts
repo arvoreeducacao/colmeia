@@ -10,7 +10,13 @@ import {
   type Track,
 } from '../content.js'
 import { type AudienceContext, hasLessons, leaderIds, matchesAudience } from '../model.js'
-import type { LearningPeopleSource, OwnBait, TrackEmailStatus, TrackEmailSummary } from '../ports.js'
+import type {
+  BaitReport,
+  LearningPeopleSource,
+  OwnBait,
+  TrackEmailStatus,
+  TrackEmailSummary,
+} from '../ports.js'
 import type { LearningRepository } from '../repository.js'
 import { canManageLearning } from '../service.js'
 import type { PhishingConfig } from './config.js'
@@ -660,6 +666,19 @@ export class PhishingService {
         ]
       })
       .sort((left, right) => right.at.localeCompare(left.at))
+  }
+
+  async reportOwn(personId: string, token: string): Promise<BaitReport | undefined> {
+    const send = await this.deps.repository.findSendByToken(token)
+    if (!send || send.personId !== personId || send.state === 'canceled' || send.kind !== 'bait')
+      return undefined
+    const scenario = send.scenarioKey ? scenarioByKey(send.scenarioKey) : undefined
+    const first = await this.deps.repository.addOutcome({
+      sendId: send.id,
+      kind: 'reported',
+      at: this.now().toISOString(),
+    })
+    return { clues: scenario?.clues.map((clue) => clue.where) ?? [], first }
   }
 
   async report(token: string): Promise<boolean> {

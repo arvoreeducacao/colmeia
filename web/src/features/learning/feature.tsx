@@ -2,11 +2,13 @@ import { useResource } from '../../api/use-resource.js'
 import type { Feature } from '../../app/feature.js'
 import type { Session } from '../../session/session.js'
 import { loadMine } from './api.js'
+import { AssistantPage } from './assistant-page.js'
 import { BuildPage } from './build-page.js'
 import { CertificatePage } from './certificate-page.js'
 import { LessonPage } from './lesson-page.js'
 import { MyTracksPage } from './my-tracks-page.js'
 import { PreviewLessonPage, PreviewPage } from './preview-page.js'
+import { SecurityQuestionsPage } from './security-questions-page.js'
 import { SurveyPage } from './survey-page.js'
 import { TrackEditorPage } from './track-editor-page.js'
 import { TrackPage, TracksPage } from './tracks-page.js'
@@ -33,6 +35,7 @@ export const feature: Feature = {
     { path: 'tracks/:trackId/preview', element: <PreviewPage /> },
     { path: 'tracks/:trackId/preview/lessons/:lessonId', element: <PreviewLessonPage /> },
     { path: 'tracks/:trackId/surveys/:lessonId', element: <SurveyPage /> },
+    { path: 'tracks/:trackId/questions', element: <SecurityQuestionsPage /> },
     { path: 'tracks/:trackId/people', element: <TrainingPage /> },
     { path: 'tracks/:trackId/people/:personId', element: <PersonViewsPage /> },
     { path: 'tracks/:trackId/people/:personId/certificate', element: <CertificatePage /> },
@@ -43,6 +46,7 @@ export const feature: Feature = {
     },
     { path: 'me/tracks', element: <MyTracksPage /> },
     { path: 'me/tracks/:trackId/lessons/:lessonId', element: <LessonPage /> },
+    { path: 'me/tracks/:trackId/assistant', element: <AssistantPage /> },
     { path: 'me/tracks/:trackId/time', element: <PersonViewsPage own /> },
     { path: 'me/tracks/:trackId/certificate', element: <CertificatePage /> },
   ],
