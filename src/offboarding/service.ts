@@ -18,6 +18,7 @@ import {
 import { addDays, type FlowRequest, type FlowStep, finishedStep } from '../flows/model.js'
 import type { Calendar } from '../recruiting/ports.js'
 import type { CutoffAccess, CutoffRunner } from './cutoff.js'
+import type { ExitDesk } from './exit-desk.js'
 import type { LeaverFilesDesk } from './files.js'
 import type { MailRoutes } from './mail-route.js'
 import {
@@ -173,6 +174,7 @@ export class OffboardingService {
   private cutoff: CutoffRunner | null = null
   private mail: MailRoutes | null = null
   private files: LeaverFilesDesk | null = null
+  private exits: ExitDesk | null = null
 
   constructor(private readonly deps: OffboardingDeps) {
     this.timeZone = deps.timeZone ?? 'America/Sao_Paulo'
@@ -185,6 +187,10 @@ export class OffboardingService {
 
   attachFiles(files: LeaverFilesDesk): void {
     this.files = files
+  }
+
+  attachExits(exits: ExitDesk): void {
+    this.exits = exits
   }
 
   attachMail(mail: MailRoutes): void {
@@ -785,6 +791,7 @@ export class OffboardingService {
   }
 
   async cancelled(request: FlowRequest): Promise<void> {
+    await this.exits?.cancelled(request.id)
     if (!request.personId) return
     const person = await this.deps.core.getPerson(request.personId)
     if (!person || person.status === 'offboarded') return

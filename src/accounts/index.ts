@@ -3,6 +3,7 @@ import type { AccessSystem } from '../access/model.js'
 import { type AccessExecutor, ExecutorFailure } from '../access/ports.js'
 import type { AuthEnv } from '../auth/middleware.js'
 import type { Person } from '../core/types.js'
+import type { ExitPowers } from '../offboarding/exit-desk.js'
 import { type SyncLoop, startSyncLoop } from '../time/sync-loop.js'
 import { createArvoreReader } from './arvore.js'
 import { createArvoreExecutor } from './arvore-executor.js'
@@ -13,11 +14,13 @@ import { createExecutorCheckRoutes, type ExecutorStatus } from './executor-check
 import { executorReadersOf } from './executor-readers.js'
 import {
   createExecutorServiceClient,
+  createServiceSender,
   type ExecutorServiceClient,
   mergeExecutors,
   type ServiceSystem,
   serviceExecutorsOf,
 } from './executor-service.js'
+import { createExitService } from './exit-service.js'
 import { createGitHubReader } from './github.js'
 import { createGlitchtipReader } from './glitchtip.js'
 import { createGoogleReader } from './google.js'
@@ -43,6 +46,7 @@ export type ReadListener = (systems: AccessSystem[]) => Promise<void>
 export type AccountsModule = {
   readings: AccountReadings
   executors: AccessExecutor[]
+  exits: ExitPowers | undefined
   githubLogin(person: Person): Promise<string | null>
   refreshExecutors(): Promise<AccessSystem[]>
   executorsReady(): boolean
@@ -144,9 +148,12 @@ export function createAccountsModule(deps: {
   now?: () => Date
 }): AccountsModule {
   const log = deps.log ?? ((message: string, error?: unknown) => console.error(message, error))
+  const send = deps.config.executorService ? createServiceSender(deps.config.executorService) : undefined
   const service =
     deps.executorService ??
-    (deps.config.executorService ? createExecutorServiceClient(deps.config.executorService) : undefined)
+    (deps.config.executorService && send
+      ? createExecutorServiceClient(deps.config.executorService, {}, send)
+      : undefined)
   const mode = service ? deps.config.executorMode : 'off'
   const local = readersOf(deps.config)
   const readers = deps.readers ?? [
@@ -215,6 +222,7 @@ export function createAccountsModule(deps: {
   return {
     readings,
     executors,
+    exits: send && deps.config.exits ? createExitService(send) : undefined,
     githubLogin,
     refreshExecutors,
     executorsReady: () => ready,

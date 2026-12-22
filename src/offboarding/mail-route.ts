@@ -18,11 +18,14 @@ export type MailRoutesDeps = {
   notify?: (personId: string, text: string) => Promise<unknown>
   linkTo?: (requestId: string) => string
   now?: () => Date
+  confirmedElsewhere?: boolean
 }
 
 const escapeText = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 
 export const mailRouteText = {
+  byHand: (to: string, leaver: string) =>
+    `*Passe os e-mails de ${leaver} para ${to}*\nA Colmeia não conseguiu fazer sozinha. O passo a passo está no desligamento.`,
   confirm: (to: string, leaver: string) =>
     `*Confirme quem recebe os e-mails de ${leaver}*\nA liderança pediu que eles cheguem para ${to}.`,
   receives: (leaver: string) =>
@@ -60,7 +63,7 @@ export class MailRoutes {
         (current.state === 'done' || (current.confirmedAt && !peopleTeam))
       )
         throw new FlowError('invalid_state', 'the people team already confirmed who gets the mail')
-      const confirmed = target !== null && peopleTeam && approved
+      const confirmed = target !== null && peopleTeam && approved && !this.deps.confirmedElsewhere
       return mailRouteSchema.parse({
         to: target?.id ?? null,
         toName: target ? (target.preferredName ?? target.name) : null,
@@ -71,7 +74,8 @@ export class MailRoutes {
         ...(confirmed ? { confirmedAt: at, confirmedBy: viewer.personId } : {}),
       })
     })
-    if (route.to && route.state === 'asked' && approved) await this.tellPeopleTeam(requestId, route)
+    if (route.to && route.state === 'asked' && approved && !this.deps.confirmedElsewhere)
+      await this.tellPeopleTeam(requestId, route)
     return route
   }
 
@@ -98,7 +102,56 @@ export class MailRoutes {
     return route
   }
 
+  async finish(requestId: string, to: string): Promise<void> {
+    const at = this.now()
+    const moved = await this.settle(requestId, to, (route) => ({
+      ...route,
+      state: 'done',
+      confirmedAt: route.confirmedAt ?? at,
+      doneAt: at,
+      nextAt: null,
+      reason: null,
+    }))
+    if (moved) await this.tell([to], mailRouteText.receives(escapeText(await this.leaverOf(requestId))))
+  }
+
+  async leaveByHand(requestId: string, to: string, reason: string | null): Promise<void> {
+    const left = await this.settle(requestId, to, (route) => ({
+      ...route,
+      state: 'manual',
+      confirmedAt: route.confirmedAt ?? this.now(),
+      nextAt: null,
+      reason,
+    }))
+    if (left) await this.tellPeopleTeam(requestId, left)
+  }
+
+  async tryLater(requestId: string, to: string, nextAt: string): Promise<void> {
+    await this.settle(requestId, to, (route) => ({ ...route, attempts: route.attempts + 1, nextAt }))
+  }
+
+  async askByHand(requestId: string): Promise<void> {
+    const route = await this.of(requestId)
+    if (route?.to && route.state === 'asked') await this.tellPeopleTeam(requestId, route)
+  }
+
+  private async settle(
+    requestId: string,
+    to: string,
+    next: (route: MailRoute) => MailRoute,
+  ): Promise<MailRoute | null> {
+    let settled: MailRoute | null = null
+    await this.change(requestId, await this.keyOf(requestId), (current) => {
+      if (!current) throw new FlowError('invalid_state', 'there is no mail route')
+      if (current.to !== to || current.state !== 'asked') return current
+      settled = next(current)
+      return settled
+    })
+    return settled
+  }
+
   async accessApproved(requestId: string): Promise<void> {
+    if (this.deps.confirmedElsewhere) return
     const route = await this.of(requestId)
     if (route?.to && route.state === 'asked') await this.tellPeopleTeam(requestId, route)
   }
@@ -150,7 +203,7 @@ export class MailRoutes {
 
   private async tellPeopleTeam(requestId: string, route: MailRoute): Promise<void> {
     if (!this.deps.peopleTeam) return
-    const text = mailRouteText.confirm(
+    const text = mailRouteText[route.state === 'manual' ? 'byHand' : 'confirm'](
       escapeText(route.toName ?? ''),
       escapeText(await this.leaverOf(requestId)),
     )

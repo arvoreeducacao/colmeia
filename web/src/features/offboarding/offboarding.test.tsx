@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { MemoryRouter } from 'react-router'
 import { describe, expect, it, vi } from 'vitest'
 import { OUTSIDE_IMPORT } from '../../../../src/flows/model.js'
-import type { CutLine, LeaverFiles, MailRoute } from '../../../../src/offboarding/model.js'
+import type { CutLine, ExitApproval, LeaverFiles, MailRoute } from '../../../../src/offboarding/model.js'
 import type { RequestView, StepView } from '../admission/api.js'
 import type { FilesOfLeaver, OffboardingDetails } from './api.js'
 import { ConfirmConversation, cutoffMoves, cutoffOf, cutPlanOf, informNote, lineText } from './cutoff.js'
@@ -274,6 +274,7 @@ function departure(options: {
   canAct?: boolean
   mail?: MailRoute
   files?: LeaverFiles
+  approval?: ExitApproval['status']
 }): OffboardingData {
   const lastDay = options.lastDay ?? today
   const exit = stepOf('draft_exit', {
@@ -303,6 +304,14 @@ function departure(options: {
         : null,
       mail: options.mail ?? null,
       files: options.files ?? null,
+      approval: options.approval
+        ? {
+            status: options.approval,
+            mailTo: options.mail?.to ?? null,
+            askedAt: talkedAt.toISOString(),
+            approvedAt: null,
+          }
+        : null,
     },
   })
   const base = data(exit)
@@ -416,12 +425,16 @@ describe('who gets the mail of who left', () => {
     confirmedBy: null,
     doneAt: null,
     doneBy: null,
+    attempts: 0,
+    nextAt: null,
+    reason: null,
     ...patch,
   })
   const access = (status: StepView['status']) =>
     stepOf('request_revoke', { status, canDecide: status === 'awaiting_approval', approval: 'people_team' })
   const screen = (options: {
     mail?: MailRoute
+    approval?: ExitApproval['status']
     status?: StepView['status']
     people?: boolean
     canAct?: boolean
@@ -430,6 +443,7 @@ describe('who gets the mail of who left', () => {
       departure({
         lines,
         mail: options.mail,
+        approval: options.approval,
         canAct: options.canAct ?? true,
         extra: [access(options.status ?? 'awaiting_approval')],
       }),
@@ -472,6 +486,29 @@ describe('who gets the mail of who left', () => {
     })
     expect(done).toContain('Desde 12 de jan')
     expect(done).not.toContain('Mudar')
+  })
+
+  it('leaves the confirmation to the ask in Slack while the exit service is on', () => {
+    const waiting = screen({ mail: route(), people: true, status: 'done', approval: 'waiting_ok' })
+    expect(waiting).toContain('Falta o ok do time de Gente')
+    expect(waiting).not.toContain('>Confirmar<')
+    expect(screen({ mail: route(), people: true, approval: 'waiting_ok' })).toContain('Aprovar os acessos')
+    const moving = screen({ mail: route(), people: true, status: 'done', approval: 'approved' })
+    expect(moving).toContain('A Colmeia está passando o endereço.')
+    expect(moving).not.toContain('Falta o ok')
+    const refused = screen({ mail: route(), people: true, status: 'done', approval: 'refused' })
+    expect(refused).toContain('Pedir o ok de novo')
+    expect(refused).toContain('>Confirmar<')
+    expect(screen({ mail: route(), approval: 'expired' })).not.toContain('Pedir o ok de novo')
+    const slack = line('slack', 'pending')
+    expect(
+      lineText(slack, minutes(61), {
+        status: 'waiting_ok',
+        mailTo: null,
+        askedAt: talkedAt.toISOString(),
+        approvedAt: null,
+      }),
+    ).toBe('espera o ok do time de Gente')
   })
 
   it('offers everyone but who left, with the viewer first', () => {

@@ -5,6 +5,7 @@ import type { FlowEngine } from '../flows/engine.js'
 import type { Calendar } from '../recruiting/ports.js'
 import { createOffboardingApi } from './api.js'
 import { CutoffRunner } from './cutoff.js'
+import { ExitDesk, type ExitPowers } from './exit-desk.js'
 import { type FilesUsage, LeaverFilesDesk } from './files.js'
 import { MailRoutes } from './mail-route.js'
 import { filesAreSettled, mailIsRouted } from './model.js'
@@ -20,6 +21,7 @@ export type OffboardingModuleDeps = {
   access?: AccessState
   techBot?: TechBotAccess
   files?: FilesUsage
+  exits?: ExitPowers
   timeZone?: string
   maxWorkedNoticeDays?: number
   notify?: (personId: string, text: string) => Promise<unknown>
@@ -40,13 +42,19 @@ export function createOffboardingModule(deps: OffboardingModuleDeps) {
     notify: deps.notify,
     linkTo,
     now: deps.now,
+    confirmedElsewhere: deps.exits !== undefined,
   })
   service.attachMail(mail)
-  const files = deps.files
+  const exits = deps.exits
+    ? new ExitDesk({ engine: deps.engine, core: deps.core, exits: deps.exits, mail, now: deps.now })
+    : null
+  if (exits) service.attachExits(exits)
+  const usage = deps.files ?? exits?.usage()
+  const files = usage
     ? new LeaverFilesDesk({
         engine: deps.engine,
         core: deps.core,
-        usage: deps.files,
+        usage,
         gateway: deps.gateway,
         actions: deps.actions,
         notify: deps.notify,
@@ -80,6 +88,7 @@ export function createOffboardingModule(deps: OffboardingModuleDeps) {
         linkTo,
         now: deps.now,
         timeZone: service.timeZone,
+        exits: exits ?? undefined,
       })
     : null
   if (cutoff) service.attachCutoff(cutoff)
@@ -88,9 +97,10 @@ export function createOffboardingModule(deps: OffboardingModuleDeps) {
     cutoff,
     mail,
     files,
+    exits,
     linkTo,
     openBeforeDeletion,
-    routes: createOffboardingApi(service, mail, files),
+    routes: createOffboardingApi(service, mail, files, exits),
   }
 }
 

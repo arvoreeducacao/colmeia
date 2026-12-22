@@ -94,6 +94,13 @@ export function executorModeOf(env: NodeJS.ProcessEnv): ExecutorMode {
   return mode
 }
 
+export function executorExitsOf(env: NodeJS.ProcessEnv, mode: ExecutorMode): boolean {
+  const exits = env.ACCESS_EXECUTOR_EXITS?.trim() || 'off'
+  if (exits !== 'off' && exits !== 'on') throw new Error('ACCESS_EXECUTOR_EXITS must be off or on')
+  if (exits === 'on' && mode !== 'on') throw new Error('ACCESS_EXECUTOR_EXITS needs ACCESS_EXECUTOR_MODE on')
+  return exits === 'on'
+}
+
 export function executorServiceConfigOf(env: NodeJS.ProcessEnv): ExecutorServiceConfig | null {
   const url = env.ACCESS_EXECUTOR_URL?.trim()
   if (!url) return null
@@ -103,7 +110,7 @@ export function executorServiceConfigOf(env: NodeJS.ProcessEnv): ExecutorService
   return { baseUrl: httpsBase(url, 'ACCESS_EXECUTOR_URL'), accessHeaders }
 }
 
-const cleanDetail = (value: string | null | undefined) => {
+export const cleanDetail = (value: string | null | undefined) => {
   const text = value?.replace(/\s+/g, ' ').trim()
   if (!text) return null
   return text.length > MAX_DETAIL ? `${text.slice(0, MAX_DETAIL - 1)}…` : text
@@ -115,14 +122,27 @@ export type ExecutorServiceClient = {
   accounts(system: string): Promise<ExternalAccount[]>
 }
 
-export function createExecutorServiceClient(
+export type ServiceSender = (method: 'GET' | 'POST', path: string, body: string) => Promise<Response>
+
+export async function failureOf(response: Response): Promise<ExecutorFailure> {
+  if (response.status === 401 || response.status === 403)
+    return new ExecutorFailure('identity_refused', `${SERVICE_TITLE} recusou a identidade da Colmeia.`)
+  const refusal = refusalSchema.safeParse(await response.json().catch(() => undefined))
+  const detail = refusal.success ? cleanDetail(refusal.data.detail) : null
+  return new ExecutorFailure(
+    refusal.success ? refusal.data.error : 'service_error',
+    detail ?? `${SERVICE_TITLE} respondeu com erro (${response.status}).`,
+  )
+}
+
+export function createServiceSender(
   config: ExecutorServiceConfig,
   deps: {
     fetcher?: typeof fetch
     credentials?: () => Promise<AwsCredentials>
     now?: () => Date
   } = {},
-): ExecutorServiceClient {
+): ServiceSender {
   const fetcher = deps.fetcher ?? fetch
   const credentials = deps.credentials ?? taskCredentials
   const now = deps.now ?? (() => new Date())
@@ -133,7 +153,7 @@ export function createExecutorServiceClient(
     return new Date(second * 1000)
   }
 
-  const send = async (method: 'GET' | 'POST', path: string, body: string) => {
+  return async (method, path, body) => {
     let identity: AwsCredentials
     try {
       identity = await credentials()
@@ -158,7 +178,13 @@ export function createExecutorServiceClient(
       throw new ExecutorFailure('service_unreachable', `Não deu para falar com ${SERVICE}.`)
     }
   }
+}
 
+export function createExecutorServiceClient(
+  config: ExecutorServiceConfig,
+  deps: Parameters<typeof createServiceSender>[1] = {},
+  send: ServiceSender = createServiceSender(config, deps),
+): ExecutorServiceClient {
   return {
     async systems() {
       const response = await send('GET', '/internal/colmeia/systems', '')
@@ -215,16 +241,7 @@ export function createExecutorServiceClient(
 
     async order(order) {
       const response = await send('POST', '/internal/colmeia/access', JSON.stringify(order))
-      if (response.status === 401 || response.status === 403)
-        throw new ExecutorFailure('identity_refused', `${SERVICE_TITLE} recusou a identidade da Colmeia.`)
-      if (!response.ok) {
-        const refusal = refusalSchema.safeParse(await response.json().catch(() => undefined))
-        const detail = refusal.success ? cleanDetail(refusal.data.detail) : null
-        throw new ExecutorFailure(
-          refusal.success ? refusal.data.error : 'service_error',
-          detail ?? `${SERVICE_TITLE} respondeu com erro (${response.status}).`,
-        )
-      }
+      if (!response.ok) throw await failureOf(response)
       const parsed = outcomeSchema.safeParse(await response.json().catch(() => undefined))
       if (!parsed.success)
         throw new ExecutorFailure('unexpected_answer', `${SERVICE_TITLE} respondeu de um jeito inesperado.`)

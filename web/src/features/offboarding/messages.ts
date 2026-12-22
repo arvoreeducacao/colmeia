@@ -127,6 +127,7 @@ export const messages = {
       googleLater: 'aberto até as {time} de {date}',
       googleDone: 'suspenso às {time}',
       slackPending: 'está sendo encerrado',
+      slackWaits: 'espera o ok do time de Gente',
       slackSoon: {
         zero: 'aberto até as {time}, menos de 1 minuto',
         one: 'aberto até as {time}, mais 1 minuto',
@@ -161,6 +162,20 @@ export const messages = {
     informBy: 'Aprove até as {time}. Depois disso, {name} não lê mais o Slack.',
     informClosed: 'O Slack de {name} já foi encerrado. Copie o texto e mande por outro meio.',
   },
+  approval: {
+    waiting: 'Falta o ok do time de Gente',
+    waitingText: {
+      people:
+        'O pedido está no canal do time no Slack e espera um ✅ de alguém do time. Depois, a Colmeia encerra o Slack, passa os e-mails e lê quais arquivos o time usa.',
+      leader: 'O time de Gente recebeu o pedido no Slack.',
+    },
+    refused: 'O time de Gente não deu o ok',
+    expired: 'O pedido de ok venceu',
+    closedText:
+      'Sem o ok, a Colmeia não encerra o Slack, não passa os e-mails e não lê os arquivos do Drive.',
+    again: 'Pedir o ok de novo',
+    failed: 'Não conseguimos pedir agora. Tente de novo.',
+  },
   mail: {
     question: 'Alguém precisa receber os e-mails que chegarem para {name}?',
     confirmsFirst: 'O time de Gente confirma antes. Até lá, esses e-mails não chegam a ninguém.',
@@ -186,6 +201,7 @@ export const messages = {
     askedBy: 'Escolha de {name}, em {date}, às {time}.',
     since: 'Desde {date}, às {time}.',
     beingDone: 'O time de Gente confirmou e está passando o endereço.',
+    moving: 'A Colmeia está passando o endereço.',
     waitsForPeople: 'Começa depois do ok do time de Gente.',
     byHand: 'Passe os e-mails de {name} para {to}',
     steps: [

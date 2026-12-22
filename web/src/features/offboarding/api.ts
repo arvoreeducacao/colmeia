@@ -95,6 +95,9 @@ export const chooseMail = (requestId: string, to: string | null, fetcher: typeof
 export const runMail = (requestId: string, command: 'confirm' | 'done', fetcher: typeof fetch = fetch) =>
   send(`${detailsPath(requestId)}/mail/${command}`, { method: 'POST' }, fetcher)
 
+export const askApprovalAgain = (requestId: string, fetcher: typeof fetch = fetch) =>
+  send(`${detailsPath(requestId)}/approval/renew`, { method: 'POST' }, fetcher)
+
 export const filesSchema = z.object({
   name: z.string(),
   deletesFrom: z.string(),

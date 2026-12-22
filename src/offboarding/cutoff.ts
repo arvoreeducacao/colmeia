@@ -35,6 +35,7 @@ export type CutoffDeps = {
   linkTo?: (requestId: string) => string
   now?: () => Date
   timeZone: string
+  exits?: { closeSlack(requestId: string): Promise<AccountCut | 'waiting'> }
 }
 
 type Found = { key: string; personId: string; output: ConversationOutput; cutoff: Cutoff }
@@ -186,12 +187,19 @@ export class CutoffRunner {
     for (const line of found.cutoff.lines) {
       const forced = line.system === force && (line.state === 'failed' || line.state === 'manual')
       if (!forced && !lineIsDue(line, this.now())) continue
-      const cut = await this.deps.access
-        .cutAccount(found.personId, line.system, found.cutoff.confirmedBy)
-        .catch((error: unknown) => {
-          console.error('offboarding cut-off refused', error instanceof Error ? error.message : error)
-          return unexpected
-        })
+      const cut = await this.cut(requestId, found, line.system).catch((error: unknown) => {
+        console.error('offboarding cut-off refused', error instanceof Error ? error.message : error)
+        return unexpected
+      })
+      if (cut === 'waiting') {
+        if (line.state === 'failed')
+          await this.change(requestId, found.key, line.system, (current) =>
+            current.state === 'failed'
+              ? { ...current, state: 'pending', nextAt: null, reason: null }
+              : current,
+          )
+        continue
+      }
       let news: CutLine | null = null
       await this.change(requestId, found.key, line.system, (current) => {
         if (current.state === 'done') return current
@@ -201,6 +209,16 @@ export class CutoffRunner {
       })
       if (news) await this.tell(requestId, found.personId, news)
     }
+  }
+
+  private async cut(requestId: string, found: Found, system: CutSystem): Promise<AccountCut | 'waiting'> {
+    const { access, exits } = this.deps
+    if (system !== 'slack' || !exits)
+      return access.cutAccount(found.personId, system, found.cutoff.confirmedBy)
+    const cut = await exits.closeSlack(requestId)
+    if (cut !== 'waiting' && (cut.outcome === 'removed' || cut.outcome === 'absent'))
+      await access.settleCut(found.personId, system, found.cutoff.confirmedBy)
+    return cut
   }
 
   private async change(

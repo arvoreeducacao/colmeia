@@ -1,6 +1,11 @@
 import { ArrowBendUpRight } from '@phosphor-icons/react'
 import { useEffect, useState } from 'react'
-import { type MailRoute, mailIsRouted } from '../../../../src/offboarding/model.js'
+import {
+  approvalIsClosed,
+  type ExitApproval,
+  type MailRoute,
+  mailIsRouted,
+} from '../../../../src/offboarding/model.js'
 import { ApiError } from '../../api/fetch-json.js'
 import { formatCalendarDate, interpolate } from '../../i18n/format.js'
 import { Button } from '../../ui/button.js'
@@ -148,7 +153,12 @@ export function routeTitle(
   return interpolate(text.goesTo, { to: route.toName ?? '', name })
 }
 
-export function routeNote(route: MailRoute | null, peopleTeam: boolean, approved: boolean): string | null {
+export function routeNote(
+  route: MailRoute | null,
+  peopleTeam: boolean,
+  approved: boolean,
+  approval: ExitApproval | null = null,
+): string | null {
   if (!route) return approved ? null : text.approveAnyway
   const asked = {
     name: route.askedByName,
@@ -161,7 +171,8 @@ export function routeNote(route: MailRoute | null, peopleTeam: boolean, approved
       time: clock(route.doneAt ?? route.askedAt),
       date: formatCalendarDate(localDate(route.doneAt ?? route.askedAt)),
     })
-  if (route.state === 'manual') return peopleTeam ? null : text.beingDone
+  if (route.state === 'manual') return peopleTeam ? route.reason : text.beingDone
+  if (approval?.status === 'approved') return text.moving
   return peopleTeam ? interpolate(text.askedBy, asked) : text.waitsForPeople
 }
 
@@ -174,6 +185,7 @@ export function MailRouteLine({
   viewerId,
   peopleTeam,
   approved,
+  approval = null,
   people,
   onChanged,
 }: {
@@ -185,6 +197,7 @@ export function MailRouteLine({
   viewerId: string | null
   peopleTeam: boolean
   approved: boolean
+  approval?: ExitApproval | null
   people?: MailPeople
   onChanged: () => void
 }) {
@@ -206,11 +219,12 @@ export function MailRouteLine({
         onClose={() => setEditing(false)}
       />
     )
-  const note = routeNote(route, peopleTeam, approved)
+  const note = routeNote(route, peopleTeam, approved, approval)
   const title = byHand
     ? interpolate(text.byHand, { name, to: route?.toName ?? '' })
     : routeTitle(route, name, viewerId, leader)
-  const confirms = peopleTeam && approved && route?.to && route.state === 'asked'
+  const inApp = approval === null || approvalIsClosed(approval)
+  const confirms = peopleTeam && approved && inApp && route?.to && route.state === 'asked'
   return (
     <div className="of-cuts">
       <div className="of-cut is-open of-mail">

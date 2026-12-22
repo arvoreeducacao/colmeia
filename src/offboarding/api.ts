@@ -3,6 +3,7 @@ import type { ContentfulStatusCode } from 'hono/utils/http-status'
 import { z } from 'zod'
 import type { AuthEnv } from '../auth/middleware.js'
 import { FlowError } from '../flows/engine.js'
+import type { ExitDesk } from './exit-desk.js'
 import type { LeaverFilesDesk } from './files.js'
 import type { MailRoutes } from './mail-route.js'
 import { cutSystemSchema, exitPatchSchema, filesChoiceSchema, manyRequestSchema } from './model.js'
@@ -22,6 +23,7 @@ export function createOffboardingApi(
   service: OffboardingService,
   mail: MailRoutes,
   files: LeaverFilesDesk | null,
+  exits: ExitDesk | null = null,
 ): Hono<AuthEnv> {
   const api = new Hono<AuthEnv>()
   api.onError((error, c) => {
@@ -51,9 +53,19 @@ export function createOffboardingApi(
     await service.finishCut(c.get('viewer'), c.req.param('requestId'), system)
     return c.json({ ok: true })
   })
+  api.post('/:requestId/approval/renew', async (c) => {
+    if (!exits) throw new FlowError('not_found', 'the exit service is off')
+    await exits.renew(c.get('viewer'), c.req.param('requestId'))
+    return c.json({ ok: true })
+  })
   api.put('/:requestId/mail', async (c) => {
     const { to } = z.object({ to: z.uuid().nullable() }).parse(await c.req.json().catch(() => null))
-    return c.json(await mail.choose(c.get('viewer'), c.req.param('requestId'), to))
+    const requestId = c.req.param('requestId')
+    const route = await mail.choose(c.get('viewer'), requestId, to)
+    await exits?.sync(requestId).catch((error: unknown) => {
+      console.error('exit not opened', error instanceof Error ? error.message : error)
+    })
+    return c.json(route)
   })
   api.post('/:requestId/mail/confirm', async (c) =>
     c.json(await mail.confirm(c.get('viewer'), c.req.param('requestId'))),
