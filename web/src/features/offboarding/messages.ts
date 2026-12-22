@@ -180,7 +180,7 @@ export const messages = {
     },
     planWaits: 'O pedido espera a aprovação do time de Gente.',
     reasonWithPeople: 'O motivo da saída fica com Gente.',
-    closed: 'Este desligamento está {status}.',
+    closed: 'Esta saída está {status}.',
     techBot: {
       label: 'Sistemas da engenharia, pelo bot de saída',
       states: {
