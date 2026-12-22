@@ -288,6 +288,40 @@ function PracticeEditor({
   )
 }
 
+function BringEditor({ form, onChange }: { form: PrepForm; onChange: (patch: Partial<PrepForm>) => void }) {
+  const titleId = useId()
+  const skillsHint = useId()
+  const claudeMdHint = useId()
+  return (
+    <section className="rc-box rc-prep-practice" aria-labelledby={titleId}>
+      <h2 id={titleId} className="rc-prep-h">
+        {text.bring}
+        <HelpTip label={text.bring} text={text.bringHelp} />
+      </h2>
+      <div className="rc-prep-bring">
+        <Checkbox
+          checked={form.bring.skills}
+          aria-describedby={skillsHint}
+          onChange={(skills) => onChange({ bring: { ...form.bring, skills } })}
+        >
+          {text.bringSkills}
+        </Checkbox>
+        <p id={skillsHint}>{text.bringSkillsHint}</p>
+      </div>
+      <div className="rc-prep-bring">
+        <Checkbox
+          checked={form.bring.claudeMd}
+          aria-describedby={claudeMdHint}
+          onChange={(claudeMd) => onChange({ bring: { ...form.bring, claudeMd } })}
+        >
+          {text.bringClaudeMd}
+        </Checkbox>
+        <p id={claudeMdHint}>{text.bringClaudeMdHint}</p>
+      </div>
+    </section>
+  )
+}
+
 export function PrepKitView({
   kit,
   challenges,
@@ -497,6 +531,7 @@ export function PrepKitView({
         ) : null}
       </section>
       <PracticeEditor form={form} challenges={offered} errors={errors} onChange={patch} />
+      <BringEditor form={form} onChange={patch} />
       <div className="rc-prep-actions">
         <Button type="submit" variant="primary" disabled={state === 'saving'}>
           {text.save}

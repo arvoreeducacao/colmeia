@@ -3,12 +3,14 @@ import { createRequire } from 'node:module'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import type { PageBundle } from '../careers/pages/bundle.js'
 import type { ImportedChallenge } from '../recruiting/coding/challenge-zip.js'
+import type { SkillZip } from '../recruiting/coding/setup.js'
 import type { RawTab } from '../time/vacation-import/source.js'
 
 export type ReadFiles = {
   docx: string | null
   page: PageBundle
   challenge: ImportedChallenge
+  skills: SkillZip
   workbook: RawTab[]
 }
 

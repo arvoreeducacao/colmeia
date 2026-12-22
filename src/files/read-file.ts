@@ -18,6 +18,13 @@ const readers: Record<FileKind, (bytes: Buffer) => Promise<unknown>> = {
     ])
     return readChallengeZip(bytes, inflateRaw)
   },
+  async skills(bytes) {
+    const [{ readSkillZip }, { inflateRaw }] = await Promise.all([
+      import('../recruiting/coding/setup.js'),
+      import('../careers/pages/inflate.js'),
+    ])
+    return readSkillZip(bytes, inflateRaw)
+  },
   async workbook(bytes) {
     return (await import('../time/vacation-import/xlsx.js')).readXlsx(bytes)
   },

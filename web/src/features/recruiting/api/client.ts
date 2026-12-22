@@ -13,6 +13,8 @@ import {
   approvalDeliveryViewSchema,
   askedSchema,
   assessmentsListSchema,
+  type BroughtSetup,
+  broughtSetupResultSchema,
   type CandidateAnswers,
   type Challenge,
   type ChallengeImport,
@@ -268,6 +270,7 @@ export type RecruitingClient = {
   setCodingPlan(trialId: string, plan: CodingPlan): Promise<CodingPlan>
   listLiveAttempts(): Promise<LiveAttempt[]>
   getLiveSession(sessionId: string): Promise<LiveSession>
+  getBroughtSetup(sessionId: string): Promise<BroughtSetup>
   extendAttempt(sessionId: string, minutes: number): Promise<LiveAttempt>
   cutAttemptAi(sessionId: string): Promise<LiveAttempt>
   endAttempt(sessionId: string): Promise<LiveAttempt>
@@ -584,6 +587,8 @@ export function createHttpRecruitingClient(
       (await write(`/coding/trials/${id(trialId)}/plan`, codingPlanResultSchema, plan, 'PUT')).plan,
     listLiveAttempts: async () => (await read('/coding/live', liveAttemptsSchema)).attempts,
     getLiveSession: (sessionId) => read(`/coding/sessions/${id(sessionId)}`, liveSessionSchema),
+    getBroughtSetup: async (sessionId) =>
+      (await read(`/coding/sessions/${id(sessionId)}/setup`, broughtSetupResultSchema)).setup,
     extendAttempt: async (sessionId, minutes) =>
       (await write(`/coding/sessions/${id(sessionId)}/extend`, liveAttemptResultSchema, { minutes })).attempt,
     cutAttemptAi: async (sessionId) =>

@@ -21,7 +21,7 @@ import {
   exampleStandardApproval,
 } from './example-data.js'
 import { exampleInsiders, exampleInternalMatches, exampleTalentPool } from './example-internal.js'
-import type { ExampleLiveSession } from './example-live.js'
+import { type ExampleLiveSession, exampleBroughtSetup } from './example-live.js'
 import {
   type Application,
   type ApprovalDelivery,
@@ -1749,8 +1749,11 @@ export function createMockRecruitingClient(
       )
     },
     async getLiveSession(sessionId) {
-      const { attempt, events, aiCalls, remarks } = liveSession(sessionId)
-      return clone({ attempt, events, aiCalls, remarks })
+      const { attempt, events, aiCalls, remarks, setup } = liveSession(sessionId)
+      return clone({ attempt, events, aiCalls, remarks, setup })
+    },
+    async getBroughtSetup() {
+      return clone(exampleBroughtSetup)
     },
     async extendAttempt(sessionId, minutes) {
       const session = openLive(sessionId)
