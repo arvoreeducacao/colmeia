@@ -483,6 +483,7 @@ describe.skipIf(!testDatabaseUrl)('the coding interview inside Colmeia', () => {
       ANTHROPIC_BASE_URL: 'http://app.internal:3128/sandbox/gateway',
       ANTHROPIC_MODEL: 'claude-sonnet-5-5',
       HTTPS_PROXY: 'http://proxy.internal:3128',
+      NODE_USE_ENV_PROXY: '1',
       NO_PROXY: 'localhost,127.0.0.1,app.internal',
     })
     expect(key).toMatch(/^sk-colmeia-/)
@@ -1732,6 +1733,22 @@ describe.skipIf(!testDatabaseUrl)('the coding interview inside Colmeia', () => {
       expect(agent.files.get('orders.py')).toBe('my work')
       expect(agent.commands.join()).not.toContain('git tag colmeia-start')
       expect(await kinds(id)).toEqual(['restart'])
+    })
+
+    it('ends the environment when the time runs out, even if nobody submits', async () => {
+      const { page, id } = await invited('Iuri Dantas', 'iuri@example.com')
+      await runningAt('10.0.6.1')
+      const task = newest()
+      await h.pool.query('UPDATE recruiting_coding_sessions SET deadline_at = started_at WHERE id = $1', [id])
+      await h.recruiting.coding.poll()
+      expect((await (await page('')).json()).attempt.status).toBe('grading')
+      expect((await page('/files')).status).toBe(409)
+      await h.recruiting.coding.poll()
+      const sealed = sandbox.byRole('sealed')
+      if (sealed) sealed[1].state = { status: 'running', host: '10.0.6.2' }
+      await h.recruiting.coding.poll()
+      expect(task.state.status).toBe('stopped')
+      expect(sealed?.[1].state.status).toBe('stopped')
     })
 
     it('brings the environment back to grade what was already submitted', async () => {
