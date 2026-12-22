@@ -13,11 +13,11 @@ import { HelpTip } from '../../ui/help-tip.js'
 import type { RecruitingClient } from './api/client.js'
 import type {
   Application,
-  CodingAiCall,
   CodingAttempt,
   CodingCheckResult,
   CodingDecisionResult,
   CodingEvaluation,
+  CodingPrepReport,
   CodingReviews,
 } from './api/schemas.js'
 import { BroughtSetupButton } from './brought-setup.js'
@@ -25,7 +25,6 @@ import {
   attemptTabs,
   type DiffFile,
   defaultAttemptTab,
-  elapsedClock,
   formatDollars,
   minutesBetween,
   parseDiff,
@@ -34,16 +33,25 @@ import {
 import { DefenseSection } from './coding-defense.js'
 import { challengeGroups, plannedTotal, trialScore } from './coding-plan.js'
 import { RecordingSection, RemarksSection } from './coding-recording.js'
+import { MinuteSection, ParallelSection, PrepSection } from './coding-report.js'
 import { CodingReviewForm, canReview, OtherReviews } from './coding-review.js'
 import { formatCriterionScore, formatScore } from './format.js'
 import { isOpenAttempt, liveRoomPath } from './live.js'
+import { agentLabel, agentNames } from './live-agents.js'
+import { TurnList } from './live-requests.js'
 import { messages } from './messages.js'
+import { trapsFound } from './parallel.js'
 import { ExampleDataTag, LoadError, ReviewLoading, useRecruiting } from './recruiting-context.js'
+import { groupTurns } from './turns.js'
 import { useLoader } from './use-loader.js'
 
 const text = messages.coding
 
-export type CodingData = { application: Application; attempts: CodingAttempt[] }
+export type CodingData = {
+  application: Application
+  attempts: CodingAttempt[]
+  prep?: CodingPrepReport | null
+}
 
 function Stat({ label, value, of }: { label: string; value: string; of?: string }) {
   return (
@@ -62,7 +70,8 @@ function Stat({ label, value, of }: { label: string; value: string; of?: string 
   )
 }
 
-function Stats({ attempt, now }: { attempt: CodingAttempt; now: Date }) {
+function Stats({ attempt, asked, now }: { attempt: CodingAttempt; asked: number; now: Date }) {
+  const found = trapsFound(attempt)
   const checks = attempt.checks ?? []
   const passed = checks.filter((check) => check.passed).length
   return (
@@ -82,10 +91,14 @@ function Stats({ attempt, now }: { attempt: CodingAttempt; now: Date }) {
         value={checks.length > 0 ? String(passed) : '—'}
         of={checks.length > 0 ? interpolate(text.stats.checksOf, { total: checks.length }) : undefined}
       />
-      <Stat
-        label={plural(attempt.aiCalls.length, text.stats.requests)}
-        value={String(attempt.aiCalls.length)}
-      />
+      <Stat label={plural(asked, text.stats.requests)} value={String(asked)} />
+      {found === null ? null : (
+        <Stat
+          label={text.stats.traps}
+          value={String(found)}
+          of={interpolate(text.stats.trapsOf, { total: attempt.traps.length })}
+        />
+      )}
     </dl>
   )
 }
@@ -174,58 +187,9 @@ function Changes({ attempt }: { attempt: CodingAttempt }) {
   )
 }
 
-export function Request({ call, startedAt }: { call: CodingAiCall; startedAt: string }) {
-  const [open, setOpen] = useState(false)
-  const answerId = useId()
-  const at = elapsedClock(startedAt, call.createdAt)
-  return (
-    <li className="rc-ai-request">
-      <span className="rc-ai-request-time e-num">
-        <span className="e-visually-hidden">{text.requestAt} </span>
-        {at}
-      </span>
-      <div className="rc-ai-request-body">
-        <p className="rc-ai-request-prompt">
-          {call.prompt ?? <span className="e-muted">{text.noPrompt}</span>}
-        </p>
-        <p className="rc-ai-request-meta">
-          {call.status >= 400 ? (
-            <span className="rc-ai-request-failed">
-              <WarningCircle aria-hidden="true" />
-              {text.requestFailed}
-            </span>
-          ) : null}
-          {call.tools.map((tool) => (
-            <code key={tool} className="rc-ai-request-tool">
-              {tool}
-            </code>
-          ))}
-          <span className="e-num">{formatDollars(call.costUsd)}</span>
-          {call.response ? (
-            <Button
-              size="sm"
-              variant="quiet"
-              aria-expanded={open}
-              aria-controls={answerId}
-              onClick={() => setOpen(!open)}
-            >
-              {open ? text.hideAnswer : text.showAnswer}
-            </Button>
-          ) : null}
-        </p>
-        {open && call.response ? (
-          <p id={answerId} className="rc-ai-request-answer">
-            <span className="e-visually-hidden">{text.answer}: </span>
-            {call.response}
-          </p>
-        ) : null}
-      </div>
-    </li>
-  )
-}
-
-function Requests({ attempt }: { attempt: CodingAttempt }) {
+function Requests({ attempt, turns, internal }: { attempt: CodingAttempt } & ReturnType<typeof groupTurns>) {
   const titleId = useId()
+  const names = agentNames(attempt.agents)
   return (
     <section className="rc-coding-section" aria-labelledby={titleId}>
       <h3 id={titleId} className="rc-brief-label">
@@ -234,11 +198,12 @@ function Requests({ attempt }: { attempt: CodingAttempt }) {
       {attempt.aiCalls.length === 0 ? (
         <p className="e-muted">{text.noRequests}</p>
       ) : (
-        <ol className="rc-ai-requests">
-          {attempt.aiCalls.map((call) => (
-            <Request key={call.id} call={call} startedAt={attempt.startedAt} />
-          ))}
-        </ol>
+        <TurnList
+          turns={turns}
+          internal={internal}
+          startedAt={attempt.startedAt}
+          tag={(key) => (attempt.agents.length ? agentLabel(names, key) : null)}
+        />
       )}
     </section>
   )
@@ -422,6 +387,7 @@ export function CodingAttemptsView({
   const group = groups.find((item) => item.position === tabAll?.attempt.position)
   const tabs = total > 1 && group ? attemptTabs(group.attempts) : allTabs
   const tab = tabs.find((item) => item.id === tabAll?.id)
+  const { turns, internal } = groupTurns(tab?.attempt.aiCalls ?? [])
   const pickGroup = (key: string) => {
     const next = groups.find((item) => groupKey(item.position) === key)
     if (next) setChosen(defaultAttemptTab(attemptTabs(next.attempts)))
@@ -495,7 +461,14 @@ export function CodingAttemptsView({
                 ) : null}
               </p>
             ) : null}
-            <Stats attempt={tab.attempt} now={now} />
+            <Stats attempt={tab.attempt} asked={turns.length} now={now} />
+            <PrepSection prep={data.prep ?? null} />
+            {tab.attempt.status === 'failed' ? null : (
+              <>
+                <MinuteSection attempt={tab.attempt} turns={turns} now={now} />
+                <ParallelSection attempt={tab.attempt} turns={turns} now={now} />
+              </>
+            )}
             {review ? (
               <div>
                 <BroughtSetupButton
@@ -516,7 +489,7 @@ export function CodingAttemptsView({
               <RemarksSection remarks={tab.attempt.remarks} />
             )}
             <Changes attempt={tab.attempt} />
-            <Requests attempt={tab.attempt} />
+            <Requests attempt={tab.attempt} turns={turns} internal={internal} />
             {review && canReview(tab.attempt) ? (
               <DefenseSection
                 key={`defense-${tab.attempt.id}`}
@@ -590,11 +563,11 @@ export function CodingPage() {
   const { client } = useRecruiting()
   const session = useSession()
   const load = useCallback(async (): Promise<CodingData> => {
-    const [application, attempts] = await Promise.all([
+    const [application, { attempts, prep }] = await Promise.all([
       client.getApplication(applicationId),
-      client.getCodingAttempts(trialId),
+      client.getCodingTrial(trialId),
     ])
-    return { application, attempts }
+    return { application, attempts, prep }
   }, [client, applicationId, trialId])
   const { state, reload } = useLoader(load)
   const name = state.status === 'ready' ? state.data.application.candidate.name : null

@@ -6,7 +6,7 @@ import { Button } from '../../ui/button.js'
 import type { CodingAiCall } from './api/schemas.js'
 import { elapsedClock, formatDollars } from './coding.js'
 import { messages } from './messages.js'
-import type { Turn } from './turns.js'
+import { type Turn, toolNames } from './turns.js'
 
 const text = messages.live.requests
 const LONG = 420
@@ -28,6 +28,7 @@ export function TurnItem({
 }) {
   const [open, setOpen] = useState(false)
   const bodyId = useId()
+  const tools = toolNames(turn.tools)
   const long = isLong(turn.prompt) || isLong(turn.response ?? '')
   const clamp = long && !open ? ' is-clamped' : ''
   return (
@@ -59,7 +60,7 @@ export function TurnItem({
           <span className="e-num">
             {[
               ...(turn.steps > 1 ? [plural(turn.steps, text.steps)] : []),
-              ...(turn.tools.length ? [turn.tools.join(', ')] : []),
+              ...(tools.length ? [tools.join(', ')] : []),
               formatDollars(turn.costUsd),
             ].join(' · ')}
           </span>

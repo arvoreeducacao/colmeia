@@ -1222,6 +1222,22 @@ export const broughtSetupSchema = z.object({
 })
 export type BroughtSetup = z.infer<typeof broughtSetupSchema>
 export const broughtSetupResultSchema = z.object({ setup: broughtSetupSchema })
+const changeSummarySchema = z.object({ files: z.array(z.string()), added: count, removed: count })
+export type ChangeSummary = z.infer<typeof changeSummarySchema>
+export const attemptAgentSchema = z.object({
+  key: z.string().min(1),
+  name: z.string(),
+  createdAt: z.iso.datetime({ offset: true }),
+  mergedAt: z.iso.datetime({ offset: true }).nullable(),
+  closedAt: z.iso.datetime({ offset: true }).nullable(),
+  hasRecording: z.boolean().default(false),
+  changes: z
+    .object({ merged: changeSummarySchema.nullable(), pending: changeSummarySchema.nullable() })
+    .nullable()
+    .default(null),
+})
+export type AttemptAgent = z.infer<typeof attemptAgentSchema>
+
 export const codingAttemptSchema = z.object({
   id: z.uuid(),
   status: z.enum(codingAttemptStatuses),
@@ -1241,7 +1257,9 @@ export const codingAttemptSchema = z.object({
   diff: z.string().nullable(),
   aiCalls: z.array(codingAiCallSchema),
   hasRecording: z.boolean().default(false),
+  agents: z.array(attemptAgentSchema).default([]),
   pastes: z.array(codingPasteSchema).default([]),
+  saves: z.array(z.iso.datetime({ offset: true })).default([]),
   remarks: z.array(codingRemarkSchema).default([]),
   setup: setupInstallSchema.nullable().default(null),
   defense: codingDefenseSchema.nullable().default(null),
@@ -1253,7 +1271,27 @@ export const codingAttemptSchema = z.object({
   decidedAt: z.iso.datetime({ offset: true }).nullable().default(null),
 })
 export type CodingAttempt = z.infer<typeof codingAttemptSchema>
-export const codingAttemptsSchema = z.object({ attempts: z.array(codingAttemptSchema) })
+export const codingPrepReportSchema = z.object({
+  sections: z.array(z.object({ title: z.string(), read: z.boolean() })),
+  openedAt: z.iso.datetime({ offset: true }).nullable(),
+  seenAt: z.iso.datetime({ offset: true }).nullable(),
+  practiceOffered: z.boolean(),
+  practice: z
+    .object({
+      free: z.boolean(),
+      title: z.string().nullable(),
+      running: z.boolean(),
+      minutes: count,
+      prompts: count,
+    })
+    .nullable(),
+})
+export type CodingPrepReport = z.infer<typeof codingPrepReportSchema>
+export const codingAttemptsSchema = z.object({
+  attempts: z.array(codingAttemptSchema),
+  prep: codingPrepReportSchema.nullable().default(null),
+})
+export type CodingTrialReport = z.infer<typeof codingAttemptsSchema>
 
 export const maxExtraMinutes = 240
 export const extendSteps = [5, 10, 15, 30, 60] as const
@@ -1300,15 +1338,6 @@ export const codingEventSchema = z.object({
   createdAt: z.iso.datetime({ offset: true }),
 })
 export type CodingEvent = z.infer<typeof codingEventSchema>
-export const attemptAgentSchema = z.object({
-  key: z.string().min(1),
-  name: z.string(),
-  createdAt: z.iso.datetime({ offset: true }),
-  mergedAt: z.iso.datetime({ offset: true }).nullable(),
-  closedAt: z.iso.datetime({ offset: true }).nullable(),
-  hasRecording: z.boolean().default(false),
-})
-export type AttemptAgent = z.infer<typeof attemptAgentSchema>
 export const liveAgentSchema = z.object({
   key: z.string().min(1),
   status: z.enum(['working', 'waiting', 'idle']),

@@ -10,7 +10,7 @@ import {
   type IntakeAnswer,
   type RecruitingClient,
 } from './client.js'
-import { buildExamplePrepKit, exampleRecording } from './example-coding.js'
+import { buildExamplePrepKit, buildExamplePrepReport, exampleRecording } from './example-coding.js'
 import {
   buildExampleData,
   type ExampleData,
@@ -1654,16 +1654,20 @@ export function createMockRecruitingClient(
       prepKit = clone(parsed.data)
       return clone(prepKit)
     },
-    async getCodingAttempts(trialId) {
+    async getCodingTrial(trialId) {
       const found = data.codingAttempts[trialId]
       if (!found) throw new ApiError(404, `/coding/trials/${trialId}`)
-      return clone(found)
+      return clone({ attempts: found, prep: buildExamplePrepReport(found) })
     },
-    async getCodingRecording(sessionId) {
+    async getCodingRecording(sessionId, agent = 'main') {
       const found = Object.values(data.codingAttempts)
         .flat()
         .find((attempt) => attempt.id === sessionId)
-      if (!found?.hasRecording) throw new ApiError(404, `/coding/sessions/${sessionId}/recording`)
+      const recorded =
+        agent === 'main'
+          ? found?.hasRecording
+          : found?.agents.some((item) => item.key === agent && item.hasRecording)
+      if (!found || !recorded) throw new ApiError(404, `/coding/sessions/${sessionId}/recording`)
       return exampleRecording(found)
     },
     async reviewCodingAttempt(sessionId, review) {

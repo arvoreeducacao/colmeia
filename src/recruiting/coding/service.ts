@@ -9,6 +9,7 @@ import type { TrialSession, TrialStore } from '../trials/store.js'
 import type { TrialResult } from '../types.js'
 import type { AgentClient, AgentFactory } from './agent.js'
 import { type AgentView, CandidateAgents, MAIN_AGENT } from './agents.js'
+import { callKind } from './call-kind.js'
 import type { Challenge } from './challenge.js'
 import { ChallengeChecker } from './checking.js'
 import { type Defense, defensePrompt, defenseSchema, defenseSystem } from './defense.js'
@@ -165,6 +166,7 @@ export class CodingService {
   private readonly testing = new Set<string>()
 
   private readonly savedAt = new Map<string, number>()
+  private readonly savedMinute = new Map<string, number>()
 
   private readonly watchers = new Watchers()
 
@@ -305,6 +307,8 @@ export class CodingService {
     const practice = (await this.deps.store.practiceOf(trial.id)) ?? null
     const practised = practice ? await this.deps.store.challengeOf(practice) : prep.challenge
     const working = [current, practice].find((attempt) => attempt?.status === 'running')
+    if (!current && (prep.kit.howWeWork || prep.kit.sections.length))
+      await this.deps.store.seePrep(trial.id, this.deps.now())
     return {
       kind: 'coding' as const,
       locale: codingLocaleOf(trial.plan.locale),
@@ -326,6 +330,7 @@ export class CodingService {
       prep: {
         howWeWork: prep.kit.howWeWork,
         sections: prep.kit.sections,
+        read: (await this.deps.store.prepProgress(trial.id))?.sectionsRead ?? [],
         practice: practised
           ? {
               free: isFreePractice(practised),
@@ -349,6 +354,14 @@ export class CodingService {
         (!current || (current.status === 'failed' && !exhausted)),
       finished: !open && (current?.status === 'done' || exhausted),
     }
+  }
+
+  async markPrepSection(token: string, title: string, read: boolean): Promise<string[]> {
+    const trial = await this.open(token)
+    const { kit } = await this.practiceChallenge(codingLocaleOf(trial.plan.locale))
+    if (!kit.sections.some((section) => section.title === title))
+      throw new RecruitingError('not_found', 'section not found')
+    return this.deps.store.markPrepSection(trial.id, title, read, this.deps.now())
   }
 
   async consent(token: string): Promise<void> {
@@ -630,6 +643,7 @@ export class CodingService {
       return false
     logFailure('coding environment stopped', session.id)(cause)
     this.savedAt.delete(session.id)
+    this.savedMinute.delete(session.id)
     await this.deps.store.addEvent(session.id, 'restart', null)
     try {
       await this.startMain(session, challenge, key)
@@ -804,6 +818,7 @@ export class CodingService {
       return null
     })
     await this.keepAgentRecordings(session, main)
+    await this.agents.keepChanges(session, main).catch(logFailure('coding agent changes', session.id))
     await sealed.importWorkspace(await main.exportWorkspace())
     if (challenge.hiddenFiles.length) await sealed.writeFiles(challenge.hiddenFiles)
     const checks: CheckResult[] = []
@@ -906,7 +921,7 @@ export class CodingService {
       agents: await this.deps.store.agents(session.id),
       traps: (await this.deps.store.challengeOf(session))?.traps ?? [],
       attempt: await this.liveView(session),
-      events: await this.deps.store.events(session.id),
+      events: (await this.deps.store.events(session.id)).filter((event) => event.kind !== 'file_save'),
       aiCalls: await this.deps.store.aiCalls(reader, session),
       remarks: await this.remarksOf(session, reader),
       setup: await this.deps.store.setupInstall(session.trialId),
@@ -1066,9 +1081,18 @@ export class CodingService {
     await this.logWork(session, kind, data)
   }
 
+  async saveFile(token: string, path: string, content: string): Promise<void> {
+    const { session, agent } = await this.running(token)
+    await agent.writeFile(path, content)
+    const minute = Math.floor((this.deps.now().getTime() - Date.parse(session.startedAt)) / 60_000)
+    if (this.savedMinute.get(session.id) === minute) return
+    this.savedMinute.set(session.id, minute)
+    await this.logWork(session, 'file_save', { path })
+  }
+
   private async logWork(
     session: CodingSession,
-    kind: 'test_run' | 'file_open' | 'browse',
+    kind: 'test_run' | 'file_open' | 'browse' | 'file_save',
     data: Record<string, unknown>,
   ): Promise<void> {
     if ((await this.deps.store.countEvents(session.id, kind)) >= MAX_WORK_EVENTS) return
@@ -1189,11 +1213,44 @@ export class CodingService {
     return defense
   }
 
+  async prepReport(trialId: string, reader: Reader) {
+    const trial = await this.deps.trials.sessionById(trialId)
+    if (trial?.kind !== 'coding') return null
+    const { kit, challenge } = await this.practiceChallenge(codingLocaleOf(trial.plan.locale))
+    const progress = await this.deps.store.prepProgress(trialId)
+    const session = await this.deps.store.practiceOf(trialId)
+    const used = session ? await this.deps.store.challengeOf(session) : undefined
+    const end =
+      session && Math.min(Date.parse(session.finishedAt ?? session.deadlineAt), this.deps.now().getTime())
+    return {
+      sections: kit.sections.map(({ title }) => ({
+        title,
+        read: progress?.sectionsRead.includes(title) ?? false,
+      })),
+      openedAt: progress?.openedAt ?? null,
+      seenAt: progress?.seenAt ?? null,
+      practiceOffered: challenge !== null,
+      practice:
+        session && end !== undefined
+          ? {
+              free: used ? isFreePractice(used) : false,
+              title: used?.title ?? null,
+              running: LIVE_STATUSES.includes(session.status),
+              minutes: Math.max(0, Math.round((end - Date.parse(session.startedAt)) / 60_000)),
+              prompts: (await this.deps.store.aiCalls(reader, session)).filter(
+                (call) => callKind(call) === 'person',
+              ).length,
+            }
+          : null,
+    }
+  }
+
   async review(trialId: string, reader: Reader) {
     const attempts = await this.deps.store.sessionsOfTrial(trialId)
     return Promise.all(
       attempts.map(async (attempt) => {
         const challenge = await this.deps.store.challengeOf(attempt)
+        const events = await this.deps.store.events(attempt.id)
         return {
           ...(await this.reviewsOf(attempt, reader)),
           traps: challenge?.traps ?? [],
@@ -1208,7 +1265,8 @@ export class CodingService {
           agents: await this.deps.store.agents(attempt.id),
           setup: await this.deps.store.setupInstall(trialId),
           defense: await this.deps.store.readDefense(reader, attempt),
-          pastes: (await this.deps.store.events(attempt.id)).filter((event) => event.kind === 'paste'),
+          pastes: events.filter((event) => event.kind === 'paste'),
+          saves: events.filter((event) => event.kind === 'file_save').map((event) => event.createdAt),
           remarks: await this.remarksOf(attempt, reader),
           score: attempt.score,
           error: attempt.error,

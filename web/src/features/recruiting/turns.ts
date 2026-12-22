@@ -1,6 +1,9 @@
+import { callKind } from '../../../../src/recruiting/coding/call-kind.js'
 import type { CodingAiCall } from './api/schemas.js'
+import { messages } from './messages.js'
 
 export const MAIN_AGENT = 'main'
+const BROWSER_TOOL = messages.live.requests.browserTool
 
 export type Turn = {
   id: string
@@ -15,29 +18,13 @@ export type Turn = {
   failed: number
 }
 
-type CallKind = 'person' | 'step' | 'internal'
-
-const internalPatterns = [
-  /^\s*<session>/i,
-  /write (?:a|the) (?:\d+-\d+ word )?title/i,
-  /predominant language/i,
-  /new conversation topic/i,
-  /<policy_spec>/i,
-  /command prefix/i,
-  /extract any file paths/i,
-  /create a detailed summary of the conversation/i,
-  /^\s*quota\s*$/i,
-  /^\s*warmup\s*$/i,
-  /^\s*base directory for this skill:/i,
-  /^\s*<system-reminder>/i,
-  /^\s*caveat: the messages below were generated/i,
-]
-
-export function callKind(call: Pick<CodingAiCall, 'prompt'>): CallKind {
-  const prompt = call.prompt?.trim() ?? ''
-  if (!prompt) return 'internal'
-  if (/^(?:\[\d+ tool result\(s\)\]|Tool loaded\.)$/.test(prompt)) return 'step'
-  return internalPatterns.some((pattern) => pattern.test(prompt)) ? 'internal' : 'person'
+export function toolNames(tools: readonly string[]): string[] {
+  const shown = tools
+    .filter((tool) => tool !== 'ToolSearch')
+    .map((tool) =>
+      tool.startsWith('mcp__playwright__') ? BROWSER_TOOL : tool.replace(/^mcp__(.+?)__/, '$1: '),
+    )
+  return [...new Set(shown)]
 }
 
 export function groupTurns(calls: readonly CodingAiCall[]): { turns: Turn[]; internal: CodingAiCall[] } {

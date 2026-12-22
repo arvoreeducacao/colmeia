@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
+import { callKind } from '../../../../src/recruiting/coding/call-kind.js'
 import type { CodingAiCall } from './api/schemas.js'
-import { callKind, groupTurns } from './turns.js'
+import { groupTurns, toolNames } from './turns.js'
 
 const call = (second: number, prompt: string | null, extra: Partial<CodingAiCall> = {}): CodingAiCall => ({
   id: `00000000-0000-4000-8000-${String(second).padStart(12, '0')}`,
@@ -27,6 +28,16 @@ describe('turns of the person with the AI', () => {
     )
     expect(callKind({ prompt: '<session>x</session> Write the title' })).toBe('internal')
     expect(callKind({ prompt: null })).toBe('internal')
+  })
+
+  it('names the tools the way the team reads them', () => {
+    const tools = [
+      'Read',
+      'ToolSearch',
+      'mcp__playwright__browser_navigate',
+      'mcp__playwright__browser_click',
+    ]
+    expect(toolNames(tools)).toEqual(['Read', 'navegador'])
   })
 
   it('puts each step in the request it belongs to, agent by agent', () => {

@@ -71,7 +71,9 @@ describe('defense questions', () => {
     const defense = await mock.generateCodingDefense(exampleCodingIds.secondAttempt)
     expect(defense.questions.length).toBeGreaterThanOrEqual(3)
     expect(defense.questions.every((item) => item.question && item.why && item.goodAnswer)).toBe(true)
-    const [, reloaded] = await mock.getCodingAttempts(exampleCodingIds.stockTrial)
+    const {
+      attempts: [, reloaded],
+    } = await mock.getCodingTrial(exampleCodingIds.stockTrial)
     expect(reloaded?.defense?.questions).toHaveLength(defense.questions.length)
     await expect(mock.generateCodingDefense(exampleCodingIds.firstAttempt)).rejects.toMatchObject({
       status: 409,

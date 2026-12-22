@@ -1,15 +1,18 @@
 import { ChatCircleText, ClipboardText, NotePencil, WarningCircle } from '@phosphor-icons/react'
 import type { Player as AsciinemaPlayer } from 'asciinema-player'
-import { useCallback, useEffect, useId, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { ApiError } from '../../api/fetch-json.js'
 import { interpolate, plural } from '../../i18n/format.js'
 import { Button } from '../../ui/button.js'
+import { ChoiceGroup } from '../../ui/choice-group.js'
 import { HelpTip } from '../../ui/help-tip.js'
 import { RadioGroup } from '../../ui/radio-group.js'
 import type { RecruitingClient } from './api/client.js'
 import type { CodingAttempt, CodingPaste, CodingRemark } from './api/schemas.js'
 import { elapsedClock, secondsClock } from './coding.js'
+import { agentLabel, agentNames } from './live-agents.js'
 import { messages } from './messages.js'
+import { MAIN_AGENT } from './turns.js'
 import { useLoader } from './use-loader.js'
 
 const text = messages.coding.recording
@@ -154,13 +157,27 @@ export function RecordingSection({
 }) {
   const titleId = useId()
   const pastesId = useId()
-  const fetchRecording = useCallback(() => client.getCodingRecording(attempt.id), [client, attempt.id])
+  const recorded = attempt.agents.filter((agent) => agent.hasRecording)
+  const [agentKey, setAgentKey] = useState(MAIN_AGENT)
+  const names = agentNames(attempt.agents)
+  const opened = recorded.find((agent) => agent.key === agentKey)?.createdAt
+  const offset = opened ? Math.max(0, (Date.parse(opened) - Date.parse(attempt.startedAt)) / 1000) : 0
+  const fetchRecording = useCallback(
+    () => client.getCodingRecording(attempt.id, agentKey),
+    [client, attempt.id, agentKey],
+  )
   const { state, reload } = useLoader(fetchRecording)
   const [speed, setSpeed] = useState<RecordingSpeed>('1')
   const player = useRef<AsciinemaPlayer | null>(null)
   const playerBox = useRef<HTMLDivElement>(null)
   const [active, setActive] = useState<number | string | null>(null)
-  const [markers] = useState(() => pasteMarkers(attempt))
+  const markers = useMemo(
+    () =>
+      pasteMarkers(attempt)
+        .map(([at, label]): [number, string] => [at - offset, label])
+        .filter(([at]) => at >= 0),
+    [attempt, offset],
+  )
   const load: Load =
     state.status === 'ready'
       ? { status: 'ready', data: state.data }
@@ -174,7 +191,7 @@ export function RecordingSection({
 
   const seek = (index: number | string, seconds: number) => {
     setActive(index)
-    void player.current?.seek(seconds)
+    void player.current?.seek(Math.max(0, seconds - offset))
     playerBox.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
   }
 
@@ -183,6 +200,17 @@ export function RecordingSection({
       <h3 id={titleId} className="rc-brief-label">
         {text.title}
       </h3>
+      {recorded.length ? (
+        <ChoiceGroup
+          label={text.whose}
+          value={agentKey}
+          onChange={setAgentKey}
+          choices={[MAIN_AGENT, ...recorded.map((agent) => agent.key)].map((key) => ({
+            id: key,
+            label: agentLabel(names, key),
+          }))}
+        />
+      ) : null}
       {load.status === 'ready' ? (
         <div ref={playerBox} className="rc-recording-stage">
           <Player data={load.data} markers={markers} speed={speed} onReady={ready} />

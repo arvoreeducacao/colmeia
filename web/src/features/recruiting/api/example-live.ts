@@ -318,6 +318,7 @@ export function buildExampleLiveSessions(
           mergedAt: null,
           closedAt: null,
           hasRecording: false,
+          changes: null,
         },
       ],
       working: [

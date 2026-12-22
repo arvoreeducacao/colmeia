@@ -205,7 +205,9 @@ describe('coding review in the example data', () => {
     expect((await mock.decideCodingAttempt(id, 'talk')).decision).toBe('talk')
     expect((await mock.decideCodingAttempt(id, 'advance')).decision).toBe('advance')
     await expect(mock.decideCodingAttempt(id, 'reject')).rejects.toMatchObject({ status: 409 })
-    const [, reloaded] = await mock.getCodingAttempts(exampleCodingIds.stockTrial)
+    const {
+      attempts: [, reloaded],
+    } = await mock.getCodingTrial(exampleCodingIds.stockTrial)
     expect(reloaded?.decision).toBe('advance')
   })
 

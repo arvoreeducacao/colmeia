@@ -1,4 +1,4 @@
-import type { Challenge, CodingAttempt, CodingTrap, PrepKit } from './schemas.js'
+import type { Challenge, CodingAttempt, CodingPrepReport, CodingTrap, PrepKit } from './schemas.js'
 
 const recordingLines: [minute: number, text: string][] = [
   [0.2, '$ ls\r\ndata  package.json  src\r\n'],
@@ -242,6 +242,8 @@ export function buildExampleCodingAttempts(
         evaluation: null,
         diff: null,
         hasRecording: false,
+        agents: [],
+        saves: [],
         pastes: [],
         remarks: [],
         setup: null,
@@ -311,6 +313,21 @@ export function buildExampleCodingAttempts(
         },
         diff: stockDiff,
         hasRecording: true,
+        agents: [
+          {
+            key: 'agent-2',
+            name: 'Testes extras',
+            createdAt: minutesAfter(secondStart, 16),
+            mergedAt: minutesAfter(secondStart, 27),
+            closedAt: minutesAfter(secondStart, 28),
+            hasRecording: true,
+            changes: {
+              merged: { files: ['test/stock-order.test.ts'], added: 15, removed: 0 },
+              pending: null,
+            },
+          },
+        ],
+        saves: [6, 7, 9, 19, 20, 22, 26, 33, 34, 37].map((minute) => minutesAfter(secondStart, minute)),
         pastes: [
           {
             kind: 'paste',
@@ -383,6 +400,45 @@ export function buildExampleCodingAttempts(
             status: 200,
             agent: 'main',
             createdAt: minutesAfter(secondStart, 17),
+          },
+          {
+            id: uuid(0x934),
+            model: 'anthropic/claude-sonnet-5.5',
+            prompt: 'Escreve os testes de devolução fora de ordem numa cópia separada.',
+            response: 'Escrevi dois testes em test/stock-order.test.ts. Os dois falham sem a correção.',
+            tools: ['Write', 'Bash'],
+            inputTokens: 14_800,
+            outputTokens: 1_900,
+            costUsd: 0.09,
+            status: 200,
+            agent: 'agent-2',
+            createdAt: minutesAfter(secondStart, 17.5),
+          },
+          {
+            id: uuid(0x935),
+            model: 'anthropic/claude-sonnet-5.5',
+            prompt: '[2 tool result(s)]',
+            response: 'Os testes passam com a correção do outro agente.',
+            tools: ['Bash'],
+            inputTokens: 16_100,
+            outputTokens: 700,
+            costUsd: 0.05,
+            status: 200,
+            agent: 'agent-2',
+            createdAt: minutesAfter(secondStart, 21),
+          },
+          {
+            id: uuid(0x936),
+            model: 'anthropic/claude-sonnet-5.5',
+            prompt: '[1 tool result(s)]',
+            response: null,
+            tools: ['Bash'],
+            inputTokens: 27_300,
+            outputTokens: 600,
+            costUsd: 0.06,
+            status: 200,
+            agent: 'main',
+            createdAt: minutesAfter(secondStart, 20),
           },
           {
             id: uuid(0x933),
@@ -469,6 +525,8 @@ export function buildExampleCodingAttempts(
         },
         diff: null,
         hasRecording: false,
+        agents: [],
+        saves: [],
         pastes: [],
         remarks: [],
         setup: null,
@@ -539,5 +597,20 @@ export function buildExamplePrepKit(): PrepKit {
     },
     bring: { skills: true, claudeMd: true },
     monthlyAiUsd: 200,
+  }
+}
+
+export function buildExamplePrepReport(attempts: readonly CodingAttempt[]): CodingPrepReport {
+  const start = attempts[0]?.startedAt ?? new Date(0).toISOString()
+  const { sections } = buildExamplePrepKit()
+  return {
+    sections: [
+      ...sections.map(({ title }) => ({ title, read: true })),
+      { title: 'Como avaliamos', read: false },
+    ],
+    openedAt: minutesAfter(start, -60 * 20),
+    seenAt: minutesAfter(start, -8),
+    practiceOffered: true,
+    practice: { free: true, title: null, running: false, minutes: 12, prompts: 4 },
   }
 }

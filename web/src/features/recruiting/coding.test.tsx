@@ -150,7 +150,10 @@ describe('coding attempts view', () => {
     expect(html).toContain('arquivo novo')
     expect(html).toContain('+8 −1')
     expect(html).toContain('Ordena por data dentro do cálculo')
-    expect(html).toContain('<code class="rc-ai-request-tool">Edit</code>')
+    expect(html).toContain('2 passos · Edit, Write, Bash')
+    expect(html).toContain('Agentes em paralelo')
+    expect(html).toContain('juntado · 1 arquivo +15 −0')
+    expect(html).toContain('2 colagens grandes foram direto para o arquivo')
     expect(html).toContain('<b class="e-num">8,2</b> <span>de 10</span>')
     expect(html).toContain(
       'Nota da IA 8,5</span> <span class="rc-coding-split-part">· Nota dos testes 6,7</span>',
