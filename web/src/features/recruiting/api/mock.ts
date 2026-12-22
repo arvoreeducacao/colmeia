@@ -1790,6 +1790,40 @@ export function createMockRecruitingClient(
       attempt.decidedAt = now().toISOString()
       return { decision: attempt.decision, decidedBy: attempt.decidedBy, decidedAt: attempt.decidedAt }
     },
+    async listCodingInvitable() {
+      return data.applications.flatMap((item) =>
+        item.codingTrial?.status === 'invited' && !item.codingTrial.started
+          ? [
+              {
+                applicationId: item.id,
+                candidateName: item.candidate.name,
+                openingTitle: item.opening.title,
+                stageName: 'Prova de código',
+                waiting: true,
+              },
+            ]
+          : [],
+      )
+    },
+    async getCodingSetup(trialId) {
+      const plan = data.applications.find((item) => item.codingTrial?.id === trialId)?.codingTrial?.plan
+      if (!plan) throw new ApiError(404, `/coding/trials/${trialId}/plan`)
+      return clone({ ...plan, scheduledAt: null })
+    },
+    async previewCodingInvite(applicationId, plan) {
+      const notice = await this.previewCodingNotice(applicationId)
+      return { ...notice, locale: plan.locale }
+    },
+    async sendCodingInvites(applicationIds, plan) {
+      return Promise.all(
+        applicationIds.map(async (applicationId) => {
+          const trial = data.applications.find((item) => item.id === applicationId)?.codingTrial
+          if (!trial) return { applicationId, outcome: 'failed' as const }
+          await this.setCodingPlan(trial.id, plan)
+          return { applicationId, outcome: 'sent' as const }
+        }),
+      )
+    },
     async getCodingBoard() {
       const rows = data.applications.flatMap((item): CodingBoardRow[] => {
         const trial = item.codingTrial
@@ -1839,6 +1873,7 @@ export function createMockRecruitingClient(
           reviewed: 0,
           advanced: 0,
           lastInvitedAt: row.invitedAt,
+          lastTrialId: row.trialId,
         })),
         week: {
           invited: rows.length,

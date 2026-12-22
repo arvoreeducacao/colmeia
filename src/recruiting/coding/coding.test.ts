@@ -1266,6 +1266,91 @@ describe.skipIf(!testDatabaseUrl)('the coding interview inside Colmeia', () => {
     ).toBeLessThan(Date.now() + 8 * 86_400_000)
   })
 
+  it('invites several people at once, each with the plan in the first message', async () => {
+    const opening = await h.openOpening()
+    await h.call(people.manager, 'POST', `/openings/${opening.id}/trials`, { kind: 'coding', minScore: null })
+    const emails = ['group-b@example.com', 'group-c@example.com', 'group-d@example.com']
+    for (const email of emails)
+      await h.apply(opening.slug, candidate(`Pessoa ${email[6]?.toUpperCase()}`, email, { phone: null }))
+    await h.recruiting.screening.screenPending()
+    const [bia, caio, duda] = (await Promise.all(emails.map((email) => h.applicationIdOf(email)))) as [
+      string,
+      string,
+      string,
+    ]
+    await h.call(people.peopleTeam, 'POST', `/applications/${bia}/move`, { stage: 'coding' })
+    await h.call(people.peopleTeam, 'POST', `/applications/${duda}/takeover`)
+    const listed = async () =>
+      (await h.call(people.peopleTeam, 'GET', '/coding/invites/people')).body.people.filter(
+        (person: { applicationId: string }) => [bia, caio, duda].includes(person.applicationId),
+      ) as { applicationId: string; waiting: boolean }[]
+    expect((await listed()).map((person) => [person.applicationId, person.waiting]).sort()).toEqual(
+      [
+        [bia, true],
+        [caio, false],
+        [duda, false],
+      ].sort(),
+    )
+    const { plans } = (await h.call(people.peopleTeam, 'GET', '/coding/plans')).body
+    const scheduledAt = new Date(NOW.getTime() + 20 * 86_400_000).toISOString()
+    const plan = {
+      challengeIds: plans[0].challengeIds,
+      minutes: 45,
+      locale: 'en',
+      scheduledAt,
+      format: 'live',
+      model: 'anthropic/claude-haiku-5.5',
+      budgetUsd: 3,
+    }
+    const send = (body: unknown, who = people.peopleTeam) => h.call(who, 'POST', '/coding/invites', body)
+    for (const path of ['/coding/invites', '/coding/invites/preview'])
+      expect((await h.call(people.manager, 'POST', path, { applicationIds: [caio], plan })).status).toBe(403)
+    expect((await h.call(people.manager, 'GET', '/coding/invites/people')).status).toBe(403)
+    expect((await send({ applicationIds: [caio, caio], plan })).status).toBe(400)
+    expect((await send({ applicationIds: [], plan })).status).toBe(400)
+    expect(
+      (await send({ applicationIds: [caio], plan: { ...plan, challengeIds: [crypto.randomUUID()] } })).status,
+    ).toBe(422)
+    const before = h.messenger.sent.length
+    const preview = await h.call(people.peopleTeam, 'POST', '/coding/invites/preview', {
+      applicationId: caio,
+      plan,
+    })
+    expect(preview.body).toMatchObject({ locale: 'en', text: expect.stringContaining('Hi, Pessoa!') })
+    expect(h.messenger.sent).toHaveLength(before)
+
+    const missing = crypto.randomUUID()
+    const sent = await send({ applicationIds: [bia, caio, duda, missing], plan })
+    expect(sent.status).toBe(201)
+    expect(sent.body.results).toEqual([
+      { applicationId: bia, outcome: 'sent' },
+      { applicationId: caio, outcome: 'sent' },
+      { applicationId: duda, outcome: 'held' },
+      { applicationId: missing, outcome: 'failed' },
+    ])
+    expect(h.messenger.sent).toHaveLength(before + 2)
+    expect(h.messenger.sent.at(-1)?.body).toMatch(/^Hi, Pessoa! Your coding interview for .+Link: \S+/)
+    const trialOf = async (id: string) =>
+      (await h.call(people.peopleTeam, 'GET', `/applications/${id}`)).body.codingTrial
+    for (const id of [bia, caio]) expect(await trialOf(id)).toMatchObject({ status: 'invited', plan })
+    expect(await trialOf(duda)).toBeNull()
+    const trial = await trialOf(caio)
+    const { rows } = await h.pool.query<{ expires_at: Date }>(
+      'SELECT expires_at FROM recruiting_trials WHERE id = $1',
+      [trial.id],
+    )
+    expect(rows[0]?.expires_at.toISOString()).toBe(
+      new Date(Date.parse(scheduledAt) + 86_400_000).toISOString(),
+    )
+    expect((await h.call(people.peopleTeam, 'GET', `/coding/trials/${trial.id}/plan`)).body.plan).toEqual({
+      ...plan,
+      scheduledAt: null,
+    })
+    await h.pool.query("UPDATE recruiting_trials SET status = 'done' WHERE id = $1", [trial.id])
+    expect((await listed()).map((person) => person.applicationId)).not.toContain(caio)
+    expect((await send({ applicationIds: [caio], plan })).body.results[0].outcome).toBe('started')
+  })
+
   it('offers a prep kit and one ungraded practice run before the real attempt', async () => {
     const kit = await h.call(people.peopleTeam, 'GET', '/coding/prep')
     expect(kit.body.kit.practice.enabled).toBe(false)

@@ -9,11 +9,14 @@ import {
 import { type TrialProvider, TrialUnavailableError } from '../ports.js'
 import type { Trial } from '../types.js'
 import { type InviteLocale, inviteText } from './invite-text.js'
+import type { TrialPlan } from './store.js'
 
 export const trialNames: Record<TrialKind, string> = {
   sales_call: 'Ligação simulada',
   coding: 'Entrevista de código',
 }
+
+export type PreviewedTrial = Pick<Trial, 'locale' | 'format' | 'scheduledAt' | 'expiresAt'>
 
 export type TrialSteps = {
   send(loaded: LoadedApplication, text: string): Promise<boolean>
@@ -28,14 +31,14 @@ export class TrialsService {
     private readonly steps: TrialSteps,
   ) {}
 
-  async invite(loaded: LoadedApplication): Promise<Trial | undefined> {
+  async invite(loaded: LoadedApplication, plan?: TrialPlan): Promise<Trial | undefined> {
     const { application, opening } = loaded
     const stage = this.ctx.stageOf(opening, application.stage)
     if (!stage.trial || application.status !== 'active') return undefined
     const existing = await this.ctx.deps.store.getTrial(application.id, stage.key)
     if (existing && existing.status !== 'expired' && existing.status !== 'failed') return existing
     try {
-      return await this.sendInvite(loaded, stage, stage.trial)
+      return await this.sendInvite(loaded, stage, stage.trial, plan)
     } catch (error) {
       if (error instanceof TrialUnavailableError) {
         await this.ctx.event(
@@ -60,7 +63,7 @@ export class TrialsService {
     return true
   }
 
-  private async renew(loaded: LoadedApplication, stage: Stage, kind: TrialKind) {
+  private async renew(loaded: LoadedApplication, stage: Stage, kind: TrialKind, plan?: TrialPlan) {
     const { application, opening, candidate } = loaded
     const { store } = this.ctx.deps
     const reader = agentReader('trial_invite')
@@ -83,6 +86,7 @@ export class TrialsService {
       externalId: invite.externalId,
       expiresAt: invite.expiresAt,
       at: this.ctx.now(),
+      plan,
     })
     return { trial, link: invite.link }
   }
@@ -90,7 +94,7 @@ export class TrialsService {
   private textFor(
     { opening, candidate }: LoadedApplication,
     stage: Stage,
-    trial: Trial,
+    trial: Pick<Trial, 'kind' | 'locale' | 'format' | 'scheduledAt' | 'expiresAt'>,
     link: string | null,
   ) {
     return inviteText(
@@ -107,6 +111,10 @@ export class TrialsService {
       },
       this.ctx.hours,
     )
+  }
+
+  preview(loaded: LoadedApplication, stage: Stage, trial: PreviewedTrial): string {
+    return this.textFor(loaded, stage, { ...trial, kind: 'coding' }, '…')
   }
 
   private async waitingCodingTrial(loaded: LoadedApplication): Promise<{ stage: Stage; trial: Trial }> {
@@ -147,10 +155,15 @@ export class TrialsService {
     )
   }
 
-  private async sendInvite(loaded: LoadedApplication, stage: Stage, kind: TrialKind): Promise<Trial> {
+  private async sendInvite(
+    loaded: LoadedApplication,
+    stage: Stage,
+    kind: TrialKind,
+    plan?: TrialPlan,
+  ): Promise<Trial> {
     const { application } = loaded
     const { store } = this.ctx.deps
-    const { trial, link } = await this.renew(loaded, stage, kind)
+    const { trial, link } = await this.renew(loaded, stage, kind, plan)
     const text = this.textFor(loaded, stage, trial, link)
     const delivered = await this.steps.send(loaded, text)
     if (delivered) await store.markTrialLinkSent(trial.id)

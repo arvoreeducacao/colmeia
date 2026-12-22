@@ -320,15 +320,42 @@ export class CodingService {
     if (trial?.kind !== 'coding') throw new RecruitingError('not_found', 'trial not found')
     if (trial.status !== 'invited' || (await this.deps.store.sessionsOfTrial(trial.id)).length)
       throw new RecruitingError('invalid_state', 'the candidate already started')
-    const challenges = await Promise.all(input.challengeIds.map((id) => this.deps.store.challenge(id)))
-    if (challenges.some((challenge) => challenge?.status !== 'active'))
-      throw new RecruitingError('unprocessable', 'only published challenges')
+    await this.requirePublished(input.challengeIds)
     const moved = (trial.plan.scheduledAt ?? null) !== input.scheduledAt
     if (moved && !schedulable(input.scheduledAt, this.deps.now()))
       throw new RecruitingError('invalid_input', 'the interview date is out of range')
     await this.deps.trials.setPlan(trial.id, { ...trial.plan, ...input })
     if (moved) await this.deps.trials.setExpiry(trial.id, expiryFor(trial.invitedAt, input.scheduledAt))
     return input
+  }
+
+  private async requirePublished(challengeIds: readonly string[]): Promise<void> {
+    const challenges = await Promise.all(challengeIds.map((id) => this.deps.store.challenge(id)))
+    if (challenges.some((challenge) => challenge?.status !== 'active'))
+      throw new RecruitingError('unprocessable', 'only published challenges')
+  }
+
+  async checkPlan(plan: CodingPlan): Promise<void> {
+    await this.requirePublished(plan.challengeIds)
+    if (!schedulable(plan.scheduledAt, this.deps.now()))
+      throw new RecruitingError('invalid_input', 'the interview date is out of range')
+  }
+
+  async hasStarted(trialId: string): Promise<boolean> {
+    return (await this.deps.store.sessionsOfTrial(trialId)).length > 0
+  }
+
+  async setupOf(trialId: string): Promise<CodingPlan> {
+    const trial = await this.deps.trials.sessionById(trialId)
+    if (trial?.kind !== 'coding') throw new RecruitingError('not_found', 'trial not found')
+    const { challenges, minutes } = await this.plannedOf(trial)
+    return {
+      challengeIds: challenges.map((challenge) => challenge.id),
+      minutes,
+      locale: codingLocaleOf(trial.plan.locale),
+      scheduledAt: null,
+      ...termsOf(trial.plan),
+    }
   }
 
   async recentPlans(): Promise<RecentPlan[]> {

@@ -33,6 +33,7 @@ import {
   usedMinutes,
 } from './coding.js'
 import { DefenseSection } from './coding-defense.js'
+import { codingInvitePath } from './coding-nav.js'
 import { challengeGroups, plannedTotal, trialScore } from './coding-plan.js'
 import { RecordingSection, RemarksSection } from './coding-recording.js'
 import { MinuteSection, ParallelSection, PrepSection } from './coding-report.js'
@@ -474,13 +475,18 @@ export function CodingAttemptsView({
               </>
             )}
             {review ? (
-              <div>
+              <div className="rc-plan-foot">
                 <BroughtSetupButton
                   key={`setup-${tab.attempt.id}`}
                   installed={tab.attempt.setup}
                   sessionId={tab.attempt.id}
                   client={review.client}
                 />
+                {application.codingTrial ? (
+                  <ButtonLink size="sm" to={`${codingInvitePath}?repeat=${application.codingTrial.id}`}>
+                    {messages.codingInvite.repeat}
+                  </ButtonLink>
+                ) : null}
               </div>
             ) : null}
             {review && tab.attempt.hasRecording ? (

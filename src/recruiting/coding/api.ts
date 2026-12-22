@@ -11,6 +11,7 @@ import { type AgentClient, AgentError } from './agent.js'
 import { isAgentKey, MAIN_AGENT, MAX_AGENTS } from './agents.js'
 import { type ChallengeStatus, CODING_FORMATS, CODING_MODELS, challengeInputSchema } from './challenge.js'
 import { CHALLENGE_ZIP_BYTES, ChallengeZipError, challengeZipErrorCodes } from './challenge-zip.js'
+import { type CodingInvites, MAX_INVITES } from './invites.js'
 import { codingLocaleSchema } from './locale.js'
 import { prepKitSchema, prepMarks } from './prep.js'
 import { SandboxUnavailableError } from './sandbox.js'
@@ -88,6 +89,15 @@ const planSchema = z.object({
   format: z.enum(CODING_FORMATS).default('home'),
   model: z.enum(CODING_MODELS).nullable().default(null),
   budgetUsd: z.number().min(0.5).max(50).multipleOf(0.01).nullable().default(null),
+})
+const invitePreviewSchema = z.object({ applicationId: z.uuid(), plan: planSchema })
+const invitesSchema = z.object({
+  applicationIds: z
+    .array(z.uuid())
+    .min(1)
+    .max(MAX_INVITES)
+    .refine((ids) => new Set(ids).size === ids.length, { message: 'a candidate appears twice' }),
+  plan: planSchema,
 })
 const extendSchema = z.object({ minutes: z.number().int().min(5).max(60) })
 const messageSchema = z.object({ text: z.string().trim().min(1).max(2_000) })
@@ -312,7 +322,11 @@ export function createCodingPublicRoutes(coding: CodingService): Hono {
 
 const WATCHED_PATH = /\/sessions\/([0-9a-f-]{36})(?:\/(?:agents|changes|files|file|raw|browser))?$/
 
-export function createCodingPeopleRoutes(coding: CodingService, store: CodingStore): Hono<AuthEnv> {
+export function createCodingPeopleRoutes(
+  coding: CodingService,
+  store: CodingStore,
+  invites: CodingInvites,
+): Hono<AuthEnv> {
   const api = new Hono<AuthEnv>()
   const jsonLimit = bodyLimit({ maxSize: 8 * 1024 * 1024 })
   const zipLimit = bodyLimit({ maxSize: CHALLENGE_ZIP_BYTES + 64 * 1024 })
@@ -468,6 +482,19 @@ export function createCodingPeopleRoutes(coding: CodingService, store: CodingSto
       agentScopeSchema.parse(c.req.query('agent')),
     )
     return c.body(recording, 200, { 'content-type': 'application/x-asciicast', 'cache-control': 'no-store' })
+  })
+  api.get('/invites/people', async (c) => c.json({ people: await invites.people() }))
+  api.post('/invites/preview', async (c) => {
+    const { applicationId, plan } = invitePreviewSchema.parse(await c.req.json())
+    return c.json(await invites.preview(c.get('viewer'), applicationId, plan))
+  })
+  api.post('/invites', async (c) => {
+    const { applicationIds, plan } = invitesSchema.parse(await c.req.json())
+    return c.json({ results: await invites.invite(c.get('viewer'), applicationIds, plan) }, 201)
+  })
+  api.get('/trials/:id/plan', async (c) => {
+    const id = z.uuid().parse(c.req.param('id'))
+    return c.json({ plan: await coding.setupOf(id) })
   })
   api.get('/plans', async (c) => c.json({ plans: await coding.recentPlans() }))
   api.put('/trials/:id/plan', async (c) => {

@@ -85,6 +85,7 @@ describe('coding board', () => {
         reviewed: 1,
         advanced: 1,
         lastInvitedAt: '2026-12-21T12:00:00.000Z',
+        lastTrialId: 'trial',
       },
       expect.objectContaining({ challenges: ['Pedidos'], invited: 1, took: 0 }),
     ])

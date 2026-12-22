@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type { Pool } from '../../db/pool.js'
+import type { Stage } from '../../flows/types.js'
 import type { Reader } from '../../security/audit.js'
 import { RecentReads } from '../../security/recent-reads.js'
 import type { FieldVault, SealedRef } from '../../security/vault.js'
@@ -356,6 +357,17 @@ const patchColumns: Record<keyof SessionPatch, string> = {
   extraMinutes: 'extra_minutes',
 }
 
+export type InviteSource = {
+  applicationId: string
+  candidateName: string
+  stage: string
+  openingTitle: string
+  stages: Stage[]
+  trialStatus: string | null
+  expiresAt: string | null
+  started: boolean
+}
+
 export class CodingStore {
   private readonly remarkReads = new RecentReads()
 
@@ -580,6 +592,21 @@ export class CodingStore {
        ORDER BY t.updated_at DESC, t.id LIMIT 60`,
     )
     return rows
+  }
+
+  async inviteSources(): Promise<InviteSource[]> {
+    const { rows } = await this.pool.query<Omit<InviteSource, 'expiresAt'> & { expiresAt: Date | null }>(
+      `SELECT a.id AS "applicationId", coalesce(a.contact_name, c.name) AS "candidateName", a.stage,
+              o.title AS "openingTitle", o.stages, t.status AS "trialStatus", t.expires_at AS "expiresAt",
+              EXISTS (SELECT 1 FROM recruiting_coding_sessions s WHERE s.trial_id = t.id AND NOT s.practice) AS started
+       FROM recruiting_applications a
+       JOIN recruiting_candidates c ON c.id = a.candidate_id
+       JOIN recruiting_openings o ON o.id = a.opening_id
+       LEFT JOIN recruiting_trials t ON t.application_id = a.id AND t.stage = a.stage AND t.kind = 'coding'
+       WHERE a.status = 'active' AND o.status = 'open' AND o.stages @> '[{"trial": "coding"}]'
+       ORDER BY o.title, 2, a.id LIMIT 2000`,
+    )
+    return rows.map((row) => ({ ...row, expiresAt: row.expiresAt?.toISOString() ?? null }))
   }
 
   boardSources(): Promise<BoardSource[]> {

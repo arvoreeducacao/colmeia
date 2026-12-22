@@ -9,16 +9,8 @@ import { createMockRecruitingClient } from './api/mock.js'
 import { type Application, applicationSchema, type CodingAttempt } from './api/schemas.js'
 import { ApplicationView } from './application-page.js'
 import { CodingAttemptsView } from './coding-page.js'
-import {
-  CodingPlanSection,
-  challengeGroups,
-  parseMinutes,
-  planLocked,
-  plannedTotal,
-  repeatable,
-  suggestedMinutes,
-  trialScore,
-} from './coding-plan.js'
+import { CodingPlanSection, challengeGroups, planLocked, plannedTotal, trialScore } from './coding-plan.js'
+import { parseMinutes, repeatable, suggestedMinutes } from './coding-plan-form.js'
 
 const now = new Date(2026, 11, 15, 15, 0)
 const data = buildExampleData(now)

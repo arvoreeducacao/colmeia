@@ -12,6 +12,7 @@ import {
   RecruitingError,
 } from './context.js'
 import { messagePrompt, messageSystem } from './prompts.js'
+import type { TrialPlan } from './trials/store.js'
 import type { Application, ApplicationEvent, CandidateMessage, Opening, OpeningDraft } from './types.js'
 
 const feedbackOutputSchema = z.object({ feedback: z.string().min(1) })
@@ -57,7 +58,7 @@ const feedbackIsLeaving = () =>
 
 export type FunnelHooks = {
   onRestored?: (loaded: LoadedApplication) => Promise<void>
-  onMoved?: (loaded: LoadedApplication, movedBy: string) => Promise<void>
+  onMoved?: (loaded: LoadedApplication, movedBy: string, trialPlan?: TrialPlan) => Promise<void>
   onHired?: (applicationId: string, hiredBy: string) => Promise<void>
 }
 
@@ -67,7 +68,13 @@ export class FunnelService {
     private readonly hooks: FunnelHooks = {},
   ) {}
 
-  async move(viewer: Viewer, id: string, toStage: string, note?: string | null): Promise<Application> {
+  async move(
+    viewer: Viewer,
+    id: string,
+    toStage: string,
+    note?: string | null,
+    trialPlan?: TrialPlan,
+  ): Promise<Application> {
     const loaded = await this.ctx.requireApplication(viewer, id)
     const { application, opening } = loaded
     if (application.status !== 'active') {
@@ -88,7 +95,7 @@ export class FunnelService {
     const moved = await this.ctx.deps.store.updateApplication(id, { stage: to.key })
     await this.ctx.deps.store.dropReplyDraft(id)
     await this.hooks
-      .onMoved?.({ ...loaded, application: moved }, viewer.personId)
+      .onMoved?.({ ...loaded, application: moved }, viewer.personId, trialPlan)
       .catch(logFailure('stage entry', id))
     return moved
   }
