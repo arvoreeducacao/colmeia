@@ -29,6 +29,21 @@ describe('areaOf', () => {
     expect(areaOf('00000000-0000-4000-8000-999999999999', teams)).toBeNull()
   })
 
+  it('skips a grouping team, whatever its case, and is that team for a person directly in it', () => {
+    const corporate = team('Corporate', company)
+    const people = team('People', corporate)
+    const hiring = team('People - Hiring', people)
+    const otherCorporate = team(' corporate ', company)
+    const support = team('Support', otherCorporate)
+    const tree = [...teams, corporate, people, hiring, otherCorporate, support]
+    expect(areaOf(people.id, tree, ['Corporate'])).toBe('People')
+    expect(areaOf(hiring.id, tree, ['Corporate'])).toBe('People')
+    expect(areaOf(support.id, tree, ['Corporate'])).toBe('Support')
+    expect(areaOf(corporate.id, tree, ['Corporate'])).toBe('Corporate')
+    expect(areaOf(closers.id, tree, ['Corporate'])).toBe('Sales')
+    expect(areaOf(hiring.id, tree)).toBe('Corporate')
+  })
+
   it('stops on a loop in the tree', () => {
     const first = team('First')
     const second = team('Second', first)
