@@ -327,6 +327,31 @@ export function needsRescoring(
 
 export type LateContact = { leaderId: string; personId: string; since: string; days: number; limit: number }
 
+function daysSince(at: string, now: number): number {
+  return Math.max(0, Math.floor((now - new Date(at).getTime()) / DAY))
+}
+
+function calendarMeetings(
+  items: readonly CalendarOneOnOne[] | undefined,
+  person: Person,
+  upTo: string,
+): string[] {
+  const email = person.workEmail.toLowerCase()
+  return (items ?? [])
+    .filter((item) => item.status === 'held' && item.email === email && item.startsAt <= upTo)
+    .map((item) => item.startsAt)
+}
+
+function latestContact(
+  recorded: Contact | undefined,
+  onCalendar: readonly string[],
+): Pick<Contact, 'heldAt' | 'channel' | 'kind'> | undefined {
+  const last = onCalendar.at(-1)
+  return last && (!recorded || recorded.heldAt < last)
+    ? { heldAt: last, channel: 'meeting', kind: 'one_on_one' }
+    : recorded
+}
+
 function contactBaseline(lastAt: string | null, person: Person, first: string | null): string | null {
   if (lastAt) return lastAt
   const started = person.startDate ? new Date(`${person.startDate}T12:00:00Z`).toISOString() : null
@@ -1046,14 +1071,7 @@ export class ConversationsService {
     const definition = ctx.current?.definition ?? null
     const noConversationDays = definition?.minimum.noConversationDays ?? DEFAULT_NO_CONVERSATION_DAYS
     const heldOnCalendar = (leaderId: string, person: Person) =>
-      (calendars.get(leaderId) ?? [])
-        .filter(
-          (item) =>
-            item.status === 'held' &&
-            item.email === person.workEmail.toLowerCase() &&
-            item.startsAt <= window.to,
-        )
-        .map((item) => item.startsAt)
+      calendarMeetings(calendars.get(leaderId), person, window.to)
     const weeksOf = (leaderId: string, person: Person) => {
       const weeks: number[] = Array.from({ length: CADENCE_WEEKS }, () => 0)
       const held = [
@@ -1074,15 +1092,9 @@ export class ConversationsService {
       const reports = this.reportsOf(leader.id, ctx)
       const contactViews = reports.map((person): ContactView => {
         const recorded = contacts.find((item) => item.leaderId === leader.id && item.personId === person.id)
-        const onCalendar = heldOnCalendar(leader.id, person).at(-1)
-        const contact =
-          onCalendar && (!recorded || recorded.heldAt < onCalendar)
-            ? { heldAt: onCalendar, channel: 'meeting' as const, kind: 'one_on_one' as const }
-            : recorded
+        const contact = latestContact(recorded, heldOnCalendar(leader.id, person))
         const baseline = contactBaseline(contact?.heldAt ?? null, person, first)
-        const daysWithout = baseline
-          ? Math.max(0, Math.floor((now - new Date(baseline).getTime()) / DAY))
-          : null
+        const daysWithout = baseline ? daysSince(baseline, now) : null
         return {
           person: brief(person),
           lastAt: contact?.heldAt ?? null,
@@ -1197,10 +1209,41 @@ export class ConversationsService {
         const contact = contacts.find((item) => item.leaderId === leader.id && item.personId === person.id)
         const since = contactBaseline(contact?.at ?? null, person, first)
         if (!since) return []
-        const days = Math.max(0, Math.floor((now.getTime() - new Date(since).getTime()) / DAY))
+        const days = daysSince(since, now.getTime())
         return days > limit ? [{ leaderId: leader.id, personId: person.id, since, days, limit }] : []
       }),
     )
+  }
+
+  async overdueContacts(): Promise<{ limit: number; contacts: LateContact[] }> {
+    const ctx = await this.context()
+    const limit = ctx.current?.definition.minimum.noConversationDays ?? DEFAULT_NO_CONVERSATION_DAYS
+    const leaders = ctx.people.filter(
+      (person) => presentStatuses.has(person.status) && this.reportsOf(person.id, ctx).length > 0,
+    )
+    const now = this.now()
+    const upTo = now.toISOString()
+    const [recorded, first, calendars] = await Promise.all([
+      this.deps.store.lastContacts(
+        leaders.map((leader) => leader.id),
+        upTo,
+      ),
+      this.deps.store.firstReceivedAt(),
+      this.calendarsOf(leaders, ctx),
+    ])
+    const contacts = leaders.flatMap((leader) =>
+      this.reportsOf(leader.id, ctx).flatMap((person): LateContact[] => {
+        const contact = latestContact(
+          recorded.find((item) => item.leaderId === leader.id && item.personId === person.id),
+          calendarMeetings(calendars.get(leader.id), person, upTo),
+        )
+        const since = contactBaseline(contact?.heldAt ?? null, person, first)
+        if (!since) return []
+        const days = daysSince(since, now.getTime())
+        return days > limit ? [{ leaderId: leader.id, personId: person.id, since, days, limit }] : []
+      }),
+    )
+    return { limit, contacts }
   }
 
   async leaders(viewer: Viewer, period: PeriodKey) {

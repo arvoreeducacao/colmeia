@@ -597,7 +597,7 @@ const insights = createInsightsModule({
         applications: facts.filter((fact) => fact.openingId === opening.id),
       }))
     },
-    lateContacts: () => conversations.service.lateContacts(),
+    overdueContacts: () => conversations.service.overdueContacts(),
     async surveys(viewer) {
       return (await pulse.service.list(viewer)).map((survey) => ({
         id: survey.id,

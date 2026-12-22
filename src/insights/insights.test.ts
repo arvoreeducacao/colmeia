@@ -123,7 +123,7 @@ function input(overrides: Partial<IndicatorInput> = {}): IndicatorInput {
     exitTypes: null,
     funnel: [opening(leader.id)],
     leaders: 1,
-    late: [],
+    overdue: null,
     surveys: [],
     balances: [],
     ...overrides,
@@ -193,13 +193,14 @@ describe('people indicators', () => {
           { personId: data.salesPeople[0]?.id as string, deadline: '2027-01-05', scheduled: false },
           { personId: data.salesPeople[1]?.id as string, deadline: '2027-03-01', scheduled: true },
         ],
-        late: [
-          { leaderId: data.leader.id, personId: data.salesPeople[2]?.id as string, days: 40, limit: 30 },
-        ],
+        overdue: {
+          limit: 15,
+          contacts: [{ leaderId: data.leader.id, personId: data.salesPeople[2]?.id as string }],
+        },
       }),
     )
     expect(indicators.vacations).toEqual({ due: 2, soon: 1, unscheduled: 1 })
-    expect(indicators.leadership).toMatchObject({ leadersLate: 1, peopleLate: 1, limitDays: 30 })
+    expect(indicators.leadership).toMatchObject({ leadersLate: 1, peopleLate: 1, limitDays: 15 })
   })
 })
 
@@ -211,10 +212,11 @@ describe('weekly findings', () => {
       deadline: '2027-01-20',
       scheduled: false,
     }))
-    const late = [
-      { leaderId: data.leader.id, personId: data.salesPeople[0]?.id as string, days: 45, limit: 30 },
-    ]
-    const data2 = input({ ...data, balances, late, funnel: [opening(data.leader.id)] })
+    const overdue = {
+      limit: 30,
+      contacts: [{ leaderId: data.leader.id, personId: data.salesPeople[0]?.id as string }],
+    }
+    const data2 = input({ ...data, balances, overdue, funnel: [opening(data.leader.id)] })
     const findings = findFindings(data2, computeIndicators(data2))
     expect(findings.map((finding) => finding.kind)).toEqual(['exits_up', 'opening_stuck', 'vacation_due'])
     expect(findings[0]).toMatchObject({
@@ -258,10 +260,11 @@ describe('weekly findings', () => {
   it('only informs when there is nothing to approve', () => {
     const data = { ...company(), funnel: [] }
     data.people = data.people.filter((item) => item.status !== 'offboarded')
-    const late = [
-      { leaderId: data.leader.id, personId: data.salesPeople[0]?.id as string, days: 45, limit: 30 },
-    ]
-    const data2 = input({ ...data, late })
+    const overdue = {
+      limit: 30,
+      contacts: [{ leaderId: data.leader.id, personId: data.salesPeople[0]?.id as string }],
+    }
+    const data2 = input({ ...data, overdue })
     expect(findFindings(data2, computeIndicators(data2))).toEqual([
       expect.objectContaining({ kind: 'leaders_late', status: 'informed', action: null }),
     ])
@@ -290,7 +293,7 @@ describe('insights service', () => {
     const data = company()
     const sources: InsightSources = {
       funnel: async () => [opening(data.leader.id)],
-      lateContacts: async () => [],
+      overdueContacts: async () => ({ limit: 30, contacts: [] }),
       surveys: vi.fn(async () => []),
       balances: vi.fn(async () => []),
     }
@@ -358,7 +361,7 @@ describe('insights service', () => {
       store: createMemoryInsightStore(() => new Date('2026-12-17T12:00:00.000Z')),
       sources: {
         funnel: async () => [],
-        lateContacts: async () => [],
+        overdueContacts: async () => ({ limit: 30, contacts: [] }),
         surveys: async () => [],
         balances: async () => [],
       },

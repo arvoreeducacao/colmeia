@@ -148,7 +148,7 @@ export type FunnelOpening = {
   applications: FunnelApplication[]
 }
 
-export type LateContactFact = { leaderId: string; personId: string; days: number; limit: number }
+export type OverdueContacts = { limit: number; contacts: readonly { leaderId: string; personId: string }[] }
 
 export type SurveyFact = {
   id: string
@@ -168,7 +168,7 @@ export type IndicatorInput = {
   exitTypes: ReadonlyMap<string, string | null> | null
   funnel: readonly FunnelOpening[]
   leaders: number
-  late: readonly LateContactFact[]
+  overdue: OverdueContacts | null
   surveys: readonly SurveyFact[]
   balances: readonly BalanceFact[]
 }
@@ -382,6 +382,7 @@ export function computeIndicators(input: IndicatorInput): Indicators {
     : null
   const latest = [...input.surveys].sort((a, b) => b.closesOn.localeCompare(a.closesOn))[0] ?? null
   const unscheduled = input.balances.filter((balance) => !balance.scheduled)
+  const overdue = input.overdue?.contacts ?? []
   return {
     asOf: input.today,
     windowDays: WINDOW_DAYS,
@@ -416,9 +417,9 @@ export function computeIndicators(input: IndicatorInput): Indicators {
     },
     leadership: {
       leaders: input.leaders,
-      leadersLate: new Set(input.late.map((item) => item.leaderId)).size,
-      peopleLate: new Set(input.late.map((item) => item.personId)).size,
-      limitDays: input.late[0]?.limit ?? 30,
+      leadersLate: new Set(overdue.map((item) => item.leaderId)).size,
+      peopleLate: new Set(overdue.map((item) => item.personId)).size,
+      limitDays: input.overdue?.limit ?? 30,
     },
     climate: {
       latest: latest

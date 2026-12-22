@@ -31,6 +31,9 @@ const person = (id: string, name: string, leaderId: string | null): Person => ({
   endDate: null,
 })
 
+const byPair = (left: { personId: string }, right: { personId: string }) =>
+  left.personId.localeCompare(right.personId)
+
 const reading = () => ({
   resultsMeeting: false,
   criteria: [{ key: 'result', met: true, at: 10, note: null }],
@@ -584,6 +587,25 @@ describe.skipIf(!testDatabaseUrl)('meetings sent again from the past', () => {
     expect(await run()).toEqual({ late: 0, calendar: 0, unreachable: 0 })
     expect(slack.sent).toEqual([])
     expect(await conversations.service.lateContacts()).toEqual([])
+  })
+
+  it('counts from the day of the conversation, as the leaders page does, even when no notice is due', async () => {
+    const { contacts } = await conversations.service.overdueContacts()
+    const viewer = { personId: people.peopleTeam, roles: ['people_team' as const] }
+    const page = await conversations.service.leaders(viewer, 'month')
+    const onPage = page.leaders.flatMap((row) =>
+      row.contacts
+        .filter((contact) => contact.late)
+        .map((contact) => ({
+          leaderId: row.leader.id,
+          personId: contact.person.id,
+          days: contact.daysWithout,
+        })),
+    )
+    expect(contacts.length).toBeGreaterThan(0)
+    expect(
+      contacts.map(({ leaderId, personId, days }) => ({ leaderId, personId, days })).sort(byPair),
+    ).toEqual(onPage.sort(byPair))
   })
 
   it('starts counting from the day the history arrived', async () => {
