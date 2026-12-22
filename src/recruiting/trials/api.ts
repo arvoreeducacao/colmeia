@@ -15,6 +15,7 @@ import { exerciseInputSchema } from './exercise-rules.js'
 import { type CallPlans, callPlanSchema } from './plan.js'
 import { trialRateLimit } from './rate-limit.js'
 import type { TrialStore } from './store.js'
+import type { TeamAveragesReader } from './team-averages.js'
 import { PERSONA_MODEL_ID, VoiceRequestError, VoiceUnavailableError } from './voice.js'
 
 const errorStatus: Record<RecruitingError['code'], ContentfulStatusCode> = {
@@ -134,6 +135,7 @@ export function createTrialPeopleRoutes(
   store: TrialStore,
   board: () => Promise<CallBoardRow[]>,
   plans: CallPlans,
+  teamAverages: TeamAveragesReader,
 ): Hono<AuthEnv> {
   const api = new Hono<AuthEnv>()
   api.use('*', bodyLimit({ maxSize: 64 * 1024 }))
@@ -143,6 +145,7 @@ export function createTrialPeopleRoutes(
     await next()
   })
   api.get('/board', async (c) => c.json({ rows: await board() }))
+  api.get('/team-averages', async (c) => c.json(await teamAverages()))
   api.get('/plans', async (c) => c.json({ openings: await plans.list() }))
   api.put('/plans/:openingId', async (c) => {
     const input = callPlanSchema.parse(await c.req.json())

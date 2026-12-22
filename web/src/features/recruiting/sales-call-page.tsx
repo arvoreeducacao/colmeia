@@ -10,11 +10,13 @@ import { AudioPlayer, type AudioPlayerHandle, clock } from '../../ui/audio-playe
 import { ButtonLink } from '../../ui/button.js'
 import { EmptyState } from '../../ui/empty-state.js'
 import { FilterTabs } from '../../ui/filter-tabs.js'
+import { HelpTip } from '../../ui/help-tip.js'
 import type {
   Application,
   CallBoardRow,
   Coaching,
   Scenario,
+  TeamAverages,
   TrialCall,
   TrialCalls,
   TrialExercise,
@@ -26,6 +28,7 @@ import { messages } from './messages.js'
 import { firstName } from './opening-page.js'
 import { ExampleDataTag, LoadError, ReviewLoading, useRecruiting } from './recruiting-context.js'
 import { activeTurn, callTabs, defaultCallTab, parseTranscript, talkShare } from './sales-call.js'
+import { averageOf, criterionAverage, gapInWords } from './team-averages.js'
 import { useLoader } from './use-loader.js'
 
 const text = messages.salesCall
@@ -36,6 +39,7 @@ export type SalesCallData = {
   personas: Record<string, string>
   exercise: TrialExercise | null
   row: CallBoardRow | null
+  averages?: TeamAverages | null
 }
 
 const EXERCISE_TAB = 'exercise'
@@ -128,8 +132,19 @@ function CoachingList({ title, items }: { title: string; items: readonly string[
   )
 }
 
-function Grade({ call, coaching }: { call: TrialCall; coaching: Coaching | null }) {
+function Grade({
+  call,
+  coaching,
+  title,
+  averages,
+}: {
+  call: TrialCall
+  coaching: Coaching | null
+  title: string
+  averages: TeamAverages | null
+}) {
   const scorecardId = useId()
+  const team = averageOf(averages, title)
   return (
     <aside className="rc-call-side" aria-label={text.scorecard}>
       <p className="rc-call-score">
@@ -141,21 +156,38 @@ function Grade({ call, coaching }: { call: TrialCall; coaching: Coaching | null 
           </>
         )}
       </p>
+      {team ? (
+        <p className="rc-call-team">
+          <span>
+            {messages.teamAverages.short}: <b className="e-num">{formatScore(team.overall.average)}</b>
+            {call.score === null ? null : ` · ${gapInWords(call.score, team.overall.average)}`}
+          </span>
+          <HelpTip label={messages.teamAverages.short} text={messages.teamAverages.help} align="end" />
+        </p>
+      ) : null}
       {coaching && coaching.scorecard.length > 0 ? (
         <>
           <h3 id={scorecardId} className="e-visually-hidden">
             {text.scorecard}
           </h3>
           <dl className="rc-call-scorecard" aria-labelledby={scorecardId}>
-            {coaching.scorecard.map((item) => (
-              <div key={item.question} className="rc-call-criterion">
-                <dt>{item.question}</dt>
-                <dd className="e-num">
-                  {item.score === null ? text.noScore : formatCriterionScore(item.score)}
-                </dd>
-                {item.justification ? <dd className="rc-call-why">{item.justification}</dd> : null}
-              </div>
-            ))}
+            {coaching.scorecard.map((item) => {
+              const average = criterionAverage(team, item.question)
+              return (
+                <div key={item.question} className="rc-call-criterion">
+                  <dt>{item.question}</dt>
+                  <dd className={average === null ? 'e-num' : 'e-num rc-team-gap'}>
+                    {item.score === null ? text.noScore : formatCriterionScore(item.score)}
+                    {average === null ? null : (
+                      <small>
+                        {interpolate(messages.teamAverages.criterion, { score: formatScore(average) })}
+                      </small>
+                    )}
+                  </dd>
+                  {item.justification ? <dd className="rc-call-why">{item.justification}</dd> : null}
+                </div>
+              )
+            })}
           </dl>
         </>
       ) : null}
@@ -196,7 +228,7 @@ export function SalesCallView({
   audioUrl: (callId: string) => string | null
   initialCall?: string
 }) {
-  const { application, review, personas, exercise, row } = data
+  const { application, review, personas, exercise, row, averages = null } = data
   const tabs = callTabs(review)
   const [chosen, setChosen] = useState<string | undefined>(initialCall)
   const tab = tabs.find((item) => item.id === chosen) ?? tabs.find((item) => item.id === defaultCallTab(tabs))
@@ -288,7 +320,7 @@ export function SalesCallView({
               }}
             />
           </div>
-          <Grade call={tab.call} coaching={tab.call.coaching} />
+          <Grade call={tab.call} coaching={tab.call.coaching} title={tab.title} averages={averages} />
         </div>
       ) : (
         <div className="e-body">
@@ -322,12 +354,13 @@ export function SalesCallPage({ mine = false }: { mine?: boolean }) {
   const { pathname } = useLocation()
   const { client } = useRecruiting()
   const load = useCallback(async (): Promise<SalesCallData> => {
-    const [application, review, scenarios, exercise, board] = await Promise.all([
+    const [application, review, scenarios, exercise, board, averages] = await Promise.all([
       client.getApplication(applicationId, mine ? 'team' : 'all'),
       client.getTrialCalls(trialId),
       client.listScenarios().catch(() => []),
       client.getTrialExercise(trialId).catch(() => null),
       client.getCallBoard().catch(() => []),
+      client.getTeamAverages().catch(() => null),
     ])
     return {
       application,
@@ -335,6 +368,7 @@ export function SalesCallPage({ mine = false }: { mine?: boolean }) {
       personas: personaNames(scenarios),
       exercise,
       row: board.find((entry) => entry.trialId === trialId) ?? null,
+      averages,
     }
   }, [client, applicationId, trialId, mine])
   const { state, reload } = useLoader(load)

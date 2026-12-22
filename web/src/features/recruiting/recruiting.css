@@ -9339,6 +9339,60 @@ ol.rc-msg-list {
   justify-self: end;
 }
 
+.rc-team-average {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 18px;
+  margin: 0;
+  color: var(--ink-2);
+  font-size: 13px;
+}
+
+.rc-team-average-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.rc-team-average ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rc-team-average b,
+.rc-call-team b {
+  color: var(--ink);
+}
+
+.rc-team-gap {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-end;
+}
+
+.rc-team-gap small {
+  color: var(--ink-2);
+  font-size: 12px;
+  font-weight: 400;
+  white-space: nowrap;
+}
+
+.rc-call-team {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin: 4px 0 0;
+  color: var(--ink-2);
+  font-size: 13px;
+}
+
 .rc-board-who {
   display: flex;
   flex-direction: column;

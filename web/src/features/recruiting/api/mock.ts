@@ -34,6 +34,7 @@ import {
   buildExampleCallExercises,
   buildExampleCallPlans,
   exampleSalesCallIds,
+  exampleTeamAverages,
   exampleTrialExercise,
 } from './example-sales-call.js'
 import {
@@ -1572,6 +1573,9 @@ export function createMockRecruitingClient(
     async renewCallLink(applicationId, until) {
       await this.previewCallLink(applicationId, until)
       return { sent: true }
+    },
+    async getTeamAverages() {
+      return clone(exampleTeamAverages)
     },
     async getCallBoard() {
       return clone(buildExampleCallBoard(now()))

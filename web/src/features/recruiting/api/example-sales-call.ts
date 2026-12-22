@@ -4,6 +4,7 @@ import type {
   Coaching,
   OpeningCallPlan,
   Scenario,
+  TeamAverages,
   TrialCall,
   TrialCalls,
   TrialExercise,
@@ -433,4 +434,20 @@ export function buildExampleCallPlans(): OpeningCallPlan[] {
     },
     { openingId: uuid(0x202), title: 'Inside Sales', plan: null },
   ]
+}
+
+export const exampleTeamAverages: TeamAverages = {
+  available: true,
+  scenarios: [
+    {
+      title: 'Diretora que pede desconto',
+      overall: { average: 7.2, people: 8 },
+      criteria: [
+        { question: 'Abriu com contexto?', average: 7.8, people: 8 },
+        { question: 'Contornou o preço sem dar desconto?', average: 6.4, people: 8 },
+        { question: 'Descobriu quem decide?', average: 6.9, people: 7 },
+      ],
+    },
+    { title: 'Coordenadora sem tempo', overall: { average: 6.8, people: 6 }, criteria: [] },
+  ],
 }

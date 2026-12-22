@@ -1918,6 +1918,19 @@ export const messages = {
       },
     },
   },
+  teamAverages: {
+    title: 'Média dos SDRs no treino',
+    short: 'Média dos SDRs',
+    criterion: 'SDRs {score}',
+    help: 'Média dos treinos de ligação dos SDRs no mesmo cenário. Cada pessoa conta uma vez. Só aparece com 5 pessoas ou mais, e sem nomes.',
+    few: 'ainda não há 5 pessoas com nota nestes cenários',
+    unavailable: 'não deu para ler agora',
+    above: '{gap} acima',
+    below: '{gap} abaixo',
+    equal: 'na média',
+    same: '=',
+    gap: '{gap} da média dos SDRs',
+  },
   callBoard: {
     nav: {
       title: 'Ligação simulada',

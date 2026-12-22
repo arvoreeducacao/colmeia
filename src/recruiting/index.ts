@@ -67,6 +67,7 @@ import { readCallBoard } from './trials/board.js'
 import { CallsService } from './trials/calls.js'
 import { CallPlans } from './trials/plan.js'
 import { TrialStore } from './trials/store.js'
+import { noTeamAverages, type TeamAveragesReader } from './trials/team-averages.js'
 import type { VoiceClient, VoiceConfig } from './trials/voice.js'
 import { RecruitingViews } from './views.js'
 import { createWritingAssessmentRoutes } from './writing/api.js'
@@ -83,6 +84,7 @@ export type RecruitingModuleDeps = {
   trials?: TrialProvider
   voice?: { client: VoiceClient; config: VoiceConfig } | null
   coding?: CodingConfig | null
+  teamAverages?: TeamAveragesReader
   now?: () => Date
   screenOnApply?: boolean
   whatsapp?: WhatsAppConfig
@@ -380,6 +382,7 @@ export function createRecruitingModule(deps: RecruitingModuleDeps) {
           trialStore,
           () => readCallBoard(deps.pool, trialStore, context.now()),
           callPlans,
+          deps.teamAverages ?? noTeamAverages,
         ),
       )
       .route('/writing-assessments', createWritingAssessmentRoutes(writing))

@@ -1,5 +1,5 @@
 import { LockKey, Phone } from '@phosphor-icons/react'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { type ReactNode, useCallback, useEffect, useMemo, useState } from 'react'
 import { ApiError } from '../../api/fetch-json.js'
 import { interpolate, plural } from '../../i18n/format.js'
 import { pageTitle } from '../../shell/page-header.js'
@@ -10,7 +10,7 @@ import { ListLink, useUrlFilters } from '../../ui/list-link.js'
 import { ModelHead } from '../../ui/model-head.js'
 import { Select } from '../../ui/select.js'
 import { StatusDot } from '../../ui/status-dot.js'
-import type { CallBoardRow } from './api/schemas.js'
+import type { CallBoardRow, TeamAverages } from './api/schemas.js'
 import {
   callColumnTitles,
   callRowPath,
@@ -26,6 +26,7 @@ import { Figure } from './coding-overview-page.js'
 import { formatDay, formatScore } from './format.js'
 import { messages } from './messages.js'
 import { CardListBones, LoadError, useRecruiting } from './recruiting-context.js'
+import { averageOf, signedGap, TeamAveragesLine } from './team-averages.js'
 import { useLoader } from './use-loader.js'
 
 const text = messages.callBoard
@@ -43,12 +44,39 @@ function Score({ value, strong = false }: { value: number | null | undefined; st
   return strong ? <b>{formatScore(value)}</b> : formatScore(value)
 }
 
-function columnsFor(rows: readonly CallBoardRow[], onLink: (row: CallBoardRow) => void) {
+function CallScore({
+  call,
+  averages,
+}: {
+  call?: CallBoardRow['calls'][number]
+  averages: TeamAverages | null
+}) {
+  const score = call?.score ?? null
+  const team = call ? averageOf(averages, call.title) : null
+  if (score === null || !team) return <Score value={score} />
+  const gap = signedGap(score, team.overall.average)
+  return (
+    <span className="rc-team-gap">
+      <Score value={score} />
+      <small>
+        <span aria-hidden="true">{gap}</span>
+        <span className="e-visually-hidden">{interpolate(messages.teamAverages.gap, { gap })}</span>
+      </small>
+    </span>
+  )
+}
+
+function columnsFor(
+  rows: readonly CallBoardRow[],
+  averages: TeamAverages | null,
+  onLink: (row: CallBoardRow) => void,
+) {
   const scoreColumn = (
     id: string,
     header: string,
     read: (row: CallBoardRow) => number | null | undefined,
     help?: string,
+    show?: (row: CallBoardRow) => ReactNode,
   ) =>
     column.accessor((row) => read(row) ?? undefined, {
       id,
@@ -56,7 +84,8 @@ function columnsFor(rows: readonly CallBoardRow[], onLink: (row: CallBoardRow) =
       sortFn: byNumber,
       sortUndefined: 'last',
       meta: { label: header, numeric: true, ...(help ? { help: { label: header, text: help } } : {}) },
-      cell: ({ row }) => <Score value={read(row.original)} strong={id === 'score'} />,
+      cell: ({ row }) =>
+        show ? show(row.original) : <Score value={read(row.original)} strong={id === 'score'} />,
     })
   return column.columns([
     column.accessor('candidateName', {
@@ -84,7 +113,13 @@ function columnsFor(rows: readonly CallBoardRow[], onLink: (row: CallBoardRow) =
       ),
     }),
     ...callColumnTitles(rows).map((title, index) =>
-      scoreColumn(`call-${index}`, title, (row) => row.calls[index]?.score),
+      scoreColumn(
+        `call-${index}`,
+        title,
+        (row) => row.calls[index]?.score,
+        undefined,
+        (row) => <CallScore call={row.calls[index]} averages={averages} />,
+      ),
     ),
     ...(rows.some((row) => row.exercise)
       ? [scoreColumn('exercise', text.columns.exercise, (row) => row.exercise?.score)]
@@ -165,7 +200,9 @@ export function CallBoardView({
   onOpening,
   client,
   onRenewed,
+  averages = null,
 }: {
+  averages?: TeamAverages | null
   rows: readonly CallBoardRow[]
   openingId: string
   onOpening: (id: string) => void
@@ -177,7 +214,7 @@ export function CallBoardView({
   const openings = openingsOf(rows)
   const chosen = openings.find((opening) => opening.id === openingId) ?? openings[0]
   const shown = useMemo(() => (chosen ? rowsOfOpening(rows, chosen.id) : []), [rows, chosen])
-  const columns = useMemo(() => columnsFor(shown, setLinking), [shown])
+  const columns = useMemo(() => columnsFor(shown, averages, setLinking), [shown, averages])
   return (
     <div className="e-body rc-board">
       <ModelHead
@@ -203,6 +240,7 @@ export function CallBoardView({
           <p className="rc-plan-status" role="status">
             {said}
           </p>
+          <TeamAveragesLine averages={averages} rows={shown} />
           <DataTable
             className="e-stack"
             columns={columns}
@@ -239,6 +277,18 @@ export function CallBoardPage() {
     load().then(replace, reload)
   }, [load, replace, reload])
   const [filters, change] = useUrlFilters({ opening: '' })
+  const [averages, setAverages] = useState<TeamAverages | null>(null)
+
+  useEffect(() => {
+    let live = true
+    client.getTeamAverages().then(
+      (found) => live && setAverages(found),
+      () => undefined,
+    )
+    return () => {
+      live = false
+    }
+  }, [client])
 
   useEffect(() => {
     document.title = pageTitle(text.nav.title)
@@ -255,6 +305,7 @@ export function CallBoardPage() {
           onOpening={(opening) => change({ opening })}
           client={client}
           onRenewed={refresh}
+          averages={averages}
         />
       )
     if (state.error instanceof ApiError && state.error.status === 403)

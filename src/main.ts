@@ -70,6 +70,7 @@ import { createMeetingRecorder, loadRecorderConfig } from './recruiting/recorder
 import { createS3Client, createS3RecordingObjects } from './recruiting/recorder/objects.js'
 import { createElevenLabsTranscriber } from './recruiting/recorder/transcriber.js'
 import { profileLockOf } from './recruiting/sourcing/profile-lock.js'
+import { createTeamAveragesReader, teamAveragesConfigOf } from './recruiting/trials/team-averages.js'
 import { createVoiceClient, loadVoiceConfig } from './recruiting/trials/voice.js'
 import { createReviewsModule } from './reviews/index.js'
 import { AuditCopy, auditCopyConfigOf, createS3AuditStorage, pauseAuditCopy } from './security/audit-copy.js'
@@ -165,6 +166,7 @@ const calendar = calendarConfig
 const recorderConfig = calendarConfig ? loadRecorderConfig() : undefined
 const gupy = createGupyModule({ pool, vault })
 if (!gupy.service.enabled) console.warn('GUPY_API_TOKEN is not set: the Gupy history import is off')
+const teamAverages = teamAveragesConfigOf()
 const recruiting = createRecruitingModule({
   pool,
   core,
@@ -175,6 +177,7 @@ const recruiting = createRecruitingModule({
   baseUrl: config.baseUrl,
   messenger: createChannelMessenger({ whatsapp: whatsapp ? createWhatsAppMessenger(whatsapp) : undefined }),
   calendar,
+  teamAverages: teamAverages ? createTeamAveragesReader(teamAverages) : undefined,
   voice: voice ? { client: createVoiceClient(voice.apiKey), config: voice } : null,
   coding: sandbox
     ? {

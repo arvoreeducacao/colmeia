@@ -56,6 +56,8 @@ describe.skipIf(!testDatabaseUrl)('the simulated call planned for one opening', 
 
   it('lists only openings that have the call and rejects a plan for the others', async () => {
     expect((await h.call(people.peopleTeam, 'GET', '/sales-call/plans')).body.openings).toEqual([])
+    const averages = await h.call(people.peopleTeam, 'GET', '/sales-call/team-averages')
+    expect(averages.body).toEqual({ available: false, scenarios: [] })
     expect((await put(people.peopleTeam, plan())).status).toBe(404)
     await h.call(people.manager, 'POST', `/openings/${openingId}/trials`, { kind: 'sales_call' })
     const { openings } = (await h.call(people.peopleTeam, 'GET', '/sales-call/plans')).body

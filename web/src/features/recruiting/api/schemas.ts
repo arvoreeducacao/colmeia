@@ -1165,6 +1165,18 @@ export type CallBoardRow = z.infer<typeof callBoardRowSchema>
 export const callLinkSchema = z.object({ text: z.string().min(1).nullable(), waitsReply: z.boolean() })
 export type CallLink = z.infer<typeof callLinkSchema>
 export const callLinkSentSchema = z.object({ sent: z.boolean() })
+const teamAverage = { average: score, people: count }
+export const teamAveragesSchema = z.object({
+  available: z.boolean(),
+  scenarios: z.array(
+    z.object({
+      title: z.string(),
+      overall: z.object(teamAverage),
+      criteria: z.array(z.object({ question: z.string(), ...teamAverage })),
+    }),
+  ),
+})
+export type TeamAverages = z.infer<typeof teamAveragesSchema>
 export const callBoardSchema = z.object({ rows: z.array(callBoardRowSchema) })
 export type TrialCallStep = TrialCalls['steps'][number]
 

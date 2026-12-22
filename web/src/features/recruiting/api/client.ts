@@ -148,11 +148,13 @@ import {
   scenariosListSchema,
   sendRoomSchema,
   type TalentPool,
+  type TeamAverages,
   type TranscriptLine,
   type TrialCalls,
   type TrialExercise,
   type TrialKind,
   talentPoolSchema,
+  teamAveragesSchema,
   trialCallsSchema,
   trialExerciseSchema,
   type WaitingFeedback,
@@ -289,6 +291,7 @@ export type RecruitingClient = {
   getTrialCalls(trialId: string): Promise<TrialCalls>
   getTrialExercise(trialId: string): Promise<TrialExercise | null>
   getCallBoard(): Promise<CallBoardRow[]>
+  getTeamAverages(): Promise<TeamAverages>
   previewCallLink(applicationId: string, until: string): Promise<CallLink>
   renewCallLink(applicationId: string, until: string): Promise<{ sent: boolean }>
   listCallPlans(): Promise<OpeningCallPlan[]>
@@ -608,6 +611,7 @@ export function createHttpRecruitingClient(
       read(`/applications/${id(applicationId)}/call-link?until=${until}`, callLinkSchema),
     renewCallLink: (applicationId, until) =>
       write(`/applications/${id(applicationId)}/call-link`, callLinkSentSchema, { until }),
+    getTeamAverages: () => read('/sales-call/team-averages', teamAveragesSchema),
     getCallBoard: async () => (await read('/sales-call/board', callBoardSchema)).rows,
     listCallPlans: async () => (await read('/sales-call/plans', callPlansSchema)).openings,
     saveCallPlan: async (openingId, plan) =>
