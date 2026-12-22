@@ -947,7 +947,8 @@ describe.skipIf(!testDatabaseUrl)('the listening channel sealed end to end', () 
   })
 
   it('has no route for a conduct case, its audio or a channel key', async () => {
+    const cookie = `colmeia_session=${(await sessions.create(people.recipient)).token}`
     for (const path of ['/cases', `/cases/${randomUUID()}`, `/cases/${randomUUID()}/audio`, '/channel-key'])
-      expect((await call(people.recipient, 'GET', `/api/listening${path}`)).status).toBe(404)
+      expect((await app.request(`/api/listening${path}`, { headers: { cookie } })).status).toBe(404)
   })
 })
