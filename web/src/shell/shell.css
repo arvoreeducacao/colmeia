@@ -387,12 +387,13 @@
   }
 
   .e-top-tabs {
-    width: 100%;
-    margin: -12px 0 8px;
+    flex: 1 1 0;
+    min-width: calc(100% - 52px);
+    margin: -12px 0 -13px;
   }
 
-  .e-top-tabs:last-child {
-    margin-bottom: -13px;
+  .e-top:has(> .e-top-actions) .e-top-tabs {
+    margin-bottom: 8px;
   }
 
   .app[data-menu="open"] .app-scrim {
