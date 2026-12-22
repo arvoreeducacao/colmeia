@@ -101,6 +101,11 @@ const decisionSchema = z.object({
   decision: z.enum(['approve', 'request_changes']),
   reason: z.string().trim().max(2000).nullable().optional(),
 })
+const contactDecisionSchema = z.object({
+  decision: z.enum(['accept', 'refuse']),
+  name: z.string().min(1).max(200).nullable(),
+  phone: z.string().min(1).max(200).nullable(),
+})
 const moveSchema = z.object({
   stage: z.string().min(1),
   note: z.string().trim().max(1000).nullable().optional(),
@@ -602,8 +607,8 @@ export function createRecruitingApi({
         'answers',
         'referredBy',
       ]),
-      store.readCandidateContact(reader, candidate.id, 'email'),
-      store.readCandidateContact(reader, candidate.id, 'phone'),
+      store.readApplicantContact(reader, application.id, 'email'),
+      store.readApplicantContact(reader, application.id, 'phone'),
       store.listTrials(application.id),
     ])
     const names = await people(events.map((e) => e.actorId))
@@ -634,6 +639,12 @@ export function createRecruitingApi({
       interviews,
       trials,
     })
+  })
+
+  api.post('/applications/:id/contact-offer', async (c) => {
+    const input = contactDecisionSchema.parse(await c.req.json())
+    await services.screening.settleContactOffer(viewerOf(c), c.req.param('id'), input)
+    return c.json({ settled: true })
   })
 
   api.get('/applications/:id/resume', async (c) => {

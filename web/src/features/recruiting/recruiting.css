@@ -7731,6 +7731,30 @@ ol.rc-msg-list {
   color: var(--ink-2);
 }
 
+.rc-contact-offer {
+  width: 100%;
+  max-width: 560px;
+  border-collapse: collapse;
+  text-align: left;
+}
+
+.rc-contact-offer th,
+.rc-contact-offer td {
+  padding: var(--cera-space-2) var(--cera-space-3) var(--cera-space-2) 0;
+  border-bottom: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+
+.rc-contact-offer th {
+  font-weight: 400;
+  color: var(--ink-2);
+}
+
+.rc-contact-offer td {
+  font-weight: 600;
+  color: var(--ink);
+}
+
 .rc-insider-rows {
   display: grid;
   margin: 0;

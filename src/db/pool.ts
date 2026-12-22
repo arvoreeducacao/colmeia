@@ -3,6 +3,7 @@ import pg from 'pg'
 pg.types.setTypeParser(1082, (value) => value)
 
 export type Pool = pg.Pool
+export type PoolClient = pg.PoolClient
 
 export const POOL_MAX = 8
 

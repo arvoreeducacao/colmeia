@@ -71,8 +71,8 @@ export class TrialsService {
     const { store } = this.ctx.deps
     const reader = agentReader('trial_invite')
     const [email, phone] = await Promise.all([
-      store.readCandidateContact(reader, candidate.id, 'email'),
-      candidate.hasPhone ? store.readCandidateContact(reader, candidate.id, 'phone') : null,
+      store.readApplicantContact(reader, application.id, 'email'),
+      candidate.hasPhone ? store.readApplicantContact(reader, application.id, 'phone') : null,
     ])
     const invite = await this.provider.invite({
       kind,

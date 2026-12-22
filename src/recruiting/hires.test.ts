@@ -22,8 +22,8 @@ function setup(options: {
       draft: null,
       flowTemplate: 'direct_hire',
     }),
-    getCandidate: async () => ({ id: 'cand', name: 'Bianca Prado', hasPhone: options.phone }),
-    readCandidateContact: async (_reader: unknown, _id: string, field: string) =>
+    getApplicant: async () => ({ id: 'cand', name: 'Bianca Prado', hasPhone: options.phone }),
+    readApplicantContact: async (_reader: unknown, _id: string, field: string) =>
       field === 'email' ? 'bianca@example.org' : '+55 11 98888-7777',
     listMessages: async (): Promise<Partial<CandidateMessage>[]> =>
       options.history ??

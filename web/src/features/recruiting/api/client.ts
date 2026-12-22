@@ -26,6 +26,7 @@ import {
   type CodingReviewInput,
   type CodingReviews,
   type CompanyGuidance,
+  type ContactDecision,
   type ConversationHold,
   type Conversations,
   candidateAnswersSchema,
@@ -167,6 +168,7 @@ export type RecruitingClient = {
   getOpeningSources(openingId: string): Promise<OpeningSources>
   decide(decisionId: string, optionId: string): Promise<void>
   undoActivity(activityId: string): Promise<void>
+  settleContact(applicationId: string, decision: ContactDecision): Promise<void>
   askAgent(openingId: string, text: string): Promise<OpeningRequest | null>
   retryRequest(openingId: string, requestId: string): Promise<OpeningRequest | null>
   getApplication(applicationId: string): Promise<Application>
@@ -397,6 +399,8 @@ export function createHttpRecruitingClient(
       send(`/applications/${id(applicationId)}/requests`, { text }),
     answerTeamQuestion: (applicationId, questionId, answer) =>
       send(`/applications/${id(applicationId)}/team-questions/${id(questionId)}/answer`, { answer }),
+    settleContact: (applicationId, decision) =>
+      send(`/applications/${id(applicationId)}/contact-offer`, decision),
     approveForOffer: (applicationId) => send(`/applications/${id(applicationId)}/approve-for-offer`),
     rejectWithFeedback: (applicationId) =>
       send(`/applications/${id(applicationId)}/reject`, { feedback: true }),

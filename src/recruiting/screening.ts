@@ -1,4 +1,5 @@
 import { runAgentStep } from '../agents/actions.js'
+import type { Viewer } from '../core/types.js'
 import type { Stage } from '../flows/types.js'
 import {
   AGENT,
@@ -17,6 +18,7 @@ import {
   type ApplicationInput,
   answersOf,
   type CandidateContact,
+  type ContactDecision,
   type Opening,
   type ScreeningResult,
   screeningResultSchema,
@@ -46,7 +48,7 @@ export type ScreeningHooks = {
 const contactNames: Record<CandidateContact, string> = { name: 'nome', phone: 'telefone' }
 
 const keptContactText = (fields: readonly CandidateContact[]) =>
-  `Esta inscrição veio com outro ${fields.map((field) => contactNames[field]).join(' e outro ')}. Como a pessoa já está em um processo, a Colmeia mantém o contato de antes. Confirme a mudança pelo e-mail dela.`
+  `Esta inscrição veio com outro ${fields.map((field) => contactNames[field]).join(' e outro ')}. Como a pessoa já está em um processo, a Colmeia mantém o contato de antes. Confirme com a pessoa pelo contato antigo e decida na página da inscrição.`
 
 const FIRST_RETRY_MS = 45_000
 const LONGEST_RETRY_MS = 60 * 60_000
@@ -102,15 +104,12 @@ export class ScreeningService {
       input.referral && this.hooks.referrals
         ? await this.hooks.referrals.resolve(input.referral, opening.id)
         : null
-    const { candidate, keptContact } = await store.upsertApplicant({
-      name: input.name,
-      email: input.email,
-      phone: input.phone,
-      city: input.city,
-    })
-    const application = await store.createApplication({
+    const contact = { name: input.name, phone: input.phone, city: input.city }
+    const candidateId = await store.ensureCandidate({ ...contact, email: input.email })
+    const stored = await store.createApplication({
       openingId: opening.id,
-      candidateId: candidate.id,
+      candidateId,
+      contact,
       source: referral ? 'referral' : input.source,
       resumeText,
       assessmentAnswer: input.assessmentAnswer,
@@ -121,7 +120,8 @@ export class ScreeningService {
       answers: answers.length > 0 ? JSON.stringify(answers) : null,
       stage: (opening.stages[0] as Stage).key,
     })
-    if (!application) throw new RecruitingError('duplicate', 'already applied to this opening')
+    if (!stored) throw new RecruitingError('duplicate', 'already applied to this opening')
+    const { application, offered } = stored
     if (referral) {
       await this.hooks.referrals
         ?.link(referral.id, application.id, application.stage)
@@ -134,9 +134,9 @@ export class ScreeningService {
       `Inscrição com a prova de IA respondida (${input.source})`,
       { source: input.source },
     )
-    if (keptContact.length > 0) {
-      await this.ctx.event(application.id, null, 'contact_kept', keptContactText(keptContact), {
-        fields: keptContact,
+    if (offered.length > 0) {
+      await this.ctx.event(application.id, null, 'contact_kept', keptContactText(offered), {
+        fields: offered,
       })
     }
     await this.hooks
@@ -147,6 +147,25 @@ export class ScreeningService {
       )
       .catch(logFailure('applied hook', application.id))
     return application
+  }
+
+  async settleContactOffer(viewer: Viewer, id: string, input: ContactDecision): Promise<void> {
+    this.ctx.requirePeopleTeam(viewer)
+    const { application } = await this.ctx.requireApplication(viewer, id)
+    const accept = input.decision === 'accept'
+    const { name, phone } = input
+    if (!(await this.ctx.deps.store.settleOffer(application.id, { name, phone }, accept))) {
+      throw new RecruitingError('invalid_state', 'the contact on offer changed')
+    }
+    const summary = accept
+      ? 'Contato novo aceito, depois de confirmar com a pessoa pelo contato antigo'
+      : 'Contato novo recusado. O contato antigo continua.'
+    await this.ctx.event(
+      application.id,
+      viewer.personId,
+      accept ? 'contact_accepted' : 'contact_refused',
+      summary,
+    )
   }
 
   async screenPending(limit = 10): Promise<number> {

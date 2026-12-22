@@ -194,7 +194,7 @@ export class RecruitingContext {
     const application = await this.deps.store.getApplication(id)
     if (!application) return undefined
     const opening = await this.deps.store.getOpening(application.openingId)
-    const candidate = await this.deps.store.getCandidate(application.candidateId)
+    const candidate = await this.deps.store.getApplicant(application.id)
     if (!opening || !candidate) return undefined
     return { application, opening, candidate }
   }
