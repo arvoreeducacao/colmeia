@@ -7,16 +7,16 @@ import { isVoluntaryType } from './model.js'
 import {
   areasOf,
   countExits,
-  currentReasonNames,
   type ExitFact,
   type ExitNumbers,
   isInside,
   type Period,
-  sameWindowBefore,
   type TalkState,
   windowOf,
+  yearBefore,
   yearsOf,
 } from './numbers-model.js'
+import { formerSide } from './old-reasons-model.js'
 import type { ExitReasons } from './reasons.js'
 import type { ExitTalks } from './talk.js'
 import { RECORD_TALK, readsTalks } from './talk-model.js'
@@ -27,7 +27,7 @@ export type NumbersDeskDeps = {
   core: Pick<CoreStore, 'listPeople' | 'listTeams' | 'readFieldOfMany'>
   engine: Pick<FlowEngine, 'stepsWithAction'>
   talks: Pick<ExitTalks, 'reasonsOf'>
-  reasons: Pick<ExitReasons, 'names'>
+  reasons: Pick<ExitReasons, 'resolver'>
   timeZone: string
   now?: () => Date
 }
@@ -35,13 +35,14 @@ export type NumbersDeskDeps = {
 export class NumbersDesk {
   constructor(private readonly deps: NumbersDeskDeps) {}
 
-  async of(viewer: Viewer, period: Period): Promise<ExitNumbers> {
+  async of(viewer: Viewer, asked?: Period): Promise<ExitNumbers> {
     if (!readsTalks(viewer.roles))
       throw new FlowError('forbidden', 'only the people team and payroll read the numbers of the exits')
     const { core } = this.deps
     const today = localDate(this.deps.now?.() ?? new Date(), this.deps.timeZone)
+    const period = asked ?? today.slice(0, 4)
     const window = windowOf(period, today)
-    const before = sameWindowBefore(window)
+    const before = yearBefore(period)
     const [people, teams] = await Promise.all([core.listPeople(), core.listTeams()])
     const level = teamLevel(teams)
     const group = groupOf(teams, level)
@@ -57,8 +58,12 @@ export class NumbersDesk {
         today,
       ),
       ...window,
-      company: countExits(facts, previous.length, 'company'),
-      ...areasOf(facts, previous, teamLabels(level, teams, people)),
+      company: countExits(facts, previous.length),
+      ...areasOf(
+        facts.map((fact) => fact.area),
+        previous,
+        teamLabels(level, teams, people),
+      ),
     }
   }
 
@@ -73,16 +78,15 @@ export class NumbersDesk {
     const ids = left.map((person) => person.id)
     const steps = await engine.stepsWithAction('offboarding', RECORD_TALK, ids)
     if (left.length < MIN_GROUP_SIZE && steps.size === 0) return unread
-    const [types, kept, names, told] = await Promise.all([
+    const [types, kept, currentName, told] = await Promise.all([
       core.readFieldOfMany(viewer, ids, 'exit_type', PURPOSE),
       core.readFieldOfMany(viewer, ids, 'exit_reason', PURPOSE),
-      reasons.names(),
+      reasons.resolver(),
       talks.reasonsOf(
         { personId: viewer.personId, purpose: PURPOSE },
         [...steps.values()].map((step) => step.requestId),
       ),
     ])
-    const currentName = currentReasonNames(names)
     return left.map((person) => {
       const type = types.get(person.id) ?? null
       const voluntary = type === null ? null : isVoluntaryType(type)
@@ -99,7 +103,7 @@ export class NumbersDesk {
       return {
         area: areaOf(person),
         voluntary,
-        reason: reason && currentName(voluntary === false ? 'company' : 'person', reason),
+        reason: reason && (currentName(formerSide(type), reason) ?? reason.trim()),
         talk,
       }
     })

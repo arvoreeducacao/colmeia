@@ -1,10 +1,8 @@
 import { z } from 'zod'
 import { MIN_GROUP_SIZE } from '../core/groups.js'
-import { addDays } from '../insights/model.js'
 import type { DecidedBy } from './register-model.js'
 
-export const LAST_12_MONTHS = 'last_12_months'
-export const periodSchema = z.union([z.literal(LAST_12_MONTHS), z.string().regex(/^(19|20)\d{2}$/)])
+export const periodSchema = z.string().regex(/^(19|20)\d{2}$/)
 export type Period = z.infer<typeof periodSchema>
 
 const cutSchema = z.object({
@@ -17,19 +15,27 @@ const reasonCutSchema = cutSchema.extend({ unnamed: z.number() })
 export type ReasonCut = z.infer<typeof reasonCutSchema>
 
 const reasonGroupSchema = z.object({
-  of: z.enum(['person', 'company', 'all']),
+  of: z.enum(['person', 'company']),
   cut: reasonCutSchema.nullable(),
 })
 export type ReasonGroup = z.infer<typeof reasonGroupSchema>
 
 export const exitCountsSchema = z.object({
   exits: z.number(),
-  previous: z.number().nullable(),
+  previous: z.number(),
   decided: z.object({ person: z.number(), company: z.number(), unknown: z.number() }).nullable(),
-  talks: z.object({ recorded: z.number(), leftOut: z.number(), total: z.number() }).nullable(),
+  talks: z.object({ recorded: z.number(), leftOut: z.number(), total: z.number() }),
   reasons: z.array(reasonGroupSchema),
 })
 export type ExitCounts = z.infer<typeof exitCountsSchema>
+
+const areaCountSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  exits: z.number(),
+  previous: z.number().nullable(),
+})
+export type AreaCount = z.infer<typeof areaCountSchema>
 
 export const exitNumbersSchema = z.object({
   minimum: z.number(),
@@ -38,7 +44,7 @@ export const exitNumbersSchema = z.object({
   from: z.string(),
   to: z.string(),
   company: exitCountsSchema,
-  areas: z.array(exitCountsSchema.extend({ id: z.string(), name: z.string() })),
+  areas: z.array(areaCountSchema),
   otherAreas: z.number(),
 })
 export type ExitNumbers = z.infer<typeof exitNumbersSchema>
@@ -56,21 +62,15 @@ export type ReasonName = { decidedBy: DecidedBy; name: string; formerNames: read
 
 export type Window = { from: string; to: string }
 
-function yearBefore(date: string): string {
-  const moved = `${Number(date.slice(0, 4)) - 1}${date.slice(4)}`
-  return moved.endsWith('-02-29') ? moved.replace('-02-29', '-02-28') : moved
-}
-
 export function windowOf(period: Period, today: string): Window {
-  if (period === LAST_12_MONTHS) return { from: addDays(yearBefore(today), 1), to: today }
   const end = `${period}-12-31`
   return { from: `${period}-01-01`, to: end < today ? end : today }
 }
 
-export const sameWindowBefore = ({ from, to }: Window): Window => ({
-  from: yearBefore(from),
-  to: yearBefore(to),
-})
+export const yearBefore = (period: Period): Window => {
+  const year = Number(period) - 1
+  return { from: `${year}-01-01`, to: `${year}-12-31` }
+}
 
 export const isInside = (date: string | null, { from, to }: Window): date is string =>
   date !== null && date >= from && date <= to
@@ -84,52 +84,64 @@ export function yearsOf(dates: readonly (string | null)[], today: string): strin
 
 const folded = (name: string) => name.trim().toLowerCase()
 
-export function currentReasonNames(list: readonly ReasonName[]) {
+export function knownReasons(list: readonly ReasonName[]) {
   const names = new Map<string, string>()
   const keyOf = (decidedBy: DecidedBy, name: string) => `${decidedBy}:${folded(name)}`
   for (const { decidedBy, name, formerNames } of list)
     for (const former of formerNames) names.set(keyOf(decidedBy, former), name)
   for (const { decidedBy, name } of list) names.set(keyOf(decidedBy, name), name)
-  return (decidedBy: DecidedBy, name: string) => names.get(keyOf(decidedBy, name)) ?? name.trim()
+  return (decidedBy: DecidedBy, name: string) => names.get(keyOf(decidedBy, name))
 }
 
-export function cutOf(names: readonly string[], minimum = MIN_GROUP_SIZE): Cut {
+type Group = { count: number }
+
+export function safeGroups<T extends Group>(
+  groups: readonly T[],
+  neverShown: readonly Group[] = [],
+  minimum = MIN_GROUP_SIZE,
+): { shown: T[]; rest: number } {
+  const shown = groups.filter((group) => group.count >= minimum).sort((a, b) => b.count - a.count)
+  const hidden: Group[] = [...groups.filter((group) => group.count < minimum), ...neverShown].filter(
+    (group) => group.count > 0,
+  )
+  const sum = () => hidden.reduce((total, group) => total + group.count, 0)
+  while (hidden.length > 0 && (hidden.length < 2 || sum() < minimum)) {
+    const smallest = shown.pop()
+    if (!smallest) break
+    hidden.push(smallest)
+  }
+  return { shown, rest: sum() }
+}
+
+function groupsOf(names: readonly string[]): { name: string; count: number }[] {
   const groups = new Map<string, { name: string; count: number }>()
   for (const name of names) {
     const group = groups.get(folded(name))
     if (group) group.count += 1
     else groups.set(folded(name), { name, count: 1 })
   }
-  const rows = [...groups.values()]
-    .filter((group) => group.count >= minimum)
-    .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, 'pt-BR'))
-  let rest = names.length - rows.reduce((sum, row) => sum + row.count, 0)
-  while (rest > 0 && rest < minimum && rows.length > 0) rest += rows.pop()?.count ?? 0
-  return { rows, rest }
+  return [...groups.values()].sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'))
 }
 
-const isShown = (count: number) => count === 0 || count >= MIN_GROUP_SIZE
-
-function reasonsOf(facts: readonly ExitFact[]): ReasonCut | null {
-  if (facts.length < MIN_GROUP_SIZE) return null
-  const names = facts.flatMap(({ reason }) => (reason ? [reason] : []))
-  return { ...cutOf(names), unnamed: facts.length - names.length }
+export function reasonsOf(reasons: readonly (string | null)[]): ReasonCut | null {
+  if (reasons.length < MIN_GROUP_SIZE) return null
+  const names = reasons.filter((reason) => reason !== null)
+  const unnamed = reasons.length - names.length
+  const { shown, rest } = safeGroups(groupsOf(names))
+  return rest > 0 && rest < MIN_GROUP_SIZE
+    ? { rows: [], rest: reasons.length, unnamed: 0 }
+    : { rows: shown, rest, unnamed }
 }
 
-export function countExits(
-  facts: readonly ExitFact[],
-  previous: number,
-  scope: 'company' | 'area',
-): ExitCounts {
+export function countExits(facts: readonly ExitFact[], previous: number): ExitCounts {
   const person = facts.filter((fact) => fact.voluntary === true)
   const company = facts.filter((fact) => fact.voluntary === false)
   const talks = person.flatMap(({ talk }) => (talk ? [talk] : []))
-  const splits =
-    facts.length >= MIN_GROUP_SIZE &&
-    (scope === 'company' || (isShown(person.length) && isShown(company.length)))
+  const splits = facts.length >= MIN_GROUP_SIZE
+  const reasons = (side: readonly ExitFact[]) => reasonsOf(side.map((fact) => fact.reason))
   return {
     exits: facts.length,
-    previous: scope === 'company' || isShown(previous) ? previous : null,
+    previous,
     decided: splits
       ? {
           person: person.length,
@@ -137,41 +149,43 @@ export function countExits(
           unknown: facts.length - person.length - company.length,
         }
       : null,
-    talks:
-      scope === 'company' || (splits && isShown(talks.length))
-        ? {
-            recorded: talks.filter((talk) => talk === 'recorded').length,
-            leftOut: talks.filter((talk) => talk === 'left_out').length,
-            total: talks.length,
-          }
-        : null,
+    talks: {
+      recorded: talks.filter((talk) => talk === 'recorded').length,
+      leftOut: talks.filter((talk) => talk === 'left_out').length,
+      total: talks.length,
+    },
     reasons: splits
       ? [
-          { of: 'person', cut: reasonsOf(person) },
-          { of: 'company', cut: reasonsOf(company) },
+          { of: 'person', cut: reasons(person) },
+          { of: 'company', cut: reasons(company) },
         ]
-      : facts.length >= MIN_GROUP_SIZE
-        ? [{ of: 'all', cut: reasonsOf(facts) }]
-        : [],
+      : [],
   }
 }
 
+type Labels = ReadonlyMap<string, string>
+
+function shownAreas(exits: readonly (string | null)[], labels: Labels) {
+  const groups = [...labels]
+    .map(([id, name]) => ({ id, name, count: exits.filter((area) => area === id).length }))
+    .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'))
+  const loose = exits.filter((area) => area === null || !labels.has(area)).length
+  const { shown, rest } = safeGroups(groups, [{ count: loose }])
+  return { shown, rest: shown.length > 0 ? rest : 0, groups }
+}
+
 export function areasOf(
-  facts: readonly ExitFact[],
+  exits: readonly (string | null)[],
   previous: readonly (string | null)[],
-  labels: ReadonlyMap<string, string>,
+  labels: Labels,
 ): Pick<ExitNumbers, 'areas' | 'otherAreas'> {
-  const shown = [...labels]
-    .map(([id, name]) => ({ id, name, own: facts.filter((fact) => fact.area === id) }))
-    .filter(({ own }) => own.length >= MIN_GROUP_SIZE)
-    .map(({ id, name, own }) => ({
-      id,
-      name,
-      ...countExits(own, previous.filter((area) => area === id).length, 'area'),
-    }))
-    .sort((a, b) => b.exits - a.exits || a.name.localeCompare(b.name, 'pt-BR'))
-  let otherAreas = facts.length - shown.reduce((sum, area) => sum + area.exits, 0)
-  while (otherAreas > 0 && otherAreas < MIN_GROUP_SIZE && shown.length > 0)
-    otherAreas += shown.pop()?.exits ?? 0
-  return { areas: shown, otherAreas }
+  const now = shownAreas(exits, labels)
+  const before = shownAreas(previous, labels)
+  const previousOf = (id: string) =>
+    before.shown.find((area) => area.id === id)?.count ??
+    (before.groups.find((area) => area.id === id)?.count === 0 ? 0 : null)
+  return {
+    areas: now.shown.map(({ id, name, count }) => ({ id, name, exits: count, previous: previousOf(id) })),
+    otherAreas: now.rest,
+  }
 }

@@ -10,7 +10,9 @@ import type { LeaverFilesDesk } from './files.js'
 import type { MailRoutes } from './mail-route.js'
 import { cutSystemSchema, exitPatchSchema, filesChoiceSchema, manyRequestSchema } from './model.js'
 import type { NumbersDesk } from './numbers.js'
-import { LAST_12_MONTHS, periodSchema } from './numbers-model.js'
+import { periodSchema } from './numbers-model.js'
+import type { OldReasonsDesk } from './old-reasons.js'
+import { mergeInputSchema, undoInputSchema } from './old-reasons-model.js'
 import { DuplicateReason } from './reasons.js'
 import { type ExitRegister, RegisterError } from './register.js'
 import {
@@ -65,6 +67,7 @@ export function createOffboardingApi({
   emails,
   talks,
   numbers,
+  oldReasons,
   mail,
   files,
   exits,
@@ -74,6 +77,7 @@ export function createOffboardingApi({
   emails: ExitEmails
   talks: TalkDesk
   numbers: NumbersDesk
+  oldReasons: OldReasonsDesk
   mail: MailRoutes
   files: LeaverFilesDesk | null
   exits: ExitDesk | null
@@ -112,8 +116,17 @@ export function createOffboardingApi({
     return c.json(await register.changeSettings(c.get('viewer'), input))
   })
   api.get('/numbers', async (c) => {
-    const period = periodSchema.parse(c.req.query('period') ?? LAST_12_MONTHS)
+    const period = periodSchema.optional().parse(c.req.query('period') || undefined)
     return c.json(await numbers.of(c.get('viewer'), period))
+  })
+  api.get('/old-reasons', async (c) => c.json(await oldReasons.page(c.get('viewer'))))
+  api.post('/old-reasons/merge', async (c) => {
+    const { pairs } = mergeInputSchema.parse(await c.req.json().catch(() => null))
+    return c.json(await oldReasons.merge(c.get('viewer'), pairs))
+  })
+  api.post('/old-reasons/undo', async (c) => {
+    const { key } = undoInputSchema.parse(await c.req.json().catch(() => null))
+    return c.json(await oldReasons.undo(c.get('viewer'), key))
   })
   api.use('/reasons/*', async (c, next) => {
     if (!isPeopleTeam(c.get('viewer'))) return c.json({ error: 'forbidden' }, 403)

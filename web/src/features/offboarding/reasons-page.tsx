@@ -2,6 +2,7 @@ import { Plus, WarningCircle } from '@phosphor-icons/react'
 import { type FormEvent, type ReactNode, useState } from 'react'
 import { guideTitle } from '../../../../src/offboarding/script-guide.js'
 import { interpolate } from '../../i18n/format.js'
+import { useSession } from '../../session/session-context.js'
 import { AlertDialog } from '../../ui/alert-dialog.js'
 import { Button, ButtonLink } from '../../ui/button.js'
 import { ConfirmPopover } from '../../ui/confirm-popover.js'
@@ -298,12 +299,28 @@ export function LeaderScripts({ templates }: { templates: readonly { id: string;
   )
 }
 
+export const OldReasonsLink = () => (
+  <section aria-labelledby="of-old-reasons">
+    <h3 className="of-reasons-title" id="of-old-reasons">
+      {t.old.title}
+    </h3>
+    <div className="of-reason">
+      <span className="of-reason-name">{t.old.row}</span>
+      <ButtonLink size="sm" variant="tertiary" to="/offboardings/settings/old-reasons">
+        {t.old.open}
+      </ButtonLink>
+    </div>
+  </section>
+)
+
 export function ReasonsView({
   reasons,
   actions,
   own = null,
+  old = null,
 }: {
   own?: ReactNode
+  old?: ReactNode
   reasons: readonly ExitReason[]
   actions: ReasonActions
 }) {
@@ -360,6 +377,7 @@ export function ReasonsView({
           </ul>
         </section>
       ))}
+      {old}
     </div>
   )
 }
@@ -375,6 +393,7 @@ export function ExitReasonsPage() {
     return { reasons, settings, templates }
   })
   const [editing, setEditing] = useState<ExitReason | 'new' | null>(null)
+  const mergesReasons = useSession().roles.includes('people_team')
   const reason = editing === 'new' ? null : editing
   return (
     <>
@@ -402,6 +421,7 @@ export function ExitReasonsPage() {
                   <LeaderScripts templates={templates} />
                 </>
               }
+              old={mergesReasons ? <OldReasonsLink /> : null}
               reasons={reasons}
               actions={{
                 add: () => setEditing('new'),

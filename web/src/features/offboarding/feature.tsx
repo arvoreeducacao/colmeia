@@ -5,6 +5,7 @@ import { LeaverFilesPage } from './files-page.js'
 import { ExitNumbersPage } from './numbers-page.js'
 import { OffboardingPage } from './offboarding-page.js'
 import { OffboardingsPage } from './offboardings-page.js'
+import { OldReasonsPage } from './old-reasons-page.js'
 import { ExitReasonsPage } from './reasons-page.js'
 import { ExitTalkPage } from './talk-page.js'
 import '../admission/admission.css'
@@ -17,6 +18,7 @@ export const feature: Feature = {
     { path: 'offboardings', element: <OffboardingsPage /> },
     { path: 'offboardings/numbers', element: <ExitNumbersPage /> },
     { path: 'offboardings/settings', element: <ExitReasonsPage /> },
+    { path: 'offboardings/settings/old-reasons', element: <OldReasonsPage /> },
     { path: 'offboardings/:requestId', element: <OffboardingPage /> },
     { path: 'offboardings/:requestId/emails/:stepKey', element: <ExitEmailPage /> },
     { path: 'offboardings/:requestId/talk', element: <ExitTalkPage /> },

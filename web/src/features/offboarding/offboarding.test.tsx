@@ -257,6 +257,7 @@ describe('offboarding page', () => {
       'offboardings',
       'offboardings/numbers',
       'offboardings/settings',
+      'offboardings/settings/old-reasons',
       'offboardings/:requestId',
       'offboardings/:requestId/emails/:stepKey',
       'offboardings/:requestId/talk',

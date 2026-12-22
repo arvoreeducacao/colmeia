@@ -1,5 +1,6 @@
+import { createHash } from 'node:crypto'
 import type { Pool } from '../db/pool.js'
-import type { ReasonName } from './numbers-model.js'
+import { knownReasons, type ReasonName } from './numbers-model.js'
 import type { DecidedBy, ExitReason, NewReason, ReasonPatch } from './register-model.js'
 
 export class DuplicateReason extends Error {
@@ -17,6 +18,11 @@ const reasonFromRow = (row: ReasonRow): ExitReason => ({
   name: row.name,
   archived: row.archived_at !== null,
 })
+
+export const oldReasonKey = (decidedBy: DecidedBy, name: string) =>
+  createHash('sha256').update(`${decidedBy}:${name.trim().toLowerCase()}`).digest('hex')
+
+export type ReasonMerge = { key: string; reasonId: string; reasonName: string; by: string | null; at: Date }
 
 const COLUMNS = 'id, decided_by, name, archived_at'
 
@@ -39,6 +45,47 @@ export class ExitReasons {
       'SELECT decided_by, name, former_names FROM exit_reasons',
     )
     return rows.map((row) => ({ decidedBy: row.decided_by, name: row.name, formerNames: row.former_names }))
+  }
+
+  async merges(): Promise<ReasonMerge[]> {
+    const { rows } = await this.pool.query<{
+      key: string
+      reason_id: string
+      name: string
+      merged_by: string | null
+      merged_at: Date
+    }>(
+      `SELECT m.key, m.reason_id, r.name, m.merged_by, m.merged_at
+       FROM exit_reason_merges m JOIN exit_reasons r ON r.id = m.reason_id`,
+    )
+    return rows.map((row) => ({
+      key: row.key,
+      reasonId: row.reason_id,
+      reasonName: row.name,
+      by: row.merged_by,
+      at: row.merged_at,
+    }))
+  }
+
+  async merge(pairs: readonly { key: string; reasonId: string }[], by: string): Promise<void> {
+    await this.pool.query(
+      `INSERT INTO exit_reason_merges (key, reason_id, merged_by)
+       SELECT p.key, p.reason_id, $3 FROM unnest($1::text[], $2::uuid[]) AS p (key, reason_id)
+       ON CONFLICT (key) DO UPDATE
+       SET reason_id = EXCLUDED.reason_id, merged_by = EXCLUDED.merged_by, merged_at = now()`,
+      [pairs.map((pair) => pair.key), pairs.map((pair) => pair.reasonId), by],
+    )
+  }
+
+  async unmerge(key: string): Promise<void> {
+    await this.pool.query('DELETE FROM exit_reason_merges WHERE key = $1', [key])
+  }
+
+  async resolver(): Promise<(decidedBy: DecidedBy, name: string) => string | undefined> {
+    const [names, merges] = await Promise.all([this.names(), this.merges()])
+    const known = knownReasons(names)
+    const merged = new Map(merges.map((merge) => [merge.key, merge.reasonName]))
+    return (decidedBy, name) => known(decidedBy, name) ?? merged.get(oldReasonKey(decidedBy, name))
   }
 
   async create({ decidedBy, name }: NewReason, by: string): Promise<ExitReason> {
