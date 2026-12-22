@@ -36,6 +36,7 @@ export const stepViewSchema = z.object({
   dueDate: z.string().nullable(),
   note: z.string().nullable(),
   output: z.unknown(),
+  assigneeId: z.string().nullish(),
   canAct: z.boolean(),
   canDecide: z.boolean(),
 })
@@ -203,12 +204,13 @@ export const runStep = (
   stepKey: string,
   command: StepCommand,
   fetcher: typeof fetch = fetch,
+  payload: { confirmed?: boolean } = {},
 ) =>
   send(
     'POST',
     `${requestPath(requestId)}/steps/${encodeURIComponent(stepKey)}/${command}`,
     requestViewSchema,
-    {},
+    payload,
     fetcher,
   )
 

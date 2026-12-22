@@ -34,7 +34,10 @@ function handleError(error: unknown) {
 }
 
 const reasonSchema = z.object({ reason: z.string().trim().min(3).max(2000) })
-const noteSchema = z.object({ note: z.string().trim().max(1000).nullable().optional() })
+const noteSchema = z.object({
+  note: z.string().trim().max(1000).nullable().optional(),
+  confirmed: z.boolean().optional(),
+})
 const newTemplateSchema = z.object({
   kind: flowKindSchema,
   name: z.string().trim().min(1).max(80),
@@ -191,8 +194,8 @@ export function createFlowsApi(deps: { engine: FlowEngine; templates: FlowTempla
 
   api.post('/requests/:id/steps/:key/complete', async (c) => {
     const id = c.req.param('id')
-    const { note } = await body(c, noteSchema)
-    await engine.completeStep(viewerOf(c), id, c.req.param('key'), note ?? null)
+    const { note, confirmed } = await body(c, noteSchema)
+    await engine.completeStep(viewerOf(c), id, c.req.param('key'), note ?? null, { confirmed })
     return c.json(await engine.view(viewerOf(c), id))
   })
 

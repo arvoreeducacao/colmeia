@@ -50,10 +50,20 @@ export type StepReply = {
   ): Promise<{ text: string; done: boolean }>
 }
 
+export type StepConfirmation = {
+  button: string
+  title: string
+  text: string
+  yes: string
+  no: string
+  done(request: FlowRequest, step: FlowStep): string
+}
+
 export type FlowSlackKind = {
   kind: FlowKind
   detail?: StepDetail
   reply?: StepReply
+  confirm?(request: FlowRequest, step: FlowStep): Promise<StepConfirmation | null>
 }
 
 export type FlowSlackDeps = {
@@ -90,12 +100,31 @@ type Pending = {
   step: FlowStep | null
 }
 
-const button = (text: string, ref: string, choice: string, style?: 'primary' | 'danger') => ({
+const plain = (text: string) => ({ type: 'plain_text', text })
+
+const button = (
+  text: string,
+  ref: string,
+  choice: string,
+  style?: 'primary' | 'danger',
+  confirm?: StepConfirmation,
+) => ({
   type: 'button',
   action_id: `flow_${choice}`,
   text: { type: 'plain_text', text },
   value: JSON.stringify({ ref, choice }),
   ...(style ? { style } : {}),
+  ...(confirm
+    ? {
+        confirm: {
+          title: plain(confirm.title),
+          text: plain(confirm.text),
+          confirm: plain(confirm.yes),
+          deny: plain(confirm.no),
+          style: 'primary',
+        },
+      }
+    : {}),
 })
 
 export class FlowSlack {
@@ -205,6 +234,7 @@ export class FlowSlack {
     pending: Pending,
     ref: string,
     extra: readonly string[],
+    confirm: StepConfirmation | null = null,
   ): SlackMessage {
     const lines = [
       `*${escapeText(request.title)}*`,
@@ -226,7 +256,11 @@ export class FlowSlack {
         block_id: 'flow_step',
         elements: pending.approval
           ? [button('Aprovar', ref, 'approve', 'primary'), button('Devolver', ref, 'reject', 'danger')]
-          : [button('Feito', ref, 'complete', 'primary')],
+          : [
+              confirm
+                ? button(confirm.button, ref, 'confirm', 'primary', confirm)
+                : button('Feito', ref, 'complete', 'primary'),
+            ],
       },
     ]
     return { text, blocks }
@@ -253,7 +287,11 @@ export class FlowSlack {
               const userId = await this.deps.direct.userByEmail(person.workEmail.toLowerCase())
               if (!userId) continue
               const extra = detail ? await detail(request, pending.step, person) : []
-              const posted = await this.deps.direct.direct(userId, this.message(request, pending, ref, extra))
+              const confirm = await this.confirmationOf(request, pending)
+              const posted = await this.deps.direct.direct(
+                userId,
+                this.message(request, pending, ref, extra, confirm),
+              )
               await this.deps.threads.link({
                 subjectRef: ref,
                 channel: posted.channel,
@@ -274,6 +312,11 @@ export class FlowSlack {
       }
     }
     return sent
+  }
+
+  private async confirmationOf(request: FlowRequest, pending: Pending): Promise<StepConfirmation | null> {
+    if (pending.approval || !pending.step) return null
+    return (await this.kindOf(request.kind)?.confirm?.(request, pending.step)) ?? null
   }
 
   private async stillPending(ref: StepRef): Promise<{ request: FlowRequest; pending: Pending } | undefined> {
@@ -314,6 +357,27 @@ export class FlowSlack {
           if (pending.key === 'plan') await this.deps.engine.approvePlan(viewer, request.id)
           else await this.deps.engine.approveStep(viewer, request.id, pending.key)
           return { ...closed(null), replace: replaceWith(flowSlackText.approved) }
+        }
+        const confirm = await this.confirmationOf(request, pending)
+        if (confirm && pending.step) {
+          if (choice === 'confirm') {
+            await this.deps.engine.completeStep(viewer, request.id, pending.key, null, { confirmed: true })
+            const step = (await this.deps.engine.stepsOf(request.id)).find((item) => item.key === pending.key)
+            return {
+              ...closed(null),
+              replace: {
+                text: `*${escapeText(request.title)}*\n${escapeText(confirm.done(request, step ?? pending.step))}`,
+              },
+            }
+          }
+          const person = await this.deps.core.getPerson(viewer.personId)
+          const detail = this.kindOf(request.kind)?.detail
+          const extra = person && detail ? await detail(request, pending.step, person) : []
+          return {
+            status: 'asked',
+            messages: [],
+            replace: this.message(request, pending, subjectRef, extra, confirm),
+          }
         }
         if (choice === 'complete' && !pending.approval) {
           await this.deps.engine.completeStep(viewer, request.id, pending.key, null)

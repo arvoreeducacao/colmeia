@@ -41,6 +41,13 @@ export class AccessError extends Error {
 
 const genericFailure = 'Não deu para concluir no sistema. Tente de novo.'
 
+export type RevocationHold = (personId: string, systemId: string) => Promise<boolean>
+
+export type AccountCut =
+  | { outcome: 'removed' | 'absent' }
+  | { outcome: 'by_hand'; reason: string | null }
+  | { outcome: 'failed'; reason: string }
+
 export type RevocationRun = { done: number; failed: number }
 
 export type LeftoverRemoval = { done: number; byHand: number; failed: number }
@@ -95,8 +102,11 @@ export function canManageAccess(viewer: Viewer): boolean {
 const systemSummary = (action: 'grant' | 'revoke', system: string) =>
   action === 'grant' ? `Acesso ao ${system} liberado` : `Acesso ao ${system} retirado`
 
+const byHandCodes = new Set(['check_by_hand', 'protected_account', 'no_work_email', 'needs_person'])
+
 export class AccessService {
   private readonly queues = new Map<string, Promise<unknown>>()
+  private held: RevocationHold = async () => false
 
   constructor(
     private readonly deps: {
@@ -292,6 +302,7 @@ export class AccessService {
       if (task.action !== 'revoke' || task.reason !== 'offboarded') continue
       if (!this.executorFor(task.systemId)) continue
       if (task.state === 'running' || (task.state === 'error' && !retryFailed)) continue
+      if (await this.held(person.id, task.systemId)) continue
       try {
         await this.close(approvedBy, task.id)
         run.done += 1
@@ -301,6 +312,59 @@ export class AccessService {
       }
     }
     return run
+  }
+
+  holdRevocations(hold: RevocationHold): void {
+    this.held = hold
+  }
+
+  cutAccount(personId: string, systemId: string, closedBy: string): Promise<AccountCut> {
+    return this.serial(personId, async () => {
+      const executor = this.executorFor(systemId)
+      if (!executor) return { outcome: 'by_hand', reason: null }
+      const person = (await this.deps.people.listPeople()).find((item) => item.id === personId)
+      if (!person) throw new AccessError('unknown_person')
+      const at = this.now().toISOString()
+      const current = (await this.deps.repository.listGrants(personId)).find(
+        (grant) => grant.systemId === systemId && grant.status === 'active',
+      )
+      const grant: Grant = current ?? {
+        id: this.newId(),
+        personId,
+        systemId,
+        scope: null,
+        source: 'manual',
+        positionId: person.positionId,
+        status: 'active',
+        grantedAt: at,
+        revokedAt: null,
+        accountRef: null,
+      }
+      let outcome: 'removed' | 'absent'
+      try {
+        outcome = (await executor.revoke(person, grant, { leaving: true })).outcome
+      } catch (error) {
+        if (!(error instanceof ExecutorFailure)) return { outcome: 'failed', reason: genericFailure }
+        return { outcome: byHandCodes.has(error.code) ? 'by_hand' : 'failed', reason: error.message }
+      }
+      await this.closeCutTask(personId, systemId, closedBy)
+      return { outcome }
+    })
+  }
+
+  settleCut(personId: string, systemId: string, closedBy: string): Promise<void> {
+    return this.serial(personId, () => this.closeCutTask(personId, systemId, closedBy))
+  }
+
+  private async closeCutTask(personId: string, systemId: string, closedBy: string): Promise<void> {
+    const open = (await this.deps.repository.listTasks({ personId, status: 'open' })).find(
+      (task) =>
+        task.systemId === systemId &&
+        task.action === 'revoke' &&
+        task.reason === 'offboarded' &&
+        task.state !== 'running',
+    )
+    if (open) await this.close(closedBy, open.id, true)
   }
 
   private executorFor(systemId: string): AccessExecutor | undefined {

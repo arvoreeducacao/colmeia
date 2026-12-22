@@ -22,7 +22,7 @@ export function createAccountRevoker(remover: AccountRemover, people: RevokerPeo
   return {
     systemId,
     removesWholeAccount: true,
-    async revoke(person) {
+    async revoke(person, _grant, options) {
       let accounts: ExternalAccount[]
       try {
         accounts = await remover.reader.read()
@@ -31,7 +31,7 @@ export function createAccountRevoker(remover: AccountRemover, people: RevokerPeo
       }
       const everyone = await people.listPeople()
       const latest = everyone.find((item) => item.id === person.id)
-      if (keepsAccessOf(latest ?? person))
+      if (!options?.leaving && keepsAccessOf(latest ?? person))
         throw new ExecutorFailure(
           'still_here',
           'Esta pessoa continua na empresa, então a Colmeia não remove a conta dela.',

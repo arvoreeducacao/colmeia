@@ -92,6 +92,22 @@ describe('account revoker', () => {
     expect(removed).toEqual([])
   })
 
+  it('removes the account of a person whose exit talk already happened', async () => {
+    const removed: string[] = []
+    const executor = createAccountRevoker(
+      {
+        reader: readerOf([account('a1', [ana.workEmail])]),
+        remove: async (item: ExternalAccount) => {
+          removed.push(item.id)
+          return 'removed' as const
+        },
+      },
+      { listPeople: async () => [{ ...ana, status: 'active' }, bia] },
+    )
+    expect(await executor.revoke(ana, grant, { leaving: true })).toEqual({ outcome: 'removed' })
+    expect(removed).toEqual(['a1'])
+  })
+
   it('never removes the account of someone who is still in the company', async () => {
     const removed: string[] = []
     const remover = {

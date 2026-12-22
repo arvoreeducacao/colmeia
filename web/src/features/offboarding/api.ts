@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { fetchJsonOr } from '../../api/fetch-json.js'
+import { ApiError, fetchJsonOr } from '../../api/fetch-json.js'
 
 export const offboardingApi = '/api/offboarding'
 
@@ -65,4 +65,17 @@ export async function correctExit(
   })
   if (!response.ok) throw new Error(`correct exit failed: ${response.status}`)
   return detailsSchema.parse(await response.json())
+}
+
+export type CutCommand = 'retry' | 'done'
+
+export async function runCut(
+  requestId: string,
+  system: 'google' | 'slack',
+  command: CutCommand,
+  fetcher: typeof fetch = fetch,
+): Promise<void> {
+  const path = `${detailsPath(requestId)}/cutoff/${system}/${command}`
+  const response = await fetcher(path, { method: 'POST', credentials: 'same-origin' })
+  if (!response.ok) throw new ApiError(response.status, path)
 }

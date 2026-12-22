@@ -362,7 +362,10 @@ const offboarding = createOffboardingModule({
     : undefined,
   timeZone: process.env.TIME_ZONE || undefined,
   maxWorkedNoticeDays: Number(process.env.OFFBOARDING_MAX_WORKED_NOTICE_DAYS) || undefined,
+  notify: notifyPerson,
+  baseUrl: config.baseUrl,
 })
+backgroundLoops.push(() => offboarding.cutoff?.start())
 const learning = createLearningModule({ people: core, timeline: core, pool, config: loadLearningConfig() })
 async function notifyPerson(personId: string, text: string): Promise<boolean> {
   const person = await core.getPerson(personId)
