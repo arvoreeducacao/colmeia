@@ -177,6 +177,18 @@ describe.skipIf(!testDatabaseUrl)('flow engine', () => {
     expect((await call(people.manager, 'GET', '/templates')).status).toBe(403)
   })
 
+  it('opens a request for someone only for them, their leaders and the people team', async () => {
+    const ask = (as: string, kind: string) =>
+      call(as, 'POST', '/requests', { kind, text: 'Pedido em nome do Davi.', personId: people.analyst })
+    for (const kind of ['offboarding', 'time_off', 'admission', 'hiring']) {
+      const refused = await ask(people.peer, kind)
+      expect([refused.status, refused.body.error]).toEqual([403, 'forbidden'])
+    }
+    expect((await call(people.peopleTeam, 'GET', '/requests')).body.requests).toEqual([])
+    for (const as of [people.analyst, people.director, people.peopleTeam])
+      expect((await ask(as, 'hiring')).status).toBe(201)
+  })
+
   it('plans a request, stops at each approval point, learns from a rejection and closes the card', async () => {
     gateway.answer(
       'flow_plan',
