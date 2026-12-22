@@ -22,7 +22,7 @@ import {
   type WorkspaceFile,
 } from '../api.js'
 import { BriefText } from '../brief.js'
-import { budgetUsed, failureOf, remaining, setPlace, watchingText } from '../copy.js'
+import { budgetUsed, dollars, failureOf, remaining, setPlace, watchingText } from '../copy.js'
 import { InstalledButton } from '../setup/installed.js'
 import { TeamMessages } from '../team-messages.js'
 import { AgentDeck } from './agent-deck.js'
@@ -471,7 +471,13 @@ export function Workspace({
               say('IA desligada', 'AI is off')
             ) : (
               <>
-                {say('IA', 'AI')} {used}%
+                <span>
+                  {say('IA', 'AI')} {dollars(attempt.spentUsd)}
+                  <span className="w-fact-of">
+                    {' '}
+                    {say('de', 'of')} {dollars(attempt.budgetUsd)}
+                  </span>
+                </span>
                 <span className={used > 85 ? 'w-meter high' : 'w-meter'}>
                   <i style={{ width: `${used}%` }} />
                 </span>

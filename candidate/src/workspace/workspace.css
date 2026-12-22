@@ -823,6 +823,7 @@
   }
 
   .w-meter,
+  .w-fact-of,
   .w-panel > .w-bar .w-end .w-icon:first-child {
     display: none;
   }
