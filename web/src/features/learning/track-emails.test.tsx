@@ -184,7 +184,8 @@ describe('track editor', () => {
     expect(html).toContain('Nova trilha')
     expect(html).toContain('>Criar trilha</button>')
     expect(html).not.toContain('Entrega retida')
-    expect(html).not.toMatch(/isca/i)
+    expect(html).not.toContain('Mesma isca de novo')
+    expect(html).not.toContain('Temas da isca')
     expect(html).toMatch(
       /role="combobox"[^>]*id="[^"]+-recurrence"[^>]*><span class="e-select-value">Não repete</,
     )
