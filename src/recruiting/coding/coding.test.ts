@@ -1098,18 +1098,15 @@ describe.skipIf(!testDatabaseUrl)('the coding interview inside Colmeia', () => {
       (await h.call(who, 'GET', `/applications/${setApplication}`)).body.codingTrial
     expect(await planned()).toEqual({ id: setTrial, status: 'invited', started: false, plan: null })
     expect((await plan({ challengeIds: ids, minutes: 30, locale: 'fr' })).status).toBe(400)
-    expect((await plan({ challengeIds: ids, minutes: 30 })).body.plan).toEqual({
-      challengeIds: ids,
-      minutes: 30,
-      locale: 'pt',
-      scheduledAt: null,
-    })
-    expect((await planned()).plan).toEqual({
-      challengeIds: ids,
-      minutes: 30,
-      locale: 'pt',
-      scheduledAt: null,
-    })
+    const model = 'anthropic/claude-opus-5.5'
+    expect((await plan({ challengeIds: ids, minutes: 30, model: 'other/model' })).status).toBe(400)
+    expect((await plan({ challengeIds: ids, minutes: 30, budgetUsd: 80 })).status).toBe(400)
+    const terms = { format: 'home', model: null, budgetUsd: null }
+    const base = { challengeIds: ids, minutes: 30, locale: 'pt', scheduledAt: null }
+    expect((await plan({ challengeIds: ids, minutes: 30 })).body.plan).toEqual({ ...base, ...terms })
+    const chosen = { format: 'live', model, budgetUsd: 3 }
+    expect((await plan({ ...base, ...chosen })).body.plan).toEqual({ ...base, ...chosen })
+    expect((await planned()).plan).toEqual({ ...base, ...chosen })
     expect(await planned(people.manager)).toBeNull()
 
     const overview = await (await candidateCall('')).json()
@@ -1119,6 +1116,7 @@ describe.skipIf(!testDatabaseUrl)('the coding interview inside Colmeia', () => {
         position: 0,
         total: 2,
         minutes: 30,
+        budgetUsd: 3,
         challenges: [{ title: 'Soma de pedidos' }, { title: null, status: 'waiting' }],
       },
     })
@@ -1127,8 +1125,17 @@ describe.skipIf(!testDatabaseUrl)('the coding interview inside Colmeia', () => {
     const first = sandbox.byRole('main')
     if (first) first[1].state = { status: 'running', host: '10.0.1.1' }
     await h.recruiting.coding.poll()
+    await h.pool.query('UPDATE recruiting_coding_sessions SET spent_usd = 1.234 WHERE trial_id = $1', [
+      setTrial,
+    ])
     const submitted = await (await candidateCall('/submit', 'POST')).json()
-    expect(submitted.attempt.status).toBe('starting')
+    expect(submitted.attempt).toMatchObject({ status: 'starting', budgetUsd: 1.76 })
+    const { rows: budgets } = await h.pool.query<{ budget_usd: string }>(
+      'SELECT budget_usd FROM recruiting_coding_sessions WHERE trial_id = $1 ORDER BY position',
+      [setTrial],
+    )
+    expect(budgets.map((row) => Number(row.budget_usd))).toEqual([3, 1.76])
+    expect(first?.[1].env.ANTHROPIC_MODEL).toBe('claude-opus-5-5')
     expect((await plan({ challengeIds: ids, minutes: 60 })).status).toBe(409)
     expect(await planned()).toMatchObject({ status: 'invited', started: true })
     const { rows: open } = await h.pool.query<{ position: number; status: string; deadline_at: Date }>(
