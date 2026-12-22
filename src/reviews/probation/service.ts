@@ -613,6 +613,27 @@ export class ProbationService {
     }
   }
 
+  async lastReading(viewer: Viewer, personId: string) {
+    const period = await this.deps.store.latestOfPerson(personId)
+    if (!period) return null
+    const checkpoints = await this.deps.store.checkpoints([period.id])
+    const latest = checkpoints.filter((checkpoint) => checkpoint.reading !== null).at(-1)
+    const readings = await this.openReadings(
+      { personId: viewer.personId, purpose: 'hiring_comparison' },
+      period,
+      latest ? [latest] : [],
+    )
+    return {
+      id: period.id,
+      status: period.status,
+      startDate: period.startDate,
+      reading: latest ? (readings.get(latest.id) ?? null) : null,
+      day: latest?.day ?? null,
+      readAt: latest?.readAt ?? null,
+      decision: latest?.decision ?? null,
+    }
+  }
+
   async candidates(viewer: Viewer) {
     this.requirePeopleTeam(viewer)
     const today = this.today()

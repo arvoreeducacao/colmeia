@@ -18,6 +18,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../ui/tabs.js'
 import { PersonMemorySection } from '../memory/memory-page.js'
 import { loadProbationOf } from '../reviews/probation-api.js'
 import { ProbationSection } from '../reviews/probation-panel.js'
+import { ComparisonSection } from './comparison-section.js'
 import { localToday, tenure } from './format.js'
 import { AbsenceParts, CareerParts } from './leader-view.js'
 import { loadPerson } from './load.js'
@@ -379,7 +380,14 @@ function PersonView({ personId, mine = false }: { personId: string; mine?: boole
           journey: reads ? <ProbationSection resource={probation} /> : null,
           memory: session.roles.includes('people_team') ? <PersonMemorySection personId={person.id} /> : null,
           absences: <AbsenceParts {...parts} />,
-          career: <CareerParts {...parts} />,
+          career: (
+            <>
+              {reads ? (
+                <ComparisonSection personId={person.id} session={session} leads={relation === 'leader'} />
+              ) : null}
+              <CareerParts {...parts} />
+            </>
+          ),
           data: (
             <PersonalTab personId={person.id} session={session} self={readable.includes('self_declared')} />
           ),

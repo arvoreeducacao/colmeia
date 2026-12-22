@@ -297,6 +297,7 @@ export function createRecruitingModule(deps: RecruitingModuleDeps) {
       emailFacts: mailboxes ? (externalId) => mailboxes.emailFacts(externalId) : undefined,
     }),
     evidence: createRecruitingEvidence({ store, coding: codingStore }),
+    interviewNotes: (viewer: Viewer, applicationId: string) => views.interviewNotes(viewer, applicationId),
     onHired(listener: (applicationId: string, hiredBy: string) => Promise<void>) {
       hiredListeners.push(listener)
     },

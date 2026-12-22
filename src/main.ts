@@ -497,6 +497,7 @@ const reviews = createReviewsModule({
     evidence: (applicationId) => recruiting.evidence.ofApplication(applicationId),
     partnerOf: (applicationId) => recruiting.evidence.partnerOf(applicationId),
   },
+  interviews: (viewer, applicationId) => recruiting.interviewNotes(viewer, applicationId),
   activity: conversations.service,
   evidence: evidence.evidence,
   slack: slackConfig
