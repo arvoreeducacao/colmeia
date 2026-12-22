@@ -32,6 +32,7 @@ export type ExerciseTest = {
   score: number | null
   linesAdded: number
   linesRemoved: number
+  casesDone: number
   delivered: boolean
   result: {
     parts: { goal: number; controls: number; size: number }

@@ -154,6 +154,7 @@ export type ExerciseTest = {
   testNo: number
   linesAdded: number
   linesRemoved: number
+  casesDone: number
   status: TestStatus
   result: TestResult | null
   score: number | null
@@ -191,6 +192,7 @@ type TestRow = {
   test_no: number
   lines_added: number
   lines_removed: number
+  cases_done: number
   status: TestStatus
   result: TestResult | null
   score: string | null
@@ -200,7 +202,7 @@ type TestRow = {
 }
 
 const testColumns =
-  'id, trial_id, exercise_id, test_no, lines_added, lines_removed, status, result, score, delivered_at, created_at, updated_at'
+  'id, trial_id, exercise_id, test_no, lines_added, lines_removed, cases_done, status, result, score, delivered_at, created_at, updated_at'
 
 const testFromRow = (row: TestRow): ExerciseTest => ({
   id: row.id,
@@ -209,6 +211,7 @@ const testFromRow = (row: TestRow): ExerciseTest => ({
   testNo: row.test_no,
   linesAdded: row.lines_added,
   linesRemoved: row.lines_removed,
+  casesDone: row.cases_done,
   status: row.status,
   result: row.result,
   score: row.score === null ? null : Number(row.score),
@@ -687,7 +690,7 @@ export class TrialStore {
 
   async claimTest(at: Date, staleBefore: Date): Promise<ExerciseTest | undefined> {
     const { rows } = await this.pool.query<TestRow>(
-      `UPDATE recruiting_trial_exercise_tests SET status = 'running', updated_at = $1
+      `UPDATE recruiting_trial_exercise_tests SET status = 'running', cases_done = 0, updated_at = $1
        WHERE id = (
          SELECT id FROM recruiting_trial_exercise_tests
          WHERE status = 'queued' OR (status = 'running' AND updated_at < $2)
@@ -696,6 +699,13 @@ export class TrialStore {
       [at, staleBefore],
     )
     return rows[0] ? testFromRow(rows[0]) : undefined
+  }
+
+  async countCase(testId: string): Promise<void> {
+    await this.pool.query(
+      `UPDATE recruiting_trial_exercise_tests SET cases_done = cases_done + 1 WHERE id = $1 AND status = 'running'`,
+      [testId],
+    )
   }
 
   async readTestContent(reader: Reader, candidateId: string, testId: string): Promise<string | null> {
