@@ -1810,7 +1810,7 @@ export const messages = {
   },
   imports: {
     title: 'Importar de um .zip',
-    help: 'O .zip traz o enunciado em README.md ou challenge.md, os testes escondidos na pasta hidden-tests/ e o gabarito em solution/ ou gabarito/. O colmeia.json é opcional e guarda título, tempo, modelo e orçamento. O resto vira o projeto inicial da pessoa.',
+    help: 'O .zip traz o enunciado em README.md ou challenge.md, os testes escondidos na pasta hidden-tests/ e o gabarito em solution/ ou gabarito/. No RUBRIC.md, cada item de um título “Armadilhas” vira uma marcação na avaliação. O colmeia.json é opcional e guarda título, tempo, modelo e orçamento. O resto vira o projeto inicial da pessoa.',
     label: 'Arquivo .zip do desafio',
     hint: 'Até 20 MB. A conferência começa sozinha depois do envio.',
     sending: 'Enviando {name}…',
@@ -2313,6 +2313,8 @@ export const messages = {
     },
     page: {
       files: { zero: 'Nenhum arquivo', one: '{count} arquivo', other: '{count} arquivos' },
+      binaryFile: 'Este arquivo não é texto. Ele vai para o ambiente do jeito que veio no .zip.',
+      imageFile: 'Imagem {path}',
       filesHint: 'O que é só do time nunca chega à pessoa nem ao agente de IA dela.',
       roles: { starter: 'A pessoa vê', hidden: 'Só o time', reference: 'Gabarito' },
       tabs: { brief: 'Enunciado', rubric: 'Critérios', file: 'Arquivo' },

@@ -1272,7 +1272,10 @@ export const challengeSchema = z.object({
     .default({ attempts: 0, averagePassed: null }),
 })
 export type Challenge = z.infer<typeof challengeSchema>
-const challengeFile = codingFile.extend({ content: z.string() })
+const challengeFile = codingFile.extend({
+  content: z.string(),
+  encoding: z.literal('base64').optional(),
+})
 export type ChallengeFile = z.infer<typeof challengeFile>
 export const fullChallengeSchema = challengeSchema.extend({
   starterFiles: z.array(challengeFile),

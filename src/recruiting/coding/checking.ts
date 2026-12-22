@@ -28,7 +28,7 @@ export type CheckerDeps = {
   now: () => Date
 }
 
-type File = { path: string; content: string }
+type File = { path: string; content: string; encoding?: 'base64' }
 
 export const checkScope = (challengeId: string) => `challenge-${challengeId}`
 
@@ -37,7 +37,7 @@ export function secretFiles(files: File[]): string[] {
     .filter((file) =>
       /(^|\/)\.env(\.[\w-]+)?$/.test(file.path) && !/\.(example|sample|template)$/.test(file.path)
         ? true
-        : SECRET_PATTERNS.some((pattern) => pattern.test(file.content)),
+        : !file.encoding && SECRET_PATTERNS.some((pattern) => pattern.test(file.content)),
     )
     .map((file) => file.path)
 }

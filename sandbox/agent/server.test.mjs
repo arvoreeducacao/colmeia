@@ -225,10 +225,13 @@ describe('sandbox agent server', () => {
           { path: 'README.md', content: '# Desafio' },
           { path: 'src/sum.js', content: 'export const sum = (a, b) => a + b' },
           { path: 'node_modules/x/index.js', content: '' },
+          { path: 'node_modules/x/logo.png', content: 'iVBORw==', encoding: 'base64' },
         ],
       }),
     })
-    expect(await write.json()).toEqual({ written: 3 })
+    expect(await write.json()).toEqual({ written: 4 })
+    const image = await call('/file?path=node_modules/x/logo.png')
+    expect([...new Uint8Array(await image.arrayBuffer())]).toEqual([137, 80, 78, 71])
     const tree = await (await call('/files')).json()
     expect(tree.files.map((f) => f.path)).toEqual(['README.md', 'src/sum.js'])
     const file = await call('/file?path=src/sum.js')

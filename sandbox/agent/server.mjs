@@ -541,7 +541,10 @@ export function createAgent({
       const targets = []
       for (const file of body.files) {
         if (typeof file?.content !== 'string') return send(res, 400, { error: 'content' })
-        targets.push({ target: await resolveInside(root, file.path), content: file.content })
+        targets.push({
+          target: await resolveInside(root, file.path),
+          content: Buffer.from(file.content, file.encoding === 'base64' ? 'base64' : 'utf8'),
+        })
       }
       if (body.clear === true) await clearDir(root)
       for (const { target, content } of targets) {

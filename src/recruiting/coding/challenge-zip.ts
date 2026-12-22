@@ -78,30 +78,36 @@ export class ChallengeZipError extends Error {
   }
 }
 
+const commandSchema = z.string().trim().min(1).max(2_000)
+
 const manifestSchema = z.object({
-  title: z.string().trim().min(1).max(200),
+  title: z.string().trim().min(1).max(200).optional(),
   minutes: z.number().int().min(5).max(600).optional(),
   area: z.string().trim().max(40).optional(),
   level: z.enum(CHALLENGE_LEVELS).optional(),
   kind: z.enum(CHALLENGE_KINDS).optional(),
   model: z.string().trim().min(1).max(100).optional(),
   budgetUsd: z.number().min(0.5).max(100).optional(),
-  setup: z.string().trim().min(1).max(2_000).optional(),
-  test: z.string().trim().min(1).max(2_000).optional(),
+  setup: commandSchema.optional(),
+  test: z
+    .union([commandSchema, z.object({ visible: commandSchema.optional(), hidden: commandSchema.optional() })])
+    .transform((test) => (typeof test === 'string' ? { visible: test } : test))
+    .optional(),
+  preview: z.object({}).optional(),
   runtime: z.enum(['node', 'python']).optional(),
   checks: z
-    .array(
-      z.object({ name: z.string().trim().min(1).max(200), command: z.string().trim().min(1).max(2_000) }),
-    )
+    .array(z.object({ name: z.string().trim().min(1).max(200), command: commandSchema }))
     .min(1)
     .max(30)
     .optional(),
   traps: z.array(trapSchema).max(20).optional(),
 })
 
+type ChallengeFile = ChallengeInput['starterFiles'][number]
+
 export type ImportedChallenge = {
   input: ChallengeInput
-  referenceFiles: { path: string; content: string }[]
+  referenceFiles: ChallengeFile[]
   ignored: string[]
 }
 
@@ -136,20 +142,41 @@ function wrapperOf(names: string[]): string {
   return names.every((name) => name.startsWith(`${first}/`)) ? `${first}/` : ''
 }
 
-async function textOf(entry: ZipEntry): Promise<string | null> {
+async function contentOf(entry: ZipEntry): Promise<Omit<ChallengeFile, 'path'>> {
   if (entry.size > MAX_FILE_SIZE) throw new ChallengeZipError('file_too_large', [entry.name])
   const data = await entry.read()
   try {
-    return new TextDecoder('utf-8', { fatal: true }).decode(data).replace(/^﻿/, '')
-  } catch {
-    return null
+    const content = new TextDecoder('utf-8', { fatal: true }).decode(data)
+    if (!content.includes('\0')) return { content }
+  } catch {}
+  const content = Buffer.from(data).toString('base64')
+  if (content.length > MAX_FILE_SIZE) throw new ChallengeZipError('file_too_large', [entry.name])
+  return { content, encoding: 'base64' }
+}
+
+const HIDDEN_CHECK = 'Testes escondidos'
+const HIDDEN_FOLDER =
+  /(^|[\s"'=/])(?:hidden-tests|hidden_tests|hidden|testes-ocultos|testes_ocultos)(?=[/\s"']|$)/gi
+
+const hiddenCommand = (command: string) => command.replace(HIDDEN_FOLDER, `$1${HIDDEN_DIR}`)
+
+function trapsOf(rubric: string): { label: string; description: string }[] {
+  const labels = new Set<string>()
+  let inside = false
+  for (const line of rubric.split('\n')) {
+    const heading = line.match(/^#{1,6}\s+(.*)$/)
+    if (heading) inside = /trap|pitfall|armadilha|pegadinha/i.test(heading[1] ?? '')
+    const item = inside ? line.match(/^\s*(?:[-*]|\d+\.)\s+(.*)$/)?.[1] : undefined
+    const label = item?.replaceAll('**', '').trim().slice(0, 400).trim()
+    if (label) labels.add(label)
   }
+  return [...labels].slice(0, 20).map((label) => ({ label, description: '' }))
 }
 
 function defaultChecks(runtime: 'node' | 'python') {
   return [
     {
-      name: 'Testes escondidos',
+      name: HIDDEN_CHECK,
       command: runtime === 'python' ? `python3 -m pytest -q ${HIDDEN_DIR}` : `node --test ${HIDDEN_DIR}/`,
     },
   ]
@@ -170,7 +197,7 @@ export async function readChallengeZip(bytes: Uint8Array, inflate: Inflate): Pro
     throw new ChallengeZipError('too_large')
   const prefix = wrapperOf(kept.map((entry) => entry.name))
   const ignored = entries.filter((entry) => skipped(entry.name)).map((entry) => entry.name)
-  const files: Record<Role, { path: string; content: string }[]> = {
+  const files: Record<Role, ChallengeFile[]> = {
     manifest: [],
     brief: [],
     rubric: [],
@@ -186,12 +213,7 @@ export async function readChallengeZip(bytes: Uint8Array, inflate: Inflate): Pro
       ignored.push(name)
       continue
     }
-    const content = await textOf(entry)
-    if (content === null) {
-      ignored.push(name)
-      continue
-    }
-    files[role].push({ path, content })
+    files[role].push({ path, ...(await contentOf(entry)) })
   }
   let manifest: z.infer<typeof manifestSchema> | null = null
   if (files.manifest[0]) {
@@ -201,10 +223,11 @@ export async function readChallengeZip(bytes: Uint8Array, inflate: Inflate): Pro
       throw new ChallengeZipError('bad_manifest', [files.manifest[0].path])
     }
   }
-  const brief = files.brief[0]
+  const brief = files.brief.find((file) => !file.encoding)
   if (!brief) throw new ChallengeZipError('missing_brief')
   if (!files.starter.length) throw new ChallengeZipError('no_starter')
-  if (!files.hidden.length && !manifest?.checks) throw new ChallengeZipError('no_hidden_checks')
+  if (!files.hidden.length && !manifest?.checks && !manifest?.test?.hidden)
+    throw new ChallengeZipError('no_hidden_checks')
   const runtime =
     manifest?.runtime ??
     ([...files.starter, ...files.hidden].some(
@@ -219,22 +242,27 @@ export async function readChallengeZip(bytes: Uint8Array, inflate: Inflate): Pro
       ?.trim()
       .slice(0, 200) ??
     brief.path.replace(/\.md$/i, '')
+  const rubric = files.rubric[0]?.content.trim() ?? ''
   const parsed = challengeInputSchema.safeParse({
     title,
     brief: brief.content,
     starterFiles: [...files.starter, brief],
     setupCommand: manifest?.setup ?? null,
-    visibleCommand: manifest?.test ?? null,
+    visibleCommand: manifest?.test?.visible ?? null,
     hiddenFiles: files.hidden,
-    checks: manifest?.checks ?? defaultChecks(runtime),
-    rubric: files.rubric[0]?.content.trim() || DEFAULT_RUBRIC,
+    checks:
+      manifest?.checks ??
+      (manifest?.test?.hidden
+        ? [{ name: HIDDEN_CHECK, command: hiddenCommand(manifest.test.hidden) }]
+        : defaultChecks(runtime)),
+    rubric: rubric || DEFAULT_RUBRIC,
     ...(manifest?.model ? { model: manifest.model } : {}),
     durationMinutes: manifest?.minutes ?? 60,
     ...(manifest?.budgetUsd ? { budgetUsd: manifest.budgetUsd } : {}),
-    traps: manifest?.traps ?? [],
+    traps: manifest?.traps ?? trapsOf(rubric),
     area: manifest?.area ?? null,
     level: manifest?.level ?? null,
-    kind: manifest?.kind ?? 'code',
+    kind: manifest?.kind ?? (manifest?.preview ? 'screen' : 'code'),
   })
   if (!parsed.success) {
     throw new ChallengeZipError(
