@@ -100,7 +100,11 @@ describe('reading the time', () => {
       ...personViewsExample,
       contents: personViewsExample.contents.map((item) => ({ ...item, opens: 0 })),
     }
-    expect(viewsSummary(empty, true)).toBe('Você ainda não abriu nada em Onboarding.')
+    const untouched = empty.contents.map((item) => ({ ...item, state: 'open' as const }))
+    expect(viewsSummary({ ...empty, contents: untouched }, true)).toBe(
+      'Você ainda não abriu nada em Onboarding.',
+    )
+    expect(viewsSummary(empty, true)).toBe('Você fez uma parte de Onboarding antes de a contagem começar.')
     expect(viewsSummary({ ...empty, completed: true }, false)).toBe(
       'Concluiu Onboarding antes de a contagem começar.',
     )
