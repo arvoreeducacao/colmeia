@@ -8,19 +8,20 @@ import {
 } from '@phosphor-icons/react'
 import { useMemo, useState } from 'react'
 import { fileSize } from '../copy.js'
+import { formatLocale, say } from '../i18n.js'
 import { parseDelimited } from './file-kinds.js'
 import { Empty } from './panels.js'
 
 const MAX_ROWS = 2_000
 const MAX_CHILDREN = 200
-const count = new Intl.NumberFormat('pt-BR')
+const formatCount = (value: number) => new Intl.NumberFormat(formatLocale()).format(value)
 const plural = (total: number, one: string, many: string) =>
-  `${count.format(total)} ${total === 1 ? one : many}`
+  `${formatCount(total)} ${total === 1 ? one : many}`
 
 export function Download({ href }: { href: string }) {
   return (
     <a className="e-btn" href={href} download>
-      <DownloadSimple size={14} weight="bold" /> Baixar
+      <DownloadSimple size={14} weight="bold" /> {say('Baixar', 'Download')}
     </a>
   )
 }
@@ -28,22 +29,26 @@ export function Download({ href }: { href: string }) {
 export function TableView({ text, delimiter }: { text: string; delimiter: string }) {
   const { rows } = useMemo(() => parseDelimited(text, delimiter), [text, delimiter])
   const [header, ...body] = rows
-  if (!header) return <Empty icon={FileDashed} title="O arquivo está vazio" />
+  if (!header) return <Empty icon={FileDashed} title={say('O arquivo está vazio', 'The file is empty')} />
   const shown = body.slice(0, MAX_ROWS).map((row, index) => ({ row, line: index + 1 }))
   const columns = shown.reduce((most, { row }) => Math.max(most, row.length), header.length)
   const places = Array.from({ length: columns }, (_, index) => index)
   return (
     <div className="w-pane">
       <div className="w-meta">
-        <span>{plural(body.length, 'linha', 'linhas')}</span>
-        <span>{plural(columns, 'coluna', 'colunas')}</span>
-        {body.length > MAX_ROWS ? <span>mostrando as primeiras {count.format(MAX_ROWS)}</span> : null}
+        <span>{plural(body.length, say('linha', 'row'), say('linhas', 'rows'))}</span>
+        <span>{plural(columns, say('coluna', 'column'), say('colunas', 'columns'))}</span>
+        {body.length > MAX_ROWS ? (
+          <span>
+            {say('mostrando as primeiras', 'showing the first')} {formatCount(MAX_ROWS)}
+          </span>
+        ) : null}
       </div>
       <div className="w-scroll">
         <table className="w-table">
           <thead>
             <tr>
-              <th aria-label="Linha" />
+              <th aria-label={say('Linha', 'Row')} />
               {places.map((place) => (
                 <th key={place}>{header[place] ?? ''}</th>
               ))}
@@ -104,7 +109,9 @@ function JsonNode({ name, value, depth }: { name: string | null; value: Json; de
         {open ? <CaretDown size={12} weight="bold" /> : <CaretRight size={12} weight="bold" />}
         {` ${label}`}
         <span className="w-count">
-          {list ? plural(entries.length, 'item', 'itens') : plural(entries.length, 'campo', 'campos')}
+          {list
+            ? plural(entries.length, say('item', 'item'), say('itens', 'items'))
+            : plural(entries.length, say('campo', 'field'), say('campos', 'fields'))}
         </span>
       </button>
       {open
@@ -119,7 +126,7 @@ function JsonNode({ name, value, depth }: { name: string | null; value: Json; de
           style={{ paddingLeft: 34 + depth * 16 }}
           onClick={() => setLimit(limit + MAX_CHILDREN)}
         >
-          Mostrar mais {count.format(Math.min(MAX_CHILDREN, entries.length - limit))}
+          {say('Mostrar mais', 'Show more:')} {formatCount(Math.min(MAX_CHILDREN, entries.length - limit))}
         </button>
       ) : null}
     </>
@@ -136,8 +143,8 @@ export function JsonView({ text }: { text: string }) {
   }, [text])
   if (!parsed)
     return (
-      <Empty icon={WarningCircle} title="Este JSON tem um erro">
-        <p>Abra em Editar para corrigir.</p>
+      <Empty icon={WarningCircle} title={say('Este JSON tem um erro', 'This JSON has an error')}>
+        <p>{say('Abra em Editar para corrigir.', 'Open it in Edit to fix it.')}</p>
       </Empty>
     )
   return (
@@ -149,7 +156,13 @@ export function JsonView({ text }: { text: string }) {
 
 export function ImageView({ src, name, size }: { src: string; name: string; size: number }) {
   const [failed, setFailed] = useState(false)
-  if (failed) return <Empty icon={ImageBroken} title="Não conseguimos mostrar esta imagem" />
+  if (failed)
+    return (
+      <Empty
+        icon={ImageBroken}
+        title={say('Não conseguimos mostrar esta imagem', 'We could not show this image')}
+      />
+    )
   return (
     <div className="w-pane">
       <div className="w-meta">

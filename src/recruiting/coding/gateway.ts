@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import { Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { AGENT_HEADER, agentKeyOf } from './agents.js'
+import type { CodingLocale } from './locale.js'
 import type { AiCallInput, CodingSession, CodingStore } from './store.js'
 
 export type Usage = {
@@ -158,6 +159,8 @@ export type SandboxGatewayDeps = {
   fetch?: typeof fetch
 }
 
+const textIn = (locale: CodingLocale, pt: string, en: string) => (locale === 'en' ? en : pt)
+
 export function createSandboxGatewayRoutes(deps: SandboxGatewayDeps): Hono {
   const fetcher = deps.fetch ?? fetch
   const inflight = new Map<string, number>()
@@ -170,18 +173,62 @@ export function createSandboxGatewayRoutes(deps: SandboxGatewayDeps): Hono {
     const session = await deps.store.sessionByKeyHash(keyHash(key))
     if (!session) return { error: anthropicError(401, 'Chave desconhecida.') }
     if (session.status !== 'running')
-      return { error: anthropicError(403, 'A entrevista não está em andamento.') }
+      return {
+        error: anthropicError(
+          403,
+          textIn(session.locale, 'A entrevista não está em andamento.', 'The interview is not in progress.'),
+        ),
+      }
     if (Date.parse(session.deadlineAt) + DEADLINE_GRACE_MS <= deps.now().getTime()) {
-      return { error: anthropicError(403, 'O tempo da entrevista acabou.') }
+      return {
+        error: anthropicError(
+          403,
+          textIn(session.locale, 'O tempo da entrevista acabou.', 'The interview time is over.'),
+        ),
+      }
     }
-    if (session.aiCutAt) return { error: anthropicError(403, 'O time desligou a IA nesta entrevista.') }
+    if (session.aiCutAt)
+      return {
+        error: anthropicError(
+          403,
+          textIn(
+            session.locale,
+            'O time desligou a IA nesta entrevista.',
+            'The team turned the AI off for this interview.',
+          ),
+        ),
+      }
     if (session.spentUsd >= session.budgetUsd) {
-      return { error: anthropicError(429, 'A cota de IA desta entrevista acabou.') }
+      return {
+        error: anthropicError(
+          429,
+          textIn(
+            session.locale,
+            'A cota de IA desta entrevista acabou.',
+            'The AI budget of this interview is used up.',
+          ),
+        ),
+      }
     }
     const [monthSpent, kit] = await Promise.all([deps.store.spentThisMonth(deps.now()), deps.store.prepKit()])
     if (monthSpent >= kit.monthlyAiUsd)
-      return { error: anthropicError(429, 'O limite de IA do mês acabou. Avise o time.') }
-    if (!deps.upstream) return { error: anthropicError(503, 'A IA não está configurada.') }
+      return {
+        error: anthropicError(
+          429,
+          textIn(
+            session.locale,
+            'O limite de IA do mês acabou. Avise o time.',
+            'The AI limit for this month is used up. Tell the team.',
+          ),
+        ),
+      }
+    if (!deps.upstream)
+      return {
+        error: anthropicError(
+          503,
+          textIn(session.locale, 'A IA não está configurada.', 'The AI is not set up.'),
+        ),
+      }
     return { session, upstream: deps.upstream }
   }
 
@@ -201,14 +248,18 @@ export function createSandboxGatewayRoutes(deps: SandboxGatewayDeps): Hono {
     if (admitted.error) return admitted.error
     const body = (await c.req.json().catch(() => null)) as Body | null
     if (!body || typeof body !== 'object' || Array.isArray(body))
-      return anthropicError(400, 'Corpo inválido.')
+      return anthropicError(400, textIn(admitted.session.locale, 'Corpo inválido.', 'Invalid body.'))
     body.model = await deps.modelOf(admitted.session)
     const response = await fetcher(`${admitted.upstream.baseUrl}/v1/messages/count_tokens`, {
       method: 'POST',
       headers: upstreamHeaders(c.req.raw.headers, admitted.upstream.apiKey),
       body: JSON.stringify(body),
     }).catch(() => null)
-    if (!response) return anthropicError(502, 'A IA não respondeu.')
+    if (!response)
+      return anthropicError(
+        502,
+        textIn(admitted.session.locale, 'A IA não respondeu.', 'The AI did not answer.'),
+      )
     return new Response(await response.text(), {
       status: response.status,
       headers: { 'content-type': 'application/json' },
@@ -224,12 +275,20 @@ export function createSandboxGatewayRoutes(deps: SandboxGatewayDeps): Hono {
     try {
       body = JSON.parse(raw)
     } catch {
-      return anthropicError(400, 'Corpo inválido.')
+      return anthropicError(400, textIn(session.locale, 'Corpo inválido.', 'Invalid body.'))
     }
     if (!body || typeof body !== 'object' || Array.isArray(body))
-      return anthropicError(400, 'Corpo inválido.')
+      return anthropicError(400, textIn(session.locale, 'Corpo inválido.', 'Invalid body.'))
     const running = inflight.get(session.id) ?? 0
-    if (running >= MAX_INFLIGHT) return anthropicError(429, 'Muitas chamadas de IA ao mesmo tempo.')
+    if (running >= MAX_INFLIGHT)
+      return anthropicError(
+        429,
+        textIn(
+          session.locale,
+          'Muitas chamadas de IA ao mesmo tempo.',
+          'Too many AI calls at the same time.',
+        ),
+      )
     const model = await deps.modelOf(session)
     const inputTokens = estimateInputTokens(raw)
     const allowance = outputAllowance(session.budgetUsd - session.spentUsd, inputTokens, model)
@@ -238,7 +297,14 @@ export function createSandboxGatewayRoutes(deps: SandboxGatewayDeps): Hono {
         ? Math.floor(body.max_tokens)
         : MAX_OUTPUT_TOKENS
     if (allowance < Math.min(requested, MIN_OUTPUT_TOKENS)) {
-      return anthropicError(429, 'A cota de IA desta entrevista não cobre esta chamada.')
+      return anthropicError(
+        429,
+        textIn(
+          session.locale,
+          'A cota de IA desta entrevista não cobre esta chamada.',
+          'The AI budget of this interview does not cover this call.',
+        ),
+      )
     }
     const { service_tier: _tier, speed: _speed, ...rest } = body
     const forwarded = {
@@ -293,7 +359,7 @@ export function createSandboxGatewayRoutes(deps: SandboxGatewayDeps): Hono {
       })
     } catch {
       release()
-      return anthropicError(502, 'A IA não respondeu.')
+      return anthropicError(502, textIn(session.locale, 'A IA não respondeu.', 'The AI did not answer.'))
     }
     const contentType = response.headers.get('content-type') ?? 'application/json'
     if (forwarded.stream === true && response.ok && response.body) {

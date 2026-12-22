@@ -979,10 +979,17 @@ describe.skipIf(!testDatabaseUrl)('the coding interview inside Colmeia', () => {
     expect((await plan({ challengeIds: ids, minutes: 30 }, people.manager)).status).toBe(403)
     expect((await plan({ challengeIds: [ids[0], draft?.id], minutes: 30 })).status).toBe(422)
     expect((await plan({ challengeIds: ids, minutes: 700 })).status).toBe(400)
+    const planned = async (who = people.peopleTeam) =>
+      (await h.call(who, 'GET', `/applications/${setApplication}`)).body.codingTrial
+    expect(await planned()).toEqual({ id: setTrial, status: 'invited', started: false, plan: null })
+    expect((await plan({ challengeIds: ids, minutes: 30, locale: 'fr' })).status).toBe(400)
     expect((await plan({ challengeIds: ids, minutes: 30 })).body.plan).toEqual({
       challengeIds: ids,
       minutes: 30,
+      locale: 'pt',
     })
+    expect((await planned()).plan).toEqual({ challengeIds: ids, minutes: 30, locale: 'pt' })
+    expect(await planned(people.manager)).toBeNull()
 
     const overview = await (await candidateCall('')).json()
     expect(overview).toMatchObject({
@@ -997,6 +1004,7 @@ describe.skipIf(!testDatabaseUrl)('the coding interview inside Colmeia', () => {
     const submitted = await (await candidateCall('/submit', 'POST')).json()
     expect(submitted.attempt.status).toBe('starting')
     expect((await plan({ challengeIds: ids, minutes: 60 })).status).toBe(409)
+    expect(await planned()).toMatchObject({ status: 'invited', started: true })
     const { rows: open } = await h.pool.query<{ position: number; status: string; deadline_at: Date }>(
       'SELECT position, status, deadline_at FROM recruiting_coding_sessions WHERE trial_id = $1 ORDER BY position',
       [setTrial],
@@ -1186,6 +1194,61 @@ describe.skipIf(!testDatabaseUrl)('the coding interview inside Colmeia', () => {
     expect((await ask()).status).toBe(200)
     expect((await call('/practice/end', 'POST')).status).toBe(200)
     await save({})
+  })
+
+  it('speaks English to the candidate when the plan says so', async () => {
+    await h.pool.query("DELETE FROM recruiting_prep_kits WHERE id = 'default'")
+    const { kit } = (await h.call(people.peopleTeam, 'GET', '/coding/prep')).body
+    const own = { title: 'Do time', body: 'Texto do time.', links: [] }
+    const practice = { enabled: true, mode: 'free', challengeId: null, minutes: 20, budgetUsd: 1 }
+    await h.call(people.peopleTeam, 'PUT', '/coding/prep', {
+      ...kit,
+      practice,
+      sections: [...kit.sections, own],
+    })
+    const opening = await h.openOpening()
+    await h.call(people.manager, 'POST', `/openings/${opening.id}/trials`, { kind: 'coding', minScore: null })
+    await h.apply(opening.slug, candidate('Alex Reed', 'alex@example.com', { phone: null }))
+    const application = await h.applicationIdOf('alex@example.com')
+    await h.recruiting.screening.screenPending()
+    await h.call(people.peopleTeam, 'POST', `/applications/${application}/move`, { stage: 'coding' })
+    const token = h.messenger.sent.at(-1)?.body.match(/\/public\/trial\/(c_[\w-]+)/)?.[1] ?? ''
+    const call = (path: string, method = 'GET', body?: string) =>
+      h.app.request(`/public/recruiting/coding/${token}${path}`, { method, body })
+    const trial = (await h.call(people.peopleTeam, 'GET', `/applications/${application}`)).body.codingTrial.id
+    const { challenges } = (await h.call(people.peopleTeam, 'GET', '/coding/challenges')).body
+    await h.call(people.peopleTeam, 'PUT', `/coding/trials/${trial}/plan`, {
+      challengeIds: [challenges[0].id],
+      minutes: 60,
+      locale: 'en',
+    })
+    await call('/consent', 'POST')
+    const before = await (await call('')).json()
+    expect(before.locale).toBe('en')
+    expect(before.prep.howWeWork).toContain('In the coding interview')
+    expect(before.prep.sections.map((item: { title: string }) => item.title)).toEqual([
+      'Before the day',
+      'Claude Code in five minutes',
+      'Do time',
+    ])
+    expect(before.prep.practice.title).toBe('Free practice')
+    expect((await call('/practice', 'POST')).status).toBe(202)
+    const task = sandbox.byRole('main')
+    if (task) task[1].state = { status: 'running', host: '10.0.3.1' }
+    await h.recruiting.coding.poll()
+    const { rows } = await h.pool.query<{ id: string }>(
+      "SELECT id FROM recruiting_coding_sessions WHERE trial_id = $1 AND status = 'running'",
+      [trial],
+    )
+    await h.call(people.peopleTeam, 'POST', `/coding/sessions/${rows[0]?.id}/cut-ai`)
+    const refused = await h.recruiting.sandboxGateway.request('/v1/messages', {
+      method: 'POST',
+      headers: { 'x-api-key': task?.[1].env.ANTHROPIC_AUTH_TOKEN ?? '' },
+      body: '{}',
+    })
+    expect(await refused.text()).toContain('The team turned the AI off')
+    expect((await call('/practice/end', 'POST')).status).toBe(200)
+    await h.call(people.peopleTeam, 'PUT', '/coding/prep', kit)
   })
 
   it('installs the skills and the CLAUDE.md the candidate brings, and locks them at the start', async () => {

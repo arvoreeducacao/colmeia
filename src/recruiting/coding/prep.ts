@@ -1,4 +1,6 @@
+import { isDeepStrictEqual } from 'node:util'
 import { z } from 'zod'
+import type { CodingLocale } from './locale.js'
 import { bringSchema } from './setup.js'
 
 const httpUrl = z
@@ -67,4 +69,39 @@ export const DEFAULT_PREP_KIT: PrepKit = {
   practice: { enabled: false, mode: 'free', challengeId: null, minutes: 20, budgetUsd: 1 },
   bring: { skills: true, claudeMd: true },
   monthlyAiUsd: 200,
+}
+
+const DEFAULT_PREP_TEXT_EN: Pick<PrepKit, 'howWeWork' | 'sections'> = {
+  howWeWork:
+    'In the coding interview you solve a real problem in an environment of your own, with a terminal, an editor and Claude Code. Using AI is expected: we want to see how you think, how you steer the agent and how you check its work.\n\nThere are no trick questions about things to memorize. Read the brief to the end, run the tests and submit a small, clear change.',
+  sections: [
+    {
+      title: 'Before the day',
+      body: 'Use a computer with an up-to-date browser and set the whole time aside. You do not need to install anything.',
+      links: [],
+    },
+    {
+      title: 'Claude Code in five minutes',
+      body: 'Claude Code is already open and ready to talk. Ask for one thing at a time, read what it suggests and run the tests before you accept it.',
+      links: [
+        {
+          title: 'Claude Code quickstart',
+          url: 'https://docs.anthropic.com/en/docs/claude-code/quickstart',
+          why: 'Shows the basic commands in a few minutes.',
+        },
+      ],
+    },
+  ],
+}
+
+export function localizedKit(kit: PrepKit, locale: CodingLocale): PrepKit {
+  if (locale === 'pt') return kit
+  return {
+    ...kit,
+    howWeWork: kit.howWeWork === DEFAULT_PREP_KIT.howWeWork ? DEFAULT_PREP_TEXT_EN.howWeWork : kit.howWeWork,
+    sections: kit.sections.map((section) => {
+      const at = DEFAULT_PREP_KIT.sections.findIndex((known) => isDeepStrictEqual(known, section))
+      return DEFAULT_PREP_TEXT_EN.sections[at] ?? section
+    }),
+  }
 }

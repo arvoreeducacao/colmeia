@@ -11,6 +11,7 @@ export type TrialPlan = {
   challengeId?: string
   challengeIds?: string[]
   minutes?: number
+  locale?: 'pt' | 'en'
 }
 
 export type TrialSession = {

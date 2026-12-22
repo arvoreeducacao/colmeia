@@ -14,6 +14,7 @@ import { trialKindSchema } from '../flows/types.js'
 import type { AssessmentsService } from './assessments.js'
 import type { CandidateAnswer } from './candidate-answers.js'
 import { inboundMessages, signatureIsValid, type WhatsAppConfig, WhatsAppError } from './channels/whatsapp.js'
+import type { CodingTrialView } from './coding/service.js'
 import { RecruitingError, viewerReader } from './context.js'
 import { guidanceInputSchema, type InclusionService } from './inclusion.js'
 import { messageKindSchema } from './message-approval.js'
@@ -53,6 +54,7 @@ export type RecruitingApiDeps = {
   assessments: AssessmentsService
   inclusion: InclusionService
   admissionOf?: AdmissionLookup
+  codingTrialOf: (applicationId: string) => Promise<CodingTrialView | null>
 }
 
 const errorStatus: Record<RecruitingError['code'], ContentfulStatusCode> = {
@@ -246,6 +248,7 @@ export function createRecruitingApi({
   assessments,
   inclusion,
   admissionOf,
+  codingTrialOf,
 }: RecruitingApiDeps): Hono<AuthEnv> {
   const api = new Hono<AuthEnv>()
   api.use('*', bodyLimit({ maxSize: 256 * 1024 }))
@@ -590,7 +593,12 @@ export function createRecruitingApi({
     })
   })
 
-  api.get('/applications/:id', async (c) => c.json(await views.application(viewerOf(c), c.req.param('id'))))
+  api.get('/applications/:id', async (c) => {
+    const viewer = viewerOf(c)
+    const application = await views.application(viewer, c.req.param('id'))
+    const codingTrial = isPeopleTeam(viewer) ? await codingTrialOf(c.req.param('id')) : null
+    return c.json({ ...application, codingTrial })
+  })
 
   api.get('/applications/:id/record', async (c) => {
     const { application, opening, candidate } = await services.context.requireApplication(

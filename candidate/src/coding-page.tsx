@@ -3,6 +3,7 @@ import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
 import { type CodingOverview, codingApi, TrialRequestError } from './api.js'
 import { BriefText } from './brief.js'
 import { challengeCount, deadline, failureOf, setPlace } from './copy.js'
+import { browserLocale, say, setLocale } from './i18n.js'
 import { BringSetup } from './setup/bring-setup.js'
 import { Workspace } from './workspace/workspace.js'
 
@@ -41,7 +42,7 @@ function Prep({
   const done = overview.practice?.status === 'done'
   return (
     <section className="c-card">
-      <h2>Prepare-se</h2>
+      <h2>{say('Prepare-se', 'Get ready')}</h2>
       {prep.howWeWork ? <Brief text={prep.howWeWork} /> : null}
       {prep.sections.map((section) => (
         <div key={section.title} className="c-prep-section">
@@ -63,13 +64,22 @@ function Prep({
       ))}
       {prep.practice ? (
         <>
-          <h3>Treino</h3>
+          <h3>{say('Treino', 'Practice')}</h3>
           <p className="c-muted">
             {done
-              ? 'Você já fez o treino. Quando quiser, comece a entrevista abaixo.'
+              ? say(
+                  'Você já fez o treino. Quando quiser, comece a entrevista abaixo.',
+                  'You already practiced. Start the interview below when you want.',
+                )
               : prep.practice.free
-                ? `Antes da entrevista, você pode explorar o mesmo ambiente por ${prep.practice.minutes} minutos, com um projeto pequeno de exemplo. O treino não conta para a avaliação e vale uma vez.`
-                : `Antes da entrevista, você pode treinar por ${prep.practice.minutes} minutos no mesmo ambiente, com ${prep.practice.title}. O treino não conta para a avaliação e vale uma vez.`}
+                ? say(
+                    `Antes da entrevista, você pode explorar o mesmo ambiente por ${prep.practice.minutes} minutos, com um projeto pequeno de exemplo. O treino não conta para a avaliação e vale uma vez.`,
+                    `Before the interview you can explore the same environment for ${prep.practice.minutes} minutes, with a small sample project. Practice is not graded and you can do it once.`,
+                  )
+                : say(
+                    `Antes da entrevista, você pode treinar por ${prep.practice.minutes} minutos no mesmo ambiente, com ${prep.practice.title}. O treino não conta para a avaliação e vale uma vez.`,
+                    `Before the interview you can practice for ${prep.practice.minutes} minutes in the same environment, with ${prep.practice.title}. Practice is not graded and you can do it once.`,
+                  )}
           </p>
           {failure ? (
             <p className="c-alert" role="alert">
@@ -95,7 +105,11 @@ function Prep({
                 }}
               >
                 <Play size={16} />
-                {sending ? 'Abrindo…' : overview.consented ? 'Treinar agora' : 'Concordo e quero treinar'}
+                {sending
+                  ? say('Abrindo…', 'Opening…')
+                  : overview.consented
+                    ? say('Treinar agora', 'Practice now')
+                    : say('Concordo e quero treinar', 'I agree, practice now')}
               </button>
             </div>
           ) : null}
@@ -121,34 +135,48 @@ function Intro({
     <section className="c-card">
       <h2>{overview.challenge.title}</h2>
       <Brief text={overview.challenge.brief} titled />
-      <h3>Como funciona</h3>
+      <h3>{say('Como funciona', 'How it works')}</h3>
       <ul className="c-rules">
         {overview.set.total > 1 ? (
           <li>
-            São {challengeCount(overview.set.total)} em sequência ({overview.set.titles.join(', ')}), com{' '}
-            {overview.set.minutes} minutos para todos, contados a partir do momento em que o ambiente abrir.
-            Ao entregar um, o próximo abre. Faça num computador, com tempo livre.
+            {say(
+              `São ${challengeCount(overview.set.total)} em sequência (${overview.set.titles.join(', ')}), com ${overview.set.minutes} minutos para todos, contados a partir do momento em que o ambiente abrir. Ao entregar um, o próximo abre. Faça num computador, com tempo livre.`,
+              `There are ${challengeCount(overview.set.total)} in a row (${overview.set.titles.join(', ')}), with ${overview.set.minutes} minutes for all of them, counted from the moment the environment opens. When you submit one, the next one opens. Use a computer and set the time aside.`,
+            )}
           </li>
         ) : (
           <li>
-            Você terá {overview.challenge.durationMinutes} minutos, contados a partir do momento em que o
-            ambiente abrir. Faça num computador, com tempo livre.
+            {say(
+              `Você terá ${overview.challenge.durationMinutes} minutos, contados a partir do momento em que o ambiente abrir. Faça num computador, com tempo livre.`,
+              `You have ${overview.challenge.durationMinutes} minutes, counted from the moment the environment opens. Use a computer and set the time aside.`,
+            )}
           </li>
         )}
         <li>
-          Você recebe um ambiente só seu, com o Claude Code já aberto, editor de arquivos, testes e navegador.
-          Usar a IA é esperado: avaliamos o resultado e como você conduz o trabalho.
+          {say(
+            'Você recebe um ambiente só seu, com o Claude Code já aberto, editor de arquivos, testes e navegador. Usar a IA é esperado: avaliamos o resultado e como você conduz o trabalho.',
+            'You get your own environment, with Claude Code already open, a file editor, tests and a browser. Using AI is expected: we look at the result and at how you steer the work.',
+          )}
         </li>
-        <li>Quando terminar, clique em Entregar. Se o tempo acabar, entregamos o que estiver pronto.</li>
         <li>
-          Guardamos o código entregue e as mensagens que você manda para a IA. Só o time de Gente e a
-          liderança da vaga leem, para avaliar esta etapa.
+          {say(
+            'Quando terminar, clique em Entregar. Se o tempo acabar, entregamos o que estiver pronto.',
+            'When you finish, press Submit. If the time runs out, we submit what is ready.',
+          )}
+        </li>
+        <li>
+          {say(
+            'Guardamos o código entregue e as mensagens que você manda para a IA. Só o time de Gente e a liderança da vaga leem, para avaliar esta etapa.',
+            'We keep the code you submit and the messages you send to the AI. Only the People team and the hiring manager read them, to review this step.',
+          )}
         </li>
       </ul>
       {retry ? (
         <p className="c-alert" role="alert">
-          O ambiente teve um problema do nosso lado e a tentativa anterior não valeu. Você pode começar de
-          novo.
+          {say(
+            'O ambiente teve um problema do nosso lado e a tentativa anterior não valeu. Você pode começar de novo.',
+            'The environment had a problem on our side and the previous attempt did not count. You can start again.',
+          )}
         </p>
       ) : null}
       {failure ? (
@@ -174,7 +202,11 @@ function Intro({
           }}
         >
           <Play size={18} />
-          {sending ? 'Preparando…' : overview.consented ? 'Começar agora' : 'Concordo e quero começar'}
+          {sending
+            ? say('Preparando…', 'Getting ready…')
+            : overview.consented
+              ? say('Começar agora', 'Start now')
+              : say('Concordo e quero começar', 'I agree, start now')}
         </button>
       </div>
     </section>
@@ -182,13 +214,18 @@ function Intro({
 }
 
 export function CodingPage({ token }: { token: string }) {
-  const [load, setLoad] = useState<Load>({ state: 'loading' })
+  const [load, setLoad] = useState<Load>(() => {
+    setLocale(browserLocale(navigator.languages))
+    return { state: 'loading' }
+  })
 
   const flushSetup = useRef<(() => Promise<void>) | null>(null)
 
   const refresh = useCallback(async () => {
     try {
-      setLoad({ state: 'ready', overview: await codingApi.overview(token) })
+      const overview = await codingApi.overview(token)
+      setLocale(overview.locale)
+      setLoad({ state: 'ready', overview })
     } catch (error) {
       setLoad({ state: error instanceof TrialRequestError && error.status === 404 ? 'gone' : 'error' })
     }
@@ -213,7 +250,7 @@ export function CodingPage({ token }: { token: string }) {
     return (
       <Shell>
         <p className="c-muted" aria-busy="true">
-          Carregando…
+          {say('Carregando…', 'Loading…')}
         </p>
       </Shell>
     )
@@ -222,11 +259,21 @@ export function CodingPage({ token }: { token: string }) {
     return (
       <Shell>
         <section className="c-card">
-          <h1>{load.state === 'gone' ? 'Este link não vale mais' : 'A página não carregou'}</h1>
+          <h1>
+            {load.state === 'gone'
+              ? say('Este link não vale mais', 'This link is no longer valid')
+              : say('A página não carregou', 'The page did not load')}
+          </h1>
           <p className="c-muted">
             {load.state === 'gone'
-              ? 'O prazo acabou ou esta etapa já foi concluída. Se achar que é um engano, responda à mensagem que trouxe o link.'
-              : 'Confira a internet e recarregue a página.'}
+              ? say(
+                  'O prazo acabou ou esta etapa já foi concluída. Se achar que é um engano, responda à mensagem que trouxe o link.',
+                  'The deadline passed or this step is already done. If you think this is a mistake, reply to the message that brought the link.',
+                )
+              : say(
+                  'Confira a internet e recarregue a página.',
+                  'Check your connection and reload the page.',
+                )}
           </p>
         </section>
       </Shell>
@@ -266,41 +313,65 @@ export function CodingPage({ token }: { token: string }) {
     <Shell>
       <header className="c-head">
         <p className="c-eyebrow">{overview.openingTitle}</p>
-        <h1>Oi, {overview.firstName}! Esta é a entrevista de código.</h1>
-        {overview.canStart ? <p className="c-muted">Comece até {deadline(overview.expiresAt)}.</p> : null}
+        <h1>
+          {say(
+            `Oi, ${overview.firstName}! Esta é a entrevista de código.`,
+            `Hi, ${overview.firstName}! This is the coding interview.`,
+          )}
+        </h1>
+        {overview.canStart ? (
+          <p className="c-muted">
+            {say(`Comece até ${deadline(overview.expiresAt)}.`, `Start by ${deadline(overview.expiresAt)}.`)}
+          </p>
+        ) : null}
       </header>
       {overview.finished || status === 'done' ? (
         <section className="c-card">
-          <h2>Pronto, você terminou esta etapa</h2>
+          <h2>{say('Pronto, você terminou esta etapa', 'Done, you finished this step')}</h2>
           <p className="c-muted">
-            O time vai avaliar a sua entrega e te avisa do próximo passo pela mesma conversa.
+            {say(
+              'O time vai avaliar a sua entrega e te avisa do próximo passo pela mesma conversa.',
+              'The team will review your work and tell you the next step in the same conversation.',
+            )}
           </p>
         </section>
       ) : status === 'grading' ? (
         <section className="c-card">
-          <h2>Recebemos a sua entrega</h2>
+          <h2>{say('Recebemos a sua entrega', 'We got your work')}</h2>
           <p className="c-muted" aria-live="polite">
-            Estamos rodando os testes e avaliando. Pode fechar esta página: o time te avisa do próximo passo.
+            {say(
+              'Estamos rodando os testes e avaliando. Pode fechar esta página: o time te avisa do próximo passo.',
+              'We are running the tests and reviewing it. You can close this page: the team will tell you the next step.',
+            )}
           </p>
         </section>
       ) : practiceStatus === 'starting' && !status ? (
         <section className="c-card">
-          <h2>Preparando o treino</h2>
+          <h2>{say('Preparando o treino', 'Getting the practice ready')}</h2>
           <p className="c-muted" aria-live="polite" aria-busy="true">
-            Isso leva até dois minutos. O tempo do treino só começa a contar quando o ambiente abrir.
+            {say(
+              'Isso leva até dois minutos. O tempo do treino só começa a contar quando o ambiente abrir.',
+              'This takes up to two minutes. The practice time only starts when the environment opens.',
+            )}
           </p>
         </section>
       ) : status === 'starting' ? (
         <section className="c-card">
           <h2>
             {overview.set.position > 0
-              ? `Abrindo o ${setPlace(overview.set.position, overview.set.total).toLowerCase()}: ${overview.challenge.title}`
-              : 'Preparando o seu ambiente'}
+              ? `${say('Abrindo o', 'Opening')} ${setPlace(overview.set.position, overview.set.total).toLowerCase()}: ${overview.challenge.title}`
+              : say('Preparando o seu ambiente', 'Getting your environment ready')}
           </h2>
           <p className="c-muted" aria-live="polite" aria-busy="true">
             {overview.set.position > 0
-              ? 'Recebemos a entrega anterior. Isso leva até dois minutos, e o seu tempo fica parado até o ambiente abrir.'
-              : 'Isso leva até dois minutos. O seu tempo só começa a contar de verdade quando o ambiente abrir.'}
+              ? say(
+                  'Recebemos a entrega anterior. Isso leva até dois minutos, e o seu tempo fica parado até o ambiente abrir.',
+                  'We got your previous challenge. This takes up to two minutes, and your time stops until the environment opens.',
+                )
+              : say(
+                  'Isso leva até dois minutos. O seu tempo só começa a contar de verdade quando o ambiente abrir.',
+                  'This takes up to two minutes. Your time only starts when the environment opens.',
+                )}
           </p>
         </section>
       ) : overview.canStart ? (
@@ -327,8 +398,13 @@ export function CodingPage({ token }: { token: string }) {
         </>
       ) : (
         <section className="c-card">
-          <h2>Esta etapa não pode começar agora</h2>
-          <p className="c-muted">Responda à mensagem que trouxe o link e o time te ajuda.</p>
+          <h2>{say('Esta etapa não pode começar agora', 'This step cannot start right now')}</h2>
+          <p className="c-muted">
+            {say(
+              'Responda à mensagem que trouxe o link e o time te ajuda.',
+              'Reply to the message that brought the link and the team will help you.',
+            )}
+          </p>
         </section>
       )}
     </Shell>

@@ -1,4 +1,5 @@
 import { type CallStep, type StepStatus, TrialRequestError } from './api.js'
+import { formatLocale, getLocale, say } from './i18n.js'
 
 export const clock = (seconds: number) => {
   const total = Math.max(0, Math.floor(seconds))
@@ -6,7 +7,7 @@ export const clock = (seconds: number) => {
 }
 
 export const deadline = (iso: string) =>
-  new Intl.DateTimeFormat('pt-BR', {
+  new Intl.DateTimeFormat(formatLocale(), {
     day: 'numeric',
     month: 'long',
     hour: '2-digit',
@@ -71,26 +72,47 @@ export const fileSize = (bytes: number) =>
       ? `${Math.round(bytes / 1024)} KB`
       : `${(bytes / 1024 / 1024).toFixed(1)} MB`
 
-export const codingFailures: Record<string, string> = {
-  coding_unavailable: 'O ambiente está fora do ar agora. Tente de novo em alguns minutos.',
-  invalid_state: 'Isso não pode ser feito agora. Recarregue a página.',
-  not_found: 'Este link não vale mais. Fale com o time que te enviou.',
-  too_large: 'O arquivo é grande demais para abrir aqui. Use o terminal.',
-  unsaved: 'Um arquivo não foi salvo. Confira a internet e tente de novo.',
-  connection: 'Não conseguimos falar com o servidor. Confira a internet e tente de novo.',
-}
+const codingFailures = (): Record<string, string> => ({
+  coding_unavailable: say(
+    'O ambiente está fora do ar agora. Tente de novo em alguns minutos.',
+    'The environment is down right now. Try again in a few minutes.',
+  ),
+  invalid_state: say(
+    'Isso não pode ser feito agora. Recarregue a página.',
+    'This is not possible right now. Reload the page.',
+  ),
+  not_found: linkGone(),
+  too_large: say(
+    'O arquivo é grande demais para abrir aqui. Use o terminal.',
+    'The file is too large to open here. Use the terminal.',
+  ),
+  unsaved: say(
+    'Um arquivo não foi salvo. Confira a internet e tente de novo.',
+    'A file was not saved. Check your connection and try again.',
+  ),
+  connection: say(
+    'Não conseguimos falar com o servidor. Confira a internet e tente de novo.',
+    'We could not reach the server. Check your connection and try again.',
+  ),
+})
+
+export const linkGone = () =>
+  say(
+    'Este link não vale mais. Fale com o time que te enviou.',
+    'This link is no longer valid. Contact the team that sent it.',
+  )
 
 export const failureOf = (error: unknown): string =>
-  codingFailures[error instanceof TrialRequestError ? error.code : 'connection'] ??
-  (codingFailures.connection as string)
+  codingFailures()[error instanceof TrialRequestError ? error.code : 'connection'] ??
+  (codingFailures().connection as string)
+
+const counted = {
+  pt: ['um desafio', 'dois desafios', 'três desafios'],
+  en: ['one challenge', 'two challenges', 'three challenges'],
+}
 
 export const challengeCount = (total: number) =>
-  total === 1
-    ? 'um desafio'
-    : total === 2
-      ? 'dois desafios'
-      : total === 3
-        ? 'três desafios'
-        : `${total} desafios`
+  counted[getLocale()][total - 1] ?? say(`${total} desafios`, `${total} challenges`)
 
-export const setPlace = (position: number, total: number) => `Desafio ${position + 1} de ${total}`
+export const setPlace = (position: number, total: number) =>
+  say(`Desafio ${position + 1} de ${total}`, `Challenge ${position + 1} of ${total}`)

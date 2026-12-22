@@ -24,6 +24,7 @@ import { type ComponentType, lazy, Suspense, useEffect, useMemo, useRef, useStat
 import { codingApi, LONG_PASTE_CHARS, type WorkspaceFile } from '../api.js'
 import { BriefText } from '../brief.js'
 import { fileSize } from '../copy.js'
+import { say } from '../i18n.js'
 import { extensionOf, type FileKind, filterTree, hasRenderedView, kindOf } from './file-kinds.js'
 import { Empty } from './panels.js'
 import PlainEditor, { type EditorProps } from './plain-editor.js'
@@ -114,12 +115,12 @@ function Highlight({ text, query }: { text: string; query: string }) {
   )
 }
 
-const saveText: Record<SaveState, string> = {
-  saved: 'Salvo',
-  saving: 'Salvando…',
-  error: 'Não salvou. Tentando de novo',
-  synced: 'Atualizado agora',
-}
+const saveText = (): Record<SaveState, string> => ({
+  saved: say('Salvo', 'Saved'),
+  saving: say('Salvando…', 'Saving…'),
+  error: say('Não salvou. Tentando de novo', 'Not saved. Trying again'),
+  synced: say('Atualizado agora', 'Just updated'),
+})
 const saveDot: Record<SaveState, string> = {
   saved: 'e-dot ok',
   saving: 'e-dot',
@@ -141,7 +142,8 @@ function Viewer({
   tabs: FileTabs
 }) {
   if (!doc) return <div className="w-pane" aria-busy="true" />
-  if (isMissing(doc)) return <Empty icon={FileX} title="Este arquivo não existe mais" />
+  if (isMissing(doc))
+    return <Empty icon={FileX} title={say('Este arquivo não existe mais', 'This file no longer exists')} />
   const kind = kindOf(path)
   const raw = codingApi.rawUrl(token, path, { version: doc.mtime })
   const download = codingApi.rawUrl(token, path, { download: true })
@@ -150,7 +152,11 @@ function Viewer({
     return (
       <Empty
         icon={FileDashed}
-        title={doc.tooLarge ? 'O arquivo é grande demais para abrir aqui' : 'Este arquivo não é de texto'}
+        title={
+          doc.tooLarge
+            ? say('O arquivo é grande demais para abrir aqui', 'The file is too large to open here')
+            : say('Este arquivo não é de texto', 'This is not a text file')
+        }
       >
         <p>{fileSize(doc.size)}</p>
         <Download href={download} />
@@ -240,7 +246,10 @@ export function FilesPanel({
   return (
     <div className="w-files">
       {treeShown ? (
-        <nav className={treeOnly ? 'w-tree full' : 'w-tree'} aria-label="Arquivos do projeto">
+        <nav
+          className={treeOnly ? 'w-tree full' : 'w-tree'}
+          aria-label={say('Arquivos do projeto', 'Project files')}
+        >
           <div className="w-search">
             <MagnifyingGlass size={14} weight="bold" aria-hidden="true" />
             <input
@@ -252,8 +261,8 @@ export function FilesPanel({
                 const first = entries.find((entry) => !entry.dir)
                 if (event.key === 'Enter' && first) open(first.path)
               }}
-              placeholder="Buscar arquivo"
-              aria-label="Buscar arquivo"
+              placeholder={say('Buscar arquivo', 'Find a file')}
+              aria-label={say('Buscar arquivo', 'Find a file')}
               spellCheck={false}
             />
             {query ? (
@@ -261,7 +270,7 @@ export function FilesPanel({
                 type="button"
                 className="w-icon"
                 onClick={() => setQuery('')}
-                aria-label="Limpar a busca"
+                aria-label={say('Limpar a busca', 'Clear the search')}
               >
                 <X size={14} weight="bold" />
               </button>
@@ -290,13 +299,13 @@ export function FilesPanel({
                   <Mark size={14} weight="bold" aria-hidden="true" />
                   <Highlight text={nameOf(entry.path)} query={query} />
                   {fresh.has(entry.path) ? (
-                    <i className="e-dot agent" role="img" aria-label="Mudou agora" />
+                    <i className="e-dot agent" role="img" aria-label={say('Mudou agora', 'Just changed')} />
                   ) : null}
                 </button>
               )
             })}
             {files.length > 0 && shown.length === 0 ? (
-              <p className="w-meta">Nenhum arquivo com “{query}”.</p>
+              <p className="w-meta">{say(`Nenhum arquivo com “${query}”.`, `No file matches “${query}”.`)}</p>
             ) : null}
           </div>
         </nav>
@@ -308,8 +317,16 @@ export function FilesPanel({
               type="button"
               className="w-icon"
               onClick={() => setTreeOpen(!treeOpen)}
-              aria-label={treeShown ? 'Esconder a lista de arquivos' : 'Mostrar a lista de arquivos'}
-              title={treeShown ? 'Esconder a lista de arquivos' : 'Mostrar a lista de arquivos'}
+              aria-label={
+                treeShown
+                  ? say('Esconder a lista de arquivos', 'Hide the file list')
+                  : say('Mostrar a lista de arquivos', 'Show the file list')
+              }
+              title={
+                treeShown
+                  ? say('Esconder a lista de arquivos', 'Hide the file list')
+                  : say('Mostrar a lista de arquivos', 'Show the file list')
+              }
             >
               <SidebarSimple size={16} weight="bold" />
             </button>
@@ -329,7 +346,7 @@ export function FilesPanel({
                   <button
                     type="button"
                     onClick={() => tabs.close(path)}
-                    aria-label={`Fechar ${nameOf(path)}`}
+                    aria-label={say(`Fechar ${nameOf(path)}`, `Close ${nameOf(path)}`)}
                   >
                     <X size={12} weight="bold" />
                   </button>
@@ -343,11 +360,11 @@ export function FilesPanel({
                 <code title={active}>{active}</code>
                 {kind === 'html' && text ? (
                   <button type="button" className="e-btn e-btn-quiet" onClick={() => onOpenInBrowser(active)}>
-                    <Browser size={14} weight="bold" /> Abrir no navegador
+                    <Browser size={14} weight="bold" /> {say('Abrir no navegador', 'Open in the browser')}
                   </button>
                 ) : null}
                 {hasRenderedView(kind) && text ? (
-                  <fieldset className="w-modes" aria-label="Como mostrar">
+                  <fieldset className="w-modes" aria-label={say('Como mostrar', 'How to show it')}>
                     {[false, true].map((value) => (
                       <button
                         key={String(value)}
@@ -355,7 +372,7 @@ export function FilesPanel({
                         aria-pressed={source === value}
                         onClick={() => setSources((all) => ({ ...all, [active]: value }))}
                       >
-                        {value ? 'Editar' : 'Ver'}
+                        {value ? say('Editar', 'Edit') : say('Ver', 'View')}
                       </button>
                     ))}
                   </fieldset>
@@ -363,14 +380,14 @@ export function FilesPanel({
                 {source && text ? (
                   <span className="w-state" role="status">
                     <i className={saveDot[tabs.saved]} />
-                    {saveText[tabs.saved]}
+                    {saveText()[tabs.saved]}
                   </span>
                 ) : null}
               </div>
               <Viewer token={token} path={active} doc={doc} source={source} tabs={tabs} />
             </>
           ) : (
-            <Empty icon={FileCode} title="Escolha um arquivo" />
+            <Empty icon={FileCode} title={say('Escolha um arquivo', 'Choose a file')} />
           )}
         </div>
       )}

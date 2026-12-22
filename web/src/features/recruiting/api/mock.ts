@@ -1706,7 +1706,7 @@ export function createMockRecruitingClient(
       const published = (id: string) =>
         data.challenges.some((challenge) => challenge.id === id && challenge.status === 'active')
       if (!ids.every(published)) throw new ApiError(422, path)
-      owner.codingTrial.plan = { challengeIds: [...ids], minutes: plan.minutes }
+      owner.codingTrial.plan = { challengeIds: [...ids], minutes: plan.minutes, locale: plan.locale }
       return clone(owner.codingTrial.plan)
     },
     async generateCodingDefense(sessionId) {

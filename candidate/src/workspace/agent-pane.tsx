@@ -4,14 +4,15 @@ import { FitAddon } from '@xterm/addon-fit'
 import { Terminal } from '@xterm/xterm'
 import { useEffect, useRef, useState } from 'react'
 import { codingApi, LONG_PASTE_CHARS } from '../api.js'
+import { say } from '../i18n.js'
 
 type Link = 'connecting' | 'open' | 'lost'
 
-const linkText: Record<Link, string> = {
-  connecting: 'Conectando…',
-  open: 'Conectado',
-  lost: 'Reconectando…',
-}
+const linkText = (): Record<Link, string> => ({
+  connecting: say('Conectando…', 'Connecting…'),
+  open: say('Conectado', 'Connected'),
+  lost: say('Reconectando…', 'Reconnecting…'),
+})
 const linkDot: Record<Link, string> = { connecting: 'e-dot', open: 'e-dot ok', lost: 'e-dot warn' }
 
 const ansi = {
@@ -146,17 +147,19 @@ export function AgentPane({
         {model ? <span className="w-model">{model}</span> : null}
         <span className="w-state" role="status">
           <i className={linkDot[link]} />
-          {linkText[link]}
+          {linkText()[link]}
         </span>
         <div className="w-hints" aria-hidden="true">
           <span>
             <kbd className="w-kbd">!</kbd>terminal
           </span>
           <span>
-            <kbd className="w-kbd">/</kbd>comandos
+            <kbd className="w-kbd">/</kbd>
+            {say('comandos', 'commands')}
           </span>
           <span>
-            <kbd className="w-kbd">esc</kbd>interrompe
+            <kbd className="w-kbd">esc</kbd>
+            {say('interrompe', 'stops it')}
           </span>
         </div>
         <button
@@ -165,13 +168,18 @@ export function AgentPane({
           onClick={() => restart.current()}
           disabled={link !== 'open' || aiCut}
         >
-          <ArrowClockwise size={14} weight="bold" /> Nova sessão
+          <ArrowClockwise size={14} weight="bold" /> {say('Nova sessão', 'New session')}
         </button>
       </header>
       {aiCut ? (
         <div className="w-band" role="status">
           <i className="e-dot risk" />
-          <p>O time desligou a IA. O terminal e o editor continuam até o fim do tempo.</p>
+          <p>
+            {say(
+              'O time desligou a IA. O terminal e o editor continuam até o fim do tempo.',
+              'The team turned the AI off. The terminal and the editor work until the time ends.',
+            )}
+          </p>
         </div>
       ) : null}
       <div className="w-term">

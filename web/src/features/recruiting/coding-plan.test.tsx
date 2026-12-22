@@ -60,6 +60,7 @@ describe('coding plan rules', () => {
     const plan = {
       challengeIds: ['a', 'b', 'c'].map((n) => `00000000-0000-4000-8000-00000000000${n}`),
       minutes: 90,
+      locale: 'pt' as const,
     }
     expect(plannedTotal(attempts, plan)).toBe(3)
     expect(trialScore(attempts, 3)).toEqual({ score: 4.7, done: 2 })
@@ -172,29 +173,40 @@ describe('coding plan data', () => {
     const trial = exampleCodingIds.plannedTrial
     const ids = [exampleCodingIds.queueChallenge, exampleCodingIds.stockChallenge]
     await expect(
-      mock.setCodingPlan(trial, { challengeIds: [ids[0] as string, ids[0] as string], minutes: 60 }),
+      mock.setCodingPlan(trial, {
+        challengeIds: [ids[0] as string, ids[0] as string],
+        minutes: 60,
+        locale: 'pt' as const,
+      }),
     ).rejects.toMatchObject({ status: 400 })
-    await expect(mock.setCodingPlan(trial, { challengeIds: ids, minutes: 700 })).rejects.toMatchObject({
+    await expect(
+      mock.setCodingPlan(trial, { challengeIds: ids, minutes: 700, locale: 'pt' as const }),
+    ).rejects.toMatchObject({
       status: 400,
     })
     const draft = data.challenges.find((challenge) => challenge.status === 'draft')
     await expect(
-      mock.setCodingPlan(trial, { challengeIds: [draft?.id as string], minutes: 60 }),
+      mock.setCodingPlan(trial, { challengeIds: [draft?.id as string], minutes: 60, locale: 'pt' as const }),
     ).rejects.toMatchObject({ status: 422 })
-    expect(await mock.setCodingPlan(trial, { challengeIds: ids, minutes: 120 })).toEqual({
+    expect(await mock.setCodingPlan(trial, { challengeIds: ids, minutes: 120, locale: 'en' })).toEqual({
       challengeIds: ids,
       minutes: 120,
+      locale: 'en',
     })
     expect((await mock.getApplication(exampleIds.ritaApplication)).codingTrial?.plan?.challengeIds).toEqual(
       ids,
     )
     await expect(
-      mock.setCodingPlan(exampleCodingIds.stockTrial, { challengeIds: ids, minutes: 60 }),
+      mock.setCodingPlan(exampleCodingIds.stockTrial, {
+        challengeIds: ids,
+        minutes: 60,
+        locale: 'pt' as const,
+      }),
     ).rejects.toMatchObject({ status: 409 })
   })
 
   it('sends the plan to the trial route', async () => {
-    const plan = { challengeIds: [exampleCodingIds.stockChallenge], minutes: 60 }
+    const plan = { challengeIds: [exampleCodingIds.stockChallenge], minutes: 60, locale: 'pt' as const }
     const fetcher = vi.fn(async () => Response.json({ plan }))
     const http = createHttpRecruitingClient(fetcher)
     expect(await http.setCodingPlan(exampleCodingIds.plannedTrial, plan)).toEqual(plan)

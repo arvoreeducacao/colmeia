@@ -12,7 +12,7 @@ import { type AgentView, CandidateAgents, MAIN_AGENT } from './agents.js'
 import type { Challenge } from './challenge.js'
 import { ChallengeChecker } from './checking.js'
 import { type Defense, defensePrompt, defenseSchema, defenseSystem } from './defense.js'
-import { FREE_PRACTICE } from './free-practice.js'
+import { freePractice, isFreePractice } from './free-practice.js'
 import { keyHash } from './gateway.js'
 import {
   clip,
@@ -23,7 +23,8 @@ import {
   MAX_DIFF_CHARS,
   toEvaluation,
 } from './grading.js'
-import type { PrepKit } from './prep.js'
+import { type CodingLocale, codingLocaleOf } from './locale.js'
+import { localizedKit, type PrepKit } from './prep.js'
 import { agentToken, type SandboxDriver, SandboxUnavailableError, type TaskRole } from './sandbox.js'
 import {
   allowedSetup,
@@ -139,6 +140,13 @@ export type LiveAttempt = AttemptView & {
   practice: boolean
 }
 
+export type CodingTrialView = {
+  id: string
+  status: TrialSession['status']
+  started: boolean
+  plan: { challengeIds: string[]; minutes: number; locale: CodingLocale } | null
+}
+
 export type RemarkView = CodingRemark & { authorName: string | null }
 
 export class CodingService {
@@ -244,7 +252,7 @@ export class CodingService {
     return { challenges: [challenge], minutes: trial.plan.minutes ?? challenge.durationMinutes }
   }
 
-  async setPlan(trialId: string, input: { challengeIds: string[]; minutes: number }) {
+  async setPlan(trialId: string, input: { challengeIds: string[]; minutes: number; locale: CodingLocale }) {
     const trial = await this.deps.trials.sessionById(trialId)
     if (trial?.kind !== 'coding') throw new RecruitingError('not_found', 'trial not found')
     if (trial.status !== 'invited' || (await this.deps.store.sessionsOfTrial(trial.id)).length)
@@ -252,9 +260,22 @@ export class CodingService {
     const challenges = await Promise.all(input.challengeIds.map((id) => this.deps.store.challenge(id)))
     if (challenges.some((challenge) => challenge?.status !== 'active'))
       throw new RecruitingError('unprocessable', 'only published challenges')
-    const plan = { ...trial.plan, challengeIds: input.challengeIds, minutes: input.minutes }
+    const plan = { ...trial.plan, ...input }
     await this.deps.trials.setPlan(trial.id, plan)
-    return { challengeIds: plan.challengeIds, minutes: plan.minutes }
+    return { challengeIds: plan.challengeIds, minutes: plan.minutes, locale: plan.locale }
+  }
+
+  async trialOf(applicationId: string): Promise<CodingTrialView | null> {
+    const trial = await this.deps.store.trialOf(applicationId)
+    if (!trial) return null
+    const { challengeIds, minutes } = trial.plan
+    const planned = challengeIds?.length && minutes ? { challengeIds, minutes } : null
+    return {
+      id: trial.id,
+      status: trial.status,
+      started: trial.started,
+      plan: planned && { ...planned, locale: codingLocaleOf(trial.plan.locale) },
+    }
   }
 
   async overview(token: string) {
@@ -266,12 +287,13 @@ export class CodingService {
     const challenge = plan.challenges[position] ?? (plan.challenges[0] as Challenge)
     const open = attempts.some((attempt) => OPEN_STATUSES.includes(attempt.status))
     const exhausted = current?.status === 'failed' && failuresAt(attempts, position) >= MAX_ATTEMPTS
-    const prep = await this.practiceChallenge()
+    const prep = await this.practiceChallenge(codingLocaleOf(trial.plan.locale))
     const practice = (await this.deps.store.practiceOf(trial.id)) ?? null
     const practised = practice ? await this.deps.store.challengeOf(practice) : prep.challenge
     const working = [current, practice].find((attempt) => attempt?.status === 'running')
     return {
       kind: 'coding' as const,
+      locale: codingLocaleOf(trial.plan.locale),
       firstName: trial.candidateName.trim().split(/\s+/)[0] ?? '',
       openingTitle: trial.openingTitle,
       expiresAt: trial.expiresAt,
@@ -292,7 +314,7 @@ export class CodingService {
         sections: prep.kit.sections,
         practice: practised
           ? {
-              free: practised === FREE_PRACTICE,
+              free: isFreePractice(practised),
               minutes: prep.kit.practice.minutes,
               title: practised.title,
               brief: practised.brief,
@@ -395,7 +417,7 @@ export class CodingService {
     const key = `sk-colmeia-${randomBytes(24).toString('base64url')}`
     const session = await this.deps.store.openSession({
       trialId,
-      challengeId: challenge === FREE_PRACTICE ? null : challenge.id,
+      challengeId: isFreePractice(challenge) ? null : challenge.id,
       keyHash: keyHash(key),
       budgetUsd: options.budgetUsd ?? challenge.budgetUsd,
       startedAt: this.deps.now(),
@@ -430,9 +452,11 @@ export class CodingService {
     return { ...session, status: 'starting' }
   }
 
-  private async practiceChallenge(): Promise<{ kit: PrepKit; challenge: Challenge | null }> {
-    const kit = await this.deps.store.prepKit()
-    if (kit.practice.enabled && kit.practice.mode === 'free') return { kit, challenge: FREE_PRACTICE }
+  private async practiceChallenge(
+    locale: CodingLocale,
+  ): Promise<{ kit: PrepKit; challenge: Challenge | null }> {
+    const kit = localizedKit(await this.deps.store.prepKit(), locale)
+    if (kit.practice.enabled && kit.practice.mode === 'free') return { kit, challenge: freePractice(locale) }
     const challenge =
       kit.practice.enabled && kit.practice.challengeId
         ? await this.deps.store.challenge(kit.practice.challengeId)
@@ -444,7 +468,7 @@ export class CodingService {
     if (!this.enabled) throw new SandboxUnavailableError()
     const trial = await this.open(token)
     if (!trial.consentAt) throw new RecruitingError('invalid_state', 'consent first')
-    const { kit, challenge } = await this.practiceChallenge()
+    const { kit, challenge } = await this.practiceChallenge(codingLocaleOf(trial.plan.locale))
     if (!challenge) throw new RecruitingError('invalid_state', 'no practice offered')
     if (
       (await this.deps.store.sessionsOfTrial(trial.id)).length ||

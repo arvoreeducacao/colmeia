@@ -1,3 +1,5 @@
+import type { Locale } from './i18n.js'
+
 export type StepStatus = 'pending' | 'in_call' | 'processing' | 'retry_available' | 'done' | 'failed'
 
 export type CallStep = {
@@ -141,6 +143,7 @@ export type TeamMessage = { id: string; authorName: string | null; text: string;
 
 export type CodingOverview = {
   kind: 'coding'
+  locale: Locale
   firstName: string
   openingTitle: string
   expiresAt: string
